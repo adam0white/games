@@ -1,3 +1,4 @@
+import {unpack} from './traces.js';
 // Black-box observation of text and paint calls. Gates correspond to NOTES.md.
 // Only the first four stage names are expected in this walk. Also forbid the rest.
 import {pathToFileURL} from 'node:url';
@@ -86,7 +87,7 @@ export async function disclosure(minutes=120, fast=false) {
   watch((get,labels,raw)=>{
     if(raw!==last && raw?.startsWith('{"')) {
       last=raw;
-      run=JSON.parse(raw).run;
+      run=unpack(JSON.parse(raw)).run;
     }
     if(!t) watchInput(get);
     for (const child of get('pupils').children) if(!observed.has(child)) {
@@ -137,11 +138,11 @@ export async function disclosure(minutes=120, fast=false) {
         starts.push([now,id]);
         if(id.startsWith('face')) guests.push(id);
         if(run?.screen==='play' && run.mode!=='learn') {
-          const scene=JSON.parse(raw).scene;
+          const scene=unpack(JSON.parse(raw)).scene;
           assert.ok(reason==='ready' && !scene.t || reason==='result' && scene.phase==='score',id+' interrupted '+run.mode);
         }
         assert.ok(['arrival','lesson','ready','result','house','ticket','curtain','handoff','purchase','choice','rig','class','record'].includes(reason),reason);
-        if(reason==='result') assert.ok(run.screen==='result' || JSON.parse(raw).scene.phase==='score');
+        if(reason==='result') assert.ok(run.screen==='result' || unpack(JSON.parse(raw)).scene.phase==='score');
         if(reason==='house') assert.equal(run.screen,'house');
         if(reason==='lesson') assert.equal(run.mode,'learn');
       }
@@ -161,10 +162,10 @@ export async function disclosure(minutes=120, fast=false) {
     if(!get('spot').hidden) {
       assert.ok(known.has(d.prompt)&&!get('guideHand').hidden && get('theatre').inert);
       if(!gestures.has(d.prompt) && ['face1','flow','bird_breeze','specialty'].includes(d.prompt)) {
-        const body=JSON.parse(raw);
+        const body=unpack(JSON.parse(raw));
         assert.equal(body.run.fold.phase,'use');
         assert.equal(body.run.fold.id,d.prompt);
-        resumes.set(d.prompt,new Map([[key,raw],...body.files.map(id=>[id,localStorage.getItem(id)])]));
+        resumes.set(d.prompt,new Map([[key,raw],]));
       }
       gestures.add(d.prompt);
     }
@@ -292,10 +293,10 @@ disclosureTest();
 import {aids as unlocks} from './guide.js';
 function aidDisclosure(){
   const rows={
-    teacher:['rounds',5],pay:['receipts',3],pace:['shows',2],recovery:['manual.encore',1],
+    pay:['receipts',3],pace:['shows',2],recovery:['manual.encore',1],
     buyer:['company.bands.0',1],trick:['company.encores',1],watch:['company.tours',1],
     verdict:['receipts',1],timing:['shows',1],pupils:['company.schools',1],
-    compare:['company.jobs.0.takes.length',2],best:['company.choices',3],sections:['company.job',8],
+    compare:['company.jobs.0.takes.length',2],sections:['company.job',8],
     repeatencore:['manual.encore',1],repeattour:['manual.tour',1],repeatschool:['manual.school',3],repeatopen:['manualOpen.1',3]
   };
   assert.deepEqual(Object.keys(rows).sort(),Object.keys(unlocks).sort());
@@ -322,7 +323,7 @@ function aidDisclosure(){
       }
     }
     if(id==='buyer'){run.company.bands=[0];assert.ok(!unlocks[id](run));}
-    if(id==='best'){run.company.tours=0;assert.ok(!unlocks[id](run));}
+
   }
   console.log('PASS',Object.keys(rows).length,'aid gates with negative controls');
 }

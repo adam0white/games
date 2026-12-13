@@ -24,7 +24,7 @@ export function itinerary(v,limit=9){
   const row=limit>=2 && v.job>=2?stops.slice(0,2):[stops[0]];
   if(!v.apprentices)return row;
   row.push(stops[2]);
-  if(v.choices>=3 || v.job>=8 ||
+  if(v.job>=8 ||
     Object.keys(v.auto).filter(k=>['encore','tour','school'].includes(k)&&v.auto[k]).length>=2)row.push(stops[3]);
   return row;
 }

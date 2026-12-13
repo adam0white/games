@@ -104,7 +104,7 @@ function playPassage(p, requireQuote) {
   p.click('seats');
   assert.equal(p.get('seats').dataset.ready, '');
   assert.match(text('seatPrice'), /in \d+:\d\d/);
-  assert.match(p.get('moonTale').dataset.detail,/teaches Nell/);
+  assert.doesNotMatch(p.get('moonTale').dataset.detail,/teaches Nell/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));
   p.click('settings');p.click('advanced');choose(p,'windows','hard');p.click('back');
@@ -130,11 +130,11 @@ function playPassage(p, requireQuote) {
   assert.equal(p.get('stage').dataset.scene, 'house');
   p.click('retake');
   playPassage(p, false);
-  const before = JSON.parse(p.store.get(p.key));
-  assert.ok(before.scene.samePath);
+  const before = p.state();
+  assert.equal(before.scene.path,before.scene.top.path);
   const resumed = await load(p.store);
   through(resumed); resumed.click('begin'); through(resumed);
-  const afterReload = JSON.parse(resumed.store.get(resumed.key));
+  const afterReload = resumed.state();
   assert.equal(afterReload.scene,null,'finished scene is retired');
   assert.deepEqual(afterReload.run.company.jobs[0].takes,before.run.company.jobs[0].takes,'same scored takes after reload');
   assert.equal(afterReload.run.screen,'house');
@@ -155,11 +155,14 @@ function playPassage(p, requireQuote) {
   localStorage.setItem = (k,v) => { if (k.startsWith('fox:take:')) takes++; write(k,v); };
   through(p); p.click('begin'); through(p);
   p.frames(600);
-  assert.equal(takes, 1, 'unchanged recording written once');
+  assert.equal(takes, 0, 'no separate recordings');
   p.click('settings');assert.ok(p.get('saveState').textContent);p.click('back');
-  const prior = p.store.get(p.key), file = JSON.parse(prior).run.library[1];
-  assert.ok(file.startsWith('fox:take:v1:'));
-  assert.deepEqual(JSON.parse(p.store.get(file)), take);
+  const prior = p.store.get(p.key);
+  assert.equal(JSON.parse(prior).format,2);
+  const saved=p.state().run.library[1];
+  moon.unpack(saved);
+  assert.equal(saved.ticks,take.ticks);
+  assert.deepEqual(saved.events,take.events);
   assert.ok(p.get('saved').hidden);
 
   localStorage.setItem = (k,v) => { if (k === p.key) throw Error('quota'); write(k,v); };
@@ -168,17 +171,17 @@ function playPassage(p, requireQuote) {
   p.frames(360);
   assert.ok(p.get('saved').hidden && p.get('alert').hidden);
   assert.equal(p.store.get(p.key), prior);
-  assert.equal([...p.store.keys()].filter(k => k.startsWith('fox:take:')).length, 1);
+  assert.equal([...p.store.keys()].filter(k => k.startsWith('fox:take:')).length, 0);
   const previous = await load(p.store);
   through(previous); previous.click('begin'); through(previous);
   assert.equal(previous.state().run.screen,'house');
-  assert.deepEqual(previous.state().run.library[1], take);
-  previous.store.delete(file);
+  assert.deepEqual(previous.state().run.library[1], saved);
+  previous.store.set(p.key,JSON.stringify({...JSON.parse(prior),sum:-1}));
   const broken = await load(previous.store);
   through(broken); broken.click('begin'); through(broken);
   assert.equal(broken.state().run.mode,'take');
   assert.equal(broken.state().scene.set.tale,1);
-  console.log('PASS one recording write, quota failure, prior index retained, missing recording recovery');
+  console.log('PASS single key, quota failure, prior state retained, corrupt save recovery');
 }
 {
   const service = navigator.wakeLock, vibrate = navigator.vibrate;

@@ -189,7 +189,18 @@
       "Lift once to peck. Hold again.",
       "Slide the jaw under the moon.",
       "Lower gently as the moon lands.",
-      "Tip the jaw to tuck the moon away."
+      "Tip the jaw to tuck the moon away.",
+      "“Hold the moon still while the fox circles.”",
+      "“Keep it there. She’s listening.”",
+      "“Do you feel that tap against your palm?”",
+      "“The fox opens her mouth on the third knock.”",
+      "“Let go on three. Nell, hold the stick now.”",
+      "“Swing the bird up to the loose thread.”",
+      "“Lift on three. Steal the thread before it snaps.”",
+      "“Fly home with the moon. Pip, hold the thread.”",
+      "“Slide her jaw under the falling moon.”",
+      "“Lower it gently. Something inside is moving.”",
+      "“Tuck it behind her teeth. Moss, hold her jaw.”"
     ],
     "line": [
       "Watch Nan",
@@ -217,7 +228,12 @@
       "Caught. You drifted out of the ring.",
       "Follow the ring. Arrive still.",
       "Lift to stop and keep your echoes",
-      "One more ring: +# echoes, risk losing some"
+      "One more ring: +# echoes, risk losing some",
+      "“Hold the moon still while the fox circles.”",
+      "“Keep it there. She’s listening.”",
+      "“Do you feel that tap against your palm?”",
+      "“The fox opens her mouth on the third knock.”",
+      "“Let go on three. Nell, hold the stick now.”"
     ],
     "settings@": [
       "Settings"
@@ -291,7 +307,13 @@
       "Fewer pushes, cleaner flight · aim for #",
       "Slide the jaw under the moon.",
       "Lower gently as the moon lands.",
-      "Tip the jaw to tuck the moon away."
+      "Tip the jaw to tuck the moon away.",
+      "“Swing the bird up to the loose thread.”",
+      "“Lift on three. Steal the thread before it snaps.”",
+      "“Fly home with the moon. Pip, hold the thread.”",
+      "“Slide her jaw under the falling moon.”",
+      "“Lower it gently. Something inside is moving.”",
+      "“Tuck it behind her teeth. Moss, hold her jaw.”"
     ],
     "skip": [
       "Skip"
@@ -384,12 +406,9 @@
     ],
     "go": [
       "Tell it again",
-      "Show Helper Nell",
       "‹ Theatre",
       "Practice up to #",
-      "Let Helper Pip watch this one",
-      "Let Helper Nell learn this one",
-      "Let Helper Pip learn this one"
+      "Watch the show"
     ],
     "settings@": [
       "Settings"
@@ -422,7 +441,8 @@
       "Echoes # · +# a second",
       "Echoes # · +# a second, Applause #",
       "Echoes # · +# a second, Applause #, Stars #",
-      "Echoes # · +# a second, Applause #, Stars #, Bookings #"
+      "Echoes # · +# a second, Applause #, Stars #, Bookings #",
+      "# echoes , # listeners"
     ],
     "currency0@": [
       "Echoes #",
@@ -465,10 +485,6 @@
       "Listener Patch claps!",
       "Listener Finch claps!"
     ],
-    "learnLine": [
-      "Higher grades earn more! Each listener adds another share of pay!",
-      "Beat your best in a higher Trick level for stars."
-    ],
     "b": [
       "#"
     ],
@@ -492,9 +508,6 @@
     "hangCloth": [
       "Screen · # echoes · next telling pays +#%"
     ],
-    "teachHint": [
-      "Helper Nell copies telling #."
-    ],
     "retry": [
       "Tell it again",
       "Show · about #",
@@ -506,18 +519,9 @@
     "retry@": [
       "Tell it again · Try for more",
       "Show · about # · Full tale",
-      "Practice up to # · Short · teach Helper Nell",
       "Repeat the lesson · Learn the moves",
-      "Practice up to # · Short · teach Helper Pip",
       "Repeat the trick · Win stars",
       "Show · about #K · Full tale"
-    ],
-    "go@": [
-      "Show Helper Nell · Teach this telling",
-      "‹ Theatre · Visit the theatre",
-      "Practice up to # · Short · teach Helper Pip",
-      "Let Helper Pip watch this one · Teach this telling",
-      "Practice up to # · Short · teach Helper Moss"
     ],
     "addSeats": [
       "Seats · # echoes · next telling pays +#%"
@@ -529,7 +533,11 @@
       "Helper Nell saves an empty seat.",
       "The moon seeks warmth.",
       "Nan’s script stops here.",
-      "A feather slips through the seam."
+      "A feather slips through the seam.",
+      "The paper stirs.",
+      "Tiny scratches follow the knock.",
+      "A loose end pokes through.",
+      "The thread trails through the window."
     ],
     "receipt": [
       "Helper Nell earned # echoes during play. Already counted.",
@@ -604,9 +612,6 @@
     "high": [
       "Best #"
     ],
-    "teachNow": [
-      "Let Helper Nell learn this one"
-    ],
     "starterProp": [
       "Light # · # echoes pays # → #",
       "Undo · Light",
@@ -614,6 +619,9 @@
       "Undo · Screen",
       "Seats # · # echoes pays # → #",
       "Undo · Seats"
+    ],
+    "wallet": [
+      "# echoes # listeners"
     ]
   },
   "lesson": {
@@ -677,7 +685,7 @@
       "Helper Pip copies # of # · Your best # of #"
     ],
     "profit": [
-      "Helper Nell hears a fourth knock. Teach her the pause so she can listen.",
+      "Helper Nell hears a fourth knock. She waits through the pause you left.",
       "Your hand is the pale moon.",
       "Helper Nell tells the tale while you are here.",
       "Helper Pip holds the thread. The moon follows. Make room for the fox."
@@ -805,11 +813,14 @@
       "#K echoes to Tour",
       "Tour ready",
       "Bite Show: # of # · then the School opens",
-      "Bite Show · #/#"
+      "Bite Show · #/#",
+      "Visit Bird ›"
     ],
     "liveHelper": [
       "Helper Nell tells Moon · +# a second · #% learned",
-      "Helper Pip tells Bird · +# a second · #% learned"
+      "Helper Pip tells Bird · +# a second · #% learned",
+      "Nell · #% of your example · +# a second",
+      "Pip · #% of your example · +# a second"
     ],
     "nell": [
       "Helper: Nell",
@@ -819,8 +830,7 @@
       "Practice up to #"
     ],
     "moonTale@": [
-      "Practice up to # · Short · teach Helper Nell",
-      "Practice up to # · Short · teach Helper Pip"
+      "Practice · short telling"
     ],
     "playNext": [
       "Show the Moon · about #",
@@ -970,7 +980,6 @@
       "Hold each ring.",
       "Shows left now visible!",
       "Tickets show recovery time!",
-      "Teach Helper Nell.",
       "Tricks earn stars.",
       "Tricks lower the fare.",
       "Stars unlock automatic buying!",
@@ -1214,10 +1223,6 @@
     ],
     "retake": [
       "Practice up to #"
-    ],
-    "retake@": [
-      "Practice up to # · Short · teach Helper Nell",
-      "Practice up to # · Short · teach Helper Pip"
     ],
     "inspectLight": [
       "Light"
@@ -1675,10 +1680,6 @@
       "Screen # · # echoes a show pays # → #",
       "Seats # · # echoes a show pays # → #"
     ],
-    "go": [
-      "Watch Helper Nell",
-      "Watch Helper Pip"
-    ],
     "income": [
       "Moon # a second",
       "Moon # a second · ×# applause",
@@ -1745,9 +1746,7 @@
       "Practice"
     ],
     "moonTale@": [
-      "Practice · short · teaches Nell",
-      "Practice · Learn the moves first",
-      "Practice · short · teaches Pip"
+      "Practice · Learn the moves first"
     ],
     "playNext": [
       "SHOW"
@@ -1765,9 +1764,6 @@
     ],
     "clothPrice": [
       "affordable in #:#"
-    ],
-    "learnLine": [
-      "Kept. Nell is learning from this one."
     ],
     "b": [
       "#K"

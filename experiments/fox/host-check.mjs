@@ -266,9 +266,11 @@ const save = () => ({ run, at: Date.now() });
   delete old.run.shows;
   const p = await begin(desktop, old);
   const after = p.state().run;
-  assert.deepEqual(after.library[1], recorded);
+  assert.deepEqual(after.company.jobs[0].take.parts,Object.values(recorded.parts));
+  assert.deepEqual(after.library[1].events,recorded.events);
+  assert.equal(after.library[1].ticks,recorded.ticks);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.29.0');
+  assert.equal(after.company.version, '0.30.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -304,7 +306,7 @@ step(company, 200);
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.ready, 'yes');
   assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
-  assert.ok(p.get('wallet').children[0].children[2].textContent.includes('a second'));
+  assert.equal(p.get('wallet').children[0].children[2].hidden,!p.state().run.company.jobs[0].student);
   const before=view(p.state().run.company).perSecond;
   p.click('wicks');
   assert.ok(view(p.state().run.company).perSecond>before);
@@ -365,8 +367,8 @@ const fake = {
                 anchors: [{ name: 'start', tick: 0 }],
                 events: [],
                 path: [
-                  [0, 0, -0.25],
-                  [0, 1, 0.7],
+                  [0, 0, 2500],
+                  [0, 1, 7000],
                 ],
                 parts,
                 style: { bias: 0.1 },
@@ -374,6 +376,11 @@ const fake = {
               },
       }),
     };
+  },
+  rebuild(seed,set,rows) {
+    assert.deepEqual(rows,[[7000,0]]);
+    return {v:1,job:'bird',seed,set,hz:60,ticks:1,anchors:[{name:'start',tick:0}],events:[],
+      path:[[0,0,2500],[0,1,7000]],parts,style:{bias:.1},passed:true};
   },
   replay(t) {
     assert.equal(t.job, 'bird');
@@ -427,12 +434,12 @@ try {
   q.click('go'); through(q);
   drag(q);
   const bill=q.state().run.change;
-  assert.equal(bill.after,bill.before,'an unoffered telling pays no helper bonus');
-  assert.equal(q.state().run.company.jobs[1].pending,true);
-  assert.equal(q.state().run.company.jobs[1].student,undefined);
+  assert.ok(bill.after>bill.before,'the first helper starts on the kept take');
+  assert.ok(q.state().run.company.jobs[1].student);
+  assert.ok(!q.state().run.company.jobs[1].pending);
   assert.equal(q.get('advice').textContent, W.jobTip.bird);
-  // The teaching press must work even for a job without a carried scene.
-  assert.equal(q.get('go').textContent,W.frame.watch('Helper Pip'));
+  // Watching a copy must work even for a job without a carried scene.
+  assert.equal(q.get('go').textContent,W.frame.watch);
   q.press('go'); through(q); q.frame();
   assert.equal(q.state().run.screen,'replay');
   const pupil=q.state().run.company.jobs[1];

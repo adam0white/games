@@ -1,7 +1,7 @@
 // Owner's phone session, 0.22.0. Observe the page, its saved state and the
 // amounts the rules actually credit. Real DOM geometry is checked in shots.
 import assert from 'node:assert/strict';
-import {create,act,step,enrol,restore,learningStage,adoptBest,bestSections} from './sim.js';
+import {create,act,step,enrol,restore,adoptBest,bestSections} from './sim.js';
 import {learn,credited} from './take.js';
 import {deal,improved,destinations} from './guide.js';
 import {page,through,watch} from './harness.mjs';
@@ -25,7 +25,7 @@ for(let n=1;n<=9;n++){
   const s=part(n),j=s.jobs[n-1];
   assert.equal(s.completed,n-1);
   assert.equal(j.student==null,true);
-  s.choices=0;
+
   const first=record(s,n,[.65,.65]);
   enrol(j,false,true);
   const start=j.student.quality, end=j.student.target;
@@ -38,9 +38,8 @@ for(let n=1;n<=9;n++){
   assert.ok(j.student.quality>start+fraction*(end-start) && j.student.quality<end);
   j.student.quality=j.student.target;
   const caught=credited(j.student), better=record(s,n,[.95,.95],'production');
-  adoptBest(s);
-  assert.equal(j.take.id,first.id);
-  assert.ok(act(s,{type:'assign',job:n,id:better.id,teach:true}));
+  assert.equal(j.take.id,better.id);
+  assert.equal(act(s,{type:'assign',job:n,id:first.id,teach:true}),false);
   assert.equal(credited(j.student),caught);
   assert.ok(j.student.target>caught);
   step(s,12);
@@ -53,25 +52,14 @@ for(let n=1;n<=9;n++){
 console.log('PASS 9 unlocks · worse on arrival, time + lessons, caught up, reassigned without a jump, same learning curve, reload');
 {
   const s=part(8),j=s.jobs[1];
-  s.choices=2;
+  // Exercise a fresh two-mark example independently of the page's three marks.
+  j.take=j.last={id:1,parts:[.4,.4],quality:.4,style:[.1]};
+  j.takes=[j.take];j.best=.4;enrol(j,false,true);
+  const before=j.student.quality;
   const a=record(s,2,[1,.93],'production'),b=record(s,2,[.93,1],'take');
   for(let i=0;i<12;i++)record(s,2,[.35,.44],'take');
-  assert.ok(j.takes.some(t=>t.id===a.id) && j.takes.some(t=>t.id===b.id));
-  assert.equal(learningStage(s),1);
-  const first=j.takes[0];
-  first.parts=[.2,.2];first.quality=.2;
-  j.take=first;j.student=null;enrol(j,false,true);
-  s.choices=3;
-  const before=j.student.quality;
-  const earlier={...s,job:7};
-  assert.equal(learningStage({...earlier,tours:0}),1);
-  assert.equal(learningStage(earlier),2);
-  adoptBest(earlier);
+  assert.ok(j.takes.length<=3);
   assert.equal(j.take.id,a.id);
-  assert.equal(j.student.quality,before);
-  assert.equal(act(earlier,{type:'assign',job:2,id:b.id,teach:true}),false);
-  adoptBest(s);
-  assert.equal(learningStage(s),3);
   assert.deepEqual(j.student.sections,bestSections(j));
   assert.deepEqual(j.student.sections.ids,[a.id,b.id]);
   assert.ok(j.student.target>Math.max(...j.takes.map(t=>t.quality)));
@@ -122,7 +110,7 @@ const walk=async p=>{
   const q=await load(p.state());
   assert.deepEqual(q.state().run.company.jobs[1].student.sections.ids,sources);
 }
-console.log('PASS Towns · mixed example retains all three source recordings');
+console.log('PASS Towns · mixed example retains all three source marks');
 // Dispatch the routing table through the actual theatre control. Each target
 // is exercised on a separate reload so stale menus can't make a test pass.
 // Read this mapping independently of the dispatch table. Moving a label to
@@ -131,9 +119,9 @@ const expected={
   encore:'bowReady forecast encore orders recovery repeatencore verdict',
   tour:'tourReady tourChoice repeattour',school:'schoolReady class repeatschool',
   open:'openReady open repeatopen',wicks:'wick shopHelp counter',buyer:'buyer',auto:'auto',
-  cloth:'cloth',seats:'seats',part:'newJob lesson bird',teach:'passRod teacher',
+  cloth:'cloth',seats:'seats',part:'newJob lesson bird',
   income:'pay thread',tellings:'reels compare',
-  helper:'copy factor pupils moreSkill',manager:'best sections',watch:'watch',
+  helper:'copy factor pupils moreSkill',manager:'sections',watch:'watch',
   practice:'retake retryOffer beatScore moon',show:'production invitations timing hard pace',
   trick:'trick stars needStars tricks'
 };
@@ -159,7 +147,7 @@ for(const to of routes){
     assert.equal(p.get('reset').dataset.target,to);
   }else if(['wicks','cloth','seats','income'].includes(to)){
     assert.equal(current,'stage');assert.ok(!p.get(to).hidden);
-  }else if(['practice','show','teach'].includes(to)){
+  }else if(['practice','show'].includes(to)){
     assert.equal(p.state().run.mode,to==='show'?'production':'take');
     assert.equal(p.get('stage').dataset.scene,'play',to);
   }else if(['buyer','trick','auto'].includes(to))assert.equal(room,'stars',to);

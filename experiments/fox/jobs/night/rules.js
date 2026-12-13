@@ -761,3 +761,11 @@ export function replay(t, changed = t.set.spec, { motor, inherit, original = fal
   }
   return { view: api.view, result: api.result, done: api.done, step };
 }
+
+// Recreate a full recording from the compact input trace.
+export function rebuild(seed,set,rows){
+  const {spec,pace,air}=set;
+  const sim=run({mode:'take',seed,set:spec,pace,air,used:0});
+  sim.restore({v:1,moves:rows,choices:[],banked:false,demo:0,reason:null,reminders:0,misses:0});
+  return sim.api.result().take;
+}

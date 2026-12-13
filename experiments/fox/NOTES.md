@@ -1,3 +1,388 @@
+# The Fox Ate the Moon · 0.30.0 · 2026-12-13
+
+Adam accepts by playing. Can he leave a good performance in the hands of its helper, keep moving up and still want to beat his score? GPT-6 built this local candidate. A second GPT-6 reader reviewed the existing code. The coordinator owns browser testing, git and release. The sources for this pass are the 0.30.0 owner brief, the plan at `../../../fox/PLAN.md` and the 0.29.0 implementation below.
+
+## Decisions for 0.30.0
+
+- I kept the four screens, looks, sound, controls, pace settings and existing chapter order. The header grows through the last earned balance. Empty places within a row stay fixed. The 44 px notice strip stays reserved even between arrivals. Only one message can occupy it. The picture includes a 1 px border on each side, so its minimum outer heights are 192 and 282 px. The helper gets a separate line. Below 640 px tall the prop row shows each level and price. The main action comes before the shop. Long lists scroll inside the panel.
+- The first verdict includes its story line. The only balance is echoes. The third listener introduces the audience count. Nell introduces the rate. The kitchen story enters the Book when the first copy is available for replay. A locked Curtain rung shows its meaning, condition and progress. A possible reset with no forecast delay reads “Ready” unless it is worth doing now. A first booking and a class that opens the way to a later part count as worthwhile even if income falls for a while. Bird's trick qualifies for its first Tour without a return to Moon.
+- The highest scoring kept performance wins. Ties keep the current example. Missing a cue cannot displace a good example. Nell hears the opening set. Later helpers start from the first kept telling. Each improvement changes the example immediately and keeps the skill already earned. Idle study and watching still take time. Towns keeps the optional rule for combining the best moves. Prior section highs survive when a recording falls out of the list. School specialities remain separate from choosing an example.
+- A visit compares pay for the mean of the last three Practice or Show scores, including misses, with pay for the example. With fewer than three scores the target is 100. An old save supplies the history it still has. I used the Moon premium where applicable and rounded down. I suppress gains under 5% and examples at 90 or higher. At 90% learned on an example of at least 80, an older part stays quiet through 15% gain. Opening night can still call it back. NEXT favours the newest playable part. Moon keeps its own Opening night action because it lives only on Stage.
+- One spare earns 2% of the strongest available prop placement, with a floor of one Light level during a rebuild. A part placement earns twice that practice income plus the rehearsal benefit. Empty and inferior prop posts give reasons and cannot accept another helper. A small effect shows its difference when the two rates round alike.
+- One first Book record per part pays one star. Another personal best on the same row pays no extra star. I doubled old balances, credited existing records once and kept purchases. Trick totals are 5, 11 and 19. With the record they give 6, 12 and 20. Auto for all props costs 4, Bow repeat 8, Tour and School repeat 10 each. Permanent prop costs rise in steps of 4. The older single-prop purchases still work for saved plans and the historical pace tests.
+- Nan tells all nine lessons. Each last cue names the next helper. I chose one short continuation on each of the first three scored plays, including misses. The thirteen scenes keep their three-second opening and Book replay. The exact script below comes from `text.js`. The page test watches the lesson labels as the moves happen.
+- I kept the kit key `fox:run:v1`. Format 2 puts the whole save in one checksummed value. The loader reads old inline and split saves. It retires old blocks only after writing their replacement. An unreadable file falls back to a new game. Keep the example, best and latest. If they coincide, fill spare places from recent tellings up to three. The comparison keeps the same pointer series, up to 64 evenly spaced one-byte samples, or the existing score marks for a recording without a path.
+- I store the example's input and reconstruct positions and events through the job rules. Long paths use about 40 samples plus button edges and pecks. I quantize continuous coordinates and preserve sparse timed actions. Bird and Answer keep original ticks if sampling loses a passing production. Lamp derives its crew from the same compressed inputs before and after reload. Exact interrupted inputs, score history and one-time rewards survive. Interrupted Shows settle once. The byte counts below measure the entire serialized value. Arbitrarily noisy hands and account sync are outside this measurement.
+
+## Node evidence
+
+Each cell compares 0.29.0 and 0.30.0 at Bow, Tour, School, ending in active minutes, then calendar day. All eleven timed rows match. The tighter 3% limit covers both pace requests. Nell alone reached Bow after 3,501 seconds. The price sweep checked 336 contexts.
+
+| Policy | 0.29.0 | 0.30.0 |
+| --- | --- | --- |
+| stock | 7 / 16 / 22.5 / 333.5 / 12 | 7 / 16 / 22.5 / 333.5 / 12 |
+| active | 7 / 16 / 22.5 / 354 / 12 | 7 / 16 / 22.5 / 354 / 12 |
+| teacher | 7 / 17.5 / 30 / 354 / 12 | 7 / 17.5 / 30 / 354 / 12 |
+| buyer | 7 / 16 / 22.5 / 353 / 12 | 7 / 16 / 22.5 / 353 / 12 |
+| early | 7 / 16 / 22.5 / 379 / 13 | 7 / 16 / 22.5 / 379 / 13 |
+| late | 8.5 / 20 / 30 / 348.5 / 12 | 8.5 / 20 / 30 / 348.5 / 12 |
+| grinder | 7 / 19.5 / 23.5 / 398.5 / 14 | 7 / 19.5 / 23.5 / 398.5 / 14 |
+| newcomer | 7 / 16 / 22.5 / 371.5 / 13 | 7 / 16 / 22.5 / 371.5 / 13 |
+| strong | 5.5 / 12.5 / 25 / 335.5 / 12 | 5.5 / 12.5 / 25 / 335.5 / 12 |
+| expert | 6.5 / 15.5 / 22.5 / 289.5 / 10 | 6.5 / 15.5 / 22.5 / 289.5 / 10 |
+| clumsy | 7.5 / 16.5 / 27.5 / 419 / 14 | 7.5 / 16.5 / 27.5 / 419 / 14 |
+| idle | — | — |
+
+The second comparison changes only the rotation of live Shows. Both hands score 65, play three ten-minute visits per day on seed 173, follow the latest lesson, take Worth it now resets manually, buy the single props switch and place pupils. This uses the player-facing rules in both columns. The historical stock policy above still buys the old single-prop licences. Both unlock and first kept telling must stay within 15%. Street has the largest delay at 13.9%.
+
+| Part | Steady unlock | Newest unlock | Steady first kept | Newest first kept |
+| --- | ---: | ---: | ---: | ---: |
+| Bird | 7.5 | 7.5 | 10.5 | 10.5 |
+| Bite | 16 | 16 | 19 | 19 |
+| Lamp | 22.5 | 22.5 | 25 | 25 |
+| Call | 62.5 | 63 | 69.5 | 70 |
+| Street | 126 | 143.5 | 133 | 150.5 |
+| Answer | 242.5 | 243 | 332 | 339 |
+| Towns | 492.5 | 537.5 | 511.5 | 556.5 |
+| Night | 2473 | 2522.5 | 2486 | 2535.5 |
+
+| Save | Bytes | Must be below |
+| --- | ---: | ---: |
+| Bow-ready | 1887 | 16000 |
+| After-bow | 2010 | 16000 |
+| Bird-tour-ready | 3275 | 16000 |
+| Watchman | 3315 | 16000 |
+| Bite-unlocked | 3275 | 16000 |
+| School-ready | 4503 | 16000 |
+| Lamp-unlocked | 4495 | 16000 |
+| Opening-night-ready | 5479 | 16000 |
+| Call-unlocked | 5495 | 16000 |
+| Street-unlocked | 6987 | 16000 |
+| Answer-unlocked | 8078 | 16000 |
+| Towns-unlocked | 9590 | 16000 |
+| Night-unlocked | 10499 | 16000 |
+| Ordinary 60 min | 7663 | 8000 |
+
+| Hand | Successful plays | Check |
+| --- | ---: | --- |
+| Careful | 36/36 | PASS |
+| Still | 0/36 | PASS |
+| Repeats a gesture | 0/36 | PASS |
+| Primary every second | 0/36 | PASS |
+
+Nine parts each run Lesson, Practice, Show and Trick. Each negative control also has to leave Show earnings at zero. The Node page harness can read text, state and canvas calls. It cannot measure actual browser layout, hear the sound or establish that a person likes the game. I have no human playthrough of this build. The measured cuts, phone targets, helper line, notice placement and picture heights need the coordinator's real browser run. The audit now skips style, script and template nodes and still checks visible word bounds.
+
+The full Node runs passed 26 rule groups, the page and career suites, two 120-minute walks and the bot report. Follow-up runs covered the last changes to the copy, lesson script, settled School and replay handling. The first-run audit saw 406 label templates across 79,371 frames. The chapter test checked the skip boundary on frames 179 and 180. A separate career from a 0.4.0 save reached Night at 13,063 characters. The fixture table records one run. Timestamp compression can move a count by a few bytes.
+
+## Files in this pass
+
+| File | Change |
+| --- | --- |
+| `index.html` | Moved the helper outside the picture and removed the manual handoff. |
+| `style.css` | Reserved a notice row and picture space. Condensed the short-screen shop. |
+| `main.js` | Connected the lesson lines, verdicts, automatic examples, notices, school visits and NEXT. |
+| `frame.js` | Rendered earned balances, Part estimates, School effects, records and Curtain gates. |
+| `guide.js` | Removed obsolete handoff guidance. |
+| `navigation.js` | Removed the manual example rule from the manager. |
+| `sim.js` | Added score history, automatic selection, settled status, spare pay, record stars and migration. |
+| `text.js` | Wrote the cues, continuations and labels. |
+| `labels.json` | Updated the page audit's vocabulary. |
+| `compact.js` | Encoded and checked versioned values, numbers and traces. |
+| `traces.js` | Packed examples, current inputs and graph lines. Restored derived recordings. |
+| `storage.js` | Read legacy saves and wrote one kit value. |
+| `jobs/moon/rules.js` | Reconstructed the moon's path through the original wind. |
+| `jobs/bird/rules.js` | Replayed height and peck timing. |
+| `jobs/bite/rules.js` | Replayed the jaw inputs. |
+| `jobs/lamp/rules.js` | Reconstructed the crew and light movement. |
+| `jobs/call/rules.js` | Replayed the flicks. |
+| `jobs/street/rules.js` | Replayed press and release. |
+| `jobs/answer/rules.js` | Replayed sweeps across reminders. |
+| `jobs/towns/rules.js` | Replayed switches. |
+| `jobs/night/rules.js` | Replayed the lanterns and release. |
+| `shots.mjs` | Excluded style text and added rendered bounds checks. |
+| `layout.js` | Included the result verse in the text checks. |
+| `check.mjs` | Ran the new regression suite and checked the release number. |
+| `version-check.mjs` | Exercised the nine lessons, screens, records, migrations, replay, sizes and newest walk. |
+| `bots.mjs` | Printed the four hands and compared two 65-point careers. |
+| `pace.mjs` | Enforced the tighter pace limit. |
+| `harness.mjs` | Decoded current page saves. |
+| `attention.mjs` | Collected the updated page controls. |
+| `newcomer.mjs` | Exercised the new flow and retained the timed save for measurement. |
+| `page-bot.mjs` | Followed available actions and ignored unavailable repeat plans. |
+| `schedule.mjs` | Updated the scheduled page walk. |
+| `disclosure.mjs` | Checked the new disclosure sequence. |
+| `opening-check.mjs` | Rejected premature listeners, rate and Book on fresh results and reload. |
+| `career-check.mjs` | Checked migration, career progress and copy reloads. |
+| `comfort-check.mjs` | Checked the revised page flow. |
+| `host-check.mjs` | Checked the job host and rewards. |
+| `light-check.mjs` | Updated the Moon lighting checks. |
+| `navigation-check.mjs` | Checked the four screens, resets and first Auto purchase. |
+| `owner-check.mjs` | Rejected manual assignment and checked skill continuity. |
+| `response-check.mjs` | Checked the updated responses. |
+| `thread-check.mjs` | Checked connected parts and copies. |
+| `verdict-check.mjs` | Checked the result text and actions for every part. |
+| `NOTES.md` | Recorded this pass, evidence, commands and script. |
+| `_headers` | Verified byte-for-byte against Intern. Unchanged. |
+
+## Verification and handoff
+
+Run from the repository root with the pinned Node. Use the existing Playwright installation. Start the static server in a separate terminal. Stop it after the checks and remove the temporary captures when reviewed.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+```sh
+out="$(mktemp -d)"
+PLAYWRIGHT="$(node -p "require.resolve('playwright')")" node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ "$out"
+node experiments/kit/check/phone.mjs
+npm run check:lane
+```
+
+The coordinator should read `audit.json` alongside the captures and try a real mouse and phone with sound. Check the shortest picture and the first result first. Run the shared phone baseline on the original checkout as well. This experiment has no registry entry.
+
+## Performance script
+
+### Under the kitchen table
+
+Nan cut a moon from a flour sack. She forgot how the tale ends.
+A fox waits below. Something taps inside the paper.
+Hold the moon. Let go on the third knock.
+
+**Nan**
+
+“Hold the moon still while the fox circles.”
+“Keep it there. She’s listening.”
+“Do you feel that tap against your palm?”
+“The fox opens her mouth on the third knock.”
+“Let go on three. Nell, hold the stick now.”
+
+**Results**
+
+The paper stirs.
+Tiny scratches follow the knock.
+A loose end pokes through.
+
+**First copy**
+
+Helper Nell hears a fourth knock.
+She waits through the pause you left.
+
+### The windows shake
+
+A fourth knock. Twelve noses press against the glass.
+Nan opens the window. “They want to hear it again.”
+Bow for applause. You give up echoes and props.
+
+### A thief at the window
+
+A bird steals a loose thread from the moon.
+Helper Nell tugs back. The moon follows the bird home.
+Steer the bird. Lift on the beat to peck.
+
+**Nan**
+
+“Swing the bird up to the loose thread.”
+“Lift on three. Steal the thread before it snaps.”
+“Fly home with the moon. Pip, hold the thread.”
+
+**Results**
+
+The thread trails through the window.
+It catches on a roof tile.
+The knot slips free.
+
+**First copy**
+
+Helper Pip holds the thread. The moon follows.
+Make room for the fox.
+
+### Last ferry
+
+The last house sends a map. Across the water a hall stands empty.
+Follow the bird. Choose where to play for bookings.
+A Tour costs echoes, props and applause. Your parts stay.
+
+### Behind the teeth
+
+Sixty children see the fox bare her teeth. The smallest child laughs.
+“Look inside!” Behind the teeth, Nan sewed a soft pocket.
+Catch the falling moon gently in the jaw.
+
+**Nan**
+
+“Slide her jaw under the falling moon.”
+“Lower it gently. Something inside is moving.”
+“Tuck it behind her teeth. Moss, hold her jaw.”
+
+**Results**
+
+The thread catches in a seam.
+A little pocket opens.
+The moon fits exactly.
+
+**First copy**
+
+Helper Moss finds a pocket behind her teeth.
+Keep it warm while Nan finds her lamp.
+
+### Five small flames
+
+Five children return at dawn. Each has made a lamp.
+They know your moves. Place them where they can help.
+School costs bookings, applause, echoes and props.
+
+### The trembling light
+
+Nan tries to show them the pocket. Her lamp shakes.
+“You light it.” Helper Nell saves your first clumsy pause.
+Move the lamp to show each shadow clearly.
+
+**Nan**
+
+“Find the moon in the dark. Follow the ring.”
+“Slide closer. Show us what the bird stole.”
+“Light the pocket. Kit, keep my lamp steady.”
+
+**Results**
+
+A seam shines through the paper.
+A small foot presses out.
+The fox turns her ear.
+
+**First copy**
+
+Helper Kit steadies the lamp.
+Call the drum when the shadow moves.
+
+### The empty seat
+
+A child leaves a candle for a sister too ill to come.
+Keep a record of one part so she can hear it at home.
+Opening night spends echoes and this part’s sparks. Keep the record.
+
+### The silent drum
+
+A critic waits to write about the show. The fox freezes.
+Her ear turns. She hears the knock too. She isn’t hungry.
+Flick to bring each crew in on time.
+
+**Nan**
+
+“Flick at the ring. Call the moon up.”
+“Call the bird. Its feet are tangled.”
+“Call the drum to cover the rustle.”
+“Bring the fox in. Watch her ear.”
+“Call again. She turns at every knock.”
+“Bring the drum down to a whisper.”
+“Call the others closer. Hear that?”
+“One last flick. Fern, call them home.”
+
+**Results**
+
+The drum falls silent.
+The knock comes again.
+She carries it out the door.
+
+**First copy**
+
+A new voice calls the last beat.
+Leave the door open for the fox.
+
+### Beyond the last door
+
+The hall sells out. The fox runs out into the rain.
+In your old pause a stranger knocks back. Helper Nell smiles.
+Pass her shadow from lamp to lamp.
+
+**Nan**
+
+“Press the ring. Light her way past the door.”
+“Lift at the star. Pass her across the gap.”
+“Catch her shadow before she turns the corner.”
+“Hold her there. Someone’s knocking from the crowd.”
+“Light the stranger’s face. Ash, light the next lamp.”
+
+**Results**
+
+A man taps his walking stick.
+Someone taps on a shutter.
+They wait for each other.
+
+**First copy**
+
+A stranger knocks in Helper Nell’s old pause.
+Let the street crew carry the light.
+
+### Eight voices
+
+Nan whispers, “We cut the pauses. Nobody had time to answer.”
+The listeners knew the missing half. A crack runs across the moon.
+Sweep down to bring each crowd in.
+
+**Nan**
+
+“Sweep down. Give that stranger time to answer.”
+“Sweep again. Rue, lead the others through the silence.”
+
+**Results**
+
+A hairline crack appears.
+A beak pokes through.
+The beak taps back.
+
+**First copy**
+
+A crack runs across the moon.
+Send the answering knock to every town.
+
+### Forty pieces
+
+One town kept a footstep. Another kept a turn.
+Tonight two million people must see one fox cross the coast.
+Switch when the shadows match.
+
+**Nan**
+
+“Match her stride. This town remembers how she ran.”
+“Join the next step. Bea, carry it to the harbour.”
+
+**Results**
+
+The last town lights its pier.
+A boat answers from the dark.
+Lights gather along the cliff.
+
+**First copy**
+
+Forty towns hold the picture still.
+Gather the lanterns at the harbour.
+
+### Warm enough
+
+Four hundred lanterns reach the harbour. The shell begins to open.
+All this way the fox carried the moon to keep it warm.
+Lead the lights around the moon. Release on three.
+
+**Nan**
+
+“Lead the lights around her. The shell is cold.”
+“Hold still. Release on three. Sol, lead the lanterns.”
+
+**Results**
+
+A chick hatches and gives your first knock.
+Under the table, a child adds a click.
+This time you answer.
+
+**First copy**
+
+A chick knocks under the kitchen table.
+A child adds a click. Answer her.
+
 # The Fox Ate the Moon · 0.29.0 · 2026-12-13
 
 Adam accepts by playing. Can he put Nell in charge of buying props after the first Bow and still find Bird when he wants it? This is a local candidate. GPT-6 built the page and tests. Two GPT-6 readers checked the existing economy and routes independently. The coordinator owns the browser pass, integration and release.
@@ -1016,6 +1401,58 @@ Use one stable price and next price group and two permanent effect positions. Th
 
 Keep the existing bots.mjs command and the byte-identical copy of ../intern/_headers. No dependency or build changes. The original sound file stays in the tree. The embedded copy costs roughly 100 KB of JavaScript. Its bytes are checked against the recording. A later asset change must update both.
 
+The full Node runs passed 26 rule groups, the page and career suites, two 120-minute walks and the bot report. Follow-up runs covered the last changes to the copy, lesson script, settled School and replay handling. The first-run audit saw 406 label templates across 79,371 frames. The chapter test checked the skip boundary on frames 179 and 180. A separate career from a 0.4.0 save reached Night at 13,063 characters. The fixture table records one run. Timestamp compression can move a count by a few bytes.
+
+## Files in this pass
+
+| File | Change |
+| --- | --- |
+| `index.html` | Moved the helper outside the picture and removed the manual handoff. |
+| `style.css` | Reserved a notice row and picture space. Condensed the short-screen shop. |
+| `main.js` | Connected the lesson lines, verdicts, automatic examples, notices, school visits and NEXT. |
+| `frame.js` | Rendered earned balances, Part estimates, School effects, records and Curtain gates. |
+| `guide.js` | Removed obsolete handoff guidance. |
+| `navigation.js` | Removed the manual example rule from the manager. |
+| `sim.js` | Added score history, automatic selection, settled status, spare pay, record stars and migration. |
+| `text.js` | Wrote the cues, continuations and labels. |
+| `labels.json` | Updated the page audit's vocabulary. |
+| `compact.js` | Encoded and checked versioned values, numbers and traces. |
+| `traces.js` | Packed examples, current inputs and graph lines. Restored derived recordings. |
+| `storage.js` | Read legacy saves and wrote one kit value. |
+| `jobs/moon/rules.js` | Reconstructed the moon's path through the original wind. |
+| `jobs/bird/rules.js` | Replayed height and peck timing. |
+| `jobs/bite/rules.js` | Replayed the jaw inputs. |
+| `jobs/lamp/rules.js` | Reconstructed the crew and light movement. |
+| `jobs/call/rules.js` | Replayed the flicks. |
+| `jobs/street/rules.js` | Replayed press and release. |
+| `jobs/answer/rules.js` | Replayed sweeps across reminders. |
+| `jobs/towns/rules.js` | Replayed switches. |
+| `jobs/night/rules.js` | Replayed the lanterns and release. |
+| `shots.mjs` | Excluded style text and added rendered bounds checks. |
+| `layout.js` | Included the result verse in the text checks. |
+| `check.mjs` | Ran the new regression suite and checked the release number. |
+| `version-check.mjs` | Exercised the nine lessons, screens, records, migrations, replay, sizes and newest walk. |
+| `bots.mjs` | Printed the four hands and compared two 65-point careers. |
+| `pace.mjs` | Enforced the tighter pace limit. |
+| `harness.mjs` | Decoded current page saves. |
+| `attention.mjs` | Collected the updated page controls. |
+| `newcomer.mjs` | Exercised the new flow and retained the timed save for measurement. |
+| `page-bot.mjs` | Followed available actions and ignored unavailable repeat plans. |
+| `schedule.mjs` | Updated the scheduled page walk. |
+| `disclosure.mjs` | Checked the new disclosure sequence. |
+| `opening-check.mjs` | Rejected premature listeners, rate and Book on fresh results and reload. |
+| `career-check.mjs` | Checked migration, career progress and copy reloads. |
+| `comfort-check.mjs` | Checked the revised page flow. |
+| `host-check.mjs` | Checked the job host and rewards. |
+| `light-check.mjs` | Updated the Lamp checks. |
+| `navigation-check.mjs` | Checked the four screens, resets and first Auto purchase. |
+| `owner-check.mjs` | Rejected manual assignment and checked skill continuity. |
+| `response-check.mjs` | Checked the updated responses. |
+| `thread-check.mjs` | Checked connected parts and copies. |
+| `verdict-check.mjs` | Checked the result text and actions for every part. |
+| `NOTES.md` | Recorded this pass, evidence, commands and script. |
+| `_headers` | Verified byte-for-byte against Intern. Unchanged. |
+
 ## Verification and handoff
 
 ### Evidence from Node
@@ -1413,6 +1850,58 @@ The supplied file is [277021 sandermotions applause-2.wav](https://commons.wikim
 `sound.js` loads the same-origin asset once on the first enabled kit audio unlock. Starting the scene never awaits the recording. A Bow plays the whole recording at up to 0.32 gain. Other existing celebrations play up to 2.5 seconds at 0.19, fading from 1.8 seconds. The same master bus limits the mix. Stopping or muting invalidates pending playback. A failed download or decode uses the existing 26 synthesised claps. `sound-check.mjs` uses the actual file with a mocked decoder and Web Audio graph, including the page’s Bow confirmation.
 
 `scripts/build.mjs` copies the nested MP3 to `dist/fox/audio/applause.mp3`. The existing headers permit same-origin fetch and match `experiments/intern/_headers`. The kit phone server in `experiments/kit/check/phone.mjs` reads the file but its type map at line 37 falls back to `application/octet-stream` at line 65. The coordinator owns the one-line mapping `'.mp3': 'audio/mpeg'` outside the Fox write boundary. Check the actual response and listen on a device before accepting the sound.
+
+The full Node runs passed 26 rule groups, the page and career suites, two 120-minute walks and the bot report. Follow-up runs covered the last changes to the copy, lesson script, settled School and replay handling. The first-run audit saw 406 label templates across 79,371 frames. The chapter test checked the skip boundary on frames 179 and 180. A separate career from a 0.4.0 save reached Night at 13,063 characters. The fixture table records one run. Timestamp compression can move a count by a few bytes.
+
+## Files in this pass
+
+| File | Change |
+| --- | --- |
+| `index.html` | Moved the helper outside the picture and removed the manual handoff. |
+| `style.css` | Reserved a notice row and picture space. Condensed the short-screen shop. |
+| `main.js` | Connected the lesson lines, verdicts, automatic examples, notices, school visits and NEXT. |
+| `frame.js` | Rendered earned balances, Part estimates, School effects, records and Curtain gates. |
+| `guide.js` | Removed obsolete handoff guidance. |
+| `navigation.js` | Removed the manual example rule from the manager. |
+| `sim.js` | Added score history, automatic selection, settled status, spare pay, record stars and migration. |
+| `text.js` | Wrote the cues, continuations and labels. |
+| `labels.json` | Updated the page audit's vocabulary. |
+| `compact.js` | Encoded and checked versioned values, numbers and traces. |
+| `traces.js` | Packed examples, current inputs and graph lines. Restored derived recordings. |
+| `storage.js` | Read legacy saves and wrote one kit value. |
+| `jobs/moon/rules.js` | Reconstructed the moon's path through the original wind. |
+| `jobs/bird/rules.js` | Replayed height and peck timing. |
+| `jobs/bite/rules.js` | Replayed the jaw inputs. |
+| `jobs/lamp/rules.js` | Reconstructed the crew and light movement. |
+| `jobs/call/rules.js` | Replayed the flicks. |
+| `jobs/street/rules.js` | Replayed press and release. |
+| `jobs/answer/rules.js` | Replayed sweeps across reminders. |
+| `jobs/towns/rules.js` | Replayed switches. |
+| `jobs/night/rules.js` | Replayed the lanterns and release. |
+| `shots.mjs` | Excluded style text and added rendered bounds checks. |
+| `layout.js` | Included the result verse in the text checks. |
+| `check.mjs` | Ran the new regression suite and checked the release number. |
+| `version-check.mjs` | Exercised the nine lessons, screens, records, migrations, replay, sizes and newest walk. |
+| `bots.mjs` | Printed the four hands and compared two 65-point careers. |
+| `pace.mjs` | Enforced the tighter pace limit. |
+| `harness.mjs` | Decoded current page saves. |
+| `attention.mjs` | Collected the updated page controls. |
+| `newcomer.mjs` | Exercised the new flow and retained the timed save for measurement. |
+| `page-bot.mjs` | Followed available actions and ignored unavailable repeat plans. |
+| `schedule.mjs` | Updated the scheduled page walk. |
+| `disclosure.mjs` | Checked the new disclosure sequence. |
+| `opening-check.mjs` | Rejected premature listeners, rate and Book on fresh results and reload. |
+| `career-check.mjs` | Checked migration, career progress and copy reloads. |
+| `comfort-check.mjs` | Checked the revised page flow. |
+| `host-check.mjs` | Checked the job host and rewards. |
+| `light-check.mjs` | Updated the Lamp checks. |
+| `navigation-check.mjs` | Checked the four screens, resets and first Auto purchase. |
+| `owner-check.mjs` | Rejected manual assignment and checked skill continuity. |
+| `response-check.mjs` | Checked the updated responses. |
+| `thread-check.mjs` | Checked connected parts and copies. |
+| `verdict-check.mjs` | Checked the result text and actions for every part. |
+| `NOTES.md` | Recorded this pass, evidence, commands and script. |
+| `_headers` | Verified byte-for-byte against Intern. Unchanged. |
 
 ## Verification and handoff
 
@@ -2794,6 +3283,58 @@ The 0.4.0 report describes Nell at 1:34 and a gap through 2:42. In the checked-o
 6. Use the kit settings and start snapshot. Vibration defaults on with a 9 ms pulse for knocks, catches and purchases where supported. Right hand remains default. Left hand exchanges Nell and candle positions and prop targets. Use safe insets, a 13 px type floor and 44 px minimum targets. Preserve zoom in menus and suppress browser gestures on stage. Request a screen lock in play and release on interruption. On return freeze the path for three half-second counts, skippable with a new grip. House is one tap from a result, including automatic return after the mandatory first copy. Settings are available over the thread too.
 7. [Sound](sound.js) starts the kit context on first pointer contact with the kit's release retry. Fade in over 12 ms. Request ambient mixing as soon as the kit creates the context and duck to 20% on audio-session interruption. The kit initially requests playback. Browsers differ in focus and mixing support. The graph test covers gain instructions and shutdown. It cannot establish gapless output or coexistence with a particular music app.
 
+The full Node runs passed 26 rule groups, the page and career suites, two 120-minute walks and the bot report. Follow-up runs covered the last changes to the copy, lesson script, settled School and replay handling. The first-run audit saw 406 label templates across 79,371 frames. The chapter test checked the skip boundary on frames 179 and 180. A separate career from a 0.4.0 save reached Night at 13,063 characters. The fixture table records one run. Timestamp compression can move a count by a few bytes.
+
+## Files in this pass
+
+| File | Change |
+| --- | --- |
+| `index.html` | Moved the helper outside the picture and removed the manual handoff. |
+| `style.css` | Reserved a notice row and picture space. Condensed the short-screen shop. |
+| `main.js` | Connected the lesson lines, verdicts, automatic examples, notices, school visits and NEXT. |
+| `frame.js` | Rendered earned balances, Part estimates, School effects, records and Curtain gates. |
+| `guide.js` | Removed obsolete handoff guidance. |
+| `navigation.js` | Removed the manual example rule from the manager. |
+| `sim.js` | Added score history, automatic selection, settled status, spare pay, record stars and migration. |
+| `text.js` | Wrote the cues, continuations and labels. |
+| `labels.json` | Updated the page audit's vocabulary. |
+| `compact.js` | Encoded and checked versioned values, numbers and traces. |
+| `traces.js` | Packed examples, current inputs and graph lines. Restored derived recordings. |
+| `storage.js` | Read legacy saves and wrote one kit value. |
+| `jobs/moon/rules.js` | Reconstructed the moon's path through the original wind. |
+| `jobs/bird/rules.js` | Replayed height and peck timing. |
+| `jobs/bite/rules.js` | Replayed the jaw inputs. |
+| `jobs/lamp/rules.js` | Reconstructed the crew and light movement. |
+| `jobs/call/rules.js` | Replayed the flicks. |
+| `jobs/street/rules.js` | Replayed press and release. |
+| `jobs/answer/rules.js` | Replayed sweeps across reminders. |
+| `jobs/towns/rules.js` | Replayed switches. |
+| `jobs/night/rules.js` | Replayed the lanterns and release. |
+| `shots.mjs` | Excluded style text and added rendered bounds checks. |
+| `layout.js` | Included the result verse in the text checks. |
+| `check.mjs` | Ran the new regression suite and checked the release number. |
+| `version-check.mjs` | Exercised the nine lessons, screens, records, migrations, replay, sizes and newest walk. |
+| `bots.mjs` | Printed the four hands and compared two 65-point careers. |
+| `pace.mjs` | Enforced the tighter pace limit. |
+| `harness.mjs` | Decoded current page saves. |
+| `attention.mjs` | Collected the updated page controls. |
+| `newcomer.mjs` | Exercised the new flow and retained the timed save for measurement. |
+| `page-bot.mjs` | Followed available actions and ignored unavailable repeat plans. |
+| `schedule.mjs` | Updated the scheduled page walk. |
+| `disclosure.mjs` | Checked the new disclosure sequence. |
+| `opening-check.mjs` | Rejected premature listeners, rate and Book on fresh results and reload. |
+| `career-check.mjs` | Checked migration, career progress and copy reloads. |
+| `comfort-check.mjs` | Checked the revised page flow. |
+| `host-check.mjs` | Checked the job host and rewards. |
+| `light-check.mjs` | Updated the Lamp checks. |
+| `navigation-check.mjs` | Checked the four screens, resets and first Auto purchase. |
+| `owner-check.mjs` | Rejected manual assignment and checked skill continuity. |
+| `response-check.mjs` | Checked the updated responses. |
+| `thread-check.mjs` | Checked connected parts and copies. |
+| `verdict-check.mjs` | Checked the result text and actions for every part. |
+| `NOTES.md` | Recorded this pass, evidence, commands and script. |
+| `_headers` | Verified byte-for-byte against Intern. Unchanged. |
+
 ## Verification and handoff
 
 Run node check.mjs, node bots.mjs and node page-bot.mjs from this folder. The first includes [interruption and recovery checks](comfort-check.mjs), the isolated 120 Hz test and the earlier contracts, sound, career, migration and thread checks. Run node newcomer.mjs --ten for just the guided comparison. The regular 3 × 10 minute policy reaches Answer on day seven and the first ending after 250.5 active minutes on day nine. The 2 × 5 policy reaches Street on day seven. The 45-minute newcomer reaches School at 29:25 and passes Lamp at 37:51. The still, repeating and once-per-second hands bank zero on both sets. All are synthetic. All three commands passed with the inherited headers unchanged.
@@ -2890,6 +3431,58 @@ Real work first put Street on day 5 and Answer on day 9 for the regular player. 
 The old nominal sum for three high knocks, an echo and the room could reach 2.243 before phase cancellation. That is a clipping risk, not evidence of an audible clip. Suspending left tails and scheduled strikes to resume. Turning sound back on inside Settings could start the room while paused. Moon's copy answered twice. I removed the second trigger, retained the recorded answer, made room start idempotent and cut the whole bus on pause, inspector, blur, hide, page exit and mute. Stop and disconnect every source, including future strikes. Resume a fresh room only after closing the pause. Normalize seeded PCM and reserve each peak over the times it actually overlaps. Counting all three separated wood strikes against one long tail initially suppressed the ring.
 
 [Sound checks](sound-check.mjs) use a 48 kHz Web Audio double. Three simultaneous helper knocks plus a production echo, room and overlapping wood reserve .420 + .178 + .009 + .220 = .827. A dense overlapping burst stays at or below .900. Check source counts and exact bed frequencies, scheduled cancellation, silence after interruption, no return of tails and one Moon answer at 1× and 3×. These are graph and sample bounds. Audible balance, hardware latency and synchronization need ears.
+
+The full Node runs passed 26 rule groups, the page and career suites, two 120-minute walks and the bot report. Follow-up runs covered the last changes to the copy, lesson script, settled School and replay handling. The first-run audit saw 406 label templates across 79,371 frames. The chapter test checked the skip boundary on frames 179 and 180. A separate career from a 0.4.0 save reached Night at 13,063 characters. The fixture table records one run. Timestamp compression can move a count by a few bytes.
+
+## Files in this pass
+
+| File | Change |
+| --- | --- |
+| `index.html` | Moved the helper outside the picture and removed the manual handoff. |
+| `style.css` | Reserved a notice row and picture space. Condensed the short-screen shop. |
+| `main.js` | Connected the lesson lines, verdicts, automatic examples, notices, school visits and NEXT. |
+| `frame.js` | Rendered earned balances, Part estimates, School effects, records and Curtain gates. |
+| `guide.js` | Removed obsolete handoff guidance. |
+| `navigation.js` | Removed the manual example rule from the manager. |
+| `sim.js` | Added score history, automatic selection, settled status, spare pay, record stars and migration. |
+| `text.js` | Wrote the cues, continuations and labels. |
+| `labels.json` | Updated the page audit's vocabulary. |
+| `compact.js` | Encoded and checked versioned values, numbers and traces. |
+| `traces.js` | Packed examples, current inputs and graph lines. Restored derived recordings. |
+| `storage.js` | Read legacy saves and wrote one kit value. |
+| `jobs/moon/rules.js` | Reconstructed the moon's path through the original wind. |
+| `jobs/bird/rules.js` | Replayed height and peck timing. |
+| `jobs/bite/rules.js` | Replayed the jaw inputs. |
+| `jobs/lamp/rules.js` | Reconstructed the crew and light movement. |
+| `jobs/call/rules.js` | Replayed the flicks. |
+| `jobs/street/rules.js` | Replayed press and release. |
+| `jobs/answer/rules.js` | Replayed sweeps across reminders. |
+| `jobs/towns/rules.js` | Replayed switches. |
+| `jobs/night/rules.js` | Replayed the lanterns and release. |
+| `shots.mjs` | Excluded style text and added rendered bounds checks. |
+| `layout.js` | Included the result verse in the text checks. |
+| `check.mjs` | Ran the new regression suite and checked the release number. |
+| `version-check.mjs` | Exercised the nine lessons, screens, records, migrations, replay, sizes and newest walk. |
+| `bots.mjs` | Printed the four hands and compared two 65-point careers. |
+| `pace.mjs` | Enforced the tighter pace limit. |
+| `harness.mjs` | Decoded current page saves. |
+| `attention.mjs` | Collected the updated page controls. |
+| `newcomer.mjs` | Exercised the new flow and retained the timed save for measurement. |
+| `page-bot.mjs` | Followed available actions and ignored unavailable repeat plans. |
+| `schedule.mjs` | Updated the scheduled page walk. |
+| `disclosure.mjs` | Checked the new disclosure sequence. |
+| `opening-check.mjs` | Rejected premature listeners, rate and Book on fresh results and reload. |
+| `career-check.mjs` | Checked migration, career progress and copy reloads. |
+| `comfort-check.mjs` | Checked the revised page flow. |
+| `host-check.mjs` | Checked the job host and rewards. |
+| `light-check.mjs` | Updated the Lamp checks. |
+| `navigation-check.mjs` | Checked the four screens, resets and first Auto purchase. |
+| `owner-check.mjs` | Rejected manual assignment and checked skill continuity. |
+| `response-check.mjs` | Checked the updated responses. |
+| `thread-check.mjs` | Checked connected parts and copies. |
+| `verdict-check.mjs` | Checked the result text and actions for every part. |
+| `NOTES.md` | Recorded this pass, evidence, commands and script. |
+| `_headers` | Verified byte-for-byte against Intern. Unchanged. |
 
 ## Verification and handoff
 

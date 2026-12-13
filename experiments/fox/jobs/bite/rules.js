@@ -310,3 +310,8 @@ export function reads(g) {
   if (!g.d || g.t > g.d.hit) return [];
   return g.t === g.d.release ? [W.links.swing, W.links.drop] : [W.links.swing];
 }
+
+// Recreate a full recording from the compact input trace.
+export function rebuild(seed,set,rows){
+  return restore(make(set),{v:1,inputs:rows,banked:0}).result().take;
+}

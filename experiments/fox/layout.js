@@ -222,7 +222,7 @@ const firstView={
   preferences:'#reading,[data-setting=look],[data-setting=motion],[data-setting=sound]',
   book:'#bookPurpose,#bookPages > :first-child',
   summaryBody:':scope > :first-child, :scope > h3:first-of-type, :scope > div:nth-of-type(-n+3)',
-  resultBody:'#headline,#earnings,#advice,#plot,#teachNow'
+  resultBody:'#headline,#earnings,#advice,#plot,#verse'
 };
 export function firstScreenFaults(bounds,entries){
   if(!entries.length)return ['missing decision'];

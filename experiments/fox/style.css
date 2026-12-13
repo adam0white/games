@@ -2113,7 +2113,7 @@ main#theatre #stage[data-scene=card] ~ #card:has(#practise:not([hidden])) {
 #theatre #card #cardFoot button {grid-area:auto;min-width:0;white-space:normal;box-sizing:border-box;padding:5px 2px;line-height:1.08}
 #theatre #card #cardFoot button:only-of-type,
 #theatre #card #cardFoot:has(button[hidden]) button {grid-column:1/-1}
-#theatre #card #learnLine,#theatre #card #receipt {margin:3px auto;font:600 14px/1.2 Arial,sans-serif}
+#theatre #card #verse,#theatre #card #receipt {margin:3px auto;font:600 14px/1.2 Arial,sans-serif}
 #theatre #card #receipt {padding:4px;background:#155451;color:#fff5d3;border-radius:6px}
 #theatre #card #factor {font:600 14px/1.15 Arial,sans-serif}
 #theatre #listener {position:absolute;z-index:5;top:calc(var(--cap) + 3px);left:4px;pointer-events:none}
@@ -2121,7 +2121,7 @@ main#theatre #stage[data-scene=card] ~ #card:has(#practise:not([hidden])) {
 #theatre #listener:not([hidden]) + #joined {max-width:calc(100vw - 110px);box-sizing:border-box}
 #stage[data-movement=full] ~ #listener:not([hidden]) {animation:seat .7s ease-out}
 @keyframes seat {from{transform:translate(-54px,12px) rotate(-15deg)}}
-#theatre #liveHelper,#theatre #moveCue {
+#theatre #moveCue {
   position:absolute;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;
   background:#271122ee;color:#fff2c6;border-radius:9px;width:max-content;
   max-width:calc(100% - 20px);font:600 14px/1.15 Arial,sans-serif;padding:4px 6px;text-align:center;text-wrap:balance
@@ -2140,7 +2140,7 @@ main#theatre #stage[data-scene=card] ~ #card:has(#practise:not([hidden])) {
 
 #theatre #card #resultGoal:disabled,#theatre #card #teachHint:disabled {opacity:1;min-height:44px;background:none;border:0;box-shadow:none;color:#543023}
 #theatre #card #payout [data-factor=props] small {max-width:7em;white-space:normal;text-wrap:balance}
-#theatre #card #learnLine {color:#60301c}
+#theatre #card #verse {color:#60301c;font:italic 16px/1.18 var(--story);text-wrap:balance}
 
 #theatre #liveHelper::before,#theatre #moveCue::before {display:none}
 
@@ -2268,8 +2268,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 
 }
 
-/* Shared frame. Only the middle track scrolls. Both outer tracks keep
-   the same dimensions even when all but one cell are empty. */
+/* Shared frame. Only the middle track scrolls. */
 :root {
   --wine:#2a1420; --panel:#45212f; --plum:#351a28; --line:#7d4a58;
   --vellum:#f6dcb0; --muted:#d2b49c; --gold:#f5c96b; --mint:#86dcc8;
@@ -2299,7 +2298,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 }
 #theatre:is([data-frame=home],[data-frame=result],[data-frame=title]){
   display:grid;grid-template-columns:minmax(0,var(--width));justify-content:center;
-  grid-template-rows:var(--ht) minmax(0,1fr) var(--ft);gap:var(--space);
+  grid-template-rows:auto minmax(0,1fr) var(--ft);gap:var(--space);
   padding:var(--pad) 0 var(--bottom);background:var(--wine)
 }
 .frame,.frame *,.frame *::after,.frame *::before,.frame::before,.frame::after{
@@ -2329,6 +2328,13 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #wallet>span{display:flex;gap:4px;align-items:center;white-space:nowrap;color:var(--gold)}
 #wallet>span:first-child{grid-column:span 2}
 #wallet [data-blank=yes]{visibility:hidden}
+#wallet:disabled{cursor:default;opacity:1}
+#wallet>span{height:15px}
+@media(min-width:380px) and (max-width:500px){
+  #wallet>span{gap:2px;font-size:12px}
+  #wallet span span,#wallet em{font-size:11px}
+  #wallet .symbol::before{width:12px;height:12px}
+}
 #wallet [data-slot=listeners]{color:#c7b3f0}
 #wallet [data-slot=applause]{color:#f19a7a}
 #wallet [data-slot=bookings]{color:#9fd0f2}
@@ -2370,11 +2376,11 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #landing{display:flex;flex-direction:column;gap:var(--space);min-height:100%;padding-bottom:2px}
 #income,#liveHelper{text-align:center;font:500 12px/1.25 var(--face);color:var(--mint);text-wrap:balance}
 #income{color:var(--vellum)}
-#picture{flex:1 0 105px;position:relative;overflow:hidden;border:1px solid #542839;border-radius:12px;background:#351727}
-#house[data-page=parts] #picture{flex-basis:clamp(150px,31dvh,340px)}
+#picture{flex:1 0 auto;min-height:282px;position:relative;overflow:hidden;border:1px solid #542839;border-radius:12px;background:#351727}
+#house[data-page=parts] #picture{flex-basis:clamp(282px,38dvh,340px)}
 #film,#film canvas{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
-#liveHelper,#showTitle{position:absolute;left:5px;right:5px;pointer-events:none}
-#liveHelper{bottom:5px;background:#210e1fdb;padding:4px 6px;border-radius:9px}
+#showTitle{position:absolute;left:5px;right:5px;pointer-events:none}
+#liveHelper{white-space:nowrap;line-height:16px;pointer-events:none}
 #showTitle{top:6px;text-align:center;font:700 clamp(15px,4vw,21px)/1.1 var(--story);color:var(--vellum);text-shadow:0 2px 5px #160711}
 #propHead{display:flex;align-items:center;gap:5px;margin:0 0 3px;padding-left:7px;color:var(--muted);font-size:13px}
 #stockName{margin-right:auto}
@@ -2466,21 +2472,37 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   max-height:calc(100dvh - var(--pad) - var(--ht) - var(--bottom) - var(--ft) - 9px)
 }
 #card #resultBody{min-height:0;flex:1 1 auto;overflow:auto}
-#card #learnLine{display:block;font:600 13px/1.15 var(--face);color:#21534b}
-#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy){
-  position:absolute;z-index:4;top:calc(var(--ht) + var(--pad) + 41px);bottom:auto;left:50%;
-  transform:translateX(-50%);width:fit-content;max-width:min(94%,505px);height:auto;
-  pointer-events:auto;margin:0;padding:6px 10px;font:600 13px/1.2 var(--face);
-  background:#321625f5;color:var(--vellum);border-radius:9px;white-space:normal
+/* One dedicated grid track between the wallet and the theatre. No
+   absolute offset from the top of the canvas, even with four rows. */
+#theatre[data-frame=home]{grid-template-rows:auto 44px minmax(0,1fr) var(--ft)}
+#theatre[data-frame=home] #house{grid-row:3}
+#theatre[data-frame=home] #travel{grid-row:4}
+main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish){
+  position:static;grid-area:2/1;align-self:stretch;justify-self:center;
+  transform:none;width:100%;height:44px;max-width:100%;min-width:44px;box-sizing:border-box;
+  margin:0;padding:2px 5px;font:600 12px/1.08 var(--face);text-align:center;
+  background:#321625;color:var(--vellum);border-radius:9px;white-space:normal;
+  display:flex;align-items:center;justify-content:center;animation:none
 }
 #theatre :is(#bravo,#earlyReturn){pointer-events:none}
+#ruling[data-waiting=yes],.rung:not([data-ready=yes]) small{
+  padding-bottom:7px;background:linear-gradient(to right,var(--mint) var(--fill),#6b3a47 var(--fill)) bottom/100% 3px no-repeat
+}
+#spares{font:600 13px/1.22 var(--face);color:var(--mint)}
 #sceneSkip{z-index:1;pointer-events:auto;grid-row:5}
 #sceneArt{grid-row:2}
-@media(max-height:630px){
-  #picture{flex-basis:90px}
+@media(max-height:639px){
+  #picture,#house[data-page=parts] #picture{flex-basis:192px;min-height:192px}
+  #house #props{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #house #props button{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0;
+    padding:2px;align-content:center;text-align:center;--base-col:linear-gradient(to right,#63492c var(--progress),var(--plum) var(--progress))}
+  #house #props button b{font:600 12px/1.1 Arial,sans-serif;align-self:center}
+  #house #props b::before,#house #props small{display:none}
+  #house #props button>span{font-size:0;border:0;min-height:0;background:none;align-self:center;gap:0}
+  #house #props button>span::before{content:attr(data-short);width:auto;height:auto;background:none;font:600 12px/1.1 Arial,sans-serif;white-space:pre}
   #drawer[open]{height:85dvh}
   #showTitle{font-size:14px;top:3px}
-  #liveHelper{font-size:11.5px;bottom:2px;padding:2px 3px}
+  #liveHelper{font:500 11.5px/16px Arial,sans-serif}
   #propHead{margin-bottom:1px}
 }
 @media(min-width:620px){

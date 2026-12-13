@@ -95,23 +95,25 @@ for(const [name,{save}] of Object.entries(cases)){
   }
 }
 for(const [id,owner] of Object.entries({wicks:'stage',cloth:'stage',seats:'stage',buyAll:'stage',partTitle:'parts',
-  'add-moon':'school',pickBest:'manager','props-props':'stars','trick-1':'stars',reset:'curtain'}))
+  'add-moon':'school',mix:'manager','props-props':'stars','trick-1':'stars',reset:'curtain'}))
   assert.equal(at.get(id),owner,id);
 assert.throws(()=>dedicated(at,'parts','wicks'),/duplicate/);
 console.log('PASS 13 saves, all available pages and sheets, one gold, named arrows, stable slots, unique actions, income within 1%, injected duplicate rejected');
 
 const late=cases['night-unlocked'].save;
-for(const version of ['0.26.0','0.27.0','0.28.0']){
+for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   const save=structuredClone(late), h=save.run;
-  h.company.version=version;
+  h.company.version=version;h.company.pickBest=false;
   delete h.page;delete h.partsJob;
   h.job=4;h.chosenPart=2;
   const p=await open(save);
   const r=p.state().run;
-  assert.equal(r.company.version,'0.29.0');
+  assert.equal(r.company.version,'0.30.0');
+  assert.equal(r.company.stars,2*h.company.stars+h.company.completed);
+  assert.ok(!('pickBest' in r.company));
   assert.equal(r.page,'parts');
   assert.equal(r.partsJob,4);
-  for(const k of ['gear','bands','schools','apprentices','completed','places','stars'])assert.deepEqual(r.company[k],h.company[k],version+' '+k);
+  for(const k of ['gear','bands','schools','apprentices','completed','places'])assert.deepEqual(r.company[k],h.company[k],version+' '+k);
   assert.deepEqual(r.company.jobs.map(j=>j.takes),h.company.jobs.map(j=>j.takes));
   p.press('partTitle');p.get('rigs').children[1].click();p.idle();
   p.goPage('stage');
@@ -141,9 +143,9 @@ for(const version of ['0.26.0','0.27.0','0.28.0']){
   const button=p.get('rules').children[0].children[1];
   button.click();p.idle();
   const reloaded=await open(p.state());
-  assert.equal(reloaded.state().run.company.pickBest,false);
+  assert.equal(reloaded.state().run.company.mix,false);
 }
-console.log('PASS 0.26–0.28 positions and earned work, selection after reload, swipe margins and axis, wrapping, free placements, Manager preference');
+console.log('PASS 0.26–0.29 positions and earned work, selection after reload, swipe margins and axis, wrapping, free placements, Manager preference');
 {
   const p=await open(cases['bow-ready'].save);
   p.click('encore');p.hold('reset',35);p.frames(60);
@@ -165,7 +167,7 @@ for(const venue of ['loft','square']){
   assert.ok(act(s,{type:'trick',trick:1,band:1}));
   const p=await open(save);p.click('propBuyer');
   const run=p.state().run;
-  assert.equal(run.company.stars,s.stars-2);
+  assert.equal(run.company.stars,s.stars-4);
   assert.ok(!p.get('auto').hidden);
   p.press('auto');
   for(const k of ['wicks','cloth','seats'])assert.ok(p.state().run.company.paused[k]);

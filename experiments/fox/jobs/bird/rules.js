@@ -724,3 +724,11 @@ export function reads(g) {
   if (!g.f || g.seated || g.t > g.f.land) return [];
   return g.f.peck && g.i % 4 === 3 && g.t === g.f.beat ? [W.links.breeze, W.links.beat] : [W.links.breeze];
 }
+
+// Recreate a full recording from the compact input trace.
+export function rebuild(seed,set,rows){
+  const {mode,spec,pace,air}=set;
+  const sim=run({mode,seed,set:spec,pace,air});
+  for(const [pos,peck] of rows)sim.drive(pos+10000*peck);
+  return sim.result().take;
+}

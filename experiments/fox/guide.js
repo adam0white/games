@@ -1,5 +1,4 @@
 // View policy only. The simulation remains the authority on prices and gates.
-import {learningStage} from './sim.js';
 import {words as W} from './text.js';
 export const aids = {
   pay: h=>h.receipts>=3,
@@ -9,12 +8,10 @@ export const aids = {
   trick: h=>h.company.encores>0,
   watch: h=>h.company.tours>=1,
   verdict: h=>h.receipts>=1,
-  teacher: h=>h.rounds>=5,
   compare: h=>h.company.jobs.some(j=>j.takes.length>1),
   timing: h=>h.shows>=1,
   pupils: h=>h.company.schools>=1,
-  best: h=>learningStage(h.company)>=2,
-  sections: h=>learningStage(h.company)>=3,
+  sections: h=>h.company.job>=8,
   ...Object.fromEntries(['encore','tour','school','open'].map(id=>['repeat'+id,
     h=>h.company.tours>0 && h.company.completed>=(h.company.solo?1:h.company.pair?2:3) && (id==='open'?(h.manualOpen?.[h.job]??0)>=3:h.manual[id]>=(id==='school'?3:1)) &&
       (id==='school'||id==='open'||h.company.auto[id]||h.company.bands.some(Boolean))]))
@@ -50,10 +47,10 @@ export const destinations={
   trick:'trick',stars:'trick',needStars:'trick',tricks:'trick',hard:'show',
   copy:'helper',factor:'helper',pupils:'helper',reels:'tellings',compare:'tellings',
   retake:'practice',retryOffer:'practice',production:'show',invitations:'show',orders:'encore',
-  moreSkill:'helper',newJob:'part',passRod:'teach',beatScore:'practice',lesson:'part',
-  pay:'income',pace:'show',recovery:'encore',best:'manager',sections:'manager',
+  moreSkill:'helper',newJob:'part',beatScore:'practice',lesson:'part',
+  pay:'income',pace:'show',recovery:'encore',sections:'manager',
   repeatencore:'encore',repeattour:'tour',repeatschool:'school',repeatopen:'open',
-  bird:'part',teacher:'teach',watch:'watch',timing:'show',verdict:'encore',thread:'income',shopHelp:'wicks',moon:'practice',counter:'wicks'
+  bird:'part',watch:'watch',timing:'show',verdict:'encore',thread:'income',shopHelp:'wicks',moon:'practice',counter:'wicks'
 };
 export const pairs=[
   ['moonTale','playNext','tryPart'],['retake','perform','trick'],['retry','go'],
