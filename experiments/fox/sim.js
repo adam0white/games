@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.33.0';
+export const VERSION = '0.34.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -1185,7 +1185,7 @@ function matches(value, example) {
 export function restore(raw, seed = 1) {
   const fresh = create(seed, raw?.solo === true);
   if (
-    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0',VERSION].includes(raw?.version) ||
+    !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0',VERSION].includes(raw?.version) ||
     !matches(raw, fresh) ||
     raw.flags ||
     !isJob(raw.job) ||
@@ -1231,7 +1231,7 @@ export function restore(raw, seed = 1) {
   const state = structuredClone(raw);
   delete state.choices;delete state.pickBest;
   for(const key of ['mix','bowFirst'])if(typeof state[key]!=='boolean')delete state[key];
-  if(![VERSION,'0.32.0','0.31.0','0.30.0'].includes(raw.version))state.stars=2*state.stars+state.completed;
+  if(![VERSION,'0.33.0','0.32.0','0.31.0','0.30.0'].includes(raw.version))state.stars=2*state.stars+state.completed;
   if (raw.lastUnit!==undefined && (!Number.isFinite(raw.lastUnit) || raw.lastUnit<=0))return fresh;
   if ([raw.tales,raw.liveShows].some(n=>n!==undefined && (!Number.isInteger(n)||n<0||n>10)))return fresh;
   if(raw.listeners!==undefined && (!Number.isInteger(raw.listeners)||raw.listeners<2||raw.listeners>12) ||
@@ -1273,8 +1273,8 @@ export function restore(raw, seed = 1) {
     if(j.highs && (!Array.isArray(j.highs.parts)||!Array.isArray(j.highs.ids)||
         j.highs.parts.length!==j.take.parts.length||!j.highs.parts.every(unit)||
         j.highs.ids.length!==j.highs.parts.length||!j.highs.ids.every(id=>Number.isSafeInteger(id)&&id>0&&id<=j.attempts)))return fresh;
-    if(![VERSION,'0.32.0','0.31.0','0.30.0'].includes(raw.version))j.scores??=j.takes.slice(-3).map(t=>Math.round(100*scriptQuality(j.job,t)));
-    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0',VERSION].includes(raw.version)) enrol(j, true);
+    if(![VERSION,'0.33.0','0.32.0','0.31.0','0.30.0'].includes(raw.version))j.scores??=j.takes.slice(-3).map(t=>Math.round(100*scriptQuality(j.job,t)));
+    if (!['0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0',VERSION].includes(raw.version)) enrol(j, true);
     const h = j.student;
     const kept=h?.flourishes;
     if (kept!==undefined && (!Array.isArray(kept) || kept.length>3 || !kept.every(soundFlourish) ||
@@ -1289,24 +1289,24 @@ export function restore(raw, seed = 1) {
       !Number.isInteger(h.phrase) || !h.style || !h.habits ||
       ![...Object.values(h.style), ...Object.values(h.habits)].every(Number.isFinite))) return fresh;
   }
-  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0',VERSION].includes(raw.version)) {
+  for (const j of state.jobs) if (j.student && !['0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0',VERSION].includes(raw.version)) {
     const h = j.student;
     h.best = Math.max(...examples(j).map(t=>t.quality));
     learn(h,[],0);
   }
   // Keep Answer open if the player already reached it under the old rules.
-  if (!['0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
+  if (!['0.14.0','0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0',VERSION].includes(raw.version) && raw.job>=7 && raw.completed>=6) state.invited=true;
   state.version = VERSION;
   for (const [key, rule] of Object.entries(raw.orders)) {
     const open = key.startsWith('open');
     if (!rule || !order(state, { target: open ? 'open' : key, job: +key.slice(4), ...rule })) return fresh;
   }
   // A licence survives migration. Permission to use it does not.
-  if (!['0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0',VERSION].includes(raw.version)) {
+  if (!['0.15.0','0.16.0','0.17.0','0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0',VERSION].includes(raw.version)) {
     state.orders = {};
     for (const item of items) if (state.auto[item]) state.paused[item] = true;
   }
-  if(![VERSION,'0.32.0','0.31.0','0.30.0'].includes(raw.version)){
+  if(![VERSION,'0.33.0','0.32.0','0.31.0','0.30.0'].includes(raw.version)){
     adoptBest(state);
     for(const j of state.jobs)trimBook(j);
   }

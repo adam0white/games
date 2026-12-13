@@ -36,7 +36,8 @@ export function readPage(get,labels,visitor) {
       else if(formula)extras.formula+=words(label);
       else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
       else if(['curtain','stars','library'].includes(id)||get('marks').children.includes(el))extras.frame+=words(label);
-      else if(['pauseTake','homeNow','settingsWord'].includes(id)) extras.navigation+=words(label);
+      // Count the result decision in core copy, whether it is on go or homeNow.
+      else if(['pauseTake','homeNow','settingsWord'].includes(id) && label!==W.frame.backStage) extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(id==='verse')extras.story+=words(label);
       else if(id==='lessonNews')extras.lesson+=words(label);

@@ -62,6 +62,54 @@ function releaseBoundary(n,move){
     }else assert.ok(r.done || r.index===move+1,list[n-1]+' early '+early);
   }
 }
+function missedKnocks(){
+  const C=W.coachWords;
+  const r=rehearsal(roster.get(1),{seed:12,set:{tale:1,short:true,lead:true,calm:true}});
+  r.select(1);
+  while(r.stage==='show')r.step({});
+  // Hold well outside the ring, both on the first press and on retry.
+  const off={x:0,y:0,down:true};
+  for(const knocks of [0,1,2,3]){
+    let t=0;
+    do{
+      r.step(off);
+      assert.ok(++t<900);
+      if(t>=180 && r.dots<3)assert.equal(r.message,C.keepHolding);
+    }while(r.dots<knocks);
+    if(knocks===3)assert.equal(r.message,C.lift);
+    r.step({...off,down:false});
+    if(knocks===3)break;
+    for(let i=0;i<120;i++){
+      assert.equal(r.message,C.heldKnocks[knocks]);
+      r.step({});
+    }
+    assert.equal(r.message,C.yourTurn);
+  }
+  assert.ok(r.done);
+}
+function stoppedMidMove(){
+  for(const n of [2,4,5,7]){
+    const job=roster.get(n),r=rehearsal(job,{seed:12,set:job.sets(12,1)});
+    while(r.stage==='show')r.step({});
+    const start=r.hand;
+    if(n===5 || n===7){
+      for(let t=0;t<60 && !r.lift;t++)r.step(r.hand);
+      assert.ok(r.lift);
+      // Returning to the start cannot undo a completed sweep.
+      for(let i=0;i<95;i++)r.step(start);
+      r.step({...start,down:false});
+    }else{
+      const pause={...start,x:start.x+.04};
+      r.step(start);
+      for(let t=1;t<180;t++)r.step(pause);
+      assert.match(r.message,/hold for help/);
+      for(let t=0;t<300 && !r.lift;t++)r.step(pause);
+      assert.equal(r.message,W.coachWords.lift);
+      r.step({...pause,down:false});
+    }
+    assert.ok(r.done || r.index===1,list[n-1]);
+  }
+}
 async function restore(raw){
   const p=await page(320,568,raw instanceof Map?raw:JSON.stringify({...raw,at:Date.now()}),'',false,false);
   if(p.get('returnChart').open)p.press('closeChart');
@@ -147,11 +195,13 @@ async function backAndEscape(file){
   p.press('moonTale');through(p);p.frame();
   assert.equal(p.get('stage').dataset.scene,'play');
   assert.ok(p.get('version').hidden);
-  assert.equal(p.get('settingsBuild').textContent,W.build('0.33.0'));
+  assert.equal(p.get('settingsBuild').textContent,W.build('0.34.0'));
   p.event('down',170);p.frames(20);
   assert.equal(p.get('stage').dataset.hold,'hold');
 }
 export async function coldCheck(files){
+  missedKnocks();
+  stoppedMidMove();
   releaseBoundary(1,1);releaseBoundary(4,0);releaseBoundary(4,1);releaseBoundary(9,1);
   const fresh=await page(320,568,null,'',false,false);
   callLanes();
@@ -162,7 +212,13 @@ export async function coldCheck(files){
   const ops=trace(fresh.frame);
   assert.ok(ops.some(([op,angle])=>op==='rotate' && Math.abs(angle)===Math.PI),'arrow points right from the left');
   assert.doesNotMatch(fresh.get('actionCue').textContent,/left|right|hand/);
+  fresh.frames(180);
+  assert.match(fresh.get('actionCue').textContent,/^Slide right/);
+  fresh.frames(750);
+  assert.match(fresh.get('actionCue').textContent,/^Slide right/);
   fresh.event('up',tip.x-90);fresh.frame();
+  assert.equal(fresh.get('actionCue').textContent,W.coachWords.missedMark);
+  fresh.frames(120);
   assert.equal(fresh.get('actionCue').textContent,W.coachWords.yourTurn);
   const follow=lessonHand(fresh.event);
   for(let t=0;t<2700 && fresh.get('card').hidden;t++){follow();fresh.frame();}
@@ -177,10 +233,12 @@ export async function coldCheck(files){
   for(const [name,{save}] of Object.entries(files)){
     await checkReload(save,name);
     const old=structuredClone(save);
-    old.run.company.version='0.32.0';
-    const prev=await restore(old);
-    assert.equal(prev.state().run.company.stars,old.run.company.stars);
-    assert.deepEqual(prev.state().run.company.jobs.map(j=>j.take),old.run.company.jobs.map(j=>j.take));
+    for(const version of ['0.32.0','0.33.0']){
+      old.run.company.version=version;
+      const prev=await restore(old);
+      assert.equal(prev.state().run.company.stars,old.run.company.stars);
+      assert.deepEqual(prev.state().run.company.jobs.map(j=>j.take),old.run.company.jobs.map(j=>j.take));
+    }
     if(save.run.company.schools){
       old.run.company.version='0.23.0';
       delete old.run.chapters;
@@ -205,7 +263,7 @@ export async function coldCheck(files){
   assert.ok(!b.get('scene').open && b.state().run.chapters.includes('school'));
   await interruptLamp(files['lamp-unlocked'].save);
   await backAndEscape(files['night-unlocked'].save);
-  console.log('PASS all fixture reloads, 0.32 balances and takes, legacy School, Book replay, Escape, Back and play after dismissal');
+  console.log('PASS all fixture reloads, 0.32 and 0.33 balances and takes, legacy School, Book replay, Escape, Back and play after dismissal');
   const shots=readFileSync(new URL('./shots.mjs',import.meta.url),'utf8');
   assert.match(shots,/\['stage',\.\.\.buttons/);
   assert.match(shots,/if\(a===scope \|\| a===tabs\)break/);

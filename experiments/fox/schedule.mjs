@@ -71,13 +71,16 @@ export function schedule(){
         const equation=count(text('income'));
         assert.ok(equation>0 && equation<=16);
         load.words-=equation;load.elements--;
-        for(const [i,id] of ['wicks','cloth','seats'].entries()){
-          if(get(id).hidden)continue;
-          const effect=text('effect'+i);
-          assert.match(effect,/^a show pays /);
-          assert.ok(count(effect)<=6);
-          load.words-=count(effect);
-          load.elements--;
+        if(!get('stock').hidden){
+          const effect=text('propEffect');
+          assert.match(effect,/^(Light|Screen|Seats) · a show pays .+ → /);
+          assert.ok(count(effect)<=7);
+          load.words-=count(effect);load.elements--;
+          for(const [i,id] of ['wicks','cloth','seats'].entries()){
+            if(get(id).hidden)continue;
+            assert.ok(get('effect'+i).hidden);
+            assert.match(get(id).getAttribute('aria-label'),/a show pays .+ → /);
+          }
         }
         const helper=text('liveHelper');
         if(helper){

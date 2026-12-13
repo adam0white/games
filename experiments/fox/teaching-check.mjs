@@ -164,7 +164,8 @@ export async function sceneTest(){
     assert.equal(!!offer,count===3);
     if(offer)assert.ok(offer.children[1].disabled);
     s.click('close');
-    assert.match(s.get('sparks').textContent,/4 of 6 sparks/);
+    assert.equal(s.get('sparks').textContent,'4 sparks · needs 6');
+    assert.ok(s.get('openingCost').hidden);
     assert.ok(Math.abs(parseFloat(s.get('sparks').style['--fill'])-200/3)<.01);
   }
   const library=await load();

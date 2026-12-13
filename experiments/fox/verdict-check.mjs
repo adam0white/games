@@ -61,7 +61,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   const seen=new Set();
   function card(p,part,mode){
     assert.ok(!p.get('card').hidden);
-    assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)===W.goHome),
+    assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)==='Back to the stage'),
       part+' '+mode+' lacks Theatre');
     assert.ok(!p.get('retry').hidden,part+' '+mode+' lacks retry');
     const buttons=tree(p.get,'card').filter(({control,el})=>control && !el.disabled);
@@ -95,6 +95,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const q=resetQuote(company,target,job,true,venue);
     if(target==='open'){
       assert.equal(p.get('openingRow').hidden,false);
+      assert.match(text(p,'sparks'),/^\S+ sparks · needs \S+$/);
+      assert.ok(!p.get('openingCost').hidden);
+      assert.equal(text(p,'openingCost'),'Leave echoes and sparks. Keep props.');
       p.click(target);
     }else{
       p.click(target);
@@ -159,7 +162,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(!result.passed && run.change.liveEchoes>0 && !run.company.jobs[3].take,JSON.stringify([result.passed,run.change.liveEchoes]));
     assert.equal(text(p,'payout'),W.paid(W.exact(run.change.liveEchoes)));
     assert.ok(!p.get('advice').hidden && text(p,'advice') && !p.get('payout').hidden);
-    assert.match(text(p,'retry'),/^Practice up to /);
+    assert.equal(text(p,'retry'),'Practice again');
+    assert.equal(p.get('retry').dataset.detail,'your best is '+run.roles[4].best.take);
+    assert.ok(p.get('retry').classList.contains('primary'));
     card(p,part,'miss');
     log('PASS first Lamp miss',text(p,'verdict'),text(p,'payout'),text(p,'advice'));
     goHome(p);press(p,'practise');
@@ -232,8 +237,15 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
         assert.ok(t.state().result.passed && run.set.short && seconds>60);
         log('PASS',part,'Practice',seconds.toFixed(1),'s');
       }
+      const goldRetry=t.get('retry').classList.contains('primary');
+      if(mode==='take'){
+        assert.equal(text(t,'retry'),'Practice again');
+        assert.equal(t.get('retry').dataset.detail,'your best is '+(i?run.roles[i+1]:run).best.take);
+      }
       goHome(t);
       assert.equal(t.get('stage').dataset.job,part);
+      const next=t.get('climb').dataset.to;
+      assert.equal(goldRetry,next===({take:'practice',production:'show',trick:'trick'})[mode],part+' '+mode+' → '+next);
     }
   }
   assert.equal([...seen].filter(k=>!k.endsWith('learn') && !k.endsWith('miss')).length,27);

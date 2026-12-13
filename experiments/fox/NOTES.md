@@ -1,3 +1,90 @@
+# The Fox Ate the Moon · 0.34.0
+
+## Stationary hands and the 320 px screen · 2026-12-13
+
+Adam accepts the feel by playing. The coordinator owns browser verification, the catalogue, Git and release. GPT-6 built the changes. Two agents reviewed lessons and layout read-only. Sources are the 0.34.0 local play report in the builder brief, `../../../fox/PLAN.md` in the surrounding workspace and the 0.33.0 entry below. No new assets, dependencies, settings, save fields or pacing changes.
+
+### Decisions
+
+- In 0.33.0 a still press on Moon's second mark stopped at sample 616 of 1320, eight ticks after contact. The first knock was at 660. Use the existing demonstration clock for the timed holds in Moon, Bird, Bite, Street and Night. Advance on every pressed tick, even outside the ring. Preserve all cut lengths and the existing 24-tick early release allowance.
+- Give one fixed direction after 180 ticks. A long Moon hold gets the third-dot cue. Short moves that have already reached their goal say to lift. Hold this instruction until release or completion. Keep the visible arrow live. Show a failed release and the actual Moon knock or Night flash count where applicable for 120 ticks. A new attempt may interrupt it immediately. A success shares the next 150-tick demonstration with “Move complete.” The last release opens the completion card.
+- A learner who has reached the starting mark and holds still for 90 ticks after the hint can watch the rest of the movement at its original speed. Allow .025 normalised jitter. Measure stillness at the current position so stopping halfway also works. Once a sweep crosses, returning to the start cannot undo it. A wrong town or missed starting mark still needs correction. Require a lift for each move. This help only advances the unscored lesson. It records no take and pays nothing.
+- Keep Manager. Below 352 px, when Manager is present, give the four page tabs and four fixed controls separate 44 px rows. Use a single 52 px row elsewhere. Keep the navigation groups together. Tighten the short Stage gaps. Place the two shorter lesson explanations above the buttons outside the scrolling body. Give the three lesson choices one row.
+- Put the props above NEXT in the document at every width. Each button shows the level and the echo price. Keep the affordability estimate in its accessible name. Use one fixed line for the next level's effect on Show pay. Start with the cheapest visible prop. Hover, focus or tap selects a prop. A tap still buys immediately when funded. Refresh the same prop's next level after purchase. Keep Auto and Buy all beside the props on desktop too.
+- Separate the current sparks and the requirement from the full-width Leave and Keep line. Refresh NEXT inside Stars after a purchase, including spending the balance on something else. Pausing owned Auto never offers it for sale again.
+- Show “Practice again” with the part's best score on a second line. Use “Back to the stage” on the result card. Keep the paid opening telling, helper handoff, Show and Trick labels tied to their actual actions. Use NEXT's live forecast for gold. Repeat the matching mode, retry an unfinished first practice, or return to the theatre for another task. Before Stage opens, gold continues the opening. Space and Enter follow gold, including the third button.
+
+### Node evidence
+
+The two new hands in lesson-bots.mjs read the drawn mark and instruction through harness.mjs. The first never drags and lifts when told. Seconds include demonstrations and round up. The second holds each of the 18 steps for 16 seconds, 30 for the Moon count, before lifting to reach the next step. Its column gives the latest first correction or lift instruction, in seconds. The five viewport sizes gave the same results. The last column checks that holding still, repeating one gesture and pressing primary each second all failed scored play in bots.mjs.
+
+| Part | Marked hold | Help by | Three scored controls rejected |
+| --- | ---: | ---: | --- |
+| Moon | 23 | 3 | PASS |
+| Bird | 21 | 3 | PASS |
+| Bite | 20 | 3 | PASS |
+| Lamp | 18 | 3 | PASS |
+| Call | 15 | 3 | PASS |
+| Street | 5 | 1.52 | PASS |
+| Answer | 8 | 3 | PASS |
+| Towns | 9 | 1.52 | PASS |
+| Night | 13 | 3 | PASS |
+
+An additional Node probe drove rehearsal() with seeds 1 through 20 at standard and gentler pace, set 1, no inherited takes. All 360 lessons finished within 1,434 ticks. All 720 opposite-edge presses changed the instruction within four seconds. The five timed moves reached the lift cue even there. The page fixtures cover inherited takes. The 11 active pace rows and the idle row match 0.33.0.
+
+Node 26.12.0 passed check.mjs (26 rules plus contracts, page, sound and career regressions), bots.mjs, both 120-minute disclosure runs, the five-size lesson matrix, pace.mjs --check, verdict-check.mjs and jobs/towns/check.mjs. In the Node page harness, Space and Enter followed gold across all three button positions on Bird and Lamp lesson and practice cards. The two Stars regressions read NEXT before closing Stars. The headers compare byte for byte. Only syntax was checked for shots.mjs.
+
+### File guide
+
+| File | Change |
+| --- | --- |
+| coach.js | Separate time, motion, assistance and release feedback. |
+| main.js | Update the Stage preview, Stars refresh, gold action, keyboard and receipt. Preserve 0.33.0 lesson histories. |
+| sim.js | Set the version and keep 0.33.0 saves on the current migration path. |
+| text.js | Supply lesson feedback, choice lines, spark counts and result labels. |
+| index.html | Move props, cost text and lesson choices into reading order. |
+| style.css | Fit the tabs, prop buttons, effect line, result detail and lesson choices. |
+| frame.js | Give compact prices a separate line without the inline separator. |
+| lesson-bots.mjs | Run both stationary hands alongside guided input on all nine parts. |
+| cold-check.mjs | Exercise missed knocks, a stopped slide, completed sweeps, delayed feedback and old saves. |
+| fixes-check.mjs | Check the prop preview and both ways to lose the Auto offer. |
+| verdict-check.mjs | Compare gold to the actual next screen and check the personal best and separate opening terms. |
+| teaching-check.mjs | Check the below-target spark line. |
+| shots.mjs | Check first-paint tabs, prices, effect, Stage order at all widths and separate opening terms. Retain the Lamp line checks. |
+| attention.mjs | Count the result return decision as core text on either button. |
+| schedule.mjs | Measure the one visible prop effect and check all accessible quotes. |
+| labels.json | Register new visible and spoken forms. |
+| audit-check.mjs | Distinguish the practice and return actions. |
+| check.mjs | Check the new rules version. |
+| host-check.mjs | Check the migrated version. |
+| navigation-check.mjs | Check the version after restoring older page positions. |
+| career-check.mjs | Check and report the current career version. |
+| light-check.mjs | Check the visible build. |
+| thread-check.mjs | Check the resumed version. |
+| newcomer.mjs | Label the 45-minute comparison with the new version. |
+| NOTES.md | Record decisions and evidence. |
+
+### Coordinator verification
+
+From the repository root with pinned Node and PLAYWRIGHT pointing to the installed package, use the following commands. PREVIEW is the served origin and OUT is a disposable evidence directory.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+node experiments/fox/verdict-check.mjs
+node experiments/fox/jobs/towns/check.mjs
+cmp experiments/intern/_headers experiments/fox/_headers
+node experiments/kit/check/phone.mjs
+npm run check:lane
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/chromium"
+FOX_BROWSER=firefox node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/firefox"
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/perf" --perf
+```
+
+The builder has no browser or TCP listener. Rendered pixels, touch accuracy, sound, recording and a person's first play remain unverified. Inspect 320-lamp-complete and the full 320 navigation first. Try a stationary Moon hold and an early release after two knocks. Check that an inexperienced player understands when to start sliding in scored practice.
+
 # The Fox Ate the Moon · 0.33.0
 
 ## Lessons and the frame · 2026-12-13

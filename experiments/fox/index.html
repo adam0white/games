@@ -108,20 +108,22 @@
               <div id="showTitle"></div>
             </div>
             <div id="liveHelper"></div>
-            <button id="climb"></button>
-            <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="stock">
               <div id="propHead"><b id="stockName"></b><button id="auto" role="switch" hidden></button><button id="buyAll" hidden></button></div>
               <small id="clearWarning" hidden></small>
               <div id="props">
-                <button id="wicks" hidden><b id="prop0"></b><small id="effect0"></small><span id="wickPrice"></span></button>
-                <button id="cloth" hidden><b id="prop1"></b><small id="effect1"></small><span id="clothPrice"></span></button>
-                <button id="seats" hidden><b id="prop2"></b><small id="effect2"></small><span id="seatPrice"></span></button>
+                <button id="wicks" hidden><b id="prop0"></b><small id="effect0" hidden></small><span id="wickPrice"></span></button>
+                <button id="cloth" hidden><b id="prop1"></b><small id="effect1" hidden></small><span id="clothPrice"></span></button>
+                <button id="seats" hidden><b id="prop2"></b><small id="effect2" hidden></small><span id="seatPrice"></span></button>
               </div>
+              <small id="propEffect"></small>
             </div>
+            <button id="climb"></button>
+            <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="openingRow" class="row" hidden>
               <div><strong id="openingName"></strong><small id="sparks"></small></div>
               <button id="open"></button>
+              <small id="openingCost"></small>
             </div>
             <section class="panel" id="kept" hidden><h3 id="keptTitle"></h3><canvas id="comparison" width="720" height="174"></canvas>
               <div id="legend"></div><div id="oldTellings"></div>
@@ -163,8 +165,8 @@
           <div id="earnings"><span id="payout"></span><b id="high"></b><button id="starterProp" hidden></button></div>
           <p id="advice"></p>
           <p id="verse" hidden></p>
-          <div id="lessonChoices" hidden><p id="helperPay"></p><p id="practiceLine"></p><p id="showLine"></p></div>
         </div>
+        <div id="lessonChoices" hidden><p id="helperPay"></p><p id="practiceLine"></p><p id="showLine"></p></div>
         <nav id="cardFoot">
           <button id="retry"></button>
           <button id="go"></button>

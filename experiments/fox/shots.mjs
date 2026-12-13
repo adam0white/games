@@ -141,7 +141,7 @@ try{
       for(const b of buttons){
         const [x,y,w,h]=box(b);
         if(w<43.99||h<43.99)flags.push('target '+name(b)+' '+w+' × '+h);
-        if((x<-.5 || x+w>innerWidth+.5) && !b.closest('#marks'))flags.push('outside '+name(b));
+        if(x<-.5 || x+w>innerWidth+.5)flags.push('outside '+name(b));
         if(b.scrollWidth>b.clientWidth+1 || b.scrollHeight>b.clientHeight+1)flags.push('clipped control '+name(b));
         const clip=b.closest('#middle,#contents,#rigs,#preferences,#book,#resultBody')?.getBoundingClientRect();
         if(gold.includes(b) && y>=(clip?.top??0) && y+h<=(clip?.bottom??innerHeight) && !b.contains(document.elementFromPoint(x+w/2,y+h/2)))
@@ -163,13 +163,13 @@ try{
           if(rects.some(r=>Math.abs(r.top-rects[0].top)>2))flags.push('split word '+m[0]);
           for(const r of rects){
             const tabs=el.closest('#marks');
-            if(!tabs && (r.left<-.7 || r.right>innerWidth+.7))flags.push('outside text '+m[0]);
+            if(r.left<-.7 || r.right>innerWidth+.7)flags.push('outside text '+m[0]);
             // Vertical scrolling is allowed only inside a panel. Horizontal clipping is never allowed.
             let scroll=false;
             for(let a=el;a;a=a.parentElement){
               const cs=getComputedStyle(a), b=a.getBoundingClientRect();
               if(['scroll','auto'].includes(cs.overflowY))scroll=true;
-              if(a!==tabs && cs.overflowX!=='visible' && (r.left<b.left-1||r.right>b.right+1))flags.push('cut edge '+name(a)+' '+m[0]);
+              if(cs.overflowX!=='visible' && (r.left<b.left-1||r.right>b.right+1))flags.push('cut edge '+name(a)+' '+m[0]);
               if(!scroll && ['hidden','clip'].includes(cs.overflowY) && (r.top<b.top-1||r.bottom>b.bottom+1))flags.push('cut line '+name(a)+' '+m[0]);
               // The absolutely positioned theatre does not size body.
               // Stop at the audited box, including its own clipping.
@@ -231,16 +231,27 @@ try{
               flags.push('covered after scroll '+name(el));
           }
           middle.scrollTop=top;
-          if(innerHeight<640 && seen($('#stock'))){
+          if(seen($('#stock'))){
             let end=film.getBoundingClientRect().bottom;
-            for(const el of [helper,$('#props'),$('#climb'),$('#actions')].filter(seen)){
+            for(const el of [helper,$('#props'),$('#propEffect'),$('#climb'),$('#actions')].filter(seen)){
               const r=el.getBoundingClientRect();
               if(r.top<end-.5 || r.bottom>panel.top+middle.scrollHeight-middle.scrollTop+1)
                 flags.push('Stage order or overlap '+name(el));
               end=r.bottom;
             }
+            const effect=$('#propEffect');
+            if(!seen(effect)||!effect.textContent||box(effect)[3]>parseFloat(getComputedStyle(effect).lineHeight)+1)
+              flags.push('prop effect line');
+            const props=[...document.querySelectorAll('#props button')].filter(seen);
+            if(new Set(props.map(el=>box(el)[1])).size>1)flags.push('prop rows');
+            for(const el of props){
+              const price=el.querySelector('span'),ink=getComputedStyle(price,'::before');
+              if(!/\d/.test(el.querySelector('b').textContent)||!price.dataset.short||
+                !ink.content.includes(price.dataset.short)||parseFloat(ink.fontSize)<12)flags.push('prop label '+name(el));
+            }
           }
-          if(innerHeight<640 && new Set([...document.querySelectorAll('#props button')].filter(seen).map(el=>box(el)[1])).size>1)flags.push('prop rows');
+          if(seen($('#openingCost')) && box($('#openingCost'))[1]<$('#sparks').getBoundingClientRect().bottom-.5)
+            flags.push('opening cost overlaps sparks');
         }
         const notices=[...document.querySelectorAll('#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish')].filter(seen);
         if(notices.length>1)flags.push('stacked notices');
@@ -250,15 +261,15 @@ try{
         }
         if($('#bottom .primary') || seen($('#marks')) && $('#marks [aria-current=page]')?.dataset.action!=='page-'+$('#house').dataset.page)
           flags.push('wrong selected tab');
-        if(box($('#travel'))[3]!==52 || new Set(bottom.filter(r=>r[2]).map(r=>r[1])).size!==1)flags.push('footer rows');
-        const tabs=$('#marks'),origin=tabs.scrollLeft;
-        for(const el of [...tabs.children].filter(seen)){
-          el.scrollIntoView({inline:'nearest',block:'nearest',behavior:'instant'});
-          const r=el.getBoundingClientRect(),bar=tabs.getBoundingClientRect();
-          if(r.left<bar.left-.5||r.right>bar.right+.5||!el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
-            flags.push('unreachable tab '+name(el));
+        const tabs=$('#marks'),stack=innerWidth<352 && seen($('[data-action="page-manager"]'));
+        if(box($('#travel'))[3]!== (stack?88:52) || new Set(bottom.filter(r=>r[2]).map(r=>r[1])).size!==(stack?2:1))
+          flags.push('footer rows');
+        if(tabs.scrollWidth>tabs.clientWidth+1)flags.push('clipped tabs');
+        for(const el of [...document.querySelectorAll('#bottom button')].filter(seen)){
+          const r=el.getBoundingClientRect(),icon=getComputedStyle(el,'::before');
+          if(!el.textContent.trim() || icon.content==='none' || !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
+            flags.push('missing or unreachable tab '+name(el));
         }
-        tabs.scrollLeft=origin;
         if(seen($('#landing')) && !$('#film canvas'))flags.push('no film');
       }
       return {slots,bottom,buttons:buttons.map(name),flags:[...new Set(flags)]};

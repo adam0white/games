@@ -10,6 +10,46 @@ import {wind,windowAt} from './jobs/moon/lesson.js';
 import {words as W} from './text.js';
 import {pathToFileURL} from 'node:url';
 
+// Only read the painted press mark and the instruction. Never drag, skip
+// a step or reach into the coach. For the stuck-hand probe, keep pressing
+// past the cue on each move before releasing to set up the next one.
+async function stationary(n,saves,w,h,stuck){
+  const id=list[n-1],file=n>1?saves[n===2?'after-bow':id+'-unlocked'].save:null;
+  const p=await page(w,h,file?JSON.stringify({...file,at:Date.now()}):undefined,'',false,n!==1);
+  const {get,frame,event}=p,stage=get('stage').dataset,C=W.coachWords;
+  const line=()=>get('actionCue').textContent;
+  through(p);p.click(n===1?'begin':id);through(p);frame();
+  let total=0,latest=0;
+  for(const [i] of C.lesson[n-1].entries()){
+    assert.equal(stage.move,String(i));
+    for(let t=0;stage.guide==='show';t++){assert.ok(t<151);frame();total++;}
+    assert.equal(stage.guide,'wait');
+    const {x,y}=get('finger').tip;
+    event('down',x,undefined,y);
+    let cue,changed;
+    for(let tick=1;tick<=1800;tick++){
+      frame();total++;
+      assert.equal(stage.guide,'try');
+      if(line()===C.lift || /^(Slide |Keep pressing\.|Lift, )/.test(line()) && line()!==C.lesson[n-1][i]){
+        if(!changed){changed=tick;cue=line();}
+        assert.ok(line()===cue || line()===C.lift,id+' changed a correction');
+      }
+      if(tick===240)assert.ok(changed,id+' '+i+' no help by four seconds');
+      if(!stuck && line()===C.lift)break;
+      if(stuck && tick>900)assert.equal(line(),C.lift);
+      if(stuck && tick===(n===1&&i===1?1800:960))break;
+    }
+    assert.equal(line(),C.lift);
+    assert.ok(changed<=240);
+    latest=Math.max(latest,changed);
+    event('up',x,undefined,y);frame();total++;
+  }
+  assert.equal(get('kind').textContent,C.complete);
+  assert.ok(!get('card').hidden && get('plot').hidden);
+  if(!stuck)assert.ok(total<3600,id+' marked holds took '+total+' ticks');
+  return stuck?latest/60:Math.ceil(total/60);
+}
+
 async function student(n,saves,w,h,device){
   const show=device==='mouse';
   const id=list[n-1], file=n>1?saves[n===2?'after-bow':id+'-unlocked'].save:null;
@@ -44,7 +84,10 @@ async function student(n,saves,w,h,device){
     if(n!==8){
       atTip('down');frame();atTip('up');frame();
       assert.equal(stage.guide,'wait',id+' early lift');
-      assert.match(line(),/^Your turn/);
+      const reason=line();
+      assert.match(reason,/^You /);
+      for(let i=1;i<120;i++){frame();assert.equal(line(),reason);}
+      frame();assert.match(line(),/^Your turn/);
     }
   }
   const moves=new Set(),follow=lessonHand(send);
@@ -124,7 +167,9 @@ export async function lessonBots(saves=undefined,w=390,h=844){
       const row=await student(n,saves,w,h,'touch');
       const direct=await student(n,saves,w,h,'mouse');
       await student(n,saves,w,h,'pen');
-      rows.push({...row,show:direct.score});
+      const holdSeconds=await stationary(n,saves,w,h,false);
+      const helpBy=await stationary(n,saves,w,h,true);
+      rows.push({...row,show:direct.score,holdSeconds,helpBy:+helpBy.toFixed(2)});
     }
     catch(e){rows.push({part:list[n-1],check:'FAIL',reason:e.message.slice(0,120),at:e.stack.match(/lesson-bots.mjs:(\d+)/)?.[1]});}
   }

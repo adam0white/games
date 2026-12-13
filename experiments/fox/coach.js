@@ -33,9 +33,9 @@ function lessonFilm(job,options){
     case 2:cuts=[[0,110],[Math.max(0,brake-83),brake+46],[end-95,end,true]];break;
     case 3:cuts=[[0,100],[hit-lead-20,hit+16],[close-44,end,true]];break;
     case 4:cuts=[[0,147],[147,302]];break;
-    case 5:cuts=starts.slice(0,2).map((t,i)=>[t-36,lifts[i],true]);break;
+    case 5:cuts=starts.slice(0,2).map((t,i)=>[t-36,lifts[i]]);break;
     case 6:cuts=options.place?[[0,lifts[1],true]]:[[starts[1]-52,lifts[1],true]];break;
-    case 7:cuts=[[0,end,true]];break;
+    case 7:cuts=[[0,end]];break;
     case 8:cuts=[[0,starts[0],false],[starts[1]-51,starts[1],false]];break;
     case 9:cuts=[[0,count-1],[count,end,true]];break;
   }
@@ -44,20 +44,20 @@ function lessonFilm(job,options){
 export function rehearsal(job,options){
   const n=job.meta.number,{create,tape,cuts}=lessonFilm(job,options);
   let scene,at,end,start,press,move=0,misses=0,stage,age,origin,complete=false;
-  let held=0,wrong=false,moved=false;
+  let timed,rest,held=0,wrong=false,moved=false,assisted=false,hint='',feedback='';
   // Only the demonstration has a clock. Stop the example at contact so
   // the lane, town or moving light cannot go by before the player starts.
   function seek(t){
     while(at<t)scene.step(tape[at++]);
   }
   function reset(show){
-    [start,end]=cuts[move];
+    [start,end,timed]=cuts[move];
     press=start;
     while(press<end && !tape[press].down)press++;
     scene=create();at=0;
     seek(show?start:press);
     stage=show?'show':'wait';
-    origin=null;age=held=0;wrong=moved=false;
+    rest=origin=null;age=held=0;wrong=moved=assisted=false;hint=feedback='';
   }
   function show(){reset(true);}
   show();
@@ -65,10 +65,27 @@ export function rehearsal(job,options){
     if(++move===cuts.length){complete=true;return;}
     misses=0;
     show();
+    feedback=C.goodMove;
   }
   const last=()=>tape[end].down?end:end-1;
   const aim=()=>tape[Math.max(press,Math.min(last(),at))];
   const flick=n===5||n===7;
+  function correction(p){
+    if(wrong)return C.chooseAgain;
+    if(timed)return C.keepHolding;
+    if(flick && origin)return C.sweep[n===7?2:move];
+    const target=aim();
+    const dx=target.x-p.x,dy=n<=2?0:target.y-p.y;
+    return C.slide(dx,dy,!!origin);
+  }
+  function missed(){
+    if(wrong)return C.missedTown;
+    if(!origin)return C.missedMark;
+    const g=scene.view();
+    if(n===1 && timed)return C.heldKnocks[g.set.knocks.filter(t=>t<=g.t).length];
+    if(n===9 && timed)return C.heldFlashes[g.knocks];
+    return timed?C.earlyLift:flick?C.missedSweep:C.shortSlide;
+  }
   function swept(p){
     const target=tape[last()];
     const dx=target.x-tape[press].x,dy=target.y-tape[press].y;
@@ -90,16 +107,32 @@ export function rehearsal(job,options){
     if(stage==='wait'){
       if(!p.down){if(++age>=480)show();return;}
       stage='try';
+      feedback='';
       if(n===8)wrong=p.y<.55 || (p.x>=.5)!==(aim().x>=.5);
     }
     if(!p.down){
       // A quick flick can finish between animation frames. For holds,
       // allow the last 400 ms at 60 Hz, never an untouched tap.
-      if(origin && !wrong && (flick?swept(p):at>=end-24))return finish();
-      misses++;reset(false);return;
+      if(origin && !wrong && (at===end || (flick?swept(p):at>=end-24)))return finish();
+      const reason=missed();
+      misses++;reset(false);feedback=reason;return;
     }
     held++;
+    if(held===180 && !(origin && at===end))hint=correction(p);
     if(wrong || origin && at===end)return;
+    // A timed cut teaches only the release, even off the mark.
+    if(timed){
+      origin??={...p};
+      seek(at+1);
+      return;
+    }
+    // Holding still after the hint plays out the remaining stroke, even
+    // if the hand stopped halfway. A valid start and lift are still needed.
+    if(hint && origin && !assisted){
+      if(!rest || dist(p,rest,n)>.025)rest={...p,since:held};
+      assisted=held-rest.since>=90;
+    }
+    if(assisted)return seek(at+1);
     const target=aim(),spread=Math.min(.205,.11+.024*misses);
     if(n!==8 && dist(p,target,n)>spread)return;
     origin??={...p};
@@ -113,15 +146,17 @@ export function rehearsal(job,options){
     // Once a stroke has moved, crossing its origin on the return leg
     // must not strand the player at a target already under the bar.
     moved ||= dist(p,origin,n)>=.009;
-    if(!moved && dist(target,tape[press],n)>.032 && !(n===2 && move===2))return;
+    if(!moved && dist(target,tape[press],n)>.032)return;
     seek(Math.min(at+1,end));
   }
   function message(){
     const i=n-1;
-    if(stage==='show')return C.watch(C.lesson[i][move]);
+    if(stage==='show')return feedback+C.watch(C.lesson[i][move]);
+    if(stage==='wait' && feedback && age<120)return feedback;
     if(stage==='wait')return n===8?C.tapHere(scene.view().offer.loop):n===5?C.flickHere:C.yourTurn;
+    if(origin && at===end && held>90)return C.lift;
+    if(hint)return hint;
     if(n===8)return wrong?C.wrongTown:C.tapTown;
-    if(at===end && held>90)return C.lift;
     return C.lesson[i][move];
   }
   return {

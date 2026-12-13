@@ -493,7 +493,8 @@
       "Practice up to #",
       "Watch the show",
       "Watch your helper",
-      "Practice"
+      "Practice",
+      "Back to the stage"
     ],
     "settings@": [
       "Settings"
@@ -608,14 +609,16 @@
       "Repeat the lesson",
       "Repeat the trick",
       "Show · about #K",
-      "SHOW"
+      "SHOW",
+      "Practice again"
     ],
     "retry@": [
       "Tell it again · Try for more",
       "Show · about # · Full tale",
       "Repeat the lesson · Learn the moves",
       "Repeat the trick · Win stars",
-      "Show · about #K · Full tale"
+      "Show · about #K · Full tale",
+      "Practice again · your best is #"
     ],
     "addSeats": [
       "Seats · # echoes · next telling pays +#%"
@@ -676,7 +679,8 @@
     ],
     "homeNow": [
       "‹ Theatre",
-      "Title"
+      "Title",
+      "Back to the stage"
     ],
     "currency2": [
       "#"
@@ -733,10 +737,10 @@
       "Helpers earned # echoes."
     ],
     "practiceLine": [
-      "Practice: a short telling to improve your example."
+      "Practice improves your example."
     ],
     "showLine": [
-      "Show: the whole part, for echoes."
+      "Show earns echoes for the whole part."
     ]
   },
   "lesson": {
@@ -779,7 +783,11 @@
       "Watch: slide down gently as the moon falls.",
       "Slide down gently as the moon falls.",
       "Watch: hold until the ring fills, then lift.",
-      "Hold until the ring fills, then lift."
+      "Hold until the ring fills, then lift.",
+      "Move complete. Watch: slide back a little to slow the swing.",
+      "Move complete. Watch: hold until the third beat, then lift.",
+      "Move complete. Watch: slide down gently as the moon falls.",
+      "Move complete. Watch: hold until the ring fills, then lift."
     ],
     "actionCue": [
       "Watch: slide the bar to swing the bird.",
@@ -793,7 +801,11 @@
       "Watch: slide down gently as the moon falls.",
       "Slide down gently as the moon falls.",
       "Watch: hold until the ring fills, then lift.",
-      "Hold until the ring fills, then lift."
+      "Hold until the ring fills, then lift.",
+      "Move complete. Watch: slide back a little to slow the swing.",
+      "Move complete. Watch: hold until the third beat, then lift.",
+      "Move complete. Watch: slide down gently as the moon falls.",
+      "Move complete. Watch: hold until the ring fills, then lift."
     ],
     "drawing": [
       "Press here"
@@ -2113,6 +2125,17 @@
     ],
     "drawing": [
       "High · Left · Medium"
+    ],
+    "propEffect": [
+      "Light · a show pays # → #",
+      "Light · a show pays # → #K",
+      "Light · a show pays #K → #K",
+      "Screen · a show pays # → #",
+      "Screen · a show pays # → #K",
+      "Screen · a show pays #K → #K",
+      "Seats · a show pays # → #",
+      "Seats · a show pays # → #K",
+      "Seats · a show pays #K → #K"
     ]
   },
   "stars": {

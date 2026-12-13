@@ -2362,12 +2362,21 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x pinch-zoom}
 #marks button{--base-col:#321625;max-width:none}
 #marks [data-current=yes]{--shade:inset 0 -3px var(--gold);--base-col:#603248;--fg:var(--vellum)}
-@media(max-width:379px){
-  #theatre[data-frame=home] #travel{width:100vw;justify-self:center}
+@media(max-width:383px){
+  #theatre:is([data-frame=home],[data-frame=result]) #travel{width:100vw;justify-self:center}
   #bottom,#marks{gap:0}
-  #bottom>button{font-size:9px;flex-grow:0}
-  #marks{padding:0;border:0;scroll-snap-type:x proximity}
-  #marks button{scroll-snap-align:start;letter-spacing:-.04em}
+  #bottom>button{flex-grow:0}
+  #marks{padding:0;border:0}
+}
+/* Eight 44px targets need two rows below 352px. Keep each group intact. */
+@media(max-width:351px){
+  #theatre:has(#marks:not([hidden]) button:nth-child(4):not([hidden])){
+    --ft:88px;--space:1px;--pad:max(1px,env(safe-area-inset-top));--bottom:max(1px,env(safe-area-inset-bottom))
+  }
+  #bottom:has(#marks:not([hidden]) button:nth-child(4):not([hidden])){flex-wrap:wrap}
+  #bottom:has(#marks:not([hidden]) button:nth-child(4):not([hidden])) #marks{flex:0 0 100%}
+  #bottom:has(#marks:not([hidden]) button:nth-child(4):not([hidden])) button{flex-grow:1;font-size:12px;height:44px}
+  #wallet{padding-block:1px}
 }
 #bottom #settings::before{content:"⚙";font:16px/15px Arial,sans-serif}
 #bottom #curtain::after{content:"";position:absolute;width:20px;height:3px;top:2px;border-radius:3px;
@@ -2392,22 +2401,21 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #showTitle{position:absolute;left:5px;right:5px;pointer-events:none}
 #liveHelper{white-space:nowrap;line-height:16px;pointer-events:none}
 #showTitle{top:6px;text-align:center;font:700 clamp(15px,4vw,21px)/1.1 var(--story);color:var(--vellum);text-shadow:0 2px 5px #160711}
-#propHead{display:flex;align-items:center;gap:5px;margin:0 0 3px;padding-left:7px;color:var(--muted);font-size:13px}
-#stockName{margin-right:auto}
-#props{display:grid;gap:var(--space)}
+#stock{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space)}
+#propHead{grid-column:2;grid-row:1;display:flex;align-items:center;gap:3px}
+#stockName{display:none}
+#house #props{grid-template-columns:repeat(3,minmax(0,1fr));display:grid;gap:3px;grid-column:1;grid-row:1}
 #props button{
-  display:grid;grid-template-columns:minmax(0,1fr) clamp(122px,32vw,153px);grid-template-rows:auto auto;
-  column-gap:3px;align-items:center;text-align:left;padding:0 0 0 8px;--base-col:var(--plum)
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px;
+  --base-col:linear-gradient(to right,#63492c var(--progress),var(--plum) var(--progress))
 }
-#props b{align-self:end;font-size:14px}
+#props b{font:600 14px/1.1 Arial,sans-serif}
 #props b::before{margin-right:5px}
-#props small{align-self:start;line-height:1.3}
-#props button>span{
-  grid-row:1/3;grid-column:2;display:flex;align-items:center;justify-content:center;align-self:stretch;gap:3px;
-  min-height:44px;text-align:center;font-size:12px;color:var(--muted);
-  border-radius:11px;border:1px solid #a0686f;background:linear-gradient(to right,#7c5a2c var(--progress),#3a1e2b var(--progress))
-}
-#props button[data-ready=yes]>span{font-size:14px;color:#ffdf90;border-color:#e0a944;background:#675226}
+#props button>span{font-size:0;color:var(--muted);border-radius:8px;padding-inline:4px}
+#props button>span::before{content:attr(data-short);display:inline-block;width:auto;height:auto;padding-left:14px;
+  background:var(--symbol) no-repeat left center/12px 12px;font:600 13px/1.1 Arial,sans-serif}
+#props button[data-ready=yes]>span{color:#ffdf90;background:#675226}
+#propEffect{grid-column:1/-1;grid-row:2;text-align:center;line-height:16px;color:var(--vellum)}
 #climb{--base-col:#552a3a;--edge-col:#a0686f;text-align:left;font-size:13px}
 #climb:not(.primary)::before{content:attr(data-label);color:var(--gold);font-size:12px;margin-right:7px}
 #actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:6px}
@@ -2503,39 +2511,26 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
 #sceneArt{grid-row:2}
 @media(max-height:639px){
   #picture,#house[data-page=parts] #picture{flex-basis:192px;min-height:192px}
-  #house #props{grid-template-columns:repeat(3,minmax(0,1fr))}
-  #house #props button{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0;
-    padding:2px;align-content:center;text-align:center;--base-col:linear-gradient(to right,#63492c var(--progress),var(--plum) var(--progress))}
-  #house #props button b{font:600 12px/1.1 Arial,sans-serif;align-self:center}
-  #house #props b::before,#house #props small{display:none}
-  #house #props button:is([data-ready],button)>span{font-size:0;border:0;min-height:0;background:none;align-self:center;gap:0}
-  #house #props button>span::before{content:attr(data-short);width:auto;height:auto;background:none;font:600 12px/1.1 Arial,sans-serif;white-space:pre}
   #drawer[open]{height:85dvh}
   #showTitle{font-size:14px;top:3px}
   #liveHelper{font:500 11.5px/16px Arial,sans-serif}
-  #propHead{margin-bottom:1px}
   /* The short Stage keeps a full-size picture and all five tap targets.
      The income line occupies the title position above the moving hands. */
   #house[data-page=stage] #landing{position:relative;gap:3px;padding-bottom:2px}
   #house[data-page=stage] #showTitle{display:none}
   #house[data-page=stage] #income{position:absolute;inset:2px 5px auto;z-index:1;
     font:500 12px/1.15 Arial,sans-serif;text-shadow:0 1px 2px #160711;pointer-events:none}
-  #house[data-page=stage] #stock{order:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px}
-  #house[data-page=stage] #props{grid-column:1;grid-row:1;gap:3px}
-  #house[data-page=stage] #propHead{grid-column:2;grid-row:1;padding:0;margin:0;gap:3px}
-  #stockName{display:none}
+  #house[data-page=stage] #climb{padding-block:2px;flex:none}
+  #house[data-page=stage] #actions button{padding-block:2px;min-height:46px}
+}
+@media(max-width:619px),(max-height:639px){
+  #house #props button b,#props button>span::before{font:600 12px/1.1 Arial,sans-serif}
+  #house #props b::before{display:none}
+  #propEffect{font:12px/14px Arial,sans-serif}
   #propHead button{width:46px;padding:1px;font:600 12px/1.15 Arial,sans-serif}
   #propHead #auto::before{display:block;margin:0 auto 2px}
-  #house[data-page=stage] #climb{order:2;padding-block:2px;flex:none}
-  #house[data-page=stage] #actions{order:3;flex:none}
-  #house[data-page=stage] #actions button{padding-block:2px;min-height:46px}
-  #house[data-page=stage] #openingRow{order:4}
-  #house[data-page=stage] #reviewClip{order:5}
 }
 @media(min-width:620px){
-  #props button{grid-template-columns:1fr 1.7fr 153px;align-items:center;gap:5px}
-  #props button :is(b,small){grid-row:1/3;align-self:center;font-size:15px}
-  #props button>span{grid-column:3}
   #liveHelper,#income{font-size:14px}
 }
 
@@ -2551,7 +2546,8 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
 #openingRow{flex-wrap:wrap;gap:5px}
 #openingRow>div{flex:1 1 138px}
 #openingRow button{max-width:100%}
-#clearWarning{display:block;color:var(--gold);margin:0 6px 5px;font-size:13px}
+#openingCost{flex-basis:100%}
+#clearWarning{grid-column:1/-1;text-align:center;color:var(--gold);font-size:13px}
 #theatre[data-frame=replay] #payoff{bottom:calc(var(--bottom) + 118px);height:auto;white-space:normal}
 #theatre[data-frame=replay] #endCopy{bottom:calc(var(--bottom) + 65px)}
 #sheet #choices [data-setting=look] button{white-space:nowrap;padding-inline:2px;font-size:13px;letter-spacing:-.025em}
@@ -2570,6 +2566,10 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
   #sheet #choices [data-setting=look] button{font-size:12px}
   #house #income{font-size:12px;line-height:1.25}
   #house #props button b{white-space:normal}
+  #house[data-page=stage] #landing{gap:var(--space)}
+  #house #actions .primary{font-size:14px;line-height:1}
+  #house #actions button::after{font:11.5px/1.05 Arial,sans-serif;margin-top:1px}
+  #openingRow>div{flex-basis:165px}
 }
 
 /* Same prompt hierarchy on every stage, including the kitchen. */
@@ -2607,10 +2607,15 @@ main#theatre[data-frame=result] #stage[data-scene=card] ~ #card[data-mode=learn]
   grid-area:3/1;position:static;transform:none;justify-self:center;width:min(100%,540px);max-height:55dvh
 }
 main#theatre #card[data-mode=learn] #resultBody{overflow:auto;flex:auto}
-#lessonChoices{font:14px/1.4 Arial,sans-serif;color:#482130}
+#lessonChoices{flex:none;font:14px/1.4 Arial,sans-serif;color:#482130}
 #lessonChoices p{font:inherit;margin:0;text-align:left}
 #helperPay{color:#155451;font-weight:bold}
-@media(max-width:370px){#lessonChoices{font:12px/1.4 Arial,sans-serif}}
+@media(max-width:370px){#lessonChoices{font:13px/1.3 Arial,sans-serif}}
+main#theatre #card[data-mode=learn] #cardFoot{display:flex}
+main#theatre #card[data-mode=learn] #cardFoot #homeNow{flex:1 1 0}
+main#theatre #card #cardFoot #retry[data-detail]:not([data-detail=""])::after{
+  content:attr(data-detail);display:block;margin-top:2px;font:500 12px/1.1 Arial,sans-serif
+}
 #theatre #title #notice .lab-notice-b:not([data-open="1"]){
   display:flex;align-items:center;justify-content:center;width:max-content!important;
   max-width:calc(100vw - 8px)!important;padding:0 5px!important;white-space:nowrap

@@ -167,7 +167,7 @@ export function propRow($,v,item,i,q){
   text($('effect'+i),live?W.tileEffect(number(live.from),number(live.to)):F.max);
   const price=$(['wickPrice','clothPrice','seatPrice'][i]);
   const time=v.perSecond && (!v.auto[item] || v.paused[item]) ? Math.ceil((o.price-v.echoes)/v.perSecond):0;
-  data(price,'short',F.dot+number(cost));
+  data(price,'short',number(cost));
   text(price,!o.max&&time>0?F.afford(time):number(cost));
   flag(price,'symbol',!!o.max||!time);
   css(price,'--symbol',coinImage(0));

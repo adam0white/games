@@ -53,6 +53,8 @@ function checkAction(id,label,el) {
   if(id==='moonTale')return name('Practice',label);
   if(label===W.frame.show)return name('perform',label);
   if(id==='go'&&label===W.frame.watch)return name('watch',label);
+  if(id==='go'&&label===W.frame.backStage)return name('back to stage',label);
+  if(id==='retry'&&label===W.frame.practiceAgain)return name('practice again',label);
   if(id==='go'&&label.startsWith('Watch Helper '))return name('watch',label.split(' ').slice(0,2).join(' '));
   if(id==='begin')return name('begin',label);
   if((id==='go'||id==='retry') && label===W.again)return name('tell again',label);
