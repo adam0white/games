@@ -28,7 +28,7 @@ const begin = async data => {
   return p;
 };
 function clean(p) {
-  for (const id of ['story', 'perform', 'retake', 'trick', 'advice', 'goal', 'connection', 'habit', 'caption'])
+  for (const id of ['income','playNext','moonTale','climb','advice','habit','caption'])
     assert.doesNotMatch(p.get(id).textContent, /undefined|NaN|\[object Object\]/, id);
 }
 function perform(p, n, mode) {
@@ -57,16 +57,12 @@ function perform(p, n, mode) {
   return result;
 }
 function place(p, index, id) {
-  if (p.get('bench').hidden) p.click('nell');
-  const child = p.get('pupils').children[index];
-  assert.ok(child && !child.hidden);
-  if(p.get('house').dataset.room==='company')child.click();
-  document.elementFromPoint = () => ({ closest: () => ({id}) });
-  p.event('down', 80, child);
-  p.event('move', 150, child, 100);
-  p.event('up', 150, child, 100);
-  delete document.elementFromPoint;
-  assert.equal(saved(p).run.assignments[index], id);
+  p.goPage('school');
+  const post=k=>['wicks','cloth','seats',...list].indexOf(k);
+  const old=saved(p).run.assignments[index];
+  if(old)p.get('pupils').children[post(old)].children[1].click();
+  p.place(post(id));
+  assert.ok(saved(p).run.assignments.includes(id));
 }
 // Make the next class affordable by earning, never by changing job ids.
 function fund(s, target) {
@@ -96,7 +92,7 @@ try {
   assert.equal(p.get('stage').dataset.scene, 'house');
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.28.0');
+  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.29.0');
   through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
@@ -116,7 +112,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.28.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.29.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -140,7 +136,7 @@ try {
   for (const s of [baseline, boosted]) step(s, 300);
   const delta = s => s.jobs[1].rehearsal.points - before.run.company.jobs[1].rehearsal.points;
   assert.ok(delta(baseline) > 0 && Math.abs(delta(boosted) / delta(baseline) - 1.28) < 1e-7);
-  place(p, 0, 'seats');
+  place(p,saved(p).run.assignments.indexOf('bird'),'seats');
   assert.equal(saved(p).run.company.places.bird, undefined);
   console.log('PASS one paper pupil moves between a rehearsal and a prop, helper gains 28%');
 
@@ -155,12 +151,12 @@ try {
     assert.deepEqual(restore(s), s);
     p = await begin(data);
     if (n === 5) {
-      assert.ok(p.get('pupils').children.length>=6);
+      p.goPage('school');assert.ok(p.get('pupils').children.length>=6);
       place(p, 5, 'lamp');
     }
     const id = list[n - 1];
-    if(!p.get('bench').hidden)p.click('dismiss');
-    assert.equal(p.get(id).dataset.new, 'yes',id);
+
+    assert.ok(saved(p).run.unlocked.includes(id),id);
     p.click(id); through(p);
     perform(p, n, 'learn');
     p.click('go'); through(p);
@@ -202,8 +198,7 @@ try {
       p.click('go'); through(p);
       const paid = saved(p).run.company;
       p.click('open');
-      assert.match(p.get('quote').textContent, new RegExp(W.rig[id]));
-      p.click('reset'); through(p);
+      assert.equal(p.get('partTitle').dataset.job,String(n));through(p);
       const after = saved(p).run.company;
       assert.ok(after.jobs[n-1].rehearsal.record > paid.jobs[n-1].rehearsal.record);
       assert.equal(after.jobs[n-1].rehearsal.points, 0);
@@ -218,7 +213,7 @@ try {
         p = await begin(school);
         p.click('bird'); through(p);
         p.click('school'); through(p);
-        assert.match(p.get('quote').textContent + p.get('reset').textContent, /Bird/);
+        assert.equal(p.get('reset').dataset.target,'school');
         p.click('reset'); through(p);
         const teaching = saved(p);
         assert.equal(teaching.run.teaching, true);

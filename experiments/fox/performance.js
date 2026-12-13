@@ -5,7 +5,8 @@ export function queue(run,kind,id,data={}){
   if(!priority.includes(kind))throw Error('Unknown performance event');
   const rows=run.after??=[];
   if(!rows.some(m=>m.kind===kind && m.id===id))rows.push({kind,id,...data});
-  rows.sort((a,b)=>priority.indexOf(a.kind)-priority.indexOf(b.kind));
+  const rank=run.company?.bowFirst?['open','encore','tour','school',...priority.slice(4)]:priority;
+  rows.sort((a,b)=>rank.indexOf(a.kind)-rank.indexOf(b.kind));
 }
 export function restoreQueue(run,valid){
   const saved=run.after;

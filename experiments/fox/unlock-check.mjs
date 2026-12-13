@@ -17,12 +17,12 @@ assert.equal(p.get('version').textContent,'v'+VERSION);
 assert.ok(!p.get('theatre').inert && !p.get('title').hidden && !p.get('begin').hidden);
 assert.ok(p.get('paper').hidden && !p.get('settings').hidden);
 const stage=p.get('stage');
-for(const id of ['go','retry','spot','trick','open','threadButton','connection']) p.get(id).click();
+for(const id of ['go','retry','spot','stars','open','curtain','library']) p.get(id).click();
 p.event('down',160); p.frames(120); p.event('up',160);
 assert.equal(stage.dataset.scene,'title');
 assert.equal(stage.dataset.met,'moon');
 p.click('settings');
-assert.ok(p.get('sheet').open && p.get('book').hidden);
+assert.ok(p.get('sheet').open && !p.get('drawer').open);
 assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),
   ['look','motion','sound','pace']);
 for(const row of p.get('choices').children){
@@ -31,23 +31,18 @@ for(const row of p.get('choices').children){
   if(row.dataset.setting==='look')assert.equal(buttons.length,3);
 }
 p.click('advanced');
-assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),['handed','haptics','narration','explanations','layout']);
+assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),['handed','haptics','narration','explanations']);
 const setting=id=>p.get('choices').children.find(row=>row.dataset.setting===id);
-assert.equal(setting('layout').children[2].getAttribute('aria-pressed'),'true');
-setting('layout').children[3].click();
-assert.equal(p.store.get('fox:set:layout'),'classic');
-setting('layout').children[2].click();
-assert.equal(p.store.get('fox:set:layout'),'rooms');
+assert.equal(setting('layout'),undefined);
 const explanations=setting('explanations');
 assert.equal(explanations.children[2].getAttribute('aria-pressed'),'true');
 explanations.children[3].click();
 assert.equal(p.store.get('fox:set:explanations'),'fullCards');
 setting('explanations').children[2].click();
-p.click('history');
-assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),['moon']);
-assert.equal(p.get('options').textContent,W.album);
-p.click('back');p.click('back');
+assert.ok(p.get('library').hidden);
+p.click('back');
 window.fire('keydown',{key:'Enter',preventDefault(){}});
+p.skipScene();
 const played=p.state();
 assert.ok(!played.run.fold && p.get('paper').hidden);
 assert.deepEqual(played.run.unlocked,['moon','settings','still','telling']);
@@ -57,9 +52,8 @@ for (const [w,h] of [[390,844],[1222,883],[414,725]]) {
   p.click('begin');
   assert.ok(p.get('paper').hidden);
 }
-p.click('pauseTake');p.click('history');
-assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),['moon']);
-
+p.click('pauseTake');
+assert.ok(p.get('sheet').open);
 // Simulate a departure after turning a visitor over, before greeting them.
 const saved=structuredClone(played);
 Object.assign(saved.run,{watchers:1,rest:4,fold:{id:'face1',phase:'use',ticket:'',reason:'ready'}});
@@ -113,8 +107,9 @@ for (const [,id,weight,title] of rows) {
   assert.equal(p.get('why').textContent,card.why??'');
 }
 const ids=rows.map(m=>m[1]).reverse();
-album(p.get('bookPages'),remembered({unlocked:['bought',...ids]}));
-assert.deepEqual(p.get('bookPages').children.map(el=>el.dataset.page),ids);
+const pages=document.createElement('div');
+album(pages,remembered({unlocked:['bought',...ids]}));
+assert.deepEqual(pages.children.map(el=>el.dataset.page),ids);
 const c=p.get('vignette').getContext('2d');
 const run={watchers:12,counted:0,unlocked:[],company:{encores:1}};
 const portraits=new Set();

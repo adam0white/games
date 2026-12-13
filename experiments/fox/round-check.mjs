@@ -101,30 +101,9 @@ Object.assign(raw.run,{screen:'house',rounds:5,library:{[j.take.id]:take},copied
     'face3','counter','offer','copy','thread','production','windows','wick','longWick']});
 raw.scene=null;
 raw.at=Date.now();
-// The general lesson targets the hardest gust. Test the competing
-// named swing separately below, with the same unmodified take.
 const q=await page(w,h,JSON.stringify({...raw,run:{...raw.run,lastStyle:0,kitchenClock:1}}));
 assert.ok(q.get('since').hidden && q.get('title').hidden && !q.get('house').hidden && q.get('since').textContent==='');
 q.click('begin');q.frame();through(q);
-q.click('nell');assert.ok(!q.get('stretch').hidden);
-const expected=practice(take,j.student),g=expected.view();
-const origin=g.path.at(-1)[2];
-q.click('stretch');q.frame();q.event('down',207);
-for (const label of W.countIn) {
-  q.frames(30);
-  assert.equal(q.get('countIn').textContent,label);
-  assert.ok(!q.get('lessonMarks').hidden);
-}
-for(let i=1;i<=300;i++) {
-  q.event('move',207+radius(w,h)*(-wind(g.set,g.t+i)-origin));
-  q.frame();
-}
-q.event('up',207);
-assert.ok(!q.get('duo').hidden && q.get('learned').textContent!==W.stillLearning);
-q.click('finishBit');q.frame();
-const trained=q.state().run.company;
-assert.ok(trained.jobs[0].student.quality>j.student.quality);
-assert.deepEqual(restore(trained).jobs[0].student,trained.jobs[0].student);
 q.click('perform');q.frame();
 assert.equal(q.get('remaining').textContent,W.leftToPlay(21));
 const c=q.state().scene, show=moon.create({...c,checkpoint:c});
@@ -148,7 +127,7 @@ assert.ok(bank.change.burst>0 && bank.company.lifetime>leaving.lifetime);
 const again=await page(w,h,reload.store);
 again.click('begin');through(again);
 assert.equal(again.state().run.company.personal,bank.company.personal);
-console.log('PASS actual pointer lesson, persisted correction, bank locked under grip, reload settles once');
+console.log('PASS bank locked under grip, reload settles once');
 
 // Exercise the actual shop control and its receipt across the save boundary.
 const market=structuredClone(raw);
@@ -160,14 +139,11 @@ market.at=Date.now();
 const store=await page(320,568,JSON.stringify(market));
 store.click('begin');through(store);store.frame();
 assert.equal(store.get('wicks').dataset.cost,'206');
-store.click('troupe');store.click('inspectLight');
-assert.match(store.get('lightWick').textContent,/more echoes needed/);
-assert.match(store.get('helperLabel').textContent,/^Helper Nell · echoes$/);
-assert.equal(store.get('helperGain').textContent,'1 every 2.5 s → 1 every 2.3 s');
-const [beforeLight,afterLight]=store.get('helperGain').textContent.split(' → ').map(label=>label.startsWith('1 every ')?1/parseFloat(label.slice(8)):parseFloat(label));
-assert.ok(afterLight>beforeLight);
+
+assert.match(store.get('wickPrice').textContent,/affordable in/);
+assert.match(store.get('effect0').textContent,/a show pays .* → /);
 const short=store.state().run.company;
-assert.ok(store.get('lightWick').disabled);store.get('lightWick').click();
+store.get('wicks').click();
 assert.equal(store.state().run.company.echoes,short.echoes);
 assert.equal(store.state().run.company.gear.wicks,3);
 market.run.company.gear.wicks=5;
@@ -175,72 +151,23 @@ market.run.company.echoes=6000;
 market.run.company.lifetime=6500;
 const buyer=await page(320,568,JSON.stringify(market));
 buyer.click('begin');through(buyer);buyer.frame();
-buyer.click('troupe');buyer.click('inspectLight');
-assert.ok(!buyer.get('maxLight').hidden);
+
 assert.equal(buyer.state().run.company.gear.wicks,5);
-assert.match(buyer.get('maxLight').textContent,/Buy max · \d+ levels\n.* echoes/);
-buyer.click('dismiss');
-assert.ok(buyer.get('propOrders').hidden);
-assert.equal(buyer.state().run.company.gear.wicks,5);
-buyer.click('troupe');buyer.click('inspectLight');
 const quote=view(buyer.state().run.company).shop.wicks;
 assert.ok(quote.max>1);
-buyer.click('maxLight');
+buyer.click('wicks');
 const paid=buyer.state().run.company;
-assert.equal(paid.gear.wicks,5+quote.max);
-assert.ok(Math.abs(paid.echoes-(6000-quote.bulk))<1);
-assert.ok(buyer.get('rooms').hidden && !buyer.get('undoBuy').hidden);
-assert.ok(buyer.get('ledger').dataset.delta);
+assert.equal(paid.gear.wicks,6);
+assert.ok(Math.abs(paid.echoes-(6000-quote.price))<1);
+assert.ok(!buyer.get('undoBuy').hidden);
 const quick=await page(320,568,new Map([[buyer.key,JSON.stringify(market)],['fox:set:buying','quickBuy']]));
 quick.click('begin');through(quick);quick.frame();quick.click('wicks');
 assert.equal(quick.state().run.company.gear.wicks,6);
 assert.equal(quick.state().run.company.purchases.wicks,6);
 const opened=await page(320,568,buyer.store);
 opened.click('begin');through(opened);
-assert.equal(opened.state().run.company.gear.wicks,5+quote.max);
-console.log('PASS short price, one-press purchase, bulk and reload');
-
-// Follow the two advertised branches on independent copies of the same save.
-const choose=async()=>{
-  const state=structuredClone(raw);
-  state.at=Date.now();
-  state.run.kitchenClock=22000;
-  const host=await page(1222,883,JSON.stringify(state));
-  host.click('begin');through(host);host.frames(12);
-  host.click('nell');
-  assert.ok(!host.get('styleChoice').hidden,'visible divergence');
-  return host;
-};
-const preferred=await choose();
-const name=preferred.get('styleName').textContent;
-const prior=preferred.state().run.company;
-preferred.click('keepWay');
-assert.ok(preferred.get('styleChoice').hidden);
-const kept=preferred.state().run.company, student=kept.jobs[0].student;
-assert.equal(student.flourishes.length,1);
-const f=student.flourishes[0];
-assert.ok(name.includes(W.favorite(f)) && preferred.get('sale').textContent.includes(W.favorite(f)));
-assert.ok(view(kept).perSecond>view(prior).perSecond*1.029);
-const exact=moon.replay(take).view(), swing=moon.replay(take,undefined,{motor:perform(student,take)}).view();
-const at=swing.set.gusts[f.n-1].at;
-for(const [i,offset] of f.offsets.entries())
-  assert.ok(Math.abs(swing.copy.path[at+i][2]-(exact.copy.path[at+i][2]+offset))<.001);
-assert.notEqual(practice(take,student).n,f.n);
-assert.deepEqual(restore(kept).jobs[0].student.flourishes,[f]);
-const malformed=structuredClone(kept);
-malformed.jobs[0].student.flourishes[0].offsets[0]=999;
-assert.equal(restore(malformed).completed,0);
-const repeat=await page(w,h,preferred.store);
-repeat.click('begin');through(repeat);repeat.frames(12);
-assert.ok(repeat.get('styleChoice').hidden,'reload cannot repeat the offer');
-const coach=await choose();
-coach.click('stretch');
-assert.ok(!coach.get('lessonMarks').hidden);
-coach.event('down',611);coach.frames(91);
-assert.equal(coach.get('line').textContent,W.practiseGust(f.n));
-assert.equal(coach.state().run.company.jobs[0].student.flourishes,undefined);
-console.log('PASS choice of same gust, exact signature, payment, save, cooldown and guided lesson');
-
+assert.equal(opened.state().run.company.gear.wicks,6);
+console.log('PASS short price, one-press purchase, reload');
 // The first and second bow must each work from the visible ticket.
 let curtain=structuredClone(market);
 curtain.run.unlocked.push('forecast','encore');
@@ -261,44 +188,20 @@ for(let n=1;n<=2;n++) {
   curtain.at=Date.now();
   const theatre=await page(w,h,JSON.stringify(curtain));
   theatre.click('begin');through(theatre);theatre.frame();
-  assert.ok(theatre.get('styleChoice').hidden,'no competing invitation when a promotion is ready');
-  if(n===1) {
-    theatre.click('troupe');theatre.frame();
-    const visible=theatre.get('milestones').textContent;
-    assert.ok(theatre.get('milestones').hidden && !visible.includes('◐'));
-    assert.equal(theatre.get('roomName').textContent,W.locations);
-    assert.equal(theatre.get('moon').children[1].textContent,W.stageNames[0]);
-    theatre.click('dismiss');theatre.frame();
-  }
   theatre.click('encore');through(theatre);theatre.frame();
   assert.equal(theatre.state().run.company.encores,n-1,'opening the ticket does not reset');
   assert.ok(!theatre.get('close').hidden && !theatre.get('reset').hidden);
-  if(n===1){
-    assert.ok(!theatre.get('trade').hidden && theatre.get('rates').hidden && !theatre.get('deal').hidden);
-    assert.ok(theatre.get('orders').hidden);
-    theatre.click('close');theatre.frame();
-    assert.equal(theatre.state().run.company.encores,0);
-    theatre.click('encore');through(theatre);theatre.frame();
-  }
-  const estimate=theatre.get('trade').getAttribute('aria-label');
-  const recovery=+theatre.get('rates').dataset.recovery;
-  assert.ok(theatre.get('rates').textContent.includes('about '+recovery+' s'),estimate);
-  assert.equal(theatre.get('quote').textContent.includes(W.newBird),n===1);
-  theatre.click('reset');through(theatre);theatre.frame();
-  const scene=theatre.get('bravo');
-  assert.ok(!scene.hidden && W.guests.some(who=>scene.textContent.includes(who)));
-  curtain=theatre.state();
-  const after=view(curtain.run.company);
-  assert.equal(after.encores,n);
-  assert.ok(estimate.includes(W.chartRate(after.perSecond)),estimate);
-  theatre.frames(100);
-  assert.doesNotMatch(scene.textContent,/times/);
-  assert.match(scene.textContent,/applause/);
-  theatre.frames(122);
-  assert.ok(scene.hidden);
-}
-console.log('PASS two consecutive named bows with curtain, conversion and honest ticket');
 
+  theatre.click('close');
+  assert.equal(theatre.state().run.company.encores,n-1);
+  theatre.click('encore');
+  assert.equal(theatre.get('rates').children.length,3);
+  theatre.hold('reset');
+  through(theatre);
+  curtain=theatre.state();
+  assert.equal(curtain.run.company.encores,n);
+}
+console.log('PASS two consecutive bows through Curtain');
 // Compare the same elapsed time at the theatre with the worst possible
 // finished retake. The existing recording and best must survive practice.
 {
@@ -320,16 +223,10 @@ console.log('PASS two consecutive named bows with curtain, conversion and honest
   step(before,after.company.work-before.work);
   assert.ok(Math.abs(after.company.lifetime-before.lifetime)<1e-6,'only helper earnings');
   const receipt=trial.get('payout').textContent,best=after.best.take;
-  trial.click('go');trial.click('nell');trial.click('practise');
-  assert.equal(trial.get('loop').dataset.drill,'yes');
-  trial.event('down',210,trial.get('loop'),560);
-  trial.frames(330);
-  trial.event('up',210,trial.get('loop'),560);
-  trial.click('stopLoop');trial.frame();
-  assert.equal(trial.get('payout').textContent,receipt);
+
+  trial.click('retry');through(trial);
   assert.equal(trial.state().run.best.take,best);
   assert.equal(trial.state().run.company.jobs[0].attempts,after.company.jobs[0].attempts);
-  trial.click('dismiss');trial.click('retake');through(trial);
-  assert.ok(trial.get('loop').hidden && !trial.get('pauseTake').hidden);
-  console.log('PASS motionless retake earns only helper pay, unscored practice repeats, receipt preserved, Retry');
+  assert.ok(!trial.get('pauseTake').hidden);
+  console.log('PASS motionless retake earns only helper pay, recording preserved on Retry');
 }

@@ -1626,5 +1626,320 @@
     "settings": [
       "Settings"
     ]
+  },
+  "frame": {
+    "wallet@": [
+      "# echoes",
+      "# echoes +# a second, # listeners",
+      "#K echoes +# a second, # listeners",
+      "# echoes +# a second, # listeners , # applause , # stars",
+      "#K echoes +# a second, # listeners , # applause , # stars",
+      "# echoes +# a second, # listeners , # applause , # bookings , # stars",
+      "#K echoes +# a second, # listeners , # applause , # bookings , # stars"
+    ],
+    "wallet": [
+      "# echoes",
+      "# echoes +# a second # listeners",
+      "#K echoes +# a second # listeners",
+      "# echoes +# a second # listeners # applause # stars",
+      "#K echoes +# a second # listeners # applause # stars",
+      "# echoes +# a second # listeners # applause # bookings # stars",
+      "#K echoes +# a second # listeners # applause # bookings # stars"
+    ],
+    "span": [
+      "☆",
+      "★",
+      "echoes",
+      "listeners",
+      "applause",
+      "stars",
+      "Stage",
+      "Parts",
+      "part # of # · change ▾",
+      "part # of # · change ▴",
+      "Practice #",
+      "Practice # · example",
+      "bookings"
+    ],
+    "begin": [
+      "TELL THE MOON"
+    ],
+    "em": [
+      "+# a second"
+    ],
+    "library": [
+      "Book"
+    ],
+    "starterProp": [
+      "Light # · # echoes a show pays # → #",
+      "Screen # · # echoes a show pays # → #",
+      "Seats # · # echoes a show pays # → #"
+    ],
+    "go": [
+      "Watch Helper Nell",
+      "Watch Helper Pip"
+    ],
+    "income": [
+      "Moon # a second",
+      "Moon # a second · ×# applause",
+      "Moon # + parts # = # a second · ×# applause",
+      "Moon # + parts # = # a second · ×# applause ×# bookings"
+    ],
+    "showTitle": [
+      "The Fox Ate the Moon · the Moon"
+    ],
+    "liveHelper": [
+      "Nell tells it at #% of your example (#) · +# a second",
+      "Pip is ready to learn",
+      "Pip tells it at #% of your example (#) · +# a second"
+    ],
+    "stockName": [
+      "Props"
+    ],
+    "wicks@": [
+      "Light # a show pays # → # # echoes",
+      "Light # a show pays # → # # echoes affordable in #:#",
+      "Light # a show pays #K → #K # echoes affordable in #:#",
+      "Light # a show pays #K → #K # echoes"
+    ],
+    "effect0": [
+      "a show pays # → #",
+      "a show pays #K → #K"
+    ],
+    "cloth@": [
+      "Screen # a show pays # → # # echoes",
+      "Screen # a show pays # → # # echoes affordable in #:#",
+      "Screen # a show pays # → #K # echoes",
+      "Screen # a show pays #K → #K # echoes affordable in #:#",
+      "Screen # a show pays #K → #K # echoes"
+    ],
+    "effect1": [
+      "a show pays # → #",
+      "a show pays # → #K",
+      "a show pays #K → #K"
+    ],
+    "seats@": [
+      "Seats # a show pays # → # # echoes",
+      "Seats # a show pays # → # # echoes affordable in #:#",
+      "Seats # a show pays # → #K # echoes",
+      "Seats # a show pays #K → #K # echoes affordable in #:#",
+      "Seats # a show pays #K → #K # echoes"
+    ],
+    "effect2": [
+      "a show pays # → #",
+      "a show pays # → #K",
+      "a show pays #K → #K"
+    ],
+    "climb": [
+      "Beat your best of # ›",
+      "# more echoes for Bow ›",
+      "Bow is worth it now · +# applause ›",
+      "Try a trick for stars ›",
+      "Bird lesson · learn the moves ›",
+      "#K more echoes for Tour ›",
+      "Let Nell buy props ›",
+      "Tour · Worth it now ›",
+      "Visit Bite ›"
+    ],
+    "moonTale": [
+      "Practice"
+    ],
+    "moonTale@": [
+      "Practice · short · teaches Nell",
+      "Practice · Learn the moves first",
+      "Practice · short · teaches Pip"
+    ],
+    "playNext": [
+      "SHOW"
+    ],
+    "playNext@": [
+      "SHOW · pays about #",
+      "SHOW · pays about #K",
+      "SHOW · Learn the moves first"
+    ],
+    "seatPrice": [
+      "affordable in #:#"
+    ],
+    "wickPrice": [
+      "affordable in #:#"
+    ],
+    "clothPrice": [
+      "affordable in #:#"
+    ],
+    "learnLine": [
+      "Kept. Nell is learning from this one."
+    ],
+    "b": [
+      "#K"
+    ],
+    "curtain": [
+      "Curtain"
+    ],
+    "drawerName": [
+      "Curtain",
+      "Stars"
+    ],
+    "drawerHint": [
+      "Each rung leaves more",
+      "+# stars"
+    ],
+    "close": [
+      "×"
+    ],
+    "close@": [
+      "Close"
+    ],
+    "deal": [
+      "Bow · Leave echoes and props for applause. Applause multiplies every telling.",
+      "Tour · Also leave applause for bookings. Bookings multiply earnings."
+    ],
+    "ruling": [
+      "Worth it now · needs #K echoes"
+    ],
+    "strong": [
+      "Leave",
+      "Keep",
+      "Gain",
+      "now",
+      "right after",
+      "once props are bought back",
+      "BIRD",
+      "Bird",
+      "lesson due",
+      "Bite",
+      "Lamp",
+      "Call",
+      "Street",
+      "Answer",
+      "Towns",
+      "Night",
+      "Moon trick",
+      "Bird trick",
+      "Nell buys props",
+      "Light keeps # level through a Bow",
+      "Screen keeps # level through a Bow",
+      "Seats keeps # level through a Bow",
+      "Tour · Worth it now · needs #K echoes",
+      "Bow · Worth it now · needs #K echoes",
+      "a visit could add +#%"
+    ],
+    "small": [
+      "echoes, props",
+      "parts, helpers, tellings",
+      "+# applause · # → #",
+      "+# a second",
+      "Your first telling will go here.",
+      "Pip",
+      "best # · +# a second",
+      "Go on tour",
+      "Open the school",
+      "# helpers",
+      "try it",
+      "Auto switch on the Stage · # stars",
+      "# stars",
+      "Also leave applause for bookings. Bookings multiply earnings.",
+      "Leave echoes and props for applause. Applause multiplies every telling.",
+      "echoes, props, applause",
+      "+# bookings · # → #",
+      "Moss"
+    ],
+    "reset": [
+      "Hold to Bow · # s"
+    ],
+    "holdHint": [
+      "Hold for # s until the ring fills. Lift early to cancel."
+    ],
+    "buyAll": [
+      "Buy all"
+    ],
+    "stars": [
+      "Stars"
+    ],
+    "following": [
+      "› Parts"
+    ],
+    "partTitle": [
+      "BIRD part # of # · change ▾",
+      "BIRD part # of # · change ▴"
+    ],
+    "keptTitle": [
+      "Kept tellings"
+    ],
+    "previous": [
+      "‹ Stage"
+    ],
+    "button": [
+      "Bird Pip lesson due best # · +# a second",
+      "Bite Go on tour",
+      "Lamp Open the school",
+      "Call # helpers",
+      "Street # helpers",
+      "Answer # helpers",
+      "Towns # helpers",
+      "Night # helpers",
+      "Play",
+      "Buy",
+      "Bird Pip a visit could add +#% best # · +# a second",
+      "Bite Moss lesson due best # · +# a second"
+    ],
+    "trickTitle": [
+      "Tricks · Beat a new mark to earn stars."
+    ],
+    "button@": [
+      "Play Moon trick",
+      "Play Bird trick",
+      "Buy Nell buys props · # stars",
+      "Buy Light keeps # level through a Bow · # stars",
+      "Buy Screen keeps # level through a Bow · # stars",
+      "Buy Seats keeps # level through a Bow · # stars"
+    ],
+    "starTitle": [
+      "Stars buy"
+    ],
+    "auto": [
+      "Auto"
+    ],
+    "sale": [
+      "Helper Nell bought Seats #"
+    ],
+    "tour": [
+      "Tour · Worth it now · needs #K echoes Also leave applause for bookings. Bookings multiply earnings."
+    ],
+    "encore": [
+      "Bow · Worth it now · needs #K echoes Leave echoes and props for applause. Applause multiplies every telling."
+    ],
+    "loftName": [
+      "Narrow loft"
+    ],
+    "loftEffect": [
+      "Shorter moves · usual pay"
+    ],
+    "loftRate": [
+      "+# a second → +# a second"
+    ],
+    "loft": [
+      "Hold"
+    ],
+    "loft@": [
+      "Hold to Narrow loft · # s"
+    ],
+    "squareName": [
+      "Windy square"
+    ],
+    "squareEffect": [
+      "Stronger wind · ×# pay while booked"
+    ],
+    "squareRate": [
+      "+# a second → +# a second"
+    ],
+    "square": [
+      "Hold"
+    ],
+    "square@": [
+      "Hold to Windy square · # s"
+    ],
+    "drawing": [
+      "High · Left · Medium"
+    ]
   }
 }

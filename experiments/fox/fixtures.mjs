@@ -53,14 +53,15 @@ export async function reviewSaves(onResult=()=>{}){
   async function load(name,part,ticket){
     data.at=Date.now();
     p=await page(414,725,JSON.stringify(data));
-    if(name==='watchman')assert.equal(p.get('returnChart').dataset.watch,'yes');
+    if(name==='watchman'){assert.equal(s.tours,1);assert.ok(data.run.watchPending);assert.equal(p.get('returnChart').dataset.watch,'yes');}
     const restored=p.state();
     assert.equal(restored.run.company.completed,s.completed,name);
     assert.equal(restored.run.screen,'house',name);
     if(name)saves[name]={save:restored,part,ticket};
-    through(p);p.frame();
-    if(ticket)assert.equal(p.get(ticket).dataset.ready,'yes',name);
-    if(part>s.completed)assert.ok(!p.get(list[part-1]).hidden,name);
+    through(p);p.frame();through(p);
+    if(ticket && ticket!=='open'){p.click(ticket);assert.equal(p.get(ticket).dataset.ready,'yes',name);p.click('close');}
+    if(ticket==='open')assert.ok(!p.get('open').disabled && !p.get('openingRow').hidden,name);
+    if(part>s.completed)assert.ok(p.state().run.unlocked.includes(list[part-1]),name);
   }
   function resume(){data=p.state();s=data.run.company;}
   for(let n=2;n<=9;n++){
@@ -70,7 +71,7 @@ export async function reviewSaves(onResult=()=>{}){
       await load('after-bow',2);
     }else if(n===3){
       fund('tour');await load('bird-tour-ready',2,'tour');
-      p.click('tour');through(p);p.click('loft');p.click('reset');resume();
+      p.click('tour');through(p);p.click('loft');resume();
       await load('watchman',3);
       if(p.get('returnChart').open)p.click('closeChart');
       resume();

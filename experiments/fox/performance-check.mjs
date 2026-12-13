@@ -46,7 +46,10 @@ for(const [job,rules] of roster)for(const mode of modes){
 }
 console.log('PASS 9 parts × 4 modes × 10 mid-take requests, duplicate, reload, retry, one at a time');
 const load=async raw=>{
-  const p=await page(320,568,JSON.stringify({...raw,at:Date.now()}));
+  const now=Date.now,time=now();
+  let p;
+  try{Date.now=()=>time;p=await page(320,568,JSON.stringify({...raw,at:time}));}
+  finally{Date.now=now;}
   through(p);p.frame();return p;
 };
 const base=(await load(oldSave())).state();
@@ -67,7 +70,7 @@ for(const share of [.25,.5,.75]){
   raw.run.company.echoes=model.shop.wicks.price*share;
   const q=await load(raw),v=view(q.state().run.company);
   const seconds=Math.ceil((v.shop.wicks.price-v.echoes)/v.perSecond);
-  const suffix=q.get('wickPrice').textContent.match(/ · in (\d+):(\d{2})$/);
+  const suffix=q.get('wickPrice').textContent.match(/^affordable in (\d+):(\d{2})$/);
   assert.ok(suffix && Math.abs(60*Number(suffix[1])+Number(suffix[2])-seconds)<=1);
   assert.equal(q.get('wicks').style['--progress'],share*100+'%');
   assert.match(q.get('prop0').textContent,/Light 10/);
@@ -91,18 +94,18 @@ console.log('PASS one reset after short and away beats, changed prop detected an
 const gold=(p,id)=>tree(p.get,id).filter(x=>x.control&&x.el.classList.contains('primary')).map(x=>x.name);
 const raw=structuredClone(base);
 raw.run.company.echoes=895000;
-for(const [target,id] of [['encore','reset'],['tour','reset'],['school','reset'],['open','reset']]){
+for(const [target,id] of [['encore','reset'],['tour','loft'],['school','reset']]){
   const p=await load(raw);
   p.click(target);through(p);
   const ready=!p.get(id).hidden && !p.get(id).disabled;
-  assert.deepEqual(gold(p,'rooms'),[ready?id:'route']);
-  assert.ok(!p.get('close').classList.contains('primary'));
+  assert.deepEqual(gold(p,'drawer'),[ready?id:'close']);
+  assert.equal(p.get('close').classList.contains('primary'),!ready);
 }
 const armed=structuredClone(raw);
 const p=await load(armed);
 assert.deepEqual(gold(p,'landing'),['playNext']);
 for(const mark of p.get('marks').children){
-  if(mark.hidden)continue;
+  if(!mark.textContent)continue;
   const word=mark.textContent || mark.children.map(el=>el.textContent).join('');
   assert.match(word,/[a-z]/i);
   if(mark.dataset.locked==='yes')assert.notEqual(word,W.lock);
@@ -117,7 +120,7 @@ during.frames(25);
 assert.equal(during.state().run.company.encores,n);
 assert.ok(during.state().run.after.some(m=>m.kind==='encore'));
 assert.ok(!during.get('pauseTake').hidden && during.get('settings').hidden);
-for(const id of ['sale','discovery','flourish','banner','paper','wallet','undoBuy','propOrders','tip','remaining','bankGuide'])
+for(const id of ['sale','discovery','flourish','banner','paper','wallet','undoBuy','tip','remaining','bankGuide'])
   assert.ok(during.get(id).hidden,id);
 during.event('down',160);during.frames(145);during.event('up',160);during.frames(160);
 assert.ok(!during.get('card').hidden);
@@ -146,20 +149,20 @@ for(const pref of ['previewFirst','quickBuy',undefined]){
       assert.equal(p.state().run.company.echoes,wallet);
       assert.equal(p.state().run.company.gear.wicks,0);
     }
-    assert.equal(get('plot').hidden,opening);
+    assert.equal(get('plot').hidden,false);
     assert.equal(get('advice').hidden,opening);
-    assert.equal(get('high').hidden,opening);
+    assert.equal(get('high').hidden,false);
     assert.equal(gold(p,'card').length,1);
-    assert.ok(get('propOrders').hidden && get('wallet').hidden);
+    assert.ok(!get('wallet').hidden && get('house').hidden);
   },map);
   const {get}=house;
   const state=()=>house.state().run.company;
   const old=state(),cost=view(old).shop.wicks.price;
   assert.match(get('prop0').textContent,/Light 0/);
-  assert.match(get('wicks').tileNote.textContent,/pays .* → /);
+  assert.match(get('effect0').textContent,/pays .* → /);
   assert.equal(get('wicks').style['--progress'],'100%');
   house.press('wicks');
-  assert.ok(get('rooms').hidden && !get('undoBuy').hidden);
+  assert.ok(!get('drawer').open && !get('undoBuy').hidden);
   assert.equal(state().gear.wicks,1);
   assert.equal(old.echoes-state().echoes,cost);
   house.frames(299);

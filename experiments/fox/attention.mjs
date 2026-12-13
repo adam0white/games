@@ -13,7 +13,7 @@ for (const [tag,end,name,attrs] of html.matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
 const words = text => String(text).match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length ?? 0;
 export function readPage(get,labels,visitor) {
   const parts=[], spoken=[], buttons=[];
-  const extras={teaching:0,trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0,story:0,lesson:0};
+  const extras={frame:0,teaching:0,trade:0,reason:0,receipt:0,beat:0,navigation:0,graph:0,goal:0,join:0,formula:0,story:0,lesson:0};
   let trade=0;
   function read(el,tag,id,formula=false) {
     if (el.hidden) return;
@@ -34,6 +34,7 @@ export function readPage(get,labels,visitor) {
       if(['learnLine','toolsTitle','moveCue'].includes(id)) extras.teaching+=words(label);
       else if(formula)extras.formula+=words(label);
       else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
+      else if(['curtain','stars','library','previous','following'].includes(id)||get('marks').children.includes(el))extras.frame+=words(label);
       else if(['pauseTake','homeNow','settingsWord'].includes(id)) extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(id==='verse')extras.story+=words(label);
@@ -55,6 +56,7 @@ export function readPage(get,labels,visitor) {
     if(parents.includes('tools') && !get('tools').open && id!=='toolsTitle')continue;
     if(get('scene').open && id!=='scene' && !parents.includes('scene'))continue;
     if ((id==='returnChart'||parents.includes('returnChart'))&&!get('returnChart').open) continue;
+    if((id==='drawer'||parents.includes('drawer'))!==!!get('drawer').open)continue;
     if ((id==='sheet'||parents.includes('sheet'))&&!get('sheet').open) continue;
     if (!parents.some(p=>get(p).hidden)) read(get(id),name,id);
   }

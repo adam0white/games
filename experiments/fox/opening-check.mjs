@@ -12,7 +12,7 @@ import {radius} from './jobs/moon/theatre.js';
 import {wind,windowAt} from './jobs/moon/lesson.js';
 import {create} from './jobs/moon/rules.js';
 import {checkCard} from './audit.mjs';
-import {coinImage} from './icons.js';
+
 
 function tell(p,profile,random){
   p.frames(profile.lag);
@@ -30,7 +30,7 @@ async function freshOpening(){
     if(root==='card'){
       const ready=p.state().run.rounds>=3;
       assert.equal(!get('starterProp').hidden,ready);
-      if(ready)assert.match(get('starterProp').textContent,/^Light 0 · 5 echoes\npays \d+ → \d+$/);
+      if(ready)assert.match(get('starterProp').textContent,/^Light 0 · 5 echoes\na show pays \d+ → \d+$/);
     }
     return tree(get,root).filter(v=>v.control&&!v.el.disabled&&!v.el.dataset.to&&v.el!==get('starterProp')).map(({label,el})=>{
       assert.equal(el.getAttribute('aria-label')??label,[label,el.dataset.detail].filter(Boolean).join(' · '));
@@ -38,7 +38,8 @@ async function freshOpening(){
       return label;
     });
   }
-  assert.deepEqual(buttons('title'),['Tell the moon tale']);
+  assert.equal(get('begin').textContent,W.frame.first);
+  assert.equal(get('begin').dataset.detail,W.frame.hint);
   p.press('begin');p.frame();p.frames(480);
   for(let n=1;n<=5;n++){
     if(n<=2)tell(p,profile,random);
@@ -46,17 +47,17 @@ async function freshOpening(){
       p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
     }
     checkCard(get);
-    assert.deepEqual(buttons('card'),n<5?[W.again,W.backTitleShort]:[W.again,W.letLearn(W.helpers[0]),W.backTitleShort]);
+    assert.deepEqual(buttons('card'),n<5?[W.again,W.backTitleShort]:[W.again,W.frame.watch(W.helpers[0]),W.backTitleShort]);
     if(n<5)p.press('go');
   }
   gentler(p);
-  assert.deepEqual(buttons('card'),[W.again,W.letLearn(W.helpers[0]),W.backTitleShort]);
+  assert.deepEqual(buttons('card'),[W.again,W.frame.watch(W.helpers[0]),W.backTitleShort]);
   assert.equal(p.state().run.rounds,5);
   p.press('retry');
   assert.ok(get('card').hidden);
   assert.equal(p.state().scene.pace,'gentler');
   p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
-  assert.deepEqual(buttons('card'),[W.again,W.letLearn(W.helpers[0]),W.backTitleShort]);
+  assert.deepEqual(buttons('card'),[W.again,W.frame.watch(W.helpers[0]),W.backTitleShort]);
   p.press('go');
   assert.ok(!get('paper').hidden && !get('unfold').hidden);
   assert.equal(get('what').textContent+' '+get('why').textContent,
@@ -67,9 +68,9 @@ async function freshOpening(){
   for(const [id,mode] of [['moonTale','Practice'],['playNext','Show']]){
     const b=get(id);
     assert.ok(!b.hidden);
-    assert.match(b.textContent,mode==='Practice'?/^Practice up to [0-9,]+$/:/^Show the Moon · about [0-9,]+$/);
+    assert.equal(b.textContent,mode==='Practice'?W.frame.practice:W.frame.show);
     assert.equal(b.getAttribute('aria-label'),b.textContent+' · '+b.dataset.detail);
-    assert.equal(b.style['--coin'],coinImage(mode.toLowerCase()));
+    assert.ok(b.dataset.detail);
   }
   console.log('PASS fresh 414×725 title, retries, pace choice, Nell and both priced modes');
 }
@@ -79,15 +80,16 @@ async function wide(){
   const p=await page(ordinary.w,ordinary.h), random=mulberry32(12^139);
   p.click('begin');p.frame();p.frames(480);
   tell(p,{...ordinary,noise:98},()=>1-random());
-  assert.equal(tree(p.get,'card')[0].label,'“The moon fell left of the ring!” 40 of 100 +10 echoes Tell it again Title');
+  const miss=tree(p.get,'card')[0].label;
+  assert.match(miss,/The moon fell left of the ring!.*40 of 100.*10 echoes/);
   assert.equal(p.state().run.company.echoes,10);
   const saved=new Map(p.store);
   p.click('go');p.frames(90);
-  assert.ok(p.get('card').hidden && p.get('plot').hidden);
+  assert.ok(p.get('card').hidden && !tree(p.get,'theatre').some(el=>el.name==='plot'));
   assert.equal(p.state().run.company.echoes,10);
   const resumed=await page(320,568,saved);
   through(resumed);resumed.frame();
-  assert.equal(tree(resumed.get,'card')[0].label,'“The moon fell left of the ring!” 40 of 100 +10 echoes Tell it again Title');
+  assert.equal(tree(resumed.get,'card')[0].label,miss);
   assert.equal(resumed.state().run.company.echoes,10);
 }
 async function play(profile,expected,totals,words){
@@ -103,22 +105,22 @@ async function play(profile,expected,totals,words){
     assert.equal(p.state().run.company.echoes-before,totals[i]);
     const {change}=p.state().run;
     assert.equal(change.liveEchoes+change.helperEchoes,totals[i]);
-    assert.ok(get('wallet').hidden && get('propOrders').hidden);
+    assert.ok(!get('wallet').hidden && get('house').hidden);
     if(n===1)resume=new Map(p.store);
     const score=parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
     assert.equal(get('payout').textContent,W.paid(W.exact(totals[i])));
-    assert.equal(get('plot').hidden,n===1);
+    assert.equal(get('plot').hidden,false);
     assert.equal(get('advice').hidden,n===1);
-    assert.equal(get('high').hidden,n===1);
-    if(n>1){
+    assert.equal(get('high').hidden,false);
+    {
       assert.equal(get('high').textContent,W.bestRun(Math.max(...expected.slice(0,n))));
       assert.equal(get('scores').children.length,2);
     }
-    assert.equal(get('go').textContent,n<5?W.again:W.letLearn(W.helpers[0]));
+    assert.equal(get('go').textContent,n<5?W.again:W.frame.watch(W.helpers[0]));
     assert.equal(!get('starterProp').hidden,n>=3);
     const prop=n>=3?get('starterProp').textContent:'';
-    if(prop)assert.match(prop,/^Light 0 · 5 echoes\npays \d+ → \d+$/);
+    if(prop)assert.match(prop,/^Light 0 · 5 echoes\na show pays \d+ → \d+$/);
     assert.doesNotMatch(card().replace(prop,''),/Grade|Listeners|Light|Props|Details/);
     if(n<5)assert.doesNotMatch(card(),/Nell/);
     if(n<6){p.click(n<5?'go':'retry');through(p);}
@@ -139,7 +141,7 @@ try{
   await play(ordinary,[70,68,67,66,66,66],[16,14,14,21,35,56]);
   await play(strong,[89,88,88,89,88,89],[18,18,18,27,45,72]);
 }finally{watch(null);}
-console.log('PASS six rendered results per hand, minimal first result, score parts, best, payout and reload');
+console.log('PASS six rendered results per hand, first result, score parts, best, payout and reload');
 
 async function sixPaid(){
   const p=await freshHouse();
@@ -164,7 +166,7 @@ async function sixPaid(){
     assert.equal(credit,c.liveEchoes);
     assert.equal(idle,c.helperEchoes);
     income+=idle;paid+=credit;
-    assert.ok(get('wallet').hidden);
+    assert.ok(!get('wallet').hidden);
   }
   p.press('go');through(p);assert.equal(hud(),balance+income+paid);
   console.log('PASS six consecutive Practice receipts and helper earnings',balance,paid,income,hud());

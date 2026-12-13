@@ -84,10 +84,10 @@ for(let i=1;i<=fourth.third;i++) {
   p.event('move',207-wind(fourth,i)*r); p.frame();
 }
 p.event('up',207);p.frames(81);through(p);
-assert.ok(p.get('propOrders').hidden && p.get('wallet').hidden);
+assert.ok(p.get('house').hidden && !p.get('wallet').hidden);
 assert.ok(p.state().run.company.echoes>0);
-p.click('go');assert.ok(p.get('propOrders').hidden);
-console.log('PASS no purchase on results or during play');
+p.click('go');assert.ok(p.get('house').hidden && p.get('starterProp').hidden);
+console.log('PASS result balance, no prop control during play');
 
 const s={...create(12),kitchen:true};
 while(s.echoes<view(s).shop.wicks.price)telling(s);

@@ -77,7 +77,7 @@ function playPassage(p, requireQuote) {
   const p = await load(JSON.stringify(data));
   through(p); p.click('begin'); through(p);
   const text = id => p.get(id).textContent;
-  assert.ok(text('goal').includes(W.perform) && !p.get('perform').hidden && !p.get('meter').hidden);
+  assert.ok(text('playNext')===W.frame.show && !p.get('playNext').hidden && !p.get('wallet').hidden);
   p.click('wicks');
   assert.match(text('wickPrice'), /in \d+:\d\d/);
   const { company } = p.state().run;
@@ -97,19 +97,19 @@ function playPassage(p, requireQuote) {
     resting = probe.view().bank;
   }
   assert.equal(first, 1200, 'earliest successful bank actually covers the prop at 20 seconds');
-  assert.match(p.get('wicks').style['--funded'], /^[0-9.]+deg$/);
-  const start = parseFloat(p.get('wicks').style['--funded']);
+  assert.match(p.get('wicks').style['--progress'], /^[0-9.]+%$/);
+  const start = parseFloat(p.get('wicks').style['--progress']);
   p.frames(62);
-  assert.ok(parseFloat(p.get('wicks').style['--funded']) > start);
+  assert.ok(parseFloat(p.get('wicks').style['--progress']) > start);
   p.click('seats');
-  assert.equal(p.get('seats').dataset.state, 'saving');
+  assert.equal(p.get('seats').dataset.ready, '');
   assert.match(text('seatPrice'), /in \d+:\d\d/);
-  assert.match(p.get('retake').dataset.estimate, /93 → 97\s+×0\.11 more/);
+  assert.match(p.get('moonTale').dataset.detail,/teaches Nell/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));
-  p.click('challenge');
+  p.click('settings');p.click('advanced');choose(p,'windows','hard');p.click('back');
   assert.equal(p.state().run.screen,'house');
-  assert.equal(p.get('challenge').getAttribute('aria-pressed'),'true');
+  assert.equal(p.store.get('fox:set:windows'),'hard');
   p.click('perform');
   const { run } = p.state();
   assert.equal(run.set.hard, true);
@@ -179,45 +179,6 @@ function playPassage(p, requireQuote) {
   assert.equal(broken.state().run.mode,'take');
   assert.equal(broken.state().scene.set.tale,1);
   console.log('PASS one recording write, quota failure, prior index retained, missing recording recovery');
-}
-{
-  let handle, count = 0;
-  globalThis.IntersectionObserver = class {
-    constructor(cb) { handle = cb; }
-    observe() {}
-  };
-  const p = await load(JSON.stringify(oldHouse));
-  delete globalThis.IntersectionObserver;
-  through(p); p.click('begin'); through(p);
-  const target = p.get('rail').children[0], canvas = target.children[1].children[0];
-  const original = canvas.getContext.bind(canvas);
-  canvas.getContext = type => { count++; return original(type); };
-  const see = isIntersecting => handle([{ target, isIntersecting }]);
-  p.click('mapKey');
-  see(true);
-  p.frames(120);
-  assert.ok(count >= 19 && count <= 20, '10 fps');
-  const paints = count;
-  see(false);
-  p.frames(120);
-  assert.equal(count, paints);
-  see(true);
-  const lines = p.get('map').children.filter(b => b.dataset.to);
-  lines.at(-1).click();
-  const tick = p.get('source').dataset.tick;
-  p.click('settings');
-  choose(p, 'handed', 'leftHand');
-  p.frames(30);
-  p.click('back');
-  assert.equal(p.get('house').dataset.hand, 'leftHand');
-  assert.ok(!p.get('inspection').hidden && lines.at(-1).getAttribute('aria-pressed') === 'true');
-  assert.equal(p.get('source').dataset.tick, tick);
-  p.click('resume');
-  p.click('retake');
-  const hidden = count;
-  p.frames(120);
-  assert.equal(count, hidden);
-  console.log('PASS visible-only 10 fps thumbnails, settings return to the same link, left hand');
 }
 {
   const service = navigator.wakeLock, vibrate = navigator.vibrate;

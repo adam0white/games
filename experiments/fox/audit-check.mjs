@@ -42,9 +42,16 @@ function name(action,label){
 // as well as checking the verb shared by all entrances to that action.
 function checkAction(id,label,el) {
   label=label.replace(/#(?:K|M|B|T)\b/g,'#');
-  if(['climb','resultGoal','sale','joined','teachHint','milestones','flourish'].includes(id))
+  if(['climb','resultGoal','sale','joined','teachHint','flourish'].includes(id))
     return name(id+' '+el.dataset.to+' '+label,label);
-  if(id==='teachNow')return name(id,label.replace(/Let .* learn/,'Let helper learn'));
+  if(id==='wallet')return name(id,label.split(' echoes')[0]);
+  if(id==='partTitle')return name('choose part',label.split(' of ')[1].replace(/[▾▴]/g,''));
+  if(id==='button')return name(el.dataset.action||label,label.split(' ').at(0));
+  if(id==='previous'||id==='following')return name(id,label.split(' ').find(s=>s==='‹'||s==='›'));
+  if(id==='encore'||id==='tour'||id==='school')return name(id,label.split(' ')[0]);
+  if(id==='playNext')return name('perform',label);
+  if(id==='moonTale')return name('Practice',label);
+  if(id==='go'&&label.startsWith('Watch Helper '))return name('watch',label.split(' ').slice(0,2).join(' '));
   if(id==='begin')return name('begin',label);
   if((id==='go'||id==='retry') && label===W.again)return name('tell again',label);
   if(['retry','retake','perform','playNext','moonTale','go','tryPart','nextAction'].includes(id)){
@@ -91,7 +98,7 @@ function target(tag,el,visible,w,h) {
   assert.ok(tag==='button'||el.getAttribute('role')==='button','button role');
   assert.ok(visible?.trim(),'visible label');
   assert.ok(el.getAttribute('aria-label')?.trim() || visible.trim(),'accessible name');
-  assert.ok(el.handlers?.has('click'),'button without handler');
+  assert.ok(el.handlers?.has('click') || el.handlers?.has('pointerdown') && el.handlers?.has('keydown'),'button without handler');
   assert.ok(w>=44 && h>=44,'small button');
 }
 const html=read('index.html'),css=read('style.css');
@@ -107,19 +114,19 @@ const house=html.slice(html.indexOf('<section id="house"'),html.indexOf('<sectio
 for(const [,id] of house.matchAll(/ id="(\w+)"/g)){
   const el=get(id),handlers=[...el.handlers??[]];
   if(el.tag==='button')assert.ok(handlers.includes('click'),id+' has no handler');
-  if(id!=='loop' && handlers.some(h=>/^pointer|^click/.test(h)))assert.equal(el.tag,'button',id);
+  if(!['loop','middle'].includes(id) && handlers.some(h=>/^pointer|^click/.test(h)))assert.equal(el.tag,'button',id);
 }
 for(const [,attrs] of html.matchAll(/<\w+([^>]*class="[^"]*\bbutton\b[^"]*"[^>]*)>/g)){
   assert.ok(get(attrs.match(/id="(\w+)"/)?.[1])?.handlers?.has('click'));
 }
-assert.match(css,/#theatre button\s*\{min-height:44px;min-width:44px/);
+assert.match(css,/\.frame button\{[^}]*min-width:44px!important;min-height:44px!important/);
 const reached=new Set(),buttons=new Set(),templates=new Set();
 const frames=await collect(({key,id,label,button,el,place,get})=>{
   if(!reached.has(key)){checkLabel(key);reached.add(key);}
   if(!button)return;
   templates.add(key);
   checkAction(id,label,el);
-  if(!get('house').hidden && get('paper').hidden){
+  if(!get('house').hidden && get('paper').hidden && !get('scene').open){
     buttons.add(id);
     const box=k=>parseFloat(el.style['--floor-'+k])||44;
     target(el.tag,el,label,box('w'),box('h'));
@@ -132,7 +139,7 @@ assert.ok(frames>=54000 && reached.size>=350 && buttons.size>=18);
 assert.throws(()=>checkLabel('go|Unfamiliar term'),/Unintroduced/);
 assert.throws(()=>checkLabel('verdict|New best · (n) => n'),assert.AssertionError);
 assert.throws(()=>checkAction('retake','Try it',{}),/Two labels/);
-const b=get('troupe');
+const b=get('partTitle');
 assert.throws(()=>target('div',b,'Parts',44,44),/role/);
 assert.throws(()=>target('button',b,'',44,44),/visible/);
 assert.throws(()=>target('button',b,'Parts',43,44),/small/);

@@ -87,16 +87,17 @@ export async function sceneTest(){
   for(const id of keys){
     show.start(id);
     for(let t=0;t<900;t++){
-      if(t===119)get('sceneSkip').click();
+      if(t===179)get('sceneSkip').click();
       assert.ok(get('scene').open);
-      assert.equal(get('sceneSkip').disabled,t<120);
+      assert.equal(get('sceneSkip').disabled,t<180);
+      assert.equal(get('sceneSkip').hidden,t<180);
       assert.equal(get('sceneLine').textContent,W.chapters[id][1+Math.floor(t/300)]);
       show.step();
     }
     assert.ok(!get('scene').open);
     assert.deepEqual(seen.at(-1),[id,false]);
     show.start(id,true);
-    for(let t=0;t<120;t++)show.step();
+    for(let t=0;t<180;t++)show.step();
     get('sceneSkip').click();
     assert.deepEqual(seen.at(-1),[id,true]);
   }
@@ -105,7 +106,7 @@ export async function sceneTest(){
   assert.ok(p.get('scene').open && p.get('sceneSkip').disabled);
   const q=await page(320,568,p.store,'',false,false);
   q.frame();assert.equal(q.get('scene').dataset.chapter,'moon');
-  q.frames(121);q.press('sceneSkip');
+  q.frames(181);q.press('sceneSkip');
   assert.ok(!q.get('scene').open && q.state().run.chapters.includes('moon'));
   // Exercise the actual rod release, signal and renderer at known offsets.
   const {create,sets,bots}=await import('./jobs/bird/rules.js');
@@ -153,44 +154,31 @@ export async function sceneTest(){
     const surface=await page(320,568,JSON.stringify({...save,at:Date.now()}));
     through(surface);return surface;
   };
-  for(const count of [2,3])for(const id of ['school','open']){
-    h.manualOpen[1]=h.manual.school=count;
-    const s=await load();s.click(id);through(s);
-    const toggle=s.get('planOrder');
-    assert.equal(toggle.hidden,count<3);
-    if(id==='open'){
-      const meter=s.get('sparks');
-      assert.match(meter.textContent,/Sparks 4 of 6.*Moon Shows/);
-      assert.ok(Math.abs(parseFloat(meter.style['--fill'])-200/3)<.01);
-      assert.match(s.get('rehearsalHelp').textContent,/Records add .*%/);
-    }
-    if(count<3){
-      assert.match(s.get('orderHelp').textContent,/by hand · 2 of 3/);
-      toggle.click();s.idle();assert.deepEqual(s.state().run.company.orders,{});
-    }else{
-      assert.equal(toggle.getAttribute('aria-checked'),'false');
-      assert.match(toggle.textContent,/automatically · 0 stars/);
-      s.press('planOrder');through(s);
-      const key=id==='open'?'open1':'school';
-      assert.ok(s.state().run.company.orders[key]);
-      s.click(id);through(s);s.press('planOrder');through(s);
-      assert.ok(!s.state().run.company.orders[key]);
-    }
+  for(const count of [2,3]){
+    h.manual.school=count;
+    const s=await load();s.click('school');through(s);
+    assert.ok(s.get('planOrder').hidden);
+    s.click('close');s.click('stars');
+    const offer=s.get('wares').children.find(row=>row.children[1].dataset.action==='license-school');
+    assert.equal(!!offer,count===3);
+    if(offer)assert.ok(offer.children[1].disabled);
+    s.click('close');
+    assert.match(s.get('sparks').textContent,/4 of 6 sparks/);
+    assert.ok(Math.abs(parseFloat(s.get('sparks').style['--fill'])-200/3)<.01);
   }
   const library=await load();
-  library.click('spools');library.click('readTale');
-  const pageOne=library.get('bookPages').children[0];
-  const replay=pageOne.children[1].children.at(-1);
+  library.click('library');
+  const replay=library.get('archive').children[1].children[1];
   assert.equal(replay.textContent,W.replayScene);
   const before=library.state().run.company;
   replay.click();
   assert.ok(library.get('scene').open);
   library.skipScene();
-  assert.ok(library.get('sheet').open && !library.get('scene').open);
+  assert.ok(library.get('drawer').open && !library.get('scene').open);
   assert.deepEqual(library.state().run.company,before);
-  assert.ok(tree(library.get,'bookPages').length);
-  console.log('PASS Tellings replay, saved company unchanged, manual gates, paid switches independent of free switches, 4 of 6 Sparks');
-  console.log('PASS 13 chapters × 900 ticks, 119/120 skip boundary, replay, interrupted and completed reload');
+  assert.ok(tree(library.get,'archive').length);
+  console.log('PASS Book replay, saved company unchanged, paid repeat gates, 4 of 6 Sparks');
+  console.log('PASS 13 chapters × 900 ticks, 179/180 skip boundary, replay, interrupted and completed reload');
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href){
   disclosureTest();await sceneTest();

@@ -27,20 +27,21 @@ export function waiting(run,v,installed,simple) {
   const job = v.jobs[run.job-1];
   const next = Math.min(v.job,v.completed+1,installed);
   const grant = next>1 && v.jobs[next-1]?.playable && jobs[next-1].id;
-  const canOrder = v.auto.encore || v.stars>=v.licenses.encore;
+
   return [
     ['thread',true],
     ['production',true],
     ['flow',run.counted>=19],
     ['wick',has('counter')],
     ['forecast',v.forecasts.encore.invited || (!v.kitchen || has('bought')) && v.flags.forecast],
-    [grant,grant && (next!==4 || has('pupils'))],
-    ['pupils',v.schools],
     ['trick',v.flags.tricks],
-    ['buyer',has('stars') && run.buys>=3],
-    ['tourChoice',v.forecasts.tour.canReset && has('trick')],
+    ['stars',v.flags.tricks],
+    ['pupils',v.apprentices>0],
+    [grant,grant && (next!==4 || v.apprentices)],
+    ['buyer',v.encores && v.bands.some(Boolean)],
+    ['tourChoice',v.completed>=2 || v.forecasts.tour.canReset],
     ['orders',v.tours && v.completed>=Math.min(3,installed) && (has('stars') || v.auto.encore)],
-    ['class',v.forecasts.school.canReset && (has('order') || !has('stars') || !canOrder || run.deferred)],
+    ['class',v.completed>=3 || v.forecasts.school.canReset],
     ['open',v.schools && v.jobs.some(j=>j.rehearsal.forecast.canReset)],
     ['retake',true],
     ['hard',run.job===1 && has('flow') && mastered(v)],

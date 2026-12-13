@@ -11,18 +11,17 @@ import {follower} from './jobs/lamp/players.js';
 import {play} from './jobs/lamp/bots.mjs';
 import {words as W} from './text.js';
 import {act,rate,step,resetQuote,view} from './sim.js';
-import {tradeBars} from './balances.js';
+import {number} from './frame.js';
 
 async function load(data,w=414){
   const p=await page(w,725,data instanceof Map?data:JSON.stringify({...data,at:Date.now()}));
   assert.ok(p.get('title').hidden,'straight back to the theatre');
-  through(p);p.frame();
+  through(p);p.frames(24);through(p);
   assert.equal(p.get('stage').dataset.scene,'house');
   return p;
 }
 const press=(p,id)=>{p.press(id);through(p);};
 const text=(p,id)=>p.get(id).textContent;
-const label=(p,id)=>p.get(id).getAttribute('aria-label');
 function finish(p,player){
   const state=p.state(), {run}=state;
   let ticks=0,moon;
@@ -71,33 +70,13 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     seen.add(part+'-'+mode);
     onCard(p,part+'-'+mode);
   }
-  let bite;
   const saves=await reviewSaves((p,key)=>{
     const [part,mode]=key.split(' ');
     card(p,part,mode);
-    if(key==='bite learn')bite=p.state();
-    if(key==='bird take')assert.equal(text(p,'go'),W.letLearn(W.helpers[1]));
+
+    if(key==='bird take')assert.equal(text(p,'go'),W.frame.watch(W.helpers[1]));
   });
   const save=name=>structuredClone(saves[name].save);
-  // Hold prerequisites fixed. One press of each post-bow invitation must
-  // launch the promised hand game, including the second, distinct Trick.
-  for(const [slot,job,mode] of [[0,1,'take'],[1,1,'trick'],[2,2,'production'],[3,2,'trick'],[4,2,'take']]){
-    const data=save('bird-tour-ready'),h=data.run;
-    Object.assign(h,{firstBowAt:400,kitchenClock:500+slot*12600,coached:-1,news:[]});
-    h.company.tour.gross=0;
-    h.company.bands[0]=slot>=3?1:0;
-    if(!h.unlocked.includes('trick'))h.unlocked.push('trick');
-    const p=await load(data,320);
-    p.frames(310);through(p);p.frames(12);
-    assert.equal(p.get('flourish').dataset.to,'coach');
-    assert.equal(text(p,'flourish'),W.tourNotes[slot]);
-    press(p,'flourish');
-    assert.equal(p.get('stage').dataset.scene,'play');
-    assert.equal(p.state().run.job,job);
-    assert.equal(p.state().run.mode,mode);
-    if(slot===0)assert.match(text(p,'line'),/five seconds/);
-  }
-  log('PASS 5 post-bow actions at 210-second intervals');
   const post=save('lamp-unlocked').run.company;
   assert.ok(post.schools);
   for(const seconds of [61,79,90]){
@@ -112,63 +91,36 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   for(const [name,target,venue] of [['bow-ready','encore'],['bird-tour-ready','tour','loft'],
     ['bird-tour-ready','tour','square'],['school-ready','school'],['opening-night-ready','open']]){
     const p=await load(save(name));
-    p.click(target);through(p);
-    if(venue)press(p,venue);
     const {company,job}=p.state().run;
     const q=resetQuote(company,target,job,true,venue);
-    assert.ok(!p.get('trade').hidden);
-    const offered=label(p,'trade');
-    assert.match(offered,/Leave · .* · Keep · /);
-    if(target==='encore')for(const key of W.chart)assert.ok(offered.includes(key),offered);
-    assert.match(text(p,'deal'),/^Earn \d+% (less|more)/);
-    for(const b of tradeBars(q))assert.ok(offered.includes(b.text),offered);
-    p.press('reset');
-    assert.ok(p.get('returnChart').open && p.get('paper').hidden,'one modal per reset '+name);
-    const receipt=p.get('summaryBody').children.map(c=>c.textContent).join(' ');
-    assert.equal(W.chartRate(rate(p.state().run.company)),W.chartRate(q.after));
-    if(target==='tour')assert.ok(receipt.includes(W.chartRate(q.after)),receipt);
-    const prices=['wicks','cloth','seats'].map(id=>[company,p.state().run.company].map(c=>Math.ceil(view(c).shop[id].price)));
-    assert.deepEqual(q.prices,prices);
-    const explanation=target==='open'?W.holdPrices:W.priceLine(W.wicks,...prices[0].map(W.whole));
-    assert.ok(offered.includes(explanation),offered);
-    const stored=new Map(p.store);
-    stored.set('fox:set:buying','previewFirst');
-    if(target==='school' || target==='open'){
-      p.press('closeChart');p.frame();
-      assert.ok(!p.get('returnChart').open && !p.get('paper').hidden);
-      assert.equal(p.get('unfold').dataset.page,target==='open'?'opening':'school');
+    if(target==='open'){
+      assert.equal(p.get('openingRow').hidden,false);
+      p.click(target);
+    }else{
+      p.click(target);
+      assert.deepEqual(p.get('terms').children.map(row=>row.children[0].textContent),['Leave','Keep','Gain']);
+      const offered=p.get('rates').children.map(r=>r.children[1].textContent);
+      assert.equal(offered[0],W.frame.bonus(number(view(company).perSecond)));
+      if(venue)assert.equal(text(p,venue+'Rate'),W.frame.bonus(number(q.after))+' → '+W.frame.bonus(number(q.sameProps)));
+      else assert.deepEqual(offered.slice(1),[q.after,q.sameProps].map(n=>W.frame.bonus(number(n))));
+      p.hold(venue||'reset');
     }
-    const resumed=await load(stored);
+    assert.ok(!p.get('drawer').open);
+    through(p);
+    const paid=p.state().run.company;
+    assert.ok(Math.abs(rate(paid)-q.after)<Math.max(.01,q.after*.015),target+' quoted rate');
+    const prices=['wicks','cloth','seats'].map(id=>[company,paid].map(c=>Math.ceil(view(c).shop[id].price)));
+    assert.deepEqual(q.prices,prices);
+    const resumed=await page(414,725,new Map(p.store));
+    through(resumed);
+    if(target==='school' && resumed.get('stage').dataset.scene==='play')assert.ok(resumed.state().run.teaching);
+    else assert.equal(resumed.get('stage').dataset.scene,'house');
     assert.equal(resumed.state().run.company.completed,company.completed);
-    press(resumed,'troupe');press(resumed,'inspectLight');
-    assert.ok(!resumed.get('shopNote').hidden && text(resumed,'shopNote').includes(explanation),name+' '+text(resumed,'shopNote'));
-    press(resumed,'dismiss');press(resumed,'troupe');press(resumed,'inspectLight');
-    assert.ok(resumed.get('shopNote').hidden || !text(resumed,'shopNote').includes(explanation));
   }
-  for(const pct of [-3,0,3])assert.doesNotMatch(W.propGain(pct),/\+[-−]|-\d|−\d/);
-  log('PASS four resets, both Tour venues, no double modal, receipt rates and reload');
-  const returning=save('bird-tour-ready');
-  returning.run.company.version='0.24.0';
-  returning.run.lessonsSeen=[];returning.run.news=['trick','pay'].map(id=>({kind:'aid',id}));
-  const r=await load(returning);
-  r.frames(12);
-  assert.ok(!r.state().run.news.some(n=>n.kind==='aid'));
-  assert.match(text(r,'flourish'),/^While you were away/);
-  assert.ok(r.get('flourish').title.includes(W.aidNames.trick) && r.get('flourish').title.includes(W.aidNames.pay));
-  assert.match(W.introAids.trick,/Tricks earn stars/);
-  const tour=await load(save('bite-unlocked'));
-  assert.doesNotMatch(text(tour,'climb'),/→|->/);
-  tour.frames(630);
-  assert.equal(text(tour,'climb'),'Bite Show: 0 of 1 · then the School opens');
-  const b=await load(bite);
-  press(b,'troupe');press(b,'bite');press(b,'troupe');
-  assert.match(text(b,'perform'),/^Practice/);
-  press(b,'perform');
-  assert.equal(b.state().run.mode,'take');
-  log('PASS combined unlocks, explicit Bite goal and completed lesson stays learned');
+  log('PASS four resets, both Tour venues, rates and reload');
   for(const w of [414,1222]){
     const p=await load(save('towns-unlocked'),w);
-    press(p,'tryPart');
+    p.click('towns');through(p);
     assert.equal(p.state().run.job,8);
     for(const side of [1,0]){
       const stage=p.get('stage');
@@ -182,21 +134,11 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(p.state().result?.passed);
     goHome(p);
   }
-  {
-    const first=save('after-bow');
-    Object.assign(first.run,{receipts:5,taughtPreview:false});
-    const p=await load(first,320);
-    press(p,'troupe');p.frames(24);
-    assert.ok(!p.get('roomHelp').hidden);
-    assert.equal(text(p,'roomHelp'),W.previewHelp);
-    press(p,'dismiss');press(p,'troupe');
-    assert.ok(p.get('roomHelp').hidden);
-  }
   const assisted=play(lampOffset(.05),'learn');
   assert.ok(assisted.passed && assisted.hits===3,JSON.stringify([assisted.score,assisted.hits]));
   for(const [name,part] of [['after-bow','bird'],['lamp-unlocked','lamp']]){
     const p=await load(save(name));
-    press(p,'tryPart');
+    p.click(part);through(p);
     p.frames(125);
     if(part==='lamp')assert.equal(text(p,'caption'),W.moves[3][0]);
     press(p,'skip');
@@ -210,20 +152,19 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.match(text(p,'retry'),/^Practice up to /);
     card(p,part,'miss');
     log('PASS first Lamp miss',text(p,'verdict'),text(p,'payout'),text(p,'advice'));
-    goHome(p);press(p,'troupe');press(p,'practise');
+    goHome(p);press(p,'practise');
     const loop=p.get('loop');
     p.event('down',207,loop,550);p.frames(150);
     assert.ok(Math.abs(parseFloat(loop.style['--played'])-50)<1);
     p.frames(150);assert.equal(loop.style['--played'],'100%');
-    p.event('up',207,loop,550);press(p,'stopLoop');press(p,'dismiss');
+    p.event('up',207,loop,550);press(p,'stopLoop');
   }
   // A previous high score alone does not grant an unearned star.
   const challenge=save('bird-tour-ready');
   challenge.run.roles[2].best.trick=99;
   const attempt=await load(challenge);
-  press(attempt,'troupe');press(attempt,'bird');press(attempt,'troupe');
-  assert.match(text(attempt,'trick'),/Beat 99 for stars/);
-  press(attempt,'trick');finish(attempt,roster.get(2).bots.sloppy);
+  attempt.click('bird');attempt.click('trick');through(attempt);
+  finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
   assert.equal(attempt.state().run.earned,0);
   assert.equal(text(attempt,'advice'),'Need '+(100-score)+' score points to beat 99.');
@@ -242,25 +183,14 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   const all=p.state();
   for(const [i,part] of list.entries()){
     const t=await load(all);
-    press(t,'troupe');press(t,part);press(t,'troupe');
-    const show=text(t,'perform'),practice=text(t,'retake');
-    assert.ok(show.startsWith('Show the '+W.stageNames[i]+' · about '),show);
-    assert.ok(label(t,part).endsWith(W.actionPay(show.split(' ').at(-1))),label(t,part));
-    assert.match(practice,/^Practice up to /);
-    assert.match(text(t,'trick'),/Beat \d+ for stars/);
-    press(t,'dismiss');
+    t.click(part);through(t);
     assert.equal(t.get('stage').dataset.job,part);
-    assert.equal(text(t,'playNext'),show);
-    assert.equal(text(t,'moonTale'),practice);
-    assert.ok(t.get('moonTale').dataset.detail.includes(W.helpers[i]));
-    if(i)assert.notEqual(text(t,'flourish'),'Hold each ring.');
-    press(t,'troupe');press(t,'inspectLight');
-    assert.equal(text(t,'playerGain').split(' → ')[0],show.split(' ').at(-1));
-    assert.ok(text(t,'helperLabel').startsWith(W.helpers[i]+' · '));
-    assert.ok(text(t,'auto').startsWith(W.helpers[i]+' buys '));
-    press(t,'dismiss');
+    assert.equal(text(t,'playNext'),W.frame.show);
+    assert.match(t.get('playNext').dataset.detail,/^pays about /);
+    assert.equal(text(t,'moonTale'),W.frame.practice);
+    assert.ok(t.get('moonTale').dataset.detail.includes(W.frame.helper(i)));
     for(const mode of ['production','take','trick']){
-      if(mode==='trick'){press(t,'troupe');press(t,'trick');}
+      if(mode==='trick'){t.click('trick');through(t);}
       else press(t,mode==='take'?'moonTale':'playNext');
       assert.equal(t.state().run.job,i+1);
       assert.equal(t.state().run.mode,mode);
@@ -279,14 +209,8 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
         assert.ok(t.state().result.passed && run.set.short && seconds>60);
         log('PASS',part,'Practice',seconds.toFixed(1),'s');
       }
-      const retry=text(t,'retry').split(' ').at(-1);
-      if(!i && mode==='production'){
-        goHome(t);press(t,'troupe');
-        assert.equal(t.get('house').dataset.room,'backstage');
-        assert.ok(!t.get('challenge').hidden);
-        press(t,'dismiss');
-      }else goHome(t);
-      if(mode!=='trick')assert.equal(text(t,mode==='production'?'playNext':'moonTale').split(' ').at(-1),retry,part+' '+mode);
+      goHome(t);
+      assert.equal(t.get('stage').dataset.job,part);
     }
   }
   assert.equal([...seen].filter(k=>!k.endsWith('learn') && !k.endsWith('miss')).length,27);

@@ -218,9 +218,9 @@ console.log('PASS one lazy decode, full Bow, 2.5 s fade, mute and interrupted lo
   window.fire('pointerdown');through(stage);
   stage.click('encore');
   assert.equal(connected().filter(s=>s.buffer===sample).length,0);
-  stage.press('reset');
+  stage.click('reset');
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(stage.get('returnChart').open,true);
+  assert.ok(!stage.get('drawer').open && !stage.get('bravo').hidden);
   const crowd=connected().filter(s=>s.buffer===sample);
   assert.equal(crowd.length,1);
   assert.equal(crowd[0].until,undefined);

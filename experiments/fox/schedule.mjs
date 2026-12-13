@@ -40,47 +40,52 @@ export function schedule(){
       seen.add(name);row.lessons.push(name);row.terms.push(...terms);
     };
     const result=!get('card').hidden;
-    const house=!get('house').hidden && !get('landing').hidden && get('theatre').dataset.house==='stage' && !get('returnChart').open;
+    const house=!get('house').hidden && !get('landing').hidden && get('theatre').dataset.house==='stage' && !get('returnChart').open && !get('drawer').open;
     if(result || house){
       const load=rendered(get,labels,page);
       const peak=row[result?'result':'theatre']??={words:0,elements:0};
-      // Keep the launch budget for the theatre. Count every new navigation
-      // control and prop status separately, as well as in the combined peak.
+      const count=label=>label.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length??0;
+      const total=row.all??={words:0,elements:0};
+      for(const key of ['words','elements'])total[key]=Math.max(total[key],load[key]);
+      const slots=get('wallet').children;
+      assert.equal(slots.length,7);
+
+      const frame=slots.flatMap(b=>b.children).filter(c=>c.textContent);
+      const controls=['previous','following','settingsWord','library','curtain','stars'].filter(k=>text(k)).length;
+      const names=get('marks').hidden?0:get('marks').children.filter(c=>c.textContent).length;
+      assert.ok(controls<=6 && names<=4 && frame.length<=15);
+      load.words-=frame.reduce((a,b)=>a+count(b.textContent),0)+page.extras.frame+Number(!get('settings').hidden);
+      load.elements=page.n-frame.length-controls-names;
       if(house){
-        const marks=get('marks').children;
-        const items=[...marks,get('previous'),get('following'),get('here'),get('bridge'),
-          ...['wicks','cloth','seats'].filter(k=>!get(k).hidden).map(k=>get(k).tileNote)]
-          .filter(el=>el && !el.hidden && (el.textContent||el.tag==='button'));
-        const additions={elements:items.length,words:items.reduce((n,el)=>
-          n+(el.textContent.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length??0),0)};
-        const count=label=>label.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length??0;
-        const names=marks.flatMap(b=>b.children).concat(get('settingsWord')).filter(c=>!c.hidden && c.textContent);
-        const status=['wickPrice','clothPrice','seatPrice'].map((id,i)=>{
-          if(get(['wicks','cloth','seats'][i]).hidden)return 0;
-          const left=get(id).textContent.split(' · in ')[1];
-          return Number(/ \d+$/.test(get('prop'+i).textContent))+(left?1+count(left):0);
-        });
-        const visibleNames=names.reduce((n,c)=>n+count(c.textContent),0);
-        assert.ok(names.length<=marks.length+1 && visibleNames<=2*marks.length+1 && status.every(n=>n<=4));
-        const total=row.all??={words:0,elements:0};
-        for(const key of ['words','elements']){
-          total[key]=Math.max(total[key],load[key]);
-          load[key]-=additions[key];
+        const equation=count(text('income'));
+        assert.ok(equation>0 && equation<=16);
+        load.words-=equation;load.elements--;
+        for(const [i,id] of ['wicks','cloth','seats'].entries()){
+          if(get(id).hidden)continue;
+          const effect=text('effect'+i);
+          assert.match(effect,/^a show pays /);
+          assert.ok(count(effect)<=6);
+          load.words-=count(effect);
+          load.elements--;
         }
-        const effects=items.filter(el=>el.tag==='small').reduce((n,el)=>n+el.textContent.split(/\s+/).length,0);
-        assert.ok(marks.length<=12 && additions.elements<=19 && additions.words-effects<=20 && effects<=12);
-        load.elements-=names.length;
-        load.words-=visibleNames+status.reduce((n,m)=>n+m,0);
         const helper=text('liveHelper');
         if(helper){
-          const n=helper.match(/[\p{Letter}\d]+(?:[,.’']\w+)*/gu)?.length??0;
-          assert.ok(n<=13 && /^Helper .* tells /.test(helper),helper);
-          load.words-=n;load.elements--;
+          assert.ok(count(helper)<=13 && / tells /.test(helper),helper);
+          load.words-=count(helper);load.elements--;
         }
       }
       // First-time captions have their own measured limit. The controls,
       // score, goals and all later receipts keep the original budget.
       if(result){
+        // The opening score now includes the same graph, two marks and
+        // best as later hands. Check this new block separately.
+        if(m===0){
+          const marks=get('scores').children;
+          assert.equal(marks.length,2);
+          const scoreWords=page.extras.graph+count(text('high'));
+          assert.ok(scoreWords<=14 && count(text('high'))===2);
+          load.words-=scoreWords;load.elements-=marks.length+1;
+        }
         const additions=page.extras.teaching+
           (text('advice')===W.rhythmTip?page.extras.lesson:0)+
           (text('kind').includes('’s skill')?3:0)+
@@ -91,7 +96,7 @@ export function schedule(){
         load.words-=additions;
       }
       for(const key of ['words','elements'])peak[key]=Math.max(peak[key],load[key]);
-      if(!seen.has('teach Nell') && text('go')!==W.letLearn(W.helpers[0]))
+      if(!seen.has('teach Nell') && text('go')!==W.frame.watch(W.helpers[0]))
         assert.doesNotMatch(load.text,/\bNell\b/);
     }
     const stage=playing && d.job==='moon';
@@ -100,7 +105,11 @@ export function schedule(){
     on(stage,'Nan’s hand','ring','knock');
     on(result && payout,'scored echoes','echo');
     on(stage && text('line')===W.draught,'wind','draught');
-    on(result && !get('plot').hidden,'hand graph','steadiness');
+    // The graph and score first appear together as one reading.
+    if(result && !get('plot').hidden && !seen.has('hand graph')){
+      assert.ok(seen.has('scored echoes'));seen.add('hand graph');
+      assert.ok(get('scores').children.every(c=>c.getAttribute('role')==='meter'));
+    }
     const equation=result && page.parts.includes('Listeners');
     if(equation)assert.ok(page.parts.includes('Grade') && page.parts.includes('Echoes'));
     on(equation,'listener receipt','grade','listeners');
@@ -112,13 +121,13 @@ export function schedule(){
     if(page.buttons.includes('seats') && !seen.has('Seats')){
       seen.add('Seats');row.terms.push('Seats');
     }
-    on(result && text('go')===W.letLearn(W.helpers[0]) || d.scene==='replay','teach Nell','copy');
-    on(house && page.buttons.includes('troupe'),'theatre','part');
+    on(result && text('go')===W.frame.watch(W.helpers[0]) || d.scene==='replay','teach Nell','copy');
+    on(house && page.buttons.includes('playNext'),'theatre','part');
     on(show && text('line')===W.ride,'ring show');
     on(result && d.mode==='production' && text('payout'),'live pay');
     on(show && labels.includes(W.gusts),'gust meter','gust');
     on(show && text('bank'),'stop choice','stop');
-    on(house && text('tryPart') && d.played==='1','first bow','bow','applause');
+    on(house && page.buttons.includes('curtain') && d.played==='1','first bow','bow','applause');
     on(playing && d.job==='bird','bird flight','bird','peck');
     on(playing && d.mode==='trick','trick','trick','star');
     on((page.buttons.includes('auto') || page.parts.some(l=>l.includes('Nell buys Light'))),'Nell buys Light');
@@ -155,7 +164,7 @@ export function schedule(){
       row.aims.add('rings');row.targets.add(text('leftCount'));
     }
     if(result && !seen.has('hand graph')){
-      assert.ok(get('advice').hidden && get('plot').hidden && get('propOrders').hidden);
+      assert.ok(get('advice').hidden && get('plot').hidden);
       assert.doesNotMatch(page.parts.join(' '),/Light · Level|Screen · Level|Seats · Level/);
     }
     if(stage && d.hold==='hold')assert.ok(get('banner').hidden);

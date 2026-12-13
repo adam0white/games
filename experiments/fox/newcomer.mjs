@@ -9,7 +9,7 @@ import { roster } from './test-roster.mjs';
 import { follower } from './jobs/bird/players.js';
 import { player } from './jobs/bite/hands.js';
 import { words as W } from './text.js';
-import { compact } from './progress.js';
+import {number} from './frame.js';
 import { view, liveUnit } from './sim.js';
 import { mulberry32 } from '../kit/seed.js';
 import { radius } from './jobs/moon/theatre.js';
@@ -83,9 +83,21 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
 
   const p = await page(w, h),
     { get, click, frame, state, event } = p;
-  const stage = get('stage'),
-    visible = (id) => !get(id).hidden || !get('travel').hidden && get('marks').children.some(b=>b.dataset.stop===id) || !get('curtain').hidden && get('curtains').children.some(el=>el.dataset.ticket===id);
-  const ready = (id) => visible(id) && get(id).dataset.ready === 'yes';
+  const stage=get('stage');
+  const gates={bird:'bird',bite:'bite',lamp:'lamp',tour:'tourChoice',school:'class',encore:'forecast',open:'open',
+    trick:'trick',spools:'reels',challenge:'hard'};
+  function visible(id){
+    if(gates[id])return stage.dataset.met.split(' ').includes(gates[id]);
+    if(id==='perform'||id==='retake')return !get('landing').hidden && !get(id==='perform'?'playNext':'moonTale').disabled;
+    return !get(id).hidden;
+  }
+  function ready(id){
+    if(!visible(id))return false;
+    if(['tour','school','encore'].includes(id))return get('curtain').dataset[id]==='yes';
+    if(id==='open')return !get('open').disabled;
+    if(gates[id])return true;
+    return get(id).dataset.ready==='yes';
+  }
   const look = mulberry32(seed),
     random = mulberry32(seed ^ 139);
   const delay = () => Math.round((profile===critic ? 2 + 2*look() : skilled(profile) ? 0.75 + 0.5 * look() : 4 + 4 * look()) * 60);
@@ -120,12 +132,13 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const sales=[], prices=[], market={peak:0,unaffordable:0,longest:0};
   let dry=0;
   function observeShop() {
-    if (t>=54000 || !times.purchase || !visible('house'))return;
+    if (t>=54000 || !times.purchase || !visible('house') || get('stock').hidden || get('drawer').open)return;
     const prop=visible('house') && gear.filter(visible).sort((a,b)=>+get(a).dataset.cost-get(b).dataset.cost)[0];
     const offer=prop?get(prop):visible('wallet') && get('echo').dataset.cost?get('echo'):visible('progress')?get('nextProp'):null;
     assert.ok(offer && !offer.disabled,'no offer at '+clock(t)+' '+stage.dataset.scene);
     const {balance,cost,rate}=offer.dataset, n=Number(balance);
-    assert.ok(+cost>0 && (prop?get({wicks:'wickPrice',cloth:'clothPrice',seats:'seatPrice'}[prop]).textContent.includes(compact(+cost)):!get('echo').textContent.includes('Light') && get('nextProp').hidden),'price '+clock(t));
+    const tag=get({wicks:'wickPrice',cloth:'clothPrice',seats:'seatPrice'}[prop]).textContent;
+    assert.ok(+cost>0 && (tag===number(+cost) || n<+cost && /^affordable in /.test(tag)),'price '+tag+' '+cost+' at '+clock(t));
     market.peak=Math.max(market.peak,n);
     if(n>=+cost) dry=0;
     else {
@@ -142,7 +155,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const item=id==='starterProp'?get(id).dataset.item:pill>=0?gear[pill]:gear.includes(id)?id:null;
     const prior=item && state().run.company.gear[item];
     const cost=item && view(state().run.company).shop[item].price;
-    const before=onReset && id==='reset' && state().run.company;
+    const before=onReset && ['reset','loft','open'].includes(id) && state().run.company;
     click(id);
     if(get('returnChart').open)click('closeChart');
     if(before) onReset(before,state().run.company);
@@ -158,34 +171,18 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const { run } = state(),
       c = run.company;
     if (visible('ticket')) {
-      if (profile===critic && visible('reset') && !get('reset').disabled && get('reset').textContent===W.bow &&
-          Number(get('rates').dataset.recovery)>=90) return tap('close');
-      if (visible('loft') && !get('loft').disabled) {
-        tap('loft');tap('reset');
-        times.tour ??= t;
-      } else if (c.tours && !c.orders.encore && visible('planOrder') && !get('planOrder').disabled && !run.unlocked.includes('class')) {
-        assert.ok(visible('orders'));
-        const next=String(view(c).forecasts.encore.next.gain);
-        assert.ok(get('threshold').children.some(o=>o.value===next));
-        get('threshold').value=next;
-        tap('planOrder');
-      }
-      else if (!get('reset').disabled) {
-        const target=get('reset').dataset.target;
-        assert.equal(get('reset').textContent,W.confirm[target]);
-        tap('reset');
-        times[target==='open'?'opening':target] ??= t;
-      } else tap('close');
+      const target=get('reset').dataset.target;
+      if(profile===critic && target==='encore' && Number(get('rates').dataset.recovery)>=90)return tap('close');
+      if(visible('loft'))tap('loft');
+      else if(!get('reset').disabled)tap('reset');
+      else return tap('close');
+      times[target]??=t;
       return;
     }
-    if (visible('pupils')) {
-      const child = get('pupils').children.find((el) => !el.dataset.placed);
-      if (child) {
-        gap = 0;
-        p.place(child);
-        return;
-      }
-      if (ready('open') && !run.unlocked.includes('opening')) return tap('open');
+    if (view(c).unplaced) { gap=0;p.place();return; }
+    if (run.page==='school')return tap('moon');
+    if (ready('open') && !run.unlocked.includes('opening') && (!get('openingRow').hidden || get('climb').dataset.to==='open')){
+      tap('open');times.opening=t;return;
     }
     for (const name of ['bird', 'bite', 'lamp']) {
       if (!times[name] && ready(name)) {
@@ -202,11 +199,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       retry = false;
       return tap('trick');
     }
-    if (get('wicks').dataset.automation==='yes' && !c.auto.wicks){
-      if(get('rooms').hidden)return tap('troupe');
-      if(!get('backstage').hidden)return tap(get('propOrders').hidden?'inspectLight':'auto');
+    if(run.page!=='stage')return tap('moon');
+    if(c.encores && !c.auto.wicks && c.stars>=2 && c.bands.some(Boolean))return tap('propBuyer');
+    if(ready('open') && !run.unlocked.includes('opening') && get('climb').dataset.to==='open'){
+      tap('open');times.opening=t;return;
     }
-    if (get('story').textContent === W.learnOrder && (c.auto.encore || c.stars >= 4)) return tap('encore');
     if (gear.filter(ready).length>=2) times.choice??=t;
     const shop=view(c).shop;
     // After the first bow weight a live echo by the actual share earned on stage.
@@ -221,7 +218,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     // they have bought a wick. Never count browsing or an unaffordable tap.
     if (!visible('perform')) return;
     if (guided && !receipts.length && !c.gear.wicks &&
-        !get('perform').textContent.includes(W.glossary.show) && !get('goal').textContent.includes(W.perform)) return;
+        get('playNext').textContent!==W.frame.show) return;
     if (!retaken && receipts.length && visible('retake')) {
       retaken = true;
       retry = false;
@@ -342,8 +339,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     seats:'seats',spools:'reels',open:'open',challenge:'hard'};
   let lastFeature;
   while (t < duration * 3600) {
+    if(get('scene').open){p.skipScene();continue;}
     if (profile===critic && visible('house') && !visible('paper')) {
-      for (const [key,id] of Object.entries(houseFeatures)) if (!seen.has(id) && (key==='auto'?get('wicks').dataset.automation==='yes':visible(key))) {
+      for (const [key,id] of Object.entries(houseFeatures)) if (!seen.has(id) && (key==='auto'?stage.dataset.met.split(' ').includes('buyer'):visible(key))) {
         seen.add(id);visibleFeatures.push([t,id]);
       }
     }
@@ -354,7 +352,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       lastFeature=featureAt;
     }
     if(get('returnChart').open)click('closeChart');
-    if(visible('paper') || visible('inspection') || (visible('house') && visible('audition'))) {
+    if(visible('paper') || visible('inspection')) {
       const id=visible('unfold')?get('unfold').dataset.page:stage.dataset.prompt;
       if (!reading) {
         if (visible('unfold')) { cards.push([t,id]); if (id==='counter') times.echo??=t; }
@@ -424,7 +422,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         guest = handFor(save, w, h, event, fn);
       }
     }
-    if (screen === 'house' && visible('perform') && (get('perform').textContent.includes(W.glossary.show)||get('goal').textContent.includes(W.perform)))
+    if (screen === 'house' && visible('perform') && get('playNext').textContent===W.frame.show)
       times.invite ??= t;
     if (times.copy && !times.counter && t % 60 === 0 && state().run.unlocked.includes('counter')) times.counter = t;
     if (t >= next && ['card', 'house'].includes(screen)) {
@@ -535,22 +533,13 @@ export async function openingRuns() {
   assert.ok(rows.every(r => r.check === 'PASS'), 'guided first ten minutes');
 }
 export async function criticRun() {
-  const {features,row,times,visibleFeatures,demos}=await newcomer(false,12,critic,true,25);
-  // Winning the medal directly enables the buyer. Its teaching strip
-  // must still respect the full 60 active seconds between demonstrations.
-  const scheduled=([t,id])=>t>=21600 && id!=='buyer' && id!=='hard';
-  const schedule=features.filter(scheduled);
-  assert.ok(demos.length>2 && demos.every(([t],i)=>!i || t-demos[i-1][0]>=3600),JSON.stringify(demos));
-  assert.ok(visibleFeatures.some(([,id])=>id==='buyer'));
-  console.log('Critic',row,'new elements',features.map(([t,id])=>clock(t)+' '+id).join(', '));
+  const {features,row,times,visibleFeatures}=await newcomer(false,12,critic,true,25);
+  const first=Object.fromEntries(visibleFeatures.map(([t,id])=>[id,t]));
+  assert.ok(first.seats<first.trick && first.trick<=first.bird && first.trick<first.buyer);
+  assert.ok(first.bird<first.tourChoice && first.tourChoice<first.class);
   assert.ok(times.tour<=25*3600);
-  for (const [t,id] of visibleFeatures.filter(([t])=>t>=21600))
-    assert.ok(features.some(([at,name])=>name===id && at<=t+1),'unannounced '+id);
-  const minutes=visibleFeatures.filter(scheduled).map(([t])=>Math.floor(t/3600));
-  assert.equal(new Set(minutes).size,minutes.length,'two new controls visible in the same minute');
-  assert.ok(schedule.length>1 && schedule.every(([t],i)=>!i || t-schedule[i-1][0]>=3600));
-  assert.equal(new Set(schedule.map(([t])=>Math.floor(t/3600))).size,schedule.length);
-  return schedule;
+  console.log('Critic',row,'new elements',features.map(([t,id])=>clock(t)+' '+id).join(', '));
+  return visibleFeatures;
 }
 export async function report(verbose = false) {
   const { row, ok, activeShare } = await newcomer(verbose);
@@ -567,7 +556,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.28.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.29.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

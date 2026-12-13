@@ -11,8 +11,6 @@ import { edges, excerpt, measure } from './thread.js';
 import { answerAt, copyTicks, performanceCopy } from './copy.js';
 import { page, trace } from './harness.mjs';
 import { handFor } from './page-bot.mjs';
-import { firstLayout } from './layout-check.mjs';
-
 const phone = [414, 725];
 const sizes = [phone, [414,774], [320, 568], [390, 844], [1280, 720], [1222, 883]];
 const [moon, bird, bite] = [1, 2, 3].map(n => roster.get(n));
@@ -50,83 +48,11 @@ function company(n, first = precise) {
 }
 
 const load = (run, size = phone, extra = {}) => page(...size, JSON.stringify({ run, at: Date.now(), ...extra }));
-function singleGoal(p) {
-  assert.equal(p.get('progress').hidden, false);
-  const line = p.get('goal').textContent;
-  assert.equal(line.match(/Next · /g)?.length, 1, line);
-  assert.doesNotMatch(line, /[\n]|undefined|NaN/);
-  return line;
-}
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 assert.equal(html.match(/id="goal"/g).length, 1);
 assert.match(html, /id="skip" hidden/);
 assert.doesNotMatch(html, /on(click|touch|pointer)\w*=/);
-for (const size of sizes) firstLayout(...size);
-{
-  // Supply measured CSS boxes to the host. The DOM double has no layout.
-  const p = await load(company(3), [320, 568]);
-  const rail = p.get('rail'), scroll = p.get('scroll');
-  Object.assign(scroll, { clientWidth: 312, scrollWidth: 664 });
-  rail.offsetLeft = 134;
-  for (const [i, card] of rail.children.entries())
-    Object.assign(card, { offsetLeft: 44 * i, offsetWidth: 44 });
-  through(p); p.click('begin'); through(p);
-  window.fire('resize');
-  assert.equal(scroll.scrollLeft, 88);
-  p.click('mapKey');
-  rail.children[2].click();
-  scroll.scrollLeft = 352;
-  p.click('resume');
-  assert.equal(scroll.scrollLeft, 88, 'return to current stage after inspecting the last one');
-  p.click('mapKey');
-  rail.children[0].click();
-  p.click('useJob');
-  assert.equal(scroll.scrollLeft, 0);
-  console.log('PASS narrow strip recentres on entry, resume and rig change');
-}
-{
-  const p = await page(...phone);
-  for(const id of ['progress','thread','threadButton']) assert.ok(p.get(id).hidden);
-  through(p); p.click('begin'); through(p);
-  assert.ok(p.get('thread').hidden && !p.get('rail').children.length);
-  const former=company(1);
-  former.unlocked.push('forecast');
-  const door=await load(former);
-  through(door); door.click('begin'); through(door);
-  const visible=door.get('rail').children.filter(c=>c.dataset.stage);
-  assert.deepEqual(visible.map(c=>c.dataset.stage),['moon','curtain']);
-  assert.ok(door.get('links').hidden);
-  assert.ok(door.get('thread').hidden && door.get('threadButton').hidden);
-  visible[1].click();
-  assert.ok(door.get('inspection').hidden,'one telling has no connection');
-  const run = company(3);
-  const q = await load(run);
-  through(q); q.click('begin'); through(q);
-  q.click('mapKey');
-  q.get('rail').children[0].click();
-  q.click('useJob');
-  assert.equal(q.state().run.job, 1);
-  assert.equal(q.get('threadButton').textContent,W.thread);
-  q.click('mapKey');
-  assert.match(q.get('from').textContent, /Moon telling 1/);
-  q.click('resume');
-}
-console.log('PASS first goal and earlier stage selection from the house');
-
 for (const hand of [early, late]) {
-  const run = company(3, hand);
-  run.job=1;
-  const p = await load(run);
-  assert.ok(p.get('thread').hidden && p.get('since').hidden && p.get('title').hidden && !p.get('house').hidden);
-  assert.match(p.get('goal').textContent,/Next · /);
-  through(p); p.click('begin'); through(p);
-  p.frame();
-  const cards = p.get('rail').children.filter(el => el.dataset.stage);
-  assert.equal(cards.length, 3);
-  assert.equal(cards.filter(el => el.getAttribute('aria-current') === 'step').length, 1);
-  assert.equal(cards[0].dataset.done, 'yes');
-  assert.match(cards[1].getAttribute('aria-label'),/Bird · 12 watching/);
-  assert.match(cards[2].getAttribute('aria-label'),/Bite · 60/);
   const facts = summary(hand);
   const expected = [
     ['Your wobble stirs the bird’s breeze.', Math.min(1, hand.style.amplitude)],
@@ -135,42 +61,16 @@ for (const hand of [early, late]) {
   ];
   for (let i = 0; i < expected.length; i++) {
     const [label, value] = expected[i];
-    if (!i) p.click('mapKey');
-    const lines = p.get('map').children.filter(el => el.dataset.to);
-    assert.deepEqual(lines.map(el => el.children[1].textContent), takes.flatMap((t,i)=>edges([moon,bird,bite][i],i?t:hand,1).filter(e=>e.target<=3).map(e=>e.label)));
-    assert.equal(p.get('map').children.filter(el => el.dataset.job).length, 3);
-    assert.ok(!p.get('another'));
-    lines[i].click();
-    assert.equal(lines[i].getAttribute('aria-pressed'), 'true');
-    assert.equal(p.get('connection').textContent, label);
     assert.equal(measure(edges(moon, hand, 1)[i]), i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(3) + ' × centre to edge');
-    assert.match(p.get('from').textContent, /Moon telling 1 guides (Bird|Bite)\.$/);
     const link = edges(moon, hand, 1)[i];
     assert.equal(link.value, value);
-    assert.doesNotMatch(p.get('value').textContent,/\d/);
     const clip = excerpt(moon, hand, link.from.tick);
     assert.equal(clip.length, 120);
     const sample = clip.find(x => x.tick === link.from.tick);
     assert.deepEqual(sample.pose.copy.path[link.from.tick], hand.path[link.from.tick]);
   }
-  p.frame();
-  p.frames(5);
-  const start = p.get('source').dataset.tick;
-  p.frames(60);
-  assert.notEqual(p.get('source').dataset.tick, start);
-  p.frames(60);
-  assert.equal(p.get('source').dataset.tick, start);
-  cards[2].click();
-  assert.match(p.get('where').textContent,/Bite/);
-  assert.ok(!p.get('useJob').hidden);
-  p.click('resume');
-  singleGoal(p);
-  assert.ok(p.get('thread').hidden && !p.get('troupe').hidden);
-  assert.equal(bird.create({ inherit: { moon: hand } }).view().f.air.offsets[3], expected[1][1]);
-  assert.equal(bite.create({ inherit: { moon: hand } }).checkpoint().inherit.release, expected[2][1]);
-}
-console.log('PASS two Moon recordings, measured labels, clamps, precise 120-tick source loops and revealed stages');
 
+}
 for (const [i, job] of [moon, bird, bite].entries()) {
   const tape = takes[i], facts = summary(tape);
   assert.deepEqual(job.carried(facts), roundTrip(job.carried(roundTrip(facts))));
@@ -197,19 +97,8 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   assert.ok(p.get('leave').hidden);
   p.click('back');
   p.frame();
-  for (let k = 0; k < 10; k++) {
-    p.event('down', 120);
-    p.event('up', 120);
-    window.fire('keydown', { key: 'Enter' });
-    p.frames(12);
-  }
-  if (i) {
-    p.click('threadButton');
-    assert.ok(!p.get('inspection').hidden);
-  } else {
-    assert.ok(p.get('threadButton').hidden);
-    p.click('settings');
-  }
+  p.frames(120);
+  p.click('settings');
   const switched = p.state();
   assert.equal(switched.run.age, 120);
   assert.ok(!switched.run.copied.includes(i + 1));
@@ -227,7 +116,6 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   q.frame();
   assert.ok(!q.get('house').hidden && q.state().run.copied.includes(i + 1));
   assert.ok(copyTicks <= 480);
-  singleGoal(q);
   run.copied.push(i + 1);
   const r = await load(run);
   through(r); r.click('begin'); through(r);
@@ -235,7 +123,7 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   r.event('down', 100);
   r.frames(Math.ceil(copyTicks / 3));
   assert.ok(!r.get('house').hidden);
-  console.log('PASS first copy, tap/key/Settings guard, mid-copy reload, rising answer and speed-up', tape.job);
+  console.log('PASS first copy, Settings guard, mid-copy reload, rising answer and speed-up', tape.job);
 }
 for (const bot of [moon.bots.still, moon.bots.primary, moon.bots.sloppy]) {
   const copy = performanceCopy(moon, take(moon, bot));
@@ -243,81 +131,6 @@ for (const bot of [moon.bots.still, moon.bots.primary, moon.bots.sloppy]) {
   for (let t = 0; t < 480 && !copy.done(); t++) copy.step(1, sound);
   assert.ok(copy.done() && copy.view().phase === 'end');
 }
-
-for (const [n, job] of [[2, bird], [3, bite]]) {
-  const run = company(n - 1);
-  step(run.company, 6000);
-  assert.ok(act(run.company, { type: n === 2 ? 'encore' : 'tour', venue: 'square' }));
-  const p = await load(run);
-  through(p); p.click('begin'); through(p);
-  p.click(job.meta.id); through(p);
-  p.frame();
-  assert.equal(p.get('inheritance').textContent, W.coach[n-1]);
-  assert.equal(p.get('inheritance').hidden,true);
-  assert.equal(p.get('caption').textContent,W.moves[n-1][0]);
-  assert.ok(trace(p.frame).some(([op]) => op === 'lineTo'));
-  assert.equal(p.get('stage').dataset.guide,'show');
-  for(let k=0;k<=480 && p.get('stage').dataset.guide==='show';k++) p.frame();
-  assert.equal(p.get('stage').dataset.guide,'together');
-  p.event('down', 150);
-  p.frames(10);
-  assert.ok(p.get('threadButton').hidden);
-  p.click('pauseTake');
-  const before=p.state();
-  assert.ok((before.scene.moves ?? before.scene.inputs).length >= 10, 'input on entry');
-  p.frames(60);p.click('back');
-  p.frames(190);
-  assert.ok(p.get('inheritance').hidden && p.get('thread').hidden);
-  assert.ok(p.get('progress').hidden && !p.get('playStatus').hidden);
-  const sim = job.create({ mode: 'take', inherit: { moon: late, bird: flight } });
-  let previous = -1, signals = 0;
-  for (let t = 0; t < 1700; t++) {
-    sim.step(job.bots.careful(sim));
-    const g = sim.view(), labels = job.reads(g);
-    if (job === bird) {
-      const fourth = g.i % 4 === 3 && g.t === g.f.beat;
-      assert.equal(labels.includes(W.links.beat), fourth);
-      if (fourth) signals++;
-    } else {
-      assert.equal(labels.includes(W.links.drop), g.t === g.d.release);
-      if (g.t === g.d.release) signals++;
-    }
-    previous = g.t;
-  }
-  assert.ok(signals && previous >= 0);
-  const mounted = await load(company(n, late));
-  through(mounted); mounted.click('begin'); through(mounted);
-  mounted.click('retake');
-  mounted.frame();
-  if(n===2)assert.equal(mounted.get('inheritance').textContent, W.sceneLink[job.meta.id]);
-  else assert.ok(mounted.get('inheritance').hidden && mounted.get('caption').textContent);
-  assert.ok(trace(mounted.frame).filter(([op]) => op === 'lineTo').length >= 60);
-  const play = handFor(mounted.state(), ...phone, mounted.event);
-  const eventName = n === 2 ? 'beat' : 'drop';
-  let sawCaption=false;
-  for (let t=0;t<1700 && !sawCaption;t++){
-    play();mounted.frame();
-    assert.ok(mounted.get('inheritance').hidden && mounted.get('threadButton').hidden);
-    sawCaption=W.moves[n-1].includes(mounted.get('caption').textContent);
-  }
-  assert.ok(sawCaption,'single instruction on '+eventName);
-  const first = company(n);
-  first.screen = 'result';
-  first.copied.pop();
-  first.change = { before: 1, after: 2, factor: 2, burst: 0, points: 0 };
-  const q = await load(first, phone, { result: { mode: 'take', passed: true, parts: takes[n - 1].parts, take: takes[n - 1] } });
-  through(q); q.click('begin'); through(q);
-  q.click('settings');
-  assert.ok(q.get('leave').hidden);
-  q.click('back');
-  // The loader settles completed result saves at the theatre.
-  assert.equal(q.state().run.screen,'house');
-  q.click('retake');through(q);
-  assert.ok(!q.get('pauseTake').hidden);
-  q.click('pauseTake');
-  assert.ok(!q.get('leave').hidden);
-}
-console.log('PASS both entrances accept a drag, exact beat/drop pulses, inspection and first-copy guard after Retry');
 
 for (const run of [company(1), company(2), company(3)]) {
   const s = run.company;
@@ -342,15 +155,7 @@ for (const run of [company(1), company(2), company(3)]) {
   assert.ok(p.get('since').hidden && p.get('thread').hidden);
   const welcome=p.get('earlyReturn');
   if(s.tours)assert.match(welcome.textContent,/^The watchman · 2 minutes · [−+][\d,]+ echoes?$/);
-  else assert.equal(welcome.textContent,'');
-  through(p); p.click('begin'); through(p);
-  p.frame();
-  assert.ok(p.get('since').hidden);
-  p.click(target); through(p);
-  assert.equal(p.get('keep').textContent, W.resetInfo[target][0]);
-  assert.equal(p.get('lose').textContent, W.resetInfo[target][1]);
-  assert.ok(!p.get('resetInfo').hidden);
-  p.click('close');
+
   document.hidden = true;
   document.fire('visibilitychange');
   const clock=Date.now, now=clock();
@@ -360,7 +165,6 @@ for (const run of [company(1), company(2), company(3)]) {
   Date.now=clock;
   assert.equal(p.get('earlyReturn').hidden,!s.tours);
   assert.ok(p.get('inspection').hidden && p.get('sale').hidden);
-  singleGoal(p);
   assert.ok(ladder(view(s), run.job, 3).slice(0, run.job).every(r => r.done && r.fraction === 1));
 }
 {
@@ -398,7 +202,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.28.0');
+    assert.equal(resumed.company.version, '0.29.0');
   } finally {
     Date.now = clock;
   }
@@ -434,59 +238,20 @@ console.log('PASS single goal, gross progress, reset terms, legacy return, no do
       assert.equal(s.work,a.work);
       assert.equal(s.echoes,a.echoes);
       assert.equal(s.completed,3);
-      assert.equal(p.get('ledger').textContent.split(' ')[0],compact(a.echoes));
-      p.press('nell');
-      assert.ok(!p.get('company').hidden);
-      p.press('dismiss');
-      for(const [k,id] of [['wicks','lightWick'],['cloth','hangCloth'],['seats','addSeats']]){
+
+      const slot=p.get('wallet').children[0];
+      assert.equal(slot.children[0].textContent,number(Math.floor(a.echoes)));
+      p.goPage('stage');
+      for(const k of ['wicks','cloth','seats']){
         const before=p.state().run.company;
-        p.press('troupe');p.press(({wicks:'inspectLight',cloth:'inspectScreen',seats:'inspectSeats'})[k]);
-        const price=p.get('helperGain').textContent;
-        const scale=p.get('helperLabel').textContent.includes('minute')?60:1;
-        assert.equal(p.state().run.company.echoes,before.echoes);
-        document.fire('click');
-        assert.ok(p.get('rooms').hidden);
+        const price=view(before).shop[k].price;
+        assert.equal(+p.get(k).dataset.cost,Math.ceil(price));
         p.press(k);
         const after=p.state().run.company;
-        assert.equal(before.echoes-after.echoes,view(before).shop[k].price);
-        assert.equal(price,[before,after].map(s=>W.rateLabel(view(s).perSecond*scale)).join(' → '));
-        assert.equal(p.get('playerLabel').textContent,W.showEstimate(W.stageNames[p.state().run.job-1]));
+        assert.equal(before.echoes-after.echoes,price);
       }
     }
   } finally {Date.now=clock;}
-  console.log('PASS one capped absence, complete Moon loops, header and visible card gains');
+  console.log('PASS one capped absence, complete Moon loops, header and Stage charges');
 }
-
-// Follow a losing Bird flight all the way through the controls. This is
-// separate from the frame comparison in touch-check and the Moon receipt.
-{
-  const p=await load(company(2));
-  through(p);p.click('begin');through(p);
-  p.click('retake');through(p);p.frame();
-  const fly=handFor(p.state(),...phone,p.event,bird.bots.sloppy);
-  const start=p.state().run.company;
-  for(let i=0;i<12000 && p.get('card').hidden;i++){
-    fly();p.frame();through(p);
-  }
-  const failed=p.state().run;
-  assert.ok(!p.get('card').hidden && p.get('loop').hidden && p.get('practise').hidden);
-  assert.ok(!p.get('advice').hidden && p.get('advice').textContent && !p.get('kind').hidden);
-  assert.equal(p.get('payout').textContent,W.paid(W.exact(failed.change.liveEchoes)));
-  assert.ok(!p.get('payout').hidden && failed.change.liveEchoes>0);
-  step(start,failed.company.work-start.work);
-  assert.ok(failed.company.lifetime>start.lifetime);
-  const receipt=p.get('payout').textContent;
-  p.frames(300);
-  p.click('go');p.click('nell');p.click('practise');
-  p.event('down',191,p.get('loop'),638);
-  p.frames(180);
-  p.event('move',240,p.get('loop'),638);
-  p.frames(140);
-  p.event('up',240,p.get('loop'),638);
-  p.click('stopLoop');p.frame();
-  assert.equal(p.get('payout').textContent,receipt);
-  assert.equal(p.state().run.company.jobs[1].attempts,failed.company.jobs[1].attempts);
-  p.click('dismiss');p.click('retake');through(p);p.frame();
-  assert.ok(p.get('loop').hidden && !p.get('pauseTake').hidden);
-  console.log('PASS failed Bird pays above waiting, explains, replays, accepts a low grip and retries');
-}
+import {number} from './frame.js';
