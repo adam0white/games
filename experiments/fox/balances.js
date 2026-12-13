@@ -21,8 +21,9 @@ export function balances(el,v,flow,motion,explain,read=[],omit) {
     b.dataset.flow=rate;
     const value=short(n);
     if(b.textContent!==value)b.textContent=value;
-    b.setAttribute('aria-label',W.coins[i]+' '+value+(rate?' · '+rate:''));
-    labels.push(W.coins[i]+' '+value+(rate?' · '+rate:''));
+    const label=W.coins[i]+' '+(i?value:W.exact(n))+(rate?' · '+rate:'');
+    b.setAttribute('aria-label',label);
+    labels.push(label);
   });
   el.setAttribute('aria-label',labels.join(', '));
 }
@@ -31,7 +32,7 @@ export const prize={encore:1,tour:3,school:4,open:5};
 export function tradeBars(q) {
   const bars=new Map();
   const values=[q.before,q.after];
-  if(q.target!=='open' && q.purchases?.length)values.push(q.sameProps);
+  if(q.target==='encore' || q.target!=='open' && q.purchases?.length)values.push(q.sameProps);
   for(const [i,rate] of values.entries()){
     const text=W.chartRate(rate);
     if(!bars.has(text))bars.set(text,{rate,i,text,names:[]});
@@ -45,7 +46,7 @@ export function trade(canvas,id,q,motion,schoolOpen) {
   const stamp=[id,q?.before,q?.after,q?.sameProps,q?.wait??'-',q?.play,q?.purchases?.length,schoolOpen].join('/');
   if(canvas.dataset.stamp===stamp)return;
   canvas.dataset.stamp=stamp;
-  const lost=id==='open'?['echoes','show']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
+  const lost=id==='open'?['echoes','rehearsal']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
   const kept=['helpers','tellings',...{encore:['applause'],tour:['bookings'],school:[],open:['props','records']}[id]];
   const bars=q?tradeBars(q):[];
   if(bars.length===1)bars.length=0;
@@ -55,7 +56,7 @@ export function trade(canvas,id,q,motion,schoolOpen) {
     c.font='bold '+size+'px Arial';c.fillStyle=colour;c.textAlign='center';c.fillText(text,x,y,max);
   }
   function icon(key,x){
-    if(key==='show'){
+    if(key==='rehearsal'){
       const art=document.createElement('canvas');
       paintSign(art,'open'); c.drawImage(art,x-18,24,36,36);
     }else symbol(c,key,x,42,31);

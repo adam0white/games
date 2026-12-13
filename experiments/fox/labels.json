@@ -28,7 +28,8 @@
   "play": {
     "stage@": [
       "Moon on a stick. Hold and slide sideways.",
-      "Bird"
+      "Bird",
+      "Bite"
     ],
     "exitScene": [
       "‹",
@@ -149,7 +150,22 @@
       "Lift to stop and keep your echoes · Slide against each gust. · # in a row · #K echoes · Gusts · Nell · # · # · #",
       "Follow the ring. Arrive still. · Slide against each gust. · # in a row · #K echoes · Gusts · Nell · # · # · #",
       "Lift to stop and keep your echoes · Held still! Keep hitting rings for extra points. · # in a row · # echoes · Gusts · Nell · First knock in # s · # · # · #",
-      "Lift to stop and keep your echoes · Held still! Keep hitting rings for extra points. · # in a row · #K echoes · Gusts · Nell · First knock in # s · # · # · #"
+      "Lift to stop and keep your echoes · Held still! Keep hitting rings for extra points. · # in a row · #K echoes · Gusts · Nell · First knock in # s · # · # · #",
+      "Follow the rings. · Gusts · Nell · First knock in # s · # · # · #",
+      "Let go on the third knock. · Gusts · Nell · First knock in # s · # · # · #",
+      "Knock # · Keep pressing · Gusts · Nell · # · # · #",
+      "Knock # · Get ready · Gusts · Nell · # · # · #",
+      "Knock # · Now. Let go. · Gusts · Nell · # · # · #",
+      "Follow the rings. · # · # · #",
+      "“Catch it softly in her mouth.”",
+      "Drag the jaw to the ring.",
+      "Hold the jaw in the ring.",
+      "Slide down with the arrows.",
+      "Hold until the ring fills.",
+      "Lift to close the jaw.",
+      "A gentle catch.",
+      "Drag for the next moon.",
+      "Last bite"
     ],
     "line": [
       "Watch Nan",
@@ -210,7 +226,16 @@
       "# pushes",
       "# push",
       "Gust →",
-      "← Gust"
+      "← Gust",
+      "Drag the jaw to the ring.",
+      "Hold the jaw in the ring.",
+      "Slide down with the arrows.",
+      "Hold until the ring fills.",
+      "Lift to close the jaw.",
+      "A gentle catch.",
+      "Drag for the next moon.",
+      "Last bite",
+      "High · Left · Light"
     ],
     "wallet@": [
       "Echoes #",
@@ -295,7 +320,9 @@
       "Lesson complete",
       "Keep practising",
       "No star this time",
-      "Trick level #"
+      "Trick level #",
+      "Nell · Level # → #",
+      "Pip · Level # → #"
     ],
     "verdict": [
       "# of #",
@@ -327,7 +354,7 @@
       "Keep your line near the middle.",
       "Two more tellings and someone wants to learn.",
       "One more telling and someone wants to learn.",
-      "# echoes to your first bow",
+      "# echoes to first bow",
       "#K echoes to travel",
       "Bow ready"
     ],
@@ -339,7 +366,8 @@
       "Show Nell",
       "‹ Theatre",
       "Fly it again",
-      "Show Pip"
+      "Show Pip",
+      "Practice ~#"
     ],
     "settings@": [
       "Settings"
@@ -372,7 +400,11 @@
       "Patch claps!",
       "Finch claps!",
       "Rose joined",
-      "Pipkin joined"
+      "Pipkin joined",
+      "Kitten Boots joined · → # listeners",
+      "→ # listeners",
+      "Nell asks, “Can I try?” · → # listeners",
+      "Rose claps!"
     ],
     "drawing": [
       "Steadiness",
@@ -428,11 +460,16 @@
       "Screen · Buy max · # levels # echoes"
     ],
     "teachHint": [
-      "Nell will copy telling #."
+      "Nell copies telling #."
     ],
     "retry": [
       "Tell it again",
-      "Fly it again"
+      "Fly it again",
+      "Practice ~#",
+      "Show ~#",
+      "Repeat the trick",
+      "Show ~#K",
+      "Repeat the lesson"
     ],
     "addSeats": [
       "Seats · # echoes · next telling pays +#%",
@@ -449,7 +486,9 @@
       "+# echoes",
       "No echoes.",
       "+# stars",
-      "+#K echoes"
+      "+#K echoes",
+      "A lesson pays nothing",
+      "# grade × # listeners × # props = # echoes"
     ],
     "nextAction": [
       "Show her this bit",
@@ -463,7 +502,8 @@
       "Wobble"
     ],
     "practise": [
-      "Practise that bit"
+      "Practise that bit",
+      "Try that bit"
     ],
     "currency1": [
       "#"
@@ -496,7 +536,8 @@
       "Your stages"
     ],
     "moon@": [
-      "Moon under the table · Nell learned this from your fourth telling."
+      "Moon under the table · Nell learned this from your fourth telling.",
+      "Moon under the table · Nell learned this from your sixth telling."
     ],
     "moon": [
       "Moon #"
@@ -512,6 +553,17 @@
     ],
     "connection@": [
       "+# points · Moon · Replay this moment"
+    ],
+    "receipt@": [
+      "Nell earned # while you played",
+      "Helpers earned # while you played"
+    ],
+    "receipt": [
+      "Nell earned #",
+      "Helpers earned #"
+    ],
+    "factor": [
+      "# → # a second"
     ]
   },
   "lesson": {
@@ -526,19 +578,23 @@
     ],
     "cause": [
       "You gave her the rod",
-      "They called you back"
+      "They called you back",
+      "They heard you beyond the hill"
     ],
     "prize": [
       "Nell learns your part",
-      "Bird"
+      "Bird",
+      "Your first tour"
     ],
     "what": [
-      "She learns a little with each try.",
-      "The bird hangs by a thread."
+      "Nell can tell it now.",
+      "The bird hangs by a thread.",
+      "Trade applause and props for bookings."
     ],
     "why": [
-      "She’ll copy the telling you choose.",
-      "Fly past the washing to the moon."
+      "Practice teaches her; a Show fills the house.",
+      "Fly past the washing to the moon.",
+      "Each booking brings more listeners."
     ],
     "turn": [
       "Continue"
@@ -550,7 +606,8 @@
       "You came back with"
     ],
     "h3": [
-      "+# Applause · pays # times as much"
+      "+# Applause · pays # times as much",
+      "+# Applause"
     ],
     "div": [
       "Now · # a second",
@@ -559,6 +616,9 @@
     ],
     "closeChart": [
       "Close"
+    ],
+    "p": [
+      "Now · # a second Right after · # a second With props rebuilt · # a second"
     ]
   },
   "replay": {
@@ -635,7 +695,8 @@
       "Echoes # · # a second",
       "Echoes # · # a second, Applause #",
       "Echoes # · # a second, Applause #, Stars #",
-      "Echoes #K · # a second, Applause #, Stars #"
+      "Echoes #K · # a second, Applause #, Stars #",
+      "Echoes # · # a second, Applause #, Stars #, Bookings #"
     ],
     "currency0": [
       "#",
@@ -655,10 +716,12 @@
       "Bird"
     ],
     "climb": [
-      "# echoes to your first bow",
+      "# echoes to first bow",
       "Bow ready",
       "First flight",
-      "#K echoes to travel"
+      "#K echoes to travel",
+      "Tour ready",
+      "Catch the moon"
     ],
     "nell": [
       "Nell",
@@ -671,7 +734,10 @@
     ],
     "playNext": [
       "Tell it again",
-      "Fly it again"
+      "Fly it again",
+      "Show ~#",
+      "Bird Show ~#",
+      "Show ~#K"
     ],
     "wicks@": [
       "Light level # costs # echoes. Per hundred echoes, helpers gain # and you gain #.",
@@ -697,7 +763,8 @@
       "Screen level # costs # echoes. Per hundred echoes, helpers gain # and you lose #.",
       "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. # echoes short.",
       "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #.",
-      "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. #K echoes short."
+      "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. #K echoes short.",
+      "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you lose #."
     ],
     "cloth": [
       "Screen · Level #"
@@ -735,12 +802,16 @@
     "discovery": [
       "Echoes buy props.",
       "Applause multiplies echoes.",
-      "Tricks earn stars."
+      "Tricks earn stars.",
+      "Bookings increase earnings."
     ],
     "flourish": [
       "Hold each ring.",
       "Teaching improves every telling.",
-      "Compare your earlier performances."
+      "Compare your earlier performances.",
+      "Nell can buy Light.",
+      "Bookings bring bigger audiences.",
+      "Bite · Your new part"
     ],
     "troupe@": [
       "Parts"
@@ -764,10 +835,13 @@
       "Red Cap · +# applause"
     ],
     "moonTale": [
-      "Moon"
+      "Moon",
+      "Practice ~#"
     ],
     "tryPart": [
-      "Try the bird"
+      "Try the bird",
+      "Bird lesson",
+      "Bite lesson"
     ],
     "currency2": [
       "#"
@@ -777,13 +851,34 @@
     ],
     "sale": [
       "Nell buys Light",
-      "Aim for # of #"
+      "Aim for # of #",
+      "Nell bought Light #"
     ],
     "spools": [
       "Tellings"
     ],
     "rollName": [
       "Tellings"
+    ],
+    "currency3": [
+      "#"
+    ],
+    "currency3@": [
+      "Bookings #"
+    ],
+    "cameBack": [
+      "The night watchman arrives"
+    ],
+    "p": [
+      "He keeps the lamp lit for # minutes while you’re away. Upgrade Light for longer nights.",
+      "Buy Light ×#, Screen ×#, Seats ×#",
+      "Time to pass your old rate · by playing about # min · by waiting about # min"
+    ],
+    "h3": [
+      "+# Booking · pays # times as much"
+    ],
+    "div": [
+      "With props rebuilt · # a second"
     ]
   },
   "shop": {
@@ -809,7 +904,9 @@
       "Light level # costs # echoes. Per hundred echoes, helpers gain # and you lose #.",
       "Light level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. # echoes short.",
       "Light level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. #K echoes short.",
-      "Light level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #."
+      "Light level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #.",
+      "Light level # costs # echoes. Per hundred echoes, helpers gain # and you lose #. # echoes short.",
+      "Light level # costs #K echoes. Per hundred echoes, helpers gain # and you lose #."
     ],
     "wicks": [
       "Light · Level #"
@@ -827,7 +924,8 @@
       "Screen level # costs # echoes. Per hundred echoes, helpers gain # and you lose #.",
       "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. # echoes short.",
       "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #.",
-      "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. #K echoes short."
+      "Screen level # costs #K echoes. Per hundred echoes, helpers gain # and you gain #. #K echoes short.",
+      "Screen level # costs # echoes. Per hundred echoes, helpers gain # and you lose #. # echoes short."
     ],
     "cloth": [
       "Screen · Level #"
@@ -894,10 +992,12 @@
       "#K echoes short"
     ],
     "maxLight": [
-      "Buy max · # levels # echoes"
+      "Buy max · # levels # echoes",
+      "Buy max · # levels #K echoes"
     ],
     "maxLight@": [
-      "Light · Buy max · # levels # echoes"
+      "Light · Buy max · # levels # echoes",
+      "Light · Buy max · # levels #K echoes"
     ],
     "settings@": [
       "Settings"
@@ -915,14 +1015,17 @@
       "#K echoes short"
     ],
     "maxScreen": [
-      "Buy max · # levels # echoes"
+      "Buy max · # levels # echoes",
+      "Buy max · # levels #K echoes"
     ],
     "maxScreen@": [
-      "Screen · Buy max · # levels # echoes"
+      "Screen · Buy max · # levels # echoes",
+      "Screen · Buy max · # levels #K echoes"
     ],
     "addSeats": [
       "Buy",
-      "# echoes short"
+      "# echoes short",
+      "#K echoes short"
     ],
     "currency1": [
       "#"
@@ -1011,7 +1114,8 @@
       "Parts"
     ],
     "moon@": [
-      "Moon · Best # · # echoes per telling"
+      "Moon · Best # · # echoes per telling",
+      "Moon · Best # · Show ~#"
     ],
     "moon": [
       "Moon Best # ~#"
@@ -1027,11 +1131,14 @@
       "~#"
     ],
     "retake": [
-      "Record a telling"
+      "Record a telling",
+      "Practice ~#"
     ],
     "perform": [
       "Tell it again",
-      "Fly it again"
+      "Fly it again",
+      "Moon Show ~#",
+      "Bird Show ~#"
     ],
     "dismiss": [
       "Close"
@@ -1049,7 +1156,8 @@
       "Applause #"
     ],
     "bird@": [
-      "Bird · Best # · # echoes per telling"
+      "Bird · Best # · # echoes per telling",
+      "Bird · Best # · Show ~#"
     ],
     "bird": [
       "Bird Best # ~#"
@@ -1117,13 +1225,16 @@
       "Bow Lose echoes and props. Gain applause. +# applause"
     ],
     "span": [
-      "Bow"
+      "Bow",
+      "Tour"
     ],
     "small": [
-      "Lose echoes and props. Gain applause."
+      "Lose echoes and props. Gain applause.",
+      "Lose echoes, props and applause. Gain bookings."
     ],
     "b": [
-      "+# applause"
+      "+# applause",
+      "+# booking"
     ],
     "dismiss": [
       "Close"
@@ -1133,6 +1244,9 @@
     ],
     "settings": [
       "Settings"
+    ],
+    "tickettour": [
+      "Tour Lose echoes, props and applause. Gain bookings. +# booking"
     ]
   },
   "ticket": {
@@ -1185,19 +1299,25 @@
       "# echoes"
     ],
     "quote": [
-      "Bow · The bird joins"
+      "Bow · The bird joins",
+      "Tour"
     ],
     "ticketPay": [
-      "+# applause"
+      "+# applause",
+      "+# booking"
     ],
     "trade@": [
-      "Leave · Echoes · Props · Keep · Helpers · Tellings · Applause · Now # a second · Right after # a second · After buying back # a second"
+      "Leave · Echoes · Props · Keep · Helpers · Tellings · Applause · Now # a second · Right after # a second · After buying back # a second",
+      "Leave · Echoes · Props · Keep · Helpers · Tellings · Applause · Now # a second · Right after # a second · With props rebuilt # a second",
+      "Leave · Echoes · Props · Applause · Keep · Helpers · Tellings · Bookings · Now # a second · Right after # a second · With props rebuilt # a second"
     ],
     "rates": [
-      "Ahead right away"
+      "Ahead right away",
+      "Past your old rate in about # min of play"
     ],
     "reset": [
-      "Take a bow"
+      "Take a bow",
+      "Go on tour"
     ],
     "close": [
       "Close"
@@ -1207,6 +1327,40 @@
     ],
     "settings": [
       "Settings"
+    ],
+    "loft@": [
+      "Narrow loft · Shorter moves · base pay"
+    ],
+    "loft": [
+      "Narrow loft Shorter moves · base pay"
+    ],
+    "strong": [
+      "Narrow loft",
+      "Windy square"
+    ],
+    "span": [
+      "Shorter moves · base pay",
+      "Stronger wind · +#% echoes"
+    ],
+    "square@": [
+      "Windy square · Stronger wind · +#% echoes"
+    ],
+    "square": [
+      "Windy square Stronger wind · +#% echoes"
+    ],
+    "drawing": [
+      "Leave",
+      "Echoes",
+      "Props",
+      "Applause",
+      "Keep",
+      "Helpers",
+      "Tellings",
+      "Bookings",
+      "Now",
+      "# a second",
+      "Right after",
+      "With props rebuilt"
     ]
   }
 }

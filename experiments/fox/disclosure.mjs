@@ -28,7 +28,7 @@ const guards = [
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
   // Only the columns and operators in the required receipt are allowed before flow.
-  if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? props)? = \d+ echoes(?: · Step [1-5] of 5 · (?:\d+ for the next step|Top step!))?|×)$/gm,'echoes');
+  if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? props)? = \d+ echoes(?: · Step (?:10|[1-9]) of 10 · (?:\d+ for the next step|Top step!))?|×)$/gm,'echoes');
   all=all.replaceAll('A watchman joins after your first tour.','');
   if(reached>=2)all=all.replaceAll(W.partGoal[1],'');
   if (met.includes('forecast')) all=all.replaceAll(W.newBird,'');

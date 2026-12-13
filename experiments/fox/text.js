@@ -2,7 +2,7 @@ const prizeName=(gain,prize)=>prize==='record' && gain!==1?'records':gain===1?({
 export const glossary = Object.freeze({
   echoes:'Echoes',applause:'Applause',stars:'Stars',bookings:'Bookings',helpers:'Helpers',records:'Records',
   listeners:'Listeners',props:'Props',wicks:'Light',cloth:'Screen',seats:'Seats',tellings:'Tellings',
-  watchman:'Watchman',grade:'Grade'
+  watchman:'Watchman',grade:'Grade',practice:'Practice',show:'Show'
 });
 const starAmount=n=>n+(n===1?' star':' stars');
 const retryVerb='Tell it again', backVerb='‹ Theatre', closeVerb='Close';
@@ -617,6 +617,7 @@ const compactFormat=new Intl.NumberFormat('en',{notation:'compact',maximumFracti
 const simpleFormat=new Intl.NumberFormat('en',{maximumFractionDigits:1});
 const number=n=>n>=1e15?n.toExponential(1).replace('+',''):n>=10000?compactFormat.format(n):simpleFormat.format(n);
 const whole=n=>number(Math.round(n));
+const numberReach=n=>String(Number(n.toFixed(2)));
 const tenth=new Intl.NumberFormat('en',{minimumFractionDigits:1,maximumFractionDigits:1});
 // Keep at least two significant digits in an abbreviated rate without
 // reintroducing a decimal point. For example, 1,420K instead of 1M.
@@ -636,10 +637,10 @@ const held='You held on too long. Let go on the third knock.';
 const favorite=({side,n})=>'Nell’s '+(side==='left'?'left':'right')+' swing · '+ordinal(n)+' gust';
 const grip='Hold the hand below the moon.';
 export const words = {
-  whole,
+  whole, exact:n=>simpleFormat.format(Math.floor(n)),
   backArrow:'‹', backTitle:'Back to the title', unassigned:'Unassigned',
-  nellBest:n=>'Nell will copy telling '+n+'.', nanRule:'Watch Nan', yourOrder:'Hold the hand. Let go on three.', keepHolding:'Keep holding',
-  showFlight:'Show me', nellLearns:'Nell will copy this telling.',
+  nellBest:n=>'Nell copies telling '+n+'.', nanRule:'Watch Nan', yourOrder:'Hold the hand. Let go on three.', keepHolding:'Keep holding',
+  showFlight:'Show me', nellLearns:'Nell copies this telling.',
   ride:'Follow the rings.',
   paid:n=>'+'+n+(Number(n)===1?' echo':' echoes'),
   echoRate, chartRate:rateLabel, rateLabel, number, glossary,
@@ -650,7 +651,17 @@ export const words = {
   },
   sameRates:names=>names.join(' & '),
   gradeKey:next=>next?next+' for the next step':'Top step!',
-  gradeStep:n=>'Step '+n+' of 5',
+  gradeStep:n=>'Step '+n+' of 10',
+  activity:(name,amount,part)=>[part,name].filter(Boolean).join(' ')+(amount==null?'':' ~'+whole(amount)),
+  repeatLesson:'Repeat the lesson', unpaid:'A lesson pays nothing',
+  repeatTrick:'Repeat the trick',
+  nextCrowd:(line,n)=>[line,'→ '+n+' listeners'].filter(Boolean).join(' · '),
+  earnedLabel:(who,n)=>who+' earned '+simpleFormat.format(n)+' while you played',
+  earnedDuring:(who,n)=>who+' earned '+simpleFormat.format(n),
+  levelsLearned:(who,a,b)=>who+' · Level '+a+' → '+b,
+  practiceRates:(a,b)=>a.replace(/ a second$/,'')+' → '+b,
+  housePay:(count,reach,n,level)=>count+' listeners ×'+numberReach(reach)+' · Level '+(level??0)+' · Show '+rateLabel(n),
+  bowRates:rows=>rows.map(b=>b.label+' · '+b.text).join('\n'),
   offerProp:(name,cost,gain)=>name+' · '+cost+' echoes · next telling pays +'+gain+'%',
   autoCost:n=>'Unlock for '+n+' stars.',
   confirm:{encore:'Take a bow',tour:'Go on tour',school:'Open the school',open:'Start opening night'},
@@ -686,7 +697,7 @@ export const words = {
     return 'Buy '+items+' · '+(n==null?'over 2 hours':n===0?'ready now':about(n)+' of playing');
   },
   afterRebuy:'After buying back',
-  actionPay:n=>n+' echoes per telling',
+  actionPay:n=>'Show ~'+n,
   resetMeaning:{
     encore:'Lose echoes and props. Gain applause.',
     tour:'Lose echoes, props and applause. Gain bookings.',
@@ -710,7 +721,7 @@ export const words = {
   helperBar:(name,n)=>name+'’s telling · '+n+' of 100',
   bestBar:(n,tied)=>tied?'Matches your best':'Your best · '+n+' of 100',
   tileBest:n=>n?'Best '+n:'First try', tilePay:n=>'~'+n,
-  recordTake:'Record a telling',
+  recordTake:glossary.practice,
   trickLine:n=>'Tricks'+(n?' · +'+starAmount(n):''),
   savedTake:(n,q)=>'Telling '+n+' · '+q+' of 100',
   teaching:'Show her your best', choosePupil:'Choose a helper',
@@ -759,9 +770,9 @@ export const words = {
   autoTitle:name=>'Nell repeats the '+name.toLowerCase(),
   factorLabel:{encore:'Applause',tour:'Bookings',school:'Lesson',open:'Records'},
   resetResult:(name,n,k,m)=>'+'+n+' '+(+n===1?name.replace(/s$/,''):name)+(m>1?' · '+(k===name?'':k+' ')+'pays '+m+' times as much':''),
-  chart:['Now','Right after','After buying back'], recovery,
+  chart:['Now','Right after','With props rebuilt'], recovery,
   rateLabels:['Now','Right after'], sameLevels:'Same props',
-  tradeKeys:{class:'Helpers',show:'Rehearsal',echoes:'Echoes',props:'Props',applause:'Applause',bookings:'Bookings',points:'Points',tellings:'Tellings',helpers:'Helpers',pupils:'Helpers',records:'Records'},
+  tradeKeys:{class:'Helpers',rehearsal:'Rehearsal',echoes:'Echoes',props:'Props',applause:'Applause',bookings:'Bookings',points:'Points',tellings:'Tellings',helpers:'Helpers',pupils:'Helpers',records:'Records'},
   inHouse:name=>name+' stops when you leave. A watchman joins after your first tour.',
   watchTitle:'The night watchman arrives',
   watchBegins:'He keeps the lamp lit for 30 minutes while you’re away. Upgrade Light for longer nights.',
@@ -804,7 +815,7 @@ export const words = {
   every:n=>'×'+n+' on every echo',
   ticketGain:n=>'+'+n,
 
-  tryPart:n=>['','Try the moon','Try the bird','Try the bite','Try the lamp','Try the call','Try the street','Try the answer','Try the towns','Try moon night'][n],
+  tryPart:n=>words.stageNames[n-1]+' lesson',
   bowReady:'Bow ready', seeBow:'See Bow', tourReady:'Tour ready', schoolReady:'School ready', openReady:'Opening night ready',
   beatScore:n=>'Beat '+n, perfectAgain:'Match 100', placeNext:n=>'Place '+n+(n===1?' helper':' helpers'),
   nextTale:n=>n>=5?'Nell wants to learn. Catch the moon.':
@@ -815,7 +826,7 @@ export const words = {
   goalShortfall:(n,target)=>n+' echoes to '+(target==='tour'?'travel':'teach'),
   firstBird:'First flight',
   partGoal:['Catch the moon','Fly to unlock the tour','Catch the moon','Light the chase','Call the crews','Light the street','Lead the answer','Join the towns','Lead the fox'],
-  nextMark:(n,id,first)=>n+' echoes to '+(first?'your first bow':{encore:'a bow',tour:'a tour',school:'school'}[id]),
+  nextMark:(n,id,first)=>n+' echoes to '+(first?'first bow':{encore:'a bow',tour:'a tour',school:'school'}[id]),
   moonTale:'Moon', propLevel:(name,n)=>name+' · Level '+n,
   biggerBow:'Build up more applause first.',
   acts:[retryVerb,'Fly it again','Catch the moon','Light the chase','Call the crews','Light the street','Lead the crowd','Join the towns','Lead the fox'],
@@ -829,7 +840,7 @@ export const words = {
   savedNow:'Saved a moment ago', noSave:'Saving unavailable',
   nervous:'“Can I do it like you?”', copiedWind:'Your wobble', copiedEnd:'Now she waits for three.',
   watch:'≫ Watch', quick:'≫ Speed up', compareLine:'Your hand is the pale moon.',
-  backStage:backVerb, audience:'Listeners', againBit:'Practise that bit',
+  backStage:backVerb, audience:'Listeners', againBit:'Try that bit',
   watchBit:'Wobble', practising:'Hold here to practise for five seconds.', closeBit:closeVerb,
   group:['People','Skills','Places','Props'],
   lightHint:'Light brings more echoes.', clothHint:'Screen helps both of you.', seatsHint:'Seats pay more when you play.',
@@ -903,7 +914,7 @@ export const words = {
   holdBit:'Hold to show Nell five seconds in the ring.',
   bowBill:(factor,bird,gain)=>'Take a bow · +'+gain+' applause · ×'+factor+' after rebuilding'+(bird?' · The bird joins the show':''),
   bowRate:(rate,seconds,buy=false)=>'Now · '+rate+' · '+(seconds?'Back in ~'+seconds+' s'+(buy?' buying cheap props':' or sooner with play'):'Ahead at once'),
-  applauseLine:(listeners,n,m,bird,echoes)=>echoes?listeners.split(' & ')[0]+' · +'+n+' applause':'pays '+m+' times as much',
+  applauseLine:(listeners,n)=>listeners.split(' & ')[0]+' · +'+n+' applause',
   newBird:'The bird joins',
   listenerPair:(a,b)=>a+' & '+b,
   payStrip:(name,now)=>name+' earns ×'+now,
@@ -922,7 +933,7 @@ export const words = {
   retryOffer:(n,f)=>'Aim for '+n+' of 100',
   narration:'Nan’s voice', available:'If available',
   explanations:'Explanations', inScene:'Shown in the scene', fullCards:'Full cards',
-  skip:'Skip', slower:'Slower knocks?', slowConfirmed:'Slower knocks · '+grip,
+  skip:'Skip', slowerKnocks:'Slower knocks', slower:'Slower', slowConfirmed:'Slower knocks · '+grip,
   held, gripping:'Still holding', prompt:'Now. Let go.',
   tag:(name,n,cost,nell,live,missing)=>name+' level '+n+' costs '+cost+(cost==='1'?' echo':' echoes')+
     '. Per hundred echoes, helpers gain '+nell+' and you '+(live<0?'lose ':'gain ')+Math.abs(live)+'.'+
@@ -937,7 +948,7 @@ export const words = {
   propGain:n=>'Next telling pays +'+n+'%',
 
   passive:r=>'Helpers · '+r,
-  helpersPaid:n=>'Helpers +'+n+' echoes',
+  helpersPaid:n=>words.earnedDuring('Helpers',n),
   earnedBy:(played,other)=>!+other?'You +'+played+(Number(played)===1?' echo':' echoes'):'Echoes · You +'+played+' · Helpers +'+other,
   echoesExplained:'Echoes buy props.',
   spot:'Try here',
@@ -1736,11 +1747,11 @@ const pages = {
   crowd: scene('A full house','Twelve faces at the window','The lane fills with people.','Now a whole hall can answer.'),
   counter: scene('Your first echo','Red Cap told your tale','Better tellings earn more echoes.','Spend them to grow the show.'),
   offer: reward('A helping hand','The neighbours tell your tale','Nell has been watching your hand.','She wants to try your moon.'),
-  copy: scene('Nell learns your part','You gave her the rod','She learns a little with each try.','She’ll copy the telling you choose.'),
+  copy: scene('Nell learns your part','You gave her the rod','Nell can tell it now.','Practice teaches her; a Show fills the house.'),
   thread: reward('Your moves','Nell played your part','Each part keeps your movements.','Find your first listener here.'),
   production: reward('Follow the rings','Nell can play alone','A ring shows where the moon goes.','Hold still at each for points.'),
   windows: reward("Follow the rings.",'You raised the moon','Move the moon between rings.','Hold it steady inside each one.'),
-  retake: reward(retryVerb,'Nell watched you again','Teach her a better telling.','She learns from your best.'),
+  retake: reward(glossary.practice,'Nell watched you again','Teach her a better telling.','She learns from your best.'),
   longWick: slip('Taller flame','The flame reaches farther.'),
   sharp: slip('Sharp edge','See the edge of the moon.'),
   wide: slip('Wide window','The neighbours open the window.'),

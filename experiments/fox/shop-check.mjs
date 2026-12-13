@@ -170,7 +170,8 @@ for(const [i,item] of items.entries()){
   const other=structuredClone(late), quote=view(late).shop[item];
   assert.ok(act(other,{type:'buy',item}));
   around(view(other).perSecond/view(late).perSecond-1,quote.gain);
-  around(pay(other,'take',29,.75)/pay(late,'take',29,.75)-1,1/9);
+  for(const state of [late,other])assert.equal(pay(state,'take',29,.75),
+    Math.max(8*2*(1+Object.values(state.gear).reduce((a,b)=>a+b,0)),Math.ceil(rate(state)*29*1.25)));
   around(pay(other,'production',29,.75)/pay(late,'production',29,.75)-1,quote.liveGain);
   assert.equal(Math.round(100*quote.gain),[6,27,39][i]);
 }

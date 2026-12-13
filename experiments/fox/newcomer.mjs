@@ -224,7 +224,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     // they have bought a wick. Never count browsing or an unaffordable tap.
     if (!visible('perform')) return;
     if (guided && !receipts.length && !c.gear.wicks &&
-        !get('perform').textContent.includes(W.acts[0]) && !get('goal').textContent.includes(W.perform)) return;
+        !get('perform').textContent.includes(W.glossary.show) && !get('goal').textContent.includes(W.perform)) return;
     if (!retaken && receipts.length && visible('retake')) {
       retaken = true;
       retry = false;
@@ -270,23 +270,23 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if(run.unlocked.includes('counter')) times.counter ??= t;
       if(run.unlocked.includes('offer')) times.offer ??= t;
     }
-    if (visible('slower') && profile.captions) { scores.push([1,Number(get('verdict').textContent.match(/\d+/)?.[0]),false,t]); return tap('slower'); }
+    if (visible('slower') && profile.captions)tap('slower');
     const score = Number(get('verdict').textContent.match(/\d+/)?.[0]);
     log(run.job, mode, score, passed);
     if (run.job === 4 && passed) times['lamp_' + mode] ??= t;
     if (visible('receipt') && run.unlocked.includes('waiting') && run.change?.waiting !== undefined && mode !== 'learn' && run.change.before) {
       const r=run.change;
       assert.ok(Math.abs(r.helperEchoes-r.waiting)<1.000001 && Math.abs(r.liveEchoes-r.burst)<1.000001);
-      assert.equal(get('receipt').textContent,r.coin?W.coin:r.bill?W.helpersPaid(r.helperEchoes):W.earnedBy(r.liveEchoes,r.helperEchoes));
+      assert.equal(get('receipt').textContent,W.earnedDuring(r.nellAlone?'Nell':'Helpers',r.helperEchoes));
       if (mode === 'take' && run.job === 1 && run.change.factor > run.change.oldFactor) {
-        assert.equal(get('change').textContent,W.newRate(run.change.oldFactor,run.change.factor));
+        assert.equal(get('factor').textContent,W.practiceRates(...W.ratePair(run.change.before,run.change.after)));
         improved = true;
       }
     }
     if (mode === 'production') {
       if(run.change.bill){
         const line=get('payout').getAttribute('aria-label');
-        assert.equal(get('payout').textContent,W.paid(W.whole(run.change.liveEchoes)));
+        assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes)));
         const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)? = (\d+) echoes$/);
         assert.ok(fields && !get('payout').hidden,line);
         const [,each,count,play,gear,levels,streak,hard,total]=fields.map(x=>Number(x??0));
@@ -365,7 +365,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       }
     }
     const {feature,featureAt,demo}=stage.dataset;
-    if(demo && demo!==demos.at(-1)?.[1]) demos.push([t,demo]);
+    if(demo && demo!==demos.at(-1)?.[1]) demos.push([Number(stage.dataset.taughtAt),demo]);
     if (featureAt && featureAt!==lastFeature) {
       features.push([t,feature]);
       lastFeature=featureAt;
@@ -441,7 +441,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         guest = handFor(save, w, h, event, fn);
       }
     }
-    if (screen === 'house' && visible('perform') && (get('perform').textContent.includes(W.perform)||get('goal').textContent.includes(W.perform)))
+    if (screen === 'house' && visible('perform') && (get('perform').textContent.includes(W.glossary.show)||get('goal').textContent.includes(W.perform)))
       times.invite ??= t;
     if (times.copy && !times.counter && t % 60 === 0 && state().run.unlocked.includes('counter')) times.counter = t;
     if (t >= next && ['card', 'house'].includes(screen)) {
@@ -584,7 +584,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.22.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.23.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

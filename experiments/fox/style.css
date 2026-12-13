@@ -2358,7 +2358,6 @@ main#theatre #pocket:not([data-item=""]), #sheet[open] {height:fit-content}
 #theatre #landing:not([data-split="0"]) :is(#tryPart,#moonTale,#playNext) {
   font:700 14px/1.08 Georgia,serif;white-space:normal;text-wrap:balance;padding:2px 4px;
 }
-#landing:not([data-split="0"]) #playNext::before {display:none}
 #theatre #card #resultGoal,#theatre #house #climb {
   display:grid;place-items:center;min-height:24px;padding:3px 7px;
   font:700 13px/1.15 system-ui; color:#fff5ca; border-radius:8px;
@@ -2541,10 +2540,14 @@ main#theatre[data-house=opened] #house[data-room=bench] #rooms {max-height:calc(
 }
 #theatre #card #payout .steps {display:flex;gap:3px;align-items:end}
 #theatre #card #payout .steps i {
-  align-self:end;margin:0;width:10px;height:var(--rise);border:1px solid #925539;border-radius:3px 3px 1px 1px;
+  align-self:end;margin:0;width:6px;height:var(--rise);border:1px solid #925539;border-radius:3px 3px 1px 1px;
 }
 #theatre #card #payout .steps i[data-lit=yes] {
   background:#ffce52;border:2px solid #174c46;box-shadow:0 0 5px #d99422;
+}
+#theatre #card #kind[data-level=yes] {
+  display:block;padding:3px 4px 8px;
+  background:linear-gradient(to right,#175a50 var(--before),#cb782c var(--before) var(--after),#d8b888 var(--after)) bottom/100% 5px no-repeat;
 }
 #theatre #card #payout[data-count=yes] {
   color:#174c46;font:bold 22px/1.2 Georgia,serif;font-variant-numeric:tabular-nums;

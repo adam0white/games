@@ -293,7 +293,8 @@ for(let n=1;n<=2;n++) {
   assert.equal(after.encores,n);
   assert.ok(estimate.includes(W.chartRate(after.perSecond)),estimate);
   theatre.frames(100);
-  assert.ok(scene.textContent.includes('pays '+Math.round(after.multipliers.applause)+' times'), JSON.stringify([scene.textContent,after.multipliers]));
+  assert.doesNotMatch(scene.textContent,/times/);
+  assert.match(scene.textContent,/applause/);
   theatre.frames(122);
   assert.ok(scene.hidden);
 }

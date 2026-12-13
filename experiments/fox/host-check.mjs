@@ -267,7 +267,7 @@ const save = () => ({ run, at: Date.now() });
   const after = p.state().run;
   assert.deepEqual(after.library[1], recorded);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.22.0');
+  assert.equal(after.company.version, '0.23.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -275,8 +275,9 @@ const save = () => ({ run, at: Date.now() });
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.goal, 'yes');
   assert.ok(!p.get('wicks').dataset.ready);
-  assert.match(p.get('perform').dataset.estimate, /1 min.*\n.*echoes(?!.*waiting).*\nHold still for points/);
-  assert.match(p.get('retake').dataset.estimate, /29 s.*\n.*echoes/);
+  assert.match(p.get('perform').dataset.estimate, /1 min.*\n.*echoes(?!.*waiting).*\nYour best 96$/);
+  assert.equal(p.state().run.best.take,96);
+  assert.match(p.get('retake').dataset.estimate, /21 s.*\n.*echoes/);
   for (const [id, expected] of [
     ['nell', W.onStage],
     ['reelLeft', W.saveMore],
