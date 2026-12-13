@@ -23,7 +23,6 @@ import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
 import { assertTomorrow } from './tomorrow.mjs';
-import { checkInternPhone } from '../../intern/phone.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // The notes page builds its games menu and picker from kit/games.json. Exclude the site's own pages and shared assets.
@@ -65,12 +64,12 @@ const server = createServer(async (req, res) => {
   try { if (!file || !file.startsWith(root)) throw 0; const body = await readFile(file); res.writeHead(200, { ...headersFor(dir, path), 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); }
   catch { res.writeHead(404); res.end('not found'); }
 });
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-const base = `http://127.0.0.1:${server.address().port}`;
+const LIST = process.argv.includes('--list');
+if (!LIST) await new Promise(done => server.listen(0, '127.0.0.1', done));
+const base = LIST ? '' : `http://127.0.0.1:${server.address().port}`;
 
 const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
-// --list resolves the selectors and exits before any browser starts, so it needs no Playwright (the CI changes job runs it).
-const LIST = process.argv.includes('--list');
+// --list resolves selectors without a test server or Playwright (the CI changes job runs it).
 const { webkit, chromium, devices } = LIST ? { devices: {} } : require('playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
 
@@ -411,20 +410,6 @@ async function started(page, slug, hook, toMenu, zoom, store = {}) {
   const runs = labRuns(page, slug);
   assert.equal(labSent(page).filter(r => r.game === slug && r.kind === 'events').length, 1, 'one events record for the dashboard');
   assert.equal(runs.length, 1, 'one run sent'); assert.equal(runs[0].data.outcome, 'left'); assert.equal(runs[0].runSource, 'agent', 'labRunSource=agent marks the record');
-}
-
-// A trial page for a bigger game (experiments/all/NOTES.md): it opens with no audio, its start button starts play, the
-// page does not scroll, and the playfield fills at least 45% of the screen's height.
-async function trialOpens(page, slug, start) {
-  await page.goto(`${base}/${slug}/?labRunSource=agent`); await page.evaluate(LAB_LOCAL); await page.reload();
-  await page.waitForSelector(start, { state: 'visible', timeout: 8000 });
-  const before = await page.evaluate(() => document.body.innerText);
-  await page.click(start); await sleep(1500);
-  const seen = await page.evaluate(() => { const c = document.querySelector('canvas'), r = c?.getBoundingClientRect();
-    return { text: document.body.innerText, scroll: document.documentElement.scrollHeight - innerHeight, field: r ? r.height / innerHeight : 0 }; });
-  assert.notEqual(seen.text, before, `${slug}: the start button changes the screen`);
-  assert.ok(seen.scroll <= 1, `${slug}: the page does not scroll in play (${seen.scroll} px)`);
-  assert.ok(seen.field >= 0.45, `${slug}: the playfield is at least 45% of the screen height (${seen.field.toFixed(2)})`);
 }
 
 const GAMES = {
@@ -1554,13 +1539,31 @@ const GAMES = {
   },
   // The opening story cards come before the field: this check is about the field, so it starts with them off.
   defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c', { 'defence:set:story': 'off' }),
-  intern: page => checkInternPhone(page, { base, shot, labSent, until }),
-  fox: page => trialOpens(page, 'fox', '#begin'),
-  'fox-late': page => trialOpens(page, 'fox-late', '#steady'),
-  'fox-moon': page => trialOpens(page, 'fox-moon', '#begin'),
-  'intern-lamp': page => trialOpens(page, 'intern-lamp', '#actions button'),
-  'intern-shadow': page => trialOpens(page, 'intern-shadow', '#startActions button'),
-  'intern-water': page => trialOpens(page, 'intern-water', '#actions button'),
+  async fox(page) {
+    const old = JSON.stringify({ state: { stage: 3 }, at: 123, revision: 2 });
+    await page.goto(`${base}/notes/button.js`);
+    await page.evaluate(value => localStorage.setItem('intern:run:v3', value), old);
+    await page.goto(`${base}/fox/?labRunSource=agent`);
+    await page.waitForSelector('#begin');
+    assert.equal(await page.innerText('#place'), 'The old workshop is closed. This is the theatre it became.');
+    assert.ok(await page.isVisible('#place'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('fox:run:v1')), null);
+    await page.evaluate(LAB_LOCAL);
+    await page.reload();
+    await page.waitForSelector('#begin');
+    assert.ok(await page.isHidden('#place'), 'the welcome is shown once, even before play');
+    assert.equal(await page.evaluate(() => localStorage.getItem('intern:run:v3')), old);
+    const before = await page.innerText('body');
+    await page.click('#begin');
+    await page.waitForSelector('#stage[data-scene="play"] canvas');
+    const seen = await page.evaluate(() => ({
+      text: document.body.innerText, scroll: document.documentElement.scrollHeight - innerHeight,
+      field: document.querySelector('#stage canvas').getBoundingClientRect().height / innerHeight,
+    }));
+    assert.notEqual(seen.text, before, 'the start button changes the screen');
+    assert.ok(seen.scroll <= 1, 'the page does not scroll in play');
+    assert.ok(seen.field >= 0.45, 'the playfield is at least 45% of the screen height');
+  },
   pair: page => started(page, 'pair', 'pairState', '#toMenu', null),
   async alibi(page) {
     await started(page, 'alibi', 'alibiState', '#toMenu');
@@ -1702,24 +1705,6 @@ const GAMES = {
     input: async page => { const s = await page.evaluate(() => window.advisorsState()); const side = s.options?.left?.ok === false ? 'right' : 'left'; await page.mouse.click(s.panels[side].x, s.panels[side].y); await until(page, () => window.advisorsState().acts > 0, 'hint: a tap on a panel chooses', 8000); } }),
   // Story cards and guided training come before the idle hint and do its job: the hint is checked with both off.
   'hint defence': page => hinted(page, { path: '/defence/', play: '#play', resume: '#resume', key: 'defence:hint', seed: { 'defence:set:story': 'off', 'defence:set:training': 'off' }, delay: 3000, moved: () => window.defenceState().sel !== null, legacy: { 'defence:run:v1': JSON.stringify({ v: 1 }) } }),
-  'hint intern': page => hinted(page, { path: '/intern/?lang=en&labRunSource=agent', play: '#play', resume: '#resume', key: 'intern:hint', delay: 3000,
-    async start(page, { until }) {
-      await page.click('#play');
-      await until(page, () => window.internState?.().screen === 'play', 'hint: intern has started');
-      const opening = page.locator('#storyDialog[open] #cardNext');
-      if (await opening.count()) await opening.click();
-    },
-    waitHintState: true, async input(page, { until, knob }) {
-      const open = page.locator('#open');
-      const ghost = await knob.boundingBox(), button = await open.boundingBox();
-      assert.ok(ghost && button && Math.abs(ghost.x + ghost.width / 2 - button.x - button.width / 2) < button.width / 2
-        && Math.abs(ghost.y + ghost.height / 2 - button.y - button.height / 2) < button.height / 2,
-      'hint: the hand points at the lamp control');
-      await open.tap();
-      await until(page, () => window.internState().touched && window.internState().state.bench.phase === 'open',
-        'hint: a touch opens the lamp');
-    },
-  }),
   // Know Each Other: the hint points at Ready on the first hand-over; a tap on it starts the first answer.
   'hint pair': page => hinted(page, { path: '/pair/', play: '#play', resume: '#resume', key: 'pair:hint', delay: 3000, canvas: '#ready', releaseInput: true, waitInput: true, moved: () => window.pairState().phase === 'answer', legacy: { 'pair:prefs': '{"v":1,"sound":true,"games":1}' } }),
   'hint borrowed': page => hinted(page, { path: '/borrowed/', play: '#play', resume: '#resume', key: 'borrowed:hint', delay: 3000, moved: () => window.borrowedState().touched, legacy: { 'borrowed-save': '{"v":1,"sound":true,"best":530,"runs":4,"gallery":{"busker":1},"daily":{},"taught":1}' } }),
@@ -5694,7 +5679,7 @@ WITH.small = ['small live', 'small tried', 'small music', 'music carries', ...Ob
   if (onlyPhone && !Object.hasOwn(PHONES, onlyPhone)) unknown.push(`phone ${onlyPhone}`);
   for (const name of unknown) console.log(`FAIL ${name}: no check by that name`);
   if (LIST) console.log(unknown.length ? '' : `${Object.keys(GAMES).filter(picked).length} checks: ${Object.keys(GAMES).filter(picked).join(', ')}`);
-  if (unknown.length || LIST) { server.close(); process.exit(unknown.length ? 1 : 0); }
+  if (unknown.length || LIST) { if (server.listening) server.close(); process.exit(unknown.length ? 1 : 0); }
 }
 for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   if (onlyPhone && onlyPhone !== phone) continue;
@@ -5755,7 +5740,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill', 'intern'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }

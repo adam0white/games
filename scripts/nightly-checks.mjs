@@ -24,7 +24,6 @@ export const CHECKS = [
   ['experiments/fixit/check.mjs', ['chromium'], [], 1200], // 526 s on a busy machine (2026-12-02)
   ['experiments/grapevine/check.mjs', ['chromium']],
   ['experiments/harvest/check.mjs', ['chromium']],
-  ['experiments/intern/check.mjs', []], // no browser
   ['experiments/fox/check.mjs', []], // no browser
   ['experiments/fox/jobs/bird/check.mjs', []], // no browser
   ['experiments/fox/jobs/answer/check.mjs', []], // no browser
@@ -34,11 +33,6 @@ export const CHECKS = [
   ['experiments/fox/jobs/street/check.mjs', []], // no browser
   ['experiments/fox/jobs/towns/check.mjs', []], // no browser
   ['experiments/fox/jobs/bite/check.mjs', []], // no browser
-  ['experiments/fox-late/check.mjs', []], // no browser
-  ['experiments/fox-moon/check.mjs', []], // no browser
-  ['experiments/intern-lamp/check.mjs', []], // no browser
-  ['experiments/intern-shadow/check.mjs', []], // no browser
-  ['experiments/intern-water/check.mjs', []], // no browser
   ['experiments/pair/check.mjs', []], // no browser
   ['experiments/sling/check.mjs', ['chromium']],
   ['experiments/small/night-bells/check.mjs', ['chromium']],

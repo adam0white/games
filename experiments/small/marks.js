@@ -13,6 +13,7 @@ import { SMALL } from './catalog.js';
 import { askedDay, seeded } from '../kit/seed.js';
 import * as camp from '../defence/campaign.js';
 import { ORDER } from '../defence/sites.js';
+import { saveSummary as foxSummary } from '../fox/compact.js';
 
 // ---------- days ----------
 // Seeded by the UTC date so everyone has the same pick and the same three; ?day=YYYY-MM-DD for checks.
@@ -134,8 +135,6 @@ const P = {
   vine() { const of = OF.vine, g = J('night-vine:garden') || {}, ok = v => Number(v) >= 2; return levels('vine', ok(g.stars?.[of]) ? of : Math.max(won(g.stars, of, ok), num(g.unlocked, of) - 1, num(J('night-vine:save')?.unlocked, 10) - 1)); },
   // sling-gardens { g: stars per garden from 0, at }; sling-save's stars are the first version's fifteen lessons, not these
   sling() { return levels('sling', won(J('sling-gardens')?.g, OF.sling, undefined, 0)); },
-  // The four that joined on 2026-12-02, read that day from each game's code on main. None has `of`, so the card says
-  // Played or Finished; score only has to grow with play.
   // Two Advisors: advisors:prefs `seasons` counts every season finished, in any village (index.html finishSeason); a new
   // village starts the season save over but not this count. The season save (advisors:season:v3, else the older v2, v1;
   // sim.js SAVE_KEY, OLD_KEYS) lists the seasons begun, so a save with n seasons has finished n - 1, for a player from
@@ -153,11 +152,11 @@ const P = {
   },
   // Know Each Other: pair:prefs `games` counts games played to the end (main.js); a game has no level to finish.
   pair() { return { score: num(J('pair:prefs')?.games, 1e6) }; },
-  // Intern to CEO: intern:run:v3 { state: { stage 0..6, done } } (save.js SAVE, sim.js restore), else the earlier saves
-  // intern:run:v2, then intern:run:v1 (same two fields): the newest key present is the one read, and a save under it
-  // that this page cannot read is not an earlier run. A chapter counts once
-  // passed, and the last when the run is done. A new run replaces the save, so the count can go back to 0.
-  intern() { const st = J(['intern:run:v3', 'intern:run:v2', 'intern:run:v1'].find(key => read(key) !== null) ?? 'intern:run:v1')?.state || {}, done = st.done === true; return { score: num(st.stage, 6) + (done ? 1 : 0), finished: done }; },
+  // The Fox Ate the Moon counts recorded parts, including the two after the first ending (fox/sim.js dawn).
+  fox() {
+    const save = foxSummary(J('fox:run:v1'));
+    return save ? { score: save.completed, of: 9, finished: save.completed === 9, played: true } : { score: 0 };
+  },
 };
 export function progress(slug) { try { return { score: 0, of: null, ...P[slug]?.() }; } catch { return { score: 0, of: null }; } }
 export const results = () => { const r = J('hub:results'); return r && typeof r === 'object' ? r : {}; };

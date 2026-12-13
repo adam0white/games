@@ -8,13 +8,13 @@
 //
 // Evidence that a game was played, and where each format is written:
 //   hub:results  { <slug>: { runs, wins, last, at, wonAt } }: kit/home.js homeResult (line 86), at the end of every run in a
-//                game wrapped with home(): every small game in small/catalog.js, Body Defense and Intern to CEO. `at` is ms.
+//                game wrapped with home(): every small game in small/catalog.js and Body Defense. `at` is ms.
 //   hub:opened   { <slug>: 'YYYY-MM-DD' | ms }: the small games' home writes the UTC day a game was opened from it
 //                (small/marks.js markOpened). The root page writes the time a game link on it is pressed (openedNext,
 //                below): ms for a main game, the small home's day form for a small game, so marks.js reads its own form.
 //                It is the only evidence for Haul and Crumbwar (served from another origin for now) and for Exile (a Unity
 //                build that saves to IndexedDB, which this page cannot read without opening it).
-//   Each main game's own save, read the way the game itself reads it (2026-12-09). None keeps a time except Intern to CEO.
+//   Each main game's own save. The Fox Ate the Moon keeps a timestamp, Lantern a day.
 //     lantern        the game's own newcomer test, negated (lantern/index.html 1828): lantern-tutorial (written when How to
 //                    play starts, 1837), lantern-bank (a number, written at the end of every run, 2088) or lantern-night
 //                    (written when a night is cleared, 2259); also lantern-daily { d } (Today's river, 2228, the form
@@ -29,10 +29,10 @@
 //                    ended or skipped, 748).
 //     defence        defence:prefs runs > 0 (main.js 558, at the end of a run), or a defence:campaign:v1 save. It also
 //                    writes hub:results.
-//     intern         the newest of intern:run:v3, v2, v1 that is present (as small/marks.js reads it), with a `state`
-//                    object: written when Play starts a run (main.js 319). Its `at` is the run's wall time in ms. It also
-//                    writes hub:results.
+//     fox            fox:run:v1, including a first lesson with no parts completed. fox/main.js snapshot writes the wall
+//                    time in ms inside the compressed book.
 //   Lantern is frozen for a playtest: its keys are read here, and nothing under experiments/lantern/ changes.
+import { saveSummary as foxSummary } from '../fox/compact.js';
 
 export const RESULTS = 'hub:results', OPENED = 'hub:opened', SEEN = 'hub:seen', STREAK = 'hub:streak';
 // A visit is a new one when the last was more than this long ago.
@@ -73,10 +73,9 @@ export const SAVES = {
   defence(store) {
     return num(obj(json(store, 'defence:prefs'))?.runs) > 0 || obj(json(store, 'defence:campaign:v1')) ? { at: null } : null;
   },
-  intern(store) {
-    const key = ['intern:run:v3', 'intern:run:v2', 'intern:run:v1'].find(k => text(store, k) !== null);
-    const s = key ? obj(json(store, key)) : null;
-    return s && obj(s.state) ? { at: ms(s.at) } : null;
+  fox(store) {
+    const save = foxSummary(json(store, 'fox:run:v1'));
+    return save ? { at: ms(save.at) } : null;
   },
 };
 
@@ -86,7 +85,7 @@ export function openedAt(v) {
   return ms(v);
 }
 
-// The games this browser has played, most recent first: those with a time (hub:results.at, hub:opened, Intern's own),
+// The games this browser has played, most recent first: those with a time (hub:results.at, hub:opened, a game's own),
 // newest first. A game known only by its save has no time (most main games get one only from a press on the root page,
 // and a player may reach them from /today/, a bookmark or the home screen), so it comes after the games with a time in
 // the last RECENT days and before older ones: an old press never hides a game the player may be playing now. A time

@@ -204,7 +204,10 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     PORTAL: 'test-no-recorder',
     location: { search },
     confirm: () => true,
-    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+    localStorage: {
+      get length() { return store.size; }, key: (i) => [...store.keys()][i] ?? null,
+      getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k),
+    },
     requestIdleCallback: fn => jobs.push(fn),
     matchMedia: () => new Element(),
     performance: { now: () => clock },

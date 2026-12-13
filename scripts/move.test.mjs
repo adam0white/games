@@ -89,6 +89,18 @@ test('every page of the site is a game group', () => {
   assert.ok(reservedPaths.includes('move'));
 });
 
+test('a workshop welcome and old trials cannot block or replace a Fox save', async () => {
+  const old = { 'intern:run:v3': 'workshop', 'fox-moon:run:v1': 'moon', 'fox-late:run:v1': 'late' };
+  for (const key of Object.keys(old)) assert.equal(groupOf(key), 'site', key);
+  const here = new Store({ ...old, 'fox:welcome': '1', 'fox:set:buying': 'quickBuy', 'fox:set:buying~def': 'quickBuy' });
+  const run = payload({ 'fox:run:v1': 'theatre' });
+  assert.deepEqual((await importSite(run, here)).brought, ['fox']);
+  assert.equal(here.getItem('fox:run:v1'), 'theatre');
+  assert.deepEqual((await importSite(payload({ 'fox:run:v1': 'other' }), here)).kept, ['fox']);
+  assert.equal(here.getItem('fox:run:v1'), 'theatre');
+  for (const [key, value] of Object.entries(old)) assert.equal(here.getItem(key), value);
+});
+
 test('a fresh new address takes everything: saves, settings, hub keys, the same browser id and channel tag', async () => {
   const here = new Store();
   const report = await importSite(payload(), here);

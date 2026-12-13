@@ -27,8 +27,8 @@
 //     Within TAKE_WINDOW, when this device had any key or database of the game before the take (fresh keys count: the
 //     game was opened here, so a tab of it may be open), a change is sent only with positive evidence that it descends
 //     from what was taken: the taken state had progress, every key that had it has as much or more, and no key the
-//     taken state has is missing. Otherwise it is asked about. A game whose saves hold no night, day, level... (Grapevine,
-//     Defence, Intern, Ant Promotion, Advisors, Cinderhill, the database games) is therefore always asked about then.
+//     taken state has is missing. Otherwise it is asked about. A game with no readable progress field (Grapevine,
+//     Defence, Fox with compressed saves, Ant Promotion, Advisors, Cinderhill, the database games) is always asked about then.
 //     Remaining gap: a game that writes nothing when opened, open in a tab on a device that had nothing of it, writes a
 //     fresh save after the take that holds no less progress than taken: it looks like playing on. kit/took.js reloads
 //     such a tab on the take, for the games that load it.

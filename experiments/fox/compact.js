@@ -131,6 +131,18 @@ export function decode(file){
   return value;
 }
 
+// Both game lists need the checkpoint, without loading any jobs or replaying a hand.
+// Earlier inline and split saves keep the same fields in plain JSON.
+export function saveSummary(file){
+  try {
+    const state=file?.format?decode(file):file;
+    const completed=state?.run?.company?.completed;
+    if(state?.run?.v!==1 || !Number.isFinite(state.at) ||
+        !Number.isInteger(completed) || completed<0 || completed>9)return null;
+    return {at:state.at,completed};
+  } catch { return null; }
+}
+
 // Coordinates are already integers in the rules. Store differences between
 // rows and runs of identical differences, including pauses and straight lines.
 export function lines(rows){

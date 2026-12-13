@@ -65,11 +65,11 @@
   "fps": 10
  },
  {
-  "slug": "intern",
-  "still": 12580,
-  "loop": 112144,
-  "seconds": 6.6,
-  "ms": 6583,
+  "slug": "fox",
+  "still": 14172,
+  "loop": 357732,
+  "seconds": 5,
+  "ms": 5000,
   "fps": 10
  }
 ]

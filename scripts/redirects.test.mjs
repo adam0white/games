@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHandler, ROOT_ICONS } from '../src/worker.mjs';
 import { Script, runInNewContext } from 'node:vm';
 import { validateRegistry } from './lib.mjs';
-import { archivedHosts, labMoved, pageMoved } from '../worker-settings.mjs';
+import { archivedHosts, labMoved, pageMoved, secondHost } from '../worker-settings.mjs';
 import { existsSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 
@@ -121,6 +121,20 @@ test('a lab page that left the lab sends its old address on, with the query, by 
   }
   for (const name of Object.keys(pageMoved)) assert.equal(existsSync(new URL(`../experiments/${name}`, import.meta.url)), false, `${name} is folded: experiments/${name} must not come back`);
   assert.equal(existsSync(new URL('../experiments/lab', import.meta.url)), false, '/lab/ is retired: experiments/lab must not come back');
+});
+test('Intern and all five trial addresses lead to the Fox and keep the query', async () => {
+  const site = `https://${secondHost}`;
+  const live = createHandler(games, [], ['all', 'fox']);
+  const open = path => live.fetch(new Request(site + path, { headers: { Accept: 'text/html' } }), assets);
+  for (const slug of ['intern', 'intern-lamp', 'intern-water', 'intern-shadow', 'fox-moon', 'fox-late']) {
+    for (const path of [`/${slug}`, `/${slug}/`, `/${slug}/index.html?lang=tr&src=friend`]) {
+      const response = await open(path);
+      assert.equal(response.status, 302, path);
+      assert.equal(response.headers.get('location'), `${site}/fox/${new URL(site + path).search}`, path);
+    }
+  }
+  assert.equal(await (await open('/fox/')).text(), 'asset');
+  assert.equal((await open('/intern-x/')).status, 404);
 });
 test('old service worker is a same-origin non-cacheable tombstone', async () => {
   const response = await get('https://rope.adamwhite.work/sw.js');

@@ -6,7 +6,7 @@ import { lessonPosition,lessonInput,lessonMark,gripMark,touchPoint,pictureHeight
 import { lab } from '../kit/lab.js';
 import { settings } from '../kit/settings.js';
 import { queue, release, restoreQueue, protectedTime as deferEvents } from './performance.js';
-import { library, key as saveKey } from './storage.js';
+import { firstWorkshopVisit, library, key as saveKey } from './storage.js';
 import { readJson } from '../kit/save.js';
 import { decode } from './compact.js';
 import {filmSource} from './traces.js';
@@ -4398,8 +4398,13 @@ function frame(now) {
 }
 install();
 showScreen();
-if (!saved) reveal('moon');
-else {
+if (!saved) {
+  reveal('moon');
+  if (firstWorkshopVisit()) {
+    hud('place', W.workshop);
+    show('place', true);
+  }
+} else {
   if (!has('return')) reveal('return');
   beginGame();
   welcome();

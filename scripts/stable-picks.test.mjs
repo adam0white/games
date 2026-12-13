@@ -94,8 +94,9 @@ for (const kind of ['quick', 'think', 'calm']) for (const joined of ['2026-12-04
 // ---------- order: lists only grow at the end ----------
 // Every entry must be here, in order. A new entry goes at the end here too. Body Defense and Intern to CEO moved from
 // the small list to the main list on 2026-12-04 UTC. Their old catalogue positions still contribute to the legacy draw.
+// On 2026-12-13 The Fox took Intern’s main slot. The historical small-game draw stays unchanged.
 const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-shift', 'night-channels', 'night-sand', 'night-splitlight', 'ring', 'pitch', 'night-saltplate', 'night-rubbing', 'thankful', 'fixit', 'ducklings', 'harvest', 'duel', 'alibi', 'grapevine', 'borrowed', 'flock', 'advisors', 'pair', 'sling', 'vine'];
-const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/intern/'];
+const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/fox/'];
 const KNOWN_DAILIES = ['lantern', 'grapevine', 'harvest', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour'];
 const KNOWN_BOARD_DAILY = ['lantern-daily', 'sling-daily'];
 const KNOWN_CLUB = ['lantern-daily'];

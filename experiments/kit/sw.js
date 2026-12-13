@@ -37,7 +37,7 @@ const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 
 // Copied when the worker installs, each only if it has no copy yet: the root page and what it needs, and /today/.
 const PRECACHE = ['/', '/all/hub.css', '/all/hub.js', '/all/played.js', '/all/site.js', '/all/top.js', '/all/mark.svg', '/today/', '/today/strip.css',
   '/kit/settings.js', '/kit/i18n.js', '/kit/save.js', '/kit/lang.js', '/kit/community.js', '/kit/daily.js', '/kit/seed.js', '/kit/visit.js',
-  '/experiments/catalog.js', '/small/catalog.js'];
+  '/experiments/catalog.js', '/small/catalog.js', '/fox/compact.js'];
 
 // First path parts that always go straight to the network. worker-settings.mjs reservedPaths (other Workers' routes, the
 // visit count, the move, redirects); /account-api/; and the registered games (games.json), which keep their own service

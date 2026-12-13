@@ -69,6 +69,7 @@ test('a change inside one experiment runs only that experiment\'s phone checks',
   // A small game is its own check; a file of the home itself is the home's check ('small').
   assert.equal(phoneChecks(['experiments/small/night-sand/main.js', 'experiments/small/pitch/sim.js']), 'small/night-sand,small/pitch');
   assert.equal(phoneChecks(['experiments/small/catalog.js', 'experiments/small/index.html']), 'small');
+  assert.equal(phoneChecks(['experiments/intern/index.html', 'experiments/fox-late/main.js', 'experiments/fox/main.js']), 'fox', 'retired paths do not select deleted phone checks');
   assert.equal(phoneChecks(['experiments/all/hub.js', 'experiments/all/previews/sizes.json']), 'experiments', 'the root page folder is never the every-check argument');
   assert.equal(phoneChecks(['experiments/small/thankful/a/b.js', 'experiments/small/marks.js']), 'small,small/thankful');
   // Shared code picks the quick smoke set on a pull request, never every check (that runs nightly).

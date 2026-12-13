@@ -948,15 +948,17 @@ test('L5: "Use the account\'s" over an empty copy and a Keep the account cannot 
   assert.ok(c);
 });
 
-test('the unproven progress fields, from the games\' own modules: Defence, Intern, Ant Promotion and Advisors hold no progress', async () => {
+test('the unproven progress fields, from the games\' own modules: Defence, Fox, Ant Promotion and Advisors', async () => {
   const d = await import('../experiments/defence/sim.js'), camp = await import('../experiments/defence/campaign.js');
   const run = d.newRun(7, {}, 'gut'); const start = JSON.stringify(d.toSave(run));
   for (let i = 0; i < 6000; i++) d.step(run);
   for (const [k, v] of [['defence:run:v2', start], ['defence:run:v2', JSON.stringify(d.toSave(run))], ['defence:run:v2', 'null'], ['defence:campaign:v1', JSON.stringify({ ...camp.fresh(), runs: 3 })]]) assert.equal(keyProgress('defence', k, v), null, k);
-  const sim = await import('../experiments/intern/sim.js'), save = await import('../experiments/intern/save.js');
-  let st = sim.create(3); const first = JSON.stringify(save.envelope({ state: st, at: 1, revision: 1, theme: 'lamp' }));
-  for (let i = 0; i < 40; i++) st = sim.advance(st, 60) ?? st;
-  for (const v of [first, JSON.stringify(save.envelope({ state: st, at: 2, revision: 9, theme: 'lamp' }))]) assert.equal(keyProgress('intern', 'intern:run:v3', v), null);
+  // The current Fox save holds progress inside a compressed book. The generic account scan cannot compare it.
+  const { oldSave } = await import('../experiments/fox/fixtures.mjs'), { compact } = await import('../experiments/fox/traces.js');
+  const { key } = await import('../experiments/fox/storage.js');
+  const book = oldSave();
+  assert.ok(book.run.company.completed > 0);
+  assert.equal(keyProgress('fox', key, JSON.stringify(compact(book))), null);
   // Ant Promotion's rival keeps its temperament's chase turn rate: not progress.
   const ant = await import('../experiments/ant-promotion/sim.js');
   const knobs = Object.values(ant.TEMPERAMENTS);
@@ -978,6 +980,7 @@ test('kit/took.js reloads a page only when the game\'s group is in its path: eve
     }
   }
   assert.equal(pages.length, 30);
+  assert.ok(pages.includes('fox'));
   assert.ok(!pages.includes('lantern'));
   const misses = [];
   for (const dir of pages) {

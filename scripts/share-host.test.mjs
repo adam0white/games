@@ -26,7 +26,6 @@ const OLD_PICTURES = {
   'experiments/cinderhill/share.jpg': '1be2c12da18d21fecb747133e014f96e24ad566bb7a3e6654bb49d7cd0289fac',
   'experiments/exile/share.jpg': '89ced8e21ec07d970a9e7831e65767f8f839a7642e146bba0dd6c9e0692052c6',
   'experiments/defence/share.jpg': '55fd7529b693fa55c6d1bba99e34b42fcccfc64f2b73c14bdd7ce476ba0a699d',
-  'experiments/intern/share.jpg': 'c55ad48accc65cc8a2a2507e86d3b3d557c579b1ed8610b169ab4f2eb0a450e1',
   'experiments/small/share.jpg': 'eb3fdec4da26d01bb0c1d90f17955eeb700ef786532dd0b69c94d80a98eda4e1',
 };
 // Haul and Crumbwar keep the old host while their Worker answers only there.

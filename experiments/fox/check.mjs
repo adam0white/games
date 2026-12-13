@@ -529,8 +529,6 @@ import * as moonGame from './jobs/moon/rules.js';
 import { page } from './harness.mjs';
 import { quality, summary, validate, retime } from './take.js';
 import { checkJob } from './contract.mjs';
-import { readFileSync } from 'node:fs';
-const source = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 function finish(sim, player = moonGame.bots.careful) {
   for (let i = 0; i < 19000 && !sim.done(); i++) sim.step(player(sim));
   assert.ok(sim.done());
@@ -538,7 +536,6 @@ function finish(sim, player = moonGame.bots.careful) {
 }
 const moonTake = finish(moonGame.create({ mode: 'take' })).take;
 test('Named anchors preserve the held interval, exact knock and signed offset', () => {
-  assert.equal(source('_headers'), source('../intern/_headers'));
   assert.equal(quality({ steady: 1, release: 0.25, quiet: 1 }), 0.625);
   const anchors = moonTake.anchors.map((p, i) => ({ ...p, tick: p.tick + i * 3 }));
   const change = retime(moonTake, anchors);

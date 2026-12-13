@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {act,create,enrol,rate,restore,settled,spareRate,step,visitGain,view} from './sim.js';
 import {words as W} from './text.js';
@@ -13,7 +14,9 @@ import {library,key} from './storage.js';
 import {list} from './test-roster.mjs';
 import {partRows} from './frame.js';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
-assert.equal(read('_headers'),read('../intern/_headers'));
+// Pin the original policy without depending on any other game's files.
+const policy=read('_headers').replace(/^#.*\n/gm,'');
+assert.equal(createHash('sha256').update(policy).digest('hex'),'40b118b66bb355f6530de3ab8b78cc526840bcd0e12f9675e13e0c39ace0708d');
 const css=read('style.css');
 assert.match(css,/#picture\{[^}]*min-height:282px/);
 assert.match(css,/@media\(max-height:639px\)\{\s*#picture,[^{]*\{[^}]*min-height:192px/);

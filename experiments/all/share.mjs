@@ -60,7 +60,7 @@ const OUT = {
   'ant-promotion': 'experiments/ant-promotion/share.jpg', kitchen: 'experiments/kitchen/share.jpg',
   cinderhill: 'experiments/cinderhill/share.jpg', exile: 'experiments/exile/share.jpg',
   haul: 'workers/crumbwar/public/haul/share.jpg', crumbwar: 'workers/crumbwar/public/crumbwar/share.jpg',
-  defence: 'experiments/defence/share.jpg', intern: 'experiments/intern/share.jpg',
+  defence: 'experiments/defence/share.jpg', fox: 'experiments/fox/share.jpg',
   small: 'experiments/small/share.jpg', root: 'experiments/all/share.jpg',
 };
 
@@ -102,10 +102,11 @@ const ROOT = {
     return `<style>${CSS}
     .strips { position: absolute; inset: 0; display: flex; }
     .strip { height: 630px; background-size: cover; background-position: center; border-right: 3px solid var(--ink); }
+    .strip.fox { background-position: 36% center; }
     .band { position: absolute; left: 0; right: 0; bottom: 0; height: 250px; background: linear-gradient(#0b0d1400, #0b0d14f2 34%); padding: 0 56px 32px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
     .band .addr { position: absolute; right: 56px; bottom: 40px; }
     p { font-size: 30px; line-height: 1.2; }
-  </style><div class="strips">${ORDER.map((s, i) => `<div class="strip" style="width:${widths[i]}px;background-image:url(${still(s)})"></div>`).join('')}</div>
+  </style><div class="strips">${ORDER.map((s, i) => `<div class="strip ${s}" style="width:${widths[i]}px;background-image:url(${still(s)})"></div>`).join('')}</div>
   <div class="band">${BRAND}<p>${TAG}</p><div class="addr">${SITE}</div></div>`;
   },
   // C: the root page itself, simplified: a heading over a row of five game cards with names.
@@ -149,7 +150,7 @@ async function shoot(html, file) {
   }
   console.log(file, statSync(join(REPO, file)).size);
 }
-for (const slug of ['ant-promotion', 'kitchen', 'haul', 'cinderhill', 'exile', 'crumbwar', 'defence', 'intern']) if (pick(slug)) await shoot(game(slug), OUT[slug]);
+for (const slug of ['ant-promotion', 'kitchen', 'haul', 'cinderhill', 'exile', 'crumbwar', 'defence', 'fox']) if (pick(slug)) await shoot(game(slug), OUT[slug]);
 if (pick('small')) await shoot(small(), OUT.small);
 if (pick('root')) {
   for (const [k, make] of Object.entries(ROOT)) await shoot(make(), `docs/share-variants/root-${k}.jpg`);

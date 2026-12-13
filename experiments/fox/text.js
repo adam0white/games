@@ -1442,6 +1442,7 @@ export const words = {
   title: 'The Fox Ate the Moon',
   titleLead: 'The Fox Ate',
   titleLast: 'the Moon',
+  workshop: 'The old workshop is closed. This is the theatre it became.',
   place: 'Follow Nan’s hand.',
   build: (v) => 'v' + v,
   begin: 'Tell the moon tale',

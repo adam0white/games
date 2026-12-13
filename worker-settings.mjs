@@ -149,6 +149,13 @@ export const pageMoved = {
   'boat': '/',
   'breath': '/',
   'matchmaker': '/',
+  // The Fox replaced Intern and its five trials on 2026-12-13 (archive/README.md).
+  'intern': '/fox/',
+  'intern-lamp': '/fox/',
+  'intern-water': '/fox/',
+  'intern-shadow': '/fox/',
+  'fox-moon': '/fox/',
+  'fox-late': '/fox/',
 };
 // Which requests run src/worker.mjs before the static assets. Until 2026-12-09 (launch-scale, 2026-11-30) only the
 // addresses the Worker answers itself did; files were served by the assets alone, at no Worker invocation
