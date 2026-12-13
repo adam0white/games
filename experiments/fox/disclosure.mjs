@@ -2,7 +2,7 @@
 // Only the first four stage names are expected in this walk. Also forbid the rest.
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
-import {page as reload,watch} from './harness.mjs';
+import {page as reload,watch,watchPress} from './harness.mjs';
 import {key} from './storage.js';
 import {observeLoad,readPage} from './attention.mjs';
 import {schedule} from './schedule.mjs';
@@ -28,7 +28,7 @@ const guards = [
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
   // Only the columns and operators in the required receipt are allowed before flow.
-  if(met.includes('result'))all=all.replace(/^(?:(?:\d+ grade × )?\d+ listeners × \d+ props = \d+ echoes|×)$/gm,'echoes');
+  if(met.includes('result'))all=all.replace(/^(?:\d+ grade × \d+ listeners(?: × \d+(?:\.5)? props)? = \d+ echoes(?: · Step [1-5] of 5 · (?:\d+ for the next step|Top step!))?|×)$/gm,'echoes');
   all=all.replaceAll('A watchman joins after your first tour.','');
   if(reached>=2)all=all.replaceAll(W.partGoal[1],'');
   if (met.includes('forecast')) all=all.replaceAll(W.newBird,'');
@@ -199,7 +199,7 @@ export async function disclosure(minutes=120, fast=false) {
       assert.ok(+d.echo>echoes.length);
       while(echoes.length+1<+d.echo) echoes.push({n:echoes.length+1,when:now,seen:'same payment'});
       const n=+d.echo, next=gifts.findIndex(x=>x>=n);
-      echoes.push({n,when:now,seen:'face + answering knock',gain:gifts[next]===n?W.gifts[next]:W.gifts[next]+' in '+(gifts[next]-n)});
+      echoes.push({n,when:now,seen:'credited',gain:gifts[next]===n?W.gifts[next]:W.gifts[next]+' in '+(gifts[next]-n)});
     }
     if(!get('progress').hidden && !met.includes('copy')) fault('early strip',page.parts);
     if(t%3600===0 && [1,5,12,30].includes(t/3600)) {
@@ -214,7 +214,9 @@ export async function disclosure(minutes=120, fast=false) {
     t++;
   });
   let result;
-  try { result=await newcomer(false,12,fast?strong:undefined,fast,minutes); } finally { watch(null); }
+  // A bot can preview, buy and close the shop between consecutive frames.
+  watchPress(get=>lessons.shop(t,get));
+  try { result=await newcomer(false,12,fast?strong:undefined,fast,minutes); } finally { watch(null);watchPress(null); }
   if(minutes>=16)lessons.verify();
   console.table(starts.slice(0,12));
   if(!fast) console.table(baseline.slice(0,minutes).map(([n,w],i)=>({minute:i+1,before:n+'/'+w,now:maxima[i].elements+'/'+maxima[i].words})));

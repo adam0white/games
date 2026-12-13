@@ -1,13 +1,34 @@
 // Measure first appearances on the live page, independent of save flags.
-// One skill includes its instrument and its immediately related readings.
-// Count content terms, excluding proper names, numbers and ordinary verbs.
+// Tally every visible word and reading independently of the lesson list.
 import assert from 'node:assert/strict';
 import {words as W} from './text.js';
+import {readPage} from './attention.mjs';
+
+// readPage includes visible dynamic descendants, controls and canvas text.
+// Also count generated labels and non-text instruments once per group.
+export function rendered(get,labels,page=readPage(get,labels)){
+  const ink=[];
+  if(!get('settings').hidden)ink.push(get('settings').getAttribute('aria-label'));
+  if(!get('wallet').hidden)for(const b of get('wallet').children)
+    if(!b.hidden && b.dataset.word)ink.push(b.dataset.word);
+  const visible=id=>!get('card').hidden && !get(id).hidden;
+  const meters=visible('scores')?get('scores').children.filter(el=>el.getAttribute('role')==='meter'):[];
+  const stairs=visible('payout') && get('payout').children.some(el=>el.children[0]?.className==='steps');
+  const pictures=meters.length+Number(stairs)+Number(visible('echoLights'))+Number(labels.includes(W.axes[1]));
+  return {words:page.words+ink.reduce((n,s)=>n+(s?.match(/[\p{Letter}\d]+/gu)?.length??0),0),
+    elements:page.n+pictures, text:[...page.parts,...ink].filter(Boolean).join(' ')};
+}
 
 export function schedule(){
   const rows=Array.from({length:16},(_,minute)=>({minute,lessons:[],terms:[],aims:new Set(),targets:new Set(),guests:[]}));
   const seen=new Set(),met=new Set();
   const people=[...W.guests,...W.moreGuests];
+  function shop(t,get){
+    const row=rows[Math.floor(t/3600)];
+    if(!row || get('pocket').hidden || get('card').hidden || get('lightWick').hidden || seen.has('first prop'))return;
+    assert.match([get('lightWick').textContent,get('quoteProp').textContent].join(' '),/Light/);
+    seen.add('first prop');row.lessons.push('first prop');row.terms.push('Light');
+  }
   function observe(t,get,labels,page){
     const m=Math.floor(t/3600), row=rows[m];
     if(!row)return;
@@ -17,22 +38,26 @@ export function schedule(){
       if(!test || seen.has(name))return;
       seen.add(name);row.lessons.push(name);row.terms.push(...terms);
     };
-    const result=!get('card').hidden;
-    const house=!get('house').hidden && !get('landing').hidden;
+    const result=!get('card').hidden && (get('pocket').hidden || !get('pocket').dataset.item);
+    const house=!get('house').hidden && !get('landing').hidden && get('theatre').dataset.house==='stage' && !get('returnChart').open;
+    if(result || house){
+      const load=rendered(get,labels,page);
+      const peak=row[result?'result':'theatre']??={words:0,elements:0};
+      for(const key of ['words','elements'])peak[key]=Math.max(peak[key],load[key]);
+      if(!seen.has('teach Nell') && !text('teachHint') && text('joined')!==W.meetNell)
+        assert.doesNotMatch(load.text,/\bNell\b/);
+    }
     const stage=playing && d.job==='moon';
     const show=stage && d.mode==='production';
     const payout=text('payout') || (result && get('payout').getAttribute('aria-label')) || '';
     on(stage,'Nan’s hand','ring','knock');
     on(result && payout,'scored echoes','echo');
     on(stage && text('line')===W.draught,'wind','draught');
-    on(labels.includes(W.axes[1]),'hand graph','steady','let go');
-    // Listeners and echoes now appear in the same first receipt. Check
-    // the unit on that instrument instead of counting it as a later lesson.
-    if(result && payout.includes('listeners')){
-      assert.ok(seen.has('scored echoes') && payout.includes('echoes'));
-      seen.add('listener receipt');
-    }
-    on(result && !get('pocket').hidden && page.buttons.includes('lightWick'),'first prop','Light');
+    on(labels.includes(W.axes[1]),'hand graph','steadiness');
+    const equation=result && page.parts.includes('Listeners');
+    if(equation)assert.ok(page.parts.includes('Grade') && page.parts.includes('Echoes'));
+    on(equation,'listener receipt','grade','listeners');
+    shop(t,get);
     on(page.buttons.includes('hangCloth') || page.buttons.includes('cloth'),'prop choice','Screen','Seats');
     on(result && text('teachHint') || d.scene==='replay','teach Nell','copy');
     on(house && page.buttons.includes('troupe'),'theatre','part');
@@ -50,7 +75,7 @@ export function schedule(){
     on(playing && d.job==='bite','catch','bite');
     on(page.buttons.includes('planOrder'),'standing orders','order');
     on(playing && d.job==='lamp','lamp','lamp');
-    if(result && text('joined')){
+    if(result && text('joined') && text('joined')!==W.meetNell){
       const line=text('joined');
       const guest=people.find(name=>line===W.joined([name]) || line===W.lessonFan(name));
       assert.ok(guest,'one named listener at a time: '+line);
@@ -85,8 +110,14 @@ export function schedule(){
     for(const label of labels)if(/^First knock in/.test(label))assert.ok(+label.match(/\d+/)[0]<=10,label);
   }
   function verify(){
-    console.table(rows.map(({minute,lessons,terms,aims,guests})=>({minute,lessons:lessons.join(', '),terms:terms.join(', '),aim:[...aims].join('/'),joined:guests.join(', ')})));
+    const count=p=>p?p.words+'/'+p.elements:'—';
+    console.table(rows.map(({minute,lessons,terms,aims,guests,result,theatre})=>({minute,lessons:lessons.join(', '),terms:terms.join(', '),aim:[...aims].join('/'),joined:guests.join(', '),result:count(result),theatre:count(theatre)})));
+    assert.ok(rows.some(r=>r.theatre?.words && r.theatre.elements));
+    assert.ok(rows.some(r=>r.result?.words && r.result.elements));
+    assert.deepEqual(rows[0].result,{words:12,elements:6});
     for(const r of rows){
+      if(r.result)assert.ok(r.result.words<=45 && r.result.elements<=25,JSON.stringify(r));
+      if(r.theatre)assert.ok(r.theatre.words<=41 && r.theatre.elements<=27,JSON.stringify(r));
       assert.ok(r.lessons.length<=3 && r.terms.length<=4,JSON.stringify(r));
       assert.ok(r.aims.size,'no target at minute '+r.minute);
       assert.ok(r.lessons.length || r.targets.size>1,'only one unchanged target at minute '+r.minute);
@@ -94,5 +125,5 @@ export function schedule(){
     assert.ok(met.has('Kitten Boots'),'the first named listener never appeared');
     for(const id of ['Nan’s hand','scored echoes','wind','hand graph','listener receipt','first prop','prop choice','teach Nell','theatre','ring show','live pay','gust meter','stop choice','first bow','bird flight'])assert.ok(seen.has(id),id);
   }
-  return {observe,verify};
+  return {observe,verify,shop};
 }

@@ -287,6 +287,10 @@
       "Bird"
     ],
     "kind": [
+      "“She ate it!”",
+      "“It knocked back!”",
+      "“The moon fell left of the ring!”",
+      "“The moon fell right of the ring!”",
       "A good telling",
       "Lesson complete",
       "Keep practising",
@@ -298,29 +302,31 @@
       "# of # · Best #"
     ],
     "payout@": [
+      "+# echoes",
+      "# grade × # listeners = # echoes · Step # of # · # for the next step",
+      "# grade × # listeners = # echoes · Step # of # · Top step!",
+      "# grade × # listeners = # echoes",
       "# grade × # listeners × # props = # echoes",
       "# × # listeners + # for play + # from # prop levels + # streak = # echoes",
       "# × # listeners + # for play + # from # prop levels = # echoes"
     ],
     "b": [
-      "▰▰▰▰▱",
-      "#",
-      "▰▰▰▱▱"
+      "#"
     ],
     "small": [
       "Grade",
       "Listeners",
       "Props",
-      "Echoes",
-      "Grade steps start at # · # · # · # · #"
+      "Echoes"
     ],
     "i": [
       "×",
       "="
     ],
     "resultGoal": [
-      "# tellings to teach Nell",
-      "# telling to teach Nell",
+      "Keep your line near the middle.",
+      "Two more tellings and someone wants to learn.",
+      "One more telling and someone wants to learn.",
       "# echoes to your first bow",
       "#K echoes to travel",
       "Bow ready"
@@ -358,6 +364,7 @@
       "Echoes #K · # a second"
     ],
     "joined": [
+      "Nell asks, “Can I try?”",
       "Kitten Boots joined",
       "Tansy claps!",
       "Old Moss claps!",
@@ -371,7 +378,7 @@
       "Steadiness",
       "Time",
       "Knock #",
-      "Steady",
+      "Your line",
       "Gusts",
       "Let go on green",
       "# listeners"
@@ -407,6 +414,7 @@
       "Light · Buy max · # levels # echoes"
     ],
     "shopNote": [
+      "First prop! Next telling pays +#%",
       "Next telling pays +#%"
     ],
     "hangCloth": [
@@ -437,6 +445,7 @@
       "Seats · Buy max · # levels # echoes"
     ],
     "payout": [
+      "+# echo",
       "+# echoes",
       "No echoes.",
       "+# stars",
@@ -466,6 +475,8 @@
       "Story links"
     ],
     "span": [
+      "# for the next step",
+      "Top step!",
       "Peck timing",
       "Landing",
       "Steady hand",

@@ -101,26 +101,34 @@ assert.deepEqual(W.coins,keys.slice(0,6).map(k=>canonical[k]));
 assert.deepEqual(W.shortCoins,W.coins);
 for(const key of keys)if(W.tradeKeys[key])assert.equal(W.tradeKeys[key],canonical[key]);
 assert.deepEqual(coinFor('Light · 5 echoes · next telling pays +50%'),[0,8,11]);
-assert.deepEqual([.2,.5,1,12.3,1943,52000,1420000].map(W.rateLabel),
-  ['1 every 5 s','1 every 2 s','1 a second','12.3 a second','1,943 a second','52K a second','1.4M a second']);
+assert.deepEqual([.01,.2,.5,1,9.94,10,12.3,12.5,1943,52000,1420000].map(W.rateLabel),
+  ['1 every 100 s','0.2 a second','0.5 a second','1.0 a second','9.9 a second','10 a second',
+    '12 a second','13 a second','1,943 a second','52K a second','1,420K a second']);
+assert.deepEqual(W.ratePair(.40005,.44406),['1 every 2.5 s','1 every 2.3 s']);
+assert.deepEqual([1,6.84,11.62].map(W.echoRate),['1.0 echo a second','6.8 echoes a second','12 echoes a second']);
 assert.deepEqual(gradeSteps,[1,12,40,65,80]);
 const base={...create(12),kitchen:true};
 const pay=[6,12,40,44,78,97].map((score,i)=>{
   const s=structuredClone(base), row=new Element(), before=s.echoes;
   const quote=telling(s,score/100);
-  receipt(row,quote,!i,()=>new Element());
+  receipt(row,quote,true,()=>new Element());
   const cols=row.children.filter(c=>c.dataset.factor);
+  assert.deepEqual(cols.map(c=>c.dataset.factor),['grade','listeners','echoes']);
   let product=1;
   for(const col of cols){
     const [amount,label]=col.children, key=col.dataset.factor;
     assert.equal(label.textContent,canonical[key]);
-    const n=key==='grade'?amount.textContent.split('▰').length-1:Number(amount.textContent);
+    const n=Number(amount.textContent);
     if(key!=='grade')assert.equal(amount.style['--coin'],coinImage(key));
-    else assert.match(amount.textContent,/^[▰▱]{5}$/);
+    else assert.equal(n,2*quote.skill);
     if(key==='echoes')assert.equal(n,product);
     else {assert.ok(n>1);product*=n;}
   }
-  assert.equal(row.children.some(el=>el.textContent.includes('1 · 12 · 40 · 65 · 80')),!i);
+  const [stairs,label]=row.children.at(-1).children;
+  assert.equal(stairs.children.length,5);
+  assert.deepEqual(stairs.children.map(c=>c.dataset.lit==='yes'),gradeSteps.map((_,j)=>j+1===quote.skill));
+  assert.equal(label.textContent,quote.skill===5?'Top step!':gradeSteps[quote.skill]+' for the next step');
+  assert.doesNotMatch(row.getAttribute('aria-label'),/props|1 · 12 · 40 · 65 · 80/i);
   assert.equal(s.echoes-before,product);
   return product;
 });

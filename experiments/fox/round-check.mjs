@@ -163,6 +163,7 @@ assert.equal(store.get('nextProp').dataset.cost,'206');
 store.click('wicks');
 assert.match(store.get('lightWick').textContent,/short/);
 assert.match(store.get('helperLabel').textContent,/^Nell · echoes$/);
+assert.equal(store.get('helperGain').textContent,'1 every 2.5 s → 1 every 2.3 s');
 const [beforeLight,afterLight]=store.get('helperGain').textContent.split(' → ').map(label=>label.startsWith('1 every ')?1/parseFloat(label.slice(8)):parseFloat(label));
 assert.ok(afterLight>beforeLight);
 const short=store.state().run.company;

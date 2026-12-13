@@ -1,3 +1,68 @@
+# The Fox Ate the Moon · 0.22.0 · 2026-12-12
+
+## What Adam will judge
+
+The opening should let a player feel each echo, understand why a better telling pays more and meet Nell before the game asks them to teach her. Adam accepts that by playing. The six requests in the 0.22 brief and the 40-point left miss in the 0.21 browser report set the acceptance cases. One GPT-6 builder changed the page. Two GPT-6 readers examined the schedule and visual risks without writing code. The coordinator owns browser checks, Git, release and the live result.
+
+## Decisions
+
+1. Keep the first card to the tale, score, echoes and Tell it again. The global Settings control stays available. Hide the balance, coach, shop, extra navigation, score parts, best and goal on this card. A failed picture pays nothing. Never invent a light for it.
+2. Pay once, in full, at the end of the telling. Light one mark and sound a note every six simulation ticks for the first award. Give the last note a longer decay. Keep the answering knocks. Suppress the simultaneous arrival sounds for internal milestones. Reduced motion keeps the count and omits the bounce. The player can leave immediately. Loading the result shows the full award. Reopening the result never awards it again.
+3. Telling two adds the graph and its one-time instruction. Keep the graph afterwards. Show a different personal best when one exists. From the second telling on, show Steady and Let go only below 60. Give each its own filled track, including an empty track at zero, and report the value to assistive technology.
+4. Save the listener introduction for the first paid telling from number three onward with a new listener already in the paying audience. Paint the paying audience and name one arrival. The first two cards keep their totals even though the simulation has started growing the audience. The new receipt shows Grade × Listeners. Light the current step on five rising bars once. Print only the next threshold or “Top step!” and give screen readers the position out of five. One step contributes two echoes per listener. The moon and fox supply this base value.
+5. Keep the first Light available through the balance on card three and offer it directly on four. Leave a preview open through purchase so the player can read the gain. Celebrate the first purchase. Freeze the paid receipt. The next paid telling adds Props at ×1.5 for one level, then another 0.5 per level. Keep the internal factors and prices. Show the player's next goal before Nell arrives. Introduce her on telling five. If a late listener arrives then, use the teaching hint for her entrance. Hide helper previews before the handoff.
+6. Keep the setting choices. Use opaque cream with dark plum letters for unselected options and deep green with cream letters and a tick for the selection. The CSS colour pairs give 10.87∶1 and 9.03∶1. Leave the 4.5∶1 check in place. Keep illustrations in their sheet cells and the replay inside its own frame. The supplied `shots/s21/venue-320.png` shows the intended placement. The absolute positioning on the general canvas rule also applied to dynamically created venue art.
+7. Show one decimal below 10 echoes a second and whole numbers from 10. Keep at least two significant digits in compact counts where practical, e.g. 1,420K. Use the existing “1 every N s” for a positive trickle that would round to zero. Also use this interval when two different rates below one round to the same shop quote. The Light regression in `round-check.mjs` reads “1 every 2.5 s → 1 every 2.3 s” for 0.40005 → 0.44406. Keep the timing inspector's precision.
+8. Keep `fox:run:v1`, the kit's existing settings, score thresholds, balance rules, prices, recording format and events. Read 0.21.0 saves. The title and lab start take 0.22.0 from `sim.js`. No new assets, dependencies or network calls.
+
+## Six actual tellings
+
+`node opening-check.mjs` uses the ordinary 1222×883 and strong 414×774 pointer profiles, seed 12. Both inspect the balance on three, buy one Light, decline further offers and press Tell it again on five to get a sixth actual telling. The long walks accept Nell's invitation instead. The exact card strings are independent expectations in that test. The measurement includes the surrounding stage. W/E means displayed words / elements.
+
+| Telling | New on this route | Ordinary score / echoes | W/E | Strong score / echoes | W/E |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Individual echoes | 70 / 16 | 12/6 | 89 / 20 | 12/6 |
+| 2 | Steadiness and personal best | 68 / 24 | 26/11 | 88 / 30 | 26/11 |
+| 3 | Kitten Boots, receipt and step picture | 67 / 32 | 40/21 | 88 / 40 | 37/21 |
+| 4 | Props on the new receipt | 66 / 72 | 33/21 | 89 / 90 | 31/21 |
+| 5 | Nell asks to try. Screen is also available beside the card. | 66 / 96 | 44/24 | 88 / 120 | 44/24 |
+| 6 | Repeat without another introduction | 66 / 96 | 39/23 | 89 / 120 | 37/23 |
+
+The same test reproduces the 40-point left miss, leaves during the count and reloads the saved award of 12 on a 320×568 page. It injects the old early Nell goal and checks that both the card text and count change. `revision-check.mjs` independently counts the drawn windows and reads the meters. `glossary-check.mjs` checks the lit step, factors and wallet. `legibility-check.mjs` rejects a transparent setting and a misplaced canvas.
+
+## Measured disclosure schedule
+
+Run `node disclosure.mjs 16` and `node disclosure.mjs 16 --fast`. Minutes start at zero and count 3,600 active frames each. Each cell reports peak words / peak elements for that minute. The two peaks may occur on different frames. A dash means the surface did not appear. The theatre column measures the main stage with the rooms closed. The result column includes the card, controls, offers, announcements, graph and remaining stage. It excludes a separately opened shop. The lesson list records first shop access even if purchase and close occur between frames.
+
+`schedule.mjs` counts words including numerals, dynamic labels, canvas text and generated Settings and balance labels. Count one element per text run, control or drawn reading. Count the echo lights, step picture, graph and each meter as instruments. The opening count and six-card runs are pinned. The two 16-minute walks check the measured maxima of 45/25 on results and 41/27 at the theatre, alongside the existing lesson and vocabulary checks. These measurements use the Node page harness. They do not establish pixel visibility, comprehension or enjoyment.
+
+| Minute | Ordinary first appearances | Result | Theatre | Strong first appearances | Result | Theatre |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | Nan, echoes, wind | 12/6 | — | Nan, echoes, wind | 12/6 | — |
+| 1 | Graph, Kitten Boots, receipt, Light | 40/21 | — | Graph, Kitten Boots, receipt, Light | 37/21 | — |
+| 2 | Prop choice, Nell | 44/24 | — | Prop choice, Nell, rings | 44/24 | 30/16 |
+| 3 | Rings | — | 30/16 | Live pay, faster rings, Parts, Tansy | 33/11 | 32/18 |
+| 4 | — | — | — | Gust meter, Old Moss | 45/25 | 33/22 |
+| 5 | Live pay, Parts, Tansy | 37/15 | 31/18 | Bow, bird, Lark | 27/10 | 36/25 |
+| 6 | Gust meter | 40/16 | 31/18 | — | 15/8 | — |
+| 7 | — | — | — | Trick, Nell buys Light, Patch | 30/19 | 36/25 |
+| 8 | Bow, bird, Old Moss | 36/11 | 36/23 | Stop choice | — | 37/25 |
+| 9 | — | 15/8 | — | Finch | 28/13 | 36/25 |
+| 10 | Lark | 32/23 | — | Rose | 28/13 | 34/25 |
+| 11 | Stop choice | — | 34/22 | — | — | 34/25 |
+| 12 | Patch | 30/12 | — | Tour, watchman, catch, Pipkin | 28/13 | 40/27 |
+| 13 | Trick, Nell buys Light | 30/12 | 35/23 | — | — | — |
+| 14 | — | — | 34/23 | Bee | 34/20 | 41/26 |
+| 15 | Finch | 37/20 | 34/25 | Oak | 39/24 | 36/26 |
+
+## Verification for 0.22.0
+
+On Node 26.12.0, `node check.mjs` and `node bots.mjs` both exited 0. The checks covered 26 rule cases, contracts, the two six-card runs, page, sound and career regressions. Both 120-minute walks passed, including 44,883 ordinary and 11,847 strong closed theatre frames across five viewport sizes. The still, repeated-gesture and primary-button bots failed to pass the opening. A prior bot run stopped at the Screen purchase. I could not reproduce that failure on the current phone or desktop route. Both isolated replays and the full rerun passed. The original cause remains unresolved. The full bot process started before the final wording adjustment to the tied Light quote. The final check process covered that wording and both long walks.
+
+No pace row moved. The before and after output of `node pace.mjs --check` matched for all twelve policies, including the 339 prop contexts and 3,414 seconds for Nell alone to the first bow. The command's Old column still refers to the historical control.
+
+`node --check shots.mjs` and its embedded Node checkpoint generator passed. The five opening cards, a low-score card with meters, the Light preview entry and all 13 review checkpoints loaded. The browser walk now checks the visible meter tracks and every visible sheet canvas against its owning element across the existing six viewport sizes. The coordinator must run the browser walk and listen on a device. No browser, GPU, live lab event or deployment was verified here.
+
 # The Fox Ate the Moon · 0.21.0 · 2026-12-12
 
 ## Glossary agreed for this build
