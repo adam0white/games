@@ -200,7 +200,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       return tap('trick');
     }
     if(run.page!=='stage')return tap('moon');
-    if(c.encores && !c.auto.wicks && c.stars>=2 && c.bands.some(Boolean))return tap('propBuyer');
+    if(c.encores && !c.auto.wicks && c.stars>=4 && c.bands.some(Boolean))return tap('propBuyer');
     if(ready('open') && !run.unlocked.includes('opening') && get('climb').dataset.to==='open'){
       tap('open');times.opening=t;return;
     }
@@ -518,7 +518,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   }
   if (guided && [ordinary,strong].includes(profile)) console.log(profile===strong?'Strong':'Newcomer','purchases through minute',Math.min(30,duration),sales.join(', '),market);
   if (profile===critic) console.log('First visible controls',visibleFeatures.map(([t,id])=>clock(t)+' '+id).join(', '));
-  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market,features,visibleFeatures,demos };
+  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market,features,visibleFeatures,demos,save:p.store.get(p.key) };
 }
 export async function openingRuns() {
   const rows = [];
@@ -556,7 +556,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.29.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.30.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

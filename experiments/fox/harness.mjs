@@ -306,8 +306,10 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     }
     press(id);
   }
-  function place(i=0){
+  function place(i){
     goPage('school');
+    i??=get('pupils').children.findIndex(r=>!r.children[2].disabled);
+    assert.ok(i>=0,'No useful placement');
     const b=get('pupils').children[i].children[2];
     assert.ok(!b.disabled);b.click();idle();
   }

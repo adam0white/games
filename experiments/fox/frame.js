@@ -1,5 +1,4 @@
-import {earningFactor,scriptQuality,resetQuote,rate,awayLimit,listeners,bestSections} from './sim.js';
-import {credited} from './take.js';
+import {earningFactor,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
 import {portrait} from './auditorium.js';
 import {coinImage} from './icons.js';
 import {words as W} from './text.js';
@@ -25,7 +24,7 @@ export function income(v){
 }
 export function balances(v,h){
   const results=v.jobs.reduce((a,j)=>a+j.rehearsal.record,0);
-  const paying=h.unlocked.includes('counter');
+  const paying=h.metListeners>=3 || h.unlocked.includes('copy') && h.watchers>=3;
   return [Math.floor(v.echoes),paying?listeners(v):null,v.encores?v.applause:null,v.tours?v.bookings:null,
     v.apprentices||null,v.encores?v.stars:null,results||null];
 }
@@ -83,31 +82,40 @@ export function header($,v,h,go){
   }
   if(!el.dataset.bound){el.dataset.bound='1';el.addEventListener('click',e=>go(e.target.closest?.('[data-slot]')?.dataset.slot||'echoes'));}
   const labels=[];
+  el.disabled=!bookReady(h);
   balances(v,h).forEach((n,i)=>{
     const slot=el.children[i];
     const [count,unit,delta]=slot.children;
     slot.dataset.blank=n==null?'yes':'';
-    const flow=!i && h.unlocked.includes('counter')?F.rate(number(v.perSecond)):'';
+    const flow=!i && v.jobs[0].student?F.rate(number(v.perSecond)):'';
     const word=n==null?'':W.glossary[keys[i]].toLowerCase();
     text(count,n==null?'':number(n));
     text(unit,word);
-    text(delta,flow);
+    text(delta,flow);delta.hidden=!flow;
     if(word)labels.push([count.textContent,word,flow].join(' '));
   });
+  // Echoes span two columns. Keep blank places before the last
+  // earned cell, but never create rows for future balances.
+  const end=balances(v,h).findLastIndex(n=>n!=null);
+  for(const [i,slot] of [...el.children].entries())slot.hidden=i>end;
   el.setAttribute('aria-label',labels.join(', ').trim());
 }
 export function rungState(s,v,key,job){
   const f=v.forecasts[key];
   const q=(key==='encore'?f.invited:f.canReset)?resetQuote(s,key,job,false):null;
-  const worth=!!q && q.recommended;
+  // A booking is required for the next class. Classes advance the
+  // company even when the immediate price is a drop in income.
+  const advances=s.job<9 && (key==='school' || key==='tour' && !s.bookings);
+  const worth=!!q && (q.recommended || advances);
   const previous=key==='tour'?2:3;
   const needs=!f.ready?v.completed<previous && !v.solo && !(v.pair && key==='school')?F.finish(W.stageNames[previous-1]):F.gates[key]:
     key==='encore' && v.rebuild?F.rebuild:
     F.threshold(number(Math.ceil(q?f.requirement:f.next.amount)),keys[0]);
   const delay=q?f.peak.seconds:f.next.seconds;
-  const verdict=worth?F.worth:delay>0&&f.ready?F.wait(Math.ceil(delay/60)):F.notYet;
+  const verdict=worth?F.worth:delay>0&&f.ready?F.wait(Math.ceil(delay/60)):q?F.ready:F.notYet;
   return {q,worth,label:verdict+F.dot+F.requires(needs),progress:f.ready?Math.min(1,f.now.amount/f.next.amount):0};
 }
+export const bookReady=h=>h.chapters.length>0 && h.unlocked.includes('copy');
 export function footer($,v,h,limit,active,ladder){
   const route=active?itinerary(v,limit):['stage'];
   const page=route.includes(h.page)?h.page:'stage';
@@ -126,7 +134,7 @@ export function footer($,v,h,limit,active,ladder){
     if(dest)text(el,F.arrow(i?1:-1,F.names[dest]));
   }
   const next=Object.values(ladder);
-  for(const [id,show] of [['curtain',next.length],['stars',v.encores],['library',h.chapters.length]]){
+  for(const [id,show] of [['curtain',next.length],['stars',v.encores],['library',bookReady(h)]]){
     const b=$(id);
     b.hidden=!show;
     if(show)text(b,F.names[id]);
@@ -144,6 +152,7 @@ export function propRow($,v,item,i,q){
   text($('effect'+i),live?W.tileEffect(number(live.from),number(live.to)):F.max);
   const price=$(['wickPrice','clothPrice','seatPrice'][i]);
   const time=v.perSecond?Math.ceil((o.price-v.echoes)/v.perSecond):0;
+  price.dataset.short=F.dot+number(cost);
   text(price,!o.max&&time>0?F.afford(time):number(cost));
   price.classList.toggle('symbol',!!o.max||!time);
   price.style.setProperty('--symbol',coinImage(0));
@@ -154,8 +163,7 @@ export function propRow($,v,item,i,q){
 }
 export function helper(j){
   if(!j.student)return F.waiting(F.helper(j.job-1));
-  const b=j.student.best;
-  return F.example(b?Math.round(100*credited(j.student)/b):0,Math.round(100*b));
+  return F.example(skillPercent(j.student));
 }
 export function partRows(v,limit,rates,current,choose){
   return v.jobs.slice(1).map((j,i)=>{
@@ -170,8 +178,8 @@ export function partRows(v,limit,rates,current,choose){
     b.append(pair(name,locked?need:F.helper(n-1)));
     if(!locked){
       const best=Math.max(0,...j.takes.filter(t=>!t.miss).map(t=>scriptQuality(n,t)));
-      const gain=Math.round(100*(2**Math.max(0,best-(j.student?credited(j.student):0))-1));
-      const state=!j.take?F.due:gain>0?F.visit(gain):F.settled;
+      const gain=visitGain(j);
+      const state=!j.take?F.due:gain>(settled(j)?15:0)?F.visit(gain):F.settled;
       b.append(pair(state,F.best(Math.round(best*100),number(rates[n-1]))));
     }
     return b;
@@ -216,7 +224,7 @@ export function comparison($,j,book){
 }
 export function school($,s,v,rates,change,last){
   text($('schoolName'),F.names.school);
-  text($('spares'),F.spares+F.dot+F.spare(v.unplaced));
+  text($('spares'),v.unplaced ? F.alone(v.unplaced,number(spareRate(s))) : F.placed);
   text($('budget'),F.budget(v.completed,v.apprentices));
   const posts=[...items,...v.jobs.slice(0,v.completed).map(j=>j.id)];
   if($('pupils').children.length!==posts.length){
@@ -229,14 +237,19 @@ export function school($,s,v,rates,change,last){
   posts.forEach((k,i)=>{
     const n=v.places[k]??0;
     const [details,minus,plus]=$('pupils').children[i].children;
-    const add=!!v.unplaced;
-    const m=add?n+1:Math.max(0,n-1);
+    const adding=!!v.unplaced;
+    const m=adding?n+1:Math.max(0,n-1);
+    const after=rate({...s,places:{...s.places,[k]:m}});
+    const empty=i<3 && !s.gear[k] && !s.lasting[k];
+    const canAdd=adding && !empty && after>v.perSecond;
+    const beforeText=number(v.perSecond), afterText=number(after);
+    const effect=beforeText===afterText ? F.delta(number(after-v.perSecond)) : F.change(beforeText,afterText);
     text(details.children[0],F.place(n,i<3?W[k]:W.stageNames[i-3]));
-    text(details.children[1],i<3?F.change(number(v.perSecond),number(rate({...s,places:{...s.places,[k]:m}}))):
-      F.speed(number(1+.28*n),number(1+.28*m)));
-    minus.disabled=!n;plus.disabled=!add;
-    minus.classList.toggle('primary',!primary&&!add&&!!n);plus.classList.toggle('primary',!primary&&add);
-    primary||=add||!!n;
+    text(details.children[1],empty?F.needProp(W[k]):!adding&&!n?F.moveFirst:
+      adding&&!canAdd?F.betterAlone:i<3?effect:F.speed(number(1+.28*n),number(1+.28*m)));
+    minus.disabled=!n;plus.disabled=!canAdd;
+    minus.classList.toggle('primary',!primary&&!adding&&!!n);plus.classList.toggle('primary',!primary&&canAdd);
+    primary||=canAdd||(!adding&&!!n);
     for(const b of [minus,plus])b.setAttribute('aria-label',b.textContent+' '+details.children[0].textContent);
   });
   if($('people').children.length!==v.completed){
@@ -255,7 +268,7 @@ export function manager($,s,change){
   const two=Object.keys(F.rungs).filter(k=>s.auto[k]).length>=2;
   let primary=false;
   const rows=Object.entries(F.rules).map(([k,[name,hint]])=>{
-    const locked=k==='mix'?s.job<8?F.unlockMix:'':k==='bowFirst'?!two?F.unlockOrder:'':s.choices>=3?'':F.lockBest;
+    const locked=k==='mix'?s.job<8?F.unlockMix:'':!two?F.unlockOrder:'';
     const on=k==='bowFirst'?!!s[k]:s[k]!==false;
     const b=button('',()=>change(k,!on),k);
     if(!locked&&!primary){b.classList.add('primary');primary=true;}
@@ -278,15 +291,24 @@ export function ladder($,s,v,rungs,key,job,first){
     if(id===key)ticket.style.order=String(i);
     if(!el.hidden){
       const caption=F.rungs[id]+F.dot+rungs[id].label;
+      el.style.setProperty('--fill',100*rungs[id].progress+'%');
       el.replaceChildren(nodes('strong',caption),nodes('small',F.meaning[id]));
     }
   }
   text($('deal'),F.rungs[key]+F.dot+F.meaning[key]);
   text($('ruling'),rungs[key].label);
   const unit=F.units[key], n={encore:v.applause,tour:v.bookings,school:v.apprentices}[key];
-  const values=[F.leave[key],F.keep,q?'+'+q.gain+' '+unit+F.dot+n+' → '+(n+q.gain):F.notYet];
-  $('terms').replaceChildren(...F.terms.map((name,i)=>pair(name,values[i])));
-  $('rates').replaceChildren(...F.rates.map((name,i)=>pair(name,i===0||q?F.bonus(number([v.perSecond,q?.after,q?.sameProps][i])):'—')));
+  const progress=rungs[key].progress;
+  $('ruling').style.setProperty('--fill',100*progress+'%');
+  $('ruling').dataset.waiting=q?'':'yes';
+  $('terms').hidden=$('rates').hidden=!q;
+  $('terms').replaceChildren();
+  $('rates').replaceChildren();
+  if(q){
+    const values=[F.leave[key],F.keep,'+'+q.gain+' '+unit+F.dot+n+' → '+(n+q.gain)];
+    $('terms').append(...F.terms.map((name,i)=>pair(name,values[i])));
+    $('rates').append(...F.rates.map((name,i)=>pair(name,F.bonus(number([v.perSecond,q.after,q.sameProps][i])))));
+  }
   $('reset').dataset.target=key;
   $('reset').hidden=!q||tour;
   $('reset').disabled=!q||tour;
@@ -308,7 +330,7 @@ export function ladder($,s,v,rungs,key,job,first){
   }
   $('holdHint').hidden=!q || !first;
   text($('holdHint'),F.holdHint);
-  $('planOrder').hidden=!v.auto[key]&&!v.orders[key];
+  $('planOrder').hidden=!q || !v.auto[key]&&!v.orders[key];
   toggle($('planOrder'),!!v.orders[key],v.orders[key]&&v.orders[key].when!=='peak'?F.custom:F.repeat);
   $('close').classList.toggle('primary',!q);
 }

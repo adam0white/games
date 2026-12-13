@@ -535,3 +535,12 @@ export function replay(take, changed, { motor, inherit } = {}) {
     },
   };
 }
+
+// Recreate a full recording from the compact input trace.
+export function rebuild(seed,set,rows,inherit){
+  const {mode,spec,pace}=set;
+  const sim=run({seed,mode,set:spec,pace,crew:helpers(inherit)});
+  for(const [x,y] of rows)sim.step({...position(x,y),down:true});
+  return sim.result().take;
+}
+export { helpers };

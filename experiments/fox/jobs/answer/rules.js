@@ -678,3 +678,14 @@ export function replay(t, changed = t.set.spec, { motor, original = false, inher
     },
   };
 }
+
+// Recreate a full recording from the compact input trace.
+export function rebuild(seed,set,rows){
+  const {mode,spec,pace,air}=set;
+  const sim=run({mode,seed,set:spec,pace,air,used:set.used});
+  for(const row of rows){
+    if(sim.api.view().phase==='reminder')sim.resume();
+    sim.drive(row);
+  }
+  return sim.api.result().take;
+}

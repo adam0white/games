@@ -94,7 +94,7 @@ test('A missing picture never advances the story. Malformed actions change nothi
   assert.deepEqual(s.reveals, []);
 });
 
-test('Best, selected, first and latest takes survive retakes. A .30 gain multiplies everything by 2^.30', () => {
+test('Best, selected and latest takes survive retakes. A .30 gain multiplies everything by 2^.30', () => {
   const s = create(),
     parts = [0.6, 0.6];
   doIt(s, { job: 1, parts, style: [-1] });
@@ -109,9 +109,9 @@ test('Best, selected, first and latest takes survive retakes. A .30 gain multipl
   close(s.jobs[0].last.quality, 0.625);
   for (let i = 0; i < 19; i++) take(s, 1, 0.8);
   const j = s.jobs[0];
-  assert.equal(j.takes.length, 8);
+  assert.equal(j.takes.length, 3);
   assert.equal(j.take.id, 2);
-  assert.equal(j.takes[0].style[0], -1);
+  assert.equal(j.takes.at(-1).id,j.last.id);
   assert.equal(j.best, 0.9);
   close(j.last.quality, 0.8);
   assert.deepEqual(s.reveals, [1]);
@@ -176,7 +176,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.29.0');
+    assert.equal(bulk.version, '0.30.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -246,7 +246,7 @@ test('Apprentices move freely. Stars pay only the difference for a higher band. 
   doIt(s, { trick: 1, band: 1 });
   refuse(s, { trick: 1, band: 1 });
   doIt(s, { trick: 1, band: 3 });
-  assert.equal(s.stars, 10);
+  assert.equal(s.stars, s.completed+19);
   doIt(s, { type: 'lasting', item: 'cloth' });
   doIt(s, { type: 'license', item: 'wicks' });
   doIt(s, { type: 'buyer', item: 'wicks', enabled: false });
@@ -255,7 +255,7 @@ test('Apprentices move freely. Stars pay only the difference for a higher band. 
   assert.ok(view(s).perSecond > start);
   refuse(s, { type: 'place', places: { seats: 3, cloth: 3 } });
   doIt(s, { type: 'place', places: { seats: 5 } });
-  assert.equal(view(s).perSecond, start);
+  assert.ok(view(s).perSecond < start);
   step(s, 2000);
   assert.equal(s.gear.wicks, 0);
   doIt(s, { type: 'buyer', item: 'wicks', enabled: true });
@@ -264,7 +264,7 @@ test('Apprentices move freely. Stars pay only the difference for a higher band. 
   doIt(s, { type: 'encore' });
   assert.deepEqual(
     [s.stars, s.auto.wicks, s.gear.wicks, s.lasting.cloth, s.places.seats],
-    [6, true, 0, 1, 5]
+    [s.completed+11, true, 0, 1, 5]
   );
   doIt(s, { type: 'guest', strength: 0.7 });
   close(view(s).multipliers.guest, 1.07);
@@ -658,6 +658,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.equal(corrupted.state().scene.t, 0);
   console.log('PASS pointer capture, cancellation, look fallback, restart, reload and recovery');
 }
+execFileSync(process.execPath,[fileURLToPath(new URL('./version-check.mjs',import.meta.url))],{stdio:'inherit'});
 await (await import('./house-budget.mjs')).houseBudget(run);
 await (await import('./teaching-check.mjs')).sceneTest();
 await import('./skill-check.mjs');

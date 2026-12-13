@@ -144,6 +144,17 @@ export function rescore(t) {
   unpack(updated);
   return updated;
 }
+// Expand stored hand positions through the same wind and score functions.
+export function expandHand({seed,set,index,pace},hand){
+  const g=scene(set,index,pace,seed);
+  return hand.map((x,k)=>sample(g,k,x/1000));
+}
+export function rebuild(seed,set,rows){
+  const g=scene(set.spec,set.index,set.pace,seed);
+  g.timed=set.timed===true;
+  const path=rows.map(([x],i)=>sample(g,i,x/1000));
+  return pack(record(g,path,set.regripped===true),g,set.spec,set.index);
+}
 export function unpack(t) {
   if (!validate(t) || t.job !== 'moon') throw Error('Bad moon');
   if (

@@ -1,5 +1,5 @@
-// Commit the index last. Readers see the old complete show until every
-// recording in the next one is durable. No path traversal inside rAF.
+// Write one complete book before retiring any legacy files.
+import {compact,unpack} from './traces.js';
 import { readJson, writeJson } from '../kit/save.js';
 export const key = 'fox:run:v1';
 const prefix = 'fox:take:v1:';
@@ -27,9 +27,9 @@ function transform(data, map) {
 }
 
 export function library() {
-  let known = new WeakMap(), previous = [], sequence = 0;
-  const session = globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36);
+  let previous=[];
   function load(data = readJson(key), read = readJson) {
+    if(data?.format){try{return unpack(data);}catch{return null;}}
     if (!data?.files) return data; // Original v1 books are still readable.
     try {
       const files = data.files;
@@ -42,7 +42,7 @@ export function library() {
           const value = read(k);
           if (!value || typeof value !== 'object') throw Error();
           cache.set(k, value);
-          known.set(value, k);
+
         }
         return cache.get(k);
       }
@@ -55,58 +55,19 @@ export function library() {
         const { blocks, path } = state.scene;
         state.scene.path = blocks.flatMap(get).concat(path);
         delete state.scene.blocks;
-        chunks = blocks.map(get);
-        source = state.scene.path;
+
       }
       previous = files;
       delete state.files;
       return state;
     } catch { return null; }
   }
-  let source, chunks = [];
-  function save(state) {
-    const files = new Set(), added = [], cache = new WeakMap();
-    function store(value) {
-      if (!value) return value;
-      let id = cache.get(value) ?? known.get(value);
-      if (!id) {
-        id = prefix + session + '-' + ++sequence;
-        if (!writeJson(id, value)) throw Error();
-        added.push(id);
-      }
-      files.add(id);
-      cache.set(value, id);
-      return id;
-    }
+  function save(state){
     try {
-      const next = transform(state, store);
-      // The Moon hand appends immutable samples. Keep at most 179 of
-      // them in the changing tail. Other jobs supply their own checkpoints.
-      if (next.scene?.path?.length) {
-        const { path, top } = next.scene;
-        if (path !== source) { source = path; chunks = []; }
-        while (chunks.length && (chunks.length * 180 > path.length ||
-            chunks.at(-1)[179] !== path[chunks.length * 180 - 1])) chunks.pop();
-        if (top && state.scene.top.path === path) {
-          next.scene.path = null;
-          next.scene.samePath = true;
-        } else {
-          while (path.length >= 180 * (chunks.length + 1))
-            chunks.push(path.slice(180 * chunks.length, 180 * (chunks.length + 1)));
-          next.scene.blocks = chunks.map(store);
-          next.scene.path = path.slice(180 * chunks.length);
-        }
-      } else { source = null; chunks = []; }
-      next.files = [...files];
-      if (!writeJson(key, next)) throw Error();
-      known = cache;
-      discard(previous.filter(id => !files.has(id)));
-      previous = next.files;
+      if(!writeJson(key,compact(state)))return false;
+      discard(previous);previous=[];
       return true;
-    } catch {
-      discard(added);
-      return false;
-    }
+    }catch{return false;}
   }
   return { load, save };
 }

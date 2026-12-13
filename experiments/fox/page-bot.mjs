@@ -182,7 +182,7 @@ export async function play(w, h, verbose) {
     }
     if(first && ready('encore'))return tap('encore');
     if(!first && !tricked && visible('stars'))return tap('trick');
-    if(!auto && c.stars>=2 && c.bands.some(Boolean)){
+    if(!auto && c.stars>=4 && c.bands.some(Boolean)){
       tap('propBuyer');auto=true;return;
     }
     if(schooled && view(c).unplaced){place();return;}
@@ -196,7 +196,7 @@ export async function play(w, h, verbose) {
       }
     }
     if(auto && !toured && ready('tour'))return tap('tour');
-    if(toured && !order && (c.auto.encore||c.stars>=4)){
+    if(toured && !order && ready('encore') && (c.auto.encore||c.stars>=8)){
       if(!c.auto.encore){
         tap('stars');
         const row=get('wares').children.find(r=>r.children[1].dataset.action==='license-encore');

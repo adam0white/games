@@ -1,3 +1,4 @@
+import {unpack} from './traces.js';
 import {gentler} from './harness.mjs';
 import {words as W} from './text.js';
 // Drive two fresh games by pointer. The sixth telling uses the retry
@@ -47,17 +48,17 @@ async function freshOpening(){
       p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
     }
     checkCard(get);
-    assert.deepEqual(buttons('card'),n<5?[W.again,W.backTitleShort]:[W.again,W.frame.watch(W.helpers[0]),W.backTitleShort]);
+    assert.deepEqual(buttons('card'),n<5?[W.again,W.backTitleShort]:[W.again,W.frame.watch,W.backTitleShort]);
     if(n<5)p.press('go');
   }
   gentler(p);
-  assert.deepEqual(buttons('card'),[W.again,W.frame.watch(W.helpers[0]),W.backTitleShort]);
+  assert.deepEqual(buttons('card'),[W.again,W.frame.watch,W.backTitleShort]);
   assert.equal(p.state().run.rounds,5);
   p.press('retry');
   assert.ok(get('card').hidden);
   assert.equal(p.state().scene.pace,'gentler');
   p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
-  assert.deepEqual(buttons('card'),[W.again,W.frame.watch(W.helpers[0]),W.backTitleShort]);
+  assert.deepEqual(buttons('card'),[W.again,W.frame.watch,W.backTitleShort]);
   p.press('go');
   assert.ok(!get('paper').hidden && !get('unfold').hidden);
   assert.equal(get('what').textContent+' '+get('why').textContent,
@@ -117,16 +118,23 @@ async function play(profile,expected,totals,words){
       assert.equal(get('high').textContent,W.bestRun(Math.max(...expected.slice(0,n))));
       assert.equal(get('scores').children.length,2);
     }
-    assert.equal(get('go').textContent,n<5?W.again:W.frame.watch(W.helpers[0]));
+    assert.equal(get('go').textContent,n<5?W.again:W.frame.watch);
     assert.equal(!get('starterProp').hidden,n>=3);
     const prop=n>=3?get('starterProp').textContent:'';
     if(prop)assert.match(prop,/^Light 0 · 5 echoes\na show pays \d+ → \d+$/);
     assert.doesNotMatch(card().replace(prop,''),/Grade|Listeners|Light|Props|Details/);
-    if(n<5)assert.doesNotMatch(card(),/Nell/);
+    assert.doesNotMatch(card(),/Nell|helper|learn/i);
+    assert.equal(get('verse').hidden,n>3);
+    if(n<=3)assert.equal(get('verse').textContent,W.afterPlay[0][i]);
+    if(n===1){
+      assert.ok(get('library').hidden);
+      assert.ok(get('wallet').children[1].hidden);
+      assert.ok(get('wallet').children[0].children[2].hidden);
+    }
     if(n<6){p.click(n<5?'go':'retry');through(p);}
   }
   if(profile===ordinary){
-    const key='fox:run:v1', older=JSON.parse(resume.get(key));
+    const key='fox:run:v1', older=unpack(JSON.parse(resume.get(key)));
     older.run.company.version='0.22.0';
     resume.set(key,JSON.stringify(older));
   }
@@ -134,6 +142,8 @@ async function play(profile,expected,totals,words){
   through(reloaded);reloaded.frame();
   assert.equal(parseInt(reloaded.get('verdict').textContent),expected[0]);
   assert.equal(reloaded.state().run.company.echoes,totals[0]);
+  assert.ok(reloaded.get('library').hidden && reloaded.get('wallet').disabled);
+  assert.doesNotMatch(reloaded.get('wallet').getAttribute('aria-label'),/a second|listeners/i);
 }
 try{
   await freshOpening();

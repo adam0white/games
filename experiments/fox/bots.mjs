@@ -1,3 +1,4 @@
+import {rungState} from './frame.js';
 import assert from 'node:assert/strict';
 import {runSet} from './sets.js';
 import { learn as teach } from './take.js';
@@ -104,13 +105,14 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       return doIt({type:'buy',item:'wicks'});
     }
     // Equip the first helper before buying other licenses.
-    if (allows('wicks') && s.stars >= 2 && !s.auto.wicks) {
+    if (allows('wicks') && s.stars >= v.licenses.wicks && !s.auto.wicks) {
       mark('auto');
-      return doIt({ type: 'license', item: 'wicks' });
+      return doIt(policy.props ? {type:'props'} : { type: 'license', item: 'wicks' });
     }
     for (const type of ['school', 'tour', 'encore']) {
+      if (policy.worth && !rungState(s,v,type,s.focus).worth) continue;
       if (v.forecasts[type].now.gain < threshold(type)) continue;
-      if (type === 'school' && allows('encore') && !s.orders.encore && !omit && !s.schools) continue;
+      if (type === 'school' && !policy.worth && allows('encore') && !s.orders.encore && !omit && !s.schools) continue;
       if (type === 'tour' && allows('wicks') && !s.auto.wicks) continue;
       if (s.orders[type] || !v.forecasts[type].ready || !v.forecasts[type].now.gain) continue;
       if (type === 'encore' && s.applause) continue;
@@ -120,11 +122,19 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         mark('school');
         firstSchool ??= s.apprentices;
         const n = Math.floor(s.apprentices / 3);
-        doIt({ type: 'place', places: route==='buyer' ? {wicks:s.apprentices} : { wicks: n, cloth: n, seats: s.apprentices - 2 * n } });
+        if(!policy.worth)doIt({ type: 'place', places: route==='buyer' ? {wicks:s.apprentices} : { wicks: n, cloth: n, seats: s.apprentices - 2 * n } });
       }
       return type;
     }
-    if (s.tours && s.completed >= 3) {
+    if(policy.worth && v.unplaced && s.gear.wicks){
+      // The first class tends Light. Later classes split Screen and Seats.
+      const k=firstSchool;
+      const w=Math.min(s.apprentices,k),c=Math.floor((s.apprentices-w)/2);
+      if(w===s.apprentices || gear.every(k=>s.gear[k]))
+        return doIt({type:'place',places:{wicks:w,cloth:c,seats:s.apprentices-w-c}});
+
+    }
+    if (!policy.worth && s.tours && s.completed >= 3) {
       for (const item of ['encore', 'tour', 'cloth', 'seats']) {
         if (!allows(item) || s.auto[item] || s.stars < v.licenses[item]) continue;
         doIt({ type: 'license', item });
@@ -165,13 +175,13 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         const next = s.completed + 1;
         const lesson = route==='teacher' && s.completed>=2 && lessons<3;
         const grind = route==='grinder' && s.completed>=2 && s.bands[0] && s.bands[1];
-        const trick = grind ? 1 : s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
+        const trick = policy.worth ? (s.encores && s.completed && s.completed===s.job && !attempts.has(s.completed) ? s.completed : 0) : grind ? 1 : s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
         const studyTime = kitchen && next===1 ? (policy.scoredOpening ? (q>.9 ? 120 : q<.7 ? 180 : 150) : q>.9 ? 150 : q<.7 ? 210 : 180) : measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
-        const learning = (next!==7||invitations(s)===8) && next <= s.job && (next <= 4 || rotation++ % 3 === 0);
+        const learning = (next!==7||invitations(s)===8) && next <= s.job && (policy.worth || next <= 4 || rotation++ % 3 === 0);
         const list = s.jobs.filter((j) => j.take && j.job !== omit);
         const live = !lesson && !learning && !trick && remaining >= 120 && list.length;
-        const j = live && list[fixed ? 0 : sequence++ % list.length];
+        const j = live && list[policy.newest ? list.length-1 : fixed ? 0 : sequence++ % list.length];
         const attempt = live && shows[j.job];
         const performanceRoute = live && real(j.job);
         const show = performanceRoute && (attempt ? performanceRoute.retry : performanceRoute.shows)[attempt < 9 ? 0 : attempt < 39 ? 1 : 2];
@@ -182,6 +192,10 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         if (live && !show && !(kitchen && !s.encores) && remaining - duration < 120 && remaining <= 300) duration = remaining;
         remaining -= duration;
         const job = learning ? next : trick || j?.job;
+        if(policy.newest && job){
+          const last=next===7 && invitations(s)<8?6:Math.min(next,s.job);
+          assert.equal(job,last,'revisited a previous part');
+        }
         if (job) log[job - 1] += duration / 60;
         const openingRate = live ? liveUnit(s) : 0;
         // Observe purchases between passages, never mint work from a partial show.
@@ -289,6 +303,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         next: f.next.amount,
       };
     }
+    if (policy.untilNight && signed[9]) break;
     if ((omit || policy.stop) && ended) break;
   }
   return { minutes, first, firstSchool, unlock, signed, ended, atWeek, safe, week, lastVisit, s };
@@ -343,6 +358,22 @@ export function playLengths(){
   console.table(rows);
   return rows;
 }
+// Pair identical 65-point hands with manual Worth it now decisions.
+// Both can buy the single props switch. Only the show rotation differs.
+export function newestWalk(){
+  const walk=newest=>run('c',160,0,false,173,false,true,undefined,{
+    scoredOpening:true,schedule:[3,10,.65],route:'stock',worth:true,props:true,newest,untilNight:true});
+  const steady=walk(false), latest=walk(true);
+  const table=[];
+  for(let i=2;i<=9;i++){
+    const minutes=which=>[steady,latest].map(r=>r[which][i]?.minute);
+    const [base,unlock]=minutes('unlock'), [first,signed]=minutes('signed');
+    table.push({part:roster.get(i).meta.id,base,unlock,first,signed});
+    for(const ratio of [unlock/base,signed/first])assert.ok(Math.abs(ratio-1)<=.15,JSON.stringify(table.at(-1)));
+  }
+  console.table(table);
+  return table;
+}
 export function hands(){
   const rows=[];
   for(const [,job] of roster){
@@ -369,6 +400,7 @@ export function hands(){
 async function report() {
   hands();
   if(process.argv.includes('--hands'))return;
+  newestWalk();
   playLengths();
   let errors = 0;
   function row(ok, name, result) {

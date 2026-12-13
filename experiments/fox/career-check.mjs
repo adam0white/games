@@ -92,7 +92,7 @@ try {
   assert.equal(p.get('stage').dataset.scene, 'house');
   const ops = trace(p.frame);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(JSON.parse(p.store.get(p.key)).run.company.version,'0.29.0');
+  assert.equal(p.state().run.company.version,'0.30.0');
   through(p); p.click('begin'); through(p);
   const current = saved(p);
   const migrated=structuredClone(current.run.company);
@@ -103,16 +103,23 @@ try {
   }
   assert.equal(current.run.screen,'house');
   assert.equal(current.scene,null);
+  for(let i=1;i<=3;i++){
+    const book=h=>i===1?h:h.roles[i];
+    const j=migrated.jobs[i-1];
+    assert.deepEqual(j.takes,old.run.company.jobs[i-1].takes);
+    const a=book(current.run).library[j.take.id], b=book(old.run).library[j.take.id];
+    for(const k of ['job','seed','ticks'])assert.equal(a[k],b[k]);
+  }
   assert.ok(migrated.echoes>=old.run.company.echoes);
   assert.equal(migrated.lifetime-old.run.company.lifetime,current.run.change.burst);
   assert.ok(migrated.jobs[0].rehearsal.points>=old.run.company.jobs[0].rehearsal.points);
-  for (const k of ['roles','library','job','mode','assignments']) assert.deepEqual(current.run[k], old.run[k]);
+  for (const k of ['job','mode','assignments']) assert.deepEqual(current.run[k], old.run[k]);
   for (const k of ['completed','job','schools','encores','tours','gear','applause','bookings'])
     assert.deepEqual(migrated[k],old.run.company[k]);
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.29.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.30.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

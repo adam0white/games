@@ -127,7 +127,7 @@ try{
       const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
       for(let t=walker.nextNode();t;t=walker.nextNode()){
         const el=t.parentElement;
-        if(!seen(el)||el.closest('#caption,.spoken,[aria-hidden=true] canvas'))continue;
+        if(!seen(el)||el.closest('style,script,template,#caption,.spoken,[aria-hidden=true] canvas'))continue;
         if(/undefined|NaN|\[object Object\]/.test(t.data))flags.push('missing label '+name(el));
         const range=new Range();
         for(const m of t.data.matchAll(/[\p{L}\p{N}]+(?:[’'][\p{L}\p{N}]+)*/gu)){
@@ -151,7 +151,20 @@ try{
       const slots=[...document.querySelectorAll('#wallet [data-slot]')].map(box);
       const bottom=[...document.querySelectorAll('#bottom button')].map(box);
       if(scope.id==='theatre' && $('#stage').dataset.scene==='house'){
-        if(new Set(slots.map(r=>r[1])).size!==(innerWidth<380?4:3))flags.push('header row count');
+        const last=[...$('#wallet').children].findLastIndex(el=>!el.dataset.blank);
+        if(new Set(slots.filter(r=>r[2]).map(r=>r[1])).size!==Math.ceil((last+2)/(innerWidth<380?2:3)))flags.push('header row count');
+        if(seen($('#landing')) && !seen($('#rigs'))){
+          const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?190:280;
+          if(box(film)[3]<min || box($('#film canvas')??film)[3]<min)flags.push('short picture '+box(film)[3]);
+          if(seen(helper) && (box(helper)[1]<box(film)[1]+box(film)[3] || helper.scrollWidth>helper.clientWidth+1))flags.push('helper line');
+          if(innerHeight<640 && new Set([...document.querySelectorAll('#props button')].filter(seen).map(el=>box(el)[1])).size>1)flags.push('prop rows');
+        }
+        const notices=[...document.querySelectorAll('#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish')].filter(seen);
+        if(notices.length>1)flags.push('stacked notices');
+        for(const el of notices){
+          const r=el.getBoundingClientRect();
+          if(r.bottom>$('#house').getBoundingClientRect().top || r.top<$('#wallet').getBoundingClientRect().bottom)flags.push('notice overlap '+name(el));
+        }
         if($('#bottom .primary,#bottom [aria-current]'))flags.push('selected footer');
         if(seen($('#landing')) && !$('#film canvas'))flags.push('no film');
       }

@@ -70,7 +70,7 @@ export function schedule(){
         }
         const helper=text('liveHelper');
         if(helper){
-          assert.ok(count(helper)<=13 && / tells /.test(helper),helper);
+          assert.ok(count(helper)<=10 && /% of your example · \+.* a second$/.test(helper),helper);
           load.words-=count(helper);load.elements--;
         }
       }
@@ -86,6 +86,12 @@ export function schedule(){
           assert.ok(scoreWords<=14 && count(text('high'))===2);
           load.words-=scoreWords;load.elements-=marks.length+1;
         }
+        // The single story line has its own budget. It is still included
+        // in the total word and element peaks above.
+        if(page.extras.story){
+          assert.ok(page.extras.story<=12 && !get('verse').hidden);
+          load.words-=page.extras.story;load.elements--;
+        }
         const additions=page.extras.teaching+
           (text('advice')===W.rhythmTip?page.extras.lesson:0)+
           (text('kind').includes('’s skill')?3:0)+
@@ -96,8 +102,7 @@ export function schedule(){
         load.words-=additions;
       }
       for(const key of ['words','elements'])peak[key]=Math.max(peak[key],load[key]);
-      if(!seen.has('teach Nell') && text('go')!==W.frame.watch(W.helpers[0]))
-        assert.doesNotMatch(load.text,/\bNell\b/);
+      if(result)assert.doesNotMatch(load.text,/\b(?:Helper|Nell|Pip|Moss|Kit|Fern|Ash|Rue|Bea|Sol)\b/);
     }
     const stage=playing && d.job==='moon';
     const show=stage && d.mode==='production';
@@ -121,7 +126,7 @@ export function schedule(){
     if(page.buttons.includes('seats') && !seen.has('Seats')){
       seen.add('Seats');row.terms.push('Seats');
     }
-    on(result && text('go')===W.frame.watch(W.helpers[0]) || d.scene==='replay','teach Nell','copy');
+    on(result && text('go')===W.frame.watch || d.scene==='replay','watch the copy','copy');
     on(house && page.buttons.includes('playNext'),'theatre','part');
     on(show && text('line')===W.ride,'ring show');
     on(result && d.mode==='production' && text('payout'),'live pay');
@@ -184,7 +189,7 @@ export function schedule(){
       assert.ok(r.lessons.length || r.targets.size>1,'only one unchanged target at minute '+r.minute);
     }
     assert.ok(met.has('Listener Kitten Boots'),'the first named listener never appeared');
-    for(const id of ['Nan’s hand','scored echoes','wind','hand graph','first prop','prop choice','teach Nell','theatre','ring show','live pay','gust meter','stop choice','first bow','bird flight'])assert.ok(seen.has(id),id);
+    for(const id of ['Nan’s hand','scored echoes','wind','hand graph','first prop','prop choice','watch the copy','theatre','ring show','live pay','gust meter','stop choice','first bow','bird flight'])assert.ok(seen.has(id),id);
   }
   return {observe,verify,shop};
 }

@@ -74,7 +74,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const [part,mode]=key.split(' ');
     card(p,part,mode);
 
-    if(key==='bird take')assert.equal(text(p,'go'),W.frame.watch(W.helpers[1]));
+    if(key==='bird take')assert.equal(text(p,'go'),W.frame.watch);
   });
   const save=name=>structuredClone(saves[name].save);
   const post=save('lamp-unlocked').run.company;
@@ -140,7 +140,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const p=await load(save(name));
     p.click(part);through(p);
     p.frames(125);
-    if(part==='lamp')assert.equal(text(p,'caption'),W.moves[3][0]);
+    if(part==='lamp')assert.equal(text(p,'caption'),W.taleMoves[3][0]);
     press(p,'skip');
     assert.equal(p.state().run.mode,'take');
     if(part==='bird')continue;
@@ -188,7 +188,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.equal(text(t,'playNext'),W.frame.show);
     assert.match(t.get('playNext').dataset.detail,/^pays about /);
     assert.equal(text(t,'moonTale'),W.frame.practice);
-    assert.ok(t.get('moonTale').dataset.detail.includes(W.frame.helper(i)));
+    assert.equal(t.get('moonTale').dataset.detail,W.frame.short());
     for(const mode of ['production','take','trick']){
       if(mode==='trick'){t.click('trick');through(t);}
       else press(t,mode==='take'?'moonTale':'playNext');
