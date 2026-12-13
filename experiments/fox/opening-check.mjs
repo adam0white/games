@@ -84,7 +84,7 @@ async function wide(){
   const miss=tree(p.get,'card')[0].label;
   assert.match(miss,/The moon fell left of the ring!.*40 of 100.*10 echoes/);
   assert.equal(p.state().run.company.echoes,10);
-  const saved=new Map(p.store);
+  const saved=new Map(p.leave());
   p.click('go');p.frames(90);
   assert.ok(p.get('card').hidden && !tree(p.get,'theatre').some(el=>el.name==='plot'));
   assert.equal(p.state().run.company.echoes,10);
@@ -107,7 +107,7 @@ async function play(profile,expected,totals,words){
     const {change}=p.state().run;
     assert.equal(change.liveEchoes+change.helperEchoes,totals[i]);
     assert.ok(!get('wallet').hidden && get('house').hidden);
-    if(n===1)resume=new Map(p.store);
+    if(n===1)resume=new Map(p.leave());
     const score=parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
     assert.equal(get('payout').textContent,W.paid(W.exact(totals[i])));

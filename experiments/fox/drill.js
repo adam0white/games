@@ -1,3 +1,4 @@
+import {css,write} from './profile.js';
 import { touchPoint } from './hands.js';
 import { theatre,radius } from './jobs/moon/theatre.js';
 import { words as W } from './text.js';
@@ -21,7 +22,7 @@ export function practiceLoop(get,job,options,clip) {
     get('stopLoop').textContent=W.closeBit;
     get('loopTitle').textContent=W.practising;
     started=false;strokes.length=0;
-    host.style.setProperty('--played','0%');
+    css(host,'--played','0%');
     clip.reset();
     if(job.meta.number===1) {
       const paper=theatre(false);
@@ -38,7 +39,7 @@ export function practiceLoop(get,job,options,clip) {
       if(!started || clip.frame>=300) {
         clip.reset();strokes.length=0;
         get('loopTitle').textContent=W.practising;
-        host.style.setProperty('--played','0%');
+        css(host,'--played','0%');
       }
       held=e.pointerId;host.setPointerCapture(held);touch={};started=true;
       x0=e.clientX;touch.low=e.pointerType==='touch';
@@ -58,8 +59,8 @@ export function practiceLoop(get,job,options,clip) {
       if(clip.frame<300)clip.step();
     } else if(started && (held!==null || strokes.length) && clip.frame<300){
       clip.step(strokes.shift()??point);
-      host.style.setProperty('--played',clip.frame/3+'%');
-      if(clip.frame===300)get('loopTitle').textContent=W.practised;
+      css(host,'--played',clip.frame/3+'%');
+      if(clip.frame===300)write(get('loopTitle'),'textContent',W.practised);
     }
   }
   function draw(){

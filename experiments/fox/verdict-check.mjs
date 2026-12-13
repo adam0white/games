@@ -111,7 +111,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(Math.abs(rate(paid)-q.after)<Math.max(.01,q.after*.015),target+' quoted rate');
     const prices=['wicks','cloth','seats'].map(id=>[company,paid].map(c=>Math.ceil(view(c).shop[id].price)));
     assert.deepEqual(q.prices,prices);
-    const resumed=await page(414,725,new Map(p.store));
+    const resumed=await page(414,725,new Map(p.leave()));
     through(resumed);
     if(target==='school' && resumed.get('stage').dataset.scene==='play')assert.ok(resumed.state().run.teaching);
     else assert.equal(resumed.get('stage').dataset.scene,'house');

@@ -474,8 +474,10 @@ export function create({
     wasDown = !!input.down;
     g.streak = streak;
     g.work = work;
-    const next = g.set.gusts.find((v) => g.t >= v.start && g.t < v.arrive);
-    g.rest = !!next && ['hold', 'ready'].includes(g.phase);
+    g.rest=false;
+    if(g.phase==='hold'||g.phase==='ready')for(const v of g.set.gusts){
+      if(g.t>=v.start && g.t<v.arrive){g.rest=true;break;}
+    }
     g.bank = prod && g.rest && attempts > 0;
     if (g.phase === 'practice' || g.phase === 'score') complete();
   }

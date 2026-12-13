@@ -69,7 +69,7 @@ export async function trainingCheck() {
   assert.equal(p.state().run.company.completed,0);
   assert.equal(p.get('kind').textContent,W.miss('early',0,0));
   assert.ok(!p.get('settings').hidden);
-  const q=await page(414,725,p.store);
+  const q=await page(414,725,p.leave());
   q.click('begin');
   assert.equal(q.get('verdict').textContent,p.get('verdict').textContent);
   q.click('go');q.frame();

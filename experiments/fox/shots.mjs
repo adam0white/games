@@ -4,7 +4,8 @@ import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-let [base,out,file]=process.argv.slice(2);
+const perf=process.argv.includes('--perf');
+let [base,out,file]=process.argv.slice(2).filter(arg=>arg!=='--perf');
 if(!out||!process.env.PLAYWRIGHT)throw Error('Pass URL and output directory, optionally a save. Set PLAYWRIGHT to the module or package path.');
 if(statSync(out,{throwIfNoEntry:false})?.isFile())[out,file]=[file,out];
 const path=resolve(process.env.PLAYWRIGHT);
@@ -23,14 +24,15 @@ const saves=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e'
   console.log(JSON.stringify(rows));
 `],{cwd:fileURLToPath(new URL('.',import.meta.url)),encoding:'utf8',maxBuffer:32e6}));
 if(file)saves.supplied={storage:supplied};
-const browser=process.env.FOX_BROWSER==='firefox'?await firefox.launch():await chromium.launch({executablePath:process.env.CHROMIUM||undefined}),report=[];
+const browser=!perf && process.env.FOX_BROWSER==='firefox'?await firefox.launch():await chromium.launch({executablePath:process.env.CHROMIUM||undefined}),report=[];
 const url=new URL(base);
 if(!url.pathname.endsWith('/')&&!url.pathname.endsWith('.html'))url.pathname+='/';
 if(url.pathname==='/')url.pathname='/fox/';
 url.searchParams.set('labRunSource','agent');
+if(perf){url.searchParams.set('perf','1');url.searchParams.set('look','c');}
 try{
-  const page=await browser.newPage({viewport:{width:414,height:725},hasTouch:true,deviceScaleFactor:1});
-  await page.addInitScript(()=>{
+  const page=await browser.newPage({viewport:{width:414,height:725},hasTouch:true,deviceScaleFactor:perf?2.5:1});
+  if(!perf)await page.addInitScript(()=>{
     // Count ink, including canvas labels that the DOM walk cannot see.
     const context=CanvasRenderingContext2D.prototype;
     globalThis.foxThumbText=new Set();
@@ -101,12 +103,14 @@ try{
     const data=await page.evaluate(()=>{
       const $=s=>document.querySelector(s), flags=[];
       const scope=$('dialog[open]#scene')||$('dialog[open]')||$('#theatre');
-      const seen=el=>el.getClientRects().length && getComputedStyle(el).visibility!=='hidden';
+      const seen=el=>el && !el.closest('style,script,noscript,template,head,[hidden]') &&
+        el.getClientRects().length && getComputedStyle(el).visibility==='visible' &&
+        (!el.checkVisibility || el.checkVisibility({visibilityProperty:true}));
       const box=el=>{
         const r=el.getBoundingClientRect();
         return [r.x,r.y,r.width,r.height];
       };
-      const name=el=>el.id||el.dataset.action||el.textContent.trim().slice(0,35);
+      const name=el=>el.id||el.dataset.action||(el.innerText||el.localName).trim().slice(0,35);
       const buttons=[...scope.querySelectorAll('button')].filter(seen);
       const play=scope.id==='theatre' && $('#stage').dataset.scene==='play';
       const gold=buttons.filter(el=>el.matches('.primary'));
@@ -124,7 +128,11 @@ try{
         if(gold.includes(b) && y>=0 && y+h<=innerHeight && !b.contains(document.elementFromPoint(x+w/2,y+h/2)))
           flags.push('covered '+name(b));
       }
-      const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
+      const walker=document.createTreeWalker(scope,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+        acceptNode:n=>n.nodeType===Node.TEXT_NODE?NodeFilter.FILTER_ACCEPT:
+          n.matches('style,script,template,noscript,[hidden],.spoken,#caption')?
+            NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP
+      });
       for(let t=walker.nextNode();t;t=walker.nextNode()){
         const el=t.parentElement;
         if(!seen(el)||el.closest('style,script,template,#caption,.spoken,[aria-hidden=true] canvas'))continue;
@@ -157,6 +165,15 @@ try{
           const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?190:280;
           if(box(film)[3]<min || box($('#film canvas')??film)[3]<min)flags.push('short picture '+box(film)[3]);
           if(seen(helper) && (box(helper)[1]<box(film)[1]+box(film)[3] || helper.scrollWidth>helper.clientWidth+1))flags.push('helper line');
+          if(innerHeight<640 && seen($('#stock'))){
+            let end=film.getBoundingClientRect().bottom;
+            for(const el of [helper,$('#props'),$('#climb'),$('#actions')].filter(seen)){
+              const r=el.getBoundingClientRect();
+              if(r.top<end-.5 || r.bottom>$('#travel').getBoundingClientRect().top+.5)
+                flags.push('Stage order or overlap '+name(el));
+              end=r.bottom;
+            }
+          }
           if(innerHeight<640 && new Set([...document.querySelectorAll('#props button')].filter(seen).map(el=>box(el)[1])).size>1)flags.push('prop rows');
         }
         const notices=[...document.querySelectorAll('#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish')].filter(seen);
@@ -184,6 +201,70 @@ try{
     url.pathname='/experiments/fox/';await page.goto(url.href);
   }
   await page.waitForSelector('#begin:visible');
+  if(perf){
+    console.log('Desktop headless Chromium, 414×725 DPR 2.5. Comparison only. No phone measurements.');
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    const load=await page.evaluate(()=>{
+      const cut=performance.getEntriesByName('fox:first-frame')[0]?.startTime??performance.now();
+      const files=[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
+        .filter(e=>e.startTime<=cut && /^https?:/.test(e.name));
+      const sum=k=>files.reduce((v,e)=>v+e[k],0);
+      return {requests:files.length,transfer:sum('transferSize'),encoded:sum('encodedBodySize'),
+        decoded:sum('decodedBodySize'),ms:cut,largest:files.sort((a,b)=>b.transferSize-a.transferSize)
+          .slice(0,15).map(e=>[new URL(e.name).pathname,e.transferSize])};
+    });
+    console.log('First frame, Resource Timing',load);
+    await open({[key]:JSON.stringify({...saves['night-unlocked'].save,at:Date.now()})});
+    const screen=()=>page.locator('#house').getAttribute('data-page');
+    async function go(id){
+      for(let i=0;i<4 && await screen()!==id;i++)await press('#following');
+      if(await screen()!==id)throw Error('Cannot reach '+id);
+    }
+    await go('stage');
+    await page.waitForFunction(()=>document.querySelector('#film canvas')?.dataset.look==='c' ||
+      !document.querySelector('#fallback').hidden,null,{timeout:10000}).catch(()=>{});
+    async function sample(name,duration,play){
+      const info=await page.evaluate(()=>{
+        window.foxPerf?.reset();
+        // Also run on the previous release, which lacks phase timers.
+        if(!window.foxPerf){
+          const data=window.foxIntervals=[];
+          let last;
+          requestAnimationFrame(function frame(t){
+            if(data!==window.foxIntervals)return;
+            if(last!=null)data.push(t-last);
+            last=t;requestAnimationFrame(frame);
+          });
+        }
+        const canvas=document.querySelector('#film canvas');
+        return {look:canvas?.dataset.look,tier:canvas?.dataset.tier};
+      });
+      const start=performance.now();
+      if(play)await play();
+      await page.waitForTimeout(Math.max(0,duration-(performance.now()-start)));
+      const rows=await page.evaluate(name=>{
+        if(window.foxPerf)return window.foxPerf.report();
+        const times=window.foxIntervals.sort((a,b)=>a-b);
+        window.foxIntervals=null;
+        const q=x=>times[Math.ceil(times.length*x)-1];
+        return [{screen:name,ms:'interval',n:times.length,p50:q(.5),p95:q(.95),worst:q(1)}];
+      },name);
+      if(!rows.some(r=>r.screen===name && r.ms==='interval' && r.n))throw Error('No frames for '+name);
+      console.log(name,info);console.table(rows);report.push({name,info,rows,load,flags:[]});
+    }
+    await sample('stage',20000,async()=>{
+      for(const prop of ['wicks','cloth','seats']){
+        await page.waitForTimeout(3800);
+        if(await visible('#'+prop+':enabled'))await tap('#'+prop);
+        await dismiss();
+      }
+    });
+    for(const id of ['parts','school','manager','stage']){await go(id);await sample(id,5000);}
+    for(const id of ['curtain','stars','library','settings']){
+      await tap('#'+id);await sample(id,5000);await tap(id==='settings'?'#back':'#close');
+    }
+    if(report.some(r=>r.flags.length))throw Error('Page errors during measurement');
+  }else{
   for(const [width,height] of [[320,568],[414,725]]){
     await page.setViewportSize({width,height});
     await capture(width+'-title');
@@ -260,8 +341,9 @@ try{
     if(!rungs.has('encore')||!rungs.has('tour'))throw Error('Incomplete Curtain at '+width);
     if(visited.size!==4)throw Error('Incomplete screen matrix at '+width);
   }
+  }
 } finally {
   await browser.close();
-  writeFileSync(join(out,'audit.json'),JSON.stringify(report,null,2));
+  writeFileSync(join(out,perf?'perf.json':'audit.json'),JSON.stringify(report,null,2));
 }
 if(!report.length||report.some(row=>row.flags.length))process.exitCode=1;

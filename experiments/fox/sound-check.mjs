@@ -92,7 +92,7 @@ const fx = makeSound(() => enabled,undefined,bytes);
 assert.equal(requests,0);
 fx.start();
 fx.start();
-assert.equal(requests,1);
+assert.equal(requests,0, 'unlock does not read applause');
 room();
 const local = {lang:'en-GB',localService:true};
 const remote = {lang:'en-US',localService:false};
@@ -146,6 +146,7 @@ for (const [weight,count] of [['small',1],['medium',2],['large',4]]) {
   fx.stop(); fx.start();
 }
 await fx.applaud(true);
+assert.equal(requests,1);
 const hands=connected().filter(s=>s.buffer);
 assert.equal(hands.length,26);
 assert.equal(new Set(hands.map(s=>s.buffer)).size,4);

@@ -1,3 +1,4 @@
+import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, swingFrom, sameRecording } from '../../take.js';
 import {
@@ -273,7 +274,8 @@ function run(options, copy = false, count) {
     held = false,
     finished = false,
     misses = 0;
-  let sample = [],
+  const distances=new Float64Array(19),speeds=new Float64Array(19),arrival={};
+  let samples=0,
     serial = 0,
     banked = false;
 
@@ -294,7 +296,7 @@ function run(options, copy = false, count) {
     g.wait = null;
     g.mark = g.arrival = g.preview = null;
     a = attempt(g.rod);
-    sample = [];
+    samples=0;
     update();
   }
   function update() {
@@ -306,7 +308,7 @@ function run(options, copy = false, count) {
     g.height = heightAt(f, t);
     g.rise = g.seated ? 0 : rise(f, g.bird - g.rod);
     g.moon = (f.from + f.to) / 2 + g.air * 0.64;
-    g.gates = gates(f, t);
+    g.gates = gates(f, t, g.gates);
     g.swing = g.keep ? clamp((Math.sign(g.keep) * (g.rod - f.to)) / 0.086) : 0;
     // Only tension still on the thread at contact survives. Pulling
     // after the bird sits down cannot restore energy already lost.
@@ -348,7 +350,8 @@ function run(options, copy = false, count) {
     a.width = Math.max(a.width, (rod - bird) * f.sign);
     a.far = Math.max(a.far, pos);
     if (a.start && pos >= f.distance * 0.5 && (prev - f.from) * f.sign < f.distance * 0.5) a.through = true;
-    for (const [j, gate] of g.gates.entries()) {
+    for (let j=0;j<g.gates.length;j++) {
+      const gate=g.gates[j];
       if (a.crossed[j] || (bird - gate.x) * f.sign < 0 || (prev - gate.x) * f.sign > 0) continue;
       a.crossed[j] = true;
       if (Math.abs(g.height - g.rise - gate.y) > gate.half) {
@@ -376,12 +379,16 @@ function run(options, copy = false, count) {
     const dt = t - f.land;
     if (dt < -40 || dt > seat) return;
     const distance = Math.hypot(bird - f.to, g.rise);
-    sample.push([distance, Math.abs(speed) * 60]);
-    if (sample.length < 19) return;
-    const error = sample.reduce((s, v) => s + v[0], 0) / 19;
-    const velocity = sample.reduce((s, v) => s + v[1], 0) / 19;
-    sample.shift();
-    g.arrival = { error, velocity };
+    const slot=samples%19;
+    distances[slot]=distance;speeds[slot]=Math.abs(speed)*60;
+    if(++samples<19)return;
+    // Keep the addition order of the original nineteen samples.
+    let error=0,velocity=0;
+    for(let k=samples;k<samples+19;k++){
+      error+=distances[k%19];velocity+=speeds[k%19];
+    }
+    error/=19;velocity/=19;
+    arrival.error=error;arrival.velocity=velocity;g.arrival=arrival;
     const close = error < g.limits.distance && velocity < g.limits.speed;
     const score = clamp(1 - error * 6 - velocity * 2.7 - Math.abs(dt - 9) / 119);
     if (score > a.best) {
@@ -452,6 +459,7 @@ function run(options, copy = false, count) {
     g.bank = false;
   }
 
+  const swing=[0,0];
   function drive(move) {
     const f = g.f;
     const prev = g.bird;
@@ -461,7 +469,8 @@ function run(options, copy = false, count) {
     g.t++;
     g.rod = (move % 10000) / 10000;
     if (!g.seated) {
-      [g.bird, g.speed] = fly(f, g.t, prev, g.speed, g.rod);
+      fly(f,g.t,prev,g.speed,g.rod,swing);
+      g.bird=swing[0];g.speed=swing[1];
       stroke(a, g.rod);
     }
     update();
@@ -472,7 +481,14 @@ function run(options, copy = false, count) {
     }
     if (!learn && !copy) {
       if (anchors[anchor + 1]?.tick === g.tickCount) anchor++;
-      path.push([anchor, g.tickCount - anchors[anchor].tick, move % 10000, Math.round(g.bird * 10000)]);
+      {
+        const point=nextRow(path,4);
+        point[0]=anchor;
+        point[1]=g.tickCount - anchors[anchor].tick;
+        point[2]=move % 10000;
+        point[3]=Math.round(g.bird * 10000);
+        path.push(point);
+      }
     }
     if (learn && g.mark && g.struck && !g.retryLesson && !g.arrival) {
       // The first peck is final. Don't ask for a landing on a missed peck.

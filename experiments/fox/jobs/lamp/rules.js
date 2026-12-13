@@ -1,3 +1,4 @@
+import {nextRow} from '../../take.js';
 import { validate, retime, quality, sameRecording } from '../../take.js';
 import { helpers, validHelpers, clamp, round } from './helpers.js';
 import { sheet, sets, home, stageAt, light, distance } from './optics.js';
@@ -74,17 +75,17 @@ function move(a, old, hand, t) {
   // Measure travel, discontinuities, and hunting between pictures.
   // Very short reversals inside a fingertip are harmless.
   const length = dist(old, hand);
-  a.start ??= hand;
+  a.start ??= {...hand};
   a.reach = Math.max(a.reach, dist(a.start, hand));
   if (t === 1) return;
   a.length += length;
   a.jump += Math.max(0, length - 0.026);
-  if (!a.last) a.last = old;
+  if (!a.last) a.last = {...old};
   if (dist(a.last, hand) < 0.027) return;
   const dir = Math.atan2(hand.y - a.last.y, hand.x - a.last.x);
   if (a.dir !== undefined) a.corners += Math.max(0, -Math.cos(dir - a.dir) - 0.25);
   a.dir = dir;
-  a.last = hand;
+  a.last.x=hand.x;a.last.y=hand.y;
 }
 
 function evaluate(a, p, easy) {
@@ -174,11 +175,14 @@ function run(config, copy = false) {
   function say(word) {
     g.feedback = { tick: g.tickCount, word };
   }
+  let projection;
+  const finger={},old={};
+  const value=(x,old,lo,hi)=>Number.isFinite(x)?round(clamp(x,lo,hi)):old;
   function place() {
-    const s = stageAt(g.p, g.t, crew);
+    const s=stageAt(g.p,g.t,crew,projection);
     g.scene = s;
     g.lead = s.aim;
-    g.light = light(s, g.hand, g.p);
+    g.light=light(s,g.hand,g.p,projection.light);
     const { delta, size, gap } = g.light;
     const extra = learn ? 1.85 : easy ? 1.38 : 1;
     g.aligned = delta <= 0.033 * extra && size <= 0.084 * extra && gap >= 0;
@@ -187,7 +191,8 @@ function run(config, copy = false) {
     g.t = 0;
     // On the next picture either line starts at the lamp's real
     // position. The player can change plans without a jump.
-    g.p = prod ? { ...pictures[g.i], from: g.hand } : pictures[g.i];
+    projection={light:{}};
+    g.p = prod ? { ...pictures[g.i], from: {...g.hand} } : pictures[g.i];
     g.next = pictures[g.i + 1] ?? null;
     g.forecast = g.next ? stageAt(g.next, g.next.open, crew) : null;
     g.bank = g.wait = false;
@@ -307,12 +312,19 @@ function run(config, copy = false) {
 
   function drive(hand) {
     const prev = path.at(-1);
-    const old = position(prev[2], prev[3]);
+    old.x=prev[2]/10000;old.y=prev[3]/10000;
     g.hand = hand;
     g.tickCount++;
     g.t++;
     if (anchors[anchor + 1]?.tick === g.tickCount) anchor++;
-    path.push([anchor, g.tickCount - anchors[anchor].tick, fixed(hand.x), fixed(hand.y)]);
+    {
+      const point=nextRow(path,4);
+      point[0]=anchor;
+      point[1]=g.tickCount - anchors[anchor].tick;
+      point[2]=fixed(hand.x);
+      point[3]=fixed(hand.y);
+      path.push(point);
+    }
     place();
     move(a, old, hand, g.tickCount);
     if (g.t <= g.p.shut) {
@@ -335,18 +347,16 @@ function run(config, copy = false) {
       return finish();
     }
     if (!input.down && (g.phase === 'ready' || g.bank || learn)) return;
-    const value = (x, old, lo, hi) => (Number.isFinite(x) ? round(clamp(x, lo, hi)) : old);
-    const hand = input.down
-      ? {
-          x: value(input.x, g.hand.x, 0.08, 0.92),
-          y: value(input.y, g.hand.y, 0.565, 0.893),
-        }
-      : g.hand;
+    if(input.down){
+      finger.x=value(input.x,g.hand.x,.08,.92);
+      finger.y=value(input.y,g.hand.y,.565,.893);
+    }
+    const hand=input.down?finger:g.hand;
     g.phase = 'hold';
     const { p, t } = g;
     // Stop the first example of each move. Preview the actual projection
     // while waiting, without adding samples or points to the recording.
-    const lessonMark = learn && [p.open, p.beat, p.shut].includes(t + 1);
+    const lessonMark = learn && (p.open===t+1 || p.beat===t+1 || p.shut===t+1);
     if (lessonMark || (!learn && !t && (!g.i || p.kind !== pictures[g.i - 1].kind))) {
       if (!input.down || (lessonMark && dist(hand, g.lead) > 0.065)) {
         g.wait = true;

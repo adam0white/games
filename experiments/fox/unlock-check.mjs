@@ -47,7 +47,7 @@ const played=p.state();
 assert.ok(!played.run.fold && p.get('paper').hidden);
 assert.deepEqual(played.run.unlocked,['moon','settings','still','telling']);
 for (const [w,h] of [[390,844],[1222,883],[414,725]]) {
-  p=await page(w,h,p.store);
+  p=await page(w,h,p.leave());
   assert.ok(!p.get('begin').hidden && p.get('paper').hidden);
   p.click('begin');
   assert.ok(p.get('paper').hidden);

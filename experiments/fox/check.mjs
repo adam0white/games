@@ -6,6 +6,7 @@ import { act, create, offline, pay, restore, step, view } from './sim.js';
 import { BEAT, practice, rehearsal } from './econ.js';
 import { relative, run, playLengths } from './bots.mjs';
 
+execFileSync(process.execPath, ['--experimental-vm-modules',fileURLToPath(new URL('./load-check.mjs', import.meta.url))], { stdio: 'inherit' });
 execFileSync(process.execPath, ['--experimental-vm-modules',fileURLToPath(new URL('./modules-check.mjs', import.meta.url))], { stdio: 'inherit' });
 execFileSync(process.execPath,[fileURLToPath(new URL('./pace.mjs',import.meta.url)),'--check'],{stdio:'inherit'});
 execFileSync(process.execPath,[fileURLToPath(new URL('./performance-check.mjs',import.meta.url))],{stdio:'inherit'});
@@ -176,7 +177,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.30.0');
+    assert.equal(bulk.version, '0.31.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -639,7 +640,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.equal(before.scene.t, 35);
   assert.equal(before.scene.phase, 'ready');
   close(before.scene.path.at(-1)[2], 40 / (320 * 0.068), 0.001);
-  const b = await page(390, 844, a.store);
+  const b = await page(390, 844, a.leave());
   assert.equal(b.get('stage').dataset.scene, 'play'); through(b);
   const { trace } = await import('./harness.mjs');
   assert.ok(trace(b.frame).some(([op]) => op === 'fillRect'));

@@ -1,3 +1,4 @@
+import {css,data} from './profile.js';
 // CSS stage coordinates. The horizontal axis stays one-to-one. A narrow
 // vertical range leaves the projection clear, even at full reach.
 export const pictureHeight = job => job===1?1:job===2?.88:job===5?.69:.65;
@@ -32,29 +33,27 @@ export function touchPoint(job,x,y,start) {
 
 // The two-axis controls echo the geometry of the stage in the lower
 // hand area. The ring marks a place, never the moment to lift or tap.
+const padJobs=[3,4,6,7,9];
+const centre={x:.5,y:.5};
 export function drawGrip(handle,stage,job,g,held,point) {
   const n=job.meta.number;
-  if(![3,4,6,7,9].includes(n)) {
+  if(!padJobs.includes(n)) {
     if(handle.dataset.pad) delete handle.dataset.pad;
     return;
   }
   const mark=gripMark(job,g);
   const mode=mark?'ring':n===9 && g.phase==='turn'?'towns':'free';
-  if(handle.dataset.pad!==mode)handle.dataset.pad=mode;
-  const height=stage.clientHeight;
-  const style=handle.style;
-  const length=(id,value)=>{
-    if(style.getPropertyValue?.(id)!==value)style.setProperty(id,value);
-  };
-  length('--height',(.275*height).toFixed(1)+'px');
-  length('--base',(.035*height).toFixed(1)+'px');
+  data(handle,'pad',mode);
+  const height=stage.height??stage.clientHeight;
+  css(handle,'--height',(.275*height).toFixed(1)+'px');
+  css(handle,'--base',(.035*height).toFixed(1)+'px');
   if(mark) {
-    length('--aim-x',(100*mark.x).toFixed(2)+'%');
-    length('--aim-y',(100*mark.y).toFixed(2)+'%');
+    css(handle,'--aim-x',(100*mark.x).toFixed(2)+'%');
+    css(handle,'--aim-y',(100*mark.y).toFixed(2)+'%');
   }
-  const hand=held?point:mark??{x:.5,y:.5};
-  length('--grip',(100*hand.x).toFixed(2)+'%');
-  length('--depth',(100*hand.y).toFixed(2)+'%');
+  const hand=held?point:mark??centre;
+  css(handle,'--grip',(100*hand.x).toFixed(2)+'%');
+  css(handle,'--depth',(100*hand.y).toFixed(2)+'%');
 }
 
 // A button hint points in from a free edge. Bounds include the palm,

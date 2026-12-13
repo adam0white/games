@@ -132,7 +132,7 @@ function playPassage(p, requireQuote) {
   playPassage(p, false);
   const before = p.state();
   assert.equal(before.scene.path,before.scene.top.path);
-  const resumed = await load(p.store);
+  const resumed = await load(p.leave());
   through(resumed); resumed.click('begin'); through(resumed);
   const afterReload = resumed.state();
   assert.equal(afterReload.scene,null,'finished scene is retired');
@@ -172,7 +172,7 @@ function playPassage(p, requireQuote) {
   assert.ok(p.get('saved').hidden && p.get('alert').hidden);
   assert.equal(p.store.get(p.key), prior);
   assert.equal([...p.store.keys()].filter(k => k.startsWith('fox:take:')).length, 0);
-  const previous = await load(p.store);
+  const previous = await load(p.leave());
   through(previous); previous.click('begin'); through(previous);
   assert.equal(previous.state().run.screen,'house');
   assert.deepEqual(previous.state().run.library[1], saved);
@@ -225,7 +225,7 @@ function playPassage(p, requireQuote) {
   p.frames(30);
   assert.ok(p.get('countIn').hidden);
   assert.deepEqual(p.state().scene.path, frozen.path);
-  const q = await load(p.store);
+  const q = await load(p.leave());
   through(q); q.click('begin'); through(q);
   assert.deepEqual(q.state().scene.path, frozen.path);
   for (const kind of ['contextmenu','selectstart','dragstart','dblclick']){

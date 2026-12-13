@@ -43,7 +43,7 @@ p.event('cancel',88);
 const raw=p.state();
 assert.equal(raw.scene.path.length,1471);
 assert.ok(raw.scene.wait>7200);
-p=await page(w,h,p.store);
+p=await page(w,h,p.leave());
 p.click('begin');
 p.event('down',207);
 p.frames(30);

@@ -638,6 +638,7 @@ const held='You held on too long. Let go on the third knock.';
 const favorite=({side,n})=>'Helper Nell’s '+(side==='left'?'left':'right')+' swing · '+ordinal(n)+' gust';
 const grip='Hold the hand below the moon.';
 export const words = {
+  loadAgain: 'Could not load the show. Tap to try again.',
   frame:{
     names:{stage:'Stage',parts:'Parts',school:'School',manager:'Manager',curtain:'Curtain',stars:'Stars',library:'Book'},
     first:'TELL THE MOON',hint:'hold the moon steady, let go on the drum',

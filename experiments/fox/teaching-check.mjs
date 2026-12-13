@@ -104,7 +104,7 @@ export async function sceneTest(){
   const p=await page(320,568,undefined,'',false,false);
   p.press('begin');p.frame();p.frames(100);
   assert.ok(p.get('scene').open && p.get('sceneSkip').disabled);
-  const q=await page(320,568,p.store,'',false,false);
+  const q=await page(320,568,p.leave(),'',false,false);
   q.frame();assert.equal(q.get('scene').dataset.chapter,'moon');
   q.frames(181);q.press('sceneSkip');
   assert.ok(!q.get('scene').open && q.state().run.chapters.includes('moon'));
@@ -142,7 +142,7 @@ export async function sceneTest(){
     view.dispose();
   }
   console.log('PASS Bird renderer and sound calls for early, exact and late releases');
-  const r=await page(320,568,q.store,'',false,false);
+  const r=await page(320,568,q.leave(),'',false,false);
   assert.ok(!r.get('scene').open);
   const data=JSON.stringify({...oldSave(),at:Date.now()});
   const base=await page(320,568,data);through(base);

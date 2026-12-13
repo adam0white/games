@@ -10,11 +10,15 @@ export const width = 0.72;
 export const depthAt = (d, z) => z / (1.81 + 3.45 * d);
 const gain = (d, z) => z / (1.81 + 3.45 * d - z);
 const lightY = 0.245;
-const point = (x, d) => ({ x: round(x), y: round(near + range * d) });
-const interpolate = (a, b, fraction) => ({
-  x: round(mix(a.x, b.x, fraction)),
-  y: round(mix(a.y, b.y, fraction)),
-});
+function point(x,d,out={}){
+  out.x=round(x);out.y=round(near+range*d);
+  return out;
+}
+function interpolate(a,b,fraction,out={}){
+  out.x=round(mix(a.x,b.x,fraction));
+  out.y=round(mix(a.y,b.y,fraction));
+  return out;
+}
 
 export function sets(seed = 12, n = 1, venue = 'kitchen') {
   const k = n >= 25 ? 2 : n >= 6 ? 1 : 0;
@@ -107,19 +111,21 @@ export function sheet({ mode, set, pace, crew }) {
 // Perspective on the cloth in stage-width units. Moving the lamp left
 // sends the shadows right. The bird hangs closer to the cloth, so both
 // its magnification and its sideways shift are smaller than the moon's.
-export function project(body, lamp) {
-  const d = distance(lamp.y),
-    k = gain(d, body.z);
-  return {
-    ...body,
-    x: body.x + k * (body.x - width * (lamp.x - 0.5)),
-    y: body.y + k * (body.y - lightY),
-    r: body.r * (1 + k),
-    spread: k * 0.012,
-  };
+export function project(body,lamp,out={}) {
+  const d=distance(lamp.y),k=gain(d,body.z);
+  Object.assign(out,body);
+  out.x=body.x+k*(body.x-width*(lamp.x-.5));
+  out.y=body.y+k*(body.y-lightY);
+  out.r=body.r*(1+k);
+  out.spread=k*.012;
+  return out;
 }
 
-function blocking(p, t, crew) {
+// One pair per picture. A different picture has different cutouts and
+// gets new buffers. The future pose supplies only the two guide points.
+const fields=['x','y','r','angle','thread','open'];
+const channels=['x','y','thread'];
+function blocking(p,t,crew,scene={},work={},guideOnly=false) {
   const { kind, clip, sign, open, shut, beat, set } = p;
   const u = clamp((t - open) / (shut - open));
   const phase = u * Math.PI;
@@ -135,16 +141,16 @@ function blocking(p, t, crew) {
   const pair = p.production && set.crossing === 'double';
   const returning = pair && u >= 0.5;
   const track = pair ? 85 * (4 * u - (returning ? 3 : 1)) : dt;
-  const flightPose = kind === 'bird' ? flight(crew, pair ? Number(returning) : clip, track) : null;
+  const flightPose = kind === 'bird' ? flight(crew, pair ? Number(returning) : clip,track,work.flight??={}) : null;
   if (pair && Math.abs(u - 0.5) < 0.08) {
     // Different recorded flights end at different perches. Turn the
     // rod between them, keeping the two recorded pecks untouched.
-    const out = flight(crew, 0, 85 * (4 * u - 1));
-    const back = flight(crew, 1, 85 * (4 * u - 3));
+    const out = flight(crew, 0, 85 * (4 * u - 1),work.out??={});
+    const back = flight(crew, 1, 85 * (4 * u - 3),work.back??={});
     const turn = ease((u - 0.42) / 0.16);
-    for (const k of ['x', 'y', 'thread']) flightPose[k] = mix(out[k], back[k], turn);
+    for (const k of channels) flightPose[k] = mix(out[k], back[k], turn);
   }
-  const jaw = kind === 'bite' ? catchPose(crew, clip, dt) : null;
+  const jaw = kind === 'bite' ? catchPose(crew,clip,dt,work.jaw??={}) : null;
   const length = crew.moon?.path.length ?? 1620;
   const time =
     p.i === 0 && crew.moon ? crew.moon.drift + dt : ((p.i * 193 + 97) % Math.max(1, length - 190)) + dt + 90;
@@ -164,49 +170,40 @@ function blocking(p, t, crew) {
     kind === 'bite'
       ? 0.21 * jaw.x + 0.25 * crew.side
       : 0.067 * lean + (kind === 'bird' ? 0.19 * flightPose.x : 0);
-  const target = point(clamp(x + dx, 0.12, 0.88), clamp(d, 0.09, 0.94));
+  const target = point(clamp(x + dx, 0.12, 0.88), clamp(d, 0.09, 0.94),scene.target);
   const safe = p.production
-    ? point(clamp(0.5 + p.safeSide + 0.084 * wave + 0.07 * lean, 0.13, 0.87), p.safeDepth + 0.04 * arc)
+    ? point(clamp(0.5 + p.safeSide + 0.084 * wave + 0.07 * lean, 0.13, 0.87), p.safeDepth + 0.04 * arc,scene.safeTarget)
     : target;
+  const progress=ease(t/open);
+  scene.target=target;scene.safeTarget=safe;
+  scene.aim=interpolate(p.from,target,progress,scene.aim);
+  scene.safe=interpolate(p.from,safe,progress,scene.safe);
+  if(guideOnly)return scene;
+  scene.track=track;scene.sway=sway;
   const k = gain(distance(target.y), 1);
   // Projected positions are solved once for the required framing. The
   // forward projection below uses the actual lamp, including in replays.
   const bx = (0.36 * (x - 0.5) * k) / (1 + k) + (dx * width * k) / (1 + k);
-  let bodies;
+  const bodies=scene.bodies??=[];
   if (kind === 'bite') {
     const y = -0.032 + 0.27 * (jaw.y - 0.55);
     const r = 0.054;
-    const fox = {
-      id: 'bite',
-      x: bx,
-      y: (y + k * lightY) / (1 + k),
-      r,
-      z: 1,
-      dir: jaw.dir,
-      open: 1.15 * (1 - jaw.shut),
-    };
-    const moon = {
-      id: 'moon',
-      x: bx + 0.26 * (jaw.mx - jaw.x) + jaw.dir * r * 1.42 * jaw.shut,
-      y: fox.y + 0.36 * (jaw.my - jaw.y) + r * 0.7 * jaw.shut,
-      r: r * (0.59 - 0.26 * jaw.shut),
-      z: 1,
-      angle: jaw.dir * (0.8 * jaw.shut - 0.14),
-    };
-    bodies = [fox, moon];
+    const fox=bodies[0]??={id:'bite',z:1};
+    fox.x=bx;fox.y=(y+k*lightY)/(1+k);fox.r=r;
+    fox.dir=jaw.dir;fox.open=1.15*(1-jaw.shut);
+    const moon=bodies[1]??={id:'moon',z:1};
+    moon.x=bx+.26*(jaw.mx-jaw.x)+jaw.dir*r*1.42*jaw.shut;
+    moon.y=fox.y+.36*(jaw.my-jaw.y)+r*.7*jaw.shut;
+    moon.r=r*(.59-.26*jaw.shut);
+    moon.angle=jaw.dir*(.8*jaw.shut-.14);
   } else {
-    const moon = {
-      id: 'moon',
-      x: bx,
-      y: ((kind === 'moon' ? 0 : 0.046) + k * lightY) / (1 + k),
-      r: kind === 'moon' ? 0.09 : 0.067,
-      z: 1,
-      angle: lean * 0.18,
-    };
-    bodies = [moon];
+    const moon=bodies[0]??={id:'moon',z:1};
+    moon.x=bx;moon.y=((kind==='moon'?0:.046)+k*lightY)/(1+k);
+    moon.r=kind==='moon'?.09:.067;
+    moon.angle=lean*.18;
     if (kind === 'bird') {
       const { dir, x: bird, y, thread, peck } = flightPose;
-      const lead = project(moon, target);
+      const lead=project(moon,target,work.lead??={});
       const z = 0.61,
         b = gain(distance(target.y), z),
         r = 0.039;
@@ -215,56 +212,52 @@ function blocking(p, t, crew) {
         0.06 * clamp(y - 0.57, -0.1, 0.15) +
         (set.crossing === 'swoop' ? 0.057 * (1 - arc) : 0);
       const by = lead.y - lead.r - r * (1 + b) * 0.64 - gap;
-      bodies.push({
-        id: 'bird',
-        z,
-        r,
-        dir,
-        thread,
-        peck,
-        x: (lead.x + 0.93 * bird + b * width * (target.x - 0.5)) / (1 + b),
-        y: (by + b * lightY) / (1 + b),
-        angle: dir * (-0.48 * peck - 0.82 * thread),
-      });
+      const wing=bodies[1]??={id:'bird',z,r};
+      wing.dir=dir;wing.thread=thread;wing.peck=peck;
+      wing.x=(lead.x+.93*bird+b*width*(target.x-.5))/(1+b);
+      wing.y=(by+b*lightY)/(1+b);
+      wing.angle=dir*(-.48*peck-.82*thread);
     }
   }
   // Slide between adjacent pieces of the same performance while the
   // lamp is travelling. Never smooth the measured picture.
   if (p.entry && t < 45) {
     const turn = ease(t / 45);
-    bodies.forEach((body, i) => {
-      const start = p.entry[i];
-      for (const k of ['x', 'y', 'r', 'angle', 'thread', 'open'])
-        if (k in body) body[k] = mix(start[k], body[k], turn);
-    });
+    for(let i=0;i<bodies.length;i++){
+      const body=bodies[i],start=p.entry[i];
+      for(const k of fields)if(k in body)body[k]=mix(start[k],body[k],turn);
+    }
   }
-  const turn = ease(t / open);
-  const aim = interpolate(p.from, target, turn);
-  return { bodies, aim, safe: interpolate(p.from, safe, turn), safeTarget: safe, target, track, sway };
+  return scene;
 }
 
-export function stageAt(p, t, crew) {
-  const scene = blocking(p, t, crew);
-  // The new twelve-picture take shows the lead three frames earlier,
-  // just after the audible lead. Recorded geometry is unchanged.
-  const future = blocking(p, t + (p.set.short ? 33 : 30), crew);
-  const frames = scene.bodies.map((body) => project(body, scene.target));
-  const safeFrame = p.production ? project(scene.bodies[0], scene.safeTarget) : null;
-  return { ...scene, frames, safeFrame, ahead: future.aim, nextSafe: future.safe };
+export function stageAt(p,t,crew,work={}) {
+  const scene=blocking(p,t,crew,work.scene??={},work);
+  const future=blocking(p,t+(p.set.short?33:30),crew,work.future??={},work,true);
+  const frames=scene.frames??=[];
+  for(let i=0;i<scene.bodies.length;i++)
+    frames[i]=project(scene.bodies[i],scene.target,frames[i]);
+  scene.safeFrame=p.production?project(scene.bodies[0],scene.safeTarget,scene.safeFrame??{}):null;
+  scene.ahead=future.aim;scene.nextSafe=future.safe;
+  return scene;
 }
 
-export function light(scene, lamp, p) {
-  const shadows = scene.bodies.map((body) => project(body, lamp));
-  const [a, b] = shadows;
+export function light(scene,lamp,p,out={}) {
+  const shadows=out.shadows??=[];
+  for(let i=0;i<scene.bodies.length;i++)shadows[i]=project(scene.bodies[i],lamp,shadows[i]);
+  const a=shadows[0],b=shadows[1];
   const gap = p.kind === 'bird' ? Math.hypot(b.x - a.x, b.y - a.y) - a.r - 0.64 * b.r : 1;
   // At a distance the narrow pool picks out the moon alone. At the
   // near mark both drawings share the pool and count toward area.
   const solo = p.production && distance(lamp.y) > 0.605;
-  const frames = solo ? [scene.safeFrame] : scene.frames;
-  const delta = Math.max(...frames.map((f, i) => Math.hypot(shadows[i].x - f.x, shadows[i].y - f.y)));
-  const size = Math.abs(a.r / frames[0].r - 1);
-  const softness = Math.max(0, a.spread - frames[0].spread);
+  const first=solo?scene.safeFrame:scene.frames[0];
+  let delta=Math.hypot(a.x-first.x,a.y-first.y);
+  if(!solo && b)delta=Math.max(delta,Math.hypot(b.x-scene.frames[1].x,b.y-scene.frames[1].y));
+  const size=Math.abs(a.r/first.r-1);
+  const softness=Math.max(0,a.spread-first.spread);
   const sharp = 1 / (1 + 36 * a.spread);
   const area = Math.PI * (a.r ** 2 + (b && !solo ? b.r ** 2 : 0));
-  return { shadows, gap, solo, delta, size, softness, sharp, area };
+  out.gap=gap;out.solo=solo;out.delta=delta;out.size=size;
+  out.softness=softness;out.sharp=sharp;out.area=area;
+  return out;
 }

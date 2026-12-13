@@ -61,7 +61,7 @@ const stamp=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0'
 export async function disclosure(minutes=120, fast=false) {
   const house=budget(), lessons=schedule();
   const {measure,maxima}=observeLoad(), seen={}, samples={}, errors={}, echoes=[], strips={};
-  let t=0, run, last, solo=true, first=false, hired, share, active='', previousRest=0, previousClick=-1;
+  let t=0, solo=true, first=false, hired, share, active='', previousRest=0, previousClick=-1;
   const known=new Set(), turns=[], guests=[], starts=[];
   let uses=0;
   // Use actual button dispatch as the oracle, independent of eligibility and persisted flags.
@@ -84,11 +84,9 @@ export async function disclosure(minutes=120, fast=false) {
     if (!errors[label]) console.error('FAIL',label,stamp(t),JSON.stringify(details));
     errors[label]??=stamp(t);
   }
-  watch((get,labels,raw)=>{
-    if(raw!==last && raw?.startsWith('{"')) {
-      last=raw;
-      run=unpack(JSON.parse(raw)).run;
-    }
+  // A take may run for minutes without a write. Inspect current progress
+  // and request the serialised checkpoint only at a disclosure boundary.
+  watch((get,labels,_stored,run,snapshot)=>{
     if(!t) watchInput(get);
     for (const child of get('pupils').children) if(!observed.has(child)) {
       observed.add(child);
@@ -138,11 +136,11 @@ export async function disclosure(minutes=120, fast=false) {
         starts.push([now,id]);
         if(id.startsWith('face')) guests.push(id);
         if(run?.screen==='play' && run.mode!=='learn') {
-          const scene=unpack(JSON.parse(raw)).scene;
+          const scene=unpack(JSON.parse(snapshot())).scene;
           assert.ok(reason==='ready' && !scene.t || reason==='result' && scene.phase==='score',id+' interrupted '+run.mode);
         }
         assert.ok(['arrival','lesson','ready','result','house','ticket','curtain','handoff','purchase','choice','rig','class','record'].includes(reason),reason);
-        if(reason==='result') assert.ok(run.screen==='result' || unpack(JSON.parse(raw)).scene.phase==='score');
+        if(reason==='result') assert.ok(run.screen==='result' || unpack(JSON.parse(snapshot())).scene.phase==='score');
         if(reason==='house') assert.equal(run.screen,'house');
         if(reason==='lesson') assert.equal(run.mode,'learn');
       }
@@ -162,7 +160,7 @@ export async function disclosure(minutes=120, fast=false) {
     if(!get('spot').hidden) {
       assert.ok(known.has(d.prompt)&&!get('guideHand').hidden && get('theatre').inert);
       if(!gestures.has(d.prompt) && ['face1','flow','bird_breeze','specialty'].includes(d.prompt)) {
-        const body=unpack(JSON.parse(raw));
+        const raw=snapshot(), body=unpack(JSON.parse(raw));
         assert.equal(body.run.fold.phase,'use');
         assert.equal(body.run.fold.id,d.prompt);
         resumes.set(d.prompt,new Map([[key,raw],]));

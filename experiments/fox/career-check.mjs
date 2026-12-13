@@ -90,11 +90,14 @@ try {
   assert.equal(old.run.company.version, '0.4.0');
   let p = await page(w, h, raw);
   assert.equal(p.get('stage').dataset.scene, 'house');
+  // Capture the exact settlement before the first earned frame.
+  const current=saved(p);
   const ops = trace(p.frame);
+  const afterFrame=step(structuredClone(current.run.company),1/60);
+  assert.equal(saved(p).run.company.lifetime,afterFrame.lifetime);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(p.state().run.company.version,'0.30.0');
+  assert.equal(p.state().run.company.version,'0.31.0');
   through(p); p.click('begin'); through(p);
-  const current = saved(p);
   const migrated=structuredClone(current.run.company);
   for(const j of migrated.jobs.filter(j=>j.take)) {
     const {quality,target}=j.student;
@@ -119,7 +122,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.30.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.31.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

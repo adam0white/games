@@ -2504,6 +2504,23 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
   #showTitle{font-size:14px;top:3px}
   #liveHelper{font:500 11.5px/16px Arial,sans-serif}
   #propHead{margin-bottom:1px}
+  /* The short Stage keeps a full-size picture and all five tap targets.
+     The income line occupies the title position above the moving hands. */
+  #house[data-page=stage] #landing{position:relative;gap:3px;padding-bottom:2px}
+  #house[data-page=stage] #showTitle{display:none}
+  #house[data-page=stage] #income{position:absolute;inset:2px 5px auto;z-index:1;
+    font:500 12px/1.15 Arial,sans-serif;text-shadow:0 1px 2px #160711;pointer-events:none}
+  #house[data-page=stage] #stock{order:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px}
+  #house[data-page=stage] #props{grid-column:1;grid-row:1;gap:3px}
+  #house[data-page=stage] #propHead{grid-column:2;grid-row:1;padding:0;margin:0;gap:3px}
+  #stockName{display:none}
+  #propHead button{width:46px;padding:1px;font:600 12px/1.15 Arial,sans-serif}
+  #propHead #auto::before{display:block;margin:0 auto 2px}
+  #house[data-page=stage] #climb{order:2;padding-block:2px;flex:none}
+  #house[data-page=stage] #actions{order:3;flex:none}
+  #house[data-page=stage] #actions button{padding-block:2px;min-height:46px}
+  #house[data-page=stage] #openingRow{order:4}
+  #house[data-page=stage] #reviewClip{order:5}
 }
 @media(min-width:620px){
   #props button{grid-template-columns:1fr 1.7fr 153px;align-items:center;gap:5px}

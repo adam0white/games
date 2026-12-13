@@ -100,7 +100,7 @@ export function slide(d, t) {
   return round(0.118 * d.direction * Math.sin(Math.PI * u) ** 2 * wave);
 }
 
-export function falling(d, t) {
+export function falling(d, t, out={}) {
   const duration = d.hit - d.release;
   const u = clamp((t - d.release) / duration);
   // Hermite arc. At the mouth the horizontal speed is zero and the
@@ -108,14 +108,14 @@ export function falling(d, t) {
   const bend = d.motion === 'reverse' ? Math.sin(2 * Math.PI * u) : 1;
   const x = d.from + (d.x - d.from) * smooth(u) + d.wind * Math.sin(Math.PI * u) ** 2 * bend;
   const y = d.top + (d.contactY - d.top) * smooth(u) + duration * d.speed * u * u * (u - 1);
-  return { x, y };
+  out.x=x;out.y=y;return out;
 }
 
-export function target(d, t) {
+export function target(d, t, out={}) {
   const k = t - d.hit;
   const rise = k <= 0 ? Math.max(0, STROKE + k) : STROKE + 18 * (1 - (1 - clamp(k / 36)) ** 2);
   // The jaw must visit this mark before dropping to the final one.
   const arc=d.figure==='twin'?-.21:d.figure==='feint'?-.18:d.figure==='glide'?.145:0;
   const shift=arc*d.direction*(1-smooth((t-79)/58))*(d.figure==='feint'?smooth((t-25)/47):1);
-  return { x: d.x+shift, y: Math.min(d.rail, d.y + d.speed * rise) };
+  out.x=d.x+shift;out.y=Math.min(d.rail,d.y+d.speed*rise);return out;
 }

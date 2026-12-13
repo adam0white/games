@@ -1,3 +1,4 @@
+import {nextRow} from './take.js';
 import { face } from './cast/room.js';
 // Under Nan's table. Same hand scale and sample format as the scored Moon.
 // The presentation clock advances only a demonstration or an active hand.
@@ -77,7 +78,7 @@ export function lesson(saved) {
     if (i === 2 && t === 10) audio.gust();
     if (g.set.knocks.includes(t)) audio.knock();
     const x = demo ? -wind(g.set, Math.max(0,t-13)) : hand;
-    const p = sample(g.set, t, x);
+    const p = sample(g.set,t,x,nextRow(g.path,4));
     g.path.push(p);
     if (Math.abs(p[3]) < .75) g.good++;
     if (demo) {

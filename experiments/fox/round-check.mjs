@@ -118,13 +118,13 @@ for(let n=0;n<860;n++) {
 }
 q.event('cancel',207);
 const leaving=q.state().run.company;
-const reload=await page(w,h,q.store);
+const reload=await page(w,h,q.leave());
 assert.ok(reload.get('since').textContent.includes(W.settled('').split('·')[0]));
 reload.click('begin');through(reload);reload.frame();
 const bank=reload.state().run;
 assert.equal(bank.screen,'house');
 assert.ok(bank.change.burst>0 && bank.company.lifetime>leaving.lifetime);
-const again=await page(w,h,reload.store);
+const again=await page(w,h,reload.leave());
 again.click('begin');through(again);
 assert.equal(again.state().run.company.personal,bank.company.personal);
 console.log('PASS bank locked under grip, reload settles once');
@@ -160,6 +160,7 @@ const paid=buyer.state().run.company;
 assert.equal(paid.gear.wicks,6);
 assert.ok(Math.abs(paid.echoes-(6000-quote.price))<1);
 assert.ok(!buyer.get('undoBuy').hidden);
+buyer.leave();
 const quick=await page(320,568,new Map([[buyer.key,JSON.stringify(market)],['fox:set:buying','quickBuy']]));
 quick.click('begin');through(quick);quick.frame();quick.click('wicks');
 assert.equal(quick.state().run.company.gear.wicks,6);

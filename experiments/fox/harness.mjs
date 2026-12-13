@@ -1,3 +1,4 @@
+import { compact } from './traces.js';
 import { library } from './storage.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -178,7 +179,7 @@ export function environment() {
 }
 
 let serial = 0;
-export async function page(width, height, raw, search = '', hidden = false, autoSkip = true) {
+export async function page(width, height, raw, search = '', hidden = false, autoSkip = true, cold = false) {
   const get = environment(),
     stage = get('stage'),
     key = 'fox:run:v1';
@@ -204,17 +205,28 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       next = fn;
     },
   });
-  await (await import('./main.js?test=' + ++serial)).ready;
+  // Synchronous test controls run without yielding between frames. Resolve
+  // idle imports up front. load-check exercises a separate cold module graph.
+  if(!cold){
+    await import('./test-roster.mjs');
+    await (await import('./scenes.js')).warmArt();
+  }
+  const host=await (await import('./main.js?test=' + ++serial)).ready;
+  if(!cold)await host.warm();
+  // A test can inspect the current checkpoint without simulating an actual
+  // storage write. Only leave() and the game clock exercise persistence.
+  function snapshot(){return JSON.stringify(compact(host.snapshot()));}
   const state = () => {
     idle();
-    return library().load(JSON.parse(store.get(key)), k => JSON.parse(store.get(k) ?? 'null'));
+    return library().load(JSON.parse(snapshot()));
   };
+  const leave=()=>{window.fire('pagehide');return store;};
   const frame = (n = 1, drain = true) => {
     clock += (n * 1000) / 60;
     labels=[];
     next(clock);
     if (drain) idle();
-    observer?.(get,labels,store.get(key));
+    observer?.(get,labels,store.get(key),host.run,snapshot);
   };
   const frames = (n) => {
     while (n > 0) {
@@ -314,10 +326,10 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     assert.ok(!b.disabled);b.click();idle();
   }
   labels=[];
-  idle();
+  if(!cold)idle();
   next(clock);skipScene();
-  observer?.(get,labels,store.get(key));
-  return { goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
+  observer?.(get,labels,store.get(key),host.run,snapshot);
+  return { warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the
