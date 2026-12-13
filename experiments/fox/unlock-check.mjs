@@ -45,9 +45,10 @@ window.fire('keydown',{key:'Enter',preventDefault(){}});
 p.skipScene();
 const played=p.state();
 assert.ok(!played.run.fold && p.get('paper').hidden);
-assert.deepEqual(played.run.unlocked,['moon','settings','still','telling']);
+assert.equal(played.run.mode,'learn');
+assert.deepEqual(played.run.unlocked,['moon','settings']);
 for (const [w,h] of [[390,844],[1222,883],[414,725]]) {
-  p=await page(w,h,p.store);
+  p=await page(w,h,p.leave());
   assert.ok(!p.get('begin').hidden && p.get('paper').hidden);
   p.click('begin');
   assert.ok(p.get('paper').hidden);
@@ -55,7 +56,8 @@ for (const [w,h] of [[390,844],[1222,883],[414,725]]) {
 p.click('pauseTake');
 assert.ok(p.get('sheet').open);
 // Simulate a departure after turning a visitor over, before greeting them.
-const saved=structuredClone(played);
+p.click('back');if(!p.get('skip').hidden)p.click('skip');
+const saved=structuredClone(p.state());
 Object.assign(saved.run,{watchers:1,rest:4,fold:{id:'face1',phase:'use',ticket:'',reason:'ready'}});
 saved.run.unlocked.push('face1');
 p=await page(390,844,JSON.stringify(saved));

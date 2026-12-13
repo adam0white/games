@@ -302,16 +302,19 @@ export function feedbackBox(g, w, h) {
   const span = Math.min(144, w * 0.42);
   const hand = { x: f.x * w, y: f.y * h };
   const x = clamp(hand.x, span / 2 + 5, w - span / 2 - 5);
-  const top = line * h + 28;
+  // Keep the badge between the town name and the tap cue.
+  const top = line*h+4+(w<660?13:16)+11+25, bottom=h-34-25;
+  if(bottom<top)return null;
   const frames = layout(w, h, g, true).frames;
   const marks = frames
     .slice(1)
     .flatMap((pane, i) => (g.offer.films[i].match ? [project(pane, g.offer.goal)] : []));
-  const options = [hand.y - 65, hand.y + 65, top, h - 29].map((y) => clamp(y, top, h - 29));
+  const options = [hand.y - 65, hand.y + 65, top, bottom].map((y) => clamp(y, top, bottom));
   const clear = (y) =>
     Math.abs(hand.y - y) >= 50 &&
     marks.every((q) => Math.abs(q.x - x) > span * 0.5 + 23 || Math.abs(q.y - y) > 48);
-  const y = options.find(clear) ?? options.find((y) => Math.abs(y - hand.y) >= 50) ?? top;
+  const y = options.find(clear);
+  if(y==null)return null;
   return { x, y, span, hand };
 }
 function timing(c, p, g, a) {

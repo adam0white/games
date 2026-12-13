@@ -176,10 +176,10 @@ assert.ok(visible(performance,'square') && visible(performance,'loft'));
 performance.hold('loft');
 for(let i=0;i<900 && !performance.get('returnChart').open;i++){performance.frame();performance.skipScene();}
 assert.equal(company(performance).tours,1);
-assert.equal(performance.get('cameBack').textContent,W.watchTitle);
+assert.equal(performance.get('cameBack').textContent,W.regained);
 assert.ok(performance.get('returnChart').open);
 unique(performance,'returnChart','watchman');
-assert.match(tree(performance.get,'returnChart')[0].label,/30 minutes/);
+assert.match(tree(performance.get,'returnChart')[0].label,/Booking|Tour/i);
 hit(performance,'closeChart');
 assert.equal(awayLimit(company(performance)),1800);
 assert.ok(act(s,{type:'tour',venue:'loft'}));

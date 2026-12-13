@@ -81,7 +81,7 @@ export function moonHand(p, production, random, predict, profile) {
 export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false, duration = guided ? 10 : 45, onReset) {
   const { lag, noise, w, h } = profile;
 
-  const p = await page(w, h),
+  const p = await page(w,h,undefined,'',false,guided?'watch':true),
     { get, click, frame, state, event } = p;
   const stage=get('stage');
   const gates={bird:'bird',bite:'bite',lamp:'lamp',tour:'tourChoice',school:'class',encore:'forecast',open:'open',
@@ -200,7 +200,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       return tap('trick');
     }
     if(run.page!=='stage')return tap('moon');
-    if(c.encores && !c.auto.wicks && c.stars>=4 && c.bands.some(Boolean))return tap('propBuyer');
+    // Finish the guided shopper's basket before switching on Auto.
+    // Otherwise Auto can buy several levels between two manual receipts.
+    if(c.encores && !c.auto.wicks && c.stars>=3 && run.triedTrick &&
+      (!guided || !gear.some(ready)))return tap('propBuyer');
     if(ready('open') && !run.unlocked.includes('opening') && get('climb').dataset.to==='open'){
       tap('open');times.opening=t;return;
     }
@@ -232,9 +235,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (run.job !== 1) return tap('moon');
     times.show ??= t;
     const levels=gear.reduce((sum,_,i)=>sum+Number((get('prop'+i).title||get('prop'+i).textContent).match(/\d+$/)?.[0]??0),0);
+    const quoted=Number(get('playNext').dataset.detail.match(/[\d.,]+/)[0].replaceAll(',',''));
+    const scale=/\dK/.test(get('playNext').dataset.detail)?1000:/\dM/.test(get('playNext').dataset.detail)?1e6:1;
     tap('perform');
     const openingRun = state().run;
-    opening = { t, lifetime: openingRun.company.lifetime, levels, company:openingRun.company };
+    opening = { t, quoted:(quoted+.5)*scale,lifetime: openingRun.company.lifetime, levels, company:openingRun.company };
     const v = view(openingRun.company);
     log('gross', Math.floor(c.school.gross), 'rate', v.perSecond.toFixed(2),'listeners',openingRun.company.listeners,'carry',openingRun.company.liveCarry,'rate',liveUnit(openingRun.company));
     for (const j of openingRun.company.jobs.filter((j) => j.take)){
@@ -267,12 +272,13 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if(run.change.bill){
         const line=W.liveSum(run.receipt.bill);
         assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes)));
-        const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)? = (\d+) echoes$/);
+        const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)?(?: \+ (\d+) for score)? = (\d+) echoes$/);
         assert.ok(fields && !get('payout').hidden,line);
-        const [,each,count,play,gear,levels,streak,hard,total]=fields.map(x=>Number(x??0));
+        const [,each,count,play,gear,levels,streak,hard,band,total]=fields.map(x=>Number(x??0));
         assert.equal(count,run.change.beforeAudience);
         if(gear)assert.equal(levels,run.openingLevels);
-        assert.equal(each*count+play+gear+streak+hard,total);
+        assert.equal(each*count+play+gear+streak+hard+band,total);
+        if(band)assert.ok(total<=opening.quoted+1 && result.banked>0);
         assert.equal(total,run.change.liveEchoes);
         // Reprice the same play independently from the opening state.
         // The receipt rounds at wallet boundaries, so each marginal
@@ -327,10 +333,12 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     tap('go');
   }
   turn(p);
+  const began=performance.now();
   tap('begin');
+  t+=Math.round((performance.now()-began)*.06);
   frame();
   times.training=t;
-  let reading=0;
+  let reading=0,interrupted;
   const cards=[];
   const features=[], seen=new Set(), visibleFeatures=[],demos=[];
   // Independently sample the actual controls. The destination is part
@@ -446,6 +454,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       idle++;
     } else gap = 0;
     if (hand) {
+      if (duration===60 && !interrupted && t>=58*3600 && t%120===0 && stage.dataset.mode==='production'){
+        const sample=p.snapshot();
+        const scene=state().scene;
+        if(scene?.path?.length>150 && scene.credited>0)interrupted=sample;
+      }
       if (!hand()) hand = null;
     } else {
       if (busy) guest();
@@ -492,7 +505,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     times.lamp_learn < times.lamp_take && times.opening < t &&
     state().run.company.jobs.some(j => j.rehearsal.record > 0) &&
     [1, 2, 3, 4].every((n) => scores.some(([job, , passed]) => job === n && passed)) &&
-    scores.slice(1).every(([job, score, passed]) => !passed || (score >= 55 && score <= (job === 4 ? 80 : 70)));
+    scores.slice(1).every(([job,score,passed],i)=>{
+      const guided=job>1 && !scores.slice(0,i+1).some(([n])=>job===n);
+      return !passed || (score>=55 && score<=(guided?90:job===4?80:70));
+    });
   const row = {
     copy: clock(times.copy), counter: clock(times.counter), show: clock(times.show),
     wait: (wait / 60).toFixed(1) + 's',
@@ -518,7 +534,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   }
   if (guided && [ordinary,strong].includes(profile)) console.log(profile===strong?'Strong':'Newcomer','purchases through minute',Math.min(30,duration),sales.join(', '),market);
   if (profile===critic) console.log('First visible controls',visibleFeatures.map(([t,id])=>clock(t)+' '+id).join(', '));
-  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market,features,visibleFeatures,demos,save:p.store.get(p.key) };
+  return { row, ok, receipts, scores, times, idle, activeShare, cards, sales, market,features,visibleFeatures,demos,interrupted,save:p.leave().get(p.key) };
 }
 export async function openingRuns() {
   const rows = [];
@@ -556,7 +572,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.30.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.34.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

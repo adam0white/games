@@ -14,9 +14,10 @@ const modules = async id => [
   list.indexOf(id) >= 6 ? await once('./' + id + '/text.js') : null,
 ];
 
-export async function loadJobs(load = modules) {
+export async function loadJobs(load = modules, only) {
   const roster = new Map();
   for (const [index, id] of list.entries()) {
+    if (only && only !== index+1) continue;
     await (async () => {
       try {
         const [rules, view, text] = await load(id);
@@ -38,7 +39,7 @@ export async function loadJobs(load = modules) {
           linkNames: new Map(Object.entries(links).map(([k, label]) => [label, k])),
         });
       } catch (error) {
-        if (!index) throw error;
+        if (!index || only) throw error;
         if (error.code !== 'ERR_MODULE_NOT_FOUND' && !(error instanceof TypeError)) console.error(error);
       }
     })();
@@ -47,11 +48,34 @@ export async function loadJobs(load = modules) {
 }
 
 export const roster = new Map();
-export const jobsReady = loadJobs().then(loaded => {
-  for (const [n, job] of loaded) roster.set(n, job);
-});
+const loading = new Map();
+let sequence = Promise.resolve();
+export function ensureJob(n) {
+  if (roster.has(n)) return Promise.resolve(roster.get(n));
+  if (!loading.has(n)) {
+    const request = sequence.then(async () => {
+      const job = (await loadJobs(modules, n)).get(n);
+      if (!job) throw Error('Incomplete job ' + n);
+      roster.set(n, job);
+      return job;
+    }).finally(() => loading.delete(n));
+    sequence = request.catch(() => {});
+    loading.set(n, request);
+  }
+  return loading.get(n);
+}
 
+// Capacity is a rule of the game. A slow download cannot change it.
+// Node's full-roster drivers also exercise explicitly missing parts.
+let complete = false;
+export const jobsReady = { then(resolve, reject) {
+  return (async () => {
+    for (let i=1; i<=list.length; i++) await ensureJob(i);
+    complete = true;
+  })().then(resolve,reject);
+} };
 export function companySize() {
+  if (!complete) return list.length;
   let n = 1;
   while (roster.has(n + 1)) n++;
   return n;

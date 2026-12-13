@@ -1,3 +1,4 @@
+import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, validate, summary, retime, releaseFrom, swingFrom, sameRecording } from '../../take.js';
 import { geometric } from '../../../kit/curve.js';
@@ -107,21 +108,26 @@ function make(config, copy = false) {
   let index = 0, t = 0, a = 0, finished = false, banked = 0, pot = 0, tickCount = 0;
   let head = HOME, initial = HOME, hand = HOME, reach = null, lift = null, hit = null, wait = 0;
   let phase = 'ready', last = null, requireUp = false, held = false;
+  const finger={}, jaw={};
   const drop = () => drops[index];
   const bank = () => prod && phase === 'ready' && !t && pot > 0;
   const guide = () => learn && !index;
-  const position = () => ({ x: round(head.x - slide(drop(), t)), y: head.y });
-
-  function view() {
-    const d = drop();
-    return {
-      mode, seed, set, phase, t, tickCount, index, count: drops.length, d, hand, initial, reach,
-      head: wait && t < d.close ? { x: clamp(hand.x, 0.12, 0.88), y: clamp(hand.y, 0.38, d.rail) } : head,
-      target: target(d, t), moon: falling(d, t), slide: slide(d, t), hit, lift, wait,
-      miss: hit?.cause ?? (lift !== null || t > d.close + d.tolerance ? closure(d, lift, head) : null),
-      last, bank: bank(), pot, work: banked || pot, banked, streak: rows.filter(r => r.ok).length, copy, requireUp,
-      grip: position(), cue: t < d.hit - d.lead ? 'aim' : t < d.hit ? 'down' : t < d.close ? 'hold' : 'lift',
-    };
+  const heldHead={},pose={mode,seed,set,count:drops.length,copy,target:{},moon:{},grip:{},streak:0};
+  function view(){
+    const d=drop();
+    pose.phase=phase;pose.t=t;pose.tickCount=tickCount;pose.index=index;pose.d=d;
+    pose.hand=hand;pose.initial=initial;pose.reach=reach;
+    if(wait && t<d.close){
+      heldHead.x=clamp(hand.x,.12,.88);heldHead.y=clamp(hand.y,.38,d.rail);
+      pose.head=heldHead;
+    }else pose.head=head;
+    target(d,t,pose.target);falling(d,t,pose.moon);
+    pose.slide=slide(d,t);pose.hit=hit;pose.lift=lift;pose.wait=wait;
+    pose.miss=hit?.cause??(lift!==null || t>d.close+d.tolerance?closure(d,lift,head):null);
+    pose.last=last;pose.bank=bank();pose.pot=pot;pose.work=banked||pot;pose.banked=banked;
+    pose.requireUp=requireUp;pose.grip.x=round(head.x-pose.slide);pose.grip.y=head.y;
+    pose.cue=t<d.hit-d.lead?'aim':t<d.hit?'down':t<d.close?'hold':'lift';
+    return pose;
   }
 
   function finish() {
@@ -134,8 +140,11 @@ function make(config, copy = false) {
   }
 
   function advance(d) {
+    // The completed row keeps this position while the next drop moves.
+    head={x:head.x,y:head.y};
     last = score(d, path, hit, lift, head, reach, initial, config.set);
     rows.push(last);
+    if(last.ok)pose.streak++;
     if (prod) pot = last.ok ? geometric(1, 2, rows.length) : 0;
     if (d.final || (!last.ok && (prod || trick || learn))) return finish();
     index++;
@@ -162,7 +171,9 @@ function make(config, copy = false) {
     }
     held = !!input.down;
     if (lift === null && held) {
-      hand = { x: round(clamp(num(input.x, hand.x))), y: round(clamp(num(input.y, hand.y))) };
+      finger.x=round(clamp(num(input.x, hand.x)));
+      finger.y=round(clamp(num(input.y, hand.y)));
+      hand=finger;
       // Only the guided first paper stops. Waits have no samples and
       // consume no score time. The player can line up for as long as needed.
       if (guide() && (
@@ -186,16 +197,25 @@ function make(config, copy = false) {
       // low leaves less travel for the next drop, even on the same set.
       const rise = prod && hand.y < head.y ? 0.00115 : 0.012;
       if (guide() && t === d.release) head = hand;
-      head = {
-        x: approach(head.x, clamp(hand.x + slide(d, t), 0.12, 0.88), d.span),
-        y: approach(head.y, clamp(hand.y, 0.38, d.rail), rise),
-      };
+      jaw.x=approach(head.x,clamp(hand.x+slide(d,t),.12,.88),d.span);
+      jaw.y=approach(head.y,clamp(hand.y,.38,d.rail),rise);
+      head=jaw;
       if (reach === null && Math.abs(head.x - d.x) < d.width && Math.abs(head.y - d.y) < 0.075) reach = t;
     }
     if (t === d.hit) hit = contact(d, path, head, lift !== null);
     const k = path.length;
     if (k === anchors[a + 1]?.tick) a++;
-    path.push([a, k - anchors[a].tick, fixed(hand.x), fixed(hand.y), +(lift === null), fixed(head.x), fixed(head.y)]);
+    {
+      const point=nextRow(path,7);
+      point[0]=a;
+      point[1]=k - anchors[a].tick;
+      point[2]=fixed(hand.x);
+      point[3]=fixed(hand.y);
+      point[4]=+(lift === null);
+      point[5]=fixed(head.x);
+      point[6]=fixed(head.y);
+      path.push(point);
+    }
     if (t === d.end) advance(d);
   }
 
@@ -290,12 +310,15 @@ export function replay(take, set, { motor, inherit } = {}) {
   const sim = make(config, true);
   const lifts = new Map(timed.events.map(e => [e.anchor, e.dt]));
   let k = 0;
+  const move={};
   function run() {
     const { d, t, requireUp } = sim.view();
-    if (requireUp) sim.step({ down: false });
+    if (requireUp) {move.down=false;sim.step(move);}
     const p = timed.path[++k];
     const up = Math.max(2, d.close + (lifts.get('close' + d.i) ?? d.end));
-    sim.step({ x: fromFixed(p[2]) + (motor?.offset(k) ?? 0), y: fromFixed(p[3]) + (motor?.offset(k + 6) ?? 0), down: t + 1 < up });
+    move.x=fromFixed(p[2])+(motor?.offset(k)??0);
+    move.y=fromFixed(p[3])+(motor?.offset(k+6)??0);
+    move.down=t+1<up;sim.step(move);
   }
   return {
     view: sim.view, done: sim.done, result: sim.result,

@@ -66,9 +66,20 @@ export function prior(run) {
 
 // For installed jobs drive their public bot against a second, identical
 // simulation. Only normalised pointer commands reach the page.
+export function lessonHand(event) {
+  let held=false;
+  return ()=>{
+    const finger=document.getElementById('finger'),tip=finger.tip;
+    const down=!!tip && !finger.hidden && finger.dataset.press==='yes' &&
+      document.getElementById('stage').dataset.guide!=='show';
+    if(held||down)event(!held?'down':down?'move':'up',tip?.x??0,undefined,tip?.y??0);
+    held=down;
+  };
+}
 export function handFor(save, w, h, event, player) {
   const { run, scene } = save,
     job = roster.get(run.job);
+  if(run.mode==='learn')return lessonHand(event);
   let sim = job.create({ ...scene, inherit: prior(run), checkpoint: scene });
   let held = false;
   return () => {
@@ -77,7 +88,10 @@ export function handFor(save, w, h, event, player) {
       held=false;
       sim=job.create({mode:'learn', set:run.set, seed:run.company.seed, pace:run.pace, inherit:prior(run)});
     }
-    const input = (player ?? job.bots.careful)(sim);
+    const move = (player ?? job.bots.careful)(sim);
+    // Enter selects Bank at a rest. A tap on the cloth continues Call.
+    const input = run.job===5 && move.key==='start' && sim.view().bank
+      ? {down:true,x:.5,y:.72} : move;
     if (input.key === 'start') {
       window.fire('keydown', { key: 'Enter' });
       window.fire('keyup', { key: 'Enter' });
@@ -182,7 +196,7 @@ export async function play(w, h, verbose) {
     }
     if(first && ready('encore'))return tap('encore');
     if(!first && !tricked && visible('stars'))return tap('trick');
-    if(!auto && c.stars>=4 && c.bands.some(Boolean)){
+    if(!auto && c.stars>=3 && c.tried){
       tap('propBuyer');auto=true;return;
     }
     if(schooled && view(c).unplaced){place();return;}
@@ -267,7 +281,7 @@ export async function play(w, h, verbose) {
         if (verdict === W.noBand) {
           tap('retry');
         } else {
-          if (verdict.startsWith('Trick level')) tricked = true;
+          if ([1,2,3].some(n=>verdict===W.trickWon(n))) tricked = true;
           tap('go');
         }
         count = 0;

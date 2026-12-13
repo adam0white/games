@@ -84,7 +84,7 @@ async function wide(){
   const miss=tree(p.get,'card')[0].label;
   assert.match(miss,/The moon fell left of the ring!.*40 of 100.*10 echoes/);
   assert.equal(p.state().run.company.echoes,10);
-  const saved=new Map(p.store);
+  const saved=new Map(p.leave());
   p.click('go');p.frames(90);
   assert.ok(p.get('card').hidden && !tree(p.get,'theatre').some(el=>el.name==='plot'));
   assert.equal(p.state().run.company.echoes,10);
@@ -107,7 +107,7 @@ async function play(profile,expected,totals,words){
     const {change}=p.state().run;
     assert.equal(change.liveEchoes+change.helperEchoes,totals[i]);
     assert.ok(!get('wallet').hidden && get('house').hidden);
-    if(n===1)resume=new Map(p.store);
+    if(n===1)resume=new Map(p.leave());
     const score=parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
     assert.equal(get('payout').textContent,W.paid(W.exact(totals[i])));
@@ -123,9 +123,9 @@ async function play(profile,expected,totals,words){
     const prop=n>=3?get('starterProp').textContent:'';
     if(prop)assert.match(prop,/^Light 0 · 5 echoes\na show pays \d+ → \d+$/);
     assert.doesNotMatch(card().replace(prop,''),/Grade|Listeners|Light|Props|Details/);
-    assert.doesNotMatch(card(),/Nell|helper|learn/i);
-    assert.equal(get('verse').hidden,n>3);
-    if(n<=3)assert.equal(get('verse').textContent,W.afterPlay[0][i]);
+    assert.doesNotMatch(card().replace(W.frame.watch,''),/Nell|helper|learn/i);
+    assert.equal(get('verse').hidden,false);
+    assert.equal(get('verse').textContent,W.afterPlay[0][i%3]);
     if(n===1){
       assert.ok(get('library').hidden);
       assert.ok(get('wallet').children[1].hidden);

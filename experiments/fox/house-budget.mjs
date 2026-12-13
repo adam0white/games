@@ -27,6 +27,7 @@ function tracks([w,h]){
     assert.ok(unit*scale>=44);
     rects[i]={x,y:h-51,w:unit*scale,h:46};x+=unit*scale+2;
   }
+  for(let i=0;i<4;i++)rects['mark'+i]={x:i*(width+3)/4,y:h-95,w:(width-9)/4,h:44};
   const cell=(width-16-6*(cols-1))/cols;
   for(let i=0;i<7;i++){
     const start=i?i+1:0;
@@ -34,7 +35,7 @@ function tracks([w,h]){
     assert.ok(rects['slot'+i].y+15<=header+5);
   }
   checkBoxes(rects,w,h);
-  return {w,h,lines:Math.ceil(8/cols),header,footer:62,controls:0,words:0};
+  return {w,h,lines:Math.ceil(8/cols),header,footer:95,controls:0,words:0};
 }
 export function budget(){
   const rows=sizes.map(tracks);
@@ -44,7 +45,9 @@ export function budget(){
     if(get('returnChart').open || get('theatre').dataset.house!=='stage'||get('house').hidden||!get('paper').hidden||get('sheet').open||get('drawer').open)return;
     frames++;
     const page=observed?.buttons?observed:readPage(get,paint);
-    assert.ok(page.buttons.length<=16,page.buttons.join(' '));
+    // Four named page marks are buttons as of 0.32.
+    const marks=get('marks').hidden?0:get('marks').children.filter(b=>!b.hidden).length;
+    assert.ok(marks<=4 && page.buttons.length-marks<=16,page.buttons.join(' '));
     assert.ok(!get('climb').hidden && get('climb').textContent);
     assert.ok(!get('playNext').hidden && get('playNext').classList.contains('primary'));
     for(const row of rows){

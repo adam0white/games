@@ -132,9 +132,10 @@ for (const house of [false, true]) {
     'frame ms p50/p95/max': stats(samples), 'JSON >4K ms p50/p95/max': stats(saves) });
   assert.ok(calls-start >= 14400, 'both passes at 120 Hz');
   assert.equal(motion, 7200, 'fresh camera transform even between scored ticks');
-  assert.ok(sizes.length >= 18);
+  if(house)assert.ok(sizes.length>=10 && sizes.length<=12,'one idle save per five seconds');
+  else assert.equal(sizes.length,0,'no idle writes in a take');
   assert.equal(counts.get('fox:frame'), 7200);
-  assert.equal(counts.get('fox:save'), sizes.length);
+  assert.equal(counts.get('fox:save')??0, sizes.length);
   assert.ok(!counts.has('fox:shadow-resize'));
   if (house) {
     assert.equal(counts.get('fox:film'), 3600);
@@ -143,9 +144,23 @@ for (const house of [false, true]) {
     p.goPage('parts');p.press('partTitle');
     assert.equal(p.get('rigs').children.length,8);p.frame();
     counts.clear();
-    const menuUploads=uploads;
+    const menuUploads=uploads,menuCalls=calls;
     p.frames(3600);
-    assert.ok(uploads-menuUploads<=3600);
+    assert.equal(uploads,menuUploads);
+    assert.equal(calls,menuCalls,'no draws under the chooser');
+    p.press('partTitle');
+    p.click('settings');
+    const covered=calls, work=p.state().run.company.work;
+    p.frames(120);
+    assert.equal(calls,covered,'no draws under settings');
+    assert.ok(p.state().run.company.work>work+1.7,'company advances with settings open');
+    p.press('back');p.frame();
+    assert.ok(calls>covered,'stage resumes');
+    const shown=calls,stored=sizes.length;
+    document.hidden=true;
+    document.fire('visibilitychange');p.leave();p.frames(90);
+    assert.equal(calls,shown,'no draws while hidden');
+    assert.equal(sizes.length,stored+1,'one write on hide plus pagehide');
     assert.ok(!counts.has('fox:thumbs'),'the menu uses static portraits');
   } else assert.ok(!counts.has('fox:thumbs'));
   assert.equal(marks.size, 0);

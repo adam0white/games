@@ -13,7 +13,7 @@ assert.deepEqual(Object.keys(cases).sort(),['bow-ready','after-bow','bird-tour-r
 for(const [name,{part,save,ticket}] of Object.entries(cases)){
   assert.ok(!save.files);
   const p=await page(414,725,JSON.stringify({...save,at:Date.now()}));
-  if(name==='watchman')assert.ok(p.get('returnChart').open);
+  if(name==='watchman')assert.ok(!p.get('returnChart').open);
   if(p.get('returnChart').open)p.press('closeChart');
   through(p);p.frames(24);through(p);
   const main=p.get('playNext');
@@ -63,8 +63,8 @@ async function sample(n,press){
     const paint=calls.filter(([op])=>['arc','lineTo','ellipse','fillText'].includes(op));
     const words=paint.filter(([op])=>op==='fillText').map(a=>a[1]);
     if(!press && i===1 && n>=2){
-      if(!p.get('moveCue').hidden)words.push(p.get('moveCue').textContent);
-      assert.equal(words.length,1,list[n-1]+' opening captions');
+      assert.ok(!p.get('coach').hidden && p.get('actionCue').textContent);
+      words.unshift(p.get('actionCue').textContent);
       assert.equal(p.get('finger').hidden,false,list[n-1]+' finger');
       assert.ok(calls.some(([op,a])=>op==='rotate' && a===-.35),list[n-1]+' hand drawn');
       assert.doesNotMatch(words[0],/^(?:Tap|Practice|Watch)$/);
@@ -78,11 +78,11 @@ async function sample(n,press){
 for(let n=1;n<=9;n++){
   const idle=await sample(n,false),touch=await sample(n,true);
   assert.ok(JSON.stringify(touch)!==JSON.stringify(idle),list[n-1]+' is silent on first press');
-  if(n===4)assert.ok(touch.some(f=>f.label.includes('Follow the ring')));
+  assert.ok(touch.every(f=>!f.label.includes('Lift and watch') && !f.label.startsWith('Watch:')));
   if(n===7 || n===9){
-    assert.notDeepEqual(touch.map(f=>f.paint),idle.map(f=>f.paint));
+    assert.notDeepEqual(touch.map(f=>f.label),idle.map(f=>f.label));
     const tap=await sample(n,'tap');
-    assert.notDeepEqual(tap.at(-1).paint,idle.at(-1).paint);
+    assert.notDeepEqual(tap.at(-1).label,idle.at(-1).label);
   }
   console.log('PASS first touch',list[n-1],touch.at(-1).label);
 }

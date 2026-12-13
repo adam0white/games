@@ -31,11 +31,13 @@ export function readPage(get,labels,visitor) {
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
       if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
-      if(['toolsTitle','moveCue'].includes(id)) extras.teaching+=words(label);
+      if(['toolsTitle','moveCue','practiceLine','showLine'].includes(id)) extras.teaching+=words(label);
+      else if(id==='helperPay')extras.receipt+=words(label);
       else if(formula)extras.formula+=words(label);
       else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
-      else if(['curtain','stars','library','previous','following'].includes(id)||get('marks').children.includes(el))extras.frame+=words(label);
-      else if(['pauseTake','homeNow','settingsWord'].includes(id)) extras.navigation+=words(label);
+      else if(['curtain','stars','library'].includes(id)||get('marks').children.includes(el))extras.frame+=words(label);
+      // Count the result decision in core copy, whether it is on go or homeNow.
+      else if(['pauseTake','homeNow','settingsWord'].includes(id) && label!==W.frame.backStage) extras.navigation+=words(label);
       else if(id==='loopTitle'||id==='practise') extras.graph+=words(label);
       else if(id==='verse')extras.story+=words(label);
       else if(id==='lessonNews')extras.lesson+=words(label);
@@ -53,6 +55,7 @@ export function readPage(get,labels,visitor) {
     for(const child of el.children) read(child,child.tag,child.id,formula || id==='payout' && el.dataset.equation==='yes');
   }
   for(const {id,name,parents} of nodes) {
+    if(!get('coach').hidden && (id==='cues'||parents.includes('cues')))continue;
     if(parents.includes('tools') && !get('tools').open && id!=='toolsTitle')continue;
     if(get('scene').open && id!=='scene' && !parents.includes('scene'))continue;
     if ((id==='returnChart'||parents.includes('returnChart'))&&!get('returnChart').open) continue;

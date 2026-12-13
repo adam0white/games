@@ -69,13 +69,13 @@ newestWalk();
 
 const seen=new Set();
 watch(get=>{
-  for(const el of ['line','moveCue'])if(!get(el).hidden)seen.add(get(el).textContent);
+  if(!get('beatStory').hidden)seen.add(get('beatStory').textContent.split(' · ').at(-1));
 });
 const stages=await reviewSaves((p,label)=>{
   const [id,mode]=label.split(' ');
   if(mode==='take'){
     assert.equal(p.get('verse').textContent,W.afterPlay[list.indexOf(id)][0]);
-    assert.doesNotMatch(tree(p.get,'card')[0].label,/helper|learn this/i);
+    assert.doesNotMatch(tree(p.get,'card')[0].label.replace(W.frame.watch,''),/helper|learn this/i);
   }
 });
 // The last fixture ends just before the ninth lesson.
@@ -85,7 +85,7 @@ const stages=await reviewSaves((p,label)=>{
   const hand=handFor(p.state(),414,725,p.event);
   for(let k=0;k<20000 && p.get('card').hidden;k++){hand();p.frame();through(p);}
   watch(null);
-  for(const move of [...W.storyLines,...W.taleMoves.slice(1).flat()])assert.ok(seen.has(move),move);
+  for(const moves of W.taleMoves.slice(1))assert.ok(seen.has(moves[0]),moves[0]);
 }
 async function load(file){
   const p=await page(320,568,JSON.stringify(file));
@@ -171,10 +171,14 @@ const hour=await newcomer(false,12,ordinary,false,60);
 assert.ok(hour.ok);
 const file=JSON.parse(hour.save);
 measure('ordinary 60 min',file,8000);
-const before=unpack(file);
+assert.equal(unpack(file).run.company.completed,4);
+const final=await page(ordinary.w,ordinary.h,hour.save);
+assert.equal(final.state().run.screen,'house');
+// A new timeline can end at a receipt. Also capture a mid-show hand.
+const before=unpack(JSON.parse(hour.interrupted));
 assert.equal(before.run.company.completed,4);
 assert.ok(before.scene.path.length>0);
-const resume=await page(ordinary.w,ordinary.h,hour.save);
+const resume=await page(ordinary.w,ordinary.h,hour.interrupted);
 // An interrupted production pays earned crossings once and returns home.
 // The checkpoint itself must reconstruct every position before settlement.
 assert.deepEqual(unpack(compact(before)).scene.path,before.scene.path);

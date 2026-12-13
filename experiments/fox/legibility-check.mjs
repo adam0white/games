@@ -30,7 +30,7 @@ paint(css);
 reject(()=>paint(css.replace('color:#341a0e!important','color:#eab452!important')),/contrast/);
 reject(()=>paint(css.replace('--panel:#45212f','--panel:#f7e8d2')),/contrast/);
 function words(w){
-  for(const [verb,keys] of [['Tell it again','again repeat showMove telling actAgain retake'],['No star this time','noBand'],
+  for(const [verb,keys] of [['Tell it again','again repeat showMove telling actAgain retake'],['Below bronze','noBand'],
     ['Close','close closeBit closePay back'],['‹ Theatre','backStage leave homeNow goHome']])
     for(const key of keys.split(' '))assert.equal(w[key],verb,key+' inconsistent verb');
   assert.doesNotMatch(read('text.js'),/\b(?:again|retry|practice|back):\s*['"](?:Back|Retry|Resume|Go back|Try again)['"]/);

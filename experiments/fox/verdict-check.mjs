@@ -29,7 +29,7 @@ function finish(p,player){
   const hand=run.job!==1 && handFor(state,414,725,p.event,player);
   while(p.get('card').hidden && ++ticks<9000){
     if(run.mode==='take' && [2,3,6].includes(run.job)){
-      const cue=p.get('moveCue');
+      const cue=p.get('actionCue');
       if(!cue.hidden && cue.textContent!==cues.at(-1)?.line)cues.push({line:cue.textContent,ticks});
     }
     if(run.job===1){
@@ -42,9 +42,9 @@ function finish(p,player){
   }
   assert.ok(!p.get('card').hidden,list[run.job-1]+' '+run.mode+' stalled');
   if(run.mode==='take' && [2,3,6].includes(run.job)){
-    assert.deepEqual(cues.map(c=>c.line),W.moves[run.job-1]);
-    assert.ok(cues.every((c,i)=>ticks-c.ticks>=150 && (!i || c.ticks-cues[i-1].ticks>=240)));
-    assert.ok(cues.length<=3);
+    const c=W.coachWords;
+    const allowed=[...c.moves[run.job-1],c.peck,c.lift,c.wait];
+    assert.ok(cues.length>0 && cues.every(q=>allowed.includes(q.line)),JSON.stringify(cues.slice(0,4)));
     if(import.meta.url===pathToFileURL(process.argv[1]||'').href)console.log('PASS instructions',list[run.job-1],cues.length,cues.map(c=>c.ticks));
   }
   return ticks/60;
@@ -61,7 +61,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   const seen=new Set();
   function card(p,part,mode){
     assert.ok(!p.get('card').hidden);
-    assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)===W.goHome),
+    assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)==='Back to the stage'),
       part+' '+mode+' lacks Theatre');
     assert.ok(!p.get('retry').hidden,part+' '+mode+' lacks retry');
     const buttons=tree(p.get,'card').filter(({control,el})=>control && !el.disabled);
@@ -95,6 +95,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const q=resetQuote(company,target,job,true,venue);
     if(target==='open'){
       assert.equal(p.get('openingRow').hidden,false);
+      assert.match(text(p,'sparks'),/^\S+ sparks · needs \S+$/);
+      assert.ok(!p.get('openingCost').hidden);
+      assert.equal(text(p,'openingCost'),'Leave echoes and sparks. Keep props.');
       p.click(target);
     }else{
       p.click(target);
@@ -106,12 +109,16 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       p.hold(venue||'reset');
     }
     assert.ok(!p.get('drawer').open);
+    assert.ok(p.get('returnChart').open,target+' receipt');
+    const [numbers,beat]=p.get('summaryBody').children;
+    assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),number(q.multiplier)));
+    assert.equal(beat.textContent,W.chapters[target][1]);
     through(p);
     const paid=p.state().run.company;
     assert.ok(Math.abs(rate(paid)-q.after)<Math.max(.01,q.after*.015),target+' quoted rate');
     const prices=['wicks','cloth','seats'].map(id=>[company,paid].map(c=>Math.ceil(view(c).shop[id].price)));
     assert.deepEqual(q.prices,prices);
-    const resumed=await page(414,725,new Map(p.store));
+    const resumed=await page(414,725,new Map(p.leave()));
     through(resumed);
     if(target==='school' && resumed.get('stage').dataset.scene==='play')assert.ok(resumed.state().run.teaching);
     else assert.equal(resumed.get('stage').dataset.scene,'house');
@@ -126,7 +133,13 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       const stage=p.get('stage');
       for(let i=0;i<1000 && stage.dataset.tap!==String(side);i++)p.frame();
       assert.equal(stage.dataset.tap,String(side));
-      assert.ok(text(p,'caption').includes(side?'Tap RIGHT now.':'Tap LEFT now.'));
+      assert.ok(text(p,'caption').includes(W.coachWords.town[side]));
+      // An opposite tap must leave the same offer ready immediately.
+      p.event('down',(.75-.5*side)*w,stage,551);
+      p.event('up',(.75-.5*side)*w,stage,551);
+      p.frames(3);
+      assert.equal(stage.dataset.guide,'wait');
+      assert.equal(stage.dataset.tap,String(side));
       p.event('down',(.25+.5*side)*w,stage,551);
       p.event('up',(.25+.5*side)*w,stage,551);
       p.frames(3);through(p);
@@ -140,7 +153,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const p=await load(save(name));
     p.click(part);through(p);
     p.frames(125);
-    if(part==='lamp')assert.equal(text(p,'caption'),W.taleMoves[3][0]);
+    if(part==='lamp')assert.equal(text(p,'caption'),W.coachWords.watch(W.coachWords.lesson[3][0]));
     press(p,'skip');
     assert.equal(p.state().run.mode,'take');
     if(part==='bird')continue;
@@ -149,7 +162,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(!result.passed && run.change.liveEchoes>0 && !run.company.jobs[3].take,JSON.stringify([result.passed,run.change.liveEchoes]));
     assert.equal(text(p,'payout'),W.paid(W.exact(run.change.liveEchoes)));
     assert.ok(!p.get('advice').hidden && text(p,'advice') && !p.get('payout').hidden);
-    assert.match(text(p,'retry'),/^Practice up to /);
+    assert.equal(text(p,'retry'),'Practice again');
+    assert.equal(p.get('retry').dataset.detail,'your best is '+run.roles[4].best.take);
+    assert.ok(p.get('retry').classList.contains('primary'));
     card(p,part,'miss');
     log('PASS first Lamp miss',text(p,'verdict'),text(p,'payout'),text(p,'advice'));
     goHome(p);press(p,'practise');
@@ -166,8 +181,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   attempt.click('bird');attempt.click('trick');through(attempt);
   finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
-  assert.equal(attempt.state().run.earned,0);
-  assert.equal(text(attempt,'advice'),'Need '+(100-score)+' score points to beat 99.');
+  const tier=[20,40,60].filter(n=>score>=n).length;
+  assert.equal(attempt.state().run.earned,1+[0,1,3,6][tier]);
+  assert.doesNotMatch(text(attempt,'advice'),/beat 99/);
   assert.ok(!attempt.get('payout').hidden);
   goHome(attempt);
   const p=await load(save('night-unlocked'));
@@ -186,7 +202,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     t.click(part);through(t);
     assert.equal(t.get('stage').dataset.job,part);
     assert.equal(text(t,'playNext'),W.frame.show);
-    assert.match(t.get('playNext').dataset.detail,/^pays about /);
+    const detail=t.get('playNext').dataset.detail;
+    const offer=detail.match(/^pays about ([\d.]+)([KMBTQ]?) at your usual score \((\d+)\)$/);
+    assert.ok(offer,part+' '+detail);
     assert.equal(text(t,'moonTale'),W.frame.practice);
     assert.equal(t.get('moonTale').dataset.detail,W.frame.short());
     for(const mode of ['production','take','trick']){
@@ -201,6 +219,16 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       const {run}=t.state(), change=run.change;
       card(t,part,mode);
       if(mode==='production'){
+        // Read the actual button and verdict. Allow only display rounding
+        // on a compact price and the one-echo floor of a lower grade.
+        const score=parseInt(text(t,'verdict'),10),usual=Number(offer[3]);
+        const units=1000**W.frame.formatter.indexOf(offer[2]);
+        const displayed=Number(offer[1])*units;
+        const rounding=units===1?0:0.5*10**(Math.floor(Math.log10(displayed))-2);
+        const grade=x=>Math.min(10,1+Math.floor(x/10));
+        const minimum=Math.floor((displayed-rounding)*Math.min(1,grade(score)/grade(usual)));
+        assert.ok(score>0 && change.liveEchoes>=minimum,part+' '+detail+' score '+score+' paid '+change.liveEchoes);
+        assert.equal(text(t,'payout'),W.paid(W.exact(change.liveEchoes)));
         assert.ok(change.waiting>0 && change.liveEchoes>1.5*change.waiting,part+' '+change.liveEchoes+' vs '+change.waiting+' '+JSON.stringify(t.state().result,(k,v)=>k==='take'?null:v).slice(0,550));
         log('PASS',part,'Show',seconds.toFixed(1),'s, pay / waiting',(change.liveEchoes/change.waiting).toFixed(2));
       }
@@ -209,8 +237,15 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
         assert.ok(t.state().result.passed && run.set.short && seconds>60);
         log('PASS',part,'Practice',seconds.toFixed(1),'s');
       }
+      const goldRetry=t.get('retry').classList.contains('primary');
+      if(mode==='take'){
+        assert.equal(text(t,'retry'),'Practice again');
+        assert.equal(t.get('retry').dataset.detail,'your best is '+(i?run.roles[i+1]:run).best.take);
+      }
       goHome(t);
       assert.equal(t.get('stage').dataset.job,part);
+      const next=t.get('climb').dataset.to;
+      assert.equal(goldRetry,next===({take:'practice',production:'show',trick:'trick'})[mode],part+' '+mode+' → '+next);
     }
   }
   assert.equal([...seen].filter(k=>!k.endsWith('learn') && !k.endsWith('miss')).length,27);

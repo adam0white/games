@@ -1,3 +1,4 @@
+import { compact } from './traces.js';
 import { library } from './storage.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -135,7 +136,12 @@ export class Element extends EventTarget {
   click() { if (!this.disabled) this.fire('click'); }
   blur() {}
   getContext(name) {
-    return name === '2d' ? context : null;
+    if(name!=='2d')return null;
+    if(this.id!=='finger')return context;
+    // Observe the first translation of the actual example hand.
+    return this.spy??=new Proxy(context,{get:(target,k)=>k==='translate'?(x,y)=>{
+      this.tip??={x,y};target.translate(x,y);
+    }:k==='clearRect'?(...args)=>{this.tip=null;target.clearRect(...args);}:target[k]});
   }
   showModal() {
     this.open = true;
@@ -153,7 +159,9 @@ export class Element extends EventTarget {
     this.held = null;
   }
   fire(name, data = {}) {
-    if(name==='click' && this.tag==='button')onTap?.(this);
+    if(name==='click' && this.tag==='button'){
+      window.fire('click');onTap?.(this);
+    }
     this.dispatchEvent(Object.assign(new Event(name), data));
   }
 }
@@ -178,7 +186,7 @@ export function environment() {
 }
 
 let serial = 0;
-export async function page(width, height, raw, search = '', hidden = false, autoSkip = true) {
+export async function page(width, height, raw, search = '', hidden = false, autoSkip = true, cold = false) {
   const get = environment(),
     stage = get('stage'),
     key = 'fox:run:v1';
@@ -204,17 +212,28 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       next = fn;
     },
   });
-  await (await import('./main.js?test=' + ++serial)).ready;
+  // Synchronous test controls run without yielding between frames. Resolve
+  // idle imports up front. load-check exercises a separate cold module graph.
+  if(!cold){
+    await import('./test-roster.mjs');
+    await (await import('./scenes.js')).warmArt();
+  }
+  const host=await (await import('./main.js?test=' + ++serial)).ready;
+  if(!cold)await host.warm();
+  // A test can inspect the current checkpoint without simulating an actual
+  // storage write. Only leave() and the game clock exercise persistence.
+  function snapshot(){return JSON.stringify(compact(host.snapshot()));}
   const state = () => {
     idle();
-    return library().load(JSON.parse(store.get(key)), k => JSON.parse(store.get(k) ?? 'null'));
+    return library().load(JSON.parse(snapshot()));
   };
+  const leave=()=>{window.fire('pagehide');return store;};
   const frame = (n = 1, drain = true) => {
     clock += (n * 1000) / 60;
     labels=[];
     next(clock);
     if (drain) idle();
-    observer?.(get,labels,store.get(key));
+    observer?.(get,labels,store.get(key),host.run,snapshot);
   };
   const frames = (n) => {
     while (n > 0) {
@@ -222,12 +241,14 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       n -= 6;
     }
   };
-  const event = (type, x, el = stage, y = height * 0.81, pointerId = 1) => {
+  const event = (type, x, el = stage, y = height * 0.81, pointerId = 1, pointerType = width > 600 ? 'mouse' : 'touch') => {
     const e = new Event('pointer' + type);
     Object.defineProperty(e, 'timeStamp', { value: clock });
+    // This DOM has no bubbling. Dispatch the window capture listener too.
+    if(type!=='move')window.fire('pointer'+type,{pointerId});
     el.dispatchEvent(
       Object.assign(e, {
-        pointerType: width > 600 ? 'mouse' : 'touch',
+        pointerType,
         pointerId,
         clientX: x,
         clientY: y,
@@ -247,14 +268,23 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     const el = get(id);
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');skipScene();
+    // Existing opening fixtures start at the first scored take.
+    if(id==='begin' && autoSkip && !get('skip').hidden && get('stage').dataset.guide==='show' &&
+      state()?.run?.job===1 && state().run.mode==='learn'){
+      if(autoSkip==='watch')while(get('stage').dataset.guide==='show')frame();
+      get('skip').click();
+    }
     idle();
     onPress?.(get,[]);
   };
   const parts=['moon','bird','bite','lamp','call','street','answer','towns','night'];
   function goPage(name){
     if(get('drawer').open)press('close');
-    for(let i=0;i<4 && get('house').dataset.page!==name;i++)
-      press(get('following').hidden?'previous':'following');
+    if(get('house').dataset.page!==name){
+      const tab=get('marks').children.find(b=>b.dataset.action==='page-'+name);
+      assert.ok(tab && !tab.hidden && !get('marks').hidden,name);
+      tab.click();idle();onPress?.(get,[]);
+    }
     assert.equal(get('house').dataset.page,name);
   }
   function hold(id,n=37) {
@@ -314,10 +344,10 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     assert.ok(!b.disabled);b.click();idle();
   }
   labels=[];
-  idle();
+  if(!cold)idle();
   next(clock);skipScene();
-  observer?.(get,labels,store.get(key));
-  return { goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
+  observer?.(get,labels,store.get(key),host.run,snapshot);
+  return { warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the

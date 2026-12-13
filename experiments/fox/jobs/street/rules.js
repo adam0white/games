@@ -1,3 +1,4 @@
+import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as W } from './text.js';
@@ -338,7 +339,7 @@ function run(options, copy = false, count) {
     g.t++;
     g.tickCount++;
     moves.push(m);
-    g.target = target(f, g.t);
+    g.target = target(f,g.t,g.target);
     if (m > 0) {
       if (g.down !== null || Math.abs(m - 200) > 103) bad();
       g.down = g.t;
@@ -375,13 +376,15 @@ function run(options, copy = false, count) {
     }
     if (!copy && (prod || mode === 'take')) {
       if (course.anchors[anchor + 1]?.tick === g.tickCount) anchor++;
-      path.push([
-        anchor,
-        g.tickCount - course.anchors[anchor].tick,
-        m,
-        g.shadows,
-        Math.round(10000 * g.progress),
-      ]);
+      {
+        const point=nextRow(path,5);
+        point[0]=anchor;
+        point[1]=g.tickCount - course.anchors[anchor].tick;
+        point[2]=m;
+        point[3]=g.shadows;
+        point[4]=Math.round(10000 * g.progress);
+        path.push(point);
+      }
     }
     // A failed production ends on the first lost frame, not several
     // seconds later at the next wall. Copies still perform every gap.
@@ -416,6 +419,7 @@ function run(options, copy = false, count) {
       cue('release');
     }
   }
+  const point={};
   function step(p = {}) {
     if (g.phase === 'end') return;
     g.intro = Math.min(180, g.intro + 1);
@@ -426,7 +430,9 @@ function run(options, copy = false, count) {
     const down = !!p.down,
       press = down && !held;
     held = down;
-    const point = { ...p, x: Number.isFinite(p.x) ? p.x : 0.5, y: Number.isFinite(p.y) ? p.y : 0.5 };
+    point.key=p.key;point.down=down;
+    point.x=Number.isFinite(p.x)?p.x:.5;
+    point.y=Number.isFinite(p.y)?p.y:.5;
     g.resetHand = down && g.down === null && !press;
     if (g.phase === 'place') return place(point, press);
     if (g.blocked) {

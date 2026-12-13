@@ -1,3 +1,4 @@
+import {nextRow} from '../../take.js';
 import { grade, toward } from '../../../kit/curve.js';
 
 export const HZ = 60;
@@ -70,10 +71,12 @@ function anchorAt(set, t) {
   while (i > 0 && t < set.anchors[i]) i--;
   return i;
 }
-export function sample(set, t, hand) {
+export function sample(set, t, hand, row=[]) {
   const i = anchorAt(set, t);
   hand = precise(clamp(hand, -5, 5));
-  return [i, t - set.anchors[i], hand, precise(hand + wind(set, t) - windowAt(set, t))];
+  row[0]=i;row[1]=t-set.anchors[i];row[2]=hand;
+  row[3]=precise(hand+wind(set,t)-windowAt(set,t));
+  return row;
 }
 
 // Piecewise-linear clock between matching events. After knock one the
@@ -240,7 +243,7 @@ export function grip(g, pace = g.set.pace) {
   }
   if (!g.path.length) {
     if (!g.set.timed && !g.set.route && !g.set.tale) g.set = script(g.step, pace, g.seed);
-    g.path.push(sample(g.set, 0, 0));
+    g.path.push(sample(g.set,0,0,nextRow(g.path,4)));
   }
   g.phase = 'hold';
 }
@@ -258,7 +261,7 @@ function better(candidate, kept) {
 export function lift(g, hand = g.path.at(-1)?.[2] ?? 0) {
   if (g.phase !== 'hold') return;
   if (g.step === 0 || (g.step === 1 && g.t < g.set.third - g.set.tolerance)) return pause(g);
-  g.path[g.t] = sample(g.set, g.t, hand);
+  sample(g.set,g.t,hand,g.path[g.t]);
   if (!g.set.route && g.step === 2 && g.t < g.set.first && !g.regripped) {
     g.grace = HZ;
     return pause(g);
@@ -304,7 +307,7 @@ export function tick(g, hand = 0) {
       if (g.set.timed && g.set.tale === 1 && g.t >= g.set.third) {
         g.wait++;
         if (g.t >= g.set.third + 150) {
-          g.path[g.t] = sample(g.set, g.t, hand);
+          sample(g.set,g.t,hand,g.path[g.t]);
           break;
         }
       } else if ((g.set.timed || g.set.route || g.set.tale) && g.t >= g.set.third + g.set.late + 1) {
@@ -313,7 +316,7 @@ export function tick(g, hand = 0) {
       }
       if (g.t < lastTick(g.set)) {
         g.t++;
-        g.path.push(sample(g.set, g.t, hand));
+        g.path.push(sample(g.set,g.t,hand,nextRow(g.path,4)));
       }
       if (!g.step && g.t === g.set.first) {
         // Learn at least one correction before practising the lift. Repeat

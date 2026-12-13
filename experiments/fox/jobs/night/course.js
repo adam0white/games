@@ -6,7 +6,11 @@ import { airFrom, summary } from '../../take.js';
 export const clamp = (n, a = 0, b = 1) => Math.min(b, Math.max(a, n));
 export const round = (n) => Math.round(n * 10000) / 10000 || 0;
 export const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
-export const mix = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+export function mix(p,q,t,out={}){
+  out.x=p.x+(q.x-p.x)*t;
+  out.y=p.y+(q.y-p.y)*t;
+  return out;
+}
 export const tau = Math.PI * 2;
 const safe = (n, alt) => (Number.isFinite(n) ? n : alt);
 
@@ -170,11 +174,11 @@ export function route({ mode, seed, air, pace, set }) {
   flashes.forEach((k, i) => anchors.push({ name: 'flash' + (i + 1), tick: tick + k }));
   return { centre, legs, points, anchors, flashes };
 }
-export function lightAt(leg, tick, motion) {
+export function lightAt(leg, tick, motion, out) {
   const u = clamp(tick / leg.meet);
   const wave = Math.sin(u * tau) / tau;
   const t = motion === 'even' ? u : motion === 'surge' ? u - 0.72 * wave : u + 0.67 * wave;
-  return mix(leg.from, leg.to, t);
+  return mix(leg.from, leg.to, t, out);
 }
 export const choice = (i) => ({ x: 0.2 + i * 0.2, y: 0.54 });
 export const splitButton = { x: 0.5, y: 0.725 };

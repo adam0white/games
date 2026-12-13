@@ -26,5 +26,6 @@ export function runSet(job,sim) {
   // Keep the page counter consistent with the actual auto-bank boundary.
   const count=groups[job][0]*groups[job][1];
   const view=()=>({...sim.view(),count,...(job===5?{total:count*4}:{})});
-  return {...sim,step,view,rest:()=>saved};
+  const result=job===8 ? ()=>sim.result({showLength:count}) : sim.result;
+  return {...sim,step,view,result,rest:()=>saved};
 }

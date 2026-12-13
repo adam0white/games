@@ -45,6 +45,13 @@ export function excerpt(job, take, at) {
   for (let i = 0; i < start && !sim.done(); i++) sim.step();
   return Array.from({ length: 2 * tickRate }, (_, i) => {
     const pose = { ...sim.view() };
+    // This clip retains poses after the simulation has advanced. Detach
+    // mutable view buffers only here, never the whole source recording.
+    for(const field of ['head','hand','grip','arrival','gates','preview','waves','scene','lead','light',
+      'tiles','live','open','target','layers','moon','groups']){
+      const value=pose[field];
+      if(value && typeof value==='object')pose[field]=structuredClone(value);
+    }
     if (!sim.done() && (take.job !== 'moon' || pose.phase !== 'echo')) sim.step();
     return { pose, tick: start + i };
   });

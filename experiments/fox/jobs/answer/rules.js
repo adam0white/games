@@ -1,3 +1,4 @@
+import {sample3} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
 import { words as W } from './text.js';
@@ -345,7 +346,13 @@ function run(options, copy = false) {
         if (!section.d) g.streak++;
       }
     }
-    g.waves = g.waves.filter((w) => w.sections.some((s) => s.end > now));
+    let count=0;
+    for(const wave of g.waves){
+      for(const section of wave.sections)if(section.end>now){
+        g.waves[count++]=wave;break;
+      }
+    }
+    g.waves.length=count;
   }
   function pause() {
     if (g.hand) reset = true;
@@ -354,6 +361,7 @@ function run(options, copy = false) {
   }
   // Archive normalized commands only on the scored clock. A reset bit
   // cancels an interrupted grip without ever synthesizing a release.
+  const p={};
   function drive(row) {
     if (done() || moves.length >= 36000) bad();
     if (g.bank) {
@@ -367,12 +375,12 @@ function run(options, copy = false) {
       !uint(state) ||
       state > 6 ||
       state === 3 ||
-      ![x, y].every((v) => uint(v) && v <= 10000)
+      !uint(x) || x>10000 || !uint(y) || y>10000
     )
       bad();
     if (state & 4) pause();
     reset = false;
-    const p = { x: x / 10000, y: y / 10000, down: !!(state & 1), point: !!(state & 3) };
+    p.x=x/10000;p.y=y/10000;p.down=!!(state&1);p.point=!!(state&3);
     moves.push(row);
     g.tickCount++;
     g.t++;
@@ -403,13 +411,16 @@ function run(options, copy = false) {
       signal('miss');
     } else if (hit || g.t > f.at + f.width) judge(hit);
   }
+  const rehearsal={};
   function step(p = {}) {
     if (done()) return;
     const point = Number.isFinite(p.x) && Number.isFinite(p.y);
     const down = !!p.down && point;
     if (learn || g.phase === 'reminder') {
       g.tickCount++;
-      return practice({ ...p, down, point });
+      rehearsal.x=p.x;rehearsal.y=p.y;
+      rehearsal.down=down;rehearsal.point=point;
+      return practice(rehearsal);
     }
     if (g.bank) {
       if (p.key === 'bank') {
@@ -419,17 +430,18 @@ function run(options, copy = false) {
       if (!down) locked = false;
       if (locked || (!down && p.key !== 'continue')) return;
       // The choice is outside the recording, as is time spent deciding.
-      drive([0, 0, 0]);
+      drive(sample3(moves,0,0,0));
       locked = down;
       return;
     }
     if (locked) {
-      drive([0, 0, reset ? 4 : 0]);
+      drive(sample3(moves,0,0,reset?4:0));
       locked = down;
       return;
     }
-    const xy = point && (down || g.hand) ? [p.x, p.y].map((n) => Math.round(clamp(n) * 10000)) : [0, 0];
-    drive([...xy, (reset ? 4 : 0) + (down ? 1 : point && g.hand ? 2 : 0)]);
+    const held=point && (down || g.hand);
+    drive(sample3(moves,held?Math.round(clamp(p.x)*10000):0,held?Math.round(clamp(p.y)*10000):0,
+      (reset?4:0)+(down?1:point&&g.hand?2:0)));
   }
   function record(parts, passed) {
     const anchors = [{ ...initial }, ...history.map(beat)];

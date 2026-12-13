@@ -1,3 +1,4 @@
+import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
 import {
@@ -55,12 +56,13 @@ function direction(x, y) {
 
 // Normalized coordinates throughout. A host with CSS dimensions can
 // supply the aspect ratio, so a diagonal stays diagonal on a tall phone.
-export function stroke(input, grip) {
-  const longKey = ['w', 'a', 'd', 's'].indexOf(input.key?.toLowerCase?.());
+const longKeys=['w','a','d','s'];
+export function stroke(input, grip, out) {
+  const longKey = longKeys.indexOf(input.key?.toLowerCase?.());
   const keyboard = longKey >= 0 ? longKey : arrows.indexOf(input.key);
   if (keyboard >= 0) {
     const length = input.firm || longKey >= 0 ? 170 : 90;
-    const [x, y] = axes[keyboard].map((n) => n * length);
+    const x=axes[keyboard][0]*length, y=axes[keyboard][1]*length;
     return [500 + x, 720 + y, x, y, direction(x, y)];
   }
   if (!grip) return neutral;
@@ -68,6 +70,8 @@ export function stroke(input, grip) {
     y = fixed(input.y ?? grip.y / 1000);
   const dx = limit((x - grip.x) * grip.sx),
     dy = limit((y - grip.y) * grip.sy);
+  // A release can become g.last. Only held samples may share scratch.
+  if(out && input.down){out[0]=x;out[1]=y;out[2]=dx;out[3]=dy;out[4]=0;return out;}
   return [x, y, dx, dy, input.down ? 0 : direction(dx, dy)];
 }
 
@@ -277,20 +281,24 @@ function run(options, copy = false) {
     for (const b of g.beats) anchors.push({ name: b.name, tick: b.at });
   }
   startBar();
+  const heldStroke=new Array(5);
+  g.preview=[];
   function update() {
     const t = g.tickCount;
     g.next = null;
+    g.preview.length=0;
     g.wait = null;
     for (const c of g.calls) {
       if (c.answer || t >= c.at + tail) continue;
       const at = c.at + (c.force ? pull : 0);
-      if (!g.next || at < g.next.when) g.next = { ...c, when: at };
+      if(c.at-t<184)g.preview.push(c);
+      if(!g.next || at<g.next.when){c.when=at;g.next=c;}
     }
     if (g.next?.guided && t + 1 === g.next.when) g.wait = g.next.lane;
     // The first choice can still be made at either ring. Stop only
     // when both the short and the long target have been reached.
     if (!copy && g.next?.attention && !g.i && t + 1 === g.next.at + pull) g.wait = g.next.lane;
-    g.preview = g.calls.filter((c) => !c.answer && t < c.at + tail && c.at - t < 184);
+
   }
   update();
 
@@ -453,8 +461,24 @@ function run(options, copy = false) {
     }
     if (anchors[anchor + 1]?.tick === t) anchor++;
     if (!copy) {
-      if (m !== neutral && m.some((v, i) => v !== neutral[i])) moves.push([t, ...m]);
-      path.push([anchor, t - anchors[anchor].tick, ...m, mask]);
+      if(m!==neutral && (m[0]!==neutral[0] || m[1]!==neutral[1] || m[2] || m[3] || m[4])){
+        const row=nextRow(moves,6);
+        row[0]=t;
+        for(let k=0;k<5;k++)row[k+1]=m[k];
+        moves.push(row);
+      }
+      {
+        const point=nextRow(path,8);
+        point[0]=anchor;
+        point[1]=t - anchors[anchor].tick;
+        point[2]=m[0];
+        point[3]=m[1];
+        point[4]=m[2];
+        point[5]=m[3];
+        point[6]=m[4];
+        point[7]=mask;
+        path.push(point);
+      }
     }
     if (t === g.end) settle();
     update();
@@ -480,7 +504,7 @@ function run(options, copy = false) {
       };
     }
     g.holding = down;
-    const m = stroke(input, grip);
+    const m = stroke(input, grip, heldStroke);
     const tap = !down && grip && !grip.starting && !m[4];
     if (!down) grip = null;
     if (g.phase === 'ready' || g.bank) {

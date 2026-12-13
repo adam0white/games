@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {text as writeText} from './frame.js';
+import {restore} from './sim.js';
 import {boxFaults} from './layout.js';
 import {queue,release,restoreQueue} from './performance.js';
 import {applyOrder,terms,atStart,practiceQuote,productionQuote,step,offline,view,act} from './sim.js';
@@ -10,6 +12,21 @@ import {roster} from './test-roster.mjs';
 import {hands} from './bots.mjs';
 import {words as W} from './text.js';
 
+// Two changing balances can have the same formatted display. Count actual
+// accesses so a redundant comparison against the DOM fails this check too.
+{
+  let value='',reads=0,writes=0;
+  const node={get textContent(){reads++;return value;},set textContent(s){writes++;value=s;}};
+  assert.equal(writeText(node,(1.201).toFixed(2)),true);
+  const afterFirst=reads;
+  for(let i=0;i<60;i++)assert.equal(writeText(node,(1.204).toFixed(2)),false);
+  assert.equal(reads,afterFirst);
+  assert.equal(writes,1);
+  assert.equal(writeText(node,'1.21'),true);
+  assert.equal(writes,2);
+  assert.equal(value,'1.21');
+  console.log('PASS unchanged formatted counters skip DOM reads and writes');
+}
 hands();
 const priority=['open','school','tour','encore','story','helper','unlock','purchase','auto','notice'];
 const modes=['learn','take','production','trick'];
@@ -53,6 +70,9 @@ const load=async raw=>{
   through(p);p.frame();return p;
 };
 const base=(await load(oldSave())).state();
+const previous=structuredClone(base.run.company);
+previous.version='0.30.0';previous.stars=37;
+assert.equal(restore(previous).stars,37);
 for(const advance of [step,offline]){
   const c=structuredClone(base.run.company),run={screen:'house'};
   c.orders.encore={when:'gain',value:1};c.pulse=BEAT-.1;
@@ -110,12 +130,11 @@ for(const mark of p.get('marks').children){
   assert.match(word,/[a-z]/i);
   if(mark.dataset.locked==='yes')assert.notEqual(word,W.lock);
 }
-p.click('retake');through(p);
-const inPlay=p.state();
-inPlay.run.company.pulse=BEAT-.15;
-inPlay.run.company.orders.encore={when:'gain',value:1};
-const during=await load(inPlay);
-const n=inPlay.run.company.encores;
+armed.run.company.pulse=BEAT-.15;
+armed.run.company.orders.encore={when:'gain',value:1};
+const during=await load(armed);
+during.click('retake');through(during);
+const n=armed.run.company.encores;
 during.frames(25);
 assert.equal(during.state().run.company.encores,n);
 assert.ok(during.state().run.after.some(m=>m.kind==='encore'));
@@ -181,3 +200,51 @@ assert.doesNotMatch(html,/id="(shutShop|pocket|tools|joined|slower)"/);
 assert.match(html,/id="moveCue" aria-hidden="true"/);
 assert.match(html,/id="cues" aria-hidden="true"/);
 console.log('PASS initial and migrated saves, 299 vs 300 ticks, one-tap price and refund, named marks and single gold actions');
+
+// Trap a stage paint even on a scheduled frame covered by another page.
+// Run this last because each harness owns the browser globals.
+{
+  const {reviewSaves}=await import('./fixtures.mjs');
+  const {trace,ids}=await import('./harness.mjs');
+  const sample=(await reviewSaves())['night-unlocked'].save;
+  // This profile isolates the active theatre screens from story interruptions.
+  sample.run.after=sample.run.after.filter(m=>m.kind!=='story');
+  sample.run.chapters=Object.keys(W.chapters);
+  const p=await page(414,725,JSON.stringify({...sample,at:Date.now()}),'?perf=1&look=b');
+  through(p);p.frame();
+  const profile=globalThis.foxPerf;
+  profile.reset();
+  const pages=['stage','parts','school','manager'],sheets=['curtain','stars','library','settings'];
+  let inFrame=false;
+  function geometry(){
+    // Include every fixed control and the mounted film. Measure only setup
+    // and resize. Keep the harness's original geometry outside the loop.
+    for(const el of [...ids.map(p.get),p.get('film').children[0]].filter(Boolean)){
+      for(const k of ['clientWidth','clientHeight','offsetWidth','offsetHeight','getBoundingClientRect']){
+        const old=Object.getOwnPropertyDescriptor(el,k);
+        if(old?.get)continue;
+        const v=el[k];
+        Object.defineProperty(el,k,{configurable:true,get(){
+          assert.ok(!inFrame,'layout read '+(el.id||el.tag)+'.'+k);
+          return v;
+        }});
+      }
+    }
+  }
+  function sampleScreen(id){
+    p.frame();geometry();
+    inFrame=true;
+    const calls=trace(()=>{for(let i=0;i<31;i++)p.frame();});
+    inFrame=false;
+    assert.equal(calls.some(c=>c[0]==='drawImage'),id==='stage'||id==='parts',id);
+  }
+  for(const id of pages){p.goPage(id);sampleScreen(id);}
+  p.goPage('stage');
+  for(const id of sheets){p.press(id);sampleScreen(id);p.press(id==='settings'?'back':'close');}
+  const rows=profile.report();
+  for(const id of [...pages,...sheets]){
+    for(const key of ['interval','simulation','dom','draw','cpu'])
+      assert.ok(rows.some(r=>r.screen===id && r.ms===key && r.n>0 && r.worst>=r.p95 && r.p95>=r.p50),id+' '+key);
+  }
+  console.log('PASS eight profile screens, Stage and Parts draw, no steady layout reads');
+}

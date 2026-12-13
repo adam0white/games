@@ -1,3 +1,807 @@
+# The Fox Ate the Moon · 0.34.0
+
+## Stationary hands and the 320 px screen · 2026-12-13
+
+Adam accepts the feel by playing. The coordinator owns browser verification, the catalogue, Git and release. GPT-6 built the changes. Two agents reviewed lessons and layout read-only. Sources are the 0.34.0 local play report in the builder brief, `../../../fox/PLAN.md` in the surrounding workspace and the 0.33.0 entry below. No new assets, dependencies, settings, save fields or pacing changes.
+
+### Decisions
+
+- In 0.33.0 a still press on Moon's second mark stopped at sample 616 of 1320, eight ticks after contact. The first knock was at 660. Use the existing demonstration clock for the timed holds in Moon, Bird, Bite, Street and Night. Advance on every pressed tick, even outside the ring. Preserve all cut lengths and the existing 24-tick early release allowance.
+- Give one fixed direction after 180 ticks. A long Moon hold gets the third-dot cue. Short moves that have already reached their goal say to lift. Hold this instruction until release or completion. Keep the visible arrow live. Show a failed release and the actual Moon knock or Night flash count where applicable for 120 ticks. A new attempt may interrupt it immediately. A success shares the next 150-tick demonstration with “Move complete.” The last release opens the completion card.
+- A learner who has reached the starting mark and holds still for 90 ticks after the hint can watch the rest of the movement at its original speed. Allow .025 normalised jitter. Measure stillness at the current position so stopping halfway also works. Once a sweep crosses, returning to the start cannot undo it. A wrong town or missed starting mark still needs correction. Require a lift for each move. This help only advances the unscored lesson. It records no take and pays nothing.
+- Keep Manager. Below 352 px, when Manager is present, give the four page tabs and four fixed controls separate 44 px rows. Use a single 52 px row elsewhere. Keep the navigation groups together. Tighten the short Stage gaps. Place the two shorter lesson explanations above the buttons outside the scrolling body. Give the three lesson choices one row.
+- Put the props above NEXT in the document at every width. Each button shows the level and the echo price. Keep the affordability estimate in its accessible name. Use one fixed line for the next level's effect on Show pay. Start with the cheapest visible prop. Hover, focus or tap selects a prop. A tap still buys immediately when funded. Refresh the same prop's next level after purchase. Keep Auto and Buy all beside the props on desktop too.
+- Separate the current sparks and the requirement from the full-width Leave and Keep line. Refresh NEXT inside Stars after a purchase, including spending the balance on something else. Pausing owned Auto never offers it for sale again.
+- Show “Practice again” with the part's best score on a second line. Use “Back to the stage” on the result card. Keep the paid opening telling, helper handoff, Show and Trick labels tied to their actual actions. Use NEXT's live forecast for gold. Repeat the matching mode, retry an unfinished first practice, or return to the theatre for another task. Before Stage opens, gold continues the opening. Space and Enter follow gold, including the third button.
+
+### Node evidence
+
+The two new hands in lesson-bots.mjs read the drawn mark and instruction through harness.mjs. The first never drags and lifts when told. Seconds include demonstrations and round up. The second holds each of the 18 steps for 16 seconds, 30 for the Moon count, before lifting to reach the next step. Its column gives the latest first correction or lift instruction, in seconds. The five viewport sizes gave the same results. The last column checks that holding still, repeating one gesture and pressing primary each second all failed scored play in bots.mjs.
+
+| Part | Marked hold | Help by | Three scored controls rejected |
+| --- | ---: | ---: | --- |
+| Moon | 23 | 3 | PASS |
+| Bird | 21 | 3 | PASS |
+| Bite | 20 | 3 | PASS |
+| Lamp | 18 | 3 | PASS |
+| Call | 15 | 3 | PASS |
+| Street | 5 | 1.52 | PASS |
+| Answer | 8 | 3 | PASS |
+| Towns | 9 | 1.52 | PASS |
+| Night | 13 | 3 | PASS |
+
+An additional Node probe drove rehearsal() with seeds 1 through 20 at standard and gentler pace, set 1, no inherited takes. All 360 lessons finished within 1,434 ticks. All 720 opposite-edge presses changed the instruction within four seconds. The five timed moves reached the lift cue even there. The page fixtures cover inherited takes. The 11 active pace rows and the idle row match 0.33.0.
+
+Node 26.12.0 passed check.mjs (26 rules plus contracts, page, sound and career regressions), bots.mjs, both 120-minute disclosure runs, the five-size lesson matrix, pace.mjs --check, verdict-check.mjs and jobs/towns/check.mjs. In the Node page harness, Space and Enter followed gold across all three button positions on Bird and Lamp lesson and practice cards. The two Stars regressions read NEXT before closing Stars. The headers compare byte for byte. Only syntax was checked for shots.mjs.
+
+### File guide
+
+| File | Change |
+| --- | --- |
+| coach.js | Separate time, motion, assistance and release feedback. |
+| main.js | Update the Stage preview, Stars refresh, gold action, keyboard and receipt. Preserve 0.33.0 lesson histories. |
+| sim.js | Set the version and keep 0.33.0 saves on the current migration path. |
+| text.js | Supply lesson feedback, choice lines, spark counts and result labels. |
+| index.html | Move props, cost text and lesson choices into reading order. |
+| style.css | Fit the tabs, prop buttons, effect line, result detail and lesson choices. |
+| frame.js | Give compact prices a separate line without the inline separator. |
+| lesson-bots.mjs | Run both stationary hands alongside guided input on all nine parts. |
+| cold-check.mjs | Exercise missed knocks, a stopped slide, completed sweeps, delayed feedback and old saves. |
+| fixes-check.mjs | Check the prop preview and both ways to lose the Auto offer. |
+| verdict-check.mjs | Compare gold to the actual next screen and check the personal best and separate opening terms. |
+| teaching-check.mjs | Check the below-target spark line. |
+| shots.mjs | Check first-paint tabs, prices, effect, Stage order at all widths and separate opening terms. Retain the Lamp line checks. |
+| attention.mjs | Count the result return decision as core text on either button. |
+| schedule.mjs | Measure the one visible prop effect and check all accessible quotes. |
+| labels.json | Register new visible and spoken forms. |
+| audit-check.mjs | Distinguish the practice and return actions. |
+| check.mjs | Check the new rules version. |
+| host-check.mjs | Check the migrated version. |
+| navigation-check.mjs | Check the version after restoring older page positions. |
+| career-check.mjs | Check and report the current career version. |
+| light-check.mjs | Check the visible build. |
+| thread-check.mjs | Check the resumed version. |
+| newcomer.mjs | Label the 45-minute comparison with the new version. |
+| NOTES.md | Record decisions and evidence. |
+
+### Coordinator verification
+
+From the repository root with pinned Node and PLAYWRIGHT pointing to the installed package, use the following commands. PREVIEW is the served origin and OUT is a disposable evidence directory.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+node experiments/fox/verdict-check.mjs
+node experiments/fox/jobs/towns/check.mjs
+cmp experiments/intern/_headers experiments/fox/_headers
+node experiments/kit/check/phone.mjs
+npm run check:lane
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/chromium"
+FOX_BROWSER=firefox node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/firefox"
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/perf" --perf
+```
+
+The builder has no browser or TCP listener. Rendered pixels, touch accuracy, sound, recording and a person's first play remain unverified. Inspect 320-lamp-complete and the full 320 navigation first. Try a stationary Moon hold and an early release after two knocks. Check that an inexperienced player understands when to start sliding in scored practice.
+
+# The Fox Ate the Moon · 0.33.0
+
+## Lessons and the frame · 2026-12-13
+
+Adam accepts the first play. The coordinator owns browser checks, Git, catalogue and delivery. GPT-6 was the sole builder. Two agents reviewed the frame and chapter history read-only. Sources in the surrounding workspace are fox/PLAN.md and cold32/a-report.md and b-report.md. The older experiment is ../intern-shadow/NOTES.md. No shared files, packages, paid assets or services changed. This entry supersedes the older decisions about timed lessons and navigation.
+
+### Decisions and acceptance
+
+- **One move per attempt.** Use 150 simulation ticks for Watch, including contact and release. A press immediately starts trying the same move. Freeze the picture at the actual contact point while waiting. Only Show me or 480 untouched ticks of waiting start another demonstration. A miss returns directly to that point. Use a pulsing ring, a stationary ring with reduced motion, and separate cues for flicks and taps.
+- **Keep the path visible.** Put the hand, press ring, bar and diamond in the same input coordinates for mouse, pen and finger. Support pressing in the projection too. Draw the correction from the player's marker. Replace conflicting spoken directions with short story lines. Use the two-axis Lamp path and name sideways travel first. Count knocks with three dots. Keep a single held instruction until the release cue, at least 90 ticks apart. No score, paid take or helper sample comes from the example.
+- **Forgive timing in lessons.** Keep .11 initial tolerance and .024 more per miss up to .205. Remember a real slide across a return to the origin. Bird's final beat is a hold. Accept a release up to 24 ticks early or any time after the target. Require a directed sweep for Call and Answer and the correct side for Towns. Keep scored rules unchanged.
+- **Make the first choice readable.** Show the arriving helper on the existing lit paper stage with a 54-tick entrance, or the final pose immediately with reduced motion. Practice stays primary. Keep the two short explanations on every lesson card. Report passive helper earnings using the existing accrued total. Helpers keep earning while the meter is hidden. Refresh prices after Auto buys. In the guided shopping test, finish affordable manual purchases before enabling Auto so receipts compare consecutive levels. No change to rates or pace policy.
+- **Start the scored part directly.** Keep explicit Show me. Leave the first actionable picture in place until input. Illuminate the next Call lane, repeat its arrow and name the time available to flick. No spontaneous first-play lesson.
+- **One 52 px footer.** Keep direct labelled tabs, swipes and keys. Hide tabs until a second screen is earned. Keep Curtain, Stars, Book and Settings fixed as earned. Eight 44 px targets require 352 px. At 320 the tabs alone pan horizontally and the selected tab scrolls into view. The fixed group uses 9 px labels. Use three columns for the wallet and at most three rows. On short screens place income over the picture. Give the picture a 190 px interior, then helper, props, NEXT and both play buttons. Keep the build on the title and in Settings only. Fit the collapsed recording controls on one line.
+- **Remember the first showing.** Save each premiere when it opens, including interrupted showings. Replay only from Book. Deduplicate history and exclude already seen queued entries. For a pre-Book save infer seen chapters from old unlock names and completed milestones, preserving genuinely pending chapters. School may be recorded as class or only in the school count. Keep the existing save key and format. One same-page history entry protects the top sheet. Escape and Back dismiss the current layer, including a replay over Book and the Parts picker. The old report of dead taps is a symptom. Its original browser cause remains unconfirmed.
+- **Audit real boxes.** The prior screenshot loop enumerated only visible tabs. Enumerate Stage explicitly, including a one-screen Bow. Require the files for Bow and the first helper. Stop the clipping walk at the audited theatre or dialog, including that box. An absolutely positioned theatre can leave the outer body with zero content height. Check overflowing tabs by scrolling each fully into view and hit testing. Measure both play buttons and captions before any scroll. Audit a true reload with one-shot seeding. Drive the painted Lamp marker with the browser mouse and capture its completion card.
+
+### Node evidence
+
+A scripted hand first idles for 60 seconds. Seconds below start with correct input, include later demonstrations and round up. The limit is 45 seconds. Mouse, touch and pen handlers ran on all nine parts at 320 × 568, 390 × 844, 414 × 725, 1222 × 883 and 1280 × 720. Scores are the first guided attempts on phones. On desktops Lamp Practice was 91 and Call SHOW was 97. The negative columns report whether the test rejected that controller across the job modes. They do not count passive income as a win.
+
+| Part | Seconds | Practice | SHOW | Careful wins | Still fails | Repeated gesture fails | Primary each second fails |
+| --- | ---: | ---: | ---: | --- | --- | --- | --- |
+| Moon | 18 | 88 | 88 | PASS | PASS | PASS | PASS |
+| Bird | 11 | 96 | 94 | PASS | PASS | PASS | PASS |
+| Bite | 9 | 95 | 98 | PASS | PASS | PASS | PASS |
+| Lamp | 8 | 93 | 98 | PASS | PASS | PASS | PASS |
+| Call | 3 | 88 | 96 | PASS | PASS | PASS | PASS |
+| Street | 1 | 89 | 98 | PASS | PASS | PASS | PASS |
+| Answer | 1 | 83 | 100 | PASS | PASS | PASS | PASS |
+| Towns | 3 | 87 | 99 | PASS | PASS | PASS | PASS |
+| Night | 6 | 85 | 92 | PASS | PASS | PASS | PASS |
+
+The 400 ms release passed. A 25-tick early release failed and allowed immediate retry. Canvas traces matched each Call stripe to the corresponding printed arrow. The page harness tested every generated fixture and two older starting points, including an interrupted School premiere and a manual Book replay. I also loaded each of the 13 original mid23/saves JSON fixtures three times through pagehide and the saved store. No chapter appeared twice. With the original timestamps, The empty seat first appeared on a later load of Lamp. With fresh timestamps no chapter appeared during those checks. Five small flames stayed closed in both runs. On the original Lamp save the mouse, pen and touch tests interrupted both demonstrations, followed the bar at 15 Hz with jitter and held 80 extra ticks after the cue. All completed.
+
+Node 26.12.0 passed check.mjs (26 rules plus contracts, page, sound and career checks), bots.mjs, both 120-minute disclosure walks, the five-size lesson matrix, verdict-check.mjs, jobs/towns/check.mjs and pace.mjs --check. After the full runs I reproduced a blank regrip cue by lifting after 133 ticks in the first scored Moon practice. I removed a stale assignment that overwrote the valid instruction and added a release and resume regression. The targeted reruns passed cold-check.mjs, fixes-check.mjs, the guided-hand training check, audit-check.mjs (79,340 frames), verdict-check.mjs and bots.mjs --hands. The browser script passed node --check. The headers compare byte for byte with ../intern/_headers.
+
+### Pace
+
+All eleven active rows equal the 0.32.0 rows. Times are active minutes. The old columns in pace.mjs refer to a separate baseline. The idle controller reaches no milestone.
+
+| Route | Bow | Tour | School | End | Day |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 7 | 16 | 22.5 | 333.5 | 12 |
+| Active | 7 | 16 | 22.5 | 354 | 12 |
+| Teacher | 7 | 17.5 | 30 | 354 | 12 |
+| Buyer | 7 | 16 | 22.5 | 353 | 12 |
+| Early | 7 | 16 | 22.5 | 379 | 13 |
+| Late | 8.5 | 20 | 30 | 348.5 | 12 |
+| Grinder | 7 | 19.5 | 23.5 | 408.5 | 14 |
+| Newcomer | 7 | 16 | 22.5 | 371.5 | 13 |
+| Strong | 5.5 | 12.5 | 25 | 335.5 | 12 |
+| Expert | 6.5 | 15.5 | 22.5 | 289.5 | 10 |
+| Clumsy | 7.5 | 16.5 | 27.5 | 419 | 14 |
+| Idle | — | — | — | — | — |
+
+### Changed files
+
+| File | Change |
+| --- | --- |
+| index.html | Put the tabs in the footer and add the helper canvas, choice lines and settings version. |
+| style.css | Size the short stage, wallet, footer, lower controls, recording notice and completion card. |
+| main.js | Connect input, rehearsal, regrip, chapter history, sheets, result art, Auto refresh and the version. |
+| coach.js | Run interruptible demonstrations and player-paced attempts with one release boundary. |
+| hands.js | Map the painted target and pointer through the same geometry and draw guidance. |
+| jobs/moon/theatre.js | Keep the kitchen from painting a second press prompt or knock row. |
+| jobs/call/view.js | Highlight the next lane and matching arrow. |
+| text.js | Supply the English cues, story revisions, receipt, choice and navigation labels. |
+| frame.js | Keep the wallet slots and earned tabs stable and remove the arrow controls. |
+| scenes.js | Close a showing once on cancellation and retain the Book underneath a replay. |
+| sim.js | Set 0.33.0 and accept 0.32.0 histories. |
+| harness.mjs | Dispatch explicit pointer types and visit tabs by action. |
+| lesson-bots.mjs | Check 60 idle seconds, demo input, immediate recovery, cue cadence, all devices and first scores. |
+| cold-check.mjs | Exercise release limits, Call lanes, save migrations, chapter replay, dismissal and resumed input. |
+| fixes-check.mjs | Include the cold32 regressions in the game suite. |
+| verdict-check.mjs | Check a wrong town and immediate correction for each side and the Lamp Watch cue. |
+| navigation-check.mjs | Assert earned tab order, direct selection and removal of the arrows. |
+| response-check.mjs | Compare input during Watch to an untouched example. |
+| attention.mjs | Count explanations and helper pay under the existing teaching and receipt limits. |
+| labels.json | Register the new visible forms in the label audit. |
+| disclosure.mjs | Track fixed controls in the single footer. |
+| schedule.mjs | Count the remaining navigation labels once. |
+| newcomer.mjs | Keep the manual shopper's price comparisons consecutive. |
+| career-check.mjs | Update lesson phases and restored version checks. |
+| check.mjs | Check the saved rules version. |
+| host-check.mjs | Check restored host version. |
+| light-check.mjs | Check title build. |
+| thread-check.mjs | Check restored history version. |
+| shots.mjs | Cover one-screen Stage, actual reload, clipping, reachability, Book dismissal and Lamp mouse play. |
+| NOTES.md | Record decisions, transcript updates, evidence and remaining browser checks. |
+
+### Coordinator verification
+
+From the repository root use the pinned Node. Export PREVIEW as the served origin, OUT as a disposable evidence directory and PLAYWRIGHT as the installed Playwright package path. The coordinator runs the shared checks and browser commands. The builder has no TCP or browser. Layout, font fit, hit testing, native Back behavior, real touch, audio quality and perceived timing require browser and human checks. No person has played this revision here. Verify the 320 Bow and Parts captions first, then the Lamp grip, the Moon knock count and Nell's entrance. Listen at both motion settings. Check a second load of the same save.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+node experiments/fox/verdict-check.mjs
+node experiments/fox/jobs/towns/check.mjs
+node experiments/kit/check/phone.mjs
+npm run check:lane
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/chromium"
+FOX_BROWSER=firefox node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/firefox"
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/perf" --perf
+```
+
+# The Fox Ate the Moon · 0.32.0
+
+## Decisions for 0.32.0 · 2026-12-13
+
+Adam accepts the first play. The coordinator owns browser checks and delivery. GPT-6 built the page, rules and tests in this directory. Other agents supplied read-only review. The inputs were the December 11 plan (fox/PLAN.md in the surrounding workspace), the three live 0.30.0 reports (long30/a-report.md, b-report.md, c-report.md), the picked intern-shadow experiment and the 0.31.0 implementation. This section supersedes the older entries below for the behavior it describes.
+
+### Learning a move — A, a1/3/4, b1/3, c3/4
+
+- Use the stage itself. The opening starts under the table with the hand. Keep the opening chapter in the story book. Keep the existing settings, storage key, build label, kit recording, motion and sound controls. No extra screen or paid asset.
+- Each example runs the careful hand on a separate simulation. Split it at the actual press, landing, catch, count or lift. The Moon example skips the uneventful middle between moves. The count uses the real knock spacing. The hand line says how long the opening hold lasts. Slow the Call flick and pause on a release so they can be seen.
+- Follow each demonstration twice. Advance the picture only while the hand does the required action. The first pass accepts an error of .11 of the stage, the second .064. A miss adds .024 up to .205 and brightens the hand. Require movement on sliding strokes, hand release on lifts and the correct town on taps. Reissue the current move. Show me replays that move. The learner can interrupt a guided example by pressing. The demonstration and lesson issue no score, money or teaching sample.
+- Keep the story above the hand instruction. Keep the scoring line through play. Label the controls for at least the first three readings per mode. On a first trained run replay the example after six seconds without a pointer at the waiting move. Help a nearby moving hand on Moon, Bird, Bite, Lamp and Night. Use .48 correction on Lamp and .82 elsewhere, fading at the edge. Keep the actual press, slide, flick, tap, lift and choice of side with the player. Explicit Skip keeps ordinary scoring. Retry retains the job's unassisted rules.
+- Use the existing result panel for Lesson complete and name the helper there. Practice is primary. Both actions start immediately. Before Nell, Practice keeps a personal score without payment and SHOW starts the first public kitchen telling. A later debut SHOW can pay before a helper has a recording. A lesson never creates one.
+- The Moon score groups steady and quiet in their existing 2:1 ratio and keeps release separate. Count a release in the displayed third-knock window on tricks too. Keep the old timing flag on recordings. Prioritize an overlong hold, an early lift or missing rings over a numerical time error on a zero. Remove the fourth knock. Match other result meters to the labels above the stage.
+
+### Theatre — B through G, a2/4–9, b2–8, c1–8
+
+- Keep the existing first-part star. Award two for the first Bow and one for the first scored trick attempt, even at zero. Each trick pays its bronze, silver and gold increments once at 20, 40 and 60. Going straight to gold collects all six. Props Auto costs three for all three props. Existing balances, marks and purchases carry forward. Never back-pay an old Bow. The first Bow points to Stars. Hide Buy all during a recommended reset or while Auto handles all props. Only manually managed props show a time to afford them.
+- Rank eligible resets by income after buying back the same props. Keep the existing order on a tie. Display one recommendation. Keep the prop warning and NEXT visible without a purchase confirmation. Give each Tour venue its own hold to commit. Use the existing numerical receipt, then the related story. Give Opening night a receipt too. Its button requires enough sparks. Suppress waits over 30 minutes. Use the actual school gate, one booking and the required earnings.
+- Reserve Settled for a helper who caught up. Give a ready Opening night priority. Explain why to visit, where switches are sold and why a helper needs a purchased level. Use different hold feedback. Continue each part's action in the result line. Consume automatic chapters on entry, wait for a quiet second with no keys or pointers held, and keep manual replays in the book.
+- A reload with an established theatre returns there and credits only work already bankable. Before the theatre exists the kitchen retains its paused hand or score. Preserve earned balances and old receipts. Keep the input surface clear. Reserve two footer rows and scroll the middle panel. Make the marks buttons. Wrap the helper and opening rows, keep look names together and separate Settings from the replay caption. Suppress a Towns badge if no clear position exists.
+- Use the advertised SHOW amount as a floor at the usual ten-point grade and above. Scale the floor down by grade below that. Keep higher earned pay. A manual bank or interrupted show earns only completed work. No completed section means zero. Apply this to the booked show only. The next offer can change as average performance changes.
+- A direct SHOW test found that the page closed Towns at nine switches while judging it against the standalone 27. The same hand scored 33. Grade the page against nine even for an earlier voluntary bank. Keep 27 for standalone play. The same page hand now scores 99.
+
+### Evidence
+
+The new tests are fixes-check.mjs and lesson-bots.mjs. They exercise the page through harness.mjs. They press during the example, overshoot, wait, lift early where a hold is required, request Show me, then follow the hand drawn on the canvas. They wait for the guided replay and try both first actions in independent runs. Practice uses the retry controller where available. SHOW uses the careful controller and taps through Call and Answer pauses. A first test of Call pressed Enter at a rest, which correctly selected Bank and stopped the run at 38. Tapping the cloth continued to the full show at 96. The suite now rejects an abbreviated debut. The separate verdict test parses the posted amount, reads the result and checks payment at the achieved grade for all nine parts. Moon adds lag and hand error. These scores measure scripted recovery and scoring. They cannot establish a cold player's understanding or enjoyment.
+
+| Part | Lesson seconds | First Practice | First SHOW |
+| --- | ---: | ---: | ---: |
+| Moon | 55 | 88 | 88 |
+| Bird | 27 | 96 | 94 |
+| Bite | 22 | 95 | 98 |
+| Lamp | 26 | 93 | 98 |
+| Call | 15 | 88 | 96 |
+| Street | 16 | 89 | 98 |
+| Answer | 13 | 83 | 100 |
+| Towns | 14 | 87 | 99 |
+| Night | 19 | 85 | 92 |
+
+The 390 × 844 page test fails on a lesson over 90 seconds or either guided score below 35. Both routes also passed in the 320 × 568, 414 × 725, 1222 × 883 and 1280 × 720 harnesses. On both desktop sizes Lamp Practice scored 91 and Call SHOW scored 97. Bad controllers must still fail real jobs. The newcomer check now distinguishes a first assisted attempt from subsequent unaided work. The first assisted Bird reached 77, above the old unaided ceiling of 70. Limit first assisted guest scores to 90 and retain the unaided limits. Keep a real interrupted-hand snapshot in addition to the 60-minute save because that checkpoint can land on a receipt. Count the prompts and warning in their own text budgets. Test the four marks independently from the previous theatre control inventory.
+
+The comparison bots buy the joint switch and enable Screen and Seats at the prior route's decisions to preserve its purchase order. The live single-switch route is also exercised. The pace check uses the existing 0.29.0 fixture for the three percent comparison. Values are minutes except for the last column. All measured cells match except the grinder finish, 398.5 to 408.5 minutes (+2.51%). The older baseline printed by pace.mjs is a separate comparison.
+
+| Route | Bow | Tour | School | End | Day |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 7 | 16 | 22.5 | 333.5 | 12 |
+| Active | 7 | 16 | 22.5 | 354 | 12 |
+| Teacher | 7 | 17.5 | 30 | 354 | 12 |
+| Buyer | 7 | 16 | 22.5 | 353 | 12 |
+| Early | 7 | 16 | 22.5 | 379 | 13 |
+| Late | 8.5 | 20 | 30 | 348.5 | 12 |
+| Grinder | 7 | 19.5 | 23.5 | 408.5 | 14 |
+| Newcomer | 7 | 16 | 22.5 | 371.5 | 13 |
+| Strong | 5.5 | 12.5 | 25 | 335.5 | 12 |
+| Expert | 6.5 | 15.5 | 22.5 | 289.5 | 10 |
+| Clumsy | 7.5 | 16.5 | 27.5 | 419 | 14 |
+
+Node 26.12.0 passed check.mjs (26 rules plus integration, contract, simulated audio and career tests), bots.mjs, pace.mjs --check and jobs/towns/check.mjs. Both 120-minute disclosure runs passed. The audit covered 79,340 simulated frames. All three inadequate controllers failed to pass the required tasks in each part. After the full runs I tightened the test for quoted payment and corrected the scripted Call input described above. I reran verdict-check.mjs, fixes-check.mjs and lesson-bots.mjs --matrix. All passed. The browser script passed a syntax check only. The headers match intern byte for byte.
+
+### Files in this revision
+
+| File | Responsibility |
+| --- | --- |
+| index.html | Add the hand, score and warning lines to existing screens. |
+| style.css | Separate captions, hands, controls, footer and scrollable content. |
+| main.js | Connect lessons, real input, receipts, stories, saves and quoted payments. |
+| coach.js | Cut the demonstration at each move and check assisted then independent input. |
+| text.js | Centralize hand instructions, score names, outcomes, prices and requirements. |
+| labels.json | Record the forms the label audit can observe. |
+| sim.js | Version the rules, preserve balances, pay stars and honor the quoted grade. |
+| sets.js | Pass the theatre's actual nine-switch length to Towns. |
+| jobs/towns/rules.js | Compute both Towns scores against the scheduled length. |
+| jobs/towns/view.js | Leave names, stars and cue areas clear of feedback. |
+| jobs/moon/rules.js | Use the displayed third knock for the trick's release. |
+| trace.js | Align the Moon graph with the recorded release. |
+| frame.js | Rank resets, draw working page buttons and describe the next requirement. |
+| guide.js | Allow the switch after an attempt without requiring a medal. |
+| NOTES.md | Record the choices, story transcript, measurements and handoff. |
+| check.mjs | Include the long-play regressions in the local suite. |
+| bots.mjs | Exercise new lessons and preserve previous buying policies for comparisons. |
+| lesson-bots.mjs | Test both routes from all nine lessons with idle and erroneous input. |
+| fixes-check.mjs | Check prices, timing, receipts, reload, idle, requirements and payments. |
+| shots.mjs | Exercise browser taps and hit-test controls in the scrollable area. |
+| jobs/towns/check.mjs | Check space around the timing badge and the literal tap instruction. |
+| harness.mjs | Observe demonstrated coordinates and route pointer events into the page. |
+| page-bot.mjs | Follow the demonstrated hand using one pointer. |
+| fixtures.mjs | Reach later parts through the revised lessons and receipts. |
+| newcomer.mjs | Separate assisted scores from unassisted scores and keep interrupted saves. |
+| disclosure.mjs | Check the new visible prompts during both two-hour sessions. |
+| schedule.mjs | Account for new instruction and story labels in the reading schedule. |
+| attention.mjs | Account for active prompts and changes of focus. |
+| house-budget.mjs | Count theatre controls separately from the page buttons. |
+| audit-check.mjs | Audit the new labels and unique actions. |
+| career-check.mjs | Check teaching and reload across career changes. |
+| comfort-check.mjs | Check pause, return and cancelled gestures. |
+| glossary-check.mjs | Accept one to three star glyphs in the rating. |
+| host-check.mjs | Exercise job integration, practice, replay and banking. |
+| legibility-check.mjs | Check labels, clipping and restored controls. |
+| light-check.mjs | Check drawing commands and projected positions. |
+| load-check.mjs | Check the first visit and deferred job imports. |
+| navigation-check.mjs | Exercise touch events on page marks and arrows, both venue holds and Auto. |
+| opening-check.mjs | Check Moon scores, named parts and personal earnings. |
+| owner-check.mjs | Check hand cues, control penalties and meters. |
+| performance-check.mjs | Preserve 0.30 balances, timers and update bounds. |
+| polish-check.mjs | Check release feedback, recovery and purchases. |
+| response-check.mjs | Check first contact in each part. |
+| sheets-check.mjs | Check active actions and displayed receipt text. |
+| sound-check.mjs | Check knock and caption sequences with mock audio. |
+| teaching-check.mjs | Exercise chapters, interruption, early exits and the glossary. |
+| thread-check.mjs | Verify away credit and theatre charges. |
+| unlock-check.mjs | Check unlock order, illustrations and text budgets. |
+| verdict-check.mjs | Check action availability, receipts and trick tiers across all parts. |
+| version-check.mjs | Check save compatibility, transcript, long play and recovery. |
+
+### Coordinator verification
+
+Run from the repository root with the pinned Node. PREVIEW is the served origin. OUT is a disposable evidence directory. PLAYWRIGHT points to the installed Playwright package. The builder ran only local Node tests. A mock pointer sequence exercises the handlers but cannot establish real hit testing. The report of unresponsive arrows remains unreproduced in Node. Verify all marks, both arrows, the full Seats row, the Opening night control, the Moon count, the Call flick and Nell's caption on the actual rendered page. Compare the 320, 390, 414, 1222 and 1280 widths. Check the sound by ear, reduced motion, real touch and Firefox on the phone. No live integration, deployment or human play of this revision was verified here.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+node experiments/fox/verdict-check.mjs
+node experiments/fox/jobs/towns/check.mjs
+node experiments/kit/check/phone.mjs
+npm run check:lane
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/chromium"
+FOX_BROWSER=firefox node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/firefox"
+node experiments/fox/shots.mjs "$PREVIEW/fox/" "$OUT/perf" --perf
+```
+
+## Story transcript
+
+### Under the kitchen table
+
+Nan cut a moon from a flour sack. She forgot how the tale ends.
+A fox waits below. Something taps inside the paper.
+Hold the moon. Let go on the third knock.
+
+**Nan**
+
+“The fox circles under the moon.”
+“She’s listening for a knock.”
+“Do you feel that tap against your palm?”
+“The fox opens her mouth on the third knock.”
+“Let go on three. Nell, hold the stick now.”
+
+**Results**
+
+The paper stirs under your fingers.
+Tiny scratches follow the knock.
+A loose end pokes through.
+
+**First copy**
+
+Nell hears the moon answer your third knock.
+She waits through the pause you left.
+
+### The windows shake
+
+Three knocks bring twelve noses to the glass.
+Nan opens the window. “They want to hear it again.”
+Bow for applause. You give up echoes and props.
+
+### A thief at the window
+
+A bird steals a loose thread from the moon.
+Helper Nell tugs back. The moon follows the bird home.
+Steer the bird. Lift on the beat to peck.
+
+**Nan**
+
+“Land the bird on the perch ring.”
+“The bird swings back on a thread.”
+“Fly home with the moon. Pip, hold the thread.”
+
+**Results**
+
+A thread dangles from the bird’s beak.
+It catches on a roof tile.
+The knot slips free.
+
+**First copy**
+
+Helper Pip holds the thread. The moon follows.
+Make room for the fox.
+
+### Last ferry
+
+The last house sends a map. Across the water a hall stands empty.
+Follow the bird. Choose where to play for bookings.
+A Tour costs echoes, props and applause. Your parts stay.
+
+### Behind the teeth
+
+Sixty children see the fox bare her teeth. The smallest child laughs.
+“Look inside!” Behind the teeth, Nan sewed a soft pocket.
+Catch the falling moon gently in the jaw.
+
+**Nan**
+
+“Slide her jaw under the falling moon.”
+“Lower it gently. Something inside is moving.”
+“Tuck it behind her teeth. Moss, hold her jaw.”
+
+**Results**
+
+The moon rolls into the fox’s cheek.
+A little pocket opens.
+The moon fits exactly.
+
+**First copy**
+
+Helper Moss finds a pocket behind her teeth.
+Keep it warm while Nan finds her lamp.
+
+### Five small flames
+
+Five children return at dawn. Each has made a lamp.
+They know your moves. Place them where they can help.
+School costs bookings, applause, echoes and props.
+
+### The trembling light
+
+Nan tries to show them the pocket. Her lamp shakes.
+“You light it.” Helper Nell saves your first clumsy pause.
+Move the lamp to show each shadow clearly.
+
+**Nan**
+
+“Find the moon in the dark. Follow the ring.”
+“The light follows what the bird stole.”
+“Light the pocket. Kit, keep my lamp steady.”
+
+**Results**
+
+Your light finds the pocket behind her teeth.
+A small foot presses out.
+The fox turns her ear.
+
+**First copy**
+
+Helper Kit steadies the lamp.
+Call the drum when the shadow moves.
+
+### The empty seat
+
+A child leaves a candle for a sister too ill to come.
+Keep a record of one part so she can hear it at home.
+Opening night spends echoes and this part’s sparks. Keep the record.
+
+### The silent drum
+
+A critic waits to write about the show. The fox freezes.
+Her ear turns. She hears the knock too. She isn’t hungry.
+Flick to bring each crew in on time.
+
+**Nan**
+
+“Flick at the ring. Call the moon up.”
+“Call the bird. Its feet are tangled.”
+“The drum covers a rustle.”
+“Bring the fox in. Watch her ear.”
+“Call again. She turns at every knock.”
+“Bring the drum down to a whisper.”
+“Call the others closer. Hear that?”
+“One last flick. Fern, call them home.”
+
+**Results**
+
+At your last call, the drum falls silent.
+The knock comes again.
+She carries it out the door.
+
+**First copy**
+
+A new voice calls the last beat.
+Leave the door open for the fox.
+
+### Beyond the last door
+
+The hall sells out. The fox runs out into the rain.
+In your old pause a stranger knocks back. Helper Nell smiles.
+Pass her shadow from lamp to lamp.
+
+**Nan**
+
+“Press the ring. Light her way past the door.”
+“Lift at the star. Pass her across the gap.”
+“Her shadow waits at the corner.”
+“Hold her there. Someone’s knocking from the crowd.”
+“Light the stranger’s face. Ash, light the next lamp.”
+
+**Results**
+
+Your last light finds a man tapping his stick.
+Someone taps on a shutter.
+They wait for each other.
+
+**First copy**
+
+A stranger knocks in Helper Nell’s old pause.
+Let the street crew carry the light.
+
+### Eight voices
+
+Nan whispers, “We cut the pauses. Nobody had time to answer.”
+The listeners knew the missing half. A crack runs across the moon.
+Sweep down to bring each crowd in.
+
+**Nan**
+
+“Sweep down. Give that stranger time to answer.”
+“Sweep again. Rue, lead the others through the silence.”
+
+**Results**
+
+A thousand replies crack the paper moon.
+A beak pokes through.
+The beak taps back.
+
+**First copy**
+
+A crack runs across the moon.
+Send the answering knock to every town.
+
+### Forty pieces
+
+One town kept a footstep. Another kept a turn.
+Tonight two million people must see one fox cross the coast.
+Switch when the shadows match.
+
+**Nan**
+
+“Match her stride. This town remembers how she ran.”
+“Join the next step. Bea, carry it to the harbour.”
+
+**Results**
+
+Your last switch lights the harbour pier.
+A boat answers from the dark.
+Lights gather along the cliff.
+
+**First copy**
+
+Forty towns hold the picture still.
+Gather the lanterns at the harbour.
+
+### Warm enough
+
+Four hundred lanterns reach the harbour. The shell begins to open.
+All this way the fox carried the moon to keep it warm.
+Lead the lights around the moon. Release on three.
+
+**Nan**
+
+“Lead the lights around her. The shell is cold.”
+“Hold still. Release on three. Sol, lead the lanterns.”
+
+**Results**
+
+The last light warms the shell. A chick knocks back.
+Under the table, a child adds a click.
+This time you answer.
+
+**First copy**
+
+A chick knocks under the kitchen table.
+A child adds a click. Answer her.
+
+# The Fox Ate the Moon · 0.31.0 · 2026-12-13
+
+Adam accepts on Android Firefox at 414 × 725, DPR 2.5, look C. He reported stutter. The goal is to keep the same hand, light, pay and pace, make the cold visit smaller and remove work the player cannot see. The two layout checks cover the short Stage and the wide text audit. Source material is the 0.31.0 owner brief, the full plan in `../../../fox/PLAN.md`, the original experiment in `../intern-shadow/` and the 0.30.0 tree at `7668a15b`. GPT-6 was the sole builder. Three GPT-6 readers separately inspected loading, replay and lighting. The coordinator owns browsers, git and release. Nobody has played this candidate on a device in this session.
+
+## First visit
+
+I counted unique local URLs from `index.html`, including the page, CSS, the module graph rooted at `main.js`, and the dynamic imports required to show a new title. I used Node 26.12.0, VM module requests, a cold load hook and separate compression of each body with gzip defaults or Brotli quality 5. No cache hits. The icon is a data URL. All byte counts exclude HTTP headers, redirects, the host's optional scripts, service worker and recorder traffic. They estimate payload. Only a browser on the target host can measure actual transfer. The first frame means the first game frame, not a blank browser paint.
+
+| Graph | Requests | Raw bytes | gzip bytes | Brotli bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 0.30 static | 62 | 1,017,661 | 393,561 | 380,608 |
+| 0.30 through first frame | 122 | 2,255,228 | 763,669 | 730,859 |
+| 0.31 static | 52 | 878,484 | 302,804 | 290,288 |
+| 0.31 through first frame | 57 | 920,152 | 318,186 | 305,135 |
+
+The compressed graph meets both limits of fewer than 60 requests and less than 350,000 bytes. Raw delivery misses the byte limit. Before, all nine parts and Three loaded on the critical path. Applause loaded through sound. Now the shared controls, recording, English table, company, set, cast, theatre, save reader, kit and Moon make the title. Five additional Moon dependencies arrive through its job. The first frame uses the existing flat paper renderer while C starts during idle. A slow connection can make the change visible. The saved look stays C on a device that falls back. The two largest scripts still arrive during idle in C. Removing them from the first frame does not eliminate their parse or shader cost.
+
+The 15 largest initial files on each side, ranked by raw bytes. Paths relative to `experiments/fox/` except `kit/` and the two Three files under `../kitchen/vendor/r187/`. Each pair gives raw / gzip bytes.
+
+| Rank | 0.30 file | Bytes | 0.31 file | Bytes |
+| ---: | --- | ---: | --- | ---: |
+| 1 | three.core.js | 395915 / 105798 | main.js | 161557 / 52262 |
+| 2 | three.module.js | 376429 / 91934 | text.js | 112626 / 38762 |
+| 3 | main.js | 155199 / 49773 | style.css | 105023 / 25943 |
+| 4 | text.js | 112567 / 38744 | sim.js | 60196 / 19510 |
+| 5 | style.css | 103849 / 25681 | kit/lab.js | 54608 / 18977 |
+| 6 | applause.js | 102194 / 75695 | house.js | 23203 / 8188 |
+| 7 | sim.js | 59666 / 19354 | cast/light3d.js | 23171 / 7883 |
+| 8 | kit/lab.js | 54608 / 18977 | jobs/moon/theatre.js | 22830 / 7903 |
+| 9 | jobs/street/view.js | 26137 / 8850 | jobs/moon/rules.js | 21511 / 7516 |
+| 10 | jobs/bird/rules.js | 23773 / 7904 | frame.js | 18579 / 6915 |
+| 11 | jobs/night/rules.js | 23371 / 7948 | thread.js | 18537 / 6234 |
+| 12 | jobs/moon/theatre.js | 22830 / 7903 | cast/room.js | 17428 / 6450 |
+| 13 | cast/light3d.js | 22785 / 7739 | kit/music.js | 15360 / 5705 |
+| 14 | jobs/call/rules.js | 22613 / 7848 | jobs/moon/lesson.js | 15252 / 5715 |
+| 15 | jobs/towns/rules.js | 22400 / 7939 | jobs/moon/marks.js | 14220 / 5160 |
+
+I measured each additional group in order with the same loader. These are increments, not independent graphs.
+
+| Trigger | More files | Raw | gzip | Brotli |
+| --- | ---: | ---: | ---: | ---: |
+| Idle C including Three, plus seven play tools | 9 | 796757 | 208360 | 194298 |
+| Story queued or first story opened | 1 | 6224 | 2637 | 2574 |
+| First audible applause | 1 | 102194 | 75695 | 75608 |
+| Bird | 8 | 62510 | 23097 | 22307 |
+| Bite | 7 | 44149 | 17150 | 16460 |
+| Lamp | 8 | 58715 | 22137 | 21307 |
+| Call | 7 | 55109 | 20881 | 20077 |
+| Street | 6 | 62601 | 22188 | 21425 |
+| Answer | 6 | 53258 | 19403 | 18750 |
+| Towns | 5 | 50035 | 18474 | 17794 |
+| Night | 7 | 62564 | 22891 | 21979 |
+
+- I kept each part's existing rules, lesson, trick, text dependencies and views together. Moon is required to play the title. I kept the shared English table and kit in the initial graph. The play tools are graph, drill, passage, stall, practice, transfer and copy. A quick Start waits only for those tools. Enter and Space click the same button. A direct call to beginGame failed in Node when Enter arrived before idle. The cold-key test now covers both keys before idle. Jobs share a pending promise per part. Imports stay serial with the existing single 120 ms retry for a TypeError. Activation rechecks the selected part and screen. The simulation has nine parts even while the network has supplied only one.
+- On reload I load the recorded and active parts before reconstructing their tapes. I preload the unlocked part at idle. An invalid save falls back to the opening. A required import failure offers a reload and leaves the book alone. Audio stays behind the kit unlock. Applause imports and decodes once, checks the active bus again and uses the existing synthesized fallback. Missing optional paintings leave the captions and skip control usable.
+- I kept `_headers` byte-identical to `../intern/_headers` and checked `../kit/README.md`, `../kit/sw.js` and `../../src/worker.mjs`. The site owns the network-first worker and copies eligible assets as fetched. I added no install handler, precache, cache buster, host or dependency. A part never fetched online can be unavailable offline.
+
+## Frame evidence
+
+All times below are Node CPU milliseconds, p50 / p95 / worst. I ran the four main pages before editing, then repeated the comparison with four sheets added. The paired run used the same benchmark in sequential processes, loading the original Fox modules from `git show 7668a15b:experiments/fox/<path>` through a Node load hook, then the working tree. Stage has 1,200 samples. Other rows have 300. Text counts are assignments over each whole sample.
+
+| Surface | 0.30 paired | 0.31 paired | Text before → after |
+| --- | ---: | ---: | ---: |
+| Stage | 0.098 / 0.240 / 1.200 | 0.047 / 0.176 / 1.165 | 298 → 143 |
+| Parts | 0.101 / 0.300 / 0.828 | 0.051 / 0.163 / 0.862 | 25 → 20 |
+| School | 0.101 / 0.287 / 1.266 | 0.001 / 0.122 / 0.826 | 25 → 20 |
+| Stage manager | 0.100 / 0.274 / 0.792 | 0.001 / 0.097 / 0.821 | 25 → 20 |
+| Curtain | 0.101 / 0.316 / 0.868 | <0.001 / 0.122 / 0.832 | 235 → 30 |
+| Stars | 0.098 / 0.292 / 1.313 | <0.001 / 0.118 / 0.767 | 35 → 30 |
+| Book | 0.098 / 0.236 / 0.825 | <0.001 / 0.135 / 1.436 | 35 → 30 |
+| Settings | 0.002 / 0.002 / 0.508 | <0.001 / 0.001 / 0.830 | 0 → 0 |
+
+The median and p95 fell across all eight screens. Worst times on Parts, Stage manager, Book and Settings increased. Book rose most. A single worst sample includes idle work and host noise. The cause of those increases is unresolved.
+
+| Separate first run | 0.30 before editing | 0.31 after editing |
+| --- | ---: | ---: |
+| Stage | 0.108 / 0.368 / 2.566 | 0.047 / 0.175 / 1.063 |
+| Parts | 0.110 / 0.339 / 2.023 | 0.051 / 0.153 / 0.870 |
+| School | 0.129 / 0.678 / 2.467 | 0.001 / 0.126 / 0.842 |
+| Stage manager | 0.105 / 0.297 / 1.155 | 0.001 / 0.096 / 0.804 |
+| C production, Three | 0.094 / 0.330 / 3.347 | 0.078 / 0.110 / 2.643 |
+| C house, Three | 0.027 / 0.115 / 2.020 | 0.024 / 0.069 / 0.446 |
+
+Both Three runs issued 14,400 passes per visible screen, 3,600 house film uploads, zero extra canvases, maps or geometries and zero synchronous frame writes to storage.
+
+The next table comes from `frame-bench.mjs --perf` on 0.31 only. I used Node's monotonic clock for the probes. The harness still supplies synthetic RAF timestamps. Values are rounded to 0.001 ms. Zero includes values below that precision. The DOM here is a test double. The empty draw bracket can have a nonzero cost even when it submits no drawing commands.
+
+| Screen | Simulation and loop | DOM setters | Draw |
+| --- | ---: | ---: | ---: |
+| Stage | .002 / .130 / .512 | 0 / .001 / .009 | .045 / .053 / .253 |
+| Parts | .003 / .105 / .512 | 0 / 0 / .005 | .048 / .123 / .159 |
+| School | .001 / .126 / .455 | 0 / 0 / .006 | 0 / 0 / .006 |
+| Stage manager | .001 / .097 / .114 | 0 / 0 / .002 | 0 / 0 / 0 |
+| Curtain | 0 / .127 / .212 | 0 / .001 / .006 | 0 / 0 / 0 |
+| Stars | 0 / .125 / .165 | 0 / .001 / .002 | 0 / 0 / 0 |
+| Book | 0 / .122 / .151 | 0 / .001 / .001 | 0 / 0 / 0 |
+| Settings | 0 / .001 / .002 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+The Node harness has a synthetic clock and canvas calls. It cannot measure actual dropped frames, rasterization, GPU load, DOM layout, GC pauses on Android or sound. `frame-bench.mjs` runs a Night-unlocked save, 414 × 725, requesting C without a GPU, so the draw path falls back to 2D. It measures the CPU time around one call to the harness frame function including its idle drain. It counts text assignments, including newly constructed labels. `frame-check.mjs` is a separate two-minute run at 414 × 774, DPR 2.5. It uses Three's transforms with a substitution for GPU submission, 7,200 frames per screen at 120 Hz and drains idle work outside the frame. Do not extrapolate FPS from either table.
+
+I added `?perf=1` as local diagnostics only. The bounded window keeps 7,200 samples per screen. `foxPerf.reset()` clears it. `foxPerf.report()` prints and returns p50, p95 and worst milliseconds per screen. Hiding the document prints the same table and breaks the frame interval series. No measurements are uploaded. The interval is between consecutive RAF timestamps on that screen. CPU measures the loop, DOM measures actual instrumented setters, draw measures canvas and WebGL submission less nested setter time, and simulation is the remaining JS including clock, formatting and control overhead. Input handlers, idle callbacks, asynchronous GPU completion, composite, style resolution and layout after the callback fall outside these costs. An occasional transition can include new-node construction and initial paints in the residual.
+
+## Loop and allocation audit
+
+- The baseline stepped and drew the house underneath covered pages. It rebuilt the house display every 12 ticks, repeatedly arranged the film, read bounding boxes for the grip and guides, rewrote hidden flags and labels and allocated input copies, rate breakdowns, learner lists, sample rows and replay geometry. The new display cadence for periodic counters is 15 of 60 ticks. I used elapsed ticks even for triple-speed replay and four steps for the one-second lesson tally. Commands, verdicts, discrete cues, settings and accessibility changes remain immediate.
+- `main.js` and `frame.js` now compare formatted HUD, prompts, live region, countdown, replay pay, wallet totals, rate, helper, destinations, prop levels, effects, prices, NEXT, action details, school posts and Curtain labels. The text cache belongs to the node. Property, attribute, class, dataset and inline CSS writers skip equal values. The recurring visual writes are the changing shake translation, example and cue states, grip and aim positions, progress fills for drills, lesson, story and holds, ring state, moving hand canvas and milestone effects. The grade, guest roster, manager, chart legend, static helper portraits and ticket rebuild on changes. `shots.mjs` excludes style, script, template, hidden and non-rendered nodes from the cut-line walk.
+- Stage, canvas, label edges and hint targets use cached geometry. Resize events, ResizeObserver and mounting a different surface refresh those boxes. There is no steady-frame geometry read in the play loop. User-initiated hit tests, setup of a new card and measuring the newly mounted surface still consult layout. The browser audit deliberately measures layout outside play. I kept the inspector code isolated from the live HUD.
+- The house reuses a replay while its source, selected performance, pupil, phrase and skill match. A covered stage skips its ghost and drawing. C reuses existing offscreen cloth, town and curtain art and now shares one wick texture and four crowd textures across up to 20 cards. The small visitor group and flat backdrops and curtains use canvas caches. Repeated preview art reuses its film. Resizing clears size-dependent caches. Flame geometry reuses the fixed powers. The moving wick still needs the shadow mask and the camera pass. There is no animated blur or large shadow. The existing B and C DPR ceiling is already 2, including at 414 px. I retained it, adaptive resolution, native text and all motion preferences. At 2 instead of 2.5 the same canvas has 36% fewer pixels. That is geometry, not a timing claim.
+- `sim.js` computes one scalar rate per interval with the same multiplication order. It uses a learner bit mask, scalar practice contributions and a shared empty lesson list. Inputs and numeric trace channels reuse storage. `take.js` hands out distinct path rows from batches of 256. `passage.js` writes 1,024 commands per typed block and recreates objects on excerpt selection. The host uses one command. First contact, discrete gestures, beat rewards, path growth, lesson boundaries and results still allocate. Retained data must be independent of the next tick.
+- Moon, the kitchen and practice reuse numeric sample rows. Bird writes swing and gates in place and keeps a circular 19-sample arrival window in the same addition order. Bite reuses its hand, jaw, target, moon, grip and view. Lamp keeps current and future projection buffers per picture, interpolates channels directly and retains reference positions separately. Call reuses the preview and held stroke. Street reuses input and target. Answer compacts outstanding waves in place. Towns updates tile poses and open flags in place. Night reuses hand, head, light, moon, rows and commands, with detached checkpoint positions. The delayed Lamp follower and Thread clips copy the values they retain. Graphics, cue text, bot demonstrations, infrequent UI models, event records and Three internals still create temporary values. No claim of zero browser heap allocation or a measured reduction in Android GC.
+- At heights below 640 px I use the title area for income and a single compact prop row alongside Auto and Buy all. The order is picture, helper, props, NEXT, Practice and Show. The picture keeps 190 CSS px inside its border. The 44 px control minimum remains. The short-screen audit checks the order and the boundary with the bottom row. The actual fit and appearance are inferred until browser captures.
+
+## Timers, listeners and storage
+
+| Source | Foreground | Covered or off stage | Hidden |
+| --- | --- | --- | --- |
+| `main.js` RAF | One loop. 60 Hz fixed steps and display-rate draws | No stage draw under dialogs, chooser, result, practice loop, paper, story, School or Stage manager. Parts still has a picture. Settings and drawers or hidden house batch company time every 15 ticks, settling before input and saves. Story, paper and return chart keep their existing pause rules. Only the visible overlay animates. | Early return even if RAF fires. Pause hand and sound. Settle elapsed time on return with existing away limits. |
+| Idle callbacks | Warm C and tools after first RAF, preload an unlock, coalesce a dirty book | No recurring loading timer. Recheck eligibility on callback | Skip warm or save work. Resume warming on return. Timeout 1 s or a one-shot zero-delay fallback. |
+| `jobs/index.js` | One retry after 120 ms on module TypeError | Can finish a pending import. Recheck before play | Can finish a fetch. Cannot enter play while hidden. |
+| `balances.js` | 340 ms one-shot chart RAF | Only chart art, stops on removal or replacement | Browser can suspend it. No simulation or stage work. |
+| Kit lab | Notice watcher until visible or detached. Frame samples for an open live run every 10 s. Send timeout 30 s | Recorder follows its own visibility rules, never draws | Ignores hidden samples, keeps queued records. A pending send can time out. |
+| Kit keys and zoom | Focus retry bounded to 12 frames, focus tip RAF. Zoom restores padding next frame and removes cap after at most 3 s | Event-driven focus or zoom only | No game work. Browser may defer until shown. |
+| Kit audio and music | No music bed requested, so no 250 ms conductor or 100 ms music pump | AudioContext and scheduled sources stop on interruption | Held, no new applause after suspension |
+| Site worker | Optional deferred 2 s cache trim | Independent of screen | Independent of stage. Standalone job demo RAFs are outside the page graph. |
+
+Input, blur, focus, visibility, pagehide, pageshow, settings, media preference, resize, context loss and control listeners are event driven. Capture listeners settle deferred company ticks before pointerdown, click, keydown or departure. No interval polls storage. `fox:run:v1` keeps format 2 and reads earlier books. A dirty run gets a single idle request no more often than five seconds, checked again on dispatch. No periodic write during a take or drill. Hiding or pagehide interrupts the hand first, saves immediately and deduplicates a following pagehide. A process kill with no departure event can lose unsaved changes or an ongoing take. The explicit 0.30 migration guard prevents a second star conversion. Settings and lab storage remain kit-owned.
+
+## Verification
+
+- Node 26.12.0 passed `check.mjs` with 26 rule checks plus contracts, page, sound and career tests. Both two-hour disclosure runs completed. The label audit covered 79,371 frames. All 13 review saves reopened. After the full run I fixed cold keyboard activation, capped the lesson tally and fast replay readouts, and expanded the screen test. I reran the load, Thread, frame, lighting, host, sound and performance checks separately on the final files. `bots.mjs` exited zero. For each of Moon, Bird, Bite, Lamp, Call, Street, Answer, Towns and Night, careful passed and still, repeated gesture and primary every second failed the take.
+- I compared the old and new rules in memory against commit `7668a15b`. Each old bot drove both versions with the same input at each tick. I checked the done flag after every tick and SHA-256 of the serialized result, including retained paths. All 216 cases matched over 856,120 ticks. I used nine jobs, learn/take/production/trick, variants 1, 10 and 40, careful and sloppy, seed 12, standard pace and a 36,000-tick upper bound per case. This samples gameplay equivalence. It does not establish identical floating-point balances after every possible away interval.
+- Negative controls covered a forbidden static applause import, a rounded counter repeated 60 times with no extra DOM read or write, then a visible digit change, rejected storage writes, broken data, release during a take and failed lighting. The Lamp test's fixed centre landed about 0.0627 from the second target, inside its 0.065 radius. The same test failed on the original source. I moved that test input to the opposite side and assert it misses before waiting 240 ticks. No scoring rule changed.
+- Node also restored a compact Night-unlocked book with eight jobs loaded before idle. I opened Curtain, Stars, Book and Settings, chose Night while its import was pending and entered play when it resolved. The profiler test checks all eight screens over 31 steady frames each. A getter throws on bounds or dimension reads on fixed elements and the mounted film. Canvas spies observed Stage and Parts draws and no stage draws on the other six screens. The Three substitute also checked chooser, Settings, resume and hidden. The save spy observed zero periodic writes in a take, 10–12 in a minute in the house and a single write for hide followed by pagehide.
+- `node --check shots.mjs`, `cmp _headers ../intern/_headers` and a scoped `git diff --check` passed. Browser captures, actual transfer, real audio and the physical phone remain with the coordinator. The sandbox could not open the shared Beads lock. I kept this handoff in the game directory.
+
+## File guide
+
+| File | Change |
+| --- | --- |
+| `NOTES.md` | Decisions, source pointers, measurements and coordinator checks. |
+| `main.js` | Load on demand, guard resumes, cache measurements, batch covered company time, schedule saves and time the frame. |
+| `profile.js` | Record local per-screen samples and compare DOM changes before writing. |
+| `frame.js` | Cache formatted labels, prices, controls and chart state by node. |
+| `hands.js` | Reuse measured grip and label geometry and skip repeated CSS writes. |
+| `moments.js` | Cache the hint edge on placement and update skip visibility on change. |
+| `navigation.js` | Skip unchanged hold progress writes. |
+| `drill.js` | Compare practice progress and completion text before writing. |
+| `scenes.js` | Start loading a painting when a story enters the queue. |
+| `scene-art.js` | Hold the existing painting routines outside the initial graph. |
+| `sound.js` | Import and decode applause on first use. |
+| `text.js` | Supply the English retry label for a failed required import. |
+| `style.css` | Place short-screen props before NEXT, Practice and Show. |
+| `house.js` | Cache flat backdrop, curtains and repeated preview content. |
+| `cast/light3d.js` | Share static textures and reuse lighting data. |
+| `sim.js` | Stamp 0.31.0, preserve migrated books, simplify scalar rates and track learners by mask. |
+| `kitchen.js` | Draw lesson samples from path batches. |
+| `practice.js` | Reuse practice sample storage. |
+| `take.js` | Supply distinct path rows from batches. |
+| `passage.js` | Retain input channels in typed blocks until excerpt playback. |
+| `thread.js` | Detach retained clip poses from mutable frame data. |
+| `jobs/index.js` | Share one lazy request per job and separate availability from company size. |
+| `jobs/moon/lesson.js` | Fill path rows directly, including the held last frame. |
+| `jobs/moon/rules.js` | Detect gust windows without a temporary phase list or search callback. |
+| `jobs/bird/flight.js` | Fill flight and gate buffers supplied by the caller. |
+| `jobs/bird/rules.js` | Reuse poses and circular arrival history. |
+| `jobs/bite/drops.js` | Support reusable falling and target positions. |
+| `jobs/bite/rules.js` | Reuse input, jaw and target data during play and replay. |
+| `jobs/lamp/helpers.js` | Interpolate recorded channels into existing poses. |
+| `jobs/lamp/optics.js` | Reuse projection and light geometry. |
+| `jobs/lamp/players.js` | Keep delayed coordinates in a circular buffer. |
+| `jobs/lamp/rules.js` | Separate current and future light calculations and retain sampled positions. |
+| `jobs/call/rules.js` | Reuse held strokes, preview lists and trace rows. |
+| `jobs/street/street.js` | Write the moving target into a supplied point. |
+| `jobs/street/rules.js` | Reuse target and pointer state. |
+| `jobs/answer/rules.js` | Compact waves in place and reuse input and path buffers. |
+| `jobs/towns/rules.js` | Update tiles and open flags in place. |
+| `jobs/night/course.js` | Fill interpolated light positions directly. |
+| `jobs/night/rules.js` | Reuse active poses, copy retained checkpoints and batch path rows. |
+| `shots.mjs` | Add the Chromium comparison, transfer sample, short Stage checks and rendered-text filter. |
+| `frame-bench.mjs` | Compare eight Node screens and optionally print phase times. |
+| `load-check.mjs` | Parse imports, observe a cold load, reject unapproved roots and enforce budgets. |
+| `check.mjs` | Run the graph test, expect the new version and reload from pagehide. |
+| `modules-check.mjs` | Include newly deferred dependencies in the module scan. |
+| `performance-check.mjs` | Check equality skips, star migration, eight profiles, layout reads and covered drawing. |
+| `frame-check.mjs` | Assert idle save frequency, interruption, hidden frames and recovery. |
+| `harness.mjs` | Support cold boots, live snapshots, explicit pagehide and warm synchronous drivers. |
+| `disclosure.mjs` | Inspect live progress and serialize only at disclosure boundaries. |
+| `career-check.mjs` | Separate settlement from the first earned tick and test version migration. |
+| `jobs/lamp/check.mjs` | Guarantee that the negative input misses every target. |
+| `sound-check.mjs` | Verify that applause decoding waits for use. |
+| `host-check.mjs` | Expect resumed host version 0.31.0. |
+| `light-check.mjs` | Verify the title version. |
+| `navigation-check.mjs` | Expect migrated navigation version 0.31.0. |
+| `thread-check.mjs` | Expect resumed Thread version 0.31.0. |
+| `comfort-check.mjs` | Exercise actual departure before resuming comfort cases. |
+| `guided-hand.mjs` | Persist guided play via pagehide. |
+| `newcomer.mjs` | Capture a departure save and label the new run. |
+| `opening-check.mjs` | Exercise departure at the opening and resume points. |
+| `polish-check.mjs` | Persist the book before the reload assertion. |
+| `round-check.mjs` | Test round settlement and purchase state across departures. |
+| `teaching-check.mjs` | Persist teaching cases before two reloads. |
+| `unlock-check.mjs` | Resume the unlock sequence from pagehide. |
+| `verdict-check.mjs` | Restore the scored take from pagehide. |
+
+## Coordinator checks
+
+Use the pinned environment at the repo root. Run the full browser comparison on the same host, build conditions and Chromium executable. Set `BASELINE` to the coordinator's served 0.30.0 page. That build lacks the first-frame mark. Its browser sample uses the time after Begin becomes visible and two RAFs, so treat it as an upper estimate. Start the candidate in a separate terminal. A plain Python server gives uncompressed sizes. Use the staged compressed host for transfer claims.
+
+```sh
+node --experimental-vm-modules experiments/fox/load-check.mjs
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/frame-bench.mjs
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-check.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+```sh
+export PLAYWRIGHT="$(node -p "require.resolve('playwright')")"
+out="$(mktemp -d)"
+url=http://127.0.0.1:4173/fox/
+node experiments/fox/shots.mjs "$BASELINE" "$out/before" --perf
+node experiments/fox/shots.mjs "$url" "$out/after" --perf
+node experiments/fox/shots.mjs "$url" "$out/chromium"
+FOX_BROWSER=firefox node experiments/fox/shots.mjs "$url" "$out/firefox"
+node experiments/kit/check/phone.mjs
+npm run check:lane
+```
+
+`--perf` prints desktop headless Chromium comparisons only, with touch emulation at 414 × 725 and DPR 2.5. Check actual look and tier. The earlier build has RAF intervals only. The new build adds the phase breakdown. The script records Resource Timing at entry, uses a late save, exercises the Stage for 20 seconds and visits Parts, School, Stage manager, Stage, Curtain, Stars, Book and Settings for five seconds each. Inspect `perf.json`, both `audit.json` files and the captures before cleanup. Close the test server and remove the temporary output after review.
+
+On the actual phone, use Firefox and C, confirm the first and warmed visits, try a Show and an upgrade, switch screens, background and return, and inspect `foxPerf.report()` with `?perf=1`. Compare input delay, stutter on the first lighting swap and on first applause, changing quality tier, audio sync, hot-device performance and the worst frame. If C alone stalls, isolate the moving shadow pass from the film upload on that device before changing fidelity. No taste, price, timing, difficulty or reward decision changed here.
+
+---
+
 # The Fox Ate the Moon · 0.30.0 · 2026-12-13
 
 Adam accepts by playing. Can he leave a good performance in the hands of its helper, keep moving up and still want to beat his score? GPT-6 built this local candidate. A second GPT-6 reader reviewed the existing code. The coordinator owns browser testing, git and release. The sources for this pass are the 0.30.0 owner brief, the plan at `../../../fox/PLAN.md` and the 0.29.0 implementation below.

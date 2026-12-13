@@ -186,10 +186,10 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
     for (let i = 0; i < 4; i++) {
       set.card('wick' + i, 0, 0, 1, 1, 0,
         () => surface(200, 200, c => cast.lamp(c, 100, 100, 35, 0, 0, true)),
-        { transparent: true, lit: false });
+        { transparent: true, lit: false, art:'wick' });
       for (let people = 1; people <= 4; people++)
         set.card('row' + i + '-' + people, 0, 0, 1, 1, 0,
-          () => surface(336, 200, c => cast.crowd(c, 56, 65, 50, people)), { lit: false });
+          () => surface(336, 200, c => cast.crowd(c, 56, 65, 50, people)), { lit: false, art:'row'+people });
     }
     set.begin(w, h, t);
   }
@@ -242,7 +242,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
       2.5 * r,
       1.04 + 0.01 * i,
       () => surface(200, 200, (c) => cast.lamp(c, 100, 100, 35, 0, 0, true)),
-      { transparent: true, lit: false }
+      { transparent: true, lit: false, art:'wick' }
     );
   }
   // Keep the job's miniature in sync with its spool, including guest jobs.
@@ -257,7 +257,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
       0.074,
       [w * 0.46 * scale, h * 0.36 * scale],
       (b) => scene.thumb(b, { x: 0, y: 0, w: rw, h: height, lit: false }, g, cast),
-      true, scene.ghostAge
+      true, scene.thumb===scene.invite?scene.invite:scene.ghostAge
     );
     card.material.opacity = build;
   }
@@ -276,7 +276,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
         4 * size,
         depth - 0.035,
         () => surface(336, 200, (c) => cast.crowd(c, 56, 65, 50, people)),
-        { lit: false }
+        { lit: false, art:'row'+people }
       );
     }
   }
@@ -294,12 +294,14 @@ export function house(canvas, options = {}) {
   if (options.look === 'c') return lightView(canvas, paintHouse);
   const c = canvas.getContext('2d');
   let w, h, d;
+  const frame={c};
   function resize() {
     w = Math.max(1, canvas.clientWidth);
     h = Math.max(1, canvas.clientHeight);
     d = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1800000 / (w * h)));
     canvas.width = Math.round(w * d);
     canvas.height = Math.round(h * d);
+    Object.assign(frame,{w,h,hud:d,back:null,roof:null,drapes:null});
   }
   resize();
   return {
@@ -307,7 +309,7 @@ export function house(canvas, options = {}) {
     dispose() {},
     draw(...args) {
       c.setTransform(d, 0, 0, d, 0, 0);
-      paintHouse({ c, w, h }, ...args);
+      paintHouse(frame, ...args);
     },
   };
 }
@@ -374,6 +376,14 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       build,
       travel,
     });
+  } else if(!travel && frame.hud){
+    if(!frame.back || frame.deck!==deck){
+      frame.deck=deck;
+      frame.back=surface(w*frame.hud,h*frame.hud,b=>{
+        b.scale(frame.hud,frame.hud);backdrop(b,w,h,mid,deck,lit,0);
+      });
+    }
+    c.drawImage(frame.back,0,0,w,h);
   } else backdrop(c, w, h, mid, deck, lit, travel);
   // The take feeds through two spools under the stage. The moving
   // needle reads the same sample as the hand on the cloth.
@@ -519,19 +529,30 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     c.save();
     if (scene.plan) {
       const size=Math.min(14,w*.021,h*.032);
-      for(let i=0;i<Math.min(12,scene.visitors);i++){
-        const row=Math.floor(i/4),x=w*.913-(i%4)*2.23*size-row*.54*size;
-        const y=deck-(4.6-row*1.47+.33*Math.sin(i*5))*size;
-        c.save();c.translate(x,y);c.scale(size/10,size/10);
-        oval(c,0,9,12,9,['#653149','#25605f','#a43a31','#93522e'][i%4],ink,1);
-        oval(c,0,0,10,11,ink);
-        if(i%3===1)oval(c,5,-9,6,5,ink);
-        oval(c,-3,0,7,8,['#ffbc71','#af6444','#e59155'][i%3]);
-        cut(c,'M-10 -5Q-4 -15 5 -7L6 4L0 -4L-3 -1L-4 -5Z',ink);
-        oval(c,-7,0,1.5,1.9,ink);oval(c,-7.6,-.6,.6,.6,'#fff2c5');
-        line(c,-8,4,-6,5,ink,1);
-        c.restore();
+      // Only the little group at the window is still. Cache a tight crop
+      // at HUD resolution, separate from the moving arms and stage light.
+      const headCount=Math.min(12,scene.visitors), scale=frame.hud||1;
+      const sw=12*size, sh=9*size;
+      if(!frame.roof || frame.count!==headCount || frame.size!==size || frame.scale!==scale){
+        frame.count=headCount;frame.size=size;frame.scale=scale;
+        frame.roof=surface(sw*scale,sh*scale,c=>{
+          c.scale(scale,scale);c.translate(10*size,7*size);
+          for(let i=0;i<headCount;i++){
+            const row=Math.floor(i/4),x=-(i%4)*2.23*size-row*.54*size;
+            const y=-(4.6-row*1.47+.33*Math.sin(i*5))*size;
+            c.save();c.translate(x,y);c.scale(size/10,size/10);
+            oval(c,0,9,12,9,['#653149','#25605f','#a43a31','#93522e'][i%4],ink,1);
+            oval(c,0,0,10,11,ink);
+            if(i%3===1)oval(c,5,-9,6,5,ink);
+            oval(c,-3,0,7,8,['#ffbc71','#af6444','#e59155'][i%3]);
+            cut(c,'M-10 -5Q-4 -15 5 -7L6 4L0 -4L-3 -1L-4 -5Z',ink);
+            oval(c,-7,0,1.5,1.9,ink);oval(c,-7.6,-.6,.6,.6,'#fff2c5');
+            line(c,-8,4,-6,5,ink,1);
+            c.restore();
+          }
+        });
       }
+      c.drawImage(frame.roof,w*.913-10*size,deck-7*size,frame.roof.width/scale,frame.roof.height/scale);
     } else windowFaces(c,w,h,scene.visitors,scene.glow,still,true);
     c.restore();
   }
@@ -563,7 +584,12 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       }
     }
   }
-  if (!set) wings(c, w, h, lit);
+  if(!set && frame.hud) {
+    frame.drapes??=surface(w*frame.hud,h*frame.hud,b=>{
+      b.scale(frame.hud,frame.hud);wings(b,w,h,lit);
+    });
+    c.drawImage(frame.drapes,0,0,w,h);
+  }else if(!set)wings(c,w,h,lit);
   if(scene.preview){
     c.save();c.lineWidth=2.5;c.strokeStyle='#ffd56a';
     c.beginPath();c.ellipse(nell,deck-1.65*r,r*1.25,r*1.89,0,0,Math.PI*2);c.stroke();

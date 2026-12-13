@@ -263,3 +263,20 @@ export function perform(h, set = {}) {
     h.stretch.tale===set.set?.spec?.tale ? h.stretch : undefined;
   return { quality: credited(h), flourishes:h.flourishes, style: { ...h.style }, lag, offset, stretch };
 }
+
+// Dense numeric paths still serialize as plain rows. Reserve rows a block
+// at a time. A committed row belongs to its path forever, even after a retry.
+const buffers=new WeakMap();
+export function nextRow(path,width){
+  let batch=buffers.get(path);
+  if(!batch?.length){
+    batch=Array.from({length:256},()=>new Array(width).fill(0));
+    buffers.set(path,batch);
+  }
+  return batch.pop();
+}
+export function sample3(path,x,y,buttons){
+  const row=nextRow(path,3);
+  row[0]=x;row[1]=y;row[2]=buttons;
+  return row;
+}

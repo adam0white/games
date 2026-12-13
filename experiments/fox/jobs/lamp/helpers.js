@@ -133,38 +133,33 @@ export function drift(h, t) {
   return mix(path[Math.floor(i)], path[Math.ceil(i)], i % 1);
 }
 
-function sample(c, dt) {
+function sample(c, dt, j) {
   const i = clamp(c.mark + dt, 0, c.path.length - 1);
-  return c.path[Math.floor(i)].map((x, j) => mix(x, c.path[Math.ceil(i)][j], i % 1));
+  return mix(c.path[Math.floor(i)][j],c.path[Math.ceil(i)][j],i%1);
 }
 
-export function flight(h, i, t) {
+export function flight(h,i,t,out={}) {
   const c = h.bird?.[i];
   const dir = c?.dir ?? (i === 1 ? -1 : 1);
   const u = ease(0.5 + t / 220);
-  const [x, y, thread] = c
-    ? sample(c, t)
-    : [
-        dir * (u - 0.5) * 0.42 * h.swing,
-        0.57 - 0.034 * Math.sin(Math.PI * u),
-        dir * 0.11 * Math.cos(u * Math.PI),
-      ];
+  out.dir=dir;
+  out.x=c?sample(c,t,0):dir*(u-.5)*.42*h.swing;
+  out.y=c?sample(c,t,1):.57-.034*Math.sin(Math.PI*u);
+  out.thread=c?sample(c,t,2):dir*.11*Math.cos(u*Math.PI);
   const offset = c ? (c.action < 0 ? 999 : c.action - c.mark) : 0;
-  const peck = t < offset ? 0 : 1 - ease((t - offset) / 19);
-  return { dir, x, y, thread, peck };
+  out.peck=t<offset?0:1-ease((t-offset)/19);
+  return out;
 }
 
-export function catchPose(h, i, t) {
+export function catchPose(h,i,t,out={}) {
   const c = h.bite?.[i];
   const dir = c?.dir ?? (i === 1 ? -1 : 1);
-  const [x, y, mx, my] = c
-    ? sample(c, t)
-    : [
-        h.side,
-        0.48 + h.give * ease((t + 30) / 60),
-        dir * 0.17 * (1 - ease((t + 140) / 140)),
-        0.22 + 0.33 * ease((t + 140) / 140),
-      ];
+  out.x=c?sample(c,t,0):h.side;
+  out.y=c?sample(c,t,1):.48+h.give*ease((t+30)/60);
+  out.mx=c?sample(c,t,2):dir*.17*(1-ease((t+140)/140));
+  out.my=c?sample(c,t,3):.22+.33*ease((t+140)/140);
   const close = c ? (c.action < 0 ? 999 : c.action - c.mark) : 37;
-  return { x, y, mx, my, dir, shut: ease((t - close) / 15) };
+  out.dir=dir;
+  out.shut=ease((t-close)/15);
+  return out;
 }

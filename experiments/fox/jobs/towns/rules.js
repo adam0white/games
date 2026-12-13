@@ -1,3 +1,4 @@
+import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { grade, toward } from '../../../kit/curve.js';
 import { mulberry32 } from '../../../kit/seed.js';
@@ -130,7 +131,7 @@ function town(id, set, air) {
   );
   return { id, stride, entry, tempo, drift };
 }
-function point(f, t, set, swing) {
+function point(f, t, set, swing, out={}) {
   const u = (t - f.at) / f.stride;
   let turn = u + (f.drift * Math.sin(tau * u)) / tau;
   if (set.motion === 'brake') turn -= (0.42 * Math.sin(tau * u)) / tau;
@@ -142,14 +143,14 @@ function point(f, t, set, swing) {
   const y =
     0.48 +
     (set.crossing === 'figure-eight' ? 0.16 * Math.sin(2 * a) : -0.145 * c + 0.016 * swing * Math.sin(2 * a));
-  return { x, y, a };
+  out.x=x;out.y=y;out.a=a;return out;
 }
-function pose(f, t, o) {
-  const a = point(f, t, o.set, o.air.swing),
-    b = point(f, t + 0.25, o.set, o.air.swing);
+function pose(f, t, o, out, ahead) {
+  const a = point(f, t, o.set, o.air.swing, out),
+    b = point(f, t + 0.25, o.set, o.air.swing, ahead);
   const vx = (b.x - a.x) * 240,
     vy = (b.y - a.y) * 240;
-  return { ...a, id: f.id, vx, vy, speed: Math.hypot(vx, vy) };
+  a.id=f.id;a.vx=vx;a.vy=vy;a.speed=Math.hypot(vx,vy);return a;
 }
 const startFilm = (o) => ({ ...town(o.seed % 40, o.set, o.air), k: 0, at: 0 });
 const nextFilm = (f) => ({ ...f, at: f.at + f.stride, k: f.k + 1 });
@@ -193,7 +194,7 @@ function offer(o, i, live) {
   }
   return { i, at, loop, rare, films, goal };
 }
-function judge(a, b, dt, scale, set) {
+function judge(a, b, dt, scale, set, out={}) {
   const direction = bound((1 + (a.vx * b.vx + a.vy * b.vy) / (a.speed * b.speed)) / 2);
   const speed = Math.min(a.speed, b.speed) / Math.max(a.speed, b.speed);
   const gap = Math.hypot(a.x - b.x, a.y - b.y);
@@ -203,7 +204,7 @@ function judge(a, b, dt, scale, set) {
     timing *
     bound(direction + 0.002) *
     (0.6 + 0.2 * bound(speed + 0.055) + 0.2 * bound(1 - (gap - 0.003) / 0.19));
-  return { flow, direction, speed, gap };
+  out.flow=flow;out.direction=direction;out.speed=speed;out.gap=gap;return out;
 }
 export function primary(g) {
   return { x: 0.25 + 0.5 * g.offer.loop, y: 0.78 };
@@ -276,38 +277,44 @@ function run(o, copy = false) {
     const span = Math.round((next.far ? set.far : set.near) * scale);
     return Math.abs(dt) <= span && m.direction >= 0.95 && m.speed >= next.minSpeed && m.gap <= 0.062;
   }
+  const ahead={}, metric={}, actualPose={};
+  g.live={};g.tiles=[];g.open=[];
   function drawState() {
     const f = g.offer;
     g.t = g.lesson ? f.at - Math.max(0, 51 - g.lesson.age) : g.tickCount;
     g.left = f.at - g.t;
-    g.live = pose(live, g.t, o);
-    g.tiles = f.films.map((f) => pose(f, g.t, o));
+    pose(live,g.t,o,g.live,ahead);
     g.ready = g.left <= 0 && g.phase !== 'end' && g.left >= -g.limit;
-    g.open = f.films.map(
-      (film, i) => g.ready && aligned(film, judge(g.live, g.tiles[i], -g.left, scale, set), -g.left)
-    );
+    g.open.length=g.tiles.length=f.films.length;
+    for(let i=0;i<f.films.length;i++){
+      const film=f.films[i], tile=g.tiles[i]??={};
+      pose(film,g.t,o,tile,ahead);
+      g.open[i]=g.ready && aligned(film,judge(g.live,tile,-g.left,scale,set,metric),-g.left);
+    }
     g.piece = Math.min(learn ? 1 : trick ? 2 : 8, prod ? Math.floor(g.i / 3) : g.i);
   }
   // Tap channels are in ten-thousandths of the board. -1 is no press.
   function sample(p) {
     if (copy || learn || trick) return;
     while (anchors[anchor + 1]?.tick <= g.tickCount) anchor++;
-    const actual = g.lesson ? pose(live, g.tickCount, o) : g.live;
-    path.push([
-      anchor,
-      g.tickCount - anchors[anchor].tick,
-      p?.x ?? -1,
-      p?.y ?? -1,
-      live.id,
-      Math.round(10000 * actual.x),
-      Math.round(10000 * actual.y),
-    ]);
+    const actual = g.lesson ? pose(live,g.tickCount,o,actualPose,ahead) : g.live;
+    {
+      const point=nextRow(path,7);
+      point[0]=anchor;
+      point[1]=g.tickCount - anchors[anchor].tick;
+      point[2]=p?.x ?? -1;
+      point[3]=p?.y ?? -1;
+      point[4]=live.id;
+      point[5]=Math.round(10000 * actual.x);
+      point[6]=Math.round(10000 * actual.y);
+      path.push(point);
+    }
   }
   prepare();
   drawState();
   sample(null);
-  function parts() {
-    return { pieces: round(g.hits / count), continuity: round(rows.reduce((n, r) => n + r.flow, 0) / count) };
+  function parts(required = count) {
+    return { pieces: round(g.hits / required), continuity: round(rows.reduce((n, r) => n + r.flow, 0) / required) };
   }
   function finish(lost = false) {
     g.phase = 'end';
@@ -465,8 +472,11 @@ function run(o, copy = false) {
     }
     advance(p);
   }
-  function result() {
-    const score = parts(),
+  function result({showLength} = {}) {
+    // The theatre closes its show at nine. A voluntary earlier bank
+    // still owes all nine pictures. Standalone runs keep the full 27.
+    const shortened = prod && showLength===9 && g.i<=showLength;
+    const score = parts(shortened ? showLength : count),
       q = quality(score),
       done = g.phase === 'end';
     const band = trick && done && g.hits === count ? (q >= 0.95 ? 3 : q >= 0.83 ? 2 : q >= 0.68 ? 1 : 0) : 0;

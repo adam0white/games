@@ -6,14 +6,18 @@ export function follower(delay, noise = 0, { safe = false, hunt = 0, ahead = fal
   const hands = new WeakMap();
   return (sim) => {
     const g = sim.view();
-    if (!hands.has(sim)) hands.set(sim, { frames: [], time: 0 });
+    if (!hands.has(sim)) hands.set(sim, {
+      frames: Array.from({length:delay+1},()=>({})), time: 0
+    });
     const { frames } = hands.get(sim);
     const t = hands.get(sim).time++;
     const solo = safe && g.p.production;
     const aim = solo ? g.scene.safe : g.lead;
     const next = solo ? g.scene.nextSafe : g.scene.ahead;
-    frames.push(ahead && !g.wait ? next : aim);
-    const target = frames.length > delay ? frames.shift() : frames[0];
+    // Store coordinates as observed, independent of the moving guide.
+    const mark=ahead && !g.wait ? next : aim, write=frames[t%frames.length];
+    write.x=mark.x;write.y=mark.y;
+    const target=frames[Math.max(0,t-delay)%frames.length];
     const swing = g.t > 12 && g.t < 85 ? hunt * Math.sin(g.t / 3) : 0;
     const x = target.x + swing + (noise / 390) * (0.7 * Math.sin(t * 0.121) + 0.3 * Math.sin(t * 0.215));
     const y = target.y + (noise / 650) * (0.6 * Math.cos(t * 0.093) + 0.4 * Math.sin(t * 0.267));

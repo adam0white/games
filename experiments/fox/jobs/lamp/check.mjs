@@ -82,7 +82,11 @@ console.log('PASS keyboard steps, skipped pictures, far lamp, blind sweep, memor
   for (let i = 0; i < 3; i++) {
     until(s, exact, (g) => g.i === i && g.t === g.p.open - 1);
     const at = s.view().tickCount;
-    for (let k = 0; k < 240; k++) s.step(tap(0.5, 0.77));
+    // The centre is within the second picture's 0.065 tolerance. Hold
+    // outside the actual ring so this checks a full wait on every picture.
+    const miss=tap(s.view().lead.x>.5?.1:.9,.77);
+    assert.ok(Math.abs(s.view().lead.x-miss.x)>.065);
+    for (let k = 0; k < 240; k++) s.step(miss);
     assert.ok(s.view().wait);
     assert.equal(s.view().tickCount, at);
     assert.equal(restored(saved(s)).view().tickCount, at);

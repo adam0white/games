@@ -11,8 +11,8 @@ import {wind} from './jobs/moon/lesson.js';
 const w=414,h=725,r=radius(w,h);
 let p=await page(w,h,new Map([['fox:set:buying','previewFirst']]));
 p.click('begin');
-assert.equal(p.get('line').textContent,W.nanRule);
-p.frames(480);
+assert.equal(p.get('actionCue').textContent,W.coachWords.intro);
+assert.equal(p.get('scoreRule').textContent,W.coachWords.score(W.coachWords.names[0]));
 // Hit the bare cloth, then compare the two arrowheads on the canvas
 // against the spoken correction, without calling the direction helper.
 p.event('down',88);
@@ -43,7 +43,7 @@ p.event('cancel',88);
 const raw=p.state();
 assert.equal(raw.scene.path.length,1471);
 assert.ok(raw.scene.wait>7200);
-p=await page(w,h,p.store);
+p=await page(w,h,p.leave());
 p.click('begin');
 p.event('down',207);
 p.frames(30);

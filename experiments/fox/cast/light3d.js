@@ -285,7 +285,8 @@ export function makeSet() {
     }
     return rods;
   }
-  // Set dressing printed on card. Each id owns one map until resize.
+  // Static cutouts can share ink while keeping separate transforms.
+  const cards=new Map();
   function card(
     id,
     x,
@@ -294,13 +295,14 @@ export function makeSet() {
     height,
     gap,
     draw,
-    { lock = false, transparent = false, lit = true, casts = false } = {}
+    { lock = false, transparent = false, lit = true, casts = false, art } = {}
   ) {
     const mesh = node(
       id,
       () => new T.PlaneGeometry(),
       () => {
-        const map = texture(draw());
+        const map = (art && cards.get(art)) || texture(draw());
+        if(art)cards.set(art,map);
         const Material = lit ? T.MeshLambertMaterial : T.MeshBasicMaterial;
         return new Material({
           map,
@@ -447,11 +449,18 @@ export function makeSet() {
         () => new T.MeshBasicMaterial({ color: core ? 0xfffee2 : 0xffad27 })
       );
       const { position, uv } = shape.geometry.attributes;
-      for (let i = 0; i < position.count; i++) {
-        const v = uv.getY(i) * (core ? 0.77 : 1);
-        const breadth = 0.295 * Math.sin(Math.PI * v ** 0.64) * (core ? 0.65 : 1);
-        position.setXYZ(i, bend * v ** 1.55 + breadth * (2 * uv.getX(i) - 1), length * v, 0);
+      let profile=shape.userData.profile;
+      if(!profile){
+        profile=shape.userData.profile=new Float64Array(3*position.count);
+        for(let i=0;i<position.count;i++){
+          const v=uv.getY(i)*(core?.77:1);
+          profile[3*i]=v**1.55;
+          profile[3*i+1]=.295*Math.sin(Math.PI*v**.64)*(core?.65:1)*(2*uv.getX(i)-1);
+          profile[3*i+2]=v;
+        }
       }
+      for(let i=0;i<position.count;i++)
+        position.setXYZ(i,bend*profile[3*i]+profile[3*i+1],length*profile[3*i+2],0);
       position.needsUpdate = true;
       shape.position.copy(anchor(x, y, z, false));
       shape.position.z += core ? 0.3 : 0;
@@ -516,6 +525,7 @@ export function makeSet() {
     layers.clear();
     for (const map of maps) map.dispose();
     prints.clear();
+    cards.clear();
     casters.length = 0;
   }
   return {
@@ -624,11 +634,11 @@ export function lightView(canvas, paint, createRenderer = webgl) {
     engine.dispose();
     if (!engine.getContext().isContextLost()) engine.forceContextLoss();
   }
-  function resize(level = tier || 0) {
+  function resize(level = tier || 0, cached=false) {
     if (lost || disposed) return false;
-    const width = Math.max(1, canvas.clientWidth),
-      height = Math.max(1, canvas.clientHeight);
-    const ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2200000 / (width * height)));
+    const width = cached?w:Math.max(1, canvas.clientWidth),
+      height = cached?h:Math.max(1, canvas.clientHeight);
+    const ratio = cached?hud:Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2200000 / (width * height)));
     if (width === w && height === h && ratio === hud && tier === level) return;
     if (width !== w || height !== h || ratio !== hud) {
       set.clear();
@@ -663,7 +673,7 @@ export function lightView(canvas, paint, createRenderer = webgl) {
         const now = performance.now(),
           next = budget.sample(now, w < 700);
         if (next > 2) return false;
-        if (next !== tier) resize(next);
+        if (next !== tier) resize(next,true);
         c.setTransform(front.width / w, 0, 0, front.height / h, 0, 0);
         c.clearRect(0, 0, w, h);
         engine.info.reset();

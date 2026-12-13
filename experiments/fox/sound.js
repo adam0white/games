@@ -9,8 +9,7 @@ const pitches = [392, 493.88, 587.33, 783.99];
 const roomHz = [87.3, 131.1, 132.4];
 const limit = 0.9;
 const tau = 2 * Math.PI;
-import {applauseBytes} from './applause.js';
-export function makeSound(enabled, tick = () => {}, bytes=applauseBytes) {
+export function makeSound(enabled, tick = () => {}, bytes) {
   const audio = sound({ on: enabled, setup(ctx) {
     // The kit defaults to playback. Let other audio keep the foreground.
     const session = globalThis.navigator?.audioSession;
@@ -26,7 +25,7 @@ export function makeSound(enabled, tick = () => {}, bytes=applauseBytes) {
   let ac, bus, scheduled, recording;
   async function loadApplause() {
     try {
-      const clip=bytes();
+      const clip=(bytes ?? (await import('./applause.js')).applauseBytes)();
       return clip ? await ac.decodeAudioData(clip) : null;
     } catch { return null; }
   }
@@ -70,7 +69,6 @@ export function makeSound(enabled, tick = () => {}, bytes=applauseBytes) {
     audio.release();
     ac = audio.unlock();
     if (!ac || bus) return;
-    recording ??= loadApplause();
     bus = ac.createGain();
     bus.gain.setValueAtTime?.(0, ac.currentTime);
     bus.gain.linearRampToValueAtTime?.(1, ac.currentTime + .012);
@@ -203,7 +201,7 @@ export function makeSound(enabled, tick = () => {}, bytes=applauseBytes) {
     async applaud(bow = false) {
       if (!bus || !enabled() || document.hidden) return;
       const output = bus;
-      const buffer = await recording;
+      const buffer = await (recording ??= loadApplause());
       // A pending download must never play through a later session.
       if (!bus || output !== bus || !enabled() || document.hidden) return;
       if (buffer) {

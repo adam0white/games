@@ -1,3 +1,4 @@
+import {nextRow, sample3} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { follow, trail } from '../../../kit/feel.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
@@ -177,7 +178,7 @@ function run(opts, copy = false) {
     tracking = peak = moonError = samples = steady = lastMove = 0;
     moved = false;
     aim = null;
-    grip = g.hand;
+    grip = {...g.hand};
   }
   leg();
   function startCount() {
@@ -189,15 +190,15 @@ function run(opts, copy = false) {
     // The last ranks keep walking while the hand counts. Reset only
     // this short settling motion if the player regrips before one.
     countPose = {
-      rest,
+      rest:{...rest},
       layers: g.layers.map((row) => ({ ...row })),
       speed: g.speed,
       strain: g.strain,
-      hand: g.hand,
+      hand: {...g.hand},
       held: g.held,
       still: g.still,
       drift: g.drift,
-      moon: g.moon,
+      moon: {...g.moon},
     };
     g.light = g.target;
     cue('count');
@@ -239,12 +240,15 @@ function run(opts, copy = false) {
     g.hatch = mode === 'take' && passed(ratings());
     cue(lost ? 'break' : g.hatch ? 'hatch' : 'end');
   }
+  // Only the count checkpoint and the grip outlive their source pose.
+  const turnKeys=['1','2','3','4','split'];
+  const finger={},star={},moon={},nose={},still={},point={},motion={};
   function hand(p) {
     if (p.down && dist(p, g.hand) >= 0.0004) lastMove = g.t;
     g.down = p.down;
-    if (p.down) g.hand = { x: p.x, y: p.y };
+    if (p.down) {finger.x=p.x;finger.y=p.y;g.hand=finger;}
     if (!p.down || dist(rest, g.hand) > 0.012) {
-      rest = g.hand;
+      still.x=g.hand.x;still.y=g.hand.y;rest=still;
       g.still = 0;
     } else g.still++;
     g.held = g.still >= 15;
@@ -259,13 +263,16 @@ function run(opts, copy = false) {
     const angle = tau * time * air.hz;
     const dx = air.bias + (0.42 + air.amplitude) * Math.sin(angle + 0.3);
     const dy = (0.45 + air.amplitude * 0.6) * Math.cos(angle * 1.5);
-    g.moon = { x: centre.x + 0.066 * dx * g.drift, y: centre.y + 0.058 * dy * g.drift };
+    moon.x=centre.x+.066*dx*g.drift;
+    moon.y=centre.y+.058*dy*g.drift;
+    g.moon=moon;
     const gap = dist(g.head, g.hand);
     const speed = clamp(gap * 5.5, 0.03, 0.21) * (1 + 0.095 * stride);
     g.speed = follow(g.speed, speed, 1 / 60, 7);
-    if (gap && g.phase !== 'count') g.head = mix(g.head, g.hand, Math.min(1, g.speed / (gap * 60)));
+    if (gap && g.phase !== 'count') g.head = mix(g.head, g.hand, Math.min(1, g.speed / (gap * 60)),nose);
     let far = 0;
-    for (const [i, row] of g.layers.entries()) {
+    for(let i=0;i<g.layers.length;i++){
+      const row=g.layers[i];
       const group = Math.floor(i / 5);
       const lag = row.lag * (g.split ? 0.65 : 1) + 0.34 * g.groups[group];
       row.x = trail(row.x, g.head.x, 1 / 60, lag);
@@ -290,7 +297,7 @@ function run(opts, copy = false) {
     }
     g.t++;
     hand(p);
-    g.light = lightAt(g.leg, g.t, 'even');
+    g.light = lightAt(g.leg, g.t, 'even',star);
     walk();
     g.onStar = dist(g.hand, grip) >= 0.04 && inside(g.hand, g.target, 0.071, 0.071);
     steady = g.onStar ? steady + 1 : 0;
@@ -325,7 +332,7 @@ function run(opts, copy = false) {
       if (!lifted) walk();
     } else {
       g.down = p.down;
-      if (p.down) g.hand = { x: p.x, y: p.y };
+      if (p.down) {finger.x=p.x;finger.y=p.y;g.hand=finger;}
     }
     if (g.knocks < 3 && g.t === flashes[g.knocks]) {
       g.knocks++;
@@ -422,7 +429,7 @@ function run(opts, copy = false) {
       drift();
       if (g.lost) return;
     }
-    g.light = lightAt(f, g.t, set.motion);
+    g.light = lightAt(f, g.t, set.motion,star);
     if (p.down && dist(grip, g.hand) >= 0.025) moved = true;
     const near = p.down && dist(g.hand, f.to) <= 0.072;
     g.onStar = near && moved;
@@ -448,7 +455,8 @@ function run(opts, copy = false) {
   function drive(row) {
     const [x, y, down] = row;
     if (!uint(x) || x > 10000 || !uint(y) || y > 10000 || (down !== 0 && down !== 1)) bad();
-    const p = { x: x / 10000, y: y / 10000, down: !!down };
+    const p=motion;
+    p.x=x/10000;p.y=y/10000;p.down=!!down;
     if (g.phase === 'count' && g.waiting && !down) return;
     if (learn && g.phase === 'lead' && moves.length > 900) {
       // Untimed practice may sit on a grip indefinitely. Only the
@@ -468,16 +476,20 @@ function run(opts, copy = false) {
       if (anchors[anchor + 1]?.tick === g.tickCount) anchor++;
       if (g.tickCount < path.length) path.length = g.tickCount + 1;
       else
-        path.push([
-          anchor,
-          g.tickCount - anchors[anchor].tick,
-          ...row,
-          fixed(g.head.x),
-          fixed(g.head.y),
-          fixed(g.drift),
-          fixed(g.light.x),
-          fixed(g.light.y),
-        ]);
+        {
+          const point=nextRow(path,10);
+          point[0]=anchor;
+          point[1]=g.tickCount - anchors[anchor].tick;
+          point[2]=row[0];
+          point[3]=row[1];
+          point[4]=row[2];
+          point[5]=fixed(g.head.x);
+          point[6]=fixed(g.head.y);
+          point[7]=fixed(g.drift);
+          point[8]=fixed(g.light.x);
+          point[9]=fixed(g.light.y);
+          path.push(point);
+        }
     }
   }
 
@@ -503,13 +515,11 @@ function run(opts, copy = false) {
     if (g.phase === 'end') return;
     const down = !!p.down,
       press = down && !held;
-    const point = {
-      x: fixed(Number.isFinite(p.x) ? p.x : 0.5) / 10000,
-      y: fixed(Number.isFinite(p.y) ? p.y : 0.5) / 10000,
-      down,
-    };
+    point.x=fixed(Number.isFinite(p.x)?p.x:.5)/10000;
+    point.y=fixed(Number.isFinite(p.y)?p.y:.5)/10000;
+    point.down=down;point.key=p.key;
     if (g.reason) {
-      example({ ...point, key: p.key });
+      example(point);
       held = down;
       return;
     }
@@ -523,7 +533,7 @@ function run(opts, copy = false) {
       return;
     }
     if (g.phase === 'turn') {
-      let k = ['1', '2', '3', '4', 'split'].indexOf(p.key);
+      let k = turnKeys.indexOf(p.key);
       if (press) {
         k = [0, 1, 2, 3].findIndex((j) => inside(point, choice(j)));
         if (inside(point, splitButton, 0.32, 0.085)) k = 4;
@@ -547,7 +557,7 @@ function run(opts, copy = false) {
       }
       g.resume = false;
     }
-    drive([fixed(point.x), fixed(point.y), +down]);
+    drive(sample3(moves,fixed(point.x),fixed(point.y),+down));
   }
 
   function ratings() {

@@ -86,6 +86,7 @@ export function paperStage(get,options) {
     x=clamp(x,width/2+3,w-width/2-3); y=clamp(y,height/2+3,h-height/2-3);
     Object.assign(button.style,{left:x+'px',top:y+'px',width:width+'px',height:height+'px'});
     Object.assign(anchor,{x,y,w,h,width,height});
+    anchor.edge=freeEdge({left:x-width/2,top:y-height/2,width,height},w,h,labelBoxes());
   }
   function use(run,n,source) {
     const id=run.fold.id;
@@ -123,7 +124,7 @@ export function paperStage(get,options) {
     if(!anchor) return;
     start??=now;
     const elapsed=Math.max(0,now-start), reduced=options().motion==='reduced';
-    get('skipSpot').hidden = elapsed<2000;
+    if(get('skipSpot').hidden!==(elapsed<2000))get('skipSpot').hidden=elapsed<2000;
     const {x,y,w,h,width,height}=anchor;
     if(clip) {
       const i=reduced ? clamp(clip.tick-clip.tape[0].tick,0,119) : Math.floor(elapsed*.06)%120;
@@ -142,7 +143,7 @@ export function paperStage(get,options) {
     c.clearRect(0,0,w,h);
     // A press, then room for the player's hand. Never wait for the gesture.
     const u=reduced ? 1 : clamp(elapsed/980,0,1);
-    const edge=freeEdge({left:x-width/2,top:y-height/2,width,height},w,h,labelBoxes());
+    const edge=anchor.edge;
     if(!edge)return;
     const d=11+(reduced?0:3*(1+Math.cos(u*Math.PI*3)));
     c.save();c.translate(edge.a+d*edge.dx,edge.b+d*edge.dy);c.rotate(edge.angle);

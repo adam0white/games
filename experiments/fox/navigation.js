@@ -1,3 +1,4 @@
+import {css} from './profile.js';
 // A pointer locks to its first axis. A vertical drag never turns a page.
 export function beginSwipe(e,width) {
   if(!e.isPrimary || e.button!==0 || e.clientX<24 || e.clientX>width-24)return null;
@@ -86,13 +87,13 @@ export function installTravel(el,enabled,move,reduced){
 // losing capture, hiding or replacing a sheet must never spend anything.
 export function holdToCommit(button,commit){
   let active,started;
-  const cancel=()=>{active=null;button.style.setProperty('--held','0turn');};
+  const cancel=()=>{active=null;css(button,'--held','0turn');};
   const advance=()=>{
     if(active==null)return;
     if(document.hidden || button.disabled || button.hidden)return cancel();
     const t=(performance.now()-started)/600;
     if(t>=1-1e-9){cancel();commit();return;}
-    button.style.setProperty('--held',t+'turn');
+    css(button,'--held',t+'turn');
   };
   function begin(id){
     if(active!=null || button.disabled || button.hidden)return;

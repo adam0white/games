@@ -1,3 +1,4 @@
+import {nextRow} from './take.js';
 // Use the wind and the helper's hand from the same performance for both
 // sides. Only the demonstrated correction and learned motor error change.
 import { perform, learn, credited } from './take.js';
@@ -46,7 +47,7 @@ export function practice(take,student,last,focus) {
     if (g.phase!=='hold') return;
     if (!down) { g.phase='ready'; return; }
     g.t++;
-    g.path.push(sample(set,g.t,(x-.5)*10));
+    g.path.push(sample(set,g.t,(x-.5)*10,nextRow(g.path,4)));
     if (g.t<start+300) return;
     const span=g.path.slice(gust.peak-6,gust.peak+46);
     learned=student.best>0 && picture(gust,g.path) &&

@@ -190,8 +190,9 @@ export function camera(f, t) {
   return f.at + f.d * (u + 0.124 * Math.sin(2 * Math.PI * u));
 }
 export const screenX = (at, cam) => 0.43 + scale * (at - cam);
-export function target(f, t) {
-  return { x: Math.min(0.864, screenX(f.at + f.d, camera(f, t))), y: lampY(f) };
+export function target(f, t, out={}) {
+  out.x=Math.min(0.864, screenX(f.at+f.d,camera(f,t)));
+  out.y=lampY(f);return out;
 }
 
 export const runButton = { x: 0.5, y: 0.867 };

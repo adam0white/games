@@ -76,6 +76,8 @@
       </section>
       <div id="playStatus" hidden><span id="leftCount"></span><span id="earned"></span></div>
       <div id="moveCue" aria-hidden="true" hidden></div>
+      <div id="coach" hidden><small id="beatStory"></small><b id="actionCue"></b><span id="scoreRule"></span></div>
+      <span id="padKey" hidden></span>
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
       <div id="bankGuide" hidden></div>
@@ -106,19 +108,22 @@
               <div id="showTitle"></div>
             </div>
             <div id="liveHelper"></div>
-            <button id="climb"></button>
-            <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="stock">
               <div id="propHead"><b id="stockName"></b><button id="auto" role="switch" hidden></button><button id="buyAll" hidden></button></div>
+              <small id="clearWarning" hidden></small>
               <div id="props">
-                <button id="wicks" hidden><b id="prop0"></b><small id="effect0"></small><span id="wickPrice"></span></button>
-                <button id="cloth" hidden><b id="prop1"></b><small id="effect1"></small><span id="clothPrice"></span></button>
-                <button id="seats" hidden><b id="prop2"></b><small id="effect2"></small><span id="seatPrice"></span></button>
+                <button id="wicks" hidden><b id="prop0"></b><small id="effect0" hidden></small><span id="wickPrice"></span></button>
+                <button id="cloth" hidden><b id="prop1"></b><small id="effect1" hidden></small><span id="clothPrice"></span></button>
+                <button id="seats" hidden><b id="prop2"></b><small id="effect2" hidden></small><span id="seatPrice"></span></button>
               </div>
+              <small id="propEffect"></small>
             </div>
+            <button id="climb"></button>
+            <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="openingRow" class="row" hidden>
               <div><strong id="openingName"></strong><small id="sparks"></small></div>
               <button id="open"></button>
+              <small id="openingCost"></small>
             </div>
             <section class="panel" id="kept" hidden><h3 id="keptTitle"></h3><canvas id="comparison" width="720" height="174"></canvas>
               <div id="legend"></div><div id="oldTellings"></div>
@@ -144,16 +149,15 @@
         </div>
       </section>
       <footer id="travel" class="frame" hidden>
-        <div id="marks"></div>
         <nav id="bottom">
-          <button id="previous" hidden></button>
+          <div id="marks"></div>
           <button id="curtain" hidden></button>
           <button id="stars" hidden></button>
           <button id="library" hidden></button>
           <button type="button" id="settings" aria-haspopup="dialog"><span id="settingsWord"></span></button>
-          <button id="following" hidden></button>
         </nav>
       </footer>
+      <canvas id="arrival" width="960" height="640" aria-hidden="true" hidden></canvas>
       <section id="card" hidden>
         <div id="resultBody">
           <div id="plot"><canvas id="trace" role="img"></canvas><div id="scores"></div></div>
@@ -162,6 +166,7 @@
           <p id="advice"></p>
           <p id="verse" hidden></p>
         </div>
+        <div id="lessonChoices" hidden><p id="helperPay"></p><p id="practiceLine"></p><p id="showLine"></p></div>
         <nav id="cardFoot">
           <button id="retry"></button>
           <button id="go"></button>
@@ -227,7 +232,7 @@
       <p id="paceHint" hidden></p>
         <h3 id="saveHeading"></h3>
         <output id="saveState"></output>
-        <div id="settingsNotice"></div><div id="recording"></div>
+        <small id="settingsBuild"></small><div id="settingsNotice"></div><div id="recording"></div>
       <button id="restart"></button>
         <button id="advanced" aria-expanded="false"></button>
 

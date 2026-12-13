@@ -168,12 +168,13 @@ export function guide(f, t, keep = 0, stored = 0) {
 
 // Small-angle pendulum in cloth coordinates. The rod has no added lag.
 // A hard pull meets the end of the thread. Only outward velocity is lost.
-export function fly(f, t, bird, speed, rod) {
+export function fly(f, t, bird, speed, rod, out=[]) {
   const w = W / f.land;
   const v = speed + w * w * (rod - bird + breeze(f, t)) - 2 * Z * w * speed;
   const reach = 0.93 * f.length;
   const x = clamp(bird + v, Math.max(0.075, rod - reach), Math.min(0.925, rod + reach));
-  return [x, (x - (bird + v)) * v < 0 ? 0 : v];
+  out[0]=x;out[1]=(x-(bird+v))*v<0?0:v;
+  return out;
 }
 
 export function heightAt(f, t) {
@@ -185,12 +186,14 @@ export function rise(f, dx) {
 
 // Two pieces of washing. Their inner hems define the actual opening.
 // A woven pair has two separate crossings, moving in opposite phases.
-export function gates(f, t) {
-  if (!f.gate) return [];
+export function gates(f, t, out=[]) {
+  if (!f.gate) { out.length=0; return out; }
   const weave = f.motion === 'weave';
-  return (weave ? [0.29, 0.71] : [0.36]).map((u, i) => {
+  out.length=weave ? 2 : 1;
+  for(let i=0;i<out.length;i++){
+    const u=weave ? (i ? .71 : .29) : .36;
     const x = mix(f.from, f.to, u);
-    const phase = (t / f.land - (weave ? [0.329, 0.563][i] : 0.425)) * Math.PI;
+    const phase = (t / f.land - (weave ? (i ? .563 : .329) : 0.425)) * Math.PI;
     const scissors = f.motion === 'scissors';
     const half = f.opening * (scissors ? 0.36 + 0.74 * Math.cos(phase * 4) ** 2 : 1);
     const y =
@@ -201,6 +204,8 @@ export function gates(f, t) {
         : scissors
           ? 0.04 * Math.sin(phase * 2)
           : 0.128 * Math.sin(phase * 1.5));
-    return { x, y, half };
-  });
+    const gate=out[i]??={};
+    gate.x=x;gate.y=y;gate.half=half;
+  }
+  return out;
 }
