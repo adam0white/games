@@ -442,6 +442,21 @@ function updateMoon(raw, state) {
   if (raw.scene?.top) raw.scene.top = moon.rescore(raw.scene.top);
   if (raw.result?.take) raw.result.take = moon.rescore(raw.result.take);
 }
+function recoverHints(run){
+  const s=run.company;
+  const reset=['encore','tour','school'].some(k=>s[k+'s']>0||run.manual[k]>0);
+  if(reset||run.heldReset||run.firstBowAt!=null)run.bowHint=run.holdHint=true;
+  if(run.copied.includes(1)||s.jobs[0].student)run.helperHint=true;
+  if(props.some(k=>s.auto[k]))run.autoHint=true;
+  if(run.moves>0||run.assignments.some(Boolean)||Object.values(s.places).some(Boolean))run.schoolHint=true;
+  if(s.tried||s.bands.some(Boolean))run.triedTrick=true;
+  const used={
+    auto:run.autoHint,
+    stars:run.triedTrick||Object.values(s.lasting).some(Boolean)||Object.values(s.auto).some(Boolean),
+    orders:run.unlocked.includes('order')||Object.keys(s.orders).length>0
+  };
+  run.after=run.after.filter(m=>m.kind!=='moment'||!used[m.id]);
+}
 function recover(raw) {
   if (!raw) return;
   try {
@@ -579,7 +594,7 @@ function recover(raw) {
       if (result.take && a.job === 1) moon.unpack(result.take);
     }
     // An old paid card keeps its original total. Never reprice a receipt.
-    if(![version,'0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
+    if(![version,'0.39.1','0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
     migrate(a,state,raw.scene);
     restoreQueue(a,m=>m.kind==='story'?Object.hasOwn(W.chapters,m.id):
       m.kind==='moment'?Object.hasOwn(F.moments,m.id):
@@ -593,7 +608,7 @@ function recover(raw) {
     }
     // Close the interrupted set in the old economy before calculating
     // earnings since departure. Reloading the house can never pay it twice.
-    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
+    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.39.1','0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
     if (resumeShow) {
       sim=runSet(a.job,sim,firstShow(role(a.job,a)));
       contract=a.showOffer;
@@ -630,6 +645,7 @@ function recover(raw) {
     h = a;
     s = h.company = configure(state);
     prepare(h);
+    recoverHints(h);
     // Before the Book, the School scene was known by its unlock (class)
     // or only by schools already opened. A queued premiere is still owed.
     if(Array.isArray(h.chapters)){
@@ -1246,7 +1262,7 @@ function enterRig(n) {
     const stillHere=()=>h===run && h.page===page && onFloor() && viewing()===target && $('rigs').hidden;
     ensureJob(n).then(()=>{
       if(stillHere())enterRig(n);
-    },()=>{if(stillHere())plain('climb',W.loadAgain);});
+    },()=>{if(stillHere())plain('climb',F.retryLoad+F.more);});
     return;
   }
   if(n===7 && !view(s).jobs[6].playable) return;
@@ -1587,11 +1603,12 @@ function routeTask(v,n){
   if(!j.take)return {line:role(n).trained?F.firstTake:F.lesson(name),to:'lesson'};
   const next=newest(v);
   if(n===1 && v.schools && has('open') && j.rehearsal.forecast.recommended && !h.moonOpening)
-    return {line:name+F.dot+F.opening+F.dot+F.publish(j.rehearsal.forecast.now.gain),to:'open'};
+    return {line:F.openPart(name,j.rehearsal.forecast.now.gain),to:'open'};
   if(next>n){
     const target=v.jobs[next-1],gain=visitGain(target);
+    if(!target.take && !role(next).trained)return {line:F.lesson(W.stageNames[next-1]),to:'part',part:next,lesson:true};
     if(!target.take || gain>0 || target.rehearsal.forecast.recommended)
-      return {line:F.why(W.stageNames[next-1],!target.take?role(next).trained?F.firstTake:F.due:
+      return {line:F.why(W.stageNames[next-1],!target.take?F.firstTake:
         target.rehearsal.forecast.recommended?F.readyOpen:F.visit(gain)),
         to:target.take && target.rehearsal.forecast.recommended?'open':'part',part:next};
   }
@@ -1602,8 +1619,8 @@ function routeTask(v,n){
   if(v.schools && has('open')){
     const f=j.rehearsal.forecast;
     if(f.canReset && !f.recommended)return {line:F.improve(role(n).best.take),to:'practice'};
-    if(quietPart(n) && !f.canReset)return {line:W.invitations(v.invitations),to:'school'};
-    return {line:name+' · '+F.opening+F.dot+(f.canReset?F.publish(f.now.gain):F.spark(ui.number(Math.floor(f.now.amount)),ui.number(Math.ceil(f.requirement)))),to:'open',part:n};
+    if(quietPart(n) && !f.canReset)return {line:v.invitations<8?F.invite(v.invitations):F.checkReset(F.rungs.school),to:'school'};
+    return {line:f.canReset?F.openPart(name,f.now.gain):F.prepareOpening(name,F.spark(ui.number(Math.floor(f.now.amount)),ui.number(Math.ceil(f.requirement)))),to:'open',part:n};
   }
   const target=n===2?'tour':n===3?'school':'encore';
   const f=v.forecasts[target];
@@ -1635,6 +1652,10 @@ function drawTimer(company){
   const steps=options.motion==='reduced'?8:100;
   ui.css($('autoRing'),'--fill',100*Math.floor(steps*autoProgress(company))/steps+'%');
 }
+function firstNotice(key,line){
+  inform(line);
+  if(!$('sale').hidden){h[key]=true;checkpoint();}
+}
 let schoolStamp;
 function displayHouse(v=view(s,false),tickOnly=false){
   if(!atHouse())return;
@@ -1661,14 +1682,16 @@ function displayHouse(v=view(s,false),tickOnly=false){
   if(tickOnly && drawer.open)return;
   if(!$('rigs').hidden){ui.syncParts($,v,h);return;}
   if(page==='school'){
-    const {numbers,tips}=ui.disclosure(h,'place');
+    const {tips}=ui.disclosure(h,'place');
+    if(!h.schoolHint && onFloor() && !undo && stripIds.every(id=>$(id).hidden))
+      firstNotice('schoolHint',ui.schoolHint(s));
     // Between actions only learning, changes to the rig, records, a
     // watch or a reset can change this list. A wallet tick cannot.
-    const stamp=[v.perSecond,v.completed,v.apprentices,v.watchLights,h.lastWatch,numbers,tips,
+    const stamp=[v.perSecond,v.completed,v.apprentices,v.watchLights,h.lastWatch,tips,
       ...props.map(k=>v.gear[k]),...v.jobs.map(j=>j.student?.quality)].join('/');
     if(tickOnly&&stamp===schoolStamp)return;
     schoolStamp=stamp;
-    ui.school($,s,v,rates,placeSpare,h.lastWatch,numbers,tips,repeatMove);
+    ui.school($,s,v,rates,placeSpare,h.lastWatch,tips,repeatMove);
     return;
   }
   if(page==='manager'){
@@ -1685,10 +1708,10 @@ function displayHouse(v=view(s,false),tickOnly=false){
   const lesson=!j.take && !role(n).trained;
   const quote=lesson?null:estimate('production',n);
   if(stagePage){
-    if(onFloor() && stripIds.every(id=>$(id).hidden)){
-      if(ladder.encore&&!h.bowHint){inform(F.firstBow);h.bowHint=true;}
-      else if(j.student&&!h.helperHint){inform(F.firstHelper(F.helper(0),skillPercent(j.student)));h.helperHint=true;}
-      else if(buyerOn(v)&&!h.autoHint){inform(F.firstAuto);h.autoHint=true;}
+    if(onFloor() && !undo && stripIds.every(id=>$(id).hidden)){
+      if(ladder.encore&&!v.encores&&!h.bowHint)firstNotice('bowHint',F.firstBow);
+      else if(j.student&&!h.helperHint)firstNotice('helperHint',F.firstHelper(F.helper(0),skillPercent(j.student)));
+      else if(buyerOn(v)&&!h.autoHint)firstNotice('autoHint',F.firstAuto);
     }
     const active=buyerOn(v);
     const affordable=props.some(k=>v.shop[k].max);
@@ -1734,9 +1757,10 @@ function displayHouse(v=view(s,false),tickOnly=false){
   const kind=({open:'open',buyer:'buy',helper:'place',trick:'buy',practice:'practice'})[nextTask.to]??'show';
   const suggest=nextTask.line && (ladder[nextTask.to]?.tips ?? ui.disclosure(h,kind).tips);
   // Access to a lesson or a funded action never depends on the tip.
-  const destination=nextTask.part??n;
-  const plainTask=F.rungs[nextTask.to]??({open:F.opening,buyer:F.names.stars,helper:F.names.school,
-    school:F.names.school,trick:F.tricks,practice:F.practice,lesson:F.lesson(W.stageNames[n-1])})[nextTask.to]??W.stageNames[destination-1];
+  const destination=W.stageNames[(nextTask.part??n)-1];
+  const plainTask=F.rungs[nextTask.to]?F.checkReset(F.rungs[nextTask.to]):
+    ({open:F.checkOpening(destination),buyer:F.nextAuto,helper:F.placeHelpers,trick:F.nextTrick,
+      practice:F.practice,part:nextTask.lesson?nextTask.line:F.toPart(destination)})[nextTask.to]??nextTask.line;
   ui.data($('climb'),'label',suggest?F.next:'');
   plain('climb',(suggest?nextTask.line:plainTask)+F.more);
   ui.data($('climb'),'to',nextTask.to);
@@ -1877,7 +1901,7 @@ function openDrawer(id,entry,refresh=false){
   if(id==='curtain'){
     selected=entry||Object.keys(ladder).find(k=>ladder[k].worth)||'encore';
     drawLadder(v);
-    if(!h.heldReset && !h.holdHint && Object.values(ladder).some(r=>r.q)){
+    if(!s.encores && !h.heldReset && !h.holdHint && Object.values(ladder).some(r=>r.q)){
       ui.notice($('drawerNotice'),F.firstHold);
       holdHintUntil=ticks+210;
       h.holdHint=true;

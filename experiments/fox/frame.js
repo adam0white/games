@@ -181,20 +181,24 @@ export function rungState(s,v,key,job,decision=advice(s),h){
   const f=v.forecasts[key];
   const q=decision.quotes[key];
   const previous=key==='tour'?2:3;
+  // A purchase spends the balance but never erases receipts for this rung.
+  const left=number(Math.max(0,f.next.amount-f.now.amount));
   const needs=!f.ready?v.completed<previous && !v.solo && !(v.pair && key==='school')?
-    F.finish(W.stageNames[previous-1]):F.gates[key]:F.threshold(number(Math.ceil(f.requirement)),keys[0]);
+    F.finish(W.stageNames[previous-1]):F.gates[key]:F.threshold(left,keys[0]);
   const {numbers,tips,time}=h?disclosure(h,key):{numbers:true,tips:true,time:true};
   const {best}=decision,worth=tips && key===best;
-  const next=tips && (!q || worth)?F.nextGain(f.next.gain,F.units[key],number(Math.ceil(f.next.amount)),time?F.forecast(f.next.seconds):''):'';
+  const duration=time?F.rungTime(f.next.seconds):'';
+  const target=F.target(f.next.gain,left,duration);
+  const next=tips && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
   const reason=!q?F.requires(needs):!tips?'':worth?q.progress?F.advance[key]:F.worth:
     q.reason==='switch'?F.switchWait:q.reason==='small'?F.smallWait:
     q.reason==='rebuild'?F.rebuildWait(time?q.rebuildSeconds:null):
     best?F.instead(F.rungs[best]):F.notYet;
-  return {q,worth,numbers,tips,time,needs,next,label:[reason,next].filter(Boolean).join(F.dot),progress:Math.min(1,f.now.amount/f.next.amount)};
+  return {q,worth,numbers,tips,time,needs,target,next,label:[reason,next].filter(Boolean).join(F.dot),progress:Math.min(1,f.now.amount/f.next.amount)};
 }
 export function nextReset(ladder){
   const to=Object.keys(ladder).find(k=>ladder[k].worth);
-  if(to)return {to,line:ladder[to].q.progress?F.advance[to]:to==='encore'?F.bow(ladder[to].q.gain):F.rungs[to]+F.dot+F.worth};
+  if(to)return {to,line:ladder[to].q.progress?F.advance[to]:to==='encore'?F.bow(ladder[to].q.gain):F.worthNow[to]};
 }
 export const bookReady=h=>h.chapters.length>0 && h.unlocked.includes('copy');
 export function footer($,v,h,limit,active,ladder,go){
@@ -240,10 +244,6 @@ export function propRow($,v,item,i,q,showTime=true){
   meter(b,Math.min(100,v.echoes/o.price*100)+'%');
   data(b,'ready',o.max?'yes':'');data(b,'cost',cost);data(b,'balance',n);
   data(b,'rate',v.perSecond);data(b,'missing',Math.max(0,cost-n));
-}
-export function helper(j){
-  if(!j.student)return F.waiting(F.helper(j.job-1));
-  return F.example(skillPercent(j.student));
 }
 export function partRows(v,limit,rates,current,choose,h,open){
   return v.jobs.slice(1).map((j,i)=>{
@@ -323,7 +323,18 @@ export function comparison($,j,book){
     return r;
   }));
 }
-export function school($,s,v,rates,change,last,numbers=true,tips=true,repeat){
+// Compare each prop to the same prop with its helpers back in the spare pool.
+// The contribution per helper is additive, including the loss of spare pay.
+function helperPay(s,k){
+  const base={...s,places:{...s.places,[k]:0}};
+  const before=rate(base);
+  return before?100*(rate({...base,places:{...base.places,[k]:1}})/before-1):0;
+}
+export function schoolHint(s){
+  const k=items.findLast(k=>s.gear[k]||s.lasting[k]);
+  return F.helperRule(k?W[k]:'',k?helperPay(s,k):0,skillPercent(s.jobs[0].student));
+}
+export function school($,s,v,rates,change,last,tips,repeat){
   text($('schoolName'),F.names.school);
   text($('spares'),v.unplaced ? F.alone(v.unplaced,number(spareRate(s))) : F.placed);
   text($('budget'),F.budget(v.completed,v.apprentices));
@@ -354,15 +365,12 @@ export function school($,s,v,rates,change,last,numbers=true,tips=true,repeat){
     const canAdd=adding&&!missing&&!loss&&value>v.perSecond;
     const detail=details.children[1];
     text(details.children[0],F.place(n,name(i)));
-    if(!numbers||missing)text(detail,missing?F.clearedProp:'');
-    else if(loss)text(detail,F.loss(v.perSecond-value));
-    else if(i>=3)delta(detail,[1+.28*n,1+.28*(n+1)].map(F.multiple),'',F.sparkLabel);
-    else delta(detail,[v.perSecond,value].map(number),' '+F.perSecond);
+    text(detail,missing?F.clearedProp:i>=3?F.sparkEach:F.payEach(helperPay(s,k)));
     flag(detail,'loss',loss);
     write(minus,'disabled',!n);write(none,'disabled',!n);
     write(plus,'disabled',!canAdd);write(all,'disabled',!canAdd);
     for(const b of [minus,plus,none,all]){
-      attr(b,'aria-label',b.textContent+' '+details.children[0].textContent);
+      attr(b,'aria-label',b.textContent+' '+details.children[0].textContent+F.dot+detail.textContent);
       if(b===minus||b===plus)moves.push({button:b,i,gain:b.disabled?-Infinity:(b===plus?value:after(k,-1))-v.perSecond});
     }
   });
@@ -373,9 +381,6 @@ export function school($,s,v,rates,change,last,numbers=true,tips=true,repeat){
   if(tips&&best)text($('bestMove'),F.bestMove(best.button.textContent,name(best.i),number(Math.abs(best.gain)),best.gain>=0));
   write($('lockedPosts'),'hidden',!empty.length);
   if(empty.length)text($('lockedPosts'),F.lockedPosts(empty.join(', ')));
-  const example=items.findLast(k=>s.gear[k]||s.lasting[k]);
-  const pct=example?100*(after(example,1)/v.perSecond-1):0;
-  text($('lessonRates'),F.helperRule(example?W[example]:'',pct,skillPercent(v.jobs[0].student)));
   if($('people').children.length!==v.completed){
     $('people').replaceChildren(...v.jobs.slice(0,v.completed).map(j=>{
       const r=row(F.helper(j.job-1)+F.dot+W.stageNames[j.job-1],'',nodes('b'));
@@ -383,7 +388,6 @@ export function school($,s,v,rates,change,last,numbers=true,tips=true,repeat){
     }));
   }
   for(const [i,el] of [...$('people').children].entries()){
-    text(el.children[1].children[1],helper(v.jobs[i]));
     text(el.children[2],F.rate(number(rates[i])));
   }
   text($('watchName'),F.watchName);text($('watchText'),F.away(Math.floor(awayLimit(s)/60),last));
@@ -444,7 +448,7 @@ export function ladder($,s,v,rungs,selected){
     write(get('rates'),'hidden',!q||!r.numbers);
     if(!locked){
       const caption=get('threshold');
-      text(caption,F.target(f.next.gain,number(Math.ceil(f.next.amount)),r.time?F.forecast(f.next.seconds):''));
+      text(caption,r.target);
       meter(caption,100*r.progress+'%');
       const kept=items.filter(i=>v.lasting[i]).map(i=>F.propLevel(W[i],v.lasting[i]));
       text(get('terms'),F.trade(k,kept));
@@ -472,13 +476,11 @@ function shopRows(v,h){
   const offers=[];
   const add=(name,cost,owned,type,item,note='')=>offers.push({name,cost,owned,type,item,note});
   const hired=items.some(k=>v.auto[k]);
-  if(h.buys||Object.values(v.purchases??{}).some(Boolean)||hired)
-    add(F.propBuyer,v.licenses.props,hired,'props','props',F.autoNote(autoSeconds(v)));
   if(hired){
     const i=v.autoTier??0;
-    add(F.fasterAuto,speedCosts[i],i===speedCosts.length,'faster',i,
-      i<speedCosts.length?F.speedStep(intervals[i],intervals[i+1]):F.autoNote(autoSeconds(v)));
-  }
+    add(F.propBuyer,speedCosts[i],i===speedCosts.length,'faster',i,F.speedStep(intervals[i],intervals[i+1]));
+  }else if(v.encores)
+    add(F.propBuyer,v.licenses.props,false,'props','props',F.autoOffer(intervals[0]));
   if(v.tours)for(const k of Object.keys(F.rungs)){
     if(k==='school'&&h.manual.school<3&&!v.auto.school)continue;
     add(F.repeatBuy(F.rungs[k]),v.licenses[k],v.auto[k],'license',k);
@@ -522,7 +524,8 @@ export function stars($,v,h,role,play,buy){
     const b=button(F.play,()=>play(j.job),'trick-'+j.job);
     flag(b,'primary',i===pick);
     attr(b,'aria-label',(band===3?F.replay:F.play)+' '+F.trick(W.stageNames[i]));
-    const r=row(W.stageNames[i],score?W.bestRun(score):F.unnamed);
+    const r=row(W.stageNames[i],'');
+    if(score)attr(b,'aria-label',b.getAttribute('aria-label')+F.dot+W.bestRun(score));
     const [name,detail]=r.children[0].children;
     name.append(nodes('span',F.medal(band),band===3?'gold':''));
     detail.append(nodes('span',null,'offer'));
@@ -530,22 +533,25 @@ export function stars($,v,h,role,play,buy){
     return r;
   }));
   syncStars($,v,h,true);
-  const products=[],levels=row(F.keepLevels,'');
-  flag(levels,'levels',true);
+  const products=[],ownedNames=[],levels=row(F.keepLevels,''),repeats=row(F.repeat,'');
+  flag(levels,'levels',true);flag(repeats,'repeats',true);
   for(const {name,cost,owned,type,item,note} of shopRows(v,h)){
-    const prop=type==='lasting';
-    const label=prop?F.levelButton(name,v.lasting[item],cost):F.cost(cost);
+    const prop=type==='lasting',repeat=type==='license';
+    if(repeat&&owned){ownedNames.push(name);continue;}
+    if(type==='faster'&&owned){products.push(row(name,note));continue;}
+    const label=prop?F.levelButton(name,v.lasting[item],cost):repeat?F.repeatButton(F.rungs[item],cost):F.cost(cost);
     const b=button(label,()=>buy({type,item}),type+'-'+item);
     b.disabled=owned||cost>v.stars;
-    attr(b,'aria-label',prop?F.lasting(name)+F.dot+F.keptLevels(v.lasting[item])+F.dot+F.cost(cost):F.buy+' '+name+F.dot+F.cost(cost));
+    attr(b,'aria-label',prop?F.lasting(name)+F.dot+F.keptLevels(v.lasting[item])+F.dot+F.cost(cost):
+      [F.buy+' '+name,note,F.cost(cost)].filter(Boolean).join(F.dot));
     if(prop)levels.append(b);
-    else{
-      const r=row(name,note,owned?nodes('span',F.bought,'status'):b);
-      if(type==='faster'&&!owned)delta(r.children[0].children[1],note.split(F.arrowTo));
-      products.push(r);
-    }
+    else if(repeat)repeats.append(b);
+    else products.push(row(name,note,b));
   }
+  if(repeats.children.length>1)products.push(repeats);
   $('wares').replaceChildren(...products,levels);
+  text($('owned'),ownedNames.length?F.owned(ownedNames):'');
+  write($('owned'),'hidden',!ownedNames.length);
 }
 // Quote a real show and the incremental multiplier, including all other
 // records. Even below six sparks, quote the first available record.
@@ -575,7 +581,7 @@ export function library($,v,h,story,entry,sample){
   list.push(group);
   keys.forEach((key,i)=>{
     if(values[i]==null || key==='rate'||key==='sparks')return;
-    const el=row(W.glossary[key],i===2?F.listenerHelp:i===0?v.completed>1?F.stageHelp:W.coinHelp[0]:W.coinHelp[W.coins.indexOf(W.glossary[key])]);
+    const el=row(W.glossary[key],key==='helpers'?schoolHint(v):i===2?F.listenerHelp:i===0?v.completed>1?F.stageHelp:W.coinHelp[0]:W.coinHelp[W.coins.indexOf(W.glossary[key])]);
     el.dataset.entry=key;
     if(key===entry)el.dataset.current='yes';
     list.push(el);

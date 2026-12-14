@@ -1,3 +1,104 @@
+# The Fox Ate the Moon · 0.39.2
+
+## 2026-12-14 · Seven fixes from the 0.39.1 phone review
+
+GPT-6 built the revision. Three read-only reviewers checked the estimate, save history and geometry. The coordinator verifies the browser results and handles release. Adam judges play. No person has played this revision here.
+
+### Decisions
+
+1. Keep six trick rows at 44 px each. Put medals and the available prize beside the name. Keep the best trick score in the accessible Play label. Leave the score and best on the result. Show one Auto row from the first Bow. The licence and each upgrade cost 3 stars. Show the next step from 8 to 4 to 2 to 1 second, then leave the full speed visible without a buy button. Keep the old 0.37.1 top tier at 1 second. Tier two in 0.38 and later still means 2 seconds.
+2. Group the remaining repeat purchases by name under “Repeat when it peaks”. Put owned repeats below the permanent levels. Share the ending “when they peak” once all three are owned. Keep permanent levels as three labelled tiles with a check at the cap. Hide the two redundant section headings when the Stars body has less than 512 px. Keep named groups for assistive technology. Six tricks, Auto, two tile rows with headings and the owned line need 462 px. At 360 × 640 the calculated body is 466 px. At 414 × 700 it is 526 px and the two section headings add 48 px. These calculations assume the default insets. Shorten tile headings if more space goes to safe areas. Retain scrolling for longer lists.
+3. Use the next gross threshold minus the echoes already earned on that rung for Bow, Tour and School. Buying props changes the wallet and income. It does not erase past earnings. The simulation already divides that difference by the current idle rate in `sim.js` (`forecast`). Assume no shows or future changes in rate. Keep two significant digits below ten seconds, whole seconds below two minutes, tenths of a minute below ten minutes, whole minutes rounded up through two hours, then numeric hours. Leave other estimates alone. At +329 per second, four minutes means 78,960 more echoes. Another 1.2M takes about 61 minutes at that rate.
+4. Start every NEXT line with a verb, including before advice unlocks. Name the lesson whether the part is selected or recommended from another part. Retain the existing destination and confirmation rules.
+5. Overlay the notice at a fixed position below the wallet. Reserve the centre of each sheet header between its title and close button. A notice consumes no row. Keep the existing 210 active frames and save a first notice when displayed. Give Undo priority.
+6. Show the School explanation once and keep the live example in Book under Helpers. Compare a prop to the same setup with its helpers back in the spare pool. Show the net additive pay per helper to two significant digits. Keep loss warnings and rebuild instructions. Part helpers add 28% sparks each. Use 44 px rows, stacking name and effect within the same height below 360 px. Keep the helper, part and earnings in the roster.
+7. With Manager, split the bar evenly between four tabs and four actions. Use the same label size across all eight buttons. Use 10 px from 360 through 401, 11 px through 479, otherwise 12 px. Keep the two rows below 360 and the 44 px targets everywhere.
+8. Restore the seen flags from completed resets, manual counts, a held reset or first Bow time, a taught helper, paid Auto including paused Auto, helper moves or placements, and trick attempts or medals. Drop obsolete queued tips for Stars, Auto and repeat orders. Preserve queued stories and receipts. A first eligible hold still gets its hint. Keep the storage key, prices, scoring, motion choices and timing rules. Accept 0.39.1 receipts and interrupted shows.
+
+### NEXT catalogue
+
+Each entry ends in ` ›`. Braces mark variable text. A rung is Bow, Tour or School.
+
+| Destination | Lines |
+| --- | --- |
+| Lesson or first take | `Learn {part} · lesson`, `Try the whole part` |
+| Failed load | `Try loading the show again` |
+| Another part | `Visit {part}`, `Visit {part} · Try the whole part`, `Visit {part} · Opening night ready`, `Visit {part} · a visit could add +{n}%` |
+| Practice | `Practice`, `Beat your best of {score}`, `Try for a perfect show` |
+| Stars | `Buy Auto for props`, `Buy Auto for props in Stars`, `Try a trick for stars` |
+| Helpers | `Place helpers`, `Place 1 helper`, `Place {n} helpers`, `Earn invitations · {n} of 8` |
+| Curtain | `Check {rung}`, `Earn {n} more echoes for {rung}` |
+| Bow | `Bow for +{n} applause`, `Bow to earn applause for Tour` |
+| Tour | `Go on Tour`, `Tour to earn bookings for School` |
+| School | `Train helpers at School`, `Train more helpers at School` |
+| Opening night | `Check Opening night · {part}`, `Prepare for Opening night · {part} · {held} sparks · needs {n}`, `Open {part} · +1 record`, `Open {part} · +{n} records` |
+
+### Evidence
+
+The Node page harness loaded the unmodified `../mid23/saves/live034-auto.json` and `../mid23/saves/v371-owned.json`, saved, and loaded again. Both retained six parts and skipped the hold hint. Auto stayed at 8 seconds and 1 second respectively. The second retained both repeat purchases. The 29-Bow case is a separate generated fixture.
+
+`owner39-check.mjs` independently reconstructed 200 Bow estimates using the visible remainder and wallet rate. Worst relative discrepancy was 9.23% against a 25% limit. The check rejects the old absolute total and the mismatched 1.2M example. It also rejects bare “Answer ›”, exercises both advice states, buys all four Auto steps and both repeat purchases, and checks School, Book, save recovery, expiry and repeat visits.
+
+| Bot across nine parts and five modes | Careful | Still | Repeated gesture | Primary each second |
+| --- | --- | --- | --- | --- |
+| Wins | 45/45 | 0/45 | 0/45 | 0/45 |
+| Expected outcome | PASS | PASS | PASS | PASS |
+
+Node passed the 26 rule checks, contracts, page, sound and career regressions, both 120-minute disclosure walks, bots, lesson matrix, job checks, job bots and Bite demo. The label audit covered 79,339 frames. Both CPU probes completed. The cadence probe saw no gap above twice the screen median in 1,200 frames each on Stage, School and Curtain. After the load retry wording and spacing edits, the focused load, owner39, glossary, legibility, label, navigation and version checks passed. The top-level JS and MJS syntax checks and the byte comparison with the archived Intern header passed.
+
+Node substitutes for the DOM and audio. Local Arial measurements predict a 34.92 px Manager label in a 44 px button at 360 px wide. All layout, motion, sound and input conclusions await browser verification. `shots.mjs` measures text bounds, row and scroll heights and tile edges. It toggles each notice at a fixed instant to compare all other boxes, then samples its bounds every frame to expiry. No browser, server, shared phone suite, repo-wide check, commit or deployment ran here.
+
+### File record
+
+| File | Change |
+| --- | --- |
+| sim.js | Set 0.39.2 and preserve the 0.39.1 company. |
+| main.js | Recover prior actions, show first notices, resume shows and select NEXT wording. |
+| frame.js | Compute remaining echoes and School effects. Render the grouped shop, roster, Book and suggestions. |
+| text.js | Supply visible and accessible labels and estimate precision. |
+| index.html | Reserve header space and group Stars. Remove the permanent School explanation. |
+| style.css | Size rows, tiles, overlays and navigation. |
+| labels.json | Record the revised labels for the text audit. |
+| owner39-check.mjs | Check forecasts, migration, progressive purchases, NEXT and School. |
+| shots.mjs | Check six-part geometry, tile bounds, notice stability, returning players, School and navigation text in a browser. |
+| owner35-check.mjs | Check revised advice, effects and purchase controls against the existing rules. |
+| owner38-check.mjs | Verify the single Auto row and accessible price. |
+| teaching-check.mjs, page-bot.mjs | Find the repeat buttons in their shared row. |
+| check.mjs, career-check.mjs, cold-check.mjs, host-check.mjs, light-check.mjs, navigation-check.mjs, thread-check.mjs | Assert the new version. |
+| bots.mjs, newcomer.mjs | Identify 0.39.2 in comparisons. |
+| NOTES.md | Record choices, evidence, commands and the play check. |
+
+### Coordinator commands for 0.39.2
+
+From the games root with the pinned Node version, run the shared phone check on baseline and revision. The Fox checks can be repeated independently.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-bench.mjs --cadence
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In another terminal at the same root, run the captures with the local Playwright installation.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox392-owned ../mid23/saves/v371-owned.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox392-live ../mid23/saves/live034-auto.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox392-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox392-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox392-perf --perf
+```
+
+Inspect Stars with and without purchases, School and all eight labels at 360 × 640 and 414 × 700, 725 and 774. Check the first Bow, Curtain and School notices through expiry at the two shortest sizes. Stop the server and remove captures after inspection.
+
+Next play check for Adam — Can a returning player predict when the next Bow gains another applause while Auto spends echoes?
+
 # The Fox Ate the Moon · 0.39.1
 
 ## 2026-12-14 · Repairs from the 414 × 774 review

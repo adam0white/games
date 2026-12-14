@@ -160,8 +160,14 @@ try{
           parseFloat(style.borderRadius)>0 && style.backgroundColor!=='rgba(0, 0, 0, 0)')
           flags.push('button-shaped detail '+name(el));
       }
-      for(const el of scope.querySelectorAll('#playStatus span,#tricks small,#wares .row:not(.levels)>button')){
+      for(const el of scope.querySelectorAll('#playStatus span,#tricks small,#wares .row:not(.levels,.repeats)>button,#owned')){
         if(seen(el)&&el.textContent)singleLine(el);
+      }
+      for(const el of scope.querySelectorAll('.sheetHead .notice')){
+        if(!seen(el))continue;
+        const r=rect(el);
+        if(r.left<rect(el.previousElementSibling).right || r.right>rect(el.nextElementSibling).left ||
+          el.scrollHeight>el.clientHeight || el.scrollWidth>el.clientWidth)flags.push('overlapping sheet notice');
       }
       if(expected.hint!=null && !seen($('#ladder')))flags.push('missing Curtain');
       if(seen($('#ladder'))){
@@ -174,24 +180,49 @@ try{
           expected.hint && (!$('#drawerNotice').textContent.includes('0.6 s') ||
             rect($('#drawerNotice')).bottom>rect($('#ladder')).top+.5)))flags.push('hold hint visibility or overlap');
       }
-      if(expected.debut && !seen($('#starShop')))flags.push('missing Stars');
+      if((expected.debut||expected.six) && !seen($('#starShop')))flags.push('missing Stars');
       if(seen($('#starShop'))){
-        for(const r of visibleRows($('#tricks'))){
-          const title=r.querySelector('strong'),detail=r.querySelector('small');
-          if(r.querySelectorAll('button').length!==1 || !detail || rect(detail).top<rect(title).bottom-.5 ||
-            Math.abs(rect(detail).left-rect(title).left)>1 || rect(detail).right>rect(r.querySelector('button')).left)
+        const body=$('#contents'),tricks=visibleRows($('#tricks'));
+        if(expected.six && tricks.length!==6)flags.push('missing six-part save');
+        const fit=tricks.length<=6 && innerWidth>=360 && innerHeight>=640;
+        if(fit && (body.scrollHeight>body.clientHeight || body.scrollTop || $('#drawer').scrollHeight>$('#drawer').clientHeight))
+          flags.push('Stars scrolls '+(body.scrollHeight-body.clientHeight)+'px');
+        for(const r of tricks){
+          const title=r.querySelector('strong'),detail=r.querySelector('small'),play=r.querySelector('button');
+          if(r.querySelectorAll('button').length!==1 || play.textContent!=='Play' || !detail ||
+            rect(r).height!==44 || !/[○●]{3}$/.test(title.textContent) ||
+            rect(title).right>rect(play).left || detail.textContent && (Math.abs(rect(detail).bottom-rect(title).bottom)>4 ||
+              rect(detail).left<rect(title).right || rect(detail).right>rect(play).left))
             flags.push('Stars detail placement '+name(r));
         }
+        const offers=[...document.querySelectorAll('#wares strong')].filter(el=>/Auto/.test(el.textContent));
+        if(offers.length!==1 || offers[0].textContent!=='Auto for props')flags.push('progressive Auto row');
+        if(expected.owned && (!seen($('#owned')) || $('#owned').textContent!=='Owned: Bow when it peaks · Tour when it peaks' ||
+          !$('#wares').textContent.includes('every 1 s · full')))flags.push('missing carried purchases');
         const tiles=[...document.querySelectorAll('#wares .levels button')];
         if(tiles.length!==3 || seen($('#wares .levels small')))flags.push('lasting level heading');
         for(const tile of tiles){
           const lines=ink(tile);
+          if(fit && (rect(tile).bottom>rect(body).bottom || rect(tile).top<rect(body).top ||
+            rect(tile).left<rect(body).left || rect(tile).right>rect(body).right))flags.push('tile outside sheet '+name(tile));
           if(!/^(Light|Screen|Seats)\nlevel (\d+ · \d+ stars|100 ✓)$/.test(tile.textContent) ||
               lines.length!==2 || lines[1].top<=lines[0].top || lines.some(r=>r.left<rect(tile).left || r.right>rect(tile).right))
             flags.push('level tile '+name(tile));
         }
-        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent==='try it · first try pays 1 star'))
+        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent.trim()==='· first try pays 1 star'))
           flags.push('missing first try detail');
+      }
+      if(seen($('#schoolPanel'))&&scope.id==='theatre'){
+        if($('#lessonRates') || /copies .*skill/.test($('#people').innerText))flags.push('permanent School hint');
+        for(const row of [...visibleRows($('#pupils')),...visibleRows($('#people'))]){
+          if(rect(row).height!==44)flags.push('School row height '+name(row));
+          if(row.closest('#people'))continue;
+          const title=ink(row.querySelector('strong'))[0],effect=row.querySelector('small'),r=ink(effect)[0];
+          if(!seen(effect)||r.right>rect(row.querySelector('button')).left ||
+            innerWidth>=360 && (r.left<title.right || Math.abs(r.bottom-title.bottom)>4))
+            flags.push('School effect position '+name(row));
+          singleLine(effect);
+        }
       }
       const show=$('#playNext');
       if(expected.paid){
@@ -272,7 +303,8 @@ try{
         const el=t.parentElement;
         if(!seen(el)||el.closest('style,script,template,#caption,.spoken,[aria-hidden=true] canvas'))continue;
         if(/undefined|NaN|\[object Object\]/.test(t.data))flags.push('missing label '+name(el));
-        if(t.data.trim() && ![12,14,17,24].includes(parseFloat(getComputedStyle(el).fontSize)))
+        const sizes=el.closest('#bottom')?[10,11,12]:[12,14,17,24];
+        if(t.data.trim() && !sizes.includes(parseFloat(getComputedStyle(el).fontSize)))
           flags.push('type scale '+name(el));
         const range=new Range();
         for(const m of t.data.matchAll(/[\p{L}\p{N}]+(?:[’'][\p{L}\p{N}]+)*/gu)){
@@ -408,8 +440,16 @@ try{
         if(box($('#travel'))[3]!== (stack?88:52) || new Set(bottom.filter(r=>r[2]).map(r=>r[1])).size!==(stack?2:1))
           flags.push('footer rows');
         if(tabs.scrollWidth>tabs.clientWidth+1)flags.push('clipped tabs');
-        for(const el of [...document.querySelectorAll('#bottom button')].filter(seen)){
+        const nav=[...document.querySelectorAll('#bottom button')].filter(seen);
+        if(expected.manager && nav.length!==8)flags.push('missing Manager');
+        if(nav.length===8 && new Set(nav.map(el=>getComputedStyle(el).fontSize)).size!==1)flags.push('uneven tab type');
+        for(const el of nav){
           const r=el.getBoundingClientRect(),icon=getComputedStyle(el,'::before');
+          if(nav.length===8){
+            const label=ink(el);
+            if(!label.length || label.some(t=>t.left<r.left+4 || t.right>r.right-4) ||
+              getComputedStyle(el).textOverflow==='ellipsis')flags.push('tab inset '+name(el));
+          }
           if(!el.textContent.trim() || icon.content==='none' || !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))
             flags.push('missing or unreachable tab '+name(el));
         }
@@ -583,18 +623,84 @@ try{
       if(fault)throw Error('Viewport or bar overlap '+tab+' '+height);
     }
   }
+  // Observe the real notice until expiry. Also toggle it synchronously at
+  // fixed game time, to isolate layout changes from a changing echo count.
+  async function stationary(id,message){
+    await page.locator('#'+id).waitFor({state:'visible',timeout:4000});
+    await page.evaluate(async ({id,message})=>{
+      const el=document.getElementById(id),root=el.closest('dialog,main');
+      if(el.textContent!==message)throw Error('Wrong notice '+el.textContent);
+      const box=node=>{
+        const {x,y,width,height}=node.getBoundingClientRect();
+        return [x,y,width,height].join('/');
+      };
+      const first=box(el),siblings=[root,...root.querySelectorAll('*')].filter(e=>!el.contains(e));
+      const snapshot=()=>siblings.map(box);
+      const before=snapshot();
+      el.hidden=true;
+      const hidden=snapshot();
+      el.hidden=false;
+      const shown=snapshot();
+      const moved=before.findIndex((v,i)=>v!==hidden[i]||v!==shown[i]);
+      if(moved!==-1)throw Error(id+' moved '+(siblings[moved].id||siblings[moved].tagName));
+      const deadline=performance.now()+6500;
+      let frames=0;
+      while(!el.hidden){
+        if(el.textContent!==message || box(el)!==first || !el.offsetHeight ||
+           el.scrollHeight>el.clientHeight || el.scrollWidth>el.clientWidth)
+          throw Error(id+' notice moved or clipped '+first+' → '+box(el));
+        if(performance.now()>deadline)throw Error(id+' never expired');
+        await new Promise(requestAnimationFrame);
+        frames++;
+      }
+      if(frames<2)throw Error(id+' did not stay visible');
+    },{id,message});
+  }
+  for(const [width,height] of [[360,640],[414,700],[414,725],[414,774]]){
+    await page.setViewportSize({width,height});
+    const prefix=width+'x'+height+'-';
+    if(height<=700){
+      const first=structuredClone(saves['bow-ready'].save);
+      Object.assign(first.run,{page:'stage',after:[],helperHint:true});
+      for(const k of ['holdHint','heldReset','bowHint'])delete first.run[k];
+      await open({[key]:JSON.stringify({...first,at:Date.now()})});
+      await stationary('sale','A Bow clears echoes and props.');
+      await tap('#curtain');await capture(prefix+'first-hold',false,{hint:true});
+      await stationary('drawerNotice','Hold for 0.6 s. Lift early to cancel.');
+      await tap('#close');await tap('#curtain');
+      await capture(prefix+'curtain-reopened',false,{hint:false});await tap('#close');
+      const school=structuredClone(saves['answer-unlocked'].save);
+      Object.assign(school.run,{after:[],page:'school',moves:0,assignments:[]});
+      delete school.run.schoolHint;
+      Object.assign(school.run.company,{auto:{},orders:{},gear:{wicks:2,cloth:2,seats:1},
+        places:{wicks:0,cloth:0,seats:0}});
+      await open({[key]:JSON.stringify({...school,at:Date.now()})});
+      await stationary('sale','One helper on Seats adds 6.2% to pay. Nell plays Moon at 70% of your best. Each part helper adds 28% more sparks.');
+      await capture(prefix+'school-after-hint');
+    }
+    for(const owned of [false,true]){
+      const data=structuredClone(saves['answer-unlocked'].save),h=data.run,s=h.company;
+      Object.assign(h,{after:[],page:'stage',moves:5});
+      for(const k of ['holdHint','heldReset','bowHint','autoHint','helperHint','schoolHint'])delete h[k];
+      Object.assign(h.manual,{encore:5,school:3});
+      Object.assign(s,{version:'0.37.1',encores:29,orders:{},stars:40,gear:{wicks:2,cloth:2,seats:1},
+        auto:owned?{wicks:true,cloth:true,seats:true,encore:true,tour:true}:{},autoTier:owned?2:0});
+      s.encore.gross=2e7;
+      await open({[key]:JSON.stringify({...data,at:Date.now()})});
+      if(owned){
+        await capture(prefix+'manager-bar',false,{manager:true});
+        await tap('#curtain');
+        if(!await visible('#rates')||!await visible('#terms'))throw Error('Missing earned rate grid');
+        await capture(prefix+'earned-rates',false,{hint:false});await tap('#close');
+        await press('[data-action="page-school"]');
+        await capture(prefix+'school-effects',false,{manager:true});
+      }
+      await tap('#stars');
+      await capture(prefix+(owned?'stars-owned':'stars-for-sale'),false,{six:true,owned});
+      await tap('#close');
+    }
+  }
   await page.setViewportSize({width:414,height:774});
-  const earned=structuredClone(saves['bow-ready'].save);
-  earned.run.manual.encore=5;
-  delete earned.run.holdHint;delete earned.run.heldReset;
-  await open({[key]:JSON.stringify({...earned,at:Date.now()})});
-  await tap('#curtain');
-  if(!await visible('#rates')||!await visible('#terms'))throw Error('Missing earned rate grid');
-  await capture('414x774-earned-rates',false,{hint:true});
-  await page.locator('#drawerNotice').waitFor({state:'hidden',timeout:6000});
-  await tap('#close');await tap('#curtain');
-  await capture('414x774-curtain-reopened',false,{hint:false});
-  await tap('#close');
   // Old saves have a score even where both guidance flags and counts are absent.
   // Exercise both the missing trace and a second, recorded hand on one part.
   const street=oldParts.run.company.jobs[5];

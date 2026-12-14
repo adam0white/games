@@ -145,7 +145,7 @@ test('A2 Auto and Buy all coexist',async()=>{
 test('Stars sells three upgrades in one row',async()=>{
   const raw=save(),s=raw.run.company;auto(s);s.stars=9;
   const p=await load(raw,414,774);p.press('stars');
-  const buttons=()=>p.get('wares').children.slice(1,3).map(row=>row.children[1]);
+  const buttons=()=>p.get('wares').children.flatMap(row=>row.children).filter(b=>b.dataset.action?.startsWith('faster-'));
   for(const [index,stars,period] of [[0,6,4],[0,3,2],[0,0,1]]){
     const b=buttons()[index];assert.ok(!b.disabled);b.click();
     const {company}=p.state().run;
@@ -210,7 +210,8 @@ test('2,000 companies × three recommendations, actual one-second order dispatch
     assert.deepEqual(requests,next?[next.to]:[],'sample '+i);
     observed[next?.to??'wait']++;
     for(const k of keys){
-      const says=next?.to===k && (/worth it now/i.test(next.line)||next.line===W.frame.advance[k]);
+      const action={encore:'Bow for +'+v.forecasts.encore.now.gain+' applause',tour:'Go on Tour',school:'Train helpers at School'};
+      const says=next?.to===k && (next.line===action[k]||next.line===W.frame.advance[k]);
       assert.equal(rows[k].label.startsWith('Worth it now')||rows[k].label.startsWith(W.frame.advance[k]),says,k+' NEXT '+i);
       assert.equal(requests.includes(k),says,k+' order '+i);
       if(!says)continue;
@@ -485,9 +486,9 @@ test('School needs a level, warns on lost pay and suppresses equal rounded rates
   assert.ok(screen.hidden);assert.match(p.get('lockedPosts').textContent,/Screen/);
   assert.ok(screen.children[1].disabled && screen.children[2].disabled);
   assert.ok(rate({...s,places:{...s.places,wicks:1}})<rate(s));
-  assert.match(detail(light).textContent,/^\+1: −[\d.]+ a second$/);
+  assert.match(detail(light).textContent,/^−[\d.]+% pay each$/);
   assert.ok(detail(light).classList.contains('loss') && light.children[2].disabled);
-  assert.match(detail(seats).children.map(el=>el.textContent).join(''),/^.+ → .+ a second$/);
+  assert.match(detail(seats).textContent,/^\+[\d.]+% pay each$/);
   assert.ok(!detail(seats).classList.contains('loss') && !seats.children[2].disabled);
   assert.equal(W.frame.loss(17.3-17.26),'+1: −0.04 a second');
   assert.equal(W.frame.plusRate(W.number(17.3),W.number(17.26)),'+1: no change yet');

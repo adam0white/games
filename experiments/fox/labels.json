@@ -1,4 +1,12 @@
 {
+  "0.39.2 action labels and remaining echoes": {
+    "climb": ["Check Bow ›", "Learn Bird · lesson ›", "Check Tour ›", "Learn Bite · lesson ›"],
+    "threshold": ["+# after #K more echoes"],
+    "thresholdtour": ["+# after #K more echoes"],
+    "span": ["○○○", "●○○"],
+    "small": ["buys one level every # s"],
+    "button@": ["Buy Auto for props · buys one level every # s · # stars", "Play Moon trick · Best #"]
+  },
   "0.39.1 home, curtain and stars": {
     "div": [
       "Practice # · example"
