@@ -1,4 +1,76 @@
-# The Fox Ate the Moon · 0.37.0
+# The Fox Ate the Moon · 0.37.1
+
+## Release fixes · 2026-12-14
+
+Adam judges the result by playing. The coordinator owns Git, browser checks and release. GPT-6 made the three fixes. A GPT-6 reader independently reproduced successive automatic resets. The earlier 0.37.0 pass report below does not describe the committed Call bot. I reproduced its failure with `node experiments/fox/lesson-bots.mjs`.
+
+### Decisions and evidence
+
+1. Keep the score rules, section weights, required pictures and 35-point assertion. The mouse hand predicted an uninterrupted Call while the first show waited for flicks. At 390×844 it hit 9 of 24 entrances and scored 27. Its Practice score was 88. Run the hand's second simulation with the same programme and first-show stops as the page. At a stopped cue, flick on the current mark. Waiting for the later firm stroke would keep the clock stopped indefinitely. In a paired Node run the same hand then hit 24 of 24 and scored 92. All nine lessons passed at all five sizes.
+2. Count gross earnings from the lifetime increase across the whole absence. Count one prop level and its actual price per successful Auto purchase, including spending from the previous balance. Keep the watch coverage cap. Show whole earned echoes, compact large figures, and omit the Auto clause when it spent nothing. Keep the detailed balance reconciliation separate. The simulated 0.37.0 upgrade at 320×568 went from “−10.5M echoes” to “While you were away, 28 minutes: +171K echoes earned · Auto bought 11 prop levels for 10.7M”. Both runs ended with the same balance. An active 0.37.0 show resumes from its checkpoint. No save key or format changed.
+3. Keep the shared positive gain, 15% same-props improvement and rebuild-time tests. Zero bookings grants no exception. In the Call fixture, an automatic Bow took applause from 0 to 3. At about 15 echoes, Tour offered one booking and 11.10 echoes/s against 4.79/s during the Bow rebuild. After recovery the Bow paid 13.32/s. The earlier comparison passed but became a loss. The Tour clock includes time before the Bow. Use the Bow clock, which restarts at both resets, to require 120 seconds before recommending a switch in either direction. Reprice at that point. NEXT, Curtain and both peak orders share this decision. Keep manual choices, custom thresholds, repeat Bows, School and Opening night unchanged. Applying the delay to consecutive Bows also moved the Critic's School from 25:20 to 26:48, outside the existing 4% limit. A paired run isolated that change to repeated Bow advice. Keep the original pacing limit.
+
+The one-hour walk in `bots.mjs` earned both licences and enabled both peak orders. The old rule fired Bow at second 1 and Tour at 2. The new walk fired Bow at 1, Tour at 121 and Bows at 1,926 and 3,129. In a separate probe with a Bow already funded just after Tour, it waited until second 241. The Node page harness showed Opening night at 14 echoes following the +3 Bow. The reported session itself was unavailable.
+
+The separate probe ran with one-second, seven-second and 300-second steps. Each switch took 120 seconds. At 60 Hz the clock was just below 120 at the boundary. The next order check fired at 121 seconds. I kept the strict minimum.
+
+| Bot | Passed shows out of nine |
+| --- | ---: |
+| Careful | 9 |
+| Still | 0 |
+| Repeated gesture | 0 |
+| Primary each second | 0 |
+
+Node 26.12.0 passed `check.mjs` (26 rule checks plus contracts, page, sound and career regressions), `bots.mjs`, all 45 lesson matrix rows, all eight job checks, all eight job bot runs and the Bite demo check. The disclosure walk reached 120 minutes at 60 Hz.
+
+### Files
+
+| File | Change |
+| --- | --- |
+| `page-bot.mjs` | Match the page's show clock and section boundaries. |
+| `jobs/call/players.js` | React to the stopped flick cue. |
+| `main.js` | Separate earnings and purchases on return. Resume 0.37.0 shows and preserve receipts. |
+| `text.js` | Format the return line and singular forms. |
+| `sim.js` | Space Bow and Tour advice. Identify 0.37.1 and accept 0.37.0. |
+| `bots.mjs` | Walk both orders and label the new build. |
+| `owner35-check.mjs` | Recreate the +3 Bow and check NEXT before and after recovery. |
+| `sheets-check.mjs` | Reconcile a negative wallet change on upgrade against earnings, cost and levels. |
+| `thread-check.mjs` | Require positive earnings wording and the new restore version. |
+| `check.mjs` | Pin the migrated company version. |
+| `career-check.mjs` | Pin the legacy production migration version. |
+| `cold-check.mjs` | Pin the Settings version. |
+| `host-check.mjs` | Pin the old Moon save upgrade. |
+| `light-check.mjs` | Pin the title version. |
+| `navigation-check.mjs` | Pin old page upgrades. |
+| `newcomer.mjs` | Label the current timing report. |
+| `NOTES.md` | Record the decisions, reproductions and checks. |
+
+### Coordinator commands for 0.37.1
+
+Use Node 26.12.0 from the games root. Run the browser and repository checks on the coordinator host.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In a second terminal at the same root, use fresh output directories.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox371-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox371-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox371-layout
+```
+
+Check the return line at 320×568 with Auto spending saved echoes. Check Call's first two flicks with the mouse. Observe NEXT after an automatic Bow with both peak orders enabled. Stop the server and remove the test output. Node checks exercise handlers and drawing commands. Pixels, physical input, audio output and live recording still need the coordinator's checks.
+
+## 0.37.0 (historical)
 
 ## Play the whole show · 2026-12-14
 

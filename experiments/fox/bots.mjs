@@ -406,7 +406,7 @@ export function newestWalk(){
   const {first:f}=latest;
   const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
   const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
-  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.37.0':after[i]})));
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.37.1':after[i]})));
   assert.equal(latest.playable.length,9);
   for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
   assert.ok(after[6]>=180 && after[6]<after[7] && after[7]<after[8]);
@@ -428,7 +428,7 @@ export function automationWalk(){
   play(take(1,1));step(s,2880);play({type:'encore'});play(take(2,1));
   step(s,6000);play({type:'tour'});play(take(3,1));play({trick:1,band:3});
   play({type:'license',item:'encore'});
-  const initial=s.encores, greedy=structuredClone(s);
+  const initial=s.encores, greedy=structuredClone(s), both=structuredClone(s);
   play({type:'order',target:'encore',when:'peak'});
   let due=0;
   for(let t=1;t<=3600;t++){
@@ -442,6 +442,29 @@ export function automationWalk(){
   const automatic=s.encores-initial, manual=greedy.encores-initial;
   assert.ok(automatic>0 && manual>automatic);
   console.log('PASS 60 min Bows',automatic,'worthwhile vs',manual,'greedy');
+  // Start a new class, then bank enough receipts for both peak orders.
+  // A Bow unlocks a profitable Tour here even without a temporary dip.
+  for(const a of [{trick:2,band:3},{trick:3,band:3},{type:'license',item:'tour'}])
+    assert.ok(act(both,a));
+  step(both,12000);
+  assert.ok(act(both,{type:'school'}));
+  step(both,1500000);
+  for(const target of ['encore','tour'])assert.ok(act(both,{type:'order',target,when:'peak'}));
+  const resets=[];
+  for(let t=1;t<=3600;t++){
+    step(both,1,null,(_,k)=>resets.push([k,t]));
+    if(t===1){
+      const {quotes:{tour},best}=advice(both);
+      assert.ok(tour.previous===0 && tour.gain>=1 && tour.sameProps>=1.15*tour.before);
+      assert.equal(best,undefined);
+      assert.ok(act(structuredClone(both),{type:'tour'}),'manual Tour still available');
+    }
+  }
+  assert.deepEqual(resets.slice(0,2),[['encore',1],['tour',121]]);
+  assert.ok(resets.slice(2).some(([k])=>k==='encore'));
+  const gap=Math.min(...resets.slice(1).map(([,t],i)=>t-resets[i][1]));
+  assert.ok(gap>=120);
+  console.log('PASS both peak orders, 60 min',resets,'minimum gap',gap,'s');
   const shop=create(173);
   assert.ok(act(shop,take(1,1)));step(shop,3400);
   assert.ok(act(shop,{type:'buy',item:'wicks'}));assert.ok(act(shop,{type:'encore'}));

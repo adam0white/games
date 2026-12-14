@@ -576,7 +576,7 @@ function recover(raw) {
       if (result.take && a.job === 1) moon.unpack(result.take);
     }
     // An old paid card keeps its original total. Never reprice a receipt.
-    if(![version,'0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
+    if(![version,'0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
     migrate(a,state,raw.scene);
     restoreQueue(a,m=>m.kind==='story'?Object.hasOwn(W.chapters,m.id):
       m.kind==='moment'?Object.hasOwn(F.moments,m.id):
@@ -590,7 +590,7 @@ function recover(raw) {
     }
     // Close the interrupted set in the old economy before calculating
     // earnings since departure. Reloading the house can never pay it twice.
-    const resumeShow=a.screen==='play' && a.mode==='production' && a.company.version===version;
+    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.37.0'].includes(a.company.version);
     if (resumeShow) {
       sim=runSet(a.job,sim,firstShow(role(a.job,a)));
       contract=a.showOffer;
@@ -715,7 +715,7 @@ function flushAway() {
 // Every reset gets its own receipt, including two rules firing on one beat.
 // Arrivals condense these receipts into a non-blocking line.
 const receipts=[];
-let welcomeUntil=0, absence=0, credit=0, watchSeconds=0, arrivalNote=[], arrivalAge=0;
+let welcomeUntil=0, absence=0, watchSeconds=0, arrivalNote=[], arrivalAge=0;
 function deferOrder(target,job){
   if(s.orders[target]?.when!=='peak' && !protectedTime() && !undo &&
      !h.after?.some(m=>resets.includes(m.kind)))return false;
@@ -908,10 +908,9 @@ function arrive(){
   receipts.length=0;
 }
 function welcome() {
-  const paid=watchSeconds && gapPaid>=60 && has('counter') && (credit || gapPaid>=watchSeconds);
-  const amount=Math.abs(credit);
-  const signed=(credit<0?'−':'+')+(amount<10000?W.exact(amount):W.whole(amount));
-  const summary=paid ? W.creditedAway(signed,Math.floor(gapPaid/60)) :
+  const credit=Math.floor(awayGross);
+  const paid=watchSeconds && gapPaid>=60 && has('counter') && (credit || awayLevels || gapPaid>=watchSeconds);
+  const summary=paid ? W.creditedAway(credit,Math.floor(gapPaid/60),awayLevels,awaySpent) :
     !watchSeconds && absence>=300 && has('copy') ? W.leaving : '';
   if(paid)h.lastWatch=summary;
   if(protectedTime()){if(summary)queue(h,'notice','return',{line:summary});return;}
@@ -934,10 +933,9 @@ function returnFrom(at, until = Date.now()) {
   const loop=tape && HANDOFF+tape.view().copy.path.length-1+DROP;
   gapPaid+=Math.min(coverage,seconds);
   const wallet=s.echoes,funds=s.lifetime;
-  offline(s,seconds,(...args)=>{awaySpent+=args[2];autoBuy(...args);},autoReset,deferOrder,coverage);
+  offline(s,seconds,(...args)=>{awayLevels++;awaySpent+=args[2];autoBuy(...args);},autoReset,deferOrder,coverage);
   awayGross+=s.lifetime-funds;
   awayNet+=s.echoes-wallet;
-  credit+=Math.floor(s.echoes)-Math.floor(wallet);
   flushAway();
   if (loop) awayTells+=(s.work-n)*HZ/loop;
   const reset=Math.round(awayGross-awaySpent-awayNet);
@@ -946,7 +944,7 @@ function returnFrom(at, until = Date.now()) {
     (awayNet<0?'−':'+')+compact(Math.abs(awayNet)),reset?compact(reset):'');
 }
 function hasThread() { return has('thread'); }
-let awayTells=0,awayGross=0,awayNet=0,awaySpent=0;
+let awayTells=0,awayGross=0,awayNet=0,awaySpent=0,awayLevels=0;
 recover(storage.load(file));
 if(h.after?.some(m=>m.kind==='story'))warmArt();
 if(saved && has(list[s.job-1]))anticipate(s.job);
@@ -3838,7 +3836,7 @@ function startFresh() {
   endRun('restart');
   awayEvents = [];
   if (sheet.open) closeSheet();
-  undo=null;clip=loop=null;pending=false; receipts.length=0; credit=gapPaid=absence=0; choice=null; seal=bit=retelling=null; notices.length=0;
+  undo=null;clip=loop=null;pending=false; receipts.length=0; awayLevels=awayGross=awayNet=awaySpent=awayTells=gapPaid=absence=0; choice=null; seal=bit=retelling=null; notices.length=0;
   h = fresh();
   delete stage.dataset.moment;delete stage.dataset.momentAt;
   s = h.company;
@@ -3887,7 +3885,7 @@ addEventListener('pageshow',()=>{if(!document.hidden)departed=false;});
 document.addEventListener('visibilitychange', () => {
   if(!document.hidden){departed=false;warm().catch(()=>{});}
   if (document.hidden || title || hiddenAt === null) return;
-  credit=awayGross=awayNet=awaySpent=awayTells=gapPaid=absence=0;
+  awayLevels=awayGross=awayNet=awaySpent=awayTells=gapPaid=absence=0;
   returnFrom(hiddenAt);
   if(chart.open)chart.close();
   if(sheet.open)sheet.close();

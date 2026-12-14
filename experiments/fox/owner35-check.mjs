@@ -50,6 +50,27 @@ test('0.35 retains first milestones, stars and earned invitations',()=>{
   assert.ok(invitations(restore(s))<8);
 });
 test('A1 + A3 timed controls',automationWalk);
+test('A +3 Bow does not recommend a Tour against the temporary dip',()=>{
+  const s=company('call-unlocked');
+  auto(s);
+  s.encore.age=s.tour.age=5000;
+  s.encore.gross=s.tour.gross=view(s).forecasts.tour.next.amount;
+  for(const target of ['encore','tour']){
+    s.auto[target]=true;
+    assert.ok(act(s,{type:'order',target,when:'peak'}));
+  }
+  const next=()=>nextReset(Object.fromEntries(keys.map(k=>[k,rungState(s,view(s),k,s.focus)])));
+  assert.equal(next().to,'encore');
+  step(s,4);
+  assert.ok(s.applause===3 && !s.bookings && s.echoes>10 && s.echoes<20);
+  const q=resetQuote(s,'tour');
+  assert.ok(q.gain===1 && q.sameProps>=q.before*1.15 && q.rebuildSeconds<s.tour.age);
+  assert.ok(!q.recommended && !next());
+  step(s,117);
+  const settled=resetQuote(s,'tour');
+  assert.ok(!s.rebuild && settled.sameProps<settled.before && !settled.recommended);
+  assert.ok(!s.bookings && !next());
+});
 test('Auto resumes mid-turn and credits the same purchases after time away',()=>{
   const s=company();auto(s);s.echoes=10000;s.stars=9;
   step(s,4);assert.equal(autoProgress(s),.5);

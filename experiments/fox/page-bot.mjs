@@ -81,6 +81,11 @@ export function handFor(save, w, h, event, player) {
     job = roster.get(run.job);
   if(run.mode==='learn')return lessonHand(event);
   let sim = job.create({ ...scene, inherit: prior(run), checkpoint: scene });
+  // Follow the page clock, including stops for the first two sections.
+  if(run.mode==='production'){
+    const book=run.job===1?run:run.roles[run.job];
+    sim=runSet(run.job,sim,!book.lastShow && book.best.show===undefined);
+  }
   let held = false;
   return () => {
     const stage=document.getElementById('stage');

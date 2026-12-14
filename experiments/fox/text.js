@@ -1102,7 +1102,9 @@ export const words = {
   watchBegins:'He keeps the lamp lit for 30 minutes while you’re away. Upgrade Light for longer nights.',
   watchTime:n=>'The watchman keeps the lamp lit for '+n+' minutes.',
   arrival:(n,b,r)=>[n?n+(n===1?' new lesson':' new lessons'):'',b?b+(b===1?' purchase':' purchases'):'',r?r+(r===1?' automatic show':' automatic shows'):''].filter(Boolean).join(' · '),
-  creditedAway:(n,minutes)=>'The watchman · '+minutes+(minutes===1?' minute':' minutes')+' · '+n+(n==='+1'?' echo':' echoes'),
+  creditedAway:(earned,minutes,levels,spent)=>'While you were away, '+minutes+(minutes===1?' minute':' minutes')+
+    ': +'+(earned<10000?number(earned,'exact'):whole(earned))+(earned===1?' echo':' echoes')+' earned'+
+    (levels?' · Auto bought '+levels+(levels===1?' prop level':' prop levels')+' for '+whole(spent):''),
   autoBought:(item,tier,who)=>who+' bought '+item+' '+tier,
   autoState:(item,on,who)=>who+' '+(on?'buys ':'stopped buying ')+item,
   scheduled:(name,who)=>who+' repeats the '+name.toLowerCase()+' on', unscheduled:'Automatic repeat off',

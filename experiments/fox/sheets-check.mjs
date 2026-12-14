@@ -95,9 +95,27 @@ for(const gap of [0,1200,1800,7200]){
   assert.equal(company(q).echoes,expected.echoes);
   assert.equal(q.get('earlyReturn').dataset.credit,gap?String(delta):'');
   if(gap)unique(q,'earlyReturn','welcome '+gap);
-  if(gap)assert.equal(q.get('earlyReturn').textContent,W.creditedAway('+'+W.whole(delta),Math.min(gap/60,30)));
+  if(gap)assert.equal(q.get('earlyReturn').textContent,W.creditedAway(delta,Math.min(gap/60,30)));
 }
 now=old.at;
+// Returning with cash saved before the update can cost more than the
+// whole night's income. Reconcile the report against the two balances.
+{
+  const prior=structuredClone(base),s=prior.run.company;
+  s.version='0.37.0';s.echoes=12000000;
+  for(const k of Object.keys(s.gear)){s.auto[k]=true;s.paused[k]=false;}
+  prior.at=now-28*60000;
+  const p=await load(prior,320,568),after=company(p);
+  const earned=after.lifetime-s.lifetime,spent=s.echoes+earned-after.echoes;
+  const levels=Object.keys(s.gear).reduce((sum,k)=>sum+after.gear[k]-s.gear[k],0);
+  assert.ok(spent>earned && earned>0 && levels>1);
+  const line='While you were away, 28 minutes: +'+W.whole(Math.floor(earned))+
+    ' echoes earned · Auto bought '+levels+' prop levels for '+W.whole(spent);
+  assert.equal(p.get('earlyReturn').textContent,line);
+  assert.equal(p.state().run.lastWatch,line);
+  assert.equal(+p.get('earlyReturn').dataset.credit,Math.floor(earned));
+  console.log('PASS',line);
+}
 const armed=structuredClone(base);
 armed.run.company.paused.wicks=false;
 armed.run.company.orders.encore={when:'gain',value:1};

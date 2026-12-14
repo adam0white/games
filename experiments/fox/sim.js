@@ -15,7 +15,7 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.37.0';
+export const VERSION = '0.37.1';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -1288,7 +1288,7 @@ function matches(value, example) {
 
 export function restore(raw, seed = 1) {
   // The company format is unchanged since 0.36.0.
-  if(['0.36.1','0.36.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  if(['0.37.0','0.36.1','0.36.0'].includes(raw?.version))raw={...raw,version:VERSION};
   const fresh = create(seed, raw?.solo === true);
   if (
     !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0','0.35.0',VERSION].includes(raw?.version) ||
@@ -1522,6 +1522,10 @@ export function advice(s) {
     const q=quote(s,k,Math.min(s.completed,s.focus),'rebuild');
     if(!q)continue;
     quotes[k]=q;
+    // A Tour spans Bows. Use the Bow clock for both changes of reset
+    // type. A Tour clears applause and leaves bookings until the next Bow.
+    const afterTour = !s.applause && s.bookings>0;
+    if((k==='tour' || k==='encore' && afterTour) && s.encore.age<120)continue;
     if(q.sameProps<1.15*q.before || q.rebuildSeconds===null || q.rebuildSeconds>=s[k].age)continue;
     if(!best || !s.bowFirst && q.sameProps>quotes[best].sameProps)best=k;
   }
