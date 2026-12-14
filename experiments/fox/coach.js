@@ -70,6 +70,10 @@ export function rehearsal(job,options){
   const last=()=>tape[end].down?end:end-1;
   const aim=()=>tape[Math.max(press,Math.min(last(),at))];
   const flick=n===5||n===7;
+  function direction(){
+    const dx=tape[last()].x-tape[press].x,dy=tape[last()].y-tape[press].y;
+    return C.directions[Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3)];
+  }
   function correction(p){
     if(wrong)return C.chooseAgain;
     if(timed)return C.keepHolding;
@@ -113,6 +117,10 @@ export function rehearsal(job,options){
     if(!p.down){
       // A quick flick can finish between animation frames. For holds,
       // allow the last 400 ms at 60 Hz, never an untouched tap.
+      if(n===5 && origin && dist(origin,p,n)>.038 && !swept(p)){
+        const reason=C.wrongFlick(direction());
+        misses++;reset(false);feedback=reason;return;
+      }
       if(origin && !wrong && (at===end || (flick?swept(p):at>=end-24)))return finish();
       const reason=missed();
       misses++;reset(false);feedback=reason;return;
@@ -153,7 +161,7 @@ export function rehearsal(job,options){
     const i=n-1;
     if(stage==='show')return feedback+C.watch(C.lesson[i][move]);
     if(stage==='wait' && feedback && age<120)return feedback;
-    if(stage==='wait')return n===8?C.tapHere(scene.view().offer.loop):n===5?C.flickHere:C.yourTurn;
+    if(stage==='wait')return n===8?C.tapHere(scene.view().offer.loop):n===5?C.flickHere(direction()):C.yourTurn;
     if(origin && at===end && held>90)return C.lift;
     if(hint)return hint;
     if(n===8)return wrong?C.wrongTown:C.tapTown;

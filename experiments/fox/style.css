@@ -2625,3 +2625,62 @@ main#theatre #card #cardFoot #retry[data-detail]:not([data-detail=""])::after{
 }
 #theatre #stage:is([data-mode=learn],[data-guide=show]) ~ #handle{display:none}
 #settingsBuild{display:block;text-align:center}
+
+/* Reserve the last track inside the visible area, including both rows
+   at 320px. Only the middle track can scroll past its lower edge. */
+main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizing:border-box}
+#theatre #travel{align-self:end}
+#house #middle{overflow-anchor:none;scroll-padding-block:6px 12px}
+#house #landing:has(#openingRow:not([hidden])){padding-bottom:16px}
+#openingRow{scroll-margin-block:8px;outline-offset:-2px}
+#openingRow[data-current=yes]{outline:2px solid var(--mint);border-radius:9px;background:var(--panel)}
+#openingName{font-size:13px}
+#sparks,.sparkMeter,#ruling,.rung small{
+  padding-bottom:7px;background:linear-gradient(to right,var(--mint) var(--fill),#6b3a47 var(--fill)) bottom/100% 3px no-repeat
+}
+#ruling{font:600 14px/1.35 var(--face)}
+#ruleHelp,#keeps{color:var(--mint);font-size:13px}
+#tricks .gold{color:var(--gold)}
+#tricks .replay{--base-col:transparent;--edge-col:transparent;text-decoration:underline;font-size:13px}
+#bottom #stars[data-pays=yes]::after{content:"";position:absolute;top:5px;right:8px;background:var(--mint);width:7px;height:7px;border-radius:50%}
+#cancelOrder{
+  position:fixed;z-index:100;top:var(--pad);left:50%;transform:translateX(-50%);
+  width:max-content;max-width:95%;min-height:44px;padding:6px 16px;border-radius:12px;
+  font:600 15px/1.2 var(--face);color:var(--wine);background:var(--gold);pointer-events:auto
+}
+#drawer #cancelOrder,#sheet #cancelOrder,#scene #cancelOrder,#returnChart #cancelOrder{
+  position:fixed;top:max(8px,env(safe-area-inset-top));
+  --base-col:var(--gold);--fg:var(--wine)
+}
+/* Keep the film independent of changing prices, text and medal advice. */
+#house[data-page=stage] #picture{flex:0 0 max(282px,calc(var(--visible,100dvh) - 440px))}
+#house #propHead button{height:48px;min-height:44px;padding:1px}
+#house #propHead{position:relative;--bulk:76px}
+#house #buyAll{width:var(--bulk);font:600 12px/13px Arial,sans-serif}
+#house #propHead:has(#autoReason:not([hidden])) #buyAll{padding-bottom:24px}
+#house #autoReason{
+  position:absolute;pointer-events:none;right:0;bottom:5px;width:var(--bulk);
+  color:var(--vellum);font:12px/12px Arial,sans-serif;text-align:center
+}
+#house #props button{height:48px}
+#house #propEffect{min-height:16px;line-height:16px}
+#house #stock{grid-template-rows:48px auto 16px}
+#house #clearWarning{grid-row:3;line-height:16px}
+@media(min-height:640px) and (max-width:619px){
+  #house[data-page=stage] #income{min-height:2.5em}
+}
+@media(max-height:639px){
+  #house[data-page=stage] #picture{flex-basis:192px}
+  /* Keep the play controls above a two-row footer. The income caption
+     already occupies the top of the fixed-height picture. */
+  #house[data-page=stage] #stock{grid-template-rows:48px auto}
+  #house[data-page=stage] #clearWarning{
+    position:absolute;inset:172px 0 auto;grid-area:auto;margin-inline:auto;
+    width:max-content;padding-inline:6px;background:#321829ed;border-radius:6px;pointer-events:none
+  }
+}
+@media(max-width:619px){
+  #house #propHead{--bulk:54px}
+  #house #props button b{font-size:11px;line-height:12px}
+  #house #propHead{gap:2px}
+}

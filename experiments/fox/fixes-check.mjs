@@ -28,7 +28,7 @@ assert.ok(!act(restore(c),{type:'attempt',job:1}));
 assert.ok(act(c,{type:'props'}));
 assert.equal(c.stars,before.stars);
 assert.ok(['wicks','seats','cloth'].every(k=>c.auto[k]));
-assert.deepEqual([0,19,20,39,40,59,60,100].map(trickBand),[0,0,1,1,2,2,3,3]);
+assert.deepEqual([0,59,60,74,75,89,90,100].map(trickBand),[0,0,1,1,2,2,3,3]);
 for(const band of [1,2,3]){
   const prior=c.stars;
   assert.ok(act(c,{trick:1,band}));
@@ -51,7 +51,7 @@ assert.notEqual(b.get('climb').dataset.to,'buyer','already bought, before closin
 b.press('close');
 assert.ok(!b.get('auto').hidden);
 b.frame();
-assert.ok(b.get('buyAll').hidden);
+assert.ok(!b.get('buyAll').hidden);
 for(const id of ['wickPrice','clothPrice','seatPrice'])assert.doesNotMatch(b.get(id).textContent,/affordable/);
 const less=saved('after-bow');
 less.run.company.stars=4;
@@ -72,7 +72,7 @@ const ladder={encore:{q:{sameProps:10},worth:true},tour:{q:{sameProps:9},worth:t
 assert.equal(recommend(ladder),'encore');
 assert.equal(ladder.tour.worth,false);assert.match(ladder.tour.label,/Bow first/);
 const future=view(c);future.forecasts.school.next.seconds=2000;
-assert.doesNotMatch(rungState(c,future,'school',1).label,/min/);
+assert.match(rungState(c,future,'school',1).label,/34 min/);
 assert.match(F.unlockOrder,/in Stars/);assert.match(F.needProp('Light'),/one level on Stage/);
 assert.match(F.settledHelp('Pip'),/Settled: Pip has caught up/);
 assert.match(F.why('Night',F.due),/Visit Night · lesson due/);

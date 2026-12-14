@@ -96,7 +96,15 @@ export async function disclosure(minutes=120, fast=false) {
     const d=get('stage').dataset, met=d.met.split(' ').filter(Boolean), now=stamp(t);
     if(get('scene').open){
       const script=Object.values(W.chapters).find(([title])=>title===get('sceneName').textContent);
-      assert.ok(script?.slice(1).includes(get('sceneLine').textContent));
+      const line=get('sceneLine').textContent;
+      if(get('sceneName').textContent===W.frame.opening){
+        assert.equal(get('scene').dataset.chapter,'open');
+        assert.match(line,[
+          /sparks · ~[0-9.]+.*a show at [0-9]+.100$/,
+          /sparks · (needs|next at) .*record.*all parts ×[0-9.]+ for good$/,
+          /^Spend this part’s .* echoes and .* sparks. Props stay.$/
+        ][Number(get('scene').dataset.panel)]);
+      }else assert.ok(script?.slice(1).includes(line));
       return;
     }
     const page=measure(get,labels);

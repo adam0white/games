@@ -83,7 +83,8 @@ export function handFor(save, w, h, event, player) {
   let sim = job.create({ ...scene, inherit: prior(run), checkpoint: scene });
   let held = false;
   return () => {
-    if (document.getElementById('stage').dataset.guide === 'show') return;
+    const stage=document.getElementById('stage');
+    if(stage.dataset.guide==='show' || stage.dataset.armed==='no')return;
     if (sim.done() && run.mode === 'learn' && run.job === 9) {
       held=false;
       sim=job.create({mode:'learn', set:run.set, seed:run.company.seed, pace:run.pace, inherit:prior(run)});

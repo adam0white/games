@@ -137,10 +137,12 @@ export async function houseBudget(run){
     const {copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check}=result.row;
     rows.push({label,copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check});
     assert.ok(result.ok,JSON.stringify(rows.at(-1)));
-    if(profile!==strong){
-      assert.ok(result.times.tour>=19*3600 && result.times.tour<=24*3600);
-      assert.ok(result.times.school>=25*3600 && result.times.school<=30*3600);
-    }
+    // Same 0.34.0 pointer traces, in seconds. Bound both sides of the
+    // first Bow and Tour for all four hands, including the fast hand.
+    const [bowSeconds,tourSeconds]={Newcomer:[511,1203],Touch:[505,1240],Critic:[395,1205],Strong:[336,715]}[label];
+    for(const [id,base] of [['encore',bowSeconds],['tour',tourSeconds]])
+      assert.ok(Math.abs(result.times[id]/(60*base)-1)<=.10,label+' '+id);
+    if(profile!==strong)assert.ok(result.times.school>=24*3600 && result.times.school<=29*3600);
   }
   console.log('First 45 active minutes');
   console.table(rows);

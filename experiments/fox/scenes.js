@@ -13,10 +13,10 @@ export function warmArt(){
 }
 export function theatre(get,audio,reduced,done){
   const screen=get('scene'), canvas=get('sceneArt'), button=get('sceneSkip');
-  let id,age=0,repeat;
+  let id,age=0,repeat,panels;
   function draw(){
     const panel=Math.min(2,Math.floor(age/panelTicks));
-    const lines=W.chapters[id];
+    const lines=panels??W.chapters[id];
     if (!age || age%panelTicks===0) {
       data(screen,'panel',panel);
       if (!age) write(get('sceneName'),'textContent',lines[0]);
@@ -38,8 +38,9 @@ export function theatre(get,audio,reduced,done){
   screen.addEventListener('cancel',e=>{e.preventDefault();finish();});
   return {
     finish,
-    start(key,replay=false){
+    start(key,replay=false,lines){
       if(screen.open)return;
+      panels=lines?[W.frame.opening,...lines]:null;
       id=screen.dataset.chapter=key;age=0;repeat=replay;
       screen.hidden=false;screen.showModal();
       audio.paper();draw();

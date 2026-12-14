@@ -95,9 +95,12 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const q=resetQuote(company,target,job,true,venue);
     if(target==='open'){
       assert.equal(p.get('openingRow').hidden,false);
-      assert.match(text(p,'sparks'),/^\S+ sparks · needs \S+$/);
+      const {points,forecast}=view(company).jobs[job-1].rehearsal;
+      assert.ok(forecast.canReset);
+      assert.equal(text(p,'sparks'),number(points)+' sparks · next at '+number(Math.ceil(forecast.next.amount))+
+        ' · +1 record · all parts ×'+number(q.after/q.before,6)+' for good');
       assert.ok(!p.get('openingCost').hidden);
-      assert.equal(text(p,'openingCost'),'Leave echoes and sparks. Keep props.');
+      assert.match(text(p,'openingCost'),/this part’s .* echoes and .* sparks. Props stay/);
       p.click(target);
     }else{
       p.click(target);
@@ -181,7 +184,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   attempt.click('bird');attempt.click('trick');through(attempt);
   finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
-  const tier=[20,40,60].filter(n=>score>=n).length;
+  const tier=[60,75,90].filter(n=>score>=n).length;
   assert.equal(attempt.state().run.earned,1+[0,1,3,6][tier]);
   assert.doesNotMatch(text(attempt,'advice'),/beat 99/);
   assert.ok(!attempt.get('payout').hidden);

@@ -1,9 +1,9 @@
 import {rungState} from './frame.js';
 import assert from 'node:assert/strict';
 import {runSet} from './sets.js';
-import { learn as teach } from './take.js';
+import { quality, learn as teach } from './take.js';
 import { performances } from './week-hands.mjs';
-import { trickBand, invitations, create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
+import { applyOrder, trickBand, invitations, create, step, offline, awayLimit, act, view, enrol, telling, liveUnit } from './sim.js';
 import { checkJob } from './contract.mjs';
 import { companySize, roster } from './test-roster.mjs';
 import { report as novice, openingRuns,criticRun } from './newcomer.mjs';
@@ -37,6 +37,16 @@ const goals = {
   opening: 30,
 };
 
+// A single visit has no later opportunity to staff the second reset.
+// Spend a real slot on a more accurate retry. Score it as the page does.
+function medalRetry(n,seed,venue){
+  const job=roster.get(n);
+  const g=job.create({mode:'trick',seed,set:job.sets(seed,1,venue),pace:'standard',inherit:{}});
+  for(let i=0;i<slot*60 && !g.done();i++)g.step(job.bots.careful(g));
+  assert.ok(g.done() && g.result().passed);
+  const r=g.result();
+  return {score:quality(r.parts),seconds:r.seconds};
+}
 const gear = ['wicks', 'cloth', 'seats'];
 const learn = [2, 3, 3, null, null, null, 12, 12, 8];
 const measured = n => n >= 4 && n <= 6;
@@ -119,9 +129,11 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
       return doIt(policy.props ? {type:'props'} : { type: 'license', item: 'wicks' });
     }
     for (const type of ['school', 'tour', 'encore']) {
-      if (policy.worth && !rungState(s,v,type,s.focus).worth) continue;
+      // Progression is a reason to accept a dip even when income advice says wait.
+      if (policy.worth && !rungState(s,v,type,s.focus).worth &&
+          !(type==='school' || type==='tour'&&!s.bookings || type==='encore'&&!s.applause)) continue;
       if (v.forecasts[type].now.gain < threshold(type)) continue;
-      if (type === 'school' && !policy.worth && allows('encore') && !s.orders.encore && !omit && !s.schools) continue;
+      if (type === 'school' && !policy.worth && allows('encore') && !s.orders.encore && !omit && !s.schools && s.stars>=v.licenses.encore) continue;
       if (type === 'tour' && allows('wicks') && !s.auto.wicks) continue;
       if (s.orders[type] || !v.forecasts[type].ready || !v.forecasts[type].now.gain) continue;
       if (type === 'encore' && s.applause) continue;
@@ -189,7 +201,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         const next = s.completed + 1;
         const lesson = route==='teacher' && s.completed>=2 && lessons<3;
         const grind = route==='grinder' && s.completed>=2 && s.bands[0] && s.bands[1];
-        const trick = policy.worth ? (s.encores && s.completed && s.completed===s.job && !attempts.has(s.completed) ? s.completed : 0) : grind ? 1 : s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0;
+        const retry=name==='a' && s.completed>=3 && s.bands.slice(0,3).every(Boolean) ?
+          s.bands.findIndex((n,i)=>i>=1 && i<=2 && n<3)+1 : 0;
+        const trick = retry || (policy.worth ? (s.encores && s.completed && s.completed===s.job && !attempts.has(s.completed) ? s.completed : 0) : grind ? 1 : s.completed >= 2 ? s.bands.findIndex((b, i) => i < s.completed && !b && !attempts.has(i + 1)) + 1 : 0);
         const studyTime = kitchen && next===1 ? (policy.scoredOpening ? (q>.9 ? 120 : q<.7 ? 180 : 150) : q>.9 ? 150 : q<.7 ? 210 : 180) : measured(next) && next <= s.job ? slots(real(next).study) :
           next <= 4 ? 60 * learn[next - 1] : Math.ceil(learn[next - 1] * (0.8 / q) ** 2 * 2) * 30 + 30;
         const learning = (next!==7||invitations(s)===8) && next <= s.job && (policy.worth || next <= 4 || rotation++ % 3 === 0);
@@ -253,9 +267,9 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
             } else if (trick) {
               attempts.add(trick);
               if(!s.tried)doIt({type:'attempt',job:trick});
-              const result = real(trick)?.trick;
+              const result = retry?medalRetry(trick,seed,s.venue):real(trick)?.trick;
               const band=trickBand(Math.round((result?.score??q)*100));
-              if (!grind && band) doIt({ trick, band });
+              if (!grind && band>s.bands[trick-1]) doIt({ trick, band });
               if (result?.passed) doIt({ type: 'performance', mode: 'trick', job: trick,
                 seconds: result.seconds, quality: result.score });
               if (!grind && trick <= 3)
@@ -263,8 +277,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
                   type: 'performance',
                   mode: 'trick',
                   job: trick,
-                  seconds: [21, 6, 16][trick - 1],
-                  quality: q,
+                  seconds: retry?result.seconds:[21, 6, 16][trick - 1],
+                  quality: retry?result.score:q,
                 });
               mark('stars');
               action = grind ? '' : 'trick';
@@ -390,6 +404,39 @@ export function newestWalk(){
   console.table(table);
   return table;
 }
+// Start with the same three signed parts, one hand Bow and one Tour.
+// The greedy control presses Bow every second. The repeat pays the full
+// three seconds of cancellation time on every trigger.
+export function automationWalk(){
+  const s=create(173);
+  const play=a=>assert.ok(act(s,a),JSON.stringify(a));
+  play(take(1,1));step(s,2880);play({type:'encore'});play(take(2,1));
+  step(s,6000);play({type:'tour'});play(take(3,1));play({trick:1,band:3});
+  play({type:'license',item:'encore'});
+  const initial=s.encores, greedy=structuredClone(s);
+  play({type:'order',target:'encore',when:'peak'});
+  let due=0;
+  for(let t=1;t<=3600;t++){
+    step(greedy,1);act(greedy,{type:'encore'});
+    step(s,1,null,null,()=>{due||=t+3;return true;});
+    if(t===due){assert.ok(applyOrder(s,'encore'));due=0;}
+  }
+  const automatic=s.encores-initial, manual=greedy.encores-initial;
+  console.log(automatic>=manual && manual>0?'PASS':'FAIL','60 min Bows',automatic,'vs greedy',manual);
+  assert.ok(automatic>=manual && manual>0);
+  const shop=create(173);
+  assert.ok(act(shop,take(1,1)));step(shop,3400);
+  assert.ok(act(shop,{type:'buy',item:'wicks'}));assert.ok(act(shop,{type:'encore'}));
+  assert.ok(act(shop,take(2,1)));assert.ok(act(shop,{type:'props'}));
+  let unspent=0,bought=0;
+  for(let t=1;t<=1800;t++){
+    step(shop,1,()=>bought++);
+    unspent+=Object.values(view(shop).shop).reduce((n,item)=>n+item.max,0);
+  }
+  console.log(!unspent && bought?'PASS':'FAIL','1800 checks,',bought,'levels bought,',unspent,'left affordable');
+  assert.ok(!unspent && bought);
+}
+
 export function hands(){
   const rows=[];
   for(const [,job] of roster){
@@ -415,6 +462,7 @@ export function hands(){
 
 async function report() {
   hands();
+  automationWalk();
   if(process.argv.includes('--hands'))return;
   newestWalk();
   playLengths();
@@ -440,7 +488,10 @@ async function report() {
   const runs = {};
   for (const name of Object.keys(lineup)) runs[name] = simulate(name, name === 'c' ? 365 : name === 'a' ? 7 : 24);
   const { a, b, c, d, e, f } = runs;
-  const progress = (r) => r.atWeek.size + r.atWeek.gross / r.atWeek.next;
+  // Compare progress to the next single pupil. When the first is
+  // banked, next.amount jumps to the price of two and the old fraction
+  // drops from 1 to 1/5.6. Credit a full step until School opens.
+  const progress = ({atWeek:w}) => w.size + (w.ready?1:w.gross/w.next);
   const conditions = {
     a: a.atWeek.job === 4 && a.atWeek.job === a.lastVisit && a.atWeek.ready >= 2,
     b: b.atWeek.job === 6 && b.atWeek.completed >= 5,

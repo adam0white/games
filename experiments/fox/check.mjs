@@ -177,7 +177,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.34.0');
+    assert.equal(bulk.version, '0.35.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -342,7 +342,8 @@ test('Opening night resets just one rehearsal and feeds the main rate', () => {
   assert.equal(r.record, f.now.gain);
   assert.equal(r.points + r.age + r.level + r.beats + r.stocks.streak, 0);
   assert.ok(before.echoes>0);
-  assert.equal(s.echoes,0);
+  assert.ok(s.echoes>0 && s.echoes<before.echoes);
+  close(s.echoes,before.echoes*3/4);
   assert.ok(view(s).perSecond > before.perSecond);
   refuse(s, { type: 'open', job: 1 });
 });
@@ -662,6 +663,7 @@ await (await import('./teaching-check.mjs')).sceneTest();
 await import('./skill-check.mjs');
 await import('./touch-check.mjs');
 await import('./fixes-check.mjs');
+await import('./owner35-check.mjs');
 await import('./response-check.mjs');
 await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');

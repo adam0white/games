@@ -364,6 +364,27 @@ try{
   await page.waitForSelector('#coach:not([hidden])');
   await capture('opening-lesson');
   await page.waitForSelector('#stage[data-scene=play]');
+  // Resize the same running page as the browser bar appears and retracts.
+  await page.setViewportSize({width:414,height:774});
+  const full=structuredClone(saves['night-unlocked'].save);
+  Object.assign(full.run.company.auto,{encore:true,tour:true});
+  await open({[key]:JSON.stringify({...full,at:Date.now()})});
+  for(const tab of ['stage','parts','school','manager']){
+    await press('[data-action="page-'+tab+'"]');
+    for(const height of [774,718,774]){
+      await page.setViewportSize({width:414,height});
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      const fault=await page.evaluate(()=>{
+        const bottom=document.querySelector('#travel').getBoundingClientRect();
+        const panel=document.querySelector('#middle');
+        panel.scrollTop=panel.scrollHeight;
+        const limit=visualViewport.height;
+        return scrollY || document.documentElement.scrollHeight>innerHeight+1 ||
+          bottom.bottom>limit+1 || bottom.bottom<limit-40 || panel.getBoundingClientRect().bottom>bottom.top;
+      });
+      if(fault)throw Error('Viewport or bar overlap '+tab+' '+height);
+    }
+  }
   for(const [width,height] of [[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
     await page.setViewportSize({width,height});
     const rows=width===414||width===320?Object.entries(saves):[['night-unlocked',saves['night-unlocked']]];

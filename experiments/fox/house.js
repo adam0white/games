@@ -189,7 +189,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
         { transparent: true, lit: false, art:'wick' });
       for (let people = 1; people <= 4; people++)
         set.card('row' + i + '-' + people, 0, 0, 1, 1, 0,
-          () => surface(336, 200, c => cast.crowd(c, 56, 65, 50, people)), { lit: false, art:'row'+people });
+          () => surface(336, 200, c => cast.crowd(c, 56, 65, 50, people)), { transparent:true, lit: false, art:'row'+people });
     }
     set.begin(w, h, t);
   }
@@ -243,7 +243,7 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
       1.04 + 0.01 * i,
       () => surface(200, 200, (c) => cast.lamp(c, 100, 100, 35, 0, 0, true)),
       { transparent: true, lit: false, art:'wick' }
-    );
+    ).material.opacity=clamp(power('wicks')-i);
   }
   // Keep the job's miniature in sync with its spool, including guest jobs.
   // Refresh only its small transparent sheet, never the full canvas.
@@ -266,8 +266,8 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
     const y = deck - (0.042 * i + 0.011) * h + r * 0.17 * pulse('seats') * (i % 2 ? 1 : -1);
     const depth = 0.56 - 0.089 * i;
     set.bar('bench' + i, w * (scene.plan ? .79 : .714), y, w * 0.924, y, 7, depth, 0xbe6238, false, false);
-    const people = Math.min(4, n - 4 * i);
-    if (people > 0) {
+    const count= Math.min(4, n - 4 * i);
+    for(let people=Math.max(1,Math.floor(count));people<=Math.ceil(count);people++){
       set.card(
         'row' + i + '-' + people,
         w * (scene.plan ? .825 : .75) - 1.12 * size,
@@ -276,8 +276,8 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
         4 * size,
         depth - 0.035,
         () => surface(336, 200, (c) => cast.crowd(c, 56, 65, 50, people)),
-        { lit: false, art:'row'+people }
-      );
+        { transparent:true, lit: false, art:'row'+people }
+      ).material.opacity=1-Math.abs(count-people);
     }
   }
   set.paper('nell', 'nell', nell, deck - 2 * r, r * 0.56, 0.34, 0.72 * bow, {
@@ -326,6 +326,28 @@ function pupil(c, x, y, size) {
   c.restore();
 }
 
+// Keep fractional levels on the renderer only. A bulk purchase changes
+// the three targets together. Later levels continue from the visible pose.
+const props=['wicks','cloth','seats'];
+function easeRig(frame,s,time,still){
+  const rig=frame.rig??={from:{},to:{},pose:{},at:time};
+  let changed=false;
+  const t=clamp((time-rig.at)/.4),u=t*t*(3-2*t);
+  for(const k of props){
+    const target=s.gear[k]+s.lasting[k];
+    if(still || rig.to[k]===undefined)rig.to[k]=rig.from[k]=target;
+    rig.pose[k]=rig.from[k]+(rig.to[k]-rig.from[k])*u;
+    if(rig.to[k]!==target)changed=true;
+  }
+  if(changed){
+    rig.at=time;
+    for(const k of props){
+      rig.from[k]=rig.pose[k];rig.to[k]=s.gear[k]+s.lasting[k];
+    }
+  }
+  return rig.pose;
+}
+
 export function paintHouse(frame, s, g, time, options, moment, age, drag, scene) {
   const { c, w, h, set } = frame;
   const { job, thumb, heard, litRig, available } = scene;
@@ -346,7 +368,8 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
   const leftHand = options.handed === 'leftHand';
   const lamp = scene.plan ? w*.104 : w * (leftHand ? .292 : .18),
     nell = scene.plan ? w*.213 : w * (leftHand ? .18 : .292),
-    power = (key) => s.gear[key] + s.lasting[key]+Number(scene.preview===key);
+    levels=easeRig(frame,s,time,still),
+    power = (key) => levels[key]+Number(scene.preview===key);
   const light = 1 - Math.exp(-(power('wicks') + (scene.longWick ? .6 : 0)) * 0.42);
   const rw = scene.plan ? w*(.49+.052*(1-Math.exp(-power("cloth")*.45))) : w * (0.303 + (scene.wide ? .045 : 0) + 0.156 * (1 - Math.exp(-power('cloth') * 0.45)));
   const top = (scene.plan?.top ?? (scene.plan ? 98 : h*.175)) + h*.016*pulse('cloth') + (1 - build) * h * 0.33,
@@ -480,8 +503,12 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       c.restore();
     }
     cast.lamp(c, lamp, py, r * (0.86 + 0.14 * light + 0.22 * pulse('wicks')), lean, t, still);
-    for (let i = 0; i < Math.min(4, power('wicks')); i++)
+    c.save();
+    for (let i = 0; i < Math.min(4, power('wicks')); i++){
+      c.globalAlpha=clamp(power('wicks')-i);
       cast.lamp(c, lamp + (i % 2 ? 1 : -1) * r * (0.52 + 0.21 * i), deck - r * 0.9, r * 0.44, lean, t, still);
+    }
+    c.restore();
     for (let row = 0; row < 4; row++) {
       const y = deck - (row * 0.042 + 0.011) * h + r * 0.17 * pulse('seats') * (row % 2 ? 1 : -1);
       line(c, w * (scene.plan ? .79 : .714), y, w * 0.924, y, ink, 6);
@@ -489,7 +516,10 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
     }
     c.save();
     c.translate(w * (scene.plan ? .825 : .75), deck - r * 0.78);
-    cast.crowd(c, 0, 0, Math.min(w * (scene.plan ? .021 : .032), h * 0.022), n, t * 1.4);
+    for(let people=Math.floor(n);people<=Math.ceil(n);people++){
+      c.globalAlpha=1-Math.abs(people-n);
+      cast.crowd(c, 0, 0, Math.min(w * (scene.plan ? .021 : .032), h * 0.022), people, t * 1.4);
+    }
     c.restore();
     // Nell leans forward for a bow. Paper scraps shower the audience.
     c.save();

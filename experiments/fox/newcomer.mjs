@@ -192,7 +192,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         return;
       }
     }
-    for (const id of ['school', 'tour', 'encore']) if ((!times[id] || profile===critic && id==='encore' && !c.tours) && ready(id)) return tap(id);
+    for (const id of ['school', 'tour', 'encore']) if ((!times[id] || profile===critic && id==='encore' && !c.tours && get('curtain').dataset.worth==='yes') && ready(id)) return tap(id);
     if (visible('trick') && !triedTrick) {
       if (run.job !== 1) return tap('moon');
       triedTrick = true;
@@ -215,7 +215,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       const share=(c.personal??0)/Math.max(1,c.lifetime);
       return profile===critic && c.encores ? (gain*(1-share)+liveGain*share)/price : 1/price;
     };
-    const item = gear.filter(ready).sort((a,b)=>value(b)-value(a))[0];
+    // Once hired, let Auto spend the next second's budget. Comparing
+    // manual receipts across a dozen intervening levels is meaningless.
+    const item = gear.filter(k=>ready(k) && (!c.auto[k]||c.paused[k])).sort((a,b)=>value(b)-value(a))[0];
     if (item) {times.purchase??=t;return tap(item);}
     // The guided player tries a show once the house points to it or
     // they have bought a wick. Never count browsing or an unaffordable tap.
@@ -572,7 +574,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.34.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.35.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

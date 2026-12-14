@@ -202,27 +202,19 @@ if(!Object.keys(flags).length){
   const bow=route=>summary.find(row=>row[0]===route)[6];
   assert.ok(bow('clumsy')-bow('strong')>baseline.clumsy[0]-baseline.strong[0],'first-bow gap must exceed 0.16.0');
 }
-// 0.22.0 observed with the same seed and stock 3 x 10 minute visits.
+// Owner's 0.35.0 gate. Compare all first Bows and Tours with the
+// measured 0.34.0 run. Keep the independent end and spread gates above.
 if(fast && !Object.keys(flags).length){
-  const previous={
-    active:[7,16,22.5,354,12], teacher:[7,17.5,30,354,12], buyer:[7,16,22.5,353,12],
-    early:[7,16,22.5,379,13], late:[8.5,20,30,340.5,12], grinder:[7,20,24,407.5,14],
-    newcomer:[7,16,22.5,364.5,13]
-  };
-  for(const [id,old] of Object.entries(previous)){
-    const current=summary.find(row=>row[0]===id).slice(6);
-    old.forEach((n,i)=>assert.ok(Math.abs(current[i]/n-1)<=.05,id+' moved over 5%: '+current));
-  }
   const played={
     stock:[7,16,22.5,333.5,12],active:[7,16,22.5,354,12],teacher:[7,17.5,30,354,12],
     buyer:[7,16,22.5,353,12],early:[7,16,22.5,379,13],late:[8.5,20,30,348.5,12],
-    grinder:[7,19.5,23.5,398.5,14],newcomer:[7,16,22.5,371.5,13],
+    grinder:[7,19.5,23.5,408.5,14],newcomer:[7,16,22.5,371.5,13],
     strong:[5.5,12.5,25,335.5,12],expert:[6.5,15.5,22.5,289.5,10],clumsy:[7.5,16.5,27.5,419,14]
   };
   console.table(Object.entries(played).map(([id,old])=>{
     const now=summary.find(row=>row[0]===id).slice(6);
-    old.forEach((n,i)=>assert.ok(Math.abs(now[i]/n-1)<=.03,id+' moved over 3% from 0.29.0'));
-    return {id,'0.29.0':old.join(' / '),[VERSION]:now.join(' / ')};
+    old.slice(0,2).forEach((n,i)=>assert.ok(Math.abs(now[i]/n-1)<=.1,id+' moved over 10% from 0.34.0'));
+    return {id,'0.34.0':old.join(' / '),[VERSION]:now.join(' / ')};
   }));
   const steady=[];
   for(const [score,noShop,shop] of [[45,120,270],[65,184,428],[90,230,535]]){
@@ -238,7 +230,7 @@ if(fast && !Object.keys(flags).length){
     steady.push({score,bow,firstFive:state.personal,withShopping:bought});
   }
   console.table(steady);
-  console.log('PASS seven routes versus 0.22.0 and three steady hands');
+  console.log('PASS eleven routes versus 0.34.0 and three steady hands');
 }
 if(levels.length && Math.max(...levels)>1.6*Math.min(...levels))no('route spread over 1.6');
 const idle=create(173);idle.kitchen=true;

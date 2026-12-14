@@ -185,12 +185,13 @@ for (const [w, h] of [
     c = canvas.getContext('2d');
   const s = create(),
     scene = { job: 1, heard: {}, thumb: roster.get(1).thumb };
-  const draw = () =>
+  const frame={set,w,h,c,hud:1};
+  const draw = (time=1) =>
     paintHouse(
-      { set, w, h, c, hud: 1 },
+      frame,
       s,
       replay.view(),
-      1,
+      time,
       { motion: 'full', look: 'c' },
       '',
       0,
@@ -205,7 +206,13 @@ for (const [w, h] of [
   assert.equal(layer('take').material.map.isCanvasTexture, true);
   s.gear = { wicks: 4, seats: 5, cloth: 5 };
   draw();
-  assert.ok(layer('linen').scale.x > width && layer('beam').scale.x > radius);
+  assert.equal(layer('linen').scale.x,width);
+  const size=set.layers.size;
+  draw(1.2);
+  const half=layer('linen').scale.x;
+  draw(1.41);
+  assert.equal(set.layers.size,size);
+  assert.ok(layer('linen').scale.x > half && half>width && layer('beam').scale.x > radius);
   assert.ok(layer('row3-4').visible && !layer('row0-1').visible);
   assert.ok(layer('bench0').position.z > layer('bench3').position.z);
   console.log('PASS house screen, cone, four full benches, draws', counter(set));
@@ -446,7 +453,7 @@ for (const job of roster.values()) {
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.34.0'));
+  assert.equal(defaults.get('version').textContent, W.build('0.35.0'));
   choices[1].fire('click');
   assert.equal(defaults.store.get('fox:set:look'), 'a');
   assert.ok(defaults.get('fallback').hidden);

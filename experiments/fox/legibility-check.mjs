@@ -88,7 +88,7 @@ const resetIds=['encore','tour','school','open'];
 for(const target of resetIds){
   const s=structuredClone(company),gear={...s.gear},q=resetQuote(s,target,1);
   matchRate('Now',q.before,view(s).perSecond);
-  assert.equal(q.recommended,q.sameProps>q.before);
+  assert.equal(q.recommended,target!=='open' && q.sameProps>=1.15*q.before && q.rebuildSeconds!=null && q.rebuildSeconds<s[target].age);
   assert.ok(act(s,{type:target,job:1,venue:'loft',specialty:1}));
   matchRate('Dip',q.after,view(s).perSecond);
   // Supply the same rig at the same skill. Settle shows through actual
