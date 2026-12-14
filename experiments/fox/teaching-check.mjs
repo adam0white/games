@@ -38,7 +38,7 @@ export const teaching=[
   ['Invitations','Answer gate',W.invitations(8),/8 of 8.*Answer/],
   ['Part links','First link map',W.thread,/How parts connect/],
   ['Critic','Call scene',W.chapters.call[1],/critic.*write/],
-  ['Bank','First Call choice',W.partsText.call.bankOrPlay(2.8),/Keep 2.8 points.*risk/],
+  ['Call','Call continues',W.partsText.call.bankOrPlay(2.8),/^Next call$/],
   ['Sections','Show progress',W.partsLeft(3),/3 Show sections/],
   ['Ring speed','Moon mastery',W.mastery,/90.*faster rings/],
   ['Timing help','General setting',W.nextPace,/Pace.*telling/],

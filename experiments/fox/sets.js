@@ -1,31 +1,158 @@
-// Group each job's natural rests into windows. A close always goes
-// through that job's own bank action, including Bite's choice of pot.
+// The ring, the two guided sections and the opt-in pointer probe use the
+// same control coordinates. A stop is a contact, not a duration.
+import { quality } from './take.js';
+import { windowAt, wind } from './jobs/moon/lesson.js';
+
+const centre = { x:.5, y:.5 };
+const at = ({x,y}, want, stop = false) => ({x, y, want, stop});
+const flicks = ['flick-up','flick-left','flick-right','flick-down'];
+const rest = at(centre,'none');
+export function cueFor(n, g, held, aim) {
+  const {phase, t, f} = g;
+  const ready = phase === 'ready';
+  if (phase === 'end' || phase === 'banked' || g.reason) return rest;
+  const follow = held ? 'drag' : 'press';
+  switch (n) {
+    case 1: {
+      if (ready) return at(centre,'press',true);
+      if (phase !== 'hold') return rest;
+      const mark = {x:.5+(windowAt(g.set,t+1)-wind(g.set,t+1))/10,y:.5};
+      const stop = g.set.gusts.some(v=>t+1===v.peak);
+      return at(mark, t>=g.set.third ? held?'lift':'none' : follow, stop);
+    }
+    case 2: {
+      if(!f)return rest;
+      const lift = f.peck && !g.struck && !ready && t+1>=f.beat && !g.seated;
+      const stop = ready || t===60 || t===Math.floor(f.land*.71) || t===f.land ||
+        (f.peck && (t===f.beat || lift));
+      return at({x:g.lead,y:.5}, lift && held ? 'lift' : follow, stop);
+    }
+    case 3: {
+      if (g.requireUp || phase==='closed') return held ? at(g.grip,'lift') : rest;
+      if (ready) return at(g.initial,'press',true);
+      const d=g.d;
+      return at({x:g.target.x-g.slide,y:g.target.y},t+1>=d.close?'lift':follow,
+        t+1===d.release || t+1===d.hit || t+1===d.close);
+    }
+    case 4:
+      return at(g.lead,follow,ready || [g.p.open,g.p.beat,g.p.shut].includes(t+1));
+    case 5: {
+      const start={x:.5,y:.72};
+      if (ready) return at(start,'tap',true);
+      const c=g.next;
+      if (!c || g.tickCount < c.when-6) return held ? at(start,'lift') : rest;
+      return at(start,flicks[c.lane],g.tickCount>=c.when-6);
+    }
+    case 6:
+      if (phase==='place') return at(aim(),'tap');
+      if (g.blocked) return at(aim(),'lift');
+      if (ready) return at(aim(),'tap',true);
+      if (g.grip) return at(g.target, t+1>=f.seam?'lift':'hold',t+1===f.seam);
+      if (held) return at(g.target,'lift',g.down===null && t+1===f.press);
+      return at(g.target, g.down===null && t+1>=f.press?'press':'none',g.down===null && t+1===f.press);
+    case 7: {
+      const v=aim();
+      if (!v) return rest;
+      if (ready) return at(v,'tap',true);
+      if (g.hand?.sent || !v.sweep) return held ? at(v,'lift') : rest;
+      return at({x:v.x,y:held?Math.min(v.end+.02,v.light+.012):v.y},follow,!g.hand);
+    }
+    case 8:
+      if (ready) return at({x:.5,y:.3},'tap',true);
+      return at({x:.25+.5*g.offer.loop,y:.78},held?'lift':g.ready?'tap':'none',g.ready);
+    case 9:
+      if (g.blocked) return at(g.head,'lift');
+      if (phase==='turn') return at(aim(),held?'lift':'tap');
+      if (g.resume || ready) return at(g.resume?g.hand:g.head,'press',true);
+      if (phase==='count') return at(g.target,g.knocks>=3?'lift':held?'hold':'press');
+      return at(g.light,follow,t===g.leg.meet || t===g.leg.meet+20);
+    default:return rest;
+  }
+}
+
+export function onMark(n, mark, p) {
+  if (mark.want==='lift') return !p.down;
+  if (n===5 && p.key) return true;
+  if (n===8 && /^Arrow(Left|Right)$/.test(p.key)) return true;
+  if (!p.down) return false;
+  return Math.abs((p.x??.5)-mark.x) <= (n===1?.08:.10) &&
+    (n<=2 || Math.abs((p.y??.5)-mark.y) <= .15);
+}
+
+// A show averages the quality of each required picture, including zeros.
+// quality() weights the weakest part, which can change from picture to picture.
+export function section(g, hit, parts, miss = 'miss') {
+  const rows = g.sections ??= [];
+  rows.push({ kind: miss==='lift' ? 'lift' : 'picture', score: hit ? quality(parts) : 0, parts: hit ? parts : null, miss: hit ? null : miss });
+}
+
+export function showScore(g, names, precision) {
+  if (g.mode !== 'production') return {};
+  const rows = g.sections ?? [];
+  const attempts = rows.length, hits = rows.filter(r => r.parts).length;
+  const parts = {};
+  for (const name of names) {
+    // Night has two different gestures. Timing belongs to the lift alone.
+    const sample = names.includes('shape') ? rows.filter(r => (r.kind === 'lift') === (name === 'timing')) : rows;
+    parts[name] = sample.reduce((sum, r) => sum + (r.parts?.[name] ?? 0), 0) / Math.max(1, sample.length);
+    if(precision)parts[name]=Math.round(parts[name]*precision)/precision;
+  }
+  const score = Math.round(100 * rows.reduce((sum, r) => sum + r.score, 0) / Math.max(1, attempts));
+  return { score, hits, attempts, parts, lastMiss: rows.at(-1)?.miss };
+}
+
+
+// Keep the original programme lengths and prices. Bank is an internal
+// settlement command at the posted end, never a live input.
 const groups = [null,[3,1],[4,2],[4,2],[3,3],[3,2],[4,3],[4,4],[3,3],[4,4]];
 export const windows = job=>groups[job][0];
+export const sections = job=>[0,21,8,8,9,24,12,16,9,20][job];
 export function remaining(job,g) {
   const [count,size]=groups[job];
   const i=(g.index ?? g.i ?? 0) + (g.bank && [2,4].includes(job)?1:0);
   return Math.max(0,count-Math.floor(i/size));
 }
-export function runSet(job,sim) {
-  if (job===1) return sim;
-  let last, saved;
-  const step=input=>{
-    sim.step(input);
-    const g=sim.view();
-    if (!g.bank || sim.done()) return;
-    if (!remaining(job,g)) return sim.step({key:'bank'});
-    // Snapshot only at a new bankable rest. The host serializes this small
-    // receipt so a reload needn't re-run an unfinished gesture to get paid.
-    const at=g.i ?? g.index;
-    if (at!==last) { last=at;
-      const r=sim.result();
-      saved={seconds:r.seconds,creditedSeconds:[2,5].includes(job) ? r.creditedSeconds : r.seconds,
-        banked:g.work,streak:r.streak}; }
-  };
-  // Keep the page counter consistent with the actual auto-bank boundary.
+export function runSet(job,sim,first=false) {
   const count=groups[job][0]*groups[job][1];
-  const view=()=>({...sim.view(),count,...(job===5?{total:count*4}:{})});
-  const result=job===8 ? ()=>sim.result({showLength:count}) : sim.result;
-  return {...sim,step,view,result,rest:()=>saved};
+  let held=false, waiting=false;
+  const step=(input={})=>{
+    if (sim.done()) return;
+    if(input.key==='bank')input={...input,key:undefined};
+    const g=sim.view(), played=g.sections?.length??0;
+    const start=g.phase==='ready' && !g.tickCount;
+    waiting=false;
+    if (!g.blocked && (start || first && played<2)) {
+      const mark=cueFor(job,g,held,sim.aim);
+      // Eat the release without spending a frame. The next fresh press
+      // must reach the same cue, even after holding through the approach.
+      if (mark.stop && mark.want==='lift' && (job===8 || job===6 && !g.grip)) {
+        if (!input.down) sim.releasePress();
+        held=!!input.down;
+        waiting=true;
+        return;
+      }
+      // Call can have two strokes on the same beat. Wait for each
+      // release in turn, without recording the time spent holding.
+      if (job===5 && mark.stop && mark.want.startsWith('flick-')) {
+        const before=g.tickCount;
+        sim.step({...input,waitForFlick:true});
+        held=!!input.down;
+        waiting=g.tickCount===before;
+        return;
+      }
+      const alternate=job===8 && g.ready && input.down && input.y>=.65 && g.open[Number(input.x>=.5)];
+      if (mark.stop && !alternate && !onMark(job,mark,input)) {
+        held=!!input.down;
+        waiting=true;
+        return;
+      }
+    }
+    held=!!input.down;
+    sim.step(input);
+    const next=sim.view();
+    if (job!==1 && next.bank && !remaining(job,next) && !sim.done()) sim.step({key:'bank'});
+  };
+  const view=job===1?sim.view:()=>({...sim.view(),count,...(job===5?{total:count*4}:{})});
+  return {...sim,step,view,first,get waiting(){return waiting;},
+    pause(){held=false;sim.pause();}};
 }

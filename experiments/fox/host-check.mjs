@@ -270,7 +270,7 @@ const save = () => ({ run, at: Date.now() });
   assert.deepEqual(after.library[1].events,recorded.events);
   assert.equal(after.library[1].ticks,recorded.ticks);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.36.1');
+  assert.equal(after.company.version, '0.37.0');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -344,7 +344,7 @@ const fake = {
       pause() {},
       checkpoint: () => ({ mode, active }),
       done: () => done,
-      view: () => ({ bank: prod && active }),
+      view: () => ({ bank: prod && active, i:checkpoint?.active ? 7 : 0 }),
       result: () => ({
         mode,
         passed: true,
@@ -450,8 +450,11 @@ try {
   drag(q);
   q.click('pauseTake');
   const r = await begin(desktop, q.state());
-  assert.equal(r.state().run.screen,'house');
   assert.ok(r.get('bank').hidden);
+  if(r.state().run.screen==='play')r.frames(35);
+  assert.equal(r.state().run.screen,'result');
+  r.click('go');through(r);
+  assert.equal(r.state().run.screen,'house');
   const paid = r.state();
   assert.equal(paid.run.change.points, 100);
   assert.ok(paid.run.change.burst > 0 && r.get('card').hidden);

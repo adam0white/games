@@ -7,6 +7,7 @@ export function hand(delay, noise, diamond = false, w = 414, h = 670) {
   return (s) => {
     const g = s.view(),
       v = guide(g);
+    if (g.phase === 'ready') return {x: v.x, y: v.y, down:true};
     let p = state.get(s);
     if (g.bank) return { key: 'continue' };
     if (!v) return {};
@@ -31,6 +32,7 @@ export function playAt({ offset = 0, span = 23, aim = 0, strategy = 'safe' } = {
   return (s) => {
     const g = s.view();
     if (g.bank) return { key: 'continue' };
+    if (g.phase === 'ready') return {x:g.f.x,y:g.f.y-g.f.depth,down:true};
     if (!guide(g)) return {};
     const f = g.f,
       i = f.i;
@@ -39,6 +41,7 @@ export function playAt({ offset = 0, span = 23, aim = 0, strategy = 'safe' } = {
     const frames = fast ? 10 : value(span);
     const drill = g.phase === 'learn' || g.phase === 'reminder';
     const t = (drill ? (g.practice % 135) - 55 : g.t + 1 - f.at) - value(offset);
+    if (s.waiting && !g.hand && t < -frames) return {x:f.x,y:f.y-f.depth,down:true};
     return t < -frames || t > 2 ? {} : { x: f.x + value(aim), y: f.y + (f.depth * t) / frames, down: true };
   };
 }

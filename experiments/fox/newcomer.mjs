@@ -78,7 +78,7 @@ export function moonHand(p, production, random, predict, profile) {
     return true;
   };
 }
-export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false, duration = guided ? 10 : 45, onReset) {
+export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false, duration = guided ? 10 : 45, onReset, firstRead = 0) {
   const { lag, noise, w, h } = profile;
 
   const p = await page(w,h,undefined,'',false,guided?'watch':true),
@@ -421,6 +421,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       last = screen;
       next = t + Math.max(0,delay()-gap);
       if (screen==='ready' && (!times.result || stage.dataset.mode==='production')) next=t+lag;
+      // For a paired control only, place the first press at the old
+      // example's end. All ordinary runs press immediately after lag.
+      if(screen==='ready' && t===times.show+1)next+=firstRead;
       if (screen !== 'guest') guest = null;
       if (screen === 'guest') {
         const save = state();
@@ -439,7 +442,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if (screen === 'card') card();
       else manage();
       next = t + delay();
-    } else if (screen === 'ready' && !hand && t >= next) {
+    } else if ((screen==='ready' || screen==='hold' && stage.dataset.mode==='production') && !hand && t>=next) {
       const { mode } = state().run;
       hand = moonHand(p, mode === 'production', random, mode !== 'learn' && !profile.captions, profile);
     }
@@ -484,7 +487,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const mean=scores.slice(0,5).reduce((n,[,score])=>n+score,0)/5;
     assert.ok(mean>=12 && mean<=30,'caption-only hand '+mean);
   }
-  const bow=profile===strong ? encore>=.7*480*60 && encore<=7*3600 && bird-encore<=120 :
+  // Compare with the last build's actual 336 s, both directions.
+  // Its first five seconds of demonstration are no longer mandatory.
+  const bow=profile===strong ? Math.abs(encore/(336*60)-1)<=.03 && bird-encore<=120 :
     encore>=420*60 && bird<=540*60;
   const ok = guided ? spaced && floor && (profile!==ordinary && profile!==strong ||
     pace && bow && wait<=20*60 && invite-copy<=5*60 && show-copy<=35*60 &&
@@ -574,7 +579,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.36.1 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.37.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

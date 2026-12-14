@@ -406,7 +406,7 @@ export function newestWalk(){
   const {first:f}=latest;
   const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
   const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
-  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.36.1':after[i]})));
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.37.0':after[i]})));
   assert.equal(latest.playable.length,9);
   for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
   assert.ok(after[6]>=180 && after[6]<after[7] && after[7]<after[8]);
@@ -471,12 +471,13 @@ export function hands(){
     const row={part:job.meta.id};
     for(const hand of ['careful','still','repeat','primary']){
       const failures=[];
-      for(const mode of ['learn','take','production','trick']){
-        const sim=job.create({mode,seed:12,set:job.sets(12,1),inherit:{},pace:'standard'});
+      for(const mode of ['learn','take','production','trick','show']){
+        const raw=job.create({mode:mode==='show'?'production':mode,seed:12,set:job.sets(12,1),inherit:{},pace:'standard'});
+        const sim=mode==='show'?runSet(job.meta.number,raw):raw;
         for(let i=0;i<19000 && !sim.done();i++)sim.step(job.bots[hand](sim));
         const r=sim.result();
         const won=mode==='trick'?!!r.band:!!r.passed;
-        if(hand==='careful'?!won || !sim.done():won || r.take?.passed || mode==='production' && r.banked)
+        if(hand==='careful'?!won || !sim.done():won || r.take?.passed || (mode==='production' || mode==='show') && r.banked)
           failures.push(mode);
       }
       row[hand]=failures.length?'FAIL '+failures.join(','):'PASS';
@@ -525,7 +526,9 @@ async function report() {
     b: b.atWeek.job === 6 && b.atWeek.completed >= 5,
     c: c.atWeek.job === 7 && c.atWeek.completed >= 6 && c.ended >= 240 && c.ended <= 480,
     d: progress(b) < progress(d) && progress(d) < progress(c),
-    e: Number.isFinite(e.ended) && e.ended >= c.ended * 1.25,
+    // Clumsy play now keeps its successful sections. Compare the
+    // guided route directly with 0.36.1, allowing a faster finish.
+    e: Number.isFinite(e.ended) && (kitchen ? e.ended>c.ended && e.ended<=411 : e.ended>=c.ended*1.25),
     f: Number.isFinite(f.ended) && f.ended <= c.ended * 0.75,
   };
   console.log('      Visits/day • minutes • q  Day 7 job / apprentices / term     First ending (active min)');

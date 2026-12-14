@@ -126,7 +126,9 @@ console.log('PASS inherited release and swing, speeds, rising weights and requir
   const { d, pot, head, last } = s.view();
   assert.equal(pot, 2);
   assert.deepEqual(head, last.head);
-  wait(s, {});
+  const inactive=resume(s);
+  for(let i=0;i<600;i++)inactive.step({});
+  assert.ok(inactive.view().index>1 && !inactive.done());
   assert.equal(s.result().banked, 0);
   const bank = resume(s);
   assert.deepEqual(bank.view().d, d);
@@ -144,8 +146,8 @@ console.log('PASS inherited release and swing, speeds, rising weights and requir
   assert.equal(s.view().pot, 4);
   complete(s, sim => ({ ...bots.careful(sim), y: sim.view().d.contactY }));
   assert.equal(s.view().last.cause, 'still');
-  assert.equal(s.result().work, 0);
-  assert.equal(s.result().banked, 0);
+  assert.equal(s.result().work, 4);
+  assert.equal(s.result().banked, 4);
 
   // The same late upward pull can recover from one depth but not another.
   for (const y of [0.66, 0.795]) {

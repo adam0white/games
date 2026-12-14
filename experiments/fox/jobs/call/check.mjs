@@ -1,3 +1,5 @@
+import {init} from '../../cast/light3d.js';
+await init();
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkJob } from '../../contract.mjs';
@@ -148,12 +150,10 @@ console.log('PASS keyboard, skipping story or all fours, memorised hands and bli
 
 const firstChoice = create({ mode: 'production' });
 firstChoice.step({ key: 'start' });
-until(firstChoice, empty, (g) => g.wait !== null);
 const choosing = firstChoice.view().tickCount;
-for (let i = 0; i < 300; i++) firstChoice.step();
-assert.equal(firstChoice.view().tickCount, choosing);
-firstChoice.step({ key: 'w' });
-assert.equal(firstChoice.view().choice, 'lift');
+for(let i=0;i<300;i++)firstChoice.step();
+assert.equal(firstChoice.view().tickCount,choosing+300);
+assert.equal(firstChoice.view().sections[0].score,0);
 const show = play(bots.careful, 'production');
 const speed = (firm, slip = 0) =>
   play(
@@ -176,11 +176,13 @@ assert.equal(kept.drops, 0);
 assert.ok(dropped.speeds[2] < dropped.speeds[1]);
 const show1 = create({ mode: 'production' });
 until(show1, bots.careful, (g) => g.i === 2 && g.tickCount === g.end - 8);
-for (let i = 0; i < 210; i++) show1.step(bots.still(show1));
+until(show1,bots.careful,g=>g.bank);
 assert.ok(show1.view().bank);
 const bank = copy(show1.checkpoint());
 const { work, stake } = show1.view();
-for (let i = 0; i < 360; i++) show1.step();
+const carriedOn=create({...bank,checkpoint:bank});
+for(let i=0;i<360;i++)carriedOn.step();
+assert.ok(carriedOn.view().tickCount>show1.view().tickCount);
 assert.ok(show1.view().bank);
 show1.step({ key: 'bank' });
 show1.step({ key: 'bank' });
@@ -193,7 +195,7 @@ const lost = create({ ...bank, checkpoint: bank });
 assert.ok(lost.view().bank);
 lost.step({ key: 'start' });
 const loss = until(lost, empty);
-assert.ok(!loss.passed && stake > 0 && Math.abs(loss.banked - (work - stake)) < 0.0001);
+assert.ok(!loss.passed && stake > 0 && Math.abs(loss.banked - work) < 0.0001);
 assert.equal(loss.creditedSeconds, show1.result().creditedSeconds);
 console.log(
   'PASS speed / room',
@@ -332,7 +334,14 @@ for (const [w, height] of sizes) {
         assert.ok(labels.some(([, s]) => s === captions(g).line));
         for (const [, s, x, y, width] of labels)
           assert.ok(s && dom.includes(s) && x >= 0 && x <= w && y >= 0 && y <= h && width > 0 && width <= w);
-        if (!g.tickCount) assert.ok(labels.filter(([, s]) => s.includes(' → ')).length >= 4);
+        // The strip uses a painted arrow for the active direction.
+        if(!g.tickCount && g.next) {
+          const [dx,dy]=[[0,-10],[-10,0],[10,0],[0,10]][g.next.lane];
+          assert.ok(commands.some(([op,x,y],i)=>{
+            const [next,u,v]=commands[i+1]??[];
+            return op==='moveTo' && next==='lineTo' && Math.abs(u-x-dx)<.01 && Math.abs(v-y-dy)<.01;
+          }));
+        }
       }
       assert.ok(soundLog.some(([name]) => name === 'knock'));
       assert.equal(new Set(soundLog.filter(([name]) => name === 'note').map(([, v]) => v)).size, 4);

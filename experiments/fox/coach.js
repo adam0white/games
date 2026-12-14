@@ -176,6 +176,16 @@ export function rehearsal(job,options){
       const down=stage==='show'?age>=42 && age<132:stage==='wait'||!wrong && !(origin && at===end);
       return {...aim(),down};
     },
+    get want(){
+      if (stage==='show') return 'none';
+      if (this.lift || wrong) return 'lift';
+      if (n===8) return 'tap';
+      if (n===5) {
+        const dx=tape[last()].x-tape[press].x,dy=tape[last()].y-tape[press].y;
+        return Math.abs(dx)>Math.abs(dy)?dx<0?'flick-left':'flick-right':dy<0?'flick-up':'flick-down';
+      }
+      return stage==='wait'?'press':timed?'hold':'drag';
+    },
     get lift(){return stage==='try' && !!origin && at===end;},
     get dots(){
       if(move!==1)return;

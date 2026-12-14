@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { grade, toward } from '../../../kit/curve.js';
@@ -316,6 +317,7 @@ function run(o, copy = false) {
   function parts(required = count) {
     return { pieces: round(g.hits / required), continuity: round(rows.reduce((n, r) => n + r.flow, 0) / required) };
   }
+  let kept = 0;
   function finish(lost = false) {
     g.phase = 'end';
     g.lost = lost;
@@ -374,11 +376,16 @@ function run(o, copy = false) {
       g.streak = 0;
       g.misses++;
     }
-    g.bank = false;
-    if (prod && hit) {
-      g.chain *= next.factor;
-      g.work = round(8 * (g.chain - 1));
-      g.bank = !copy && g.i % 3 === 0 && g.i < count;
+    g.bank = prod && !copy && g.i % 3 === 0 && g.i < count;
+    if (prod) {
+      section(g, hit, {pieces: 1, continuity: row.flow}, row.wrong ? 'wrong' : 'miss');
+      if (hit) {
+        g.chain *= next.factor;
+        g.work = round(kept + 8 * (g.chain - 1));
+      } else {
+        kept = g.work;
+        g.chain = 1;
+      }
     }
     if (!prod || g.i % 3 === 0) g.pieces = [...g.pieces, hit];
     feedback(
@@ -387,7 +394,6 @@ function run(o, copy = false) {
       row.dt
     );
     cue(hit ? (g.bank ? 'piece' : row.far ? 'rare' : 'cut') : 'break');
-    if (prod && !hit) return finish(true);
     if (g.i === count) return finish();
     prepare();
     if (mode === 'take' && !copy && g.misses === 2 && g.reminders < 2) {
@@ -481,7 +487,7 @@ function run(o, copy = false) {
       done = g.phase === 'end';
     const band = trick && done && g.hits === count ? (q >= 0.95 ? 3 : q >= 0.83 ? 2 : q >= 0.68 ? 1 : 0) : 0;
     const passed =
-      done && (prod ? g.work > 0 && !g.lost : trick ? band > 0 : learn ? g.hits === count : g.passed);
+      done && (prod ? g.hits >= .6 * g.i && g.work > 0 : trick ? band > 0 : learn ? g.hits === count : g.passed);
     let take = null;
     if (done && !copy && (mode === 'take' || (prod && passed && g.i === count))) {
       const end = rows.findLast((r) => r.side >= 0) ?? rows.at(-1);
@@ -522,12 +528,13 @@ function run(o, copy = false) {
       seconds,
       hits: g.hits,
       attempts: g.i,
+      ...showScore(g, meta.parts),
       meanMs,
       tip: g.tip ?? advice(rows, false),
       work: g.work,
-      banked: prod && passed && !copy ? g.work : 0,
+      banked: prod && done && !copy && (g.hits >= .6 * g.i || rows.some(r=>r.hit && r.side===0) && rows.some(r=>r.hit && r.side===1)) ? g.work : 0,
       streak: g.streak,
-      creditedSeconds: prod && passed && !copy ? seconds : 0,
+      creditedSeconds: prod && done && !copy ? seconds * (g.hits / g.i) : 0,
       reminders: g.reminders,
     };
   }
@@ -599,6 +606,7 @@ function run(o, copy = false) {
       done: () => g.phase === 'end',
       result,
       checkpoint,
+      releasePress(){ held=false; },
       pause() {
         held = false;
       },

@@ -209,7 +209,10 @@
       "Lift now. Press again to steer.",
       "Hold the bar. Slide it to the diamond.",
       "Keep pressing. Slide down gently as it falls.",
-      "Hold still. Wait for the ring to fill."
+      "Hold still. Wait for the ring to fill.",
+      "Press again to carry on.",
+      "Keep moving to the next ring.",
+      "Caught. You stayed centred for fewer than # gusts."
     ],
     "line": [
       "Watch Nan",
@@ -412,13 +415,18 @@
       "One more ring: +# echoes, risk losing some",
       "Hold the bar. Slide it to the diamond.",
       "Keep pressing. Slide down gently as it falls.",
-      "Hold still. Wait for the ring to fill."
+      "Hold still. Wait for the ring to fill.",
+      "Press the ring and hold.",
+      "Press again to carry on.",
+      "Keep moving to the next ring.",
+      "Caught. You stayed centred for fewer than # gusts."
     ],
     "scoreRule": [
       "Score: Stay in ring · Lift on three",
       "Score: Aim · Stay inside · Smooth moves",
       "Score: Land inside · Peck on three · Few pushes",
-      "Score: Soft catch · Jaw position · Lift on time"
+      "Score: Soft catch · Jaw position · Lift on time",
+      "The moon left the ring."
     ],
     "showFlight": [
       "Show me"
@@ -447,7 +455,8 @@
       "Your turn · “Tuck it behind her teeth. Moss, hold her jaw.”",
       "“Slide her jaw under the falling moon.”",
       "“Lower it gently. Something inside is moving.”",
-      "“Tuck it behind her teeth. Moss, hold her jaw.”"
+      "“Tuck it behind her teeth. Moss, hold her jaw.”",
+      "The show does not wait after this."
     ],
     "padKey": [
       "Slide the bar · Gust pushes · Late means lift sooner",
@@ -664,7 +673,8 @@
       "Keep the moon near the centre.",
       "Level # of # · Next score #",
       "Hold five rings. Release on knock three.",
-      "Centre the jaw before the catch."
+      "Centre the jaw before the catch.",
+      "The moon left the ring."
     ],
     "receipt@": [
       "Helper Nell earned # while you played",
@@ -1067,7 +1077,8 @@
       "Screen # · pays #K → #K · # echoes",
       "Screen # · pays #K → #K · #K echoes · in #:#",
       "Screen # · pays #K → #K · #K echoes",
-      "Screen # · pays #K → #K · # echoes · in #:#"
+      "Screen # · pays #K → #K · # echoes · in #:#",
+      "Screen # a show pays # → #K # echoes affordable in # s"
     ],
     "cloth": [
       "Screen",
@@ -1182,7 +1193,8 @@
       "Listener Finch joined",
       "Listener Rose joined",
       "Listener Pipkin joined",
-      "Listener Bee joined"
+      "Listener Bee joined",
+      "Repeat follows NEXT. Hold to go early."
     ],
     "troupe@": [
       "Parts"

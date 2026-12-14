@@ -6,7 +6,7 @@ import {gunzipSync} from 'node:zlib';
 const oldHouse = JSON.parse(gunzipSync(readFileSync(new URL('./page-040.json.gz', import.meta.url))));
 Object.assign(oldHouse.run,{screen:'house',mode:'take',job:1});
 oldHouse.at=Date.now();
-import { create, act, step, view, moonFactor, mastered, productionQuote } from './sim.js';
+import { create, act, step, view, moonFactor, mastered, productionQuote, showPay } from './sim.js';
 import * as moon from './jobs/moon/rules.js';
 import { windowAt, wind } from './jobs/moon/lesson.js';
 import { radius } from './jobs/moon/theatre.js';
@@ -49,9 +49,10 @@ function playPassage(p, requireQuote) {
   const { run } = p.state();
   const sim = moon.create({ mode: run.mode, set: run.set, seed: run.company.seed });
   let held = false, start = 0, maximum = 0;
-  for (let k = 0; k < 2400; k++) {
+  for (let k = 0; k < 5600; k++) {
     const hand = moon.bots.careful(sim);
-    if (!held && hand.down) start = sim.view().path.at(-1)?.[2] ?? 0;
+    if(sim.view().phase==='drop')hand.down=false;
+    if (!held && hand.down) start = (hand.x-.5)*10;
     if (hand.down || held) p.event(!held ? 'down' : hand.down ? 'move' : 'up',
       207 + ((hand.x - .5) * 10 - start) * radius(414,774));
     held = hand.down;
@@ -61,7 +62,8 @@ function playPassage(p, requireQuote) {
       const match = p.get('earned').textContent.match(/\+(\d+) echoes/);
       if (match && +match[1] > 0) maximum = Math.max(+match[1], maximum);
     }
-    if (!p.get('card').hidden || (!p.get('bank').hidden && !p.get('bank').disabled)) break;
+    if(requireQuote)assert.ok(p.get('bank').hidden && p.get('bank').disabled);
+    if (!p.get('card').hidden) break;
   }
   if (requireQuote) assert.ok(maximum > 100, 'live bank grows before the first stop');
 }
@@ -114,21 +116,16 @@ function playPassage(p, requireQuote) {
   assert.equal(p.state().run.screen,'house');
   assert.ok(!p.store.has('fox:set:windows'));
   p.click('perform');
-  const { run } = p.state();
+  const { run } = p.state(),offer=run.showOffer;
   assert.equal(run.set.hard, true);
   assert.equal(run.set.crossing, 'switchback');
   assert.ok(run.set.gap < moon.sets(run.company.seed, 1).gap);
   playPassage(p, true);
-  const offered = text('bank').match(/^Stop here: keep (\d+) echoes$/);
-  const next = text('line').match(/^One more ring: \+([\d.]+)K? echoes, risk losing some$/);
-  assert.ok(offered && +offered[1] > 0 && next && +next[1]>0, text('bank')+' '+text('line'));
-  p.click('bank');
   const { run: after, result } = p.state();
-  assert.equal(Math.floor(after.change.burst), +offered[1]);
   const normal = productionQuote(run.company, 1, result.creditedSeconds, result.banked,
     result.streak, run.openingRate);
-  assert.ok(Math.abs(after.change.burst - normal.bonus * 1.35) < 1e-6);
-  assert.ok(result.hits >= 7);
+  assert.ok(Math.abs(after.change.burst-showPay(normal.bonus*1.35,1,offer,result.score))<1e-6,JSON.stringify([after.change.burst,normal.bonus,offer,result.score,result.hits]));
+  assert.equal(result.hits,21);
   p.click('go');
   assert.equal(p.get('stage').dataset.scene, 'house');
   p.click('retake');
@@ -149,7 +146,7 @@ function playPassage(p, requireQuote) {
   act(s,{job:1,parts:[1,1,.5],style:[0]});
   for (let i = 0; i < 14; i++) act(s,{job:1,parts:[.8,.8,.8],style:[0]});
   assert.ok(mastered(s));
-  console.log('PASS short bank and marginal value, prop deficit, 93 → 97, mastery, hard pay and House');
+  console.log('PASS full show and marginal value, prop deficit, 93 → 97, mastery, hard pay and House');
 }
 {
   const p = await load();

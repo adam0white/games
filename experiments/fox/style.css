@@ -2738,3 +2738,9 @@ main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizi
   --base-col:linear-gradient(to right,var(--mint) var(--fill),#6b3a47 var(--fill)) bottom/100% 3px no-repeat,var(--panel);
   flex:none;min-height:44px;text-align:left
 }
+
+/* The pause button occupies its own strip above the picture. */
+main#theatre #stage[data-scene=play][data-mode=production] canvas {pointer-events:auto}
+main#theatre #stage[data-scene=play][data-mode=production][data-job=moon] canvas {
+  top:calc(var(--top) + 90px); bottom:auto; height:calc(100% - var(--top) - 90px)
+}

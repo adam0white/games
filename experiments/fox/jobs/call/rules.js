@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
@@ -205,11 +206,9 @@ function run(options, copy = false) {
     finished = false,
     banked = false;
   let streak = 0,
-    losses = 0,
     credited = 0,
     secured = 0,
-    sceneTicks = 0,
-    failures = 0;
+    sceneTicks = 0;
   let barWaste = 0,
     beatStart = 0,
     target = 82,
@@ -297,7 +296,7 @@ function run(options, copy = false) {
     if (g.next?.guided && t + 1 === g.next.when) g.wait = g.next.lane;
     // The first choice can still be made at either ring. Stop only
     // when both the short and the long target have been reached.
-    if (!copy && g.next?.attention && !g.i && t + 1 === g.next.at + pull) g.wait = g.next.lane;
+    if (!prod && !copy && g.next?.attention && !g.i && t + 1 === g.next.at + pull) g.wait = g.next.lane;
 
   }
   update();
@@ -333,6 +332,12 @@ function run(options, copy = false) {
     played.push(...b.calls);
     const good = row.complete && row.worst <= (gentle ? 42 : 30) + g.safety && row.spread <= g.limit;
     row.good = good;
+    if (prod) {
+      const parts = tally([row], barWaste);
+      // On a solo beat the whole crew is one hand.
+      if (row.count === 1) parts.together = parts.entrances;
+      section(g, good, parts, row.complete ? 'late' : 'miss');
+    }
     if (good) {
       g.hits++;
       g.streak = Math.max(g.streak, ++streak);
@@ -375,7 +380,7 @@ function run(options, copy = false) {
       if (hit) {
         g.work = round(g.work + 4 * quality(parts) * (g.bpm / 74) ** 2);
         sceneTicks += g.end - g.start;
-        losses = 0;
+
         target = g.bpm + 8;
         if (batch.some((r) => r.spread > g.limit - g.safety || r.worst > (gentle ? 42 : 30))) {
           g.margin = 0;
@@ -386,7 +391,10 @@ function run(options, copy = false) {
           g.lifts++;
         } else if (g.choice === 'margin') g.margin = Math.min(12, g.margin + 6);
       } else {
-        losses++;
+        // Keep the other entrances in a dropped bar.
+        const shown = g.sections.slice(-batch.length).filter(r => r.parts);
+        g.work = round(g.work + shown.reduce((sum,r) => sum + r.score, 0) * (g.bpm / 74) ** 2);
+        sceneTicks += (g.end - g.start) * shown.length / batch.length;
         g.drops++;
         target = Math.max(56, g.bpm - 12);
         g.margin = 0;
@@ -403,25 +411,20 @@ function run(options, copy = false) {
               ? 'room'
               : 'kept',
       };
-      if (losses >= 3 && !copy) {
-        failures++;
-        g.work = round(secured - g.stake);
-        return finish();
-      }
       if (g.i % 3 === 2) {
         // Only a quarter of this scene travels at risk to the next.
         g.stake = round((g.work - secured) / 4);
         secured = g.work;
         credited += sceneTicks;
         sceneTicks = 0;
-        g.bank = !copy && g.i + 1 < count && g.work > 0;
+        g.bank = !copy && g.i + 1 < count;
       }
     }
     if (g.i + 1 === count) return finish();
     g.i++;
     startBar();
     if (g.bank) {
-      releaseFirst = !!grip;
+      releaseFirst = false;
       grip = null;
       g.holding = false;
       g.phase = 'bank';
@@ -508,8 +511,12 @@ function run(options, copy = false) {
     const tap = !down && grip && !grip.starting && !m[4];
     if (!down) grip = null;
     if (g.phase === 'ready' || g.bank) {
-      if (!down && !m[4] && input.key !== 'start') return;
+      if (!g.bank && !down && !m[4] && input.key !== 'start') return;
       g.phase = 'play';
+    }
+    if (prod && input.waitForFlick && !m[4]) {
+      g.hand = m;
+      return;
     }
     const right = m[4] && (m[4] - 1) % 4 === g.next?.lane;
     if (g.wait !== null && (!right || (g.next.force && m[4] <= 4))) {
@@ -546,11 +553,11 @@ function run(options, copy = false) {
       mode !== 'take' ||
       (rows.some((r) => r.count === 4 && r.good) &&
         (set.short ? [0,4,8,12,16,20] : [0,12,24,36,48]).every((i) => rows.slice(i, i + (set.short?4:12)).some((r) => r.count > 1 && r.good)));
+    const controlled = crews.size>1 && g.waste <= played.filter(c=>c.answer).length/2;
     const eligible =
       story &&
       finished &&
       crews.size === 4 &&
-      !failures &&
       parts.calm >= 0.5 &&
       parts.together > 0 &&
       parts.entrances > 0;
@@ -592,12 +599,13 @@ function run(options, copy = false) {
       parts,
       take,
       seconds: g.tickCount / 60,
-      creditedSeconds: credited / 60,
+      creditedSeconds: controlled ? credited / 60 : 0,
       hits: g.hits,
       attempts: rows.length,
+      ...(!copy && showScore(g, meta.parts)),
       streak: g.streak,
-      work: g.work,
-      banked: finished ? g.work : 0,
+      work: controlled ? g.work : 0,
+      banked: finished && controlled ? g.work : 0,
       band,
       tip: advice(played, g.waste, stats, prod && g.drops),
       lifts: g.lifts,

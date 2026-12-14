@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {nextRow, sample3} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { follow, trail } from '../../../kit/feel.js';
@@ -177,6 +178,7 @@ function run(opts, copy = false) {
     g.t = 0;
     tracking = peak = moonError = samples = steady = lastMove = 0;
     moved = false;
+    g.firstPoint = null;
     aim = null;
     grip = {...g.hand};
   }
@@ -185,7 +187,7 @@ function run(opts, copy = false) {
     g.phase = 'count';
     g.width = g.split ? width * 1.25 : width;
     g.knocks = g.t = 0;
-    g.waiting = !g.down;
+    g.waiting = !prod && !g.down;
     countStart = moves.length;
     // The last ranks keep walking while the hand counts. Reset only
     // this short settling motion if the player regrips before one.
@@ -347,9 +349,11 @@ function run(opts, copy = false) {
       say('again');
       return;
     }
-    if (!lifted) {
+    const timeout = prod && g.t > flashes[2] + 84;
+    if (prod && lifted && g.t < flashes[2] - g.width) g.early = true;
+    if (!timeout && (!lifted || g.early)) {
       if (!learn && g.t > flashes[2] + 84) {
-        if (prod || trick) return end(true);
+        if (trick) return end(true);
         missCount();
       }
       return;
@@ -371,11 +375,14 @@ function run(opts, copy = false) {
     releases.push(score);
     say(hit ? 'caught' : 'missLift', dt);
     if (!prod) return end();
-    if (!hit) return end(true);
-    g.work = round(g.work + (g.split ? 1.35 : 1.8) * score * (1 + g.turn * 0.08));
+    section(g, hit, {timing: score}, 'lift');
+    g.early = false;
+    if (!hit) g.streak = 0;
+    if (g.hits) g.work = round(g.work + (g.split ? 1.35 : 1.8) * score * (1 + g.turn * 0.08));
     g.turn++;
     if (g.turn === set.turns) return end();
     g.phase = 'turn';
+    g.choiceTicks = 0;
     g.bank = true;
     cue('turn');
   }
@@ -388,7 +395,10 @@ function run(opts, copy = false) {
       g.groups[j] += d * (0.7 + 0.16 * wind + 0.1 * j) - fall;
     }
     g.worst = g.groups.indexOf(Math.max(...g.groups));
-    if (g.groups[g.worst] >= 1) end(true);
+    if (g.groups[g.worst] >= 1) {
+      g.scattered = true;
+      g.groups[g.worst] = 0;
+    }
   }
 
   function arrive() {
@@ -398,7 +408,7 @@ function run(opts, copy = false) {
     const gap = peak / Math.max(0.095, length);
     const shape = shown ? clamp(1 - Math.max(0, gap - 0.535) * 1.18 - (tracking / span) * 1.35) : 0;
     const moon = shown ? clamp(1 - moonError / samples) : 0;
-    const hit = shown && shape >= (g.split ? 0.14 : 0.28) && moon >= (g.split ? 0.08 : 0.13);
+    const hit = !g.scattered && shown && shape >= (g.split ? 0.14 : 0.28) && moon >= (g.split ? 0.08 : 0.13);
     rows.push({ shape, moon });
     if (shown && gap <= 0.59) g.close++;
     if (hit) {
@@ -410,10 +420,16 @@ function run(opts, copy = false) {
     cue(hit ? 'light' : 'miss');
     if (mode === 'take' && shown) events.push({ name: 'aim', anchor: g.leg.name, dt });
     if (prod) {
-      if (!hit) return end(true);
+      section(g, hit, {shape, moon}, g.scattered ? 'drift' : 'miss');
+      g.scattered = false;
+      if (!hit) {
+        // Regroup at the missed light so the next path is reachable.
+        g.head = g.hand = {...g.target};
+        for (const row of g.layers) Object.assign(row, g.target);
+      }
       const together = mean(g.groups.map((a) => (1 + Math.cos(1.6 * a)) / 2));
       const reward = (g.split ? 1.35 : 1.8) * together * (1 + 0.08 * g.turn);
-      g.work = round(g.work + reward * quality({ shape, moon }));
+      if (hit) g.work = round(g.work + reward * quality({ shape, moon }));
     }
     g.i++;
     if (g.i === legs.length || (prod && g.i % 4 === 0)) return startCount();
@@ -430,7 +446,8 @@ function run(opts, copy = false) {
       if (g.lost) return;
     }
     g.light = lightAt(f, g.t, set.motion,star);
-    if (p.down && dist(grip, g.hand) >= 0.025) moved = true;
+    if (p.down && prod && !g.firstPoint) g.firstPoint = {...g.hand};
+    if (p.down && dist(prod ? g.firstPoint : grip, g.hand) >= 0.025) moved = true;
     const near = p.down && dist(g.hand, f.to) <= 0.072;
     g.onStar = near && moved;
     if (g.onStar && g.held) {
@@ -539,7 +556,12 @@ function run(opts, copy = false) {
         if (inside(point, splitButton, 0.32, 0.085)) k = 4;
       }
       if (k >= 0) choose(k);
+      else if (++g.choiceTicks >= 90) choose(4);
       return;
+    }
+    if (prod && g.phase === 'ready' && g.turn && !g.resume) {
+      g.phase = 'lead';
+      g.still = 0;
     }
     if (g.phase === 'ready' || g.resume) {
       const handle = g.resume ? g.hand : g.head;
@@ -571,7 +593,7 @@ function run(opts, copy = false) {
   }
   function passed(parts) {
     if (g.phase !== 'end' || g.lost) return false;
-    if (prod) return g.work > 0;
+    if (prod) return g.hits > 0 && g.hits >= rows.length * .6;
     if (learn) return quality(parts)>0;
     return (
       rows.every((r) => r.shape > 0 || r.moon > 0) &&
@@ -621,9 +643,10 @@ function run(opts, copy = false) {
       banked: prod && finished ? g.work : 0,
       streak: g.streak,
       seconds: g.tickCount / 60,
-      creditedSeconds: prod && ok ? g.tickCount / 60 : 0,
+      creditedSeconds: prod && finished ? g.tickCount / 60 * (g.hits / Math.max(1,rows.length)) : 0,
       hits: g.hits,
       attempts: rows.length,
+      ...showScore(g, meta.parts),
       close: g.close,
       total: rows.length,
       release: g.release,
@@ -684,9 +707,9 @@ function run(opts, copy = false) {
         g.resume = false;
       }
       if (g.phase === 'ready') {
-        if (row[2] !== 1) bad();
+        if (row[2] !== 1 && !g.turn) bad();
         held = false;
-        step({ x: row[0] / 10000, y: row[1] / 10000, down: true });
+        step({ x: row[0] / 10000, y: row[1] / 10000, down: !!row[2] });
         if (g.phase === 'ready') bad();
       } else drive(row);
     }
@@ -700,7 +723,7 @@ function run(opts, copy = false) {
     pause();
   }
   return {
-    api: { step, view: () => g, result, done: () => g.phase === 'end', pause, checkpoint },
+    api: { step, aim: () => choice(g.worst), view: () => g, result, done: () => g.phase === 'end', pause, checkpoint },
     restore,
     drive,
     course,

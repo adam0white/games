@@ -173,21 +173,27 @@ for(const width of [1,2,3,5]){
 const hour=await newcomer(false,12,ordinary,false,60);
 assert.ok(hour.ok);
 const file=JSON.parse(hour.save);
-measure('ordinary 60 min',file,8000);
+const end=unpack(file);
+// Price an interrupted hand separately from a house save. The extra bytes
+// are its dense input recording. Preserve both original byte budgets.
+if(end.scene){
+  measure('ordinary 60 min with hand',file);
+  measure('ordinary 60 min house',compact({...end,scene:null,run:{...end.run,screen:'house'}}),8000);
+}else measure('ordinary 60 min',file,8000);
 assert.equal(unpack(file).run.company.completed,4);
 const final=await page(ordinary.w,ordinary.h,hour.save);
-assert.equal(final.state().run.screen,'house');
+assert.equal(final.state().run.screen,end.run.screen==='play' && end.run.mode==='production'?'play':'house');
 // A new timeline can end at a receipt. Also capture a mid-show hand.
 const before=unpack(JSON.parse(hour.interrupted));
 assert.equal(before.run.company.completed,4);
 assert.ok(before.scene.path.length>0);
 const resume=await page(ordinary.w,ordinary.h,hour.interrupted);
-// An interrupted production pays earned crossings once and returns home.
-// The checkpoint itself must reconstruct every position before settlement.
+// An interrupted production reconstructs the hand without a partial payout.
 assert.deepEqual(unpack(compact(before)).scene.path,before.scene.path);
 const resumed=resume.state();
-assert.equal(resumed.run.screen,'house');
-assert.equal(resumed.scene,null);
+assert.equal(resumed.run.screen,'play');
+assert.deepEqual(resumed.scene.path,before.scene.path);
+assert.equal(resumed.scene.attempts,before.scene.attempts);
 assert.equal(resumed.run.company.completed,before.run.company.completed);
 assert.ok(resumed.run.company.lifetime>=before.run.company.lifetime);
 const again=await page(ordinary.w,ordinary.h,JSON.stringify(resumed));

@@ -1,4 +1,161 @@
-# The Fox Ate the Moon · 0.36.1
+# The Fox Ate the Moon · 0.37.0
+
+## Play the whole show · 2026-12-14
+
+The 0.37.0 brief reports six Street attempts. Two ended after 2.45 and 1.9 seconds, each with one attempt and zero hits. Practice scored 70 and 91. In 0.36.1 (70dc9441), Run started the crossing and one dark frame could end the show. Hiding a result under five seconds left that failure intact. The figures come from the coordinator's account. I replayed the old rules in Node with seed 22, loft 8, moving lamp one from .367 to .425 at height .48. That ended at 2.45 seconds with one attempt, no hits and one dark frame. I tested the same input sequence on the new rules. The seed and positions are a test fixture. I did not inspect the owner's original recording.
+
+Adam accepts the feel by playing. The coordinator owns the browser, catalogue, Git, CI and release. GPT-6 built the changes. Three GPT-6 readers checked the early parts, later parts and host independently. They made no edits. The brief fixes the interaction and the warning. I kept the existing lesson ring and settings. No new look, purchase, dependencies, route, server, recording fields for free text or storage key.
+
+### Audit and decisions
+
+Each row refers to `jobs/<part>/rules.js`. Every part also allowed a manual stop at a break. The page now ignores that command. The old internal command still closes the posted programme at its final boundary and reads legacy recordings. The only player exit during a show is Pause followed by Leave. A cancelled pointer pauses input. It never awards a receipt. The previous five-second discard is gone. The existing 500 ms guard remains for single-tap starts on parts 2–9. Moon starts with a grip.
+
+| Part | Earlier loss or premature end | 0.37.0 section and recovery |
+| --- | --- | --- |
+| Moon | Lifting outside a rest forfeited the rest of the passage. Lifting in a rest stopped the clock. | 21 gusts. The rod can be picked up again. An unattended gust earns zero. Later passages start on their own. |
+| Bird | Three consecutive misses, or 660 ticks without movement on the page's sky course. | 8 flights. Restore the perch after a fall. Restore the launch speed needed for the next gate without the burst reward. Require actual rod travel. |
+| Bite | First failed catch. | 8 drops. Keep successful catches and reset the jaw after a miss. An unattended drop still takes its full time. |
+| Lamp | Five overlap ticks or the first failed picture at closing. | 9 pictures. Report overlap immediately. Judge at closing and keep earlier work. Require 60% for pay so repetitive sweeps cannot earn a show. |
+| Call | Three consecutive dropped bars ended the show and cost earlier work. The opening attention cue could also stall. | 24 entrances across six bars. Keep the good entrances in a dropped bar. Credit their share of its time. Require more than one crew and no more than one stray call per two answers for pay. |
+| Street | Run started motion. A single dark frame, more than 12 doubled frames or a failed crossing ended the show. | 12 crossings. Run arms the opening lamp. Judge each crossing at its end. Pay successful crossings. |
+| Answer | A missed sweep, colliding replies or song quality below .55 could stop play. An imperfect song could erase pay. | 16 replies. A collision or miss loses one reply. Require hits at two distinct positions for pay. |
+| Towns | One missed cut ended the chain and show. | 9 switches. Keep prior work. Restart the multiplier on a miss. Pay for hits on both sides or at least 60% coverage. |
+| Night | A missed leg, drift reaching 1, failed lift or timeout ended the show. | 16 legs and 4 lifts. Regroup at a missed light. Score a late or missing lift as zero. Use Split after 90 unanswered frames at a turn so a later show cannot stall. |
+
+- `sets.js` uses the existing short programmes. Give each required section equal weight. Apply the existing quality function to its own parts. A miss contributes zero to the mean and its relevant parts. Round the final percentage once. Night reports timing over lifts and both movement parts over legs. Keep practice grades, show grades and earned work separate. Keep the better show grade on the result card. A miss replaces the score instruction for 90 ticks. A last miss also reaches the receipt.
+- Wait for the opening ring on every show, with a separate press after Street's Run. Remove Moon's automatic first-show example. Wait at contacted marks through two sections of the first show per part. A long press alone cannot finish a flick. A held tap must release before another Street or Towns press. Show “The show does not wait after this.” during section two. A completed zero counts as a first show. Leaving before completion keeps the guidance. Previous paid shows count. The helper economy continues during waits. The show clock does not.
+- Keep the two movable lamps' horizontal reach and use the whole picture height. At an overlap with Run, dragging from the lamp moves it. A stationary tap activates Run. Keep Pause above the picture. Make the canvas receive hits and let the cue overlay pass them through.
+- Resume current shows from their checkpoint, including the opening offer and Moon's earlier sections. Keep `fox:run:v1`. Preserve the old one-time settlement for interrupted older programmes. Keep the 8,000-character house budget. An active hand uses the existing separate recording budget. Simulate pagehide before reading a saved hand in the page driver.
+- Keep the original price and pay formulas. Make the delayed Street week player retry after missed crossings, since partial pay no longer identifies a clean show. Compare early milestones in both directions against 0.36.1. The previous absolute floors failed at Strong Bow 5:30 versus 5:36 and desktop and touch School 23:54 and 23:38 versus 24:00. The new checks require Strong Bow within 3% and all four hands' Bow, Tour and School within 4% of the preceding build under comparable inputs. The guided clumsy check allows acceleration from 411 minutes while still requiring a slower finish than stock. Its old 1.25× floor was 413.125 minutes. Keep the returning-house check unchanged.
+- The requested header source has moved. `_headers` is byte-identical to `archive/experiments/intern/_headers`. The predecessor's notes are under `archive/experiments/intern-shadow/`. The full plan is `../../../fox/PLAN.md` in this workspace.
+
+### Browser driver
+
+Use `?labRunSource=agent`. Each animation frame publishes `window.__foxCue = {part, mode, x, y, want}`. Without the flag the page never creates it. Part is the lowercase slug. Mode is `lesson`, `practice`, `show` or `trick`. Coordinates are CSS pixels from the viewport origin, including the picture offset. Read them afresh each frame. The lesson hand or the live ring supplies both drawing coordinates and the probe. No input is requested during a demonstration, the carry-over guard, menus or Pause.
+
+| want | Pointer |
+| --- | --- |
+| press | Put one finger down at the ring. |
+| hold, drag | Keep that contact and follow the coordinates. |
+| lift | Release. |
+| tap | Press and release at the mark. In Street placement the target is Run. Drag a lamp before Run to change the gaps. |
+| flick-up, flick-down, flick-left, flick-right | Start at the mark, move in the named direction and release. |
+| none | No new gesture. Release any remaining contact. |
+
+### Node evidence
+
+Node 26.12.0 passed `check.mjs` (26 rule checks plus contracts, page, sound and career), `bots.mjs` (including both 120-minute walks) and the eight standalone job checks. I reran the affected tests separately after the final Bird, Call, pointer and layout changes. Following the painted ring scored 87–100 in 54 simulated shows. The Street retry lost all 12 crossings, skipped the first-show warning and preserved the previous best. Pause followed by Leave gave no result. The CSS bounds check passed at all six sizes. No browser or live recording service was available in this sandbox.
+
+At seed 12 with the first programme, the one-miss player skipped only section one. The unattended player made opening contact and released. Times include the final animation. The first-show test also withholds each required input for two seconds and asserts the clock is frozen. Later shows run continuously.
+
+| Part | First missed | No more touches, seconds | Guided marks |
+| --- | ---: | ---: | ---: |
+| Moon | 94 | 80.7 | 100 |
+| Bird | 82 | 53.7 | 95 |
+| Bite | 86 | 56.0 | 99 |
+| Lamp | 82 | 52.9 | 98 |
+| Call | 94 | 107.5 | 91 |
+| Street | 90 | 63.8 | 100 |
+| Answer | 93 | 56.8 | 100 |
+| Towns | 88 | 55.8 | 100 |
+| Night | 90 | 64.5 | 95 |
+
+Street held at the opening lamp for ten seconds after Run. A late press lost the first crossing and the second scored. A second test at seed 42, square 40 found a missing launch could turn one missed Bird flight into four. The regression now requires seven hits and no free burst. A sweep of seeds 12, 173 and 42 covered kitchen 1, loft 10 and square 40 with careful, first-miss, idle and held input. The first-miss grades ranged from 81 to 94.
+
+The page harness used synthetic pointer events at 320×568, 390×844, 414×725, 414×774, 1222×883 and 1280×720. It followed the mark for 54 shows, checked the warning and compared the probe against the canvas translation. It also sampled Night's lesson, Moon practice and Moon trick. It has no browser layout engine. Real hit testing, rendered art, motion, sound, touch feel and human comprehension remain unverified.
+
+| Hand | Lessons, practice, production and tricks passed | Posted shows passed |
+| --- | ---: | ---: |
+| Careful | 36/36 | 9/9 |
+| Still | 0/36 | 0/9 |
+| Repeated gesture | 0/36 | 0/9 |
+| Primary each second | 0/36 | 0/9 |
+
+### Pace
+
+Active minutes through Answer. The comparison uses the 0.36.1 baseline, whose economy matches 0.36.0 below. The default left column of `pace.mjs` is older. All eleven policies kept their Bow, Tour, School and ending day. The largest ending shift was newcomer, 10 minutes earlier (2.62%). Clumsy kept 7.5 / 16.5 / 22.5 and day 14.
+
+| Policy | 0.36.1 | 0.37.0 |
+| --- | ---: | ---: |
+| Stock | 330.5 | 332 |
+| Active | 363.5 | 360.5 |
+| Teacher | 360.5 | 360.5 |
+| Buyer | 370.5 | 374 |
+| Early | 363.5 | 360.5 |
+| Late | 333.5 | 330.5 |
+| Grinder | 348.5 | 348.5 |
+| Newcomer | 381.5 | 371.5 |
+| Strong | 348 | 339.5 |
+| Expert | 321.5 | 321.5 |
+| Clumsy | 411 | 408 |
+| Idle | unreached | unreached |
+
+The page Critic is a separate, timing-sensitive shopper. With an immediate first press it took one Bow and reached Tour at 11:59 and School at 15:18. In a 0.36.1 replay it took extra Bows at 8:55 and 11:51. The prior Tour was 22:01. A control that moves only the first input back 300 ticks to the old demonstration's end reached Tour at 21:59 and School at 25:20. The first-contact time changes this shopper's route. The specific purchase threshold responsible remains unresolved. `criticRun()` uses the immediate route. `houseBudget()` also measures the matched first contact. The game never inserts that delay.
+
+### Files
+
+| File | Change |
+| --- | --- |
+| `sim.js` | Identify 0.37.0. Restore 0.36.x companies without repricing. |
+| `sets.js` | Share cue coordinates, freeze contacts, count sections, average grades and end only at the announced boundary. |
+| `main.js` | Start and resume shows, draw and publish marks, announce misses, retire early settlement, keep show bests and record attempts. |
+| `coach.js` | Expose the lesson hand's current gesture. |
+| `style.css` | Keep Pause outside the picture and route picture hits to the canvas. |
+| `text.js` | Opening, warning, missed sections, transitions and result copy. |
+| `_headers` | Mirror the archived Intern file. |
+| `jobs/*/rules.js` | Nine individual decisions in the audit above. |
+| `jobs/answer/players.js` | Take the new start contact before sweeping. |
+| `jobs/bird/players.js` | Respect a frozen lift cue. |
+| `jobs/bite/hands.js` | Recover at the next drop. |
+| `check.mjs` | Include the new rule and pointer tests. |
+| `show-check.mjs` | One miss, unattended length, wrong contacts, long holds, later gates, repeated crossings and the Street record case. |
+| `pointer-check.mjs` | Compare the probe to the painted point. Exercise the four modes, six sizes, retry, best and leaving. |
+| `shots.mjs` | At 414×774 check every integer CSS pixel by hit testing. Repeat after Run. Read back the moved lamp and empty input path from the reload checkpoint. |
+| `bots.mjs` | Add public programmes alongside full production tests. Compare the clumsy schedule with the prior build. |
+| `week-hands.mjs` | Identify a delayed Street crossing by misses. |
+| `newcomer.mjs` | Pick the rod back up during a moving passage. Keep the immediate and matched first presses separate. |
+| `house-budget.mjs` | Compare three early milestones and use the old first-contact time for the Critic control. |
+| `page-bot.mjs` | Resume from pagehide and exercise moving regrips and the Towns opening. |
+| `jobs/{bird,bite,lamp,call,street,answer,towns,night}/check.mjs` | Check the updated individual rules, input and standalone demos. |
+| `round-check.mjs` | Test automatic completion and interrupted play. |
+| `comfort-check.mjs` | Follow the full show and check pay. |
+| `frame-check.mjs` | Identify an old interrupted fixture explicitly. |
+| `layout-check.mjs` | The 0.6.0 arithmetic expected a horizontal `#rail` rule absent in 0.36.1. Preserve those checks for the old stylesheet. Exercise the current chooser, Pause and nine picture bounds at six sizes. Include the standalone check in the main suite. |
+| `host-check.mjs` | Check host transitions against the new show lifecycle. |
+| `owner35-check.mjs` | Keep the tap guard and require Street to remain playable. |
+| `schedule.mjs` | Observe the opening and warning as one lesson. Reject a live Bank button. |
+| `teaching-check.mjs` | Expect the next Call in place of a bet. |
+| `labels.json` | Add observed first-run labels. |
+| `version-check.mjs` | Exercise current interrupted shows, previous releases and separate house and hand budgets. |
+| `career-check.mjs`, `cold-check.mjs`, `light-check.mjs`, `navigation-check.mjs`, `thread-check.mjs` | Expect the current build in existing fixtures and screens. |
+| `NOTES.md` | Preserve evidence, decisions, browser procedure and limitations. |
+
+### Coordinator commands for 0.37.0
+
+Run with Node 26.12.0 from the games root. The main check includes `pace.mjs --check`. Only the coordinator runs lane and phone checks.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+for f in experiments/fox/jobs/*/check.mjs; do node "$f" || exit 1; done
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In a second terminal at the same root, use fresh output directories.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox370-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox370-firefox-pointers --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox370-layout
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox370-perf --perf
+```
+
+Run the coordinator's browser player against `http://127.0.0.1:4173/fox/?labRunSource=agent`. Play Street on a phone and with a mouse. Read the warning, listen to the sound cues, and check the next crossing remains reachable. Check whether the second-to-third crossing transition is clear. Stop the server and remove test outputs after inspection.
+
+## 0.36.1
 
 ## Screen polish · 2026-12-14
 

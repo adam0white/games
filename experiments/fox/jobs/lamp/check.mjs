@@ -112,7 +112,10 @@ console.log('PASS keyboard steps, skipped pictures, far lamp, blind sweep, memor
     stake = s.view().work;
   assert.ok(stake > 0 && !s.result().banked);
   s.pause();
-  for (let k = 0; k < 300; k++) s.step({});
+  const following=restored(before);
+  following.step(exact(following));
+  for(let k=0;k<300;k++)following.step({});
+  assert.ok(following.view().tickCount>s.view().tickCount && !following.done());
   assert.ok(s.view().bank);
   s.step({ key: 'bank' });
   const r = s.result();
@@ -127,9 +130,9 @@ console.log('PASS keyboard steps, skipped pictures, far lamp, blind sweep, memor
     if (g.i === 3 && g.t >= g.p.beat - 8) input.y = 0.565;
     return input;
   });
-  assert.equal(failed.tip, 'muddle');
-  assert.ok(lost.view().light.gap < 0 && !failed.banked && !failed.work && !failed.passed);
-  assert.equal(failed.creditedSeconds, 0);
+  assert.equal(lost.view().sections[3].miss,'overlap');
+  assert.ok(failed.passed && failed.hits===failed.attempts-1 && failed.banked>stake);
+  assert.ok(failed.creditedSeconds>0 && failed.creditedSeconds<failed.seconds);
   assert.deepEqual(restored(saved(lost)).result(), failed);
   const first = create({ mode: 'production' });
   first.step(exact(first));
@@ -137,7 +140,7 @@ console.log('PASS keyboard steps, skipped pictures, far lamp, blind sweep, memor
   const switcher = play((sim) => (sim.view().i % 2 ? bots.safe : bots.careful)(sim), 'production');
   assert.ok(switcher.passed && switcher.crossings === 15);
   console.log(
-    'PASS bank once, reload, continue and lose everything on physical overlap. Mixed route',
+    'PASS bank once, reload, continue and lose one picture on physical overlap. Mixed route',
     switcher.banked
   );
 }

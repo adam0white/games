@@ -1,3 +1,5 @@
+import {init} from '../../cast/light3d.js';
+await init();
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkJob } from '../../contract.mjs';
@@ -123,7 +125,7 @@ for (const n of [1, 10, 40]) {
     const neglect = play(player(1, 1, 1, 'neglect'), 'production', n, air);
     assert.ok(full.passed && split.passed && full.banked > split.banked && split.banked > 0);
     assert.ok(full.seconds >= 120 && full.seconds <= 300);
-    assert.ok(!neglect.passed && neglect.forfeit > 0 && !neglect.banked && !neglect.work);
+    assert.ok(neglect.banked>0 && neglect.banked<full.banked && neglect.attempts===full.attempts);
     if (!air.moon)
       console.log(
         'PASS turn set',
@@ -132,7 +134,7 @@ for (const n of [1, 10, 40]) {
         's · correct / split / lost',
         full.work,
         split.work,
-        neglect.forfeit
+        neglect.banked
       );
   }
 }
@@ -146,8 +148,9 @@ for (const n of [1, 10, 40]) {
   const c = save(s);
   assert.equal(g.i, 4);
   assert.equal(g.turn, 1);
-  for (let k = 0; k < 900; k++) s.step();
-  assert.deepEqual(save(s), c);
+  const idle=reload(c);
+  for (let k=0;k<900;k++)idle.step();
+  assert.ok(idle.view().i>g.i);
   const bank = reload(c);
   bank.step({ key: 'bank' });
   const r = bank.result();
@@ -172,12 +175,12 @@ for (const n of [1, 10, 40]) {
     const v = s.view();
     return v.phase === 'lead' ? { ...(v.t < 60 ? { x: 0, y: 0 } : v.target), down: true } : bots.careful(s);
   });
-  assert.ok(!failed.passed && failed.forfeit > 0 && !failed.banked);
+  assert.ok(failed.hits<failed.attempts && failed.banked>0);
   keep(split);
   const abandon = finish(s, (v) => (v.view().phase === 'ready' ? bots.careful(v) : {}));
-  assert.equal(abandon.banked, 0);
-  assert.equal(abandon.work, 0);
-  assert.equal(abandon.creditedSeconds, 0);
+  assert.equal(abandon.banked,r.banked);
+  assert.equal(abandon.work,r.work);
+  assert.ok(abandon.creditedSeconds>0 && abandon.creditedSeconds<abandon.seconds);
 }
 {
   // A perfect last flash cannot repair an omitted required picture.
@@ -195,7 +198,7 @@ for (const n of [1, 10, 40]) {
   assert.ok(!memorized.result().passed);
 }
 console.log(
-  'PASS early bank, frozen corner, single correction, split cannot pay for a broken fox, omitted light and stale inputs'
+  'PASS early bank, automatic split, single correction, retained points, omitted light and stale inputs'
 );
 
 for (const mode of ['learn', 'take', 'production', 'trick']) {

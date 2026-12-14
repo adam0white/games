@@ -1,3 +1,5 @@
+import {init} from '../../cast/light3d.js';
+await init();
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkJob } from '../../contract.mjs';
@@ -266,14 +268,15 @@ for (const mode of ['take', 'production']) {
   for (const id of [0, 1, 2, 3])
     for (const interval of [2, 30, 60, 120, 185, 205]) {
       const s = create({ mode });
-      let rest = 0;
+      if(mode==='production')s.step(bots.careful(s));
+      let rest = 0, longest=0;
       const r = run(s, (s) => {
         const g = s.view(),
           t = g.tickCount % interval;
-        if (g.phase === 'reply') rest++;
+        if (g.phase === 'reply') longest=Math.max(longest,++rest); else rest=0;
         return { x: seat(id).x, y: t === 0 ? 0.12 : 0.93, down: t === 0 };
       });
-      assert.ok(!r.passed && rest < 480);
+      assert.ok(!r.passed && longest < 480);
     }
 }
 console.log(
@@ -289,8 +292,8 @@ for (const n of [1, 10, 40]) {
   const careful = play(bots.expert, 'production', n);
   const safe = play(bots.safe, 'production', n);
   const fast = play(bots.fast, 'production', n);
-  assert.ok(careful.banked > safe.banked && safe.banked > 0 && !fast.banked);
-  assert.ok(fast.hits > 1 && fast.tip === 'clash' && !fast.creditedSeconds);
+  assert.ok(careful.banked > safe.banked && safe.banked > 0 && fast.banked < careful.banked);
+  assert.ok(fast.hits>1 && fast.hits<fast.attempts && fast.creditedSeconds>0 && fast.creditedSeconds<fast.seconds);
   console.log(
     'PASS set',
     n,
@@ -307,7 +310,10 @@ for (const n of [1, 10, 40]) {
     g = s.view();
   run(s, bots.safe, (v) => v.i === 8);
   const held = { x: g.f.x, y: g.f.y, down: true };
-  for (let i = 0; i < 900; i++) s.step(held);
+  run(s,()=>held,g=>g.bank);
+  const next=resume(s);
+  for(let i=0;i<900;i++)next.step(held);
+  assert.ok(next.view().i>8 && !next.done());
   assert.ok(g.bank && g.i === 8 && g.work > 0);
   samples.push(copy(g));
   const bank = resume(s);
@@ -321,16 +327,15 @@ for (const n of [1, 10, 40]) {
   s.step(held);
   s.step({});
   assert.ok(!g.bank);
+  run(s,bots.fast,g=>g.sections.some(row=>row.miss==='clash'));
+  samples.push(copy(g));
   run(s, bots.fast);
-  assert.equal(g.lost, 'clash');
-  assert.equal(g.t, g.collision.tick);
-  assert.ok(
-    g.waves.filter((w) => w.sections.some((v) => v.id === g.clash && v.at <= g.t && g.t < v.end)).length >= 2
-  );
-  assert.ok(!g.work && !s.result().banked && !s.result().creditedSeconds && !s.result().take);
+  assert.ok(g.sections.some(row=>row.miss==='clash' && row.score===0));
+  assert.equal(g.sections.length,g.count);
+  assert.ok(g.work>=work && s.result().banked>=work && s.result().creditedSeconds>0);
   samples.push(copy(g));
 }
-console.log('PASS hold across last sweep, bank on reload, loss of entire unbanked crowd');
+console.log('PASS hold across last sweep, bank on reload, only colliding waves missed');
 console.log(
   'Modelled first/final hit chance for 250 ms spread',
   [56, 44].map((d) => hitChance((d * 2000) / 60, 250))

@@ -374,11 +374,11 @@ test('C Street NEXT before 6 sparks',async()=>{
   p.press('library');
   assert.match(tree(p.get,'archive')[0].label,/Street.*sparks.*show.*record.*×/i);
 });
-test('D unguarded Street input reproduces a 2.45 second empty show',()=>{
+test('D Run waits for a new lamp press beyond the former 2.45 second end',()=>{
   const sim=street.create({mode:'production',seed:22,set:street.sets(22,8,'loft')});
   sim.step({...street.primary(sim.view()),down:true});
   for(let i=0;i<180 && !sim.done();i++)sim.step({down:false});
-  assert.ok(sim.done() && sim.result().seconds<2.5 && !sim.result().banked);
+  assert.ok(!sim.done() && sim.view().phase==='ready' && !sim.view().tickCount);
 });
 for(const job of ['street','lamp','bite','call'])test('D '+job+' stray pointer',async()=>{
   const p=await load(save());p.click(job);through(p);p.click('perform');through(p);
@@ -390,8 +390,8 @@ for(const job of ['street','lamp','bite','call'])test('D '+job+' stray pointer',
   if(job==='street'){
     const samples=p.state().run.company.jobs[5].scores;
     tap(p.get('stage'));p.frames(240);
-    assert.equal(p.state().run.screen,'house');
-    assert.equal(p.get('sale').textContent,'Show not started');
+    assert.equal(p.state().run.screen,'play');
+    assert.equal(p.state().scene.moves.length,0);
     assert.deepEqual(p.state().run.company.jobs[5].scores,samples);
     assert.ok(!p.state().result);
   }

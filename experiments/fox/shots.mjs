@@ -5,8 +5,8 @@ import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-const perf=process.argv.includes('--perf');
-let [base,out,file]=process.argv.slice(2).filter(arg=>arg!=='--perf');
+const perf=process.argv.includes('--perf'), pointers=process.argv.includes('--pointers');
+let [base,out,file]=process.argv.slice(2).filter(arg=>arg!=='--perf' && arg!=='--pointers');
 if(!out||!process.env.PLAYWRIGHT)throw Error('Pass URL and output directory, optionally a save. Set PLAYWRIGHT to the module or package path.');
 if(statSync(out,{throwIfNoEntry:false})?.isFile())[out,file]=[file,out];
 const path=resolve(process.env.PLAYWRIGHT);
@@ -314,7 +314,57 @@ try{
     url.pathname='/experiments/fox/';await page.goto(url.href);
   }
   await page.waitForSelector('#begin:visible');
-  if(perf){
+  if(pointers){
+    await page.setViewportSize({width:414,height:774});
+    const data=structuredClone(saves['night-unlocked'].save);
+    data.run.roles[9]={...data.run.roles[9],n:0,best:{production:0,trick:0,take:0},library:{},trained:true};
+    const inspect=async name=>{
+      const count=await page.evaluate(()=>{
+        const canvas=document.querySelector('#stage[data-scene=play][data-mode=production] canvas');
+        const r=canvas.getBoundingClientRect();
+        if(r.width<300 || r.height<240 || r.top<0 || r.bottom>innerHeight+.01)throw Error('Picture bounds '+JSON.stringify(r));
+        let points=0;
+        for(let y=Math.ceil(r.top);y<r.bottom;y++)for(let x=Math.ceil(r.left);x<r.right;x++){
+          const el=document.elementFromPoint(x,y);
+          if(el!==canvas)throw Error('Picture blocked at '+x+','+y+' by '+(el?.id||el?.nodeName));
+          points++;
+        }
+        return points;
+      });
+      report.push({name,points:count,flags:[]});
+      console.log('PASS',name,count,'CSS pixels');
+    };
+    for(const [i,id] of ['moon','bird','bite','lamp','call','street','answer','towns','night'].entries()){
+      await open({[key]:JSON.stringify({...data,at:Date.now()})});
+      const tab=i?'parts':'stage';
+      if(await page.locator('#house').getAttribute('data-page')!==tab)
+        await press('[data-action="page-'+tab+'"]');
+      if(i){
+        await tap('#partTitle');
+        await press('[data-action="part-'+(i+1)+'"]');
+      }
+      await press('#playNext[data-job="'+(i+1)+'"]');
+      await page.waitForFunction(id=>window.__foxCue?.part===id && __foxCue.mode==='show' && __foxCue.want!=='none',id,{timeout:6000});
+      await inspect(id);
+      if(id==='street'){
+        const x=414*.367,y=774*.48;
+        await page.mouse.move(x,y);await page.mouse.down();
+        await page.mouse.move(x+24,y,{steps:6});await page.mouse.up();
+        const run=await page.evaluate(()=>window.__foxCue);
+        if(run.want!=='tap')throw Error('Missing Run');
+        await page.touchscreen.tap(run.x,run.y);
+        await page.waitForFunction(x=>__foxCue.want==='tap' && Math.abs(__foxCue.x-x)>10,run.x,{timeout:3000});
+        await inspect('street after Run');
+        // The pagehide checkpoint is independent of the pointer probe.
+        await page.reload();
+        const raw=await page.evaluate(key=>localStorage.getItem(key),key);
+        const scene=library().load(JSON.parse(raw))?.scene;
+        if(!scene?.placed || scene.lamps?.[1]<=400 || scene.moves?.length!==0)
+          throw Error('Street missed the drag or moved before the opening press');
+        console.log('PASS Street lamp moved at 48% height and Run is still waiting');
+      }
+    }
+  }else if(perf){
     console.log('Desktop headless Chromium, 414×725 DPR 2.5. Comparison only. No phone measurements.');
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
     const load=await page.evaluate(()=>{

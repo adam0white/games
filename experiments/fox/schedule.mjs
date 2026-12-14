@@ -146,10 +146,15 @@ export function schedule(){
     }
     on(result && text('go')===W.frame.watch || d.scene==='replay','watch the copy','copy');
     on(house && page.buttons.includes('playNext'),'theatre','part');
-    on(show && text('line')===W.ride,'ring show');
+    on(show && text('actionCue')===W.coachWords.startHold,'ring show');
     on(result && d.mode==='production' && text('payout'),'live pay');
     on(show && labels.includes(W.gusts),'gust meter','gust');
-    on(show && text('bank'),'stop choice','stop');
+    if(show)assert.ok(get('bank').hidden);
+    // The warning completes the same two-ring lesson.
+    if(show && text('beatStory')===W.coachWords.noWait){
+      assert.ok(seen.has('ring show'));
+      seen.add('last guided ring');
+    }
     on(house && page.buttons.includes('curtain') && d.played==='1','first bow','bow','applause');
     on(playing && d.job==='bird','bird flight','bird','peck');
     on(playing && d.mode==='trick','trick','trick','star');
@@ -207,7 +212,7 @@ export function schedule(){
       assert.ok(r.lessons.length || r.targets.size>1,'only one unchanged target at minute '+r.minute);
     }
     assert.ok(met.has('Listener Kitten Boots'),'the first named listener never appeared');
-    for(const id of ['Nan’s hand','scored echoes','wind','hand graph','first prop','prop choice','watch the copy','theatre','ring show','live pay','gust meter','stop choice','first bow','bird flight'])assert.ok(seen.has(id),id);
+    for(const id of ['Nan’s hand','scored echoes','wind','hand graph','first prop','prop choice','watch the copy','theatre','ring show','live pay','gust meter','last guided ring','first bow','bird flight'])assert.ok(seen.has(id),id);
   }
   return {observe,verify,shop};
 }
