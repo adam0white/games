@@ -27,7 +27,10 @@ await test('One button advances Auto through four intervals',async()=>{
     assert.equal(autoSeconds(p.state().run.company),t);
     if(i<3){
       assert.match(rows[0].children[0].children[1].children.map(x=>x.textContent).join(''),new RegExp(t+' s → '+t/2+' s'));
-      const b=rows[0].children[1];assert.match(b.textContent,/Buy.*\d/);b.click();
+      const b=rows[0].children[1];
+      assert.equal(b.textContent,'3 stars');
+      assert.equal(b.getAttribute('aria-label'),'Buy Auto speed · 3 stars');
+      b.click();
     }
   }
 });

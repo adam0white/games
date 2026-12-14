@@ -7,6 +7,20 @@ import {wind,windowAt} from './jobs/moon/lesson.js';
 import {create} from './jobs/moon/rules.js';
 
 export const oldSave=()=>JSON.parse(gunzipSync(readFileSync(new URL('page-040.json.gz',import.meta.url))));
+// Match the surviving evidence in the 0.34.0 and mid23 checkpoints:
+// a kept telling and a best per played part, zero counted shows, no flags.
+export function beforeGuidance(save){
+  const file=structuredClone(save),h=file.run;
+  h.company.version='0.34.0';
+  h.shows=0;
+  delete h.moonShows;
+  for(const book of [h,...Object.values(h.roles)]){
+    for(const k of ['guidedPlay','guidedShow','readings','lastShow','samples'])delete book[k];
+    delete book.best.show;
+  }
+  for(const j of h.company.jobs){delete j.showBest;delete j.lastEncore;}
+  return file;
+}
 export async function freshHouse(onResult=()=>{},prefs=new Map()) {
   // Make the checkpoint by playing the opening. No unlocks or direct grants.
   const p=await page(414,725,prefs);

@@ -1,3 +1,84 @@
+# The Fox Ate the Moon · 0.39.1
+
+## 2026-12-14 · Repairs from the 414 × 774 review
+
+GPT-6 made the edits. Two read-only reviews checked save history and layout. The coordinator verifies geometry and handles release. Adam judges play. No human play of this revision was observed here.
+
+### Decisions and screen audit
+
+| Screen | Finding and decision |
+| --- | --- |
+| Top bar | Keep the six cell positions fixed. Align each icon, amount and unit at the left with 4 px gaps. The unit follows the changing amount. Reduce icon and number size on the narrowest phones. |
+| Curtain | Use natural row heights with an 8 px gap inside each rung. Keep unused space below the last rung. Show the hold hint on the first eligible visit for 210 active frames, the existing 3.5 s notice interval. Save that visit immediately. Respect a previous hint or a successful hold. |
+| Stage and Parts | A paid SHOW always quotes pay and score, even before the third show. Infer prior work per part. Use an old best or kept telling when the old book lacks separate guidance and practice records. Explicit show history includes completed sets, show scores, attempts and show recordings. Moon owns the root book. The company count can identify Moon only when it is the sole completed part. Preserve a genuine first show after a known practice. A lesson alone consumes neither guide. Do not award a show record, star or payment during migration. |
+| Stars | Put the first star or Tour goal under the name. Put the medals beside the name. Leave Play as the single action in that row. Keep ordinary prices together and the Buy verb in the accessible name. Give each lasting upgrade its own name, next level and star cost. Use a check at the cap. Allow whole tiles to flow to another row when necessary. Remove the incomplete heading detail and pill styling on Bought. |
+| Kept tellings | Use one compact row per telling, newest first. Mark the helper’s example. Draw a 72 × 16 trace only for a valid saved hand sample on the common 0–1000 scale. Omit missing traces. Replay paths have different units and may only hold discrete events. No axes or blank chart. |
+| Book | Remove pill styling from guest names. Keep the separate hold instructions available for reference. |
+| Practice and show HUD | Keep each quantity together. Stack the counts through 414 px to avoid splitting them beside the controls. |
+| Settings, Manager, result, lesson and part picker | Found no further instances of separated units, stretched rows or button styling on labels by inspection. Added geometry checks to the existing captures. Browser verification remains open. |
+
+### Evidence
+
+Both original files in `../mid23/saves/` reproduced the repeated guide in the Node page harness. In `answer-unlocked.json` (0.23.0) and `live034-auto.json` (compact 0.34.0), the company and both part counters were zero. Moon and Street retained bests of 93 and 98 and a telling each. The files cannot establish an exact past show count. After loading, saving and reloading each one, all four shows and all four practices earned echoes. The show quotes used scores 78 and 98. A separate host regression caught practice history converting a paused first show into a paid one on reload. The corrected migration preserves the guided result and the paid retry.
+
+| Bot | Careful | Still | Repeat gesture | Primary each second |
+| --- | --- | --- | --- | --- |
+| Wins across nine parts and five modes | 45/45 | 0/45 | 0/45 | 0/45 |
+| Expected result | PASS | PASS | PASS | PASS |
+
+Node passed the 26 rule checks, contracts, page, sound and career regressions, both 120-minute disclosure walks, the full bot suite, lesson matrix, individual job checks and bots, and Bite demo. The label audit covered 79,339 simulated frames. A separate owner39 rerun passed after adding the two practice-history cases. All top-level JS and MJS files passed syntax checks. The header file matches the archived Intern header byte for byte. The Node timing probes completed. No interval in the cadence probe exceeded twice its screen median. Individual CPU calls still had outliers.
+
+The Node harness uses substitutes for DOM and audio. The visual findings above are inferences from code. The coordinator still needs to run the browser assertions and inspect motion, sound and input. No browser, TCP server, shared phone suite, repository-wide check, commit or deployment ran here.
+
+### File record
+
+| File | Change |
+| --- | --- |
+| main.js | Recover guidance, quote paid shows, expire the first hold hint and resume 0.39.0 sessions. |
+| sim.js | Mark 0.39.1 and accept the immediately preceding rules version. |
+| style.css | Group counts, pack rows, simplify status labels and size prices, tiles and traces. |
+| frame.js | Render Stars detail and kept rows with the shared controls. |
+| index.html | Remove the comparison chart and legend. |
+| text.js | Define the first-star detail and two-line upgrade labels. |
+| labels.json | Refresh the recorded first-run labels. |
+| fixtures.mjs | Reproduce the surviving 0.34.0 history without importing a player save. |
+| owner39-check.mjs | Cover migration, first practice, first show, notice persistence, kept rows and Stars. |
+| owner38-check.mjs | Assert exact price text and accessible buy label. |
+| legibility-check.mjs | Check status contrast against the sheet. |
+| shots.mjs | Measure gaps, line counts, text bounds, notice lifetime, compact rows, traces and control appearance. Exercise the two old parts with a generated save and any matching supplied save. |
+| check.mjs, career-check.mjs, cold-check.mjs, host-check.mjs, light-check.mjs, navigation-check.mjs, thread-check.mjs | Pin the expected release number in each check. |
+| bots.mjs, newcomer.mjs | Label the current results 0.39.1. |
+| NOTES.md | Record decisions, evidence, commands and the remaining play check. |
+
+### Coordinator commands for 0.39.1
+
+From the games workspace root, use the pinned Node. The browser runner accepts one optional save per invocation. Run the shared phone check on the baseline and the revision.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-bench.mjs --cadence
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+Use a second terminal from the same root for the browser runs.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-live ../mid23/saves/live034-auto.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-mid ../mid23/saves/answer-unlocked.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-perf --perf
+```
+
+Inspect the 414 × 774 carried Stage and Street captures, the two-telling fixture, Stars, and Curtain before and after reopening. Stop the server and remove generated captures after checking them. The next play check is whether a returning player can identify the paid show and the helper’s example without opening Book.
+
 # The Fox Ate the Moon · 0.39.0
 
 ## A second reason to play a part

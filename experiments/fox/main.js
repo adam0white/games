@@ -183,7 +183,7 @@ const hidePaper=paper.hide, paperFrame=paper.animate;
 const light = screenLight();
 let previewHelp=false;
 let room='', plan, activeBill, chosenPupil, gapPaid=0;
-let tray=false, saleUntil=0, coin;
+let tray=false, saleUntil=0, holdHintUntil=0, coin;
 let choice, checkedGhost, bitCount=0, lessonResult;
 let returning = 0, bit, bitClock=0, seal, bannerAge=0, guideAge=0, retelling;
 const notices=[];
@@ -530,6 +530,7 @@ function recover(raw) {
         !['take', 'production', 'trick'].every((k) => Number.isFinite(book.best[k]))
       )
         throw Error();
+      restoreGuidance(a,book,state.jobs[n-1]);
       // Older versions kept separate records for rings and the recording.
       book.best.take=Math.max(book.best.take,Number.isFinite(book.best.rings)?book.best.rings:0,
         ...state.jobs[n-1].takes.map(t=>Math.round(100*scriptQuality(n,t))));
@@ -578,7 +579,7 @@ function recover(raw) {
       if (result.take && a.job === 1) moon.unpack(result.take);
     }
     // An old paid card keeps its original total. Never reprice a receipt.
-    if(![version,'0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
+    if(![version,'0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
     migrate(a,state,raw.scene);
     restoreQueue(a,m=>m.kind==='story'?Object.hasOwn(W.chapters,m.id):
       m.kind==='moment'?Object.hasOwn(F.moments,m.id):
@@ -592,7 +593,7 @@ function recover(raw) {
     }
     // Close the interrupted set in the old economy before calculating
     // earnings since departure. Reloading the house can never pay it twice.
-    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.38.0','0.37.1','0.37.0'].includes(a.company.version);
+    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
     if (resumeShow) {
       sim=runSet(a.job,sim,firstShow(role(a.job,a)));
       contract=a.showOffer;
@@ -1745,8 +1746,9 @@ function displayHouse(v=view(s,false),tickOnly=false){
     const b=$(id);
     ui.write(b,'hidden',lesson);ui.write(b,'disabled',lesson);
     if(show&&quote)offered={job:n,amount:Math.ceil(quote.bonus),usual:quote.work.usual??62};
-    const line=b.disabled?F.learning:show?firstShow(role(n))?W.guided:ui.disclosure(h,'show').numbers?
-      F.estimate(ui.number(offered.amount),offered.usual):W.soloShow:role(n).readings?.take?'':F.short(F.helper(n-1));
+    const line=b.disabled?F.learning:show?
+      firstShow(role(n))?W.guided:F.estimate(ui.number(offered.amount),offered.usual):
+      firstPractice(role(n))?F.short(F.helper(n-1)):'';
     plain(id,show?F.show:lesson?F.lessonButton:F.practice);
     ui.data(b,'detail',line);
     ui.data(b,'job',String(n));
@@ -1867,6 +1869,7 @@ function openDrawer(id,entry,refresh=false){
   $('house').dataset.room=id;
   show('ladder',id==='curtain');show('starShop',id==='stars');show('archive',id==='library');
   plain('drawerName',F.names[id]);
+  holdHintUntil=0;
   ui.notice($('drawerNotice'),'');
   plain('close',F.close);$('close').setAttribute('aria-label',W.close);
   $('close').classList.toggle('primary',id==='library');
@@ -1875,13 +1878,12 @@ function openDrawer(id,entry,refresh=false){
     selected=entry||Object.keys(ladder).find(k=>ladder[k].worth)||'encore';
     drawLadder(v);
     if(!h.heldReset && !h.holdHint && Object.values(ladder).some(r=>r.q)){
-      ui.notice($('drawerNotice'),F.firstHold);h.holdHint=true;
+      ui.notice($('drawerNotice'),F.firstHold);
+      holdHintUntil=ticks+210;
+      h.holdHint=true;
+      checkpoint();
     }
-  }else if(id==='stars')ui.stars($,v,h,role,startTrick,buyStar,n=>{
-    closeRoom(false);if(!atHouse())home();
-    setPage(n===1?'stage':'parts',n===1?0:n);
-    focusRow($('playNext'));
-  });
+  }else if(id==='stars')ui.stars($,v,h,role,startTrick,buyStar);
   else target=ui.library($,v,h,key=>scenes.start(key,true),entry,sampleWork);
   if(!drawer.open)drawer.showModal();
   syncSheets();
@@ -2488,6 +2490,21 @@ function moonAnswer(t){
   return W.answers[!t.caught?t.verdict:t.score>=85?'perfect':t.score>=60?'caught':'close'];
 }
 const concise=()=>s.kitchen && (h.kitchenClock??0)<15*3600;
+// Before separate guidance flags, a best or a kept telling can be the
+// only history left. Never turn that evidence into a paid score or a star.
+function restoreGuidance(run,book,j) {
+  const unmarked=!book.guidedPlay && !book.guidedShow && !book.readings?.take;
+  const prior=unmarked && (book.best.take>0 || book.best.rings>0 || j.best>0 || j.takes.length>0);
+  // Moon shares the root book. Its shows field counts the entire company.
+  const shows=j.job===1?run.moonShows??(run.company.completed===1?run.shows:0):book.shows;
+  if(prior || book.n>0 || shows>0 || book.readings?.production>0 || book.best.production>0 ||
+      j.showBest || book.lastShow || book.best.show!=null || book.samples?.length ||
+      j.takes.some(t=>t.source==='production'))book.guidedShow=true;
+  if(prior || book.readings?.take>0 || book.lastPractice || j.takes.some(t=>t.source==='take'))book.guidedPlay=true;
+}
+function firstPractice(book) {
+  return !book.guidedPlay && !book.readings?.take;
+}
 function firstShow(book) {
   return !book.guidedShow && !book.lastShow && book.best.show===undefined;
 }
@@ -3067,7 +3084,7 @@ function play(mode, again = false) {
   h.intro = 0;
   h.screen = 'play';
   h.played = Math.max(h.played,h.job);
-  const firstRun=(s.kitchen || book.trained) && !book.guidedPlay && mode==='take' && (!book.readings?.take || book.trained);
+  const firstRun=(s.kitchen || book.trained) && mode==='take' && firstPractice(book);
   sim = current().create({
     mode,
     exercise:h.job===2 && firstRun && !book.skipped,
@@ -4417,6 +4434,10 @@ function tick() {
   }
   if (glow && ++glow.age > 90) glow = null;
   ticks++;
+  if(holdHintUntil && ticks>=holdHintUntil){
+    if(room==='curtain')ui.notice($('drawerNotice'),'');
+    holdHintUntil=0;
+  }
   if(undo && ticks>=undo.until)expireUndo();
   if (ticks-savedAt>=120) show('saved',false);
   if (s.completed) {

@@ -17,9 +17,10 @@ const key='fox:run:v1',save=file?JSON.parse(readFileSync(file,'utf8')):{};
 const supplied=save[key]?Object.fromEntries(Object.entries(save).filter(([k])=>k.startsWith('fox:'))
   .map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])):{[key]:typeof save==='string'?save:JSON.stringify(save)};
 // Fixture generation uses the Node page harness. Keep its globals out of Playwright.
-const saves=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`
-  import {reviewSaves,oldSave,freshHouse} from './fixtures.mjs';
+const {oldParts,...saves}=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`
+  import {reviewSaves,oldSave,freshHouse,beforeGuidance} from './fixtures.mjs';
   const rows=await reviewSaves();
+  rows.oldParts=beforeGuidance(rows['answer-unlocked'].save);
   rows['first-helper']={save:(await freshHouse()).state()};
   rows['legacy']={save:oldSave()};
   console.log(JSON.stringify(rows));
@@ -115,10 +116,10 @@ try{
     throw Error('Unlocks did not settle');
   }
   let geometry;
-  async function capture(name,checkFrame=false){
+  async function capture(name,checkFrame=false,expected={}){
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForTimeout(205);
-    const data=await page.evaluate(()=>{
+    const data=await page.evaluate(expected=>{
       const $=s=>document.querySelector(s), flags=[];
       const scope=$('dialog[open]#scene')||$('dialog[open]')||$('#theatre');
       const seen=el=>el && !el.closest('style,script,noscript,template,head,[hidden]') &&
@@ -129,6 +130,90 @@ try{
         return [r.x,r.y,r.width,r.height];
       };
       const name=el=>el.id||el.dataset.action||(el.innerText||el.localName).trim().slice(0,35);
+      const rect=el=>el.getBoundingClientRect();
+      const visibleRows=parent=>[...parent.children].filter(seen);
+      function packed(parent){
+        const rows=visibleRows(parent);
+        for(let i=1;i<rows.length;i++){
+          const gap=rect(rows[i]).top-rect(rows[i-1]).bottom;
+          if(gap>16 || gap<-.5 || parent.matches('.rung') && Math.abs(gap-8)>.5)
+            flags.push(name(parent)+' row gap '+gap+' before '+name(rows[i]));
+        }
+        return rows;
+      }
+      const ink=el=>{
+        const range=document.createRange();range.selectNodeContents(el);
+        return [...range.getClientRects()].filter(r=>r.width>.1);
+      };
+      function singleLine(el){
+        const lines=ink(el),bounds=rect(el);
+        if(!lines.length || lines.some(r=>Math.abs(r.top-lines[0].top)>2 ||
+          r.left<bounds.left-1 || r.right>bounds.right+1))flags.push('wrapped or clipped '+name(el));
+      }
+      for(const el of scope.querySelectorAll('#archive,#choices,#rules,#rigs,#resultBody,#lessonChoices,#coach,#tricks,#wares,#pupils,#people')){
+        if(seen(el))packed(el);
+      }
+      for(const el of scope.querySelectorAll('.status,.guests span,#tricks .offer,#sparks,#playStatus span,#lessonChoices p,#earnings span,#high,#beatStory,#scoreRule')){
+        if(!seen(el))continue;
+        const style=getComputedStyle(el);
+        if(el.closest('button,[role=button]') || parseFloat(style.borderTopWidth) ||
+          parseFloat(style.borderRadius)>0 && style.backgroundColor!=='rgba(0, 0, 0, 0)')
+          flags.push('button-shaped detail '+name(el));
+      }
+      for(const el of scope.querySelectorAll('#playStatus span,#tricks small,#wares .row:not(.levels)>button')){
+        if(seen(el)&&el.textContent)singleLine(el);
+      }
+      if(expected.hint!=null && !seen($('#ladder')))flags.push('missing Curtain');
+      if(seen($('#ladder'))){
+        for(const rung of packed($('#ladder'))){
+          const rows=packed(rung);
+          if(!rows.length || rect(rows[0]).top-rect(rung).top>9 || rect(rung).bottom-rect(rows.at(-1)).bottom>9.5)
+            flags.push('extra space inside '+rung.id);
+        }
+        if(expected.hint!=null && (!!seen($('#drawerNotice'))!==expected.hint ||
+          expected.hint && (!$('#drawerNotice').textContent.includes('0.6 s') ||
+            rect($('#drawerNotice')).bottom>rect($('#ladder')).top+.5)))flags.push('hold hint visibility or overlap');
+      }
+      if(expected.debut && !seen($('#starShop')))flags.push('missing Stars');
+      if(seen($('#starShop'))){
+        for(const r of visibleRows($('#tricks'))){
+          const title=r.querySelector('strong'),detail=r.querySelector('small');
+          if(r.querySelectorAll('button').length!==1 || !detail || rect(detail).top<rect(title).bottom-.5 ||
+            Math.abs(rect(detail).left-rect(title).left)>1 || rect(detail).right>rect(r.querySelector('button')).left)
+            flags.push('Stars detail placement '+name(r));
+        }
+        const tiles=[...document.querySelectorAll('#wares .levels button')];
+        if(tiles.length!==3 || seen($('#wares .levels small')))flags.push('lasting level heading');
+        for(const tile of tiles){
+          const lines=ink(tile);
+          if(!/^(Light|Screen|Seats)\nlevel (\d+ · \d+ stars|100 ✓)$/.test(tile.textContent) ||
+              lines.length!==2 || lines[1].top<=lines[0].top || lines.some(r=>r.left<rect(tile).left || r.right>rect(tile).right))
+            flags.push('level tile '+name(tile));
+        }
+        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent==='try it · first try pays 1 star'))
+          flags.push('missing first try detail');
+      }
+      const show=$('#playNext');
+      if(expected.paid){
+        const caption=getComputedStyle(show,'::after'),label=ink(show)[0];
+        if(!seen(show) || show.dataset.job!==String(expected.paid) ||
+           !/^about [\d.]+[KMBTQ]? · score \d+$/.test(show.dataset.detail) ||
+           !caption.content.includes(show.dataset.detail) || !label ||
+           label.bottom+parseFloat(caption.lineHeight)>rect(show).bottom+1 ||
+           $('#moonTale').dataset.detail)flags.push('missing paid subtitle for '+expected.paid);
+      }
+      if(seen($('#kept')) || expected.kept){
+        const rows=packed($('#oldTellings'));
+        if(!rows.length || expected.kept && rows.length!==expected.kept || $('#kept canvas:not(.row canvas)') ||
+          rect(rows[0]).top-rect($('#keptTitle')).bottom>8)flags.push('missing or empty telling rows');
+        for(const r of rows){
+          const trace=r.querySelector('canvas');
+          if(!r.dataset.take || !/^(Practice|SHOW) \d+/.test(r.textContent) || rect(r).height>32 ||
+            parseFloat(getComputedStyle(r).borderBottomWidth)>0 ||
+            (trace && (rect(trace).height>rect(r).height || rect(trace).width>96 || rect(trace).left<ink(r)[0].right)))
+            flags.push('telling size '+name(r));
+        }
+      }
       for(const grid of scope.querySelectorAll('[data-grid]')){
         if(!seen(grid))continue;
         const cols=new Map();
@@ -140,6 +225,14 @@ try{
           if(Math.abs(x-(cols.get(col)??x))>1)flags.push(grid.id+' column '+col);
           cols.set(col,x);
           if(!centre)for(const [j,line] of [...cell.children].entries()){
+            if(grid.id==='wallet' && j===1){
+              const count=cell.children[0],gap=rect(line).left-rect(count).right;
+              singleLine(count);singleLine(line);
+              if(gap<2 || gap>6 || rect(line).right>r.right+1 ||
+                Math.abs(rect(count).left-r.left-parseFloat(getComputedStyle(cell,'::before').width)-4)>.5)
+                flags.push('wallet '+cell.dataset.slot+' gap '+gap);
+              continue;
+            }
             const edge=line.getBoundingClientRect().left,key=col+'-'+j;
             if(Math.abs(edge-(cols.get(key)??edge))>1)flags.push(grid.id+' misaligned '+key);
             cols.set(key,edge);
@@ -323,7 +416,7 @@ try{
         if(seen($('#landing')) && !$('#film canvas'))flags.push('no film');
       }
       return {slots,bottom,buttons:buttons.map(name),flags:[...new Set(flags)]};
-    });
+    },expected);
     if(checkFrame){
       const actual=JSON.stringify([data.slots,data.bottom]);
       geometry??=actual;
@@ -493,10 +586,41 @@ try{
   await page.setViewportSize({width:414,height:774});
   const earned=structuredClone(saves['bow-ready'].save);
   earned.run.manual.encore=5;
+  delete earned.run.holdHint;delete earned.run.heldReset;
   await open({[key]:JSON.stringify({...earned,at:Date.now()})});
   await tap('#curtain');
   if(!await visible('#rates')||!await visible('#terms'))throw Error('Missing earned rate grid');
-  await capture('414x774-earned-rates');
+  await capture('414x774-earned-rates',false,{hint:true});
+  await page.locator('#drawerNotice').waitFor({state:'hidden',timeout:6000});
+  await tap('#close');await tap('#curtain');
+  await capture('414x774-curtain-reopened',false,{hint:false});
+  await tap('#close');
+  // Old saves have a score even where both guidance flags and counts are absent.
+  // Exercise both the missing trace and a second, recorded hand on one part.
+  const street=oldParts.run.company.jobs[5];
+  const {act}=await import('./sim.js');
+  if(!act(oldParts.run.company,{type:'take',job:6,parts:[.45,.55],style:[0],archive:'take'}))
+    throw Error('Missing second Street telling');
+  oldParts.run.roles[6].trails={[street.last.id]:[120,240,300,280,620,900]};
+  async function paidParts(storage,id,kept){
+    await open(storage);
+    await press('[data-action="page-stage"]');
+    await capture('414x774-'+id+'-stage',false,{paid:1});
+    await press('[data-action="page-parts"]');await tap('#partTitle');await press('[data-action="part-6"]');
+    await capture('414x774-'+id+'-street',false,{paid:6,kept});
+  }
+  if(file){
+    const input=library().load(JSON.parse(supplied[key]))?.run;
+    if(['0.23.0','0.34.0'].includes(input?.company?.version) && input.screen==='house' && input.company.completed>=6)
+      await paidParts(supplied,'carried',input.company.jobs[5].takes.length);
+  }
+  await paidParts({[key]:JSON.stringify({...oldParts,at:Date.now()})},'034',street.takes.length);
+  if(await page.locator('#oldTellings canvas').count()!==1)throw Error('Expected only the stored hand trace');
+  await tap('#stars');await capture('414x774-034-stars',false,{debut:true});await tap('#close');
+  await press('#playNext');
+  await page.waitForSelector('#stage[data-mode=production]');
+  await page.waitForSelector('#leftCount:not(:empty)');
+  await capture('414x774-034-show');
   const three=structuredClone(full), company=three.run.company;
   Object.assign(company,{applause:10,bookings:4,orders:{}});
   three.run.after=[];three.run.holdHint=true;
@@ -512,13 +636,21 @@ try{
     const errors=await page.evaluate(()=>{
       const $=s=>document.querySelector(s),issues=[];
       const rungs=[...document.querySelectorAll('#ladder .rung')];
-      const heights=rungs.map(el=>el.getBoundingClientRect().height);
-      if(rungs.length!==3||Math.max(...heights)-Math.min(...heights)>1)issues.push('unequal rungs '+heights);
+      if(rungs.length!==3)issues.push('missing rungs');
       for(const el of rungs){
         if(el.dataset.locked || !el.querySelector('.controls').offsetHeight || !el.querySelector('.delta')?.offsetHeight)
           issues.push('unexpanded '+el.id);
       }
-      if($('#contents').scrollHeight>$('#contents').clientHeight+1 || scrollY)issues.push('Curtain scrolls');
+      const body=$('#contents'),top=body.scrollTop;
+      if(body.scrollHeight>body.clientHeight+1)issues.push('Curtain scrolls');
+      for(const button of body.querySelectorAll('.controls button:not([hidden])')){
+        button.scrollIntoView({block:'nearest',behavior:'instant'});
+        const b=button.getBoundingClientRect(),panel=body.getBoundingClientRect();
+        if(b.top<panel.top-.5 || b.bottom>panel.bottom+.5 || !button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))
+          issues.push('unreachable Curtain control '+button.id);
+      }
+      body.scrollTop=top;
+      if(scrollY)issues.push('page scrolls');
       const r=$('#drawer').getBoundingClientRect();
       if(r.top<$('#wallet').getBoundingClientRect().bottom || r.bottom>$('#travel').getBoundingClientRect().top)
         issues.push('sheet covers bars');
@@ -575,7 +707,13 @@ try{
           if(!r.width&&!r.height)continue;
           let key='',p=el;
           while(!p.id){key='/'+[...p.parentNode.children].indexOf(p)+key;p=p.parentNode;}
-          map.set(p.id+key,[r.x,r.y,r.width,r.height]);
+          // Counts grow in place. The unit follows the ink, the grid stays fixed.
+          if(el.matches('#wallet [data-slot]>b'))map.set(p.id+key,[r.x,r.y,r.height]);
+          else if(el.matches('#wallet [data-slot]>span')){
+            const gap=r.left-el.previousElementSibling.getBoundingClientRect().right;
+            if(r.width && (gap<2 || gap>6))errors.add('wallet tick gap '+gap);
+            map.set(p.id+key,[gap,r.y,r.width,r.height]);
+          }else map.set(p.id+key,[r.x,r.y,r.width,r.height]);
         }
         return map;
       };

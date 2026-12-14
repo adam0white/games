@@ -23,8 +23,9 @@ function paint(source){
   }
   const [,text,a,b]=frame.match(/color:(#[a-f0-9]{6})!important;background:linear-gradient\((#[a-f0-9]{6}),(#[a-f0-9]{6})\)/);
   pair(text,a);pair(text,b);
-  const [,ready,bg]=frame.match(/status\[data-worth=yes\]\{color:var\(--(\w+)\);background:(#[a-f0-9]{6})/);
-  pair(color(ready),bg);
+  const [,ready]=frame.match(/status\[data-worth=yes\]\{color:var\(--(\w+)\)\}/);
+  const [,bg]=frame.match(/\.sheet\{[^}]*background:var\(--(\w+)\)/);
+  pair(color(ready),color(bg));
 }
 paint(css);
 reject(()=>paint(css.replace('color:#341a0e!important','color:#eab452!important')),/contrast/);

@@ -296,37 +296,32 @@ export function title($,n,open){
   attr($('partTitle'),'aria-expanded',String(open));
 }
 export function comparison($,j,book){
-  const list=j.takes.toReversed(), chart=$('comparison');
+  const list=j.takes.toReversed(), rows=$('oldTellings');
   const stamp=[j.job,j.take?.id,list.length,list[0]?.id].join('-');
-  if(chart.dataset.stamp===stamp)return;
-  data(chart,'stamp',stamp);
-  write(chart,'hidden',!list.length);
+  if(rows.dataset.stamp===stamp)return;
+  data(rows,'stamp',stamp);
   text($('keptTitle'),F.keptTitle);
-  const label=t=>F.score(t.source==='production'?F.show:F.practice,Math.round(100*scriptQuality(j.job,t)));
-  $('oldTellings').replaceChildren(...list.map(t=>nodes('span',label(t)+(t.id===j.take.id?F.exampleTag:''))));
-  const shown=list.slice(0,3);
-  if(j.take&&!shown.some(t=>t.id===j.take.id))shown[shown.length-1]=j.take;
-  $('legend').replaceChildren(...(list.length?shown.map(t=>nodes('span',label(t))):[nodes('small',F.empty)]));
-  const c=chart.getContext('2d');
-  c.clearRect(0,0,720,174);
-  c.lineWidth=1;c.strokeStyle='#704953';
-  for(let y=32;y<174;y+=36)c.fillRect(0,y,720,1);
-  shown.forEach((t,i)=>{
-    const recording=book.trails?.[t.id];
-    const path=book.library[t.id]?.path;
-    const samples=Array.isArray(recording)&&recording.length<=100&&recording.every(Number.isFinite)?recording:
-      Array.isArray(path)?path.map(p=>p?.[2]).filter(Number.isFinite):[];
-    // Older recordings can lack a pointer trace. Draw their saved score
-    // components and label those lines separately.
-    if(!samples.length){
-      samples.push(...t.parts.map(mark=>mark*1000));
-      text($('legend').children[i],label(t)+F.scoreMarks);
-    }
-    c.strokeStyle=['#ffce72','#8ae2cf','#d6acbe'][i];c.lineWidth=4-i;
-    c.setLineDash(i===1?[12,6]:[]);c.beginPath();
-    samples.forEach((y,k)=>c.lineTo(6+708*k/Math.max(1,samples.length-1),162-Math.min(1000,Math.max(0,y))*.15));
+  rows.replaceChildren(...list.map(t=>{
+    const example=t.id===j.take?.id;
+    const label=F.score(t.source==='production'?F.show:F.practice,Math.round(100*scriptQuality(j.job,t)));
+    const r=row(null,null,null,nodes('div',label+(example?F.exampleTag:'')));
+    data(r,'take',t.id);
+    if(example)flag(r,'example',true);
+    // Only trails share the 0–1000 input scale. Replay paths use job-specific
+    // units and can contain sparse events instead of hand positions.
+    const samples=book.trails?.[t.id];
+    if(!Array.isArray(samples)||samples.length<2||samples.length>100||
+      !samples.every(x=>Number.isFinite(x)&&x>=0&&x<=1000))return r;
+    const trace=nodes('canvas');
+    trace.setAttribute('aria-hidden','true');
+    trace.width=144;trace.height=32;
+    const c=trace.getContext('2d');
+    c.strokeStyle=example?'#ffce72':'#8ae2cf';c.lineWidth=3;c.beginPath();
+    samples.forEach((v,i)=>c.lineTo(2+140*i/(samples.length-1),30-28*v/1000));
     c.stroke();
-  });
+    r.append(trace);
+    return r;
+  }));
 }
 export function school($,s,v,rates,change,last,numbers=true,tips=true,repeat){
   text($('schoolName'),F.names.school);
@@ -510,11 +505,12 @@ export function syncStars($,v,h,force=false){
   if(!force&&list.dataset.tours===String(v.tours))return;
   data(list,'tours',v.tours);
   for(const [i,r] of [...list.children].entries()){
-    const b=r.children[1],earn=showStar(v,v.jobs[i]);
-    text(b,earn);write(b,'hidden',!earn);
+    const offer=r.children[0].children[1].children[0],j=v.jobs[i];
+    const earn=j.showBest?showStar(v,j):F.firstTry;
+    text(offer,earn?F.dot+earn:'');write(offer,'hidden',!earn);
   }
 }
-export function stars($,v,h,role,play,buy,perform){
+export function stars($,v,h,role,play,buy){
   text($('trickTitle'),F.tricks);text($('starTitle'),F.starsBuy);
 
   const jobs=v.jobs.slice(0,v.completed);
@@ -527,17 +523,18 @@ export function stars($,v,h,role,play,buy,perform){
     flag(b,'primary',i===pick);
     attr(b,'aria-label',(band===3?F.replay:F.play)+' '+F.trick(W.stageNames[i]));
     const r=row(W.stageNames[i],score?W.bestRun(score):F.unnamed);
-    r.children[0].children[1].append(nodes('span',F.medal(band),band===3?'gold':''));
-    r.append(button('',()=>perform(j.job),'show-'+j.job));
+    const [name,detail]=r.children[0].children;
+    name.append(nodes('span',F.medal(band),band===3?'gold':''));
+    detail.append(nodes('span',null,'offer'));
     r.append(b);
     return r;
   }));
   syncStars($,v,h,true);
-  const products=[],levels=row(F.keepLevels,F.levelPrice);
+  const products=[],levels=row(F.keepLevels,'');
   flag(levels,'levels',true);
   for(const {name,cost,owned,type,item,note} of shopRows(v,h)){
     const prop=type==='lasting';
-    const label=prop?F.levelButton(name,v.lasting[item],cost):F.priced(cost);
+    const label=prop?F.levelButton(name,v.lasting[item],cost):F.cost(cost);
     const b=button(label,()=>buy({type,item}),type+'-'+item);
     b.disabled=owned||cost>v.stars;
     attr(b,'aria-label',prop?F.lasting(name)+F.dot+F.keptLevels(v.lasting[item])+F.dot+F.cost(cost):F.buy+' '+name+F.dot+F.cost(cost));

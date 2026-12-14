@@ -1,10 +1,14 @@
 {
-  "0.39.0 home, curtain and stars": {
+  "0.39.1 home, curtain and stars": {
+    "div": [
+      "Practice # · example"
+    ],
     "liveHelper": [
       "Nell +# a second",
       "Pip +# a second"
     ],
     "span": [
+      "· first try pays # star",
       "Next Screen · #",
       "→ #",
       "Next Seats · #",
@@ -74,11 +78,10 @@
     ],
     "button": [
       "Bird Pip First show +# star best # · +# a second",
-      "First show +# star",
-      "Buy # stars",
-      "Light # · #",
-      "Screen # · #",
-      "Seats # · #",
+      "# stars",
+      "Light level # · # stars",
+      "Screen level # · # stars",
+      "Seats level # · # stars",
       "Bite Moss First show +# star best # · +# a second"
     ],
     "trickTitle": [
@@ -86,9 +89,6 @@
     ],
     "starTitle": [
       "Spend stars"
-    ],
-    "small": [
-      "Next level · stars"
     ],
     "button@": [
       "Light kept through a Bow · Levels # → # · # stars",
@@ -100,6 +100,7 @@
       "For # s after a reset, Auto buys all affordable levels each second."
     ],
     "playNext@": [
+      "SHOW · about # · score #",
       "SHOW · about #K · score #"
     ],
     "thresholdtour": [

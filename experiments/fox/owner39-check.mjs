@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {page,tree,through} from './harness.mjs';
-import {reviewSaves} from './fixtures.mjs';
+import {reviewSaves,beforeGuidance} from './fixtures.mjs';
 import {act,view,rate,restore,step,offline,liveUnit,resetQuote,partEchoes,autoSeconds,VERSION} from './sim.js';
 import {number,starAvailable,syncStars} from './frame.js';
 import {words as W} from './text.js';
@@ -16,6 +16,66 @@ const load=async(raw,w=414,h=774)=>{
   through(p);p.frame();return p;
 };
 const F=W.frame;
+{
+  const old=beforeGuidance(saves['answer-unlocked'].save);
+  const stars=old.run.company.stars;
+  for(const version of ['0.34.0','0.23.0','0.39.0']){
+    old.run.company.version=version;
+    const p=await load(old);
+    const h=p.state().run;
+    assert.equal(h.company.completed,6);
+    assert.equal(h.shows,0);
+    if(version!=='0.23.0')assert.equal(h.company.stars,stars);
+    assert.ok(!h.roles[7]?.guidedPlay && !h.roles[7]?.guidedShow);
+    p.goPage('stage');
+    for(const n of [1,6]){
+      if(n===6)p.click('street');
+      assert.equal(p.get('playNext').dataset.job,String(n));
+      assert.match(p.get('playNext').dataset.detail,/^about [\d.]+[KMBTQ]? · score \d+$/);
+      assert.equal(p.get('moonTale').dataset.detail,'');
+      assert.equal(h.company.jobs[n-1].showBest,undefined);
+    }
+    const rows=p.get('oldTellings').children;
+    assert.equal(rows.length,h.company.jobs[5].takes.length);
+    assert.ok(rows.every(r=>/^Practice \d+/.test(r.textContent)));
+    assert.ok(!p.get('comparison')&&!p.get('legend'));
+    const reloaded=await page(414,774,p.leave());
+    through(reloaded);reloaded.click('playNext');through(reloaded);
+    assert.equal(reloaded.state().run.showOffer?.job,6,'paid Street after reload');
+    const practice=await load(old);
+    practice.click('street');practice.click('moonTale');through(practice);
+    assert.equal(practice.state().run.assisted,false);
+  }
+  const modern=fresh();
+  modern.run.company.version='0.39.0';
+  modern.run.shows=17;
+  const books=modern.run.roles;
+  books[2].n=2;books[3].readings.production=1;books[4].best.production=8;
+  modern.run.company.jobs[4].showBest=76;
+  modern.run.company.jobs[5].takes[0].source='production';
+  // A known practice alone must not consume the first show on reload.
+  delete books[7].guidedPlay;delete books[7].lastPractice;
+  delete books[8].guidedPlay;delete books[8].readings;books[8].guidedShow=true;
+  modern.run.moonShows=2;
+  const p=await load(modern),h=p.state().run;
+  assert.ok(h.guidedShow);
+  for(let n=2;n<=6;n++)assert.ok(h.roles[n].guidedShow,n);
+  assert.ok(h.roles[7].guidedPlay && h.roles[8].guidedPlay);
+  p.click('answer');
+  assert.equal(p.get('playNext').dataset.detail,W.guided,'practice alone is not a modern show');
+  assert.equal(p.get('moonTale').dataset.detail,'');
+  console.log('PASS 0.34, mid23 and carried histories, paid reload, independent first shows and practices');
+}
+{
+  const p=await load(fresh('bow-ready'));
+  p.press('curtain');
+  assert.equal(p.get('drawerNotice').textContent,F.firstHold);
+  p.frames(211);assert.ok(p.get('drawerNotice').hidden);
+  p.press('close');p.press('curtain');assert.ok(p.get('drawerNotice').hidden);
+  const resumed=await page(414,774,p.leave());through(resumed);resumed.press('curtain');
+  assert.ok(resumed.get('drawerNotice').hidden);
+  console.log('PASS one hold notice, expiry, reopen and reload');
+}
 {
   const s=late();
   s.orders={};s.stars=0;
@@ -166,19 +226,26 @@ function inspect(p,...roots){
   s.stars=100;assert.ok(starAvailable(view(s),h));s.stars=0;s.tours++;
   assert.ok(starAvailable(view(s),h));
   const q=await load(raw);q.press('stars');
-  assert.equal(q.get('tricks').children[0].children[1].textContent,'Beat 86 for a star');
+  const detail=(p,i)=>p.get('tricks').children[i].children[0].children[1].children[0];
+  assert.equal(detail(q,0).textContent,' · Beat 86 for a star');
   const old=fresh();old.run.company.version='0.38.0';old.run.company.autoTier=2;old.run.company.orders={};
   old.run.best.show=100;old.run.roles[2].best.show=86;
   for(const j of old.run.company.jobs){delete j.showBest;delete j.lastEncore;}
   const legacy=await load(old);legacy.press('stars');
   const loaded=legacy.state().run;
   assert.equal(autoSeconds(loaded.company),2);
-  assert.equal(legacy.get('tricks').children[0].children[1].textContent,'Match 100 for a star');
-  assert.equal(legacy.get('tricks').children[1].children[1].textContent,'Beat 86 for a star');
-  const offer=legacy.get('tricks').children[0].children[1];
+  assert.equal(detail(legacy,0).textContent,' · Match 100 for a star');
+  assert.equal(detail(legacy,1).textContent,' · Beat 86 for a star');
+  assert.equal(detail(legacy,2).textContent,' · first try pays 1 star');
+  assert.equal(detail(legacy,2).tag,'span');
+  assert.ok(legacy.get('tricks').children.every(r=>r.children.length===2 && r.children[1].textContent==='Play'));
+  const levels=legacy.get('wares').children.at(-1);
+  assert.equal(levels.children[0].children[1].textContent,'');
+  assert.deepEqual(levels.children.slice(1).map(b=>b.textContent),['Light','Screen','Seats'].map(n=>n+'\nlevel 1 · 4 stars'));
+  const offer=detail(legacy,0);
   loaded.company.jobs[0].lastEncore=loaded.company.tours;
   syncStars(legacy.get,view(loaded.company),loaded,true);assert.ok(offer.hidden);
   loaded.company.tours++;syncStars(legacy.get,view(loaded.company),loaded);
-  assert.ok(!offer.hidden);assert.equal(offer,legacy.get('tricks').children[0].children[1]);
+  assert.ok(!offer.hidden);assert.equal(offer,detail(legacy,0));
   console.log('PASS exhausted Stars hint, legacy migration, perfect score, live Tour refresh');
 }
