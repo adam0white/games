@@ -2409,11 +2409,13 @@ function pause() {
   if ((screen !== 'play' && screen !== 'lineup' && screen !== 'puzzle') || paused) return;
   pausedFrom = screen; paused = true; finger = null;
   cardsOn('paused'); $('pause').style.display = 'none'; snd.hold();
+  showPowers(); // tick() does not run while paused, so the powers leave the tab order here
 }
 function resume() {
   if (!paused) return;
   paused = false; acc = 0; last = performance.now(); snd.release();
   cardsOn(null); screen = pausedFrom; $('pause').style.display = 'grid';
+  showPowers();
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });

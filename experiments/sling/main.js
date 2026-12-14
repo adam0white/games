@@ -275,9 +275,10 @@ function pull(p) {
 cv.addEventListener('pointerdown', e => {
   if (screen !== 'play' || s.status !== 'play' || finger) return;
   e.preventDefault(); snd.unlock();
-  // A press held during a flight hurries it (2026-12-14 playtest: a six-seed garden was mostly waiting). The clock
-  // counts garden time, so it buys no place on today's board.
-  if (busy(s)) { hurry = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch {} return; }
+  // A press held during a flight hurries it (2026-12-14 playtest: a six-seed garden was mostly waiting). Not in today's
+  // garden: the board's run ticket must be at least as old as the replay takes at the quick pace (workers/lab-ai
+  // slingProof), so a hurried run shared at once would be turned away.
+  if (busy(s)) { if (!isDaily) hurry = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch {} return; }
   try { cv.setPointerCapture(e.pointerId); } catch {}
   const p = point(e);
   const index = s.flowers.findIndex(f => Math.hypot(f.x - p.x, f.y - 19 - p.y) < Math.max(28, 24 / map.scale));
