@@ -95,7 +95,10 @@ const set = settings('night-splitlight', {
   look: { values: ['nocturne', 'oxide'], def: 'nocturne' },
 }, { rec });
 LEVELS = LEVEL_SETS[set.get('plates')] || LEVEL_SETS.wide;
-look = askedLook || set.get('look');
+// ?look=oxide sets the finish like a press on the setting would, so the panel shows it and Nocturne switches back
+// (automated review, PR 899: the link used to leave the panel on Nocturne, and pressing it did nothing).
+if (askedLook && set.get('look') !== askedLook) set.quiet(() => set.set('look', askedLook));
+look = set.get('look');
 document.documentElement.dataset.look = look;
 const drawOptions = set.panel(el('options'), {
   label: id => t(id === 'plates' ? 'setPlates' : 'setLook'),

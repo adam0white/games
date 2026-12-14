@@ -69,7 +69,7 @@ Turn the glass until the missing colours land on the receiver. On the opening pl
 
 Six plates open straight onto the instrument. Slide the brass control, tap its track, drag horizontally on the optical bench, or focus the range and use the keyboard. The dial stays where the player leaves it. There is no time limit. The first plate limits the prism's travel to 29.44° across a critical angle; the other five give the dial 128°. A missed receiver discharges, and the player can keep adjusting. The final plate has one receiver for each wavelength.
 
-Nocturne is the default finish. Add `?look=oxide` for the copper finish. Both show the traced paths, including reflections inside the glass. The completed exposure stays on the bench above the next-plate control. Colour, position and the fill of the receiving arc work with the sound muted. Kit tones mark an entering wavelength and a finished exposure.
+Nocturne is the default finish. Add `?look=oxide` for the copper finish (since 2026-12-14 the link sets the Finish setting, so it is kept and the pause card shows it). Both show the traced paths, including reflections inside the glass. The completed exposure stays on the bench above the next-plate control. Colour, position and the fill of the receiving arc work with the sound muted. Kit tones mark an entering wavelength and a finished exposure.
 
 The page uses kit drag, hint, zoom, pause, screens, audio and save, plus the private feedback button. It stores the highest unlocked plate in `night-splitlight:plate`, the sound setting in `night-splitlight:sound`, and first use in `night-splitlight:hint`. Reload resumes the highest unlocked plate. Each plate uses a fixed seed on the page. Replaying an earlier plate keeps the higher unlock. There is no lab recording.
 
