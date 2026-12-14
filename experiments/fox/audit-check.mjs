@@ -84,7 +84,7 @@ function checkAction(id,label,el) {
   if(id==='playNext' && ['tour','school','open'].includes(el.dataset.target))return name('preview '+el.dataset.target,label);
   if(['go','perform','playNext'].includes(id))return name(label.includes('bird')?'fly':label.startsWith('Catch')?'catch':'tell',label);
   if(id==='threadButton'||id==='mapKey')return name('map',label===W.traceParts?W.thread:label.replace(/ (Bird|Moon|Bite)$/,''));
-  if(id==='starterProp')return name((label.startsWith('Undo')?'undo ':'buy ')+el.dataset.item,label);
+  if(id==='starterProp')return name((label.startsWith('Undo')?'undo ':'buy ')+el.dataset.item,label.split(' a show pays')[0]);
   if(id==='echo'||id==='counter')return name('balance',label.replace(/^# echo(?:es)?\b.*/,'echoes'));
   if(['lightWick','hangCloth','addSeats'].includes(id) && label.includes('next telling pays'))return name('offer '+id,label);
   if(['lightWick','hangCloth','addSeats'].includes(id))return name(el.disabled?'short':label.startsWith('Preview')?'preview':'buy',el.disabled?label.split(' ').at(-1):label.split(' ')[0]);

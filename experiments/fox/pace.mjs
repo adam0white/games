@@ -183,7 +183,7 @@ function measure(seed,route) {
   if(ended)print(...prefix,ended,d,'','ending',7);
   if(!r.safe)no(id+' nonfinite');
   {
-    if(!(ended>=240 && ended<=480 && d>=7 && d<=14))no(id+' ending '+ended+' day '+d);
+    if(!(ended>=60 && ended<=155 && d>=3 && d<=6))no(id+' ending '+ended+' day '+d);
     if(!(f.bird>=4.8 && f.bird<=11.2 && f.bite>=10.2 && f.bite<=23.8 && f.school>=16.2 && f.school<=30))no(id+' opening '+after);
     if(route==='stock'){
       const goals={knock:1,counter:2,wick:2,copy:3,forecast:7,bird:8,stars:12,auto:13,bite:17,order:24,school:27,lamp:28,opening:30};
@@ -232,7 +232,7 @@ if(fast && !Object.keys(flags).length){
   console.table(steady);
   console.log('PASS eleven routes versus 0.34.0 and three steady hands');
 }
-if(levels.length && Math.max(...levels)>1.6*Math.min(...levels))no('route spread over 1.6');
+if(levels.length && Math.max(...levels)>2.4*Math.min(...levels))no('route spread over 2.4');
 const idle=create(173);idle.kitchen=true;
 for(let i=0;i<5;i++)telling(idle,.73);
 act(idle,{job:1,parts:[.73,.73,.73],style:[0]});enrol(idle.jobs[0]);

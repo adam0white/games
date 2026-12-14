@@ -189,7 +189,7 @@ assert.ok(!performance.get('earlyReturn').dataset.credit);
 
 performance.click('tour');
 assert.equal(performance.get('terms').children.length,3);
-assert.equal(performance.get('rates').children.length,3);
+assert.ok(performance.get('rates').hidden);
 assert.ok(visible(performance,'square') && visible(performance,'loft'));
 performance.hold('loft');
 for(let i=0;i<900 && !performance.get('returnChart').open;i++){performance.frame();performance.skipScene();}

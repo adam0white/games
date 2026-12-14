@@ -37,7 +37,8 @@ for(const band of [1,2,3]){
 }
 assert.equal(F.cost(1),'1 star');
 assert.equal(W.stars(1),'+1 star');
-const b=await open(saved('bow-ready'));
+const rawBow=saved('bow-ready');rawBow.run.manual.encore=5;rawBow.run.buys=5;
+const b=await open(rawBow);
 assert.equal(b.get('clearWarning').textContent,'a Bow will clear these');
 assert.equal(b.get('climb').dataset.to,'encore');
 b.click('encore');b.hold('reset');
@@ -54,7 +55,7 @@ b.frame();
 assert.ok(!b.get('buyAll').hidden);
 for(const id of ['wickPrice','clothPrice','seatPrice'])assert.doesNotMatch(b.get(id).textContent,/affordable/);
 const less=saved('after-bow');
-less.run.company.stars=4;
+less.run.company.stars=4;less.run.buys=5;
 const budget=await open(less);
 budget.goPage('stage');
 assert.equal(budget.get('climb').dataset.to,'buyer');

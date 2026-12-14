@@ -24,7 +24,7 @@
   </head>
   <body>
     <main id="theatre">
-      <button id="wallet" class="frame" hidden></button>
+      <button id="wallet" data-grid="left" class="frame" hidden></button>
       <output id="discovery" hidden></output>
       <button id="cancelOrder" aria-live="polite" hidden></button>
       <div id="stage" tabindex="0"></div>
@@ -143,7 +143,6 @@
             </div>
             <button id="climb"></button>
             <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
-            <button id="moonRecord" aria-controls="openingRow" hidden></button>
             <div id="openingRow" class="row" tabindex="-1" hidden>
               <div><strong id="openingName"></strong><small id="sparks"></small></div>
               <button id="open"></button>
@@ -225,7 +224,7 @@
           <button class="rung" id="school" hidden></button>
           <section id="ticket" class="panel" hidden>
             <div id="deal"></div><strong id="ruling"></strong>
-            <small id="keeps" hidden></small><div id="terms"></div><div id="rates"></div>
+            <small id="keeps" hidden></small><div id="terms" data-grid="centre"></div><div id="rates" data-grid="centre"></div>
             <div id="venues" hidden>
               <div><b id="loftName"></b><small id="loftEffect"></small><strong id="loftRate"></strong><button data-hold="loft" id="loft"></button></div>
               <div><b id="squareName"></b><small id="squareEffect"></small><strong id="squareRate"></strong><button data-hold="square" id="square"></button></div>

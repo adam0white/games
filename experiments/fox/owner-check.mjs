@@ -75,10 +75,10 @@ const walk=async p=>{
   return p.state().run;
 };
 {
-  const p=await load(ready),rate=p.get('wallet').children[0].children[2];
+  const p=await load(ready),rate=p.get('wallet').children[1].children[0];
   for(let i=1;i<=245;i++){
     p.frame();
-    assert.equal(p.get('wallet').children[0].children[2],rate);
+    assert.equal(p.get('wallet').children[1].children[0],rate);
     assert.ok(rate.textContent.startsWith('+'));
   }
   const old=deal({before:10,after:9,sameProps:12,gain:4});

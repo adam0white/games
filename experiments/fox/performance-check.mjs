@@ -87,6 +87,7 @@ for(const advance of [step,offline]){
 // A label-only inspection would miss both a broken fill and a stale ETA.
 for(const share of [.25,.5,.75]){
   const raw=structuredClone(base), model=view(raw.run.company);
+  raw.run.buys=5; raw.run.company.tours=2;
   raw.run.company.echoes=model.shop.wicks.price*share;
   const q=await load(raw),v=view(q.state().run.company);
   const seconds=Math.ceil((v.shop.wicks.price-v.echoes)/v.perSecond);
@@ -183,7 +184,7 @@ for(const pref of ['previewFirst','quickBuy',undefined]){
   const state=()=>house.state().run.company;
   const old=state(),cost=view(old).shop.wicks.price;
   assert.match(get('prop0').textContent,/Light 0/);
-  assert.match(get('effect0').textContent,/pays .* → /);
+  assert.equal(get('effect0').textContent,'');assert.ok(get('propEffect').hidden);
   assert.equal(get('wicks').style['--progress'],'100%');
   house.press('wicks');
   assert.ok(!get('drawer').open && !get('undoBuy').hidden);

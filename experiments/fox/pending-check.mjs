@@ -13,12 +13,13 @@ const p=await page(414,725,JSON.stringify({...data,at:Date.now()}));
 through(p);p.frames(360);through(p);p.click('encore');through(p);p.click('reset');through(p);
 p.frames(180);through(p);p.frame();
 p.click('bird');through(p);
-for(const mode of ['learn','take']){
+for(const mode of ['learn','take','take']){
   const hand=handFor(p.state(),414,725,p.event);
   for(let i=0;p.get('card').hidden && i<14000;i++){hand();p.frame();through(p);}
   assert.equal(p.state().run.mode,mode);
   assert.ok(p.state().result.passed);
   if(mode==='learn'){p.press('go');through(p);}
+  else if(p.state().run.change.guided){p.press('retry');through(p);}
 }
 assert.ok(!p.get('homeNow').hidden);
 const initial=p.state();

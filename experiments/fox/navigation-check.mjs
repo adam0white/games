@@ -90,7 +90,7 @@ for(const [name,{save}] of Object.entries(cases)){
     if(id==='stage'){
       const line=get('income').textContent.split(' a second')[0];
       const [moon,other,total]=line.split(/ \+ parts | = /).map(read);
-      const live=read(slots[0].children[2].textContent);
+      const live=read(slots[1].children[0].textContent);
       const sum=moon+(other??0);
       assert.ok(Math.abs(sum-live)<=live*.01 && (total??moon)===live,line+' vs '+live);
       const parts=income(v);
@@ -134,7 +134,7 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   h.job=4;h.chosenPart=2;
   const p=await open(save);
   const r=p.state().run;
-  assert.equal(r.company.version,'0.37.1');
+  assert.equal(r.company.version,'0.38.0');
   assert.equal(r.company.stars,2*h.company.stars+h.company.completed);
   assert.ok(!('pickBest' in r.company));
   assert.equal(r.page,'parts');

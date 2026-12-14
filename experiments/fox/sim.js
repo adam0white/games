@@ -15,7 +15,12 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.37.1';
+// Standard programme measured in frames, seed 12, set 1 (show-check).
+export const moonIntroSeconds=356/60;
+export const showSeconds=[4737,3224,3361,3172,4738,3829,3355,3366,3264].map(t=>t/60);
+export const showWork=(job,usual=62)=>({job,usual,seconds:showSeconds[job-1],
+  creditedSeconds:job===1?78.6:showSeconds[job-1],banked:18*usual/62,streak:Math.round(3*usual/62)});
+export const VERSION = '0.38.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -25,7 +30,7 @@ const items = Object.keys(gear);
 export const prizes = [0, 1, 3, 6];
 export const trickMarks = [60,75,90];
 export const trickBand = score => trickMarks.filter(mark=>score>=mark).length;
-const licenses = { props: 3, wicks: 4, cloth: 7, seats: 7, encore: 8, tour: 10 };
+const licenses = { props: 3, wicks: 4, cloth: 7, seats: 7, encore: 6, tour: 8 };
 const layers = ['encore', 'tour', 'school'];
 export const venues = ['loft', 'square'];
 const limits = [5760, 26000, 68000];
@@ -46,7 +51,7 @@ function openingWorth(s,j,gain) {
   const delta=(recordBoost(r.record+gain)-recordBoost(r.record))*(1+.2*share(s.gear.cloth,4));
   return gain>=2 && delta>=.01*factors(s).records;
 }
-export const intervals=[8,4,1], speedCosts=[3,6];
+export const intervals=[8,4,2,1], speedCosts=[3,3,3];
 export const autoSeconds=s=>intervals[s.autoTier??0];
 export const autoProgress=s=>(s.autoElapsed??0)/autoSeconds(s);
 // Allow frame accumulation error at spending, level and order boundaries.
@@ -431,11 +436,16 @@ function buy(s, item, count) {
 // integer level search. Spending cannot reduce gross receipts for a reset.
 // A well-rehearsed company fills more seats per echo. This smooths
 // the last three tuition steps for players who rarely earn live bonuses.
+// Each five-minute helper rehearsal advances the same tuition relief
+// for everyone. The company clock runs only while helpers earn.
+function tuitionRelief(s){
+  return 1+Math.min(23,(s.jobs[0].rehearsal.helper.beats/72)**4);
+}
 const rehearsed=(s,after=1800)=>Math.max(0,s.jobs[0].rehearsal.helper.beats-after);
 export function invitations(s) {
   if(!s.kitchen || s.apprentices>12 || s.completed>=7 || s.invited===true) return 8;
   if(s.apprentices<12) return 0;
-  return Math.min(8,Math.floor(8*s.school.gross*(1+(rehearsed(s,1600)/980)**6)/4.2e9));
+  return Math.min(8,Math.floor(8*s.school.gross*tuitionRelief(s)/3e6));
 }
 // The newest trick brings the invitation. No return to Moon is needed.
 // It changes only the first tour, never credits a closed theatre.
@@ -447,16 +457,21 @@ function base(s, target) {
   if (firstSeason(s)) return [s.tours?16000:s.tales && !s.encores?2100:s.tales && s.encores>=2?5300:2800,invitedOnTour(s)?12000:s.tales?64000:76000,s.founding??48000][i];
   if (!s.apprentices && s.pair && target === 'school') return 62000;
   if (!s.apprentices) return s.solo ? [limits[0], 13860, 25500][i] : limits[i];
+  if(s.kitchen && s.apprentices>=5 && s.apprentices<15) {
+    const n=s.apprentices-5;
+    if(target==='school')return [100000,110000,120000,150000,8e5,1.7e6,8e6,7.6e7,9e7,2.4e8][n]/tuitionRelief(s);
+    return later[i]*scale[i]**n*(target==='tour'?.14:.34)/tuitionRelief(s);
+  }
   if (target !== 'school') return later[i] * scale[i] ** (s.apprentices - 4);
   // Measured Call and Street shows cost more active time than the old estimates.
   const fee = s.apprentices >= 13 ? 75000 : [10, 11].includes(s.apprentices) ? 80000 : later[i];
   const adjustment = s.apprentices < 10 ? 1 : s.apprentices === 10 ? .56 : 2 ** (-.052 * Math.min(8, s.apprentices - 5));
-  const tuition=s.kitchen && s.apprentices>=8 && s.apprentices<=11 ? Math.max(.02,1/(1+(rehearsed(s)/500)**4)):1;
+
   // Continuous reinvestment reaches the later classes much sooner.
   // Keep tuition for the opening and the first five classes unchanged.
   const tuitionScale=s.apprentices>=13 ? 1.03 : s.apprentices===12 ? Math.max(.6,1.8/(1+(rehearsed(s,3456)/1400)**4)) :
     s.apprentices>=10 ? 1.65 : 1;
-  return tuitionScale * tuition * fee * (!s.jobs[0].student ? 1 : s.apprentices===10 ? (s.kitchen ? .30 : .38) : s.apprentices===11 ? (s.kitchen ? .58 : .56) : .865 ** s.completed) * (s.kitchen && s.apprentices === 11 ? 1.03 : 1) * adjustment * scale[i] ** (s.apprentices - 5);
+  return tuitionScale * fee * (!s.jobs[0].student ? 1 : s.apprentices===10 ? .38 : s.apprentices===11 ? .56 : .865 ** s.completed) * adjustment * scale[i] ** (s.apprentices - 5);
 }
 // One applause needs a full audience. The second costs more than
 // the first, then the usual quadratic schedule applies.
@@ -1288,7 +1303,8 @@ function matches(value, example) {
 
 export function restore(raw, seed = 1) {
   // The company format is unchanged since 0.36.0.
-  if(['0.37.0','0.36.1','0.36.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  if(['0.37.1','0.37.0','0.36.1','0.36.0'].includes(raw?.version))
+    raw={...raw,version:VERSION,...(raw.autoTier===2?{autoTier:3}:{})};
   const fresh = create(seed, raw?.solo === true);
   if (
     !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0','0.35.0',VERSION].includes(raw?.version) ||
@@ -1335,7 +1351,7 @@ export function restore(raw, seed = 1) {
     if (j.takes.includes(null)) return fresh;
   }
   const state = structuredClone(raw);
-  if(![0,1,2].includes(state.autoTier??0))delete state.autoTier;
+  if(![0,1,2,3].includes(state.autoTier??0))delete state.autoTier;
   if(!Number.isFinite(state.autoElapsed) || state.autoElapsed<0 || state.autoElapsed>=autoSeconds(state))delete state.autoElapsed;
   if(!Number.isFinite(state.encore.minimum) || state.encore.minimum<=0)delete state.encore.minimum;
   delete state.choices;delete state.pickBest;
@@ -1489,7 +1505,7 @@ function quote(s,target,job,estimateTime,venue) {
   // Keep equipment fixed for the quote. Rebuy it after the shows that
   // pay for it. A buyer or a second reset would change that itinerary.
   let rebuildSeconds=target==='open'?0:null;
-  if(estimateTime && target!=='open' && (estimateTime===true || sameProps>=1.15*before)){
+  if(estimateTime && target!=='open' && (estimateTime===true || sameProps>=(typeof estimateTime==='number'?estimateTime:1.15)*before)){
     rebuildSeconds=0;
     const route=structuredClone(copy);
     route.auto={};
@@ -1514,19 +1530,32 @@ function quote(s,target,job,estimateTime,venue) {
 
 // A single public recommendation for NEXT, Curtain and standing orders.
 // Only compare funded resets. Never let a menu selection change the verdict.
-export function advice(s) {
+export function advice(s,policy=1) {
   const quotes={};
   let best;
   for(const k of s.bowFirst?layers:['school','tour','encore']){
     if(!ready(s,k) || budget(s[k].gross)<threshold(k,base(s,k),1,s))continue;
-    const q=quote(s,k,Math.min(s.completed,s.focus),'rebuild');
+    const q=quote(s,k,Math.min(s.completed,s.focus),1+.15*policy);
     if(!q)continue;
     quotes[k]=q;
     // A Tour spans Bows. Use the Bow clock for both changes of reset
     // type. A Tour clears applause and leaves bookings until the next Bow.
     const afterTour = !s.applause && s.bookings>0;
-    if((k==='tour' || k==='encore' && afterTour) && s.encore.age<120)continue;
-    if(q.sameProps<1.15*q.before || q.rebuildSeconds===null || q.rebuildSeconds>=s[k].age)continue;
+    if((k==='tour' || k==='encore' && afterTour) && s.encore.age<120*policy){
+      q.reason='switch';continue;
+    }
+    if(s.kitchen && s.apprentices<15 && (s.schools || k==='school')){
+      const needed=!s.applause&&!s.bookings?'encore':!s.bookings?'tour':'school';
+      if(k===needed && s[k].gross>=base(s,k)*policy &&
+          (k==='school'||s.school.gross>=base(s,'school')||q.sameProps>=q.before)){
+        q.progress=true;best=k;continue;
+      }
+    }
+    // The first School is already funded. A later Bow in this same
+    // comparison must not displace the new class.
+    if(quotes[best]?.progress)continue;
+    if(q.sameProps<(1+.15*policy)*q.before){q.reason='small';continue;}
+    if(q.rebuildSeconds===null || q.rebuildSeconds*policy>=s[k].age){q.reason='rebuild';continue;}
     if(!best || !s.bowFirst && q.sameProps>quotes[best].sameProps)best=k;
   }
   return {quotes,best};

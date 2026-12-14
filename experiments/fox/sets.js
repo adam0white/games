@@ -150,6 +150,9 @@ export function runSet(job,sim,first=false) {
     held=!!input.down;
     sim.step(input);
     const next=sim.view();
+    // Moon's two guided pictures end the free lesson. The next press
+    // starts all 21 pictures independently, at the regular show price.
+    if(job===1 && first && next.sections?.length===2 && !sim.done())sim.settle();
     if (job!==1 && next.bank && !remaining(job,next) && !sim.done()) sim.step({key:'bank'});
   };
   const view=job===1?sim.view:()=>({...sim.view(),count,...(job===5?{total:count*4}:{})});

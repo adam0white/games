@@ -21,7 +21,7 @@ const css=read('style.css');
 assert.match(css,/#picture\{[^}]*min-height:282px/);
 assert.match(css,/@media\(max-height:639px\)\{\s*#picture,[^{]*\{[^}]*min-height:192px/);
 assert.match(css,/#house #props\{grid-template-columns:repeat\(3/);
-assert.match(css,/grid-template-rows:auto 44px minmax\(0,1fr\)/);
+assert.match(css,/grid-template-rows:auto auto minmax\(0,1fr\)/);
 assert.match(read('shots.mjs'),/closest\('style,script,template/);
 assert.doesNotMatch(read('index.html'),/learnLine|pickBest|onclick=|<script(?![^>]*src=)/);
 assert.ok(read('index.html').includes('</div>\n            <div id="liveHelper">'));
@@ -110,7 +110,7 @@ for(const [id,{save}] of Object.entries(stages)){
   const slots=p.get('wallet').children;
   const end=slots.findLastIndex(k=>!k.dataset.blank);
   assert.ok(slots.every((el,i)=>el.hidden===(i>end)));
-  assert.match(slots[0].children[2].textContent,/a second/);
+  assert.match(slots[1].children[1].textContent,/a second/);
   assert.ok(!p.get('library').hidden);
   assert.equal(p.get('liveHelper').textContent.split('\n').length,1);
   p.click('library');

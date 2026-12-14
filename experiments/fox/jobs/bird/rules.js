@@ -188,7 +188,7 @@ function checkOptions({ mode, seed, set, pace, air }) {
     bad();
 }
 
-export function create({ mode = 'take', seed = 12, set, inherit, pace = 'standard', checkpoint } = {}) {
+export function create({ mode = 'take', seed = 12, set, inherit, pace = 'standard', checkpoint, exercise=false } = {}) {
   set = scoredSet(set ?? sets(seed, 1), mode);
   if (mode==='take' && (!checkpoint || checkpoint.set?.arranged)) set={...set,arranged:true};
   if(!checkpoint || checkpoint.set?.pushes) set={...set,pushes:true};
@@ -198,9 +198,11 @@ export function create({ mode = 'take', seed = 12, set, inherit, pace = 'standar
     set: set ?? sets(seed),
     pace,
     air: checkpoint?.air ?? fromMoon(inherit?.moon),
+    ...(exercise===true && mode==='take'?{exercise:true}:{}),
   };
   checkOptions(options);
-  const sim = run(options);
+  // Two guided flights teach steering. Only a full round can be copied.
+  const sim = run(options,false,options.exercise?2:undefined);
   if (checkpoint) {
     if (
       checkpoint.v !== 1 ||
@@ -624,7 +626,7 @@ function run(options, copy = false, count) {
           ? g.hits === 1 && parts.landing >= 0.9
           : g.hits >= 0.65 * attempts && quality(parts) >= 0.55);
     const take =
-      finished && !g.timedOut && !copy && (mode === 'take' || (production && pass && g.tickCount === sheet.ticks))
+      finished && !g.timedOut && !copy && !options.exercise && (mode === 'take' || (production && pass && g.tickCount === sheet.ticks))
         ? {
             v: 1,
             job: 'bird',

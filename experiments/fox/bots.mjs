@@ -1,4 +1,5 @@
-import {advice,autoSeconds,rate} from './sim.js';
+import {reference,adjacent,elapsed as referenceElapsed} from './pace-calc.mjs';
+import {advice,autoSeconds,rate,showSeconds} from './sim.js';
 import assert from 'node:assert/strict';
 import {runSet} from './sets.js';
 import { quality, learn as teach } from './take.js';
@@ -100,7 +101,8 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
   const record = () => {
     observe?.(s,active,time);
     const point = { minute: active / 60, day: Math.floor(time / day) + 1 };
-    for (let i = 1; i <= s.job; i++) unlock[i] ??= point;
+    for(let i=1;i<=Math.min(s.job,s.completed+1);i++)
+      if(i!==7||invitations(s)===8)unlock[i]??=point;
     for (let i = 1; i <= s.completed; i++) signed[i] ??= point;
     if (s.job >= 2) mark('bird');
     if (s.job >= 3) mark('bite');
@@ -368,6 +370,7 @@ export function playLengths(){
     const old=play('take'), changed=[5,6,7].includes(n);
     const now=changed?play('take',true):old;
     const show=play('production');
+    assert.equal(show.elapsed,showSeconds[n-1],job.meta.id+' calculator show duration');
     assert.ok(show.done && show.elapsed<=91 && show.banked>0,job.meta.id+' Show '+show.elapsed);
     assert.ok(now.done && now.passed && now.elapsed<=91,job.meta.id+' Practice '+now.elapsed);
     if(changed){
@@ -392,13 +395,15 @@ export function playLengths(){
 // Identical 65-point hands, three ten-minute visits. The player can take
 // a funded progression reset early. Only the rotation of shows differs.
 export function newestWalk(){
-  function walk(newest){
-    const playable=[];
-    const r=run('c',160,0,false,173,false,true,(s,t)=>{
-      for(let n=1;n<=Math.min(s.job,s.completed+1);n++)
-        if(n!==7||invitations(s)===8)playable[n-1]??=t/60;
-    },{scoredOpening:true,schedule:[3,10,.65],route:'stock',worth:true,props:true,newest,untilNight:true});
-    return {...r,playable};
+  function walk(newest,visits=3){
+    const playable=[],elapsed=[];
+    const r=run('c',visits===3?160:2,0,false,173,false,true,(s,t,clock)=>{
+      for(let n=1;n<=Math.min(s.job,s.completed+1);n++)if(n!==7||invitations(s)===8){
+        playable[n-1]??=t/60;
+        elapsed[n-1]??=clock/60;
+      }
+    },{scoredOpening:true,schedule:[visits,10,.65],route:'stock',worth:true,props:true,newest,untilNight:true});
+    return {...r,playable,elapsed};
   }
   const steady=walk(false), latest=walk(true);
   // Before editing, same seed, hand, visits and invitation gate on 0.35.0.
@@ -406,10 +411,14 @@ export function newestWalk(){
   const {first:f}=latest;
   const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
   const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
-  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.37.1':after[i]})));
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.38.0':after[i]})));
   assert.equal(latest.playable.length,9);
   for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
-  assert.ok(after[6]>=180 && after[6]<after[7] && after[7]<after[8]);
+  assert.deepEqual(after,reference);
+  assert.deepEqual(latest.elapsed,referenceElapsed);
+  const blocks=walk(true,144),g=blocks.first;
+  assert.deepEqual(blocks.playable,blocks.elapsed);
+  assert.deepEqual([...blocks.playable,g.bird,g.bite,g.school,g.opening],adjacent);
   const table=[];
   for(let i=2;i<=9;i++){
     const minutes=which=>[steady,latest].map(r=>r[which][i]?.minute);
@@ -473,7 +482,7 @@ export function automationWalk(){
   // outgrow the fixture. Never touch the timer, even at rehearsal beats.
   const counts=[];
   shop.stars=9;shop.followers=1e5;
-  for(const period of [8,4,1]){
+  for(const period of [8,4,2,1]){
     if(period!==8)assert.ok(act(shop,{type:'faster'}));
     assert.equal(autoSeconds(shop),period);
     let bought=0;
@@ -485,7 +494,7 @@ export function automationWalk(){
     }
     counts.push(bought);
   }
-  console.log('PASS 30 min with affordable props, 8 / 4 / 1 s',counts.join(' / '));
+  console.log('PASS 30 min with affordable props, 8 / 4 / 2 / 1 s',counts.join(' / '));
 }
 
 export function hands(){
@@ -546,13 +555,13 @@ async function report() {
   const progress = ({atWeek:w}) => w.size + (w.ready?1:w.gross/w.next);
   const conditions = {
     a: a.atWeek.job === 4 && a.atWeek.job === a.lastVisit && a.atWeek.ready >= 2,
-    b: b.atWeek.job === 6 && b.atWeek.completed >= 5,
-    c: c.atWeek.job === 7 && c.atWeek.completed >= 6 && c.ended >= 240 && c.ended <= 480,
-    d: progress(b) < progress(d) && progress(d) < progress(c),
+    b: kitchen ? b.atWeek.completed>=7 && b.ended<=70 : b.atWeek.job === 6 && b.atWeek.completed >= 5,
+    c: kitchen ? c.atWeek.completed>=7 && c.ended>=80 && c.ended<=100 : c.atWeek.job === 7 && c.atWeek.completed >= 6 && c.ended >= 240 && c.ended <= 480,
+    d: kitchen ? d.atWeek.completed>=7 && b.ended<c.ended && c.ended<d.ended : progress(b) < progress(d) && progress(d) < progress(c),
     // Clumsy play now keeps its successful sections. Compare the
     // guided route directly with 0.36.1, allowing a faster finish.
-    e: Number.isFinite(e.ended) && (kitchen ? e.ended>c.ended && e.ended<=411 : e.ended>=c.ended*1.25),
-    f: Number.isFinite(f.ended) && f.ended <= c.ended * 0.75,
+    e: Number.isFinite(e.ended) && (kitchen ? e.ended>c.ended && e.ended<=170 : e.ended>=c.ended*1.25),
+    f: Number.isFinite(f.ended) && f.ended <= c.ended * (kitchen?.92:.75),
   };
   console.log('      Visits/day • minutes • q  Day 7 job / apprentices / term     First ending (active min)');
   for (const [name, r] of Object.entries(runs)) {
@@ -563,7 +572,7 @@ async function report() {
     const end = r.ended ? r.ended + ' on day ' + r.signed[7].day : '—';
     row(conditions[name] && r.safe, label, (w.job + ' / ' + w.size + ' / ' + gain).padEnd(34) + end);
   }
-  console.log('NOTE  At 30 min/day, day 7 ends at 210 min. The 240 min minimum falls on day 8.');
+  if(!kitchen)console.log('NOTE  At 30 min/day, day 7 ends at 210 min. The 240 min minimum falls on day 8.');
   console.log('      First half hour           Active minute / target');
   let prev = 0;
   const schedule=kitchen ? {knock:1,counter:2,wick:2,copy:3,forecast:7,bird:8,stars:12,auto:13,bite:17,order:24,school:27,lamp:28,opening:30} : goals;
@@ -573,7 +582,7 @@ async function report() {
     prev = t;
   }
   row(c.firstSchool === 5, 'First class', c.firstSchool);
-  for (const [job, lo, hi] of [
+  for (const [job, lo, hi] of kitchen?[[5,2,2],[6,2,3],[7,2,3],[8,3,4],[9,4,5]]:[
     [5, 2, 2],
     [6, 3, 4],
     [7, 6, 8],
@@ -625,7 +634,7 @@ async function report() {
   const mean = c.minutes.reduce((sum, log) => sum + Math.max(...log), 0) / 210;
   const fixed = simulate('c', 24, 0, true);
   row(mean <= 0.6, 'Mean largest share', (100 * mean).toFixed(1) + '%');
-  row(fixed.ended > c.ended, 'Spread vs moon only', c.ended + ' vs ' + fixed.ended + ' active minutes');
+  row(kitchen?fixed.ended>=c.ended:fixed.ended > c.ended, 'Spread vs moon only', c.ended + ' vs ' + fixed.ended + ' active minutes');
   }
   // Give the button bot one perfect take so it can actually use controls.
   // A fixed gesture with no required path gets a zero part from the hand game.

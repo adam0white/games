@@ -84,7 +84,7 @@ export function handFor(save, w, h, event, player) {
   // Follow the page clock, including stops for the first two sections.
   if(run.mode==='production'){
     const book=run.job===1?run:run.roles[run.job];
-    sim=runSet(run.job,sim,!book.lastShow && book.best.show===undefined);
+    sim=runSet(run.job,sim,!book.guidedShow && !book.lastShow && book.best.show===undefined);
   }
   let held = false;
   return () => {
@@ -165,9 +165,9 @@ export async function play(w, h, verbose) {
       return;
     }
     if(['play','result'].includes(save.run.screen))assert.ok(get('progress').hidden && get('threadButton').hidden);
-    else if(save.run.screen==='house')assert.ok(!get('wallet').hidden && get('climb').dataset.label===W.frame.next);
+    else if(save.run.screen==='house')assert.ok(!get('wallet').hidden && [W.frame.next,''].includes(get('climb').dataset.label));
     if (save.run.company.completed && started == null) started = t - Math.round(save.run.company.work * 60);
-    if (save.run.screen === 'result' && save.result.mode === 'production' && lastProduction !== start) {
+    if (save.run.screen === 'result' && save.result.mode === 'production' && !save.run.change?.guided && lastProduction !== start) {
       lastProduction = start;
       const total = save.run.company.lifetime - start;
       const burst = save.run.change?.burst ?? 0;
@@ -191,7 +191,7 @@ export async function play(w, h, verbose) {
     if(visible('ticket')){
       const target=get('reset').dataset.target;
       assert.equal(get('terms').children.length,3);
-      assert.equal(get('rates').children.length,3);
+      assert.equal(get('rates').hidden,run.manual[target]<3);
       if(target==='tour'){tap('loft');toured=true;}
       else {
         tap('reset');
@@ -207,7 +207,7 @@ export async function play(w, h, verbose) {
     }
     if(schooled && view(c).unplaced){place();return;}
     if(schooled && !opened && run.page!=='stage')return tap('moon');
-    if(schooled && !opened && get('climb').dataset.to==='open' && !get('open').disabled){
+    if(schooled && !opened && !get('openingRow').hidden && !get('open').disabled){
       assert.ok(c.jobs[0].rehearsal.points>=6);tap('open');opened=true;return;
     }
     for(const name of list.slice(1,4)){
@@ -284,8 +284,10 @@ export async function play(w, h, verbose) {
       if (count >= 15) {
         const verdict = get('kind').textContent;
         log(verdict, get('verdict').textContent, get('payout').textContent);
-        if (verdict === W.noBand) {
+        const {run}=state();
+        if (verdict === W.noBand || run.change?.guided && run.unlocked.includes('copy') && run.mode!=='learn') {
           tap('retry');
+          if(run.mode==='production')start=state().run.company.lifetime;
         } else {
           if ([1,2,3].some(n=>verdict===W.trickWon(n))) tricked = true;
           tap('go');
@@ -306,6 +308,7 @@ export async function play(w, h, verbose) {
         event('down', x);
       }
     }
+    if(held && visible('card')){event('up',x);held=false;}
     if (held) {
       if (t >= liftAt) {
         event('up', x);

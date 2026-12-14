@@ -27,6 +27,10 @@ for (const d of [-4,-3,-2,-1,0,4,5,6,7]) {
   assert.equal(g.t-g.f.beat,d+1);
   assert.equal(g.feedback.word,d+1 < -peckLead?'early':d+1>6?'late':'beat');
 }
+const intro=create({exercise:true});
+const lessonFlights=until(intro,bots.careful);
+assert.equal(lessonFlights.attempts,2);
+assert.equal(lessonFlights.take,null);
 const previous=create({checkpoint:{v:1,set:sets(12),air:fromMoon(),moves:[],banked:false}});
 assert.equal(previous.view().count,24);
 const oldTake=until(previous,bots.careful).take;

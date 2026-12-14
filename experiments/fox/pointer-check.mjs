@@ -53,7 +53,7 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
     for(let k=0;k<8000 && p.get('card').hidden;k++){
       const m=checkMark(p,'show',id,w,h);
       const story=p.get('beatStory');
-      if(!story.hidden && story.textContent===W.coachWords.noWait) warning=true;
+      if(!story.hidden && story.textContent===(i?W.coachWords.noWait:W.coachWords.lastPractice)) warning=true;
       const {x,y,want}=m;
       if(want.startsWith('flick-')){
         const d=want.slice(6);
@@ -78,10 +78,16 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
       last=m;
     }
     const result=p.state().result;
+    const guided=p.state().run;
+    assert.equal(guided.change.liveEchoes,0);
+    assert.ok(guided.change.guided && !result.take);
+    assert.equal((i?guided.roles[i+1]:guided).best.show,undefined);
     assert.ok(warning && result?.score>=80,id+' '+JSON.stringify([warning,result?.score,last]));
     assert.equal(window.__foxCue.want,'none');
     console.log('PASS',w,id,result.score,'following the painted ring');
     if(id==='street' && w===414 && h===774) {
+      assert.ok(p.state().run.change.guided);
+      assert.equal(p.get('high').textContent,W.noBest);
       const tap=()=>{
         const m=checkMark(p,'show',id,w,h);
         assert.equal(m.want,'tap');
@@ -105,7 +111,7 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
       }
       const missed=p.state().result;
       assert.ok(dark && played>300 && missed?.score===0 && missed.attempts===12);
-      assert.equal(p.get('high').textContent,W.bestRun(result.score));
+      assert.equal(p.get('high').textContent,W.bestRun(0));
       p.click('retry'); through(p); p.frames(35);
       tap(); tap();
       p.click('pauseTake'); p.frame();

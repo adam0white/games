@@ -46,7 +46,7 @@ test('0.35 retains first milestones, stars and earned invitations',()=>{
   const resumed=restore(s);
   assert.equal(invitations(resumed),8);assert.equal(resumed.stars,13);
   assert.equal(restore({...s,autoElapsed:99,autoTier:4}).autoElapsed,undefined);
-  s.school.gross=1.55e9;s.jobs[0].rehearsal.helper.beats=0;
+  s.school.gross=1.55e6;s.jobs[0].rehearsal.helper.beats=0;
   assert.ok(invitations(restore(s))<8);
 });
 test('A1 + A3 timed controls',automationWalk);
@@ -55,6 +55,7 @@ test('A +3 Bow does not recommend a Tour against the temporary dip',()=>{
   auto(s);
   s.encore.age=s.tour.age=5000;
   s.encore.gross=s.tour.gross=view(s).forecasts.tour.next.amount;
+  s.encore.gross=view(s).forecasts.encore.next.amount;
   for(const target of ['encore','tour']){
     s.auto[target]=true;
     assert.ok(act(s,{type:'order',target,when:'peak'}));
@@ -82,6 +83,7 @@ test('Auto resumes mid-turn and credits the same purchases after time away',()=>
   offline(slept,1800,(k,n,c,state)=>b.push([Math.round(state.work-t),k]));
   assert.ok(a.length>1);assert.equal(a[0][0],2);assert.deepEqual(b,a);
   assert.ok(Math.abs(s.echoes-slept.echoes)<1e-6);
+  assert.ok(act(s,{type:'faster'}));assert.equal(s.stars,3);assert.equal(autoSeconds(s),2);
   assert.ok(act(s,{type:'faster'}));assert.equal(s.stars,0);
   assert.equal(autoSeconds(s),1);assert.equal(act(s,{type:'faster'}),false);
   const idle=company('after-bow');auto(idle);idle.echoes=10000;
@@ -140,12 +142,11 @@ test('A2 Auto and Buy all coexist',async()=>{
     assert.ok(!p.get('buyAll').hidden && p.get('buyAll').disabled);
   }
 });
-test('Stars sells both speeds, in order',async()=>{
+test('Stars sells three upgrades in one row',async()=>{
   const raw=save(),s=raw.run.company;auto(s);s.stars=9;
   const p=await load(raw,414,774);p.press('stars');
   const buttons=()=>p.get('wares').children.slice(1,3).map(row=>row.children[1]);
-  assert.ok(buttons()[1].disabled);
-  for(const [index,stars,period] of [[0,6,4],[1,0,1]]){
+  for(const [index,stars,period] of [[0,6,4],[0,3,2],[0,0,1]]){
     const b=buttons()[index];assert.ok(!b.disabled);b.click();
     const {company}=p.state().run;
     assert.equal(company.stars,stars);assert.equal(autoSeconds(company),period);
@@ -209,12 +210,12 @@ test('2,000 companies × three recommendations, actual one-second order dispatch
     assert.deepEqual(requests,next?[next.to]:[],'sample '+i);
     observed[next?.to??'wait']++;
     for(const k of keys){
-      const says=next?.to===k && /worth it now/i.test(next.line);
-      assert.equal(rows[k].label.startsWith('Worth it now'),says,k+' NEXT '+i);
+      const says=next?.to===k && (/worth it now/i.test(next.line)||next.line===W.frame.advance[k]);
+      assert.equal(rows[k].label.startsWith('Worth it now')||rows[k].label.startsWith(W.frame.advance[k]),says,k+' NEXT '+i);
       assert.equal(requests.includes(k),says,k+' order '+i);
       if(!says)continue;
       const q=rows[k].q;
-      assert.ok(v.forecasts[k].canReset && q.sameProps>=q.before*1.15 && q.rebuildSeconds!=null && q.rebuildSeconds<dry[k].age);
+      assert.ok(v.forecasts[k].canReset && (q.progress ? (k==='school'||!dry.bookings && (k==='tour'?dry.applause:!dry.applause)) : q.sameProps>=q.before*1.15 && q.rebuildSeconds!=null && q.rebuildSeconds<dry[k].age));
     }
   }
   assert.ok(Object.values(observed).every(n=>n>10),JSON.stringify(observed));
@@ -312,14 +313,16 @@ test('A4 lasting levels earn before School and survive all three resets',()=>{
     }
   }
 });
-test('B small gain, young cycle, next step',()=>{
-  const s=company();s.encores=30;s.applause=90;s.ovation=3;delete s.rebuild;
+test('B small gain, young cycle, no unrelated threshold',()=>{
+  const s=company();s.encores=30;s.apprentices=15;s.tour.gross=s.school.gross=0;s.applause=90;s.ovation=3;delete s.rebuild;
   s.encore.gross=view(s).forecasts.encore.next.amount;s.encore.age=900;
   const q=resetQuote(s,'encore',1,false);
   assert.ok(q.sameProps>q.before && q.sameProps<1.15*q.before);
   const r=rungState(s,view(s),'encore',1);
   assert.ok(r.q && !r.worth);
-  assert.match(r.label,/Wait.*applause.*Next .*echoes/);
+  assert.equal(r.label,W.frame.smallWait);
+  assert.match(r.label,/Wait.*15%.*rebuilding/);
+  assert.doesNotMatch(r.label,/Next|against|\+\d/);
   assert.doesNotMatch(r.label,/([\d.]+[KMBTQ]?) against \1 a second/);
   const young=company('bow-ready');young.encore.age=0;
   assert.equal(rungState(young,view(young),'encore',1).worth,false);
@@ -335,9 +338,9 @@ test('B available Bow remains takeable',async()=>{
 });
 test('B Tour holds remain enabled beside Bow advice',async()=>{
   const raw=save('bird-tour-ready'),s=raw.run.company;
-  s.encore.age=1200;s.encore.gross=1e6;delete s.rebuild;
+  raw.run.manual.tour=5;s.encore.age=1200;s.encore.gross=1e6;delete s.rebuild;
   const p=await load(raw);p.click('tour');
-  assert.match(p.get('ruling').textContent,/Possible.*Bow first.*against/);
+  assert.match(p.get('ruling').textContent,/Bow first|Wait/);
   for(const venue of ['loft','square'])assert.ok(!p.get(venue).hidden && !p.get(venue).disabled);
   p.click('square');
   assert.equal(p.state().run.company.tours,s.tours+1);
@@ -356,6 +359,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     }]
   ]){
     const raw=save(key);edit?.(raw.run.company);
+    raw.run.manual={encore:5,tour:5,school:5,open:5};raw.run.shows=raw.run.buys=5;
     const p=await load(raw);
     if(n===1)p.goPage('stage');
     else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].click();p.idle();}
@@ -381,7 +385,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
 });
 test('C Street NEXT before 6 sparks',async()=>{
   const raw=save(),s=raw.run.company;
-  s.jobs[5].rehearsal.points=0;
+  raw.run.manual.open=5;raw.run.shows=5;s.jobs[5].rehearsal.points=0;
   for(const key of ['encore','tour','school'])s[key].gross=0;
   const p=await load(raw,320,568);p.click('street');
   assert.match(p.get('climb').textContent,/Opening night/);
@@ -389,8 +393,8 @@ test('C Street NEXT before 6 sparks',async()=>{
   assert.equal(p.state().run.screen,'house');
   assert.equal(p.get('house').dataset.page,'parts');
   assert.equal(p.get('openingRow').dataset.current,'yes');
-  assert.equal(p.get('openingName').textContent,'Opening night · 6 sparks to the next record');
-  assert.match(p.get('sparks').textContent,/^Every part pays ×\d+\.\d{2} for good · costs this part’s echoes and sparks$/);
+  assert.equal(p.get('openingName').textContent,'Opening night · 6 sparks needed');
+  assert.match(p.get('sparks').textContent,/^All parts ×\d+\.\d{2} · Spend this part’s echoes and sparks$/);
   assert.ok(p.get('openingCost').hidden && p.get('open').disabled && !p.get('open').hidden);
   p.press('library');
   assert.match(tree(p.get,'archive')[0].label,/Street.*sparks.*show.*record.*×/i);
@@ -462,10 +466,10 @@ test('Opening night quotes the current six records once, with one action',async(
   const raw=save('opening-night-ready');
   // With no Screen bonus the unrounded gain is 1.0629508…
   raw.run.company.gear.cloth=0;
-  raw.run.company.jobs[3].rehearsal.points=751;
+  raw.run.manual.open=3;raw.run.company.jobs[3].rehearsal.points=751;
   const p=await load(raw,414,774);
   assert.equal(p.get('openingName').textContent,'Opening night · +6 records ready');
-  assert.equal(p.get('sparks').textContent,'Every part pays ×1.06 for good · costs this part’s echoes and sparks');
+  assert.equal(p.get('sparks').textContent,W.frame.openingTerms(1.06));
   assert.equal(p.get('open').textContent,'Open for +6');
   assert.equal(tree(p.get,'openingRow').filter(x=>x.control).length,1);
   assert.equal(parseFloat(p.get('sparks').style['--fill']),100*751/762);
@@ -473,7 +477,7 @@ test('Opening night quotes the current six records once, with one action',async(
 });
 test('School needs a level, warns on lost pay and suppresses equal rounded rates',async()=>{
   const raw=save(),s=raw.run.company;
-  s.gear={wicks:1,cloth:0,seats:60};
+  raw.run.moves=3;s.gear={wicks:1,cloth:0,seats:60};
   s.places={wicks:0,cloth:0,seats:0};
   const p=await load(raw);p.goPage('school');
   const [light,screen,seats]=p.get('pupils').children;

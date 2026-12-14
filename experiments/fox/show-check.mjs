@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {roster} from './test-roster.mjs';
 import {runSet,cueFor} from './sets.js';
+import {moonIntroSeconds} from './sim.js';
 import {words as W} from './text.js';
 
 const length=[0,21,8,8,9,24,12,16,9,20];
@@ -78,7 +79,8 @@ for(const [n,j] of roster){
     held=down;
   }
   assert.ok(s.done() && stops.every(Boolean),part+' '+stops);
-  assert.equal(s.result().hits,length[n],part+' following rings');
+  assert.equal(s.result().hits,n===1?2:length[n],part+' following rings');
+  if(n===1)assert.equal(s.result().seconds,moonIntroSeconds);
   row.waits=stops.join('/');row.cues=s.result().score;
   results.push(row);
 }

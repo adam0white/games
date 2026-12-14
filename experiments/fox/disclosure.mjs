@@ -103,7 +103,7 @@ export async function disclosure(minutes=120, fast=false) {
     if(get('scene').open){
       const script=Object.values(W.chapters).find(([title])=>title===get('sceneName').textContent);
       const line=get('sceneLine').textContent;
-      if(get('sceneName').textContent===W.frame.opening){
+      if(get('sceneName').textContent===W.frame.opening && !script?.slice(1).includes(line)){
         assert.equal(get('scene').dataset.chapter,'open');
         assert.match(line,[
           /sparks · ~[0-9.]+.*a show at [0-9]+.100$/,
@@ -200,19 +200,19 @@ export async function disclosure(minutes=120, fast=false) {
         assert.ok(!el.classList.contains('primary'));
       });
       slots??=[...get('wallet').children];
-      assert.equal(slots.length,7);
+      assert.equal(slots.length,9);
       const revealed=slots.map((slot,i)=>{
         assert.equal(slot,get('wallet').children[i]);
-        assert.equal(slot.dataset.slot,['echoes','listeners','applause','bookings','helpers','stars','records'][i]);
+        assert.equal(slot.dataset.slot,['echoes','rate','listeners','applause','bookings','helpers','stars','records','sparks'][i]);
         if(slot.dataset.blank)assert.ok(slot.children.every(c=>!c.textContent));
         return !slot.dataset.blank;
       });
-      assert.ok(!revealed[1]||known.has('counter'));
-      assert.ok(!revealed[2]||known.has('forecast'));
-      assert.ok(!revealed[3]||known.has('tourChoice'));
-      assert.ok(!revealed[4]||known.has('pupils'));
-      assert.ok(!revealed[5]||known.has('stars'));
-      assert.ok(!revealed[6]||known.has('open'));
+      assert.ok(!revealed[2]||known.has('counter'));
+      assert.ok(!revealed[3]||known.has('forecast'));
+      assert.ok(!revealed[4]||known.has('tourChoice'));
+      assert.ok(!revealed[5]||known.has('pupils'));
+      assert.ok(!revealed[6]||known.has('stars'));
+      assert.ok(!revealed[7]||known.has('open'));
       const marks=get('marks').children.map(m=>m.textContent);
       assert.equal(marks.length,4);
       if(marks[1])assert.ok(known.has('bird'));

@@ -332,8 +332,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
         return;
       }
       if(id==='open' && get('openingRow').hidden){
-        if(!get('moonRecord').hidden)press('moonRecord');
-        else{assert.equal(get('climb').dataset.to,'open');press('climb');}
+        assert.equal(get('climb').dataset.to,'open');press('climb');
       }
       if(['wicks','cloth','seats','auto'].includes(id))goPage('stage');
       if(id==='retake')return press('moonTale');

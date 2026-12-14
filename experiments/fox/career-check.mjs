@@ -101,7 +101,7 @@ try {
   const afterFrame=step(structuredClone(current.run.company),1/60);
   assert.equal(saved(p).run.company.lifetime,afterFrame.lifetime);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(p.state().run.company.version,'0.37.1');
+  assert.equal(p.state().run.company.version,'0.38.0');
   through(p); p.click('begin'); through(p);
   const migrated=structuredClone(current.run.company);
   for(const j of migrated.jobs.filter(j=>j.take)) {
@@ -127,7 +127,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.37.1, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.38.0, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -175,6 +175,7 @@ try {
     p.click(id); through(p);
     perform(p, n, 'learn');
     p.click('go'); through(p);
+    perform(p,n,'take');assert.ok(saved(p).run.change.guided);p.click('retry');through(p);
     const take = perform(p, n, 'take');
     const result = saved(p);
     assert.equal(result.run.company.completed, n);
@@ -208,6 +209,7 @@ try {
     console.log('PASS', id, 'lesson, take, promotion, mid-copy reload, house · save chars', p.store.get(p.key).length);
     if (n <= 6) {
       p.click('perform');
+      perform(p,n,'production');assert.ok(saved(p).run.change.guided);p.click('retry');through(p);
       const show = perform(p, n, 'production');
       assert.ok(show.banked > 0);
       p.click('go'); through(p);

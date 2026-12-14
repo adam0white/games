@@ -1,4 +1,84 @@
 {
+  "0.38.0 opening": {
+    "deal": ["Bow", "Tour", "School"],
+    "beatStory": [
+      "One more ring. Then try on your own."
+    ]
+  },
+  "0.38.0 guided and earned displays": {
+    "payout": [
+      "Guided. Not kept.",
+      "+# echoes · +# star"
+    ],
+    "high": [
+      "No best"
+    ],
+    "starterProp": [
+      "Light # · # echoes",
+      "Screen # · # echoes",
+      "Seats # · # echoes"
+    ],
+    "wallet@": [
+      "# echoes, # listeners",
+      "# echoes, +# a second, # listeners",
+      "#K echoes, +# a second, # listeners",
+      "# echoes, +# a second, # listeners, # applause, # stars",
+      "#K echoes, +# a second, # listeners, # applause, # stars",
+      "# echoes, +# a second, # listeners, # applause, # bookings, # stars",
+      "#K echoes, +# a second, # listeners, # applause, # bookings, # stars"
+    ],
+    "b": [
+      "+#"
+    ],
+    "span": [
+      "a second"
+    ],
+    "climb": [
+      "Practice ›",
+      "Bow ›",
+      "Tour ›",
+      "Bird ›"
+    ],
+    "playNext@": [
+      "SHOW · Guided. Not kept.",
+      "SHOW · Tell it on your own"
+    ],
+    "retry": [
+      "Show"
+    ],
+    "verse": [
+      "Pip will learn from you. Guided. Not kept.",
+      "Moss will learn from you. Guided. Not kept."
+    ],
+    "small": [
+      "Auto buys one level every # s",
+      "Levels # → #"
+    ],
+    "button": [
+      "Buy · # stars"
+    ],
+    "strong": [
+      "Light kept through a Bow",
+      "Screen kept through a Bow",
+      "Seats kept through a Bow",
+      "Tour · Ready",
+      "Bow · Ready"
+    ],
+    "button@": [
+      "Buy Light kept through a Bow · # stars",
+      "Buy Screen kept through a Bow · # stars",
+      "Buy Seats kept through a Bow · # stars"
+    ],
+    "kind": [
+      "Below bronze"
+    ],
+    "tour": [
+      "Tour · Ready Also leave applause for bookings. Bookings multiply earnings."
+    ],
+    "encore": [
+      "Bow · Ready Leave echoes and props for applause. Applause multiplies every telling."
+    ]
+  },
   "title": {
     "stage@": [
       "Moon on a stick. Hold and slide sideways."

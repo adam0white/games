@@ -129,6 +129,28 @@ try{
         return [r.x,r.y,r.width,r.height];
       };
       const name=el=>el.id||el.dataset.action||(el.innerText||el.localName).trim().slice(0,35);
+      for(const grid of scope.querySelectorAll('[data-grid]')){
+        if(!seen(grid))continue;
+        const cols=new Map();
+        for(const [i,cell] of [...grid.children].entries()){
+          if(!seen(cell))continue;
+          const col=i%3, r=cell.getBoundingClientRect();
+          const centre=grid.dataset.grid==='centre';
+          const x=centre?r.x+r.width/2:r.x;
+          if(Math.abs(x-(cols.get(col)??x))>1)flags.push(grid.id+' column '+col);
+          cols.set(col,x);
+          if(!centre)for(const [j,line] of [...cell.children].entries()){
+            const edge=line.getBoundingClientRect().left,key=col+'-'+j;
+            if(Math.abs(edge-(cols.get(key)??edge))>1)flags.push(grid.id+' misaligned '+key);
+            cols.set(key,edge);
+          }
+          if(centre)for(const line of cell.children){
+            const range=document.createRange();range.selectNodeContents(line);
+            for(const ink of range.getClientRects())if(ink.width && Math.abs(ink.x+ink.width/2-x)>1)
+              flags.push(grid.id+' off-centre '+line.textContent);
+          }
+        }
+      }
       const buttons=[...scope.querySelectorAll('button')].filter(seen);
       const play=scope.id==='theatre' && $('#stage').dataset.scene==='play';
       const gold=buttons.filter(el=>el.matches('.primary'));
@@ -227,7 +249,7 @@ try{
       if(scope.id==='theatre' && $('#stage').dataset.scene==='house'){
         const last=[...$('#wallet').children].findLastIndex(el=>!el.dataset.blank);
         const rows=new Set(slots.filter(r=>r[2]).map(r=>r[1])).size;
-        if(rows>3 || rows!==Math.ceil((last+2)/3))flags.push('header row count');
+        if(rows>3 || rows!==Math.ceil((last+1)/3))flags.push('header row count');
         if(seen($('#landing')) && !seen($('#rigs'))){
           const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?190:280;
           if(box(film)[3]<min || box($('#film canvas')??film)[3]<min)flags.push('short picture '+box(film)[3]);
@@ -264,7 +286,7 @@ try{
               end=r.bottom;
             }
             const effect=$('#propEffect');
-            if(!seen(effect)||!effect.textContent||box(effect)[3]>parseFloat(getComputedStyle(effect).lineHeight)+1)
+            if(seen(effect) && (!effect.textContent||box(effect)[3]>parseFloat(getComputedStyle(effect).lineHeight)+1))
               flags.push('prop effect line');
             const props=[...document.querySelectorAll('#props button')].filter(seen);
             if(new Set(props.map(el=>box(el)[1])).size>1)flags.push('prop rows');
@@ -447,21 +469,33 @@ try{
   await open({[key]:JSON.stringify({...full,at:Date.now()})});
   for(const tab of ['stage','parts','school','manager']){
     await press('[data-action="page-'+tab+'"]');
-    for(const height of [774,718,774]){
-      await page.setViewportSize({width:414,height});
+    for(const [width,height] of [[414,774],[414,718],[414,700],[390,664],[360,640],[414,774]]){
+      await page.setViewportSize({width,height});
       await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
       const fault=await page.evaluate(()=>{
         const bottom=document.querySelector('#travel').getBoundingClientRect();
         const panel=document.querySelector('#middle');
+        panel.scrollTop=0;
+        if(document.querySelector('#house').dataset.page==='stage'){
+          const row=document.querySelector('#openingRow').getBoundingClientRect();
+          if(!row.height||row.bottom>panel.getBoundingClientRect().bottom+.5)return true;
+        }
         panel.scrollTop=panel.scrollHeight;
         const limit=visualViewport.height;
-        return scrollY || document.documentElement.scrollHeight>innerHeight+1 ||
+        return scrollY || document.documentElement.scrollHeight!==Math.round(limit) ||
           bottom.bottom>limit+1 || bottom.bottom<limit-40 || panel.getBoundingClientRect().bottom>bottom.top;
       });
       if(fault)throw Error('Viewport or bar overlap '+tab+' '+height);
     }
   }
   await page.setViewportSize({width:414,height:774});
+  const earned=structuredClone(saves['bow-ready'].save);
+  earned.run.manual.encore=5;
+  await open({[key]:JSON.stringify({...earned,at:Date.now()})});
+  await tap('#curtain');
+  if(await visible('#encore'))await tap('#encore');
+  if(!await visible('#rates')||!await visible('#terms'))throw Error('Missing earned rate grid');
+  await capture('414x774-earned-rates');
   const timer=structuredClone(full);
   Object.assign(timer.run.company.auto,{wicks:true,cloth:true,seats:true});
   Object.assign(timer.run.company,{paused:{},orders:{},echoes:1e7,autoElapsed:0});
@@ -479,6 +513,59 @@ try{
   if(await visible('#autoRing') || JSON.stringify(place)!==JSON.stringify(await page.locator('#buyAll').boundingBox()))
     throw Error('Buy all moved when Auto stopped');
   await capture('414x774-manual');
+  // Cross both a price and six sparks without input. Compare with the
+  // initial box, so a series of individually small shifts fails too.
+  for(const tab of ['school','stage','parts']){
+    const data=structuredClone(full),h=data.run,s=h.company;
+    h.buys=h.moves=h.shows=5;h.manual.open=5;h.page=tab;h.after=[];h.partsJob=2;h.job=tab==='parts'?2:1;
+    s.orders={};s.echoes=0;s.places={wicks:0,cloth:0,seats:0};
+    h.assignments=Array(s.apprentices).fill(null);
+    Object.assign(s.gear,{wicks:10,cloth:10,seats:10});
+    Object.assign(s.jobs[0].rehearsal,{points:5.999,openings:0,idle:290});
+    const {step,rate,view}=await import('./sim.js');
+    // Pick a funded boundary after the first paint but before second 20.
+    while(view(s).shop.wicks.price<8*rate(s))s.gear.wicks++;
+    s.echoes=view(s).shop.wicks.price-8*rate(s);
+    const end=structuredClone(s);step(end,20);
+    if(end.jobs[0].rehearsal.points<6 || !view(end).shop.wicks.max)throw Error('transition fixture');
+    await open({[key]:JSON.stringify({...data,at:Date.now()})});
+    await page.waitForTimeout(400);
+    const errors=await page.evaluate(async tab=>{
+      const root=document.querySelector('#theatre'),errors=new Set();
+      if(document.querySelector('#house').dataset.page!==tab)throw Error('wrong tab '+tab);
+      const snap=()=>{
+        const map=new Map();
+        for(const el of [root,...root.querySelectorAll('*')]){
+          const r=el.getBoundingClientRect();
+          if(!r.width&&!r.height)continue;
+          let key='',p=el;
+          while(!p.id){key='/'+[...p.parentNode.children].indexOf(p)+key;p=p.parentNode;}
+          map.set(p.id+key,[r.x,r.y,r.width,r.height]);
+        }
+        return map;
+      };
+      const before=snap(),cash=document.querySelector('#wallet').innerText;
+      const checkReady=expected=>{
+        if(tab!=='stage')return;
+        const open=document.querySelector('#open');
+        if(!open.getClientRects().length||open.disabled===expected||
+          (document.querySelector('#wicks').dataset.ready==='yes')!==expected)errors.add('expected ready '+expected);
+      };
+      checkReady(false);
+      for(let i=1;i<=20;i++){
+        await new Promise(r=>setTimeout(r,1000));
+        const now=snap();
+        for(const k of new Set([...before.keys(),...now.keys()])){
+          const a=before.get(k),b=now.get(k);
+          if(!a||!b||a.some((v,j)=>Math.abs(v-b[j])>.5))errors.add(k+' '+a+' → '+b);
+        }
+      }
+      checkReady(true);
+      if(document.querySelector('#wallet').innerText===cash)errors.add('no tick');
+      return [...errors];
+    },tab);
+    if(errors.length)throw Error(tab+' tick movement '+errors.join('\n'));
+  }
   for(const [width,height] of [[414,774],[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
     await page.setViewportSize({width,height});
     const prefixFor=id=>width+'x'+height+'-'+id+'-';

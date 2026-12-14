@@ -90,7 +90,8 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   }
   for(const [name,target,venue] of [['bow-ready','encore'],['bird-tour-ready','tour','loft'],
     ['bird-tour-ready','tour','square'],['school-ready','school'],['opening-night-ready','open']]){
-    const p=await load(save(name));
+    const receipt=save(name);receipt.run.manual[target]=3;
+    const p=await load(receipt);
     const {company,job}=p.state().run;
     const q=resetQuote(company,target,job,true,venue);
     if(target==='open'){
@@ -98,7 +99,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       const {points,forecast}=view(company).jobs[job-1].rehearsal;
       assert.ok(forecast.canReset);
       assert.equal(text(p,'openingName'),'Opening night · +1 record ready');
-      assert.equal(text(p,'sparks'),'Every part pays ×'+(q.after/q.before).toFixed(2)+' for good · costs this part’s echoes and sparks');
+      assert.equal(text(p,'sparks'),W.frame.openingTerms(q.after/q.before));
       assert.ok(p.get('openingCost').hidden);
       assert.equal(text(p,'open'),'Open for +1');
       assert.equal(parseFloat(p.get('sparks').style['--fill']),100*points/forecast.next.amount);
@@ -182,26 +183,29 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   // A previous high score alone does not grant an unearned star.
   const challenge=save('bird-tour-ready');
   challenge.run.roles[2].best.trick=99;
+  const startingBand=challenge.run.company.bands[1],tried=challenge.run.company.tried;
   const attempt=await load(challenge);
   attempt.click('bird');attempt.click('trick');through(attempt);
   finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
-  const tier=[60,75,90].filter(n=>score>=n).length;
-  assert.equal(attempt.state().run.earned,1+[0,1,3,6][tier]);
+  const tier=Number(attempt.state().result.passed)*[60,75,90].filter(n=>score>=n).length;
+  assert.equal(attempt.state().run.earned,Number(!tried)+Math.max(0,[0,1,3,6][tier]-[0,1,3,6][startingBand]));
   assert.doesNotMatch(text(attempt,'advice'),/beat 99/);
   assert.ok(!attempt.get('payout').hidden);
   goHome(attempt);
   const p=await load(save('night-unlocked'));
   p.click('night');through(p);
-  for(const mode of ['learn','take']){
+  for(const mode of ['learn','take','take']){
     finish(p);
     assert.ok(p.state().result?.passed);
+    if(mode==='take' && p.state().run.change.guided){press(p,'retry');continue;}
     card(p,'night',mode);
     press(p,'go');
   }
   for(let i=0;i<100 && p.get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}
   assert.equal(p.state().run.company.completed,9);
-  const all=p.state();
+  const all=p.state();all.run.shows=3;
+  for(const book of [all.run,...Object.values(all.run.roles)])book.guidedShow=true;
   for(const [i,part] of list.entries()){
     const t=await load(all);
     t.click(part);through(t);

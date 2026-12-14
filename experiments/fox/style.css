@@ -29,6 +29,8 @@ p {
   margin: 0;
 }
 html, body {
+  margin:0;
+  height:var(--visible,100dvh);
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -2318,7 +2320,11 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   font-variant-numeric:tabular-nums
 }
 #wallet>span{display:flex;gap:4px;align-items:center;white-space:nowrap;color:var(--gold)}
-#wallet>span:first-child{grid-column:span 2}
+#wallet>span{display:grid;grid-template-columns:14px 44px 1fr;gap:2px;justify-items:start}
+#wallet>span>b,#wallet>span>span{display:block;width:100%;text-align:left}
+@media(max-width:379px){
+  #wallet>span{grid-template-columns:10px 38px 1fr;gap:1px}
+}
 #wallet [data-blank=yes]{visibility:hidden}
 #wallet:disabled{cursor:default;opacity:1}
 #wallet>span{height:15px}
@@ -2483,9 +2489,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #card #resultBody{min-height:0;flex:1 1 auto;overflow:auto}
 /* One dedicated grid track between the wallet and the theatre. No
    absolute offset from the top of the canvas, even with three rows. */
-#theatre[data-frame=home]{grid-template-rows:auto 44px minmax(0,1fr) var(--ft)}
-/* Parts and School need the notice row only while a notice is visible. */
-#theatre[data-frame=home]:is([data-house=parts],[data-house=school]){
+#theatre[data-frame=home]{
   grid-template-rows:auto auto minmax(0,1fr) var(--ft)
 }
 #theatre[data-frame=home] #house{grid-row:3}
@@ -2535,7 +2539,7 @@ main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,
 #house,#middle,#rigs{min-height:0}
 #house{overflow:hidden}
 #middle{scroll-padding-bottom:12px}
-#landing{padding-bottom:12px}
+#landing{padding-bottom:2px}
 #landing>:not(#picture){flex:none}
 #liveHelper{white-space:normal;text-wrap:balance}
 #openingRow{flex-wrap:wrap;gap:5px}
@@ -2624,7 +2628,7 @@ main#theatre #card #cardFoot #retry[data-detail]:not([data-detail=""])::after{
 main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizing:border-box}
 #theatre #travel{align-self:end}
 #house #middle{overflow-anchor:none;scroll-padding-block:6px 12px}
-#house #landing:has(#openingRow:not([hidden])){padding-bottom:16px}
+#house #landing:has(#openingRow:not([hidden])){padding-bottom:2px}
 #openingRow{scroll-margin-block:8px;outline-offset:-2px}
 #openingRow[data-current=yes]{outline:2px solid var(--mint);border-radius:9px;background:var(--panel)}
 #openingName{font-size:13px}
@@ -2646,7 +2650,7 @@ main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizi
   --base-col:var(--gold);--fg:var(--wine)
 }
 /* Keep the film independent of changing prices, text and medal advice. */
-#house[data-page=stage] #picture{flex:0 0 max(282px,calc(var(--visible,100dvh) - 440px))}
+#house[data-page=stage] #picture{flex:1 0 282px}
 #house #propHead button{height:48px;min-height:44px;padding:1px}
 #house #propHead{position:relative;--bulk:76px}
 #house #buyAll{width:var(--bulk);font:600 12px/13px Arial,sans-serif}
@@ -2714,8 +2718,9 @@ main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizi
 #sheet #choices .setting b{text-align:left;padding:0}
 #sheet #choices .setting button{height:44px}
 #house #propEffect,#wallet>span,#house #propNotes small{white-space:nowrap}
-#wallet>span b,#rates small,#terms small,.row>b,.row>div+div,.row>div+span,#budget,#spares{text-align:right}
-#wallet>span b{margin-left:auto}
+.row>b,.row>div+div,.row>div+span,#budget{text-align:right}
+#terms,#rates,#terms div,#rates div{text-align:center}
+:is(#terms,#rates) :is(strong,small){display:block;text-align:center;width:100%}
 #rates div{padding:6px}
 #rates small,#terms small{min-height:2.5em}
 #ticket .rung small,#ruling{min-height:calc(2.7em + 7px)}
@@ -2723,20 +2728,68 @@ main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizi
 #drawer .row>div>small,#house .panel .row>div>small{min-height:2.5em}
 #house #pupils .row>div>small,#drawer #pupils .row>div>small{min-height:3.75em}
 #pupils small.loss{color:var(--gold)}
-:is(#wares,#pupils,#tricks) .row>div>small{text-align:right}
+.frame .row>div>strong{display:block}
+:is(#wares,#pupils,#tricks) .row>div{text-align:left}
 #house #openingCost{min-height:2.5em}
 #house #sparks{min-height:calc(3.75em + 7px)}
 #house[data-page=parts] #sparks{min-height:calc(2.5em + 7px)}
 @media(max-width:379px){
   #house #propNotes{gap:3px;padding-inline:2px}
-  #wallet>span:not(:first-child) .symbol::before{display:none}
   #house #auto{width:44px}
   #house #stock{gap:2px}
   #props button>span::before{padding-left:0;background:none}
 }
-#house #moonRecord{
-  --base-col:linear-gradient(to right,var(--mint) var(--fill),#6b3a47 var(--fill)) bottom/100% 3px no-repeat,var(--panel);
-  flex:none;min-height:44px;text-align:left
+/* Keep changing digits inside their own slots. An earned forecast can
+   wrap, but a new digit or a change in affordability cannot push a row. */
+#people .row>b{width:9em;line-height:1.25}
+#house #spares{min-height:2.44em;text-align:left}
+#house #people .row>b{min-height:2.5em;display:flex;align-items:center;justify-content:flex-end}
+#house #people .row>div>small{min-height:2.5em}
+#house #pupils .row>div>small:empty{display:none}
+#house #props button>:is(b,span){width:100%;text-align:center;padding-inline:0}
+#house #climb{line-height:17px;min-height:44px;padding-block:3px}
+#house #climb[data-label=""]::before{display:none}
+#house #actions button{padding-block:2px}
+#house #actions button::after{min-height:2.4em;line-height:1.2}
+#house #openingRow{flex-wrap:nowrap;padding:2px 0;gap:4px}
+#house #openingRow>div{flex:1 1 auto}
+#house #open{width:100px;padding-inline:2px}
+#house #openingName{line-height:16px;min-height:32px}
+#house #openingRow #sparks{line-height:14px;min-height:33px}
+#house #stock{grid-template-rows:48px;grid-auto-rows:16px}
+#house #propNotes{grid-row:auto}
+#house #propNotes:has(#clearWarning[hidden]):has(#autoReason[hidden]){display:none}
+#house #propNotes>small{flex:1 1 auto;text-align:center}
+/* A new warning can appear without a purchase, even with Auto off. */
+#house[data-page=stage] #stock{position:relative}
+#house[data-page=stage] #propNotes{
+  position:absolute;inset:auto 4px calc(100% + 28px);grid-area:auto;
+  background:#321829ed;border-radius:6px;padding:2px;z-index:1
+}
+#house #propNotes #clearWarning{grid-column:auto}
+#house #landing{position:relative}
+@media(max-width:619px){
+  #house #liveHelper{line-height:16px;min-height:16px}
+  #house[data-page=stage] #income{min-height:30px}
+}
+@media(max-height:720px){
+  #theatre[data-frame=home]{--space:2px;--pad:max(2px,env(safe-area-inset-top));--bottom:max(2px,env(safe-area-inset-bottom))}
+  #house #landing{gap:2px;padding-bottom:0}
+  #house[data-page=stage] #showTitle{display:none}
+  #house[data-page=stage] #income{position:absolute;inset:3px 5px auto;z-index:1;background:#321829db;border-radius:6px;padding:2px}
+  #house[data-page=stage] #propNotes{bottom:calc(100% + 24px)}
+  #house[data-page=stage] #openingName{min-height:16px}
+  #house[data-page=stage] #open{width:92px}
+  #house[data-page=stage] #openingRow{padding-block:0}
+  #house[data-page=stage] #landing{gap:1px;padding-bottom:0}
+  #house[data-page=stage] #actions button::after{line-height:1.1;min-height:2.2em}
+  @layer typography {
+    #house #openingName{font-size:12px!important;letter-spacing:-.02em}
+  }
+}
+@media(max-height:639px){
+  #house[data-page=stage] #propNotes{top:auto;width:auto}
+  #house #actions button::after{line-height:1.1;min-height:2.2em}
 }
 
 /* The pause button occupies its own strip above the picture. */
