@@ -918,3 +918,7 @@ The pause card's Menu button id is still `#toMenu`.
 - Add `borrowed` to `LAB_PROTOTYPES` in human-framework `apps/site/src/lab/games.ts`.
 - Add `borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu'),` to `experiments/kit/check/phone.mjs`.
 - Lab readers: the run's start record now has `islands` (the order, for example "231") in place of round 1's `island`. The run outcome is for the whole life. Per-chapter results are in `chapter` events and `summary.chapters`.
+
+## 2026-12-14 — powers and Who? by keyboard (lab-tihv)
+
+The four powers were drawn on the canvas only. `#powers` now holds four real buttons laid over the drawn ones (transparent, no pointer events, an outline when focused), named "Light, costs 3 years" and so on, shown only while a watch is in play. Each does what a tap on the drawn button does. Tab order: Pause, the four powers, Who?. `check.mjs chromium` passes. Not checked with a screen reader.

@@ -783,3 +783,7 @@ reports two liars on a planted second lie.
 - Vibration was not felt on a device; Playwright cannot.
 - A lost Daily still retries for full credit, so the guessing proof covers the campaign and the stakeout, not the Daily.
 - The menu shows nine controls, locked modes included, to a newcomer. Left as it was.
+
+## 2026-12-14 — Enter and the selected suspect (lab-h8jp)
+
+A blind playtest lost a star on case 1: the guide said to go to the alibi's time and Enter accused. Now, while the guide's cue is `jump`, Enter goes to the alibi's time; otherwise it accuses as before (Shift+number still accuses at once). Pressing the selected suspect's number again keeps the selection (it used to deselect without a sign, and Enter then did nothing). `check.mjs --profile=pixel` asserts both; its Turkish menu section fails the same way on unchanged main (lab-lzwr). Tab no longer opens Pause (kit/pause.js). Not done: portraits, house and Accuse as named controls (lab-r7yc), pacing (lab-y1ox).

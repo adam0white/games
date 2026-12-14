@@ -514,7 +514,11 @@ async function sizes(browser) {
         assert.equal(st.state.flowers.length, 2, 'the keyboard slings and grows a flower');
         await page.keyboard.press('f');
         assert.equal((await state(page)).state.selected, (st.state.selected + 1) % 2, 'F changes the flower');
-        await page.keyboard.press('Tab');
+        // The first Tab may go to the browser's own bar (focus starts from the hidden Play button, the last control on
+        // the page). That is not leaving: the garden stays open (kit/pause.js, 2026-12-14) and the next Tab is on a button.
+        await page.keyboard.press('Tab'); await page.waitForTimeout(350);
+        assert.equal((await state(page)).screen, 'play', 'Tab does not open Pause');
+        if (await page.evaluate(() => document.activeElement.tagName) === 'BODY') await page.keyboard.press('Tab');
         assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', 'Tab leaves the board for the buttons (no keyboard trap)');
         await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
         assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', 'Shift+Tab too');

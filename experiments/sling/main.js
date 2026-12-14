@@ -194,6 +194,7 @@ function updateHud() {
 }
 
 function pause() {
+  hurry = null;
   if (screen !== 'play' || s?.status !== 'play') return;
   finger = null; acc = 0; show('paused'); snd.hold(); retext();
 }
@@ -256,6 +257,8 @@ function picker() {
 $('gardens').onclick = () => { show('levels'); picker(); };
 
 // ---- Input: press anywhere and pull back; a press on a flower slings from that flower.
+const HURRY = 3;
+let hurry = null;
 const point = e => ({ x: (e.clientX - map.x) / map.scale, y: (e.clientY - map.y) / map.scale });
 function pull(p) {
   if (!finger) return;
@@ -272,7 +275,9 @@ function pull(p) {
 cv.addEventListener('pointerdown', e => {
   if (screen !== 'play' || s.status !== 'play' || finger) return;
   e.preventDefault(); snd.unlock();
-  if (busy(s)) return;
+  // A press held during a flight hurries it (2026-12-14 playtest: a six-seed garden was mostly waiting). The clock
+  // counts garden time, so it buys no place on today's board.
+  if (busy(s)) { hurry = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch {} return; }
   try { cv.setPointerCapture(e.pointerId); } catch {}
   const p = point(e);
   const index = s.flowers.findIndex(f => Math.hypot(f.x - p.x, f.y - 19 - p.y) < Math.max(28, 24 / map.scale));
@@ -285,13 +290,14 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => { if (finger && e.pointerId === finger.id && screen === 'play') pull(point(e)); });
 cv.addEventListener('pointerup', e => {
+  if (e.pointerId === hurry) hurry = null;
   if (!finger || e.pointerId !== finger.id) return;
   pull(point(e));
   const f = finger; finger = null;
   if (screen === 'play' && Math.hypot(f.dx, f.dy) >= 8) fling(f.dx, f.dy);
   updateHud();
 });
-cv.addEventListener('pointercancel', () => { finger = null; updateHud(); });
+cv.addEventListener('pointercancel', () => { finger = null; hurry = null; updateHud(); });
 // Each throw is kept for today's board as [tick, flower, kind, dx, dy] (proof.mjs). The pull is rounded to 1/100 of a
 // unit before it reaches the rules, so the numbers sent are short and the server replays exactly the throw made here.
 function fling(dx, dy) {
@@ -716,6 +722,9 @@ function draw() {
     for (const [i, p] of pts.entries()) { const r = Math.max(1.2, 2.8 - i * 0.03); ellipse(p.x, p.y, r, r, `rgba(40,100,80,${alpha * Math.max(0.25, 0.9 - i / (pts.length + 4) * 0.6)})`); }
     if (finger) {
       const f = s.flowers[s.selected], k = 0.42, hx = f.x + finger.dx * k, hy = f.y - 20 + finger.dy * k, power = Math.hypot(finger.dx, finger.dy) / 100;
+      // The pull's limit: a faint ring where the pouch stops, bright once the pull is at full power.
+      const full = power >= 0.995;
+      g.strokeStyle = full ? '#b89056' : '#b8905655'; g.lineWidth = full ? 2 : 1.2; g.setLineDash([2, 5]); g.beginPath(); g.arc(f.x, f.y - 20, 100 * k, 0, TAU); g.stroke(); g.setLineDash([]);
       line(f.x - 5, f.y - 20, hx, hy, '#b89056', 1.5 + power); line(f.x + 5, f.y - 20, hx, hy, '#b89056', 1.5 + power);
       seedArt(hx, hy, s.kind, Math.atan2(-finger.dx, finger.dy) * 0.5);
     }
@@ -747,7 +756,8 @@ function frame(now) {
   if (screen === 'play' && s) {
     if (s.status === 'play') {
       // The clock counts flight in garden time, so the quick pace buys no place on today's board.
-      const fast = set.get('pace') === 'quick' ? 1.35 : 1;
+      if (!busy(s)) hurry = null;
+      const fast = hurry !== null ? HURRY : set.get('pace') === 'quick' ? 1.35 : 1;
       seconds += dt * (busy(s) ? fast : 1); acc += dt * fast;
       while (acc >= DT) { step(s); acc -= DT; if (s.events.length) events(); if (s.status !== 'play') break; }
     } else {
