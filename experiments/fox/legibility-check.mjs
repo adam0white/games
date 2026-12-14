@@ -16,15 +16,16 @@ function paint(source){
   const color=k=>source.match(new RegExp('--'+k+':(#[0-9a-f]{6})'))[1];
   const pair=(a,b)=>assert.ok(contrast(a,b)>=4.5,'contrast '+a+' over '+b);
   const frame=source.split('@layer controlsFrame {').at(-1);
-  const normal=frame.match(/--fg,(#[a-f0-9]{6})/)[1];
-  const disabled=frame.match(/button:disabled\{color:(#[a-f0-9]{6})/)[1];
+  const normal=color(frame.match(/--fg,var\(--(\w+)\)/)[1]);
+  const disabled=color(source.match(/button:disabled[^{}]*\{[^}]*color:var\(--(\w+)\)/)[1]);
   for(const bg of ['wine','panel','plum']){
     for(const fg of [normal,disabled,...['vellum','muted','gold','mint'].map(color)])pair(fg,color(bg));
   }
   const [,text,a,b]=frame.match(/color:(#[a-f0-9]{6})!important;background:linear-gradient\((#[a-f0-9]{6}),(#[a-f0-9]{6})\)/);
   pair(text,a);pair(text,b);
-  const [,ready,bg]=frame.match(/button\[data-ready=yes\]>span\{[^}]*?color:(#[a-f0-9]{6});[^}]*background:(#[a-f0-9]{6})/);
-  pair(ready,bg);
+  const [,ready]=frame.match(/status\[data-worth=yes\]\{color:var\(--(\w+)\)\}/);
+  const [,bg]=frame.match(/\.sheet\{[^}]*background:var\(--(\w+)\)/);
+  pair(color(ready),color(bg));
 }
 paint(css);
 reject(()=>paint(css.replace('color:#341a0e!important','color:#eab452!important')),/contrast/);

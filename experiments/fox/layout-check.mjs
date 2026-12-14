@@ -17,7 +17,10 @@ const horizontal=/#rail\s*\{/.test(css);
 function frame(w,h) {
   assert.match(host,/show\('thread',false\)/);
   assert.match(css,/#middle,#contents,#rigs\{overflow:auto/);
-  assert.match(css,/#rigs button\{width:100%/);
+  assert.match(css,/\.partChoice\{display:flex/);
+  assert.match(css,/#rigs button\.choice\{flex:1/);
+  const open=number(/\.partChoice>button:not\(\.choice\)\{flex:none;width:(\d+)px/);
+  assert.ok(open>=44 && w-8-open-4>=220,'part and Opening night both fit');
   assert.match(css,/\.frame button\{[^}]*min-width:44px!important;min-height:44px!important/);
   assert.deepEqual(W.stageNames,['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night']);
   assert.match(css,/main#theatre #stage\[data-scene=play\]\s*\{[^}]*width:100%;height:100%;touch-action:none/);

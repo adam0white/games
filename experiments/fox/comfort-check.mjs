@@ -72,9 +72,9 @@ function playPassage(p, requireQuote) {
     const data=JSON.parse(fixture());data.run.shows=shows;
     const p=await load(JSON.stringify(data));
     through(p);p.click('begin');through(p);p.click('wicks');
-    assert.match(p.get('wickPrice').textContent,/^affordable in (?:[1-9]\d* (?:s|min)|over 2 hours)$/);
+    assert.equal(p.get('wickPrice').textContent,'300');
   }
-  const data=JSON.parse(fixture());data.run.shows=2;data.run.receipts=3;
+  const data=JSON.parse(fixture());data.run.shows=3;data.run.receipts=3;data.run.guidedShow=true;
   const fresh=await load(JSON.stringify(data));
   through(fresh);fresh.click('begin');through(fresh);fresh.click('perform');
   assert.equal(!!fresh.state().run.set.hard,false,'mastery alone precedes the first Tour');
@@ -84,7 +84,7 @@ function playPassage(p, requireQuote) {
   const text = id => p.get(id).textContent;
   assert.ok(text('playNext')===W.frame.show && !p.get('playNext').hidden && !p.get('wallet').hidden);
   p.click('wicks');
-  assert.match(text('wickPrice'), /^affordable in (?:[1-9]\d* (?:s|min)|over 2 hours)$/);
+  assert.equal(text('wickPrice'),'300');
   const { company } = p.state().run;
   const probe = moon.create({ mode: 'production' });
   let resting = false, first;
@@ -102,13 +102,13 @@ function playPassage(p, requireQuote) {
     resting = probe.view().bank;
   }
   assert.equal(first, 1200, 'earliest successful bank actually covers the prop at 20 seconds');
-  assert.match(p.get('wicks').style['--progress'], /^[0-9.]+%$/);
-  const start = parseFloat(p.get('wicks').style['--progress']);
+  assert.match(p.get('wicks').style['--fill'], /^[0-9.]+%$/);
+  const start = parseFloat(p.get('wicks').style['--fill']);
   p.frames(62);
-  assert.ok(parseFloat(p.get('wicks').style['--progress']) > start);
+  assert.ok(parseFloat(p.get('wicks').style['--fill']) > start);
   p.click('seats');
   assert.equal(p.get('seats').dataset.ready, '');
-  assert.match(text('seatPrice'), /^affordable in (?:[1-9]\d* (?:s|min)|over 2 hours)$/);
+  assert.equal(text('seatPrice'),'1.08K');
   assert.doesNotMatch(p.get('moonTale').dataset.detail,/teaches Nell/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));

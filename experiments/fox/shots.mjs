@@ -17,9 +17,10 @@ const key='fox:run:v1',save=file?JSON.parse(readFileSync(file,'utf8')):{};
 const supplied=save[key]?Object.fromEntries(Object.entries(save).filter(([k])=>k.startsWith('fox:'))
   .map(([k,v])=>[k,typeof v==='string'?v:JSON.stringify(v)])):{[key]:typeof save==='string'?save:JSON.stringify(save)};
 // Fixture generation uses the Node page harness. Keep its globals out of Playwright.
-const saves=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`
-  import {reviewSaves,oldSave,freshHouse} from './fixtures.mjs';
+const {oldParts,...saves}=JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`
+  import {reviewSaves,oldSave,freshHouse,beforeGuidance} from './fixtures.mjs';
   const rows=await reviewSaves();
+  rows.oldParts=beforeGuidance(rows['answer-unlocked'].save);
   rows['first-helper']={save:(await freshHouse()).state()};
   rows['legacy']={save:oldSave()};
   console.log(JSON.stringify(rows));
@@ -115,10 +116,10 @@ try{
     throw Error('Unlocks did not settle');
   }
   let geometry;
-  async function capture(name,checkFrame=false){
+  async function capture(name,checkFrame=false,expected={}){
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForTimeout(205);
-    const data=await page.evaluate(()=>{
+    const data=await page.evaluate(expected=>{
       const $=s=>document.querySelector(s), flags=[];
       const scope=$('dialog[open]#scene')||$('dialog[open]')||$('#theatre');
       const seen=el=>el && !el.closest('style,script,noscript,template,head,[hidden]') &&
@@ -129,6 +130,120 @@ try{
         return [r.x,r.y,r.width,r.height];
       };
       const name=el=>el.id||el.dataset.action||(el.innerText||el.localName).trim().slice(0,35);
+      const rect=el=>el.getBoundingClientRect();
+      const visibleRows=parent=>[...parent.children].filter(seen);
+      function packed(parent){
+        const rows=visibleRows(parent);
+        for(let i=1;i<rows.length;i++){
+          const gap=rect(rows[i]).top-rect(rows[i-1]).bottom;
+          if(gap>16 || gap<-.5 || parent.matches('.rung') && Math.abs(gap-8)>.5)
+            flags.push(name(parent)+' row gap '+gap+' before '+name(rows[i]));
+        }
+        return rows;
+      }
+      const ink=el=>{
+        const range=document.createRange();range.selectNodeContents(el);
+        return [...range.getClientRects()].filter(r=>r.width>.1);
+      };
+      function singleLine(el){
+        const lines=ink(el),bounds=rect(el);
+        if(!lines.length || lines.some(r=>Math.abs(r.top-lines[0].top)>2 ||
+          r.left<bounds.left-1 || r.right>bounds.right+1))flags.push('wrapped or clipped '+name(el));
+      }
+      for(const el of scope.querySelectorAll('#archive,#choices,#rules,#rigs,#resultBody,#lessonChoices,#coach,#tricks,#wares,#pupils,#people')){
+        if(seen(el))packed(el);
+      }
+      for(const el of scope.querySelectorAll('.status,.guests span,#tricks .offer,#sparks,#playStatus span,#lessonChoices p,#earnings span,#high,#beatStory,#scoreRule')){
+        if(!seen(el))continue;
+        const style=getComputedStyle(el);
+        if(el.closest('button,[role=button]') || parseFloat(style.borderTopWidth) ||
+          parseFloat(style.borderRadius)>0 && style.backgroundColor!=='rgba(0, 0, 0, 0)')
+          flags.push('button-shaped detail '+name(el));
+      }
+      for(const el of scope.querySelectorAll('#playStatus span,#tricks small,#wares .row:not(.levels)>button')){
+        if(seen(el)&&el.textContent)singleLine(el);
+      }
+      if(expected.hint!=null && !seen($('#ladder')))flags.push('missing Curtain');
+      if(seen($('#ladder'))){
+        for(const rung of packed($('#ladder'))){
+          const rows=packed(rung);
+          if(!rows.length || rect(rows[0]).top-rect(rung).top>9 || rect(rung).bottom-rect(rows.at(-1)).bottom>9.5)
+            flags.push('extra space inside '+rung.id);
+        }
+        if(expected.hint!=null && (!!seen($('#drawerNotice'))!==expected.hint ||
+          expected.hint && (!$('#drawerNotice').textContent.includes('0.6 s') ||
+            rect($('#drawerNotice')).bottom>rect($('#ladder')).top+.5)))flags.push('hold hint visibility or overlap');
+      }
+      if(expected.debut && !seen($('#starShop')))flags.push('missing Stars');
+      if(seen($('#starShop'))){
+        for(const r of visibleRows($('#tricks'))){
+          const title=r.querySelector('strong'),detail=r.querySelector('small');
+          if(r.querySelectorAll('button').length!==1 || !detail || rect(detail).top<rect(title).bottom-.5 ||
+            Math.abs(rect(detail).left-rect(title).left)>1 || rect(detail).right>rect(r.querySelector('button')).left)
+            flags.push('Stars detail placement '+name(r));
+        }
+        const tiles=[...document.querySelectorAll('#wares .levels button')];
+        if(tiles.length!==3 || seen($('#wares .levels small')))flags.push('lasting level heading');
+        for(const tile of tiles){
+          const lines=ink(tile);
+          if(!/^(Light|Screen|Seats)\nlevel (\d+ · \d+ stars|100 ✓)$/.test(tile.textContent) ||
+              lines.length!==2 || lines[1].top<=lines[0].top || lines.some(r=>r.left<rect(tile).left || r.right>rect(tile).right))
+            flags.push('level tile '+name(tile));
+        }
+        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent==='try it · first try pays 1 star'))
+          flags.push('missing first try detail');
+      }
+      const show=$('#playNext');
+      if(expected.paid){
+        const caption=getComputedStyle(show,'::after'),label=ink(show)[0];
+        if(!seen(show) || show.dataset.job!==String(expected.paid) ||
+           !/^about [\d.]+[KMBTQ]? · score \d+$/.test(show.dataset.detail) ||
+           !caption.content.includes(show.dataset.detail) || !label ||
+           label.bottom+parseFloat(caption.lineHeight)>rect(show).bottom+1 ||
+           $('#moonTale').dataset.detail)flags.push('missing paid subtitle for '+expected.paid);
+      }
+      if(seen($('#kept')) || expected.kept){
+        const rows=packed($('#oldTellings'));
+        if(!rows.length || expected.kept && rows.length!==expected.kept || $('#kept canvas:not(.row canvas)') ||
+          rect(rows[0]).top-rect($('#keptTitle')).bottom>8)flags.push('missing or empty telling rows');
+        for(const r of rows){
+          const trace=r.querySelector('canvas');
+          if(!r.dataset.take || !/^(Practice|SHOW) \d+/.test(r.textContent) || rect(r).height>32 ||
+            parseFloat(getComputedStyle(r).borderBottomWidth)>0 ||
+            (trace && (rect(trace).height>rect(r).height || rect(trace).width>96 || rect(trace).left<ink(r)[0].right)))
+            flags.push('telling size '+name(r));
+        }
+      }
+      for(const grid of scope.querySelectorAll('[data-grid]')){
+        if(!seen(grid))continue;
+        const cols=new Map();
+        for(const [i,cell] of [...grid.children].filter(el=>!el.hidden).entries()){
+          if(!seen(cell))continue;
+          const col=i%3, r=cell.getBoundingClientRect();
+          const centre=grid.dataset.grid==='centre';
+          const x=centre?r.x+r.width/2:r.x;
+          if(Math.abs(x-(cols.get(col)??x))>1)flags.push(grid.id+' column '+col);
+          cols.set(col,x);
+          if(!centre)for(const [j,line] of [...cell.children].entries()){
+            if(grid.id==='wallet' && j===1){
+              const count=cell.children[0],gap=rect(line).left-rect(count).right;
+              singleLine(count);singleLine(line);
+              if(gap<2 || gap>6 || rect(line).right>r.right+1 ||
+                Math.abs(rect(count).left-r.left-parseFloat(getComputedStyle(cell,'::before').width)-4)>.5)
+                flags.push('wallet '+cell.dataset.slot+' gap '+gap);
+              continue;
+            }
+            const edge=line.getBoundingClientRect().left,key=col+'-'+j;
+            if(Math.abs(edge-(cols.get(key)??edge))>1)flags.push(grid.id+' misaligned '+key);
+            cols.set(key,edge);
+          }
+          if(centre)for(const line of cell.children){
+            const range=document.createRange();range.selectNodeContents(line);
+            for(const ink of range.getClientRects())if(ink.width && Math.abs(ink.x+ink.width/2-x)>1)
+              flags.push(grid.id+' off-centre '+line.textContent);
+          }
+        }
+      }
       const buttons=[...scope.querySelectorAll('button')].filter(seen);
       const play=scope.id==='theatre' && $('#stage').dataset.scene==='play';
       const gold=buttons.filter(el=>el.matches('.primary'));
@@ -136,7 +251,8 @@ try{
         const style=getComputedStyle(el);
         return style.backgroundColor==='rgb(255, 208, 120)'||style.backgroundImage.includes('rgb(251, 217, 138)');
       });
-      if(!play && (gold.length!==1||painted.length!==1||gold[0]!==painted[0]))
+      const ghost=gold.length===1&&gold[0].closest('.sheetHead');
+      if(!play && (gold.length!==1|| (ghost?painted.length!==0:painted.length!==1||gold[0]!==painted[0])))
         flags.push('gold '+gold.map(name)+' rendered '+painted.map(name));
       for(const b of buttons){
         const [x,y,w,h]=box(b);
@@ -156,7 +272,7 @@ try{
         const el=t.parentElement;
         if(!seen(el)||el.closest('style,script,template,#caption,.spoken,[aria-hidden=true] canvas'))continue;
         if(/undefined|NaN|\[object Object\]/.test(t.data))flags.push('missing label '+name(el));
-        if(t.data.trim() && !el.matches('#props button>span') && ![12,14,18,32].includes(parseFloat(getComputedStyle(el).fontSize)))
+        if(t.data.trim() && ![12,14,17,24].includes(parseFloat(getComputedStyle(el).fontSize)))
           flags.push('type scale '+name(el));
         const range=new Range();
         for(const m of t.data.matchAll(/[\p{L}\p{N}]+(?:[’'][\p{L}\p{N}]+)*/gu)){
@@ -198,7 +314,7 @@ try{
       if(play && foxThumbText.size)flags.push('thumb covers '+[...foxThumbText]);
       if(innerWidth===414 && innerHeight===774){
         if(seen($('#choices'))){
-          const rows=[...document.querySelectorAll('#choices .setting')].filter(seen);
+          const rows=[...document.querySelectorAll('#choices [data-setting]')].filter(seen);
           const view=$('#preferences').getBoundingClientRect();
           if(rows.length!==5 || rows.some(row=>{
             const r=row.getBoundingClientRect();
@@ -207,7 +323,7 @@ try{
         }
         // Replace the numeric text only for a synchronous layout pass.
         // Restore it before the game can update or the image is captured.
-        for(const row of scope.querySelectorAll('#wallet>span,#props button,#rates div,#wares .row,#pupils .row,#rules .row,#tricks .row')){
+        for(const row of scope.querySelectorAll('#wallet>span,#props button,[id^=rates],#wares .row,#pupils .row,#rules .row,#tricks .row')){
           if(!seen(row))continue;
           const edits=[],walk=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
           for(let t=walk.nextNode();t;t=walk.nextNode())if(/\d/.test(t.data))edits.push([t,t.data]);
@@ -225,24 +341,25 @@ try{
         return b;
       });
       if(scope.id==='theatre' && $('#stage').dataset.scene==='house'){
-        const last=[...$('#wallet').children].findLastIndex(el=>!el.dataset.blank);
+        for(const slot of $('#wallet').children)if(slot.dataset.blank && seen(slot))flags.push('locked counter');
+        if($('#wallet').scrollWidth>$('#wallet').clientWidth+1)flags.push('wallet overflow');
         const rows=new Set(slots.filter(r=>r[2]).map(r=>r[1])).size;
-        if(rows>3 || rows!==Math.ceil((last+2)/3))flags.push('header row count');
+        if(rows!==2||slots.filter(r=>r[2]).length!==6)flags.push('header row count');
         if(seen($('#landing')) && !seen($('#rigs'))){
-          const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?190:280;
+          const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?144:$('#house').dataset.page==='parts'?192:224;
           if(box(film)[3]<min || box($('#film canvas')??film)[3]<min)flags.push('short picture '+box(film)[3]);
-          if(seen(helper) && (box(helper)[1]<box(film)[1]+box(film)[3] || helper.scrollWidth>helper.clientWidth+1))flags.push('helper line');
+          if(seen(helper) && (box(helper)[1]<box(film)[1] || box(helper)[1]+box(helper)[3]>box(film)[1]+box(film)[3] || helper.scrollWidth>helper.clientWidth+1))flags.push('helper line');
           // Short viewports scroll inside the theatre. Check actual hit
           // targets after scrolling each control fully into view, then restore.
           const middle=$('#middle'), travel=$('#travel').getBoundingClientRect();
           const panel=middle.getBoundingClientRect(), top=middle.scrollTop;
           if(panel.bottom>travel.top+.5)flags.push('panel under navigation');
-          if(innerHeight===568 && innerWidth===320){
+          if(innerHeight===568 && innerWidth===320 && seen($('#actions'))){
             // Inspect first paint, before the reachability checks scroll.
             for(const id of ['moonTale','playNext']){
               const b=$('#'+id),r=b.getBoundingClientRect();
               if(!seen(b) || r.top<panel.top-.5 || r.bottom>panel.bottom+.5 ||
-                r.bottom>travel.top || !b.dataset.detail || getComputedStyle(b,'::after').content==='none')
+                r.bottom>travel.top || id==='playNext'&&(!b.dataset.detail || getComputedStyle(b,'::after').content==='none'))
                 flags.push('play button or caption below fold '+id);
               if(!b.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-3)))flags.push('covered caption '+id);
             }
@@ -257,25 +374,25 @@ try{
           middle.scrollTop=top;
           if(seen($('#stock'))){
             let end=film.getBoundingClientRect().bottom;
-            for(const el of [helper,$('#props'),$('#propEffect'),$('#climb'),$('#actions')].filter(seen)){
+            for(const el of [$('#props'),$('#propEffect'),$('#climb'),$('#actions')].filter(seen)){
               const r=el.getBoundingClientRect();
               if(r.top<end-.5 || r.bottom>panel.top+middle.scrollHeight-middle.scrollTop+1)
                 flags.push('Stage order or overlap '+name(el));
               end=r.bottom;
             }
             const effect=$('#propEffect');
-            if(!seen(effect)||!effect.textContent||box(effect)[3]>parseFloat(getComputedStyle(effect).lineHeight)+1)
+            if(seen(effect) && (!effect.textContent||box(effect)[3]>parseFloat(getComputedStyle(effect).lineHeight)+1))
               flags.push('prop effect line');
             const props=[...document.querySelectorAll('#props button')].filter(seen);
             if(new Set(props.map(el=>box(el)[1])).size>1)flags.push('prop rows');
             for(const el of props){
-              const price=el.querySelector('span'),ink=getComputedStyle(price,'::before');
+              const price=el.querySelector('span'),ink=getComputedStyle(price);
               if(!/\d/.test(el.querySelector('b').textContent)||!price.dataset.short||
-                !ink.content.includes(price.dataset.short)||parseFloat(ink.fontSize)<12)flags.push('prop label '+name(el));
+                price.textContent!==price.dataset.short||parseFloat(ink.fontSize)<12||box(el)[2]!== (innerWidth<352?60:72))flags.push('prop label '+name(el));
             }
           }
-          if(seen($('#openingCost')) && box($('#openingCost'))[1]<$('#sparks').getBoundingClientRect().bottom-.5)
-            flags.push('opening cost overlaps sparks');
+          if(seen($('#stock')) && Math.abs($('#buyAll').getBoundingClientRect().right-$('#stock').getBoundingClientRect().right)>.5)
+            flags.push('Buy all unpinned');
         }
         const notices=[...document.querySelectorAll('#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish')].filter(seen);
         if(!notices.length && ['parts','school'].includes($('#house').dataset.page) &&
@@ -283,11 +400,11 @@ try{
         if(notices.length>1)flags.push('stacked notices');
         for(const el of notices){
           const r=el.getBoundingClientRect();
-          if(r.bottom>$('#house').getBoundingClientRect().top || r.top<$('#wallet').getBoundingClientRect().bottom)flags.push('notice overlap '+name(el));
+          if(r.bottom>$('#house').getBoundingClientRect().top+56 || r.top<$('#wallet').getBoundingClientRect().bottom)flags.push('notice overlap '+name(el));
         }
         if($('#bottom .primary') || seen($('#marks')) && $('#marks [aria-current=page]')?.dataset.action!=='page-'+$('#house').dataset.page)
           flags.push('wrong selected tab');
-        const tabs=$('#marks'),stack=innerWidth<352 && seen($('[data-action="page-manager"]'));
+        const tabs=$('#marks'),stack=innerWidth<359 && seen($('[data-action="page-manager"]'));
         if(box($('#travel'))[3]!== (stack?88:52) || new Set(bottom.filter(r=>r[2]).map(r=>r[1])).size!==(stack?2:1))
           flags.push('footer rows');
         if(tabs.scrollWidth>tabs.clientWidth+1)flags.push('clipped tabs');
@@ -299,7 +416,7 @@ try{
         if(seen($('#landing')) && !$('#film canvas'))flags.push('no film');
       }
       return {slots,bottom,buttons:buttons.map(name),flags:[...new Set(flags)]};
-    });
+    },expected);
     if(checkFrame){
       const actual=JSON.stringify([data.slots,data.bottom]);
       geometry??=actual;
@@ -447,21 +564,104 @@ try{
   await open({[key]:JSON.stringify({...full,at:Date.now()})});
   for(const tab of ['stage','parts','school','manager']){
     await press('[data-action="page-'+tab+'"]');
-    for(const height of [774,718,774]){
-      await page.setViewportSize({width:414,height});
+    for(const [width,height] of [[414,774],[414,718],[414,700],[390,664],[360,640],[414,774]]){
+      await page.setViewportSize({width,height});
       await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
       const fault=await page.evaluate(()=>{
         const bottom=document.querySelector('#travel').getBoundingClientRect();
         const panel=document.querySelector('#middle');
+        panel.scrollTop=0;
+        if(document.querySelector('#house').dataset.page==='stage'){
+          const row=document.querySelector('#openingRow').getBoundingClientRect();
+          if(!row.height||row.bottom>panel.getBoundingClientRect().bottom+.5)return true;
+        }
         panel.scrollTop=panel.scrollHeight;
         const limit=visualViewport.height;
-        return scrollY || document.documentElement.scrollHeight>innerHeight+1 ||
+        return scrollY || document.documentElement.scrollHeight!==Math.round(limit) ||
           bottom.bottom>limit+1 || bottom.bottom<limit-40 || panel.getBoundingClientRect().bottom>bottom.top;
       });
       if(fault)throw Error('Viewport or bar overlap '+tab+' '+height);
     }
   }
   await page.setViewportSize({width:414,height:774});
+  const earned=structuredClone(saves['bow-ready'].save);
+  earned.run.manual.encore=5;
+  delete earned.run.holdHint;delete earned.run.heldReset;
+  await open({[key]:JSON.stringify({...earned,at:Date.now()})});
+  await tap('#curtain');
+  if(!await visible('#rates')||!await visible('#terms'))throw Error('Missing earned rate grid');
+  await capture('414x774-earned-rates',false,{hint:true});
+  await page.locator('#drawerNotice').waitFor({state:'hidden',timeout:6000});
+  await tap('#close');await tap('#curtain');
+  await capture('414x774-curtain-reopened',false,{hint:false});
+  await tap('#close');
+  // Old saves have a score even where both guidance flags and counts are absent.
+  // Exercise both the missing trace and a second, recorded hand on one part.
+  const street=oldParts.run.company.jobs[5];
+  const {act}=await import('./sim.js');
+  if(!act(oldParts.run.company,{type:'take',job:6,parts:[.45,.55],style:[0],archive:'take'}))
+    throw Error('Missing second Street telling');
+  oldParts.run.roles[6].trails={[street.last.id]:[120,240,300,280,620,900]};
+  async function paidParts(storage,id,kept){
+    await open(storage);
+    await press('[data-action="page-stage"]');
+    await capture('414x774-'+id+'-stage',false,{paid:1});
+    await press('[data-action="page-parts"]');await tap('#partTitle');await press('[data-action="part-6"]');
+    await capture('414x774-'+id+'-street',false,{paid:6,kept});
+  }
+  if(file){
+    const input=library().load(JSON.parse(supplied[key]))?.run;
+    if(['0.23.0','0.34.0'].includes(input?.company?.version) && input.screen==='house' && input.company.completed>=6)
+      await paidParts(supplied,'carried',input.company.jobs[5].takes.length);
+  }
+  await paidParts({[key]:JSON.stringify({...oldParts,at:Date.now()})},'034',street.takes.length);
+  if(await page.locator('#oldTellings canvas').count()!==1)throw Error('Expected only the stored hand trace');
+  await tap('#stars');await capture('414x774-034-stars',false,{debut:true});await tap('#close');
+  await press('#playNext');
+  await page.waitForSelector('#stage[data-mode=production]');
+  await page.waitForSelector('#leftCount:not(:empty)');
+  await capture('414x774-034-show');
+  const three=structuredClone(full), company=three.run.company;
+  Object.assign(company,{applause:10,bookings:4,orders:{}});
+  three.run.after=[];three.run.holdHint=true;
+  for(const k of ['encore','tour','school']){
+    three.run.manual[k]=5;company.auto[k]=true;
+    company[k].gross=Math.max(company[k].gross,(await import('./sim.js')).view(company).forecasts[k].next.amount);
+  }
+  for(const [width,height] of [[360,640],[390,664],[414,774]]){
+    await page.setViewportSize({width,height});
+    await open({[key]:JSON.stringify({...three,at:Date.now()})});
+    await tap('#curtain');
+    await capture(width+'x'+height+'-three-rungs');
+    const errors=await page.evaluate(()=>{
+      const $=s=>document.querySelector(s),issues=[];
+      const rungs=[...document.querySelectorAll('#ladder .rung')];
+      if(rungs.length!==3)issues.push('missing rungs');
+      for(const el of rungs){
+        if(el.dataset.locked || !el.querySelector('.controls').offsetHeight || !el.querySelector('.delta')?.offsetHeight)
+          issues.push('unexpanded '+el.id);
+      }
+      const body=$('#contents'),top=body.scrollTop;
+      if(body.scrollHeight>body.clientHeight+1)issues.push('Curtain scrolls');
+      for(const button of body.querySelectorAll('.controls button:not([hidden])')){
+        button.scrollIntoView({block:'nearest',behavior:'instant'});
+        const b=button.getBoundingClientRect(),panel=body.getBoundingClientRect();
+        if(b.top<panel.top-.5 || b.bottom>panel.bottom+.5 || !button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))
+          issues.push('unreachable Curtain control '+button.id);
+      }
+      body.scrollTop=top;
+      if(scrollY)issues.push('page scrolls');
+      const r=$('#drawer').getBoundingClientRect();
+      if(r.top<$('#wallet').getBoundingClientRect().bottom || r.bottom>$('#travel').getBoundingClientRect().top)
+        issues.push('sheet covers bars');
+      return issues;
+    });
+    if(errors.length)throw Error(width+' '+errors.join(', '));
+    await tap('#close');await tap('#settings');await capture(width+'x'+height+'-settings');
+    if(await page.locator('#preferences').evaluate(el=>el.scrollHeight>el.clientHeight+1 || !!scrollY))
+      throw Error('Settings overflow at '+width);
+    await tap('#back');
+  }
   const timer=structuredClone(full);
   Object.assign(timer.run.company.auto,{wicks:true,cloth:true,seats:true});
   Object.assign(timer.run.company,{paused:{},orders:{},echoes:1e7,autoElapsed:0});
@@ -479,6 +679,66 @@ try{
   if(await visible('#autoRing') || JSON.stringify(place)!==JSON.stringify(await page.locator('#buyAll').boundingBox()))
     throw Error('Buy all moved when Auto stopped');
   await capture('414x774-manual');
+  // Cross both a price and six sparks without input. Compare with the
+  // initial box, so a series of individually small shifts fails too.
+  for(const tab of ['school','stage','parts']){
+    const data=structuredClone(full),h=data.run,s=h.company;
+    h.autoHint=h.bowHint=h.helperHint=true;
+    h.buys=h.moves=h.shows=5;h.manual.open=5;h.page=tab;h.after=[];h.partsJob=2;h.job=tab==='parts'?2:1;
+    s.orders={};s.echoes=0;s.places={wicks:0,cloth:0,seats:0};
+    h.assignments=Array(s.apprentices).fill(null);
+    Object.assign(s.gear,{wicks:10,cloth:10,seats:10});
+    Object.assign(s.jobs[0].rehearsal,{points:5.999,openings:0,idle:290});
+    const {step,rate,view}=await import('./sim.js');
+    // Pick a funded boundary after the first paint but before second 20.
+    while(view(s).shop.wicks.price<8*rate(s))s.gear.wicks++;
+    s.echoes=view(s).shop.wicks.price-8*rate(s);
+    const end=structuredClone(s);step(end,20);
+    if(end.jobs[0].rehearsal.points<6 || !view(end).shop.wicks.max)throw Error('transition fixture');
+    await open({[key]:JSON.stringify({...data,at:Date.now()})});
+    await page.waitForTimeout(400);
+    const errors=await page.evaluate(async tab=>{
+      const root=document.querySelector('#theatre'),errors=new Set();
+      if(document.querySelector('#house').dataset.page!==tab)throw Error('wrong tab '+tab);
+      const snap=()=>{
+        const map=new Map();
+        for(const el of [root,...root.querySelectorAll('*')]){
+          const r=el.getBoundingClientRect();
+          if(!r.width&&!r.height)continue;
+          let key='',p=el;
+          while(!p.id){key='/'+[...p.parentNode.children].indexOf(p)+key;p=p.parentNode;}
+          // Counts grow in place. The unit follows the ink, the grid stays fixed.
+          if(el.matches('#wallet [data-slot]>b'))map.set(p.id+key,[r.x,r.y,r.height]);
+          else if(el.matches('#wallet [data-slot]>span')){
+            const gap=r.left-el.previousElementSibling.getBoundingClientRect().right;
+            if(r.width && (gap<2 || gap>6))errors.add('wallet tick gap '+gap);
+            map.set(p.id+key,[gap,r.y,r.width,r.height]);
+          }else map.set(p.id+key,[r.x,r.y,r.width,r.height]);
+        }
+        return map;
+      };
+      const before=snap(),cash=document.querySelector('#wallet').innerText;
+      const checkReady=expected=>{
+        if(tab!=='stage')return;
+        const open=document.querySelector('#open');
+        if(!open.getClientRects().length||open.disabled===expected||
+          (document.querySelector('#wicks').dataset.ready==='yes')!==expected)errors.add('expected ready '+expected);
+      };
+      checkReady(false);
+      for(let i=1;i<=20;i++){
+        await new Promise(r=>setTimeout(r,1000));
+        const now=snap();
+        for(const k of new Set([...before.keys(),...now.keys()])){
+          const a=before.get(k),b=now.get(k);
+          if(!a||!b||a.some((v,j)=>Math.abs(v-b[j])>.5))errors.add(k+' '+a+' → '+b);
+        }
+      }
+      checkReady(true);
+      if(document.querySelector('#wallet').innerText===cash)errors.add('no tick');
+      return [...errors];
+    },tab);
+    if(errors.length)throw Error(tab+' tick movement '+errors.join('\n'));
+  }
   for(const [width,height] of [[414,774],[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
     await page.setViewportSize({width,height});
     const prefixFor=id=>width+'x'+height+'-'+id+'-';
@@ -524,12 +784,9 @@ try{
       if(await visible('#curtain')){
         await tap('#curtain');
         for(const rung of ['encore','tour','school']){
-          if(await visible('#'+rung))await tap('#'+rung);
-          if(await page.locator('#reset').getAttribute('data-target')!==rung)continue;
-          rungs.add(rung);
-          await page.locator('#ticket').evaluate(el=>el.scrollIntoView({block:'nearest'}));
-          await capture(prefix+(rung==='encore'?'bow':rung==='tour'?'tour':'class'));
+          if(await visible('#'+rung+' .controls'))rungs.add(rung);
         }
+        await capture(prefix+'curtain');
         await tap('#close');
       }
       for(const name of ['stars','library','settings']){

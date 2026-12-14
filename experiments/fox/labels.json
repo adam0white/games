@@ -1,4 +1,216 @@
 {
+  "0.39.1 home, curtain and stars": {
+    "div": [
+      "Practice # · example"
+    ],
+    "liveHelper": [
+      "Nell +# a second",
+      "Pip +# a second"
+    ],
+    "span": [
+      "· first try pays # star",
+      "Next Screen · #",
+      "→ #",
+      "Next Seats · #",
+      "Next Light · #",
+      "Next Seats · #K",
+      "→ #K",
+      "· ○○○",
+      "· ●○○"
+    ],
+    "sale": [
+      "Nell copies #% of your skill.",
+      "A Bow clears echoes and props.",
+      "Auto buys props. Tap to pause."
+    ],
+    "drawerNotice": [
+      "Hold for # s. Lift early to cancel."
+    ],
+    "gain": [
+      "+# applause (# → #)"
+    ],
+    "threshold": [
+      "+# at #K echoes"
+    ],
+    "terms": [
+      "Leave echoes, props · keep your tellings"
+    ],
+    "terms@": [
+      "Leave echoes, props · keep parts, helpers, tellings"
+    ],
+    "reset": [
+      "Hold to Bow"
+    ],
+    "dealtour": [
+      "Rung #",
+      "Tour"
+    ],
+    "rulingtour": [
+      "Locked"
+    ],
+    "gaintour": [
+      "# applause",
+      "+# bookings (# → #)"
+    ],
+    "dealschool": [
+      "Rung #",
+      "School"
+    ],
+    "rulingschool": [
+      "Locked"
+    ],
+    "gainschool": [
+      "# booking"
+    ],
+    "closeChart": [
+      "×"
+    ],
+    "closeChart@": [
+      "Close"
+    ],
+    "strong": [
+      "Three knocks bring twelve noses to the glass.",
+      "First Bow · +# stars",
+      "First show +# star",
+      "Moon",
+      "Keep through a Bow",
+      "The last house sends a map. Across the water a hall stands empty."
+    ],
+    "button": [
+      "Bird Pip First show +# star best # · +# a second",
+      "# stars",
+      "Light level # · # stars",
+      "Screen level # · # stars",
+      "Seats level # · # stars",
+      "Bite Moss First show +# star best # · +# a second"
+    ],
+    "trickTitle": [
+      "Tricks"
+    ],
+    "starTitle": [
+      "Spend stars"
+    ],
+    "button@": [
+      "Light kept through a Bow · Levels # → # · # stars",
+      "Screen kept through a Bow · Levels # → # · # stars",
+      "Seats kept through a Bow · Levels # → # · # stars"
+    ],
+    "auto@": [
+      "Auto buys one level every # s",
+      "For # s after a reset, Auto buys all affordable levels each second."
+    ],
+    "playNext@": [
+      "SHOW · about # · score #",
+      "SHOW · about #K · score #"
+    ],
+    "thresholdtour": [
+      "+# at #K echoes"
+    ],
+    "termstour": [
+      "Leave echoes, props, applause · keep your tellings"
+    ],
+    "termstour@": [
+      "Leave echoes, props, applause · keep parts, helpers, tellings"
+    ],
+    "loft": [
+      "Hold · Narrow loft"
+    ],
+    "loft@": [
+      "Hold to Narrow loft · Shorter moves · usual pay"
+    ],
+    "square": [
+      "Hold · Windy square"
+    ],
+    "square@": [
+      "Hold to Windy square · Stronger wind · ×# pay while booked"
+    ],
+    "auto": [
+      "rebuilding"
+    ],
+    "autoLabel": [
+      "rebuilding"
+    ]
+  },
+  "0.38.0 opening": {
+    "deal": ["Bow", "Tour", "School"],
+    "beatStory": [
+      "One more ring. Then try on your own."
+    ]
+  },
+  "0.38.0 guided and earned displays": {
+    "payout": [
+      "Guided. Not kept.",
+      "+# echoes · +# star"
+    ],
+    "high": [
+      "No best"
+    ],
+    "starterProp": [
+      "Light # · # echoes",
+      "Screen # · # echoes",
+      "Seats # · # echoes"
+    ],
+    "wallet@": [
+      "# echoes, # listeners",
+      "# echoes, +# a second, # listeners",
+      "#K echoes, +# a second, # listeners",
+      "# echoes, +# a second, # listeners, # applause, # stars",
+      "#K echoes, +# a second, # listeners, # applause, # stars",
+      "# echoes, +# a second, # listeners, # applause, # bookings, # stars",
+      "#K echoes, +# a second, # listeners, # applause, # bookings, # stars"
+    ],
+    "b": [
+      "+#"
+    ],
+    "span": [
+      "a second"
+    ],
+    "climb": [
+      "Practice ›",
+      "Bow ›",
+      "Tour ›",
+      "Bird ›"
+    ],
+    "playNext@": [
+      "SHOW · Guided. Not kept.",
+      "SHOW · Tell it on your own"
+    ],
+    "retry": [
+      "Show"
+    ],
+    "verse": [
+      "Pip will learn from you. Guided. Not kept.",
+      "Moss will learn from you. Guided. Not kept."
+    ],
+    "small": [
+      "Auto buys one level every # s",
+      "Levels # → #"
+    ],
+    "button": [
+      "Buy · # stars"
+    ],
+    "strong": [
+      "Light kept through a Bow",
+      "Screen kept through a Bow",
+      "Seats kept through a Bow",
+      "Tour · Ready",
+      "Bow · Ready"
+    ],
+    "button@": [
+      "Buy Light kept through a Bow · # stars",
+      "Buy Screen kept through a Bow · # stars",
+      "Buy Seats kept through a Bow · # stars"
+    ],
+    "kind": [
+      "Below bronze"
+    ],
+    "tour": [
+      "Tour · Ready Also leave applause for bookings. Bookings multiply earnings."
+    ],
+    "encore": [
+      "Bow · Ready Leave echoes and props for applause. Applause multiplies every telling."
+    ]
+  },
   "title": {
     "stage@": [
       "Moon on a stick. Hold and slide sideways."

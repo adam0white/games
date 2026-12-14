@@ -1,3 +1,442 @@
+# The Fox Ate the Moon · 0.39.1
+
+## 2026-12-14 · Repairs from the 414 × 774 review
+
+GPT-6 made the edits. Two read-only reviews checked save history and layout. The coordinator verifies geometry and handles release. Adam judges play. No human play of this revision was observed here.
+
+### Decisions and screen audit
+
+| Screen | Finding and decision |
+| --- | --- |
+| Top bar | Keep the six cell positions fixed. Align each icon, amount and unit at the left with 4 px gaps. The unit follows the changing amount. Reduce icon and number size on the narrowest phones. |
+| Curtain | Use natural row heights with an 8 px gap inside each rung. Keep unused space below the last rung. Show the hold hint on the first eligible visit for 210 active frames, the existing 3.5 s notice interval. Save that visit immediately. Respect a previous hint or a successful hold. |
+| Stage and Parts | A paid SHOW always quotes pay and score, even before the third show. Infer prior work per part. Use an old best or kept telling when the old book lacks separate guidance and practice records. Explicit show history includes completed sets, show scores, attempts and show recordings. Moon owns the root book. The company count can identify Moon only when it is the sole completed part. Preserve a genuine first show after a known practice. A lesson alone consumes neither guide. Do not award a show record, star or payment during migration. |
+| Stars | Put the first star or Tour goal under the name. Put the medals beside the name. Leave Play as the single action in that row. Keep ordinary prices together and the Buy verb in the accessible name. Give each lasting upgrade its own name, next level and star cost. Use a check at the cap. Allow whole tiles to flow to another row when necessary. Remove the incomplete heading detail and pill styling on Bought. |
+| Kept tellings | Use one compact row per telling, newest first. Mark the helper’s example. Draw a 72 × 16 trace only for a valid saved hand sample on the common 0–1000 scale. Omit missing traces. Replay paths have different units and may only hold discrete events. No axes or blank chart. |
+| Book | Remove pill styling from guest names. Keep the separate hold instructions available for reference. |
+| Practice and show HUD | Keep each quantity together. Stack the counts through 414 px to avoid splitting them beside the controls. |
+| Settings, Manager, result, lesson and part picker | Found no further instances of separated units, stretched rows or button styling on labels by inspection. Added geometry checks to the existing captures. Browser verification remains open. |
+
+### Evidence
+
+Both original files in `../mid23/saves/` reproduced the repeated guide in the Node page harness. In `answer-unlocked.json` (0.23.0) and `live034-auto.json` (compact 0.34.0), the company and both part counters were zero. Moon and Street retained bests of 93 and 98 and a telling each. The files cannot establish an exact past show count. After loading, saving and reloading each one, all four shows and all four practices earned echoes. The show quotes used scores 78 and 98. A separate host regression caught practice history converting a paused first show into a paid one on reload. The corrected migration preserves the guided result and the paid retry.
+
+| Bot | Careful | Still | Repeat gesture | Primary each second |
+| --- | --- | --- | --- | --- |
+| Wins across nine parts and five modes | 45/45 | 0/45 | 0/45 | 0/45 |
+| Expected result | PASS | PASS | PASS | PASS |
+
+Node passed the 26 rule checks, contracts, page, sound and career regressions, both 120-minute disclosure walks, the full bot suite, lesson matrix, individual job checks and bots, and Bite demo. The label audit covered 79,339 simulated frames. A separate owner39 rerun passed after adding the two practice-history cases. All top-level JS and MJS files passed syntax checks. The header file matches the archived Intern header byte for byte. The Node timing probes completed. No interval in the cadence probe exceeded twice its screen median. Individual CPU calls still had outliers.
+
+The Node harness uses substitutes for DOM and audio. The visual findings above are inferences from code. The coordinator still needs to run the browser assertions and inspect motion, sound and input. No browser, TCP server, shared phone suite, repository-wide check, commit or deployment ran here.
+
+### File record
+
+| File | Change |
+| --- | --- |
+| main.js | Recover guidance, quote paid shows, expire the first hold hint and resume 0.39.0 sessions. |
+| sim.js | Mark 0.39.1 and accept the immediately preceding rules version. |
+| style.css | Group counts, pack rows, simplify status labels and size prices, tiles and traces. |
+| frame.js | Render Stars detail and kept rows with the shared controls. |
+| index.html | Remove the comparison chart and legend. |
+| text.js | Define the first-star detail and two-line upgrade labels. |
+| labels.json | Refresh the recorded first-run labels. |
+| fixtures.mjs | Reproduce the surviving 0.34.0 history without importing a player save. |
+| owner39-check.mjs | Cover migration, first practice, first show, notice persistence, kept rows and Stars. |
+| owner38-check.mjs | Assert exact price text and accessible buy label. |
+| legibility-check.mjs | Check status contrast against the sheet. |
+| shots.mjs | Measure gaps, line counts, text bounds, notice lifetime, compact rows, traces and control appearance. Exercise the two old parts with a generated save and any matching supplied save. |
+| check.mjs, career-check.mjs, cold-check.mjs, host-check.mjs, light-check.mjs, navigation-check.mjs, thread-check.mjs | Pin the expected release number in each check. |
+| bots.mjs, newcomer.mjs | Label the current results 0.39.1. |
+| NOTES.md | Record decisions, evidence, commands and the remaining play check. |
+
+### Coordinator commands for 0.39.1
+
+From the games workspace root, use the pinned Node. The browser runner accepts one optional save per invocation. Run the shared phone check on the baseline and the revision.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-bench.mjs --cadence
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+Use a second terminal from the same root for the browser runs.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-live ../mid23/saves/live034-auto.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-mid ../mid23/saves/answer-unlocked.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox391-perf --perf
+```
+
+Inspect the 414 × 774 carried Stage and Street captures, the two-telling fixture, Stars, and Curtain before and after reopening. Stop the server and remove generated captures after checking them. The next play check is whether a returning player can identify the paid show and the helper’s example without opening Book.
+
+# The Fox Ate the Moon · 0.39.0
+
+## A second reason to play a part
+
+GPT-6 built this pass. Two read-only reviews examined the frame profile and the pacing model. The coordinator owns browser checks, git, the catalogue and release. Sources in the project workspace are the nine-part PLAN, the final section of the 2026-12-14 play report and the 35-capture UI review of 0.37.1. The starting page was 0.38.0. The owner judges the play. No person has played this pass here.
+
+### Screen decisions
+
+- The same constructors make rows, headings, meters, comparisons, sheets and notices throughout. The four type sizes are 12, 14, 17 and 24 px. Spaces use 4, 8, 12, 16 and 24 px. Buttons start at 44 px. A phone gets the same actions as a mouse. The top has three fixed columns over two rows. Echoes, rate and listeners sit above applause, bookings and stars. Undiscovered numbers are hidden. Secondary counts live by the actions that use them.
+- Stage uses the picture for the space the formula occupied. SHOW keeps one estimate with the score. Fixed prop widths reserve a place for the unit and leave Buy all at right. Parts acts on the selected part. It reuses NEXT, Practice and SHOW. Before learning it has one lesson action. An empty list of saved tellings takes no space. Practice explains itself on first use.
+- Use one notice at a time. Move first-use explanations about copying, Bow, holding a control and Auto to the notice and Book. Preserve current values, locks, consequences and the requested live School example. The Book keeps the rules. Settings uses the common sheet with one recording control, the existing kit preferences and the protected erase action. Keep the established motion, sound and look defaults.
+- Curtain fills the space between the bars. Show three equal sections together. A locked section has one line. Use its number before the name has been taught. Show one gain and a single now → after → rebuilt rate comparison when numbers unlock. Keep the existing disclosure sequence, first recommendations after practice and times after two Tours. Keep both venue actions. The preview follows the selected venue, defaulting to Loft. Keep hold confirmation.
+- Removed the clickable single-rung accordion, selected-ticket styles, separate rate boxes and redundant cost and warning lines. Removed the 74dvh sheet variants, separate preferences panel, per-page row and term cards, hand-coded score fills and headers, permanent income formula and explanatory band, duplicate recording controls, duplicate Opening price, empty Kept card and the separate Book hand control. No extra font, asset, dependency, storage key or network service.
+- School uses all idle helpers for All. None releases every helper on that row. Both use existing placement rules. Holding either step starts repeating after 380 ms at 105 ms intervals. Cancel stops the repeat. Cleared props keep removal available. Changing tab visibility cancels the hold. A live example explains the prop bonus and the copy percentage. Once recommendations unlock, compare legal single changes at the current rate and mark the best gain.
+- Opening night binds the part number to its action. Recompute the entire list in the same input event, without closing the picker or waiting for the next animation frame. Preserve focus when updating numbers. The regression takes three different Openings in one frame and checks all remaining rows after each.
+
+### Earning and spending decisions
+
+- Pay one star for a part's first completed, scored, paid show. A first show before Bow counts. The wallet reveals it with Stars. A debut never also earns an encore. Each Tour renews one chance per previously performed part. Chances do not accumulate. The first qualifying show pays. A miss leaves the offer open. A tie counts. Compare against the prior personal best, then update it. Use the requested “Beat” prompt below 100 and “Match 100” at the cap. Keep existing trick medals, signature rewards and first Bow.
+- Every five records from player-triggered Opening nights pay one star across all parts. Count the increase in records, including jumps across multiple groups of five. Automatic orders, simulations, absence and failed shows cannot mint these stars. Keep the remainder. Old saves seed the best from the recorded show and receive no retroactive payouts. Keep fox:run:v1 and file format 2. Validate the optional fields on restore.
+- Show the Stars dot for a possible medal improvement, debut, encore, enough immediately available records or an affordable unlocked purchase. With neither income nor a purchase show the Tour condition and missing record count first. Update offers even if a Tour happens with the sheet open.
+- Auto buys affordable levels every second for 60 simulation seconds after Bow, Tour, School or Opening night. Another reset extends the period without delaying the next tick. Restart the owned timer on expiry. Keep the pause and away limits. Manual Buy all is unchanged. Use the existing prop priority and reprice after each purchase.
+- Target the first purchase of each distinct product including all three Auto speed steps and one lasting level per prop. These cost 66 stars combined. Later levels cost four times the new level up to level 100. Renewed encores make further levels attainable. The table does not predict buying 300 levels. Auto starts at 8 s. A prior 0.38 speed upgrade keeps its earned interval. Bow costs 6. I set Tour to 12 and School to 24. Splits of 8/28 and 14/22 delayed the two-short-visits player to 73 active minutes on day 8. Both 10/26 and 12/24 gave 63.5 on day 7. I chose the lower School price of those two.
+- Run `node experiments/fox/pace-calc.mjs` after each price change. At score 75, Towns opens at minute 216.5, the last distinct purchase follows at 223.2 and Night opens at 350.5. The model schedules successful play. It makes no prediction of a person's score or visit frequency.
+
+Cumulative stars at part unlock, before spending. One show every two minutes.
+
+| Score | Moon | Bird | Bite | Lamp | Call | Street | Answer | Towns | Night | Last purchase (part / min) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 55 | 0 | 4 | 7 | 9 | 15 | 23 | 35 | 46 | 59 | 9 / 557.8 |
+| 75 | 0 | 4 | 12 | 17 | 27 | 38 | 52 | 65 | 82 | 8 / 223.2 |
+| 92 | 0 | 4 | 18 | 25 | 37 | 51 | 66 | 81 | 101 | 6 / 102.3 |
+
+Purchase minute, including one of each lasting prop. Further levels cost 4 × level.
+
+| Score | Auto 3 | Bow 6 | Tour 12 | 8s→4s 3 | 4s→2s 3 | 2s→1s 3 | School 24 | wicks 4 | cloth 4 | seats 4 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 55 | 17.3 | 32.2 | 87.9 | 114.3 | 124 | 144 | 379.9 | 423.9 | 513.8 | 557.8 |
+| 75 | 15.3 | 24 | 31.9 | 37.6 | 47.6 | 55.2 | 139.3 | 143 | 167 | 223.2 |
+| 92 | 13.3 | 22 | 22 | 22 | 28.6 | 28.6 | 77.1 | 77.1 | 84.8 | 102.3 |
+
+The three ten-minute visits bot starting in the older house now needs 212 active minutes and reaches Towns and Night on days 12 and 38. This is earlier than the 0.38 goals. The prior-budget control in bots.mjs suppresses new rewards and bursts and restores the earlier Tour price. It still checks the old limits separately (243.5 minutes, days 15 and 48). The new run checks the changed outcome independently. The kitchen start and the calculator use different policies.
+
+### Frame evidence
+
+Raw CPU time in milliseconds, from the default Node frame-bench.mjs before the changes and again after both large checks exited. Stage runs 1,200 frames. Other pages run 300 each. The new bench includes the idle callback, with a separate column for the animation callback. Wall times vary with other work on the machine.
+
+| Screen | Before median / p95 / max | After median / p95 / max | Max animation / idle after | Samples over twice median after |
+| --- | --- | --- | --- | --- |
+| Stage | .048 / .166 / .960 | .0497 / .0946 / .7552 | .7550 / .4668 | 47 |
+| Parts | .052 / .160 / .774 | .0527 / .0896 / .5472 | .5472 / .3914 | 4 |
+| School | .002 / .125 / 1.056 | .0024 / .0308 / .4373 | .0545 / .4066 | 28 |
+| Manager | .002 / .098 / .559 | .0019 / .0274 / .4514 | .0440 / .4466 | 24 |
+| Curtain | .002 / .116 / .569 | .0017 / .0346 / .4105 | .0475 / .4069 | 24 |
+| Stars | .002 / .112 / .553 | .0017 / .0280 / .4120 | .4117 / .4076 | 28 |
+| Book | .002 / .111 / .538 | .0016 / .0271 / .4495 | .0370 / .4471 | 23 |
+| Settings | .001 / .002 / .548 | .0015 / .0016 / .4182 | .0093 / .4159 | 3 |
+
+**Raw CPU still exceeds the 2× median goal.** The original 15-tick refresh made 80 full clones in 1,200 frames on each of Stage, School and Curtain. The new 1,200-frame --perf probe observed 1, 1 and 0 respectively. Neither probe saw regular row creation. The new one still recorded 5, 5 and 4 saves. A purchase tick affects estimates and forecasts together. Project only the state a forecast changes. Cache School rows, avoid rebuilding under sheets, skip unchanged text, and batch invisible simulation to the next refresh or second. Flush before input, save or departure. Give the idle writer at least 4 ms when the scheduler supplies a budget. Preserve synchronous departure saves. Save encoding still contributes to the longest idle calls. The new encoder matched a Map reference byte for byte on 13 review saves and ten generated cases.
+
+The separate --cadence run used 1,200 actual Node timer intervals on each screen. Median / worst in ms were Stage 18.22 / 18.86, School 18.08 / 25.97 and Curtain 18.07 / 18.88. None of the 3,600 intervals exceeded twice the screen median. These intervals include time between callbacks. They answer a different question from raw CPU. Neither run measures browser layout, storage latency, compositing or GPU work. The cause of the 125–158 ms phone frames is unresolved.
+
+
+### Changed files
+
+| File | Change |
+| --- | --- |
+| index.html | Common sheet and notice mounts, fixed counters, stage and part actions. |
+| style.css | Component scales, fixed prop strip, responsive rungs and sheet layout. |
+| frame.js | Shared constructors, labels, prices, live Stars offers, assignments and part comparisons. |
+| main.js | Route actions, notices, immediate refresh, hold repeat, redraw caches and save scheduling. |
+| text.js | English labels, first-use guidance and Book rules. |
+| hands.js | Shared scene label drawing. |
+| jobs/moon/marks.js | Reuse the scene label for Moon cues. |
+| sim.js | Version, awards, upgrade prices, burst timing, detached projections and restore. |
+| compact.js | Reuse a number buffer and index four-byte sequences by offset. |
+| profile.js | Separate CPU samples from simulated game time. |
+| pace-calc.mjs | Stars by unlock, costs, balances and purchase minutes. |
+| bots.mjs | Compare old and current budget walks and retain negative hand checks. |
+| frame-bench.mjs | Split animation and idle work, count clones, nodes and saves, optionally sample actual timer intervals. |
+| owner39-check.mjs | Regression cases for awards, buttons, bursts, rows, focus and component ownership. |
+| check.mjs | Include this pass in the full check. |
+| harness.mjs | Exercise the shared controls and frame timing in Node. |
+| labels.json | Current English label inventory. |
+| shots.mjs | Browser checks for alignment, target sizes and simultaneous Curtain sections. |
+| schedule.mjs | Follow the current progression controls in the visit model. |
+| guided-hand.mjs | Follow the revised lesson and part actions. |
+| layout-check.mjs | Check the common layout and phone constraints. |
+| opening-check.mjs | Follow the revised Opening quote. |
+| legibility-check.mjs | Check current colors and sheet controls. |
+| career-check.mjs | Follow the current career controls. |
+| owner-check.mjs | Preserve the earlier play checks against the new presentation. |
+| comfort-check.mjs | Exercise the common controls. |
+| host-check.mjs | Check the current page shell. |
+| newcomer.mjs | Follow current first-play actions. |
+| verdict-check.mjs | Check the revised visible choices. |
+| owner35-check.mjs | Check earlier School and Opening behavior. |
+| fixes-check.mjs | Exercise the updated ladder and shop. |
+| teaching-check.mjs | Check the new lesson presentation. |
+| response-check.mjs | Update the visible response checks. |
+| sheets-check.mjs | Check the common sheets for duplication. |
+| navigation-check.mjs | Navigate the revised page hierarchy. |
+| version-check.mjs | Exercise old saves at this release. |
+| owner38-check.mjs | Carry the disclosure and alignment checks forward. |
+| page-bot.mjs | Use current actions for the page walk. |
+| performance-check.mjs | Exercise the current rendering path. |
+| pointer-check.mjs | Follow the revised pointer targets. |
+| disclosure.mjs | Track when the simultaneous rungs become named. |
+| thread-check.mjs | Follow the revised handoff between screens. |
+| cold-check.mjs | Follow the new cold-start controls. |
+| light-check.mjs | Check the current stage structure. |
+| NOTES.md | Record choices, results and the coordinator procedure. |
+
+### Acceptance and limits
+
+Node passed both check.mjs and bots.mjs, two 120-minute disclosure walks per suite, the lesson matrix, all nine job checks and bots, the Bite demo, pace-calc and the ten standalone checks listed below. The final calculator output matched its earlier output byte for byte. The owner regression rejects a hand-built row, checks all remaining Opening prices before any frame can run and checks that automatic records cannot pay stars. A separate encode, restore and resume at 0.675 s of a burst kept the next purchase time, four of five records and the single encore reward across two reloads. The header file matches the archived Intern header. All top-level JS and MJS files and the changed Moon marks pass node --check.
+
+| Hand | Jobs × modes | Won | Result |
+| --- | --- | --- | --- |
+| Careful | 9 × 5 | 45 | PASS |
+| Still | 9 × 5 | 0 | PASS |
+| Repeat one gesture | 9 × 5 | 0 | PASS |
+| Press primary | 9 × 5 | 0 | PASS |
+
+After the full runs I combined the School hold and order cancellation in one visibility listener. In profiling mode the Node harness had warned at 11 listeners. Ten Stage ↔ School cycles now keep the count at ten, and hiding the page stops an active hold. I reran owner39, performance, comfort, frame, legibility, thread, sheets, sound, pointer, the load check (node --experimental-vm-modules load-check.mjs) and the instrumented frame bench after that edit. All passed without the listener warning. The first frame loads 59 local requests totalling 348,032 bytes gzip.
+
+The five modes are lesson, take, production, trick and complete show. The Node page tests use DOM and audio doubles. All visual fit, real pointer behavior, motion, sound, recording delivery and device performance remain unverified. No browser, phone suite, live site or repository-wide check ran in the builder sandbox.
+
+### Coordinator commands for 0.39.0
+
+From the games workspace root with the pinned Node and pnpm. The coordinator handles the repository checks. Repeat the phone check on the baseline and updated checkout.
+
+```sh
+node experiments/fox/pace-calc.mjs
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-bench.mjs --cadence
+node experiments/fox/check.mjs
+for f in audit legibility opening pointer polish revision round sheets thread unlock; do node "experiments/fox/$f-check.mjs" || exit 1; done
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In a second terminal from the same root, choose fresh output directories.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-layout
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-perf --perf
+```
+
+Stop the local server and remove the generated captures after review. Check all three rungs and both bars at 414×774, 390×664 and 360×640. Try the single-pointer controls at 320×568 and 390×844. Inspect Stage at 1222×883 and 1280×720. Test real audio after first touch. Capture a phone trace across a save and an Auto tick before attributing long frames to either. The owner decides whether replaying a part after a Tour now feels worthwhile.
+
+# The Fox Ate the Moon · 0.38.0
+
+## Owner play follow-up · 2026-12-14
+
+Adam decides how the pace and the first independent telling feel. The coordinator owns Git, browser verification, the catalogue and release. GPT-6 built this pass in this directory. Reviewers looked at economy, guidance and layout independently. No deployment or human play of this revision is claimed.
+
+The middle player reaches Night after **362.5 minutes**. The target was 370. The six-hour figure measures continuous company time. It does not predict the wall clock for someone who closes the page. The earlier 46-hour result counted just the active minutes of short visits. The two clocks answer different questions.
+
+### What failed and what changed
+
+| 0.37.1 observation | Reproduction and decision |
+| --- | --- |
+| The last steps took about 5, 9 and 46 active hours. | At seed 173 the old newest-part route took 320, 532.5 and 2,755 active minutes. Use the first playable instant for each part. A raw level unlock could precede the previous signature or the eighth invitation. The visit driver now checks both. The calculator uses the game's playable flag. |
+| Two speed purchases described one setting. | The old Stars inventory lacked a single advancing row. Keep the initial Auto licence separate. Advance one Auto speed button from 8 to 4 to 2 to 1 second. Show both intervals and the current price. Give Light, Screen and Seats one row each. Their levels, next costs and ownership are independent. A picker would hide the other two costs. |
+| The assisted hand could become the best example. | On the first Moon result the old page gave credit. `owner38-check.mjs` tests the actual first receipt. `lesson-bots.mjs`, `pointer-check.mjs` and `teaching-check.mjs` exercise the nine parts, including a stopped first show and the solo retry. An assisted result shows the exercise score and “Guided. Not kept.” It pays zero, grants no record, keeps no take and cannot replace a student's example. Helpers still earn for elapsed time. Keep a guided flag in the numeric play event. Preserve existing saves where the origin of an old score cannot be proved. |
+| Early Curtain had forecasts, advice and estimates together. | The old Bow showed rate cells before the first reset. The regression visits counts 0, 2, 3, 4, 5, then the second Tour. Keep amounts, costs and the reset trade visible. At three manual decisions reveal comparisons for that action. At five reveal advice. Estimates additionally require two Tours. No Stars charge. A bulk purchase counts once. Automatic purchases and resets do not increment a manual counter. Hidden sections collapse. No dummy rows. |
+| Wait accompanied applause 2 → 15 and 5.28K → 7.81K a second. | Recreate a +13 Bow with +48.15% rebuilt pay. A one-second run gets a rebuild explanation. The same quote one second beyond the rebuild gets Worth it now. A small gain gets the 15% criterion. A wait omits unrelated next-gain numbers. The original save and exact rebuild duration are unknown. A first School with a simultaneous profitable Bow exposed a second error during the full suite. A funded class now retains priority whichever quote is visited first. |
+| “28 more echoes needed.” | Exercise the insufficient balance string with a named item. The message now says “Light needs 28 more echoes.” Other props supply their own name. |
+| Misaligned labels, a moving School, a disappearing Moon action and tiny page scroll. | The old markup lacked alignment probes and hid the Opening action at zero sparks. Node reproduced the missing action. The box and scroll regressions are in `shots.mjs`. Actual before and after pixel measurements require a browser. |
+
+### Decisions about time and pay
+
+- The calculator uses `sim.js` for the entire company clock. It advances one second at a time. It never reads pointer traces or imports bots. The canonical seed-12 show durations in seconds are 78.95, 53.73, 56.02, 52.87, 78.97, 63.82, 55.92, 56.10 and 54.40. `bots.mjs` independently measures all nine at 60 Hz and compares the exact frame counts. The model rounds occupied seconds up and credits the measured show length. The requested frequency is a start rate capped by the length of the current show.
+- Budget 36 seconds for the first guided practice and five paid 24-second Moon hands. Attempt Light after hands two through five. The first guided Moon show ends after two pictures. Bird's guided practice ends after two flights. Removing assisted earnings while keeping a full unpaid programme pushed the first Bow beyond twelve minutes in the page harness. These shorter exercises preserve five independent attempts, all required solo pictures and the first two guided sections.
+- Allow five minutes per new signature for lessons, retries, a solo practice and handoff. Allow seven for Bite. Use one 30-second independent practice credit at signing and one 45-second trick opportunity per part. Charge the first guided show time without paying it. Use the newest part, Square and an even helper split with any remainder on Seats. These are assumptions. No human performance distribution was fitted.
+- The buyer visits at each free management opportunity, at most 30 seconds apart between shows. Buy all follows the cheapest funded level until none remain. The in-game Auto timer buys one level per interval while the player is busy. The idle profile starts at 0.5 shows per minute and stops voluntary shows when away earnings unlock. It still checks each minute and does the required lessons and signatures. It is a no-show scenario after Tour, with the company clock running. The hand-buying comparison for the owner buys one affordable level per visit and leaves Auto off.
+- Keep prices through the first class. For the kitchen game with 5 through 14 helpers use School costs of 100K, 110K, 120K, 150K, 800K, 1.7M, 8M, 76M, 90M and 240M. Multiply the late Bow and Tour schedules by 0.34 and 0.14. Set eight invitations at 3M. Divide these late requirements by `1 + min(23, (Moon helper beats / 72)^4)`. One beat is 300 earning seconds. This reduces the long tail for companies that rely on helpers without introducing a wait gate. Keep earlier prices, per-show rewards and legacy non-kitchen economies.
+- Keep the shared 15% uplift, rebuild shorter than cycle age and two-minute Bow/Tour switch rule. Prefer an affordable class or its missing prerequisite while advancing through School. A prerequisite must maintain pay unless the class is already funded. For sensitivity, scale the marginal uplift, rebuild test, switch interval and progression threshold. Hard affordability and unlock conditions always apply. Halving saves 1.1 minutes at Night but pushes Tour to 17.2. Doubling costs 99.1 minutes. A 48% increase merits a Bow when recovery is quick.
+- Keep 60, 75 and 90 for medals. Auto costs three Stars and each faster interval costs three. Automatic Bow costs six. Tour and School cost eight each. The model prioritises the prop licence, then Bow and Tour licences before spending spare Stars on speed. School is eligible after three classes. It records available Stars when an upgrade first becomes usable, before paying for it. It checks actual automatic Bow ownership before the fourth Bow. Preserve the old 4-second level and map the old final level to 1 second without charging again. Keep permanent prop levels, progress on the timer and `fox:run:v1`.
+
+### Final calculator output
+
+Minutes from start. Moon is minute zero. The first finite ratio is Bite divided by Bird. The 1.4 to 2.0 ratio test applies to the requested middle profile. Other rows expose the spread, including idle jumps over 4. The Night bounds apply to all nine rows. Arrival means available to play. The reset columns give the first use, including the first Opening night on any part.
+
+| Score | Shows/min | Moon | Bird | Bite | Lamp | Call | Street | Answer | Towns | Night | Bow | Tour | School | Opening | Ratios from Bite/Bird |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 55 | 0 | 0 | 9.9 | 22.2 | 36 | 116.7 | 332.5 | 535.2 | 705 | 1016.7 | 9.9 | 22.2 | 36 | 41.7 | 2.24 1.62 3.25 2.85 1.61 1.32 1.44 |
+| 55 | 0.5 | 0 | 9.9 | 22.2 | 33.2 | 59 | 107.9 | 190 | 324.9 | 502.9 | 9.9 | 22.2 | 33.2 | 39.8 | 2.24 1.49 1.78 1.83 1.76 1.71 1.55 |
+| 55 | 1.5 | 0 | 7.2 | 17.3 | 27.9 | 45.1 | 78.5 | 130.2 | 218.1 | 373.9 | 7.2 | 17.3 | 27.9 | 34.5 | 2.40 1.61 1.62 1.74 1.66 1.68 1.71 |
+| 75 | 0 | 0 | 7.9 | 15.3 | 26.1 | 116.8 | 267.6 | 440.3 | 594.1 | 790.8 | 7.9 | 15.3 | 26.1 | 31.8 | 1.93 1.70 4.48 2.29 1.65 1.35 1.33 |
+| 75 | 0.5 | 0 | 7.9 | 15.3 | 25.3 | 48.1 | 82.5 | 132.6 | 218.5 | 362.5 | 7.9 | 15.3 | 25.3 | 31.9 | 1.93 1.65 1.91 1.71 1.61 1.65 1.66 |
+| 75 | 1.5 | 0 | 5.9 | 13.3 | 22.9 | 42.8 | 67 | 99.4 | 148.1 | 247 | 5.9 | 13.3 | 22.9 | 29.6 | 2.25 1.73 1.87 1.56 1.48 1.49 1.67 |
+| 92 | 0 | 0 | 5.9 | 13.3 | 23.1 | 92.8 | 201.6 | 354.3 | 502.1 | 676.8 | 5.9 | 13.3 | 23.1 | 28.8 | 2.25 1.73 4.02 2.17 1.76 1.42 1.35 |
+| 92 | 0.5 | 0 | 5.9 | 13.3 | 22 | 43.9 | 70.3 | 104.3 | 162.3 | 266.2 | 5.9 | 13.3 | 22 | 28.6 | 2.25 1.65 1.99 1.60 1.48 1.56 1.64 |
+| 92 | 1.5 | 0 | 7.2 | 14.6 | 24.3 | 33.5 | 47.2 | 73.2 | 107 | 172.6 | 7.2 | 14.6 | 24.3 | 30.9 | 2.03 1.66 1.38 1.41 1.55 1.46 1.61 |
+
+| Reset threshold | Moon | Bird | Bite | Lamp | Call | Street | Answer | Towns | Night | Bow | Tour | School | Opening | Ratios from Bite/Bird |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.5× | 0 | 7.9 | 17.2 | 27.2 | 51 | 83.4 | 131.5 | 217.4 | 361.4 | 7.9 | 17.2 | 27.2 | 33.8 | 2.17 1.58 1.88 1.63 1.58 1.65 1.66 |
+| 1× | 0 | 7.9 | 15.3 | 25.3 | 48.1 | 82.5 | 132.6 | 218.5 | 362.5 | 7.9 | 15.3 | 25.3 | 31.9 | 1.93 1.65 1.91 1.71 1.61 1.65 1.66 |
+| 2× | 0 | 9.9 | 17.3 | 29.3 | 44.3 | 92.7 | 160.7 | 292.6 | 461.6 | 9.9 | 17.3 | 29.3 | 35.9 | 1.75 1.69 1.51 2.09 1.73 1.82 1.58 |
+
+Stars available at first opportunity, after earlier purchases. A dash means the previous level was never bought.
+
+| Score | Auto 3 | 4s 3 | 2s 3 | 1s 3 | Bow 6 | Tour 8 | School 8 | Bow owned by fourth |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 55 | 5 | 2 | — | — | 3 | 3 | 5 | no |
+| 75 | 11 | 8 | 3 | 0 | 12 | 6 | 6 | yes |
+| 92 | 17 | 14 | 11 | 8 | 21 | 15 | 12 | yes |
+
+| Minute | Visits 0.37.1 | Visits 0.38 | Elapsed | No gaps | Continuous 65 | vs visits | vs no gaps | Owner 0.34 | Hand 80 | vs owner |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Moon | 0 | 0 | 0 | 0 | 0 | — | — | 0 | 0 | — |
+| Bird | 7.5 | 7.5 | 7.5 | 7.5 | 7.9 | 6% | 6% | 24 | 6.2 | -74% |
+| Bite | 13.5 | 13.5 | 483.5 | 13.5 | 15.3 | 13% | 13% | — | 23.5 | — |
+| Lamp | 20 | 20 | 490 | 20 | 25.3 | 26% | 26% | 59 | 34.2 | -42% |
+| Call | 49 | 33 | 1443 | 69 | 49.1 | 49% | -29% | 73 | 83.7 | 15% |
+| Street | 117 | 40 | 1450 | 123.5 | 89.5 | 124% | -28% | 80 | 167.1 | 109% |
+| Answer | 320 | 47 | 1927 | 183 | 151.6 | 223% | -17% | — | 264.6 | — |
+| Towns | 532.5 | 66 | 2886 | 237.5 | 257.5 | 290% | 8% | — | 296.2 | — |
+| Night | 2755 | 85 | 3845 | 342.5 | 421.5 | 396% | 23% | — | 387.9 | — |
+| Bow | 7.5 | 7.5 | — | 7.5 | 7.9 | 6% | 6% | 15 | 6.2 | -58% |
+| Tour | 13.5 | 13.5 | — | 13.5 | 15.3 | 13% | 13% | 34 | 23.5 | -31% |
+| School | 20 | 20 | — | 20 | 25.3 | 26% | 26% | 48 | 34.2 | -29% |
+| Opening | 22 | 22 | — | 20.5 | 31.9 | 45% | 56% | — | 40.8 | — |
+
+Visits count active minutes in three ten-minute visits a day. Night takes 85 active minutes spread over 3,845 elapsed minutes. Running the same visits back to back takes 342.5 minutes. The calculator measures continuous minutes. Use that clock for the pace target. The visit driver budgets lessons in slots, including a shorter Bite lesson before School and Lamp. It opens as soon as a record is available. From Call through Night it spends earnings and benefits from rehearsals between visits. Removing the gaps delays Call and Street past the calculator because the driver fits shows into ten-minute blocks and requires two free minutes to start one. The two policies also buy and reset at different opportunities. Late costs explain the much longer historical Night.
+
+The owner played 0.34 once. Bow and Tour include human decisions. Bird and Lamp are lesson starts, nine and eleven minutes after their resets. The model starts immediately, buys the cheapest prop on each visit and uses current prices. Earlier starts carry through School and Call. Street lags because this hand buys one level per visit with no Auto. Compare the full basket at the same score below. The actual purchases and pauses are unknown. These are scenarios only.
+
+Score 80, one show per minute, Auto and full baskets, Moon through Night (min) 0 / 6.2 / 13.6 / 23.3 / 39.8 / 65.3 / 94.5 / 140.1 / 228.8.
+
+The old visit route, the new route and back-to-back visits use score 65. `bots.mjs` checks the current visit rows directly against the calculator's independent comparison data. Its 144 ten-minute visits per day leave zero gaps. The comparison isolates the effect of time away. It does not make the driver's 30-second slots, study lengths, live payments and reset choices identical to the calculator. The owner comparison uses the reported 0.34.0 milestones in the brief. In particular, nine minutes elapsed between Bow and Bird and eleven between School and Lamp. The full-basket case reaches Street at 65.3 minutes versus 167.1 for one level per visit. Neither case recovers the owner's actual shopping history.
+
+### Checks on the page
+
+On Node 26.12.0 the final `node check.mjs` and `node bots.mjs` each exited 0. The checks passed 26 rule groups and the contract, simulated page, sound and career regressions. Both 120-minute disclosure walks ran at 60 Hz. All 45 lesson matrix rows, eight job checks, eight job bot runs and the Bite demo passed. The old and new timing controls are in `house-budget.mjs`. The calculator ran in 8.74 seconds alongside other checks. I matched the printed comparison and progression tables to this file and injected six bad inputs into the verifier. It rejected the 2,755-minute tail, a 120-minute fastest player, a 1,090-minute idle player, a 2.01 middle ratio, a nine-minute first Bow and missing automatic Bow ownership.
+
+`node --check shots.mjs` passed. No browser ran here. The geometry assertions, actual page scrolling, acoustic output, mouse and phone feel, live lab recording and release remain unverified. The coordinator commands below cover the local browser checks. No files outside this experiment were changed.
+
+Use the original 0.36 control rows below, also used by 0.37.1. Both Bow and Tour must stay within the requested 10%. School must follow Tour by minute 35. The delayed Critic uses the prior five-second inspection and the shared rule directly for repeat Bows because early NEXT advice is now hidden. The immediate Critic is a separate test.
+
+| Scripted hand | Bow before | Bow now | Tour before | Tour now | School now |
+| --- | --- | --- | --- | --- | --- |
+| Desktop | 8:31 | 8:52 | 18:45 | 19:36 | 24:53 |
+| Touch | 8:25 | 8:52 | 18:45 | 20:00 | 26:48 |
+| Strong | 5:36 | 5:59 | 11:42 | 12:18 | 16:45 |
+| Delayed Critic | 6:35 | 7:01 | 22:01 | 24:05 | 28:52 |
+
+| Bot | Passed shows out of nine | Expected outcome |
+| --- | ---: | --- |
+| Careful | 9 | PASS |
+| Hold still | 0 | PASS |
+| Repeat one gesture | 0 | PASS |
+| Primary every second | 0 | PASS |
+
+### 414 × 774 alignment and motion review
+
+This is a source audit and a Node walk of screen state. CSS layout, browser glyphs and sound remain unverified. The exact element that jumped in the original session remains unknown. Dynamic values used intrinsic widths in the helper rate column. That allowed a new digit to take width from the neighbouring description and change wrapping. The separate clear-props warning also occupied a new grid row when advice became available. These are concrete paths to movement. A recording or box measurements from the earlier build would identify the reported one.
+
+| Surface | Decision |
+| --- | --- |
+| Title and wallet | Keep the title centred. Reserve three equal columns, with fixed icon and digit slots and a left-aligned unit. Preserve earlier empty positions and collapse entirely unearned rows. |
+| Stage | Centre the income and helper captions. Centre each prop level above its price. Give both action captions the same line allowance. Keep NEXT text left-aligned. Put the warning and Auto status on the picture's lower edge without adding a row. |
+| Parts and Moon | Use the same Opening night row just below Practice and Show from School onward for every signed part. Put the current cost and effect on the left and the action on the right. The disabled action shows how many sparks are needed. The shorter caption and compact spacing retain access on short screens. |
+| School | Left-align the spare-helper sentence, names and descriptions. Right-align the count and rates. Fix rate widths and reserve line heights for the numbers. Use tabular digits. |
+| Manager and Stars | Align the name and terms at the left. The switch, level price or owned state stays at the right. |
+| Curtain | Centre Leave, Keep and Gain over their values. Centre both lines in each rate cell. Show the name, trade and hold action on the first funded Bow. |
+| Book, Settings, lessons, play, result and pause | Keep the existing caption and control groups. The guided result uses the payout slot. Inspect these surfaces in the browser pass, including text clipping on the shortest phone. |
+
+The visible viewport sets the height of the document and the fixed theatre. Only the middle panel and the contents of long sheets scroll. `shots.mjs` checks the four pages at 414 × 774, 414 × 700, 390 × 664 and 360 × 640 with the toolbar transition. It requires the Stage opening above the fold. It compares marked grid columns and centred line fragments within 1 CSS pixel. It samples every rendered element on School, Stage and Parts each second for twenty seconds, comparing all four box coordinates with the initial frame within 0.5 CSS pixel. The test fails on insertions and removals too. Its clock must actually advance. A Node page probe confirmed that the Stage seed starts with Light unaffordable and Opening night disabled and finishes with both ready.
+
+### Files in this pass
+
+| File | Change |
+| --- | --- |
+| `sim.js` | Version, show lengths, late costs, shared advice, Stars and migration. |
+| `pace-calc.mjs` | One-second economic integration, comparisons and acceptance limits. |
+| `bots.mjs` | Check playability, visit clocks, timer levels, measured show lengths and controls. |
+| `pace.mjs` | Keep early comparisons across eleven routes. Bound the new active time and days to sign Answer. |
+| `main.js` | Exclude guided results before scoring, count manual choices, label shortfalls and keep Moon's opening accessible. |
+| `sets.js` | End the guided Moon exercise after the two coached sections. |
+| `jobs/bird/rules.js` | End Bird's guided exercise after two flights. |
+| `frame.js` | Group the purchases, gate forecasts, explain the shared advice and align the wallet. |
+| `text.js` | Keep player labels and guidance in the English table. |
+| `index.html` | Mark wallet and Curtain grids and group prop notes. |
+| `style.css` | Fix the viewport, columns, changing digits, captions and action positions. |
+| `shots.mjs` | Add the grid, viewport, timer, affordability and ready-state probes. |
+| `owner38-check.mjs` | Recreate the owner regressions, including the +13 Bow and independent manual counts. |
+| `check.mjs` | Run the calculator and owner regressions with the suite. |
+| `jobs/bird/check.mjs` | Distinguish the two guided flights from an independent take. |
+| `lesson-bots.mjs` | Reject kept scores, students or live pay after a guided performance. |
+| `show-check.mjs` | Pin both guided Moon sections and the full programme. |
+| `pointer-check.mjs` | Check the guided receipt and then play independently. |
+| `teaching-check.mjs` | Check lesson and practice receipts and earned explanations. |
+| `opening-check.mjs` | Check guided misses and the first independent hand. |
+| `newcomer.mjs` | Retry on the solo route and sample the new offer at that start. |
+| `page-bot.mjs` | Drive the current lesson, practice and show sequence. |
+| `fixtures.mjs` | Build review saves from independent signatures. |
+| `harness.mjs` | Exercise the current page tree and opening control. |
+| `house-budget.mjs` | Check three wallet columns and the four first-35-minute routes. |
+| `schedule.mjs` | Separate guidance from live pay and recognise the shorter introduction. |
+| `disclosure.mjs` | Measure the revised introduction and earned displays. |
+| `labels.json` | Register the new forms in the label audit. |
+| `audit-check.mjs` | Check names and costs for the new controls. |
+| `owner35-check.mjs` | Check the shared rule and timers, including waits without unrelated gain figures. |
+| `owner-check.mjs` | Exercise the revised house controls. |
+| `verdict-check.mjs` | Compare trade terms after the matching manual decisions. |
+| `fixes-check.mjs` | Set up earned advice and check the revised shop. |
+| `response-check.mjs` | Check each availability state of the show button. |
+| `performance-check.mjs` | Exercise earned forecasts under the existing rendering budget. |
+| `host-check.mjs` | Separate independent Moon saves from the first exercise. |
+| `pending-check.mjs` | Retry before checking the first handoff across a reload. |
+| `round-check.mjs` | Exercise the independent retake and reload paths. |
+| `comfort-check.mjs` | Exercise the experienced player's return and practice path. |
+| `sheets-check.mjs` | Check the updated trade and return sheets. |
+| `career-check.mjs` | Verify old production saves on 0.38.0. |
+| `cold-check.mjs` | Check the Settings build. |
+| `light-check.mjs` | Check the title build. |
+| `navigation-check.mjs` | Check restored navigation on this version. |
+| `thread-check.mjs` | Check the migrated company on resume. |
+| `version-check.mjs` | Check the updated economy and restore contract. |
+| `NOTES.md` | Keep decisions, measurements, limits and the handoff with the prior history. |
+
+### Coordinator commands for 0.38.0
+
+From the games workspace root with the pinned Node and pnpm. The coordinator handles the repository checks. Repeat the phone check on the baseline and updated checkout.
+
+```sh
+node experiments/fox/pace-calc.mjs
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In a second terminal from the same root, choose fresh output directories.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox380-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox380-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox380-layout
+```
+
+Stop the server after testing. Inspect the phone images and clean up the test outputs. Check the feel of the solo retry and the transition from Street to Answer with Adam before retuning.
+
 # The Fox Ate the Moon · 0.37.1
 
 ## Release fixes · 2026-12-14

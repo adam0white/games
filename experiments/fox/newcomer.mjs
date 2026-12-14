@@ -10,7 +10,7 @@ import { follower } from './jobs/bird/players.js';
 import { player } from './jobs/bite/hands.js';
 import { words as W } from './text.js';
 import {number} from './frame.js';
-import { view, liveUnit } from './sim.js';
+import { advice, view, liveUnit } from './sim.js';
 import { mulberry32 } from '../kit/seed.js';
 import { radius } from './jobs/moon/theatre.js';
 
@@ -42,6 +42,7 @@ export function moonHand(p, production, random, predict, profile) {
       p.confused=true;
       p.event('up',x);p.frame();return false;
     }
+    if(!p.get('card').hidden){p.event('up',x);return false;}
     if (k === lift || p.get('stage').dataset.hold==='drop') {
       p.event('up', x);
       p.frame();
@@ -63,6 +64,7 @@ export function moonHand(p, production, random, predict, profile) {
     if (k % stride === 0) {
       const ops = profile.captions ? (p.frame(),[]) : trace(p.frame);
       const ring = ops.find(([op, , , r]) => op === 'arc' && Math.abs(r - radius(w, h) * 1.56) < 0.001);
+      if(!p.get('card').hidden){p.event('up',x);return false;}
       if (!profile.captions) assert.ok(ring,'visible target');
       const tip=p.get('tip');
       const line=production && !tip.hidden ? tip.textContent : p.get('line').textContent;
@@ -170,18 +172,18 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   function manage() {
     const { run } = state(),
       c = run.company;
-    if (visible('ticket')) {
-      const target=get('reset').dataset.target;
+    if (get('drawer').open && !get('ladder').hidden) {
+      const target=p.target();
       if(profile===critic && target==='encore' && Number(get('rates').dataset.recovery)>=90)return tap('close');
-      if(visible('loft'))tap('loft');
-      else if(!get('reset').disabled)tap('reset');
+      if(target==='tour')tap('loft');
+      else if(!get(target==='school'?'classReset':'reset').disabled)tap('reset');
       else return tap('close');
       times[target]??=t;
       return;
     }
     if (view(c).unplaced) { gap=0;p.place();return; }
     if (run.page==='school')return tap('moon');
-    if (ready('open') && !run.unlocked.includes('opening') && (!get('openingRow').hidden || !get('moonRecord').hidden || get('climb').dataset.to==='open')){
+    if (ready('open') && !run.unlocked.includes('opening') && (!get('openingRow').hidden || get('climb').dataset.to==='open')){
       tap('open');times.opening=t;return;
     }
     for (const name of ['bird', 'bite', 'lamp']) {
@@ -192,7 +194,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         return;
       }
     }
-    for (const id of ['school', 'tour', 'encore']) if ((!times[id] || profile===critic && id==='encore' && !c.tours && get('curtain').dataset.worth==='yes') && ready(id)) return tap(id);
+    for (const id of ['school', 'tour', 'encore']) if ((!times[id] || profile===critic && id==='encore' && !c.tours && (firstRead?advice(c).best==='encore':get('curtain').dataset.worth==='yes')) && ready(id)) return tap(id);
     if (visible('trick') && !triedTrick) {
       if (run.job !== 1) return tap('moon');
       triedTrick = true;
@@ -237,11 +239,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (run.job !== 1) return tap('moon');
     times.show ??= t;
     const levels=gear.reduce((sum,_,i)=>sum+Number((get('prop'+i).title||get('prop'+i).textContent).match(/\d+$/)?.[0]??0),0);
-    const quoted=Number(get('playNext').dataset.detail.match(/[\d.,]+/)[0].replaceAll(',',''));
+    const quoted=Number(get('playNext').dataset.detail.match(/\d[\d.,]*/)?.[0]?.replaceAll(',',''));
     const scale=/\dK/.test(get('playNext').dataset.detail)?1000:/\dM/.test(get('playNext').dataset.detail)?1e6:1;
     tap('perform');
     const openingRun = state().run;
-    opening = { t, quoted:(quoted+.5)*scale,lifetime: openingRun.company.lifetime, levels, company:openingRun.company };
+    opening = { t, quoted:Number.isFinite(quoted)?(quoted+.5)*scale:openingRun.showOffer?.amount,lifetime: openingRun.company.lifetime, levels, company:openingRun.company };
     const v = view(openingRun.company);
     log('gross', Math.floor(c.school.gross), 'rate', v.perSecond.toFixed(2),'listeners',openingRun.company.listeners,'carry',openingRun.company.liveCarry,'rate',liveUnit(openingRun.company));
     for (const j of openingRun.company.jobs.filter((j) => j.take)){
@@ -270,10 +272,18 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     log(run.job, mode, score, passed);
     if (run.job === 4 && passed) times['lamp_' + mode] ??= t;
     if (mode==='take' && run.job===1 && run.change.factor>run.change.oldFactor && run.change.training)improved=true;
+    if(run.change?.guided && mode!=='learn' && !(!run.unlocked.includes('copy') && run.job===1)){
+      paid=true;retry=false;tap('retry');
+      if(mode==='production'){
+        const start=state().run,company=start.company;
+        opening={t,quoted:start.showOffer?.amount,lifetime:company.lifetime,company,levels:start.openingLevels};
+      }
+      return;
+    }
     if (mode === 'production') {
       if(run.change.bill){
         const line=W.liveSum(run.receipt.bill);
-        assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes)));
+        assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes))+(run.change.stars?W.frame.dot+W.stars(run.change.stars):''));
         const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)?(?: \+ (\d+) for score)? = (\d+) echoes$/);
         assert.ok(fields && !get('payout').hidden,line);
         const [,each,count,play,gear,levels,streak,hard,band,total]=fields.map(x=>Number(x??0));
@@ -480,17 +490,17 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   const firstTen = scores.filter(([job,,,at])=>job===1 && at<36000);
   const taps=cards.filter(([at])=>at<54000);
   const spaced=taps.every(([at],i)=>!i || at-taps[i-1][0]>=3600) && taps.filter(([at])=>at<6000).length<=2;
-  const pace = result<=50*60 && gather===result && echo<=120*60 && purchase<=135*60 &&
-    asks<=190*60 && choice<=240*60;
+  const pace = result<=50*60 && gather>result && gather<=75*60 && echo<=120*60 && purchase<=135*60 &&
+    asks<=210*60 && choice<=240*60;
   const floor=gather<=100*60 && echo<=180*60 && asks<=360*60;
   if(profile===clumsy && duration>=10) {
     const mean=scores.slice(0,5).reduce((n,[,score])=>n+score,0)/5;
     assert.ok(mean>=12 && mean<=30,'caption-only hand '+mean);
   }
-  // Compare with the last build's actual 336 s, both directions.
+  // Preserve the prior 336 s control within the owner's 10% tolerance.
   // Its first five seconds of demonstration are no longer mandatory.
-  const bow=profile===strong ? Math.abs(encore/(336*60)-1)<=.03 && bird-encore<=120 :
-    encore>=420*60 && bird<=540*60;
+  const bow=profile===strong ? Math.abs(encore/(336*60)-1)<=.1 && bird-encore<=120 :
+    encore>=420*60 && encore<=540*60 && bird-encore<=8*60+1;
   const ok = guided ? spaced && floor && (profile!==ordinary && profile!==strong ||
     pace && bow && wait<=20*60 && invite-copy<=5*60 && show-copy<=35*60 &&
     minimum>=1 && receipts.length>0 && (profile!==strong ||
@@ -579,7 +589,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.37.1 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.39.1 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

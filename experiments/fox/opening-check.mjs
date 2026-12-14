@@ -51,7 +51,7 @@ function tell(p,profile,random){
   for(let j=0;j<200 && p.get('card').hidden;j++)p.frame();
   through(p);
 }
-// Two complete tellings, then three early releases put the pace offer
+// Three complete tellings, then three early releases put the pace offer
 // and Nell's invitation on the same card in the reported phone size.
 async function freshOpening(){
   const profile={...ordinary,w:414,h:725},random=mulberry32(12^139);
@@ -60,7 +60,7 @@ async function freshOpening(){
     if(root==='card'){
       const ready=p.state().run.rounds>=3;
       assert.equal(!get('starterProp').hidden,ready);
-      if(ready)assert.match(get('starterProp').textContent,/^Light 0 · 5 echoes\na show pays \d+ → \d+$/);
+      if(ready)assert.match(get('starterProp').textContent,/^Light 0 · 5 echoes$/);
     }
     return tree(get,root).filter(v=>v.control&&!v.el.disabled&&!v.el.dataset.to&&v.el!==get('starterProp')).map(({label,el})=>{
       assert.equal(el.getAttribute('aria-label')??label,[label,el.dataset.detail].filter(Boolean).join(' · '));
@@ -71,18 +71,18 @@ async function freshOpening(){
   assert.equal(get('begin').textContent,W.frame.first);
   assert.equal(get('begin').dataset.detail,W.frame.hint);
   p.press('begin');p.frame();p.frames(480);
-  for(let n=1;n<=5;n++){
-    if(n<=2)tell(p,profile,random);
+  for(let n=1;n<=6;n++){
+    if(n<=3)tell(p,profile,random);
     else {
       p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
     }
     checkCard(get);
-    assert.deepEqual(buttons('card'),n<5?[W.again,W.backTitleShort]:[W.again,W.frame.watch,W.backTitleShort]);
-    if(n<5)p.press('go');
+    assert.deepEqual(buttons('card'),n<6?[W.again,W.backTitleShort]:[W.again,W.frame.watch,W.backTitleShort]);
+    if(n<6)p.press('go');
   }
   gentler(p);
   assert.deepEqual(buttons('card'),[W.again,W.frame.watch,W.backTitleShort]);
-  assert.equal(p.state().run.rounds,5);
+  assert.equal(p.state().run.rounds,6);
   p.press('retry');
   assert.ok(get('card').hidden);
   assert.equal(p.state().scene.pace,'gentler');
@@ -99,8 +99,8 @@ async function freshOpening(){
     const b=get(id);
     assert.ok(!b.hidden);
     assert.equal(b.textContent,mode==='Practice'?W.frame.practice:W.frame.show);
-    assert.equal(b.getAttribute('aria-label'),b.textContent+' · '+b.dataset.detail);
-    assert.ok(b.dataset.detail);
+    assert.equal(b.getAttribute('aria-label'),[b.textContent,b.dataset.detail].filter(Boolean).join(' · '));
+    if(mode==='Show')assert.ok(b.dataset.detail);
   }
   console.log('PASS fresh 414×725 title, retries, pace choice, Nell and both priced modes');
 }
@@ -111,16 +111,16 @@ async function wide(){
   p.click('begin');p.frame();p.frames(480);
   tell(p,{...ordinary,noise:98},()=>1-random());
   const miss=tree(p.get,'card')[0].label;
-  assert.match(miss,/The moon fell left of the ring!.*40 of 100.*10 echoes/);
-  assert.equal(p.state().run.company.echoes,10);
+  assert.match(miss,/The moon fell left of the ring!.*40 of 100.*Guided\. Not kept\./);
+  assert.equal(p.state().run.company.echoes,0);
   const saved=new Map(p.leave());
   p.click('go');p.frames(90);
   assert.ok(p.get('card').hidden && !tree(p.get,'theatre').some(el=>el.name==='plot'));
-  assert.equal(p.state().run.company.echoes,10);
+  assert.equal(p.state().run.company.echoes,0);
   const resumed=await page(320,568,saved);
   through(resumed);resumed.frame();
   assert.equal(tree(resumed.get,'card')[0].label,miss);
-  assert.equal(resumed.state().run.company.echoes,10);
+  assert.equal(resumed.state().run.company.echoes,0);
 }
 async function play(profile,expected,totals,words){
   let paint=[],resume;
@@ -139,28 +139,28 @@ async function play(profile,expected,totals,words){
     if(n===1)resume=new Map(p.leave());
     const score=parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
-    assert.equal(get('payout').textContent,W.paid(W.exact(totals[i])));
+    assert.equal(get('payout').textContent,n===1?W.guided:W.paid(W.exact(totals[i]))+(change.stars?W.frame.dot+W.stars(change.stars):''));
     assert.equal(get('plot').hidden,false);
     assert.equal(get('advice').hidden,n===1);
     assert.equal(get('high').hidden,false);
     {
-      assert.equal(get('high').textContent,W.bestRun(Math.max(...expected.slice(0,n))));
+      assert.equal(get('high').textContent,n===1?W.noBest:W.bestRun(Math.max(...expected.slice(1,n))));
       assert.equal(get('scores').children.length,2);
     }
-    assert.equal(get('go').textContent,n<5?W.again:W.frame.watch);
+    assert.equal(get('go').textContent,n<6?W.again:W.frame.watch);
     assert.equal(!get('starterProp').hidden,n>=3);
     const prop=n>=3?get('starterProp').textContent:'';
-    if(prop)assert.match(prop,/^Light 0 · 5 echoes\na show pays \d+ → \d+$/);
+    if(prop)assert.match(prop,/^Light 0 · 5 echoes$/);
     assert.doesNotMatch(card().replace(prop,''),/Grade|Listeners|Light|Props|Details/);
     assert.doesNotMatch(card().replace(W.frame.watch,''),/Nell|helper|learn/i);
     assert.equal(get('verse').hidden,false);
     assert.equal(get('verse').textContent,W.afterPlay[0][i%3]);
     if(n===1){
       assert.ok(get('library').hidden);
-      assert.ok(get('wallet').children[1].hidden);
-      assert.ok(get('wallet').children[0].children[2].hidden);
+      assert.equal(get('wallet').children[1].children[0].textContent,'');
+      assert.equal(get('wallet').children[1].dataset.blank,'yes');
     }
-    if(n<6){p.click(n<5?'go':'retry');through(p);}
+    if(n<6){p.click(n<6?'go':'retry');through(p);}
   }
   if(profile===ordinary){
     const key='fox:run:v1', older=unpack(JSON.parse(resume.get(key)));
@@ -177,8 +177,8 @@ async function play(profile,expected,totals,words){
 try{
   await freshOpening();
   await wide();
-  await play(ordinary,[70,68,67,66,66,66],[16,14,14,21,35,56]);
-  await play(strong,[89,88,88,89,88,89],[18,18,18,27,45,72]);
+  await play(ordinary,[70,68,67,66,66,66],[0,14,14,14,21,35]);
+  await play(strong,[89,88,88,89,88,89],[0,18,18,18,27,45]);
 }finally{watch(null);}
 console.log('PASS six rendered results per hand, first result, score parts, best, payout and reload');
 

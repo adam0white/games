@@ -149,9 +149,14 @@ async function student(n,saves,w,h,device){
   }
   const score=parseInt(get('verdict').textContent,10);
   assert.ok(!get('card').hidden && score>=35,id+' score '+score+' '+get('actionCue').textContent);
+  const receipt=state(),run=receipt.run,book=n===1?run:run.roles[n];
+  assert.equal(run.change.liveEchoes,0);
+  assert.match(get('payout').textContent,/Guided\. Not kept\./);
+  assert.equal(book.best.take,0);
+  assert.equal(book.best.show,undefined);
+  assert.equal(run.company.jobs[n-1].takes.length,0);
+  assert.ok(!run.company.jobs[n-1].student);
   if(show&&n>1){
-    const receipt=state();
-    assert.ok(receipt.run.change.liveEchoes>0,id+' no debut pay');
     assert.ok(receipt.result.seconds>=40,id+' stopped before the full show');
     if(n===8)assert.equal(get('scores').children[0].getAttribute('aria-valuenow'),'100');
   }

@@ -75,10 +75,10 @@ const walk=async p=>{
   return p.state().run;
 };
 {
-  const p=await load(ready),rate=p.get('wallet').children[0].children[2];
+  const p=await load(ready),rate=p.get('wallet').children[1].children[0];
   for(let i=1;i<=245;i++){
     p.frame();
-    assert.equal(p.get('wallet').children[0].children[2],rate);
+    assert.equal(p.get('wallet').children[1].children[0],rate);
     assert.ok(rate.textContent.startsWith('+'));
   }
   const old=deal({before:10,after:9,sameProps:12,gain:4});
@@ -144,9 +144,9 @@ for(const to of routes){
   const room=p.get('house').dataset.room, current=p.get('house').dataset.page;
   if(['encore','tour','school'].includes(to)){
     assert.equal(room,'curtain',to);
-    assert.equal(p.get('reset').dataset.target,to);
+    assert.equal(p.get('ladder').dataset.target,to);
   }else if(['wicks','cloth','seats','income'].includes(to)){
-    assert.equal(current,'stage');assert.ok(!p.get(to).hidden);
+    assert.equal(current,'stage');assert.ok(!p.get(to==='income'?'wallet':to).hidden);
   }else if(['practice','show'].includes(to)){
     assert.equal(p.state().run.mode,to==='show'?'production':'take');
     assert.equal(p.get('stage').dataset.scene,'play',to);

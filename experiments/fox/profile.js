@@ -1,5 +1,5 @@
 // ?debug=1 adds User Timing entries to the browser trace. No player data.
-const enabled = new URLSearchParams(globalThis.location?.search).get('debug') === '1';
+let enabled = new URLSearchParams(globalThis.location?.search).get('debug') === '1';
 export function mark(name) {
   if (enabled) performance.mark?.('fox:' + name);
 }
@@ -15,6 +15,7 @@ export function end(name) {
 // frame intervals separately from CPU time (GPU completion is asynchronous).
 export let perf;
 export function instrument(search) {
+  enabled=new URLSearchParams(search).get('debug')==='1';
   if (new URLSearchParams(search).get('perf')!=='1') return perf=undefined;
   const screens=new Map(), limit=7200;
   const columns=['interval','cpu','simulation','dom','draw'];
@@ -34,6 +35,7 @@ export function instrument(search) {
     return rows;
   }
   perf={
+    now:()=>performance.now(),
     reset(){screens.clear();previous=undefined;},
     report,
     begin(name,stamp){
@@ -46,13 +48,13 @@ export function instrument(search) {
       if(previous===sample)record(sample.interval,sample.intervals++,stamp-last);
       last=stamp;previous=sample;
       writes=dom=draw=0;
-      start=performance.now();
+      start=perf.now();
     },
-    mutation(t){if(sample){dom+=performance.now()-t;writes++;}},
-    paint(){drawing=performance.now()-dom;},
-    painted(){draw+=performance.now()-dom-drawing;},
+    mutation(t){if(sample){dom+=perf.now()-t;writes++;}},
+    paint(){drawing=perf.now()-dom;},
+    painted(){draw+=perf.now()-dom-drawing;},
     finish(){
-      const cpu=performance.now()-start, n=sample.count++;
+      const cpu=perf.now()-start, n=sample.count++;
       record(sample.cpu,n,cpu);
       record(sample.dom,n,dom);
       record(sample.draw,n,draw);
@@ -69,7 +71,7 @@ export function instrument(search) {
 // Shared mutation probes. Reading an inline value never forces computed style.
 export function write(el,key,value){
   if(el[key]===value)return false;
-  const then=perf && performance.now();
+  const then=perf && perf.now();
   el[key]=value;
   perf?.mutation(then);
   return true;
@@ -77,19 +79,19 @@ export function write(el,key,value){
 export function data(el,key,value){return write(el.dataset,key,String(value));}
 export function attr(el,key,value){
   if(el.getAttribute(key)===value)return;
-  const then=perf && performance.now();
+  const then=perf && perf.now();
   el.setAttribute(key,value);
   perf?.mutation(then);
 }
 export function css(el,key,value){
   if((el.style.getPropertyValue?.(key)??el.style[key])===value)return;
-  const then=perf && performance.now();
+  const then=perf && perf.now();
   el.style.setProperty(key,value);
   perf?.mutation(then);
 }
 export function flag(el,key,on){
   if(el.classList.contains(key)===!!on)return;
-  const then=perf && performance.now();
+  const then=perf && perf.now();
   el.classList.toggle(key,!!on);
   perf?.mutation(then);
 }

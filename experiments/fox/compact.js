@@ -29,7 +29,11 @@ function checksum(bytes){
 // Back references to repeated sets, repeated labels and previous samples.
 // Literal blocks are at most 128 bytes. Limit expansion before allocating.
 function compress(src){
-  const out=[],recent=new Map();
+  // The last offset of each four-byte sequence. Linear probing keeps
+  // collisions exact and preserves the byte stream of the old Map.
+  const out=[];
+  const recent=new Uint32Array(2**Math.ceil(Math.log2(Math.max(8,src.length*2)))),mask=recent.length-1;
+  const word=i=>(src[i]<<24)|(src[i+1]<<16)|(src[i+2]<<8)|src[i+3];
   let start=0,i=0;
   function literal(end){
     while(start<end){
@@ -38,10 +42,12 @@ function compress(src){
     }
   }
   while(i+3<src.length){
-    const k=(src[i]<<24)|(src[i+1]<<16)|(src[i+2]<<8)|src[i+3];
-    const prev=recent.get(k);
-    recent.set(k,i);
-    if(prev==null||i-prev>65535){i++;continue;}
+    const k=word(i);
+    let slot=Math.imul(k^(k>>>16),0x9e3779b1)&mask;
+    while(recent[slot] && word(recent[slot]-1)!==k)slot=(slot+1)&mask;
+    const prev=recent[slot]-1;
+    recent[slot]=i+1;
+    if(prev<0||i-prev>65535){i++;continue;}
     let n=4;
     while(n<131 && i+n<src.length && src[prev+n]===src[i+n])n++;
     literal(i);out.push(128+n-4,(i-prev)>>8,(i-prev)&255);
@@ -65,15 +71,15 @@ function inflate(src){
   return Uint8Array.from(out);
 }
 export function encode(state){
-  const out=[],strings=new Map();
+  const out=[],strings=new Map(),buf=new DataView(new ArrayBuffer(8)),bytes=new Uint8Array(buf.buffer);
   function write(x){
     if(x==null || x===false || x===true)return out.push(x==null?0:x?2:1);
     if(typeof x==='number'){
       if(Number.isInteger(x)&&x>=0&&x<240)return out.push(x+16);
       if(Number.isSafeInteger(x)&&Math.abs(x)<2**48){out.push(3);return uint(out,x<0?-2*x-1:2*x);}
       if(!Number.isFinite(x))return out.push(0);
-      out.push(4);const buf=new DataView(new ArrayBuffer(8));buf.setFloat64(0,x);
-      return out.push(...new Uint8Array(buf.buffer));
+      out.push(4);buf.setFloat64(0,x);
+      return out.push(...bytes);
     }
     if(typeof x==='string'){
       if(strings.has(x)){out.push(5);return uint(out,strings.get(x));}

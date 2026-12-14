@@ -91,7 +91,7 @@ export async function trainingCheck() {
   q.click('go');
   assert.equal(q.state().scene.pace,'gentler');
   q.click('pauseTake');
-  q.get('choices').children.find(row=>row.dataset.setting==='pace').children[2].click();
+  q.get('choices').children.find(row=>row.dataset.setting==='pace').children.find(b=>b.dataset.value==='standard').click();
   q.click('back');
   assert.equal(q.store.get('fox:set:pace'),'standard');
   q.event('down',207); q.frames(140); q.event('up',207); q.frames(165);

@@ -54,26 +54,19 @@ export function schedule(){
       const total=row.all??={words:0,elements:0};
       for(const key of ['words','elements'])total[key]=Math.max(total[key],load[key]);
       const slots=get('wallet').children;
-      assert.equal(slots.length,7);
+      assert.equal(slots.length,9);
 
-      const frame=slots.flatMap(b=>b.children).filter(c=>c.textContent);
+      const frame=slots.filter(b=>!b.hidden).flatMap(b=>b.children).filter(c=>c.textContent);
       const controls=['settingsWord','library','curtain','stars'].filter(k=>text(k)).length;
       const names=get('marks').hidden?0:get('marks').children.filter(c=>c.textContent).length;
-      assert.ok(controls<=6 && names<=4 && frame.length<=15);
+      assert.ok(controls<=6 && names<=4 && frame.length<=18);
       load.words-=frame.reduce((a,b)=>a+count(b.textContent),0)+page.extras.frame+Number(!get('settings').hidden);
       load.elements=page.n-frame.length-controls-names;
       if(house){
-        const warning=text('clearWarning');
-        if(warning){
-          assert.match(warning,/^a (Bow|Tour|School) will clear these$/);
-          load.words-=count(warning);load.elements--;
-        }
-        const equation=count(text('income'));
-        assert.ok(equation>0 && equation<=16);
-        load.words-=equation;load.elements--;
-        if(!get('stock').hidden){
-          const effect=text('propEffect');
-          assert.match(effect,/^(Light|Screen|Seats) · (?:a show pays .+ → .+|no change yet)$/);
+        assert.ok(!get('clearWarning')&&!get('income'),'no permanent warning or formula');
+        if(!get('stock').hidden && !get('propEffect').hidden){
+          const effect=get('propEffect').children.map(el=>el.textContent).join('');
+          assert.match(effect,/^Next (Light|Screen|Seats) · (?:.+ → .+|no change yet)$/);
           assert.ok(count(effect)<=7);
           load.words-=count(effect);load.elements--;
           for(const [i,id] of ['wicks','cloth','seats'].entries()){
@@ -86,7 +79,7 @@ export function schedule(){
         }
         const helper=text('liveHelper');
         if(helper){
-          assert.ok(count(helper)<=10 && /% of your skill · \+.* a second$/.test(helper),helper);
+          assert.ok(count(helper)<=6 && /^Nell \+.* a second$/.test(helper),helper);
           load.words-=count(helper);load.elements--;
         }
       }
@@ -147,11 +140,11 @@ export function schedule(){
     on(result && text('go')===W.frame.watch || d.scene==='replay','watch the copy','copy');
     on(house && page.buttons.includes('playNext'),'theatre','part');
     on(show && text('actionCue')===W.coachWords.startHold,'ring show');
-    on(result && d.mode==='production' && text('payout'),'live pay');
+    on(result && d.mode==='production' && text('payout') && text('payout')!==W.guided,'live pay');
     on(show && labels.includes(W.gusts),'gust meter','gust');
     if(show)assert.ok(get('bank').hidden);
     // The warning completes the same two-ring lesson.
-    if(show && text('beatStory')===W.coachWords.noWait){
+    if(show && [W.coachWords.lastPractice,W.coachWords.noWait].includes(text('beatStory'))){
       assert.ok(seen.has('ring show'));
       seen.add('last guided ring');
     }

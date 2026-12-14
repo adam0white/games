@@ -15,7 +15,12 @@ import {
   measured,
 } from './econ.js';
 
-export const VERSION = '0.37.1';
+// Standard programme measured in frames, seed 12, set 1 (show-check).
+export const moonIntroSeconds=356/60;
+export const showSeconds=[4737,3224,3361,3172,4738,3829,3355,3366,3264].map(t=>t/60);
+export const showWork=(job,usual=62)=>({job,usual,seconds:showSeconds[job-1],
+  creditedSeconds:job===1?78.6:showSeconds[job-1],banked:18*usual/62,streak:Math.round(3*usual/62)});
+export const VERSION = '0.39.1';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -25,7 +30,7 @@ const items = Object.keys(gear);
 export const prizes = [0, 1, 3, 6];
 export const trickMarks = [60,75,90];
 export const trickBand = score => trickMarks.filter(mark=>score>=mark).length;
-const licenses = { props: 3, wicks: 4, cloth: 7, seats: 7, encore: 8, tour: 10 };
+const licenses = { props: 3, wicks: 4, cloth: 7, seats: 7, encore: 6, tour: 12, school: 24 };
 const layers = ['encore', 'tour', 'school'];
 export const venues = ['loft', 'square'];
 const limits = [5760, 26000, 68000];
@@ -46,9 +51,33 @@ function openingWorth(s,j,gain) {
   const delta=(recordBoost(r.record+gain)-recordBoost(r.record))*(1+.2*share(s.gear.cloth,4));
   return gain>=2 && delta>=.01*factors(s).records;
 }
-export const intervals=[8,4,1], speedCosts=[3,6];
+export const intervals=[8,4,2,1], speedCosts=[3,3,3];
 export const autoSeconds=s=>intervals[s.autoTier??0];
-export const autoProgress=s=>(s.autoElapsed??0)/autoSeconds(s);
+export const rebuilding=s=>s.burstLeft>0;
+const periodOf=s=>rebuilding(s)?1:autoSeconds(s);
+export const autoProgress=s=>(s.autoElapsed??0)/periodOf(s);
+function startBurst(s){
+  if(!items.some(k=>s.auto[k]))return;
+  // A second reset extends the burst without postponing the next purchase.
+  if(!rebuilding(s))s.autoElapsed=0;
+  s.burstLeft=60;
+}
+function spendTime(s,seconds){
+  if(!rebuilding(s))return;
+  s.burstLeft-=seconds;
+  if(s.burstLeft<=1e-8){delete s.burstLeft;s.autoElapsed=0;}
+}
+// A single outstanding encore per part. A missed attempt never consumes it.
+export const encoreDue=(s,j)=>!!j.showBest && s.tours>(j.lastEncore??0);
+export const nextStar=s=>5-(s.recordRemainder??0);
+function scoreShow(s,j,a){
+  if(a.passed!==true || !(a.banked>0 && (a.creditedSeconds??a.seconds)>0) ||
+     !Number.isInteger(a.score) || a.score<1 || a.score>100)return;
+  if(!j.showBest || encoreDue(s,j) && a.score>=j.showBest){
+    s.stars++;j.lastEncore=s.tours;
+  }
+  j.showBest=Math.max(j.showBest??0,a.score);
+}
 // Allow frame accumulation error at spending, level and order boundaries.
 const budget = (amount) => amount * (1 + 1e-10);
 // Intervals must be representable to a microsecond. Never truncate away earnings.
@@ -431,11 +460,16 @@ function buy(s, item, count) {
 // integer level search. Spending cannot reduce gross receipts for a reset.
 // A well-rehearsed company fills more seats per echo. This smooths
 // the last three tuition steps for players who rarely earn live bonuses.
+// Each five-minute helper rehearsal advances the same tuition relief
+// for everyone. The company clock runs only while helpers earn.
+function tuitionRelief(s){
+  return 1+Math.min(23,(s.jobs[0].rehearsal.helper.beats/72)**4);
+}
 const rehearsed=(s,after=1800)=>Math.max(0,s.jobs[0].rehearsal.helper.beats-after);
 export function invitations(s) {
   if(!s.kitchen || s.apprentices>12 || s.completed>=7 || s.invited===true) return 8;
   if(s.apprentices<12) return 0;
-  return Math.min(8,Math.floor(8*s.school.gross*(1+(rehearsed(s,1600)/980)**6)/4.2e9));
+  return Math.min(8,Math.floor(8*s.school.gross*tuitionRelief(s)/3e6));
 }
 // The newest trick brings the invitation. No return to Moon is needed.
 // It changes only the first tour, never credits a closed theatre.
@@ -447,16 +481,21 @@ function base(s, target) {
   if (firstSeason(s)) return [s.tours?16000:s.tales && !s.encores?2100:s.tales && s.encores>=2?5300:2800,invitedOnTour(s)?12000:s.tales?64000:76000,s.founding??48000][i];
   if (!s.apprentices && s.pair && target === 'school') return 62000;
   if (!s.apprentices) return s.solo ? [limits[0], 13860, 25500][i] : limits[i];
+  if(s.kitchen && s.apprentices>=5 && s.apprentices<15) {
+    const n=s.apprentices-5;
+    if(target==='school')return [100000,110000,120000,150000,8e5,1.7e6,8e6,7.6e7,9e7,2.4e8][n]/tuitionRelief(s);
+    return later[i]*scale[i]**n*(target==='tour'?.14:.34)/tuitionRelief(s);
+  }
   if (target !== 'school') return later[i] * scale[i] ** (s.apprentices - 4);
   // Measured Call and Street shows cost more active time than the old estimates.
   const fee = s.apprentices >= 13 ? 75000 : [10, 11].includes(s.apprentices) ? 80000 : later[i];
   const adjustment = s.apprentices < 10 ? 1 : s.apprentices === 10 ? .56 : 2 ** (-.052 * Math.min(8, s.apprentices - 5));
-  const tuition=s.kitchen && s.apprentices>=8 && s.apprentices<=11 ? Math.max(.02,1/(1+(rehearsed(s)/500)**4)):1;
+
   // Continuous reinvestment reaches the later classes much sooner.
   // Keep tuition for the opening and the first five classes unchanged.
   const tuitionScale=s.apprentices>=13 ? 1.03 : s.apprentices===12 ? Math.max(.6,1.8/(1+(rehearsed(s,3456)/1400)**4)) :
     s.apprentices>=10 ? 1.65 : 1;
-  return tuitionScale * tuition * fee * (!s.jobs[0].student ? 1 : s.apprentices===10 ? (s.kitchen ? .30 : .38) : s.apprentices===11 ? (s.kitchen ? .58 : .56) : .865 ** s.completed) * (s.kitchen && s.apprentices === 11 ? 1.03 : 1) * adjustment * scale[i] ** (s.apprentices - 5);
+  return tuitionScale * fee * (!s.jobs[0].student ? 1 : s.apprentices===10 ? .38 : s.apprentices===11 ? .56 : .865 ** s.completed) * adjustment * scale[i] ** (s.apprentices - 5);
 }
 // One applause needs a full audience. The second costs more than
 // the first, then the usual quadratic schedule applies.
@@ -566,6 +605,7 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
       amount = level('open', openingPrice(j.rehearsal), j.rehearsal.points);
     if (!amount) return false;
     publish(j, amount);
+    startBurst(s);
     s.echoes=Math.max(0,s.echoes-partEchoes(s,job));
     return true;
   }
@@ -576,6 +616,7 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
   delete s.tourRate;
   if (target==='school' && earlyReset) s.classRig=2200;
   s[target + 's']++;
+  startBurst(s);
   if(target==='encore' && s.encores===1)s.stars+=2;
   s.echoes = 0;
   // The audience has to learn the new show. Pay the full applause
@@ -763,7 +804,7 @@ export function buyProps(s,onPurchase){
 // The prop clock is independent of the 300 s rehearsal beat. Skip empty
 // ticks arithmetically, never an affordable tick. No clock runs while off.
 function nextBuy(s,speed,span){
-  const period=autoSeconds(s), first=period-(s.autoElapsed??0);
+  const period=periodOf(s), first=period-(s.autoElapsed??0);
   if(span+1e-8<first)return Infinity;
   let price=Infinity;
   for(const k of items)if(activeBuyer(s,k))price=Math.min(price,priceOf(s,k));
@@ -772,8 +813,8 @@ function nextBuy(s,speed,span){
   return first+period*Math.max(0,Math.ceil((due-first-1e-8)/period));
 }
 function wind(s,seconds){
-  const phase=((s.autoElapsed??0)+seconds)%autoSeconds(s);
-  s.autoElapsed=phase<1e-8 || phase>autoSeconds(s)-1e-8 ? 0 : phase;
+  const phase=((s.autoElapsed??0)+seconds)%periodOf(s);
+  s.autoElapsed=phase<1e-8 || phase>periodOf(s)-1e-8 ? 0 : phase;
 }
 function nextOrder(s,speed,span){
   const next=Math.floor(s.pulse)+1-s.pulse;
@@ -816,7 +857,7 @@ function advance(s, seconds, onPurchase, onReset, defer) {
     const speed=rate(s);
     const edge = single ? (Math.floor(s.lifetime) + 1 - s.lifetime) / speed : crowd ? (300-s.lifetime)/speed : Infinity;
     const rebuilt=s.rebuild ? (s.rebuild.target-s.encore.gross)/speed : Infinity;
-    const span=Math.min(seconds,remaining,next,edge,rebuilt);
+    const span=Math.min(seconds,remaining,next,edge,rebuilt,s.burstLeft??Infinity);
     const active=buyerOn(s);
     const purchase=active?nextBuy(s,speed,span):Infinity;
     const due=nextOrder(s,speed,span);
@@ -845,12 +886,15 @@ function advance(s, seconds, onPurchase, onReset, defer) {
       }
     }
     seconds -= dt;
+    if(dt>=purchase-1e-8 && rebuilding(s)){
+      while(buyProps(s,onPurchase)){}
+    }else if(dt>=purchase-1e-8)buyProps(s,onPurchase);
+    spendTime(s,dt);
     if (closes) {
       if (seconds < 1e-8) seconds = 0;
       s.pulse = 0;
       closeBeat(s, onReset,defer);
     }else if(dt>=due-1e-8)s.pulse=Math.round(s.pulse);
-    if(dt>=purchase-1e-8)buyProps(s,onPurchase);
     if(closes || dt>=due-1e-8)automate(s,onReset,defer,closes);
   }
   return s;
@@ -874,8 +918,17 @@ export function offline(s, seconds, onPurchase, onReset, defer, coverage=awayLim
   finally{s.orders=saved;}
   // Outside watch coverage income stops, but the buyer can still spend
   // money already earned. Never award another tick merely for reloading.
-  if(buyerOn(s) && seconds>paid){
-    const rest=seconds-paid;
+  if(seconds>paid){
+    let rest=seconds-paid;
+    if(rebuilding(s)){
+      const elapsed=Math.min(rest,s.burstLeft);
+      if(buyerOn(s)){
+        if(elapsed+(s.autoElapsed??0)>=1-1e-8)while(buyProps(s,onPurchase)){}
+        wind(s,elapsed);
+      }
+      spendTime(s,elapsed);rest-=elapsed;
+    }
+    if(!buyerOn(s))return s;
     let count=Math.floor(((s.autoElapsed??0)+rest+1e-8)/autoSeconds(s));
     wind(s,rest);
     while(count-->0 && buyProps(s,onPurchase)){}
@@ -946,6 +999,18 @@ export function liveReach(s){
   if(s.encores>1)return .40;
   return s.encores ? Math.max(.84,audienceRamp(s)) : audienceRamp(s);
 }
+// No orders in a projection. Copy the clocks, stocks, learning and wallet
+// mutated by step and production. Recordings and choreography stay read-only.
+function projection(s){
+  const out={...s,orders:{},gear:{...s.gear},jobs:s.jobs.map(j=>{
+    const r=j.rehearsal;
+    return {...j,student:j.student&&{...j.student,style:{...j.student.style}},
+      rehearsal:{...r,helper:{...r.helper},you:{...r.you},stocks:{...r.stocks}}};
+  })};
+  if(s.purchases)out.purchases={...s.purchases};
+  for(const k of layers)out[k]={...s[k]};
+  return out;
+}
 export function liveUnit(s,mode='production') {
   // Keep the original audience on the first bow. Once a class is
   // teaching, its live audience can use the settled applause immediately.
@@ -955,7 +1020,7 @@ export function liveUnit(s,mode='production') {
   // A scheduled buyer can act during the show. Include its guaranteed
   // audience in the quote, except while rebuilding the house.
   if (show && !s.rebuild && buyerOn(s)) {
-    const future=step({...structuredClone(s),orders:{}},78);
+    const future=step(projection(s),78);
     audience=Math.max(audience,rate(future));
   }
   const unit=audience*liveFactor(s)/(keep ? .72 : 1);
@@ -1082,6 +1147,7 @@ export function act(s, a) {
       const { points, bonus } = productionQuote(atStart(s,job,a.terms), job, a.creditedSeconds ?? a.seconds,
         a.banked, a.streak, a.openingRate, a.hard);
       receive(s,showPay(bonus,job,a.offer,a.score),true);
+      scoreShow(s,j,a);
       if(s.listeners && s.listeners<12 && bonus){
         // A full phrase brings a listener. Short banks can add up too.
         s.appeal=(s.appeal??0)+a.banked;
@@ -1109,8 +1175,17 @@ export function act(s, a) {
     case 'tour':
     case 'school':
       return reset(s, type, job, a.venue, a.specialty);
-    case 'open':
-      return isJob(job) && reset(s, type, job);
+    case 'open': {
+      if(!isJob(job))return false;
+      const before=j.rehearsal.record;
+      if(!reset(s,type,job))return false;
+      // Count records, including jumps across more than one multiple.
+      // Automatic orders and forecasts use reset() directly.
+      const earned=(s.recordRemainder??0)+j.rehearsal.record-before;
+      s.stars+=Math.floor(earned/5);
+      s.recordRemainder=earned%5;
+      return true;
+    }
     case 'place': {
       if (!s.apprentices || !a.places) return false;
       const places = levels();
@@ -1161,7 +1236,7 @@ export function act(s, a) {
       const fraction=autoProgress(s);
       s.stars-=price;
       s.autoTier=tier+1;
-      s.autoElapsed=fraction*autoSeconds(s);
+      s.autoElapsed=fraction*periodOf(s);
       return true;
     }
     case 'props':
@@ -1173,18 +1248,14 @@ export function act(s, a) {
       for(const k of items){s.auto[k]=true;s.paused[k]=false;}
       return true;
     case 'license':
-      if(item==='school' && s.schools>=3 && !s.auto.school && s.stars>=licenses.tour){
-        s.stars-=licenses.tour;
-        s.auto.school=true;
-        return true;
-      }
+      if(item==='school' && s.schools<3)return false;
       return spend(s, item);
     case 'buyer':
       if (!items.includes(item) || !s.auto[item] || typeof a.enabled !== 'boolean') return false;
       s.paused[item] = !a.enabled;
       return true;
     case 'lasting': {
-      if (!items.includes(item) || s.stars < priceLasting(s, item)) return false;
+      if (!items.includes(item) || s.lasting[item]>=100 || s.stars < priceLasting(s, item)) return false;
       s.stars -= priceLasting(s, item);
       s.lasting[item]++;
       return true;
@@ -1206,7 +1277,9 @@ export function act(s, a) {
   }
 }
 
-export function view(s) {
+// A synchronous render only writes derived job and rehearsal fields.
+// Public snapshots still own every nested object.
+export function view(s,detach=true) {
   const multipliers = factors(s),
     perSecond = rate(s);
   const forecasts = Object.fromEntries(layers.map((t) => [t, forecast(s, t, perSecond)]));
@@ -1235,7 +1308,7 @@ export function view(s) {
     ending: s.completed >= 7,
     dawn: s.completed === 9,
   };
-  const snapshot = structuredClone(s);
+  const snapshot=detach?structuredClone(s):{...s,jobs:s.jobs.map(j=>({...j,rehearsal:{...j.rehearsal}}))};
   for (const j of snapshot.jobs) {
     const { id, audience, efficiency, school, moves } = jobs[j.job - 1];
     const r = j.rehearsal;
@@ -1287,8 +1360,9 @@ function matches(value, example) {
 }
 
 export function restore(raw, seed = 1) {
-  // The company format is unchanged since 0.36.0.
-  if(['0.37.0','0.36.1','0.36.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  if(['0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  if(['0.37.1','0.37.0','0.36.1','0.36.0'].includes(raw?.version))
+    raw={...raw,version:VERSION,...(raw.autoTier===2?{autoTier:3}:{})};
   const fresh = create(seed, raw?.solo === true);
   if (
     !['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0', '0.6.0', '0.7.0', '0.8.0', '0.9.0', '0.10.0', '0.11.0', '0.12.0', '0.13.0', '0.14.0', '0.15.0', '0.16.0', '0.17.0', '0.18.0','0.19.0','0.20.0','0.21.0','0.22.0','0.23.0','0.24.0','0.25.0','0.26.0','0.27.0','0.28.0','0.29.0','0.30.0','0.31.0','0.32.0','0.33.0','0.34.0','0.35.0',VERSION].includes(raw?.version) ||
@@ -1335,8 +1409,14 @@ export function restore(raw, seed = 1) {
     if (j.takes.includes(null)) return fresh;
   }
   const state = structuredClone(raw);
-  if(![0,1,2].includes(state.autoTier??0))delete state.autoTier;
-  if(!Number.isFinite(state.autoElapsed) || state.autoElapsed<0 || state.autoElapsed>=autoSeconds(state))delete state.autoElapsed;
+  for(const j of state.jobs){
+    if(!Number.isInteger(j.showBest)||j.showBest<1||j.showBest>100)delete j.showBest;
+    if(!j.showBest||!Number.isSafeInteger(j.lastEncore)||j.lastEncore<0||j.lastEncore>state.tours)delete j.lastEncore;
+  }
+  if(!Number.isInteger(state.recordRemainder)||state.recordRemainder<0||state.recordRemainder>=5)delete state.recordRemainder;
+  if(!Number.isFinite(state.burstLeft)||state.burstLeft<=0||state.burstLeft>60)delete state.burstLeft;
+  if(![0,1,2,3].includes(state.autoTier??0))delete state.autoTier;
+  if(!Number.isFinite(state.autoElapsed) || state.autoElapsed<0 || state.autoElapsed>=periodOf(state))delete state.autoElapsed;
   if(!Number.isFinite(state.encore.minimum) || state.encore.minimum<=0)delete state.encore.minimum;
   delete state.choices;delete state.pickBest;
   for(const key of ['mix','bowFirst'])if(typeof state[key]!=='boolean')delete state[key];
@@ -1430,7 +1510,7 @@ export function restore(raw, seed = 1) {
 
 // Cheap simulation snapshot. A purchase can only change the wallet, gear
 // and purchase counters. Do not copy any recorded paths on a render tick.
-export function purchaseQuote(s,item,count=1,work) {
+export function purchaseQuote(s,item,count=1,work,shown) {
   if (!items.includes(item)) return null;
   const n=count==='max'?affordable(s,item):count;
   if (!n) return null;
@@ -1439,7 +1519,7 @@ export function purchaseQuote(s,item,count=1,work) {
   if(!s.purchases) delete copy.purchases;
   const compare=state=>[rate(state),tellingQuote(state,work).bonus];
   if(!buy(copy,item,n)) return null;
-  const before=compare(s),after=compare(copy);
+  const before=shown??compare(s),after=compare(copy);
   return {n,cost,next:priceOf(copy,item),rows:before.map((from,i)=>({from,to:after[i],delta:after[i]-from,
     gain:from?after[i]/from-1:0}))};
 }
@@ -1489,9 +1569,9 @@ function quote(s,target,job,estimateTime,venue) {
   // Keep equipment fixed for the quote. Rebuy it after the shows that
   // pay for it. A buyer or a second reset would change that itinerary.
   let rebuildSeconds=target==='open'?0:null;
-  if(estimateTime && target!=='open' && (estimateTime===true || sameProps>=1.15*before)){
+  if(estimateTime && target!=='open' && (estimateTime===true || sameProps>=(typeof estimateTime==='number'?estimateTime:1.15)*before)){
     rebuildSeconds=0;
-    const route=structuredClone(copy);
+    const route=projection(copy);
     route.auto={};
     const needed=purchases.reduce((sum,p)=>sum+p.cost,0);
     while(route.echoes<needed || route.rebuild){
@@ -1514,19 +1594,32 @@ function quote(s,target,job,estimateTime,venue) {
 
 // A single public recommendation for NEXT, Curtain and standing orders.
 // Only compare funded resets. Never let a menu selection change the verdict.
-export function advice(s) {
+export function advice(s,policy=1) {
   const quotes={};
   let best;
   for(const k of s.bowFirst?layers:['school','tour','encore']){
     if(!ready(s,k) || budget(s[k].gross)<threshold(k,base(s,k),1,s))continue;
-    const q=quote(s,k,Math.min(s.completed,s.focus),'rebuild');
+    const q=quote(s,k,Math.min(s.completed,s.focus),1+.15*policy);
     if(!q)continue;
     quotes[k]=q;
     // A Tour spans Bows. Use the Bow clock for both changes of reset
     // type. A Tour clears applause and leaves bookings until the next Bow.
     const afterTour = !s.applause && s.bookings>0;
-    if((k==='tour' || k==='encore' && afterTour) && s.encore.age<120)continue;
-    if(q.sameProps<1.15*q.before || q.rebuildSeconds===null || q.rebuildSeconds>=s[k].age)continue;
+    if((k==='tour' || k==='encore' && afterTour) && s.encore.age<120*policy){
+      q.reason='switch';continue;
+    }
+    if(s.kitchen && s.apprentices<15 && (s.schools || k==='school')){
+      const needed=!s.applause&&!s.bookings?'encore':!s.bookings?'tour':'school';
+      if(k===needed && s[k].gross>=base(s,k)*policy &&
+          (k==='school'||s.school.gross>=base(s,'school')||q.sameProps>=q.before)){
+        q.progress=true;best=k;continue;
+      }
+    }
+    // The first School is already funded. A later Bow in this same
+    // comparison must not displace the new class.
+    if(quotes[best]?.progress)continue;
+    if(q.sameProps<(1+.15*policy)*q.before){q.reason='small';continue;}
+    if(q.rebuildSeconds===null || q.rebuildSeconds*policy>=s[k].age){q.reason='rebuild';continue;}
     if(!best || !s.bowFirst && q.sameProps>quotes[best].sameProps)best=k;
   }
   return {quotes,best};

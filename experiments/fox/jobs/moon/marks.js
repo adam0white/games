@@ -1,3 +1,4 @@
+import {sceneLabel} from '../../frame.js';
 // All marks read the recording the judge scored. No time-of-day animation.
 import { clamp, picture, pictureEnd, LIMIT, sourceTick, HZ, markedSlip, habit } from './lesson.js';
 import { oval, line, star, cut, typeSize } from '../../cast/paper.js';
@@ -48,7 +49,7 @@ export function marks(c, p, r, g) {
   const gusts = g.set.gusts, span = (gusts.length - 1) * d * 2.16;
   c.save();
   const x = clamp(p.candleX, span / 2 + d + 4, p.width - span / 2 - d - 4);
-  label(c, W.gusts, x, y - d * 2.4, clamp(r * 0.45, 13, 20), ink);
+  sceneLabel(c,W.gusts,clamp(x,32,p.width-32),y-d*2.4,60);
   line(c, x - span / 2 - d, y - d, x + span / 2 + d, y - d, teal, 2);
   for (const [i, gust] of gusts.entries()) {
     const u = x - span / 2 + i * d * 2.16;
@@ -313,9 +314,7 @@ export function ghost(c, p, r, g, w, h, ghostFace) {
     if (!marked) {
       label(c, W.you, x, ghostFace ? y - 1.38 * r : y, Math.min(font, r * 0.72), ink);
       const v = y - r * 1.42;
-      c.fillStyle = ink;
-      c.fillRect(p.mx - 1.3 * font, v - font * 0.68, font * 2.6, font * 1.36);
-      label(c, W.nell, p.mx, v, font * 0.91, ivory);
+      sceneLabel(c,W.nell,clamp(p.mx,48,w-48),v,92);
     }
   }
   if (marked) {
@@ -337,13 +336,11 @@ export function introduce(c, edge, y, w, h, r, g) {
   const font = clamp(h * 0.024, 13, 20);
   const side = edge < w / 2 ? -1 : 1;
   const x = edge - side * Math.max(2.6 * r, font * 2.3);
-  const width = (first ? 9.2 : 3.5) * font;
-  const u = clamp(x, width / 2 + 6, w - width / 2 - 6);
+  const width = first ? 144 : 96;
+  const u = clamp(x-side*width/2, width / 2 + 6, w - width / 2 - 6);
   const v = y + r * 1.17;
   c.save();
   line(c, u, v, edge - side * r * 0.78, y + r, ivory, 2);
-  c.fillStyle = ink;
-  c.fillRect(u - width / 2, v - font * 0.77, width, font * 1.54);
-  label(c, first ? W.watching : W.nell, u, v, font, ivory);
+  sceneLabel(c,first?W.watching:W.nell,u,v,width);
   c.restore();
 }

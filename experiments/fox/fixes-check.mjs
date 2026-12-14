@@ -37,8 +37,9 @@ for(const band of [1,2,3]){
 }
 assert.equal(F.cost(1),'1 star');
 assert.equal(W.stars(1),'+1 star');
-const b=await open(saved('bow-ready'));
-assert.equal(b.get('clearWarning').textContent,'a Bow will clear these');
+const rawBow=saved('bow-ready');rawBow.run.manual.encore=5;rawBow.run.buys=5;
+const b=await open(rawBow);
+assert.ok(!b.get('clearWarning'));
 assert.equal(b.get('climb').dataset.to,'encore');
 b.click('encore');b.hold('reset');
 assert.ok(b.get('returnChart').open);
@@ -54,7 +55,7 @@ b.frame();
 assert.ok(!b.get('buyAll').hidden);
 for(const id of ['wickPrice','clothPrice','seatPrice'])assert.doesNotMatch(b.get(id).textContent,/affordable/);
 const less=saved('after-bow');
-less.run.company.stars=4;
+less.run.company.stars=4;less.run.buys=5;
 const budget=await open(less);
 budget.goPage('stage');
 assert.equal(budget.get('climb').dataset.to,'buyer');
@@ -65,7 +66,7 @@ assert.notEqual(budget.get('climb').dataset.to,'buyer','spent the stars elsewher
 budget.press('close');
 for(const [i,item] of ['wicks','cloth','seats'].entries()){
   budget.get(item).dispatchEvent(new Event('focus'));
-  assert.equal(budget.get('propEffect').textContent,W[item]+F.dot+budget.get('effect'+i).textContent);
+  assert.ok(budget.get('propEffect').children[0].textContent.startsWith(F.nextProp(W[item])));
   assert.ok(budget.get(['wickPrice','clothPrice','seatPrice'][i]).dataset.short);
 }
 const ladder={encore:rungState(before,view(before),'encore',1),tour:rungState(before,view(before),'tour',1)};
@@ -120,8 +121,8 @@ for(const delay of [0,10,16]){
 }
 console.log('PASS SHOW floor, manual bank, monotone score bands, no pay for no work, third-knock releases');
 const css=readFileSync(new URL('./style.css',import.meta.url),'utf8');
-for(const rule of ['--ft:52px','#bottom,#marks{display:flex','#openingRow{flex-wrap:wrap','#landing>:not(#picture){flex:none}',
-  '#liveHelper{white-space:normal','#theatre[data-frame=replay] #payoff','#house #autoRing'])
+for(const rule of ['--ft:52px','#bottom,#marks{display:flex','#openingRow{scroll-margin-block','#landing>:not(#picture){flex:none}',
+  '#liveHelper{position:absolute','#theatre[data-frame=replay] #payoff','#house #autoRing'])
   assert.ok(css.includes(rule),rule);
 await (await import('./cold-check.mjs')).coldCheck(files);
 await lessonBots(files);

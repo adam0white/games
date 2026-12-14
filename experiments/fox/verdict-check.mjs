@@ -90,34 +90,34 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   }
   for(const [name,target,venue] of [['bow-ready','encore'],['bird-tour-ready','tour','loft'],
     ['bird-tour-ready','tour','square'],['school-ready','school'],['opening-night-ready','open']]){
-    const p=await load(save(name));
+    const receipt=save(name);receipt.run.manual[target]=3;
+    const p=await load(receipt);
     const {company,job}=p.state().run;
     const q=resetQuote(company,target,job,true,venue);
     if(target==='open'){
       assert.equal(p.get('openingRow').hidden,false);
       const {points,forecast}=view(company).jobs[job-1].rehearsal;
       assert.ok(forecast.canReset);
-      assert.equal(text(p,'openingName'),'Opening night · +1 record ready');
-      assert.equal(text(p,'sparks'),'Every part pays ×'+(q.after/q.before).toFixed(2)+' for good · costs this part’s echoes and sparks');
-      assert.ok(p.get('openingCost').hidden);
-      assert.equal(text(p,'open'),'Open for +1');
-      assert.equal(parseFloat(p.get('sparks').style['--fill']),100*points/forecast.next.amount);
+      assert.equal(text(p,'openingName'),'Opening night');
+      assert.equal(text(p,'sparks'),W.frame.openingTerms(q.after/q.before));
+      assert.equal(text(p,'open'),'Open +1');
+      assert.equal(parseFloat(p.get('openingRow').style['--fill']),100*points/forecast.next.amount);
       p.click(target);
     }else{
       p.click(target);
-      assert.deepEqual(p.get('terms').children.map(row=>row.children[0].textContent),['Leave','Keep','Gain']);
-      const offered=p.get('rates').children.map(r=>r.children[1].textContent);
-      assert.equal(offered[0],W.frame.bonus(number(view(company).perSecond)));
-      if(venue)assert.equal(text(p,venue+'Rate'),number(q.after)===number(q.sameProps)?'no change yet':
-        W.frame.bonus(number(q.after))+' → '+W.frame.bonus(number(q.sameProps)));
-      else assert.deepEqual(offered.slice(1),[q.after,q.sameProps].map(n=>W.frame.bonus(number(n))));
+      const suffix=target==='encore'?'':target;
+      assert.match(text(p,'terms'+suffix),/Leave .*keep /);
+      const shown=resetQuote(company,target,job,false);
+      assert.equal(text(p,'gain'+suffix),W.frame.gain(shown.gain,W.frame.units[target],shown.previous));
+      const offered=p.get('rates'+suffix).children.map(r=>r.textContent).join('');
+      assert.equal(offered,[shown.before,shown.after,shown.sameProps].map(number).join(' → ')+' a second');
       p.hold(venue||'reset');
     }
     assert.ok(!p.get('drawer').open);
     assert.ok(p.get('returnChart').open,target+' receipt');
     const [numbers,beat]=p.get('summaryBody').children;
     assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),q.multiplier.toFixed(2)));
-    assert.equal(beat.textContent,W.chapters[target][1]);
+    assert.equal(beat.children[0].children[0].textContent,W.chapters[target][1]);
     through(p);
     const paid=p.state().run.company;
     assert.ok(Math.abs(rate(paid)-q.after)<Math.max(.01,q.after*.015),target+' quoted rate');
@@ -182,36 +182,39 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   // A previous high score alone does not grant an unearned star.
   const challenge=save('bird-tour-ready');
   challenge.run.roles[2].best.trick=99;
+  const startingBand=challenge.run.company.bands[1],tried=challenge.run.company.tried;
   const attempt=await load(challenge);
   attempt.click('bird');attempt.click('trick');through(attempt);
   finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
-  const tier=[60,75,90].filter(n=>score>=n).length;
-  assert.equal(attempt.state().run.earned,1+[0,1,3,6][tier]);
+  const tier=Number(attempt.state().result.passed)*[60,75,90].filter(n=>score>=n).length;
+  assert.equal(attempt.state().run.earned,Number(!tried)+Math.max(0,[0,1,3,6][tier]-[0,1,3,6][startingBand]));
   assert.doesNotMatch(text(attempt,'advice'),/beat 99/);
   assert.ok(!attempt.get('payout').hidden);
   goHome(attempt);
   const p=await load(save('night-unlocked'));
   p.click('night');through(p);
-  for(const mode of ['learn','take']){
+  for(const mode of ['learn','take','take']){
     finish(p);
     assert.ok(p.state().result?.passed);
+    if(mode==='take' && p.state().run.change.guided){press(p,'retry');continue;}
     card(p,'night',mode);
     press(p,'go');
   }
   for(let i=0;i<100 && p.get('stage').dataset.scene==='replay';i++){p.frames(60);through(p);}
   assert.equal(p.state().run.company.completed,9);
-  const all=p.state();
+  const all=p.state();all.run.shows=3;
+  for(const book of [all.run,...Object.values(all.run.roles)])book.guidedShow=true;
   for(const [i,part] of list.entries()){
     const t=await load(all);
     t.click(part);through(t);
     assert.equal(t.get('stage').dataset.job,part);
     assert.equal(text(t,'playNext'),W.frame.show);
     const detail=t.get('playNext').dataset.detail;
-    const offer=detail.match(/^pays about ([\d.]+)([KMBTQ]?) at your usual score \((\d+)\)$/);
+    const offer=detail.match(/^about ([\d.]+)([KMBTQ]?) · score (\d+)$/);
     assert.ok(offer,part+' '+detail);
     assert.equal(text(t,'moonTale'),W.frame.practice);
-    assert.equal(t.get('moonTale').dataset.detail,W.frame.short());
+    assert.ok(!t.get('moonTale').dataset.detail);
     for(const mode of ['production','take','trick']){
       if(mode==='trick'){t.click('trick');through(t);}
       else press(t,mode==='take'?'moonTale':'playNext');
@@ -233,7 +236,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
         const grade=x=>Math.min(10,1+Math.floor(x/10));
         const minimum=Math.floor((displayed-rounding)*Math.min(1,grade(score)/grade(usual)));
         assert.ok(score>0 && change.liveEchoes>=minimum,part+' '+detail+' score '+score+' paid '+change.liveEchoes);
-        assert.equal(text(t,'payout'),W.paid(W.exact(change.liveEchoes)));
+        assert.equal(text(t,'payout'),W.paid(W.exact(change.liveEchoes))+(change.stars?W.frame.dot+W.stars(change.stars):''));
         assert.ok(change.waiting>0 && change.liveEchoes>1.5*change.waiting,part+' '+change.liveEchoes+' vs '+change.waiting+' '+JSON.stringify(t.state().result,(k,v)=>k==='take'?null:v).slice(0,550));
         log('PASS',part,'Show',seconds.toFixed(1),'s, pay / waiting',(change.liveEchoes/change.waiting).toFixed(2));
       }

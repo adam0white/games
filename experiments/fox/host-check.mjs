@@ -29,7 +29,7 @@ base.scene=moon.create({mode:'learn'}).checkpoint();
 const first=await begin(desktop,base);
 const takeSave = {
   ...base,
-  run: { ...base.run, mode: 'take' },
+  run: { ...base.run, mode: 'take', assisted:false, guidedPlay:true },
   scene: moon.create({ mode: 'take' }).checkpoint(),
 };
 assert.equal(first.get('line').textContent, W.drift);
@@ -270,7 +270,7 @@ const save = () => ({ run, at: Date.now() });
   assert.deepEqual(after.library[1].events,recorded.events);
   assert.equal(after.library[1].ticks,recorded.ticks);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.37.1');
+  assert.equal(after.company.version, '0.39.1');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -306,11 +306,11 @@ step(company, 200);
   const p = await begin(desktop, save());
   assert.equal(p.get('wicks').dataset.ready, 'yes');
   assert.ok(p.get('wicks').getAttribute('aria-label').includes('300'));
-  assert.equal(p.get('wallet').children[0].children[2].hidden,!p.state().run.company.jobs[0].student);
+  assert.equal(p.get('wallet').children[1].dataset.blank==='yes',!p.state().run.company.jobs[0].student);
   const before=view(p.state().run.company).perSecond;
   p.click('wicks');
   assert.ok(view(p.state().run.company).perSecond>before);
-  assert.match(p.get('effect0').textContent,/→/);
+  assert.ok(p.get('propEffect').hidden);
   assert.equal(p.get('seats').dataset.ready,'');
   assert.equal(p.state().run.company.gear.seats,0);
   console.log('PASS purchase effect and actual helper earnings');
@@ -404,10 +404,10 @@ try {
   roster.delete(2);
   const p = await begin(desktop, save());
   p.click('encore'); through(p);
-  assert.match(p.get('terms').children[2].children[1].textContent,/\+1 applause/);
-  assert.equal(p.get('rates').children.length,3);
+  assert.match(p.get('gain').textContent,/\+1 applause/);
+  assert.ok(p.get('rates').hidden);
   assert.equal(p.get('planOrder').hidden,true);
-  assert.match(p.get('terms').children[0].children[1].textContent,/echoes, props/);
+  assert.match(p.get('terms').textContent,/echoes, props/);
   p.click('reset'); through(p);
   assert.equal(p.state().run.company.encores,1);
   assert.ok(p.get('partTitle').hidden && p.get('marks').hidden);
@@ -449,10 +449,14 @@ try {
   q.click('perform');q.frames(31);
   drag(q);
   q.click('pauseTake');
-  const r = await begin(desktop, q.state());
+  let r = await begin(desktop, q.state());
   assert.ok(r.get('bank').hidden);
   if(r.state().run.screen==='play')r.frames(35);
   assert.equal(r.state().run.screen,'result');
+  assert.ok(r.state().run.change.guided);
+  assert.equal(r.state().run.change.points,0);
+  r.click('retry');through(r);r.frames(35);drag(r);r.click('pauseTake');
+  r=await begin(desktop,r.state());r.frames(35);
   r.click('go');through(r);
   assert.equal(r.state().run.screen,'house');
   const paid = r.state();
@@ -471,7 +475,7 @@ try {
   u.click('trick'); through(u);
   drag(u);
   assert.equal(u.state().run.company.bands[1], 2);
-  assert.deepEqual(modes, ['learn', 'take', 'production', 'production', 'trick']);
+  assert.deepEqual(modes, ['learn', 'take', 'production', 'production', 'production', 'production', 'trick']);
   assert.ok(mounts >= 4 && draws && thumbs);
   console.log(
     'PASS fake job mounts, inherits, learns, scores, resumes, banks once, replays, draws and earns a trick'

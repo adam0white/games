@@ -101,7 +101,7 @@ Object.assign(raw.run,{screen:'house',rounds:5,library:{[j.take.id]:take},copied
     'face3','counter','offer','copy','thread','production','windows','wick','longWick']});
 raw.scene=null;
 raw.at=Date.now();
-const q=await page(w,h,JSON.stringify({...raw,run:{...raw.run,lastStyle:0,kitchenClock:1}}));
+const q=await page(w,h,JSON.stringify({...raw,run:{...raw.run,lastStyle:0,kitchenClock:1,guidedShow:true}}));
 assert.ok(q.get('since').hidden && q.get('title').hidden && !q.get('house').hidden && q.get('since').textContent==='');
 q.click('begin');q.frame();through(q);
 q.click('perform');q.frame();
@@ -135,14 +135,14 @@ console.log('PASS shows resume twice without an early payout');
 const market=structuredClone(raw);
 market.run.company.gear.wicks=market.run.company.gear.cloth=3;
 for(let i=0;i<100;i++) telling(market.run.company);
-market.run.counted=19;
+market.run.counted=19;market.run.buys=3;
 market.run.unlocked.push('bought','cloth','flow','sharp','wide');
 market.at=Date.now();
 const store=await page(320,568,JSON.stringify(market));
 store.click('begin');through(store);store.frame();
 assert.equal(store.get('wicks').dataset.cost,'206');
 
-assert.match(store.get('wickPrice').textContent,/affordable in/);
+assert.equal(store.get('wickPrice').textContent,'206');
 assert.match(store.get('effect0').textContent,/a show pays .* → /);
 const short=store.state().run.company;
 store.get('wicks').click();
@@ -198,7 +198,7 @@ for(let n=1;n<=2;n++) {
   theatre.click('close');
   assert.equal(theatre.state().run.company.encores,n-1);
   theatre.click('encore');
-  assert.equal(theatre.get('rates').children.length,3);
+  assert.equal(theatre.get('rates').hidden,n<=3);
   theatre.hold('reset');
   through(theatre);
   curtain=theatre.state();

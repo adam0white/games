@@ -16,7 +16,7 @@ import { drag } from '../kit/drag.js';
 import { playZoom } from '../kit/zoom.js';
 import { keyBoard } from '../kit/keys.js';
 import {
-  VERSION as version, applyOrder, peakTarget, advice, buyerOn, autoSeconds, autoProgress, terms, atStart,
+  VERSION as version, skillPercent, showWork, applyOrder, peakTarget, advice, buyerOn, rebuilding, autoSeconds, autoProgress, terms, atStart,
   create,
   view,
   restore,
@@ -183,7 +183,7 @@ const hidePaper=paper.hide, paperFrame=paper.animate;
 const light = screenLight();
 let previewHelp=false;
 let room='', plan, activeBill, chosenPupil, gapPaid=0;
-let tray=false, saleUntil=0, coin;
+let tray=false, saleUntil=0, holdHintUntil=0, coin;
 let choice, checkedGhost, bitCount=0, lessonResult;
 let returning = 0, bit, bitClock=0, seal, bannerAge=0, guideAge=0, retelling;
 const notices=[];
@@ -285,7 +285,7 @@ function premiere(id,entry=false){
   h.chapters.push(id);
   h.after=h.after?.filter(m=>m.kind!=='story'||m.id!==id);
   const n=Math.min(s.completed,h.job);
-  const lines=id==='open' && n ? ui.opening(view(s),n,sampleWork(n)).lines : null;
+  const lines=id==='open' && n && ui.disclosure(h,'open').numbers && ui.disclosure(h,'show').numbers ? ui.opening(view(s),n,sampleWork(n)).lines : null;
   scenes.start(id,false,lines);syncSheets();
   flushSave();
   beginMoment('scene_'+id);
@@ -530,10 +530,13 @@ function recover(raw) {
         !['take', 'production', 'trick'].every((k) => Number.isFinite(book.best[k]))
       )
         throw Error();
+      restoreGuidance(a,book,state.jobs[n-1]);
       // Older versions kept separate records for rings and the recording.
       book.best.take=Math.max(book.best.take,Number.isFinite(book.best.rings)?book.best.rings:0,
         ...state.jobs[n-1].takes.map(t=>Math.round(100*scriptQuality(n,t))));
       delete book.best.rings;
+      if(a.company.version!==version&&Number.isInteger(book.best.show)&&book.best.show>0&&book.best.show<=100)
+        state.jobs[n-1].showBest??=book.best.show;
       for (const t of state.jobs[n - 1].takes) {
         const motion = book.library[t.id];
         // Older graph lines have marks and a trace. Only the example plays.
@@ -576,7 +579,7 @@ function recover(raw) {
       if (result.take && a.job === 1) moon.unpack(result.take);
     }
     // An old paid card keeps its original total. Never reprice a receipt.
-    if(![version,'0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
+    if(![version,'0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
     migrate(a,state,raw.scene);
     restoreQueue(a,m=>m.kind==='story'?Object.hasOwn(W.chapters,m.id):
       m.kind==='moment'?Object.hasOwn(F.moments,m.id):
@@ -590,7 +593,7 @@ function recover(raw) {
     }
     // Close the interrupted set in the old economy before calculating
     // earnings since departure. Reloading the house can never pay it twice.
-    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.37.0'].includes(a.company.version);
+    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
     if (resumeShow) {
       sim=runSet(a.job,sim,firstShow(role(a.job,a)));
       contract=a.showOffer;
@@ -674,8 +677,13 @@ function scheduleSave(){
   scheduled=true;
   idle(saveWhenFree);
 }
-function saveWhenFree(){
+function saveWhenFree(deadline){
   scheduled=false;
+  // Do not start a long encode at the tail of a busy frame. Visibility
+  // changes and departures still flush the latest state synchronously.
+  if(deadline&&!deadline.didTimeout&&deadline.timeRemaining()<4){
+    scheduled=true;idle(saveWhenFree);return;
+  }
   if(!pending || (title && !saved) || performing() || bit || drill || document.hidden ||
       performance.now()<nextSave)return;
   flushSave();
@@ -697,7 +705,7 @@ function flushSave(){
   const file=snapshot();
   // A finished Show reopens in the theatre. The kept recording already
   // lives in the library. Discard its duplicate unselected candidate.
-  if(file.result && h.mode==='production' && has('copy'))file.result={...file.result,take:null};
+  if(file.result && (h.change?.guided || h.mode==='production' && has('copy')))file.result={...file.result,take:null};
   const ok=storage.save(file);
   end('save');
   storeFailed=!ok;
@@ -774,7 +782,6 @@ function serviceOrders(now){
   }
   checkpoint();
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearOrder();});
 function deliver({kind,id,line,to,tier}){
   if(resets.includes(kind)){
     if(applyOrder(s,kind,id||undefined,autoReset)){
@@ -851,7 +858,7 @@ function reportResets() {
   const body=$('summaryBody');
   body.replaceChildren();
   const add=(tag,text)=>{
-    const el=document.createElement(tag);el.textContent=text;body.append(el);return el;
+    const el=tag==='h3'?ui.heading(text):ui.row(text,'');body.append(el);return el;
   };
   hud('cameBack',W.regained);
   chart.dataset.watch='';
@@ -862,16 +869,17 @@ function reportResets() {
     const line=F.resetLine(k,ui.number(q.previous),ui.number(q.previous+q.gain),W.formatFactor(q.multiplier));
     add('h3',(q.auto?F.auto+F.dot:'')+line);
     add('p',W.chapters[k][1]);
+    if(q.stars)add('p',W.stars(q.stars));
     if(!q.auto){
       if(!h.beats.includes(k))h.beats.push(k);
       if(k==='encore' && s.encores===1)add('p',F.bowRecord);
     }
-    for(const {label,text,rate} of tradeBars(q)){
+    if(ui.disclosure(h,k).numbers)for(const {label,text,rate} of tradeBars(q)){
       const bar=add('div',label+F.dot+text);
-      bar.style.setProperty('--bar',100*rate/Math.max(q.before,q.after,q.sameProps,1e-10)+'%');
+      ui.meter(bar,100*rate/Math.max(q.before,q.after,q.sameProps,1e-10)+'%');
     }
   }
-  hud('closeChart',W.close);
+
   chart.showModal();syncSheets();
   body.scrollTop=0;
 }
@@ -965,7 +973,8 @@ hud('options', W.settings);
 
 for (const id of ['skip','skipSpot']) hud(id,W.skip);
 
-hud('saveHeading',W.saveGroup);
+ui.mount($,stripIds);
+ui.text($('restart'),F.restartHold);
 for(const k of ['fromMark','toMark'])hud(k,W[k]);
 
 hud('was',W.bitBefore);
@@ -978,11 +987,11 @@ hud('last', W.titleLast);
 hud('begin',saved ? W.resume : W.frame.first);
 $('begin').dataset.detail=saved?W.details.begin:W.frame.hint;
 hud('settingsWord',W.settings);
-$('back').classList.add('primary');
+
 if(!saved)hud('place',W.beats.moon.join(' '));
 hud('version', W.build(version));
 hud('settingsBuild',W.build(version));
-hud('paceHint', W.nextPace);
+
 hud('retry', W.again);
 hud('alert', W.storage);
 show('fresh', saved);
@@ -992,7 +1001,6 @@ stage.setAttribute('role', 'application');
 playZoom({ surface: '#stage:not([data-scene=house])' });
 keyBoard(stage, () => current().keys ?? W.keysFor[list[h.job - 1]] ?? W.keys);
 rec.notice($('notice'));
-rec.notice($('settingsNotice'));
 rec.toggle($('recording'));
 
 function surface() {
@@ -1037,10 +1045,8 @@ function resizeView() {
     fallback(error);
   }
 }
-const drawSettings = prefs.panel($('choices'), {
-  label: (id) => W[id],
-  name: (_, value) => W[value],
-  onChange(id) {
+const redraw = ui.settingsRows($('choices'),prefs,id=>{
+    if(id==='pace')ui.notice($('paceHint'),W.nextPace);
     options = readOptions();
 
     if (id === 'motion' || id === 'handed') {
@@ -1052,9 +1058,7 @@ const drawSettings = prefs.panel($('choices'), {
     if (h.screen === 'house' && !title) displayHouse();
     updateMeter(view(s));
     draw();
-  },
 });
-const redraw=drawSettings;
 system.addEventListener('change', () => {
   options = readOptions();
   redraw();
@@ -1088,7 +1092,7 @@ function measureHint(){
 function fitViewport(){
   const vp=window.visualViewport;
   if(!vp)return;
-  ui.css($('theatre'),'--visible',vp.scale===1?vp.height+'px':'100dvh');
+  ui.css(document.documentElement??$('theatre'),'--visible',vp.scale===1?vp.height+'px':'100dvh');
 }
 window.visualViewport?.addEventListener('resize',fitViewport);
 fitViewport();
@@ -1325,7 +1329,7 @@ $('unfold').addEventListener('click',()=>{
   reveal(id);
   h.fold.phase='use';
   if (id==='counter') echoSound();
-  if (id==='settings') { h.fold=null; return openSheet(true); }
+  if (id==='settings') { h.fold=null; return openSheet(); }
   if (id==='windows') {
     h.fold=null;
     guideControl('windows');
@@ -1376,11 +1380,11 @@ function decision(a) {
     }
     delete h.declined[a.type];
     adoptBest(s);
-    event('reset', { ...a, tier: a.type === 'open' ? jobState().rehearsal.record : s[a.type + 's'] });
+    event('reset', { ...a, tier: a.type === 'open' ? jobState(a.job).rehearsal.record : s[a.type + 's'] });
     cue(a.type);
     audio.knock(true);
   } else if (a.type === 'buy' || a.type === 'license') {
-    if(a.type==='buy')h.buys++;
+    if(a.type==='buy' && !a.bulk)h.buys++;
     tickHand();
     event('purchase', { item: a.item, tier: s.gear[a.item], type: a.type });
     audio.note(props.indexOf(a.item) + 1);
@@ -1444,9 +1448,7 @@ function sampleWork(job=h.job,hard=hardMode()){
   // Until this part has a live sample, project the player's own take
   // onto one full show. Replace the estimate on the first paid run.
   const usual=job===1 ? usualScore(s) : jobState(job).take ? Math.round(100*jobState(job).take.quality) : null;
-  if(usual!=null)return {job,usual,hard:job===1 && hard,seconds:[78,56,56,53,79,64,56,56,54][job-1],
-    banked:18*usual/62,streak:Math.round(3*usual/62)};
-  return {job,hard:job===1 && hard,seconds:[78,56,56,53,79,64,56,56,54][job-1],banked:18,streak:3};
+  return {...showWork(job,usual??62),hard:job===1 && hard};
 }
 // Personal earnings only. A Show samples this part; Practice quotes a
 // perfect run at today's rate. Actual helpers are counted separately.
@@ -1463,7 +1465,7 @@ function propQuote(item,count=1){
 }
 function startText(mode,job=h.job,part=false,retry=false){
   if(mode==='take' && first())return W.again;
-  const amount=has('counter') && aids.pay(h) && ['production','take'].includes(mode)
+  const amount=has('counter') && (mode==='production'?!firstShow(role(job))&&ui.disclosure(h,'show').numbers:ui.disclosure(h,'practice').numbers) && ['production','take'].includes(mode)
     ? estimate(mode,job).bonus : null;
   return startLabel(mode,job,amount,part,retry);
 }
@@ -1478,7 +1480,8 @@ function atHouse(){return !title && h.screen==='house';}
 const onFloor=()=>atHouse()&&!blocked()&&!sheet.open&&!chart.open&&!drawer.open&&!drill&&!document.hidden;
 const viewing=()=>h.previewPart||h.job;
 let partCard=0,ovation,handUntil=0,ladder={},nextTask;
-const holds=['reset','loft','square'].map(id=>holdToCommit($(id),()=>commit(id)));
+ui.mountLadder($,orderRung);
+const holds=Object.keys(ui.resetButtons).map(id=>holdToCommit($(id),()=>commit(id)));
 const cancelTravel=installTravel($('middle'),()=>onFloor()&&$('rigs').hidden,move,()=>options.motion==='reduced');
 const cancelHolds=()=>holds.forEach(controller=>controller.cancel());
 const plain=(id,value)=>ui.text($(id),value);
@@ -1549,7 +1552,7 @@ function updateMeter(v){
     const verdict=advice(s);
     for(const id of ['encore','tour','school']){
       if(!has(canonical[id]) && !v.forecasts[id].canReset)continue;
-      ladder[id]=ui.rungState(s,v,id,Math.min(v.completed,h.job),verdict);
+      ladder[id]=ui.rungState(s,v,id,Math.min(v.completed,h.job),verdict,h);
     }
   }else ladder={};
   if(result)recommendResult(v);
@@ -1562,6 +1565,7 @@ function updateMeter(v){
     ui.data($('theatre'),'frame','replay');
   }
   ui.data($('theatre'),'page',h.page??'stage');
+  if(drawer.open && room==='stars')ui.syncStars($,v,h);
   if(!active)return;
   if(drawer.open && room==='curtain')drawLadder(v);
 }
@@ -1621,13 +1625,18 @@ function recommendResult(v){
 }
 function previewPurchase(item){
   previewProp=item;
-  plain('propEffect',W[item]+F.dot+$('effect'+props.indexOf(item)).textContent);
+  if(!ui.disclosure(h,'buy').numbers)return;
+  const effect=$('effect'+props.indexOf(item)).textContent;
+  const values=effect.split(F.arrowTo);
+  if(values.length===2)values[0]=values[0].split(' ').at(-1);
+  ui.delta($('propEffect'),values,'',F.nextProp(W[item]));
 }
 function drawTimer(company){
   const steps=options.motion==='reduced'?8:100;
   ui.css($('autoRing'),'--fill',100*Math.floor(steps*autoProgress(company))/steps+'%');
 }
-function displayHouse(v=view(s)){
+let schoolStamp;
+function displayHouse(v=view(s,false),tickOnly=false){
   if(!atHouse())return;
   stockChanged=false;
   progress(v);
@@ -1642,16 +1651,24 @@ function displayHouse(v=view(s)){
   ui.data(stage,'met',h.unlocked.join(' '));
   show('landing',stagePage||parts);show('partTitle',parts);
   show('schoolPanel',page==='school');show('managerPanel',page==='manager');
-  show('stock',stagePage&&has('wick'));show('income',stagePage);
+  show('stock',stagePage&&has('wick'));
   show('props',stagePage);
   show('undoBuy',stagePage && !!undo && !drawer.open);
-  show('kept',parts);
-  show('liveHelper',!!j.student||parts);
-  const {rates,parts:other}=ui.income(v);
-  const M=v.multipliers;
+  show('kept',parts && !!j.takes.length);
+  show('liveHelper',!!j.student);
+  const {rates}=ui.income(v);
   updateMeter(v);
+  if(tickOnly && drawer.open)return;
+  if(!$('rigs').hidden){ui.syncParts($,v,h);return;}
   if(page==='school'){
-    ui.school($,s,v,rates,placeSpare,h.lastWatch);
+    const {numbers,tips}=ui.disclosure(h,'place');
+    // Between actions only learning, changes to the rig, records, a
+    // watch or a reset can change this list. A wallet tick cannot.
+    const stamp=[v.perSecond,v.completed,v.apprentices,v.watchLights,h.lastWatch,numbers,tips,
+      ...props.map(k=>v.gear[k]),...v.jobs.map(j=>j.student?.quality)].join('/');
+    if(tickOnly&&stamp===schoolStamp)return;
+    schoolStamp=stamp;
+    ui.school($,s,v,rates,placeSpare,h.lastWatch,numbers,tips,repeatMove);
     return;
   }
   if(page==='manager'){
@@ -1664,28 +1681,31 @@ function displayHouse(v=view(s)){
   }
   // The first listener is named in the picture. The Book keeps the cast.
   plain('showTitle',stagePage && !v.encores && h.watchers>2?W.joined([W.guests[2]]):'');
-  plain('liveHelper',j.student?F.helper(n-1)+F.dot+ui.helper(j)+F.dot+F.rate(ui.number(rates[n-1])):F.waiting(F.helper(n-1)));
+  plain('liveHelper',j.student?F.helper(n-1)+' '+F.rate(ui.number(rates[n-1])):F.waiting(F.helper(n-1)));
+  const lesson=!j.take && !role(n).trained;
+  const quote=lesson?null:estimate('production',n);
   if(stagePage){
-    plain('income',F.income(ui.number(rates[0]),v.completed>1?ui.number(other):'',ui.number(v.perSecond),
-      v.encores?W.formatFactor(M.applause*(M.rebuilding??1)):'',v.tours?W.formatFactor(M.bookings):''));
-    plain('stockName',W.glossary.props);
-    const due=Object.keys(ladder).find(k=>ladder[k].worth);
-    show('clearWarning',!!due);
-    if(due)plain('clearWarning',F.cleared(F.rungs[due]));
+    if(onFloor() && stripIds.every(id=>$(id).hidden)){
+      if(ladder.encore&&!h.bowHint){inform(F.firstBow);h.bowHint=true;}
+      else if(j.student&&!h.helperHint){inform(F.firstHelper(F.helper(0),skillPercent(j.student)));h.helperHint=true;}
+      else if(buyerOn(v)&&!h.autoHint){inform(F.firstAuto);h.autoHint=true;}
+    }
     const active=buyerOn(v);
     const affordable=props.some(k=>v.shop[k].max);
     show('buyAll',true);
     plain('buyAll',F.all);
-    plain('autoReason',active?F.autoNote(autoSeconds(v)):'');
-    show('autoReason',active);
+
     ui.write($('buyAll'),'disabled',!affordable);
     show('auto',props.some(k=>v.auto[k]));
-    ui.toggle($('auto'),active,F.auto);
+    ui.toggle($('auto'),active,active&&rebuilding(v)?F.rebuilding:F.auto);
+    ui.attr($('auto'),'aria-label',active&&rebuilding(v)?F.burst:F.autoNote(autoSeconds(v)));
     show('autoRing',active);
     drawTimer(v);
+    const buying=ui.disclosure(h,'buy');
+    show('propEffect',buying.numbers);
     props.forEach((k,i)=>{
       show(k,has(canonical[k]));
-      if(has(canonical[k]))ui.propRow($,v,k,i,propQuote(k));
+      if(has(canonical[k]))ui.propRow($,v,k,i,buying.numbers&&quote?purchaseQuote(s,k,1,quote.work,[v.perSecond,quote.bonus]):null,buying.time);
     });
     const available=props.filter(k=>!$(k).hidden);
     if(available.length)previewPurchase(available.includes(previewProp)?previewProp:offer(v,available).item);
@@ -1695,48 +1715,44 @@ function displayHouse(v=view(s)){
       ui.title($,n,!$('rigs').hidden);
       ui.data($('partTitle'),'job',String(n));
     }
-    ui.comparison($,j,role(n));
+    if(j.takes.length)ui.comparison($,j,role(n));
   }
   const opening=v.schools && has('open') && !!j.take;
-  show('openingRow',opening && (parts || h.moonOpening));
+  show('openingRow',opening);
   if(opening){
     const f=j.rehearsal.forecast;
-    const {lines,ratio,fill}=ui.opening(v,n,sampleWork(n));
-    plain('openingName',parts?F.openingState(f.now.gain,Math.ceil(f.next.amount-f.now.amount)):F.opening+F.dot+lines[0]);
-    plain('sparks',parts?F.openingTerms(ratio):lines[1]);
-    show('openingCost',!parts);
-    if(!parts)plain('openingCost',lines[2]);
-    ui.css($('sparks'),'--fill',fill);
-    show('open',parts || f.canReset);
+    const {ratio,fill}=ui.opening(v,n,sampleWork(n));
+    const numbers=ui.disclosure(h,'open').numbers;
+    plain('openingName',f.canReset?F.opening:F.openingState(0,Math.ceil(f.next.amount-f.now.amount)));
+    plain('sparks',F.openingTerms(numbers?ratio:null));
+    ui.meter($('openingRow'),fill);
+    show('open',true);
     plain('open',f.canReset?F.publish(f.now.gain):W.stopName.open);
     ui.write($('open'),'disabled',!f.canReset);
   }
-  nextTask=routeTask(v,n);
-  // Keep a route to Moon's records when NEXT points at a different part
-  // or reset. Show the price before spending anything.
-  const shortcut=opening && stagePage && !h.moonOpening &&
-    (nextTask.to!=='open' || nextTask.part>1);
-  show('moonRecord',shortcut);
-  if(shortcut){
-    plain('moonRecord',F.opening);
-    ui.css($('moonRecord'),'--fill',100*j.rehearsal.points/j.rehearsal.forecast.next.amount+'%');
-  }
-  ui.data($('climb'),'label',F.next);
-  plain('climb',nextTask.line+F.more);
+  nextTask=lesson?{line:F.lesson(W.stageNames[n-1]),to:'lesson'}:routeTask(v,n);
+  const kind=({open:'open',buyer:'buy',helper:'place',trick:'buy',practice:'practice'})[nextTask.to]??'show';
+  const suggest=nextTask.line && (ladder[nextTask.to]?.tips ?? ui.disclosure(h,kind).tips);
+  // Access to a lesson or a funded action never depends on the tip.
+  const destination=nextTask.part??n;
+  const plainTask=F.rungs[nextTask.to]??({open:F.opening,buyer:F.names.stars,helper:F.names.school,
+    school:F.names.school,trick:F.tricks,practice:F.practice,lesson:F.lesson(W.stageNames[n-1])})[nextTask.to]??W.stageNames[destination-1];
+  ui.data($('climb'),'label',suggest?F.next:'');
+  plain('climb',(suggest?nextTask.line:plainTask)+F.more);
   ui.data($('climb'),'to',nextTask.to);
-  // A reset can own NEXT without taking away a new part's lesson.
-  const lesson=!j.take && !role(n).trained;
+  show('actions',!lesson);
   for(const id of ['moonTale','playNext']){
     const show=id==='playNext';
     const b=$(id);
-    ui.write(b,'disabled',lesson && (show || nextTask.to==='lesson'));
-    const quote=show?estimate('production',n):null;
-    if(show)offered={job:n,amount:Math.ceil(quote.bonus),usual:quote.work.usual??62};
-    const line=b.disabled?F.learning:show?F.estimate(ui.number(offered.amount),offered.usual):F.short(F.helper(n-1));
+    ui.write(b,'hidden',lesson);ui.write(b,'disabled',lesson);
+    if(show&&quote)offered={job:n,amount:Math.ceil(quote.bonus),usual:quote.work.usual??62};
+    const line=b.disabled?F.learning:show?
+      firstShow(role(n))?W.guided:F.estimate(ui.number(offered.amount),offered.usual):
+      firstPractice(role(n))?F.short(F.helper(n-1)):'';
     plain(id,show?F.show:lesson?F.lessonButton:F.practice);
     ui.data(b,'detail',line);
     ui.data(b,'job',String(n));
-    ui.attr(b,'aria-label',b.textContent+F.dot+line);
+    ui.attr(b,'aria-label',[b.textContent,line].filter(Boolean).join(F.dot));
     ui.flag(b,'primary',show&&!lesson);
   }
   ui.flag($('climb'),'primary',lesson);
@@ -1748,10 +1764,41 @@ function displayHouse(v=view(s)){
     loop.draw();
   }
 }
+let repeating;
+const cancelMove=()=>{repeating=null;};
+function repeatMove(b){
+  let repeated=false;
+  b.addEventListener('pointerdown',e=>{
+    if(e.button!==0||!e.isPrimary||b.disabled)return;
+    repeated=false;b.setPointerCapture(e.pointerId);
+    repeating={b,next:performance.now()+380,mark:()=>repeated=true};
+  });
+  b.addEventListener('click',e=>{
+    if(repeated&&e.detail){repeated=false;e.stopImmediatePropagation();}
+  },true);
+  for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])b.addEventListener(type,cancelMove);
+}
+for(const type of ['blur','resize'])addEventListener(type,cancelMove);
+document.addEventListener('visibilitychange',()=>{
+  cancelMove();
+  if(document.hidden)clearOrder();
+});
+function repeatHeld(){
+  if(!repeating)return;
+  const {b,next,mark}=repeating;
+  if(!onFloor()||b.disabled||h.page!=='school')return cancelMove();
+  if(performance.now()<next)return;
+  mark();repeating.next=performance.now()+105;b.click();
+}
 function placeSpare(k,delta){
+  if(!onFloor()||h.page!=='school')return;
+  if(delta==='all')delta=s.apprentices-Object.values(s.places).reduce((a,b)=>a+b,0);
+  if(delta==='none')delta=-(s.places[k]??0);
+  if(!delta)return;
   const places={...s.places,[k]:(s.places[k]??0)+delta};
   if(delta>0 && rate({...s,places})<=rate(s))return;
   if(!decision({type:'place',places}))return;
+  h.moves=(Number.isSafeInteger(h.moves)?h.moves:0)+1;
   syncPlaces();
   audio.paper();displayHouse();checkpoint();
 }
@@ -1779,7 +1826,7 @@ function closeRoom(refresh=true){
   syncSheets();
   selected=room='';
   $('house').dataset.room='';
-  $('ticket').hidden=true;delete $('ticket').dataset.key;
+
   if(refresh && atHouse())displayHouse();
   if(refresh && !$('card').hidden)updateMeter(view(s));
   checkpoint();
@@ -1787,12 +1834,8 @@ function closeRoom(refresh=true){
 function drawLadder(v){
   if(!ladder[selected])selected=Object.keys(ladder)[0];
   if(!selected)return closeRoom(false);
-  const job=Math.min(h.job,s.completed);
-  if($('ticket').dataset.key!==selected){
-    $('ticket').dataset.key=selected;
-    $('rates').dataset.recovery=String(resetQuote(s,selected,job)?.play??'');
-  }
-  ui.ladder($,s,v,ladder,selected,job,!h.heldReset);
+  ui.data($('ladder'),'target',selected);
+  ui.ladder($,s,v,ladder,selected);
 }
 function buyStar(a){
   if(!drawer.open||room!=='stars'||!decision(a))return;
@@ -1814,7 +1857,7 @@ function startTrick(n){
 }
 function drawerAction(){
   return $('close').classList.contains('primary')?$('close'):
-    $(room==='stars'?'tricks':'ticket').querySelector?.('.primary:not([hidden]):not(:disabled)');
+    $(room==='stars'?'tricks':selected).querySelector?.('.primary:not([hidden]):not(:disabled)');
 }
 function openDrawer(id,entry,refresh=false){
   if(blocked()||sheet.open||chart.open)return;
@@ -1826,28 +1869,36 @@ function openDrawer(id,entry,refresh=false){
   $('house').dataset.room=id;
   show('ladder',id==='curtain');show('starShop',id==='stars');show('archive',id==='library');
   plain('drawerName',F.names[id]);
-  plain('drawerHint',id==='curtain'?F.ladder:id==='stars'?W.stars(v.stars):'');
+  holdHintUntil=0;
+  ui.notice($('drawerNotice'),'');
   plain('close',F.close);$('close').setAttribute('aria-label',W.close);
   $('close').classList.toggle('primary',id==='library');
   let target;
   if(id==='curtain'){
     selected=entry||Object.keys(ladder).find(k=>ladder[k].worth)||'encore';
     drawLadder(v);
+    if(!h.heldReset && !h.holdHint && Object.values(ladder).some(r=>r.q)){
+      ui.notice($('drawerNotice'),F.firstHold);
+      holdHintUntil=ticks+210;
+      h.holdHint=true;
+      checkpoint();
+    }
   }else if(id==='stars')ui.stars($,v,h,role,startTrick,buyStar);
   else target=ui.library($,v,h,key=>scenes.start(key,true),entry,sampleWork);
   if(!drawer.open)drawer.showModal();
   syncSheets();
   if(!refresh)drawerAction()?.focus?.({preventScroll:true});
   if(!refresh)$('contents').scrollTop=0;
-  if(entry && id==='curtain')$('ticket').scrollIntoView?.({block:'nearest'});
+  if(entry && id==='curtain')$(entry).scrollIntoView?.({block:'nearest'});
   if(entry && id==='library')target?.scrollIntoView?.({block:'center'});
   if(entry==='buyer')$('wares').scrollIntoView?.({block:'start'});
   if(entry==='trick')$('tricks').children[Math.min(h.job,s.completed)-1]?.scrollIntoView?.({block:'nearest'});
 }
 function commit(id){
-  if(!drawer.open || room!=='curtain' || !selected || (selected==='tour')!==(id!=='reset'))return;
-  const type=selected,job=Math.min(h.job,s.completed),venue=type==='tour'?id:undefined;
-  const q=resetQuote(s,type,job,true,venue);
+  const type=ui.resetButtons[id];
+  if(!drawer.open || room!=='curtain' || !ladder[type]?.q)return;
+  const job=Math.min(h.job,s.completed),venue=type==='tour'?id:undefined;
+  const q=resetQuote(s,type,job,false,venue);
   if(!q)return;
   if(!decision({type,job,specialty:job,venue}))return;
   h.heldReset=true;
@@ -1887,13 +1938,23 @@ function confirmReset(q){
   receipts.push(q);
   reportResets();
 }
-function openNight(){
-  if(!atHouse() || viewing()>s.completed || !has('open'))return;
-  const q=resetQuote(s,'open',h.job,false);
-  if(!q || !decision({type:'open',job:h.job}))return;
+function openNight(n=viewing()){
+  if(!onFloor() || n>s.completed || !has('open'))return;
+  flushCompany();
+  const q=resetQuote(s,'open',n,false);
+  const before=s.stars;
+  if(!q || !decision({type:'open',job:n}))return;
+  q.stars=s.stars-before;
   delete h.moonOpening;
   reveal('opening');endRun('opening');
-  displayHouse();confirmReset(q);checkpoint();
+  displayHouse();
+  if(!$('rigs').hidden){
+    // The picker stays open. All quotes and targets were patched by
+    // displayHouse synchronously, before another pointer can fire.
+    if(!h.chapters.includes('open'))h.chapters.push('open');
+    if(q.stars)inform(W.stars(q.stars));
+  }else confirmReset(q);
+  checkpoint();
 }
 function visit(to,part){
   if(!onFloor())return;
@@ -1913,7 +1974,7 @@ function visit(to,part){
   }
   if(to==='income'||to==='auto'){
     if(to==='auto'&&!props.some(k=>s.auto[k]))return visit('buyer');
-    setPage('stage');return focusRow($(to));
+    setPage('stage');return focusRow($(to==='income'?'wallet':to));
   }
   
   if(to==='practice')return play('take');
@@ -1943,11 +2004,10 @@ function visit(to,part){
 for(const id of ['curtain','stars','library']){
   $(id).addEventListener('click',()=>{if(!$(id).hidden)openDrawer(id);});
 }
-for(const id of ['encore','tour','school'])$(id).addEventListener('click',()=>openDrawer('curtain',id));
 $('close').addEventListener('click',()=>closeRoom());
 drawer.addEventListener('cancel',e=>{e.preventDefault();closeRoom();});
-$('planOrder').addEventListener('click',()=>{
-  const target=selected;
+function orderRung(target){
+  if(!drawer.open || room!=='curtain')return;
   if(!target || !s.auto[target]&&!s.orders[target])return;
   const when=s.orders[target]?'off':'peak';
   if(decision({type:'order',target,when})){
@@ -1957,17 +2017,18 @@ $('planOrder').addEventListener('click',()=>{
     }
     reveal('order');drawLadder(view(s));checkpoint();
   }
-});
+}
 click('partTitle',()=>{
   const open=$('rigs').hidden;
   show('rigs',open);show('middle',!open);syncSheets();ui.title($,viewing(),open);
   if(open){
     const v=view(s);
-    $('rigs').replaceChildren(...ui.partRows(v,companySize(),ui.income(v).rates,viewing(),n=>setPage('parts',n,'picker')));
+    $('rigs').replaceChildren(...ui.partRows(v,companySize(),ui.income(v).rates,viewing(),n=>setPage('parts',n,'picker'),h,openNight));
+    ui.syncParts($,v,h);
     $('rigs').scrollTop=0;
   }
 });
-click('moonRecord',()=>visit('open',1));
+
 click('open',openNight);
 click('climb',()=>{
   // NEXT is a destination. Practice and SHOW have their own start buttons.
@@ -1996,10 +2057,11 @@ click('buyAll',()=>{
     const item=props.filter(k=>shop[k].max).sort((a,b)=>shop[a].price-shop[b].price)[0];
     if(!item)break;
     const {cost}=propQuote(item);
-    if(!decision({type:'buy',item}))break;
+    if(!decision({type:'buy',item,bulk:true}))break;
     paid.push({item,cost});
   }
   if(paid.length){
+    h.buys++;
     reveal('bought');
     for(const {item} of paid)reveal(canonical[item]);
     displayHouse();checkpoint();
@@ -2359,7 +2421,7 @@ function purchase(item,id,count=1) {
   const quote=propQuote(item,count);
   if(!quote)return;
 
-  if(!decision({type:'buy',item,count})) return inform(W.need(compact(Math.ceil(view(s).shop[item].price-s.echoes))));
+  if(!decision({type:'buy',item,count})) return inform(W.need(W[item],compact(Math.ceil(view(s).shop[item].price-s.echoes))));
 
   const firstProp=!has('bought');
   if (firstProp) reveal('bought');
@@ -2399,7 +2461,7 @@ function starter(){
   const {item}=offer(v,choices);
   el.dataset.item=item;
   const row=propQuote(item).rows[1], o=v.shop[item];
-  hud(id,W.propLevel(W[item],s.gear[item])+' · '+W.echoPrice(short(Math.ceil(o.price)))+'\n'+W.tileEffect(short(row.from),short(row.to)));
+  hud(id,W.propLevel(W[item],s.gear[item])+' · '+W.echoPrice(short(Math.ceil(o.price)))+(ui.disclosure(h,'buy').numbers?'\n'+W.tileEffect(short(row.from),short(row.to)):''));
 }
 click('starterProp',()=>undo?.early && undo.round===h.rounds?undoPurchase():purchase($('starterProp').dataset.item,'starterProp'));
 click('undoBuy',undoPurchase);
@@ -2428,10 +2490,25 @@ function moonAnswer(t){
   return W.answers[!t.caught?t.verdict:t.score>=85?'perfect':t.score>=60?'caught':'close'];
 }
 const concise=()=>s.kitchen && (h.kitchenClock??0)<15*3600;
-function firstShow(book) {
-  return !book.lastShow && book.best.show===undefined;
+// Before separate guidance flags, a best or a kept telling can be the
+// only history left. Never turn that evidence into a paid score or a star.
+function restoreGuidance(run,book,j) {
+  const unmarked=!book.guidedPlay && !book.guidedShow && !book.readings?.take;
+  const prior=unmarked && (book.best.take>0 || book.best.rings>0 || j.best>0 || j.takes.length>0);
+  // Moon shares the root book. Its shows field counts the entire company.
+  const shows=j.job===1?run.moonShows??(run.company.completed===1?run.shows:0):book.shows;
+  if(prior || book.n>0 || shows>0 || book.readings?.production>0 || book.best.production>0 ||
+      j.showBest || book.lastShow || book.best.show!=null || book.samples?.length ||
+      j.takes.some(t=>t.source==='production'))book.guidedShow=true;
+  if(prior || book.readings?.take>0 || book.lastPractice || j.takes.some(t=>t.source==='take'))book.guidedPlay=true;
 }
-const leftInShow=()=>Math.max(0,sections(h.job)-(g.sections?.length??0));
+function firstPractice(book) {
+  return !book.guidedPlay && !book.readings?.take;
+}
+function firstShow(book) {
+  return !book.guidedShow && !book.lastShow && book.best.show===undefined;
+}
+const leftInShow=()=>Math.max(0,(h.job===1 && sim.first?2:sections(h.job))-(g.sections?.length??0));
 const missLine=(job,reason)=>C.causes[reason]??C.missed[job-1];
 let lastSection, missUntil=0;
 function setControls() {
@@ -2509,9 +2586,10 @@ function coachLines(){
     if (mark.want==='lift') line=C.lift;
     else if (mark.want==='press') line=C.startHold;
   }
-  hud('beatStory',warning?C.noWait:story);
+  hud('beatStory',warning?n===1?C.lastPractice:C.noWait:story);
   show('beatStory',warning || !!(trainer||guide));
   hud('actionCue',line);
+  show('scoreRule',!!(row?.miss && ticks<missUntil)||!role().readings?.[h.mode]);
   hud('scoreRule',row?.miss && ticks<missUntil ? missLine(n,row.miss) : C.score(partNames()));
   show('padKey',n>1 && (role().readings?.[h.mode]??0)<3);
   hud('padKey',C.labels[n-1]);
@@ -2543,7 +2621,7 @@ function prompts(){
   if(ticks-lastCount>=15){
     lastCount=ticks;
     hud('leftCount',!first() && left>0?W.leftCount(left,h.job,prod):'');
-    hud('earned',prod && moon && g.quote?W.showEarned(g.quote[0]):has('counter')?W.showEarned(short(Math.floor(h.waiting||0))):'');
+    hud('earned',prod && sim.first?'':prod && moon && g.quote?W.showEarned(g.quote[0]):has('counter')?W.showEarned(short(Math.floor(h.waiting||0))):'');
   }
   if(moon){
     hud('caption',$('line').textContent);
@@ -2703,7 +2781,7 @@ function instructions() {
       if (prod && !g.index && t >= 170 && t < 360 && jobState().rehearsal.bestStreak < 3) tip = W.three;
       if (g.lastBeat && t - g.lastBeat.at < 42) tip = g.lastBeat.ok ? W.steadyNow : W.broke;
     }
-    if (prod && playing) {
+    if (prod && playing && !sim.first) {
       if (g.phase === 'ready' || t % 15 === 0 || g.lastBeat?.at === t || !g.quote) {
         const { now, work, best, then, expected, streak } = sim.preview();
         const price = (seconds, points, run) =>
@@ -2712,7 +2790,7 @@ function instructions() {
         const add = Math.max(0, Math.floor(price(then, expected, streak)) - bank);
         g.quote = [W.shortEchoes(bank), W.shortEchoes(add)];
       }
-      label = has('flow') && (h.shows || !s.kitchen) ? W.crossing(g.streak, ...g.quote) : '';
+      label = has('flow') && ui.disclosure(h,'show').numbers ? W.crossing(g.streak, ...g.quote) : '';
       if (!has('flow') && !near) {
         line = g.phase==='ready' ? (g.bank?W.resumeWindow:W.ready) : W.firstShow;
         tip = '';
@@ -2756,7 +2834,7 @@ function resultCard(){
     hud('helperPay',h.waiting>=1?C.helperIncome(short(Math.floor(h.waiting))):'');
     hud('kind',C.complete);hud('verdict','');
     for(const id of ['earnings','plot','advice','starterProp'])show(id,false);
-    show('verse',true);hud('verse',C.learns(h.job-1));
+    show('verse',true);hud('verse',C.student(h.job-1)+' '+W.guided);
     show('go',true);show('homeNow',h.job>1);show('retry',true);
     hud('go',F.practice);hud('retry',F.show);
     detail('go','');detail('retry','');
@@ -2767,7 +2845,7 @@ function resultCard(){
   const take=h.job===1 && mode==='take'?g.current:null;
   const r=take?sim.result():result;
   const score=take?take.score:numericScore(r);
-  const best=role().best[mode==='production'?'show':mode]??score;
+  const best=role().best[mode==='production'?'show':mode]??0;
   const trick=mode==='trick', lesson=mode==='learn';
   const label=take?s.kitchen?moonAnswer(take):W[take.verdict]:trick?r.band?W.trickWon(r.band):W.noBand:
     lesson?r.passed?W.lessonDone:W.lesson:mode==='production' && !r.banked?(h.job===1?W.noPath:C.noWork):W.closingScore(score);
@@ -2776,8 +2854,8 @@ function resultCard(){
   hud('kind',label);
   hud('verdict',W.tally(score,0));
   const paid=W.paid(W.exact(change.liveEchoes??change.burst??0));
-  hud('payout',trick?paid+' · '+W.stars(h.earned||0):paid);
-  hud('high',W.bestRun(best));
+  hud('payout',change.guided?W.guided:trick||change.stars?paid+F.dot+W.stars(change.stars??h.earned??0):paid);
+  hud('high',change.guided && !best?W.noBest:W.bestRun(best));
   const id=current().meta.id;
   const weakest=Object.keys(r.parts).reduce((low,k)=>r.parts[k]<r.parts[low]?k:low);
   const tip=take?!score && !take.abandoned && take.offset>=-60?C.missing:advice(take):trick && !h.earned?
@@ -2799,7 +2877,7 @@ function resultCard(){
       cell.setAttribute('role','meter');cell.setAttribute('aria-label',name);
       cell.setAttribute('aria-valuenow',percent);
       cell.textContent=name+' '+percent;
-      track.style.setProperty('--fill',percent+'%');
+      ui.meter(track,percent+'%');
       cell.append(track);return cell;
     }));
   }
@@ -2816,13 +2894,16 @@ function resultCard(){
   for(const id of ['go','retry','homeNow'])markCoin($(id),null);
   show('homeNow',early || assign || advance);
   hud('homeNow',first()?W.backTitleShort:F.backStage);
-  const verse=mode==='take'||mode==='production' ? W.afterPlay[h.job-1][(change.play-1)%3] : '';
+  const verse=mode==='take'||mode==='production' ? W.afterPlay[h.job-1][((change.play||1)-1)%3] : '';
   if(change.practice){
     hud('go',F.show);show('retry',true);show('earnings',false);
     detail('go','');
   }
   show('verse',!!verse);
   if(verse)hud('verse',verse);
+  if(change.guided && !first()){
+    hud('go',F.backStage);show('retry',true);show('homeNow',false);detail('retry','');
+  }
   starter();
 }
 function showScreen() {
@@ -2977,7 +3058,7 @@ function play(mode, again = false) {
   h.pace=options.pace;
   delete h.lastBank;
   contract=null;
-  if(mode==='production'){
+  if(mode==='production' && !firstShow(book)){
     const q=estimate(mode,h.job);
     contract=accepted??{job:h.job,amount:Math.ceil(q.bonus),usual:q.work.usual??62};
   }
@@ -3003,8 +3084,10 @@ function play(mode, again = false) {
   h.intro = 0;
   h.screen = 'play';
   h.played = Math.max(h.played,h.job);
+  const firstRun=(s.kitchen || book.trained) && mode==='take' && firstPractice(book);
   sim = current().create({
     mode,
+    exercise:h.job===2 && firstRun && !book.skipped,
     seed: s.seed,
     set: h.set,
     pace: h.pace,
@@ -3012,7 +3095,6 @@ function play(mode, again = false) {
     practice: repeatPractice,
   });
   if (mode==='production') sim=runSet(h.job,sim,firstShow(book));
-  const firstRun=!book.guidedPlay && mode==='take' && (!book.readings?.take || book.trained);
   if(current().bots && (mode==='learn'||firstRun && !book.skipped)){
     const spec={seed:s.seed,set:h.job===1?{tale:1,short:true,lead:true,calm:true}:current().sets(s.seed,1,s.venue),
       pace:h.pace,inherit:inherit()};
@@ -3021,6 +3103,7 @@ function play(mode, again = false) {
       coach=coaching.rehearsal(current(),spec);
     }else guide={idle:0,spec};
   }
+  h.assisted=!!guide || guided();
   g = sim.view();
   audio.paper();
   sceneStart=ticks;
@@ -3173,7 +3256,28 @@ function finish() {
     job = h.job,
     book = role(),
     j = jobState();
-  if(guide)book.guidedPlay=true;
+  // A lesson, a corrected practice or a stopped show is an exercise.
+  // Finish the tutorial, never the job. Do this before ANY score mutation.
+  if(h.mode==='learn' || h.mode==='take' && (guide || guided() || h.assisted) ||
+      h.mode==='production' && sim.first){
+    if(h.mode==='take'){
+      book.guidedPlay=true;
+      if(first()){
+        h.rounds++;h.tellingNumber=h.rounds;
+        h.weak=numericScore(r)<40?1:0;
+        for(const id of ['result','face1','face2'])reveal(id);
+      }
+    }
+    if(h.mode==='production')book.guidedShow=true;
+    h.rehearsing=false;h.improved=false;
+    guide=example=null;
+    h.change={guided:true,play:first()?1:0,before:0,after:0,factor:0,points:0,burst:0,liveEchoes:0,helperEchoes:Math.floor(h.waiting||0)};
+    if(job!==1 || h.mode!=='take'){
+      result={...r,take:null};h.screen='result';
+      event('take',{job,mode:h.mode,parts:r.parts,seconds:r.seconds,score:numericScore(r),guided:true});
+    }
+    clearGrip();audio.cancel();showScreen();return;
+  }
   if(h.rehearsing && job===1 && h.mode==='take' && first()){
     // Kitchen practice uses the same ring and count as the public telling.
     // Keep a personal score. No sale, listener or helper credit.
@@ -3184,6 +3288,7 @@ function finish() {
   }
   guide=example=null;
   if(h.mode==='take'||h.mode==='production')rememberScore(j,numericScore(r));
+  const startStars=s.stars;
   const oldFactor = takeFactor(job, j.take);
   const priorLink = carried(job+1).find(e=>e.origin===job);
   const before = view(s).perSecond,
@@ -3209,7 +3314,7 @@ function finish() {
       !act(s, {
         type: 'production',
         job,debut:!!book.trained,
-        offer:contract,score:numericScore(r),
+        offer:contract,score:numericScore(r),passed,
         seconds,
         creditedSeconds: r.creditedSeconds,
         streak,
@@ -3229,8 +3334,8 @@ function finish() {
     }
     h.replaced = keep(r.take,false,r);
     const score=numericScore(r);
-    h.improved=book.best.show!==undefined && score>book.best.show;
-    book.best.show=Math.max(book.best.show??0,score);
+    h.improved=passed&&banked>0&&book.best.show!==undefined && score>book.best.show;
+    if(j.showBest)book.best.show=j.showBest;
     book.best.take=Math.max(high,...j.takes.map(scoreOf));
     book.best.production = Math.max(book.best.production, j.rehearsal.points - prior);
     const burst = s.lifetime - funds;
@@ -3312,7 +3417,7 @@ function finish() {
       h.lastCard=h.kitchenClock;
       audio.unfold('large');
     }
-    if (h.rounds>=5 && !has('offer')) grant('offer');
+    if (h.rounds>=6 && !has('offer')) grant('offer');
   }
   if((h.mode==='take' || h.mode==='learn') && !passed) {
     clip=capture?.excerpt();clipJob=job;
@@ -3355,7 +3460,7 @@ function finish() {
     const readings=book.readings??={};
     const reading=readings[h.mode]=(readings[h.mode]||0)+1;
     h.change = {
-      reading,play:(readings.take??0)+(readings.production??0),firstLesson,training,nellAlone,topGrade,
+      stars:s.encores?s.stars-startStars:0,reading,play:(readings.take??0)+(readings.production??0)+Number(job===1 && !!book.guidedPlay),firstLesson,training,nellAlone,topGrade,
       before:training?h.atCurtain??before:before,
       oldFactor,
       priorLink: priorLink && { value: priorLink.value },
@@ -3564,9 +3669,10 @@ click('go', () => {
     return play('take',true);
   }
   if(h.mode==='learn'){
-    h.rehearsing=first();
+    h.rehearsing=false;
     return play('take');
   }
+  if(h.change?.guided)return home();
   if(h.mode!=='learn' && h.copied.includes(h.job) && !h.teaching)return home();
   if (h.teaching) {
     event('class', { job: h.job, passed: (h.screen === 'result' ? result : sim.result()).passed });
@@ -3580,7 +3686,7 @@ click('go', () => {
 click('retry', () => {
   event('retry', { job: h.job, mode: h.mode });
   if(h.mode==='learn')return h.job===1?play('take'):startShow(h.job);
-  if(h.change?.practice)h.rehearsing=true;
+  if(h.change?.practice && !h.change.guided)h.rehearsing=true;
   play(h.mode, true);
 });
 function clearGrip() {
@@ -3766,36 +3872,25 @@ function canLeave() {
   if (title || !s.completed || !has('copy') || h.screen === 'house') return false;
   return h.copied.includes(h.job) || (h.screen !== 'replay' && (h.mode !== 'take' || !selectedTake()));
 }
-function openSheet(firstVisit=false) {
+function openSheet() {
   if (sheet.open) return;
   interrupt();
   if ((!protectedTime() || title) && !has('settings')) reveal('settings');
   audio.stop();
   redraw();
-  hud('back',W.back);
-  $('back').classList.add('primary');
+  ui.notice($('paceHint'),'');
+  
   show('leave', canLeave());
-
-
-  show('paceHint', !title);
   show('preferences',true);hud('options',W.settings);
   $('preferences').scrollTop=0;
   sheet.showModal();syncSheets();
   $('back').focus?.({preventScroll:true});
-  const finger=$('bookHand');
-  finger.hidden=!firstVisit;
-  if (firstVisit) {
-    finger.dataset.motion=options.motion;
-    const c=finger.getContext('2d');
-    c.clearRect(0,0,60,62);
-    handMark(c,25,13,34,1);
-  }
   wake();
 }
 
 function closeSheet() {
   flushCompany();
-  sheet.close();syncSheets();
+  restartHold.cancel();sheet.close();syncSheets();
   wake();
   last = null;
   if (!title && !blurred && !document.hidden && !browsing) audio.start();
@@ -3831,7 +3926,7 @@ function exitScene(){
   home();
 }
 function startFresh() {
-  if (!confirm(W.resetAsk)) return;
+  if (!sheet.open && !confirm(W.resetAsk)) return;
 
   endRun('restart');
   awayEvents = [];
@@ -3859,7 +3954,7 @@ function startFresh() {
   reveal('moon');
 }
 click('fresh', startFresh);
-click('restart', startFresh);
+const restartHold=holdToCommit($('restart'),()=>{if(sheet.open)startFresh();});
 addEventListener('blur', () => {
   blurred = true;
 });
@@ -3931,7 +4026,7 @@ addEventListener('keydown', (e) => {
       e.preventDefault();
       if(!e.repeat){
         const el=drawerAction();
-        const i=['reset','loft','square'].indexOf(el?.id);
+        const i=Object.keys(ui.resetButtons).indexOf(el?.id);
         if(i!==-1)holds[i].begin('key');else el?.click();
       }
     }
@@ -4246,8 +4341,8 @@ function animate() {
   if (phase !== 'drop' && g.phase === 'drop') {
     audio.paper();
     const t = g.current;
-    event('take', { job: h.job, mode: h.mode, ...stats(t) });
-    if (h.mode === 'take') {
+    event('take', { job: h.job, mode: h.mode, guided:!!(guided()||guide||h.assisted), ...stats(t) });
+    if (h.mode === 'take' && !guided() && !guide && !h.assisted) {
       if (!s.kitchen) reveal('knock');
       h.improved = h.best.take > 0 && t.score > h.best.take;
       h.best.take = Math.max(h.best.take, t.score);
@@ -4339,6 +4434,10 @@ function tick() {
   }
   if (glow && ++glow.age > 90) glow = null;
   ticks++;
+  if(holdHintUntil && ticks>=holdHintUntil){
+    if(room==='curtain')ui.notice($('drawerNotice'),'');
+    holdHintUntil=0;
+  }
   if(undo && ticks>=undo.until)expireUndo();
   if (ticks-savedAt>=120) show('saved',false);
   if (s.completed) {
@@ -4421,7 +4520,7 @@ function tick() {
         else playGhost();
       }
       }
-      if (h.screen === 'house' && (stockChanged || ticks % 15 === 0)) displayHouse();
+      if (h.screen === 'house' && (stockChanged || ticks % 15 === 0)) displayHouse(undefined,true);
     } else animate();
   }
   if (!blocked() && ticks % 15 === 0 && !performing() && h.screen !== 'house') {
@@ -4429,7 +4528,7 @@ function tick() {
     progress(v);
     updateMeter(v);
   }
-  if (ticks % 300 === 0) checkpoint();
+  if (ticks % 300 === 7) checkpoint();
 }
 function expireUndo(){
   if(undo.early && undo.round===h.rounds)show('starterProp',false);
@@ -4467,6 +4566,8 @@ function frame(now) {
   }
   if(perf)perf.begin(screenName(),now);
   mark('frame');
+  repeatHeld();
+  if(sheet.open)restartHold.advance();
   if(drawer.open)for(const hold of holds)hold.advance();
   advance(now);
   publishCue();
