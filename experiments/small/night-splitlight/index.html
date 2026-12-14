@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#0b121d">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2">
   <title>Splitlight</title>
 </head>
 <body>
@@ -28,12 +28,15 @@
         <canvas id="field" width="360" height="400" aria-label="A light beam passes through glass. Turn the glass so each colour reaches its receiver."></canvas>
       </div>
       <div class="dial">
-        <label class="engraving" for="angle" id="dial-label">Turn prism</label>
+        <div class="top">
+          <label class="engraving" for="angle" id="dial-label">Turn prism</label>
+          <div id="aid"></div>
+        </div>
         <div class="row">
           <div id="parts" hidden></div>
           <div class="control">
             <span class="cue" aria-hidden="true"></span>
-            <input id="angle" type="range" min="0" max="1000" step="1" value="80">
+            <input id="angle" type="range" min="0" max="1000" step="1" value="80" aria-label="Turn prism">
           </div>
         </div>
       </div>
@@ -51,6 +54,7 @@
     </div>
   </main>
 
+  <p id="say" class="sr" aria-live="polite"></p>
   <section id="paused" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pause-title">
     <div class="card">
       <h2 id="pause-title" data-i18n="paused">Paused</h2>
@@ -62,13 +66,15 @@
       <div class="pair">
         <button id="music" type="button" aria-pressed="true">Music on</button>
       </div>
+      <div class="pair" id="aid-menu"></div>
+      <div id="options"></div>
       <div class="pair">
         <button id="first" type="button" data-i18n="first">Replay plate 1</button>
         <button id="lang" type="button" data-i18n="otherLang">Türkçe</button>
       </div>
     </div>
   </section>
-  <script type="module" src="./main.js?v=2"></script>
+  <script type="module" src="./main.js?v=3"></script>
   <script type="module" src="../../kit/visit.js"></script>
   <script src="/notes/button.js" defer></script>
 <script type="module" src="../../kit/took.js"></script>

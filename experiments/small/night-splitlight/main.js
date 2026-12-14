@@ -8,6 +8,8 @@ import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
 import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
+import { settings } from '../../kit/settings.js';
+import { stuck } from '../../kit/stuck.js';
 import { playZoom } from '../../kit/zoom.js';
 import { bandColour, draw, effects, receiverPoint } from './art.js';
 import { controlsOf, denseLights, exposeFor, fed, makeBench, setValue, trace } from './bench.js';
@@ -18,7 +20,7 @@ const nowDay = () => new Date().toISOString().slice(0, 10);
 let benchDay = today, pastDay = today !== current;
 // From this day the daily's par is the play rule's (solver.js playPar); days before keep the par they showed.
 const PLAY_PAR_FROM = '2026-12-10';
-import { LEVELS } from './levels.js';
+import { LEVEL_SETS } from './levels.js';
 import { par as solverPar, playPar } from './solver.js';
 import { lang } from './words.js';
 
@@ -26,8 +28,11 @@ const { t } = lang;
 const el = id => document.getElementById(id);
 const canvas = el('field'), ctx = canvas.getContext('2d'), slider = el('angle');
 const key = 'night-splitlight:';
-const look = new URLSearchParams(location.search).get('look') === 'oxide' ? 'oxide' : 'nocturne';
-document.documentElement.dataset.look = look;
+// The finish is a setting (Nocturne by default); ?look=oxide still opens the copper finish for that visit.
+const askedLook = new URLSearchParams(location.search).get('look') === 'oxide' ? 'oxide' : null;
+let look = askedLook || 'nocturne';
+// The plates in play: the wide set by default, the earlier ones by the Plates setting (levels.js). Same count in both.
+let LEVELS = LEVEL_SETS.wide;
 playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const COUNT = LEVELS.length;
 // The saved plate is the highest unlocked plate, a plain number, as in the first version (1 to 6 then, 1 to 18 now).
@@ -38,6 +43,8 @@ const audio = sound({ on: () => audible, music: { preset: 'bell', bpm: 72, key: 
 let mus = null;
 let level, state, rules, dense, screen, reveal = 0, previous = performance.now(), redraw = true, mode = 'plates';
 let parInfo = { par: 1 }, gesture = null, lastKeyTurn = -Infinity, nextTickSound = 0;
+// The hint (kit/stuck.js): the trace at the plate's answer, drawn as dashed last legs (art.js target) once asked for.
+let ghost = null, lastWords = '';
 // Each colour is a pitch of a pentatonic scale on C, red lowest, so any set of receivers sounds as a chord.
 const PITCH = [261.63, 293.66, 329.63, 392, 440, 523.25];
 // White sounds as an open C major triad on the same pitches as the colours, so it never beats against red.
@@ -81,10 +88,27 @@ const show = screens(['paused', 'result'], name => {
 // the way back to /small/ and tells the home how the run ended.
 const rec = home(lab('night-splitlight', { lang: lang.lang }), { back: ['#paused .card', '#result .pair'], lang: lang.lang });
 mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
+// Options (kit/settings.js; owner, 2026-11-27): which plates, and the finish. Each change is a lab `setting` event and
+// both values ride on every run's start.
+const set = settings('night-splitlight', {
+  plates: { values: ['wide', 'classic'], def: 'wide' },
+  look: { values: ['nocturne', 'oxide'], def: 'nocturne' },
+}, { rec });
+LEVELS = LEVEL_SETS[set.get('plates')] || LEVEL_SETS.wide;
+look = askedLook || set.get('look');
+document.documentElement.dataset.look = look;
+const drawOptions = set.panel(el('options'), {
+  label: id => t(id === 'plates' ? 'setPlates' : 'setLook'),
+  name: (id, v) => t('set-' + v),
+  onChange: (id, v) => {
+    if (id === 'look') { look = v; document.documentElement.dataset.look = look; redraw = true; }
+    if (id === 'plates') { LEVELS = LEVEL_SETS[v] || LEVEL_SETS.wide; if (state && mode === 'plates') restart(state.id, 'plates'); }
+  },
+});
 let runOpen = false;
 function summary() {
   return { level: state.id, mode, day: mode === 'daily' ? benchDay : undefined, captured: litCount(), targets: state.targets.length,
-    seconds: Math.round(state.elapsed * 10) / 10, plate: high, turns: state.turns, par: parInfo.par };
+    seconds: Math.round(state.elapsed * 10) / 10, plate: high, turns: state.turns, par: parInfo.par, hinted: aid.hinted || undefined };
 }
 function runEnd(outcome) {
   if (!runOpen) return;
@@ -104,19 +128,27 @@ const dayLabel = () => { try { return new Date(benchDay + 'T12:00:00Z').toLocale
 function texts() {
   lang.apply();
   document.title = t('title');
-  canvas.setAttribute('aria-label', t('canvasAria'));
   el('pause').setAttribute('aria-label', t('pause'));
-  if (!state) return;
+  if (!state) { canvas.setAttribute('aria-label', t('canvasAria', { do: t('turnPrism') })); return; }
+  // The bench is described by the parts this plate's dial moves (2026-12-14: it said "Turn the glass" on mirror plates).
+  canvas.setAttribute('aria-label', t('canvasAria', { do: controlsOf(level).map(controlWord).join(', ') }));
   el('plate').textContent = mode === 'daily' ? t(pastDay ? 'sharedPlate' : 'dailyPlate', { day: dayLabel() }) : t('plate', { n: String(state.id).padStart(2, '0'), of: String(COUNT).padStart(2, '0') });
   el('plate-name').textContent = mode === 'daily' ? t(pastDay ? 'sharedName' : 'dailyName') : t(level.key);
   el('daily').textContent = mode === 'daily' ? t('plates') : t('today');
   el('daily').setAttribute('aria-label', el('daily').textContent);
   el('daily').classList.toggle('done', mode !== 'daily' && dailySave()?.day === nowDay());
-  el('dial-label').textContent = controlWord(controlsOf(level)[state.selected]);
+  nameDial();
   el('sound').textContent = audible ? t('soundOn') : t('soundOff');
   el('sound').setAttribute('aria-pressed', String(audible)); mus?.draw();
   readout();
   fitName();
+  aid.draw(); drawOptions();
+}
+// The dial's name, on its label and on the range itself (a tool that reads only the control still gets it).
+function nameDial() {
+  const word = controlWord(controlsOf(level)[state.selected]);
+  el('dial-label').textContent = word;
+  slider.setAttribute('aria-label', word);
 }
 // A plate name that does not fit on one line drops to two smaller lines, so the header never grows.
 function fitName() {
@@ -167,7 +199,7 @@ function select(i) {
   lastKeyTurn = -1e9; // moving another part is another turn
   if (controlsOf(level).length > 1) write(key + 'parts', '1');
   syncDial();
-  el('dial-label').textContent = controlWord(controlsOf(level)[i]);
+  nameDial();
   markChips();
   redraw = true;
 }
@@ -189,13 +221,27 @@ function open(next, nextMode = 'plates', day = nowDay()) {
   reveal = 0;
   redraw = true;
   syncDial();
+  aid.level(mode + ':' + state.id);
+  ghost = aid.hinted && mode === 'plates' ? trace(level, level.answer) : null;
   if (el('share-text')) el('share-text').hidden = true;
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1);
   document.body.classList.toggle('daily', mode === 'daily');
   chips();
   texts();
+  callControl();
   audio.release();
   show('play');
+}
+// A plate that moves something else than the plate before it says so: the dial's label pulses, and the line is read
+// aloud (2026-12-14: plate 7 turns the mirror, not the glass, and nothing told the player). Every plate is announced.
+function callControl() {
+  const words = controlsOf(level).map(controlWord).join(', ');
+  const changed = lastWords && words !== lastWords && mode === 'plates';
+  lastWords = words;
+  el('say').textContent = `${el('plate-name').textContent}. ${words}.`;
+  const label = el('dial-label');
+  label.classList.remove('call');
+  if (changed) { void label.offsetWidth; label.classList.add('call'); }
 }
 function retrace() {
   rules = trace(level, state.values);
@@ -210,7 +256,7 @@ function setControl(i, position) {
   // A press that moves nothing (a still mouse button, a tap at the dial's end) neither starts the clock nor the run.
   if (state.values[i] === Math.max(0, Math.min(1, position))) return;
   const changed = setValue(state, i, position);
-  if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), level: state.id, mode, day: mode === 'daily' ? benchDay : undefined }); }
+  if (!runOpen && state.started) { runOpen = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), level: state.id, mode, day: mode === 'daily' ? benchDay : undefined }); }
   help.done();
   if (!changed) return;
   // A turn is one gesture that moves a part: a press-and-drag or tap on the dial or the bench, or a run of keys.
@@ -231,6 +277,9 @@ function setControl(i, position) {
       }
     }
   }
+  // The count follows the light at once: each receiver is checked against the new rays here, not at the next frame
+  // (2026-12-14, lab-b38c: the count showed the setting before this one until a frame came).
+  for (const target of state.targets) { target.fed = fedNow(target, rules); target.lit = target.fed; if (!target.fed) target.charge = 0; }
   redraw = true;
   syncDial();
   document.body.classList.toggle('guide', mode === 'plates' && state.id === 1 && state.values[0] < .3);
@@ -293,6 +342,29 @@ el('sound').onclick = () => {
   texts();
 };
 el('lang').onclick = () => { lang.setLang(lang.lang() === 'tr' ? 'en' : 'tr'); texts(); chips(); };
+
+// ---------- a hint, then a way past (kit/stuck.js) ----------
+// After a minute on one plate a Hint button appears by the dial, after two a Skip button; both are always on the pause
+// card. Not in the daily (everyone plays the same bench for a score), and the last plate has no skip.
+const aid = stuck(el('aid'), {
+  hintAfter: 60, skipAfter: 120, rec,
+  words: () => ({ hint: t('hintAsk'), hintOn: t('hintOn'), skip: t('skip') }),
+  canHint: () => mode === 'plates' && !!state && !state.won,
+  canSkip: () => mode === 'plates' && !!state && !state.won && state.id < COUNT,
+  info: () => ({ level: state.id, turns: state.turns }),
+  onHint() { ghost = trace(level, level.answer); redraw = true; if (screen === 'paused') resume(); },
+  onSkip() {
+    // A skipped plate opens the next one and leaves no best: the plate stays unlit on the result card's row.
+    const next = state.id + 1;
+    runEnd('skipped');
+    high = Math.max(high, lastPlate(), next);
+    write(key + 'plate', high);
+    const skipped = readJson(key + 'skipped', []);
+    if (Array.isArray(skipped) && !skipped.includes(state.id) && !(best()[state.id] > 0)) writeJson(key + 'skipped', [...skipped, state.id]);
+    restart(next, 'plates');
+  },
+});
+aid.buttons(el('aid-menu'));
 el('share').onclick = shareResult;
 
 // ---------- input ----------
@@ -374,13 +446,15 @@ function paint(time) {
   const w = Math.round(360 * scale), h = Math.round(400 * scale);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   ctx.setTransform(w / 360, 0, 0, h / 400, 0, 0);
-  const selectedPart = controlsOf(level).length > 1 ? controlsOf(level)[state.selected][0] : -1;
-  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart);
+  // The part the dial moves is ringed whenever the bench holds more than one part, so a lone mirror beside a fixed
+  // prism reads as the thing to turn.
+  const selectedPart = controlsOf(level).length > 1 || level.parts.length > 1 ? controlsOf(level)[state.selected][0] : -1;
+  draw(ctx, state, rules, dense, reducedMotion.matches ? 0 : time, look, selectedPart, ghost);
   if (fxLive()) effects(ctx, fx);
   redraw = false;
 }
 const moving = () => state.targets.some(target => target.swing) && state.started && !state.won;
-const glowing = () => fxLive() || state.won || state.targets.some(target => target.fed) || level.parts.some(p => p.kind === 'grating');
+const glowing = () => fxLive() || state.won || !!ghost || state.targets.some(target => target.fed) || level.parts.some(p => p.kind === 'grating');
 
 // ---------- results and sharing ----------
 const turnWords = n => t(n === 1 ? 'turn1' : 'turnN', { n });
@@ -402,6 +476,8 @@ function finishPlate() {
   } else if (mode !== 'daily') {
     high = Math.max(high, lastPlate(), Math.min(COUNT, state.id + 1));
     saved = write(key + 'plate', high);
+    const skipped = readJson(key + 'skipped', []);
+    if (Array.isArray(skipped) && skipped.includes(state.id)) writeJson(key + 'skipped', skipped.filter(n => n !== state.id));
     const b = best();
     // Every write the campaign needs counts: a lost best or a lost finish is a session-only result too (2026-12-07 review).
     if (!(b[state.id] > 0 && b[state.id] <= state.turns)) { b[state.id] = state.turns; saved = writeJson(key + 'best', b) && saved; }
@@ -411,6 +487,7 @@ function finishPlate() {
   const secs = (Math.round(state.elapsed * 10) / 10).toFixed(1);
   let line = t('resultLine', { turns: turnWords(state.turns), par: parInfo.par, secs });
   if (state.turns <= parInfo.par) line += ' · ' + t('atPar');
+  if (aid.hinted && mode === 'plates') line += ' · ' + t('withHint');
   const parts = [line + '.'];
   const ds = dailySave(), bestToday = ds?.day === benchDay ? ds.turns : undefined;
   if (mode === 'daily' && bestToday < state.turns) parts.push(t('dailyBest', { turns: turnWords(bestToday) }));
@@ -433,12 +510,12 @@ function finishPlate() {
 function pips() {
   const row = el('pips');
   if (mode === 'daily') { row.hidden = true; return; }
-  const b = best();
+  const b = best(), skipped = readJson(key + 'skipped', []);
   row.hidden = false; row.textContent = '';
   let lit = 0, gold = 0;
   LEVELS.forEach((plate, i) => {
     const n = i + 1, turns = b[n], at = Number.isFinite(turns) && turns <= controlsOf(plate).length;
-    const done = Number.isFinite(turns) || n < high;
+    const done = Number.isFinite(turns) || (n < high && !(Array.isArray(skipped) && skipped.includes(n)));
     if (done) lit++; if (at) gold++;
     const pip = document.createElement('i');
     pip.className = (at ? 'gold' : done ? 'lit' : '') + (n === state.id ? ' now' : '');
@@ -513,6 +590,7 @@ function advance(now) {
     if (reveal > (reducedMotion.matches ? .45 : 1.4)) show('result');
     return;
   }
+  aid.tick(Math.min(dt, 1)); // play time on this plate, for the hint and the skip; a stalled tab adds a second at most
   if (!state.started) return;
   const before = state.targets.map(target => target.fed).join() + state.charge;
   exposeFor(state, rules, dt);
@@ -536,9 +614,15 @@ paint(0);
 window.splitlightState = () => ({
   level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: state.values[state.selected], values: state.values.slice(), selected: state.selected,
   elapsed: state.elapsed, started: state.started, won: state.won, screen, sound: audible, turns: state.turns, par: parInfo.par, charge: state.charge,
+  hinted: aid.hinted, plates: set.get('plates'), look,
   targets: state.targets.map(target => ({ ...target })),
 });
 // For checks and the bots' page runs: the answer the receivers were placed from.
 if (agentRun()) window.splitlightAnswer = () => level.answer.slice(); // only in an agent run (kit/lab.js agentRun)
+// For checks: spend play time on this plate without waiting for it (the hint comes at 60 s, the skip at 120 s).
+if (agentRun()) window.splitlightAid = { tick: seconds => aid.tick(seconds), seconds: () => aid.seconds };
 window.splitlightShareLine = () => shareLine();
 requestAnimationFrame(frame);
+// The bench clock also runs without frames (a covered or throttled page gives few): a plate held at its answer still
+// charges and the count still follows, and the next frame draws it.
+setInterval(() => { if (!document.hidden) advance(performance.now()); }, 250);

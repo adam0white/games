@@ -1,5 +1,37 @@
 # Splitlight
 
+## 2026-12-14 — blind playtest fixes
+
+From one blind agent run at 390 × 844 (plates 1 to 8 of 18 in about 13 minutes). Each finding was measured on main first. Beads: lab-b38c, lab-ufm4, lab-oh4z, lab-f5ta.
+
+**The count and the charge.**
+- The count is right in the task that moves the dial. Before, `setControl` redrew it from the receivers' state at the previous setting and the next animation frame corrected it: one frame on a phone, seconds in a browser that gives few frames (measured: `0 / 2` at 3 ms after a move to the answer, `2 / 2` at 57 ms).
+- A ring beside each receiver: dim and empty with no light, bright with a dot while it has its light and waits for the others, filling while the plate charges. All rings fill together, because the chord rule exposes the plate by every receiver at once. `FILL`, `DRAIN` and the chord rule did not change.
+- The bench clock also runs on a 250 ms timer, so a page that gets few frames still charges.
+
+**Names.** The dial carries its own name (`aria-label`, kept in step with its label). The bench description names the parts this plate's dial moves; it used to say "Turn the glass" on mirror plates. Each plate is read aloud once (`#say`, polite). A plate that moves another part than the plate before it pulses the dial's label, and the moved part is ringed on any bench with more than one part (plate 7: the mirror beside a fixed prism).
+
+**A hint, then a skip** (`kit/stuck.js`, new). After 60 s of play on one plate a Hint button appears by the dial, after 120 s a Skip button. Both are always on the pause card. The hint draws the last leg of each beam that feeds a receiver at the plate's answer, dashed, from where it leaves the last part to the rail. A restart keeps the hint and the clock. A skip opens the next plate, writes `night-splitlight:plate`, and writes no best; a plate skipped and never cleared is listed in `night-splitlight:skipped` (new key) so the result card's row leaves it unlit. Neither is offered in the daily. The last plate has no skip. Each use is a lab event (`hint`, `skip`); a run ended by a skip has outcome `skipped`; a run played with the hint has `hinted: true` in its summary and "with a hint" on its result line.
+
+**Plates.** Measured on main: the stretch of the dial that wins was 34, 27, 19, 28 and 33 ticks of 1001 on plates 2 to 6. The dial is 336 px wide at 390 px, so 6 to 11 px. On plates 4, 10, 11 and 16 the critical angle set that stretch, so wider receivers could not help; the answer had to move. Plates 2, 3 and 4 all answered between .70 and .735 from the same start.
+
+| Plate | Before | Now | Winning ticks |
+| --- | --- | --- | ---: |
+| 2 Chromatic pair | red passes, violet reflects, at .715 | a plain fan: both pass, at .78 | 34 → 156 |
+| 3 Return path | orange passes, violet reflects, at .735 | the bounce alone: one white receiver that only the reflected beam reaches, at .58 | 27 → 60 |
+| 4 Violet edge | red, blue, violet at .70 | red, green, violet at .69 | 19 → 36 |
+| 5 Twin facets | orange, violet at .256, in the stretch where routes change every few ticks | red (one bounce), violet (two) at .10 | 28 → 52 |
+| 6 Critical angle | .279 | .29, wider receivers | 33 → 47 |
+| 10, 11, 16 | .72, .724, .715 | .68, .70, .69, wider receivers | 26, 22, 32 → 43 each |
+
+Glass, cut and lamp are the same on every plate, so a saved plate number opens the same bench. `bots.mjs` pins a floor of 35 winning ticks on every plate (`FLOOR`), shows that the earlier plates 2, 3, 4, 5, 6, 10, 11 and 16 fail it, pins that no dial position wins two of plates 2, 3 and 4 (the earlier 2 and 3 shared .719 to .729), and pins plate 2 as two-face routes and plate 3 as three-face routes.
+
+**Settings** (`kit/settings.js`; on the pause card, in every run's start record). Plates: Wide (default) or Classic, the plates as they were. The owner said on 2026-12-07 that difficulty was fine (lab-0xcb), so the earlier plates stay one press away and the lab records will show who switches. Finish: Nocturne (default) or Oxide; `?look=oxide` still works for one visit.
+
+Verified: `bots.mjs` and its three mutations; `check.mjs` on Chromium Pixel 7 (WebKit is not installed on the build machine for this Playwright; not run), with a new section for the count, names, hint, skip, daily, last plate and the Plates setting; screenshots of the rings, the hint and the pause card looked at.
+
+Not done, and not judged by a person: plate 8 itself is unchanged (two controls, 51 and 91 winning ticks; the tester's 5 minutes there is a search in two dimensions, which the hint and the skip now cover). The hub's progress line counts a skipped plate as reached. The hint shows one answer; plate 14 has two winning stretches. Whether 60 s and 120 s are the right waits, and whether the hint gives away too much or too little, needs people.
+
 ## 2026-12-07 — review fixes
 
 From the 2026-12-07 review. Each was reproduced on main first (headless Chromium at 390 × 844, or Node), then rerun here.

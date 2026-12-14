@@ -241,10 +241,12 @@ async function clearSecond(page) {
   const slider = await page.locator('#angle').boundingBox();
   const thumb = 27;
   const at = fraction => (thumb / 2 + fraction * (slider.width - thumb)) / slider.width;
-  await turnByTouch(page, at(.55));
+  await turnByTouch(page, at(.70)); // red passes into its receiver, violet reflects away from its own
   await sleep(900);
   const partial = await state(page);
   assert.ok(!partial.won && partial.charge === 0, 'one colour alone does not expose a chord plate');
+  assert.deepEqual(partial.targets.map(target => target.fed), [true, false], 'one receiver has its colour');
+  assert.equal(await page.locator('#captured').textContent(), '1 / 2', 'the count shows the one receiver that has light');
   const [answer] = await page.evaluate(() => window.splitlightAnswer());
   await turnByTouch(page, at(answer));
   await waitForScreen(page, 'result');
@@ -374,6 +376,112 @@ async function extras({ name, engine, device }) {
     await page.evaluate(() => localStorage.setItem('kit:lang', 'en'));
     assert.deepEqual([errors, outside, lab], [[], [], []], 'no errors, external requests or stray lab requests');
     console.log(JSON.stringify({ browser: name, extras: 'ok', daily: { par: daily.par, turns: won.turns }, chord, line }));
+  } finally {
+    await browser.close();
+  }
+}
+
+// The 2026-12-14 playtest fixes (beads lab-b38c, lab-ufm4, lab-f5ta, lab-oh4z): the count follows a move in the same
+// task, the dial and the bench name the part that moves, a hint then a skip come with time on one plate and are always
+// on the pause card, neither is in the daily, and the earlier plates are a setting.
+async function playtest({ name, engine, device }) {
+  const browser = await engine.launch({ headless: true, timeout: 45000 });
+  try {
+    const context = await browser.newContext({ ...devices[device] });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    const { errors, outside } = await watchRequests(context, page);
+    await context.addInitScript(() => {
+      window.splitlightCheckFrames = 0;
+      const count = () => { window.splitlightCheckFrames++; requestAnimationFrame(count); };
+      requestAnimationFrame(count);
+    });
+    await context.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('night-splitlight:plate', '7'); localStorage.setItem('night-splitlight:hint', '1'); } });
+    if (name === 'webkit') { await page.goto('about:blank'); await wakeDisplay(page); }
+    await page.goto(url);
+    await readyToPaint(page, name);
+    assert.equal((await state(page)).level, 7);
+    // Names: plate 7 turns the mirror, and the dial, the bench and the read-aloud line all say so.
+    assert.equal(await page.locator('#angle').getAttribute('aria-label'), 'Turn mirror', 'the dial is named for the part it moves');
+    assert.match(await page.locator('#field').getAttribute('aria-label'), /Turn mirror/, 'the bench description names the mirror');
+    assert.doesNotMatch(await page.locator('#field').getAttribute('aria-label'), /Turn the glass/);
+    assert.equal(await page.locator('#say').textContent(), 'Folded beam. Turn mirror.');
+    // The count is right in the task that moved the dial: no frame has run between the input and the read.
+    const moveAndRead = value => page.evaluate(value => { const dial = document.getElementById('angle'); dial.value = value; dial.dispatchEvent(new Event('input', { bubbles: true })); return document.getElementById('captured').textContent; }, value);
+    const [answer] = await page.evaluate(() => window.splitlightAnswer());
+    assert.equal(await moveAndRead(1000), '0 / 2', 'no receiver has light at the end of the dial');
+    assert.equal(await moveAndRead(Math.round(answer * 1000)), '2 / 2', 'the count follows the move at once');
+    await waitForScreen(page, 'result');
+    assert.equal(await page.locator('#captured').textContent(), '2 / 2');
+    await page.tap('#again');
+    await waitForScreen(page, 'play');
+    // Help comes with time on the plate: nothing at first, the hint at 60 s, the skip at 120 s.
+    const offered = () => page.evaluate(() => [...document.querySelectorAll('#aid .kit-aid')].map(b => !b.hidden && b.offsetParent !== null));
+    assert.deepEqual(await offered(), [false, false], 'no help is offered at the start of a plate');
+    await page.evaluate(() => window.splitlightAid.tick(60.5));
+    assert.deepEqual(await offered(), [true, false], 'the hint is offered after a minute');
+    await page.evaluate(() => window.splitlightAid.tick(60));
+    assert.deepEqual(await offered(), [true, true], 'the skip is offered after two minutes');
+    await noScroll(page, 'help offered');
+    await page.tap('#aid [data-aid="hint"]');
+    assert.ok((await state(page)).hinted, 'the hint is on');
+    assert.ok(await page.locator('#aid [data-aid="hint"]').isDisabled(), 'the hint button says it is shown');
+    await screenshot(page, name, '10-hint');
+    // A restart keeps the help; the pause card always has both.
+    await page.tap('#pause');
+    await controls(page, ['resume', 'restart']);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#aid-menu .kit-aid')].map(b => !b.hidden)), [true, true], 'the pause card offers the hint and the skip');
+    await screenshot(page, name, '11-pause-help');
+    await page.tap('#restart');
+    await waitForScreen(page, 'play');
+    assert.ok((await state(page)).hinted, 'a restart keeps the hint');
+    // Skip: the next plate opens and the save moves on. Plate 7 was cleared above, so it keeps its best and is not
+    // marked; plate 8, never cleared, is marked skipped and has no best.
+    const saves = () => page.evaluate(() => [localStorage.getItem('night-splitlight:skipped'), Object.keys(JSON.parse(localStorage.getItem('night-splitlight:best') || '{}')).join()]);
+    await page.tap('#aid [data-aid="skip"]');
+    await waitUntil(() => state(page), value => value.level === 8, 'waiting for plate 8 after the skip');
+    assert.equal(Number(await stored(page)), 8, 'a skip unlocks the next plate');
+    assert.deepEqual(await saves(), [null, '7'], 'skipping a cleared plate marks nothing');
+    assert.deepEqual(await offered(), [false, false], 'a new plate starts with no help offered');
+    assert.ok(!(await state(page)).hinted);
+    await page.tap('#pause');
+    await page.tap('#aid-menu [data-aid="skip"]');
+    await waitUntil(() => state(page), value => value.level === 9 && value.screen === 'play', 'waiting for plate 9 after the skip from the pause card');
+    assert.equal(Number(await stored(page)), 9);
+    assert.deepEqual(await saves(), ['[8]', '7'], 'a skipped plate is marked and has no best');
+    // Not in the daily, and no skip on the last plate.
+    await page.tap('#daily');
+    await waitUntil(() => state(page), value => value.mode === 'daily', 'waiting for the daily');
+    await page.evaluate(() => window.splitlightAid.tick(500));
+    assert.deepEqual(await offered(), [false, false], 'the daily offers no hint and no skip');
+    await page.tap('#pause');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#aid-menu .kit-aid')].map(b => !b.hidden)), [false, false], 'nor does its pause card');
+    await page.tap('#resume');
+    await page.evaluate(() => { localStorage.setItem('night-splitlight:plate', '18'); });
+    await page.reload();
+    await readyToPaint(page, name);
+    assert.equal((await state(page)).level, 18);
+    await page.evaluate(() => window.splitlightAid.tick(500));
+    assert.deepEqual(await offered(), [true, false], 'the last plate has a hint and no skip');
+    // The earlier plates are a setting: plate 2 of each set puts its receivers in different places.
+    await page.evaluate(() => { localStorage.setItem('night-splitlight:plate', '2'); });
+    await page.reload();
+    await readyToPaint(page, name);
+    const wide = await state(page);
+    assert.equal(wide.plates, 'wide', 'the wide plates are the default');
+    await page.tap('#pause');
+    await page.tap('#options [data-setting="plates"] [data-value="classic"]');
+    await waitForScreen(page, 'play');
+    const classic = await state(page);
+    assert.equal(classic.plates, 'classic');
+    assert.equal(classic.level, 2);
+    assert.notDeepEqual(classic.targets.map(target => target.angle), wide.targets.map(target => target.angle), 'the earlier plate 2 is another bench');
+    await page.reload();
+    await readyToPaint(page, name);
+    assert.equal((await state(page)).plates, 'classic', 'the choice is kept');
+    assert.deepEqual(errors, [], 'browser errors');
+    assert.deepEqual(outside, [], 'external requests');
+    console.log(JSON.stringify({ browser: name, playtest: 'count, names, hint, skip, daily, last plate, plates setting' }));
   } finally {
     await browser.close();
   }
@@ -615,6 +723,7 @@ try {
       await run(profile);
       await recording(profile);
       await extras(profile);
+      await playtest(profile);
     } catch (error) {
       process.exitCode = 1;
       console.error(profile.name, error);
