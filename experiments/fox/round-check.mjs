@@ -216,7 +216,9 @@ console.log('PASS two consecutive bows through Curtain');
   trial.click('retake');through(trial);
   const before=trial.state().run.company;
   trial.event('down',207);
-  for(let i=0;i<3200 && trial.get('card').hidden;i++){trial.frame();through(trial);}
+  for(let i=0;i<3200 && trial.get('card').hidden;i++){if(trial.get('stage').dataset.wait)trial.event('down',207);
+    trial.frame();through(trial);
+  }
   const after=trial.state().run;
   assert.ok(!trial.get('card').hidden && trial.get('loop').hidden && trial.get('practise').hidden);
   assert.ok(!trial.get('payout').hidden);

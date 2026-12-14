@@ -46,7 +46,9 @@ for (const [w,h] of [[390,844],[1222,883],[414,725]]) {
   p.click('begin');
   assert.ok(p.get('paper').hidden);
 }
-p.click('pauseTake');
+assert.ok(p.get('pauseTake').hidden);
+window.fire('keydown',{key:'p'});
+window.fire('keyup',{key:'p'});
 assert.ok(p.get('sheet').open);
 // Simulate a departure after turning a visitor over, before greeting them.
 p.click('back');if(!p.get('skip').hidden)p.click('skip');

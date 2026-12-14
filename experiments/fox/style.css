@@ -2038,9 +2038,15 @@ main#theatre #stage[data-scene=play][data-guest=yes] canvas {
 body:has(#stage[data-scene=play]) .kit-keys {display:none}
 main#theatre #pauseTake,main#theatre #stage[data-scene=play] ~ :is(#skip,#showFlight) {
   position:absolute;z-index:7;top:var(--top);left:5px;bottom:auto;right:auto;
-  width:62px;height:44px;padding:1px;transform:none;font:700 14px/1.05 Arial,sans-serif;
+  width:44px;height:44px;padding:1px;transform:none;font:700 14px/1.05 Arial,sans-serif;
 }
-main#theatre #stage[data-scene=play] ~ #skip {left:auto;right:5px}
+main#theatre #pauseTake {
+  display:grid;place-items:center;background:var(--plum);border-color:var(--line);color:var(--vellum);
+}
+main#theatre #pauseTake::before {
+  content:"";box-sizing:content-box;width:6px;height:16px;border-inline:4px solid currentColor;
+}
+main#theatre #stage[data-scene=play] ~ #skip {left:auto;right:5px;width:62px}
 main#theatre #stage[data-scene=play] ~ #showFlight {left:auto;right:71px;width:98px}
 main#theatre #playStatus {
   position:absolute;top:var(--top);left:72px;right:72px;height:44px;
@@ -2188,7 +2194,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
     box-shadow:var(--shade,none)!important;color:var(--fg,var(--vellum))!important;
     min-width:44px!important;min-height:44px!important
   }
-  .frame button.primary:enabled:not(.sheetHead button),#begin.primary,#sceneSkip.primary{
+  .frame button.primary:enabled:not(.sheetHead button),#sheet[data-pause=yes] #back,#begin.primary,#sceneSkip.primary{
     color:#341a0e!important;background:linear-gradient(#fbd98a,#eab452)!important;
     border:1px solid #fff0c4!important;box-shadow:0 2px #9c7224!important
   }
@@ -2434,7 +2440,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #archive .playIcon{width:44px;line-height:44px;color:var(--gold);text-align:center}
 #archive button.row{--base-col:transparent;--edge-col:transparent;--shade:inset 0 -1px var(--line)}
 .guests{display:flex;flex-wrap:wrap;gap:var(--space) var(--s3)}
-#preferences>#leave,#restart{width:100%;margin-block:var(--space)}
+#restart{width:100%;margin-block:var(--space)}
 #restart{--base-col:transparent;--edge-col:#ee8d79;--fg:#ffac9b}
 #saveFoot{text-align:left;line-height:24px;color:var(--muted)}
 #recording:empty{display:none}
@@ -2556,3 +2562,19 @@ main#theatre #stage[data-scene=play][data-mode=production][data-job=moon] canvas
 }
 
 #saveFoot #saveState{display:inline}
+
+/* Keep the same modal focus and Back behaviour as the other sheets. */
+#sheet[data-pause=yes] {
+  inset:0; margin:auto; width:min(320px,calc(100vw - 32px)); height:fit-content;
+  padding:18px; gap:10px; text-align:center; border-radius:14px;
+}
+#sheet[data-pause=yes]::backdrop {background:#13081399}
+#sheet[data-pause=yes] #prefHead {display:contents}
+#sheet[data-pause=yes] #options {margin:0 0 4px; color:var(--vellum)}
+#sheet[data-pause=yes] :is(#back,#leave) {
+  width:100%; height:auto; min-height:48px; padding:10px; white-space:normal;
+}
+#sheet[data-pause=yes] #back {--base-col:var(--gold);--fg:var(--wine)}
+#sheet[data-pause=yes] #leave::after {
+  content:attr(data-detail); display:block; margin-top:3px; font:13px/1.2 Arial,sans-serif;
+}

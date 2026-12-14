@@ -1,5 +1,7 @@
+import {unpack} from './jobs/moon/rules.js';
 // Node page drivers. Read the position and press state painted on the hand
 // canvas, then send normal pointer events. No lesson state is edited.
+import {quality} from './take.js';
 import assert from 'node:assert/strict';
 import {page,through,trace} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
@@ -72,7 +74,8 @@ async function student(n,saves,w,h,device){
     assert.equal(stage.move,'0');
     assert.ok(trace(frame).some(([op,label])=>op==='fillText' && label===W.coachWords.pressHere));
   }else{
-    assert.match(line(),/^Watch: /);
+    if(n===1)assert.equal(line(),W.coachWords.lesson[0][0]);
+    else assert.match(line(),/^Watch: /);
     send('down',w*.95,undefined,h*.18);frame();
     assert.equal(stage.guide,'try');
     assert.doesNotMatch(line(),/Lift and watch|Watch:|^Lift now/);
@@ -130,6 +133,11 @@ async function student(n,saves,w,h,device){
     const set=job.create({mode:'take',seed:save.run.company.seed,set:save.run.set}).view().set;
     event('down',w/2);
     for(let i=1;i<=set.third+8;i++){
+      if(stage.wait){
+        event('up',w/2);
+        const prev=Math.max(1,i-11);
+        event('down',w/2+radius(w,h)*(windowAt(set,prev)-wind(set,prev)+.22*Math.sin((i-1)/25)));
+      }
       const t=Math.max(1,i-10);
       event('move',w/2+radius(w,h)*(windowAt(set,t)-wind(set,t)+.22*Math.sin(i/25)));frame();
     }
@@ -147,21 +155,23 @@ async function student(n,saves,w,h,device){
     }
     if(n===8)assert.ok([...cues].some(line=>line.startsWith('Tap here')));
   }
-  const score=parseInt(get('verdict').textContent,10);
+  const r=state().result;
+  const score=r?(r.score??Math.round(100*quality(r.parts))):unpack(state().scene.top).score;
+  assert.equal(get('verdict').textContent,'');
   assert.ok(!get('card').hidden && score>=35,id+' score '+score+' '+get('actionCue').textContent);
   const receipt=state(),run=receipt.run,book=n===1?run:run.roles[n];
   assert.equal(run.change.liveEchoes,0);
-  assert.match(get('payout').textContent,/Guided\. Not kept\./);
+  assert.equal(get('payout').textContent,W.guided);
   assert.equal(book.best.take,0);
   assert.equal(book.best.show,undefined);
   assert.equal(run.company.jobs[n-1].takes.length,0);
   assert.ok(!run.company.jobs[n-1].student);
   if(show&&n>1){
     assert.ok(receipt.result.seconds>=40,id+' stopped before the full show');
-    if(n===8)assert.equal(get('scores').children[0].getAttribute('aria-valuenow'),'100');
+    if(n===8)assert.equal(Object.values(r.parts)[0],1);
   }
   const parts=get('scores').children.map(x=>x.getAttribute('aria-label'));
-  assert.deepEqual(parts,W.coachWords.names[n-1]);
+  assert.deepEqual(parts,[]);
   return {part:id,seconds:Math.ceil(time/60),score,check:'PASS'};
 }
 export async function lessonBots(saves=undefined,w=390,h=844){

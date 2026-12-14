@@ -6,7 +6,7 @@ import {freshHouse,oldSave} from './fixtures.mjs';
 import {act,step,offline,rate,view,awayLimit,WATCH_TOUR,scriptQuality,restore,enrol} from './sim.js';
 import {words as W} from './text.js';
 
-import {create as moon} from './jobs/moon/rules.js';
+import {create as moon,unpack as readMoon} from './jobs/moon/rules.js';
 import {radius} from './jobs/moon/theatre.js';
 import {wind,windowAt} from './jobs/moon/lesson.js';
 
@@ -214,17 +214,22 @@ console.log('PASS 8 h closed · minute five, first bow, ticket ready 0 s · tour
 const result=await page(414,774);
 hit(result,'begin');through(result);
 const set=moon({mode:'take',seed:12,set:result.state().run.set}).view().set;
-result.event('down',207);
+let x=207;
+result.event('down',x);
 for(let t=1;t<=set.third;t++){
-  result.event('move',207+(windowAt(set,t)-wind(set,t))*radius(414,774));
+  if(result.get('stage').dataset.wait)result.event('down',x);
+  x=207+(windowAt(set,t)-wind(set,t))*radius(414,774);
+  result.event('move',x);
   result.frame();
 }
 result.event('up',207);result.frames(82);through(result);
-assert.match(result.get('verdict').textContent,/^93 of 100/);
-assert.equal(result.get('kind').textContent,'“The moon fell left of the ring!”');
-assert.match(result.get('kind').textContent,/left of the ring/i);
-assert.ok(visible(result,'kind') && !visible(result,'advice') && visible(result,'scores') && visible(result,'high') && result.get('scores').children.length===2);
+const hand=readMoon(result.state().scene.top);
+assert.equal(hand.score,93);
+assert.ok(hand.outside && hand.path.at(-1)[3]<0);
+assert.equal(result.get('kind').textContent,W.guidedDone);
+assert.equal(result.get('payout').textContent,W.guided);
+for(const id of ['verdict','advice','scores','high'])assert.ok(!visible(result,id));
 unique(result,'card','opening result');
-console.log('PASS 93 of 100 · one story verdict for the leftward miss');
+console.log('PASS guided leftward miss remains ungraded on screen');
 console.log('PASS',checked.size,'distinct views · no repeated amounts or sentences');
 Date.now=clock;

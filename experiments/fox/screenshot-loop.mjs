@@ -1,3 +1,4 @@
+import {unpack} from './jobs/moon/rules.js';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {words as W} from './text.js';
@@ -19,17 +20,18 @@ export async function screenshotLoop(w=414,h=725,store) {
   let x=w/2,held=false,released=false;
   for(let i=0;i<32;i++){
     const visible=id=>p.get(id).hidden?'':p.get(id).textContent;
-    const line=visible('line');
+    const line=visible('actionCue');
     if (!p.get('card').hidden) {
-      const score=parseInt(visible('verdict'));
+      const score=unpack(p.state().scene.top).score;
       assert.ok(released && score>30,'screenshot-loop '+score);
-      const offset=p.state().scene.path.at(-1)[3];
-      if(score>=60)assert.equal(visible('kind'),W.fellWide(offset));
-      assert.match(visible('kind'),Math.abs(offset)>.9 ? (offset<0?/left of the ring/i:/right of the ring/i) : /fewer than 5 gusts/i);
+      assert.equal(visible('verdict'),'');
+      assert.equal(visible('payout'),W.guided);
       return score;
     }
     if (!p.get('title').hidden && /moon/i.test(visible('begin'))) p.click('begin');
-    else if (!held && /hold the hand/i.test(line)) {
+    else if([W.breath,W.missedSection,W.lifted].includes(line)){
+      p.event('up',x);p.event('down',x);held=true;
+    }else if (!held && line===W.coachWords.intro) {
       p.event('down',x); held=true;
     } else if (held && /now.*let go/i.test(line)) {
       p.event('up',x); held=false; released=true;

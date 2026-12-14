@@ -29,6 +29,10 @@ export async function freshHouse(onResult=()=>{},prefs=new Map()) {
     const set=create({mode:'take',set:p.state().run.set,seed:12}).view().set;
     p.event('down',207);
     for(let i=1;i<=set.third;i++){
+      if(p.get('stage').dataset.wait){
+        p.event('up',207);
+        p.event('down',207+(windowAt(set,i-1)-wind(set,i-1))*radius(414,725));
+      }
       p.event('move',207+(windowAt(set,i)-wind(set,i))*radius(414,725));
       p.frame();
     }

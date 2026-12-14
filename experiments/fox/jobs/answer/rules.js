@@ -276,7 +276,7 @@ function run(options, copy = false) {
     const clash = prod && onBeat && g.waves.some(w => collision(w.sections, sections));
     const hit = onBeat && !clash;
     const accuracy = hit ? round(clamp((f.limit - timingError(error, set)) / (f.limit - f.centre))) : 0;
-    if (prod) section(g, hit, {landed: 1, timing: accuracy}, clash ? 'clash' : 'miss');
+    if (prod || mode==='take') section(g, hit, {landed: 1, timing: accuracy}, clash ? 'clash' : 'miss');
     const call = { ...f, error, speed, hit, accuracy, tick: g.t, big };
     history.push(call);
     g.i++;

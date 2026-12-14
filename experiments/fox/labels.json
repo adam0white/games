@@ -1,4 +1,26 @@
 {
+  "0.40.1 pause icon and spoken instructions": {
+    "pauseTake@": ["Pause"],
+    "caption": [
+      "Keep holding for about # seconds. Slide with the ring.",
+      "Press and hold. Slide to keep the moon in the ring.",
+      "Hold through three knocks. Lift on three.",
+      "Press the ring and hold."
+    ]
+  },
+  "0.40.0 rest, recovery and guided results": {
+    "leftCount": ["Section # of #"],
+    "caption": ["Rest. Press when ready.", "That was knock two. Hold again and lift on the third.", "You held on too long. Let go on the third knock.", "Missed. Press to go on.", "“Oh! Just between her teeth!”", "Press to go on."],
+    "actionCue": ["Rest. Press when ready.", "That was knock two. Hold again and lift on the third.", "You held on too long. Let go on the third knock.", "Missed. Press to go on.", "Press to go on."],
+    "kind": ["Guided telling complete", "You held on too long. Let go on the third knock.", "“Oh! Just between her teeth!”"],
+    "payout": ["This first one was guided, so it does not count. The next one is yours."],
+    "trace@": ["Ring drift · Just late"],
+    "advice": ["Lift on knock three."],
+    "drawing": ["Just late"],
+    "playNext@": ["SHOW · First show: guided"],
+    "verse": ["Pip will learn from you.", "Moss will learn from you."],
+    "retry@": ["SHOW · First show: guided"]
+  },
   "0.39.2 action labels and remaining echoes": {
     "climb": ["Check Bow ›", "Learn Bird · lesson ›", "Check Tour ›", "Learn Bite · lesson ›"],
     "threshold": ["+# after #K more echoes"],
@@ -147,7 +169,6 @@
   },
   "0.38.0 guided and earned displays": {
     "payout": [
-      "Guided. Not kept.",
       "+# echoes · +# star"
     ],
     "high": [
@@ -180,15 +201,10 @@
       "Bird ›"
     ],
     "playNext@": [
-      "SHOW · Guided. Not kept.",
       "SHOW · Tell it on your own"
     ],
     "retry": [
       "Show"
-    ],
-    "verse": [
-      "Pip will learn from you. Guided. Not kept.",
-      "Moss will learn from you. Guided. Not kept."
     ],
     "small": [
       "Auto buys one level every # s",

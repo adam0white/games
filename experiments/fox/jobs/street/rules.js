@@ -317,8 +317,8 @@ function run(options, copy = false, count) {
       g.hits++;
       g.streak++;
     } else g.streak = 0;
+    if (prod || mode==='take') section(g, row.hit, row.parts, row.double > 12 ? 'double' : 'miss');
     if (prod) {
-      section(g, row.hit, row.parts, row.double > 12 ? 'double' : 'miss');
       if (!row.hit && !copy) cue('miss');
       if (row.hit) g.work = round(g.work + g.f.pay * quality(row.parts) * (1 + 0.04 * (g.streak - 1)));
     }

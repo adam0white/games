@@ -1,3 +1,4 @@
+import {holdFrames,flatMoon} from './harness.mjs';
 import {threePips} from './harness.mjs';
 import {through} from './harness.mjs';
 // Regression cases from the first cold play of the host. Use actual
@@ -46,58 +47,45 @@ for (const size of sizes) {
   assert.ok(Math.abs(moonX(trace(p.frame)) - moonX(ops) - 30) < 0.1);
   assert.ok(!words.includes(W.countdown(25)));
   p.frames(900);
-  assert.equal(p.get('caption').textContent,p.get('line').textContent);
+  assert.equal(p.get('actionCue').textContent,W.missedSection);
+  assert.equal(p.get('caption').textContent,p.get('actionCue').textContent);
+  assert.equal(p.get('line').textContent,'');
   assert.ok(!labels(trace(p.frame)).includes(W.countdown(10)));
 }
 console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering at five sizes');
 {
   const p = await begin(desktop, takeSave);
   p.event('down', 611);
-  p.frames(150);
+  p.frames(45);
   p.event('up', 611);
   p.frame();
-  assert.equal(p.get('tip').textContent, W.recover);
-  assert.equal(p.state().scene.grace, 60);
-  p.frames(59);
-  window.fire('blur');
-  p.frames(120);
-  assert.equal(p.state().scene.grace, 1);
-  window.fire('focus');
-  p.frame();
-  p.event('down', 500);
-  p.frames(5);
-  p.event('up', 500);
-  p.frames(75);
-  assert.equal(p.state().scene.path.length, 156);
-  assert.equal(p.state().scene.top.set.regripped, true);
-  assert.equal(p.get('kind').textContent, W.early);
-  p.click('retry');
-  p.event('down', 611);
-  p.event('up', 611);
-  p.frame();
-  assert.equal(p.state().scene.grace, 60);
-  assert.equal(p.state().scene.path.length, 1);
-  p.frames(135);
-  assert.equal(p.state().scene.top.ticks, 0);
-  p.click('retry');
-  p.event('down', 611);
-  p.frames(150);
-  p.event('up', 611);
-  p.frames(136);
-  assert.equal(p.get('advice').textContent, W.earlyHint);
-  assert.equal(p.state().scene.top.ticks, 150);
-  const timeline = labels(trace(p.frame));
+  assert.equal(p.get('actionCue').textContent,W.lifted);
+  window.fire('blur'); p.frames(120); window.fire('focus'); p.frame();
+  for(let i=0;i<3;i++){
+    const t=p.state().scene.t;
+    p.frames(180);
+    assert.equal(p.state().scene.t,t);
+    p.event('down',500);
+    p.frames(5);
+    p.event('up',500);
+  }
+  p.event('down',611);
+  const target=moon.create({mode:'take'}).view().set.third;
+  holdFrames(p,611,target-p.state().scene.t);
+  p.event('up',611);p.frames(75);
+  assert.equal(p.state().scene.top.set.regripped,true);
+  assert.equal(p.state().scene.top.ticks,target);
   assert.ok(p.get('trace').getAttribute('aria-label').includes(W.ringTrace));
   p.click('retry');
-  p.event('down', 611);
-  p.frames(1608);
+  p.event('down',611);
+  holdFrames(p,611,1608);
   p.event('up', 611);
   p.frames(75);
   assert.equal(p.get('kind').textContent, W.wide);
   assert.equal(p.get('advice').textContent, W.wideHint);
   assert.equal(!p.get('payout').dataset.equation, true, 'no rounded zero change on rejected retry');
   console.log(
-    'PASS 2.5 s lift, blur, regrip, second lift, same-frame tap, timeout, timeline and wide release advice'
+    'PASS early lift, blur, regrip, three more lifts, indefinite freeze, timeline and wide release advice'
   );
   const brokenCard = p.state();
   brokenCard.scene.top = null;
@@ -107,10 +95,10 @@ console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering
   assert.equal(recovered.state().run.screen, 'replay');
   const snapshot = recovered.state().run;
   assert.deepEqual(snapshot.copy, snapshot.library[snapshot.company.jobs[0].take.id]);
-  assert.equal(snapshot.copy.ticks, 155, 'A rejected 1608-tick retry cannot become the copy');
+  assert.equal(snapshot.copy.ticks, target, 'A rejected 1608-tick retry cannot become the copy');
   const long = await begin(desktop, takeSave);
   long.event('down', 611);
-  long.frames(1608);
+  holdFrames(long,611,1608);
   long.event('up', 611);
   long.frames(75);
   long.click('go'); through(long);
@@ -152,6 +140,7 @@ function attempt({ get, frames, event }, w, lag, noise, noiseSeed, predict = fal
     }
     const u = ((Math.max(0, t - lag) % 9) + 1) / 9;
     x = Math.max(11, Math.min(w - 11, Math.round(from + (to - from) * u * u * (3 - 2 * u))));
+    if(get('stage').dataset.wait){event('up',x);event('down',x);}
     event('move', x);
     const ops = trace(() => frames(1));
     const centre = ops.find(
@@ -270,7 +259,7 @@ const save = () => ({ run, at: Date.now() });
   assert.deepEqual(after.library[1].events,recorded.events);
   assert.equal(after.library[1].ticks,recorded.ticks);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.39.2');
+  assert.equal(after.company.version, '0.40.1');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -451,12 +440,12 @@ try {
   q.click('pauseTake');
   let r = await begin(desktop, q.state());
   assert.ok(r.get('bank').hidden);
-  if(r.state().run.screen==='play')r.frames(35);
+  if(r.state().run.screen==='play'){r.frames(35);drag(r);}
   assert.equal(r.state().run.screen,'result');
   assert.ok(r.state().run.change.guided);
   assert.equal(r.state().run.change.points,0);
   r.click('retry');through(r);r.frames(35);drag(r);r.click('pauseTake');
-  r=await begin(desktop,r.state());r.frames(35);
+  r=await begin(desktop,r.state());r.frames(35);drag(r);
   r.click('go');through(r);
   assert.equal(r.state().run.screen,'house');
   const paid = r.state();

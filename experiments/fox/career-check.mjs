@@ -52,6 +52,12 @@ function perform(p, n, mode) {
     assert.equal(p.get('kind').textContent,W.coachWords.complete);
     return result;
   }
+  if(run.change?.guided){
+    assert.ok(p.get('plot').hidden && p.get('scores').hidden && !p.get('verdict').textContent);
+    assert.equal(p.get('payout').textContent,W.guided);
+    clean(p);
+    return result;
+  }
   // A shared grade may span several named parts. Check every label/value pair.
   const grades=p.get('scores').children.flatMap(el=>el.getAttribute('role')==='meter'
     ?[[el.getAttribute('aria-label'),el.getAttribute('aria-valuenow')+'%']]
@@ -101,7 +107,7 @@ try {
   const afterFrame=step(structuredClone(current.run.company),1/60);
   assert.equal(saved(p).run.company.lifetime,afterFrame.lifetime);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(p.state().run.company.version,'0.39.2');
+  assert.equal(p.state().run.company.version,'0.40.1');
   through(p); p.click('begin'); through(p);
   const migrated=structuredClone(current.run.company);
   for(const j of migrated.jobs.filter(j=>j.take)) {
@@ -127,7 +133,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.39.2, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.40.1, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;

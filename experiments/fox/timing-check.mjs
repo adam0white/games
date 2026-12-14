@@ -7,7 +7,7 @@ import {caller} from './jobs/call/players.js';
 import {player as carry} from './jobs/street/players.js';
 import {playAt} from './jobs/answer/players.js';
 import {player as lead} from './jobs/night/players.js';
-import {wind} from './jobs/moon/lesson.js';
+import {wind,record} from './jobs/moon/lesson.js';
 
 function take(job,set,hand,seed=12) {
   const sim=job.create({seed,set,mode:'take'});
@@ -18,6 +18,21 @@ function take(job,set,hand,seed=12) {
 const moon=roster.get(1);
 export function moonRow(tale) {
   function at(delay) {
+    if(delay<0){
+      // Preserve the old recording curve for archived short hands. A new
+      // release there instead waits until we actually finish the count.
+      const sim=moon.create({mode:'take',set:{tale}}),g=sim.view();
+      const hold=()=>sim.step({down:true,x:.5-wind(g.set,g.t+1)/10});
+      while(g.t<g.set.third+delay)hold();
+      const at=g.t;
+      const archived=record(g.set,g.path).score;
+      for(let i=0;i<200;i++)sim.step({down:false});
+      assert.ok(!sim.done() && g.t===at && g.phase==='ready');
+      while(g.t<g.set.third)hold();
+      for(let i=0;i<100;i++)sim.step({down:false});
+      assert.ok(sim.done() && moon.unpack(sim.result().take).score>0);
+      return archived;
+    }
     const r=take(moon,{tale},s=>{
       const {set,t}=s.view();
       return {x:.5-wind(set,t+1)/10,down:t<set.third+delay};

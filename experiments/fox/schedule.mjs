@@ -86,9 +86,11 @@ export function schedule(){
       // First-time captions have their own measured limit. The controls,
       // score, goals and all later receipts keep the original budget.
       if(result){
-        // The opening score now includes the same graph, two marks and
-        // best as later hands. Check this new block separately.
-        if(m===0){
+        if(text('payout')===W.guided){
+          assert.ok(get('plot').hidden && get('high').hidden && get('verdict').hidden);
+          assert.equal(page.extras.teaching,count(W.guided));
+          assert.equal(get('scores').children.length,0);
+        }else if(m===0){
           const marks=get('scores').children;
           assert.equal(marks.length,2);
           const scoreWords=page.extras.graph+count(text('high'));

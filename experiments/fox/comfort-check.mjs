@@ -207,7 +207,13 @@ function playPassage(p, requireQuote) {
   assert.equal(requests, 1);
   p.frame();
   p.event('down',195);
-  p.frames(242);
+  for(let n=0;n<242;n++){
+    if(p.get('stage').dataset.wait){
+      p.event('up',195);
+      p.event('down',195);
+    }
+    p.frame();
+  }
   document.hidden = true;
   document.fire('visibilitychange');
   assert.equal(release, 2);
@@ -217,18 +223,18 @@ function playPassage(p, requireQuote) {
   document.hidden = false;
   document.fire('visibilitychange');
   assert.ok(p.get('since').hidden && p.get('inspection').hidden);
-  assert.ok(!p.get('countIn').hidden);
-  assert.equal(p.get('countIn').textContent, '3');
-  p.frame();
-  p.frames(61);
-  assert.equal(p.get('countIn').textContent, '1');
-  p.frames(30);
   assert.ok(p.get('countIn').hidden);
+  assert.equal(p.get('actionCue').textContent,W.goOn);
+  p.frames(180);
   assert.deepEqual(p.state().scene.path, frozen.path);
   const q = await load(p.leave());
   through(q); q.click('begin'); through(q);
-  assert.equal(q.state().run.screen,'house');
-  assert.equal(q.state().scene,null);
+  assert.equal(q.state().run.screen,'play');
+  q.frames(120);
+  assert.deepEqual(q.state().scene.path,frozen.path);
+  q.event('down',195);q.frames(12);
+  assert.ok(q.state().scene.path.length>frozen.path.length);
+  q.event('up',195);
   for (const kind of ['contextmenu','selectstart','dragstart','dblclick']){
     assert.equal(q.get('stage').dispatchEvent(new Event(kind,{cancelable:true})), false);
     for(const clientX of [0,23,319])assert.equal(q.get('stage').dispatchEvent(
@@ -250,5 +256,5 @@ function playPassage(p, requireQuote) {
   assert.equal(vibrations.length, before);
   navigator.wakeLock = service;
   navigator.vibrate = vibrate;
-  console.log('PASS haptics, wake race/denial, hidden pause, one-tap return, count-in, chunk reload and gestures');
+  console.log('PASS haptics, wake race/denial, hidden pause, press to resume, frozen reload and gestures');
 }

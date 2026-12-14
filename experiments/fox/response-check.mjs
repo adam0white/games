@@ -36,7 +36,7 @@ for(const [name,{part,save,ticket}] of Object.entries(cases)){
   if(save.run.company.completed>=part){
     assert.equal(+main.dataset.job,part,name);
     assert.equal(main.textContent,'SHOW');
-    assert.match(main.dataset.detail,/^(Guided\. Not kept\.|pays about |Tell it on your own)/);
+    assert.match(main.dataset.detail,/^(First show: guided|pays about |Tell it on your own)/);
     assert.equal(p.get('moonTale').textContent,'Practice');
     p.press('playNext');
   }

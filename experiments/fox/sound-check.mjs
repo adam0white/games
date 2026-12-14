@@ -1,3 +1,4 @@
+import {holdFrames,flatMoon} from './harness.mjs';
 import {through} from './harness.mjs';
 // Observe real kit start/hold and Fox Web Audio graph construction. No
 // speakers, timers or browser needed. Ignore phase cancellation entirely.
@@ -299,7 +300,7 @@ for (const [setting,lines] of [['on',5],['off',0]]) {
   scene.click('begin');
   assert.equal(said.length,0);
   scene.event('down',207);
-  scene.frames(1319);
+  holdFrames(scene,207,1319);
   assert.deepEqual(said.map(x=>x.text),W.storyLines.slice(0,lines).map(x=>x.slice(1,-1)));
   scene.frames(2);
   const before=sources.length;

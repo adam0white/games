@@ -1,3 +1,4 @@
+import {holdFrames,flatMoon} from './harness.mjs';
 import {threePips,gentler} from './harness.mjs';
 import assert from 'node:assert/strict';
 import {page,trace,through} from './harness.mjs';
@@ -27,9 +28,9 @@ for(const [offset,command,direction] of [[48,'Slide left',-1],[-48,'Slide right'
   for(const [,x] of tips) assert.equal(Math.sign(x-w*.54),direction);
 }
 p.event('move',88);
-p.frames(648);
+holdFrames(p,88,648);
 for (const [n,ticks] of [[1,5],[2,329],[3,329],[3,89],[3,89]]) {
-  p.frames(ticks);
+  holdFrames(p,88,ticks);
   const ops=trace(p.frame);
   threePips(ops);
   assert.equal(p.get('line').textContent,W.count[n-1]);
@@ -49,11 +50,11 @@ p.event('down',207);
 p.frames(30);
 p.event('up',207);
 p.frames(86);
-assert.ok(!p.get('card').hidden && parseInt(p.get('verdict').textContent)>0);
+assert.ok(!p.get('card').hidden && p.get('verdict').hidden);
 p.click('go');
 const second=moon.create({mode:'take',set:p.state().run.set,seed:12}).view().set;
 assert.ok(second.draught);
-p.event('down',207);p.frames(second.third+130);
+p.event('down',207);holdFrames(p,207,second.third+130);
 assert.ok(!p.get('card').hidden);
 assert.equal(p.get('kind').textContent,'You held on too long. Let go on the third knock.');
 assert.ok(!trace(p.frame).some(([op,label])=>op==='fillText' && label===W.knockLabel));
@@ -67,14 +68,16 @@ for(let i=1;i<third.first-1;i++){
   p.frame();
 }
 p.event('up',207); p.frames(160);
-assert.equal(parseInt(p.get('verdict').textContent),0);
+assert.ok(p.get('card').hidden);
+p.event('down',207);holdFrames(p,207,1800);p.event('up',207);p.frames(90);
+assert.equal(parseInt(p.get('verdict').textContent),17);
 assert.equal(p.state().run.company.lifetime,0);
 assert.ok(p.get('echo').hidden);
 gentler(p);
 assert.ok(!p.get('card').hidden);
 p.click('go');
 assert.equal(p.state().scene.pace,'gentler');
-console.log('PASS correction arrows, numbered pulses, sustained hold, reload, missed snap, abandoned tale and slower replay');
+console.log('PASS correction arrows, numbered pulses, sustained hold, reload, missed snap, recovered tale and slower replay');
 
 // The same hand movement can earn a retelling. Follow the price tag.
 // No scripted access to the wallet except for independent assertions.

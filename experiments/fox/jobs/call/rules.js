@@ -332,7 +332,7 @@ function run(options, copy = false) {
     played.push(...b.calls);
     const good = row.complete && row.worst <= (gentle ? 42 : 30) + g.safety && row.spread <= g.limit;
     row.good = good;
-    if (prod) {
+    if (prod || mode==='take') {
       const parts = tally([row], barWaste);
       // On a solo beat the whole crew is one hand.
       if (row.count === 1) parts.together = parts.entrances;

@@ -301,8 +301,8 @@ function run(config, copy = false) {
                 : 'sharp'
     );
     sound(!r.hit ? 'miss' : r.crossings ? 'echo' : 'note');
+    if (prod || mode==='take') section(g, r.hit, r.parts, r.overlap ? 'overlap' : 'miss');
     if (prod) {
-      section(g, r.hit, r.parts, r.overlap ? 'overlap' : 'miss');
       g.work = stake;
       g.bank = (g.i + 1) % 3 === 0;
     }

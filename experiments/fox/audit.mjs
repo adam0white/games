@@ -31,7 +31,7 @@ export async function collect(test) {
       if(button && !text){
         const slot={auto:'autoLabel',settings:'settingsWord',wicks:'prop0',cloth:'prop1',seats:'prop2',counter:'meter',unfold:'turn'}[id];
         const visible=get(slot)?.textContent||el.children.flatMap(a=>[a.textContent,...a.children.map(c=>c.textContent)]).join(' ').trim()||
-          (id==='settings'||el.dataset.stop?el.getAttribute('aria-label'):'');
+          (id==='settings'||id==='pauseTake'||el.dataset.stop?el.getAttribute('aria-label'):'');
         if(!visible && !el.dataset.caption)throw Error('Missing visible label on '+k);
         visit(k,visible||el.dataset.caption,true,el);
       }

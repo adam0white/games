@@ -94,6 +94,13 @@ export function handFor(save, w, h, event, player) {
       held=false;
       sim=job.create({mode:'learn', set:run.set, seed:run.company.seed, pace:run.pace, inherit:prior(run)});
     }
+    if(stage.dataset.wait){
+      if(held)event('up',w/2);
+      held=false;
+      if([5,6,7,8].includes(run.job)){
+        event('down',w/2);event('up',w/2);
+      }
+    }
     const move = (player ?? job.bots.careful)(sim);
     // Continue Call with a pointer when the bar changes.
     const input = run.job===5 && move.key==='start' && sim.view().bank
@@ -310,6 +317,7 @@ export async function play(w, h, verbose) {
       }
     }
     if(held && visible('card')){event('up',x);held=false;}
+    if(held && stage.dataset.wait){event('up',x);event('down',x);}
     if (held) {
       if (t >= liftAt) {
         event('up', x);
