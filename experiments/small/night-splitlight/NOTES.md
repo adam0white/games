@@ -28,7 +28,7 @@ Glass, cut and lamp are the same on every plate, so a saved plate number opens t
 
 **Settings** (`kit/settings.js`; on the pause card, in every run's start record). Plates: Wide (default) or Classic, the plates as they were. The owner said on 2026-12-07 that difficulty was fine (lab-0xcb), so the earlier plates stay one press away and the lab records will show who switches. Finish: Nocturne (default) or Oxide; `?look=oxide` still works for one visit.
 
-Verified: `bots.mjs` and its three mutations; `check.mjs` on Chromium Pixel 7 (WebKit is not installed on the build machine for this Playwright; not run), with a new section for the count, names, hint, skip, daily, last plate and the Plates setting; screenshots of the rings, the hint and the pause card looked at.
+Verified: `bots.mjs` and its three mutations; `check.mjs` on Chromium Pixel 7 and WebKit iPhone 13 (each with the Playwright on the build machine that matches its installed browser), with a new section for the count, names, hint, skip, daily, last plate and the Plates setting; screenshots of the rings, the hint and the pause card looked at.
 
 Not done, and not judged by a person: plate 8 itself is unchanged (two controls, 51 and 91 winning ticks; the tester's 5 minutes there is a search in two dimensions, which the hint and the skip now cover). The hub's progress line counts a skipped plate as reached. The hint shows one answer; plate 14 has two winning stretches. Whether 60 s and 120 s are the right waits, and whether the hint gives away too much or too little, needs people.
 

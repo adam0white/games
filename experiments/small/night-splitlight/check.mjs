@@ -396,7 +396,7 @@ async function playtest({ name, engine, device }) {
       const count = () => { window.splitlightCheckFrames++; requestAnimationFrame(count); };
       requestAnimationFrame(count);
     });
-    await context.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('night-splitlight:plate', '7'); localStorage.setItem('night-splitlight:hint', '1'); } });
+    await context.addInitScript(() => { if (location.protocol === 'http:' && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('night-splitlight:plate', '7'); localStorage.setItem('night-splitlight:hint', '1'); } });
     if (name === 'webkit') { await page.goto('about:blank'); await wakeDisplay(page); }
     await page.goto(url);
     await readyToPaint(page, name);
