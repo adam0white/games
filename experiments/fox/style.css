@@ -2484,6 +2484,10 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 /* One dedicated grid track between the wallet and the theatre. No
    absolute offset from the top of the canvas, even with three rows. */
 #theatre[data-frame=home]{grid-template-rows:auto 44px minmax(0,1fr) var(--ft)}
+/* Parts and School need the notice row only while a notice is visible. */
+#theatre[data-frame=home]:is([data-house=parts],[data-house=school]){
+  grid-template-rows:auto auto minmax(0,1fr) var(--ft)
+}
 #theatre[data-frame=home] #house{grid-row:3}
 #theatre[data-frame=home] #travel{grid-row:4}
 main#theatre[data-frame=home] :is(#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish){
@@ -2718,9 +2722,11 @@ main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizi
 #drawer .row,#house .panel .row{padding:6px 0;min-height:58px}
 #drawer .row>div>small,#house .panel .row>div>small{min-height:2.5em}
 #house #pupils .row>div>small,#drawer #pupils .row>div>small{min-height:3.75em}
+#pupils small.loss{color:var(--gold)}
 :is(#wares,#pupils,#tricks) .row>div>small{text-align:right}
 #house #openingCost{min-height:2.5em}
 #house #sparks{min-height:calc(3.75em + 7px)}
+#house[data-page=parts] #sparks{min-height:calc(2.5em + 7px)}
 @media(max-width:379px){
   #house #propNotes{gap:3px;padding-inline:2px}
   #wallet>span:not(:first-child) .symbol::before{display:none}

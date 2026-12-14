@@ -278,6 +278,8 @@ try{
             flags.push('opening cost overlaps sparks');
         }
         const notices=[...document.querySelectorAll('#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish')].filter(seen);
+        if(!notices.length && ['parts','school'].includes($('#house').dataset.page) &&
+          box($('#house'))[1]-$('#wallet').getBoundingClientRect().bottom>11)flags.push('empty notice row');
         if(notices.length>1)flags.push('stacked notices');
         for(const el of notices){
           const r=el.getBoundingClientRect();
@@ -429,10 +431,11 @@ try{
   await capture('414x774-manual');
   for(const [width,height] of [[414,774],[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
     await page.setViewportSize({width,height});
+    const prefixFor=id=>width+'x'+height+'-'+id+'-';
     const rows=width===414||width===320?Object.entries(saves):[['night-unlocked',saves['night-unlocked']]];
     const visited=new Set(),rungs=new Set();
     for(const [keyName,{save,storage}] of rows){
-      const prefix=width+'x'+height+'-'+keyName+'-';
+      const prefix=prefixFor(keyName);
       await open(storage??{[key]:JSON.stringify({...save,at:Date.now()})});
       if(!await visible('#house')){
         if(keyName!=='supplied')throw Error(prefix+'did not restore');
@@ -513,7 +516,11 @@ try{
     if(!rungs.has('encore')||!rungs.has('tour'))throw Error('Incomplete Curtain at '+width);
     if(visited.size!==4)throw Error('Incomplete screen matrix at '+width);
     if(width===320)for(const id of ['bow-ready','first-helper']){
-      if(!statSync(join(out,'320-'+id+'-stage.png'),{throwIfNoEntry:false})?.size)throw Error('Missing Stage for '+id);
+      const name=prefixFor(id)+'stage';
+      if(report.some(row=>row.name===name) && statSync(join(out,name+'.png'),{throwIfNoEntry:false})?.size)continue;
+      const flags=['Missing Stage for '+id];
+      report.push({name,buttons:[],flags});
+      console.log('FAIL',name,...flags);
     }
   }
   for(const [width,height] of [[320,568],[1222,883]]){

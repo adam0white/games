@@ -1,4 +1,87 @@
-# The Fox Ate the Moon · 0.36.0
+# The Fox Ate the Moon · 0.36.1
+
+## Screen polish · 2026-12-14
+
+The coordinator reported seven issues on 0.36.0 at 414×774, including a supplied-save screenshot run. Adam judges the feel. The coordinator owns browser and device checks, the catalogue, Git, CI and release. GPT-6 made the edits. Two GPT-6 readers checked numbers and screenshot handling independently. This round changes display and checks only. It keeps the simulation, pace, settings, storage keys and save format.
+
+### Decisions
+
+- Use one number formatter in `text.js`. Show two decimal places on multipliers. Round rates to three significant figures with at most three fractional digits. Drop trailing zeroes on rates. A rate of +0.508 already meets both limits. Round before choosing a suffix. Keep exact grouped integers on paid-show receipts. Preserve the watchman's compact display from 10,000 onward and use grouped integers below that. Keep beat timing precise. Use exponential notation for values that would otherwise overflow the suffix range, disappear at three decimals or exceed four significant digits on a multiplier.
+- Compare the formatted labels. Hide equal pairs or say “no change yet”. For a loss on an eligible prop, subtract the original rates before rounding and show the negative amount in the existing warning gold. Keep the existing rule that blocks an unprofitable addition. Do not use rounded rates to enable actions.
+- Count bought and lasting levels. With neither, show only the purchase instruction under the assignment count and disable both buttons. A reset can leave all helpers assigned to a cleared prop. They stay assigned. Buying a level restores the removal button. The test covers 12 such helpers.
+- Collapse the empty notice row on Parts and School. Keep occupied notices and the Stage grid. The browser check allows the two existing grid gaps and one pixel of rounding.
+- On Parts, use the current record gain or, before the first record, the remaining whole sparks. Show one permanent multiplier, one cost sentence, one meter and one button. Disable Open until funded. The meter still tracks sparks toward the next threshold. At 751 sparks with no Screen bonus the quote is +6 and ×1.06. The same record count can pay ×1.07 with a Screen bonus. Use the live quote. Keep the detailed breakdown in Book.
+- Round time estimates up. Switch to minutes at 120 seconds. Show 120 min at exactly two hours and “over 2 hours” above it. Keep “no income yet” for an unavailable forecast. These limits apply to estimates. They do not change elapsed-time receipts.
+- Use the same width and height prefix for capture and lookup. The old check looked for `320-bow-ready-stage.png` after writing `320x568-bow-ready-stage.png`. Require a current report entry and a nonempty file for both Bow and first helper. Append a FAIL row, continue the audit and exit nonzero if either is missing. A leftover file cannot pass on its own.
+- Accept a 0.36.0 save as the same format before old migrations. Leave all header directives byte-identical. Only the first comment now says `/fox/`. The policy hash is pinned in `version-check.mjs`.
+
+### Files
+
+| File | Change |
+| --- | --- |
+| `text.js` | Number, comparison, time and Opening night labels. |
+| `frame.js` | School state and loss, formatted quotes, unrounded record ratio. |
+| `main.js` | Opening night state, receipts, income, lift timing and 0.36.0 replay compatibility. |
+| `progress.js` | Shared formatting for totals and copy multipliers. |
+| `jobs/moon/marks.js` | Shared timing on the review strip. |
+| `thread.js` | Format numeric values even without a named link type. |
+| `sim.js` | Build identifier and same-format restore. |
+| `style.css` | Notice track, warning colour and meter spacing. |
+| `shots.mjs` | Match filenames, report failures and measure the empty gap. |
+| `_headers` | Correct the comment. |
+| `navigation-check.mjs` | Scan raw DOM, canvas, spoken and generated labels across the screen fixtures. |
+| `owner35-check.mjs` | Cover saves, both record states, losses, locked props and rebuilding. |
+| `glossary-check.mjs` | Pin rates and collapsed comparisons. |
+| `performance-check.mjs` | Test the time boundaries and prices. |
+| `comfort-check.mjs` | Require a positive seconds or minutes estimate or the two-hour cap on unaffordable props. |
+| `fixes-check.mjs` | Pin the Light instruction. |
+| `verdict-check.mjs` | Check the Opening row, meter, receipt and action. |
+| `thread-check.mjs` | Check two decimal places on the carried multiplier. |
+| `schedule.mjs` | Check distinct pay previews or “no change yet” on visible and spoken controls. |
+| `labels.json` | Refresh reachable label templates without changing the audit limits. |
+| `bots.mjs` | Name the current build in the pace comparison. |
+| `check.mjs`, `career-check.mjs`, `cold-check.mjs`, `host-check.mjs`, `light-check.mjs`, `newcomer.mjs` | Update the expected version on saves, screens and the 45-minute report. |
+| `NOTES.md` | Decisions, evidence and coordinator commands. |
+
+### Verification
+
+The new fixture check failed against the old display on ×1.01143. It rejects five deliberate errors including +0.0001, 123.45 and equal rounded rate and percentage pairs. The Node host covers the 13 review saves, first helper, a legacy save, title, live play, tabs, menus and settings. The 751-spark test checks the meter against 751/762 and the button against +6. The School test constructs a real income loss.
+
+`bots.mjs` exited 0, including both simulated 120-minute walks. The 65-point run matched all 13 entries in the 0.36.0 pace table below. Bow, Tour, School and Opening night still took 7.5, 13.5, 20 and 22 active minutes. The full bot run started before the final watchman correction. Both watchman checks and `bots.mjs --hands` passed again after it.
+
+| Wins in nine parts × four modes | Careful | Still | Repeat | Primary every second |
+| --- | ---: | ---: | ---: | ---: |
+| Expected | 36 | 0 | 0 | 0 |
+| Observed | 36 | 0 | 0 | 0 |
+
+Node 26.12.0 checked 121 modules, 423 price contexts, 2,495 distinct fixture strings and 79,371 audit frames. The last full `check.mjs` invocation stopped in `comfort-check.mjs` on an obsolete minutes-and-seconds assertion for “affordable in 3 min”. I corrected all three such expectations. Comfort, frame, play lengths, verdict and guided training then passed separately. Both final disclosure walks passed in the bot run. Rerun the aggregate command for a single exit status.
+
+Node ran the screenshot filename and audit branch with simulated file metadata. Both valid files passed. A missing Bow file, an empty first-helper file and two stale files produced the expected FAIL rows without throwing. That establishes the branch behavior only. The supplied save, actual PNGs, pixel positions, colour, wrapping and touch behavior still need the coordinator's browser run. No human played this round here.
+
+### Coordinator commands for 0.36.1
+
+Run from the games root with the pinned Node. The first command includes `pace.mjs --check`. The coordinator runs lane and phone checks.
+
+```sh
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In a second terminal from the games root, set `SAVE` to the same JSON file used for the 0.36.0 review. Use fresh output directories.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox361-chromium "$SAVE"
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox361-firefox "$SAVE"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox361-perf --perf
+```
+
+Check `audit.json`, `320x568-bow-ready-stage.png` and `320x568-first-helper-stage.png`. Compare Stage with the earlier run. Inspect the 414×774 Parts and School views with and without a notice. Stop the server and clean up the test captures after inspection. Playtest prompt for Adam — Can you tell what Open will pay and spend before pressing it?
+
+## 0.36.0
 
 ## Auto and early resets · 2026-12-14
 

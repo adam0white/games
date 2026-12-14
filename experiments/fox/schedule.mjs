@@ -73,13 +73,15 @@ export function schedule(){
         load.words-=equation;load.elements--;
         if(!get('stock').hidden){
           const effect=text('propEffect');
-          assert.match(effect,/^(Light|Screen|Seats) · a show pays .+ → /);
+          assert.match(effect,/^(Light|Screen|Seats) · (?:a show pays .+ → .+|no change yet)$/);
           assert.ok(count(effect)<=7);
           load.words-=count(effect);load.elements--;
           for(const [i,id] of ['wicks','cloth','seats'].entries()){
             if(get(id).hidden)continue;
             assert.ok(get('effect'+i).hidden);
-            assert.match(get(id).getAttribute('aria-label'),/a show pays .+ → /);
+            const preview=get('effect'+i).textContent;
+            assert.match(preview,/^(?:a show pays .+ → .+|no change yet)$/);
+            assert.ok(get(id).getAttribute('aria-label').includes(preview));
           }
         }
         const helper=text('liveHelper');

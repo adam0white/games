@@ -90,12 +90,17 @@ for(const share of [.25,.5,.75]){
   raw.run.company.echoes=model.shop.wicks.price*share;
   const q=await load(raw),v=view(q.state().run.company);
   const seconds=Math.ceil((v.shop.wicks.price-v.echoes)/v.perSecond);
-  const suffix=q.get('wickPrice').textContent.match(/^affordable in (\d+):(\d{2})$/);
-  assert.ok(suffix && Math.abs(60*Number(suffix[1])+Number(suffix[2])-seconds)<=1);
+  const expected=seconds>7200?'over 2 hours':seconds<120?seconds+' s':Math.ceil(seconds/60)+' min';
+  assert.equal(q.get('wickPrice').textContent,'affordable in '+expected);
   assert.equal(q.get('wicks').style['--progress'],share*100+'%');
   assert.match(q.get('prop0').textContent,/Light 10/);
 }
-assert.equal(W.waitFor(42),'in 0:42');
+for(const [time,unit] of [[42,'42 s'],[119,'119 s'],[120,'2 min'],[121,'3 min'],[3600,'60 min'],
+  [7200,'120 min'],[7200.01,'over 2 hours'],[68200*3600,'over 2 hours']]){
+  assert.equal(W.waitFor(time),'in '+unit);
+  assert.equal(W.frame.forecast(time),(time>7200?'':'about ')+unit);
+}
+assert.equal(W.frame.forecast(null),'no income yet');
 const frame={left:10,right:310,top:40,bottom:560};
 const foot={name:'cardFoot',box:{...frame,top:512}};
 assert.deepEqual(boxFaults(frame,[foot]),[]);

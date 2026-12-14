@@ -184,6 +184,7 @@
       "Last bite",
       "Follow the ring. Arrive still.",
       "Lift to stop and keep your echoes",
+      "One more ring: +#K echoes, risk losing some",
       "One more ring: +# echoes, risk losing some",
       "Slide to swing. Lift on beat three.",
       "Lift once to peck. Hold again.",
@@ -407,6 +408,7 @@
       "Lift now. Press again to steer.",
       "Follow the ring. Arrive still.",
       "Lift to stop and keep your echoes",
+      "One more ring: +#K echoes, risk losing some",
       "One more ring: +# echoes, risk losing some",
       "Hold the bar. Slide it to the diamond.",
       "Keep pressing. Slide down gently as it falls.",
@@ -734,6 +736,7 @@
       "# echoes # listeners"
     ],
     "helperPay": [
+      "Helpers earned #K echoes.",
       "Helpers earned # echoes."
     ],
     "practiceLine": [
@@ -1888,8 +1891,12 @@
     ],
     "wicks@": [
       "Light # a show pays # → # # echoes",
-      "Light # a show pays # → # # echoes affordable in #:#",
-      "Light # a show pays #K → #K # echoes affordable in #:#",
+      "Light # a show pays # → # # echoes affordable in # s",
+      "Light # a show pays # → # # echoes affordable in # min",
+      "Light # a show pays #K → #K # echoes affordable in # s",
+      "Light # a show pays #K → #K # echoes affordable in # min",
+      "Light # a show pays #K → #K #K echoes",
+      "Light # no change yet #K echoes",
       "Light # a show pays #K → #K # echoes"
     ],
     "effect0": [
@@ -1898,9 +1905,14 @@
     ],
     "cloth@": [
       "Screen # a show pays # → # # echoes",
-      "Screen # a show pays # → # # echoes affordable in #:#",
+      "Screen # a show pays # → # # echoes affordable in # s",
+      "Screen # a show pays # → # # echoes affordable in # min",
       "Screen # a show pays # → #K # echoes",
-      "Screen # a show pays #K → #K # echoes affordable in #:#",
+      "Screen # a show pays #K → #K # echoes affordable in # s",
+      "Screen # a show pays #K → #K # echoes affordable in # min",
+      "Screen # a show pays #K → #K #K echoes",
+      "Screen # no change yet # echoes",
+      "Screen # no change yet #K echoes",
       "Screen # a show pays #K → #K # echoes"
     ],
     "effect1": [
@@ -1910,9 +1922,12 @@
     ],
     "seats@": [
       "Seats # a show pays # → # # echoes",
-      "Seats # a show pays # → # # echoes affordable in #:#",
+      "Seats # a show pays # → # # echoes affordable in # s",
+      "Seats # a show pays # → # # echoes affordable in # min",
       "Seats # a show pays # → #K # echoes",
-      "Seats # a show pays #K → #K # echoes affordable in #:#",
+      "Seats # a show pays #K → #K # echoes affordable in # s",
+      "Seats # a show pays #K → #K # echoes affordable in # min",
+      "Seats # a show pays #K → #K #K echoes",
       "Seats # a show pays #K → #K # echoes"
     ],
     "effect2": [
@@ -1946,13 +1961,16 @@
       "SHOW · Learn the moves first"
     ],
     "seatPrice": [
-      "affordable in #:#"
+      "affordable in # s",
+      "affordable in # min"
     ],
     "wickPrice": [
-      "affordable in #:#"
+      "affordable in # s",
+      "affordable in # min"
     ],
     "clothPrice": [
-      "affordable in #:#"
+      "affordable in # s",
+      "affordable in # min"
     ],
     "b": [
       "#K"
@@ -2181,7 +2199,7 @@
   "first tour with continuous Auto": {
     "ruling": [
       "Worth it now · Next +# applause at #K echoes, about # min",
-      "Worth it now · Next +# bookings at #K echoes, about # h"
+      "Worth it now · Next +# bookings at #K echoes, about # min"
     ],
     "small": [
       "Auto buys one level every # s · # stars"

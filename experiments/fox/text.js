@@ -12,7 +12,7 @@ const crew = ['Moon', 'Bird', 'Fox', 'Drum'];
 const how = ['up', 'left', 'right', 'down'];
 const ms = (n) => Math.round((Math.abs(n) * 1000) / 60) + ' ms';
 const signed = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + ms(n);
-const seconds = (n) => (n / 60).toFixed(2) + ' s';
+const seconds = (n) => number(n / 60,'seconds') + ' s';
 
 const call = {
   title: 'The Fox Ate the Moon · The Call',
@@ -84,7 +84,7 @@ const call = {
   start: 'Tap to start',
   resume: 'Tap to resume',
   trick: 'One beat · Bring all four in together',
-  bankOrPlay: (stake) => 'Keep '+stake.toFixed(1)+' points or risk them on the next call',
+  bankOrPlay: (stake) => 'Keep '+number(stake,'points')+' points or risk them on the next call',
   helper: 'Your helper repeats your calls',
   now: (k) => 'Flick ' + how[k] + ' for ' + crew[k],
   long: (k) => 'Flick farther ' + how[k] + ' to catch up',
@@ -186,12 +186,12 @@ const street = {
   knock: 'Someone knocked back',
   count: (i, n) => i + ' / ' + n,
   ahead: (s) => 'Next · ' + s,
-  stake: (v) => 'At risk ' + v.toFixed(1),
-  paid: (v) => 'Banked ' + v.toFixed(1),
-  pay: (v) => '×' + v.toFixed(1),
+  stake: (v) => 'At risk ' + number(v,'points'),
+  paid: (v) => 'Banked ' + number(v,'points'),
+  pay: (v) => '×' + factor(v),
   value: (k, x) =>
     k === 'swing'
-      ? '×' + x.toFixed(2)
+      ? '×' + factor(x)
       : k === 'wobble'
         ? Math.round(x * 100) + '%'
         : (x > 0 ? '+' : '') + Math.round((x * 1000) / 60) + ' ms',
@@ -319,14 +319,14 @@ const answer = {
   best: (n) => 'Best ' + n,
   points: (n) => n + ' / 100',
   band: (n) => n + ' / 3 stars',
-  voices: (n) => n.toLocaleString('en-US') + ' voices',
-  pot: (n) => 'At risk ' + n.toFixed(1),
-  paid: (n) => 'Banked ' + n.toFixed(1),
+  voices: (n) => number(n,'exact') + ' voices',
+  pot: (n) => 'At risk ' + number(n,'points'),
+  paid: (n) => 'Banked ' + number(n,'points'),
   error: (ticks) => {
     const ms = Math.round((Math.abs(ticks) * 1000) / 60);
     return ms === 0
       ? 'On time'
-      : (ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : ms + ' ms') + (ticks > 0 ? ' late' : ' early');
+      : (ms >= 1000 ? number(ms / 1000,'gap') + ' s' : ms + ' ms') + (ticks > 0 ? ' late' : ' early');
   },
 };
 
@@ -388,7 +388,7 @@ const towns = {
   learned: 'Ready for the show',
   broken: 'Chain broken',
   stars: starAmount,
-  earned: (n) => 'Banked ' + n.toFixed(1),
+  earned: (n) => 'Banked ' + number(n,'points'),
   best: (n) => 'Best ' + n,
   outOf: (n) => n + ' / 100',
   count: (n, d) => n + ' / ' + d,
@@ -416,8 +416,8 @@ const towns = {
   live: (name) => 'Live · ' + name,
   found: (n) => 'Story pieces  ' + n + ' / 9',
   lesson: (n) => 'Practice  ' + n + ' / 2',
-  chain: (v) => 'Chain  ×' + v.toFixed(2),
-  stake: (n) => n.toFixed(1) + ' points',
+  chain: (v) => 'Chain  ×' + factor(v),
+  stake: (n) => number(n,'points') + ' points',
   next: (n) => 'Match ' + n + ' of 3',
   step: (n, d) => 'Switch ' + n + ' / ' + d,
   near: 'Loop  ×1.06',
@@ -556,8 +556,8 @@ const night = {
     split: 'Split the circle for less drift and a smaller reward.',
   },
   best: (n) => 'Best ' + n,
-  paid: (n) => 'Banked ' + n.toFixed(1),
-  lost: (n) => 'Lost ' + n.toFixed(1),
+  paid: (n) => 'Banked ' + number(n,'points'),
+  lost: (n) => 'Lost ' + number(n,'points'),
   stars: (n) => n + (n === 1 ? ' star' : ' stars'),
   evidence: (r) => [
     r.close + ' of ' + r.total + ' moves close',
@@ -569,7 +569,7 @@ const night = {
   link: 'The chick answers your last lift',
   number: (n) => String(n),
   lights: (n, total) => n + ' / ' + total + ' lights',
-  show: (n, total, work) => 'Turn ' + n + ' / ' + total + '   ·   At risk ' + work.toFixed(1),
+  show: (n, total, work) => 'Turn ' + n + ' / ' + total + '   ·   At risk ' + number(work,'points'),
   turn: 'Bank now or choose the next turn',
   correct: 'Tap a group to reset it. At 100% the fox breaks.',
   split: 'Split into two rings',
@@ -604,36 +604,40 @@ const night = {
 };
 
 const percent = x => Math.round(100 * x) + '%';
-const signedTime = x => (x / 60).toFixed(3) + ' s';
+const signedTime = x => number(x / 60,'beat') + ' s';
 
 // The kit supplies its own recording notice and privacy controls.
 const ordinal = n => ['','first','second','third','fourth','fifth','sixth','seventh','eighth'][n] ?? String(n);
-const about=n=>n==null?'over an hour':n<60?'about '+Math.ceil(n)+' s':
-  n<3600?'about '+Math.ceil(n/60)+' min':'about '+Math.round(n/3600)+(Math.round(n/3600)===1?' hour':' hours');
+const estimateTime=(n,prefix='about ')=>
+  n==null || n>7200?'over 2 hours':prefix+(n<120?Math.ceil(n)+' s':Math.ceil(n/60)+' min');
+const about=n=>estimateTime(n);
 const recovery=(p,w)=>w!==undefined && about(p)===about(w)?'by playing or waiting '+about(p):
   'by playing '+about(p)+(w===undefined?'':' · by waiting '+about(w));
 const sampleLabel=work=>work.usual!=null?'at your usual '+work.usual:
   'a live show';
-const compactFormat=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1});
-const simpleFormat=new Intl.NumberFormat('en',{maximumFractionDigits:1});
-const number=n=>n>=1e15?n.toExponential(1).replace('+',''):n>=10000?compactFormat.format(n):simpleFormat.format(n);
+const units=['','K','M','B','T','Q'];
+const integer=new Intl.NumberFormat('en',{maximumFractionDigits:0});
+// Round before choosing a suffix so 999.9 becomes 1K. Keep exact receipts
+// separate from estimates, and never increase precision to force a comparison.
+function number(n,kind){
+  if(!Number.isFinite(n))return '—';
+  if(kind==='exact')return integer.format(Math.floor(n));
+  if(kind==='factor')return Math.abs(n)<99.995?n.toFixed(2):n.toExponential(2).replace('+','');
+  if(kind==='beat' && Math.abs(n)<9.9995)return n.toFixed(3);
+  if((kind==='seconds' || kind==='gap' && Math.abs(n)<.05) && Math.abs(n)<99.995)return n.toFixed(2);
+  if((kind==='points' || kind==='gap') && Math.abs(n)<999.95)return n.toFixed(1);
+  if(!n)return '0';
+  const rounded=Number(n.toPrecision(3));
+  const i=Math.max(0,Math.floor(Math.log10(Math.abs(rounded))/3));
+  if(i>=units.length || Math.abs(rounded)<.0005)return n.toExponential(2).replace('+','');
+  return Number((rounded/1000**i).toFixed(3))+units[i];
+}
+const factor=n=>number(n,'factor');
 const whole=n=>number(Math.round(n));
-const numberReach=n=>String(Number(n.toFixed(2)));
-const tenth=new Intl.NumberFormat('en',{minimumFractionDigits:1,maximumFractionDigits:1});
-// Keep at least two significant digits in an abbreviated rate without
-// reintroducing a decimal point. For example, 1,420K instead of 1M.
-const rateNumber=n=>{
-  if(n<10)return tenth.format(n);
-  if(n>=1e16)return n.toExponential(0).replace('+','');
-  for(const [unit,suffix] of [[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']])
-    if(n>=10*unit)return simpleFormat.format(Math.round(n/unit))+suffix;
-  return simpleFormat.format(Math.round(n));
-};
-// Do not round a real trickle to zero.
-const rare=n=>n>0 && n<.05;
-const interval=n=>'1 every '+number(1/n)+' s';
-const rateLabel=n=>rare(n)?interval(n):rateNumber(n)+' a second';
-const echoRate=n=>rare(n)?'Echoes · '+rateLabel(n):rateNumber(n)+(rateNumber(n)==='1.0'?' echo':' echoes')+' a second';
+const rateLabel=n=>number(n)+' a second';
+const echoRate=n=>number(n)+(number(n)==='1'?' echo':' echoes')+' a second';
+const unchanged='no change yet';
+const pair=(a,b)=>a===b?unchanged:a+' → '+b;
 const held='You held on too long. Let go on the third knock.';
 const favorite=({side,n})=>'Helper Nell’s '+(side==='left'?'left':'right')+' swing · '+ordinal(n)+' gust';
 const grip='Hold the hand below the moon.';
@@ -715,15 +719,20 @@ export const words = {
       'rewards each minute fall to '+Math.round(rule.value*100)+'% of their peak.':
       rule?.when==='gain'?'it adds at least +'+rule.value+' '+words.frame.units[key]+'.':
       'NEXT recommends it. Earn at least 15% more after a quicker rebuild. Cancel within 3 s.'),
-    possible:(name,a,b)=>'Possible. '+name+' first pays more: '+a+' against '+b+' a second.',
-    waitGain:(n,u,a,b)=>'Wait: +'+n+' '+u+' now ('+a+' against '+b+' a second).',
+    possible:(name,a,b)=>'Possible. '+name+' first'+(a===b?'.':' pays more: '+a+' against '+b+' a second.'),
+    waitGain:(n,u,a,b)=>'Wait: +'+n+' '+u+' now'+(a===b?'.':' ('+a+' against '+b+' a second).'),
     nextGain:(n,u,e,t)=>'Next +'+n+' '+u+' at '+e+' echoes, '+t,
-    noTime:'no income yet',seconds:n=>'about '+n+' s',minutes:n=>'about '+n+' min',hours:n=>'about '+n+' h',
+    forecast:n=>n==null?'no income yet':about(n),
     source:(name,n,score)=>name+' sparks · ~'+n+' a show at '+score+'/100',
     nextRecord:(a,b)=>a+' sparks · next at '+b,
-    recordGain:(n,r)=>'+'+n+(n===1?' record':' records')+' · all parts ×'+r+' for good',
+    recordGain:(n,r)=>'+'+n+(n===1?' record':' records')+' · all parts ×'+factor(r)+' for good',
+    openingState:(gain,left)=>'Opening night · '+(gain?'+'+gain+(gain===1?' record':' records')+' ready':
+      left+(left===1?' spark':' sparks')+' to the next record'),
+    openingTerms:r=>'Every part pays ×'+factor(r)+' for good · costs this part’s echoes and sparks',
     openCost:(e,p)=>'Spend this part’s '+e+' echoes and '+p+' sparks. Props stay.',
-    plusRate:(a,b)=>'+1: '+a+' → '+b+' a second',
+    plusRate:(a,b)=>'+1: '+(a===b?unchanged:pair(a,b)+' a second'),
+    loss:n=>'+1: −'+number(n)+' a second',
+    venueRate:(a,b)=>pair(words.frame.bonus(number(a)),words.frame.bonus(number(b))),
     replay:'Replay',discard:'Show not started',
     bowRecord:'First Bow · +2 stars', autoNext:'Buy Auto for props in Stars',
     cleared:name=>'a '+name+' will clear these', instead:name=>name+' first',
@@ -732,7 +741,7 @@ export const words = {
     settledHelp:n=>'Settled: '+n+' has caught up with you. Nothing to do here.',
     schoolLock:n=>n?'Open School in Curtain · '+n+' more echoes':'Open School in Curtain',
     beforeReset:{encore:'Applause',tour:'Bookings',school:'Helpers',open:'Records'},
-    resetLine:(k,a,b,m)=>words.frame.beforeReset[k]+' '+a+' → '+b+'. '+({
+    resetLine:(k,a,b,m)=>words.frame.beforeReset[k]+' '+pair(a,b)+'. '+({
       encore:'Tellings ×'+m+' after rebuilding. Props start again.',
       tour:'Bookings pay ×'+m+'. Rebuild props and applause.',
       school:'This part earns ×'+m+' sparks. Props start again.',
@@ -761,12 +770,11 @@ export const words = {
     opening:'Opening night', spark:(a,b)=>a+' sparks · needs '+b, needSparks:n=>'needs '+n+' more',
     publish:n=>'Open for +'+n, openingCost:'Leave echoes and sparks. Keep props.',
     alone:(n,r)=>n+(n===1?' spare helper practises':' spare helpers practise')+' alone · +'+r+' a second',
-    placed:'All helpers placed', needProp:k=>'Helpers can staff '+k+' once you buy one level on Stage.',moveFirst:'Move a helper first',
-    betterAlone:'Earns more alone', delta:r=>(r.startsWith('-')?'':'+')+r+' a second',
+    placed:'All helpers placed', needProp:k=>'Buy one '+k+' level on Stage first',moveFirst:'Move a helper first',
     budget:(a,b)=>a+' on parts · '+b+' in class', place:(n,k)=>n+' on '+k,
     spare:n=>n+' not placed',move:'Move', remove:'−1',add:'+1', watchName:'Night watchman',
     away:(n,last)=>'Keeps telling while you are away for up to '+n+' min.'+(last?' '+last:''),
-    speed:(a,b)=>'Sparks ×'+a+' → ×'+b, change:(a,b)=>'+'+a+' → +'+b+' a second',
+    speed:(a,b)=>'Sparks '+pair('×'+factor(a),'×'+factor(b)),
     manager:'Stage manager', rules:{
       mix:['Helpers mix tellings','Use the best move from each telling.'],
       bowFirst:['Repeat Bow first','When several repeats are due, start with Bow.']
@@ -783,7 +791,7 @@ export const words = {
     wait:t=>'Wait about '+t+' min', notYet:'Not yet', ready:'Ready', worth:'Worth it now', requires:t=>'needs '+t,
     threshold:(n,unit)=>n+' '+unit, gates:{tour:'1 applause',school:'1 booking'}, rebuild:'finish rebuilding',
     hold:n=>'Hold to '+n+' · 0.6 s', holdShort:'Hold', holdHint:'Hold for 0.6 s until the ring fills. Lift early to cancel.',
-    venue:{loft:'Shorter moves · usual pay',square:'Stronger wind · ×1.2 pay while booked'},
+    venue:{loft:'Shorter moves · usual pay',square:'Stronger wind · ×1.20 pay while booked'},
     repeat:'Repeat when it peaks', custom:'Repeat at your saved threshold', select:'Choose a venue',
     tricks:'Tricks', trick:n=>n+' trick', trickNote:'Bronze 60 · Silver 75 · Gold 90. Each pays 1 / 2 / 3 stars once. First try +1.', unnamed:'try it',
     play:'Play', starsBuy:'Stars buy', cost:n=>n+(n===1?' star':' stars'), medal:n=>n?' '+'★'.repeat(n):' ☆', bought:'bought', buy:'Buy', propBuyer:'Auto for props',
@@ -803,7 +811,7 @@ export const words = {
     scoreMarks:' · scores', firstRecord:'Finish a telling to set a record.', notice:'Close', close:'×', dot:' · ', more:' ›',
     levels:k=>'Buy '+k, propLevel:(k,n)=>k+' '+n, bonus:t=>'+'+t+' a second',
     againTrick:'Back to Stars', opened:n=>n+' is ready', max:'Full', price:n=>n+' echoes',
-    formatter:['','K','M','B','T','Q'], partsDue:'Finish the lesson first', high:'Try a new show'
+    formatter:units, partsDue:'Finish the lesson first', high:'Try a new show'
   },
   stopName:{tour:'Tour',school:'School',open:'Open'},
   stopLock:{tour:'Finish Bird',school:'Finish Bite',open:'Earn Sparks'},
@@ -811,9 +819,9 @@ export const words = {
   shortPupils:n=>n+' helpers',finishPart:n=>'Finish '+n,
   pauseTake:'Pause',backTitleShort:'Title',ringTrace:'Ring drift', handTrace:'Your movement',
   bestRun:n=>'Best '+n,
-  tileEffect:(a,b)=>'a show pays '+a+' → '+b,
+  tileEffect:(a,b)=>a===b?unchanged:'a show pays '+pair(a,b),
   undoBuy:name=>'Undo · '+name, undone:name=>name+' returned',
-  waitFor:n=>'in '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'),
+  waitFor:n=>'in '+estimateTime(n,''),
   navWords:['Back','Next'],chooseProp:'Buy with one tap. Undo within 5 seconds.',
   leftCount:(n,job,prod)=>n+(prod&&job===1?' rings':prod?' sections':job===1?' knocks':job===8?' towns':' moves')+' left', showEarned:n=>'+'+n+' echoes',
   skipScene:'Skip scene', continueScene:'Continue', replayScene:'Replay scene',
@@ -862,20 +870,20 @@ export const words = {
   sparkGain:n=>'+'+n+' Sparks for this part',
   recordGain:n=>'This opening adds '+n+'% to every telling.',
   recordPay:n=>'Records add '+n+'% to every telling.',
-  priceLine:(name,a,b)=>name+' price · '+a+' echoes → '+b+' echoes',
+  priceLine:(name,a,b)=>name+' price · '+pair(a+' echoes',b+' echoes'),
   priceReason:'The hall and prop level set the price.',
   holdPrices:'Keep prop levels and prices.',
   newPrices:'Rebuild at new prices.',
   lockedOrder:(count,id)=>'Repeat switch after '+(id==='school'?'3 classes':'3 openings here')+' by hand · '+count+' of 3',
   switchHelp:'Keep this switch. Set it to repeat automatically.',
   repeatNow:(name,free)=>'Repeat '+name+' automatically'+(free?' · 0 stars':''),
-  progressTime:s=>s==null?'Old rate in over 60 min':!s?'Your rate rises immediately':'Old rate in about '+(s<60?s+' s':Math.ceil(s/60)+' min'),
+  progressTime:s=>s===0?'Your rate rises immediately':'Old rate in '+about(s),
   tellNow:(name,part,n,level)=>name+' tells '+part+' · +'+rateLabel(n)+' · '+level+'% learned',
   does:part=>'Tells '+part+' while you play elsewhere.',
   helperExample:n=>'Your example · '+n+' of 100',
   teachShort:'Try a five-second stretch',
   posts:(name,from,to)=>name+' · Sparks '+from+'% → '+to+'%',
-  changedRate:(a,b)=>'Echoes · '+a+' → '+b,
+  changedRate:(a,b)=>'Echoes · '+pair(a,b),
   audienceGain:'Each listener adds another share of pay!',
   stepHelp:'Higher grade, higher pay!',
   catchHelp:'Regaining pre-bow pay!',
@@ -932,26 +940,22 @@ export const words = {
   lampBridge:x=>x?'Aim the first street lamp as you did here.':'',
   bridge:(part,x)=>[
     '', '',x?'Steady the Moon to soften Bird’s wind.':'',
-    x.toFixed(2)==='1.00'?'':'Match the Bite to Bird’s swing.',
+    factor(x)==='1.00'?'':'Match the Bite to Bird’s swing.',
     x?'Follow the catch with the Lamp.':'',
     x?'Call ahead of the fox’s bite.':'',
     x?'Use your Call to lift the lights.':'',
     x?'Listen for the pause at the crossing.':'',
-    x.toFixed(2)==='1.00'?'':'Match the pace you set in Answer.',
+    factor(x)==='1.00'?'':'Match the pace you set in Answer.',
     x?'Start Night where your last fox left off.':''
   ][part],
-  whole, exact:n=>simpleFormat.format(Math.floor(n)),
+  whole, formatFactor:factor, exact:n=>number(n,'exact'),
   backTitle:'Back to the title', unassigned:'Unassigned',
   nellBest:n=>'Helper Nell copies telling '+n+'.', nanRule:'Watch Nan', yourOrder:'Hold the hand. Let go on three.', keepHolding:'Keep holding',
   showFlight:'Show me',
   ride:'Follow the rings.',
   paid:n=>'+'+n+(Number(n)===1?' echo':' echoes'),
   echoRate, chartRate:rateLabel, rateLabel, number, glossary,
-  ratePair:(from,to)=>{
-    const a=rateLabel(from),b=rateLabel(to);
-    if(a===b && from>0 && to>from && to<1)return [interval(from),interval(to)];
-    return [a,b];
-  },
+  ratePair:(from,to)=>[...new Set([rateLabel(from),rateLabel(to)])],
   sameRates:names=>names.join(' & '),
   gradeKey:next=>next?'Score '+next+' for the next grade':'Top grade!',
   gradeStep:n=>'Step '+n+' of 10',
@@ -960,11 +964,11 @@ export const words = {
   repeatLesson:'Repeat the lesson', unpaid:'Your lesson · no pay',
   repeatTrick:'Repeat the trick',
   nextCrowd:(line,n)=>[line,'→ '+n+' listeners'].filter(Boolean).join(' · '),
-  earnedLabel:(who,n)=>who+' earned '+simpleFormat.format(n)+' while you played',
-  earnedDuring:(who,n)=>who+' earned '+simpleFormat.format(n),
+  earnedLabel:(who,n)=>who+' earned '+number(n)+' while you played',
+  earnedDuring:(who,n)=>who+' earned '+number(n),
   levelsLearned:(who,a,b)=>who+' · Level '+a+' → '+b,
-  practiceRates:(a,b)=>a.replace(/ a second$/,'')+' → '+b,
-  housePay:(count,reach,n,level)=>count+' listeners ×'+numberReach(reach)+' · Level '+(level??0)+' · Show '+rateLabel(n),
+  practiceRates:(a,b)=>a===b?unchanged:pair(a.replace(/ a second$/,''),b),
+  housePay:(count,reach,n,level)=>count+' listeners ×'+factor(reach)+' · Level '+(level??0)+' · Show '+rateLabel(n),
   bowRates:rows=>rows.map(b=>b.label+' · '+b.text).join('\n'),
   offerProp:(name,cost,gain)=>name+' · '+cost+' echoes'+(gain>0?' · next telling pays +'+gain+'%':''),
   autoCost:n=>'Buy once. Keep the switch.',
@@ -1018,7 +1022,7 @@ export const words = {
   thisGain:'This reward', nextGain:'Next reward', falling:n=>'Down '+n+'%',
   automatic:(name,who)=>who+' buys '+name+' for you',
   propTitle:(name,level)=>name+' · Level '+level,
-  payLine:(a,b)=>a+' → '+b,
+  payLine:pair,
   yourTelling:'Next telling · echoes',showEstimate:name=>name+' Show · echoes', helperLine:name=>name+' · echoes',
   perSecond:echoRate,
   moods:['Finding the beat','Growing confident','Proud of the show'],
@@ -1245,11 +1249,11 @@ export const words = {
   plans:n=>'Automatic repeats\n'+n+' active',
   nextShow:'Next show', workRates:(a,b)=>'You '+a+' · Helper '+b,
   autoBow:(n,a)=>'Auto bow · +'+n+' · ×'+a,
-  resetCause:(action,from,to)=>'Automatic '+action+' · Props reset · '+rateLabel(from)+' → '+rateLabel(to),
+  resetCause:(action,from,to)=>'Automatic '+action+' · Props reset · '+pair(rateLabel(from),rateLabel(to)),
   freshProps:'Buy back your props with echoes.',
   tileLevel:(name,n,bought)=>(bought?'✓ ':'')+name+(n==null?'':' '+n),
-  tilePayChange:(a,b)=>a+' → '+b,
-  tileRateChange:(a,b)=>'Helpers '+number(a)+' → '+number(b),
+  tilePayChange:pair,
+  tileRateChange:(a,b)=>'Helpers '+pair(number(a),number(b)),
   placement:'Assistants add 28% of base prop power or helper Sparks.',
   hereAlready:'Here now',
   postEffect:(n,empty)=>(empty?'When built · ':'')+(100+28*n)+'% → '+(128+28*n)+'%',
@@ -1307,7 +1311,7 @@ export const words = {
   request:(name,f)=>name+' wants '+favorite(f)+' again!',
   againStyle:(name,f)=>name+' calls for '+favorite(f)+' again! +3%',
   keepWay:'Keep her way',fromMark:'Start',toMark:'End',
-  lessonGain:(a,b,who)=>who+' · Skill '+percent(a)+' → '+percent(b),
+  lessonGain:(a,b,who)=>who+' · Skill '+(percent(a)===percent(b)?percent(a):pair(percent(a),percent(b))),
   lessonFan:name=>name+' claps!',
   holdBit:'Hold to show Helper Nell five seconds in the ring.',
   bowBill:(factor,bird,gain)=>'Take a bow · +'+gain+' applause · ×'+factor+' after rebuilding'+(bird?' · The bird joins the show':''),
@@ -1581,21 +1585,21 @@ export const words = {
     lean: 'Your drift returns at the harbour',
   },
   linkValue: {
-    tempo: x => '×' + x.toFixed(3), pause: signedTime, lastLift: signedTime,
-    exitX: percent, exitY: percent, exitSpeed: x => x.toFixed(3) + ' widths a second',
+    tempo: x => '×' + factor(x), pause: signedTime, lastLift: signedTime,
+    exitX: percent, exitY: percent, exitSpeed: x => number(x) + ' widths a second',
     moon: signedTime, drum: signedTime, fox: signedTime, reach: signedTime,
     lead: signedTime, offset: signedTime, lift: signedTime, arrival: signedTime, corner: signedTime, spread: signedTime,
     distance: percent, sideRest: percent, shake: percent,
-    rhythm: x => x.toFixed(4) + ' pecks a second',
-    bird: x => x.toFixed(4) + ' pecks a second',
-    stride: x => '×' + x.toFixed(4) + ' sideways',
-    wobble: x => x.toFixed(3) + ' × centre to edge',
-    breeze: x => x.toFixed(3) + ' × centre to edge',
-    beat: x => x ? (Math.abs(x) / 60).toFixed(3) + ' s ' + (x < 0 ? 'early' : 'late') : '0 s · On time',
-    swing: x => '×' + x.toFixed(4) + ' sideways',
-    reply: x => (x / 60).toFixed(2) + ' s from knock 3',
-    walk: x => x.toFixed(4) + ' pecks a second',
-    lean: x => x.toFixed(3) + ' × centre to edge',
+    rhythm: x => number(x) + ' pecks a second',
+    bird: x => number(x) + ' pecks a second',
+    stride: x => '×' + factor(x) + ' sideways',
+    wobble: x => factor(x) + ' × centre to edge',
+    breeze: x => factor(x) + ' × centre to edge',
+    beat: x => x ? signedTime(Math.abs(x)) + ' ' + (x < 0 ? 'early' : 'late') : '0 s · On time',
+    swing: x => '×' + factor(x) + ' sideways',
+    reply: x => seconds(x) + ' from knock 3',
+    walk: x => number(x) + ' pecks a second',
+    lean: x => factor(x) + ' × centre to edge',
     give: x => Math.round(100 * x) + '% down',
     side: x => Math.round(100 * x) + '% across',
   },
@@ -1746,7 +1750,7 @@ export const words = {
     (waiting ? ' · ' + waiting + ' waiting' : '') +
     '\n' +
     best,
-  duration: (n) => (n < 60 ? n + ' s' : n>=7200?'about '+Math.round(n/3600)+' hours':'about '+Math.round(n / 60)+' min'),
+  duration: about,
   offer: (label, waiting) => label + ' · Worth ' + waiting + ' of echoes on success',
   receipt: (bonus, idle) => '+' + bonus + ' extra echoes · Waiting alone +' + idle,
   firstCopy: 'Helper Nell learns each time she plays.',
@@ -1806,7 +1810,7 @@ export const words = {
   drift: 'The moon drifts. Slide against it.',
   trace: 'Hold to steer',
   payout: (n) => '+' + n + ' echoes',
-  change: (from,to) => 'Helpers · '+rateLabel(from)+' → '+rateLabel(to),
+  change: (from,to) => 'Helpers · '+pair(rateLabel(from),rateLabel(to)),
 
   learnedTake: 'Better telling',
   sameTake: 'Kept telling',
@@ -2009,7 +2013,7 @@ export const words = {
     loaded: 'Keep the swing for the gap',
     bankOrFly: 'Keep or drag to fly',
     carry: 'Swing saved',
-    workNow: (n) => n.toFixed(1) + ' earned',
+    workNow: (n) => number(n,'points') + ' earned',
     noSwing: 'At rest',
     helper: 'Your helper',
     home: 'The moon follows the bird home',
@@ -2018,7 +2022,7 @@ export const words = {
     practice: 'Fly it again',
     best: (n) => 'Your best ' + n,
     count: (i, n) => i + ' / ' + n,
-    work: (n) => 'Kept ' + n.toFixed(1),
+    work: (n) => 'Kept ' + number(n,'points'),
     burstCount: (n) => (n === 1 ? '1 burst' : n + ' bursts'),
     pumps: (n) => (n === 1 ? '1 push' : n + ' pushes'),
     stars: (n) => (n === 1 ? '1 star' : n + ' stars'),
@@ -2295,8 +2299,8 @@ const lamp = {
   flow: 'Flow',
   stars: (n) => (n === 1 ? '1 star' : n + ' stars'),
   best: (n) => 'Best ' + n,
-  banked: (n) => 'Banked ' + n.toFixed(1),
-  stake: (n) => 'At risk ' + n.toFixed(1),
+  banked: (n) => 'Banked ' + number(n,'points'),
+  stake: (n) => 'At risk ' + number(n,'points'),
   number: (i, n) => i + ' / ' + n,
   next: (name) => 'Next · ' + name,
   link: {

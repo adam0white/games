@@ -193,7 +193,7 @@ export function timeline(set, frame) {
   const first = early ? 0.42 : 0.18, unit = early ? 0.17 : 0.25;
   const pos = early ? 0.04 + 0.32 * frame / set.first :
     late ? 0.94 : first + unit * (frame - set.first) / beat;
-  const gap = t => (Math.abs(t) / HZ).toFixed(Math.abs(t) < 3 ? 2 : 1);
+  const gap = t => W.number(Math.abs(t) / HZ,'gap');
   return { first, unit, pos, early, late, caption: early ? W.before(gap(set.first - frame)) :
     late ? W.after(gap(frame - set.third)) : W.released };
 }

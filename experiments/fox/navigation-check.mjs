@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {beginSwipe,moveSwipe,finishSwipe} from './navigation.js';
-import {page,through,tree} from './harness.mjs';
-import {reviewSaves} from './fixtures.mjs';
+import {page,through,tree,watch,watchPress} from './harness.mjs';
+import {reviewSaves,freshHouse,oldSave} from './fixtures.mjs';
+import {readPage} from './attention.mjs';
 import {act,view} from './sim.js';
 import {income,keys} from './frame.js';
 import {words as W} from './text.js';
@@ -17,7 +18,30 @@ for(const [x,ms,dir] of [[81,600,0],[80,600,1],[200,60,1],[214,15,0]]){
 const vertical=beginSwipe(point(240),320);
 moveSwipe(vertical,point(220,141,30));
 assert.equal(finishSwipe(vertical,point(20,141,105)),0);
+// Check the actual strings before the label audit replaces numbers with #.
+const scanned=new Set();
+function checkNumbers(value){
+  const line=String(value);
+  if(scanned.has(line))return;
+  for(const [digits,fraction] of line.matchAll(/\d[\d,]*\.(\d+)/g)){
+    const significant=digits.replace(/[,\.]/g,'').replace(/^0+/,'');
+    assert.ok(fraction.length<=3 && significant.length<=4,'Excess precision in '+line);
+  }
+  assert.doesNotMatch(line,/(?:^|[^\d.])([+×]?\d+(?:\.\d+)?[KMBTQ%]?) → \1(?![\d.KMBTQ%])/);
+  scanned.add(line);
+}
+for(const bad of ['×1.06295','+0.0001','123.45','17.3 → 17.3 a second','65% → 65%'])assert.throws(()=>checkNumbers(bad));
+function scan(get,labels=[]){
+  const {parts,spoken}=readPage(get,labels,el=>{
+    for(const key of ['detail','short','label','gain','group'])if(el.dataset[key])checkNumbers(el.dataset[key]);
+  });
+  for(const line of [...parts,...spoken])checkNumbers(line);
+}
+watch(scan);watchPress(scan);
 const cases=await reviewSaves();
+await page(414,774);
+await open(oldSave());
+await open((await freshHouse()).state());
 async function open(save,w=320){
   const p=await page(w,w===320?568:725,JSON.stringify({...save,at:Date.now()}));
   for(let i=0;i<4;i++){through(p);p.frames(24);}
@@ -89,9 +113,13 @@ for(const [name,{save}] of Object.entries(cases)){
     assert.ok(get('drawer').open,name+' '+id);
     gold(p,'drawer');
     for(const b of controls(p,'drawer'))if(b.id!=='close')dedicated(at,id,b.dataset.action||b.id);
+    if(id==='curtain')for(const rung of ['encore','tour','school'])if(!get(rung).hidden)p.press(rung);
     p.press('close');
   }
+  p.press('settings');p.press('back');
 }
+watch(null);watchPress(null);
+console.log('PASS numeric labels across screen fixtures,',scanned.size,'distinct strings and five rejected examples');
 for(const [id,owner] of Object.entries({wicks:'stage',cloth:'stage',seats:'stage',buyAll:'stage',partTitle:'parts',
   'add-moon':'school',mix:'manager','props-props':'stars','trick-1':'stars',reset:'curtain'}))
   assert.equal(at.get(id),owner,id);
@@ -106,7 +134,7 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   h.job=4;h.chosenPart=2;
   const p=await open(save);
   const r=p.state().run;
-  assert.equal(r.company.version,'0.36.0');
+  assert.equal(r.company.version,'0.36.1');
   assert.equal(r.company.stars,2*h.company.stars+h.company.completed);
   assert.ok(!('pickBest' in r.company));
   assert.equal(r.page,'parts');

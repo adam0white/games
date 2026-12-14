@@ -73,7 +73,7 @@ assert.equal(nextReset(ladder).to,'encore');
 assert.equal(ladder.tour.worth,false);
 const future=view(c);future.forecasts.school.next.seconds=2000;
 assert.match(rungState(c,future,'school',1).label,/34 min/);
-assert.match(F.unlockOrder,/in Stars/);assert.match(F.needProp('Light'),/one level on Stage/);
+assert.match(F.unlockOrder,/in Stars/);assert.equal(F.needProp('Light'),'Buy one Light level on Stage first');
 assert.match(F.settledHelp('Pip'),/Settled: Pip has caught up/);
 assert.match(F.why('Night',F.due),/Visit Night · lesson due/);
 assert.match(F.why('Night',F.visit(18)),/\+18%/);

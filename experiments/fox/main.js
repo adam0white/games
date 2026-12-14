@@ -575,7 +575,7 @@ function recover(raw) {
       if (result.take && a.job === 1) moon.unpack(result.take);
     }
     // An old paid card keeps its original total. Never reprice a receipt.
-    if(![version,'0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
+    if(![version,'0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
     migrate(a,state,raw.scene);
     restoreQueue(a,m=>m.kind==='story'?Object.hasOwn(W.chapters,m.id):
       m.kind==='moment'?Object.hasOwn(F.moments,m.id):
@@ -853,7 +853,7 @@ function reportResets() {
     if(!q.target)continue;
     const k=q.target;
     if(q.prices)h.priceNote={prices:q.prices,target:k};
-    const line=F.resetLine(k,ui.number(q.previous),ui.number(q.previous+q.gain),ui.number(q.multiplier));
+    const line=F.resetLine(k,ui.number(q.previous),ui.number(q.previous+q.gain),W.formatFactor(q.multiplier));
     add('h3',(q.auto?F.auto+F.dot:'')+line);
     add('p',W.chapters[k][1]);
     if(!q.auto){
@@ -903,7 +903,8 @@ function arrive(){
 }
 function welcome() {
   const paid=watchSeconds && gapPaid>=60 && has('counter') && (credit || gapPaid>=watchSeconds);
-  const signed=(credit<0?'−':'+')+short(Math.abs(credit));
+  const amount=Math.abs(credit);
+  const signed=(credit<0?'−':'+')+(amount<10000?W.exact(amount):W.whole(amount));
   const summary=paid ? W.creditedAway(signed,Math.floor(gapPaid/60)) :
     !watchSeconds && absence>=300 && has('copy') ? W.leaving : '';
   if(paid)h.lastWatch=summary;
@@ -1665,7 +1666,7 @@ function displayHouse(v=view(s)){
   plain('liveHelper',j.student?F.helper(n-1)+F.dot+ui.helper(j)+F.dot+F.rate(ui.number(rates[n-1])):F.waiting(F.helper(n-1)));
   if(stagePage){
     plain('income',F.income(ui.number(rates[0]),v.completed>1?ui.number(other):'',ui.number(v.perSecond),
-      v.encores?ui.number(M.applause*(M.rebuilding??1)):'',v.tours?ui.number(M.bookings):''));
+      v.encores?W.formatFactor(M.applause*(M.rebuilding??1)):'',v.tours?W.formatFactor(M.bookings):''));
     plain('stockName',W.glossary.props);
     const due=Object.keys(ladder).find(k=>ladder[k].worth);
     show('clearWarning',!!due);
@@ -1699,14 +1700,14 @@ function displayHouse(v=view(s)){
   show('openingRow',opening && (parts || h.moonOpening));
   if(opening){
     const f=j.rehearsal.forecast;
-    const {lines,fill}=ui.opening(v,n,sampleWork(n));
-    plain('openingName',F.opening+F.dot+lines[0]);
-    plain('sparks',lines[1]);
-    show('openingCost',true);
-    plain('openingCost',lines[2]);
+    const {lines,ratio,fill}=ui.opening(v,n,sampleWork(n));
+    plain('openingName',parts?F.openingState(f.now.gain,Math.ceil(f.next.amount-f.now.amount)):F.opening+F.dot+lines[0]);
+    plain('sparks',parts?F.openingTerms(ratio):lines[1]);
+    show('openingCost',!parts);
+    if(!parts)plain('openingCost',lines[2]);
     ui.css($('sparks'),'--fill',fill);
-    show('open',f.canReset);
-    plain('open',f.canReset?F.publish(f.now.gain):'');
+    show('open',parts || f.canReset);
+    plain('open',f.canReset?F.publish(f.now.gain):W.stopName.open);
     ui.write($('open'),'disabled',!f.canReset);
   }
   nextTask=routeTask(v,n);
@@ -2271,7 +2272,7 @@ function advice(take) {
 }
 function seconds(take) {
   const s = Math.abs(take.lift) / HZ;
-  return s ? s.toFixed(s < 0.05 ? 2 : 1) : 0;
+  return s ? W.number(s,'gap') : 0;
 }
 function timing(take) {
   return W.timing(seconds(take), take.lift > 0);
@@ -3130,7 +3131,7 @@ function payoff() {
     if(answer)lastPay=ticks;
     hud('habit', answer ? W.answerRate(W.audiences[Math.min(h.job, list.length - 1)], W.rateLabel(rate(s))) :
       W.caption([W.helpers[h.job - 1], sim.trait]));
-    hud('profit',answer ? W.costFactor(multiplier.toFixed(2)) : '');
+    hud('profit',answer ? W.costFactor(W.formatFactor(multiplier)) : '');
   }
 }
 function showIntro() {

@@ -298,7 +298,8 @@ test('B small gain, young cycle, next step',()=>{
   assert.ok(q.sameProps>q.before && q.sameProps<1.15*q.before);
   const r=rungState(s,view(s),'encore',1);
   assert.ok(r.q && !r.worth);
-  assert.match(r.label,/Wait.*applause.*against.*echoes/);
+  assert.match(r.label,/Wait.*applause.*Next .*echoes/);
+  assert.doesNotMatch(r.label,/([\d.]+[KMBTQ]?) against \1 a second/);
   const young=company('bow-ready');young.encore.age=0;
   assert.equal(rungState(young,view(young),'encore',1).worth,false);
 });
@@ -367,7 +368,9 @@ test('C Street NEXT before 6 sparks',async()=>{
   assert.equal(p.state().run.screen,'house');
   assert.equal(p.get('house').dataset.page,'parts');
   assert.equal(p.get('openingRow').dataset.current,'yes');
-  assert.match(tree(p.get,'openingRow')[0].label,/show.*record.*×.*echoes.*props/i);
+  assert.equal(p.get('openingName').textContent,'Opening night · 6 sparks to the next record');
+  assert.match(p.get('sparks').textContent,/^Every part pays ×\d+\.\d{2} for good · costs this part’s echoes and sparks$/);
+  assert.ok(p.get('openingCost').hidden && p.get('open').disabled && !p.get('open').hidden);
   p.press('library');
   assert.match(tree(p.get,'archive')[0].label,/Street.*sparks.*show.*record.*×/i);
 });
@@ -430,10 +433,51 @@ test('G Call direction and correction',()=>{
   assert.match(guide.message,/wrong direction/i);
   assert.ok(guide.message.includes(d));
 });
-test('G +1 always has a before and after',async()=>{
-  const raw=save();raw.run.company.places={wicks:0,cloth:0,seats:raw.run.company.apprentices};
+test('0.36.0 keeps the existing company and rates',()=>{
+  const s=company();
+  assert.deepEqual(restore({...s,version:'0.36.0'}),restore(s));
+});
+test('Opening night quotes the current six records once, with one action',async()=>{
+  const raw=save('opening-night-ready');
+  // With no Screen bonus the unrounded gain is 1.0629508…
+  raw.run.company.gear.cloth=0;
+  raw.run.company.jobs[3].rehearsal.points=751;
+  const p=await load(raw,414,774);
+  assert.equal(p.get('openingName').textContent,'Opening night · +6 records ready');
+  assert.equal(p.get('sparks').textContent,'Every part pays ×1.06 for good · costs this part’s echoes and sparks');
+  assert.equal(p.get('open').textContent,'Open for +6');
+  assert.equal(tree(p.get,'openingRow').filter(x=>x.control).length,1);
+  assert.equal(parseFloat(p.get('sparks').style['--fill']),100*751/762);
+  assert.ok(!p.get('open').disabled && p.get('openingCost').hidden);
+});
+test('School needs a level, warns on lost pay and suppresses equal rounded rates',async()=>{
+  const raw=save(),s=raw.run.company;
+  s.gear={wicks:1,cloth:0,seats:60};
+  s.places={wicks:0,cloth:0,seats:0};
   const p=await load(raw);p.goPage('school');
-  for(const r of p.get('pupils').children)assert.match(r.children[0].children[1].textContent,/\+1.*→/);
+  const [light,screen,seats]=p.get('pupils').children;
+  const detail=row=>row.children[0].children[1];
+  assert.equal(detail(screen).textContent,'Buy one Screen level on Stage first');
+  assert.ok(screen.children[1].disabled && screen.children[2].disabled);
+  assert.ok(rate({...s,places:{...s.places,wicks:1}})<rate(s));
+  assert.match(detail(light).textContent,/^\+1: −[\d.]+ a second$/);
+  assert.ok(detail(light).classList.contains('loss') && light.children[2].disabled);
+  assert.match(detail(seats).textContent,/^\+1: .* → .* a second$/);
+  assert.ok(!detail(seats).classList.contains('loss') && !seats.children[2].disabled);
+  assert.equal(W.frame.loss(17.3-17.26),'+1: −0.04 a second');
+  assert.equal(W.frame.plusRate(W.number(17.3),W.number(17.26)),'+1: no change yet');
+});
+test('Rebuilding a cleared prop restores access to its assigned helpers',async()=>{
+  const raw=save(),s=raw.run.company;
+  s.places={wicks:0,cloth:s.apprentices,seats:0};
+  for(const level of [null,'gear','lasting']){
+    s.gear.cloth=+(level==='gear');s.lasting.cloth=+(level==='lasting');
+    const p=await load(raw);p.goPage('school');
+    const [,minus,plus]=p.get('pupils').children[1].children;
+    assert.equal(p.state().run.company.places.cloth,s.apprentices);
+    assert.equal(minus.disabled,!level);
+    assert.ok(plus.disabled);
+  }
 });
 for(const {name,run} of cases){
   try{await run();console.log('PASS',name);}

@@ -9,11 +9,7 @@ import {stops,itinerary} from './navigation.js';
 const F=W.frame;
 export const items=['wicks','cloth','seats'];
 export const keys=['echoes','listeners','applause','bookings','helpers','stars','records'];
-export function number(n,digits=3){
-  if(!n)return '0';
-  const i=Math.max(0,Math.floor(Math.log10(Math.abs(n))/3));
-  return i>=F.formatter.length?n.toExponential(2):Number((n/1000**i).toPrecision(digits))+F.formatter[i];
-}
+export const number=W.number;
 // The rate is a product. Split it in proportion to each part's logarithmic
 // contribution. The residual (including a zero-skill company) belongs to Moon.
 export function income(v){
@@ -106,10 +102,6 @@ export function header($,v,h,go){
   for(const [i,slot] of [...el.children].entries())write(slot,'hidden',i>end);
   attr(el,'aria-label',labels.join(', ').trim());
 }
-function duration(seconds){
-  return seconds==null?F.noTime:seconds<60?F.seconds(Math.ceil(seconds)):
-    seconds<3600?F.minutes(Math.ceil(seconds/60)):F.hours(number(seconds/3600));
-}
 export function rungState(s,v,key,job,decision=advice(s)){
   const f=v.forecasts[key];
   const q=decision.quotes[key];
@@ -117,11 +109,11 @@ export function rungState(s,v,key,job,decision=advice(s)){
   const needs=!f.ready?v.completed<previous && !v.solo && !(v.pair && key==='school')?
     F.finish(W.stageNames[previous-1]):F.gates[key]:F.threshold(number(Math.ceil(f.requirement)),keys[0]);
   const {best}=decision, worth=key===best;
-  const next=F.nextGain(f.next.gain,F.units[key],number(Math.ceil(f.next.amount)),duration(f.next.seconds));
+  const next=F.nextGain(f.next.gain,F.units[key],number(Math.ceil(f.next.amount)),F.forecast(f.next.seconds));
   const advice=worth?F.worth:!q?f.ready?F.notYet:F.requires(needs):
     best && decision.quotes[best].sameProps>q.sameProps?
-      F.possible(F.rungs[best],number(decision.quotes[best].sameProps,4),number(q.sameProps,4)):
-    F.waitGain(q.gain,F.units[key],number(q.sameProps,4),number(q.before,4));
+      F.possible(F.rungs[best],number(decision.quotes[best].sameProps),number(q.sameProps)):
+    F.waitGain(q.gain,F.units[key],number(q.sameProps),number(q.before));
   return {q,worth,needs,next,label:advice+F.dot+next,progress:Math.min(1,f.now.amount/f.next.amount)};
 }
 export function nextReset(ladder){
@@ -168,7 +160,7 @@ export function propRow($,v,item,i,q){
   flag(price,'symbol',!!o.max||!time);
   css(price,'--symbol',coinImage(0));
   icon($('prop'+i),item);
-  attr(b,'aria-label',[$('prop'+i).textContent,$('effect'+i).textContent,F.price(cost),!o.max&&time?price.textContent:''].join(' '));
+  attr(b,'aria-label',[$('prop'+i).textContent,$('effect'+i).textContent,F.price(number(cost)),!o.max&&time?price.textContent:''].join(' '));
   css(b,'--progress',Math.min(100,v.echoes/o.price*100)+'%');
   data(b,'ready',o.max?'yes':'');data(b,'cost',cost);data(b,'balance',n);
   data(b,'rate',v.perSecond);data(b,'missing',Math.max(0,cost-n));
@@ -254,19 +246,19 @@ export function school($,s,v,rates,change,last){
     const [details,minus,plus]=$('pupils').children[i].children;
     const adding=!!v.unplaced;
     const m=n+1;
-    const after=rate({...s,places:{...s.places,[k]:m}});
     const empty=i<3 && !s.gear[k] && !s.lasting[k];
+    const after=empty?v.perSecond:rate({...s,places:{...s.places,[k]:m}});
     const canAdd=adding && !empty && after>v.perSecond;
-    let digits=3;
-    while(digits<9 && number(v.perSecond,digits)===number(after,digits))digits++;
-    const effect=F.plusRate(number(v.perSecond,digits),number(after,digits));
-    const extra=empty?F.needProp(W[k]):!adding?F.moveFirst:!canAdd?F.betterAlone:'';
-    const speed=i>=3?F.dot+F.speed(number(1+.28*n),number(1+.28*m)):'';
+    const canRemove=!empty && n>0;
+    const loss=after<v.perSecond;
+    const effect=loss?F.loss(v.perSecond-after):F.plusRate(number(v.perSecond),number(after));
+    const speed=i>=3?F.dot+F.speed(1+.28*n,1+.28*m):'';
     text(details.children[0],F.place(n,i<3?W[k]:W.stageNames[i-3]));
-    text(details.children[1],effect+speed+(extra?F.dot+extra:''));
-    write(minus,'disabled',!n);write(plus,'disabled',!canAdd);
-    flag(minus,'primary',!primary&&!adding&&!!n);flag(plus,'primary',!primary&&canAdd);
-    primary||=canAdd||(!adding&&!!n);
+    text(details.children[1],empty?F.needProp(W[k]):effect+speed+(adding?'':F.dot+F.moveFirst));
+    flag(details.children[1],'loss',loss);
+    write(minus,'disabled',!canRemove);write(plus,'disabled',!canAdd);
+    flag(minus,'primary',!primary&&!adding&&canRemove);flag(plus,'primary',!primary&&canAdd);
+    primary||=canAdd||(!adding&&canRemove);
     for(const b of [minus,plus])attr(b,'aria-label',b.textContent+' '+details.children[0].textContent);
   });
   if($('people').children.length!==v.completed){
@@ -346,7 +338,7 @@ export function ladder($,s,v,rungs,key,job,first){
     const quote=resetQuote(s,'tour',job,false,venue);
     text($(venue+'Name'),W[venue]);
     text($(venue+'Effect'),F.venue[venue]);
-    text($(venue+'Rate'),F.bonus(number(quote.after))+' → '+F.bonus(number(quote.sameProps)));
+    text($(venue+'Rate'),F.venueRate(quote.after,quote.sameProps));
     text(el,F.holdVenue(W[venue]));
     attr(el,'aria-label',F.hold(W[venue]));
   }
@@ -409,9 +401,9 @@ export function opening(v,n,work){
   const ratio=rate({...v,jobs})/v.perSecond;
   const quote=tellingQuote(v,{...work,job:n,openingRate:v.perSecond});
   const lines=[F.source(W.stageNames[n-1],number(quote.points),work.usual??0),
-    (f.canReset?F.nextRecord:F.spark)(number(r.points),number(Math.ceil(f.next.amount)))+F.dot+F.recordGain(gain,number(ratio,6)),
+    (f.canReset?F.nextRecord:F.spark)(number(r.points),number(Math.ceil(f.next.amount)))+F.dot+F.recordGain(gain,ratio),
     F.openCost(number(partEchoes(v,n)),number(points))];
-  return {lines,fill:100*r.points/f.next.amount+'%'};
+  return {lines,ratio,fill:100*r.points/f.next.amount+'%'};
 }
 export function library($,v,h,story,entry,sample){
   const list=[],values=balances(v,h);
