@@ -1196,6 +1196,8 @@ function aboutCard() {
   const fillName = fillFor === 'partner' ? nameOf(1 - seat) : fillFor !== null ? nameOf(fillFor) : '';
   $('aboutTitle').textContent = fillFor !== null ? t('fillTitle', { name, other: fillName }) : t('aboutTitle', { name });
   $('aboutSub').textContent = fillFor !== null ? t('fillSub', { other: fillName }) : t('aboutSub') + (mode === 'two' && aboutWho !== 'me' ? ' ' + t('aboutTwo') : '');
+  // The roles' heading names who is being described (2026-12-14 playtest: it said "Which fit you?" about the other player).
+  document.querySelector('legend[data-i18n="tagsLabel"]').textContent = fillFor !== null ? t('tagsLabelFor', { other: fillName }) : t('tagsLabel');
   // Filled in by the other player: say so, so they can check it.
   let note = '';
   if (fillFor === null && mode === 'two' && aboutWho !== 'me' && !me.details && linkView?.view.fills[1 - seat]) note = t('filledBy', { name: nameOf(1 - seat) });

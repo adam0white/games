@@ -403,3 +403,7 @@ da o olur", "acele etmiyor", "devamına karar veriyor", "Yine: öğrendiniz mi?"
   real device; WebKit in the two-phone, entry and page checks; the 19 options longer than 20 characters at 320 px one
   by one; the new Turkish (lists above) read by a native speaker; whether real players read the new result screen
   faster (no player has seen it).
+
+## 2026-12-14 — the roles heading names who is described (lab-bqfs)
+
+Filling in the other player's details, the roles heading said "Which fit you?". It now says "Which fit Robin?" (`tagsLabelFor`). `check.mjs` 90 passed; `page-check.mjs` 32 passed; the new heading has no assertion of its own. Not changed and waiting for the owner (lab-bqfs): the lab record carries details one player filled in for the other (`about[].by = 'other'`), including the age band.
