@@ -54,6 +54,7 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
       const m=checkMark(p,'show',id,w,h);
       const story=p.get('beatStory');
       if(!story.hidden && story.textContent===(i?W.coachWords.noWait:W.coachWords.lastPractice)) warning=true;
+      if(p.get('stage').dataset.wait)held=false;
       const {x,y,want}=m;
       if(want.startsWith('flick-')){
         const d=want.slice(6);
@@ -87,7 +88,7 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
     console.log('PASS',w,id,result.score,'following the painted ring');
     if(id==='street' && w===414 && h===774) {
       assert.ok(p.state().run.change.guided);
-      assert.equal(p.get('high').textContent,W.noBest);
+      assert.ok(p.get('high').hidden);
       const tap=()=>{
         const m=checkMark(p,'show',id,w,h);
         assert.equal(m.want,'tap');
@@ -104,6 +105,15 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
       while(p.get('card').hidden && played<6000){
         p.frame();
         played++;
+        if(p.get('stage').dataset.wait){
+          dark ||= p.get('actionCue').textContent===W.missedSection;
+          if(played<800){
+            const t=p.state().scene.t;
+            p.frames(121);
+            assert.equal(p.state().scene.t,t);
+          }
+          p.event('down',2,undefined,2);p.event('up',2,undefined,2);
+        }
         const story=p.get('beatStory');
         assert.ok(story.hidden || story.textContent!==W.coachWords.noWait);
         assert.ok(p.get('bank').hidden);

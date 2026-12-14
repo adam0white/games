@@ -1,7 +1,6 @@
 // Write one complete book before retiring any legacy files.
 import {compact,unpack} from './traces.js';
 import { read, readJson, write, writeJson } from '../kit/save.js';
-import { localKeys } from '../kit/save-export.js';
 export const key = 'fox:run:v1';
 // The title has no run to save yet. Remember the greeting separately and
 // leave all workshop saves untouched, including versions we never read.
@@ -9,7 +8,11 @@ export function firstWorkshopVisit() {
   const seen = 'fox:welcome';
   if (read(key) !== null || read(seen) !== null) return false;
   try {
-    if (!localKeys(localStorage, { local: ['intern:run:'] }).length) return false;
+    let returning = false;
+    for (let i=0; i<localStorage.length; i++) {
+      if (localStorage.key(i)?.startsWith('intern:run:')) { returning = true; break; }
+    }
+    if (!returning) return false;
   } catch { return false; }
   write(seen, '1');
   return true;
@@ -38,12 +41,23 @@ function transform(data, map) {
     result: result && { ...result, take: map(result.take) } };
 }
 
-export function library() {
+export function playtest(search) {
+  const url=new URLSearchParams(search);
+  const agent=url.get('labRunSource')==='agent';
+  const name=url.get('labStage');
+  const stage=agent && ['first-bow','bird','tour','school','street','night'].includes(name) ? name : null;
+  const assist=agent && url.get('labAssist')==='1';
+  const slot=stage || assist ? key+':'+(stage??'start')+(assist?':assist':'')+':agent' : key;
+  return {agent,stage,assist,slot};
+}
+
+export function library(slot=key) {
   let previous=[];
-  function load(data = readJson(key), read = readJson) {
+  function load(data = readJson(slot), read = readJson) {
     if(data?.format){try{return unpack(data);}catch{return null;}}
     if (!data?.files) return data; // Original v1 books are still readable.
     try {
+      if (slot!==key) return null; // Agent saves never reference legacy real tapes.
       const files = data.files;
       if (!Array.isArray(files) || !files.every(valid)) return null;
       const cache = new Map();
@@ -76,7 +90,7 @@ export function library() {
   }
   function save(state){
     try {
-      if(!writeJson(key,compact(state)))return false;
+      if(!writeJson(slot,compact(state)))return false;
       discard(previous);previous=[];
       return true;
     }catch{return false;}

@@ -374,8 +374,8 @@ function run(opts, copy = false) {
     const hit = score > 0;
     releases.push(score);
     say(hit ? 'caught' : 'missLift', dt);
+    if(prod || mode==='take')section(g, hit, {timing: score}, 'lift');
     if (!prod) return end();
-    section(g, hit, {timing: score}, 'lift');
     g.early = false;
     if (!hit) g.streak = 0;
     if (g.hits) g.work = round(g.work + (g.split ? 1.35 : 1.8) * score * (1 + g.turn * 0.08));
@@ -419,8 +419,8 @@ function run(opts, copy = false) {
     say(!shown ? 'miss' : gap > 0.69 ? 'loose' : 'lit', dt);
     cue(hit ? 'light' : 'miss');
     if (mode === 'take' && shown) events.push({ name: 'aim', anchor: g.leg.name, dt });
+    if (prod || mode==='take') section(g, hit, {shape, moon}, g.scattered ? 'drift' : 'miss');
     if (prod) {
-      section(g, hit, {shape, moon}, g.scattered ? 'drift' : 'miss');
       g.scattered = false;
       if (!hit) {
         // Regroup at the missed light so the next path is reachable.

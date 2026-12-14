@@ -1,3 +1,4 @@
+import {holdFrames,flatMoon} from './harness.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {text as writeText} from './frame.js';
@@ -149,12 +150,12 @@ assert.ok(during.state().run.after.some(m=>m.kind==='encore'));
 assert.ok(!during.get('pauseTake').hidden && during.get('settings').hidden);
 for(const id of ['sale','discovery','flourish','banner','paper','wallet','undoBuy','tip','remaining','bankGuide'])
   assert.ok(during.get(id).hidden,id);
-during.event('down',160);during.frames(145);during.event('up',160);during.frames(160);
+flatMoon(during,160);
 assert.ok(!during.get('card').hidden);
 assert.equal(during.state().run.company.encores,n);
 during.press('retry');during.frames(20);
 assert.equal(during.state().run.company.encores,n);
-during.event('down',160);during.frames(145);during.event('up',160);during.frames(160);
+flatMoon(during,160);
 during.press('go');through(during);during.frames(15);
 assert.equal(during.state().run.company.encores,n+1);
 console.log('PASS host protects a real repeat through two results, then applies once');
@@ -176,9 +177,9 @@ for(const pref of ['previewFirst','quickBuy',undefined]){
       assert.equal(p.state().run.company.echoes,wallet);
       assert.equal(p.state().run.company.gear.wicks,0);
     }
-    assert.equal(get('plot').hidden,false);
+    assert.equal(get('plot').hidden,opening);
     assert.equal(get('advice').hidden,opening);
-    assert.equal(get('high').hidden,false);
+    assert.equal(get('high').hidden,opening);
     assert.equal(gold(p,'card').length,1);
     assert.ok(!get('wallet').hidden && get('house').hidden);
   },map);

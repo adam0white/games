@@ -62,7 +62,7 @@ await test('Guided first Moon cannot set a best or pay',async()=>{
     if(h.rounds!==1)return;
     assert.equal(h.best.take,0);assert.equal(h.company.completed,0);
     assert.equal(h.company.echoes,0);assert.ok(!h.practiceTake);
-    assert.match(p.get('payout').textContent,/Guided\. Not kept\./);
+    assert.equal(p.get('payout').textContent,W.guided);
   });
 });
 await test('Curtain reveals numbers, advice and time separately',async()=>{

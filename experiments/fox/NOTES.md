@@ -1,3 +1,232 @@
+# The Fox Ate the Moon · 0.40.1
+
+## 2026-12-14 · First instructions and Pause
+
+GPT-6 built this patch. A second GPT-6 reader checked the input paths. The coordinator checks the rendered page and owns release. Adam judges play.
+
+### Decisions and evidence
+
+1. Keep every save key and the 0.40.0 format. The account test at `scripts/account-sync.test.mjs:972` mistook the start of an arrow command for a literal storage key. I reproduced `fox: Arrow -> misc-arrow` before changing the name of the queued command. The same test now passes unchanged. Keep the generated 0.40.0 career fixtures as compatibility cases. A paused 0.40.0 Moon show reopened in 0.40.1 at the same tick, 24.
+2. Start each telling with its own instruction. The Moon lesson opens with “Press and hold, slide to keep the moon in the ring.” A single 600 ms frame reproduced the premature Resume message in Node. I cannot tell which interruption the coordinator saw. Ignore long frames and focus changes before the first game input. Tab and modifier keys do not start a move. Keep explicit pause available from the keyboard. Preserve waits after a real interruption, a lift, a miss or a section break.
+3. Use two 16 px bars in a 44 × 44 px button at top left. Name it Pause from the existing text table. The first Moon lesson reveals it when the coach accepts move one. Watching the example, replaying it and lifting too soon keep it hidden. Skip opens practice with Pause available.
+4. Show one instruction in `actionCue`. Hide it from assistive technology. Send the final text once to the existing visually hidden `caption` live region. Clear the old `line` during a wait. The test harness now distinguishes `aria-hidden` from the HTML `hidden` attribute. The screenshot reader follows the visible instruction.
+
+### Files
+
+| File | Change |
+| --- | --- |
+| main.js | Track first input, classify keyboard commands, gate Pause, announce the final instruction and resume 0.40.0 shows. |
+| sim.js | Set 0.40.1 and accept 0.40.0 companies. |
+| index.html | Hide the visible copy of the instruction from assistive technology. |
+| style.css | Draw the pause bars and size the button. |
+| harness.mjs | Read HTML visibility separately from accessibility attributes. |
+| owner40-check.mjs | Check all 27 starts, slow frames, Tab, focus, the first move, Skip and recovery. |
+| lesson-bots.mjs | Expect the direct instruction on the first Moon demonstration. |
+| screenshot-loop.mjs | Play from the visible cue. |
+| audit.mjs | Read the icon button’s accessible name. |
+| labels.json | Record that name and the matching spoken instructions. |
+| host-check.mjs | Check the visible miss, live text, empty old line and restored build. |
+| unlock-check.mjs | Verify keyboard pause while the first move hides the icon after a reload. |
+| check.mjs | Check the new company version. |
+| career-check.mjs | Check the migrated career version. |
+| cold-check.mjs | Check the Settings version. |
+| light-check.mjs | Check the title version. |
+| navigation-check.mjs | Check the saved version. |
+| thread-check.mjs | Check the resumed version. |
+| bots.mjs | Label the current comparison 0.40.1. |
+| newcomer.mjs | Label the current simulated visit 0.40.1. |
+| NOTES.md | Record the evidence and coordinator checks. |
+
+### Node results
+
+| Wins across nine parts and five modes | Careful | Still | One gesture | Primary each second |
+| --- | --- | --- | --- | --- |
+| Scripted hands | 45/45 | 0/45 | 0/45 | 0/45 |
+
+The repository scripts reported 612 passes, zero failures and one skip. The lab slug test could not fetch its external list. All 27 openings passed immediately, after a 600 ms frame and after Tab and a focus change. Before filtering keyboard commands, Tab followed by blur reproduced a false Resume in Bird practice. The lesson matrix and the screenshot reader passed at all five sizes. The label audit covered 79,339 simulated frames. These tests use a simulated DOM and no browser. Pixels, pointer capture, audible announcements and human response remain unverified.
+
+The full bot run exited 0. The individual Fox checks, job bots, Bite demo, syntax checks, performance and cadence probes and header comparison passed. A simulated hidden tab and a one-second frame gap preserved the opening at all five sizes. The same gap after contact froze play until the next press. I ran the combined Fox check but could not recover its final exit status. The coordinator should confirm it with `node experiments/fox/check.mjs`. The final targeted rerun of the account test and all 27 openings exited 0.
+
+### Coordinator checks
+
+Run from the repository root. Use the phone check on the baseline and the revision. Stop the server and remove the task captures when finished.
+
+```sh
+node --test scripts/*.test.mjs
+node experiments/fox/owner40-check.mjs
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+node experiments/fox/screenshot-loop.mjs
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-bench.mjs --cadence
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In another terminal at the same root, use a fresh output directory.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox401-stage
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox401-pointers --pointers
+```
+
+At 320 × 568, 390 × 844, 414 × 725, 1222 × 883 and 1280 × 720, start fresh. Check the first sentence and the empty top left corner. Finish the first move. Check the icon, pause, resume and listen for one announcement. Try an early lift and press again.
+
+Next playtest question for Adam — Does the opening instruction make it clear where to press without using Show me?
+
+# The Fox Ate the Moon · 0.40.0
+
+## 2026-12-14 · Recovering a telling after a lift
+
+Adam supplied the blind phone playtest of 0.39.2. GPT-6 built the changes. Two GPT-6 readers checked release handling and the career walk. Adam judges play. The coordinator owns the browser checks and release. No one has played this revision here.
+
+### Decisions
+
+1. Stop the telling before an accidental release can become a scored drop. Clear the old pointer, queued strokes and scheduled audio. Hold the same picture and wait for a new press. A missed picture stops at the section boundary. No timeout or retry limit applies. Waiting adds no samples. A valid peck, close, flick, tap, seam or third knock still reaches its own rules. Preserve the animation after a deliberate release. A new Moon passage or Bite drop in a show waits for a hand.
+2. Charge one interrupted picture once, even if the player lifts three times there. Score shows from the remaining marks over the original count. Keep each practice part’s existing calibration and remove the interrupted picture’s contribution to each mark. Reduce credited work in proportion to hits kept. Leave recordings intact for replay. Moon practice retains its recorded two-point regrip deduction. An early lift in the count belongs to that passage. Name the last knock and request a lift on the third. Old recordings keep their original timing. A completed final picture can finish a telling. Leaving early requires an explicit action.
+3. Treat the 22-second Moon after skipping the lesson as the opening the tester meant. Display three numbered sections. Stop free of charge at active ticks 440 and 880 of 1,320. Use the same thirds for the separate two-picture guided Moon show. Keep subsequent tellings continuous. Hide the entire grade, best, graph, marks and judgement on guided results. Say why the result does not count. Identify the first guided show on the button before it starts. Keep diagnostic marks for the lab. Count the required explanation as teaching copy in the reading audit and verify that exact line separately. Shorten the late-lift hint to keep the existing scored-card word limit.
+4. Reuse the modal and its focus and Back handling for a compact pause card. Show only Resume and Leave this telling with the loss on the latter. Resume waits for a press. Preserve a pending rest or knock message. Leave discards this attempt and returns to the title before the first handoff or the theatre thereafter. Show Settings in the bottom bar outside play. Reload a frozen practice at its saved position. Accept 0.39.2 companies and interrupted shows. Keep the real key, storage format and recording notice.
+5. Keep browser automation opt-in. Use the same game, controls and scoring for test careers. Assistance can progress a disposable career. It cannot promote an assisted score or recording into the real career. Leave preference names and values alone. Keep the extra save module out of the normal first load.
+
+## Automated playtests
+
+Use `/fox/?labRunSource=agent&labStage=night&labAssist=1` to open the late game with taps. Both switches require the literal `labRunSource=agent`. A missing or different source ignores both and exposes no cue. The existing agent cue alone still works on an injected ordinary save. Use a stage or assistance for an isolated run.
+
+| labStage | Career walk checkpoint | First destination |
+| --- | --- | --- |
+| first-bow | bow-ready | First Bow available |
+| bird | after-bow | Bird in Parts |
+| tour | bird-tour-ready | Tour available |
+| school | school-ready | School available |
+| street | street-unlocked | Street in Parts |
+| night | night-unlocked | Night in Parts |
+
+The stage starts fresh on each load. `node experiments/fox/agent-saves.mjs` regenerates all six entries from the same simulated career used for review. It fixes the clock for generation and removes the departure time. The host dates the checkpoint at load so no absence payout accrues. Only the selected page and part change. Keep isolated saves under `fox:run:v1:<stage or start>[:assist]:agent`. Assistance alone resumes the separate start slot. These modes skip real-slot reads, legacy split tapes and the returning-player greeting.
+
+With `labAssist=1`, tap anywhere on the playing surface once per new contact. The page follows `window.__foxCue` through the hold, slide or flick and release. Tap again after a rest or for the next contact. The cue has viewport coordinates, part, mode and wanted action. Assistance also uses its normalized control coordinates. Choose menus, Retry and Leave yourself. The result and lab records carry `assisted: true`. These runs cannot measure a player’s skill.
+
+### File record
+
+| File | Change |
+| --- | --- |
+| main.js | Freeze and resume, number the opener, separate Pause and Settings, render guided cards, load stages, follow cues and flag assisted records. |
+| sets.js | Classify releases, divide Moon into thirds and score interrupted pictures. |
+| jobs/moon/lesson.js | Remove the early-lift countdown and allow repeated regrips. |
+| jobs/moon/rules.js | Preserve signed timing evidence for completed Moon takes. |
+| jobs/bird/rules.js | Record practice landings and remove the practice timeout. |
+| jobs/bite/rules.js | Record practice drops. |
+| jobs/lamp/rules.js | Record practice exposures. |
+| jobs/call/rules.js | Record practice calls. |
+| jobs/street/rules.js | Record practice joins. |
+| jobs/answer/rules.js | Record practice answers. |
+| jobs/towns/rules.js | Record practice choices. |
+| jobs/night/rules.js | Record practice meetings and counts. |
+| sim.js | Set 0.40.0 and read the previous version. |
+| storage.js | Parse agent flags and isolate slots and legacy reads. |
+| text.js | Supply all new labels, knock counts and result copy. |
+| index.html | Place Leave outside the preferences body. |
+| style.css | Size the pause card, primary Resume and loss text. |
+| agent-saves.mjs | Generate six checkpoints from the career walk. |
+| agent-saves.js | Store compressed generated saves for optional import. |
+| fixtures.mjs | Drive the career across waits. |
+| harness.mjs | Observe storage reads and support isolated runs. |
+| owner40-check.mjs | Exercise repeated lifts, pause, reload, rests, grade visibility, flags, isolated saves and tap assistance. |
+| check.mjs | Include the new regressions in the main suite. |
+| shots.mjs | Exercise repeated releases and capture pause in a browser. |
+| pointer-check.mjs | Re-press on visible waits. |
+| page-bot.mjs | Restart the scripted hand at a recovery prompt. |
+| newcomer.mjs | Model regrips and measure the ungraded hand internally. |
+| bots.mjs | Label the new comparison and the hidden grade. |
+| lesson-bots.mjs | Continue lessons into the revised first practice. |
+| guided-hand.mjs | Follow the guided hand through rests. |
+| screenshot-loop.mjs | Model a coarse pointer and an ungraded result. |
+| attention.mjs | Classify the exact guided explanation as teaching. |
+| schedule.mjs | Check the explanation, absent grade and live pay separately. |
+| labels.json | Update the text audit. |
+| timing-check.mjs | Check early recorded timing and an indefinitely frozen regrip. |
+| comfort-check.mjs | Verify wake lock, frozen return, reload and actual resumption. |
+| response-check.mjs | Check the first touch and recovery prompt. |
+| sound-check.mjs | Check audio through interrupted play. |
+| opening-check.mjs | Check the first telling and retry. |
+| polish-check.mjs | Follow the opening through regrips. |
+| performance-check.mjs | Advance the measured hand through waits. |
+| round-check.mjs | Check the revised score and copy flow. |
+| sheets-check.mjs | Check the ungraded guided card. |
+| owner38-check.mjs | Adapt the existing lesson and result assertions. |
+| owner39-check.mjs | Adapt the previous navigation checks. |
+| career-check.mjs | Check migration and the absence of a guided grade in each career. |
+| cold-check.mjs | Check the build in Settings. |
+| host-check.mjs | Check the restored version and page controls. |
+| light-check.mjs | Verify the title build and drawing paths. |
+| navigation-check.mjs | Verify the navigation save version. |
+| thread-check.mjs | Verify the version after resuming. |
+| NOTES.md | Record choices, evidence and handoff. |
+
+### Evidence
+
+| Wins in nine parts × five modes | Careful | Still | Repeat one gesture | Primary every second |
+| --- | --- | --- | --- | --- |
+| Scripted hands | 45/45 | 0/45 | 0/45 | 0/45 |
+| Expected behaviour | PASS | PASS | PASS | PASS |
+
+The Node page harness broke contact three times in every practice and show. It held each wait for 150 frames, required a positive score and checked every show’s full picture count. For tap and flick parts the interruptions were premature taps and incomplete flicks. Early releases after Moon’s second knock also survived a reload. The opener took 1,320 active frames and showed no grade.
+
+| Part | Practice after three lifts | Show after three lifts | Pictures judged in show |
+| --- | --- | --- | --- |
+| Moon | 98 | 95 | 21 |
+| Bird | 91 | 84 | 8 |
+| Bite | 93 | 87 | 8 |
+| Lamp | 90 | 87 | 9 |
+| Call | 77 | 84 | 24 |
+| Street | 93 | 92 | 12 |
+| Answer | 96 | 94 | 16 |
+| Towns | 89 | 89 | 9 |
+| Night | 91 | 87 | 20 |
+
+The tap tests completed nine lessons and eighteen scored runs with 91–100 points. The six destinations opened with and without assistance in twelve distinct slots. A sentinel in the normal slot received no read or change. Both negative URLs ignored the switches. Two independently generated career modules matched byte for byte. The first frame used 347,750 bytes gzipped in the module check.
+
+The complete `node experiments/fox/bots.mjs` run exited 0. The simulated pointer followed all nine guided shows at six sizes. The pause card uses the primary button colours for Resume while Settings keeps its header close control. The lesson matrix passed at five sizes. Both 120-minute disclosure walks ran independently and again inside the bot suite. All job checks and job bots, the Bite demo, performance probes, the syntax checks and the archived Intern header comparison passed. The updated label audit covered 79,339 frames. The ordinary 45-minute walk reached Bow at 8:51, Tour at 19:48 and School at 25:13. These times describe the scripted player.
+
+I stopped the aggregate check during its final repeated disclosure walk to meet the 40-minute limit. Both walks passed separately and in the full bot suite.
+
+Node page tests use a simulated DOM, clock, input and audio. They cannot establish readability, motion, sound, browser pointer capture or live event delivery. No browser, server, phone suite, repository-wide checks, git operations or release ran here.
+
+### Coordinator commands for 0.40.0
+
+From the games root with the pinned Node version, run the shared phone check on baseline and revision. The Fox checks can be repeated independently.
+
+```sh
+node experiments/fox/owner40-check.mjs
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-bench.mjs --cadence
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In another terminal at the same root, run the captures with the local Playwright installation.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox400-owned ../mid23/saves/v371-owned.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox400-live ../mid23/saves/live034-auto.json
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox400-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox400-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox400-perf --perf
+```
+
+Check 320 × 568, 390 × 844, 414 × 725, 1222 × 883 and 1280 × 720. Use a fresh visit, skip the lesson, lift three times after knock two, pause, resume and finish. Check the free rests and ungraded card. Repeat with the Night URL above. Confirm the normal save is unchanged. Stop the server and remove captures after inspection.
+
+Next play check for Adam — Does someone who lifts on knock two know when to lift again without help?
+
 # The Fox Ate the Moon · 0.39.2
 
 ## 2026-12-14 · Seven fixes from the 0.39.1 phone review

@@ -377,8 +377,8 @@ function run(o, copy = false) {
       g.misses++;
     }
     g.bank = prod && !copy && g.i % 3 === 0 && g.i < count;
+    if (prod || mode==='take') section(g, hit, {pieces: 1, continuity: row.flow}, row.wrong ? 'wrong' : 'miss');
     if (prod) {
-      section(g, hit, {pieces: 1, continuity: row.flow}, row.wrong ? 'wrong' : 'miss');
       if (hit) {
         g.chain *= next.factor;
         g.work = round(kept + 8 * (g.chain - 1));

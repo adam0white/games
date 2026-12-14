@@ -168,7 +168,7 @@ export class Element extends EventTarget {
 export function environment() {
   const root = new Element();
   const ids = new Map([...source('index.html').matchAll(/<[^>]* id="(\w+)"[^>]*>/g)].map((m) =>
-    [m[1], Object.assign(new Element(), {id:m[1],width:Number(m[0].match(/width="(\d+)"/)?.[1]??300),height:Number(m[0].match(/height="(\d+)"/)?.[1]??150),attributes:Object.fromEntries([...m[0].matchAll(/ (aria-[\w-]+)="([^"]*)"/g)].map(a=>[a[1],a[2]])),tag:m[0].slice(1).split(/[\s>]/)[0],className:m[0].match(/class="([^"]+)"/)?.[1]??'',hidden:/\bhidden\b/.test(m[0])})]));
+    [m[1], Object.assign(new Element(), {id:m[1],width:Number(m[0].match(/width="(\d+)"/)?.[1]??300),height:Number(m[0].match(/height="(\d+)"/)?.[1]??150),attributes:Object.fromEntries([...m[0].matchAll(/ (aria-[\w-]+)="([^"]*)"/g)].map(a=>[a[1],a[2]])),tag:m[0].slice(1).split(/[\s>]/)[0],className:m[0].match(/class="([^"]+)"/)?.[1]??'',hidden:/\shidden\b/.test(m[0])})]));
   const get = (id) => ids.get(id);
   Object.assign(globalThis, {
     window: root,
@@ -198,6 +198,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   let clock = 1,
     next;
   document.hidden=hidden;
+  const reads=new Set();
   const store = new Map(raw instanceof Map ? raw : [[key, raw ?? '{broken']]);
   const jobs = [];
   const idle = () => { while (jobs.length) jobs.shift()(); };
@@ -211,7 +212,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     confirm: () => true,
     localStorage: {
       get length() { return store.size; }, key: (i) => [...store.keys()][i] ?? null,
-      getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k),
+      getItem: (k) => {reads.add(k);return store.get(k) ?? null;}, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k),
     },
     requestIdleCallback: fn => jobs.push(fn),
     matchMedia: () => new Element(),
@@ -358,7 +359,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   if(!cold)idle();
   next(clock);skipScene();
   observer?.(get,labels,store.get(key),host.run,snapshot);
-  return { target:()=>rung, warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
+  return { target:()=>rung, warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, reads, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the
@@ -404,4 +405,29 @@ export function gentler(p){
   p.click('settings');
   p.get('choices').children.find(row=>row.dataset.setting==='pace').children.find(c=>c.dataset.value==='gentler').click();
   p.click('back');
+}
+
+// A stationary test hand. Count active frames only. Every missed picture
+// needs another deliberate press, even when testing a completely idle hand.
+export function holdFrames(p,x,frames){
+  for(let i=0;i<frames && p.get('card').hidden;i++){
+    if(p.get('stage').dataset.wait){
+      p.event('up',x);
+      p.event('down',x);
+    }
+    p.frame();
+  }
+}
+export function flatMoon(p,x,at=140){
+  p.event('down',x);
+  holdFrames(p,x,at);
+  p.event('up',x);
+  p.frames(165);
+  if(p.get('card').hidden){
+    p.event('down',x);
+    holdFrames(p,x,2200);
+    p.event('up',x);
+    p.frames(165);
+  }
+  through(p);
 }

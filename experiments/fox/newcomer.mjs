@@ -1,3 +1,4 @@
+import {unpack as unpackMoon} from './jobs/moon/rules.js';
 // 60 Hz desktop. Read the moon from actual drawing commands. For the other
 // guest jobs drive pointers from a parallel run of the same visible cues.
 import assert from 'node:assert/strict';
@@ -38,6 +39,9 @@ export function moonHand(p, production, random, predict, profile) {
     knocks = [];
   p.event('down', x);
   return () => {
+    if(p.get('stage').dataset.wait){
+      p.event('up',x);p.event('down',x);
+    }
     if (profile.confused && k===37 && !p.confused) {
       p.confused=true;
       p.event('up',x);p.frame();return false;
@@ -46,6 +50,11 @@ export function moonHand(p, production, random, predict, profile) {
     if (k === lift || p.get('stage').dataset.hold==='drop') {
       p.event('up', x);
       p.frame();
+      if(p.get('stage').dataset.wait==='lift'){
+        lift=k+lag;
+        k++;
+        return true;
+      }
       return false;
     }
     if (k === next + lag) {
@@ -268,7 +277,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if(run.unlocked.includes('offer')) times.offer ??= t;
     }
 
-    const score = Number(get('verdict').textContent.match(/\d+/)?.[0]);
+    // The guided opener has no displayed score. Keep measuring the hand
+    // internally for the motor benchmark, separate from the player's best.
+    const score = run.change?.guided && scene?.top ? unpackMoon(scene.top).score :
+      Number(get('verdict').textContent.match(/\d+/)?.[0]);
     log(run.job, mode, score, passed);
     if (run.job === 4 && passed) times['lamp_' + mode] ??= t;
     if (mode==='take' && run.job===1 && run.change.factor>run.change.oldFactor && run.change.training)improved=true;
@@ -589,7 +601,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.39.2 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.40.1 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

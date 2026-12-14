@@ -1,3 +1,5 @@
+import {unpack as moonScore} from './jobs/moon/rules.js';
+import {holdFrames,flatMoon} from './harness.mjs';
 import {unpack} from './traces.js';
 import {gentler} from './harness.mjs';
 import {words as W} from './text.js';
@@ -74,7 +76,7 @@ async function freshOpening(){
   for(let n=1;n<=6;n++){
     if(n<=3)tell(p,profile,random);
     else {
-      p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
+      flatMoon(p,207);
     }
     checkCard(get);
     assert.deepEqual(buttons('card'),n<6?[W.again,W.backTitleShort]:[W.again,W.frame.watch,W.backTitleShort]);
@@ -86,7 +88,7 @@ async function freshOpening(){
   p.press('retry');
   assert.ok(get('card').hidden);
   assert.equal(p.state().scene.pace,'gentler');
-  p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);through(p);
+  flatMoon(p,207);
   assert.deepEqual(buttons('card'),[W.again,W.frame.watch,W.backTitleShort]);
   p.press('go');
   assert.ok(!get('paper').hidden && !get('unfold').hidden);
@@ -111,7 +113,8 @@ async function wide(){
   p.click('begin');p.frame();p.frames(480);
   tell(p,{...ordinary,noise:98},()=>1-random());
   const miss=tree(p.get,'card')[0].label;
-  assert.match(miss,/The moon fell left of the ring!.*40 of 100.*Guided\. Not kept\./);
+  assert.ok(miss.includes(W.guided));
+  assert.doesNotMatch(miss,/of 100/);
   assert.equal(p.state().run.company.echoes,0);
   const saved=new Map(p.leave());
   p.click('go');p.frames(90);
@@ -137,15 +140,15 @@ async function play(profile,expected,totals,words){
     assert.equal(change.liveEchoes+change.helperEchoes,totals[i]);
     assert.ok(!get('wallet').hidden && get('house').hidden);
     if(n===1)resume=new Map(p.leave());
-    const score=parseInt(get('verdict').textContent);
+    const score=n===1?moonScore(p.state().scene.top).score:parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
     assert.equal(get('payout').textContent,n===1?W.guided:W.paid(W.exact(totals[i]))+(change.stars?W.frame.dot+W.stars(change.stars):''));
-    assert.equal(get('plot').hidden,false);
+    assert.equal(get('plot').hidden,n===1);
     assert.equal(get('advice').hidden,n===1);
-    assert.equal(get('high').hidden,false);
+    assert.equal(get('high').hidden,n===1);
     {
-      assert.equal(get('high').textContent,n===1?W.noBest:W.bestRun(Math.max(...expected.slice(1,n))));
-      assert.equal(get('scores').children.length,2);
+      assert.equal(get('high').textContent,n===1?'':W.bestRun(Math.max(...expected.slice(1,n))));
+      assert.equal(get('scores').children.length,n===1?0:2);
     }
     assert.equal(get('go').textContent,n<6?W.again:W.frame.watch);
     assert.equal(!get('starterProp').hidden,n>=3);
@@ -169,7 +172,7 @@ async function play(profile,expected,totals,words){
   }
   const reloaded=await page(profile.w,profile.h,resume);
   through(reloaded);reloaded.frame();
-  assert.equal(parseInt(reloaded.get('verdict').textContent),expected[0]);
+  assert.equal(reloaded.get('verdict').textContent,'');
   assert.equal(reloaded.state().run.company.echoes,totals[0]);
   assert.ok(reloaded.get('library').hidden && reloaded.get('wallet').disabled);
   assert.doesNotMatch(reloaded.get('wallet').getAttribute('aria-label'),/a second|listeners/i);
@@ -190,11 +193,13 @@ async function sixPaid(){
   for(let n=0;n<6;n++){
     p.press(n?'retry':'moonTale');through(p);
     const set=create({mode:'take',set:p.state().run.set,seed:12}).view().set;
-    p.event('down',207);
+    p.frames(32);p.event('down',207);
     for(let i=1;i<=set.third;i++){
+      if(get('stage').dataset.wait)p.event('down',207);
       p.event('move',207+(windowAt(set,i)-wind(set,i))*radius(414,725));
       p.frame();
     }
+    if(p.state().scene.t<set.third)p.frame();
     p.event('up',207);
     for(let i=0;get('card').hidden && i<200;i++){p.frame();through(p);}
     assert.ok(!get('card').hidden);

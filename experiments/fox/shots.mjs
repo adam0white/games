@@ -282,7 +282,11 @@ try{
         const style=getComputedStyle(el);
         return style.backgroundColor==='rgb(255, 208, 120)'||style.backgroundImage.includes('rgb(251, 217, 138)');
       });
-      const ghost=gold.length===1&&gold[0].closest('.sheetHead');
+      const paused=scope.id==='sheet' && scope.dataset.pause==='yes';
+      if(paused && (buttons.length!==2 || gold[0]?.id!=='back' || !seen($('#leave')) ||
+        !getComputedStyle($('#leave'),'::after').content.includes($('#leave').dataset.detail) ||
+        seen($('#preferences'))))flags.push('pause actions');
+      const ghost=!paused && gold.length===1 && gold[0].closest('.sheetHead');
       if(!play && (gold.length!==1|| (ghost?painted.length!==0:painted.length!==1||gold[0]!==painted[0])))
         flags.push('gold '+gold.map(name)+' rendered '+painted.map(name));
       for(const b of buttons){
@@ -914,14 +918,33 @@ try{
       await press('#moonTale');
       await page.waitForSelector('#stage[data-scene=play]');
       await capture(prefix+'play');
-      // Release a real hand early. Wait for the scored miss, never inject a card.
+      // Interrupt a real hand three times, then let a stationary hand
+      // finish by regripping after every missed picture.
       await page.mouse.move(width*.51,height*.67);
-      // A release in the first 90 ticks restarts practice. A later lift
-      // uses the normal grace period and produces a scored result.
-      await page.mouse.down();
-      await page.waitForSelector('#stage[data-hold=hold]');
-      await page.waitForTimeout(3000);
-      await page.mouse.up();
+      for(let i=0;i<3;i++){
+        await page.mouse.down();
+        await page.waitForSelector('#stage[data-hold=hold]');
+        await page.waitForTimeout(95);
+        await page.mouse.up();
+        await page.waitForSelector('#stage[data-wait=lift]');
+      }
+      await page.waitForTimeout(1400);
+      if(!await visible('#stage[data-wait=lift]') || await visible('#card'))throw Error('Surprise ending');
+      if(keyName==='night-unlocked'){
+        await capture(prefix+'lift');
+        await tap('#pauseTake');
+        await capture(prefix+'pause');
+        await tap('#back');
+      }
+      for(let i=0;i<16;i++){
+        await page.mouse.move(width*.51,height*.67);
+        await page.mouse.down();
+        await page.waitForFunction(()=>document.querySelector('#stage').dataset.wait ||
+          window.__foxCue?.want==='lift' || !document.querySelector('#card').hidden ||
+          !document.querySelector('#paper').hidden,{},{timeout:30000});
+        await page.mouse.up();
+        if(!await visible('#stage[data-wait]:not([data-wait=""])'))break;
+      }
       await page.waitForSelector('#card:visible,#paper:visible');
       await dismiss();await page.waitForSelector('#card:visible');
       await capture(prefix+'result');

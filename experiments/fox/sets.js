@@ -1,7 +1,7 @@
 // The ring, the two guided sections and the opt-in pointer probe use the
 // same control coordinates. A stop is a contact, not a duration.
 import { quality } from './take.js';
-import { windowAt, wind } from './jobs/moon/lesson.js';
+import { windowAt, wind, pictureEnd } from './jobs/moon/lesson.js';
 
 const centre = { x:.5, y:.5 };
 const at = ({x,y}, want, stop = false) => ({x, y, want, stop});
@@ -158,4 +158,53 @@ export function runSet(job,sim,first=false) {
   const view=job===1?sim.view:()=>({...sim.view(),count,...(job===5?{total:count*4}:{})});
   return {...sim,step,view,first,get waiting(){return waiting;},
     pause(){held=false;sim.pause();}};
+}
+
+// The page stops before sampling an accidental release. Required releases,
+// short taps, flicks and the automatic part of a movement still reach the job.
+export function earlyRelease(n,g) {
+  if (g.blocked || g.reason || g.phase==='end')return false;
+  switch(n){
+    case 1:return g.phase==='hold' && g.t<g.set.third;
+    case 2:return g.phase==='hold' && !g.seated &&
+      !(g.f.peck && !g.struck && g.t+1>=g.f.beat-g.limits.ticks);
+    case 3:return g.phase==='hold' && g.t+1<g.d.close-g.d.tolerance;
+    case 4:return g.phase==='hold' && g.t<g.p.shut;
+    case 6:return g.grip && g.t+1<g.f.seam-32;
+    case 9:return g.phase==='lead' && g.down || g.phase==='count' && g.t+1<g.flashes[2];
+    default:return false;
+  }
+}
+
+// One fixed clock per programme. Resting never appends a sample or adds time.
+export function moonSections(g,show){
+  const end=show ? pictureEnd(g.set.gusts[1]) : g.set.third;
+  const first=Math.round(end/3),second=Math.round(2*end/3);
+  return {end,number:1+Number(g.t>=first)+Number(g.t>=second),rest:g.t===first || g.t===second};
+}
+
+// The recording contains only active samples. Keep it replayable. The receipt
+// also knows which pictures were interrupted and pays only for the rest.
+export function heldResult(r,rows,lost){
+  if(!lost?.length || !rows?.length || !lost.some(i=>rows[i]?.parts))return r;
+  const kept=rows.map((v,i)=>lost.includes(i)?{...v,score:0,parts:null,miss:'miss'}:v);
+  const names=Object.keys(r.parts);
+  const tally=sections=>showScore({mode:'production',sections},names);
+  const before=tally(rows),after=tally(kept);
+  const share=after.hits/before.hits;
+  let streak=0,longest=0;
+  for(const row of kept){
+    streak=row.parts?streak+1:0;
+    longest=Math.max(longest,streak);
+  }
+  // Practice has its own calibration (e.g. Bird's push count). Remove
+  // only the interrupted contribution to each mark on the same scale.
+  const marks=r.mode==='take'?{
+    hits:after.hits,
+    parts:Object.fromEntries(names.map(k=>[k,before.parts[k]?
+      r.parts[k]*after.parts[k]/before.parts[k]:r.parts[k]]))
+  }:after;
+  return {...r,...marks,interrupted:true,passed:r.passed && after.hits>=.6*after.attempts,
+    streak:Math.min(r.streak,longest),work:r.work*share,banked:r.banked*share,
+    creditedSeconds:r.creditedSeconds==null?undefined:r.creditedSeconds*share};
 }

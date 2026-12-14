@@ -200,7 +200,7 @@ async function backAndEscape(file){
   p.press('moonTale');through(p);p.frame();
   assert.equal(p.get('stage').dataset.scene,'play');
   assert.ok(p.get('version').hidden);
-  assert.equal(p.get('settingsBuild').textContent,W.build('0.39.2'));
+  assert.equal(p.get('settingsBuild').textContent,W.build('0.40.1'));
   p.event('down',170);p.frames(20);
   assert.equal(p.get('stage').dataset.hold,'hold');
 }
@@ -230,10 +230,10 @@ export async function coldCheck(files){
   assert.ok(!fresh.get('card').hidden);
   fresh.press('go');through(fresh);
   fresh.event('down',160);fresh.frames(133);fresh.event('up',160);fresh.frames(6);
-  assert.equal(fresh.get('actionCue').textContent,W.coachWords.regrip);
+  assert.equal(fresh.get('actionCue').textContent,W.lifted);
   fresh.event('down',160);fresh.frames(6);
   assert.equal(fresh.get('stage').dataset.hold,'hold');
-  assert.notEqual(fresh.get('actionCue').textContent,W.coachWords.regrip);
+  assert.notEqual(fresh.get('actionCue').textContent,W.lifted);
   console.log('PASS 400 ms inclusive, 417 ms fails, immediate retry, delayed lift and direction arrow');
   for(const [name,{save}] of Object.entries(files)){
     await checkReload(save,name);

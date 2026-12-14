@@ -206,7 +206,7 @@ const F=W.frame;
   for(let n=2;n<=6;n++)assert.ok(h.roles[n].guidedShow,n);
   assert.ok(h.roles[7].guidedPlay && h.roles[8].guidedPlay);
   p.click('answer');
-  assert.equal(p.get('playNext').dataset.detail,W.guided,'practice alone is not a modern show');
+  assert.equal(p.get('playNext').dataset.detail,W.guidedShow,'practice alone is not a modern show');
   assert.equal(p.get('moonTale').dataset.detail,'');
   console.log('PASS 0.34, mid23 and carried histories, paid reload, independent first shows and practices');
 }

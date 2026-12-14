@@ -431,7 +431,7 @@ function run(options, copy = false, count) {
     history.push(h);
     g.streak = h.hit ? g.streak + 1 : 0;
     best = Math.max(best, g.streak);
-    if (production) section(g, h.hit, h.parts, !h.peck ? 'peck' : 'miss');
+    if (production || mode==='take') section(g, h.hit, h.parts, !h.peck ? 'peck' : 'miss');
     if (h.hit) g.hits++;
     if (production) {
       if (!h.hit) a.reserve = g.swing = 0;
@@ -548,17 +548,6 @@ function run(options, copy = false, count) {
       if(g.stalled>=660){
         g.timedOut=true;
         return finish();
-      }
-    }
-    if(mode==='take' && set.sky && !copy && !g.bank){
-      if(g.phase==='ready' && !input.down){
-        if(++g.stalled>=660){g.timedOut=true;return finish();}
-      }else {
-        if(g.phase==='ready')g.stalled=0;
-        const x=input.x??g.rod;
-        g.anchorX??=g.rod;
-        if(Math.abs(x-g.anchorX)>.012){g.stalled=0;g.anchorX=x;}
-        else if(++g.stalled>=660){g.timedOut=true;return finish();}
       }
     }
     if (g.bank && input.key === 'bank') {

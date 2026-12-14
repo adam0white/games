@@ -146,8 +146,8 @@ function make(config, copy = false) {
     last = score(d, path, hit, lift, head, reach, initial, config.set);
     rows.push(last);
     if(last.ok)pose.streak++;
+    if (prod || mode==='take') section(pose, last.ok, last.parts);
     if (prod) {
-      section(pose, last.ok, last.parts);
       if (last.ok) pot = geometric(1, 2, pose.streak);
     }
     if (d.final || (!last.ok && (trick || learn))) return finish();

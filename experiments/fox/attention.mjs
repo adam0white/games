@@ -50,6 +50,9 @@ export function readPage(get,labels,visitor) {
       else if(id==='kind'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
       else if(id==='receipt' && label.includes('Already counted')) extras.teaching+=words(label);
       else if(id==='receipt' || id==='payout' && label.startsWith('◎')) extras.receipt+=words(label);
+      // The ungraded card explains the guided lesson. Paid receipts and
+      // all performance feedback still use the smaller reason budget.
+      else if(id==='payout' && label===W.guided)extras.teaching+=words(label);
       else if(id==='nextAction'||id==='payout')extras.reason+=words(label);
     }
     for(const child of el.children) read(child,child.tag,child.id,formula || id==='payout' && el.dataset.equation==='yes');

@@ -1,3 +1,5 @@
+import {unpack} from './jobs/moon/rules.js';
+import {holdFrames,flatMoon} from './harness.mjs';
 import {gentler} from './harness.mjs';
 import assert from 'node:assert/strict';
 import {page, trace, moonX, through} from './harness.mjs';
@@ -15,6 +17,7 @@ export function train(p,lag=36,confused=false) {
   while(get('card').hidden && t<3300) {
     assert.ok(get('paper').hidden,'unexpected interruption');
     const {motion,hold}=stage.dataset;
+    if(stage.dataset.wait && held){event('up',x);held=false;}
     motions.add(Number(motion));
     if (hold==='ready' && !held && t>=lag) {
       event('down',x); held=true;
@@ -50,7 +53,7 @@ export async function trainingCheck() {
     const p=await page(w,h);
     p.click('begin');p.frame();
     train(p,6);
-    const score=parseInt(p.get('verdict').textContent,10);
+    const score=unpack(p.state().scene.top).score;
     assert.ok(score>=85);
     console.log('PASS visible ring and third-knock release',w,h,score);
   }
@@ -65,9 +68,11 @@ export async function trainingCheck() {
   const p=await page(414,725);
   p.click('begin');p.frame();
   p.event('down',207);p.frames(140);p.event('up',207);p.frames(165);
+  assert.equal(p.state().run.rounds,0);
+  p.event('down',207);holdFrames(p,207,1180);p.event('up',207);p.frames(165);
   assert.equal(p.state().run.rounds,1);
   assert.equal(p.state().run.company.completed,0);
-  assert.equal(p.get('kind').textContent,W.miss('early',0,0));
+  assert.equal(p.get('kind').textContent,W.guidedDone);
   assert.ok(!p.get('settings').hidden);
   const q=await page(414,725,p.leave());
   q.click('begin');
@@ -80,8 +85,8 @@ export async function trainingCheck() {
   assert.ok(trace(q.frame).some(([op,a])=>op==='rotate' && a===-.35),'second hold hand by 92 frames');
   assert.ok(q.get('progress').hidden);
   for (let i=2;i<=3;i++) {
-    q.event('down',207);q.frames(i===2?1210:950);q.event('up',207);q.frames(86);through(q);
-    assert.equal(q.get('kind').textContent,W.miss('early',2,0));
+    flatMoon(q,207,i===2?1210:950);
+    assert.ok(!q.get('card').hidden);
     assert.ok(!q.get('settings').hidden);
     if (i===2) {q.click('go');q.frame();
       assert.equal(q.get('stage').dataset.marks,'2');}
@@ -90,11 +95,12 @@ export async function trainingCheck() {
   assert.ok(!q.get('card').hidden);
   q.click('go');
   assert.equal(q.state().scene.pace,'gentler');
-  q.click('pauseTake');
+  flatMoon(q,207);
+  q.click('settings');
   q.get('choices').children.find(row=>row.dataset.setting==='pace').children.find(b=>b.dataset.value==='standard').click();
   q.click('back');
   assert.equal(q.store.get('fox:set:pace'),'standard');
-  q.event('down',207); q.frames(140); q.event('up',207); q.frames(165);
+
   assert.ok(!q.get('card').hidden);
   console.log('PASS missed telling, trace on reload, release on knock two and reversible one-time offer');
 }

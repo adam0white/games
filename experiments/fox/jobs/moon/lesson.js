@@ -262,8 +262,8 @@ export function lift(g, hand = g.path.at(-1)?.[2] ?? 0) {
   if (g.phase !== 'hold') return;
   if (g.step === 0 || (g.step === 1 && g.t < g.set.third - g.set.tolerance)) return pause(g);
   sample(g.set,g.t,hand,g.path[g.t]);
-  if (!g.set.route && g.step === 2 && g.t < g.set.first && !g.regripped) {
-    g.grace = HZ;
+  if (g.mode==='take' && g.t < g.set.third) {
+    g.regripped = true;
     return pause(g);
   }
   finish(g);
@@ -299,7 +299,6 @@ export function echoedAt(g) {
 export function tick(g, hand = 0) {
   switch (g.phase) {
     case 'ready':
-      if (g.grace && --g.grace === 0) finish(g);
       break;
     case 'hold':
       // The first knock-three pose lasts until an actual lift. Bound the

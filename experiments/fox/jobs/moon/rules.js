@@ -467,7 +467,6 @@ export function create({
     const hand = (clamp(input.x ?? 0.5) - 0.5) * 10;
     if (g.phase === 'ready') {
       if (!input.down && !(prod && index && !g.path.length)) {
-        if (g.grace) L.tick(g);
         return;
       }
       L.grip(g, pace);
@@ -569,7 +568,7 @@ export const bots = {
   styles: [player(18, 0, 0, -0.4), player(18, 0, 0, 0.4)],
   isolate: {
     steady: [player(18, 0, 0, -0.43), player(18, 0, 0)],
-    release: [player(18, 0, -13), player(18, 0, 0)],
+    release: [player(18, 0, 13), player(18, 0, 0)],
     quiet: [player(18, 0, 0, 0, true), player(18, 0, 0, 0.15)],
   },
 };

@@ -202,7 +202,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.39.2');
+    assert.equal(resumed.company.version, '0.40.1');
   } finally {
     Date.now = clock;
   }

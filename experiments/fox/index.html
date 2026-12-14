@@ -90,7 +90,7 @@
       </section>
       <div id="playStatus" hidden><span id="leftCount"></span><span id="earned"></span></div>
       <div id="moveCue" aria-hidden="true" hidden></div>
-      <div id="coach" hidden><small id="beatStory"></small><b id="actionCue"></b><span id="scoreRule"></span></div>
+      <div id="coach" hidden><small id="beatStory"></small><b id="actionCue" aria-hidden="true"></b><span id="scoreRule"></span></div>
       <span id="padKey" hidden></span>
       <div id="inheritance" hidden></div>
       <div id="payoff" hidden><b id="habit"></b><span id="profit"></span></div>
@@ -232,8 +232,8 @@
     </dialog>
     <dialog class="frame" id="sheet" aria-labelledby="options">
       <header id="prefHead"><h2 id="options"></h2><output id="paceHint" hidden></output><button id="back"></button></header>
+      <button id="leave" hidden></button>
       <div id="preferences">
-        <button id="leave" hidden></button>
         <div id="choices"></div>
         <p id="fallback" hidden></p>
         <div id="recording"></div>
