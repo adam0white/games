@@ -2162,6 +2162,9 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   body :is(h3,.heading,.pair strong,.rung strong,.row b,#showTitle,#partTitle strong,#actions button,#wallet b,#actionCue){font-size:var(--label)!important}
   body :is(#bottom *,#wallet span span,#props button>span,#wares .levels button,#liveHelper,#oldTellings *,#notice *,#version,#saveFoot,#saveFoot *,#beatStory,.status,.guests span,.rung small,#auto *,#buyAll,#padKey,#starterProp,#payout,#scoreRule),
   body *::before,body *::after{font-size:var(--caption)!important}
+  body :is(#wares .repeats button,#owned,#drawerNotice,#paceHint,#pupils small){font-size:var(--caption)!important}
+  body :is(#wares .row strong,#tricks strong,#pupils strong,#people strong){font-size:var(--detail)!important}
+  body #bottom :is(button,#settingsWord){font-size:var(--nav-size,var(--caption))!important}
   body button{min-height:44px!important;min-width:44px!important;border-radius:8px!important}
   body button:enabled:active{filter:brightness(1.18)!important}
   body button:disabled:not(#wallet):not(.notice){cursor:default!important;opacity:.4!important;color:var(--muted)!important}
@@ -2169,6 +2172,10 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   @media(max-width:379px){
     body :is(#wallet b,#pupils .pair strong,.rung .controls button,#partTitle strong){font-size:var(--detail)!important}
     body :is(.rung [id^=terms],#pupils button,#openingPair small,#tricks small,#tricks .offer){font-size:var(--caption)!important}
+    body #pupils .pair strong{font-size:var(--caption)!important}
+  }
+  @media(max-width:359px){
+    body :is(#pupils strong,#tricks strong,#wares small){font-size:var(--caption)!important}
   }
   @media(max-width:351px){body #wallet b{font-size:var(--caption)!important}}
 }
@@ -2261,6 +2268,18 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   #bottom button{letter-spacing:-.06em}
   #bottom>button{flex-grow:0}
 }
+/* Four tabs and four actions must share 352px at the narrowest single row. */
+@media(min-width:360px) and (max-width:479px){
+  #bottom:has([data-action=page-manager]:not([hidden])){--nav-size:11px;--tab-gap:2px}
+  #bottom,#marks{gap:var(--tab-gap,0px)}
+  #bottom:has([data-action=page-manager]:not([hidden])) #marks{flex:0 0 calc((100% - var(--tab-gap))/2)}
+  #bottom:has([data-action=page-manager]:not([hidden])) button{
+    flex:1 1 0;padding-inline:3px;font-weight:400;letter-spacing:-.065em
+  }
+}
+@media(min-width:360px) and (max-width:401px){
+  #bottom:has([data-action=page-manager]:not([hidden])){--nav-size:10px;--tab-gap:0px}
+}
 @media(max-width:351px){
   #wallet>span{letter-spacing:-.06em}
   #wallet .symbol::before{width:10px;height:10px}
@@ -2339,10 +2358,24 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 }
 #schoolPanel,#managerPanel{padding-inline:var(--s2)}
 #schoolPanel header{display:flex;align-items:center;justify-content:space-between}
+#pupils .row,#people .row,#tricks .row,#wares .row{
+  min-height:44px;padding:0;border:0;box-shadow:inset 0 -1px #724251
+}
+#pupils .pair,#tricks .pair{display:flex;align-items:baseline;white-space:nowrap}
+#pupils .pair{justify-content:space-between;gap:2px}
+#pupils small{color:var(--mint)}
 #pupils button{padding:0;width:44px}
 #spares,#bestMove,#people b{color:var(--mint)}
-#lockedPosts,#lessonRates{color:var(--muted)}
+#lockedPosts{color:var(--muted)}
 #pupils .loss{color:#ffbc9a}
+@media(max-width:400px){
+  #schoolPanel{padding-inline:0}
+  #pupils .row{gap:2px}
+  #pupils .pair{letter-spacing:-.035em;padding-right:2px}
+}
+@media(max-width:359px){
+  #pupils .pair{flex-direction:column}
+}
 #people{margin-top:var(--s4)}
 #watchText{display:block;padding-bottom:var(--s3)}
 /* All dialogs fit between the bars. Only the sheet body scrolls. */
@@ -2367,19 +2400,34 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 .rung .controls button{padding:var(--space)}
 .rung .controls [data-hold]{flex:1}
 .rung [id^=terms]{color:var(--muted)}
-#tricks .row{min-height:48px}
+#starShop .heading{margin:0;min-height:24px}
 #tricks small,#wares button{white-space:nowrap}
+#tricks small{margin-left:var(--space)}
 #tricks .offer{color:var(--mint)}
-#wares .levels{flex-wrap:wrap;gap:var(--s2) var(--space);padding-block:var(--s2)}
-#wares .levels .pair{flex-basis:100%}
-#wares .levels button{flex:1 0 auto;white-space:pre;height:44px;padding:0;line-height:1.3;letter-spacing:-.03em}
+#wares :is(.levels,.repeats){flex-wrap:wrap;gap:0 var(--space);box-shadow:none}
+#wares :is(.levels,.repeats) .pair{flex-basis:100%;line-height:24px;color:var(--gold)}
+#wares :is(.levels,.repeats) button{flex:1 0 auto;white-space:pre;height:44px;padding:0;line-height:1.3;letter-spacing:-.035em}
+#owned{line-height:18px;letter-spacing:-.025em}
+/* At 640px the sheet body has 466px. Six tricks, Auto, two tile rows
+   with labels and the ownership line use 462px. */
+#contents:has(#starShop:not([hidden])){container:starBody / size}
+@container starBody (max-height: 511px){
+  #starShop .heading{display:none}
+}
+@container starBody (max-height: 461px){
+  #wares :is(.levels,.repeats) .pair{line-height:20px}
+}
 @media(max-height:700px){
   .rung .row{padding:0}
   .rung{padding:0}
   .rung .controls button{padding:0}
 }
 #tricks .gold{color:var(--gold)}
-#tricks button,#wares .row:not(.levels)>button{width:72px;height:44px;padding-inline:0;text-align:center}
+#tricks button,#wares .row:not(.levels,.repeats)>button{width:72px;height:44px;padding-inline:0;text-align:center}
+@media(max-width:379px){
+  #tricks button{width:56px}
+  #drawer:has(#starShop:not([hidden])){padding-inline:var(--space)}
+}
 #archive .row{width:100%}
 #archive .row:not(button){min-height:0;padding-block:var(--s2)}
 #archive [data-current=yes]{outline:1px solid var(--mint);outline-offset:-2px}
@@ -2399,10 +2447,16 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   padding:0 var(--s2);min-height:24px;color:var(--mint);background:#29131ef2;
   border:0;box-shadow:none;line-height:1.15;border-radius:8px
 }
-.sheet .notice{flex:none}
+#drawerHead,#prefHead{position:relative;display:grid;grid-template:1fr / max-content minmax(0,1fr) 44px}
+:is(#drawerHead,#prefHead)>button{grid-area:1/3}
+.sheetHead .notice{position:absolute;grid-area:1/2/2/3;inset:0;padding-inline:var(--space)}
 main#theatre[data-frame=home] .notice{
-  position:absolute;inset:calc(var(--pad) + var(--ht) + var(--space)) 0 auto;z-index:8;transform:none;
-  margin:0 auto;width:var(--width);max-width:100%;height:auto;white-space:normal;animation:none
+  position:fixed;inset:calc(var(--pad) + var(--ht) + var(--space)) 0 auto;z-index:8;transform:none;
+  margin:0 auto;width:var(--width);max-width:100%;min-height:44px;white-space:normal;animation:none;transition:none
+}
+main#theatre[data-frame=home] #sale{height:44px;font:600 var(--detail)/1.05 var(--face);text-wrap:balance}
+@media(max-width:414px){
+  @layer typography{body #theatre[data-frame=home] #sale{font-size:var(--caption)!important}}
 }
 #theatre :is(#bravo,#earlyReturn){pointer-events:none}
 #sceneSkip{z-index:1;pointer-events:auto;grid-row:5}

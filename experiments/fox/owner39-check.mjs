@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {page,tree,through} from './harness.mjs';
 import {reviewSaves,beforeGuidance} from './fixtures.mjs';
 import {act,view,rate,restore,step,offline,liveUnit,resetQuote,partEchoes,autoSeconds,VERSION} from './sim.js';
-import {number,starAvailable,syncStars} from './frame.js';
+import {number,starAvailable,syncStars,header,ladder,rungState} from './frame.js';
 import {words as W} from './text.js';
 
 const saves=await reviewSaves();
@@ -16,6 +16,150 @@ const load=async(raw,w=414,h=774)=>{
   through(p);p.frame();return p;
 };
 const F=W.frame;
+{
+  // Reconstruct time from the two strings a player sees. The quadratic
+  // milestones here are independent of the forecast and of the wallet.
+  const p=await load(fresh('answer-unlocked')),h=p.state().run,s=h.company;
+  h.manual.encore=29;
+  const seconds=[.2,.99,1.01,8.1,9.99,10.1,38.5,89,119.9,120,121,149.9,150,240.1,301,601,2000,7200,7201,95000];
+  function amount(label){
+    const [,n,u]=label.match(/^\+?([\d.]+)([KMBTQ]?)$/);
+    return Number(n)*1000**' KMBTQ'.indexOf(u);
+  }
+  function verify(line,rateLabel,left){
+    const match=line.match(/^\+(\d+) after ([\d.]+[KMBTQ]?) more echoes · about ([\d.]+) (s|min|h)$/);
+    assert.ok(match,line);
+    const shown=amount(match[2]),clock=Number(match[3])*({s:1,min:60,h:3600})[match[4]];
+    assert.ok(Math.abs(shown/left-1)<.006,line+' remaining '+left);
+    const ratio=shown/amount(rateLabel)/clock;
+    assert.ok(ratio>=.75 && ratio<=1.25,line+' at '+rateLabel+' ratio '+ratio);
+    return Math.abs(ratio-1);
+  }
+  assert.throws(()=>verify('+52 at 20.3M echoes · about 4 min','+329',78960));
+  assert.throws(()=>verify('+52 after 1.2M more echoes · about 4 min','+329',1200000));
+  let worst=0;
+  for(let i=0;i<200;i++){
+    const level=2+i%51;
+    s.gear={wicks:i%11,cloth:i%9,seats:i%5};
+    const left=rate(s)*seconds[i%seconds.length];
+    s.encore.minimum=Math.max(7500,Math.ceil(2*left/(2*level-1)));
+    s.encore.gross=s.encore.minimum*level**2-left;
+    s.echoes=s.encore.gross*(i%7)/8;
+    const v=view(s),r=rungState(s,v,'encore',1,undefined,h);
+    header(p.get,v,h,()=>{});
+    ladder(p.get,s,v,{encore:r},'encore');
+    const line=p.get('threshold').textContent;
+    assert.ok(line.startsWith('+'+level+' '),line);
+    assert.ok(!p.get('threshold').hidden);
+    worst=Math.max(worst,verify(line,p.get('wallet').children[1].children[0].textContent,left));
+    if(r.next)assert.ok(r.next.includes('after '+line.split(' ')[2]+' more echoes'));
+  }
+  console.log('PASS 200 Bow forecasts at displayed idle rates, worst relative error',worst);
+}
+{
+  const raw=fresh('answer-unlocked'),h=raw.run,s=h.company;
+  h.manual.school=3;s.stars=54;s.auto={};s.orders={};delete s.autoTier;
+  const p=await load(raw);p.press('stars');
+  const wares=()=>p.get('wares').children;
+  for(const [i,offer] of ['buys one level every 8 s','every 8 s → 4 s','every 4 s → 2 s','every 2 s → 1 s','every 1 s · full'].entries()){
+    const rows=wares().filter(r=>/Auto/.test(r.children[0].children[0].textContent));
+    assert.equal(rows.length,1);
+    const [pair,b]=rows[0].children;
+    assert.equal(pair.children[0].textContent,'Auto for props');
+    assert.equal(pair.children[1].textContent,offer);
+    assert.equal(p.state().run.company.stars,54-i*3);
+    if(i===4)assert.equal(b,undefined);
+    else {assert.equal(b.textContent,'3 stars');b.click();}
+  }
+  for(const item of ['encore','tour']){
+    const button=wares().flatMap(r=>r.children).find(b=>b.dataset.action==='license-'+item);
+    assert.ok(!button.disabled);button.click();
+  }
+  assert.equal(p.get('owned').textContent,'Owned: Bow when it peaks · Tour when it peaks');
+  assert.equal(wares().flatMap(r=>r.children).filter(b=>b.dataset.action?.startsWith('license-')).length,1);
+  assert.equal(p.state().run.company.stars,24);
+  const old=p.state(),prior=old.run.company;
+  prior.version='0.37.1';prior.autoTier=2;prior.autoElapsed=.4;
+  prior.lasting={wicks:2,cloth:1,seats:0};
+  const q=await load(old);q.press('stars');
+  const migrated=q.state().run.company;
+  assert.equal(autoSeconds(migrated),1);
+  for(const k of ['lasting','auto','stars'])assert.deepEqual(migrated[k],prior[k]);
+  assert.equal(q.get('wares').children[0].children[0].children[1].textContent,'every 1 s · full');
+  const reloaded=await page(414,700,q.leave());
+  assert.equal(autoSeconds(reloaded.state().run.company),1);
+  console.log('PASS progressive Auto, collapsed repeat purchases, paid 0.37.1 upgrades after two loads');
+}
+{
+  const verb=line=>assert.match(line,/^(?:Learn|Practice|Check|Visit|Try|Prepare|Open|Place|Earn|Buy|Beat|Bow|Tour|Train|Go) .+ ›$|^Practice ›$/);
+  assert.throws(()=>verb('Answer ›'));
+  for(const line of [F.practice,F.nextAuto,F.nextTrick,F.autoNext,F.lesson('Answer'),F.firstTake,F.retryLoad,
+    F.checkOpening('Moon'),F.prepareOpening('Street',F.spark(1,6)),F.openPart('Moon',1),F.openPart('Moon',2),F.toPart('Lamp'),
+    F.why('Lamp',F.firstTake),F.why('Lamp',F.visit(10)),F.why('Lamp',F.readyOpen),
+    F.placeHelpers,F.spare(1),F.spare(2),F.invite(7),F.win,F.improve(50),F.bow(3),
+    ...Object.values(F.advance),...Object.values(F.worthNow),
+    ...Object.values(F.rungs).flatMap(k=>[F.checkReset(k),F.need(k,25)])])verb(line+F.more);
+  for(const count of [0,5]){
+    const raw=fresh('answer-unlocked'),h=raw.run,s=h.company;
+    h.shows=count;h.after=[];h.page='stage';
+    s.auto={wicks:true,cloth:true,seats:true};s.orders={};
+    for(const k of ['encore','tour','school'])s[k].gross=0;
+    s.invited=true;s.jobs[0].rehearsal.points=0;
+    const p=await load(raw);
+    for(const n of [1,2,3,4,5,6,7]){
+      if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].children[0].click();}
+      const el=p.get('climb');
+      verb(el.textContent);
+      if(n===1||n===7)assert.equal(el.textContent,'Learn Answer · lesson ›');
+    }
+    p.press('climb');through(p);assert.equal(p.state().run.mode,'learn');
+  }
+  console.log('PASS NEXT verbs and Answer lesson with and without advice');
+}
+{
+  const raw=fresh('answer-unlocked'),h=raw.run,s=h.company;
+  h.moves=0;h.page='stage';h.after=[];delete h.schoolHint;
+  s.gear={wicks:2,cloth:3,seats:4};s.places={wicks:0,cloth:0,seats:0};
+  const p=await load(raw);p.goPage('school');
+  assert.ok(!p.get('lessonRates'));
+  const hint=p.get('sale').textContent;
+  assert.ok(!p.get('sale').hidden);
+  assert.match(hint,/One helper on Seats .*Nell plays Moon at \d+% .*28% more sparks/);
+  const rows=p.get('pupils').children;
+  for(const [i,r] of rows.entries()){
+    const [name,effect]=r.children[0].children;
+    assert.match(name.textContent,/ · 0$/);
+    if(i>=3)assert.equal(effect.textContent,'+28% sparks each');
+    else{
+      const key=['wicks','cloth','seats'][i];
+      const expected=100*(rate({...s,places:{...s.places,[key]:1}})/rate(s)-1);
+      assert.equal(effect.textContent,'+'+Number(expected.toPrecision(2))+'% pay each');
+    }
+  }
+  assert.doesNotMatch(tree(p.get,'people')[0].label,/copies|skill/);
+  p.frames(215);assert.ok(p.get('sale').hidden||p.get('sale').textContent!==hint);
+  p.goPage('stage');p.goPage('school');assert.ok(p.get('sale').hidden||p.get('sale').textContent!==hint);
+  p.press('library');
+  assert.ok(tree(p.get,'archive')[0].label.includes(hint));
+  console.log('PASS School effects, first visit only, roster and Book');
+}
+{
+  for(const version of ['0.37.1','0.39.1',VERSION]){
+    const raw=fresh('answer-unlocked'),h=raw.run,s=h.company;
+    for(const k of ['bowHint','holdHint','heldReset','autoHint','helperHint','schoolHint','triedTrick','moves'])delete h[k];
+    s.version=version;s.encores=29;s.encore.gross=2e7;
+    s.tried=true;s.auto={wicks:true};s.paused={wicks:true};s.places.seats=1;
+    h.manual.encore=0;h.page='stage';h.after=[{kind:'moment',id:'auto'},{kind:'moment',id:'stars'}];
+    const p=await load(raw,360,640),loaded=p.state().run;
+    assert.equal(loaded.company.encores,29);
+    for(const k of ['bowHint','holdHint','autoHint','helperHint','schoolHint','triedTrick'])assert.equal(loaded[k],true,k);
+    assert.ok(!loaded.after.some(m=>m.kind==='moment'&&['auto','stars'].includes(m.id)));
+    p.press('curtain');assert.ok(!p.get('reset').disabled);
+    assert.ok(p.get('drawerNotice').hidden);
+    p.press('close');p.goPage('school');assert.ok(p.get('sale').hidden);
+  }
+  console.log('PASS 29 Bows, paused Auto, helpers, tricks and queued hints from carried history');
+}
 {
   const old=beforeGuidance(saves['answer-unlocked'].save);
   const stars=old.run.company.stars;
@@ -109,10 +253,11 @@ const F=W.frame;
   run(auto,{type:'order',target:'open',job:1,when:'gain',value:1});
   offline(auto,600,undefined,undefined,undefined,600);
   assert.ok(rehearsal.record>=prior+5);assert.equal(auto.stars,0);assert.equal(auto.recordRemainder,4);
-  const old={...s,version:'0.38.0',autoTier:2};
-  const resumed=restore(old);
-  assert.equal(resumed.version,VERSION);assert.equal(resumed.stars,stars);
-  assert.equal(autoSeconds(resumed),2);
+  for(const version of ['0.38.0','0.39.0','0.39.1',VERSION]){
+    const resumed=restore({...s,version,autoTier:2});
+    assert.equal(resumed.version,VERSION);assert.equal(resumed.stars,stars);
+    assert.equal(autoSeconds(resumed),2);
+  }
   console.log('PASS first completed show, Tour ties at 89 and 100, fifth records, idle, migration');
 }
 {
@@ -175,7 +320,7 @@ function inspect(p,...roots){
   const {Element}=await import('./harness.mjs');const fake=new Element();fake.className='row';
   assert.throws(()=>verify(fake),/unshared row/);
   const raw=fresh(),h=raw.run,s=h.company;
-  h.moves=5;h.manual.open=5;h.after=[];s.orders={};s.echoes=1e9;
+  h.moves=5;h.buys=5;h.manual.open=5;h.after=[];s.orders={};s.echoes=1e9;
   s.gear.seats=60;s.places={wicks:0,cloth:0,seats:0};
   for(const j of s.jobs)j.rehearsal.points=750;
   const p=await load(raw);

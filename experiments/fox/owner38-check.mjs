@@ -22,14 +22,14 @@ await test('One button advances Auto through four intervals',async()=>{
   const p=await load('after-bow',(h,s)=>{s.stars=12;act(s,{type:'props'});});
   p.press('stars');
   for(const [i,t] of [8,4,2,1].entries()){
-    const rows=p.get('wares').children.filter(r=>/Auto speed|Faster Auto/.test(r.children[0].children[0].textContent));
+    const rows=p.get('wares').children.filter(r=>r.children[0].children[0].textContent==='Auto for props');
     assert.equal(rows.length,1);
     assert.equal(autoSeconds(p.state().run.company),t);
     if(i<3){
-      assert.match(rows[0].children[0].children[1].children.map(x=>x.textContent).join(''),new RegExp(t+' s → '+t/2+' s'));
+      assert.equal(rows[0].children[0].children[1].textContent,'every '+t+' s → '+t/2+' s');
       const b=rows[0].children[1];
       assert.equal(b.textContent,'3 stars');
-      assert.equal(b.getAttribute('aria-label'),'Buy Auto speed · 3 stars');
+      assert.equal(b.getAttribute('aria-label'),'Buy Auto for props · every '+t+' s → '+t/2+' s · 3 stars');
       b.click();
     }
   }

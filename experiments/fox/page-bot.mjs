@@ -220,8 +220,8 @@ export async function play(w, h, verbose) {
     if(toured && !order && ready('encore') && (c.auto.encore||c.stars>=8)){
       if(!c.auto.encore){
         tap('stars');
-        const row=get('wares').children.find(r=>r.children[1].dataset.action==='license-encore');
-        row.children[1].click();tap('close');
+        const bow=get('wares').children.flatMap(r=>r.children).find(b=>b.dataset.action==='license-encore');
+        bow.click();tap('close');
       }
       tap('encore');tap('planOrder');tap('close');
       order=!!state().run.company.orders.encore;

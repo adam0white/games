@@ -162,9 +162,9 @@ export async function sceneTest(){
     const s=await load();s.click('school');through(s);
     assert.ok(s.get('planOrderschool').hidden);
     s.click('close');s.click('stars');
-    const offer=s.get('wares').children.find(row=>row.children[1].dataset.action==='license-school');
+    const offer=s.get('wares').children.flatMap(row=>row.children).find(b=>b.dataset.action==='license-school');
     assert.equal(!!offer,count===3);
-    if(offer)assert.ok(offer.children[1].disabled);
+    if(offer)assert.ok(offer.disabled);
     s.click('close');
     assert.match(s.get('openingName').textContent,/8 sparks/);
     assert.ok(!s.get('openingCost'));
