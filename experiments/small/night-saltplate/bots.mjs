@@ -433,6 +433,29 @@ check(dailyCleared === DAILY_POOL.length, `every daily figure prints: ${dailyCle
   check(nearest >= sim.TUNE_CLEAR, `a tuned daily sits away from its place in the plates (nearest ${nearest.toFixed(3)})`);
   check(prints === DAYS, `every tuned daily prints at the day's pitch: ${prints}/${DAYS}`);
   check(old === 0, `no tuned daily prints at the pitch learned in the plates: ${old}/${DAYS}`);
+  // The turns are pinned: a new figure in SHAPES, or a change to dailyTune, would move days people have played.
+  const pin = createHash('sha256').update(Array.from({ length: DAYS }, (_, n) => dailySpec(dayOf(n)).target.toFixed(6)).join(',')).digest('hex').slice(0, 16);
+  check(sim.TUNE_FROM === '2026-12-22' && pin === 'bf2820d0584ec666', `ninety days of daily pitches from ${sim.TUNE_FROM} are the pinned ones (${pin})`);
+  // Is a tuned daily still findable without knowing its pitch? The same uninformed scan as the plates' (37 stops, stay
+  // where the meter reads 0.72), on the tuned days and on the same figures at their plates' pitch.
+  const scan = spec => {
+    const state = sim.createPlate(spec, 7300);
+    for (let stop = 0; stop <= 36 && !state.won; stop++) {
+      const drive = stop / 36;
+      for (let frame = 0; frame < 45 && !state.won; frame++) sim.tick(state, drive);
+      if (state.match >= 0.72) for (let frame = 0; frame < 87 && !state.won; frame++) sim.tick(state, drive);
+    }
+    return state;
+  };
+  const tunedScan = [], plainScan = [];
+  for (let n = 0; n < DAYS; n++) {
+    const spec = dailySpec(dayOf(n)), plain = { ...dailySpec(dayOf(n)), target: place(spec), id: 'plain-' + n };
+    delete plain.tune; delete plain.compiled;
+    const a = scan(spec), b = scan(plain);
+    if (a.won) tunedScan.push(a.t); if (b.won) plainScan.push(b.t);
+  }
+  const mean = list => list.length ? (list.reduce((x, y) => x + y, 0) / list.length).toFixed(1) : '-';
+  console.log(`Uninformed scan of ${DAYS} dailies: tuned ${tunedScan.length} finish (mean ${mean(tunedScan)} s, slowest ${Math.max(0, ...tunedScan).toFixed(1)} s); the same figures at the plates' pitch ${plainScan.length} finish (mean ${mean(plainScan)} s, slowest ${Math.max(0, ...plainScan).toFixed(1)} s).`);
 }
 
 // The instrument never ends a run and follows the bow.

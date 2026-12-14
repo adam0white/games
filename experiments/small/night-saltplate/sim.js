@@ -914,7 +914,10 @@ export const POOL_STEPS = [['', 28]];
 // round a ring a little longer than the tuner (TUNE_RING; a figure that lands past 1 is off the tuner that day).
 // The turn is chosen by the date from the turns that keep today's figure on the tuner and leave its place in the
 // plates at least TUNE_CLEAR nearer to another figure. Days before TUNE_FROM keep their pitch.
-export const TUNE_FROM = '2026-12-16', TUNE_RING = 1.06, TUNE_CLEAR = 0.05, TUNE_EDGE = 0.03;
+// TUNE_FROM must be later than the day this reaches players, so no day changes pitch after it was played; move it if
+// the release slips. The turns come from SHAPES: a new figure in a shape would move that shape's days, so bots.mjs pins
+// ninety days of turns; change them only for days no one has played.
+export const TUNE_FROM = '2026-12-22', TUNE_RING = 1.06, TUNE_CLEAR = 0.05, TUNE_EDGE = 0.03;
 export const tuned = (place, turn) => (place + turn) % TUNE_RING;
 export function dailyTune(day, shape, mode) {
   if (!(day >= TUNE_FROM)) return 0;
