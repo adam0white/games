@@ -1876,7 +1876,7 @@
       "Moon # + parts # = # a second · ×# applause ×# bookings"
     ],
     "showTitle": [
-      "The Fox Ate the Moon · the Moon"
+      "Listener Kitten Boots joined"
     ],
     "liveHelper": [
       "Nell tells it at #% of your example (#) · +# a second",
@@ -2169,19 +2169,28 @@
       "Hold for Windy square"
     ]
   },
+  "timed Auto and shared advice": {
+    "moonTale": ["Learn"],
+    "moonTale@": ["Learn · Learn the moves first"],
+    "auto@": ["Auto"],
+    "autoLabel": ["Auto"],
+    "sale": ["Stars buy Auto for props. Play tricks to earn more.", "Auto buys one level every # s. Buy all works too."],
+    "encore": ["Bow · Wait: +# applause now (#K against # a second). · Next +# applause at #K echoes, about # min Leave echoes and props for applause. Applause multiplies every telling."],
+    "strong": ["Bow · Wait: +# applause now (#K against # a second). · Next +# applause at #K echoes, about # min"]
+  },
   "first tour with continuous Auto": {
     "ruling": [
       "Worth it now · Next +# applause at #K echoes, about # min",
       "Worth it now · Next +# bookings at #K echoes, about # h"
     ],
     "small": [
-      "Buys every affordable level, fastest payback first. · # stars"
+      "Auto buys one level every # s · # stars"
     ],
     "kind": [
       "Bronze"
     ],
     "autoReason": [
-      "Auto is buying"
+      "Auto buys one level every # s"
     ],
     "clearWarning": [
       "a Tour will clear these"

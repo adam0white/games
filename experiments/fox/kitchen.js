@@ -197,7 +197,7 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     const row=t=>y+length*(t<=knock ? .84*t/knock : .84+.16*clamp((t-knock)/Math.max(45,last-knock)));
     c.save();
     if(!g.compactChart){
-    c.font='bold 13px Arial'; c.textBaseline='middle'; c.textAlign='center';
+    c.font='bold 14px Arial'; c.textBaseline='middle'; c.textAlign='center';
     c.fillStyle='#431726';
     c.fillText(W.axes[1],x,y-11,Math.max(70,6*unit));
     c.save();c.translate(x-3*unit-12,y+length*.28);c.rotate(-Math.PI/2);
@@ -219,7 +219,7 @@ export function kitchenMarks(c,g,p,w,h,r,reduced) {
     c.strokeStyle='#105953';
     c.beginPath(); c.moveTo(x-3*unit,k); c.lineTo(x+3*unit,k); c.stroke();
     c.fillStyle='#194941'; c.beginPath(); c.fillRect(x-3*unit-27,k-34,55,20);
-    c.font='bold 13px Arial'; c.textAlign='center'; c.textBaseline='middle';
+    c.font='bold 14px Arial'; c.textAlign='center'; c.textBaseline='middle';
     c.fillStyle='#fff3c4'; c.fillText(W.knockLabel,x-3*unit,k-23,53);
     c.fillStyle=p.caught?'#0e675a':'#bf3823'; c.beginPath();
     c.arc(end,at,Math.max(4,unit*.42),0,Math.PI*2); c.fill();

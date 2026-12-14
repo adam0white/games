@@ -1,3 +1,6 @@
+// Match the four label sizes in style.css in stage coordinates.
+export const typeSize = size => size < 13 ? 12 : size < 16 ? 14 : size < 26 ? 18 : 32;
+
 // Artwork is cut once at a common scale, 100 drawing units per moon radius.
 // Cut-outs show the actual cloth through each sheet. The hinge is a separate pin.
 const ink = '#26151b', soot = '#180f16', red = '#953b24', gold = '#ffce76';

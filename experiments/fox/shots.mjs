@@ -156,6 +156,8 @@ try{
         const el=t.parentElement;
         if(!seen(el)||el.closest('style,script,template,#caption,.spoken,[aria-hidden=true] canvas'))continue;
         if(/undefined|NaN|\[object Object\]/.test(t.data))flags.push('missing label '+name(el));
+        if(t.data.trim() && !el.matches('#props button>span') && ![12,14,18,32].includes(parseFloat(getComputedStyle(el).fontSize)))
+          flags.push('type scale '+name(el));
         const range=new Range();
         for(const m of t.data.matchAll(/[\p{L}\p{N}]+(?:[’'][\p{L}\p{N}]+)*/gu)){
           range.setStart(t,m.index);range.setEnd(t,m.index+m[0].length);
@@ -194,6 +196,28 @@ try{
         }
       }
       if(play && foxThumbText.size)flags.push('thumb covers '+[...foxThumbText]);
+      if(innerWidth===414 && innerHeight===774){
+        if(seen($('#choices'))){
+          const rows=[...document.querySelectorAll('#choices .setting')].filter(seen);
+          const view=$('#preferences').getBoundingClientRect();
+          if(rows.length!==5 || rows.some(row=>{
+            const r=row.getBoundingClientRect();
+            return r.top<view.top-.5 || r.bottom>view.bottom+.5;
+          }))flags.push('five visible settings');
+        }
+        // Replace the numeric text only for a synchronous layout pass.
+        // Restore it before the game can update or the image is captured.
+        for(const row of scope.querySelectorAll('#wallet>span,#props button,#rates div,#wares .row,#pupils .row,#rules .row,#tricks .row')){
+          if(!seen(row))continue;
+          const edits=[],walk=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
+          for(let t=walk.nextNode();t;t=walk.nextNode())if(/\d/.test(t.data))edits.push([t,t.data]);
+          const height=box(row)[3];
+          try{
+            for(const [t,value] of edits)t.data=value.replace(/\d+(?:[.,]\d+)?[KMBTQ]?/g,'999K');
+            if(Math.abs(height-box(row)[3])>.5)flags.push('number moved row '+name(row));
+          }finally{for(const [t,value] of edits)t.data=value;}
+        }
+      }
       const slots=[...document.querySelectorAll('#wallet [data-slot]')].map(box);
       const bottom=[...document.querySelectorAll('#bottom button')].map(el=>{
         const b=box(el);
@@ -385,12 +409,30 @@ try{
       if(fault)throw Error('Viewport or bar overlap '+tab+' '+height);
     }
   }
-  for(const [width,height] of [[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
+  await page.setViewportSize({width:414,height:774});
+  const timer=structuredClone(full);
+  Object.assign(timer.run.company.auto,{wicks:true,cloth:true,seats:true});
+  Object.assign(timer.run.company,{paused:{},orders:{},echoes:1e7,autoElapsed:0});
+  timer.run.after=[];
+  await open({[key]:JSON.stringify({...timer,at:Date.now()})});
+  await press('[data-action="page-stage"]');
+  const fill=()=>page.locator('#autoRing').evaluate(el=>getComputedStyle(el).getPropertyValue('--fill'));
+  const place=await page.locator('#buyAll').boundingBox(),start=await fill();
+  if(!place || !start || !await visible('#autoRing'))throw Error('Missing Auto ring or Buy all');
+  // Reduced motion advances in eighths. At the initial speed that is a full second.
+  await page.waitForFunction(initial=>getComputedStyle(document.querySelector('#autoRing'))
+    .getPropertyValue('--fill')!==initial,start,{timeout:2000});
+  await capture('414x774-auto');
+  await tap('#auto');
+  if(await visible('#autoRing') || JSON.stringify(place)!==JSON.stringify(await page.locator('#buyAll').boundingBox()))
+    throw Error('Buy all moved when Auto stopped');
+  await capture('414x774-manual');
+  for(const [width,height] of [[414,774],[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
     await page.setViewportSize({width,height});
     const rows=width===414||width===320?Object.entries(saves):[['night-unlocked',saves['night-unlocked']]];
     const visited=new Set(),rungs=new Set();
     for(const [keyName,{save,storage}] of rows){
-      const prefix=width+'-'+keyName+'-';
+      const prefix=width+'x'+height+'-'+keyName+'-';
       await open(storage??{[key]:JSON.stringify({...save,at:Date.now()})});
       if(!await visible('#house')){
         if(keyName!=='supplied')throw Error(prefix+'did not restore');
@@ -479,7 +521,7 @@ try{
     await open({[key]:JSON.stringify({...saves['lamp-unlocked'].save,at:Date.now()})});
     if(await page.locator('#house').getAttribute('data-page')!=='parts')await press('[data-action="page-parts"]');
     await tap('#partTitle');await tap('[data-action="part-4"]');
-    await press('#climb[data-to="lesson"]');
+    await press(await visible('#climb[data-to="lesson"]')?'#climb':'#moonTale');
     await page.waitForSelector('#stage[data-guide=wait]');
     await capture(width+'-lamp-press');
     for(const move of [0,1]){

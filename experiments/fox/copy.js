@@ -157,7 +157,7 @@ export function duet(canvas, { motion, look }) {
         const x = (i / 2 + 0.015) * w, width = 0.47 * w;
         c.save();
         c.fillStyle = '#461e27';
-        c.font = 'bold ' + Math.min(26, w * 0.056) + 'px Georgia,serif';
+        c.font = 'bold ' + cast.typeSize(Math.min(18, w * 0.056)) + 'px Georgia,serif';
         c.textAlign = 'center';
         c.fillText(i ? W.helpers[n - 1] : W.you, x + width / 2, top - 16);
         c.globalAlpha = i ? 1 : 0.46;

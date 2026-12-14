@@ -1,3 +1,4 @@
+export { typeSize } from './paper.js';
 import { sprite, oval, line, star, cut } from './paper.js';
 export { cloth, candle as lamp, windowScene } from './room.js';
 export { oval, line, star, cut };

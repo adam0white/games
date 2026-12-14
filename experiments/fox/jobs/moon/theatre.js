@@ -197,7 +197,7 @@ export function annotate(c, { g, title, reduced }, p, w, h, r, moonFace, ghostFa
     if(p.review && !g.audienceOnCard){
       const x=(w-p.left)/2;
       c.fillStyle='#3d1827'; c.fillRect(x-43,1,86,18);
-      c.fillStyle='#ffedbb';c.font='bold 13px Arial';c.textAlign='center';c.textBaseline='middle';
+      c.fillStyle='#ffedbb';c.font='bold 14px Arial';c.textAlign='center';c.textBaseline='middle';
       c.fillText(W.listeners(g.eyes),x,10,80);
     }
     c.restore();

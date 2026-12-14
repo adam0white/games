@@ -177,7 +177,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.35.0');
+    assert.equal(bulk.version, '0.36.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -646,7 +646,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.deepEqual(before.scene.path, b.state().scene.path);
   b.frames(66);
   window.fire('keydown',{key:'p',preventDefault(){}});
-  through(b); b.click('advanced'); b.click('restart'); through(b); b.click('begin'); through(b);
+  through(b); b.click('restart'); through(b); b.click('begin'); through(b);
   assert.equal(b.state().scene.t, 0);
   const corrupted = await page(
     414,

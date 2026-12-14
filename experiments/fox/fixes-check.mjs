@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {act,view,restore,showPay,trickBand} from './sim.js';
-import {recommend,rungState} from './frame.js';
+import {nextReset,rungState} from './frame.js';
 import {page,through,tree} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
 import {lessonBots} from './lesson-bots.mjs';
@@ -68,9 +68,9 @@ for(const [i,item] of ['wicks','cloth','seats'].entries()){
   assert.equal(budget.get('propEffect').textContent,W[item]+F.dot+budget.get('effect'+i).textContent);
   assert.ok(budget.get(['wickPrice','clothPrice','seatPrice'][i]).dataset.short);
 }
-const ladder={encore:{q:{sameProps:10},worth:true},tour:{q:{sameProps:9},worth:true}};
-assert.equal(recommend(ladder),'encore');
-assert.equal(ladder.tour.worth,false);assert.match(ladder.tour.label,/Bow first/);
+const ladder={encore:rungState(before,view(before),'encore',1),tour:rungState(before,view(before),'tour',1)};
+assert.equal(nextReset(ladder).to,'encore');
+assert.equal(ladder.tour.worth,false);
 const future=view(c);future.forecasts.school.next.seconds=2000;
 assert.match(rungState(c,future,'school',1).label,/34 min/);
 assert.match(F.unlockOrder,/in Stars/);assert.match(F.needProp('Light'),/one level on Stage/);
@@ -121,7 +121,7 @@ for(const delay of [0,10,16]){
 console.log('PASS SHOW floor, manual bank, monotone score bands, no pay for no work, third-knock releases');
 const css=readFileSync(new URL('./style.css',import.meta.url),'utf8');
 for(const rule of ['--ft:52px','#bottom,#marks{display:flex','#openingRow{flex-wrap:wrap','#landing>:not(#picture){flex:none}',
-  '#liveHelper{white-space:normal','#theatre[data-frame=replay] #payoff','[data-setting=look] button{white-space:nowrap'])
+  '#liveHelper{white-space:normal','#theatre[data-frame=replay] #payoff','#house #autoRing'])
   assert.ok(css.includes(rule),rule);
 await (await import('./cold-check.mjs')).coldCheck(files);
 await lessonBots(files);

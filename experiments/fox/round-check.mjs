@@ -180,9 +180,9 @@ for(let n=1;n<=2;n++) {
   company.encore.gross=3100;
   if(n===2){
     assert.ok(view(company).forecasts.encore.canReset);
-    assert.equal(view(company).forecasts.encore.invited,false);
+    assert.equal(view(company).forecasts.encore.now.gain,1);
     company.encore.gross=30000;
-    assert.ok(view(company).forecasts.encore.invited);
+    assert.ok(view(company).forecasts.encore.now.gain>1);
   }
   company.lifetime+=3100;
   company.echoes=100;

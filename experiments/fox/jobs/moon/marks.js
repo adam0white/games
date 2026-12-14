@@ -1,13 +1,13 @@
 // All marks read the recording the judge scored. No time-of-day animation.
 import { clamp, picture, pictureEnd, LIMIT, sourceTick, HZ, markedSlip, habit } from './lesson.js';
-import { oval, line, star, cut } from '../../cast/paper.js';
+import { oval, line, star, cut, typeSize } from '../../cast/paper.js';
 import { words as W } from '../../text.js';
 
 const tau = Math.PI * 2;
 const teal = '#13544f', rust = '#9e2c19', ivory = '#ffefb3', ink = '#381422';
 function label(c, text, x, y, size, color, align = 'center') {
   c.fillStyle = color;
-  c.font = 'bold ' + Math.max(13, size) + 'px Georgia, serif';
+  c.font = 'bold ' + typeSize(size) + 'px Georgia, serif';
   c.textAlign = align;
   c.textBaseline = 'middle';
   c.fillText(text, x, y);

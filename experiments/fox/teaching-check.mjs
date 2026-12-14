@@ -40,8 +40,8 @@ export const teaching=[
   ['Critic','Call scene',W.chapters.call[1],/critic.*write/],
   ['Bank','First Call choice',W.partsText.call.bankOrPlay(2.8),/Keep 2.8 points.*risk/],
   ['Sections','Show progress',W.partsLeft(3),/3 Show sections/],
-  ['Ring speed','Moon difficulty setting',W.windows,/Moon Show.*90/],
-  ['Timing help','General setting',W.pace,/every part/],
+  ['Ring speed','Moon mastery',W.mastery,/90.*faster rings/],
+  ['Timing help','General setting',W.nextPace,/Pace.*telling/],
   ['Steadiness','First low Moon score',W.tipsMeters[0],/Smooth hold/],
   ['Release','First low Moon score',W.tipsMeters[1],/Release timing/],
   ['Stars','First Trick result',W.firstStar,/First trick earns 1 star.*Bronze 60.*silver 75.*gold 90/],
@@ -150,6 +150,7 @@ export async function sceneTest(){
   const base=await page(320,568,data);through(base);
   const save=base.state(),h=save.run;
   h.company.stars=0;
+  assert.ok(h.company.jobs[0].rehearsal.openings>0);
   h.company.jobs[0].rehearsal.points=4;
   h.unlocked=h.unlocked.filter(id=>!['orders','stars'].includes(id));
   const load=async()=>{
@@ -165,9 +166,9 @@ export async function sceneTest(){
     assert.equal(!!offer,count===3);
     if(offer)assert.ok(offer.children[1].disabled);
     s.click('close');
-    assert.match(s.get('sparks').textContent,/^4 sparks · needs 6 .*record .*×/);
+    assert.match(s.get('sparks').textContent,/^4 sparks · needs 12 .*record .*×/);
     assert.ok(!s.get('openingCost').hidden);
-    assert.ok(Math.abs(parseFloat(s.get('sparks').style['--fill'])-200/3)<.01);
+    assert.ok(Math.abs(parseFloat(s.get('sparks').style['--fill'])-100/3)<.01);
   }
   const library=await load();
   library.click('library');
@@ -186,7 +187,7 @@ export async function sceneTest(){
   const rounded=o=>JSON.parse(JSON.stringify(o,(_,x)=>typeof x==='number'?+x.toPrecision(10):x));
   assert.deepEqual(rounded(after),rounded(expected));
   assert.ok(tree(library.get,'archive').length);
-  console.log('PASS Book replay, only passive progress, paid repeat gates, 4 of 6 Sparks');
+  console.log('PASS Book replay, only passive progress, paid repeat gates, 4 of 12 Sparks');
   console.log('PASS 13 chapters × 900 ticks, 179/180 skip boundary, replay, interrupted and completed reload');
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href){

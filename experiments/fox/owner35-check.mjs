@@ -1,11 +1,14 @@
-// 0.35.0 phone play, 2026-12-14. Use actual signed takes and the host handlers.
+// 0.35.0 and 0.36.0 phone play, 2026-12-14. Use actual signed takes and the host handlers.
 // Collect independent failures so the old page demonstrates each regression.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {act,step,offline,view,rate,resetQuote,trickBand,buyProps,restore,invitations} from './sim.js';
-import {rungState,items} from './frame.js';
+import {act,step,offline,view,rate,advice,autoSeconds,autoProgress,resetQuote,trickBand,buyProps,restore,invitations} from './sim.js';
+import {rungState,items,nextReset} from './frame.js';
 import {page,through,tree,environment} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
+import {mulberry32} from '../kit/seed.js';
+import {queue,restoreQueue} from './performance.js';
+import {words as W} from './text.js';
 import {paintHouse} from './house.js';
 import {automationWalk} from './bots.mjs';
 import {rehearsal} from './coach.js';
@@ -23,7 +26,7 @@ async function load(raw,w=414,h=725){
 }
 function auto(s){
   for(const item of items){s.auto[item]=true;s.paused[item]=false;}
-  s.orders={};s.pulse=0;
+  s.orders={};s.pulse=0;s.autoElapsed=0;
 }
 const affordable=s=>Object.values(view(s).shop).reduce((n,o)=>n+o.max,0);
 test('0.34 keeps earned invitations, medals and repeat permission',()=>{
@@ -37,22 +40,37 @@ test('0.34 keeps earned invitations, medals and repeat permission',()=>{
   assert.equal(loaded.bands[0],3);
   assert.equal(loaded.orders.encore.when,'peak');
 });
+test('0.35 retains first milestones, stars and earned invitations',()=>{
+  const s=company();s.version='0.35.0';s.stars=13;
+  s.school.gross=5e9;delete s.invited;
+  const resumed=restore(s);
+  assert.equal(invitations(resumed),8);assert.equal(resumed.stars,13);
+  assert.equal(restore({...s,autoElapsed:99,autoTier:4}).autoElapsed,undefined);
+  s.school.gross=1.55e9;s.jobs[0].rehearsal.helper.beats=0;
+  assert.ok(invitations(restore(s))<8);
+});
 test('A1 + A3 timed controls',automationWalk);
-test('A1 every second, 30 min',()=>{
-  const s=company('after-bow');auto(s);s.echoes=10000;
-  const purchases=[];
-  for(let i=1;i<=1800;i++){
-    step(s,1,item=>purchases.push(item));
-    assert.equal(affordable(s),0,'at second '+i);
-  }
-  assert.ok(purchases.length>10);
-  s.tours=1;s.echoes=99999;offline(s,.1);
-  assert.equal(affordable(s),0);
+test('Auto resumes mid-turn and credits the same purchases after time away',()=>{
+  const s=company();auto(s);s.echoes=10000;s.stars=9;
+  step(s,4);assert.equal(autoProgress(s),.5);
+  assert.ok(act(s,{type:'faster'}));assert.equal(s.stars,6);
+  assert.equal(autoSeconds(s),4);assert.equal(autoProgress(s),.5);
+  const slept=restore(s),a=[],b=[];
+  for(let i=0;i<1800;i++)step(s,1,k=>a.push([i+1,k]));
+  let t=slept.work;
+  offline(slept,1800,(k,n,c,state)=>b.push([Math.round(state.work-t),k]));
+  assert.ok(a.length>1);assert.equal(a[0][0],2);assert.deepEqual(b,a);
+  assert.ok(Math.abs(s.echoes-slept.echoes)<1e-6);
+  assert.ok(act(s,{type:'faster'}));assert.equal(s.stars,0);
+  assert.equal(autoSeconds(s),1);assert.equal(act(s,{type:'faster'}),false);
+  const idle=company('after-bow');auto(idle);idle.echoes=10000;
+  const buys=[];offline(idle,7,k=>buys.push(k));assert.equal(buys.length,0);
+  offline(idle,1,k=>buys.push(k));assert.equal(buys.length,1);
 });
 test('A1 reprices after each level, gross stays spendable',()=>{
   const s=company(),buyer=structuredClone(s);
   auto(buyer);s.echoes=buyer.echoes=500000;
-  const path=[],bought=[];
+  const path=[],bought=[],initial={...buyer.gear};
   while(affordable(s)){
     const choices=items.filter(k=>view(s).shop[k].max).map(item=>{
       const next=structuredClone(s);
@@ -62,7 +80,7 @@ test('A1 reprices after each level, gross stays spendable',()=>{
     path.push(choices[0].item);
     assert.ok(act(s,{type:'buy',item:path.at(-1)}));
   }
-  buyProps(buyer,k=>bought.push(k));
+  while(buyProps(buyer,k=>bought.push(k)))assert.equal(bought.length,items.reduce((n,k)=>n+buyer.gear[k]-initial[k],0));
   assert.ok(path.length>3);
   assert.deepEqual(bought,path);
   assert.deepEqual(buyer.encore,s.encore);
@@ -70,34 +88,57 @@ test('A1 reprices after each level, gross stays spendable',()=>{
 test('A1 all tabs and both drawers',async()=>{
   for(const id of ['stage','parts','manager','school','stars','library','curtain','settings']){
     const raw=save('night-unlocked'),s=raw.run.company;
-    auto(s);s.echoes=0;
+    auto(s);s.echoes=0;raw.run.after=[];raw.run.chapters=Object.keys(W.chapters);
     for(const k of items)s.gear[k]=0;
     s.echoes=view(s).shop.wicks.price-1;
     const p=await load(raw);
     if(['stars','library','curtain','settings'].includes(id))p.press(id);
     else p.goPage(id);
     const first=p.state().run.company;
-    p.frames(60);
+    p.frames(480);
     const after=p.state().run.company;
     assert.ok(items.some(k=>after.gear[k]>first.gear[k]),
       JSON.stringify([id,first.pulse,after.pulse,first.gear,after.gear,first.echoes,after.echoes]));
-    assert.equal(affordable(after),0,id);
+    assert.equal(items.reduce((n,k)=>n+after.gear[k]-first.gear[k],0),1,id);
   }
 });
 test('A2 Auto and Buy all coexist',async()=>{
-  const raw=save();auto(raw.run.company);raw.run.company.echoes=1e7;
-  const p=await load(raw);p.goPage('stage');
-  assert.ok(!p.get('buyAll').hidden);
-  p.frames(65);
-  assert.ok(p.get('buyAll').disabled);
-  assert.equal(p.get('buyAll').textContent,'Buy all');
-  assert.ok(!p.get('autoReason').hidden);
-  assert.equal(p.get('autoReason').textContent,'Auto is buying');
+  for(const on of [true,false]){
+    const raw=save(),s=raw.run.company;auto(s);s.echoes=1e7;
+    const p=await load(raw,414,774);p.goPage('stage');
+    if(!on)p.press('auto');
+    assert.equal(p.get('autoRing').hidden,!on);
+    assert.ok(!p.get('buyAll').hidden && !p.get('buyAll').disabled);
+    assert.equal(p.get('buyAll').textContent,'Buy all');
+    assert.equal(p.get('autoReason').hidden,!on);
+    if(on){
+      assert.equal(p.get('autoReason').textContent,'Auto buys one level every 8 s');
+      p.frames(122);assert.ok(parseFloat(p.get('autoRing').style['--fill'])>=20);
+    }
+    p.press('buyAll');assert.equal(affordable(p.state().run.company),0);
+    assert.ok(!p.get('buyAll').hidden && p.get('buyAll').disabled);
+  }
 });
+test('Stars sells both speeds, in order',async()=>{
+  const raw=save(),s=raw.run.company;auto(s);s.stars=9;
+  const p=await load(raw,414,774);p.press('stars');
+  const buttons=()=>p.get('wares').children.slice(1,3).map(row=>row.children[1]);
+  assert.ok(buttons()[1].disabled);
+  for(const [index,stars,period] of [[0,6,4],[1,0,1]]){
+    const b=buttons()[index];assert.ok(!b.disabled);b.click();
+    const {company}=p.state().run;
+    assert.equal(company.stars,stars);assert.equal(autoSeconds(company),period);
+  }
+});
+const keys=['encore','tour','school'];
 function armed(k){
   const raw=save(),s=raw.run.company;
-  auto(s);s.auto[k]=true;s.applause=s.bookings=1;
-  s[k].gross=view(s).forecasts[k].next.amount*1.01;
+  auto(s);s.auto[k]=true;s.applause=k==='tour'?1:0;s.bookings=k==='school'?1:0;
+  delete s.rebuild;s.ovation=k==='school'?.4:1;
+  for(const item of items)s.gear[item]=0;
+  for(const key of keys)s[key].gross=0;
+  s[k].age=10000;s[k].gross=view(s).forecasts[k].next.amount*1.01;
+  assert.equal(advice(s).best,k);
   assert.ok(act(s,{type:'order',target:k,when:'peak'}));
   return raw;
 }
@@ -116,8 +157,103 @@ for(const k of ['encore','tour','school']){
     assert.ok(r.get('drawer').open);
   });
 }
+test('2,000 companies × three recommendations, actual one-second order dispatch',()=>{
+  const random=mulberry32(36),observed={encore:0,tour:0,school:0,wait:0};
+  const templates=keys.map(k=>armed(k).run.company);
+  for(let i=0;i<2000;i++){
+    const s=structuredClone(templates[i%3]);
+    s.bowFirst=random()<.25;
+    s.orders={};
+    if(i%4){
+      s.applause=Math.floor(random()*6);
+      s.bookings=Math.floor(random()*4);
+      s.ovation=.7+random()*2;
+      for(const item of items)s.gear[item]=Math.floor(5*random());
+    }
+    for(const k of keys){
+      s.auto[k]=true;
+      assert.ok(act(s,{type:'order',target:k,when:'peak'}));
+      s[k].age=i%10===0?0:random()*3500;
+      s[k].gross=i%4?s[k].gross:0;
+    }
+    const initial=view(s);
+    for(const k of keys)if(i%4||keys[i%3]===k)
+      s[k].gross=initial.forecasts[k].next.amount*(i%5===0?.5:1+random()*12);
+    // Compare the real scheduler to the *text* each surface emits on a
+    // parallel clock. No direct calls to the recommendation in this oracle.
+    const dry=structuredClone(s);dry.orders={};step(dry,1);
+    const requests=[];step(s,1,null,null,k=>{requests.push(k);return true;});
+    const v=view(dry),rows=Object.fromEntries(keys.map(k=>[k,rungState(dry,v,k,dry.focus)]));
+    const next=nextReset(rows);
+    assert.deepEqual(requests,next?[next.to]:[],'sample '+i);
+    observed[next?.to??'wait']++;
+    for(const k of keys){
+      const says=next?.to===k && /worth it now/i.test(next.line);
+      assert.equal(rows[k].label.startsWith('Worth it now'),says,k+' NEXT '+i);
+      assert.equal(requests.includes(k),says,k+' order '+i);
+      if(!says)continue;
+      const q=rows[k].q;
+      assert.ok(v.forecasts[k].canReset && q.sameProps>=q.before*1.15 && q.rebuildSeconds!=null && q.rebuildSeconds<dry[k].age);
+    }
+  }
+  assert.ok(Object.values(observed).every(n=>n>10),JSON.stringify(observed));
+  console.table(observed);
+});
+test('Hold any funded rung early, even with Repeat enabled',async()=>{
+  for(const key of keys){
+    const raw=armed(key),s=raw.run.company;
+    s[key].age=0;s.ovation=3;s.applause=20;
+    if(key==='tour')s.bookings=10;
+    const p=await load(raw,414,774);p.click(key);
+    assert.doesNotMatch(p.get('ruling').textContent,/Worth it now/);
+    assert.ok(p.state().run.company.orders[key]);
+    for(const id of key==='tour'?['loft','square']:['reset']){
+      assert.ok(!p.get(id).hidden && !p.get(id).disabled);
+    }
+    if(key==='tour')p.click('loft');else p.hold('reset');
+    assert.equal(p.state().run.company[key+'s'],s[key+'s']+1);
+  }
+});
+test('Only fresh receipts pay for another Bow or Opening night',()=>{
+  const s=armed('encore').run.company;s.orders={};
+  const floor=rate(s)*60;
+  assert.ok(act(s,{type:'encore'}));
+  assert.equal(act(s,{type:'encore'}),false);
+  const f=view(s).forecasts.encore;
+  assert.equal(f.now.gain,0);assert.ok(f.next.amount>=floor);
+  assert.match(rungState(s,view(s),'encore',1).label,/Next \+1 applause/);
+  const r=s.jobs[0].rehearsal;
+  r.openings=r.record=0;r.points=6;
+  const open=()=>view(s).jobs[0].rehearsal.forecast;
+  assert.ok(open().recommended);
+  assert.ok(act(s,{type:'open',job:1}));
+  assert.equal(act(s,{type:'open',job:1}),false);
+  assert.equal(open().now.gain,0);
+  r.points=open().next.amount;
+  assert.ok(open().canReset && !open().recommended);
+  r.points=open().next.amount;
+  assert.ok(open().recommended);
+  r.record=500;
+  assert.ok(open().canReset && !open().recommended);
+});
+test('New parts lead reset explanations and tips across reload',()=>{
+  const run={};queue(run,'moment','auto');queue(run,'story','tour');
+  queue(run,'story','bite');queue(run,'story','bite');
+  restoreQueue(run,()=>true);
+  assert.deepEqual(run.after.map(m=>m.id),['bite','tour','auto']);
+});
+test('Five settings, saved defaults and explicit look hook',async()=>{
+  const saved=new Map(Object.entries({windows:'natural',look:'b',explanations:'cards',buying:'previewFirst',sound:'off',narration:'available'})
+    .map(([k,v])=>['fox:set:'+k,v]));
+  const p=await page(414,774,saved);p.press('settings');
+  assert.deepEqual(p.get('choices').children.map(c=>c.dataset.setting),['sound','motion','haptics','handed','pace']);
+  for(const [k,value] of Object.entries({look:'c',windows:'hard',explanations:'inScene',buying:'quickBuy',narration:'off'}))
+    assert.equal(p.store.get('fox:set:'+k),value);
+  assert.ok(!p.get('advanced') && !p.get('recording').hidden && !p.get('restart').hidden);
+});
 test('A3 during Show only the buyer runs, the Bow waits for the result',async()=>{
   const raw=armed('encore'),n=raw.run.company.encores;
+  raw.run.company.autoElapsed=7;raw.run.company.echoes=1e6;
   const p=await load(raw);p.click('street');through(p);p.click('perform');through(p);
   const hand=handFor(p.state(),414,725,p.event);
   for(let i=0;i<6000 && p.get('card').hidden;i++){
@@ -125,7 +261,7 @@ test('A3 during Show only the buyer runs, the Bow waits for the result',async()=
     if(i===121){
       const h=p.state().run;
       assert.equal(h.screen,'play');
-      assert.equal(affordable(h.company),0);
+      assert.equal(items.reduce((n,k)=>n+h.company.gear[k],0),1);
       assert.ok(h.after.some(m=>m.kind==='encore'));
       assert.ok(p.get('cancelOrder').hidden);
     }
@@ -187,10 +323,10 @@ test('B Tour holds remain enabled beside Bow advice',async()=>{
 test('C NEXT destinations, including ready and unfunded rungs',async()=>{
   for(const [key,n,to,target,edit] of [
     ['after-bow',1,'buyer'],['after-bow',1,'trick',0,s=>s.stars=0],
-    ['bow-ready',1,'encore'],['bird-tour-ready',2,'tour',0,s=>s.tour.gross=0],
-    ['school-ready',3,'school'],['bird-tour-ready',2,'practice'],
+    ['bow-ready',1,'encore'],['bird-tour-ready',2,'tour',0,s=>s.tour.gross=s.encore.gross=0],
+    ['school-ready',3,'school'],['bird-tour-ready',2,'practice',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
     ['watchman',2,'part',3],['after-bow',2,'lesson'],
-    ['opening-night-ready',2,'open',4],['opening-night-ready',4,'open',4],
+    ['opening-night-ready',2,'open',4,s=>s.encore.gross=0],['opening-night-ready',4,'open',4,s=>s.encore.gross=0],
     ['opening-night-ready',1,'open',1,s=>{auto(s);s.encore.gross=0;s.jobs[0].rehearsal.points=6;}],
     ['opening-night-ready',1,'helper',0,s=>{
       auto(s);s.encore.gross=0;

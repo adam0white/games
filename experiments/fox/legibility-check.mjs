@@ -88,7 +88,7 @@ const resetIds=['encore','tour','school','open'];
 for(const target of resetIds){
   const s=structuredClone(company),gear={...s.gear},q=resetQuote(s,target,1);
   matchRate('Now',q.before,view(s).perSecond);
-  assert.equal(q.recommended,target!=='open' && q.sameProps>=1.15*q.before && q.rebuildSeconds!=null && q.rebuildSeconds<s[target].age);
+  assert.equal(q.recommended,target==='open'?view(s).jobs[0].rehearsal.forecast.recommended:q.sameProps>=1.15*q.before && q.rebuildSeconds!=null && q.rebuildSeconds<s[target].age);
   assert.ok(act(s,{type:target,job:1,venue:'loft',specialty:1}));
   matchRate('Dip',q.after,view(s).perSecond);
   // Supply the same rig at the same skill. Settle shows through actual
@@ -145,7 +145,8 @@ for(const target of ['encore','wicks']){
   if(target==='wicks'){
     assert.equal(r.paused.wicks,false);
     p.frames(600);
-    assert.ok(p.state().run.company.gear.wicks>s.gear.wicks);
+    const bought=p.state().run.company.gear;
+    assert.equal(Object.keys(bought).reduce((n,k)=>n+bought[k]-s.gear[k],0),1);
   }else assert.equal(r.orders.encore.when,'peak');
 }
 Date.now=clock;

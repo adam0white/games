@@ -50,7 +50,7 @@ function checkAction(id,label,el) {
   if(id==='previous'||id==='following')return name(id,label.split(' ').find(s=>s==='‹'||s==='›'));
   if(id==='encore'||id==='tour'||id==='school')return name(id,label.split(' ')[0]);
   if(id==='playNext')return name('perform',label);
-  if(id==='moonTale')return name('Practice',label);
+  if(id==='moonTale')return name(label===W.frame.lessonButton?'Learn':'Practice',label);
   if(label===W.frame.show)return name('perform',label);
   if(id==='go'&&label===W.frame.watch)return name('watch',label);
   if(id==='go'&&label===W.frame.backStage)return name('back to stage',label);

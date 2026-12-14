@@ -62,7 +62,7 @@ export async function disclosure(minutes=120, fast=false) {
   const house=budget(), lessons=schedule();
   const {measure,maxima}=observeLoad(), seen={}, samples={}, errors={}, echoes=[], strips={};
   let t=0, solo=true, first=false, hired, share, active='', previousRest=0, previousClick=-1;
-  const known=new Set(), turns=[], guests=[], starts=[];
+  const known=new Set(), turns=[], guests=[], starts=[], moments=[];
   let uses=0;
   // Use actual button dispatch as the oracle, independent of eligibility and persisted flags.
   const gestures=new Set(), observed=new WeakSet(), resumes=new Map();
@@ -94,6 +94,12 @@ export async function disclosure(minutes=120, fast=false) {
       child.addEventListener('keydown',()=>uses++);
     }
     const d=get('stage').dataset, met=d.met.split(' ').filter(Boolean), now=stamp(t);
+    if(d.moment && (d.moment!==moments.at(-1)?.id || +d.momentAt!==moments.at(-1)?.tick)){
+      const tick=+d.momentAt;
+      assert.ok(!moments.length || tick-moments.at(-1).tick>=20*60,JSON.stringify([moments.at(-1),d.moment,tick]));
+      assert.doesNotMatch(d.moment,/^face|^counter|^flow/);
+      moments.push({id:d.moment,tick,play:stamp(tick),walk:now});
+    }
     if(get('scene').open){
       const script=Object.values(W.chapters).find(([title])=>title===get('sceneName').textContent);
       const line=get('sceneLine').textContent;
@@ -272,6 +278,8 @@ export async function disclosure(minutes=120, fast=false) {
   // Catch an immediate purchase before the next animation frame.
   watchPress(get=>lessons.shop(t,get));
   try { result=await newcomer(false,12,fast?strong:undefined,fast,minutes); } finally { watch(null);watchPress(null); }
+  console.table(moments);
+  if(minutes>=120)assert.ok(moments.length>=5);
   if(minutes>=16)lessons.verify();
   console.table(starts.slice(0,12));
   if(!fast) console.table(baseline.slice(0,minutes).map(([n,w],i)=>({minute:i+1,before:n+'/'+w,now:maxima[i].elements+'/'+maxima[i].words})));

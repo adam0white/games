@@ -157,8 +157,8 @@ export function schedule(){
     on(playing && d.job==='bite','catch','bite');
     on(page.buttons.includes('planOrder'),'standing orders','order');
     on(playing && d.job==='lamp','lamp','lamp');
-    if(house && text('sale').includes(' joined')){
-      const line=text('sale');
+    if(house && [text('showTitle'),text('sale')].some(line=>line.includes(' joined'))){
+      const line=[text('showTitle'),text('sale')].find(line=>line.includes(' joined'));
       const intro=line.replace(/(?: · )?→ \d+ listeners$/,'');
       const guest=people.find(name=>intro===W.joined([name]) || intro===W.lessonFan(name));
       assert.ok(!intro || intro===W.meetNell || guest,'one named listener at a time: '+line);

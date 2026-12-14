@@ -444,22 +444,14 @@ for (const job of roster.values()) {
 
 {
   const defaults = await page(320, 568);
-  const choices = defaults.get('choices').children[0].children.slice(2);
-  assert.deepEqual(
-    choices.map((b) => b.textContent),
-    [W.c, W.a, W.b]
-  );
-  assert.equal(choices[0].className, 'on');
+  assert.ok(!defaults.get('choices').children.some(el=>el.dataset.setting==='look'));
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.35.0'));
-  choices[1].fire('click');
-  assert.equal(defaults.store.get('fox:set:look'), 'a');
-  assert.ok(defaults.get('fallback').hidden);
-  defaults.get('choices').children[0].children[4].fire('click');
-  assert.equal(defaults.store.get('fox:set:look'), 'b');
-  assert.ok(!defaults.get('fallback').hidden);
+  assert.equal(defaults.get('version').textContent, W.build('0.36.0'));
+  const hook=await page(320,568,null,'?look=a');
+  assert.equal(hook.get('stage').children[0].dataset.look,'a');
+  assert.ok(hook.get('fallback').hidden && !hook.store.has('fox:set:look'));
   const job = roster.get(1);
   try {
     const original = { ...job, mountC: undefined };
@@ -473,7 +465,7 @@ for (const job of roster.values()) {
     });
     const guest = await page(414, 725, null, '?look=c');
     assert.deepEqual(mountLooks, ['a']);
-    assert.equal(guest.store.get('fox:set:look'), 'c');
+    assert.equal(guest.store.has('fox:set:look'), false);
     for (const fault of ['event', 'lost', 'shader', 'throw']) {
       const engine = spy();
       roster.set(1, {
@@ -503,7 +495,7 @@ for (const job of roster.values()) {
       assert.equal(p.get('stage').children[0].dataset.look, 'a');
       assert.notEqual(p.get('stage').children[0], canvas);
       assert.equal(engine.disposed, 1);
-      assert.equal(p.store.get('fox:set:look'), 'c');
+      assert.equal(p.store.has('fox:set:look'), false);
     }
   } finally {
     roster.set(1, job);

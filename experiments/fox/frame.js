@@ -1,6 +1,6 @@
 import {write,attr,data,css,flag} from './profile.js';
 export {write,attr,data,css,flag};
-import {partShares,partEchoes,tellingQuote,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
+import {advice,autoSeconds,speedCosts,intervals,partShares,partEchoes,tellingQuote,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
 import {portrait} from './auditorium.js';
 import {coinImage} from './icons.js';
 import {words as W} from './text.js';
@@ -74,7 +74,7 @@ export function toggle(el,value,label){
   attr(el,'aria-checked',String(value));
   attr(el,'role','switch');
   attr(el,'aria-label',label);
-  text(el,label);
+  text(el.id==='auto'?document.getElementById('autoLabel'):el,label);
 }
 export function header($,v,h,go){
   const el=$('wallet');
@@ -110,28 +110,23 @@ function duration(seconds){
   return seconds==null?F.noTime:seconds<60?F.seconds(Math.ceil(seconds)):
     seconds<3600?F.minutes(Math.ceil(seconds/60)):F.hours(number(seconds/3600));
 }
-export function rungState(s,v,key,job){
+export function rungState(s,v,key,job,decision=advice(s)){
   const f=v.forecasts[key];
-  const q=f.canReset?resetQuote(s,key,job,'rebuild'):null;
+  const q=decision.quotes[key];
   const previous=key==='tour'?2:3;
   const needs=!f.ready?v.completed<previous && !v.solo && !(v.pair && key==='school')?
     F.finish(W.stageNames[previous-1]):F.gates[key]:F.threshold(number(Math.ceil(f.requirement)),keys[0]);
-  const worth=!!q?.recommended;
+  const {best}=decision, worth=key===best;
   const next=F.nextGain(f.next.gain,F.units[key],number(Math.ceil(f.next.amount)),duration(f.next.seconds));
   const advice=worth?F.worth:!q?f.ready?F.notYet:F.requires(needs):
+    best && decision.quotes[best].sameProps>q.sameProps?
+      F.possible(F.rungs[best],number(decision.quotes[best].sameProps,4),number(q.sameProps,4)):
     F.waitGain(q.gain,F.units[key],number(q.sameProps,4),number(q.before,4));
   return {q,worth,needs,next,label:advice+F.dot+next,progress:Math.min(1,f.now.amount/f.next.amount)};
 }
-export function recommend(ladder){
-  const candidates=Object.keys(ladder).filter(k=>ladder[k].worth);
-  const best=candidates.sort((a,b)=>ladder[b].q.sameProps-ladder[a].q.sameProps)[0];
-  if(best)for(const [id,r] of Object.entries(ladder)){
-    if(id===best || !r.q || id==='encore'&&!r.worth || r.q.sameProps>=ladder[best].q.sameProps)continue;
-    r.worth=false;
-    r.label=F.possible(F.rungs[best],number(ladder[best].q.sameProps,4),number(r.q.sameProps,4))+
-      F.dot+(r.next??'');
-  }
-  return best;
+export function nextReset(ladder){
+  const to=Object.keys(ladder).find(k=>ladder[k].worth);
+  if(to)return {to,line:to==='encore'?F.bow(ladder[to].q.gain):F.rungs[to]+F.dot+F.worth};
 }
 export const bookReady=h=>h.chapters.length>0 && h.unlocked.includes('copy');
 export function footer($,v,h,limit,active,ladder,go){
@@ -198,7 +193,7 @@ export function partRows(v,limit,rates,current,choose){
     if(!locked){
       const best=Math.max(0,...j.takes.filter(t=>!t.miss).map(t=>scriptQuality(n,t)));
       const gain=visitGain(j);
-      const state=!j.take?F.due:j.rehearsal.forecast.canReset?F.readyOpen:
+      const state=!j.take?F.due:j.rehearsal.forecast.recommended?F.readyOpen:
         gain>(settled(j)?15:0)?F.visit(gain):settled(j)?F.settledHelp(F.helper(n-1)):F.teaching(F.helper(n-1));
       b.append(pair(state,F.best(Math.round(best*100),number(rates[n-1]))));
     }
@@ -388,7 +383,14 @@ export function stars($,v,h,role,play,buy){
     b.setAttribute('aria-label',F.buy+' '+name+F.dot+F.cost(n));
     products.push(row(name,note+(note?F.dot:'')+F.cost(n),owned?nodes('span',F.bought):b));
   }
-  if(h.buys || v.purchases && Object.values(v.purchases).some(Boolean) || items.some(k=>v.auto[k]))sell(F.propBuyer,v.licenses.props,items.some(k=>v.auto[k]),'props','props',F.autoNote);
+  const hired=items.some(k=>v.auto[k]);
+  if(h.buys || v.purchases && Object.values(v.purchases).some(Boolean) || hired)
+    sell(F.propBuyer,v.licenses.props,hired,'props','props',F.autoNote(autoSeconds(v)));
+  if(hired)for(const [i,cost] of speedCosts.entries()){
+    const tier=v.autoTier??0;
+    sell(F.fasterAuto,cost,i<tier,'faster',i,F.speedStep(intervals[i],intervals[i+1]));
+    if(i>tier)products.at(-1).children[1].disabled=true;
+  }
   if(v.tours)for(const key of Object.keys(F.rungs)){
     if(key==='school' && h.manual.school<3 && !v.auto.school)continue;
     sell(F.repeatBuy(F.rungs[key]),v.licenses[key]??v.licenses.tour,v.auto[key],'license',key);
@@ -427,6 +429,10 @@ export function library($,v,h,story,entry,sample){
     if(key===entry)el.dataset.current='yes';
     list.push(el);
   });
+  if(v.encores){
+    list.push(row(F.propBuyer,F.autoBook(autoSeconds(v))),row(F.repeat,F.repeatBook));
+    if(v.schools)list.push(row(F.opening,F.openBook));
+  }
   if(v.schools && sample)for(const j of v.jobs.slice(0,v.completed)){
     const {lines,fill}=opening(v,j.job,sample(j.job));
     const el=row(lines[0],lines[1]);

@@ -38,7 +38,6 @@ function fixture(recording = take, elapsed = 1) {
 }
 const load = (raw = fixture()) => page(414,774,raw,'?look=a');
 function choose(p, name, value) {
-  if(!p.get('choices').children.some(x=>x.dataset.setting===name))p.click('advanced');
   const row = p.get('choices').children.find(x => x.dataset.setting === name);
   row.children.find(x => x.dataset.value === value).click();
 }
@@ -74,6 +73,10 @@ function playPassage(p, requireQuote) {
     assert.match(p.get('wickPrice').textContent,/in \d+:\d\d/);
   }
   const data=JSON.parse(fixture());data.run.shows=2;data.run.receipts=3;
+  const fresh=await load(JSON.stringify(data));
+  through(fresh);fresh.click('begin');through(fresh);fresh.click('perform');
+  assert.equal(!!fresh.state().run.set.hard,false,'mastery alone precedes the first Tour');
+  data.run.unlocked.push('hard'); // A previously earned challenge survives migration.
   const p = await load(JSON.stringify(data));
   through(p); p.click('begin'); through(p);
   const text = id => p.get(id).textContent;
@@ -107,9 +110,9 @@ function playPassage(p, requireQuote) {
   assert.doesNotMatch(p.get('moonTale').dataset.detail,/teaches Nell/);
   assert.equal((moonFactor(97) - moonFactor(93)).toFixed(2), '0.11');
   assert.ok(moonFactor(100) - moonFactor(95) > moonFactor(95) - moonFactor(90));
-  p.click('settings');p.click('advanced');choose(p,'windows','hard');p.click('back');
+  p.click('settings');assert.ok(!p.get('choices').children.some(x=>x.dataset.setting==='windows'));p.click('back');
   assert.equal(p.state().run.screen,'house');
-  assert.equal(p.store.get('fox:set:windows'),'hard');
+  assert.ok(!p.store.has('fox:set:windows'));
   p.click('perform');
   const { run } = p.state();
   assert.equal(run.set.hard, true);

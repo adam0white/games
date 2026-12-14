@@ -181,7 +181,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     }
     if (view(c).unplaced) { gap=0;p.place();return; }
     if (run.page==='school')return tap('moon');
-    if (ready('open') && !run.unlocked.includes('opening') && (!get('openingRow').hidden || get('climb').dataset.to==='open')){
+    if (ready('open') && !run.unlocked.includes('opening') && (!get('openingRow').hidden || !get('moonRecord').hidden || get('climb').dataset.to==='open')){
       tap('open');times.opening=t;return;
     }
     for (const name of ['bird', 'bite', 'lamp']) {
@@ -574,7 +574,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.35.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.36.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

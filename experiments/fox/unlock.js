@@ -33,7 +33,7 @@ export function waiting(run,v,installed,simple) {
     ['production',true],
     ['flow',run.counted>=19],
     ['wick',has('counter')],
-    ['forecast',v.forecasts.encore.invited || (!v.kitchen || has('bought')) && v.flags.forecast],
+    ['forecast',v.forecasts.encore.canReset || (!v.kitchen || has('bought')) && v.flags.forecast],
     ['trick',v.flags.tricks],
     ['stars',v.flags.tricks],
     ['pupils',v.apprentices>0],
@@ -44,7 +44,7 @@ export function waiting(run,v,installed,simple) {
     ['class',v.completed>=3 || v.forecasts.school.canReset],
     ['open',v.schools>0],
     ['retake',true],
-    ['hard',run.job===1 && has('flow') && mastered(v)],
+    ['hard',v.tours && run.job===1 && has('flow') && mastered(v)],
     ['cloth',has('bought') && (v.shop.cloth.max || v.gear?.cloth)],
     ['seats',has('cloth') && (v.shop.seats.max || v.gear?.seats)],
     ['factor',!simple && has('flow') && run.shows && job.attempts>1],
@@ -84,10 +84,10 @@ export function migrate(run,s,scene) {
   if (run.rounds || s.completed || !s.kitchen) add('result','last');
   if (seen('copy')) add('offer','thread');
   if (seen('production')) add('windows','retake');
-  if (seen('stars')) add('buyer');
+  if (seen('stars') || ['wicks','cloth','seats'].some(k=>s.auto[k])) add('buyer');
   if (s.schools) add('specialty','pupils');
   if (s.jobs.some(j=>j.rehearsal.record)) add('opening');
-  if (seen('flow') && mastered(s)) add('hard');
+  if (s.tours && seen('flow') && mastered(s)) add('hard');
   if (s.completed>=7) add('ending');
   for (let n=1;n<=Math.min(8,run.watchers||0);n++) add('face'+n);
   if (run.watchers>=12) add('groups');

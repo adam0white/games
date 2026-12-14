@@ -1,4 +1,4 @@
-import { cut, line, oval, random, star } from './paper.js';
+import { cut, line, oval, random, star, typeSize } from './paper.js';
 import { habit, clamp } from '../jobs/moon/lesson.js';
 import { signature } from '../jobs/moon/marks.js';
 import { words as W } from '../text.js';
@@ -367,7 +367,7 @@ export function windowScene(c, w, h, t, reduced, time, g, margin = 0, height = h
       const x = target + (i - 1) * size * 0.7;
       const struck = t >= 228 - (2 - i) * beat;
       oval(c, x, y, size * 0.31, size * 0.31, struck ? '#621c21' : '#ffedbd');
-      c.font = 'bold ' + Math.max(13, size * 0.44) + 'px Georgia, serif';
+      c.font = 'bold ' + typeSize(size * 0.44) + 'px Georgia, serif';
       c.fillStyle = struck ? '#fff3bf' : '#37151b';
       c.fillText(W.numbers[i], x, y);
     }

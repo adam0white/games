@@ -1,4 +1,4 @@
-import {rungState} from './frame.js';
+import {advice,autoSeconds,rate} from './sim.js';
 import assert from 'node:assert/strict';
 import {runSet} from './sets.js';
 import { quality, learn as teach } from './take.js';
@@ -130,12 +130,13 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     }
     for (const type of ['school', 'tour', 'encore']) {
       // Progression is a reason to accept a dip even when income advice says wait.
-      if (policy.worth && !rungState(s,v,type,s.focus).worth &&
-          !(type==='school' || type==='tour'&&!s.bookings || type==='encore'&&!s.applause)) continue;
+      // Only take a Bow or Tour for the next part or class (gates below).
       if (v.forecasts[type].now.gain < threshold(type)) continue;
       if (type === 'school' && !policy.worth && allows('encore') && !s.orders.encore && !omit && !s.schools && s.stars>=v.licenses.encore) continue;
       if (type === 'tour' && allows('wicks') && !s.auto.wicks) continue;
-      if (s.orders[type] || !v.forecasts[type].ready || !v.forecasts[type].now.gain) continue;
+      // The hand can progress early even with Repeat enabled. A legacy
+      // threshold order remains a separate comparison policy.
+      if (s.orders[type] && s.orders[type].when!=='peak' || !v.forecasts[type].canReset) continue;
       if (type === 'encore' && s.applause) continue;
       if (type === 'tour' && s.bookings) continue;
       doIt({ type, venue: s.tours % 2 ? 'loft' : 'square', specialty: s.focus });
@@ -388,12 +389,27 @@ export function playLengths(){
   console.table(rows);
   return rows;
 }
-// Pair identical 65-point hands with manual Worth it now decisions.
-// Both can buy the single props switch. Only the show rotation differs.
+// Identical 65-point hands, three ten-minute visits. The player can take
+// a funded progression reset early. Only the rotation of shows differs.
 export function newestWalk(){
-  const walk=newest=>run('c',160,0,false,173,false,true,undefined,{
-    scoredOpening:true,schedule:[3,10,.65],route:'stock',worth:true,props:true,newest,untilNight:true});
+  function walk(newest){
+    const playable=[];
+    const r=run('c',160,0,false,173,false,true,(s,t)=>{
+      for(let n=1;n<=Math.min(s.job,s.completed+1);n++)
+        if(n!==7||invitations(s)===8)playable[n-1]??=t/60;
+    },{scoredOpening:true,schedule:[3,10,.65],route:'stock',worth:true,props:true,newest,untilNight:true});
+    return {...r,playable};
+  }
   const steady=walk(false), latest=walk(true);
+  // Before editing, same seed, hand, visits and invitation gate on 0.35.0.
+  const before=[0,7.5,13.5,20,53,127,350,532.5,2862.5,7.5,13.5,20,22];
+  const {first:f}=latest;
+  const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
+  const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.36.0':after[i]})));
+  assert.equal(latest.playable.length,9);
+  for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
+  assert.ok(after[6]>=180 && after[6]<after[7] && after[7]<after[8]);
   const table=[];
   for(let i=2;i<=9;i++){
     const minutes=which=>[steady,latest].map(r=>r[which][i]?.minute);
@@ -404,9 +420,8 @@ export function newestWalk(){
   console.table(table);
   return table;
 }
-// Start with the same three signed parts, one hand Bow and one Tour.
-// The greedy control presses Bow every second. The repeat pays the full
-// three seconds of cancellation time on every trigger.
+// Compare the trigger to the actual marginal income, including the
+// regression where an eager third +1 bought only an 11% improvement.
 export function automationWalk(){
   const s=create(173);
   const play=a=>assert.ok(act(s,a),JSON.stringify(a));
@@ -419,22 +434,35 @@ export function automationWalk(){
   for(let t=1;t<=3600;t++){
     step(greedy,1);act(greedy,{type:'encore'});
     step(s,1,null,null,()=>{due||=t+3;return true;});
+    const before=rate(s), copy=structuredClone(s);
+    const worth=act(copy,{type:'encore'}) && rate(copy)>=1.15*before;
+    assert.equal(!!due,worth,'notice at '+t);
     if(t===due){assert.ok(applyOrder(s,'encore'));due=0;}
   }
   const automatic=s.encores-initial, manual=greedy.encores-initial;
-  console.log(automatic>=manual && manual>0?'PASS':'FAIL','60 min Bows',automatic,'vs greedy',manual);
-  assert.ok(automatic>=manual && manual>0);
+  assert.ok(automatic>0 && manual>automatic);
+  console.log('PASS 60 min Bows',automatic,'worthwhile vs',manual,'greedy');
   const shop=create(173);
   assert.ok(act(shop,take(1,1)));step(shop,3400);
   assert.ok(act(shop,{type:'buy',item:'wicks'}));assert.ok(act(shop,{type:'encore'}));
   assert.ok(act(shop,take(2,1)));assert.ok(act(shop,{type:'props'}));
-  let unspent=0,bought=0;
-  for(let t=1;t<=1800;t++){
-    step(shop,1,()=>bought++);
-    unspent+=Object.values(view(shop).shop).reduce((n,item)=>n+item.max,0);
+  // Run a high-income company. Replenish one spent rig before prices
+  // outgrow the fixture. Never touch the timer, even at rehearsal beats.
+  const counts=[];
+  shop.stars=9;shop.followers=1e5;
+  for(const period of [8,4,1]){
+    if(period!==8)assert.ok(act(shop,{type:'faster'}));
+    assert.equal(autoSeconds(shop),period);
+    let bought=0;
+    for(let t=1;t<=1800;t++){
+      if(Math.max(...Object.values(shop.gear))>=8)shop.gear={wicks:0,cloth:0,seats:0};
+      assert.ok(rate(shop)>Math.min(...Object.values(view(shop).shop).map(p=>p.price)));
+      step(shop,1,()=>bought++);
+      assert.equal(bought,Math.floor(t/period),'at '+t+' s, period '+period);
+    }
+    counts.push(bought);
   }
-  console.log(!unspent && bought?'PASS':'FAIL','1800 checks,',bought,'levels bought,',unspent,'left affordable');
-  assert.ok(!unspent && bought);
+  console.log('PASS 30 min with affordable props, 8 / 4 / 1 s',counts.join(' / '));
 }
 
 export function hands(){

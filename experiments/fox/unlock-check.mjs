@@ -24,21 +24,14 @@ assert.equal(stage.dataset.met,'moon');
 p.click('settings');
 assert.ok(p.get('sheet').open && !p.get('drawer').open);
 assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),
-  ['look','motion','sound','pace']);
+  ['sound','motion','haptics','handed','pace']);
 for(const row of p.get('choices').children){
   const buttons=row.children.filter(c=>c.tag==='button');
+  assert.equal(buttons.length,2);
   assert.equal(buttons.filter(b=>b.getAttribute('aria-pressed')==='true').length,1,row.dataset.setting);
-  if(row.dataset.setting==='look')assert.equal(buttons.length,3);
 }
-p.click('advanced');
-assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),['handed','haptics','narration','explanations']);
-const setting=id=>p.get('choices').children.find(row=>row.dataset.setting===id);
-assert.equal(setting('layout'),undefined);
-const explanations=setting('explanations');
-assert.equal(explanations.children[2].getAttribute('aria-pressed'),'true');
-explanations.children[3].click();
-assert.equal(p.store.get('fox:set:explanations'),'fullCards');
-setting('explanations').children[2].click();
+assert.ok(!p.get('advanced'));
+assert.ok(!p.get('restart').hidden && !p.get('recording').hidden);
 assert.ok(p.get('library').hidden);
 p.click('back');
 window.fire('keydown',{key:'Enter',preventDefault(){}});

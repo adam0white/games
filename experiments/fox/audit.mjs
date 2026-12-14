@@ -29,7 +29,7 @@ export async function collect(test) {
       visit(k,text,button,el);
       for(const line of [el.getAttribute?.('aria-label'),el.title]) if(line && line!==text)visit(k+'@',line,false,el);
       if(button && !text){
-        const slot={settings:'settingsWord',wicks:'prop0',cloth:'prop1',seats:'prop2',counter:'meter',unfold:'turn'}[id];
+        const slot={auto:'autoLabel',settings:'settingsWord',wicks:'prop0',cloth:'prop1',seats:'prop2',counter:'meter',unfold:'turn'}[id];
         const visible=get(slot)?.textContent||el.children.flatMap(a=>[a.textContent,...a.children.map(c=>c.textContent)]).join(' ').trim()||
           (id==='settings'||el.dataset.stop?el.getAttribute('aria-label'):'');
         if(!visible && !el.dataset.caption)throw Error('Missing visible label on '+k);
