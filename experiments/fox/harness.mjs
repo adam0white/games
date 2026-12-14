@@ -313,6 +313,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
           assert.ok(!choice.disabled,id);
           choice.click();idle();
           if(get('climb').dataset.to==='lesson')press('climb');
+          else if(!state().run.company.jobs[n-1].take)press('moonTale');
         }
         return;
       }
@@ -331,7 +332,8 @@ export async function page(width, height, raw, search = '', hidden = false, auto
         return;
       }
       if(id==='open' && get('openingRow').hidden){
-        assert.equal(get('climb').dataset.to,'open');press('climb');
+        if(!get('moonRecord').hidden)press('moonRecord');
+        else{assert.equal(get('climb').dataset.to,'open');press('climb');}
       }
       if(['wicks','cloth','seats','auto'].includes(id))goPage('stage');
       if(id==='retake')return press('moonTale');

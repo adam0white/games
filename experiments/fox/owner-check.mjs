@@ -160,10 +160,7 @@ for(const to of routes){
   const p=await load(ready);
   p.click('settings');
   const shown=()=>p.get('choices').children.map(b=>b.dataset.setting);
-  assert.deepEqual(shown(),['look','motion','sound','pace']);
-  p.press('advanced');
-  assert.deepEqual(shown().filter(k=>k!=='windows'),['handed','haptics','narration','explanations']);
-  p.press('advanced');assert.equal(shown().length,4);
+  assert.deepEqual(shown(),['sound','motion','haptics','handed','pace']);
 }
 console.log('PASS',Object.keys(destinations).length,'notice routes through',routes.length,'destinations, settings');
 {

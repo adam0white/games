@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, swingFrom, sameRecording } from '../../take.js';
@@ -272,8 +273,7 @@ function run(options, copy = false, count) {
     anchor = 0,
     best = 0,
     held = false,
-    finished = false,
-    misses = 0;
+    finished = false;
   const distances=new Float64Array(19),speeds=new Float64Array(19),arrival={};
   let samples=0,
     serial = 0,
@@ -359,7 +359,7 @@ function run(options, copy = false, count) {
         cue('miss');
         say('cloth');
       }
-      if (!a.missed && a.crossed.filter(Boolean).length === g.gates.length && g.stored >= 0.5 && a.start) {
+      if (!g.relaunch && !a.missed && a.crossed.filter(Boolean).length === g.gates.length && g.stored >= 0.5 && a.start) {
         g.work += 2 * g.stored;
         g.bursts++;
         g.stored = 0;
@@ -399,6 +399,8 @@ function run(options, copy = false, count) {
     if (dt !== seat) return;
     if (f.gate && a.crossed.filter(Boolean).length !== g.gates.length) a.missed = true;
     const h = evaluate(f, a, gentle, trick, set);
+    // A reset from a missed perch is not a hand movement.
+    if (production && a.high - a.low < .045) h.hit = false;
     if (h.peck && h.shown && !h.landed) {
       g.mark = {
         x: f.to,
@@ -427,12 +429,12 @@ function run(options, copy = false, count) {
     history.push(h);
     g.streak = h.hit ? g.streak + 1 : 0;
     best = Math.max(best, g.streak);
-    misses = h.hit ? 0 : misses + 1;
+    if (production) section(g, h.hit, h.parts, !h.peck ? 'peck' : 'miss');
     if (h.hit) g.hits++;
     if (production) {
       if (!h.hit) a.reserve = g.swing = 0;
       if (h.hit) g.work += quality(h.parts) * (g.swing >= 0.5 ? 0.55 : 1.15);
-      g.bank = g.seated;
+      g.bank = true;
     }
     say(
       !h.shown
@@ -517,8 +519,16 @@ function run(options, copy = false, count) {
       say(word);
       return;
     }
-    if (g.i === flights.length - 1 || (!copy && production && misses >= 3)) return finish();
-    g.stored = g.seated && history.at(-1)?.hit ? g.swing : 0;
+    if (g.i === flights.length - 1) return finish();
+    if (production && !g.seated) {
+      // Restore the launch perch for the next flight.
+      g.bird = f.to;
+      g.speed = 0;
+    }
+    // A narrow gate can require launch speed from the previous perch.
+    // Restore the launch on a miss, but never pay a burst for that help.
+    g.relaunch = production && !history.at(-1)?.hit && !!g.next?.gate;
+    g.stored = g.relaunch ? 1 : g.seated && history.at(-1)?.hit ? g.swing : 0;
     // Releasing the loaded thread turns some potential energy into
     // launch speed. The same rod motion reaches the gap sooner.
     if (g.stored) g.speed = g.next.sign * g.stored * 0.086 * (3.48 / g.next.land) * 1.15 * g.next.distance;
@@ -538,7 +548,7 @@ function run(options, copy = false, count) {
         return finish();
       }
     }
-    if(!learn && set.sky && !copy && !g.bank){
+    if(mode==='take' && set.sky && !copy && !g.bank){
       if(g.phase==='ready' && !input.down){
         if(++g.stalled>=660){g.timedOut=true;return finish();}
       }else {
@@ -559,7 +569,7 @@ function run(options, copy = false, count) {
       if (!down || g.releaseFirst) return;
       g.retry = g.feedback = g.mark = null;
     }
-    if (g.bank && !down) {
+    if (!production && g.bank && !down) {
       g.grip = held = false;
       g.wait = 'bank';
       return;
@@ -612,7 +622,7 @@ function run(options, copy = false, count) {
         ? g.hits === flights.length
         : trick
           ? g.hits === 1 && parts.landing >= 0.9
-          : g.hits >= 0.65 * attempts && quality(parts) >= 0.55 && (!production || misses < 3));
+          : g.hits >= 0.65 * attempts && quality(parts) >= 0.55);
     const take =
       finished && !g.timedOut && !copy && (mode === 'take' || (production && pass && g.tickCount === sheet.ticks))
         ? {
@@ -638,12 +648,11 @@ function run(options, copy = false, count) {
       hits: g.hits,
       attempts,
       seconds: g.tickCount / 60,
-      // Three misses end a run. Abandoning the rod after one successful
-      // landing must not multiply its pay by those three empty flights.
+      ...showScore(g, meta.parts, 100),
       creditedSeconds: production
         ? Math.min(
             g.tickCount,
-            history.reduce((ticks, h, i) => ticks + (h.shown ? flights[i].span : 0), 0)
+            history.reduce((ticks, h, i) => ticks + (h.hit ? flights[i].span : 0), 0)
           ) / 60
         : 0,
       work: g.work,

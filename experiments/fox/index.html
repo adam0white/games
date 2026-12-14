@@ -26,6 +26,7 @@
     <main id="theatre">
       <button id="wallet" class="frame" hidden></button>
       <output id="discovery" hidden></output>
+      <button id="cancelOrder" aria-live="polite" hidden></button>
       <div id="stage" tabindex="0"></div>
       <canvas id="neighbour" aria-hidden="true" hidden></canvas>
       <button id="showFlight" hidden></button>
@@ -122,8 +123,17 @@
             </div>
             <div id="liveHelper"></div>
             <div id="stock">
-              <div id="propHead"><b id="stockName"></b><button id="auto" role="switch" hidden></button><button id="buyAll" hidden></button></div>
-              <small id="clearWarning" hidden></small>
+              <div id="propHead">
+                <b id="stockName"></b>
+                <button id="auto" role="switch" aria-describedby="autoReason" hidden>
+                  <span id="autoRing" aria-hidden="true" hidden></span><span id="autoLabel"></span>
+                </button>
+                <button id="buyAll"></button>
+              </div>
+              <div id="propNotes">
+                <small id="autoReason" hidden></small>
+                <small id="clearWarning" hidden></small>
+              </div>
               <div id="props">
                 <button id="wicks" hidden><b id="prop0"></b><small id="effect0" hidden></small><span id="wickPrice"></span></button>
                 <button id="cloth" hidden><b id="prop1"></b><small id="effect1" hidden></small><span id="clothPrice"></span></button>
@@ -133,7 +143,8 @@
             </div>
             <button id="climb"></button>
             <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
-            <div id="openingRow" class="row" hidden>
+            <button id="moonRecord" aria-controls="openingRow" hidden></button>
+            <div id="openingRow" class="row" tabindex="-1" hidden>
               <div><strong id="openingName"></strong><small id="sparks"></small></div>
               <button id="open"></button>
               <small id="openingCost"></small>
@@ -214,13 +225,13 @@
           <button class="rung" id="school" hidden></button>
           <section id="ticket" class="panel" hidden>
             <div id="deal"></div><strong id="ruling"></strong>
-            <div id="terms"></div><div id="rates"></div>
+            <small id="keeps" hidden></small><div id="terms"></div><div id="rates"></div>
             <div id="venues" hidden>
               <div><b id="loftName"></b><small id="loftEffect"></small><strong id="loftRate"></strong><button data-hold="loft" id="loft"></button></div>
               <div><b id="squareName"></b><small id="squareEffect"></small><strong id="squareRate"></strong><button data-hold="square" id="square"></button></div>
             </div>
             <button data-hold="reset" id="reset" hidden></button>
-            <small id="holdHint"></small><button role="switch" id="planOrder" hidden></button>
+            <small id="holdHint"></small><button role="switch" id="planOrder" hidden></button><small id="ruleHelp" hidden></small>
           </section>
         </div>
         <section id="starShop" hidden>
@@ -240,15 +251,12 @@
         <button id="leave" hidden></button>
         <div id="choices"></div>
         <canvas id="bookHand" width="60" height="62" aria-hidden="true" hidden></canvas>
-
-      <p id="fallback" hidden></p>
-      <p id="paceHint" hidden></p>
+        <p id="fallback" hidden></p>
+        <p id="paceHint" hidden></p>
         <h3 id="saveHeading"></h3>
         <output id="saveState"></output>
         <small id="settingsBuild"></small><div id="settingsNotice"></div><div id="recording"></div>
-      <button id="restart"></button>
-        <button id="advanced" aria-expanded="false"></button>
-
+        <button id="restart"></button>
       </div>
       <footer id="prefFoot"><button id="back"></button></footer>
     </dialog>

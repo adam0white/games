@@ -219,7 +219,7 @@ export const sheets={
 const firstView={
   contents:'#roomPay,#company,#bench,#rigs,#partsActions,#partsActions button,#curtains,#audition,#ticket',
   shopBody:'#shopRows,#prices,#auto',
-  preferences:'#reading,[data-setting=look],[data-setting=motion],[data-setting=sound]',
+  preferences:'#choices .setting',
   book:'#bookPurpose,#bookPages > :first-child',
   summaryBody:':scope > :first-child, :scope > h3:first-of-type, :scope > div:nth-of-type(-n+3)',
   resultBody:'#headline,#earnings,#advice,#plot,#verse'

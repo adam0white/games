@@ -10,6 +10,8 @@ execFileSync(process.execPath, ['--experimental-vm-modules',fileURLToPath(new UR
 execFileSync(process.execPath, ['--experimental-vm-modules',fileURLToPath(new URL('./modules-check.mjs', import.meta.url))], { stdio: 'inherit' });
 execFileSync(process.execPath,[fileURLToPath(new URL('./pace.mjs',import.meta.url)),'--check'],{stdio:'inherit'});
 execFileSync(process.execPath,[fileURLToPath(new URL('./performance-check.mjs',import.meta.url))],{stdio:'inherit'});
+await import('./show-check.mjs');
+await import('./layout-check.mjs');
 let passed = 0;
 function test(name, fn) {
   fn();
@@ -177,7 +179,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.34.0');
+    assert.equal(bulk.version, '0.37.1');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -342,7 +344,8 @@ test('Opening night resets just one rehearsal and feeds the main rate', () => {
   assert.equal(r.record, f.now.gain);
   assert.equal(r.points + r.age + r.level + r.beats + r.stocks.streak, 0);
   assert.ok(before.echoes>0);
-  assert.equal(s.echoes,0);
+  assert.ok(s.echoes>0 && s.echoes<before.echoes);
+  close(s.echoes,before.echoes*3/4);
   assert.ok(view(s).perSecond > before.perSecond);
   refuse(s, { type: 'open', job: 1 });
 });
@@ -568,7 +571,8 @@ test('A rest banks partial work. Regripping in the middle of a hold does not cre
   for (let i = 0; !back.view().bank && i < 250; i++) back.step(moonGame.bots.careful(back));
   assert.ok(back.view().rest && back.view().bank);
   back.step({ down: false });
-  assert.equal(back.view().phase, 'ready');
+  assert.equal(back.view().phase, 'hold');
+  assert.ok(!back.done());
   const work = back.view().work;
   assert.ok(work > 0);
   back.step({ key: 'bank' });
@@ -645,7 +649,7 @@ for (let n = 1; n <= companySize(); n++) await checkJob(roster.get(n).meta.id);
   assert.deepEqual(before.scene.path, b.state().scene.path);
   b.frames(66);
   window.fire('keydown',{key:'p',preventDefault(){}});
-  through(b); b.click('advanced'); b.click('restart'); through(b); b.click('begin'); through(b);
+  through(b); b.click('restart'); through(b); b.click('begin'); through(b);
   assert.equal(b.state().scene.t, 0);
   const corrupted = await page(
     414,
@@ -662,12 +666,13 @@ await (await import('./teaching-check.mjs')).sceneTest();
 await import('./skill-check.mjs');
 await import('./touch-check.mjs');
 await import('./fixes-check.mjs');
+await import('./owner35-check.mjs');
 await import('./response-check.mjs');
 await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');
 await import('./owner-check.mjs');
 // Each run mutates its own browser globals, including its input clock.
-for(const name of ['sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
+for(const name of ['pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
   execFileSync(process.execPath,[fileURLToPath(new URL('./'+name+'-check.mjs',import.meta.url))],{stdio:'inherit'});
 }
 await (await import('./newcomer.mjs')).tapBudget();

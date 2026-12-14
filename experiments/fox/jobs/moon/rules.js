@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import { mulberry32 } from '../../../kit/seed.js';
 import { grade, toward } from '../../../kit/curve.js';
 import { retime, validate, airFrom, releaseFrom, sameRecording } from '../../take.js';
@@ -299,6 +300,7 @@ export function create({
       wait: g.wait,
       regripped: g.regripped,
       lastBeat: g.lastBeat,
+      ...(prod ? {sections:g.sections, absent:g.absent} : {}),
     };
   }
   if (checkpoint) {
@@ -339,6 +341,13 @@ export function create({
     credited = c.credited ?? Math.min(ticks, index * 28 * 60);
     if (!Number.isSafeInteger(credited) || credited < 0 || credited > ticks) throw Error('Bad credit');
     prepare();
+    clock = g.tickCount = ticks;
+    if (prod) {
+      if (c.sections && (!Array.isArray(c.sections) || c.sections.length !== attempts ||
+        c.sections.some(r=>!Number.isFinite(r?.score) || r.score<0 || r.score>1))) throw Error('Bad rings');
+      g.sections = c.sections?.slice() ?? [];
+      g.absent = !!c.absent;
+    }
     if (learn) L.lesson(g, c.step, pace);
     if (
       c.path.some(
@@ -395,11 +404,12 @@ export function create({
     const span = g.path.slice(gust.peak - 4, gust.peak + 29);
     const close = span.filter((p) => Math.abs(p[3]) <= 0.9).length;
     const settled = span.filter((p, i) => i && Math.abs(p[3] - span[i - 1][3]) < 0.092).length;
-    const ok = picture(gust, g.path) && close >= 18 && settled >= 21;
+    const ok = !g.absent && picture(gust, g.path) && close >= 18 && settled >= 21;
     streak = ok ? streak + 1 : 0;
+    const accuracy = span.reduce((s, p) => s + clamp(1 - Math.abs(p[3]) / 1.1), 0) / span.length;
+    if (prod) section(g, ok, {steady: accuracy, release: close/span.length, quiet: settled/(span.length-1)});
     if (ok) {
       hits++;
-      const accuracy = span.reduce((s, p) => s + clamp(1 - Math.abs(p[3]) / 1.1), 0) / span.length;
       total.steady += accuracy;
       total.release += close / span.length;
       total.quiet += settled / (span.length - 1);
@@ -436,8 +446,7 @@ export function create({
       if (!prod) top = candidate;
 
       if (!t.caught) streak = 0;
-      // A lift outside a rest forfeits every remaining cue in that passage.
-      if (prod) attempts = (index + 1) * g.set.gusts.length;
+
     }
     // A stray hit followed by an abandoned rod cannot buy minutes of pay.
     // Credit time only on a followed route, up to the third knock. Banking
@@ -452,22 +461,23 @@ export function create({
   }
   function step(input = {}) {
     if (finished) return;
+    if (prod && !ticks && !input.down && g.phase === 'ready') return;
     g.tickCount = ++clock;
     if (prod && g.bank && input.key === 'bank') return complete(true);
     const hand = (clamp(input.x ?? 0.5) - 0.5) * 10;
     if (g.phase === 'ready') {
-      if (!input.down) {
+      if (!input.down && !(prod && index && !g.path.length)) {
         if (g.grace) L.tick(g);
         return;
       }
       L.grip(g, pace);
     }
     ticks++;
-    if (g.phase === 'hold' && !input.down && wasDown) {
-      if (prod && g.rest) L.pause(g);
-      else L.lift(g, hand);
+    if (prod) g.absent = !input.down;
+    if (g.phase === 'hold' && !input.down && wasDown && (!prod || g.t >= g.set.third - g.set.tolerance)) {
+      L.lift(g, hand);
     } else {
-      L.tick(g, hand);
+      L.tick(g, prod && !input.down ? 0 : hand);
       if (g.phase === 'ready' && input.down) L.grip(g, pace);
       if ((prod || trick) && g.phase === 'hold') beat();
     }
@@ -501,6 +511,7 @@ export function create({
       streak: best,
       hits,
       attempts,
+      ...(g.sections?.length === attempts ? showScore(g, meta.parts) : {}),
       band: trick && passed ? (t.score >= 90 ? 3 : t.score >= 74 ? 2 : 1) : 0,
     };
   }

@@ -1,13 +1,13 @@
 // All marks read the recording the judge scored. No time-of-day animation.
 import { clamp, picture, pictureEnd, LIMIT, sourceTick, HZ, markedSlip, habit } from './lesson.js';
-import { oval, line, star, cut } from '../../cast/paper.js';
+import { oval, line, star, cut, typeSize } from '../../cast/paper.js';
 import { words as W } from '../../text.js';
 
 const tau = Math.PI * 2;
 const teal = '#13544f', rust = '#9e2c19', ivory = '#ffefb3', ink = '#381422';
 function label(c, text, x, y, size, color, align = 'center') {
   c.fillStyle = color;
-  c.font = 'bold ' + Math.max(13, size) + 'px Georgia, serif';
+  c.font = 'bold ' + typeSize(size) + 'px Georgia, serif';
   c.textAlign = align;
   c.textBaseline = 'middle';
   c.fillText(text, x, y);
@@ -193,7 +193,7 @@ export function timeline(set, frame) {
   const first = early ? 0.42 : 0.18, unit = early ? 0.17 : 0.25;
   const pos = early ? 0.04 + 0.32 * frame / set.first :
     late ? 0.94 : first + unit * (frame - set.first) / beat;
-  const gap = t => (Math.abs(t) / HZ).toFixed(Math.abs(t) < 3 ? 2 : 1);
+  const gap = t => W.number(Math.abs(t) / HZ,'gap');
   return { first, unit, pos, early, late, caption: early ? W.before(gap(set.first - frame)) :
     late ? W.after(gap(frame - set.third)) : W.released };
 }

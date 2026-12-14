@@ -129,7 +129,7 @@ export async function houseBudget(run){
     const {record,probe}=recoveries();
     watch(meter.page);
     let result;
-    try{result=await newcomer(false,12,profile,profile===strong || profile===critic,45,probe);}finally{watch(null);}
+    try{result=await newcomer(false,12,profile,profile===strong || profile===critic,45,probe,profile===critic?300:0);}finally{watch(null);}
     assert.deepEqual(Object.keys(record),['encores','tours','schools','open']);
     console.log('Recovery',label,record);
     const t=result.times;
@@ -137,9 +137,15 @@ export async function houseBudget(run){
     const {copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check}=result.row;
     rows.push({label,copy,wait,encore,bird,tour,bite,school,lamp,passed,opening,check});
     assert.ok(result.ok,JSON.stringify(rows.at(-1)));
-    if(profile!==strong){
-      assert.ok(result.times.tour>=19*3600 && result.times.tour<=24*3600);
-      assert.ok(result.times.school>=25*3600 && result.times.school<=30*3600);
+    // 0.36.1 controls from NOTES. Check all three milestones against
+    // the immediately preceding build, including the fast hand's school.
+    // Critic chooses another Bow at a threshold. Match the old first
+    // contact time here. criticRun separately takes the immediate route.
+    const reference={Newcomer:[511,1125,1448],Touch:[505,1125,1443],
+      Critic:[395,1321,1522],Strong:[336,702,887]}[label];
+    for(const [i,id] of ['encore','tour','school'].entries()){
+      const seconds=t[id]/60;
+      assert.ok(Math.abs(seconds/reference[i]-1)<=.04,label+' '+id+' '+seconds);
     }
   }
   console.log('First 45 active minutes');

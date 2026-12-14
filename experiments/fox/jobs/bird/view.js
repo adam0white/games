@@ -17,7 +17,7 @@ const { cut, oval, line, star } = cast;
 const fade = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 
 function label(c, text, x, y, size, color, max, align = 'center') {
-  c.font = 'bold ' + Math.max(13, size) + 'px Georgia, serif';
+  c.font = 'bold ' + cast.typeSize(size) + 'px Georgia, serif';
   c.textAlign = align;
   c.textBaseline = 'middle';
   c.fillStyle = color;

@@ -34,9 +34,9 @@ export function performances(skill, seed, venue) {
     assert.ok(lesson.passed && take.passed, job.meta.id + ' did not learn');
     const trick = play('trick', take.hand);
     const shows = [1, 10, 40].map(i => play('production', take.hand, i));
-    // A delayed hand loses the first street. Try anticipating the
+    // A delayed hand misses some crossings but now earns partial pay. Try anticipating the
     // visible seam on the second visit. Count the loss and its time too.
-    const retry = n === 6 && !shows[0].banked ?
+    const retry = n === 6 && shows[0].hits < shows[0].attempts ?
       [1, 10, 40].map(i => play('production', player(3, 2, 3, false, 5), i)) : shows;
     inherit[job.meta.id] = take.take;
     results[n] = {

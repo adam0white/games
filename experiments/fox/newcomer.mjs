@@ -78,7 +78,7 @@ export function moonHand(p, production, random, predict, profile) {
     return true;
   };
 }
-export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false, duration = guided ? 10 : 45, onReset) {
+export async function newcomer(verbose = false, seed = 12, profile = ordinary, guided = false, duration = guided ? 10 : 45, onReset, firstRead = 0) {
   const { lag, noise, w, h } = profile;
 
   const p = await page(w,h,undefined,'',false,guided?'watch':true),
@@ -181,7 +181,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     }
     if (view(c).unplaced) { gap=0;p.place();return; }
     if (run.page==='school')return tap('moon');
-    if (ready('open') && !run.unlocked.includes('opening') && (!get('openingRow').hidden || get('climb').dataset.to==='open')){
+    if (ready('open') && !run.unlocked.includes('opening') && (!get('openingRow').hidden || !get('moonRecord').hidden || get('climb').dataset.to==='open')){
       tap('open');times.opening=t;return;
     }
     for (const name of ['bird', 'bite', 'lamp']) {
@@ -192,7 +192,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
         return;
       }
     }
-    for (const id of ['school', 'tour', 'encore']) if ((!times[id] || profile===critic && id==='encore' && !c.tours) && ready(id)) return tap(id);
+    for (const id of ['school', 'tour', 'encore']) if ((!times[id] || profile===critic && id==='encore' && !c.tours && get('curtain').dataset.worth==='yes') && ready(id)) return tap(id);
     if (visible('trick') && !triedTrick) {
       if (run.job !== 1) return tap('moon');
       triedTrick = true;
@@ -215,7 +215,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       const share=(c.personal??0)/Math.max(1,c.lifetime);
       return profile===critic && c.encores ? (gain*(1-share)+liveGain*share)/price : 1/price;
     };
-    const item = gear.filter(ready).sort((a,b)=>value(b)-value(a))[0];
+    // Once hired, let Auto spend the next second's budget. Comparing
+    // manual receipts across a dozen intervening levels is meaningless.
+    const item = gear.filter(k=>ready(k) && (!c.auto[k]||c.paused[k])).sort((a,b)=>value(b)-value(a))[0];
     if (item) {times.purchase??=t;return tap(item);}
     // The guided player tries a show once the house points to it or
     // they have bought a wick. Never count browsing or an unaffordable tap.
@@ -419,6 +421,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       last = screen;
       next = t + Math.max(0,delay()-gap);
       if (screen==='ready' && (!times.result || stage.dataset.mode==='production')) next=t+lag;
+      // For a paired control only, place the first press at the old
+      // example's end. All ordinary runs press immediately after lag.
+      if(screen==='ready' && t===times.show+1)next+=firstRead;
       if (screen !== 'guest') guest = null;
       if (screen === 'guest') {
         const save = state();
@@ -437,7 +442,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       if (screen === 'card') card();
       else manage();
       next = t + delay();
-    } else if (screen === 'ready' && !hand && t >= next) {
+    } else if ((screen==='ready' || screen==='hold' && stage.dataset.mode==='production') && !hand && t>=next) {
       const { mode } = state().run;
       hand = moonHand(p, mode === 'production', random, mode !== 'learn' && !profile.captions, profile);
     }
@@ -482,7 +487,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const mean=scores.slice(0,5).reduce((n,[,score])=>n+score,0)/5;
     assert.ok(mean>=12 && mean<=30,'caption-only hand '+mean);
   }
-  const bow=profile===strong ? encore>=.7*480*60 && encore<=7*3600 && bird-encore<=120 :
+  // Compare with the last build's actual 336 s, both directions.
+  // Its first five seconds of demonstration are no longer mandatory.
+  const bow=profile===strong ? Math.abs(encore/(336*60)-1)<=.03 && bird-encore<=120 :
     encore>=420*60 && bird<=540*60;
   const ok = guided ? spaced && floor && (profile!==ordinary && profile!==strong ||
     pace && bow && wait<=20*60 && invite-copy<=5*60 && show-copy<=35*60 &&
@@ -572,7 +579,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.34.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.37.1 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

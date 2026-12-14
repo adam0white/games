@@ -18,7 +18,8 @@ const fill = (el, fraction) => el.style.setProperty?.('--filled', 360 * fraction
 const sourceKey = link => link.unit ?? Object.keys(W.links).find(k => W.links[k] === link.label);
 export function measure(link) {
   const key = sourceKey(link);
-  return (W.linkValue[key === 'drop' ? 'beat' : key] ?? String)(link.value);
+  const format = W.linkValue[key === 'drop' ? 'beat' : key];
+  return format ? format(link.value) : typeof link.value === 'number' ? W.number(link.value) : String(link.value);
 }
 
 // Keep an assigned recording and its public edges together. An assignment

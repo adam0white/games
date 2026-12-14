@@ -28,7 +28,7 @@ export function ladder(v, current, installed, run) {
     return {
       job, name, id, done, open, current: current === job, fraction,
       scale: W.audiences[i],
-      title: W.stageLine(job, name, audience.toLocaleString('en'), W.places[i]),
+      title: W.stageLine(job, name, W.exact(audience), W.places[i]),
       rule: job > installed ? W.planned(rule) : open ? W.openJob(name) : rule,
     };
   });
@@ -99,7 +99,7 @@ export function goal(v, run, installed, ticket = '', { progress = 0, finished = 
 export function returnLine(v, amount, installed, run) {
   if (run && !run.unlocked.includes('counter')) return W.sinceStart;
   if (run && amount<1) return W.sinceStart;
-  if (run) return W.retold(Math.floor(Math.max(0,amount)).toLocaleString('en'));
+  if (run) return W.retold(W.exact(Math.max(0,amount)));
   if (!v.completed) return W.sinceStart;
   const prop = ['wicks', 'cloth', 'seats'].find(k => v.shop[k].max && (k === 'wicks' || v.gear.wicks));
   const ready = ['school', 'tour', 'encore'].find(key => v.forecasts[key].canReset);
@@ -124,5 +124,5 @@ export function consequence(run, v, before, after) {
   if (!run.replaced) return W.stillUsing(helper, after.id, W.retainedNext[i]);
   const next = !i && before && before.value !== after.value ?
     W.breezeChange[Number(before.value < after.value)] : W.onStageNext[i];
-  return W.copied(helper, takeFactor(i + 1, v.jobs[i].take).toFixed(2), next);
+  return W.copied(helper, W.formatFactor(takeFactor(i + 1, v.jobs[i].take)), next);
 }

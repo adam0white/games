@@ -9,20 +9,49 @@ const number = regex => {
   assert.ok(match, String(regex));
   return Number(match[1]);
 };
-const cap = number(/--cap: calc\(var\(--top\) \+ (\d+)px/);
-const rail = number(/#rail \{[^}]*height: (\d+)px/);
-const link = number(/#links \{ height: (\d+)px/);
-const reset = number(/#resetInfo \{[^}]*height: (\d+)px/);
-const slot = number(/repeat\(9, minmax\((\d+)px/);
-const inset = number(/--left: max\((\d+)px/);
-const floor = number(/#rail \{[^}]*min-width: (\d+)px/);
-const ceiling = number(/#rail \{[^}]*max-width: (\d+)px/);
-const capButton = number(/#progress \{[^}]*grid-template-columns: clamp\((\d+)px/);
-const body = number(/#inspection \{[^}]*min-height: (\d+)px/);
-const hint = number(/#payoff, #inheritance \{[^}]*height: (\d+)px/);
-const close = number(/#returnControls button \{ min-height: (\d+)px/);
-
-export function firstLayout(w, h) {
+// The active page uses a vertical part chooser and a full-height input
+// stage. Keep the horizontal strip checks for the older stylesheet.
+import {pictureHeight} from './hands.js';
+const host=readFileSync(new URL('./main.js',import.meta.url),'utf8');
+const horizontal=/#rail\s*\{/.test(css);
+function frame(w,h) {
+  assert.match(host,/show\('thread',false\)/);
+  assert.match(css,/#middle,#contents,#rigs\{overflow:auto/);
+  assert.match(css,/#rigs button\{width:100%/);
+  assert.match(css,/\.frame button\{[^}]*min-width:44px!important;min-height:44px!important/);
+  assert.deepEqual(W.stageNames,['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night']);
+  assert.match(css,/main#theatre #stage\[data-scene=play\]\s*\{[^}]*width:100%;height:100%;touch-action:none/);
+  assert.match(css,/\[data-mode=production\] canvas \{pointer-events:auto\}/);
+  const buttons=css.match(/main#theatre #pauseTake,[^{]+\{([^}]+)\}/)[1];
+  const [,width,height]=buttons.match(/width:(\d+)px;height:(\d+)px/).map(Number);
+  assert.ok(width>=44 && height>=44 && width<=w);
+  const moon=number(/\[data-mode=production\]\[data-job=moon\] canvas \{\s*top:calc\(var\(--top\) \+ (\d+)px/);
+  const guest=css.slice(css.lastIndexOf('main#theatre #stage[data-scene=play][data-guest=yes] canvas'));
+  const [,offset,space,px,pct]=guest.match(/top:calc\(var\(--top\) \+ (\d+)px\);height:min\(var\(--picture\),calc\(100dvh - var\(--top\) - (\d+)px - min\((\d+)px,(\d+)dvh\)\)\)/).map(Number);
+  for(const top of h>650?[8,47]:[8]){
+    for(let n=1;n<=W.stageNames.length;n++){
+      const y=top+(n===1?moon:offset);
+      const size=n===1?h-y:Math.min(pictureHeight(n)*h,h-top-space-Math.min(px,h*pct/100));
+      assert.ok(y>=top+height && size>=240 && y+size<=h,'picture '+n);
+      if(n===6)assert.ok(y<=h*.48 && y+size>h*.48,'Street lamp at 48% height');
+    }
+  }
+  console.log('PASS CSS bounds',w,h,'chooser, pause, nine pictures and Street drag height');
+}
+export function firstLayout(w,h) {
+  if(!horizontal)return frame(w,h);
+  const cap = number(/--cap: calc\(var\(--top\) \+ (\d+)px/);
+  const rail = number(/#rail \{[^}]*height: (\d+)px/);
+  const link = number(/#links \{ height: (\d+)px/);
+  const reset = number(/#resetInfo \{[^}]*height: (\d+)px/);
+  const slot = number(/repeat\(9, minmax\((\d+)px/);
+  const inset = number(/--left: max\((\d+)px/);
+  const floor = number(/#rail \{[^}]*min-width: (\d+)px/);
+  const ceiling = number(/#rail \{[^}]*max-width: (\d+)px/);
+  const capButton = number(/#progress \{[^}]*grid-template-columns: clamp\((\d+)px/);
+  const body = number(/#inspection \{[^}]*min-height: (\d+)px/);
+  const hint = number(/#payoff, #inheritance \{[^}]*height: (\d+)px/);
+  const close = number(/#returnControls button \{ min-height: (\d+)px/);
   const outer = w - inset * 2, width = Math.min(ceiling, Math.max(floor, outer));
   const thumb = width / 9;
   assert.equal(rail + link, number(/--strip: (\d+)px/));
@@ -78,3 +107,5 @@ export function firstLayout(w, h) {
   }
   console.log('PASS CSS budget', w + '×' + h, thumb.toFixed(1) + '×' + rail, 'nine targets, pan', range, 'goal width', Math.floor(available));
 }
+
+for(const [w,h] of [[320,568],[390,844],[414,725],[414,774],[1222,883],[1280,720]])firstLayout(w,h);

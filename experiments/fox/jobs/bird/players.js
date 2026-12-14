@@ -21,7 +21,7 @@ export function player(
       wobble * (stop ? clamp(2-4*t/f.land) : 1) * Math.sin((2 * Math.PI * t) / 28) +
       bias * clamp((t - f.beat) / 60);
     const peck =
-      f.peck && !g.struck && (t === f.beat + release - lead || (g.wait === 'lift' && g.phase !== 'ready'));
+      f.peck && !g.struck && (t === f.beat + release - lead || ((g.wait === 'lift' || sim.waiting && t>=f.beat) && g.phase !== 'ready'));
     return { x: clamp(x), y: 0.5, down: !peck };
   };
 }

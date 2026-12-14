@@ -270,7 +270,7 @@ const save = () => ({ run, at: Date.now() });
   assert.deepEqual(after.library[1].events,recorded.events);
   assert.equal(after.library[1].ticks,recorded.ticks);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.34.0');
+  assert.equal(after.company.version, '0.37.1');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -344,7 +344,7 @@ const fake = {
       pause() {},
       checkpoint: () => ({ mode, active }),
       done: () => done,
-      view: () => ({ bank: prod && active }),
+      view: () => ({ bank: prod && active, i:checkpoint?.active ? 7 : 0 }),
       result: () => ({
         mode,
         passed: true,
@@ -446,12 +446,15 @@ try {
   assert.ok(pupil.student.quality<.5*pupil.take.quality);
   assert.ok(view(q.state().run.company).perSecond>bill.before);
   q.frames(500); through(q);
-  q.click('perform');
+  q.click('perform');q.frames(31);
   drag(q);
   q.click('pauseTake');
   const r = await begin(desktop, q.state());
-  assert.equal(r.state().run.screen,'house');
   assert.ok(r.get('bank').hidden);
+  if(r.state().run.screen==='play')r.frames(35);
+  assert.equal(r.state().run.screen,'result');
+  r.click('go');through(r);
+  assert.equal(r.state().run.screen,'house');
   const paid = r.state();
   assert.equal(paid.run.change.points, 100);
   assert.ok(paid.run.change.burst > 0 && r.get('card').hidden);
@@ -467,7 +470,7 @@ try {
   assert.equal(u.state().run.screen,'house');
   u.click('trick'); through(u);
   drag(u);
-  assert.equal(u.state().run.company.bands[1], 3);
+  assert.equal(u.state().run.company.bands[1], 2);
   assert.deepEqual(modes, ['learn', 'take', 'production', 'production', 'trick']);
   assert.ok(mounts >= 4 && draws && thumbs);
   console.log(

@@ -119,7 +119,12 @@ async function checkReload(file,name){
   const p=await restore(file);
   const chapters=new Set(file.run.chapters??[]);
   for(let i=0;i<18;i++){
-    p.frames(105);
+    // A queued premiere may be separated from the previous scene by
+    // 20 seconds of actual play. Dispatch Escape at its first frame.
+    for(let t=0;t<1500 && !p.get('scene').open;t+=30){
+      p.frames(30);
+      if(t>=105 && !p.state().run.after.some(m=>m.kind==='story'))break;
+    }
     if(!p.get('scene').open)break;
     const id=p.get('scene').dataset.chapter;
     assert.ok(!chapters.has(id),name+' already saw '+id);
@@ -195,7 +200,7 @@ async function backAndEscape(file){
   p.press('moonTale');through(p);p.frame();
   assert.equal(p.get('stage').dataset.scene,'play');
   assert.ok(p.get('version').hidden);
-  assert.equal(p.get('settingsBuild').textContent,W.build('0.34.0'));
+  assert.equal(p.get('settingsBuild').textContent,W.build('0.37.1'));
   p.event('down',170);p.frames(20);
   assert.equal(p.get('stage').dataset.hold,'hold');
 }
@@ -256,6 +261,7 @@ export async function coldCheck(files){
   const interrupted=structuredClone(files['night-unlocked'].save);
   interrupted.run.chapters=interrupted.run.chapters.filter(k=>k!=='school');
   interrupted.run.after=[{kind:'story',id:'school'}];
+  delete interrupted.run.lastMoment;
   const a=await restore(interrupted);
   a.frames(180);
   assert.ok(a.get('scene').open && a.get('scene').dataset.chapter==='school');

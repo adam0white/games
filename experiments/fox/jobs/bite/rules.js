@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, validate, summary, retime, releaseFrom, swingFrom, sameRecording } from '../../take.js';
@@ -107,10 +108,10 @@ function make(config, copy = false) {
   const path = [[0, 0, fixed(HOME.x), fixed(HOME.y), 0, fixed(HOME.x), fixed(HOME.y)]];
   let index = 0, t = 0, a = 0, finished = false, banked = 0, pot = 0, tickCount = 0;
   let head = HOME, initial = HOME, hand = HOME, reach = null, lift = null, hit = null, wait = 0;
-  let phase = 'ready', last = null, requireUp = false, held = false;
+  let phase = 'ready', last = null, requireUp = false, held = false, caughtGrip=false;
   const finger={}, jaw={};
   const drop = () => drops[index];
-  const bank = () => prod && phase === 'ready' && !t && pot > 0;
+  const bank = () => prod && phase === 'ready' && !t && index > 0;
   const guide = () => learn && !index;
   const heldHead={},pose={mode,seed,set,count:drops.length,copy,target:{},moon:{},grip:{},streak:0};
   function view(){
@@ -145,19 +146,24 @@ function make(config, copy = false) {
     last = score(d, path, hit, lift, head, reach, initial, config.set);
     rows.push(last);
     if(last.ok)pose.streak++;
-    if (prod) pot = last.ok ? geometric(1, 2, rows.length) : 0;
-    if (d.final || (!last.ok && (prod || trick || learn))) return finish();
+    if (prod) {
+      section(pose, last.ok, last.parts);
+      if (last.ok) pot = geometric(1, 2, pose.streak);
+    }
+    if (d.final || (!last.ok && (trick || learn))) return finish();
     index++;
     phase = 'ready';
     t = 0;
     reach = lift = hit = null;
+    if (prod && !last.ok) head = HOME;
     initial = head;
     hand = head;
-    requireUp = held;wait=0;
+    requireUp = held && !prod;wait=0;caughtGrip=false;
   }
 
   function step(input = {}) {
     if (finished) return;
+    if (prod && !tickCount && !input.down) return;
     tickCount++;
     if (input.key === 'bank' && bank()) return finish();
     const d = drop();
@@ -166,10 +172,11 @@ function make(config, copy = false) {
       return;
     }
     if (phase === 'ready') {
-      if (!input.down) return;
+      if (!input.down && (!prod || !index || t)) return;
       phase = 'hold';
     }
     held = !!input.down;
+    caughtGrip ||= held;
     if (lift === null && held) {
       finger.x=round(clamp(num(input.x, hand.x)));
       finger.y=round(clamp(num(input.y, hand.y)));
@@ -187,7 +194,8 @@ function make(config, copy = false) {
     const frozen = guide() && t === d.close;
     wait = 0;
     t++;
-    if (!held && lift === null) {
+    // A missed first frame does not close the jaw before the next drop.
+    if (!held && lift === null && (!prod || caughtGrip || t>=d.release)) {
       lift = t - Number(frozen);
       events.push({ name: 'close', anchor: 'close' + index, dt: lift - d.close });
       phase = 'closed';
@@ -211,7 +219,7 @@ function make(config, copy = false) {
       point[1]=k - anchors[a].tick;
       point[2]=fixed(hand.x);
       point[3]=fixed(hand.y);
-      point[4]=+(lift === null);
+      point[4]=+(held && lift===null);
       point[5]=fixed(head.x);
       point[6]=fixed(head.y);
       path.push(point);
@@ -232,6 +240,8 @@ function make(config, copy = false) {
       : hits >= 0.7 * drops.length && last.ok && q >= 0.35);
     const result = {
       mode, passed, parts, seconds: (path.length - 1) / 60, hits, attempts: n,
+      ...showScore(pose, meta.parts),
+      ...(prod ? {creditedSeconds: rows.reduce((sum,r,i)=>sum+(r.ok ? drops[i].end : 0),0)/60} : {}),
       work: banked, banked, streak: prod ? hits : 0, tip: advice(rows, parts),
       band: trick && passed ? q >= 0.9 ? 3 : q >= 0.7 ? 2 : 1 : 0,
     };

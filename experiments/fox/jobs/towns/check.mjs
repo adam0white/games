@@ -256,10 +256,11 @@ for (const n of [1, 10, 40]) {
   tap(safe);
   assert.equal(lost.result().banked, 0);
   assert.equal(lost.result().streak, 0);
-  assert.ok(lost.done() && lost.view().lost && !safe.done() && safe.view().streak === 4);
+  assert.ok(!lost.done() && lost.view().sections[3].score===0 && !safe.done() && safe.view().streak===4);
+  assert.ok(lost.view().work>0 && lost.view().work<safe.view().work);
   const helper = replay(play(bots.expert, 'production').take, sets(12, 10));
   helper.step({ key: 'skip' });
-  assert.ok(!helper.result().passed && !helper.result().work && !helper.result().streak);
+  assert.ok(!helper.result().passed && !helper.result().banked && !helper.result().creditedSeconds);
 }
 for (const air of [examples.quick, examples.quiet, adverse])
   for (const seed of [0, 1, 12, 17])

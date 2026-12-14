@@ -61,7 +61,7 @@ for (const hand of [early, late]) {
   ];
   for (let i = 0; i < expected.length; i++) {
     const [label, value] = expected[i];
-    assert.equal(measure(edges(moon, hand, 1)[i]), i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(3) + ' × centre to edge');
+    assert.equal(measure(edges(moon, hand, 1)[i]), i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(2) + ' × centre to edge');
     const link = edges(moon, hand, 1)[i];
     assert.equal(link.value, value);
     const clip = excerpt(moon, hand, link.from.tick);
@@ -154,7 +154,7 @@ for (const run of [company(1), company(2), company(3)]) {
   else assert.equal(line,'');
   assert.ok(p.get('since').hidden && p.get('thread').hidden);
   const welcome=p.get('earlyReturn');
-  if(s.tours)assert.match(welcome.textContent,/^The watchman · 2 minutes · [−+][\d,]+ echoes?$/);
+  if(s.tours)assert.match(welcome.textContent,/^While you were away, 2 minutes: \+[\d,]+ echoes earned$/);
 
   document.hidden = true;
   document.fire('visibilitychange');
@@ -202,7 +202,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.34.0');
+    assert.equal(resumed.company.version, '0.37.1');
   } finally {
     Date.now = clock;
   }

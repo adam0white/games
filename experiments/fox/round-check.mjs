@@ -119,15 +119,17 @@ for(let n=0;n<860;n++) {
 q.event('cancel',207);
 const leaving=q.state().run.company;
 const reload=await page(w,h,q.leave());
-assert.ok(reload.get('since').textContent.includes(W.settled('').split('·')[0]));
 reload.click('begin');through(reload);reload.frame();
-const bank=reload.state().run;
-assert.equal(bank.screen,'house');
-assert.ok(bank.change.burst>0 && bank.company.lifetime>leaving.lifetime);
+const continued=reload.state();
+assert.equal(continued.run.screen,'play');
+assert.equal(continued.run.mode,'production');
+assert.equal(continued.scene.attempts,show.view().attempted);
+assert.equal(continued.run.company.personal,leaving.personal);
 const again=await page(w,h,reload.leave());
 again.click('begin');through(again);
-assert.equal(again.state().run.company.personal,bank.company.personal);
-console.log('PASS bank locked under grip, reload settles once');
+assert.equal(again.state().run.company.personal,leaving.personal);
+assert.equal(again.state().scene.attempts,continued.scene.attempts);
+console.log('PASS shows resume twice without an early payout');
 
 // Exercise the actual shop control and its receipt across the save boundary.
 const market=structuredClone(raw);
@@ -180,9 +182,9 @@ for(let n=1;n<=2;n++) {
   company.encore.gross=3100;
   if(n===2){
     assert.ok(view(company).forecasts.encore.canReset);
-    assert.equal(view(company).forecasts.encore.invited,false);
+    assert.equal(view(company).forecasts.encore.now.gain,1);
     company.encore.gross=30000;
-    assert.ok(view(company).forecasts.encore.invited);
+    assert.ok(view(company).forecasts.encore.now.gain>1);
   }
   company.lifetime+=3100;
   company.echoes=100;

@@ -291,8 +291,8 @@ silent();
 console.log('PASS one bed, single Moon echo, pause/inspector/blur/hide/mute cut tails and scheduled cues');
 console.log('PASS 3 helpers + show + wood ≤',combined.toFixed(3),'· stress ≤',maximum.toFixed(3));
 
-for (const [setting,lines] of [['available',5],['off',0]]) {
-  const scene=await page(414,725,new Map([['fox:set:narration',setting]]));
+for (const [setting,lines] of [['on',5],['off',0]]) {
+  const scene=await page(414,725,new Map([['fox:set:sound',setting],['fox:set:narration',lines?'off':'available']]));
   window.AudioContext=Context;
   narrator([remote,local]);
   window.fire('pointerdown');

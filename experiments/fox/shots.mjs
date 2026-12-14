@@ -5,8 +5,8 @@ import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-const perf=process.argv.includes('--perf');
-let [base,out,file]=process.argv.slice(2).filter(arg=>arg!=='--perf');
+const perf=process.argv.includes('--perf'), pointers=process.argv.includes('--pointers');
+let [base,out,file]=process.argv.slice(2).filter(arg=>arg!=='--perf' && arg!=='--pointers');
 if(!out||!process.env.PLAYWRIGHT)throw Error('Pass URL and output directory, optionally a save. Set PLAYWRIGHT to the module or package path.');
 if(statSync(out,{throwIfNoEntry:false})?.isFile())[out,file]=[file,out];
 const path=resolve(process.env.PLAYWRIGHT);
@@ -156,6 +156,8 @@ try{
         const el=t.parentElement;
         if(!seen(el)||el.closest('style,script,template,#caption,.spoken,[aria-hidden=true] canvas'))continue;
         if(/undefined|NaN|\[object Object\]/.test(t.data))flags.push('missing label '+name(el));
+        if(t.data.trim() && !el.matches('#props button>span') && ![12,14,18,32].includes(parseFloat(getComputedStyle(el).fontSize)))
+          flags.push('type scale '+name(el));
         const range=new Range();
         for(const m of t.data.matchAll(/[\p{L}\p{N}]+(?:[’'][\p{L}\p{N}]+)*/gu)){
           range.setStart(t,m.index);range.setEnd(t,m.index+m[0].length);
@@ -194,6 +196,28 @@ try{
         }
       }
       if(play && foxThumbText.size)flags.push('thumb covers '+[...foxThumbText]);
+      if(innerWidth===414 && innerHeight===774){
+        if(seen($('#choices'))){
+          const rows=[...document.querySelectorAll('#choices .setting')].filter(seen);
+          const view=$('#preferences').getBoundingClientRect();
+          if(rows.length!==5 || rows.some(row=>{
+            const r=row.getBoundingClientRect();
+            return r.top<view.top-.5 || r.bottom>view.bottom+.5;
+          }))flags.push('five visible settings');
+        }
+        // Replace the numeric text only for a synchronous layout pass.
+        // Restore it before the game can update or the image is captured.
+        for(const row of scope.querySelectorAll('#wallet>span,#props button,#rates div,#wares .row,#pupils .row,#rules .row,#tricks .row')){
+          if(!seen(row))continue;
+          const edits=[],walk=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
+          for(let t=walk.nextNode();t;t=walk.nextNode())if(/\d/.test(t.data))edits.push([t,t.data]);
+          const height=box(row)[3];
+          try{
+            for(const [t,value] of edits)t.data=value.replace(/\d+(?:[.,]\d+)?[KMBTQ]?/g,'999K');
+            if(Math.abs(height-box(row)[3])>.5)flags.push('number moved row '+name(row));
+          }finally{for(const [t,value] of edits)t.data=value;}
+        }
+      }
       const slots=[...document.querySelectorAll('#wallet [data-slot]')].map(box);
       const bottom=[...document.querySelectorAll('#bottom button')].map(el=>{
         const b=box(el);
@@ -254,6 +278,8 @@ try{
             flags.push('opening cost overlaps sparks');
         }
         const notices=[...document.querySelectorAll('#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish')].filter(seen);
+        if(!notices.length && ['parts','school'].includes($('#house').dataset.page) &&
+          box($('#house'))[1]-$('#wallet').getBoundingClientRect().bottom>11)flags.push('empty notice row');
         if(notices.length>1)flags.push('stacked notices');
         for(const el of notices){
           const r=el.getBoundingClientRect();
@@ -288,7 +314,57 @@ try{
     url.pathname='/experiments/fox/';await page.goto(url.href);
   }
   await page.waitForSelector('#begin:visible');
-  if(perf){
+  if(pointers){
+    await page.setViewportSize({width:414,height:774});
+    const data=structuredClone(saves['night-unlocked'].save);
+    data.run.roles[9]={...data.run.roles[9],n:0,best:{production:0,trick:0,take:0},library:{},trained:true};
+    const inspect=async name=>{
+      const count=await page.evaluate(()=>{
+        const canvas=document.querySelector('#stage[data-scene=play][data-mode=production] canvas');
+        const r=canvas.getBoundingClientRect();
+        if(r.width<300 || r.height<240 || r.top<0 || r.bottom>innerHeight+.01)throw Error('Picture bounds '+JSON.stringify(r));
+        let points=0;
+        for(let y=Math.ceil(r.top);y<r.bottom;y++)for(let x=Math.ceil(r.left);x<r.right;x++){
+          const el=document.elementFromPoint(x,y);
+          if(el!==canvas)throw Error('Picture blocked at '+x+','+y+' by '+(el?.id||el?.nodeName));
+          points++;
+        }
+        return points;
+      });
+      report.push({name,points:count,flags:[]});
+      console.log('PASS',name,count,'CSS pixels');
+    };
+    for(const [i,id] of ['moon','bird','bite','lamp','call','street','answer','towns','night'].entries()){
+      await open({[key]:JSON.stringify({...data,at:Date.now()})});
+      const tab=i?'parts':'stage';
+      if(await page.locator('#house').getAttribute('data-page')!==tab)
+        await press('[data-action="page-'+tab+'"]');
+      if(i){
+        await tap('#partTitle');
+        await press('[data-action="part-'+(i+1)+'"]');
+      }
+      await press('#playNext[data-job="'+(i+1)+'"]');
+      await page.waitForFunction(id=>window.__foxCue?.part===id && __foxCue.mode==='show' && __foxCue.want!=='none',id,{timeout:6000});
+      await inspect(id);
+      if(id==='street'){
+        const x=414*.367,y=774*.48;
+        await page.mouse.move(x,y);await page.mouse.down();
+        await page.mouse.move(x+24,y,{steps:6});await page.mouse.up();
+        const run=await page.evaluate(()=>window.__foxCue);
+        if(run.want!=='tap')throw Error('Missing Run');
+        await page.touchscreen.tap(run.x,run.y);
+        await page.waitForFunction(x=>__foxCue.want==='tap' && Math.abs(__foxCue.x-x)>10,run.x,{timeout:3000});
+        await inspect('street after Run');
+        // The pagehide checkpoint is independent of the pointer probe.
+        await page.reload();
+        const raw=await page.evaluate(key=>localStorage.getItem(key),key);
+        const scene=library().load(JSON.parse(raw))?.scene;
+        if(!scene?.placed || scene.lamps?.[1]<=400 || scene.moves?.length!==0)
+          throw Error('Street missed the drag or moved before the opening press');
+        console.log('PASS Street lamp moved at 48% height and Run is still waiting');
+      }
+    }
+  }else if(perf){
     console.log('Desktop headless Chromium, 414×725 DPR 2.5. Comparison only. No phone measurements.');
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
     const load=await page.evaluate(()=>{
@@ -364,12 +440,52 @@ try{
   await page.waitForSelector('#coach:not([hidden])');
   await capture('opening-lesson');
   await page.waitForSelector('#stage[data-scene=play]');
-  for(const [width,height] of [[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
+  // Resize the same running page as the browser bar appears and retracts.
+  await page.setViewportSize({width:414,height:774});
+  const full=structuredClone(saves['night-unlocked'].save);
+  Object.assign(full.run.company.auto,{encore:true,tour:true});
+  await open({[key]:JSON.stringify({...full,at:Date.now()})});
+  for(const tab of ['stage','parts','school','manager']){
+    await press('[data-action="page-'+tab+'"]');
+    for(const height of [774,718,774]){
+      await page.setViewportSize({width:414,height});
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      const fault=await page.evaluate(()=>{
+        const bottom=document.querySelector('#travel').getBoundingClientRect();
+        const panel=document.querySelector('#middle');
+        panel.scrollTop=panel.scrollHeight;
+        const limit=visualViewport.height;
+        return scrollY || document.documentElement.scrollHeight>innerHeight+1 ||
+          bottom.bottom>limit+1 || bottom.bottom<limit-40 || panel.getBoundingClientRect().bottom>bottom.top;
+      });
+      if(fault)throw Error('Viewport or bar overlap '+tab+' '+height);
+    }
+  }
+  await page.setViewportSize({width:414,height:774});
+  const timer=structuredClone(full);
+  Object.assign(timer.run.company.auto,{wicks:true,cloth:true,seats:true});
+  Object.assign(timer.run.company,{paused:{},orders:{},echoes:1e7,autoElapsed:0});
+  timer.run.after=[];
+  await open({[key]:JSON.stringify({...timer,at:Date.now()})});
+  await press('[data-action="page-stage"]');
+  const fill=()=>page.locator('#autoRing').evaluate(el=>getComputedStyle(el).getPropertyValue('--fill'));
+  const place=await page.locator('#buyAll').boundingBox(),start=await fill();
+  if(!place || !start || !await visible('#autoRing'))throw Error('Missing Auto ring or Buy all');
+  // Reduced motion advances in eighths. At the initial speed that is a full second.
+  await page.waitForFunction(initial=>getComputedStyle(document.querySelector('#autoRing'))
+    .getPropertyValue('--fill')!==initial,start,{timeout:2000});
+  await capture('414x774-auto');
+  await tap('#auto');
+  if(await visible('#autoRing') || JSON.stringify(place)!==JSON.stringify(await page.locator('#buyAll').boundingBox()))
+    throw Error('Buy all moved when Auto stopped');
+  await capture('414x774-manual');
+  for(const [width,height] of [[414,774],[414,725],[320,568],[390,844],[1222,883],[1280,720]]){
     await page.setViewportSize({width,height});
+    const prefixFor=id=>width+'x'+height+'-'+id+'-';
     const rows=width===414||width===320?Object.entries(saves):[['night-unlocked',saves['night-unlocked']]];
     const visited=new Set(),rungs=new Set();
     for(const [keyName,{save,storage}] of rows){
-      const prefix=width+'-'+keyName+'-';
+      const prefix=prefixFor(keyName);
       await open(storage??{[key]:JSON.stringify({...save,at:Date.now()})});
       if(!await visible('#house')){
         if(keyName!=='supplied')throw Error(prefix+'did not restore');
@@ -450,7 +566,11 @@ try{
     if(!rungs.has('encore')||!rungs.has('tour'))throw Error('Incomplete Curtain at '+width);
     if(visited.size!==4)throw Error('Incomplete screen matrix at '+width);
     if(width===320)for(const id of ['bow-ready','first-helper']){
-      if(!statSync(join(out,'320-'+id+'-stage.png'),{throwIfNoEntry:false})?.size)throw Error('Missing Stage for '+id);
+      const name=prefixFor(id)+'stage';
+      if(report.some(row=>row.name===name) && statSync(join(out,name+'.png'),{throwIfNoEntry:false})?.size)continue;
+      const flags=['Missing Stage for '+id];
+      report.push({name,buttons:[],flags});
+      console.log('FAIL',name,...flags);
     }
   }
   for(const [width,height] of [[320,568],[1222,883]]){
@@ -458,7 +578,7 @@ try{
     await open({[key]:JSON.stringify({...saves['lamp-unlocked'].save,at:Date.now()})});
     if(await page.locator('#house').getAttribute('data-page')!=='parts')await press('[data-action="page-parts"]');
     await tap('#partTitle');await tap('[data-action="part-4"]');
-    await press('#climb[data-to="lesson"]');
+    await press(await visible('#climb[data-to="lesson"]')?'#climb':'#moonTale');
     await page.waitForSelector('#stage[data-guide=wait]');
     await capture(width+'-lamp-press');
     for(const move of [0,1]){

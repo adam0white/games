@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {nextRow} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
@@ -11,6 +12,7 @@ import {
   move,
   round,
   route,
+  primary,
   currentLamp,
   runButton,
   sets,
@@ -289,7 +291,7 @@ function run(options, copy = false, count) {
     g.phase = 'end';
     g.tip = prod && !g.lost && g.longest < 1.01 ? 'risk' : advice(history, g.lost);
     g.grip = g.bank = false;
-    if (prod && g.lost) g.work = 0;
+
     if (mode === 'take' && takePassed()) {
       g.answer = true;
       cue('answer');
@@ -316,11 +318,8 @@ function run(options, copy = false, count) {
       g.streak++;
     } else g.streak = 0;
     if (prod) {
-      if (!row.hit && !copy) {
-        g.lost = true;
-        cue('miss');
-        return finish();
-      }
+      section(g, row.hit, row.parts, row.double > 12 ? 'double' : 'miss');
+      if (!row.hit && !copy) cue('miss');
       if (row.hit) g.work = round(g.work + g.f.pay * quality(row.parts) * (1 + 0.04 * (g.streak - 1)));
     }
     if (g.i === g.count - 1) return finish();
@@ -386,9 +385,7 @@ function run(options, copy = false, count) {
         path.push(point);
       }
     }
-    // A failed production ends on the first lost frame, not several
-    // seconds later at the next wall. Copies still perform every gap.
-    if (g.t === f.span || (prod && !copy && (g.dark || g.double > 12))) arrive();
+    if (g.t === f.span) arrive();
   }
   function place(p, press) {
     if (p.key === 'ArrowUp' || p.key === 'ArrowDown') g.selected = selected = 3 - selected;
@@ -396,21 +393,34 @@ function run(options, copy = false, count) {
       g.lamps = move(g.lamps, selected, g.lamps[selected] / 1000 + (p.key === 'ArrowRight' ? 0.02 : -0.02));
       layout();
     }
-    if (press && inReach(p, runButton)) {
+    function run() {
       build();
-      g.phase = 'hold';
+      // Run ends placement. A new press on the lit lamp starts the clock.
+      g.phase = 'ready';
+      g.blocked = !!p.down;
       cue('run');
-      return;
     }
-    if (press && Math.abs(p.y - 0.63) < 0.125) {
+    if (press) {
       const i = Math.abs(p.x - g.lamps[1] / 1000) < Math.abs(p.x - g.lamps[2] / 1000) ? 1 : 2;
-      if (Math.abs(p.x - g.lamps[i] / 1000) <= 0.08) {
+      const distance = Math.abs(p.x - g.lamps[i] / 1000);
+      const button = inReach(p, runButton);
+      if (button && (distance > .08 || Math.abs(p.x-runButton.x) < distance)) return run();
+      if (distance <= 0.08) {
         g.selected = selected = i;
-        drag = { from: g.lamps, x: p.x };
+        drag = { from: g.lamps, x: p.x, button };
         cue('raise');
       }
     }
-    if (drag && p.down) {
+    // A moved lamp can lie over Run. Reserve horizontal motion for
+    // the lamp and a stationary tap for Run in that overlap.
+    if (drag?.button) {
+      if (Math.abs(p.x-drag.x) > .012) drag.button=false;
+      else {
+        if (!p.down) { drag=null; run(); }
+        return;
+      }
+    }
+    if (drag && Number.isFinite(p.x)) {
       g.lamps = move(drag.from, selected, drag.from[selected] / 1000 + p.x - drag.x);
       layout();
     }
@@ -434,12 +444,12 @@ function run(options, copy = false, count) {
     point.x=Number.isFinite(p.x)?p.x:.5;
     point.y=Number.isFinite(p.y)?p.y:.5;
     g.resetHand = down && g.down === null && !press;
-    if (g.phase === 'place') return place(point, press);
+    if (g.phase === 'place') return place(p, press);
     if (g.blocked) {
       if (!down) g.blocked = false;
       return;
     }
-    if (g.phase === 'ready' || g.bank) {
+    if (g.phase === 'ready') {
       const spot = g.grip ? g.target : currentLamp(g);
       if (!press || !inReach(point, spot)) return;
       g.phase = 'hold';
@@ -448,6 +458,7 @@ function run(options, copy = false, count) {
       cue('run');
       return;
     }
+    g.bank = false;
     const t = g.t + 1;
     const raise = press && g.down === null && inReach(point, g.target);
     const release = g.grip && !down;
@@ -490,7 +501,7 @@ function run(options, copy = false, count) {
         : trick
           ? g.hits === 1 && history[0].double === 0 && q >= 0.7
           : prod
-            ? g.work > 0 && !g.lost
+            ? g.work > 0 && g.hits >= history.length * .6
             : takePassed());
     const take =
       finished && !copy && (mode === 'take' || (prod && passed && !banked))
@@ -516,8 +527,9 @@ function run(options, copy = false, count) {
       take,
       hits: g.hits,
       attempts: history.length,
+      ...showScore(g, meta.parts, 10000),
       seconds: g.tickCount / 60,
-      creditedSeconds: prod && finished && passed ? g.tickCount / 60 : 0,
+      creditedSeconds: prod && finished ? history.reduce((sum,r,i) => sum + (r.hit ? course.legs[i].span : 0), 0) / 60 : 0,
       work: g.work,
       banked: prod && finished ? g.work : 0,
       streak: g.streak,
@@ -562,7 +574,7 @@ function run(options, copy = false, count) {
     pause();
   }
   return {
-    api: { step, view: () => g, done: () => g.phase === 'end', result, pause, checkpoint },
+    api: { step, releasePress(){ held=false; }, aim: () => primary(g), view: () => g, done: () => g.phase === 'end', result, pause, checkpoint },
     drive,
     restore,
     course,

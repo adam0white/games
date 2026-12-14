@@ -95,23 +95,28 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     const q=resetQuote(company,target,job,true,venue);
     if(target==='open'){
       assert.equal(p.get('openingRow').hidden,false);
-      assert.match(text(p,'sparks'),/^\S+ sparks · needs \S+$/);
-      assert.ok(!p.get('openingCost').hidden);
-      assert.equal(text(p,'openingCost'),'Leave echoes and sparks. Keep props.');
+      const {points,forecast}=view(company).jobs[job-1].rehearsal;
+      assert.ok(forecast.canReset);
+      assert.equal(text(p,'openingName'),'Opening night · +1 record ready');
+      assert.equal(text(p,'sparks'),'Every part pays ×'+(q.after/q.before).toFixed(2)+' for good · costs this part’s echoes and sparks');
+      assert.ok(p.get('openingCost').hidden);
+      assert.equal(text(p,'open'),'Open for +1');
+      assert.equal(parseFloat(p.get('sparks').style['--fill']),100*points/forecast.next.amount);
       p.click(target);
     }else{
       p.click(target);
       assert.deepEqual(p.get('terms').children.map(row=>row.children[0].textContent),['Leave','Keep','Gain']);
       const offered=p.get('rates').children.map(r=>r.children[1].textContent);
       assert.equal(offered[0],W.frame.bonus(number(view(company).perSecond)));
-      if(venue)assert.equal(text(p,venue+'Rate'),W.frame.bonus(number(q.after))+' → '+W.frame.bonus(number(q.sameProps)));
+      if(venue)assert.equal(text(p,venue+'Rate'),number(q.after)===number(q.sameProps)?'no change yet':
+        W.frame.bonus(number(q.after))+' → '+W.frame.bonus(number(q.sameProps)));
       else assert.deepEqual(offered.slice(1),[q.after,q.sameProps].map(n=>W.frame.bonus(number(n))));
       p.hold(venue||'reset');
     }
     assert.ok(!p.get('drawer').open);
     assert.ok(p.get('returnChart').open,target+' receipt');
     const [numbers,beat]=p.get('summaryBody').children;
-    assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),number(q.multiplier)));
+    assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),q.multiplier.toFixed(2)));
     assert.equal(beat.textContent,W.chapters[target][1]);
     through(p);
     const paid=p.state().run.company;
@@ -181,7 +186,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   attempt.click('bird');attempt.click('trick');through(attempt);
   finish(attempt,roster.get(2).bots.sloppy);
   const score=Number(text(attempt,'verdict').match(/\d+/)[0]);
-  const tier=[20,40,60].filter(n=>score>=n).length;
+  const tier=[60,75,90].filter(n=>score>=n).length;
   assert.equal(attempt.state().run.earned,1+[0,1,3,6][tier]);
   assert.doesNotMatch(text(attempt,'advice'),/beat 99/);
   assert.ok(!attempt.get('payout').hidden);

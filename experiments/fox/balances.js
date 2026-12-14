@@ -93,7 +93,7 @@ export function trade(canvas,id,q,motion,schoolOpen) {
       keys.forEach((key,j)=>{
         const x=left+width*(j+.5)/keys.length;
         icon(key,x);
-        label(W.tradeKeys[key],x,75,'#fff2d6',13,width/keys.length-4);
+        label(W.tradeKeys[key],x,75,'#fff2d6',12,width/keys.length-4);
       });
     }
     if(!q)return;
@@ -101,7 +101,7 @@ export function trade(canvas,id,q,motion,schoolOpen) {
     const max=Math.max(...bars.map(b=>b.rate),1e-10);
     for(const [i,bar] of bars.entries()) {
       const y=125+31*i;
-      c.textAlign='left';c.font='bold 15px Arial';c.fillStyle='#fff2d6';
+      c.textAlign='left';c.font='bold 14px Arial';c.fillStyle='#fff2d6';
       c.fillText(bar.label,4,y,151);
       c.textAlign='right';c.fillText(bar.text,316,y,156);
       c.fillStyle='#633742';c.fillRect(4,y+5,312,6);

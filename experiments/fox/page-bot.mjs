@@ -81,15 +81,21 @@ export function handFor(save, w, h, event, player) {
     job = roster.get(run.job);
   if(run.mode==='learn')return lessonHand(event);
   let sim = job.create({ ...scene, inherit: prior(run), checkpoint: scene });
+  // Follow the page clock, including stops for the first two sections.
+  if(run.mode==='production'){
+    const book=run.job===1?run:run.roles[run.job];
+    sim=runSet(run.job,sim,!book.lastShow && book.best.show===undefined);
+  }
   let held = false;
   return () => {
-    if (document.getElementById('stage').dataset.guide === 'show') return;
+    const stage=document.getElementById('stage');
+    if(stage.dataset.guide==='show' || stage.dataset.armed==='no')return;
     if (sim.done() && run.mode === 'learn' && run.job === 9) {
       held=false;
       sim=job.create({mode:'learn', set:run.set, seed:run.company.seed, pace:run.pace, inherit:prior(run)});
     }
     const move = (player ?? job.bots.careful)(sim);
-    // Enter selects Bank at a rest. A tap on the cloth continues Call.
+    // Continue Call with a pointer when the bar changes.
     const input = run.job===5 && move.key==='start' && sim.view().bank
       ? {down:true,x:.5,y:.72} : move;
     if (input.key === 'start') {
@@ -101,7 +107,7 @@ export function handFor(save, w, h, event, player) {
         !held ? 'down' : input.down ? 'move' : 'up',
         run.job === 5 ? w / 2 + ((input.x ?? 0.5) - 0.5) * Math.min(w, h) : (input.x ?? 0.5) * w,
         undefined,
-        w<=600 ? h*fingerY(run.job,input.y??.5,w/h) : run.job === 5 ? h * 0.72 + ((input.y ?? 0.72) - 0.72) * Math.min(w, h) : (input.y ?? 0.5) * h
+        w<=600 ? h*(run.job===8 && sim.view().phase==='ready'?.3*.65:fingerY(run.job,input.y??.5,w/h)) : run.job === 5 ? h * 0.72 + ((input.y ?? 0.72) - 0.72) * Math.min(w, h) : (input.y ?? 0.5) * h
       );
     held = !!input.down;
     sim.step(input);
@@ -109,7 +115,7 @@ export function handFor(save, w, h, event, player) {
 }
 
 export async function play(w, h, verbose) {
-  const { get, click, event, frame, state, store, key, place,skipScene } = await page(w, h);
+  const { get, click, event, frame, state, store, key, place,skipScene,leave } = await page(w, h);
   const stage = get('stage'),
     seen = [],
     times = {};
@@ -291,7 +297,7 @@ export async function play(w, h, verbose) {
         manage();
         count = 0;
       }
-    } else if (stage.dataset.guest !== 'yes' && phase === 'ready' && !held) {
+    } else if (stage.dataset.guest !== 'yes' && (phase === 'ready' || phase==='hold' && stage.dataset.mode==='production') && !held) {
       if (count >= 15) {
         held = true;
         seen.length = 0;
@@ -402,7 +408,8 @@ export async function play(w, h, verbose) {
   assert.equal(state().run.assignments.filter(Boolean).length, 5);
   assert.ok(state().run.company.jobs.some(j => j.rehearsal.record > 0));
   const checkpoint = state();
-  const resumed = await page(w, h, store);
+  // Persist pagehide, since active hands never idle-save.
+  const resumed = await page(w, h, leave());
   if(!resumed.get('paper').hidden) turn(resumed);
   resumed.click('begin');
   assert.equal(resumed.state().run.company.apprentices, 5);
@@ -410,8 +417,8 @@ export async function play(w, h, verbose) {
     resumed.state().run.company.jobs[0].rehearsal.record,
     checkpoint.run.company.jobs[0].rehearsal.record
   );
-  if (checkpoint.run.mode==='production' && checkpoint.scene) assert.equal(resumed.state().run.screen,'house');
-  else assert.deepEqual(resumed.state().scene?.path, checkpoint.scene?.path);
+  if (checkpoint.run.mode==='production' && checkpoint.scene) assert.equal(resumed.state().run.screen,'play');
+  assert.deepEqual(resumed.state().scene?.path, checkpoint.scene?.path);
   return { times, state: checkpoint, longest: longest / 60, share, ratios };
 }
 

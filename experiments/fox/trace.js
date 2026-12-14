@@ -27,7 +27,7 @@ export function graph(canvas,take,set,samples=[]){
   if(path.length){
     c.fillStyle='#ff865e';c.beginPath();c.arc(x(last),y(path.at(-1)),9,0,Math.PI*2);c.fill();
   }
-  c.font='bold 27px system-ui';c.fillStyle='#fff2ce';c.textAlign='left';
+  c.font='bold 32px system-ui';c.fillStyle='#fff2ce';c.textAlign='left';
   c.fillText(take?W.ringTrace:W.handTrace,16,201,w*.54);
   const when=take && (!take.score ? take.verdict==='early'?W.earlyHint:W.coachWords.noRings:
     W.timing(Math.round(Math.abs(take.lift)/6)/10,take.lift>0));

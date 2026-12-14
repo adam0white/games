@@ -20,8 +20,10 @@ export function caller(
       hand.queue.push({ lane, long, end: frame + lag + 5 });
     }
     for (const c of g.preview) {
-      const long = c.force || (!c.guided && firm(c, g));
-      const shift = c.guided
+      // At a guided stop the clock cannot reach a later firm-stroke cue.
+      const guided = c.guided || (sim.waiting && g.next === c);
+      const long = c.force || (!guided && firm(c, g));
+      const shift = guided
         ? 0
         : offset(c, g) - approach + Math.round(noise * Math.sin(1.37 * c.index + 3 * c.lane));
       enqueue(4 * c.index + c.lane, c.lane, long, c.at + (long ? pull : 0) + shift);

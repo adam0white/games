@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {nextRow} from '../../take.js';
 import { validate, retime, quality, sameRecording } from '../../take.js';
 import { helpers, validHelpers, clamp, round } from './helpers.js';
@@ -201,11 +202,10 @@ function run(config, copy = false) {
   }
   begin();
 
-  function finish(failed = false) {
-    g.failed = failed;
+  function finish() {
     g.phase = 'end';
     g.wait = g.bank = false;
-    if (failed) g.work = stake = 0;
+
   }
 
   function meter() {
@@ -237,10 +237,7 @@ function run(config, copy = false) {
     if (l.gap < 0) {
       a.overlap++;
       say('muddle');
-      if (prod && a.overlap >= 5) {
-        sound('miss');
-        return finish(true);
-      }
+      if (prod && a.overlap === 5) sound('miss');
     }
     if (!g.aligned) {
       a.fine = false;
@@ -285,7 +282,7 @@ function run(config, copy = false) {
       g.crossings += r.crossings;
       if (prod) {
         stake = g.work = round(stake + r.work);
-        g.bank = (g.i + 1) % 3 === 0;
+
       }
     } else g.streak = 0;
     if (a.arrived !== null) events.push({ name: 'arrive', anchor: 'open' + g.i, dt: r.arrival });
@@ -304,7 +301,11 @@ function run(config, copy = false) {
                 : 'sharp'
     );
     sound(!r.hit ? 'miss' : r.crossings ? 'echo' : 'note');
-    if (prod && !r.hit) finish(true);
+    if (prod) {
+      section(g, r.hit, r.parts, r.overlap ? 'overlap' : 'miss');
+      g.work = stake;
+      g.bank = (g.i + 1) % 3 === 0;
+    }
     // The rest is already the approach to the next shot. Keep counting
     // sudden moves and reversals even before the next ring starts.
     a = exposure();
@@ -346,7 +347,7 @@ function run(config, copy = false) {
       banked = true;
       return finish();
     }
-    if (!input.down && (g.phase === 'ready' || g.bank || learn)) return;
+    if (!input.down && (g.phase === 'ready' || learn)) return;
     if(input.down){
       finger.x=value(input.x,g.hand.x,.08,.92);
       finger.y=value(input.y,g.hand.y,.565,.893);
@@ -357,7 +358,7 @@ function run(config, copy = false) {
     // Stop the first example of each move. Preview the actual projection
     // while waiting, without adding samples or points to the recording.
     const lessonMark = learn && (p.open===t+1 || p.beat===t+1 || p.shut===t+1);
-    if (lessonMark || (!learn && !t && (!g.i || p.kind !== pictures[g.i - 1].kind))) {
+    if (lessonMark || (!prod && !learn && !t && (!g.i || p.kind !== pictures[g.i - 1].kind))) {
       if (!input.down || (lessonMark && dist(hand, g.lead) > 0.065)) {
         g.wait = true;
         g.hand = hand;
@@ -392,7 +393,7 @@ function run(config, copy = false) {
         : trick
           ? band > 0
           : prod
-            ? stake > 0
+            ? stake > 0 && g.hits >= .6 * n
             : g.hits >= 0.7 * n &&
               q >= 0.55 &&
               ['moon', 'bird', 'bite'].every(
@@ -430,10 +431,11 @@ function run(config, copy = false) {
       take,
       hits: g.hits,
       attempts,
+      ...showScore(g, meta.parts),
       work: g.work,
-      banked: done() ? stake : 0,
+      banked: done() && g.hits >= .6 * n ? stake : 0,
       seconds: g.tickCount / 60,
-      creditedSeconds: prod && passed ? g.tickCount / 60 : 0,
+      creditedSeconds: prod && done() ? Math.max(0, g.tickCount - rows.reduce((sum,r,i) => sum + (r.hit ? 0 : pictures[i].span),0)) / 60 : 0,
       streak: best,
       crossings: g.crossings,
       band,

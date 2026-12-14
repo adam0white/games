@@ -97,10 +97,11 @@ assert.deepEqual(W.shortCoins,W.coins);
 for(const key of keys)if(W.tradeKeys[key])assert.equal(W.tradeKeys[key],canonical[key]);
 assert.deepEqual(coinFor('Light · 5 echoes · next telling pays +50%'),[0,8,11]);
 assert.deepEqual([.01,.2,.5,1,9.94,10,12.3,12.5,1943,52000,1420000].map(W.rateLabel),
-  ['1 every 100 s','0.2 a second','0.5 a second','1.0 a second','9.9 a second','10 a second',
-    '12 a second','13 a second','1,943 a second','52K a second','1,420K a second']);
-assert.deepEqual(W.ratePair(.40005,.44406),['1 every 2.5 s','1 every 2.3 s']);
-assert.deepEqual([1,6.84,11.62].map(W.echoRate),['1.0 echo a second','6.8 echoes a second','12 echoes a second']);
+  ['0.01 a second','0.2 a second','0.5 a second','1 a second','9.94 a second','10 a second',
+    '12.3 a second','12.5 a second','1.94K a second','52K a second','1.42M a second']);
+assert.deepEqual(W.ratePair(.40005,.44406),['0.4 a second','0.444 a second']);
+assert.deepEqual(W.ratePair(17.3,17.26),['17.3 a second']);
+assert.deepEqual([1,6.84,11.62].map(W.echoRate),['1 echo a second','6.84 echoes a second','11.6 echoes a second']);
 assert.deepEqual(gradeSteps,[1,10,20,30,40,50,60,70,80,90]);
 const base={...create(12),kitchen:true};
 const pay=[6,12,40,44,78,97].map((score,i)=>{

@@ -50,6 +50,8 @@ function fixture(house) {
   step(s, 65);
   act(s, { type: 'reveal', job: 1 });
   Object.assign(run, { company: s, roles: {}, copied: [1], assignments: [], unlocked: ['knock','copy','counter'] });
+  // The embedded scene predates resumable shows, even with a fresh economy.
+  if (!house) s.version='0.36.1';
   if (house) { step(s,86400);assert.ok(act(s,{type:'encore'}));run.played = 2; run.unlocked.push('bird','thread'); run.screen = 'house'; raw.scene = null; }
   raw.at = Date.now();
   return JSON.stringify(raw);

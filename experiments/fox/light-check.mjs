@@ -185,12 +185,13 @@ for (const [w, h] of [
     c = canvas.getContext('2d');
   const s = create(),
     scene = { job: 1, heard: {}, thumb: roster.get(1).thumb };
-  const draw = () =>
+  const frame={set,w,h,c,hud:1};
+  const draw = (time=1) =>
     paintHouse(
-      { set, w, h, c, hud: 1 },
+      frame,
       s,
       replay.view(),
-      1,
+      time,
       { motion: 'full', look: 'c' },
       '',
       0,
@@ -205,7 +206,13 @@ for (const [w, h] of [
   assert.equal(layer('take').material.map.isCanvasTexture, true);
   s.gear = { wicks: 4, seats: 5, cloth: 5 };
   draw();
-  assert.ok(layer('linen').scale.x > width && layer('beam').scale.x > radius);
+  assert.equal(layer('linen').scale.x,width);
+  const size=set.layers.size;
+  draw(1.2);
+  const half=layer('linen').scale.x;
+  draw(1.41);
+  assert.equal(set.layers.size,size);
+  assert.ok(layer('linen').scale.x > half && half>width && layer('beam').scale.x > radius);
   assert.ok(layer('row3-4').visible && !layer('row0-1').visible);
   assert.ok(layer('bench0').position.z > layer('bench3').position.z);
   console.log('PASS house screen, cone, four full benches, draws', counter(set));
@@ -437,22 +444,14 @@ for (const job of roster.values()) {
 
 {
   const defaults = await page(320, 568);
-  const choices = defaults.get('choices').children[0].children.slice(2);
-  assert.deepEqual(
-    choices.map((b) => b.textContent),
-    [W.c, W.a, W.b]
-  );
-  assert.equal(choices[0].className, 'on');
+  assert.ok(!defaults.get('choices').children.some(el=>el.dataset.setting==='look'));
   assert.equal(defaults.get('stage').children[0].dataset.look, 'a');
   assert.ok(!defaults.get('fallback').hidden);
   assert.equal(defaults.store.has('fox:set:look'), false);
-  assert.equal(defaults.get('version').textContent, W.build('0.34.0'));
-  choices[1].fire('click');
-  assert.equal(defaults.store.get('fox:set:look'), 'a');
-  assert.ok(defaults.get('fallback').hidden);
-  defaults.get('choices').children[0].children[4].fire('click');
-  assert.equal(defaults.store.get('fox:set:look'), 'b');
-  assert.ok(!defaults.get('fallback').hidden);
+  assert.equal(defaults.get('version').textContent, W.build('0.37.1'));
+  const hook=await page(320,568,null,'?look=a');
+  assert.equal(hook.get('stage').children[0].dataset.look,'a');
+  assert.ok(hook.get('fallback').hidden && !hook.store.has('fox:set:look'));
   const job = roster.get(1);
   try {
     const original = { ...job, mountC: undefined };
@@ -466,7 +465,7 @@ for (const job of roster.values()) {
     });
     const guest = await page(414, 725, null, '?look=c');
     assert.deepEqual(mountLooks, ['a']);
-    assert.equal(guest.store.get('fox:set:look'), 'c');
+    assert.equal(guest.store.has('fox:set:look'), false);
     for (const fault of ['event', 'lost', 'shader', 'throw']) {
       const engine = spy();
       roster.set(1, {
@@ -496,7 +495,7 @@ for (const job of roster.values()) {
       assert.equal(p.get('stage').children[0].dataset.look, 'a');
       assert.notEqual(p.get('stage').children[0], canvas);
       assert.equal(engine.disposed, 1);
-      assert.equal(p.store.get('fox:set:look'), 'c');
+      assert.equal(p.store.has('fox:set:look'), false);
     }
   } finally {
     roster.set(1, job);

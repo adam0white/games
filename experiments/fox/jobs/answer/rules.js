@@ -1,3 +1,4 @@
+import { section, showScore } from '../../sets.js';
 import {sample3} from '../../take.js';
 import { scoredSet, timingError } from '../timing.js';
 import { quality, retime, validate, sameRecording } from '../../take.js';
@@ -8,6 +9,7 @@ import {
   collision,
   cue,
   front,
+  guide,
   half,
   music,
   round,
@@ -104,7 +106,7 @@ function run(options, copy = false) {
     air,
     echoes,
     copy,
-    phase: learn ? 'learn' : 'play',
+    phase: learn ? 'learn' : prod && !copy ? 'ready' : 'play',
     bank: false,
     practice: 0,
     t: 0,
@@ -145,22 +147,17 @@ function run(options, copy = false) {
   };
   function qualifies(p) {
     if (learn) return g.i === g.count && quality(p)>0;
-    if (prod) return !g.lost && g.i > 0 && g.i % 8 === 0 && g.hits === g.i && quality(p) >= 0.55;
+    if (prod) return g.i > 0 && g.hits >= g.i * .6 && quality(p) >= .55;
     if (trick) return g.hits === g.count && quality(p) >= 0.7;
     return (
       g.hits >= Math.ceil(g.count * 20/32) && new Set(history.filter((v) => v.hit).map((v) => v.id)).size === 8 && quality(p) >= 0.6
     );
   }
-  function finish(loss = '') {
+  function finish() {
     g.phase = 'end';
     g.bank = false;
     g.hand = null;
-    g.lost = loss;
-    if (prod && !loss && !qualifies(parts())) g.lost = 'scattered';
-    if (g.lost) {
-      g.work = g.recruited = 0;
-      signal('miss');
-    } else if (qualifies(parts())) {
+    if (qualifies(parts())) {
       g.crack = mode === 'take';
       signal('answer');
     }
@@ -272,10 +269,14 @@ function run(options, copy = false) {
     const f = g.f,
       error = s?.error ?? null;
     const aim = s && Math.abs(s.x - f.x) > half + 1e-8;
-    const hit = !!s && !aim && Math.abs(error) <= f.width;
+    const onBeat = !!s && !aim && Math.abs(error) <= f.width;
+    const speed = s?.speed ?? 0, big = prod && speed >= bigSpeed;
+    const sections = onBeat && front(f, g.t, big, score, prod);
+    // Only the incoming wave is lost. The previous crowd still answers.
+    const clash = prod && onBeat && g.waves.some(w => collision(w.sections, sections));
+    const hit = onBeat && !clash;
     const accuracy = hit ? round(clamp((f.limit - timingError(error, set)) / (f.limit - f.centre))) : 0;
-    const speed = s?.speed ?? 0,
-      big = prod && speed >= bigSpeed;
+    if (prod) section(g, hit, {landed: 1, timing: accuracy}, clash ? 'clash' : 'miss');
     const call = { ...f, error, speed, hit, accuracy, tick: g.t, big };
     history.push(call);
     g.i++;
@@ -291,21 +292,7 @@ function run(options, copy = false) {
       g.songHits++;
       g.misses = 0;
       signal('sweep');
-      const sections = front(f, g.t, big, score, prod);
-      const clash =
-        prod &&
-        g.waves
-          .map((wave) => collision(wave.sections, sections))
-          .filter(Boolean)
-          .sort((a, b) => a.tick - b.tick)[0];
       g.waves = [...g.waves, { id: f.id, at: g.t + f.delay, accuracy, sections, big }];
-      if (clash) {
-        // Both fronts keep moving until the first shared section
-        // actually answers. The position and sound explain the loss.
-        g.collision = clash;
-        g.phase = 'reply';
-        return;
-      }
     } else {
       signal('miss');
       g.misses++;
@@ -313,7 +300,7 @@ function run(options, copy = false) {
         g.hand.sent = true;
         g.hand.expired = f;
       }
-      if (prod) return finish('miss');
+      if (prod) g.streak = 0;
     }
     if (g.i === g.count || (prod && g.i % 8 === 0)) {
       g.phase = 'reply';
@@ -386,13 +373,8 @@ function run(options, copy = false) {
     g.t++;
     answers();
     if (g.phase === 'reply') {
-      if (g.collision && g.t >= g.collision.tick) {
-        g.clash = g.collision.id;
-        return finish('clash');
-      }
       if (g.t >= g.f.at && !g.waves.length) {
         if (g.i === g.count) finish();
-        else if (quality(parts()) < 0.55) finish('scattered');
         else {
           g.phase = 'bank';
           g.bank = true;
@@ -422,13 +404,19 @@ function run(options, copy = false) {
       rehearsal.down=down;rehearsal.point=point;
       return practice(rehearsal);
     }
+    if (g.phase === 'ready') {
+      if (!down || Math.abs(p.x - g.f.x) > .11 || Math.abs(p.y - g.f.y + g.f.depth) > .14) return;
+      g.phase = 'play';
+      locked = true;
+      return;
+    }
     if (g.bank) {
       if (p.key === 'bank') {
         banked = true;
         return finish();
       }
       if (!down) locked = false;
-      if (locked || (!down && p.key !== 'continue')) return;
+
       // The choice is outside the recording, as is time spent deciding.
       drive(sample3(moves,0,0,0));
       locked = down;
@@ -497,6 +485,7 @@ function run(options, copy = false) {
       seconds,
       hits: g.hits,
       attempts: g.i,
+      ...showScore(g, meta.parts),
       meanMs: learn
         ? 0
         : Math.round(
@@ -509,8 +498,8 @@ function run(options, copy = false) {
           ),
       work: g.work,
       streak: g.streak,
-      banked: !copy && prod && passed ? g.work : 0,
-      creditedSeconds: !copy && prod && passed ? seconds : 0,
+      banked: !copy && prod && done() && new Set(history.filter(c => c.hit).map(c => c.x)).size > 1 ? g.work : 0,
+      creditedSeconds: !copy && prod && done() ? seconds * (g.hits / g.i) : 0,
       tip,
       reminders: g.reminders,
       band: trick && passed ? (quality(values) >= 0.96 ? 3 : quality(values) >= 0.85 ? 2 : 1) : 0,
@@ -548,6 +537,7 @@ function run(options, copy = false) {
     )
       bad();
     if (!learn && (c.tickCount > c.moves.length + 300 || c.practice > 150)) bad();
+    if (prod && c.moves.length) g.phase = 'play';
     if (learn) {
       for (let i = 0; i < c.lesson; i++) history.push({ accuracy: 1 });
       g.i = g.hits = g.songHits = c.lesson;
@@ -572,7 +562,7 @@ function run(options, copy = false) {
     pause();
   }
   return {
-    api: { step, view: () => g, result, done, pause, checkpoint },
+    api: { step, aim: () => guide(g), view: () => g, result, done, pause, checkpoint },
     drive,
     history,
     restore,

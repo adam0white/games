@@ -3,43 +3,8 @@ import {symbol,keys} from './icons.js';
 // takes space from the floor. It never sits over the projection.
 import { words as W } from './text.js';
 import { compact } from './progress.js';
-import { jobs } from './econ.js';
 import { credited } from './take.js';
 import { cut, oval, line, star } from './cast/index.js';
-
-export const destinations = ['encore','tour','school','open'];
-const unlocks = ['forecast','tourChoice','class','open'];
-export function bill(v, run, installed, hard=false, worth=()=>true) {
-  const has = k => run.unlocked.includes(k);
-  const front = run.job, ready = Math.min(installed,v.completed+1,v.job);
-  const next = ready>v.completed && has(jobs[ready-1].id) && v.jobs[ready-1].playable;
-  const pupils = has('pupils') && run.assignments.filter(Boolean).length<v.apprentices;
-  // A new role outranks repeat income. Within a layer favour a reward
-  // at its best return per minute. Never light a repeat that opens nothing
-  // and pays less per minute than the next step.
-  const ranked = destinations.map((id,i)=>{
-    const f = i===3 ? v.jobs[front-1].rehearsal.forecast : v.forecasts[id];
-    if (!has(unlocks[i]) || !f.canReset || f.invited===false) return null;
-    const first = i===3 ? !has('opening') : !v[id+'s'];
-    const advances = first || i===2 || i===1 && !v.bookings || !i && !v.applause;
-    if (!advances && f.peak.gain>f.now.gain) return null;
-    if(!worth(id))return null;
-    const value = (advances ? 100 : 0) + (first ? 20 : 0) + [1,2,4,3][i];
-    return {id,value,gain:f.now.gain};
-  }).filter(Boolean).sort((a,b)=>b.value-a.value);
-  const place = ranked[0];
-  const progress = !v.encores ? 'encore' : !v.tours ? 'tour' : !v.schools ? 'school' : '';
-  const play = front===1 ? hard ? W.hardShow : W.perform : W.playJob(W.stageNames[front-1]);
-  const target = next ? jobs[ready-1].id : pupils ? 'pupils' :
-    place && (place.id===progress || place.id==='open' && !has('opening') ||
-      v.schools && place.id==='school') ? place.id : 'perform';
-  const label = next ? W.newPart : pupils ? W.seatPupils : W.goalReady[target] ?? play;
-  return {target,label,place,
-    balance:W.houseBalance(short(v.echoes)),
-    prices:Object.fromEntries(['wicks','cloth','seats'].filter(k=>has(k==='wicks'?'wick':k))
-      .map(k=>[k,short(Math.ceil(v.shop[k].price))])),
-    front,count:Math.max(front,Math.min(ready,v.completed+Number(next)))};
-}
 
 export function short(n) {
   return compact(n);
