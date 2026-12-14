@@ -24,7 +24,7 @@ for(const [name,{part,save,ticket}] of Object.entries(cases)){
   else if(ticket){
     p.click(ticket);through(p);
     assert.equal(p.get(ticket).dataset.ready,'yes',name);
-    assert.ok(!p.get('ticket').hidden && !p.get(ticket==='tour'?'loft':'reset').disabled,name);
+    assert.ok(!p.get('ladder').hidden && !p.get(({tour:'loft',encore:'reset',school:'classReset'})[ticket]).disabled,name);
     p.press('close');
   }else{
     p.press('curtain');through(p);

@@ -181,7 +181,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.38.0');
+    assert.equal(bulk.version, '0.39.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -321,6 +321,7 @@ test('Orders can follow a gain, peak or decline. A school order cannot acknowled
   }
   const s = school();
   for (const job of [1, 2]) doIt(s, { trick: job, band: 3 });
+  s.stars=view(s).licenses.encore+view(s).licenses.tour;
   for (const item of ['encore', 'tour']) doIt(s, { type: 'license', item });
   for (const target of ['encore', 'tour', 'school', 'open']) {
     doIt(s, { type: 'order', target, job: 1, when: 'gain', value: 1 });
@@ -669,6 +670,7 @@ await import('./skill-check.mjs');
 await import('./touch-check.mjs');
 await import('./fixes-check.mjs');
 await import('./owner35-check.mjs');
+await import('./owner39-check.mjs');
 await import('./response-check.mjs');
 await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');

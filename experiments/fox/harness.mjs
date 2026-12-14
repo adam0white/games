@@ -177,7 +177,12 @@ export function environment() {
     document: Object.assign(new Element(), {
       head: new Element(),
       body: new Element(),
-      createElement: () => new Element(),
+      createElement: () => {
+        const el=new Element();
+        let name;
+        Object.defineProperty(el,'id',{get:()=>name,set:id=>{name=id;ids.set(id,el);}});
+        return el;
+      },
       querySelector: () => null,
       getElementById: get,
     }),
@@ -290,7 +295,9 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     }
     assert.equal(get('house').dataset.page,name);
   }
+  let rung='encore';
   function hold(id,n=37) {
+    if(id==='reset' && rung==='school')id='classReset';
     const button=get(id);
     assert.ok(!button.disabled && !button.hidden,id);
     event('down',width/2,button);
@@ -302,14 +309,14 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     skipScene();
     if(get('returnChart').open && id!=='closeChart')press('closeChart');
     if(id==='begin' && get('title').hidden)return;
-    if(['reset','loft','square'].includes(id))return hold(id);
+    if(['reset','classReset','loft','square','restart'].includes(id))return hold(id);
     if(!get('house').hidden && get('paper').hidden){
       const n=parts.indexOf(id)+1;
       if(n){
         goPage(n===1?'stage':'parts');
         if(n>1){
           press('partTitle');
-          const choice=get('rigs').children[n-2];
+          const choice=get('rigs').children[n-2].children[0];
           assert.ok(!choice.disabled,id);
           choice.click();idle();
           if(get('climb').dataset.to==='lesson')press('climb');
@@ -319,14 +326,14 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       }
       if(['encore','tour','school'].includes(id)){
         if(!get('drawer').open)press('curtain');
-        if(get('reset').dataset.target!==id)press(id);
-        assert.equal(get('reset').dataset.target,id);
+        rung=id;
+        assert.equal(get(id==='school'?'classReset':id==='tour'?'loft':'reset').dataset.target,id);
         return;
       }
       if(id==='trick'||id==='propBuyer'){
         if(!get('drawer').open)press('stars');
         const row=id==='trick'?get('tricks').children[state().run.job-1]:get('wares').children[0];
-        const b=row.children[1];assert.ok(!b.disabled && b.tag==='button',id);
+        const b=row.children.at(-1);assert.ok(!b.disabled && b.tag==='button',id);
         b.click();idle();skipScene();
         if(id==='propBuyer')press('close');
         return;
@@ -351,7 +358,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   if(!cold)idle();
   next(clock);skipScene();
   observer?.(get,labels,store.get(key),host.run,snapshot);
-  return { warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
+  return { target:()=>rung, warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the

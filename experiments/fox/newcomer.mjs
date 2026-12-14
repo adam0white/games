@@ -172,11 +172,11 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
   function manage() {
     const { run } = state(),
       c = run.company;
-    if (visible('ticket')) {
-      const target=get('reset').dataset.target;
+    if (get('drawer').open && !get('ladder').hidden) {
+      const target=p.target();
       if(profile===critic && target==='encore' && Number(get('rates').dataset.recovery)>=90)return tap('close');
-      if(visible('loft'))tap('loft');
-      else if(!get('reset').disabled)tap('reset');
+      if(target==='tour')tap('loft');
+      else if(!get(target==='school'?'classReset':'reset').disabled)tap('reset');
       else return tap('close');
       times[target]??=t;
       return;
@@ -283,7 +283,7 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (mode === 'production') {
       if(run.change.bill){
         const line=W.liveSum(run.receipt.bill);
-        assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes)));
+        assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes))+(run.change.stars?W.frame.dot+W.stars(run.change.stars):''));
         const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)?(?: \+ (\d+) for score)? = (\d+) echoes$/);
         assert.ok(fields && !get('payout').hidden,line);
         const [,each,count,play,gear,levels,streak,hard,band,total]=fields.map(x=>Number(x??0));
@@ -589,7 +589,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.38.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.39.0 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

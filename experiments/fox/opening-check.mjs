@@ -99,8 +99,8 @@ async function freshOpening(){
     const b=get(id);
     assert.ok(!b.hidden);
     assert.equal(b.textContent,mode==='Practice'?W.frame.practice:W.frame.show);
-    assert.equal(b.getAttribute('aria-label'),b.textContent+' · '+b.dataset.detail);
-    assert.ok(b.dataset.detail);
+    assert.equal(b.getAttribute('aria-label'),[b.textContent,b.dataset.detail].filter(Boolean).join(' · '));
+    if(mode==='Show')assert.ok(b.dataset.detail);
   }
   console.log('PASS fresh 414×725 title, retries, pace choice, Nell and both priced modes');
 }
@@ -139,7 +139,7 @@ async function play(profile,expected,totals,words){
     if(n===1)resume=new Map(p.leave());
     const score=parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
-    assert.equal(get('payout').textContent,n===1?W.guided:W.paid(W.exact(totals[i])));
+    assert.equal(get('payout').textContent,n===1?W.guided:W.paid(W.exact(totals[i]))+(change.stars?W.frame.dot+W.stars(change.stars):''));
     assert.equal(get('plot').hidden,false);
     assert.equal(get('advice').hidden,n===1);
     assert.equal(get('high').hidden,false);
@@ -157,7 +157,7 @@ async function play(profile,expected,totals,words){
     assert.equal(get('verse').textContent,W.afterPlay[0][i%3]);
     if(n===1){
       assert.ok(get('library').hidden);
-      assert.ok(get('wallet').children[1].hidden);
+      assert.equal(get('wallet').children[1].children[0].textContent,'');
       assert.equal(get('wallet').children[1].dataset.blank,'yes');
     }
     if(n<6){p.click(n<6?'go':'retry');through(p);}

@@ -1,3 +1,161 @@
+# The Fox Ate the Moon · 0.39.0
+
+## A second reason to play a part
+
+GPT-6 built this pass. Two read-only reviews examined the frame profile and the pacing model. The coordinator owns browser checks, git, the catalogue and release. Sources in the project workspace are the nine-part PLAN, the final section of the 2026-12-14 play report and the 35-capture UI review of 0.37.1. The starting page was 0.38.0. The owner judges the play. No person has played this pass here.
+
+### Screen decisions
+
+- The same constructors make rows, headings, meters, comparisons, sheets and notices throughout. The four type sizes are 12, 14, 17 and 24 px. Spaces use 4, 8, 12, 16 and 24 px. Buttons start at 44 px. A phone gets the same actions as a mouse. The top has three fixed columns over two rows. Echoes, rate and listeners sit above applause, bookings and stars. Undiscovered numbers are hidden. Secondary counts live by the actions that use them.
+- Stage uses the picture for the space the formula occupied. SHOW keeps one estimate with the score. Fixed prop widths reserve a place for the unit and leave Buy all at right. Parts acts on the selected part. It reuses NEXT, Practice and SHOW. Before learning it has one lesson action. An empty list of saved tellings takes no space. Practice explains itself on first use.
+- Use one notice at a time. Move first-use explanations about copying, Bow, holding a control and Auto to the notice and Book. Preserve current values, locks, consequences and the requested live School example. The Book keeps the rules. Settings uses the common sheet with one recording control, the existing kit preferences and the protected erase action. Keep the established motion, sound and look defaults.
+- Curtain fills the space between the bars. Show three equal sections together. A locked section has one line. Use its number before the name has been taught. Show one gain and a single now → after → rebuilt rate comparison when numbers unlock. Keep the existing disclosure sequence, first recommendations after practice and times after two Tours. Keep both venue actions. The preview follows the selected venue, defaulting to Loft. Keep hold confirmation.
+- Removed the clickable single-rung accordion, selected-ticket styles, separate rate boxes and redundant cost and warning lines. Removed the 74dvh sheet variants, separate preferences panel, per-page row and term cards, hand-coded score fills and headers, permanent income formula and explanatory band, duplicate recording controls, duplicate Opening price, empty Kept card and the separate Book hand control. No extra font, asset, dependency, storage key or network service.
+- School uses all idle helpers for All. None releases every helper on that row. Both use existing placement rules. Holding either step starts repeating after 380 ms at 105 ms intervals. Cancel stops the repeat. Cleared props keep removal available. Changing tab visibility cancels the hold. A live example explains the prop bonus and the copy percentage. Once recommendations unlock, compare legal single changes at the current rate and mark the best gain.
+- Opening night binds the part number to its action. Recompute the entire list in the same input event, without closing the picker or waiting for the next animation frame. Preserve focus when updating numbers. The regression takes three different Openings in one frame and checks all remaining rows after each.
+
+### Earning and spending decisions
+
+- Pay one star for a part's first completed, scored, paid show. A first show before Bow counts. The wallet reveals it with Stars. A debut never also earns an encore. Each Tour renews one chance per previously performed part. Chances do not accumulate. The first qualifying show pays. A miss leaves the offer open. A tie counts. Compare against the prior personal best, then update it. Use the requested “Beat” prompt below 100 and “Match 100” at the cap. Keep existing trick medals, signature rewards and first Bow.
+- Every five records from player-triggered Opening nights pay one star across all parts. Count the increase in records, including jumps across multiple groups of five. Automatic orders, simulations, absence and failed shows cannot mint these stars. Keep the remainder. Old saves seed the best from the recorded show and receive no retroactive payouts. Keep fox:run:v1 and file format 2. Validate the optional fields on restore.
+- Show the Stars dot for a possible medal improvement, debut, encore, enough immediately available records or an affordable unlocked purchase. With neither income nor a purchase show the Tour condition and missing record count first. Update offers even if a Tour happens with the sheet open.
+- Auto buys affordable levels every second for 60 simulation seconds after Bow, Tour, School or Opening night. Another reset extends the period without delaying the next tick. Restart the owned timer on expiry. Keep the pause and away limits. Manual Buy all is unchanged. Use the existing prop priority and reprice after each purchase.
+- Target the first purchase of each distinct product including all three Auto speed steps and one lasting level per prop. These cost 66 stars combined. Later levels cost four times the new level up to level 100. Renewed encores make further levels attainable. The table does not predict buying 300 levels. Auto starts at 8 s. A prior 0.38 speed upgrade keeps its earned interval. Bow costs 6. I set Tour to 12 and School to 24. Splits of 8/28 and 14/22 delayed the two-short-visits player to 73 active minutes on day 8. Both 10/26 and 12/24 gave 63.5 on day 7. I chose the lower School price of those two.
+- Run `node experiments/fox/pace-calc.mjs` after each price change. At score 75, Towns opens at minute 216.5, the last distinct purchase follows at 223.2 and Night opens at 350.5. The model schedules successful play. It makes no prediction of a person's score or visit frequency.
+
+Cumulative stars at part unlock, before spending. One show every two minutes.
+
+| Score | Moon | Bird | Bite | Lamp | Call | Street | Answer | Towns | Night | Last purchase (part / min) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 55 | 0 | 4 | 7 | 9 | 15 | 23 | 35 | 46 | 59 | 9 / 557.8 |
+| 75 | 0 | 4 | 12 | 17 | 27 | 38 | 52 | 65 | 82 | 8 / 223.2 |
+| 92 | 0 | 4 | 18 | 25 | 37 | 51 | 66 | 81 | 101 | 6 / 102.3 |
+
+Purchase minute, including one of each lasting prop. Further levels cost 4 × level.
+
+| Score | Auto 3 | Bow 6 | Tour 12 | 8s→4s 3 | 4s→2s 3 | 2s→1s 3 | School 24 | wicks 4 | cloth 4 | seats 4 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 55 | 17.3 | 32.2 | 87.9 | 114.3 | 124 | 144 | 379.9 | 423.9 | 513.8 | 557.8 |
+| 75 | 15.3 | 24 | 31.9 | 37.6 | 47.6 | 55.2 | 139.3 | 143 | 167 | 223.2 |
+| 92 | 13.3 | 22 | 22 | 22 | 28.6 | 28.6 | 77.1 | 77.1 | 84.8 | 102.3 |
+
+The three ten-minute visits bot starting in the older house now needs 212 active minutes and reaches Towns and Night on days 12 and 38. This is earlier than the 0.38 goals. The prior-budget control in bots.mjs suppresses new rewards and bursts and restores the earlier Tour price. It still checks the old limits separately (243.5 minutes, days 15 and 48). The new run checks the changed outcome independently. The kitchen start and the calculator use different policies.
+
+### Frame evidence
+
+Raw CPU time in milliseconds, from the default Node frame-bench.mjs before the changes and again after both large checks exited. Stage runs 1,200 frames. Other pages run 300 each. The new bench includes the idle callback, with a separate column for the animation callback. Wall times vary with other work on the machine.
+
+| Screen | Before median / p95 / max | After median / p95 / max | Max animation / idle after | Samples over twice median after |
+| --- | --- | --- | --- | --- |
+| Stage | .048 / .166 / .960 | .0497 / .0946 / .7552 | .7550 / .4668 | 47 |
+| Parts | .052 / .160 / .774 | .0527 / .0896 / .5472 | .5472 / .3914 | 4 |
+| School | .002 / .125 / 1.056 | .0024 / .0308 / .4373 | .0545 / .4066 | 28 |
+| Manager | .002 / .098 / .559 | .0019 / .0274 / .4514 | .0440 / .4466 | 24 |
+| Curtain | .002 / .116 / .569 | .0017 / .0346 / .4105 | .0475 / .4069 | 24 |
+| Stars | .002 / .112 / .553 | .0017 / .0280 / .4120 | .4117 / .4076 | 28 |
+| Book | .002 / .111 / .538 | .0016 / .0271 / .4495 | .0370 / .4471 | 23 |
+| Settings | .001 / .002 / .548 | .0015 / .0016 / .4182 | .0093 / .4159 | 3 |
+
+**Raw CPU still exceeds the 2× median goal.** The original 15-tick refresh made 80 full clones in 1,200 frames on each of Stage, School and Curtain. The new 1,200-frame --perf probe observed 1, 1 and 0 respectively. Neither probe saw regular row creation. The new one still recorded 5, 5 and 4 saves. A purchase tick affects estimates and forecasts together. Project only the state a forecast changes. Cache School rows, avoid rebuilding under sheets, skip unchanged text, and batch invisible simulation to the next refresh or second. Flush before input, save or departure. Give the idle writer at least 4 ms when the scheduler supplies a budget. Preserve synchronous departure saves. Save encoding still contributes to the longest idle calls. The new encoder matched a Map reference byte for byte on 13 review saves and ten generated cases.
+
+The separate --cadence run used 1,200 actual Node timer intervals on each screen. Median / worst in ms were Stage 18.22 / 18.86, School 18.08 / 25.97 and Curtain 18.07 / 18.88. None of the 3,600 intervals exceeded twice the screen median. These intervals include time between callbacks. They answer a different question from raw CPU. Neither run measures browser layout, storage latency, compositing or GPU work. The cause of the 125–158 ms phone frames is unresolved.
+
+
+### Changed files
+
+| File | Change |
+| --- | --- |
+| index.html | Common sheet and notice mounts, fixed counters, stage and part actions. |
+| style.css | Component scales, fixed prop strip, responsive rungs and sheet layout. |
+| frame.js | Shared constructors, labels, prices, live Stars offers, assignments and part comparisons. |
+| main.js | Route actions, notices, immediate refresh, hold repeat, redraw caches and save scheduling. |
+| text.js | English labels, first-use guidance and Book rules. |
+| hands.js | Shared scene label drawing. |
+| jobs/moon/marks.js | Reuse the scene label for Moon cues. |
+| sim.js | Version, awards, upgrade prices, burst timing, detached projections and restore. |
+| compact.js | Reuse a number buffer and index four-byte sequences by offset. |
+| profile.js | Separate CPU samples from simulated game time. |
+| pace-calc.mjs | Stars by unlock, costs, balances and purchase minutes. |
+| bots.mjs | Compare old and current budget walks and retain negative hand checks. |
+| frame-bench.mjs | Split animation and idle work, count clones, nodes and saves, optionally sample actual timer intervals. |
+| owner39-check.mjs | Regression cases for awards, buttons, bursts, rows, focus and component ownership. |
+| check.mjs | Include this pass in the full check. |
+| harness.mjs | Exercise the shared controls and frame timing in Node. |
+| labels.json | Current English label inventory. |
+| shots.mjs | Browser checks for alignment, target sizes and simultaneous Curtain sections. |
+| schedule.mjs | Follow the current progression controls in the visit model. |
+| guided-hand.mjs | Follow the revised lesson and part actions. |
+| layout-check.mjs | Check the common layout and phone constraints. |
+| opening-check.mjs | Follow the revised Opening quote. |
+| legibility-check.mjs | Check current colors and sheet controls. |
+| career-check.mjs | Follow the current career controls. |
+| owner-check.mjs | Preserve the earlier play checks against the new presentation. |
+| comfort-check.mjs | Exercise the common controls. |
+| host-check.mjs | Check the current page shell. |
+| newcomer.mjs | Follow current first-play actions. |
+| verdict-check.mjs | Check the revised visible choices. |
+| owner35-check.mjs | Check earlier School and Opening behavior. |
+| fixes-check.mjs | Exercise the updated ladder and shop. |
+| teaching-check.mjs | Check the new lesson presentation. |
+| response-check.mjs | Update the visible response checks. |
+| sheets-check.mjs | Check the common sheets for duplication. |
+| navigation-check.mjs | Navigate the revised page hierarchy. |
+| version-check.mjs | Exercise old saves at this release. |
+| owner38-check.mjs | Carry the disclosure and alignment checks forward. |
+| page-bot.mjs | Use current actions for the page walk. |
+| performance-check.mjs | Exercise the current rendering path. |
+| pointer-check.mjs | Follow the revised pointer targets. |
+| disclosure.mjs | Track when the simultaneous rungs become named. |
+| thread-check.mjs | Follow the revised handoff between screens. |
+| cold-check.mjs | Follow the new cold-start controls. |
+| light-check.mjs | Check the current stage structure. |
+| NOTES.md | Record choices, results and the coordinator procedure. |
+
+### Acceptance and limits
+
+Node passed both check.mjs and bots.mjs, two 120-minute disclosure walks per suite, the lesson matrix, all nine job checks and bots, the Bite demo, pace-calc and the ten standalone checks listed below. The final calculator output matched its earlier output byte for byte. The owner regression rejects a hand-built row, checks all remaining Opening prices before any frame can run and checks that automatic records cannot pay stars. A separate encode, restore and resume at 0.675 s of a burst kept the next purchase time, four of five records and the single encore reward across two reloads. The header file matches the archived Intern header. All top-level JS and MJS files and the changed Moon marks pass node --check.
+
+| Hand | Jobs × modes | Won | Result |
+| --- | --- | --- | --- |
+| Careful | 9 × 5 | 45 | PASS |
+| Still | 9 × 5 | 0 | PASS |
+| Repeat one gesture | 9 × 5 | 0 | PASS |
+| Press primary | 9 × 5 | 0 | PASS |
+
+After the full runs I combined the School hold and order cancellation in one visibility listener. In profiling mode the Node harness had warned at 11 listeners. Ten Stage ↔ School cycles now keep the count at ten, and hiding the page stops an active hold. I reran owner39, performance, comfort, frame, legibility, thread, sheets, sound, pointer, the load check (node --experimental-vm-modules load-check.mjs) and the instrumented frame bench after that edit. All passed without the listener warning. The first frame loads 59 local requests totalling 348,032 bytes gzip.
+
+The five modes are lesson, take, production, trick and complete show. The Node page tests use DOM and audio doubles. All visual fit, real pointer behavior, motion, sound, recording delivery and device performance remain unverified. No browser, phone suite, live site or repository-wide check ran in the builder sandbox.
+
+### Coordinator commands for 0.39.0
+
+From the games workspace root with the pinned Node and pnpm. The coordinator handles the repository checks. Repeat the phone check on the baseline and updated checkout.
+
+```sh
+node experiments/fox/pace-calc.mjs
+node experiments/fox/frame-bench.mjs --perf
+node experiments/fox/frame-bench.mjs --cadence
+node experiments/fox/check.mjs
+for f in audit legibility opening pointer polish revision round sheets thread unlock; do node "experiments/fox/$f-check.mjs" || exit 1; done
+node experiments/fox/bots.mjs
+node experiments/fox/lesson-bots.mjs --matrix
+for f in experiments/fox/jobs/*/check.mjs experiments/fox/jobs/*/bots.mjs experiments/fox/jobs/bite/demo-check.mjs; do node "$f" || exit 1; done
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In a second terminal from the same root, choose fresh output directories.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-pointers --pointers
+FOX_BROWSER=firefox node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-firefox --pointers
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-layout
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox390-perf --perf
+```
+
+Stop the local server and remove the generated captures after review. Check all three rungs and both bars at 414×774, 390×664 and 360×640. Try the single-pointer controls at 320×568 and 390×844. Inspect Stage at 1222×883 and 1280×720. Test real audio after first touch. Capture a phone trace across a save and an Auto tick before attributing long frames to either. The owner decides whether replaying a part after a Tour now feels worthwhile.
+
 # The Fox Ate the Moon · 0.38.0
 
 ## Owner play follow-up · 2026-12-14

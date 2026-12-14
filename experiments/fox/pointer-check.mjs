@@ -44,7 +44,7 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
     p.goPage(i?'parts':'stage');
     if(i){
       p.press('partTitle');
-      p.get('rigs').children[i-1].click();
+      p.get('rigs').children[i-1].children[0].click();
       p.idle();
       through(p);
     }

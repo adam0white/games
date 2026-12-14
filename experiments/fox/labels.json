@@ -1,4 +1,135 @@
 {
+  "0.39.0 home, curtain and stars": {
+    "liveHelper": [
+      "Nell +# a second",
+      "Pip +# a second"
+    ],
+    "span": [
+      "Next Screen · #",
+      "→ #",
+      "Next Seats · #",
+      "Next Light · #",
+      "Next Seats · #K",
+      "→ #K",
+      "· ○○○",
+      "· ●○○"
+    ],
+    "sale": [
+      "Nell copies #% of your skill.",
+      "A Bow clears echoes and props.",
+      "Auto buys props. Tap to pause."
+    ],
+    "drawerNotice": [
+      "Hold for # s. Lift early to cancel."
+    ],
+    "gain": [
+      "+# applause (# → #)"
+    ],
+    "threshold": [
+      "+# at #K echoes"
+    ],
+    "terms": [
+      "Leave echoes, props · keep your tellings"
+    ],
+    "terms@": [
+      "Leave echoes, props · keep parts, helpers, tellings"
+    ],
+    "reset": [
+      "Hold to Bow"
+    ],
+    "dealtour": [
+      "Rung #",
+      "Tour"
+    ],
+    "rulingtour": [
+      "Locked"
+    ],
+    "gaintour": [
+      "# applause",
+      "+# bookings (# → #)"
+    ],
+    "dealschool": [
+      "Rung #",
+      "School"
+    ],
+    "rulingschool": [
+      "Locked"
+    ],
+    "gainschool": [
+      "# booking"
+    ],
+    "closeChart": [
+      "×"
+    ],
+    "closeChart@": [
+      "Close"
+    ],
+    "strong": [
+      "Three knocks bring twelve noses to the glass.",
+      "First Bow · +# stars",
+      "First show +# star",
+      "Moon",
+      "Keep through a Bow",
+      "The last house sends a map. Across the water a hall stands empty."
+    ],
+    "button": [
+      "Bird Pip First show +# star best # · +# a second",
+      "First show +# star",
+      "Buy # stars",
+      "Light # · #",
+      "Screen # · #",
+      "Seats # · #",
+      "Bite Moss First show +# star best # · +# a second"
+    ],
+    "trickTitle": [
+      "Tricks"
+    ],
+    "starTitle": [
+      "Spend stars"
+    ],
+    "small": [
+      "Next level · stars"
+    ],
+    "button@": [
+      "Light kept through a Bow · Levels # → # · # stars",
+      "Screen kept through a Bow · Levels # → # · # stars",
+      "Seats kept through a Bow · Levels # → # · # stars"
+    ],
+    "auto@": [
+      "Auto buys one level every # s",
+      "For # s after a reset, Auto buys all affordable levels each second."
+    ],
+    "playNext@": [
+      "SHOW · about #K · score #"
+    ],
+    "thresholdtour": [
+      "+# at #K echoes"
+    ],
+    "termstour": [
+      "Leave echoes, props, applause · keep your tellings"
+    ],
+    "termstour@": [
+      "Leave echoes, props, applause · keep parts, helpers, tellings"
+    ],
+    "loft": [
+      "Hold · Narrow loft"
+    ],
+    "loft@": [
+      "Hold to Narrow loft · Shorter moves · usual pay"
+    ],
+    "square": [
+      "Hold · Windy square"
+    ],
+    "square@": [
+      "Hold to Windy square · Stronger wind · ×# pay while booked"
+    ],
+    "auto": [
+      "rebuilding"
+    ],
+    "autoLabel": [
+      "rebuilding"
+    ]
+  },
   "0.38.0 opening": {
     "deal": ["Bow", "Tour", "School"],
     "beatStory": [

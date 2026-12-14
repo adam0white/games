@@ -18,13 +18,12 @@ const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const policy=read('_headers').replace(/^#.*\n/gm,'');
 assert.equal(createHash('sha256').update(policy).digest('hex'),'40b118b66bb355f6530de3ab8b78cc526840bcd0e12f9675e13e0c39ace0708d');
 const css=read('style.css');
-assert.match(css,/#picture\{[^}]*min-height:282px/);
-assert.match(css,/@media\(max-height:639px\)\{\s*#picture,[^{]*\{[^}]*min-height:192px/);
-assert.match(css,/#house #props\{grid-template-columns:repeat\(3/);
-assert.match(css,/grid-template-rows:auto auto minmax\(0,1fr\)/);
+assert.match(css,/#picture\{[^}]*flex:1 0 224px/);
+assert.match(css,/#props button\{[^}]*width:72px;height:48px;flex:none/);
+assert.match(css,/grid-template-rows:var\(--ht\) minmax\(0,1fr\)/);
 assert.match(read('shots.mjs'),/closest\('style,script,template/);
 assert.doesNotMatch(read('index.html'),/learnLine|pickBest|onclick=|<script(?![^>]*src=)/);
-assert.ok(read('index.html').includes('</div>\n            <div id="liveHelper">'));
+assert.ok(read('index.html').includes('</div>\n              <div id="liveHelper">'));
 assert.equal(W.afterPlay.length,9);
 const script=[];
 let job=0;
@@ -108,27 +107,26 @@ for(const [id,{save}] of Object.entries(stages)){
   const p=await load(file);
   assert.equal(p.state().run.company.completed,save.run.company.completed,id);
   const slots=p.get('wallet').children;
-  const end=slots.findLastIndex(k=>!k.dataset.blank);
-  assert.ok(slots.every((el,i)=>el.hidden===(i>end)));
+  assert.deepEqual(slots.filter(el=>!el.hidden).map(el=>el.dataset.slot),['echoes','rate','listeners','applause','bookings','stars']);
   assert.match(slots[1].children[1].textContent,/a second/);
   assert.ok(!p.get('library').hidden);
   assert.equal(p.get('liveHelper').textContent.split('\n').length,1);
   p.click('library');
-  const records=p.get('archive').children.filter(el=>el.textContent.includes('+1 star'));
+  const records=p.get('archive').children.filter(el=>el.children[0]?.children[0]?.textContent.endsWith('+1 star'));
   assert.equal(records.length,save.run.company.completed);
   p.click('close');
 }
 const late=stages['night-unlocked'].save;
 {
   const p=await load(compact(late));p.goPage('school');
-  assert.match(p.get('spares').textContent,/spare helpers practise alone · \+[0-9]/);
+  assert.match(p.get('spares').textContent,/spare · \+[0-9]/);
   const c=p.state().run.company;
   assert.ok(spareRate(c)>0);
   for(const row of p.get('pupils').children){
     const [detail,,plus]=row.children;
     const msg=detail.children[1].textContent;
     assert.doesNotMatch(msg,/\+([\d.]+[KMBTQ]?) → \+\1 a second/);
-    if(plus.disabled)assert.ok(msg.length>0);
+    if(plus.disabled)assert.ok(row.hidden||detail.children[0].textContent.length>0);
   }
   const t={...c,places:{wicks:0,cloth:0,seats:0},gear:{wicks:10,cloth:0,seats:0}};
   const placed=rate({...t,places:{...t.places,wicks:1}})-rate(t);
@@ -137,7 +135,7 @@ const late=stages['night-unlocked'].save;
   assert.ok(rate({...t,places:{...t.places,moon:1}})>rate(t));
   const rows=partRows(view(c),9,Array(9).fill(1),2,()=>{});
   assert.equal(rows.length,8);
-  p.goPage('parts');p.press('partTitle');p.get('rigs').children[0].click();p.idle();
+  p.goPage('parts');p.press('partTitle');p.get('rigs').children[0].children[0].click();p.idle();
   assert.ok(p.get('oldTellings').children.some(el=>el.textContent.endsWith('example')));
   assert.equal(p.get('climb').dataset.to,'part');
   p.press('climb');assert.equal(p.get('partTitle').dataset.job,'9');
@@ -145,8 +143,9 @@ const late=stages['night-unlocked'].save;
 {
   const p=await load(compact(stages['after-bow'].save));
   p.click('encore');
-  assert.equal(p.get('ruling').dataset.waiting,'yes');
-  for(const id of ['terms','rates','planOrder'])assert.ok(p.get(id).hidden,id);
+  assert.equal(p.get('ruling').textContent,'Not yet');
+  assert.ok(!p.get('terms').hidden);
+  for(const id of ['rates','planOrder'])assert.ok(p.get(id).hidden,id);
   assert.equal(p.get('rates').children.length,0);
 }
 {

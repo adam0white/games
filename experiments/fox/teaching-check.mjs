@@ -160,20 +160,20 @@ export async function sceneTest(){
   for(const count of [2,3]){
     h.manual.school=count;
     const s=await load();s.click('school');through(s);
-    assert.ok(s.get('planOrder').hidden);
+    assert.ok(s.get('planOrderschool').hidden);
     s.click('close');s.click('stars');
     const offer=s.get('wares').children.find(row=>row.children[1].dataset.action==='license-school');
     assert.equal(!!offer,count===3);
     if(offer)assert.ok(offer.children[1].disabled);
     s.click('close');
     assert.match(s.get('openingName').textContent,/8 sparks/);
-    assert.ok(s.get('openingCost').hidden);
-    assert.ok(Math.abs(parseFloat(s.get('sparks').style['--fill'])-100/3)<.01);
+    assert.ok(!s.get('openingCost'));
+    assert.ok(Math.abs(parseFloat(s.get('openingRow').style['--fill'])-100/3)<.01);
   }
   const library=await load();
   library.click('library');
-  const replay=library.get('archive').children[1].children[1];
-  assert.equal(replay.textContent,W.replayScene);
+  const replay=library.get('archive').children[1];
+  assert.ok(replay.getAttribute('aria-label').startsWith(W.replayScene));
   const before=library.state().run.company;
   replay.click();
   assert.ok(library.get('scene').open);

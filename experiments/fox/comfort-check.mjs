@@ -102,10 +102,10 @@ function playPassage(p, requireQuote) {
     resting = probe.view().bank;
   }
   assert.equal(first, 1200, 'earliest successful bank actually covers the prop at 20 seconds');
-  assert.match(p.get('wicks').style['--progress'], /^[0-9.]+%$/);
-  const start = parseFloat(p.get('wicks').style['--progress']);
+  assert.match(p.get('wicks').style['--fill'], /^[0-9.]+%$/);
+  const start = parseFloat(p.get('wicks').style['--fill']);
   p.frames(62);
-  assert.ok(parseFloat(p.get('wicks').style['--progress']) > start);
+  assert.ok(parseFloat(p.get('wicks').style['--fill']) > start);
   p.click('seats');
   assert.equal(p.get('seats').dataset.ready, '');
   assert.equal(text('seatPrice'),'1.08K');

@@ -132,7 +132,7 @@ try{
       for(const grid of scope.querySelectorAll('[data-grid]')){
         if(!seen(grid))continue;
         const cols=new Map();
-        for(const [i,cell] of [...grid.children].entries()){
+        for(const [i,cell] of [...grid.children].filter(el=>!el.hidden).entries()){
           if(!seen(cell))continue;
           const col=i%3, r=cell.getBoundingClientRect();
           const centre=grid.dataset.grid==='centre';
@@ -158,7 +158,8 @@ try{
         const style=getComputedStyle(el);
         return style.backgroundColor==='rgb(255, 208, 120)'||style.backgroundImage.includes('rgb(251, 217, 138)');
       });
-      if(!play && (gold.length!==1||painted.length!==1||gold[0]!==painted[0]))
+      const ghost=gold.length===1&&gold[0].closest('.sheetHead');
+      if(!play && (gold.length!==1|| (ghost?painted.length!==0:painted.length!==1||gold[0]!==painted[0])))
         flags.push('gold '+gold.map(name)+' rendered '+painted.map(name));
       for(const b of buttons){
         const [x,y,w,h]=box(b);
@@ -178,7 +179,7 @@ try{
         const el=t.parentElement;
         if(!seen(el)||el.closest('style,script,template,#caption,.spoken,[aria-hidden=true] canvas'))continue;
         if(/undefined|NaN|\[object Object\]/.test(t.data))flags.push('missing label '+name(el));
-        if(t.data.trim() && !el.matches('#props button>span') && ![12,14,18,32].includes(parseFloat(getComputedStyle(el).fontSize)))
+        if(t.data.trim() && ![12,14,17,24].includes(parseFloat(getComputedStyle(el).fontSize)))
           flags.push('type scale '+name(el));
         const range=new Range();
         for(const m of t.data.matchAll(/[\p{L}\p{N}]+(?:[’'][\p{L}\p{N}]+)*/gu)){
@@ -220,7 +221,7 @@ try{
       if(play && foxThumbText.size)flags.push('thumb covers '+[...foxThumbText]);
       if(innerWidth===414 && innerHeight===774){
         if(seen($('#choices'))){
-          const rows=[...document.querySelectorAll('#choices .setting')].filter(seen);
+          const rows=[...document.querySelectorAll('#choices [data-setting]')].filter(seen);
           const view=$('#preferences').getBoundingClientRect();
           if(rows.length!==5 || rows.some(row=>{
             const r=row.getBoundingClientRect();
@@ -229,7 +230,7 @@ try{
         }
         // Replace the numeric text only for a synchronous layout pass.
         // Restore it before the game can update or the image is captured.
-        for(const row of scope.querySelectorAll('#wallet>span,#props button,#rates div,#wares .row,#pupils .row,#rules .row,#tricks .row')){
+        for(const row of scope.querySelectorAll('#wallet>span,#props button,[id^=rates],#wares .row,#pupils .row,#rules .row,#tricks .row')){
           if(!seen(row))continue;
           const edits=[],walk=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
           for(let t=walk.nextNode();t;t=walk.nextNode())if(/\d/.test(t.data))edits.push([t,t.data]);
@@ -247,24 +248,25 @@ try{
         return b;
       });
       if(scope.id==='theatre' && $('#stage').dataset.scene==='house'){
-        const last=[...$('#wallet').children].findLastIndex(el=>!el.dataset.blank);
+        for(const slot of $('#wallet').children)if(slot.dataset.blank && seen(slot))flags.push('locked counter');
+        if($('#wallet').scrollWidth>$('#wallet').clientWidth+1)flags.push('wallet overflow');
         const rows=new Set(slots.filter(r=>r[2]).map(r=>r[1])).size;
-        if(rows>3 || rows!==Math.ceil((last+1)/3))flags.push('header row count');
+        if(rows!==2||slots.filter(r=>r[2]).length!==6)flags.push('header row count');
         if(seen($('#landing')) && !seen($('#rigs'))){
-          const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?190:280;
+          const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?144:$('#house').dataset.page==='parts'?192:224;
           if(box(film)[3]<min || box($('#film canvas')??film)[3]<min)flags.push('short picture '+box(film)[3]);
-          if(seen(helper) && (box(helper)[1]<box(film)[1]+box(film)[3] || helper.scrollWidth>helper.clientWidth+1))flags.push('helper line');
+          if(seen(helper) && (box(helper)[1]<box(film)[1] || box(helper)[1]+box(helper)[3]>box(film)[1]+box(film)[3] || helper.scrollWidth>helper.clientWidth+1))flags.push('helper line');
           // Short viewports scroll inside the theatre. Check actual hit
           // targets after scrolling each control fully into view, then restore.
           const middle=$('#middle'), travel=$('#travel').getBoundingClientRect();
           const panel=middle.getBoundingClientRect(), top=middle.scrollTop;
           if(panel.bottom>travel.top+.5)flags.push('panel under navigation');
-          if(innerHeight===568 && innerWidth===320){
+          if(innerHeight===568 && innerWidth===320 && seen($('#actions'))){
             // Inspect first paint, before the reachability checks scroll.
             for(const id of ['moonTale','playNext']){
               const b=$('#'+id),r=b.getBoundingClientRect();
               if(!seen(b) || r.top<panel.top-.5 || r.bottom>panel.bottom+.5 ||
-                r.bottom>travel.top || !b.dataset.detail || getComputedStyle(b,'::after').content==='none')
+                r.bottom>travel.top || id==='playNext'&&(!b.dataset.detail || getComputedStyle(b,'::after').content==='none'))
                 flags.push('play button or caption below fold '+id);
               if(!b.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-3)))flags.push('covered caption '+id);
             }
@@ -279,7 +281,7 @@ try{
           middle.scrollTop=top;
           if(seen($('#stock'))){
             let end=film.getBoundingClientRect().bottom;
-            for(const el of [helper,$('#props'),$('#propEffect'),$('#climb'),$('#actions')].filter(seen)){
+            for(const el of [$('#props'),$('#propEffect'),$('#climb'),$('#actions')].filter(seen)){
               const r=el.getBoundingClientRect();
               if(r.top<end-.5 || r.bottom>panel.top+middle.scrollHeight-middle.scrollTop+1)
                 flags.push('Stage order or overlap '+name(el));
@@ -291,13 +293,13 @@ try{
             const props=[...document.querySelectorAll('#props button')].filter(seen);
             if(new Set(props.map(el=>box(el)[1])).size>1)flags.push('prop rows');
             for(const el of props){
-              const price=el.querySelector('span'),ink=getComputedStyle(price,'::before');
+              const price=el.querySelector('span'),ink=getComputedStyle(price);
               if(!/\d/.test(el.querySelector('b').textContent)||!price.dataset.short||
-                !ink.content.includes(price.dataset.short)||parseFloat(ink.fontSize)<12)flags.push('prop label '+name(el));
+                price.textContent!==price.dataset.short||parseFloat(ink.fontSize)<12||box(el)[2]!== (innerWidth<352?60:72))flags.push('prop label '+name(el));
             }
           }
-          if(seen($('#openingCost')) && box($('#openingCost'))[1]<$('#sparks').getBoundingClientRect().bottom-.5)
-            flags.push('opening cost overlaps sparks');
+          if(seen($('#stock')) && Math.abs($('#buyAll').getBoundingClientRect().right-$('#stock').getBoundingClientRect().right)>.5)
+            flags.push('Buy all unpinned');
         }
         const notices=[...document.querySelectorAll('#sale,#earlyReturn,#bravo,#undoBuy,#discovery,#alert,#banner,#flourish')].filter(seen);
         if(!notices.length && ['parts','school'].includes($('#house').dataset.page) &&
@@ -305,11 +307,11 @@ try{
         if(notices.length>1)flags.push('stacked notices');
         for(const el of notices){
           const r=el.getBoundingClientRect();
-          if(r.bottom>$('#house').getBoundingClientRect().top || r.top<$('#wallet').getBoundingClientRect().bottom)flags.push('notice overlap '+name(el));
+          if(r.bottom>$('#house').getBoundingClientRect().top+56 || r.top<$('#wallet').getBoundingClientRect().bottom)flags.push('notice overlap '+name(el));
         }
         if($('#bottom .primary') || seen($('#marks')) && $('#marks [aria-current=page]')?.dataset.action!=='page-'+$('#house').dataset.page)
           flags.push('wrong selected tab');
-        const tabs=$('#marks'),stack=innerWidth<352 && seen($('[data-action="page-manager"]'));
+        const tabs=$('#marks'),stack=innerWidth<359 && seen($('[data-action="page-manager"]'));
         if(box($('#travel'))[3]!== (stack?88:52) || new Set(bottom.filter(r=>r[2]).map(r=>r[1])).size!==(stack?2:1))
           flags.push('footer rows');
         if(tabs.scrollWidth>tabs.clientWidth+1)flags.push('clipped tabs');
@@ -493,9 +495,41 @@ try{
   earned.run.manual.encore=5;
   await open({[key]:JSON.stringify({...earned,at:Date.now()})});
   await tap('#curtain');
-  if(await visible('#encore'))await tap('#encore');
   if(!await visible('#rates')||!await visible('#terms'))throw Error('Missing earned rate grid');
   await capture('414x774-earned-rates');
+  const three=structuredClone(full), company=three.run.company;
+  Object.assign(company,{applause:10,bookings:4,orders:{}});
+  three.run.after=[];three.run.holdHint=true;
+  for(const k of ['encore','tour','school']){
+    three.run.manual[k]=5;company.auto[k]=true;
+    company[k].gross=Math.max(company[k].gross,(await import('./sim.js')).view(company).forecasts[k].next.amount);
+  }
+  for(const [width,height] of [[360,640],[390,664],[414,774]]){
+    await page.setViewportSize({width,height});
+    await open({[key]:JSON.stringify({...three,at:Date.now()})});
+    await tap('#curtain');
+    await capture(width+'x'+height+'-three-rungs');
+    const errors=await page.evaluate(()=>{
+      const $=s=>document.querySelector(s),issues=[];
+      const rungs=[...document.querySelectorAll('#ladder .rung')];
+      const heights=rungs.map(el=>el.getBoundingClientRect().height);
+      if(rungs.length!==3||Math.max(...heights)-Math.min(...heights)>1)issues.push('unequal rungs '+heights);
+      for(const el of rungs){
+        if(el.dataset.locked || !el.querySelector('.controls').offsetHeight || !el.querySelector('.delta')?.offsetHeight)
+          issues.push('unexpanded '+el.id);
+      }
+      if($('#contents').scrollHeight>$('#contents').clientHeight+1 || scrollY)issues.push('Curtain scrolls');
+      const r=$('#drawer').getBoundingClientRect();
+      if(r.top<$('#wallet').getBoundingClientRect().bottom || r.bottom>$('#travel').getBoundingClientRect().top)
+        issues.push('sheet covers bars');
+      return issues;
+    });
+    if(errors.length)throw Error(width+' '+errors.join(', '));
+    await tap('#close');await tap('#settings');await capture(width+'x'+height+'-settings');
+    if(await page.locator('#preferences').evaluate(el=>el.scrollHeight>el.clientHeight+1 || !!scrollY))
+      throw Error('Settings overflow at '+width);
+    await tap('#back');
+  }
   const timer=structuredClone(full);
   Object.assign(timer.run.company.auto,{wicks:true,cloth:true,seats:true});
   Object.assign(timer.run.company,{paused:{},orders:{},echoes:1e7,autoElapsed:0});
@@ -517,6 +551,7 @@ try{
   // initial box, so a series of individually small shifts fails too.
   for(const tab of ['school','stage','parts']){
     const data=structuredClone(full),h=data.run,s=h.company;
+    h.autoHint=h.bowHint=h.helperHint=true;
     h.buys=h.moves=h.shows=5;h.manual.open=5;h.page=tab;h.after=[];h.partsJob=2;h.job=tab==='parts'?2:1;
     s.orders={};s.echoes=0;s.places={wicks:0,cloth:0,seats:0};
     h.assignments=Array(s.apprentices).fill(null);
@@ -611,12 +646,9 @@ try{
       if(await visible('#curtain')){
         await tap('#curtain');
         for(const rung of ['encore','tour','school']){
-          if(await visible('#'+rung))await tap('#'+rung);
-          if(await page.locator('#reset').getAttribute('data-target')!==rung)continue;
-          rungs.add(rung);
-          await page.locator('#ticket').evaluate(el=>el.scrollIntoView({block:'nearest'}));
-          await capture(prefix+(rung==='encore'?'bow':rung==='tour'?'tour':'class'));
+          if(await visible('#'+rung+' .controls'))rungs.add(rung);
         }
+        await capture(prefix+'curtain');
         await tap('#close');
       }
       for(const name of ['stars','library','settings']){

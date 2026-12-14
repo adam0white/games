@@ -185,8 +185,8 @@ export async function disclosure(minutes=120, fast=false) {
       assert.ok(known.has(d.prompt) && d.prompt.includes('_'));
       assert.doesNotMatch(get('cue').textContent,/undefined|NaN/);
     }
-    if(get('drawer').open && !get('ticket').hidden){
-      const name=get('reset').dataset.target;
+    if(get('drawer').open && !get('ladder').hidden){
+      const name=get('ladder').dataset.target;
       assert.ok(known.has({encore:'forecast',tour:'tourChoice',school:'class'}[name]),name);
     }
     if(!get('payoff').hidden) assert.ok(known.has('copy'));

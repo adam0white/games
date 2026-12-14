@@ -115,7 +115,7 @@ export function handFor(save, w, h, event, player) {
 }
 
 export async function play(w, h, verbose) {
-  const { get, click, event, frame, state, store, key, place,skipScene,leave } = await page(w, h);
+  const { get, click, event, frame, state, store, key, place,skipScene,leave,target:rungTarget } = await page(w, h);
   const stage = get('stage'),
     seen = [],
     times = {};
@@ -188,10 +188,11 @@ export async function play(w, h, verbose) {
   function manage(){
     if(integrated && t<curtain){blocked=true;return;}
     const {run}=state(),c=run.company;
-    if(visible('ticket')){
-      const target=get('reset').dataset.target;
-      assert.equal(get('terms').children.length,3);
-      assert.equal(get('rates').hidden,run.manual[target]<3);
+    if(get('drawer').open && !get('ladder').hidden){
+      const target=rungTarget();
+      const suffix=target==='encore'?'':target;
+      assert.ok(!get('terms'+suffix).hidden);
+      assert.equal(get('rates'+suffix).hidden,run.manual[target]<3);
       if(target==='tour'){tap('loft');toured=true;}
       else {
         tap('reset');

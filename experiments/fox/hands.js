@@ -1,3 +1,4 @@
+import {sceneLabel} from './frame.js';
 import {css,data} from './profile.js';
 // CSS stage coordinates. The horizontal axis stays one-to-one. A narrow
 // vertical range leaves the projection clear, even at full reach.
@@ -130,9 +131,7 @@ export function lessonMark(c,target,player,pulse,press,dots,b,n,ghost){
     if(ghost)ghost(c);
     else {
       const x=Math.max(47-target.x,Math.min(b.width-target.x-47,0));
-      c.fillStyle=ink;c.fillRect(x-45,-54,90,23);
-      c.font='bold 14px Arial';c.textAlign='center';c.textBaseline='middle';
-      c.fillStyle=light;c.fillText(press,x,-42,86);
+      sceneLabel(c,press,x,-42,90);
     }
   }else{
     ring(0,0,16,null,ink,6);ring(0,0,16,null,mint,3);

@@ -92,8 +92,8 @@ for(const share of [.25,.5,.75]){
   const q=await load(raw),v=view(q.state().run.company);
   const seconds=Math.ceil((v.shop.wicks.price-v.echoes)/v.perSecond);
   const expected=seconds>7200?'over 2 hours':seconds<120?seconds+' s':Math.ceil(seconds/60)+' min';
-  assert.equal(q.get('wickPrice').textContent,'affordable in '+expected);
-  assert.equal(q.get('wicks').style['--progress'],share*100+'%');
+  assert.ok(q.get('wicks').getAttribute('aria-label').includes('affordable in '+expected));
+  assert.equal(q.get('wicks').style['--fill'],share*100+'%');
   assert.match(q.get('prop0').textContent,/Light 10/);
 }
 for(const [time,unit] of [[42,'42 s'],[119,'119 s'],[120,'2 min'],[121,'3 min'],[3600,'60 min'],
@@ -120,11 +120,13 @@ console.log('PASS one reset after short and away beats, changed prop detected an
 const gold=(p,id)=>tree(p.get,id).filter(x=>x.control&&x.el.classList.contains('primary')).map(x=>x.name);
 const raw=structuredClone(base);
 raw.run.company.echoes=895000;
-for(const [target,id] of [['encore','reset'],['tour','loft'],['school','reset']]){
+for(const [target,id] of [['encore','reset'],['tour','loft'],['school','classReset']]){
   const p=await load(raw);
   p.click(target);through(p);
-  const ready=!p.get(id).hidden && !p.get(id).disabled;
-  assert.deepEqual(gold(p,'drawer'),[ready?id:'close']);
+  const main={encore:'reset',tour:'loft',school:'classReset'}[p.get('ladder').dataset.target];
+  const ready=!p.get(main).hidden && !p.get(main).disabled;
+  assert.deepEqual(gold(p,'drawer'),[ready?main:'close']);
+  assert.equal(p.get(id).dataset.target,target);
   assert.equal(p.get('close').classList.contains('primary'),!ready);
 }
 const armed=structuredClone(raw);
@@ -185,7 +187,7 @@ for(const pref of ['previewFirst','quickBuy',undefined]){
   const old=state(),cost=view(old).shop.wicks.price;
   assert.match(get('prop0').textContent,/Light 0/);
   assert.equal(get('effect0').textContent,'');assert.ok(get('propEffect').hidden);
-  assert.equal(get('wicks').style['--progress'],'100%');
+  assert.equal(get('wicks').style['--fill'],'100%');
   house.press('wicks');
   assert.ok(!get('drawer').open && !get('undoBuy').hidden);
   assert.equal(state().gear.wicks,1);

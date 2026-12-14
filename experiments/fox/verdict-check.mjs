@@ -98,27 +98,26 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       assert.equal(p.get('openingRow').hidden,false);
       const {points,forecast}=view(company).jobs[job-1].rehearsal;
       assert.ok(forecast.canReset);
-      assert.equal(text(p,'openingName'),'Opening night · +1 record ready');
+      assert.equal(text(p,'openingName'),'Opening night');
       assert.equal(text(p,'sparks'),W.frame.openingTerms(q.after/q.before));
-      assert.ok(p.get('openingCost').hidden);
-      assert.equal(text(p,'open'),'Open for +1');
-      assert.equal(parseFloat(p.get('sparks').style['--fill']),100*points/forecast.next.amount);
+      assert.equal(text(p,'open'),'Open +1');
+      assert.equal(parseFloat(p.get('openingRow').style['--fill']),100*points/forecast.next.amount);
       p.click(target);
     }else{
       p.click(target);
-      assert.deepEqual(p.get('terms').children.map(row=>row.children[0].textContent),['Leave','Keep','Gain']);
-      const offered=p.get('rates').children.map(r=>r.children[1].textContent);
-      assert.equal(offered[0],W.frame.bonus(number(view(company).perSecond)));
-      if(venue)assert.equal(text(p,venue+'Rate'),number(q.after)===number(q.sameProps)?'no change yet':
-        W.frame.bonus(number(q.after))+' → '+W.frame.bonus(number(q.sameProps)));
-      else assert.deepEqual(offered.slice(1),[q.after,q.sameProps].map(n=>W.frame.bonus(number(n))));
+      const suffix=target==='encore'?'':target;
+      assert.match(text(p,'terms'+suffix),/Leave .*keep /);
+      const shown=resetQuote(company,target,job,false);
+      assert.equal(text(p,'gain'+suffix),W.frame.gain(shown.gain,W.frame.units[target],shown.previous));
+      const offered=p.get('rates'+suffix).children.map(r=>r.textContent).join('');
+      assert.equal(offered,[shown.before,shown.after,shown.sameProps].map(number).join(' → ')+' a second');
       p.hold(venue||'reset');
     }
     assert.ok(!p.get('drawer').open);
     assert.ok(p.get('returnChart').open,target+' receipt');
     const [numbers,beat]=p.get('summaryBody').children;
     assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),q.multiplier.toFixed(2)));
-    assert.equal(beat.textContent,W.chapters[target][1]);
+    assert.equal(beat.children[0].children[0].textContent,W.chapters[target][1]);
     through(p);
     const paid=p.state().run.company;
     assert.ok(Math.abs(rate(paid)-q.after)<Math.max(.01,q.after*.015),target+' quoted rate');
@@ -212,10 +211,10 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.equal(t.get('stage').dataset.job,part);
     assert.equal(text(t,'playNext'),W.frame.show);
     const detail=t.get('playNext').dataset.detail;
-    const offer=detail.match(/^pays about ([\d.]+)([KMBTQ]?) at your usual score \((\d+)\)$/);
+    const offer=detail.match(/^about ([\d.]+)([KMBTQ]?) · score (\d+)$/);
     assert.ok(offer,part+' '+detail);
     assert.equal(text(t,'moonTale'),W.frame.practice);
-    assert.equal(t.get('moonTale').dataset.detail,W.frame.short());
+    assert.ok(!t.get('moonTale').dataset.detail);
     for(const mode of ['production','take','trick']){
       if(mode==='trick'){t.click('trick');through(t);}
       else press(t,mode==='take'?'moonTale':'playNext');
@@ -237,7 +236,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
         const grade=x=>Math.min(10,1+Math.floor(x/10));
         const minimum=Math.floor((displayed-rounding)*Math.min(1,grade(score)/grade(usual)));
         assert.ok(score>0 && change.liveEchoes>=minimum,part+' '+detail+' score '+score+' paid '+change.liveEchoes);
-        assert.equal(text(t,'payout'),W.paid(W.exact(change.liveEchoes)));
+        assert.equal(text(t,'payout'),W.paid(W.exact(change.liveEchoes))+(change.stars?W.frame.dot+W.stars(change.stars):''));
         assert.ok(change.waiting>0 && change.liveEchoes>1.5*change.waiting,part+' '+change.liveEchoes+' vs '+change.waiting+' '+JSON.stringify(t.state().result,(k,v)=>k==='take'?null:v).slice(0,550));
         log('PASS',part,'Show',seconds.toFixed(1),'s, pay / waiting',(change.liveEchoes/change.waiting).toFixed(2));
       }

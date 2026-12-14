@@ -1,34 +1,70 @@
-// CPU cost with the Node harness. No browser, pixel work or real frame intervals.
+// Raw CPU samples. No layout, GPU, browser scheduler or actual disk writes.
+// Keep the game on the harness clock so --perf still includes five-second saves.
 import {performance as cpu} from 'node:perf_hooks';
 import {page,through,Element} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
-const saves=await reviewSaves();
+const sample=(await reviewSaves())['night-unlocked'].save;
 const perf=process.argv.includes('--perf');
-const sample=saves['night-unlocked'].save;
 const p=await page(414,725,JSON.stringify({...sample,at:Date.now()}),perf?'?look=c&perf=1':'?look=c');
 through(p);
-if(perf){
-  console.log('Node CPU only. Synthetic RAF intervals. Empty canvas and DOM.');
-  performance.now=cpu.now.bind(cpu);
-  globalThis.foxPerf.reset();
-}
-let writes=0;
+if(perf){globalThis.foxPerf.now=cpu.now.bind(cpu);globalThis.foxPerf.reset();}
+let writes=0,clones=0,creates=0,saves=0;
 const descriptor=Object.getOwnPropertyDescriptor(Element.prototype,'textContent');
 Object.defineProperty(Element.prototype,'textContent',{...descriptor,set(t){writes++;descriptor.set.call(this,t);}});
-function measure(name,count) {
-  const times=[];
-  writes=0;
+const clone=structuredClone,create=document.createElement.bind(document),set=localStorage.setItem.bind(localStorage);
+globalThis.structuredClone=(...args)=>{clones++;return clone(...args);};
+document.createElement=(...args)=>{creates++;return create(...args);};
+localStorage.setItem=(key,val)=>{if(key==='fox:run:v1')saves++;return set(key,val);};
+const round=n=>+n.toFixed(4);
+function measure(name,count=perf||name==='stage'?1200:300) {
+  const times=[],animation=[],idle=[];
+  let slow=0,latest;
+  writes=clones=creates=saves=0;
   for(let i=0;i<count;i++){
-    through(p);const t=cpu.now();p.frame();times.push(cpu.now()-t);
+    through(p);
+    const w=writes,c=clones,k=saves,t=cpu.now();
+    p.frame(1,false);const split=cpu.now();p.idle();const end=cpu.now();
+    animation.push(split-t);idle.push(end-split);times.push(end-t);
+    if(end-t>slow){
+      slow=end-t;latest=[i+1,writes-w,clones-c,saves-k].join('/');
+    }
   }
   times.sort((a,b)=>a-b);
-  console.log(name,count,'frames, text assignments',writes,'ms p50/p95/worst',...[.5,.95,1].map(f=>times[Math.ceil(count*f)-1].toFixed(3)));
+  const quantile=q=>times[Math.ceil(count*q)-1],median=quantile(.5);
+  return {name,count,writes,creates,clones,saves,p50:round(median),p95:round(quantile(.95)),worst:round(slow),
+    'worst RAF':round(Math.max(...animation)),'worst idle':round(Math.max(...idle)),
+    '>2×':times.filter(t=>t>2*median).length,'worst frame/text/clone/save':latest};
 }
-p.goPage('stage');measure('stage',1200);
-for(const name of ['parts','school','manager']){p.goPage(name);measure(name,300);}
-
+const report=[];
+for(const name of ['stage','parts','school','manager']){p.goPage(name);report.push(measure(name));}
 p.goPage('stage');
 for(const id of ['curtain','stars','library','settings']){
-  p.press(id);measure(id,300);p.press(id==='settings'?'back':'close');
+  p.press(id);report.push(measure(id));p.press(id==='settings'?'back':'close');
 }
+console.table(report);
 if(perf)globalThis.foxPerf.report();
+// A second, optional probe measures *actual intervals* of a Node timer.
+// It never substitutes its readings for the unpaced CPU numbers above.
+if(process.argv.includes('--cadence')){
+  const rows=[];
+  for(const name of ['stage','school','curtain']){
+    p.goPage(name==='curtain'?'stage':name);
+    if(name==='curtain')p.press('curtain');
+    const intervals=[];
+    let last;
+    await new Promise(resolve=>{
+      const id=setInterval(()=>{
+        const now=cpu.now();
+        if(last!=null)intervals.push(now-last);
+        last=now;
+        through(p);p.frame();
+        if(intervals.length>=1200){clearInterval(id);resolve();}
+      },1000/60);
+    });
+    intervals.sort((a,b)=>a-b);
+    rows.push({name,intervals:intervals.length,p50:round(intervals[599]),p95:round(intervals[1139]),
+      worst:round(intervals.at(-1)),'>2×':intervals.filter(d=>d>2*intervals[599]).length});
+  }
+  console.log('Node timer intervals (ms), without browser rendering');
+  console.table(rows);
+}

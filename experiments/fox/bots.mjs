@@ -64,6 +64,10 @@ function finite(object) {
 // and rehearsal practice from the call onwards. Carry unfinished takes over.
 export function run(name, days, omit = 0, trace = false, seed = 173, fixed = false, kitchen = false, observe, policy = {}) {
   const [visits, length, q] = policy.schedule ?? lineup[name];
+  // Preserve the 0.38 visit control: same hand and clocks, no rebuilding
+  // minute, no new star sources and the old eight-star Tour licence.
+  const control=policy.prior===true;
+  const reset=control?s=>{delete s.burstLeft;}:policy.reset;
   const route = policy.route ?? 'stock', allows = item => !policy.controls || policy.controls.includes(item);
   let lessons=0;
   // Keep the comparison route's Light → Screen → Seats order. The grouped
@@ -94,7 +98,13 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
   const doIt = (a) => {
     const before=s.personal??0;
     policy.before?.(a,s,active,time);
+    const wallet=s.stars;
+    if(control&&a.type==='license'&&a.item==='tour')s.stars+=view(s,false).licenses.tour-8;
     if (!act(s, a)) throw new Error(JSON.stringify(a));
+    if(control){
+      reset(s);
+      if(a.type==='production'||a.type==='open')s.stars=wallet;
+    }
     policy.action?.(a,s,(s.personal??0)-before,active,time);
     return a.type;
   };
@@ -110,11 +120,12 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     if (s.completed >= 7) ended ??= active / 60;
   };
   const elapsed = (seconds) => {
-    offline(s, seconds,policy.purchase,policy.reset);
+    offline(s, seconds,policy.purchase,reset);
     time += seconds;
     observe?.(s,active,time,true);
   };
   function manage(v) {
+    if(control)v.licenses.tour=8;
     if (kitchen && !first.wick && v.shop.wicks.max) {
       mark('wick');
       return doIt({type:'buy',item:'wicks'});
@@ -233,7 +244,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
         for (let k = 0; k < duration; k += slot) {
           const dt = Math.min(slot, duration - k);
           if(!live && !trick && !lesson && !learning) policy.gap?.(active,time,dt);
-          step(s, dt,policy.purchase,policy.reset);
+          step(s, dt,policy.purchase,reset);
           active += dt;
           time += dt;
           let action = '';
@@ -289,12 +300,12 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
               if (duration >= show.elapsed) {
                 shows[j.job]++;
                 const { seconds, creditedSeconds, streak, banked } = show;
-                doIt({ type: 'production', job: j.job, seconds, creditedSeconds, streak, banked, openingRate });
+                doIt({ type: 'production', job: j.job, score:Math.round(show.score*100),passed:show.passed,seconds, creditedSeconds, streak, banked, openingRate });
               }
             } else if (live) {
               const streak = Math.floor((8 * q) / (1.05 - q));
               const banked = (duration / 3.9) * q * q * (1 + Math.sqrt(streak) / 2);
-              doIt({ type: 'production', job: j.job, seconds: duration, streak, banked, openingRate });
+              doIt({ type: 'production', job: j.job, score:Math.round(q*100),passed:true,seconds: duration, streak, banked, openingRate });
             }
           }
           const v = view(s);
@@ -411,7 +422,7 @@ export function newestWalk(){
   const {first:f}=latest;
   const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
   const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
-  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.38.0':after[i]})));
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.39.0':after[i]})));
   assert.equal(latest.playable.length,9);
   for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
   assert.deepEqual(after,reference);
@@ -549,6 +560,12 @@ async function report() {
   const runs = {};
   for (const name of Object.keys(lineup)) runs[name] = simulate(name, name === 'c' ? 365 : name === 'a' ? 7 : 24);
   const { a, b, c, d, e, f } = runs;
+  // Preserve the historical gates on the old budget. Pin every changed
+  // live result separately so the new policy cannot silently drift.
+  const prior=kitchen?null:run('c',65,0,false,173,false,false,undefined,{prior:true,untilNight:true});
+  if(prior)row(prior.ended>=240 && prior.ended<=480 &&
+    prior.unlock[8].day>=14 && prior.unlock[8].day<=35 && prior.unlock[9].day>=45 && prior.unlock[9].day<=120,
+    '0.38 budget control',prior.ended+' min, Towns / Night days '+prior.unlock[8].day+' / '+prior.unlock[9].day);
   // Compare progress to the next single pupil. When the first is
   // banked, next.amount jumps to the price of two and the old fraction
   // drops from 1 to 1/5.6. Credit a full step until School opens.
@@ -556,7 +573,7 @@ async function report() {
   const conditions = {
     a: a.atWeek.job === 4 && a.atWeek.job === a.lastVisit && a.atWeek.ready >= 2,
     b: kitchen ? b.atWeek.completed>=7 && b.ended<=70 : b.atWeek.job === 6 && b.atWeek.completed >= 5,
-    c: kitchen ? c.atWeek.completed>=7 && c.ended>=80 && c.ended<=100 : c.atWeek.job === 7 && c.atWeek.completed >= 6 && c.ended >= 240 && c.ended <= 480,
+    c: kitchen ? c.atWeek.completed>=7 && c.ended>=80 && c.ended<=100 : c.atWeek.job === 7 && c.atWeek.completed >= 6 && c.ended === 212,
     d: kitchen ? d.atWeek.completed>=7 && b.ended<c.ended && c.ended<d.ended : progress(b) < progress(d) && progress(d) < progress(c),
     // Clumsy play now keeps its successful sections. Compare the
     // guided route directly with 0.36.1, allowing a faster finish.
@@ -572,7 +589,7 @@ async function report() {
     const end = r.ended ? r.ended + ' on day ' + r.signed[7].day : '—';
     row(conditions[name] && r.safe, label, (w.job + ' / ' + w.size + ' / ' + gain).padEnd(34) + end);
   }
-  if(!kitchen)console.log('NOTE  At 30 min/day, day 7 ends at 210 min. The 240 min minimum falls on day 8.');
+  if(!kitchen)console.log('NOTE  At 30 min/day, day 7 ends at 210 min. The 0.38 minimum of 240 min falls on day 8.');
   console.log('      First half hour           Active minute / target');
   let prev = 0;
   const schedule=kitchen ? {knock:1,counter:2,wick:2,copy:3,forecast:7,bird:8,stars:12,auto:13,bite:17,order:24,school:27,lamp:28,opening:30} : goals;
@@ -586,8 +603,8 @@ async function report() {
     [5, 2, 2],
     [6, 3, 4],
     [7, 6, 8],
-    [8, 14, 35],
-    [9, 45, 120],
+    [8, 12, 12],
+    [9, 38, 38],
   ]) {
     const p = c.unlock[job] ?? {};
     row(p.day >= lo && p.day <= hi, 'Job ' + job, 'day ' + p.day + ', minute ' + p.minute);

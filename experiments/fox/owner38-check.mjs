@@ -26,7 +26,7 @@ await test('One button advances Auto through four intervals',async()=>{
     assert.equal(rows.length,1);
     assert.equal(autoSeconds(p.state().run.company),t);
     if(i<3){
-      assert.match(rows[0].children[0].children[1].textContent,new RegExp(t+' s → '+t/2+' s'));
+      assert.match(rows[0].children[0].children[1].children.map(x=>x.textContent).join(''),new RegExp(t+' s → '+t/2+' s'));
       const b=rows[0].children[1];assert.match(b.textContent,/Buy.*\d/);b.click();
     }
   }
@@ -40,11 +40,11 @@ await test('Preserve old one-second buyer and paid prop levels',()=>{
 await test('Prop steps charge and advance only the chosen prop',async()=>{
   const p=await load('after-bow',(h,s)=>{s.stars=90;s.lasting.cloth=1;});
   p.press('stars');
-  const rows=()=>p.get('wares').children.filter(r=>r.children[1].dataset.action?.startsWith('lasting-'));
+  const rows=()=>p.get('wares').children.at(-1).children.slice(1);
   assert.equal(rows().length,3);
   for(const level of [1,2]){
     const before=p.state().run.company;
-    const b=rows().find(r=>r.children[1].dataset.action==='lasting-cloth').children[1];
+    const b=rows().find(r=>r.dataset.action==='lasting-cloth');
     const price=view(before).shop.cloth.lasting;
     assert.ok(b.textContent.includes(String(price)));
     b.click();
@@ -70,7 +70,7 @@ await test('Curtain reveals numbers, advice and time separately',async()=>{
     assert.equal(p.get('rates').hidden,n<3);
     assert.equal(p.get('ruling').hidden,n<5);
     if(n>=5){
-      const text=p.get('ruling').textContent;
+      const text=p.get('ruling').textContent+' '+p.get('threshold').textContent;
       assert.match(text,/Wait|Worth|first|ready/);
       assert.equal(/about|\d+ (?:hours?|min|s)\b/.test(text),tours>=2,text);
     }
@@ -126,6 +126,7 @@ await test('Nine equal wallet positions and alignment probes',async()=>{
   const p=await load('night-unlocked');
   assert.equal(p.get('wallet').children.length,9);
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
-  for(const id of ['wallet','terms','rates'])assert.match(html,new RegExp('id="'+id+'"[^>]+data-grid'));
+  assert.match(html,/id="wallet"[^>]+data-grid/);
+  assert.deepEqual(p.get('wallet').children.filter(el=>!el.hidden).map(el=>el.dataset.slot),['echoes','rate','listeners','applause','bookings','stars']);
 });
 if(failures.length)throw failures[0];

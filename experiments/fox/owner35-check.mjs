@@ -133,9 +133,9 @@ test('A2 Auto and Buy all coexist',async()=>{
     assert.equal(p.get('autoRing').hidden,!on);
     assert.ok(!p.get('buyAll').hidden && !p.get('buyAll').disabled);
     assert.equal(p.get('buyAll').textContent,'Buy all');
-    assert.equal(p.get('autoReason').hidden,!on);
+    assert.equal(p.get('autoReason'),undefined);
     if(on){
-      assert.equal(p.get('autoReason').textContent,'Auto buys one level every 8 s');
+      assert.equal(p.get('auto').getAttribute('aria-label'),'Auto buys one level every 8 s');
       p.frames(122);assert.ok(parseFloat(p.get('autoRing').style['--fill'])>=20);
     }
     p.press('buyAll');assert.equal(affordable(p.state().run.company),0);
@@ -227,9 +227,9 @@ test('Hold any funded rung early, even with Repeat enabled',async()=>{
     s[key].age=0;s.ovation=3;s.applause=20;
     if(key==='tour')s.bookings=10;
     const p=await load(raw,414,774);p.click(key);
-    assert.doesNotMatch(p.get('ruling').textContent,/Worth it now/);
+    assert.doesNotMatch(p.get('ruling'+(key==='encore'?'':key)).textContent,/Worth it now/);
     assert.ok(p.state().run.company.orders[key]);
-    for(const id of key==='tour'?['loft','square']:['reset']){
+    for(const id of key==='tour'?['loft','square']:[key==='school'?'classReset':'reset']){
       assert.ok(!p.get(id).hidden && !p.get(id).disabled);
     }
     if(key==='tour')p.click('loft');else p.hold('reset');
@@ -297,7 +297,7 @@ test('A3 during Show only the buyer runs, the Bow waits for the result',async()=
 test('A4 Curtain lists permanent levels',async()=>{
   const raw=save();raw.run.company.lasting.seats=3;
   const p=await load(raw);p.click('encore');
-  assert.match(p.get('keeps').textContent,/Keeps Seats 3/);
+  assert.match(p.get('terms').textContent,/keep .*Seats 3/);
 });
 test('A4 lasting levels earn before School and survive all three resets',()=>{
   for(const item of items){
@@ -340,7 +340,7 @@ test('B Tour holds remain enabled beside Bow advice',async()=>{
   const raw=save('bird-tour-ready'),s=raw.run.company;
   raw.run.manual.tour=5;s.encore.age=1200;s.encore.gross=1e6;delete s.rebuild;
   const p=await load(raw);p.click('tour');
-  assert.match(p.get('ruling').textContent,/Bow first|Wait/);
+  assert.match(p.get('rulingtour').textContent,/Bow first|Wait/);
   for(const venue of ['loft','square'])assert.ok(!p.get(venue).hidden && !p.get(venue).disabled);
   p.click('square');
   assert.equal(p.state().run.company.tours,s.tours+1);
@@ -362,7 +362,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     raw.run.manual={encore:5,tour:5,school:5,open:5};raw.run.shows=raw.run.buys=5;
     const p=await load(raw);
     if(n===1)p.goPage('stage');
-    else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].click();p.idle();}
+    else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].children[0].click();p.idle();}
     assert.equal(p.get('climb').dataset.to,to,key+' '+n+' '+p.get('climb').textContent);
     let focused=false;p.get('moonTale').focus=()=>focused=true;
     p.press('climb');
@@ -371,7 +371,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     if(to==='practice')assert.ok(focused);
     if(to==='lesson'){through(p);assert.equal(p.state().run.mode,'learn');}
     if(['trick','buyer'].includes(to))assert.ok(p.get('drawer').open && !p.get('starShop').hidden);
-    if(['encore','tour','school'].includes(to))assert.equal(p.get('reset').dataset.target,to);
+    if(['encore','tour','school'].includes(to))assert.equal(p.get(({encore:'reset',tour:'loft',school:'classReset'})[to]).dataset.target,to);
     if(to==='helper')assert.equal(p.get('house').dataset.page,'school');
     if(target>1)assert.equal(+p.get('partTitle').dataset.job,target);
     if(to==='open'){
@@ -394,8 +394,8 @@ test('C Street NEXT before 6 sparks',async()=>{
   assert.equal(p.get('house').dataset.page,'parts');
   assert.equal(p.get('openingRow').dataset.current,'yes');
   assert.equal(p.get('openingName').textContent,'Opening night · 6 sparks needed');
-  assert.match(p.get('sparks').textContent,/^All parts ×\d+\.\d{2} · Spend this part’s echoes and sparks$/);
-  assert.ok(p.get('openingCost').hidden && p.get('open').disabled && !p.get('open').hidden);
+  assert.match(p.get('sparks').textContent,/^×\d+\.\d{2} for good · costs echoes, sparks$/);
+  assert.ok(p.get('open').disabled && !p.get('open').hidden);
   p.press('library');
   assert.match(tree(p.get,'archive')[0].label,/Street.*sparks.*show.*record.*×/i);
 });
@@ -426,8 +426,8 @@ test('E gold is replay only',async()=>{
   const raw=save(),s=raw.run.company;
   s.bands.fill(3,0,s.completed);
   const p=await load(raw);p.press('stars');
-  assert.equal(p.get('stars').dataset.pays,'');
-  for(const r of p.get('tricks').children)assert.match(r.children[1].textContent,/replay/i);
+  assert.equal(p.get('stars').dataset.pays,'yes'); // First shows still pay.
+  for(const r of p.get('tricks').children)assert.match(r.children.at(-1).getAttribute('aria-label'),/replay/i);
 });
 test('F ten purchases ease together',()=>{
   const frame={c:environment()('stage').getContext('2d'),w:320,h:200,hud:1};
@@ -468,12 +468,12 @@ test('Opening night quotes the current six records once, with one action',async(
   raw.run.company.gear.cloth=0;
   raw.run.manual.open=3;raw.run.company.jobs[3].rehearsal.points=751;
   const p=await load(raw,414,774);
-  assert.equal(p.get('openingName').textContent,'Opening night · +6 records ready');
+  assert.equal(p.get('openingName').textContent,'Opening night');
   assert.equal(p.get('sparks').textContent,W.frame.openingTerms(1.06));
-  assert.equal(p.get('open').textContent,'Open for +6');
+  assert.equal(p.get('open').textContent,'Open +6');
   assert.equal(tree(p.get,'openingRow').filter(x=>x.control).length,1);
-  assert.equal(parseFloat(p.get('sparks').style['--fill']),100*751/762);
-  assert.ok(!p.get('open').disabled && p.get('openingCost').hidden);
+  assert.equal(parseFloat(p.get('openingRow').style['--fill']),100*751/762);
+  assert.ok(!p.get('open').disabled);
 });
 test('School needs a level, warns on lost pay and suppresses equal rounded rates',async()=>{
   const raw=save(),s=raw.run.company;
@@ -482,12 +482,12 @@ test('School needs a level, warns on lost pay and suppresses equal rounded rates
   const p=await load(raw);p.goPage('school');
   const [light,screen,seats]=p.get('pupils').children;
   const detail=row=>row.children[0].children[1];
-  assert.equal(detail(screen).textContent,'Buy one Screen level on Stage first');
+  assert.ok(screen.hidden);assert.match(p.get('lockedPosts').textContent,/Screen/);
   assert.ok(screen.children[1].disabled && screen.children[2].disabled);
   assert.ok(rate({...s,places:{...s.places,wicks:1}})<rate(s));
   assert.match(detail(light).textContent,/^\+1: −[\d.]+ a second$/);
   assert.ok(detail(light).classList.contains('loss') && light.children[2].disabled);
-  assert.match(detail(seats).textContent,/^\+1: .* → .* a second$/);
+  assert.match(detail(seats).children.map(el=>el.textContent).join(''),/^.+ → .+ a second$/);
   assert.ok(!detail(seats).classList.contains('loss') && !seats.children[2].disabled);
   assert.equal(W.frame.loss(17.3-17.26),'+1: −0.04 a second');
   assert.equal(W.frame.plusRate(W.number(17.3),W.number(17.26)),'+1: no change yet');
@@ -500,7 +500,7 @@ test('Rebuilding a cleared prop restores access to its assigned helpers',async()
     const p=await load(raw);p.goPage('school');
     const [,minus,plus]=p.get('pupils').children[1].children;
     assert.equal(p.state().run.company.places.cloth,s.apprentices);
-    assert.equal(minus.disabled,!level);
+    assert.equal(minus.disabled,false);
     assert.ok(plus.disabled);
   }
 });
