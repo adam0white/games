@@ -158,3 +158,11 @@ Owner, 2026-12-03: "not changing the daily selection and data when adding new ga
 ## Review fixes (2026-12-07)
 
 From an automated review, each reproduced first. Moving the bow or finger more than 0.12 of the plate shakes settled salt loose, as a retune does: a misplaced finger moved onto the answer used to leave Finger stuck at 33% (new `bots.mjs` check, fails on the old sim). The plate chooser returns to the screen it was opened from (a paused plate stayed paused; a shaken-off plate keeps its retry card). Resume starts a voice switched on while paused. Shaken-off grains fade on the plate's own clock, so the first lost grains on Shaker are seen. `bots.mjs --mutate=…` runs load the kit again and each fails its own claim. Daily rules, the tuner and difficulty are unchanged; the rest is in beads `sweep-2026-12-07`.
+
+## 2026-12-14 — the day's tuning (blind playtest, lab-xoqd)
+
+A blind playtest printed the daily in 1.2 s from a pitch learned on plate 7: every figure sat at the same pitch in the plates and in the daily. The salt draws the figure nearest the tone, so a small slide would not help (measured: with a slide of 0.04 to 0.2, 20 of 90 days still printed at the plates' pitch). From `TUNE_FROM` (2026-12-16) `dailySpec` gives the day a turn (`spec.tune`): every figure of the shape moves round a ring of length `TUNE_RING` (1.06 of the tuner; a figure past 1 is off the tuner that day), chosen by the date from the turns that keep the day's figure on the tuner and leave its plates' pitch at least `TUNE_CLEAR` nearer to another figure. Which figure a day gets is unchanged (`DAILY_POOL`, the same hash), and earlier days keep their pitch. Storage is unchanged.
+
+`bots.mjs` (187 checks): 40 days before the start keep their pitch; over the next 90 days every daily prints at the day's pitch and none prints at the plates' pitch.
+
+Not done, in lab-4zh7 and lab-xtwm: an Impression meter that rises as the pattern nears the target, the untaught rules on plates 14 and 15, the figure mismatches on plates 5 and 16, keys and names for the bow and finger. The campaign plates still sit at fixed pitches.

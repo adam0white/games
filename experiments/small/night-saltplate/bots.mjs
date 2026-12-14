@@ -406,10 +406,34 @@ check(month.size >= 12, `thirty days give ${month.size} different figures`);
 let dailyCleared = 0;
 for (const [shape, mode] of DAILY_POOL) {
   const spec = { ...dailySpec('pool'), shape, mode, target: SHAPES[shape].modes.find(item => item.id === mode).d, id: `pool-${shape}-${mode}` };
-  delete spec.compiled;
+  delete spec.compiled; delete spec.tune;
   if (play(spec, 101, { drive: thumb(spec.target, 3) }).won) dailyCleared++;
 }
 check(dailyCleared === DAILY_POOL.length, `every daily figure prints: ${dailyCleared}/${DAILY_POOL.length}`);
+// The day's tuning (2026-12-14 playtest: the daily printed in 1.2 s from a pitch learned in the plates). From TUNE_FROM
+// each day's figure sits away from its place in the plates: it prints at the day's pitch and not at the plates' pitch.
+// Earlier days keep their pitch.
+{
+  const place = spec => SHAPES[spec.shape].modes.find(item => item.id === spec.mode).d;
+  const dayOf = n => new Date(Date.parse(sim.TUNE_FROM) + n * 864e5).toISOString().slice(0, 10);
+  let kept = 0;
+  for (let n = 1; n <= 40; n++) { const spec = dailySpec(dayOf(-n)); if (spec.target === place(spec) && !spec.tune) kept++; }
+  check(kept === 40, `days before ${sim.TUNE_FROM} keep their pitch: ${kept}/40`);
+  let prints = 0, old = 0, nearest = 1, inside = 0;
+  const DAYS = 90;
+  for (let n = 0; n < DAYS; n++) {
+    const spec = dailySpec(dayOf(n));
+    nearest = Math.min(nearest, Math.abs(spec.target - place(spec)));
+    if (spec.target >= 0 && spec.target <= 1) inside++;
+    if (play(spec, 101, { drive: thumb(spec.target, 3) }).won) prints++;
+    const again = dailySpec(dayOf(n));
+    if (play(again, 101, { drive: thumb(place(again), 3) }).won) old++;
+  }
+  check(inside === DAYS, 'every tuned daily pitch is on the tuner');
+  check(nearest >= sim.TUNE_CLEAR, `a tuned daily sits away from its place in the plates (nearest ${nearest.toFixed(3)})`);
+  check(prints === DAYS, `every tuned daily prints at the day's pitch: ${prints}/${DAYS}`);
+  check(old === 0, `no tuned daily prints at the pitch learned in the plates: ${old}/${DAYS}`);
+}
 
 // The instrument never ends a run and follows the bow.
 for (const shape of Object.keys(SHAPES)) {
