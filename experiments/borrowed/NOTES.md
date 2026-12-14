@@ -921,4 +921,4 @@ The pause card's Menu button id is still `#toMenu`.
 
 ## 2026-12-14 — powers and Who? by keyboard (lab-tihv)
 
-The four powers were drawn on the canvas only. `#powers` now holds four real buttons laid over the drawn ones (transparent, no pointer events, an outline when focused), named "Light, costs 3 years" and so on, shown only while a watch is in play. Each does what a tap on the drawn button does. Tab order: Pause, the four powers, Who?. `check.mjs chromium` passes. Not checked with a screen reader.
+The four powers were drawn on the canvas only. `#powers` now holds four real buttons laid over the drawn ones (transparent, no pointer events, an outline when focused), named "Light, costs 10 years" and so on, shown only while a watch is in play. Each does what a tap on the drawn button does. Tab order: Pause, the four powers, Who?. `check.mjs chromium` passes. Not checked with a screen reader.
