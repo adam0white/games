@@ -88,6 +88,10 @@
      the row to two, so the menu scrolled at 360 x 640 */
   @media (max-width: 400px) { #menu .controls { gap: 3px; } #menu .controls button { font-size: 13px; } #menu .controls button:not(.language) { padding-inline: 7px; } #menu .controls .language { min-width: 50px; padding-inline: 6px; } }
   @media (max-height: 600px) { #menu:has(#menuAlbum:not([hidden])) #gallery { height: 44px; } }
+  /* The bar's five buttons are drawn on the canvas; these sit over them so a keyboard or a screen reader reaches each one
+     (2026-12-14 playtest, beads lab-tihv). They take no pointer: touches and clicks still go to the canvas underneath. */
+  #powers button { position: fixed; margin: 0; padding: 0; min-height: 0; border: 0; border-radius: 16px; background: transparent; color: transparent; box-shadow: none; pointer-events: none; overflow: hidden; font-size: 1px; }
+  #powers button:focus-visible { outline: 3px solid #fff3dc; outline-offset: 2px; }
   .lab-notice { max-width: 26em; margin-left: auto !important; margin-right: auto !important; }
   @media (max-height: 700px) { #hero { height: 72px; } #gallery { height: 80px; } h1 { font-size: 2.1em; } button { min-height: 44px; } #doneArt { height: 132px; } #done h2 { font-size: 1.7em; } #done p { margin: .25em 0; } }
 </style>
@@ -96,6 +100,7 @@
 <canvas id="c"></canvas>
 <output id="powerTip" class="quiet" aria-live="polite"></output>
 <button id="pause" data-i18n-aria="pause"></button>
+<div id="powers" role="group" data-i18n-aria="powers" hidden></div>
 <div id="menu" class="screen veil on"><div>
   <canvas id="hero" aria-hidden="true"></canvas>
   <h1 data-i18n="title"></h1>
@@ -292,6 +297,7 @@ function resize() {
   viewBottom = by - 4;
   const ids = [...ABILITIES.map(a => a.id), 'who'], gap = 6, bw = (barW - gap * (ids.length - 1)) / ids.length;
   bar = ids.map((id, i) => ({ id, x: bx + i * (bw + gap), y: by, w: bw, h: barH }));
+  placePowers();
   // the memory slots in the top strip, right of the candle
   hudL = Math.max(safe.l, (W - Math.min(W, 460)) / 2);
   const left = hudL + 92, right = W - Math.max(safe.r, (W - Math.min(W, 460)) / 2) - 62, n = 4, step = Math.min(54, (right - left) / n);
@@ -536,6 +542,30 @@ function powerCue(time) {
     candleCost(0, rawX, y - 37, time);
   }
   g.restore();
+}
+// The bar as real buttons, placed over the drawn ones (see #powers in the style sheet). Each is named with what it
+// does and what it costs; the keys 1 to 4 and Enter still work from anywhere on the island.
+function placePowers() {
+  const box = $('powers');
+  if (!box) return;
+  if (box.children.length !== bar.length) {
+    box.replaceChildren(...bar.map(b => {
+      const el = document.createElement('button');
+      el.type = 'button'; el.dataset.power = b.id;
+      el.addEventListener('click', () => { if (screen === 'play' && !paused && s) { touched = true; press(b.id); } });
+      return el;
+    }));
+  }
+  bar.forEach((b, i) => {
+    const el = box.children[i];
+    el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
+    el.setAttribute('aria-label', b.id === 'who' ? t('who') : t('powerName', { name: t('power_' + b.id), n: COST[b.id] }));
+  });
+}
+let powersShown = null;
+function showPowers() {
+  const on = screen === 'play' && !paused && !!s && !vignette && !intro;
+  if (on !== powersShown) { powersShown = on; $('powers').hidden = !on; }
 }
 function press(id) {
   if (id === 'who') { openLineup(); return; }
@@ -1280,6 +1310,7 @@ function tick() {
   if (intro && (screen !== 'play' || (intro.t += DT) >= introLength())) intro = null;
   if (screen === 'play' && !vignette && !intro) { step(s); drain(); }
   if (s && (screen === 'play' || screen === 'puzzle')) watchStrip();
+  showPowers();
   if (screen === 'puzzle' && pz) puzzleTick();
   if (screen === 'puzzle' && s) shownLife += (s.life - shownLife) * 0.12;
   if (screen === 'play' && s) {
@@ -2334,7 +2365,7 @@ const scoringLine = () => { $('scoring').textContent = t('scoring', { base: num(
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(save.sound ? 'soundOn' : 'soundOff'); mus.draw(); };
 
 function localize() {
-  apply(); galTip.update();
+  apply(); galTip.update(); placePowers();
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
   document.title = t('title');
   menuLabels();

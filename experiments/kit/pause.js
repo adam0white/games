@@ -1,8 +1,16 @@
 // When the page loses the screen: another app, a phone call, a locked phone, another tab or window.
 // A game calls its own pause from here; pausing an already paused game must be harmless.
+// Tab is not leaving: Tab past the last control (or before the first) moves focus to the browser's own bar, and the
+// window fires blur with the page still in view. That blur does not pause (2026-12-14 playtests: Tab opened Pause in
+// Grapevine and Alibi, so a keyboard player could not reach the board). A real leave after a Tab still pauses, through
+// visibilitychange or pagehide, or through the next blur.
+const TAB_BLUR_MS = 250;
+let tabAt = -Infinity;
+if (typeof addEventListener === 'function') addEventListener('keydown', event => { if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) tabAt = performance.now(); }, true);
+export const blurFromTab = (now = performance.now()) => now - tabAt < TAB_BLUR_MS && !document.hidden;
 export function onLeave(pause) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  addEventListener('blur', () => pause());
+  addEventListener('blur', () => { if (!blurFromTab()) pause(); });
   addEventListener('pagehide', () => pause());
 }
 // P or Escape toggles pause. Returns true when the key was a pause key, so the game can skip it.

@@ -349,7 +349,9 @@ function snapshot() {
   return out;
 }
 const shortText = short => Object.values(short).map(x => t('needs', x)).join(' · ');
-const laterText = m => t(m.size ? `later_${m.kind}_${m.size}` : `later_${m.kind}`);
+// Only gains and costs come in sizes; a sized leave, ask, gift or quiet reads as its plain line (2026-12-14 playtest:
+// the raw key "later_leave_large" was on screen on days 7 and 15).
+const laterText = m => { const sized = `later_${m.kind}_${m.size}`, words = m.size ? t(sized) : sized; return words !== sized ? words : t(`later_${m.kind}`); };
 const quiet = c => !DECIDE.has(c.kind);
 const has = key => t(key) !== key;
 // A day's line in its season's words where the season has its own (`id@spring`), from rules 3 on.
@@ -404,10 +406,10 @@ function setShown(snap) {
   if (quiet(snap.c)) add('n', goOnOf(snap.c), true, () => onNews());
   else {
     for (const side of ['left', 'right']) {
-      const p = snap.panels[side], nums = Object.entries(p.fx).filter(([k, v]) => v && STORE_OF[k]).map(([k, v]) => `${t('icon_' + k)} ${amount(v)}`);
+      const p = snap.panels[side], nums = Object.entries(p.fx).filter(([k, v]) => v && STORE_OF[k]).map(([k, v]) => `${amount(v)} ${t('res_' + k)}`);
       add(side, [p.text, nums.join(', '), p.short, p.later ? laterText(p.later) : ''].filter(Boolean).join(' · '), p.ok, () => pick(side, 'key'));
     }
-    if (snap.third) add('third', snap.third.text, snap.third.ok, () => pick('third', 'key'));
+    // The third course is already a real button on screen (#third); a copy here was read aloud twice (2026-12-14 playtest).
   }
   if (refocus) box.querySelector('button')?.focus({ preventScroll: true });
 }
@@ -418,7 +420,7 @@ function forecastWords() {
   if (!s || s.r === 2 || s.done) { el.hidden = true; fcState = null; }
   else {
     const f = forecast(s), a = aim(s), test = testName();
-    const head = f.winter ? t('fc_now', { test, meals: f.meals, need: f.needs, store: f.store, cover: f.cover }) : t('fc_ahead', { test, n: f.inDays, need: f.needs, store: f.store, cover: f.cover });
+    const head = f.winter ? t(f.meals === 1 ? 'fc_now1' : 'fc_now', { test, meals: f.meals, need: f.needs, store: f.store, cover: f.cover }) : t(f.inDays === 1 ? 'fc_ahead1' : 'fc_ahead', { test, n: f.inDays, need: f.needs, store: f.store, cover: f.cover });
     const state = f.warn ? t('fc_warn', { families: f.families }) : f.missing ? t(f.families ? 'fc_short' : 'fc_hungry', { missing: f.missing, families: f.families }) : t('fc_ok');
     const goal = a ? t(`aim_${a.key}`, { goal: a.goal, have: a.have }) + (a.failed ? ' · ' + t('aim_missed') : a.met && a.key !== 'stay' ? ' · ' + t('aim_met') : '') : '';
     el.replaceChildren(...[[head + ' · ' + state, f.warn || f.missing ? 'warn' : ''], [goal, '']].filter(x => x[0]).map(([x, cls]) => { const sp = document.createElement('span'); sp.textContent = x; if (cls) sp.className = cls; return sp; }));

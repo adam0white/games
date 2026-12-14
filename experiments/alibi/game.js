@@ -1068,9 +1068,15 @@ addEventListener('keydown', e => {
   } else if (/^[1-8]$/.test(e.key) && cast[Number(e.key) - 1]) {
     const id = Number(e.key) - 1;
     if (e.shiftKey) accuseId(id);
-    else { notebook = false; inspect(id); }
+    // A number key always selects: pressing the selected suspect's number again used to deselect without a sign, and
+    // Enter then did nothing (2026-12-14 playtest, beads lab-h8jp). A tap on a portrait still toggles.
+    else { notebook = false; if (selected !== id) inspect(id); }
   } else if (e.key === 'Enter' && selected !== null) {
     e.preventDefault();
+    // While the guide says to go to the alibi's time, Enter goes there, as a tap on the alibi does. It accuses once
+    // that time is in view (the same playtest: on case 1 Enter accused under "Tap the alibi to jump to 7:10" and cost
+    // a star). Shift and a number still accuses from anywhere.
+    if (teachingCue(board[beatNow()]) === 'jump') { scrub(jumpMark(cast[selected], beatNow()).beat, true); return; }
     accuseId(selected);
   }
 });
