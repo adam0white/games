@@ -489,7 +489,8 @@ function drawMap() {
   q.stroke();
 }
 addEventListener('resize', () => { if (screen === 'menu') drawMap(); });
-function soundLabels() { for (const id of ['sound', 'sound2']) $(id).textContent = t(data.sound ? 'soundOn' : 'soundOff'); mus?.draw(); }
+// The same pressed state and `off` class as the kit's music switch gives its buttons (2026-12-14 playtest).
+function soundLabels() { for (const id of ['sound', 'sound2']) { $(id).textContent = t(data.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(!!data.sound)); $(id).classList.toggle('off', !data.sound); } mus?.draw(); }
 for (const id of ['sound', 'sound2']) $(id).addEventListener('click', () => {
   reread(); data.sound = !data.sound; store(); soundLabels();
   if (data.sound) { snd.unlock(); if (!paused) snd.release(); sfx.touch(); } else snd.hold();
