@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { THREATS } from './config.ts';
 import { homesBehind } from './home-raid.ts';
+import { catchLeaving } from './moments.ts';
 import { applyInput, newGame, planNight, presentIds, stepMinute } from './night.ts';
 import { offWatch, stakesOf } from './stakes.ts';
 import type { WatchState } from './state.ts';
@@ -53,7 +54,7 @@ it('a raider who finds the granary empty hurts someone at home, and the dawn and
   const s = oneWolf(0);
   const behind = homesBehind(s);
   const tonight = stakesOf(s, 4).tonight;
-  expect(tonight).toContain('The granary is empty');
+  expect(tonight).toContain('will find no grain and go for the homes');
   expect(tonight).toContain('Ada behind the west wall');
   expect(Object.values(behind).flat()).toContain('lena');
   playNight(s);
@@ -67,7 +68,7 @@ it('a raider who finds the granary empty hurts someone at home, and the dawn and
   );
   s.winterNight = 2;
   expect(stakesOf(s, 4).last).toMatch(
-    /^Last night 1 raider got over the mill wall, where you had posted nobody: .+ hurt at home\.$/,
+    /^Last night 1 raider got over the mill wall, where you posted nobody, and hurt .+ at home\.$/,
   );
 });
 
@@ -87,12 +88,24 @@ it('a night breaks into two homes at most: by then the village is awake', () => 
 it('says at dusk what the raid could take, and who is counted but does not stand watch', () => {
   const s = oneWolf(5);
   expect(stakesOf(s, 4)).toEqual({
-    tonight: 'About 1 raider may come. They could take 1 sack of your 5.',
+    tonight: 'About 1 raider could take 1 sack of your 5.',
     last: null,
   });
   s.grain = 4;
-  expect(stakesOf(s, 4).tonight).toContain('The village needs 4 for spring.');
+  expect(stakesOf(s, 4).tonight).toContain('Spring needs 4.');
   s.grain = 1;
-  expect(stakesOf(s, 4).tonight).toContain('They could take the last sack, and then go for the homes.');
+  expect(stakesOf(s, 4).tonight).toContain(
+    'could take the last sack, then go for the homes. Spring already needs more: 4.',
+  );
   expect(offWatch(s, presentIds(s))).toBe('Lena, Pell and Ada are children, so they do not stand watch.');
+});
+
+it('calls a leaving watcher back to the wall they are leaving, not to the one they were first asked to guard', () => {
+  const s = oneWolf(9);
+  applyInput(s, { k: 'post', watcher: 'samira', post: 'west-1' });
+  applyInput(s, { k: 'begin' });
+  for (const id of presentIds(s)) s.place[id] = 'village';
+  s.place.samira = 'gate-1';
+  catchLeaving(s, 'samira', 'flee', 'gate');
+  expect(s.moment?.post).toBe('gate-1');
 });

@@ -1397,7 +1397,7 @@ export function refusedPosting(
         ? 'put off guarding'
         : 'did not guard';
   const instead = insteadWords(s, id, e.chosen);
-  return `${nameOf(s, id)} ${act} ${theSection(e.section)}${instead ? ` and ${instead}` : ''}. ${requestReason(s, id, e.reason)}`;
+  return `${nameOf(s, id)} ${act} ${theSection(e.section)}${instead ? ` and ${instead}` : ''}. ${e.reason === 'unavailable' ? 'Someone else had taken the post.' : requestReason(s, id, e.reason)}`;
 }
 
 function completeCarry(s: WatchState, e: SimEvent, lit: SectionId | null): void {

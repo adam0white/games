@@ -541,9 +541,7 @@ export function App() {
               <span className="w-desktop-name">The Night Watch · </span>
               {passes ? passingHeader(passes) : headerLine(frame)} ·{' '}
               {((passes?.frame ?? frame).souls.split(' in ')[0] ?? '').toLowerCase()}
-              {frame.phase === 'dusk' && !passes && frame.offWatch
-                ? `, ${frame.watchers.length} on watch`
-                : ''}
+              {frame.phase === 'dusk' && !passes ? `, ${frame.watchers.length} on watch` : ''}
             </p>
           )}
           <PhaseInfo frame={displayFrame} onToggle={setInfo} />

@@ -1068,7 +1068,11 @@ function yearFrame(s: WatchState) {
     // At dusk the stakes say it, with the night that may change it.
     grainWarning: inWinter && s.phase !== 'thaw' && s.phase !== 'dusk' ? grainWarningOf(s) : null,
     stakes: s.phase === 'dusk' ? stakesOf(s, villageNeed(s)) : null,
-    offWatch: s.phase === 'dusk' ? offWatch(s, presentIds(s)) : null,
+    // Said when the count is new: on the first night, and whenever someone has come.
+    offWatch:
+      s.phase === 'dusk' && (s.winterNight === 1 || s.day?.lines.some((l) => l.came))
+        ? offWatch(s, presentIds(s))
+        : null,
     winter: inWinter ? { night: s.winterNight, nights: s.winter.nights, why: s.winter.why, question } : null,
     chronicle: lines.slice(-YEAR_LINES),
     farewells: s.farewells,

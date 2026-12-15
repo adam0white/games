@@ -206,7 +206,7 @@ export function requestReason(s: WatchState, who: WatcherId, code: string | unde
   if (code === 'someone else stands there now') return 'Someone else stands there now.';
   const [kind = '', detail = ''] = code.split(/:(.*)/);
   if (kind === 'unavailable')
-    return told ? `${name} could not do that any more.` : `${name} cannot do that now.`;
+    return told ? 'There was no free place for that.' : `${name} cannot do that now.`;
   if (kind === 'commitment') {
     const label = personOf(s, who)?.agenda.commitments.find((c) => c.id === detail)?.label;
     if (label) return `${They} ${told ? 'had' : 'has'} to ${label}.`;
@@ -472,7 +472,13 @@ export function looksAs(p: Person | undefined): string {
 export function catchLeaving(s: WatchState, who: WatcherId, action: string, section: SectionId): void {
   if (s.moment || s.momentLog.length >= MOMENTS_PER_NIGHT || askedToStay(s, who)) return;
   const name = nameOf(s, who);
-  const post = s.posts[who] ?? s.openPosts.find((p) => postSection(p) === section);
+  // Back to the wall they are leaving, if a place there is free: they may have stood somewhere else than you asked.
+  const free = (p: PostId) => !presentIds(s).some((id) => id !== who && s.place[id] === p);
+  const sent = s.posts[who];
+  const post =
+    sent && postSection(sent) === section && free(sent)
+      ? sent
+      : s.openPosts.find((p) => postSection(p) === section && free(p));
   // The act is under way when the card opens: say so, so the card does not read as a warning that came late.
   const from = section === 'gate' ? 'the Gate' : `the ${section} wall`;
   const where =

@@ -55,26 +55,22 @@ export function stakesOf(s: WatchState, need: number): Stakes {
   const coming: Partial<Record<ThreatKind, number>> = {};
   for (const x of s.spawns) coming[x.kind] = (coming[x.kind] ?? 0) + x.count;
   const count = sum(coming);
-  const about = `${lastNight ? 'The last night. ' : ''}About ${raiders(count)} may come.`;
+  const some = `${lastNight ? 'The last night: about' : 'About'} ${raiders(count)}`;
   let tonight: string;
   if (s.grain <= 0) {
     const behind = homesBehind(s);
     const homes = SECTION_IDS.filter((id) => behind[id].length > 0).map(
       (id) => `${list(behind[id].map((who) => nameOf(s, who)))} behind ${theSection(id)}`,
     );
-    tonight = `${about} The granary is empty, so any who get over will go for the nearest home. At home tonight: ${list(homes)}.`;
+    tonight = `${some} will find no grain and go for the homes. At home tonight: ${homes.join('; ')}.`;
   } else {
     const cost = Math.min(s.grain, takes(coming));
-    const left = s.grain - cost;
     tonight =
       cost >= s.grain
-        ? `${about} They could take ${s.grain === 1 ? 'the last sack' : `all ${sacks(s.grain)}`}, and then go for the homes.`
-        : `${about} They could take ${sacks(cost)} of your ${s.grain}.`;
-    if (left < need)
-      tonight +=
-        s.grain < need
-          ? ` You already have less than the ${need} the village needs for spring.`
-          : ` The village needs ${need} for spring.`;
+        ? `${some} could take ${s.grain === 1 ? 'the last sack' : `all ${sacks(s.grain)}`}, then go for the homes.`
+        : `${some} could take ${sacks(cost)} of your ${s.grain}.`;
+    if (s.grain - cost < need)
+      tonight += s.grain < need ? ` Spring already needs more: ${need}.` : ` Spring needs ${need}.`;
   }
   return { tonight, last: lastWords(s) };
 }
@@ -83,27 +79,20 @@ function lastWords(s: WatchState): string | null {
   const r = s.winterNight > 1 ? s.history.at(-1)?.result : undefined;
   if (!r) return null;
   if (r.stopped + r.crossed === 0) return 'Last night nobody came.';
-  const held =
-    r.stopped === 0
-      ? ''
-      : `Last night your watch stopped ${raiders(r.stopped)}${r.saved > 0 ? ` and saved ${sacks(r.saved)}` : ''}. `;
-  if (r.crossed === 0 || !r.worst) return `${held}Nobody got over.`;
-  const why = {
-    unposted: ', where you had posted nobody',
-    unmet: ', where nobody was awake on the wall',
-    met: '',
-  }[r.worst.why];
-  const where =
-    r.worst.crossed === r.crossed
-      ? `${theSection(r.worst.section)}${why}`
-      : `the walls, most at ${theSection(r.worst.section)}${why}`;
+  const saved = r.saved > 0 ? `, which saved ${sacks(r.saved)}` : '';
+  const held = r.stopped === 0 ? '' : `Last night your watch stopped ${raiders(r.stopped)}${saved}. `;
+  if (!r.worst) return `${held}Nobody got over.`;
+  const why = { unposted: ', where you posted nobody', unmet: ', where nobody was awake', met: '' }[
+    r.worst.why
+  ];
+  const where = `${r.worst.crossed === r.crossed ? '' : 'the walls, most at '}${theSection(r.worst.section)}${why}`;
   const cost =
     r.lost > 0
-      ? `: ${sacks(r.lost)} lost`
+      ? `, and took ${sacks(r.lost)}`
       : r.hurtAtHome.length > 0
-        ? `: ${list(r.hurtAtHome.map((id) => nameOf(s, id)))} hurt at home`
+        ? `, and hurt ${list(r.hurtAtHome.map((id) => nameOf(s, id)))} at home`
         : '';
-  return `${held}${held ? `${r.crossed}` : `Last night ${raiders(r.crossed)}`} got over ${where}${cost}.`;
+  return `${held}${held ? r.crossed : `Last night ${raiders(r.crossed)}`} got over ${where}${cost}.`;
 }
 
 /** Why some of the people counted at the top of the page do not stand watch; null when everyone does. */
