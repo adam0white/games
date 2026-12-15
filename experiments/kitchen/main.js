@@ -186,7 +186,7 @@ const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   // A story card waits under the pause and extra cards; leaving for the menu drops it.
   $('story').style.visibility = name === 'play' ? '' : 'hidden';
   if (name === 'menu' || name === 'dayEnd' || name === 'shop') $('story').style.display = 'none';
-  if (name === 'shop') shop();
+  if (name === 'shop') { shopOrder = null; shop(); $('builds').scrollTop = 0; }
   labels(); hud();
 });
 function labels() {
@@ -257,7 +257,7 @@ function beginDay() {
   if (save.tutorial) plan = sim.rareGuests(plan, seed, save.tier);   // a famous chef (4% a guest) or a robber (3% a guest, from the Diner); never on the first day
   if (criticNext && save.tutorial) { criticNext = false; const k = plan.findIndex((p, i) => i > 0 && !p.mood); if (k > 0) plan[k].critic = 1; }
   let robAt = plan.findIndex(p => p.robber); if (robberNext && save.tutorial) { robberNext = false; robAt = 1; }
-  day = { plan, i: -1, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], robAt: robAt > 0 ? robAt : null, stolen: 0, criticTook: 0, line: sim.lineOn(save) ? [] : null, next: 0, arriveT: 0.3, lost: 0, pickT: 0 };
+  day = { coins0: save.coins, plan, i: -1, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], robAt: robAt > 0 ? robAt : null, stolen: 0, criticTook: 0, line: sim.lineOn(save) ? [] : null, next: 0, arriveT: 0.3, lost: 0, pickT: 0 };
   // Staff come in for the shift. A guest who owes a shift may rebel at some point today.
   const rr = sim.rng(seed ^ 0xbad);
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
@@ -858,9 +858,11 @@ function endDay() {
   store();
   const stars = day.stars.length ? Math.round(day.stars.reduce((a, b) => a + b, 0) / day.stars.length) : 0;
   rec.end('day', { day: save.day - 1, tier: save.tier, served: day.served, coins: day.earned + day.tips, stars });
+  // The card adds up: every row between the first and "Today" sums to the change in the wallet. What no row names (mission rewards, specials, a won fight) is one row.
+  const paid = day.paid ?? 0, delta = save.coins - (day.coins0 ?? save.coins), other = delta - (day.earned + day.tips + day.robbed - day.stolen - day.criticTook - wages - paid);
   $('dayTitle').textContent = t('dayDone', { n: save.day - 1 });
   $('dayStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-  $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${day.stolen ? `<tr><td>${t('stolen')}</td><td>−${day.stolen}</td></tr>` : ''}${day.criticTook ? `<tr><td>${t('criticTookRow')}</td><td>−${day.criticTook}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}<tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
+  $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${day.stolen ? `<tr><td>${t('stolen')}</td><td>−${day.stolen}</td></tr>` : ''}${day.criticTook ? `<tr><td>${t('criticTookRow')}</td><td>−${day.criticTook}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}${paid ? `<tr><td>${t('tossedRow')}</td><td>−${paid}</td></tr>` : ''}${other ? `<tr><td>${t(other > 0 ? 'rewardsRow' : 'otherRow')}</td><td>${other > 0 ? '+' : '−'}${Math.abs(other)}</td></tr>` : ''}<tr class="today"><td>${t('todayRow')}</td><td>${delta >= 0 ? '+' : '−'}${Math.abs(delta)}</td></tr><tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
   $('dayLine').textContent = first ? t('t7') : '';
   $('dayMissions').innerHTML = fin.map(o => `<li class="won">✓ ${esc(doneText(o))} <b>+${o.reward}</b></li>`).join('') + (save.story?.open ?? []).slice(0, 3).map(o => `<li>${esc(storyMissionText(o))} <b>${story.progress(o)}</b></li>`).join('');
   coach(null); fingerOff(); gauge(null);
@@ -876,6 +878,7 @@ $('shopGo').addEventListener('click', async () => { snd.unlock(); SFX.tap(); awa
 
 // ---------- the restaurant: build and upgrade, then earn the next star
 const THUMB = { tray: 'tray', knife: 'cooking-knife', stove: 'frying-pan', micro: 'room:kitchenMicrowave', blender: 'room:kitchenBlender', tables: 'room:tableRound', decor: 'room:pottedPlant' };
+let shopOrder = null;   // the cards keep their places for one visit: a purchase must not slide another card under the finger
 function shop(fresh = null) {
   art?.view('room');
   $('shopCoins').textContent = save.coins;
@@ -887,7 +890,8 @@ function shop(fresh = null) {
     // One clear next step: the cheapest building the next rank still needs, else the coins to save, else the rank itself.
     const missing = Object.entries(next.needs).filter(([k, v]) => save.built[k] < v).map(([k]) => ({ k, cost: sim.canBuild(save, k).cost ?? 1e9 })).sort((a, b) => a.cost - b.cost);
     const step = c.ok ? t('rankReady') : missing.length ? t('nextUp', { what: `${t('b_' + missing[0].k)} ${t('lv', { n: save.built[missing[0].k] + 1 })}` }) : t('saveFor', { n: next.cost - save.coins });
-    $('starBox').innerHTML = `<div class="title">${starText(save.tier + 1)} ${t('starUp', { rank: rankName(save.tier + 1) })}</div><div class="need">${needs}</div><div class="nextStep" id="nextStep" aria-live="polite">➜ ${step}</div>${sim.twistFor(save.tier + 1) && sim.twistFor(save.tier + 1) !== sim.twistFor(save.tier) ? `<div class="twist">🌬 ${t('twistNew')}: ${t('tw_' + sim.twistFor(save.tier + 1).id)}</div>` : ''}<button id="starGo" class="main${c.ok ? ' ready' : ' locked'}" aria-describedby="nextStep"><i class="coin"></i> ${next.cost}</button>`;
+    const rc = sim.rankCost(save), sum = !c.ok && rc.builds ? `<div class="rankSum">${esc(t('rankSum', { builds: rc.builds, fee: rc.fee, total: rc.total }))}${rc.short ? ' · ' + esc(t('rankShort', { n: rc.short })) : ''}</div>` : '';
+    $('starBox').innerHTML = `<div class="title">${starText(save.tier + 1)} ${t('starUp', { rank: rankName(save.tier + 1) })}</div><div class="need">${needs}</div><div class="nextStep" id="nextStep" aria-live="polite">➜ ${step}</div>${sum}${sim.twistFor(save.tier + 1) && sim.twistFor(save.tier + 1) !== sim.twistFor(save.tier) ? `<div class="twist">🌬 ${t('twistNew')}: ${t('tw_' + sim.twistFor(save.tier + 1).id)}</div>` : ''}<button id="starGo" class="main${c.ok ? ' ready' : ' locked'}" aria-describedby="nextStep"><i class="coin"></i> ${next.cost}</button>`;
     $('starGo').addEventListener('click', () => (sim.canStar(save).ok ? starUp() : showNeed()));
   }
   const goal = id => TIERS[save.tier + 1] && save.built[id] < (TIERS[save.tier + 1].needs[id] ?? 0);
@@ -896,7 +900,7 @@ function shop(fresh = null) {
   // Three kinds of building line. Open: it can be built now or with more coins. Parked: built, and done for good or
   // waiting for a rank; these fold into one closed list. Far: never built and not buildable at this rank; hidden and counted.
   const kind = id => { const c = sim.canBuild(save, id); return c.why !== 'max' && c.why !== 'star' ? 'open' : save.built[id] > 0 ? 'parked' : 'far'; };
-  const order = BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a) || (b === stepId) - (a === stepId)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
+  const order = shopOrder ??= BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a) || (b === stepId) - (a === stepId)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
   const parked = order.filter(id => kind(id) === 'parked');
   let far = order.filter(id => kind(id) === 'far').length;
   $('builds').innerHTML = order.filter(id => kind(id) === 'open').map(id => {
@@ -1002,8 +1006,9 @@ function showNeed() {
   for (const [k, v] of Object.entries(next.needs)) if (save.built[k] < v) { const row = $('builds').querySelector(`button[data-b="${k}"]`)?.closest('.bld'); if (row) els.push(row); }
   els.push(...$('starBox').querySelectorAll('.need span:not(.ok)'));
   if (save.coins < next.cost) els.push($('shopCoins').parentElement);
+  els[0]?.scrollIntoView?.({ block: 'nearest' });   // the dead button leads to the next thing to buy
   for (const el of els) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
-  { const miss = Object.keys(next.needs).filter(k => save.built[k] < next.needs[k]).map(k => `${t('b_' + k)} ${t('lv', { n: next.needs[k] })}`); if (save.coins < next.cost) miss.push(`🪙 ${next.cost}`); $('nextStep').textContent = `➜ ${t('stillNeed', { what: miss.join(', ') })}`; }   // said as well as shown
+  { const miss = Object.keys(next.needs).filter(k => save.built[k] < next.needs[k]).map(k => `${t('b_' + k)} ${t('lv', { n: next.needs[k] })}`); { const rc = sim.rankCost(save); if (rc.short && !rc.builds) miss.push(t('rankShort', { n: rc.short })); }   /* with buildings missing, the sum line under this one already says it */ $('nextStep').textContent = `➜ ${t('stillNeed', { what: miss.join(', ') })}`; }   // said as well as shown
   $('builds').querySelector('.bld.flash')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
   rec.event('rankTry', { need: Object.keys(next.needs).filter(k => save.built[k] < next.needs[k]).join(' '), coins: save.coins < next.cost ? 1 : 0 });
 }
@@ -1015,7 +1020,7 @@ function starUp() {
   const added = sim.menuFor(save).filter(id => !before.includes(id)).map(id => t('r_' + id));
   rec.event('star', { tier: save.tier });
   if (save.tier === TIERS.length - 1) rec.end('won', { day: save.day, served: save.served });
-  shop(); hud();
+  shopOrder = null; shop(); hud();
   flash();
   if (added.length) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('unlocked', { what: added.join(', ') }), 'gold');
   const tw = sim.twistFor(save.tier);
@@ -1118,9 +1123,11 @@ function openWheel(ctx) {
   const ids = sim.WHEEL_IDS.filter(id => !(ctx === 'payback' && (id === 'rob' || id === 'hire')));
   $('wheelItems').innerHTML = ids.map((id, i) => {
     const a = (i / ids.length) * Math.PI * 2 - Math.PI / 2, r = 40, off = id === 'hire' && staff.length >= sim.STAFF_MAX;
-    return `<button data-w="${id}" style="left:${50 + Math.cos(a) * r}%;top:${50 + Math.sin(a) * r}%" ${off ? 'disabled' : ''}><span>${WHEEL_ICON[id]}</span><small>${t('w_' + id)}</small></button>`;
+    const num = id === 'rob' ? `+${sim.robTake(save, g.recipe)}` : id === 'hire' ? `−${t('staffWage', { n: sim.wage(save.tier) })}` : '';   /* the two actions that move coins say how many */
+    return `<button data-w="${id}" style="left:${50 + Math.cos(a) * r}%;top:${50 + Math.sin(a) * r}%" ${off ? 'disabled' : ''}><span>${WHEEL_ICON[id]}</span><small>${t('w_' + id)}</small>${num ? `<em>${esc(num)}</em>` : ''}</button>`;
   }).join('');
   $('wheelMid').textContent = ctx === 'payback' ? t('letGo') : '✖';
+  $('wheelNote').textContent = ctx === 'payback' ? '' : t(g.mood ? 'wheelNoteMood' : 'wheelNoteCalm');
   $('wheel').style.display = 'block'; $('wheelRing').style.animation = 'none'; void $('wheelRing').offsetWidth; $('wheelRing').style.animation = '';
   $('wheelMid').focus({ preventScroll: true });
   for (const b of $('wheelItems').querySelectorAll('button')) b.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - wheelAt < 300) return; pickWheel(b.dataset.w); });

@@ -104,6 +104,7 @@ button.small { min-width: 0; font-size: 15px; }
 .ledger { margin: .3em auto; border-collapse: collapse; }
 .ledger td { padding: 2px 8px; text-align: left; }
 .ledger td:last-child { text-align: right; font-weight: bold; font-variant-numeric: tabular-nums; }
+.ledger tr.today td { border-top: 1px solid var(--ink); }
 .ledger tr.total td { border-top: 2px solid var(--ink); font-size: 1.15em; }
 
 .shopTop { display: flex; justify-content: space-between; align-items: center; }
@@ -191,7 +192,7 @@ button.small { min-width: 0; font-size: 15px; }
 #wheelBtn.hot { animation: wheelHot 0.7s ease-in-out infinite alternate; }
 @keyframes wheelHot { to { transform: scale(1.12) rotate(12deg); } }
 #wheel { position: fixed; inset: 0; background: rgba(20, 12, 8, 0.55); display: none; z-index: 20; }
-#wheelRing { position: absolute; left: 50%; top: 50%; width: min(94vw, 470px); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: repeating-conic-gradient(#ffcf4a 0 16deg, #ff8fb1 16deg 32deg, #8fd3ff 32deg 48deg); border: 5px solid var(--ink); box-shadow: 0 8px 0 var(--shade); animation: wheelIn 0.45s cubic-bezier(.2, 1.5, .4, 1); }
+#wheelRing { position: absolute; left: 50%; top: 50%; width: min(94vw, 470px); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: repeating-conic-gradient(#ffcf4a 0 16deg, #ff8fb1 16deg 32deg, #8fd3ff 32deg 48deg); border: 5px solid var(--ink); box-shadow: 0 8px 0 var(--shade); animation: wheelIn 0.3s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes wheelIn { from { transform: translate(-50%, -50%) rotate(-200deg) scale(0.3); } }
 #wheelItems button { position: absolute; transform: translate(-50%, -50%); width: 18.5%; aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--ink); background: #fffaf0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font: inherit; color: var(--ink); padding: 0; }
 #wheelItems button span { font-size: clamp(22px, 7vw, 32px); line-height: 1; }
@@ -375,3 +376,11 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 #bin.hot i { display: block; }
 @keyframes binHot { from { transform: translate(-50%, -62%) rotate(-8deg); } to { transform: translate(-50%, -62%) rotate(8deg) scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { #bin.hot { animation: none; } }
+#shop #starBox .rankSum { font-size: 12px; opacity: .85; margin: 0 0 4px; }
+#wheelNote { position: absolute; left: 50%; bottom: calc(50% + min(47vw, 235px) + 16px); transform: translateX(-50%); width: max-content; max-width: min(90vw, 430px); text-align: center; color: #fffaf0; background: rgba(20, 12, 8, .82); border-radius: 14px; padding: 8px 12px; font-weight: 800; font-size: 15px; line-height: 1.25; pointer-events: none; } #wheelNote:empty { display: none; }
+#wheelItems button em { font: 900 clamp(7.5px, 2.1vw, 10px)/1 inherit; font-style: normal; color: #a8480a; white-space: nowrap; }
+@media (max-height: 520px) { #wheelNote { bottom: auto; top: 4px; } }
+/* Wheel names fit their circles: two lines allowed, a slightly larger circle, a smaller picture. */
+#wheelItems button { width: 21%; } #wheelItems button span { font-size: clamp(17px, 5.6vw, 27px); } #wheelItems button small { white-space: normal; max-width: 86%; font-size: clamp(8.5px, 2.5vw, 11px); line-height: 1; }
+/* Pause card: every setting keeps its place and size when its label changes (a tester's next tap landed on a button that had moved). */
+#paused .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; } #paused .row button { margin: 0; width: 100%; min-height: 46px; padding: 4px 6px; line-height: 1.15; } #paused #juggleRow2 { grid-template-columns: 1fr; }

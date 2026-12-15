@@ -158,6 +158,12 @@ export function canStar(save) {
   if (missing.length) return { ok: false, why: 'needs', missing, cost: next.cost };
   return { ok: save.coins >= next.cost, why: save.coins >= next.cost ? null : 'coins', cost: next.cost };
 }
+// Everything the next rank still costs: each missing building level, then the rank's own fee.
+export function rankCost(save) {
+  const next = TIERS[save.tier + 1]; if (!next) return null;
+  let builds = 0; for (const [k, v] of Object.entries(next.needs)) for (let lv = save.built[k] + 1; lv <= v; lv++) builds += BUILDINGS[k].cost(lv) ?? 0;
+  return { builds, fee: next.cost, total: builds + next.cost, short: Math.max(0, builds + next.cost - save.coins) };
+}
 export function star(save) { const c = canStar(save); if (!c.ok) return false; save.coins -= c.cost; save.tier++; return true; }
 
 // ---------- difficulty
