@@ -85,3 +85,35 @@ test('IndexedDB commits chunks with the matching host snapshot and rejects a sta
   db.close();
   await clearNativeSaved();
 });
+
+test('an older title tab cannot replace a newer saved journal with a reopened journal', async () => {
+  const { indexedDB } = await import('fake-indexeddb');
+  Object.assign(globalThis, { indexedDB });
+  const { saveNativeJournal, loadNativeSaved, clearNativeSaved } = await import(
+    '../src/ui/native-storage.ts'
+  );
+  const { createNativeOwnerDispatcher } = await import('../src/ui/native-owner-core.ts');
+  const owner = () => createNativeOwnerDispatcher({ project: () => ({}) as never });
+  const monday = owner();
+  const snapshot = (dispatch: ReturnType<typeof owner>) =>
+    dispatch({ kind: 'journal' }) as import('../src/ui/native-notebook.ts').NativeJournalSnapshot;
+  monday({ kind: 'open', args: [7] });
+  const first = snapshot(monday);
+  await saveNativeJournal(first);
+  monday({ kind: 'journal-commit', token: first.token });
+  let revision: string | null | undefined;
+  const loaded = await loadNativeSaved((value: string | null) => {
+    revision = value;
+  });
+  const stale = owner();
+  stale({ kind: 'notebook', input: loaded });
+  monday({ kind: 'step' });
+  const current = snapshot(monday);
+  await saveNativeJournal(current);
+  try {
+    await expect(saveNativeJournal(snapshot(stale), revision)).rejects.toThrow(/changed/i);
+    expect((await loadNativeSaved())?.minute).toBe(current.world.minute);
+  } finally {
+    await clearNativeSaved();
+  }
+});

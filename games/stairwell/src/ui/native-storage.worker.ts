@@ -8,7 +8,8 @@ scope.onmessage = async () => {
     scope.postMessage({
       ok: false,
       unreadable: error instanceof UnreadableNativeSaveError,
-      value: error instanceof UnreadableNativeSaveError ? error.raw : undefined,
+      raw: error instanceof UnreadableNativeSaveError ? error.raw : undefined,
+      revision: error instanceof UnreadableNativeSaveError ? error.revision : undefined,
       error: error instanceof Error ? error.message : 'Native save could not be read.',
     });
   }

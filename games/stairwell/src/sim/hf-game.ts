@@ -68,6 +68,7 @@ import {
   planDay,
   reportBuilding,
   sayBuilding,
+  usesRevisedRules,
 } from './hf-world.ts';
 import { PRIVATE_WORK } from './month.ts';
 import { applyHostLife, validateNativeLifeInputs, validateNativeLifeOpening } from './native-cast-life.ts';
@@ -381,6 +382,18 @@ export function completeBuildingTask(
     report = reportBuilding(world);
   task.done = at;
   task.hook = hook;
+  if (
+    usesRevisedRules(world.version) &&
+    world.swappedDay === Math.floor(task.from / 1440) + 1 &&
+    task.carried &&
+    task.kind === 'bread' &&
+    (task.for === 'hacer' || task.for === 'sevim')
+  )
+    world.protocol.paperMixups.push({
+      at: at + 60,
+      reader: task.for,
+      other: task.for === 'hacer' ? 'sevim' : 'hacer',
+    });
   if (world.month && task.storyFor && !late) {
     world.month.helped[task.storyFor] = true;
     sayBuilding(world, 'narrator', PRIVATE_WORK[task.storyFor].outcome, 'event');
@@ -1010,6 +1023,23 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
   });
 }
 
+export function nightVisitorLine(world: BuildingWorld, day: number): string {
+  const onShift =
+    usesRevisedRules(world.version) &&
+    buildingEngine(world).active.some(
+      (activity) => activity.person === 'derya' && activity.offer.id === 'derya-night-work',
+    );
+  if (onShift)
+    return day === 2
+      ? 'Near midnight a man rang flat 5. Derya was working, and nobody answered.'
+      : 'The man rang flat 5 again after eleven. He waited on the landing, then left.';
+  if (day === 2)
+    return 'Near midnight a man rang flat 5. Derya let him in, and looked down the stairs before she shut the door.';
+  if (day === 3)
+    return 'The same man came to flat 5 late again. He carried a bag this time. The curtain on the landing moved.';
+  return 'The man came to flat 5 again after eleven. You heard him laugh on the landing, and Derya say “shh”.';
+}
+
 /** The old morning routine used retrospective clock changes. The native host
  * offers the same20minute meals and550minute sleep in chronological order:
  *21:00 meal,21:20 sleep,06:30 meal, then07:00 opening. Real outcomes stay in HF.
@@ -1183,16 +1213,7 @@ function turnBuildingPage(world: BuildingWorld): void {
         if (events.length) applyBuildingEvents(world, events);
         if (awake.some(({ person }) => person === KAPICI)) {
           world.secrets['derya:visitor'] ??= day;
-          sayBuilding(
-            world,
-            'narrator',
-            day === 2
-              ? 'Near midnight a man rang flat 5. Derya let him in, and looked down the stairs before she shut the door.'
-              : day === 3
-                ? 'The same man came to flat 5 late again. He carried a bag this time. The curtain on the landing moved.'
-                : 'The man came to flat 5 again after eleven. You heard him laugh on the landing, and Derya say “shh”.',
-            'event',
-          );
+          sayBuilding(world, 'narrator', nightVisitorLine(world, day), 'event');
         }
         for (const { person, sleep } of waking)
           if (sleep) {

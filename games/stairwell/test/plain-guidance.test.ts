@@ -696,3 +696,30 @@ test('retained production map handler checks the current walking/busy state on c
     vi.unstubAllGlobals();
   }
 });
+
+test('a trip forecast counts the job time before claiming an on-time finish', async () => {
+  const { _debug } = await import('../src/ui/app.ts');
+  const { action } = orderDom();
+  try {
+    const world = openBuilding(7);
+    _debug.clearSelection();
+    world.tasks = [
+      {
+        id: 1,
+        kind: 'job',
+        for: 'hacer',
+        place: 'door:hacer',
+        label: 'Help with a table',
+        work: 12,
+        from: world.minute,
+        by: world.minute + 10,
+      },
+    ];
+    installNativeProjection(world, nativeOwnerProjection(world, ['door:hacer']));
+    _debug.tripActions(world, action as unknown as HTMLElement);
+    expect(action.innerHTML).toContain('includes 12 min of work');
+    expect(action.innerHTML).toMatch(/about \d+ min late/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

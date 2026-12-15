@@ -1,6 +1,7 @@
 /** Browser ownership and durable recovery around the sole SDK shelf route.
  * Files keep provenance; only an acknowledged native write owns a shelf head.
  */
+
 import {
   anchorPersonaLife,
   canonicalPersona,
@@ -29,6 +30,7 @@ import { currentBody } from '../sim/hf-readings.ts';
 import { replayBuilding } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint } from '../sim/hf-run.ts';
 import type { BuildingEdition, BuildingWorld } from '../sim/hf-world.ts';
+import { isWorkEdition } from '../sim/hf-world.ts';
 import {
   ALLOCATION,
   admitNativeCast,
@@ -408,7 +410,7 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
     const serial = generation,
       previous = options.current();
     options.recording('pending-cast-group', false);
-    if (edition === 'stairwell@16') {
+    if (isWorkEdition(edition)) {
       if (!fresh) refuseWorkTransfer(edition);
       const world = await game.open(seed, edition);
       runtime(world).authority = NATIVE_CAST_AUTHORITY;
@@ -862,7 +864,7 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
     if (file) return Promise.resolve({ ok: true });
     const world = options.current(),
       serial = generation;
-    if (!world || world.version === 'stairwell@16') return Promise.resolve({ ok: true });
+    if (!world || isWorkEdition(world.version)) return Promise.resolve({ ok: true });
     const task = pending
       .catch(() => {})
       .then(async (): Promise<PublicationResult> => {

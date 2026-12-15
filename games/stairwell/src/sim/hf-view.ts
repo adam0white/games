@@ -2,21 +2,21 @@
 import { FACTS, INVENTABLE, KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
 import type { Place, Task } from './building-types.ts';
 import { buildingFloor, buildingTravelMinutes } from './hf-game.ts';
-import { type BuildingWorld, buildingDay, buildingPeopleTogether } from './hf-world.ts';
+import { BUILDING_EDITIONS, type BuildingWorld, buildingDay, buildingPeopleTogether } from './hf-world.ts';
 
 export type GameState = BuildingWorld;
 export type { Input, NewInput, Place, Said, Task } from './building-types.ts';
 export { nameOf } from './building-words.ts';
 export { INVENTABLE };
-export const GAME_VERSION = 'stairwell@14';
-export const MONTH_VERSION = 'stairwell@15';
-export const WORK_START_VERSION = 'stairwell@16';
+export const GAME_VERSION = 'stairwell@17';
+export const MONTH_VERSION = 'stairwell@18';
+export const WORK_START_VERSION = 'stairwell@19';
 export const DAY_START = 420;
 export const DAY_END = 1260;
 export const TOP_FLOOR = 4;
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const canReplay = (value: string | undefined): boolean =>
-  value === GAME_VERSION || value === MONTH_VERSION || value === WORK_START_VERSION;
+  BUILDING_EDITIONS.some((edition) => edition === value);
 export const dayOf = (minute: number) => Math.floor(minute / 1440) + 1;
 export const dayStart = (day: number) => (day - 1) * 1440;
 export const dayName = (day: number) => {

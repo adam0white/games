@@ -1,6 +1,6 @@
 /** Scripted building consequences occur at their actual scheduled time. A
  * completed peek is an HF activity; later forwarding is authored world fiction. */
-import { type DeepReadonly, type HostRequest, type PerceptData } from '@adam0white/human-framework';
+import type { DeepReadonly, HostRequest, PerceptData } from '@adam0white/human-framework';
 import { KAPICI, type Rid } from './building-cast.ts';
 import { nameOf } from './building-words.ts';
 import { buildingOffer, parcelPrivacyNorm } from './hf-authoring.ts';
@@ -15,7 +15,7 @@ import {
 import { canSpeakBuilding } from './hf-player-actions.ts';
 import { currentBody, currentNormUnderstanding, currentTraits } from './hf-readings.ts';
 import type { BuildingActivity } from './hf-run.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
+import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding, usesRevisedRules } from './hf-world.ts';
 
 export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void {
   if (world.phase !== 'day') return;
@@ -58,10 +58,11 @@ export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void
       'journal',
     );
     stampBuilding(world, 'swap');
-    world.protocol.paperMixups.push(
-      { at: world.minute + 60, reader: 'hacer', other: 'sevim' },
-      { at: world.minute + 60, reader: 'sevim', other: 'hacer' },
-    );
+    if (!usesRevisedRules(world.version))
+      world.protocol.paperMixups.push(
+        { at: world.minute + 60, reader: 'hacer', other: 'sevim' },
+        { at: world.minute + 60, reader: 'sevim', other: 'hacer' },
+      );
   }
   const witness = witnesses.find((resident) => resident.id !== 'derya');
   if (witness) {

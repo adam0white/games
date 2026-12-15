@@ -10,7 +10,7 @@ import {
   currentTies,
   currentTraits,
 } from './hf-readings.ts';
-import { storyNewsBuilding, storyTellBuilding } from './hf-stories.ts';
+import { canAskFund, storyNewsBuilding, storyTellBuilding } from './hf-stories.ts';
 import {
   type BuildingWorld,
   buildingDay,
@@ -18,6 +18,7 @@ import {
   reportBuilding,
   sayBuilding,
   stampBuilding,
+  usesRevisedRules,
 } from './hf-world.ts';
 import { RELAY_POLICY } from './month.ts';
 import { hashUnit } from './rng.ts';
@@ -61,6 +62,7 @@ export function askNewsBuilding(
 ): void {
   if (!canTalk(w, who)) return;
   const r = resident(w, who);
+  if (who === 'burak' && canAskFund(w) && storyNewsBuilding(w, who, promiseDues)) return;
   if (r.newsDay === buildingDay(w)) {
     sayBuilding(w, who, 'You asked me already. Nothing has happened since.', 'voice');
     return;
@@ -211,7 +213,7 @@ export function deliverBuildingClaim(
       at: w.minute,
       caretaker: { at: w.minute, lie },
     });
-  else if (r.told.length > 40) r.told.splice(0, r.told.length - 40);
+  else if (!usesRevisedRules(w.version) && r.told.length > 40) r.told.splice(0, r.told.length - 40);
   const [subject = '', trait = ''] = prop.split(':');
   const person = subject in RESIDENTS,
     unfav = bad.has(trait) ? value : good.has(trait) ? !value : false;

@@ -1,6 +1,6 @@
 import { KAPICI, RIDS } from './building-cast.ts';
 import type { Input as BuildingInput } from './building-types.ts';
-import type { BuildingWorld } from './hf-world.ts';
+import { BUILDING_EDITIONS, type BuildingWorld, isWeekEdition } from './hf-world.ts';
 import { validateNativeLifeInputs } from './native-cast-life.ts';
 
 type Check = (value: unknown) => void;
@@ -231,7 +231,7 @@ const protocol = obj({
 });
 const world = obj(
   {
-    version: one('stairwell@14', 'stairwell@15', 'stairwell@16'),
+    version: one(...BUILDING_EDITIONS),
     seed: integer,
     minute: nat,
     phase: one('day', 'night', 'sunday', 'end'),
@@ -349,7 +349,7 @@ export function decodeBuildingWorld(inputValue: unknown): BuildingWorld {
     assertPlainBuildingData(inputValue);
     world(inputValue);
     const w = inputValue as BuildingWorld;
-    if (!w.stories || (w.version === 'stairwell@14' ? w.month !== undefined : w.month === undefined)) fail();
+    if (!w.stories || (isWeekEdition(w.version) ? w.month !== undefined : w.month === undefined)) fail();
     if (w.residents.length !== RIDS.length || new Set(w.residents.map((r) => r.id)).size !== RIDS.length)
       fail();
     const ids = new Set(w.tasks.map((t) => t.id));

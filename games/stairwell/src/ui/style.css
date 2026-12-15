@@ -1241,3 +1241,68 @@ body {
     grid-template-rows: 44px auto minmax(120px, 1.7fr) minmax(192px, 1fr) minmax(0, auto);
   }
 }
+
+.time-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.time-actions button {
+  padding: 2px 8px;
+  font-size: 13px;
+}
+.speech-overlay {
+  pointer-events: none;
+}
+.sheet-tabs button {
+  min-width: 44px;
+}
+.game.has-conversation .journal,
+.game.decision .journal {
+  display: block;
+  flex: 1 0 84px;
+  min-height: 84px;
+  border-top: 1px dashed var(--ink-soft);
+}
+.game.has-conversation .sheet,
+.game.decision .sheet {
+  flex: 1 1 auto;
+}
+.game > .action-bar {
+  overscroll-behavior: contain;
+}
+dialog.other-ways {
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.other-ways .sheet-body {
+  padding-block: 10px;
+}
+@media (max-width: 899px) {
+  .game,
+  .game.decision {
+    grid-template-rows: 44px minmax(44px, auto) 288px minmax(0, 1fr) minmax(0, auto);
+    overflow-y: auto;
+  }
+  .game > .play-panel {
+    min-height: 148px;
+  }
+  .game > .action-bar {
+    max-height: min(110px, 17dvh);
+  }
+  .game.has-conversation .sheet,
+  .game.decision .sheet {
+    min-height: 36px;
+  }
+  .game.has-conversation > .play-panel,
+  .game.decision > .play-panel {
+    min-height: 164px;
+  }
+}
+
+@media (max-width: 899px) {
+  .speech-overlay {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}

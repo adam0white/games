@@ -10,7 +10,7 @@ import type { Input } from '../sim/building-types.ts';
 import { buildingEngine } from '../sim/hf-game.ts';
 import { replayBuilding } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint } from '../sim/hf-run.ts';
-import type { BuildingEdition, BuildingWorld } from '../sim/hf-world.ts';
+import { BUILDING_EDITIONS, type BuildingEdition, type BuildingWorld } from '../sim/hf-world.ts';
 import { validateNativeReceiptMetadata } from '../sim/native-cast-life.ts';
 
 export type NativeJournalSnapshot = {
@@ -111,7 +111,7 @@ export function readNativeNotebook(input: unknown): NativeNotebook {
     return invalid();
   if (
     input.format !== 'stairwell-notebook/4' ||
-    !['stairwell@14', 'stairwell@15', 'stairwell@16'].includes(input.game as string) ||
+    !BUILDING_EDITIONS.some((edition) => edition === input.game) ||
     typeof input.seed !== 'number' ||
     !Number.isFinite(input.seed) ||
     !Number.isSafeInteger(input.minute) ||

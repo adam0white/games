@@ -45,7 +45,19 @@ export type BuildingWorld = WorldState & {
     }[];
   };
 };
-export type BuildingEdition = 'stairwell@14' | 'stairwell@15' | 'stairwell@16';
+export const BUILDING_EDITIONS = [
+  'stairwell@14',
+  'stairwell@15',
+  'stairwell@16',
+  'stairwell@17',
+  'stairwell@18',
+  'stairwell@19',
+] as const;
+export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
+export const usesRevisedRules = (edition: string) =>
+  edition === 'stairwell@17' || edition === 'stairwell@18' || edition === 'stairwell@19';
+export const isWorkEdition = (edition: string) => edition === 'stairwell@16' || edition === 'stairwell@19';
+export const isWeekEdition = (edition: string) => edition === 'stairwell@14' || edition === 'stairwell@17';
 export const buildingDay = (world: BuildingWorld): number => Math.floor(world.minute / 1440) + 1;
 export function sayBuilding(
   world: BuildingWorld,
@@ -287,7 +299,7 @@ export function openingWorld(seed: number, edition: BuildingEdition): BuildingWo
     knocks: 0,
   };
   s.stories = newStories();
-  if (edition !== 'stairwell@14') s.month = newMonth();
+  if (!isWeekEdition(edition)) s.month = newMonth();
 
   const derya = s.residents.find((resident) => resident.id === 'derya');
   if (!derya) throw Error('The building has no authored Derya schedule.');

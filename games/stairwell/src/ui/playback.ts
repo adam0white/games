@@ -1,24 +1,23 @@
+import { RIDS } from '../sim/building-cast.ts';
 import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
-import { faceToFace, type GameState, openTasks } from '../sim/hf-view.ts';
+import { dayOf, faceToFace, type GameState, openTasks, travelMinutes } from '../sim/hf-view.ts';
+import { PRIVATE_WORK } from '../sim/month.ts';
+import { PRIVATE_FACTS } from '../sim/stories.ts';
 
-/** UI time only. Travel is brisk; decisions and reading keep their time. */
+/** UI time only. The simulation still advances in whole game minutes. */
 export function playback(
   state: GameState,
   talking: boolean,
   inspecting: boolean,
   selectedSpeed: number | null = null,
 ): { rate: number; reason: string } {
-  if (state.month && (inspecting || talking))
-    return {
-      rate: 0.6,
-      reason: inspecting ? 'You are reading. Time moves slowly.' : 'You are talking. Time moves slowly.',
-    };
   if (inspecting) return { rate: 0, reason: 'You are reading. Time is paused.' };
   if (talking) return { rate: 0, reason: 'You are talking. Time is paused.' };
   if (state.k.walk || state.k.busyUntil > state.minute)
     return { rate: selectedSpeed ?? 6, reason: 'You are travelling or working.' };
+  const orders = openTasks(state);
   if (
-    openTasks(state).some(
+    orders.some(
       (task) =>
         task.kind === 'parcel' &&
         task.carried &&
@@ -30,37 +29,67 @@ export function playback(
       rate: selectedSpeed ?? 6,
       reason: 'You are waiting with a parcel. Time follows your chosen speed.',
     };
-  if (openTasks(state).length > 0) return { rate: 0.6, reason: 'Orders are waiting.' };
-  return { rate: selectedSpeed ?? 6, reason: 'Time is passing.' };
+  return {
+    rate: selectedSpeed ?? (orders.length ? 2 : 8),
+    reason: orders.length ? 'Orders are waiting.' : 'Time is passing.',
+  };
 }
 
-export function canWait(state: GameState, talking: boolean, inspecting: boolean): boolean {
-  return (
-    state.phase === 'day' &&
-    !talking &&
-    !inspecting &&
-    !state.k.walk &&
-    state.k.busyUntil <= state.minute &&
-    openTasks(state).length === 0
-  );
+export function canWait(state: GameState, talking: boolean): boolean {
+  return state.phase === 'day' && !talking;
 }
 
-/** Stop on the first new line, order, or person. Never step over the event. */
+function taskCutoffs(state: GameState): number[] {
+  return openTasks(state).flatMap((task) => {
+    const pickup = !task.carried && task.pickup ? task.pickup : task.place;
+    const trip = travelMinutes(state, state.k.at, pickup) + travelMinutes(state, pickup, task.place);
+    return [task.by - trip - (task.work ?? 0), task.by - 1];
+  });
+}
+
+/** Advance normally up to the next decision; leave dialogue and deadlines available. */
 export function untilSomethingHappens(state: GameState): number {
-  const line = state.lineNo;
-  const tasks = openTasks(state)
-    .map((task) => task.id)
-    .join(',');
-  const faces = faceToFace(state).join(',');
   const start = state.minute;
-  while (state.phase === 'day' && state.minute - start < 840) {
+  const day = dayOf(start);
+  const midnight = (day - 1) * 1440;
+  const line = state.lineNo;
+  const tasks = new Set(openTasks(state).map((task) => task.id));
+  const faces = new Set(faceToFace(state));
+  const home = new Set(state.residents.filter((resident) => resident.where === 'home').map((r) => r.id));
+  const working = !!state.k.walk || state.k.busyUntil > start;
+  const month = state.month;
+  const stops = [
+    ...taskCutoffs(state),
+    midnight + 1259,
+    ...(day === 3 ? [midnight + 599] : []),
+    ...(day === 6 && !state.stories?.fund.agreed ? [midnight + 1079] : []),
+    ...(day === 6 && state.ring.answer === null ? [midnight + 1109] : []),
+    ...(month && day >= 15
+      ? RIDS.filter((who) => state.secrets[PRIVATE_FACTS[who]] !== undefined && !month.helped[who]).map(
+          (who) =>
+            midnight + 1140 - PRIVATE_WORK[who].minutes - travelMinutes(state, state.k.at, `door:${who}`),
+        )
+      : []),
+    ...(month?.invoiceDueAt !== undefined && month.supplierBalance > 0 && !month.supplierLate
+      ? [month.invoiceDueAt + 540]
+      : []),
+    ...(month?.repaymentAt !== undefined &&
+    month.duesBalance > 0 &&
+    month.missedPaymentAt !== month.repaymentAt
+      ? [month.repaymentAt + 540]
+      : []),
+  ];
+  const stop = Math.min(start + 840, ...stops.filter((minute) => minute >= start));
+  while (state.phase === 'day' && state.minute < stop) {
     step(state);
     if (
-      state.lineNo !== line ||
-      openTasks(state)
-        .map((task) => task.id)
-        .join(',') !== tasks ||
-      faceToFace(state).join(',') !== faces
+      (working && !state.k.walk && state.k.busyUntil <= state.minute) ||
+      state.said.some(
+        (entry) => (entry.n ?? -1) >= line && entry.kind !== 'journal' && entry.kind !== 'margin',
+      ) ||
+      openTasks(state).some((task) => !tasks.has(task.id)) ||
+      faceToFace(state).some((face) => !faces.has(face)) ||
+      state.residents.some((resident) => resident.where === 'home' && !home.has(resident.id))
     )
       break;
   }

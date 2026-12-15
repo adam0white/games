@@ -558,3 +558,63 @@ test('an accepted pre-update save explains starting fresh and leaves New game re
   expect(packet).toEqual(before);
   expect(io.save).not.toHaveBeenCalled();
 });
+
+test('day 28 share text reports the renewal vote', async () => {
+  const { _debug } = await import('../src/ui/app.ts');
+  const world = openBuilding(7, 'stairwell@15');
+  world.minute = 27 * 1440 + 660;
+  world.phase = 'end';
+  if (!world.month) throw Error('Missing month');
+  world.month.stay = true;
+  const report = { tips: 0, late: 0, missed: 0, treats: [], caught: [], talks: 0 };
+  world.reports.push({ ...report, day: 6, done: 5 }, { ...report, day: 27, done: 2 });
+  await _debug.begin(world);
+  expect(app.innerHTML).toContain('The residents renewed my agreement');
+  expect(app.innerHTML).not.toContain('votes for a raise');
+  expect(app.innerHTML).toContain('On-time jobs 2 × 2');
+});
+
+test('Go tapped during a worker update reaches the same owner exactly once', async () => {
+  const { _debug } = await import('../src/ui/app.ts');
+  const world = openBuilding(7);
+  world.phase = 'end';
+  await _debug.begin(world);
+  let finish!: () => void;
+  io.update.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const previous = _debug.send({ kind: 'next' });
+  const trip = _debug.send({ kind: 'go', to: 'bakery' });
+  finish();
+  await Promise.all([previous, trip]);
+  expect(io.update.mock.calls.filter(([operation]) => operation.input?.kind === 'go')).toHaveLength(1);
+});
+
+test('Skip tapped during a clock step is applied once after that step', async () => {
+  const { openBuilding: currentBuilding } = await import('../src/sim/hf-game.ts');
+  const { _debug } = await import('../src/ui/app.ts');
+  const world = currentBuilding(7);
+  world.phase = 'end';
+  await _debug.begin(world);
+  world.phase = 'day';
+  let finish!: () => void;
+  io.update.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  io.update.mockImplementationOnce(() => {
+    world.phase = 'end';
+  });
+  _debug.queueMinutes(1);
+  const frame = _debug.frame(1000);
+  const skipped = _debug.skip();
+  const duplicate = _debug.skip();
+  finish();
+  await Promise.all([frame, skipped, duplicate]);
+  expect(io.update.mock.calls.map(([operation]) => operation.kind)).toEqual(['step', 'wait']);
+});
