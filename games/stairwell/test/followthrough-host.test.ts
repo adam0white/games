@@ -59,14 +59,10 @@ test('a resident acknowledges completed work at the next face-to-face encounter'
   world.k.at = task.place;
   hacer.where = 'work';
   completeBuildingTask(world, task, false);
-  expect(world.said.some((line) => line.who === 'hacer' && line.text.includes('noticed the work'))).toBe(
-    false,
-  );
+  expect(world.said.some((line) => line.who === 'hacer' && line.text.startsWith('I noticed'))).toBe(false);
   hacer.where = 'home';
   actBuilding(world, { kind: 'news', who: 'hacer' });
-  expect(world.said.some((line) => line.who === 'hacer' && line.text.includes('noticed the work'))).toBe(
-    true,
-  );
+  expect(world.said.some((line) => line.who === 'hacer' && line.text.startsWith('I noticed'))).toBe(true);
 });
 
 test('a personal reply takes time and lets the resident choose whether to continue', async () => {
