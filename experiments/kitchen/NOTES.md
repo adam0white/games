@@ -1429,16 +1429,19 @@ Under 360 px the two buttons show icons only.
 
 A static review by another model listed fourteen findings and five number mismatches. Each was checked in the code first; all
 nineteen held. Rules in `shift.js` and `story.js` got a failing check in `bots.mjs` (block "review fixes") before the fix, and a
-mutation run reverted each new rule once to confirm its check fails. Browser fixes were checked with a scripted page probe that
-also failed on the old code (style change threw `b.clone is not a function`; the sound toggle wrote old coins back; a quit and a
-reload paid no wages).
+mutation run reverted each new rule once to confirm its check fails. A throwaway page probe (not kept) checked four browser fixes
+and failed on the old code: the golden knife style change (threw `b.clone is not a function`), the sound toggle (wrote old coins
+back), the storage reload on the menu, and staff settlement on quit and reload. The other page fixes (Wheel button and line after
+a pause, the action sheet, seeded chopping and alarm, the plate, reduced motion, the fight commit, the clock, the gauge, the golden
+banner, the replay goal) were traced by reading only; the phone check and `walks/live.mjs` pass but do not exercise them.
 
 Fixed:
 - A Rush shift that served nobody earns no star and no mission; the HUD uses the same rule (`sh.starsOf`).
 - A guest in a Rush fist fight does not walk out during it (`e.fighting`), and the fight's result is applied the moment it ends.
   The robber fight's coins also move at that moment, so a quit or pause in the next 0.9 s cannot undo or delay them.
 - Staff wages and owed shifts are settled once a day worked, also when the day is left by Menu or by a reload (new key
-  `kitchen-staffdue`, set while a day with staff runs).
+  `kitchen-staffdue`, set when a day starts with staff or someone is hired). Decision: Play then Menu with staff on the books
+  costs a day's wages and an owed shift even with nobody served. The alternative is to set the mark at the first payment.
 - Saved open story missions take their current goal and mood (`story.reopen`). A Wheel mission for a moody guest counts only on
   one ("Too fussy?" paid for Cook it! on anyone). An armed then-feed mission is dropped on load and at the start of a day.
 - Missions today's cards open get their mood and dish in today's plan.
@@ -1460,5 +1463,7 @@ Left:
   did meanwhile. Only the menu and shop take the other tab's save in. A real fix needs merged writes across tabs.
 - The rebel fight and the ordinary day's Wheel fight still settle 0.9 s after they end; neither costs coins, so a quit there only
   skips a staff loss or a mood change.
-- With zero served and coins over a target, the Rush end card's "next star" line can disagree with the stars shown.
+- With zero served and coins over a target, the Rush end card's "next star" line and the HUD's coins/next readout can disagree
+  with the stars shown.
+- Saved story goals are brought up to date only when a day begins: an old save that plays a Rush first keeps the old goal there.
 - A tab that loads while another tab is mid-day with staff settles that day early; the other tab's later save overwrites it.

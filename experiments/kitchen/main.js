@@ -321,7 +321,7 @@ function order() {
   if (g.critic) { banner(t('criticIn'), t('criticSub', { name: g.critic })); coach(t('criticRules'), 5); heartOn(true); rec.event('critic', { step: 'in', recipe: g.recipe }); }
   if (g.mood) { g.model?.bubble.show(null, g.mood); coach(t('mood_' + g.mood), 3); later(1100, () => { if (g?.model && phase === 'order') g.model.bubble.show(art.thumb(dishModel(g.recipe))); }); }
   g.wheelOffer = !g.critic && (wheelOn() || (wheelSoon() ? 'locked' : false)); wheelBtn(g.wheelOffer);   // wheelOffer: still on offer for this order (a pause hides the button, resume shows it again)
-  wait(g.tut === 0 ? 2.2 : g.critic ? 3.6 : g.mood ? 3.2 : wheelOn() ? 1.6 : 1.1, () => { if (phase !== 'order') return; wheelBtn(false); if (storyOpen()) pendingCatch = g; else startCatch(); });
+  wait(g.tut === 0 ? 2.2 : g.critic ? 3.6 : g.mood ? 3.2 : wheelOn() ? 1.6 : 1.1, () => { if (phase !== 'order') return; wheelBtn(false); g.wheelOffer = false; if (storyOpen()) pendingCatch = g; else startCatch(); });
 }
 function dishModel(id) { const r = RECIPES[id]; if (r.dish) return r.dish; if (r.bowl) return 'bowl'; const first = Object.keys(r.need)[0]; return ING[first]?.chop ?? ING[first]?.model ?? 'carrot'; }
 const itemModel = id => (ING[id] ?? JUNK[id]).model;
