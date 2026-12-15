@@ -178,9 +178,10 @@ export class Continuity {
       let candidate: State | undefined;
       if (this.shelf.enabled && !localOnly) {
         // An unreadable inventory is not an empty inventory.
-        const unresolved = await this.preparations.list();
-        // Its people may belong to that opening. This watch does not ask for them, and it still starts.
-        if (unresolved.some((record) => record.phase !== 'acknowledged' && madeNow(record)))
+        const unresolved = await this.pendingPreparations();
+        // The title still offers that opening, and its people may belong to it. This watch does not ask for them,
+        // and it still starts. An opening that can no longer be offered holds nobody back.
+        if (unresolved.some((record) => record.phase !== 'acknowledged'))
           throw Error('Shelf unavailable. A saved prepared opening holds these people.');
         this.changed();
         let batch: LifeBatchPreparation | undefined;
@@ -302,8 +303,17 @@ export class Continuity {
           throw Error('Preparation cancelled before its claim.');
         }
         // This is the only real transport call. Local SDK staging did not acknowledge it.
-        await this.shelf.request(staged.request);
-        if (reservation) reservation = await this.preparations.transition(reservation, 'acknowledged');
+        let answered = true;
+        try {
+          await this.shelf.request(staged.request);
+        } catch (error) {
+          // No answer does not say whether the claim arrived. This watch keeps it, so nobody is held by a watch that
+          // does not exist. Its record stays 'unknown'.
+          if (!shelfUnavailable(error)) throw error;
+          answered = false;
+        }
+        if (reservation && answered)
+          reservation = await this.preparations.transition(reservation, 'acknowledged');
       }
       if (!current())
         throw Error('The game changed. The prepared opening remains saved; the current watch is unchanged.');

@@ -206,20 +206,21 @@ export class Continuity {
       // Construct the complete receiving Run before claiming any shared head.
       const state = createGame(seed, chapter);
       if (generation !== this.generation) throw new Error('The run changed before claiming its people.');
-      if (claims.length)
-        await shelf
-          .request({
+      if (claims.length) {
+        try {
+          await shelf.request({
             action: 'putBatch',
             envelopes: claims,
             expectedHeads: Object.fromEntries(
               heads.map(([castId, head]) => [castId, head?.revision ?? null]),
             ),
-          })
-          .catch((error) => {
-            // No answer does not say whether the claim arrived. This season keeps it: if it arrived, these are
-            // its people, and if it did not, the page refuses their later histories and keeps its own.
-            if (!shelfUnavailable(error)) throw error;
           });
+        } catch (error) {
+          // No answer does not say whether the claim arrived. This season keeps it: if it arrived, these are
+          // its people, and if it did not, the page refuses their later histories and keeps its own.
+          if (!shelfUnavailable(error)) throw error;
+        }
+      }
       if (generation !== this.generation) throw new Error('The run changed. No new chapter was started.');
       this.state = state;
       this.runId = runId;

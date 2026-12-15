@@ -320,3 +320,49 @@ it('recovers a durably prepared but never forwarded cancelled opening with one e
     vi.unstubAllGlobals();
   }
 });
+
+it('keeps a claim that got no answer, and links people again at the next start', async () => {
+  const { IDBFactory } = await import('fake-indexeddb');
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  const input = await incoming();
+  let silent = true;
+  const actions: string[] = [];
+  const shelf = {
+    enabled: true,
+    ready: Promise.resolve(),
+    async request<T>(q: { action: string }): Promise<T> {
+      actions.push(q.action);
+      if (q.action === 'putBatch') {
+        if (silent) throw Error('Shelf unavailable. Use a local file.');
+        return undefined as T;
+      }
+      return {
+        inputs: [input],
+        blocked: [],
+        expectedHeads: Object.fromEntries(
+          ALLOCATION.map((c) => [c.castId, c.castId === input.parent.castId ? input.parent.revision : null]),
+        ),
+      } as T;
+    },
+  };
+  const lab = { build: () => ({ c: 'test' }), setPersonaRecording() {} } as unknown as Lab;
+  const c = new Continuity(lab, shelf as never);
+  try {
+    const state = await c.fresh(7);
+    // The person is in this watch, whether or not the claim arrived.
+    expect(state.chapter?.inputs).toEqual([input]);
+    expect(c.heads.map((head) => head.castId)).toEqual([input.parent.castId]);
+    expect((await c.preparations.list()).map((r) => r.phase)).toEqual(['unknown']);
+    const saved = c.localSave(state);
+    const reopened = new Continuity(lab, shelf as never);
+    expect(reopened.localSave(await reopened.loadLocal(saved))).toBe(saved);
+    expect(await reopened.pendingPreparations()).toEqual([]);
+    silent = false;
+    actions.length = 0;
+    const next = await reopened.fresh(8);
+    expect(actions).toEqual(['prepareBatch', 'putBatch']);
+    expect(next.chapter?.inputs).toEqual([input]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

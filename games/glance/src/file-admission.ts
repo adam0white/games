@@ -76,7 +76,8 @@ export async function admitNative(text: string, copies: readonly CopySource[] = 
   if (raw.preparation !== undefined) {
     preparation = raw.preparation;
     await checkPreparation(preparation!);
-    if (preparation!.phase !== 'acknowledged') throw Error('This prepared claim is not acknowledged.');
+    // 'unknown' is a watch that started while its claim got no answer. A claim that was never sent has no watch.
+    if (preparation!.phase === 'prepared') throw Error('This prepared claim is not acknowledged.');
     const prepared = safeFile(preparation!.candidate);
     if (prepared.preparation !== undefined) throw Error('Nested preparation.');
     await admitPublic(prepared);

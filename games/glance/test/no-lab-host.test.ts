@@ -78,14 +78,10 @@ const answering = (request: (r: PersonaRequest) => Promise<unknown>) => {
   return new Continuity(lab, { enabled: true, ready: Promise.resolve(), setEnabled() {}, request } as never);
 };
 
-it('starts without them while an earlier opening still holds these people', async () => {
+it('starts without them while the title still offers an opening that holds these people', async () => {
   const request = vi.fn(async () => null);
   const c = answering(request);
-  const { GAME_VERSION } = await import('../src/sim/dam.ts');
-  const held = { phase: 'unknown', candidate: JSON.stringify({ run: { game: GAME_VERSION } }) };
-  vi.spyOn(c.preparations, 'list').mockResolvedValue([held] as never);
-  const { madeNow } = await import('../src/preparation-store.ts');
-  expect(madeNow(held as never)).toBe(true);
+  vi.spyOn(c, 'pendingPreparations').mockResolvedValue([{ phase: 'unknown' }] as never);
   expect((await c.fresh(7)).people).toHaveLength(5);
   expect(c.heads).toEqual([]);
   expect(request).not.toHaveBeenCalled();
