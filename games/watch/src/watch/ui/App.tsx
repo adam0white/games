@@ -541,6 +541,9 @@ export function App() {
               <span className="w-desktop-name">The Night Watch · </span>
               {passes ? passingHeader(passes) : headerLine(frame)} ·{' '}
               {((passes?.frame ?? frame).souls.split(' in ')[0] ?? '').toLowerCase()}
+              {frame.phase === 'dusk' && !passes && frame.offWatch
+                ? `, ${frame.watchers.length} on watch`
+                : ''}
             </p>
           )}
           <PhaseInfo frame={displayFrame} onToggle={setInfo} />
@@ -1250,6 +1253,15 @@ export function DuskPanel({
           !frame.watchers.some((w) => w.posted && postSection(w.posted) === x.id),
       );
   const lamed = frame.villagers.filter((v) => v.limp && v.age !== 'child').map((v) => v.name);
+  const stakes = frame.stakes ? (
+    <div className="w-stakes" role="note" aria-label="What is at stake">
+      {frame.stakes.last ? <p>{frame.stakes.last}</p> : null}
+      <p>
+        <strong>{frame.stakes.tonight}</strong>
+      </p>
+      {frame.offWatch ? <p className="w-note">{frame.offWatch}</p> : null}
+    </div>
+  ) : null;
   const roster = (
     <ul className="w-roster">
       {frame.watchers.map((w) => (
@@ -1439,6 +1451,7 @@ export function DuskPanel({
       {!scene && visit}
       {!scene && head}
       <div className="lk-sheet-body">
+        {!sel && stakes}
         {scene && visit}
         {scene && head}
         {guide ? (
@@ -2301,6 +2314,11 @@ export function DawnPanel({
   return (
     <div className="w-page w-dawn">
       <h2 className="w-dawn-outcome">{dawnOutcome(d)}</h2>
+      {d.homes?.map((text) => (
+        <p key={text} className="w-grain-warning">
+          {text}
+        </p>
+      ))}
       {frame.tonight.map((text) => (
         <p key={text} className="w-grain-warning">
           {settingWords(text)}
@@ -2309,9 +2327,7 @@ export function DawnPanel({
       {frame.watchers
         .filter((w) => w.duskRest?.account)
         .map((w) => (
-          <p key={w.id}>
-            {w.duskRest?.account}
-          </p>
+          <p key={w.id}>{w.duskRest?.account}</p>
         ))}
       {(frame.talks?.said.length ? [] : d.voices.slice(-1)).map((v) => (
         <blockquote className="w-dawn-heard" key={`${v.who}-${v.text}`}>

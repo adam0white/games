@@ -81,7 +81,6 @@ import {
   NIGHT_CARRY,
   NIGHT_CARRY_RICH,
   NIGHT_LENGTH,
-  OPENING_CARRY_SHARE,
   type PostId,
   postSection,
   SCOUT_TRUE,
@@ -110,6 +109,7 @@ import {
 } from './dusk-rest.ts';
 import { takeOffer } from './fair.ts';
 import { minuteMs } from './hf4.ts';
+import { homeRaidLine, raidHome } from './home-raid.ts';
 import { chronicle, fillLeaf, maybeLimp, readDeaths } from './life.ts';
 import { applyLocalWarning, deliverLocalWarnings, type LocalWarningInput } from './local-warning.ts';
 import {
@@ -148,6 +148,7 @@ import {
 import { agreeRefugeVisit, completedAdaCare, refugeChecklist, stayRefugeVisit } from './refuge-visit.ts';
 import { attempt, recordRough } from './rough-day.ts';
 import { closeCard, isSeason, leaveClosed, leaveThaw, stepSeason, winterDays } from './season.ts';
+import { nightResult } from './stakes.ts';
 import {
   type Alert,
   createState,
@@ -360,8 +361,11 @@ export function planNight(s: WatchState): void {
       : `The scout saw strangers ${def.approach}.`;
   const spawns: WatchState['spawns'] = [];
   s.leadCame = [];
-  const waveSize = (): number =>
-    s.lead === 'wolf' ? 3 + Math.floor(n / 3) + (nextRandom(r) < 0.5 ? 1 : 0) : 2 + Math.floor(n / 4);
+  // The raids grow with the winter: the first night is small and the last is the largest.
+  const waveSize = (kind: ThreatKind): number =>
+    kind === 'wolf'
+      ? 2 + Math.floor((n - 1) / 2) + (n > 1 && nextRandom(r) < 0.5 ? 1 : 0)
+      : 1 + Math.floor(n / 3) + (n > 1 && nextRandom(r) < 0.5 ? 1 : 0);
   const waves: [number, number][] = [
     [80, 220],
     [300, 540],
@@ -377,10 +381,29 @@ export function planNight(s: WatchState): void {
     anyRight ||= right;
     const section = right ? s.warned : pick(r, others);
     if (!s.leadCame.includes(section)) s.leadCame.push(section);
-    const count = waveSize();
+    const count = waveSize(s.lead);
     for (let i = 0; i < count; i++) {
       spawns.push({ at: at + i * (1 + Math.floor(nextRandom(r) * 3)), section, kind: s.lead, count: 1 });
     }
+  }
+  // On the last night the other kind comes too, at a second wall, which the scout has seen.
+  if (n === s.winter.nights) {
+    const other: ThreatKind = s.lead === 'wolf' ? 'thief' : 'wolf';
+    const second = pick(r, others);
+    s.warnedAlso = second;
+    s.warning +=
+      other === 'wolf'
+        ? ` He also found pack tracks ${sectionDef(second).approach}.`
+        : ` He also saw strangers ${sectionDef(second).approach}.`;
+    const at = s.nightStart + 180 + Math.floor(nextRandom(r) * 300);
+    const count = waveSize(other);
+    for (let i = 0; i < count; i++)
+      spawns.push({
+        at: at + i * (1 + Math.floor(nextRandom(r) * 3)),
+        section: second,
+        kind: other,
+        count: 1,
+      });
   }
   // A stray, anywhere: the warning is never the whole night.
   if (nextRandom(r) < 0.5) {
@@ -438,6 +461,7 @@ function enterNight(s: WatchState): void {
   s.phase = 'night';
   s.minute = s.nightStart;
   s.tally = emptyTally(s.grain);
+  s.tally.sent = SECTION_IDS.filter((id) => Object.values(s.posts).some((p) => p && postSection(p) === id));
   s.bell = { ...emptyBell(), cry: s.bell.cry / 2 };
   s.notes = [];
   s.carried = {};
@@ -618,6 +642,7 @@ function enterDawn(s: WatchState): void {
     grainBefore: t.grainAtDusk,
     grainAfter: s.grain,
     ropeSnapped: s.rope.snapped,
+    ...(t.homes.length > 0 ? { homes: t.homes.map((h) => homeRaidLine(s, h)) } : {}),
     crossed: SECTION_IDS.some((id) => (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0) > 0),
     // This list records crossings, not who was guarding when each crossing happened.
     breached: SECTION_IDS.filter((id) => (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0) > 0),
@@ -628,7 +653,13 @@ function enterDawn(s: WatchState): void {
   s.dawn.voices = voices;
   // The Keeper hears what they say: testimony moves his impressions (HF `hear`), weaker than seeing.
   for (const t of tells) hear(s.keeper, t.who, t.key, t.value, s.minute, 0.5);
-  s.history.push({ night: s.night, warned: s.warned, lead: s.lead, lost: t.grainAtDusk - s.grain });
+  s.history.push({
+    night: s.night,
+    warned: s.warned,
+    lead: s.lead,
+    lost: t.grainAtDusk - s.grain,
+    result: nightResult(s),
+  });
   s.yearGrain.lostWinter += t.grainAtDusk - s.grain;
   for (const id of SECTION_IDS) {
     const n = (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0);
@@ -1656,18 +1687,19 @@ export function stepMinute(s: WatchState): void {
       } else if (t.climb >= def.climb) {
         t.state = 'in';
         t.since = m;
-        // After the first three nights a night carries off at most NIGHT_CARRY sacks (what can be hauled over a
-        // wall before the alarm), so one bad night hurts without ending the chronicle; the first three nights of
-        // year 1 are the authored opening the G3-1 and G3-2 gates measure, where a night carries off at most half
-        // of what the granary held at dusk (H2: seed 11 lost 17 of 20 in two opening nights even with a plan).
-        const capped = s.year > 1 || s.winterNight > OPENING_NIGHTS;
-        const carry = capped
-          ? NIGHT_CARRY + Math.floor(Math.max(0, s.tally.grainAtDusk - START_GRAIN) / NIGHT_CARRY_RICH)
-          : Math.ceil(s.tally.grainAtDusk * OPENING_CARRY_SHARE);
+        // From the second year a night carries off at most NIGHT_CARRY sacks (what can be hauled over a wall before
+        // the alarm), so one bad night hurts without ending the chronicle. In the first winter the raids themselves
+        // are small at first and grow (`planNight`), and whoever gets over takes what he can carry.
+        const empty = s.grain <= 0;
+        const carry =
+          s.year > 1
+            ? NIGHT_CARRY + Math.floor(Math.max(0, s.tally.grainAtDusk - START_GRAIN) / NIGHT_CARRY_RICH)
+            : Number.POSITIVE_INFINITY;
         const room = Math.max(0, carry - (s.tally.grainAtDusk - s.grain));
         const took = Math.min(s.grain, def.takes, room);
         s.grain -= took;
         t.took = took;
+        if (!standing.some((w) => !personOf(s, w)?.body.asleep)) s.tally.unmet[t.section] += 1;
         const got = s.tally.got[t.section];
         got[t.kind] = (got[t.kind] ?? 0) + 1;
         if (t.kind === 'thief' && standing.length > 0 && nextRandom(s) < STRIKE_CHANCE)
@@ -1688,6 +1720,7 @@ export function stepMinute(s: WatchState): void {
           text: `Breach ${crossings} at ${theSection(t.section)}: ${raider} got over and ${theft}.`,
           slowed: true,
         });
+        if (empty) raidHome(s, t);
       }
     }
   }

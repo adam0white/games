@@ -1449,6 +1449,13 @@
   background: rgba(184, 87, 74, 0.12);
 }
 
+.w-stakes {
+  margin: 0.2rem 0 0.6rem;
+}
+.w-stakes > p {
+  margin: 0 0 0.35rem;
+}
+
 /* G3-4: the chronicle menu on a phone, its load buttons, and the playtest export. */
 @media (max-width: 600px) {
   .w-menu {
