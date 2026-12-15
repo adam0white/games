@@ -21,7 +21,6 @@ import {
   dayOf,
   dayStart,
   faceToFace,
-  floorOf,
   GAME_VERSION,
   type GameState,
   INVENTABLE,
@@ -36,7 +35,6 @@ import {
   rOf,
   type Said,
   SECRET_PROPS,
-  TOP_FLOOR,
   tellables,
   WORK_START_VERSION,
   wordHint,
@@ -125,6 +123,8 @@ import {
 } from './plain-guidance.ts';
 import { canWait, PLANNING, playback } from './playback.ts';
 import { nightlyConsequences, nightRecap, sundayVoteReason } from './recap.ts';
+import { drawBuilding } from './scene/scene.ts';
+import { sceneView } from './scene/view.ts';
 
 const candidates = new Set<NativeOwner>();
 let activeOwner: NativeOwner | undefined;
@@ -865,7 +865,7 @@ async function startFresh(authored = true, month = false, workStart = false) {
     reader.cancel();
     invalidateContinuity();
     let s: GameState;
-    let localNotice = authored && !workStart ? 'This game starts with local residents.' : '';
+    let localNotice = '';
     try {
       s = await arrive(
         (Date.now() % 1_000_000) + 1,
@@ -1579,7 +1579,7 @@ function dayView(s: GameState, full: boolean) {
   const drawing = requiredUiValue(root.querySelector('.scene-drawing'), 'day scene drawing');
   const active = document.activeElement;
   const focusedPlace = drawing.contains(active) ? active?.getAttribute('data-go') : undefined;
-  drawing.innerHTML = sceneSvg(s);
+  drawBuilding(drawing, sceneView(s, selection?.to ?? null));
   const hits = drawing.querySelectorAll<SVGElement>('[data-go]');
   sceneChoices(s, hits);
   if (focusedPlace)
@@ -2094,143 +2094,6 @@ function goTo(s: GameState, to: Place, person: Rid | null = null, commit?: () =>
     ui.sheetKey = '';
     ui.dismissed = '';
   });
-}
-
-// The building, drawn: floors from the top, flats on each landing, the stair zigzag on the left.
-const W = 360;
-const FLOOR_H = 44;
-const TOP_Y = 16;
-const floorY = (f: number) => TOP_Y + (TOP_FLOOR + 1 - f) * FLOOR_H;
-
-function wob(x1: number, y1: number, x2: number, y2: number, k: number): string {
-  const j = (n: number) => ((Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1) * 1.6;
-  const mx = (x1 + x2) / 2 + j(1);
-  const my = (y1 + y2) / 2 + j(2);
-  return `M${x1.toFixed(1)} ${y1.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-}
-
-function doorX(id: Rid): number {
-  const same = RIDS.filter((r) => RESIDENTS[r].floor === RESIDENTS[id].floor);
-  const i = same.indexOf(id);
-  return same.length === 1 ? 196 : i === 0 ? 132 : 222;
-}
-
-function kapiciPos(s: GameState): { x: number; y: number } {
-  const pos = (pl: Place) => {
-    if (pl === 'bakery') return { x: 330, y: floorY(0) + 8 };
-    if (pl === 'shop') return { x: 330, y: floorY(0) - 16 };
-    if (pl === 'room') return { x: 70, y: floorY(-1) + 4 };
-    if (pl === 'step') return { x: 100, y: floorY(0) + 4 };
-    if (pl === 'roof') return { x: 200, y: floorY(TOP_FLOOR + 1) };
-    if (pl.startsWith('door:')) return { x: doorX(pl.slice(5) as Rid) - 22, y: floorY(floorOf(pl)) };
-    return { x: 74, y: floorY(floorOf(pl)) };
-  };
-  const w = s.k.walk;
-  if (!w) return pos(s.k.at);
-  const a = pos(w.from);
-  const b = pos(w.to);
-  const f = Math.min(1, Math.max(0, (s.minute - w.at0) / Math.max(1, w.at1 - w.at0)));
-  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
-}
-
-function figure(x: number, y: number, cls: string, lean = 0): string {
-  return `<g class="${cls}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${lean})">
-    <circle cx="0" cy="-27" r="4.5"/><path d="M0 -22 L0 -9 M0 -18 L-5 -12 M0 -18 L5 -12 M0 -9 L-4 0 M0 -9 L4 0"/></g>`;
-}
-
-const guestsOf = (s: GameState, host: Rid): Rid[] =>
-  RIDS.filter((id) => rOf(s, id).where === `visit:${host}`);
-
-function sceneSvg(s: GameState): string {
-  const parts: string[] = [];
-  const H = 288;
-  // Roof line and floors.
-  parts.push(`<path class="ink" d="${wob(30, TOP_Y + 4, 300, TOP_Y + 4, 1)}"/>`);
-  parts.push(`<rect class="hit" data-go="roof" x="98" y="0" width="62" height="44"/>`);
-  parts.push(`<text class="lbl soft" x="130" y="${TOP_Y - 2}" text-anchor="middle">roof</text>`);
-  for (let f = TOP_FLOOR; f >= 0; f--) {
-    const y = floorY(f);
-    parts.push(`<path class="ink" d="${wob(30, y, 300, y, f + 3)}"/>`);
-    parts.push(`<path class="soft-ink" d="${wob(48, y, 96, y - FLOOR_H + 4, f + 9)}"/>`);
-    parts.push(
-      `<rect class="hit" data-go="landing:${f}" x="30" y="${y - FLOOR_H + 6}" width="64" height="${FLOOR_H}"/>`,
-    );
-    parts.push(`<text class="lbl soft" x="34" y="${y - 4}">${f === 0 ? 'G' : f}</text>`);
-  }
-  // Targets occupy disjoint columns or rows. The bottom row starts after the ground-floor targets.
-  // Ground: your room below, the step and the street.
-  const g = floorY(0);
-  parts.push(`<path class="ink" d="${wob(30, g + 28, 300, g + 28, 21)}"/>`);
-  parts.push(`<rect class="hit" data-go="room" x="30" y="${g + 6}" width="90" height="46"/>`);
-  parts.push(`<text class="lbl" x="44" y="${g + 26}">your room</text>`);
-  parts.push(`<rect class="hit" data-go="step" x="122" y="${g + 6}" width="70" height="46"/>`);
-  parts.push(`<text class="lbl" x="128" y="${g + 26}">the step</text>`);
-  parts.push(
-    `<path class="ink" d="${wob(300, TOP_Y + 4, 300, g + 28, 30)}"/><path class="ink" d="${wob(30, TOP_Y + 4, 30, g + 28, 31)}"/>`,
-  );
-  parts.push(`<rect class="hit" data-go="shop" x="304" y="${g - 50}" width="56" height="46"/>`);
-  parts.push(`<text class="lbl" x="306" y="${g - 18}">shop</text>`);
-  parts.push(`<rect class="hit" data-go="bakery" x="304" y="${g + 6}" width="56" height="46"/>`);
-  parts.push(`<text class="lbl" x="306" y="${g + 26}">bakery</text>`);
-  // Doors and residents.
-  const carriedFor = new Set(
-    openTasks(s)
-      .filter((t) => t.carried)
-      .map((t) => t.place),
-  );
-  const wantedAt = new Set(
-    openTasks(s)
-      .filter((t) => !t.carried && !t.pickup)
-      .map((t) => t.place),
-  );
-  for (const id of RIDS) {
-    const r = rOf(s, id);
-    const info = RESIDENTS[id];
-    const x = doorX(id);
-    const hitWidth = x === 132 ? 86 : 296 - (x - 34);
-    const y = floorY(info.floor);
-    const pl = `door:${id}` as Place;
-    const want = carriedFor.has(pl) || wantedAt.has(pl);
-    parts.push(`<g class="door${selection?.to === pl ? ' selected' : ''}${want ? ' want' : ''}" data-go="${pl}" tabindex="0" role="button" aria-label="${info.name}, flat ${info.flat}">
-      <rect class="hit" x="${x - 34}" y="${y - FLOOR_H + 6}" width="${hitWidth}" height="${FLOOR_H}"/>
-      <path class="ink" d="${wob(x, y, x, y - 30, info.flat)} ${wob(x, y - 30, x + 16, y - 30, info.flat + 1)} ${wob(x + 16, y - 30, x + 16, y, info.flat + 2)}"/>
-      <text class="lbl hand" x="${x + 20}" y="${y - 18}">${info.flat} ${info.name}</text>
-      ${
-        r.where === 'asleep'
-          ? `<text class="lbl soft" x="${x + 20}" y="${y - 4}">asleep</text>`
-          : r.where === 'home'
-            ? `<text class="lbl soft${guestsOf(s, id).length ? ' visit' : ''}" x="${x + 20}" y="${y - 4}">${
-                guestsOf(s, id).length
-                  ? `in, with ${guestsOf(s, id)
-                      .map((g) => RESIDENTS[g].name)
-                      .join(', ')}`
-                  : 'in'
-              }</text>`
-            : ''
-      }
-      ${want ? `<circle class="dot" cx="${x + 8}" cy="${y - 36}" r="3"/>` : ''}
-    </g>`);
-  }
-  // Residents out and about: on the step, on the roof, visiting (drawn at the host's door), on the stairs.
-  const stepPeople = RIDS.filter((id) => rOf(s, id).where === 'step');
-  stepPeople.forEach((id, i) => {
-    const x = 128 + i * 26;
-    parts.push(figure(x, g + 26, 'res'));
-    parts.push(
-      `<text class="lbl hand" x="${x}" y="${g - 4 - (i % 3) * 12}" text-anchor="middle">${RESIDENTS[id].name}</text>`,
-    );
-  });
-  const roofPeople = RIDS.filter((id) => rOf(s, id).where === 'roof');
-  roofPeople.forEach((id, i) => {
-    parts.push(figure(170 + i * 20, TOP_Y + 4, 'res'));
-    parts.push(`<text class="lbl hand" x="${190 + i * 40}" y="${TOP_Y - 4}">${RESIDENTS[id].name}</text>`);
-  });
-  // The kapıcı.
-  const kp = kapiciPos(s);
-  parts.push(figure(kp.x, kp.y, 'me', s.k.walk ? 6 : 0));
-  if (s.k.busyTask !== null)
-    parts.push(`<text class="lbl hand me-t" x="${kp.x + 8}" y="${kp.y - 30}">working…</text>`);
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building">${parts.join('')}</svg>`;
 }
 
 function saidLine(x: Said): string {
