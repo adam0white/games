@@ -59,6 +59,17 @@ if (assist && typeof addEventListener === 'function') {
   addEventListener('blur', () => { for (const key of [...held.keys()]) stop(key); });
 }
 
+// With ?keys=1 Enter presses the main button on screen (Play, Resume, Next, Again, Rematch) when no control has focus and the
+// game did not use the press. After a mouse click focus is on the page, so Enter did nothing on most menus and cards
+// (2026-12-15 playtest). The button must be in view both before the press and after the game has seen it.
+const MAIN = '#resume, #play, #next, #again, #rematch, button.main, button.primary';
+export const mainButton = () => [...document.querySelectorAll(MAIN)].find(b => !b.disabled && onTop(b)) ?? null;
+if (assist && typeof addEventListener === 'function') addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.repeat || e.target?.closest?.('button, a, input, select, textarea, summary')) return;
+  const b = mainButton();
+  if (b) setTimeout(() => { if (!e.defaultPrevented && mainButton() === b) b.click(); });
+});
+
 // Keys on a result card, one rule for every game. `main` gives the card's main button while the card is up, else null.
 //   const card = cardKeys(() => screen === 'end' ? $('next') : null);   card.shown() when the card opens
 // For `quiet` ms after it opens, Enter and Space do nothing: a press meant for the board used to skip the card (2026-12-15
