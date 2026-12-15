@@ -52,3 +52,11 @@ the median was 5.4 minutes.
 - A person's first ten minutes. Then the next leap takes its brief from what that person says.
 - Real-phone frame rate. The "Fast" picture setting turns shadows off and lowers the pixel ratio.
 - A page check in the phone suite.
+
+## Second pass (2026-12-15)
+
+A second model took the first build with one brief: play it, say what is weakest, make it a lot more fun. Its notes are in `ASTRA.md`. It added Honey Run (now the default mode; the first build's rules remain as Siege), rebuilt the insects and the garden (`garden.js`, `spectacle.js`), and reworked the one-thumb controls. It could not open a browser in its sandbox.
+
+Checked afterwards in Chromium at iPhone 13 and 1280x720 sizes: both a Honey Run win and a loss reach the result card, 61 frames a second, no console errors. `bots.mjs 20`: all finish, seats 10:10, median 1.5 minutes. 14 rule tests pass.
+
+Open: a Honey Run round is about 90 seconds between bots. Whether that is too short is for a person to say after playing. Harvest is the weakest opening (see `ASTRA.md`).

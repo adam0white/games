@@ -84,3 +84,9 @@ and what was kept are in `experiments/hillfall/NOTES.md`.
   change that by itself.
 - Six threads were building or fixing different games while this was written. Leaps need a person to play each
   one, so two games at a time is the most this lane can use.
+
+## The second pass
+
+A second model then got the first build and one brief: play it, name what is weakest, make it a lot more fun. It ran about 25 minutes unattended and changed 1,745 lines. It added a new default mode (Honey Run: both colonies race for a drop of honey and steal it from each other's carriers), rebuilt every model and the garden, and moved Play to the top of the menu. The first build's rules remain as Siege. Its own notes are in `experiments/hillfall/ASTRA.md`.
+
+What this shows about the method: the second pass improved the look and the first minute more than the first pass's own polishing did, and it did so with no rule book beyond the brief. It could not open a browser, so the lead checked it in one afterwards. A fresh model with licence and one sentence of direction is worth more than another review round by the builder.
