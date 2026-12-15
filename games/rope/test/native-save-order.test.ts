@@ -71,8 +71,12 @@ it('pauses native play until the full current archive is durably saved', async (
   expect(saved.engine).toBe(FRAMEWORK_VERSION);
   expect(saved.state).toBe(packState(climb));
   expect(d.saving).toBe(false);
-  expect(d.sheet.inert).toBe(false);
   expect(d.pageEl.inert).toBe(false);
+  // The hut page is open, so the controls behind it stay out of reach until it closes.
+  expect(d.sheet.inert).toBe(true);
+  d.closePage();
+  expect(d.sheet.inert).toBe(false);
+  expect(d.leaderBar.inert).toBe(false);
 });
 it('coalesces another save request and persists the latest complete state', async () => {
   const { climb } = begin(7);

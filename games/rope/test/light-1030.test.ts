@@ -166,12 +166,13 @@ it('F2226: a hurt call names a walk button that exists and brings the leader to 
   await tap('.call-takeover', `walk to ${name}`);
   // The person who fell stays where they fell while the leader walks.
   const person = c.members.find((m) => m.id === fallen)!;
-  for (let k = 0; k < 240 && hurtCall(c); k++) {
+  for (let k = 0; k < 240 && distance(c, person.pos, c.leader.pos) >= 40; k++) {
     step(c);
     person.pos = structuredClone(spot!);
     person.move = null;
   }
-  expect(hurtCall(c)).toBeNull();
+  // Somebody else may have fallen meanwhile. This call is over.
+  expect(hurtCall(c)?.who).not.toBe(fallen);
   expect(distance(c, person.pos, c.leader.pos)).toBeLessThan(40);
   // Only the leader walked: nobody else was told or made to follow.
   expect(c.leader.follow).toBeNull();
@@ -260,7 +261,7 @@ it('F2226/F2233: a fall keeps the people row, and each person is described by wh
       b.textContent?.startsWith(memberOf(m.id).name.split(' ')[0]!),
     )!;
     // Short on the chip, whole sentence as the accessible name.
-    expect(el.textContent, memberOf(m.id).name).toMatch(/(↑|↓|·) (above|below|level)/);
+    expect(el.textContent, memberOf(m.id).name).toMatch(/(↑|↓|·) (above you|below you|same height)/);
     expect(el.getAttribute('aria-label'), memberOf(m.id).name).toMatch(
       /(Still walking up|Walking up|Walking down|Standing still|Not walking|(?:Resting|Eating|Drinking|Waiting|Stepped aside) until about \d\d:\d\d), (above|below|level with) you\./,
     );
@@ -674,13 +675,13 @@ it('R1/R3: on a played climb the stop is at the same minute, names who left, and
   const lost = before.filter((id) => !inEarshot(reference).includes(id));
   expect(lost.length).toBeGreaterThan(1);
   await skipOneMinute(d, before, lost);
-  // Here the leader also has to wait for the others, and that call keeps naming itself once the reading pause ends.
+  // Here the leader also has to wait for the others. That ends by itself, so it holds neither time nor Skip.
   d.slowUntil = 0;
   await vi.advanceTimersByTimeAsync(400);
   await d.flushSave();
   d.frame();
-  expect(attentionNeeded(d.climb)).toBe(true);
-  expect(document.querySelector('.clock-rate')?.textContent).toBe(attentionWords(d.climb));
+  expect(attentionNeeded(d.climb)).toBe(false);
+  expect(document.querySelector('.movement-status')?.textContent).toContain('You: waiting');
 
   // The stop exports and replays exactly, and a real next input lands the same on both.
   const exported = exportClimb(

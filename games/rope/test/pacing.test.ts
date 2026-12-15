@@ -115,7 +115,7 @@ it('stops a fast walk at its first delivered event, discards overshoot and prese
     [...document.querySelectorAll('button')].some(
       (b) => b.getAttribute('aria-label') === 'Skip to the next event' && !b.hidden,
     ),
-  ).toBe(false);
+  ).toBe(true);
   vi.advanceTimersByTime(7500);
   d.renderSheet();
   expect(

@@ -148,7 +148,9 @@ it('gives every unavailable verb an adjacent readable reason and updates changed
   nell.pos = { place: null, leg: MOUNTAINS[driver.climb.mountain]?.legs[0]?.id ?? null, t: 0 };
   driver.renderSheet(true);
   expect(button('eat').disabled).toBe(true);
-  expect(button('eat').parentElement?.textContent).toContain('food');
+  expect(document.querySelector('.verbs-reason')?.textContent).toBe(
+    'She has no food left. You can share yours.',
+  );
 });
 
 it('shows target, selected request and commit without repeating unrelated verb grids', async () => {
@@ -161,7 +163,9 @@ it('shows target, selected request and commit without repeating unrelated verb g
   vi.advanceTimersByTime(500);
   button('rest').click();
   document.querySelector<HTMLButtonElement>('.request-tone')?.click();
-  expect(document.querySelector('.request-summary')?.textContent).toContain('rest');
+  // The request is named once, above the three ways to ask.
+  expect(document.querySelector('.sheet .label')?.textContent).toContain('everyone: rest');
+  expect(document.querySelector('.request-summary')).toBeNull();
   expect(document.querySelectorAll('.sheet .verbs')).toHaveLength(0);
   expect(document.querySelectorAll('.forces button')).toHaveLength(3);
   expect(document.querySelector('.target-hint')).toBeNull();
@@ -258,7 +262,7 @@ it('keeps eating available without carried rations at the hut, for one person or
   c.leader.rations = 0;
   button('Nell').click();
   expect(button('eat').disabled).toBe(true);
-  expect(button('eat').parentElement?.textContent).toContain('hut');
+  expect(document.querySelector('.verbs-reason')?.textContent).toContain('There is more at the hut.');
   nell.pos = { place: m.hut, leg: null, t: 0 };
   driver.renderSheet(true);
   expect(button('eat').disabled).toBe(false);

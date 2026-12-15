@@ -8,7 +8,15 @@ import {
   nightWarning,
 } from '../sim/climb.ts';
 import { memberOf } from '../sim/party.ts';
-import { haltReason, hurtCall, promiseDue } from './calls.ts';
+import {
+  askingWords,
+  haltCall,
+  hurtCall,
+  onlyWalkingLeft,
+  openAsks,
+  openHurtCall,
+  promiseDue,
+} from './calls.ts';
 import { PACE } from './pace.ts';
 
 /** Observe delivered words, injuries, calls, promises and arrivals, never private person scores. */
@@ -20,7 +28,7 @@ export function eventStamp(c: ClimbState): string {
     c.members.map((m) => [m.id, m.pos.place, m.homeAt, m.summitAt, m.asks, m.injuries.length]),
     promiseDue(c),
     hurtCall(c),
-    haltReason(c),
+    haltCall(c),
   ]);
 }
 
@@ -45,6 +53,8 @@ export interface SkipFacts {
 }
 
 export function skipFacts(c: ClimbState): SkipFacts {
+  // Everyone out has turned for home: who falls behind or eats their last meal is nothing to act on.
+  if (onlyWalkingLeft(c)) return { hearing: [], food: [], pair: ropeWindow(c) };
   return {
     hearing: c.members.map((m) => [m.id, m.homeAt !== null ? 'home' : canHear(c, m.id) ? 'near' : 'far']),
     food: c.members.map((m) => [m.id, m.rations > 0]),
@@ -82,7 +92,7 @@ export function skipStopWords(before: SkipFacts, c: ClimbState): string {
   if (back.length) words.push(`${names(back)} can hear you again.`);
   const had = (facts: SkipFacts, id: string) => facts.food.find(([who]) => who === id)?.[1];
   const out = c.members
-    .filter((m) => m.homeAt === null && had(before, m.id) && !had(after, m.id))
+    .filter((m) => m.homeAt === null && had(before, m.id) && had(after, m.id) === false)
     .map((m) => m.id);
   if (out.length) words.push(`${names(out)} ${out.length > 1 ? 'have' : 'has'} run out of food.`);
   return words.length ? `Skip stopped: ${words.join(' ')}` : '';
@@ -94,7 +104,9 @@ export function skipEventStamp(c: ClimbState): string {
   return JSON.stringify([
     c.lines.filter((line) => line.input >= 0),
     c.journal.filter((entry) =>
-      /fell|slipped|turned for home|went down alone|stood on the summit|back at the hut/.test(entry.text),
+      /fell|slipped|turned for home|went down alone|set off alone|stood on the summit|back at the hut/.test(
+        entry.text,
+      ),
     ),
     c.members.map((member) => [
       member.id,
@@ -106,7 +118,7 @@ export function skipEventStamp(c: ClimbState): string {
     ]),
     promiseDue(c),
     hurtCall(c),
-    haltReason(c),
+    haltCall(c),
     // Who is in earshot, who still has food and an open rope-up window are things the player acts on.
     skipFacts(c),
     !!m && c.minute >= c.day * 1440 + m.duskMinuteOfDay,
@@ -116,25 +128,18 @@ export function skipEventStamp(c: ClimbState): string {
 }
 
 export function attentionNeeded(c: ClimbState): boolean {
-  return !!(
-    hurtCall(c) ||
-    promiseDue(c) ||
-    haltReason(c) ||
-    c.members.some((m) => m.asks && m.homeAt === null)
-  );
+  return !!(openHurtCall(c) || promiseDue(c) || haltCall(c) || openAsks(c).length > 0);
 }
 
 /** The thing that holds time and Skip, in words: the same reads that make `attentionNeeded` true. */
 export function attentionWords(c: ClimbState): string {
-  const hurt = hurtCall(c);
-  if (hurt) return `${memberOf(hurt.who).name} is hurt.`;
+  const hurt = openHurtCall(c);
+  // The panel below says who, where and how badly.
+  if (hurt) return 'Someone is hurt.';
   const due = promiseDue(c);
   if (due) return `It is ${due.hour}:00, the time you promised to turn back.`;
-  const asking = c.members
-    .filter((m) => m.asks && m.homeAt === null)
-    .sort((a, b) => (a.asks?.at ?? 0) - (b.asks?.at ?? 0))[0];
-  if (asking) return `${memberOf(asking.id).name} wants to go down.`;
-  return haltReason(c) ?? '';
+  if (openAsks(c).length) return askingWords(c);
+  return haltCall(c) ?? '';
 }
 
 /** UI time only. Choosing waits; reading slows to at most the attention rate; an unanswered call leaves time to respond. */

@@ -37,7 +37,8 @@ export function campFacts(s: ClimbState, mountainName: string): CampFacts {
 
 /** The labelled fallback: the same facts, read out plainly, with no model. */
 export function campFallback(c: CampFacts): string[] {
-  const out = c.people.map((p) => `${p}.`);
+  // What happened to each person stands above, so the evening does not say it again.
+  const out: string[] = [];
   const last = c.answers.at(-1);
   if (last) {
     const answer = last.match(/^\S+ (.+?) \([^)]*\): "(.*)"$/);

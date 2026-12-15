@@ -255,7 +255,6 @@ it('P4: a company call says what it recorded and the movement separately, never 
   for (const [move, words] of [
     [{ dir: 'up' }, 'Still walking up'],
     [null, 'Standing still'],
-    [{ dir: 'down' }, 'Walking down'],
   ] as const) {
     mem.move = move as unknown as Move | null;
     d.renderSheet(true);
@@ -265,6 +264,11 @@ it('P4: a company call says what it recorded and the movement separately, never 
     expect(chipOf('Tamar').querySelector('small')?.textContent).not.toContain('wants to go down');
     expect(label()).not.toMatch(/agreed|because of|your request/i);
   }
+  // Once they walk down, the question is behind them: only what can be seen is said.
+  mem.move = { dir: 'down' } as unknown as Move;
+  d.renderSheet(true);
+  expect(label()).toContain('Walking down');
+  expect(label()).not.toMatch(/asked who|agreed|because of|your request/i);
 });
 
 it('P4: "agreed" needs an accepted line for the displayed input and person', async () => {
@@ -369,7 +373,7 @@ it('R5: Stay with them describes the real rule and names who cannot hear', async
     expect(text()).not.toContain(`: ${memberOf(m.id).name}`);
 });
 
-it('R3: reading slows time, Skip returns after the hold, attention still hides Skip', async () => {
+it('R3: reading slows time, Skip keeps its place, attention still stops Skip', async () => {
   const d = await boot();
   const c = d.climb;
   led(c, 5);
@@ -378,10 +382,10 @@ it('R3: reading slows time, Skip returns after the hold, attention still hides S
   const skip = () => document.querySelector<HTMLButtonElement>('.skip-button')!;
   d.slowUntil = performance.now() + 5000;
   d.renderTop();
-  expect(pace()).toBe(
-    'Time moves slowly while you read. Skip returns after this reading time if nothing else needs your attention.',
-  );
-  expect(skip().hidden).toBe(true);
+  expect(pace()).toBe('Time moves slowly while you read.');
+  // It stays in its place through a reading pause, and a press ends the pause.
+  expect(skip().hidden).toBe(false);
+  expect(skip().disabled).toBe(false);
   await vi.advanceTimersByTimeAsync(6000);
   d.renderTop();
   expect(skip().hidden).toBe(false);
@@ -396,8 +400,8 @@ it('R3: reading slows time, Skip returns after the hold, attention still hides S
   expect(d.slowUntil).toBeGreaterThan(oldDeadline);
   const extendedDeadline = d.slowUntil;
   d.renderTop();
-  expect(skip().hidden).toBe(true);
-  // Attention keeps Skip hidden after the hold, and names itself first while reading.
+  expect(skip().disabled).toBe(false);
+  // Attention stops Skip, also after the hold, and names itself first while reading.
   const mem = memberState(c, 'tamar');
   mem.asks = { at: c.minute };
   mem.homeAt = null;
@@ -408,12 +412,13 @@ it('R3: reading slows time, Skip returns after the hold, attention still hides S
   expect(performance.now() < d.slowUntil).toBe(false);
   d.renderTop();
   expect(attentionNeeded(c)).toBe(true);
-  expect(skip().hidden).toBe(true);
+  expect(skip().disabled).toBe(true);
+  expect(skip().hidden).toBe(false);
   mem.asks = null;
   expect(attentionNeeded(c)).toBe(false);
   expect(performance.now() < d.slowUntil).toBe(false);
   d.renderTop();
-  expect(skip().hidden).toBe(false);
+  expect(skip().disabled).toBe(false);
 });
 
 it('P8: the talk time is shown only for this request while its talk is running', async () => {

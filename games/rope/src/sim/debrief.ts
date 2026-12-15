@@ -28,9 +28,38 @@ export interface PersonFacts {
   hurtWhere: string | null;
   turnedAt: number | null;
   turnedWhere: string | null;
+  /** Stayed at the hut all day, because the leader asked. */
+  stayed?: true;
 }
 
 export type Facts = Record<string, PersonFacts>;
+
+const COUNT = ['None', 'One', 'Two', 'Three', 'Four', 'Five'];
+/** What the season's last page says of one climb: who stood on the summit, who was hurt, who was back by dark. */
+export function climbWords(facts: Facts): string {
+  const list = (ids: string[]) => {
+    const all = ids.map((id) => memberOf(id).name);
+    return all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+  };
+  const who = (test: (f: PersonFacts) => boolean) =>
+    Object.keys(facts).filter((id) => facts[id] && test(facts[id]));
+  const tops = who((f) => f.summit);
+  const badly = who((f) => f.hurt > 0 && hurtLevel(f.hurt) === 'badly');
+  const hurt = who((f) => f.hurt > 0 && hurtLevel(f.hurt) === 'hurt');
+  const down = who((f) => f.home).length;
+  const injured = (ids: string[], how: string) =>
+    ids.length ? `${list(ids)} ${ids.length > 1 ? 'were' : 'was'} ${how}.` : '';
+  return [
+    tops.length ? `${list(tops)} reached the summit.` : 'Nobody reached the summit.',
+    injured(badly, 'badly hurt'),
+    injured(hurt, 'hurt'),
+    down === 5
+      ? 'Everyone returned to the hut by dark.'
+      : `${COUNT[down]} of the five returned to the hut by dark.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 export function factsOf(s: ClimbState): Facts {
   const m = MOUNTAINS[s.mountain];
@@ -49,6 +78,7 @@ export function factsOf(s: ClimbState): Facts {
     );
     out[mem.id] = {
       high: mem.high,
+      ...(mem.stayed ? { stayed: true } : {}),
       summit: mem.summitAt !== null,
       home: mem.homeAt !== null && mem.homeAt <= dusk,
       homeAt: mem.homeAt,
@@ -126,6 +156,8 @@ export function inputPhrase(inp: Input): string {
         ? `${verb} ${who} ${what[inp.act]}`
         : `${verb} ${who} to ${what[inp.act]}`;
     }
+    case 'stay':
+      return `asked ${memberOf(inp.to).name} to stay at the hut`;
     case 'release-person':
       return `asked ${memberOf(inp.to).name} to end ${memberOf(inp.to).they === 'she' ? 'her' : 'his'} mountain chapter`;
     case 'ask-life':
@@ -157,20 +189,27 @@ export function inputPhrase(inp: Input): string {
 /** An outcome in words, without numbers: "stood on the top and was down by 16:20". */
 /** "at the col" for a place, "on the ridge" for a leg: the names read as places a person stands. */
 export function atOrOn(s: ClimbState, name: string): string {
-  const m = MOUNTAINS[s.mountain];
-  return m?.legs.some((l) => l.name === name) ? `on ${name}` : `at ${name}`;
+  // A fall can belong to the climb before, on another mountain.
+  const leg = Object.values(MOUNTAINS).some((m) => m.legs.some((l) => l.name === name));
+  return leg && !MOUNTAINS[s.mountain]?.places.some((p) => p.name === name) ? `on ${name}` : `at ${name}`;
 }
 
 export function outcomeWords(s: ClimbState, f: PersonFacts): string {
   const m = MOUNTAINS[s.mountain];
   if (!m) return '';
+  if (f.stayed) return 'stayed at the hut that day';
   const parts: string[] = [];
   if (f.summit) parts.push('reached the summit');
   else if (f.turnedWhere) parts.push(`turned back ${atOrOn(s, f.turnedWhere)}`);
   else parts.push(`climbed as far as ${place(m, f.high).name}`);
   const lv = hurtLevel(f.hurt);
-  if (lv === 'badly') parts.push(`was badly hurt on ${f.hurtWhere ?? 'the mountain'}`);
-  else if (lv === 'hurt') parts.push(`was hurt on ${f.hurtWhere ?? 'the mountain'}`);
+  // Someone who turned back where they were hurt is told of one place, once.
+  const where =
+    f.hurtWhere && f.hurtWhere === f.turnedWhere && !f.summit
+      ? 'there'
+      : `on ${f.hurtWhere ?? 'the mountain'}`;
+  if (lv === 'badly') parts.push(`was badly hurt ${where}`);
+  else if (lv === 'hurt') parts.push(`was hurt ${where}`);
   if (f.homeAt === null) parts.push('was still on the mountain when it got dark');
   else if (f.home) parts.push(`was back at the hut by ${clock(f.homeAt)}`);
   else parts.push(`returned to the hut at ${clock(f.homeAt)}, after dark`);
@@ -197,7 +236,7 @@ export function choices(s: ClimbState, max = 3): number[] {
     const inp = s.inputs[i];
     if (!inp || s.unheard.includes(i)) return 0;
     if (inp.t === 'promise') return 3;
-    if (inp.t === 'tell') return 2;
+    if (inp.t === 'tell' || inp.t === 'stay') return 2;
     if (inp.t !== 'say' || !s.lines.some((l) => l.input === i)) return 0;
     const people = agreed(i);
     return (

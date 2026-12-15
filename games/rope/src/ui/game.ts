@@ -43,11 +43,20 @@ import {
   restore,
   snapshot,
   step,
+  stillHurt,
+  waitingFor,
 } from '../sim/climb.ts';
-import { ALTERNATIVE_CAPTION, type Branch, choices, inputPhrase, outcomeWords } from '../sim/debrief.ts';
+import {
+  ALTERNATIVE_CAPTION,
+  type Branch,
+  choices,
+  climbWords,
+  inputPhrase,
+  outcomeWords,
+} from '../sim/debrief.ts';
 import { DISCOVERIES } from '../sim/discoveries.ts';
 import { ENGINE_VERSION, FRAMEWORK_VERSION, forkState, packState, stateStamp } from '../sim/hf4.ts';
-import { coldAt, legsUp, routeName, SEASON } from '../sim/mountain.ts';
+import { coldAt, type Leg, legsUp, type Mountain, routeName, SEASON } from '../sim/mountain.ts';
 import { MEMBERS, memberOf } from '../sim/party.ts';
 import { portableOf } from '../sim/passport.ts';
 import {
@@ -61,7 +70,18 @@ import {
   type SeasonState,
   tapeOf,
 } from '../sim/season.ts';
-import { haltReason, helpCall, hurtCall, namesOf, promiseDue } from './calls.ts';
+import {
+  askingWords,
+  companyComing,
+  haltCall,
+  haltReason,
+  helpCall,
+  hurtCall,
+  namesOf,
+  openAsks,
+  promiseDue,
+  ropeHere,
+} from './calls.ts';
 import { Continuity, fileEntry, type Ownership } from './continuity.ts';
 import type { ReplayMessage } from './debrief.worker.ts';
 import { type Disclosure, has, markSeen, type Note, newDisclosure, nextNote } from './disclosure.ts';
@@ -73,6 +93,7 @@ import { lab } from './lab.ts';
 import { climbMilestones, climbScreen } from './labnames.ts';
 import { moodWord } from './look.ts';
 import { PACE } from './pace.ts';
+import { patchChildren } from './patch.ts';
 import { displayText } from './plain-english.ts';
 import {
   attentionNeeded,
@@ -143,6 +164,18 @@ const bold = (t: string): string => esc(displayText(t)).replace(/\*\*(.+?)\*\*/g
 const RELEASE_WAIT = 12 * 60;
 /** Technical error text is for the lab's own view, never for an ordinary player. */
 const labView = (): boolean => new URLSearchParams(location.search).get('lab') === '1';
+
+/** The map's walking time from a place up to the summit, to ten minutes. */
+function walkWords(m: Mountain, from: string, before = 0): string {
+  let minutes = before;
+  for (let lg = legsUp(m, from)[0]; lg; lg = legsUp(m, lg.to)[0]) minutes += lg.minutes;
+  const near = Math.round(minutes / 10) * 10;
+  const hours = Math.floor(near / 60);
+  return `about ${[hours ? `${hours} h` : '', near % 60 ? `${near % 60} min` : ''].filter(Boolean).join(' ')}`;
+}
+
+/** Game minutes a request and its answers stay below the buttons. */
+const REQUEST_SHOWN_MIN = 90;
 
 export class Game {
   private static owners = new WeakMap<HTMLElement, Game>();
@@ -268,13 +301,8 @@ export class Game {
     this.skipButton.setAttribute('aria-description', skipHelp);
     this.skipButton.title = skipHelp;
     this.skipButton.onclick = () => {
-      if (
-        !this.climb ||
-        attentionNeeded(this.climb) ||
-        this.panel !== 'main' ||
-        performance.now() < this.slowUntil
-      )
-        return;
+      if (!this.climb || attentionNeeded(this.climb) || this.panel !== 'main') return;
+      this.slowUntil = 0;
       this.skipping = true;
       this.minuteBefore = null;
       this.stopWords = null;
@@ -524,8 +552,8 @@ export class Game {
       })
       .finally(() => {
         this.saving = false;
-        this.sheet.inert = false;
-        this.leaderBar.inert = false;
+        this.sheet.inert = this.pageOpen();
+        this.leaderBar.inert = this.pageOpen();
         this.sheet.removeAttribute('aria-busy');
         if (this.pageEl) this.pageEl.inert = false;
         this.saveTask = null;
@@ -886,6 +914,7 @@ export class Game {
       // Key events far off still reach you as a margin note: you see it happen, but you cannot speak to them.
       else if (j.who && !canHear(c, j.who) && /fell|slipped|untied|stood on the summit/.test(j.text))
         this.showStory(`Far off: ${j.text}`);
+      else if (/untied/.test(j.text)) this.showStory(j.text);
     }
     // The promised hour arriving is a moment to be present for: slow down, and leave fast speed.
     const pr = c.promise;
@@ -916,7 +945,7 @@ export class Game {
   /** Taps right after a send are dropped: the sheet rebuilds under the finger, and a second tap would land elsewhere. */
   private sentAt = -Infinity;
 
-  private send(inp: NewInput, also?: NewInput): void {
+  private send(inp: NewInput, also?: NewInput, more: NewInput[] = []): void {
     if (!this.current() || this.saving || this.transitioning) return;
     if (this.entry === 'file' && !this.finishFileFrame()) return;
     const c = this.entry === 'file' ? forkState(this.climb) : this.climb;
@@ -932,6 +961,7 @@ export class Game {
           this.hideBubble(id);
     queueInput(c, inp);
     if (also) queueInput(c, also);
+    for (const input of more) queueInput(c, input);
     // The word is spoken now: step the minute it applies in, so the answer comes at once.
     step(c);
     if (this.entry === 'file') {
@@ -1047,18 +1077,13 @@ export class Game {
     this.slow();
   }
 
-  /** A quiet stretch says so in the margin, with the way to walk it faster. Never over a real note or story. */
+  /** Why the leader stands still, in the margin. Never over a real note or story. */
   private hinting = false;
   private hintText = '';
   private quietHint(): void {
     const c = this.climb;
     if (this.note || (!this.hinting && this.noteEl.innerHTML !== '')) return;
-    const lastLine = c.lines[c.lines.length - 1]?.at ?? c.startMinute;
-    const lastJournal = c.journal[c.journal.length - 1]?.at ?? c.startMinute;
-    const halt = haltReason(c);
-    const quiet = c.minute - Math.max(lastLine, lastJournal) >= 20 && !c.over;
-    const text =
-      halt ?? (quiet ? 'Nothing new has happened. Walking continues quickly until something happens.' : null);
+    const text = haltReason(c);
     if (text && (!this.hinting || this.hintText !== text)) {
       this.noteEl.innerHTML = `<span class="quiet">${text}</span>`;
       this.hinting = true;
@@ -1206,7 +1231,8 @@ export class Game {
     if (n.unlock && !this.disc.unlocked.includes(n.unlock)) this.disc.unlocked.push(n.unlock);
     this.slow(PACE.noteSlowMs);
     this.renderSheet();
-    this.noteUntil = n.lit ? 0 : performance.now() + 16000;
+    // The first two wait for the player. The others leave after a while; the buttons they name stay.
+    this.noteUntil = opening ? 0 : performance.now() + (n.lit ? 30000 : 16000);
   }
 
   private dismissNote(): void {
@@ -1238,14 +1264,16 @@ export class Game {
     const m = MOUNTAINS[c.mountain];
     if (!this.pageOpen()) this.root.dataset.screen = 'climb';
     const phase = this.pageOpen() ? this.pageKind : 'climb';
+    // The day is over on the results page and the season's last page: the promise is told there, in the past.
+    const promised = phase === 'debrief' || phase === 'season' ? null : c.promise;
     this.whereEl.innerHTML =
       phase === 'title'
         ? '<a href="https://pocketpicnic.party/?who=story">All games</a>'
         : // Each phrase stays whole when the title wraps; the visible text is unchanged.
           [
             `${m?.name ?? ''} ·`,
-            `${phase === 'debrief' ? 'today’s results' : phase === 'season' ? 'the season' : clock(c.minute)}${phase === 'hut' ? ' ·' : c.promise ? ' ·' : ''}`,
-            ...(phase === 'hut' ? ['at the hut'] : c.promise ? [`turn back at ${c.promise.hour}:00`] : []),
+            `${phase === 'debrief' ? 'today’s results' : phase === 'season' ? 'the season' : clock(c.minute)}${phase === 'hut' || promised ? ' ·' : ''}`,
+            ...(phase === 'hut' ? ['at the hut'] : promised ? [`turn back at ${promised.hour}:00`] : []),
           ]
             .map((part) => `<span class="where-part">${esc(part)}</span>`)
             .join(' ');
@@ -1267,17 +1295,13 @@ export class Game {
               ? (this.stopReason() ??
                 (attentionNeeded(c)
                   ? `${attentionWords(c)} Time moves slowly while you read.`
-                  : (nightWarning(c) ??
-                    'Time moves slowly while you read. Skip returns after this reading time if nothing else needs your attention.')))
+                  : (nightWarning(c) ?? 'Time moves slowly while you read.')))
               : attentionNeeded(c)
                 ? attentionWords(c)
                 : (nightWarning(c) ?? this.stopReason() ?? '');
-    this.skipButton.hidden =
-      this.pageOpen() ||
-      this.panel !== 'main' ||
-      attentionNeeded(c) ||
-      performance.now() < this.slowUntil ||
-      this.skipping;
+    // It keeps its place while a climb is on. It waits only for something the player must answer.
+    this.skipButton.hidden = this.pageOpen() || this.panel !== 'main';
+    this.skipButton.disabled = attentionNeeded(c) || this.skipping;
   }
 
   /** The reason the last Skip stopped, until the player acts or half an hour of game time has passed. */
@@ -1355,14 +1379,10 @@ export class Game {
     ]);
     if (ifChanged && key === this.sheetKey) return;
     this.sheetKey = key;
-    const sh = this.sheet;
-    sh.className = `sheet lk-sheet sheet-${this.panel}`;
+    this.sheet.className = `sheet lk-sheet sheet-${this.panel}`;
     this.syncStage();
-    const targetScroll = sh.querySelector('.targets')?.scrollLeft ?? 0;
-    const previousResult = sh.querySelector<HTMLElement>('.request-result');
-    const answersOpen = previousResult?.querySelector('details')?.open;
-    const answerInput = previousResult?.dataset.input;
-    sh.innerHTML = '';
+    // Drawn apart, then brought onto the page: a control that stays is never replaced under a finger.
+    const sh = h('div');
     // Who you speak to.
     const chips = h('div', 'row targets');
     const mk = (id: string, label: string, ic: string, far: boolean, sub = '', spoken = sub) => {
@@ -1372,6 +1392,7 @@ export class Game {
       const pressed = this.panel === 'partner' ? this.partner === id : this.target === id;
       b.setAttribute('aria-pressed', String(pressed));
       b.setAttribute('aria-label', spoken ? `${label}: ${spoken}` : label);
+      b.dataset.key = `to:${id}`;
       b.onclick = () => this.pickTarget(id);
       chips.append(b);
     };
@@ -1399,11 +1420,16 @@ export class Game {
         ? `<span>Who should tie a rope to ${esc(tgt)}?</span>`
         : this.panel === 'force' && this.verb === 'rope' && this.partner
           ? `<span>How firmly will you ask ${esc(tgt)} to tie a rope to ${esc(memberOf(this.partner).name)}?</span>`
-          : `<span>Speak to ${esc(tgt)}</span><span>${c.members.some((x) => x.ropedTo) ? 'Some people are tied to a partner.' : ''}</span>`;
+          : this.panel === 'leader-more'
+            ? '<span>More moves for you</span>'
+            : `<span>Speak to ${esc(tgt)}</span><span>${esc(this.tiedWords())}</span>`;
+    if (this.panel === 'route') label.innerHTML = '<span>Which way up?</span>';
+    if (this.panel === 'scout') label.innerHTML = '<span>Which way will you look at?</span>';
+    if (this.panel === 'calls') label.innerHTML = '<span>Back to everyone</span>';
     if (this.panel === 'force')
       label.innerHTML = `<span>${esc(tgt)}: ${esc(this.requestName(this.verb ?? 'climb'))}</span>`;
     const cancel = h('button', 'sheet-back', '←');
-    cancel.setAttribute('aria-label', 'Back to requests');
+    cancel.setAttribute('aria-label', this.panel === 'leader-more' ? 'Back' : 'Back to requests');
     cancel.onclick = () => {
       this.verb = null;
       this.partner = null;
@@ -1420,7 +1446,6 @@ export class Game {
     const noticeEl = notice
       ? h('details', 'field-notice', `<summary>Route and weather warning</summary><p>${esc(notice)}</p>`)
       : null;
-    chips.scrollLeft = targetScroll;
     const calls = h('div', 'pending-calls');
     // Someone asks who will go down with them: the player's answer, as words to people.
     // Requests queue: one prompt at a time, the oldest first, labelled by its asker; the next replaces it.
@@ -1429,16 +1454,19 @@ export class Game {
     if (hurt) {
       const nm = memberOf(hurt.who).name;
       const obj = memberOf(hurt.who).they === 'she' ? 'her' : 'him';
+      const going = c.leader.near === hurt.who || c.leader.follow === hurt.who;
+      const down = memberState(c, hurt.who).move?.dir === 'down';
       const bar = h(
         'div',
         `ask-bar hurt${hurt.near ? '' : ' faint'}`,
-        `<span><b>${esc(nm)}</b> fell on ${esc(hurt.where)} and is hurt.${hurt.near ? '' : ` ${memberOf(hurt.who).they === 'she' ? 'She' : 'He'} is too far away to hear you.`}</span>`,
+        `<span><b>${esc(nm)}</b> fell on ${esc(hurt.where)} and is ${hurt.badly ? 'badly hurt' : 'hurt'}. ${memberOf(hurt.who).they === 'she' ? 'She' : 'He'} will not climb higher today.${hurt.near ? '' : ` ${memberOf(hurt.who).they === 'she' ? 'She' : 'He'} is too far away to hear you.`} ${down ? ` ${memberOf(hurt.who).they === 'she' ? 'She' : 'He'} is walking down.` : ''} ${going ? `You are on the way to ${obj}.` : `Walk to ${obj} to help.`}</span>`,
       );
+      // Once the leader is on the way there is nothing more to press for it.
       // The explicit approach walks the leader alone until they are beside the person; "stay with" stops far short.
       const go = h('button', 'force', `walk to ${esc(nm)}`);
       go.onclick = () => this.send({ t: 'lead', dir: 'near', who: hurt.who });
-      bar.append(go);
-      if (hurt.near) {
+      if (!going) bar.append(go);
+      if (hurt.near && memberState(c, hurt.who).move?.dir !== 'down') {
         const back = h('button', 'force', `turn ${obj} back`);
         back.onclick = () => this.send({ t: 'say', to: hurt.who, act: 'descend', force: 'urge' });
         bar.append(back);
@@ -1483,10 +1511,18 @@ export class Game {
       bar.append(all);
       calls.append(bar);
     }
-    const queue = c.members
-      .filter((x) => x.asks && x.homeAt === null)
-      .sort((a, b) => (a.asks?.at ?? 0) - (b.asks?.at ?? 0));
+    const queue = openAsks(c);
     const asking = queue[0];
+    // Stopped below a route that can take a rope: the choice the halt names is a button here, not a step away.
+    const ropeLeg =
+      this.panel === 'main' && !hurt && !help && !due && !asking && haltCall(c) ? ropeHere(c) : undefined;
+    if (ropeLeg && forkOf(MOUNTAINS[c.mountain]!) !== c.leader.pos.place) {
+      const bar = h('div', 'ask-bar', `<span>The way up is ${esc(routeName(ropeLeg))}.</span>`);
+      const tie = h('button', 'force', 'secure a rope');
+      tie.onclick = () => this.send({ t: 'fix' });
+      bar.append(tie);
+      calls.append(bar);
+    }
     if (asking && !hurt && !help && !due && (this.panel === 'main' || this.panel === 'calls')) {
       const nm = memberOf(asking.id).name;
       const near = canHear(c, asking.id);
@@ -1497,10 +1533,12 @@ export class Game {
         'div',
         `ask-bar${near ? '' : ' faint'}`,
         near
-          ? `<span><b>${esc(nm)}</b> wants to go down. Who goes with ${obj}?${queue.length > 1 ? ` <small>(${queue.length - 1} more waiting)</small>` : ''}</span>`
-          : `<span><b>${esc(nm)}</b> is calling from ${below ? 'below' : 'above'}, too far away for you to hear the words.</span>`,
+          ? `<span>${esc(askingWords(c))} Who goes with <b>${esc(nm)}</b>?</span>`
+          : `<span><b>${esc(nm)}</b> wants to go down. ${memberOf(asking.id).they === 'she' ? 'She' : 'He'} is far ${below ? 'below' : 'above'} you and cannot hear you.</span>`,
       );
-      for (const o of c.members) {
+      // Someone who asks the same question comes first: the two can go together.
+      const helpers = [...c.members].sort((a, b) => Number(!!b.asks) - Number(!!a.asks));
+      for (const o of helpers) {
         if (o.id === asking.id || o.homeAt !== null || !canHear(c, o.id)) continue;
         const b = h('button', 'force', `send ${esc(memberOf(o.id).name)}`);
         b.onclick = () =>
@@ -1528,8 +1566,17 @@ export class Game {
       calls.append(bar);
     }
 
+    if (this.panel === 'main' && !due) {
+      const words = c.members
+        .filter((m) => m.asks && m.homeAt === null)
+        .flatMap((m) => {
+          const helper = companyComing(c, m.id);
+          return helper ? [`${memberOf(helper).name} is on the way to ${memberOf(m.id).name}.`] : [];
+        });
+      if (words.length) label.append(h('span', 'on-the-way', esc(words.join(' '))));
+    }
     if (asking && !hurt && !help && !due && this.panel === 'main') {
-      const banner = h('button', 'company-banner', `${esc(memberOf(asking.id).name)} wants to go down ▸`);
+      const banner = h('button', 'company-banner', `${esc(askingWords(c).slice(0, -1))} ▸`);
       banner.onclick = () => {
         this.panel = 'calls';
         this.renderSheet();
@@ -1542,7 +1589,7 @@ export class Game {
       if (due) sh.innerHTML = '';
       calls.classList.add('call-takeover');
       sh.append(calls);
-    } else if ((hurt || help) && this.panel === 'main') {
+    } else if ((hurt || help || ropeLeg) && this.panel === 'main') {
       sh.append(calls, this.peopleVerbs(), this.requestResult());
     } else if (this.panel === 'main') {
       sh.append(this.peopleVerbs(), this.requestResult());
@@ -1567,15 +1614,15 @@ export class Game {
     } else if (this.panel === 'answers') {
       sh.append(this.answersSheet());
     } else if (this.panel === 'partner') {
-      sh.append(h('p', 'request-summary', `Choose a different partner for ${esc(tgt)}.`));
-    } else if (this.panel === 'force') {
       sh.append(
         h(
           'p',
           'request-summary',
-          `${esc(tgt)}: <b>${esc(this.requestName(this.verb ?? 'climb'))}</b>${this.partner ? ` with ${esc(memberOf(this.partner).name)}` : ''}`,
+          `${esc(tgt)} and the person you pick tie in together. Each of them can refuse.`,
         ),
       );
+    } else if (this.panel === 'force') {
+      // The line above the buttons already says who is asked for what.
       sh.append(this.forceRow());
       const replies = this.requestReplies(this.verb ?? 'climb');
       if (replies) sh.append(replies);
@@ -1584,11 +1631,11 @@ export class Game {
     else if (this.panel === 'route') sh.append(this.routeRow());
     else if (this.panel === 'scout') sh.append(this.routeRow(true));
     if (noticeEl && !(due && this.panel === 'main')) sh.append(noticeEl);
-    this.leaderBar.replaceChildren(this.leaderRow());
+    patchChildren(this.sheet, sh);
+    const bar = h('div');
+    bar.append(this.leaderRow());
+    patchChildren(this.leaderBar, bar);
     this.renderTop();
-    const currentResult = sh.querySelector<HTMLElement>('.request-result');
-    const details = currentResult?.querySelector('details');
-    if (details && currentResult?.dataset.input === answerInput) details.open = !!answersOpen;
   }
 
   private verbBtn(
@@ -1600,6 +1647,7 @@ export class Game {
     reason = '',
   ): HTMLElement {
     const b = h('button', 'verb', `${icon(ic)}<span>${esc(label)}</span>`) as HTMLButtonElement;
+    b.dataset.key = `verb:${id}`;
     b.disabled = !enabled;
     if (this.note?.lit === id || this.verb === id) b.classList.add('lit');
     if (
@@ -1611,8 +1659,9 @@ export class Game {
     }
     b.onclick = onclick;
     const wrap = h('div', 'verb-option');
+    wrap.dataset.key = id;
     wrap.append(b);
-    if (!enabled) {
+    if (!enabled && reason) {
       const why = h('small', 'verb-reason', esc(reason));
       why.id = `reason-${id}`;
       b.setAttribute('aria-describedby', why.id);
@@ -1637,8 +1686,11 @@ export class Game {
     const be = one ? 'is' : 'are';
     const have = one ? 'has' : 'have';
     const object = one ? (memberOf(this.target).they === 'she' ? 'her' : 'him') : 'them';
-    const unheard =
-      one && memberState(c, this.target).homeAt !== null
+    const unheard = c.members.every((x) => x.homeAt !== null)
+      ? c.leader.pos.place === MOUNTAINS[c.mountain]?.hut
+        ? 'Everyone is back at the hut.'
+        : 'Everyone else is back at the hut. Go down to end the day.'
+      : one && memberState(c, this.target).homeAt !== null
         ? `${subject} ${be} back at the hut for today.`
         : `${subject} cannot hear you. Walk closer.`;
     const chooseOne = !one ? 'Pick one person.' : '';
@@ -1658,23 +1710,24 @@ export class Game {
       this.panel = v === 'rope' ? 'partner' : 'force';
       this.renderSheet();
     };
+    // One reason for all of them, above the buttons.
+    if (!ok) g.append(h('p', 'verbs-reason', esc(unheard)));
+    else if (noFood)
+      g.append(
+        h(
+          'p',
+          'verbs-reason',
+          esc(
+            `${subject} ${have} no food left.${c.leader.rations > 0 ? ' You can share yours.' : ' There is more at the hut.'}`,
+          ),
+        ),
+      );
     g.append(
-      this.verbBtn('climb', 'climb on', 'up', ok, choose('climb'), unheard),
-      this.verbBtn('descend', 'turn back', 'down', ok, choose('descend'), unheard),
-      this.verbBtn('rest', 'rest', 'rest', ok, choose('rest'), unheard),
-      this.verbBtn(
-        'eat',
-        'eat',
-        'eat',
-        ok && !noFood,
-        choose('eat'),
-        !ok
-          ? unheard
-          : c.leader.rations > 0
-            ? `${subject} ${have} no food left. You can share yours.`
-            : `${subject} ${have} no food left. ${subject} can eat at the hut.`,
-      ),
-      this.verbBtn('wait', 'wait', 'wait', ok, choose('wait'), unheard),
+      this.verbBtn('climb', 'climb on', 'up', ok, choose('climb')),
+      this.verbBtn('descend', 'turn back', 'down', ok, choose('descend')),
+      this.verbBtn('rest', 'rest', 'rest', ok, choose('rest')),
+      this.verbBtn('eat', 'eat', 'eat', ok && !noFood, choose('eat')),
+      this.verbBtn('wait', 'wait', 'wait', ok, choose('wait')),
     );
     if (has(this.disc, 'tell'))
       g.append(
@@ -1707,7 +1760,12 @@ export class Game {
           'pack',
           canPack,
           choose('pack'),
-          chooseOne || (!ok ? unheard : !near ? `Walk to ${object} first.` : 'You already carry this pack.'),
+          chooseOne ||
+            (!memberState(c, this.target).pack
+              ? 'You already carry this pack.'
+              : !ok
+                ? unheard
+                : `Walk to ${object} first.`),
         ),
       );
     }
@@ -1724,14 +1782,15 @@ export class Game {
         ),
       );
     }
-    for (const el of [...g.children].slice(5)) el.classList.add('secondary-action');
+    const first = g.querySelector('.verbs-reason') ? 6 : 5;
+    for (const el of [...g.children].slice(first)) el.classList.add('secondary-action');
     const more = h('button', 'verb more-actions', 'more requests ▾');
     more.setAttribute('aria-label', 'More requests to people');
     more.onclick = () => {
       this.panel = this.panel === 'more' ? 'main' : 'more';
       this.renderSheet();
     };
-    g.insertBefore(more, g.children[5] ?? null);
+    g.insertBefore(more, g.children[first] ?? null);
     g.classList.add('people-verbs');
     return g;
   }
@@ -1759,11 +1818,11 @@ export class Game {
       ),
       this.verbBtn(
         'stop',
-        L.fixing ? 'fixing…' : 'stop',
+        L.fixing ? 'securing…' : 'stop',
         'stop',
         L.move !== null || !!L.follow || !!L.near,
         () => this.send({ t: 'lead', dir: 'stop' }),
-        L.fixing ? 'Finish fixing the rope first.' : 'You are standing still. Start walking.',
+        L.fixing ? 'Finish securing the rope first.' : 'You are standing still. Start walking.',
       ),
     );
     // Walking with them: the whole party, or the one picked in the chips.
@@ -1823,19 +1882,12 @@ export class Game {
           'You have no new information. Inspect a path first.',
         ),
       );
-    if (has(this.disc, 'promise'))
+    if (has(this.disc, 'promise') && c.promise === null)
       g.append(
-        this.verbBtn(
-          'promise',
-          c.promise ? 'promised' : 'promise',
-          'promise',
-          c.promise === null,
-          () => {
-            this.panel = 'promise';
-            this.renderSheet();
-          },
-          `You promised to turn back at ${c.promise?.hour}:00.`,
-        ),
+        this.verbBtn('promise', 'promise', 'promise', true, () => {
+          this.panel = 'promise';
+          this.renderSheet();
+        }),
       );
     if (has(this.disc, 'fix')) {
       const fixable =
@@ -1845,7 +1897,7 @@ export class Game {
       g.append(
         this.verbBtn(
           'fix',
-          'fix rope',
+          'secure a rope',
           'fix',
           Boolean(fixable),
           () => this.send({ t: 'fix' }),
@@ -1872,6 +1924,29 @@ export class Game {
     g.insertBefore(more, g.children[4] ?? null);
     wrap.append(lab, g);
     return wrap;
+  }
+
+  /** Who is tied to whom, by name. */
+  private tiedWords(): string {
+    const pairs = this.climb.members.filter((x) => x.ropedTo && x.id < x.ropedTo);
+    if (!pairs.length) return '';
+    return `Tied together: ${pairs.map((x) => `${memberOf(x.id).name} and ${memberOf(x.ropedTo as string).name}`).join('; ')}.`;
+  }
+
+  /** People who lost some trust in you over this request, by the engine's own record. */
+  private pushedWords(input: Extract<ClimbState['inputs'][number], { t: 'say' }>, answers: Line[]): string {
+    if (input.force === 'ask') return '';
+    const c = this.climb;
+    const from = (input.at - 1) * 60_000;
+    const pushed = answers
+      .map((line) => line.who)
+      .filter((who) =>
+        personOf(c, who)
+          .will.voices.find((voice) => voice.voiceId === 'leader')
+          ?.history.some((change) => change.at >= from && change.delta < 0),
+      );
+    if (!pushed.length) return '';
+    return `You pushed ${namesOf(pushed)} too hard. ${pushed.length > 1 ? 'They trust' : memberOf(pushed[0] as string).they === 'she' ? 'She trusts' : 'He trusts'} you a little less.`;
   }
 
   /** For the partner picker: where this person stands against the selected target, and whether either is tied. Words only. */
@@ -1907,7 +1982,7 @@ export class Game {
             : '';
     // A call to go down is the person's own recorded ask; it says nothing about who agreed to what.
     const company =
-      mem.asks && mem.homeAt === null
+      mem.asks && mem.homeAt === null && mem.move?.dir !== 'down'
         ? `${who} wants to go down and asked who will come with ${x.they === 'she' ? 'her' : 'him'}.`
         : '';
     const said = [hearing, company].filter(Boolean).join(' ');
@@ -1929,7 +2004,7 @@ export class Game {
     const dir = mem.move?.dir;
     const doing = this.activityWords(mem);
     if (short)
-      return `${dir === 'up' ? '↑' : dir === 'down' ? '↓' : '·'} ${side.replace(' with you', '')}${doing ? `, ${doing.word}` : ''}`;
+      return `${dir === 'up' ? '↑' : dir === 'down' ? '↓' : '·'} ${side === 'level with you' ? 'same height' : side}${doing ? `, ${doing.word}` : ''}`;
     const company = !!mem.asks && mem.homeAt === null;
     const still = doing ? doing.long : company ? 'Standing still' : 'Not walking';
     return `${dir === 'up' ? (company ? 'Still walking up' : 'Walking up') : dir === 'down' ? 'Walking down' : still}, ${side}.`;
@@ -1956,7 +2031,14 @@ export class Game {
     const at = L.pos.place
       ? m?.places.find((x) => x.id === L.pos.place)
       : m?.legs.find((x) => x.id === L.pos.leg);
-    const way = L.move ? (L.move.dir === 'up' ? 'walking up' : 'walking down') : 'standing still';
+    const waiting = waitingFor(c).length > 0;
+    const way = waiting
+      ? 'waiting'
+      : L.move
+        ? L.move.dir === 'up'
+          ? 'walking up'
+          : 'walking down'
+        : 'standing still';
     const packs = L.carrying.map((id) => memberOf(id).name);
     return `You: ${way}${at ? ` ${L.pos.place ? 'at' : 'on'} ${routeName(at)}` : ''}, ${L.rations === 0 ? 'no food left' : `${L.rations} ${L.rations === 1 ? 'meal' : 'meals'} left`}${packs.length ? `, carrying the pack${packs.length > 1 ? 's' : ''} of ${packs.join(' and ')}` : ''}.`;
   }
@@ -2007,8 +2089,8 @@ export class Game {
             : minutes < 40
               ? 'about half an hour'
               : 'over half an hour';
-    const pronoun = memberOf(id).they;
-    return `You are walking to ${name}. The distance is ${gap}. You should arrive in ${eta} of game time if ${pronoun} stays here.${mem.move ? ` ${name} is still moving.` : ''}`;
+    const who = memberOf(id).they === 'she' ? 'She' : 'He';
+    return `On the way to ${name}: ${gap}, ${eta}.${mem.move ? ` ${who} is walking too.` : ''}`;
   }
 
   private forceRow(): HTMLElement {
@@ -2016,6 +2098,7 @@ export class Game {
     const v = this.verb ?? 'climb';
     const f = (force: Force, label: string, sub: string, enabled = true) => {
       const b = h('button', 'force task', `${label}<small>${sub}</small>`) as HTMLButtonElement;
+      b.dataset.key = `force:${force}`;
       b.disabled = !enabled || !this.heardTarget();
       if (this.note?.id === 'ask' && v === 'climb' && force === 'ask') {
         b.classList.add('lit');
@@ -2068,7 +2151,10 @@ export class Game {
           eat: 'eat',
           wait: 'wait',
           rope: 'rope up',
-          pack: 'give you a pack',
+          pack:
+            this.target === 'all'
+              ? 'give you their pack'
+              : `give you ${memberOf(this.target).they === 'she' ? 'her' : 'his'} pack`,
           ahead: 'go ahead',
           'scout-route': 'scout the crossing',
           drink: 'drink',
@@ -2100,6 +2186,8 @@ export class Game {
     );
     const input = c.inputs[index];
     if (input?.t !== 'say' && input?.t !== 'promise' && input?.t !== 'ask-life') return slot;
+    // An old request, or one to people who are all back, says nothing about now. The answers stay in the journal.
+    if (c.minute - input.at > REQUEST_SHOWN_MIN || c.members.every((m) => m.homeAt !== null)) return slot;
     const latest = new Map<string, Line>();
     for (const line of c.lines) if (line.input === index) latest.set(line.who, line);
     const answers = [...latest.values()];
@@ -2173,14 +2261,14 @@ export class Game {
         ),
       );
       const descending = c.members.filter((member) => member.move?.dir === 'down').map((member) => member.id);
-      const names = [...(turned ? ['you'] : []), ...descending.map((id) => memberOf(id).name)];
+      const names = [...(turned ? ['You'] : []), ...descending.map((id) => memberOf(id).name)];
       box.append(
         h(
           'p',
           '',
           names.length
-            ? `${esc(names[0] === 'you' ? ['You', ...names.slice(1)].join(', ') : names.join(', '))} ${names.length === 1 && names[0] !== 'you' ? 'is' : 'are'} walking down.`
-            : 'Nobody is descending yet.',
+            ? `${esc(names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? ''))} ${names.length === 1 && names[0] !== 'You' ? 'is' : 'are'} walking down.`
+            : 'Nobody is walking down yet.',
         ),
       );
     } else {
@@ -2219,6 +2307,8 @@ export class Game {
               : `You are waiting for ${esc(memberOf(input.to).name)} to answer.`,
         ),
       );
+    const pushed = this.pushedWords(input, answers);
+    if (pushed) box.append(h('p', 'request-pushed', esc(pushed)));
     if (answers.length) {
       const more = this.answersButton(answers.length, index);
       box.append(more);
@@ -2478,21 +2568,37 @@ export class Game {
     return g;
   }
 
+  /** What the map and your own eyes say of a way up: its length, the wind on it, and who is on it already. */
+  private routeWords(first: Leg): string {
+    const c = this.climb;
+    const m = MOUNTAINS[c.mountain];
+    if (!m) return '';
+    const wind =
+      first.exposure >= 0.7 ? ', open to the wind' : first.exposure <= 0.3 ? ', out of the wind' : '';
+    const there = c.members.filter((x) => x.homeAt === null && x.pos.leg === first.id && canHear(c, x.id));
+    const on = there.length
+      ? ` ${namesOf(there.map((x) => x.id))} ${there.length > 1 ? 'are' : 'is'} on it.`
+      : '';
+    return `${walkWords(m, first.to, first.minutes)} to the summit${wind}.${on}`.replace(/^a/, 'A');
+  }
+
   private routeRow(scout = false): HTMLElement {
     const c = this.climb;
     const m = MOUNTAINS[c.mountain];
     const g = h('div', 'verbs');
     if (!m || !c.leader.pos.place) return g;
-    for (const lg of legsUp(m, c.leader.pos.place))
-      g.append(
-        this.verbBtn(
-          `route:${lg.id}`,
-          `${scout ? 'Inspect' : 'Take'} ${routeName(lg)}`,
-          scout ? 'tell' : 'up',
-          true,
-          () => this.send(scout ? { t: 'scout', via: lg.id } : { t: 'lead', dir: 'up', via: lg.id }),
-        ),
+    g.classList.add('routes');
+    for (const lg of legsUp(m, c.leader.pos.place)) {
+      const option = this.verbBtn(
+        `route:${lg.id}`,
+        `${scout ? 'Inspect' : 'Take'} ${routeName(lg)}`,
+        scout ? 'tell' : 'up',
+        true,
+        () => this.send(scout ? { t: 'scout', via: lg.id } : { t: 'lead', dir: 'up', via: lg.id }),
       );
+      option.querySelector('button')?.append(h('small', '', esc(this.routeWords(lg))));
+      g.append(option);
+    }
     return g;
   }
 
@@ -2516,6 +2622,9 @@ export class Game {
     const el = h('div', `page page-${kind}`, `<div class="inner">${html}</div>`);
     this.root.append(el);
     this.pageEl = el;
+    // What lies behind a page cannot be pressed or reached with the keyboard.
+    this.sheet.inert = true;
+    this.leaderBar.inert = true;
     if (this.saving) el.inert = true;
     this.syncStage();
     bind(el);
@@ -2529,6 +2638,8 @@ export class Game {
     if (this.entry === 'file') this.fileGeneration++;
     this.pageEl?.remove();
     this.pageEl = null;
+    this.sheet.inert = this.saving;
+    this.leaderBar.inert = this.saving;
     this.stopReplay();
     this.root.dataset.screen = 'climb';
     this.syncStage();
@@ -2549,10 +2660,10 @@ export class Game {
         : this.pageKind === 'hut' && this.pageOpen()
           ? '<h2>At the hut</h2><p>A promised return time matters to you and the party.</p><p>They remember whether you keep that promise.</p><p>“We’ll see” promises nothing.</p>'
           : this.pageOpen()
-            ? '<h2>The notebook</h2><p>The total counts each person who returned by dark twice. It adds one for each summit visit.</p><p>This is how the game counts the day. It does not measure a person’s worth.</p><p>The conversation at the hut uses facts from the journal. It does not change what happened.</p>'
+            ? '<h2>The notebook</h2><p>Each person home by dark counts two points. Each person who stood on the summit counts one more.</p><p>The points are for you. Nobody at the hut counts them.</p><p>The conversation at the hut uses facts from the journal. It does not change what happened.</p>'
             : this.panel === 'calls' || (this.climb && (hurtCall(this.climb) || promiseDue(this.climb)))
               ? '<h2>Calls</h2><p>If someone falls far away, you need to walk to them.</p><p>If you send someone down with a friend, they can only tie a rope between them when they are close.</p><p>People who are far away cannot hear you.</p>'
-              : '<h2>Asking</h2><p>Only people nearby can hear you. A dimmed name means the person is too far away.</p><p>Ask lets them choose freely. Urge puts more pressure on them. Insist becomes available after a refusal and can harm trust.</p><p>The bottom row controls your own actions. People may follow where you walk.</p><p>Their position and actions are visible. Current private condition and trust are unavailable.</p>';
+              : '<h2>Asking</h2><p>Only people nearby can hear you. A dimmed name means the person is too far away.</p><p>Ask lets them choose freely. Urge puts more pressure on them. Insist becomes available after a refusal and can harm trust.</p><p>The bottom row controls your own actions. People may follow where you walk.</p><p>You can see where they are and what they do. You cannot see how they feel, or how far they trust you. Listen to what they say.</p>';
     const backdrop = h(
       'div',
       'info-backdrop',
@@ -2810,7 +2921,7 @@ export class Game {
     const tops = facts.filter((f) => f.summit).length;
     box.innerHTML =
       this.reckoningFacts.length > 0
-        ? `<button class="btn" data-see-tally aria-expanded="false" aria-controls="reckoning-tally">See the tally</button><div id="reckoning-tally" hidden><p><b>Notebook total: ${2 * home + tops}</b> = 2 × ${home} home by dark + summit visits: ${tops}.</p><p class="caption">This total counts recorded outcomes for ${this.season.over ? 'the completed climbs this season' : 'this completed climb'}. It does not measure a person’s worth.</p></div>`
+        ? `<button class="btn" data-see-tally aria-expanded="false" aria-controls="reckoning-tally">See the tally</button><div id="reckoning-tally" hidden><p><b>${2 * home + tops} of ${3 * facts.length} points</b></p><p>Home by dark: ${home} of ${facts.length} people${this.season.over ? ', over all climbs' : ''}, two points each.</p><p>Reached the summit: ${tops}, one point each.</p></div>`
         : '';
     box.querySelector('[data-see-tally]')?.addEventListener('click', (event) => {
       const tally = box.querySelector<HTMLElement>('#reckoning-tally');
@@ -2824,7 +2935,8 @@ export class Game {
     return '';
   }
 
-  private peaksSvg(done: number): string {
+  /** A flag stands on a summit somebody of this season reached. */
+  private peaksSvg(history: SeasonState['history'] = []): string {
     const peaks = [
       { x: 60, h: 70 },
       { x: 175, h: 95 },
@@ -2833,7 +2945,7 @@ export class Game {
     let d = '';
     peaks.forEach((p, i) => {
       d += `<path d="M${p.x - 55} 140 L${p.x - 10} ${140 - p.h * 0.6} L${p.x} ${140 - p.h} L${p.x + 45} 140" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`;
-      if (i < done)
+      if (Object.values(history[i]?.facts ?? {}).some((f) => f.summit))
         d += `<path d="M${p.x} ${140 - p.h} L${p.x} ${120 - p.h} L${p.x + 11} ${124 - p.h} L${p.x} ${128 - p.h}" fill="var(--rope)" stroke="var(--rope)" stroke-width="1.2"/>`;
       d += `<text x="${p.x}" y="158" text-anchor="middle" font-family="Caveat" font-size="17" fill="currentColor">${esc(SEASON[i]?.name ?? '')}</text>`;
     });
@@ -2985,14 +3097,14 @@ export class Game {
     const cont = sv && !sv.season.over;
     if (this.unsupportedSave) {
       this.openPage(
-        `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(0)}</div><div class="page-body"><p role="status" data-old-save>Your saved season was made in an earlier version of The Rope, and it can’t continue. A new season replaces it.</p></div><div class="page-actions"><button class="btn go" data-a="new">Begin a new season</button>${this.footer()}</div>`,
+        `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg()}</div><div class="page-body"><p role="status" data-old-save>Your saved season was made in an earlier version of The Rope, and it can’t continue. A new season replaces it.</p></div><div class="page-actions"><button class="btn go" data-a="new">Begin a new season</button>${this.footer()}</div>`,
         (el) => el.querySelector('[data-a="new"]')?.addEventListener('click', () => this.newGame()),
         'title',
       );
       return;
     }
     this.openPage(
-      `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(cont ? sv.season.history.length : 0)}</div><div class="page-body"><p class="title-goal">Lead them up and bring them home. They can say no.</p>${cont ? `<p class="caption continue-summary">Climb ${sv.season.climbNo} of ${SEASON.length} · ${esc(SEASON[sv.season.climbNo - 1]?.name ?? '')} · ${clock(sv.minute)}</p>` : ''}<div data-new-confirm hidden><p>Starting a new game replaces your saved season.</p><button class="btn" data-yes>Start new game</button><button class="btn" data-no>No</button></div></div><div class="page-actions">${cont ? '<button class="btn go" data-a="continue">Resume</button>' : ''}<button class="btn ${cont ? '' : 'go'}" data-a="new">${cont ? 'New game' : 'New game'}</button>${this.footer()}</div>`,
+      `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(cont ? sv.season.history : [])}</div><div class="page-body"><p class="title-goal">Lead them up and bring them home. They can say no.</p>${cont ? `<p class="caption continue-summary">Climb ${sv.season.climbNo} of ${SEASON.length} · ${esc(SEASON[sv.season.climbNo - 1]?.name ?? '')} · ${clock(sv.minute)}</p>` : ''}<div data-new-confirm hidden><p>Starting a new game replaces your saved season.</p><button class="btn" data-yes>Start new game</button><button class="btn" data-no>No</button></div></div><div class="page-actions">${cont ? '<button class="btn go" data-a="continue">Resume</button>' : ''}<button class="btn ${cont ? '' : 'go'}" data-a="new">${cont ? 'New game' : 'New game'}</button>${this.footer()}</div>`,
       (el) => {
         el.querySelector('[data-a="continue"]')?.addEventListener('click', () => {
           if (sv) this.resume(sv);
@@ -3017,11 +3129,23 @@ export class Game {
     const lines = c.journal
       .map((j) => `<p class="${j.story ? 'hand' : ''}">${esc(displayText(j.text))}</p>`)
       .join('');
+    // Someone still hurt from the last climb says so once, and the player decides.
+    const sore = c.climbNo > 1 ? stillHurt(c) : [];
+    const staying = new Set<string>();
+    const hurtRows = sore
+      .map(({ id, badly }, i) => {
+        const who = memberOf(id);
+        const she = who.they === 'she' ? 'She' : 'He';
+        return `<div class="still-hurt" data-sore="${id}"><p><b>${esc(who.name)}</b> is still ${badly ? 'badly hurt' : 'hurt'} from the last climb.${i === 0 ? ' “It still hurts. I will come if you want me to.”' : ''}</p><p class="plan"><button class="btn" data-stay="${id}" aria-pressed="false">${she} stays at the hut</button><button class="btn" data-come="${id}" aria-pressed="true">${she} can come</button></p></div>`;
+      })
+      .join('');
     this.openPage(
       `<div class="page-body hut-sheet"><h1>${esc(m?.name ?? '')}</h1>
       <p class="sub">Climb ${c.climbNo} of ${SEASON.length} · ${clock(c.minute)}, at the hut</p>
 
+      ${hurtRows}
       <p class="hand">When do you turn back?</p>
+      ${m ? `<p>Summit: ${walkWords(m, m.hut)} away.</p>` : ''}
       <p>They remember whether you keep your word.</p>
       <p class="plan">${[12, 13, 14]
         .map((hr) => `<button class="btn" data-hour="${hr}">We turn at ${hr}:00</button>`)
@@ -3034,12 +3158,22 @@ export class Game {
             ? { t: 'field-rules', bladder: true }
             : undefined;
         };
+        for (const button of el.querySelectorAll<HTMLElement>('[data-stay],[data-come]'))
+          button.addEventListener('click', () => {
+            const id = button.dataset.stay ?? button.dataset.come ?? '';
+            if (button.dataset.stay) staying.add(id);
+            else staying.delete(id);
+            el.querySelector(`[data-stay="${id}"]`)?.setAttribute('aria-pressed', String(staying.has(id)));
+            el.querySelector(`[data-come="${id}"]`)?.setAttribute('aria-pressed', String(!staying.has(id)));
+          });
+        const left = (): NewInput[] => [...staying].map((to) => ({ t: 'stay', to }));
         el.querySelector<HTMLElement>('[data-a="go"]')?.addEventListener('click', async () => {
           await this.flushSave();
           if (!this.current() || this.climb !== c) return;
           this.display.start();
           const plan = plans();
-          if (plan) this.send(plan);
+          const [first, ...rest] = [...(plan ? [plan] : []), ...left()];
+          if (first) this.send(first, undefined, rest);
           this.closePage();
           lab!.screen(climbScreen(c, 'climb'));
           const opening = nextNote(this.disc, c);
@@ -3056,8 +3190,8 @@ export class Game {
             // The first choice of the day, made at the hut where everyone hears it (owner playtest 2026-10-18).
             if (!this.disc.unlocked.includes('promise')) this.disc.unlocked.push('promise');
             const promise: NewInput = { t: 'promise', hour: Number(b.dataset.hour) };
-            if (plan) this.send(plan, promise);
-            else this.send(promise);
+            if (plan) this.send(plan, promise, left());
+            else this.send(promise, undefined, left());
             const opening = nextNote(this.disc, c);
             if (opening && !this.note) this.showNote(opening);
           });
@@ -3191,7 +3325,7 @@ export class Game {
       })
       .join('');
     const story = c.journal
-      .filter((j) => j.story)
+      .filter((j) => j.story && !j.before)
       .map((j) => `<p class="hand">${esc(displayText(j.text))}</p>`)
       .join('');
     this.openPage(
@@ -3307,7 +3441,7 @@ export class Game {
     if (box)
       box.innerHTML = `${campFallback(facts)
         .map((line) => `<p class="hand">${esc(displayText(line))}</p>`)
-        .join('')}<p class="caption">These lines come from the journal. No language model was used.</p>`;
+        .join('')}<p class="caption">These lines come from the journal.</p>`;
   }
 
   /** The answers belong to the climb, not to the page: reading the journal does not lose them. */
@@ -3601,19 +3735,15 @@ export class Game {
     const hist = this.season.history
       .map((x) => {
         const m = MOUNTAINS[x.mountain];
-        const tops = Object.entries(x.facts)
-          .filter(([, f]) => f.summit)
-          .map(([id]) => memberOf(id).name);
-        const down = Object.values(x.facts).filter((f) => f.home).length;
         return `<h2>${esc(m?.name ?? '')}</h2>
-          <p>${tops.length ? `${esc(tops.join(', '))} reached the summit.` : 'Nobody reached the summit.'} ${down === 5 ? 'Everyone returned to the hut by dark.' : `${down} of five people returned to the hut by dark.`}</p>
+          <p>${esc(climbWords(x.facts))}</p>
           ${x.branch ? `<p class="branch">${esc(displayText(x.branch.sentence))}</p>` : ''}
           ${x.notes.map((n) => `<p class="hand">${esc(displayText(n))}</p>`).join('')}`;
       })
       .join('');
     this.openPage(
       `<div class="page-body"><h1>The season</h1>
-      ${this.peaksSvg(this.season.history.length)}
+      ${this.peaksSvg(this.season.history)}
       ${hist}
       <div data-reckoning-result></div>
       ${this.entry === 'file' ? '<p>Progress stays in memory. Download before closing.</p>' : '<div data-season-confirm hidden><p>A new game replaces this season’s saved notebook.</p><button class="btn" data-season-yes>Start new game</button><button class="btn" data-season-no>Keep this game</button></div>'}

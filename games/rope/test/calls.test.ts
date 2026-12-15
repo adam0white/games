@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { startClimb } from '../src/sim/climb.ts';
-import { haltReason, hurtCall, onlyWalkingLeft } from '../src/ui/calls.ts';
+import { MOUNTAINS, startClimb } from '../src/sim/climb.ts';
+import { haltCall, haltReason, hurtCall, onlyWalkingLeft } from '../src/ui/calls.ts';
 
 // These fixtures author host-owned positions and injury records to test the read-only call display.
 // They do not assert an HF decision or a replay of the archived HF3 owner climb.
@@ -47,6 +47,10 @@ it('explains waiting for named people and a fixable step, but not the hut or a c
   c.leader.pos = place('tower');
   for (const m of c.members) m.pos = place('tower');
   expect(haltReason(c)).toMatch(/summit step\. You can secure a rope here/);
+  const fixable = MOUNTAINS[c.mountain]?.legs.find((l) => l.from === 'tower' && l.fixable);
+  if (!fixable) throw Error('no fixable step');
+  c.fixed.push(fixable.id);
+  expect(haltReason(c)).toMatch(/^The rope on .*summit step is secure\. Lead on when you are ready\.$/);
   c.inputs.push({ at: c.minute, t: 'lead', dir: 'stop' });
   expect(haltReason(c)).toBeNull();
   c.leader.pos = place('hut');
@@ -85,4 +89,16 @@ it('the promised hour says who can hear the call and who cannot', async () => {
   step(s);
   step(s);
   expect(promiseDue(s)).toBeNull();
+});
+
+it('names the person who is badly hurt beside the leader before the rope or the route', () => {
+  const c = startClimb(2, 3);
+  for (const m of c.members) m.pos = place('tower');
+  c.leader.pos = place('tower');
+  expect(haltCall(c)).toMatch(/You can secure a rope here/);
+  const nell = c.members.find((m) => m.id === 'nell')!;
+  nell.injuries.push({ at: c.minute, severity: 0.5, leg: 'tower', caught: false });
+  expect(haltCall(c)).toBe('Nell is badly hurt, and you are beside her.');
+  nell.move = { leg: 'ridge', dir: 'down', fromT: 1, toT: 0, start: c.minute, end: c.minute + 60 };
+  expect(haltCall(c)).toMatch(/You can secure a rope here/);
 });
