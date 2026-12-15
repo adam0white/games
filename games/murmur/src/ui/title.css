@@ -18,6 +18,10 @@
   font-weight: 600;
   line-height: 28px;
 }
+/* Whole pixels again, for the same reason as the picture. */
+.person p {
+  line-height: round(1.4em, 1px);
+}
 .person .actions {
   margin-top: 4px;
 }
