@@ -1503,6 +1503,7 @@ dialog.other-ways {
   }
 }
 @media (max-width: 899px) and (max-height: 660px) {
+  .game.decision .journal,
   .game.has-conversation .journal {
     display: none;
   }
