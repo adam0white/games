@@ -27,7 +27,8 @@ export function copyRun(s: GameState): LiveCopy {
     run: structuredClone(exportCurrent(s)),
     at: c.at,
     authors: structuredClone(c.authors),
-    copy: exportRunCopy(c.run),
+    // Only what the run needs to go on: the whole past would be many times larger late in the watch.
+    copy: exportRunCopy(c.run, { recent: true }),
   };
 }
 

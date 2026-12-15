@@ -31,6 +31,7 @@ import {
   injure,
   interrupt,
   type Outcome,
+  offerOnly,
   openWatch,
   type Person,
   perceive,
@@ -100,7 +101,7 @@ import {
 } from './water.ts';
 
 /** Change this when the rules, the words kept in a run, or the saved form change: earlier runs are then refused by name. */
-export const GAME_VERSION = 'glance@hf417-2';
+export const GAME_VERSION = 'glance@hf417-4';
 export const NIGHTS = 12;
 export interface WatchRules {
   edition: 'extended-2';
@@ -243,6 +244,8 @@ export interface GameState {
   rules?: WatchRules;
   arrangements?: Partial<Record<KeeperId, { threshold: number; target: number; after: number }>>;
   relief?: { until: number; night: number };
+  /** Callum has told the desk about Bilal's tea. He says it once in a run. */
+  teaTold?: true;
   version: string;
   seed: number;
   chapter: Chapter | null;
@@ -291,8 +294,14 @@ export interface NightPlan {
   radio?: [number, number][];
   /** Minutes after 22:00 a tree comes down on the screen. */
   tree?: number;
-  /** Scripted lines: minutes after 22:00. */
-  beats: { at: number; who: Said['who']; text: string | ((s: GameState) => string); if?: KeeperId }[];
+  /** Scripted lines: minutes after 22:00. `free` names a visitor who must have nothing else to do. */
+  beats: {
+    at: number;
+    who: Said['who'];
+    text: string | ((s: GameState) => string);
+    if?: KeeperId;
+    free?: 'wren';
+  }[];
 }
 
 export const PLANS: NightPlan[] = [
@@ -360,6 +369,12 @@ export const PLANS: NightPlan[] = [
     beats: [
       { at: 3, who: 'callum', text: 'This is Callum, sir. I’m ready for anything.' },
       { at: 6, who: 'dai', text: 'He’ll learn.' },
+      {
+        at: 45,
+        who: 'nerys',
+        text: 'This is the Bridge Inn. The surveyor is on my back step with a notebook. She has turned down tea twice. I’m going to try a third time.',
+        free: 'wren',
+      },
       {
         at: 90,
         who: 'dai',
@@ -612,6 +627,8 @@ function beatHeard(s: GameState, beat: NightPlan['beats'][number]): boolean {
       return false;
   }
   if (beat.who === 'nerys' && innUnavailable(s)) return false;
+  if (beat.free && (!lifeReady(s, beat.free) || s.people.find((p) => p.id === beat.free)?.activity))
+    return false;
   if (['dai', 'callum'].includes(beat.who) && physicallyAway(s, beat.who)) return false;
   if (beat.if && physicallyAway(s, beat.if)) return false;
   if (beat.if && (!keeperOf(s, beat.if).on || (beat.if === 'callum' && callumAway(s)))) return false;
@@ -677,11 +694,30 @@ function recruitRelief(s: GameState) {
     say(s, 'bilal', 'I cannot cover a round tonight. My own work and rest come first.', 'answer');
     return;
   }
+  // He has said yes, so the free evening is gone. While it stayed on offer he turned back after half an hour.
+  offerOnly(p, [cover]);
   s.relief = { until: (p.activity as unknown as Activity).endsAt, night: s.night };
   say(
     s,
     'bilal',
     'I can come after my lamp repairs. Give me about fifty minutes for the walk and briefing. I can report gauges. I will not operate the gate.',
+    'answer',
+  );
+}
+/** Bilal makes tea when all three men are in the hut with nothing to do. Callum tells the desk. */
+function teaMinute(s: GameState) {
+  if (s.teaTold || !s.relief || s.phase !== 'watch' || s.minute < s.relief.until + 20) return;
+  const inHut = (['dai', 'callum', 'bilal'] as const).every((id) => {
+    const k = s.keepers.find((k) => k.id === id);
+    const doing = personOf(s, id).activity?.affordanceId;
+    return k?.on && k.place === 'hut' && !physicallyAway(s, id) && (!doing || doing === 'stove');
+  });
+  if (!inHut || !beatHeard(s, { at: 0, who: 'callum', text: '' })) return;
+  s.teaTold = true;
+  say(
+    s,
+    'callum',
+    'Bilal brought his own tin of tea, sir. Mr Pugh asked where he learned to make tea in a wind. He said on a ledge. Mr Pugh hasn’t said anything since.',
     'answer',
   );
 }
@@ -1036,12 +1072,23 @@ function startNight(s: GameState, night: number) {
     return;
   }
   const gateR = handover(s, lead, 'gate', w.gate);
-  const levelR = handover(s, lead, 'level', w.level);
   s.board.gate = gateR;
+  // On the first night he has not been down to the gauge yet: the level is the first thing the desk asks for.
+  if (night === 1) {
+    say(
+      s,
+      lead,
+      `Good evening. It is raining up here, and the gate is ${turnWords(w.gate)}. I have not been down to read the level yet.`,
+      'answer',
+    );
+    recordSeries(s);
+    return;
+  }
+  const levelR = handover(s, lead, 'level', w.level);
   say(
     s,
     lead,
-    `Good evening. The level is ${spoken(levelR.value)}, and the gate is ${turnWords(w.gate)}. ${night === 1 ? 'It is raining up here.' : 'It is still raining.'}`,
+    `Good evening. The level is ${spoken(levelR.value)}, and the gate is ${turnWords(w.gate)}. It is still raining.`,
     'report',
   );
   s.board.level = levelR;
@@ -1652,7 +1699,10 @@ export function step(s: GameState): void {
     innAnswers(s);
   // Supporting people have their own HF bodies, not dam operating skills.
   for (const p of s.people) if (!s.keepers.some((k) => k.id === p.id)) tick(p, s.minute);
-  if (s.rules) reliefMinute(s);
+  if (s.rules) {
+    reliefMinute(s);
+    teaMinute(s);
+  }
   // People.
   for (const k of s.keepers) {
     if (k.on) keeperMinute(s, k, rain);
@@ -1808,7 +1858,9 @@ function keeperMinute(s: GameState, k: KeeperState, _rain: number) {
 function idleOffers(s: GameState, k: KeeperState): Affordance[] {
   const all = offersFor(s, k.id);
   const lastLevel = [...s.reports].reverse().find((r) => r.who === k.id && r.gauge === 'level');
-  const stale = !lastLevel || s.minute - lastLevel.at > 50;
+  // On the first night he has read nothing yet, and leaves the desk time to ask before he goes on his own.
+  const since = lastLevel?.at ?? (s.night === 1 ? watchFrom(1) : null);
+  const stale = since === null || s.minute - since > 50;
   return all.filter((o) => o.id === 'stove' || (o.id === 'level' && stale));
 }
 

@@ -80,6 +80,8 @@ describe('The Glance', () => {
   // SCOPE: no numeric parity is claimed with the removed HF3 cognitive formulas.
   it('keeps complete independent actor RNG and public quantity evidence in the shared Run', () => {
     const s = newGame(7);
+    // The first level reading is the first public quantity: his greeting gives none.
+    for (let n = 0; n < 90 && !s.board.level; n++) step(s);
     const a = archiveWatch(s.people[0]!);
     expect(new Set(Object.values(a.run.current.people).map((p) => JSON.stringify(p.rng))).size).toBe(5);
     expect(

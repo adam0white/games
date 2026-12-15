@@ -110,9 +110,7 @@ describe('title and first call', () => {
     expect(document.querySelector('#scene')).not.toBeNull();
     expect(document.querySelectorAll('.gauge')).toHaveLength(2);
     expect(document.querySelector('[data-g="level"] .by')?.textContent).toBe('not read');
-    expect(document.querySelector('.first-call')?.textContent).toContain(
-      'Nobody has read the level tonight.',
-    );
+    expect(document.querySelector('.first-call')?.textContent).toContain('First, find out how high it is.');
     expect(state(debug).minute).toBe(1320);
     expect(state(debug).inputs).toHaveLength(0);
     await tap(document.querySelector('.first-call [data-job="level"]') as HTMLElement);
@@ -167,7 +165,9 @@ describe('desk sheets and reading labels', () => {
     const before = state(debug).inputs.length;
     await click('x');
     expect(state(debug).inputs).toHaveLength(before);
-    expect(document.getElementById('skip-bar')?.hidden).toBe(false);
+    // Before the first reading there is nothing to skip to: the one request comes back instead.
+    expect(document.getElementById('skip-bar')?.hidden).toBe(true);
+    expect(document.querySelector('.first-call [data-job="level"]')).not.toBeNull();
   });
   it('preserves controls and forecast disclosure across actual minute updates', async () => {
     const debug = await boot();

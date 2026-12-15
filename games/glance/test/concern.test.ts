@@ -146,8 +146,10 @@ describe('the desk concern', () => {
 
   it('uses only the reported level and observation age for the next threshold', () => {
     const s = newGame(7);
-    const r = s.board.level;
-    if (!r) throw new Error('Missing opening report');
+    const gate = s.board.gate;
+    if (!gate) throw new Error('Missing opening report');
+    const r = { ...gate, gauge: 'level' as const };
+    s.board.level = r;
     r.value = 4.8;
     r.at = s.minute - 12;
     r.wrote = r.at;
