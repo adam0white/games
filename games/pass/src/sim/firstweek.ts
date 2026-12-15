@@ -6,6 +6,33 @@ import { advanceSlices } from './host-policy.ts';
 import { type Booking, GAME_VERSION, type GameState, newGameSlices, queueInput } from './kitchen.ts';
 import { drain, type Slices } from './slices.ts';
 
+/**
+ * Stories in which the helper is known to pay the first bill. In others the week ends short, and a start that fails
+ * after a minute of waiting is no start. A change to the rules can change this: run `beginAtWeekTwo` for each again.
+ */
+export const FIRST_WEEKS = {
+  usual: [2654435761, 1013904226, 3668339987, 2027808452, 387276917],
+  nevin: [2654435761, 1013904226, 3668339987, 2027808452, 387276917],
+};
+
+/** A first week by the helper that ends with its bill paid. `pick` is a random number from 0 up to 1. */
+export function* paidFirstWeekSlices(
+  pick: number,
+  pace?: 'nevin',
+  run = beginAtWeekTwoSlices,
+): Slices<GameState> {
+  const seeds = FIRST_WEEKS[pace ?? 'usual'];
+  const first = Math.floor(pick * seeds.length);
+  let problem: unknown;
+  for (let i = 0; i < seeds.length; i++)
+    try {
+      return yield* run(seeds[(first + i) % seeds.length] as number, pace);
+    } catch (error) {
+      problem = error;
+    }
+  throw problem;
+}
+
 export function* beginAtWeekTwoSlices(
   seed: number,
   pace?: 'nevin',

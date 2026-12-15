@@ -47,9 +47,9 @@ import { replayExportSlices, validateReplayFile } from '../sim/continuation.ts';
 import { doingWords } from '../sim/cook-words.ts';
 import { type CookId, hireTemplate, STATIONS, type Station } from '../sim/cooks.ts';
 import {
-  beginAtWeekTwoSlices,
   firstPartyBoardSlices,
   HANDOVER_LEAD,
+  paidFirstWeekSlices,
   runToSeatingSlices,
 } from '../sim/firstweek.ts';
 import {
@@ -897,18 +897,16 @@ async function title() {
       void (async () => {
         const nevin = app.querySelector<HTMLInputElement>('input[name="pace"]:checked')?.value === 'nevin';
         const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-        const returning = !secondWeek ? await freshKitchen(seed) : null;
         if (secondWeek) await cast.local();
+        const begun = secondWeek
+          ? await whileWorking(
+              { title: 'An experienced helper is running the first week for you.', describe: at },
+              (pieces) => pieces(paidFirstWeekSlices(Math.random(), nevin ? 'nevin' : undefined)),
+            )
+          : await freshKitchen(seed);
         clearSave();
         firstPartyStart = firstParty;
-        s =
-          returning ??
-          (secondWeek
-            ? await whileWorking(
-                { title: 'An experienced helper is running the first week for you.', describe: at },
-                (pieces) => pieces(beginAtWeekTwoSlices(seed, nevin ? 'nevin' : undefined, 'pass@20')),
-              )
-            : await freshKitchen(seed));
+        s = begun;
         beginTeaching(s.phase);
         cast.track();
         if (!secondWeek && nevin && s.inputs.length === 0) queueInput(s, { kind: 'pace', value: 'nevin' });
