@@ -28,9 +28,10 @@ export function promiseReview(kept: string[], missed: string[], ruminating: bool
     'my word to Ece': 'help Ece close the depot',
   };
   const labels = missed.length ? missed : kept;
-  if (!labels.length || labels.some((label) => !actions[label])) return;
+  if (!labels.length) return;
+  // A promise that came with someone from another game has only its own name.
   if (missed.length) {
-    return `${labels.map((label) => `I didn’t ${actions[label]}.`).join(' ')} ${ruminating ? 'I keep thinking about it.' : 'Next time I’ll be ready.'}`;
+    return `${labels.map((label) => `I didn’t ${actions[label] ?? `keep ${label}`}.`).join(' ')} ${ruminating ? 'I keep thinking about it.' : 'Next time I’ll be ready.'}`;
   }
   const completed: Record<string, string> = {
     [LABEL.alarm]: 'got up when the alarm rang',
@@ -41,5 +42,5 @@ export function promiseReview(kept: string[], missed: string[], ruminating: bool
     'my board practice with Ece': 'practised routing deliveries with Ece',
     'my word to Ece': 'helped Ece close the depot',
   };
-  return labels.map((label) => `Today I ${completed[label]}.`).join(' ');
+  return labels.map((label) => `Today I ${completed[label] ?? `kept ${label}`}.`).join(' ');
 }

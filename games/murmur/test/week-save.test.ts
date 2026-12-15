@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { hasFullHistory } from '@adam0white/human-framework';
 import { beforeAll, expect, it, vi } from 'vitest';
+import { createCastSource } from '../src/sim/cast-source.ts';
 import { LABEL, promiseReview } from '../src/sim/dilan-content.ts';
 import {
   cloneState,
@@ -123,6 +124,14 @@ it(
       expect(saved.pages).toEqual(whole.pages);
       expect(saved.final).toEqual(whole.final);
       expect(recapEvents(saved)).toEqual(recapEvents(whole));
+      if (whole.phase === 'end') {
+        // Saturday's checkpoint sends people on to other games. After a Resume it needs the same complete week.
+        const complete = await wholeWeek(saved);
+        expect(hasFullHistory(saved.hf.run)).toBe(false);
+        expect(fingerprint(complete)).toBe(fingerprint(whole));
+        const { transfer } = await createCastSource(complete, 'aylin');
+        expect(transfer).toEqual((await createCastSource(whole, 'aylin')).transfer);
+      }
       copies.push((await packWeek(whole)).length);
       uploads.push(gzipSync(JSON.stringify(labRun(whole))).length);
       saved = await reopened(saved);
@@ -155,7 +164,9 @@ it('has a sentence in her notebook for every promise she can make', () => {
   for (const label of [...Object.values(LABEL), 'my board practice with Ece', 'my word to Ece']) {
     expect(promiseReview([label], [], false), label).toMatch(/^Today I .+\.$/);
     expect(promiseReview([], [label], false), label).toMatch(/^I didn’t .+\./);
+    expect(promiseReview([label], [], false)).not.toContain(label);
   }
+  expect(promiseReview(['my swim'], [], false)).toBe('Today I kept my swim.');
 });
 
 it(
