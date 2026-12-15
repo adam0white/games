@@ -14,6 +14,8 @@ const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(saf
   padding: 6px 12px; border-radius: 10px; background: #000c; color: #fff; font: 600 14px/1.35 system-ui, sans-serif; text-align: center;
   pointer-events: none; z-index: 50; display: none; }
 .kit-keys.on { display: block; }
+/* Two lines at once (the game's and a focused board's, as in Borrowed Time's gallery): the board's, which comes later, shows. */
+.kit-keys.assist.on:has(~ .kit-keys.assist.on) { display: none; }
 /* With ?keys=1 the line is on for long stretches: it sits at the top, smaller and see-through, clear of Next, Again and Menu. */
 .kit-keys.assist { bottom: auto; top: calc(4px + env(safe-area-inset-top)); left: 0; right: 0; width: fit-content; margin: 0 auto; transform: none; font-size: 12px; padding: 3px 10px; background: #000a; }
 /* It covers readouts at the top (titles, counts, bars: 2026-12-15 playtest), so it goes after 7 seconds (15 until later that day). The ? key brings it back. */
@@ -55,6 +57,35 @@ if (assist && typeof addEventListener === 'function') {
   }, true);
   addEventListener('keyup', e => stop(e.key), true);
   addEventListener('blur', () => { for (const key of [...held.keys()]) stop(key); });
+}
+
+// With ?keys=1 Enter presses the main button on screen (Play, Resume, Next, Again, Rematch) when no control has focus and the
+// game did not use the press. After a mouse click focus is on the page, so Enter did nothing on most menus and cards
+// (2026-12-15 playtest). The button must be in view both before the press and after the game has seen it.
+const MAIN = '#resume, #play, #next, #again, #rematch, button.main, button.primary';
+export const mainButton = () => [...document.querySelectorAll(MAIN)].find(b => !b.disabled && onTop(b)) ?? null;
+if (assist && typeof addEventListener === 'function') addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.repeat || e.target?.closest?.('button, a, input, select, textarea, summary')) return;
+  const b = mainButton();
+  if (b) setTimeout(() => { if (!e.defaultPrevented && mainButton() === b) b.click(); });
+});
+
+// Keys on a result card, one rule for every game. `main` gives the card's main button while the card is up, else null.
+//   const card = cardKeys(() => screen === 'end' ? $('next') : null);   card.shown() when the card opens
+// For `quiet` ms after it opens, Enter and Space do nothing: a press meant for the board used to skip the card (2026-12-15
+// playtest, Night Sand). After that Enter presses the main button when focus is on no control; Space is left to the game.
+export function cardKeys(main, { quiet = 700 } = {}) {
+  let at = -Infinity, eaten = false;
+  const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+  addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const b = main(); if (!b) return;
+    if (performance.now() - at < quiet || (e.repeat && eaten)) { eaten = true; stop(e); return; }
+    eaten = false;
+    if (e.key === 'Enter' && !e.repeat && !e.target.closest?.('button, a, input, select, textarea, summary')) { stop(e); b.click(); }
+  }, true);
+  addEventListener('keyup', e => { if (eaten && (e.key === 'Enter' || e.key === ' ')) { eaten = false; stop(e); } }, true);
+  return { shown() { at = performance.now(); } };
 }
 
 export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));

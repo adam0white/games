@@ -23,6 +23,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 
 - Keys go to the board only while it has focus. Press Tab until the board is focused, or use `?keys=1`.
 - Tab moves focus and never pauses. Escape or P pauses. A window that loses focus pauses.
+- With `?keys=1`, Enter also presses the main button on a menu or card (Play, Resume, Next, Again, Rematch) when nothing has focus.
 - Enter or Space presses the focused button (Play, Again, Next). After a mouse click on a button, focus stays on it: Tab to the board, or use `?keys=1`.
 - Escape and P toggle Pause both ways, by design.
 

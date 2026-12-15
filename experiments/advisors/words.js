@@ -7,6 +7,7 @@ import { words } from '../kit/i18n.js';
 //   `later.` is its line, with {day} the day it came from; an ask adds .w and .c.
 export const tables = {
   en: {
+    keys: 'Keys: Left and Right choose an advisor, Enter reads on. In the garden, arrows walk and Enter talks.',
     title: 'Two Advisors',
     "tagline": "Two voices. One village. The seasons remember.",
     begin: 'Begin the season',
@@ -383,6 +384,7 @@ export const tables = {
     "pendingLine": "Still on its way: it comes next season.",
   },
   tr: {
+    keys: 'Tuşlar: Sol ve Sağ danışman seçer, Enter devam ettirir. Bahçede oklar yürütür, Enter konuşturur.',
     title: 'İki Danışman',
     "tagline": "İki ses. Bir köy. Mevsimler unutmaz.",
     begin: 'Mevsime başla',
