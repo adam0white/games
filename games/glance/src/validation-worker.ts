@@ -50,16 +50,11 @@ export function watchOwner(emit: (value: unknown) => void) {
           state = newGame(value.seed, value.chapter, value.rules);
         } else {
           // Resume and the practice night open this browser's own run. A chosen file never comes this way.
-          const copies = [await readCopy('latest'), await readCopy('opening')].filter((c) => c !== undefined);
+          const copies = [() => readCopy('latest'), () => readCopy('opening')];
           if (kind === 'native') {
             native = await admitNative(value, copies);
             state = native.state;
           } else state = (await admitPublic(value, copies)).state;
-          const { seed, night } = state;
-          opening = copies.find(
-            (c) =>
-              c.run.seed === seed && c.run.state.night === night && c.run.state.minute === watchFrom(night),
-          );
         }
         emit({
           id,
@@ -92,6 +87,7 @@ export function watchOwner(emit: (value: unknown) => void) {
         return;
       }
       if (kind === 'practice') {
+        if (!file) opening ??= await readCopy('opening');
         const branch = practiceNight(state, value.turns, opening && openCopy(opening));
         emit({ id, kind: 'practice', dawn: branch.dawns.at(-1), crew: planOf(branch).keepers.length > 1 });
         return;

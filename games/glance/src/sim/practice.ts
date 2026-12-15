@@ -10,7 +10,10 @@ export function practiceNight(actual: GameState, turns: number, opening?: GameSt
   const prior = actual.inputs.filter((i) => i.at < start);
   // The copy of this night's opening, when there is one, saves living the earlier nights again.
   const branch =
-    opening?.minute === start && JSON.stringify(opening.inputs) === JSON.stringify(prior)
+    opening?.minute === start &&
+    opening.seed === actual.seed &&
+    JSON.stringify(opening.rules) === JSON.stringify(actual.rules) &&
+    JSON.stringify(opening.inputs) === JSON.stringify(prior)
       ? opening
       : replay(actual.seed, prior, start, actual.chapter ?? undefined, actual.rules);
   if (branch.phase !== 'watch' || branch.night !== actual.night)

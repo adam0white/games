@@ -4,7 +4,8 @@
  *
  * A copy is never trusted alone. It counts only when the saved inputs begin with the copy's inputs, and the run it
  * leads to must equal the saved state. When a copy is missing, stale or refused, the caller replays the whole run.
- * Only the worker that owns the live run writes copies, and files never use them.
+ * Only the worker that owns the live run writes copies, and files never use them. A copy goes to IndexedDB and
+ * nowhere else: not to the page, so not into a save, a download, feedback or a lab upload.
  */
 
 import { exportRunCopy, type RunCopy, restoreRunCopy } from '@adam0white/human-framework';
@@ -63,6 +64,9 @@ export function resumeFrom(c: LiveCopy, saved: Export): GameState | null {
     return null;
   }
 }
+
+/** Reads a copy only when it is needed: late in the watch each one is several million characters. */
+export type CopySource = () => Promise<LiveCopy | undefined>;
 
 type Slot = 'latest' | 'opening';
 const STORE = 'copies';

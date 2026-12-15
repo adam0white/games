@@ -69,7 +69,7 @@ it('opens a save with a tenth of the engine work when a copy fits', async () => 
   // Counted in engine steps: a slow machine takes longer but does the same work.
   const engine = vi.mocked((await import('@adam0white/human-framework')).step);
   engine.mockClear();
-  const opened = await admitNative(saved, [latest]);
+  const opened = await admitNative(saved, [async () => latest]);
   const short = engine.mock.calls.length;
   expect(text(opened.state)).toBe(saved);
   engine.mockClear();
@@ -94,6 +94,8 @@ it('keeps copies from the worker at the half hour, and Resume reads them', async
   const from = JSON.parse(saved).run.state.minute;
   const toHalf = 30 - ((from - watchFrom(2)) % 30);
   for (let n = 0; n < toHalf; n++) await own({ id: 2 + n, kind: 'mutate', value: { minutes: 1 } });
+  // The copy stays in the worker: nothing the page receives, and so nothing it can save or send, holds one.
+  expect(JSON.stringify(answers)).not.toContain('hf-run-copy');
   await vi.waitFor(
     async () => expect((await readCopy('latest'))?.run.state.minute).toBe(from + toHalf),
     10_000,
