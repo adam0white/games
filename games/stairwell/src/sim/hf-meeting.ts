@@ -2,7 +2,7 @@
 import { FACTS, KAPICI, RIDS } from './building-cast.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingEngine } from './hf-game.ts';
 import { beliefProbability, currentBody } from './hf-readings.ts';
-import { castVotes, openVote } from './hf-vote.ts';
+import { castVotes, openVote, VOTES_NEEDED } from './hf-vote.ts';
 import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
 
 export function meetingBuilding(
@@ -64,9 +64,11 @@ export function meetingBuilding(
   sayBuilding(
     world,
     'burak',
-    world.stories?.fund.repaired
-      ? 'Here is the pump invoice and the deposit. The balance is due next week. We are arranging the repayments privately.'
-      : 'Here is the book. Every hundredth of a lira is recorded. One flat is behind, and that is their business.',
+    world.stories?.fund.named
+      ? 'Here is the pump invoice, paid in full. Ms Sevim gave the missing ₺600. The notice has done its work, and I will take it down now.'
+      : world.stories?.fund.repaired
+        ? 'Here is the pump invoice and the deposit. The balance is due next week. We are arranging the repayments privately.'
+        : 'Here is the book. Every hundredth of a lira is recorded. One flat is behind, and that is their business.',
     'voice',
   );
   if (
@@ -106,7 +108,7 @@ function closeMeeting(
 ): void {
   const day = buildingDay(world);
   advanceUntil(world.minute + 2);
-  const approved = yes >= 4,
+  const approved = yes >= VOTES_NEEDED,
     final = !!world.month && day === 28,
     raise = approved && !final;
   const result = { done: true, yes, no, raise };

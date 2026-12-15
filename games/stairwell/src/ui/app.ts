@@ -38,7 +38,7 @@ import {
   WORK_START_VERSION,
   wordHint,
 } from '../sim/hf-view.ts';
-import { complaint, isWavering, mustEarnAgain, sincePromise } from '../sim/hf-vote.ts';
+import { complaint, isWavering, mustEarnAgain, sincePromise, VOTES_NEEDED } from '../sim/hf-vote.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS, PRIVATE_SECRETS, STORY_SECRETS } from '../sim/stories.ts';
 import { memoryWords, standWords, weekCounts } from '../sim/vote-words.ts';
@@ -92,6 +92,7 @@ import {
   isWitnessLine,
   type JournalRow,
   jobsForDay,
+  leaveRisk,
   makeSureAgain,
   NOTEBOOK_EXPLAINED,
   nextOrderLabel,
@@ -115,13 +116,16 @@ import {
   spokenLine,
   TELL_EXPLAINED,
   tellLabel,
+  tellMay,
   totalTips,
+  treatWords,
   VOTE_EXPLAINED,
+  VOTE_RULE,
   WITNESS_NOTE,
   workCounts,
 } from './plain-guidance.ts';
 import { canWait, PLANNING, playback, SPEEDS } from './playback.ts';
-import { nightRecap } from './recap.ts';
+import { nightRecap, voteCount, voteLine, voteLines } from './recap.ts';
 import { savePoint } from './save-point.ts';
 import { drawBuilding } from './scene/scene.ts';
 import { beforeDawn, sceneView } from './scene/view.ts';
@@ -1094,7 +1098,7 @@ function infoContent(s: GameState | null) {
   const [heading, text] = !s
     ? [
         'The job',
-        'Rıza worked here as the caretaker for forty years. Deliver bread before breakfast, then deliver shopping and parcels and do small jobs. Take the bins down by 20:45. Money is in Turkish lira, shown as ₺. Five of the building’s seven flats are occupied. On Sunday they vote on your tea money, the extra pay for your work. Nothing happens while you are away.',
+        'Rıza worked here as the caretaker for forty years. Deliver bread before breakfast, then deliver shopping and parcels and do small jobs. Take the bins down by 20:45. Money is in Turkish lira, shown as ₺. Five of the building’s seven flats are occupied. On Sunday they vote on your tea money, the extra pay for your work. Three yes votes of the five win it. Nothing happens while you are away.',
       ]
     : phase === 'night'
       ? [
@@ -1105,8 +1109,8 @@ function infoContent(s: GameState | null) {
         ? [
             'The meeting',
             s.month?.stay != null
-              ? 'Each occupied flat can vote on renewing your work agreement. Four yes votes renew it.'
-              : 'Each occupied flat can vote for your raise. Four yes votes increase your pay.',
+              ? 'Each occupied flat can vote on renewing your work agreement. Three yes votes of the five renew it.'
+              : 'Each occupied flat can vote for your raise. Three yes votes of the five increase your pay.',
           ]
         : who && ui.dismissed !== `${s.k.at}:${who}`
           ? [
@@ -1186,7 +1190,7 @@ function mountMenu(target: Element | null, s: GameState | null) {
 
 function titleNotebook(s: GameState | null): string {
   if (!s) {
-    return `<article class="title-notebook" aria-labelledby="notebook-heading"><h2 id="notebook-heading">Monday’s note</h2><p class="hand">You’re the new caretaker. Collect the bread from the bakery and bring it to the flats before breakfast.</p><p>There are five occupied flats. Deliver the orders and take down the bins. On Sunday the residents vote on your extra pay.</p></article>`;
+    return `<article class="title-notebook" aria-labelledby="notebook-heading"><h2 id="notebook-heading">Monday’s note</h2><p class="hand">You’re the new caretaker. Collect the bread from the bakery and bring it to the flats before breakfast.</p><p>There are five occupied flats. Deliver the orders and take down the bins. On Sunday the five flats vote on your extra pay. Three yes votes win it.</p></article>`;
   }
   const day = dayOf(s.minute);
   const first = day - ((day - 1) % 7);
@@ -1646,7 +1650,7 @@ async function openSituation(s: GameState): Promise<void> {
   const dialog = document.createElement('dialog');
   dialog.className = 'other-ways situation';
   dialog.setAttribute('aria-labelledby', 'situation-title');
-  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}. Both of them will remember it when they vote on Sunday.${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice.label)}<small>${esc(choice.cost)}</small></button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
+  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}. ${active.weight}${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice.label)}<small>${esc(choice.cost)}</small></button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   for (const option of dialog.querySelectorAll<HTMLButtonElement>('[data-settle]')) {
     option.addEventListener('click', async () => {
@@ -2345,7 +2349,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
         (
           t,
           i,
-        ) => `<div class="tell"><span>${esc(t.words)} <span class="hand soft">${{ sure: 'fairly sure', heard: 'uncertain', doubt: 'doubtful' }[t.sure]}</span></span>
+        ) => `<div class="tell"><span>${esc(t.words)} <span class="hand soft">${{ sure: 'fairly sure', heard: 'uncertain', doubt: 'doubtful' }[t.sure]}</span>${tellMay(s, who, t.prop) ? `<span class="h">${esc(tellMay(s, who, t.prop))}</span>` : ''}</span>
         <span class="row"><button data-tell="${i}" data-sure="0" aria-label="${esc(tellLabel(t, false))}">as I heard it</button><button data-tell="${i}" data-sure="1" aria-label="${esc(tellLabel(t, true))}">for certain</button></span></div>`,
       )
       .join('')}${items.length === 0 ? '<div class="soft">You have no news to pass on yet.</div>' : ''}</div>
@@ -2386,7 +2390,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
     ${present ? (lastLine ? spoken : `<div class="soft small">${esc(info.blurb)}</div>`) : `<div class="hand departure">${esc(departure)}</div>`}
     ${grudge ? `<div class="hand rope">“I hear you’ve been saying things about me.”</div>` : ''}
     ${present && s.month ? carriedOther.map((t) => `<button data-entrust="${t.id}">Ask ${esc(info.name)} to keep ${esc(nameOf(t.for))}’s parcel sealed</button>`).join('') : ''}
-    ${present ? carriedOther.map((t) => `<button class="prank" data-mis="${t.id}">Leave ${esc(RESIDENTS[t.for].name)}’s ${esc(t.label.replace(/^a /, ''))} here</button>`).join('') : ''}</div>
+    ${present ? carriedOther.map((t) => `<button class="prank" data-mis="${t.id}">Leave ${esc(RESIDENTS[t.for].name)}’s ${esc(t.label.replace(/^a /, ''))} here<span class="h">${esc(leaveRisk(info.name, RESIDENTS[t.for].name))}</span></button>`).join('') : ''}</div>
     <div class="verbs lk-commit">
       <button data-a="news" ${asked || !present ? 'disabled' : ''}>${fund ? 'Ask about the fund' : 'Anything new?'}${asked ? '<span class="h">You asked today. Ask again tomorrow.</span>' : ''}</button>
       <button data-rest>Rest 10 minutes</button>
@@ -2514,6 +2518,7 @@ function notebookHtml(s: GameState): string {
     <h3>How you feel</h3>${selfReading(s)
       .map((line) => `<div>${esc(plainText(line))}</div>`)
       .join('')}
+    <h3>Sunday’s vote</h3><p data-vote-rule>${VOTE_RULE}${dayOf(s.minute) % 7 >= 4 ? ` ${esc(voteLine(voteCount(s), VOTES_NEEDED))}` : ' You can ask for votes from Thursday.'}</p>
     <h3>The flats</h3>${flats}
     <h3>Secrets of the building <span class="soft small">${found.length} of ${props.length}</span></h3>
     <p class="soft small">${SECRETS_EXPLAINED}</p>
@@ -2560,13 +2565,20 @@ function nightPage(s: GameState) {
     <h2 class="night-lead">${esc(recap.lead ?? work)}</h2>
     <dl class="night-recap">
       <div><dt>Pleased</dt><dd>${esc(recap.pleased.join(', ') || 'No one said so today.')}</dd></div>
-      <div><dt>Sore</dt><dd>${esc(recap.sore.join(', ') || 'No complaints recorded.')}</dd></div>
+      <div><dt>Sore</dt><dd>${recap.sore.length ? `<ul>${recap.sore.map((name, i) => `<li>${esc(name)}${recap.reasons[i] ? `: ${esc(recap.reasons[i] ?? '')}` : ''}</li>`).join('')}</ul>` : 'No complaints recorded.'}</dd></div>
+      ${
+        ((d - 1) % 7) + 1 >= 4
+          ? `<div><dt>Sunday’s vote</dt><dd data-vote-count><ul>${voteLines(voteCount(s), VOTES_NEEDED)
+              .map((line) => `<li>${esc(line)}</li>`)
+              .join('')}</ul></dd></div>`
+          : ''
+      }
       <div><dt>Owed tomorrow</dt><dd><ul>${recap.owed.map((item) => `<li>${esc(item)}</li>`).join('')}</ul></dd></div>
     </dl>
     ${recap.other.map((summary) => `<p class="hand">${esc(summary)}</p>`).join('')}
     ${recap.lead ? `<p class="soft">${esc(work)}</p>` : ''}
     <p>You received <span class="money">₺${rep.tips ?? 0}</span> in tips. In your tin <span class="money">₺${s.k.money}</span>.</p>
-    ${rep.treats?.length ? `<p>You received ${rep.treats.map(esc).join(', ')}.</p>` : ''}
+    ${rep.treats?.length ? `<p>You received ${esc(treatWords(rep.treats))}.</p>` : ''}
     </main><div class="action-bar"><button class="primary" data-a="next">${d % 7 === 6 ? 'Sunday: the meeting' : `Turn the page: ${dayName(d + 1)}`}</button>
     </div>
   </div>`;
@@ -2695,8 +2707,8 @@ function sundayPage(s: GameState) {
       return `<div class="flatline"><b>${RESIDENTS[id].name}</b> <span class="hand ${r.vote === 'yes' ? 'moss' : 'soft'}">${r.vote === 'yes' ? (s.month?.stay !== null && s.month ? 'voted to renew your agreement' : 'voted for your raise') : r.vote === 'away' ? 'did not come' : s.month?.stay !== null && s.month ? 'voted against renewing your agreement' : 'voted against your raise'}</span>${kept ? ' <span class="soft small">as promised</span>' : broke ? ' <span class="rope small">despite a promise</span>' : ''}${reason ? `<p class="small">${esc(reason)}</p>` : ''}</div>`;
     }).join('')}</div>
     <p>You received <span class="money">₺${total}</span> in tips ${s.month ? 'so far this month' : 'over six days'}.${m?.raise ? ' Your tea money will increase.' : ''} You have <span class="money">₺${s.k.money}</span> in your tin.</p>
-    <p>${s.ring.answer === 'yes' ? 'Burak showed his moving paper ferry. ' : s.ring.answer === 'not yet' ? 'Burak kept his paper project private. ' : 'Burak has his own unfinished work. '}${s.catHome ? 'Pamuk sleeps on the step.' : ''}</p>
-    <p class="story-outcomes">${s.stories?.feud.reconciled ? 'Hacer and Sevim rewrote the notice over tea. ' : ''}${s.stories?.fund.repaired ? 'The new pump is running. The repair is recorded in the fund book.' : ''}</p>
+    <p>${s.ring.answer === 'yes' ? 'Burak showed his moving paper ferry. ' : ''}${s.catHome ? 'Pamuk sleeps on the step.' : ''}</p>
+    <p class="story-outcomes">${s.stories?.feud.reconciled ? 'Hacer and Sevim rewrote the notice over tea. ' : ''}${s.stories?.fund.repaired ? 'The new pump is running. The repair is recorded in the fund book.' : s.boilerBroken ? 'The pump waits until next week.' : ''}</p>
     <details><summary>Read everything that was said</summary>${lines.map(saidLine).join('')}</details>
     <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— Rıza</span></div>
     <button data-a="see-tally" aria-controls="week-tally" aria-expanded="false">See the tally</button>${weekTallyHtml(s)}

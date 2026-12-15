@@ -35,6 +35,9 @@ export function storyClueBuilding(w: BuildingWorld, who: Rid, prop: string, word
   sayBuilding(w, 'narrator', 'You learned a secret and wrote it in the notebook.', 'event');
 }
 export function storySittingBuilding(w: BuildingWorld, who: Rid, topic?: 'boundaries'): void {
+  // With the boiler cold, Tarık does not wait for a third visit to say what worries him.
+  if (who === 'tarik' && w.stories && w.boilerBroken && !w.stories.fund.agreed && resident(w, who).sits >= 2)
+    storyClueBuilding(w, who, STORY_FACTS.instalments, STORY_LINES.instalments);
   if (!w.stories || resident(w, who).sits < 3 || !trustedStoryListenerBuilding(w, who)) return;
   if (who === 'hacer' || who === 'sevim') storyClueBuilding(w, who, STORY_FACTS[who], STORY_LINES[who]);
   if (who !== 'derya' || topic === 'boundaries')
@@ -68,6 +71,7 @@ export function storyTellBuilding(
   )
     return false;
   const f = w.stories.feud;
+  const f2 = w.stories.fund;
   const accepted =
     (who === 'sevim' && prop === STORY_FACTS.hacer) ||
     (who === 'hacer' && prop === STORY_FACTS.sevim) ||
@@ -78,6 +82,11 @@ export function storyTellBuilding(
   else if (who === 'hacer') f.sevimPassed = true;
   else w.stories.fund.consentPassed = true;
   deliver(w, who, prop, true, 0.95, false);
+  // In the one-week game this is enough. Burak settles it with Tarık, and nobody is named on the board.
+  if (who === 'burak' && w.boilerBroken && !w.month && !f2.agreed) {
+    f2.bookRead = true;
+    if (storyNewsBuilding(w, who)) return true;
+  }
   sayBuilding(
     w,
     who,
@@ -105,7 +114,9 @@ export function storyNewsBuilding(
   promiseDues?: (world: BuildingWorld) => void,
 ): boolean {
   const fund = w.stories?.fund;
-  if (who !== 'burak' || !fund || !w.boilerBroken || !trustedStoryListenerBuilding(w, who)) return false;
+  if (who !== 'burak' || !fund || !w.boilerBroken) return false;
+  // Tarık's own offer is enough for Burak. He opens the book to somebody he trusts.
+  if (!fund.consentPassed && !trustedStoryListenerBuilding(w, who)) return false;
   if (resident(w, who).sits >= 2 && !fund.bookRead) {
     fund.bookRead = true;
     storyClueBuilding(w, who, STORY_FACTS.book, STORY_LINES.book);
@@ -130,6 +141,20 @@ export function storyNewsBuilding(
   }
   sayBuilding(w, who, STORY_LINES.agreement, 'voice');
   return true;
+}
+/** Saturday at 09:00. The man at flat 5 turns out to be somebody, whichever way the door was left. */
+export const DOOR_MORNING = 5 * 1440 + 540;
+export const DOOR_WORDS = {
+  latch:
+    'A man came down from flat 5 and held the street door for you. “Volkan,” he said. “I’m Derya’s brother. I start at the bakery on Monday. Thank you for the door.”',
+  bolted:
+    'A man was sitting on the front step when you came out. He had a bag and a stiff neck. “Volkan,” he said. “I’m Derya’s brother. The door was bolted, so I slept at the ferry station.”',
+} as const;
+function doorMorning(w: BuildingWorld): void {
+  const door = w.situations?.find((entry) => entry.kind === 'door');
+  if (door?.result === undefined) return;
+  sayBuilding(w, 'narrator', door.result === 1 ? DOOR_WORDS.latch : DOOR_WORDS.bolted, 'event');
+  w.secrets['derya:brother'] ??= buildingDay(w);
 }
 export function storyEventsBuilding(w: BuildingWorld): void {
   if (!w.stories) return;
@@ -165,9 +190,10 @@ export function storyEventsBuilding(w: BuildingWorld): void {
   if (fund.agreed && !fund.repaired && fund.repairAt !== null && w.minute >= fund.repairAt) {
     fund.repaired = true;
     w.boilerBroken = false;
-    sayBuilding(w, 'narrator', STORY_LINES.repair, 'event');
-    stampBuilding(w, 'warm_stairs');
+    sayBuilding(w, 'narrator', fund.named ? STORY_LINES.repairNamed : STORY_LINES.repair, 'event');
+    if (!fund.named) stampBuilding(w, 'warm_stairs');
   }
+  if (w.minute === DOOR_MORNING) doorMorning(w);
   const day = buildingDay(w);
   if (
     w.month &&
@@ -265,11 +291,5 @@ export function ringEveningBuilding(w: BuildingWorld): void {
       'voice',
     );
     stampBuilding(w, 'paper_ferry');
-  } else
-    sayBuilding(
-      w,
-      'narrator',
-      'Burak spent Saturday evening at his own table. You did not learn what he was making.',
-      'event',
-    );
+  }
 }

@@ -61,6 +61,8 @@ export const STORY_LINES = {
     'He asked you to tell me? Then I’ll speak with him privately. We can pay the supplier a first payment from the fund. We can pay the rest next week. Keep your own money. I’ll book the engineer.',
   repair:
     'The engineer fitted the new pump. Hot water ran at every tap. Burak wrote the first payment and the amount still owed in the building account book. He and Tarık kept the repayment dates private.',
+  repairNamed:
+    'The engineer fitted the new pump. Hot water ran at every tap. The notice about flat 7 is still on the board.',
   tea: 'On Saturday, Hacer and Sevim rewrote the entrance notice over two cups of tea. The notice asked for quiet mornings. It did not demand explanations. This time each asked what the other meant.',
 };
 
@@ -72,6 +74,8 @@ export interface StoryState {
     agreed: boolean;
     repairAt: number | null;
     repaired: boolean;
+    /** The flat that is behind was named on the board, and Sevim paid. */
+    named?: true;
   };
 }
 

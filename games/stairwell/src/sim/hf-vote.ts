@@ -22,7 +22,8 @@ export const WEIGHTS: Record<Memory['kind'], number> = {
   'wrong-door': -2,
   'let-down': -3,
   unsettled: -3,
-  'made-up': -2,
+  crossed: -6,
+  'made-up': -5,
   comment: -2,
   gate: -2,
   'swap-seen': -2,
@@ -30,14 +31,22 @@ export const WEIGHTS: Record<Memory['kind'], number> = {
   compared: -5,
   'false-story': -5,
 };
+/** Votes the caretaker needs, out of five. */
+export const VOTES_NEEDED = 3;
 /** They promise, or agree at the meeting, from this total up. */
 export const ENOUGH = 3;
-/** A promise holds until what happened after it totals this, or a false story comes out. */
-export const TOO_MUCH = -4;
+/** A promise holds until what happened after it totals this, a false story comes out, or their wish is refused. */
+export const TOO_MUCH = -3;
 /** At this total the promise wavers, and the Residents list says so. */
 export const UNSURE = -2;
 export const FAVOUR = 3;
-const isLie = (m: Memory) => m.kind === 'compared' || m.kind === 'false-story';
+/** An apology makes up for one complaint. It makes up for half of going against what their vote rested on. */
+export const sorryFor = (kind: Memory['kind']): number =>
+  kind === 'crossed' ? -WEIGHTS[kind] / 2 : -WEIGHTS[kind];
+const isLie = (m: Pick<Memory, 'kind'>) =>
+  m.kind === 'compared' || m.kind === 'false-story' || m.kind === 'made-up';
+/** One of these ends a promise on its own, whatever else went well. */
+const endsPromise = (m: Pick<Memory, 'kind'>) => isLie(m) || m.kind === 'crossed';
 
 const person = (world: BuildingWorld, id: Rid): RState => {
   const found = world.residents.find((resident) => resident.id === id);
@@ -58,22 +67,47 @@ export const sincePromise = (resident: RState): Memory[] => {
   const given = resident.answered;
   if (resident.word !== 'yes' || !given) return [];
   const all = resident.memories ?? [];
-  return all.slice(all.findLastIndex((m) => m.at <= given.at) + 1);
+  // The answer says how much of the week it rests on. A thing in the same minute can still come after it.
+  return all.slice(given.after ?? all.findLastIndex((m) => m.at <= given.at) + 1);
 };
+/** The weight of what came after a promise. Good work repairs a complaint, but it cannot be saved up for the next. */
+const sinceWeight = (kinds: readonly Memory['kind'][]): number =>
+  kinds.reduce((sum, kind) => Math.min(0, sum + WEIGHTS[kind]), 0);
+/** What one more thing would do to a standing promise. The request page and the rules both ask this. */
+export function promiseAfter(
+  resident: RState,
+  next: Memory['kind'],
+): 'none' | 'kept' | 'unsure' | 'taken back' {
+  if (resident.word !== 'yes') return 'none';
+  const total = sinceWeight([...sincePromise(resident).map((m) => m.kind), next]);
+  if (endsPromise({ kind: next }) || (WEIGHTS[next] < 0 && total <= TOO_MUCH)) return 'taken back';
+  return total <= UNSURE ? 'unsure' : 'kept';
+}
+/** The last thing of this sort, when nothing has been settled for them since. */
+const unforgiven = (resident: RState, sort: (m: Memory) => boolean): Memory | undefined => {
+  const all = resident.memories ?? [];
+  return all.slice(all.findLastIndex((m) => m.kind === 'helped') + 1).findLast(sort);
+};
+/** A lie they found out, and nothing you have settled for them since. */
+export const unforgivenLie = (resident: RState): Memory | undefined => unforgiven(resident, isLie);
+/** Why they would refuse whatever else went well: a lie, or a decision against what their vote rested on. */
+export const standingRefusal = (resident: RState): Memory | undefined => unforgiven(resident, endsPromise);
 /** The promise still stands, and one more bad day would end it. Good work brings it back. */
-export const isWavering = (resident: RState): boolean => weigh(sincePromise(resident)) <= UNSURE;
+export const isWavering = (resident: RState): boolean =>
+  sinceWeight(sincePromise(resident).map((m) => m.kind)) <= UNSURE;
 
 /** Record one event for one resident. */
 export function remember(world: BuildingWorld, id: Rid, memory: Omit<Memory, 'at'>, at = world.minute): void {
   const resident = person(world, id);
   const unsure = isWavering(resident);
+  const then = promiseAfter(resident, memory.kind);
   resident.memories ??= [];
   resident.memories.push({ at, ...memory });
   const since = sincePromise(resident);
   if (!since.length) return;
-  const lie = since.findLast(isLie);
-  const why = lie ?? complaint(since);
-  if (why && (lie || weigh(since) <= TOO_MUCH)) {
+  const last = since.at(-1);
+  const why = last && endsPromise(last) ? last : complaint(since);
+  if (why && then === 'taken back') {
     resident.word = 'no';
     resident.answered = { at: world.minute, why: { ...why }, tookBack: true };
     sayBuilding(
@@ -145,15 +179,20 @@ export function askForVote(world: BuildingWorld, id: Rid): void {
     return;
   }
   resident.memories ??= [];
+  const refusal = standingRefusal(resident);
   const yes = decide(
     world,
     id,
-    weigh(resident.memories) >= ENOUGH,
+    !refusal && weigh(resident.memories) >= ENOUGH,
     'The resident weighs the week and answers the caretaker.',
   );
-  const why = yes ? kindness(resident.memories) : complaint(resident.memories);
+  const why = yes ? kindness(resident.memories) : (refusal ?? complaint(resident.memories));
   resident.word = yes ? 'yes' : 'no';
-  resident.answered = { at: world.minute, ...(why ? { why: { ...why } } : {}) };
+  resident.answered = {
+    at: world.minute,
+    after: resident.memories.length,
+    ...(why ? { why: { ...why } } : {}),
+  };
   resident.until = world.minute + 2;
   sayBuilding(
     world,
@@ -226,7 +265,8 @@ export function meetingOptions(world: BuildingWorld): MeetingOption[] {
     const options: MeetingOption[] = [];
     if (s.basis === 'unasked') options.push({ move: 'ask', who: s.who });
     else if (s.why && !isLie(s.why)) options.push({ move: 'apologise', who: s.who });
-    if (friend) options.push({ move: 'favour', who: s.who, friend });
+    // A neighbour cannot speak for a story that the resident found out.
+    if (friend && !unforgivenLie(person(world, s.who))) options.push({ move: 'favour', who: s.who, friend });
     return options;
   });
 }
@@ -236,7 +276,7 @@ export function speakAtMeeting(world: BuildingWorld, kind: MeetingOption['move']
   const stand = world.meeting?.stands?.find((entry) => entry.who === who);
   if (!option || !stand || !world.meeting) throw Error('Nobody at this meeting is waiting for that.');
   const total = weigh(person(world, who).memories ?? []);
-  const gain = kind === 'favour' ? FAVOUR : kind === 'apologise' && stand.why ? -WEIGHTS[stand.why.kind] : 0;
+  const gain = kind === 'favour' ? FAVOUR : kind === 'apologise' && stand.why ? sorryFor(stand.why.kind) : 0;
   const worked = decide(
     world,
     who,

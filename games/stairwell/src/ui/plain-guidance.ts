@@ -1,9 +1,10 @@
 /** Plain-language display projections. Nothing here changes game state or the stored journal text. */
-import { RESIDENTS, type Rid } from '../sim/building-cast.ts';
+import { FACTS, RESIDENTS, type Rid } from '../sim/building-cast.ts';
 import type { Place, Said, Task } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
 import type { GameState } from '../sim/hf-view.ts';
 import { clockOf, dayOf, dayStart, openTasks } from '../sim/hf-view.ts';
+import { STORY_FACTS } from '../sim/stories.ts';
 import type { Tellable } from './native-reads.ts';
 
 /** The caretaker's own lines are stored under the internal id `kapici`. */
@@ -101,7 +102,7 @@ export function tellLabel(tell: Pick<Tellable, 'words'>, sure: boolean): string 
 }
 
 export const TELL_EXPLAINED =
-  '“As I heard it” passes the news on as something you only heard. “For certain” says you know it is true. “Make something up” tells a story you invented. Residents compare what you told them, and a story that proves false can cost you their trust.';
+  '“As I heard it” passes the news on as something you only heard. “For certain” says you know it is true. “Make something up” tells a story you invented. News they like can bring a small thank-you. What you say about a neighbour can reach that neighbour. A story that is found out costs you the vote of whoever found it out.';
 export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
@@ -114,8 +115,9 @@ export const EDITION_EXPLAINED =
   'The regular week ends with a vote on extra pay. A four-week game ends with a vote on whether you stay.';
 export const SAVE_EXPLAINED =
   'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Continue here.';
-const VOTE = 'At each Sunday meeting the five flats vote separately. Four yes votes win it.';
-export const VOTE_EXPLAINED = `${VOTE} From Thursday you can ask each resident for a vote. A resident you never ask votes no, unless you settled a request for them and they have no complaint. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise holds unless you let them down badly afterwards. The Residents list shows who has promised and who is no longer sure.`;
+/** The rule, in the same words on the first day, in the notebook and on Sunday. */
+export const VOTE_RULE = 'Five flats vote on Sunday. Three yes votes win it.';
+export const VOTE_EXPLAINED = `${VOTE_RULE} From Thursday you can ask each resident for a vote. A resident you never ask votes no, unless you settled a request for them and they have no complaint. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise ends when you decide a request against them afterwards, when they find out a lie, or when you miss one job after another. The game says so at once. Settle a request for them, and you can ask again. The Residents list shows who has promised and who is no longer sure.`;
 /** What brings a doubtful promise back: each of these counts in their week with you. */
 export const makeSureAgain = (name: string): string =>
   `Orders on time, visits and a request settled for ${name} help.`;
@@ -304,4 +306,32 @@ export function departureLine(s: GameState, who: Rid): string {
   if (where === 'home') return `${name} has gone home to flat ${flat}.`;
   if (where === 'step') return `${name} has gone down to the step.`;
   return `${name} has gone.`;
+}
+
+/** What passing one piece of news on may change, where the building has an answer to that. */
+export function tellMay(world: GameState, to: Rid, prop: string): string {
+  const fund = world.stories?.fund;
+  if (prop === STORY_FACTS.instalments)
+    return to === 'burak'
+      ? fund?.agreed
+        ? ''
+        : 'Tarık asked you to tell Burak. It may settle the pump money, and nobody would be named.'
+      : 'Tarık asked you to tell only Burak.';
+  if ((to === 'sevim' && prop === STORY_FACTS.hacer) || (to === 'hacer' && prop === STORY_FACTS.sevim))
+    return 'This may help to end the quarrel about the notice. Each of them has to hear what the other meant.';
+  if (prop === 'notice:water') return 'They can fill a bucket before the water goes off.';
+  if (prop === 'derya:brother') return 'Derya asked you not to repeat this. She may hear that you did.';
+  if (prop === FACTS.dues) return 'Tarık would rather keep this private. He may hear that you told.';
+  return '';
+}
+
+/** Leaving a parcel with a neighbour. */
+export const leaveRisk = (here: string, owner: string): string =>
+  `${here} may open it, and ${owner} will remember the wrong door.`;
+
+/** "a lemon candy from Mr Tarık" three times is three lemon candies. */
+export function treatWords(treats: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const treat of treats) counts.set(treat, (counts.get(treat) ?? 0) + 1);
+  return [...counts].map(([treat, n]) => (n > 1 ? `${treat}, ${n} times` : treat)).join('; ');
 }

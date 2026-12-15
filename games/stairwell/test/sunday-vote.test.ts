@@ -47,7 +47,7 @@ function memory(world: BuildingWorld, who: Rid, kind: Memory['kind']): Memory {
   return {
     at: world.minute,
     kind,
-    ...(['helped', 'let-down', 'unsettled'].includes(kind) ? { of: request } : {}),
+    ...(['helped', 'let-down', 'crossed', 'unsettled'].includes(kind) ? { of: request } : {}),
     ...(['on-time', 'late', 'missed', 'wrong-door'].includes(kind) ? { of: bread(world, who) } : {}),
     ...(['compared', 'false-story', 'comment'].includes(kind)
       ? { from: who === 'hacer' ? 'sevim' : 'hacer' }
@@ -90,7 +90,6 @@ test('a promise wavers, comes back, and ends only for something that came after 
   note(world, 'hacer', 'on-time');
   expect(isWavering(rOf(world, 'hacer'))).toBe(false);
   expect(world.said.at(-1)?.text).toBe('Hacer is sure about Sunday again.');
-  note(world, 'hacer', 'missed');
   note(world, 'hacer', 'missed');
   const { word, answered } = rOf(world, 'hacer');
   expect(word).toBe('no');
@@ -211,6 +210,8 @@ function happened(world: BuildingWorld, who: Rid, m: Memory): boolean {
       return side !== undefined && side >= 0 && request?.result === side;
     case 'let-down':
       return side !== undefined && side >= 0 && request?.result === 1 - side;
+    case 'crossed':
+      return side !== undefined && side >= 0 && request?.result !== undefined && request.result !== side;
     case 'unsettled':
       return side !== undefined && side >= 0 && request?.result === 'expired';
     case 'sat':
@@ -296,7 +297,7 @@ test('in a played week every claim at the meeting points at a real event, and th
   for (const s of meeting?.stands ?? [])
     expect(rOf(world, s.who).vote).toBe(meeting?.move?.worked && meeting.move.who === s.who ? 'yes' : s.vote);
   expect(meeting?.yes).toBe(world.residents.filter((r) => r.vote === 'yes').length);
-  expect(meeting?.raise).toBe((meeting?.yes ?? 0) >= 4);
+  expect(meeting?.raise).toBe((meeting?.yes ?? 0) >= 3);
   expect(replayBuilding(structuredClone(buildingEngine(world).checkpoint())).meeting).toEqual(meeting);
 }, 900_000);
 
