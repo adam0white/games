@@ -24,7 +24,7 @@ import type { MainToWorker, WorkerToMain } from '../protocol.ts';
 import type { SimEvent } from '../sim/actor.ts';
 import { applyDuskRest } from '../sim/dusk-rest.ts';
 import { applyInput, newGame, stepMinute } from '../sim/night.ts';
-import { buildFrame } from '../sim/view.ts';
+import { buildFrame, type Frame } from '../sim/view.ts';
 import type { WatchActions } from './useWatch.ts';
 
 vi.mock('../../shared/lab.tsx', () => ({
@@ -1670,4 +1670,38 @@ it('tells the passing day from what people did, and says the page can be closed'
   const page = render(createElement(PassingPanel, { passing: view }));
   expect(page.textContent).toContain('11:00 Kian slept.');
   expect(page.textContent).toContain('You can close this page');
+});
+
+it('shows a saved page to read while it opens, with every control off, and says how far it is', async () => {
+  const { ReadingPage, passingHeader } = await import('./App.tsx');
+  const { pageFrame } = await import('../sim/view.ts');
+  const { WatchRun } = await import('../sim/run.ts');
+  const run = new WatchRun(7);
+  run.input({ k: 'start' });
+  const kept = JSON.parse(JSON.stringify(pageFrame(run.state))) as Frame;
+  for (const frame of [
+    kept,
+    { ...kept, phase: 'night' as const },
+    {
+      ...kept,
+      phase: 'thaw' as const,
+      thaw: { winter: 'A hard winter.', lines: ['Kian limps.'], hungry: true },
+    },
+  ]) {
+    const page = document.createElement('div');
+    const root = createRoot(page);
+    await act(async () =>
+      root.render(createElement(ReadingPage, { frame, progress: 0.426, picture: { look: 'off' } })),
+    );
+    expect(page.textContent).toContain('You can play on when it is ready: 42%.');
+    for (const control of page.querySelectorAll('.w-panel button'))
+      expect(control.closest('fieldset[disabled]')).not.toBeNull();
+    expect(page.querySelector('.w-grain-trigger, .w-chronicle')).toBeNull();
+    expect(page.textContent).toContain(frame.phase === 'thaw' ? 'Kian limps.' : 'Tamar of the Wall');
+    await act(async () => root.unmount());
+  }
+  // While time passes the header names what passes, not the page it left.
+  const passing = { when: '', progress: 0, lines: [], at: 0, frame: { ...kept, phase: 'dawn' as const } };
+  expect(passingHeader({ ...passing, kind: 'winter' })).toBe('The rest of the winter');
+  expect(passingHeader({ ...passing, kind: 'day' })).toBe('The day after night 1');
 });

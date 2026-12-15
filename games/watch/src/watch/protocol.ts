@@ -56,7 +56,17 @@ export type WorkerReply =
   /** The saved pages, newest first ([] without storage), and whether this run's saves are being kept. */
   | { type: 'shelf'; pages: PageInfo[]; saving: boolean; current: string }
   /** A load finished: `ok` false if the page was gone or unreadable (the old run goes on). */
-  | { type: 'loaded'; ok: boolean; id: string; seed?: number; error?: string }
+  | {
+      type: 'loaded';
+      ok: boolean;
+      id: string;
+      seed?: number;
+      error?: string;
+      /** The page shown for reading was not what the rebuilt page shows. The rebuilt page is the true one. */
+      corrected?: true;
+    }
+  /** A page that was asked for, as it was last seen, to read while it is rebuilt. Nothing can be done on it. */
+  | { type: 'reading'; id: string; frame: Frame }
   /** How far the opening of a saved page is, 0 to 1. */
   | { type: 'opening'; id: string; progress: number }
   /** The day between two watches, or the rest of the winter, as it is being lived. The page stays the dawn's. */

@@ -3189,3 +3189,27 @@
     min-height: 52px;
   }
 }
+
+/* A saved page being read while it opens: the page's own text, its controls off. */
+.watch .w-reading {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.w-reading button {
+  opacity: 0.55;
+}
+.w-reading ul {
+  display: grid;
+  gap: 8px;
+}
+.w-reading-state progress {
+  width: 100%;
+}
+.w-reading-state p {
+  margin: 0;
+}
+.w-reading-note {
+  margin: 0;
+  padding: 8px 12px;
+}

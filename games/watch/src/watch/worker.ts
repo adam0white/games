@@ -34,9 +34,10 @@ import { watchScenario } from './sim/rules.ts';
 import { PageOpening, type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
-import { buildFrame, ordinal } from './sim/view.ts';
+import { buildFrame, type Frame, ordinal, pageFrame } from './sim/view.ts';
 import { roman } from './sim/volume.ts';
-import { listPages, loadPage, type PageInfo, savePage } from './store.ts';
+import { listPages, loadPage, loadSaved, type PageInfo, savePage } from './store.ts';
+import { digest, ViewCache } from './view-cache.ts';
 
 let run: WatchRun | null = null;
 /**
@@ -96,6 +97,27 @@ let savedInputs = -1;
 let sinceSave = 0;
 let saving = true;
 
+/**
+ * Beside each saved page, a copy of what it shows (`view-cache.ts`), to read while the page is rebuilt. The people
+ * themselves cannot be kept this way: the framework gives a live run back only by living it again. A deployed
+ * worker's address carries a hash of its code, so a view is never read by another build.
+ */
+const views = new ViewCache('night-watch-views', [
+  FRAMEWORK_PACKAGE_VERSION,
+  typeof location === 'undefined' ? 'dev' : location.pathname,
+]);
+
+/** What the page shows, as JSON. The scenario goes with it, though the saved text already names it. */
+function viewOf(s: WatchState): string {
+  return JSON.stringify({ scenario: watchScenario(s), frame: pageFrame(s) });
+}
+
+/** Keeps the view of a page whose text was just saved. A failure changes nothing for the save or the player. */
+async function keepView(id: string, text: string, view: string | null, closed = false): Promise<void> {
+  if (view !== null) await views.write(id, await digest(text), view);
+  if (closed) await views.keepOnly((await listPages()).map((p) => p.id));
+}
+
 const PAGE_PHASES = new Set(['dawn', 'thaw', 'fair', 'closed', 'fallen']);
 
 function newChronicleId(): string {
@@ -153,12 +175,22 @@ function save(kind: PageInfo['kind']): void {
     castAuthority,
     castSources,
   });
+  let view: string | null = null;
+  try {
+    // A season backup is opened only to recover, so it keeps none.
+    if (kind !== 'season') view = viewOf(s);
+  } catch {
+    // The page is saved either way.
+  }
   const gen = host.gen;
   void savePage(info, text).then((ok) => {
     if (!ok) {
       saving = false;
       postShelf();
-    } else host.post({ type: 'saved', value: JSON.parse(text) }, gen);
+      return;
+    }
+    host.post({ type: 'saved', value: JSON.parse(text) }, gen);
+    void keepView(id, text, view, kind !== 'auto');
   });
 }
 
@@ -252,6 +284,11 @@ interface Opening {
   /** When the page was written: an older preparation is not the page any more. */
   savedAt: number;
   snap: Snapshot;
+  /** The digest of the saved text, and what the page showed when it was saved, if that is still known. */
+  save: string | null;
+  view: string | null;
+  /** The view was not what the rebuilt page shows. */
+  corrected: boolean;
   work: PageOpening;
   run: WatchRun | null;
   error: string | null;
@@ -262,6 +299,8 @@ interface Opening {
 let opening: Opening | null = null;
 /** A page was asked for and is being opened: the run on the table waits, so a night does not go on unseen. */
 let loading = false;
+/** The page last refused, as `id@savedAt`: the title does not prepare it again. */
+let refusedPage = '';
 /** Only the latest preparation asked for may begin once its page has been read. */
 let preparation = 0;
 
@@ -374,7 +413,11 @@ function workOpening(o: Opening, until: number): void {
     o.run = o.work.work(() => performance.now() >= until);
     // A page that parses but has the wrong shape fails here, before it replaces the running game
     // (security review H2, S4), not on the next tick.
-    if (o.run) buildFrame(o.run.state, 0, false);
+    if (o.run) {
+      const view = viewOf(o.run.state);
+      o.corrected = o.view !== null && o.view !== view;
+      if (o.view !== view) void views.write(o.id, o.save, view);
+    }
   } catch (error) {
     o.run = null;
     o.error = error instanceof Error ? error.message : String(error);
@@ -397,8 +440,9 @@ function settleOpening(o: Opening): void {
 /** Reads and checks a saved page, ready to be rebuilt. Null if it is gone or unreadable; throws with a reason to tell. */
 async function readOpening(id: string): Promise<Opening | null> {
   const page = (await listPages()).find((p) => p.id === id);
-  const snap = await loadPage(id);
-  if (!snap) return null;
+  const saved = await loadSaved(id);
+  if (!saved) return null;
+  const { snap, text } = saved;
   if (!id.endsWith(':auto') && !id.includes(':vol:') && (!page || !canRestoreSeason(page, snap))) return null;
   // A page written before characters carried authority is an older save: refuse it plainly.
   if (!snap.fileOrigin && snap.castAuthority === undefined) throw new Error(WATCH_OLD_SAVE);
@@ -407,16 +451,27 @@ async function readOpening(id: string): Promise<Opening | null> {
     snap as unknown as Record<string, unknown>,
     snap.fileOrigin ? { provenanceOnly: true } : {},
   );
+  const work = new PageOpening(snap);
+  const save = await digest(text);
   return {
     id,
     savedAt: page?.savedAt ?? 0,
     snap,
-    work: new PageOpening(snap),
+    save,
+    view: await views.read(id, save),
+    corrected: false,
+    work,
     run: null,
     error: null,
     told: -1,
     done: null,
   };
+}
+
+/** The kept view as a frame, if it is of this page's rules and moment. */
+function readView(view: string, snap: Snapshot): Frame | null {
+  const { scenario, frame } = JSON.parse(view) as { scenario: number; frame: Frame };
+  return scenario === snap.scenario && frame.minute === snap.state.minute ? frame : null;
 }
 
 const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
@@ -710,6 +765,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       void readOpening(id)
         .then((o) => {
           if (!o || mine !== preparation || run?.state.phase !== 'goal') return;
+          if (refusedPage === `${o.id}@${o.savedAt}`) return;
           opening = o;
           pump();
         })
@@ -734,7 +790,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         inputAck = inputAsked;
         if (run) flush(true);
       };
-      const install = (next: WatchRun, snap: Snapshot) => {
+      const install = (next: WatchRun, { snap, corrected }: Opening) => {
         if (operation !== loadOperation) return;
         loading = false;
         host.gen = gen;
@@ -747,7 +803,13 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         castLocalOnly = snap.fileOrigin ? true : (snap.castLocalOnly ?? false);
         castSkipped = snap.fileOrigin ? [] : structuredClone(snap.castSkipped ?? []);
         if (fork) save('auto');
-        host.post({ type: 'loaded', ok: true, id, seed: next.seed });
+        host.post({
+          type: 'loaded',
+          ok: true,
+          id,
+          seed: next.seed,
+          ...(corrected && shown ? { corrected: true as const } : {}),
+        });
         host.post({
           type: 'castReady',
           requestId: 0,
@@ -762,6 +824,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         postShelf();
         planAhead();
       };
+      let shown = false;
       const held = opening?.id === id ? opening : null;
       opening = null;
       void (async () => {
@@ -771,9 +834,20 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         if (operation !== loadOperation) return;
         if (!o) return refuse();
         opening = o;
-        o.done = (next, error) => (next ? install(next, o.snap) : refuse(error ?? undefined));
+        o.done = (next, error) => {
+          if (next) return install(next, o);
+          refusedPage = `${o.id}@${o.savedAt}`;
+          refuse(error ?? undefined);
+        };
         settleOpening(o);
-        if (opening) pump();
+        if (!opening) return;
+        // What the page showed, to read meanwhile. The worker takes no input until the page itself is open.
+        const reading = o.view === null ? null : readView(o.view, o.snap);
+        if (reading) {
+          shown = true;
+          host.post({ type: 'reading', id, frame: reading }, gen);
+        }
+        pump();
       })().catch((error) => refuse(error instanceof Error ? error.message : String(error)));
       return;
     }

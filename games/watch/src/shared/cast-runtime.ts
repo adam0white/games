@@ -199,7 +199,8 @@ export function castState(game: string) {
     localNotice: s?.localOnly
       ? s.pinnedImport
         ? 'This game was opened from a file. Its people stay in this game.'
-        : 'This game uses local people. Carryover remains available in other games.'
+        : // Nothing is missing and there is nothing to do about it, so nothing is said.
+          undefined
       : s?.skipped
           ?.map((id) => `${canonicalCast(id).name} could not carry over. Local people take their place.`)
           .join(' '),
@@ -927,8 +928,8 @@ export function startCastFresh(game: string) {
 function startLocal(s: State, message: Record<string, unknown>) {
   s.localOnly = true;
   s.authority = localCastAuthority();
-  s.line = 'This game uses local people. Carryover remains available in other games.';
-  s.status = s.line;
+  s.line = undefined;
+  s.status = 'These people live only in this game.';
   gate(s, null);
   startWorker(s, message);
 }

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { MainToWorker, WorkerReply } from './protocol.ts';
 import { type LogEntry, WATCH_SCENARIO_VERSION, WatchRun } from './sim/run.ts';
 import { listPages, loadPage, savePage } from './store.ts';
+import { digest } from './view-cache.ts';
 
 type Reply = WorkerReply & { gen: number };
 const replies: Reply[] = [];
@@ -137,3 +138,107 @@ it('refuses a damaged page, prepared or not, and the open game goes on', async (
   send({ type: 'input', input: { k: 'start' }, requestId: 5 });
   expect(of('frame').at(-1)).toMatchObject({ gen: 1, inputAck: 5, frame: { phase: 'dusk' } });
 }, 180_000);
+
+type Kept = { page: string; save: string; marks: string; view: string; sum: string };
+function views<T>(use: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('night-watch-views', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const req = use(open.result.transaction('views', 'readwrite').objectStore('views'));
+      req.onsuccess = () => {
+        open.result.close();
+        resolve(req.result);
+      };
+      req.onerror = () => reject(req.error);
+    };
+  });
+}
+/** Keeps `view` for a page as the game itself would, so that only the rebuilt page can tell it is wrong. */
+async function keep(page: string, save: string, view: string): Promise<void> {
+  const marks = ((await views((s) => s.get(pageId))) as Kept).marks;
+  const sum = (await digest(JSON.stringify([page, save, marks, view]))) ?? '';
+  await views((s) => s.put({ page, save, marks, view, sum } satisfies Kept));
+}
+async function open(id: string): Promise<void> {
+  await startWorker();
+  send({ type: 'init', gen: 1, seed: 8, scenarioVersion: WATCH_SCENARIO_VERSION });
+  await settled();
+  send({ type: 'load', id, gen: 2 });
+  await until(() => expect(of('loaded')).toHaveLength(1));
+}
+
+it('shows the saved page to read at once, takes nothing on it, and then opens the same page', async () => {
+  await startWorker();
+  send({ type: 'init', gen: 1, seed: 8, scenarioVersion: WATCH_SCENARIO_VERSION });
+  await settled();
+  const before = (await listPages()).find((p) => p.id === pageId)?.savedAt;
+  send({ type: 'load', id: pageId, gen: 2 });
+  await until(() => expect(of('reading')).toHaveLength(1));
+  expect(of('loaded')).toHaveLength(0);
+  // Everything a player could send meanwhile. Ticks and taps reach neither the page nor the save.
+  send({ type: 'input', input: { k: 'lantern', section: 'west' }, requestId: 20 });
+  send({ type: 'input', input: { k: 'begin' }, requestId: 21 });
+  send({ type: 'tick', dtMs: 250 });
+  send({ type: 'save' });
+  await until(() => expect(of('loaded')).toHaveLength(1));
+  expect(of('loaded')[0]).toEqual({ type: 'loaded', ok: true, id: pageId, seed: SEED, gen: 2 });
+  expect(of('reading')[0]).toMatchObject({ id: pageId, gen: 2 });
+  const {
+    villagers: _v,
+    postingReads: _p,
+    // The page read is still.
+    rate: _r,
+    ...opened
+  } = JSON.parse(JSON.stringify(of('frame').at(-1)?.frame));
+  expect(of('reading')[0]?.frame).toMatchObject(opened);
+  send({ type: 'export', requestId: 4 });
+  expect(of('exported').at(-1)?.data.end.fullHash).toBe(dusk);
+  expect((await listPages()).find((p) => p.id === pageId)?.savedAt).toBe(before);
+}, 120_000);
+
+it('lets the rebuilt page win over a wrong view, says so, and keeps the right one', async () => {
+  const kept = (await views((s) => s.get(pageId))) as Kept;
+  const wrong = JSON.parse(kept.view);
+  wrong.frame.grain += 3;
+  await keep(pageId, kept.save, JSON.stringify(wrong));
+  await open(pageId);
+  expect(of('reading')[0]?.frame.grain).toBe(wrong.frame.grain);
+  expect(of('loaded')[0]).toMatchObject({ ok: true, corrected: true });
+  expect(of('frame').at(-1)?.frame.grain).toBe(wrong.frame.grain - 3);
+  await until(async () => expect(((await views((s) => s.get(pageId))) as Kept).view).toBe(kept.view));
+}, 120_000);
+
+it('never shows a view of a save that was changed, and refuses the save even behind a view that fits it', async () => {
+  const page = (await listPages()).find((p) => p.id === pageId);
+  const snap = await loadPage(pageId);
+  const kept = (await views((s) => s.get(pageId))) as Kept;
+  if (!page || !snap) throw new Error('The saved page is gone.');
+  const id = 'damaged:auto';
+  snap.state.grain += 5;
+  const text = JSON.stringify(snap);
+  await savePage({ ...page, id, chronicle: 'damaged' }, text);
+  await keep(id, kept.save, kept.view);
+  await open(id);
+  expect(of('reading')).toHaveLength(0);
+  expect(of('loaded')[0]).toMatchObject({ ok: false });
+  await keep(id, (await digest(text)) ?? '', kept.view);
+  await open(id);
+  expect(of('reading')).toHaveLength(1);
+  expect(of('loaded')[0]).toMatchObject({ ok: false, id });
+  // The title does not spend another rebuild on it.
+  replies.length = 0;
+  send({ type: 'prepare', id });
+  await new Promise((r) => setTimeout(r, 500));
+  expect(of('opening')).toHaveLength(0);
+  send({ type: 'input', input: { k: 'start' }, requestId: 5 });
+  expect(of('frame').at(-1)).toMatchObject({ gen: 1, frame: { phase: 'dusk' } });
+}, 180_000);
+
+it('opens without a view, and keeps one for the next time', async () => {
+  await views((s) => s.clear());
+  await open(pageId);
+  expect(of('reading')).toHaveLength(0);
+  expect(of('loaded')[0]).toMatchObject({ ok: true });
+  await until(async () => expect(await views((s) => s.get(pageId))).toBeTruthy());
+}, 120_000);

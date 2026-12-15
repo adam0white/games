@@ -54,6 +54,12 @@ export interface Watch {
   opening?: { id: string; progress: number } | null;
   /** The day, or the rest of the winter, being lived after a dawn the player has left. */
   passing?: Passing | null;
+  /** A saved page as it was last seen, to read while it is rebuilt. Nothing on it can be acted on. */
+  reading?: Frame | null;
+  /** What came of the last page read that way, if it was not simply opened. */
+  readingNote?: 'corrected' | 'refused' | null;
+  /** The note has been read. */
+  clearReadingNote?: () => void;
   actions: WatchActions;
 }
 
@@ -89,6 +95,14 @@ export function useWatch(): Watch {
   const [current, setCurrent] = useState('');
   const [opening, setOpening] = useState<Watch['opening']>(null);
   const [passing, setPassing] = useState<Passing | null>(null);
+  const [page, setPage] = useState<Frame | null>(null);
+  const pageShown = useRef(false);
+  const [readingNote, setReadingNote] = useState<Watch['readingNote']>(null);
+  const clearReadingNote = useCallback(() => setReadingNote(null), []);
+  const showPage = useCallback((next: Frame | null) => {
+    pageShown.current = next !== null;
+    setPage(next);
+  }, []);
   const loads = useRef(new Map<string, { prev: number; done: (ok: boolean) => void }>());
   const exports = useRef(new Map<number, (d: PlaytestExport) => void>());
   const exportSeq = useRef(0);
@@ -139,6 +153,12 @@ export function useWatch(): Watch {
         loads.current.delete(msg.id);
         setOpening(null);
         if (msg.ok) setPassing(null);
+        // An opened page stays in view until its own first frame takes its place.
+        if (msg.ok && msg.corrected) setReadingNote('corrected');
+        if (!msg.ok && pageShown.current) {
+          setReadingNote('refused');
+          showPage(null);
+        }
         if (!msg.ok && wait && gen.current === msg.gen) gen.current = wait.prev;
         if (msg.ok && wait && gen.current === msg.gen) acceptRun(msg.gen);
         if (msg.ok && msg.seed !== undefined) {
@@ -148,6 +168,10 @@ export function useWatch(): Watch {
           setError(null);
         }
         wait?.done(msg.ok);
+        return;
+      }
+      if (msg.type === 'reading') {
+        if (msg.gen === gen.current) showPage(msg.frame);
         return;
       }
       if (msg.type === 'opening') {
@@ -181,6 +205,7 @@ export function useWatch(): Watch {
           }
           latest.current = { speed: msg.speed, frame: msg.frame };
           setFrame(msg.frame);
+          showPage(null);
           if (msg.frame.phase !== 'dawn') setPassing(null);
           setSpeedState(msg.speed);
           return;
@@ -239,7 +264,7 @@ export function useWatch(): Watch {
       w.terminate();
       worker.current = null;
     };
-  }, []);
+  }, [showPage]);
 
   const actions = useMemo<WatchActions>(
     () => ({
@@ -289,6 +314,8 @@ export function useWatch(): Watch {
         setError(null);
         setOpening(null);
         setPassing(null);
+        showPage(null);
+        setReadingNote(null);
         send({
           type: 'init',
           seed: next,
@@ -309,6 +336,7 @@ export function useWatch(): Watch {
           if (fileSession) throw new Error('No native shelf in a file session.');
           const prev = gen.current;
           gen.current += 1;
+          setReadingNote(null);
           loads.current.set(id, {
             prev,
             done: resolve,
@@ -316,7 +344,7 @@ export function useWatch(): Watch {
           send({ type: 'load', id, gen: gen.current });
         }),
     }),
-    [send],
+    [send, showPage],
   );
 
   return {
@@ -331,6 +359,9 @@ export function useWatch(): Watch {
     current,
     opening,
     passing,
+    reading: page,
+    readingNote,
+    clearReadingNote,
     actions,
   };
 }
