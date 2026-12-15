@@ -3,7 +3,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { playedFirstWeek } from '../src/sim/firstweek.ts';
 import { anotherWeek, cloneState, newGame, queueInput, runToCard } from '../src/sim/game.ts';
-import { compactNotebook, expandNotebook } from '../src/ui/notebook.ts';
+import { packWeek, weekLog } from '../src/ui/week-save.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
 
 let browser: Browser;
@@ -142,12 +142,14 @@ for (const mode of ['linked', 'off', 'privacy'] as const) {
       const extra = calls[0].at(-1);
       expect(extra.name).toBe('tester');
       if (mode === 'linked')
-        expect((await expandNotebook(extra.run)).state).toEqual(
-          await page.evaluate(async () => {
-            const { cloneState } = await new Function('return import("/murmur/src/sim/game.ts")')();
-            return cloneState(window.__murmur.state!);
-          }),
-        );
+        expect(extra.run).toEqual({
+          ...(await page.evaluate(() => {
+            const { version, seed, inputs } = window.__murmur.state!;
+            return { version, seed, inputs };
+          })),
+          game: 'murmur',
+          summary: expect.objectContaining({ day: 1, phase: 'day' }),
+        });
       else expect(extra.run).toBeUndefined();
       expect(calls[0][1]).toContain('Verdict: keep');
       expect(await page.evaluate(() => localStorage.getItem('murmur-lab-feedback-name'))).toBe('tester');
@@ -173,20 +175,19 @@ it('offers privacy beside the recording switch and yields journal room before sc
         if (state.card && state.card.moment !== 'bus-10') queueInput(state, { kind: 'quiet' });
       }
     }
-    const saved = cloneState(state);
-    await page.addInitScript(
-      (json) => localStorage.setItem('murmur-save-v1', json),
-      JSON.stringify(
-        await compactNotebook({
-          format: 'murmur-save/2',
-          version: saved.version,
-          seed: saved.seed,
-          inputs: saved.inputs,
-          state: saved,
-        }),
-      ),
-    );
     await page.goto(`${url}`);
+    await page.evaluate(
+      async ({ log, packed }) => {
+        const { storeCopy, WEEK_KEY } = await new Function('return import("/murmur/src/ui/week-save.ts")')();
+        await storeCopy(
+          log.id,
+          Uint8Array.from(atob(packed), (c) => c.charCodeAt(0)),
+        );
+        localStorage.setItem(WEEK_KEY, JSON.stringify(log));
+      },
+      { log: weekLog(state, 'long', 0), packed: Buffer.from(await packWeek(state)).toString('base64') },
+    );
+    await page.reload();
     await chooseSeed(page, 1);
     await page.locator('#menu').click();
     expect(await page.locator('.menu-footer').getByRole('link', { name: 'Lab privacy' }).count()).toBe(1);
@@ -345,14 +346,7 @@ function mondaySave(): string {
   runToCard(s);
   queueInput(s, { kind: 'quiet' });
   runToCard(s);
-  const state = cloneState(s);
-  return JSON.stringify({
-    format: 'murmur-save/2',
-    version: s.version,
-    seed: s.seed,
-    inputs: s.inputs,
-    state,
-  });
+  return JSON.stringify(weekLog(s, 'monday', 0));
 }
 it('shows the title picture and every way to begin without scrolling', async () => {
   const saves: [string, string | null][] = [
@@ -372,15 +366,27 @@ it('shows the title picture and every way to begin without scrolling', async () 
         try {
           await context.addInitScript(
             ([saved, picture]) => {
-              if (saved) localStorage.setItem('murmur-save-v1', saved);
+              if (saved) localStorage.setItem('murmur-week-v1', saved);
               localStorage.setItem('murmur-scene-look', picture ?? '');
             },
             [save, look] as const,
           );
           const page = await context.newPage();
           await page.goto(url);
-          await page.locator('#new').waitFor();
+          await page.locator(name === 'unreadable' ? '#confirm-new' : '#new').waitFor();
           await page.evaluate(() => document.fonts.ready);
+          if (name === 'unreadable') {
+            // One plain page: the sentence and one button, both in view.
+            for (const part of ['.title h1', '#old-week', '#confirm-new']) {
+              const box = await page.locator(part).boundingBox();
+              expect(box?.y, `${part}: ${where}`).toBeGreaterThanOrEqual(0);
+              expect((box?.y ?? 0) + (box?.height ?? Infinity), `${part}: ${where}`).toBeLessThanOrEqual(
+                viewport.height,
+              );
+            }
+            expect(await page.locator('#title-scene, #new, #cont').count(), where).toBe(0);
+            continue;
+          }
           const picture = page.locator('#title-scene');
           await page.waitForFunction(
             (state) => document.getElementById('title-scene')?.dataset.sceneState === state,
@@ -401,13 +407,6 @@ it('shows the title picture and every way to begin without scrolling', async () 
             expect((box?.y ?? 0) + (box?.height ?? Infinity), `${part}: ${where}`).toBeLessThanOrEqual(
               viewport.height,
             );
-          }
-          if (name === 'unreadable') {
-            // The most there can be: the alert, the question and the old notebook. The picture gives up its room.
-            await page.locator('#new').click();
-            await page.locator('#confirm-new').waitFor();
-            const last = await page.locator('#other-ways').boundingBox();
-            expect((last?.y ?? 0) + (last?.height ?? Infinity), where).toBeLessThanOrEqual(viewport.height);
           }
         } finally {
           await context.close();

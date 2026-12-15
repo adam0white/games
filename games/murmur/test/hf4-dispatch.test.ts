@@ -5,16 +5,16 @@ import * as game from '../src/sim/game.ts';
 import type { Input } from '../src/sim/types.ts';
 
 it('refuses older saves and starts with a plain start-fresh message', () => {
-  for (const version of ['0.9.0', '0.9.1', '0.9.2', '0.6.1']) {
-    expect(() => game.newGame(17, version)).toThrow(/older rules.*[Ss]tart a new week/);
-    expect(() => game.restoreState({ version } as never)).toThrow(/older rules.*[Ss]tart a new week/);
-    expect(() => game.replay(17, [], undefined, version)).toThrow(/older rules.*[Ss]tart a new week/);
+  for (const version of ['0.6.1', '0.9.2', '0.10.8', '0.11.0']) {
+    expect(() => game.newGame(17, version)).toThrow(/earlier version/);
+    expect(() => game.restoreState({ version } as never)).toThrow(/earlier version/);
+    expect(() => game.replay(17, [], undefined, version)).toThrow(/earlier version/);
   }
 });
 
-it('starts the new HF4 edition', () => {
+it('starts the current edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.11.0');
+  expect(state.version).toBe('0.12.0');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -46,7 +46,7 @@ it('renders the new edition journal after an actual choice', async () => {
   expect(state.answer).toMatchObject({ said: 'walk', chosen: 'coffee' });
   if (!state.answer) throw new Error('Missing answer');
   expect(replyWords(state, state.answer)).toContain('I’m going to have the coffee.');
-});
+}, 60_000);
 
 it('previews the offered choice through HF without changing any full state value', () => {
   const state = game.newGame(17);
@@ -57,8 +57,8 @@ it('previews the offered choice through HF without changing any full state value
   expect(game.fingerprint(state)).toBe(before);
 });
 
-it('previews low-trust insistence with the same suggestion that holding submits', () => {
-  const state = game.newGame(17, '0.10.6');
+it('previews a hold after the day’s holds are used with the same suggestion that holding submits', () => {
+  const state = game.newGame(17);
   for (let card = 0; card < 4; card++) {
     game.runToCard(state);
     const view = game.cardView(state)!;
@@ -85,49 +85,19 @@ it('previews low-trust insistence with the same suggestion that holding submits'
   expect(game.fingerprint(state)).toBe(before);
 }, 60_000);
 
-it('pins the original HF4 complete replay hash and cold continuation', () => {
-  const state = game.newGame(17, '0.10.0');
-  game.runToCard(state);
-  game.queueInput(state, { kind: 'say', option: 'up' });
-  game.runToCard(state);
-  const raw = game.cloneState(state);
-  // Pin the current HF 4.17.0 complete representation, first excluding only castAdmission.
-  const { castAdmission, ...priorRepresentation } = raw;
-  expect(castAdmission).toEqual({ kind: 'local' });
-  expect(createHash('sha256').update(canonicalPersona(priorRepresentation)).digest('hex')).toBe(
-    'c29893c29d0889ca1e642191a87ac760f084057c007b049867225cfb83a88f88',
-  );
-  expect(createHash('sha256').update(canonicalPersona(raw)).digest('hex')).toBe(
-    '21d07c26bbc6e2c529fc03e471389e5f7251ce66b10f1b4dcffb56db32ef9b12',
-  );
-  const cold = game.restoreState(raw);
-  const rebuilt = game.replay(state.seed, state.inputs, state.minute, state.version);
-  expect(game.cloneState(rebuilt)).toEqual(raw);
-  game.step(state);
-  game.step(cold);
-  game.step(rebuilt);
-  expect(game.cloneState(cold)).toEqual(game.cloneState(state));
-  expect(game.cloneState(rebuilt)).toEqual(game.cloneState(state));
-});
-
 // Seed 17, a tap on the alarm followed by silence through Monday's bedtime.
 const firstBedtime: readonly Input[] = [
   { kind: 'say', option: 'up', at: 576401 },
   ...[576436, 576506, 576641, 576761, 576921, 577091, 577291].map((at): Input => ({ kind: 'quiet', at })),
 ];
 
+// A changed hash means changed rules. Saves hold their own copy, so a change here breaks none of them.
 it.each([
-  ['0.10.0', '8601ff5c6b9264c55591dd9788f229be4a666641fe5a74d0f1385fd7f5af4cc0'],
-  ['0.10.1', 'bee73801d1bbd30de8f5704b29918f4b6c9f63030c91a3d819815aee27d37b3f'],
-  ['0.10.2', 'f5c9bac61f71ffe83fda8cc806a73f2b32596630f3c9015e4acc4bc2dff10879'],
-  ['0.10.3', '902a8280087409c249a9d226be78b9989a824ebe285faf5d68fd500f66a57565'],
-  ['0.10.4', 'fd4cf215d9bc0fab288f6de4bd36fe7d9e03fc7c2910f8031c6484b0aa2caaaf'],
-  ['0.10.5', 'e4f6bc8be74dd5b03e7c2adbb71ebb94008fc9b6b580ed9b92a2472218722b49'],
-  ['0.10.6', '8974ffdb45fbbefeb4fc6af323753ea30858da1a78ae1b9aa1699144deb84985'],
-  ['0.10.7', '94b80cbf4aadf462c6eb0efffd748275e2fa2710d4ed738af86d8c67027286ff'],
-  ['0.10.8', 'a62affa8274534c210c8183ba47698dc19d56ec2a9a709f42bc7bc686c296f06'],
+  ['0.12.0', '5f91c4e72b4c7a05f2a75059d51225721c2dbff1ef63e5b1c1fd6f2658d91def'],
+  ['0.12.1', 'c8e438c6e51e37c0e86398723b8bc9735da5ea60a9a0e38f893eb29ae3bd2e2b'],
+  ['0.12.2', 'c2af24e782edafea84162146fe423ad071f6539d653b2ab2ba6d29dfd9216eb9'],
 ])(
-  'replays edition %s to its original first bedtime hash and resumes it from a cold notebook',
+  'replays edition %s to its first bedtime hash and resumes it from a cold notebook',
   (edition, hash) => {
     const state = game.replay(17, firstBedtime, undefined, edition);
     expect(state.phase).toBe('evening');

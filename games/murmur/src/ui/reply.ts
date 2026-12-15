@@ -1,13 +1,10 @@
-import { DAY0 } from '../sim/dilan-content.ts';
-import { hasWillingness } from '../sim/edition.ts';
 import { callFacts } from '../sim/facts.ts';
-import { cardView, ctxOf, HOLD_NOT_CARRIED, insistCarries, listens, optionsOf, replay } from '../sim/game.ts';
+import { ctxOf, optionsOf, replay } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, GameState } from '../sim/types.ts';
 import { liveRecords, type MomentRecord } from './journal.ts';
 import { quotedWords, spokenAction } from './presentation.ts';
 
-const willing = (lean: string) => lean === 'yes' || lean === 'if pushed';
 const nextMoment = 'When the next moment comes, try a different suggestion, or say nothing.';
 
 /** HF groups options by advertised needs and action IDs. Her journal names the actual alternative. */
@@ -21,9 +18,8 @@ export function otherChoiceWords(record: MomentRecord): string {
 }
 
 /** Replace generic assent only; pressure, refusal and bodily limits keep their own words. */
-function assentWords(s: GameState, a: Answer): string | undefined {
+function assentWords(a: Answer): string | undefined {
   if (
-    !listens(s) ||
     a.insisted ||
     a.verdict !== 'assented' ||
     !/^(?:Alright[,.] I['’]ll do it\.|Fine\.)$/.test(a.says ?? '')
@@ -118,9 +114,6 @@ function assentWords(s: GameState, a: Answer): string | undefined {
   return a.says;
 }
 
-const TIMES = ['no times', 'once', 'twice', 'three times', 'four times', 'five times', 'six times'];
-const dayOfMinute = (at: number) => Math.floor((at - DAY0) / 1440) + 1;
-
 const COMPLIED_WORDS = [
   'All right. I heard you the first time.',
   'You can let go now. I’m doing it.',
@@ -138,98 +131,11 @@ function compliedWords(s: GameState, a: Answer): string | undefined {
       r.answer.verdict === 'complied' &&
       r.answer.said === r.answer.chosen,
   );
-  return COMPLIED_WORDS[earlier.length];
+  return COMPLIED_WORDS[earlier.length % COMPLIED_WORDS.length];
 }
 
 const inputIndex = (s: GameState, a: Answer) =>
-  s.inputs.findLastIndex(
-    (input) =>
-      input.kind === 'say' &&
-      input.at === a.at &&
-      input.option === a.said &&
-      (hasWillingness(s.version) || (input.insist === true) === (a.insisted === true)),
-  );
-
-/** How often the player held to insist before this answer, counted from the recorded inputs. */
-function holdsBefore(s: GameState, a: Answer, index: number) {
-  const day = dayOfMinute(a.at);
-  let today = 0;
-  let earlier = 0;
-  for (const input of s.inputs.slice(0, index)) {
-    if (input.kind !== 'say' || input.insist !== true) continue;
-    if (dayOfMinute(input.at) === day) today++;
-    else earlier++;
-  }
-  return { today, earlier };
-}
-
-/**
- * A hold that did not carry keeps its stored refusal, but the words say how often she has been pushed.
- * The counts come from the recorded inputs; nothing is added to her story.
- */
-function pushedWords(s: GameState, a: Answer, index: number, doing: string): string {
-  if (a.says !== HOLD_NOT_CARRIED) return a.says ?? '';
-  const { today, earlier } = holdsBefore(s, a, index);
-  const lead =
-    today > 0
-      ? `You have pushed me ${TIMES[today] ?? `${today} times`} today. I’m not listening to that.`
-      : earlier > 0
-        ? 'You pushed me before today. I’m not listening to that now.'
-        : HOLD_NOT_CARRIED;
-  return doing ? `${lead} I’m going to ${doing}.` : lead;
-}
-
-/** She did what a hold asked. Separate freely choosing it from complying under pressure. */
-function heldAssentWords(s: GameState, a: Answer, label?: string): string | undefined {
-  if (!listens(s)) return a.says;
-  if (hasWillingness(s.version) && a.verdict === 'complied') return compliedWords(s, a);
-  if (a.says !== HOLD_NOT_CARRIED && (a.says || a.verdict !== 'complied')) return a.says;
-  const index = inputIndex(s, a);
-  const count = index < 0 ? undefined : holdsBefore(s, a, index).today + 1;
-  const boundary =
-    count === undefined || count === 1
-      ? 'I don’t like being pushed.'
-      : count === 2
-        ? 'That’s twice you’ve pushed me today.'
-        : `You’ve pushed me ${TIMES[count] ?? `${count} times`} today. Let me decide next time.`;
-  if (a.says === HOLD_NOT_CARRIED) return `I’m doing this one anyway. ${boundary}`;
-  if (a.moment === 'lunch-1' && a.chosen === 'outside')
-    return `I’m eating outside because you pushed me. ${boundary}`;
-  if (a.moment === 'slump-1' && a.chosen === 'walk')
-    return `I’m taking the water and going outside because you pushed me. ${boundary}`;
-  const moment = momentById(a.moment, s.version);
-  const authored = typeof moment.options === 'function' ? optionsOf(s, moment) : moment.options;
-  const action = spokenAction(label ?? authored.find((option) => option.id === a.chosen)?.label ?? '');
-  const doing = /^[a-z][^.!?]*$/u.test(action) ? action : 'do what you asked';
-  return `I’ll ${doing} because you pushed me. ${boundary}`;
-}
-
-/** Only used when the exact decision forecast says a hold could have carried. */
-function mightHear(before: GameState, a: Answer): string {
-  const c = ctxOf(before);
-  if (a.moment.startsWith('alarm-') && a.said === 'up') {
-    const tired = c.tired ? 'I’m still tired. ' : '';
-    return `${tired}Next time the alarm goes, press and hold. I might get out of bed before I start bargaining.`;
-  }
-  if (a.moment === 'note-1' && a.said === 'reply') {
-    return 'I could tell Aylin I’ll call on the bus. Next time, hold that choice a little longer.';
-  }
-  if (a.moment.startsWith('late-') && a.said === 'truth') {
-    return 'I might tell Murat I overslept next time. Hold that choice before I blame the ring road.';
-  }
-  if (a.moment === 'ece-1' && a.said === 'talk') {
-    return c.flags.late
-      ? 'I’m already late, but Ece’s stuck too. Next time, hold that choice. I might stay on the phone.'
-      : 'Ece could use someone on the phone. Next time, hold that choice. I might make time for her.';
-  }
-  if (a.moment === 'lunch-1' && a.said === 'defend') {
-    return 'I could speak up next time they mock Ece. Hold that choice before I join in.';
-  }
-  if (a.moment.startsWith('bus-') && a.said === 'call') {
-    return 'I might call Mum on the next bus. Hold that choice before I open those videos.';
-  }
-  return 'Next time, press and hold that choice. I might be ready to hear it.';
-}
+  s.inputs.findLastIndex((input) => input.kind === 'say' && input.at === a.at && input.option === a.said);
 
 /**
  * What she chose and what held just before. The journal's running replay already has it. A state whose card did not
@@ -256,104 +162,67 @@ function decisionOf(s: GameState, a: Answer, index: number) {
 }
 
 /** Her reply plus a way forward. Reconstruct the decision without changing the run or its export. */
-export function replyWords(s: GameState, a: Answer, chosenLabel?: string): string | undefined {
+export function replyWords(s: GameState, a: Answer): string | undefined {
   if (!a.said) return a.says;
-  if (a.said === a.chosen) return a.insisted ? heldAssentWords(s, a, chosenLabel) : assentWords(s, a);
+  if (a.said === a.chosen) return a.verdict === 'complied' ? compliedWords(s, a) : assentWords(a);
+  if (a.insisted && a.says) return a.says;
 
-  // HF's deferred wording can promise rejected advice after an action that closes its window.
-  // Describe these recorded choices without adding a future commitment.
-  if ((s.version === '0.4.2' || s.version === '0.5.0') && a.verdict === 'deferred') {
-    if (a.moment === 'gym-5' && a.said === 'cancel' && a.chosen === 'keep')
-      return 'I’m leaving the membership as it is. It renews this morning.';
-    if (a.moment === 'error-10' && a.said === 'aside' && a.chosen === 'room')
-      return 'The van is moving. I’m calling the number across the room.';
-  }
-
-  let recovery = `Let me choose this time. ${nextMoment}`;
   const index = inputIndex(s, a);
-  if (index >= 0) {
-    const moment = momentById(a.moment, s.version);
-    if (listens(s) && a.insisted) {
-      if (a.says !== HOLD_NOT_CARRIED) return a.says;
-      if (chosenLabel) return pushedWords(s, a, index, spokenAction(chosenLabel));
-      // A fixed label needs no reconstruction. Cast and conditional options still use the replay.
-      const chosen =
-        typeof moment.options === 'function' ? undefined : moment.options.find((o) => o.id === a.chosen);
-      if (chosen) return pushedWords(s, a, index, spokenAction(chosen.label));
-    }
-    if (listens(s)) {
-      const decision = decisionOf(s, a, index);
-      if (!decision) return a.says;
-      const { chosen, before: c } = decision;
-      if (a.insisted) return pushedWords(s, a, index, spokenAction(chosen.label));
-      const reason = a.moment.startsWith('alarm-')
-        ? chosen.action === 'get-up'
-          ? 'The alarm has already gone.'
-          : c.tired
-            ? 'I’m still tired.'
-            : 'I’m not ready to face the morning.'
-        : a.moment === 'ece-13'
-          ? chosen.action === 'answer-ece'
-            ? 'Ece can try Monday on her own.'
-            : chosen.action === 'offer-practice'
-              ? 'A few more minutes together might help.'
-              : 'I’ve read her message. It can wait.'
-          : a.moment.startsWith('ece-')
-            ? 'Ece caught me in the middle of work.'
-            : a.moment.startsWith('lunch-')
-              ? a.said === 'defend'
-                ? `Speaking up for ${a.moment === 'lunch-4' ? 'Murat' : 'Ece'} means facing the whole table.`
-                : a.moment === 'lunch-2'
-                  ? chosen.action === 'eat-desk'
-                    ? 'The deliveries still need routing.'
-                    : 'Ece has made room for me.'
-                  : a.moment === 'lunch-1'
-                    ? 'Murat has the whole table laughing.'
-                    : a.moment === 'lunch-3'
-                      ? 'I have to work beside them after lunch.'
-                      : a.moment === 'lunch-4'
-                        ? 'Murat will hear about what I say.'
-                        : chosen.action === 'plan-bowl'
-                          ? 'I want to go with them tonight.'
-                          : 'I want tonight to myself.'
-              : a.moment.startsWith('bus-')
-                ? chosen.action === 'call-mum'
-                  ? 'Mum’s message is waiting.'
-                  : c.calledToday
-                    ? undefined
-                    : 'Mum’s call will have to wait.'
-                : a.moment.startsWith('slump-')
-                  ? c.tired
-                    ? 'I need to get through this afternoon.'
-                    : 'I want something easy this afternoon.'
-                  : a.moment.startsWith('bed-')
-                    ? chosen.action === 'watch' || chosen.action === 'scroll'
-                      ? 'I don’t want the day to be over yet.'
-                      : chosen.action === 'write'
-                        ? 'The notebook is right beside me.'
-                        : 'I need sleep.'
-                    : a.moment.startsWith('note-')
-                      ? `I haven’t got an answer for ${a.moment === 'note-3' && c.missedMum >= 2 ? 'Mum' : 'Aylin'} yet.`
-                      : undefined;
-      if (reason) return `${reason} I’m going to ${spokenAction(chosen.label)}.`;
-      if (a.verdict === 'deferred') return `I’m going to ${spokenAction(chosen.label)}.`;
-      if (a.verdict === 'modified') return `I’m going to ${spokenAction(chosen.label)} instead.`;
-      return a.says;
-    }
-    const before = replay(s.seed, s.inputs.slice(0, index), a.at, s.version, s.castChapter, s.plainEnglish);
-    // resolve() advances her body to the input minute before deciding. Forecast that same state.
-    const view = cardView(before);
-    if (view?.id === a.moment) {
-      const said = view.options.find((option) => option.id === a.said);
-      if (!insistCarries(before)) {
-        recovery = 'At the next moment, ask me plainly, or say nothing. Give me room to choose.';
-      } else if (!a.insisted && said && willing(said.pushed)) {
-        recovery = mightHear(before, a);
-      } else {
-        const other = view.options.find((option) => option.id !== a.said && willing(option.lean));
-        if (other) recovery = `I could have listened to ${quotedWords(other.ink, true)} ${nextMoment}`;
-      }
-    }
-  }
-  return [a.says, recovery].filter(Boolean).join(' ');
+  if (index < 0) return [a.says, `Let me choose this time. ${nextMoment}`].filter(Boolean).join(' ');
+  const decision = decisionOf(s, a, index);
+  if (!decision) return a.says;
+  const { chosen, before: c } = decision;
+  const reason = a.moment.startsWith('alarm-')
+    ? chosen.action === 'get-up'
+      ? 'The alarm has already gone.'
+      : c.tired
+        ? 'I’m still tired.'
+        : 'I’m not ready to face the morning.'
+    : a.moment === 'ece-13'
+      ? chosen.action === 'answer-ece'
+        ? 'Ece can try Monday on her own.'
+        : chosen.action === 'offer-practice'
+          ? 'A few more minutes together might help.'
+          : 'I’ve read her message. It can wait.'
+      : a.moment.startsWith('ece-')
+        ? 'Ece caught me in the middle of work.'
+        : a.moment.startsWith('lunch-')
+          ? a.said === 'defend'
+            ? `Speaking up for ${a.moment === 'lunch-4' ? 'Murat' : 'Ece'} means facing the whole table.`
+            : a.moment === 'lunch-2'
+              ? chosen.action === 'eat-desk'
+                ? 'The deliveries still need routing.'
+                : 'Ece has made room for me.'
+              : a.moment === 'lunch-1'
+                ? 'Murat has the whole table laughing.'
+                : a.moment === 'lunch-3'
+                  ? 'I have to work beside them after lunch.'
+                  : a.moment === 'lunch-4'
+                    ? 'Murat will hear about what I say.'
+                    : chosen.action === 'plan-bowl'
+                      ? 'I want to go with them tonight.'
+                      : 'I want tonight to myself.'
+          : a.moment.startsWith('bus-')
+            ? chosen.action === 'call-mum'
+              ? 'Mum’s message is waiting.'
+              : c.calledToday
+                ? undefined
+                : 'Mum’s call will have to wait.'
+            : a.moment.startsWith('slump-')
+              ? c.tired
+                ? 'I need to get through this afternoon.'
+                : 'I want something easy this afternoon.'
+              : a.moment.startsWith('bed-')
+                ? chosen.action === 'watch' || chosen.action === 'scroll'
+                  ? 'I don’t want the day to be over yet.'
+                  : chosen.action === 'write'
+                    ? 'The notebook is right beside me.'
+                    : 'I need sleep.'
+                : a.moment.startsWith('note-')
+                  ? `I haven’t got an answer for ${a.moment === 'note-3' && c.missedMum >= 2 ? 'Mum' : 'Aylin'} yet.`
+                  : undefined;
+  if (reason) return `${reason} I’m going to ${spokenAction(chosen.label)}.`;
+  if (a.verdict === 'deferred') return `I’m going to ${spokenAction(chosen.label)}.`;
+  if (a.verdict === 'modified') return `I’m going to ${spokenAction(chosen.label)} instead.`;
+  return a.says;
 }

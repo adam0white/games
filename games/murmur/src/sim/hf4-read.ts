@@ -31,16 +31,6 @@ function inspectPerson(run: Run, person: string) {
   };
 }
 
-export function readDilanEvents(run: Run) {
-  const result = inspect(run, {
-    perspective: { kind: 'person', observer: 'dilan' },
-    people: ['dilan'],
-    select: ['events'],
-  });
-  if (!result.ok) throw new Error(`${result.error.code} ${result.error.path}: ${result.error.message}`);
-  return result.value.events;
-}
-
 const readings = new WeakMap<Run, Map<string, ReturnType<typeof inspectPerson>>>();
 export function invalidateReadings(run: Run): void {
   readings.delete(run);

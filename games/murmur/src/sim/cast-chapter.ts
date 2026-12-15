@@ -10,18 +10,12 @@ import {
   validatePersona,
 } from '@adam0white/lab-client';
 import { CAST, type CastState, freshCast, roleOf } from './canonical-cast.ts';
-import { sourceRules } from './edition.ts';
+import { CAST_RULES, START_FRESH } from './edition.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
 import { retainedReferences } from './hf4-history.ts';
 import { createMurmurOpening } from './hf4-opening.ts';
-import type { GameStateSnapshot } from './types.ts';
-export interface CastReturnArchive {
-  source: GameStateSnapshot;
-  departure: PersonaEnvelope;
-  lineage?: PersonaEnvelope[];
-}
 export interface CastChapter {
-  edition: '0.10.0';
+  edition: typeof CAST_RULES;
   blocked?: string[];
   seed: number;
   inputs: LifePreparation[];
@@ -32,16 +26,7 @@ export interface CastChapter {
   resume?: never;
 }
 const same = (a: unknown, b: unknown) => canonicalPersona(a) === canonicalPersona(b);
-export async function prepareCastChapter(
-  inputs: LifePreparation[],
-  seed: number,
-  _archives: Record<string, unknown> = {},
-  version = '0.10.0',
-): Promise<CastChapter> {
-  if (version.startsWith('0.9.'))
-    throw new Error(
-      'This notebook was written under older rules. Download it if you want to keep it, then start a new week.',
-    );
+export async function prepareCastChapter(inputs: LifePreparation[], seed: number): Promise<CastChapter> {
   if (inputs.length > 4 || new Set(inputs.map((i) => i.parent.castId)).size !== inputs.length)
     throw new Error('Invalid or duplicate cast batch.');
   const initial = freshCast(seed),
@@ -49,9 +34,7 @@ export async function prepareCastChapter(
   for (const input of inputs) {
     const parent = await validatePersona(input.parent);
     if (parent.source.game === 'murmur' && parent.source.rules.startsWith('0.9.'))
-      throw new Error(
-        'This notebook was written under older rules. Download it if you want to keep it, then start a new week.',
-      );
+      throw new Error(START_FRESH);
     const cast = CAST.find((c) => c.castId === parent.castId),
       role = roleOf(parent.castId);
     if (
@@ -81,7 +64,7 @@ export async function prepareCastChapter(
     const offsetMs = (400 * 1440 + 399) * 60_000 - person.retained.at;
     if (offsetMs % 86_400_000 !== 0 && person.retained.agenda.commitments.some((c) => c.status === 'pending'))
       throw new Error('Source duties require a matching time of day. Continue the source chapter.');
-    const references = retainedReferences(person, parent.revision, version);
+    const references = retainedReferences(person, parent.revision);
     portable[role] = { person, mapping: { offsetMs, references } };
     const life = lifeAdmission(input, 'murmur');
     initial.assignments[role] = life.assignment;
@@ -92,7 +75,7 @@ export async function prepareCastChapter(
   // HF validates every retained history/reference and responsibility before any central write.
   createMurmurOpening(seed, MURMUR_ACTIONS, portable);
   return {
-    edition: sourceRules(version) as '0.10.0',
+    edition: CAST_RULES,
     seed,
     inputs: structuredClone(inputs),
     claims: [],
@@ -102,10 +85,7 @@ export async function prepareCastChapter(
   };
 }
 export async function validateCastChapter(chapter: CastChapter, seed: number): Promise<void> {
-  if (chapter && chapter.edition !== '0.10.0')
-    throw new Error(
-      'This notebook was written under older rules. Download it if you want to keep it, then start a new week.',
-    );
+  if (chapter && chapter.edition !== CAST_RULES) throw new Error(START_FRESH);
   if (
     !chapter ||
     chapter.seed !== seed ||
@@ -120,7 +100,7 @@ export async function validateCastChapter(chapter: CastChapter, seed: number): P
     chapter.claims.length !== chapter.inputs.length
   )
     throw new Error('Invalid pinned retained cast chapter.');
-  const prepared = await prepareCastChapter(chapter.inputs, seed, {}, chapter.edition);
+  const prepared = await prepareCastChapter(chapter.inputs, seed);
   if (chapter.blocked) prepared.blocked = chapter.blocked;
   if (!same({ ...prepared, claims: chapter.claims }, chapter))
     throw new Error('Pinned cast admission differs from its complete sources.');

@@ -115,7 +115,7 @@ export function showFeedback(options: {
     const turnOn = sharePlay && !recording ? 'Submitting with sharing checked turns on recording. ' : '';
     playPreview.textContent =
       sharePlay || recording
-        ? `${turnOn}If a notebook is loaded, we send the saved game, including your choices and game state. We link your feedback to play history from this device.`
+        ? `${turnOn}If a notebook is loaded, we send your choices and a short summary of the week. We link your feedback to play history from this device.`
         : 'We send no saved game or linked play history.';
   };
   const syncPreference = refresh;

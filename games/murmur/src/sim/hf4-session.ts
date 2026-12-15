@@ -2,12 +2,14 @@
 import {
   type DeepReadonly,
   exportRun,
+  hasFullHistory,
   type Run,
   type RunArchive,
   readRunHistory,
   replay,
   restoreRun,
 } from '@adam0white/human-framework';
+import { noActivity, noteActivity } from './activity.ts';
 import { requireCurrentNativePackage, START_FRESH } from './edition.ts';
 import { decodeMurmurWorld } from './hf4-world.ts';
 
@@ -50,6 +52,9 @@ export interface MurmurSessionArchive {
   companionRevisions: Record<string, number>;
 }
 export function checkpointMurmur(game: import('./hf4-game.ts').MurmurHf4): MurmurSessionArchive {
+  // `exportRun` gives an incomplete archive here without complaint. Use `wholeWeek` first.
+  if (!hasFullHistory(game.run))
+    throw new Error('This week was opened from its saved copy, without its past.');
   return {
     format: 'murmur-hf4-session/1',
     run: exportRun(game.run),
@@ -107,8 +112,11 @@ export function restoreMurmur(input: unknown): import('./hf4-game.ts').MurmurHf4
     for (const person of ['aylin', 'ece', 'murat'])
       if (!ids.has(`companion:${person}:snapshot:${i}`))
         throw new Error('Murmur companion sequence has a gap');
+  const activity = noActivity();
+  for (const transaction of history) for (const entry of transaction.inputs) noteActivity(activity, entry);
   return {
     ...session,
+    activity,
     offerRevision: x.offerRevision as number,
     nextCommand: x.nextCommand as number,
     nextCompanionEvent: x.nextCompanionEvent as number,

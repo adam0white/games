@@ -2,13 +2,11 @@
  * Records only completed conversations, attendance, fictional local posting/bench movement and a route trial.
  * No relationship score, forgiveness, external reply, official survey, new person or transferable achievement.
  */
-import type { CastRole } from './canonical-cast.ts';
 import { dayStart } from './dilan-content.ts';
-import { hasPlaytestCorrections, isOutcomesEdition } from './edition.ts';
+import { isOutcomesEdition } from './edition.ts';
 import { playEncounter } from './hf4-encounter.ts';
 import type { GameState, Moment, Opt } from './types.ts';
 
-export const OUTCOMES_VERSION = '0.10.2';
 const flags = (s: GameState) => (s.flags.outcomes ??= {});
 
 import { OUTCOME_MOMENTS } from './outcome-moments.ts';
@@ -110,7 +108,7 @@ export function outcomeThreads(s: GameState): string[] {
         ? 'The correction is public. The route trial remains undone.'
         : 'The public correction and route trial remain undone.',
   ];
-  if (!hasPlaytestCorrections(s.version) || s.day >= 20) return settled;
+  if (s.day >= 20) return settled;
   const ready = settled.slice(0, s.day < 16 ? 1 : s.day < 18 ? 2 : 3);
   if (s.day === 17 && f.map === 'checked')
     ready.push('Dilan and Ece checked the public garden’s posted hours.');

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { REMAINDER_EDITION, WILLINGNESS_EDITION } from '../src/sim/edition.ts';
 import { NEXT_VERSION, queueInput, runToCard } from '../src/sim/game.ts';
 import * as journal from '../src/ui/journal.ts';
 
@@ -282,35 +281,26 @@ it('says before submitting that another hold counts as a tap', () => {
 });
 
 it.each([
-  { edition: REMAINDER_EDITION, selector: '.opt[data-o="up"]', verdict: 'deferred', spoke: true },
-  { edition: WILLINGNESS_EDITION, selector: '.opt[data-o="up"]', verdict: 'assented', spoke: false },
-  { edition: WILLINGNESS_EDITION, selector: '#hush', verdict: undefined, spoke: false },
-])(
-  'keeps the other voice and Dilan distinct after $selector ($edition)',
-  ({ edition, selector, verdict, spoke }) => {
-    const records = vi.mocked(journal.liveRecords).mockImplementation(readJournal);
-    try {
-      const state = game.start(17, edition);
-      game.skipToCard();
-      tick(16);
-      tick(400);
-      expect(document.querySelector('.card [data-voice="other"]')?.textContent).toBe('Other voice');
-      button(selector).click();
-      expect(state.answer?.verdict).toBe(verdict);
-      const pencil = document.querySelector('.journal .other-voice');
-      expect(pencil?.previousElementSibling?.textContent).toBe('Other voice');
-      const reply = document.querySelector('.journal .record-reply');
-      if (spoke) {
-        expect(reply?.parentElement?.previousElementSibling?.textContent).toBe('Dilan');
-      } else {
-        expect(reply).toBeNull();
-        expect(document.querySelector('.journal [data-voice="dilan"]')).toBeNull();
-      }
-    } finally {
-      records.mockReturnValue([]);
-    }
-  },
-);
+  { selector: '.opt[data-o="up"]', verdict: 'assented' },
+  { selector: '#hush', verdict: undefined },
+])('prints nothing from Dilan when she says nothing after $selector', ({ selector, verdict }) => {
+  const records = vi.mocked(journal.liveRecords).mockImplementation(readJournal);
+  try {
+    const state = game.start(17);
+    game.skipToCard();
+    tick(16);
+    tick(400);
+    expect(document.querySelector('.card [data-voice="other"]')?.textContent).toBe('Other voice');
+    button(selector).click();
+    expect(state.answer?.verdict).toBe(verdict);
+    const pencil = document.querySelector('.journal .other-voice');
+    expect(pencil?.previousElementSibling?.textContent).toBe('Other voice');
+    expect(document.querySelector('.journal .record-reply')).toBeNull();
+    expect(document.querySelector('.journal [data-voice="dilan"]')).toBeNull();
+  } finally {
+    records.mockReturnValue([]);
+  }
+});
 
 it('restarts the guide after leaving its answer and beginning at the second week', async () => {
   game.start(17);
@@ -455,7 +445,6 @@ it('exposes one and three intention marks as distinct text in the evening notebo
         { label, marks: 3 },
       ],
       aboutYou: '',
-      herLine: '',
       phrases: [],
       turnedAlone: [],
       learned: [],

@@ -45,9 +45,9 @@ it('resumes the last good notebook after a failed choice and pagehide on a phone
         window.__murmur.fast = true;
         await window.__murmur.flushSave();
         Object.defineProperty(window, '__rejectMurmurOffer', { value: true });
-        return localStorage.getItem('murmur-save-v1');
+        return localStorage.getItem('murmur-week-v1');
       });
-      expect(JSON.parse(saved ?? 'null')).toMatchObject({ format: 'murmur-replay-save/1' });
+      expect(JSON.parse(saved ?? 'null')).toMatchObject({ format: 'murmur-week/1' });
       await page.waitForTimeout(800);
       await choice.tap();
       await expect.poll(() => page.locator('#admission-error').textContent()).toContain('saved notebook');
@@ -55,7 +55,7 @@ it('resumes the last good notebook after a failed choice and pagehide on a phone
         window.dispatchEvent(new PageTransitionEvent('pagehide'));
         await window.__murmur.flushSave();
       });
-      expect(await page.evaluate(() => localStorage.getItem('murmur-save-v1'))).toBe(saved);
+      expect(await page.evaluate(() => localStorage.getItem('murmur-week-v1'))).toBe(saved);
       expect(errors).toEqual([]);
 
       await page.reload();

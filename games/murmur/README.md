@@ -2,7 +2,7 @@
 
 [Play Two Voices](https://play.adamwhite.work/murmur/). You suggest what Dilan should do during an ordinary week. She can agree, refuse or choose another action. Her other inner voice offers its own advice.
 
-Application 0.10.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. Fresh runs use the corrected 0.10.3, 0.10.4 or 0.10.5 rules. Notebooks from 0.10.0–0.10.2 still resume and replay under their original rules. Notebooks from earlier releases can be downloaded through Other ways to begin. Eligible people carry between games automatically. People who cannot join stay at their source.
+Application 0.12.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. There is one current edition: rules 0.12.0 (two weeks), 0.12.1 (the third-week story) and 0.12.2 (the outcomes week). A week from an earlier version cannot continue; its page says so and offers a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
 
 ## How to play
 
@@ -21,7 +21,11 @@ The canonical cast is Dilan (33, revision 2), Aylin (36), Ece (24) and Murat (27
 
 ## Saves, recording and lab tools
 
-The current week is saved in this origin’s browser localStorage as a complete compressed notebook. A synchronous input checkpoint preserves an exact reconstruction path if compression fails. Resume validates the complete archive and host replay. Complete source notebooks use IndexedDB; source receipts enter localStorage only after their transaction commits. Storage failures refuse publication. Failed admission or loading preserves the saved week. Browser storage and exported files are distinct; loading a file does not grant ownership of a shared continuation.
+The current week is saved in two parts (`src/ui/week-save.ts`). localStorage holds a small log, written after every answer: the version, the seed, the choices and the time. IndexedDB holds a compressed copy of her present state, with the newest part of the past only, made at the end of each day and when you leave. Resume opens the copy, checks it with the framework’s `restoreRunCopy`, and plays the choices made after it. If the copy is missing, the week is played again from its choices. If the copy is refused, or the week comes from an earlier version, one plain page says so and offers a new week. The old week stays stored until the new one is.
+
+A run opened from its copy has no complete past. Her evening page and the recap read `src/sim/activity.ts`, which is saved beside the run. A downloaded run (`src/ui/week-file.ts`) holds the seed, the choices and a check; loading it plays the week again and compares. A Saturday checkpoint that needs the complete archive also plays the week again first (`wholeWeek`).
+
+The lab receives the version, the seed, the choices and a short summary (`src/ui/lab-run.ts`), never the copy. Complete source notebooks use IndexedDB; source receipts enter localStorage only after their transaction commits. Loading a file does not grant ownership of a shared continuation.
 
 The first-visit notice explains recording and linked play across games on this device. One menu recording switch controls both. Explicitly turning it on opts in despite DNT/GPC. Character analysis has its own opt-in. With recording off, feedback offers an unticked choice to share this play; leaving it unticked sends the note without the saved run or linked history. See [Lab privacy](https://human.adamwhite.work/lab/privacy/).
 
@@ -38,26 +42,9 @@ Default fresh play prepares applicable people together and validates retained po
 
 Completed Saturday checkpoints observe an idle person through public inspection. They do not advance the run, clear responsibilities or grant another person's assent. Complete source custody commits before publication. Parent conflicts require an explicit alternate branch for the selected person. Imported files keep file origin through reload; loading them never claims the latest shared heads. Cross-game controls remain on the central **People across games** page.
 
-### Historical HF 3 adapters
-
-The following records describe the retained historical adapters in `src/legacy`; they are not current HF 4 admission guarantees.
-
-Fresh play prepares applicable people together and admits the whole cast atomically. Unsupported, old or closed source heads refuse the start. Inspect and manage those people on the central shelf. Parent conflicts require an explicit alternate branch for the selected person. Local source archives and exact replayed notebooks are required for native returns; an imported file retains file origin through reload.
-
-| Receiving route in this source | Engine admission                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------- |
-| Murmur’s own canonical chapter | Retained 2.17.0/2.21.0 and current 2.23.0                                             |
-| Neighbours Ece (`noor`)        | Exact `neighbours-cast-1` / `neighbours-cast/1`; retained engines and current 2.23.0  |
-| Hearsay Dilan                  | Exact `hearsay-cast-6` / `hearsay-cast/1`; retained engines and current 2.23.0        |
-| Good Hands Aylin               | Exact `goodhands-6` / `goodhands-agency/1`; retained 2.17.0/2.21.0 and literal 2.23.0 |
-
-These are finite adapters, not general compatibility promises. Good Hands Aylin requires `goodhands-6`, `goodhands-agency/1`, `goodhands-agency-calendar/1` and role `aylin`. Its proven foreign engine is literal `2.23.0`; Murmur’s own current engine uses `ENGINE_VERSION`. This does not admit every 2.23 source or another role. Identity, checkpoint, norm, skill, body, calendar, duty and provenance checks still apply. A Saturday departure can pause supported unfinished plans through an explicit replayed choice; pausing does not complete them. The ending offers a Hearsay visit.
-
-The unchanged artifact from signed Good Hands source `509386298dfd89026c10bc6011d4f29e3323fb0c` has independent full-notebook, raw-state, RNG, checkpoint and production-builder replay proof. Retained claims, complete receiving replay, owned native re-entry and missing-notebook refusal have in-memory controls. These do not prove shared-server ownership, a human cross-host journey or a round trip.
-
 ## Development and delivery
 
-Use shared Node 26.12.0 (`.node-version` and `.nvmrc`) and pnpm 12.16.1 with `/opt/homebrew/bin` first on PATH. Install with `pnpm install --frozen-lockfile`; run `npm run dev`. Application release is 0.10.0. Fresh two-week games use rules 0.10.3. HF is pinned to registry package 4.17.0. Client 0.5.19 and kit 0.5.36 use exact GitHub release tar URLs in package.json; neither SDK pin claims npm publication or npm provenance. The HF3 source and its tests are retained as archives and are not run by the current workspace. TypeScript 7 or later is required; this checkout pins 7.0.2. SDK archives remain immutable release artifacts.
+Use shared Node 26.12.0 (`.node-version` and `.nvmrc`) and pnpm 12.16.1 with `/opt/homebrew/bin` first on PATH. Install with `pnpm install --frozen-lockfile`; run `npm run dev`. HF is pinned to registry package 4.17.0. Client 0.5.19 and kit 0.5.36 use exact GitHub release tar URLs in package.json; neither SDK pin claims npm publication or npm provenance. TypeScript 7 or later is required; this checkout pins 7.0.2. SDK archives remain immutable release artifacts.
 
 Before each commit, run the normal lane directly:
 

@@ -44,7 +44,7 @@ export function assertNotebookState(s: GameStateSnapshot): void {
       !Number.isSafeInteger(input.at) ||
       input.at < previous ||
       input.at > s.minute ||
-      !['say', 'quiet', 'next', 'one-cast-release', 'cast-pause'].includes(input.kind)
+      !['say', 'quiet', 'next', 'cast-pause'].includes(input.kind)
     )
       throw Error('Malformed notebook input.');
     if (
@@ -132,7 +132,7 @@ export async function expandNotebook(value: unknown): Promise<Notebook> {
     throw Error('Notebook checksum or size differs.');
   return notebook(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)));
 }
-export function savedLocation(s: Pick<GameState, 'day' | 'minute' | 'phase' | 'card'>): string {
+export function savedLocation(s: Pick<GameState, 'day' | 'minute' | 'phase'> & { card?: unknown }): string {
   const at = `Saved on ${DAY_NAMES[s.day] ?? 'an unknown day'} at ${clock(s.minute)}`;
   return `${at}${s.phase === 'day' ? (s.card ? ', with her choice still waiting.' : ', between choices.') : s.phase === 'evening' ? ', on her evening page.' : ', at the end of the week.'}`;
 }

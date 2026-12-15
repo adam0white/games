@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { LABEL } from '../src/sim/dilan-content.ts';
-import { WILLINGNESS_EDITION } from '../src/sim/edition.ts';
+import { GAME_VERSION } from '../src/sim/edition.ts';
 import { newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import {
   answerVoice,
@@ -23,7 +23,7 @@ it('describes the trust band and the gestures that can work', () => {
   expect(trustShiftWords(0.48, 0.52)).toBeUndefined();
   expect(willingnessWords('yes', 'later')).toBe('She is willing.');
   expect(willingnessWords('if pushed', 'no', true)).toBe('She is willing.');
-  expect(willingnessWords('no', 'if pushed')).toBe('She could be talked round: hold to insist.');
+  expect(willingnessWords('no', 'if pushed')).toBe('Not for a tap. Hold to insist.');
   expect(willingnessWords('no', 'if pushed', true)).toBe('She is against it today.');
   expect(answerVoice('pull')).toBe('Other voice');
   expect(answerVoice('dilan')).toBe('Dilan');
@@ -63,7 +63,7 @@ it('shows up to 220 scene characters first and retains the rest', () => {
 });
 
 it('uses the Wednesday kitchen call in the evening and Saturday recap projections', () => {
-  const s = newGame(17, WILLINGNESS_EDITION);
+  const s = newGame(17, GAME_VERSION);
   for (let turns = 0; turns < 50; turns++) {
     if (s.phase === 'evening') {
       if (s.day === 3) break;

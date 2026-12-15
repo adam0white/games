@@ -7,6 +7,7 @@ import {
   type StepResult,
   step,
 } from '@adam0white/human-framework';
+import { type ActivityLog, noteActivity } from './activity.ts';
 import { companionOffersUntil } from './hf4-companions.ts';
 import { invalidateReadings } from './hf4-read.ts';
 
@@ -22,7 +23,13 @@ export type ResolveBoundary<H> = (host: H, request: DeepReadonly<HostRequest>) =
  * The resolver owns action and communication semantics. HF owns the settled-request ledger.
  */
 export function advanceHost<H>(
-  bridge: { run: Run; host: H; nextCompanionEvent: number; companionRevisions: Record<string, number> },
+  bridge: {
+    run: Run;
+    host: H;
+    nextCompanionEvent: number;
+    companionRevisions: Record<string, number>;
+    activity: ActivityLog;
+  },
   until: number,
   inputs: readonly Input[],
   resolve: ResolveBoundary<H>,
@@ -40,6 +47,7 @@ export function advanceHost<H>(
     invalidateReadings(bridge.run);
     const stepped = step(bridge.run, { until, inputs: batch });
     if (!stepped.ok) throw new Error(`${stepped.error.code} ${stepped.error.path}: ${stepped.error.message}`);
+    for (const input of batch) noteActivity(bridge.activity, input);
     if (first) {
       bridge.nextCompanionEvent = companion.nextEvent;
       bridge.companionRevisions = companion.revisions;

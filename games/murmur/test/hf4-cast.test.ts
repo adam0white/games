@@ -2,7 +2,7 @@ import { inspect, type PersonView } from '@adam0white/human-framework';
 import { canonicalCast, createPersona, initialPersonaLife, preparePersonaLife } from '@adam0white/lab-client';
 import { expect, it } from 'vitest';
 import { prepareCastChapter } from '../src/sim/cast-chapter.ts';
-import { newGame } from '../src/sim/game.ts';
+import { GAME_VERSION, newGame } from '../src/sim/game.ts';
 import { MURMUR_ACTIONS } from '../src/sim/hf4-actions.ts';
 import { createMurmurOpening } from '../src/sim/hf4-opening.ts';
 import { readPerson } from '../src/sim/hf4-read.ts';
@@ -70,7 +70,7 @@ it('refuses an old passport and altered captured life before any chapter starts'
 it('preserves an incoming source duty with its exact recipient and clock', async () => {
   const { parent } = await source(true);
   const chapter = await prepareCastChapter([preparePersonaLife(parent, 1_800_000_000_000)], 17);
-  const s = newGame(17, '0.10.0', chapter);
+  const s = newGame(17, GAME_VERSION, chapter);
   const duty = readPerson(s.hf.run, 'aylin').agenda.commitments.find((c) => c.id === 'source-duty');
   expect(duty).toMatchObject({ status: 'pending', toId: 'aylin', actions: ['dinner'] });
   expect(duty?.until).toBe(
@@ -115,7 +115,7 @@ it('admits actual played memories with their declared place reference', async ()
     limitations: [],
   });
   const chapter = await prepareCastChapter([preparePersonaLife(parent, 1_800_000_000_000)], 17);
-  const s = newGame(17, '0.10.0', chapter);
+  const s = newGame(17, GAME_VERSION, chapter);
   const arrival = inspect(s.hf.run, {
     perspective: { kind: 'host' },
     people: ['aylin'],
@@ -139,7 +139,7 @@ it('refuses a Murmur chapter written under old rules', async () => {
   const { revision: _revision, ...body } = parent;
   const old = await createPersona({ ...body, source: { ...body.source, rules: '0.9.0' } });
   await expect(prepareCastChapter([preparePersonaLife(old, 1_800_000_000_000)], 17)).rejects.toThrow(
-    /start a new week/i,
+    /earlier version/,
   );
 });
 

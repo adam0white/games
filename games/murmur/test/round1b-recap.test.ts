@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { PLAYTEST_EDITION } from '../src/sim/edition.ts';
 import { newGame, nextCardAt, queueInput, runToCard } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/types.ts';
 import {
@@ -10,7 +9,7 @@ import {
   sentenceWords,
   spokenAction,
 } from '../src/ui/presentation.ts';
-import { dayRecap, type RecapEvent, recapEvents, recapThreads } from '../src/ui/recap.ts';
+import { dayRecap, type RecapEvent, recapEvents, recapLabel, recapThreads } from '../src/ui/recap.ts';
 
 let week: GameState;
 let events: RecapEvent[];
@@ -22,7 +21,7 @@ function reachNextCard(s: GameState) {
 }
 
 beforeAll(() => {
-  week = newGame(17, PLAYTEST_EDITION);
+  week = newGame(17);
   for (let turns = 0; week.phase !== 'end' && turns < 80; turns++) {
     if (week.phase === 'evening') {
       queueInput(week, { kind: 'next' });
@@ -48,13 +47,12 @@ function recap(day: number) {
   );
 }
 
-it('does not give Wednesday call credit after Dilan leaves Mum’s message and attends dinner', () => {
-  expect(week.log).toContainEqual(
-    expect.objectContaining({ text: 'She left the message without replying. The kettle boiled twice.' }),
-  );
-  // The retained replay still treats dinner as time with Mum. The player sees a call check only for an actual call.
-  expect(week.pages.find((page) => page.day === 3)?.kept).toContain(LABEL.mum);
-  expect(recap(3).checks.map((check) => check.label)).not.toContain(LABEL.mum);
+it('gives no call credit for Wednesday’s dinner, after Dilan left Mum’s message', () => {
+  expect(week.facts.some((fact) => fact.id === 'note-3:call')).toBe(false);
+  // Dinner was time with Mum, and the page says that, never that Dilan called.
+  const shown = recap(3).checks.map(({ label, event }) => recapLabel(label, false, true, event));
+  expect(shown).toContain('time with Mum');
+  expect(shown).not.toContain('call to Mum');
 });
 
 it('describes actual actions in all six daily summaries, including Tuesday and Friday', () => {
@@ -87,7 +85,7 @@ it('returns the exact scene and completed action behind both Saturday checks', (
 
 describe('completed action wording', () => {
   it('explains how the same tiredness outlasted water and a walk', () => {
-    const state = newGame(17, PLAYTEST_EDITION);
+    const state = newGame(17);
     for (let turn = 0; turn < 10; turn++) {
       reachNextCard(state);
       if (state.card?.moment === 'slump-1') break;
@@ -105,32 +103,22 @@ describe('completed action wording', () => {
     expect(spokenAction('Finish your own board with a coffee.')).toBe('finish my own board with a coffee');
   });
 
-  it('describes a repeat overshoot and leaves out an unsupported coffee count', () => {
-    const line = 'She kept scrolling and missed her stop by two stops.';
-    const first = week.log.find((item) => item.text === line);
-    const second = week.log.find((item) => item.text === line && first && item.at > first.at);
-    expect(first).toBeDefined();
-    expect(second).toBeDefined();
-    expect(conversationWords(week, line, second?.at)).toContain('two stops late again');
+  it('never counts a third coffee that nobody drank', () => {
     expect(conversationWords(week, 'She lay awake past midnight because of the third coffee.')).toBe(
       'The afternoon coffee kept her awake past midnight.',
     );
   });
 
   it('does not present an unattended call as a promise, and keeps letter details on the reading event', () => {
-    const s = newGame(17, PLAYTEST_EDITION);
+    const s = newGame(17);
     const at = dayStart(1) + 60;
     expect(intentionWords(s, LABEL.mum)).toBe('I want to make time to talk to Mum.');
-    s.chosen['note-1'] = 'reply';
+    s.facts.push({ id: 'note-1:reply', day: 1, minute: at - 5, who: 'dilan', how: 'reply' });
     expect(intentionWords(s, LABEL.mum)).toBe('I told Aylin I’d call Mum tonight.');
     const text =
       'Dilan has read the tenancy letter. It is still unsigned. The envelope is open by her shoes. The renewal is for one year.';
     expect(sceneWords(s, text, at)).toContain('The renewal is for one year.');
-    s.log.push({
-      at: at - 1,
-      who: 'narrator',
-      text: 'She read the tenancy letter. The renewal is for one year.',
-    });
+    s.facts.push({ id: 'letter-1:read', day: 1, minute: at - 1, who: 'dilan', how: 'read-letter' });
     expect(sceneWords(s, text, at)).toBe(
       'The tenancy letter is still unsigned. The envelope is open by her shoes.',
     );

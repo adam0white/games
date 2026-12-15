@@ -3,7 +3,6 @@
 import './halil.css';
 import { type Card, clockOf, dayName, PARTS_OF_MONTH, PHRASE } from '../campaign/halil/cards.ts';
 import { eidText, eidVersion, lastLines } from '../campaign/halil/eid.ts';
-import { type Line, lines } from '../campaign/halil/lines.ts';
 import { lookBack } from '../campaign/halil/lookback.ts';
 import { evening, opening } from '../campaign/halil/pages.ts';
 import {
@@ -19,6 +18,7 @@ import { readyAlone, wouldHear, wouldYield } from '../campaign/halil/rules.ts';
 import { clear, load, store } from '../campaign/halil/save.ts';
 import { textOf } from '../campaign/halil/text.ts';
 import { accepts, apply, begin, type Input, partOf, replay, type Story } from '../campaign/halil/view.ts';
+import { esc, go, html, more, pencilHtml, reader, reading } from './halil-page.ts';
 import { mountScene, type SceneHandle } from './scene/scene.ts';
 import type { ActKind, Look, SceneSpec } from './scene/types.ts';
 import { bindPeople, foreignHtml } from './title.ts';
@@ -39,7 +39,6 @@ export interface HalilOptions {
   screen(name: string): void;
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const pref = (key: string) => {
   try {
     return localStorage.getItem(key);
@@ -61,18 +60,6 @@ const storage = (): Storage | null => {
   }
 };
 
-const name = (who: string) =>
-  who.replace(/^[^,]+/, (w) => (w === 'RIZA' ? 'Rıza' : w.charAt(0) + w.slice(1).toLocaleLowerCase('en')));
-function lineHtml(l: Line): string {
-  if (l.kind === 'speech')
-    return `<p class="hl-speech"><span class="hl-who">${esc(name(l.who))}</span> ${esc(l.text)}</p>`;
-  if (l.kind === 'pencil')
-    return `<p class="hl-pencil"><span class="sr-only">The other voice: </span>${esc(l.text)}</p>`;
-  if (l.kind === 'hers') return `<p class="hl-hers">“${esc(l.text)}”</p>`;
-  return `<p>${esc(l.text)}</p>`;
-}
-const html = (raw: Parameters<typeof lines>[0]) => lines(raw).map(lineHtml).join('');
-
 export function openHalil(app: HTMLElement, options: HalilOptions) {
   const keep = storage();
   const loaded = keep ? load(keep) : { kind: 'none' as const };
@@ -88,8 +75,6 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   let story: Story = loaded.kind === 'ok' ? loaded.story : begin();
   let kept = true;
   let shownAt = 0;
-  /** The end of this page's words has been on the screen. */
-  let reachedEnd = false;
   let pictureTimer = 0;
   let cancelHold: (() => void) | null = null;
   let hints = pref(HINTS) === '1';
@@ -114,12 +99,15 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   });
   const onMotion = () => scene.setReducedMotion(reduced.matches);
   reduced.addEventListener('change', onMotion);
-  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => fade());
+  const read = reader(page, () => {
+    // A second tap meant for "More" must not turn the page.
+    shownAt = performance.now();
+  });
 
   function leave() {
     clearTimeout(pictureTimer);
     cancelHold?.();
-    resized?.disconnect();
+    read.stop();
     reduced.removeEventListener('change', onMotion);
     scene.destroy();
     options.leave();
@@ -154,13 +142,6 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
 
   // ---------- the pages ----------
 
-  const go = (label: string, id = 'hl-go') =>
-    `<button class="primary" id="${id}" data-onward="${label}">${label}</button>`;
-  const reading = (inner: string) =>
-    `<div class="hl-read"><div class="hl-text" id="hl-text" role="region" aria-label="What happens" tabindex="0">${inner}</div></div>`;
-  /** Above a choice, for words that do not fit. A page with only one way on uses that button instead. */
-  const more = '<button class="hl-more" id="hl-more" hidden>More</button>';
-
   /** What your line would meet. Where he has already begun it says nothing that the cue does not, except the
    * first time, when it says what speaking would do. Nothing there may invite you to speak. */
   function noteFor(card: Card, ready: boolean): string {
@@ -183,10 +164,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const { head } = story;
     const ready = readyAlone(head, card);
     const cue = `<p class="hl-cue" data-cue="${ready ? 'ready' : 'waiting'}">${esc(ready ? t.ready : t.waiting)}${hints && ready ? ' <span class="hl-plain">He would do this without you.</span>' : ''}</p>`;
-    const words = reading(
-      html(t.scene(story)) +
-        `<p class="hl-pencil"><span class="sr-only">The other voice: </span>${esc(t.pencil(story))}</p>`,
-    );
+    const words = reading(html(t.scene(story)) + pencilHtml(t.pencil(story)));
     if (head.words === 0 && head.stage[card.thread] < 3)
       return `${words}<div class="hl-act">${cue}<p class="hl-own">You have said all you can today. See what he does.</p>${go('Go on', 'hl-quiet')}</div>`;
     if (head.stage[card.thread] === 3)
@@ -231,10 +209,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const over = Object.entries(story.did).find(([, o]) => o.ready && o.move !== 'quiet');
     const taken =
       over?.[0] === card.id ? '<p>He was about to. Now he is doing it because he was told.</p>' : '';
-    const remark =
-      story.firstAlone === card.id
-        ? '<p class="hl-pencil"><span class="sr-only">The other voice: </span>Nobody told him to do that.</p>'
-        : '';
+    const remark = story.firstAlone === card.id ? pencilHtml('Nobody told him to do that.') : '';
     const closer =
       d.outcome === 'alone' && t.look
         ? `<button class="hl-look" id="hl-look">Look closer: ${esc(t.look.name)}</button><p class="hl-looked" id="hl-looked" hidden>${esc(t.look.text)}</p>`
@@ -336,50 +311,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     return null;
   }
 
-  // ---------- reading: the way on waits until the last line has been on the screen ----------
-
-  function fade() {
-    const text = page.querySelector<HTMLElement>('#hl-text');
-    if (!text) return;
-    // Measured at the last line, not at the blank space under it.
-    const last = [...text.children].reverse().find((el) => !(el as HTMLElement).hidden);
-    const rest =
-      !!last &&
-      last.getBoundingClientRect().bottom > text.getBoundingClientRect().top + text.clientHeight + 2;
-    if (!rest && text.scrollTop > 0) reachedEnd = true;
-    text.classList.toggle('has-more', rest);
-    text.classList.toggle('has-above', text.scrollTop > 4);
-    const held = rest && !reachedEnd;
-    const aside = page.querySelector<HTMLElement>('#hl-more');
-    if (aside) {
-      if (!held && document.activeElement === aside) text.focus({ preventScroll: true });
-      aside.hidden = !held;
-    }
-    const onward = page.querySelector<HTMLElement>('[data-onward]');
-    if (onward) {
-      const label = held ? 'More' : (onward.dataset.onward ?? '');
-      if (onward.textContent !== label) onward.textContent = label;
-      onward.toggleAttribute('data-held', held);
-    }
-  }
-  /** The next screenful, starting at the first line that was not wholly visible. */
-  function readOn() {
-    const text = page.querySelector<HTMLElement>('#hl-text');
-    if (!text) return;
-    const top = text.getBoundingClientRect().top;
-    const cut = [...text.children].find(
-      (el) => el.getBoundingClientRect().bottom > top + text.clientHeight - 24,
-    );
-    const by = cut ? cut.getBoundingClientRect().top - top - 12 : 0;
-    text.scrollBy({ top: by > 24 ? by : Math.max(40, text.clientHeight - 32) });
-    fade();
-    // A second tap meant for "More" must not turn the page.
-    shownAt = performance.now();
-  }
-  const onward = (input: Input) => (e: Event) => {
-    if ((e.currentTarget as HTMLElement).hasAttribute('data-held')) readOn();
-    else take(input);
-  };
+  const onward = (input: Input) => read.onward(() => take(input));
 
   function bindSay(button: HTMLButtonElement) {
     const second = button.dataset.say === '1';
@@ -424,7 +356,6 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
 
   function draw(before: Story | null, input: Input | null) {
     shownAt = performance.now();
-    reachedEnd = false;
     const step = story.step;
     const part = partOf(step);
     const at = minute();
@@ -434,8 +365,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     root.dataset.step = step.kind;
     page.innerHTML = `${kept ? '' : '<p class="hl-warn" role="status">This browser is not keeping your place. If you close the page, the month starts again.</p>'}${stepHtml()}`;
     const text = page.querySelector<HTMLElement>('#hl-text');
-    text?.addEventListener('scroll', fade, { passive: true });
-    page.querySelector('#hl-more')?.addEventListener('click', readOn);
+    read.watch();
     page.querySelector('#hl-go')?.addEventListener('click', onward('go'));
     page.querySelector('#hl-quiet')?.addEventListener('click', onward('quiet'));
     page.querySelector('#hl-word')?.addEventListener('click', () => take('say'));
@@ -449,7 +379,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       line.tabIndex = -1;
       line.focus({ preventScroll: true });
       if (text) text.scrollTop = text.scrollHeight;
-      fade();
+      read.fade();
     });
     page.querySelector('#hl-again')?.addEventListener('click', () => {
       page.querySelector('#hl-sure')?.removeAttribute('hidden');
@@ -463,9 +393,6 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       story = begin();
       draw(null, null);
     });
-    if (text) resized?.observe(text);
-    fade();
-    void document.fonts?.ready.then(fade);
     if (before) text?.focus({ preventScroll: true });
     showPicture(before, input);
     options.screen(
