@@ -2,6 +2,7 @@
 import type { Rid } from './building-cast.ts';
 import type { MeetingMove, Memory, Stand, Task } from './building-types.ts';
 import { nameOf } from './building-words.ts';
+import { weigh } from './hf-vote.ts';
 import type { BuildingWorld } from './hf-world.ts';
 import { requestMemory } from './request-words.ts';
 
@@ -82,22 +83,45 @@ export function memoryWords(world: BuildingWorld, who: Rid, memory: Memory): str
 }
 
 const jobs = (n: number) => `${n} ${n === 1 ? 'job' : 'jobs'}`;
-/** The week in counts, as the player could have kept it. */
-export function weekCounts(memories: readonly Memory[], them: 'them' | 'me' = 'them'): string {
-  const n = (...kinds: Memory['kind'][]) => memories.filter((m) => kinds.includes(m.kind)).length;
-  const parts = [`${jobs(n('on-time'))} on time`];
-  const add = (count: number, one: string, many: string) => {
-    if (count) parts.push(`${count} ${count === 1 ? one : many}`);
-  };
-  add(n('late', 'wrong-door'), 'late or left at the wrong door', 'late or left at the wrong door');
-  add(n('missed'), 'missed', 'missed');
-  add(n('helped'), `request settled for ${them}`, `requests settled for ${them}`);
-  add(n('let-down'), `request settled against ${them}`, `requests settled against ${them}`);
-  add(n('unsettled'), 'request never settled', 'requests never settled');
-  add(n('sat'), 'visit', 'visits');
-  add(n('compared', 'false-story', 'comment', 'made-up'), 'story against you', 'stories against you');
-  add(n('gate', 'swap-seen', 'swap-found'), 'prank', 'pranks');
-  return `${parts.join(', ')}.`;
+type Group = { kinds: Memory['kind'][]; words: (n: number) => string };
+const plural = (one: string, many: string) => (n: number) => `${n} ${n === 1 ? one : many}`;
+const groups = (them: 'them' | 'me'): Group[] => [
+  { kinds: ['on-time'], words: (n) => `${jobs(n)} on time` },
+  { kinds: ['late', 'wrong-door'], words: (n) => `${jobs(n)} late or left at the wrong door` },
+  { kinds: ['missed'], words: (n) => `${jobs(n)} missed` },
+  { kinds: ['helped'], words: plural(`request settled for ${them}`, `requests settled for ${them}`) },
+  {
+    kinds: ['let-down'],
+    words: plural(`request settled against ${them}`, `requests settled against ${them}`),
+  },
+  { kinds: ['unsettled'], words: plural('request never settled', 'requests never settled') },
+  { kinds: ['sat'], words: plural('visit', 'visits') },
+  {
+    kinds: ['compared', 'false-story', 'comment', 'made-up'],
+    words: plural('story against you', 'stories against you'),
+  },
+  { kinds: ['gate', 'swap-seen', 'swap-found'], words: plural('prank', 'pranks') },
+];
+const within = (memories: readonly Memory[], { kinds }: Group) =>
+  memories.filter((m) => kinds.includes(m.kind));
+/** The whole week in counts, as the player could have kept it. */
+export function weekCounts(memories: readonly Memory[]): string {
+  return `${groups('them')
+    .map((group) => ({ group, n: within(memories, group).length }))
+    .filter(({ group, n }) => n || group.kinds[0] === 'on-time')
+    .map(({ group, n }) => group.words(n))
+    .join(', ')}.`;
+}
+/** The two counts that decided this vote: the complaint they named, and what weighed most besides it. */
+export function mainCounts(memories: readonly Memory[], why?: Memory, them: 'them' | 'me' = 'them'): string {
+  const weight = (group: Group) => Math.abs(weigh(within(memories, group)));
+  const named = (group: Group) => !!why && group.kinds.includes(why.kind);
+  const main = groups(them)
+    .filter((group) => weight(group) > 0)
+    .sort((a, b) => Number(named(b)) - Number(named(a)) || weight(b) - weight(a))
+    .slice(0, 2)
+    .map((group) => group.words(within(memories, group).length));
+  return main.length ? `${main.join(', ')}.` : 'No jobs on time.';
 }
 const onTime = (world: BuildingWorld, who: Rid, until = world.minute) =>
   (world.residents.find((r) => r.id === who)?.memories ?? []).filter(
@@ -162,7 +186,7 @@ export function moveWords(
 ): { you: string; answer: string } {
   const about = stand.why ? memoryWords(world, stand.who, stand.why) : '';
   const memories = world.residents.find((r) => r.id === stand.who)?.memories ?? [];
-  const week = `I count your week: ${weekCounts(memories, 'me')}`;
+  const week = `I count your week: ${mainCounts(memories, stand.why, 'me')}`;
   const verdict = move.worked ? ACCEPT[move.who] : REFUSE[move.who];
   if (move.kind === 'ask')
     return { you: `${nameOf(move.who)}, will you vote for me?`, answer: join(week, verdict) };

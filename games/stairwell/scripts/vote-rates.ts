@@ -1,5 +1,5 @@
 // How the Sunday vote answers the week. Scripted players over many seeds.
-// node scripts/vote-rates.ts [seeds] [edition] [first seed]   (ROWS=1 for each week, ROWS=say for the words)
+// node scripts/vote-rates.ts [seeds] [edition] [first seed]   (ROWS=1 for each week, ROWS=say for the words, ONLY=pattern for some players)
 // Players with the same Monday to Wednesday share those days, so a seed costs about five weeks of play.
 import { KAPICI, RIDS, type Rid } from '../src/sim/building-cast.ts';
 import type { Memory } from '../src/sim/building-types.ts';
@@ -202,14 +202,15 @@ if (process.argv[1]?.endsWith('vote-rates.ts')) {
   const seeds = Number(process.argv[2] ?? 6);
   const edition = (process.argv[3] ?? GAME_VERSION) as BuildingEdition;
   const first = Number(process.argv[4] ?? 1000);
-  const totals = Object.fromEntries(Object.keys(PLAYERS).map((name) => [name, tally()]));
+  const chosen = Object.entries(PLAYERS).filter(([name]) => new RegExp(process.env.ONLY ?? '.').test(name));
+  const totals = Object.fromEntries(chosen.map(([name]) => name).map((name) => [name, tally()]));
   console.log(`edition ${edition}, ${seeds} seeds from ${first}`);
   for (let i = 0; i < seeds; i++)
     for (const careful of [true, false]) {
       const seed = first + i * 17;
       const s = openBuilding(seed, edition);
       play(s, { careful, ask: 'never' }, 4, { asked: {}, flips: [] });
-      for (const [name, p] of Object.entries(PLAYERS))
+      for (const [name, p] of chosen)
         if (p.careful === careful) {
           const copy = copyOf(s);
           const answers: Answers = { asked: {}, flips: [] };

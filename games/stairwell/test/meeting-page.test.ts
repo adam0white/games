@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from 'vitest';
-import { RIDS } from '../src/sim/building-cast.ts';
+import { RIDS, type Rid } from '../src/sim/building-cast.ts';
 import type { Memory } from '../src/sim/building-types.ts';
 import { actBuilding, buildingTransaction, openBuilding } from '../src/sim/hf-game.ts';
 import { type GameState, type NewInput, nameOf, rOf } from '../src/sim/hf-view.ts';
@@ -16,7 +16,7 @@ beforeEach(async () => {
 });
 
 /** Sunday, with Hacer, Sevim and Derya for, and Burak and Tarık against. Derya is out. */
-function sunday(): GameState {
+function sunday(promised: Rid[] = ['hacer', 'sevim', 'derya']): GameState {
   const s = openBuilding(7, 'stairwell@23');
   const bread = (who: string) => s.tasks.find((t) => t.for === who && t.kind === 'bread')?.id as number;
   s.situations = [{ kind: 'favour', people: ['hacer', 'sevim'], opensAt: 2040, variant: 0, result: 0 }];
@@ -25,8 +25,7 @@ function sunday(): GameState {
   rOf(s, 'hacer').memories?.push({ at: s.minute, kind: 'helped', of: 2040 });
   rOf(s, 'burak').memories?.push(memory('burak', 'missed'));
   rOf(s, 'tarik').memories = [memory('tarik', 'missed')];
-  for (const who of ['hacer', 'sevim', 'derya'] as const)
-    Object.assign(rOf(s, who), { word: 'yes', answered: { at: s.minute } });
+  for (const who of promised) Object.assign(rOf(s, who), { word: 'yes', answered: { at: s.minute } });
   buildingTransaction(s, (w) => {
     openVote(w, ['hacer', 'sevim', 'burak', 'tarik']);
     w.phase = 'sunday';
@@ -109,4 +108,19 @@ test('every step can be skipped, and a reload after the vote goes straight to th
   vi.resetModules();
   const reloaded = await import('../src/ui/meeting.ts');
   expect(reloaded.meetingPlaying(s)).toBe(false);
+});
+
+test('the page says when one vote cannot win, and gives two counts for each person against', () => {
+  const close = show(sunday());
+  close.press('Skip to your turn');
+  expect(close.app.textContent).not.toContain('will not change the result');
+  document.body.innerHTML = '<div id="app"></div>';
+  // The same game, so the page is still at the player's turn.
+  const lost = show(sunday(['derya']));
+  expect(lost.app.querySelector('.meeting-count')?.textContent).toContain('2 for, 3 against');
+  expect(lost.app.textContent).toContain('This will not change the result today.');
+  expect(lost.app.querySelector('.meeting-choice [data-move]')).not.toBeNull();
+  expect(lost.app.querySelector('section[aria-label="Burak"] .soft')?.textContent).toBe(
+    '1 job missed, 4 jobs on time.',
+  );
 });

@@ -6,7 +6,7 @@ import { RESIDENTS } from '../sim/building-cast.ts';
 import type { Stand } from '../sim/building-types.ts';
 import { dayOf, type GameState, type NewInput, nameOf, rOf } from '../sim/hf-view.ts';
 import { type MeetingOption, meetingOptions } from '../sim/hf-vote.ts';
-import { memoryWords, moveWords, pronounOf, standWords, weekCounts, weekdayOf } from '../sim/vote-words.ts';
+import { mainCounts, memoryWords, moveWords, pronounOf, standWords, weekdayOf } from '../sim/vote-words.ts';
 import { floorY, meetingSpot } from './scene/layout.ts';
 import { drawBuilding } from './scene/scene.ts';
 import { meetingView } from './scene/view.ts';
@@ -218,14 +218,22 @@ export function meetingPage(s: GameState, host: MeetingHost): void {
     set(said, '');
     const options = meetingOptions(s);
     const against = stands.filter((stand) => stand.vote === 'no');
+    // One thing said can change one vote at most.
+    const yes = count(stands, 'yes');
+    const settled =
+      yes >= 4
+        ? 'You already have the 4 votes. What you say now is only for the person you say it to.'
+        : yes < 3
+          ? 'This will not change the result today. You need 4 votes, and what you say can change only one. You may still say it, for their sake.'
+          : '';
     choice.innerHTML = `<h2 tabindex="-1">${against.length ? 'Say one thing before they vote' : 'Nobody is against you'}</h2>${
-      against.length ? '' : '<p>You can let them vote.</p>'
+      against.length ? (settled ? `<p>${settled}</p>` : '') : '<p>You can let them vote.</p>'
     }${against
       .map((stand) => {
         const name = nameOf(stand.who);
         const memories = rOf(s, stand.who).memories ?? [];
         const mine = options.filter((option) => option.who === stand.who);
-        return `<section aria-label="${esc(name)}"><p><b>${esc(name)}</b> <span class="small">${esc(standWords(s, stand))}</span></p><p class="small soft">This week: ${esc(weekCounts(memories))}</p>${mine
+        return `<section aria-label="${esc(name)}"><p><b>${esc(name)}</b> <span class="small">${esc(standWords(s, stand))}</span></p><p class="small soft">${esc(mainCounts(memories, stand.why))}</p>${mine
           .map(
             (option) =>
               `<button data-move="${option.move}" data-who="${option.who}">${esc(optionLabel(option))}${option.friend ? `<span class="h">${esc(favourNote(s, option))}</span>` : ''}</button>`,
