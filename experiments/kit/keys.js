@@ -57,6 +57,24 @@ if (assist && typeof addEventListener === 'function') {
   addEventListener('blur', () => { for (const key of [...held.keys()]) stop(key); });
 }
 
+// Keys on a result card, one rule for every game. `main` gives the card's main button while the card is up, else null.
+//   const card = cardKeys(() => screen === 'end' ? $('next') : null);   card.shown() when the card opens
+// For `quiet` ms after it opens, Enter and Space do nothing: a press meant for the board used to skip the card (2026-12-15
+// playtest, Night Sand). After that Enter presses the main button when focus is on no control; Space is left to the game.
+export function cardKeys(main, { quiet = 700 } = {}) {
+  let at = -Infinity, eaten = false;
+  const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+  addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const b = main(); if (!b) return;
+    if (performance.now() - at < quiet || (e.repeat && eaten)) { eaten = true; stop(e); return; }
+    eaten = false;
+    if (e.key === 'Enter' && !e.repeat && !e.target.closest?.('button, a, input, select, textarea, summary')) { stop(e); b.click(); }
+  }, true);
+  addEventListener('keyup', e => { if (eaten && (e.key === 'Enter' || e.key === ' ')) { eaten = false; stop(e); } }, true);
+  return { shown() { at = performance.now(); } };
+}
+
 export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));
 
 // The board the player now sees: shown, and the top element at its centre (no menu or card over it).

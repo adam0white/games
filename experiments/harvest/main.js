@@ -14,7 +14,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's re
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { keyLine, cardKeys } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -184,7 +184,9 @@ const hooked = timeQ !== null || query.has('date');
 const hookNote = () => { const h = { ...(timeQ !== null ? { time: timeQ } : {}), ...(daily && query.has('date') ? { date: today } : {}), ...(!daily && seedQ !== null ? { seed: seedQ } : {}) }; return Object.keys(h).length ? { hooks: h } : {}; };
 
 let optionsFrom = 'menu', marketFrom = 'menu';
+const card = cardKeys(() => screen !== 'end' ? null : [$('next'), $('again')].find(b => b.offsetParent !== null) ?? null);
 const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], name => {
+  if (name === 'end' && screen !== 'end') card.shown();
   screen = name;
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   if (name === 'menu') menu();
