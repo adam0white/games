@@ -1594,7 +1594,7 @@ From Hillfall (`archive/experiments/hillfall/`), copied and recoloured, never im
 Colour rule: orange is yours, blue is the rival, gold is seeds, crimson is meat. Nothing else on the ground uses those four. In a room your own side is always orange.
 
 What was chosen:
-- `cinderhill:war:style` gained `garden` at the end of its list and it is the default. Players who picked Relief or Ink keep it. `cinderhill:war:plants` (`all`, `few`) is the lighter setting.
+- `cinderhill:war:style` gained `garden` at the end of its list and it is the default. Players who picked Painted or Ink keep it. `cinderhill:war:plants` (`lush`, `few`) is the lighter setting.
 - A fight shows a count of each side in it, an edge arrow when off screen (tap to go there) and a pulse on the small map. The Nest button flashes when a nest is bitten.
 - Play starts the **Skirmish** for anyone with no campaign result. It is The Crossing with options the sim already had (eight soldiers, 30 seeds, 20 meat, five minutes, no growth), plus one raid order for each hill at tick 20, sent through the normal order path. It writes nothing to the campaign. It has no mission row and is not in rooms. The easiest rival digs no rooms here (`build: false`); with rooms it out-grew a player who only fed the hill, about 215 ants to 91 at dusk.
 - Measured in Node, seeds 1 to 3: first bite at 23 to 24 seconds on the north ford. Against the easiest rival a player who draws two food trails wins narrowly (89 to about 85) and one who does nothing loses (61 to about 85). Three seeds only.
