@@ -4,6 +4,7 @@ import { words } from '../../kit/i18n.js';
 
 export const { t, lang, setLang, apply, langs } = words({
   en: {
+    keys: 'Keys: arrows tune the plate. On plates with a bow or a finger, Shift and arrows move it. P pauses.',
     title: 'Saltplate',
     titleA: 'Salt',
     titleB: 'plate',
@@ -97,6 +98,7 @@ export const { t, lang, setLang, apply, langs } = words({
     'name-18': 'Violin Ring',
   },
   tr: {
+    keys: 'Tuşlar: oklar plakayı akort eder. Yaylı ya da parmaklı plakalarda Shift ve oklar onu oynatır. P duraklatır.',
     title: 'Tuz Levha',
     titleA: 'Tuz',
     titleB: 'levha',

@@ -412,6 +412,9 @@ async function run(page, phone) {
   assert.equal(await page.textContent('#endTitle'), 'Someone walked off', 'the failed card says why');
   assert.ok(!(await page.isVisible('#next')) && (await page.getAttribute('#again', 'class')) === 'main', 'Try again is the main button, no Next');
   await page.screenshot({ path: join(SHOTS, `${phone}-5-failed.png`) });
+  await page.evaluate(() => document.activeElement?.blur()); await sleep(600);
+  await page.keyboard.press(' '); await sleep(200);
+  assert.equal((await state()).screen, 'end', 'Space, the repair key, does not leave a lost card');
   await page.click('#again');
   st = await state();
   assert.ok(st.playing && st.level === 19 && st.card > 0, 'one tap restarts the level');
