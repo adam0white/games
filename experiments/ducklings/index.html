@@ -76,6 +76,7 @@
   #heartState .icon { width: 19px; height: 19px; margin-right: 2px; }
   #album .icon { width: 18px; height: 18px; }
   #starTip:empty { display: none; }
+  #endLine { flex-wrap: wrap; } .stat small { margin-left: 3px; font-size: 13px; }
   #starTip { margin: .25em 0; font-weight: 700; flex-wrap: wrap; }
   .condition { background: #fffdf1; border: 1px solid #e3cf9c; border-radius: 9px; padding: 0 5px; }
   .condition .icon { width: 20px; height: 20px; }
@@ -408,6 +409,8 @@ function setPlayLabel() {
     : t('playChapter', { n: number(stage), chapter: chapterName(chapter) });
 }
 
+// Words beside a picture: testers could not read the two icon-only lines of the result card (2026-12-15).
+const caption = key => '<small>' + t(key) + '</small>';
 function graphic(label, content, classes = 'stat') {
   const el = document.createElement('span');
   el.className = classes;
@@ -571,7 +574,7 @@ function finish() {
       icon('goal') + number(need) + icon('cross'), 'stat goal'));
   }
   data.taught = true; store();
-  if (s.gone.length) endLine.append(graphic(countText('hiddenDucks', s.gone.length), icon('reeds') + number(s.gone.length)));
+  if (s.gone.length) endLine.append(graphic(countText('hiddenDucks', s.gone.length), icon('reeds') + number(s.gone.length) + caption('capReeds')));
   const tip = $('starTip');
   tip.replaceChildren();
   // A clock loss names the input that beats it: a finger held ahead keeps her swimming.
@@ -584,7 +587,7 @@ function finish() {
     tip.append(lead);
     for (const kind of needs) {
       const label = kind === 'nest' ? countText('starMissing', s.total) : t(kind === 'heart' ? 'starHits' : 'starScares');
-      const condition = kind === 'nest' ? icon(kind) + number(s.total) + '/' + number(s.total) : icon(kind) + icon('cross');
+      const condition = kind === 'nest' ? icon(kind) + number(s.total) + '/' + number(s.total) + caption('capHome') : icon(kind) + icon('cross') + caption(kind === 'heart' ? 'capHits' : 'capScares');
       tip.append(graphic(label, condition, 'stat condition'));
     }
   }
@@ -1191,7 +1194,8 @@ function drawGuide(now) {
     watchIntro(now); drawPadGain(now);
     return;
   }
-  if (s.stage > 24) { watchIntro(now); drawRoam(); }
+  if (s.stage > 24 || s.hazards.some(h => h.kind === 'weed')) watchIntro(now);
+  if (s.stage > 24) drawRoam();
   if (s.stage === 5) {
     drawRoadGuide(now);
     return;
@@ -1646,15 +1650,15 @@ function drawPadGain(now) {
   g.restore();
 }
 
-const INTRO_KINDS = ['log', 'pike', 'turtle', 'bike', 'heron', 'gust'], INTRO_MS = 4200;
+const INTRO_KINDS = ['weed', 'log', 'pike', 'turtle', 'bike', 'heron', 'gust'], INTRO_MS = 4200;
 let intro = null, introRun = [];
 const introSpot = h => h.kind === 'pike' ? [h.cx, h.cy, h.R + .05] : h.kind === 'heron' ? [h.px, h.py, .12]
-  : h.kind === 'turtle' ? [h.x, h.y, h.r + .03] : h.kind === 'gust' ? [.5, (h.y0 + h.y1) / 2, 0] : [.5, h.y, 0];
-// The first time each kind comes into view in the endless pond or a Marsh or Lake stage, ring it and play a small picture of what it does.
+  : h.kind === 'weed' ? [h.x, h.y, h.r] : h.kind === 'turtle' ? [h.x, h.y, h.r + .03] : h.kind === 'gust' ? [.5, (h.y0 + h.y1) / 2, 0] : [.5, h.y, 0];
+// The first time each kind comes into view in the endless pond or a stage, ring it and play a small picture of what it does.
 // Play goes on: nothing pauses or slows. Seen kinds are saved under the same key as everything else.
 function watchIntro(now) {
   if (intro && now - intro.t0 > INTRO_MS) intro = null;
-  showGuideLabel(intro ? 'introLabel' : null);
+  showGuideLabel(intro ? (intro.kind === 'weed' ? 'introWeed' : 'introLabel') : null);
   if (intro || (waitTouch && s.endless)) return;
   for (const h of s.hazards) {
     // In the endless pond each kind is shown once ever; on a lesson stage its own kind is shown on every try.
@@ -1702,6 +1706,12 @@ function introScene(q, kind, x, y, w, h, time, dir = 1) {
     if (warn) kind === 'log' ? art.alert(q, X(.1), Y(.62) + .07 * S, S, time, '#d94f3d') : art.bell(q, X(.1), Y(.62), S, time);
     else kind === 'log' ? art.log(q, X(ax), Y(.62), .06, .025, S, 3) : art.bike(q, X(ax), Y(.62), 1, S, time);
   }
+  if (kind === 'weed') {
+    // She swims through; the duckling behind her meets the weed and scatters.
+    art.leaves(q, X(.5), Y(.45), .3 * h, 'weed', 'rest', time);
+    art.mother(q, X(Math.min(.76, .12 + .34 * p)), Y(.45), Math.PI / 2, S * .8, time, 1, false, false);
+    duck = [Math.min(.33, -.1 + .34 * p), .45];
+  }
   if (kind === 'turtle') art.turtle(q, X(.5), Y(.62), .08, S, warn ? 'warn' : 'act', warn ? p : f, time);
   if (kind === 'pike') {
     q.strokeStyle = 'rgba(255,248,216,.6)'; q.lineWidth = 2 * dpr; q.setLineDash([5 * dpr, 6 * dpr]);
@@ -1727,7 +1737,7 @@ function introScene(q, kind, x, y, w, h, time, dir = 1) {
     art.mother(q, X(.42 + .3 * push), Y(.55), 0, S * .95, time, 1, false, false);
     duck = [.42 + .3 * push, .78];
   }
-  const away = kind === 'log' || kind === 'bike' ? -1 : 1; // clear of whatever passes
+  const away = kind === 'log' || kind === 'bike' || kind === 'weed' ? -1 : 1; // clear of whatever passes
   const dx = duck[0] + (scared ? away * .24 * jump : 0), dy = duck[1] + (scared ? .18 * jump : 0);
   art.duckling(q, X(dx), Y(dy), scared ? 1.2 : 0, S, time, 1, {});
   if (scared) art.alert(q, X(dx), Y(dy), S * .9, time, '#d94f3d');
