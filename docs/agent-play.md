@@ -32,7 +32,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Game | Path | Keys |
 |---|---|---|
 | Night Sand | `/small/night-sand/` | Arrows move the hand 4 cells (Shift: 1). Space takes hold or lets go. A carry made of arrow taps keeps its sand for 0.7 s after each tap; a hand left to rest pours. The bed's `aria-description` gives the hand's cell (of 120 by 160), what it holds and the goal's percent. A hand that holds sand rests on top of the pile: it does not push down into it. |
-| Follow Me | `/ducklings/` | Hold arrows to swim. Space or Q quacks. |
+| Follow Me | `/ducklings/` | Hold arrows to swim. Space or Q quacks and calls waiting ducklings inside the ring. |
 | Carbon Cabinet | `/small/night-rubbing/` | Arrows rub the paper, 24 units a press (Shift: 10; the first Up or Down after a sideways stroke: 12, the next row), while the paper or the page has focus; a held arrow repeats. Many passes over one spot tear it; the status line warns first. |
 | Face Shift | `/small/wild2-face-shift/` | Arrows stretch the part in the ring. C changes the part (or H, B, E, M, N). 1 and 2 pick the twin. |
 | Harvest Morning | `/harvest/` | Hold arrows or WASD to walk. Space or E sharpens. 1 to 4 hire. |

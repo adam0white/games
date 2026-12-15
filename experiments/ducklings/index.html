@@ -253,7 +253,7 @@
 </div></div>
 
 <script type="module">
-import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE } from './sim.js?v=7';
+import { create, step, stars, timeLeft, pathAt, view, DT, SPEED, R_MOM, hits, LAST_STAGE, ENDLESS_AFTER, ENDLESS_TIME, TRAITS, QUACK_COOL, HEARTS, duskRate, NAMES, NEST_R, SETTLE, QUACK_CALL, callable } from './sim.js?v=8';
 import { starFeedback, warningOnScreen, nestMarkerShows, padCueShows, leafLeft, leafQuackCue, LEAF_QUACK, driftMarks } from './feedback.js?v=5';
 import { CHAPTERS, LEVELS, chapterOf, starsToOpen, starsBefore } from './levels.js?v=7';
 import * as art from './art.js?v=6';
@@ -839,6 +839,7 @@ function tick() {
       if (e.kind === 'bike' || e.kind === 'car') sfx.bell(); else if (e.kind === 'cat' || e.kind === 'bridge') sfx.bubbles(); else if (e.kind === 'turtle') sfx.bubbles(); else if (e.kind === 'heron') sfx.heron(); else if (e.kind === 'gust') sfx.gust();
     }
     if (e.type === 'quack') { sfx.quack(); quackShow = 0.5; trailT = Math.max(trailT, 1.4); ripples.push({ x: s.mom.x, y: s.mom.y, t0: performance.now(), s: 2 }); rollCall(180); }
+    if (e.type === 'uncall') runners.push({ id: e.id, x0: e.x, y0: e.y, x1: e.tx, y1: e.ty, t0: performance.now(), dur: 800 });
     if (e.type === 'home') { sfx.home(); homeGlow = 1; }
     if (e.type === 'arrive') { sfx.arrive(e.k); nestDucks.push({ id: e.id, x: e.x, y: e.y, t0: performance.now(), k: e.k, trait: (s.arrived.find(f => f.id === e.id) || {}).trait }); disp.delete(e.id); burst(s.nest.x, s.nest.y, 'spark', 6); }
     if (e.type === 'check') { sfx.check(); padGain = { ...e, t0: performance.now() }; burst(s.mom.x, s.mom.y, 'spark', 12); }
@@ -1093,6 +1094,20 @@ function drawRoam() {
   }
 }
 function lerpMom(alpha) { return { x: prevMom.x + (s.mom.x - prevMom.x) * alpha, y: prevMom.y + (s.mom.y - prevMom.y) * alpha }; }
+
+// The quack's reach: a dashed ring around her while a waiting duckling is close and the quack is ready, whole and
+// bright once one is inside. A quack that calls somebody sends the ring out from her.
+function drawCall() {
+  const m = s.mom, x = sx(m.x), y = sy(m.y), r = QUACK_CALL * u;
+  g.save(); g.lineWidth = Math.max(2 * dpr, .007 * u);
+  if (quackShow > 0 && s.lost.some(l => l.call)) { g.strokeStyle = 'rgba(255,236,140,.95)'; g.beginPath(); g.arc(x, y, r * (1 - quackShow / .5), 0, 7); g.stroke(); }
+  else if (s.quackCool <= 0 && !s.home && !waitTouch && s.lost.some(l => l.flee <= 0 && Math.hypot(l.x - m.x, l.y - m.y) < QUACK_CALL * 2)) {
+    const inside = callable(s).length > 0;
+    g.strokeStyle = inside ? 'rgba(255,236,140,.95)' : 'rgba(255,248,214,.45)'; if (!inside) g.setLineDash([7 * dpr, 8 * dpr]);
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+  }
+  g.restore();
+}
 
 function drawLost(now) {
   const t = now / 1000;
@@ -1496,7 +1511,7 @@ function oneFrame(now) {
       caption.style.top = `${Math.max(top, Math.min(below ? H / dpr - 37 : bottom, pos))}px`;
     }
     const q = $('quack'), ready = 1 - s.quackCool / QUACK_COOL, cool = Math.ceil(s.quackCool);
-    q.style.opacity = s.line.length ? '' : '.5'; // with nobody behind her a quack does nothing
+    q.style.opacity = s.line.length || callable(s).length ? '' : '.5'; // with nobody behind her or in the ring a quack does nothing
     q.style.setProperty('--ready', ready.toFixed(3)); q.classList.toggle('wait', cool > 0);
     const quackKey = lang() + cool;
     if (q.dataset.cue !== quackKey) {
@@ -1513,7 +1528,7 @@ function oneFrame(now) {
   g.setTransform(1, 0, 0, 1, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
   drawPond(now); drawHazards(now); drawNest(now);
   if (screen === 'play') drawIntro(now); // under the birds, so the picture never hides one
-  drawLost(now); drawLine(now, alpha); drawMother(now, alpha); drawParts(paused ? 0 : dt);
+  drawCall(); drawLost(now); drawLine(now, alpha); drawMother(now, alpha); drawParts(paused ? 0 : dt);
   g.setTransform(1, 0, 0, 1, 0, 0);
   if (s.endless && playTop) drawBand();
   if (set.get('look') === 'evening') drawEvening();
