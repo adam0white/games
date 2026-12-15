@@ -102,7 +102,7 @@ export function tellLabel(tell: Pick<Tellable, 'words'>, sure: boolean): string 
 }
 
 export const TELL_EXPLAINED =
-  '“As I heard it” passes the news on as something you only heard. “For certain” says you know it is true. “Make something up” tells a story you invented. News they like can bring a small thank-you. What you say about a neighbour can reach that neighbour. A story that is found out costs you the vote of whoever found it out.';
+  '“As I heard it” says you only heard it. “For certain” says it is true. News about a neighbour can reach that neighbour. If somebody finds out that a story was false, you lose their vote.';
 export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
