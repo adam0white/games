@@ -3096,6 +3096,7 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+.w-reading-state progress,
 .w-passing progress {
   width: 100%;
   accent-color: var(--w-accent);
@@ -3202,9 +3203,6 @@
 .w-reading ul {
   display: grid;
   gap: 8px;
-}
-.w-reading-state progress {
-  width: 100%;
 }
 .w-reading-state p {
   margin: 0;

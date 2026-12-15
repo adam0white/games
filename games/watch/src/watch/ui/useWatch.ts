@@ -35,6 +35,9 @@ export interface WatchActions {
   load(id: string): Promise<boolean>;
 }
 
+/** Phases where the clock runs and the speed control shows. */
+export const RUNNING = new Set<Frame['phase']>(['dusk', 'night', 'spring', 'summer', 'autumn']);
+
 export interface Watch {
   frame: Frame | null;
   /** Changes only when a replacement run is accepted, never for an ordinary frame or failed load. */
@@ -56,6 +59,9 @@ export interface Watch {
   passing?: Passing | null;
   /** A saved page as it was last seen, to read while it is rebuilt. Nothing on it can be acted on. */
   reading?: Frame | null;
+  /** The page being read is open and its clock is held: it goes on when the player says so (`playOn`). */
+  readingReady?: boolean;
+  playOn?: () => void;
   /** What came of the last page read that way, if it was not simply opened. */
   readingNote?: 'corrected' | 'refused' | null;
   /** The note has been read. */
@@ -97,12 +103,15 @@ export function useWatch(): Watch {
   const [passing, setPassing] = useState<Passing | null>(null);
   const [page, setPage] = useState<Frame | null>(null);
   const pageShown = useRef(false);
+  const [readingReady, setReadingReady] = useState(false);
   const [readingNote, setReadingNote] = useState<Watch['readingNote']>(null);
   const clearReadingNote = useCallback(() => setReadingNote(null), []);
   const showPage = useCallback((next: Frame | null) => {
     pageShown.current = next !== null;
     setPage(next);
+    setReadingReady(false);
   }, []);
+  const playOn = useCallback(() => showPage(null), [showPage]);
   const loads = useRef(new Map<string, { prev: number; done: (ok: boolean) => void }>());
   const exports = useRef(new Map<number, (d: PlaytestExport) => void>());
   const exportSeq = useRef(0);
@@ -205,7 +214,9 @@ export function useWatch(): Watch {
           }
           latest.current = { speed: msg.speed, frame: msg.frame };
           setFrame(msg.frame);
-          showPage(null);
+          // A clock must not start while nobody looks: the wait may have been long.
+          if (pageShown.current && RUNNING.has(msg.frame.phase)) setReadingReady(true);
+          else showPage(null);
           if (msg.frame.phase !== 'dawn') setPassing(null);
           setSpeedState(msg.speed);
           return;
@@ -360,6 +371,8 @@ export function useWatch(): Watch {
     opening,
     passing,
     reading: page,
+    readingReady,
+    playOn,
     readingNote,
     clearReadingNote,
     actions,

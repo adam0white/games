@@ -45,7 +45,7 @@ import type { AdapterOptions } from './scene/adapter.ts';
 import type { SceneHandle } from './scene/scene.ts';
 import type { SceneHit } from './scene/types.ts';
 import { WatchScene } from './scene/WatchScene.tsx';
-import { useWatch, type Watch, type WatchActions } from './useWatch.ts';
+import { RUNNING, useWatch, type Watch, type WatchActions } from './useWatch.ts';
 import {
   awayWords,
   controlledWatchesLeft,
@@ -66,8 +66,6 @@ function speedIds(season: boolean): Speed[] {
 
 const SEASON_PHASES = new Set<Frame['phase']>(['spring', 'summer', 'autumn']);
 const SCENE_PHASES = new Set<Frame['phase']>(['goal', 'dusk', 'night', 'dawn']);
-/** Phases where the clock runs and the speed control shows. */
-const RUNNING = new Set<Frame['phase']>(['dusk', 'night', 'spring', 'summer', 'autumn']);
 
 /** The top bar's line: the date, and the hour on winter nights. */
 export function headerLine(f: Frame): string {
@@ -123,6 +121,8 @@ export function App() {
     opening,
     passing,
     reading = null,
+    readingReady = false,
+    playOn,
     readingNote = null,
     clearReadingNote,
     actions,
@@ -208,8 +208,8 @@ export function App() {
   }, [selected]);
 
   useEffect(() => {
-    actions.hold(menu || info || title || feedback || detail !== null);
-  }, [menu, info, title, feedback, detail, actions]);
+    actions.hold(menu || info || title || feedback || detail !== null || reading !== null);
+  }, [menu, info, title, feedback, detail, reading, actions]);
 
   const phase = frame?.phase;
   const previousPhase = useRef(phase);
@@ -359,7 +359,18 @@ export function App() {
   }
 
   if (reading && !fileSession)
-    return <ReadingPage frame={reading} progress={opening?.progress ?? 0} picture={picture} />;
+    return (
+      <ReadingPage
+        frame={reading}
+        progress={opening?.progress ?? 0}
+        picture={picture}
+        ready={readingReady}
+        onPlay={() => {
+          setTitle(false);
+          playOn?.();
+        }}
+      />
+    );
 
   const selectedWatcher = frame.watchers.find((w) => w.id === selected);
   const isCurrentPick = (pick: PressPick | null): pick is PressPick =>
@@ -2161,9 +2172,14 @@ export function ReadingPage({
   frame: kept,
   progress,
   picture,
+  ready = false,
+  onPlay,
 }: {
   frame: Frame;
   progress: number;
+  /** The page is open and waits for the player, because its clock runs. */
+  ready?: boolean;
+  onPlay?: () => void;
   picture: Pick<ReturnType<typeof usePictureSettings>, 'look'>;
 }) {
   // Saving the visit for another game belongs to the page in play.
@@ -2200,7 +2216,7 @@ export function ReadingPage({
           <fieldset disabled className="w-reading lk-sheet-body">
             <legend className="sr-only">To read while the page opens</legend>
             <PageCommitContext value={aside}>
-              {phase === 'dawn' ? <DawnPanel frame={frame} actions={NO_ACTIONS} /> : null}
+              {phase === 'dawn' ? <DawnPanel frame={frame} actions={NO_ACTIONS} reading /> : null}
               {phase === 'thaw' ? <ThawPage frame={frame} actions={NO_ACTIONS} /> : null}
               {phase === 'fair' ? <FairPage frame={frame} actions={NO_ACTIONS} /> : null}
               {phase === 'closed' ? <ClosedPage frame={frame} actions={NO_ACTIONS} reading /> : null}
@@ -2210,9 +2226,17 @@ export function ReadingPage({
             </PageCommitContext>
           </fieldset>
           <footer className="lk-commit w-page-commit w-reading-state">
-            <progress max={1} value={progress} aria-label="Opening the page" />
-            <p>You can read this page now. You can play on when it is ready: {percent}%.</p>
-            <small>Every night you played is lived again to check the page.</small>
+            {ready ? (
+              <button type="button" className="w-primary" onClick={onPlay}>
+                Play on
+              </button>
+            ) : (
+              <>
+                <progress max={1} value={progress} aria-label="Opening the page" />
+                <p>You can read this page now. You can play on when it is ready: {percent}%.</p>
+                <small>Every night you played is lived again to check the page.</small>
+              </>
+            )}
           </footer>
         </section>
       </main>
@@ -2239,14 +2263,39 @@ function WallPage({ frame }: { frame: Frame }) {
   );
 }
 
+function AccountLines({ dawn, frame }: { dawn: NonNullable<Frame['dawn']>; frame: Frame }) {
+  return (
+    <>
+      <ul className="w-dawnlines">
+        {dawn.lines.map((l) => (
+          <li key={l.section}>{watchWords(l.text)}</li>
+        ))}
+      </ul>
+      {dawn.voices.length > 0 ? (
+        <ul className="w-voices">
+          {dawn.voices.map((v) => (
+            <li key={`${v.who}-${v.text}`}>
+              <blockquote>{v.text}</blockquote>
+              <span className="w-voice-who">{nameIn(frame, v.who)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
 export function DawnPanel({
   frame,
   actions,
   inputPending = false,
+  reading = false,
 }: {
   frame: Frame;
   actions: WatchActions;
   inputPending?: boolean;
+  /** The page is only read: the night's account is laid out in full, and nothing is asked. */
+  reading?: boolean;
 }) {
   const [account, setAccount] = useState(false);
   const [visitSave, setVisitSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
@@ -2305,11 +2354,20 @@ export function DawnPanel({
           {v.text} <cite>{nameIn(frame, v.who)}</cite>
         </blockquote>
       ))}
-      <button type="button" className="w-secondary" onClick={() => setAccount(true)}>
-        The night's account — what happened on the wall
-      </button>
-      <Talks frame={frame} actions={actions} />
-      {visitOpen ? (
+      {reading ? (
+        <>
+          <h3>The night's account</h3>
+          <AccountLines dawn={d} frame={frame} />
+        </>
+      ) : (
+        <>
+          <button type="button" className="w-secondary" onClick={() => setAccount(true)}>
+            The night's account — what happened on the wall
+          </button>
+          <Talks frame={frame} actions={actions} />
+        </>
+      )}
+      {reading ? null : visitOpen ? (
         <section aria-label="Kian and Ada’s visit" className="w-open-choice">
           <p>
             Kian and his little sister Ada agreed to spend one day at the refuge, a safe place down the
@@ -2397,21 +2455,7 @@ export function DawnPanel({
               </button>
             </header>
             <div className="w-sheet-body">
-              <ul className="w-dawnlines">
-                {d.lines.map((l) => (
-                  <li key={l.section}>{watchWords(l.text)}</li>
-                ))}
-              </ul>
-              {d.voices.length > 0 ? (
-                <ul className="w-voices">
-                  {d.voices.map((v) => (
-                    <li key={`${v.who}-${v.text}`}>
-                      <blockquote>{v.text}</blockquote>
-                      <span className="w-voice-who">{nameIn(frame, v.who)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              <AccountLines dawn={d} frame={frame} />
               <Granary have={d.grainAfter} lost={d.grainBefore - d.grainAfter} need={frame.need} />
               {d.ropeSnapped ? (
                 <p className="w-note">

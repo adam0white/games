@@ -30,7 +30,10 @@ import type { WatchActions } from './useWatch.ts';
 vi.mock('../../shared/lab.tsx', () => ({
   gameLabs: { watch: { telemetryOn: true, screen: vi.fn(), milestone: vi.fn() } },
 }));
-vi.mock('./useWatch.ts', () => ({ useWatch: vi.fn() }));
+vi.mock('./useWatch.ts', () => ({
+  useWatch: vi.fn(),
+  RUNNING: new Set(['dusk', 'night', 'spring', 'summer', 'autumn']),
+}));
 // Exercise App's map-hit route without a canvas, geometry or animation loop.
 vi.mock('./MapCanvas.tsx', () => ({
   MapCanvas: ({ frame, onHit }: Parameters<typeof import('./MapCanvas.tsx').MapCanvas>[0]) =>
@@ -1700,6 +1703,25 @@ it('shows a saved page to read while it opens, with every control off, and says 
     expect(page.textContent).toContain(frame.phase === 'thaw' ? 'Kian limps.' : 'Tamar of the Wall');
     await act(async () => root.unmount());
   }
+  const onPlay = vi.fn();
+  const open = document.createElement('div');
+  const root = createRoot(open);
+  await act(async () =>
+    root.render(
+      createElement(ReadingPage, {
+        frame: kept,
+        progress: 0,
+        picture: { look: 'off' },
+        ready: true,
+        onPlay,
+      }),
+    ),
+  );
+  const play = open.querySelector<HTMLButtonElement>('button.w-primary');
+  expect(play?.textContent).toBe('Play on');
+  await act(async () => play?.click());
+  expect(onPlay).toHaveBeenCalledOnce();
+  await act(async () => root.unmount());
   // While time passes the header names what passes, not the page it left.
   const passing = { when: '', progress: 0, lines: [], at: 0, frame: { ...kept, phase: 'dawn' as const } };
   expect(passingHeader({ ...passing, kind: 'winter' })).toBe('The rest of the winter');
