@@ -54,7 +54,7 @@ test('Skip stops on the opening and either choice costs time and changes both re
   expect(activeContestedSituation(world)).toBeUndefined();
   expect(untilSomethingHappens(world)).toBe(1);
   expect(world.said.at(-1)?.text).toContain('Two residents left requests');
-  const opening = buildingEngine(world).checkpoint();
+  const opening = buildingEngine(world).state();
   for (const choice of [0, 1] as const) {
     const fork = restoreBuilding(opening);
     const [pleased, sore] = choice === 0 ? first.people : [first.people[1], first.people[0]];

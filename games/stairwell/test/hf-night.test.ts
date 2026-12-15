@@ -20,9 +20,7 @@ test('a page turn completes real chronological night activities and resumes the 
     'derya-night-work',
   );
   const checkpoint = buildingEngine(world).checkpoint();
-  expect(buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(checkpoint)))).checkpoint()).toEqual(
-    checkpoint,
-  );
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(checkpoint);
   expect(buildingEngine(replayBuilding(checkpoint)).checkpoint()).toEqual(checkpoint);
   expect(night.world.minute).toBe(1260);
 }, 120000);

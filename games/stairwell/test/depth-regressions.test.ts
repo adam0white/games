@@ -7,6 +7,7 @@ import {
   buildingTransaction,
   completeBuildingTask,
   openBuilding,
+  restoreBuilding,
 } from '../src/sim/hf-game.ts';
 import { askNewsBuilding, deliverBuildingClaim } from '../src/sim/hf-player-speech.ts';
 import { beliefProbability } from '../src/sim/hf-readings.ts';
@@ -67,4 +68,15 @@ test('each crossword discovery starts after that paper is delivered', () => {
   expect(beliefProbability(buildingEngine(world), 'hacer', 'sevim:nosy')).toBe(before);
   completeBuildingTask(world, hacer, true);
   expect(world.protocol.paperMixups).toEqual([{ at: world.minute + 60, reader: 'hacer', other: 'sevim' }]);
+  // The discovery comes at its time, in this building and in one opened from a save.
+  const restored = restoreBuilding(buildingEngine(world).state());
+  for (const each of [world, restored]) {
+    const belief = () => beliefProbability(buildingEngine(each), 'hacer', 'sevim:nosy');
+    const untouched = belief();
+    for (let i = 0; i < 59; i++) advanceBuildingMinute(each);
+    expect(belief()).toBe(untouched);
+    advanceBuildingMinute(each);
+    expect(belief()).toBeGreaterThan(untouched);
+  }
+  expect(buildingEngine(restored).checkpoint()).toEqual(buildingEngine(world).checkpoint());
 });

@@ -359,7 +359,7 @@ test('an authored ending boundary publishes eligible idle people once and recove
   expect(f.requests.filter((request) => request.action === 'put')).toHaveLength(2);
   const notebook = nativeNotebook(world, f.controller.castReceipts(world));
   const restored = {
-    world: restoreBuilding(JSON.parse(JSON.stringify(notebook.engine))),
+    world: restoreBuilding(buildingEngine(world).state()),
     castReceipts: notebook.castReceipts,
   };
   const controller = createNativeContinuity(f.deps);
@@ -369,7 +369,7 @@ test('an authored ending boundary publishes eligible idle people once and recove
   const olderReceipts = structuredClone(notebook.castReceipts) as ReturnType<typeof controller.castReceipts>;
   delete olderReceipts.authority;
   delete olderReceipts.denials;
-  const older = restoreBuilding(JSON.parse(JSON.stringify(notebook.engine)));
+  const older = restoreBuilding(buildingEngine(world).state());
   const olderController = createNativeContinuity(f.deps);
   olderController.restoreCastReceipts(older, olderReceipts);
   await expect(olderController.validateContinuity(older)).rejects.toThrow(
@@ -388,7 +388,7 @@ test('an authored ending boundary publishes eligible idle people once and recove
   f.replace(wrongProof);
   const receipts = structuredClone(notebook.castReceipts) as ReturnType<typeof controller.castReceipts>;
   receipts.owned[wrongProof.castId] = wrongProof;
-  const bad = restoreBuilding(JSON.parse(JSON.stringify(notebook.engine)));
+  const bad = restoreBuilding(buildingEngine(world).state());
   controller.restoreCastReceipts(bad, receipts);
   await expect(controller.validateContinuity(bad)).rejects.toThrow(/source digest/);
 });

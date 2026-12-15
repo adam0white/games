@@ -1,48 +1,15 @@
-import {
-  type DeepReadonly,
-  exportRun,
-  type RunJournalChunk,
-  type RunJournalHead,
-  type RunJournalOpening,
-  restoreRunJournal,
-} from '@adam0white/human-framework';
-import { assertPlainBuildingData } from '../sim/building-decode.ts';
+import { restoreRunCopy } from '@adam0white/human-framework';
+import { canonicalPersona } from '@adam0white/lab-client';
+import { assertPlainBuildingData, decodeBuildingWorld } from '../sim/building-decode.ts';
 import type { Input } from '../sim/building-types.ts';
 import { buildingEngine } from '../sim/hf-game.ts';
-import { type ReplayProgress, replayBuilding, resumeBuilding } from '../sim/hf-replay.ts';
-import type { BuildingCheckpoint } from '../sim/hf-run.ts';
+import { type ReplayProgress, replayBuilding } from '../sim/hf-replay.ts';
+import type { BuildingCheckpoint, BuildingState } from '../sim/hf-run.ts';
 import { BUILDING_EDITIONS, type BuildingEdition, type BuildingWorld } from '../sim/hf-world.ts';
 import { validateNativeReceiptMetadata } from '../sim/native-cast-life.ts';
 
-export type NativeJournalSnapshot = {
-  token: number;
-  world: BuildingWorld;
-  receipts?: unknown;
-  archive: BuildingCheckpoint<BuildingWorld>['archive'];
-  journal: {
-    opening?: DeepReadonly<RunJournalOpening>;
-    chunk: DeepReadonly<RunJournalChunk> | null;
-    head: RunJournalHead;
-  };
-};
-
-export function notebookFromJournal(
-  world: BuildingWorld,
-  receipts: unknown,
-  journal: {
-    opening: DeepReadonly<RunJournalOpening>;
-    chunks: DeepReadonly<RunJournalChunk>[];
-    head: RunJournalHead;
-  },
-): NativeNotebook {
-  const restored = restoreRunJournal(journal);
-  if (!restored.ok)
-    throw new Error('The saved journal cannot be restored. Start fresh. Keep the original notebook.');
-  return readNativeNotebook(notebookEnvelope(world, receipts, exportRun(restored.value.run)));
-}
-
 export type NativeNotebook = {
-  format: 'stairwell-notebook/4';
+  format: 'stairwell-notebook/5';
   game: BuildingEdition;
   seed: number;
   minute: number;
@@ -51,49 +18,32 @@ export type NativeNotebook = {
   castReceipts?: unknown;
 };
 export type NativeFileNotebook = {
-  format: 'stairwell-file/4';
+  format: 'stairwell-file/5';
   notebook: NativeNotebook;
   provenance: unknown;
 };
 
-export function notebookEnvelope(
-  world: BuildingWorld,
-  receipts: unknown,
-  archive: NativeJournalSnapshot['archive'],
-): NativeNotebook {
-  return {
-    format: 'stairwell-notebook/4',
-    game: world.version as BuildingEdition,
-    seed: world.seed,
-    minute: world.minute,
-    inputs: structuredClone(world.inputs),
-    engine: { format: 'stairwell-engine/1', world, archive },
-    ...(receipts === undefined ? {} : { castReceipts: receipts }),
-  };
-}
-
 const object = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
-const same = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b))
-    return a.length === b.length && a.every((value, i) => same(value, b[i]));
-  if (!object(a) || !object(b)) return false;
-  const keys = Object.keys(a).sort(),
-    other = Object.keys(b).sort();
-  return keys.length === other.length && keys.every((key, i) => key === other[i] && same(a[key], b[key]));
-};
 const invalid = (): never => {
   throw new Error('This notebook cannot be opened by this game version. Start fresh. Keep the file.');
 };
 
-/** Complete detached checkpoint; receipts are provenance, never ownership. */
+/** The game as its inputs and result; receipts are provenance, never ownership. */
 export function nativeNotebook(world: BuildingWorld, castReceipts?: unknown): NativeNotebook {
   const engine = buildingEngine(world).checkpoint();
-  return structuredClone(notebookEnvelope(engine.world, castReceipts, engine.archive));
+  return structuredClone({
+    format: 'stairwell-notebook/5',
+    game: world.version as BuildingEdition,
+    seed: world.seed,
+    minute: world.minute,
+    inputs: world.inputs,
+    engine,
+    ...(castReceipts === undefined ? {} : { castReceipts }),
+  });
 }
 
-/** Validate envelope and binding. The host decoder validates the full world on restore. */
+/** Validate envelope and binding. The replay validates the rest. */
 export function readNativeNotebook(input: unknown): NativeNotebook {
   try {
     assertPlainBuildingData(input);
@@ -108,7 +58,7 @@ export function readNativeNotebook(input: unknown): NativeNotebook {
   )
     return invalid();
   if (
-    input.format !== 'stairwell-notebook/4' ||
+    input.format !== 'stairwell-notebook/5' ||
     !BUILDING_EDITIONS.some((edition) => edition === input.game) ||
     typeof input.seed !== 'number' ||
     !Number.isFinite(input.seed) ||
@@ -116,56 +66,86 @@ export function readNativeNotebook(input: unknown): NativeNotebook {
     (input.minute as number) < 0 ||
     !Array.isArray(input.inputs) ||
     !object(input.engine) ||
-    Object.keys(input.engine).sort().join(',') !== 'archive,format,world' ||
-    input.engine.format !== 'stairwell-engine/1' ||
+    Object.keys(input.engine).sort().join(',') !== 'arrivals,engine,format,run,world' ||
+    input.engine.format !== 'stairwell-engine/2' ||
+    !Array.isArray(input.engine.arrivals) ||
     !object(input.engine.world)
   )
     return invalid();
   const world = input.engine.world;
-  const archive = input.engine.archive;
-  if (
-    !object(archive) ||
-    !object(archive.engine) ||
-    archive.engine.package !== '@adam0white/human-framework@4.17.0' ||
-    archive.engine.build !== '31b2e76cda7c85a9429256be6b75d76bfcb346bf0eb9e3d047884bc0f6755894' ||
-    archive.engine.schema !== '5ccc2e20c0cb082825cb64fd91c7cff7c57c2907e6c93713780f9d0508d27001'
-  )
-    throw new Error('This save needs an older game version. Keep the original notebook and start fresh.');
   if (
     world.version !== input.game ||
     world.seed !== input.seed ||
     world.minute !== input.minute ||
     !Array.isArray(world.inputs) ||
-    !same(input.inputs, world.inputs)
+    canonicalPersona(input.inputs) !== canonicalPersona(world.inputs)
   )
     return invalid();
   validateNativeReceiptMetadata(input.castReceipts);
   return structuredClone(input) as NativeNotebook;
 }
 
-type RestoredNotebook = { world: BuildingWorld; castReceipts?: unknown };
-export function restoreNativeNotebook(input: unknown): RestoredNotebook {
-  return restoreWith(replayBuilding, input);
-}
-
-/** The same acceptance for this browser's own save, with one replay. */
-export function resumeNativeNotebook(input: unknown, onProgress?: ReplayProgress): RestoredNotebook {
-  return restoreWith((checkpoint) => resumeBuilding(checkpoint, onProgress), input);
-}
-
-function restoreWith(replay: (checkpoint: unknown) => BuildingWorld, input: unknown): RestoredNotebook {
+/** Check a file or a recovery record by playing it again. */
+export function restoreNativeNotebook(
+  input: unknown,
+  onProgress?: ReplayProgress,
+): { world: BuildingWorld; castReceipts?: unknown } {
   const notebook = readNativeNotebook(input);
-  const world = replay(notebook.engine);
+  const world = replayBuilding(notebook.engine, onProgress);
   return {
     world,
     ...(Object.hasOwn(notebook, 'castReceipts') ? { castReceipts: notebook.castReceipts } : {}),
   };
 }
 
+/** This browser's own save. It stays on the device: it is not a file, a lab record or a character record. */
+export type NativeSave = {
+  format: 'stairwell-save/1';
+  state: BuildingState<BuildingWorld>;
+  castReceipts?: unknown;
+};
+/** The save was made under other rules or by another HF version. */
+export class EarlierSaveError extends Error {
+  constructor() {
+    super('This week was made in an earlier version and can’t continue.');
+    this.name = 'EarlierSaveError';
+  }
+}
+export class DamagedSaveError extends Error {
+  constructor(cause: unknown) {
+    super('This saved week is damaged and can’t continue.', { cause });
+    this.name = 'DamagedSaveError';
+  }
+}
+
+/** Say at once whether a save can continue. This plays nothing again. */
+export function readNativeSave(input: unknown): NativeSave {
+  const state = object(input) && input.format === 'stairwell-save/1' ? input.state : undefined;
+  const world = object(state) ? state.world : undefined;
+  if (
+    !object(state) ||
+    state.format !== 'stairwell-state/1' ||
+    !object(world) ||
+    !BUILDING_EDITIONS.some((edition) => edition === world.version)
+  )
+    throw new EarlierSaveError();
+  try {
+    const run = restoreRunCopy(state.run);
+    if (!run.ok) {
+      if (run.error.code === 'unsupported-archive') throw new EarlierSaveError();
+      throw new Error(`${run.error.code} ${run.error.path}: ${run.error.message}`);
+    }
+    decodeBuildingWorld(world);
+  } catch (cause) {
+    throw cause instanceof EarlierSaveError ? cause : new DamagedSaveError(cause);
+  }
+  return input as NativeSave;
+}
+
 /** Preserve file provenance separately from opaque source receipts. */
 export function nativeFileNotebook(world: BuildingWorld, provenance: unknown): NativeFileNotebook {
   return structuredClone({
-    format: 'stairwell-file/4' as const,
+    format: 'stairwell-file/5' as const,
     notebook: nativeNotebook(world),
     provenance,
   });

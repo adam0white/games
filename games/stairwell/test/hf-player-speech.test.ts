@@ -31,7 +31,7 @@ test('remote dialogue refuses without an HF event or resident mutation', () => {
   const before = buildingEngine(w).checkpoint(),
     day = w.residents.find((p) => p.id === 'hacer')!.newsDay;
   buildingTransaction(w, (candidate) => askNewsBuilding(candidate, 'hacer'));
-  expect(buildingEngine(w).checkpoint().archive).toEqual(before.archive);
+  expect(buildingEngine(w).checkpoint().run).toEqual(before.run);
   expect(w.residents.find((p) => p.id === 'hacer')!.newsDay).toBe(day);
   expect(w.said.at(-1)?.text).toContain('meet face to face');
 });

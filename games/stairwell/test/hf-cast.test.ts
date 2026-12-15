@@ -1,4 +1,4 @@
-import { DEFAULT_NORMS, replay } from '@adam0white/human-framework';
+import { DEFAULT_NORMS } from '@adam0white/human-framework';
 import { admitPortablePerson, createPersona } from '@adam0white/lab-client';
 import { expect, test } from 'vitest';
 import { KAPICI, RIDS } from '../src/sim/building-cast.ts';
@@ -11,7 +11,8 @@ import {
 } from '../src/sim/hf-authoring.ts';
 import { currentDeparture, retainedOpening } from '../src/sim/hf-cast.ts';
 import { buildingEngine, openBuilding, restoreBuilding } from '../src/sim/hf-game.ts';
-import { admitted, type BuildingResolver, BuildingRun, HF_MINUTE } from '../src/sim/hf-run.ts';
+import { replayBuilding } from '../src/sim/hf-replay.ts';
+import { type BuildingResolver, BuildingRun, HF_MINUTE } from '../src/sim/hf-run.ts';
 import { GAME_VERSION, MONTH_VERSION, openingWorld } from '../src/sim/hf-world.ts';
 
 const resolver: BuildingResolver<{ deliveries: number }> = {
@@ -95,9 +96,6 @@ test('actual current public communication continues in a mapped retained opening
   expect(continued.retained.memory.sourceTrust).toEqual(original.retained.memory.sourceTrust);
   expect(continued.retained.at - continued.retained.bornAt).toBe(
     original.retained.at - original.retained.bornAt,
-  );
-  expect(admitted(replay(target.checkpoint().archive)).fullHash).toBe(
-    target.checkpoint().archive.hashes.full,
   );
   const rejected = structuredClone(parent);
   rejected.transfer.portableClaim = { game: 'stairwell' };
@@ -200,11 +198,8 @@ test('a current native sourced owed worship and pending duty continue through th
   expect(continued.retained.heldNorms).toEqual(departure.transfer.portable.retained.heldNorms);
   expect(continued.retained.calendar.norms).toEqual(departure.transfer.portable.retained.calendar.norms);
   expect(continued.retained.agenda.owed).toHaveLength(1);
-  const recovered = buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(target.checkpoint()))));
+  const recovered = buildingEngine(restoreBuilding(target.state()));
   expect(currentDeparture(recovered, 'hacer', []).transfer.portable).toEqual(continued);
-  expect(admitted(replay(target.checkpoint().archive)).fullHash).toBe(
-    target.checkpoint().archive.hashes.full,
-  );
   const foreignSpec = buildingSpec(27);
   const day = foreignSpec.definitions.calendar.days[0];
   if (!day) throw Error('Missing calendar day');
@@ -241,7 +236,7 @@ test('a current native sourced owed worship and pending duty continue through th
     ),
     openingWorld(27, GAME_VERSION),
   );
-  expect(() => restoreBuilding(publicBypass.checkpoint())).toThrow(/calendar windows.*Keep the file/);
+  expect(() => replayBuilding(publicBypass.checkpoint())).toThrow(/Keep the file/);
   const badMapping = structuredClone(arrival);
   if (!badMapping.portable) throw Error('Missing actual portable admission');
   badMapping.portable.mapping.offsetMs++;

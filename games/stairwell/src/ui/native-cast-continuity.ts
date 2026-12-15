@@ -73,13 +73,12 @@ export type RecoveryStore = {
   remove(key: string): Promise<void>;
 };
 
-/** Full archives exceed localStorage. This store preserves complete checkpoints
- * and never deletes an older recovery automatically to make room. */
+/** This store never deletes an older recovery automatically to make room. */
 export function browserRecoveryStore(): RecoveryStore {
   let database: Promise<IDBDatabase> | undefined;
   function db() {
     database ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('stairwell-native-cast-v4', 1);
+      const request = indexedDB.open('stairwell-native-cast-v5', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('recoveries', { keyPath: 'key' });
       let failed = false;
       const fail = (error: unknown) => {
@@ -183,7 +182,7 @@ const localGame: NativeGameAccess = {
   discard: () => {},
   admit: async (_world, ...args) => admitNativeCast(...args),
   chapter: async (world, value) =>
-    validateNativeChapter(world.version, buildingEngine(world).checkpoint().archive.initial.people, value),
+    validateNativeChapter(world.version, buildingEngine(world).checkpoint().arrivals, value),
 };
 export type NativeContinuityOptions = {
   game?: NativeGameAccess;
@@ -270,7 +269,7 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
     world: BuildingWorld,
     checkpoint?: BuildingCheckpoint<BuildingWorld>,
   ): Promise<PersonaEnvelope['source']> {
-    const engine = (checkpoint ?? (await game.checkpoint(world))).archive.engine.package.split('@').at(-1);
+    const engine = (checkpoint ?? (await game.checkpoint(world))).engine.package.split('@').at(-1);
     if (!engine) throw new Error('The character chapter has no engine identity.');
     return { game: 'stairwell', build: options.build(), engine, rules: world.version.split('@')[1] ?? '' };
   }
@@ -357,7 +356,7 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
             !head.terminal &&
             (!object(head.transfer.checkpoint) ||
               head.transfer.checkpoint.person !== role ||
-              head.transfer.checkpoint.fullHash !== checkpoint.archive.hashes.full ||
+              head.transfer.checkpoint.fullHash !== checkpoint.run ||
               head.transfer.checkpoint.sha256 !== (await sha256(proof.checkpoint)))
           )
             throw new Error(
@@ -845,7 +844,7 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
             format: 'stairwell-native-source/1',
             sha256: digest,
             person: id,
-            fullHash: checkpoint.archive.hashes.full,
+            fullHash: checkpoint.run,
           },
         },
         limitations: [],

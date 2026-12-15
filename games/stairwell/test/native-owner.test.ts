@@ -2,16 +2,15 @@ import { expect, test } from 'vitest';
 import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-game.ts';
 import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
-import { createNativeOwner } from '../src/ui/native-owner.ts';
+import { createNativeOwner, type NativeOwnerWorker } from '../src/ui/native-owner.ts';
 import {
   createNativeOwnerDispatcher,
   nativeOwnerProjection,
   type OwnerView,
 } from '../src/ui/native-owner-core.ts';
-import type { NativeReaderWorker } from '../src/ui/native-reader.ts';
 import { projectedTravel, readOf } from '../src/ui/native-reads.ts';
 
-class ControlledWorker implements NativeReaderWorker {
+class ControlledWorker implements NativeOwnerWorker {
   listeners = new Map<string, Set<(event: any) => void>>();
   sent: any[] = [];
   terminated = 0;
@@ -231,14 +230,13 @@ test('progress frames reach their request without settling it, and a malformed o
   const frame = (data: unknown) => {
     for (const listener of worker.listeners.get('message') ?? []) listener({ data });
   };
-  const seen: (number | null)[] = [];
-  const pending = owner.update({ kind: 'notebook', input: {}, resume: true }, (done) => seen.push(done));
+  const seen: number[] = [];
+  const pending = owner.update({ kind: 'notebook', input: {} }, (done) => seen.push(done));
   const rejected = expect(pending).rejects.toThrow(/invalid/);
   await Promise.resolve();
   frame({ id: 1, progress: 0.25 });
   frame({ id: 99, progress: 0.5 });
-  frame({ id: 1, progress: null });
-  expect(seen).toEqual([0.25, null]);
+  expect(seen).toEqual([0.25]);
   expect(owner.disposed).toBe(false);
   frame({ id: 1, progress: 2 });
   await rejected;

@@ -10,7 +10,7 @@ import {
   createRun,
   type DeepReadonly,
   exportRun,
-  exportRunJournal,
+  exportRunCopy,
   type HostRequest,
   type Input,
   type InspectQuery,
@@ -23,14 +23,13 @@ import {
   type Result,
   type Run,
   type RunArchive,
-  type RunJournalCursor,
+  type RunCopy,
   type RunSpec,
-  restoreRun,
+  restoreRunCopy,
   type StepResult,
   step,
+  trimRun,
 } from '@adam0white/human-framework';
-import { canonicalPersona } from '@adam0white/lab-client';
-import { ColdActionReceipts } from './hf-cold-receipts.ts';
 
 export const HF_MINUTE = 60_000;
 export const atMinute = (minute: number): number => {
@@ -67,11 +66,24 @@ export interface BuildingResolver<W> {
     request: DeepReadonly<Extract<HostRequest, { kind: 'communication' }>>,
   ): CommunicationReply;
 }
-export type BuildingCheckpoint<W> = {
-  format: 'stairwell-engine/1';
+/** What a save holds: the host world and the run, both taken at the same instant. Play goes on from it at once. */
+export type BuildingState<W> = {
+  format: 'stairwell-state/1';
   world: W;
-  archive: DeepReadonly<RunArchive>;
+  run: RunCopy;
 };
+/** A game as its seed, its commands and the result they must lead to. Playing it again checks it. */
+export type BuildingCheckpoint<W> = {
+  format: 'stairwell-engine/2';
+  engine: RunCopy['engine'];
+  /** Residents who arrived with an earlier history. */
+  arrivals: DeepReadonly<PersonAuthoring[]>;
+  /** HF's hash of every person, request and clock at this minute. */
+  run: string;
+  world: W;
+};
+/** Steps between two recovery copies. It bounds what a rejected action has to play again. */
+const RECOVERY_STEPS = 400;
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const json = (value: unknown): Json => JSON.parse(JSON.stringify(value)) as Json;
@@ -93,8 +105,8 @@ function publishWorld(current: unknown, candidate: unknown): unknown {
   return candidate;
 }
 
-function readLedger(archive: DeepReadonly<RunArchive>, receipts: ColdActionReceipts): BuildingLedger {
-  const data = archive.current.world.hostState;
+function readLedger(current: DeepReadonly<RunArchive['current']>): BuildingLedger {
+  const data = current.world.hostState;
   if (
     !object(data) ||
     Object.keys(data).sort().join(',') !== 'active,format,receipts' ||
@@ -104,59 +116,11 @@ function readLedger(archive: DeepReadonly<RunArchive>, receipts: ColdActionRecei
     !Array.isArray(data.active)
   )
     throw new Error('The saved building has an invalid HF world ledger.');
-  const active: BuildingActivity[] = [];
-  for (const value of data.active) {
-    if (
-      !object(value) ||
-      Object.keys(value).sort().join(',') !== 'id,offer,offerRevision,person,start' ||
-      typeof value.id !== 'string' ||
-      typeof value.person !== 'string' ||
-      !Number.isSafeInteger(value.start) ||
-      !Number.isSafeInteger(value.offerRevision) ||
-      !object(value.offer)
-    )
-      throw new Error('The saved building has an invalid accepted activity.');
-    const actor = archive.current.people[value.person];
-    const accepted = receipts.accepted(value.id, value.person),
-      started = accepted?.request;
-    if (
-      !actor?.activity ||
-      actor.activity.id !== value.id ||
-      actor.activity.startedAt !== value.start ||
-      canonicalPersona(actor.activity.offer) !== canonicalPersona(value.offer) ||
-      !started ||
-      canonicalPersona(accepted?.offer) !== canonicalPersona(value.offer) ||
-      started.offerRevision !== value.offerRevision ||
-      started.offerId !== value.offer.id ||
-      started.boundaryAt !== value.start ||
-      active.some((binding) => binding.id === value.id || binding.person === value.person)
-    )
-      throw new Error('The accepted building activity does not match its HF archive.');
-    active.push(structuredClone(value) as BuildingActivity);
-  }
-  for (const actor of Object.values(archive.current.people))
-    if (
-      actor.activity &&
-      !active.some((a) => a.person === actor.id && a.id === actor.activity?.id) &&
-      !archive.current.pending.some(
-        (request) =>
-          request.kind === 'action' &&
-          request.stage === 'start' &&
-          request.person === actor.id &&
-          request.activityId === actor.activity?.id,
-      )
-    )
-      throw new Error('The HF archive has an activity without its accepted building receipt.');
-  return {
-    format: 'stairwell-hf-world/1',
-    receipts: data.receipts as number,
-    active,
-  };
+  return structuredClone(data) as unknown as BuildingLedger;
 }
 
 export class BuildingRun<W> {
   #run: Run;
-  #coldReceipts?: ColdActionReceipts;
   readonly #source: string;
   #world: W;
   #ledger: BuildingLedger;
@@ -164,11 +128,9 @@ export class BuildingRun<W> {
   #now: number;
   #pending: DeepReadonly<StepResult> | undefined;
   #transaction = false;
-  #recoveryBase: DeepReadonly<RunArchive>;
+  #recoveryBase: RunCopy;
   #journal: { until: number; inputs: Input[] }[] = [];
   #recoveryFailed = false;
-  #steps = 0;
-  #exported: { run: Run; steps: number; archive: DeepReadonly<RunArchive> } | undefined;
   readonly #offers = new Map<string, DeepReadonly<readonly Offer[]>>();
   private constructor(
     run: Run,
@@ -177,7 +139,6 @@ export class BuildingRun<W> {
     ledger: BuildingLedger,
     revision: number,
     at: number,
-    recoveryBase: DeepReadonly<RunArchive>,
   ) {
     this.#run = run;
     this.#world = world;
@@ -185,7 +146,14 @@ export class BuildingRun<W> {
     this.#ledger = ledger;
     this.#revision = revision;
     this.#now = at;
-    this.#recoveryBase = recoveryBase;
+    this.#recoveryBase = this.#keepRecoveryCopy();
+  }
+  /** The past is dropped from the run here, so every game holds the same recent history, resumed or not. */
+  #keepRecoveryCopy(): RunCopy {
+    trimRun(this.#run);
+    this.#recoveryBase = exportRunCopy(this.#run, { recent: true });
+    this.#journal = [];
+    return this.#recoveryBase;
   }
   static open<W>(spec: RunSpec, people: readonly PersonAuthoring[], world: W): BuildingRun<W> {
     const authored = structuredClone(spec);
@@ -204,51 +172,41 @@ export class BuildingRun<W> {
       ledger,
       spec.world.revision,
       spec.start,
-      exportRun(run),
     );
   }
+  /** Go on from a kept copy. HF refuses a damaged copy, and one that another HF version made. */
   static restore<W>(input: unknown, decodeWorld: (value: unknown) => W): BuildingRun<W> {
     if (
       !object(input) ||
-      Object.keys(input).sort().join(',') !== 'archive,format,world' ||
-      input.format !== 'stairwell-engine/1'
+      Object.keys(input).sort().join(',') !== 'format,run,world' ||
+      input.format !== 'stairwell-state/1'
     )
-      throw new Error('This building checkpoint belongs to another game version. Keep the file.');
+      throw new Error('This saved building belongs to another game version.');
     const world = decodeWorld(input.world);
-    const run = admitted(restoreRun(input.archive));
-    // Cold restoration is the only decoder of archived actor/offer records. Live
-    // UI reads never use the archive as an inspection or mutation interface.
-    const archive = exportRun(run),
-      receipts = new ColdActionReceipts(archive, run),
-      ledger = readLedger(archive, receipts);
+    const run = admitted(restoreRunCopy(input.run));
+    const { current, host } = exportRun(run);
+    const ledger = readLedger(current);
     const session = new BuildingRun(
       run,
       structuredClone(world),
-      archive.host.id,
+      host.id,
       ledger,
-      archive.current.world.revision,
-      archive.current.at,
-      archive,
+      current.world.revision,
+      current.at,
     );
-    session.#coldReceipts = receipts;
-    if (archive.current.pending.length)
+    if (current.pending.length)
       session.#pending = {
-        at: archive.current.at,
+        at: current.at,
         reachedUntil: false,
         events: [],
-        boundary: { type: 'world-required', requests: archive.current.pending },
-        nextAt: archive.current.at,
+        boundary: { type: 'world-required', requests: current.pending },
+        nextAt: current.at,
       };
-    for (const [person, book] of Object.entries(archive.current.offers))
+    for (const [person, book] of Object.entries(current.offers))
       session.#offers.set(key(person, book.revision), book.offers);
     for (const active of ledger.active)
       session.#offers.set(key(active.person, active.offerRevision), [active.offer]);
     return session;
-  }
-  /** Original accepted public requests, shared by cold building validators. */
-  coldActionReceipt(id: string, person: string) {
-    this.#coldReceipts ??= new ColdActionReceipts(this.checkpoint().archive, this.#run);
-    return this.#coldReceipts.accepted(id, person);
   }
   get world(): W {
     this.usable();
@@ -257,10 +215,6 @@ export class BuildingRun<W> {
   get now(): number {
     this.usable();
     return this.#now;
-  }
-  /** Accepted steps since this session opened. A replay reports progress with it. */
-  get steps(): number {
-    return this.#steps;
   }
   get active(): DeepReadonly<readonly BuildingActivity[]> {
     this.usable();
@@ -275,6 +229,7 @@ export class BuildingRun<W> {
   transaction<T>(operation: (candidate: BuildingRun<W>) => T): T {
     this.usable();
     if (this.#transaction) throw new Error('A building action cannot nest another action transaction.');
+    if (this.#journal.length > RECOVERY_STEPS) this.#keepRecoveryCopy();
     const published = this.#world,
       base = this.#recoveryBase,
       prefix = this.#journal.length,
@@ -292,19 +247,17 @@ export class BuildingRun<W> {
       this.#world = publishWorld(published, this.#world) as W;
       return result;
     } catch (error) {
-      // The complete public base and exact accepted input prefix are recovery
-      // material. Successful actions need no growing archive export. Recovery
-      // replays public steps, including empty advances and actual host replies.
+      // The kept copy and the exact inputs accepted since are the recovery
+      // material, including empty advances and actual host replies.
       try {
-        const restored = admitted(restoreRun(base));
+        const restored = admitted(restoreRunCopy(base));
         for (const batch of this.#journal.slice(0, prefix)) admitted(step(restored, batch));
         this.#run = restored;
       } catch (cause) {
         this.#recoveryFailed = true;
-        throw new Error(
-          'The complete public recovery journal could not replay. Keep the last saved notebook.',
-          { cause },
-        );
+        throw new Error('The last accepted state could not be restored. Reload to open the last save.', {
+          cause,
+        });
       }
       this.#world = published;
       this.#ledger = host.ledger;
@@ -327,37 +280,33 @@ export class BuildingRun<W> {
     this.usable();
     return admitted(preview(this.#run, query));
   }
-  exportArchive(): DeepReadonly<RunArchive> {
+  /** The building and its run at one instant, for a save. */
+  state(): BuildingState<W> {
     this.usable();
-    // Only an accepted step changes a run, and an export is deeply frozen. Opening
-    // a save asks for the same complete archive several times in a row.
-    if (this.#exported?.run !== this.#run || this.#exported.steps !== this.#steps)
-      this.#exported = { run: this.#run, steps: this.#steps, archive: exportRun(this.#run) };
-    return this.#exported.archive;
-  }
-  checkpoint(): BuildingCheckpoint<W> {
-    const archive = this.exportArchive();
-    // A checkpoint requested by an action cannot erase its rollback prefix.
-    if (!this.#transaction) {
-      this.#recoveryBase = structuredClone(archive);
-      this.#journal = [];
-    }
+    // An action that is still running may be rejected. Its half-done state is never a save.
+    if (this.#transaction) throw new Error('A building cannot be saved during an action.');
     return {
-      format: 'stairwell-engine/1',
+      format: 'stairwell-state/1',
       world: structuredClone(this.#world),
-      archive,
+      run: this.#keepRecoveryCopy(),
     };
   }
-  exportJournal(cursor?: RunJournalCursor) {
+  checkpoint(): BuildingCheckpoint<W> {
     this.usable();
-    return admitted(exportRunJournal(this.#run, cursor));
+    const { engine, initial, hashes } = exportRun(this.#run);
+    return structuredClone({
+      format: 'stairwell-engine/2',
+      engine,
+      arrivals: initial.people.filter((person) => person.portable),
+      run: hashes.current,
+      world: this.#world,
+    }) as BuildingCheckpoint<W>;
   }
   ingest(until: number, inputs: readonly Input[] = []): DeepReadonly<StepResult> {
     this.usable();
     const batch = { until, inputs: structuredClone(inputs) as Input[] };
     const result = admitted(step(this.#run, batch));
     this.#journal.push(batch);
-    this.#steps++;
     // These are accepted host inputs. HF still owns whether and when each offer
     // book is consumed; a request names its exact admitted book revision.
     for (const input of inputs)
@@ -372,7 +321,7 @@ export class BuildingRun<W> {
   }
   private usable(): void {
     if (this.#recoveryFailed)
-      throw new Error('This session failed public recovery. Reopen the last complete saved notebook.');
+      throw new Error('This session failed public recovery. Reload to open the last save.');
   }
   advance(
     until: number,

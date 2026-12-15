@@ -169,11 +169,7 @@ test('allocated unsupported/v1 and occupied histories stay on the shelf with per
     expect(receipts.owned).toEqual({});
     expect(receipts.sources).toEqual({});
     expect(receipts.chapter?.inputs).toEqual([]);
-    expect(
-      buildingEngine(world)
-        .checkpoint()
-        .archive.initial.people.every((p) => !p.portable),
-    ).toBe(true);
+    expect(buildingEngine(world).checkpoint().arrivals).toEqual([]);
     expect(canonicalPersona(f.state())).toBe(before);
     expect(f.requests.find((q) => q.action === 'putBatch')?.expectedHeads).toEqual(f.state().heads);
     actBuilding(world, { kind: 'go', to: 'step' });
@@ -239,7 +235,7 @@ test('allocated unsupported/v1 and occupied histories stay on the shelf with per
       expectedHeads: f.requests.find((q) => q.action === 'putBatch')?.expectedHeads,
       requestedClaims: f.requests.find((q) => q.action === 'putBatch')?.envelopes,
       fullCheckpointSHA256: sha(checkpoint),
-      fullHFHash: checkpoint.archive.hashes.full,
+      fullHFHash: checkpoint.run,
       exportedBytes: Buffer.byteLength(exported),
       completeExportSHA256: createHash('sha256').update(exported).digest('hex'),
       usefulInput: notebook.inputs,

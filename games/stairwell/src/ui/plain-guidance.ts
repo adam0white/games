@@ -111,7 +111,7 @@ export const ROLE_EXPLAINED =
 export const EDITION_EXPLAINED =
   'The regular week ends with a vote on extra pay. A four-week game ends with a vote on whether you stay.';
 export const SAVE_EXPLAINED =
-  'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Check and continue here.';
+  'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Continue here.';
 const VOTE = 'At each Sunday meeting the five flats vote separately. Four yes votes win it.';
 export const VOTE_EXPLAINED = `${VOTE} From Thursday you can ask each resident for a vote. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise holds unless you let them down badly afterwards. The Residents list shows who has promised and who is no longer sure.`;
 export const GATE_NOTE =

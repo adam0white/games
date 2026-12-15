@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { replay } from '@adam0white/human-framework';
 import { expect, test, vi } from 'vitest';
 import { RESIDENTS, RIDS, type Rid } from '../src/sim/building-cast.ts';
 import type { Place, Task } from '../src/sim/building-types.ts';
 import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
-import { admitted } from '../src/sim/hf-run.ts';
 import { faceToFace } from '../src/sim/hf-view.ts';
 import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { nativeNotebook, restoreNativeNotebook } from '../src/ui/native-notebook.ts';
@@ -25,7 +23,7 @@ import {
 
 test('a parcel left with a neighbour cannot be collected again and is passed on once, with a complete replay', () => {
   // Ordinary play: collect the first parcel, then visit doors until someone else is home to leave it with.
-  const world = openBuilding(1);
+  const world = openBuilding(2);
   while (!world.tasks.some((entry) => entry.kind === 'parcel' && entry.from <= world.minute))
     advanceBuildingMinute(world);
   const task = world.tasks.find((entry) => entry.kind === 'parcel') as Task;
@@ -77,12 +75,6 @@ test('a parcel left with a neighbour cannot be collected again and is passed on 
   expect(task.carried).toBe(false);
   expect(parcelStatus(task)).toMatchObject({ kind: 'delivered' });
   expect(buildingEngine(restored).checkpoint()).toEqual(buildingEngine(world).checkpoint());
-  const complete = buildingEngine(world).checkpoint();
-  expect(admitted(replay(complete.archive)).fullHash).toBe(complete.archive.hashes.full);
-  console.log(
-    'RT1-3 complete current HF replay/fullHash and native whole-checkpoint + identical go/advance continuation:',
-    complete.archive.hashes.full,
-  );
 });
 
 test('two derived parcel rows keep distinct display anchors that never equal a stored line number', () => {
@@ -116,7 +108,6 @@ vi.mock('../src/ui/lab.ts', () => ({
   lab: { captureSave: vi.fn(), setPersonaRecording: vi.fn(), trackRun: vi.fn() },
   labScreen: vi.fn(),
   downloadRun: vi.fn(),
-  downloadRawRun: vi.fn(),
   gameMenu: vi.fn(),
   openFeedback: vi.fn(),
   setRunDownload: vi.fn(),

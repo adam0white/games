@@ -1,7 +1,5 @@
-import { replay } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
 import { advanceBuildingMinute, buildingEngine, openBuilding, restoreBuilding } from '../src/sim/hf-game.ts';
-import { admitted } from '../src/sim/hf-run.ts';
 
 test('the real closing boundary applies missed work once and preserves the night checkpoint', () => {
   const world = openBuilding(7);
@@ -12,8 +10,5 @@ test('the real closing boundary applies missed work once and preserves the night
   const checkpoint = buildingEngine(world).checkpoint();
   advanceBuildingMinute(world);
   expect(buildingEngine(world).checkpoint()).toEqual(checkpoint);
-  expect(buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(checkpoint)))).checkpoint()).toEqual(
-    checkpoint,
-  );
-  expect(admitted(replay(checkpoint.archive)).fullHash).toBe(checkpoint.archive.hashes.full);
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(checkpoint);
 }, 60000);

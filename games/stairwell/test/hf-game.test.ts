@@ -1,6 +1,3 @@
-/** Native operations under migration: these controls prove actual HF ownership
- * and task timing, not the unwired whole-game or shelf journey. */
-import { replay } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
 import { currentDeparture } from '../src/sim/hf-cast.ts';
 import {
@@ -17,13 +14,13 @@ import {
   startBuildingWork,
 } from '../src/sim/hf-game.ts';
 import { currentSourceTrust } from '../src/sim/hf-readings.ts';
-import { admitted } from '../src/sim/hf-run.ts';
 import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
+import { runRecord } from './run-record.ts';
 
 test('a real generated ordinary job uses a shared native Run and settles only after actual work, with exact active recovery', () => {
   const world = openBuilding(7, WORK_START_VERSION);
   const engine = buildingEngine(world);
-  expect(Object.keys(engine.checkpoint().archive.current.people)).toHaveLength(6);
+  expect(Object.keys(runRecord(world).current.people)).toHaveLength(6);
   expect(engine.active.find((activity) => activity.person === 'derya')?.offer.id).toBe('derya-night-work');
   const task = world.tasks.find((task) => task.kind === 'job' && task.work && !task.pickup);
   if (!task?.work) throw Error('Missing ordinary authored source job');
@@ -32,8 +29,8 @@ test('a real generated ordinary job uses a shared native Run and settles only af
   expect(startBuildingWork(world, task.id)).toBe(true);
   const active = engine.active.find((activity) => activity.person === 'kapici');
   expect(active?.offer.demands).toMatchObject({ effort: 0.5, focus: 0, mode: 'awake' });
-  const checkpoint = engine.checkpoint();
-  const recovered = restoreBuilding(JSON.parse(JSON.stringify(checkpoint)));
+  const _checkpoint = engine.checkpoint();
+  const recovered = restoreBuilding(buildingEngine(world).state());
   const end = world.minute + task.work;
   while (world.minute < end - 1) {
     advanceBuildingMinute(world);
@@ -49,9 +46,6 @@ test('a real generated ordinary job uses a shared native Run and settles only af
   expect(world.reports[0]?.done).toBe(1);
   expect(world.reports[0]?.tips).toBe(world.k.money);
   expect(buildingEngine(recovered).checkpoint()).toEqual(engine.checkpoint());
-  expect(admitted(replay(engine.checkpoint().archive)).fullHash).toBe(
-    engine.checkpoint().archive.hashes.full,
-  );
   const settled = engine.checkpoint();
   expect(startBuildingWork(world, task.id)).toBe(false);
   expect(engine.checkpoint()).toEqual(settled);
@@ -98,8 +92,8 @@ test('same-scene testimony followups use one recorded phase per batch and surviv
   );
   expect(world.protocol.phase).toBe(initialPhase + 1);
   expect(world.protocol.ingresses.at(-1)?.inputIds).toHaveLength(2);
-  const checkpoint = buildingEngine(world).checkpoint();
-  const recovered = restoreBuilding(JSON.parse(JSON.stringify(checkpoint)));
+  const _checkpoint = buildingEngine(world).checkpoint();
+  const recovered = restoreBuilding(buildingEngine(world).state());
   const beforeTrust = currentSourceTrust(buildingEngine(world), 'hacer').kapici;
   const response = [
     {
@@ -134,7 +128,6 @@ test('same-scene testimony followups use one recorded phase per batch and surviv
     ]),
   ).toThrow();
   expect(buildingEngine(world).checkpoint()).toEqual(before);
-  expect(admitted(replay(before.archive)).fullHash).toBe(before.archive.hashes.full);
   world.protocol.phase = 59_999; // Exercise the explicit domain limit without 60k artificial events.
   const bounded = buildingEngine(world).checkpoint();
   expect(() => buildingIngress(world, response)).toThrow(/millisecond input positions/);
@@ -155,7 +148,7 @@ test('opening-to-job walking preserves route demand and arrival work, including 
   const walk = buildingEngine(world).active.find((activity) => activity.person === 'kapici');
   expect(walk?.offer.durationMs).toBe(duration * 60000);
   expect(walk?.offer.demands.effort).toBe(job.place === 'landing:0' ? 0.35 : 0.85);
-  const recovered = restoreBuilding(JSON.parse(JSON.stringify(buildingEngine(world).checkpoint())));
+  const recovered = restoreBuilding(buildingEngine(world).state());
   for (let i = 0; i < duration + job.work; i++) {
     advanceBuildingMinute(world);
     advanceBuildingMinute(recovered);
@@ -166,9 +159,6 @@ test('opening-to-job walking preserves route demand and arrival work, including 
   // The actual resident schedule leaves this generated job unattended; no tip is invented.
   expect(world.k.money).toBe(0);
   expect(buildingEngine(world).checkpoint()).toEqual(buildingEngine(recovered).checkpoint());
-  expect(admitted(replay(buildingEngine(world).checkpoint().archive)).fullHash).toBe(
-    buildingEngine(world).checkpoint().archive.hashes.full,
-  );
 });
 
 test('going to the same place does not auto-start work that appeared after arrival', () => {
@@ -200,7 +190,7 @@ test('Derya completes the real opening shift before her exact scheduled sleep, w
   const checkpoint = engine.checkpoint();
   expect(() => currentDeparture(engine, 'derya', [])).toThrow();
   expect(engine.checkpoint()).toEqual(checkpoint);
-  const restored = restoreBuilding(JSON.parse(JSON.stringify(checkpoint)));
+  const restored = restoreBuilding(buildingEngine(world).state());
   while (world.minute < 930) {
     advanceBuildingMinute(world);
     advanceBuildingMinute(restored);
@@ -257,9 +247,6 @@ test('Derya completes the real opening shift before her exact scheduled sleep, w
   const portable = currentDeparture(engine, 'derya', []).transfer.portable;
   expect(portable.retained.memory.episodes.some((episode) => episode.action === 'work')).toBe(true);
   expect(portable.retained.memory.episodes.some((episode) => episode.action === 'sleep')).toBe(true);
-  expect(admitted(replay(engine.checkpoint().archive)).fullHash).toBe(
-    engine.checkpoint().archive.hashes.full,
-  );
 });
 
 test('the external command route records accepted actions once and rolls back rejected batches with the complete log', () => {

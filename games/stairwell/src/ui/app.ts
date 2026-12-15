@@ -8,7 +8,6 @@ import { tutorialPrompt } from './tutorial.ts';
 
 import { type phoneStage, telemetryNotice } from '@adam0white/lab-kit';
 import { RESIDENTS, RIDS, type Rid } from '../sim/building-cast.ts';
-import { decodeBuildingWorld } from '../sim/building-decode.ts';
 import { canReplyBuilding } from '../sim/hf-player-actions.ts';
 import type { ReplayProgress } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint } from '../sim/hf-run.ts';
@@ -43,16 +42,8 @@ import { complaint, isWavering, sincePromise } from '../sim/hf-vote.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS, PRIVATE_SECRETS, STORY_SECRETS } from '../sim/stories.ts';
 import { memoryWords, standWords, weekCounts } from '../sim/vote-words.ts';
-import {
-  downloadRawRun,
-  downloadRun,
-  fileMode,
-  gameMenu,
-  lab,
-  labScreen,
-  openFeedback,
-  setRunDownload,
-} from './lab.ts';
+import { downloadRun, fileMode, gameMenu, lab, labScreen, openFeedback, setRunDownload } from './lab.ts';
+import { labRecord } from './lab-record.ts';
 import { answerWords, drawMeeting, meetingPage, meetingPlaying } from './meeting.ts';
 import type { NativeGameAccess } from './native-cast-continuity.ts';
 import {
@@ -74,19 +65,22 @@ import {
   validateContinuity,
 } from './native-cast-continuity.ts';
 import { NATIVE_FILE_MAX_BYTES } from './native-file.ts';
-import type { NativeJournalSnapshot, NativeNotebook } from './native-notebook.ts';
+import {
+  DamagedSaveError,
+  EarlierSaveError,
+  type NativeNotebook,
+  type NativeSave,
+} from './native-notebook.ts';
 import { bindNativeOwner, createNativeOwner, type NativeOwner, nativeOwner } from './native-owner.ts';
 import type { OwnerOperation } from './native-owner-core.ts';
 import { hasNativeForecast, selfReading, projectedTravel as travelMinutes } from './native-reads.ts';
 import { createNativeSaveCoordinator } from './native-save-coordinator.ts';
 import {
   clearNativeSaved,
-  LegacyNativeSaveError,
   loadNativeSaved,
   type SaveRevision,
   SaveRevisionError,
-  saveNativeJournal,
-  UnreadableNativeSaveError,
+  saveNative,
 } from './native-storage.ts';
 import {
   currentNotice,
@@ -213,28 +207,33 @@ async function mutate(world: GameState, operation: OwnerOperation, afterUpdate?:
     runningMutation = undefined;
   }
 }
+/** The only game data the lab receives. */
+const labRun = () => (ui.s ? labRecord(ui.s) : undefined);
+/** The last record made of a file game. It has no save to fall back on. */
 const completeSnapshots = new WeakMap<GameState, unknown>();
-async function latestRun(world = ui.s): Promise<unknown> {
-  if (!world) return undefined;
-  const packet =
-    fileMode === 'file'
-      ? await nativeOwner(world).export(originalProvenance, castReceipts(world))
-      : await nativeOwner(world).snapshot(castReceipts(world));
+async function latestRun(world: GameState): Promise<unknown> {
+  if (fileMode !== 'file') return nativeOwner(world).snapshot(castReceipts(world));
+  const packet = await nativeOwner(world).export(originalProvenance, castReceipts(world));
   completeSnapshots.set(world, packet);
-  // Full recording snapshots belong to explicit export/feedback boundaries;
-  // autosave writes only the incremental journal.
-  try {
-    lab.captureSave(packet);
-  } catch (error) {
-    console.error('The complete notebook could not be attached to recording.', error);
-  }
   return packet;
+}
+/** A file is the seed, the inputs and their result. The save itself cannot be checked by playing it again. */
+async function notebookOf(save: NativeSave): Promise<NativeNotebook> {
+  const { world } = await ownerCandidate({ kind: 'resume', save });
+  try {
+    return await nativeOwner(world).snapshot(save.castReceipts);
+  } finally {
+    discardCandidate(world);
+  }
+}
+async function lastComplete(): Promise<unknown> {
+  if (fileMode === 'file') return ui.s && completeSnapshots.get(ui.s);
+  return cachedSaved ? notebookOf(cachedSaved) : undefined;
 }
 async function downloadLatest(world = ui.s) {
   try {
-    const packet = world ? await latestRun(world) : cachedSaved;
-    if (!world && unreadableSaved) downloadRawRun(unreadableSaved.value);
-    else if (packet) downloadRun(packet);
+    const packet = await (world ? latestRun(world) : lastComplete());
+    if (packet) downloadRun(packet);
   } catch (error) {
     showDownloadFailure(error);
   }
@@ -321,14 +320,11 @@ function mountSaveStatus() {
     fallback.dataset.lastComplete = '';
     fallback.textContent = 'Download the last complete notebook';
     fallback.addEventListener('click', () => {
-      const packet = runOf() ?? cachedSaved;
-      if (packet) {
-        try {
-          downloadRun(packet);
-        } catch (error) {
-          showDownloadFailure(error);
-        }
-      }
+      lastComplete()
+        .then((packet) => {
+          if (packet) downloadRun(packet);
+        })
+        .catch(showDownloadFailure);
     });
     const reload = document.createElement('button');
     reload.dataset.reloadNotebook = '';
@@ -343,9 +339,11 @@ function mountSaveStatus() {
   if (words)
     words.textContent = file ? 'Progress stays in this page. Download this run before closing.' : saveFailure;
   const download = status.querySelector<HTMLButtonElement>('button');
-  if (download) download.hidden = !ui.s && !cachedSaved && !unreadableSaved;
+  if (download) download.hidden = !ui.s && !cachedSaved;
   const fallback = status.querySelector<HTMLElement>('[data-last-complete]');
-  if (fallback) fallback.hidden = !saveFailure || !(runOf() ?? cachedSaved);
+  if (fallback)
+    fallback.hidden =
+      !saveFailure || !(fileMode === 'file' ? ui.s && completeSnapshots.has(ui.s) : cachedSaved);
   const reload = status.querySelector<HTMLElement>('[data-reload-notebook]');
   if (reload) reload.hidden = !saveConflict;
 }
@@ -439,7 +437,7 @@ async function showLoadError(error: unknown, action: string, retry?: () => Promi
   games.rel = 'noopener';
   actions.append(games);
   add('Feedback', () => {
-    openFeedback(() => latestRun());
+    openFeedback(labRun);
   });
   add('Back', () => {});
   dialog.append(heading, body, actions);
@@ -457,32 +455,19 @@ const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---------- saves ----------
 
-let cachedSaved: NativeNotebook | null = null;
-let legacySaved = false;
-// A wrapper distinguishes a stored null/false/0/string from no unreadable record.
-let unreadableSaved: { value: unknown } | undefined;
+/** The last save this page read or wrote. */
+let cachedSaved: NativeSave | null = null;
 let savedReadFailed = false;
 let saveFailure = '';
 let savedWorld: GameState | undefined;
 let titleRevision: SaveRevision = null;
 const saveRevisions = new WeakMap<GameState, SaveRevision>();
-let pendingJournalCommit: { world: GameState; token: number } | undefined;
-const saves = createNativeSaveCoordinator<GameState, NativeJournalSnapshot>({
+const saves = createNativeSaveCoordinator<GameState, NativeSave>({
   current: () => ui.s ?? undefined,
   enabled: () => fileMode !== 'file',
-  snapshot: async (world) => {
-    if (pendingJournalCommit?.world === world) {
-      await nativeOwner(world).commitJournal(pendingJournalCommit.token);
-      pendingJournalCommit = undefined;
-    } else pendingJournalCommit = undefined;
-    return nativeOwner(world).journal(castReceipts(world));
-  },
+  snapshot: (world) => nativeOwner(world).save(castReceipts(world)),
   save: async (packet, world) => {
-    const revision = await saveNativeJournal(packet, saveRevisions.get(world));
-    saveRevisions.set(world, revision);
-    pendingJournalCommit = { world, token: packet.token };
-    await nativeOwner(world).commitJournal(packet.token);
-    pendingJournalCommit = undefined;
+    saveRevisions.set(world, await saveNative(packet, saveRevisions.get(world)));
   },
   clear: clearNativeSaved,
 });
@@ -491,9 +476,8 @@ async function save(): Promise<boolean> {
   try {
     const result = await saves.requestSave();
     if (result.kind === 'saved' && result.current) {
-      cachedSaved = null;
-      savedWorld = result.notebook.world;
-      unreadableSaved = undefined;
+      cachedSaved = result.notebook;
+      savedWorld = result.notebook.state.world;
       savedReadFailed = false;
       saveFailure = '';
       mountSaveStatus();
@@ -512,34 +496,11 @@ async function save(): Promise<boolean> {
     return false;
   }
 }
-function rememberSavedReadFailure(error: unknown): void {
-  if (error instanceof LegacyNativeSaveError) {
-    legacySaved = true;
-    savedReadFailed = false;
-    return;
-  }
-  if (error instanceof UnreadableNativeSaveError) {
-    unreadableSaved = { value: error.raw };
-    savedReadFailed = false;
-    saveFailure = 'This saved notebook could not be opened. Download it before replacing it.';
-  } else {
-    savedReadFailed = true;
-    saveFailure =
-      'The saved notebook could not be checked. Retry later or confirm before beginning a new game.';
-  }
-}
 function showDownloadFailure(error: unknown): void {
   console.error('The original notebook could not be downloaded unchanged.', error);
   saveFailure =
     'This notebook could not be downloaded unchanged. This page has not replaced its stored copy.';
   mountSaveStatus();
-}
-function downloadUnopened(value: unknown): void {
-  try {
-    downloadRawRun(value);
-  } catch (error) {
-    showDownloadFailure(error);
-  }
 }
 function mountReaderStatus() {
   let status = document.getElementById('native-reader-status');
@@ -549,7 +510,7 @@ function mountReaderStatus() {
     status.className = 'native-save-status';
     status.setAttribute('role', 'status');
     const words = document.createElement('span');
-    words.textContent = 'Checking the complete saved notebook…';
+    words.dataset.readerWords = '';
     const cancel = document.createElement('button');
     cancel.textContent = 'Cancel';
     cancel.addEventListener('click', () => {
@@ -561,6 +522,12 @@ function mountReaderStatus() {
     document.body.append(status);
   }
   status.hidden = !readingNotebook;
+  showReaderProgress(0);
+}
+/** A file or a recovered game is checked by playing it again, which can take a minute. */
+function showReaderProgress(done: number) {
+  const words = document.querySelector('[data-reader-words]');
+  if (words) words.textContent = `Checking every step of this game… ${Math.floor(done * 100)}%`;
 }
 async function readInBackground<T>(operation: () => Promise<T>): Promise<T> {
   const sequence = ++readerSequence;
@@ -577,110 +544,37 @@ async function readInBackground<T>(operation: () => Promise<T>): Promise<T> {
 }
 async function restoreRecoveryNotebook(value: NativeNotebook): Promise<GameState> {
   return holdLoad(async () => {
-    const view = await readInBackground(() => ownerCandidate({ kind: 'notebook', input: value }));
+    const view = await readInBackground(() =>
+      ownerCandidate({ kind: 'notebook', input: value }, showReaderProgress),
+    );
     return view.world;
   });
 }
-async function restoreNotebook(value: unknown, file = false): Promise<GameState> {
-  return readInBackground(() => openNotebook(value, file));
-}
-async function openNotebook(
-  value: unknown,
-  file = false,
-  onProgress?: ReplayProgress,
-  signal?: AbortSignal,
-): Promise<GameState> {
-  const view = await ownerCandidate(
-    { kind: 'notebook', input: value, ...(file ? {} : { resume: true }) },
-    onProgress,
-    signal,
-  );
+async function openedCandidate(operation: OwnerOperation, onProgress?: ReplayProgress): Promise<GameState> {
+  const view = await ownerCandidate(operation, onProgress);
   try {
-    restoreCastReceipts(view.world, view.receipts, file);
-    completeSnapshots.set(view.world, value);
+    restoreCastReceipts(view.world, view.receipts, false);
     return view.world;
   } catch (error) {
     discardCandidate(view.world);
     throw error;
   }
 }
-/** A saved week that a worker rebuilds while the title is on screen. */
-type PreparedNotebook = {
-  source: NativeNotebook;
-  done: number | null;
-  settled: boolean;
-  /** Its worker has stopped, so a later tap needs another replay. */
-  readonly stopped: boolean;
-  result: Promise<{ world: GameState } | { error: unknown }>;
-  discard(): void;
-};
-let titlePreparation: PreparedNotebook | undefined;
-function discardPreparation() {
-  titlePreparation?.discard();
-  titlePreparation = undefined;
-}
-function prepareNotebook(source: NativeNotebook, changed: () => void): PreparedNotebook {
-  const abort = new AbortController();
-  let cancelled = false;
-  let opened: GameState | undefined;
-  const prepared: PreparedNotebook = {
-    source,
-    done: 0,
-    settled: false,
-    get stopped() {
-      return cancelled || (!!opened && nativeOwner(opened).disposed);
-    },
-    result: openNotebook(
-      source,
-      false,
-      (done) => {
-        prepared.done = done;
-        changed();
-      },
-      abort.signal,
-    )
-      .then(
-        (world) => {
-          opened = world;
-          return { world };
-        },
-        (error: unknown) => {
-          cancelled = error instanceof Error && error.name === 'AbortError';
-          return { error };
-        },
-      )
-      .finally(() => {
-        prepared.settled = true;
-        changed();
-      }),
-    discard: () => {
-      cancelled = true;
-      abort.abort();
-    },
-  };
-  return prepared;
-}
-async function continueNotebook(
-  value: unknown,
-  file = false,
-  revision?: SaveRevision,
-  prepared = () => restoreNotebook(value, file),
-): Promise<void> {
+async function continueWith(open: () => Promise<GameState>, revision?: SaveRevision): Promise<void> {
   try {
-    await begin(prepared, file, revision, !file);
+    await begin(open, false, revision, true);
   } catch (error) {
-    await showLoadError(error, 'The saved game could not open.', () =>
-      continueNotebook(value, file, revision),
-    );
+    await showLoadError(error, 'The saved game could not open.', () => continueWith(open, revision));
   }
 }
-function olderNotebook(): boolean {
-  return legacySaved;
-}
-function runOf(world = ui.s) {
-  if (!world) return;
-  return completeSnapshots.get(world);
-}
+/** Go on from this browser's save. */
+const continueSave = (save: NativeSave, revision?: SaveRevision) =>
+  continueWith(() => openedCandidate({ kind: 'resume', save }), revision);
+/** Go on from a recovered game, after playing it again. */
+const continueNotebook = (value: unknown) =>
+  continueWith(() =>
+    readInBackground(() => openedCandidate({ kind: 'notebook', input: value }, showReaderProgress)),
+  );
 
 function importRun(file: File) {
   if (fileMode === 'file') {
@@ -734,7 +628,9 @@ async function importFileCandidate(text: string, serial: number): Promise<void> 
   return holdLoad(async () => {
     if (fileMode !== 'file') throw Error('Use Play a saved file first.');
     if (serial !== fileImportSerial) return;
-    const { world, provenance } = await readInBackground(() => ownerCandidate({ kind: 'file', input: text }));
+    const { world, provenance } = await readInBackground(() =>
+      ownerCandidate({ kind: 'file', input: text }, showReaderProgress),
+    );
     if (serial !== fileImportSerial) {
       discardCandidate(world);
       return;
@@ -987,7 +883,6 @@ async function begin(
             : revision,
       );
       promoteOwner(s);
-      discardPreparation();
       ui.s = s;
       tutorialTask = s.inputs.length === 0 ? (openTasks(s)[0]?.id ?? null) : null;
       tutorialActive = tutorialTask !== null;
@@ -1032,7 +927,7 @@ export async function start() {
       },
     },
   );
-  lab.trackRun(() => runOf(), {
+  lab.trackRun(labRun, {
     runKey: () => ui.s?.seed ?? 'title',
     getLogs: () => ui.s?.said.slice(-40).map((line) => line.text) ?? [],
   });
@@ -1237,7 +1132,7 @@ function mountMenu(target: Element | null, s: GameState | null) {
       newGame: () => {
         void startFresh();
       },
-      getRun: () => latestRun(ui.s),
+      getRun: labRun,
       chooseRecording: chooseContinuityRecording,
       speeds: s?.phase === 'day' ? SPEEDS : undefined,
       speed: () => selectedSpeed,
@@ -1329,11 +1224,10 @@ async function titlePage() {
   }
   let serial = ++loadSerial;
   reader.cancel();
-  discardPreparation();
   pendingLoads++;
-  let loaded: NativeNotebook | null;
+  let saved: NativeSave | null = null;
+  let refused: EarlierSaveError | DamagedSaveError | undefined;
   let loadedRevision = titleRevision;
-  let verifyCheckpoint: (() => Promise<NativeNotebook | null>) | undefined;
   try {
     if (ui.s) {
       if (!(await save())) {
@@ -1342,21 +1236,20 @@ async function titlePage() {
       }
       await saves.flush();
     }
-    loaded = await loadNativeSaved(
-      (revision) => {
-        loadedRevision = revision;
-      },
-      (verify) => {
-        verifyCheckpoint = verify;
-      },
-    );
-    unreadableSaved = undefined;
-    legacySaved = false;
+    saved = await loadNativeSaved((revision) => {
+      loadedRevision = revision;
+    });
     savedReadFailed = false;
   } catch (error) {
-    // A revision observed during this read cannot authorize an earlier notebook.
-    loaded = null;
-    rememberSavedReadFailure(error);
+    if (error instanceof EarlierSaveError || error instanceof DamagedSaveError) {
+      console.error('The saved week cannot continue.', error);
+      refused = error;
+    } else {
+      console.error('The saved notebook could not be read.', error);
+      savedReadFailed = true;
+      saveFailure =
+        'The saved notebook could not be checked. Retry later or confirm before beginning a new game.';
+    }
     if (ui.s) {
       mountSaveStatus();
       return;
@@ -1365,21 +1258,9 @@ async function titlePage() {
     pendingLoads--;
   }
   if (serial !== loadSerial) return;
-  let savedState: GameState | null = null;
-  let titleFailure = false;
-  try {
-    if (loaded) savedState = decodeBuildingWorld(loaded.engine.world);
-  } catch (error) {
-    console.error('The complete saved notebook could not be opened.', error);
-    titleFailure = true;
-    if (ui.s) {
-      await showLoadError(error, 'The saved notebook could not be opened.');
-      return;
-    }
-  }
-  if (serial !== loadSerial) return;
+  const savedState = saved?.state.world ?? null;
   titleRevision = loadedRevision;
-  cachedSaved = loaded;
+  cachedSaved = saved;
   labScreen('title');
   stage?.destroy();
   stage = null;
@@ -1387,114 +1268,28 @@ async function titlePage() {
   ui.s = null;
   invalidateContinuity();
   infoOpen = false;
-  let saved = loaded;
-  const displayedRevision = titleRevision;
-  const unopened = unreadableSaved ?? (titleFailure && saved ? { value: saved } : undefined);
-  const needsReplacement = !!saved || !!unopened || savedReadFailed || olderNotebook();
-  app().innerHTML = `<div class="page title">${topbar('', true)}<div class="title-building" role="img"></div><main class="page-body"><div class="title-premise"><h1>The Stairwell</h1>${unopened ? '<p role="status">This saved notebook could not be opened. It has been kept. Download it, then start fresh.</p><button data-download-unopened>Download unopened notebook</button>' : ''}${olderNotebook() ? '<p role="status">This old notebook cannot open in this version. The old save has been kept. Start fresh.</p>' : ''}</div>${titleNotebook(savedState)}<button data-a="other">Other ways to begin ▸</button></main><div class="action-bar">
-    ${savedState ? '<button class="primary" data-a="continue" aria-describedby="saved-summary">Check and continue</button>' : ''}
+  const needsReplacement = !!saved || savedReadFailed;
+  const heading = `<div class="title-premise"><h1>The Stairwell</h1>${refused ? `<p role="status" data-refused-save>${esc(refused.message)}</p>` : ''}</div>`;
+  app().innerHTML = `<div class="page title">${topbar('', true)}<div class="title-building" role="img"></div><main class="page-body">${heading}${titleNotebook(savedState)}<button data-a="other">Other ways to begin ▸</button></main><div class="action-bar">
+    ${savedState ? '<button class="primary" data-a="continue" aria-describedby="saved-summary">Continue</button>' : ''}
     <button class="${needsReplacement ? '' : 'primary'}" data-a="new">${needsReplacement ? 'New game' : 'Begin on Monday'}</button><div class="new-confirm" hidden>${savedReadFailed ? 'The saved notebook could not be checked. Beginning may replace an existing notebook.' : 'The old notebook will be replaced.'}<div class="row"><button data-a="yes-new">Yes, begin</button><button data-a="no-new">No</button></div></div>${footer}</div></div>`;
   mountNotice();
   mountMenu(app().querySelector('.menu-slot'), null);
   mountSaveStatus();
   drawTitleBuilding(savedState);
-  app()
-    .querySelector('[data-download-unopened]')
-    ?.addEventListener('click', () => {
-      if (unopened) downloadUnopened(unopened.value);
-    });
   const continueButton = app().querySelector<HTMLButtonElement>('[data-a=continue]');
-  const openingLabel = savedState ? `Opening ${dayName(dayOf(savedState.minute))}…` : '';
-  let opening = false;
-  const showOpening = () => {
-    if (!continueButton) return;
-    continueButton.disabled = opening;
-    continueButton.setAttribute('aria-busy', String(opening));
-    const done = titlePreparation?.done;
-    continueButton.textContent = !opening
-      ? 'Check and continue'
-      : !titlePreparation || titlePreparation.settled || done === 1
-        ? `${openingLabel} last checks`
-        : typeof done === 'number'
-          ? `${openingLabel} ${Math.floor(done * 100)}%`
-          : `${openingLabel} checking every step`;
-  };
-  /** The replay of the save now shown. It starts before the player taps, and a
-   * tap joins it. A replaced save or a cancelled replay starts again. */
-  const prepare = (): PreparedNotebook | undefined => {
-    if (!saved || !savedState) return;
-    if (titlePreparation?.source !== saved || titlePreparation.stopped) discardPreparation();
-    titlePreparation ??= prepareNotebook(saved, showOpening);
-    return titlePreparation;
-  };
-  let verification: Promise<void> | undefined;
-  const verify = () => {
-    if (!verifyCheckpoint) return;
-    verification ??= verifyCheckpoint()
-      .then((replacement) => {
-        if (!replacement) return;
-        // Storage already holds the repair, so another check would not return it.
-        saved = replacement;
-        if (serial !== loadSerial) return;
-        const state = decodeBuildingWorld(replacement.engine.world);
-        cachedSaved = replacement;
-        prepare();
-        app().querySelector('.title-notebook')?.insertAdjacentHTML('afterend', titleNotebook(state));
-        app().querySelector('.title-notebook')?.remove();
-        drawTitleBuilding(state);
-      })
-      .catch((error) => {
-        if (serial !== loadSerial) {
-          // Another action owns the page. Check again if the player returns here.
-          verification = undefined;
-          return;
-        }
-        saved = null;
-        discardPreparation();
-        if (error instanceof SaveRevisionError) {
-          saveConflict = true;
-          saveFailure = error.message;
-        } else rememberSavedReadFailure(error);
-        if (continueButton) continueButton.hidden = true;
-        mountSaveStatus();
-      });
-    return verification;
-  };
-  // Paint the title first. Then rebuild the week and check its journal at once,
-  // so both are usually finished, or well under way, when the player taps.
-  if (savedState)
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (serial !== loadSerial) return;
-        prepare();
-        verify();
-      }),
-    );
   continueButton?.addEventListener('click', async () => {
-    if (!saved || !savedState || opening) return;
+    if (!saved || continueButton.disabled) return;
     if (serial !== loadSerial) {
       // Another start still owns the page. Once it has failed, this title does.
       if (pendingLoads > 0) return;
       serial = loadSerial;
     }
-    opening = true;
-    prepare();
-    showOpening();
+    continueButton.disabled = true;
     try {
-      await verify();
-      // A failed check leaves no save to open. A repaired one has replaced the replay.
-      const prepared = serial === loadSerial ? prepare() : undefined;
-      if (!saved || !prepared) return;
-      await continueNotebook(saved, false, displayedRevision, async () => {
-        const result = await prepared.result;
-        // An opened or failed world is used once. A later tap prepares another.
-        if (titlePreparation === prepared) titlePreparation = undefined;
-        if ('error' in result) throw result.error;
-        return result.world;
-      });
+      await continueSave(saved, loadedRevision);
     } finally {
-      opening = false;
-      showOpening();
+      continueButton.disabled = false;
     }
   });
   const fresh = () => startFresh();
@@ -2880,7 +2675,7 @@ function sundayPage(s: GameState) {
     <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— R.</span></div>
     <button data-a="see-tally" aria-controls="week-tally" aria-expanded="false">See the tally</button>${weekTallyHtml(s)}
     <div class="share"><div class="soft small">To share:</div><div class="hand">${esc(share)}</div><button data-a="copy">Copy</button></div>
-    <p class="soft small" data-save-status>${fileMode === 'file' ? 'Progress stays in this page. Download this run before closing.' : saveFailure ? esc(saveFailure) : savedWorld ? `Saved through ${dayLabel(savedWorld)} ${clockOf(savedWorld.minute)}.` : cachedSaved ? `Saved through ${dayLabel(cachedSaved.engine.world)} ${clockOf(cachedSaved.minute)}.` : 'The complete notebook has not been saved yet.'}</p>
+    <p class="soft small" data-save-status>${fileMode === 'file' ? 'Progress stays in this page. Download this run before closing.' : saveFailure ? esc(saveFailure) : savedWorld ? `Saved through ${dayLabel(savedWorld)} ${clockOf(savedWorld.minute)}.` : cachedSaved ? `Saved through ${dayLabel(cachedSaved.state.world)} ${clockOf(cachedSaved.state.world.minute)}.` : 'The complete notebook has not been saved yet.'}</p>
     ${closingFailures.has(s) ? `<section data-publication-failure><p role="status">${s.phase === 'end' ? `Your notebook is saved and complete. Hacer and Sevim could not be added to ${PEOPLE_ACROSS_GAMES}, so other games will not know about this week. You can close the notebook now, or try again.` : 'The last step of the week could not be saved. Your notebook is saved up to the meeting.'}</p><button data-a="retry-people">Try again</button><button data-people>Check ${PEOPLE_ACROSS_GAMES}</button><details><summary>What went wrong</summary><p>${esc(closingFailures.get(s) ?? '')}</p></details></section>` : ''}
     </main><div class="action-bar"><div class="row"><button data-a="feedback">Feedback</button><button data-a="download">Download this run</button></div>${s.month && s.month.stay === null ? '<button class="primary" data-a="next">Begin the next week</button>' : `<button class="primary" data-a="title" ${closingPending.has(s) ? 'disabled' : ''}>Close the notebook</button>`}</div>
   </div>`;
@@ -2905,7 +2700,7 @@ function sundayPage(s: GameState) {
     ?.addEventListener('click', () => navigator.clipboard?.writeText(share).catch(() => {}));
   app()
     .querySelector('[data-a="feedback"]')
-    ?.addEventListener('click', () => openFeedback(() => latestRun(s), undefined, chooseContinuityRecording));
+    ?.addEventListener('click', () => openFeedback(labRun, undefined, chooseContinuityRecording));
   app()
     .querySelector('[data-a="download"]')
     ?.addEventListener('click', () => {

@@ -2,13 +2,12 @@
  * after all world scenes use this shared Run and the complete replay gates pass.
  */
 
-import {
-  type Input as EngineInput,
-  type Offer,
-  type Payloads,
-  type PerceptData,
-  type PersonAuthoring,
-  validatePortablePerson,
+import type {
+  Input as EngineInput,
+  Offer,
+  Payloads,
+  PerceptData,
+  PersonAuthoring,
 } from '@adam0white/human-framework';
 import { canonicalPersona, type LifePreparation } from '@adam0white/lab-client';
 import { KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
@@ -25,13 +24,7 @@ import {
   prankBuilding,
   sceneEffectsBuilding,
 } from './hf-mischief.ts';
-import {
-  monthEvents,
-  monthVisitOffers,
-  promiseDues,
-  resolveMonthAction,
-  validateMonthVisits,
-} from './hf-month.ts';
+import { monthEvents, monthVisitOffers, promiseDues, resolveMonthAction } from './hf-month.ts';
 import {
   arrangeRepaymentBuilding,
   entrustBuilding,
@@ -40,7 +33,6 @@ import {
   meetingSeatsBuilding,
   resolveMeetingSeatAction,
   settleMeetingSeatsBuilding,
-  validateMeetingSeatsBuilding,
 } from './hf-month-player.ts';
 import {
   askWordBuilding,
@@ -87,57 +79,12 @@ export function buildingEngine(world: BuildingWorld): BuildingRun<BuildingWorld>
   if (!engine) throw Error('This building needs its complete HF archive. Keep the source notebook.');
   return engine;
 }
-export function restoreBuilding(checkpoint: unknown): BuildingWorld {
-  const engine = BuildingRun.restore(checkpoint, decodeBuildingWorld);
-  const world = engine.world,
-    archive = engine.exportArchive();
-  const expected = buildingSpec(world.seed, world.version);
-  expected.world.hostState = { format: 'stairwell-hf-world/1', receipts: 0, active: [] };
-  if (
-    engine.now !== mappedTime(world) ||
-    canonicalPersona(archive.initial.spec) !== canonicalPersona(expected) ||
-    archive.initial.people.length !== RIDS.length + 1 ||
-    canonicalPersona(archive.initial.people.map((person) => person.id).sort()) !==
-      canonicalPersona([...RIDS, KAPICI].sort())
-  )
-    throw Error('This building clock or authored opening does not match its HF archive. Keep the file.');
-  validateNativeLifeOpening(world.nativeLife ?? [], archive.initial.people);
-  const expectedPeople = archive.initial.people.map((person) => {
-    const template = openingPerson(person.id as Parameters<typeof openingPerson>[0], world.version);
-    if (person.portable)
-      checkBuildingPortable(
-        {
-          person: validatePortablePerson(person.portable.person),
-          mapping: structuredClone(person.portable.mapping),
-        },
-        person.id,
-        OPENING,
-      );
-    return person.portable
-      ? {
-          ...emptyPortableOpening(template),
-          portable: {
-            person: validatePortablePerson(person.portable.person),
-            mapping: structuredClone(person.portable.mapping),
-          },
-        }
-      : template;
-  });
-  // This detached public construction canonicalizes the retained birth/sex and
-  // validates the complete portable input. Fresh fiction cannot be replaced by
-  // an arbitrary same-id actor in an otherwise valid HF archive.
-  const canonicalOpening = BuildingRun.open(
-    buildingSpec(world.seed, world.version),
-    expectedPeople,
-    openingWorld(world.seed, world.version as BuildingEdition),
-  );
-  const currentPeople = canonicalOpening.exportArchive().initial.people;
-  if (canonicalPersona(currentPeople) !== canonicalPersona(archive.initial.people))
-    throw Error(
-      'This character opening does not match its recorded fresh or retained source. Keep the file.',
-    );
-  validateMonthVisits(world, engine);
-  validateMeetingSeatsBuilding(world, engine);
+/** Open a saved state. Nothing is played again: HF checks the copy of its run, and the clocks must agree. */
+export function restoreBuilding(state: unknown): BuildingWorld {
+  const engine = BuildingRun.restore(state, decodeBuildingWorld);
+  const world = engine.world;
+  if (engine.now !== mappedTime(world))
+    throw Error('This saved building does not match its residents’ clock.');
   engines.set(world, engine);
   return world;
 }
@@ -566,6 +513,8 @@ export function chooseBuilding(
         perspective: { kind: 'person', observer: person },
         people: [person],
         select: ['events'],
+        // The run keeps only its recent past, so a reading of events starts from one of them.
+        afterEvent: event.id,
       })
       .events.find(
         (entry) =>

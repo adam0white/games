@@ -142,17 +142,6 @@ function dialogShell(kind: 'menu' | 'feedback', title: string, requestClose?: ()
   return dialog;
 }
 
-export function compactRun(run: unknown): unknown {
-  if (
-    ['stairwell-file/4', 'stairwell-notebook/4', 'stairwell-file-session/1'].includes(
-      (run as { format?: string } | undefined)?.format ?? '',
-    )
-  )
-    return run;
-  const { state: _state, ...replayable } = run as Record<string, unknown>;
-  return replayable;
-}
-
 function downloadJson(text: string): void {
   const url = URL.createObjectURL(
     new Blob([text], {
@@ -166,60 +155,12 @@ function downloadJson(text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Native downloads keep the complete compact encoding measured by the file codec. */
-let runDownload: ((getRun: () => unknown) => Promise<void>) | undefined;
-export function setRunDownload(download: (getRun: () => unknown) => Promise<void>) {
-  runDownload = download;
-}
-function requestRunDownload(getRun: () => unknown) {
-  if (runDownload) {
-    void runDownload(getRun);
-    return;
-  }
-  downloadRun(getRun());
+let downloadGame: (() => Promise<void>) | undefined;
+export function setRunDownload(download: () => Promise<void>) {
+  downloadGame = download;
 }
 export function downloadRun(run: unknown): void {
-  downloadJson(JSON.stringify(compactRun(run)));
-}
-
-/** Unopened records bypass legacy compaction. Refuse any value JSON would change
- * or omit, rather than describe a lossy serialization as a recovery copy. */
-export function downloadRawRun(value: unknown): void {
-  const ancestors = new Set<object>();
-  function invalid(): never {
-    throw new Error('This saved record cannot be represented unchanged as JSON.');
-  }
-  const check = (part: unknown): void => {
-    if (part === null || typeof part === 'string' || typeof part === 'boolean') return;
-    if (typeof part === 'number') {
-      if (!Number.isFinite(part) || Object.is(part, -0)) invalid();
-      return;
-    }
-    if (typeof part !== 'object') invalid();
-    const array = Array.isArray(part);
-    const prototype = Object.getPrototypeOf(part);
-    if (
-      (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) ||
-      ancestors.has(part)
-    )
-      invalid();
-    ancestors.add(part);
-    const keys = Reflect.ownKeys(part);
-    if (array && keys.length !== part.length + 1) invalid();
-    for (const key of keys) {
-      if (array && key === 'length') continue;
-      if (typeof key !== 'string') invalid();
-      if (array && (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= part.length)) invalid();
-      const descriptor = Object.getOwnPropertyDescriptor(part, key);
-      if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) invalid();
-      check(descriptor.value);
-    }
-    ancestors.delete(part);
-  };
-  check(value);
-  const text = JSON.stringify(value);
-  if (text === undefined) invalid();
-  downloadJson(text);
+  downloadJson(JSON.stringify(run));
 }
 
 export function openFeedback(
@@ -296,7 +237,7 @@ export function openFeedback(
   summary.textContent = 'What is sent';
   const preview = document.createElement('p');
   preview.textContent =
-    'If Recording is on or you choose Share, your feedback includes the last complete saved game when one is available. It may be earlier than the current screen. It also links your play history across games on this device. Otherwise, only your note, answer and optional name are sent.';
+    'If Recording is on or you choose Share, your feedback includes a short record of this game: what you did and how it went. It also links your play history across games on this device. Otherwise, only your note, answer and optional name are sent.';
   details.append(summary, preview, privacyLink());
   const preferences = document.createElement('div');
   const status = document.createElement('p');
@@ -308,7 +249,7 @@ export function openFeedback(
   send.type = 'submit';
   send.className = 'primary';
   send.textContent = 'Submit';
-  const copy = button('Keep a copy of this run', () => requestRunDownload(getRun));
+  const copy = button('Keep a copy of this run', () => void downloadGame?.());
   try {
     copy.disabled = !getRun();
   } catch {
@@ -411,8 +352,7 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
         explanation.textContent =
           'Progress stays in this page. Download this run before closing the page. Reload returns to the file chooser.';
         body.append(explanation);
-        if (options.hasRun)
-          body.append(button('Download this run', () => requestRunDownload(options.getRun)));
+        if (options.hasRun) body.append(button('Download this run', () => void downloadGame?.()));
         if (options.chooseFile) {
           const chooseFile = options.chooseFile;
           body.append(button('Choose another file', () => leave(chooseFile)));
@@ -432,7 +372,7 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
       });
       full.className = 'sw-fullscreen';
       if (fileMode !== 'file' && options.hasRun)
-        body.append(button('Download this run', () => requestRunDownload(options.getRun)));
+        body.append(button('Download this run', () => void downloadGame?.()));
       body.append(full);
       if (options.speeds) {
         const group = document.createElement('details');
