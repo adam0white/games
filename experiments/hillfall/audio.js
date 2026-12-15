@@ -21,6 +21,18 @@ export function makeAudio({ on }) {
   // a cue, at most once per `gap` ms so forty ants biting do not become a wall of noise
   function cue(name, gap, fn) { if (!on()) return; const ac = ctx(); if (!ac || ac.state !== 'running') return; const now = performance.now(); if (now - (last[name] ?? 0) < gap) return; last[name] = now; try { fn(ac.currentTime, ac); } catch {} }
   const sfx = {
+    lift: mine => cue('honey', 300, t => {
+      const root = mine ? 76 : 69;
+      for (let i = 0; i < 3; i++) tone(hz(root + (mine ? 4 : -3) * i), t + 0.065 * i, 0.24, 0.1);
+    }),
+    deliver: mine => cue('deliver', 500, t => {
+      const notes = mine ? [62, 69, 74, 78, 81] : [69, 65, 62, 58, 53];
+      notes.forEach((n, i) => tone(hz(n), t + i * 0.085, 0.52, 0.14, 'triangle'));
+      for (const f of [120, 124, 129]) tone(f, t + 0.3, 1.72, 0.042, 'sawtooth', out, 245);
+    }),
+    swarm: () => cue('swarm', 500, t => {
+      hiss(t, 0.68, 0.33, 620, 0.6); tone(164, t, 0.57, 0.35, 'sine', out, -127);
+    }),
     bite: () => cue('bite', 55, t => { hiss(t, 0.05, 0.1, 2400 + Math.random() * 1200, 2); tone(170 + Math.random() * 60, t, 0.05, 0.05, 'square'); }),
     spit: () => cue('spit', 70, t => { tone(900, t, 0.12, 0.05, 'sine', out, -600); hiss(t, 0.06, 0.04, 5000, 3); }),
     die: () => cue('die', 60, t => { tone(260, t, 0.16, 0.09, 'sawtooth', out, -200); hiss(t, 0.12, 0.09, 900, 1); }),

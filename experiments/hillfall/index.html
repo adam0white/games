@@ -4,22 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hillfall</title>
-<meta name="description" content="A quick 3D ant war. Feed the hill, take the stumps, bring the rival hill down.">
-<meta name="theme-color" content="#16212b">
+<meta name="description" content="Lead the blue colony. Steal three drops of honey or topple the red hill.">
+<meta name="theme-color" content="#102a29">
 <style>
-:root { --ink: #f4f1e6; --dim: #b9c3cc; --panel: rgba(16, 24, 33, 0.86); --line: rgba(255, 255, 255, 0.14); --gold: #ffd166; --blue: #2f9bff; --red: #ff4b4b; --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+:root { --ink: #fff6d7; --dim: #bbd4c8; --panel: rgba(9, 37, 38, 0.94); --line: rgba(255, 255, 255, 0.14); --gold: #ffcd45; --blue: #46beff; --red: #ff6474; --hero: clamp(260px, 42dvh, 510px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: #16212b; color: var(--ink); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; background: #102a29; color: var(--ink); font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; overscroll-behavior: none; }
 canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; touch-action: manipulation; }
 button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .card { position: fixed; inset: 0; display: none; overflow-y: auto; padding: calc(14px + var(--st)) 14px calc(18px + var(--sb)); z-index: 30; }
 .card.on { display: block; }
 .sheet { max-width: 520px; margin: 0 auto; }
-#menu { background: linear-gradient(180deg, rgba(12, 18, 26, 0.25) 0%, rgba(12, 18, 26, 0.72) 34%, rgba(12, 18, 26, 0.9) 100%); }
-h1 { font-size: clamp(44px, 15vw, 78px); letter-spacing: 0.06em; margin: 8px 0 0; text-align: center; font-weight: 900; line-height: 0.95; text-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 40px rgba(255, 209, 102, 0.35); }
-h1 span { color: var(--gold); display: block; }
-.tag { text-align: center; color: var(--dim); margin: 8px 0 14px; }
+/* A close-up of the two colonies above the controls, or beside them on a wide screen. */
+body.title #c { height: var(--hero); }
+#menu { background: linear-gradient(to bottom, transparent calc(var(--hero) * 0.68), #102a29 var(--hero), #102a29); background-attachment: local; padding: 0 16px calc(14px + var(--sb)); }
+#menu .sheet { max-width: 480px; }
+#menu header { height: calc(var(--hero) * 0.85); padding-top: calc(12px + var(--st)); }
+h1 { font: italic 1000 clamp(44px, 15vw, 75px)/1 system-ui, sans-serif; text-align: center; letter-spacing: -0.07em; margin: 0; color: #fffbdd; transform: rotate(-3deg); -webkit-text-stroke: 0.095em #102a29; paint-order: stroke fill; text-shadow: 0 0.07em #102a29, 0 0.12em #102a29, 0 0.16em 0.18em #0004; }
+h1 span { color: var(--gold); }
+.tag { margin: 11px 0 0; min-height: 20px; text-align: center; font-weight: 650; font-size: 14px; }
+#play { padding: 11px 14px; font-size: 25px; letter-spacing: 0.015em; margin: 10px 0 16px; line-height: 1.15; }
+#play small { display: block; font-size: 12px; margin-top: 3px; letter-spacing: 0.04em; color: #634112; }
+#modeSeg { background: #092322; border: 1px solid #7faf8c80; }
+#modeSeg button { white-space: nowrap; font-size: clamp(12px, 3.6vw, 15px); }
+#setup { border: 1px solid var(--line); border-radius: 13px; margin: 0 0 10px; background: #163533; }
+#setup summary { padding: 11px 13px; min-height: 44px; cursor: pointer; font-weight: 700; }
+#setup summary small { float: right; color: var(--dim); line-height: 20px; }
+#setup > div { padding: 0 9px 9px; }
+#mapLine { font-size: 14px; }
+#menu .rank { font-size: 13px; padding: 0 6px; margin: 13px 0 4px; }
+#menu .rank b { font-size: 13px; color: var(--dim); }
+#menu .xp { height: 5px; }
+@media (min-width: 900px) and (orientation: landscape) {
+  :root { --rail: clamp(396px, 36vw, 534px); }
+  body.title #c { width: calc(100% - var(--rail) + 30px); height: 100%; left: auto; }
+  #menu { width: var(--rail); padding: 24px clamp(18px, 2vw, 36px); background: linear-gradient(165deg, #23554a, #0a2b2b 56%, #0a2123); box-shadow: 10px 0 44px #102a2990; }
+  #menu.on { display: flex; }
+  #menu .sheet { margin: auto; width: 100%; }
+  #menu header { height: auto; padding: 0 0 32px; }
+  h1 { font-size: clamp(61px, 6vw, 82px); }
+}
 .box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin: 10px 0; backdrop-filter: blur(6px); }
 .row { display: flex; gap: 8px; align-items: center; }
 .row > * { flex: 1; }
@@ -32,13 +57,13 @@ h1 span { color: var(--gold); display: block; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .chip { background: rgba(255, 255, 255, 0.1); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
 .seg { display: flex; background: rgba(255, 255, 255, 0.07); border-radius: 12px; padding: 4px; gap: 4px; }
-.seg button { flex: 1; padding: 10px 6px; border-radius: 9px; font-weight: 700; color: var(--dim); min-height: 44px; }
-.seg button[aria-pressed="true"] { background: #2b3d55; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.seg button { flex: 1; padding: 10px 4px; border-radius: 9px; font-weight: 700; color: var(--dim); min-height: 44px; }
+.seg button[aria-pressed="true"] { background: #346454; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .maps { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 8px; scroll-snap-type: x proximity; }
-.map { flex: 0 0 112px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; border-radius: 14px; padding: 6px; text-align: center; scroll-snap-align: center; }
+.map { flex: 0 0 98px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; border-radius: 14px; padding: 6px; text-align: center; scroll-snap-align: center; }
 .map[aria-pressed="true"] { border-color: var(--gold); background: rgba(255, 209, 102, 0.1); }
-.map canvas { width: 96px; height: 128px; border-radius: 9px; display: block; margin: 0 auto 4px; }
-.map b { display: block; } .map small { color: var(--dim); }
+.map canvas { width: 74px; height: 99px; border-radius: 9px; display: block; margin: 0 auto 4px; }
+.map b { font-size: 13px; display: block; } .map small { color: var(--dim); }
 .go { display: block; width: 100%; padding: 16px; border-radius: 16px; font-size: 21px; font-weight: 800; background: linear-gradient(180deg, #ffdf8a, #ffb938); color: #2a1a00; box-shadow: 0 5px 0 #b97a12, 0 10px 24px rgba(0, 0, 0, 0.35); margin: 14px 0 12px; }
 .go:active { transform: translateY(3px); box-shadow: 0 2px 0 #b97a12; }
 .go.small { font-size: 16px; padding: 10px 14px; width: auto; margin: 0; flex: 0 0 auto; }
@@ -53,38 +78,54 @@ h1 span { color: var(--gold); display: block; }
 #hud > * { pointer-events: auto; }
 #top { position: absolute; top: calc(6px + var(--st)); left: 6px; right: 6px; display: flex; gap: 6px; align-items: center; pointer-events: none; }
 #top > * { pointer-events: auto; }
-.pill { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 40px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pill { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 44px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .pill small { color: var(--dim); font-weight: 600; }
 #pauseBtn, #speedBtn { min-width: 44px; justify-content: center; }
-#hp { position: absolute; left: 6px; right: 96px; top: calc(52px + var(--st)); display: flex; gap: 6px; align-items: center; font-weight: 700; font-size: 13px; text-shadow: 0 1px 2px #000; pointer-events: none; }
+#hp { position: absolute; left: 6px; right: 6px; top: calc(55px + var(--st)); display: flex; gap: 6px; align-items: center; font-weight: 700; font-size: 13px; text-shadow: 0 1px 2px #000; pointer-events: none; }
 #top .pill { padding: 6px 8px; } #rate { display: none; } @media (min-width: 480px) { #rate { display: inline; } }
 #hp i { flex: 1; height: 9px; background: rgba(10, 14, 20, 0.6); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: block; }
 #hp i b { display: block; height: 100%; } #hpA b { background: var(--blue); } #hpB b { background: var(--red); float: right; }
-#mini { position: absolute; right: 6px; top: calc(54px + var(--st)); width: 84px; height: 112px; border-radius: 10px; border: 1px solid var(--line); background: #0d141b; }
-#coach { position: absolute; left: 6px; top: calc(74px + var(--st)); max-width: min(300px, calc(100% - 110px)); background: rgba(20, 30, 20, 0.9); border: 1px solid rgba(255, 209, 102, 0.6); border-radius: 12px; padding: 8px 10px; display: none; }
-#coach.on { display: block; }
-#toasts { position: absolute; left: 50%; top: calc(176px + var(--st)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; width: min(92%, 420px); }
-.toast { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-weight: 700; animation: pop 0.25s ease-out; pointer-events: auto; text-align: center; }
+#mini { position: absolute; top: calc(80px + var(--st)); right: 7px; width: 78px; height: 104px; border-radius: 12px; border: 2px solid #fdf4bd92; background: #0d141b; touch-action: none; }
+#objective { position: absolute; top: calc(80px + var(--st)); left: 7px; width: min(278px, calc(100% - 102px)); display: flex; align-items: center; justify-content: space-between; gap: 4px; border-radius: 14px; background: var(--panel); height: 45px; border: 1px solid #e7c5796e; padding: 6px 10px; font-size: 14px; font-weight: 800; }
+#objective[hidden], #orders[hidden], .act[hidden] { display: none; }
+#objective span { color: var(--gold); }
+#objective b { font-size: 15px; font-variant-numeric: tabular-nums; }
+#blueScore { color: var(--blue); } #redScore { color: var(--red); }
+#hud #coach { position: absolute; left: 7px; top: calc(132px + var(--st)); max-width: min(300px, calc(100% - 98px)); background: #0d2a27ed; border-radius: 10px; padding: 7px 10px; display: none; font-size: 13px; pointer-events: none; }
+#hud #coach.on { display: block; } #coach b { color: var(--gold); }
+#toasts { position: absolute; left: 50%; top: calc(192px + var(--st)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 5px; align-items: center; pointer-events: none; width: min(92%, 420px); }
+.toast { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; animation: pop 0.25s ease-out; pointer-events: auto; text-align: center; }
 .toast.bad { border-color: var(--red); color: #ffd6d6; } .toast.good { border-color: var(--gold); color: #fff1c9; }
 @keyframes pop { from { transform: scale(0.7); opacity: 0; } }
-#bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 6px calc(6px + var(--sb)); pointer-events: none; }
+#bottom { max-width: 622px; margin: 0 auto; position: absolute; left: 0; right: 0; bottom: 0; padding: 0 6px calc(6px + var(--sb)); pointer-events: none; }
 #bottom > * { pointer-events: auto; }
-#side { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 6px; pointer-events: none; }
-#side > * { pointer-events: auto; }
-#selrow { display: flex; gap: 6px; flex-wrap: wrap; max-width: 62%; }
-.act { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font-weight: 700; min-height: 44px; }
-.act.hot { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.35); }
-#powers { display: flex; flex-direction: column; gap: 6px; }
-.pow { width: 54px; height: 54px; border-radius: 50%; background: var(--panel); border: 2px solid var(--line); font-size: 24px; position: relative; overflow: hidden; }
-.pow i { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.62); pointer-events: none; }
-.pow.ready { border-color: var(--gold); } .pow.armed { background: #6b4a12; box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.6); }
-#bar { display: flex; gap: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px; }
+#side, #selrow, #orders, #powers { display: flex; gap: 5px; }
+#side { margin-bottom: 6px; align-items: stretch; }
+#selrow, #powers { flex: 1; }
+#orders { margin-bottom: 5px; justify-content: center; }
+.act, .pow { background: var(--panel); border: 1px solid #fff6d746; border-radius: 14px; min-height: 48px; font-size: 14px; font-weight: 800; padding: 3px 7px; }
+#armyBtn, #honeyBtn { flex: 1; }
+#orders .act { min-width: 46px; padding: 6px 13px; }
+#honeyBtn { color: #392000; background: linear-gradient(155deg, #ffe683, #ffae2c); border-color: #ffefb1; }
+#honeyBtn small { display: block; font-size: 10px; font-weight: 750; }
+.act.hot { color: #fff; background: #1c6187; border-color: #84d5ff; }
+.pow { position: relative; overflow: hidden; flex: 1; display: grid; place-items: center; padding: 4px 1px; color: #fff9df; font-size: 11px; isolation: isolate; }
+.pow svg { width: 24px; height: 24px; fill: currentColor; }
+.pow i { position: absolute; inset: auto 0 0; background: #06090ee3; pointer-events: none; }
+.pow em { position: absolute; left: 0; right: 0; top: 5px; font: 850 17px/1.25 system-ui; text-shadow: 0 1px 4px #000, 0 1px 2px #000; }
+.pow span { z-index: 1; }
+.pow:not(.ready) svg { opacity: 0.28; }
+.pow.ready { border-color: var(--gold); }
+.pow.armed { background: #7a4419; box-shadow: 0 0 0 3px var(--gold); }
+#pow-frenzy svg { color: #ffae42; } #pow-mend svg { color: #7ce89e; } #pow-gnats svg { color: #e5c3ff; }
+#bar { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 5px; }
+.unit small { display: block; font-weight: 680; font-size: clamp(10px, 2.8vw, 13px); }
 .unit { flex: 1; min-width: 0; border-radius: 11px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); padding: 2px 2px 4px; position: relative; text-align: center; min-height: 64px; overflow: hidden; }
-.unit img { width: 100%; max-width: 54px; height: 40px; object-fit: contain; display: block; margin: 0 auto; pointer-events: none; }
+.unit img { width: 100%; max-width: 60px; height: 38px; object-fit: contain; display: block; margin: 0 auto; pointer-events: none; }
 .unit b { font-size: 12.5px; display: block; font-variant-numeric: tabular-nums; } .unit b::before { content: "● "; color: var(--gold); font-size: 9px; vertical-align: 1px; }
 .unit .q { position: absolute; top: 2px; right: 4px; background: var(--gold); color: #2a1a00; border-radius: 9px; font-size: 11px; font-weight: 800; padding: 0 5px; display: none; }
 .unit .prog { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--gold); width: 0; }
-.unit.no { opacity: 0.45; } .unit.lock img { filter: grayscale(1) brightness(0.6); }
+.unit.no { opacity: 0.62; } .unit.lock img { filter: grayscale(1) brightness(0.6); }
 .unit .key { position: absolute; top: 1px; left: 4px; font-size: 10px; color: var(--dim); }
 .unit.pulse, .act.pulse, .pow.pulse { animation: pulse 0.9s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(255, 209, 102, 0.75); } }
@@ -93,10 +134,23 @@ h1 span { color: var(--gold); display: block; }
 #night { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(20, 10, 60, 0) 40%, rgba(20, 10, 60, 0.6) 100%); opacity: 0; transition: opacity 3s; z-index: 5; }
 #night.on { opacity: 1; }
 /* cards over play */
-.over { background: rgba(8, 12, 18, 0.72); display: none; align-items: center; justify-content: center; } .over.on { display: flex; }
+.over { background: rgba(8, 12, 18, 0.72); display: none; align-items: center; justify-content: center; } .over.on { display: flex; align-items: safe center; }
 .over .sheet { width: 100%; }
 .open { display: grid; gap: 10px; }
 .open button { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--panel); border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px; min-height: 84px; }
+#opener { background: linear-gradient(0deg, #092325f5 0%, #0a27257a 94%); }
+#opener .sheet { margin: auto; }
+#opener h2 { font-weight: 950; font-style: italic; font-size: clamp(25px, 7vw, 36px); letter-spacing: -0.035em; text-shadow: 0 3px #132129; }
+#openGoal { text-align: center; color: var(--gold); margin: 8px 0 17px; font-weight: 750; }
+#openSub { font-size: 14px; color: #ffeec7; margin: 0 0 6px; font-weight: 600; }
+#openList button { --accent: #6ccbff; border-color: color-mix(in srgb, var(--accent) 53%, #122d2b); background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 27%, #102728), #112a2a 48%); box-shadow: 0 5px #071c1b; }
+#openList button:nth-child(2) { --accent: #9be750; }
+#openList button:nth-child(3) { --accent: #ffc152; }
+#openList b { font-style: italic; font-weight: 900; color: var(--accent); }
+#openList small { color: var(--ink); line-height: 1.35; display: block; font-size: 14px; }
+#openList img { width: 76px; height: 76px; }
+#openList button:active, .act:active, .unit:active, .pow:active { transform: translateY(2px); }
+#openBack { display: block; margin: 15px auto 0; min-height: 44px; }
 .open button:hover, .open button:focus-visible { border-color: var(--gold); }
 .open img { width: 64px; height: 64px; object-fit: contain; flex: 0 0 auto; }
 .open b { font-size: 19px; letter-spacing: 0.05em; display: block; } .open small { color: var(--dim); }
@@ -109,9 +163,28 @@ h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.06em; text-align: cente
 .medals { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
 .medal { background: rgba(255, 209, 102, 0.16); border: 1px solid var(--gold); border-radius: 999px; padding: 4px 11px; font-weight: 700; font-size: 13.5px; }
 .how li { margin: 6px 0; } .how ul { padding-left: 20px; margin: 6px 0; }
-.kit-settings { margin: 8px 0; }
+#settings { margin: 8px 0; }
+.setting { margin: 5px 0; display: flex; align-items: center; gap: 4px; }
+.setting b { flex: 1; font-size: 14px; }
+.setting button { min-height: 42px; background: #ffffff10; border-radius: 10px; min-width: 62px; }
+.setting button.on { background: #37765f; font-weight: bold; }
+#spectating { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: var(--panel); pointer-events: none; }
+@media (pointer: coarse) { .key { display: none; } }
+@media (max-width: 360px) { .act { font-size: 12px; padding: 3px; } #top { gap: 3px; } #top .pill { padding: 3px 5px; font-size: 13px; } #objective { font-size: 12px; } .row { gap: 4px; } }
+
 @media (min-width: 760px) { .unit { min-height: 76px; } .unit img { height: 48px; } #bar { max-width: 560px; margin: 0 auto; } #mini { width: 132px; height: 176px; } #coach { max-width: 340px; } }
-@media (max-height: 520px) { #mini { width: 66px; height: 88px; } .unit { min-height: 54px; } .unit img { height: 30px; } .pow { width: 44px; height: 44px; font-size: 19px; } }
+@media (max-height: 570px) {
+  #mini { width: 66px; height: 88px; }
+  .unit { min-height: 46px; } .unit img { height: 23px; }
+  .pow { min-height: 44px; }
+  #hud #coach { top: 6px; left: 50%; max-width: 35%; } #toasts { top: 80px; }
+  #bottom { margin-left: auto; margin-right: 0; max-width: 54%; }
+  #side { margin-bottom: 2px; } #orders { position: fixed; left: 8px; bottom: calc(8px + var(--sb)); }
+}
+@media (max-height: 570px) and (max-width: 740px) {
+  #bottom { max-width: 100%; } #orders { position: static; }
+  #hud #coach { top: 132px; left: 7px; } #toasts { top: 55px; }
+}
 @media (prefers-reduced-motion: reduce) { .toast, .unit.pulse, .act.pulse, .pow.pulse { animation: none; } }
 </style>
 </head>
@@ -120,30 +193,36 @@ h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.06em; text-align: cente
 <div id="night"></div>
 <div id="box"></div>
 
+<div id="spectating" class="act" hidden>Tap to return</div>
 <div id="hud">
   <div id="top">
     <button class="pill" id="pauseBtn" aria-label="Pause">Ⅱ</button>
-    <div class="pill" id="foodP" title="Food">🍯 <span id="food">0</span> <small id="rate"></small></div>
+    <div class="pill" id="foodP" title="Food">🌰 <span id="food">0</span> <small id="rate"></small></div>
     <div class="pill" id="popP" title="Ants and room">🐜 <span id="pop">0/0</span></div>
     <div class="pill" id="clockP"><span id="clock">0:00</span></div>
     <span style="flex:1"></span>
     <button class="pill" id="speedBtn" aria-label="Game speed">1×</button>
   </div>
   <div id="hp" aria-label="Hill health: yours in blue, the rival in red"><i id="hpA"><b></b></i><span id="stumpTally">0 🌳 0</span><i id="hpB"><b></b></i></div>
+  <button id="objective" aria-label="Follow the honey"><b id="blueScore"></b><span id="runStatus"></span><b id="redScore"></b></button>
   <canvas id="mini" width="168" height="224" aria-label="Map"></canvas>
   <div id="coach" role="status"></div>
   <div id="toasts" role="status" aria-live="polite"></div>
   <div id="bottom">
+    <div id="orders" hidden>
+      <button class="act" id="backBtn">Fall back</button>
+      <button class="act" id="attackBtn">Raid red hill</button>
+      <button class="act" id="clearBtn" aria-label="Clear selection">✕</button>
+    </div>
     <div id="side">
       <div id="selrow">
-        <button class="act" id="armyBtn">⚔ Army <span id="armyN"></span></button>
-        <button class="act" id="backBtn" hidden>↩ Fall back</button>
-        <button class="act" id="clearBtn" hidden>✕</button>
+        <button class="act" id="armyBtn">Army <span id="armyN"></span></button>
+        <button class="act" id="honeyBtn">Honey<small id="honeyAction">Escort</small></button>
       </div>
       <div id="powers">
-        <button class="pow" id="pow-frenzy" aria-label="Frenzy: speed and bite for 8 seconds">🔥<i></i></button>
-        <button class="pow" id="pow-mend" aria-label="Mend: heal ants in a circle">💚<i></i></button>
-        <button class="pow" id="pow-gnats" aria-label="Gnat cloud: six fliers for 20 seconds">🦟<i></i></button>
+        <button class="pow" id="pow-frenzy" aria-label="Rush, speed and attack boost for 8 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 1 3 14h7l-1 9 12-14h-8l3-8Z"/></svg><i></i><em></em><span>Rush</span></button>
+        <button class="pow" id="pow-mend" aria-label="Mend, heal 60 percent of full health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6Z"/></svg><i></i><em></em><span>Mend</span></button>
+        <button class="pow" id="pow-gnats" aria-label="Call four gnats for 8 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 11C-3 13 0-3 7 5ZM13 11C27 13 24-3 17 5ZM9 12Q12 7 15 12L12 23Z"/><circle cx="12" cy="7" r="2.4"/></svg><i></i><em></em><span>Gnats</span></button>
       </div>
     </div>
     <div id="bar"></div>
@@ -152,20 +231,25 @@ h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.06em; text-align: cente
 
 <div class="card" id="menu">
   <div class="sheet">
-    <h1>HILL<span>FALL</span></h1>
-    <p class="tag">Feed the hill. Take the stumps. Bring the red hill down.</p>
-    <button class="go" id="play">▶ Play</button>
-    <div class="box rank"><b id="rankName">LARVA</b><div class="xp"><i id="xpBar"></i></div><span id="medalCount">🏅 0</span></div>
+    <header><h1>HILL<span>FALL</span></h1></header>
+    <div class="seg" id="modeSeg" role="group" aria-label="Mode"><button data-v="skirmish">Honey Run</button><button data-v="siege">Siege</button><button data-v="laststand">Last Stand</button></div>
+    <p class="tag" id="tag"></p>
+    <button class="go" id="play" aria-label="Play">▶ Play<small id="match"></small></button>
+    <details id="setup">
+      <summary>Battle settings <small id="setupText"></small></summary>
+      <div>
+        <div class="maps" id="maps"></div>
+        <p class="sub" id="mapLine"></p>
+        <div class="seg" id="levelSeg" role="group" aria-label="Difficulty"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div>
+        <button class="ghost" id="mutBtn" style="width:100%;margin-top:8px;text-align:left" aria-expanded="false">Twists <span id="mutN" style="float:right;color:var(--dim)">Off</span></button>
+        <div class="muts" id="muts"></div>
+      </div>
+    </details>
     <div class="box daily">
-      <div class="row"><div><small>DAILY RAID · <span id="dailyDay"></span></small><div><b id="dailyName"></b></div><div class="chips" id="dailyChips"></div></div><button class="go small" id="dailyGo">▶ Play</button></div>
+      <div class="row"><div><small>DAILY RAID · <span id="dailyDay"></span></small><div><b id="dailyName"></b></div><div class="chips" id="dailyChips"></div></div><button class="go small" id="dailyGo">Daily</button></div>
     </div>
-    <div class="seg" id="modeSeg" role="group" aria-label="Mode"><button data-v="skirmish">⚔ Skirmish</button><button data-v="laststand">🛡 Last Stand</button></div>
-    <div class="maps" id="maps"></div>
-    <p class="sub" id="mapLine" style="margin:2px 0 8px"></p>
-    <div class="seg" id="levelSeg" role="group" aria-label="Difficulty"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div>
-    <button class="ghost" id="mutBtn" style="width:100%;margin-top:8px;text-align:left" aria-expanded="false">🧪 Twists <span id="mutN" style="float:right;color:var(--dim)">Off</span></button>
-    <div class="muts" id="muts"></div>
-    <div class="row"><button class="ghost" id="watch">🎬 Watch ants fight</button><button class="ghost" id="howBtn">? How to play</button><button class="ghost" id="setBtn">⚙ Settings</button></div>
+    <div class="row"><button class="ghost" id="watch">Watch</button><button class="ghost" id="howBtn">How to play</button><button class="ghost" id="setBtn">Settings</button></div>
+    <div class="rank"><b id="rankName">LARVA</b><div class="xp"><i id="xpBar"></i></div><span id="medalCount">🏅 0</span></div>
     <div id="labNotice" class="foot"></div>
     <p class="foot">Every ant, hill and note of music is made in code. <span id="hub"></span></p>
   </div>
@@ -173,9 +257,11 @@ h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.06em; text-align: cente
 
 <div class="card over" id="opener">
   <div class="sheet">
+    <p id="openSub"></p>
     <h2>CHOOSE YOUR OPENING</h2>
-    <p class="sub" id="openSub">The clock starts when you choose. The rival picks too.</p>
+    <p id="openGoal"></p>
     <div class="open" id="openList"></div>
+    <button id="openBack">‹ Back to menu</button>
   </div>
 </div>
 
@@ -206,15 +292,13 @@ h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: 0.06em; text-align: cente
   <div class="sheet box how">
     <h2>HOW TO PLAY</h2>
     <ul>
-      <li><b>Workers gather on their own.</b> Food hatches ants: tap a picture in the bottom bar.</li>
-      <li><b>Tap Army, then tap the ground</b> to send your fighters. They fight what they meet. Tap an ant to pick just that one; double-tap to pick all of its kind.</li>
-      <li><b>Stand on a tree stump</b> with no enemy near to take it. Stumps bring food, room for more ants, and grow a thorn that shoots.</li>
-      <li><b>Evolve</b> the hill to unlock beetles and wasps.</li>
-      <li><b>Who beats whom:</b> soldiers run down spitters, spitters shoot down wasps, wasps sting beetles, beetles crush soldiers and hills.</li>
-      <li><b>Powers</b> on the right: tap one, then tap the ground.</li>
-      <li><b>Fruit falls</b> in the middle now and then. It is worth a fight.</li>
-      <li><b>At 9:00 night falls</b> and the side holding fewer stumps crumbles.</li>
-      <li>Drag to move the view, pinch or scroll to zoom. With a mouse: drag a box to pick ants, right-click to send them. Keys: 1 to 5 hatch, A army, Q W E powers, T evolve, P pause.</li>
+      <li><b>Blue is yours.</b> In Honey Run your fighters go for the drop. A carrier stops fighting and heads home. Even a wasp flies low enough to bite. Defeat a carrier to steal the drop.</li>
+      <li><b>Bring home three drops or break the red hill.</b> Each drop sends a swarm that takes a third of the rival hill’s health. A hit releases up to three defenders if there’s room.</li>
+      <li><b>Tap a portrait to hatch.</b> Workers gather food. Soldiers chase spitters. Spitters hit fliers. Evolve to hatch beetles for sieges or wasps to hunt workers and beetles.</li>
+      <li><b>Tap Rush, Mend or Gnats.</b> Aim slows time. Tap the ground or Honey to cast at the drop. Rush boosts speed and attacks for 8 seconds. Mend restores 60% health. Four gnats fight for 8 seconds.</li>
+      <li><b>Tap Army, then any spot.</b> New fighters follow that order. Tap Honey to send everyone back. Tap one ant to split it off or double-tap for its kind.</li>
+      <li><b>Hold a stump for four seconds</b> for food, more room and a thorn guard. In Siege, destroy the red hill. From 9:00 the side with fewer stumps crumbles. In Last Stand, survive the raids.</li>
+      <li>Drag to pan. Pinch or scroll to zoom. Tap the score to follow. With a mouse, drag a selection box and right-click to send. Use arrows to pan, 1–5 to hatch, A for Army, G for Honey, Q W E for powers, T to evolve and P to pause.</li>
     </ul>
     <button class="go" id="howOk">Got it</button>
   </div>

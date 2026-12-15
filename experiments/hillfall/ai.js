@@ -48,9 +48,7 @@ export class AI {
       if (!kind) break;
       const s = sim.stat(kind);
       if (me.food < s.cost || me.queue.length >= 3 || sim.popOf(this.team) + s.pop > sim.popCap(this.team)) break;
-      sim.cmd({ t: 'train', team: this.team, kind }); me.food -= 0; count[kind]++;
-      if (me.food - s.cost < 50) break;
-      me.queue.length; // the order lands next tick; one unit a think is enough when food is short
+      sim.cmd({ t: 'train', team: this.team, kind });
       break;
     }
 
@@ -60,13 +58,30 @@ export class AI {
     for (const e of enemies) for (const p of posts) { const d = (e.x - p.x) * (e.x - p.x) + (e.y - p.y) * (e.y - p.y); if (d < 13 * 13 && d < td) { td = d; threat = e; } }
     const ids = army.map(u => u.id);
     const strength = army.reduce((a, u) => a + UNITS[u.kind].pop, 0);
-    if (threat && army.length) {
+    if (sim.honey) {
+      // The main group defends the carrier. Send spare troops to the flank
+      // between runs. A real attack at home can draw the escorts away.
+      const d = sim.honey, carrier = sim.byId.get(d.carrier);
+      const atHome = threat && (hill.x - threat.x) ** 2 + (hill.y - threat.y) ** 2 < 13 ** 2;
+      const spare = army.filter(u => u !== carrier);
+      if (army.some(u => u.state !== 'escort')) sim.cmd({ t: 'escort', team: this.team });
+      if (atHome && spare.length) {
+        sim.cmd({ t: 'amove', team: this.team, ids: spare.slice(0, 4).map(u => u.id), x: threat.x, y: threat.y });
+      } else if (spare.length >= 4 && (d.ready > sim.tick || this.persona === 'warden')) {
+        const scout = spare[0];
+        const distance = p => (scout.x - p.x) ** 2 + (scout.y - p.y) ** 2;
+        const st = sim.stumps.filter(s => s.owner !== this.team).sort((a, b) => distance(a) - distance(b))[0];
+        if (st) sim.cmd({ t: 'amove', team: this.team, ids: [scout.id], x: st.x, y: st.y });
+      } else if (strength >= 14 && this.persona === 'rusher') {
+        sim.cmd({ t: 'amove', team: this.team, ids: spare.slice(0, 6).map(u => u.id), x: foe.x, y: foe.y });
+      }
+    } else if (threat && army.length) {
       const near = army.filter(u => (u.x - threat.x) * (u.x - threat.x) + (u.y - threat.y) * (u.y - threat.y) < 45 * 45 || this.mode !== 'attack').map(u => u.id);
       if (near.length) sim.cmd({ t: 'amove', team: this.team, ids: near, x: threat.x, y: threat.y });
       if (this.mode !== 'attack') this.mode = 'defend';
     } else if (this.mode === 'defend') { this.mode = 'gather'; if (ids.length) sim.cmd({ t: 'amove', team: this.team, ids, x: me.rally.x, y: me.rally.y }); }
 
-    if (this.mode === 'gather' && !threat) {
+    if (!sim.honey && this.mode === 'gather' && !threat) {
       // take the nearest stump that is not ours as soon as a few fighters exist
       if (strength >= 3) {
         let best = null, bd = 1e9;
@@ -99,14 +114,16 @@ export class AI {
     if (this.l.powers) {
       // frenzy into a real fight, mend a hurt group, gnats onto the enemy's workers
       const fight = (x, y, r) => { let a = 0, b = 0, hurt = 0; for (const u of sim.units) { const d = (u.x - x) * (u.x - x) + (u.y - y) * (u.y - y); if (d > r * r) continue; if (u.team === this.team) { a++; if (u.hp < u.maxHp * 0.5) hurt++; } else b++; } return { a, b, hurt }; };
+      const carrier = sim.byId.get(sim.honey?.carrier);
       if (army.length) {
-        const lead = army[(this.rot++) % army.length], f = fight(lead.x, lead.y, POWERS.frenzy.r);
-        if (me.power.frenzy <= 0 && f.a >= 4 && f.b >= 3) sim.cmd({ t: 'power', team: this.team, kind: 'frenzy', x: lead.x, y: lead.y });
-        else if (me.power.mend <= 0 && f.hurt >= 3) sim.cmd({ t: 'power', team: this.team, kind: 'mend', x: lead.x, y: lead.y });
+        const lead = carrier ?? army[(this.rot++) % army.length], f = fight(lead.x, lead.y, POWERS.frenzy.r);
+        const hauling = carrier?.team === this.team;
+        if (me.power.frenzy <= 0 && (hauling || (f.a >= 3 && f.b >= 2))) sim.cmd({ t: 'power', team: this.team, kind: 'frenzy', x: lead.x, y: lead.y });
+        else if (me.power.mend <= 0 && (f.hurt >= 3 || (hauling && carrier.hp < carrier.maxHp * 0.55))) sim.cmd({ t: 'power', team: this.team, kind: 'mend', x: lead.x, y: lead.y });
       }
       if (me.power.gnats <= 0) {
         const w = enemies.find(u => u.kind === 'worker' && (!foe || (u.x - foe.x) * (u.x - foe.x) + (u.y - foe.y) * (u.y - foe.y) > 10 * 10));
-        const anchor = threat ?? w;
+        const anchor = sim.honey ? (carrier && carrier.team !== this.team ? carrier : threat) : threat ?? w;
         if (anchor) sim.cmd({ t: 'power', team: this.team, kind: 'gnats', x: anchor.x, y: anchor.y });
       }
     }
