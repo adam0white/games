@@ -24,7 +24,7 @@ assert.equal(stage.dataset.met,'moon');
 p.click('settings');
 assert.ok(p.get('sheet').open && !p.get('drawer').open);
 assert.deepEqual(p.get('choices').children.map(row=>row.dataset.setting),
-  ['sound','motion','haptics','handed','pace']);
+  ['sound','motion','haptics','handed','tapHold','pace']);
 for(const row of p.get('choices').children){
   const buttons=row.children.filter(c=>c.tag==='button');
   assert.equal(buttons.length,2);

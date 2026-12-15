@@ -73,13 +73,6 @@ canvas {
 #stage[data-hold='hold'] {
   cursor: grabbing;
 }
-body:not(:has(#stage[data-hold='ready'])) .kit-keys.on {
-  display: none;
-}
-body:has(#stage[data-hold='ready']) .kit-keys.on {
-  bottom: 13%;
-  width: max-content;
-}
 button {
   min-width: 44px;
   min-height: 44px;
@@ -2038,7 +2031,7 @@ main#theatre #stage[data-scene=play][data-guest=yes] canvas {
   top:calc(var(--top) + 84px);bottom:auto;
   height:min(var(--picture),calc(100dvh - var(--top) - 88px - min(150px,20.69dvh)));
 }
-body:has(#stage[data-scene=play]) .kit-keys {display:none}
+
 main#theatre #pauseTake,main#theatre #stage[data-scene=play] ~ :is(#skip,#showFlight) {
   position:absolute;z-index:7;top:var(--top);left:5px;bottom:auto;right:auto;
   width:44px;height:44px;padding:1px;transform:none;font:700 14px/1.05 Arial,sans-serif;
@@ -2603,3 +2596,35 @@ main#theatre #stage[data-scene=play][data-mode=production][data-job=moon] canvas
   body #wares .speeds>button{font-size:var(--caption)!important}
   body #wares button:disabled{opacity:1!important;color:var(--muted)!important;--base-col:transparent;--edge-col:var(--line)}
 }
+
+/* Leave the live controls clear of the ring and of the phone home indicator. */
+#theatre #nudges {
+  position:absolute;bottom:calc(3px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  display:flex;gap:4px;z-index:9;padding:3px;border-radius:14px;background:#291325ee
+}
+#theatre #nudges button {touch-action:none;padding:0;min-width:44px;height:46px;font-size:22px}
+#theatre #nudges #latch {width:82px}
+@layer typography {
+  #theatre #nudges button {font-size:22px!important}
+  #theatre #nudges #latch {font-size:15px!important;background:#ffdf96!important;color:#271224!important}
+  #theatre #nudges #latch[aria-pressed=true] {background:#91ffe2!important}
+}
+#theatre #nudges button:active {transform:translateY(2px)}
+body:has(#stage[data-scene=play]) .kit-keys.on {
+  width:max-content;max-width:94vw;bottom:calc(2px + env(safe-area-inset-bottom));
+  padding:4px 8px;font-size:clamp(12px,2.9vw,14px)
+}
+body:has(#nudges:not([hidden])) .kit-keys.on {bottom:calc(58px + env(safe-area-inset-bottom))}
+body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-offset:-3px;box-shadow:inset 0 0 0 6px #251021}
+
+#goals {display:flex;gap:4px;align-items:stretch;flex:none}
+#goals #climb {flex:1 1 auto;min-width:0;white-space:normal}
+#goals #cover {flex:0 0 42%;white-space:normal;line-height:1.2;--base-col:#164441;--fg:#cdfff0}
+#summaryBody .invitation {display:flex;gap:8px;flex-wrap:wrap;margin-block:8px}
+#summaryBody .invitation button {flex:1 1 auto;min-height:44px;padding-inline:10px}
+.frame [data-hold][data-confirm]::after {
+  content:attr(data-confirm);display:block;color:inherit;font-size:14px;font-weight:700;
+}
+.frame .rung .controls [data-hold] {white-space:normal;line-height:1.2;min-width:44px}
+#theatre:has(#loop[data-drill=yes]) #nudges {z-index:14}
+#loop[data-drill=yes] #stopLoop {bottom:calc(58px + env(safe-area-inset-bottom))}

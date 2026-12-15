@@ -198,7 +198,7 @@ for(let n=1;n<=2;n++) {
   theatre.click('close');
   assert.equal(theatre.state().run.company.encores,n-1);
   theatre.click('encore');
-  assert.equal(theatre.get('rates').hidden,n<=3);
+  assert.equal(theatre.get('rates').hidden,false);
   theatre.hold('reset');
   through(theatre);
   curtain=theatre.state();

@@ -1,4 +1,14 @@
 {
+  "0.43.0 keyboard, visible rates and Moon in the picker": {
+    "drawerNotice": ["Hold for # s, or press Enter twice."],
+    "terms": ["Leave echoes, props · keep your tellings · Now → after a reset → after buying back your props."],
+    "terms@": ["Leave echoes, props · keep parts, helpers, tellings · Now → after a reset → after buying back your props."],
+    "thresholdtour": ["needs Bird finished"],
+    "thresholdschool": ["needs Bite finished"],
+    "button": ["Moon Nell First show +# star best # · +# a second"],
+    "small": ["Nell"],
+    "reset": ["Hold to Bow · You will be slower for about # min","Hold to Bow · You will be slower for over # min"]
+  },
   "0.42.0 panels, first try and Bow": {
     "sceneContinue": ["Continue"],
     "sceneSkip": ["Skip"],

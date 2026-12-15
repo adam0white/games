@@ -101,10 +101,10 @@ for(const [name,{save}] of Object.entries(cases)){
     if(id==='parts'){
       p.press('partTitle');gold(p,'house');
       const menu=get('rigs').children;
-      assert.equal(menu.length,8);
+      assert.equal(menu.length,9);
       for(const [i,r] of menu.entries()){
         const b=r.children[0];
-        assert.equal(b.disabled,!v.jobs[i+1].playable);
+        assert.equal(b.disabled,!v.jobs[i].playable);
         assert.ok(b.children[1].children[1].textContent);
       }
       p.press('partTitle');
@@ -137,14 +137,14 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   h.job=4;h.chosenPart=2;
   const p=await open(save);
   const r=p.state().run;
-  assert.equal(r.company.version,'0.42.0');
+  assert.equal(r.company.version,'0.43.0');
   assert.equal(r.company.stars,2*h.company.stars+h.company.completed);
   assert.ok(!('pickBest' in r.company));
   assert.equal(r.page,'parts');
   assert.equal(r.partsJob,4);
   for(const k of ['gear','bands','schools','apprentices','completed','places'])assert.deepEqual(r.company[k],h.company[k],version+' '+k);
   assert.deepEqual(r.company.jobs.map(j=>j.takes),h.company.jobs.map(j=>j.takes));
-  p.press('partTitle');p.get('rigs').children[1].children[0].click();p.idle();
+  p.press('partTitle');p.get('rigs').children[2].children[0].click();p.idle();
   p.goPage('stage');
   const q=await open(p.state(),414);
   assert.equal(q.get('house').dataset.page,'stage');

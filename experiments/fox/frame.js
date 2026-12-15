@@ -185,7 +185,7 @@ export function rungState(s,v,key,job,decision=advice(s),h){
   // A purchase spends the balance but never erases receipts for this rung.
   const left=number(Math.max(0,f.next.amount-f.now.amount));
   const needs=!f.ready?v.completed<previous && !v.solo && !(v.pair && key==='school')?
-    F.finish(W.stageNames[previous-1]):F.gates[key]:F.threshold(left,keys[0]);
+    F.finished(W.stageNames[previous-1]):F.gates[key]:F.threshold(left,keys[0]);
   const {numbers,tips,time}=h?disclosure(h,key):{numbers:true,tips:true,time:true};
   const {best}=decision,worth=tips && key===best;
   const duration=!time?'':!q && f.ready && f.next.seconds!=null?F.readyIn(F.rungTime(f.next.seconds)):F.rungTime(f.next.seconds);
@@ -265,11 +265,12 @@ export function propRow($,v,item,i,q,showTime=true){
   data(b,'rate',v.perSecond);data(b,'missing',Math.max(0,cost-n));
 }
 export function partRows(v,limit,rates,current,choose,h,open){
-  return v.jobs.slice(1).map((j,i)=>{
-    const n=i+2, name=W.stageNames[n-1], locked=!j.playable || n>limit;
+  return v.jobs.map((j,i)=>{
+    const n=i+1, name=W.stageNames[n-1], locked=!j.playable || n>limit;
     const b=button(null,()=>choose(n),'part-'+n);
     row(null,null,null,b);flag(b,'choice',true);write(b,'disabled',locked);
     data(b,'current',n===current?'yes':'');
+    attr(b,'aria-current',String(n===current));
     flag(b,'primary',n===current);
     b.append(face(n,j.student?.quality));
     const need=n>v.completed+1 && n<=v.job?F.finish(W.stageNames[n-2]):
@@ -294,7 +295,7 @@ export function partRows(v,limit,rates,current,choose,h,open){
 export function syncParts($,v,h){
   const rates=income(v).rates;
   for(const [i,r] of [...$('rigs').children].entries()){
-    const j=v.jobs[i+1],n=j.job;
+    const j=v.jobs[i],n=j.job;
     const [pick,b]=r.children;
     write(b,'hidden',!v.schools||!h.unlocked.includes('open')||!j.take);
     if(b.hidden)continue;
@@ -457,23 +458,33 @@ export function ladder($,s,v,rungs,selected){
     data(el,'locked',locked?'yes':'');data(el,'ready',q?'yes':'');
     data(el,'current',k===selected?'yes':'');
     const status=get('ruling');
-    text(get('deal'),r?F.rungs[k]:F.rung(Object.keys(F.rungs).indexOf(k)+1));
+    text(get('deal'),F.rungs[k]);
     text(status,locked?F.locked:!q?F.notYet:r.worth?F.good:F.waitChip);
     write(status,'hidden',!!q&&!r.tips);
     data(status,'worth',r?.worth?'yes':'');
     attr(status,'aria-label',r?.label||status.textContent);
     const unit=F.units[k];
-    text(get('gain'),q?F.gain(q.gain,unit,q.previous):locked?r?.needs||'':'');
-    for(const id of ['terms','controls','threshold'])write(get(id),'hidden',locked);
-    write(get('rates'),'hidden',!q||!r.numbers);
-    if(!locked){
+    text(get('gain'),q?F.gain(q.gain,unit,q.previous):'');
+    for(const id of ['terms','controls'])write(get(id),'hidden',locked);
+    const rates=k==='encore'||r?.numbers;
+    write(get('rates'),'hidden',!q||!rates);
+    if(locked){
+      const caption=get('threshold');
+      const parts=s.solo?1:k==='school'&&!s.pair?3:k==='encore'?1:2;
+      const missing=v.completed<parts;
+      const need=missing?F.finished(W.stageNames[parts-1]):!f.ready?F.gates[k]:
+        F.threshold(number(Math.ceil(f.next.amount-f.now.amount)),keys[0]);
+      text(caption,F.requires(need));
+      meter(caption,100*(missing?v.completed/parts:!f.ready?0:Math.min(1,f.now.amount/f.next.amount))+'%');
+    }else{
       const caption=get('threshold');
       text(caption,r.target);
       meter(caption,100*r.progress+'%');
       const kept=items.filter(i=>v.lasting[i]).map(i=>F.propLevel(W[i],v.lasting[i]));
-      text(get('terms'),F.trade(k,kept));
-      attr(get('terms'),'aria-label',F.tradeFull(k,kept));
-      if(q&&r.numbers){
+      const guide=q && k==='encore'?F.dot+F.rateGuide:'';
+      text(get('terms'),F.trade(k,kept)+guide);
+      attr(get('terms'),'aria-label',F.tradeFull(k,kept)+guide);
+      if(q&&rates){
         delta(get('rates'),[q.before,q.after,q.sameProps].map(number),' '+F.perSecond);
         data(get('rates'),'recovery',r.time?q.rebuildSeconds??'':'');
       }
@@ -481,7 +492,8 @@ export function ladder($,s,v,rungs,selected){
     for(const [id,target] of Object.entries(resetButtons))if(target===k){
       const b=$(id);
       write(b,'disabled',!q);write(b,'hidden',locked||!q&&id==='square');
-      text(b,q?k==='tour'?F.holdVenue(W[id]):F.hold(F.rungs[k]):F.requires(r?.needs??F.gates[k]));
+      const warning=k==='encore' && r?.slower?F.slower(r.slower):'';
+      text(b,q?k==='tour'?F.holdVenue(W[id]):F.hold(F.rungs[k])+warning:F.requires(r?.needs??F.gates[k]));
       attr(b,'aria-label',q&&k==='tour'?F.hold(W[id])+F.dot+F.venue[id]:b.textContent);
       flag(b,'primary',!!q&&k===selected&&(k!=='tour'||id===(v.venue==='square'?'square':'loft')));
     }
@@ -621,6 +633,8 @@ export function library($,v,h,story,entry,sample){
     list.push(el);
   });
   list.push(row(W.pace,W.nextPace));
+  if(v.schools)list.push(row(W.passage.cover,W.passage.coverRule));
+  if(v.encores>=3)list.push(row(W.passage.review,W.passage.reviewRule));
   if(v.encores){
     list.push(row(F.starsBuy,F.starRule),row(F.tricks,F.trickNote),row(F.propBuyer,F.autoBook(autoSeconds(v))));
     for(const k of Object.keys(F.rungs))if(v[k+'s'] || v.forecasts[k].ready)list.push(row(F.rungs[k],F.meaning[k]));

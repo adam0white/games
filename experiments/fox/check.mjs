@@ -11,6 +11,7 @@ execFileSync(process.execPath, ['--experimental-vm-modules',fileURLToPath(new UR
 execFileSync(process.execPath,[fileURLToPath(new URL('./pace.mjs',import.meta.url)),'--check'],{stdio:'inherit'});
 execFileSync(process.execPath,[fileURLToPath(new URL('./performance-check.mjs',import.meta.url))],{stdio:'inherit'});
 execFileSync(process.execPath,[fileURLToPath(new URL('./pace-calc.mjs',import.meta.url))],{stdio:'inherit'});
+execFileSync(process.execPath,[fileURLToPath(new URL('./access-bots.mjs',import.meta.url))],{stdio:'inherit'});
 await import('./owner38-check.mjs');
 await import('./show-check.mjs');
 await import('./layout-check.mjs');
@@ -181,7 +182,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.42.0');
+    assert.equal(bulk.version, '0.43.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -676,7 +677,7 @@ await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');
 await import('./owner-check.mjs');
 // Each run mutates its own browser globals, including its input clock.
-for(const name of ['owner42','owner41','owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
+for(const name of ['owner43','section','owner42','owner41','owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
   execFileSync(process.execPath,[fileURLToPath(new URL('./'+name+'-check.mjs',import.meta.url))],{stdio:'inherit'});
 }
 await (await import('./newcomer.mjs')).tapBudget();

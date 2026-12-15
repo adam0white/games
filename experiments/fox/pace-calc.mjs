@@ -11,11 +11,12 @@ const targets=[8,16,28,50,85,140,230,370];
 const names=['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night','Bow','Tour','School','Opening'];
 const round=n=>Number.isFinite(n)?+n.toFixed(1):'—';
 
-export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200,previousRoute=false,cycles,stage}={}){
+export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200,previousRoute=false,cycles,stage,cover,review}={}){
   const s=stage?game.restore(unpack(saves[stage]).run.company):{...create(173),kitchen:true},q=skill/100;
   const parts=[0],first={},stars={},tried=new Set(),guided=new Set();
   const earned=[0],bought=[],opening=[];
   let t=0,nextShow=0,spent=0;
+  const extra={cover:0,review:0,paid:0,improved:0};
   const minute=()=>t/60;
   let cycle;
   function freshClass(){
@@ -29,10 +30,24 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   // React to recommendations at the next management action. A protected
   // lesson or performance cannot accept a peak in the middle of a frame.
   const advance=n=>{
+    if(cover && activity)game.playTicks(s,n*60);
     const saved=s.orders;
     s.orders={};
     try{for(let i=0;i<n;i++){step(s,1);t++;}}finally{s.orders=saved;}
   };
+  // Management actions here are by hand. As for full shows above,
+  // charge foreground seconds and keep the opening quote.
+  function optional(offer,policy){
+    if(!offer)return;
+    if(offer.kind==='cover')delete s.cover;
+    extra[offer.kind]++;
+    if(policy!=='accept')return;
+    const start=terms(s,offer.job,'production');
+    advance(Math.ceil(game.showSeconds[offer.job-1]/game.passageCount(offer.job)));
+    const r=game.settleSection(s,offer,skill,start);
+    extra.paid+=r.paid;
+    extra.improved+=Number(r.improved);
+  }
   function buy(){
     if(!s.echoes)return;
     // Same cheapest-first policy as Buy all.
@@ -147,6 +162,7 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
       if(cycle && best!=='school')cycle[best]??=minute()-cycle.start;
       if(best==='encore'&&s.encores===3)stars.fourth=!!s.auto.encore;
       assert.ok(act(s,{type:best,specialty:job,venue:'square'}));
+      if(review && best==='encore')optional(game.bowReview(s),review);
       if(cycles && best==='tour' && (job===9 || stage))break;
       if(best==='school'){
         const n=Math.floor(s.apprentices/3);
@@ -158,6 +174,7 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     if(s.schools)for(const j of view(s).jobs){
       if(j.rehearsal.forecast.recommended && act(s,{type:'open',job:j.job}))first.open??=minute();
     }
+    if(cover)optional(game.understudy(s,true),cover);
     const frequency=activity||(!awayLimit(s)?.5:0);
     if(!frequency || t<nextShow){
       advance(frequency?Math.min(nextShow-t,30):60);continue;
@@ -175,7 +192,20 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   }
   const minutes=names.map((_,i)=>i<9?parts[i]:first[['encore','tour','school','open'][i-9]]);
   const ratios=parts.slice(2).map((n,i)=>n/parts[i+1]);
-  return {skill,activity,policy,parts,first,minutes,ratios,stars,earned,bought,opening};
+  return {skill,activity,policy,parts,first,minutes,ratios,stars,earned,bought,opening,extra};
+}
+export function optionalRows(mid=calculate()){
+  const rows=[];
+  for(const [name,cover,review] of [['Skip both','decline','decline'],['Understudy','accept'],['Review',null,'accept'],['Both','accept','accept']]){
+    const {minutes,extra}=calculate(75,.5,1,{cover,review});
+    const drift=100*Math.max(...minutes.slice(1).map((n,i)=>Math.abs(n/mid.minutes[i+1]-1)));
+    const ok=drift<=10 && (!cover||extra.cover>0) && (!review||extra.review>0) &&
+      (cover!=='accept'||extra.paid>0) && (name!=='Skip both'||(!drift && !extra.paid && !extra.improved));
+    rows.push({name,check:ok?'PASS':'FAIL',...extra,Night:round(minutes[8]),maxPercent:round(drift),minutes:minutes.map(round).join(' ')});
+  }
+  console.table(rows);
+  assert.ok(rows.every(r=>r.check==='PASS'));
+  return rows;
 }
 const baseline=[0,7.9,15.8,25.8,49.6,86,136,216,346.9,7.9,15.8,25.8,31.7];
 export function verify(rows){
@@ -263,10 +293,11 @@ export function verifyResets(cycles){
 if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
   const rows=matrix(),cycles=resetRows();
   console.log(report(rows));
-  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['0.42.0',...rows[4].minutes.map(round)]]));
+  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['0.43.0',...rows[4].minutes.map(round)]]));
   console.log('Minutes from the start or School. Moon, Bird and Bite share the first active cycle. Idle branches at each unlock before School.');
   console.log(table(['Part','Helpers','Start','Bow','Tour','Idle Bow'],
     cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.idle].map(round)])));
   verify(rows);
   verifyResets(cycles);
+  optionalRows(rows.find(r=>r.skill===75 && r.activity===.5));
 }

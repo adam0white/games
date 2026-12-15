@@ -283,7 +283,7 @@ room();
 window.fire('blur');
 silent();
 window.fire('focus');
-room();
+silent();p.click('back');room();
 document.hidden = true;
 document.fire('visibilitychange');
 silent();

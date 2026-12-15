@@ -26,6 +26,32 @@ const guards = [
   ['open',/\bopening(?: night)?s?\b/i],
   ...W.stageNames.slice(1).map((name,i)=>[i+2,new RegExp('\\b'+name+'\\b',['Bird','Bite','Street','Towns'].includes(name)?'i':'')])
 ];
+// Only the actual locked labels and the post-School feature title may
+// preview these words. Remove one visible occurrence per named element.
+// Other occurrences, canvas labels and speech still fail the original gate.
+function previews(page,get,run){
+  let parts;
+  function allow(el,label){
+    if(el.hidden || el.textContent!==label)return;
+    const i=(parts??page.parts).indexOf(label);
+    if(i<0)return;
+    parts??=page.parts.slice();
+    parts.splice(i,1);
+  }
+  const drawer=get('drawer').open;
+  if(drawer && !get('ladder').hidden){
+    for(const [rung,n] of [['tour',1],['school',2]]){
+      if(get(rung).dataset.locked!=='yes')continue;
+      allow(get('deal'+rung),W.frame.rungs[rung]);
+      allow(get('threshold'+rung),W.frame.requires(W.frame.finished(W.stageNames[n])));
+    }
+  }
+  if(run?.company?.schools && !drawer && !get('house').hidden && !get('cover').hidden){
+    const o=run.company.cover;
+    if(o)allow(get('cover'),W.passage.cover+W.frame.dot+W.helpers[o.job-1].split(' ').at(-1));
+  }
+  return parts?{...page,parts}:page;
+}
 function forbidden(page,met,reached) {
   let all=[...page.parts,...page.spoken].join('\n');
   all=all.replace(/^0 echoes$|^echoes$/gm,'');
@@ -222,7 +248,7 @@ export async function disclosure(minutes=120, fast=false) {
       if(!get('library').hidden)assert.ok(run?.chapters.length);
       if(!get('house').hidden)assert.equal(!get('stock').hidden,get('house').dataset.page==='stage'&&known.has('wick'));
     }
-    for(const [key,re] of forbidden(page,met,reached)) {
+    for(const [key,re] of forbidden(previews(page,get,run),met,reached)) {
       if(!errors[key]) fault(key,[...page.parts,...page.spoken].filter(x=>re.test(x)));
     }
     if (!injected) {

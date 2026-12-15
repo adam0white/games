@@ -107,7 +107,7 @@ const F=W.frame;
     s.invited=true;s.jobs[0].rehearsal.points=0;
     const p=await load(raw);
     for(const n of [1,2,3,4,5,6,7]){
-      if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].children[0].click();}
+      if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();}
       const el=p.get('climb');
       verb(el.textContent);
       if(n===1||n===7)assert.equal(el.textContent,'Learn Answer · lesson ›');
@@ -346,7 +346,7 @@ function inspect(p,...roots){
     const now=rows.map(r=>[r.children[1].getAttribute('aria-label'),r.children[0].children[2].children[1].textContent]);
     const company=p.state().run.company;
     for(let k=i+1;k<rows.length;k++){
-      const job=k+2,q=resetQuote(company,'open',job,false);
+      const job=Number(rows[k].children[0].dataset.action.slice('part-'.length)),q=resetQuote(company,'open',job,false);
       assert.notEqual(now[k][0],prior[k],W.stageNames[job-1]+' still quotes the old wallet');
       assert.ok(now[k][0].endsWith(F.openCost(number(partEchoes(company,job)),number(company.jobs[job-1].rehearsal.points))));
       assert.equal(now[k][1],F.gainAt(number(q.after-rate(company))));

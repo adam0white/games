@@ -48,7 +48,14 @@ function recorded(posts){
     };
   };
 }
-const drain=()=>new Promise(resolve=>setTimeout(resolve,120));
+// Compression finishes on the worker pool. Await the expected local post
+// even on a busy machine. The exact counts below still catch duplicates.
+async function drain(ready){
+  for(let i=0;i<30;i++){
+    await new Promise(resolve=>setTimeout(resolve,120));
+    if(!ready || ready())return;
+  }
+}
 test('actual kit emits assisted and stage runs at 30s and on hide with no real save access',async()=>{
   const original=globalThis.fetch;
   void Response;
@@ -57,18 +64,18 @@ test('actual kit emits assisted and stage runs at 30s and on hide with no real s
       const posts=[],store=new Map([[key,real]]);
       if(query===assist)store.set(playtest(query).slot,JSON.stringify({...sample('bird'),at:Date.now()}));
       const p=await page(390,844,store,query,false,true,false,recorded(posts));
-      through(p);p.goPage('stage');p.frames(1806);await drain();
       const runs=()=>posts.filter(r=>r.kind==='run' && r.data.final);
+      through(p);p.goPage('stage');p.frames(1806);await drain(()=>runs().length>=1);
       assert.equal(runs().length,1,query+' periodic');
       const first=runs()[0];
       assert.ok(first.data.events.some(e=>e.type==='navigate'));
       assert.equal(first.data.start.job,query.includes('night')?9:query.includes('street')?6:2);
       p.goPage('parts');
       document.hidden=true;document.visibilityState='hidden';document.fire('visibilitychange');p.leave();
-      await drain();
+      await drain(()=>runs().length>=2);
       assert.equal(runs().length,2,query+' hidden then pagehide');
       document.hidden=false;document.visibilityState='visible';document.fire('visibilitychange');window.fire('pageshow');
-      p.goPage('stage');p.leave();await drain();
+      p.goPage('stage');p.leave();await drain(()=>runs().length>=3);
       assert.equal(runs().length,3,query+' restored then pagehide alone');
       for(const r of runs()){
         assert.equal(r.runSource,'agent');
@@ -90,7 +97,7 @@ test('actual kit emits assisted and stage runs at 30s and on hide with no real s
 function pick(p,n){
   p.goPage(n===1?'stage':'parts');
   if(n>1){
-    p.press('partTitle');p.get('rigs').children[n-2].children[0].click();p.idle();
+    p.press('partTitle');p.get('rigs').children[n-1].children[0].click();p.idle();
   }
 }
 function started(p,n,mode){
@@ -157,7 +164,7 @@ test('a completed Night trick reaches the recorder with the right marks',async()
   try{
     const p=await page(390,844,new Map(),assist+'&labStage=night',false,true,false,recorded(posts));
     through(p);p.press('stars');p.get('tricks').children[8].children[1].click();through(p);
-    started(p,9,'trick');perform(p);p.leave();await drain();
+    started(p,9,'trick');perform(p);p.leave();await drain(()=>posts.some(r=>r.kind==='run' && r.data.final));
     const runs=posts.filter(r=>r.kind==='run' && r.data.final);
     const events=runs.flatMap(r=>r.data.events);
     const take=events.find(e=>e.type==='take')?.data;

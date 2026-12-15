@@ -116,7 +116,7 @@ async function wide(){
   assert.ok(miss.includes(W.guided));
   assert.doesNotMatch(miss,/of 100/);
   assert.equal(p.state().run.company.echoes,0);
-  const saved=new Map(p.leave());
+  const saved=new Map(p.leave());window.fire('pageshow');
   p.click('go');p.frames(90);
   assert.ok(p.get('card').hidden && !tree(p.get,'theatre').some(el=>el.name==='plot'));
   assert.equal(p.state().run.company.echoes,0);
@@ -139,7 +139,7 @@ async function play(profile,expected,totals,words){
     const {change}=p.state().run;
     assert.equal(change.liveEchoes+change.helperEchoes,totals[i]);
     assert.ok(!get('wallet').hidden && get('house').hidden);
-    if(n===1)resume=new Map(p.leave());
+    if(n===1){resume=new Map(p.leave());window.fire('pageshow');}
     const score=n===1?moonScore(p.state().scene.top).score:parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
     assert.equal(get('payout').textContent,n===1?W.guided:W.paid(W.exact(totals[i]))+(change.stars?W.frame.dot+W.stars(change.stars):''));

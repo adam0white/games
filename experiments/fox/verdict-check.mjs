@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {reviewSaves} from './fixtures.mjs';
+import {key} from './access-bots.mjs';
 import {page,through,tree} from './harness.mjs';
 import {handFor} from './page-bot.mjs';
 import {list,roster} from './test-roster.mjs';
@@ -178,6 +179,16 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(Math.abs(parseFloat(loop.style['--played'])-50)<1);
     p.frames(150);assert.equal(loop.style['--played'],'100%');
     p.event('up',207,loop,550);press(p,'stopLoop');
+    p.get('practise').focus();key(p,'Enter');
+    assert.equal(document.activeElement.id,'passage');
+    key(p,' ');key(p,'ArrowRight');p.frames(150);
+    assert.ok(Math.abs(parseFloat(loop.style['--played'])-50)<1);
+    key(p,'Enter');p.frames(30);
+    const paused=loop.style['--played'];p.frames(60);
+    assert.equal(loop.style['--played'],paused);
+    key(p,' ');p.frames(150);
+    assert.equal(loop.style['--played'],'100%');
+    key(p,'Escape');assert.equal(document.activeElement.id,'practise');
   }
   // A previous high score alone does not grant an unearned star.
   const challenge=save('bird-tour-ready');

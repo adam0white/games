@@ -132,15 +132,32 @@ export class Element extends EventTarget {
   setAttribute(key, value) {
     (this.attributes ??= {})[key] = String(value);
   }
+  removeAttribute(key) { if(this.attributes)delete this.attributes[key]; }
   getAttribute(key) { return this.attributes?.[key] ?? null; }
   click() { if (!this.disabled) this.fire('click'); }
-  blur() {}
+  focus() {
+    if(document.activeElement===this)return;
+    document.activeElement?.blur();
+    document.activeElement=this;
+    this.fire('focus');
+  }
+  blur() {
+    if(document.activeElement===this){document.activeElement=null;this.fire('blur');}
+  }
+  matches(s){return s===':focus-visible' && document.activeElement===this;}
+  closest(s){
+    if(s.includes('button, a[href]') && this.tag==='button')return this;
+    return null;
+  }
   getContext(name) {
     if(name!=='2d')return null;
     if(this.id!=='finger')return context;
     // Observe the first translation of the actual example hand.
     return this.spy??=new Proxy(context,{get:(target,k)=>k==='translate'?(x,y)=>{
       this.tip??={x,y};target.translate(x,y);
+    }:k==='arc'?(x,y,r,...rest)=>{
+      if((r===10 || r===16) && target.lineWidth===3 && target.strokeStyle==='#fff')this.ring={x,y,r};
+      target.arc(x,y,r,...rest);
     }:k==='clearRect'?(...args)=>{this.tip=null;target.clearRect(...args);}:target[k]});
   }
   showModal() {
@@ -196,7 +213,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     stage = get('stage'),
     key = 'fox:run:v1';
   let clock = 1,
-    next;
+    next=[];
   document.hidden=hidden;
   const reads=new Set();
   const store = new Map(raw instanceof Map ? raw : [[key, raw ?? '{broken']]);
@@ -215,10 +232,10 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       getItem: (k) => {reads.add(k);return store.get(k) ?? null;}, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k),
     },
     requestIdleCallback: fn => jobs.push(fn),
-    matchMedia: () => new Element(),
+    matchMedia: () => Object.assign(new Element(),{matches:false}),
     performance: { now: () => clock },
     requestAnimationFrame: (fn) => {
-      next = fn;
+      next.push(fn);
     },
   });
   setup?.(get);
@@ -241,7 +258,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   const frame = (n = 1, drain = true) => {
     clock += (n * 1000) / 60;
     labels=[];
-    next(clock);
+    for(const fn of next.splice(0))fn(clock);
     if (drain) idle();
     observer?.(get,labels,store.get(key),host.run,snapshot);
   };
@@ -318,7 +335,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
         goPage(n===1?'stage':'parts');
         if(n>1){
           press('partTitle');
-          const choice=get('rigs').children[n-2].children[0];
+          const choice=get('rigs').children[n-1].children[0];
           assert.ok(!choice.disabled,id);
           choice.click();idle();
           if(get('climb').dataset.to==='lesson')press('climb');
@@ -358,7 +375,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   }
   labels=[];
   if(!cold)idle();
-  next(clock);skipScene();
+  for(const fn of next.splice(0))fn(clock);skipScene();
   observer?.(get,labels,store.get(key),host.run,snapshot);
   return { target:()=>rung, warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, reads, click, press, place, key };
 }

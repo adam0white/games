@@ -34,6 +34,11 @@
       <button id="exitScene" hidden></button>
       <button id="replaySpeed" hidden></button>
       <div id="handle" hidden></div>
+      <div id="nudges" hidden>
+        <button id="nudgeLeft"></button><button id="nudgeUp"></button>
+        <button id="latch"></button>
+        <button id="nudgeDown"></button><button id="nudgeRight"></button>
+      </div>
       <section id="title" hidden>
         <div id="bill">
           <h1><span id="lead"></span> <em id="last"></em></h1>
@@ -135,7 +140,7 @@
               </div>
               <small id="propEffect"></small>
             </div>
-            <button id="climb"></button>
+            <div id="goals"><button id="climb"></button><button id="cover" hidden></button></div>
             <small id="learnFirst" hidden></small>
             <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="openingRow" tabindex="-1" hidden>
