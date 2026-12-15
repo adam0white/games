@@ -786,8 +786,8 @@ The desktop quit wish came after the game actually ended, with every household s
 
 I viewed two screenshots:
 
-- [Desktop opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/pavel/desktop/a-001.png): a wide drawing of the house, paths and well above readable introductory text. The recording notice covered part of the lower page.
-- [Phone opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/pavel/phone/b-001.png): the drawing fit the width and the text was readable; the recording notice covered the lower portion. I did not view a later phone screenshot, so I cannot assess its later layout.
+- [Desktop opening]( ~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/pavel/desktop/a-001.png): a wide drawing of the house, paths and well above readable introductory text. The recording notice covered part of the lower page.
+- [Phone opening]( ~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/pavel/phone/b-001.png): the drawing fit the width and the text was readable; the recording notice covered the lower portion. I did not view a later phone screenshot, so I cannot assess its later layout.
 
 Named taps advanced the game on both devices. Feedback opened on both. Neither attempted “I'm stopping” selection showed a successful result, and “Not now” also failed after one retry on each device. Both Feedback dialogs remained open. I entered no note or name and pressed no Submit button. Recording and consent stayed at their defaults; the menus showed **Recording: on**.
 
@@ -843,8 +843,8 @@ The desktop quit wish followed the actual ending. The phone quit wish remained t
 
 I viewed two screenshots:
 
-- [Desktop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/pavel/desktop/a-001.png>), taken at **1.720 s**: a wide drawing of the house, paths and well above readable introduction text. The recording notice covered some lower text.
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/pavel/phone/b-001.png>), taken at **2.192 s**: the drawing fit the width, and the recording notice covered the lower introduction. I did not view later phone layouts, so I cannot assess them visually.
+- [Desktop opening](<~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/pavel/desktop/a-001.png>), taken at **1.720 s**: a wide drawing of the house, paths and well above readable introduction text. The recording notice covered some lower text.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/pavel/phone/b-001.png>), taken at **2.192 s**: the drawing fit the width, and the recording notice covered the lower introduction. I did not view later phone layouts, so I cannot assess them visually.
 
 Named taps advanced the choices on both devices. At each stop, Feedback opened, **“I'm stopping”** was visibly marked pressed, and **“Not now”** returned to the menu. I typed no note or name and submitted nothing. That answers the Feedback control problem in my earlier report for these two attempts; it does not establish why the earlier attempts failed. Recording and consent stayed at their defaults; both menus showed Recording on.
 
@@ -921,9 +921,9 @@ Both quit wishes remained through stopping. I made an additional desktop first-m
 
 I viewed these screenshots:
 
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/pavel/desktop/a-001.png): readable title, mountain outlines, New game and recording notice.
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/pavel/phone/b-001.png): the title, mountains and button fit the screen.
-- [Phone climb](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/pavel/phone/b-002.png), **43.367 s**: the drawing, person buttons and movement controls fit on screen. The names crowded the slope, but the controls were readable.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/pavel/desktop/a-001.png): readable title, mountain outlines, New game and recording notice.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/pavel/phone/b-001.png): the title, mountains and button fit the screen.
+- [Phone climb](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/pavel/phone/b-002.png), **43.367 s**: the drawing, person buttons and movement controls fit on screen. The names crowded the slope, but the controls were readable.
 
 A desktop `a-002.png` shot was requested while the driver was busy, but I did not receive confirmation or view it; I make no visual claim about it. I did not view the automatic checkpoint images.
 
@@ -984,10 +984,10 @@ Both quit wishes followed an actual ending and remained through stopping.
 
 I viewed these screenshots:
 
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/desktop/a-001.png): the modal covers part of the room and story behind it; its notice and buttons are readable.
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/phone/b-001.png): the introductory notice and buttons fit the width.
-- [Phone story before scrolling](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/phone/b-002.png), **33.595 s**: readable story text filled the screen; the choices were below the visible area.
-- [Phone after scrolling](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/phone/b-003.png), **41.117 s**: both choices appeared on the room drawing. Their small pale cost text was harder to read.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/desktop/a-001.png): the modal covers part of the room and story behind it; its notice and buttons are readable.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/phone/b-001.png): the introductory notice and buttons fit the width.
+- [Phone story before scrolling](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/phone/b-002.png), **33.595 s**: readable story text filled the screen; the choices were below the visible area.
+- [Phone after scrolling](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/pavel/phone/b-003.png), **41.117 s**: both choices appeared on the room drawing. Their small pale cost text was harder to read.
 
 Named taps advanced the choices on both devices. On each, I opened Feedback, selected **“I'm stopping”**, saw that phrase fill the feedback box, and pressed Back. I typed and submitted nothing. Recording remained checked; I changed neither recording nor consent.
 
@@ -999,7 +999,7 @@ I created no worktree, server, browser or helper process and touched no reposito
 
 ## Days second fixed retest — 2026-11-02
 
-Qualified final ordinary iteration; source: `/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/report.md`; SHA-256: `96c405c53e00a91cc02a9d531d09e7e4a6aedbbd8ad4eb70dab5cf31f4482ab3`. See packet integration notes for protocol and evidence qualifications.
+Qualified final ordinary iteration; source: `~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/report.md`; SHA-256: `96c405c53e00a91cc02a9d531d09e7e4a6aedbbd8ad4eb70dab5cf31f4482ab3`. See packet integration notes for protocol and evidence qualifications.
 
 ```text
 I would return voluntarily another evening on the desktop to try a different route, but not tonight; I would not leave it running.
@@ -1046,10 +1046,10 @@ Both quit wishes followed actual endings and remained through stopping.
 
 I viewed four screenshots:
 
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/desktop/a-001.png), **2.089 s**: the readable introductory notice covered part of the room and story.
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/phone/b-001.png), **2.662 s**: the notice and buttons fit the width.
-- [Phone story](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/phone/b-002.png), **42.777 s**: readable story text filled the screen; the choices were below the visible area.
-- [Phone after scrolling](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/phone/b-003.png), **50.798 s**: both choices appeared on the room drawing. The pale cost text was small.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/desktop/a-001.png), **2.089 s**: the readable introductory notice covered part of the room and story.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/phone/b-001.png), **2.662 s**: the notice and buttons fit the width.
+- [Phone story](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/phone/b-002.png), **42.777 s**: readable story text filled the screen; the choices were below the visible area.
+- [Phone after scrolling](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/pavel/phone/b-003.png), **50.798 s**: both choices appeared on the room drawing. The pale cost text was small.
 
 Named driver taps advanced the choices on both devices. They do not establish physical mouse or touch operation. On each device I opened Feedback, selected **“I'm stopping”**, saw the phrase fill the feedback box, and pressed Back. I typed no note and submitted nothing. Recording was checked in both menus and remained untouched; I did not change consent or settings.
 

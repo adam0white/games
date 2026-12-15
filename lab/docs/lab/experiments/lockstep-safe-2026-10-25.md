@@ -53,7 +53,7 @@ Revised preregistration receipt: `2026-10-25T17:31:38Z`, SHA256 `b37bdb6e74263ff
 Exact reviewed-source commands, all exit 0:
 
 - `node packages/human/examples/tick-input-control.ts`: `review-control.log` and `.exit`.
-- `npm exec -- vitest run --config /Users/abdul/code/.lab-scratch/wt/human-framework/h3-fork-lockstep/packages/human/vitest.config.ts --root packages/human test/tick-input.test.ts`: one file, two tests passed; `review-focused.log` and `.exit`.
+- `npm exec -- vitest run --config ~/code/.lab-scratch/wt/human-framework/h3-fork-lockstep/packages/human/vitest.config.ts --root packages/human test/tick-input.test.ts`: one file, two tests passed; `review-focused.log` and `.exit`.
 - `npm run typecheck`: `review-typecheck.log` and `.exit`.
 - `npm exec -- biome check --write packages/human/src/tick-input.ts packages/human/test/tick-input.test.ts packages/human/examples/tick-input-control.ts`: three files checked; `review-format.log`.
 

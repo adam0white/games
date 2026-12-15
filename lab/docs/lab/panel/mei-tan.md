@@ -1411,7 +1411,7 @@ I would return another evening on the laptop if there were a different meeting o
 
 I am Mei Tan, 53, an accountant and carer in Singapore. This was a **retest** of His Word, round **light-1031-word-retest1**, free stop, floor 0.
 
-I read all 1,359 lines of the supplied [own history](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/own-history.md), including my earlier His Word report and the selected records from other games. The last line I read was: “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Exact unread ranges: **none**. The supplied history is selected, not my complete archive.
+I read all 1,359 lines of the supplied [own history](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/own-history.md), including my earlier His Word report and the selected records from other games. The last line I read was: “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Exact unread ranges: **none**. The supplied history is selected, not my complete archive.
 
 I used https://word.adamwhite.work/?labRunSource=agent.
 
@@ -1469,14 +1469,14 @@ I did not feel confused enough to open the confusion label. I did not try either
 
 **Laptop screenshots viewed**
 
-- [desktop/a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/desktop/a-001.png): a cream notebook page on a dark background, with the recording explanation, checked recording box and “Take a seat.” It was readable.
+- [desktop/a-001.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/desktop/a-001.png): a cream notebook page on a dark background, with the recording explanation, checked recording box and “Take a seat.” It was readable.
 
 I used Take a seat, Put the notebook on the table, Hear what someone needs, the four individual questions, Fetch Nuri’s letter, Write an agreement, the morning trial agreement, Ask the next person to sign, Menu, Feedback, “I'm stopping” and Not now. I did not view a screenshot of the laptop agreement or ending layout.
 
 **Phone screenshots viewed**
 
-- [phone/b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/phone/b-001.png): the recording page in one readable column, with the checked box and Take a seat visible.
-- [phone/b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/phone/b-002.png): the top of the agreement page, with readable writing-cost and changing-terms explanations. The agreement choices were below the visible screen.
+- [phone/b-001.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/phone/b-001.png): the recording page in one readable column, with the checked box and Take a seat visible.
+- [phone/b-002.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/mei/phone/b-002.png): the top of the agreement page, with readable writing-cost and changing-terms explanations. The agreement choices were below the visible screen.
 
 I used Take a seat, Put the notebook on the table, Speak to someone in private, Return to the table, Write an agreement, Menu, Feedback, “I'm stopping” and Not now. I did not view the lower agreement list in a screenshot or write an agreement on the phone. I saw no layout trouble in the portions I viewed.
 
@@ -1586,10 +1586,10 @@ On the phone I caught Nora at the hall. The handle question returned a specific 
 
 I viewed four screenshots:
 
-- [Laptop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/desktop/a-001.png>): the town introduction, entry button and recording notice. The large title graphic overlapped the start of the introductory text.
-- [Laptop hall](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/desktop/a-002.png>): a map on the left and hall details on the right, with Nora present and the repair count visible.
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/phone/b-001.png>): readable introduction, large entry button and recording notice at the bottom.
-- [Phone conversation](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/phone/b-002.png>): readable Ece choices in a long vertical form, with the fixed Ask button at the bottom and further choices below the visible area.
+- [Laptop opening](<~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/desktop/a-001.png>): the town introduction, entry button and recording notice. The large title graphic overlapped the start of the introductory text.
+- [Laptop hall](<~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/desktop/a-002.png>): a map on the left and hall details on the right, with Nora present and the repair count visible.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/phone/b-001.png>): readable introduction, large entry button and recording notice at the bottom.
+- [Phone conversation](<~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/mei/phone/b-002.png>): readable Ece choices in a long vertical form, with the fixed Ask button at the bottom and further choices below the visible area.
 
 On the phone, the Journal covered the map when I first tried to inspect the hall. Closing it and retrying worked. On the laptop, the two stale Nora controls returned explanations that the game state had changed; they were not established driver failures. One laptop wait returned no text, and the next response showed I had arrived. No exposed control remained inoperable after a retry.
 
@@ -1667,9 +1667,9 @@ The desktop quit wish stood. I did not reach a second pulse or the third week.
 
 I actually viewed these screenshots:
 
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/mei/phone/a-001.png>): readable introduction in one column; the recording notice crossed the page above the optional boxes. Start was below the visible area.
-- [Phone alarm choice](</Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/mei/phone/a-002.png>): large, readable choice buttons and a visible answer timer.
-- [Desktop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/mei/desktop/b-001.png>): the introduction, optional boxes and Start were visible; the recording notice crossed the area above the boxes.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/mei/phone/a-001.png>): readable introduction in one column; the recording notice crossed the page above the optional boxes. Start was below the visible area.
+- [Phone alarm choice](<~/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/mei/phone/a-002.png>): large, readable choice buttons and a visible answer timer.
+- [Desktop opening](<~/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/mei/desktop/b-001.png>): the introduction, optional boxes and Start were visible; the recording notice crossed the area above the boxes.
 
 Requests for phone `a-003.png` and desktop `b-002.png` returned no text. I did not view them and cannot say whether they were saved. Several other calls returned no text, and Skip returned `locator.innerText: Timeout 5000ms exceeded` on both devices. Later visible responses confirmed the choices and outcomes described above. A desktop Game menu call returned no text; one retry opened it. I cannot attribute those delays to the game.
 
@@ -1746,9 +1746,9 @@ I also asked for enough time to reach a neighbour. Nora left the workshop while 
 
 I actually viewed these images:
 
-- [Laptop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/mei/desktop/a-001.png>): readable title, flood introduction, entry button and recording notice.
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/mei/phone/b-001.png>): readable introduction and large entry button, with the recording notice at the bottom.
-- [Phone conversation](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/mei/phone/b-002.png>): readable Ece choices, with further choices below the visible area and the Ask button fixed at the bottom.
+- [Laptop opening](<~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/mei/desktop/a-001.png>): readable title, flood introduction, entry button and recording notice.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/mei/phone/b-001.png>): readable introduction and large entry button, with the recording notice at the bottom.
+- [Phone conversation](<~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/mei/phone/b-002.png>): readable Ece choices, with further choices below the visible area and the Ask button fixed at the bottom.
 
 I did not view a laptop gameplay screenshot or the full phone form in a screenshot.
 
@@ -1827,8 +1827,8 @@ I did not make a conditional hour offer this visit, so I cannot say whether a re
 
 I actually viewed two screenshots:
 
-- [Laptop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-inputs/mei/desktop/a-001.png>): the title, flood introduction, large entry button and recording notice were readable.
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-inputs/mei/phone/b-001.png>): the introduction and large entry button fit at 360 pixels wide; the recording notice sat along the bottom.
+- [Laptop opening](<~/code/.lab-scratch/playtest/light-1030/neighbours-final-inputs/mei/desktop/a-001.png>): the title, flood introduction, large entry button and recording notice were readable.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/neighbours-final-inputs/mei/phone/b-001.png>): the introduction and large entry button fit at 360 pixels wide; the recording notice sat along the bottom.
 
 I did not view gameplay screenshots. The phone controls I used responded, and the visible result confirmed the tool purchase. On both devices I opened Feedback at stopping, selected **“I'm stopping”**, saw it marked pressed, and closed Feedback. I typed no note and submitted nothing. Recording and consent stayed at their defaults.
 

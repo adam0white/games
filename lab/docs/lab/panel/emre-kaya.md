@@ -259,7 +259,7 @@ Every screen I looked at had more than one new idea, which the protocol counts a
 
 ### Continued alternative
 
-I stopped at 15 minutes 15 seconds (BORED). I couldn't write the report file myself: this session has no file-writing tool, and every shell call had to be a single curl. The coordinator needs to save this response to `/Users/abdul/code/.lab-scratch/playtest-b/hf3-warren-r1/emre-continued/report.md`. The coordinator can now close the browser.
+I stopped at 15 minutes 15 seconds (BORED). I couldn't write the report file myself: this session has no file-writing tool, and every shell call had to be a single curl. The coordinator needs to save this response to `~/code/.lab-scratch/playtest-b/hf3-warren-r1/emre-continued/report.md`. The coordinator can now close the browser.
 
 # Playtest report: Warren, Emre Kaya, continued arm
 
@@ -1364,7 +1364,7 @@ I would come back another evening on desktop, but only if an empty station doesn
 - **Persona:** Emre Kaya, 37, Ankara electrical technician and parent.
 - **Exposure:** retest (return visit).
 - **Round and arm:** light-1031-pass-retest2, free stop (floor 0, ceiling 20 min).
-- **Own history:** I read /Users/abdul/code/.lab-scratch/playtest/light-1030/pass-retest2/emre/own-history.md in chunks to the end (lines 1–598). I did not read beyond line 598.
+- **Own history:** I read ~/code/.lab-scratch/playtest/light-1030/pass-retest2/emre/own-history.md in chunks to the end (lines 1–598). I did not read beyond line 598.
   - I read the cleanup rule too. No server, worktree or branch is mine.
 - **URL:** https://pass.adamwhite.work/?labRunSource=agent. The footer says "People by the Human Framework 4.12.0".
 - **Session A:** 1280x800 keyboard and mouse, light mode, port 22303. About 301 s (5 min).
@@ -1625,7 +1625,7 @@ I would return voluntarily another evening on desktop to try earlier roof orders
 
 I am Emre Kaya, 37, an electrical technician and parent from Ankara. This was a **return visit** to Twice at the Well, round **light-1030**, **free stop**, floor zero and ceiling 25 minutes.
 
-I read all 1,305 lines of my supplied [own history](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/emre/own-history.md) before play. The last line read was: “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Unread ranges: **none**. My earlier Well excerpt says I stopped before the main storm after checking totals, and wanted a clearer food limit, roof-stage explanation and dismissible speech bubble.
+I read all 1,305 lines of my supplied [own history](~/code/.lab-scratch/playtest/light-1030/well-codex/emre/own-history.md) before play. The last line read was: “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Unread ranges: **none**. My earlier Well excerpt says I stopped before the main storm after checking totals, and wanted a clearer food limit, roof-stage explanation and dismissible speech bubble.
 
 The live URL was https://human.adamwhite.work/colony/?labRunSource=agent. Each session was a separate fresh game, with no imported save.
 
@@ -1691,11 +1691,11 @@ I opened the notice for hurt Samira. Her panel said she was sheltering; I did no
 
 ## 6. Device use
 
-**Desktop:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/emre/desktop/a-001.png) immediately after opening. It showed the two village maps side by side, their totals, and the introduction with the goal and start button. I used Begin, person buttons, Keep watching, Back to people, Dismiss suggestion, Game menu, Feedback, Fast, Resume, the injury notice and the report controls. I did not issue an order.
+**Desktop:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/emre/desktop/a-001.png) immediately after opening. It showed the two village maps side by side, their totals, and the introduction with the goal and start button. I used Begin, person buttons, Keep watching, Back to people, Dismiss suggestion, Game menu, Feedback, Fast, Resume, the injury notice and the report controls. I did not issue an order.
 
 Two Maryam targets and one Yusuf target became stale as their activity changed; choosing the current name worked. A later Dismiss suggestion target had disappeared, and I attempted Keep watching when it was absent; the replies listed the current controls, and I used Dismiss suggestion. My first command for “I’m confused” had a shell quoting error; the corrected command worked. These are separate from game outcomes.
 
-**Phone:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/emre/phone/b-001.png) immediately after opening. It showed the narrow opening page, readable instructions and start button, with the village button covering part of the title. I also viewed [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/emre/phone/b-002.png): it showed the Human map, Yusuf’s speech bubble, the bottom of the food explanation and the order buttons.
+**Phone:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/emre/phone/b-001.png) immediately after opening. It showed the narrow opening page, readable instructions and start button, with the village button covering part of the title. I also viewed [b-002.png](~/code/.lab-scratch/playtest/light-1030/well-codex/emre/phone/b-002.png): it showed the Human map, Yusuf’s speech bubble, the bottom of the food explanation and the order buttons.
 
 I used Begin, Yusuf’s person button, Order Yusuf to House, Back to people, Game menu and Feedback. Yusuf agreed and began building, though he had already been travelling to the house. The named speech-dismiss control returned **“control is covered or off screen”** twice, once with his panel open and once after closing it. Under the assigned driver rule, that ended the session. The speech later disappeared by the time I opened the menu, but I cannot attribute that to either failed tap. I did not view the phone’s later game or Feedback layout in a screenshot.
 
@@ -1796,11 +1796,11 @@ The journal said four routine lines were grouped under Daily routine. That reduc
 
 I actually viewed these screenshots:
 
-- **Desktop [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/emre/desktop/a-001.png):** the title, shelter goal, village illustration and Begin button.
-- **Desktop [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/emre/desktop/a-002.png):** the cellar and surrounding stone, with chalk selected and the prompt visible. I used it to choose the adjacent wall.
-- **Desktop [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/emre/desktop/a-003.png):** the red marked square remained beside the cellar; Yusuf’s answer was visible in the journal area.
-- **Phone [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/emre/phone/b-001.png):** the title and Begin button fit the narrow screen.
-- **Phone [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/emre/phone/b-002.png):** the hill was small but distinguishable; the prompt, zoom controls and bottom tools were visible. My subsequent tap marked one square.
+- **Desktop [a-001.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/emre/desktop/a-001.png):** the title, shelter goal, village illustration and Begin button.
+- **Desktop [a-002.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/emre/desktop/a-002.png):** the cellar and surrounding stone, with chalk selected and the prompt visible. I used it to choose the adjacent wall.
+- **Desktop [a-003.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/emre/desktop/a-003.png):** the red marked square remained beside the cellar; Yusuf’s answer was visible in the journal area.
+- **Phone [b-001.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/emre/phone/b-001.png):** the title and Begin button fit the narrow screen.
+- **Phone [b-002.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/emre/phone/b-002.png):** the hill was small but distinguishable; the prompt, zoom controls and bottom tools were visible. My subsequent tap marked one square.
 
 At each stop I opened Feedback, selected **“I’m stopping,”** saw it pressed, and used **Back to the game**, which returned to the menu. I typed no note and submitted nothing. My first desktop command for the confused label had a shell quoting error; the corrected command worked. One other malformed shell command made no request. Neither was a game-control failure.
 
@@ -1886,7 +1886,7 @@ Neither session reached 180 seconds, so there were **no engagement pulses**. Bot
 
 The initial goal, travel time, Nora’s deadline and the conditional promise were clear. The phone comparison reported 5 → 6 repairs over six simulated hours with additional tools, and explicitly cautioned that the two runs did not establish a general effect or explain the mechanism. I do not know whether my earlier tool purchase was necessary. On desktop, the record showed Nora later drank and my hour became due; reopening her was how I found it.
 
-I actually viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/emre/phone/b-001.png), [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/emre/desktop/a-001.png), and [desktop a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/emre/desktop/a-002.png). The last showed the town map beside Nora’s conversation and the work-offer choices. Other gameplay and Feedback details above come from the driver’s visible text, not viewed screenshots. A phone text-match attempt for “Your work” was not a current clickable control; a later Skip target had become stale. One Feedback command had a shell quoting error before the corrected tap. I saw no control block that stopped play.
+I actually viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/emre/phone/b-001.png), [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/emre/desktop/a-001.png), and [desktop a-002.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/emre/desktop/a-002.png). The last showed the town map beside Nora’s conversation and the work-offer choices. Other gameplay and Feedback details above come from the driver’s visible text, not viewed screenshots. A phone text-match attempt for “Your work” was not a current clickable control; a later Skip target had become stale. One Feedback command had a shell quoting error before the corrected tap. I saw no control block that stopped play.
 
 When confused on each device, I opened Feedback, selected **“I’m confused”**, saw it pressed and closed Feedback. Before each stop I selected **“I’m stopping”**, saw it pressed and closed Feedback. I typed no note and submitted nothing.
 
@@ -1961,9 +1961,9 @@ The ending’s save message also appeared in my earlier Well report, where I did
 
 ### Device behavior and feedback
 
-I actually viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/emre/desktop/a-001.png) immediately after opening. It showed the two village maps and totals beside the opening goal and preparation choices.
+I actually viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/emre/desktop/a-001.png) immediately after opening. It showed the two village maps and totals beside the opening goal and preparation choices.
 
-I actually viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/emre/phone/b-001.png) immediately after opening. The goal and start button were readable; **Show Human village** covered part of the title. A later phone screenshot was requested during the driver delay, but I received no completion and did not view it. Other phone gameplay and the ending above are from the driver’s visible text.
+I actually viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/emre/phone/b-001.png) immediately after opening. The goal and start button were readable; **Show Human village** covered part of the title. A later phone screenshot was requested during the driver delay, but I received no completion and did not view it. Other phone gameplay and the ending above are from the driver’s visible text.
 
 On desktop, the first dismissal attempt returned “covered or off screen.” At retry the control was no longer present; the speech had disappeared, but I cannot say why. Earlier, a Yusuf activity label became stale and I used the current label successfully. On phone, some changing suggestions and activity labels also became stale. The delayed phone response recovered, and I continued.
 
@@ -2043,9 +2043,9 @@ The visible cues prompted these recognitions:
 
 I made no new cross-game person recognition. The phone lantern was a recognition of the desktop session just played, not a separate earlier memory.
 
-I viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-001.png), [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-002.png), [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-003.png), [a-004.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-004.png) and [a-005.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-005.png). The opening was readable, and the board displayed the jobs in columns; the lower cards extended beneath the fixed bottom controls. Several cards shared “Open on bench,” so the driver required a point choice. I also made one stale “Governor” tap while Notes was open; selecting Repair first resolved it.
+I viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-001.png), [a-002.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-002.png), [a-003.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-003.png), [a-004.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-004.png) and [a-005.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/desktop/a-005.png). The opening was readable, and the board displayed the jobs in columns; the lower cards extended beneath the fixed bottom controls. Several cards shared “Open on bench,” so the driver required a point choice. I also made one stale “Governor” tap while Notes was open; selecting Repair first resolved it.
 
-I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/phone/b-001.png) and [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/phone/b-002.png). The opening fit the narrow screen. The returned-lantern page showed the result, with more of the receipt below the visible area. Other gameplay details come from the driver’s visible text.
+I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/phone/b-001.png) and [b-002.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/emre/phone/b-002.png). The opening fit the narrow screen. The returned-lantern page showed the result, with more of the receipt below the visible area. Other gameplay details come from the driver’s visible text.
 
 At each stop I opened Feedback, selected **“I’m stopping,”** saw it pressed, and used **Back to the menu**. I typed no note and submitted nothing. The coordinator owns the drivers and browser cleanup. I created no worktree, branch, server, browser or worker and touched no repository; no worktree listing applies.
 ```
@@ -2119,7 +2119,7 @@ Compared with my earlier Neighbours asks, the desktop opening overlap was **not 
 
 **Device behavior and feedback**
 
-I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/emre/phone/b-001.png) immediately after opening. The goal and large entry button fit and were readable. I viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/emre/desktop/a-001.png) immediately after opening; the title artwork and goal were separate and readable. These were the only manual screenshots I took and viewed. Gameplay and Feedback details come from the driver’s visible text.
+I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/emre/phone/b-001.png) immediately after opening. The goal and large entry button fit and were readable. I viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/emre/desktop/a-001.png) immediately after opening; the title artwork and goal were separate and readable. These were the only manual screenshots I took and viewed. Gameplay and Feedback details come from the driver’s visible text.
 
 On phone, a “Your work” text tap was not a current clickable control. A Nora tap was covered by the open journal; I closed the journal and selected her current activity label successfully. On desktop, “Help the town” was unavailable while place details were open; closing those details exposed it. None stopped play. Skip continued advancing until I stopped it on each run; on phone it carried the town into Day 2 while the journal was open.
 
@@ -2201,9 +2201,9 @@ Visible cues prompted these memories:
 
 **Screenshots and device behavior**
 
-I actually viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-001.png) immediately after opening. The dark title page had a large lantern, a clear goal and a prominent Start repairing button. I also viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-002.png), [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-003.png), [a-004.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-004.png) and [a-005.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-005.png). The board displayed jobs in columns; I scrolled to the accepted fan and music box and used their visible positions because several buttons shared “Open on bench.”
+I actually viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-001.png) immediately after opening. The dark title page had a large lantern, a clear goal and a prominent Start repairing button. I also viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-002.png), [a-003.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-003.png), [a-004.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-004.png) and [a-005.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/desktop/a-005.png). The board displayed jobs in columns; I scrolled to the accepted fan and music box and used their visible positions because several buttons shared “Open on bench.”
 
-I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/phone/b-001.png) immediately after opening. The title, goal and large start button fit the narrow screen. Later phone gameplay and Feedback observations come from the driver’s visible text; I did not view a gameplay screenshot on that device. No control block stopped either session.
+I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/emre/phone/b-001.png) immediately after opening. The title, goal and large start button fit the narrow screen. Later phone gameplay and Feedback observations come from the driver’s visible text; I did not view a gameplay screenshot on that device. No control block stopped either session.
 
 When the retained meter condition and the negative speed confused me, I opened Feedback each time, selected **“I’m confused”**, saw it pressed, and used **Back to the menu**. At each stop I selected **“I’m stopping”**, saw it pressed, and went back. I typed no note and submitted nothing. One malformed desktop command for the confused label failed in my shell before sending a request; the corrected command worked.
 
@@ -2270,9 +2270,9 @@ The visible cues prompted these memories:
 
 I did not reach the music box or its negative motion readings, a recovered cell, or a later night with a cash deduction. I cannot assess those earlier questions from this visit.
 
-I viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/desktop/a-001.png) immediately after opening: the lantern artwork, goal and start button were clear. I also viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/desktop/a-002.png) and [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/desktop/a-003.png). The board used columns, and scrolling exposed Nora’s accepted light below the other workshop cards. I selected it by its visible position because the cards shared “Open on bench.”
+I viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/desktop/a-001.png) immediately after opening: the lantern artwork, goal and start button were clear. I also viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/desktop/a-002.png) and [a-003.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/desktop/a-003.png). The board used columns, and scrolling exposed Nora’s accepted light below the other workshop cards. I selected it by its visible position because the cards shared “Open on bench.”
 
-I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/phone/b-001.png) immediately after opening. The title, goal and large start button fit the narrow screen. Later phone gameplay and Feedback observations come from the driver’s visible text; I did not view a phone gameplay screenshot. No control block stopped play.
+I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/emre/phone/b-001.png) immediately after opening. The title, goal and large start button fit the narrow screen. Later phone gameplay and Feedback observations come from the driver’s visible text; I did not view a phone gameplay screenshot. No control block stopped play.
 
 For the meter confusion on desktop, I opened Feedback, selected **“I’m confused,”** saw it pressed and used **Back to the menu**. At each stop I selected **“I’m stopping,”** saw it pressed and went back. I typed no note and did not submit feedback.
 
@@ -2351,7 +2351,7 @@ My earlier ask to understand what remains for hall safety is still unresolved in
 
 **Device and feedback observations**
 
-I viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/emre/desktop/a-001.png) immediately after opening. The goal and entry button were readable, and the artwork did not cover the goal. I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/emre/phone/b-001.png) immediately after opening. The goal and large entry button fit the narrow screen. These were the only manual screenshots I viewed; later gameplay and Feedback observations come from the driver’s visible text.
+I viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/emre/desktop/a-001.png) immediately after opening. The goal and entry button were readable, and the artwork did not cover the goal. I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/emre/phone/b-001.png) immediately after opening. The goal and large entry button fit the narrow screen. These were the only manual screenshots I viewed; later gameplay and Feedback observations come from the driver’s visible text.
 
 On desktop, one attempt to select the hall used a name absent from the current panel; the current **Inspect Flooded hall** control worked. The repair-hour control was disabled with a game-state explanation, not a driver block. On phone, the support-hour tap initially showed “Sending your action”; the later journal confirmed that the hour was completed.
 
@@ -2407,7 +2407,7 @@ Phone:
 
 Both quit wishes came after an explicit ending and persisted. I logged no first-minute entry or pulse: desktop stopped before 60 seconds; phone reached 60 seconds during the Feedback wrap after the story had ended. The first-minute and later pulse checkpoints were untested on both devices.
 
-I viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/desktop/a-001.png) immediately after opening. The notice and start button were readable over the two-column room. I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/phone/b-001.png) immediately after opening; the notice and buttons fit the narrow screen. On phone, [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/phone/b-002.png) showed the story occupying most of the screen with the choices below, and [b-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/phone/b-003.png) showed both choice cards after scrolling. Later observations came from the driver’s visible text. No control blocked either session.
+I viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/desktop/a-001.png) immediately after opening. The notice and start button were readable over the two-column room. I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/phone/b-001.png) immediately after opening; the notice and buttons fit the narrow screen. On phone, [b-002.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/phone/b-002.png) showed the story occupying most of the screen with the choices below, and [b-003.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/emre/phone/b-003.png) showed both choice cards after scrolling. Later observations came from the driver’s visible text. No control blocked either session.
 
 For the savings confusion on desktop, I opened Feedback and chose **“I’m confused.”** The quick label filled the feedback box; I used Back. At each stop I chose **“I’m stopping,”** which filled the box, and used Back. I typed no note, submitted nothing and changed no recording or consent setting.
 
@@ -2419,7 +2419,7 @@ The coordinator owns the drivers and browser cleanup. I created no worktree, bra
 
 ## Days second fixed retest — 2026-11-02
 
-Qualified final ordinary iteration; source: `/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/emre/report.md`; SHA-256: `73811617d7f4c3301ed1d4088ca49ebd9bf67548ec364729c738aed70f10dde8`. See packet integration notes for protocol and evidence qualifications.
+Qualified final ordinary iteration; source: `~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/emre/report.md`; SHA-256: `73811617d7f4c3301ed1d4088ca49ebd9bf67548ec364729c738aed70f10dde8`. See packet integration notes for protocol and evidence qualifications.
 
 ```text
 I would return voluntarily another evening on desktop to try another path, but I would not leave it running or play again tonight.
@@ -2464,7 +2464,7 @@ Phone:
 
 Both quit wishes came after an explicit ending and persisted. The desktop story ended before 60 seconds; its first-minute checkpoint was untested, although the Feedback wrap continued past 60 seconds. The phone reached a valid first-minute entry. Both sessions ended before 180 seconds, so pulses and later timed checkpoints were untested.
 
-I viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/emre/desktop/a-001.png) immediately after opening. The notice and start buttons were readable over the two-column room. I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/emre/phone/b-001.png) immediately after opening. The notice and buttons fit the narrow screen. These were the only manual screenshots I viewed; later gameplay and Feedback observations come from the driver’s visible text. I did not inspect a phone gameplay screenshot, so I cannot assess the choice-card layout this time. No control blocked either session.
+I viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/emre/desktop/a-001.png) immediately after opening. The notice and start buttons were readable over the two-column room. I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/emre/phone/b-001.png) immediately after opening. The notice and buttons fit the narrow screen. These were the only manual screenshots I viewed; later gameplay and Feedback observations come from the driver’s visible text. I did not inspect a phone gameplay screenshot, so I cannot assess the choice-card layout this time. No control blocked either session.
 
 For the savings confusion on phone, I opened Feedback and chose **“I’m confused.”** It filled the feedback box, and I used Back. At each stop I chose **“I’m stopping,”** which filled the box, and used Back. The phone’s earlier “I’m confused” draft was still present when I reopened Feedback and was replaced by “I’m stopping.” I typed no note, submitted nothing and did not toggle recording.
 

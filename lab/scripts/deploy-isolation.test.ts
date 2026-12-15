@@ -13,10 +13,11 @@ vi.mock('node:fs', () => ({
 }));
 const commit = 'abc123';
 const temporary = join(tmpdir(), 'hf-deploy-mock');
-const checkout = join(temporary, 'source');
+const tree = join(temporary, 'source');
+const checkout = join(tree, 'lab');
 const workflow = (overrides = {}) => ({
   id: 10,
-  name: 'CI',
+  name: 'Lab',
   head_sha: commit,
   head_branch: 'main',
   event: 'push',
@@ -27,7 +28,7 @@ const workflow = (overrides = {}) => ({
 });
 const check = (overrides = {}) => ({
   id: 1,
-  name: 'ci',
+  name: 'lab-ci',
   head_sha: commit,
   check_suite: { id: 100 },
   status: 'completed',
@@ -101,7 +102,7 @@ afterEach(() => {
 describe('deploy workflow identity and isolation', () => {
   it('trusts only linked CI and installs, builds, stamps and deploys from the detached SHA', async () => {
     await run();
-    expect(calls()).toContainEqual(['git', ['worktree', 'add', '--detach', checkout, commit]]);
+    expect(calls()).toContainEqual(['git', ['worktree', 'add', '--detach', tree, commit]]);
     expect(calls()).not.toContainEqual(['npm', ['run', 'check']]);
     const commands = vi.mocked(execFileSync).mock.calls;
     expect(commands.findIndex(([cmd]) => cmd === 'gh')).toBeLessThan(
@@ -129,8 +130,10 @@ describe('deploy workflow identity and isolation', () => {
     });
     const resolver = commands.find(([cmd]) => cmd === process.execPath);
     expect(resolver?.[2]).toMatchObject({ cwd: checkout });
-    expect(fetch).toHaveBeenCalledWith('https://human.adamwhite.work/release.json', { cache: 'no-store' });
-    expect(calls().at(-1)).toEqual(['git', ['worktree', 'remove', '--force', checkout]]);
+    expect(fetch).toHaveBeenCalledWith('https://human.adamwhite.work/lab/release.json', {
+      cache: 'no-store',
+    });
+    expect(calls().at(-1)).toEqual(['git', ['worktree', 'remove', '--force', tree]]);
     expect(rmSync).toHaveBeenCalledWith(temporary, { recursive: true, force: true });
   });
 
@@ -149,7 +152,7 @@ describe('deploy workflow identity and isolation', () => {
     branch = name;
     await run('--dry-run');
     expect(calls()).toContainEqual(['git', ['fetch', 'origin', 'main']]);
-    expect(calls()).toContainEqual(['git', ['worktree', 'add', '--detach', checkout, commit]]);
+    expect(calls()).toContainEqual(['git', ['worktree', 'add', '--detach', tree, commit]]);
     expect(calls()).toContainEqual([
       'pnpm',
       ['exec', 'cf', 'deploy', '--prebuilt', '--mode', 'production', '--dry-run'],
@@ -174,7 +177,7 @@ describe('deploy workflow identity and isolation', () => {
     { event: 'pull_request' },
   ])('rejects a workflow with mismatched identity %j', async (overrides) => {
     runs = [[workflow(overrides)]];
-    await expect(run()).rejects.toThrow('Missing CI push workflow');
+    await expect(run()).rejects.toThrow('Missing Lab workflow run');
     expect(mkdtempSync).not.toHaveBeenCalled();
   });
 
@@ -282,7 +285,7 @@ describe('deploy workflow identity and isolation', () => {
   ])('cleans up after %s fails', async (command) => {
     failure = command;
     await expect(run()).rejects.toThrow('injected failure');
-    expect(calls()).toContainEqual(['git', ['worktree', 'remove', '--force', checkout]]);
+    expect(calls()).toContainEqual(['git', ['worktree', 'remove', '--force', tree]]);
     expect(rmSync).toHaveBeenCalled();
   });
 
@@ -290,7 +293,7 @@ describe('deploy workflow identity and isolation', () => {
     runs = [[]];
     failure = 'npm run check';
     await expect(run('--full-check')).rejects.toThrow('injected failure');
-    expect(calls()).toContainEqual(['git', ['worktree', 'remove', '--force', checkout]]);
+    expect(calls()).toContainEqual(['git', ['worktree', 'remove', '--force', tree]]);
   });
 
   it('cleans up after live verification fails', async () => {
@@ -301,6 +304,6 @@ describe('deploy workflow identity and isolation', () => {
     const result = expect(run()).rejects.toThrow(`Live commit wrong != ${commit}`);
     await vi.advanceTimersByTimeAsync(30_000);
     await result;
-    expect(calls()).toContainEqual(['git', ['worktree', 'remove', '--force', checkout]]);
+    expect(calls()).toContainEqual(['git', ['worktree', 'remove', '--force', tree]]);
   });
 });

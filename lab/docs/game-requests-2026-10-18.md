@@ -1,8 +1,8 @@
 # Game requests to HF, triaged 2026-10-18
 
 Sources:
-- The Rope: `/Users/abdul/code/rope/docs/hf-requests.md` and `docs/findings.md`.
-- Neighbours: `/Users/abdul/code/concordia/docs/neighbours/hf-requests.md`.
+- The Rope: `~/code/rope/docs/hf-requests.md` and `docs/findings.md`.
+- Neighbours: `~/code/concordia/docs/neighbours/hf-requests.md`.
 
 Ranked by how much each would improve the games. "Confirmed" means read in the code or the game's own measurements. "Assumed" means not yet reproduced in HF.
 
@@ -65,7 +65,7 @@ Source: docs/playtests/owner-2026-10-19.md in the rope repo (export seed 3341448
 
 ## The Pass, owner playtest (2026-10-19)
 
-Source: `/Users/abdul/code/pass/docs/playtests/owner-2026-10-19.md` and `docs/hf-requests.md` in that repo. Items 1 and 2 are confirmed headlessly on the live build (HF 2.7.0). The proposed causes are read from the decision terms and not reproduced inside HF.
+Source: `~/code/pass/docs/playtests/owner-2026-10-19.md` and `docs/hf-requests.md` in that repo. Items 1 and 2 are confirmed headlessly on the live build (HF 2.7.0). The proposed causes are read from the decision terms and not reproduced inside HF.
 
 1. **A deferral names the counter-offer, not what decided it (owner-reported).** The owner wrote: "someone is taking a break and they wouldn't accept a task, but they accept other tasks, after which they accept the original task anyway, like a workaround." Seed 1, Monday 19:24: a cook one minute into a self-chosen break defers the grill ("Not now. After I take ten out back."): grill 0.093, including `forecast:body` -0.149, against the break's 0.029 plus inertia. He assents to the cold side (0.224, no forecast cost). Two minutes later, from the cold side (a voice-chosen activity), he assents to the grill (0.105). Every verdict follows the will's rules, but the sentence implies the break blocks everything. Proposal: `SuggestionResolution.decidedBy?: { kind: 'inertia' | 'term'; source?: string; margin: number }`, the gap the suggestion failed to close and the largest term separating the suggested option from the winner. `voiceLine` could then say "not the grill, not straight off my break" instead of "after X". Generic: any running activity that protects against heavy asks but not light ones. Target 2.8.0 (the coordinator's call). The Pass phrases this in the host meanwhile.
 2. **`promptingLine` lens vocabulary is not caption-ready.** "The self pulled; held back." was shown to players three times in one night and read as jargon. Proposal: an optional third-person, plain-language variant (`promptingLine(..., { person: 'third', name })`), e.g. "Rafi looked at the jar, then back at the sink." The Pass composes its own meanwhile.
@@ -76,7 +76,7 @@ Source: `/Users/abdul/code/pass/docs/playtests/owner-2026-10-19.md` and `docs/hf
 
 ## The Glance (2026-10-19)
 
-Source: `/Users/abdul/code/glance/docs/hf-requests.md` (HF 2.7.0). A night-desk game: dam keepers report gauge figures through their own fatigue. Each item has a host workaround.
+Source: `~/code/glance/docs/hf-requests.md` (HF 2.7.0). A night-desk game: dam keepers report gauge figures through their own fatigue. Each item has a host workaround.
 
 1. **Forecast thresholds are not host-tunable** (confirmed by reading `prospection/forecast.js`). `comfortAt 0.8` and `spentAt 0.97` sit above where night keepers live (sleepiness 0.6 to 0.85 in the trough), so the forecast is silent and then "spent". Proposal: optional `{ comfortAt, spentAt }` per person or per call, defaults unchanged.
 2. **No involuntary sleep onset** (confirmed: no faculty). HF sleeps only by decision. Proposal: an opt-in doze hazard from true sleepiness, posture and stimulation, from the person's seeded RNG, ended by a salient percept. The Glance rolls it in the host.

@@ -329,7 +329,7 @@ Both devices belong to this same evening, in the order in the original report. T
 ## 1. Session
 
 - Persona: Samir Haddad. Exposure: first visit. Round light-1030, first panel round, arm free stop (floor 0).
-- Own history: /Users/abdul/code/.lab-scratch/playtest/light-1030/glance/samir/own-history.md. It holds other games and nothing about The Glance.
+- Own history: ~/code/.lab-scratch/playtest/light-1030/glance/samir/own-history.md. It holds other games and nothing about The Glance.
 - URL: https://glance.adamwhite.work/?labRunSource=agent
 - Session A: desktop 1280x800, port 21243, 207 s (3 min 27 s).
 - Session B: phone 360x690, port 21242, about 76 s.
@@ -784,7 +784,7 @@ I might return another evening on desktop if there were a longer meeting with mo
 
 I am Samir Haddad, returning to **His Word** for round **light-1031-word-retest1**, free-stop arm. I started a fresh, independent game on each device at https://word.adamwhite.work/?labRunSource=agent.
 
-I read all 851 lines of my supplied [own history](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/own-history.md), including my earlier His Word report and the later diaries. The last line read was “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” **Unread ranges: none.** My earlier His Word report is the source of my memories of this game.
+I read all 851 lines of my supplied [own history](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/own-history.md), including my earlier His Word report and the later diaries. The last line read was “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” **Unread ranges: none.** My earlier His Word report is the source of my memories of this game.
 
 - **Desktop:** 1280×800, keyboard and mouse, port 22605. Stop logged at **57.007 seconds**.
 - **Phone:** 360×690, touch, port 22604. Stop logged at **26.472 seconds**.
@@ -836,9 +836,9 @@ I was uncertain whether Rıza’s yard offer was new; my supplied earlier report
 
 ## 6. Device use
 
-On desktop I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/desktop/a-001.png): a readable cream notebook card on a dark background, with the recording notice and **Take a seat** visible. I used the named controls to hear each person, fetch the letter, write the late-service agreement, collect signatures, read the notebook, and open Feedback. I did not view a desktop game-screen screenshot, so I cannot assess that layout visually.
+On desktop I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/desktop/a-001.png): a readable cream notebook card on a dark background, with the recording notice and **Take a seat** visible. I used the named controls to hear each person, fetch the letter, write the late-service agreement, collect signatures, read the notebook, and open Feedback. I did not view a desktop game-screen screenshot, so I cannot assess that layout visually.
 
-On the phone I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/phone/b-001.png): the recording page fit, including **Take a seat**. I also viewed [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/phone/b-002.png): the opening story extended below the screen, and its first action was not visible. I used named taps to reach the table, inspect private words, return, and open Feedback. I did not scroll, so I cannot describe how the opening behaves during a real thumb scroll.
+On the phone I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/phone/b-001.png): the recording page fit, including **Take a seat**. I also viewed [b-002.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/samir/phone/b-002.png): the opening story extended below the screen, and its first action was not visible. I used named taps to reach the table, inspect private words, return, and open Feedback. I did not scroll, so I cannot describe how the opening behaves during a real thumb scroll.
 
 On both devices, Feedback offered **“I’m stopping”** and **“I’m confused.”** I selected **“I’m stopping”** and the page opened a draft with that label prefilled in the note field. I pressed **Not now**. I typed and submitted nothing and changed no consent or recording setting. There were no driver errors.
 
@@ -916,7 +916,7 @@ These are all my accepted diary reactions, unchanged, in order. Times are the dr
 
 The three-afternoon structure and the link between what Elif watched and what she did were clear in the outcomes I reached. At age 18, the instruction to inspect the spring or work with Danyal was clear, but the water accounting was not clear to me: the screen said both that the emergency store had two household shares and that the household’s own water store was empty. I do not know whether those are separate stores.
 
-I viewed [desktop/a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/samir/desktop/a-001.png) at **2.324 seconds**: the opening illustration and text were readable, with the recording notice covering part of the lower page. I viewed [phone/b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/samir/phone/b-001.png) at **2.725 seconds**: the illustration fit the width, while the notice covered lower opening text and the choices were below the visible screen. I did not view a later game-screen image or an automatic checkpoint on either device, and I did not test phone scrolling.
+I viewed [desktop/a-001.png](~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/samir/desktop/a-001.png) at **2.324 seconds**: the opening illustration and text were readable, with the recording notice covering part of the lower page. I viewed [phone/b-001.png](~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/samir/phone/b-001.png) at **2.725 seconds**: the illustration fit the width, while the notice covered lower opening text and the choices were below the visible screen. I did not view a later game-screen image or an automatic checkpoint on either device, and I did not test phone scrolling.
 
 When confused on desktop, I opened Feedback and tried **“I’m confused”** twice. Both attempts returned “control is covered or off screen.” I then tried **“Not now”** twice with the same result. The dialog remained open. On the phone, after deciding to stop, I opened Feedback and tried **“I’m stopping”** and **“Not now”** twice each; all four attempts returned the same error and the dialog remained open. Under the assigned rule, those unoperable controls are **TOOL** observations; they do not establish why the controls could not be operated. I typed no feedback note and submitted nothing.
 
@@ -975,8 +975,8 @@ My previous water-store question was answered on the desktop age-eighteen screen
 
 I viewed only two screenshots:
 
-- [Desktop opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/samir/desktop/a-001.png), captured at **1.864 seconds**: the illustration and opening text were readable; the recording notice covered lower page text.
-- [Phone opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/samir/phone/b-001.png), captured at **1.745 seconds**: the illustration fit, while the notice covered lower text and the choices were below the visible screen.
+- [Desktop opening]( ~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/samir/desktop/a-001.png), captured at **1.864 seconds**: the illustration and opening text were readable; the recording notice covered lower page text.
+- [Phone opening]( ~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/samir/phone/b-001.png), captured at **1.745 seconds**: the illustration fit, while the notice covered lower text and the choices were below the visible screen.
 
 I viewed no later game-screen or automatic checkpoint screenshot. I used named taps and did not test phone scrolling, so I cannot describe physical thumb scrolling or the later phone layout.
 
