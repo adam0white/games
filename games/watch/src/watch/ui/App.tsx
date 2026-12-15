@@ -958,7 +958,8 @@ export function StoppedPage({
               {opening ? 'Opening the last saved page…' : 'Go back to the last saved page'}
             </button>
             <small>
-              {yearWords(saved.year)}, {pageWhen(saved.when)}. A long chronicle can take a minute to open.
+              {yearWords(saved.year)}, {pageWhen(saved.when)}. A long chronicle can take several minutes to
+              open.
             </small>
           </>
         ) : null}
@@ -1003,10 +1004,15 @@ export function GoalPage({
   const [sheet, setSheet] = useState<'hopes' | 'shelf' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState('');
+  const [opening, setOpening] = useState(false);
   const resume = async () => {
-    if (onContinue) onContinue();
-    else if (saved && !(await actions.load(saved.id)))
-      setNote('That page could not be read. You can begin a new village.');
+    if (onContinue) return onContinue();
+    if (!saved) return;
+    setNote('');
+    setOpening(true);
+    const opened = await actions.load(saved.id).catch(() => false);
+    setOpening(false);
+    if (!opened) setNote('That page could not be read. You can begin a new village.');
   };
   const begin = () => (onNew ? onNew() : actions.input({ k: 'start' }));
   return (
@@ -1033,9 +1039,10 @@ export function GoalPage({
       <PageActions>
         {saved || onContinue ? (
           <>
-            <button type="button" className="w-primary" onClick={resume}>
-              Continue the chronicle
+            <button type="button" className="w-primary" disabled={opening} onClick={resume}>
+              {opening ? 'Opening the chronicle…' : 'Continue the chronicle'}
             </button>
+            {opening ? <small role="status">A long chronicle can take several minutes to open.</small> : null}
             <small>{saved ? `${yearWords(saved.year)}, ${pageWhen(saved.when)}` : frame.date}</small>
             {confirm ? (
               <>
@@ -1048,7 +1055,12 @@ export function GoalPage({
                 </button>
               </>
             ) : (
-              <button type="button" className="w-secondary" onClick={() => setConfirm(true)}>
+              <button
+                type="button"
+                className="w-secondary"
+                disabled={opening}
+                onClick={() => setConfirm(true)}
+              >
                 Begin a new village
               </button>
             )}

@@ -420,7 +420,9 @@ export function migrateSnapshot(snap: Snapshot): Snapshot {
   });
   if (stableStringify(expected) !== stableStringify(snap.state))
     throw new Error('The Watch save differs from its complete input log.');
-  return snap;
+  // The replayed state equals the saved one and still holds its live runtime. Going on from it saves restoring the
+  // whole archive a second time, which took about half the load time of a second-night page.
+  return { ...snap, state: expected };
 }
 
 export class WatchRun {
@@ -435,8 +437,7 @@ export class WatchRun {
     if (saved) {
       const from = migrateSnapshot(saved);
       if (from.seed !== seed) throw new Error('save is from another seed');
-      this.state = installActorViews(structuredClone(from.state));
-      if (from.scenario === LEGACY_WATCH_SCENARIO) markLegacyWatchRules(this.state);
+      this.state = from.state;
       this.log = from.log.map((e) => ({ m: e.m, i: { ...e.i } }));
       this.fileOrigin = from.fileOrigin;
     } else {

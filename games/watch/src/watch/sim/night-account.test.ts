@@ -33,8 +33,7 @@ it('retains a night Rest account through its actual sleep end, observed return a
   expect(run.input({ k: 'bell' })).toBe(true);
   expect(run.state.bell.heard.samira).toBeUndefined();
   while (run.state.minute < 1460) run.step();
-  // Which of the two East posts is free depends on who else left the wall.
-  expect(run.state.place.samira).toMatch(/^east-/);
+  expect(run.state.place.samira).toBe('east-2');
   run.input({ k: 'lantern', section: 'east' });
   while (run.state.lantern.x !== run.state.lantern.target) run.step();
   run.step();

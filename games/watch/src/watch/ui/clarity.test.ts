@@ -1550,3 +1550,40 @@ it('always offers a way on when the game stops', async () => {
   expect(button(/Begin a new village/)?.disabled).toBe(false);
   await act(async () => root.unmount());
 });
+
+it('says a chronicle is opening, since a long one replays for minutes', async () => {
+  const { GoalPage } = await import('./App.tsx');
+  let finish: (ok: boolean) => void = () => {};
+  const load = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+  const s = newGame(7);
+  const page = {
+    id: 'c1:auto',
+    chronicle: 'c1',
+    kind: 'auto' as const,
+    seed: 7,
+    year: 1,
+    when: 'x',
+    savedAt: 1,
+  };
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      createElement(GoalPage, {
+        frame: buildFrame(s, 0, false),
+        actions: { load } as unknown as WatchActions,
+        shelf: [page],
+        current: 'c2',
+      }),
+    ),
+  );
+  const primary = () => container.querySelector<HTMLButtonElement>('button.w-primary');
+  expect(primary()?.textContent).toBe('Continue the chronicle');
+  await act(async () => primary()?.click());
+  expect(primary()?.textContent).toBe('Opening the chronicle…');
+  expect(primary()?.disabled).toBe(true);
+  await act(async () => finish(false));
+  expect(primary()?.textContent).toBe('Continue the chronicle');
+  expect(container.textContent).toContain('could not be read');
+  await act(async () => root.unmount());
+});
