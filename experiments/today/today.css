@@ -179,3 +179,14 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 @keyframes rs-flow { to { stroke-dashoffset: -170; } }
 @keyframes rs-flicker { from { opacity: .78; } to { opacity: 1; } }
 @keyframes rs-twinkle { from { opacity: .5; } to { opacity: .9; } }
+
+/* Tonight's three small games under the dailies (three.js): three rows, each a link with the game's drawing. */
+.three { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+@media (min-width: 700px) { .three { grid-template-columns: repeat(3, 1fr); } }
+.three-game { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--paper); text-decoration: none; }
+.three-game:hover { border-color: #ffd9a099; background: #ffffff12; }
+.three-art { width: 48px; height: 48px; border-radius: 10px; }
+.three-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; font: 15px/1.3 var(--sans); }
+.three-text small { color: var(--dim); font-size: 13px; }
+.three-sign { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #ffd9a022; color: var(--amber); font: 600 14px/1 var(--sans); }
+.three-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--amber); font: 600 14px/1.4 var(--sans); text-underline-offset: 3px; }

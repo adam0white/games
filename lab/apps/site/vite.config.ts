@@ -31,8 +31,6 @@ export default defineConfig({
       input: {
         colony: resolve(root, 'colony/index.html'),
         voice: resolve(root, 'voice/index.html'),
-        watch: resolve(root, 'watch/index.html'),
-        games: resolve(root, 'games/index.html'),
         lab: resolve(root, 'lab/index.html'),
         labHowToPlaytest: resolve(root, 'lab/how-to-playtest/index.html'),
         labPrivacy: resolve(root, 'lab/privacy/index.html'),

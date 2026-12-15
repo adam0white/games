@@ -23,7 +23,7 @@ import { read, readJson, writeJson } from '/kit/save.js';
 import { NEWS } from '/today/news.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { siteName } from './site.js';
-import { playedGames, openedNext, seenNext, streakNext, localDay, newsSince, OPENED, SEEN, STREAK } from './played.js';
+import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, newsSince, OPENED, SEEN, STREAK } from './played.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox']);
@@ -36,16 +36,18 @@ const LARGE = new Set(['lantern']);
 // `enOnly`: the Turkish card says "English only" (Exile; Cinderhill, owner 2026-12-02, lab-094: most of its campaign is
 // English until lab-5w7.79). `play`: where the card's Play goes when that is not the catalog address (Crumbwar's picture
 // shows Feast, so Play opens Feast; owner 2026-12-02, lab-1dlc). The catalog address still names the game everywhere else.
+// `keys`: the game plays without a pointer, and its card says "Keyboard" (2026-12-15: only the three whose arrow keys
+// were read in their code; add a game when its keys are checked).
 const FACTS = {
   lantern: { focus: 72, start: true, facts: ['endless'], tr: 'Küçük bir tekneyi karanlık nehirde yönet, alevini şafağa kadar yanık tut.' },
   'ant-promotion': { focus: 50, facts: ['animals52', 'quick'], tr: 'Karınca olarak başla, senden zayıf hayvanları ye ve sırada ne olacağını seç.' },
-  kitchen: { focus: 45, facts: ['cart', 'thumb'], tr: 'Düşen yiyecekleri tepsiyle yakala ve misafirlerin siparişleri için pişir.' },
+  kitchen: { focus: 45, facts: ['cart', 'thumb'], keys: true, tr: 'Düşen yiyecekleri tepsiyle yakala ve misafirlerin siparişleri için pişir.' },
   cinderhill: { focus: 50, facts: ['rts', 'campaign'], enOnly: true, tr: 'Yuva kaz, yiyeceğe koku izleri çiz ve rakip karınca kolonisinden uzun yaşa.' },
-  exile: { focus: 45, facts: ['computer', 'adventure3d'], key: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
+  exile: { focus: 45, facts: ['computer', 'adventure3d'], key: true, keys: true, enOnly: true, tr: 'Ormanda bir kamp kur, baskını püskürt, sonra kardeşinin kalesine yürü.' },
   haul: { focus: 40, facts: ['duel45', 'ranked'], bot: true, tr: '20 karıncayı krakeri eve çekmekle şeker toplamak arasında böl.' },
   crumbwar: { focus: 50, facts: ['bots', 'modes3'], play: '/crumbwar/feast/', tr: 'Kalabalık bir odada bir koloni yönet: yiyeceği eve taşı, rakipleri ısır, büyü.' },
   defence: { focus: 42, facts: ['towerDefense', 'storyCampaign'], tr: 'Küçük bir bedende beş yeri koru: bağışıklık hücresi havuzları aç, hücreleri büyüt ve onlara sinyal ver.' },
-  fox: { focus: 45, facts: ['idle', 'paperTheatre'], enOnly: true, tr: 'Kâğıttan bir ayla bir masal anlat, masalı bir arkadaşına öğret ve kendi ellerinle bir tiyatro kurup büyüt.' },
+  fox: { focus: 45, facts: ['idle', 'paperTheatre'], keys: true, enOnly: true, tr: 'Kâğıttan bir ayla bir masal anlat, masalı bir arkadaşına öğret ve kendi ellerinle bir tiyatro kurup büyüt.' },
 };
 const W = words({
   en: {
@@ -61,6 +63,11 @@ const W = words({
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row', newSince: 'New:', newMore: '+{n} more',
+    keysOk: 'Keyboard', played: 'Played', shelf: 'Your shelf', shelfLine: '{n} of {all} games played',
+    quickQ: 'Have 2 minutes?', quickGo: 'Pick one for me', quickAgain: 'Another',
+    settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on this page.',
+    setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Small games home sounds', setSoundNote: 'Each game has its own Sound switch.',
+    setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.',
   },
   tr: {
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç', main: 'Ana oyunlar', more: 'Oynanacak başka şeyler',
@@ -76,6 +83,12 @@ const W = words({
     about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     // The Continue row and the line about what is new (2026-12-09): this Turkish has not been read by a native speaker.
     cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste', newSince: 'Yeni:', newMore: '+{n} daha',
+    // The shelf, the picker and the Settings sheet (2026-12-15): this Turkish has not been read by a native speaker.
+    keysOk: 'Klavye', played: 'Oynandı', shelf: 'Rafın', shelfLine: '{all} oyundan {n} tanesi oynandı',
+    quickQ: '2 dakikan var mı?', quickGo: 'Benim için seç', quickAgain: 'Başka biri',
+    settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Bu sayfadaki kısa döngüler.',
+    setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Küçük oyunlar sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
+    setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.',
   },
 });
 const t = W.t, $ = id => document.getElementById(id);
@@ -132,6 +145,7 @@ const playersOf = game => {
   if (p.includes('same-phone')) parts.push(t('pPhone'));
   if (p.includes('friend-link')) parts.push(t('pFriends'));
   if (p.includes('online')) parts.push(t('pOnline'));
+  if (game.keys) parts.push(t('keysOk'));
   if (tr() && game.enOnly) parts.push(t('enOnly'));
   return parts;
 };
@@ -324,7 +338,7 @@ const LOOKS = {
       at = i; featured = list[at].slug; keepFeatured(); const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
       if (old === live) play(null); watch.unobserve(old); seen.delete(old); stage.firstChild.replaceWith(next);
       const s = next.querySelector('.shot[data-loop]'); if (s) watch.observe(s);
-      mark(); if (inCard) next.focus(); else if (inDots) dots.querySelector('[tabindex="0"]').focus();
+      mark(); markPlayed(); if (inCard) next.focus(); else if (inDots) dots.querySelector('[tabindex="0"]').focus();
       if (manual) said.textContent = t('showing', { name: nameOf(list[at]) });
       choose();
     };
@@ -442,12 +456,24 @@ function drawAlso() {
   a.href = SMALL_HOME + langQuery(); a.textContent = two.length ? t('alsoSmall', { names: two.join(', ') }) : t('alsoSmallPlain');
 }
 
+// "Played" on the picture of each main game this browser has played (drawSince reads which), and a dot on its small
+// picture in the Trailer's strip. Marks only: the cards keep their size and their order.
+let playedSlugs = new Set();
+function markPlayed() {
+  for (const a of document.querySelectorAll('#main a.card[data-slug]')) {
+    const was = playedSlugs.has(a.dataset.slug), old = a.querySelector('.was');
+    if (was && !old) { const b = el('span', 'was'); b.append(el('span', 'was-tick', '✓'), ' ' + t('played')); b.firstChild.setAttribute('aria-hidden', 'true'); a.querySelector('.shot')?.append(b); }
+    else if (old) { if (was) old.lastChild.data = ' ' + t('played'); else old.remove(); }
+  }
+  for (const d of document.querySelectorAll('#main .dot[data-slug]')) d.classList.toggle('was', playedSlugs.has(d.dataset.slug));
+}
+
 function draw() {
   const box = $('main'), look = val('look');
   play(null); seen.clear(); watch.disconnect(); hot = null; endTrailer?.(); endTrailer = null;
   box.dataset.look = look; document.body.dataset.look = look; box.replaceChildren(); LOOKS[look](box);
   for (const s of box.querySelectorAll('.card .shot[data-loop]')) watch.observe(s);
-  drawAlso(); drawCount();
+  drawAlso(); drawCount(); markPlayed();
 }
 
 // ---------- the other cards ----------
@@ -478,6 +504,7 @@ const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug))
 const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
 const knownSlugs = known.map(g => g.slug);
 let visit = {}; // this visit's hub:seen record: { at, prev? }
+let everPlayed = []; // every game this browser has played, most recent first (played.js playedAll)
 let run = 0; // days in a row this browser opened the page (hub:streak), 0 when unknown
 function noteVisit() {
   try { const next = seenNext(readJson(SEEN, null), Date.now()); visit = next.record; if (next.write) writeJson(SEEN, next.record); } catch { visit = {}; }
@@ -489,6 +516,8 @@ function drawSince() {
   const box = $('since'), list = $('contList'), row = $('cont'), news = $('news');
   if (!box || !list || !row || !news) return; // an index.html from before the row: the page as it was
   let picked = []; try { picked = playedGames(store, known); } catch { /* reads as a fresh browser */ }
+  try { everPlayed = playedAll(store, known); } catch { everPlayed = []; }
+  playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed(); drawExtras();
   list.replaceChildren(); let art = false;
   for (const { slug } of picked) {
     const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
@@ -528,6 +557,33 @@ document.addEventListener('click', e => {
 const again = () => { noteVisit(); drawSince(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
 
+// ---------- the shelf, the two-minute pick and Settings (all/extras.js, after the first paint) ----------
+let extras = null, quickLast = null, quickGame = null;
+const loadExtras = () => (extras ??= import('/all/extras.js').catch(e => { extras = null; throw e; }));
+let extrasReady = null;
+function drawExtras() {
+  if (!extrasReady) return; // not loaded yet: the load draws them
+  const x = extrasReady;
+  try { x.drawShelf({ box: $('shelf'), list: $('shelfList'), line: $('shelfLine'), played: everPlayed, main: games, total: known.length, lang: W.lang(), langQuery: langQuery(), nameOf, t }); } catch { $('shelf').hidden = true; }
+  const go = $('quickGo'); go.hidden = false; go.replaceChildren(el('span', '', t(quickGame ? 'quickAgain' : 'quickGo')));
+  // A pick on show follows the language: the same game when it plays in it, else none.
+  if (quickGame && !x.quickPool(W.lang()).includes(quickGame)) quickGame = null;
+  x.drawQuick({ out: $('quickPick'), game: quickGame, lang: W.lang(), langQuery: langQuery(), t });
+}
+$('quickGo').addEventListener('click', async () => {
+  const x = await loadExtras(); extrasReady = x;
+  quickGame = x.quickPick(W.lang(), playedSlugs, quickLast); quickLast = quickGame?.slug ?? null; drawExtras();
+});
+// Settings: the gear top right, and any link to /#settings (the other site pages' footers).
+const GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.6 2.6 3-.6.9 2.9 2.9.9-.6 3 2.6 1.6-2.6 1.6.6 3-2.9.9-.9 2.9-3-.6L12 21.2l-1.6-2.6-3 .6-.9-2.9-2.9-.9.6-3L2.8 12l2.6-1.6-.6-3 2.9-.9.9-2.9 3 .6z"/></svg>';
+async function settingsSheet() {
+  const x = await loadExtras();
+  return x.openSettings({ lang: W.lang, t, pickLang: code => { W.setLang(code); address(); text(); document.dispatchEvent(new Event('top:lang')); },
+    motion: { on: () => !still(), toggle: () => $('motion').click() }, closed: () => { if (location.hash === '#settings') { try { history.replaceState(history.state, '', location.pathname + location.search); } catch {} } } });
+}
+$('gear').addEventListener('click', () => { settingsSheet().catch(() => {}); });
+addEventListener('hashchange', () => { if (location.hash === '#settings') settingsSheet().catch(() => {}); });
+
 // ---------- the controls ----------
 // Two controls side by side above the games: List, a button that is pressed while the list shows (not pressed: the
 // Trailer), and Motion, an on/off switch (role switch, a knob in a track) for the moving previews. Until 2026-12-15 both
@@ -557,12 +613,15 @@ function text() {
   // Top right: Account and the language menu (all/top.js).
   header.draw();
   $('who').setAttribute('aria-label', t('whoLabel'));
+  { const g = $('gear'); g.hidden = false; g.innerHTML = GEAR; g.setAttribute('aria-label', t('settings')); g.title = t('settings'); g.setAttribute('aria-haspopup', 'dialog'); }
   // The Continue row before the games: the Trailer's picture is sized from where the Trailer starts (fit()).
   drawView(); drawMotion(); drawWho(); more(); drawSince(); draw();
 }
 // The globe opens a small menu: the languages and "Request another language" (all/top.js).
 const header = topBar({ lang: W.lang, pick: code => { W.setLang(code); address(); text(); } });
 noteVisit(); text(); mosaic.observe($('small'));
+// The later parts once the first screen has drawn; a link to /#settings opens the sheet.
+setTimeout(() => loadExtras().then(x => { extrasReady = x; drawExtras(); if (location.hash === '#settings') settingsSheet().catch(() => {}); }).catch(() => {}), 350);
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
 addEventListener('pageshow', e => {
@@ -572,7 +631,7 @@ addEventListener('pageshow', e => {
   if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }
 });
 // For the checks: what the page is showing.
-window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), news: $('news')?.hidden === false ? $('news').textContent : null, visit: { ...visit } });
+window.hubState = () => ({ look: val('look'), previews: choice(), forced: forced(), still: still(), lang: W.lang(), cards: document.querySelectorAll('#main a.card').length, playing: live ? live.closest('[data-slug]')?.dataset.slug ?? null : null, loopMs: Number(live?.querySelector('img.loop')?.dataset.ms) || null, loops: document.querySelectorAll('img.loop').length, featured, who, shown: shown().map(g => g.slug), cont: [...document.querySelectorAll('#cont a')].map(a => a.dataset.slug), played: [...playedSlugs], shelf: [...document.querySelectorAll('#shelfList a')].map(a => a.dataset.slug), quick: quickGame?.slug ?? null, news: $('news')?.hidden === false ? $('news').textContent : null, visit: { ...visit } });
 
 // The optional account (games bead lab-72tc). Only a browser that signed in on /you/ has hub:acct; a guest loads nothing
 // more and makes no request. A signed-in browser sends its changed saves on load and when the page is put away; it never

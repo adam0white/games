@@ -3,23 +3,8 @@ import { expect, it } from 'vitest';
 import { ColonyGame } from '../colony/sim/game.ts';
 import { createFrameworkHumanSide, type FrameworkHumanSide } from '../colony/sim/human.ts';
 import { counterIdentity } from '../colony/sim/human-view.ts';
-import { replay, ruleHash, WatchRun } from '../watch/sim/run.ts';
 import { FRAMEWORK_PACKAGE_VERSION } from './playtest.ts';
 import { requireValue } from './require-value.ts';
-
-it('keeps named current readings through Watch cold restore and complete replay', () => {
-  const run = new WatchRun(7);
-  run.input({ k: 'start' });
-  run.input({ k: 'begin' });
-  run.step();
-  const snapshot = run.snapshotText();
-  const loaded = WatchRun.resume(JSON.parse(snapshot));
-  expect(loaded.snapshotText()).toBe(snapshot);
-  const full = JSON.parse(JSON.stringify(run.export()));
-  expect(full.framework).toBe(FRAMEWORK_PACKAGE_VERSION);
-  expect(ruleHash(replay(full))).toBe(full.end.ruleHash);
-  expect(run.state.community.people.map((person) => person.id)).toContain('tamar');
-});
 
 it('pins the adopted runtime and keeps a named duty counter from the public Well reading', () => {
   const game = new ColonyGame(7, createFrameworkHumanSide);
