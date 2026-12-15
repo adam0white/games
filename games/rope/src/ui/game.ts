@@ -36,6 +36,7 @@ import {
   MOUNTAINS,
   memberState,
   type NewInput,
+  nightWarning,
   personOf,
   posXY,
   queueInput,
@@ -60,7 +61,7 @@ import {
   type SeasonState,
   tapeOf,
 } from '../sim/season.ts';
-import { haltReason, hurtCall, namesOf, promiseDue } from './calls.ts';
+import { haltReason, helpCall, hurtCall, namesOf, promiseDue } from './calls.ts';
 import { Continuity, fileEntry, type Ownership } from './continuity.ts';
 import { type Disclosure, has, markSeen, type Note, newDisclosure, nextNote } from './disclosure.ts';
 import { DisplaySession } from './display.ts';
@@ -131,6 +132,11 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): 
 const esc = (t: string): string =>
   t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 const bold = (t: string): string => esc(displayText(t)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+
+/** Game minutes the results page gives a person to answer a request to end the trip. */
+const RELEASE_WAIT = 12 * 60;
+/** Technical error text is for the lab's own view, never for an ordinary player. */
+const labView = (): boolean => new URLSearchParams(location.search).get('lab') === '1';
 
 export class Game {
   private static owners = new WeakMap<HTMLElement, Game>();
@@ -468,9 +474,7 @@ export class Game {
   }
 
   private errorDetail(error: unknown): string {
-    return new URLSearchParams(location.search).get('lab') === '1'
-      ? `<details><summary>Debug</summary><pre>${esc(String(error))}</pre></details>`
-      : '';
+    return labView() ? `<pre>${esc(String(error))}</pre>` : '';
   }
 
   private save(): void {
@@ -1172,7 +1176,7 @@ export class Game {
     const phase = this.pageOpen() ? this.pageKind : 'climb';
     this.whereEl.innerHTML =
       phase === 'title'
-        ? '<a href="https://human.adamwhite.work/games/">All games</a>'
+        ? '<a href="https://pocketpicnic.party/?who=story">All games</a>'
         : // Each phrase stays whole when the title wraps; the visible text is unchanged.
           [
             `${m?.name ?? ''} ·`,
@@ -1181,7 +1185,7 @@ export class Game {
           ]
             .map((part) => `<span class="where-part">${esc(part)}</span>`)
             .join(' ');
-    const minute = c.minute % 1440;
+    const minute = c.minute - c.day * 1440;
     this.dayBar.style.setProperty('--dusk', `${(((m?.duskMinuteOfDay ?? 1170) - 240) / 1140) * 100}%`);
     this.dayBar.innerHTML = `<span class="day-dawn">04</span><span class="day-dusk"></span><span class="day-now" style="left:${Math.max(0, Math.min(100, ((minute - 240) / 1140) * 100))}%"></span>${c.promise ? `<span class="day-promise" aria-label="Turn at ${c.promise.hour}:00" style="left:${((c.promise.hour * 60 - 240) / 1140) * 100}%"></span>` : ''}`;
     this.dayBar.setAttribute(
@@ -1202,7 +1206,7 @@ export class Game {
                   : 'Time moves slowly while you read. Skip returns after this reading time if nothing else needs your attention.'))
               : attentionNeeded(c)
                 ? attentionWords(c)
-                : (this.stopReason() ?? '');
+                : (nightWarning(c) ?? this.stopReason() ?? '');
     this.skipButton.hidden =
       this.pageOpen() ||
       this.panel !== 'main' ||
@@ -1224,7 +1228,7 @@ export class Game {
     const c = this.climb;
     if (!c) return;
     const L = c.leader;
-    this.movementEl.textContent = this.movementWords();
+    this.movementEl.textContent = [this.ownWords(), this.movementWords()].filter(Boolean).join(' ');
     const pairInput = c.inputs.findLast(
       (input) => input.t === 'say' && (input.act === 'rope' || input.act === 'gather'),
     );
@@ -1376,6 +1380,30 @@ export class Game {
       }
       calls.append(bar);
     }
+    // Beside someone hurt: what you can do for them, in the requests the game already has.
+    const help = !hurt && (this.panel === 'main' || this.panel === 'calls') ? helpCall(c) : null;
+    if (help) {
+      const who = memberOf(help.who);
+      const obj = who.they === 'she' ? 'her' : 'him';
+      const bar = h(
+        'div',
+        'ask-bar hurt',
+        `<span>You are beside <b>${esc(who.name)}</b>, who is ${help.badly ? 'badly hurt' : 'hurt'}.</span>`,
+      );
+      const down = h('button', 'force', `go down with ${obj}`);
+      down.onclick = () =>
+        this.send(
+          { t: 'say', to: help.who, act: 'descend', force: 'urge' },
+          { t: 'lead', dir: 'with', who: help.who },
+        );
+      bar.append(down);
+      if (help.pack) {
+        const pack = h('button', 'force', `take ${who.they === 'she' ? 'her' : 'his'} pack`);
+        pack.onclick = () => this.send({ t: 'say', to: help.who, act: 'pack', force: 'ask' });
+        bar.append(pack);
+      }
+      calls.append(bar);
+    }
     // The promised hour: who can hear the call to turn, and who is too far.
     const due = this.panel === 'main' || this.panel === 'calls' ? promiseDue(c) : null;
     if (due) {
@@ -1394,7 +1422,7 @@ export class Game {
       .filter((x) => x.asks && x.homeAt === null)
       .sort((a, b) => (a.asks?.at ?? 0) - (b.asks?.at ?? 0));
     const asking = queue[0];
-    if (asking && !hurt && !due && (this.panel === 'main' || this.panel === 'calls')) {
+    if (asking && !hurt && !help && !due && (this.panel === 'main' || this.panel === 'calls')) {
       const nm = memberOf(asking.id).name;
       const near = canHear(c, asking.id);
       const below = posXY(c, asking.pos).alt < posXY(c, c.leader.pos).alt;
@@ -1435,7 +1463,7 @@ export class Game {
       calls.append(bar);
     }
 
-    if (asking && !hurt && !due && this.panel === 'main') {
+    if (asking && !hurt && !help && !due && this.panel === 'main') {
       const banner = h('button', 'company-banner', `${esc(memberOf(asking.id).name)} wants to go down ▸`);
       banner.onclick = () => {
         this.panel = 'calls';
@@ -1449,7 +1477,7 @@ export class Game {
       if (due) sh.innerHTML = '';
       calls.classList.add('call-takeover');
       sh.append(calls);
-    } else if (hurt && this.panel === 'main') {
+    } else if ((hurt || help) && this.panel === 'main') {
       sh.append(calls, this.peopleVerbs(), this.requestResult());
     } else if (this.panel === 'main') {
       sh.append(this.peopleVerbs(), this.requestResult());
@@ -1853,6 +1881,19 @@ export class Game {
       word,
       long: `${word[0]?.toUpperCase()}${word.slice(1)} until about ${clock(activity.endsAt)}`,
     };
+  }
+
+  /** The player's own day: where you are, which way you are going, your food and what you carry for others. */
+  private ownWords(): string {
+    const c = this.climb;
+    const L = c.leader;
+    const m = MOUNTAINS[c.mountain];
+    const at = L.pos.place
+      ? m?.places.find((x) => x.id === L.pos.place)
+      : m?.legs.find((x) => x.id === L.pos.leg);
+    const way = L.move ? (L.move.dir === 'up' ? 'walking up' : 'walking down') : 'standing still';
+    const packs = L.carrying.map((id) => memberOf(id).name);
+    return `You: ${way}${at ? ` ${L.pos.place ? 'at' : 'on'} ${routeName(at)}` : ''}, ${L.rations === 0 ? 'no food left' : `${L.rations} ${L.rations === 1 ? 'meal' : 'meals'} left`}${packs.length ? `, carrying the pack${packs.length > 1 ? 's' : ''} of ${packs.join(' and ')}` : ''}.`;
   }
 
   /** Approximate physical distance and travel time, never a readout of inner state. */
@@ -2414,7 +2455,7 @@ export class Game {
     this.syncStage();
     bind(el);
     if (this.climb) this.renderTop();
-    else this.whereEl.innerHTML = '<a href="https://human.adamwhite.work/games/">All games</a>';
+    else this.whereEl.innerHTML = '<a href="https://pocketpicnic.party/?who=story">All games</a>';
   }
 
   private closePage(): void {
@@ -2479,7 +2520,7 @@ export class Game {
     const menu = h(
       'div',
       'menu-backdrop',
-      `<section class="game-menu" role="dialog" aria-modal="true" aria-label="Game menu"><div class="menu-header"><h2>Game menu</h2><button class="close" data-menu-close aria-label="Close menu">×</button></div><p class="caption">Time stops while the menu is open.</p><div class="menu-body"><button class="btn" data-menu-send>Feedback</button><button class="btn" data-menu-fullscreen>Full screen</button><a class="menu-link" href="https://human.adamwhite.work/games/">All games</a><div data-recording></div><p role="status" data-continuity-status>${esc(this.continuity.skipped.map((s) => s.reason).join(' '))}</p><button class="btn" data-menu-new>New game</button><div data-menu-confirm hidden><p>Starting a new season replaces your saved season.</p><button class="btn" data-new-yes>Start new game</button><button class="btn" data-new-no>Keep this game</button></div><a class="menu-link" data-cast-shelf href="https://human.adamwhite.work/lab/people/">People across games</a><fieldset class="menu-pacing"><legend>Pace: Automatic</legend>${(['auto', 'slow', 'normal', 'fast'] as const).map((speed) => `<button class="btn" data-pace="${speed}" aria-pressed="${this.speed === speed}">${speed}</button>`).join('')}</fieldset><a class="menu-link" href="/rope/file/?tutorial=1" target="_blank" rel="noreferrer">Replay tutorial in practice</a><button class="btn" data-menu-export ${this.climb ? '' : 'disabled'}>Download this run</button><a class="menu-link" href="/rope/file/">Open a run file</a><button class="btn" data-menu-title>Title page</button><div class="privacy-debug"><a href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details data-debug><summary>Debug</summary><p>Human Framework ${FRAMEWORK_VERSION}</p>${this.startupError && new URLSearchParams(location.search).get('lab') === '1' ? `<pre>${esc(this.startupError)}</pre>` : ''}</details></div></div><button class="btn go menu-resume" data-menu-close>Resume</button></section>`,
+      `<section class="game-menu" role="dialog" aria-modal="true" aria-label="Game menu"><div class="menu-header"><h2>Game menu</h2><button class="close" data-menu-close aria-label="Close menu">×</button></div><p class="caption">Time stops while the menu is open.</p><div class="menu-body"><button class="btn" data-menu-send>Feedback</button><button class="btn" data-menu-fullscreen>Full screen</button><a class="menu-link" href="https://pocketpicnic.party/?who=story">All games</a><div data-recording></div><p role="status" data-continuity-status>${esc(this.continuity.skipped.map((s) => s.reason).join(' '))}</p><button class="btn" data-menu-new>New game</button><div data-menu-confirm hidden><p>Starting a new season replaces your saved season.</p><button class="btn" data-new-yes>Start new game</button><button class="btn" data-new-no>Keep this game</button></div><a class="menu-link" data-cast-shelf href="https://human.adamwhite.work/lab/people/">People across games</a><fieldset class="menu-pacing"><legend>Pace: Automatic</legend>${(['auto', 'slow', 'normal', 'fast'] as const).map((speed) => `<button class="btn" data-pace="${speed}" aria-pressed="${this.speed === speed}">${speed}</button>`).join('')}</fieldset><a class="menu-link" href="/rope/file/?tutorial=1" target="_blank" rel="noreferrer">Replay tutorial in practice</a><a class="menu-link" href="/rope/file/">Open a run file</a><button class="btn" data-menu-title>Title page</button><a class="menu-link" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><section class="menu-help" data-help><h3>Help and version</h3><p>If something goes wrong, download this run and send Feedback.</p><button class="btn" data-menu-export ${this.climb ? '' : 'disabled'}>Download this run</button><p class="caption">The Rope, built on Human Framework ${FRAMEWORK_VERSION}</p>${this.startupError && labView() ? `<pre>${esc(this.startupError)}</pre>` : ''}</section></div><button class="btn go menu-resume" data-menu-close>Resume</button></section>`,
     );
     const previousFocus = document.activeElement as HTMLElement | null;
     const close = () => {
@@ -2800,7 +2841,7 @@ export class Game {
   private filePage(): void {
     const recording = this.recordingAllowed();
     this.openPage(
-      `<div class="page-body file-controls"><h1>Choose a Rope file</h1><p>Your saved climb is not changed. This file plays in this tab only. Download it before you close the tab.</p><div data-recording></div><p data-file-recording-status>${recording ? 'Recording follows your current privacy and Recording choices.' : lab!.preservationStatus === 'standard' ? 'Recording is off for this file. You can play in memory.' : 'Recording is unavailable because the existing local Lab session could not be preserved. You can play in memory.'}</p><label data-file-label>${this.climb ? 'Choose another file' : 'Choose a file'}<input type="file" accept="application/json" data-file-input></label><p data-file-status role="status"></p>${new URLSearchParams(location.search).get('lab') === '1' ? '<details><summary>Debug</summary><pre data-file-error></pre></details>' : ''}</div><div class="page-actions">${this.climb ? '<button class="btn" data-file-export>Download this file session</button><button class="btn go" data-file-resume>Resume current file</button>' : ''}</div>`,
+      `<div class="page-body file-controls"><h1>Choose a Rope file</h1><p>Your saved climb is not changed. This file plays in this tab only. Download it before you close the tab.</p><div data-recording></div><p data-file-recording-status>${recording ? 'Recording follows your current privacy and Recording choices.' : lab!.preservationStatus === 'standard' ? 'Recording is off for this file. You can play in memory.' : 'Recording is unavailable because the existing local Lab session could not be preserved. You can play in memory.'}</p><label data-file-label>${this.climb ? 'Choose another file' : 'Choose a file'}<input type="file" accept="application/json" data-file-input></label><p data-file-status role="status"></p>${labView() ? '<pre data-file-error></pre>' : ''}</div><div class="page-actions">${this.climb ? '<button class="btn" data-file-export>Download this file session</button><button class="btn go" data-file-resume>Resume current file</button>' : ''}</div>`,
       (el) => {
         el.querySelector('[data-recording]')?.append(telemetryToggle(lab!));
         el.querySelector('[data-file-resume]')?.addEventListener('click', () => this.closePage());
@@ -3007,7 +3048,7 @@ export class Game {
   }
 
   private ending = false;
-  private releaseBoundary: { climb: ClimbState; promise: Promise<void> } | null = null;
+  private releaseBoundary: { climb: ClimbState; promise: Promise<void>; enough?: boolean } | null = null;
   private boundaryCheckpoint: {
     climb: ClimbState;
     signature: string;
@@ -3053,6 +3094,20 @@ export class Game {
     this.endAt = performance.now() + 2600;
   }
 
+  /** Whether you kept the hour you promised, and where the day left you. */
+  private ownOutcome(): string {
+    const c = this.climb;
+    const pr = c.promise;
+    const words = !pr
+      ? ''
+      : pr.status === 'kept'
+        ? `You promised to turn back at ${pr.hour}:00, and you did.`
+        : pr.status === 'broken'
+          ? `You promised to turn back at ${pr.hour}:00, and you did not.`
+          : `You promised to turn back at ${pr.hour}:00. The day ended before then.`;
+    return words ? `<div class="outcome" data-promise-result><b>You</b><span>${words}</span></div>` : '';
+  }
+
   private debriefPage(): void {
     // Back from the journal may reach the read-back before the ending stamp expires.
     // Cancel that transition before the player can start another climb.
@@ -3076,8 +3131,14 @@ export class Game {
       `<div class="page-body"><h1>${esc(m?.name ?? '')}</h1>
       <p class="sub">What happened today</p>
       ${outcomes}
+      ${this.ownOutcome()}
       <div data-reckoning-result></div>
-      <details class="departure"><summary>End a person’s mountain trip</summary><p>You can ask after everyone returns to the hut and finishes their work. Each person can refuse.</p>${MEMBERS.map((member) => `<button class="btn" data-depart="${member.id}">Ask ${esc(member.name)} to end this trip</button>`).join('')}<p data-depart-status role="status"></p></details>
+      <details class="departure"><summary>End a person’s mountain trip</summary><p>You can ask after everyone returns to the hut and finishes their work. Each person can refuse.</p>${MEMBERS.map(
+        (member) => {
+          const out = memberState(c, member.id).pos.place !== m?.hut;
+          return `<button class="btn" data-depart="${member.id}" ${out ? 'disabled' : ''}>Ask ${esc(member.name)} to end this trip</button>${out ? `<p class="caption">${esc(member.name)} is still on the mountain, so ${member.they === 'she' ? 'she' : 'he'} cannot answer this today.</p>` : ''}`;
+        },
+      ).join('')}<p data-depart-status role="status"></p></details>
       ${story}
       <h2>That night at the hut</h2>
       <div class="camp" data-camp><p class="caption">They talk a little beside the stove…</p></div>
@@ -3116,16 +3177,21 @@ export class Game {
           const input = requested.inputs.length - 1;
           // A departure has a real five-minute activity. It may be refused or
           // delayed by body work; never replace either outcome with a projection.
-          const until = requested.minute + 30;
+          // They answer when they next decide something, which can be after a sleep. The page says so while it waits.
+          const asked = requested.minute;
+          const name = memberOf(who).name;
           while (
             this.current() &&
             this.climb === published &&
-            requested.minute < until &&
+            requested.minute < asked + RELEASE_WAIT &&
+            (!this.releaseBoundary?.enough || requested.hfPhase) &&
             (requested.hfRequests[who] || requested.hfQueue.length || requested.hfPhase)
           ) {
             await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
             if (!this.current() || this.climb !== published) return;
             advanceFrame(requested);
+            if (status && requested.minute >= asked + 30)
+              status.textContent = `${name} has not answered yet. Your request stands. It is ${clock(requested.minute)}. You can wait here or continue this season.`;
           }
           if (!this.current() || this.climb !== published) return;
           if (this.entry === 'file') {
@@ -3140,7 +3206,7 @@ export class Game {
               ? `${memberOf(who).name} ended this mountain trip at the hut.`
               : answer
                 ? `${memberOf(who).name}: “${displayText(answer.says)}”${requested.hfRequests[who] ? ' The work is still unfinished. You can continue this season.' : ''}`
-                : 'The request has no recorded answer yet. You can continue this season.';
+                : `${name} did not answer before ${clock(requested.minute)}. You can continue this season.`;
           this.save();
           await this.checkpointBoundary();
         })();
@@ -3276,7 +3342,10 @@ export class Game {
     {
       const status = this.pageEl?.querySelector<HTMLElement>('[data-checkpoint-status]');
       if (status) status.textContent = 'Waiting to save available histories before continuing.';
-      if (this.releaseBoundary?.climb === climb) await this.releaseBoundary.promise;
+      if (this.releaseBoundary?.climb === climb) {
+        this.releaseBoundary.enough = true;
+        await this.releaseBoundary.promise;
+      }
       if (!this.current() || this.climb !== climb) return;
       let signature: string;
       do {

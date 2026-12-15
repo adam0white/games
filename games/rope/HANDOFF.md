@@ -1,5 +1,16 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# What a day says, and what people do — 2026-12-15
+
+The owner allowed rule changes on 2026-12-15, where they fix faults found in play. The story, the look and the three mountains stay. The cast edition is now `rope-hf4-3`; seasons from `rope-hf4-2` get the page for old saves.
+
+- A person who agrees to turn back goes down. They climb again only if you ask and they agree (`agreedDown`, `mayClimb`). Nobody climbs on after a fall that hurt them.
+- The day ends at 23:00, or at 02:00 while you are out with someone who is not down (`dayEnd`, `rescuing`). `nightWarning` speaks an hour before dark and an hour before the end.
+- The journal marks the hour you promised, and the results say whether you kept it.
+- Beside someone hurt, the page offers the help the rules already had: go down with them, take their pack.
+- A request to end a person's trip stands until they answer, for up to 12 game hours, and the page says so while it waits.
+- The menu has **Help and version** with the run download. Technical error text needs `?lab=1`.
+
 # The way into the next climb — 2026-12-15
 
 The third climb never opened on a phone. `restoreRun` executes the whole accepted history, so any climb state parsed from JSON lives the season again before its first step. The old transition did that twice, Resume about seven times, and the comparison after a climb once for each input.

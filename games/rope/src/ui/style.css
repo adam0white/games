@@ -1639,19 +1639,9 @@ body {
   flex-shrink: 0;
 }
 
-/* Privacy and the small diagnostics disclosure share one row. */
-.privacy-debug {
-  display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-.privacy-debug details {
-  flex: 1;
-  min-width: 0;
-}
-.privacy-debug summary {
-  cursor: pointer;
+.menu-help h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1rem;
 }
 
 /* The live stage allocates the complete header and a stable two-line status slot.
