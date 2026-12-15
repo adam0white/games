@@ -378,6 +378,12 @@ export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActio
           </li>
         ))}
       </ul>
+      {thaw.also.length ? (
+        <p>
+          {thaw.lived.length ? 'Also alive: ' : ''}
+          {watchWords(listNames(thaw.also))}.
+        </p>
+      ) : null}
       <h3 className="w-sub">Who died</h3>
       {thaw.died.length ? (
         thaw.died.map((f) => (
