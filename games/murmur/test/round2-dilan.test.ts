@@ -15,12 +15,12 @@ import type { GameState } from '../src/sim/types.ts';
 import { weekTwoThreads } from '../src/sim/week2.ts';
 
 it('knows one edition with three routes, and no earlier one', () => {
-  for (const version of ['0.12.0', '0.12.1', '0.12.2']) {
+  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
     expect(isEdition(version)).toBe(true);
-    expect(isThreeWeekEdition(version)).toBe(version === '0.12.1');
-    expect(isOutcomesEdition(version)).toBe(version === '0.12.2');
+    expect(isThreeWeekEdition(version)).toBe(version === '0.13.1');
+    expect(isOutcomesEdition(version)).toBe(version === '0.13.2');
   }
-  for (const version of ['0.9.2', '0.10.0', '0.11.2', '0.12.3', 'toString', undefined]) {
+  for (const version of ['0.9.2', '0.10.0', '0.11.2', '0.12.0', '0.13.3', 'toString', undefined]) {
     expect(isEdition(version)).toBe(false);
     expect(() => requireCurrentEdition(version)).toThrow(START_FRESH);
     if (version) expect(() => newGame(17, version)).toThrow();
@@ -132,11 +132,12 @@ it('uses completed calls rather than promise ticks for the week-two ending', () 
 it('varies Murat’s late scenes and uses Ece’s aunt in the completed lunch', () => {
   const s = newGame(17);
   const c = ctxOf(s);
-  const scenes = [1, 2, 3].map((day) => {
+  // Only Monday and Tuesday can have him waiting. From Wednesday he writes the time down.
+  const scenes = [1, 2].map((day) => {
     const m = momentById(`late-${day}`, s.version);
     return typeof m.scene === 'function' ? m.scene({ ...c, day }) : m.scene;
   });
-  expect(new Set(scenes).size).toBe(3);
+  expect(new Set(scenes).size).toBe(2);
   const { options } = momentById('lunch-2', s.version);
   const sit = (typeof options === 'function' ? options(c) : options).find((o) => o.id === 'sit');
   expect(typeof sit?.done === 'function' && sit.done({ ...c, day: 2 })).toContain('her aunt’s football team');

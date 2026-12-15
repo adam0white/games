@@ -22,7 +22,7 @@ const context: Ctx = {
   phrases: [{ id: 'feet', text: 'Feet on the floor', practice: 1 }],
 };
 it('offers the default Friday obligation and lets every current learned morning reach an HF choice', () => {
-  for (const version of ['0.12.0', '0.12.1', '0.12.2']) {
+  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
     expect(momentsOf(5, version).some((m) => m.id === 'handover-5')).toBe(true);
     expect(momentsOf(5, version).some((m) => m.id === 'slump-5')).toBe(false);
     expect(
@@ -60,7 +60,7 @@ describe('actual dinner and Friday branches', () => {
   // One actually played four-day prefix, reused by both complete branch/replay controls.
   // Each original120s deadline remains; no history, assertion or actor is removed.
   beforeAll(() => {
-    const s = newGame(17, '0.12.1');
+    const s = newGame(17, '0.13.1');
     reach(s, 'dinner-3');
     const at = readDilan(s.hf.run).at;
     queueInput(s, { kind: 'quiet' });
@@ -119,7 +119,7 @@ describe('actual dinner and Friday branches', () => {
 });
 
 it('records Ece choosing her own time in the authored free-opening host fixture', () => {
-  const s = newGame(17, '0.12.1');
+  const s = newGame(17, '0.13.1');
   // Authored opening fixture, as in hf4-outcome-companions: skip the first routine slot.
   // This does not force Ece's choice and is not a natural Friday player trace.
   s.hf.nextCompanionEvent = 2;

@@ -314,6 +314,7 @@ export interface CardView {
 const RESOLVE_FOR: Record<string, string> = {
   alarm: LABEL.alarm,
   bus: LABEL.mum,
+  mum: LABEL.mum,
   note: LABEL.mum,
   bowl: LABEL.mum,
   dinner: LABEL.aylin,
@@ -580,7 +581,8 @@ export function step(s: GameState): void {
     }
     const m = castMoment(s, momentById(id, s.version));
     const at = dayStart(s.day) + (typeof m.at === 'function' ? m.at(c) : m.at);
-    if (s.minute >= at && s.minute >= hfMinute(s)) admit(s, (draft) => open(draft, m));
+    if (s.minute >= at && s.minute >= hfMinute(s))
+      admit(s, (draft) => (m.alone === undefined ? open(draft, m) : settleAlone(draft, m)));
   }
   s.minute += 1;
 }
@@ -602,6 +604,15 @@ function open(s: GameState, m: Moment) {
   const scene = castScene(s, m, text(m.scene, c));
   s.log.push({ at: s.minute, who: 'scene', text: newSceneLines(s.usedLines, scene) });
   s.log.push({ at: s.minute, who: 'pull', text: pullLineOf(m, c, s.card) });
+}
+
+/** She decides this one by herself: the same choice as an unanswered card, with nothing shown and nothing asked. */
+function settleAlone(s: GameState, m: Moment) {
+  liveUntil(s, s.minute);
+  s.card = { moment: m.id, openedAt: s.minute, closesAt: s.minute, borrowed: false };
+  resolve(s, null);
+  // Nobody was answered.
+  s.answer = null;
 }
 
 function newSceneLines(used: string[], scene: string): string {
@@ -702,11 +713,11 @@ function resolve(s: GameState, said: Suggestion | null) {
       if (resolution.verdict === 'assented' || resolution.verdict === 'complied') s.stats.heard++;
       if (resolution.verdict === 'refused') s.stats.refused++;
     }
-  } else {
+  } else if (m.alone === undefined) {
     s.stats.silent++;
     if (card.borrowed && answer.pullWon) s.stats.borrowedHeard++;
   }
-  if (answer.pullWon) s.stats.pullWon++;
+  if (answer.pullWon && m.alone === undefined) s.stats.pullWon++;
   const turn = result.events.find(
     (item) => item.data.kind === 'prompting' && item.data.record.outcome === 'turned',
   );
@@ -765,7 +776,7 @@ function resolve(s: GameState, said: Suggestion | null) {
       });
       if (extra.completed) recordFact(s, `${m.id}:also`, selected.alsoDoes.action, hfMinute(s));
     }
-    say(s, 'narrator', freshResult(s.usedLines, encounter ?? done));
+    say(s, 'narrator', [m.alone, freshResult(s.usedLines, encounter ?? done)].filter(Boolean).join(' '));
     m.after?.(s, selected.id);
     s.flags.calls = callFacts(s).length;
     if (m.id.startsWith('bed-'))
@@ -863,6 +874,8 @@ function routine(s: GameState): Block[] {
   if (!s.flags.late) blocks.push(meal(t(7, 20), t(7, 32)));
   blocks.push({ from: leave, to: leave + 22, aff: offer('commute', { placeId: 'bus' }) });
   blocks.push(work(leave + 22, t(12, 40)));
+  // Wednesday's lunch has no card, so it is an ordinary meal.
+  if (s.day === 3) blocks.push(meal(t(12, 40), t(13, 5)));
   // Friday of week two: leaving at the close card (17:10) catches the 17:15 bus, home by 17:40.
   const earlyBus = s.day === 12 && s.flags.w2?.earlyBus === true;
   // Week three ends depot work only after a completed closing choice. The commute still takes 25 minutes.
@@ -999,7 +1012,7 @@ function endDay(s: GameState) {
   liveUntil(s, Math.max(hfMinute(s), dayStart(s.day) + REVIEW_AT + 5));
   requestReview(s.hf, 'evening page');
   s.pages.push(pageOf(s));
-  changeReviewStyle(s.hf, (s.flags.wrote ?? 0) >= 3 ? 'accounting' : 'ruminating');
+  changeReviewStyle(s.hf, (s.flags.wrote ?? 0) >= 2 ? 'accounting' : 'ruminating');
   s.phase = 'evening';
 }
 
@@ -1358,7 +1371,7 @@ export function nextCardAt(s: GameState): number | null {
   const c = ctxOf(s);
   for (const id of s.queue) {
     const m = castMoment(s, momentById(id, s.version));
-    if (m.when && !m.when(c)) continue;
+    if (m.alone !== undefined || (m.when && !m.when(c))) continue;
     const at = dayStart(s.day) + (typeof m.at === 'function' ? m.at(c) : m.at);
     return Math.max(at, hfMinute(s));
   }

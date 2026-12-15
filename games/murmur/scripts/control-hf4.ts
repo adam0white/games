@@ -77,8 +77,8 @@ export function playCurrent(s: GameState, lastDay: number) {
   if (s.phase !== 'end' || s.day !== lastDay) throw new Error(`Unfinished game at ${s.day}/${s.phase}`);
   return cards;
 }
-const edition = process.argv[2] ?? '0.12.0';
-const lastDay = Number(process.argv[3]) || (edition === '0.12.0' ? 13 : 20);
+const edition = process.argv[2] ?? '0.13.0';
+const lastDay = Number(process.argv[3]) || (edition === '0.13.0' ? 13 : 20);
 const s = newGame(17, edition);
 const cards = playCurrent(s, lastDay);
 console.error(
@@ -165,7 +165,7 @@ if (JSON.stringify(expanded.state) !== json) throw new Error('Complete notebook 
 const envelope = JSON.stringify(
   runEnvelope(
     'murmur',
-    { a: '0.12.0', hf: saved.hf.run.engine.package.slice('@adam0white/human-framework@'.length) },
+    { a: '0.13.0', hf: saved.hf.run.engine.package.slice('@adam0white/human-framework@'.length) },
     packed,
   ),
 );

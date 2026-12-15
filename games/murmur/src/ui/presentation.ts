@@ -1,4 +1,4 @@
-import { DAY0, LABEL } from '../sim/dilan-content.ts';
+import { DAY0, LABEL, WAKE } from '../sim/dilan-content.ts';
 import { isOutcomesEdition, trustBand } from '../sim/edition.ts';
 import { callFacts, completed } from '../sim/facts.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
@@ -360,8 +360,8 @@ export function sceneWords(s: GameState, text: string, at: number): string {
   }
   if (firstSceneOfDay(s, at)) {
     const line = morningAfter(s, at);
-    // A day that starts late starts with what has been waiting since the morning.
-    if (line) out = /^It is 06:40 on /u.test(out) ? `${out} ${line}` : `${line}\n${out}`;
+    // A day that starts later starts with what has been waiting since the morning.
+    if (line) out = (at - DAY0) % 1440 === WAKE ? `${out} ${line}` : `${line}\n${out}`;
   }
   // Ece sits alone because of Monday's lunch. Nothing else on the page says so.
   if (completed(s, 'lunch-1:laugh'))

@@ -135,7 +135,7 @@ export function castScene(s: GameState, m: Moment, base: string): string {
     return `Dilan is at ${c.places.dilan === 'public-garden' ? 'the public garden beside the depot' : 'the depot break room'} before her shift. Her phone alarm rings. She can stand up or stay resting. Her next job is ${c.assignments.dilan ?? 'the usual delivery route'}.`;
   if (m.id === 'lunch-2' && c.assignments.ece)
     return `${base} Ece is working on ${c.assignments.ece === 'courier round' ? 'a delivery route' : c.assignments.ece}. She is still studying logistics.`;
-  if (m.id === 'dinner-3' && c.assignments.aylin)
+  if (m.id === 'table-3' && c.assignments.aylin)
     return `${base} Aylin has come straight from ${c.assignments.aylin === 'school kitchen' ? 'the school kitchen' : c.assignments.aylin} for a family meal.`;
   return base;
 }

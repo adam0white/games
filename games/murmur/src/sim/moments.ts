@@ -13,12 +13,12 @@ import { MUM_CALLS } from './week2-promises.ts';
 import { FRIDAY_HANDOVER, WEEK_THREE } from './week3.ts';
 
 const T = ['temptation'];
-/** The same moment on another day reads differently: one variant per weekday (Monday first). */
-const byDay = (c: Ctx, lines: string[]): string => lines[(c.day - 1) % lines.length] ?? lines[0] ?? '';
+/** The same moment on another day reads differently. */
+const byDay = (c: Ctx, lines: Readonly<Record<number, string>>): string => lines[c.day] ?? lines[1] ?? '';
 const at = (h: number, m = 0) => h * 60 + m;
 const wentHomeEarly = (c: Ctx) => completed(c, 'dinner-3:home');
 /** Has she eaten on the loading dock on an earlier day this week? */
-const ateOutside = (c: Ctx) => ['lunch-1', 'lunch-3'].some((id) => completed(c, `${id}:outside`));
+const ateOutside = (c: Ctx) => completed(c, 'lunch-1:outside');
 
 // ---------- recurring cards ----------
 
@@ -49,45 +49,42 @@ const snooze: Opt = {
   done: 'She slept through the second alarm, and the third.',
 };
 
-function alarm(day: number, scene: (c: Ctx) => string, extra: Partial<Moment> = {}): Moment {
+const stayInBed: Moment['pull'] = {
+  to: 'snooze',
+  line: 'Sleep for five more minutes. You don’t have to obey the alarm.',
+};
+/** The other voice pushes less when nobody is arguing with it. A short night still adds to it. */
+const UNOPPOSED = 0.5;
+
+/** Tuesday to Thursday the alarm is hers: no card, and what she does follows from the night and from her habits. */
+function ownMorning(day: number): Moment {
   return {
     id: `alarm-${day}`,
     day,
     at: at(6, 40),
     place: 'bed',
-    scene,
-    pull: {
-      to: 'snooze',
-      line: (c) =>
-        c.tired
-          ? 'Sleep for five more minutes. You stayed up very late.'
-          : 'Sleep for five more minutes. You don’t have to obey the alarm.',
-      borrow: 'You said rest matters. Sleep for five more minutes.',
-    },
+    alone: '',
+    scene: '',
+    pull: { ...stayInBed, strength: UNOPPOSED },
     options: [getUp, snooze],
     after: (s, chosen) => {
       s.flags.late = chosen === 'snooze';
+      // From Wednesday on Murat no longer asks. He only writes the time down.
+      if (s.flags.late && day > 2) s.flags.lateDays = (s.flags.lateDays ?? 0) + 1;
     },
-    ...extra,
   };
 }
 
-const FIRST_LATE_SCENE = 'It is 08:25. Murat looks at the clock, then at her. “Did traffic hold you up?”';
-const LATE_SCENES = [
-  FIRST_LATE_SCENE,
-  'It is 08:25. Murat puts his pen down. “Did you leave at the usual time?”',
-  'It is 08:25. Murat points to the clock with his mug. “What happened this morning?”',
-  'It is 08:25. Murat slides the delivery sheet towards her. “Where were you?”',
-  'It is 08:25. Murat stops at her desk. “Tell me what held you up first.”',
-];
-const LATE_AFTER_LIE = 'It is 08:25. Murat doesn’t look up. “Was it the ring road again?”';
-const LATE_AFTER_LIE_SCENES = [
-  LATE_AFTER_LIE,
-  LATE_AFTER_LIE,
-  'It is 08:25. Murat folds the delivery sheet. “The ring road again?”',
-  'It is 08:25. Murat takes his tea off her desk. “Anything new on the ring road?”',
-  'It is 08:25. Murat writes down the time. “Shall I put down the ring road again?”',
-];
+const LATE_SCENES = {
+  1: 'It is 08:25. Murat looks at the clock, then at her. “Did traffic hold you up?”',
+  2: 'Murat puts his pen down. “Did you leave at the usual time?”',
+};
+/** Tuesday begins here when the night before ran into it. */
+const lateStart = (c: Ctx) =>
+  c.tired || coffeeCount(c, c.day - 1) > 0
+    ? 'It is 08:25 on Tuesday, and the day has started without her. She was awake until midnight and slept through every alarm.'
+    : 'It is 08:25 on Tuesday, and the day has started without her. She went to bed in good time and slept through every alarm anyway.';
+const HOLD_HINT = 'Press and hold an option to insist.';
 
 function late(day: number): Moment {
   return {
@@ -97,11 +94,13 @@ function late(day: number): Moment {
     place: 'depot',
     when: (c) => c.flags.late === true,
     scene: (c) => {
-      if (ringRoad(c).stands) return byDay(c, LATE_AFTER_LIE_SCENES);
-      if (c.day === 2 && c.completedMondayTruth)
-        return 'It is 08:25. Murat looks at the clock. “Late again, Dilan. What happened this morning?”';
-      return byDay(c, LATE_SCENES);
+      if (c.day === 1) return LATE_SCENES[1];
+      if (ringRoad(c).stands) return `${lateStart(c)} Murat doesn’t look up. “Was it the ring road again?”`;
+      if (c.completedMondayTruth)
+        return `${lateStart(c)} Murat looks at the clock. “Late again, Dilan. What happened this morning?”`;
+      return `${lateStart(c)} ${LATE_SCENES[2]}`;
     },
+    ...(day === 2 ? { hint: HOLD_HINT } : {}),
     pull: { to: 'lie', line: 'Say the ring road delayed you. Everyone uses that excuse.', strength: 1 },
     options: [
       {
@@ -118,11 +117,9 @@ function late(day: number): Moment {
         placeId: 'depot',
         phrase: { id: 'plain', kind: 'leave', text: 'Just say it plainly' },
         done: (c) =>
-          (c.flags.lateDays ?? 0) > 1
-            ? '“I overslept.” Murat opened his notebook. “I have to write this down.”'
-            : (c.flags.lateDays ?? 0) >= 1
-              ? '“I overslept.” Murat sighed. “That’s twice. I have to record it, Dilan.” He wrote it down in pen.'
-              : '“I overslept. I’m sorry.” Murat shrugged. “It happens. The delivery board is yours.”',
+          (c.flags.lateDays ?? 0) >= 1
+            ? '“I overslept.” Murat sighed. “That’s twice. I have to record it, Dilan.” He wrote it down in pen.'
+            : '“I overslept. I’m sorry.” Murat shrugged. “It happens. The delivery board is yours.”',
       },
       {
         id: 'lie',
@@ -150,85 +147,51 @@ function late(day: number): Moment {
   };
 }
 
-function slump(day: number): Moment {
-  const cup = (c: Ctx) => coffeeWords(coffeeCount(c, c.day) + 1);
-  const hadCoffee = (c: Ctx) => `She had ${cup(c)}`;
-  return {
-    id: `slump-${day}`,
-    day,
-    at: at(15, 20),
-    place: 'depot',
-    scene: (c) =>
-      c.tired
-        ? byDay(c, [
-            'It is 15:20. Red marks on the delivery board show late deliveries. Her eyes keep closing as she looks at the screen.',
-            'It is 15:20. The delivery board still shows late deliveries. Her eyes sting.',
-            'It is 15:20. The delivery board shows late deliveries. She feels tired and cannot think clearly.',
-            'It is 15:20. The delivery board shows late deliveries again. She reads the same postcode three times.',
-            'It is 15:20 on Friday. The delivery board shows late deliveries. She yawns so hard her jaw clicks.',
-          ])
-        : byDay(c, [
-            'It is 15:20. Red marks on the delivery board show late deliveries. The kettle is nearby.',
-            'It is 15:20. The delivery board still shows late deliveries. The kettle is nearby again.',
-            'It is 15:20. She feels tired this afternoon. Somebody has left biscuits by the kettle.',
-            'It is 15:20. The delivery board turns red with late deliveries again. Her face turns red too.',
-            'It is 15:20 on Friday. The delivery board shows late deliveries. The kettle is warm. Her shift ends in two hours.',
-          ]),
-    pull: {
-      to: 'coffee',
-      line: (c) =>
-        byDay(c, [
-          `Have ${cup(c)}. You’ve earned it.`,
-          completed(c, `slump-${c.day - 1}:coffee`)
-            ? `Have ${cup(c)}, as you did yesterday.`
-            : `Have ${cup(c)} and finish routing the deliveries.`,
-          `Have ${cup(c)}. You need one today.`,
-          `Have ${cup(c)}. Who needs sleep anyway?`,
-          `Have ${cup(c)}. It’s Friday.`,
-        ]),
-      borrow: 'You said rest matters. Coffee is rest, basically.',
+const slump: Moment = {
+  id: 'slump-1',
+  day: 1,
+  at: at(15, 20),
+  place: 'depot',
+  scene: (c) =>
+    c.tired
+      ? 'It is 15:20. Red marks on the delivery board show late deliveries. Her eyes keep closing as she looks at the screen.'
+      : 'It is 15:20. Red marks on the delivery board show late deliveries. The kettle is nearby.',
+  pull: { to: 'coffee', line: (c) => `Have ${cup(c)}. You’ve earned it.` },
+  options: (c) => [
+    {
+      id: 'coffee',
+      ink: `Have ${cup(c)}.`,
+      label: `have ${cup(c)}`,
+      action: 'coffee',
+      duration: 10,
+      advertises: { rest: 0.2, competence: 0.15 },
+      gives: (c) => (c.tired ? { competence: 0.35, safety: 0.1 } : { competence: 0.1 }),
+      placeId: 'depot',
+      done: `She had ${cup(c)}. She finished routing the deliveries by five.`,
     },
-    options: (c) => [
-      {
-        id: 'coffee',
-        ink: `Have ${cup(c)}.`,
-        label: `have ${cup(c)}`,
-        action: 'coffee',
-        duration: 10,
-        advertises: { rest: 0.2, competence: 0.15 },
-        gives: (c) => (c.tired ? { competence: 0.35, safety: 0.1 } : { competence: 0.1 }),
-        placeId: 'depot',
-        done: (c) =>
-          byDay(c, [
-            `She had ${cup(c)}. She finished routing the deliveries by five.`,
-            `${hadCoffee(c)} and finished routing the deliveries. Her hands felt a little jittery.`,
-            `${hadCoffee(c)} and a biscuit nobody claimed. She finished routing the deliveries by five.`,
-            `${hadCoffee(c)} and finished routing the deliveries. She felt tense and restless.`,
-            `${hadCoffee(c)} and finished routing the deliveries by five. Now she is worried about Friday evening.`,
-          ]),
-      },
-      {
-        id: 'walk',
-        ink: 'Drink some water and walk around the yard.',
-        label: 'walk round the yard',
-        action: 'walk',
-        duration: 12,
-        effort: 0.15,
-        advertises: { rest: 0.15 },
-        gives: (c) =>
-          c.tired ? { competence: -0.3, esteem: -0.15 } : { rest: 0.1, autonomy: 0.15, competence: 0.1 },
-        placeId: 'yard',
-        done: (c) =>
-          c.tired
-            ? 'She walked around the yard. She came back and fell asleep in front of the delivery board. Murat saw her.'
-            : 'She walked around the yard. The vans were parked quietly. She finished routing the deliveries by five.',
-      },
-    ],
-    after: (s, chosen) => {
-      if (chosen === 'coffee') s.flags.coffee = s.day;
+    {
+      id: 'walk',
+      ink: 'Drink some water and walk around the yard.',
+      label: 'walk round the yard',
+      action: 'walk',
+      duration: 12,
+      effort: 0.15,
+      advertises: { rest: 0.15 },
+      gives: (c) =>
+        c.tired ? { competence: -0.3, esteem: -0.15 } : { rest: 0.1, autonomy: 0.15, competence: 0.1 },
+      placeId: 'yard',
+      done: (c) =>
+        c.tired
+          ? 'She walked around the yard. She came back and fell asleep in front of the delivery board. Murat saw her.'
+          : 'She walked around the yard. The vans were parked quietly. She finished routing the deliveries by five.',
     },
-  };
-}
+  ],
+  after: (s, chosen) => {
+    if (chosen === 'coffee') s.flags.coffee = s.day;
+  },
+};
+
+const cup = (c: Ctx) => coffeeWords(coffeeCount(c, c.day) + 1);
 
 const callMum: Opt = {
   id: 'call',
@@ -246,13 +209,12 @@ const callMum: Opt = {
   done: (c) =>
     c.missedMum >= 2
       ? 'Mum picked up on the first ring. Neither of them mentioned the voice note.'
-      : byDay(c, [
-          'They talked for twenty minutes. Mum told her about the neighbour’s roof. Dilan laughed twice.',
-          'Mum had bought too many tomatoes. She gave Dilan instructions for three dinners.',
-          'Mum wanted to know whether she needed to bring anything tonight. The cake was already in its box.',
-          'Mum put the phone down to find her glasses. Dilan could hear her asking where they were, though nobody else was there.',
-          'Mum’s programme was on. She turned it down, then told Dilan the whole plot so far.',
-        ]),
+      : byDay(c, {
+          1: 'They talked for twenty minutes. Mum told her about the neighbour’s roof. Dilan laughed twice.',
+          2: 'Mum had bought too many tomatoes. She gave Dilan instructions for three dinners.',
+          4: 'Mum put the phone down to find her glasses. Dilan could hear her asking where they were, though nobody else was there.',
+          5: 'Mum’s programme was on. She turned it down, then told Dilan the whole plot so far.',
+        }),
 };
 const scrollBus: Opt = {
   id: 'scroll',
@@ -279,8 +241,6 @@ const textMum: Opt = {
   done: '“I’ll call tomorrow, I promise.” Mum sent back a flower.',
 };
 
-const MUM_NOTE_ON_BUS = 'Dilan is on the bus home. Mum’s voice note is still at the top of her messages.';
-
 function bus(day: number, extra: Partial<Moment> = {}): Moment {
   return {
     id: `bus-${day}`,
@@ -289,34 +249,24 @@ function bus(day: number, extra: Partial<Moment> = {}): Moment {
     place: 'bus',
     scene: (c) =>
       c.missedMum >= 2
-        ? byDay(c, [
-            MUM_NOTE_ON_BUS,
-            MUM_NOTE_ON_BUS,
-            'Rain runs down the bus window. Mum’s voice note is still at the top of Dilan’s messages.',
-            'The man opposite is talking to his mum. Dilan opens her messages and sees Mum’s voice note.',
-            'Dilan rests her bag on the empty seat. Mum’s voice note is still there when she opens her phone.',
-          ])
-        : byDay(c, [
-            'Dilan is on the bus home. She can call Mum or look at other things on her phone.',
-            'Dilan is on the bus home, in the same seat. She can call Mum with one tap.',
-            'Dilan is on the bus home. Rain runs down the window. Mum’s number is on her phone.',
-            'Dilan is on the bus home. A man opposite is talking loudly to his mum on the phone. It might be a sign that she should call hers too. Or it might not.',
-            'Dilan is on the bus home on Friday. She can call Mum or watch videos.',
-          ]),
+        ? 'Dilan rests her bag on the empty seat. Mum’s voice note is still there when she opens her phone.'
+        : byDay(c, {
+            1: 'Dilan is on the bus home. She can call Mum or look at other things on her phone.',
+            2: 'Dilan is on the bus home, in the same seat. She can call Mum with one tap.',
+            5: 'Dilan is on the bus home on Friday. She can call Mum or watch videos.',
+          }),
     pull: {
       to: 'scroll',
       line: (c) =>
         c.missedMum >= 2
           ? 'She said you don’t need to call. Believe her.'
-          : byDay(c, [
-              'You’ll call her when you feel less tired.',
-              callFacts(c).some((fact) => fact.day === c.day - 1)
+          : byDay(c, {
+              1: 'You’ll call her when you feel less tired.',
+              2: callFacts(c).some((fact) => fact.day === 1)
                 ? 'You called yesterday. You can leave it today.'
                 : 'You’ll have more time for a call tomorrow.',
-              'She’ll only ask if you’re eating.',
-              'Call tomorrow. You’ll have more to say then.',
-              'It’s Friday. She’ll be watching her programme.',
-            ]),
+              5: 'It’s Friday. She’ll be watching her programme.',
+            }),
       borrow: 'You told me to be kind to myself. Call her tomorrow.',
     },
     options: [callMum, scrollBus, textMum],
@@ -334,27 +284,19 @@ function bed(day: number, extra: Partial<Moment> = {}): Moment {
     at: at(21, 30),
     place: 'bed',
     scene: (c) =>
-      byDay(c, [
-        'It is 21:30. Dilan is in bed. The phone is warm in her hand. The beach photo is still on its lock screen.',
-        'It is 21:30. Dilan is in bed. The beach photo lights up when she touches the phone. Someone is cropped out of it.',
-        wentHomeEarly(c)
-          ? 'Dilan is in bed. Aylin has sent a photo of the cake. The beach photo is still on her phone.'
-          : 'Dilan is in bed late. There are cake crumbs in her bag. The beach photo is still on her phone.',
-        'It is 21:30. Dilan is in bed. She is using her phone. The notebook she bought in March is underneath it.',
-        'It is 22:00. Dilan is in bed. Her week is almost over.',
-      ]),
+      byDay(c, {
+        1: 'It is 21:30. Dilan is in bed. The phone is warm in her hand. The beach photo is still on its lock screen.',
+        2: 'It is 21:30. Dilan is in bed. The beach photo lights up when she touches the phone. Someone is cropped out of it.',
+        4: 'Dilan is in bed. She is using her phone. The notebook she bought in March is underneath it.',
+      }),
     pull: {
       to: 'scroll',
       line: (c) =>
-        byDay(c, [
-          'Watch one more video, then go to sleep. Honestly.',
-          'Watch just one video. You did well today, more or less.',
-          wentHomeEarly(c)
-            ? 'You can’t write tonight. You carried thirty-one parcels.'
-            : 'You can’t write tonight, you’re full of cake.',
-          'Watch one video for each thing that went wrong. That’s fair.',
-          'It’s nearly the weekend. Videos are basically the weekend.',
-        ]),
+        byDay(c, {
+          1: 'Watch one more video, then go to sleep. Honestly.',
+          2: 'Watch just one video. You did well today, more or less.',
+          4: 'Watch one video for each thing that went wrong. That’s fair.',
+        }),
       borrow: 'You said to relax. Watching videos is relaxing.',
       strength: 0.45,
     },
@@ -371,15 +313,11 @@ function bed(day: number, extra: Partial<Moment> = {}): Moment {
         gives: { meaning: 0.25 },
         placeId: 'bed',
         done: (c) =>
-          byDay(c, [
-            'She wrote half a page in the notebook she bought in March.',
-            'She wrote a page. Her handwriting was worse than she remembered, but it felt more like her own.',
-            wentHomeEarly(c)
-              ? 'She wrote three lines. Two of them were about stairs.'
-              : 'She wrote three lines. One of them was about the cake.',
-            'She wrote a little more than a page. She drew a box around one sentence.',
-            'She filled the page and turned it over.',
-          ]),
+          byDay(c, {
+            1: 'She wrote half a page in the notebook she bought in March.',
+            2: 'She wrote a page. Her handwriting was worse than she remembered, but it felt more like her own.',
+            4: 'She wrote a little more than a page. She drew a box around one sentence.',
+          }),
       },
       {
         id: 'scroll',
@@ -391,13 +329,11 @@ function bed(day: number, extra: Partial<Moment> = {}): Moment {
         gives: { leisure: 0.05 },
         placeId: 'phone',
         done: (c) =>
-          byDay(c, [
-            'It was not one more video.',
-            'She watched a man restore a rusty knife. Then she watched another man restore another knife.',
-            'She watched a video showing a stranger’s whole house. It had a better shelf.',
-            'She watched videos of other people’s holidays for forty minutes.',
-            'It was not one more video. It was never going to be.',
-          ]),
+          byDay(c, {
+            1: 'It was not one more video.',
+            2: 'She watched a man restore a rusty knife. Then she watched another man restore another knife.',
+            4: 'She watched videos of other people’s holidays for forty minutes.',
+          }),
       },
       {
         id: 'sleep',
@@ -426,7 +362,12 @@ const lunchFood = { food: 0.5, water: 0.3 };
 // ---------- Monday ----------
 
 const monday: Moment[] = [
-  alarm(1, () => 'It is 06:40 on Monday. Her alarm rings. The unfinished shelf is in the corner.'),
+  {
+    ...ownMorning(1),
+    alone: undefined,
+    pull: stayInBed,
+    scene: 'It is 06:40 on Monday. Her alarm rings. The unfinished shelf is in the corner.',
+  },
   {
     id: 'note-1',
     day: 1,
@@ -557,7 +498,7 @@ const monday: Moment[] = [
       if (chosen === 'laugh') s.flags.gossiped = s.day;
     },
   },
-  slump(1),
+  slump,
   bus(1),
   bed(1),
 ];
@@ -565,16 +506,7 @@ const monday: Moment[] = [
 // ---------- Tuesday ----------
 
 const tuesday: Moment[] = [
-  alarm(
-    2,
-    (c) =>
-      c.tired
-        ? 'It is 06:40 on Tuesday. She stayed up late and looks tired.'
-        : 'It is 06:40 on Tuesday. Grey light falls on the unfinished shelf.',
-    {
-      hint: 'Press and hold an option to insist.',
-    },
-  ),
+  ownMorning(2),
   {
     id: 'murat-2',
     day: 2,
@@ -582,7 +514,8 @@ const tuesday: Moment[] = [
     place: 'depot',
     when: (c) => c.flags.lied === 1 && c.flags.late !== true,
     scene:
-      'Murat stands by the kettle. “My cousin says the ring road was clear yesterday. It was completely clear.”',
+      'It is 08:10 on Tuesday. Murat stands by the kettle. “My cousin says the ring road was clear yesterday. It was completely clear.”',
+    hint: HOLD_HINT,
     pull: { to: 'again', line: 'Say the traffic cleared later. Traffic does that.' },
     options: [
       {
@@ -620,6 +553,7 @@ const tuesday: Moment[] = [
     place: 'depot',
     scene:
       'The eleven o’clock deliveries went to the wrong depot because Dilan routed them incorrectly. Murat asks who made the mistake.',
+    hint: HOLD_HINT,
     pull: { to: 'system', line: 'Say the system did it. It does that.', strength: 1 },
     options: [
       {
@@ -707,28 +641,28 @@ const tuesday: Moment[] = [
       },
     ],
   },
-  slump(2),
   bus(2),
   bed(2),
 ];
 
 // ---------- Wednesday ----------
 
+const MUM_NOTE = 'Mum sends a voice note: “No need to call back, Dilan. I know you’re busy.”';
+const TIME_IN_PEN = 'Murat has written this morning’s time next to her name, in pen. He does not mention it.';
+/** A card for the kitchen: first Aylin, then Mum, then the two of them at the door. */
 const wednesday: Moment[] = [
-  alarm(3, (c) =>
-    c.tired
-      ? 'It is 06:40 on Wednesday. She feels tired. Today is Aylin’s birthday.'
-      : 'It is 06:40 on Wednesday. Today is Aylin’s birthday.',
-  ),
+  ownMorning(3),
   {
     id: 'note-3',
     day: 3,
     at: at(7, 15),
     place: 'phone',
     scene: (c) =>
-      c.missedMum >= 2
-        ? 'Mum sends a voice note: “No need to call back, Dilan. I know you’re busy.”'
-        : 'Aylin sends a message: “Dinner is at half past seven tonight. You don’t need to bring anything. Mum is bringing everything.”',
+      `It is Aylin’s birthday${c.flags.late ? ', and Dilan is still in bed' : ''}. ${
+        c.missedMum >= 2
+          ? MUM_NOTE
+          : 'Aylin sends a message: “Dinner is at half past seven tonight. You don’t need to bring anything. Mum is bringing everything.”'
+      }`,
     pull: {
       to: 'read',
       line: (c) =>
@@ -768,75 +702,13 @@ const wednesday: Moment[] = [
       },
     ],
   },
-  late(3),
-  {
-    id: 'lunch-3',
-    day: 3,
-    at: at(12, 40),
-    place: 'canteen',
-    scene: (c) =>
-      c.flags.eceBlamed
-        ? 'It is lunchtime. They’re saying Ece’s scanner sent yesterday’s deliveries to the wrong depot. Ece is off sick.'
-        : 'It is lunchtime. Murat says loudly that Ece is off sick “again”. Somebody imitates her crying in the van.',
-    pull: { to: 'laugh', line: 'Laugh. They accept you now. Don’t spoil it.', strength: 1 },
-    options: [
-      {
-        id: 'laugh',
-        ink: 'Laugh along.',
-        label: 'laugh along',
-        action: 'gossip',
-        duration: 25,
-        advertises: { belonging: 0.3, ...lunchFood },
-        gives: { belonging: 0.05, meaning: -0.2, ...lunchFood },
-        tags: T,
-        norms: [{ normId: 'backbiting', relation: 'violates' }],
-        placeId: 'canteen',
-        done: 'She laughed with them. She felt as bad as the canteen soup tasted.',
-      },
-      {
-        id: 'outside',
-        ink: 'Eat outside.',
-        label: 'eat outside',
-        action: 'eat-out',
-        duration: 25,
-        advertises: { rest: 0.1, ...lunchFood },
-        gives: { rest: 0.1, autonomy: 0.15, ...lunchFood },
-        placeId: 'yard',
-        phrase: { id: 'walk', kind: 'redirect', text: 'Walk away from it' },
-        done: (c) =>
-          ateOutside(c)
-            ? 'She ate on the loading dock again. One pigeon seemed to know her now.'
-            : 'She ate on the loading dock. One pigeon watched the sandwich.',
-      },
-      {
-        id: 'defend',
-        ink: (c) => (c.flags.eceBlamed ? '“That was me, not her scanner.”' : '“Leave her alone.”'),
-        label: 'stick up for Ece',
-        action: 'defend',
-        duration: 25,
-        effort: 0.25,
-        advertises: { esteem: 0.05, ...lunchFood },
-        gives: { esteem: 0.2, meaning: 0.25, ...lunchFood },
-        norms: [{ normId: 'backbiting', relation: 'fulfills' }],
-        placeId: 'canteen',
-        done: 'She said it once, plainly. Nobody did the impression again that week.',
-      },
-    ],
-    after: (s, chosen) => {
-      if (chosen === 'laugh') s.flags.gossiped = s.day;
-      if (chosen === 'defend' && s.flags.eceBlamed) {
-        s.flags.eceBlamed = false;
-        s.flags.ownedMistake = true;
-      }
-    },
-  },
   {
     id: 'route-3',
     day: 3,
     at: at(16, 50),
     place: 'depot',
-    scene:
-      'Murat asks, “Ece’s off. Can you take her evening route? You’ll get double pay.” Aylin’s dinner is at half past seven.',
+    scene: (c) =>
+      `${c.flags.late ? TIME_IN_PEN : 'Murat stops at her desk.'} “Ece’s off sick. Can you take her evening route? You’ll get double pay.” Aylin’s dinner is at half past seven.`,
     pull: { to: 'route', line: 'Take the route. You will earn double pay. Aylin will save you some dinner.' },
     options: [
       {
@@ -869,14 +741,58 @@ const wednesday: Moment[] = [
     },
   },
   {
-    id: 'dinner-3',
+    id: 'table-3',
     day: 3,
     at: at(19, 45),
     place: 'aylin',
     scene: (c) =>
-      c.flags.route
-        ? 'Dilan is in Aylin’s kitchen. She is fifteen minutes late after finishing the extra route. Aylin has saved her some dinner. Mum is cutting a cake nobody asked her to bring. “Are you eating properly?”'
-        : 'Dilan is in Aylin’s kitchen. Mum is cutting a cake nobody asked her to bring. “Are you eating properly?”',
+      `${
+        c.flags.route
+          ? 'Dilan is in Aylin’s kitchen. She is fifteen minutes late after finishing the extra route. Aylin has saved her some dinner.'
+          : 'Dilan is in Aylin’s kitchen. Mum is in the hall, taking a cake out of its box.'
+      } Aylin hands her the plates. ${
+        c.flags.eceBlamed
+          ? '“How is work?” At work they are still saying Ece sent the deliveries to the wrong depot.'
+          : '“How is work? And don’t say fine.”'
+      }`,
+    pull: { to: 'fine', line: 'Say it’s fine. It’s her birthday, not a meeting.' },
+    options: (c) => [
+      {
+        id: 'tell',
+        ink: c.flags.eceBlamed ? 'Tell Aylin the mistake was yours.' : 'Tell Aylin about the wrong depot.',
+        label: 'tell Aylin what happened at work',
+        action: 'own-up',
+        duration: 5,
+        advertises: { esteem: -0.05 },
+        gives: { belonging: 0.2, esteem: 0.05 },
+        norms: [{ normId: 'lying', relation: 'fulfills' }],
+        placeId: 'aylin',
+        phrase: { id: 'plain', kind: 'leave', text: 'Just say it plainly' },
+        done: c.flags.eceBlamed
+          ? '“They think it was Ece. It was me.” Aylin put the glasses down. “Does Ece know?” Dilan said Ece was off sick. Aylin said that wasn’t the question.'
+          : '“I sent the eleven o’clock deliveries to the wrong depot, and then I said so.” Aylin laughed so loudly that Mum came to look.',
+      },
+      {
+        id: 'fine',
+        ink: 'Say work is fine.',
+        label: 'say work is fine',
+        action: 'lie',
+        duration: 2,
+        advertises: { safety: 0.1, rest: 0.1 },
+        gives: { safety: 0.05, belonging: -0.05 },
+        tags: T,
+        norms: [{ normId: 'lying', relation: 'violates' }],
+        placeId: 'aylin',
+        done: '“It’s fine.” Aylin counted the forks, and then counted them again.',
+      },
+    ],
+  },
+  {
+    id: 'dinner-3',
+    day: 3,
+    at: at(19, 52),
+    place: 'aylin',
+    scene: 'Mum is cutting a cake nobody asked her to bring. “Are you eating properly?”',
     pull: {
       to: 'yes',
       line: (c) => (c.flags.route ? 'Say yes, then go home. You’re very tired.' : 'Say yes. It’s easier.'),
@@ -929,29 +845,167 @@ const wednesday: Moment[] = [
         : []),
     ],
   },
-  bed(3, { at: at(21, 40) }),
+  {
+    id: 'door-3',
+    day: 3,
+    at: at(21, 15),
+    place: 'aylin',
+    when: (c) => !wentHomeEarly(c),
+    scene:
+      'Mum has her coat on and half the cake under her arm. “Shall I ring you tomorrow? Or will you ring me?”',
+    pull: { to: 'hers', line: 'Let her ring. Then it isn’t your fault if nobody does.' },
+    options: [
+      {
+        id: 'mine',
+        ink: 'Say you will ring her at eight.',
+        label: 'promise to ring Mum at eight',
+        action: 'reply',
+        duration: 3,
+        advertises: { belonging: 0.1 },
+        gives: { belonging: 0.2 },
+        placeId: 'aylin',
+        done: '“I’ll ring you. At eight.” Mum wrote an eight on the back of her hand with Aylin’s pen.',
+      },
+      {
+        id: 'hers',
+        ink: 'Say she can ring you.',
+        label: 'let Mum ring',
+        action: 'quiet',
+        duration: 2,
+        advertises: { rest: 0.15 },
+        gives: { autonomy: 0.05 },
+        placeId: 'aylin',
+        done: '“You ring me.” Mum said she would, when the washing-up was done.',
+      },
+    ],
+  },
 ];
 
 // ---------- Thursday ----------
 
+/** Wednesday’s goodbye decides whose call this is. */
+const willRing = (c: Ctx) => completed(c, 'door-3:mine');
+const sheRings = (c: Ctx) => completed(c, 'door-3:hers');
+const mumAtEight: Moment = {
+  id: 'mum-4',
+  day: 4,
+  at: at(20),
+  place: 'home',
+  scene: (c) =>
+    willRing(c)
+      ? 'It is 20:00. Dilan told Mum she would ring at eight. Mum wrote it on her hand.'
+      : sheRings(c)
+        ? 'It is 20:00. The phone rings. It is Mum, so the washing-up is done.'
+        : 'It is 20:00. Dilan is home. Mum has not rung since the birthday, and neither has she.',
+  pull: {
+    to: 'scroll',
+    line: (c) =>
+      willRing(c)
+        ? 'You said eight. You didn’t say which day.'
+        : sheRings(c)
+          ? 'Let it ring. You sat next to her for two hours yesterday.'
+          : 'Call tomorrow. You’ll have more to say then.',
+    borrow: 'You told me to be kind to myself. Talk to her tomorrow.',
+  },
+  options: (c) => [
+    {
+      ...callMum,
+      ...(sheRings(c) ? { ink: 'Answer it.', label: 'answer Mum' } : {}),
+      done: willRing(c)
+        ? '“It’s eight,” Mum said, before hello. She had been sitting next to the phone.'
+        : sheRings(c)
+          ? 'Mum was on her second tea. She talked about the roof. Then she asked what Dilan had eaten today, and waited.'
+          : (callMum.done as (c: Ctx) => string)(c),
+    },
+    {
+      ...scrollBus,
+      ink: sheRings(c) ? 'Let it ring.' : 'Leave it for tonight.',
+      label: sheRings(c) ? 'let the phone ring' : 'leave the call',
+      duration: 20,
+      done: willRing(c)
+        ? 'She watched videos with one eye on the clock. At ten past eight Mum’s name came up on the screen, and went away again.'
+        : sheRings(c)
+          ? 'It rang nine times. The screen said “Mum”, and then it said “1 missed call”.'
+          : 'She put the phone down, picked it up again, and watched videos on it.',
+    },
+    ...(sheRings(c) ? [] : [textMum]),
+  ],
+};
+
 const thursday: Moment[] = [
-  alarm(4, (c) =>
-    wentHomeEarly(c)
-      ? 'It is 06:40 on Thursday. There is no cake for breakfast.'
-      : c.tired
-        ? 'It is 06:40 on Thursday. She could have cake for breakfast.'
-        : 'It is 06:40 on Thursday. There is cake for breakfast.',
-  ),
-  late(4),
+  ownMorning(4),
+  {
+    id: 'lunch-4',
+    day: 4,
+    at: at(12, 40),
+    place: 'canteen',
+    // Nobody asks you about this lunch. She has a habit for it by now, and the habit decides.
+    alone: 'At lunch Ece did an impression of Murat on the phone to his mother. It was very good.',
+    scene: '',
+    pull: {
+      to: 'laugh',
+      line: 'Laugh. Murat mocked her, so it’s fair for her to mock him.',
+      strength: 1,
+    },
+    options: [
+      {
+        id: 'laugh',
+        ink: 'Laugh along.',
+        label: 'laugh along',
+        action: 'gossip',
+        duration: 25,
+        advertises: { belonging: 0.35, ...lunchFood },
+        gives: { belonging: 0.15, ...lunchFood },
+        tags: T,
+        norms: [{ normId: 'backbiting', relation: 'violates' }],
+        placeId: 'canteen',
+        done: 'She laughed until she had to put her tea down.',
+      },
+      {
+        id: 'outside',
+        ink: 'Eat outside.',
+        label: 'eat outside',
+        action: 'eat-out',
+        duration: 25,
+        advertises: { rest: 0.1, ...lunchFood },
+        gives: { rest: 0.1, autonomy: 0.1, ...lunchFood },
+        placeId: 'yard',
+        phrase: { id: 'walk', kind: 'redirect', text: 'Walk away from it' },
+        done: (c) =>
+          ateOutside(c)
+            ? 'She ate on the loading dock. The pigeon brought a friend.'
+            : 'She ate on the loading dock. Two pigeons walked up and down like inspectors.',
+      },
+      {
+        id: 'defend',
+        ink: '“He found cover for your route yesterday.”',
+        label: 'stick up for Murat',
+        action: 'defend',
+        duration: 25,
+        advertises: { esteem: 0.05, ...lunchFood },
+        gives: { esteem: 0.1, meaning: 0.15, ...lunchFood },
+        norms: [{ normId: 'backbiting', relation: 'fulfills' }],
+        placeId: 'canteen',
+        done: '“He found cover for your route yesterday.” Ece’s face turned pink, and she did a kinder impression of Murat.',
+      },
+    ],
+  },
   {
     id: 'ece-4',
     day: 4,
-    at: at(9, 30),
+    at: at(17, 5),
     place: 'depot',
     scene: (c) =>
-      c.flags.eceBlamed
-        ? 'Ece is back. Someone told her that her scanner sent Tuesday’s deliveries to the wrong depot. She’s apologising to Murat.'
-        : 'Ece is back. She asks if she can watch Dilan work the delivery board after her shift.',
+      [
+        'It is 17:05 on Thursday. The day got this far without you.',
+        c.flags.late && TIME_IN_PEN,
+        c.flags.eceBlamed
+          ? 'Ece is back. Someone told her that her scanner sent Tuesday’s deliveries to the wrong depot. She’s apologising to Murat.'
+          : 'Ece is back. She asks if she can watch Dilan work the delivery board after her shift.',
+        c.flags.eceBlamed && completed(c, 'table-3:tell') && 'Aylin has sent a message: “Does she know yet?”',
+      ]
+        .filter(Boolean)
+        .join(' '),
     pull: {
       to: 'let',
       line: (c) =>
@@ -1022,63 +1076,6 @@ const thursday: Moment[] = [
     },
   },
   {
-    id: 'lunch-4',
-    day: 4,
-    at: at(12, 40),
-    place: 'canteen',
-    scene:
-      'It is lunchtime. Ece is doing an impression of Murat on the phone to his mother. It is very good.',
-    pull: {
-      to: 'laugh',
-      line: 'Laugh. Murat mocked her, so it’s fair for her to mock him.',
-      borrow: 'You said to join in with them. Laugh.',
-      strength: 1,
-    },
-    options: [
-      {
-        id: 'laugh',
-        ink: 'Laugh along.',
-        label: 'laugh along',
-        action: 'gossip',
-        duration: 25,
-        advertises: { belonging: 0.35, ...lunchFood },
-        gives: { belonging: 0.15, ...lunchFood },
-        tags: T,
-        norms: [{ normId: 'backbiting', relation: 'violates' }],
-        placeId: 'canteen',
-        done: 'She laughed until she had to put her tea down.',
-      },
-      {
-        id: 'outside',
-        ink: 'Eat outside.',
-        label: 'eat outside',
-        action: 'eat-out',
-        duration: 25,
-        advertises: { rest: 0.1, ...lunchFood },
-        gives: { rest: 0.1, autonomy: 0.1, ...lunchFood },
-        placeId: 'yard',
-        phrase: { id: 'walk', kind: 'redirect', text: 'Walk away from it' },
-        done: (c) =>
-          ateOutside(c)
-            ? 'She ate on the loading dock. The pigeon brought a friend.'
-            : 'She ate on the loading dock. Two pigeons walked up and down like inspectors.',
-      },
-      {
-        id: 'defend',
-        ink: '“He found cover for your route yesterday.”',
-        label: 'stick up for Murat',
-        action: 'defend',
-        duration: 25,
-        advertises: { esteem: 0.05, ...lunchFood },
-        gives: { esteem: 0.1, meaning: 0.15, ...lunchFood },
-        norms: [{ normId: 'backbiting', relation: 'fulfills' }],
-        placeId: 'canteen',
-        done: '“He found cover for your route yesterday.” Ece’s face turned pink, and she did a kinder impression of Murat.',
-      },
-    ],
-  },
-  slump(4),
-  {
     id: 'shadow-4',
     day: 4,
     at: at(17, 45),
@@ -1120,11 +1117,11 @@ const thursday: Moment[] = [
       },
     ],
   },
-  bus(4),
+  mumAtEight,
   {
     id: 'shelf-4',
     day: 4,
-    at: at(19, 45),
+    at: at(20, 30),
     place: 'home',
     scene:
       'Dilan is home. The unfinished shelf is still there. The screws have been in their little bag since March.',
@@ -1179,15 +1176,45 @@ const thursday: Moment[] = [
 // ---------- Friday ----------
 
 const friday: Moment[] = [
-  alarm(5, (c) =>
-    c.tired ? 'It is 06:40 on Friday. The weekend is almost here.' : 'It is 06:40 on Friday.',
-  ),
+  {
+    ...ownMorning(5),
+    alone: undefined,
+    // The second alarm card of the week, and there is no alarm: the other voice has been here already.
+    scene: (c) =>
+      `It is 06:40 on Friday, and nothing rings. She woke before the alarm and switched it off. ${
+        completed(c, 'alarm-1:up')
+          ? 'On Monday you spoke first. Today you are second.'
+          : 'On Monday she stayed in bed, and she has not forgotten how easy it was.'
+      }`,
+    pull: {
+      to: 'snooze',
+      line: (c) =>
+        completed(c, 'alarm-1:up')
+          ? 'I switched it off. You got up on Monday, and look what the week did with it.'
+          : 'I switched it off. Monday went all right without it.',
+      borrow: 'You said rest matters. So I switched the alarm off.',
+    },
+    options: [
+      {
+        ...getUp,
+        ink: 'Get up anyway. There is nothing to wait for.',
+        done: 'She got up in the quiet. She was dressed before the alarm would have finished.',
+      },
+      {
+        ...snooze,
+        ink: 'Stay in bed. Nothing is ringing.',
+        label: 'stay in bed',
+        done: 'Nothing rang. She slept until the sun reached the shelf.',
+      },
+    ],
+  },
   {
     id: 'gym-5',
     day: 5,
     at: at(7, 15),
     place: 'phone',
-    scene: 'An email from the gym says, “We miss you! Your membership renews Friday.” It is Friday.',
+    scene:
+      'An email from the gym says, “We miss you! Your membership renews Friday.” It is Friday. Her thumb is already on “Keep”.',
     pull: {
       to: 'keep',
       line: 'Keep the gym membership. You’ll go regularly next week.',
@@ -1232,7 +1259,6 @@ const friday: Moment[] = [
       s.flags.gym = chosen === 'go';
     },
   },
-  late(5),
   {
     id: 'lunch-5',
     day: 5,
@@ -1270,7 +1296,7 @@ const friday: Moment[] = [
       s.flags.bowling = chosen === 'bowl';
     },
   },
-  slump(5),
+  FRIDAY_HANDOVER,
   bus(5, { when: (c) => !c.flags.bowling }),
   {
     id: 'bowl-5',
@@ -1383,7 +1409,6 @@ const friday: Moment[] = [
       if (chosen === 'build') s.flags.shelf = (s.flags.shelf ?? 0) + 1;
     },
   },
-  bed(5, { at: at(22, 0), when: (c) => !c.flags.bowling }),
 ];
 
 // ---------- Saturday ----------
@@ -1470,14 +1495,9 @@ const outcomesBedScene = outcomesScene(OUTCOMES_BED, [
 ]);
 
 export const momentById = (id: string, version = GAME_VERSION): Moment => {
-  const m = [
-    ...MOMENTS,
-    ...CAST_MOMENTS,
-    FRIDAY_HANDOVER,
-    ...WEEK_THREE,
-    ...OUTCOME_MOMENTS,
-    ...MUM_CALLS,
-  ].find((x) => x.id === id);
+  const m = [...MOMENTS, ...CAST_MOMENTS, ...WEEK_THREE, ...OUTCOME_MOMENTS, ...MUM_CALLS].find(
+    (x) => x.id === id,
+  );
   if (!m) throw new Error(`no moment ${id}`);
   // Queue entries retain IDs. Resolve a route's replacements at every later use.
   return momentsOf(m.day, version).find((x) => x.id === id) ?? m;
@@ -1524,9 +1544,7 @@ export const momentsOf = (day: number, version = GAME_VERSION): Moment[] => [
                     o.id === 'scroll' ? { ...o, duration: 150 } : o,
                   ),
                 }
-              : m.id === 'slump-5'
-                ? FRIDAY_HANDOVER
-                : m,
+              : m,
     )
     .flatMap((m) => (m.id.startsWith('bus-') ? [m, ...MUM_CALLS.filter((call) => call.day === day)] : [m])),
   ...(isThreeWeekEdition(version) ? WEEK_THREE.filter((m) => m.day === day) : []),
