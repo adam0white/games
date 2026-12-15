@@ -4,7 +4,6 @@ import type { Place, Said, Task } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
 import type { GameState } from '../sim/hf-view.ts';
 import { clockOf, dayOf, dayStart, openTasks } from '../sim/hf-view.ts';
-import { usesPromiseRules } from '../sim/hf-world.ts';
 import type { Tellable } from './native-reads.ts';
 
 /** The caretaker's own lines are stored under the internal id `kapici`. */
@@ -106,19 +105,15 @@ export const TELL_EXPLAINED =
 export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
-export const notebookExplained = (edition: string): string =>
-  `The flats show what you know from your work and conversations. ${usesPromiseRules(edition) ? 'The Residents list counts your week with each of them.' : 'The Sunday vote is each resident’s decision.'} “What you have learned” counts the news, stories and labels in your notebook.`;
+export const NOTEBOOK_EXPLAINED = `The flats show what you know from your work and conversations. The Residents list counts your week with each of them. “What you have learned” counts the news, stories and labels in your notebook.`;
 export const ROLE_EXPLAINED =
   'You work as the building’s caretaker. ₺ means Turkish lira. An amount in brackets after a thank-you, such as (₺5), is a tip the resident gave you.';
 export const EDITION_EXPLAINED =
   'The regular week ends with a vote on extra pay. A four-week game ends with a vote on whether you stay.';
 export const SAVE_EXPLAINED =
-  'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Check and continue here.';
+  'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Continue here.';
 const VOTE = 'At each Sunday meeting the five flats vote separately. Four yes votes win it.';
-export const voteExplained = (edition: string): string =>
-  usesPromiseRules(edition)
-    ? `${VOTE} From Thursday you can ask each resident for a vote. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise holds unless you let them down badly afterwards. The Residents list shows who has promised and who is no longer sure.`
-    : `They may break a promise. ${VOTE} Nobody’s vote is promised.`;
+export const VOTE_EXPLAINED = `${VOTE} From Thursday you can ask each resident for a vote. A resident you never ask votes no, unless you settled a request for them and they have no complaint. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise holds unless you let them down badly afterwards. The Residents list shows who has promised and who is no longer sure.`;
 export const GATE_NOTE =
   'Stays open for about 90 minutes. Neighbours may see you, and something may follow later.';
 export const SWAP_NOTE = 'A prank: each gets the other’s crossword. Someone nearby may see you do it.';
@@ -131,12 +126,10 @@ export type PauseCause = {
   /** The name of what is open, when something is being read. */
   reading?: 'notebook' | 'orders' | 'residents' | 'tell' | 'invent' | 'information';
   who?: Rid;
-  month: boolean;
 };
 
-/** The true cause of a stopped or slowed clock. Short enough for the status line at any width. */
+/** The true cause of a stopped clock. Short enough for the status line at any width. */
 export function pauseNotice(cause: PauseCause): string | undefined {
-  const state = cause.month ? 'moves slowly' : 'is paused';
   if (cause.inspecting) {
     const open =
       cause.reading === 'notebook'
@@ -148,23 +141,19 @@ export function pauseNotice(cause: PauseCause): string | undefined {
             : cause.reading === 'tell' || cause.reading === 'invent'
               ? `what to tell ${cause.who ? RESIDENTS[cause.who].name : 'them'}`
               : 'the information page';
-    return `You are reading ${open}. Time ${state}.`;
+    return `You are reading ${open}. Time is paused.`;
   }
-  if (cause.talking) return `${cause.who ? RESIDENTS[cause.who].name : 'Someone'} is talking. Time ${state}.`;
-  if (cause.holding)
-    return cause.month
-      ? 'New words are on screen. Time moves slowly for a few seconds.'
-      : 'New words are on screen. Time waits a few seconds.';
+  if (cause.talking)
+    return `${cause.who ? RESIDENTS[cause.who].name : 'Someone'} is talking. Time is paused.`;
+  if (cause.holding) return 'New words are on screen. Time waits a few seconds.';
   return undefined;
 }
 
 /** What ends the pause, shown beside the thing that causes it. */
-export function resumeNote(kind: 'reading' | 'talking', month: boolean): string {
-  const state = month ? 'Time moves slowly' : 'Time is paused';
-  return kind === 'reading'
-    ? `${state} while this is open. Close it (✕). If a conversation is still open, ${month ? 'time stays slow' : 'time stays paused'} until you close that too.`
-    : `${state} while you talk. Close the conversation (✕), or choose a place to go, to carry on.`;
-}
+export const resumeNote = (kind: 'reading' | 'talking'): string =>
+  kind === 'reading'
+    ? 'Time is paused while this is open. Close it (✕). If a conversation is still open, time stays paused until you close that too.'
+    : 'Time is paused while you talk. Close the conversation (✕), or choose a place to go, to carry on.';
 
 /** A journal row as shown. `key` is the display anchor and is never a stored line number. */
 export type JournalRow = { said: Said; key: string };

@@ -9,26 +9,6 @@ import {
 } from '../src/sim/hf-game.ts';
 import { beliefProbability } from '../src/sim/hf-readings.ts';
 
-test('swapped papers cause observations only at their real scheduled reading time and survive JSON', () => {
-  const world = openBuilding(7);
-  for (const task of world.tasks)
-    if (task.kind === 'bread' && ['hacer', 'sevim'].includes(task.for)) task.carried = true; // Actual carried-paper host premise.
-  actBuilding(world, { kind: 'prank', what: 'swap' });
-  expect(world.protocol.paperMixups).toHaveLength(2);
-  const before = beliefProbability(buildingEngine(world), 'hacer', 'sevim:nosy');
-  const restored = restoreBuilding(JSON.parse(JSON.stringify(buildingEngine(world).checkpoint())));
-  for (let i = 0; i < 59; i++) {
-    advanceBuildingMinute(world);
-    advanceBuildingMinute(restored);
-  }
-  expect(beliefProbability(buildingEngine(world), 'hacer', 'sevim:nosy')).toBe(before);
-  advanceBuildingMinute(world);
-  advanceBuildingMinute(restored);
-  expect(beliefProbability(buildingEngine(world), 'hacer', 'sevim:nosy')).toBeGreaterThan(before);
-  expect(world.protocol.paperMixups).toHaveLength(0);
-  expect(buildingEngine(restored).checkpoint()).toEqual(buildingEngine(world).checkpoint());
-});
-
 test('misdelivery records a real peek or wait and forwards only at the scheduled later world receipt', () => {
   const world = openBuilding(7);
   const task: Task = {
@@ -51,7 +31,7 @@ test('misdelivery records a real peek or wait and forwards only at the scheduled
   expect(buildingEngine(world).active.some((activity) => activity.id === record.activityId)).toBe(true);
   expect(task.done).toBeUndefined();
   expect(beliefProbability(buildingEngine(world), 'hacer', 'burak:parcel')).toBe(before);
-  const restored = restoreBuilding(JSON.parse(JSON.stringify(buildingEngine(world).checkpoint())));
+  const restored = restoreBuilding(buildingEngine(world).state());
   for (let i = 0; i < 59; i++) {
     advanceBuildingMinute(world);
     advanceBuildingMinute(restored);

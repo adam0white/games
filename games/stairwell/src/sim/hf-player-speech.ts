@@ -20,8 +20,6 @@ import {
   reportBuilding,
   sayBuilding,
   stampBuilding,
-  usesRevisedRules,
-  usesRoundTwoRules,
 } from './hf-world.ts';
 import { RELAY_POLICY } from './month.ts';
 import { hashUnit } from './rng.ts';
@@ -100,7 +98,7 @@ export function askNewsBuilding(
     )
     .filter(
       // Once the water is off, the notice is no longer news.
-      (claim) => !usesRoundTwoRules(w.version) || claim.prop !== 'notice:water' || w.minute < 2 * 1440 + 600,
+      (claim) => claim.prop !== 'notice:water' || w.minute < 2 * 1440 + 600,
     );
   if (
     who === 'derya' &&
@@ -221,7 +219,6 @@ export function deliverBuildingClaim(
       at: w.minute,
       caretaker: { at: w.minute, lie },
     });
-  else if (!usesRevisedRules(w.version) && r.told.length > 40) r.told.splice(0, r.told.length - 40);
   const [subject = '', trait = ''] = prop.split(':');
   const person = subject in RESIDENTS,
     unfav = bad.has(trait) ? value : good.has(trait) ? !value : false;
@@ -233,7 +230,7 @@ export function deliverBuildingClaim(
     already = (value ? before : 1 - before) >= 0.75;
   let line: string,
     pleasure = 0;
-  if (lie && usesRoundTwoRules(w.version)) {
+  if (lie) {
     line = 'Tell me who saw it before you ask me to pass that on.';
     social(w, who, 'conflict', 0.22);
     remember(w, who, { kind: 'made-up' });

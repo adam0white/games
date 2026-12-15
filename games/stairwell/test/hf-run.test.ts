@@ -1,14 +1,14 @@
 /** Protocol controls for the new building boundary. These do not claim the old
  * live game.ts has been ported; the ordinary game-action proof follows wiring.
  */
-import { createPerson, createRun, exportRun, replay, restoreRun, step } from '@adam0white/human-framework';
+import { exportRun, restoreRunCopy } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
 import { buildingOffer, buildingSpec, OPENING, openingPerson } from '../src/sim/hf-authoring.ts';
 import {
   admitted,
-  type BuildingCheckpoint,
   type BuildingResolver,
   BuildingRun,
+  type BuildingState,
   HF_MINUTE,
 } from '../src/sim/hf-run.ts';
 
@@ -105,70 +105,7 @@ function session(action = 'work') {
   ];
   return { run, inputs };
 }
-const clone = <W>(checkpoint: BuildingCheckpoint<W>): unknown => JSON.parse(JSON.stringify(checkpoint));
-
-test('cold recovery rejects inconsistent host offer bindings in an otherwise valid public HF archive', () => {
-  for (const mismatch of ['none', 'offer', 'revision', 'duplicate'] as const) {
-    const raw = admitted(createRun(buildingSpec(42)));
-    admitted(createPerson(raw, openingPerson('kapici')));
-    const { inputs } = session();
-    const pending = admitted(step(raw, { until: OPENING, inputs }));
-    if (pending.boundary.type !== 'world-required') throw Error('Missing public request');
-    const request = pending.boundary.requests[0];
-    if (request?.kind !== 'action') throw Error('Missing public action');
-    const book = inputs.find((input) => input.kind === 'offers.received');
-    const offered = book?.payload.offers[0];
-    if (!offered) throw Error('Missing actual offered work');
-    const binding = {
-      id: request.activityId,
-      person: request.person,
-      start: request.boundaryAt,
-      offerRevision: mismatch === 'revision' ? 999 : request.offerRevision,
-      offer: mismatch === 'offer' ? { ...offered, actionId: 'rest' } : offered,
-    };
-    admitted(
-      step(raw, {
-        until: OPENING,
-        inputs: [
-          {
-            id: `receipt:${request.id}`,
-            at: OPENING,
-            source: { type: 'host', id: 'stairwell' },
-            kind: 'action.resolved',
-            payload: {
-              requestId: request.id,
-              requestHash: request.requestHash,
-              person: request.person,
-              activityId: request.activityId,
-              stage: 'start',
-              worldRevision: request.worldRevision,
-              disposition: 'accepted',
-              observations: [],
-              worldChange: {
-                expectedRevision: 0,
-                revision: 1,
-                put: [],
-                remove: [],
-                hostState: JSON.parse(
-                  JSON.stringify({
-                    format: 'stairwell-hf-world/1',
-                    receipts: 1,
-                    active: mismatch === 'duplicate' ? [binding, binding] : [binding],
-                  }),
-                ),
-              },
-            },
-          },
-        ],
-      }),
-    );
-    const archive = exportRun(raw);
-    expect(restoreRun(JSON.parse(JSON.stringify(archive))).ok).toBe(true);
-    const checkpoint = { format: 'stairwell-engine/1', world: empty(), archive };
-    if (mismatch === 'none') expect(() => BuildingRun.restore(checkpoint, decode)).not.toThrow();
-    else expect(() => BuildingRun.restore(checkpoint, decode)).toThrow();
-  }
-});
+const clone = <W>(state: BuildingState<W>): unknown => JSON.parse(JSON.stringify(state));
 
 test('a rejected outer game action restores earlier accepted HF inputs and every staged host effect', () => {
   const { run, inputs } = session();
@@ -200,19 +137,17 @@ test('real public start/finish replies restore pending and active work with exac
   const pending = run.ingest(OPENING, inputs);
   expect(pending.boundary.type).toBe('world-required');
   expect(run.world).toEqual(empty());
-  const pendingRestored = BuildingRun.restore(clone(run.checkpoint()), decode);
+  const pendingRestored = BuildingRun.restore(clone(run.state()), decode);
   run.advance(OPENING + 1, resolver, [], pending);
   pendingRestored.advance(OPENING + 1, resolver);
   expect(pendingRestored.checkpoint()).toEqual(run.checkpoint());
   expect(run.active).toHaveLength(1);
   expect(run.world.money).toBe(0);
-  const active = BuildingRun.restore(clone(run.checkpoint()), decode);
+  const active = BuildingRun.restore(clone(run.state()), decode);
   run.advance(OPENING + 5 * HF_MINUTE, resolver);
   active.advance(OPENING + 5 * HF_MINUTE, resolver);
   expect(active.checkpoint()).toEqual(run.checkpoint());
   expect(run.world).toMatchObject({ money: 2, completed: 1 });
-  const archive = run.checkpoint().archive;
-  expect(admitted(replay(archive)).fullHash).toBe(archive.hashes.full);
   const rest = session('rest');
   rest.run.advance(OPENING + 5 * HF_MINUTE, resolver, rest.inputs);
   expect(rest.run.world).toMatchObject({ money: 0, completed: 1 });
@@ -257,7 +192,7 @@ test('a two-person communication boundary restores and records actual received i
     },
   ]);
   expect(pending.boundary.type).toBe('world-required');
-  const restored = BuildingRun.restore(clone(run.checkpoint()), decode);
+  const restored = BuildingRun.restore(clone(run.state()), decode);
   const heldHostWorld = run.world;
   run.advance(OPENING, resolver, [], pending);
   restored.advance(OPENING, resolver);
@@ -275,26 +210,13 @@ test('a two-person communication boundary restores and records actual received i
   expect(beliefs?.select === 'beliefs' && beliefs.value.some((b) => b.prop === 'notice:water')).toBe(true);
 });
 
-test('successful action transactions retain public recovery material without exporting a new archive', () => {
-  const { run, inputs } = session();
-  let exports = 0;
-  const checkpoint = run.checkpoint.bind(run);
-  run.checkpoint = () => {
-    exports++;
-    return checkpoint();
-  };
-  run.transaction((candidate) => candidate.advance(OPENING + 1, resolver, inputs));
-  expect(exports).toBe(0);
-  expect(run.active).toHaveLength(1);
-});
-
 for (const state of ['fresh', 'pending', 'active'] as const)
   test(`journal rollback restores ${state} recovery and excludes accepted failed-action suffix`, () => {
     let { run, inputs } = session();
     if (state === 'pending') run.ingest(OPENING, inputs);
     if (state === 'active') run.advance(OPENING + 1, resolver, inputs);
-    if (state !== 'fresh') run = BuildingRun.restore(clone(run.checkpoint()), decode);
-    const control = BuildingRun.restore(clone(run.checkpoint()), decode);
+    if (state !== 'fresh') run = BuildingRun.restore(clone(run.state()), decode);
+    const control = BuildingRun.restore(clone(run.state()), decode);
     // Leave an accepted prefix after the last export. Recovery must replay it,
     // including empty requests that stop at a pending owner boundary.
     for (const at of [OPENING + 1, OPENING + 2]) {
@@ -324,10 +246,9 @@ for (const state of ['fresh', 'pending', 'active'] as const)
     run.advance(until, resolver);
     control.advance(until, resolver);
     expect(run.checkpoint()).toEqual(control.checkpoint());
-    expect(admitted(replay(run.checkpoint().archive)).fullHash).toBe(run.checkpoint().archive.hashes.full);
   });
 
-test('cold recovery reconstructs the original accepted start after the public diagnostic window expires', () => {
+test('a kept state goes on with work whose start has left the event window', () => {
   const { run, inputs } = session();
   run.advance(OPENING + 1, resolver, inputs);
   const original = run.active[0];
@@ -343,18 +264,15 @@ test('cold recovery reconstructs the original accepted start after the public di
       },
     ]);
   }
-  const checkpoint = run.checkpoint();
+  const state = run.state();
   expect(
-    checkpoint.archive.current.events.some(
+    exportRun(admitted(restoreRunCopy(state.run))).current.events.some(
       (e) => e.data.kind === 'action-requested' && e.data.request.activityId === original.id,
     ),
   ).toBe(false);
-  const restored = BuildingRun.restore(clone(checkpoint), decode);
+  const restored = BuildingRun.restore(clone(state), decode);
   expect(restored.active).toEqual(run.active);
-  expect(restored.coldActionReceipt(original.id, original.person)?.offer).toEqual(original.offer);
   run.advance(OPENING + 5 * HF_MINUTE, resolver);
   restored.advance(OPENING + 5 * HF_MINUTE, resolver);
   expect(restored.checkpoint()).toEqual(run.checkpoint());
-  const ended = BuildingRun.restore(clone(run.checkpoint()), decode);
-  expect(ended.coldActionReceipt(original.id, original.person)?.outcome?.status).toBe('completed');
 });

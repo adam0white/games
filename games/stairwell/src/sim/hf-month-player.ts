@@ -1,8 +1,7 @@
 /** Authored monthly requests. Call inside the sole building transaction. Every
  * choice, activity and promise enters through the existing public HF route. */
 
-import { type DeepReadonly, type HostRequest, readRunHistory } from '@adam0white/human-framework';
-import { canonicalPersona } from '@adam0white/lab-client';
+import type { DeepReadonly, HostRequest } from '@adam0white/human-framework';
 import { KAPICI, RESIDENTS, type Rid } from './building-cast.ts';
 import { buildingOffer } from './hf-authoring.ts';
 import {
@@ -412,124 +411,5 @@ export function settleMeetingSeatsBuilding(w: BuildingWorld): void {
     }
     seat.done = w.minute;
     for (const id of [seat.a, seat.b]) resident(w, id).until = w.minute + 1;
-  }
-}
-
-/** Cold recovery: host chair metadata cannot replace the two actual full offer
- * books, accepted starts and matching terminal outcomes in the public archive. */
-export function validateMeetingSeatsBuilding(w: BuildingWorld, engine: BuildingRun<BuildingWorld>): void {
-  if (!w.protocol.seatMeetings.length) return;
-  const inputs = readRunHistory(engine.checkpoint().archive).flatMap((t) => t.inputs),
-    used = new Set<string>(),
-    days = new Set<string>();
-  const accepted = (id: string, person: Rid) => {
-    const receipt = engine.coldActionReceipt(id, person);
-    if (!receipt) throw Error('The seating record has no accepted full departure offer. Keep the file.');
-    const { request, offer } = receipt;
-    const active = engine.active.find((a) => a.id === id && a.person === person);
-    if (
-      active &&
-      (active.start !== request.boundaryAt ||
-        active.offerRevision !== request.offerRevision ||
-        canonicalPersona(active.offer) !== canonicalPersona(offer))
-    )
-      throw Error('The seating record replaced an actual activity. Keep the file.');
-    return {
-      offer,
-      start: request.boundaryAt,
-      active,
-      outcome: receipt.outcome,
-    };
-  };
-  for (const seat of w.protocol.seatMeetings) {
-    const aKey = `${seat.day}:${seat.a}`,
-      bKey = `${seat.day}:${seat.b}`;
-    if (
-      seat.a === seat.b ||
-      used.has(seat.aActivityId) ||
-      used.has(seat.bActivityId) ||
-      seat.aActivityId === seat.bActivityId ||
-      days.has(aKey) ||
-      days.has(bKey)
-    )
-      throw Error('The seating record duplicates a resident or activity. Keep the file.');
-    used.add(seat.aActivityId);
-    used.add(seat.bActivityId);
-    days.add(aKey);
-    days.add(bKey);
-    const first = accepted(seat.aActivityId, seat.a),
-      second = accepted(seat.bActivityId, seat.b),
-      end = first.start + first.offer.durationMs;
-    const expected = (person: Rid, target: Rid, durationMs: number) =>
-      buildingOffer(person, `meeting-seat:${target}`, 'talk', 10, {
-        label: `talk beside ${RESIDENTS[target].name} before the meeting`,
-        target,
-        participants: [target],
-        durationMs,
-        expected: { needs: { belonging: 0.1 }, followedBy: [], provenance: [] },
-      });
-    if (
-      canonicalPersona(first.offer) !== canonicalPersona(expected(seat.a, seat.b, atMinute(10))) ||
-      canonicalPersona(second.offer) !== canonicalPersona(expected(seat.b, seat.a, end - second.start)) ||
-      Math.floor(first.start / (1440 * HF_MINUTE)) + 1 !== seat.day ||
-      second.start >= end
-    )
-      throw Error('The seating record does not match its actual company. Keep the file.');
-    if (seat.outcome === undefined) {
-      if (seat.done !== undefined || !first.active || !second.active || first.outcome || second.outcome)
-        throw Error('The seating record lost an unfinished participant. Keep the file.');
-    } else {
-      if (first.active || second.active || !first.outcome || !second.outcome || seat.done === undefined)
-        throw Error('The seating record has no actual terminal receipts. Keep the file.');
-      if (
-        seat.outcome === 'completed' &&
-        (first.outcome.status !== 'completed' ||
-          second.outcome.status !== 'completed' ||
-          first.outcome.end !== end ||
-          second.outcome.end !== end ||
-          seat.done < Math.floor(end / HF_MINUTE))
-      )
-        throw Error('The seating record invented completed company. Keep the file.');
-      if (
-        seat.outcome === 'interrupted' &&
-        (first.outcome.status === 'completed' || second.outcome.status === 'completed')
-      )
-        throw Error('The seating record contradicts its interrupted company. Keep the file.');
-      if (first.outcome.actual.material !== 0 || second.outcome.actual.material !== 0)
-        throw Error('The seating record invented material payment. Keep the file.');
-      const chats = inputs.filter(
-        (i) =>
-          i.kind === 'social.received' &&
-          i.payload.evidenceId.startsWith('stairwell:meeting-company:') &&
-          ((i.payload.person === seat.a && i.payload.other === seat.b) ||
-            (i.payload.person === seat.b && i.payload.other === seat.a)) &&
-          Math.floor(i.at / (1440 * HF_MINUTE)) + 1 === seat.day,
-      );
-      if (
-        chats.length !== (seat.outcome === 'completed' ? 2 : 0) ||
-        (seat.outcome === 'completed' &&
-          (chats.filter(
-            (input) =>
-              input.kind === 'social.received' &&
-              input.payload.person === seat.a &&
-              input.payload.other === seat.b,
-          ).length !== 1 ||
-            chats.filter(
-              (input) =>
-                input.kind === 'social.received' &&
-                input.payload.person === seat.b &&
-                input.payload.other === seat.a,
-            ).length !== 1)) ||
-        chats.some(
-          (i) =>
-            i.kind === 'social.received' &&
-            (i.payload.event.kind !== 'chat' ||
-              i.payload.event.magnitude !== 0.2 ||
-              i.payload.event.byMe !== false ||
-              i.at < end),
-        )
-      )
-        throw Error('The seating record has no matching actual social receipt. Keep the file.');
-    }
   }
 }

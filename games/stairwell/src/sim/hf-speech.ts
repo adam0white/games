@@ -18,7 +18,6 @@ import {
   buildingPeopleTogether,
   sayBuilding,
   stampBuilding,
-  usesRoundTwoRules,
 } from './hf-world.ts';
 import { RELAY_POLICY } from './month.ts';
 import { hashUnit } from './rng.ts';
@@ -403,9 +402,7 @@ export function talkResidentsBuilding(
         'narrator',
         heard.length
           ? pick(world, ['You have already heard these stories today.', 'They repeated the same stories.'])
-          : usesRoundTwoRules(world.version)
-            ? 'You could not make out what they said.'
-            : 'You could not make out a claim.',
+          : 'You could not make out what they said.',
         'heard',
       );
   } else if (where !== 'the stairs' || props.length)

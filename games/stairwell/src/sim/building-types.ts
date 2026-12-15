@@ -60,9 +60,9 @@ export interface RState {
   /** Stories about them that came back to them, with who passed it on; said to the kapıcı at the next meeting. */
   grudges: { prop: string; from: Rid; at: number; lie: boolean; said?: boolean }[];
   vote?: 'yes' | 'no' | 'away';
-  /** From @23: what passed between this resident and the kapıcı this week, oldest first. */
+  /** What passed between this resident and the kapıcı this week, oldest first. */
   memories?: Memory[];
-  /** From @23: when they last gave an answer about Sunday, and what it rested on. */
+  /** When they last gave an answer about Sunday, and what it rested on. */
   answered?: { at: number; why?: Memory; tookBack?: true };
   /** Times the kapıcı sat a minute with them, and the day he last did. */
   sits: number;
@@ -113,7 +113,7 @@ export interface MeetingMove {
   worked: boolean;
 }
 export interface Meeting {
-  /** From @23, false while the residents have spoken and not yet voted. */
+  /** False while the residents have spoken and not yet voted. */
   done: boolean;
   yes: number;
   no: number;

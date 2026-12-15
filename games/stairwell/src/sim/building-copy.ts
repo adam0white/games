@@ -94,84 +94,31 @@ export const SIT_LINES: Record<Rid, string[]> = {
   ],
 };
 
-type Week = 'caught' | 'let-down' | 'good' | 'new';
-type Answer = { opening: string } & Record<Exclude<Week, 'new'>, string>;
-const RAISE_ANSWERS: Record<Rid, { yes: Answer; no: Answer }> = {
+/** How each resident opens the answer to the raise request. Their reason follows from the week. */
+const RAISE_ANSWERS: Record<Rid, { yes: string; no: string }> = {
   hacer: {
-    yes: {
-      opening: 'Of course I will speak for you on Sunday.',
-      caught: 'You told a story that was not true. I forgive it once, the way I forgive the cat.',
-      'let-down': 'You let me down this week, but I have seen how you run up and down for us.',
-      good: 'Everything came when you said it would. I did not have to worry.',
-    },
-    no: {
-      opening: 'No, not this time. I do not like saying it.',
-      caught: 'You told a story that was not true. That hurt me.',
-      'let-down': 'I was let down this week, and I have not forgotten it.',
-      good: 'Your work is good. It is the tea money I cannot stretch.',
-    },
+    yes: 'Of course I will speak for you on Sunday.',
+    no: 'No, not this time. I do not like saying it.',
   },
   sevim: {
-    yes: {
-      opening: 'Yes. I will raise my hand, and you may write that down.',
-      caught: 'One of your stories was false. I have marked it, and I have marked the rest of your work too.',
-      'let-down': 'This week was not perfect. I weighed the rest of your work as well.',
-      good: 'You were punctual every time. I keep count.',
-    },
-    no: {
-      opening: 'No. I will not promise that.',
-      caught: 'You told a story that was false. I do check.',
-      'let-down': 'You let me down this week. I do not reward that with a raise.',
-      good: 'Your work is correct. Correct work is what we already pay for.',
-    },
+    yes: 'Yes. I will raise my hand, and you may write that down.',
+    no: 'No. I will not promise that.',
   },
   burak: {
-    yes: {
-      opening: 'You have my vote, my friend.',
-      caught: 'That story of yours wasn’t true. We all say stupid things.',
-      'let-down': 'This week had a bad moment, but I know how hard the job is.',
-      good: 'I could count on you every day.',
-    },
-    no: {
-      opening: 'I can’t promise you that. I’m sorry.',
-      caught: 'That story of yours wasn’t true. I thought we were friends.',
-      'let-down': 'I was counting on you this week, and it went wrong.',
-      good: 'You do the job well. I just can’t agree to more money now.',
-    },
+    yes: 'You have my vote, my friend.',
+    no: 'I can’t promise you that. I’m sorry.',
   },
   derya: {
-    yes: {
-      opening: 'Yes. I’ll vote for you, even if I come straight from a shift.',
-      caught: 'You said something that wasn’t true. Don’t do it again.',
-      'let-down': 'Not everything went right this week. My ward is like that too.',
-      good: 'I never had to chase you for anything after a night shift.',
-    },
-    no: {
-      opening: 'No. I don’t want to promise that.',
-      caught: 'You said something that wasn’t true. I’m too tired for that.',
-      'let-down': 'I needed something from you this week, and it went wrong.',
-      good: 'The work is fine. I want to hear the others first.',
-    },
+    yes: 'Yes. I’ll vote for you, even if I come straight from a shift.',
+    no: 'No. I don’t want to promise that.',
   },
   tarik: {
-    yes: {
-      opening: 'Yes, son. I give you my word.',
-      caught: 'You told a story that was not true. Let that be the last one.',
-      'let-down': 'Something went wrong this week. One slip does not undo your work.',
-      good: 'You climbed all those stairs for me, and you were never late.',
-    },
-    no: {
-      opening: 'No, son. I will not give my word on that.',
-      caught: 'You told a story that was not true. I cannot put my word behind yours.',
-      'let-down': 'I was let down this week. I still feel it.',
-      good: 'Your work is good. I want to hear the meeting before I decide.',
-    },
+    yes: 'Yes, son. I give you my word.',
+    no: 'No, son. I will not give my word on that.',
   },
 };
-export const raiseOpening = (who: Rid, yes: boolean): string =>
-  RAISE_ANSWERS[who][yes ? 'yes' : 'no'].opening;
-/** A resident's answer to the raise request, with the part of the week that colours it. */
-export function raiseAnswer(who: Rid, yes: boolean, week: Week): string {
-  const answer = RAISE_ANSWERS[who][yes ? 'yes' : 'no'];
-  return week === 'new' ? answer.opening : `${answer.opening} ${answer[week]}`;
-}
+export const raiseOpening = (who: Rid, yes: boolean): string => RAISE_ANSWERS[who][yes ? 'yes' : 'no'];
+
+/** Wednesday morning, under the caretaker's door. */
+export const VOTE_NOTE =
+  'Mr Burak left a note under your door: “About your raise on Sunday. I vote yes only if you ask me, or if you have settled something for me. The others are the same. From Thursday, ask each of us at the door.”';

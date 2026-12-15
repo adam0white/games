@@ -32,6 +32,7 @@ import { advanceBuildingMinute, buildingEngine, restoreBuilding } from '../src/s
 import { replayBuilding } from '../src/sim/hf-replay.ts';
 import { BuildingRun } from '../src/sim/hf-run.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { ALLOCATION } from '../src/sim/native-cast-life.ts';
 import {
   AdmissionFailure,
@@ -354,11 +355,14 @@ test('an authored ending boundary publishes eligible idle people once and recove
     'hf.cast.hacer.voice',
     'hf.cast.sevim.stairwell',
   ]);
+  // A published person carries their own history, never the building or a copy of its run.
+  for (const { envelope } of published)
+    expect(JSON.stringify(envelope)).not.toMatch(/hf-run-copy|stairwell-(state|save|engine|notebook)/);
   expect(await f.controller.checkpointContinuity()).toEqual({ ok: true });
   expect(f.requests.filter((request) => request.action === 'put')).toHaveLength(2);
   const notebook = nativeNotebook(world, f.controller.castReceipts(world));
   const restored = {
-    world: restoreBuilding(JSON.parse(JSON.stringify(notebook.engine))),
+    world: restoreBuilding(buildingEngine(world).state()),
     castReceipts: notebook.castReceipts,
   };
   const controller = createNativeContinuity(f.deps);
@@ -368,7 +372,7 @@ test('an authored ending boundary publishes eligible idle people once and recove
   const olderReceipts = structuredClone(notebook.castReceipts) as ReturnType<typeof controller.castReceipts>;
   delete olderReceipts.authority;
   delete olderReceipts.denials;
-  const older = restoreBuilding(JSON.parse(JSON.stringify(notebook.engine)));
+  const older = restoreBuilding(buildingEngine(world).state());
   const olderController = createNativeContinuity(f.deps);
   olderController.restoreCastReceipts(older, olderReceipts);
   await expect(olderController.validateContinuity(older)).rejects.toThrow(
@@ -387,7 +391,7 @@ test('an authored ending boundary publishes eligible idle people once and recove
   f.replace(wrongProof);
   const receipts = structuredClone(notebook.castReceipts) as ReturnType<typeof controller.castReceipts>;
   receipts.owned[wrongProof.castId] = wrongProof;
-  const bad = restoreBuilding(JSON.parse(JSON.stringify(notebook.engine)));
+  const bad = restoreBuilding(buildingEngine(world).state());
   controller.restoreCastReceipts(bad, receipts);
   await expect(controller.validateContinuity(bad)).rejects.toThrow(/source digest/);
 });
@@ -501,7 +505,7 @@ test('an empty shelf can start local play without submitting an admission', asyn
 
 test('a fresh-cast @19 month reopens while shared character history is offline', async () => {
   const f = await fixture();
-  const world = await f.controller.arrive(7, true, 'stairwell@19');
+  const world = await f.controller.arrive(7, true, WORK_START_VERSION);
   advanceBuildingMinute(world);
   const packet = nativeNotebook(world, f.controller.castReceipts(world));
   const restored = restoreNativeNotebook(JSON.parse(JSON.stringify(packet)));
@@ -521,7 +525,7 @@ test('a fresh-cast @19 month reopens while shared character history is offline',
   reloaded.restoreCastReceipts(restored.world, restored.castReceipts);
   await reloaded.validateContinuity(restored.world);
   expect(shelfAccess).not.toHaveBeenCalled();
-  expect(restored.world).toMatchObject({ version: 'stairwell@19', minute: world.minute });
+  expect(restored.world).toMatchObject({ version: WORK_START_VERSION, minute: world.minute });
 });
 
 test.each(['failure', 'timeout', 'invalid response'] as const)(

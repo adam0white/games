@@ -58,11 +58,6 @@ export function residentHints<W>(
   };
 }
 
-/** Preview currently exposes no public agreement verdict. */
-export function wordPrediction<W>(_run: BuildingRun<W>, _person: string, name: string): string {
-  return `You don't know whether ${name} will agree.`;
-}
-
 /** A conditional forecast for the caretaker, based on HF's declared-load spans. */
 export function bodyForecastHint<W>(run: BuildingRun<W>, loads: readonly BodyForecastLoad[]): string {
   const result = run.preview({

@@ -5,7 +5,7 @@ import { openTasks } from '../src/sim/hf-view.ts';
 import { savePoint } from '../src/ui/save-point.ts';
 
 test('a played day saves every finished job and tip, and only a few times an hour', () => {
-  const s = openBuilding(453, 'stairwell@20');
+  const s = openBuilding(453);
   let saves = 0;
   let finished = 0;
   let tips = 0;
@@ -38,7 +38,7 @@ test('a played day saves every finished job and tip, and only a few times an hou
 });
 
 test('an answered request, a promise and a learned secret are save points', () => {
-  const s = openBuilding(453, 'stairwell@20');
+  const s = openBuilding(453);
   const changes: ((world: typeof s) => void)[] = [
     (world) => {
       const request = world.situations?.[0];

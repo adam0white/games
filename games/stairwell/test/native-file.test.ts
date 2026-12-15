@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { actBuilding, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { exportNativeFile, readNativeFileText } from '../src/ui/native-file.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
 
 test('complete command replay round trips with detached flat provenance and no ownership', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   const before = buildingEngine(world).checkpoint();
   const provenance = {
@@ -39,7 +40,7 @@ test('refuses old, unsafe, oversized, deep, conflicting and tampered files', () 
   const altered = structuredClone(notebook);
   altered.seed = altered.engine.world.seed = 8;
   const conflict = {
-    format: 'stairwell-file/4',
+    format: 'stairwell-file/5',
     notebook: { ...notebook, castReceipts: { sources: { a: 1 } } },
     provenance: { nativeCast: { sources: { b: 2 } } },
   };
@@ -51,7 +52,7 @@ test('refuses old, unsafe, oversized, deep, conflicting and tampered files', () 
     `${'['.repeat(66)}0${']'.repeat(66)}`,
   ])
     expect(() => readNativeFileText(text)).toThrow(/keep the file/i);
-  expect(() => readNativeFileText(' '.repeat(101), { bytes: 100, nodes: 10, depth: 64 })).toThrow(
+  expect(() => readNativeFileText(' '.repeat(101), undefined, { bytes: 100, nodes: 10, depth: 64 })).toThrow(
     /keep the file/i,
   );
   expect(() => exportNativeFile(openBuilding(7), 'opaque', {})).toThrow(/keep the file/i);
@@ -59,7 +60,7 @@ test('refuses old, unsafe, oversized, deep, conflicting and tampered files', () 
 
 test('refuses primitive provenance and exported files beyond the same limits as import', () => {
   const world = openBuilding(7);
-  const file = { format: 'stairwell-file/4', notebook: nativeNotebook(world), provenance: 'opaque' };
+  const file = { format: 'stairwell-file/5', notebook: nativeNotebook(world), provenance: 'opaque' };
   expect(() => readNativeFileText(JSON.stringify(file))).toThrow(/keep the file/i);
   expect(() => exportNativeFile(world, {}, {}, { bytes: 100, nodes: 8_000_000, depth: 64 })).toThrow(
     /keep the file/i,
@@ -68,7 +69,7 @@ test('refuses primitive provenance and exported files beyond the same limits as 
     /keep the file/i,
   );
   expect(() =>
-    readNativeFileText(JSON.stringify(file), { bytes: 128 * 1024 * 1024, nodes: 10, depth: 64 }),
+    readNativeFileText(JSON.stringify(file), undefined, { bytes: 128 * 1024 * 1024, nodes: 10, depth: 64 }),
   ).toThrow(/keep the file/i);
 });
 

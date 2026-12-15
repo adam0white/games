@@ -1,26 +1,20 @@
 import { expect, test } from 'vitest';
 import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-game.ts';
+import { activeContestedSituation } from '../src/sim/hf-situations.ts';
+import { clockOf } from '../src/sim/hf-view.ts';
+import { MONTH_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { canWait, playback, untilSomethingHappens } from '../src/ui/playback.ts';
 
 test('Automatic gives orders extra time and keeps travel brisk', () => {
-  const world = openBuilding(11, 'stairwell@17');
-  expect(playback(world, false, false).rate).toBe(2);
+  const world = openBuilding(11);
+  expect(playback(world, false, false, null, true).rate).toBe(2);
   expect(canWait(world, false)).toBe(true);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   expect(playback(world, false, false).rate).toBe(6);
   expect(playback(world, false, true).rate).toBe(0);
   expect(playback(world, true, false).rate).toBe(0);
 });
-test.each(['stairwell@15', 'stairwell@16'] as const)(
-  '%s advances six minutes in ten seconds of reading Orders or talking',
-  (edition) => {
-    const world = openBuilding(11, edition);
-    expect(playback(world, false, true).rate * 10).toBe(6);
-    expect(playback(world, true, false).rate * 10).toBe(6);
-  },
-);
-
-test.each(['stairwell@18', 'stairwell@19'] as const)(
+test.each([MONTH_VERSION, WORK_START_VERSION] as const)(
   '%s pauses during Orders and conversations',
   (edition) => {
     const world = openBuilding(11, edition);
@@ -29,40 +23,22 @@ test.each(['stairwell@18', 'stairwell@19'] as const)(
   },
 );
 
-test('stairwell@14 retains the slow orders clock and allows Skip only when idle with no orders', () => {
-  const world = openBuilding(11, 'stairwell@14');
-  expect(playback(world, false, false).rate).toBe(0.6);
-  expect(playback(world, false, false, 12).rate).toBe(0.6);
-  expect(canWait(world, false)).toBe(false);
-  for (const task of world.tasks) if (task.from <= world.minute) task.done = world.minute;
-  expect(playback(world, false, false).rate).toBe(6);
+test('Skip stops before night', () => {
+  const world = openBuilding(11);
+  world.minute = 1259;
+  world.tasks = [];
   expect(canWait(world, false)).toBe(true);
-  expect(canWait(world, false, true)).toBe(false);
-  actBuilding(world, { kind: 'go', to: 'bakery' });
-  expect(canWait(world, false)).toBe(false);
-});
-
-test('stairwell@14 Skip can still end the day while stairwell@17 stops before night', () => {
-  const old = openBuilding(11, 'stairwell@14');
-  const revised = openBuilding(11, 'stairwell@17');
-  for (const world of [old, revised]) {
-    world.minute = 1259;
-    world.tasks = [];
-    expect(canWait(world, false)).toBe(true);
-  }
-  expect(untilSomethingHappens(revised)).toBe(0);
-  expect(untilSomethingHappens(old)).toBe(1);
-  expect(old.phase).toBe('night');
+  expect(untilSomethingHappens(world)).toEqual({ minutes: 0, reason: 'The day ends at 21:00.' });
 });
 
 test('Fast keeps its selected rate with open orders and Skip remains available', () => {
-  const world = openBuilding(11, 'stairwell@17');
+  const world = openBuilding(11);
   expect(playback(world, false, false, 12).rate).toBe(12);
   expect(canWait(world, false)).toBe(true);
 });
 
 test('Skip stops with enough time to finish an open job and holds an open conversation', () => {
-  const world = openBuilding(7, 'stairwell@17');
+  const world = openBuilding(7);
   world.tasks = [
     {
       id: 1,
@@ -75,23 +51,26 @@ test('Skip stops with enough time to finish an open job and holds an open conver
       by: world.minute + 11,
     },
   ];
-  expect(untilSomethingHappens(world)).toBe(3);
+  expect(untilSomethingHappens(world)).toEqual({
+    minutes: 3,
+    reason: 'Start now for Burak’s job, due at 07:11.',
+  });
   expect(world.minute + 8).toBe(world.tasks[0]?.by);
-  expect(untilSomethingHappens(world)).toBe(0);
+  expect(untilSomethingHappens(world).minutes).toBe(0);
   expect(canWait(world, true)).toBe(false);
 });
 
 test('Skip stops as soon as the selected door becomes a conversation', () => {
-  const world = openBuilding(7, 'stairwell@17');
+  const world = openBuilding(7);
   actBuilding(world, { kind: 'go', to: 'door:hacer' });
   const arrival = world.k.walk!.at1;
-  untilSomethingHappens(world);
+  expect(untilSomethingHappens(world).reason).toBe('You have arrived.');
   expect(world.minute).toBe(arrival);
   expect(world.k.at).toBe('door:hacer');
 });
 
-test('one jump at Burak’s door reaches his return and actually hands over the parcel', () => {
-  const world = openBuilding(8, 'stairwell@17');
+test('waiting at Burak’s door warns before each due time and hands over the parcel on his return', () => {
+  const world = openBuilding(8);
   const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'burak')!;
   while (world.minute < parcel.from) advanceBuildingMinute(world);
   actBuilding(world, { kind: 'go', to: 'room' });
@@ -102,10 +81,63 @@ test('one jump at Burak’s door reaches his return and actually hands over the 
   expect(world.residents.find((resident) => resident.id === 'burak')?.where).toBe('work');
   const before = world.minute;
 
-  untilSomethingHappens(world, parcel.id);
+  const reasons: string[] = [];
+  let warned = false;
+  while (parcel.done === undefined && reasons.length < 30) {
+    const open = world.tasks.filter((task) => task.done === undefined && task.by > world.minute);
+    const from = world.minute;
+    const skipped = untilSomethingHappens(world, parcel.id, warned);
+    expect(skipped.minutes).toBe(world.minute - from);
+    // A press never carries an order past its due time, unless the player was told one minute before.
+    for (const task of open) if (world.minute >= task.by) expect(from).toBe(task.by - 1);
+    reasons.push(skipped.reason);
+    warned = true;
+  }
+  expect(reasons.length).toBeGreaterThan(1);
+  expect(reasons.at(-1)).toBe('Burak is back.');
 
   expect(world.minute - before).toBeGreaterThan(300);
   expect(world.residents.find((resident) => resident.id === 'burak')?.where).toBe('home');
   expect(parcel.done).toBe(world.minute);
   expect(parcel.hook).toBe(false);
+});
+
+test('the parcel’s own due time stops the wait, and a second press goes on', () => {
+  const world = openBuilding(8);
+  const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'burak')!;
+  while (world.minute < parcel.from) advanceBuildingMinute(world);
+  actBuilding(world, { kind: 'go', to: 'room' });
+  actBuilding(world, { kind: 'go', to: 'door:burak' });
+  while (world.k.walk || world.k.busyTask !== null) advanceBuildingMinute(world);
+  world.tasks = [parcel];
+  parcel.by = world.minute + 10;
+  const reason = `Burak’s parcel is due at ${clockOf(parcel.by)}, and Burak isn’t back.`;
+  expect(untilSomethingHappens(world, parcel.id)).toEqual({ minutes: 9, reason });
+  // The same minute warns again until the player skips on from that warning.
+  expect(untilSomethingHappens(world, parcel.id)).toEqual({ minutes: 0, reason });
+  expect(untilSomethingHappens(world, parcel.id, true).minutes).toBeGreaterThan(0);
+});
+
+test('Skip stops before two residents give up waiting for an answer', () => {
+  const world = openBuilding(453);
+  while (!activeContestedSituation(world))
+    if (world.phase === 'day') advanceBuildingMinute(world);
+    else actBuilding(world, { kind: 'next' });
+  const closes = activeContestedSituation(world)!.closesAt;
+  world.tasks = [];
+  let reason = '';
+  for (let i = 0; i < 40 && world.minute < closes - 1; i++) ({ reason } = untilSomethingHappens(world));
+  expect(world.minute).toBe(closes - 1);
+  expect(reason).toBe(`Two residents still wait for your answer, until ${clockOf(closes)}.`);
+  expect(activeContestedSituation(world)).toBeDefined();
+});
+
+test('Skip during a walk to a door does not say to leave for that door', () => {
+  const world = openBuilding(7);
+  const task = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer')!;
+  task.carried = true;
+  world.tasks = [task];
+  actBuilding(world, { kind: 'go', to: task.place });
+  task.by = world.k.walk!.at1 + 5;
+  expect(untilSomethingHappens(world).reason).toBe('You have arrived.');
 });

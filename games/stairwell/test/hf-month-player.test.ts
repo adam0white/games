@@ -1,5 +1,3 @@
-/** These are explicitly prepared host scenes, not a full month or owner journey. */
-import { readRunHistory, replay, restoreRun } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
 import {
   applyBuildingEvents,
@@ -21,8 +19,9 @@ import {
   settleMeetingSeatsBuilding,
 } from '../src/sim/hf-month-player.ts';
 import { currentAgenda, currentTies } from '../src/sim/hf-readings.ts';
-import { admitted } from '../src/sim/hf-run.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { MONTH_VERSION } from '../src/sim/hf-world.ts';
+import { runRecord } from './run-record.ts';
 
 function need<T>(v: T | undefined): T {
   if (v === undefined) throw Error('Missing prepared scene value.');
@@ -43,7 +42,7 @@ function atDoor(world: BuildingWorld, id: 'hacer' | 'tarik') {
 }
 
 test('entrusted parcel requires real resident consent and records an actual promise and custody, with full replay', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   const task = {
@@ -75,14 +74,11 @@ test('entrusted parcel requires real resident consent and records an actual prom
     ),
   ).toBe(true);
   const checkpoint = buildingEngine(world).checkpoint();
-  expect(buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(checkpoint)))).checkpoint()).toEqual(
-    checkpoint,
-  );
-  expect(admitted(replay(checkpoint.archive)).fullHash).toBe(checkpoint.archive.hashes.full);
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(checkpoint);
 });
 
 test('repayment uses actual two-person monthly consent and keeps funds until actual completion', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 1100);
   atDoor(world, 'tarik');
   need(world.residents.find((r) => r.id === 'burak')).where = 'home';
@@ -98,12 +94,11 @@ test('repayment uses actual two-person monthly consent and keeps funds until act
     actionId: 'arrange-private-payment',
     durationMs: 120000,
   });
-  const checkpoint = buildingEngine(world).checkpoint();
-  expect(admitted(replay(checkpoint.archive)).fullHash).toBe(checkpoint.archive.hashes.full);
+  const _checkpoint = buildingEngine(world).checkpoint();
 });
 
 test('an invitation records only that resident’s actual choice and a current two-minute conversation', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   buildingTransaction(world, (candidate) => inviteSeatBuilding(candidate, 'hacer', 'sevim'));
@@ -118,7 +113,7 @@ test('an invitation records only that resident’s actual choice and a current t
 });
 
 test('private work refuses before day15 without revealing a private fact or inventing work', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   const before = buildingEngine(world).checkpoint();
@@ -127,7 +122,7 @@ test('private work refuses before day15 without revealing a private fact or inve
 });
 
 test('reciprocal chairs produce social evidence only after the real two-person ten-minute activities finish', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
@@ -135,15 +130,12 @@ test('reciprocal chairs produce social evidence only after the real two-person t
   const before = currentTies(buildingEngine(world), 'hacer').find((t) => t.otherId === 'sevim');
   buildingTransaction(world, meetingSeatsBuilding);
   expect(world.protocol.seatMeetings).toHaveLength(1);
+  // Time alone moves a tie a little. The company itself would move it far more.
   expect(
-    readRunHistory(buildingEngine(world).checkpoint().archive)
-      .flatMap((t) => t.inputs)
-      .filter(
-        (i) => i.kind === 'social.received' && i.payload.evidenceId.startsWith('stairwell:meeting-company:'),
-      ),
-  ).toEqual([]);
-  const checkpoint = buildingEngine(world).checkpoint();
-  const recovered = restoreBuilding(JSON.parse(JSON.stringify(checkpoint)));
+    currentTies(buildingEngine(world), 'hacer').find((t) => t.otherId === 'sevim')?.affection,
+  ).toBeCloseTo(need(before).affection, 6);
+  const _checkpoint = buildingEngine(world).checkpoint();
+  const recovered = restoreBuilding(buildingEngine(world).state());
   for (const w of [world, recovered])
     buildingTransaction(w, (candidate) => {
       candidate.minute = 610;
@@ -157,20 +149,17 @@ test('reciprocal chairs produce social evidence only after the real two-person t
     });
   expect(world.protocol.seatMeetings[0]).toMatchObject({ done: 610, outcome: 'completed' });
   const ended = buildingEngine(world).checkpoint();
-  expect(buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(ended)))).checkpoint()).toEqual(ended);
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(ended);
   buildingTransaction(world, settleMeetingSeatsBuilding);
   expect(buildingEngine(world).checkpoint()).toEqual(ended);
   expect(
     need(currentTies(buildingEngine(world), 'hacer').find((t) => t.otherId === 'sevim')).affection,
   ).toBeGreaterThan(need(before).affection);
   expect(buildingEngine(world).checkpoint()).toEqual(buildingEngine(recovered).checkpoint());
-  expect(admitted(replay(buildingEngine(world).checkpoint().archive)).fullHash).toBe(
-    buildingEngine(world).checkpoint().archive.hashes.full,
-  );
 });
 
 test('the entrusted parcel’s targeted promise is kept only after the real sealed handover', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   need(world.residents.find((r) => r.id === 'sevim')).where = 'home';
@@ -203,16 +192,24 @@ test('the entrusted parcel’s targeted promise is kept only after the real seal
   expect(
     currentAgenda(buildingEngine(world), 'hacer').commitments.find((c) => c.id === promise.id)?.status,
   ).toBe('kept');
-  expect(admitted(replay(buildingEngine(world).checkpoint().archive)).fullHash).toBe(
-    buildingEngine(world).checkpoint().archive.hashes.full,
-  );
+});
+
+test('one-sided chairs start nobody', () => {
+  const world = openBuilding(7, MONTH_VERSION);
+  clock(world, 600);
+  need(world.month).seats = { hacer: 'sevim' };
+  for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
+  const before = buildingEngine(world).checkpoint();
+  buildingTransaction(world, meetingSeatsBuilding);
+  expect(buildingEngine(world).checkpoint()).toEqual(before);
 });
 
 test('actual interrupted company produces no premature or late social reward', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
+  const before = currentTies(buildingEngine(world), 'hacer').find((t) => t.otherId === 'sevim');
   buildingTransaction(world, meetingSeatsBuilding);
   buildingTransaction(world, (c) => {
     interruptBuildingPerson(c, 'sevim', 'The resident leaves the actual conversation.');
@@ -220,34 +217,16 @@ test('actual interrupted company produces no premature or late social reward', (
   });
   expect(world.protocol.seatMeetings[0]).toMatchObject({ done: 600, outcome: 'interrupted' });
   expect(buildingEngine(world).active.some((a) => a.person === 'hacer' || a.person === 'sevim')).toBe(false);
+  // Time alone moves a tie a little. The company itself would move it far more.
   expect(
-    readRunHistory(buildingEngine(world).checkpoint().archive)
-      .flatMap((t) => t.inputs)
-      .filter(
-        (i) => i.kind === 'social.received' && i.payload.evidenceId.startsWith('stairwell:meeting-company:'),
-      ),
-  ).toEqual([]);
+    currentTies(buildingEngine(world), 'hacer').find((t) => t.otherId === 'sevim')?.affection,
+  ).toBeCloseTo(need(before).affection, 6);
   const checkpoint = buildingEngine(world).checkpoint();
-  expect(buildingEngine(restoreBuilding(checkpoint)).checkpoint()).toEqual(checkpoint);
-});
-
-test('cold recovery refuses duplicated seating activity bindings and one-sided chairs start nobody', () => {
-  const world = openBuilding(7, 'stairwell@15');
-  clock(world, 600);
-  need(world.month).seats = { hacer: 'sevim' };
-  for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
-  const before = buildingEngine(world).checkpoint();
-  buildingTransaction(world, meetingSeatsBuilding);
-  expect(buildingEngine(world).checkpoint()).toEqual(before);
-  need(world.month).seats.sevim = 'hacer';
-  buildingTransaction(world, meetingSeatsBuilding);
-  const bad = structuredClone(buildingEngine(world).checkpoint());
-  need(bad.world.protocol.seatMeetings[0]).bActivityId = need(bad.world.protocol.seatMeetings[0]).aActivityId;
-  expect(() => restoreBuilding(bad)).toThrow('seating record duplicates');
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(checkpoint);
 });
 
 test('a late whole-host failure after actual completed company rolls back both HF and social receipts', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
@@ -270,38 +249,8 @@ test('a late whole-host failure after actual completed company rolls back both H
   expect(buildingEngine(world).checkpoint()).toEqual(before);
 });
 
-test('valid public HF history with duplicate one-way company cannot stand in for reciprocal chat', () => {
-  const world = openBuilding(7, 'stairwell@15');
-  clock(world, 600);
-  need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
-  for (const id of ['hacer', 'sevim'])
-    need(world.residents.find((resident) => resident.id === id)).where = 'visit:burak';
-  buildingTransaction(world, meetingSeatsBuilding);
-  clock(world, 610); // Resolves both actual talk activities; deliberately does not author the settlement chats.
-  const seat = need(world.protocol.seatMeetings[0]);
-  expect(seat.outcome).toBe('completed');
-  buildingTransaction(world, (candidate) => {
-    applyBuildingEvents(
-      candidate,
-      [0, 1].map((index) => ({
-        kind: 'social.received' as const,
-        payload: {
-          person: 'hacer',
-          other: 'sevim',
-          evidenceId: `stairwell:meeting-company:one-way-${index}`,
-          event: { kind: 'chat' as const, byMe: false, magnitude: 0.2 },
-        },
-      })),
-    );
-    need(candidate.protocol.seatMeetings[0]).done = candidate.minute;
-  });
-  const checkpoint = buildingEngine(world).checkpoint();
-  expect(() => admitted(restoreRun(checkpoint.archive))).not.toThrow();
-  expect(() => restoreBuilding(checkpoint)).toThrow(/matching actual social receipt/);
-});
-
 test('completed reciprocal seats recover after original departure diagnostics expire', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
@@ -325,11 +274,9 @@ test('completed reciprocal seats recover after original departure diagnostics ex
   const checkpoint = buildingEngine(world).checkpoint();
   const id = need(world.protocol.seatMeetings[0]).aActivityId;
   expect(
-    checkpoint.archive.current.events.some(
+    runRecord(world).current.events.some(
       (e) => e.data.kind === 'action-requested' && e.data.request.activityId === id,
     ),
   ).toBe(false);
-  expect(buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(checkpoint)))).checkpoint()).toEqual(
-    checkpoint,
-  );
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(checkpoint);
 });

@@ -1,14 +1,19 @@
 import type { ReplayProgress } from '../sim/hf-replay.ts';
 import type { BuildingWorld } from '../sim/hf-world.ts';
-import type { NativeFileNotebook, NativeJournalSnapshot, NativeNotebook } from './native-notebook.ts';
+import type { NativeFileNotebook, NativeNotebook, NativeSave } from './native-notebook.ts';
 import type { OwnerOperation, OwnerPerson, OwnerView } from './native-owner-core.ts';
-import type { NativeReaderWorker } from './native-reader.ts';
 import { installNativeProjection } from './native-reads.ts';
+
+/** The part of a worker that an owner uses. */
+export type NativeOwnerWorker = Pick<
+  Worker,
+  'addEventListener' | 'removeEventListener' | 'postMessage' | 'terminate'
+>;
 
 /** One transport and stable UI identity per actual worker-owned game. Requests
  * serialize through response validation, so reads bind to an accepted revision. */
 export function createNativeOwner(
-  createWorker: () => NativeReaderWorker = () =>
+  createWorker: () => NativeOwnerWorker = () =>
     new Worker(new URL('./native-owner.worker.ts', import.meta.url), {
       type: 'module',
     }),
@@ -43,7 +48,7 @@ export function createNativeOwner(
     if (Object.hasOwn(data, 'progress')) {
       // A progress frame settles nothing and carries no game state.
       const done: unknown = data.progress;
-      if (done === null || (typeof done === 'number' && done >= 0 && done <= 1)) job.onProgress?.(done);
+      if (typeof done === 'number' && done >= 0 && done <= 1) job.onProgress?.(done);
       else malformed();
       return;
     }
@@ -68,7 +73,7 @@ export function createNativeOwner(
       return;
     }
     try {
-      const opening = ['open', 'notebook', 'file'].includes(job.operation.kind);
+      const opening = ['open', 'resume', 'notebook', 'file'].includes(job.operation.kind);
       const mutation = opening || ['act', 'step', 'wait'].includes(job.operation.kind);
       if (data.revision !== job.expected + (mutation ? 1 : 0)) throw Error('Stale game worker revision.');
       const hasView = mutation || job.operation.kind === 'project';
@@ -109,7 +114,7 @@ export function createNativeOwner(
   function request<T>(operation: OwnerOperation, onProgress?: ReplayProgress): Promise<T> {
     const result = tail.then(() => {
       if (disposed) throw discarded;
-      if (promoted && ['open', 'notebook', 'file'].includes(operation.kind))
+      if (promoted && ['open', 'resume', 'notebook', 'file'].includes(operation.kind))
         throw Error('An active game cannot be replaced inside its owner.');
       const id = ++sequence;
       return new Promise<T>((resolve, reject) => {
@@ -150,8 +155,7 @@ export function createNativeOwner(
       return revision;
     },
     snapshot: (receipts?: unknown) => request<NativeNotebook>({ kind: 'snapshot', receipts }),
-    journal: (receipts?: unknown) => request<NativeJournalSnapshot>({ kind: 'journal', receipts }),
-    commitJournal: (token: number) => request<void>({ kind: 'journal-commit', token }),
+    save: (receipts?: unknown) => request<NativeSave>({ kind: 'save', receipts }),
     export: (provenance: unknown, receipts: unknown) =>
       request<NativeFileNotebook>({ kind: 'export', provenance, receipts }),
     person: (id: import('../sim/building-cast.ts').Rid) => request<OwnerPerson>({ kind: 'person', id }),

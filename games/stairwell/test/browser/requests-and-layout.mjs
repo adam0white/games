@@ -6,7 +6,7 @@ import { activeContestedSituation } from '../../src/sim/hf-situations.ts';
 import { nativeNotebook } from '../../src/ui/native-notebook.ts';
 
 const url = process.env.STAIRWELL_TEST_URL ?? 'http://127.0.0.1:5179/stairwell/';
-const world = openBuilding(453, 'stairwell@20');
+const world = openBuilding(453);
 while (!activeContestedSituation(world)) {
   if (world.phase === 'day') advanceBuildingMinute(world);
   else actBuilding(world, { kind: 'next' });

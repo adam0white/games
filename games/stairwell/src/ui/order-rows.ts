@@ -9,7 +9,6 @@ import {
   placeName,
   type Task,
 } from '../sim/hf-view.ts';
-import { usesRevisedRules } from '../sim/hf-world.ts';
 import { projectedBins as binsWarning, projectedTravel as travelMinutes } from './native-reads.ts';
 import { parcelStatus, pendingParcelAtDoor } from './plain-guidance.ts';
 
@@ -21,20 +20,12 @@ function requiredUiValue<T>(value: T | null | undefined, context: string): T {
 export type TripSelection = { to: Place; person: Rid | null; task: number | null } | null;
 
 export function prioritizedOrders(s: GameState): Task[] {
-  const revised = usesRevisedRules(s.version);
-  return openTasks(s).sort(
-    (a, b) =>
-      (revised
-        ? Number(a.by < s.minute) - Number(b.by < s.minute)
-        : Number(!!b.carried) - Number(!!a.carried)) || a.by - b.by,
-  );
+  return openTasks(s).sort((a, b) => Number(a.by < s.minute) - Number(b.by < s.minute) || a.by - b.by);
 }
 
 export function recommendedOrder(s: GameState, orders = prioritizedOrders(s)): Task | undefined {
   const actionable = orders.filter((t) => !t.wrongDoor && !t.custody);
-  const waiting = usesRevisedRules(s.version)
-    ? actionable.find((t) => pendingParcelAtDoor(s, t, s.k.at))
-    : undefined;
+  const waiting = actionable.find((t) => pendingParcelAtDoor(s, t, s.k.at));
   return waiting ?? actionable[0];
 }
 

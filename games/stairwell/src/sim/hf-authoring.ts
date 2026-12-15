@@ -6,7 +6,7 @@ import { DEFAULT_NORMS, type Offer, type PersonAuthoring, type RunSpec } from '@
 import { canonicalCast } from '@adam0white/lab-client';
 import { FACTS, KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
 import { atMinute, HF_MINUTE } from './hf-run.ts';
-import { usesRoundTwoRules } from './hf-world.ts';
+import { GAME_VERSION } from './hf-world.ts';
 import { portableLogOdds } from './portable-math.ts';
 export const OPENING = atMinute(420);
 const DAY = 1440 * HF_MINUTE;
@@ -52,7 +52,7 @@ export function parcelPrivacyNorm(): RunSpec['definitions']['norms'][number] {
     exemptions: [],
   };
 }
-export function buildingSpec(seed: number, edition = 'stairwell@14'): RunSpec {
+export function buildingSpec(seed: number, edition = GAME_VERSION): RunSpec {
   return {
     id: `stairwell:${edition}:${seed}`,
     seed,
@@ -122,20 +122,15 @@ export function buildingSpec(seed: number, edition = 'stairwell@14'): RunSpec {
     world: { revision: 0, facts: [], hostState: null },
   };
 }
-function belief(
-  person: string,
-  prop: string,
-  credence: number,
-  edition: string,
-): PersonAuthoring['state']['beliefs'][number] {
+function belief(person: string, prop: string, credence: number): PersonAuthoring['state']['beliefs'][number] {
   return {
     prop,
-    logOdds: usesRoundTwoRules(edition) ? portableLogOdds(credence) : Math.log(credence / (1 - credence)),
+    logOdds: portableLogOdds(credence),
     updatedAt: OPENING,
     sources: [{ id: person, value: true }],
   };
 }
-export function openingPerson(id: Rid | typeof KAPICI, edition = 'stairwell@14'): PersonAuthoring {
+export function openingPerson(id: Rid | typeof KAPICI): PersonAuthoring {
   const resident = id === KAPICI ? undefined : RESIDENTS[id as Rid];
   const canonical = resident ? canonicalCast(resident.castId) : undefined;
   const sex = id === 'burak' || id === 'tarik' || id === KAPICI ? 'male' : 'female';
@@ -259,9 +254,9 @@ export function openingPerson(id: Rid | typeof KAPICI, edition = 'stairwell@14')
   };
   if (id === KAPICI) {
     person.state.beliefs = [
-      belief(id, 'hacer:nosy', 0.8, edition),
-      belief(id, 'tarik:kind', 0.85, edition),
-      belief(id, 'notice:water', 0.95, edition),
+      belief(id, 'hacer:nosy', 0.8),
+      belief(id, 'tarik:kind', 0.85),
+      belief(id, 'notice:water', 0.95),
     ];
     person.state.sourceTrust = RIDS.map((sourceId) => ({ sourceId, trust: 0.6 }));
   } else {
@@ -299,12 +294,8 @@ export function openingPerson(id: Rid | typeof KAPICI, edition = 'stairwell@14')
       },
     ];
     if (id === 'burak')
-      person.state.beliefs = [
-        belief(id, FACTS.dues, 0.97, edition),
-        belief(id, 'notice:water', 0.97, edition),
-      ];
-    if (id !== 'tarik')
-      person.state.beliefs = [...person.state.beliefs, belief(id, 'tarik:kind', 0.8, edition)];
+      person.state.beliefs = [belief(id, FACTS.dues, 0.97), belief(id, 'notice:water', 0.97)];
+    if (id !== 'tarik') person.state.beliefs = [...person.state.beliefs, belief(id, 'tarik:kind', 0.8)];
   }
   return person;
 }

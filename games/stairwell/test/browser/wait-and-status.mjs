@@ -11,7 +11,7 @@ async function buildWaitingNotebook(page) {
     );
     const { clockOf, openTasks } = await import('/stairwell/src/sim/hf-view.ts');
     const { nativeNotebook } = await import('/stairwell/src/ui/native-notebook.ts');
-    const world = openBuilding(8, 'stairwell@17');
+    const world = openBuilding(8);
     const go = (to) => {
       actBuilding(world, { kind: 'go', to });
       while (world.k.walk || world.k.busyTask !== null) advanceBuildingMinute(world);

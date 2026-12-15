@@ -3,10 +3,10 @@ import { KAPICI, type Rid } from '../sim/building-cast.ts';
 import type { Place } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
 import { buildingEngine, buildingFloor, buildingTravelMinutes } from '../sim/hf-game.ts';
-import { bodyForecastHint, residentHints, wordPrediction } from '../sim/hf-hints.ts';
+import { bodyForecastHint, residentHints } from '../sim/hf-hints.ts';
 import { type BuildingRun, HF_MINUTE } from '../sim/hf-run.ts';
 import { complaint, ENOUGH, weigh } from '../sim/hf-vote.ts';
-import { type BuildingWorld, buildingDay, usesPromiseRules } from '../sim/hf-world.ts';
+import { type BuildingWorld, buildingDay } from '../sim/hf-world.ts';
 import { recapReading } from './recap.ts';
 
 export type NativeProjection = {
@@ -148,13 +148,12 @@ export function wordHint(world: BuildingWorld, id: Rid): string {
   const weekday = world.month ? ((day - 1) % 7) + 1 : day;
   if (weekday < 4) return 'Ask from Thursday at 07:00, face to face.';
   const resident = world.residents.find((r) => r.id === id);
-  if (usesPromiseRules(world.version) && resident)
-    return weigh(resident.memories ?? []) >= ENOUGH
-      ? 'Your week with them looks good enough.'
-      : complaint(resident.memories ?? [])
-        ? 'They have a complaint about this week.'
-        : 'You have not done much for them yet.';
-  return wordPrediction(buildingEngine(world), id, nameOf(id));
+  if (!resident) throw Error('The building has lost this resident.');
+  return weigh(resident.memories ?? []) >= ENOUGH
+    ? 'Your week with them looks good enough.'
+    : complaint(resident.memories ?? [])
+      ? 'They have a complaint about this week.'
+      : 'You have not done much for them yet.';
 }
 
 const routeForecasts = new WeakMap<BuildingWorld, { at: number; from: Place; to: Place; text: string }>();

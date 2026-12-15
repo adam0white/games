@@ -7,9 +7,10 @@ import {
   currentSourceTrust,
   currentTies,
 } from '../src/sim/hf-readings.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 function meet() {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   const r = w.residents.find((p) => p.id === 'hacer')!;
   r.where = 'home';
   w.k.at = 'door:hacer';
@@ -30,7 +31,7 @@ test('remote dialogue refuses without an HF event or resident mutation', () => {
   const before = buildingEngine(w).checkpoint(),
     day = w.residents.find((p) => p.id === 'hacer')!.newsDay;
   buildingTransaction(w, (candidate) => askNewsBuilding(candidate, 'hacer'));
-  expect(buildingEngine(w).checkpoint().archive).toEqual(before.archive);
+  expect(buildingEngine(w).checkpoint().run).toEqual(before.run);
   expect(w.residents.find((p) => p.id === 'hacer')!.newsDay).toBe(day);
   expect(w.said.at(-1)?.text).toContain('meet face to face');
 });
