@@ -760,8 +760,13 @@ function updateRematch() {
     }
     $("rematch").hidden = finished;
   }
+  // A timer can fire a millisecond before its time on performance.now()'s clock. The one timer set 801 ms after a result
+  // then found the 800 ms guard still closed, and nothing asked again: Rematch stayed disabled for good (seen as a test
+  // that failed about one run in ten, 2026-12-15). While the guard is closed, ask again just after it opens.
+  const early = rematchAfter - performance.now();
+  if (early > 0 && Number.isFinite(early) && state?.result && !finished) { clearTimeout(rematchTimer); rematchTimer = setTimeout(updateRematch, early + 2); }
   $("rematch").disabled = finished || !admittedFrame || !state?.result || status !== "connected"
-    || pendingRematch || performance.now() < rematchAfter;
+    || pendingRematch || early > 0;
   if (finished) $("rematch-status").textContent = t().tableFinished;
   $("change-rival").hidden = finished || queuedPractice || state?.mode !== "practice";
   $("change-rival").disabled = $("change-rival").hidden || $("rematch").disabled;
