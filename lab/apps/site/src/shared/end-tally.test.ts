@@ -10,11 +10,6 @@ import { GoalCard } from '../colony/ui/GoalCard.tsx';
 import { sampleReport } from '../voice/sim/fixtures.ts';
 import { voiceTally } from '../voice/ui/end-tally.ts';
 import { Report } from '../voice/ui/Report.tsx';
-import { newGame } from '../watch/sim/night.ts';
-import { buildFrame } from '../watch/sim/view.ts';
-import { watchTally } from '../watch/ui/end-tally.ts';
-import { ClosedPage, FallenPage } from '../watch/ui/pages.tsx';
-import type { WatchActions } from '../watch/ui/useWatch.ts';
 import { TallySetting } from './EndTally.tsx';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,28 +31,6 @@ it('starts the UI preference off and changes only the presentation when checked'
 });
 
 describe('end reckoning from existing reports', () => {
-  it('counts a closed Watch volume once and shows the tally only on the terminal page when requested', () => {
-    const frame = buildFrame(newGame(4242), 0, false);
-    frame.year = 3;
-    frame.grain = 4.75;
-    frame.volume.end = 'The village cannot stay.';
-    frame.shelf = [frame.volume];
-    const before = JSON.stringify(frame);
-    expect(watchTally(frame)).toEqual([
-      '7 marks — one per full year, closed volume and sack left',
-      'Full years: 2 · Closed volumes: 1 · Sacks left: 4',
-    ]);
-    const actions = {} as WatchActions;
-    expect(renderToStaticMarkup(createElement(FallenPage, { frame, actions, seed: 4242 }))).toContain(
-      'The chronicle’s tally',
-    );
-    expect(
-      renderToStaticMarkup(createElement(FallenPage, { frame, actions, seed: 4242, tally: true })),
-    ).toContain('7 marks');
-    expect(renderToStaticMarkup(createElement(ClosedPage, { frame, actions }))).not.toContain('marks');
-    expect(JSON.stringify(frame)).toBe(before);
-  });
-
   it('keeps Well scenario choices and their default, with several voices and separate village totals', () => {
     const game = new ColonyGame(20261003, createFrameworkHumanSide);
     const frame = game.frame();

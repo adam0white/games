@@ -1,6 +1,6 @@
 /**
  * Lab experiments: research runs, not games. The lab dashboard lists them in their own section; they never join
- * GAMES (games.ts), the homepage or /games/.
+ * GAMES (games.ts) or the homepage.
  *   href      where to look (a replay viewer, or the write-up when there is nothing to watch)
  *   writeup   the write-up on GitHub
  *   status    running, reported (a write-up exists) or stopped
