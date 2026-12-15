@@ -126,6 +126,52 @@ export function tellDeath(_community: unknown, p: Person, _at: number): void {
 export type MarriageCustom = { id: string };
 export const GENERIC_CUSTOM: MarriageCustom = { id: 'watch-village' };
 type HostFamily = ActorHost & { cast: Record<string, { parents?: string[] }> };
+/**
+ * Records a family's kinship before they come. People are admitted one at a time, and nobody may come with a tie to
+ * someone the run has never heard of; a recorded kinship makes all of them known.
+ */
+export function expectFamily(s: ActorHost, parents: readonly [string, string], child: string): void {
+  sync(s);
+  const at = actorAt(s),
+    evidence = { kind: 'evidence' as const, id: `watch:family-coming:${++s.actors.sequence}` };
+  const premises = parents.flatMap((parent) => {
+    const basis = { kind: 'evidence' as const, id: `watch:host-parent:${child}:${parent}` };
+    const from = { kind: 'entity' as const, id: child },
+      to = { kind: 'entity' as const, id: parent };
+    return [
+      { id: `watch:known-kin:${child}:${parent}:parent`, from, to, role: 'parent' as const, basis },
+      { id: `watch:known-kin:${parent}:${child}:child`, from: to, to: from, role: 'child' as const, basis },
+    ];
+  });
+  const revision = s.actors.kinRevision + 1;
+  actorInput(
+    s,
+    'lifecycle.received',
+    {
+      type: 'kin-premise',
+      premises,
+      scope: {
+        id: `watch:kin-scope:${[...parents].sort().join(':')}`,
+        people: [
+          { kind: 'entity', id: parents[0] },
+          { kind: 'entity', id: parents[1] },
+        ],
+        at,
+        kinRevision: revision,
+        premiseIds: premises.map((p) => p.id),
+        degrees: 'source-two-step',
+        completeness: 'partial',
+        basis: evidence,
+      },
+      basis: { evidence, worldRevision: actorRuntime(s).worldRevision() },
+    },
+    undefined,
+    at,
+  );
+  s.actors.kinRevision = revision;
+  for (const p of premises) s.actors.kinFacts[p.id] = true;
+  sync(s);
+}
 /** The host certifies only this authored world's known parent graph, at the actual query time. */
 export function kinScope(s: ActorHost, a: string, b: string, defer = false): string {
   sync(s);

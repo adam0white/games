@@ -32,7 +32,7 @@ import {
 } from './night.ts';
 import { beginMomentRecord } from './night-records.ts';
 import { familyWords, isPost, KEEPER_ID, nameOf, personOf, them, villager, WatchWorld } from './people.ts';
-import { legacyWatchRules } from './rules.ts';
+import { legacyWatchRules, quietWatchRules } from './rules.ts';
 import { installActorViews, type Press, type WatchState } from './state.ts';
 
 /** Sim minutes a card stays open. */
@@ -214,6 +214,9 @@ export function bellWords(b: ReturnType<typeof readBell>): string {
   return `You cannot tell whether ${b.name} would stay.`;
 }
 
+/** The Keeper reads the watchers in the light for a waver this often, in minutes (scenario 28). */
+const WAVER_LOOK = 5;
+
 /** Whether a watcher's true choice right now would take them off the wall, and why (the waver trigger). Pure. */
 function wavering(s: WatchState, who: WatcherId): 'fear' | 'tired' | null {
   const p = personOf(s, who);
@@ -336,6 +339,9 @@ export function checkMoments(s: WatchState): void {
     });
     return;
   }
+  // Each reading asks what a person would do now, against their whole memory, and people decide about twice an hour.
+  // Someone who leaves between two readings is still caught by `catchLeaving`.
+  if (quietWatchRules(s) && (s.minute - s.nightStart) % WAVER_LOOK !== 0) return;
   for (const who of here) {
     const why = carded(s, 'waver', who) ? null : wavering(s, who);
     if (!why) continue;

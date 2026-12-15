@@ -5,7 +5,7 @@
  */
 import { type MouseEvent, type RefObject, useEffect, useMemo, useRef } from 'react';
 import type { Frame } from '../../sim/view.ts';
-import { type AdapterOptions, sceneEventsBetween, sceneStateFrom } from './adapter.ts';
+import { type AdapterOptions, sceneEventsBetween, sceneStateFrom, titleSceneFrom } from './adapter.ts';
 import { mountScene, type SceneHandle } from './scene.ts';
 import type { SceneHit, SceneLook, SceneState } from './types.ts';
 
@@ -14,6 +14,10 @@ export interface WatchSceneProps {
   frame?: Frame;
   /** A ready scene state (the lab and tests use this). */
   state?: SceneState;
+  /** The title page's picture of the frame: dusk, the lantern lit, nothing of a night in progress. */
+  title?: boolean;
+  /** Time passing between two pages (see `AdapterOptions`). Keep the object stable between frames. */
+  passing?: AdapterOptions['passing'];
   look: SceneLook;
   sound?: boolean;
   /** `auto` follows the system setting. */
@@ -29,6 +33,8 @@ export interface WatchSceneProps {
 export function WatchScene({
   frame,
   state,
+  title = false,
+  passing,
   look,
   sound = false,
   reducedMotion = 'auto',
@@ -62,8 +68,14 @@ export function WatchScene({
   useEffect(() => scene.current?.setReducedMotion(reducedMotion), [reducedMotion]);
 
   const next = useMemo(
-    () => state ?? (frame ? sceneStateFrom(frame, { selected, seedSacks }) : null),
-    [state, frame, selected, seedSacks],
+    () =>
+      state ??
+      (frame
+        ? title
+          ? titleSceneFrom(frame)
+          : sceneStateFrom(frame, { selected, seedSacks, passing })
+        : null),
+    [state, frame, title, selected, seedSacks, passing],
   );
   useEffect(() => {
     if (!next) return;

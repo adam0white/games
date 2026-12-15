@@ -57,6 +57,8 @@ export interface AdapterOptions {
   selected?: string | null;
   /** Sacks the spring sowing takes (`SOW_SEED` in the sim): the seed line stands this far above the food line. */
   seedSacks?: number;
+  /** Time passing between two pages: the light of the hour, and the weather of each day when whole days pass. */
+  passing?: { light: ScenePhase; day?: number };
 }
 
 /** Strands drawn on the bell rope; the same count as the game's `Rope` part. */
@@ -179,7 +181,7 @@ function housesOf(f: SceneSource, phase: ScenePhase, progress: number, people: S
 }
 
 export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): SceneState {
-  const phase = scenePhase(f.phase, f.clock);
+  const phase = options.passing?.light ?? scenePhase(f.phase, f.clock);
   const night = isNight(phase);
   const progress = night ? Math.max(0, Math.min(1, f.nightProgress)) : phase === 'dusk' ? 0 : 1;
   const watching = phase === 'dusk' || night;
@@ -287,7 +289,12 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
     phase,
     progress,
     moon: moonFor(f.year, nightNo),
-    weather: phase === 'day' ? 'clear' : weatherFor(f.year, nightNo),
+    weather:
+      options.passing?.day !== undefined
+        ? weatherFor(f.year, options.passing.day)
+        : phase === 'day'
+          ? 'clear'
+          : weatherFor(f.year, nightNo),
     walls: f.sections.map((sec) => ({
       id: sec.id,
       name: sec.name,
@@ -320,6 +327,35 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
       who,
       where: section,
       kind: REPLY_MOMENT[kind],
+    })),
+  };
+}
+
+/**
+ * The title page's picture: this village at dusk, its windows and the Keeper's lantern lit on the side the scout
+ * named, with the tracks beyond it. Nothing of a night in progress is drawn, so it is safe behind any saved page.
+ */
+export function titleSceneFrom(f: SceneSource): SceneState {
+  const state = sceneStateFrom({
+    ...f,
+    phase: 'goal',
+    seen: [],
+    motion: [],
+    alerts: [],
+    requestReplies: [],
+    bellSwinging: false,
+  });
+  return {
+    ...state,
+    lantern: { x: WALL_IDS.indexOf(f.warned), lit: f.warned },
+    walls: state.walls.map((wall) => ({ ...wall, name: '' })),
+    // A picture, not the posting board: those posted stand on the wall, and nobody wears a name.
+    people: state.people.map((p) => ({
+      ...p,
+      name: '',
+      condition: 'awake',
+      assigned: null,
+      at: p.assigned ? { kind: 'post', ...p.assigned } : p.at.kind === 'away' ? p.at : { kind: 'village' },
     })),
   };
 }

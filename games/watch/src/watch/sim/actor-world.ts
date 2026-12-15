@@ -36,6 +36,8 @@ const game = (value: Json): PhysicalLedger => value as unknown as PhysicalLedger
 function actualFor(offer: DeepReadonly<Offer>, complete: boolean, ration = 0.6): ActualConsequences {
   const actual: ActualConsequences = { exposures: [], observedProgress: [] };
   if (!complete) return actual;
+  // A quiet day (scenario 28) ends at the supper table and a quiet night at breakfast, so each is one action.
+  if (offer.id.startsWith('quiet:')) actual.consumed = { food: ration, water: 0.5 };
   if (['eat', 'supper', 'care-ada'].includes(offer.actionId))
     actual.consumed = {
       food: offer.actionId === 'care-ada' ? 0.35 : ration,

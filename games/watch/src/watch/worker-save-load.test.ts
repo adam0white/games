@@ -78,12 +78,13 @@ it('loads its own saved page and restores cast metadata', async () => {
   vi.resetModules();
   const { WatchRun } = await import('./sim/run.ts');
   const trace: string[] = [];
-  const snapshot = WatchRun.prototype.snapshot;
-  const capture = vi.spyOn(WatchRun.prototype, 'snapshot').mockImplementation(function (
+  const snapshotText = WatchRun.prototype.snapshotText;
+  const capture = vi.spyOn(WatchRun.prototype, 'snapshotText').mockImplementation(function (
     this: InstanceType<typeof WatchRun>,
+    ...shelf
   ) {
     trace.push('snapshot');
-    return snapshot.call(this);
+    return snapshotText.apply(this, shelf);
   });
   let receive: ((event: MessageEvent<MainToWorker>) => void) | undefined;
   const replies: (WorkerReply & { gen: number })[] = [];

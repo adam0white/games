@@ -59,6 +59,7 @@ import {
 import { minuteMs } from './hf4.ts';
 import { watchPerson } from './hf4-authoring.ts';
 import { careCandidates, isHere, KEEPER_ID, nameOf, personOf, them, villager } from './people.ts';
+import { quietWatchRules } from './rules.ts';
 import {
   type ChronicleLine,
   nextRandom,
@@ -172,8 +173,19 @@ export function ageOf(p: Person, now: number): number {
   return (now - p.life.bornAt) / MINUTES_PER_YEAR;
 }
 
+/**
+ * The day of the year the run's clock starts on. In scenario 28 the chronicle opens deep in its first winter, so the
+ * player's nights are followed by the last weeks of the snow, not by twelve unplayed weeks. Later winters are whole.
+ */
+export const FIRST_DAY = 60;
+
+/** The absolute day number of day 0 of this year. */
+export function yearOrigin(s: WatchState, year = s.year): number {
+  return (year - 1) * 365 - (quietWatchRules(s) ? FIRST_DAY : 0);
+}
+
 export function dayOfYear(s: WatchState, minute = s.minute): number {
-  return Math.floor(minute / DAY) - (s.year - 1) * 365;
+  return Math.floor(minute / DAY) - yearOrigin(s);
 }
 
 export function seasonOfDay(d: number): Season {
@@ -251,7 +263,7 @@ export function routineFor(s: WatchState) {
   return (p: Person, day: number): Routine => {
     const now = day * DAY;
     const age = ageOf(p, now);
-    const season = seasonOfDay(day - (s.year - 1) * 365);
+    const season = seasonOfDay(day - yearOrigin(s));
     const house = householdOf(s, p);
     const homeIds = house.filter((q) => q.id !== p.id).map((q) => q.id);
     const pals = friends(s, p, new Set(house.map((q) => q.id)));
@@ -949,7 +961,7 @@ export function settleLifeCard(
     }
   } else if (card.kind === 'practise') {
     if (choice === 'bless') {
-      const until = s.year * 365 * DAY;
+      const until = yearOrigin(s, s.year + 1) * DAY;
       const pupil = personOf(s, card.who);
       s.pairings.push({
         who: card.who,
@@ -987,7 +999,7 @@ export function dayHook(s: WatchState) {
     comingOfAge(s, at);
     courting(s, at);
     births(s, at);
-    const d = day - (s.year - 1) * 365;
+    const d = day - yearOrigin(s);
     if (seasonOfDay(d) === 'winter') calmStints(s, at);
     if (d === LESSON_DAY) lessonCard(s, at);
     // A birth not yet brought to the Keeper comes as a card on the next open day.

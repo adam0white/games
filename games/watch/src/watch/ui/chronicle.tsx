@@ -13,7 +13,7 @@ import type { Frame, FrameVolume } from '../sim/view.ts';
 import { DownloadRun, FeedbackScreen, RecordingPreference } from './exporting.tsx';
 import { Icon } from './icons.tsx';
 import { SEASON_WORDS, yearWords } from './pages.tsx';
-import type { WatchActions } from './useWatch.ts';
+import type { Watch, WatchActions } from './useWatch.ts';
 import { WinterSetting } from './WinterSetting.tsx';
 import { pageWhen, watchWords } from './words.ts';
 
@@ -90,12 +90,15 @@ export function Shelf({
   shelf,
   current,
   actions,
+  progress = null,
   onClose,
   onLoaded,
 }: {
   shelf: PageInfo[];
   current: string;
   actions: WatchActions;
+  /** How far the page being opened is rebuilt. */
+  progress?: Watch['opening'];
   onClose: () => void;
   onLoaded?: () => void;
 }) {
@@ -120,6 +123,7 @@ export function Shelf({
     }
   };
   const all = groups(shelf);
+  const openingWords = `Opening… ${progress?.id === busy ? Math.floor((progress?.progress ?? 0) * 100) : 0}%`;
   return (
     <div className="w-overlay w-sub-sheet" role="dialog" aria-label="The shelf">
       <div className="w-menu-head">
@@ -148,7 +152,7 @@ export function Shelf({
                     disabled={busy !== null}
                     onClick={() => g.auto && load(g.auto.id)}
                   >
-                    {busy === g.auto.id ? 'Opening…' : 'Continue'}
+                    {busy === g.auto.id ? openingWords : 'Continue'}
                   </button>
                 </li>
               ) : null}
@@ -201,7 +205,7 @@ export function Shelf({
                     disabled={busy !== null}
                     onClick={() => load(p.id)}
                   >
-                    {busy === p.id ? 'Opening…' : 'Take up again'}
+                    {busy === p.id ? openingWords : 'Take up again'}
                   </button>
                 </li>
               ))}

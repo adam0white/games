@@ -7,6 +7,7 @@
  * `ROPE_DAWN_MEND` off whatever happens. Wounds are dressed in the village (tended once). Newcomers arrive at dusk.
  * Not covered: the fair, trade, seasons and years (G3-3).
  */
+import type { SimEvent } from './actor.ts';
 import { observeAct, skillLevel, tend } from './actor-effects.ts';
 import { DAY, DUSK_START, NIGHTFALL, ROPE_DAWN_MEND, ROPE_MEND_PER_HOUR, type WatcherId } from './config.ts';
 import { presentIds, stepPeople } from './night.ts';
@@ -23,8 +24,11 @@ export function finishRopeRepairs(s: WatchState): void {
   if (s.rope.wear >= 1) s.rope = { wear: 1, snapped: true };
 }
 
-/** Lives the day and opens the next dusk. Called by the 'toDusk' input. */
-export function advanceDay(s: WatchState): void {
+/**
+ * Lives the day and opens the next dusk, for the 'toDusk' input. It pauses after each hour and tells what
+ * people did in it, so a page can show the day passing.
+ */
+export function* dayHours(s: WatchState): Generator<SimEvent[], void> {
   const day = Math.floor(s.minute / DAY);
   const dusk = day * DAY + DUSK_START;
   const ropeBefore = s.rope.snapped ? 1 : s.rope.wear;
@@ -46,7 +50,8 @@ export function advanceDay(s: WatchState): void {
   // Step in hours so the world's clock follows the day.
   for (let t = Math.min(dusk, s.minute + 60); ; t = Math.min(dusk, t + 60)) {
     s.minute = t;
-    for (const e of stepPeople(s, t)) {
+    const events = stepPeople(s, t);
+    for (const e of events) {
       const id = e.personId as WatcherId;
       if (e.kind === 'finish' && e.action === 'sleep' && e.status === 'completed')
         slept[id] = (slept[id] ?? 0) + (e.duration ?? 0) / 60;
@@ -60,6 +65,7 @@ export function advanceDay(s: WatchState): void {
       }
     }
     if (t >= dusk) break;
+    yield events;
   }
   finishRopeRepairs(s);
 
