@@ -335,7 +335,7 @@ export function Chronicle({
         >
           {confirmNew ? 'Replace this game and start again' : 'New game'}
         </button>
-        <a className="w-menu-row" href="/games/">
+        <a className="w-menu-row" href="https://human.adamwhite.work/games/">
           All games
         </a>
         <RecordingPreference privacy={false} />

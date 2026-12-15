@@ -323,7 +323,7 @@ export function App() {
         <button type="button" onClick={() => setFeedback(true)}>
           Feedback
         </button>
-        <a href="/games/">All games</a>
+        <a href="https://human.adamwhite.work/games/">All games</a>
         {feedback && <FeedbackScreen actions={actions} onBack={() => setFeedback(false)} />}
       </div>
     );
@@ -442,7 +442,7 @@ export function App() {
         <header className="w-top">
           {showingTitle ? (
             <>
-              <a className="w-home" href="/games/">
+              <a className="w-home" href="https://human.adamwhite.work/games/">
                 All games
               </a>
               <h1 className="w-game-title">The Night Watch</h1>

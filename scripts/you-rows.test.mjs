@@ -24,7 +24,7 @@ test('every game group move.js can make that is a page on this site has a name',
   const names = gameNames(lists, 'en');
   // The registered games (games/<slug>, served under their own paths) have no name in these three lists, so their groups
   // fold into the other row; today is a page, not a game.
-  const story = ['child', 'commonstead', 'days', 'glance', 'goodhands', 'hearsay', 'island', 'lefthand', 'murmur', 'neighbours', 'pass', 'rope', 'smallworks', 'smoke', 'stairwell', 'valley', 'warren', 'word'];
+  const story = ['child', 'commonstead', 'days', 'glance', 'goodhands', 'hearsay', 'island', 'lefthand', 'murmur', 'neighbours', 'pass', 'rope', 'smallworks', 'smoke', 'stairwell', 'valley', 'warren', 'watch', 'word'];
   const groups = new Set([...SLUGS.filter(s => !Object.keys(ALIASES).includes(s)), ...Object.values(ALIASES)]);
   const missing = [...groups].filter(s => !names[s] && !story.includes(s) && s !== 'today');
   assert.deepEqual(missing, []);
