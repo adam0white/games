@@ -1019,12 +1019,12 @@ textarea {
   flex: none;
 }
 .pace-setting legend {
-  font-size: 13px;
+  font-size: var(--small-size);
   color: var(--ink-soft);
 }
 .pace-setting button {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--small-size);
   padding: 4px;
 }
 .menu-footer {
@@ -1261,7 +1261,7 @@ input[type="text"],
   width: auto;
 }
 .verbs.turns {
-  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .verbs button,
 .verbs.turns button {
@@ -1399,16 +1399,16 @@ input[type="text"],
     font-size: var(--small-size);
   }
   .game-dialog {
-    inset: auto 0;
-    margin: 0 auto;
+    inset: 0;
+    margin: auto;
     width: min(760px, 100%);
-    height: auto;
+    height: fit-content;
     border-radius: 12px;
   }
   #feedback {
-    inset: auto 0;
+    inset: 0;
     width: min(760px, 100%);
-    height: auto;
+    height: fit-content;
   }
   .phone-only {
     display: block !important;
@@ -1674,15 +1674,13 @@ input[type="text"],
   outline-offset: 2px;
 }
 .tutorial-cue {
-  position: fixed;
-  z-index: 30;
-  top: 3.5rem;
-  left: 0.5rem;
-  right: 0.5rem;
+  /* A row of the desk, under the goal: nothing on the desk may be covered by it. */
+  flex: none;
   box-sizing: border-box;
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  margin: 6px 10px;
   padding: 0.4rem;
   background: #fff0bd;
   color: #241b0c;
@@ -1691,15 +1689,11 @@ input[type="text"],
   font-size: 0.9rem;
   white-space: normal;
 }
-/* On a phone the cue joins the flow above the journal instead of floating over it, so the radio log and
-   the journal stay readable while it is shown. */
+/* On a phone it sits between the radio line and the journal. */
 @media (max-width: 767px) {
   .tutorial-cue {
-    position: static;
-    order: 6;
-    flex: none;
+    order: 7;
     margin: 4px 8px;
-    top: auto;
   }
 }
 .tutorial-cue span {
@@ -1708,6 +1702,11 @@ input[type="text"],
 }
 .tutorial-cue button {
   flex: none;
+  margin-left: auto;
+}
+/* The picture and the tiles touch the radio line, so its outline is drawn inside it. */
+#latest-radio.tutorial-target {
+  outline-offset: -3px;
 }
 
 /* A new player meets the desk in steps: see `deskStage` in app.ts. */
@@ -1715,12 +1714,12 @@ input[type="text"],
 .watch:is([data-desk="first"], [data-desk="second"]) :is(#compare-observations, [data-watch-arrangements]) {
   display: none;
 }
+.watch[data-desk="second"] .desk-reminder {
+  min-height: 0;
+}
 @media (max-width: 767px) {
   .watch[data-desk="first"] .scene {
     flex-basis: clamp(120px, 62vw, 300px);
-  }
-  .watch[data-desk="second"] .desk-reminder {
-    min-height: 0;
   }
   /* One keeper on the first night: his whole status fits. */
   .watch[data-desk="second"] #concern .keeper-chip {
@@ -1731,4 +1730,12 @@ input[type="text"],
 /* Room for the gold outline, so it does not touch the sentence above. */
 .first-call .verbs {
   margin-top: 8px;
+}
+/* Wide: a long status wraps inside its chip instead of running off the right edge. */
+@media (min-width: 768px) {
+  #concern .keeper-chip {
+    flex: 0 1 auto;
+    min-width: 8rem;
+    text-align: left;
+  }
 }

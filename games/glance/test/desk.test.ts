@@ -241,6 +241,27 @@ it('hides the parts a new player does not need yet', async () => {
     expect(rule).toContain(part);
 });
 
+it('gives the tutorial note its own row above the desk', async () => {
+  const debug = await boot();
+  await click('new');
+  const button = document.querySelector<HTMLElement>('.first-call [data-job="level"]');
+  button?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  button?.dispatchEvent(new Event('pointerup', { bubbles: true }));
+  await settle();
+  for (let n = 0; n < 40 && !document.querySelector('.tutorial-cue'); n++) await debug.step(1);
+  const note = document.querySelector<HTMLElement>('.tutorial-cue');
+  expect(note?.parentElement?.classList.contains('watch')).toBe(true);
+  expect(note?.nextElementSibling?.classList.contains('desk-main')).toBe(true);
+  expect(note?.getAttribute('style')).toBeNull();
+  // Nothing may lift it out of the page: then the rows below could not make room for it.
+  // `npm run test:tutorial-note` measures the overlap itself in a real browser.
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync('src/ui/style.css', 'utf8');
+  const rules = [...css.matchAll(/\.tutorial-cue \{([^}]*)\}/g)].map((m) => m[1]).join('');
+  expect(rules).toContain('flex: none');
+  expect(rules).not.toMatch(/position:|top:|z-index:|transform:/);
+}, 60_000);
+
 it('shows the same figure as the Level tile', async () => {
   keep(replay(7, [{ at: 1321, kind: 'ask', keeper: 'dai', job: 'level', insist: false }], 1420));
   await boot();

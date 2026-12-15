@@ -1052,6 +1052,7 @@ function watch() {
     if (g === 'bridge') openSheet({ kind: 'inn' });
     else openSheet({ kind: 'gauge', gauge: g, who: freeKeeper(s) });
   });
+  keepNewestLine(document.getElementById('sheet'));
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   canvas.addEventListener('click', (e) => {
     if (!s) return;
@@ -1238,7 +1239,6 @@ function renderTutorial() {
   ) {
     target.classList.add('tutorial-target');
     target.setAttribute('aria-describedby', 'tutorial-cue');
-    positionTutorial(existing, target);
     return;
   }
   existing?.remove();
@@ -1278,23 +1278,8 @@ function renderTutorial() {
     renderTutorial();
   });
   note.append(text, skip);
-  root.append(note);
-  positionTutorial(note, target);
-}
-
-function positionTutorial(note: HTMLElement, target: Element) {
-  const rect = target.getBoundingClientRect();
-  const panel = document.querySelector<HTMLElement>('.watch.sheet-open #sheet');
-  const panelTop = panel?.getBoundingClientRect().top;
-  const below = rect.bottom + 8;
-  const above = rect.top - note.offsetHeight - 8;
-  const top =
-    panelTop !== undefined
-      ? panelTop - note.offsetHeight - 8
-      : below + note.offsetHeight <= innerHeight - 4
-        ? below
-        : above;
-  note.style.top = `${Math.max(4, top)}px`;
+  // Its own row above the desk, so it never lies over the picture, the tiles or the log.
+  root.insertBefore(note, root.querySelector('.desk-main'));
 }
 
 function drawTop() {
@@ -1319,7 +1304,7 @@ function drawTop() {
     const pending = hasPending(s);
     skip.disabled = !skipUntil && (!pending || s.radioOut);
     words(skip, skipUntil ? 'Stop' : 'Skip ⏩');
-    words(caption, s.radioOut ? 'The radio is out.' : pending ? '' : 'No report is on its way.');
+    words(caption, s.radioOut ? 'The radio is out.' : pending || skipUntil ? '' : 'No report is on its way.');
   }
   const bar = document.getElementById('skip-bar');
   const level = deskStage(s);
@@ -1406,6 +1391,17 @@ function sayClass(x: Said): string {
   if (x.who === 'narrator') return 'n';
   if (x.who === 'radio') return 'r';
   return 'p';
+}
+
+/** When Skip or a note takes room from the log, a reader at its newest line stays there. */
+function keepNewestLine(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  let height = el.clientHeight;
+  new ResizeObserver(() => {
+    const atEnd = el.scrollHeight - el.scrollTop - height <= 4;
+    height = el.clientHeight;
+    if (atEnd && !sheet && !el.querySelector('.first-call')) el.scrollTop = el.scrollHeight;
+  }).observe(el);
 }
 
 function drawLog() {
