@@ -1041,6 +1041,9 @@ addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
   if (isSpace(e) && playing && !paused && card > 0) { e.preventDefault(); if (!e.repeat) startNow(); return; }
   if (isSpace(e) && playing && !paused && !e.target.closest?.('button')) { e.preventDefault(); if (!kb && !finger && !e.repeat) kb = { plan: [], i: 0, key: null, x: 50, y: 110, down: false }; return; }
+  // Space is the repair key, so on a lost card it does nothing: a press meant for the bench restarted the level before the
+  // card could be read (2026-12-15 playtest). Enter still goes on from any card.
+  if (isSpace(e) && screen === 'end' && mode === 'level' && !s.cleared) { if (!e.target.closest?.('button, a, input')) e.preventDefault(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !playing && screen !== 'play' && !e.target.closest?.('button, a, input')) { const b = screen === 'menu' ? $('play') : screen === 'end' ? ($('next').style.display !== 'none' ? $('next') : $('again')) : null; if (b) { e.preventDefault(); b.click(); } }
 });
 

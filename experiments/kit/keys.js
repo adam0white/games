@@ -16,8 +16,8 @@ const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(saf
 .kit-keys.on { display: block; }
 /* With ?keys=1 the line is on for long stretches: it sits at the top, smaller and see-through, clear of Next, Again and Menu. */
 .kit-keys.assist { bottom: auto; top: calc(4px + env(safe-area-inset-top)); left: 0; right: 0; width: fit-content; margin: 0 auto; transform: none; font-size: 12px; padding: 3px 10px; background: #000a; }
-/* It covers readouts at the top (titles, counts, bars: 2026-12-15 playtest), so it goes after 15 seconds. The ? key brings it back. */
-.kit-keys.assist.on { animation: kit-keys-rest .6s 15s forwards; }
+/* It covers readouts at the top (titles, counts, bars: 2026-12-15 playtest), so it goes after 7 seconds (15 until later that day). The ? key brings it back. */
+.kit-keys.assist.on { animation: kit-keys-rest .6s 7s forwards; }
 @keyframes kit-keys-rest { to { opacity: 0; visibility: hidden; } }
 .kit-key-board:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: inset 0 0 0 6px #0a0806cc; }`;
 let styled = false;
@@ -30,7 +30,7 @@ let assist = false;
 try { assist = new URLSearchParams(location.search).get('keys') === '1'; } catch { /* no location: a test or a worker */ }
 export const keyAssist = () => assist;
 
-// With ?keys=1 the ? key shows every key line again for another 15 seconds (the line's rest animation starts over).
+// With ?keys=1 the ? key shows every key line again for another 7 seconds (the line's rest animation starts over).
 if (assist && typeof addEventListener === 'function') addEventListener('keydown', e => {
   if (e.key !== '?' || (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
   for (const tip of document.querySelectorAll('.kit-keys.assist.on')) { tip.style.animation = 'none'; void tip.offsetWidth; tip.style.animation = ''; }

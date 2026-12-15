@@ -395,7 +395,11 @@ window.addEventListener('keydown', e => {
   if (keys[e.key]) {
     const [dx,dy] = keys[e.key]; place({x:p.x+dx,y:p.y+dy}); begun(); el('notice').classList.add('gone'); e.preventDefault();
   } else if (e.key.toLowerCase() === 'x') {
-    if (cut({x:p.x-23,y:p.y},{x:p.x+23,y:p.y})) afterCut(g, idle); begun(); el('notice').classList.add('gone'); e.preventDefault();
+    // Across the lamp first, then wider, then down through it, so a stem beside the lamp or running sideways is cut too; a
+    // miss still draws the slash (2026-12-15 playtest: X missed at 15 to 40 px from the stem with nothing shown).
+    const tries = [[23,0],[40,0],[0,30]].map(([dx,dy]) => [{x:p.x-dx,y:p.y-dy},{x:p.x+dx,y:p.y+dy}]);
+    if (tries.some(([a,b]) => cut(a,b))) afterCut(g, idle); else { const [a,b] = tries[1]; snip = { a,b, at:elapsed, missed:true }; rec.event('cut-missed', { x:Math.round(p.x), y:Math.round(p.y) }); }
+    begun(); el('notice').classList.add('gone'); e.preventDefault();
   }
 });
 const help = hint(field, {
