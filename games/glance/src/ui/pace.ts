@@ -40,3 +40,9 @@ export function keepPace(pace: Pace): void {
     /* The choice still holds until the page closes. */
   }
 }
+
+/** The line under Skip. While it skips, time is already moving to the next event, so there is nothing to add. */
+export function skipCaption(radioOut: boolean, pending: boolean, skipping: boolean): string {
+  if (radioOut) return 'The radio is out.';
+  return pending || skipping ? '' : 'No report is on its way.';
+}

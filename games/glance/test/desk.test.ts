@@ -241,6 +241,48 @@ it('hides the parts a new player does not need yet', async () => {
     expect(rule).toContain(part);
 });
 
+it('gives the tutorial note its own row above the desk', async () => {
+  const debug = await boot();
+  await click('new');
+  const button = document.querySelector<HTMLElement>('.first-call [data-job="level"]');
+  button?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  button?.dispatchEvent(new Event('pointerup', { bubbles: true }));
+  await settle();
+  for (let n = 0; n < 40 && !document.querySelector('.tutorial-cue'); n++) await debug.step(1);
+  const note = document.querySelector<HTMLElement>('.tutorial-cue');
+  expect(note?.parentElement?.classList.contains('watch')).toBe(true);
+  expect(note?.nextElementSibling?.classList.contains('desk-main')).toBe(true);
+  expect(note?.getAttribute('style')).toBeNull();
+  // Nothing may lift it out of the page: then the rows below could not make room for it.
+  // `npm run test:tutorial-note` measures the overlap itself in a real browser.
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync('src/ui/style.css', 'utf8');
+  const rules = [...css.matchAll(/\.tutorial-cue \{([^}]*)\}/g)].map((m) => m[1]).join('');
+  expect(rules).toContain('flex: none');
+  expect(rules).not.toMatch(/position:|top:|z-index:|transform:/);
+}, 60_000);
+
+it('does not say that no report is coming while it skips to the next event', async () => {
+  const { skipCaption } = await import('../src/ui/pace.ts');
+  expect(skipCaption(false, false, true)).toBe('');
+  expect(skipCaption(false, false, false)).toBe('No report is on its way.');
+  expect(skipCaption(false, true, false)).toBe('');
+  expect(skipCaption(true, true, true)).toBe('The radio is out.');
+});
+
+it('keeps the wide desk readable: whole statuses, even gate choices, a menu in the middle', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync('src/ui/style.css', 'utf8');
+  const wide = [...css.matchAll(/@media \(min-width: 768px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+  expect(wide).toMatch(/#concern \.keeper-chip \{\s*flex: 0 1 auto;/);
+  expect(wide).toMatch(/#concern \.keeper-chip > span \{[^}]*-webkit-line-clamp: 2/);
+  expect(wide).toMatch(/\.board:has\(\.gauge:nth-child\(4\)\) \{\s*grid-template-columns: repeat\(4,/);
+  expect(wide).toMatch(/\.game-dialog \{\s*inset: 0;\s*margin: auto;/);
+  // The last rule for the gate choices is the one in force. There are always six of them.
+  const turns = [...css.matchAll(/\.verbs\.turns \{\s*grid-template-columns: ([^;]+);/g)].at(-1)?.[1];
+  expect(turns).toBe('repeat(3, minmax(0, 1fr))');
+});
+
 it('shows the same figure as the Level tile', async () => {
   keep(replay(7, [{ at: 1321, kind: 'ask', keeper: 'dai', job: 'level', insist: false }], 1420));
   await boot();
