@@ -108,7 +108,7 @@ export function plannedBreakText(s: GameState, rows: readonly BoardRow[], row: B
       : undefined;
   const cover = row.cover ? nameOf(s, row.cover) : null;
   const relief = !cover
-    ? 'You have not chosen anyone to take over.'
+    ? ''
     : answer?.accepted && answer.coverAccepted === true
       ? `${cover} agreed to cover the ${station} for this interval.`
       : answer?.coverAccepted === false
@@ -145,7 +145,9 @@ export function plannedBreakText(s: GameState, rows: readonly BoardRow[], row: B
   );
   const staffing = others.length
     ? `${revised ? 'In this proposed plan' : 'In the agreed plan'}, ${others.map((other) => nameOf(s, other.cook)).join(' and ')} ${others.length === 1 ? 'is' : 'are'} also assigned to the ${station} throughout this interval.`
-    : `No other cook ${revised ? 'is assigned' : 'has agreed'} to stay at the ${station} throughout this interval.`;
+    : cover
+      ? ''
+      : `Nobody takes over, so nobody works at the ${station} for those 20 minutes.`;
   const borrowed = row.cover ? rows.find((other) => other.cook === row.cover) : undefined;
   const tradeoff =
     borrowed && borrowed.station !== row.station

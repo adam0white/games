@@ -1,10 +1,19 @@
-import { cookOf, type GameState, type StaffingDecision, staffingOptions, stationOf } from '../sim/kitchen.ts';
+import {
+  cookOf,
+  type GameState,
+  LEFT_STATION,
+  type StaffingDecision,
+  staffingOptions,
+  stationOf,
+} from '../sim/kitchen.ts';
 
 /** A chef-approved station change already explains the resulting board gap. */
 export function actionableStaffing(s: GameState): StaffingDecision[] {
+  // After the last order nobody needs the station, so the chef is not asked about it.
+  if (!s.tickets.some((ticket) => ticket.status === 'open' || ticket.status === 'waiting')) return [];
   return (s.staffing ?? []).filter((decision) => {
     if (decision.state !== 'asking') return false;
-    if (decision.reason !== 'I’m not at my agreed station, Chef.') return true;
+    if (decision.reason !== LEFT_STATION) return true;
     const cook = cookOf(s, decision.who);
     const cover = cook.cover;
     if (

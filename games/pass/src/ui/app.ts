@@ -414,8 +414,29 @@ function tillBar(st: GameState): string {
   const progress = Math.min(100, Math.max(0, (st.till / target) * 100));
   return `<div class="till-bar"><span>${lira(st.till)}</span><span class="till-track" aria-label="Progress toward Saturday’s bill"><span style="width:${progress}%"></span><i style="left:${tick}%"></i></span><span class="till-label">${lira(target)} due Saturday</span></div>`;
 }
+/** Finishes a menu that is closed on the page before the browser has said so. Null while none is open. */
+let finishMenu: (() => void) | null = null;
+/**
+ * The browser gives the focus back as a menu closes and sends `close` a little later. By then the player can be on
+ * another button, or pressing this one again, so the late event must neither move the focus nor lose the press.
+ */
+function whenMenuCloses(dialog: HTMLDialogElement, done: () => void) {
+  const finish = () => {
+    if (finishMenu !== finish) return;
+    finishMenu = null;
+    dialog.remove();
+    done();
+  };
+  finishMenu = finish;
+  dialog.addEventListener('close', finish);
+}
+/** Whether a menu is still in the way of a new one. */
+function menuInTheWay() {
+  if (!document.querySelector('dialog[open]')) finishMenu?.();
+  return menuOpen;
+}
 function openGameMenu() {
-  if (menuOpen) return;
+  if (menuInTheWay()) return;
   const saved = writeSave('now');
   menuOrigin = document.getElementById('game-menu') ?? (document.activeElement as HTMLElement);
   menuOpen = true;
@@ -432,12 +453,11 @@ function openGameMenu() {
       status.textContent = 'The game is saved and paused while this menu is open.';
   });
   let replacing = false;
-  dialog.addEventListener('close', () => {
-    dialog.remove();
+  whenMenuCloses(dialog, () => {
     if (replacing) return;
     menuOpen = false;
     last = performance.now();
-    menuOrigin?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) menuOrigin?.focus({ preventScroll: true });
   });
   for (const id of ['menu-back', 'menu-close'])
     dialog.querySelector(`#${id}`)?.addEventListener('click', () => dialog.close());
@@ -600,7 +620,7 @@ function helpAndVersion(dialog: HTMLDialogElement): HTMLElement {
   return help;
 }
 function openPeople() {
-  if (!s || menuOpen) return;
+  if (!s || menuInTheWay()) return;
   menuOpen = true;
   const dialog = document.createElement('dialog');
   dialog.className = 'people-dialog';
@@ -618,8 +638,7 @@ function openPeople() {
   dialog.append(section);
 
   dialog.querySelector('#people-close')?.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => {
-    dialog.remove();
+  whenMenuCloses(dialog, () => {
     menuOpen = false;
     last = performance.now();
   });
@@ -1169,7 +1188,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
       if (planned) gap = planned.gap;
       const rush = planned?.rush ? `<p class="board-rush">${esc(planned.rush)}</p>` : '';
       const summary = planned
-        ? `The meal break is at ${clock(row.breakAt)}, for 20 minutes. ${gap}`
+        ? gap
         : `${nameOf(st, row.cook)} will work at the ${station}. The meal break is at ${clock(row.breakAt)}, for 20 minutes. ${capital(coverSummary)}${coverSummary.endsWith('.') ? '' : '.'}`;
       if (editing === row.cook) {
         editor = `<div class="board-editor-backdrop"><section class="board-editor" id="board-fields-${esc(row.cook)}" role="dialog" aria-modal="true" aria-labelledby="board-editor-title" data-board-cook="${esc(row.cook)}"><header><h2 id="board-editor-title">${esc(nameOf(st, row.cook))}’s plan</h2><button type="button" class="board-editor-close" aria-label="Close plan">×</button></header><div class="board-editor-body"><div class="board-fields">${chips(
@@ -1189,7 +1208,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
           String(row.breakAt),
         )}${chips(row, 'cover', 'Who takes over', [...covers.map((other) => ({ value: other.cook, label: nameOf(st, other.cook) })), { value: '', label: 'Nobody' }], row.cover ?? '')}</div><p class="board-gap">${esc(gap)}</p>${rush}${publicPrayerPlan(st, row.cook, row.breakAt) ? `<p class="plan-warning">${esc(publicPrayerPlan(st, row.cook, row.breakAt))}</p>` : ''}</div><footer><button type="button" id="board-done" class="primary">Done</button></footer></section></div>`;
       }
-      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${esc(nameOf(st, row.cook))}</h2><p class="board-summary">${esc(summary)}</p>${rush}${publicPrayerPlan(st, row.cook, row.breakAt) ? `<p class="plan-warning">${esc(publicPrayerPlan(st, row.cook, row.breakAt))}</p>` : ''}<button class="board-change" type="button" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change ${esc(nameOf(st, row.cook))}’s plan</button>${answer?.answer ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p><details><summary>Read ${esc(nameOf(st, row.cook))}’s full answer</summary><p class="hand">“${esc(gloss(answer.answer))}”</p></details></div>` : ''}</section>`;
+      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${esc(nameOf(st, row.cook))}</h2><p class="board-summary">${esc(summary)}</p>${rush}${publicPrayerPlan(st, row.cook, row.breakAt) ? `<p class="plan-warning">${esc(publicPrayerPlan(st, row.cook, row.breakAt))}</p>` : ''}<button class="board-change" type="button" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change ${esc(nameOf(st, row.cook))}’s plan</button>${answer?.answer ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p><details ${answer.accepted || revised ? '' : 'open'}><summary>Read ${esc(nameOf(st, row.cook))}’s full answer</summary><p class="hand">“${esc(gloss(answer.answer))}”</p></details></div>` : ''}</section>`;
     })
     .join(
       '',
@@ -1305,7 +1324,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
   teachingBill(billNow(st), st.till);
   const tutorialRow = rows.find((row) => row.cook === editing);
   const tutorialPlan = tutorialRow
-    ? `<span>🥗 ${esc(stationName[tutorialRow.station])}</span> → <span>🍽 ${clock(tutorialRow.breakAt)}–${clock(tutorialRow.breakAt + 20)}</span> → <strong data-gap="${!tutorialRow.cover}">${tutorialRow.cover ? `↪ ${esc(nameOf(st, tutorialRow.cover))} takes over` : '⚠ Empty station'}</strong>`
+    ? `<span>${esc(nameOf(st, tutorialRow.cook))} works at the ${esc(stationName[tutorialRow.station])} and eats from ${clock(tutorialRow.breakAt)} to ${clock(tutorialRow.breakAt + 20)}.</span> <strong data-gap="${!tutorialRow.cover}">${tutorialRow.cover ? `${esc(nameOf(st, tutorialRow.cover))} takes over.` : 'The station is empty then.'}</strong>`
     : '';
   mountTeaching(tutorialPlan);
   if (!draft) window.scrollTo(0, 0);
@@ -1513,7 +1532,7 @@ function drawRail() {
   const leaving = tableAboutToLeave(st);
   const rail = document.getElementById('rail') as HTMLElement;
   if (open.length === 0) {
-    renderPanel(rail, '<span class="rail-clear">Waiting for the next order.</span>');
+    renderPanel(rail, '<span class="rail-clear">No open orders.</span>');
     rail.classList.add('empty');
     return;
   }
@@ -1828,14 +1847,13 @@ function drawCaption() {
   const fresh = a && s.minute - a.at <= 10;
   const taken = a && s.inputs.some((i) => i.kind === 'ask' && i.counter && i.at >= a.at && i.cook === a.who);
   const canTake = fresh && a?.counter && !taken && cookOf(s, a.who).here && !cookOf(s, a.who).gone;
-  const situation = serviceStatus(s).text;
   const spokenAt = s.minute;
   const spoken = s.said.findLast(
     (line) => line.kind === 'answer' && line.who !== 'chef' && spokenAt - line.at <= 10,
   );
   const caption = spoken
     ? `<span class="hand">${esc(spoken.who === 'narrator' ? spoken.text : `Said at ${speechTime(s, spoken.at)} · ${nameOf(s, spoken.who)}: ${speechWords(spoken)}`)}</span>`
-    : esc(situation);
+    : '';
   const receipts = s.said
     .filter(
       (line) =>
@@ -1915,6 +1933,13 @@ const VERB_LABEL: Record<Verb, string> = {
   home: 'Go home',
 };
 
+/** Where a cook went instead of the station they agreed to. */
+function awayWords(st: GameState, who: CookId): string {
+  if (cookOf(st, who).gone) return 'has left the kitchen.';
+  const label = personOf(st, who).activity?.affordance.label;
+  return label ? `is ${doingWords(label)}.` : 'has stopped work for a moment.';
+}
+
 const ANSWERS: Record<string, [string, string]> = {
   mother: ['Go. Now.', 'Can you stay until nine?'],
   advance: [`Give him ${lira(50)} from the till`, 'Not this week'],
@@ -1930,15 +1955,38 @@ function renderPanel(el: HTMLElement, html: string) {
   el.querySelector('.teaching-cue')?.remove();
   const template = document.createElement('template');
   template.innerHTML = html;
-  const key = (node: Node): string =>
-    node instanceof HTMLElement
-      ? `${node.tagName}:${node.id}:${node.dataset.pick ?? ''}:${node.dataset.v ?? ''}:${node.dataset.ticket ?? ''}:${node.dataset.station ?? ''}:${node.dataset.cover ?? 'no-cover-control'}`
-      : node.nodeName;
+  // A button is known by what it does (`data-now` is how it stands, not what it does), and a group of buttons by its first one.
+  const name = (el: HTMLElement) =>
+    `${el.tagName}:${el.id}:${Object.entries(el.dataset)
+      .filter(([field]) => field !== 'now')
+      .map(([field, value]) => `${field}=${value}`)
+      .join()}`;
+  const key = (node: Node): string => {
+    if (!(node instanceof HTMLElement)) return node.nodeName;
+    const first = node.tagName === 'BUTTON' ? null : node.querySelector('button');
+    return `${name(node)}${first ? `>${name(first)}` : ''}`;
+  };
+  const later = (from: Node | null, wanted: string) => {
+    for (let node = from; node; node = node.nextSibling) if (key(node) === wanted) return node;
+    return null;
+  };
   const sync = (target: Node, source: Node) => {
     for (let index = 0; index < source.childNodes.length; index++) {
       const fresh = source.childNodes[index] as Node;
-      const old = target.childNodes[index];
-      if (!old || key(old) !== key(fresh)) {
+      let old = target.childNodes[index];
+      if (old && key(old) !== key(fresh)) {
+        // Keep a button that stays: take away what stood before it, or put the new part in front of it.
+        const kept = later(old.nextSibling, key(fresh));
+        if (kept) while (target.childNodes[index] !== kept) target.childNodes[index]?.remove();
+        else if (later(fresh.nextSibling, key(old))) target.insertBefore(fresh.cloneNode(true), old);
+        old = target.childNodes[index];
+      }
+      if (
+        !old ||
+        (old instanceof HTMLElement && fresh instanceof HTMLElement && old.tagName !== 'BUTTON'
+          ? name(old) !== name(fresh)
+          : key(old) !== key(fresh))
+      ) {
         if (old) target.replaceChild(fresh.cloneNode(true), old);
         else target.appendChild(fresh.cloneNode(true));
       } else if (old instanceof HTMLElement && fresh instanceof HTMLElement) {
@@ -1991,20 +2039,23 @@ function drawSheetContents() {
     const queued = st.inputs
       .slice(st.applied)
       .some((input) => input.kind === 'staff' && input.id === staffing.id);
+    const leaving = st.inputs
+      .slice(st.applied)
+      .some((input) => input.kind === 'staff' && input.id === staffing.id && !input.cover);
     sheetKey = `staff${staffing.id}${st.inputs.length}`;
     renderPanel(
       el,
-      `${crewHeader()}<div class="card staffing-card"><div><b>${esc(nameOf(st, staffing.who))}</b>: ${esc(staffing.reason)}</div><div>Nobody will work at the ${esc(VERB_LABEL[staffing.station].toLowerCase())} for about ${durationWords}, until ${clock(staffing.until)}.</div><div class="soft">${staffingOptions(st, staffing).length ? 'Choose who to ask.' : esc(noCoverWords(`the ${VERB_LABEL[staffing.station].toLowerCase()}`))}</div><div class="staffing-options">${staffingOptions(
+      `${crewHeader()}<div class="card staffing-card"><div><b>${esc(nameOf(st, staffing.who))}</b> ${esc(awayWords(st, staffing.who))}</div><div>Nobody is working at the ${esc(VERB_LABEL[staffing.station].toLowerCase())}${personOf(st, staffing.who).activity || cookOf(st, staffing.who).gone ? `. This can last about ${durationWords}, until ${clock(staffing.until)}` : ''}.</div><div class="soft">${staffingOptions(st, staffing).length ? 'Choose who to ask.' : esc(noCoverWords(`the ${VERB_LABEL[staffing.station].toLowerCase()}`))}</div><div class="staffing-options">${staffingOptions(
         st,
         staffing,
       )
         .map(
           (id) =>
-            `<button data-cover="${esc(id)}" ${queued ? 'disabled' : ''}>Ask ${esc(nameOf(st, id))} to take over${stationOf(st, id) ? `<span class="cover-tradeoff">Then nobody works at the ${esc(VERB_LABEL[stationOf(st, id) as Station].toLowerCase())}.</span>` : '<span class="cover-tradeoff">They are free now.</span>'}</button>`,
+            `<button data-cover="${esc(id)}" ${queued ? 'disabled' : ''}>Ask ${esc(nameOf(st, id))} to take over${stationOf(st, id) ? `<span class="cover-tradeoff">${onShift(st).some((other) => other !== id && stationOf(st, other) === stationOf(st, id)) ? 'Another cook stays' : 'Then nobody works'} at the ${esc(VERB_LABEL[stationOf(st, id) as Station].toLowerCase())}.</span>` : '<span class="cover-tradeoff">They are free now.</span>'}</button>`,
         )
         .join(
           '',
-        )}<button data-cover="" ${queued ? 'disabled' : ''}>Leave the station empty</button></div>${queued ? '<div class="soft">They heard you. You are waiting for their answer.</div>' : ''}</div>`,
+        )}<button data-cover="" ${queued ? 'disabled' : ''}>Leave the station empty</button></div>${queued ? `<div class="soft">${leaving ? 'The station stays empty.' : 'They heard you. You are waiting for their answer.'}</div>` : ''}</div>`,
     );
     bindCrew(el);
     for (const button of el.querySelectorAll<HTMLButtonElement>('[data-cover]'))
@@ -2085,7 +2136,7 @@ function drawSheetContents() {
     <p class="guess-context">The words under each job are the chef’s guess at the reply. Work and needs can change before the cook answers.</p><p class="request-warning">${esc(cookRequestWarning(st, selected))} ${esc(publicPrayerPlan(st, selected))}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
       .map(
         (v) =>
-          `<button data-v="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>${queued && st.inputs.slice(st.applied).some((i) => i.kind === 'ask' && i.cook === selected && i.verb === v.verb) ? 'asked…' : VERB_LABEL[v.verb]}${v.verb === stationOf(st, selected as CookId) ? ' (now)' : ''}<span class="h ${v.hint?.verdict === 'refused' ? 'no' : ''} ${v.hint?.guess ? 'guess' : ''}">${absent ? 'left the kitchen' : !v.hint ? 'Guessing the reply…' : (`Possible reply: “${esc(gloss(v.hint.short))}”${v.hint.guess ? '?' : ''}`)}</span><span class="fill"></span></button>`,
+          `<button data-v="${v.verb}" ${v.verb === stationOf(st, selected as CookId) ? 'data-now' : ''} ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>${queued && st.inputs.slice(st.applied).some((i) => i.kind === 'ask' && i.cook === selected && i.verb === v.verb) ? 'asked…' : VERB_LABEL[v.verb]}${v.verb === stationOf(st, selected as CookId) ? ' (now)' : ''}<span class="h ${v.hint?.verdict === 'refused' ? 'no' : ''} ${v.hint?.guess ? 'guess' : ''}">${absent ? 'left the kitchen' : !v.hint ? 'Guessing the reply…' : (`Possible reply: “${esc(gloss(v.hint.short))}”${v.hint.guess ? '?' : ''}`)}</span><span class="fill"></span></button>`,
       )
       .join('')}</div>
     <details class="insist-choice"><summary>Ask more firmly: ${esc(m.name)}</summary><p>This puts pressure on ${esc(m.name)} and can cost their trust. They can still say no.</p><div class="insist-jobs">${h.list.map((v) => `<button data-insist="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>Ask ${esc(m.name)} more firmly: ${VERB_LABEL[v.verb].toLowerCase()}</button>`).join('')}</div></details>
@@ -2523,7 +2574,10 @@ function paceLine(st: GameState, night: number): string {
     return `The money for ${weekOf(week).owed} is already in the till. Everything we earn now is ours.`;
   if (left === 0) return '';
   const per = Math.ceil(need / left / 10) * 10;
-  return `I need about ${lira(per)} a night for the ${left} night${left > 1 ? 's' : ''} left this week.`;
+  const tables = (n: number) => planOf(n).tables;
+  const ahead = Array.from({ length: left }, (_, i) => tables(night + 1 + i));
+  const busier = ahead.reduce((sum, n) => sum + n, 0) / left > tables(night);
+  return `I need about ${lira(per)} a night for the ${left} night${left > 1 ? 's' : ''} left this week.${busier ? ' More tables come on those nights than tonight.' : ''}`;
 }
 
 // ---------- Sunday ----------
@@ -2878,7 +2932,7 @@ function drawKitchenStock() {
   const el = document.getElementById('kitchen-stock');
   if (!el || !s?.kitchen) return;
   const w = s.kitchen;
-  const text = `Ingredients left: ${w.stock.grill} grill portions and ${w.stock.cold} cold portions. Flatbread is food baked in the oven for tables. Portions left to prepare: ${w.stock.oven}.`;
+  const text = `Ingredients left: ${w.stock.grill} grill portions and ${w.stock.cold} cold portions.${stationsTonight(s).includes('oven') ? ` Flatbread is food baked in the oven for tables. Portions left to prepare: ${w.stock.oven}.` : ''}`;
   const supply = w.supply;
   const html = `<p>${esc(text)}</p>${supply.expected ? `<p>${supply.failed ? 'The original wedding lamb delivery has failed.' : 'Eight wedding lamb portions are expected at six; they are not here yet.'}${supply.replacement ? (supply.replacement.delivered ? ' The paid replacement has arrived.' : ` The paid replacement arrives at ${clock(supply.replacement.arrives)}.`) : ''}</p>` : ''}${supply.failed && !supply.replacement ? `<button id="buy-replacement" ${s.till < 240 ? 'disabled' : ''}>Order eight replacement lamb portions for ${lira(240)}. Allow 45 minutes.</button>` : ''}`;
   if (el.innerHTML === html) return;

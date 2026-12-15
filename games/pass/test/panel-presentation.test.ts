@@ -46,14 +46,16 @@ it('explains booked money and lost bookings without claiming a counterfactual', 
   expect(text).toContain('Table 2');
   expect(text).toContain('booked');
   expect(text).not.toContain('empty minutes cost');
-  expect(serviceAccount(s)).toContain('Table 2 left waiting for the grill and the cold side.');
+  expect(serviceAccount(s)).toContain('Left waiting for the grill and the cold side: table 2.');
   const lost = s.tickets[1];
   if (!lost) throw new Error('Expected the lost table fixture.');
   lost.doneGrill = 1;
-  expect(serviceAccount(s)).toContain('Table 2 left waiting for the cold side.');
+  expect(serviceAccount(s)).toContain('Left waiting for the cold side: table 2.');
   lost.doneCold = 1;
-  expect(serviceAccount(s)).toContain('Table 2 left before its food reached the table.');
-  expect(serviceAccount(s)).not.toContain('Table 1 left');
+  expect(serviceAccount(s)).toContain('Left before the food reached the table: table 2.');
+  expect(serviceAccount(s)).not.toContain('table 1');
+  s.tickets.push({ ...lost, id: 3, table: 7 });
+  expect(serviceAccount(s)).toContain('Left before the food reached the table: tables 2, 7.');
 });
 
 it('names the actual plan and reduced wedding payment in the closing account', () => {

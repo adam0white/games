@@ -26,6 +26,12 @@ function leftEmpty(s: GameState, missing: readonly Station[]): Station[] {
   return [...new Set(stations)];
 }
 
+/** The chef left the station empty for a while, that while is over, and still nobody went back. */
+function overdue(s: GameState, station: Station): boolean {
+  const last = (s.staffing ?? []).findLast((d) => d.state === 'left' && d.station === station);
+  return !!last && s.minute >= last.until;
+}
+
 function stationList(stations: readonly Station[]): string {
   return stations.length === 3
     ? 'the grill, the cold side and the oven'
@@ -46,7 +52,7 @@ export function serviceStatus(s: GameState): ServiceStatus {
     if (queued.some((input) => input.kind === 'staff' && input.id === staffing.id))
       return status('Waiting for your choice of who takes over.');
     return status(
-      `${nameOf(s, staffing.who)} is leaving ${VERB_WORD[staffing.station]}. Choose someone to take over, or leave it empty.`,
+      `${nameOf(s, staffing.who)} has left ${VERB_WORD[staffing.station]}. Choose someone to take over, or leave it empty.`,
       true,
     );
   }
@@ -97,9 +103,11 @@ export function serviceStatus(s: GameState): ServiceStatus {
     // missing station keeps its own line and its own prompt.
     const left = leftEmpty(s, missing);
     const others = missing.filter((st) => !left.includes(st));
-    const leftText = left.length
-      ? `You left ${stationList(left)} empty. You will not be asked about it again while ${left.length === 1 ? 'it stays' : 'they stay'} empty. You can ask a cook to work there now.`
-      : '';
+    const leftText = left.some((st) => overdue(s, st))
+      ? `You left ${stationList(left)} empty. Nobody has gone back, and orders are waiting. Ask a cook to work there.`
+      : left.length
+        ? `You left ${stationList(left)} empty. You will not be asked about it again while ${left.length === 1 ? 'it stays' : 'they stay'} empty. You can ask a cook to work there now.`
+        : '';
     if (left.length && !others.length) return status(leftText);
     const names = stationList(others);
     const rest = others.every((station) => !canCoverStation(s, station))

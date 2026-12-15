@@ -31,6 +31,13 @@ test('counter-offer names its cook and a non-station activity explains their whe
 }) => {
   // The made-up activity must last until the page is read.
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  // The minute passes first: it can bring an order or longer words, which is not what this test is about.
+  await page.evaluate(async () => {
+    const path = '/pass/src/ui/app.ts';
+    const { _debug } = await import(path);
+    _debug.step(1);
+    _debug.draw();
+  });
   const otherCook = await page.locator('[data-pick="dilek"]').boundingBox();
   await page.evaluate(async () => {
     const path = '/pass/src/ui/app.ts';
@@ -44,7 +51,6 @@ test('counter-offer names its cook and a non-station activity explains their whe
       verdict: 'modified',
       counter: 'dish',
     };
-    _debug.step(1);
     const simPath = '/pass/src/sim/kitchen.ts';
     const { personOf } = await import(simPath);
     const activity = personOf(s, 'selim').activity;
