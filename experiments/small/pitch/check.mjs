@@ -914,7 +914,8 @@ async function turkish(browser, device, phone, tag) {
     await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'Turkish picture');
     assert.match(await text(page, '#endTitle'), /^(Kazandın!|Bot kazandı)$/);
     assert.match(await text(page, '#endLine'), /^Sıradaki: (yine )?Seviye [1-8] bot\.$|^Şimdi tam boy saha, 2\. seviye bota karşı\.$|^Sıradaki: tam boy saha\.$/);
-    assert.equal(await text(page, '#again'), 'Seviye 2 botla oyna'); // the ladder moved, so the button names the next bot (2026-12-15)
+    // a win moves the ladder, so the button names the next bot; a loss on the first rung stays there, a rematch (2026-12-15)
+    assert.equal(await text(page, '#again'), (await text(page, '#endTitle')) === 'Kazandın!' ? 'Seviye 2 botla oyna' : 'Rövanş');
     assert.equal(await text(page, '#savePic'), 'Resmi kaydet');
     assert.equal(await text(page, '#endMenu'), 'Menü');
     assert.equal(await page.getAttribute('#pic', 'alt'), 'Bitmiş saha');

@@ -71,7 +71,7 @@ const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff'
 const dayButton=dayShare($('shareDay'),()=>{if(game!=='daily'||!b||b.phase!=='done')return '';const marks=b.shots.map(x=>x.missed?'miss':'hit');return dayCard({game:'wild2-face-shift',day:b.day,lang:lang(),marks,score:{n:marks.filter(m=>m==='hit').length,of:marks.length},parts:[{n:b.score,unit:'points'}]});},{lang});
 function runEnd(outcome){if(!runOpen)return;runOpen=false;if(game==='classic')rec.end(outcome,{rounds:cleared,round:s?s.level+1:null,score:total,photos:allShots.length,best:save.best,stars:save.stars.reduce((a,n)=>a+n,0)});else rec.end(outcome,{mode:game,rungs:b?b.results.length:0,score:b?b.score:0,photos:b?b.shots.filter(x=>!x.missed).length:0,missed:b?b.missed:0,bestStreak:b?b.bestStreak:0,best:game==='daily'?dailyBest(b?.day)??0:game==='encore'?boothSave.encore??0:boothSave.best});}
 function clearFx(){flash=0;shake=0;particles=[];acc=0;visual={x:0,y:0};springs=null;pull=null;strip=[];}
-function start(kind=game){runEnd('quit');pending=false;coldBar(false);game=kind;tap();snd.release();resetInput();clearFx();allShots=[];total=0;cleared=0;
+function start(kind=game){runEnd('quit');keyPart='head';keyFace=0;pending=false;coldBar(false);game=kind;tap();snd.release();resetInput();clearFx();allShots=[];total=0;cleared=0;
  const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  if(game==='classic'){seed=given?Number(requestedSeed):17;s=create(seed,0);b=null;show('play');runOpen=true;recStart({mode:'classic',seed});return;}
  s=null;seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
@@ -97,7 +97,7 @@ function endCard(won){dayButton.show(game==='daily');tomorrow('#end .card',{on:g
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
  drawAlbum();}
 // Every word on the page and the canvas comes from words.js; switching redraws the card in view.
-const keyTip=keyBoard(canvas,()=>t('keys')); // the keys' line (kit/keys.js); the keys are below
+const keyTip=keyBoard(canvas,()=>t(game==='classic'?'keysClassic':'keys')); // the keys' line (kit/keys.js); the keys are below
 function allText(){apply();keyTip.update();soundText();menuText();for(const id of ['lang','lang2']){$(id).textContent=t('otherLang');$(id).lang=lang()==='en'?'tr':'en';}if(mode==='end')endCard(s?.phase==='won'||game!=='classic');}
 for(const id of ['lang','lang2'])$(id).onclick=()=>{setLang(lang()==='en'?'tr':'en');tap();allText();};
 allText();
@@ -111,7 +111,7 @@ addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='p
 addEventListener('keyup',e=>keys.delete(e.key));
 // Keys in the booth: C steps through the parts open on this rung (H, B, E, M and N go straight to head, brow, eyes, mouth
 // and nose), 1 and 2 pick the sitter on a twins rung, and the arrows stretch that part as a drag on it would. A ring marks it.
-const KEY_PARTS=['head','brow','eyes','mouth','nose','ears'],KEY_LETTER={h:'head',b:'brow',e:'eyes',m:'mouth',n:'nose'};
+const KEY_PARTS=['head','brow','eyes','mouth','nose','ears'],KEY_LETTER={h:'head',b:'brow',e:'eyes',m:'mouth',n:'nose',r:'ears'};
 let keyPart='head',keyFace=0,keyUsed=false;
 const keyOpen=()=>KEY_PARTS.filter(p=>p==='head'||b?.open.includes(PART_PARAM[p]));
 canvas.addEventListener('pointerdown',()=>{keyUsed=false;});

@@ -79,7 +79,7 @@ test('a board lists people, and its bots as one marked par line; names as text',
   assert.equal(rows.length, 2, 'the people only');
   assert.ok(rows.every(r => !byClass(r, 'bot').length), 'no bot in a person’s row');
   const par = byClass(box, 'par')[0];
-  assert.equal(par.textContent, 'Par to beat: 2,000 · Greedy bot bot'); assert.equal(byClass(par, 'bot').length, 1, 'the par is marked as a bot');
+  assert.equal(par.textContent, 'Par to beat: 2,000 · Greedy bot'); assert.equal(byClass(par, 'bot').length, 1, 'the par is marked as a bot');
   assert.deepEqual(rows.map(r => byClass(r, 'place')[0].textContent), ['1', '2'], 'people are numbered among people');
   const nasty = byClass(rows[1], 'nm')[0];
   assert.equal(nasty.childNodes.length, 1); assert.equal(nasty.childNodes[0].nodeType, 3, 'a hostile name is one text node');
@@ -312,11 +312,11 @@ test('Turkish links keep ?lang=tr; English links stay bare', () => {
 });
 
 test('bot names in Turkish, the tag kept and never wrapped apart; a person’s name is never translated', () => {
-  assert.deepEqual(Object.keys(BOT_KEYS).map(n => botLabel(n, tTr)), ['Akıntı botu', 'Dikkatli bot', 'Açgözlü bot', 'Hızlı bot', 'Titrek bot']);
-  assert.equal(botLabel('Careful bot', t), 'Careful bot');
+  assert.deepEqual(Object.keys(BOT_KEYS).map(n => botLabel(n, tTr)), ['Akıntı', 'Dikkatli', 'Açgözlü', 'Hızlı', 'Titrek']);
+  assert.equal(botLabel('Careful bot', t), 'Careful', 'the tag beside it says bot');
   assert.equal(botLabel('Some new bot', tTr), 'Some new bot', 'an unknown bot name is shown as sent');
   const par = parLine(doc, { n: 'Careful bot', s: 738, bot: true }, { t: tTr, num });
-  assert.equal(par.textContent, 'Geçilecek puan: 738 · Dikkatli bot bot');
+  assert.equal(par.textContent, 'Geçilecek puan: 738 · Dikkatli bot');
   const who = byClass(par, 'who-bot')[0];
   assert.deepEqual([byClass(who, 'nm').length, byClass(who, 'bot').length], [1, 1], 'the name and its tag sit in one nowrap span');
   const person = renderFeedItem(doc, { n: 'Careful bot', s: 5, game: 'lantern', t: ctx.now, bot: false }, { ...ctx, t: tTr, lang: 'tr' });

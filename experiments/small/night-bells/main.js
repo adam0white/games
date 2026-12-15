@@ -381,7 +381,8 @@ function update() {
       burstTick = s.ticks;
       burst = 1; chime(-1); buzz([18, 40, 18]);
     }
-    else if (e.type === 'miss') { if (save.sound) snd.tone(130, .08, .015, 'triangle', -45); song?.miss(); buzz(35); }
+    else if (e.type === 'miss') { if (save.sound) snd.tone(130, .08, .015, 'triangle', -45); song?.miss(); buzz(35);
+      const p = positions[e.index]; if (p) fx.push({ kind: 'word', x: Math.max(84, Math.min(W - 84, p.x)), y: p.y - 34, t: 0, life: .9, c: '#d9c9b0', text: t(e.lost ? 'offBeatLost' : 'offBeat') }); }
     else if (e.type === 'rope' || e.type === 'gust') ropeFlash = 1.2;
   }
   if (s.endless && s.score > save.best) { save.best = Math.floor(s.score); store(); }

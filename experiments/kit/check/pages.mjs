@@ -1263,7 +1263,7 @@ export const pageRuns = {
     const rows = await page.$$eval('.board .row', rows => rows.map(r => ({ chip: !!r.querySelector('.bot'), name: r.querySelector('.nm').textContent, place: r.querySelector('.place').textContent, fits: r.scrollWidth <= r.clientWidth + 1 })));
     assert.ok(rows.length >= 6 && rows.every(r => !r.chip && !/ bot$/.test(r.name)), 'the rows are people');
     const pars = await page.$$eval('.board .par', ps => ps.map(p => [p.querySelector('.nm').textContent, !!p.querySelector('.bot')]));
-    assert.deepEqual(pars, [['Greedy bot', true], ['Drift bot', true]], 'each board\'s bots are one par line, marked');
+    assert.deepEqual(pars, [['Greedy', true], ['Drift', true]], 'each board\'s bots are one par line, marked');
     assert.deepEqual(await page.$$eval('.board .rows-head', h => h.map(x => x.textContent)), ['People’s best', 'People’s best'], 'the rows are said to be people');
     assert.ok(rows.some(r => r.name === '<img src=x onerror=alert(1)>'), 'a name with markup is shown as its text');
     assert.ok(rows.every(r => r.fits) && rows.every(r => r.place !== ''), 'rows fit their table; people are numbered');
@@ -1315,7 +1315,7 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('.board h3', h => h.map(x => x.textContent)), ['Fener · Günün nehri', 'Tohum Sapanı · Bugünün bahçesi', 'Fener · sonsuz nehir']);
     assert.doesNotMatch(await page.textContent('main'), /Lantern/, 'no "Lantern" on the Turkish page');
     // Turkish: the bots' names in Turkish with their tag on the same line, and every link keeps ?lang=tr.
-    assert.deepEqual(await page.$$eval('.board .par .nm', n => n.map(x => x.textContent)), ['Açgözlü bot', 'Akıntı botu']);
+    assert.deepEqual(await page.$$eval('.board .par .nm', n => n.map(x => x.textContent)), ['Açgözlü', 'Akıntı']);
     assert.ok(await page.$$eval('.board .par .who-bot', w => w.every(x => Math.abs(x.querySelector('.nm').getBoundingClientRect().bottom - x.querySelector('.bot').getBoundingClientRect().bottom) < 8)), 'the tag does not wrap away from the name');
     assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1&lang=tr'); assert.equal(await page.getAttribute('#home', 'href'), '/?lang=tr');
     assert.equal(await page.getAttribute('#river .river-go', 'href'), '/lantern/?lang=tr');

@@ -19,6 +19,7 @@ import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
+const NO_HAND = new URLSearchParams(location.search).get('hint') === '0'; // ?hint=0, as in kit/hint.js
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -643,7 +644,7 @@ function drawField(alpha) {
   cart(g, sx(cartX), sy(s.cart.y), c, s.cart.grain / Math.max(1, s.value * 0.8), cartBounce);
   // a guide arrow on the first field, and whenever the back is full
   const me = s.me, mx = sx(prev ? lerp(prev.me.x, me.x, alpha) : me.x), my = sy(prev ? lerp(prev.me.y, me.y, alpha) : me.y);
-  if (screen === 'play' && (full || (!daily && level === 0 && s.t < 6 && me.carryN === 0 && !finger))) {
+  if (!NO_HAND && screen === 'play' && (full || (!daily && level === 0 && s.t < 6 && me.carryN === 0 && !finger))) {
     let tx = sx(s.cart.x), ty = sy(s.cart.y) - c * 0.6;
     if (!full) { let best = null, bd = 1e9; for (let i = 0; i < s.st.length; i++) if (s.st[i] === STAND) { const p = sim.center(s, i), d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; best = p; } } if (best) { tx = sx(best.x); ty = sy(best.y); } }
     arrow(mx, my, tx, ty);
