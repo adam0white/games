@@ -3,6 +3,7 @@ import { type ContestedSituation, type DayConsequence, SITUATION_KINDS } from '.
 import { nameOf } from './building-words.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingObservation } from './hf-game.ts';
 import { caretakerScene } from './hf-player-actions.ts';
+import { remember as rememberWeek } from './hf-vote.ts';
 import { type BuildingWorld, reportBuilding, sayBuilding, usesRoundTwoRules } from './hf-world.ts';
 import { DRAW, hashUnit } from './rng.ts';
 
@@ -265,6 +266,8 @@ export function settleContestedSituation(world: BuildingWorld, id: number, choic
     ...(owed ? { owed } : {}),
     weight: current.kind === 'secret' || current.kind === 'blame' ? 4 : 3,
   });
+  rememberWeek(world, pleased, { kind: 'helped', of: id });
+  rememberWeek(world, sore, { kind: 'let-down', of: id });
   sayBuilding(world, pleased, decision.pleased, 'heard');
   sayBuilding(world, sore, decision.sore, 'heard');
 }
@@ -301,4 +304,6 @@ export function advanceContestedSituations(world: BuildingWorld): void {
     ...(owed ? { owed } : {}),
     weight: 3,
   });
+  for (const person of current.people)
+    rememberWeek(world, person, { kind: 'unsettled', of: current.opensAt });
 }

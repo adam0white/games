@@ -4,6 +4,7 @@ import type { Place, Said, Task } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
 import type { GameState } from '../sim/hf-view.ts';
 import { clockOf, dayOf, dayStart, openTasks } from '../sim/hf-view.ts';
+import { usesPromiseRules } from '../sim/hf-world.ts';
 import type { Tellable } from './native-reads.ts';
 
 /** The caretaker's own lines are stored under the internal id `kapici`. */
@@ -105,16 +106,19 @@ export const TELL_EXPLAINED =
 export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
-export const NOTEBOOK_EXPLAINED =
-  'The flats show what you know from your work and conversations. The Sunday vote is each resident’s decision. “What you have learned” counts the news, stories and labels in your notebook.';
+export const notebookExplained = (edition: string): string =>
+  `The flats show what you know from your work and conversations. ${usesPromiseRules(edition) ? 'The Residents list counts your week with each of them.' : 'The Sunday vote is each resident’s decision.'} “What you have learned” counts the news, stories and labels in your notebook.`;
 export const ROLE_EXPLAINED =
   'You work as the building’s caretaker. ₺ means Turkish lira. An amount in brackets after a thank-you, such as (₺5), is a tip the resident gave you.';
 export const EDITION_EXPLAINED =
   'The regular week ends with a vote on extra pay. A four-week game ends with a vote on whether you stay.';
 export const SAVE_EXPLAINED =
   'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Check and continue here.';
-export const VOTE_EXPLAINED =
-  'At each Sunday meeting the five flats vote separately. Four yes votes win it. Nobody’s vote is promised.';
+const VOTE = 'At each Sunday meeting the five flats vote separately. Four yes votes win it.';
+export const voteExplained = (edition: string): string =>
+  usesPromiseRules(edition)
+    ? `${VOTE} From Thursday you can ask each resident for a vote. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise holds unless you let them down badly afterwards. The Residents list shows who has promised and who is no longer sure.`
+    : `They may break a promise. ${VOTE} Nobody’s vote is promised.`;
 export const GATE_NOTE =
   'Stays open for about 90 minutes. Neighbours may see you, and something may follow later.';
 export const SWAP_NOTE = 'A prank: each gets the other’s crossword. Someone nearby may see you do it.';

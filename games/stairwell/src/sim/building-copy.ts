@@ -168,6 +168,8 @@ const RAISE_ANSWERS: Record<Rid, { yes: Answer; no: Answer }> = {
     },
   },
 };
+export const raiseOpening = (who: Rid, yes: boolean): string =>
+  RAISE_ANSWERS[who][yes ? 'yes' : 'no'].opening;
 /** A resident's answer to the raise request, with the part of the week that colours it. */
 export function raiseAnswer(who: Rid, yes: boolean, week: Week): string {
   const answer = RAISE_ANSWERS[who][yes ? 'yes' : 'no'];

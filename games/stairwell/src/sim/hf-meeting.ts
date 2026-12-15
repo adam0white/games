@@ -9,7 +9,8 @@ import {
   interruptBuildingPerson,
 } from './hf-game.ts';
 import { beliefProbability, currentBody, currentTies } from './hf-readings.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
+import { castVotes, openVote } from './hf-vote.ts';
+import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding, usesPromiseRules } from './hf-world.ts';
 
 export function meetingBuilding(
   world: BuildingWorld,
@@ -93,6 +94,12 @@ export function meetingBuilding(
       },
     ]);
   }
+  if (usesPromiseRules(world.version)) {
+    // Everyone has spoken. The caretaker may answer one of them before the vote.
+    openVote(world, present);
+    world.phase = 'sunday';
+    return;
+  }
   let yes = 0,
     no = 0;
   for (const id of RIDS) {
@@ -133,15 +140,32 @@ export function meetingBuilding(
       no++;
     } else resident.vote = 'away';
   }
+  closeMeeting(world, yes, no, advanceUntil);
+}
+
+/** From @23 the vote is its own step, after the residents have spoken. */
+export function voteBuilding(world: BuildingWorld, advanceUntil: (minute: number) => void): void {
+  const { yes, no } = castVotes(world);
+  closeMeeting(world, yes, no, advanceUntil);
+}
+
+function closeMeeting(
+  world: BuildingWorld,
+  yes: number,
+  no: number,
+  advanceUntil: (minute: number) => void,
+): void {
+  const day = buildingDay(world);
   // The old host advanced each actor by2minutes while leaving its own clock
   // behind. The shared Run records these same actual2minute vote activities.
   advanceUntil(world.minute + 2);
   const approved = yes >= 4,
     final = !!world.month && day === 28,
     raise = approved && !final;
-  world.meeting = { done: true, yes, no, raise };
+  const result = { done: true, yes, no, raise };
+  world.meeting = { ...world.meeting, ...result };
   if (world.month) {
-    world.month.meetings.push({ day, ...world.meeting });
+    world.month.meetings.push({ day, ...result });
     if (final) {
       world.month.stay = approved;
       sayBuilding(

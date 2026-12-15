@@ -12,6 +12,7 @@ import {
 } from './hf-readings.ts';
 import { recordBuildingConsequence } from './hf-situations.ts';
 import { canAskFund, storyNewsBuilding, storyTellBuilding } from './hf-stories.ts';
+import { remember } from './hf-vote.ts';
 import {
   type BuildingWorld,
   buildingDay,
@@ -235,6 +236,7 @@ export function deliverBuildingClaim(
   if (lie && usesRoundTwoRules(w.version)) {
     line = 'Tell me who saw it before you ask me to pass that on.';
     social(w, who, 'conflict', 0.22);
+    remember(w, who, { kind: 'made-up' });
     recordBuildingConsequence(w, {
       summary: `${nameOf(who)} challenged the story you made up and asked you for a source.`,
       sore: who,

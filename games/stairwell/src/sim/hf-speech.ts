@@ -11,6 +11,7 @@ import {
   buildingObservation,
 } from './hf-game.ts';
 import { beliefProbability, currentBeliefs, currentBody, currentTies } from './hf-readings.ts';
+import { remember } from './hf-vote.ts';
 import {
   type BuildingWorld,
   buildingDay,
@@ -94,6 +95,8 @@ function wordGetsBack(
   lie: boolean,
 ): void {
   resident(world, subject).grudges.push({ prop, from, at: world.minute, lie });
+  if (lie) remember(world, subject, { kind: 'false-story', from, of: 1 });
+  else remember(world, subject, { kind: 'comment', from });
   const events = [
     response(world, subject, 'insult', lie ? 0.4 : 0.25, 'word-gets-back', lie ? 0.8 : undefined),
   ];
@@ -114,6 +117,7 @@ function doubtCaretaker(world: BuildingWorld, who: Rid, from: Rid, prop: string,
     response(world, who, 'conflict', 0, 'known-false-story', 0.85),
   ]);
   resident(world, who).caught.push(world.minute);
+  remember(world, who, { kind: 'false-story', from });
   sayBuilding(
     world,
     'narrator',
@@ -137,6 +141,7 @@ function catchCaretaker(world: BuildingWorld, a: Rid, b: Rid): void {
     );
     if (!world.month) events.push(response(world, id, 'conflict', 0, 'compared-stories', 0.75));
     resident(world, id).caught.push(world.minute);
+    remember(world, id, { kind: 'compared', from: id === a ? b : a });
   }
   applyBuildingEvents(world, events);
   stampBuilding(world, 'caught');

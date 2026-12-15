@@ -1,6 +1,12 @@
 import { KAPICI, RIDS } from './building-cast.ts';
-import { type Input as BuildingInput, SITUATION_KINDS } from './building-types.ts';
-import { BUILDING_EDITIONS, type BuildingWorld, isWeekEdition, usesRoundTwoRules } from './hf-world.ts';
+import { type Input as BuildingInput, MEMORY_KINDS, SITUATION_KINDS } from './building-types.ts';
+import {
+  BUILDING_EDITIONS,
+  type BuildingWorld,
+  isWeekEdition,
+  usesPromiseRules,
+  usesRoundTwoRules,
+} from './hf-world.ts';
 import { validateNativeLifeInputs } from './native-cast-life.ts';
 
 type Check = (value: unknown) => void;
@@ -111,6 +117,7 @@ const task = obj(
     hook: bool,
   },
 );
+const memory = obj({ at: nat, kind: one(...MEMORY_KINDS) }, { of: nat, from: rid });
 const resident = obj(
   {
     id: rid,
@@ -131,7 +138,11 @@ const resident = obj(
     sits: nat,
     sitDay: integer,
   },
-  { vote: one('yes', 'no', 'away') },
+  {
+    vote: one('yes', 'no', 'away'),
+    memories: array(memory),
+    answered: obj({ at: nat }, { why: memory, tookBack: one(true) }),
+  },
 );
 const meeting = obj({ day: nat, yes: nat, no: nat, raise: bool }, { done: one(true) });
 const month = obj(
@@ -196,6 +207,7 @@ const input: Check = (v) => {
     seat: [{ who: rid, beside: rid }],
     knock: [{ who: rid }],
     prank: [{ what: one('swap', 'gate') }],
+    speak: [{ move: one('ask', 'apologise', 'favour'), who: rid }],
     'settle-situation': [{ situation: nat, choice: one(0, 1) }],
     next: [{}],
   };
@@ -299,7 +311,24 @@ const world = obj(
     ring: obj({ asked: bool, answer: nullable(one('yes', 'not yet', 'no roof')), spoiled: bool }),
     derya: obj({ told: bool, brotherSeen: bool }),
     tarik: obj({ envelope: bool }),
-    meeting: nullable(obj({ done: bool, yes: nat, no: nat, raise: bool })),
+    meeting: nullable(
+      obj(
+        { done: bool, yes: nat, no: nat, raise: bool },
+        {
+          stands: array(
+            obj(
+              {
+                who: rid,
+                vote: one('yes', 'no', 'away'),
+                basis: one('promise', 'took-back', 'refused', 'unasked'),
+              },
+              { since: nat, why: memory, wavered: one(true), absent: one(true) },
+            ),
+          ),
+          move: obj({ kind: one('ask', 'apologise', 'favour'), who: rid, worked: bool }, { friend: rid }),
+        },
+      ),
+    ),
     inputs: array(input),
     applied: nat,
     lineNo: nat,
@@ -381,6 +410,15 @@ export function decodeBuildingWorld(inputValue: unknown): BuildingWorld {
         w.protocol.gateReactionAt !== undefined ||
         w.reports.some((report) => report.consequences !== undefined) ||
         w.inputs.some((command) => command.kind === 'settle-situation'))
+    )
+      fail();
+    if (
+      !usesPromiseRules(w.version) &&
+      (w.residents.some((r) => r.memories !== undefined || r.answered !== undefined) ||
+        w.meeting?.stands !== undefined ||
+        w.meeting?.move !== undefined ||
+        w.meeting?.done === false ||
+        w.inputs.some((command) => command.kind === 'speak'))
     )
       fail();
     if (w.situations?.some((situation, i) => situation.opensAt <= (w.situations?.[i - 1]?.opensAt ?? 1440)))

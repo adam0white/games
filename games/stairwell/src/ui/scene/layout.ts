@@ -123,7 +123,7 @@ export function along(from: Place, to: Place, done: number): Point {
 
 // ---------- who stands where ----------
 
-export type Pose = 'stand' | 'sit' | 'lie' | 'walk' | 'work';
+export type Pose = 'raise' | 'stand' | 'sit' | 'lie' | 'walk' | 'work';
 export interface Placed extends Point {
   id: Rid | 'me';
   pose: Pose;
@@ -149,8 +149,19 @@ export function placePeople(v: SceneView): Placed[] {
   return everyone(v).map((p) => ({ ...p, size: p.y > floorY(0) + 20 ? 0.88 : 1 }));
 }
 
+/** The Sunday meeting stands in a row in Burak's flat, and the caretaker waits at the door. */
+export const meetingSpot = (i: number): Point => inFlat('burak', 18 + i * 25);
+
 function everyone(v: SceneView): Omit<Placed, 'size'>[] {
   const out: Omit<Placed, 'size'>[] = [];
+  if (v.meeting) {
+    const { here, hands } = v.meeting;
+    here.forEach((id, i) => {
+      out.push({ id, pose: hands[id] === 'yes' ? 'raise' : 'stand', face: -1, ...meetingSpot(i) });
+    });
+    out.push({ id: 'me', pose: 'stand', face: 1, ...standing('door:burak') });
+    return out;
+  }
   for (const id of RIDS) {
     const flat = v.flats[id];
     const spot = SPOTS[id];

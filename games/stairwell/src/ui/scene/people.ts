@@ -174,8 +174,9 @@ export function figure(id: Rid | 'me', pose: Pose, carry: { bread?: boolean; bag
         ],
       ]
     : [];
+  const arm = pose === 'raise' ? 'M0,-9.500L5.500,-15L6,-25' : b.arm;
   const held = carry.bag ? BAG : carry.bread ? LOAF : sit || !b.hold ? [] : b.hold;
-  const upper: Part[] = [...b.top, ...b.head, [b.arm, INK, 3.4], [b.arm, b.sleeve, 2.4], ...held];
+  const upper: Part[] = [...b.top, ...b.head, [arm, INK, 3.4], [arm, b.sleeve, 2.4], ...held];
   const both = carry.bag && carry.bread ? LOAF : [];
   const lean = (b.lean ?? 0) + (pose === 'work' ? 34 : 0) + (pose === 'walk' ? 5 : 0);
   const stick = id === 'tarik' && !sit ? ([['M10.500,-17.500V-.5', '#6b4a2b', 1.5]] as Part[]) : [];

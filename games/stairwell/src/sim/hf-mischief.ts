@@ -16,6 +16,7 @@ import { canSpeakBuilding } from './hf-player-actions.ts';
 import { currentBody, currentNormUnderstanding, currentTraits } from './hf-readings.ts';
 import type { BuildingActivity } from './hf-run.ts';
 import { recordBuildingConsequence } from './hf-situations.ts';
+import { remember } from './hf-vote.ts';
 import {
   type BuildingWorld,
   buildingDay,
@@ -38,6 +39,7 @@ function prankHarm(world: BuildingWorld, person: Rid): BuildingEvent {
 }
 
 function gateComplaint(world: BuildingWorld, person: Rid): void {
+  remember(world, person, { kind: 'gate' });
   recordBuildingConsequence(world, {
     summary: `${nameOf(person)} left a note by the open gate: “Please keep the courtyard gate shut.”`,
     sore: person,
@@ -108,6 +110,7 @@ export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void
         delete world.protocol.gateReactionAt;
         gateComplaint(world, witness.id);
       } else {
+        remember(world, witness.id, { kind: 'swap-seen' });
         recordBuildingConsequence(world, {
           summary: `${nameOf(witness.id)} saw you swap the newspapers and asked you to put them back.`,
           sore: witness.id,
@@ -269,6 +272,7 @@ export function sceneEffectsBuilding(world: BuildingWorld): void {
     );
     if (usesRoundTwoRules(world.version)) {
       events.push(prankHarm(world, effect.reader));
+      remember(world, effect.reader, { kind: 'swap-found' });
       recordBuildingConsequence(world, {
         summary: `${nameOf(effect.reader)} found someone else’s pencil marks and asked you to stop swapping the papers.`,
         sore: effect.reader,
@@ -293,6 +297,7 @@ export function sceneEffectsBuilding(world: BuildingWorld): void {
     // A scripted world forwarding receipt, without an invented HF-owned handover.
     task.done = world.minute;
     record.done = world.minute;
+    remember(world, task.for, { kind: 'wrong-door', of: task.id });
     events.push({
       kind: 'social.received',
       payload: {

@@ -4,7 +4,15 @@ import type { Task } from './building-types.ts';
 import { nameOf } from './building-words.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingEngine, buildingObservation } from './hf-game.ts';
 import { beliefProbability } from './hf-readings.ts';
-import { type BuildingWorld, buildingDay, reportBuilding, sayBuilding, stampBuilding } from './hf-world.ts';
+import { remember } from './hf-vote.ts';
+import {
+  type BuildingWorld,
+  buildingDay,
+  reportBuilding,
+  sayBuilding,
+  stampBuilding,
+  usesPromiseRules,
+} from './hf-world.ts';
 
 function social(world: BuildingWorld, person: Rid, kind: 'harm' | 'gift', magnitude: number): BuildingEvent {
   return {
@@ -88,6 +96,7 @@ export function endBuildingDay(world: BuildingWorld): void {
       for (const id of RIDS) events.push(social(world, id, 'harm', 0.05));
     } else if (world.month && task.custody) {
       task.custodyMissed = true;
+      remember(world, task.for, { kind: 'missed', of: task.id });
       sayBuilding(
         world,
         'narrator',
@@ -106,6 +115,7 @@ export function endBuildingDay(world: BuildingWorld): void {
         }),
       );
       task.done = world.minute;
+      remember(world, task.for, { kind: 'missed', of: task.id });
       sayBuilding(
         world,
         'narrator',
@@ -146,6 +156,7 @@ export function endBuildingDay(world: BuildingWorld): void {
   ];
   for (const resident of world.residents) {
     if (
+      usesPromiseRules(world.version) || // A promise is taken back at the event that ends it.
       resident.word !== 'yes' ||
       beliefProbability(buildingEngine(world), resident.id, 'kapici:dishonest') < 0.65
     )
@@ -167,7 +178,9 @@ export function endBuildingDay(world: BuildingWorld): void {
     sayBuilding(
       world,
       'riza',
-      'Think about the vote before you sleep. Four votes will raise the tea money. You cannot know everyone’s decision in advance.',
+      usesPromiseRules(world.version)
+        ? 'Think about the vote before you sleep. You need four votes. Residents who promised will keep their word. You may say one thing at the meeting before they vote.'
+        : 'Think about the vote before you sleep. Four votes will raise the tea money. You cannot know everyone’s decision in advance.',
       'margin',
     );
   world.phase = 'night';
