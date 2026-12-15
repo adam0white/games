@@ -172,7 +172,7 @@ async function pack(body: string): Promise<ArrayBuffer | string> {
   if (typeof CompressionStream === 'undefined') return body;
   return new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 }
-async function unpack(body: ArrayBuffer | string): Promise<string> {
+export async function unpack(body: ArrayBuffer | string): Promise<string> {
   if (typeof body === 'string') return body;
   return new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }

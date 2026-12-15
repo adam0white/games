@@ -127,6 +127,7 @@ import { lab, mountNotice } from './lab.ts';
 import { liveReadingWords } from './live-readings.ts';
 import { endingTally } from './notebook.ts';
 import { closingChoices, offerUnavailable, serviceAccount } from './people-offers.ts';
+import { readyFirstSunday } from './ready-starts.ts';
 import { agreementStatus, cookRequestWarning, publicPrayerPlan } from './request-context.ts';
 import { unseenSpeech } from './speech.ts';
 import { actionableStaffing, availableStaffing } from './staffing.ts';
@@ -898,12 +899,7 @@ async function title() {
         const nevin = app.querySelector<HTMLInputElement>('input[name="pace"]:checked')?.value === 'nevin';
         const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
         if (secondWeek) await cast.local();
-        const begun = secondWeek
-          ? await whileWorking(
-              { title: 'An experienced helper is running the first week for you.', describe: at },
-              (pieces) => pieces(paidFirstWeekSlices(Math.random(), nevin ? 'nevin' : undefined)),
-            )
-          : await freshKitchen(seed);
+        const begun = secondWeek ? await firstSunday(nevin ? 'nevin' : undefined) : await freshKitchen(seed);
         clearSave();
         firstPartyStart = firstParty;
         s = begun;
@@ -1021,6 +1017,18 @@ const reopen = (record: NonNullable<typeof savedRecord>) =>
     return openKitchen({ state: host.state, people, host: run, run: copy });
   });
 const at = (pause: Pause) => (typeof pause === 'number' ? momentWords(pause) : '');
+/** The kitchen after a first week with the helper: from its prepared file, or played now when that does not open. */
+async function firstSunday(pace?: 'nevin'): Promise<GameState> {
+  const pick = Math.random();
+  const ready = await whileWorking({ title: 'Opening your kitchen.' }, () => readyFirstSunday(pick, pace));
+  return (
+    ready ??
+    whileWorking(
+      { title: 'An experienced helper is running the first week for you.', describe: at },
+      (pieces) => pieces(paidFirstWeekSlices(pick, pace)),
+    )
+  );
+}
 const freshKitchen = (seed: number) =>
   whileWorking({ title: 'Opening Nevin’s kitchen. The cooks are living their first morning.' }, (pieces) =>
     cast.fresh(seed, pieces),
