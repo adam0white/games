@@ -62,7 +62,7 @@ void main() {
   col *= 0.90 + 0.20 * t1.x; n = normalize(vec3((t1.xy - 0.5) * 0.22, 1.0));
   float crack = ss(0.055, 0.0, t1.z) * ash * ss(0.45, 0.8, noise(w * 0.5 + 40.0));
   emis += vec3(1.0, 0.25, 0.05) * crack * (0.22 + 0.55 * uNight) * (0.7 + 0.3 * sin(uTime * 1.3 + w.x));
-  col = mix(col, mix(vec3(0.74, 0.80, 0.86), vec3(0.90, 0.94, 0.97), t1.x), uFrost * (0.72 + 0.28 * ss(0.3, 0.6, fine)));
+  col = mix(col, mix(vec3(0.34, 0.42, 0.54), vec3(0.50, 0.58, 0.68), t1.x), uFrost * (0.62 + 0.28 * ss(0.3, 0.6, fine)));
   // The creek: flat teal, slow light on it, a pale bank.
   float wt = water(w);
   if (wt > 0.02) {
@@ -79,7 +79,7 @@ void main() {
   if (top <= 0.5) for (int j = 1; j < 8; j++) side = max(side, stone(AT(STONE_H * float(j) / 8.0)));
   if (top > 0.5) {
     vec3 t3 = tri(ws * 0.8 + 5.0); col = mix(vec3(0.40, 0.39, 0.47), vec3(0.60, 0.57, 0.62), t3.x); n = normalize(vec3((t3.xy - 0.5) * 0.9, 1.0));
-    col = mix(col, vec3(0.80, 0.77, 0.78), ss(0.66, 0.52, top) * 0.5); col = mix(col, vec3(0.92, 0.95, 0.98), uFrost * 0.8); onGround = false; emis = vec3(0.0); spec = 0.0;
+    col = mix(col, vec3(0.80, 0.77, 0.78), ss(0.66, 0.52, top) * 0.5); col = mix(col, vec3(0.62, 0.68, 0.76), uFrost * 0.6); onGround = false; emis = vec3(0.0); spec = 0.0;
   } else if (side > 0.5) { col = vec3(0.26, 0.24, 0.32) * (0.85 + 0.3 * noise(w * vec2(2.0, 0.3))); n = normalize(vec3(0.0, 0.8, 0.6)); onGround = false; emis = vec3(0.0); spec = 0.0; }
   vec2 sdir = normalize(uSun.xy + 1e-4);
   if (onGround) { float len = STONE_H * clamp(sqrt(max(0.0, 1.0 - uSun.z * uSun.z)) / max(uSun.z, 0.3), 0.3, 2.2);
