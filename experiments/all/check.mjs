@@ -137,12 +137,13 @@ test('Save-Data aborts the next loop request unless Motion was explicitly enable
   assert.equal(p.requests[1].signal.aborted, false);
 });
 
-// The rendered slug lists and counts on 9037e76f, before the Story filter.
+// The main games' order on 9037e76f, before the Story filter. Since 2026-12-15 the story games follow them in All and Solo.
+const MAIN_ORDER = 'lantern,ant-promotion,kitchen,haul,cinderhill,exile,crumbwar,defence,fox', STORY_ORDER = 'murmur,stairwell,watch,pass,glance,rope';
 const existingFilters = {
-  all: ['lantern,ant-promotion,kitchen,haul,cinderhill,exile,crumbwar,defence,fox', 'All 9 games', '9 oyunun hepsi'],
-  solo: ['lantern,ant-promotion,kitchen,haul,cinderhill,exile,defence,fox', '8 of 9 games', '9 oyundan 8 tanesi'],
-  friend: ['lantern,haul,cinderhill', '3 of 9 games', '9 oyundan 3 tanesi'],
-  online: ['lantern,haul,crumbwar', '3 of 9 games', '9 oyundan 3 tanesi'],
+  all: [`${MAIN_ORDER},${STORY_ORDER}`, 'All 15 games', '15 oyunun hepsi'],
+  solo: [`lantern,ant-promotion,kitchen,haul,cinderhill,exile,defence,fox,${STORY_ORDER}`, '14 of 15 games', '15 oyundan 14 tanesi'],
+  friend: ['lantern,haul,cinderhill', '3 of 15 games', '15 oyundan 3 tanesi'],
+  online: ['lantern,haul,crumbwar', '3 of 15 games', '15 oyundan 3 tanesi'],
 };
 const renderedSlugs = (p, selector) => p.get('main').querySelectorAll(selector).map(e => e.dataset.slug).join(',');
 const storyGames = [
@@ -234,18 +235,33 @@ test('pressing Story keeps the filter and featured game in the hub history entry
   assert.equal(returned.get('main').querySelector('.slide').href, '/rope/');
 });
 
-test('the Story games card links to the hub filter before and after the script loads', async () => {
-  const tag = read('./index.html').match(/<a\b[^>]*\bid="story"[^>]*>/)[0];
-  assert.match(tag, /\bhref="\/\?who=story"/);
-  assert.doesNotMatch(tag, /\bout\b/);
-  assert.equal((await page()).get('story').href, '/?who=story');
-  assert.equal((await page('?lang=tr')).get('story').href, '/?who=story&lang=tr');
+test('the shelf and card layouts leave the main list at nine and show the story games under it', async () => {
+  for (const as of ['shelf', 'card']) {
+    const p = await page(`?stories=${as}`), press = who => p.fire(p.get('who').children.find(b => b.dataset.who === who), 'click');
+    assert.equal(renderedSlugs(p, '.dot'), MAIN_ORDER, as);
+    assert.equal(p.get('count').textContent, '9 games + 6 story games');
+    const shown = () => p.get('storyList').querySelectorAll('.game').map(a => a.dataset.slug).join(',');
+    assert.equal(p.get('stories').hidden, false); assert.equal(shown(), as === 'shelf' ? STORY_ORDER : 'murmur');
+    for (const [who, hidden] of [['friend', true], ['solo', false], ['online', true], ['story', true], ['all', false]]) { press(who); assert.equal(p.get('stories').hidden, hidden, `${as}: ${who}`); }
+    if (as === 'card') { p.fire(p.get('storyList').querySelectorAll('.dot')[3], 'click'); assert.equal(shown(), 'pass'); }
+  }
+  assert.equal((await page()).get('stories').hidden, true, 'mixed: the games are in the main list, so there is no second list');
+});
+
+test('without the script the page links every story game', () => {
+  const list = read('./index.html').match(/<div id="storyList">.*?<\/div>/s)[0];
+  assert.equal([...list.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), STORY_ORDER);
+});
+
+test('a pressed story game comes back in the Continue row', async () => {
+  const p = await page('?lang=en', { 'hub:opened': JSON.stringify({ stairwell: Date.now() - 1000 }) });
+  assert.equal(p.get('contList').firstChild.href, '/stairwell/');
 });
 
 test('the root fallback keeps its nine main games and omits the retired experiments page', () => {
   const html = read('./index.html');
   const plain = html.match(/<ul class="plain">.*?<\/ul>/s)[0];
-  assert.equal([...plain.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), existingFilters.all[0]);
+  assert.equal([...plain.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), MAIN_ORDER);
   assert.doesNotMatch(html, /href="\/experiments\/"/);
 });
 
