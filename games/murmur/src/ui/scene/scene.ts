@@ -78,7 +78,16 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
       cam.setAttribute('transform', `translate(${(-camX).toFixed(1)},0)`);
     view.querySelector('.fg-r')?.setAttribute('transform', `translate(${vbW.toFixed(1)},0)`);
   }
-  const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(frame);
+  // frame() changes the host's own size (its border and tiny state), so it runs on the next frame, not inside the
+  // observer's callback, where the browser reports a resize loop.
+  let resizing = 0;
+  const resize =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => {
+          cancelAnimationFrame(resizing);
+          resizing = requestAnimationFrame(frame);
+        });
   resize?.observe(root);
 
   function stopAnimations() {
@@ -282,6 +291,7 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
       timers.clear();
       stopAnimations();
       resize?.disconnect();
+      cancelAnimationFrame(resizing);
       document.removeEventListener('pointerdown', onGesture);
       document.removeEventListener('keydown', onGesture);
       document.removeEventListener('visibilitychange', onVisibility);
