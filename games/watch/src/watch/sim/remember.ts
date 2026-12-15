@@ -39,8 +39,8 @@ export interface Farewell {
   did: string[];
   /** What someone who is left shares with them. */
   memory: { who: string; text: string } | null;
-  /** Their husband or wife, children and parents when they died. Pages kept before this was told have none. */
-  kin?: { spouses: WatcherId[]; children: WatcherId[]; parents: WatcherId[] };
+  /** Their husband or wife, children, parents and those they looked after when they died. Pages kept before this was told have none. */
+  kin?: { spouses: WatcherId[]; children: WatcherId[]; parents: WatcherId[]; wards: WatcherId[] };
 }
 
 /** What someone did, in the past tense. An activity not named here is left out. */
@@ -232,7 +232,10 @@ function sharedMemory(s: WatchState, p: Person): Farewell['memory'] {
 export function bidFarewell(s: WatchState, p: Person, text: string): void {
   const v = villager(s, p.id);
   const wed = spousesOf(p).filter((id) => s.cast[id]);
-  const children = childrenOf(s, p).map((q) => nameOf(s, q.id));
+  // Those they cared for are their children and their wards.
+  const cared = childrenOf(s, p).map((q) => q.id);
+  const own = cared.filter((id) => s.cast[id]?.parents?.includes(p.id));
+  const children = own.map((id) => nameOf(s, id));
   s.farewells.push({
     who: p.id,
     name: v.name,
@@ -249,8 +252,9 @@ export function bidFarewell(s: WatchState, p: Person, text: string): void {
     memory: sharedMemory(s, p),
     kin: {
       spouses: wed,
-      children: childrenOf(s, p).map((q) => q.id),
-      parents: p.social.relationships.filter((r) => r.roles.includes('parent')).map((r) => r.otherId),
+      children: own,
+      parents: v.parents ?? [],
+      wards: cared.filter((id) => !own.includes(id)),
     },
   });
 }
@@ -291,6 +295,8 @@ function turns(s: WatchState, p: Person): { kind: string; text: string }[] {
             : 'father'
           : null;
     if (was) out.push({ kind: 'lost', text: `I lost my ${was}, ${f.name}, this winter` });
+    else if (f.kin.wards.includes(p.id))
+      out.push({ kind: 'lost', text: `I lost ${f.name}, who looked after me, this winter` });
   }
   const wed = spousesOf(p);
   for (const l of s.chronicle) {
@@ -309,6 +315,16 @@ function turns(s: WatchState, p: Person): { kind: string; text: string }[] {
 
 /** At most this many people tell only how many days they worked: a list of counts says little. */
 const MOST_COUNTS = 2;
+/** The work worth a count, most telling first. Work not named here is not told at the thaw. */
+const COUNTED = [
+  'stand the wall',
+  'gather stones',
+  'mend',
+  'sling practice',
+  'mend and carry',
+  'work',
+  'chores',
+];
 
 /**
  * Everyone who lived through the winter. Each tells one true thing: something that happened on the wall, someone they
@@ -316,26 +332,44 @@ const MOST_COUNTS = 2;
  * nobody before them has told, if they have one. Whoever has nothing to tell is only named, as are the very young.
  */
 function survivors(s: WatchState): { lived: { who: string; text: string }[]; also: string[] } {
+  const here = living(s)
+    .filter((p) => s.wintered.includes(p.id))
+    .map((p) => {
+      const speaks = ageOf(p, s.minute) >= 4;
+      const all = speaks ? told(s, p.id, true) : [];
+      return {
+        who: nameOf(s, p.id),
+        events: [...all.filter((x) => x.night), ...(speaks ? turns(s, p) : [])],
+        works: all.filter((x) => !x.night),
+      };
+    });
+  const lines = new Map<string, string>();
   const used = new Set<string>();
-  const lived: { who: string; text: string }[] = [];
-  const also: string[] = [];
-  let counts = 0;
-  for (const p of living(s)) {
-    if (!s.wintered.includes(p.id)) continue;
-    const who = nameOf(s, p.id);
-    const all = ageOf(p, s.minute) >= 4 ? told(s, p.id, true) : [];
-    const events = [...all.filter((x) => x.night), ...(ageOf(p, s.minute) >= 4 ? turns(s, p) : [])];
-    let line: { kind: string; text: string } | undefined = events.find((x) => !used.has(x.kind)) ?? events[0];
-    if (!line && counts < MOST_COUNTS) {
-      line = all.find((x) => !EVERY_DAY.has(x.kind) && !used.has(x.kind));
-      if (line) counts += 1;
-    }
-    if (line) {
-      used.add(line.kind);
-      lived.push({ who, text: `“${line.text}.”` });
-    } else also.push(who);
+  for (const { who, events } of here) {
+    const line = events.find((x) => !used.has(x.kind)) ?? events[0];
+    if (!line) continue;
+    used.add(line.kind);
+    lines.set(who, line.text);
   }
-  return { lived, also };
+  // Two different kinds of work from two people.
+  let counts = 0;
+  for (const kind of COUNTED) {
+    if (counts === MOST_COUNTS) break;
+    for (const { who, works } of here) {
+      const line = lines.has(who) ? undefined : works.find((x) => x.kind === kind);
+      if (!line) continue;
+      lines.set(who, line.text);
+      counts += 1;
+      break;
+    }
+  }
+  return {
+    lived: here.flatMap(({ who }) => {
+      const text = lines.get(who);
+      return text ? [{ who, text: `“${text}.”` }] : [];
+    }),
+    also: here.filter(({ who }) => !lines.has(who)).map(({ who }) => who),
+  };
 }
 
 /** A new winter is remembered from its start. */

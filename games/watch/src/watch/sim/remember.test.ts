@@ -89,6 +89,16 @@ it('counts at the thaw who lived, who died, who left and who came', () => {
   expect(r.also).not.toContain('Samira');
 });
 
+it('tells a ward of a guardian, not of a parent', () => {
+  const { s, lose } = village();
+  s.wintered = living(s).map((p) => p.id);
+  lose('kian');
+  expect(s.farewells[0]?.were.join(' ')).not.toContain('Parent of');
+  expect(reckoning(s).lived.find((x) => x.who === 'Ada')?.text).toBe(
+    '“I lost Kian, who looked after me, this winter.”',
+  );
+});
+
 it('tells of the wall first, then of a loss, and counts the work of two people at most', () => {
   const { s, lose } = village();
   s.wintered = living(s).map((p) => p.id);
@@ -112,7 +122,11 @@ it('tells of the wall first, then of a loss, and counts the work of two people a
   s.deeds = [];
   const flat = reckoning(s);
   expect(flat.lived.map((x) => x.text).join()).not.toContain('I lost');
-  expect(flat.lived).toHaveLength(2);
+  // Work on the wall is told before the chores, and play is not told.
+  expect(flat.lived.map((x) => x.text)).toEqual([
+    '“I gathered stones for the wall on one day.”',
+    '“I mended the bell rope on one day.”',
+  ]);
   expect(flat.also).toHaveLength(living(s).length - 2);
   expect(flat.also.length).toBeGreaterThan(0);
 });
