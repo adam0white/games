@@ -10,6 +10,7 @@ import { readJson, writeJson } from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
+import { keyLine, keyAssist } from '../kit/keys.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -18,6 +19,7 @@ import { sameMath } from '../kit/samemath.js';
 import { FRIEND_KINDS, PER_TICK, drive, stateHash, sendTaps } from './net.js';
 import { friendLink } from './friend.js';
 import { t as tr, apply as applyWords, lang } from './words.js';
+keyLine(() => tr('keys')); // with ?keys=1 (docs/agent-play.md)
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -499,7 +501,7 @@ function menu() {
   const last = Math.max(FINAL, save.ladder.top);
   for (let r = 0; r <= last; r++) {
     const b = document.createElement('button'); b.dataset.rank = r; b.disabled = !open(r);
-    if (r === save.ladder.top) b.classList.add('next');
+    if (r === save.ladder.top) { b.classList.add('next'); b.dataset.main = ''; } // data-main: Enter with ?keys=1 (kit/keys.js)
     const name = document.createElement('span'); name.textContent = rankName(r, tr);
     const small = document.createElement('small'); small.textContent = tr('bestOf', { n: 2 * winFor(r, set.get('series')) - 1 }); name.append(small);
     const st = document.createElement('span'); st.className = 'stars';
@@ -953,6 +955,7 @@ const DRAW_KIND = {
         shadow(g, 10, lit ? 2 : 6); circle(g, x, y - (lit ? 0 : 3), r); g.fillStyle = lit ? C.pads[j] : C.pads[j] + (out ? '33' : '66'); g.fill(); noShadow(g);
         g.lineWidth = 3; g.strokeStyle = C.ink; g.stroke();
         circle(g, x - r * 0.3, y - r * 0.35, r * 0.16); g.fillStyle = '#ffffff55'; g.fill();
+        if (keyAssist() && i === keySide()) text(String(j + 1), x, y, Math.round(r * 0.7), '#fff'); // the key that presses it
       });
       // progress: one dot per light in the sequence
       const len = d.seq.length;
