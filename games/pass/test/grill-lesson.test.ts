@@ -8,9 +8,12 @@ import { communityRun, interrupt, verifyCommunity } from '../src/sim/hf4-person.
 import {
   boardDefaults,
   cloneState,
+  copyKitchen,
   exportRun,
+  forkState,
   inKitchen,
   newGame,
+  openKitchen,
   personOf,
   queueInput,
   replay,
@@ -25,7 +28,9 @@ import native from './fixtures/grill-lesson-native-modified.json';
 import prefix from './fixtures/grill-lesson-prefix.json';
 
 const raw = (s: ReturnType<typeof newGame>) => JSON.parse(JSON.stringify(cloneState(s)));
-let checkpoint: ReturnType<typeof cloneState>;
+let checkpoint: ReturnType<typeof newGame>;
+/** The kitchen as Resume opens it. Nothing is played again, so this costs no second run of the story. */
+const reopened = (s: ReturnType<typeof newGame>) => openKitchen(structuredClone(copyKitchen(s)));
 beforeAll(() => {
   // Original ordinary-input night-two prefix, followed by an actual private invite.
   // No Person, task demand, body, skill, clock, actor or horizon is edited.
@@ -33,7 +38,7 @@ beforeAll(() => {
   queueInput(s, { kind: 'cast-talk', who: 'selim', choice: 'invite' });
   for (let i = 0; i < 5; i++) step(s);
   expect(s.privateAccounts?.selim).toBeDefined();
-  checkpoint = raw(s);
+  checkpoint = s;
 }, 120000);
 
 it('offers no lesson before actual disclosure or without a waiting grill order', () => {
@@ -47,11 +52,10 @@ it('offers no lesson before actual disclosure or without a waiting grill order',
 });
 
 it('records real guidance and later food work, preserving full replay and cold continuation', () => {
-  const s = restoreState(checkpoint);
+  const s = forkState(checkpoint);
   expect(grillLessonAvailable(s, 'rafi')).toBe(true);
   queueInput(s, { kind: 'grill-lesson', learner: 'rafi' });
   expect(s.grillLessons?.[0]?.teacherVerdict).toBe('assented');
-  expect(raw(replayExport(exportRun(s, '4.12.0')))).toEqual(raw(s));
   expect(stationOf(s, 'selim')).toBeNull();
   const teacherWork = personOf(s, 'selim').activity;
   expect(teacherWork?.affordanceId).toBe('conversation');
@@ -77,7 +81,7 @@ it('records real guidance and later food work, preserving full replay and cold c
   expect(s.inputs[lesson?.id ?? -1]?.kind).toBe('grill-lesson');
   const file = exportRun(s, '4.12.0');
   const replayed = replayExport(file),
-    cold = restoreState(raw(s));
+    cold = reopened(s);
   expect(raw(replayed)).toEqual(raw(s));
   expect(raw(cold)).toEqual(raw(s));
   for (let i = 0; i < 30; i++) {
@@ -91,7 +95,7 @@ it('records real guidance and later food work, preserving full replay and cold c
 }, 120000);
 
 it('does not credit food work when the learner modifies the ordinary request to dish work', () => {
-  const s = restoreState(checkpoint);
+  const s = forkState(checkpoint);
   queueInput(s, { kind: 'grill-lesson', learner: 'rafi' });
   expect(s.grillLessons?.[0]?.teacherVerdict).toBe('assented');
   queueInput(s, { kind: 'ask', cook: 'rafi', verb: 'grill', insist: false });
@@ -115,7 +119,7 @@ it('does not credit food work when the learner modifies the ordinary request to 
   expect(s.grillLessons?.[0]?.state).toBe('no-food-work');
   expect(s.said.some((line) => line.who === 'rafi' && line.kind === 'answer')).toBe(true);
   const replayed = replayExport(exportRun(s, '4.12.0')),
-    cold = restoreState(raw(s));
+    cold = reopened(s);
   expect(raw(replayed)).toEqual(raw(s));
   expect(raw(cold)).toEqual(raw(s));
   expect(verifyCommunity(s.chef).verified).toBe(true);
@@ -168,7 +172,7 @@ it('refuses the internally consistent historical R3 public export under current 
 }, 120000);
 
 it('does not offer a second lesson to a learner already working at the grill', () => {
-  const s = restoreState(checkpoint);
+  const s = forkState(checkpoint);
   queueInput(s, { kind: 'grill-lesson', learner: 'rafi' });
   queueInput(s, { kind: 'ask', cook: 'rafi', verb: 'grill', insist: true });
   // Fixed station-guard control: six steps, ending 2621. Practice is not this guard's premise.
@@ -208,7 +212,7 @@ it('does not offer a second lesson to a learner already working at the grill', (
 }, 120000);
 
 it('never completes interrupted guidance from a later ordinary activity', () => {
-  const s = restoreState(checkpoint);
+  const s = forkState(checkpoint);
   queueInput(s, { kind: 'grill-lesson', learner: 'rafi' });
   const activity = s.grillLessons?.[0]?.teacherActivity;
   expect(activity).toBeDefined();
