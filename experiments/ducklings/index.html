@@ -580,6 +580,8 @@ function finish() {
   tip.replaceChildren();
   // A clock loss names the input that beats it: a finger held ahead keeps her swimming.
   if (!won && !s.endless && s.why === 'dusk') tip.append(graphic(t('holdTip'), icon('hold') + icon('up'), 'stat condition hold'));
+  // A heart loss names what took the last one.
+  if (!won && s.why === 'hearts' && s.lastHit) tip.append(graphic(t('lastHeart') + ' ' + t('by_' + s.lastHit), icon('heart') + icon('cross') + caption('by_' + s.lastHit), 'stat condition'));
   const needs = won ? starFeedback(s) : [];
   if (needs.length) {
     const lead = document.createElement('span');

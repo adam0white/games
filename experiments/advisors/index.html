@@ -422,7 +422,7 @@ function forecastWords() {
   if (!s || s.r === 2 || s.done) { el.hidden = true; fcState = null; }
   else {
     const f = forecast(s), a = aim(s), test = testName();
-    const head = f.winter ? t(f.meals === 1 ? 'fc_now1' : 'fc_now', { test, meals: f.meals, need: f.needs, store: f.store, cover: f.cover }) : t(f.inDays === 1 ? 'fc_ahead1' : 'fc_ahead', { test, n: f.inDays, need: f.needs, store: f.store, cover: f.cover });
+    const head = f.winter && !f.meals ? t('fc_nowLast', { test, store: f.store }) : f.winter ? t(f.meals === 1 ? 'fc_now1' : 'fc_now', { test, meals: f.meals, need: f.needs, store: f.store, cover: f.cover }) : t(f.inDays === 1 ? 'fc_ahead1' : 'fc_ahead', { test, n: f.inDays, need: f.needs, store: f.store, cover: f.cover });
     const state = f.warn ? t('fc_warn', { families: f.families }) : f.missing ? t(f.families ? 'fc_short' : 'fc_hungry', { missing: f.missing, families: f.families }) : t('fc_ok');
     const goal = a ? t(`aim_${a.key}`, { goal: a.goal, have: a.have }) + (a.failed ? ' · ' + t('aim_missed') : a.met && a.key !== 'stay' ? ' · ' + t('aim_met') : '') : '';
     el.replaceChildren(...[[head + ' · ' + state, f.warn || f.missing ? 'warn' : ''], [goal, '']].filter(x => x[0]).map(([x, cls]) => { const sp = document.createElement('span'); sp.textContent = x; if (cls) sp.className = cls; return sp; }));

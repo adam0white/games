@@ -331,7 +331,7 @@ function showEnd() {
   $('endStars').innerHTML = [1, 2, 3].map(i => `<span aria-hidden="true" class="${s.won && s.stars >= i ? '' : 'off'}">★</span>`).join('');
   $('endStars').setAttribute('aria-label', t('starsOf', { n: s.won ? s.stars : 0 })); // the colour alone said which were earned (F17)
   $('endLine').textContent = s.glasses.map(gl => `${gl.n} / ${s.L.target}`).join(' · ') + (daily ? ` · ${daily.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), daily.day))}` : '');
-  $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled }) : offText(s) + (s.won ? '' : ` · ${t('againTap')}`);
+  $('endSub').textContent = s.why === 'spill' ? t('spilled', { n: s.spilled }) : (s.timeUp && !s.won ? t('timeUp') + ' · ' : '') + offText(s) + (s.won ? '' : ` · ${t('againTap')}`);
   $('next').style.display = !daily && s.won && lvl < LEVELS ? '' : 'none';
   $('retry').classList.toggle('main', !s.won || lvl === LEVELS);
   dayButton.show(!!daily);

@@ -445,7 +445,7 @@ function finish() {
     box.append(el);
     setTimeout(() => { el.classList.add('in'); if (i < stars && screen === 'done') fx('star', () => tone(note(4 + i * 2), 0.3, 0.06, 'triangle')); }, calm ? 0 : 180 + i * 220);
   }
-  box.setAttribute('aria-label', String(stars));
+  box.setAttribute('role', 'img'); box.setAttribute('aria-label', t('stars', { n: stars, max: 3 }));
   if (won && isDaily && s.seeds <= 999) loadBoard();
   else if (won && isDaily) $('boardStatus').textContent = t('over999');
 }

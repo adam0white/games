@@ -1273,8 +1273,9 @@ function hurriedMarks(c, hx, hy, R, frac, t) {
   coin(g, bx, by, cr);
   ink('+' + HURRY_TIP, bx + cr + 1, by + 1, Math.max(11, R * 0.55), '#ffe27a');
   const hint = prefs.get('callHint');
-  if (s.queue[0] !== c && !s.lanes.length && (hint === 'always' || hint === 'first' && (save.seen.call ?? 0) < 3)) tapFinger(g, hx + R * 0.3, hy + R * 1.7, Math.max(18, R * 0.9), calm ? 0.2 : t);
+  if (!NO_HAND && s.queue[0] !== c && !s.lanes.length && (hint === 'always' || hint === 'first' && (save.seen.call ?? 0) < 3)) tapFinger(g, hx + R * 0.3, hy + R * 1.7, Math.max(18, R * 0.9), calm ? 0.2 : t);
 }
+const NO_HAND = new URLSearchParams(location.search).get('hint') === '0'; // ?hint=0, as in kit/hint.js
 function rushPeople(t) {
   const R = Math.min(27, (benchTop - top - 90) / 3.35);
   const meters = $('tickets').querySelectorAll('.lane i');
@@ -1404,9 +1405,9 @@ function job(t, dt) {
   if (s.cust.regular) drawSilly(g, sillyList(save.regular), t);
   // the hint: a ghost finger doing the gesture on the thing
   const urgentCue = (r.kind === 'oil' || r.kind === 'zip' && zipStuck(r) && r.idle > 0.2) && !s.choosing;
-  hintNow = playing && !paused && !card ? Math.max(hint(s, seenBase), urgentCue ? 0.9 : 0) : 0;
+  hintNow = !NO_HAND && playing && !paused && !card ? Math.max(hint(s, seenBase), urgentCue ? 0.9 : 0) : 0;
   if (hintNow && s.phase === 'work') drawGhost(g, guide(r), t, hintNow * (calm ? 1 : 0.82 + 0.18 * Math.sin(t * 5)), calm);
-  else if (stepBeat && s.phase === 'work' && !s.choosing && !benchControls) { // the next part: a ring calls the eye to it and the finger shows its move once
+  else if (!NO_HAND && stepBeat && s.phase === 'work' && !s.choosing && !benchControls) { // the next part: a ring calls the eye to it and the finger shows its move once
     const b = stepBeat.t / STEP_BEAT, a = Math.min(1, (1 - b) * 3);
     g.strokeStyle = `rgba(255,241,214,${a})`; g.lineWidth = 3; const gd = guide(r), [px, py] = gd.at ?? gd.from ?? gd.pts?.[0] ?? (gd.cx != null ? [gd.cx, gd.cy] : [50, 50]);
     g.beginPath(); g.arc(px, py, 14 + 10 * (1 - b) + 3 * Math.sin(t * 12), 0, Math.PI * 2); g.stroke();

@@ -172,6 +172,7 @@ function pause() {
 }
 function resume() {
   last = 0; audio.release(); show('play');
+  board.focus({ preventScroll: true }); // the keys need the board (2026-12-15: they died after a pause)
 }
 $('pause').onclick = pause;
 $('resume').onclick = resume;
@@ -324,7 +325,7 @@ const nextHint = hint($('next'), {
 });
 const hintBox = $('won').querySelector('.kit-hint');
 function inWorldCue() {
-  return screen === 'play' && !state.won && !state.grip &&
+  return query.get('hint') !== '0' && screen === 'play' && !state.won && !state.grip &&
     (state.plucks === 0 || (!knownOpened && state.time - lastPluck > 2.8));
 }
 function won() {

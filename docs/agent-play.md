@@ -42,7 +42,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Podwire | `/small/night-podwire/` | Left and Right move the ring. Enter or Space takes the wire. Down and Up pull it. Enter lets go. Escape puts it back. C clamps a peg. |
 | Saltplate | `/small/night-saltplate/` | Arrows tune the tone (Right and Up raise it). Shift and arrows move the bow or the finger on plates that have one. |
 | Seed Sling | `/sling/` | Arrows aim. Space slings. F picks a flower. 1 2 3 pick a seed. R restarts. |
-| Grapevine | `/grapevine/` | Arrows move the ring. Enter or Space adds that villager and never shortens the route. Backspace takes one back. Enter on the listener sends. |
+| Grapevine | `/grapevine/` | Arrows move the ring. Enter or Space adds that villager and never shortens the route. Backspace takes one back. Enter on the listener adds them, and Enter again sends. |
 | Alibi | `/alibi/` | Left and Right step the time. Number keys pick a suspect. Enter goes to the alibi time; there, the first Enter takes up the stamp and the second accuses. N opens the notebook. |
 | Borrowed Time | `/borrowed/` | The powers are buttons (Tab, then Enter). In the gallery, arrows move the ring and Enter or Space shows the role. |
 | Fix-It Stall | `/fixit/` | Hold Space to work on the item. |

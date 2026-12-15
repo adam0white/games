@@ -1292,6 +1292,7 @@ function showEnd() {
   // the picture holds one row a chapter: a one- or two-chapter case gets a shorter one, so the card fits a small phone
   $('doneArt').style.height = total() === 1 ? '96px' : total() === 2 ? '150px' : '';
   $('doneStars').replaceChildren(...[0, 1, 2].map(k => { const e = document.createElement('span'); e.textContent = '★'; if (k >= stars) e.className = 'off'; return e; }));
+  $('doneStars').setAttribute('role', 'img'); // without a role the label is not read, and three star characters are
   $('doneStars').setAttribute('aria-label', t('starsLine', { n: num(stars) }));
   if (mode === 'case') {
     const [two, three] = starTargets(s);
