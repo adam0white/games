@@ -152,14 +152,29 @@ function decodeHost(current: DeepReadonly<RunArchive['current']>): WatchHostStat
 }
 
 const DAY_MS = 86_400_000;
-/** The fine solver could not resolve a body's next millisecond. The run is unchanged when this is returned. */
-function unresolvedCell(result: ReturnType<typeof step>): boolean {
-  return (
-    !result.ok &&
-    result.error.code === 'limit-exceeded' &&
-    result.error.message.includes('numerical cell unresolved')
-  );
+const MINUTE_MS = 60_000;
+/** A solver gave up on a body's next stretch. The run is unchanged when this is returned. */
+function refusedWork(result: ReturnType<typeof step>): boolean {
+  return !result.ok && result.error.code === 'limit-exceeded';
 }
+/**
+ * The ways across a stretch that was refused, tried in this order: the fidelity, and the most time asked for at once.
+ * The daily solver accepts a looser estimate of the same equations than the fine one, and both restart their cells
+ * where a new span begins, so a shorter span is another path through the same hours.
+ */
+const WAYS: readonly (readonly ['same' | 'daily' | 'fine', number])[] = [
+  ['same', 0],
+  ['daily', DAY_MS],
+  ['daily', 360 * MINUTE_MS],
+  ['daily', 60 * MINUTE_MS],
+  ['fine', 60 * MINUTE_MS],
+  ['daily', 10 * MINUTE_MS],
+  ['fine', 10 * MINUTE_MS],
+  ['daily', MINUTE_MS],
+  ['fine', MINUTE_MS],
+  ['daily', 1000],
+  ['fine', 1000],
+];
 
 /** One community Run includes the Keeper and every admitted villager. There is no independent actor clock. */
 export class WatchActors {
@@ -298,25 +313,41 @@ export class WatchActors {
     let pending = initial;
     const events: DeepReadonly<StepResult>['events'][number][] = [];
     let staged: { host: WatchHostState; revision: number } | undefined;
+    // Receipts are handed back at the fidelity the run paused in. Everything else goes at the fidelity asked for.
+    let paused: Fidelity | undefined;
     for (let boundary = 0; boundary < 10_000; boundary++) {
+      const asked = paused ?? fidelity;
+      let used = asked;
       let next = pending
         ? undefined
-        : step(this.run, { until, inputs: batch, ...(fidelity ? { fidelity } : {}) });
-      // A lab record of 2026-12-15 (scenario 26, sixth night) stopped here: the fine solver refused a body's next
-      // cell. Likely cause: stress stops rising at its ceiling of 1, and the fine solver refuses any cell holding that
-      // corner, however short. Close this instant alone, since receipts must keep the paused fidelity; then cross
-      // the rest of the span at HF's daily fidelity, whose solver accepts a looser estimate of the same equations.
-      // A run that never meets this takes the same steps as before, so its archive and replays are unchanged.
-      if (next && fidelity?.mode !== 'daily' && unresolvedCell(next)) {
-        const now = Math.max(this.at, ...batch.map((input) => input.at));
-        next =
-          batch.length && now < until
-            ? step(this.run, { until: now, inputs: batch, ...(fidelity ? { fidelity } : {}) })
-            : step(this.run, {
-                until,
-                inputs: batch,
-                fidelity: { mode: 'daily', dayMs: DAY_MS, anchor: Math.floor(now / DAY_MS) * DAY_MS },
-              });
+        : step(this.run, { until, inputs: batch, ...(asked ? { fidelity: asked } : {}) });
+      let rest: readonly Input[] = [];
+      if (next && refusedWork(next)) {
+        // The solver refused some body's way through this span. A refused step changes nothing, so the same time is
+        // asked for in shorter spans and at the other fidelity, until one is taken. The loop then asks for the rest
+        // as it was first asked. A run that never meets this takes the same steps as before.
+        for (const [mode, span] of WAYS) {
+          const to = Math.min(until, this.at + span);
+          const now = batch.filter((input) => input.at <= to);
+          // What is due now goes in first, by itself.
+          if (span === 0 && !now.length) continue;
+          const other: Fidelity | undefined =
+            mode === 'same'
+              ? asked
+              : mode === 'fine'
+                ? { mode }
+                : { mode, dayMs: DAY_MS, anchor: Math.floor(this.at / DAY_MS) * DAY_MS };
+          const tried = step(this.run, {
+            until: to,
+            inputs: now,
+            ...(other ? { fidelity: other } : {}),
+          });
+          if (!tried.ok) continue;
+          next = tried;
+          used = other;
+          rest = batch.filter((input) => input.at > to);
+          break;
+        }
       }
       if (next && !next.ok)
         throw new Error(
@@ -360,7 +391,8 @@ export class WatchActors {
       this.at = result.at;
       if (result.boundary.type === 'until') {
         if (result.reachedUntil && result.at < until) {
-          batch = [];
+          batch = rest;
+          paused = undefined;
           continue;
         }
         if (!result.reachedUntil || result.at !== until) throw new Error('Watch did not reach its target.');
@@ -467,6 +499,8 @@ export class WatchActors {
             },
           };
         });
+      batch = [...batch, ...rest];
+      paused = used;
       staged = { host: candidate, revision };
     }
     throw new Error('Watch host settlement budget exhausted.');
