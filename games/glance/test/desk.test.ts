@@ -165,3 +165,32 @@ it('shows the gate and the last three level readings as they were written', () =
   el.innerHTML = deskStrip(s);
   expect(el.textContent).not.toContain('23:30');
 });
+
+/** Runs the desk's own frame loop for some seconds of real time and gives the game minutes that passed. */
+async function minutesIn(seconds: number, search: string) {
+  let next: FrameRequestCallback | undefined;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    next = callback;
+    return 1;
+  });
+  window.history.replaceState({}, '', `/${search}`);
+  keep(readNight());
+  const debug = await boot();
+  await click('cont');
+  const from = debug.state?.minute ?? 0;
+  for (let t = 0; t < seconds * 10; t++) {
+    vi.advanceTimersByTime(100);
+    const frame = next;
+    next = undefined;
+    void frame?.(performance.now());
+    await settle();
+  }
+  return (debug.state?.minute ?? 0) - from;
+}
+
+it('runs the night at the tester’s pace, and only for an agent run', async () => {
+  const plain = await minutesIn(40, '?labPace=0.1');
+  const slowed = await minutesIn(40, '?labPace=0.1&labRunSource=agent');
+  expect(plain).toBeGreaterThanOrEqual(20);
+  expect(slowed).toBeLessThanOrEqual(plain / 5);
+}, 60_000);

@@ -11,7 +11,6 @@ import {
   personOf,
   queueInput,
   replay,
-  restoreState,
   step,
 } from '../src/sim/dam.ts';
 import { keeperSceneAvailable } from '../src/sim/keeper-scenes.ts';
@@ -555,8 +554,10 @@ describe('saved lightning comparison', () => {
     saved = exportRun(run, '4.17.0');
   });
   it('offers the saved image after the actual scene flash expires without changing the watch', async () => {
-    const source = restoreState(structuredClone(saved.state));
-    localStorage.setItem('glance-cast-local-v3', JSON.stringify(localFixture(source)));
+    localStorage.setItem(
+      'glance-cast-local-v3',
+      JSON.stringify({ run: saved, runId: 'test-run', heads: [], fileOrigin: false, sources: [] }),
+    );
     const debug = await boot();
     await click('cont');
     const run = state(debug);

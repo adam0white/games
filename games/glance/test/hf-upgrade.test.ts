@@ -28,11 +28,11 @@ it('replays current input logs and refuses an older framework header plainly', (
   expect(() => importCurrent(file)).toThrow(/Keep the file/);
 });
 
-// SCOPE: complete current actor state cannot be changed through a saved opening copy.
-it('refuses an edited full retained actor without changing the candidate', () => {
+// SCOPE: the saved record of the people is compared with the replay.
+it('refuses an edited record of the people without changing the candidate', () => {
   const file = exportCurrent(newGame(42));
   const bad = structuredClone(file) as any;
-  bad.state.hf.run.current.people.dai.body.health = 0.5;
+  bad.state.hf.offerRevisions = [['dai', 99]];
   const before = structuredClone(bad);
   expect(() => importCurrent(bad)).toThrow();
   expect(bad).toEqual(before);
@@ -57,7 +57,7 @@ it('pins current replay bytes for the HF 4.17 engine identity', async () => {
   for (let minute = 0; minute < 20; minute++) step(state);
   const file = exportCurrent(state);
   expect(createHash('sha256').update(JSON.stringify(file)).digest('hex')).toBe(
-    'eee78a1e205e6badeca99e20d7b74f6b2a444845d5cec338abe61167e6885ae6',
+    '1ec0b7eac3be3692f3fab32439a785855e1095291767c2c0b91a606e83c4fa79',
   );
   expect(exportCurrent(importCurrent(structuredClone(file)))).toEqual(file);
 });

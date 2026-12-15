@@ -1,4 +1,3 @@
-
 import { createLab } from '@adam0white/lab-client';
 import { fileEntry } from '../entry.ts';
 import { fileLab } from './file-lab.ts';
