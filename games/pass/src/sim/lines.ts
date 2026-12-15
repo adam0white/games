@@ -1,10 +1,11 @@
 /**
  * The game's own words: what a cook says about you after close, the captions at the pass the host composes when
- * HF gives no sentence (the crew rule, a granted request), and the Sunday lines. HF supplies the cooks' answers,
- * reviews and chronicle; these lines are chosen from what actually happened tonight (who refused what, at what
+ * HF gives no sentence (the crew rule, a granted request), and the Sunday lines. HF supplies the
+ * choices and records; these lines are chosen from what actually happened tonight (who refused what, at what
  * time, who was pushed), never at random, and a line is not repeated for the same cook.
  */
 
+import { spokenAnswer } from './cook-words.ts';
 import { isHF4 } from './hf4-person.ts';
 import type { Activity, Person, SuggestionResolution } from './historical-display.ts';
 import { hashUnit } from './rng.ts';
@@ -336,27 +337,32 @@ export function changeLine(name: string, kind: string, subject: string): string 
  * A lapse the cook names after close (HF muhasaba names it; the game says it in the cook's words). Only commitments
  * the cook would talk about are named; a lapse the chef caused (sent home, let go early) is released before it counts.
  */
-const LAPSE: Record<string, Record<string, string>> = {
-  maghrib: { selim: 'I missed the sunset prayer tonight. Tomorrow I’ll step away before the rush.' },
+/** What the cook says went wrong, then what they mean to do about it. The second part needs a resolve on record. */
+const LAPSE: Record<string, Record<string, readonly [string, string?]>> = {
+  maghrib: { selim: ['I missed the sunset prayer tonight.', 'Tomorrow I’ll step away before the rush.'] },
   'my rule about the jar': {
-    rafi: 'I didn’t keep my rule about the tip jar. Next time I’ll be ready when it comes.',
+    rafi: ['I didn’t leave the tip jar alone, as I said I would.', 'Next time I will.'],
   },
   'my rule about the plates': {
-    selim: 'I washed the dishes in the rush. For twenty years I never did that.',
+    selim: ['I washed the dishes in the rush. For twenty years I never did that.'],
   },
-  'my rule about smoking': { dilek: 'I smoked in the rush. I said I wouldn’t, and I did.' },
-  'going to my mother': { dilek: 'I should have gone to my mother. I stayed.' },
+  'my rule about smoking': { dilek: ['I smoked in the rush. I said I wouldn’t, and I did.'] },
+  'going to my mother': { dilek: ['I should have gone to my mother. I stayed.'] },
   'my shift': {
-    selim: 'I walked out before closing time. I don’t do that.',
-    dilek: 'I left before the end. I’ll make it up.',
-    rafi: 'I left before closing time. Sorry, Chef.',
+    selim: ['I walked out before closing time. I don’t do that.'],
+    dilek: ['I left before closing time.', 'I’ll make it up to you.'],
+    rafi: ['I left before closing time. Sorry, Chef.'],
   },
 };
 
-export function lapseLine(id: string, missed: readonly string[]): string {
+export function lapseLine(
+  id: string,
+  missed: readonly string[],
+  resolved: readonly string[] = missed,
+): string {
   for (const m of missed) {
     const l = LAPSE[m]?.[id];
-    if (l) return l;
+    if (l) return resolved.includes(m) ? l.filter(Boolean).join(' ') : l[0];
   }
   return '';
 }
@@ -382,7 +388,7 @@ export function suggestionWords(
   verb: string,
   activity: Activity | null = p.activity,
 ): { text: string; short: string } | null {
-  if (isHF4(p)) return { text: r.says, short: r.says };
+  if (isHF4(p)) return spokenAnswer(p, r, verb);
   if (r.verdict === 'refused' && r.reason === 'rule:my rule about the plates' && p.id === 'selim')
     return {
       text: 'I have worked on Nevin’s grill for twenty years. I don’t wash the dishes in the rush.',

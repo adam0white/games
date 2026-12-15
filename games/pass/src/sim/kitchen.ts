@@ -32,6 +32,7 @@ import {
 } from './campaign.ts';
 import { AUTHORITY, CAST, type KitchenChapter, requireChapterAuthority } from './cast-chapter.ts';
 import { episodeText, PRIVATE_CLUES } from './cast-scenes.ts';
+import { weekNote } from './cook-words.ts';
 import {
   acceptKitchenShift,
   CHEF,
@@ -63,6 +64,7 @@ import {
   communityIds,
   communityRun,
   type DecisionRecord,
+  dayRecords,
   decide,
   diffChronicle,
   enablePromptings,
@@ -74,7 +76,6 @@ import {
   isHF4,
   learnPromptingResponse,
   livedHoursSlices,
-  narration,
   type Outcome,
   type Person,
   perceive,
@@ -1534,7 +1535,7 @@ function shortOf(r: SuggestionResolution, s: GameState, p: Person, verb: Verb): 
     case 'modified':
       return r.counterOffer?.label ? `I’d rather ${r.counterOffer.label}` : 'something else';
     case 'refused':
-      return r.kind === 'cannot' ? "I can't" : 'no';
+      return r.kind === 'cannot' ? 'I cannot' : 'no';
     default:
       return '';
   }
@@ -2824,7 +2825,8 @@ function notePrompt(s: GameState, id: CookId, p: Person) {
   const r = p.promptings?.recent.at(-1);
   if (!r || r.at !== s.minute || s.lastPromptAt[id] === r.at) return;
   s.lastPromptAt[id] = r.at;
-  if ([NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version)) {
+  // A current cook's thought is theirs. The room sees only what they do, once a night.
+  if (!isHF4(p) && [NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version)) {
     const line = promptCaption(p);
     if (line) say(s, 'narrator', line.replaceAll('The person', nameOf(s, id)), 'prompt');
     return;
@@ -3260,6 +3262,10 @@ function evening(s: GameState, c: CookState): string {
 /** Tonight's named lapse, if the evening review found one the cook would talk about. */
 function lapseOf(s: GameState, id: CookId): string {
   const p = personOf(s, id);
+  if (isHF4(p)) {
+    const last = p.review?.last;
+    return last ? lapseLine(memberOf(s, id).template ?? id, last.missed, last.resolved) : '';
+  }
   if ([NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version))
     return eveningNarration(s, p) ?? ``;
   const said = reviewLine(p);
@@ -3493,11 +3499,10 @@ function weekStamps(s: GameState, week: number): string[] {
 /** HF chronicle: what each cook now does unprompted, or has started doing, compared with before. */
 function changesThisWeek(s: GameState, week: number): { id: CookId; line: string }[] {
   if (isHF4(s.chef))
-    return livePeople(s).flatMap((p) =>
-      narration(p, 'day-closed')
-        .slice(-7)
-        .map((line) => ({ id: p.id, line })),
-    );
+    return livePeople(s).flatMap((p) => {
+      const line = weekNote(nameOf(s, p.id), dayRecords(p).slice(-7));
+      return line ? [{ id: p.id, line }] : [];
+    });
   const out: { id: CookId; line: string }[] = [];
   const from = (week - 1) * 7;
   for (const m of activeCrew(s)) {
@@ -4222,8 +4227,8 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
     const reply = takeStation(s, c, row.station, until, true);
     row.accepted = reply.accepted;
     row.answer = row.accepted
-      ? `${reply.says} I will work at ${VERB_WORD[row.station] ?? row.station} until ${publicClock(s, until)}. Then I will take a twenty-minute meal break. After that, I will work at ${VERB_WORD[row.station]} until closing time.`
-      : `${reply.says} I have not agreed to that station. Try another station, or open with nobody there.`;
+      ? `I will work at ${VERB_WORD[row.station] ?? row.station} until ${publicClock(s, until)}. Then I will take a twenty-minute meal break. After that, I will work at ${VERB_WORD[row.station]} until closing time.`
+      : `${reply.says} I have not agreed to ${VERB_WORD[row.station]} tonight.`;
     // Keep the actual HF answer rather than replacing a no with a generic yes.
     say(s, id, row.answer, 'answer');
 
@@ -4273,7 +4278,7 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
           : undefined) ?? answer.says)
       : 'No.';
     const line = row.coverAccepted
-      ? `${says} I will take over ${VERB_WORD[row.station]} from ${nameOf(s, row.cook)} at ${publicClock(s, row.breakAt)}, for twenty minutes.`
+      ? `I will take over ${VERB_WORD[row.station]} from ${nameOf(s, row.cook)} at ${publicClock(s, row.breakAt)}, for twenty minutes.`
       : `${says} I haven’t agreed to take over that station.`;
     row.answer += ` ${nameOf(s, row.cover)}: “${line}”`;
     say(s, row.cover, line, 'answer');

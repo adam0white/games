@@ -664,7 +664,7 @@ export function observeNarrationLine(p: Person) {
   return v.events.flatMap((e) => e.narration.map((n) => n.text));
 }
 
-export function narration(p: Person, kind: 'review' | 'prompting' | 'day-closed') {
+export function narration(p: Person, kind: 'review' | 'prompting' | 'day-closed' | 'suggestion-resolved') {
   const c = needCommunity(p),
     v = c.run.inspect({
       perspective: { kind: 'person', observer: p.id },
@@ -672,6 +672,17 @@ export function narration(p: Person, kind: 'review' | 'prompting' | 'day-closed'
       select: ['events'],
     });
   return v.events.filter((e) => e.data.kind === kind).flatMap((e) => e.narration.map((n) => n.text));
+}
+
+/** The closed days a person remembers, as records. The game writes its own sentences from them. */
+export function dayRecords(p: Person) {
+  return needCommunity(p)
+    .run.inspect({
+      perspective: { kind: 'person', observer: p.id },
+      people: [p.id],
+      select: ['events'],
+    })
+    .events.flatMap((e) => (e.data.kind === 'day-closed' ? [e.data.record] : []));
 }
 
 export function visibleFatigue(observer: Person, target: Person) {
