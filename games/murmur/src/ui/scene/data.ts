@@ -106,7 +106,7 @@ export const PLACE_PROPS: Record<Place, Readonly<Record<string, PropValue>>> = {
     bike: false,
   },
   'hl-clinic': { cuff: true, doorway: true },
-  'hl-grave': { ready: false, families: true, cloth: false, boy: false, atStone: false },
+  'hl-grave': { ready: false, families: true, cloth: false, boy: false, atStone: false, wipe: true },
 };
 
 export const isPlace = (value: string): value is Place => (PLACES as readonly string[]).includes(value);

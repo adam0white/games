@@ -196,7 +196,16 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
         ? { who: 'hacer', x: 690, flip: -1, pose: { lean: 8, head: 12, sF: 30, eF: 50, sB: 24, eB: 50 } }
         : { who: 'hacer', x: 1076, flip: -1, pose: { lean: 4, sF: 22, eF: 78, sB: 16, eB: 66 } },
     );
-  if (s.people.includes('selin'))
+  if (s.people.includes('selin') && seated && places >= 2)
+    figures.push({
+      who: 'selin',
+      x: 1010,
+      flip: -1,
+      stance: 'sit',
+      seat: 36,
+      pose: { lean: 3, hB: 82, ...front(reach({ x: 1010, flip: -1, seat: 36, lean: 3 }, 966, 188)) },
+    });
+  else if (s.people.includes('selin'))
     figures.push({
       who: 'selin',
       x: 1072,

@@ -1,0 +1,80 @@
+/** The two people on the title page. Dilan's buttons come from app.ts unchanged; Halil's side lives here. */
+import './title.css';
+import { dayName, PARTS_OF_MONTH } from '../campaign/halil/cards.ts';
+import { openingPicture } from '../campaign/halil/pictures.ts';
+import { clear, HALIL_SAVE, load } from '../campaign/halil/save.ts';
+import { begin, partOf } from '../campaign/halil/view.ts';
+import { resolveSpec } from './scene/data.ts';
+import { renderView } from './scene/render.ts';
+import type { Look, SceneSpec } from './scene/types.ts';
+
+/** One still picture: no movement, no sound, nothing listening. */
+function still(spec: SceneSpec, look: Look, id: string): string {
+  if (look === 'off') return '';
+  const W = 760;
+  const H = 230;
+  const r = renderView(resolveSpec(spec), look, id);
+  const x = Math.max(0, Math.min(1600 - W, r.focus - W / 2));
+  const html = r.html
+    .replace('scn-view', 'scn-view is-in')
+    .replaceAll('viewBox="0 0 1600 300"', `viewBox="0 ${292 - H} ${W} ${H}"`)
+    .replaceAll('class="cam"', `class="cam" transform="translate(${-x},0)"`)
+    .replaceAll(/class="fg fg-[lr]"/g, 'class="fg" display="none"');
+  return `<div class="person-picture" aria-hidden="true"><div class="scn scn--still">${html}</div></div>`;
+}
+
+const HOME: SceneSpec = { place: 'home', minuteOfDay: 1140, day: 1, mood: { tired: 0.8 } };
+
+export function peopleHtml(dilanActions: string, look: Look, storage: Storage | null): string {
+  const saved = storage ? load(storage) : { kind: 'none' as const };
+  const ended = saved.kind === 'ok' && saved.story.step.kind === 'last';
+  const part = saved.kind === 'ok' ? partOf(saved.story.step) : 1;
+  const where = part > PARTS_OF_MONTH.length - 1 ? 'the holiday' : dayName(part);
+  const going = saved.kind === 'ok' && saved.inputs.length > 0;
+  const halil =
+    saved.kind === 'foreign'
+      ? `<p class="small">His saved month was made by another version and cannot be played here.</p>
+         <button class="row" id="halil-download">Download his saved month</button>
+         <button id="halil-again">Start Halil’s month again</button>`
+      : going
+        ? `<button class="primary" id="halil-go">${ended ? 'Look back at Halil’s month' : `Resume Halil · ${where}`}</button>
+           <button class="row" id="halil-again">Start Halil’s month again</button>`
+        : '<button class="primary" id="halil-go">Start Halil’s month</button>';
+  const picture = { ...openingPicture(begin(), 1), minuteOfDay: 1130 };
+  picture.props = { ...picture.props, spot: 0, dark: false, glass2: true, newspaper: true };
+  return `<div class="people">
+    <section class="person" aria-labelledby="person-dilan">${still(HOME, look, 'ta')}
+      <h2 id="person-dilan">Dilan</h2><p>A week. She is tired and everyone needs an answer.</p>
+      <div class="page-actions actions">${dilanActions}</div></section>
+    <section class="person" aria-labelledby="person-halil">${still(picture, look, 'tb')}
+      <h2 id="person-halil">Halil</h2><p>A month. He is 61 and repairs things. This Ramadan he is cooking for one.</p>
+      <div class="actions">${halil}
+        <div id="halil-confirm" hidden><p>Start his month again? This replaces your saved month with Halil. Dilan’s notebook stays as it is.</p>
+        <div class="confirm-actions"><button id="halil-confirm-go">Start again</button><button id="halil-cancel">Cancel</button></div></div>
+      </div></section></div>`;
+}
+
+export function bindPeople(root: HTMLElement, open: () => void, storage: Storage | null) {
+  const $ = (id: string) => root.querySelector<HTMLElement>(`#${id}`);
+  $('halil-go')?.addEventListener('click', open);
+  $('halil-download')?.addEventListener('click', () => {
+    const raw = storage?.getItem(HALIL_SAVE);
+    if (!raw) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+    a.download = 'two-voices-halil.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  const ask = (asking: boolean) => {
+    $('halil-confirm')?.toggleAttribute('hidden', !asking);
+    $('halil-again')?.toggleAttribute('hidden', asking);
+    $(asking ? 'halil-confirm-go' : 'halil-again')?.focus();
+  };
+  $('halil-again')?.addEventListener('click', () => ask(true));
+  $('halil-cancel')?.addEventListener('click', () => ask(false));
+  $('halil-confirm-go')?.addEventListener('click', () => {
+    if (storage) clear(storage);
+    open();
+  });
+}

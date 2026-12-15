@@ -104,7 +104,9 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.goto(`${origin}`);
       await page.locator('.title .page-body > p').first().waitFor();
       const purpose = await page.locator('.title .page-body > p').allTextContents();
-      expect(purpose).toEqual(['You’re a voice in Dilan’s head. You suggest what to do, and she decides.']);
+      expect(purpose).toEqual([
+        'You’re one of two voices in somebody’s head. You suggest what to do, and they decide.',
+      ]);
       expect(await page.locator('.title').textContent()).not.toContain('Istanbul');
       await page.locator('#other-ways').click();
       expect(await page.getByRole('dialog', { name: 'Other ways to begin' }).textContent()).toContain(

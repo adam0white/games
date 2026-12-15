@@ -414,8 +414,9 @@ export function drawGrave(k: Kit, s: Resolved): PlaceOut {
     who: 'halil',
     x,
     y: 256,
+    flip: p.atStone || p.ready ? 1 : -1,
     mood: s.mood,
-    hold: p.atStone ? 'cloth' : p.ready ? 'jacket' : undefined,
+    hold: p.atStone ? (p.wipe ? 'cloth' : undefined) : p.ready ? 'jacket' : undefined,
     pose: p.atStone
       ? { lean: 12, head: 16, ...front(reach(at, 838, 168)) }
       : p.ready

@@ -14,19 +14,22 @@ export function opening(s: Story, part: number): string[] {
       return ['The alarm goes at five. Other years somebody woke him.'];
     case 2:
       return did(s, 'hl-1-plain')
-        ? ['Three days. He has learned to say “one” to the baker. It takes him the whole queue.']
-        : ['Three days. The second pide is still on the counter. It has gone hard enough to knock on.'];
+        ? ['Three days of it. He has learned to say “one” to the baker. It takes him the whole queue.']
+        : ['Three days of it. The second pide is still on the counter. It has gone hard enough to knock on.'];
     case 3:
       return ['Ten days. The bread got later by a minute each evening.'];
     case 4:
       return [
-        'Ten days. He has been back to the doctor twice.',
-        'The tablet is by his tea glass this morning. He put it there himself.',
+        'Ten days. He has been back to the doctor twice. It is a morning tablet now.',
+        'It is by his tea glass. He put it there himself.',
       ];
     case 5:
       return ['Three days. Tomorrow is the holiday. The street has been washing its steps since yesterday.'];
     default:
-      return [];
+      return [
+        'Nobody drums. He wakes at three anyway.',
+        'There is a clean shirt over the chair. He ironed it himself, and you can tell.',
+      ];
   }
 }
 
@@ -34,27 +37,30 @@ export function opening(s: Story, part: number): string[] {
 export function evening(s: Story, part: number): string {
   switch (part) {
     case 1:
-      if (freely(s, 'hl-1-call'))
-        return 'I told her about the bread. I don’t know why that was the hard part.';
+      if (did(s, 'hl-1-call')) return 'I told her about the bread. I didn’t do it well.';
       if (did(s, 'hl-1-table-b')) return 'I sat down for it. That’s a day.';
       return 'It’s a day. It went.';
     case 2:
       if (freely(s, 'hl-2-walk'))
         return 'I went as far as the tree. It’s further than it looks from the window.';
-      if (freely(s, 'hl-2-door')) return 'Her radio works. It turns out mine has all along.';
+      if (did(s, 'hl-2-walk')) return 'I went as far as the tree. I didn’t stop.';
+      if (freely(s, 'hl-2-door')) return 'It was a loose wire. I took an hour over it.';
       return 'A Friday. They’re all the same length. That’s the trouble with them.';
     case 3:
       if (freely(s, 'hl-3-call')) return 'She knows. She’s coming anyway. I expect those are the same thing.';
+      if (did(s, 'hl-3-call')) return 'She knows. I could have said it better.';
       if (did(s, 'hl-3-walk')) return 'They’ve painted the corridor. Nobody told me.';
       return 'I was seen today, on a step, by the whole street. It wasn’t the worst part.';
     case 4:
+      if (freely(s, 'hl-4-walk')) return 'We stood in the way, the two of us. Nobody minded.';
       return did(s, 'hl-4-walk')
-        ? 'I stood under the tree and they all came out round me, like water round a post.'
+        ? 'Nine people. I counted them so as not to look at the tree.'
         : 'She never said rest. Thirty-five years, and I’ve been quoting a woman I made up.';
     case 5:
       if (freely(s, 'hl-5-call')) return 'Neither of us knows how to do tomorrow. That’s two of us, then.';
-      if (did(s, 'hl-5-walk')) return 'The stone is clean. Somebody lent me a cloth.';
-      return 'One more sleep. That’s what we used to tell the girl.';
+      if (freely(s, 'hl-5-walk')) return 'The stone is clean. Somebody lent me a cloth.';
+      if (did(s, 'hl-5-walk')) return 'The stone is clean. I was quick about it.';
+      return 'I went when it was empty. It’s very empty, when it’s empty.';
     default:
       return '';
   }

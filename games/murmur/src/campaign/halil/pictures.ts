@@ -3,6 +3,7 @@
  * same predicate as the rule, so the picture cannot promise something he will not do. */
 import type { ActKind, Props, SceneSpec } from '../../ui/scene/types.ts';
 import { type Card, EID_SCENES, PARTS_OF_MONTH } from './cards.ts';
+import { laid, received } from './eid.ts';
 import { type EidHow, readyAlone, type Thread } from './rules.ts';
 import { done, type Story } from './view.ts';
 
@@ -61,7 +62,7 @@ export function cardPicture(s: Story, c: Card): SceneSpec {
     case 'hl-3-plain':
       return spec('hl-street', m, p, { spot: 1, ready, kettle: true }, ['osman'], tired);
     case 'hl-5-plain':
-      return spec('hl-street', m, p, { spot: 1, ready, envelope: ready }, ['osman'], tired);
+      return spec('hl-street', m, p, { spot: 1, ready }, ['osman'], tired);
     case 'hl-1-door':
       return spec('hl-landing', m, p, { open: 1, ready, carry: 1 }, ['hacer'], tired);
     case 'hl-2-door':
@@ -115,8 +116,11 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
         ...(c.id === 'hl-4-table-b' ? { notebook: true, gullac: true } : {}),
       };
       if (yes) return still(room({ spot: 2, places: 1, hold: c.id === 'hl-4-table-a' ? 5 : 0, ...extra }));
-      if (c.id === 'hl-4-table-b')
-        return still(room({ spot: 4, hold: 4, dark: true, ...extra, notebook: false }));
+      if (c.id === 'hl-4-table-b') {
+        // An hour later, when he opens the notebook again.
+        const later = room({ spot: 4, hold: 4, ...extra, notebook: false });
+        return still({ ...later, minuteOfDay: 20 * 60 + 25 });
+      }
       return still(room({ spot: 0, hold: 1, dark: c.id === 'hl-1-table-b', ...extra }));
     }
     case 'call':
@@ -168,9 +172,7 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
           yes ? room({ spot: 2, water: true }, ['hacer']) : room({ spot: 4, dish: true }, ['hacer']),
         );
       if (c.id === 'hl-4-door')
-        return still(
-          yes ? room({ spot: 2, gullac: true }, ['hacer']) : room({ spot: 0, gullac: true, dish: true }),
-        );
+        return still(yes ? room({ spot: 0 }, ['hacer']) : room({ spot: 0, gullac: true, dish: true }));
       return still(
         spec(
           'hl-street',
@@ -205,8 +207,8 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
             );
       return still(
         yes
-          ? spec('hl-grave', m, p, { atStone: true, cloth: !forced, boy: true }, [], mood)
-          : spec('hl-grave', 19 * 60 - 10, p, { atStone: true, families: false }, [], mood),
+          ? spec('hl-grave', m, p, { atStone: true, wipe: !forced, cloth: true, boy: true }, [], mood)
+          : spec('hl-grave', 19 * 60 + 20, p, { atStone: true, wipe: false, families: false }, [], mood),
       );
   }
 }
@@ -242,8 +244,6 @@ export function eveningPicture(s: Story, p: number): SceneSpec {
 }
 
 // ---------- the holiday ----------
-
-const blueCloth = (s: Story) => did(s, 'hl-4-call');
 
 /** Before he has begun: the moment your phrase is asking about. */
 export function eidAskPicture(s: Story, t: Thread): SceneSpec {
@@ -282,28 +282,35 @@ export function eidPicture(s: Story, t: Thread, how: EidHow | null): SceneSpec {
     case 'plain':
       return at(
         'hl-street',
-        { spot: 2, ready: yes, visitors: true, doorOpen: true, iron: did(s, 'hl-5-door') },
+        {
+          spot: 2,
+          ready: yes,
+          visitors: true,
+          doorOpen: received(s) || did(s, 'hl-5-door'),
+          iron: did(s, 'hl-5-door'),
+        },
         ['riza'],
       );
     case 'call':
-      return at('hl-landing', { open: 2, mat: s.eid.door && s.eid.door !== 'not' ? 3 : 0 }, ['selin']);
+      return at('hl-landing', { open: 2, mat: received(s) ? 3 : 0 }, ['selin']);
   }
 }
-/** The laid table that closes the month. Selin came in every ending, so there is always a place for her. */
+/** The picture that closes the month. Selin came in every ending. The table is laid only if he laid it. */
 export function lastPicture(s: Story): SceneSpec {
-  const own = s.eid.table !== 'not';
+  const set = laid(s);
+  const guests = received(s);
   return spec(
     'hl-kitchen',
-    1010,
+    17 * 60,
     6,
     kitchen(s, 6, {
-      spot: 2,
-      cloth: blueCloth(s),
-      places: s.eid.door === 'not' ? 2 : 3,
-      glass2: own,
-      gullac: true,
+      spot: set ? 2 : 4,
+      ready: true,
+      cloth: set && did(s, 'hl-4-call'),
+      places: set ? (guests ? 3 : 2) : 0,
+      gullac: set,
       chairOut: true,
     }),
-    s.eid.door === 'not' ? ['selin'] : ['selin', 'hacer'],
+    guests ? ['selin', 'hacer'] : ['selin'],
   );
 }

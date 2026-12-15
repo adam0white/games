@@ -1,5 +1,5 @@
-/** Days 1 to 3 of Halil's month, in words. Numbers in comments such as (claim 8) point at the checked facts
- * in docs/halil.md. People's lines never explain the fast or the loss to each other: they already know. */
+/** Days 1 to 3 of Halil's month, in words. Numbers in comments such as (claim 8) are the numbers
+ * of the facts checked for this story. People's lines never explain the fast or the loss to each other: they already know. */
 import type { CardText } from './lines.ts';
 import { done, type Story } from './view.ts';
 
@@ -9,6 +9,7 @@ const freely = (s: Story, id: string) => {
   const o = s.did[id]?.outcome;
   return o === 'said' || o === 'alone';
 };
+const forced = (s: Story, id: string) => s.did[id]?.outcome === 'insisted';
 /** On day 3 he was seen by a doctor at the clinic; otherwise a nurse came to the workshop step. */
 export const wentToClinic = (s: Story) => did(s, 'hl-3-walk');
 
@@ -103,7 +104,7 @@ export const EARLY: Record<string, CardText> = {
       'She is gone in two minutes. The smell of her stuffed peppers stays longer.',
     ],
     insisted: () => [
-      'He opens it the rest of the way, as if for a bailiff.',
+      'He opens it the rest of the way and stands aside with his arms folded.',
       'Hacer comes in, puts the plate on the counter and reads his face.',
       'HACER: I’m not staying. Don’t look at me like a gas bill.',
       'She has seen the kitchen, though. He watches her see it.',
@@ -252,7 +253,7 @@ export const EARLY: Record<string, CardText> = {
       'He leaves the jar where it is. He moves the curtain so that he can see it.',
     ],
     insisted: () => [
-      'He sits with his back to the window. The drum passes behind him like a man he owes money.',
+      'He sits with his back to the window until the drum has gone by.',
       'Something on the sill rattles with it. He does not turn round to see what.',
     ],
     alone: () => [
@@ -332,7 +333,9 @@ export const EARLY: Record<string, CardText> = {
       'Ten past four. Hacer is on the mat, holding a radio away from her like a cat that has done something.',
       freely(s, 'hl-1-door')
         ? 'HACER: It hums. You had the tap in bits, so I know you’ve the time.'
-        : 'HACER: It hums. And don’t pass it back to me through a crack. It won’t fit.',
+        : forced(s, 'hl-1-door')
+          ? 'HACER: It hums. I can stand where I stood last time, if that’s easier.'
+          : 'HACER: It hums. And don’t pass it back to me through a crack. It won’t fit.',
       'He takes it. It hums.',
     ],
     pencil: () => 'Nuran would say: she can collect it.',
@@ -348,7 +351,7 @@ export const EARLY: Record<string, CardText> = {
       'The radio comes on in the middle of a song. Neither of them turns it off.',
     ],
     insisted: () => [
-      'He holds the door open with his whole arm, like a man letting in the meter reader.',
+      'He holds the door open with his whole arm and looks at the stairs.',
       'She comes in and stands. He mends it standing too. A loose wire; two minutes.',
       'HACER: You could have said you were busy.',
       'HALIL: I’m not busy.',
@@ -384,7 +387,7 @@ export const EARLY: Record<string, CardText> = {
     pencil: () => 'Nuran would not want you standing out there on your own.',
     yours: ['Go as far as the tree, and walk back slowly.'],
     ready: 'His jacket is over one arm.',
-    waiting: 'His hand is on the curtain.',
+    waiting: 'He is holding the curtain.',
     said: () => [
       'He goes down in his slippers and has to come back up for his shoes.',
       'He goes as far as the tree. He stands where he used to stand, a little to the left, out of the lamp.',
@@ -425,7 +428,11 @@ export const EARLY: Record<string, CardText> = {
       'Twenty to ten. Selin, with paper rustling.',
       ...(freely(s, 'hl-1-call')
         ? ['SELIN: Are you buying one loaf now?', 'HALIL: One. It takes me the whole queue to say it.']
-        : ['SELIN: You said you were fine on Tuesday. I wrote it down.', 'HALIL: Then it’s written.']),
+        : forced(s, 'hl-1-call')
+          ? ['SELIN: How many loaves today?', 'HALIL: One. Write that down too.']
+          : s.did['hl-1-call']?.outcome === 'refused'
+            ? ['SELIN: Soup again?', 'HALIL: Soup again.']
+            : ['SELIN: You said you were fine on Tuesday. I wrote it down.', 'HALIL: Then it’s written.']),
       'SELIN: I’ve made a list. Tablets?',
       'HALIL: Yes.',
       'SELIN: Gas?',
@@ -589,9 +596,10 @@ export const EARLY: Record<string, CardText> = {
       ...glassSeen('He gets up, opens the door and leaves it open. The glass stays where it is.'),
     ],
     insisted: () => [
-      'He opens the door wide and stands beside the glass like a man beside a dented car.',
+      'He opens the door wide and stands in front of the glass.',
+      'HALIL: It’s water. I was told.',
       'HACER: Who said anything?',
-      'HALIL: Nobody. It’s water. I was told.',
+      'She leans to see round him.',
       'HACER: Then drink it and stop guarding it.',
       'She leaves a bowl of soup on the counter and goes. He had not asked what she came for.',
     ],
@@ -621,7 +629,9 @@ export const EARLY: Record<string, CardText> = {
       'Half past five. The fifteenth.',
       freely(s, 'hl-2-plain')
         ? 'Osman comes down the street slowly, looking in other people’s windows first, to give him time.'
-        : 'Osman comes straight to the shutter. He has had eleven days to practise not mentioning it.',
+        : forced(s, 'hl-2-plain')
+          ? 'Osman stops well short of the shutter, where nobody else can hear.'
+          : 'Osman comes straight to the shutter. He has had eleven days to practise not mentioning it.',
       'OSMAN: Usta. Is my kettle mended?',
       'There is a kettle on the bench with Osman’s name on a ticket. It has been mended since January.',
     ],
@@ -638,7 +648,7 @@ export const EARLY: Record<string, CardText> = {
       'HALIL: I haven’t got it. One month, on the last day of Ramadan. Don’t ask me for more than that today.',
       'OSMAN: I asked for nothing. I asked about a kettle.',
       'HALIL: Take the kettle.',
-      'Osman takes the kettle. He stands a moment with it, like a man handed someone else’s baby, and goes.',
+      'Osman takes the kettle. He stands a moment with it in both arms, and goes.',
     ],
     undone: () => [
       'HALIL: The kettle. Yes. Sit, sit.',
@@ -707,7 +717,9 @@ function clinic(s: Story): string[] {
           'HALIL: Tea.',
           'DOCTOR: Tea is not water.',
         ]
-      : ['HALIL: I stood up for it.', 'DOCTOR: That is not a food.']),
+      : forced(s, 'hl-3-table')
+        ? ['HALIL: An egg. Three bites.', 'DOCTOR: And to drink?', 'HALIL: Tea.', 'DOCTOR: Tea is not water.']
+        : ['HALIL: I stood up for it.', 'DOCTOR: That is not a food.']),
     'DOCTOR: Not today, the fast. Drink this while I watch you. The tablet starts tonight, with water, at the same hour every day. And come back tomorrow.',
     'RIZA, in the doorway: You told me the same, the year of my kidney. “A sick man makes up the day. A stubborn man makes work for his friends.”',
     'HALIL: I said that?',
@@ -734,7 +746,7 @@ function glassSeen(first: string): string[] {
     'HALIL: Pressure.',
     'HACER: With me it’s knees. Eleven years since I fasted a whole month. I feed four students instead, and complain about the price.',
     'HACER: Drink it. It doesn’t work from the table.',
-    'He drinks it. She watches him drink it the way a nurse would, and is worse at hiding it.',
+    'He drinks it. She talks about her left knee until the glass is empty.',
   ];
 }
 
