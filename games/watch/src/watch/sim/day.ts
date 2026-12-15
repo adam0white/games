@@ -7,12 +7,14 @@
  * `ROPE_DAWN_MEND` off whatever happens. Wounds are dressed in the village (tended once). Newcomers arrive at dusk.
  * Not covered: the fair, trade, seasons and years (G3-3).
  */
+
 import type { SimEvent } from './actor.ts';
 import { observeAct, skillLevel, tend } from './actor-effects.ts';
 import { DAY, DUSK_START, NIGHTFALL, ROPE_DAWN_MEND, ROPE_MEND_PER_HOUR, type WatcherId } from './config.ts';
 import { readDeaths } from './life.ts';
 import { presentIds, stepPeople } from './night.ts';
 import { arrive, isWatcher, nameOf, personOf, villager } from './people.ts';
+import { keepWorks } from './remember.ts';
 import { attempt, lived } from './rough-day.ts';
 import type { DaySummary, WatchState } from './state.ts';
 
@@ -68,6 +70,7 @@ export function* dayHours(s: WatchState): Generator<SimEvent[], void> {
           mended[id] = (mended[id] ?? 0) + (e.duration ?? 0) / 60;
         }
       }
+      keepWorks(s, events);
       readDeaths(s, events);
       if (t >= dusk) break;
       yield events;

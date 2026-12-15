@@ -27,9 +27,8 @@ import {
   actorReport as selfReport,
 } from './actor.ts';
 import { decide } from './actor-life.ts';
-import { SECTION_IDS, type SectionId } from './config.ts';
+import { SECTION_IDS, type SectionId, theSection } from './config.ts';
 import { ageOf, childrenOf } from './life.ts';
-import { theSection } from './night.ts';
 import { familyWords, isHere, isWatcher, KEEPER_ID, personOf } from './people.ts';
 import { keeperImpressions } from './reads.ts';
 import type { NightNote, WatchState } from './state.ts';

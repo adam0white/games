@@ -10,6 +10,7 @@
  * Both are recorded in the state, and the chronicle says which days nobody kept account of. The cause goes to the lab
  * record.
  */
+
 import type { Json, Offer } from '@adam0white/human-framework';
 import {
   actorAt,
@@ -25,6 +26,7 @@ import { flushActors, physicalLedger, schedulePrayerDay } from './actor-world.ts
 import { DAY } from './config.ts';
 import { minuteMs } from './hf4.ts';
 import { chronicle, dayHook, dayOfYear, readDeaths } from './life.ts';
+import { keepWorks } from './remember.ts';
 import { installActorViews, type RoughDay, type WatchState } from './state.ts';
 
 /** A day nobody watches: people rise at six, eat at two in the afternoon and lie down at nine. */
@@ -126,6 +128,7 @@ function* plainHours(s: WatchState, until: number): Generator<SimEvent[], void> 
     offerEach(s, alive(s), () => []);
   }
   yield* live(until);
+  keepWorks(s, events);
   readDeaths(s, events);
   if (until === start + DAY) dayHook(s)(undefined, day, until);
   yield events;

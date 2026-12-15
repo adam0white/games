@@ -296,7 +296,11 @@ export function useWatch(): Watch {
           ? Math.min(1, DECISION_RATE / Math.max(DECISION_RATE, frame.rate))
           : 1;
       readingFactor = target < readingFactor ? target : Math.min(target, readingFactor + dtMs / RAMP_MS);
-      w.postMessage({ type: 'tick', dtMs: dtMs * readingFactor } satisfies MainToWorker);
+      w.postMessage({
+        type: 'tick',
+        dtMs: dtMs * readingFactor,
+        sentAt: Date.now(),
+      } satisfies MainToWorker);
     });
     // Write the running page when the tab is hidden or closed, so a reload loses next to nothing.
     const keep = () => {

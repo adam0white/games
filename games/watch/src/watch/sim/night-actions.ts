@@ -5,6 +5,7 @@
  * helper leaving a different post; it adds no travel delay and never charges a refused ask.
  * This does not add healing, remote orders, moments or guaranteed obedience.
  */
+
 import {
   exertActor,
   actorSigns as outwardSigns,
@@ -12,9 +13,9 @@ import {
   type SimEvent,
   actorReport as selfReport,
 } from './actor.ts';
-import { type PostId, postSection, type SectionId, type WatcherId } from './config.ts';
+import { type PostId, postSection, type SectionId, theSection, type WatcherId } from './config.ts';
 import { ask, readWords, requestReason } from './moments.ts';
-import { alert, inVoice, presentIds, theSection } from './night.ts';
+import { alert, inVoice, presentIds } from './night.ts';
 import { acceptNightRecord, answerNightRecord, beginNightRecord } from './night-records.ts';
 import { isPost, KEEPER_ID, nameOf, personOf, villager, WatchWorld } from './people.ts';
 import { keeperFatigue } from './reads.ts';

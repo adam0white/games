@@ -29,11 +29,12 @@ import {
   type SectionId,
   THREATS,
   type ThreatKind,
+  theSection,
   type WatcherId,
   WINTER_RULES,
 } from './config.ts';
 import { activeRest, duskRestAccount, duskRestUnavailable } from './dusk-rest.ts';
-import { ageOf, dayOfYear, householdCount, living, seasonOfDay, yearOrigin } from './life.ts';
+import { ageOf, dayOfYear, householdCount, living, seasonOfDay, toldYear, yearOrigin } from './life.ts';
 import { localWarningAccount, localWarningUnavailable } from './local-warning.ts';
 import { type Moment, readPosting, readWords } from './moments.ts';
 import {
@@ -45,7 +46,6 @@ import {
   nightEnd,
   presentIds,
   TOKEN_LINGER,
-  theSection,
 } from './night.ts';
 import {
   type NightAct,
@@ -68,6 +68,7 @@ import {
 } from './people.ts';
 import { type Impression, keeperFatigue, keeperImpressions } from './reads.ts';
 import { type RefugeChecklist, refugeChecklist } from './refuge-visit.ts';
+import { type Farewell, reckoning } from './remember.ts';
 import { EAT_PER_HEAD, SOW_SEED, SPRING_DAY } from './season.ts';
 import type {
   Alert,
@@ -216,6 +217,10 @@ export interface Frame {
   winter: { night: number; nights: number; why: string; question: WinterPlan['question'] } | null;
   /** The chronicle's latest lines, oldest first. */
   chronicle: ChronicleLine[];
+  /** The farewells to everyone who has died, oldest first. */
+  farewells: Farewell[];
+  /** The minute the last night began. */
+  nightStart: number;
   volume: FrameVolume;
   /** Closed volumes, oldest first. */
   shelf: FrameVolume[];
@@ -234,7 +239,16 @@ export interface Frame {
     picksLeft: number;
   } | null;
   /** The thaw page: this year's lines and the winter in words. */
-  thaw: { lines: string[]; winter: string; hungry: boolean } | null;
+  thaw: {
+    lines: string[];
+    winter: string;
+    hungry: boolean;
+    /** One true line from each person who is left, and who is not here any more. */
+    lived: { who: string; text: string }[];
+    died: Farewell[];
+    left: string[];
+    came: string[];
+  } | null;
   /** At dawn: talks left, what was said and who can still be asked. */
   talks: {
     left: number;
@@ -881,7 +895,7 @@ function dateWords(s: WatchState): string {
   const start = season === 'spring' ? 90 : season === 'summer' ? 180 : 270;
   const into = (d - start) / (season === 'autumn' ? 95 : 90);
   const part = into < 1 / 3 ? 'Early' : into < 2 / 3 ? 'High' : 'Late';
-  return `${part} ${season} of the ${ordinal(s.year)} year`;
+  return `${part} ${season} of the ${ordinal(toldYear(s.year, season))} year`;
 }
 
 function frameVolume(s: WatchState, v: WatchState['volume']): FrameVolume {
@@ -1044,6 +1058,8 @@ function yearFrame(s: WatchState) {
     grainWarning: inWinter && s.phase !== 'thaw' ? grainWarningOf(s) : null,
     winter: inWinter ? { night: s.winterNight, nights: s.winter.nights, why: s.winter.why, question } : null,
     chronicle: lines.slice(-YEAR_LINES),
+    farewells: s.farewells,
+    nightStart: s.nightStart,
     volume: frameVolume(s, s.volume),
     shelf: s.volumes.map((v) => frameVolume(s, v)),
     leaves: s.leaves,
@@ -1072,6 +1088,7 @@ function yearFrame(s: WatchState) {
             ],
             winter: winterWords(s),
             hungry: s.yearGrain.hungry,
+            ...reckoning(s),
           }
         : null,
     talks:

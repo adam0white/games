@@ -1,6 +1,6 @@
 /** The waits, and the ways back: a day lived ahead while the dawn is read, saved pages, and nights that fail. */
 import 'fake-indexeddb/auto';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { labRecord } from './lab-record.ts';
 import type { MainToWorker, WorkerReply } from './protocol.ts';
 import { WATCH_OLD_SAVE } from './sim/hf4.ts';
@@ -69,7 +69,7 @@ beforeAll(async () => {
   control.input({ k: 'toDusk' });
   dusk = control.export().end;
 }, 300_000);
-afterAll(() => vi.unstubAllGlobals());
+// The stubbed globals stay: they are this file's own, and a worker may still answer after the last test.
 
 it('shows the day as it is lived, keeps the dawn page until it is over, and ends where the day taken at once does', async () => {
   replies.length = 0;
@@ -249,4 +249,48 @@ it('begins a night again from its dusk when the worker was lost in it, and passe
     });
     expect(of('returned')).toHaveLength(1);
   }
+}, 300_000);
+
+it('passes over the ticks sent while a season day was lived, and keeps the village after it', async () => {
+  const info = (await listPages()).find((p) => p.id === pageId);
+  const snap = await loadPage(pageId);
+  if (!info || !snap) throw new Error('The saved page is gone.');
+  const text = JSON.stringify(snap);
+  const from = snap.state.minute;
+  snap.state.phase = 'spring';
+  await savePage([info], JSON.stringify(snap));
+  await open(pageId);
+  send({ type: 'speed', speed: 'seasons' });
+  const sentAt = Date.now();
+  for (let i = 0; i < 40; i++) send({ type: 'tick', dtMs: 250, sentAt });
+  send({ type: 'export', requestId: 50 });
+  const now = of('exported').at(-1)?.data.endMinute ?? 0;
+  expect(now).toBeGreaterThan(from);
+  expect(now).toBeLessThanOrEqual(from + 2 * 1440);
+  await until(async () => expect((await loadPage(pageId))?.state.minute).toBe(now));
+  send({ type: 'hold', on: true });
+  await savePage([info], text);
+}, 300_000);
+
+it('waits with the weeks to the thaw while a page is being read', async () => {
+  const info = (await listPages()).find((p) => p.id === pageId);
+  const snap = await loadPage(pageId);
+  if (!info || !snap) throw new Error('The saved page is gone.');
+  // As if this were the last dawn of the winter.
+  snap.state.phase = 'dawn';
+  snap.state.winterNight = snap.state.winter.nights;
+  await savePage([info], JSON.stringify(snap));
+  await open(pageId);
+  send({ type: 'input', input: { k: 'toDusk' }, requestId: 40 });
+  await until(() => expect(of('passing').length).toBeGreaterThan(0));
+  send({ type: 'hold', on: true });
+  const shown = of('passing').length;
+  await new Promise((done) => setTimeout(done, 12_000));
+  expect(of('passing')).toHaveLength(shown);
+  send({ type: 'hold', on: false });
+  await until(() => expect(of('passing').length).toBeGreaterThan(shown + 1));
+  // A new village ends this winter, so nothing goes on after the test.
+  replies.length = 0;
+  send({ type: 'init', gen: 2, seed: SEED, scenarioVersion: WATCH_SCENARIO_VERSION });
+  await settled();
 }, 300_000);

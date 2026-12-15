@@ -27,7 +27,8 @@ export type MainToWorker =
       scenarioVersion: number;
       startAtDusk?: boolean;
     }
-  | { type: 'tick'; dtMs: number }
+  /** `sentAt` is `Date.now()`, so that ticks sent while a long season day was being lived can be passed over. */
+  | { type: 'tick'; dtMs: number; sentAt?: number }
   /** Transport sequence only. It never enters the native Input or saved log. */
   | { type: 'input'; input: Input; requestId?: number }
   | { type: 'speed'; speed: Speed }

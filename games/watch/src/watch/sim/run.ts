@@ -14,6 +14,7 @@ import { actorRuntime, adoptRuntime, observerCues, type SimEvent, saveActors } f
 import { readCapacities } from './actor-effects.ts';
 import { ALL_POST_IDS, DAY, WINTER_RULES } from './config.ts';
 import { WATCH_OLD_SAVE } from './hf4.ts';
+import { living } from './life.ts';
 import { ownsWarningCast, validateLocalWarningState, validLocalWarningInput } from './local-warning.ts';
 import { applyInput, canPass, clockRuns, type Input, newGame, passDay, stepMinute } from './night.ts';
 import { keep } from './rough-day.ts';
@@ -478,8 +479,14 @@ export class WatchRun {
    */
   static resume(snap: Snapshot): WatchRun {
     admitSnapshot(snap);
+    // A page kept before the village remembered its dead goes on, and remembers from here.
+    snap.state.deeds ??= [];
+    snap.state.works ??= {};
+    snap.state.remembered ??= snap.state.minute;
+    snap.state.farewells ??= [];
     actorRuntime(snap.state);
     const run = WatchRun.rebuilt(snap, installActorViews(snap.state));
+    snap.state.wintered ??= living(snap.state).map((p) => p.id);
     if (snap.passing !== undefined) run.setPassing(snap.passing, winterDays(snap.state));
     return run;
   }

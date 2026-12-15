@@ -1,11 +1,12 @@
 /** Host accounts of actual night requests and visible events. These records never choose an act,
  * read private motives, force rest, or attribute a later return to a bell. Full records stay in the save.
  */
+
 import { actorReport, type Percept, type SimEvent } from './actor.ts';
 import { attendedAt, reasonOf } from './actor-world.ts';
-import { type PostId, postSection, type SectionId, type WatcherId } from './config.ts';
+import { type PostId, postSection, type SectionId, theSection, type WatcherId } from './config.ts';
 import { requestReason } from './moments.ts';
-import { alert, litSection, nightEnd, TOKEN_LINGER, theSection } from './night.ts';
+import { alert, litSection, nightEnd, TOKEN_LINGER } from './night.ts';
 import type { NightInput, NightRequest } from './night-actions.ts';
 import { isPost, nameOf, personOf } from './people.ts';
 import type { WatchState } from './state.ts';

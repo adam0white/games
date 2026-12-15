@@ -1,4 +1,5 @@
 import { CastOffer } from '../../shared/CastOffer.tsx';
+import { fileSession } from '../../shared/cast-runtime.ts';
 import { Decoration } from '../../shared/Decoration.tsx';
 import { EndTally } from '../../shared/EndTally.tsx';
 import { watchTally } from './end-tally.ts';
@@ -9,7 +10,8 @@ import { RunSecondaries } from './exporting.tsx';
  * map. Everything is words and drawn values; choices that cannot be undone say so on the page.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { listNames } from '../sim/remember.ts';
 import type { SeasonCard } from '../sim/state.ts';
 import type { Frame, FrameVillager, FrameVolume } from '../sim/view.ts';
 import { Icon } from './icons.tsx';
@@ -259,6 +261,94 @@ function Leaves({ frame }: { frame: Frame }) {
 }
 
 /** The thaw: what the winter changed for good, before spring begins. */
+/** Who they were, what they did this winter, and what someone who is left shares with them. */
+export function FarewellWords({ of }: { of: Frame['farewells'][number] }) {
+  return (
+    <div className="w-farewell">
+      <p className="w-farewell-line">{watchWords(of.text)}</p>
+      {of.were.length > 1 ? <p>{watchWords(of.were.slice(1).map(stopped).join(' '))}</p> : null}
+      {of.did.length ? (
+        <>
+          <h3 className="w-sub">Since the winter began</h3>
+          <ul className="w-dawnlines">
+            {of.did.map((line) => (
+              <li key={line}>{watchWords(line)}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {of.memory ? (
+        <blockquote className="w-dawn-heard">
+          “{watchWords(of.memory.text)}” <cite>{of.memory.who}</cite>
+        </blockquote>
+      ) : null}
+    </div>
+  );
+}
+
+const stopped = (text: string): string => (/[.!?]”?$/.test(text) ? text : `${text}.`);
+
+/** A death stops the page. Time waits until it is closed. */
+export function FarewellPage({ of, onClose }: { of: Frame['farewells'][number]; onClose: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each farewell takes the focus anew.
+  useEffect(() => button.current?.focus(), [of.who]);
+  return (
+    <div className="w-overlay w-sub-sheet" role="dialog" aria-modal="true" aria-label={`${of.name} has died`}>
+      <div className="w-menu-head">
+        <h2>{of.name} has died</h2>
+      </div>
+      <div className="w-sheet-body">
+        <FarewellWords of={of} />
+        <p className="w-note">You can read this again in the chronicle, in the game menu.</p>
+      </div>
+      <div className="w-sheet-actions">
+        <button type="button" className="w-primary" ref={button} onClick={onClose}>
+          Go on
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A village is over in one winter. Its next year is there for who wants it, with its length said first. */
+function NextChoice({
+  year,
+  actions,
+  onYear,
+}: {
+  year: number;
+  actions: Pick<WatchActions, 'restart'>;
+  onYear: () => void;
+}) {
+  return (
+    <>
+      {/* A file holds one village. */}
+      {fileSession ? null : (
+        <button
+          type="button"
+          className="w-primary"
+          onClick={() => actions.restart(Math.floor(Math.random() * 1e9), true)}
+        >
+          Begin a new village
+        </button>
+      )}
+      <button
+        type="button"
+        className="w-secondary w-next-year"
+        aria-describedby="w-next-year-note"
+        onClick={onYear}
+      >
+        Go on to the {ordinalWord(year)} year
+      </button>
+      <small id="w-next-year-note">
+        It takes 20 minutes or more until the next winter, and longer on a phone. Time passes only while this
+        page is open. {fileSession ? '' : 'You can leave and continue later.'}
+      </small>
+    </>
+  );
+}
+
 export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActions }) {
   const thaw = frame.thaw;
   if (!thaw) return null;
@@ -279,24 +369,57 @@ export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActio
           <p className="w-met">{metWords(q.met)}</p>
         </div>
       ) : null}
+      <h3 className="w-sub">Who lived</h3>
+      <ul className="w-epilogue">
+        {thaw.lived.map((p) => (
+          <li key={p.who}>
+            <span className="w-epi-name">{p.who}</span>
+            <span className="w-epi-text">{watchWords(p.text)}</span>
+          </li>
+        ))}
+      </ul>
+      <h3 className="w-sub">Who died</h3>
+      {thaw.died.length ? (
+        thaw.died.map((f) => (
+          <details key={f.who} className="w-farewell-fold">
+            <summary>{f.name}</summary>
+            <FarewellWords of={f} />
+          </details>
+        ))
+      ) : (
+        <p>Nobody died this winter.</p>
+      )}
+      {thaw.left.length ? <p>{watchWords(listNames(thaw.left))} left the village.</p> : null}
+      {thaw.came.length ? <p>{watchWords(listNames(thaw.came))} came to live here with the thaw.</p> : null}
       {lines.length > 0 ? (
-        <>
-          <h3 className="w-sub">Written this winter</h3>
+        <details>
+          <summary>Written this winter</summary>
           <ul className="w-dawnlines">
             {lines.slice(-12).map((l) => (
               <li key={l}>{l}</li>
             ))}
           </ul>
-        </>
+        </details>
       ) : (
         <p className="w-note">The wall and the houses stand as they did.</p>
       )}
       <EndTally title="The winter’s tally" lines={watchTally(frame)} />
       <Leaves frame={frame} />
-      <PageActions>
-        <button type="button" className="w-primary" onClick={() => actions.input({ k: 'continue' })}>
-          {closing ? 'Read this part’s last page' : 'Into the spring'}
+      {closing ? (
+        <button type="button" className="w-secondary" onClick={() => actions.input({ k: 'continue' })}>
+          Read this part’s last page
         </button>
+      ) : null}
+      <PageActions>
+        <NextChoice
+          year={frame.year + 1}
+          actions={actions}
+          onYear={() => {
+            actions.input({ k: 'continue' });
+            // The part that ended has a last page of its own. It stays in the chronicle.
+            if (closing) actions.input({ k: 'continue' });
+          }}
+        />
       </PageActions>
     </div>
   );
@@ -339,9 +462,7 @@ export function ClosedPage({
       <Epilogue v={v} />
       <p className="w-note">The village goes on. The next part brings a new question for its people.</p>
       <PageActions>
-        <button type="button" className="w-primary" onClick={() => actions.input({ k: 'continue' })}>
-          <Icon name="book-open" size={18} /> Open the next part
-        </button>
+        <NextChoice year={frame.year + 1} actions={actions} onYear={() => actions.input({ k: 'continue' })} />
       </PageActions>
 
       <CastOffer game="watch" />
