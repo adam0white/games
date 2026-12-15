@@ -50,6 +50,7 @@ import type { CallOptions } from './call.ts';
 import { callAtAddress } from './call-address.ts';
 import { freshCanonicalWeek } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
+import { aboutYouWords, choicesThatLedHere, type LedHere } from './choices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
 import { showFeedback } from './feedback.ts';
@@ -85,6 +86,7 @@ import {
   recapLabel,
   recapThreads,
 } from './recap.ts';
+import { pullWords } from './remembered.ts';
 import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
@@ -1234,7 +1236,7 @@ function drawJournal(lines: LogLine[]) {
     } else {
       const html =
         l.who === 'pull'
-          ? `<p class="voice-label" data-voice="other">${answerVoice(l.who)}</p><p class="jl ${past.get(l.at)?.answer.borrowed ? 'borrowed' : 'pencil other-voice'}">${esc(l.text)}</p>`
+          ? `<p class="voice-label" data-voice="other">${answerVoice(l.who)}</p><p class="jl ${past.get(l.at)?.answer.borrowed ? 'borrowed' : 'pencil other-voice'}">${esc(pullWords(s, l.text, l.at))}</p>`
           : l.who === 'dilan'
             ? `<p class="voice-label" data-voice="dilan">${answerVoice(l.who)}</p><p class="jl notebook-text her">${esc(quotedWords(sentenceWords(l.text)))}</p>`
             : `<p class="jl ${l.who === 'you' ? 'yours' : 'n'}"><span class="jt">${clock(l.at)}</span> ${esc(l.who === 'narrator' ? conversationWords(s, l.text, l.at) : l.text)}</p>`;
@@ -1393,7 +1395,7 @@ function cardHtml(v: CardView): string {
     : !insistCarries(s)
       ? 'She hears a hold as a weaker suggestion now.'
       : '';
-  const pull = `<p class="voice-label other-label" data-voice="other">${v.borrowed ? 'Other voice, using your voice if you stay quiet' : 'Other voice'}</p><p class="pull notebook-text${v.borrowed ? ' borrowed ink' : ' other-voice'}" ${v.borrowed ? `data-trust="${trust}"` : `style="${pencilStyle(tPull, 6)}"`}>${esc(v.pullLine)}</p>`;
+  const pull = `<p class="voice-label other-label" data-voice="other">${v.borrowed ? 'Other voice, using your voice if you stay quiet' : 'Other voice'}</p><p class="pull notebook-text${v.borrowed ? ' borrowed ink' : ' other-voice'}" ${v.borrowed ? `data-trust="${trust}"` : `style="${pencilStyle(tPull, 6)}"`}>${esc(pullWords(s, v.pullLine, s.card?.openedAt ?? s.minute))}</p>`;
   const resolve = v.resolve
     ? `<p class="resolve">${tally(v.resolve.marks, v.id.length)}<span class="notebook-text">${esc(intentionWords(s, v.resolve.label))}</span></p>`
     : '';
@@ -1682,7 +1684,7 @@ function pageHtml(pg: Page, events: readonly RecapEvent[]): string {
     ${alone}
     ${kept || missed ? `<ul class="km">${kept}${missed}</ul>` : ''}
     ${resolves ? `<div class="block"><p class="label">Her intentions · more marks mean a stronger intention</p><ul class="resolves">${resolves}</ul></div>` : ''}
-    <div class="block"><p class="label">What she thinks of you</p><p class="notebook-text to-you">${esc(pg.aboutYou)}</p></div>
+    <div class="block"><p class="label">What she thinks of you</p><p class="notebook-text to-you">${esc(aboutYouWords(pg, s?.pages ?? [], records()))}</p></div>
     ${phrases ? `<div class="block margin-list"><p class="label">Words she is starting to use · larger words mean more practice</p><div class="phrases">${phrases}</div></div>` : ''}`;
 }
 
@@ -1718,7 +1720,7 @@ function ending() {
   if (standing) lab.milestone(`week ${standing.kind}`);
   app.innerHTML = `${header()}<div class="page notebook">
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}
-    <div class="page-body">${finalHtml(f, events, standing)}
+    <div class="page-body">${finalHtml(f, events, standing, choicesThatLedHere(s, records()))}
     <details class="final-tally"><summary>Your recorded choices</summary><div id="notebook-tally">${notebookTally(s)}</div></details>
     <section class="another-week">
     <h2 class="notebook-text">Another week</h2>
@@ -1786,6 +1788,7 @@ function finalHtml(
   f: Final,
   events: readonly RecapEvent[],
   standing: ReturnType<typeof weekStanding>,
+  led: readonly LedHere[],
 ): string {
   const week = s ? weekOf(s.day) : 1;
   const outcomes = !!s && week === 3 && isOutcomesEdition(s.version);
@@ -1800,12 +1803,15 @@ function finalHtml(
   const unasked = f.unasked.map((x) => `<p class="notebook-text her">${esc(sentenceWords(x))}</p>`).join('');
   const finalInput = s && !outcomes ? finalInputWords(s, records()) : undefined;
   const noteLabel = s ? finalNoteLabel(s, f) : '';
-  const threads = week === 1 ? recapThreads(f.threads ?? [], events) : (f.threads ?? []);
+  const told = new Set(led.map((choice) => choice.outcome));
+  const threads =
+    week === 1 ? recapThreads(f.threads ?? [], events).filter((line) => !told.has(line)) : (f.threads ?? []);
   const saturday = s ? dayRecap(s.day, events).highlights : [];
   const outcome = week === 1 && f.sent !== 'send' ? undefined : f.line;
   return `<h2 class="notebook-text dayhead">Saturday</h2>
     ${rule(61)}
     ${standing ? `<div class="standing standing-${standing.kind}" role="status"><p class="standing-title">${esc(standing.title)}</p><p class="n">${esc(standing.line)}</p></div>` : ''}
+    ${led.length ? `<div class="block led-here"><p class="label">The choices that led here</p>${led.map((choice) => `<p class="n"><b>${esc(choice.day)}.</b> ${esc(choice.yours)} ${esc(choice.outcome)}</p>`).join('')}</div>` : ''}
     ${f.note && noteLabel ? `<div class="voicenote"><p class="label">${esc(noteLabel)}</p><p class="note">“${esc(f.note)}”</p></div>` : ''}
     ${finalInput ? `<p class="final-input notebook-text">${esc(finalInput)}</p>` : ''}
     ${saturday.map((event) => `<p class="n" data-day-event="${esc(event.moment)}">${esc(event.text)}</p>`).join('')}

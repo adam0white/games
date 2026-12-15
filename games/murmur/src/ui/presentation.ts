@@ -1,11 +1,12 @@
 import { DAY0, LABEL } from '../sim/dilan-content.ts';
 import { isOutcomesEdition, trustBand } from '../sim/edition.ts';
-import { callFacts } from '../sim/facts.ts';
+import { callFacts, completed } from '../sim/facts.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
 import { type CardView, DAY_NAMES, type Lean } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, Final, GameState } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
+import { morningAfter } from './remembered.ts';
 
 const TRUST_WORDS = {
   wary: 'She is half listening.',
@@ -299,6 +300,16 @@ export function sceneWords(s: GameState, text: string, at: number): string {
   if (out.startsWith('Dilan has read the tenancy letter.') && letterWasRead) {
     out = 'The tenancy letter is still unsigned. The envelope is open by her shoes.';
   }
+  if (/^It is 06:40 on /u.test(out)) {
+    const line = morningAfter(s, at);
+    if (line) out = `${out} ${line}`;
+  }
+  // Ece sits alone because of Monday's lunch. Nothing else on the page says so.
+  if (completed(s, 'lunch-1:laugh'))
+    out = out.replace(
+      'Ece eats alone at the end of the long table.',
+      'Ece eats alone at the end of the long table. She heard who laughed yesterday.',
+    );
   for (const [name, gloss] of FIRST_MENTION) {
     // One pattern for both checks: a mention that could not take the gloss does not count as said.
     const mention = new RegExp(`\\b${name}\\b(?=\\s)`, 'u');

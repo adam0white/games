@@ -1,0 +1,92 @@
+/** Names the player's own choices where a page used to speak only of the week: at night, and on Saturday. */
+import { callFacts, completed, ringRoad } from '../sim/facts.ts';
+import { DAY_NAMES, weekOf } from '../sim/game.ts';
+import { asksAboutPeople, PEOPLE, type Person, peopleKept } from '../sim/standing.ts';
+import type { GameState, Page } from '../sim/types.ts';
+import type { MomentRecord } from './journal.ts';
+import { conversationWords, quotedWords, spokenAction } from './presentation.ts';
+import { otherChoiceWords } from './reply.ts';
+
+export interface LedHere {
+  person: Person;
+  day: string;
+  yours: string;
+  outcome: string;
+}
+
+/** The choice that decided how things stand with one person: the last of these that happened. */
+function decided(s: GameState, person: Person, kept: boolean): string | undefined {
+  const facts = s.facts.filter((fact) => fact.day <= 6).map((fact) => fact.id);
+  const last = (words: RegExp) => facts.findLast((id) => words.test(id));
+  switch (person) {
+    case 'Mum':
+      if (!kept) return last(/^(?:bus-\d:(?!call)|bowl-5:stay)/u);
+      return completed(s, 'dinner-3:truth') ? 'dinner-3:truth' : callFacts(s).at(-1)?.id;
+    case 'Aylin':
+      return kept && completed(s, 'route-3:route')
+        ? last(/^shelf-4:(?:aylin|reveal-dilan)$/u)
+        : last(/^route-3:/u);
+    case 'Ece':
+      return kept
+        ? (last(/^(?:mistake-2:own|lunch-3:defend|ece-4:tell)$/u) ?? last(/^(?:ece-1:talk|shadow-4:stay)$/u))
+        : (last(/^ece-4:let$/u) ?? last(/^(?:mistake-2:(?:system|quiet)|ece-1:pin|shadow-4:go)$/u));
+    case 'Murat':
+      return ringRoad(s).told || !kept
+        ? last(/^(?:late-\d:(?:lie|truth)|murat-2:(?:own|again))$/u)
+        : (last(/^late-\d:truth$/u) ?? last(/^alarm-\d:up$/u));
+  }
+}
+
+function yourPart(record: MomentRecord): string {
+  if (!record.said) return `You said nothing. She chose ${quotedWords(record.chosen.ink)}`;
+  const yours = `You ${record.insisted ? 'insisted on' : 'suggested'} ${quotedWords(record.said.ink)}`;
+  return record.said.id === record.chosen.id ? yours : `${yours}${otherChoiceWords(record)}`;
+}
+
+/** The first week's Saturday: one choice for each person, the ones that went badly first. */
+export function choicesThatLedHere(s: GameState, records: readonly MomentRecord[]): LedHere[] {
+  if (s.phase !== 'end' || !asksAboutPeople(s)) return [];
+  const kept = peopleKept(s);
+  return [...PEOPLE]
+    .sort((a, b) => Number(kept.includes(a)) - Number(kept.includes(b)))
+    .flatMap((person) => {
+      const id = decided(s, person, kept.includes(person));
+      const record = records.findLast((r) => `${r.moment}:${r.chosen.id}` === id && r.done);
+      if (!record?.done) return [];
+      const day = DAY_NAMES[s.facts.find((fact) => fact.id === id)?.day ?? 0] ?? '';
+      const outcome = conversationWords(s, record.done.text, record.done.at);
+      return [{ person, day, yours: yourPart(record), outcome }];
+    });
+}
+
+const RIGHT = 'You were right more than you were wrong.';
+const EVERYTHING = 'You had something to say about everything.';
+
+const QUIET = 'You were quiet today. I managed, I think.';
+const QUIET_AGAIN = [
+  'You were quiet again. I noticed at lunch.',
+  'I waited for you to say something. Then I stopped waiting.',
+  'Another quiet day. I made every choice in it.',
+  'You were quiet. I’m getting used to it.',
+];
+
+/** What she thinks of you, with the advice she is thinking of. */
+export function aboutYouWords(page: Page, pages: readonly Page[], records: readonly MomentRecord[]): string {
+  const before = pages.filter(
+    (p) => p.day < page.day && weekOf(p.day) === weekOf(page.day) && p.aboutYou === page.aboutYou,
+  ).length;
+  if (page.aboutYou === QUIET && before) return QUIET_AGAIN[before - 1] ?? QUIET;
+  if (page.aboutYou !== RIGHT && page.aboutYou !== EVERYTHING) return page.aboutYou;
+  const followed = records.filter(
+    (r) =>
+      Number(r.moment.split('-').at(-1)) === page.day && r.said && r.said.id === r.chosen.id && r.chosenLabel,
+  );
+  const gain = (r: MomentRecord) => (r.trustAfter ?? 0) - (r.trustBefore ?? 0);
+  const best = followed.reduce<MomentRecord | undefined>(
+    (top, r) => (!top || gain(r) > gain(top) ? r : top),
+    undefined,
+  );
+  if (!best?.chosenLabel) return page.aboutYou;
+  if (page.aboutYou === RIGHT) return `You told me to ${spokenAction(best.chosenLabel)}. It helped.`;
+  return before ? `You talked all day again. I remember ${quotedWords(best.said?.ink ?? '')}` : page.aboutYou;
+}

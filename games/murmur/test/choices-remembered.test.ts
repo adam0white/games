@@ -1,0 +1,93 @@
+/** A choice comes back on a later day, and Saturday names the choices that led there. */
+import { describe, expect, it } from 'vitest';
+import { dayStart } from '../src/sim/dilan-content.ts';
+import { newGame, optionsOf } from '../src/sim/game.ts';
+import { momentById } from '../src/sim/moments.ts';
+import { weekStanding } from '../src/sim/standing.ts';
+import type { ActionFact, GameState } from '../src/sim/types.ts';
+import { aboutYouWords, choicesThatLedHere } from '../src/ui/choices.ts';
+import { momentRecords } from '../src/ui/journal.ts';
+import { morningAfter, pullWords } from '../src/ui/remembered.ts';
+import { type Player, playWeek } from './played-week.ts';
+
+const MINUTE = { morning: 6 * 60 + 40, late: 8 * 60 + 25 };
+const fact = (id: string, how = ''): ActionFact => {
+  const day = Number(/-(\d+):/u.exec(id)![1]);
+  return { id, day, how, minute: dayStart(day) + 600 } as ActionFact;
+};
+const after = (id: string, day: number) =>
+  morningAfter({ facts: [fact(id)], log: [] } as unknown as GameState, dayStart(day) + MINUTE.morning);
+
+describe('the morning after', () => {
+  it.each([
+    ['ece-1', 2],
+    ['mistake-2', 3],
+    ['dinner-3', 4],
+    ['shadow-4', 5],
+  ])('says something different for every choice at %s', (id, day) => {
+    const s = newGame(17);
+    s.flags.route = true;
+    const options = optionsOf(s, momentById(id, s.version)).map((option) => option.id);
+    expect(options.length).toBeGreaterThan(1);
+    const lines = options.map((option) => after(`${id}:${option}`, day));
+    expect(lines).not.toContain(undefined);
+    expect(new Set(lines).size).toBe(options.length);
+  });
+
+  it('changes what the other voice says on the mornings it would repeat itself', () => {
+    const said = (text: string, facts: ActionFact[], minute: number) =>
+      [1, 2, 3, 4, 5].map((day) => pullWords({ facts } as GameState, text, dayStart(day) + minute));
+    const bed = said('Sleep for five more minutes. You don’t have to obey the alarm.', [], MINUTE.morning);
+    expect(new Set(bed.slice(1)).size).toBe(4);
+    const road = said(
+      'Say the ring road delayed you. Everyone uses that excuse.',
+      [fact('late-1:lie')],
+      MINUTE.late,
+    );
+    expect(new Set(road).size).toBe(5);
+    // Nobody has mentioned the road yet, so there is no story to keep.
+    const first = said('Say the ring road delayed you. Everyone uses that excuse.', [], MINUTE.late);
+    expect(new Set(first).size).toBe(1);
+  });
+});
+
+const against: Player = (card) => ({ option: card.options.find((id) => id !== card.pullTo)! });
+const along: Player = (card) => ({ option: card.pullTo });
+
+it.each([
+  ['argues with the other voice', against, 'kept'],
+  ['repeats the other voice', along, 'slipped'],
+  ['says nothing', () => null, 'slipped'],
+] as [string, Player, string][])(
+  'tells someone who %s which choices mattered',
+  (_, player, kind) => {
+    const { state, shown, taps } = playWeek(17, player);
+    const records = momentRecords(state);
+    expect(weekStanding(state)?.kind).toBe(kind);
+
+    // Every morning from Tuesday to Friday begins with something a choice left behind.
+    const mornings = shown.filter((line) => line.kind === 'scene' && line.moment.startsWith('alarm-'));
+    for (const { day, at, text } of mornings.slice(1)) {
+      const line = morningAfter(state, at);
+      expect(line, `day ${day}`).toBeDefined();
+      expect(text).toContain(line);
+    }
+
+    const led = choicesThatLedHere(state, records);
+    expect(led.map((choice) => choice.person).sort()).toEqual(['Aylin', 'Ece', 'Mum', 'Murat']);
+    for (const { day, yours, outcome } of led) {
+      const record = records.find(
+        (r) => r.done && shown.some((l) => l.text === outcome && l.at === r.done?.at),
+      );
+      expect(record, outcome).toBeDefined();
+      const dayOf = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      expect(dayOf[Number(record!.moment.split('-').at(-1)) - 1]).toBe(day);
+      const tap = taps.find((t) => t.moment === record!.moment);
+      expect(yours.startsWith(tap ? 'You suggested' : 'You said nothing')).toBe(true);
+    }
+
+    const nights = state.pages.map((page) => aboutYouWords(page, state.pages, records));
+    expect(new Set(nights).size, nights.join(' / ')).toBeGreaterThanOrEqual(4);
+  },
+  300_000,
+);
