@@ -3,6 +3,7 @@
  * a running clock only moves people and changes the light. The game's rules never appear here: see view.ts.
  */
 import { RESIDENTS, RIDS, type Rid } from '../../sim/building-cast.ts';
+import { ECE } from '../../sim/building-copy.ts';
 import { TOP_FLOOR } from '../../sim/hf-view.ts';
 import { buildingSvg, hallShades, roomShades } from './building.ts';
 import {
@@ -44,7 +45,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 
 function mount(container: Element, still: boolean): Scene {
   // A still picture keeps its shape. In a low box it loses the roof first, never the caretaker's room.
-  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${still ? 'xMidYMax slice' : 'none'}" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['me', ...RIDS].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg>${still ? '' : `<svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`}`;
+  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${still ? 'xMidYMax slice' : 'none'}" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['me', 'ece', ...RIDS].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg>${still ? '' : `<svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`}`;
   const [art, targets] = container.children as unknown as [SVGSVGElement, SVGSVGElement | undefined];
   const people = new Map(
     [...art.querySelectorAll<SVGGElement>('.person')].map((g) => [g.getAttribute('data-who') as string, g]),
@@ -170,16 +171,17 @@ interface NameRow {
 }
 /** Names of the people outdoors, in the order they stand. A full row is set tighter so that it ends at `right`. */
 export function nameRows(view: SceneView): NameRow[] {
-  const row = (people: Rid[], x: number, right: number, y: number): NameRow[] => {
-    const words = people.map((id) => RESIDENTS[id].name).join(', ');
+  const named = (people: Rid[]) => people.map((id) => RESIDENTS[id].name);
+  const row = (people: string[], x: number, right: number, y: number): NameRow[] => {
+    const words = people.join(', ');
     const w = Math.min(words.length * 4.8, right - x);
     return words ? [{ x: Math.min(x + 36, right - w), y, w, words }] : [];
   };
   return [
-    ...row([...view.roof].reverse(), 38, 140, 12),
-    ...row(view.step, 100, 226, 286),
+    ...row(named([...view.roof].reverse()), 38, 140, 12),
+    ...row([...named(view.step), ...(view.ece ? [ECE.name] : [])], 100, 226, 286),
     // Nobody but the caretaker goes to the bakery, so a full shop may use its pavement too.
-    ...row([...view.shop].reverse(), 233, 356, 286),
+    ...row(named([...view.shop].reverse()), 233, 356, 286),
   ];
 }
 

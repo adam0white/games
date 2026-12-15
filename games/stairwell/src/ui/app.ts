@@ -2499,6 +2499,7 @@ function notebookHtml(s: GameState): string {
     <h3>Secrets of the building <span class="soft small">${found.length} of ${props.length}</span></h3>
     <p class="soft small">${SECRETS_EXPLAINED}</p>
     ${props.map((x) => (s.secrets[x.prop] !== undefined ? `<div>· ${esc(notebookClaimTitle(x.prop, x.title))}</div>` : `<div class="soft">· …</div>`)).join('')}
+    <h3>A page from Rıza</h3><p class="hand">“Flat 1 will ask you to sit. Sit.”</p><p class="hand">Under it he drew the street door and counted the tiles: “Third from the left is not original.”</p>
     <h3>Stamps: things you have done</h3><div>${s.stamps.length ? s.stamps.map((x) => esc(STAMPS[x.id] ?? x.id)).join(' · ') : '<span class="soft">none yet</span>'}</div>
     </div>`;
 }

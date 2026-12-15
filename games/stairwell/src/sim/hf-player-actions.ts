@@ -1,5 +1,5 @@
 import { KAPICI, type Rid } from './building-cast.ts';
-import { SIT_LINES } from './building-copy.ts';
+import { RADIO_LINE, SIT_LINES } from './building-copy.ts';
 import { nameOf } from './building-words.ts';
 import { buildingOffer } from './hf-authoring.ts';
 import {
@@ -71,7 +71,10 @@ export function sitBuilding(world: BuildingWorld, who: Rid, topic?: 'boundaries'
   }
   if (!caretakerScene(world, `sit:${who}`, 'rest', 10, 0.02)) return;
   person.sitDay = buildingDay(world);
-  const line = SIT_LINES[who][person.sits];
+  const heardRadio = world.said.some((entry) => entry.who === who && entry.text === RADIO_LINE);
+  const radio = who === 'hacer' && world.minute % 1440 >= 17 * 60 && !heardRadio;
+  // The radio does not use up one of her own lines: the next sitting goes on where she was.
+  const line = radio ? RADIO_LINE : SIT_LINES[who][person.sits - (heardRadio ? 1 : 0)];
   if (line) sayBuilding(world, who, line, 'voice');
   else sayBuilding(world, 'narrator', `You sit quietly with ${nameOf(who)}.`, 'journal');
   person.sits++;
@@ -104,7 +107,9 @@ export function canReplyBuilding(world: BuildingWorld, who: Rid): boolean {
       : undefined;
   const authored =
     line?.who === who &&
-    [...SIT_LINES[who], ...Object.values(PRIVATE_LINES), ...Object.values(STORY_LINES)].includes(line.text);
+    [...SIT_LINES[who], RADIO_LINE, ...Object.values(PRIVATE_LINES), ...Object.values(STORY_LINES)].includes(
+      line.text,
+    );
   return (
     !!authored &&
     !world.pendingReply &&

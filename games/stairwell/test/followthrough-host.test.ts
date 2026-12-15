@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { ECE, RADIO_LINE, SIT_LINES, THIRD_STEP } from '../src/sim/building-copy.ts';
 import {
   actBuilding,
   advanceBuildingMinute,
@@ -281,4 +282,45 @@ test('a played reply keeps complete native/file replay and an identical continua
   expect(buildingEngine(native).checkpoint()).toEqual(expected);
   expect(buildingEngine(file).checkpoint()).toEqual(expected);
   expect(buildingEngine(replayBuilding(expected)).checkpoint()).toEqual(expected);
+});
+
+test('the shared lines are said once, and Ece comes with the parcel on Tuesday', () => {
+  const world = openBuilding(7);
+  const bread = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer')!;
+  actBuilding(world, { kind: 'go', to: 'bakery' });
+  while (world.k.walk) advanceBuildingMinute(world);
+  actBuilding(world, { kind: 'go', to: 'door:hacer' });
+  while (world.k.walk) advanceBuildingMinute(world);
+  expect(bread.done).toBeDefined();
+  const said = (words: string) => world.said.filter((line) => line.text.includes(words)).length;
+  expect(said(THIRD_STEP)).toBe(1);
+  // In the evening her radio comes first, and it does not use up one of her own lines.
+  while (world.minute < 17 * 60) advanceBuildingMinute(world);
+  const hacer = () => world.residents.find((person) => person.id === 'hacer')!;
+  const sit = () => {
+    world.k.at = 'door:hacer';
+    hacer().where = 'home';
+    actBuilding(world, { kind: 'sit', who: 'hacer' });
+    world.k.walk = null;
+    hacer().sitDay = 0;
+  };
+  sit();
+  expect(world.said.findLast((line) => line.who === 'hacer')?.text).toBe(RADIO_LINE);
+  sit();
+  expect(world.said.findLast((line) => line.who === 'hacer')?.text).toBe(SIT_LINES.hacer[0]);
+});
+
+test('Ece leaves her parcel and rests on the step before noon on Tuesday', () => {
+  const world = openBuilding(7);
+  while (world.minute < ECE.from)
+    if (world.phase === 'day') advanceBuildingMinute(world);
+    else actBuilding(world, { kind: 'next' });
+  expect(world.said.filter((line) => line.at === ECE.from).map((line) => line.text)).toEqual(
+    expect.arrayContaining([ECE.arrives, ECE.sits]),
+  );
+  expect(
+    world.tasks.some((task) => task.kind === 'parcel' && task.for === 'burak' && task.from === ECE.from),
+  ).toBe(true);
+  advanceBuildingMinute(world);
+  expect(world.said.filter((line) => line.text === ECE.sits)).toHaveLength(1);
 });

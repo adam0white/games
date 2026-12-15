@@ -26,7 +26,7 @@ const disc = (x: number, y: number, r: number) =>
   `M${x - r},${y}a${r},${r} 0 1 0 ${r * 2},0a${r},${r} 0 1 0 ${-r * 2},0z`;
 const FACE: Part = [`${disc(0.8, -16, 3.3)}M3.6,-16.8l1.6,1.5l-1.6,.8z`, SKIN];
 
-const BODIES: Record<Rid | 'me', Body> = {
+const BODIES: Record<Rid | 'me' | 'ece', Body> = {
   // Broad, with a shawl and a bun.
   hacer: {
     legs: INK,
@@ -116,6 +116,18 @@ const BODIES: Record<Rid | 'me', Body> = {
     arm: 'M0,-9L4,-5L8,-4.500',
     sleeve: '#2c3c55',
   },
+  // The courier, at rest: cropped hair, a violet jacket, the bag strap across it and a glass of tea.
+  ece: {
+    legs: INK,
+    size: 0.95,
+    top: [
+      ['M-4,1L-4,-10Q0,-13.500 4,-10L4,1Z', '#7a5c8e'],
+      ['M-3.600,-10L3.800,-1', INK, 1.3],
+    ],
+    head: [FACE, ['M-2.600,-14.500C-4.500,-20.500 1,-22.500 4.600,-18.800C2,-19 0,-18 -.4,-16.200Z', INK]],
+    arm: 'M0,-9L3.500,-5L6.500,-7',
+    sleeve: '#7a5c8e',
+  },
   // The caretaker: the only red in the building besides the doors, and a flat cap.
   me: {
     legs: INK,
@@ -150,7 +162,11 @@ const paint = (parts: Part[], edge: boolean) =>
     )
     .join('');
 
-export function figure(id: Rid | 'me', pose: Pose, carry: { bread?: boolean; bag?: boolean } = {}): string {
+export function figure(
+  id: Rid | 'me' | 'ece',
+  pose: Pose,
+  carry: { bread?: boolean; bag?: boolean } = {},
+): string {
   const b = BODIES[id];
   if (pose === 'lie') {
     // Head on the pillow, a blanket with a person under it.

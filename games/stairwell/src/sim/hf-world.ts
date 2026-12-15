@@ -3,6 +3,7 @@
 
 import type { LifePreparation } from '@adam0white/lab-client';
 import { FACTS, KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
+import { ECE } from './building-copy.ts';
 import type { DayReport, Place, Said, Task, TaskKind, WorldState } from './building-types.ts';
 import { newMonth } from './month.ts';
 import { DRAW, hashUnit } from './rng.ts';
@@ -184,7 +185,7 @@ export function planDay(s: BuildingWorld, day: number) {
       label: 'a flat, carefully wrapped parcel',
       pickup: 'room',
       place: 'door:burak',
-      from: d + 11 * 60 + 10,
+      from: ECE.from,
       by: d + 20 * 60,
       label2: { prop: FACTS.ring, text: 'The sender’s label says: paper, hinges and card-making supplies.' },
     });

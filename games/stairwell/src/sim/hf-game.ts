@@ -11,7 +11,15 @@ import type {
 } from '@adam0white/human-framework';
 import { canonicalPersona, type LifePreparation } from '@adam0white/lab-client';
 import { KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
-import { foundWorkLine, JOB_THANKS, LATE_LINES, THANKS, VOTE_NOTE } from './building-copy.ts';
+import {
+  ECE,
+  foundWorkLine,
+  JOB_THANKS,
+  LATE_LINES,
+  THANKS,
+  THIRD_STEP,
+  VOTE_NOTE,
+} from './building-copy.ts';
 import { assertPlainBuildingData, decodeBuildingInput, decodeBuildingWorld } from './building-decode.ts';
 import type { NewInput, Place, Task } from './building-types.ts';
 import { buildingOffer, buildingSpec, emptyPortableOpening, OPENING, openingPerson } from './hf-authoring.ts';
@@ -458,7 +466,13 @@ export function completeBuildingTask(
   }
   const pool = late ? LATE_LINES[task.for] : task.kind === 'job' ? JOB_THANKS[task.for] : THANKS[task.for];
   const line = pool[Math.floor(hashUnit(world.seed, DRAW.tip, at, task.id) * pool.length)] ?? '';
-  sayBuilding(world, task.for, tip > 0 ? `${line} (₺${tip})` : line, 'voice');
+  const words =
+    task.for === 'hacer' &&
+    task.kind === 'bread' &&
+    !world.said.some((entry) => entry.text.includes(THIRD_STEP))
+      ? `${line} ${THIRD_STEP}`
+      : line;
+  sayBuilding(world, task.for, tip > 0 ? `${words} (₺${tip})` : words, 'voice');
   if (task.for === 'tarik' && !late && hashUnit(world.seed, DRAW.tip, at) < 0.5)
     report.treats.push('a lemon candy from Mr Tarık');
   if (late) report.late++;
@@ -694,6 +708,8 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
           completeBuildingTask(candidate, task, false);
     }
     acknowledgeFoundWork(candidate);
+    if (candidate.minute === ECE.from)
+      for (const text of [ECE.arrives, ECE.sits]) sayBuilding(candidate, 'narrator', text, 'event');
     storyEventsBuilding(candidate);
     if (candidate.minute === 5 * 1440 + 1110 && !candidate.ring.asked) ringEveningBuilding(candidate);
     if (candidate.minute % 1440 === 1260) endBuildingDay(candidate);

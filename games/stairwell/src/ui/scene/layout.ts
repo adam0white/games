@@ -125,7 +125,7 @@ export function along(from: Place, to: Place, done: number): Point {
 
 export type Pose = 'raise' | 'stand' | 'sit' | 'lie' | 'walk' | 'work';
 export interface Placed extends Point {
-  id: Rid | 'me';
+  id: Rid | 'me' | 'ece';
   pose: Pose;
   /** 1 faces right. */
   face: 1 | -1;
@@ -186,6 +186,7 @@ function everyone(v: SceneView): Omit<Placed, 'size'>[] {
   v.step.forEach((id, i) => {
     out.push({ id, pose: 'sit', face: i % 2 ? -1 : 1, x: 146 + i * 13, y: STREET });
   });
+  if (v.ece) out.push({ id: 'ece', pose: 'sit', face: -1, x: 146 + v.step.length * 13, y: STREET });
   v.roof.forEach((id, i) => {
     out.push({ id, pose: 'stand', face: i % 2 ? 1 : -1, x: 112 - i * 18, y: DECK });
   });
