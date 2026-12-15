@@ -1,10 +1,34 @@
 # Root page previews: how they were made and chosen
 
-Each main game has a still set (`<slug>.webp` 640x800, `-m` 320x400, `-s` 200x250, and `-l` 960x1200 for Lantern only)
+Each main game and story game has a still set (`<slug>.webp` 640x800, `-m` 320x400, `-s` 200x250, and `-l` 960x1200 for Lantern only)
 and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes the live-game captures.
 `sizes.json` records the bytes, `ms` (the sum of the loop's frame durations, which the page also reads from the
 file) and frames a second. A loop and its stills use the same source frames, so a card does not jump when its loop
 fades in.
+
+## 2026-12-15: the six story games
+
+The Story filter showed a card with one letter for each game. Each now has a still set and a loop. **None of the six is a
+capture of play.** The recipes are in `../recipes-story.mjs` and the drawings in `../story-art.js`, which the site does
+not load.
+
+| Game | Source | Loop shows | Not used (`<slug>:alt`) |
+|---|---|---|---|
+| The Two Voices | The game's own drawn scene (its scene lab page, ink look) | On the bus at dusk with her phone; the other voice is the pencil scribble, then she looks away from it | At the kitchen counter at night, lamp look: too dark at 84 px |
+| The Stairwell | Drawn, after the game's map of the building | The caretaker in red carries bread up two floors, and a door opens at each | Close up, knocking at one door: loses the building |
+| The Night Watch | The game's own village scene (its scene lab page, ink look) | The lantern shows a wolf, it comes nearer, and a stone turns it back | The same moment in the ember look: darker in the list |
+| The Pass | Drawn | One cook at the fire, one with folded arms who shakes his head, a late order on the rail | Hands setting a plate under the lamps: no people who can refuse |
+| Glance | Drawn, after the game's section of the dam | A keeper with a lamp on the dam, the water near the top, one soft lightning flash | The dial and telephone at the desk: no danger in it |
+| The Rope | Drawn, after the game's slope and figures | Five climbers roped behind the leader in red; the last one stops and the leader turns | One climber hanging from the rope: promises more drama than the game has |
+
+- The Stairwell, The Pass, Glance and The Rope were opened and played for a minute first. Their screens are mostly words,
+  and the scene is a thin line drawing about 90 to 250 px high, so nothing in them reads at 200x250.
+- The two scene pages run a scripted sample, not a played game. The Night Watch recipe leaves out the name ribbons and
+  wall names, which are too small to read on a card.
+- One person chose between the two candidates by eye, in the real page (390x844 and 1280x720, Trailer and List). There was no
+  blind judging. `STORY_FOCUS` in `hub.js` keeps each idea above the name on a phone.
+- To make them again: `node capture.mjs stairwell pass glance rope` needs nothing else. `murmur` and `watch` need each
+  game's dev server (`MURMUR=` and `WATCH=`, see the top of the recipe file).
 
 ## 2026-12-04, second pass: Body Defense and Intern to CEO
 
