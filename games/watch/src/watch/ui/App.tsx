@@ -2186,7 +2186,7 @@ export function PassingPanel({
       <progress max={1} value={passing.progress} aria-label={winter ? 'Until the thaw' : 'Until dusk'} />
       <p className="w-note">
         {winter
-          ? 'The usual watches go on without you. You can close this page and come back: the winter goes on from the last day it kept.'
+          ? 'The village keeps its own watch now, without you. You can close this page and come back: the winter goes on from the last day it kept.'
           : 'You can close this page: your chronicle is kept at this dawn.'}
       </p>
       {winter ? (
