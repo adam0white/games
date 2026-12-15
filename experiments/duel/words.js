@@ -6,6 +6,7 @@ export const tables = {
   en: {
     tagline: 'Two thumbs. One phone.',
     desk: 'Mouse works. Space is your thumb.',
+    keys: 'Keys: Space is your thumb, arrows slide it, 1 to 4 press the circles, Enter goes on.',
     playBot: 'Play the bot',
     twoPlayers: 'Two players, one phone',
     options: 'Options', optionsLink: 'A match by link is always best of 5, with a fixed set of duels.',
@@ -89,6 +90,7 @@ export const tables = {
   tr: {
     tagline: 'İki başparmak. Tek telefon.',
     desk: 'Fare çalışır. Boşluk tuşu senin başparmağın.',
+    keys: 'Tuşlar: Boşluk başparmağın, oklar onu kaydırır, 1 ile 4 dairelere basar, Enter devam eder.',
     playBot: 'Bota karşı oyna',
     twoPlayers: 'İki kişi, tek telefon',
     options: 'Ayarlar', optionsLink: 'Bağlantıyla maç hep 5 maçlık seridir, düellolar sabittir.',
