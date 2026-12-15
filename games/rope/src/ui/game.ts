@@ -3230,6 +3230,8 @@ export class Game {
             this.climb = requested;
             this.continuity.attach({ season: this.season, climb: requested });
           }
+          // A file goes on with a copy of the climb, so what the page offers must belong to the copy.
+          if (this.whatIf?.climb !== this.climb) this.runDebrief();
           this.afterStep();
           const answer = requested.lines.findLast((line) => line.input === input && line.who === who);
           if (status)

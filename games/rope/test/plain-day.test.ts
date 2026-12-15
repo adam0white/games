@@ -216,3 +216,16 @@ it('puts the nightfall warning before the hint about slow time', () => {
   d.renderTop();
   expect(d.paceEl.textContent).toContain('It will be dark at 20:15. Wren is still on the mountain.');
 });
+
+it('keeps offering what-ifs in a file after a request at the hut has moved it to a copy of the climb', async () => {
+  const c: ClimbState = d.climb;
+  c.over = true;
+  d.entry = 'file';
+  d.fitsFile = () => true;
+  d.debriefPage();
+  const before = d.climb;
+  document.querySelector<HTMLButtonElement>('[data-depart="oskar"]')!.click();
+  await vi.waitFor(() => expect(d.releaseBoundary).toBeNull(), { timeout: 100_000 });
+  expect(d.climb).not.toBe(before);
+  expect(d.whatIf.climb).toBe(d.climb);
+}, 120_000);
