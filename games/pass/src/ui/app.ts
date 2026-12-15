@@ -11,7 +11,13 @@ import {
 } from '../sim/kitchen-edition.ts';
 import { drawKitchen } from './scene/scene.ts';
 import { cookWords, sceneView, spotOf } from './scene/view.ts';
-import { beginTeaching, mountTeaching, refreshTeaching, teachingRequestSent } from './teaching.ts';
+import {
+  beginTeaching,
+  mountTeaching,
+  refreshTeaching,
+  teachingNow,
+  teachingRequestSent,
+} from './teaching.ts';
 /**
  * The Pass UI: plain DOM and inline SVG over the pure sim. The UI reads state and queues inputs; it never
  * changes the sim directly. Real time drives sim minutes (continuous, with slowdown while a consequential
@@ -1172,7 +1178,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
       const name = esc(nameOf(st, row.cook));
       const refused = !!answer && !answer.accepted && !revised;
       const prayer = publicPrayerPlan(st, row.cook, row.breakAt);
-      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${name}</h2><button class="board-change" type="button" aria-label="Change ${name}’s plan" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change</button><p class="board-short">${esc(planned.short)}${refused ? ` <strong>${name} has not agreed.</strong>` : ''}</p><details class="board-more" ${refused ? 'open' : ''}><summary>More about ${name}’s plan</summary><p class="board-summary">${esc(gap)}</p>${rush}${prayer ? `<p class="plan-warning">${esc(prayer)}</p>` : ''}${answer?.answer ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p><p class="hand">“${esc(gloss(answer.answer))}”</p></div>` : ''}</details></section>`;
+      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${name}</h2><button class="board-change" type="button" aria-label="Change ${name}’s plan" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change</button><p class="board-short">${esc(planned.short)}${refused ? ` <strong>${name} has not agreed.</strong>` : ''}</p><details class="board-more"><summary>${refused ? `Read what ${name} said` : `More about ${name}’s plan`}</summary><p class="board-summary">${esc(gap)}</p>${rush}${prayer ? `<p class="plan-warning">${esc(prayer)}</p>` : ''}${answer?.answer ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p><p class="hand">“${esc(gloss(answer.answer))}”</p></div>` : ''}</details></section>`;
     })
     .join(
       '',
@@ -1285,11 +1291,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
       },
     );
   });
-  const tutorialRow = rows.find((row) => row.cook === editing);
-  const tutorialPlan = tutorialRow
-    ? `<span>${esc(nameOf(st, tutorialRow.cook))} works at the ${esc(stationName[tutorialRow.station])} and eats from ${clock(tutorialRow.breakAt)} to ${clock(tutorialRow.breakAt + 20)}.</span> <strong data-gap="${!tutorialRow.cover}">${tutorialRow.cover ? `${esc(nameOf(st, tutorialRow.cover))} takes over.` : 'The station is empty then.'}</strong>`
-    : '';
-  mountTeaching(tutorialPlan);
+  mountTeaching();
   if (!draft) window.scrollTo(0, 0);
 }
 
@@ -1307,7 +1309,7 @@ function service() {
   shownSaid = s.said.at(-4);
   requestWake();
 
-  app.innerHTML = `<div class="service people-service kitchen-service early-service">
+  app.innerHTML = `<div class="service people-service">
     ${topBar('', 'service')}<div class="state-strip" id="till"></div>
     <div class="scene" id="scene"></div>
     <div class="service-line"><div id="status" role="status"></div><button id="more" aria-expanded="false" aria-controls="service-more">Orders</button></div>
@@ -1872,7 +1874,7 @@ function drawSheetContents() {
   renderPanel(
     el,
     `${crewHeader()}
-    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}, ${whereWords(selected)}. ` : ''}${pendingCoverLine(st, selected) ?? coverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
+    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}${whereWords(selected) === 'free' ? '' : `, ${whereWords(selected)}`}. ` : ''}${pendingCoverLine(st, selected) ?? coverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
     <p class="request-warning">${esc(cookRequestWarning(st, selected))} ${esc(publicPrayerPlan(st, selected))}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
       .map(
         (v) =>
@@ -1999,7 +2001,7 @@ function tipLine(st: GameState): string {
   const mm = st.minute - openAt(st.night);
   const pl = planOf(st.night);
   let t = '';
-  if (st.night === 1 && !seenHint.tap) t = 'Tap a cook.';
+  if (st.night === 1 && !seenHint.tap && !teachingNow()) t = 'Tap a cook.';
   else if (st.night === 2 && mm < 40) t = 'Plates come back dirty. Someone has to wash them.';
   else if (pl.week === 2 && pl.weekday === 2 && mm < 50)
     t =

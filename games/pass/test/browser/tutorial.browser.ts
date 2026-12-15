@@ -90,7 +90,7 @@ for (const viewport of [
       await expectPracticeInView(page, 'cover');
       await page.locator('[data-field="cover"][data-value=""]').click();
       await expectPracticeInView(page, 'done');
-      await expect(page.locator('.tutorial-plan [data-gap="true"]')).toBeVisible();
+      await expect(page.locator('.board-editor .board-gap')).toContainText('nobody works at');
       await page.locator('#board-done').click();
       await page.locator('#ask-board').click();
       await expectPracticeInView(page, 'open');
@@ -342,4 +342,14 @@ test('speech highlight expiry preserves the active practice cue immediately', as
       return document.activeElement?.hasAttribute('data-tutorial-skip');
     }),
   ).toBe(true);
+});
+
+test('a tap on a cook in the picture moves the practice on', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#new').click();
+  await page.locator('#open-service').click();
+  await expect(page.locator('[data-tutorial-step="crew"]')).toBeVisible();
+  await page.locator('#scene .name[data-cook="dilek"]').click({ force: true });
+  await expect(page.locator('[data-pick="dilek"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-tutorial-step="ask"]')).toBeVisible();
 });

@@ -17,7 +17,6 @@ let revealedAnchor: string | null = null;
 let panelHeight = 0;
 let onResize = () => {};
 let resized: ResizeObserver | undefined;
-let latestPlan = '';
 let requestedCook: string | null = null;
 let replyReady: (() => boolean) | null = null;
 const cues: Record<Step, [string, string]> = {
@@ -35,7 +34,7 @@ const cues: Record<Step, [string, string]> = {
   ],
   done: ['#board-done', 'Press Done when the plan is right.'],
   'ask-plan': ['#ask-board, #open-service', 'Ask the cooks. Each of them can agree or refuse.'],
-  open: ['#open-service', 'Open the doors when you are ready.'],
+  open: ['#open-service', 'You can still change a plan. Then open the doors.'],
   crew: ['[data-pick]', 'Tap a cook in the picture, or their button.'],
   ask: ['[data-v]:not([disabled])', 'Choose a job to ask for. The one marked “now” is safe to try.'],
   result: ['#caption', 'Read the reply under the picture, and watch where the cook goes.'],
@@ -51,7 +50,6 @@ export function beginTeaching(phase: string, replay = false) {
   }
   requestedCook = null;
   replyReady = null;
-  latestPlan = '';
   revealedAnchor = null;
   step = phase === 'service' ? 'crew' : phase === 'board' ? 'plan' : 'continue';
 }
@@ -66,8 +64,7 @@ function finish() {
   mountTeaching();
 }
 
-export function mountTeaching(plan = latestPlan) {
-  latestPlan = plan;
+export function mountTeaching() {
   document.querySelectorAll('.teaching-cue').forEach((node) => {
     node.remove();
   });
@@ -116,12 +113,6 @@ export function mountTeaching(plan = latestPlan) {
   line.textContent =
     step === 'result' && !showingReply ? 'Your cook has answered. Tap their name to see the reply.' : words;
   cue.append(line);
-  if (['break', 'cover', 'done'].includes(step) && plan) {
-    const picture = document.createElement('div');
-    picture.className = 'tutorial-plan';
-    picture.innerHTML = plan;
-    cue.append(picture);
-  }
   const skip = document.createElement('button');
   skip.type = 'button';
   skip.dataset.tutorialSkip = '';
@@ -182,7 +173,7 @@ document.addEventListener(
       done: ['#board-done', 'ask-plan'],
       'ask-plan': ['#ask-board', 'open'],
       open: ['#open-service', 'crew'],
-      crew: ['[data-pick]', 'ask'],
+      crew: ['[data-pick], .scene [data-cook]', 'ask'],
     };
     // The player has read the reply and closed the panel. Without this the practice says so all night.
     const readBy = document.querySelector(
@@ -192,7 +183,7 @@ document.addEventListener(
       setTimeout(() => {
         if (step === 'result' && !document.querySelector('[data-pick][aria-pressed="true"]')) finish();
       }, 8000);
-    if (event.target.closest('#close, [data-pick]')) setTimeout(() => mountTeaching(), 0);
+    if (event.target.closest('#close, [data-pick], .scene [data-cook]')) setTimeout(() => mountTeaching(), 0);
     const next = transitions[step];
     if (!next || !event.target.closest(next[0])) return;
     step = next[1];
@@ -210,6 +201,8 @@ export function teachingRequestSent(ready: () => boolean, cook: string) {
   }
   mountTeaching();
 }
+/** The practice already says what to tap. */
+export const teachingNow = () => step !== null;
 export function refreshTeaching() {
   if (step === 'waiting' && replyReady?.()) {
     step = 'result';

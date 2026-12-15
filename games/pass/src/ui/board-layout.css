@@ -28,15 +28,6 @@
   outline: 3px solid #b16921;
   outline-offset: 2px;
 }
-.tutorial-plan {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 0;
-}
-.tutorial-plan [data-gap="true"] {
-  color: #932d21;
-}
 @media (prefers-reduced-motion: no-preference) {
   .teaching-target {
     animation: teaching-arrival 0.5s ease-out;

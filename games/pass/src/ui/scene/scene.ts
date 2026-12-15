@@ -26,6 +26,8 @@ interface Scene {
   layers: Map<string, { node: Element; drawn: string }>;
   cooks: Map<string, { node: SVGGElement; drawn: string; at: Placed; walk?: Animation }>;
   words: string;
+  /** Draws the names of the last view again. */
+  names: () => void;
   /** The orders of the last drawing, and where their plates stood. */
   plates: Map<number, { x: number; rx: number }>;
 }
@@ -53,6 +55,7 @@ function mount(container: Element): Scene {
     ),
     cooks: new Map(),
     words: '',
+    names: () => {},
     plates: new Map(),
   };
   scenes.set(container, scene);
@@ -90,7 +93,9 @@ export function drawKitchen(container: Element, view: SceneView): void {
   sendOut(scene, view);
   const placed = placeCooks(view);
   paintCooks(scene, view, placed);
-  layer(scene, 'names', namesSvg(view, placed));
+  const names = () => layer(scene, 'names', namesSvg(scene, view, placed));
+  scene.names = names;
+  names();
   const words = inWords(view);
   if (words !== scene.words) {
     scene.words = words;
@@ -182,17 +187,19 @@ function paintCooks(scene: Scene, view: SceneView, placed: Placed[]) {
       if (done.walk !== walk) return;
       done.walk = undefined;
       node.setAttribute('class', cls);
+      scene.names();
     };
   }
 }
 
 /** Each cook's name on a tag in their colour, and the marks over a head: speaking, or waiting for an answer. */
-function namesSvg(view: SceneView, placed: Placed[]): string {
+function namesSvg(scene: Scene, view: SceneView, placed: Placed[]): string {
   const tags = placeNames(view, placed);
   return placed
     .map((p, i) => {
       const cook = view.cooks.find((one) => one.id === p.id);
-      if (!cook) return '';
+      // The name waits until the cook is there.
+      if (!cook || scene.cooks.get(p.id)?.walk) return '';
       const { x, y, w, h } = tags[i] as Tag;
       // Beside the head, so that the sign over a door and the name stay readable.
       const side = p.x > W - 60 ? -1 : 1;

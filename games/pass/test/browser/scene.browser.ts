@@ -44,39 +44,50 @@ test('a cook in the picture does the same as their button, and a slip opens the 
   );
 });
 
-test('nothing that happens in a night moves the cooks’ buttons', async ({ page }) => {
-  test.setTimeout(150_000);
-  await resume(
-    page,
-    secondNight(() => true),
-  );
-  await expect(page.locator('[data-pick="selim"]')).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const seen = await page.evaluate(async () => {
-    const path = '/pass/src/ui/app.ts';
-    const { _debug } = await import(path);
-    const places = new Set<string>();
-    const status = new Set<string>();
-    while (_debug.state.phase === 'service' && _debug.state.minute % 1440 < 21 * 60) {
-      _debug.step(1);
-      if (_debug.state.phase !== 'service') break;
-      _debug.draw();
-      status.add(document.querySelector('#status')?.textContent ?? '');
-      places.add(
-        [...document.querySelectorAll('[data-pick]')]
-          .map((button) => {
-            const box = button.getBoundingClientRect();
-            return [box.x, box.y, box.width, box.height].map(Math.round).join(' ');
-          })
-          .join(' / '),
-      );
-    }
-    return { places: [...places], lines: status.size };
+for (const [width, height] of [
+  [390, 844],
+  [360, 690],
+] as const)
+  test(`nothing that happens in a night moves the cooks’ buttons at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    test.setTimeout(150_000);
+    await resume(
+      page,
+      secondNight(() => true),
+    );
+    await expect(page.locator('[data-pick="selim"]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const seen = await page.evaluate(async () => {
+      const path = '/pass/src/ui/app.ts';
+      const { _debug } = await import(path);
+      const places = new Set<string>();
+      const status = new Set<string>();
+      const cut = new Set<string>();
+      while (_debug.state.phase === 'service' && _debug.state.minute % 1440 < 21 * 60) {
+        _debug.step(1);
+        if (_debug.state.phase !== 'service') break;
+        _debug.draw();
+        status.add(document.querySelector('#status')?.textContent ?? '');
+        for (const id of ['status', 'caption']) {
+          const line = document.getElementById(id);
+          if (line && line.scrollHeight > line.clientHeight + 1) cut.add(line.textContent ?? '');
+        }
+        places.add(
+          [...document.querySelectorAll('[data-pick]')]
+            .map((button) => {
+              const box = button.getBoundingClientRect();
+              return [box.x, box.y, box.width, box.height].map(Math.round).join(' ');
+            })
+            .join(' / '),
+        );
+      }
+      return { places: [...places], lines: status.size, cut: [...cut] };
+    });
+    // The night said several different things meanwhile.
+    expect(seen.lines).toBeGreaterThan(5);
+    expect(seen.places).toHaveLength(1);
+    expect(seen.cut, 'lines that do not fit in their row').toEqual([]);
   });
-  // The night said several different things meanwhile.
-  expect(seen.lines).toBeGreaterThan(5);
-  expect(seen.places).toHaveLength(1);
-});
 
 test('the newest reply stands on the page once', async ({ page }) => {
   test.setTimeout(90_000);

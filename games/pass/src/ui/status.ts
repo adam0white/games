@@ -104,9 +104,9 @@ export function serviceStatus(s: GameState): ServiceStatus {
     const left = leftEmpty(s, missing);
     const others = missing.filter((st) => !left.includes(st));
     const leftText = left.some((st) => overdue(s, st))
-      ? `You left ${stationList(left)} empty, and orders are waiting. Ask a cook to go there.`
+      ? `You left ${stationList(left)} empty, and orders are waiting.`
       : left.length
-        ? `You left ${stationList(left)} empty. You can ask a cook to go there.`
+        ? `You left ${stationList(left)} empty.`
         : '';
     if (left.length && !others.length) return status(leftText);
     const names = stationList(others);

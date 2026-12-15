@@ -341,7 +341,6 @@ body {
   display: none;
 }
 .request-warning,
-.guess-context,
 .insist-choice {
   flex: none;
   font-size: 14px;

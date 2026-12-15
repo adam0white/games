@@ -50,11 +50,11 @@ describe('serviceStatus', () => {
     const shown = serviceStatus(s);
     expect(shown.needsResponse).toBe(false);
     expect(shown.text).toContain('You left the grill empty.');
-    expect(shown.text).toContain('You can ask a cook to go there.');
+    expect(shown.text).toBe('You left the grill empty.');
     // A guessed deadline does not end the answer; the absence does.
     s.minute = 1119;
     expect(serviceStatus(s)).toEqual({
-      text: 'You left the grill empty, and orders are waiting. Ask a cook to go there.',
+      text: 'You left the grill empty, and orders are waiting.',
       needsResponse: false,
     });
     // Once that absence is over the answer no longer applies.
@@ -81,7 +81,7 @@ describe('serviceStatus', () => {
     // The chef's answer still stands alone when nothing else is missing.
     s.tickets = [ticket({ grill: 1, cold: 0 })];
     expect(serviceStatus(s)).toEqual({
-      text: 'You left the grill empty. You can ask a cook to go there.',
+      text: 'You left the grill empty.',
       needsResponse: false,
     });
   });

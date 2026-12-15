@@ -64,8 +64,8 @@
 }
 .people-service > .caption .hand {
   flex: 1;
-  font-size: 19px;
-  line-height: 1.15;
+  font-size: 17.5px;
+  line-height: 19px;
 }
 .people-service > .caption button {
   flex: 0 0 110px;
@@ -106,8 +106,7 @@
 }
 @media (max-height: 760px) and (max-width: 899px) {
   .people-service {
-    --scene: 38dvh;
-    --speech: 50px;
+    --scene: 36dvh;
   }
 }
 @media (min-width: 900px) {
@@ -259,4 +258,11 @@
 .teaching-cue button {
   padding-inline: 8px;
   font-size: 14px;
+}
+/* The practice points at the reply without covering the line above it. */
+.people-service > .caption.teaching-target {
+  outline-offset: -4px;
+}
+.people-service .panel-reply:empty {
+  display: none;
 }
