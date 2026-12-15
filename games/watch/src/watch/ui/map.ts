@@ -1131,16 +1131,21 @@ function drawVillage(ctx: CanvasRenderingContext2D, l: Layout, f: Frame): void {
   ctx.fillRect(gx, gy, gw, gh);
   ctx.fillStyle = '#3a2c20';
   ctx.fillRect(gx + 4, gy + 4, gw - 8, gh - 8);
-  const sackW = Math.min(14, (gw - 12) / 5);
-  const cols = Math.floor((gw - 8) / (sackW + 2));
   const lost = Math.max(0, f.grainAtDusk - f.grain);
   const total = f.grain + lost;
+  const padding = Math.min(6, gw * 0.08, gh * 0.16);
+  const innerW = gw - 2 * padding;
+  const innerH = gh - 2 * padding;
+  const cols = Math.max(1, Math.min(total, Math.ceil(Math.sqrt((total * innerW) / Math.max(1, innerH)))));
+  const sackRows = Math.max(1, Math.ceil(total / cols));
+  const stepX = innerW / cols;
+  const stepY = innerH / sackRows;
+  const sackW = Math.min(14, stepX * 0.85, stepY);
   for (let n = 0; n < total; n++) {
     const col = n % cols;
     const row = Math.floor(n / cols);
-    const sx = gx + 6 + col * (sackW + 2) + sackW / 2;
-    const sy = gy + gh - 8 - row * (sackW * 0.9) - sackW / 2;
-    if (sy < gy + 6) break;
+    const sx = gx + padding + (col + 0.5) * stepX;
+    const sy = gy + gh - padding - (row + 0.5) * stepY;
     const gone = n >= f.grain;
     ctx.fillStyle = gone ? 'rgba(212, 190, 150, 0.15)' : '#d4be96';
     ctx.strokeStyle = gone ? 'rgba(212, 190, 150, 0.4)' : '#8a7050';

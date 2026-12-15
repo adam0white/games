@@ -13,6 +13,8 @@ export interface WorkerHost<Reply extends { type: string }> {
   gen: number;
   /** Post a reply on `host.gen`, or on `gen` when given (a failed playtest load answers on the run it asked for). */
   post(msg: Reply | ErrorReply, gen?: number): void;
+  /** Told the type of the message whose handler threw, before the page hears of it. */
+  failed?: (type: string | undefined) => void;
 }
 
 export function hostWorker<In, Reply extends { type: string }>(
@@ -28,6 +30,7 @@ export function hostWorker<In, Reply extends { type: string }>(
     try {
       handle(e.data, host);
     } catch (err) {
+      host.failed?.((e.data as { type?: string } | null)?.type);
       host.post({ type: 'error', message: err instanceof Error ? err.message : String(err) });
     }
   });

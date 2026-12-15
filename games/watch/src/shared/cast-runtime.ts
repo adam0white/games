@@ -24,7 +24,8 @@ import {
 } from './cast-authority.ts';
 import { type CastChapter, makeCastChapter } from './cast-chapter.ts';
 import { claimSiteCastBatch } from './cast-site-claim.ts';
-import { verifyCastSourceCheckpoint } from './cast-source-checkpoint.ts';
+import type { verifyCastSourceCheckpoint } from './cast-source-checkpoint.ts';
+import CheckpointWorker from './cast-source-checkpoint.worker.ts?worker';
 import { type FileImport, importedFileRecord } from './file-record.ts';
 import { FRAMEWORK_PACKAGE_VERSION, fetchBuild } from './playtest.ts';
 import { requireValue } from './require-value.ts';
@@ -141,6 +142,7 @@ type State = {
   /** Controls sent after a local load is accepted but before its ownership receipts settle. */
   restoreQueue?: Record<string, unknown>[];
   previewInit?: Record<string, unknown>;
+  previewWinter?: 'hard' | 'milder';
   claiming?: number;
   afterClaim?: Record<string, unknown>[];
   startPrior?: RunState;
@@ -163,6 +165,7 @@ const RUN_FIELDS = [
   'localSources',
   'localLoad',
   'previewInit',
+  'previewWinter',
   'pendingInit',
   'line',
   'status',
@@ -277,6 +280,7 @@ function reset(s: State, gen?: number) {
   for (const p of s.pending.values()) p.reject(new Error('This chapter was replaced.'));
   s.pending.clear();
   s.previewInit = undefined;
+  s.previewWinter = undefined;
 }
 /** Init and its already-issued UI controls enter the worker in FIFO order after preflight/CAS. */
 function startWorker(s: State, message: Record<string, unknown>) {
@@ -340,7 +344,7 @@ async function restoreOwnership(s: State, value: unknown, generation: number) {
       const raw = archived[id];
       if (!raw || !head.transfer.checkpoint) continue;
       try {
-        sources[id] = await verifyCastSourceCheckpoint(s.game, id, head.transfer, raw);
+        sources[id] = await verifySourceOnWorker(s.game, id, head.transfer, raw);
       } catch {
         // Preserve accepted ownership, but do not relabel unsupported source data as a verified run.
       }
@@ -643,6 +647,11 @@ function dispatchCastMessage(
     return;
   }
   if (!replacement && controlGeneration !== undefined && controlGeneration !== s.runGen) return;
+  if (game === 'watch' && s.previewInit && message.type === 'input') {
+    const input = message.input as { k?: string; winter?: unknown } | undefined;
+    if (input?.k === 'winter' && (input.winter === 'hard' || input.winter === 'milder'))
+      s.previewWinter = input.winter;
+  }
   const startsPreview =
     s.previewInit &&
     ((game === 'voice' && message.type === 'begin') ||
@@ -651,7 +660,10 @@ function dispatchCastMessage(
   if (startsPreview && typeof message.gen === 'number' && message.gen !== s.runGen) return;
   if (startsPreview) {
     const init = requireValue(s.previewInit);
+    const winter = s.previewWinter;
     postCastMessage(worker, game, init);
+    if (winter !== undefined)
+      postCastMessage(worker, game, { type: 'input', input: { k: 'winter', winter } });
     postCastMessage(worker, game, message);
     return;
   }
@@ -921,6 +933,28 @@ function startLocal(s: State, message: Record<string, unknown>) {
   startWorker(s, message);
 }
 
+async function verifySourceOnWorker(
+  ...input: Parameters<typeof verifyCastSourceCheckpoint>
+): Promise<unknown> {
+  const worker = new CheckpointWorker();
+  try {
+    return await new Promise((resolve, reject) => {
+      const fail = () => reject(new Error('The source checkpoint could not be verified.'));
+      worker.onmessage = ({
+        data,
+      }: MessageEvent<{ ok: true; archive: unknown } | { ok: false; error: string }>) => {
+        if (data.ok) resolve(data.archive);
+        else reject(new Error(data.error));
+      };
+      worker.onerror = fail;
+      worker.onmessageerror = fail;
+      worker.postMessage(input);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
 async function checkpointPerson(s: State, selectedCastId: string, fork: boolean): Promise<void> {
   // A blocked run has no authority to write; every await below rechecks before writing.
   if (s.busy || s.validatingLoad || s.blocked) return;
@@ -948,12 +982,7 @@ async function checkpointPerson(s: State, selectedCastId: string, fork: boolean)
       throw new Error('Checkpoint identity differs.');
     if (!result.transfer.checkpoint) throw new Error('Missing full-source checkpoint receipt.');
     {
-      const raw = await verifyCastSourceCheckpoint(
-        s.game,
-        selectedCastId,
-        result.transfer,
-        result.sourceSnapshot,
-      );
+      const raw = await verifySourceOnWorker(s.game, selectedCastId, result.transfer, result.sourceSnapshot);
       if (stale()) return;
       s.sources[selectedCastId] = raw;
       const key = `hf-cast-source:${s.game}`;

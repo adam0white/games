@@ -150,6 +150,16 @@ function decodeHost(current: DeepReadonly<RunArchive['current']>): WatchHostStat
   return structuredClone(data) as unknown as WatchHostState;
 }
 
+const DAY_MS = 86_400_000;
+/** The fine solver could not resolve a body's next millisecond. The run is unchanged when this is returned. */
+function unresolvedCell(result: ReturnType<typeof step>): boolean {
+  return (
+    !result.ok &&
+    result.error.code === 'limit-exceeded' &&
+    result.error.message.includes('numerical cell unresolved')
+  );
+}
+
 /** One community Run includes the Keeper and every admitted villager. There is no independent actor clock. */
 export class WatchActors {
   readonly run: Run;
@@ -265,9 +275,25 @@ export class WatchActors {
     const events: DeepReadonly<StepResult>['events'][number][] = [];
     let staged: { host: WatchHostState; revision: number } | undefined;
     for (let boundary = 0; boundary < 10_000; boundary++) {
-      const next = pending
+      let next = pending
         ? undefined
         : step(this.run, { until, inputs: batch, ...(fidelity ? { fidelity } : {}) });
+      // A lab record of 2026-12-15 (scenario 26, sixth night) stopped here: the fine solver refused a body's next
+      // cell. Likely cause: stress stops rising at its ceiling of 1, and the fine solver refuses any cell holding that
+      // corner, however short. Close this instant alone, since receipts must keep the paused fidelity; then cross
+      // the rest of the span at HF's daily fidelity, whose solver accepts a looser estimate of the same equations.
+      // A run that never meets this takes the same steps as before, so its archive and replays are unchanged.
+      if (next && fidelity?.mode !== 'daily' && unresolvedCell(next)) {
+        const now = Math.max(this.at, ...batch.map((input) => input.at));
+        next =
+          batch.length && now < until
+            ? step(this.run, { until: now, inputs: batch, ...(fidelity ? { fidelity } : {}) })
+            : step(this.run, {
+                until,
+                inputs: batch,
+                fidelity: { mode: 'daily', dayMs: DAY_MS, anchor: Math.floor(now / DAY_MS) * DAY_MS },
+              });
+      }
       if (next && !next.ok)
         throw new Error(
           `${next.error.code} ${next.error.path}: ${next.error.message}; until ${until}, clock ${this.at}; submitted ${batch.map((i) => `${i.id} ${i.kind} ${i.at} ${i.kind === 'observation.received' ? JSON.stringify(i.payload.percepts) : i.kind === 'act.witnessed' ? JSON.stringify(i.payload.act) : ''}`).join(',')}`,
@@ -309,6 +335,10 @@ export class WatchActors {
       }
       this.at = result.at;
       if (result.boundary.type === 'until') {
+        if (result.reachedUntil && result.at < until) {
+          batch = [];
+          continue;
+        }
         if (!result.reachedUntil || result.at !== until) throw new Error('Watch did not reach its target.');
         this.viewEpoch++;
         return { ...result, events };

@@ -13,7 +13,7 @@ export function retainedNightActs(frame: Frame, who: FrameWatcher, seen: NightAc
     if (now) return now;
     let reason = who.acts.length === 0 ? who.actsUnavailable : null;
     if (reason?.startsWith('No rest or help request'))
-      reason = 'The latest account and look no longer show tiredness or hurt; no wolf is at this post.';
+      reason = 'The latest look shows no tiredness, injury or threat at this post.';
     if (!reason && who.account && !who.account.spoken) reason = who.account.text;
     if (!reason && act.input.k !== 'down') {
       const helper = frame.watchers.find((w) => w.id === (act.input.k === 'down' ? '' : act.input.by));
@@ -27,7 +27,7 @@ export function retainedNightActs(frame: Frame, who: FrameWatcher, seen: NightAc
     }
     reason ??=
       act.input.k === 'help'
-        ? 'There is no current sign of hurt or a wolf at this post.'
+        ? 'There is no current sign of injury or danger at this post.'
         : 'The latest look no longer shows tiredness.';
     return { ...act, available: false, read: reason };
   });

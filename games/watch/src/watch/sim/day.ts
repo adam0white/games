@@ -13,6 +13,16 @@ import { presentIds, stepPeople } from './night.ts';
 import { arrive, isWatcher, nameOf, personOf, villager } from './people.ts';
 import type { DaySummary, WatchState } from './state.ts';
 
+export function resetDawnWatch(s: WatchState): void {
+  s.called = { west: false, gate: false, mill: false, east: false };
+  s.rope.wear = Math.max(0, s.rope.wear - ROPE_DAWN_MEND);
+}
+
+export function finishRopeRepairs(s: WatchState): void {
+  if (s.rope.snapped && s.rope.wear < 1) s.rope.snapped = false;
+  if (s.rope.wear >= 1) s.rope = { wear: 1, snapped: true };
+}
+
 /** Lives the day and opens the next dusk. Called by the 'toDusk' input. */
 export function advanceDay(s: WatchState): void {
   const day = Math.floor(s.minute / DAY);
@@ -27,8 +37,7 @@ export function advanceDay(s: WatchState): void {
     if (post && s.posts[w] === null && !Object.values(s.posts).includes(post)) s.posts[w] = post;
   }
   s.letGo = {};
-  s.called = { west: false, gate: false, mill: false, east: false };
-  s.rope.wear = Math.max(0, s.rope.wear - ROPE_DAWN_MEND);
+  resetDawnWatch(s);
   for (const p of s.community.people) tend(p);
 
   const slept: Partial<Record<WatcherId, number>> = {};
@@ -52,8 +61,7 @@ export function advanceDay(s: WatchState): void {
     }
     if (t >= dusk) break;
   }
-  if (s.rope.snapped && s.rope.wear < 1) s.rope.snapped = false;
-  if (s.rope.wear >= 1) s.rope = { wear: 1, snapped: true };
+  finishRopeRepairs(s);
 
   const lines: DaySummary['lines'] = [];
   for (const p of s.community.people) {

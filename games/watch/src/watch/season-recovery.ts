@@ -12,7 +12,7 @@ export function canRestoreSeason(page: PageInfo, snap: Snapshot | null): boolean
       !page.id.startsWith(`${page.chronicle}:`) ||
       !snap ||
       snap.fileOrigin ||
-      snap.scenario !== scenarioForState(snap.state) ||
+      snap.scenario !== scenarioForState(snap.state, snap.scenario) ||
       snap.seed !== page.seed ||
       snap.state.seed !== snap.seed ||
       !snap.state.castChapter

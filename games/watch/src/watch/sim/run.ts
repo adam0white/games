@@ -17,8 +17,16 @@ import { ALL_POST_IDS, WINTER_RULES } from './config.ts';
 import { WATCH_OLD_SAVE } from './hf4.ts';
 import { ownsWarningCast, validateLocalWarningState, validLocalWarningInput } from './local-warning.ts';
 import { applyInput, clockRuns, type Input, newGame, stepMinute } from './night.ts';
+import {
+  LEGACY_WATCH_SCENARIO,
+  legacyWatchRules,
+  markLegacyWatchRules,
+  WATCH_SCENARIO_VERSION,
+} from './rules.ts';
 import type { WatchState } from './state.ts';
 import { installActorViews } from './state.ts';
+
+export { WATCH_SCENARIO_VERSION };
 
 const keeperImpression = (s: WatchState, id: string) => ({
   targetId: id,
@@ -242,15 +250,24 @@ export function endState(s: WatchState): EndState {
  * 12: an opt-in milder winter, applied from the next dusk.
  * 11: in-person relief, help and rest asks at night.
  * 10: each pair waits one year after a proposal; legacy pages without proposalHolds retain the old rules.
- * 20–22: immediate dusk decisions and an explicit silence input. Older pages and exports must start fresh.
+ * 20–22: immediate dusk decisions and an explicit silence input.
+ * 27: repairs to night requests and the dawn account. Scenario 26 retains its rules for existing runs.
  */
-export const WATCH_SCENARIO_VERSION = 26;
-export function scenarioForState(s: WatchState): number {
+export function scenarioForState(
+  s: WatchState,
+  scenario = legacyWatchRules(s) ? LEGACY_WATCH_SCENARIO : WATCH_SCENARIO_VERSION,
+): number {
+  checkScenario(scenario);
   if (!s || s.version !== 5 || !s.actors) throw new Error(WATCH_OLD_SAVE);
   if (!s.hardship || !s.duskRest || !s.localWarning) throw new Error(WATCH_OLD_SAVE);
-  return editionForState(s);
+  validateEdition(s);
+  return scenario;
 }
-function editionForState(s: WatchState): number {
+function checkScenario(scenario: number): void {
+  if (scenario !== WATCH_SCENARIO_VERSION && scenario !== LEGACY_WATCH_SCENARIO)
+    throw new Error(WATCH_OLD_SAVE);
+}
+function validateEdition(s: WatchState): void {
   validateLocalWarningState(s);
   if (!s.duskRest) throw new Error('Invalid night-off state');
   if (
@@ -283,11 +300,10 @@ function editionForState(s: WatchState): number {
     )
       throw new Error('Invalid night-off request');
   }
-  return WATCH_SCENARIO_VERSION;
 }
 
 /** The oldest scenario whose saved pages still load (`migrateSnapshot`). */
-export const OLDEST_LOADABLE_SCENARIO = WATCH_SCENARIO_VERSION;
+export const OLDEST_LOADABLE_SCENARIO = LEGACY_WATCH_SCENARIO;
 
 export interface LogEntry {
   /** The sim minute the input applied at (before that minute resolved). */
@@ -357,7 +373,6 @@ export function migrateSnapshot(snap: Snapshot): Snapshot {
   )
     throw new Error(WATCH_OLD_SAVE);
   if (
-    snap.scenario !== WATCH_SCENARIO_VERSION ||
     Object.keys(snap).some(
       (key) =>
         ![
@@ -375,10 +390,10 @@ export function migrateSnapshot(snap: Snapshot): Snapshot {
     ) ||
     (snap.castLocalOnly !== undefined && typeof snap.castLocalOnly !== 'boolean') ||
     (snap.castSkipped !== undefined &&
-      (!Array.isArray(snap.castSkipped) || snap.castSkipped.some((id) => typeof id !== 'string'))) ||
-    scenarioForState(snap.state) !== WATCH_SCENARIO_VERSION
+      (!Array.isArray(snap.castSkipped) || snap.castSkipped.some((id) => typeof id !== 'string')))
   )
     throw new Error(WATCH_OLD_SAVE);
+  scenarioForState(snap.state, snap.scenario);
   // Public restoration checks the current native archive after host-edition admission.
   actorRuntime(installActorViews(snap.state));
   if (
@@ -405,7 +420,9 @@ export function migrateSnapshot(snap: Snapshot): Snapshot {
   });
   if (stableStringify(expected) !== stableStringify(snap.state))
     throw new Error('The Watch save differs from its complete input log.');
-  return snap;
+  // The replayed state equals the saved one and still holds its live runtime. Going on from it saves restoring the
+  // whole archive a second time, which took about half the load time of a second-night page.
+  return { ...snap, state: expected };
 }
 
 export class WatchRun {
@@ -415,16 +432,16 @@ export class WatchRun {
   readonly seed: number;
   readonly fileOrigin?: true;
 
-  constructor(seed: number, saved?: Snapshot, castChapter?: CastChapter) {
+  constructor(seed: number, saved?: Snapshot, castChapter?: CastChapter, scenario = WATCH_SCENARIO_VERSION) {
     this.seed = seed;
     if (saved) {
       const from = migrateSnapshot(saved);
       if (from.seed !== seed) throw new Error('save is from another seed');
-      this.state = installActorViews(structuredClone(from.state));
+      this.state = from.state;
       this.log = from.log.map((e) => ({ m: e.m, i: { ...e.i } }));
       this.fileOrigin = from.fileOrigin;
     } else {
-      this.state = newGame(seed, castChapter);
+      this.state = newGame(seed, castChapter, scenario === LEGACY_WATCH_SCENARIO);
     }
   }
 
@@ -448,11 +465,13 @@ export class WatchRun {
   /** The current page as a snapshot (deep copies: the run goes on unchanged). */
   snapshot(): Snapshot {
     saveActors(this.state);
+    const state = installActorViews(structuredClone(this.state));
+    if (legacyWatchRules(this.state)) markLegacyWatchRules(state);
     return {
       scenario: scenarioForState(this.state),
       seed: this.seed,
       log: this.log.map((e) => ({ m: e.m, i: { ...e.i } })),
-      state: installActorViews(structuredClone(this.state)),
+      state,
       ...(this.fileOrigin ? { fileOrigin: true } : {}),
     };
   }
@@ -503,9 +522,9 @@ export class WatchRun {
 export function replay(
   exp: Pick<PlaytestExport, 'scenario' | 'seed' | 'inputs' | 'endMinute' | 'castChapter'>,
 ): WatchState {
-  if (exp.scenario !== WATCH_SCENARIO_VERSION) throw new Error(WATCH_OLD_SAVE);
+  checkScenario(exp.scenario);
   if ('origin' in exp) throw new Error(WATCH_OLD_SAVE);
-  const run = new WatchRun(exp.seed, undefined, exp.castChapter);
+  const run = new WatchRun(exp.seed, undefined, exp.castChapter, exp.scenario);
   const s = run.state;
 
   let idx = 0;

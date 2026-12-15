@@ -85,6 +85,9 @@ function request<T>(req: IDBRequest<T>): Promise<T | null> {
   });
 }
 
+/** A kept page: a gzipped Blob, or text. Where the browser refuses a Blob, the same gzipped bytes. */
+type Packed = ArrayBuffer | Blob | string;
+
 /** Gzips a page's text where the browser can (else keeps the text). */
 export async function pack(text: string): Promise<Blob | string> {
   try {
@@ -96,10 +99,10 @@ export async function pack(text: string): Promise<Blob | string> {
   }
 }
 
-export async function unpack(data: Blob | string): Promise<string | null> {
+export async function unpack(data: Packed): Promise<string | null> {
   try {
     if (typeof data === 'string') return data;
-    const stream = data.stream().pipeThrough(new DecompressionStream('gzip'));
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
     return await new Response(stream).text();
   } catch {
     return null;
@@ -125,7 +128,7 @@ async function readPage(id: string): Promise<Snapshot | null> {
     const db = await open();
     if (!db) return null;
     const data = await request(
-      db.transaction(DATA, 'readonly').objectStore(DATA).get(id) as IDBRequest<Blob | string>,
+      db.transaction(DATA, 'readonly').objectStore(DATA).get(id) as IDBRequest<Packed>,
     );
     if (data === null || data === undefined) return null;
     const text = await unpack(data);
@@ -152,6 +155,17 @@ export async function loadPage(id: string): Promise<Snapshot | null> {
   return null;
 }
 
+async function write(db: IDBDatabase, info: PageInfo, data: Packed): Promise<boolean> {
+  try {
+    const tx = db.transaction([INFO, DATA], 'readwrite');
+    tx.objectStore(INFO).put(info);
+    tx.objectStore(DATA).put(data, info.id);
+    return await done(tx);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Queues a page to be written (the text is the snapshot as JSON, taken now). Older season backups and chronicles
  * beyond the kept number are dropped after the write (`pruneIds`). Resolves false if nothing was kept.
@@ -162,10 +176,11 @@ export function savePage(info: PageInfo, text: string): Promise<boolean> {
       const db = await open();
       if (!db) return false;
       const data = await pack(text);
-      const tx = db.transaction([INFO, DATA], 'readwrite');
-      tx.objectStore(INFO).put(info);
-      tx.objectStore(DATA).put(data, info.id);
-      if (!(await done(tx))) return false;
+      if (!(await write(db, info, data))) {
+        // WebKit refuses a Blob in IndexedDB in a private tab. Every other browser keeps the Blob, which earlier
+        // versions of the game can read too.
+        if (typeof data === 'string' || !(await write(db, info, await data.arrayBuffer()))) return false;
+      }
       if (info.kind !== 'auto') await prune(db, info.chronicle);
       return true;
     } catch {
