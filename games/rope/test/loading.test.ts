@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, queueInput, snapshot, step } from '../src/sim/climb.ts';
 import { debriefFrames } from '../src/sim/debrief.ts';
-import { forkState, stateStamp } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, forkState, packState, stateStamp } from '../src/sim/hf4.ts';
 import { newSeason, nextClimb, type SeasonState } from '../src/sim/season.ts';
 import { runFrames } from '../src/ui/frames.ts';
 import { Game } from '../src/ui/game.ts';
@@ -131,32 +131,26 @@ it(
     expect(workers.every((worker) => worker.terminated)).toBe(true);
     expect([...shown].some((words) => /day [1-4] of 4/.test(words))).toBe(true);
 
-    for (let i = 0; i < 3; i++) step(game.climb);
+    queueInput(game.climb, { t: 'lead', dir: 'up' });
+    queueInput(game.climb, { t: 'say', to: 'all', act: 'climb', force: 'ask' });
+    for (let i = 0; i < 60; i++) step(game.climb);
     game.save();
     await game.flushSave();
     const text = localStorage.getItem(KEY)!;
     const saved = JSON.parse(text);
     const before = snapshot(game.climb);
-    expect(saved.state).toBe(before);
+    expect(saved.state).toBe(packState(game.climb));
     expect(saved.season.past).toEqual([{ inputs: day.climb.inputs, until: day.climb.minute, branch: null }]);
     game.destroy();
 
     const back = await boot();
-    const progress = new Set<string>();
-    const look = new MutationObserver(() => {
-      const words = document.querySelector('[data-wait-status]')?.textContent;
-      if (words) progress.add(words);
-    });
-    look.observe(document.body, { subtree: true, childList: true, characterData: true });
     click('[data-a="continue"]');
     await vi.waitFor(
       () => expect(back.climb || document.body.textContent?.includes('could not resume')).toBeTruthy(),
-      { timeout: SLOW, interval: 50 },
+      { timeout: 60_000 },
     );
-    look.disconnect();
     expect(snapshot(back.climb)).toBe(before);
     expect(hf.restores).toBe(0);
-    expect(progress.size).toBeGreaterThanOrEqual(3);
     step(back.climb);
     step(game.climb);
     expect(snapshot(back.climb)).toBe(snapshot(game.climb));
@@ -164,17 +158,20 @@ it(
   SLOW,
 );
 
-it(
-  'lets the player leave a Resume that is still working, and keeps the save',
-  async () => {
-    const { season, climb } = newSeason(7);
-    for (let i = 0; i < 40; i++) step(climb);
+it('refuses a damaged copy with a way to a new season, and keeps the save', { timeout: 60_000 }, async () => {
+  const { season, climb } = newSeason(7);
+  for (let i = 0; i < 3; i++) step(climb);
+  const state = JSON.parse(packState(climb));
+  const version = structuredClone(state);
+  state.hfCopy.body = state.hfCopy.body.replace('"started":true', '"started":false');
+  version.hfCopy.engine.package = '@adam0white/human-framework@99.0.0';
+  for (const bad of [state, version]) {
     const text = JSON.stringify({
       v: 3,
-      engine: (await import('../src/sim/hf4.ts')).ENGINE_VERSION,
+      engine: ENGINE_VERSION,
       season,
       start: season.start,
-      state: snapshot(climb),
+      state: JSON.stringify(bad),
       inputs: climb.inputs,
       minute: climb.minute,
       over: false,
@@ -191,12 +188,44 @@ it(
     localStorage.setItem(KEY, text);
     const game = await boot();
     click('[data-a="continue"]');
-    await vi.waitFor(() => expect(document.querySelector('[data-wait]')).not.toBeNull());
-    click('[data-back]');
-    expect(document.querySelector('[data-a="continue"]')).not.toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await vi.waitFor(() => expect(document.querySelector('[data-fresh]')).not.toBeNull(), {
+      timeout: 20_000,
+    });
     expect(game.climb).toBeFalsy();
     expect(localStorage.getItem(KEY)).toBe(text);
+  }
+  expect(hf.restores).toBe(0);
+});
+
+it(
+  'lives the valley days while the player reads, and again only when the people changed',
+  async () => {
+    const game = await boot();
+    game.season = { ...day.season, past: [], history: [] };
+    game.climb = forkState(day.climb);
+    game.start = day.season.start;
+    game.disc = { unlocked: [], seen: [] };
+    game.continuity.localOnly = true;
+    game.continuity.attach({ season: game.season, climb: game.climb });
+    game.debriefPage();
+    await vi.waitFor(() => expect(game.preparing).not.toBeNull(), { timeout: 20_000 });
+    const first = game.preparing;
+    expect(game.prepareNext()).toBe(first);
+    // Nothing the player sees or saves has moved on yet.
+    expect(game.climb.climbNo).toBe(1);
+    expect(game.season.past).toEqual([]);
+    const best = { input: 0, who: 'oskar', sentence: 'A test sentence.', score: 1 };
+    game.climb.journal.push({ at: game.climb.minute, text: 'Something changed at the hut.' });
+    const second = game.prepareNext();
+    expect(second).not.toBe(first);
+    expect(first.stopped).toBe(true);
+    game.branch = best;
+    await game.advanceNow();
+    expect(game.climb.climbNo).toBe(2);
+    expect(game.season).toBe(second.season);
+    expect(game.season.past[0].branch).toEqual(best);
+    expect(game.season.history[0].branch).toEqual(best);
+    expect(game.preparing).toBeNull();
   },
   SLOW,
 );

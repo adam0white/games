@@ -5,6 +5,7 @@ import {
   createRun,
   DEFAULT_NORMS,
   exportRun,
+  exportRunCopy,
   forkRun,
   step as frameworkStep,
   type Input,
@@ -16,8 +17,10 @@ import {
   type Result,
   type Run,
   type RunArchive,
+  type RunCopy,
   readRunHistory,
   restoreRun,
+  restoreRunCopy,
   type StepResult,
   type VisibleEvent,
 } from '@adam0white/human-framework';
@@ -256,20 +259,45 @@ export function forkState(s: ClimbState): ClimbState {
   return copy;
 }
 /** Give a state's live Run to its successor, so the successor need not execute the whole past to exist.
- * The old state keeps its archive and loses its live Run: two states never step the same Run. */
-export function handOver(from: ClimbState, archive: RunArchive): Run {
-  const run = hfRunOf(from);
-  from.hf = archive;
+ * The old state loses its Run: two states never step the same one. */
+export function handOver(from: ClimbState, to: ClimbState): void {
+  runs.set(to, hfRunOf(from));
+  runtimes.set(to, runtimeOf(from));
   runs.delete(from);
   runtimes.delete(from);
-  return run;
 }
-export function adoptRun(s: ClimbState, run: Run): void {
-  runs.set(s, run);
+
+/** The private part of a packed climb: the Run's own copy and what this host knows about it. */
+interface Packed {
+  hfCopy: RunCopy;
+  hfRuntime: { at: number; revision: number; identities: [string, PersonAuthoring['identity']][] };
+}
+/** A climb as text that can go on at once, without living its past again. Only for what this game stored itself:
+ * Human Framework finds damage in a copy, but not forgery. A file is rebuilt from its inputs instead. */
+export function packState(s: ClimbState): string {
+  const run = hfRunOf(s),
+    { at, revision, identities } = runtimeOf(s);
+  const { hf: _archive, ...host } = s;
+  const packed: Packed = {
+    hfCopy: exportRunCopy(run),
+    hfRuntime: { at, revision, identities: [...identities] },
+  };
+  return JSON.stringify({ ...host, ...packed });
+}
+export const isPacked = (saved: object): saved is ClimbState & Packed => 'hfCopy' in saved;
+export function unpackState(saved: ClimbState & Packed): ClimbState {
+  const { hfCopy, hfRuntime, ...host } = saved;
+  const s = host as ClimbState;
+  const run = restoreRunCopy(hfCopy);
+  if (!run.ok)
+    throw Error(`This saved climb cannot be opened (${run.error.code}). Keep it and start a fresh season.`);
+  runs.set(s, run.value);
+  runtimes.set(s, { ...hfRuntime, identities: new Map(hfRuntime.identities) });
+  return s;
 }
 /** Changes whenever the simulation, the input log or a pending request changes. Cheaper than a full snapshot. */
 export function stateStamp(s: ClimbState): string {
-  const at = runtimes.get(s)?.at ?? s.hf.current.at;
+  const at = runtimes.get(s)?.at ?? 0;
   return [
     at,
     s.minute,
@@ -547,7 +575,7 @@ export function enqueue<K extends Input['kind']>(
 ): void {
   // Host observations can arrive after a sub-minute world-required boundary.
   // Ordinary inputs must follow that cursor; only its receipts may reuse it.
-  const at = Math.max(Math.round(s.minute * MINUTE), runtimes.get(s)?.at ?? s.hf.current.at) + 1;
+  const at = Math.max(Math.round(s.minute * MINUTE), runtimes.get(s)?.at ?? 0) + 1;
   s.hfQueue.push({
     id: `host:${at}:${s.hfQueue.length}:${kind}`,
     at,

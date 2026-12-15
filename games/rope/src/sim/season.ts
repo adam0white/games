@@ -19,7 +19,7 @@ import {
 } from './climb.ts';
 import { interruptActivity } from './commands.ts';
 import { type Branch, type Facts, factsOf } from './debrief.ts';
-import { type Affordance, archiveOf, handOver, type Person, stepPeople } from './hf4.ts';
+import { type Affordance, type Person, packState, stepPeople } from './hf4.ts';
 import { SEASON } from './mountain.ts';
 import { createParty, MEMBERS } from './party.ts';
 import { admitClimber, type Chapter, checkChapter } from './passport.ts';
@@ -115,7 +115,7 @@ export function newSeason(seed: number, chapter?: Chapter): { season: SeasonStat
     climbNo: 1,
     people: [],
     history: [],
-    start: snapshot(climb),
+    start: packState(climb),
     over: false,
     ...(chapter ? { chapter: structuredClone(chapter) } : {}),
   };
@@ -157,21 +157,12 @@ export function* nextClimbFrames(
   }
   const day = dayOfClimb(played.climbNo + 1);
   yield* valleyFrames(played, day * 1440 + next.startMinuteOfDay);
-  const continued = archiveOf(played);
   season.climbNo = played.climbNo + 1;
-  const climb = startClimb(
-    season.seed,
-    day,
-    undefined,
-    next.id,
-    season.climbNo,
-    continued,
-    played.hfActive,
-    handOver(played, continued),
-  );
+  const climb = startClimb(season.seed, day, undefined, next.id, season.climbNo, played);
   if (played.fieldRules) climb.fieldRules = { ...played.fieldRules };
   aftermath(climb, season.history.at(-1)?.facts ?? {});
-  season.start = snapshot(climb);
+  yield climb.minute;
+  season.start = packState(climb);
   season.people = [];
   return climb;
 }
@@ -360,8 +351,10 @@ export function* rebuildFrames(
   state: string,
 ): Generator<RebuildProgress, { season: SeasonState; climb: ClimbState }, void> {
   const { season, climb } = yield* seasonFrames(seed, chapter, past);
-  checkStart(season, start);
+  if (start) checkStart(season, start);
   const saved = readSaved(state);
+  if (saved.minute < climb.minute || saved.minute > climb.minute + 10080)
+    throw new Error('Unsupported replay boundary.');
   const replaying = replayFrames(climb, inputs, saved.minute, undefined, saved.hfPhase);
   let minute = replaying.next();
   for (; !minute.done; minute = replaying.next())
@@ -403,7 +396,8 @@ export function exportClimb(
     climbNo: s.climbNo,
     seasonDay: s.day - FIRST_DAY + 1,
     mountain: s.mountain,
-    start,
+    // A run copy is large and trusted, so it stays in this browser's save. The seed and inputs give the start again.
+    start: start.includes('"hfCopy":') ? '' : start,
     inputs: s.inputs,
     state: snapshot(s),
     ...(chapter ? { chapter: structuredClone(chapter) } : {}),
@@ -434,7 +428,14 @@ export function tapeOf(season: SeasonState, s: ClimbState, engine: string) {
 export function replayExport(e: PlaytestExport): ClimbState {
   const saved = readSaved(e.state);
   const narration: NarrationVersion | undefined = undefined;
-  const reconstructed = replay(e.start, e.inputs, saved.minute, narration, saved.hfPhase);
+  let start = e.start;
+  if (!start) {
+    const frames = seasonFrames(e.seed, e.chapter, e.past ?? []);
+    let frame = frames.next();
+    while (!frame.done) frame = frames.next();
+    start = frame.value.season.start!;
+  }
+  const reconstructed = replay(start, e.inputs, saved.minute, narration, saved.hfPhase);
   if (snapshot(reconstructed) !== e.state)
     throw new Error(
       'This saved climb uses different narration or rules. Keep its export and start a fresh climb.',

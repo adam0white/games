@@ -14,12 +14,13 @@ import { DISCOVERIES } from './discoveries.ts';
 import {
   type Activity,
   type Affordance,
-  adoptRun,
   archiveOf,
   createClimbRun,
   enqueue,
   type FollowOn,
   FRAMEWORK_VERSION,
+  handOver,
+  isPacked,
   MINUTE,
   type Outcome,
   type Percept,
@@ -32,6 +33,7 @@ import {
   type SuggestionResolution,
   stepPeople,
   syncReadings,
+  unpackState,
   type World,
 } from './hf4.ts';
 import {
@@ -294,9 +296,8 @@ export function startClimb(
   people?: import('@adam0white/human-framework').PersonAuthoring[],
   mountainId = 'hollin',
   climbNo = 1,
-  continuing?: RunArchive,
-  active: Record<string, Activity> = {},
-  live?: import('@adam0white/human-framework').Run,
+  /** The last climb, after its valley days. It gives up its live Run to the new one. */
+  continuing?: ClimbState,
 ): ClimbState {
   const m = MOUNTAINS[mountainId];
   if (!m) throw new Error(`no mountain ${mountainId}`);
@@ -305,17 +306,17 @@ export function startClimb(
   const s: ClimbState = {
     v: 1,
     castEdition: CAST_EDITION,
-    hf: continuing as RunArchive,
+    hf: undefined as unknown as RunArchive,
     hfQueue: [],
     hfOffers: continuing
       ? Object.fromEntries(
-          Object.entries(continuing.current.offers).map(([id, offer]) => [
+          Object.entries(continuing.hfOffers).map(([id, offer]) => [
             id,
             { revision: offer.revision, offers: [] },
           ]),
         )
       : {},
-    hfActive: structuredClone(active),
+    hfActive: structuredClone(continuing?.hfActive ?? {}),
     hfLastDecision: {},
     hfRequests: {},
     hfReleased: {},
@@ -369,10 +370,10 @@ export function startClimb(
     climbNo,
     beatsDone: [],
   };
-  // The live Run already reached this archive. Restoring the archive instead executes every earlier climb again.
-  if (continuing && live) adoptRun(s, live);
-  if (continuing) syncReadings(s);
-  else createClimbRun(s, party);
+  if (continuing) {
+    handOver(continuing, s);
+    syncReadings(s);
+  } else createClimbRun(s, party);
   // Climb 1 meets the party a person at a time: two at the hut door, the rest along the first leg (quietLines).
   if (climbNo === 1)
     for (const x of MEMBERS.slice(0, 2)) s.journal.push({ at: start, text: x.first, who: x.id });
@@ -2502,6 +2503,7 @@ function quietLines(s: ClimbState, m: Mountain): void {
 
 export const snapshot = (s: ClimbState): string =>
   canonicalPersona(JSON.parse(JSON.stringify({ ...s, hf: archiveOf(s) })));
+const OLDER = 'This saved climb uses an older simulation. Keep the file and start a fresh season.';
 /** The saved fields of a climb, checked for edition but not brought back to life. Reading them costs no replay. */
 export const readSaved = (json: string): ClimbState => {
   const s = JSON.parse(json) as ClimbState;
@@ -2510,11 +2512,13 @@ export const readSaved = (json: string): ClimbState => {
     s.castEdition !== CAST_EDITION ||
     s.hf.engine?.package !== `@adam0white/human-framework@${FRAMEWORK_VERSION}`
   )
-    throw Error('This saved climb uses an older simulation. Keep the file and start a fresh season.');
+    throw Error(OLDER);
   return s;
 };
 export const restore = (json: string): ClimbState => {
-  const s = readSaved(json);
+  const saved = JSON.parse(json) as ClimbState;
+  if (saved.castEdition !== CAST_EDITION) throw Error(OLDER);
+  const s = isPacked(saved) ? unpackState(saved) : readSaved(json);
   syncReadings(s);
   return s;
 };

@@ -11,7 +11,7 @@ it('pins the current published HF runtime in complete replay and source archives
   queueInput(climb, { t: 'lead', dir: 'up' });
   for (let i = 0; i < 3; i++) step(climb);
   const exported = exportClimb(season.start!, climb, FRAMEWORK_VERSION);
-  expect(exported.v).toBe(2);
+  expect(exported.v).toBe(3);
   expect(snapshot(replayExport(exported))).toBe(exported.state);
   expect(archiveOf(climb).engine.package).toBe('@adam0white/human-framework@4.17.0');
 });

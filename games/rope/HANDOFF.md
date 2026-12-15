@@ -5,9 +5,11 @@
 The third climb never opened on a phone. `restoreRun` executes the whole accepted history, so any climb state parsed from JSON lives the season again before its first step. The old transition did that twice, Resume about seven times, and the comparison after a climb once for each input.
 
 - Never parse a snapshot to copy a live climb. `forkState` branches the live Run, and `handOver` gives it to the next climb. `test/loading.test.ts` counts restores.
-- `nextClimbFrames`, `rebuildFrames` and `debriefFrames` are generators. The page runs them through `src/ui/frames.ts` in short slices, also in a hidden tab, and shows how far they have got.
-- Save version 3 keeps an earlier climb as its inputs and its last minute, not as two more copies of everyone. The owner decided on 2026-12-15 that saves may break: versions 1 and 2 get one page and a new season. No migration.
-- Resume still lives the season once. A Human Framework function that restores a Run from its own checked copy would remove that wait.
+- `nextClimbFrames`, `rebuildFrames` and `debriefFrames` are generators. The page runs the first two through `src/ui/frames.ts` in short slices, also in a hidden tab; the comparison runs in a worker.
+- Save version 3 stores the climb now and the climb at its start with Human Framework's own run copy (`packState`), compressed, beside a short text. Resume restores it and lives nothing again. An earlier climb is its inputs and its last minute. The copy is trusted: use it only for what this game stored. A file is still rebuilt from its inputs.
+- The stored copy stays in this browser. The lab, feedback, a downloaded run and a person's shared history never carry it: `tapeOf` sends inputs, results and version (about 0.6 KB for a first climb and 4 KB for a third), and a downloaded run leaves `start` empty. `test/upload.test.ts` measures this.
+- The owner decided on 2026-12-15 that saves may break: versions 1 and 2 get one page and a new season. No migration.
+- The game lives the valley days on a branch while the player reads the results. A request at the hut changes the people, so those days begin again.
 - The lab receives the play log (`tapeOf`), never a saved state. Full saves were over the client's 8,388,608 character limit from the second climb, so those climbs were never recorded.
 
 # Monorepo source synchronization — 2026-11-05

@@ -40,12 +40,13 @@ import {
   personOf,
   posXY,
   queueInput,
+  restore,
   snapshot,
   step,
 } from '../sim/climb.ts';
 import { ALTERNATIVE_CAPTION, type Branch, type DebriefProgress, outcomeWords } from '../sim/debrief.ts';
 import { DISCOVERIES } from '../sim/discoveries.ts';
-import { ENGINE_VERSION, FRAMEWORK_VERSION, forkState, stateStamp } from '../sim/hf4.ts';
+import { ENGINE_VERSION, FRAMEWORK_VERSION, forkState, packState, stateStamp } from '../sim/hf4.ts';
 import { coldAt, legsUp, routeName, SEASON } from '../sim/mountain.ts';
 import { MEMBERS, memberOf } from '../sim/party.ts';
 import { portableOf } from '../sim/passport.ts';
@@ -56,8 +57,6 @@ import {
   newSeason,
   nextClimb,
   nextClimbFrames,
-  type PastClimb,
-  type RebuildProgress,
   rebuildFrames,
   type SeasonState,
   tapeOf,
@@ -92,9 +91,13 @@ import * as nativeStore from './store.ts';
 const SAVE_KEY = 'games-rope.save.cast.v1';
 const SLOW_MS = PACE.slowMs;
 const BUBBLE_MS = 7500;
+/** The results page settles before the game starts on the days after it. */
+const PREPARE_MS = 1500;
 
 interface Save {
   v: 3;
+  edition?: string;
+  /** Beside this text in IndexedDB; inside it in a file and in localStorage. */
   state: string;
   season: SeasonState;
   start: string;
@@ -332,7 +335,7 @@ export class Game {
     this.titlePage();
     if (this.entry === 'file' && new URLSearchParams(location.search).get('tutorial') === '1') {
       const { season, climb } = newSeason(42);
-      const start = season.start ?? snapshot(climb);
+      const start = season.start ?? packState(climb);
       const text = JSON.stringify(exportClimb(start, climb, FRAMEWORK_VERSION, season.chapter, season.past));
       const prepared = await decodeFile(text);
       if (!this.current()) return;
@@ -410,6 +413,7 @@ export class Game {
     this.stage?.destroy();
     this.stage = null;
     this.stopDebrief();
+    this.stopPreparing();
     this.scene.destroy();
     this.display.destroy();
     for (const node of [
@@ -439,7 +443,12 @@ export class Game {
       const raw = this.savedText;
       const saved = raw ? (JSON.parse(raw) as Save) : null;
       if (!saved) return null;
-      if (saved.v !== 3 || saved.engine !== ENGINE_VERSION || typeof saved.state !== 'string') {
+      if (
+        saved.v !== 3 ||
+        saved.engine !== ENGINE_VERSION ||
+        (saved.edition ?? CAST_EDITION) !== CAST_EDITION ||
+        (typeof saved.state !== 'string' && !nativeStore.holdsParts())
+      ) {
         this.unsupportedSave = true;
         return null;
       }
@@ -488,15 +497,15 @@ export class Game {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       if (!current()) return;
       const began = performance.now();
-      const text = this.nativeSaveText();
-      if (!(await nativeStore.save(text, this.savedText, current))) {
+      const { text, parts } = this.nativeSave();
+      if (!(await nativeStore.save(text, this.savedText, current, parts))) {
         if (current())
           this.saveNotice.textContent =
             'This progress was not saved. Storage is unavailable or another tab owns the saved season. Download this run before closing.';
         return;
       }
       this.savedText = text;
-      // Time is paused while a save is written. A longer history takes longer, so it is written less often.
+      // Time is paused while a save is written. A slower phone saves less often.
       this.saveEvery = Math.max(30_000, 20 * (performance.now() - began));
       if (current()) this.saveNotice.textContent = '';
     })()
@@ -519,31 +528,23 @@ export class Game {
       });
   }
 
-  /** A climb that has ended, or has not begun, is saved, checked and carried on from the same text: write it once. */
-  private still: { climb: ClimbState; stamp: string; text: string } | null = null;
-  private snapshotOf(climb: ClimbState): string {
-    const stamp = stateStamp(climb);
-    if (this.still?.climb === climb && this.still.stamp === stamp) return this.still.text;
-    const text = snapshot(climb);
-    this.still = climb.over || climb.minute === climb.startMinute ? { climb, stamp, text } : null;
-    return text;
-  }
-
-  private nativeSaveText(): string {
+  private nativeSave(): { text: string; parts: nativeStore.Parts } {
     const climb = this.climb;
-    const s: Save = {
+    const parts = { state: packState(climb), start: this.start };
+    const s: Omit<Save, 'state' | 'start'> & Partial<Save> = {
       v: 3,
-      state: this.snapshotOf(climb),
+      edition: CAST_EDITION,
+      ...(nativeStore.holdsParts() ? {} : parts),
       engine: ENGINE_VERSION,
-      ownership: this.continuity.ownership(),
-      season: this.season,
-      start: this.start === this.season.start ? '' : this.start,
+      // A person's source archive is for a file the player downloads. Every save would carry it again.
+      ownership: this.continuity.ownership(false),
+      season: { ...this.season, start: null },
       inputs: climb.inputs,
       minute: climb.minute,
       disclosure: this.disc,
       over: climb.over,
     };
-    return JSON.stringify(s);
+    return { text: JSON.stringify(s), parts };
   }
 
   private saveFinal(): void {
@@ -553,7 +554,7 @@ export class Game {
     }
     // Capture the last accepted state before synchronous teardown invalidates
     // callbacks. Queue its exact CAS after any preceding save has settled.
-    const text = this.nativeSaveText(),
+    const { text, parts } = this.nativeSave(),
       prior = this.saveTask;
     const task = (async () => {
       await prior;
@@ -561,7 +562,7 @@ export class Game {
         const owner = Game.owners.get(this.root);
         return owner === undefined || owner === this;
       };
-      if (await nativeStore.save(text, this.savedText, current)) this.savedText = text;
+      if (await nativeStore.save(text, this.savedText, current, parts)) this.savedText = text;
     })().finally(() => {
       if (Game.finalSaves.get(this.root) === task) Game.finalSaves.delete(this.root);
     });
@@ -582,7 +583,7 @@ export class Game {
       this.unsupportedSave = false;
       this.season = season;
       this.disc = newDisclosure();
-      this.begin(climb, season.start ?? snapshot(climb));
+      this.begin(climb, season.start ?? packState(climb));
       await this.continuity.recording();
     } catch (error) {
       if (!this.current()) return;
@@ -606,31 +607,28 @@ export class Game {
     if (this.entry !== 'native') return;
     if (!this.current()) return;
     try {
-      if (sv.v !== 3 || sv.engine !== ENGINE_VERSION || typeof sv.state !== 'string')
+      if (sv.v !== 3 || sv.engine !== ENGINE_VERSION)
         throw new Error(
           'This saved season cannot be checked or uses a different version. Keep it and start a fresh season.',
         );
-      const start = sv.start || sv.season.start || '';
-      if (otherEdition([start])) throw new Error(OTHER_EDITION_NATIVE);
-      const past = sv.season.over ? (sv.season.past ?? []).slice(0, -1) : (sv.season.past ?? []);
-      const page = this.waitPage(
-        `Back to ${SEASON[sv.season.climbNo - 1]?.name ?? 'the mountain'}`,
-        'The game plays your season again from its record, so that everyone remembers what happened. It takes longer with each climb. Your save is safe while you wait.',
-      );
       const generation = this.pageGeneration;
-      const show = rebuildProgress(past, sv.minute);
-      const rebuilt = await runFrames(
-        rebuildFrames(sv.season.seed, sv.season.chapter, past, start, sv.inputs, sv.state),
-        (at) => page(...show(at)),
-        () => this.current() && generation === this.pageGeneration,
-      );
-      if (!rebuilt) return;
-      const c = rebuilt.climb;
-      if (c.minute !== sv.minute || c.over !== sv.over)
-        throw new Error('This saved season does not match its replay. Keep it and start a fresh season.');
-      await this.continuity.restoreOwnership({ season: sv.season, climb: c }, sv.ownership);
+      const pressed = this.pageEl?.querySelector<HTMLButtonElement>('[data-a="continue"]');
+      if (pressed) pressed.textContent = 'Opening…';
+      // Let the button answer before the season is read: a later climb takes a moment on a phone.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (!this.current() || generation !== this.pageGeneration) return;
+      const parts = typeof sv.state === 'string' ? sv : await nativeStore.loadParts(this.savedText);
+      if (!this.current() || generation !== this.pageGeneration) return;
+      if (!parts) throw new Error('Another tab has saved this season since. Open it again.');
+      const c = restore(parts.state);
+      // A finished season has no climb under way, so it keeps no start.
+      const start = parts.start || sv.season.start || '';
+      const season = { ...sv.season, start: sv.season.over ? null : start };
+      if (c.minute !== sv.minute || c.over !== sv.over || c.seed !== sv.season.seed)
+        throw new Error('This saved season does not match its own record. Keep it and start a fresh season.');
+      await this.continuity.restoreOwnership({ season, climb: c }, sv.ownership);
       if (!this.current()) return;
-      this.season = sv.season;
+      this.season = season;
       this.disc = sv.disclosure;
       this.begin(c, start, true);
       await this.continuity.recording();
@@ -643,8 +641,9 @@ export class Game {
       // Validation boundaries explicitly request a fresh start; unknown failures keep retry guidance.
       const startFresh = error instanceof Error && /\bstart(?:\s+a)?\s+(?:fresh|new)\b/i.test(error.message);
       this.openPage(
-        `<div class="page-body"><h1>The game could not resume</h1><p>${startFresh ? 'This saved season cannot continue in this version. It has not been deleted. Start a new game, or send Feedback.' : 'Your saved season has not been replaced. Return and try again, or send Feedback.'}</p><button class="btn" data-back>Back</button><button class="btn" data-feedback>Feedback</button></div>`,
+        `<div class="page-body"><h1>The game could not resume</h1><p>${startFresh ? 'This saved season cannot continue in this version. It has not been deleted. Start a new game, or send Feedback.' : 'Your saved season has not been replaced. Return and try again, or send Feedback.'}</p>${startFresh ? '<button class="btn go" data-fresh>Begin a new season</button>' : ''}<button class="btn" data-back>Back</button><button class="btn" data-feedback>Feedback</button></div>`,
         (el) => {
+          el.querySelector('[data-fresh]')?.addEventListener('click', () => void this.newGame());
           el.querySelector('[data-back]')?.addEventListener('click', () => this.titlePage());
           el.querySelector('[data-feedback]')?.addEventListener('click', () => this.feedbackPage());
         },
@@ -653,29 +652,10 @@ export class Game {
     }
   }
 
-  /** A page for work the player has to wait for: what is happening, how far it has got, and a way to leave. */
-  private waitPage(title: string, why: string): (words: string, done: number) => void {
-    let words = '';
-    let status: HTMLElement | null = null;
-    let bar: HTMLProgressElement | null = null;
-    this.openPage(
-      `<div class="page-body wait"><h1>${esc(title)}</h1><p>${esc(why)}</p><p data-wait-status role="status"></p><progress data-wait max="1" value="0" aria-label="Progress"></progress></div><div class="page-actions"><button class="btn" data-back>Back</button></div>`,
-      (el) => {
-        status = el.querySelector('[data-wait-status]');
-        bar = el.querySelector('[data-wait]');
-        el.querySelector('[data-back]')?.addEventListener('click', () => this.titlePage());
-      },
-      'title',
-    );
-    return (next, done) => {
-      if (next !== words && status) status.textContent = words = next;
-      if (bar) bar.value = done;
-    };
-  }
-
   private begin(c: ClimbState, start: string, resumed = false): void {
     if (!this.current()) return;
     this.stopDebrief();
+    this.stopPreparing();
     this.climb = c;
     this.fileFrame = null;
     this.start = start;
@@ -2783,8 +2763,8 @@ export class Game {
         state: snapshot(climb),
         engine: ENGINE_VERSION,
         ownership: this.continuity.ownership(),
-        season: structuredClone(season),
-        start: start === season.start ? '' : start,
+        season: structuredClone({ ...season, start: null }),
+        start: '',
         inputs: structuredClone(climb.inputs),
         minute: climb.minute,
         disclosure: structuredClone(this.disc),
@@ -2802,8 +2782,7 @@ export class Game {
   private fitsFile(climb: ClimbState, season = this.season, start = this.start): boolean {
     if (this.entry !== 'file') return true;
     try {
-      const initial = finiteJSON(start);
-      if (climb.minute > initial.minute + 10080 || climb.inputs.length > 10000)
+      if (climb.minute > climb.startMinute + 10080 || climb.inputs.length > 10000)
         throw new Error('Replay capacity reached.');
       // Writing the whole session out takes seconds later in a season, and it grows slowly: measure it each hour.
       if (climb.minute % 60 === 0 || climb.over || season !== this.season) {
@@ -3266,6 +3245,12 @@ export class Game {
     const { hf: _hf, hfPhase: _phase, people: _people, ...played } = climb;
     w.postMessage({ start: this.start, played: JSON.stringify(played) });
     this.showDebrief();
+    clearTimeout(this.prepareTimer);
+    if (SEASON[climb.climbNo])
+      this.prepareTimer = setTimeout(() => {
+        if (this.current() && this.climb === climb && !this.transitioning && !this.releaseBoundary)
+          this.prepareNext();
+      }, PREPARE_MS);
   }
 
   private advance(): void {
@@ -3300,6 +3285,64 @@ export class Game {
 
   private transitioning = false;
 
+  /** The days in the valley, lived on a branch of the finished climb while the player reads what happened. */
+  private preparing: {
+    climb: ClimbState;
+    stamp: string;
+    season: SeasonState;
+    done: number;
+    show: (done: number) => void;
+    stopped: boolean;
+    result: Promise<ClimbState | null | undefined>;
+  } | null = null;
+  private prepareTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private stopPreparing(): void {
+    clearTimeout(this.prepareTimer);
+    if (this.preparing) this.preparing.stopped = true;
+    this.preparing = null;
+  }
+
+  private prepareNext() {
+    const climb = this.climb,
+      stamp = stateStamp(climb);
+    // A request at the hut after the climb changes its people: those days begin again.
+    if (this.preparing?.climb === climb && this.preparing.stamp === stamp) return this.preparing;
+    this.stopPreparing();
+    const season = {
+      ...this.season,
+      past: [...(this.season.past ?? [])],
+      history: [...this.season.history],
+    };
+    const from = climb.minute;
+    const to = dayOfClimb(climb.climbNo + 1) * 1440 + (SEASON[climb.climbNo]?.startMinuteOfDay ?? 0);
+    const valley: NonNullable<Game['preparing']> = {
+      climb,
+      stamp,
+      season,
+      done: 0,
+      show: () => {},
+      stopped: false,
+      result: Promise.resolve(undefined),
+    };
+    const live = async () =>
+      runFrames(
+        // Branch the live climb: a copy made from its saved text would first live every earlier climb again.
+        nextClimbFrames(season, forkState(climb), null),
+        (minute) => {
+          if (minute === undefined) return;
+          valley.done = Math.min(1, Math.max(0, (minute - from) / (to - from)));
+          valley.show(valley.done);
+        },
+        () => !valley.stopped && this.current() && this.climb === climb,
+      );
+    valley.result = live();
+    // Nobody may be waiting yet. The player who goes on gets the error, and can try again.
+    valley.result.catch(() => {});
+    this.preparing = valley;
+    return valley;
+  }
+
   private async advanceNow(): Promise<void> {
     if (this.transitioning || !this.current()) return;
     this.transitioning = true;
@@ -3327,26 +3370,23 @@ export class Game {
     this.debriefWorker?.terminate?.();
     this.debriefWorker = null;
     if (this.comparing?.state === 'working') this.comparing.state = 'failed';
+    const valley = this.prepareNext();
+    const season = valley.season;
+    const show = (done: number) => {
+      const words = `The days in the valley: day ${Math.min(DAYS_BETWEEN, 1 + Math.floor(done * DAYS_BETWEEN))} of ${DAYS_BETWEEN}.`;
+      if (status && status.textContent !== words) status.textContent = words;
+      bar.value = done;
+    };
     try {
-      const past = this.season;
-      const season = { ...past, past: [...(past.past ?? [])], history: [...past.history] };
-      // Branch the live climb: a copy made from its saved text would first live every earlier climb again.
-      const from = original.minute;
-      const to = dayOfClimb(original.climbNo + 1) * 1440 + (SEASON[original.climbNo]?.startMinuteOfDay ?? 0);
-      const result = await runFrames(
-        nextClimbFrames(season, forkState(original), branch),
-        (minute) => {
-          if (minute === undefined) return;
-          const done = Math.min(1, Math.max(0, (minute - from) / (to - from)));
-          const words = `The days in the valley: day ${Math.min(DAYS_BETWEEN, 1 + Math.floor(done * DAYS_BETWEEN))} of ${DAYS_BETWEEN}.`;
-          if (status && status.textContent !== words) status.textContent = words;
-          bar.value = done;
-        },
-        current,
-      );
-      if (result === undefined) return;
-      const next = result;
-      if (!this.fitsFile(next ?? original, season, next ? (season.start ?? snapshot(next)) : this.start))
+      if (SEASON[original.climbNo]) {
+        show(valley.done);
+        valley.show = show;
+      }
+      const next = await valley.result;
+      if (next === undefined || !current()) return;
+      // The days began before the comparison was finished; they do not depend on it.
+      for (const record of [season.past?.at(-1), season.history.at(-1)]) if (record) record.branch = branch;
+      if (!this.fitsFile(next ?? original, season, next ? (season.start ?? packState(next)) : this.start))
         return;
       this.season = season;
       installed = true;
@@ -3357,11 +3397,12 @@ export class Game {
         this.seasonPage();
         return;
       }
-      this.begin(next, this.season.start ?? snapshot(next));
+      this.begin(next, this.season.start ?? packState(next));
     } catch (error) {
       if (current() && status)
         status.innerHTML = `The next climb could not start. Try again, or send Feedback if this keeps happening. ${this.errorDetail(error)}`;
     } finally {
+      this.stopPreparing();
       bar.remove();
       this.transitioning = false;
       for (const button of buttons) button.disabled = false;
@@ -3410,30 +3451,6 @@ export class Game {
     );
     this.renderReckoning();
   }
-}
-
-/** How far a rebuild has got, in the player's terms. A valley interval costs about as much as 400 minutes of climb. */
-function rebuildProgress(past: PastClimb[], until: number) {
-  const VALLEY = 400;
-  const opened = (climbNo: number) =>
-    dayOfClimb(climbNo) * 1440 + (SEASON[climbNo - 1]?.startMinuteOfDay ?? 0);
-  const ends = [...past.map((entry) => entry.until), until];
-  const lived = ends.map((end, i) => Math.max(1, end - opened(i + 1)));
-  const total = lived.reduce((a, b) => a + b, 0) + VALLEY * past.length;
-  return ({ climbNo, valley, minute }: RebuildProgress): [string, number] => {
-    const i = climbNo - 1;
-    const before = lived.slice(0, i).reduce((a, b) => a + b, 0) + VALLEY * i;
-    const end = ends[i] ?? until;
-    const here = valley
-      ? (lived[i] ?? 0) + (VALLEY * (minute - end)) / (opened(climbNo + 1) - end)
-      : minute - opened(climbNo);
-    return [
-      valley
-        ? `The days after ${SEASON[i]?.name ?? ''}`
-        : `Climb ${climbNo} of ${SEASON.length}: ${SEASON[i]?.name ?? ''}`,
-      Math.min(1, (before + here) / total),
-    ];
-  };
 }
 
 import { factsOf } from '../sim/debrief.ts';
@@ -3582,8 +3599,6 @@ const ACTIVITY_WORDS: Record<string, string> = {
 };
 const OTHER_EDITION_FILE =
   'This file is from a different version of Rope. Keep the file and start a fresh season.';
-const OTHER_EDITION_NATIVE =
-  'This saved season cannot continue in this version. Keep it and start a new game.';
 /** True when any start text names a different cast edition. Absent or non-string editions fall through to the old errors. */
 function otherEdition(starts: unknown[]): boolean {
   return starts.some((text) => {
@@ -3596,18 +3611,11 @@ function otherEdition(starts: unknown[]): boolean {
     }
   });
 }
-function checkReplayBudget(start: string, inputs: ClimbState['inputs'], minute: number): void {
-  const initial = finiteJSON(start);
-  if (
-    !Number.isSafeInteger(initial.minute) ||
-    !Number.isSafeInteger(minute) ||
-    minute < initial.minute ||
-    minute > initial.minute + 10080 ||
-    !Array.isArray(inputs) ||
-    inputs.length > 10000
-  )
+/** The inputs are in order and end with the saved minute. The rebuild checks that minute against the climb's start. */
+function checkReplayBudget(inputs: ClimbState['inputs'], minute: number): void {
+  if (!Number.isSafeInteger(minute) || minute < 0 || !Array.isArray(inputs) || inputs.length > 10000)
     throw new Error('Unsupported replay boundary.');
-  let previous = initial.minute;
+  let previous = 0;
   for (const input of inputs) {
     if (
       !input ||
@@ -3632,8 +3640,8 @@ async function checkPublicReplay(
 ): Promise<{ season: SeasonState; climb: ClimbState }> {
   if (!raw || raw.game !== 'rope' || raw.v !== 3 || raw.engine !== FRAMEWORK_VERSION)
     throw new Error(OTHER_EDITION_FILE);
-  if (otherEdition([raw.start])) throw new Error(OTHER_EDITION_FILE);
-  checkReplayBudget(raw.start, raw.inputs, finiteJSON(raw.state).minute);
+  if (otherEdition([raw.start, raw.state])) throw new Error(OTHER_EDITION_FILE);
+  checkReplayBudget(raw.inputs, finiteJSON(raw.state).minute);
   const { season, climb } = await rebuild(
     rebuildFrames(raw.seed, raw.chapter, raw.past ?? [], raw.start, raw.inputs, raw.state),
   );
@@ -3674,8 +3682,8 @@ async function nativeFileSave(
   ]);
   const save = structuredClone(raw);
   const start = save.start || save.season.start || '';
-  if (otherEdition([start])) throw new Error(OTHER_EDITION_FILE);
-  checkReplayBudget(start, save.inputs, save.minute);
+  if (otherEdition([start, save.state])) throw new Error(OTHER_EDITION_FILE);
+  checkReplayBudget(save.inputs, save.minute);
   finiteJSON(save.state);
   if (
     !Array.isArray(save.disclosure.unlocked) ||
@@ -3699,13 +3707,16 @@ async function nativeFileSave(
   );
   if (climb.minute !== save.minute || climb.over !== save.over || climb.seed !== save.season.seed)
     throw new Error('Native replay does not match its saved boundary.');
+  const begun = season.start ?? '';
   if (save.season.over) {
     const last = past.at(-1);
     if (!last || nextClimb(season, forkState(climb), last.branch) !== null)
       throw new Error('Invalid completed season.');
   }
-  if (!sameFileValue(season, save.season)) throw new Error('The complete season does not match its replay.');
-  return { save, climb, start };
+  if (!sameFileValue({ ...season, start: null }, { ...save.season, start: null }))
+    throw new Error('The complete season does not match its replay.');
+  save.season.start = season.start;
+  return { save, climb, start: begun };
 }
 async function decodeFile(
   text: string,
@@ -3775,13 +3786,13 @@ async function decodeFile(
       const { climb, season } = await checkPublicReplay(raw, rebuild);
       prepared = {
         climb,
-        start: raw.start,
+        start: season.start ?? '',
         save: {
           v: 3,
           state: raw.state,
           engine: ENGINE_VERSION,
           season,
-          start: raw.start,
+          start: '',
           inputs: structuredClone(climb.inputs),
           minute: climb.minute,
           disclosure: newDisclosure(),
@@ -3809,7 +3820,7 @@ async function decodeFile(
   const measured = JSON.stringify({
     format: 'rope-file-session/2',
     original,
-    native: prepared.save,
+    native: { ...prepared.save, start: '', season: { ...prepared.save.season, start: null } },
     current: {
       ...exportClimb(
         prepared.start,

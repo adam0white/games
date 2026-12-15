@@ -56,7 +56,7 @@ const target = dayOfClimb(2) * 1440 + SEASON[1]!.startMinuteOfDay;
 const valleyStarted = performance.now(),
   cpuStarted = process.cpuUsage();
 valley(climb, target);
-const continued = startClimb(7, dayOfClimb(2), undefined, SEASON[1]!.id, 2, archiveOf(climb), climb.hfActive);
+const continued = startClimb(7, dayOfClimb(2), undefined, SEASON[1]!.id, 2, climb);
 const continuedOpening = snapshot(continued);
 for (let i = 0; i < 3; i++) step(continued);
 if (snapshot(replay(continuedOpening, continued.inputs, continued.minute)) !== snapshot(continued))

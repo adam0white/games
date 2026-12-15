@@ -329,13 +329,13 @@ export class Continuity {
       'The people saved with this run have been restored. Their current browser histories were not loaded. Importing a file gives this run no permission to update those histories.';
     if (skipped.length) this.status += ` ${skipped.map((s) => s.reason).join(' ')}`;
   }
-  ownership(): Ownership {
+  ownership(archives = true): Ownership {
     return structuredClone({
       runId: this.runId,
       heads: this.heads,
       ...(this.skipped.length ? { skipped: this.skipped } : {}),
-      sources: this.sources,
-      archives: this.archives,
+      sources: archives ? this.sources : [],
+      archives: archives ? this.archives : [],
       fileOrigin: this.fileOrigin,
       localOnly: this.localOnly,
     });
