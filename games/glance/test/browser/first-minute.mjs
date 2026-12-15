@@ -22,11 +22,13 @@ try {
   await page
     .locator('#file')
     .setInputFiles({ name: 'opening.json', mimeType: 'application/json', buffer: Buffer.from(run) });
-  await page.locator('.tutorial-cue[data-cue=read]').waitFor({ timeout: 30000 });
+  // Before the first reading the desk shows one request and no notes.
+  await page.locator('.tutorial-target[data-job=level]').waitFor({ timeout: 30000 });
+  assert.equal(await page.locator('.tutorial-cue').count(), 0);
   await page.locator('.tutorial-target[data-job=level]').click();
-  await page.locator('.tutorial-cue[data-cue=radio]').waitFor();
   for (let i = 0; i < 120 && !(await page.locator('.tutorial-cue[data-cue=gate]').count()); i++) {
     if (
+      (await page.locator('#skip').isVisible()) &&
       (await page.locator('#skip').isEnabled()) &&
       (await page.locator('#skip').innerText()).includes('Skip')
     )
@@ -34,12 +36,13 @@ try {
     await page.waitForTimeout(500);
   }
   await page.locator('.tutorial-cue[data-cue=gate]').waitFor({ timeout: 1000 });
-  assert.match(await page.locator('.tutorial-cue').innerText(), /New report since the request: Level:/);
+  assert.match(await page.locator('.tutorial-cue').innerText(), /New report: Level:/);
   await page.locator('.tutorial-target[data-g=gate]').click();
   await page.locator('.tutorial-target[data-job=gate]').click();
   await page.locator('.tutorial-cue[data-cue=radio]').waitFor();
   for (let i = 0; i < 120 && !(await page.locator('.tutorial-cue[data-cue=answer]').count()); i++) {
     if (
+      (await page.locator('#skip').isVisible()) &&
       (await page.locator('#skip').isEnabled()) &&
       (await page.locator('#skip').innerText()).includes('Skip')
     )
@@ -66,7 +69,6 @@ try {
     .locator('#file')
     .setInputFiles({ name: 'opening.json', mimeType: 'application/json', buffer: Buffer.from(run) });
   await early.locator('.tutorial-target[data-job=level]').click();
-  await early.locator('.tutorial-cue[data-cue=radio]').waitFor();
   await early.locator('[data-g=gate]').click();
   await early.locator('.tutorial-cue[data-cue=gate-choice]').waitFor();
   assert.match(await early.locator('.tutorial-cue').innerText(), /Overtopping ends the watch/);

@@ -146,10 +146,10 @@ it('saves a watch without the engine’s history, and opens it again in the same
 }, 60_000);
 
 it('shows the gate and the last three level readings as they were written', () => {
-  const s = replay(7, [], 1330);
+  const s = replay(7, [], 1400);
   expect(exportRun(s, 'x').state.reports.length).toBeGreaterThan(0);
   const level = s.reports.find((r) => r.gauge === 'level');
-  if (!level) throw Error('No opening reading.');
+  if (!level) throw Error('No level reading.');
   s.reports = [1320, 1350, 1380, 1410].map((at, n) => ({
     ...level,
     at: at + 5,
@@ -166,16 +166,50 @@ it('shows the gate and the last three level readings as they were written', () =
   expect(el.textContent).not.toContain('23:30');
 });
 
-it('agrees with the Level tile on a new first night, before anyone has read the level', async () => {
-  keep(replay(7, [], 1322));
-  await boot();
-  await click('cont');
+/** How much of the desk shows. The style sheet hides the rest by this value; happy-dom does not apply it. */
+const desk = () => document.querySelector<HTMLElement>('.watch')?.dataset.desk;
+
+it('starts a new player with no level anywhere, one request and no notes', async () => {
+  const debug = await boot();
+  await click('new');
+  const s = debug.state as GameState;
+  expect(s.board.level).toBeNull();
+  const words = document.getElementById('latest-radio')?.textContent ?? '';
+  expect(words).toContain('I have not been down to read the level yet');
+  expect(words).not.toMatch(/point|\d/);
   expect(document.querySelector('[data-g="level"]')?.textContent).toContain('not read');
-  expect(document.getElementById('desk-strip')?.textContent ?? '').not.toMatch(/\d\.\d/);
+  expect(document.getElementById('desk-strip')?.textContent).toBe('');
+  expect(desk()).toBe('first');
+  expect(document.querySelector('.tutorial-cue')).toBeNull();
+  expect(document.querySelectorAll('.first-call button')).toHaveLength(1);
+  expect(document.getElementById('skip-bar')?.hidden).toBe(true);
+}, 60_000);
+
+it('adds the rest of the desk as reports arrive', async () => {
+  const debug = await boot();
+  await click('new');
+  const s = debug.state as GameState;
+  const ask = async () => {
+    const button = document.querySelector<HTMLElement>('[data-job="level"]');
+    button?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    button?.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    await settle();
+  };
+  await ask();
+  expect(desk()).toBe('first');
+  expect(document.getElementById('skip-bar')?.hidden).toBe(false);
+  for (let n = 0; n < 40 && !s.board.level; n++) await debug.step(1);
+  expect(desk()).toBe('second');
+  expect(document.querySelector('.tutorial-cue')?.textContent).toContain('Now tap Gate');
+  const levels = () => s.reports.filter((r) => r.gauge === 'level').length;
+  for (let n = 0; n < 90 && levels() < 2; n++) await debug.step(1);
+  expect(levels()).toBe(2);
+  expect(desk()).toBe('whole');
+  expect(document.getElementById('desk-strip')?.textContent).toMatch(/Level \d\.\d\d .*\d\.\d\d /);
 }, 60_000);
 
 it('shows the same figure as the Level tile', async () => {
-  keep(readNight());
+  keep(replay(7, [{ at: 1321, kind: 'ask', keeper: 'dai', job: 'level', insist: false }], 1420));
   await boot();
   await click('cont');
   const tile = document.querySelector('[data-g="level"] .num')?.textContent?.replace(' m', '');

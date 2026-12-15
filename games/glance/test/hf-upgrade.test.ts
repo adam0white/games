@@ -57,7 +57,7 @@ it('pins current replay bytes for the HF 4.17 engine identity', async () => {
   for (let minute = 0; minute < 20; minute++) step(state);
   const file = exportCurrent(state);
   expect(createHash('sha256').update(JSON.stringify(file)).digest('hex')).toBe(
-    '1ec0b7eac3be3692f3fab32439a785855e1095291767c2c0b91a606e83c4fa79',
+    '762e3ef0b99bb4c291c35169d34e3bf1060b02ccb26dc44510bf3985466dc6e4',
   );
   expect(exportCurrent(importCurrent(structuredClone(file)))).toEqual(file);
 });

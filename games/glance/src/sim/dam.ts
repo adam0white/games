@@ -100,7 +100,7 @@ import {
 } from './water.ts';
 
 /** Change this when the rules, the words kept in a run, or the saved form change: earlier runs are then refused by name. */
-export const GAME_VERSION = 'glance@hf417-2';
+export const GAME_VERSION = 'glance@hf417-3';
 export const NIGHTS = 12;
 export interface WatchRules {
   edition: 'extended-2';
@@ -1036,12 +1036,23 @@ function startNight(s: GameState, night: number) {
     return;
   }
   const gateR = handover(s, lead, 'gate', w.gate);
-  const levelR = handover(s, lead, 'level', w.level);
   s.board.gate = gateR;
+  // On the first night he has not been down to the gauge yet: the level is the first thing the desk asks for.
+  if (night === 1) {
+    say(
+      s,
+      lead,
+      `Good evening. It is raining up here, and the gate is ${turnWords(w.gate)}. I have not been down to read the level yet.`,
+      'answer',
+    );
+    recordSeries(s);
+    return;
+  }
+  const levelR = handover(s, lead, 'level', w.level);
   say(
     s,
     lead,
-    `Good evening. The level is ${spoken(levelR.value)}, and the gate is ${turnWords(w.gate)}. ${night === 1 ? 'It is raining up here.' : 'It is still raining.'}`,
+    `Good evening. The level is ${spoken(levelR.value)}, and the gate is ${turnWords(w.gate)}. It is still raining.`,
     'report',
   );
   s.board.level = levelR;
@@ -1808,7 +1819,7 @@ function keeperMinute(s: GameState, k: KeeperState, _rain: number) {
 function idleOffers(s: GameState, k: KeeperState): Affordance[] {
   const all = offersFor(s, k.id);
   const lastLevel = [...s.reports].reverse().find((r) => r.who === k.id && r.gauge === 'level');
-  const stale = !lastLevel || s.minute - lastLevel.at > 50;
+  const stale = s.minute - (lastLevel?.at ?? watchFrom(s.night)) > 50;
   return all.filter((o) => o.id === 'stove' || (o.id === 'level' && stale));
 }
 

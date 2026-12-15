@@ -1220,6 +1220,16 @@ function renderTutorial() {
   if (!target) return;
   const existing = root.querySelector<HTMLElement>('.tutorial-cue');
   const waited = cue === 'radio' && s.minute - tutorialStarted >= 30;
+  // The first call says the same as the first note, and before any reading the answer itself is the next step.
+  const asking = cue === 'read' && !!root.querySelector('.first-call');
+  if (asking || (cue === 'radio' && !waited && !sheet && deskStage(s) === 'first')) {
+    existing?.remove();
+    tutorialAnchor?.classList.remove('tutorial-target');
+    tutorialAnchor?.removeAttribute('aria-describedby');
+    tutorialAnchor = asking ? target : null;
+    if (asking) target.classList.add('tutorial-target');
+    return;
+  }
   if (
     existing?.dataset.cue === cue &&
     existing.dataset.waited === String(waited) &&
@@ -1249,7 +1259,7 @@ function renderTutorial() {
     cue === 'read'
       ? 'Keep the dam below its crest. Ask for a level reading.'
       : cue === 'gate'
-        ? `${tutorialReply ? `${tutorialReplyIsReport ? 'New report since the request' : `${tutorialSpeaker === 'callum' ? 'Callum' : 'Dai'} said`}: ${tutorialReply}. ` : ''}Tap Gate. Overtopping ends the watch; releases reach town later.`
+        ? `${tutorialReply ? `${tutorialReplyIsReport ? 'New report' : `${tutorialSpeaker === 'callum' ? 'Callum' : 'Dai'} said`}: ${tutorialReply}. ` : ''}Now tap Gate. Opening it lets water out. That water reaches the town later.`
         : cue === 'gate-choice'
           ? 'Choose a gate request. Overtopping ends the watch; releases reach town later.'
           : cue === 'radio'
@@ -1312,7 +1322,11 @@ function drawTop() {
     words(caption, s.radioOut ? 'The radio is out.' : pending ? '' : 'No report is on its way.');
   }
   const bar = document.getElementById('skip-bar');
-  if (bar) bar.hidden = sheet !== null;
+  const level = deskStage(s);
+  // Before the first reading, Skip appears when there is an answer to wait for.
+  if (bar) bar.hidden = sheet !== null || (level === 'first' && !skipUntil && !hasPending(s));
+  const desk = document.querySelector<HTMLElement>('.watch');
+  if (desk && desk.dataset.desk !== level) desk.dataset.desk = level;
 }
 
 function hasPending(st: GameState) {
@@ -1333,10 +1347,7 @@ function drawBoard() {
   const plan = planOf(s);
   const html = GAUGES.filter((g) => (g.id === 'weir' ? plan.weir : g.id === 'bridge' ? plan.inn : true))
     .map((g) => {
-      // Only Dai's opening greeting is held back on the first night. Any later level report, asked for or
-      // not, is a reading he gave, so the tile shows it with its time.
-      const firstLevel = g.id === 'level' && !!s && s.board.level !== null && nobodyHasRead(s);
-      const r = firstLevel ? null : (s?.board[g.id] ?? null);
+      const r = s?.board[g.id] ?? null;
       const age = r && s ? s.minute - r.at : 0;
       const fade = r ? Math.max(0.35, 1 - age / 150) : 0.35;
       const who = r ? (r.who === 'nerys' ? 'Nerys' : NAMES[r.who as KeeperId]) : '';
@@ -1368,7 +1379,7 @@ function drawBoard() {
       );
   });
   const strip = document.getElementById('desk-strip');
-  if (strip) patch(strip, deskStrip(s, nobodyHasRead(s)));
+  if (strip) patch(strip, deskStrip(s));
 }
 
 /** The figure before this one, as a desk keeps it beside the new one: two men's readings side by side. */
@@ -1514,7 +1525,7 @@ function drawConcern() {
             : line,
   );
   const ids = planOf(s).keepers;
-  const body = `${s.rules ? `<button class="keeper-chip" data-watch-arrangements="1">Watch arrangements</button>` : ''}${s.radioOut ? '<span class="radio-chip">The radio has static.</span>' : ''}${ids.map((id) => `<button class="keeper-chip ${lines.find((l) => l.startsWith(`${NAMES[id]}:`))?.includes('not answering') ? 'not-answering' : ''}" data-k="${id}" title="${esc(lines.find((l) => l.startsWith(`${NAMES[id]}:`)) ?? '')}"><b>${NAMES[id]}</b> · ${esc(shortConcern(lines.find((l) => l.startsWith(`${NAMES[id]}:`)) ?? ''))}</button>`).join('')}${planOf(s).inn ? `<button class="keeper-chip" data-inn="1"><b>Nerys</b> · ${esc(viewingInnUnavailable(s) ? (s.viewing?.stage === 'watching' ? 'Watching the sky.' : s.viewing?.stage === 'returning' ? 'Walking back.' : 'Unavailable at the inn.') : telescopeReturning(s) ? 'She is returning from the telescope and cannot witness the river steps yet.' : shortConcern(lines.find((l) => l.startsWith('Nerys:')) ?? 'Nerys: She is available.'))}</button>` : ''}`;
+  const body = `${s.rules ? `<button class="keeper-chip" data-watch-arrangements="1"><span>Watch arrangements</span></button>` : ''}${s.radioOut ? '<span class="radio-chip">The radio has static.</span>' : ''}${ids.map((id) => `<button class="keeper-chip ${lines.find((l) => l.startsWith(`${NAMES[id]}:`))?.includes('not answering') ? 'not-answering' : ''}" data-k="${id}" title="${esc(lines.find((l) => l.startsWith(`${NAMES[id]}:`)) ?? '')}"><span><b>${NAMES[id]}</b> · ${esc(shortConcern(lines.find((l) => l.startsWith(`${NAMES[id]}:`)) ?? ''))}</span></button>`).join('')}${planOf(s).inn ? `<button class="keeper-chip" data-inn="1"><span><b>Nerys</b> · ${esc(viewingInnUnavailable(s) ? (s.viewing?.stage === 'watching' ? 'Watching the sky.' : s.viewing?.stage === 'returning' ? 'Walking back.' : 'Unavailable at the inn.') : telescopeReturning(s) ? 'She is returning from the telescope and cannot witness the river steps yet.' : shortConcern(lines.find((l) => l.startsWith('Nerys:')) ?? 'Nerys: She is available.'))}</span></button>` : ''}`;
   patch(el, body);
 }
 
@@ -1528,7 +1539,7 @@ function drawSheet() {
     const key = `log|${first}|${s.chapterPaused}`;
     if (sheetKey !== key) {
       sheetKey = key;
-      el.innerHTML = `${first ? `<div class="first-call"><p>Nobody has read the level tonight.</p>${s.chapterPaused ? '' : '<p>You can also tap Gate to ask Dai to change its setting. He may refuse or ask you to wait.</p>'}${verbButtons([{ h: deskHint(s, 'dai', 'level'), label: 'Ask Dai to read the level', insist: deskHint(s, 'dai', 'level', undefined, true) }])}</div>` : ''}<div class="log" id="log" aria-live="polite"></div>`;
+      el.innerHTML = `${first ? `<div class="first-call"><p>Keep the water below the top of the dam. First, find out how high it is.</p>${verbButtons([{ h: deskHint(s, 'dai', 'level'), label: 'Ask Dai to read the level', insist: deskHint(s, 'dai', 'level', undefined, true) }])}</div>` : ''}<div class="log" id="log" aria-live="polite"></div>`;
       const firstButton = el.querySelector<HTMLButtonElement>('[data-job]');
       if (firstButton) bindHold(firstButton, (insist) => ask('dai', 'level', undefined, insist));
     }
@@ -2025,14 +2036,22 @@ function deskHint(st: GameState, who: KeeperId, job: Job, target?: number, insis
   return h;
 }
 
-/**
- * True until a keeper reports the level after Dai's opening greeting. A later report counts whether it was
- * asked for, volunteered, or came from a standing request. The greeting is not treated as a field reading.
- */
+/** True on the first night until the desk asks for something or a keeper reports the level. */
 function nobodyHasRead(st: GameState): boolean {
-  if (st.night !== 1 || st.inputs.some((i) => i.kind === 'ask')) return false;
-  const opening = st.reports.find((x) => x.gauge === 'level');
-  return !st.board.level || st.board.level === opening;
+  return st.night === 1 && !st.board.level && !st.inputs.some((i) => i.kind === 'ask');
+}
+
+/**
+ * How much of the desk a new player sees. `first`: the picture, the tiles, the keeper's words and one thing to
+ * press, until any report arrives or an hour passes. `second`: the goal, the keepers and the radio log as well.
+ * `whole`: everything, once there are two level readings to compare, and on every later night.
+ */
+function deskStage(st: GameState): 'first' | 'second' | 'whole' {
+  if (st.night > 1) return 'whole';
+  const levels = st.reports.filter((r) => r.gauge === 'level' && !st.held.includes(r)).length;
+  if (levels > 1) return 'whole';
+  // The opening gate figure is a report too.
+  return st.reports.length > 1 || st.minute - watchFrom(1) >= 60 ? 'second' : 'first';
 }
 
 /** The radio, away, asleep and doze cases are described on the buttons themselves; no call sentence applies. */

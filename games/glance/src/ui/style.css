@@ -1658,6 +1658,10 @@ input[type="text"],
     white-space: normal;
     overflow: hidden;
     overflow-wrap: anywhere;
+  }
+  /* A button does not clamp its own text, so the words sit in a box that does. */
+  #concern .keeper-chip > span {
+    overflow: hidden;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -1704,4 +1708,27 @@ input[type="text"],
 }
 .tutorial-cue button {
   flex: none;
+}
+
+/* A new player meets the desk in steps: see `deskStage` in app.ts. */
+.watch[data-desk="first"] :is(.state-strip, .desk-reminder, .log),
+.watch:is([data-desk="first"], [data-desk="second"]) :is(#compare-observations, [data-watch-arrangements]) {
+  display: none;
+}
+@media (max-width: 767px) {
+  .watch[data-desk="first"] .scene {
+    flex-basis: clamp(120px, 62vw, 300px);
+  }
+  .watch[data-desk="second"] .desk-reminder {
+    min-height: 0;
+  }
+  /* One keeper on the first night: his whole status fits. */
+  .watch[data-desk="second"] #concern .keeper-chip {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+/* Room for the gold outline, so it does not touch the sentence above. */
+.first-call .verbs {
+  margin-top: 8px;
 }

@@ -295,17 +295,17 @@ describe('F-2209 what a new call does to earlier work', () => {
     queueInput(s, { kind: 'ask', keeper: 'dai', job: 'gate', target: 2, insist: false });
     expect(s.inputs.slice(s.applied).map((i) => i.kind)).toEqual(['ask', 'ask']);
     for (let i = 0; i < 40; i++) step(s);
-    expect(levelReports(s)).toEqual([1320]);
+    expect(levelReports(s)).toEqual([]);
     expect(s.reports.some((r) => r.gauge === 'gate' && r.at > 1320)).toBe(true);
   });
   it('source: repeating the active level call restarts it and the report comes later', () => {
-    expect(levelReports(play())).toEqual([1320, 1331]);
-    expect(levelReports(play({ job: 'level' }))).toEqual([1320, 1334]);
+    expect(levelReports(play())).toEqual([1331]);
+    expect(levelReports(play({ job: 'level' }))).toEqual([1334]);
   });
   it('source: a request he does not take up still interrupts the active job and delays its report', () => {
     const s = play({ job: 'nap' });
     expect(dai(s).job?.job).not.toBe('nap');
-    expect(levelReports(s)).toEqual([1320, 1334]);
+    expect(levelReports(s)).toEqual([1334]);
   });
   it('desk: with the first call still queued the gate sheet says once that a new call replaces it', async () => {
     const debug = await boot();
@@ -366,12 +366,13 @@ describe('F-2209 what a new call does to earlier work', () => {
 });
 
 describe('F-2350 level tile after Dai reads on his own', () => {
-  it('source: with no ask at all Dai reports the level again, so a later report exists', () => {
+  it('source: with no ask at all Dai goes down and reports the level within 80 minutes', () => {
     const s = newGame(7);
     for (let i = 0; i < 80; i++) step(s);
     expect(s.inputs.some((i) => i.kind === 'ask')).toBe(false);
     const level = s.reports.filter((r) => r.gauge === 'level');
-    expect(level.length).toBeGreaterThan(1);
+    expect(level.length).toBeGreaterThan(0);
+    expect(level[0]?.at).toBeGreaterThan(1320 + 50);
     expect(s.board.level).toBe(level.at(-1));
   });
   it('desk: the tile shows that later reading with its written time, not "not read"', async () => {
@@ -431,7 +432,9 @@ describe('F-2353 / F-2359 doubt receipt', () => {
   it('says it was not recorded when the mark was made on a reading that is no longer on the board', async () => {
     const debug = await toLevelSheet();
     const s = debug.state as ReturnType<typeof newGame>;
-    const levels = s.reports.filter((r) => r.gauge === 'level');
+    const readings = () => s.reports.filter((r) => r.gauge === 'level');
+    for (let n = 0; n < 90 && readings().length < 2; n++) await debug.step(1);
+    const levels = readings();
     expect(levels.length).toBeGreaterThan(1);
     const old = levels[0] as Report;
     expect(s.board.level).not.toBe(old);
@@ -527,7 +530,7 @@ describe('F-2348 opening notes and the Dai strip (source candidates, geometry no
     const { readFileSync } = await import('node:fs');
     const css = readFileSync('src/ui/style.css', 'utf8');
     const rule = css.match(/@media \(max-width: 767px\) \{\s*#concern \.keeper-chip \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toContain('-webkit-line-clamp: 2');
+    expect(css).toMatch(/#concern \.keeper-chip > span \{[^}]*-webkit-line-clamp: 2/);
     expect(rule).toContain('white-space: normal');
     expect(rule).not.toContain('nowrap');
   });
@@ -556,7 +559,7 @@ describe('F-2349 the existing optional talk, named without answering Morgan', ()
   it('the question fixture is the exact native current-engine replay', () => {
     const bytes = readFileSync('test/fixtures/dai-morgan-seed7-1511.json.gz');
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-      '0e69d7ff5a4fc41d7fd85b1b76f600d575e04c8dce2b84f65e86b06e4a9569e4',
+      'aa21275b16a0403a1d39d249bf840e3f9f12d2ef16c67be472ab8d2ff51bd015',
     );
     const state = replay(7, [], 1510);
     const asked = () =>
@@ -823,9 +826,9 @@ describe('RT7 first-call instruction after a volunteered level report', () => {
     await click('cont');
     expect(document.querySelector('[data-g="level"]')?.textContent).not.toContain('not read');
     expect(document.querySelector('.first-call')).toBeNull();
-    expect(document.getElementById('sheet')?.textContent).not.toContain('Nobody has read the level tonight');
+    expect(document.getElementById('sheet')?.textContent).not.toContain('First, find out how high it is');
   });
-  it('hides the gate pointer in a restored paused watch and shows it after public resume', async () => {
+  it('keeps the first call in a restored paused watch and takes a gate request after public resume', async () => {
     const original = newGame(7);
     queueInput(original, { kind: 'pause' });
     step(original);
@@ -841,14 +844,11 @@ describe('RT7 first-call instruction after a volunteered level report', () => {
     });
     const debug = await boot();
     await click('cont');
-    const cue = 'You can also tap Gate to ask Dai to change its setting. He may refuse or ask you to wait.';
     expect(debug.state?.chapterPaused).toBe(true);
     expect(document.querySelector('.first-call [data-job="level"]')).not.toBeNull();
-    expect(document.querySelector('.first-call')?.textContent).not.toContain(cue);
     await click('menu');
     await click('dialog-back');
     expect(debug.state?.chapterPaused).toBe(false);
-    expect(document.querySelector('.first-call')?.textContent).toContain(cue);
     (document.querySelector('[data-g="gate"]') as HTMLElement).click();
     const gate = document.querySelector<HTMLElement>('#sheet [data-job="gate"]');
     expect(gate).not.toBeNull();
@@ -871,16 +871,14 @@ describe('RT7 first-call instruction after a volunteered level report', () => {
     expect(choices.length).toBeGreaterThan(0);
     expect(choices[0]?.querySelector('.h')?.textContent?.trim()).toBeTruthy();
     await click('x');
-    expect(document.querySelector('.first-call')?.textContent).toContain(
-      'You can also tap Gate to ask Dai to change its setting. He may refuse or ask you to wait.',
-    );
+    expect(document.querySelector('.first-call')).not.toBeNull();
     await tap(document.querySelector('.first-call [data-job="level"]') as HTMLElement);
     expect(document.querySelector('.first-call')).toBeNull();
   });
   it('a new game still shows the staged first call', async () => {
     await boot();
     await click('new');
-    expect(document.querySelector('.first-call')?.textContent).toContain('Nobody has read the level tonight');
+    expect(document.querySelector('.first-call')?.textContent).toContain('First, find out how high it is');
   });
 });
 
@@ -906,19 +904,24 @@ describe('Level tile name and quoted keeper words (UI fixture: happy-dom, real w
     expect(name).not.toMatch(/\b\w \w \w\b/);
     expect(tile.getAttribute('aria-pressed')).toBe('false');
   });
-  it('before Dai reads again the level sheet quotes his real opening sentence, not a rebuilt phrase', async () => {
+  it('before Dai reads the level the sheet says so, and quotes no figure', async () => {
     const debug = await dayOneRead(3);
-    const state = debug.state as ReturnType<typeof newGame>;
-    const opening = state.board.level as Report;
-    expect(opening.at).toBe(1320);
-    const said = state.said.find((x) => x.kind === 'report' && x.who === 'dai' && x.at === 1320);
-    expect(said?.text).toMatch(/^Good evening\. The level is .*, and the gate is /);
+    expect(debug.state?.board.level).toBeNull();
     (document.querySelector('[data-g="level"]') as HTMLElement).click();
     await settle();
-    const hint = document.getElementById('sheet')?.textContent ?? '';
-    expect(hint).toContain(`“${said?.text}”`);
-    expect(hint).not.toContain("I'm sure");
+    expect(document.getElementById('threshold')?.textContent).toContain('The level has not been read.');
+    expect(document.getElementById('sheet')?.textContent).not.toMatch(/Good evening/);
   });
+  it('quotes the opening sentence of a later night for the reading it names', () => {
+    const state = newGame(7);
+    while (state.night === 1) {
+      if (state.phase === 'dawn') queueInput(state, { kind: 'next' });
+      else step(state);
+      if (state.phase === 'end') throw Error('This seed no longer reaches the second night.');
+    }
+    const opening = state.board.level as Report;
+    expect(exactWords(state, opening)).toMatch(/^Good evening\. The level is .*, and the gate is /);
+  }, 120_000);
   it('a later report is quoted only when its retained line matches; a radio-delayed one never is', async () => {
     const debug = await dayOneRead(15);
     const state = debug.state as ReturnType<typeof newGame>;
