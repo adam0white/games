@@ -74,7 +74,7 @@ describe('the words', () => {
 
   it('name only people in the cast, never a year, and never call a thing a win', () => {
     const known = new Set([
-      ...Object.values(CAST).map((c) => c.name.toLocaleUpperCase('en').replace('RIZA', 'RIZA')),
+      ...Object.values(CAST).map((c) => c.name.toLocaleUpperCase('en')),
       'DOCTOR',
       'NURSE',
       'WOMAN',

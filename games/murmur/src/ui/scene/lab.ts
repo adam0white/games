@@ -233,20 +233,19 @@ function cardHash(): string {
   const props = Object.entries(state.props)
     .map(([k, v]) => `${k}:${v}`)
     .join(',');
-  return [
-    'view=card',
-    `place=${state.place}`,
-    `t=${state.t}`,
-    `look=${state.look}`,
-    `people=${state.people}`,
-    `tired=${state.tired}`,
-    `tense=${state.tense}`,
-    `theme=${state.theme}`,
-    `still=${state.still ? 1 : 0}`,
-    props ? `props=${props}` : '',
-  ]
-    .filter(Boolean)
-    .join('&');
+  const q = new URLSearchParams({
+    view: 'card',
+    place: state.place,
+    t: String(state.t),
+    look: state.look,
+    people: state.people,
+    tired: String(state.tired),
+    tense: String(state.tense),
+    theme: state.theme,
+    still: state.still ? '1' : '0',
+  });
+  if (props) q.set('props', props);
+  return q.toString();
 }
 
 function mount(el: HTMLElement, look: Look, spec: SceneSpec, still = state.still): SceneHandle {
@@ -307,11 +306,12 @@ function build() {
       .join('')}</div>
     <div class="grp">${btn('Sound', state.sound, 'data-sound')}${btn('Reduced motion', state.still, 'data-still')}${btn('Dark paper', state.theme === 'dark', 'data-theme-btn')}</div>
   </div>
-  <div class="lab-stages"><iframe class="lab-phone" title="The scene in the game's card, phone size" src="scene-lab.html#${cardHash()}"></iframe><div style="flex:1 1 420px;display:flex;flex-direction:column;gap:10px"><div class="lab-strip" data-strip="ink"></div><div class="lab-strip" data-strip="lamp"></div></div></div>
+  <div class="lab-stages"><iframe class="lab-phone" title="The scene in the game's card, phone size"></iframe><div style="flex:1 1 420px;display:flex;flex-direction:column;gap:10px"><div class="lab-strip" data-strip="ink"></div><div class="lab-strip" data-strip="lamp"></div></div></div>
   <h2>Every place, four times of day, both looks (still)</h2>
   <div class="lab-sheet" id="lab-sheet"></div>`;
   // The phone is a frame of this same page, so the game's own media queries see a phone-sized window.
   const phone = host.querySelector('iframe') as HTMLIFrameElement;
+  phone.src = `scene-lab.html#${cardHash()}`;
   let nudge = 0;
   const inPhone = (extra: string) => {
     nudge += 1;
