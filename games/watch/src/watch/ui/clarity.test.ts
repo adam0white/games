@@ -24,6 +24,7 @@ import type { MainToWorker, WorkerToMain } from '../protocol.ts';
 import type { SimEvent } from '../sim/actor.ts';
 import { applyDuskRest } from '../sim/dusk-rest.ts';
 import { applyInput, newGame, stepMinute } from '../sim/night.ts';
+import { WATCH_SCENARIO_VERSION } from '../sim/rules.ts';
 import { buildFrame, type Frame } from '../sim/view.ts';
 import type { WatchActions } from './useWatch.ts';
 
@@ -1481,7 +1482,7 @@ it('shows each shelf page’s fictional date without version or save timestamps'
   const el = render(
     createElement(Shelf, {
       shelf: [
-        { ...base, id: 'a:auto', chronicle: 'a', savedAt: 1000, scenario: 26 },
+        { ...base, id: 'a:auto', chronicle: 'a', savedAt: 1000, scenario: WATCH_SCENARIO_VERSION },
         { ...base, id: 'b:auto', chronicle: 'b', savedAt: 2000, scenario: 12, year: 2 },
         { ...base, id: 'c:auto', chronicle: 'c', savedAt: 3000, when: 'spring' },
       ],

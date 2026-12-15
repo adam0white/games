@@ -7,7 +7,6 @@ import { requestReason } from './moments.ts';
 import { alert, litSection, nightEnd, TOKEN_LINGER, theSection } from './night.ts';
 import type { NightInput, NightRequest } from './night-actions.ts';
 import { isPost, nameOf, personOf } from './people.ts';
-import { legacyWatchRules } from './rules.ts';
 import type { WatchState } from './state.ts';
 
 export interface NightRecord {
@@ -231,19 +230,13 @@ export function followNightRecords(
   before: WatchState['place'],
   until: number,
 ): void {
-  const legacy = legacyWatchRules(s);
   for (const e of events) {
     for (const r of s.nightRecords ?? []) {
       const posting =
-        !legacy &&
-        r.kind === 'hold' &&
-        !r.moment &&
-        s.posts[r.by] &&
-        r.affordance === `post:${s.posts[r.by]}`;
+        r.kind === 'hold' && !r.moment && s.posts[r.by] && r.affordance === `post:${s.posts[r.by]}`;
       if ((!r.moment && !posting) || r.by !== e.personId || r.answer || e.at < r.sentAt || e.at >= r.until)
         continue;
       if (
-        !legacy &&
         e.kind === 'decide' &&
         e.affordanceId === r.affordance &&
         (e.verdict === 'assented' || e.verdict === 'complied')
@@ -305,7 +298,7 @@ export function followNightRecords(
         ...(s.tokens.some(
           (t) =>
             t.section === section &&
-            (t.state === 'foot' || (t.state === 'in' && (legacy || s.minute - t.since <= TOKEN_LINGER))),
+            (t.state === 'foot' || (t.state === 'in' && s.minute - t.since <= TOKEN_LINGER)),
         )
           ? { threatAt: s.minute }
           : {}),

@@ -32,7 +32,6 @@ import { ageOf, childrenOf } from './life.ts';
 import { theSection } from './night.ts';
 import { familyWords, isHere, isWatcher, KEEPER_ID, personOf } from './people.ts';
 import { keeperImpressions } from './reads.ts';
-import { legacyWatchRules } from './rules.ts';
 import type { NightNote, WatchState } from './state.ts';
 
 export type Topic = 'night' | 'body' | 'home' | 'gate';
@@ -138,9 +137,7 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
       .sort((a, b) => b[1] - a[1]);
     for (const [k, v] of fears) reportActor(s, KEEPER_ID, who, `fear@${k}`, v, TALK_WEIGHT);
     reportActor(s, KEEPER_ID, who, 'fear', said.fear, TALK_WEIGHT);
-    const incident = legacyWatchRules(s)
-      ? undefined
-      : s.notes.findLast((n) => n.who === who && n.section && nightIncident[n.kind]);
+    const incident = s.notes.findLast((n) => n.who === who && n.section && nightIncident[n.kind]);
     const worst = s.notes.filter((n) => n.who === who).at(-1);
     const left = s.notes.find(
       (n) => n.who === who && (n.kind === 'fled' || n.kind === 'ran' || n.kind === 'slept'),
@@ -171,7 +168,7 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
                 `“I couldn’t feel my hands, so I came down from ${at}.”`,
                 `“I left ${at} to get warm. I should have stayed.”`,
               ]);
-    } else if (!legacyWatchRules(s)) {
+    } else {
       const repelled = SECTION_IDS.find((section) => s.tally.heroes[section].includes(who));
       text = repelled
         ? `“I drove one back at ${theSection(repelled)}.”`
@@ -183,41 +180,7 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
                 '“I’m tired. I can talk about the watch later.”',
                 '“I haven’t much to tell you.”',
               ]);
-    } else if (top && top[1] > 0.45) {
-      const at = theSection(top[0] as SectionId);
-      text = own(s, who, 'feared', [
-        `“I keep seeing ${at} when I shut my eyes.”`,
-        `“I don’t want to go back to ${at}.”`,
-        `“${capitalised(at)} frightens me now.”`,
-        `“I still hear the noises from ${at} when it is quiet.”`,
-      ]);
-    } else if (top) {
-      const at = theSection(top[0] as SectionId);
-      text = own(s, who, 'uneasy', [
-        `“It was all right. I don’t love ${at}.”`,
-        `“It was fine, but ${at} makes me uneasy.”`,
-        `“I managed. I would rather not stand at ${at} again.”`,
-        `“Nothing much. ${capitalised(at)} is not my favourite place.”`,
-      ]);
-    } else if (worst?.kind === 'carrier') text = '“I got someone down off the wall. That’s what I remember.”';
-    else if (said.fear > 0.35) text = '“I don’t want to talk about it.”';
-    else
-      text =
-        p.traits.emotionality > 0.6
-          ? own(s, who, 'jumpy', [
-              '“I jumped at every owl. Nothing came, though.”',
-              '“Every sound made me jump, but nothing came.”',
-            ])
-          : p.traits.extraversion > 0.6
-            ? own(s, who, 'chatty', [
-                '“The night was long and cold. I talked to the stones.”',
-                '“Long and cold. I sang under my breath to stay awake.”',
-              ])
-            : own(s, who, 'steady', [
-                '“The night was long and cold, but I could stand it.”',
-                '“Cold, but I have stood worse nights.”',
-                '“Long and quiet. I could stand it.”',
-              ]);
+    }
   } else if (topic === 'body') {
     reportActor(s, KEEPER_ID, who, 'pain', said.pain, TALK_WEIGHT);
     reportActor(s, KEEPER_ID, who, 'fatigue', said.fatigue, TALK_WEIGHT);
@@ -372,7 +335,7 @@ function homeWords(s: WatchState, who: string): string {
   if (spouse && spouse.affection > 0.5)
     return `“${name(spouse.q.id)} keeps the fire burning until I’m home.”`;
   if (spouse) return `“It is quiet at home. ${name(spouse.q.id)} worries, I think.”`;
-  const youngFamily = legacyWatchRules(s) ? null : familyWords(s, who, 18);
+  const youngFamily = familyWords(s, who, 18);
   if (youngFamily)
     return `“I look after ${youngFamily.replace(/^(his|her|their) /, 'my ')}. I try to be home by dawn.”`;
   if (kids.length > 0) return '“The children are grown. The house is too big now.”';

@@ -5,15 +5,13 @@ import { spousesOf } from './actor-life.ts';
 import { DAY } from './config.ts';
 import { familyComes } from './fair.ts';
 import { living } from './life.ts';
-import { markWatchScenario } from './rules.ts';
 import { WatchRun } from './run.ts';
 import { liveDays } from './season.ts';
 
-it.each([26, 27, 28])('scenario %i takes in a whole family, tied to one another', (scenario) => {
-  const run = new WatchRun(1, undefined, undefined, scenario);
+it('takes in a whole family, tied to one another', () => {
+  const run = new WatchRun(1);
   run.input({ k: 'start' });
   const s = run.state;
-  markWatchScenario(s, scenario);
   const before = living(s).length;
   const first = s.nextBorn;
   familyComes(s, s.minute, 'refugees');
@@ -32,6 +30,5 @@ it.each([26, 27, 28])('scenario %i takes in a whole family, tied to one another'
   const midnight = (Math.floor(s.minute / DAY) + 1) * DAY;
   liveDays(s, midnight + DAY);
   expect(family.every((p) => living(s).some((q) => q.id === p.id))).toBe(true);
-  // One is enough: this replays the whole run.
-  if (scenario === 28) actorRuntime(s).verify();
+  actorRuntime(s).verify();
 });

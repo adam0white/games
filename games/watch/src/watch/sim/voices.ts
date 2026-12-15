@@ -8,7 +8,6 @@
 import { type WatchPerson as Person, actorReport as selfReport } from './actor.ts';
 import { DAY, postSection, SECTION_IDS, type SectionId, type WatcherId } from './config.ts';
 import { familyWords, isPost, isWatcher, nameOf, villager } from './people.ts';
-import { legacyWatchRules } from './rules.ts';
 import type { NightNote, WatchState } from './state.ts';
 
 function theSec(id: SectionId): string {
@@ -79,7 +78,6 @@ export interface Tell {
  * or a bond. A watcher the bell held says how it felt, more bitterly the more they value their own say.
  */
 export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: string }[]; tells: Tell[] } {
-  const legacy = legacyWatchRules(s);
   const out: { who: WatcherId; text: string }[] = [];
   const tells: Tell[] = [];
   let dozeTold = false;
@@ -101,7 +99,7 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
     };
     const post = s.posts[id];
     const atDawn = s.place[id];
-    const stood = legacy ? (post ? postSection(post) : null) : isPost(atDawn) ? postSection(atDawn) : null;
+    const stood = isPost(atDawn) ? postSection(atDawn) : null;
     const told = selfReport(p);
     const bitten = noteOf(s.notes, id, ['bitten']);
     const down = noteOf(s.notes, id, ['downed']);
@@ -145,15 +143,9 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
             : told.pain > 0.3
               ? ' My leg could not support my weight.'
               : ' I was very cold.';
-      if (left.kind === 'froze' && !legacy)
+      if (left.kind === 'froze')
         say('froze', [
           `“I couldn’t move at ${at}.”`,
-          `“I stood still at ${at}. I could not move my legs.”`,
-          `“At ${at} I just… stopped. I’m sorry.”`,
-        ]);
-      else if (left.kind === 'froze')
-        say('froze', [
-          `“I couldn’t move at ${at}. They were too close.”`,
           `“I stood still at ${at}. I could not move my legs.”`,
           `“At ${at} I just… stopped. I’m sorry.”`,
         ]);
@@ -165,12 +157,12 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
           `“I left ${at}.${why}”`,
         ]);
       tell(`fear@${left.section}`, 0.75);
-    } else if (!legacy && slept?.section) {
+    } else if (slept?.section) {
       say('slept', [
         `“I left ${theSec(slept.section)} to go to bed.”`,
         `“I couldn’t keep my eyes open at ${theSec(slept.section)}. I went home to sleep.”`,
       ]);
-    } else if (!legacy && shaken?.section) {
+    } else if (shaken?.section) {
       say('shaken', [
         `“I was frightened at ${theSec(shaken.section)}.”`,
         `“I felt afraid while I stood at ${theSec(shaken.section)}.”`,
@@ -201,36 +193,16 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
       );
       used.add(said.at(-1) ?? '');
     } else if (drove) {
-      say(
-        'drove',
-        legacy
-          ? [
-              `“They came at ${theSec(drove)}. We sent them off.”`,
-              `“Something tried to cross ${theSec(drove)}. It did not try again.”`,
-              `“I had a stone in the sling all night at ${theSec(drove)}. I was glad I did.”`,
-            ]
-          : [`“I drove one back at ${theSec(drove)}.”`, `“My sling drove one off at ${theSec(drove)}.”`],
-      );
+      say('drove', [
+        `“I drove one back at ${theSec(drove)}.”`,
+        `“My sling drove one off at ${theSec(drove)}.”`,
+      ]);
     } else if (fear && fear.level > 0.15) {
       // Said from where they stood: a fear of another stretch is told as looking over at it.
-      if (!legacy)
-        say('fear', [
-          `“I am uneasy about ${theSec(fear.section)}.”`,
-          `“I dread standing at ${theSec(fear.section)}.”`,
-        ]);
-      else if (stood && stood !== fear.section)
-        say('fear-far', [
-          `“From ${theSec(stood)} I kept looking over at ${theSec(fear.section)}.”`,
-          `“I was glad not to be on ${theSec(fear.section)}.”`,
-          `“Every sound from ${theSec(fear.section)} startled me.”`,
-        ]);
-      else
-        say('fear', [
-          `“I don’t like ${theSec(fear.section)}. Something’s out there.”`,
-          `“I was at ${theSec(fear.section)} again. I hate that stretch.”`,
-          `“There’s something about ${theSec(fear.section)}. I can’t say what.”`,
-          `“Don’t put me on ${theSec(fear.section)} too often.”`,
-        ]);
+      say('fear', [
+        `“I am uneasy about ${theSec(fear.section)}.”`,
+        `“I dread standing at ${theSec(fear.section)}.”`,
+      ]);
       tell(`fear@${fear.section}`, Math.min(0.8, 0.3 + fear.level));
     }
 
@@ -266,7 +238,7 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
       said.push(`“I was not going to guard ${theSec(refused.section)}.”`);
     }
 
-    if (commanded && !legacy && (left || home || slept || stood !== (post ? postSection(post) : null))) {
+    if (commanded && (left || home || slept || stood !== (post ? postSection(post) : null))) {
       say('bell-heard', ['“I heard my name over the bell.”', '“You rang the bell and called my name.”']);
     } else if (commanded) {
       // The bell's cost, in their words: bitter in proportion to how much they value their own say.
@@ -346,30 +318,13 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
         ]);
       // "They watch me more than the dark" is a first winter's line (owner's year-4 export: Meryem, in his fourth
       // winter, still said it). Someone who came between winters (night 0) has their first winter the next year.
-      else if (!legacy)
+      else
         say(
           'guard',
           stood
             ? [`“I finished the watch at ${theSec(stood)}.”`, `“At dawn I was at ${theSec(stood)}.”`]
             : ['“I haven’t much to say about the watch.”', '“I need a moment to sit down.”'],
         );
-      else if (v.newcomer && s.year <= v.comes.year + (v.comes.night > 0 ? 0 : 1))
-        say('new', [
-          '“I marked the path I checked. The rest still needs walking.”',
-          '“I am learning the route to the grain store before I mark it as certain on my map.”',
-          '“It was quiet. I’m learning which shadows are trees.”',
-        ]);
-      else
-        say('quiet', [
-          '“It was quiet enough.”',
-          '“It was cold. Nothing else happened.”',
-          '“Nothing approached my post.”',
-          '“I only heard the wind.”',
-          '“I counted the stars. I have nothing to report.”',
-          '“I saw an owl and a fox, and I felt cold. That is all.”',
-          '“There was frost on my sleeve by midnight. Nothing else happened.”',
-          '“I watched the mist come and go.”',
-        ]);
     }
     // A posting pressed for tonight (urge or insist) is answered at dawn: whether they held it (2026-10-19
     // level-up, delayed feedback on pressing). Said after every other line, so it changes none of them.
@@ -382,20 +337,13 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
       (press === 'urge' || press === 'insist') &&
       set !== undefined &&
       s.minute - set < DAY &&
-      (legacy || left || home || refused || slept || atDawn === post)
+      (left || home || refused || slept || atDawn === post)
     ) {
       const at = theSec(postSection(post));
       if (left || home || refused || slept)
-        say(
-          'pressed-left',
-          legacy
-            ? ['“I know you pressed me.”', '“You asked firmly. I still left.”']
-            : [
-                press === 'urge'
-                  ? '“I heard you urge me to take the post.”'
-                  : '“I heard you insist on that post.”',
-              ],
-        );
+        say('pressed-left', [
+          press === 'urge' ? '“I heard you urge me to take the post.”' : '“I heard you insist on that post.”',
+        ]);
       else if (press === 'urge')
         say('pressed-held', [
           `“You urged me to watch ${at}. I stayed there.”`,

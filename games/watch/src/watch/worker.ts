@@ -30,7 +30,6 @@ import { canPass, clockRuns, nightEnd } from './sim/night.ts';
 import { Pacer } from './sim/pace.ts';
 import { PassingStory } from './sim/passing.ts';
 import { prepareWatchCast, watchTerminalReceipts } from './sim/people.ts';
-import { watchScenario } from './sim/rules.ts';
 import { PageOpening, type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
@@ -109,7 +108,7 @@ const views = new ViewCache('night-watch-views', [
 
 /** What the page shows, as JSON. The scenario goes with it, though the saved text already names it. */
 function viewOf(s: WatchState): string {
-  return JSON.stringify({ scenario: watchScenario(s), frame: pageFrame(s) });
+  return JSON.stringify({ scenario: WATCH_SCENARIO_VERSION, frame: pageFrame(s) });
 }
 
 /** Keeps the view of a page whose text was just saved. A failure changes nothing for the save or the player. */
@@ -158,7 +157,7 @@ function save(kind: PageInfo['kind']): void {
     year: s.year,
     when: whenWords(s),
     savedAt: Date.now(),
-    scenario: watchScenario(s),
+    scenario: WATCH_SCENARIO_VERSION,
     ...(kind === 'volume'
       ? { volume: { numeral: roman(s.volume.n), title: s.volume.title, end: s.volume.end ?? null } }
       : {}),

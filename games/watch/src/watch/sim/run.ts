@@ -17,13 +17,7 @@ import { ALL_POST_IDS, DAY, WINTER_RULES } from './config.ts';
 import { WATCH_OLD_SAVE, WatchActors } from './hf4.ts';
 import { ownsWarningCast, validateLocalWarningState, validLocalWarningInput } from './local-warning.ts';
 import { applyInput, canPass, clockRuns, type Input, newGame, passDay, stepMinute } from './night.ts';
-import {
-  LEGACY_WATCH_SCENARIO,
-  markWatchScenario,
-  WATCH_SCENARIO_VERSION,
-  WATCH_SCENARIOS,
-  watchScenario,
-} from './rules.ts';
+import { WATCH_SCENARIO_VERSION } from './rules.ts';
 import type { WatchState } from './state.ts';
 import { installActorViews } from './state.ts';
 
@@ -252,10 +246,10 @@ export function endState(s: WatchState): EndState {
  * 11: in-person relief, help and rest asks at night.
  * 10: each pair waits one year after a proposal; legacy pages without proposalHolds retain the old rules.
  * 20–22: immediate dusk decisions and an explicit silence input.
- * 27: repairs to night requests and the dawn account. Scenario 26 retains its rules for existing runs.
- * 28: still stretches of the night, and the days nobody watches, are lived in longer steps. 27 retains its rules.
+ * 27: repairs to night requests and the dawn account.
+ * 28: still stretches of the night, and the days nobody watches, are lived in longer steps.
  */
-export function scenarioForState(s: WatchState, scenario = watchScenario(s)): number {
+export function scenarioForState(s: WatchState, scenario = WATCH_SCENARIO_VERSION): number {
   checkScenario(scenario);
   if (!s || s.version !== 5 || !s.actors) throw new Error(WATCH_OLD_SAVE);
   if (!s.hardship || !s.duskRest || !s.localWarning) throw new Error(WATCH_OLD_SAVE);
@@ -263,7 +257,7 @@ export function scenarioForState(s: WatchState, scenario = watchScenario(s)): nu
   return scenario;
 }
 function checkScenario(scenario: number): void {
-  if (!WATCH_SCENARIOS.includes(scenario)) throw new Error(WATCH_OLD_SAVE);
+  if (scenario !== WATCH_SCENARIO_VERSION) throw new Error(WATCH_OLD_SAVE);
 }
 function validateEdition(s: WatchState): void {
   validateLocalWarningState(s);
@@ -299,9 +293,6 @@ function validateEdition(s: WatchState): void {
       throw new Error('Invalid night-off request');
   }
 }
-
-/** The oldest scenario whose saved pages still load (`migrateSnapshot`). */
-export const OLDEST_LOADABLE_SCENARIO = LEGACY_WATCH_SCENARIO;
 
 export interface LogEntry {
   /** The sim minute the input applied at (before that minute resolved). */
@@ -473,7 +464,6 @@ export class WatchRun {
     seed: number,
     from?: Pick<Snapshot, 'state' | 'log' | 'fileOrigin'>,
     castChapter?: CastChapter,
-    scenario = WATCH_SCENARIO_VERSION,
   ) {
     this.seed = seed;
     if (from) {
@@ -481,7 +471,7 @@ export class WatchRun {
       this.log = from.log.map((e) => ({ m: e.m, i: { ...e.i } }));
       this.fileOrigin = from.fileOrigin;
     } else {
-      this.state = newGame(seed, castChapter, scenario);
+      this.state = newGame(seed, castChapter);
     }
   }
 
@@ -515,7 +505,6 @@ export class WatchRun {
   snapshot(): Snapshot {
     saveActors(this.state);
     const state = installActorViews(structuredClone(this.state));
-    markWatchScenario(state, watchScenario(this.state));
     return {
       scenario: scenarioForState(this.state),
       seed: this.seed,
@@ -558,7 +547,6 @@ export class WatchRun {
     };
     adoptRuntime(state, people);
     installActorViews(state);
-    markWatchScenario(state, watchScenario(this.state));
     return WatchRun.rebuilt({ seed: this.seed, log: this.log, fileOrigin: this.fileOrigin }, state);
   }
 
@@ -666,7 +654,7 @@ class Rebuild {
     checkScenario(exp.scenario);
     if ('origin' in exp) throw new Error(WATCH_OLD_SAVE);
     this.exp = exp;
-    this.state = new WatchRun(exp.seed, undefined, exp.castChapter, exp.scenario).state;
+    this.state = new WatchRun(exp.seed, undefined, exp.castChapter).state;
     this.share = workShare(exp);
   }
 

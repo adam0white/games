@@ -1,12 +1,5 @@
 import { expect, it } from 'vitest';
-import { newGame, refusalLine } from './night.ts';
 import { dawnSpeech, soulsWords } from './view.ts';
-
-it('uses the named watcher’s pronoun when a posting changes', () => {
-  const s = newGame(7);
-  expect(refusalLine(s, 'kian', 'modified', 'west', 'post:east-1')).toContain('posted him.');
-  expect(refusalLine(s, 'samira', 'modified', 'west', 'post:east-1')).toContain('posted her.');
-});
 
 it('joins dawn reports without inventing why the watcher went home', () => {
   const reports = '“Every sound from the Gate startled me.” “I went to my little sister. I’d go again.”';

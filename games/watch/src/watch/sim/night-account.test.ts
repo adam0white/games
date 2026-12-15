@@ -8,12 +8,12 @@ import { buildFrame } from './view.ts';
 
 /** Current cast and actual public actions, not a reconstruction of Nessa's old Mara run. */
 it('retains a night Rest account through its actual sleep end, observed return and full cold replay', () => {
-  // These minutes were found by playing scenario 27, which reads the wall every minute.
-  const run = new WatchRun(7, undefined, undefined, 27);
+  // These minutes were found by playing this scenario.
+  const run = new WatchRun(7);
   run.input({ k: 'start' });
   run.input({ k: 'lantern', section: 'west' });
   run.input({ k: 'begin' });
-  while (run.state.minute < 1217) run.step();
+  while (run.state.minute < 1221) run.step();
   expect(run.input({ k: 'down', who: 'samira' })).toBe(true);
   run.step();
   run.step();
@@ -33,7 +33,7 @@ it('retains a night Rest account through its actual sleep end, observed return a
   while (run.state.lantern.x !== run.state.lantern.target) run.step();
   expect(run.input({ k: 'bell' })).toBe(true);
   expect(run.state.bell.heard.samira).toBeUndefined();
-  while (run.state.minute < 1460) run.step();
+  while (run.state.minute < 1465) run.step();
   expect(run.state.place.samira).toBe('east-2');
   run.input({ k: 'lantern', section: 'east' });
   while (run.state.lantern.x !== run.state.lantern.target) run.step();
@@ -83,8 +83,8 @@ it('retains a night Rest account through its actual sleep end, observed return a
 
 /** One natural seed proves this handover and its replay; it does not guarantee outgoing sleep or all handovers. */
 it('retains a natural relief start and interruption through native replay and cold continuation', () => {
-  // These minutes were found by playing scenario 27, which reads the wall every minute.
-  const run = new WatchRun(7, undefined, undefined, 27);
+  // These minutes were found by playing this scenario.
+  const run = new WatchRun(7);
   expect(run.input({ k: 'start' })).toBe(true);
   expect(run.input({ k: 'post', watcher: 'tamar', post: 'gate-1' })).toBe(true);
   expect(run.input({ k: 'post', watcher: 'kian', post: 'gate-2' })).toBe(true);
@@ -100,8 +100,8 @@ it('retains a natural relief start and interruption through native replay and co
     run.step();
     openingSteps++;
   }
-  expect(openingSteps).toBe(167);
-  expect(run.state.minute).toBe(1247);
+  expect(openingSteps).toBe(171);
+  expect(run.state.minute).toBe(1251);
   if (!act) throw new Error('No eligible Tamar/Kian relief within 300 opening steps');
   const sentAt = run.state.minute;
   const oldPost = run.state.place.tamar;
@@ -127,7 +127,7 @@ it('retains a natural relief start and interruption through native replay and co
           a.offer.id === record.affordance &&
           a.at === record.answeredAt! * 60_000,
       );
-      expect(receipt).toMatchObject({ person: 'kian', at: 74_820_001, stage: 'start', status: 'accepted' });
+      expect(receipt).toMatchObject({ person: 'kian', at: 75_060_001, stage: 'start', status: 'accepted' });
       expect(receipt?.id).toBeTypeOf('string');
       expect(run.state.place.kian).toBe(oldPost);
       expect(run.state.posts.kian).toBe(oldPost);
@@ -148,7 +148,7 @@ it('retains a natural relief start and interruption through native replay and co
   const outgoing = run.state.nightRecords?.find(
     (r) => r.kind === 'down' && r.who === 'tamar' && r.sentAt >= sentAt,
   );
-  expect(outgoing).toMatchObject({ sentAt: 1248, answer: 'not-started' });
+  expect(outgoing).toMatchObject({ sentAt: 1252, answer: 'not-started' });
   const actualEnd = [...receipts.values()].find((a) => a.id === record?.ended?.receipt);
   expect(actualEnd).toMatchObject({
     person: 'kian',

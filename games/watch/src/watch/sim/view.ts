@@ -68,7 +68,6 @@ import {
 } from './people.ts';
 import { type Impression, keeperFatigue, keeperImpressions } from './reads.ts';
 import { type RefugeChecklist, refugeChecklist } from './refuge-visit.ts';
-import { legacyWatchRules } from './rules.ts';
 import { EAT_PER_HEAD, SOW_SEED, SPRING_DAY } from './season.ts';
 import type {
   Alert,
@@ -503,15 +502,7 @@ function hash(a: number, b: number): number {
 }
 
 function recentAlerts(s: WatchState): Alert[] {
-  const recent = s.alerts.filter((a) => s.minute - a.minute < 60).slice(-6);
-  if (!legacyWatchRules(s)) return recent;
-  return recent.map((a) => {
-    const text = a.text.replace(
-      /^((?:You called out by name|The bell rang), but )(.)/,
-      (_, prefix, initial) => prefix + capital(initial),
-    );
-    return text === a.text ? a : { ...a, text };
-  });
+  return s.alerts.filter((a) => s.minute - a.minute < 60).slice(-6);
 }
 
 /** Project actual request evidence from the current watch, under the rules that produced it. */
@@ -520,7 +511,6 @@ function requestReplies(s: WatchState): RequestReply[] {
   if (s.phase !== 'dusk' && s.phase !== 'night' && s.phase !== 'dawn') return replies;
   for (const r of s.nightRecords ?? []) {
     if (r.nightStart !== s.nightStart) continue;
-    // Scenario 27 and later record dusk postings. Scenario 26 can still have actual night request records.
     const kind = r.answer === 'expired' ? 'no-answer' : r.answer;
     if (!kind || kind === 'replaced' || kind === 'not-started') continue;
     replies.push({ id: `request:${r.id}`, who: r.by, section: r.section, kind });
