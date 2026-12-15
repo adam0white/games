@@ -85,7 +85,7 @@ function lastWords(s: WatchState): string | null {
   const why = { unposted: ', where you posted nobody', unmet: ', where nobody was awake', met: '' }[
     r.worst.why
   ];
-  const where = `${r.worst.crossed === r.crossed ? '' : 'the walls, most at '}${theSection(r.worst.section)}${why}`;
+  const where = `${r.worst.crossed === r.crossed ? '' : `the walls, ${r.worst.crossed} of them at `}${theSection(r.worst.section)}${why}`;
   const cost =
     r.lost > 0
       ? `, and took ${sacks(r.lost)}`
