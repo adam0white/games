@@ -116,6 +116,9 @@ export function playedGames(store, games, n = ROW, now = Date.now()) {
   return out.slice(0, n).map(({ slug, at }) => ({ slug, at }));
 }
 
+// Every game this browser has played, most recent first: playedGames without the row's limit (the root page's marks and shelf).
+export const playedAll = (store, games, now = Date.now()) => playedGames(store, games, games.length, now);
+
 // hub:opened after a press on the root page: the pressed game's time in ms, every other entry kept as it was. The small
 // home writes a UTC day for the games opened from it (small/marks.js markOpened) and reads only whether an entry exists
 // (openedOn), so a time is as good to it as a day. slugs: the catalog's slugs; a slug not in it changes nothing (null).

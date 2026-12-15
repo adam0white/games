@@ -197,3 +197,6 @@ li.now .stop .pic .hook { font-size: 13px; padding-bottom: 8px; }
 .art .s17 { animation: march 2.6s ease-in-out infinite; }
 .art g, .art path, .art rect { transform-box: view-box; }
 @media (prefers-reduced-motion: reduce) { .art * { animation: none !important; } }
+
+/* The way to the site's Settings sheet (the root page), above the recording notice. */
+.foot-set { display: inline-flex; align-items: center; min-height: 44px; color: var(--amber, #ffd9a0); font-weight: 600; text-underline-offset: 3px; }

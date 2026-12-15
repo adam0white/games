@@ -23,6 +23,9 @@ const box = typeof document === 'undefined' ? null : document.getElementById('to
 // The one-line way to /today/ on a phone's first screen, beside the games' count (all/index.html #todayTop).
 const top = typeof document === 'undefined' ? null : document.getElementById('todayTop');
 let pulse = null, shownDay;
+// Tonight's three small games (three.js, which reads small/marks.js): loaded after the first draw, then one chip
+// after the dailies' chips: "Three tonight" and a mark per game (★ won, ✦ moved forward, ○ opened, · not yet).
+let three = null;
 
 // Lantern first, then dailies this device has played, then the rest in list order; never a locked one.
 export function pickChips(state, n = 3) {
@@ -66,6 +69,11 @@ function draw() {
     c.append(el(document, 'span', null, t('d_' + d.slug)));
     chips.append(c);
   }
+  if (three) { try {
+    const now3 = three.threeNow(), c = el(document, 'span', 'ts-three' + (now3.done === 3 ? ' done' : ''));
+    const marks = el(document, 'span', 'ts-mark', now3.marks); marks.setAttribute('aria-hidden', 'true');
+    c.append(el(document, 'span', null, three.threeWord(lang(), 'tonight')), marks, el(document, 'span', 'sr', ` ${now3.done} / 3`)); chips.append(c);
+  } catch { /* the row without the chip */ } }
   const line = el(document, 'span', 'ts-pulse', stripLine(pulse, t, num));
   box.replaceChildren(head, chips, line, el(document, 'span', 'ts-more', t('stripMore') + ' →'));
   // The link's own text is its name: no aria-label, so a screen reader hears the dailies and the line too.
@@ -92,5 +100,6 @@ if (box) {
   addEventListener('pageshow', e => { if (e.persisted) refresh(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   loadPulse();
+  setTimeout(() => import('./three.js').then(m => { three = m; draw(); }).catch(() => {}), 600);
   setInterval(() => { if (dailyDateKey() !== shownDay) refresh(); }, 30e3);
 }
