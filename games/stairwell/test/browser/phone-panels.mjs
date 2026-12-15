@@ -56,9 +56,11 @@ try {
       );
       await page.goto(url);
       // The title stands in the page before the game arrives, and the game sets this in dev only.
-      await page.waitForFunction(() => !!window.__st).catch(() => {
-        throw new Error('Serve Stairwell with Vite dev for recap fixtures');
-      });
+      await page
+        .waitForFunction(() => !!window.__st)
+        .catch(() => {
+          throw new Error('Serve Stairwell with Vite dev for recap fixtures');
+        });
       await page.getByRole('button', { name: 'Begin on Monday' }).tap();
 
       // Here view at a door after a long day, with the first-day tutorial showing: the journal

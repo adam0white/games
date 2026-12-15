@@ -101,6 +101,8 @@ export function tellLabel(tell: Pick<Tellable, 'words'>, sure: boolean): string 
   return `${sure ? 'for certain' : 'as I heard it'}: ${tell.words}`;
 }
 
+export const INVENT_EXPLAINED =
+  'If nobody told you this, they will ask who saw it. You cannot say, and that costs you their vote. Settling a request for them later can win it back.';
 export const TELL_EXPLAINED =
   '“As I heard it” says you only heard it. “For certain” says it is true. News about a neighbour can reach that neighbour. If somebody finds out that a story was false, you lose their vote.';
 export const REPLY_EXPLAINED =

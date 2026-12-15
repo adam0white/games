@@ -18,7 +18,7 @@ import {
 } from '../src/sim/hf-vote.ts';
 import { type BuildingWorld, GAME_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { STORY_FACTS, STORY_LINES } from '../src/sim/stories.ts';
-import { treatWords, VOTE_RULE } from '../src/ui/plain-guidance.ts';
+import { INVENT_EXPLAINED, treatWords, VOTE_RULE } from '../src/ui/plain-guidance.ts';
 import { nightRecap, voteCount, voteLine } from '../src/ui/recap.ts';
 
 /** A week in which everybody has had a good one, with one request open now. */
@@ -135,6 +135,18 @@ test('no request or note tells the player about a talk they never had', () => {
       if (request) request.variant = variant;
       expect(activeContestedSituation(world)?.prompt).not.toMatch(/\btold you\b|you know that|you promised/i);
     }
+});
+
+test('the page for a made-up story says what it costs, and it costs that', () => {
+  const world = withRequest('loan', ['hacer', 'derya']);
+  ask(world, 'hacer');
+  expect(rOf(world, 'hacer').word).toBe('yes');
+  world.k.at = 'door:hacer';
+  rOf(world, 'hacer').where = 'home';
+  actBuilding(world, { kind: 'invent', who: 'hacer', about: 'derya', trait: 'lazy' });
+  expect(INVENT_EXPLAINED).toContain('that costs you their vote');
+  expect(world.said.some((l) => l.text.startsWith('Tell me who saw it'))).toBe(true);
+  expect(rOf(world, 'hacer').word).toBe('no');
 });
 
 test('a story that is found out costs the vote, even in the minute of the promise, and no neighbour mends it', () => {

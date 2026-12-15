@@ -89,6 +89,7 @@ import {
   departureLine,
   EDITION_EXPLAINED,
   GATE_NOTE,
+  INVENT_EXPLAINED,
   isWitnessLine,
   type JournalRow,
   jobsForDay,
@@ -2357,7 +2358,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
   }
   if (ui.sheet === 'invent') {
     if (!ui.inventAbout)
-      return `${head}<div class="soft small">About whom?</div><div class="chips">${RIDS.filter(
+      return `${head}<p class="soft small">${INVENT_EXPLAINED}</p><div class="soft small">About whom?</div><div class="chips">${RIDS.filter(
         (x) => x !== who,
       )
         .map((x) => `<button data-about="${x}">${RESIDENTS[x].name}</button>`)
@@ -2370,7 +2371,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
           )
           .join('')
       : '';
-    return `${head}<div class="soft small">${esc(RESIDENTS[about].name)}…</div><div class="chips">${INVENTABLE.map(
+    return `${head}<p class="soft small">${INVENT_EXPLAINED}</p><div class="soft small">${esc(RESIDENTS[about].name)}…</div><div class="chips">${INVENTABLE.map(
       (t) => `<button data-trait="${t}">${INVENT_WORDS[t]}</button>`,
     ).join('')}${sweet}</div><button data-a="back">Back</button>`;
   }
