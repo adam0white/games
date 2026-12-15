@@ -253,21 +253,31 @@ export function checkpoint(p: Person): KitchenCheckpoint {
   return needCommunity(p).run.checkpoint();
 }
 export function restoreCommunity(saved: KitchenCheckpoint, readings: readonly Person[] = []) {
-  return restoreCommunityFromJournal(KitchenRun.restore(saved), saved.archive.initial.spec.seed, readings);
+  return communityAround(
+    KitchenRun.restore(saved),
+    saved.archive.initial.spec.seed,
+    Object.keys(saved.archive.current.people),
+    readings,
+  );
 }
 
-export function restoreCommunityFromJournal(run: KitchenRun, seed: number, readings: readonly Person[] = []) {
-  const saved = run.checkpoint();
+/** The people of a run that came back from a file or a save, in `ids`. */
+export function communityAround(
+  run: KitchenRun,
+  seed: number,
+  ids: readonly string[],
+  readings: readonly Person[] = [],
+) {
   const c = freshCommunity(seed);
   c.run = run;
-  c.people = c.people.filter((p) => p.id in saved.archive.current.people);
-  for (const id of Object.keys(saved.archive.current.people)) {
+  c.people = c.people.filter((p) => ids.includes(p.id));
+  for (const id of ids) {
     if (c.people.some((p) => p.id === id)) continue;
     const a = kitchenPerson(id);
     const p = {
       id,
       name: a.identity.name,
-      now: Math.floor(saved.archive.current.at / MINUTE_MS),
+      now: Math.floor(run.now / MINUTE_MS),
       traits: clone(a.state.traits),
       lexicon: { plainEnglish: true },
     } as unknown as Person;
@@ -317,6 +327,7 @@ export function setKitchenWorld(p: Person, world: KitchenWorld, settled?: () => 
 export function verifyCommunity(p: Person) {
   return needCommunity(p).run.verify();
 }
+export const communityIds = (p: Person) => needCommunity(p).people.map((person) => person.id);
 export function communityRun(p: Person) {
   return needCommunity(p).run;
 }

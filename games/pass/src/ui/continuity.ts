@@ -148,7 +148,7 @@ export function continuity(
     importedHistory,
     scope: fileOrigin ? 'file' : 'shared',
   });
-  const run = (): ContinuityExport | null => {
+  const assembled = (make: (s: GameState) => Export): ContinuityExport | null => {
     const s = getState();
     if (isWorking() || (s && s.version !== 'pass@20')) return null;
     if (s?.version === 'pass@20') {
@@ -160,12 +160,18 @@ export function continuity(
     }
     return s
       ? {
-          ...exportRun(s, '4.17.0'),
+          ...make(s),
           continuity: data(),
           oneCast: structuredClone(rows),
         }
       : null;
   };
+  const run = () => assembled((s) => exportRun(s, '4.17.0'));
+  /**
+   * The minute-by-minute recording leaves the framework's archive out. Seed and inputs give the same run
+   * again, and writing the archive stopped the kitchen for longer every night.
+   */
+  const recorded = () => assembled((s) => exportRun(s, '4.17.0', structuredClone(s)));
   const releaseProjection = (s: GameState, id: string) => {
     const saved = s.releasedCastProjections?.[id];
     if (!saved) throw new Error('The release checkpoint is missing. Keep the original notebook.');
@@ -183,7 +189,7 @@ export function continuity(
       }
     }
     stopTracking?.();
-    stopTracking = lab.trackRun(run, {
+    stopTracking = lab.trackRun(recorded, {
       runKey: () => getState()?.seed ?? 'title',
       getLogs: () =>
         getState()

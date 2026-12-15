@@ -63,6 +63,7 @@ import {
   cookingChoice,
   cookingStep,
   cookOf,
+  copyKitchen,
   coverLine,
   type Export,
   type GameState,
@@ -78,6 +79,7 @@ import {
   OVEN_HOT,
   onShift,
   openAt,
+  openKitchen,
   owed,
   partiesTonight,
   partyCard,
@@ -90,7 +92,6 @@ import {
   queueInput,
   queueInputSlices,
   requestText,
-  restoreJournalStateSlices,
   type Said,
   staffingOptions,
   stationOf,
@@ -104,7 +105,7 @@ import {
 } from '../sim/kitchen.ts';
 import { zeynepDepartureStatus } from '../sim/one-cast.ts';
 import { drain, type Pause, type Slices } from '../sim/slices.ts';
-import { indexedAutosave } from './autosave.ts';
+import { Autosave, indexedKitchenStorage, type SaveResult } from './autosave.ts';
 import {
   boardMoneyEstimate,
   boardReplies,
@@ -134,7 +135,8 @@ import { isWorking, momentWords, painted, whileWorking } from './working.ts';
 
 const SAVE = 'pass-save';
 const JOURNAL_SAVE = 'pass-save-journal-v1';
-const SAVE_FORMAT = 3;
+/** 4 keeps the kitchen whole. Formats up to 3 kept its history and played it again to open it. */
+const SAVE_FORMAT = 4;
 const OLD_SAVES = ['pass-save-v1', 'pass-save-v2', 'pass-save-v3'];
 
 interface PartyStart {
@@ -164,9 +166,8 @@ interface Save {
   inputs: Input[];
   minute: number;
   state: GameState;
-  hf4Host: ReturnType<ReturnType<typeof communityRun>['journalHost']>;
-  /** Sunday pages: how many inputs had been given when each week's Sunday opened. */
-  pages: { week: number; k: number }[];
+  /** The weeks whose Sunday was kept, for turning back. */
+  pages: number[];
 }
 
 const app = document.getElementById('app') as HTMLElement;
@@ -175,7 +176,7 @@ let s: GameState | null = null;
 let filePlay = false;
 // Engineering evidence only. Never render caught import errors in player text.
 let fileImportFailure: { stage: string; error: unknown } | null = null;
-let pages: { week: number; k: number }[] = [];
+let pages: number[] = [];
 let speed = 1;
 let readingUntil = 0;
 const READING_MS = 8_000;
@@ -225,13 +226,13 @@ function openable(sv: Save | undefined): sv is Save {
     !!sv &&
     sv.format === SAVE_FORMAT &&
     sv.game === 'pass@20' &&
-    sv.hf4Host?.schema === HF4_HOST.schema &&
     sv.framework === FRAMEWORK_VERSION &&
     JSON.stringify(sv.hf4Engine) === JSON.stringify(frameworkEngine())
   );
 }
-const autosave = indexedAutosave<Save>(openable);
+const autosave = new Autosave<Save>(indexedKitchenStorage<Save>());
 let savedRecord: Awaited<ReturnType<typeof autosave.read>> = null;
+let earlierRecord = false;
 let saveReadFailed = true;
 const saveReadProblem =
   'This device could not read your saved game. Reload the page to try again before starting a new game.';
@@ -248,6 +249,7 @@ function oldSave(): boolean {
   try {
     return (
       savedRecord !== null ||
+      earlierRecord ||
       localStorage.getItem(SAVE) !== null ||
       localStorage.getItem(JOURNAL_SAVE) !== null ||
       OLD_SAVES.some((k) => localStorage.getItem(k) !== null) ||
@@ -259,76 +261,97 @@ function oldSave(): boolean {
     return false;
   }
 }
-let nextSave: Promise<boolean> | null = null;
+let nextSave: Promise<SaveResult> | null = null;
+let savedAt = 0;
+let saveCost = 0;
+/** Copying the run takes longer as the story grows. Ordinary saves may use one part in this many of the time. */
+const SAVE_SHARE = 20;
 /**
- * Save after the browser has drawn the press that asked for it. Presses made before the save is taken share
- * it, because it holds the kitchen as it stands when it is taken. `now` is for a page that may not come back.
+ * `soon`: after the browser has drawn the press, and not so often that copying would slow the kitchen. Presses
+ * made before the save is taken share it, because it holds the kitchen as it stands when it is taken.
+ * `now`: for a caller that tells the player whether the save worked.
+ * `closing`: at once, for a page that may not come back.
  */
-function writeSave(now = false): Promise<boolean> {
-  if (saveReadFailed) return Promise.resolve(false);
-  if (!s) return Promise.resolve(true);
-  if (now) return takeSave();
-  nextSave ??= painted().then(() => {
-    nextSave = null;
-    return takeSave();
-  });
+function writeSave(when: 'soon' | 'now' | 'closing' = 'soon'): Promise<SaveResult> {
+  if (saveReadFailed) return Promise.resolve('failed');
+  if (!s) return Promise.resolve('saved');
+  if (when === 'closing') return takeSave(true);
+  if (when === 'now') return painted().then(() => takeSave());
+  nextSave ??= painted()
+    .then(() => {
+      const wait = savedAt + saveCost * SAVE_SHARE - performance.now();
+      return wait > 0 ? new Promise<void>((resolve) => setTimeout(resolve, wait)) : undefined;
+    })
+    .then(() => {
+      nextSave = null;
+      return takeSave();
+    });
   return nextSave;
 }
-function takeSave(): Promise<boolean> {
-  // Between two moments there is nothing to save. The work saves when it finishes.
-  if (!s || isWorking()) return Promise.resolve(true);
-  try {
-    cast.assertActive(s);
-  } catch {
-    return Promise.resolve(false);
-  }
-  if (s.phase === 'sunday' && s.sunday && !pages.some((p) => p.week === s?.sunday?.week)) {
-    // The page is turned at the moment Sunday opens: count only the inputs that brought us here.
-    const k = s.inputs.length - Object.keys(s.sunday.chosen).length;
-    pages.push({ week: s.sunday.week, k });
-  }
+function takeSave(closing = false): Promise<SaveResult> {
   let captured: Save | undefined;
+  let page: number | undefined;
   return autosave
     .write(() => {
-      if (!s || isWorking()) return null;
-      try {
-        cast.assertActive(s);
-      } catch {
-        return null;
+      // Between two moments there is nothing to save. The work saves when it finishes.
+      if (!s || isWorking() || filePlay) return null;
+      cast.assertActive(s);
+      const started = performance.now();
+      const { state, people, host: run, run: copy } = copyKitchen(s);
+      const week = s.phase === 'sunday' && s.sunday ? s.sunday.week : undefined;
+      // The page is turned at the moment Sunday opens, before any choice.
+      if (week !== undefined && !pages.includes(week) && !Object.keys(s.sunday?.chosen ?? {}).length) {
+        page = week;
+        pages = [...pages, week];
       }
-      const sv: Save = {
+      captured = {
         format: SAVE_FORMAT,
         game: s.version,
         framework: FRAMEWORK_VERSION,
         hf4Engine: frameworkEngine(),
         plainNarration: s.plainNarration === true,
         seed: s.seed,
-        inputs: s.inputs,
+        inputs: state.inputs,
         minute: s.minute,
-        state: structuredClone(s),
-        hf4Host: communityRun(s.chef).journalHost(),
+        state,
         pages,
         firstPartyStart,
-        partyHandover,
+        partyHandover: structuredClone(partyHandover),
         openingTill: openingTill(s),
-        continuity: cast.data(),
-        returnChapter: s.returnChapter,
-        castChapter: s.castChapter,
+        continuity: structuredClone(cast.data()),
+        returnChapter: state.returnChapter,
+        castChapter: state.castChapter,
       };
-      captured = structuredClone(sv);
-      return filePlay ? null : { run: communityRun(s.chef), host: captured };
-    })
-    .then((ok) => {
-      if (ok && captured) lab.captureSave(captured);
-      return ok;
+      savedAt = performance.now();
+      saveCost = savedAt - started;
+      return { host: captured, people, run, copy, pages, ...(page === undefined ? {} : { page }) };
+    }, closing)
+    .then((result) => {
+      if (result === 'saved') {
+        if (captured) lab.captureSave(captured);
+      } else if (page !== undefined) pages = pages.filter((week) => week !== page);
+      if (result === 'elsewhere') movedOnNotice();
+      return result;
     });
+}
+/** Another window saved this kitchen later than this one did. Say so once, and offer the later one. */
+function movedOnNotice() {
+  if (document.querySelector('.moved-on')) return;
+  const notice = document.createElement('div');
+  notice.className = 'moved-on';
+  notice.setAttribute('role', 'alert');
+  notice.innerHTML =
+    '<p>This kitchen has moved on in another window. This window can no longer save it.</p><button type="button">Open the latest save</button>';
+  notice.querySelector('button')?.addEventListener('click', () => window.location.reload());
+  document.body.append(notice);
 }
 function clearSave() {
   filePlay = false;
   pages = [];
   firstPartyStart = false;
   partyHandover = null;
-  // A successful write replaces the current journal. Older notebooks remain stored.
+  // The next save takes the place of the old one, which stays until then.
+  autosave.replace();
 }
 
 // ---------- helpers ----------
@@ -453,16 +476,16 @@ function tillBar(st: GameState): string {
 }
 function openGameMenu() {
   if (menuOpen) return;
-  const saved = writeSave();
+  const saved = writeSave('now');
   menuOrigin = document.getElementById('game-menu') ?? (document.activeElement as HTMLElement);
   menuOpen = true;
   const dialog = document.createElement('dialog');
   dialog.className = 'game-menu-dialog';
   dialog.setAttribute('aria-label', 'Game menu');
   dialog.innerHTML = `<div class="menu-heading"><h2>Game menu <small>${s ? `· ${esc(planOf(s.night).title)}, week ${planOf(s.night).week} · ${clock(s.minute)}` : '· The Pass'}</small></h2><button id="menu-close" aria-label="Close menu">×</button></div><p id="save-result" role="status">${s ? (filePlay ? 'The game is paused. You are playing a file. Your saved game stays on this device. Keep a copy of this run through Feedback before leaving.' : 'Saving your game…') : 'No game has started.'}</p><div class="menu-rows"><button id="send-run">Feedback</button><button id="full-screen">Full screen</button><button id="menu-tutorial">Replay kitchen practice</button><button id="menu-new">New game</button><div id="menu-new-confirm" hidden><p>Start a new game? This replaces your saved game.</p><button id="menu-new-yes">Start new game</button><button id="menu-new-no">Cancel</button></div><a href="https://human.adamwhite.work/games/">All games</a></div><div id="record-controls"><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Lab privacy</a></div><button class="primary" id="menu-back">Resume</button>`;
-  void saved.then((ok) => {
+  void saved.then((result) => {
     const status = dialog.querySelector('#save-result');
-    if (status && !ok)
+    if (status && result !== 'saved')
       status.textContent =
         'This device could not save your game. You can keep a copy of it through Feedback.';
     else if (status && s && !filePlay)
@@ -506,9 +529,9 @@ function openGameMenu() {
       s = fresh;
       beginTeaching(s.phase);
       cast.track();
-      const saved = await writeSave();
+      const saved = await writeSave('now');
       await enter();
-      if (!saved) openGameMenu();
+      if (saved !== 'saved') openGameMenu();
     } catch (error) {
       console.error('New game failed', error);
       openGameMenu();
@@ -741,6 +764,7 @@ export async function start() {
 async function title() {
   try {
     savedRecord = await autosave.read();
+    earlierRecord = await autosave.earlier();
     saveReadFailed = false;
   } catch {
     saveReadFailed = true;
@@ -751,7 +775,7 @@ async function title() {
   const old = !saveReadFailed && !save && oldSave();
   const w1 = weekOf(1);
   const turnBack = (save?.pages ?? [])
-    .map((p) => `<button data-page="${p.week}">Turn back to Sunday, week ${p.week}</button>`)
+    .map((week) => `<button data-page="${week}">Turn back to Sunday, week ${week}</button>`)
     .join('');
   app.innerHTML = `<div class="page title-page">
     ${topBar('The Pass', 'title')}
@@ -759,7 +783,7 @@ async function title() {
       <h1>The Pass</h1><p class="soft title-subtitle">Run a restaurant kitchen for four weeks.</p>
       <p>You have taken over Nevin’s small restaurant. You give the cooks their jobs. They can refuse.</p>
       <p>The bank wants ${lira(w1.bill)} (Turkish lira) by closing time on Saturday.</p>
-      ${old ? '<p class="soft">The game has changed since you last played. Your old saved game cannot be opened. Start a new game instead.</p>' : ''}
+      ${old ? '<p class="old-save" role="status">Your saved kitchen was made in an earlier version of the game, and it cannot continue. Press New game to begin a new one.</p>' : ''}
       <fieldset class="start-approaches"><legend>How long will customers wait?</legend>
         <label><input type="radio" name="pace" value="nevin" /><span>Selim suggests a longer wait.<small>Nevin’s pace gives customers more time to wait for all four weeks.</small></span></label>
         <label><input type="radio" name="pace" value="normal" checked /><span>Dilek suggests the normal wait.<small>Customers wait the usual amount of time.</small></span></label>
@@ -769,7 +793,7 @@ async function title() {
       <div id="title-confirm" class="inline-confirm" hidden><p id="title-confirm-message"></p><div class="row"><button id="title-confirm-yes">Continue</button><button id="title-confirm-no">Keep this game</button></div></div>
     </div>
     <div class="actions">
-      ${save ? `<button class="primary" id="cont">Resume <span class="soft">(${esc(weekTitle(replayNight(save)))})</span></button><button id="new">New game</button>` : '<button class="primary" id="new">New game</button>'}
+      ${save ? `<button class="primary" id="cont">Resume <span class="soft">(${esc(weekTitle(save.state.night))})</span></button><button id="new">New game</button>` : '<button class="primary" id="new">New game</button>'}
     </div>
     <dialog id="other-ways-sheet" class="other-ways-sheet" aria-labelledby="other-ways-heading"><h2 id="other-ways-heading">Other ways to begin</h2><div class="actions">
       <button id="week-two">Begin at the second week</button><p class="soft">An experienced helper runs the first week for you. You take over on the Sunday after it.</p>
@@ -834,19 +858,8 @@ async function title() {
     try {
       const currentSave = record.host;
       if (!openable(currentSave)) throw new Error('Saved game needs a new game.');
-      const {
-        state: restored,
-        run,
-        cursor,
-      } = await whileWorking(
-        {
-          title: 'Opening your kitchen. The cooks live through the story again to reach your place.',
-          describe: (pause) => `${at(pause)}. Your place is ${momentWords(currentSave.state.minute)}.`,
-        },
-        (pieces) => pieces(restoreJournalStateSlices(currentSave.state, currentSave.hf4Host, record.journal)),
-      );
+      const restored = await reopen(record);
       await cast.restore(guardedContinuity(restored, currentSave.continuity), false, true, restored);
-      autosave.adopt(run, record.journal, cursor);
       firstPartyStart = currentSave.firstPartyStart ?? false;
       partyHandover = currentSave.partyHandover ?? null;
       pages = currentSave.pages ?? [];
@@ -855,44 +868,39 @@ async function title() {
       s = restored;
       cast.track();
       await enterWithStatus(cast.message);
-    } catch {
-      autosave.reset();
-      status(
-        'This saved game could not be opened. It is still saved. Start a fresh game, or send Feedback from the menu.',
-      );
+    } catch (error) {
+      console.error('Resume failed', error);
+      status('This saved kitchen cannot be opened. Press New game to begin a new one.');
     }
   });
   for (const b of app.querySelectorAll<HTMLButtonElement>('[data-page]'))
     b.addEventListener('click', () => {
       if (!save) return;
       const week = Number(b.dataset.page);
-      const page = save.pages.find((p) => p.week === week);
-      if (!page) return;
       ask(`Go back to Sunday of week ${week}? Everything you played after that Sunday will be lost.`, () => {
         void (async () => {
-          const restored = await whileWorking(
-            { title: `Going back to Sunday, week ${week}.`, describe: at },
-            (pieces) =>
-              pieces(
-                replayExportSlices({
-                  ...save,
-                  inputs: save.inputs.slice(0, page.k),
-                  minute: undefined,
-                } as unknown as Export),
-              ),
-          );
+          const page = await autosave.read(week);
+          if (!page) throw new Error('That Sunday was not kept.');
+          const restored = await reopen(page);
           await cast.restore(guardedContinuity(restored, save.continuity), true, true, restored);
           firstPartyStart = save.firstPartyStart ?? false;
           partyHandover = null;
-          pages = save.pages.filter((p) => p.week <= week);
+          pages = save.pages.filter((kept) => kept <= week);
+          rememberOpeningTill(restored, page.host.openingTill);
           filePlay = false;
+          autosave.replace();
           s = restored;
           cast.track();
-          const saved = await writeSave();
+          const saved = await writeSave('now');
           await enterWithStatus(
-            saved ? '' : 'This device could not save your game. You can keep a copy through Feedback.',
+            saved === 'saved'
+              ? ''
+              : 'This device could not save your game. You can keep a copy through Feedback.',
           );
-        })().catch(() => status('That Sunday could not be loaded.'));
+        })().catch((error: unknown) => {
+          console.error('Turning back failed', error);
+          status('That Sunday could not be loaded.');
+        });
       });
     });
   const begin = (secondWeek: boolean, firstParty = false) => {
@@ -923,9 +931,9 @@ async function title() {
         beginTeaching(s.phase);
         cast.track();
         if (!secondWeek && nevin && s.inputs.length === 0) queueInput(s, { kind: 'pace', value: 'nevin' });
-        const saved = await writeSave();
+        const saved = await writeSave('now');
         await enterWithStatus(
-          saved
+          saved === 'saved'
             ? cast.message
             : 'This device could not save your game. You can keep a copy through Feedback.',
         );
@@ -999,59 +1007,12 @@ async function title() {
   mountTeaching();
 }
 
-/** Which night a save is on, without replaying it: the number of 'open' inputs that moved to a new night. */
-function replayNight(sv: Save): number {
-  let n = 1;
-  let sunday = false;
-  let atBoard = [
-    'pass@5',
-    'pass@6',
-    'pass@7',
-    'pass@8',
-    'pass@9',
-    'pass@10',
-    'pass@11',
-    'pass@12',
-    'pass@13',
-    'pass@14',
-    'pass@15',
-    'pass@16',
-    'pass@17',
-    'pass@18',
-    'pass@20',
-  ].includes(sv.game);
-  for (const i of sv.inputs) {
-    if (i.kind !== 'open') continue;
-    if (atBoard) {
-      atBoard = false;
-      continue;
-    }
-    if (isLastOfWeek(n) && !sunday) sunday = true;
-    else {
-      sunday = false;
-      n = Math.min(LAST_NIGHT, n + 1);
-      atBoard = [
-        'pass@5',
-        'pass@6',
-        'pass@7',
-        'pass@8',
-        'pass@9',
-        'pass@10',
-        'pass@11',
-        'pass@12',
-        'pass@13',
-        'pass@14',
-        'pass@15',
-        'pass@16',
-        'pass@17',
-        'pass@18',
-        'pass@20',
-      ].includes(sv.game);
-    }
-  }
-  return n;
-}
-
+/** Open a saved kitchen from its own copy. The story is not played again. */
+const reopen = (record: NonNullable<typeof savedRecord>) =>
+  whileWorking({ title: 'Opening your kitchen.' }, async () => {
+    const { host, people, run, copy } = await record.open();
+    return openKitchen({ state: host.state, people, host: run, run: copy });
+  });
 const at = (pause: Pause) => (typeof pause === 'number' ? momentWords(pause) : '');
 const freshKitchen = (seed: number) =>
   whileWorking({ title: 'Opening Nevin’s kitchen. The cooks are living their first morning.' }, (pieces) =>
@@ -1076,7 +1037,6 @@ async function longInput(waiting: Parameters<typeof whileWorking>[0], work: () =
 }
 async function giveUp(error: unknown) {
   console.error('The kitchen could not go on', error);
-  autosave.reset();
   s = null;
   await title();
   (document.getElementById('title-status') as HTMLElement).textContent =
@@ -3412,7 +3372,7 @@ function releaseWake() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    void writeSave(true);
+    void writeSave('closing');
     // Leaving the page slows the kitchen to a stop: nothing happens while you are away.
     cancelAnimationFrame(raf);
   } else if (s && !isWorking() && s.phase === 'service' && app.querySelector('.service')) {

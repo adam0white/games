@@ -1291,3 +1291,23 @@ button.party-slip {
     animation: none;
   }
 }
+
+.old-save {
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 8px;
+}
+.moved-on {
+  position: fixed;
+  inset: auto 12px calc(12px + var(--safe-b));
+  z-index: 70;
+  max-width: 456px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border: 1.5px solid var(--rope);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.moved-on p {
+  margin: 0 0 8px;
+}

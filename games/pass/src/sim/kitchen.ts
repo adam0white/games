@@ -12,7 +12,7 @@
  * customers as people, spatial movement.
  */
 
-import type { DeepReadonly, RunJournalArchive } from '@adam0white/human-framework';
+import type { DeepReadonly, RunCopy, RunJournalArchive } from '@adam0white/human-framework';
 import { required } from '../required.ts';
 import {
   isLastOfWeek,
@@ -59,6 +59,8 @@ import {
   arriveStagedVisitor,
   begin,
   checkpoint,
+  communityAround,
+  communityIds,
   communityRun,
   type DecisionRecord,
   decide,
@@ -84,7 +86,6 @@ import {
   releaseCommitment,
   restore,
   restoreCommunity,
-  restoreCommunityFromJournal,
   reviewed,
   reviewLine,
   type Suggestion,
@@ -95,7 +96,7 @@ import {
   stageRetainedVisitor,
   tick,
 } from './hf4-person.ts';
-import { type KitchenCheckpoint, KitchenRun, MINUTE_MS } from './hf4-run.ts';
+import { type KitchenCheckpoint, KitchenRun, type KitchenRunHost, MINUTE_MS } from './hf4-run.ts';
 import {
   attentionAvailable,
   clearTable,
@@ -3744,14 +3745,14 @@ export interface Export {
   returnChapter?: import('./continuation.ts').ReturnChapter;
 }
 
-export function exportRun(s: GameState, framework: string): Export {
+export function exportRun(s: GameState, framework: string, state = cloneState(s)): Export {
   return {
     game: s.version,
     framework,
     ...(s.plainNarration ? { plainNarration: true } : {}),
     seed: s.seed,
     inputs: s.inputs,
-    state: cloneState(s),
+    state,
     ...(s.castChapter ? { castChapter: structuredClone(s.castChapter) } : {}),
     ...(s.returnChapter ? { returnChapter: structuredClone(s.returnChapter) } : {}),
   };
@@ -3803,41 +3804,31 @@ export function forkState(s: GameState): GameState {
   return fork;
 }
 
-/** Restore a native autosave from its matching host snapshot and HF journal. */
-export function restoreJournalState(
-  json: GameState,
-  host: Omit<KitchenCheckpoint, 'archive'>,
-  journal: DeepReadonly<RunJournalArchive>,
-) {
-  if (json.version !== 'pass@20' || json.seed !== journal.opening.initial.spec.seed)
-    throw new Error('Invalid saved kitchen.');
-  requireChapterAuthority(json.castChapter);
-  const { run, cursor } = KitchenRun.restoreJournal(host, journal);
-  return { state: stateAround(run, json), run, cursor };
+/** A kitchen whole: its own state, its people and their run, all from one moment. */
+export interface KitchenCopy {
+  state: GameState;
+  people: string[];
+  host: KitchenRunHost;
+  run: RunCopy;
 }
-
-/** `restoreJournalState` in short pieces, for a page that has to stay awake. */
-export function* restoreJournalStateSlices(
-  json: GameState,
-  host: Omit<KitchenCheckpoint, 'archive'>,
-  journal: DeepReadonly<RunJournalArchive>,
-): Slices<ReturnType<typeof restoreJournalState>> {
-  if (json.version !== 'pass@20' || json.seed !== journal.opening.initial.spec.seed)
-    throw new Error('Invalid saved kitchen.');
-  requireChapterAuthority(json.castChapter);
-  const { run, cursor } = yield* KitchenRun.restoreJournalSlices(host, journal);
-  return { state: stateAround(run, json), run, cursor };
+export function copyKitchen(s: GameState): KitchenCopy {
+  return { state: structuredClone(s), people: communityIds(s.chef), ...communityRun(s.chef).copy() };
 }
-
-function stateAround(run: KitchenRun, json: GameState): GameState {
-  const c = restoreCommunityFromJournal(run, json.seed, [...json.people, json.chef]);
-  const state = {
-    ...structuredClone(json),
-    people: json.people.map((p) => personFromCommunity(required(c.people[0]), p.id)),
+/** Go on from a copy this page stored. Nothing is played again. A copy that cannot continue throws. */
+export function openKitchen({ state, people, host, run }: KitchenCopy): GameState {
+  if (state.version !== 'pass@20') throw new Error('Invalid saved kitchen.');
+  requireChapterAuthority(state.castChapter);
+  const c = communityAround(KitchenRun.fromCopy(host, run), state.seed, people, [
+    ...state.people,
+    state.chef,
+  ]);
+  const opened = {
+    ...structuredClone(state),
+    people: state.people.map((p) => personFromCommunity(required(c.people[0]), p.id)),
     chef: personFromCommunity(required(c.people[0]), 'chef'),
   };
-  bindHF4World(state);
-  return state;
+  bindHF4World(opened);
+  return opened;
 }
 
 /** Rebuild a run from its seed and input log, stepping service minutes until `until` (or the last input). */

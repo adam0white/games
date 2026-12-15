@@ -1,60 +1,103 @@
 import { expect, it } from 'vitest';
-import { communityRun } from '../src/sim/hf4-person.ts';
-import { boardDefaults, fingerprint, newGame, queueInput, restoreJournalState } from '../src/sim/kitchen.ts';
-import { Autosave, type JournalStorage } from '../src/ui/autosave.ts';
+import {
+  boardDefaults,
+  copyKitchen,
+  fingerprint,
+  type GameState,
+  newGame,
+  openKitchen,
+  queueInput,
+} from '../src/sim/kitchen.ts';
+import { Autosave, type KitchenStorage, type Write } from '../src/ui/autosave.ts';
 
-type Host = {
-  state: ReturnType<typeof newGame>;
-  host: ReturnType<ReturnType<typeof communityRun>['journalHost']>;
-};
-it('restores an appended journal and keeps the last committed save after a failed write', async () => {
-  let record: Awaited<ReturnType<JournalStorage<Host>['read']>> = null;
-  let fail = false;
-  const storage: JournalStorage<Host> = {
-    async read() {
-      return record;
-    },
-    async commit(value) {
-      if (fail) throw new Error('quota');
-      const chunks =
-        !value.fresh && record?.journal.head.lineage === value.head.lineage ? record.journal.chunks : [];
-      record = structuredClone({
-        host: value.host,
-        journal: {
-          opening: value.opening,
-          head: value.head,
-          chunks: [...chunks, ...(value.chunk ? [value.chunk] : [])],
-        },
-      });
+type Host = { state: GameState };
+/** The browser's transaction rules over a plain map, shared by every window that opens it. */
+function device() {
+  const records = new Map<string, Write<Host>['record']>();
+  const fail = { next: false };
+  const storage: KitchenStorage<Host> = {
+    read: async (page) => structuredClone(records.get(page === undefined ? 'kitchen' : `${page}`) ?? null),
+    earlier: async () => false,
+    async write({ record, after, page, pages }) {
+      if (fail.next) throw new Error('quota');
+      const stamp = records.get('kitchen')?.stamp;
+      if (after && (stamp?.kitchen !== after.kitchen || stamp.revision !== after.revision)) return false;
+      records.set('kitchen', structuredClone(record));
+      if (page !== undefined) records.set(`${page}`, structuredClone(record));
+      for (const key of records.keys())
+        if (key !== 'kitchen' && !pages.includes(Number(key))) records.delete(key);
+      return true;
     },
   };
+  return { records, fail, storage };
+}
+const capture =
+  (s: GameState, pages: number[] = [], page?: number) =>
+  () => {
+    const { state, people, host: run, run: copy } = copyKitchen(s);
+    return { host: { state }, people, run, copy, pages, ...(page === undefined ? {} : { page }) };
+  };
+async function reopen(store: Autosave<Host>, page?: number) {
+  const record = await store.read(page);
+  if (!record) throw new Error('Missing save');
+  const { host, people, run, copy } = await record.open();
+  return openKitchen({ state: host.state, people, host: run, run: copy });
+}
+const values = (s: GameState) => JSON.parse(fingerprint(s));
+
+it('keeps the kitchen whole, compressed or not, and a failed save leaves the last one', async () => {
+  const { storage, fail, records } = device();
   const store = new Autosave(storage);
-  const state = newGame(42, 'pass@20');
-  const run = communityRun(state.chef);
-  const save = () =>
-    store.write(() => ({ run, host: { state: structuredClone(state), host: run.journalHost() } }));
-  expect(await save()).toBe(true);
-  queueInput(state, { kind: 'board', rows: boardDefaults(state) });
-  const committed = structuredClone(await store.read());
-  fail = true;
-  expect(await save()).toBe(false);
-  expect(await store.read()).toEqual(committed);
-  fail = false;
-  expect(await save()).toBe(true);
-  const saved = await store.read();
-  if (!saved) throw new Error('Missing saved record');
-  expect(saved.journal.chunks.length).toBeGreaterThan(0);
-  const restored = restoreJournalState(saved.host.state, saved.host.host, saved.journal);
-  expect(JSON.parse(fingerprint(restored.state))).toEqual(JSON.parse(fingerprint(state)));
-  store.adopt(restored.run, saved.journal, restored.cursor);
-  expect(
-    await store.write(() => ({
-      run: restored.run,
-      host: {
-        state: structuredClone(restored.state),
-        host: restored.run.journalHost(),
-      },
-    })),
-  ).toBe(true);
-  expect((await store.read())?.journal.head).toEqual(saved.journal.head);
-}, 30000);
+  const s = newGame(42, 'pass@20');
+  expect(await store.write(capture(s))).toBe('saved');
+  expect(records.get('kitchen')?.body).not.toBeTypeOf('string');
+  const before = values(s);
+  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
+  fail.next = true;
+  expect(await store.write(capture(s))).toBe('failed');
+  expect(values(await reopen(store))).toEqual(before);
+  fail.next = false;
+  expect(await store.write(capture(s), true)).toBe('saved');
+  expect(records.get('kitchen')?.body).toBeTypeOf('string');
+  expect(values(await reopen(store))).toEqual(values(s));
+});
+
+it('a window that fell behind cannot overwrite the kitchen that moved on elsewhere', async () => {
+  const { storage } = device();
+  const s = newGame(42, 'pass@20');
+  await new Autosave(storage).write(capture(s));
+  const first = new Autosave(storage);
+  const second = new Autosave(storage);
+  const ahead = await reopen(first);
+  const behind = await reopen(second);
+  queueInput(ahead, { kind: 'board', rows: boardDefaults(ahead) });
+  expect(await first.write(capture(ahead))).toBe('saved');
+  expect(await second.write(capture(behind))).toBe('elsewhere');
+  expect(values(await reopen(new Autosave(storage)))).toEqual(values(ahead));
+  // It stays refused, and the window that is ahead goes on saving.
+  expect(await second.write(capture(behind))).toBe('elsewhere');
+  expect(await first.write(capture(ahead))).toBe('saved');
+  // A player who chooses a new kitchen still gets one.
+  second.replace();
+  expect(await second.write(capture(behind))).toBe('saved');
+  expect(await first.write(capture(ahead))).toBe('elsewhere');
+});
+
+it('turning back right after a reload replaces the later save, and drops later Sundays', async () => {
+  const { storage, records } = device();
+  const first = new Autosave(storage);
+  const s = newGame(42, 'pass@20');
+  await first.write(capture(s, [1], 1));
+  const sunday = values(s);
+  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
+  await first.write(capture(s, [1, 2], 2));
+  // A reload: this window has only read the title page's record.
+  const reloaded = new Autosave(storage);
+  await reloaded.read();
+  const back = await reopen(reloaded, 1);
+  expect(values(back)).toEqual(sunday);
+  reloaded.replace();
+  expect(await reloaded.write(capture(back, [1]))).toBe('saved');
+  expect(values(await reopen(new Autosave(storage)))).toEqual(sunday);
+  expect([...records.keys()].sort()).toEqual(['1', 'kitchen']);
+});
