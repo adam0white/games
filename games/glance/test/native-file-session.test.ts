@@ -69,12 +69,13 @@ it('retains BOM original and full provenance through file continuation and wrapp
     expect(forbidden).toThrow();
   await expect(c.setEnabled(true)).rejects.toThrow();
 });
-it('refuses unsafe bytes, malformed ownership and forged complete people without replacing the accepted file', async () => {
+it('refuses unsafe bytes, malformed ownership and a forged cast record without replacing the accepted file', async () => {
   const c = new Continuity(lab, undefined, () => {}, true),
     s = await c.importFile(fixtureText),
     before = c.exportSession(s);
   const forged = structuredClone(before);
-  Reflect.get(forged.current.state, 'hf').run.current.people.dai.body.health = 0.2;
+  // A saved file holds the cast's place in the run, and the replay must reach the same one.
+  Reflect.get(forged.current.state, 'hf').sequence += 1;
   const badDigest = structuredClone(before);
   badDigest.original.sha256 = '0'.repeat(64);
   const oldHeads = JSON.parse(fixtureText);

@@ -1,3 +1,16 @@
+# Playtest fixes — 2026-12-15 (read first)
+
+- Saves from earlier versions are refused. The owner allowed this on 2026-12-15. `GAME_VERSION` in `src/sim/dam.ts` is the one switch: change it when the rules, the words kept in a run or the saved form change. An old or damaged save shows one page with one button. The engine edition `glance-hf414-1` is separate and did not change.
+- A save leaves out the engine's history (`savedState`); the seed and inputs rebuild it.
+- The worker keeps two copies of the live run in IndexedDB (`src/live-copy.ts`): the last half hour of the night, and the night's opening. Resume goes on from a copy and must reach exactly the saved state. Without a copy that fits, it replays the whole run once, which can take more than a minute late in the watch. A saved file always replays. The practice night uses the opening copy.
+- `keeperMinute` tells the engine a keeper's posture only when it changes. It used to run one engine step for each keeper each minute.
+- `aboutYou` chooses the morning line from `NightFacts`. Each line needs the fact it names, and the gravest event comes first.
+- `src/ui/patch.ts` changes the page in place, so a button keeps focus and a press while minutes pass. Do not write `innerHTML` over live controls.
+- `src/ui/pace.ts` holds the tester's slowed clock (`labPace`) and the player's kept pace.
+- Technical error text shows only with `?lab=1`.
+
+Where older text below says that old editions and saves load, this section replaces it.
+
 # Upkeep candidate — 2026-11-05
 
 [Item-specific open checkpoints](docs/upkeep-checkpoints-2026-11-05.md) retain the original requests and their separate dates.

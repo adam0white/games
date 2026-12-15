@@ -1,0 +1,213 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { admitNative } from '../src/file-admission.ts';
+import { exportRun, type GameState, replay } from '../src/sim/dam.ts';
+import { exportCurrent } from '../src/sim/run.ts';
+import { deskStrip } from '../src/ui/desk-strip.ts';
+import { BrowserWorker, disposeBrowserWorkers } from './browser-worker.ts';
+
+vi.mock('../src/ui/lab.ts', () => ({
+  lab: {
+    setPersonaRecording() {},
+    allowPersonaRecording() {},
+    build: () => ({ c: 'test' }),
+    screen() {},
+    milestone() {},
+    openSendDialog() {},
+    trackRun() {},
+    captureSave: vi.fn(),
+    sendFeedback: async () => 'stored',
+    sendRun: async () => 'queued',
+    setEventsOff() {},
+    privacySignalOn: false,
+    privacyOverride: false,
+  },
+}));
+vi.mock('@adam0white/lab-client', async (original) => ({
+  ...(await original<typeof import('@adam0white/lab-client')>()),
+  personaChannel: () => ({
+    ready: Promise.resolve(true),
+    enabled: false,
+    setEnabled() {},
+    request: async () => null,
+  }),
+  watchPersonaCheckpoint: () => () => {},
+}));
+
+const KEY = 'glance-cast-local-v3';
+const settle = async () => {
+  for (let n = 0; n < 100; n++) await Promise.resolve();
+};
+const click = async (id: string) => {
+  const button = document.getElementById(id);
+  expect(button, id).not.toBeNull();
+  button?.click();
+  await settle();
+};
+const keep = (s: GameState) =>
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({ run: exportCurrent(s), runId: 'desk', heads: [], fileOrigin: false, sources: [] }),
+  );
+async function boot() {
+  vi.resetModules();
+  document.body.innerHTML = '<div id="app"></div>';
+  const app = await import('../src/ui/app.ts');
+  app.start();
+  await settle();
+  return app._debug;
+}
+beforeEach(() => {
+  vi.stubGlobal('Worker', BrowserWorker);
+  vi.useFakeTimers();
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  localStorage.clear();
+  window.history.replaceState({}, '', '/');
+});
+afterEach(() => {
+  disposeBrowserWorkers();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** A first night with a level reading on the board, whose tile fades a little each minute. */
+const readNight = () =>
+  replay(7, [{ at: 1321, kind: 'ask', keeper: 'dai', job: 'level', insist: false }], 1345);
+
+it('keeps every desk button, and the keyboard focus, while twelve minutes pass', async () => {
+  keep(readNight());
+  const debug = await boot();
+  await click('cont');
+  const buttons = () => [...document.querySelectorAll<HTMLElement>('#board button, #concern .keeper-chip')];
+  const before = buttons();
+  expect(before.length).toBeGreaterThanOrEqual(4);
+  const level = document.querySelector<HTMLElement>('[data-g="level"]');
+  level?.focus();
+  const look = () => document.getElementById('board')?.innerHTML;
+  const first = look();
+  await debug.step(12);
+  await settle();
+  // The words did change: the same elements carry them.
+  expect(look()).not.toBe(first);
+  expect(buttons()).toEqual(before);
+  for (const [n, button] of buttons().entries()) expect(button).toBe(before[n]);
+  expect(document.activeElement).toBe(level);
+  level?.click();
+  expect(document.querySelector('.watch.sheet-open')).not.toBeNull();
+}, 60_000);
+
+it('keeps the buttons of an open inspection while minutes pass', async () => {
+  keep(readNight());
+  const debug = await boot();
+  await click('cont');
+  document.querySelector<HTMLElement>('[data-g="level"]')?.click();
+  const ask = document.querySelector<HTMLElement>('#sheet [data-job="level"]');
+  ask?.focus();
+  await debug.step(6);
+  await settle();
+  expect(document.querySelector('#sheet [data-job="level"]')).toBe(ask);
+  expect(document.activeElement).toBe(ask);
+}, 60_000);
+
+it('keeps the chosen pace after a reload and leaves it out of the saved watch', async () => {
+  await boot();
+  await click('menu');
+  document.querySelector<HTMLElement>('[data-pace="Slow"]')?.click();
+  await settle();
+  await boot();
+  await click('menu');
+  expect(document.querySelector('[data-pace="Slow"]')?.getAttribute('aria-pressed')).toBe('true');
+  expect(localStorage.getItem(KEY) ?? '').not.toContain('Slow');
+}, 60_000);
+
+it('saves a watch without the engine’s history, and opens it again in the same state', async () => {
+  const s = replay(
+    7,
+    [
+      { at: 1321, kind: 'ask', keeper: 'dai', job: 'level', insist: false },
+      { at: 1335, kind: 'ask', keeper: 'dai', job: 'gate', target: 2, insist: true },
+    ],
+    1400,
+  );
+  keep(s);
+  const text = localStorage.getItem(KEY) as string;
+  expect(JSON.parse(text).run.state.hf.run).toBeUndefined();
+  expect(JSON.parse(text).journal).toBeUndefined();
+  // One night in, the history alone was more than 250,000 characters.
+  expect(text.length).toBeLessThan(60_000);
+  const opened = await admitNative(text);
+  expect(exportCurrent(opened.state)).toEqual(exportCurrent(s));
+  const changed = JSON.parse(text);
+  changed.run.state.water.level += 0.5;
+  await expect(admitNative(JSON.stringify(changed))).rejects.toThrow('does not replay the same way');
+}, 60_000);
+
+it('shows the gate and the last three level readings as they were written', () => {
+  const s = replay(7, [], 1330);
+  expect(exportRun(s, 'x').state.reports.length).toBeGreaterThan(0);
+  const level = s.reports.find((r) => r.gauge === 'level');
+  if (!level) throw Error('No opening reading.');
+  s.reports = [1320, 1350, 1380, 1410].map((at, n) => ({
+    ...level,
+    at: at + 5,
+    wrote: at,
+    value: 4 + n / 10,
+  }));
+  s.board.gate = { ...level, gauge: 'gate', value: 2 };
+  const el = document.createElement('div');
+  el.innerHTML = deskStrip(s);
+  expect(el.textContent).toBe('Gate 2 / 6Level 4.10 22:304.20 23:004.30 23:30');
+  // A report held back by the radio has not reached the desk.
+  s.held = [s.reports.at(-1)!];
+  el.innerHTML = deskStrip(s);
+  expect(el.textContent).not.toContain('23:30');
+});
+
+it('agrees with the Level tile on a new first night, before anyone has read the level', async () => {
+  keep(replay(7, [], 1322));
+  await boot();
+  await click('cont');
+  expect(document.querySelector('[data-g="level"]')?.textContent).toContain('not read');
+  expect(document.getElementById('desk-strip')?.textContent ?? '').not.toMatch(/\d\.\d/);
+}, 60_000);
+
+it('shows the same figure as the Level tile', async () => {
+  keep(readNight());
+  await boot();
+  await click('cont');
+  const tile = document.querySelector('[data-g="level"] .num')?.textContent?.replace(' m', '');
+  expect(tile).toMatch(/^\d\.\d\d$/);
+  expect([...document.querySelectorAll('.strip-level b')].at(-1)?.textContent).toBe(tile);
+}, 60_000);
+
+/** Runs the desk's own frame loop for some seconds of real time and gives the game minutes that passed. */
+async function minutesIn(seconds: number, search: string) {
+  let next: FrameRequestCallback | undefined;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    next = callback;
+    return 1;
+  });
+  window.history.replaceState({}, '', `/${search}`);
+  keep(readNight());
+  const debug = await boot();
+  await click('cont');
+  const from = debug.state?.minute ?? 0;
+  for (let t = 0; t < seconds * 10; t++) {
+    vi.advanceTimersByTime(100);
+    const frame = next;
+    next = undefined;
+    void frame?.(performance.now());
+    await settle();
+  }
+  return (debug.state?.minute ?? 0) - from;
+}
+
+it('runs the night at the tester’s pace, and only for an agent run', async () => {
+  const plain = await minutesIn(40, '?labPace=0.1');
+  const slowed = await minutesIn(40, '?labPace=0.1&labRunSource=agent');
+  expect(plain).toBeGreaterThanOrEqual(20);
+  expect(slowed).toBeLessThanOrEqual(plain / 5);
+}, 60_000);

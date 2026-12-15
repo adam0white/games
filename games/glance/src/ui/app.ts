@@ -37,7 +37,6 @@ import {
 } from '../sim/cast.ts';
 import {
   clock,
-  cloneState,
   EXTENDED_PLANS,
   exportRun,
   GAME_VERSION,
@@ -54,7 +53,6 @@ import {
   personOf,
   planOf,
   type Report,
-  restoreState,
   type Said,
   step,
   type WatchRules,
@@ -82,9 +80,12 @@ import { CREST, LIP, TURNS } from '../sim/water.ts';
 import { CandidateValidation } from '../validation.ts';
 import { concernLines, thresholdWords } from './concern.ts';
 import { drawDawn } from './dawn.ts';
+import { deskStrip } from './desk-strip.ts';
 import { gateAfterLevel } from './gate-note.ts';
 import { lab } from './lab.ts';
 import { SAMPLE_DAWN } from './opener.ts';
+import { gameTime, keepPace, labPace, PACES, type Pace, rateOf, readPace } from './pace.ts';
+import { patch, words } from './patch.ts';
 import { eventStamp, playback } from './playback.ts';
 import { receivedReadings } from './readings.ts';
 import { reportBody } from './report.ts';
@@ -109,8 +110,9 @@ const continuity = new Continuity(
 continuity.inspectionChanged = () => {
   if (s) drawSheet();
 };
-let selectedRate = 1.4;
-let paceChoice = 'Automatic';
+// A file session stays in memory, so it neither reads nor writes the kept pace.
+let paceChoice: Pace = fileMode ? 'Automatic' : readPace();
+let selectedRate = rateOf(paceChoice);
 let skipUntil = 0;
 let screen = 'title';
 let saveFailed = false;
@@ -155,6 +157,8 @@ let last = 0;
 let carry = 0;
 let seenFlashes = 0;
 const fx: SceneFx = { flashAt: -1e9 };
+/** The night's clock. It runs with real time unless a tester slows it. */
+const gameNow = () => gameTime(performance.now());
 let wake: { release(): Promise<void> } | null = null;
 const seen = { hold: false };
 
@@ -172,11 +176,13 @@ let tutorialRequest: {
 let tutorialAnchor: Element | null = null;
 let openingAttempt = 0;
 let tracked = false;
+/** What the lab keeps of a run. A run on a slowed clock says so, so nobody reads its times as a player's. */
+const recorded = (run: object) => (labPace === 1 ? run : { ...run, labPace });
 function trackRun() {
   if (tracked) return;
   tracked = true;
   lab.trackRun(
-    () => (s ? (fileMode ? continuity.exportSession(s) : exportRun(s, FRAMEWORK_VERSION)) : null),
+    () => (s ? recorded(fileMode ? continuity.exportSession(s) : exportRun(s, FRAMEWORK_VERSION)) : null),
     {
       runKey: () => s?.seed ?? 'title',
       getLogs: () => s?.said.slice(-40).map((line) => line.text) ?? [],
@@ -207,7 +213,7 @@ async function mutateNow(state: GameState, request: { input?: NewInput; minutes?
     const d = dialog(
       'watch-work',
       'Keep this watch',
-      `<p>The watch could not advance. The last accepted watch is unchanged. Download the complete current run before closing.</p><details><summary>Debug</summary><pre>${esc(String(error))}</pre></details><button id="capacity-download">Download this run</button>`,
+      `<p>The watch could not advance. The last accepted watch is unchanged. Download the complete current run before closing.</p>${technicalText(error)}<button id="capacity-download">Download this run</button>`,
     );
     d.querySelector('#capacity-download')?.addEventListener('click', download);
     return false;
@@ -233,17 +239,32 @@ function readSave(): Save | null {
     return null;
   }
 }
+/** Something is saved, and this version of the game cannot go on with it. */
+function earlierSave(): boolean {
+  if (fileMode) return false;
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(SAVE);
+  } catch {
+    return false;
+  }
+  if (raw === null) return false;
+  const run = readSave()?.run;
+  return (
+    run?.framework !== FRAMEWORK_VERSION || run.game !== GAME_VERSION || run.state?.version !== GAME_VERSION
+  );
+}
 function saveNow() {
   if (fileMode) throw new Error('File sessions stay in memory.');
   if (!s) throw new Error('No run to save');
   const text = continuity.localSave(s);
   localStorage.setItem(SAVE, text);
-  lab.captureSave(exportRun(s, FRAMEWORK_VERSION));
+  lab.captureSave(recorded(exportRun(s, FRAMEWORK_VERSION)));
 }
 function writeSave() {
   if (!s) return;
   if (fileMode) {
-    lab.captureSave(continuity.exportSession(s));
+    lab.captureSave(recorded(continuity.exportSession(s)));
     return;
   }
   closeOwnedDeaths();
@@ -274,9 +295,14 @@ function clearSave() {
 
 // ---------- helpers ----------
 
+/** An error's own words are for whoever repairs the game. A player reads the plain sentence beside them. */
+const technicalText = (error: unknown) =>
+  new URLSearchParams(location.search).get('lab') === '1'
+    ? `<pre class="technical">${esc(String(error))}</pre>`
+    : '';
 const esc = (x: string) =>
   x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
-const GAMES = 'https://human.adamwhite.work/games/';
+const GAMES = 'https://pocketpicnic.party/?who=story';
 const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
 function topbar(label: string, home = false) {
   return `<header class="topbar"><div class="topbar-label">${home ? `<a href="${GAMES}" target="_top">All games</a>` : label}</div><div class="topbar-actions"><button id="help" class="info" aria-label="Information" popovertarget="about">i</button><button id="menu" aria-label="Game menu" aria-haspopup="dialog">≡</button></div></header>`;
@@ -290,7 +316,7 @@ function closeDialogs() {
     d.remove();
   });
   carry = 0;
-  last = performance.now();
+  last = gameNow();
 }
 function dialog(
   id: string,
@@ -428,19 +454,18 @@ function title() {
   sheet = null;
   skipUntil = 0;
   lab.screen('title');
+  if (earlierSave()) {
+    earlierSavePage();
+    return;
+  }
   const save = readSave();
-  const incompatible =
-    !!save?.run &&
-    (save.run.framework !== FRAMEWORK_VERSION ||
-      save.run.game !== GAME_VERSION ||
-      save.run.state?.version !== GAME_VERSION);
   app.innerHTML = `<div class="page screen title-screen">${topbar('', true)}
     <div class="page-body"><h1>The Glance</h1><p class="subtitle">You work at a night desk above a valley town.</p>
     <button class="sample-morning" id="sample" aria-label="Read a sample morning"><canvas id="sample-chart" aria-label="A good morning: the water fell and the town stayed dry"></canvas><span>A good morning: the gate opened early, the level fell, the river rose later, and the town stayed dry.</span></button>
     <p id="goal">Keep the water below the top of the dam. Keep the town dry, or warn people before it floods. ${durationWords(true)}</p>
     <label for="dam-choice">Dam for a new game</label><select id="dam-choice"><option value="valley">Valley dam</option><option value="upper">Upper dam — harder: longer paths, slower river response</option></select><details><summary>Life during the watch</summary><p>Water keeps flowing between nights. Keepers can consider standing requests. Bilal may cover gauge rounds after his own work and a briefing.</p><p>The keepers may choose joint handover, record correction and covered rest. Dai’s visit and retirement and home-rest proposals take time; proposals await responses. A visit needs chosen cover, attendance and return. Nerys can take her telescope out, Bilal can perform a shadow play and write a post, and Wren can write an appendix to her field report when their duties allow. Each person chooses; attended scenes take time. No sighting, reply or habitat finding is promised.</p></details>
-    <div id="prepared-openings" role="status"></div>${debugFooter()}</div>
-    <div class="actionbar title-actions">${save ? `${incompatible ? '<p>This watch was saved by an older version. Start a new game.</p>' : '<button class="primary" id="cont">Resume</button><p class="save-time">Saved watch</p>'}<p id="resume-status" role="status"></p><button id="cancel-resume" hidden>Cancel opening</button><button id="new">New game</button><div id="restart-confirm" hidden><p>Start a new game? This replaces your saved watch after the new game is ready.</p><button id="confirm-new">Yes, start again</button><button id="cancel-new">No</button></div>` : '<button class="primary" id="new">Start game</button>'}
+    <div id="prepared-openings" role="status"></div>${helpFooter()}</div>
+    <div class="actionbar title-actions">${save ? `<button class="primary" id="cont">Resume</button><p class="save-time">Saved watch</p><p id="resume-status" role="status"></p><button id="cancel-resume" hidden>Cancel opening</button><button id="new">New game</button><div id="restart-confirm" hidden><p>Start a new game? This replaces your saved watch after the new game is ready.</p><button id="confirm-new">Yes, start again</button><button id="cancel-new">No</button></div>` : '<button class="primary" id="new">Start game</button>'}
     </div></div>`;
   bindTopbar();
   drawDawn(document.getElementById('sample-chart') as HTMLCanvasElement, SAMPLE_DAWN);
@@ -474,14 +499,8 @@ function title() {
             if (attempt !== openingAttempt || !host.isConnected) return;
             const message = document.createElement('p');
             message.textContent = 'Could not open the saved game. Your saved watch is unchanged.';
-            const details = document.createElement('details');
-            const summary = document.createElement('summary');
-            summary.textContent = 'Debug';
-            const diagnostic = document.createElement('pre');
-            diagnostic.textContent = String(error);
-            details.append(summary, diagnostic);
-            message.append(details);
             host.append(message);
+            message.insertAdjacentHTML('afterend', technicalText(error));
           } finally {
             if (button.isConnected) button.disabled = false;
           }
@@ -509,7 +528,7 @@ function title() {
       const generation = continuity.generation;
       await continuity.recording();
       if (generation !== continuity.generation || s !== loaded) return;
-      readUntil = performance.now() + 6000;
+      readUntil = gameNow() + 6000;
       enter();
     } catch (error) {
       if (attempt === openingAttempt)
@@ -530,7 +549,19 @@ function title() {
     required(document.getElementById('restart-confirm')).hidden = true;
     required(document.getElementById('new')).hidden = false;
   });
-  document.getElementById('debug-download')?.addEventListener('click', download);
+  document.getElementById('run-download')?.addEventListener('click', download);
+}
+
+function earlierSavePage() {
+  lab.screen('earlier save');
+  app.innerHTML = `<div class="page screen title-screen">${topbar('', true)}
+    <div class="page-body"><h1>The Glance</h1>
+    <p id="earlier-save">Your saved watch was made in an earlier version of the game, so it can’t continue.</p></div>
+    <div class="actionbar title-actions"><p id="resume-status" role="status"></p><button class="primary" id="new">Start a new game</button></div></div>`;
+  bindTopbar();
+  document.getElementById('new')?.addEventListener('click', () => {
+    void beginWeek();
+  });
 }
 
 function fileChooser() {
@@ -576,10 +607,9 @@ function fileChooser() {
       if (!continuity.isFileSelection(selection)) return;
       trackRun();
       enter();
-    } catch {
+    } catch (error) {
       if (continuity.isFileSelection(selection) && result?.isConnected)
-        result.textContent =
-          'That saved file could not be loaded. Your current game is unchanged. Choose another file, or start a new game from the Glance page at play.adamwhite.work/glance/.';
+        result.textContent = `${/older or unsupported version/.test(String(error)) ? 'That file was made in an earlier version of the game, so it can’t continue.' : 'That saved file could not be loaded.'} Your current game is unchanged. Choose another file, or start a new game at pocketpicnic.party/glance/.`;
     }
     if (continuity.isFileSelection(selection)) {
       file.value = '';
@@ -588,12 +618,14 @@ function fileChooser() {
   });
 }
 
-function debugFooter() {
-  return `<div class="debug-footer"><a href="${PRIVACY}" target="_blank" rel="noopener">Lab privacy</a><details id="debug"><summary>Debug</summary>${s ? '<button id="debug-download">Download this run</button>' : ''}<a href="/glance/file/">Play a saved file without replacing the local week</a><small>HF ${FRAMEWORK_VERSION}</small></details></div>`;
+function helpFooter() {
+  return `<section class="help-footer" aria-labelledby="help-heading"><h3 id="help-heading">Help and version</h3>${s ? '<button id="run-download">Download this run</button>' : ''}<a href="/glance/file/">Play a saved file without replacing the local week</a><a href="${PRIVACY}" target="_blank" rel="noopener">Lab privacy</a><small>${GAME_VERSION} · Human Framework ${FRAMEWORK_VERSION}</small></section>`;
 }
 
 async function beginWeek(localOnly = false, chosen?: WatchRules) {
   if (fileMode) return;
+  // Nothing can go on from such a save, and preparing a new game would stop at it.
+  if (earlierSave()) clearSave();
   const attempt = ++openingAttempt;
   const rules: WatchRules = chosen ?? {
     edition: 'extended-2',
@@ -609,8 +641,9 @@ async function beginWeek(localOnly = false, chosen?: WatchRules) {
   try {
     const pending = document.getElementById('resume-status');
     if (pending)
-      pending.textContent =
-        'Checking saved people and preparing the opening… Your current watch stays saved.';
+      pending.textContent = readSave()
+        ? 'Preparing the first night… Your saved watch stays until it is ready.'
+        : 'Preparing the first night…';
     const prepared = await continuity.fresh(Date.now() >>> 0, localOnly === true, rules);
     if (attempt !== openingAttempt) return;
     s = prepared;
@@ -625,7 +658,7 @@ async function beginWeek(localOnly = false, chosen?: WatchRules) {
     if (attempt !== openingAttempt) return;
     s = previous;
     if (s?.phase === 'watch') {
-      last = performance.now();
+      last = gameNow();
       raf = requestAnimationFrame(frame);
     }
     startError(error, () => void beginWeek(localOnly, rules));
@@ -641,11 +674,11 @@ function startError(error: unknown, retry: () => void, action = 'start') {
     );
   const message = permanent
     ? 'This saved watch could not be replayed. Start a new game. Your saved watch is unchanged.'
-    : `We could not ${action === 'load' ? 'resume' : 'start'} the watch. Your saved watch is unchanged. You can try again or send Feedback.`;
+    : `We could not ${action === 'load' ? 'resume' : 'start'} the watch.${readSave() ? ' Your saved watch is unchanged.' : ''} You can try again or send Feedback.`;
   const d = dialog(
     'start-error',
     action === 'load' ? 'Could not resume' : 'Could not start',
-    `<p>${message}</p><details><summary>Debug</summary><pre>${esc(String(error))}</pre></details>`,
+    `<p>${message}</p>${technicalText(error)}`,
     `${permanent ? '' : '<button id="retry-start">Try again</button>'}<button id="error-feedback">Feedback</button><button id="dialog-back">Back</button>`,
   );
   d.querySelector('#retry-start')?.addEventListener('click', retry);
@@ -695,7 +728,7 @@ function showAbout() {
   about.addEventListener('toggle', () => {
     skipUntil = 0;
     carry = 0;
-    last = performance.now();
+    last = gameNow();
   });
 }
 
@@ -719,13 +752,14 @@ function bindRecord(d: HTMLElement, id: string, changed?: () => void) {
   });
 }
 function paceSetting() {
-  return `<fieldset class="pace-setting"><legend>The night’s pace</legend>${['Automatic', 'Slow', 'Steady', 'Fast'].map((name) => `<button data-pace="${name}" aria-pressed="${paceChoice === name}">${name}</button>`).join('')}</fieldset>`;
+  return `<fieldset class="pace-setting"><legend>The night’s pace</legend>${PACES.map((name) => `<button data-pace="${name}" aria-pressed="${paceChoice === name}">${name}</button>`).join('')}</fieldset>`;
 }
 function bindPace(d: HTMLElement) {
   d.querySelectorAll<HTMLButtonElement>('[data-pace]').forEach((b) => {
     b.addEventListener('click', () => {
-      paceChoice = required(b.dataset.pace);
-      selectedRate = ({ Slow: 0.8, Steady: 1.4, Fast: 2.4 } as Record<string, number>)[paceChoice] ?? 1.4;
+      paceChoice = required(PACES.find((pace) => pace === b.dataset.pace));
+      selectedRate = rateOf(paceChoice);
+      if (!fileMode) keepPace(paceChoice);
       d.querySelectorAll('[data-pace]').forEach((x) => {
         x.setAttribute('aria-pressed', String(x === b));
       });
@@ -788,7 +822,7 @@ function gameMenu() {
     `Game menu${s ? ` · ${planOf(s).title} ${clock(s.minute)}` : ''}`,
     `<p>Time stops while this menu is open.</p>${carryNotice()}
     ${paceSetting()}<button class="reading-row" id="to-title">To the title page</button>
-    <button class="reading-row" id="send-word">Feedback</button><button class="reading-row" id="fullscreen">Full screen</button><a class="reading-row" href="${GAMES}" target="_top">All games</a>${recordSwitch('record-menu')}<button id="menu-new">New game</button><div id="menu-confirm" hidden><p>Start a new game? This replaces your saved watch after the new game is ready.</p><button id="menu-confirm-new">Yes, start again</button><button id="menu-cancel-new">Cancel</button></div>${debugFooter()}`,
+    <button class="reading-row" id="send-word">Feedback</button><button class="reading-row" id="fullscreen">Full screen</button><a class="reading-row" href="${GAMES}" target="_top">All games</a>${recordSwitch('record-menu')}<button id="menu-new">New game</button><div id="menu-confirm" hidden><p>Start a new game? This replaces your saved watch after the new game is ready.</p><button id="menu-confirm-new">Yes, start again</button><button id="menu-cancel-new">Cancel</button></div>${helpFooter()}`,
     '<button class="primary" id="dialog-back">Resume</button>',
   );
   if (s?.phase === 'watch') {
@@ -801,7 +835,7 @@ function gameMenu() {
     });
     d.querySelector('.dialog-body')?.append(replay);
   }
-  d.querySelector('#debug-download')?.addEventListener('click', download);
+  d.querySelector('#run-download')?.addEventListener('click', download);
   d.querySelector('#menu-new')?.addEventListener('click', () => {
     required(d.querySelector<HTMLElement>('#menu-confirm')).hidden = false;
   });
@@ -985,13 +1019,13 @@ function watch() {
   doubtNote = null;
   requestWake();
   writeSave();
-  readUntil = performance.now() + 6000;
+  readUntil = gameNow() + 6000;
   screen = 'watch';
   skipUntil = 0;
   app.innerHTML = `<div class="watch lk-stage">${topbar('<span id="night"></span> · <span class="clock" id="clock"></span>')}
     <div class="state-strip"><div id="concern" class="attention keeper-chips lk-strip" aria-live="polite"></div><div id="clock-rate" role="status"></div></div>
     <div class="desk-reminder">${carryNotice()}<p id="desk-goal">Until ${s.rules ? 'the second Friday' : 'Friday'}'s first light: keep the dam below its crest and the town dry, or warned in time.</p><button id="compare-observations">Compare observations</button></div>
-    <div class="desk-main"><div class="desk-picture"><div class="scene-zone"><canvas id="scene" class="scene lk-scene" aria-label="The dam, as reported"></canvas><div id="latest-radio" class="latest-radio hand"></div></div><div class="board" id="board"></div></div>
+    <div class="desk-main"><div class="desk-picture"><div class="scene-zone"><canvas id="scene" class="scene lk-scene" aria-label="The dam, as reported"></canvas><div id="latest-radio" class="latest-radio hand"></div></div><div class="board" id="board"></div><p class="desk-strip" id="desk-strip"></p></div>
     <div class="desk-context"><div class="sheet lk-sheet" id="sheet"></div>${s.dawns.length ? '<button id="mornings" class="reading-row">This week’s mornings</button>' : ''}<div class="actionbar" id="skip-bar"><button id="skip" aria-label="Skip to the next event">Skip ⏩</button><span id="skip-caption" class="soft"></span></div></div></div></div>`;
   bindTopbar();
   document.getElementById('compare-observations')?.addEventListener('click', () => {
@@ -1001,9 +1035,15 @@ function watch() {
   document.getElementById('skip')?.addEventListener('click', () => {
     if (!s) return;
     skipUntil = skipUntil ? 0 : s.minute + 60;
-    if (!skipUntil) readUntil = performance.now() + 6000;
+    if (!skipUntil) readUntil = gameNow() + 6000;
     carry = 0;
     drawTop();
+  });
+  document.getElementById('concern')?.addEventListener('click', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('.keeper-chip');
+    if (chip?.dataset.k) openSheet({ kind: 'keeper', who: chip.dataset.k as KeeperId });
+    else if (chip?.dataset.inn) openSheet({ kind: 'inn' });
+    else if (chip) watchArrangements();
   });
   document.getElementById('board')?.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('[data-g]') as HTMLElement | null;
@@ -1023,11 +1063,11 @@ function watch() {
   });
   stage = watchStage(required(app.querySelector<HTMLElement>('.watch')), (rect) => {
     sceneBounds = rect;
-    if (s) drawScene(canvas, s, fx, performance.now(), rect);
+    if (s) drawScene(canvas, s, fx, gameNow(), rect);
   });
   stage.sheet(null);
   drawAll();
-  last = performance.now();
+  last = gameNow();
   carry = 0;
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
@@ -1043,8 +1083,9 @@ function freeKeeper(st: GameState): KeeperId {
   );
 }
 
-async function frame(t: number) {
+async function frame(now: number) {
   if (!s) return;
+  const t = gameTime(now);
   const elapsed = Math.max(0, t - last);
   const dt = Math.min(0.25, elapsed / 1000);
   const state = s;
@@ -1071,7 +1112,6 @@ async function frame(t: number) {
       !mutating &&
       state.phase === 'watch' &&
       playback(sheet !== null, t < readUntil, selectedRate, skipUntil > 0, !!state.outcomes).rate === rate;
-    let stepped = false;
     while (carry >= 1 && state.phase === 'watch') {
       if (!permitted()) {
         carry = 0;
@@ -1089,7 +1129,6 @@ async function frame(t: number) {
         carry = 0;
         break;
       }
-      stepped = true;
       if (
         eventStamp(s) !== before ||
         (skipUntil > 0 && (concernLines(s).join('|') !== concernBefore || s.minute >= skipUntil))
@@ -1104,14 +1143,7 @@ async function frame(t: number) {
       seenFlashes = s.flashes.length;
       fx.flashAt = t;
     }
-    if (stepped) {
-      drawTop();
-      drawBoard();
-      drawLog();
-      drawSheet();
-      renderTutorial();
-      writeSave();
-    }
+    // mutateNow has already drawn and saved each minute.
     drawTop();
     const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
     if (canvas) drawScene(canvas, s, fx, t, sceneBounds);
@@ -1132,7 +1164,7 @@ function drawAll() {
   drawSheet();
   renderTutorial();
   const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
-  if (canvas && s) drawScene(canvas, s, fx, performance.now(), sceneBounds);
+  if (canvas && s) drawScene(canvas, s, fx, gameNow(), sceneBounds);
 }
 
 function renderTutorial() {
@@ -1259,25 +1291,25 @@ function drawTop() {
   if (!s) return;
   const n = document.getElementById('night');
   const c = document.getElementById('clock');
-  if (n) n.textContent = `${planOf(s).title} night`;
-  if (c) c.textContent = clock(s.minute);
+  words(n, `${planOf(s).title} night`);
+  words(c, clock(s.minute));
   const rate = document.getElementById('clock-rate');
-  if (rate)
-    rate.textContent = [
+  words(
+    rate,
+    [
       doubtReceipt(performance.now()),
-      playback(sheet !== null, performance.now() < readUntil, selectedRate, skipUntil > 0, !!s.outcomes)
-        .reason,
+      playback(sheet !== null, gameNow() < readUntil, selectedRate, skipUntil > 0, !!s.outcomes).reason,
     ]
       .filter(Boolean)
-      .join(' ');
+      .join(' '),
+  );
   const skip = document.getElementById('skip') as HTMLButtonElement | null;
   const caption = document.getElementById('skip-caption');
   if (skip) {
     const pending = hasPending(s);
     skip.disabled = !skipUntil && (!pending || s.radioOut);
-    skip.textContent = skipUntil ? 'Stop' : 'Skip ⏩';
-    if (caption)
-      caption.textContent = s.radioOut ? 'The radio is out.' : pending ? '' : 'No report is on its way.';
+    words(skip, skipUntil ? 'Stop' : 'Skip ⏩');
+    words(caption, s.radioOut ? 'The radio is out.' : pending ? '' : 'No report is on its way.');
   }
   const bar = document.getElementById('skip-bar');
   if (bar) bar.hidden = sheet !== null;
@@ -1321,18 +1353,22 @@ function drawBoard() {
       </button>`;
     })
     .join('');
-  setHtml(el, html);
-  // Handwriting splits words into one span per letter, which a screen reader reads letter by letter. The
-  // control keeps all its visible text and takes its name from the same pieces, whole.
-  for (const tile of el.querySelectorAll<HTMLElement>('button.gauge'))
-    tile.setAttribute(
-      'aria-label',
-      [...tile.children]
-        .filter((c) => c.tagName !== 'svg')
-        .map((c) => c.textContent?.replace(/\s+/g, ' ').trim())
-        .filter(Boolean)
-        .join(', '),
-    );
+  // The tiles fade as their readings age, so this markup changes every minute or two. The buttons must not.
+  patch(el, html, (fresh) => {
+    // Handwriting splits words into one span per letter, which a screen reader reads letter by letter. The
+    // control keeps all its visible text and takes its name from the same pieces, whole.
+    for (const tile of fresh.querySelectorAll<HTMLElement>('button.gauge'))
+      tile.setAttribute(
+        'aria-label',
+        [...tile.children]
+          .filter((c) => c.tagName !== 'svg')
+          .map((c) => c.textContent?.replace(/\s+/g, ' ').trim())
+          .filter(Boolean)
+          .join(', '),
+      );
+  });
+  const strip = document.getElementById('desk-strip');
+  if (strip) patch(strip, deskStrip(s, nobodyHasRead(s)));
 }
 
 /** The figure before this one, as a desk keeps it beside the new one: two men's readings side by side. */
@@ -1395,7 +1431,7 @@ function drawLog() {
     x.text !== PRIVATE_PREMISE &&
     (x.who === 'narrator' || x.who === 'radio');
   const background = lines.filter(isBackground);
-  el.innerHTML = lines
+  const html = lines
     .map((x) => {
       if (isBackground(x)) {
         if (x !== background[0]) return '';
@@ -1417,6 +1453,7 @@ function drawLog() {
       return `<div class="line ${sayClass(x)}"><span class="t">${time}</span>${who ? `<b>${who}</b> ` : ''}<span class="${sayClass(x) === 'p' ? 'hand' : ''}">${body}</span></div>`;
     })
     .join('');
+  patch(el, html);
   const logSheet = el.closest<HTMLElement>('.sheet');
   if (logSheet && !logSheet.querySelector('.first-call')) logSheet.scrollTop = logSheet.scrollHeight;
 }
@@ -1478,12 +1515,7 @@ function drawConcern() {
   );
   const ids = planOf(s).keepers;
   const body = `${s.rules ? `<button class="keeper-chip" data-watch-arrangements="1">Watch arrangements</button>` : ''}${s.radioOut ? '<span class="radio-chip">The radio has static.</span>' : ''}${ids.map((id) => `<button class="keeper-chip ${lines.find((l) => l.startsWith(`${NAMES[id]}:`))?.includes('not answering') ? 'not-answering' : ''}" data-k="${id}" title="${esc(lines.find((l) => l.startsWith(`${NAMES[id]}:`)) ?? '')}"><b>${NAMES[id]}</b> · ${esc(shortConcern(lines.find((l) => l.startsWith(`${NAMES[id]}:`)) ?? ''))}</button>`).join('')}${planOf(s).inn ? `<button class="keeper-chip" data-inn="1"><b>Nerys</b> · ${esc(viewingInnUnavailable(s) ? (s.viewing?.stage === 'watching' ? 'Watching the sky.' : s.viewing?.stage === 'returning' ? 'Walking back.' : 'Unavailable at the inn.') : telescopeReturning(s) ? 'She is returning from the telescope and cannot witness the river steps yet.' : shortConcern(lines.find((l) => l.startsWith('Nerys:')) ?? 'Nerys: She is available.'))}</button>` : ''}`;
-  if (!setHtml(el, body)) return;
-  el.querySelectorAll<HTMLElement>('[data-k]').forEach((b) => {
-    b.addEventListener('click', () => openSheet({ kind: 'keeper', who: b.dataset.k as KeeperId }));
-  });
-  el.querySelector('[data-inn]')?.addEventListener('click', () => openSheet({ kind: 'inn' }));
-  el.querySelector('[data-watch-arrangements]')?.addEventListener('click', watchArrangements);
+  patch(el, body);
 }
 
 function drawSheet() {
@@ -1518,7 +1550,6 @@ function drawSheet() {
       </div><p class="hint">${riverStairsWords()}</p>${readingNote(s, s.board.bridge)}${castConversations(['nerys', 'bilal', 'wren'])}`;
     if (!patchSheet(el, html, previousKey === structureKey)) return;
     bindConversations(el);
-    bindReadingNote(el);
     document.getElementById('x')?.addEventListener('click', () => openSheet(null));
     document.getElementById('ring')?.addEventListener('click', () => {
       if (!s) return;
@@ -1640,7 +1671,6 @@ function drawSheet() {
   )
     return;
   bindConversations(el);
-  bindReadingNote(el);
   const forecast = el.querySelector<HTMLDetailsElement>('details.fore');
   if (forecast) forecast.open = forecastOpen;
   document.getElementById('x')?.addEventListener('click', () => openSheet(null));
@@ -1703,30 +1733,27 @@ function readingNote(st: GameState, report: GameState['board'][Gauge]): string {
   if (!report) return '';
   return `<div class="reading-note"><button id="reading-note" data-report="${st.reports.indexOf(report)}" aria-pressed="${report.doubted === true}">${report.doubted ? (st.rules ? 'Remove this doubt mark' : 'Remove the check mark') : st.rules ? 'Doubt this reading' : 'Mark this reading for another check'}</button><p class="hint">${st.rules ? `This records your doubt about this report. At dawn, compare it with the known outcome. The mark does not reveal whether it is wrong.` : report.doubted ? 'You marked this reading for another check. Ask for a new reading when you are ready.' : 'This adds your own note. It does not say whether the reading is right.'}</p>${st.rules ? `<details class="catch-rule"><summary>What does “caught” mean? A wrong reading can be caught by checking it again, by lightning, or by your doubt mark. Open for the time limits.</summary><p class="hint">${catchWords(st.rules.edition)}</p></details>` : ''}</div>`;
 }
-function bindReadingNote(el: HTMLElement) {
-  const button = el.querySelector<HTMLButtonElement>('#reading-note');
-  button?.addEventListener('click', async () => {
-    const state = s;
-    if (!state || !button) return;
-    const index = Number(button.dataset.report);
-    const marked = button.getAttribute('aria-pressed') !== 'true';
-    const note: NonNullable<typeof doubtNote> = { index, marked, phase: 'submitting' };
-    doubtNote = note;
-    openSheet(null);
-    drawTop();
-    drawBoard();
-    // mutateNow gives true when the watch took the input, false when it could not, undefined when the
-    // run changed meanwhile. Nothing is called recorded or refused before that answer.
-    const result = await inputNow(state, { kind: 'doubt', report: index, marked });
-    if (doubtNote !== note) return;
-    if (result === undefined) {
-      doubtNote = null;
-    } else {
-      note.phase = result ? 'admitted' : 'rejected';
-    }
-    drawTop();
-    drawBoard();
-  });
+async function markReading(button: HTMLButtonElement) {
+  const state = s;
+  if (!state) return;
+  const index = Number(button.dataset.report);
+  const marked = button.getAttribute('aria-pressed') !== 'true';
+  const note: NonNullable<typeof doubtNote> = { index, marked, phase: 'submitting' };
+  doubtNote = note;
+  openSheet(null);
+  drawTop();
+  drawBoard();
+  // mutateNow gives true when the watch took the input, false when it could not, undefined when the
+  // run changed meanwhile. Nothing is called recorded or refused before that answer.
+  const result = await inputNow(state, { kind: 'doubt', report: index, marked });
+  if (doubtNote !== note) return;
+  if (result === undefined) {
+    doubtNote = null;
+  } else {
+    note.phase = result ? 'admitted' : 'rejected';
+  }
+  drawTop();
+  drawBoard();
 }
 
 /** Compare only evidence the player has already received, never the live water state. */
@@ -1920,15 +1947,26 @@ function privateRecord(ids: CastId[]): string {
     .join('')}</section>`;
 }
 function bindConversations(el: HTMLElement) {
-  // Delegate these changing scene controls: a minute can replace a nested record node.
+  // One handler for the whole sheet: a minute can add one of these buttons while the sheet is open.
   el.onclick = (event) => {
     const target =
       event.target instanceof Element
-        ? event.target.closest<HTMLButtonElement>('[data-private], [data-viewing], [data-outcome^="rota-"]')
+        ? event.target.closest<HTMLButtonElement>(
+            '#reading-note, [data-private], [data-viewing], [data-outcome], [data-talk]',
+          )
         : null;
     if (!s || !target || !el.contains(target) || target.disabled) return;
-    if (target.dataset.outcome?.startsWith('rota-')) {
-      inputNow(s, { kind: 'outcome', task: target.dataset.outcome as OutcomeTask });
+    if (target.id === 'reading-note') {
+      void markReading(target);
+      return;
+    }
+    if (target.dataset.outcome || target.dataset.talk) {
+      inputNow(
+        s,
+        target.dataset.talk
+          ? { kind: 'talk', person: target.dataset.talk as CastId }
+          : { kind: 'outcome', task: target.dataset.outcome as OutcomeTask },
+      );
       writeSave();
       openSheet(null);
       return;
@@ -1954,62 +1992,12 @@ function bindConversations(el: HTMLElement) {
     });
     writeSave();
   };
-  el.querySelectorAll<HTMLButtonElement>('[data-outcome]').forEach((button) => {
-    if (button.dataset.outcome?.startsWith('rota-')) return;
-    button.addEventListener('click', () => {
-      if (!s) return;
-      inputNow(s, { kind: 'outcome', task: button.dataset.outcome as OutcomeTask });
-      writeSave();
-      openSheet(null);
-    });
-  });
-  el.querySelectorAll<HTMLButtonElement>('[data-talk]').forEach((button) => {
-    button.addEventListener('click', () => {
-      if (!s) return;
-      inputNow(s, { kind: 'talk', person: button.dataset.talk as CastId });
-      writeSave();
-      openSheet(null);
-    });
-  });
 }
 
 function patchSheet(el: HTMLElement, html: string, stable: boolean) {
-  if (!stable) {
-    el.innerHTML = html;
-    return true;
-  }
-  const template = document.createElement('div');
-  template.innerHTML = html;
-  function patch(old: Node, fresh: Node) {
-    if (old.nodeType === Node.TEXT_NODE && fresh.nodeType === Node.TEXT_NODE) {
-      if (old.textContent !== fresh.textContent) old.textContent = fresh.textContent;
-      return;
-    }
-    if (!(old instanceof HTMLElement) || !(fresh instanceof HTMLElement)) return;
-    if (old.tagName !== fresh.tagName) return;
-    if (old === tutorialAnchor && tutorial) {
-      fresh.classList.add('tutorial-target');
-      fresh.setAttribute('aria-describedby', 'tutorial-cue');
-    }
-    for (const attr of Array.from(fresh.attributes))
-      if (attr.name !== 'open' && old.getAttribute(attr.name) !== attr.value)
-        old.setAttribute(attr.name, attr.value);
-    for (const attr of Array.from(old.attributes))
-      if (!fresh.hasAttribute(attr.name) && attr.name !== 'open') old.removeAttribute(attr.name);
-    if (old.childNodes.length !== fresh.childNodes.length) {
-      // Changing hints may add text spans; the control itself remains the same node.
-      old.innerHTML = fresh.innerHTML;
-    } else
-      Array.from(old.childNodes).forEach((child, i) => {
-        const freshChild = fresh.childNodes[i];
-        if (freshChild) patch(child, freshChild);
-      });
-  }
-  Array.from(el.childNodes).forEach((child, i) => {
-    const freshChild = template.childNodes[i];
-    if (freshChild) patch(child, freshChild);
-  });
-  return false;
+  if (stable) patch(el, html);
+  else el.innerHTML = html;
+  return !stable;
 }
 
 /** Describe the call before commitment; sleeping and radio silence do not promise queued work. */
@@ -2297,7 +2285,7 @@ function practiceDialog() {
       drawDawn(result.querySelector('canvas')!, outcome.dawn);
     } catch (error) {
       if (current === attempt && result.isConnected)
-        result.innerHTML = `<p>Practice could not be completed. Your saved watch is unchanged.</p><details><summary>Debug</summary><pre>${esc(String(error))}</pre></details>`;
+        result.innerHTML = `<p>Practice could not be completed. Your saved watch is unchanged.</p>${technicalText(error)}`;
     } finally {
       job.clear();
       if (current === attempt) button.disabled = false;
@@ -2402,7 +2390,7 @@ function ending() {
     : !held
       ? 'Water came over the top of the dam on your watch. There will be an inquiry, and they will read the log.'
       : ds.length === nightsOf(s) && flooded === 0
-        ? 'You completed every watch, and the lane never flooded without warning. You checked the keepers’ readings carefully.'
+        ? `You completed every watch, and the lane never flooded without warning.${misses && caught === misses ? ' You caught every wrong reading.' : ''}`
         : `The dam held ${s.rules ? 'through all twelve nights' : 'all week'}. Mill Lane flooded ${flooded === 1 ? 'once' : `${flooded} times`} without warning.`;
   screen = 'end';
   app.innerHTML = `<div class="page screen dawn ending">${topbar(s.rules ? 'The longer watch is over' : 'The week is over')}<div class="page-body">
@@ -2492,7 +2480,7 @@ document.addEventListener('visibilitychange', () => {
     writeSave();
     cancelAnimationFrame(raf);
   } else if (s && s.phase === 'watch' && app.querySelector('.watch')) {
-    last = performance.now();
+    last = gameNow();
     raf = requestAnimationFrame(frame);
     requestWake();
   }
