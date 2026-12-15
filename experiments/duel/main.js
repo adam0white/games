@@ -317,7 +317,7 @@ function endMatch() {
   rec.end(solo ? (w === 0 ? 'won' : 'lost') : 'played', { score: s.score.slice(), winner: w, solo: !!solo, strength: solo, rank: match.rank, top: save.ladder.top, duels: s.duels.length, run: solo ? rankRec(match.rank).run : save.friend.run });
   nextUp = next;
   for (const i of [0, 1]) {
-    $(`endT${i}`).textContent = w < 0 ? tr('drawEnd') : w === i ? (solo && i === 1 ? tr('botWins') : tr('youWin')) : tr('soClose');
+    $(`endT${i}`).textContent = w < 0 ? tr('drawEnd') : w === i ? (solo && i === 1 ? tr('botWins') : tr('youWin')) : lossTitle(w);
     $(`endL${i}`).textContent = line[i];
     $(`re${i}`).classList.remove('ready');
     $(`re${i}`).textContent = i === 0 && next !== null ? tr('nextMatch', { rank: rankName(next, tr) }) : tr('rematch');
@@ -416,11 +416,13 @@ function onTick() { // after each stepped tick, on both phones alike
   else lastBeep = -1;
   if (s.over) link.m.ls.check(link.m.ls.tick, stateHash(s)); // the last word: both phones compare the finished match
 }
+// "So close" only when one more duel would have changed it (2026-12-15: it stood over 0-3).
+function lossTitle(w) { return tr(s.score[w] - s.score[1 - w] <= 1 ? 'soClose' : 'goodGame'); }
 function endLinkMatch(w) { // my half of the end card only; the friend sees theirs on their own phone
   store(); paused = false;
   rec.end('played', { score: s.score.slice(), winner: w, solo: false, link: true, duels: s.duels.length });
   const me = link.me;
-  $('endT0').textContent = w < 0 ? tr('drawEnd') : w === me ? tr('youWin') : tr('soClose');
+  $('endT0').textContent = w < 0 ? tr('drawEnd') : w === me ? tr('youWin') : lossTitle(w);
   $('endL0').textContent = link.f.peerReady ? tr('friendReady') : '';
   $('endN0').textContent = ''; $('endN0').hidden = true; nextUp = null;
   $('re0').classList.remove('ready'); $('re0').textContent = tr('rematch');
@@ -1133,7 +1135,7 @@ const help = ['bottom', 'top'].map((seat, at) => hint($(`hint-${seat}`).firstEle
 
 // ---------------------------------------------------------------- test hook (read-only)
 window.duelState = () => {
-  const sizes = [...document.querySelectorAll('button')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // hidden ones measure 0
+  const sizes = [...document.querySelectorAll('button:not(.lab-notice button)')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // hidden ones measure 0
   const d = s?.d;
   return {
     screen, paused, solo, matchNo, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],

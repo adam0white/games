@@ -236,7 +236,7 @@ try{
               lines.length!==2 || lines[1].top<=lines[0].top || lines.some(r=>r.left<rect(tile).left || r.right>rect(tile).right))
             flags.push('level tile '+name(tile));
         }
-        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&/60 · \+1 star · .*echoes · First try \+1/.test(el.textContent)))
+        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&/60 to 90 · up to \+6 stars · .*echoes · First try \+1/.test(el.textContent)))
           flags.push('missing first try detail');
       }
       if(seen($('#schoolPanel'))&&scope.id==='theatre'){

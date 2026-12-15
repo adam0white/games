@@ -112,7 +112,7 @@ await test('Wait explains the rebuild or recommends the gain',()=>{
   const r=rung();
   assert.equal(r.q.gain,13);
   assert.equal(Math.round(100*r.q.sameProps/r.q.before),148);
-  assert.match(r.label,/Wait.*rebuild/i);assert.doesNotMatch(r.label,/Wait: \+|Next \+/);
+  assert.match(r.label,/Wait.*(rebuild|every prop back)/i);assert.doesNotMatch(r.label,/Wait: \+|Next \+/);
   assert.ok(r.q.rebuildSeconds>0);
   s.encore.age=r.q.rebuildSeconds+1;
   assert.match(rung().label,/Worth it now/);

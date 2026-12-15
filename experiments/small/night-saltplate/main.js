@@ -475,6 +475,9 @@ addEventListener('keydown', event => {
     if (screen === 'paused') resume(); else if (screen === 'chooser') byId('chooser-close').click(); else pause();
     return;
   }
+  if (screen === 'play' && (event.key === 'PageUp' || event.key === 'PageDown') && event.target !== tuner) { // the focused slider does this itself
+    event.preventDefault(); tuner.focus({ preventScroll: true }); setDrive(drive + (event.key === 'PageUp' ? 0.1 : -0.1)); wake(); return;
+  }
   if (screen !== 'play' || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
   if (event.shiftKey && (state.spec.handle || state.spec.free)) {
     // Shift and the arrows move the bow or the finger.

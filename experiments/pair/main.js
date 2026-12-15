@@ -54,6 +54,10 @@ const setMyName = v => { me.name = String(v ?? '').slice(0, 14); local.names[0] 
 const setMyColour = c => { me.colour = c; local.colours[0] = c; if (local.colours[1] === c) local.colours[1] = COLOURS[(COLOURS.indexOf(c) + 1) % COLOURS.length]; storeMe(); storeLocal(); };
 // What was answered the last time each question came up (saves.js pair:past:v1): a question may then come back.
 const pastStore = () => readPast(readJson(PAST, null));
+// Who gave each one-phone answer, { question: 'name|name' }: two other people on this phone never read this pair's answers as their own.
+const PAST_WHO = 'pair:pastwho:v1';
+const oneNames = () => JSON.stringify([0, 1].map(s => (g?.names[s] || '').trim().toLowerCase()));
+const sameNames = qid => readJson(PAST_WHO, null)?.[qid] === oneNames();
 const pairs = () => readPairs(readJson(PAIRS, null));
 const hideStore = () => readHide(readJson(HIDE, null));
 const filledStore = () => readFilled(readJson(FILLED, null));
@@ -371,7 +375,7 @@ const sameSeats = () => mode === 'two' || [0, 1].every(s => (g?.names[s] || '').
 function wasAsked(qid) {
   const p = pastStore();
   if (!sameSeats()) return null;
-  if (mode !== 'two') { const r = p.local[qid]; return r ? { self: [r[0], r[1]], hit: [!!r[2], !!r[3]] } : null; }
+  if (mode !== 'two') { const r = sameNames(qid) ? p.local[qid] : null; return r ? { self: [r[0], r[1]], hit: [!!r[2], !!r[3]] } : null; }
   const r = p.pairs[pairId() ?? '']?.[qid]; if (!r) return null;
   return seat === 0 ? { self: [r[0], r[1]], hit: [!!r[2], !!r[3]] } : { self: [r[1], r[0]], hit: [!!r[3], !!r[2]] };
 }
@@ -379,7 +383,7 @@ function wasAsked(qid) {
 function pastSelf(s) {
   if (!sameSeats()) return {};
   const out = {}, p = pastStore(), rows = mode === 'two' ? p.pairs[pairId() ?? ''] ?? {} : p.local;
-  for (const [q, r] of Object.entries(rows)) out[q] = mode === 'two' ? r[s === seat ? 0 : 1] : r[s];
+  for (const [q, r] of Object.entries(rows)) if (mode === 'two' || sameNames(q)) out[q] = mode === 'two' ? r[s === seat ? 0 : 1] : r[s];
   return out;
 }
 function revealCard(q) {
@@ -406,7 +410,7 @@ function revealCard(q) {
     if (screen !== 'reveal' || g?.i !== i) return;
     card.classList.add(any ? 'hit' : 'miss');
     const right = h[0] ? 0 : 1;
-    $('verdict').textContent = (allRight ? t('v_both') : any ? t('v_one', { name: nameOf(right) }) : t('v_none')) + (p[0].self === p[1].self ? ' ' + t('v_same') : '');
+    $('verdict').textContent = (allRight ? t('v_both') : any ? t('v_one', { name: nameOf(right) }) : t('v_none')) + (p[0].self === p[1].self && !isExtra(p[0].self) ? ' ' + t('v_same') : '');
     $('streakLine').textContent = allRight && streak >= 2 ? t('streak', { n: streak }) : '';
     $('scoreLine').textContent = t('scoreSoFar', { n: rightSoFar(i + 1), of: 2 * (i + 1) });
     // A question that came back: did each guess get better? (The guesser is the one named.)
@@ -425,6 +429,7 @@ function recordRound(i) {
   g.kept[i] = true;
   const where = mode === 'two' ? pairId() : 'local', a = mode === 'two' ? seat : 0;
   if (where) writeJson(PAST, rememberPast(pastStore(), where, g.qs[i], { self: p[a].self, hit: h[a] }, { self: p[1 - a].self, hit: h[1 - a] }));
+  if (where === 'local') { const kept = pastStore().local, who = readJson(PAST_WHO, null) ?? {}; writeJson(PAST_WHO, Object.fromEntries(Object.entries({ ...who, [g.qs[i].id ?? g.qs[i]]: oneNames() }).filter(([q]) => kept[q]))); }
 }
 // Little hearts and dots that fly out of a spot. CSS animates them; reduced motion gets none.
 function burst(where, n) {

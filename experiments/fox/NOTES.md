@@ -1,3 +1,31 @@
+# The Fox Ate the Moon · 0.44.3
+
+## Lines that were false or missing · 2026-12-15
+
+Source: blind playtests of 0.42.0 to 0.44.2, each finding checked against the code. Opus 5.5 built this. Pace, prices, rewards, the repeat rule, the save key and the save format are unchanged.
+
+| Finding | Change |
+| --- | --- |
+| The return banner gave paid minutes as time away. The watch limit caps them. | “Paid for N minutes away”. |
+| Curtain and Manager used “rebuild” for two times. | Curtain: “old pay back in about N min”. Manager: “N min to buy every prop back”. |
+| “Back to the stage” opened Parts. | A part opened from Stage now returns to Stage. From any other page it returns to Parts and the button says “Back to Parts”. |
+| An automatic Bow or Tour left no word. | One passing line, such as “Auto · Bow · +8 applause”. Still no receipt. |
+| A Moon or Bird medal lowers the first Tour’s price. Nothing said so. | The two trick rows say it while a first medal there can still lower the price. |
+| A trick row quoted the next medal’s stars only. | “60 to 90 · up to +6 stars”, counting every medal still open. |
+| Book records ignored the best Show. | Use the higher of the best Show and the best telling. |
+| Manager promised the next Bow at +1, then refused it. | Add “also needs +15% pay, unless it leads to School” before it is funded. |
+| Nothing said that a due repeat waits for the Stage page. | A due repeat reads “starts when you open Stage”. The rule from 0.44.1 stays. |
+| Book titles: “Spend stars” headed the text on earning them, “rebuilding” headed an Auto rule. | “Stars” and “Auto after a reset”. |
+| “keeps 0 of 0 Light levels”. | “no Light levels to keep yet”. |
+
+I removed 27 unused entries from text.js to make room. Each name occurs nowhere else in this folder or the kit, as a word or a string. The only lookup that builds a name adds “Hint” to a telling’s verdict, and no removed name ends that way. More unused entries remain.
+
+owner443-check.mjs holds one case per finding. All nine fail on 0.44.2.
+
+Left for Adam: Auto holding echoes while a Bow waits, a cue to move helpers that are already placed, the lesson offered after a scored Show, a line for the returning audience after a Bow, and a notice for later prop prices.
+
+---
+
 # The Fox Ate the Moon · 0.44.2
 
 ## Curtain and goals · 2026-12-15

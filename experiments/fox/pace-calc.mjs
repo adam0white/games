@@ -309,7 +309,7 @@ export function report(rows){
     'Stars available at first opportunity, after earlier purchases. A dash means the previous level was never bought.',
     table(['Score','Auto '+l.props,...game.speedCosts.map((n,i)=>game.intervals[i+1]+'s '+n),'Bow '+l.encore,'Tour '+l.tour,'School '+l.school,'Bow owned by fourth'],
       center.map(({skill,stars:s})=>[skill,s.Auto,s['8s'],s['4s'],s['2s'],s.Bow,s.Tour,s.School,s.fourth?'yes':'no'].map(x=>x??'—'))),
-    table(['Minute','Visits 0.37.1','Visits 0.44.2','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
+    table(['Minute','Visits 0.37.1','Visits 0.44.3','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
       names.map((n,i)=>[n,prior[i],reference[i],elapsed[i]??'—',adjacent[i],round(ref.minutes[i]),delta(reference[i],ref.minutes[i]),delta(adjacent[i],ref.minutes[i]),actual[i]??'—',round(owner.minutes[i]),delta(actual[i],owner.minutes[i])])),
     'Visits count active minutes in three ten-minute visits a day. Night takes '+reference[8]+' active minutes spread over '+elapsed[8]+' elapsed minutes. Running the same visits back to back takes '+adjacent[8]+' minutes. The calculator measures continuous minutes. Use that clock for the pace target. The visit driver budgets lessons in slots, including a shorter Bite lesson before School and Lamp. It opens as soon as a record is available. From Call through Night it spends earnings and benefits from rehearsals between visits. Removing the gaps delays Call and Street past the calculator because the driver fits shows into ten-minute blocks and requires two free minutes to start one. The two policies also buy and reset at different opportunities. Late costs explain the much longer historical Night.',
     'The owner played 0.34 once. Bow and Tour include human decisions. Bird and Lamp are lesson starts, nine and eleven minutes after their resets. The model starts immediately, buys the cheapest prop on each visit and uses current prices. Earlier starts carry through School and Call. Street lags because this hand buys one level per visit with no Auto. Compare the full basket at the same score below. The actual purchases and pauses are unknown. These are scenarios only.',
@@ -363,7 +363,7 @@ else if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
   console.log(report(rows));
   console.log('Same middle hand and equipment, total echoes using linear seats and falling returns',
     Math.round(rows[4].linearIncome),Math.round(rows[4].income));
-  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',0,7.9,15.8,25.8,49.6,84,132,212,333.9,7.9,15.8,25.8,31.7],['0.44.2',...rows[4].minutes.map(round)]]));
+  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',0,7.9,15.8,25.8,49.6,84,132,212,333.9,7.9,15.8,25.8,31.7],['0.44.3',...rows[4].minutes.map(round)]]));
   console.log('Minutes from the start or School. Moon, Bird and Bite share the first active cycle. Idle branches at each unlock before School.');
   console.log(table(['Part','Helpers','Start','Bow','Tour','School','Idle Bow','Idle from save','Next active Bow'],
     cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.school,c.idle,c.fromSave,c.funded].map(round)])));
@@ -395,14 +395,14 @@ async function compareRules(){
     ['old Auto',revert(after,'export function buyProps','function wind')],
     ['old class schedule',revert(revert(after,'const classBows','function threshold'),'function award','function ready')],
     ['before show floor',now.replace('Math.max(floor,bonus*(hard?hardPay:1))','bonus*(hard?hardPay:1)')],
-    ['0.44.2',now],
+    ['0.44.3',now],
     ['sparks only',price(now,'0')],
   ];
   for(const [label,js] of rows){
     const code=js.replace(/from '([.][^']+)'/g,(_,path)=>"from '"+new URL(path,file).href+"'");
     const game=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
     const {parts,income,nights}=calculate(75,.5,1,{game});
-    if(label==='0.44.2' || label==='before show floor'){
+    if(label==='0.44.3' || label==='before show floor'){
       const times=['school','street','night'].map(id=>{
         const s=game.restore(unpack(saves[id]).run.company),work=game.showWork(s.job);
         const worth=w=>+(game.showQuote(s,w).bonus/game.rate(s)/60).toFixed(3);

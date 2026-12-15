@@ -485,9 +485,12 @@ export function step(s, target, quack = false) {
       s.events.push({ type: 'warn', kind: h.kind, x: h.x, y: h.y });
     }
   }
-  if (!s.home && s.safe <= 0) {
+  if (!s.home) {
     const k = hitAny(s, t, m.x, m.y, R_MOM);
-    if (k) {
+    // One pass of a log is one heart (2026-12-15: the first log lies over her for 5.7 s and took all three from a still mother).
+    if (k !== 'log') s.underLog = false;
+    if (k && s.safe <= 0 && !s.underLog) {
+      s.underLog = k === 'log'; s.lastHit = k;
       s.hearts--; s.hits++; s.stun = 0.6; s.safe = 2.0; s.events.push({ type: 'hit', by: k, x: m.x, y: m.y });
       if (s.hearts <= 0) { end(s, banked(s) ? 'nest' : 'lost-all', banked(s) ? 'home' : 'hearts'); return s; }
     }
