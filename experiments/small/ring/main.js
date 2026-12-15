@@ -153,7 +153,7 @@ function pauseText() {
 function resume() { if (mode !== 'paused') return; snd.release(); mode = 'play'; last = performance.now(); acc = 0; show('play'); }
 function toMenu() { recEnd('quit'); snd.release(); mode = 'menu'; menuText(); show('menu'); }
 onLeave(pauseGame);
-addEventListener('keydown', e => { if (!isPauseKey(e)) return; if (e.key === 'Escape' && keyCancel()) return; if (mode === 'play') pauseGame(); else if (mode === 'paused') resume(); });
+addEventListener('keydown', e => { if (!isPauseKey(e)) return; if (e.key === 'Escape' && keyCancel()) return; if (mode === 'play') pauseGame(); else if (mode === 'paused') { resume(); canvas.focus({ preventScroll: true }); } });
 $('pause').addEventListener('click', pauseGame);
 $('resume').addEventListener('click', resume);
 $('restart').addEventListener('click', () => { snd.release(); begin(kind === 'daily' ? 'night' : kind); });
@@ -286,6 +286,7 @@ function handle() {
     } else if (e.type === 'mixed') {
       fx('mixed', () => { snd.tone(110, 0.28, 0.16, 'triangle', -50); snd.noise(0.18, 0.22, 260); }, () => {
         effects.push({ type: 'mixed', poly: e.poly, x: e.x, y: e.y, t: 0, dur: 0.75 });
+        pops.push({ x: Math.max(100, Math.min(260, e.x)), y: Math.max(90, e.y), t: 0, text: t('mixed') }); // it paid nothing and said nothing (2026-12-15)
         if (!calm) shake = Math.max(shake, 5);
       });
     } else if (e.type === 'moths') {

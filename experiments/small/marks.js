@@ -189,8 +189,9 @@ export function openStop(slug) {
 }
 // won: the game reported a win (kit/home.js) after the stop was opened; moved: its progress grew; opened: neither.
 export function status(slug) {
-  const s = night().stops[slug]; if (!s) return null;
-  const r = results()[slug];
+  const s = night().stops[slug], r = results()[slug], on = at => Number(at) > 0 && new Date(Number(at)).toISOString().slice(0, 10) === today;
+  if (on(r?.wonAt)) return 'won'; // also when played from its own address (2026-12-15)
+  if (!s) return on(r?.at) ? 'opened' : null;
   if (r && Number(r.wonAt) >= (Number(s.at) || 0) && Number(r.wonAt) > 0 && s.at) return 'won';
   if (progress(slug).score > (Number(s.before) || 0)) return 'moved';
   return 'opened';

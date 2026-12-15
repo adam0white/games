@@ -154,7 +154,7 @@ for (const run of [company(1), company(2), company(3)]) {
   else assert.equal(line,'');
   assert.ok(p.get('since').hidden && p.get('thread').hidden);
   const welcome=p.get('earlyReturn');
-  if(s.tours)assert.match(welcome.textContent,/^While you were away, 2 minutes: \+[\d,]+ echoes earned$/);
+  if(s.tours)assert.match(welcome.textContent,/^Paid for 2 minutes away: \+[\d,]+ echoes earned$/);
 
   document.hidden = true;
   document.fire('visibilitychange');
@@ -202,7 +202,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.44.2');
+    assert.equal(resumed.company.version, '0.44.3');
   } finally {
     Date.now = clock;
   }

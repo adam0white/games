@@ -159,7 +159,7 @@ const mystery = () => { const span = document.createElement('span'); span.classN
 for (const [index, p] of PLATES.entries()) {
   const button = document.createElement('button');
   button.dataset.kind = kindOf(p);
-  button.onclick = () => { if (mode === 'play' && (daily || s.level !== index + 1)) open(index + 1); };
+  button.onclick = () => { if (mode === 'play' && (daily || s.level !== index + 1)) { open(index + 1); field.focus({ preventScroll: true }); } }; // the arrows need the field
   el('collection').append(button);
 }
 function drawer() {
@@ -298,7 +298,18 @@ function statusText() {
   if (!canFile(s)) return t('deep.unfileable');
   if (s.done) return V === 'survey' && !s.found.every(Boolean) ? t('deep.filed.survey') : t('deep.filed');
   if (!s.distance) return k === 'free' || k === 'lead' ? t('deep.start') : t('start.' + k);
-  return t('going');
+  return t(onceOver() ? 'overAgain' : 'going');
+}
+// Most of the specimen is touched and the plate is not filed: say that a second pass darkens it. Counted every 60 units rubbed.
+let overAt = -1, over = false, overOf = null;
+function onceOver() {
+  const at = Math.floor(s.distance / 60);
+  if (at !== overAt || overOf !== s) {
+    overAt = at; overOf = s; let main = 0, touched = 0;
+    for (let i = 0; i < s.isMain.length; i++) if (s.isMain[i]) { main++; if (s.pigment[i] > 0) touched++; }
+    over = touched > main * .9;
+  }
+  return over;
 }
 function plateNameText() { return t('plate.' + plate().id); }
 function setMode(next) {
@@ -427,6 +438,7 @@ function stroke(a, b, pace) {
   }
   if (!lifted) {
     if ((before === 0 || out.found.length) && !out.tore && !skating) el('status').textContent = statusText();
+    else if (el('status').textContent === t('going') && onceOver()) el('status').textContent = statusText(); // a tear or a skate keeps its own words
     const percent = Math.min(99, Math.floor(s.coverage / s.goal * 100));
     if (V !== 'name') { el('percent').textContent = t('percent', { n: s.done ? 100 : percent }); el('fill').style.width = (s.done ? 100 : percent) + '%'; }
     else { el('fill').style.width = Math.min(100, touchedShare() * 100 / 0.25) + '%'; if (before === 0) setMode('play'); }
@@ -612,7 +624,7 @@ el('choose-back').onclick = () => { setMode('play'); field.focus({ preventScroll
 el('shelf-open').hidden = false;
 el('shelf-open').onclick = () => { if (mode === 'play') openShelf(); };
 el('shelf-close').onclick = () => { setMode('play'); field.focus({ preventScroll: true }); };
-el('daily').onclick = () => { if (mode === 'play' && !daily) openDaily(); }; // Restart and Rub again make a fresh sheet
+el('daily').onclick = () => { if (mode === 'play' && !daily) { openDaily(); field.focus({ preventScroll: true }); } }; // Restart and Rub again make a fresh sheet
 el('daily').querySelector('span').textContent = String(Number(today.slice(8)));
 el('daily').setAttribute('aria-label', t('dailyLabel', { day: today }));
 

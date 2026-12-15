@@ -109,7 +109,7 @@ now=old.at;
   const earned=after.lifetime-s.lifetime,spent=s.echoes+earned-after.echoes;
   const levels=Object.keys(s.gear).reduce((sum,k)=>sum+after.gear[k]-s.gear[k],0);
   assert.ok(spent>earned && earned>0 && levels>1);
-  const line='While you were away, 28 minutes: +'+W.whole(Math.floor(earned))+
+  const line='Paid for 28 minutes away: +'+W.whole(Math.floor(earned))+
     ' echoes earned · Auto bought '+levels+' prop levels for '+W.whole(spent);
   assert.equal(p.get('earlyReturn').textContent,line);
   assert.equal(p.state().run.lastWatch,line);

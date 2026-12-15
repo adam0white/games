@@ -579,7 +579,9 @@ function finish() {
   const tip = $('starTip');
   tip.replaceChildren();
   // A clock loss names the input that beats it: a finger held ahead keeps her swimming.
-  if (!won && !s.endless && s.why === 'dusk') tip.append(graphic(t('holdTip'), icon('hold') + icon('up'), 'stat condition hold'));
+  if (!won && !s.endless && s.why === 'dusk') tip.append(graphic(t(byKeys ? 'holdKeys' : 'holdTip'), (byKeys ? '' : icon('hold')) + icon('up'), 'stat condition hold'));
+  // A heart loss names what took the last one.
+  if (!won && s.why === 'hearts' && s.lastHit) tip.append(graphic(t('lastHeart') + ' ' + t('by_' + s.lastHit), icon('heart') + icon('cross') + caption('by_' + s.lastHit), 'stat condition'));
   const needs = won ? starFeedback(s) : [];
   if (needs.length) {
     const lead = document.createElement('span');
@@ -643,6 +645,7 @@ function aimHeld() {
   // In the clock lesson, keep the finger's lead when the camera waits or stops at the nest.
   return { x: wx(fingerPoint.x * dpr), y: Math.max(wy(fingerPoint.y * dpr), s.mom.y + fingerPoint.lead) };
 }
+let byKeys = false; // the last steering came from the arrows: the hold tip names them
 function setOff() {
   if (!waitTouch) return;
   waitTouch = false;
@@ -651,6 +654,7 @@ function setOff() {
 }
 canvas.addEventListener('pointerdown', e => {
   if (!playing) return;
+  byKeys = false;
   if (paused) { resume(); return; }
   if (finger !== null && e.pointerId !== finger) { wantQuack = true; return; } // a second finger
   const now = performance.now();
@@ -701,7 +705,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (!waitTouch && (e.key === ' ' || e.key === 'q' || e.key === 'Q')) { e.preventDefault(); wantQuack = true; }
-  if (e.key.startsWith('Arrow')) { e.preventDefault(); destination = null; keys.add(e.key); setOff(); }
+  if (e.key.startsWith('Arrow')) { e.preventDefault(); destination = null; byKeys = true; keys.add(e.key); setOff(); }
 });
 addEventListener('keyup', e => keys.delete(e.key));
 function keyTarget() {
@@ -948,7 +952,8 @@ function drawHazards(now) {
     const v = view(h, t);
     if (h.kind === 'car') {
       art.road(g, sy(h.y), u, 0, W);
-      if (v.warn) art.car(g, sx(h.dir > 0 ? 0.09 : 0.91), sy(h.y), u, h.dir, true);
+      // the mark stays until the real car enters, which starts off the screen
+      if (v.warn || (h.dir > 0 ? v.x < 0 : v.x > 1)) art.car(g, sx(h.dir > 0 ? 0.09 : 0.91), sy(h.y), u, h.dir, true);
       else if (v.visible) art.car(g, sx(v.x), sy(h.y), u, h.dir);
       else if (waitTouch && s.stage === 5) art.car(g, sx(h.dir > 0 ? .08 : .92), sy(h.y), u, h.dir);
     }
@@ -1226,7 +1231,7 @@ function drawGuide(now) {
   if (spec.lesson === 'clock' && !s.home) {
     // Against the clock a tap is a stop. Whenever she idles, a pressed finger slides up the river ahead of her.
     const idle = finger === null && (!destination || Math.hypot(destination.x - s.mom.x, destination.y - s.mom.y) < .045);
-    showGuideLabel(idle ? 'holdTip' : null);
+    showGuideLabel(idle ? byKeys ? 'holdKeys' : 'holdTip' : null);
     if (!idle || help.shown) return;
     const [ex, ey] = spec.guide.at(-1), end = [ex, Math.min(ey, s.mom.y + .70)], start = [s.mom.x, s.mom.y + .14];
     const k = still ? .6 : Math.min(1, ((now / 1000) % 2.2) / 1.6), press = mixPoint(start, end, k);
@@ -1402,7 +1407,12 @@ function drawCheckpoint(pad, now) {
   g.strokeStyle = pad.got ? '#ffffff55' : '#fff3b6b8'; g.lineWidth = 2 * dpr; g.setLineDash([5 * dpr, 7 * dpr]);
   g.beginPath(); g.moveTo(sx(.09), y); g.lineTo(sx(.91), y); g.stroke(); g.setLineDash([]);
   art.lilyPad(g, x, y, 22 * dpr, now / 4000, !pad.got);
-  if (!pad.got) art.sun(g, x, y, 9 * dpr);
+  if (!pad.got) art.sun(g, x, y, 12 * dpr);
+  // Until the first one is crossed the next pad says what it is for (2026-12-15: it looked like the pads by the bank).
+  if (!pad.got && pad === s.checkpoints[0]) {
+    g.font = `700 ${14 * dpr}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4 * dpr; g.lineJoin = 'round';
+    g.strokeStyle = '#1d4a4f'; g.strokeText(t('padsRefill'), x, y + 34 * dpr); g.fillStyle = '#fff8d8'; g.fillText(t('padsRefill'), x, y + 34 * dpr);
+  }
 }
 
 // Where warnings are showing at time t: the side a log or bike comes from, or the hazard itself.
@@ -1486,6 +1496,7 @@ function oneFrame(now) {
       caption.style.top = `${Math.max(top, Math.min(below ? H / dpr - 37 : bottom, pos))}px`;
     }
     const q = $('quack'), ready = 1 - s.quackCool / QUACK_COOL, cool = Math.ceil(s.quackCool);
+    q.style.opacity = s.line.length ? '' : '.5'; // with nobody behind her a quack does nothing
     q.style.setProperty('--ready', ready.toFixed(3)); q.classList.toggle('wait', cool > 0);
     const quackKey = lang() + cool;
     if (q.dataset.cue !== quackKey) {

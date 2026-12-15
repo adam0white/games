@@ -299,7 +299,7 @@ test('a held venue shows its own net rate and recovery',async()=>{
  const b=p.get('square'),rates=p.get('ratestour'),loft=rates.textContent;
  p.event('down',5,b);p.frames(22);
  assert.notEqual(rates.textContent,loft);
- assert.match(rates.textContent,/a second, (about \d+ min|over 60 min|right away)$/);
+ assert.match(rates.textContent,/a second, old pay back (in about \d+ min|in over 60 min|right away)$/);
  p.event('cancel',5,b);p.frames(16);
  assert.equal(rates.textContent,loft);
 });

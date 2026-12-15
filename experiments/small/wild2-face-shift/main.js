@@ -71,7 +71,7 @@ const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff'
 const dayButton=dayShare($('shareDay'),()=>{if(game!=='daily'||!b||b.phase!=='done')return '';const marks=b.shots.map(x=>x.missed?'miss':'hit');return dayCard({game:'wild2-face-shift',day:b.day,lang:lang(),marks,score:{n:marks.filter(m=>m==='hit').length,of:marks.length},parts:[{n:b.score,unit:'points'}]});},{lang});
 function runEnd(outcome){if(!runOpen)return;runOpen=false;if(game==='classic')rec.end(outcome,{rounds:cleared,round:s?s.level+1:null,score:total,photos:allShots.length,best:save.best,stars:save.stars.reduce((a,n)=>a+n,0)});else rec.end(outcome,{mode:game,rungs:b?b.results.length:0,score:b?b.score:0,photos:b?b.shots.filter(x=>!x.missed).length:0,missed:b?b.missed:0,bestStreak:b?b.bestStreak:0,best:game==='daily'?dailyBest(b?.day)??0:game==='encore'?boothSave.encore??0:boothSave.best});}
 function clearFx(){flash=0;shake=0;particles=[];acc=0;visual={x:0,y:0};springs=null;pull=null;strip=[];}
-function start(kind=game){runEnd('quit');pending=false;coldBar(false);game=kind;tap();snd.release();resetInput();clearFx();allShots=[];total=0;cleared=0;
+function start(kind=game){runEnd('quit');keyPart='head';keyFace=0;pending=false;coldBar(false);game=kind;tap();snd.release();resetInput();clearFx();allShots=[];total=0;cleared=0;
  const requestedSeed=query.get('seed');const given=requestedSeed!==null&&requestedSeed.trim()!==''&&Number.isFinite(Number(requestedSeed));
  if(game==='classic'){seed=given?Number(requestedSeed):17;s=create(seed,0);b=null;show('play');runOpen=true;recStart({mode:'classic',seed});return;}
  s=null;seed=given?Number(requestedSeed):(boothSave.runs*7919+boothSave.photos*31+1);const from=Math.max(0,Math.min(RUNGS.length-1,parseInt(query.get('rung')||'1',10)-1||0));
@@ -97,7 +97,7 @@ function endCard(won){dayButton.show(game==='daily');tomorrow('#end .card',{on:g
  else{$('end-score').textContent=String(total);$('stats').textContent=t('statsClassic',{n:allShots.length,b:save.best});$('stars').textContent=save.stars.map(n=>'★'.repeat(n)+'☆'.repeat(3-n)).join('  ');}
  drawAlbum();}
 // Every word on the page and the canvas comes from words.js; switching redraws the card in view.
-const keyTip=keyBoard(canvas,()=>t('keys')); // the keys' line (kit/keys.js); the keys are below
+const keyTip=keyBoard(canvas,()=>t(game==='classic'?'keysClassic':'keys')); // the keys' line (kit/keys.js); the keys are below
 function allText(){apply();keyTip.update();soundText();menuText();for(const id of ['lang','lang2']){$(id).textContent=t('otherLang');$(id).lang=lang()==='en'?'tr':'en';}if(mode==='end')endCard(s?.phase==='won'||game!=='classic');}
 for(const id of ['lang','lang2'])$(id).onclick=()=>{setLang(lang()==='en'?'tr':'en');tap();allText();};
 allText();
@@ -111,7 +111,7 @@ addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='p
 addEventListener('keyup',e=>keys.delete(e.key));
 // Keys in the booth: C steps through the parts open on this rung (H, B, E, M and N go straight to head, brow, eyes, mouth
 // and nose), 1 and 2 pick the sitter on a twins rung, and the arrows stretch that part as a drag on it would. A ring marks it.
-const KEY_PARTS=['head','brow','eyes','mouth','nose','ears'],KEY_LETTER={h:'head',b:'brow',e:'eyes',m:'mouth',n:'nose'};
+const KEY_PARTS=['head','brow','eyes','mouth','nose','ears'],KEY_LETTER={h:'head',b:'brow',e:'eyes',m:'mouth',n:'nose',r:'ears'};
 let keyPart='head',keyFace=0,keyUsed=false;
 const keyOpen=()=>KEY_PARTS.filter(p=>p==='head'||b?.open.includes(PART_PARAM[p]));
 canvas.addEventListener('pointerdown',()=>{keyUsed=false;});
@@ -155,6 +155,7 @@ function tickBooth(){
  // Twins to one face (or back): the held finger belonged to a face that is gone, so the gesture ends (review 2026-12-07 F1).
  if(b.faces.length!==before.faces.length){pad.drop();down=null;pull=null;b={...b,grab:null};}
  // A new sitter starts neutral: an arrow still held from the last one lets go, and the next press starts over.
+ if(b.index!==before.index||b.ri!==before.ri){keyPart='head';keyFace=0;}
  if(!pad.touch&&keys.size&&(b.index!==before.index||b.ri!==before.ri)){keys.clear();keyHeld=0;keyTravel={x:0,y:0};b={...b,grab:null};}
  // Keys: travel stops at the face's limits, so a reversal moves the face at once (F9).
  if(!pad.touch&&keys.size&&b.grab&&b.phase==='play')keyLimit(b);
@@ -313,15 +314,17 @@ function drawBooth(){const state=b,ri=state.ri,rung=state.rung,color=rungColor(r
   else if(target.mod==='spoon'){g.save();g.fillStyle='#c9d3d6';g.beginPath();g.ellipse(0,-6,pw*.46,ph*.5,0,0,Math.PI*2);g.fill();g.fillStyle='#e9f0f1';g.beginPath();g.ellipse(-8,-16,pw*.36,ph*.4,0,0,Math.PI*2);g.fill();rounded(g,-6,ph*.4,12,ph*.16,6,'#c9d3d6');g.beginPath();g.ellipse(0,-6,pw*.42,ph*.46,0,0,Math.PI*2);g.clip();g.rotate(Math.PI);g.scale(1.3,.72);face(g,0,4,Math.min(pw,ph)*.4,pt.p,skin,{dress:dr});g.restore();}
   else photo(g,0,0,pw,ph,{p:pt.p,dress:dr},skin);
   g.restore();
-  if(target.mod!=='laugh'&&leaving===0)text(g,t('face.'+pt.name).toLocaleUpperCase(lang()),pt.x,py+ph/2+14*unit,12,'#c2d8d1');}
+  }
  if(windup>.15)text(g,windup>.6?t('ahAh'):t('ah'),cx+pw*.62,py-ph*.42,15+windup*6,'#d6f2ff');
  if(achoo){g.save();g.font=`800 ${30*unit}px ui-rounded, Trebuchet MS, sans-serif`;g.textAlign='center';g.textBaseline='middle';g.lineWidth=6;g.strokeStyle='#102a32';g.lineJoin='round';g.strokeText(t('achoo'),cx,py-ph*.2);g.restore();text(g,t('achoo'),cx,py-ph*.2,30*unit,'#d6f2ff');}
  if(swing&&state.phase==='play'){const u=1-toSwing/SWING_TIME;g.strokeStyle='#f8c96d';g.lineWidth=3;g.beginPath();g.arc(cx-pw/2-16*unit,py-ph/2+6,7,-Math.PI/2,-Math.PI/2+Math.PI*2*u);g.stroke();}
  if(target.mod==='mirror'){g.strokeStyle='#cfe6ef55';g.lineWidth=2;for(const side of [-1,1]){g.beginPath();g.moveTo(cx+side*(pw/2+22*unit),py-30);g.lineTo(cx+side*(pw/2+30*unit),py);g.lineTo(cx+side*(pw/2+22*unit),py+30);g.stroke();}}
  // Patience: the bar under the portrait drains; the sitter fidgets when it is low; at zero the sitter leaves.
+ // It and the mood's name are drawn after the faces: a tall hat covered both (2026-12-15 playtest).
+ const names=()=>{if(target.mod!=='laugh'&&leaving===0)for(const pt of portraits)text(g,t('face.'+pt.name).toLocaleUpperCase(lang()),pt.x,py+ph/2+14*unit,12,'#c2d8d1');
  const barY=py+ph/2+(target.mod==='laugh'?30:28)*unit;rounded(g,cx-60*unit,barY,120*unit,5,3,'#ffffff18');rounded(g,cx-60*unit,barY,120*unit*patience,5,3,patience<.35?'#f68e7f':'#f8c96d');
  // The bar is named until two runs have been finished on this device (2026-12-14 playtest: nothing said it was a timer).
- if((save.runs||0)+(boothSave.runs||0)<2&&state.phase==='play')text(g,t('patience'),cx+66*unit,barY+3,11,'#ffffffaa','left');
+ if((save.runs||0)+(boothSave.runs||0)<2&&state.phase==='play')text(g,t('patience'),cx+66*unit,barY+3,11,'#ffffffaa','left');};
  if(state.phase==='leave')text(g,t('leftEarly'),cx,py,22,'#f68e7f');
  // The face(s).
  const spots=faceSpots(state),lk=likeness(state),tol=tolOf(state),err=errorOf(state);const near=target.mod!=='laugh'&&err<=tol;
@@ -334,6 +337,7 @@ function drawBooth(){const state=b,ri=state.ri,rung=state.rung,color=rungColor(r
   // A part that just opened pulses for the first sitter of its rung.
   if(state.phase==='play'&&state.index===0&&state.age<3&&rung.unlock.length&&rung.unlock[0]!=='w'&&rung.unlock[0]!=='o'){const k=rung.unlock[0];drawCue(k,0,v,false,true);}
   g.restore();});
+ names();
  // Likeness meter: how close, with the line a photo needs.
  const my=spots[0].y+(twins?82:132)*unit,mw=200*unit;rounded(g,cx-mw/2,my,mw,10,5,'#ffffff18');rounded(g,cx-mw/2,my,mw*lk,10,5,near||target.mod==='laugh'&&lk>.9?'#d9f681':lk>.5?'#f8c96d':'#f68e7f');if(target.mod!=='laugh'){g.fillStyle='#fff6e4';g.fillRect(cx-mw/2+mw*2/3-1,my-4,2,18);}
  text(g,target.mod==='laugh'?t('pullFaces'):`${t('likeness')} ${Math.round(lk*100)}%`,cx-mw/2,my+24,11,'#bcd4cf','left');text(g,near?(state.phase==='photo'?t('gotIt'):t('holdIt')):state.phase==='photo'?t('gotIt'):'',cx+mw/2,my+24,13,'#d9f681','right');

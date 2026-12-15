@@ -252,7 +252,7 @@ async function run(page, phone, engine) {
     await page.setViewportSize(viewport);
   }
   await until(page, () => window.duelState && window.duelState().screen === 'menu', 'menu');
-  assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
+  assert.match(await page.textContent('#menu'), /Play is recorded for the game lab/, 'lab notice on the menu');
   const lines = await page.$$eval('#menu .card > p:not(:has(button)):not([class*="lab"])', ps => ps.filter(p => p.offsetParent && p.textContent.trim()).length);
   assert.equal(lines, 1, 'the first screen shows one short line');
   let st = await state();

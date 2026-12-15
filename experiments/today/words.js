@@ -21,7 +21,7 @@ export const TABLES = {
     bot: 'bot', botNote: 'Bots are computer players. Their best is the par to beat; they are never counted as people.',
     par: 'Par to beat:', people: '{n} people shared a score today', boardsReady: 'Tables loaded.', rowsPeople: 'People’s best',
     // The bots' names as the server sends them (workers/lab-ai BOT_NAMES), shown in the page's language; the bot tag stays.
-    botn_drift: 'Drift bot', botn_careful: 'Careful bot', botn_greedy: 'Greedy bot', botn_quick: 'Quick bot', botn_shaky: 'Shaky bot',
+    botn_drift: 'Drift', botn_careful: 'Careful', botn_greedy: 'Greedy', botn_quick: 'Quick', botn_shaky: 'Shaky',
     lately: 'Lately', setOn: '{n} set {s} on {game}', botsSet: 'Bots set today’s par on {game}', none: 'Nothing yet.',
     about: 'About', privacy: 'Privacy', settings: 'Settings',
     follow: 'Follow along', feed: "What's new (feed)", feedWhat: 'New games and changes, for any feed reader.',
@@ -66,7 +66,7 @@ export const TABLES = {
     mine: 'Seninki: {v}', mineToday: 'Bugün seninki: {v}',
     bot: 'bot', botNote: 'Botlar bilgisayar oyunculardır. En iyileri geçilecek puandır; asla kişi olarak sayılmazlar.',
     par: 'Geçilecek puan:', people: 'Bugün {n} kişi puan paylaştı', boardsReady: 'Masalar yüklendi.', rowsPeople: 'Kişilerin en iyileri',
-    botn_drift: 'Akıntı botu', botn_careful: 'Dikkatli bot', botn_greedy: 'Açgözlü bot', botn_quick: 'Hızlı bot', botn_shaky: 'Titrek bot',
+    botn_drift: 'Akıntı', botn_careful: 'Dikkatli', botn_greedy: 'Açgözlü', botn_quick: 'Hızlı', botn_shaky: 'Titrek',
     lately: 'Son olanlar', setOn: '{n}, {game} oyununda {s} yaptı', botsSet: 'Botlar {game} için bugünün puanını koydu', none: 'Henüz bir şey yok.',
     about: 'Hakkında', privacy: 'Gizlilik', settings: 'Ayarlar',
     follow: 'Takip et', feed: 'Yenilikler (akış)', feedWhat: 'Yeni oyunlar ve değişiklikler, her akış okuyucusu için.',
