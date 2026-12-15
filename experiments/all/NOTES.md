@@ -804,3 +804,21 @@ Each page is English only (its strings are in `text.js`), records play under its
 `<slug>:run:v1`, and has its own `NOTES.md`, `check.mjs` and `bots.mjs`. First-time plays by agents in a browser
 drove one to three fix rounds each; no person has played any of them. When the owner picks, the other two pages are
 removed and the pick is built into `/intern/`.
+
+## Story games in the main list, and the strip that slid (2026-12-15)
+
+The owner: "I don't like that we're basically hiding the story games from the main list coz they're filtered out unless
+you click on them. Not sure how to do it best."
+
+- **Three layouts, one address option** (`?stories=`, hub.js `STORIES`; kept nowhere). `mixed` is the default: the six
+  follow the nine in the Trailer and the List with a Story tag, and count in All and Solo. `shelf`: all six as pictures
+  under the Today row. `card`: one large under the Today row, with a pick for each. When the owner picks, delete the
+  other two with their rules in hub.css, `#stories` in index.html (keep plain links for a page without the script) and their test.
+- **Why mixed.** It is the only one with the story games on a phone's first screen. Fifteen picks cannot share one
+  row (35 px each needs 525 px), so the strip has a second row under 700 px, led by the word Story on the same nine columns.
+- **What it costs.** The Trailer's picture on a phone at least 650 px high: 196 px instead of 232, and 150 instead of 186
+  with the Continue row. The Today row stays where it was (bottom at 664 of 664).
+- `MAIN` is unchanged, so /you/, /today/, the 404 page and the share picture are too. No main game moved.
+- A story game pressed here shows in Continue and Your shelf (`hub:opened`). One opened by a direct link does not.
+- **The slide.** `.dot.was .thumb` set `position: relative` on an absolute picture, so a played game's picture hung 3 to
+  4 px out of the row (PR 1000). The check `games strip` holds it: eight widths, nothing and everything played.

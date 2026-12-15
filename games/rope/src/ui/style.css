@@ -438,6 +438,19 @@ summary:focus-visible {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
 }
+/* A choice between ways up needs room for what the map says of each. */
+.verbs.routes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.routes .verb {
+  width: 100%;
+  height: auto;
+  min-height: 64px;
+}
+.routes .verb small {
+  display: block;
+  color: var(--ink-soft);
+}
 .verb-option {
   min-width: 0;
 }
@@ -466,6 +479,23 @@ summary:focus-visible {
   color: var(--ink-soft);
   border-color: var(--ink-soft);
   border-style: dashed;
+}
+.verbs-reason {
+  flex: 1 1 100%;
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+}
+.request-pushed {
+  margin: 4px 0;
+}
+.skip-button:disabled {
+  color: var(--ink-soft);
+  border-style: dashed;
+}
+.still-hurt .btn[aria-pressed="true"] {
+  border-width: 2px;
+  font-weight: 700;
 }
 .verb-reason {
   display: block;
@@ -770,7 +800,9 @@ summary:focus-visible {
 .outcome b {
   font-family: var(--hand);
   font-size: 22px;
-  min-width: 58px;
+  flex: none;
+  width: 5.2em;
+  white-space: nowrap;
 }
 .page-title .inner {
   padding: 0 16px;

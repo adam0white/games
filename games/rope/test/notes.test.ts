@@ -74,3 +74,18 @@ it('offers refusal guidance when a player makes another request before leading',
   state.lines.push({ at: state.minute, who: 'oskar', input: 0, verdict: 'refused', reason: '', says: '' });
   expect(nextNote(newDisclosure(), state)?.id).toBe('insist');
 });
+
+it('says that they already climb, when it teaches the first request', async () => {
+  const { startClimb } = await import('../src/sim/climb.ts');
+  const { nextNote } = await import('../src/ui/disclosure.ts');
+  const s = startClimb(4, 3);
+  s.inputs.push({ at: s.minute, t: 'lead', dir: 'up' });
+  const disc = { unlocked: [], seen: ['lead'] };
+  expect(nextNote(disc, s)?.text).toMatch(/^Ask them to join you/);
+  for (const m of s.members)
+    m.move = { leg: 'forest', dir: 'up', fromT: 0, toT: 1, start: s.minute, end: s.minute + 90 };
+  expect(nextNote(disc, s)?.text).toMatch(/^They have set off by themselves/);
+  // Not while somebody asks to go down.
+  s.members[0]!.asks = { at: s.minute };
+  expect(nextNote(disc, s)?.id).not.toBe('ask');
+});

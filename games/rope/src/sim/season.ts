@@ -146,7 +146,7 @@ export function* nextClimbFrames(
     mountain: played.mountain,
     facts: factsOf(played),
     branch,
-    notes: played.journal.filter((j) => j.story).map((j) => j.text),
+    notes: played.journal.filter((j) => j.story && !j.before).map((j) => j.text),
   });
   const next = SEASON[played.climbNo];
   if (!next) {
@@ -168,12 +168,13 @@ export function* nextClimbFrames(
 }
 
 /** The next climb recalls recorded physical events. Current condition is unavailable. */
-function aftermath(climb: ClimbState, facts: Facts): void {
+export function aftermath(climb: ClimbState, facts: Facts): void {
   const at = climb.minute;
   const add = (text: string, who?: string) =>
-    climb.journal.splice(1, 0, { at, text, story: true, ...(who ? { who } : {}) });
+    climb.journal.splice(1, 0, { at, text, story: true, before: true, ...(who ? { who } : {}) });
   const lines: [string, string | undefined][] = [];
-  const out = MEMBERS.filter((m) => facts[m.id] && !facts[m.id]?.home);
+  // Back after dark is back. Only someone who never came down spent the night out.
+  const out = MEMBERS.filter((m) => facts[m.id] && facts[m.id]?.homeAt === null);
   if (out.length)
     lines.push([
       `After the last climb, ${out
@@ -198,16 +199,44 @@ function aftermath(climb: ClimbState, facts: Facts): void {
   for (const [t, w] of lines.reverse()) add(t, w);
 }
 
+const SLEEP: Affordance = {
+  id: 'sleep',
+  action: 'sleep',
+  label: 'sleep',
+  duration: 480,
+  effort: 0,
+  mode: 'sleep',
+  advertises: { sleep: 1 },
+};
+const BED = 20 * 60 + 30;
+/** Nobody starts a night's sleep after this. Whoever is asleep sleeps on. */
+const LATEST = 3 * 60;
+/** Before a climb: to bed an hour earlier, and up an hour before leaving, with time to eat. */
+const EARLY = 60;
+
+type Hours = 'day' | 'night' | 'morning';
+/**
+ * The days between two climbs, cut where what people can do changes. Sleep is offered from an evening into the night
+ * and at no other hour. Offered all day, it was taken twice a day, and people were still in bed when a climb began.
+ * The last hour is for getting ready.
+ */
+export function valleyHours(from: number, leave: number): { until: number; hours: Hours }[] {
+  const out: { until: number; hours: Hours }[] = [];
+  const up = leave - EARLY;
+  for (let day = Math.floor(from / 1440) * 1440; day < up; day += 1440) {
+    // After a rescue that ended at 02:00, two hours to get to bed.
+    const late = from - day < LATEST ? from + 120 : 0;
+    const latest = Math.max(day + LATEST, late);
+    const bed = day + BED - (day + 1440 > up - BED ? EARLY : 0);
+    if (latest > from && latest < up) out.push({ until: latest, hours: 'night' });
+    if (bed > from && bed < up) out.push({ until: bed, hours: 'day' });
+  }
+  if (up > from) out.push({ until: up, hours: 'night' });
+  out.push({ until: leave, hours: 'morning' });
+  return out;
+}
+
 const VALLEY: Affordance[] = [
-  {
-    id: 'sleep',
-    action: 'sleep',
-    label: 'sleep',
-    duration: 480,
-    effort: 0,
-    mode: 'sleep',
-    advertises: { sleep: 1 },
-  },
   {
     id: 'meal',
     action: 'eat',
@@ -252,23 +281,28 @@ export function valley(state: ClimbState, to: number): void {
 export function* valleyFrames(state: ClimbState, to: number): Generator<number, void, void> {
   state.hfMode = 'valley';
   for (const p of state.people) interruptActivity(state, p, 'the climb ended; return to the valley');
+  let hours: Hours = 'day';
   const world = (s: ClimbState) => ({
     ...makeWorld(s),
-    affordancesFor: (p: Person): Affordance[] => [
-      ...VALLEY,
-      ...MEMBERS.filter((m) => m.id !== p.id).map((m) => ({
-        id: `talk:${m.id}`,
-        action: 'talk',
-        label: `talk with ${m.name}`,
-        targetId: m.id,
-        with: [m.id],
-        placeId: 'valley',
-        duration: 60,
-        effort: 0.05,
-        advertises: { belonging: 0.4, leisure: 0.15 },
-        tags: ['social'],
-      })),
-    ],
+    affordancesFor: (p: Person): Affordance[] =>
+      hours === 'morning'
+        ? VALLEY.filter((o) => o.action === 'relieve' || o.action === 'eat')
+        : [
+            ...(hours === 'night' ? [SLEEP] : []),
+            ...VALLEY,
+            ...MEMBERS.filter((m) => m.id !== p.id).map((m) => ({
+              id: `talk:${m.id}`,
+              action: 'talk',
+              label: `talk with ${m.name}`,
+              targetId: m.id,
+              with: [m.id],
+              placeId: 'valley',
+              duration: 60,
+              effort: 0.05,
+              advertises: { belonging: 0.4, leisure: 0.15 },
+              tags: ['social'],
+            })),
+          ],
     beginOptions: () => true,
     resolve: (
       _p: Person,
@@ -286,10 +320,16 @@ export function* valleyFrames(state: ClimbState, to: number): Generator<number, 
     converse: () => ({ placeId: 'valley' }),
   });
   // The public Run advances every bodily/agenda owner across the actual valley interval.
-  const days = stepPeople(state, world, to, {}, undefined, 30);
-  while (!days.next().done) yield state.minute;
-  state.minute = to;
-  delete state.hfPhase;
+  for (const stage of valleyHours(state.minute, to)) {
+    hours = stage.hours;
+    // Somebody knocks on every door before a climb, and stops the talk by the stove.
+    if (hours === 'morning')
+      for (const p of state.people) if (p.activity) interruptActivity(state, p, 'woken to climb');
+    const days = stepPeople(state, world, stage.until, {}, undefined, 30);
+    while (!days.next().done) yield state.minute;
+    state.minute = stage.until;
+    delete state.hfPhase;
+  }
   delete state.hfMode;
 }
 

@@ -11,12 +11,32 @@
     <title>The Night Watch · Human Framework</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- For print until the script has run, so the words never wait for a font. -->
     <link
       rel="stylesheet"
+      media="print"
       href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..600&family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;600&display=swap"
     />
   </head>
   <body>
+    <!-- The title page, for the seconds before the game arrives (shared/first-title.ts). The words and their order are
+         those the game draws; test/first-title.test.ts compares the two. -->
+    <div class="watch phase-goal has-scene" data-first-title style="position: fixed; inset: 0; z-index: 50">
+      <div class="lab-game-header"><header class="w-top"><a class="w-home" href="https://pocketpicnic.party/?who=story">All games</a><h1 class="w-game-title">The Night Watch</h1><div class="w-info"><button type="button" class="game-help-button" aria-label="About keeping watch" disabled>i</button></div><button type="button" class="w-chronicle" aria-label="Game menu" disabled><svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: -0.125em"><path d="M3 5h18M3 12h18M3 19h18" /></svg><span>Menu</span></button></header></div>
+      <main class="w-stage lk-stage" data-sheet="fit">
+        <div class="w-mapwrap lk-scene"></div>
+        <section class="w-panel lk-sheet">
+          <div class="lk-sheet-body"><div class="w-page w-goal">
+            <h2>Keep everyone alive and protect the grain until the snow melts in spring.</h2>
+            <p>You are the Keeper. At dusk, ask watchers to guard posts. At night, carry the lantern, ring the bell and help the watchers.</p>
+            <span class="w-granary-count" aria-hidden="true" style="visibility: hidden"><span style="width: 51px; height: 32px"></span><span><strong>Grain</strong><small><span>Food</span></small></span></span>
+            <div class="w-menu-row" aria-hidden="true" style="visibility: hidden; box-sizing: border-box; min-height: 44px">The village’s hopes: “Take the winter as it comes.”</div>
+          </div></div>
+          <footer class="lk-commit w-page-commit"><button type="button" class="w-primary" data-first-start="Go up to the wall" disabled>Loading…</button></footer>
+        </section>
+      </main>
+      <footer class="lab-notice" data-first-notice><p class="lk-telemetry-notice" style="position: static; box-sizing: border-box; width: 100%; margin: 0; padding: 0.25rem 0.5rem; background: #fffaf0; color: #2b2622; border: 1px solid #6b6158; font: max(14px, 0.875rem) / 1.35 system-ui; pointer-events: none; font-family: inherit">We record and link play across games on this device.</p></footer>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/watch/main.tsx"></script>
   </body>

@@ -12,6 +12,7 @@ import {
   forkOf,
   hurtLevel,
   hurtToday,
+  type MemberState,
   MOUNTAINS,
   waitingFor,
 } from '../sim/climb.ts';
@@ -26,22 +27,28 @@ export interface HurtCall {
   /** Where it happened, in the map's words. */
   where: string;
   near: boolean;
+  badly: boolean;
 }
 
 /** The most recent hurt (severity 0.15 or more) of someone still out, while the leader is not beside them. */
 export function hurtCall(s: ClimbState): HurtCall | null {
   const m = MOUNTAINS[s.mountain];
-  let best: { who: string; at: number; leg: string } | null = null;
+  let best: { who: string; at: number; leg: string; severity: number } | null = null;
   for (const x of s.members) {
     if (x.homeAt !== null || distance(s, x.pos, s.leader.pos) < 40) continue;
     for (const i of x.injuries)
       if (i.severity >= 0.15 && s.minute - i.at <= HURT_CALL_MIN && (!best || i.at > best.at))
-        best = { who: x.id, at: i.at, leg: i.leg };
+        best = { who: x.id, at: i.at, leg: i.leg, severity: i.severity };
   }
   if (!best) return null;
   const route = m?.legs.find((l) => l.id === best.leg);
   const where = route ? routeName(route) : 'the mountain';
-  return { who: best.who, where, near: canHear(s, best.who) };
+  return {
+    who: best.who,
+    where,
+    near: canHear(s, best.who),
+    badly: hurtLevel(best.severity) === 'badly',
+  };
 }
 
 export interface HelpCall {
@@ -62,6 +69,67 @@ export function helpCall(s: ClimbState): HelpCall | null {
   return near ? { who: near.who, badly: hurtLevel(near.worst) === 'badly', pack: near.pack } : null;
 }
 
+/** The hurt call until the leader sets off for that person, or that person walks down themselves: then it can wait. */
+export function openHurtCall(s: ClimbState): HurtCall | null {
+  const call = hurtCall(s);
+  if (!call || s.leader.near === call.who || s.leader.follow === call.who) return null;
+  return s.members.find((m) => m.id === call.who)?.move?.dir === 'down' ? null : call;
+}
+
+/** Whom this person is going to, by their own yes, to go down together. */
+function goingTo(m: MemberState): string | null {
+  const yes = ['assented', 'complied'].includes(m.escortMeeting?.answer?.verdict ?? '');
+  return m.escortFor ?? m.companyFor ?? (yes ? (m.escortMeeting?.with ?? null) : null);
+}
+
+/** Who is on the way to someone who asked for company. */
+export function companyComing(s: ClimbState, asker: string): string | null {
+  return s.members.find((m) => m.homeAt === null && goingTo(m) === asker)?.id ?? null;
+}
+
+/**
+ * People who asked for company and have no answer yet: nobody is coming, they are not going to somebody
+ * themselves, the leader is not on the way to them, and they did not agree to wait. While the leader is on the way to someone, a call from out of earshot can wait too.
+ */
+export function openAsks(s: ClimbState): MemberState[] {
+  // The leader walking down is the answer to everyone: the whole party is going home.
+  if (s.leader.move?.dir === 'down' && !s.leader.near && !s.leader.follow) return [];
+  return s.members
+    .filter((m) => {
+      const asked = m.asks;
+      if (!asked || m.homeAt !== null || m.move?.dir === 'down' || goingTo(m) || companyComing(s, m.id))
+        return false;
+      const toward = s.leader.near ?? (s.leader.follow === 'party' ? null : s.leader.follow);
+      if (toward && (toward === m.id || !canHear(s, m.id))) return false;
+      const said = s.lines.findLast((l) => l.who === m.id && l.input >= 0 && l.at >= asked.at);
+      const request = said && ['assented', 'complied'].includes(said.verdict) ? s.inputs[said.input] : null;
+      return !(request?.t === 'say' && ['wait', 'rest', 'climb'].includes(request.act));
+    })
+    .sort((a, b) => (a.asks?.at ?? 0) - (b.asks?.at ?? 0));
+}
+
+/** Everyone with an open question about going down, in one sentence. */
+export function askingWords(s: ClimbState): string {
+  const asks = openAsks(s);
+  const out = s.members.filter((m) => m.homeAt === null).length;
+  if (!asks.length) return '';
+  if (asks.length > 2 && asks.length === out) return 'Everyone wants to go down.';
+  return `${names(asks.map((m) => m.id))} ${asks.length > 1 ? 'want' : 'wants'} to go down.`;
+}
+
+/** A halt that asks something of the player. Waiting for people to catch up ends by itself, so it is not one. */
+export function haltCall(s: ClimbState): string | null {
+  return waitingFor(s).length ? null : haltReason(s);
+}
+
+/** The route above where the leader stands, if a rope can still be secured on it. */
+export function ropeHere(s: ClimbState) {
+  const m = MOUNTAINS[s.mountain];
+  const L = s.leader;
+  if (!m || !L.pos.place || L.move || L.fixing) return undefined;
+  return legsUp(m, L.pos.place).find((l) => l.fixable && !s.fixed.includes(l.id));
+}
+
 /** Why the leader is standing still, when it was not the player's own "stop". Null while walking or at the hut. */
 export function haltReason(s: ClimbState): string | null {
   const m = MOUNTAINS[s.mountain];
@@ -73,17 +141,23 @@ export function haltReason(s: ClimbState): string | null {
   if (L.pos.place === m.hut && L.path.length === 0) return null;
   const last = [...s.inputs].reverse().find((i) => i.t === 'lead');
   if (last?.t === 'lead' && last.dir === 'stop') return null;
+  // Someone badly hurt beside you comes before the route.
+  const help = helpCall(s);
+  if (help?.badly && s.members.find((x) => x.id === help.who)?.move?.dir !== 'down')
+    return `${memberOf(help.who).name} is badly hurt, and you are beside ${memberOf(help.who).they === 'she' ? 'her' : 'him'}.`;
   if (L.pos.place === m.summit) return 'You are at the summit. Lead them down when you are ready.';
   if (L.turnedAt !== null) return null;
   const ups = legsUp(m, L.pos.place);
   if (forkOf(m) === L.pos.place && ups.length > 1)
     return 'The path splits here. Tap Lead on to choose a route.';
-  const fixable = ups.find((l) => l.fixable && !s.fixed.includes(l.id));
+  const fixable = ropeHere(s);
   if (fixable)
     return `You stopped below ${routeName(fixable)}. You can secure a rope here for others to use, or lead on.`;
+  const secured = ups.find((l) => s.fixed.includes(l.id));
+  if (secured) return `The rope on ${routeName(secured)} is secure. Lead on when you are ready.`;
   const out = s.members.filter((x) => x.homeAt === null);
   if (out.length > 0 && !out.some((x) => canHear(s, x.id))) {
-    return `You stopped because nobody can hear you. ${names(out.map((x) => x.id))} ${out.length === 1 ? 'is' : 'are'} too far away.`;
+    return `You are standing still, and nobody can hear you. ${names(out.map((x) => x.id))} ${out.length === 1 ? 'is' : 'are'} too far away.`;
   }
   return null;
 }

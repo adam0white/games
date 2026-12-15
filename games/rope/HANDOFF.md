@@ -1,5 +1,34 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# The second morning, steady buttons and plain facts — 2026-12-15
+
+Three climbs were played to the last page in a browser at 390 by 844, and what misled there is fixed. Rules changed, so a run file downloaded before this replays to another result and is refused. The cast edition stays `rope-hf4-3`: a saved season holds its state and goes on under the new rules.
+
+Nights and mornings:
+
+- Climb 2 used to open with everyone asleep or tired. The valley offered sleep at any hour, people took it twice a day, and they were in bed when the climb began. `valleyHours` now offers one night a day, from the evening, and ends the last one an hour before leaving.
+- Nobody is tired at the start any more, so there is no "wait an hour" choice. Somebody still hurt from the last climb says so at the hut, and the player chooses **stays at the hut** or **can come** (`{t:'stay'}`). Staying counts as home by dark in the tally.
+- Only a person who never came back "stayed on the mountain overnight". The journal names who left the hut and when (`leavingLine`).
+
+Who answers a call:
+
+- `openHurtCall` and `openAsks` hold the calls that still need an answer. Time and Skip wait for those only. Somebody sent, the leader on the way, or waiting for people to catch up holds neither.
+- Two people side by side who both want to go down set off together (`needsCompany`).
+- When the last person the leader walked with is home, the leader walks on to the hut (`afterTheirReturn`).
+- A request is shown for 90 game minutes (`REQUEST_SHOWN_MIN`).
+- Once everybody has turned for home, Skip no longer stops for hearing and food.
+- Badly hurt and beside the leader comes before the rope or the route in the line at the top (`haltReason`).
+
+The page:
+
+- `patchChildren` (`src/ui/patch.ts`) brings the sheet to a new drawing and keeps each button the same element. Add `data-key` to a button whose words change. `test/steady-controls.test.ts` holds this.
+- People who are home are indoors and are not drawn (`onTheMountain`).
+- Where the leader stops for a rope, **secure a rope** is a button in the sheet. The route picker says how long each way is, the wind on it and who is on it.
+- The season's last page flags only a summit somebody reached, and says who was hurt and who was late (`climbWords`).
+- The framework's forecast sentence is not added to what people say.
+
+Left for later: the chips repeat "cannot hear you" when one person is out of reach, and the buttons at the bottom have uneven heights when one holds a reason.
+
 # When the framework refuses a step — 2026-12-15
 
 Human Framework 4.17.0 can refuse a stretch of a body's time (`limit-exceeded: numerical cell unresolved`), and then refuses it on every try. Seen in the valley days before the third climb: the next climb could not start, and "Try again" gave the same.

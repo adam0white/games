@@ -12,12 +12,39 @@
     <link rel="apple-touch-icon" href="/rope/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- For print until the script has run, so the words never wait for a font. -->
     <link
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap"
       rel="stylesheet"
+      media="print"
     />
+    <style>
+      html:has([data-first-notice]:not([hidden])) {
+        --first-notice: calc(max(14px, 0.875rem) * 1.35 + 0.5rem + 2px);
+      }
+      @media (min-width: 760px), (orientation: landscape) and (max-height: 500px) {
+        :root {
+          --first-top: 56px;
+        }
+      }
+    </style>
   </head>
   <body>
+    <!-- The title page, for the seconds before the game arrives (shared/first-title.ts). The words and their order are
+         those the game draws; test/first-title.test.ts compares the two. -->
+    <div data-first-title style="position: fixed; inset: 0; z-index: 50; background: var(--paper)">
+      <div class="top" style="min-height: var(--first-top, 44px)"><div class="where"><a href="https://pocketpicnic.party/?who=story">All games</a></div><button type="button" class="journal-trigger" disabled>Journal</button><button type="button" class="top-info" aria-label="About this part of the climb" disabled>i</button><button type="button" class="menu-trigger" aria-label="Game menu" disabled><span>Menu</span> ≡</button></div>
+      <div class="page page-title" style="bottom: var(--first-notice, 0px)"><div class="inner">
+        <div class="title-scene">
+          <h1>The Rope</h1>
+          <p class="sub">Five people will climb three mountains.</p>
+          <svg class="peaks" viewBox="0 0 350 165" aria-hidden="true"><path d="M5 140 L50 98 L60 70 L105 140M120 140 L165 83 L175 45 L220 140M235 140 L280 68 L290 20 L335 140" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+        </div>
+        <div class="page-body"><p class="title-goal">Lead them up and bring them home. They can say no.</p></div>
+        <div class="page-actions"><button type="button" class="btn go" data-first-start="New game" disabled>Loading…</button></div>
+      </div></div>
+      <footer class="recording-footer" data-first-notice><p class="lk-telemetry-notice" style="position: static; box-sizing: border-box; width: 100%; margin: 0; padding: 0.25rem 0.5rem; background: #fffaf0; color: #2b2622; border: 1px solid #6b6158; font: max(14px, 0.875rem) / 1.35 system-ui; pointer-events: none">We record and link play across games on this device.</p></footer>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

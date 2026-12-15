@@ -212,15 +212,15 @@ it('distinguishes an old earshot follow from an active close approach and arriva
   expect(document.querySelector('.movement-status')?.textContent).toContain('You can hear');
   expect(document.querySelector('.movement-status')?.textContent).toContain('too far away to help');
   tap('walk to Tamar Vale');
-  expect(document.querySelector('.movement-status')?.textContent).toContain('walking to Tamar');
+  expect(document.querySelector('.movement-status')?.textContent).toContain('On the way to Tamar Vale');
   expect(document.querySelector('.movement-status')?.textContent).toContain('metres');
-  expect(document.querySelector('.movement-status')?.textContent).toContain('if she stays');
+  expect(document.querySelector('.movement-status')?.textContent).toContain('minutes');
   c.leader.pos = { ...tamar.pos };
   c.leader.move = null;
   driver.renderSheet(true);
   expect(document.querySelector('.movement-status')?.textContent).toContain('close enough to help Tamar');
   tap('stop');
-  expect(document.querySelector('.movement-status')?.textContent).not.toContain('walking to Tamar');
+  expect(document.querySelector('.movement-status')?.textContent).not.toContain('On the way to Tamar Vale');
 });
 
 it('offers a real pair gathering request after distance blocks roping', async () => {

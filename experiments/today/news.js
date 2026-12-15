@@ -3,6 +3,9 @@
 // `at` is its merge time (gh pr view <n> --json mergedAt), `pr` its number. Write only what shipped, in a player's words.
 // Add an entry when a change players can see is merged; keep ids stable (a feed reader uses them to spot new entries).
 export const NEWS = [
+  { id: 'story-in-list', at: '2026-12-15T19:28:40Z', pr: 1001, href: '/',
+    title: { en: "Story games join the main list", tr: "Hikâye oyunları ana listeye katıldı" },
+    text: { en: "Six games about people who can say no now stand beside the main games. The ones you open show under Continue.", tr: "Hayır diyebilen insanlar hakkında altı oyun artık ana oyunların yanında. Açtıkların Devam et satırında görünür." } },
   { id: 'shared-day', at: '2026-12-15T04:40:50Z', pr: 924, href: '/today/',
     title: { en: "One day for every daily", tr: "Bütün günlükler aynı anda" },
     text: { en: "From December 18 every daily changes at midnight UTC, so everyone has the same puzzles. Earlier days keep theirs.", tr: "18 Aralık'tan itibaren bütün günlükler UTC gece yarısında değişir; herkes aynı bulmacayı oynar. Önceki günler aynı kalır." } },
