@@ -1,10 +1,20 @@
 import { dayStart, WAKE, YOU } from '../sim/dilan-content.ts';
 import { callFacts } from '../sim/facts.ts';
-import { ctxOf, newGame, openMoment, optionsOf, queueInput, step, trustOf } from '../sim/game.ts';
+import {
+  ctxOf,
+  forkState,
+  newGame,
+  openMoment,
+  optionsOf,
+  queueInput,
+  type ReplayWatch,
+  step,
+  trustOf,
+} from '../sim/game.ts';
 import type { Answer, GameState, LogLine } from '../sim/types.ts';
 
 /** A retained edition may leave its play clock behind the HF action as the page turns. */
-export function journalMinute(s: GameState): number {
+export function journalMinute(s: Pick<GameState, 'phase' | 'minute' | 'log'>): number {
   return s.phase === 'day' ? s.minute : Math.max(s.minute, s.log.at(-1)?.at ?? s.minute);
 }
 
@@ -44,11 +54,9 @@ export interface MomentRecord {
   before?: { tired: boolean; missedMum: number; calledToday: boolean };
 }
 
-/** A replay of the player's inputs that can resume where it stopped. Records keep their outcome line ungated. */
-function replayer(s: GameState) {
-  const history = newGame(s.seed, s.version, s.castChapter, s.plainEnglish);
-  const raw: MomentRecord[] = [];
-  const advance = (action: () => void, quiet: 'explicit' | 'timeout' | null) => {
+/** Writes a record whenever an action settles the open card. Records keep their outcome line ungated. */
+function recorder(raw: MomentRecord[]) {
+  return (history: GameState, action: () => void, quiet: 'explicit' | 'timeout' | null) => {
     const card = history.card;
     const m = openMoment(history);
     const c = ctxOf(history);
@@ -89,11 +97,35 @@ function replayer(s: GameState) {
       before: { tired: c.tired, missedMum: c.missedMum, calledToday },
     });
   };
+}
+
+/** The last step of a card's time settles it without the player. */
+const runsOut = (s: GameState) => s.card !== null && s.minute >= s.card.closesAt;
+
+interface Replayed {
+  history: GameState;
+  raw: MomentRecord[];
+  consumed: number;
+}
+
+/** A replay of the player's inputs that can resume where it stopped, or continue from one already made. */
+function replayer(
+  s: GameState,
+  from: Replayed = {
+    history: newGame(s.seed, s.version, s.castChapter, s.plainEnglish),
+    raw: [],
+    consumed: 0,
+  },
+) {
+  const { history, raw } = from;
+  const record = recorder(raw);
+  const advance = (action: () => void, quiet: 'explicit' | 'timeout' | null) =>
+    record(history, action, quiet);
   const minute = () => {
-    if (history.card && history.minute >= history.card.closesAt) advance(() => step(history), 'timeout');
+    if (runsOut(history)) advance(() => step(history), 'timeout');
     else step(history);
   };
-  let consumed = 0;
+  let consumed = from.consumed;
   /** Replay inputs `consumed..s.applied` and the clock up to `s.minute`. */
   const catchUp = (s: GameState) => {
     for (const input of s.inputs.slice(consumed, s.applied)) {
@@ -133,6 +165,26 @@ export function momentRecords(s: GameState): MomentRecord[] {
   return r.read(s);
 }
 
+/** Games rebuilt from a save, with the journal's own replay already made. Each is used once. */
+const replayed = new WeakMap<GameState, Replayed>();
+
+/**
+ * Checking a save replays the whole week, and the journal needs the same replay. `watch` collects the records on the
+ * way; `keep` then hands them to the journal with a separate copy of the game, so opening a save replays it once.
+ */
+export function journalWatch(): { watch: ReplayWatch; keep: (s: GameState) => void } {
+  const raw: MomentRecord[] = [];
+  const record = recorder(raw);
+  return {
+    watch(s, act, input) {
+      if (input) record(s, act, input.kind === 'quiet' ? 'explicit' : null);
+      else if (runsOut(s)) record(s, act, 'timeout');
+      else act();
+    },
+    keep: (s) => void replayed.set(s, { history: forkState(s), raw, consumed: s.applied }),
+  };
+}
+
 /**
  * The same records as `momentRecords`, but each call continues the previous replay of the same game instead of
  * starting again from Monday (a full replay took seconds by midweek). It starts over when the game, its earlier
@@ -152,9 +204,16 @@ export function recordsCache() {
       s.applied < r.consumed() ||
       (r.history.phase === 'day' && s.minute < r.history.minute)
     ) {
+      const ready = state === s ? undefined : replayed.get(s);
+      replayed.delete(s);
+      // Play may have gone on since the save was checked, but only forward from it.
+      const usable =
+        ready &&
+        s.applied >= ready.consumed &&
+        JSON.stringify(s.inputs.slice(0, ready.consumed)) === JSON.stringify(ready.history.inputs);
       state = s;
-      r = replayer(s);
-      rebuilds += 1;
+      r = replayer(s, usable ? ready : undefined);
+      if (!usable) rebuilds += 1;
     }
     r.catchUp(s);
     prefix = JSON.stringify(s.inputs.slice(0, r.consumed()));

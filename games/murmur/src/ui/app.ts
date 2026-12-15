@@ -58,7 +58,7 @@ import type {
   NewInput,
   Page,
 } from '../sim/types.ts';
-import { freshCanonicalWeek } from './cast-chapter.ts';
+import { freshCanonicalWeek, rebuildSnapshot } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
@@ -267,27 +267,7 @@ async function readSave(raw: string | null): Promise<Save | null> {
       requireCurrentNativePackage({ engine: parsed.hfEngine });
       const host = parsed.host as Omit<GameStateSnapshot, 'hf'>;
       assertCastMetadata(host);
-      const rebuilt = replay(
-        host.seed,
-        host.inputs,
-        host.minute,
-        host.version,
-        host.castChapter,
-        host.plainEnglish,
-      );
-      if (host.phase !== 'day' && rebuilt.phase === 'day') step(rebuilt);
-      delete rebuilt.castAdmission;
-      for (const key of [
-        'castAdmission',
-        'castHeads',
-        'castScope',
-        'castHeadScopes',
-        'castSources',
-        'fileHistory',
-      ] as const) {
-        if (host[key] !== undefined) Object.assign(rebuilt, { [key]: structuredClone(host[key]) });
-      }
-      const state = cloneState(rebuilt),
+      const state = rebuildSnapshot(host),
         { hf, ...rebuiltHost } = state;
       if (canonicalPersona(hf.run.engine) !== canonicalPersona(parsed.hfEngine)) throw Error(START_FRESH);
       if (hf.run.hashes.full !== parsed.hfHash || canonicalPersona(rebuiltHost) !== canonicalPersona(host))
@@ -925,7 +905,7 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
       if (ex.state && ex.state.phase !== 'day' && r.phase === 'day' && r.minute === until) step(r);
       let note = 'The saved run was replayed.';
       if (ex.state) {
-        // validateRun already cold-restores and compares the complete current snapshot.
+        // validateRun already replays and compares the complete current snapshot.
         // Compare its full JSON here without creating another HF run for a status line.
         const want = isHf4Edition(version) ? canonicalPersona(ex.state) : fingerprint(restoreState(ex.state));
         note =

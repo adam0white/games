@@ -509,14 +509,16 @@ function canWhisper(s: GameState, option: Opt): boolean {
 
 // ---------- inputs ----------
 
-/** A decision can reach several HF boundaries. Publish its input and world changes together. */
-function admit(s: GameState, advance: (draft: GameState) => void): void {
+/** A second live game at the same point. It shares no mutable state with the first and replays nothing. */
+export function forkState(s: GameState): GameState {
   const { hf, ...host } = s;
   const { run, ...bridge } = hf;
-  const draft: GameState = {
-    ...structuredClone(host),
-    hf: { ...structuredClone(bridge), run: forkRun(run) },
-  };
+  return { ...structuredClone(host), hf: { ...structuredClone(bridge), run: forkRun(run) } };
+}
+
+/** A decision can reach several HF boundaries. Publish its input and world changes together. */
+function admit(s: GameState, advance: (draft: GameState) => void): void {
+  const draft = forkState(s);
   advance(draft);
   Object.assign(s, draft);
 }
@@ -1406,6 +1408,9 @@ export function restoreState(json: GameStateSnapshot): GameState {
   return { ...structuredClone(host), hf: restoreMurmur(hf) };
 }
 
+/** Sees every step of a replay. It must call `act` exactly once and change nothing itself. `input` is null for a minute. */
+export type ReplayWatch = (s: GameState, act: () => void, input: Input | null) => void;
+
 /** Rebuild a run from its seed and input log. */
 export function replay(
   seed: number,
@@ -1414,8 +1419,10 @@ export function replay(
   version = GAME_VERSION,
   chapter?: CastChapter,
   plainEnglish = true,
+  watch: ReplayWatch = (_s, act) => act(),
 ): GameState {
   const s = newGame(seed, version, chapter, plainEnglish);
+  const minute = () => watch(s, () => step(s), null);
   const inherited: Input[] = [];
   if (JSON.stringify(inputs.slice(0, inherited.length)) !== JSON.stringify(inherited))
     throw Error('Native return input prefix changed.');
@@ -1428,11 +1435,17 @@ export function replay(
         inp.kind === 'one-cast-release' ||
         inp.kind === 'cast-pause')
     )
-      step(s);
-    s.inputs.push(inp);
-    applyPending(s);
+      minute();
+    watch(
+      s,
+      () => {
+        s.inputs.push(inp);
+        applyPending(s);
+      },
+      inp,
+    );
   }
-  if (until !== undefined) while (s.phase === 'day' && s.minute < until) step(s);
+  if (until !== undefined) while (s.phase === 'day' && s.minute < until) minute();
   // Then on to where the player was: the next card, the evening, or the end.
   else runToCard(s);
   return s;
