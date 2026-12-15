@@ -192,6 +192,58 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await own.close();
   });
 
+  it('explains the choice to leave it to him once, and adds no remark under her notebook', async () => {
+    const reach = (stop: (s: ReturnType<typeof begin>) => boolean) => {
+      const inputs: Input[] = [];
+      let s = begin();
+      while (!stop(s)) {
+        if (inputs.length > 200) throw Error('That page did not come');
+        const { step, head } = s;
+        const input: Input =
+          step.kind !== 'card'
+            ? 'go'
+            : !readyAlone(head, step.card) && !canLearn(head, step.card) && wouldHear(head, step.card)
+              ? 'say'
+              : 'quiet';
+        inputs.push(input);
+        s = apply(s, input);
+      }
+      return encode(inputs);
+    };
+    const note = async (save: string) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await open(page, { 'murmur-halil-v1': save });
+      await page.locator('#hl-quiet').waitFor();
+      const text = await page.locator('#hl-note').innerText();
+      await page.close();
+      return text;
+    };
+    const offers: string[] = [];
+    reach((s) => {
+      const { step, head } = s;
+      if (step.kind === 'card' && canLearn(head, step.card) && wouldHear(head, step.card))
+        if (!offers.includes(step.card.id)) offers.push(step.card.id);
+      return s.step.kind === 'last' || offers.length > 1;
+    });
+    expect(offers.length).toBe(2);
+    const at = (id: string) => reach((s) => s.step.kind === 'card' && s.step.card.id === id);
+    expect(await note(at(offers[0]!))).toContain('But next time he may begin by himself.');
+    expect(await note(at(offers[1]!))).toMatch(
+      /^Say it, and it happens today\. Leave it to him, and (?:next time|tomorrow) may be his\.$/u,
+    );
+
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await open(page, {
+      'murmur-halil-v1': reach(
+        (s) => s.step.kind === 'own' && s.step.cards.some((card) => card.id === 'hl-4-table-b'),
+      ),
+    });
+    await page.locator('#hl-go').waitFor();
+    expect(await step(page)).toBe('own');
+    expect(await page.locator('.hl-act .hl-own').count()).toBe(0);
+    await page.close();
+  });
+
   it('ignores a tap that lands as the page turns', async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await open(page, {});

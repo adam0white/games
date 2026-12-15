@@ -65,6 +65,15 @@ it.each([
       expect(state.log.some((line) => line.who === 'narrator' && line.at === fact.minute)).toBe(true);
     }
     expect(shown.some((line) => /^(?:alarm-[234]|lunch-4)$/u.test(line.moment))).toBe(false);
+
+    // Murat writes a late hour down once on each day she is late, and Thursday's is told with her lunch.
+    const late = (day: number) => state.facts.some((f) => f.id === `alarm-${day}:snooze`);
+    const lunch = state.log.find((line) => line.text.includes('At lunch Ece did an impression'))!.text;
+    expect(lunch.includes('Murat wrote this morning’s time next to her name')).toBe(late(4));
+    expect(lunch.includes('next to her name again')).toBe(late(4) && late(3));
+    expect(shown.find((line) => line.moment === 'ece-4' && line.kind === 'scene')!.text).not.toContain(
+      'in pen',
+    );
   },
   200_000,
 );
