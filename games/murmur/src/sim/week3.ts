@@ -4,7 +4,6 @@
  */
 
 import { dayStart } from './dilan-content.ts';
-import { hasWillingness } from './edition.ts';
 import { completedChoices } from './facts.ts';
 import { requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
@@ -88,7 +87,7 @@ function routine(day: number, kind: 'alarm' | 'bus' | 'bed'): Moment {
       day,
       at: at(6, 40),
       place: 'bed',
-      scene: (c) => (hasWillingness(c.version) ? (ALARM_SCENES[c.weekday - 1] ?? ALARM_SCENE) : ALARM_SCENE),
+      scene: (c) => ALARM_SCENES[c.weekday - 1] ?? ALARM_SCENE,
       pull: { to: 'snooze', line: 'Five more minutes. The bag is ready.' },
       options: [
         opt('up', 'Put your feet on the floor.', 'get-up', 15, 'She got up and took her bag.', {
@@ -485,45 +484,4 @@ export function thirdWeekThreads(s: GameState): string[] {
     s.flags.w3?.route === 'family' ? 'Dilan helped Aylin before the meal.' : 'Dilan did not help before six.',
     s.flags.w3?.close === 'help' ? 'Dilan stayed for closing practice.' : 'Ece’s closing was left to her.',
   ];
-}
-
-/** Her evening reflection names completed acts, never the earlier week's generic Friday ending. */
-export function thirdWeekHerLine(s: GameState): string {
-  const w = s.flags.w3 ?? {};
-  switch (s.day) {
-    case 15:
-      return w.floor === 'demonstrate'
-        ? 'We checked the loading bay before changing the instruction.'
-        : w.floor === 'repeat'
-          ? 'The board instruction sent the van to the wrong bay.'
-          : 'I did not check the loading bay with Ece.';
-    case 16:
-      return w.photos === 'photos'
-        ? 'We sorted the photographs together.'
-        : w.photos === 'shelf'
-          ? 'I worked on the shelf. I did not sort the photographs.'
-          : 'I did not sort the photographs with Mum.';
-    case 17:
-      return w.route === 'family'
-        ? 'I reached Aylin’s before the meal and helped.'
-        : w.route === 'route'
-          ? 'I took the extra route. I missed six.'
-          : 'I did not finish either plan for the afternoon.';
-    case 18:
-      return w.complaint === 'call'
-        ? 'I called out the parcel number before the van left.'
-        : w.complaint === 'quiet'
-          ? 'I fixed the sheet after the van had left.'
-          : 'I did not finish dealing with the duplicate collection.';
-    case 19:
-      return w.close === 'help'
-        ? 'I stayed to close with Ece. I missed the evening with Aylin.'
-        : w.close === 'ask'
-          ? 'I asked Ece what she needed. I did not stay to close.'
-          : w.close === 'leave'
-            ? 'I left on time. I left the closing to Ece.'
-            : 'I did not finish what I chose at closing time.';
-    default:
-      return 'The day is over.';
-  }
 }

@@ -1,7 +1,8 @@
 import type { Browser } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { cloneState, newGame } from '../src/sim/game.ts';
+import { newGame } from '../src/sim/game.ts';
+import { weekLog } from '../src/ui/week-save.ts';
 import { launchBrowser } from './browser.ts';
 
 let browser: Browser;
@@ -113,10 +114,9 @@ it('starts local development play without making a shared admission', async () =
 
 it('preserves the saved week and explains a failed production admission', async () => {
   const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 360, height: 690 } });
-  const state = cloneState(newGame(19, '0.10.0'));
-  const saved = JSON.stringify({ version: state.version, seed: state.seed, inputs: state.inputs, state });
+  const saved = JSON.stringify(weekLog(newGame(19), 'kept', 0));
   try {
-    await page.addInitScript((saved) => localStorage.setItem('murmur-save-v1', saved), saved);
+    await page.addInitScript((saved) => localStorage.setItem('murmur-week-v1', saved), saved);
     await page.route('https://murmur.adamwhite.work/**', async (route) => {
       const requested = new URL(route.request().url());
       await route.fulfill({
@@ -154,7 +154,7 @@ it('preserves the saved week and explains a failed production admission', async 
     await page.locator('#start-retry').click();
     await page.locator('#start-retry:not(:disabled)').waitFor();
     expect(await page.locator('#cont').isVisible()).toBe(true);
-    expect(await page.evaluate(() => localStorage.getItem('murmur-save-v1'))).toBe(saved);
+    expect(await page.evaluate(() => localStorage.getItem('murmur-week-v1'))).toBe(saved);
   } finally {
     await page.close();
   }

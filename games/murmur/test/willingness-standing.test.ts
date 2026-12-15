@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest';
-import { PLAYTEST_EDITION } from '../src/sim/edition.ts';
 import { newGame } from '../src/sim/game.ts';
 import { peopleKept, weekStanding } from '../src/sim/standing.ts';
 import type { ActionFact, Final, Page } from '../src/sim/types.ts';
@@ -8,8 +7,8 @@ function fact(id: string, how: string, minute: number): ActionFact {
   return { id, how, day: 1, minute, who: 'dilan' };
 }
 
-function saturday(kept: number, missed: number, version?: string) {
-  const s = newGame(17, version);
+function saturday(kept: number, missed: number) {
+  const s = newGame(17);
   s.day = 6;
   s.phase = 'end';
   s.final = {} as Final;
@@ -39,7 +38,7 @@ it('counts Murat only if Dilan tells him the truth after the lie', () => {
   expect(peopleKept(s)).toContain('Murat');
 });
 
-it('requires both kinds of follow-through and preserves the old promise-only verdict', () => {
+it('requires both kept promises and kept people', () => {
   const s = saturday(12, 8);
   s.facts = [fact('route-3:route', 'drive-route', 3)];
   expect(weekStanding(s)?.kind).toBe('slipped');
@@ -51,5 +50,4 @@ it('requires both kinds of follow-through and preserves the old promise-only ver
   if (!page) throw new Error('Missing fifth page');
   page.missed.push(page.kept.pop() ?? 'kept');
   expect(weekStanding(s)?.kind).toBe('slipped');
-  expect(weekStanding(saturday(12, 8, PLAYTEST_EDITION))?.kind).toBe('kept');
 });

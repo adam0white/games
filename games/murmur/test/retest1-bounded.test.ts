@@ -100,7 +100,7 @@ it('discloses only the new bounded renewal facts after real reading and at the u
     true,
   );
   expect(cardView(letter)?.options.map((o) => o.id)).toEqual(['sign', 'bowl']);
-  for (const version of ['0.10.0', '0.10.1', '0.10.2']) {
+  for (const version of ['0.12.0', '0.12.1', '0.12.2']) {
     const m = momentsOf(8, version).find((m) => m.id === 'letter-8');
     if (!m) throw Error(`Missing current letter in ${version}`);
     const opts = typeof m.options === 'function' ? m.options(ctxOf(letter)) : m.options;
@@ -113,19 +113,13 @@ it('discloses only the new bounded renewal facts after real reading and at the u
   }
 });
 
-it('gives authentic complied outside and water choices distinct protests in the current journal', () => {
+it('answers a hold she gave in to with words of protest, and leaves the week unchanged', () => {
   const before = cloneState(held);
-  const records = momentRecords(held).filter((r) => ['lunch-1', 'slump-1'].includes(r.moment));
-  expect(records.map((r) => [r.answer.chosen, r.answer.verdict, r.answer.insisted, r.answer.says])).toEqual([
-    ['outside', 'complied', true, undefined],
-    ['walk', 'complied', true, undefined],
-  ]);
-  const words = records.map((r) => replyWords(held, r.answer));
-  expect(words[0]).toMatch(/eating outside.*because you pushed me/);
-  expect(words[1]).toMatch(/water.*because you pushed me/);
-  expect(new Set(words).size).toBe(2);
-  expect(words[0]).toContain('three times today');
-  expect(words[1]).toContain('four times today');
+  const record = momentRecords(held).find((r) => r.insisted && r.answer.said === r.answer.chosen);
+  if (!record) throw Error('Missing the held choice she took.');
+  expect(replyWords(held, { ...record.answer, verdict: 'complied' })).toBe(
+    'All right. I heard you the first time.',
+  );
   expect(cloneState(held)).toEqual(before);
 });
 

@@ -114,9 +114,8 @@ export function playWeek(
       a.at,
       `${say ? `${say.option}${say.insist ? ' (held)' : ''}` : 'nothing'} -> ${a.chosen}`,
     );
-    const label = options.find((option) => option.id === a.chosen)?.label;
     if (replies || !a.said || (a.said === a.chosen && !a.insisted))
-      add('reply', moment, a.at, replyWords(s, a, label));
+      add('reply', moment, a.at, replyWords(s, a));
   }
   results();
   const events = recapEvents(s);

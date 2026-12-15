@@ -1,14 +1,5 @@
 import { canonicalPersona } from '@adam0white/lab-client';
-import { assertCastMetadata } from '../sim/cast-authority.ts';
-import {
-  hasWillingness,
-  isHf4Edition,
-  isOutcomesEdition,
-  requireCurrentEdition,
-  requireCurrentNativePackage,
-  START_FRESH,
-  trustBand,
-} from '../sim/edition.ts';
+import { isOutcomesEdition, requireCurrentEdition, START_FRESH, trustBand } from '../sim/edition.ts';
 /**
  * The Two Voices UI: plain DOM over the pure sim. The UI reads state and queues inputs; it never changes the sim
  * directly. Real time drives sim minutes, continuously: fast between cards (dead time skipped quickly), strongly
@@ -32,21 +23,18 @@ import {
   GAME_VERSION,
   insistCarries,
   isEdition,
-  LEGACY_VERSION,
   NEXT_VERSION,
   newGame,
   nextCardAt,
   OUTCOMES_VERSION,
   queueInput,
   replay,
-  restoreState,
   runToCard,
   step,
   trustOf,
   weekdayOf,
   weekOf,
 } from '../sim/game.ts';
-import { departureReleaseDescription } from '../sim/one-cast.ts';
 import { weekStanding } from '../sim/standing.ts';
 import type {
   Answer,
@@ -58,7 +46,7 @@ import type {
   NewInput,
   Page,
 } from '../sim/types.ts';
-import { freshCanonicalWeek, rebuildSnapshot } from './cast-chapter.ts';
+import { freshCanonicalWeek } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
@@ -67,15 +55,9 @@ import { openHalil } from './halil.ts';
 import { HALIL_ANNOUNCED } from './halil-announced.ts';
 import { doneLine, journalLines, journalMinute, liveRecords, type MomentRecord } from './journal.ts';
 import { lab } from './lab.ts';
-import { assertNotebookState, compactNotebook, expandNotebook, savedLocation } from './notebook.ts';
-import {
-  checkpoint,
-  continuityMessage,
-  initOneCast,
-  recordingState,
-  releaseAndCheckpoint,
-  validateRun,
-} from './one-cast.ts';
+import { labRun } from './lab-run.ts';
+import { expandNotebook, savedLocation } from './notebook.ts';
+import { checkpoint, initOneCast, recordingState, validateRun } from './one-cast.ts';
 import {
   answerThoughts,
   answerVoice,
@@ -106,12 +88,22 @@ import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
 import { bindPeople, PREMISE, peopleHtml, titleScene } from './title.ts';
+import {
+  keepOnlyCopy,
+  OLD_WEEK_KEY,
+  openWeek,
+  packWeek,
+  readLog,
+  storeCopy,
+  WEEK_KEY,
+  weekLog,
+} from './week-save.ts';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
 
 let diagnosticError = '';
 
-const SAVE = 'murmur-save-v1';
+const SAVE = WEEK_KEY;
 /** Real seconds an open card lasts (its whole window). */
 const CARD_SECONDS = 64;
 /** Real seconds after an answer when the clock runs slowly, so her words can be read. */
@@ -124,16 +116,6 @@ const STEADY_MINUTES_PER_SECOND = 50;
 const TURN_MS = 3000;
 const HOLD_MS = 600;
 const CHOICE_GUARD_MS = 350;
-
-interface Save {
-  format?: 'murmur-save/2';
-  version?: string;
-  seed: number;
-  inputs: Input[];
-  state?: GameStateSnapshot;
-  /** Fraction of the next simulation minute already shown; never changes HF state. */
-  clockFraction?: number;
-}
 
 const notice = telemetryNotice();
 // Use the game's palette and text sizing for the shared notice.
@@ -251,67 +233,16 @@ let wake: { release(): Promise<void> } | null = null;
 lab.setPersonaRecording('initializing-history');
 installContinuity(
   () => recordingState(s),
-  () => checkpoint(s, writeSave),
+  () => checkpoint(s, saveWithCopy),
 );
 
 // ---------- save ----------
 
-async function readSave(raw: string | null): Promise<Save | null> {
-  try {
-    const parsed = raw === null ? null : JSON.parse(raw);
-    if (parsed?.host?.version) requireCurrentEdition(parsed.host.version);
-    if (parsed?.version) requireCurrentEdition(parsed.version);
-    let sv: Save | null = parsed;
-    if (parsed?.format === 'murmur-notebook/1') sv = (await expandNotebook(parsed)) as unknown as Save;
-    if (parsed?.format === 'murmur-replay-save/1') {
-      requireCurrentNativePackage({ engine: parsed.hfEngine });
-      const host = parsed.host as Omit<GameStateSnapshot, 'hf'>;
-      assertCastMetadata(host);
-      const state = rebuildSnapshot(host),
-        { hf, ...rebuiltHost } = state;
-      if (canonicalPersona(hf.run.engine) !== canonicalPersona(parsed.hfEngine)) throw Error(START_FRESH);
-      if (hf.run.hashes.full !== parsed.hfHash || canonicalPersona(rebuiltHost) !== canonicalPersona(host))
-        throw new Error('The saved input checkpoint does not reconstruct exactly.');
-      sv = {
-        format: 'murmur-save/2',
-        version: host.version,
-        seed: host.seed,
-        inputs: host.inputs,
-        state,
-        clockFraction: parsed.clockFraction,
-      };
-    }
-    if (sv && 'format' in sv && sv.format !== 'murmur-save/2') throw Error('Unsupported save format.');
-    if (
-      sv?.format &&
-      (!sv.state ||
-        sv.version !== sv.state.version ||
-        sv.seed !== sv.state.seed ||
-        JSON.stringify(sv.inputs) !== JSON.stringify(sv.state.inputs))
-    )
-      throw Error('Malformed saved notebook.');
-    if (!sv) return null;
-    if (
-      sv.clockFraction !== undefined &&
-      (!Number.isFinite(sv.clockFraction) || sv.clockFraction < 0 || sv.clockFraction >= 1)
-    )
-      throw Error('Malformed saved clock boundary.');
-    if (sv.state) assertNotebookState(sv.state);
-    if (!Number.isSafeInteger(sv.seed) || !Array.isArray(sv.inputs) || (sv.version && !isEdition(sv.version)))
-      throw Error('Unknown or malformed saved edition.');
-    return sv;
-  } catch (error) {
-    toast =
-      error instanceof Error && error.message === START_FRESH
-        ? START_FRESH
-        : 'This saved notebook could not be read. It remains in this browser.';
-    return null;
-  }
-}
-let saveGeneration = 0;
-let latestSave: Promise<void> = Promise.resolve();
+/** The week being played, by the name its log and its copy share. */
+let weekId = '';
+let latestSave: Promise<void> | null = null;
+let copyWanted = false;
 let saveAuthority: string | null = null;
-let compactedFrom: string | null = null;
 let saveWarning = '';
 
 function drawSaveWarning() {
@@ -330,73 +261,58 @@ function drawSaveWarning() {
   page.prepend(alert);
 }
 
-/** Replace only the checkpoint this tab loaded, saved, or was given permission to replace. */
-function storeSave(value: unknown) {
-  if (localStorage.getItem(SAVE) !== saveAuthority)
-    throw new Error('The saved notebook changed in another tab.');
-  const raw = JSON.stringify(value);
+/** Write only over the week this tab loaded, saved, or was given permission to replace. */
+function writeLog(current: GameState) {
+  if (readPref(SAVE) !== saveAuthority) throw new Error('The saved week changed in another tab.');
+  const log = weekLog(current, weekId, current.phase === 'day' ? carry % 1 : 0);
+  const raw = JSON.stringify(log);
   localStorage.setItem(SAVE, raw);
   saveAuthority = raw;
-  compactedFrom = null;
+  lab.captureSave(labRun(current));
 }
 
-function adoptSaveAuthority(raw: string | null) {
-  // This tab can finish packing the same checkpoint while the title or confirmation is open.
-  if (raw !== null && raw === compactedFrom) return;
-  saveAuthority = raw;
-  compactedFrom = null;
+async function copyWeek(current: GameState) {
+  const id = weekId;
+  const packed = await packWeek(current);
+  if (id === weekId) await storeCopy(id, packed);
 }
 
-function writeSave() {
+function refuseSave(error: unknown) {
+  diagnosticError = `Could not save this input: ${String(error)}`;
+  saveWarning = 'This choice could not be saved. Download this run before closing the page.';
+  drawSaveWarning();
+}
+
+/**
+ * The log holds every choice at once. The copy is larger and takes a noticeable part of a second to make late in the
+ * story, so it follows at the end of a day and when the page is left. One copy is made at a time.
+ */
+function writeSave(copy = s?.phase !== 'day') {
   if (!s || failedAdmissions.has(s)) return;
-  const generation = ++saveGeneration;
   try {
-    assertCastMetadata(s);
-    const state = cloneState(s);
-    const clockFraction = s.phase === 'day' ? carry % 1 : 0;
-    const payload = {
-      format: 'murmur-save/2',
-      version: s.version,
-      seed: s.seed,
-      inputs: state.inputs,
-      state,
-      clockFraction,
-    };
-    if ('hf' in state) {
-      // This explicit intermediate format reconstructs every HF value, including the archive hash.
-      // It is written synchronously so a reload during compression cannot lose the last input.
-      const { hf, ...host } = state;
-      storeSave({
-        format: 'murmur-replay-save/1',
-        hfEngine: hf.run.engine,
-        host,
-        hfHash: hf.run.hashes.full,
-        clockFraction,
-      });
-      latestSave = compactNotebook(payload)
-        .then((compact) => {
-          if (generation === saveGeneration) {
-            const intermediate = saveAuthority;
-            storeSave(compact);
-            compactedFrom = intermediate;
-            lab.captureSave(compact);
-          }
-        })
-        .catch((error) => {
-          if (generation === saveGeneration)
-            diagnosticError = `Full archive compression: ${String(error)}. The exact input checkpoint remains saved.`;
-        });
-    } else {
-      storeSave(payload);
-      lab.captureSave(payload);
-    }
+    writeLog(s);
     saveWarning = '';
+    if (copy) {
+      copyWanted = true;
+      latestSave ??= (async () => {
+        while (copyWanted) {
+          // Let the page show itself first.
+          await new Promise((done) => setTimeout(done, 0));
+          copyWanted = false;
+          if (s) await copyWeek(s);
+        }
+      })()
+        .catch(refuseSave)
+        .finally(() => {
+          latestSave = null;
+        });
+    }
   } catch (error) {
-    diagnosticError = `Could not save this input: ${String(error)}`;
-    saveWarning = 'This choice could not be saved. Download this run before closing the page.';
+    refuseSave(error);
   }
   drawSaveWarning();
 }
+const saveWithCopy = () => writeSave(true);
 
 // ---------- helpers ----------
 
@@ -566,12 +482,8 @@ function infoPage() {
         ? [
             '<h2>The two voices</h2>',
             '<p>Tap a choice to suggest it. Press and hold a choice to insist. Insisting can cost her trust, and she can still say no.</p>',
-            hasWillingness(s?.version)
-              ? '<p>You can insist twice a day. After that, holding counts as a tap.</p>'
-              : '<p>When her trust is low, she hears a hold as a weaker suggestion.</p>',
-            hasWillingness(s?.version)
-              ? '<p>When she has learned some of your words, you can whisper them on a choice they fit. A whisper is a little stronger than a tap. Each one works once a day.</p>'
-              : '',
+            '<p>You can insist twice a day. After that, holding counts as a tap.</p>',
+            '<p>When she has learned some of your words, you can whisper them on a choice they fit. A whisper is a little stronger than a tap. Each one works once a day.</p>',
             '<p>Choose “Say nothing” to let her decide without your advice. The pencil handwriting shows the other voice.</p>',
             '<p>Under “Your voice”, the first line shows how much she trusts you. The words below each choice show how she feels about it.</p>',
             '<p>“She is willing.” A tap should be enough.</p>',
@@ -601,7 +513,7 @@ function feedback(returnToMenu = false) {
   showFeedback({
     app,
     lab,
-    getRun: compactRun,
+    getRun: () => s && labRun(s),
     feedbackChoices: true,
     close: () => {
       feedbackOpen = false;
@@ -627,12 +539,12 @@ export async function start() {
   await initOneCast();
   // Do not allow the title's autosend hook to capture a cached continuing run.
   await gateContinuity(recordingState(s));
-  lab.trackRun(() => compactRun(), {
+  lab.trackRun(() => s && labRun(s), {
     runKey: () => s?.seed ?? 'title',
     getLogs: () => s?.log.slice(-40).map((line) => line.text) ?? [],
   });
   if (new URLSearchParams(location.search).get('with') === 'halil') playHalil();
-  else if (!s) await title();
+  else if (!s) title();
   finishStartup();
 }
 
@@ -662,11 +574,14 @@ function playHalil() {
   destroyScene();
   cancelAnimationFrame(raf);
   s = null;
-  openHalil(app, { leave: () => void title(), screen: (name) => lab.screen(name) });
+  openHalil(app, { leave: title, screen: (name) => lab.screen(name) });
 }
 
-async function title() {
-  const titleGeneration = ++loadGeneration;
+/** A week whose copy this version refused to open. */
+let refusedWeek = '';
+
+function title() {
+  ++loadGeneration;
   destroyScene();
   feedbackOpen = false;
   clockHolds = 0;
@@ -678,30 +593,21 @@ async function title() {
   screen = 'title';
   lab.screen('title');
   const savedRaw = readPref(SAVE);
-  const save = await readSave(savedRaw);
-  if (titleGeneration !== loadGeneration) return;
-  let saved: GameState | GameStateSnapshot | null = null;
-  try {
-    saved =
-      save?.state ??
-      (save
-        ? replay(save.seed, save.inputs, undefined, save.version ?? LEGACY_VERSION, undefined, false)
-        : null);
-  } catch (error) {
-    recordFailure(error, 'We could not open your saved week. Your saved week is still here.', title);
-  }
+  const saved = readLog(savedRaw);
+  const old = savedRaw !== null ? !saved || saved.id === refusedWeek : readPref(OLD_WEEK_KEY) !== null;
   const showNotice = notice && (!notice.dataset.shown || notice.isConnected);
   app.innerHTML = `${header()}<div class="page title"><div class="page-body">
     <h1>Two Voices</h1>
-    <p>${PREMISE}</p>
+    ${old ? '' : `<p>${PREMISE}</p>`}
     ${toast ? `<div class="${failureRetry ? 'start-error' : 'toast'}" role="alert"><p>${esc(toast)}</p>${failureRetry ? '<div class="failure-actions"><button id="start-retry">Try again</button><button id="start-feedback">Feedback</button></div>' : ''}</div>` : ''}
-    </div>${HALIL_ANNOUNCED ? '' : '<div class="title-scene" id="title-scene"></div>'}
+    </div>${HALIL_ANNOUNCED || old ? '' : '<div class="title-scene" id="title-scene"></div>'}
     <div class="title-spacer" id="title-spacer"></div>
     ${peopleHtml(
-      `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
+      old
+        ? `<p id="old-week">${saved ? 'This saved week can’t be opened any more.' : START_FRESH}</p><button class="primary" id="confirm-new">Start a new week</button>`
+        : `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
       <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
       <div id="new-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>
-      ${savedRaw !== null && !saved ? '<button class="row" id="download-old">Download saved notebook</button>' : ''}
       <button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>`,
       sceneLook(),
       siteStorage(),
@@ -735,25 +641,28 @@ async function title() {
   document.getElementById('cont')?.addEventListener('click', async () => {
     if (!saved) return;
     const attempt = ++loadGeneration;
-    // After Monday, checking the save replays enough of the week to stop the page for seconds. Say so first.
-    if (saved.day > 1) {
-      const resume = document.getElementById('cont') as HTMLButtonElement;
-      resume.disabled = true;
-      resume.textContent = 'Opening your week…';
-      await new Promise((done) => setTimeout(done, 50));
-      if (attempt !== loadGeneration) return;
-    }
+    const resume = document.getElementById('cont') as HTMLButtonElement;
+    resume.disabled = true;
+    resume.textContent = 'Opening your week…';
     try {
-      const loaded = await validateRun(save?.state ?? cloneState(saved as GameState));
+      const loaded = await openWeek(saved, (day) => {
+        resume.textContent = `Opening your week: ${DAY_NAMES[day] ?? ''}…`;
+      });
       if (attempt !== loadGeneration) return;
+      if (!loaded) {
+        refusedWeek = saved.id;
+        title();
+        return;
+      }
       invalidateContinuity();
       await gateContinuity(recordingState(loaded));
       if (attempt !== loadGeneration) return;
       s = loaded;
-      adoptSaveAuthority(savedRaw);
+      weekId = saved.id;
+      saveAuthority = savedRaw;
       saveWarning = '';
       enter();
-      carry = save?.clockFraction ?? 0;
+      carry = saved.clockFraction;
       drawStatus();
     } catch (error) {
       if (attempt !== loadGeneration) return;
@@ -774,13 +683,10 @@ async function title() {
   });
   document
     .getElementById('confirm-new')
-    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed(), approvedSave));
+    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed(), old ? savedRaw : approvedSave));
   document.getElementById('cancel-new')?.addEventListener('click', () => {
     required(document.getElementById('new-confirm')).hidden = true;
     required(document.getElementById('new')).hidden = false;
-  });
-  document.getElementById('download-old')?.addEventListener('click', () => {
-    if (savedRaw !== null) downloadNotebook(savedRaw, 'two-voices-old-notebook.json');
   });
   document.getElementById('other-ways')?.addEventListener('click', () => {
     const { el, close } = overlay(
@@ -792,7 +698,7 @@ async function title() {
         <button id="next-edition">Start the three-week story</button>
         <button id="outcomes-edition">Start the story with the outcomes week</button>
         <div id="second-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><button id="second-confirm-new">Start new game</button><button id="second-cancel">Cancel</button></div>
-        ${saved ? `<p>${esc(save?.state ? savedLocation(saved) : 'This older save keeps your answers but gives no exact saved minute. Resume opens its next choice.')}</p>` : ''}
+        ${saved ? `<p>${esc(savedLocation(saved))}</p>` : ''}
         <p>${esc(castIntroduction())}</p>
         <p>People from other games can bring their earlier choices here if they’re free to join.</p>
         ${credit()}
@@ -810,10 +716,7 @@ async function title() {
       await gateContinuity(recordingState(next));
       if (attempt !== loadGeneration) return;
       s = next;
-      adoptSaveAuthority(approved);
-      carry = 0;
-      writeSave();
-      enter();
+      await beginWeek(approved);
     };
     let begin: (value: string | null) => void = beginSecondWeek;
     let approved: string | null = null;
@@ -873,11 +776,37 @@ async function newWeek(seed: number, approved: string | null, version = GAME_VER
   await gateContinuity(recordingState(next));
   if (attempt !== loadGeneration) return;
   s = next;
-  adoptSaveAuthority(approved);
   warnedCard = '';
+  await beginWeek(approved);
+}
+
+/** The copy comes first, so there is never a log without one. The week being replaced keeps its own until then. */
+async function beginWeek(approved: string | null) {
+  const attempt = loadGeneration;
+  const next = s;
+  if (!next) return;
+  weekId = crypto.randomUUID();
+  saveAuthority = approved;
   carry = 0;
-  writeSave();
+  saveWarning = '';
+  let refused: unknown;
+  try {
+    await copyWeek(next);
+  } catch (error) {
+    refused = error;
+  }
+  if (attempt !== loadGeneration) return;
+  writeSave(false);
+  if (refused) refuseSave(refused);
+  else if (!saveWarning) forgetOldWeeks();
   enter();
+}
+
+/** The week just saved has replaced every earlier one on this device. */
+function forgetOldWeeks() {
+  void keepOnlyCopy(weekId).catch(() => {});
+  for (const key of Object.keys(localStorage))
+    if (key === OLD_WEEK_KEY || key.startsWith('murmur-held-cast')) localStorage.removeItem(key);
 }
 
 function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
@@ -899,7 +828,7 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
         state?: GameStateSnapshot;
       };
       if (typeof ex.seed !== 'number' || !Array.isArray(ex.inputs)) throw new Error('not a run');
-      const version = ex.version ?? ex.state?.version ?? LEGACY_VERSION;
+      const version = ex.version ?? ex.state?.version ?? '';
       requireCurrentEdition(version);
       if (!isEdition(version) || (ex.version && ex.state?.version && ex.version !== ex.state.version))
         throw new Error('unknown or conflicting edition');
@@ -918,7 +847,7 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
       if (ex.state) {
         // validateRun already replays and compares the complete current snapshot.
         // Compare its full JSON here without creating another HF run for a status line.
-        const want = isHf4Edition(version) ? canonicalPersona(ex.state) : fingerprint(restoreState(ex.state));
+        const want = canonicalPersona(ex.state);
         note =
           fingerprint(r) === want
             ? 'The saved run was replayed. It matches the file.'
@@ -933,14 +862,11 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
           r.castScope = 'file';
           r.castHeadScopes = {};
         }
-        await gateContinuity(recordingState(r), Boolean(r.personaHead));
+        await gateContinuity(recordingState(r), false);
         if (attempt !== loadGeneration) return;
         s = r;
-        adoptSaveAuthority(approved);
-        carry = 0;
-        writeSave();
         toast = note;
-        enter();
+        await beginWeek(approved);
       };
       if (approved !== null || s) {
         const { el, close } = overlay(
@@ -1182,7 +1108,7 @@ function recordHtml(record: MomentRecord): string {
     ? `You ${record.insisted ? 'insisted on' : record.answer.whispered ? 'whispered' : 'suggested'} ${esc(quotedWords(record.answer.whispered ? sentenceWords(record.answer.whispered) : record.said.ink))}${record.said.id === record.chosen.id ? ' ✓' : esc(otherChoiceWords(record))}`
     : `You said nothing${record.quiet === 'timeout' ? ' because time ran out' : ''}. She chose ${esc(quotedWords(record.chosen.ink))}`;
   const a = record.answer;
-  const reply = s ? replyWords(s, a, record.chosenLabel) : undefined;
+  const reply = s ? replyWords(s, a) : undefined;
   const shift =
     record.trustBefore === undefined || record.trustAfter === undefined
       ? undefined
@@ -1698,17 +1624,7 @@ function ending() {
     records(),
     !HALIL_ANNOUNCED || readPref('murmur-halil-v1') !== null,
   );
-  const standing = weekStanding(
-    s.facts
-      ? s
-      : {
-          ...s,
-          pages: s.pages.map((page) => ({
-            ...page,
-            kept: dayRecap(page.day, events, page).checks.map((check) => check.label),
-          })),
-        },
-  );
+  const standing = weekStanding(s);
   screen = 'end';
   lab.screen('ending');
   lab.milestone('ending reached');
@@ -1716,16 +1632,7 @@ function ending() {
   app.innerHTML = `${header()}<div class="page notebook">
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}
     <div class="page-body">${finalHtml(f, events, standing)}
-    ${
-      s.returnChapter
-        ? `<section><h2 class="notebook-text">Back from the garden</h2><p>${esc(s.log.findLast((line) => line.text.startsWith('I am back from the garden.'))?.text ?? '')}</p><p>The previous week stays in this notebook. Another week continues from her visit.</p></section>`
-        : s.version === '0.5.0'
-          ? `<section><h2 class="notebook-text">A short visit</h2><p>Her week of deliveries is over. Dilan can visit Hatice’s tea garden in Istanbul. The people there are separate from the people in this story, even when they share a name. Aylin is still her sister. Mum, Ece and Murat from the depot remain part of her life.</p><p>She will pause these unfinished plans for the visit: ${esc(
-              departureReleaseDescription(s).join(', ') || 'none',
-            )}. The unfinished shelf stays at home for this visit. When she returns, she will start these plans again. This week’s record keeps her earlier progress and any promises tied to a date. She cannot leave while an alarm, dinner or call promise remains unresolved. Paused work does not count as finished.</p><button id="depart">Pause unfinished plans and visit</button><p id="departure-status" role="status">${esc(continuityMessage())}</p><a data-leave target="_blank" rel="noopener noreferrer" href="https://hearsay.adamwhite.work/">Visit Hearsay</a></section>`
-          : ''
-    }
-    <details class="final-tally"><summary>Your recorded choices</summary><div id="notebook-tally">${notebookTally(s, true)}</div></details>
+    <details class="final-tally"><summary>Your recorded choices</summary><div id="notebook-tally">${notebookTally(s)}</div></details>
     <section class="another-week">
     <h2 class="notebook-text">Another week</h2>
     ${suggestions.map((line) => `<p>${esc(line)}</p>`).join('')}
@@ -1737,17 +1644,7 @@ function ending() {
   bindHeader();
   expireToast();
   toast = '';
-  document.getElementById('depart')?.addEventListener('click', async () => {
-    try {
-      if (!s) return;
-      await releaseAndCheckpoint(s, writeSave);
-      required(document.getElementById('departure-status')).textContent =
-        continuityMessage() || 'Her visit is saved. Continue to the tea garden to meet her there.';
-    } catch (error) {
-      required(document.getElementById('departure-status')).textContent = String(error);
-    }
-  });
-  void checkpoint(s, writeSave).catch((error) => {
+  void checkpoint(s, saveWithCopy).catch((error) => {
     diagnosticError = error instanceof Error ? error.message : String(error);
   });
   document.getElementById('another')?.addEventListener('click', () => {
@@ -1758,7 +1655,7 @@ function ending() {
     if (!advanced) return;
     carry = 0;
     void gateContinuity(recordingState(s));
-    writeSave();
+    writeSave(true);
     enter();
   });
   let approvedSave: string | null = null;
@@ -1852,7 +1749,7 @@ function handsHtml(f: Final): string {
           : `she${still} trusted ${pencil} and ${you} about the same`;
     return `<p class="handline">${when}, ${rel}.</p>`;
   };
-  const change = s ? trustChangeWords(s.version, f.hands) : undefined;
+  const change = s ? trustChangeWords(f.hands) : undefined;
   return (
     line('On Monday evening', f.hands.start) +
     line('By Saturday', f.hands.end, f.hands.start) +
@@ -1912,8 +1809,7 @@ function backPage() {
       const pinned = cloneState(s);
       const rebuilt = await validateRun(pinned);
       required(el.querySelector('#debug-status')).textContent =
-        fingerprint(rebuilt) ===
-        (isHf4Edition(pinned.version) ? canonicalPersona(pinned) : fingerprint(restoreState(pinned)))
+        fingerprint(rebuilt) === canonicalPersona(pinned)
           ? 'Replay matches this run.'
           : 'Replay differs from this run.';
     } catch (error) {
@@ -1959,7 +1855,7 @@ function backPage() {
   });
   el.querySelector('#bp-title')?.addEventListener('click', () => {
     close();
-    writeSave();
+    writeSave(true);
     title();
   });
   el.querySelector('#bp-fullscreen')?.addEventListener('click', () => {
@@ -1982,10 +1878,6 @@ function backPage() {
     });
 }
 
-async function compactRun() {
-  const run = exportRun();
-  return run ? compactNotebook(run) : null;
-}
 function exportRun() {
   if (!s) return null;
   return {
@@ -1994,7 +1886,6 @@ function exportRun() {
     seed: s.seed,
     inputs: s.inputs,
     state: cloneState(s),
-    oneCast: s.oneCast ?? [],
   };
 }
 
@@ -2039,12 +1930,12 @@ function pauseDay() {
 window.addEventListener('blur', pauseDay);
 window.addEventListener('pagehide', () => {
   pauseDay();
-  writeSave();
+  writeSave(true);
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pauseDay();
-    writeSave();
+    writeSave(true);
     cancelAnimationFrame(raf);
     return;
   }
@@ -2084,11 +1975,12 @@ export const tester = {
     ++loadGeneration;
     // The documented tester start is an explicit fresh authored run, never an automatic arrival.
     invalidateContinuity();
-    adoptSaveAuthority(readPref(SAVE));
+    saveAuthority = readPref(SAVE);
+    weekId = crypto.randomUUID();
     s = newGame(seed ?? selectedSeed() ?? randomSeed(), version);
     carry = 0;
     void gateContinuity(recordingState(s));
-    writeSave();
+    writeSave(true);
     enter();
     return s;
   },

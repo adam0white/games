@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { LABEL } from '../src/sim/dilan-content.ts';
-import { WILLINGNESS_EDITION } from '../src/sim/edition.ts';
+import { GAME_VERSION } from '../src/sim/edition.ts';
 import { newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import {
   answerVoice,
@@ -63,7 +63,7 @@ it('shows up to 220 scene characters first and retains the rest', () => {
 });
 
 it('uses the Wednesday kitchen call in the evening and Saturday recap projections', () => {
-  const s = newGame(17, WILLINGNESS_EDITION);
+  const s = newGame(17, GAME_VERSION);
   for (let turns = 0; turns < 50; turns++) {
     if (s.phase === 'evening') {
       if (s.day === 3) break;

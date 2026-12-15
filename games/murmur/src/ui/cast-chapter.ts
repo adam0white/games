@@ -1,5 +1,5 @@
 import { assertCastMetadata, requireCastPerson, requireCastPublication } from '../sim/cast-authority.ts';
-import { isHf4Edition, sourceRules } from '../sim/edition.ts';
+import { CAST_RULES } from '../sim/edition.ts';
 import { assertNotebookState, compactNotebook } from './notebook.ts';
 import { storeSourceArchive } from './source-archive.ts';
 
@@ -36,13 +36,12 @@ import {
 import { journalWatch } from './journal.ts';
 
 declare const __MURMUR_BUILD__: string;
-const sourceFor = (version: string) => ({
+const source = {
   game: 'murmur',
   build: __MURMUR_BUILD__,
   engine: ENGINE_VERSION,
-  rules: sourceRules(version),
-});
-const source = sourceFor(GAME_VERSION);
+  rules: CAST_RULES,
+};
 export interface CastSourceRecord {
   head: PersonaEnvelope;
   inputCount: number;
@@ -86,16 +85,7 @@ export async function freshCanonicalWeek(
       run.castScope = 'shared';
       run.castAdmission = { kind: 'shared', expectedHeads };
       assertCastMetadata(run);
-      const key = `murmur-held-cast:${crypto.randomUUID()}`;
-      const entry = { accepted: false, state: cloneState(run) };
-      localStorage.setItem(key, JSON.stringify(entry));
-      const keys = JSON.parse(localStorage.getItem('murmur-held-cast-index') ?? '[]') as string[];
-      keys.unshift(key);
-      localStorage.setItem('murmur-held-cast-index', JSON.stringify(keys));
-      const result = await shelf.request<T>(request);
-      entry.accepted = true;
-      localStorage.setItem(key, JSON.stringify(entry));
-      return result;
+      return shelf.request<T>(request);
     },
   };
   const result = await claimCastChapterBatch(
@@ -103,7 +93,7 @@ export async function freshCanonicalWeek(
     CAST.map((c) => c.castId),
     source,
     async (inputs) => {
-      prepared = await prepareCastChapter(inputs, seed, {}, version);
+      prepared = await prepareCastChapter(inputs, seed);
       prepared.blocked = [
         ...new Set(candidateIds.filter((id) => !inputs.some((i) => i.parent.castId === id))),
       ];
@@ -113,7 +103,7 @@ export async function freshCanonicalWeek(
       isCurrent,
       admitPerson: async (input) => {
         requireSharedWrite(input.parent.castId);
-        await prepareCastChapter([input], seed, {}, version);
+        await prepareCastChapter([input], seed);
       },
     },
   );
@@ -127,7 +117,7 @@ export async function freshCanonicalWeek(
     assertCastMetadata(s);
     return s;
   }
-  const empty = await prepareCastChapter([], seed, {}, version);
+  const empty = await prepareCastChapter([], seed);
   const s = newGame(seed, version, empty);
   s.castAdmission = { kind: 'shared', expectedHeads };
   assertCastMetadata(s);
@@ -203,10 +193,9 @@ export async function validateCanonicalRun(json: GameStateSnapshot): Promise<Gam
   }
 }
 async function validateByReplay(json: GameStateSnapshot): Promise<GameState> {
-  if (!isHf4Edition(json.version) || !json.cast)
-    throw Error('This notebook uses an older cast edition. Start fresh.');
+  if (!json.cast) throw Error('This notebook uses an older cast edition. Start fresh.');
   if (json.castChapter) {
-    if (json.castChapter.edition !== sourceRules(json.version))
+    if (json.castChapter.edition !== CAST_RULES)
       throw Error('Cast chapter rules conflict with the notebook edition.');
     await validateCastChapter(json.castChapter, json.seed);
   }
@@ -228,7 +217,7 @@ async function validateByReplay(json: GameStateSnapshot): Promise<GameState> {
       !Number.isFinite(record.minute) ||
       !Number.isSafeInteger(record.clockMs) ||
       head.source.game !== 'murmur' ||
-      head.source.rules !== sourceRules(json.version) ||
+      head.source.rules !== CAST_RULES ||
       head.source.engine !== ENGINE_VERSION ||
       head.castRevision !== canonicalCast(id).revision
     )
@@ -325,7 +314,7 @@ async function saveCastPersonNow(
     castRevision: cast.revision,
     branchId,
     parentRevision: options.fork ? null : (parent?.revision ?? null),
-    source: sourceFor(s.version),
+    source,
     transfer: {
       ...native.transfer,
       life:
@@ -444,7 +433,7 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
         castRevision: cast.revision,
         branchId,
         parentRevision: parent?.revision ?? null,
-        source: sourceFor(notebook.version),
+        source,
         transfer: {
           ...native.transfer,
           life: parent?.transfer.life ?? initialPersonaLife(cast.castId, branchId, Date.now()),
@@ -459,7 +448,7 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
         sourceBuildBasis: notebook.fileHistory
           ? 'Imported notebook; original build is not recorded here.'
           : source.build,
-        producer: sourceFor(notebook.version),
+        producer: source,
         ownership: 'file export; no shelf claim or upload',
       };
       const a = document.createElement('a');
@@ -483,17 +472,4 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
   return el;
-}
-
-/** Accepted CAS receipts survive a late selection change. Reading a held local chapter never claims latest heads. */
-export async function heldCanonicalWeek(): Promise<GameState | null> {
-  const keys = JSON.parse(localStorage.getItem('murmur-held-cast-index') ?? '[]') as string[];
-  for (const key of keys) {
-    const entry = JSON.parse(localStorage.getItem(key) ?? 'null') as {
-      accepted: boolean;
-      state: GameStateSnapshot;
-    } | null;
-    if (entry?.accepted) return validateCanonicalRun(entry.state);
-  }
-  return null;
 }

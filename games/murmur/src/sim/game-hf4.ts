@@ -23,19 +23,13 @@ import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
 import {
-  hasStoryCorrections,
-  hasWillingness,
-  isCanonicalEdition,
-  isHf4Edition,
+  CAST_RULES,
+  GAME_VERSION,
+  hasThirdWeek,
   isOutcomesEdition,
-  isThreeWeekEdition,
   requireCurrentEdition,
-  rulesFor,
+  STRENGTHS,
   tapStrength,
-  usesWeekTwoPromises,
-  WILLINGNESS_EDITION,
-  WILLINGNESS_OUTCOMES_EDITION,
-  WILLINGNESS_THREE_WEEK_EDITION,
 } from './edition.ts';
 import {
   callFacts,
@@ -55,14 +49,12 @@ import { previewChoice } from './hf4-preview.ts';
 import { readDilan, readDilanEvents } from './hf4-read.ts';
 import { checkpointMurmur, restoreMurmur } from './hf4-session.ts';
 import { settleMurmur } from './hf4-world.ts';
-import { listens } from './listening-editions.ts';
 import { LAST_DAY, momentById, momentsOf, WEEK_TWO_LAST_DAY } from './moments.ts';
-import { releaseOneCastDeparture } from './one-cast.ts';
 import { finishOutcome, outcomeThreads } from './outcomes.ts';
 import * as weekTwo from './week2.ts';
-import { thirdWeekHerLine, thirdWeekNote, thirdWeekThreads } from './week3.ts';
+import { thirdWeekNote, thirdWeekThreads } from './week3.ts';
 
-export { listens } from './listening-editions.ts';
+export { GAME_VERSION, isEdition, NEXT_VERSION, OUTCOMES_VERSION } from './edition.ts';
 
 import { freshResult } from './result-lines.ts';
 import type {
@@ -80,13 +72,8 @@ import type {
   Verdict,
 } from './types.ts';
 
-export const GAME_VERSION = WILLINGNESS_EDITION;
-export const NEXT_VERSION = WILLINGNESS_THREE_WEEK_EDITION;
-export const OUTCOMES_VERSION = WILLINGNESS_OUTCOMES_EDITION;
 /** Public current HF tuning: one day of disuse retains0.8, without host practice mutation. */
 export const PRACTICE_HALF_LIFE_DAYS = 3.1062837195053903;
-export const LEGACY_VERSION = '0.2.1';
-export const isEdition = isHf4Edition;
 export const DAY_NAMES = [
   '',
   'Monday',
@@ -110,9 +97,6 @@ export const DAY_NAMES = [
   'Friday',
   'Saturday',
 ];
-/** Edition 0.4.0 adds a second week after Saturday's last page. */
-export const WEEK_TWO_EDITION = '0.4.0';
-const hasWeekTwo = (_s: GameState) => true;
 export const weekOf = (day: number) => Math.floor((day - 1) / 7) + 1;
 export const weekdayOf = (day: number) => ((day - 1) % 7) + 1;
 const WINDOW = 5;
@@ -154,7 +138,7 @@ export function newGame(
   plainEnglish = true,
 ): GameState {
   requireCurrentEdition(version);
-  if (chapter) requireCurrentEdition(chapter.edition);
+  if (chapter && chapter.edition !== CAST_RULES) throw new Error('Invalid pinned cast chapter.');
   if (chapter && (chapter.seed !== seed || chapter.mapping !== 'murmur-portable/2'))
     throw new Error('Invalid pinned cast chapter.');
   assertCastMetadata({ castChapter: chapter });
@@ -176,7 +160,7 @@ export function newGame(
     card: null,
     answer: null,
     log: [],
-    ...(hasWillingness(version) ? { facts: [], usedLines: [] } : {}),
+    ...{ facts: [], usedLines: [] },
     flags: {},
     stats: blankStats(hf),
     pages: [],
@@ -192,20 +176,16 @@ export function newGame(
 
 export function ctxOf(s: GameState): Ctx {
   const person = readDilan(s.hf.run);
-  const rang = s.facts ? new Set(callFacts(s).map((fact) => fact.day)) : undefined;
+  const rang = callFacts(s).some((fact) => weekOf(fact.day) === weekOf(s.day));
   // Mum’s Wednesday voice note answers two evenings without a call. Any call this week answers the note.
-  const missedMum = rang
-    ? [...rang].some((day) => weekOf(day) === weekOf(s.day))
-      ? 0
-      : s.pages.filter((pg) => weekOf(pg.day) === weekOf(s.day)).length
-    : s.pages.filter((pg) => weekOf(pg.day) === weekOf(s.day) && pg.missed.includes(LABEL.mum)).length;
+  const missedMum = rang ? 0 : s.pages.filter((pg) => weekOf(pg.day) === weekOf(s.day)).length;
   const bedLate = s.flags.bedAt !== undefined && minuteOfDay(s.flags.bedAt) > 23 * 60 + 15;
   const bedSmall = s.flags.bedAt !== undefined && minuteOfDay(s.flags.bedAt) < 4 * 60;
   return {
     version: s.version,
     day: s.day,
     flags: s.flags,
-    ...(s.facts ? { facts: s.facts } : {}),
+    facts: s.facts,
     missedMum,
     handoverTogether: Boolean(
       s.cast?.encounters.some(
@@ -237,32 +217,26 @@ export function optionsOf(s: GameState, m: Moment): Opt[] {
   return castOptions(s, m, typeof m.options === 'function' ? m.options(c) : m.options);
 }
 
-/** Stored when a hold does not carry. Display code recognises it; it must not change, because exports hold it. */
-export const HOLD_NOT_CARRIED = 'You keep pushing me. I’m not listening to that today.';
-const holdsLeft = (s: GameState) => Math.max(0, rulesFor(s.version).holdsPerDay - s.stats.insisted);
-export const insistCarries = (s: GameState) =>
-  trustOf(s, YOU) >= rulesFor(s.version).holdBelow && holdsLeft(s) > 0;
+const holdsLeft = (s: GameState) => Math.max(0, STRENGTHS.holdsPerDay - s.stats.insisted);
+export const insistCarries = (s: GameState) => holdsLeft(s) > 0;
 
 type Suggestion = { option: string; insist: boolean; whisper?: boolean };
 
 /** Preview and submission use the same trust-dependent advice strength. */
 function suggestionFor(s: GameState, said: Suggestion) {
-  const rules = rulesFor(s.version);
-  const tap = tapStrength(s.version, weekOf(s.day), trustOf(s, YOU));
+  const tap = tapStrength(weekOf(s.day), trustOf(s, YOU));
   const insist = said.insist && insistCarries(s);
   return {
     option: said.option,
     insist,
     strength: insist
-      ? Math.max(rules.hold, tap)
-      : said.insist && !hasWillingness(s.version)
-        ? tap / 2
-        : Math.min(1, tap + (said.whisper ? rules.whisperBonus : 0)),
+      ? Math.max(STRENGTHS.hold, tap)
+      : Math.min(1, tap + (said.whisper ? STRENGTHS.whisperBonus : 0)),
   };
 }
 
 function pullFor(s: GameState, m: Moment, c: Ctx, card: NonNullable<GameState['card']>) {
-  const rules = rulesFor(s.version);
+  const rules = STRENGTHS;
   return {
     option: m.pull.to,
     strength:
@@ -460,15 +434,14 @@ export function cardView(s: GameState): CardView | null {
     place: m.place,
     // The late question is fixed when opened. Cold restore retains it; replay reconstructs its evidence.
     scene:
-      (m.id === 'late-2' || s.usedLines
-        ? s.log.find((line) => line.who === 'scene' && line.at === card.openedAt)?.text
-        : undefined) ?? castScene(s, m, text(m.scene, c)),
+      s.log.find((line) => line.who === 'scene' && line.at === card.openedAt)?.text ??
+      castScene(s, m, text(m.scene, c)),
     pullLine: pullLineOf(m, c, card),
     pullTo: m.pull.to,
     borrowed: card.borrowed,
     closesAt: card.closesAt,
     trustLine: trustWords(s, card.openedAt, reading),
-    ...(hasWillingness(s.version) ? { holdsLeft: holdsLeft(s) } : {}),
+    ...{ holdsLeft: holdsLeft(s) },
     options: opts.map((option) => {
       const tap = resultFor(option, false),
         held = resultFor(option, true);
@@ -511,11 +484,7 @@ function resolveLine(label: string): string {
 /** A phrase she has learned can be whispered once a day, on a card that offers its option. */
 function canWhisper(s: GameState, option: Opt): boolean {
   const id = option.phrase?.id;
-  return (
-    hasWillingness(s.version) &&
-    s.phrases.some((phrase) => phrase.id === id) &&
-    !s.stats.whispered?.includes(id ?? '')
-  );
+  return s.phrases.some((phrase) => phrase.id === id) && !s.stats.whispered?.includes(id ?? '');
 }
 
 // ---------- inputs ----------
@@ -554,10 +523,6 @@ function apply(s: GameState, inp: Input) {
   if (inp.kind === 'cast-pause') {
     releaseCastSource(s, inp.role);
   }
-  if (inp.kind === 'one-cast-release') {
-    s.oneCastDeparture = releaseOneCastDeparture(s);
-    return;
-  }
   if (inp.kind === 'say') {
     if (s.phase !== 'day' || !s.card) return;
     const m = castMoment(s, momentById(s.card.moment, s.version));
@@ -574,8 +539,7 @@ function apply(s: GameState, inp: Input) {
   if (inp.kind === 'next') {
     if (
       s.phase === 'end' &&
-      ((s.day === LAST_DAY && hasWeekTwo(s)) ||
-        (s.day === WEEK_TWO_LAST_DAY && (isThreeWeekEdition(s.version) || isOutcomesEdition(s.version))))
+      (s.day === LAST_DAY || (s.day === WEEK_TWO_LAST_DAY && hasThirdWeek(s.version)))
     ) {
       startWeekTwo(s);
       return;
@@ -634,23 +598,9 @@ function open(s: GameState, m: Moment) {
   const c = ctxOf(s);
   // Materialize this completed-history fact once at the actual opening boundary, after liveUntil.
   // Ordinary context/options/preview reads use the stored question, never a persisted fact or cache.
-  if (m.id === 'late-2' && s.facts) c.completedMondayTruth = completed(s, 'late-1:truth');
-  else if (m.id === 'late-2')
-    c.completedMondayTruth = readRunHistory(exportRun(s.hf.run)).some((turn) =>
-      turn.inputs.some(
-        (input) =>
-          input.kind === 'action.resolved' &&
-          input.payload.person === 'dilan' &&
-          input.payload.disposition === 'completed' &&
-          input.payload.outcome?.status === 'completed' &&
-          input.payload.outcome.actionId === 'own-up' &&
-          input.payload.outcome.offerId === 'truth' &&
-          input.payload.outcome.start >= dayStart(1) * 60_000 &&
-          input.payload.outcome.end < dayStart(2) * 60_000,
-      ),
-    );
+  if (m.id === 'late-2') c.completedMondayTruth = completed(s, 'late-1:truth');
   const scene = castScene(s, m, text(m.scene, c));
-  s.log.push({ at: s.minute, who: 'scene', text: s.usedLines ? newSceneLines(s.usedLines, scene) : scene });
+  s.log.push({ at: s.minute, who: 'scene', text: newSceneLines(s.usedLines, scene) });
   s.log.push({ at: s.minute, who: 'pull', text: pullLineOf(m, c, s.card) });
 }
 
@@ -678,7 +628,7 @@ function resolve(s: GameState, said: Suggestion | null) {
   const card = s.card;
   if (!card) return;
   const authored = momentById(card.moment, s.version);
-  const m = hasStoryCorrections(s.version) ? (openMoment(s) ?? authored) : authored;
+  const m = openMoment(s) ?? authored;
   const c = ctxOf(s),
     opts = optionsOf(s, m),
     reading = readDilan(s.hf.run);
@@ -711,7 +661,7 @@ function resolve(s: GameState, said: Suggestion | null) {
   );
   const at = Math.max(s.minute * 60_000, reading.at + 1);
   const suggestion = said ? suggestionFor(s, said) : undefined;
-  const insisted = hasWillingness(s.version) ? suggestion?.insist : said?.insist;
+  const insisted = suggestion?.insist;
   const result = playHf4Moment(s.hf, {
     cardId: m.id,
     at,
@@ -747,8 +697,7 @@ function resolve(s: GameState, said: Suggestion | null) {
     if (insisted) s.stats.insisted++;
     if (resolution) {
       answer.verdict = resolution.verdict;
-      if (insisted && !suggestion?.insist) answer.says = HOLD_NOT_CARRIED;
-      else if (resolution.verdict === 'refused')
+      if (resolution.verdict === 'refused')
         answer.says = reasonOf(c, resolution.verdict, selected?.id === m.pull.to);
       if (resolution.verdict === 'assented' || resolution.verdict === 'complied') s.stats.heard++;
       if (resolution.verdict === 'refused') s.stats.refused++;
@@ -794,7 +743,7 @@ function resolve(s: GameState, said: Suggestion | null) {
   s.answer = answer;
   s.chosen[m.id] = selected?.id ?? 'none';
   if (selected && result.completed) {
-    const done = s.facts ? text(selected.done, c) : undefined;
+    const done = text(selected.done, c);
     recordFact(s, `${m.id}:${selected.id}`, selected.action, hfMinute(s));
     if (selected.id === 'write' && m.id.startsWith('bed-')) changeReviewStyle(s.hf, 'accounting');
     const encounter = finishOutcome(s, m, selected) ?? finishCastEncounter(s, m, selected);
@@ -816,23 +765,14 @@ function resolve(s: GameState, said: Suggestion | null) {
       });
       if (extra.completed) recordFact(s, `${m.id}:also`, selected.alsoDoes.action, hfMinute(s));
     }
-    say(s, 'narrator', freshResult(s.usedLines, encounter ?? done ?? text(selected.done, c)));
-    const callsBefore = s.flags.calls ?? 0;
+    say(s, 'narrator', freshResult(s.usedLines, encounter ?? done));
     m.after?.(s, selected.id);
-    if (s.facts) s.flags.calls = callFacts(s).length;
-    else if (
-      hasStoryCorrections(s.version) &&
-      m.id !== 'voice-6' &&
-      (selected.action === 'listen-to-mum' ||
-        (selected.id === 'call' && selected.action === 'call-mum' && selected.duration > 3) ||
-        (m.id === 'evening-11' && selected.action === 'call-mum'))
-    )
-      s.flags.calls = callsBefore + 1;
+    s.flags.calls = callFacts(s).length;
     if (m.id.startsWith('bed-'))
       s.flags.bedAt =
         hfMinute(s) +
         (selected.id === 'write' ? 10 : selected.id === 'scroll' ? 20 : 0) +
-        ((s.facts ? coffeeCount(s, s.day) > 0 : s.flags.coffee === s.day) ? 50 : 0);
+        (coffeeCount(s, s.day) > 0 ? 50 : 0);
   } else say(s, 'narrator', selected ? 'She could not finish that action.' : 'She stayed where she was.');
   if (answer.turnedAlone) say(s, 'dilan', `${answer.turnedAlone}.`);
   if (m.hint && !s.hinted.includes(m.hint)) s.hinted.push(m.hint);
@@ -841,7 +781,7 @@ function resolve(s: GameState, said: Suggestion | null) {
 }
 
 function recordFact(s: GameState, id: string, how: string, minute: number) {
-  s.facts?.push({ id, day: s.day, minute, who: 'dilan', how });
+  s.facts.push({ id, day: s.day, minute, who: 'dilan', how });
 }
 
 function say(s: GameState, who: GameState['log'][number]['who'], line: string) {
@@ -926,10 +866,7 @@ function routine(s: GameState): Block[] {
   // Friday of week two: leaving at the close card (17:10) catches the 17:15 bus, home by 17:40.
   const earlyBus = s.day === 12 && s.flags.w2?.earlyBus === true;
   // Week three ends depot work only after a completed closing choice. The commute still takes 25 minutes.
-  const closeAt =
-    (isThreeWeekEdition(s.version) || isOutcomesEdition(s.version)) && s.day === 19
-      ? s.flags.w3?.closeAt
-      : undefined;
+  const closeAt = hasThirdWeek(s.version) && s.day === 19 ? s.flags.w3?.closeAt : undefined;
   if (typeof closeAt === 'number') {
     const busAt = Math.max(t(17, 20), closeAt);
     blocks.push(work(t(13, 5), t(17, 10)));
@@ -1049,11 +986,7 @@ function hostAct(
 
 function endDay(s: GameState) {
   s.card = null;
-  if (
-    s.day === LAST_DAY ||
-    s.day === WEEK_TWO_LAST_DAY ||
-    ((isThreeWeekEdition(s.version) || isOutcomesEdition(s.version)) && s.day === 20)
-  ) {
+  if (s.day === LAST_DAY || s.day === WEEK_TWO_LAST_DAY || (hasThirdWeek(s.version) && s.day === 20)) {
     const closingAt = saturdayRoutineEndsAt(readDilan(s.hf.run).at);
     forward(s, closingAt);
     s.minute = Math.max(s.minute, Math.ceil(closingAt / 60_000));
@@ -1062,7 +995,7 @@ function endDay(s: GameState) {
     return;
   }
   if (s.flags.bedAt === undefined) s.flags.bedAt = dayStart(s.day) + 23 * 60;
-  if (hasStoryCorrections(s.version)) s.minute = Math.max(s.minute, hfMinute(s));
+  s.minute = Math.max(s.minute, hfMinute(s));
   liveUntil(s, Math.max(hfMinute(s), dayStart(s.day) + REVIEW_AT + 5));
   requestReview(s.hf, 'evening page');
   s.pages.push(pageOf(s));
@@ -1086,7 +1019,7 @@ function nextDay(s: GameState) {
     bed,
   );
   forward(s, wake * 60_000);
-  const coffee = s.facts ? coffeeCount(s, s.day) : Number(s.flags.coffee === s.day);
+  const coffee = coffeeCount(s, s.day);
   s.day++;
   s.phase = 'day';
   s.minute = Math.max(wake, hfMinute(s));
@@ -1124,20 +1057,17 @@ function pageOf(s: GameState): Page {
     ...promises,
     resolves: review.resolves.map((x) => ({ label: x.label ?? x.key, marks: marksOf(x.strength) })),
     aboutYou: aboutYou(s),
-    herLine: herLine(s),
     phrases: phrasesOf(s),
     turnedAlone: [...st.turnedAlone],
     learned: [...st.learned],
     hands: { you: trustOf(s, YOU), pull: trustOf(s, PULL) },
   };
   if (st.gotUpAlone) page.gotUpAlone = true;
-  if (listens(s)) {
-    const thoughts = (s.thoughts ?? []).filter((t) => t.at >= dayStart(s.day));
-    if (thoughts.length)
-      page.stayed = thoughts
-        .slice(-2)
-        .map((t) => `When you said “${t.ink}”, I didn’t follow your suggestion. I kept thinking about it.`);
-  }
+  const thoughts = (s.thoughts ?? []).filter((t) => t.at >= dayStart(s.day));
+  if (thoughts.length)
+    page.stayed = thoughts
+      .slice(-2)
+      .map((t) => `When you said “${t.ink}”, I didn’t follow your suggestion. I kept thinking about it.`);
   if (today && review.style !== 'none') {
     const event = readDilanEvents(s.hf.run).findLast(
       (e) => e.data.kind === 'review' && e.at >= dayStart(s.day) * 60_000,
@@ -1189,50 +1119,12 @@ function aboutYou(s: GameState): string {
   return 'You were there. I heard most of what you said.';
 }
 
-function herLine(s: GameState): string {
-  if (isOutcomesEdition(s.version) && weekOf(s.day) === 3) return outcomeThreads(s).join(' ');
-  if (isThreeWeekEdition(s.version) && weekOf(s.day) === 3) return thirdWeekHerLine(s);
-  if (weekOf(s.day) === 2) return weekTwo.weekTwoHerLine(s) || `${DAY_NAMES[s.day]} is over.`;
-  const f = s.flags;
-  const ch = completedChoices(s);
-  switch (s.day) {
-    case 1:
-      if (f.lied === 1) return 'Nobody checked about the ring road. I keep thinking somebody will.';
-      if (f.gossiped === 1) return 'I keep thinking about Ece’s face when she came back in.';
-      if (ch['bus-1'] === 'call')
-        return 'Mum’s neighbour is putting on a new roof. I know far too much about it.';
-      return 'Monday is over.';
-    case 2:
-      if (ch['mistake-2'] === 'own') return 'I said it was my mistake, and nothing terrible happened.';
-      if (f.eceBlamed) return 'They think it was Ece.';
-      return 'It is Tuesday.';
-    case 3:
-      if (ch['dinner-3'] === 'truth') return 'Mum held my hand under the table like I was nine.';
-      if (ch['dinner-3'] === 'home') return 'I left before Aylin blew out the candles.';
-      if (f.route) return 'At dinner, my legs still ached from driving the van.';
-      return 'It is Aylin’s birthday. I can’t believe another year has passed.';
-    case 4:
-      if ((f.shelf ?? 0) >= 1) return 'The shelf has sides now.';
-      if (f.eceBlamed) return 'Ece apologised for something I did.';
-      return 'I almost couldn’t manage everything on Thursday.';
-    default:
-      if ((f.shelf ?? 0) >= 2) return 'There is a shelf. I made it.';
-      if (f.bowling) return 'I am apparently good at bowling.';
-      return 'The week is over. I think.';
-  }
-}
-
 /** Saturday's voice note, composed from what the week was. */
 function voiceNote(s: GameState): string {
-  const calls = s.facts ? callFacts(s).filter((fact) => fact.day < LAST_DAY).length : (s.flags.calls ?? 0);
+  const calls = callFacts(s).filter((fact) => fact.day < LAST_DAY).length;
   const ch = completedChoices(s);
   const parts: string[] = ['Mum, it’s me.'];
-  if (calls >= 3)
-    parts.push(
-      hasStoryCorrections(s.version)
-        ? 'I know I rang a few times. I liked it.'
-        : 'I know I rang most days. I liked it.',
-    );
+  if (calls >= 3) parts.push('I know I rang a few times. I liked it.');
   else if (calls >= 1) parts.push('I know I didn’t call every day. I meant to call.');
   else parts.push('I know I didn’t call. I kept meaning to call.');
   if (ch['dinner-3'] === 'truth') parts.push('You asked if I was eating. I’m trying.');
@@ -1264,7 +1156,7 @@ function threadsOf(s: GameState): string[] {
     out.push('Murat wrote down the ring road in pen. He put a question mark after it.');
   else if ((f.lateDays ?? 0) >= 2)
     out.push(
-      hasStoryCorrections(s.version) && (f.lateDays ?? 0) > 2
+      (f.lateDays ?? 0) > 2
         ? 'Murat wrote down the late mornings. He also wrote that she was reliable.'
         : 'Murat wrote in pen that she was late twice. He also wrote that she was reliable.',
     );
@@ -1333,23 +1225,13 @@ function finalPage(s: GameState): Final {
 /** Whether this finished listening-edition run can go on to a second week. */
 export function canAnotherWeek(s: GameState): boolean {
   return (
-    s.phase === 'end' &&
-    listens(s) &&
-    (s.day === LAST_DAY ||
-      ((isThreeWeekEdition(s.version) || isOutcomesEdition(s.version)) && s.day === WEEK_TWO_LAST_DAY))
+    s.phase === 'end' && (s.day === LAST_DAY || (hasThirdWeek(s.version) && s.day === WEEK_TWO_LAST_DAY))
   );
 }
 
 /** The same run, going on into week two. Returns the state to continue with (a new object for a 0.3.0 run). */
 export function anotherWeek(s: GameState): GameState {
   if (!canAnotherWeek(s)) throw new Error('This run cannot continue into another week.');
-  if (!hasWeekTwo(s)) {
-    const rebuilt = replay(s.seed, s.inputs, s.minute, '0.4.1', undefined, s.plainEnglish);
-    // The last answer may end the day without advancing the host clock.
-    while (rebuilt.phase === 'day') step(rebuilt);
-    if (fingerprint(rebuilt) !== fingerprint(s)) throw new Error('Week-one replay does not match this run.');
-    s = rebuilt;
-  }
   queueInput(s, { kind: 'next' });
   step(s);
   return s;
@@ -1370,7 +1252,7 @@ function startWeekTwo(s: GameState) {
   }
   delete s.flags.bedAt;
   const recurUntil = dayStart(firstDay + 4) + 1439;
-  const fullCall = firstDay === 8 ? usesWeekTwoPromises(s.version) : isCanonicalEdition(s.version);
+  const fullCall = firstDay === 8;
   requestPromise(s.hf, {
     kind: 'promise',
     toId: 'self',
@@ -1424,30 +1306,17 @@ export function restoreState(json: GameStateSnapshot): GameState {
 /** Sees every step of a replay. It must call `act` exactly once and change nothing itself. `input` is null for a minute. */
 export type ReplayWatch = (s: GameState, act: () => void, input: Input | null) => void;
 
-/** Rebuild a run from its seed and input log. */
-export function replay(
-  seed: number,
+/** Give a game the rest of its input log, then let its clock run to `until`. */
+export function playOn(
+  s: GameState,
   inputs: readonly Input[],
   until?: number,
-  version = GAME_VERSION,
-  chapter?: CastChapter,
-  plainEnglish = true,
   watch: ReplayWatch = (_s, act) => act(),
-): GameState {
-  const s = newGame(seed, version, chapter, plainEnglish);
+): void {
   const minute = () => watch(s, () => step(s), null);
-  const inherited: Input[] = [];
-  if (JSON.stringify(inputs.slice(0, inherited.length)) !== JSON.stringify(inherited))
-    throw Error('Native return input prefix changed.');
-  for (const inp of inputs.slice(inherited.length)) {
+  for (const inp of inputs) {
     // A 'next' belongs to the evening: run the day out first, even when it ended on the minute of the last answer.
-    while (
-      s.phase === 'day' &&
-      (s.minute < inp.at ||
-        inp.kind === 'next' ||
-        inp.kind === 'one-cast-release' ||
-        inp.kind === 'cast-pause')
-    )
+    while (s.phase === 'day' && (s.minute < inp.at || inp.kind === 'next' || inp.kind === 'cast-pause'))
       minute();
     watch(
       s,
@@ -1459,8 +1328,22 @@ export function replay(
     );
   }
   if (until !== undefined) while (s.phase === 'day' && s.minute < until) minute();
+}
+
+/** Rebuild a run from its seed and input log. */
+export function replay(
+  seed: number,
+  inputs: readonly Input[],
+  until?: number,
+  version = GAME_VERSION,
+  chapter?: CastChapter,
+  plainEnglish = true,
+  watch?: ReplayWatch,
+): GameState {
+  const s = newGame(seed, version, chapter, plainEnglish);
+  playOn(s, inputs, until, watch);
   // Then on to where the player was: the next card, the evening, or the end.
-  else runToCard(s);
+  if (until === undefined) runToCard(s);
   return s;
 }
 

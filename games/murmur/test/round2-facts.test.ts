@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { WILLINGNESS_OUTCOMES_EDITION, WILLINGNESS_THREE_WEEK_EDITION } from '../src/sim/edition.ts';
+import { NEXT_VERSION, OUTCOMES_VERSION } from '../src/sim/edition.ts';
 import { callFacts, completedChoices, promisesForDay } from '../src/sim/facts.ts';
 import { ctxOf, newGame } from '../src/sim/game.ts';
 import { momentsOf } from '../src/sim/moments.ts';
@@ -76,8 +76,8 @@ it('shows in-person time that kept the promise without reporting it as a call', 
 
 it('gives each repeated third-week routine its own scene', () => {
   for (const [version, routines] of [
-    [WILLINGNESS_THREE_WEEK_EDITION, ['alarm']],
-    [WILLINGNESS_OUTCOMES_EDITION, ['alarm', 'bus', 'bed']],
+    [NEXT_VERSION, ['alarm']],
+    [OUTCOMES_VERSION, ['alarm', 'bus', 'bed']],
   ] as const) {
     for (const routine of routines) {
       const scenes = [15, 16, 17, 18, 19].map((day) => {

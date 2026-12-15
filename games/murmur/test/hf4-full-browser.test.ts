@@ -76,11 +76,11 @@ for (const viewport of [
           inputs: window.__murmur.state!.inputs.length,
           file: window.__murmur.state!.fileHistory,
           scope: window.__murmur.state!.castScope,
-          saved: localStorage.getItem('murmur-save-v1')!,
+          saved: localStorage.getItem('murmur-week-v1')!,
         }));
         expect(before.file).toBe(true);
         expect(before.scope).toBe('file');
-        expect(JSON.parse(before.saved).format).toBe('murmur-notebook/1');
+        expect(JSON.parse(before.saved).format).toBe('murmur-week/1');
         progress({
           stage: 'browser-reload',
           clock: new Date().toISOString(),
@@ -112,7 +112,7 @@ for (const viewport of [
               ).__fullProofProgress(stage);
             const s = window.__murmur.state!;
             const prior = fingerprint(s);
-            const saveBefore = localStorage.getItem('murmur-save-v1');
+            const saveBefore = localStorage.getItem('murmur-week-v1');
             const storageBefore = JSON.stringify(Object.entries(localStorage).sort());
             let quotaProbe = 'accepted';
             try {
@@ -195,7 +195,7 @@ for (const viewport of [
                 receiptCount: Object.keys(localStorage).filter((k) => k.startsWith('murmur-cast-source:'))
                   .length,
                 sourcePreserved: (await castDigest(retained.state)) === (await castDigest(source)),
-                savePreserved: localStorage.getItem('murmur-save-v1') === saveBefore,
+                savePreserved: localStorage.getItem('murmur-week-v1') === saveBefore,
               };
             }
             return {

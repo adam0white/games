@@ -3,7 +3,6 @@ import { castForGame } from '@adam0white/lab-client';
 import { playEncounter } from './hf4-encounter.ts';
 import { readDilan } from './hf4-read.ts';
 import type { GameState, Moment, Opt } from './types.ts';
-export const CAST_VERSION = '0.10.0';
 export const CAST = castForGame('murmur');
 export type CastRole = 'dilan' | 'aylin' | 'ece' | 'murat';
 export const roleOf = (castId: string): CastRole => {
@@ -124,7 +123,6 @@ export function finishCastEncounter(s: GameState, m: Moment, chosen: Opt): strin
 export function castIntroduction(): string {
   return 'Dilan, 33, delivers parcels in Istanbul. Her sister Aylin, 36, cooks school lunches and private meals. Ece, 24, works the depot routes while studying logistics and lives with her aunt. Murat, 27, used to work as a grill cook. He is now a junior supervisor at the depot. Their work does not end when Dilan goes home.';
 }
-export const cloneCast = (cast: CastState): CastState => structuredClone(cast);
 
 /** Life place and assignment change actual scene/affordance context, not the person's occupation. */
 export function castScene(s: GameState, m: Moment, base: string): string {
@@ -144,7 +142,6 @@ export function advanceCast(_s: GameState, _at: number): void {
   /* Shared HF run owns companion time. */
 }
 
-export { CAST_MOMENTS } from './cast-moments.ts';
 export function castMoment(s: GameState, m: Moment): Moment {
   if (!s.cast || m.id !== 'route-3' || s.cast.extraWork.dilan !== false) return m;
   const original = m.options;

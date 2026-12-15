@@ -18,7 +18,7 @@ it('discloses the notebook and linked history before opted-in feedback with reco
     expect(preview.textContent).toContain('no saved game or linked play history');
     share.checked = true;
     share.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(preview.textContent).toContain('saved game, including your choices and game state');
+    expect(preview.textContent).toContain('your choices and a short summary of the week');
     expect(preview.textContent).toContain('link your feedback to play history');
     expect(preview.textContent).toContain('Submitting with sharing checked turns on recording.');
     expect(preview.textContent).not.toContain('no saved game');

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GAME_VERSION } from '../src/sim/game.ts';
+import { memoryDb } from './memory-db.ts';
 
 vi.mock('../src/ui/lab.ts', () => ({
   lab: { screen: vi.fn(), trackRun: vi.fn(), setPersonaRecording: vi.fn(), captureSave: vi.fn() },
@@ -12,8 +13,14 @@ vi.mock('../src/ui/continuity.ts', () => ({
   shelf: { ready: Promise.resolve() },
 }));
 
-const saveKey = 'murmur-save-v1';
-const oldNotebook = JSON.stringify({ version: '0.9.0', seed: 17, inputs: [] });
+const saveKey = 'murmur-week-v1';
+const oldKey = 'murmur-save-v1';
+const oldWeeks = {
+  'plain inputs': JSON.stringify({ version: '0.9.0', seed: 17, inputs: [] }),
+  'a replay save': JSON.stringify({ format: 'murmur-replay-save/1', host: { version: '0.11.0', day: 3 } }),
+  'a packed notebook': JSON.stringify({ format: 'murmur-notebook/1', encoding: 'gzip-base64', data: 'H4sI' }),
+  'a damaged save': '{malformed saved notebook',
+};
 let app: typeof import('../src/ui/app.ts');
 
 beforeEach(async () => {
@@ -21,6 +28,7 @@ beforeEach(async () => {
   vi.stubGlobal('location', new URL('http://localhost/'));
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('indexedDB', memoryDb());
   document.body.innerHTML = '<main id="app"></main>';
   localStorage.clear();
   app = await import('../src/ui/app.ts');
@@ -50,39 +58,117 @@ function failSaveWrites() {
   });
 }
 
-it('requires confirmation on Start and exposes a 0.9.0 notebook download on the title', async () => {
-  localStorage.setItem(saveKey, oldNotebook);
+/** A week in play, left for the title page. */
+async function leaveAWeek(seed = 17) {
+  app.tester.start(seed);
+  app.tester.skipToCard();
+  button('#menu').click();
+  button('#bp-title').click();
+  await app.tester.flushSave();
+  const log = localStorage.getItem(saveKey);
+  if (!log) throw Error('The week was not saved.');
+  return log;
+}
+
+it.each(Object.entries(oldWeeks))(
+  'shows one plain page for %s, and starts a new week from it',
+  async (_name, raw) => {
+    localStorage.setItem(oldKey, raw);
+    await app.start();
+    expect(document.querySelector('#old-week')?.textContent).toBe(
+      'This week was made in an earlier version and can’t continue.',
+    );
+    expect(document.querySelector('#cont')).toBeNull();
+    expect(document.querySelector('#title-scene')).toBeNull();
+    expect(localStorage.getItem(oldKey)).toBe(raw);
+    expect(button('#confirm-new').textContent).toBe('Start a new week');
+    button('#confirm-new').click();
+    await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull(), { timeout: 30_000 });
+    expect(app.tester.state).toMatchObject({ version: GAME_VERSION, day: 1 });
+    expect(localStorage.getItem(oldKey)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(saveKey) ?? '{}')).toMatchObject({
+      format: 'murmur-week/1',
+      day: 1,
+    });
+  },
+  60_000,
+);
+
+it('keeps an old week until the new one is stored', async () => {
+  localStorage.setItem(oldKey, oldWeeks['plain inputs']);
   await app.start();
+  failSaveWrites();
+  button('#confirm-new').click();
+  await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull(), { timeout: 30_000 });
+  expect(localStorage.getItem(oldKey)).toBe(oldWeeks['plain inputs']);
+  expect(document.getElementById('save-warning')?.textContent).toContain('could not be saved');
+}, 60_000);
+
+it('opens the saved week with the choice made just before the page closed', async () => {
+  await leaveAWeek();
+  await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
+  button('#cont').click();
+  await vi.waitFor(() => expect(document.getElementById('hush')).not.toBeNull());
+  // This answer reaches the log at once. Its day has not ended, so no copy holds it.
+  app.tester.quiet();
+  const left = app.tester.state;
+  const log = localStorage.getItem(saveKey);
+  expect(log).toContain('"kind":"quiet"');
+  const db = indexedDB;
+  vi.resetModules();
+  document.body.innerHTML = '<main id="app"></main>';
+  vi.stubGlobal('indexedDB', db);
+  app = await import('../src/ui/app.ts');
+  await app.start();
+  expect(button('#cont').textContent).toContain('Resume · Mon');
+  button('#cont').click();
+  await vi.waitFor(() => expect(app.tester.state).not.toBeNull(), { timeout: 30_000 });
+  expect(app.tester.state?.inputs).toEqual(left?.inputs);
+  expect(app.tester.state?.minute).toBe(left?.minute);
+  app.tester.skipToCard();
+  app.tester.quiet();
+  expect(document.getElementById('save-warning')).toBeNull();
+}, 60_000);
+
+it('plays the week again from its choices when the copy is gone', async () => {
+  const log = await leaveAWeek();
+  vi.resetModules();
+  document.body.innerHTML = '<main id="app"></main>';
+  vi.stubGlobal('indexedDB', memoryDb());
+  localStorage.setItem(saveKey, log);
+  app = await import('../src/ui/app.ts');
+  await app.start();
+  button('#cont').click();
+  await vi.waitFor(() => expect(app.tester.state).not.toBeNull(), { timeout: 30_000 });
+  expect(app.tester.state).toMatchObject({ seed: 17, day: 1, card: { moment: 'alarm-1' } });
+  expect(document.querySelector('#old-week')).toBeNull();
+}, 60_000);
+
+it('says so when the saved copy is damaged, and never crashes', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const log = await leaveAWeek();
+  const { storeCopy } = await import('../src/ui/week-save.ts');
+  await storeCopy(JSON.parse(log).id, new Uint8Array([31, 139, 8, 0, 1, 2, 3]));
+  await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
+  button('#cont').click();
+  await vi.waitFor(() => expect(document.querySelector('#old-week')).not.toBeNull());
+  expect(document.querySelector('#old-week')?.textContent).toBe('This saved week can’t be opened any more.');
+  button('#confirm-new').click();
+  await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull(), { timeout: 30_000 });
+  expect(localStorage.getItem(saveKey)).not.toBe(log);
+}, 60_000);
+
+it('asks before a new game replaces the saved week', async () => {
+  const log = await leaveAWeek();
   button('#new').click();
   expect(document.querySelector<HTMLElement>('#new-confirm')?.hidden).toBe(false);
-  expect(localStorage.getItem(saveKey)).toBe(oldNotebook);
-  expect(button('#download-old').closest('.title')).not.toBeNull();
   button('#cancel-new').click();
-  expect(localStorage.getItem(saveKey)).toBe(oldNotebook);
-  expect(app.tester.state).toBeNull();
-});
-
-it('requires confirmation before replacing an unreadable notebook from Other ways to begin', async () => {
-  const unreadable = '{malformed saved notebook';
-  localStorage.setItem(saveKey, unreadable);
-  await app.start();
   button('#other-ways').click();
   button('#next-edition').click();
   expect(document.querySelector<HTMLElement>('#second-confirm')?.hidden).toBe(false);
-  expect(localStorage.getItem(saveKey)).toBe(unreadable);
   button('#second-cancel').click();
-  expect(app.tester.state).toBeNull();
-});
-
-it('keeps the previous notebook when a confirmed replacement cannot be written', async () => {
-  localStorage.setItem(saveKey, oldNotebook);
-  await app.start();
-  button('#new').click();
-  failSaveWrites();
-  button('#confirm-new').click();
-  await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull(), { timeout: 10_000 });
-  expect(localStorage.getItem(saveKey)).toBe(oldNotebook);
-});
+  expect(localStorage.getItem(saveKey)).toBe(log);
+}, 60_000);
 
 it('reports a quota failure immediately after Say nothing and keeps the previous checkpoint', async () => {
   app.tester.start(17);
@@ -98,10 +184,10 @@ it('reports a quota failure immediately after Say nothing and keeps the previous
 });
 
 it('preserves the notebook written by another tab after the replacement prompt', async () => {
-  localStorage.setItem(saveKey, oldNotebook);
-  await app.start();
+  const log = await leaveAWeek();
   button('#new').click();
-  const otherTab = JSON.stringify({ version: '0.9.0', seed: 19, inputs: [] });
+  const otherTab = log.replace('"seed":17', '"seed":19');
+  expect(otherTab).not.toBe(log);
   localStorage.setItem(saveKey, otherTab);
   button('#confirm-new').click();
   await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull(), { timeout: 10_000 });
@@ -110,8 +196,8 @@ it('preserves the notebook written by another tab after the replacement prompt',
 });
 
 it('keeps the browser copy on file selection until Load and replace notebook is confirmed', async () => {
-  localStorage.setItem(saveKey, oldNotebook);
-  await app.start();
+  const log = await leaveAWeek();
+  const playing = app.tester.state;
   button('#menu').click();
   const file = document.querySelector<HTMLInputElement>('#file');
   if (!file) throw Error('Missing run file input');
@@ -123,41 +209,34 @@ it('keeps the browser copy on file selection until Load and replace notebook is 
   };
   select();
   await vi.waitFor(() => expect(document.getElementById('load-confirm')).not.toBeNull());
-  expect(localStorage.getItem(saveKey)).toBe(oldNotebook);
+  expect(localStorage.getItem(saveKey)).toBe(log);
   button('#load-cancel').click();
-  expect(app.tester.state).toBeNull();
-  expect(localStorage.getItem(saveKey)).toBe(oldNotebook);
+  expect(app.tester.state).toBe(playing);
+  expect(localStorage.getItem(saveKey)).toBe(log);
   select();
   await vi.waitFor(() => expect(document.getElementById('load-confirm')).not.toBeNull());
   button('#load-confirm').click();
-  await vi.waitFor(() => expect(app.tester.state?.seed).toBe(23));
-  expect(localStorage.getItem(saveKey)).not.toBe(oldNotebook);
-});
-
-it('resumes and saves after this tab compacts the checkpoint shown on the title', async () => {
-  app.tester.start(17);
-  app.tester.skipToCard();
-  await app.tester.flushSave();
-  const codec = await import('../src/ui/notebook.ts');
-  const compress = codec.compactNotebook;
-  const pause = Promise.withResolvers<void>();
-  vi.spyOn(codec, 'compactNotebook').mockImplementationOnce(async (run) => {
-    await pause.promise;
-    return compress(run);
+  // The new week is stored before the old one is given up.
+  await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(saveKey) ?? '{}').seed).toBe(23), {
+    timeout: 20_000,
   });
+  await vi.waitFor(() => expect(app.tester.state?.seed).toBe(23));
+  await vi.waitFor(() => expect(document.querySelector('#hush')).not.toBeNull(), { timeout: 20_000 });
+}, 60_000);
+
+it('refuses a file from an earlier version with one sentence, and keeps the week', async () => {
+  const log = await leaveAWeek();
   button('#menu').click();
-  button('#bp-title').click();
-  try {
-    await vi.waitFor(() => expect(document.getElementById('cont')).not.toBeNull());
-    expect(localStorage.getItem(saveKey)).toContain('murmur-replay-save/1');
-  } finally {
-    pause.resolve();
-  }
-  await app.tester.flushSave();
-  expect(localStorage.getItem(saveKey)).toContain('murmur-notebook/1');
-  button('#cont').click();
-  await vi.waitFor(() => expect(document.getElementById('hush')).not.toBeNull());
-  app.tester.quiet();
-  expect(document.getElementById('save-warning')).toBeNull();
-  expect(localStorage.getItem(saveKey)).toContain('"kind":"quiet"');
-});
+  const file = document.querySelector<HTMLInputElement>('#file');
+  if (!file) throw Error('Missing run file input');
+  const data = new DataTransfer();
+  data.items.add(new File([oldWeeks['plain inputs']], 'run.json'));
+  file.files = data.files;
+  file.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain(
+      'This week was made in an earlier version and can’t continue.',
+    ),
+  );
+  expect(localStorage.getItem(saveKey)).toBe(log);
+}, 60_000);

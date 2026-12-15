@@ -46,7 +46,7 @@ for (const engine of [chromium, webkit])
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();
         await page.locator('#hush').waitFor({ timeout: 30_000 });
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.11.0');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.12.0');
         expect(await overflow()).toBe(false);
         for (const selector of ['#menu', '#hush']) {
           const box = await page.locator(selector).boundingBox();
@@ -94,20 +94,16 @@ it('opens, plays and reports unsaved choices when the browser blocks site storag
   }
 }, 60_000);
 
-/** Synthetic linked receipts exercise the two actual production getters; nothing reaches the lab service. */
-it('sends complete in-progress native notebooks through automatic recording and explicit Feedback', async () => {
+/**
+ * Synthetic linked receipts: what the production page really sends, piece by piece. Nothing reaches the lab service.
+ * The saved copy of a week is several megabytes, so it must never be part of an upload.
+ */
+it('sends the lab only inputs, a summary and the version, to the end of the week and in Feedback', async () => {
   const { gunzipSync } = await import('node:zlib');
-  const { expandNotebook } = await import('../src/ui/notebook.ts');
-  const { cloneState, replay, restoreState, step } = await import('../src/sim/game.ts');
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
-    const records: {
-      id: string;
-      kind: string;
-      data: { upload: string; index: number; total: number; text: string };
-    }[] = [];
-    const recordListeners = new Set<() => void>();
+    const sent: { kind: string; bytes: number; data: { upload: string; index: number; text: string } }[] = [];
     // A reserved synthetic HTTPS origin makes normal recording eligible without changing the client.
     await context.route('https://play.adamwhite.work/**', async (route) => {
       const url = new URL(route.request().url());
@@ -116,23 +112,13 @@ it('sends complete in-progress native notebooks through automatic recording and 
     });
     await context.route('https://human.adamwhite.work/**', async (route) => {
       const request = route.request();
-      if (request.method() === 'OPTIONS') {
-        await route.fulfill({
-          status: 204,
-          headers: {
-            'access-control-allow-origin': '*',
-            'access-control-allow-headers': '*',
-            'access-control-allow-methods': 'POST',
-          },
-        });
-      } else if (request.url().endsWith('/lab/api/linked') && request.postDataBuffer()) {
-        const record = JSON.parse(gunzipSync(request.postDataBuffer()!).toString());
-        records.push(record);
-        for (const listener of recordListeners) listener();
-        await route.fulfill({
-          json: { ok: true, id: record.id },
-          headers: { 'access-control-allow-origin': '*' },
-        });
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+      const body = request.postDataBuffer();
+      if (request.method() === 'OPTIONS') await route.fulfill({ status: 204, headers });
+      else if (body) {
+        const record = JSON.parse(gunzipSync(body).toString());
+        sent.push({ kind: record.kind ?? 'run', bytes: body.length, data: record.data ?? record });
+        await route.fulfill({ json: { ok: true, id: record.id ?? 'synthetic' }, headers });
       } else await route.abort();
     });
     const page = await context.newPage();
@@ -145,141 +131,86 @@ it('sends complete in-progress native notebooks through automatic recording and 
       window.__murmur.fast = true;
       window.__murmur.start(17);
     });
-    await page.locator('#hush').waitFor();
-    const expected = async () => {
-      const wasOpen = await page.locator('#bp-export').count();
-      if (!wasOpen) await page.locator('#menu').click();
-      const pending = page.waitForEvent('download');
-      await page.locator('#bp-export').click();
-      const download = await pending;
-      const stream = await download.createReadStream();
-      if (!stream) throw new Error('No native file stream');
-      const bytes: Buffer[] = [];
-      for await (const chunk of stream) bytes.push(Buffer.from(chunk));
-      const value = JSON.parse(Buffer.concat(bytes).toString());
-      await download.delete();
-      if (!wasOpen) await page.locator('#bp-close').click();
-      return value.state as import('../src/sim/types.ts').GameStateSnapshot;
-    };
-    await page.evaluate(() => window.__murmur.flushSave());
-    const saved = (
-      await expandNotebook(await page.evaluate(() => JSON.parse(localStorage.getItem('murmur-save-v1')!)))
-    ).state;
-    await expect
-      .poll(() => {
-        const pieces = records.filter((r) => r.kind === 'save');
-        return pieces.length > 0 && pieces.length === pieces[0]!.data.total;
-      })
-      .toBe(true);
-    const savePieces = records.filter((r) => r.kind === 'save');
-    const savePayload = JSON.parse(
-      savePieces
-        .sort((a, b) => a.data.index - b.data.index)
-        .map((r) => r.data.text)
-        .join(''),
-    );
-    expect(savePayload.format).toBe('murmur-notebook/1');
-    expect((await expandNotebook(savePayload)).state).toEqual(saved);
-    const automatic = await expected();
-    await page.clock.runFor(60_100);
-    await expect.poll(() => records.filter((r) => r.kind === 'run').length).toBeGreaterThan(0);
-    const notebookFor = async (state: typeof automatic) => {
-      const deadline = Date.now() + 10_000;
-      let diagnostics = '';
-      while (true) {
-        const seen = records.length;
-        const groups = new Map<string, typeof records>();
-        for (const record of records.filter((r) => r.kind === 'run')) {
-          const group = groups.get(record.data.upload) ?? [];
-          const previous = group.find((r) => r.data.index === record.data.index);
-          if (
-            previous &&
-            (previous.data.total !== record.data.total || previous.data.text !== record.data.text)
-          )
-            throw new Error('Conflicting pieces in synthetic transport');
-          if (!previous) group.push(record);
-          groups.set(record.data.upload, group);
-        }
-        const summary: string[] = [];
-        for (const [upload, group] of groups) {
-          const total = group[0]!.data.total;
-          const complete =
-            Number.isInteger(total) &&
-            total > 0 &&
-            group.length === total &&
-            group.every((r) => r.data.total === total) &&
-            group.every((r) => Number.isInteger(r.data.index) && r.data.index >= 0 && r.data.index < total);
-          if (!complete) {
-            summary.push(`${upload}: ${group.length}/${total} pieces, incomplete`);
-            continue;
-          }
-          const packed = JSON.parse(
-            group
-              .sort((a, b) => a.data.index - b.data.index)
-              .map((r) => r.data.text)
-              .join(''),
-          );
-          const expanded = await expandNotebook(packed);
-          const matches = JSON.stringify(expanded.state) === JSON.stringify(state);
-          summary.push(`${upload}: ${group.length}/${total} pieces, match=${matches}`);
-          if (matches) return expanded;
-        }
-        diagnostics = summary.join('; ') || 'no run uploads';
-        const remaining = deadline - Date.now();
-        if (remaining <= 0)
-          throw new Error(`No complete matching notebook reached the synthetic transport: ${diagnostics}`);
-        if (records.length !== seen) continue;
-        await new Promise<void>((resolve) => {
-          const wake = () => {
-            clearTimeout(timer);
-            recordListeners.delete(wake);
-            resolve();
-          };
-          const timer = setTimeout(wake, remaining);
-          recordListeners.add(wake);
+    const whole = (kind: string) => {
+      const uploads = new Map<string, { bytes: number; text: string }>();
+      for (const record of sent.filter((r) => r.kind === kind).sort((a, b) => a.data.index - b.data.index)) {
+        const upload = uploads.get(record.data.upload) ?? { bytes: 0, text: '' };
+        uploads.set(record.data.upload, {
+          bytes: upload.bytes + record.bytes,
+          text: upload.text + record.data.text,
         });
       }
+      return [...uploads.values()].map(({ bytes, text }) => ({ bytes, value: JSON.parse(text) }));
     };
-    expect((await notebookFor(automatic)).state).toEqual(automatic);
-    await page.evaluate(() => window.__murmur.quiet());
-    await page.waitForFunction(() => Boolean(window.__murmur.state?.inputs.length));
+    const playTo = (phase: string, day: number) =>
+      page.evaluate(
+        async ([phase, day]) => {
+          const game = window.__murmur;
+          for (let turn = 0; !(game.state?.phase === phase && game.state.day === day); turn++) {
+            if (turn > 120) throw Error('The week did not get there.');
+            if (game.state?.phase === 'evening') game.next();
+            else if (game.state?.card) game.quiet();
+            else game.skipToCard();
+          }
+          await game.flushSave();
+        },
+        [phase, day] as const,
+      );
+    const expectSmall = (kind: string, day: number, phase: string, limit: number) =>
+      expect
+        .poll(() => {
+          const upload = whole(kind).findLast(
+            ({ value }) => value.summary?.day === day && value.summary.phase === phase,
+          );
+          if (!upload) return 'not sent yet';
+          console.info(`${kind} upload, day ${day} ${phase}: ${upload.bytes} bytes on the wire`);
+          expect(Object.keys(upload.value).sort()).toEqual(['game', 'inputs', 'seed', 'summary', 'version']);
+          return upload.bytes < limit;
+        }, SENT)
+        .toBe(true);
+    const SENT = { timeout: 20_000 };
+    await playTo('evening', 1);
+    await page.clock.runFor(60_100);
+    await expectSmall('save', 1, 'evening', 3_000);
+    await expectSmall('run', 1, 'evening', 3_000);
+    await playTo('end', 6);
+    await page.clock.runFor(60_100);
+    await expectSmall('save', 6, 'end', 6_000);
+    await expectSmall('run', 6, 'end', 6_000);
+    const before = sent.length;
     await page.locator('#menu').click();
-    const manual = await expected();
     await page.locator('#bp-send').click();
     await page.locator('#feedback-note').fill('Synthetic production transport control');
     await page.locator('#feedback-send').click();
+    await page.clock.runFor(1_000);
     await page.waitForFunction(() =>
       document.querySelector('#feedback-status')?.textContent?.includes('Your note is stored'),
     );
-    const sent = (await notebookFor(manual)).state;
-    expect(sent).toEqual(manual);
-    const cold = restoreState(sent);
-    const rebuilt = replay(
-      sent.seed,
-      sent.inputs,
-      sent.minute,
-      sent.version,
-      sent.castChapter,
-      sent.plainEnglish,
+    const feedback = sent.slice(before);
+    expect(feedback.some((record) => JSON.stringify(record.data).includes('Synthetic production'))).toBe(
+      true,
     );
-    expect(cloneState(rebuilt)).toEqual(sent);
-    step(cold);
-    step(rebuilt);
-    expect(cloneState(cold)).toEqual(cloneState(rebuilt));
+    expect(feedback.reduce((sum, record) => sum + record.bytes, 0)).toBeLessThan(12_000);
+    // Her person, the run and the journal stay on the device.
+    const everything = sent.map((record) => JSON.stringify(record.data)).join('\n');
+    expect(everything).not.toMatch(/"hf\\*"|murmur-notebook|journal\\*":|retained/);
+    console.info(
+      `all uploads of the week: ${sent.length}, ${sent.reduce((sum, r) => sum + r.bytes, 0)} bytes`,
+    );
     expect(errors).toEqual([]);
     await context.close();
   } finally {
     await browser.close();
   }
-}, 60_000);
+}, 180_000);
 
 /** Public alternate starts only; no historical fixture or implied full-campaign/owner acceptance. */
 it('starts each current optional route through Other ways to begin', async () => {
   const browser = await chromium.launch();
   try {
     for (const [selector, edition] of [
-      ['#next-edition', '0.11.1'],
-      ['#outcomes-edition', '0.11.2'],
+      ['#next-edition', '0.12.1'],
+      ['#outcomes-edition', '0.12.2'],
     ]) {
       const context = await browser.newContext({
         viewport: { width: 360, height: 690 },
@@ -302,31 +233,40 @@ it('starts each current optional route through Other ways to begin', async () =>
   }
 }, 60_000);
 
-/** Refusal happens before replay, preserves the source, and also covers file import. */
-it('refuses an older saved notebook and file with a start-fresh message', async () => {
-  const raw = { version: '0.9.0', seed: 17, inputs: [], state: { version: '0.9.0' } };
+/** The plain page for a week from an earlier version, in the production bundle, and the same sentence for a file. */
+it('says once that an older week cannot continue, and starts a new one', async () => {
+  const raw = JSON.stringify({ version: '0.9.0', seed: 17, inputs: [], state: { version: '0.9.0' } });
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ extraHTTPHeaders: { DNT: '1' } });
     await context.route('https://human.adamwhite.work/**', (route) => route.abort());
-    await context.addInitScript((raw) => localStorage.setItem('murmur-save-v1', JSON.stringify(raw)), raw);
     const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(origin);
-    await page.locator('.title').waitFor();
+    await page.evaluate((raw) => localStorage.setItem('murmur-save-v1', raw), raw);
+    await page.reload();
+    await page.locator('#old-week').waitFor();
+    expect(await page.locator('#old-week').innerText()).toBe(
+      'This week was made in an earlier version and can’t continue.',
+    );
     expect(await page.locator('#cont').count()).toBe(0);
-    expect(await page.locator('.title').textContent()).toContain('then start a new week');
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('murmur-save-v1')!))).toEqual(raw);
     await page.locator('#menu').click();
     await page.getByText('For developers', { exact: true }).click();
-    await page.locator('#file').setInputFiles({
-      name: 'old-book.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(raw)),
-    });
-    await expect.poll(() => page.locator('.title').textContent()).toContain('then start a new week');
+    await page
+      .locator('#file')
+      .setInputFiles({ name: 'old-week.json', mimeType: 'application/json', buffer: Buffer.from(raw) });
+    await expect.poll(() => page.locator('.start-error, .toast').count()).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.__murmur.state)).toBeNull();
+    await page.locator('#confirm-new').click();
+    await page.locator('#hush').waitFor({ timeout: 30_000 });
+    expect(await page.evaluate(() => localStorage.getItem('murmur-save-v1'))).toBeNull();
+    await page.reload();
+    await page.locator('#cont').click();
+    await page.locator('#hush').waitFor({ timeout: 30_000 });
+    expect(errors).toEqual([]);
     await context.close();
   } finally {
     await browser.close();
   }
-}, 60_000);
+}, 90_000);

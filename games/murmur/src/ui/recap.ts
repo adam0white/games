@@ -64,7 +64,6 @@ export function recapEvents(s: GameState, records: readonly MomentRecord[] = [])
       fulfilled: outcome.fulfills.length > 0,
     });
   }
-  if (!s.facts) return completed;
   // The notebook's facts establish that something happened. HF's history supplies the exact duration and text.
   const activity = new Map(completed.map((event) => [event.id, event]));
   const calls = new Set(callFacts(s).map((fact) => fact.id));

@@ -4,7 +4,6 @@
  * unchanged. Owner aim (2026-10-27): careless play loses well over half the time, and the loss names its cost.
  */
 import { LABEL } from './dilan-content.ts';
-import { hasWillingness } from './edition.ts';
 import { callFacts, completed, ringRoad } from './facts.ts';
 import { weekOf } from './game.ts';
 import type { GameState } from './types.ts';
@@ -19,14 +18,14 @@ export interface WeekStanding {
 
 /** A week slips when Dilan keeps no more than this share of her promises. */
 export const SLIPPED_SHARE = 0.55;
-/** From 0.11 the first week also asks how many of the four people Dilan came through for. */
+/** The first week also asks how many of the four people Dilan came through for. */
 export const PEOPLE_REQUIRED = 2;
 
 const PEOPLE = ['Mum', 'Aylin', 'Ece', 'Murat'] as const;
 type Person = (typeof PEOPLE)[number];
 
 /** The four tests name first-week moments, so the second and third weeks keep the promise rule alone. */
-export const asksAboutPeople = (s: GameState) => hasWillingness(s.version) && weekOf(s.day) === 1;
+export const asksAboutPeople = (s: GameState) => weekOf(s.day) === 1;
 
 export function peopleKept(s: GameState): Person[] {
   const held = {
@@ -55,7 +54,7 @@ function leftUndone(s: GameState, person: Person): string {
         ? 'She let Ece take the blame for the wrong depot.'
         : 'She left Ece to manage alone at the depot.';
     case 'Murat':
-      return (s.facts ?? []).some(({ id }) => id === 'murat-2:own' || /^late-\d+:truth$/.test(id))
+      return s.facts.some(({ id }) => id === 'murat-2:own' || /^late-\d+:truth$/.test(id))
         ? 'She went back to blaming the ring road.'
         : 'She never told Murat the truth about being late.';
   }
