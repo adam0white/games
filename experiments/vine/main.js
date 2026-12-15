@@ -9,7 +9,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's re
 import { lab } from '../kit/lab.js';
 import { feedback } from '../kit/fx.js';
 import { follow, shake, cool } from '../kit/feel.js';
-import { isPauseKey, onLeave } from '../kit/pause.js';
+import { isPauseKey, onLeave, slowPace } from '../kit/pause.js';
 import { keyLine } from '../kit/keys.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { settings } from '../kit/settings.js';
@@ -77,6 +77,7 @@ g = timing();
 // What the picture adds to the rules: the lamp glides to a tap, bits fall from a cut, a hard cut shakes the glass.
 let lampAt = { x: 150, y: 300 }, bits = [], trauma = 0, seen = null, lastPluck = 0;
 const rec = home(lab('vine', { lang }), { slug: 'vine', back: ['#pause .pause-actions', '#result .actions'], lang });
+slowPace(rec); // ?labPace, agent runs only
 // Share today (kit/daycard.js): tonight's stars, or X for a bed lost to dawn or choked; never the bed or the cuts.
 const dayButton = dayShare(el('shareDay'), () => {
   if (mode !== 'daily' || !s || s.status === 'growing') return '';

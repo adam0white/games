@@ -8,7 +8,7 @@ import { read, write } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
 import { sound, musicSwitch } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
 import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
@@ -906,6 +906,7 @@ for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e =
 
 // ---------- buttons, pause, keys
 const rec = home(lab('fixit', { lang }), { slug: 'fixit', back: ['#menu > .card', '#end > .card'], lang });
+slowPace(rec); // ?labPace, agent runs only
 mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => translate(on ? 'musicOn' : 'musicOff') });
 // Options (kit/settings.js), recorded with each run. motion: 'calm' stills shakes, bobbing and most confetti; its default
 // follows the system's reduced-motion choice. callHint: the tapping finger on a hurried customer who can be called.

@@ -160,7 +160,7 @@ function draw() {
   const fresh = bed.progress < .1 || (bed.kind === 'layers' && bed.goal.ochre >= bed.goal.need && bed.goal.blue < bed.goal.need * .1);
   const idle = !bed.hand.down && fresh && elapsed - releasedAt > (bed.level === 1 ? 1 : 8);
   paint(bed, { look:save.look, intro:(!started || idle) && !keyboardFocus && bed.level > 0,
-    focused:keyboardFocus && document.activeElement === field, time:reduce.matches ? 0 : elapsed,
+    focused:(keyboardFocus && document.activeElement === field) || (keyAssist() && (document.activeElement === field || document.activeElement === document.body)), time:reduce.matches ? 0 : elapsed,
     glow: wonAt === null || reduce.matches ? 0 : Math.max(0, 1 - (elapsed - wonAt) / 1.1) });
   readout();
 }
