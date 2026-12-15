@@ -64,7 +64,7 @@ async function boot() {
   const driver = game as unknown as Driver;
   const { season, climb } = newSeason(20261018);
   await driver.resume({
-    v: 2,
+    v: 3,
     ownership: {
       runId: 'local-test-fixture',
       heads: [],

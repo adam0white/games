@@ -1,5 +1,15 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# The way into the next climb — 2026-12-15
+
+The third climb never opened on a phone. `restoreRun` executes the whole accepted history, so any climb state parsed from JSON lives the season again before its first step. The old transition did that twice, Resume about seven times, and the comparison after a climb once for each input.
+
+- Never parse a snapshot to copy a live climb. `forkState` branches the live Run, and `handOver` gives it to the next climb. `test/loading.test.ts` counts restores.
+- `nextClimbFrames`, `rebuildFrames` and `debriefFrames` are generators. The page runs them through `src/ui/frames.ts` in short slices, also in a hidden tab, and shows how far they have got.
+- Save version 3 keeps an earlier climb as its inputs and its last minute, not as two more copies of everyone. The owner decided on 2026-12-15 that saves may break: versions 1 and 2 get one page and a new season. No migration.
+- Resume still lives the season once. A Human Framework function that restores a Run from its own checked copy would remove that wait.
+- The lab receives the play log (`tapeOf`), never a saved state. Full saves were over the client's 8,388,608 character limit from the second climb, so those climbs were never recorded.
+
 # Monorepo source synchronization — 2026-11-05
 
 Merged upstream source `9989ee495f40e371ec20e3c3d83a068b2783fe57` from Rope PR #21 without squash. Keep the root workspace, lockfile, scoped worker and shared deployment gate. The entries below describe source-repository work. CLARITY tutorial synchronization and the new client/kit artifacts still gate cutover; this import does not deploy either origin.

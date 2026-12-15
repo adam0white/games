@@ -121,7 +121,7 @@ async function boot(seed = 20261030): Promise<Driver> {
   await game.boot();
   const { season, climb } = newSeason(seed);
   await (game as unknown as Driver).resume({
-    v: 2,
+    v: 3,
     ownership: {
       runId: 'local-test-fixture',
       heads: [],

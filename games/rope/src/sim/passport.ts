@@ -13,7 +13,7 @@ import {
   preparePersonaLife,
 } from '@adam0white/lab-client';
 import type { ClimbState } from './climb.ts';
-import { ACTIONS, archiveOf, hfRunOf, need } from './hf4.ts';
+import { ACTIONS, archiveOf, hfRunOf, need, stateStamp } from './hf4.ts';
 import { CAST, castIdOf } from './party.ts';
 export const RULES = 'rope-hf4-1';
 export const DIALECT = 'rope-hf4-cast/1';
@@ -197,6 +197,24 @@ export function checkChapter(chapter: Chapter) {
       throw Error('The saved claim has no matching season ownership.');
   }
 }
+type SourceText = { stamp: string; raw: string; sha256: string; atMs: number };
+const sourceTexts = new WeakMap<ClimbState, SourceText>();
+/** The complete source Run as text. Five people leave from the same moment, so it is written and hashed once. */
+async function sourceArchive(state: ClimbState): Promise<SourceText> {
+  const stamp = stateStamp(state);
+  const known = sourceTexts.get(state);
+  if (known?.stamp === stamp) return known;
+  const archive = archiveOf(state),
+    raw = canonicalPersona(archive),
+    atMs = archive.current.at;
+  const sha256 = Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))),
+    (b) => b.toString(16).padStart(2, '0'),
+  ).join('');
+  const text = { stamp, raw, sha256, atMs };
+  sourceTexts.set(state, text);
+  return text;
+}
 export async function climberTransfer(state: ClimbState, personId: string) {
   if (state.hfQueue.length || state.hfPhase)
     throw Error('This season has pending simulation work. Continue before saving shared history.');
@@ -217,11 +235,7 @@ export async function climberTransfer(state: ClimbState, personId: string) {
   if (portablePart?.select !== 'persona' || calendarPart?.select !== 'calendar')
     throw Error('The complete portable history is unavailable.');
   const portable = validatePortablePerson(portablePart.value),
-    raw = canonicalPersona(archiveOf(state));
-  const sha256 = Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))),
-    (b) => b.toString(16).padStart(2, '0'),
-  ).join('');
+    { raw, sha256, atMs } = await sourceArchive(state);
   return {
     raw,
     transfer: {
@@ -229,7 +243,7 @@ export async function climberTransfer(state: ClimbState, personId: string) {
       sourceRole: personId,
       portable,
       calendar: calendarPart.value,
-      checkpoint: { sha256, atMs: JSON.parse(raw).current.at },
+      checkpoint: { sha256, atMs },
     },
     limitations: [
       'The complete original community Run remains in the local source archive. A new opening maps remembered identities and clocks; it does not record travel, healing or new qualifications.',

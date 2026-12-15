@@ -79,7 +79,7 @@ async function boot(all = false, seed = 20261018) {
   if (all) {
     const { season, climb } = newSeason(seed);
     await (game as unknown as Driver).resume({
-      v: 2,
+      v: 3,
       ownership: {
         runId: 'local-test-fixture',
         heads: [],
@@ -309,7 +309,7 @@ it('shows the saved climb, mountain and time beside Continue without advancing t
   const { season, climb } = newSeason(23);
   for (let i = 0; i < 13; i++) step(climb);
   const saved = JSON.stringify({
-    v: 2,
+    v: 3,
     ownership: {
       runId: 'local-test-fixture',
       heads: [],
@@ -340,8 +340,9 @@ it('keeps an unsupported HF3 local save and explains it cannot resume', async ()
   const saved = JSON.stringify({ v: 1, engine: '2.23.0' });
   localStorage.setItem('games-rope.save.cast.v1', saved);
   await boot();
-  expect(document.body.textContent).toContain('cannot be opened in this version of Rope');
-  expect(document.body.textContent).toContain('It has not been deleted. Start a new game');
+  expect(document.body.textContent).toContain(
+    'made in an earlier version of The Rope, and it can’t continue',
+  );
   expect([...document.querySelectorAll('button')].some((button) => button.textContent === 'Resume')).toBe(
     false,
   );

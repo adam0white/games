@@ -38,6 +38,18 @@ const digest = async (raw: string) =>
     b.toString(16).padStart(2, '0'),
   ).join('');
 
+const sizes = new WeakMap<RawArchive, number>();
+/** The length both lists take in a saved file. Each archive is measured once: it can be tens of megabytes. */
+function retainedLength(sources: SourceArchive[], archives: RawArchive[]): number {
+  let length = JSON.stringify({ sources, archives: [] }).length + Math.max(0, archives.length - 1);
+  for (const archive of archives) {
+    const known = sizes.get(archive) ?? JSON.stringify(archive).length;
+    sizes.set(archive, known);
+    length += known;
+  }
+  return length;
+}
+
 /** Run-scoped ownership, recording and source archive. No current shelf reads on local load. */
 export class Continuity {
   generation = 0;
@@ -301,7 +313,7 @@ export class Continuity {
     if (
       !Array.isArray(sources) ||
       !Array.isArray(archives) ||
-      (!file && JSON.stringify({ sources, archives }).length > this.archiveLimit)
+      (!file && retainedLength(sources, archives) > this.archiveLimit)
     )
       throw new Error('The saved archive is too large to load.');
     this.invalidate();
@@ -398,6 +410,7 @@ export class Continuity {
       const parent = this.heads.find((p) => p.castId === castId);
       let envelope: PersonaEnvelope;
       let raw: unknown;
+      let known: string | undefined;
       if (!person.body.alive) {
         if (!parent)
           throw new Error('This run controls no living history for this person that it can close.');
@@ -419,6 +432,7 @@ export class Continuity {
       } else {
         const captured = await climberTransfer(state.climb, person.id);
         raw = captured.raw;
+        known = captured.transfer.checkpoint.sha256;
         const branchId = fork ? crypto.randomUUID() : (parent?.branchId ?? crypto.randomUUID());
         envelope = await createPersona({
           format: 'hf-persona/1',
@@ -435,16 +449,19 @@ export class Continuity {
       // Preserve full actual source before publication, including failed CAS attempts, local only.
       if (raw) {
         if (typeof raw !== 'string') throw new Error('The complete HF source archive is unavailable.');
-        const sha256 = await digest(raw);
+        const sha256 = known ?? (await digest(raw));
         if (!current()) throw new Error('The run changed before the history could be saved.');
         const existing = this.archives.find((a) => a.sha256 === sha256);
         if (existing && existing.raw !== raw) throw new Error('Conflicting complete source archive.');
-        const archives = existing ? this.archives : [...this.archives, { sha256, raw }];
+        // One Run lives the whole season, so this archive contains the person's earlier ones. Keep the newest.
         const retained = [
-          ...this.sources,
+          ...this.sources.filter((s) => s.envelope.castId !== castId || s.archiveSha256 === sha256),
           { revision: envelope.revision, source: envelope.source, envelope, archiveSha256: sha256 },
         ];
-        if (JSON.stringify({ sources: retained, archives }).length > this.archiveLimit)
+        const archives = (existing ? this.archives : [...this.archives, { sha256, raw }]).filter((a) =>
+          retained.some((s) => s.archiveSha256 === a.sha256),
+        );
+        if (retainedLength(retained, archives) > this.archiveLimit)
           throw new Error(
             'Complete source archive exceeds capacity. Download this run. This history was not published.',
           );

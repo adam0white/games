@@ -414,6 +414,7 @@ it('REVIEW disposed pending resume protects replacement save', async () => {
       finish = resolve;
     });
   const pending = old.resume(saved);
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'), { timeout: 20000 });
   (old as unknown as Game).destroy();
   localStorage.setItem('games-rope.save.cast.v1', 'replacement-save');
   finish();

@@ -114,7 +114,7 @@ function opening() {
 function native() {
   const { season, climb, start } = opening();
   return {
-    v: 2,
+    v: 3,
     engine: ENGINE_VERSION,
     season,
     start,
@@ -148,14 +148,12 @@ it('uses plain refusal text and keeps raw file errors behind lab=1', async () =>
       load(): unknown;
       titlePage(): void;
       filePage(): void;
-      startupError: string;
     };
     driver.entry = 'native';
     driver.savedText = JSON.stringify({ v: 1 });
     expect(driver.load()).toBeNull();
     const notice =
-      'This saved season cannot be opened in this version of Rope. It has not been deleted. Start a new game to play.';
-    expect(driver.startupError).toBe(notice);
+      'Your saved season was made in an earlier version of The Rope, and it can’t continue. A new season replaces it.';
     driver.titlePage();
     expect(root.querySelector('.page-body [role="status"]')?.textContent).toBe(notice);
     expect(root.querySelector('[data-a="new"]')).not.toBeNull();
@@ -164,8 +162,8 @@ it('uses plain refusal text and keeps raw file errors behind lab=1', async () =>
       expect(driver.load()).toBeNull();
       driver.titlePage();
       expect(root.querySelector('.page-body [role="status"]')?.textContent).toBe(notice);
-      expect(driver.startupError).toBe(notice);
-      expect(root.textContent).not.toContain('earlier version');
+      expect(root.querySelector('[data-a="new"]')?.textContent).toBe('Begin a new season');
+      expect(root.querySelector('[data-a="continue"]')).toBeNull();
     }
     driver.entry = 'file';
     driver.filePage();
@@ -534,7 +532,7 @@ it.each([false, true])(
     expect(ownership.heads).toHaveLength(localOnly ? 0 : 5);
     expect(shelfState.revisions).toHaveLength(localOnly ? 0 : 5);
     const packet = {
-      v: 2,
+      v: 3,
       engine: ENGINE_VERSION,
       season: state.season,
       start: state.season.start!,
@@ -610,7 +608,7 @@ it.each(['deleted', 'null'])(
     const state = await source.fresh(7);
     expect(source.skipped).toHaveLength(1);
     const packet = {
-      v: 2,
+      v: 3,
       engine: ENGINE_VERSION,
       season: state.season,
       start: state.season.start!,

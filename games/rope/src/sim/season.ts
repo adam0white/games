@@ -11,14 +11,15 @@ import {
   hurtLevel,
   makeWorld,
   type NarrationVersion,
+  readSaved,
   replay,
-  restore,
+  replayFrames,
   snapshot,
   startClimb,
 } from './climb.ts';
 import { interruptActivity } from './commands.ts';
 import { type Branch, type Facts, factsOf } from './debrief.ts';
-import { type Affordance, archiveOf, type Person, stepPeople } from './hf4.ts';
+import { type Affordance, archiveOf, handOver, type Person, stepPeople } from './hf4.ts';
 import { SEASON } from './mountain.ts';
 import { createParty, MEMBERS } from './party.ts';
 import { admitClimber, type Chapter, checkChapter } from './passport.ts';
@@ -32,10 +33,10 @@ export interface ClimbSummary {
   notes: string[];
 }
 
+/** All a rebuild needs of a finished climb: what the player did and when it ended. Not a second copy of its state. */
 export interface PastClimb {
-  start: string;
   inputs: ClimbState['inputs'];
-  state: string;
+  until: number;
   branch: Branch | null;
 }
 
@@ -133,12 +134,11 @@ export function* nextClimbFrames(
   season: SeasonState,
   played: ClimbState,
   branch: Branch | null,
-): Generator<void, ClimbState | null, void> {
+): Generator<number | undefined, ClimbState | null, void> {
   season.past ??= [];
   season.past.push({
-    start: season.start ?? '',
     inputs: structuredClone(played.inputs),
-    state: snapshot(played),
+    until: played.minute,
     branch,
   });
   season.history.push({
@@ -159,7 +159,16 @@ export function* nextClimbFrames(
   yield* valleyFrames(played, day * 1440 + next.startMinuteOfDay);
   const continued = archiveOf(played);
   season.climbNo = played.climbNo + 1;
-  const climb = startClimb(season.seed, day, undefined, next.id, season.climbNo, continued, played.hfActive);
+  const climb = startClimb(
+    season.seed,
+    day,
+    undefined,
+    next.id,
+    season.climbNo,
+    continued,
+    played.hfActive,
+    handOver(played, continued),
+  );
   if (played.fieldRules) climb.fieldRules = { ...played.fieldRules };
   aftermath(climb, season.history.at(-1)?.facts ?? {});
   season.start = snapshot(climb);
@@ -248,7 +257,8 @@ export function valley(state: ClimbState, to: number): void {
   let result = frames.next();
   while (!result.done) result = frames.next();
 }
-export function* valleyFrames(state: ClimbState, to: number): Generator<void, void, void> {
+/** Yields the minute reached after each public HF call. */
+export function* valleyFrames(state: ClimbState, to: number): Generator<number, void, void> {
   state.hfMode = 'valley';
   for (const p of state.people) interruptActivity(state, p, 'the climb ended; return to the valley');
   const world = (s: ClimbState) => ({
@@ -285,42 +295,86 @@ export function* valleyFrames(state: ClimbState, to: number): Generator<void, vo
     converse: () => ({ placeId: 'valley' }),
   });
   // The public Run advances every bodily/agenda owner across the actual valley interval.
-  yield* stepPeople(state, world, to, {}, undefined, 30);
+  const days = stepPeople(state, world, to, {}, undefined, 30);
+  while (!days.next().done) yield state.minute;
   state.minute = to;
   delete state.hfPhase;
   delete state.hfMode;
 }
 
-/** Reconstruct every prior played climb and valley interval before trusting a later initial state. */
-export function validateSeasonStart(
+/** Where a rebuild has got to: which climb, and whether it is the climb itself or the valley days after it. */
+export interface RebuildProgress {
+  climbNo: number;
+  valley: boolean;
+  minute: number;
+}
+
+/**
+ * Live the season again from its seed, up to the start of the current climb. Each climb and each valley interval
+ * runs once, and the next starts from the live result. Restoring a saved archive would execute every earlier climb
+ * again.
+ */
+export function* seasonFrames(
+  seed: number,
+  chapter: Chapter | undefined,
+  past: PastClimb[],
+): Generator<RebuildProgress, { season: SeasonState; climb: ClimbState }, void> {
+  if (
+    !Array.isArray(past) ||
+    past.length > 2 ||
+    past.some((entry) => !Array.isArray(entry?.inputs) || !Number.isSafeInteger(entry.until))
+  )
+    throw new Error('This saved history contains an unsupported sequence of earlier climbs.');
+  const opening = newSeason(seed, chapter);
+  const season = opening.season;
+  let climb = opening.climb;
+  for (const entry of past) {
+    const climbNo = climb.climbNo;
+    const replaying = replayFrames(climb, entry.inputs, entry.until);
+    let minute = replaying.next();
+    for (; !minute.done; minute = replaying.next()) yield { climbNo, valley: false, minute: minute.value };
+    const played = minute.value;
+    if (!played.over || played.minute !== entry.until)
+      throw new Error('An earlier climb does not replay to its saved outcome.');
+    const days = nextClimbFrames(season, played, entry.branch);
+    let day = days.next();
+    for (; !day.done; day = days.next()) yield { climbNo, valley: true, minute: day.value ?? played.minute };
+    if (!day.value) throw new Error('The season has ended, so there is no next climb.');
+    climb = day.value;
+  }
+  return { season, climb };
+}
+
+const checkStart = (season: SeasonState, start: string): void => {
+  if (season.start !== start)
+    throw new Error('This climb’s starting state does not match the accepted people and earlier climbs.');
+};
+
+/** The saved season and its current climb, rebuilt and checked byte for byte against the saved state. */
+export function* rebuildFrames(
   seed: number,
   chapter: Chapter | undefined,
   past: PastClimb[],
   start: string,
-): SeasonState {
-  if (!Array.isArray(past) || past.length > 2)
-    throw new Error('This saved history contains an unsupported sequence of earlier climbs.');
-  const opening = newSeason(seed, chapter);
-  const season = opening.season;
-  for (const entry of past) {
-    if (entry.start !== season.start)
-      throw new Error('An earlier climb starts from a different saved state.');
-    const saved = restore(entry.state);
-    const played = replay(entry.start, entry.inputs, saved.minute);
-    if (!played.over || snapshot(played) !== entry.state)
-      throw new Error('An earlier climb does not replay to its saved outcome.');
-    if (!nextClimb(season, played, entry.branch))
-      throw new Error('The season has ended, so there is no next climb.');
-  }
-  if (season.start !== start)
-    throw new Error('This climb’s starting state does not match the accepted people and earlier climbs.');
-  return season;
+  inputs: ClimbState['inputs'],
+  state: string,
+): Generator<RebuildProgress, { season: SeasonState; climb: ClimbState }, void> {
+  const { season, climb } = yield* seasonFrames(seed, chapter, past);
+  checkStart(season, start);
+  const saved = readSaved(state);
+  const replaying = replayFrames(climb, inputs, saved.minute, undefined, saved.hfPhase);
+  let minute = replaying.next();
+  for (; !minute.done; minute = replaying.next())
+    yield { climbNo: climb.climbNo, valley: false, minute: minute.value };
+  if (snapshot(minute.value) !== state)
+    throw new Error('This saved season does not replay exactly. Keep it and start fresh.');
+  return { season, climb: minute.value };
 }
 
 /** Playtest export (AGENTS.md): seed, start state, input log and final state replay the player's climb. */
 export interface PlaytestExport {
   game: 'rope';
-  v: 2;
+  v: 3;
   engine: string;
   seed: number;
   climbNo: number;
@@ -343,7 +397,7 @@ export function exportClimb(
 ): PlaytestExport {
   return {
     game: 'rope',
-    v: 2,
+    v: 3,
     engine,
     seed: s.seed,
     climbNo: s.climbNo,
@@ -357,10 +411,28 @@ export function exportClimb(
   };
 }
 
+/** The play log for the lab: what the player did, not a copy of everyone's state. The seed replays the rest. */
+export function tapeOf(season: SeasonState, s: ClimbState, engine: string) {
+  return {
+    game: 'rope' as const,
+    v: 3 as const,
+    tape: true as const,
+    engine,
+    seed: s.seed,
+    climbNo: s.climbNo,
+    seasonDay: s.day - FIRST_DAY + 1,
+    mountain: s.mountain,
+    minute: s.minute,
+    over: s.over,
+    inputs: structuredClone(s.inputs),
+    past: structuredClone(season.past ?? []),
+    results: season.history.map(({ climbNo, facts }) => ({ climbNo, facts: structuredClone(facts) })),
+  };
+}
+
 /** Reconstruct the exact current Run, host phase and input tape. Older save formats refuse. */
 export function replayExport(e: PlaytestExport): ClimbState {
-  restore(e.start);
-  const saved = restore(e.state);
+  const saved = readSaved(e.state);
   const narration: NarrationVersion | undefined = undefined;
   const reconstructed = replay(e.start, e.inputs, saved.minute, narration, saved.hfPhase);
   if (snapshot(reconstructed) !== e.state)

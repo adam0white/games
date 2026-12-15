@@ -5,6 +5,7 @@ import {
   createRun,
   DEFAULT_NORMS,
   exportRun,
+  forkRun,
   step as frameworkStep,
   type Input,
   inspect,
@@ -243,6 +244,45 @@ export function hfRunOf(s: ClimbState): Run {
 }
 export function archiveOf(s: ClimbState): RunArchive {
   return exportRun(hfRunOf(s)) as RunArchive;
+}
+/** An independent copy of a live climb. HF branches the live Run; its accepted past is not executed again. */
+export function forkState(s: ClimbState): ClimbState {
+  const run = hfRunOf(s),
+    runtime = runtimeOf(s);
+  const { hf, ...host } = s;
+  const copy = { ...structuredClone(host), hf } as ClimbState;
+  runs.set(copy, forkRun(run));
+  runtimes.set(copy, { ...runtime, identities: new Map(runtime.identities) });
+  return copy;
+}
+/** Give a state's live Run to its successor, so the successor need not execute the whole past to exist.
+ * The old state keeps its archive and loses its live Run: two states never step the same Run. */
+export function handOver(from: ClimbState, archive: RunArchive): Run {
+  const run = hfRunOf(from);
+  from.hf = archive;
+  runs.delete(from);
+  runtimes.delete(from);
+  return run;
+}
+export function adoptRun(s: ClimbState, run: Run): void {
+  runs.set(s, run);
+}
+/** Changes whenever the simulation, the input log or a pending request changes. Cheaper than a full snapshot. */
+export function stateStamp(s: ClimbState): string {
+  const at = runtimes.get(s)?.at ?? s.hf.current.at;
+  return [
+    at,
+    s.minute,
+    s.over,
+    s.inputs.length,
+    s.lines.length,
+    s.journal.length,
+    s.hfQueue.length,
+    s.hfEventCursor ?? '',
+    s.hfPhase?.steps ?? 0,
+    Object.keys(s.hfRequests).join(),
+    Object.keys(s.hfReleased).join(),
+  ].join('|');
 }
 export function syncReadings(s: ClimbState): void {
   const run = hfRunOf(s),
@@ -775,7 +815,8 @@ export function* stepPeople(
         target,
         steps: s.hfPhase!.steps + 1,
         events,
-        result: JSON.parse(JSON.stringify(result)) as StepResult,
+        // HF results are detached and frozen; a snapshot serializes this one only when it is taken.
+        result: result as unknown as StepResult,
       };
       yield;
     } else alreadyRead = false;
@@ -795,8 +836,8 @@ export function* stepPeople(
       result = need(step(run, { until: target, inputs: [] }));
       continue;
     }
-    const { hf, ...host } = s;
-    const candidate = { ...structuredClone(host), hf } as ClimbState,
+    const { hf, hfPhase, ...host } = s;
+    const candidate = { ...structuredClone(host), hf, hfPhase } as ClimbState,
       receipts: Input[] = [];
     for (const request of [...result.boundary.requests].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,

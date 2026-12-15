@@ -14,6 +14,7 @@ import { DISCOVERIES } from './discoveries.ts';
 import {
   type Activity,
   type Affordance,
+  adoptRun,
   archiveOf,
   createClimbRun,
   enqueue,
@@ -295,6 +296,7 @@ export function startClimb(
   climbNo = 1,
   continuing?: RunArchive,
   active: Record<string, Activity> = {},
+  live?: import('@adam0white/human-framework').Run,
 ): ClimbState {
   const m = MOUNTAINS[mountainId];
   if (!m) throw new Error(`no mountain ${mountainId}`);
@@ -367,6 +369,8 @@ export function startClimb(
     climbNo,
     beatsDone: [],
   };
+  // The live Run already reached this archive. Restoring the archive instead executes every earlier climb again.
+  if (continuing && live) adoptRun(s, live);
   if (continuing) syncReadings(s);
   else createClimbRun(s, party);
   // Climb 1 meets the party a person at a time: two at the hut door, the rest along the first leg (quietLines).
@@ -2498,7 +2502,8 @@ function quietLines(s: ClimbState, m: Mountain): void {
 
 export const snapshot = (s: ClimbState): string =>
   canonicalPersona(JSON.parse(JSON.stringify({ ...s, hf: archiveOf(s) })));
-export const restore = (json: string): ClimbState => {
+/** The saved fields of a climb, checked for edition but not brought back to life. Reading them costs no replay. */
+export const readSaved = (json: string): ClimbState => {
   const s = JSON.parse(json) as ClimbState;
   if (
     !s.hf ||
@@ -2506,6 +2511,10 @@ export const restore = (json: string): ClimbState => {
     s.hf.engine?.package !== `@adam0white/human-framework@${FRAMEWORK_VERSION}`
   )
     throw Error('This saved climb uses an older simulation. Keep the file and start a fresh season.');
+  return s;
+};
+export const restore = (json: string): ClimbState => {
+  const s = readSaved(json);
   syncReadings(s);
   return s;
 };
@@ -2518,7 +2527,20 @@ export function replay(
   narration?: NarrationVersion,
   phase?: Pick<NonNullable<ClimbState['hfPhase']>, 'from' | 'to' | 'steps'>,
 ): ClimbState {
-  const s = restore(startJson);
+  const frames = replayFrames(restore(startJson), inputs, until, narration, phase);
+  let result = frames.next();
+  while (!result.done) result = frames.next();
+  return result.value;
+}
+
+/** The same replay from a start that is already live, one game minute at a time. Yields the minute reached. */
+export function* replayFrames(
+  s: ClimbState,
+  inputs: readonly Input[],
+  until?: number,
+  narration?: NarrationVersion,
+  phase?: Pick<NonNullable<ClimbState['hfPhase']>, 'from' | 'to' | 'steps'>,
+): Generator<number, ClimbState, void> {
   const savedNarration = s.narration;
   if (narration !== undefined) s.narration = narration;
   s.inputs = inputs.map((x) => ({ ...x }));
@@ -2528,8 +2550,10 @@ export function replay(
       s.hfQueue.length > 0 ||
       s.inputs.some((i) => i.t === 'release-person' && i.at === s.minute + 1)) &&
     ((phase?.from ?? until) === undefined || s.minute < (phase?.from ?? until)!)
-  )
+  ) {
     step(s);
+    yield s.minute;
+  }
   if (phase) {
     if (
       s.minute !== phase.from ||
