@@ -7,9 +7,10 @@ import {
   currentSourceTrust,
   currentTies,
 } from '../src/sim/hf-readings.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 function meet() {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   const r = w.residents.find((p) => p.id === 'hacer')!;
   r.where = 'home';
   w.k.at = 'door:hacer';

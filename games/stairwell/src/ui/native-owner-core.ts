@@ -11,7 +11,6 @@ import {
   buildingEngine,
   buildingTravelMinutes,
   openBuilding,
-  usedLegacyMathRecovery,
 } from '../sim/hf-game.ts';
 import { currentBody } from '../sim/hf-readings.ts';
 import type { ReplayProgress } from '../sim/hf-replay.ts';
@@ -56,7 +55,6 @@ export type OwnerView = {
   revision: number;
   provenance?: unknown;
   receipts?: unknown;
-  legacyMathRecovered?: true;
 };
 const places: Place[] = [
   'room',
@@ -232,9 +230,6 @@ export function createNativeOwnerDispatcher(
       revision,
       provenance,
       receipts,
-      ...((operation.kind === 'notebook' || operation.kind === 'file') && usedLegacyMathRecovery(world)
-        ? { legacyMathRecovered: true as const }
-        : {}),
     } satisfies OwnerView);
   };
   dispatch.revision = () => revision;

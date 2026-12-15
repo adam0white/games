@@ -30,7 +30,7 @@ import { currentBody } from '../sim/hf-readings.ts';
 import { replayBuilding } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint } from '../sim/hf-run.ts';
 import type { BuildingEdition, BuildingWorld } from '../sim/hf-world.ts';
-import { isWorkEdition } from '../sim/hf-world.ts';
+import { GAME_VERSION, isWorkEdition } from '../sim/hf-world.ts';
 import {
   ALLOCATION,
   admitNativeCast,
@@ -411,7 +411,7 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
   async function arrive(
     seed: number,
     fresh = false,
-    edition: BuildingEdition = 'stairwell@14',
+    edition: BuildingEdition = GAME_VERSION,
     onLocal?: LocalStart,
   ): Promise<BuildingWorld> {
     if (file) throw new Error('Saved-file play cannot start a shared character chapter.');

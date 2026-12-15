@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-game.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
 import { createNativeOwner } from '../src/ui/native-owner.ts';
 import {
@@ -43,8 +44,8 @@ class ControlledWorker implements NativeReaderWorker {
 
 test('game-level dispatcher retains the actual Run across commands and complete snapshots', async () => {
   const dispatch = createNativeOwnerDispatcher();
-  const opened = (await dispatch({ kind: 'open', args: [17, 'stairwell@16'] })) as OwnerView;
-  const local = openBuilding(17, 'stairwell@16');
+  const opened = (await dispatch({ kind: 'open', args: [17, WORK_START_VERSION] })) as OwnerView;
+  const local = openBuilding(17, WORK_START_VERSION);
   expect(() => projectedTravel(opened.world, 'room', 'roof')).toThrow();
   await dispatch({ kind: 'act', input: { kind: 'go', to: 'bakery' } });
   actBuilding(local, { kind: 'go', to: 'bakery' });
@@ -62,7 +63,7 @@ test('client keeps one DTO identity and public projections, and rejects stale re
   const dispatch = createNativeOwnerDispatcher(),
     worker = new ControlledWorker(),
     owner = createNativeOwner(() => worker);
-  const first = owner.update({ kind: 'open', args: [7, 'stairwell@16'] });
+  const first = owner.update({ kind: 'open', args: [7, WORK_START_VERSION] });
   await Promise.resolve();
   worker.reply(0, await dispatch(worker.sent[0].operation));
   const opened = await first;
@@ -87,12 +88,12 @@ test('discarded candidate cannot mutate active DTO or complete a late command', 
   const active = createNativeOwner(() => activeWorker),
     candidate = createNativeOwner(() => candidateWorker);
   const dispatch = createNativeOwnerDispatcher();
-  const start = active.update({ kind: 'open', args: [7, 'stairwell@16'] });
+  const start = active.update({ kind: 'open', args: [7, WORK_START_VERSION] });
   await Promise.resolve();
   activeWorker.reply(0, await dispatch(activeWorker.sent[0].operation));
   const view = await start,
     before = structuredClone(view.world);
-  const pending = candidate.update({ kind: 'open', args: [8, 'stairwell@16'] });
+  const pending = candidate.update({ kind: 'open', args: [8, WORK_START_VERSION] });
   const cancelled = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   await Promise.resolve();
   candidate.dispose();
@@ -136,7 +137,7 @@ test('unmatched responses cannot settle a request and snapshots follow the accep
   const worker = new ControlledWorker(),
     owner = createNativeOwner(() => worker),
     dispatch = createNativeOwnerDispatcher();
-  const opening = owner.update({ kind: 'open', args: [9, 'stairwell@16'] });
+  const opening = owner.update({ kind: 'open', args: [9, WORK_START_VERSION] });
   const snapshot = owner.snapshot();
   await Promise.resolve();
   for (const listener of worker.listeners.get('message') ?? [])
@@ -153,7 +154,7 @@ test('unmatched responses cannot settle a request and snapshots follow the accep
 
 test('rejected game commands and stale expected revisions preserve the actual checkpoint', async () => {
   const dispatch = createNativeOwnerDispatcher();
-  await dispatch({ kind: 'open', args: [7, 'stairwell@16'] });
+  await dispatch({ kind: 'open', args: [7, WORK_START_VERSION] });
   const before = await dispatch({ kind: 'snapshot' });
   expect(() => dispatch({ kind: 'act', input: { kind: 'unknown' } as any })).toThrow();
   expect(dispatch.revision()).toBe(1);
@@ -166,7 +167,7 @@ test('a promoted owner rejects replacement opens without sending them to the act
   const worker = new ControlledWorker(),
     owner = createNativeOwner(() => worker),
     dispatch = createNativeOwnerDispatcher();
-  const opening = owner.update({ kind: 'open', args: [7, 'stairwell@16'] });
+  const opening = owner.update({ kind: 'open', args: [7, WORK_START_VERSION] });
   await Promise.resolve();
   worker.reply(0, await dispatch(worker.sent[0].operation));
   const view = await opening,
@@ -188,7 +189,7 @@ test('post-mutation projection failure reports changed revision and fatally stop
   });
   const worker = new ControlledWorker(),
     owner = createNativeOwner(() => worker);
-  const opening = owner.update({ kind: 'open', args: [7, 'stairwell@16'] });
+  const opening = owner.update({ kind: 'open', args: [7, WORK_START_VERSION] });
   await Promise.resolve();
   worker.reply(0, await dispatch(worker.sent[0].operation));
   const view = await opening,
@@ -216,7 +217,7 @@ test('a partially accepted Skip reports changed revision when a later minute fai
       throw Error('Later minute failed');
     },
   });
-  const view = (await dispatch({ kind: 'open', args: [7, 'stairwell@16'] })) as OwnerView;
+  const view = (await dispatch({ kind: 'open', args: [7, WORK_START_VERSION] })) as OwnerView;
   expect(() => dispatch({ kind: 'wait', expectedRevision: 1 })).toThrow(/Later minute/);
   expect(dispatch.revision()).toBe(2);
   expect(((await dispatch({ kind: 'snapshot' })) as ReturnType<typeof nativeNotebook>).minute).toBe(

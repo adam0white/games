@@ -31,7 +31,7 @@ const bread = (world: BuildingWorld, who: Rid) => {
 };
 /** A Monday world in which these things are on record. Rules only: the clock does not move. */
 function recorded(weeks: Partial<Record<Rid, Memory['kind'][]>>): BuildingWorld {
-  const world = openBuilding(7, 'stairwell@23');
+  const world = openBuilding(7);
   world.situations = [
     { kind: 'favour', people: ['hacer', 'sevim'], opensAt: 2040, variant: 0, result: 0 },
     { kind: 'loan', people: ['tarik', 'burak'], opensAt: 2340, variant: 0, result: 'expired' },
@@ -202,7 +202,7 @@ function happened(world: BuildingWorld, who: Rid, m: Memory): boolean {
 }
 
 test('in a played week every claim at the meeting points at a real event, and the saved week replays', () => {
-  const world = openBuilding(453, 'stairwell@23');
+  const world = openBuilding(453);
   let turn = 0;
   // Kept by this test, minute by minute, so that the rules cannot vouch for themselves.
   const promisedAt: Partial<Record<Rid, number>> = {};
@@ -270,13 +270,3 @@ test('in a played week every claim at the meeting points at a real event, and th
   expect(meeting?.raise).toBe((meeting?.yes ?? 0) >= 4);
   expect(replayBuilding(structuredClone(buildingEngine(world).checkpoint())).meeting).toEqual(meeting);
 }, 900_000);
-
-test('older editions keep no record and refuse to speak at a meeting', () => {
-  const world = openBuilding(7, 'stairwell@20');
-  remember(world, 'hacer', { kind: 'gate' });
-  expect(rOf(world, 'hacer').memories).toBeUndefined();
-  expect(() => actBuilding(world, { kind: 'speak', move: 'ask', who: 'hacer' })).toThrow('does not include');
-  const altered = structuredClone(world);
-  rOf(altered, 'hacer').memories = [];
-  expect(() => decodeBuildingWorld(altered)).toThrow();
-});

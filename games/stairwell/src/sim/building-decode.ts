@@ -1,12 +1,6 @@
 import { KAPICI, RIDS } from './building-cast.ts';
 import { type Input as BuildingInput, MEMORY_KINDS, SITUATION_KINDS } from './building-types.ts';
-import {
-  BUILDING_EDITIONS,
-  type BuildingWorld,
-  isWeekEdition,
-  usesPromiseRules,
-  usesRoundTwoRules,
-} from './hf-world.ts';
+import { BUILDING_EDITIONS, type BuildingWorld, isWeekEdition } from './hf-world.ts';
 import { validateNativeLifeInputs } from './native-cast-life.ts';
 
 type Check = (value: unknown) => void;
@@ -404,23 +398,6 @@ export function decodeBuildingWorld(inputValue: unknown): BuildingWorld {
     world(inputValue);
     const w = inputValue as BuildingWorld;
     if (!w.stories || (isWeekEdition(w.version) ? w.month !== undefined : w.month === undefined)) fail();
-    if (
-      !usesRoundTwoRules(w.version) &&
-      (w.situations !== undefined ||
-        w.protocol.gateReactionAt !== undefined ||
-        w.reports.some((report) => report.consequences !== undefined) ||
-        w.inputs.some((command) => command.kind === 'settle-situation'))
-    )
-      fail();
-    if (
-      !usesPromiseRules(w.version) &&
-      (w.residents.some((r) => r.memories !== undefined || r.answered !== undefined) ||
-        w.meeting?.stands !== undefined ||
-        w.meeting?.move !== undefined ||
-        w.meeting?.done === false ||
-        w.inputs.some((command) => command.kind === 'speak'))
-    )
-      fail();
     if (w.situations?.some((situation, i) => situation.opensAt <= (w.situations?.[i - 1]?.opensAt ?? 1440)))
       fail();
     if (w.residents.length !== RIDS.length || new Set(w.residents.map((r) => r.id)).size !== RIDS.length)

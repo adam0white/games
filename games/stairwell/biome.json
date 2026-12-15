@@ -10,9 +10,7 @@
       "!scratch",
       "!docs/playtests/*.json",
       "!.claude",
-      "!pnpm-lock.yaml",
-      "!historical/stairwell/test/fixtures/*.json",
-      "!historical/stairwell/test/browser-reference"
+      "!pnpm-lock.yaml"
     ]
   },
   "formatter": {

@@ -10,12 +10,11 @@ import {
   actBuilding,
   advanceBuildingMinute,
   buildingEngine,
-  openReplayBuilding,
+  openBuilding,
   restoreBuilding,
-  usedLegacyMathRecovery,
 } from './hf-game.ts';
 import { type BuildingCheckpoint, HF_MINUTE } from './hf-run.ts';
-import type { BuildingWorld } from './hf-world.ts';
+import type { BuildingEdition, BuildingWorld } from './hf-world.ts';
 
 type Archive = BuildingCheckpoint<BuildingWorld>['archive'];
 /** Part of the recorded history replayed so far, from 0 to 1. Null means the
@@ -47,7 +46,12 @@ function playAgain(
     (Math.max(...days.map((day) => day.start)) + archive.initial.spec.definitions.calendar.dayMs) / HF_MINUTE;
   if (source.minute >= calendarEnd || source.applied !== source.inputs.length)
     throw new Error('The recorded game exceeds its authored calendar or has unapplied commands.');
-  const world = openReplayBuilding(source, arrivals);
+  const world = openBuilding(
+    source.seed,
+    source.version as BuildingEdition,
+    arrivals,
+    source.nativeLife ?? [],
+  );
   opened?.(world);
   const steps = archive.current.counters.nextTransaction - 1;
   const report = () => {
@@ -115,7 +119,7 @@ export function replayBuilding(checkpoint: unknown): BuildingWorld {
     const world = playAgain(source, expected.archive);
     if (canonicalPersona(buildingEngine(world).checkpoint()) !== canonicalPersona(expected))
       throw new Error('The complete host state or HF archive differs from the recorded game.');
-    return usedLegacyMathRecovery(source) ? source : world;
+    return world;
   } catch (cause) {
     throw new Error('This notebook cannot be opened by this game version. Start fresh. Keep the file.', {
       cause,

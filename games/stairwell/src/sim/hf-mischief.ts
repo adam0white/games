@@ -17,14 +17,7 @@ import { currentBody, currentNormUnderstanding, currentTraits } from './hf-readi
 import type { BuildingActivity } from './hf-run.ts';
 import { recordBuildingConsequence } from './hf-situations.ts';
 import { remember } from './hf-vote.ts';
-import {
-  type BuildingWorld,
-  buildingDay,
-  sayBuilding,
-  stampBuilding,
-  usesRevisedRules,
-  usesRoundTwoRules,
-} from './hf-world.ts';
+import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
 
 function prankHarm(world: BuildingWorld, person: Rid): BuildingEvent {
   return {
@@ -88,11 +81,6 @@ export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void
       'journal',
     );
     stampBuilding(world, 'swap');
-    if (!usesRevisedRules(world.version))
-      world.protocol.paperMixups.push(
-        { at: world.minute + 60, reader: 'hacer', other: 'sevim' },
-        { at: world.minute + 60, reader: 'sevim', other: 'hacer' },
-      );
   }
   const witness = witnesses.find((resident) => resident.id !== 'derya');
   if (witness) {
@@ -104,21 +92,19 @@ export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void
         claims: [{ prop: 'kapici:reliable', value: false, confidence: 0.6 }],
       }),
     ]);
-    if (usesRoundTwoRules(world.version)) {
-      applyBuildingEvents(world, [prankHarm(world, witness.id)]);
-      if (what === 'gate') {
-        delete world.protocol.gateReactionAt;
-        gateComplaint(world, witness.id);
-      } else {
-        remember(world, witness.id, { kind: 'swap-seen' });
-        recordBuildingConsequence(world, {
-          summary: `${nameOf(witness.id)} saw you swap the newspapers and asked you to put them back.`,
-          sore: witness.id,
-          weight: 2,
-        });
-      }
-    } else sayBuilding(world, 'narrator', `${nameOf(witness.id)} saw you do it.`, 'event');
-  } else if (what === 'gate' && usesRoundTwoRules(world.version)) {
+    applyBuildingEvents(world, [prankHarm(world, witness.id)]);
+    if (what === 'gate') {
+      delete world.protocol.gateReactionAt;
+      gateComplaint(world, witness.id);
+    } else {
+      remember(world, witness.id, { kind: 'swap-seen' });
+      recordBuildingConsequence(world, {
+        summary: `${nameOf(witness.id)} saw you swap the newspapers and asked you to put them back.`,
+        sore: witness.id,
+        weight: 2,
+      });
+    }
+  } else if (what === 'gate') {
     world.protocol.gateReactionAt ??= Math.min(world.minute + 15, (buildingDay(world) - 1) * 1440 + 1260);
   }
 }
@@ -270,15 +256,13 @@ export function sceneEffectsBuilding(world: BuildingWorld): void {
         claims: [{ prop: `${effect.other}:nosy`, value: true, confidence: 0.7 }],
       }),
     );
-    if (usesRoundTwoRules(world.version)) {
-      events.push(prankHarm(world, effect.reader));
-      remember(world, effect.reader, { kind: 'swap-found' });
-      recordBuildingConsequence(world, {
-        summary: `${nameOf(effect.reader)} found someone else’s pencil marks and asked you to stop swapping the papers.`,
-        sore: effect.reader,
-        weight: 2,
-      });
-    }
+    events.push(prankHarm(world, effect.reader));
+    remember(world, effect.reader, { kind: 'swap-found' });
+    recordBuildingConsequence(world, {
+      summary: `${nameOf(effect.reader)} found someone else’s pencil marks and asked you to stop swapping the papers.`,
+      sore: effect.reader,
+      weight: 2,
+    });
     world.protocol.paperMixups.splice(world.protocol.paperMixups.indexOf(effect), 1);
   }
   for (const record of world.protocol.wrongParcels) {

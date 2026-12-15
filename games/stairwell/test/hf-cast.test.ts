@@ -12,7 +12,7 @@ import {
 import { currentDeparture, retainedOpening } from '../src/sim/hf-cast.ts';
 import { buildingEngine, openBuilding, restoreBuilding } from '../src/sim/hf-game.ts';
 import { admitted, type BuildingResolver, BuildingRun, HF_MINUTE } from '../src/sim/hf-run.ts';
-import { openingWorld } from '../src/sim/hf-world.ts';
+import { GAME_VERSION, MONTH_VERSION, openingWorld } from '../src/sim/hf-world.ts';
 
 const resolver: BuildingResolver<{ deliveries: number }> = {
   action() {
@@ -182,7 +182,7 @@ test('a current native sourced owed worship and pending duty continue through th
     limitations: [],
   });
   const arrival = retainedOpening(parent, OPENING, openingPerson('hacer'));
-  const target = buildingEngine(openBuilding(19, 'stairwell@14', [arrival]));
+  const target = buildingEngine(openBuilding(19, GAME_VERSION, [arrival]));
   const continued = currentDeparture(target, 'hacer', []).transfer.portable;
   expect(continued.retained.agenda.owed).toEqual(
     departure.transfer.portable.retained.agenda.owed.map((owed) => ({
@@ -233,25 +233,25 @@ test('a current native sourced owed worship and pending duty continue through th
     emptyPortableOpening(openingPerson('hacer')),
     { offsetMs: 0, references: [] },
   );
-  expect(() => openBuilding(27, 'stairwell@14', [bypass])).toThrow(/calendar windows.*Keep the file/);
+  expect(() => openBuilding(27, GAME_VERSION, [bypass])).toThrow(/calendar windows.*Keep the file/);
   const publicBypass = BuildingRun.open(
     buildingSpec(27),
     [...RIDS, KAPICI].map((id) =>
       id === 'hacer' ? bypass : openingPerson(id as Parameters<typeof openingPerson>[0]),
     ),
-    openingWorld(27, 'stairwell@14'),
+    openingWorld(27, GAME_VERSION),
   );
   expect(() => restoreBuilding(publicBypass.checkpoint())).toThrow(/calendar windows.*Keep the file/);
   const badMapping = structuredClone(arrival);
   if (!badMapping.portable) throw Error('Missing actual portable admission');
   badMapping.portable.mapping.offsetMs++;
-  expect(() => openBuilding(27, 'stairwell@14', [badMapping])).toThrow(/clock mapping.*Keep the file/);
+  expect(() => openBuilding(27, GAME_VERSION, [badMapping])).toThrow(/clock mapping.*Keep the file/);
   expect(source.checkpoint()).toEqual(departure.source);
 });
 
 test('the same authored parcel-privacy understanding survives week to month without relabelling its source', async () => {
   const person = openingPerson('hacer');
-  const sourceSpec = buildingSpec(7, 'stairwell@14');
+  const sourceSpec = buildingSpec(7, GAME_VERSION);
   const privacy = sourceSpec.definitions.norms.find((norm) => norm.id === 'privacy');
   if (!privacy) throw Error('Missing authored privacy rule');
   person.state.heldNorms = [
@@ -281,7 +281,7 @@ test('the same authored parcel-privacy understanding survives week to month with
     limitations: [],
   });
   const arrival = retainedOpening(parent, OPENING, openingPerson('hacer'));
-  const target = BuildingRun.open(buildingSpec(7, 'stairwell@15'), [arrival], {});
+  const target = BuildingRun.open(buildingSpec(7, MONTH_VERSION), [arrival], {});
   const continued = currentDeparture(target, 'hacer', []).transfer.portable;
   expect(continued.retained.heldNorms.find((norm) => norm.normId === 'privacy')?.provenance).toEqual(
     privacy.provenance,

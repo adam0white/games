@@ -7,10 +7,8 @@ import { BUILDING_EDITIONS, type BuildingWorld, buildingDay, buildingPeopleToget
 export type GameState = BuildingWorld;
 export type { Input, NewInput, Place, Said, Task } from './building-types.ts';
 export { nameOf } from './building-words.ts';
+export { GAME_VERSION, MONTH_VERSION, WORK_START_VERSION } from './hf-world.ts';
 export { INVENTABLE };
-export const GAME_VERSION = 'stairwell@23';
-export const MONTH_VERSION = 'stairwell@24';
-export const WORK_START_VERSION = 'stairwell@25';
 export const DAY_START = 420;
 export const DAY_END = 1260;
 export const TOP_FLOOR = 4;

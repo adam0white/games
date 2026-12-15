@@ -3,7 +3,6 @@
  */
 
 import {
-  type DeepReadonly,
   type Input as EngineInput,
   type Offer,
   type Payloads,
@@ -72,55 +71,17 @@ import {
   type BuildingEdition,
   type BuildingWorld,
   buildingPeopleTogether,
+  GAME_VERSION,
   openingWorld,
   planDay,
   reportBuilding,
   sayBuilding,
-  usesPromiseRules,
-  usesRevisedRules,
-  usesRoundTwoRules,
 } from './hf-world.ts';
 import { PRIVATE_WORK } from './month.ts';
 import { applyHostLife, validateNativeLifeInputs, validateNativeLifeOpening } from './native-cast-life.ts';
 import { DRAW, hashUnit } from './rng.ts';
 
 const engines = new WeakMap<BuildingWorld, BuildingRun<BuildingWorld>>();
-type OpeningPeople = DeepReadonly<readonly PersonAuthoring[]>;
-type OpeningPriors = Map<string, number[]>;
-const recoveredOpenings = new WeakMap<BuildingWorld, OpeningPriors>();
-
-export const usedLegacyMathRecovery = (world: BuildingWorld) => recoveredOpenings.has(world);
-
-function matchesLegacyBeliefs(expected: OpeningPeople, saved: OpeningPeople): boolean {
-  // Only allow an adjacent binary64 value for a fresh prior. All other opening
-  // data, including the portable authoring, still needs to match exactly.
-  const bits = new DataView(new ArrayBuffer(8));
-  function adjacent(a: number, b: number): boolean {
-    bits.setFloat64(0, a);
-    const first = bits.getBigUint64(0);
-    bits.setFloat64(0, b);
-    const distance = first - bits.getBigUint64(0);
-    return distance === 1n || distance === -1n;
-  }
-  const adjusted = expected.map((person, index) =>
-    person.portable
-      ? person
-      : {
-          ...person,
-          state: {
-            ...person.state,
-            beliefs: person.state.beliefs.map((belief, i) => {
-              const logOdds = saved[index]?.state.beliefs[i]?.logOdds;
-              return logOdds !== undefined && adjacent(belief.logOdds, logOdds)
-                ? { ...belief, logOdds }
-                : belief;
-            }),
-          },
-        },
-  );
-  return canonicalPersona(adjusted) === canonicalPersona(saved);
-}
-
 export function buildingEngine(world: BuildingWorld): BuildingRun<BuildingWorld> {
   const engine = engines.get(world);
   if (!engine) throw Error('This building needs its complete HF archive. Keep the source notebook.');
@@ -171,26 +132,13 @@ export function restoreBuilding(checkpoint: unknown): BuildingWorld {
     openingWorld(world.seed, world.version as BuildingEdition),
   );
   const currentPeople = canonicalOpening.exportArchive().initial.people;
-  const legacyMath = canonicalPersona(currentPeople) !== canonicalPersona(archive.initial.people);
-  if (
-    legacyMath &&
-    (usesRoundTwoRules(world.version) || !matchesLegacyBeliefs(currentPeople, archive.initial.people))
-  )
+  if (canonicalPersona(currentPeople) !== canonicalPersona(archive.initial.people))
     throw Error(
       'This character opening does not match its recorded fresh or retained source. Keep the file.',
     );
   validateMonthVisits(world, engine);
   validateMeetingSeatsBuilding(world, engine);
   engines.set(world, engine);
-  if (legacyMath)
-    recoveredOpenings.set(
-      world,
-      new Map(
-        archive.initial.people.flatMap((person) =>
-          person.portable ? [] : [[person.id, person.state.beliefs.map((belief) => belief.logOdds)]],
-        ),
-      ),
-    );
   return world;
 }
 function input<K extends keyof Payloads>(
@@ -422,14 +370,7 @@ function acknowledgeFoundWork(world: BuildingWorld): void {
       buildingPeopleTogether(world, KAPICI, work.who) &&
       !currentBody(buildingEngine(world), work.who).state.asleep
     ) {
-      sayBuilding(
-        world,
-        work.who,
-        usesRoundTwoRules(world.version)
-          ? foundWorkLine(work.label)
-          : `I noticed the work you did: ${work.label}. Thank you.`,
-        'voice',
-      );
+      sayBuilding(world, work.who, foundWorkLine(work.label), 'voice');
       world.pendingWork = world.pendingWork.filter((item) => item !== work);
     }
   }
@@ -447,7 +388,6 @@ export function completeBuildingTask(
   task.done = at;
   task.hook = hook;
   if (
-    usesRevisedRules(world.version) &&
     world.swappedDay === Math.floor(task.from / 1440) + 1 &&
     task.carried &&
     task.kind === 'bread' &&
@@ -546,7 +486,7 @@ export function completeBuildingTask(
   const present =
     resident?.where === 'home' ||
     (world.k.at === 'step' && resident?.where === 'step') ||
-    (usesRoundTwoRules(world.version) && ownerInRoom(world, task.for));
+    ownerInRoom(world, task.for);
   if (!present) {
     if (task.kind === 'job')
       world.pendingWork.push({ who: task.for, task: task.id, label: task.label, found: false });
@@ -619,7 +559,7 @@ export function chooseBuilding(
   if (event?.data.kind !== 'decision') throw Error('HF did not provide the resident decision.');
   if (suggestion && speakVerdict) {
     // HF records both the verdict and wording at the decision boundary. The
-    // game displays that reading. It never selects a verdict. From @20, the raise
+    // game displays that reading. It never selects a verdict. The raise
     // request passes speakVerdict = false and words HF's verdict itself.
     const reply = buildingEngine(world)
       .inspect({
@@ -649,34 +589,9 @@ export function chooseBuilding(
 
 export function openBuilding(
   seed: number,
-  edition: BuildingEdition = 'stairwell@14',
+  edition: BuildingEdition = GAME_VERSION,
   arrivals: readonly PersonAuthoring[] = [],
   lifeInputs: readonly LifePreparation[] = [],
-): BuildingWorld {
-  return createBuilding(seed, edition, arrivals, lifeInputs);
-}
-
-// Verify the entire host replay with the exact archived priors after restoreBuilding
-// has proved that the only opening differences are adjacent legacy log outputs.
-export function openReplayBuilding(
-  source: BuildingWorld,
-  arrivals: readonly PersonAuthoring[],
-): BuildingWorld {
-  return createBuilding(
-    source.seed,
-    source.version as BuildingEdition,
-    arrivals,
-    source.nativeLife ?? [],
-    recoveredOpenings.get(source),
-  );
-}
-
-function createBuilding(
-  seed: number,
-  edition: BuildingEdition,
-  arrivals: readonly PersonAuthoring[],
-  lifeInputs: readonly LifePreparation[],
-  recovered?: OpeningPriors,
 ): BuildingWorld {
   if (new Set(arrivals.map((person) => person.id)).size !== arrivals.length)
     throw Error('Two arrivals cannot occupy the same resident role.');
@@ -699,15 +614,7 @@ function createBuilding(
   const people = [...RIDS, KAPICI].map((id) => {
     const arrival = arrivals.find((person) => person.id === id);
     if (arrival) return arrival;
-    const person = openingPerson(id as Parameters<typeof openingPerson>[0], edition);
-    const saved = recovered?.get(id);
-    if (saved)
-      person.state.beliefs = person.state.beliefs.map((belief, i) => {
-        const logOdds = saved[i];
-        if (logOdds === undefined) throw Error('The verified opening is missing a saved belief.');
-        return { ...belief, logOdds };
-      });
-    return person;
+    return openingPerson(id as Parameters<typeof openingPerson>[0], edition);
   });
   if (arrivals.some((person) => !RIDS.includes(person.id as (typeof RIDS)[number])))
     throw Error('This arrival has no allocated resident role.');
@@ -826,17 +733,16 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
           )
             completeBuildingTask(candidate, task, false);
         }
-      if (usesRoundTwoRules(candidate.version))
-        for (const task of candidate.tasks)
-          if (
-            task.done === undefined &&
-            task.carried &&
-            (task.kind === 'parcel' || task.kind === 'shopping' || task.kind === 'bread') &&
-            task.custody === undefined &&
-            task.wrongDoor === undefined &&
-            ownerInRoom(candidate, task.for)
-          )
-            completeBuildingTask(candidate, task, false);
+      for (const task of candidate.tasks)
+        if (
+          task.done === undefined &&
+          task.carried &&
+          (task.kind === 'parcel' || task.kind === 'shopping' || task.kind === 'bread') &&
+          task.custody === undefined &&
+          task.wrongDoor === undefined &&
+          ownerInRoom(candidate, task.for)
+        )
+          completeBuildingTask(candidate, task, false);
     }
     acknowledgeFoundWork(candidate);
     storyEventsBuilding(candidate);
@@ -1096,10 +1002,6 @@ function beginBuildingWalk(candidate: BuildingWorld, to: Place): boolean {
 export function actBuilding(world: BuildingWorld, requested: NewInput): void {
   assertPlainBuildingData(requested);
   const command = decodeBuildingInput({ ...requested, at: world.minute });
-  if (command.kind === 'settle-situation' && !usesRoundTwoRules(world.version))
-    throw Error('This notebook edition does not include contested requests.');
-  if (command.kind === 'speak' && !usesPromiseRules(world.version))
-    throw Error('This notebook edition does not include speaking at the meeting.');
   if (
     command.kind !== 'go' &&
     command.kind !== 'start-work' &&
@@ -1162,11 +1064,9 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
 }
 
 export function nightVisitorLine(world: BuildingWorld, day: number): string {
-  const onShift =
-    usesRevisedRules(world.version) &&
-    buildingEngine(world).active.some(
-      (activity) => activity.person === 'derya' && activity.offer.id === 'derya-night-work',
-    );
+  const onShift = buildingEngine(world).active.some(
+    (activity) => activity.person === 'derya' && activity.offer.id === 'derya-night-work',
+  );
   if (onShift)
     return day === 2
       ? 'Near midnight a man rang flat 5. Derya was working, and nobody answered.'

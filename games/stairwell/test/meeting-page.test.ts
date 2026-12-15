@@ -17,7 +17,7 @@ beforeEach(async () => {
 
 /** Sunday, with Hacer, Sevim and Derya for, and Burak and Tarık against. Derya is out. */
 function sunday(promised: Rid[] = ['hacer', 'sevim', 'derya']): GameState {
-  const s = openBuilding(7, 'stairwell@23');
+  const s = openBuilding(7);
   const bread = (who: string) => s.tasks.find((t) => t.for === who && t.kind === 'bread')?.id as number;
   s.situations = [{ kind: 'favour', people: ['hacer', 'sevim'], opensAt: 2040, variant: 0, result: 0 }];
   const memory = (who: string, kind: Memory['kind']): Memory => ({ at: s.minute, kind, of: bread(who) });

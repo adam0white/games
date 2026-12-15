@@ -10,9 +10,10 @@ import {
 } from '../src/sim/hf-game.ts';
 import { replayBuilding } from '../src/sim/hf-replay.ts';
 import { canStartWork } from '../src/sim/hf-view.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 test('Start work begins an available job after an actual early walk and wait, with exact recovery', () => {
-  const world = openBuilding(740488, 'stairwell@16');
+  const world = openBuilding(740488, WORK_START_VERSION);
   const task = world.tasks.find(
     (entry) =>
       entry.kind === 'job' &&

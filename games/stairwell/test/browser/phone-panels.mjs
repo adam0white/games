@@ -210,7 +210,7 @@ try {
         file.searchParams.set('lab', '1');
         await page.goto(file.href);
         // A portable notebook generated in Node must open and remain playable in Chromium.
-        const world = openBuilding(8, 'stairwell@20');
+        const world = openBuilding(8);
         while (world.minute < 19 * 60 + 30) advanceBuildingMinute(world);
         const bins = world.tasks.find((task) => task.kind === 'bins');
         assert.ok(bins);

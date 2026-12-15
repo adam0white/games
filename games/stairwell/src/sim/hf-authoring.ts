@@ -6,7 +6,7 @@ import { DEFAULT_NORMS, type Offer, type PersonAuthoring, type RunSpec } from '@
 import { canonicalCast } from '@adam0white/lab-client';
 import { FACTS, KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
 import { atMinute, HF_MINUTE } from './hf-run.ts';
-import { usesRoundTwoRules } from './hf-world.ts';
+import { GAME_VERSION } from './hf-world.ts';
 import { portableLogOdds } from './portable-math.ts';
 export const OPENING = atMinute(420);
 const DAY = 1440 * HF_MINUTE;
@@ -52,7 +52,7 @@ export function parcelPrivacyNorm(): RunSpec['definitions']['norms'][number] {
     exemptions: [],
   };
 }
-export function buildingSpec(seed: number, edition = 'stairwell@14'): RunSpec {
+export function buildingSpec(seed: number, edition = GAME_VERSION): RunSpec {
   return {
     id: `stairwell:${edition}:${seed}`,
     seed,
@@ -130,12 +130,12 @@ function belief(
 ): PersonAuthoring['state']['beliefs'][number] {
   return {
     prop,
-    logOdds: usesRoundTwoRules(edition) ? portableLogOdds(credence) : Math.log(credence / (1 - credence)),
+    logOdds: portableLogOdds(credence),
     updatedAt: OPENING,
     sources: [{ id: person, value: true }],
   };
 }
-export function openingPerson(id: Rid | typeof KAPICI, edition = 'stairwell@14'): PersonAuthoring {
+export function openingPerson(id: Rid | typeof KAPICI, edition = GAME_VERSION): PersonAuthoring {
   const resident = id === KAPICI ? undefined : RESIDENTS[id as Rid];
   const canonical = resident ? canonicalCast(resident.castId) : undefined;
   const sex = id === 'burak' || id === 'tarik' || id === KAPICI ? 'male' : 'female';

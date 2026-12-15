@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { actBuilding, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { exportNativeFile, readNativeFileText } from '../src/ui/native-file.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
 
 test('complete command replay round trips with detached flat provenance and no ownership', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   const before = buildingEngine(world).checkpoint();
   const provenance = {

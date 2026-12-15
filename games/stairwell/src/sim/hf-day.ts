@@ -2,17 +2,9 @@
 import { KAPICI, RIDS, type Rid } from './building-cast.ts';
 import type { Task } from './building-types.ts';
 import { nameOf } from './building-words.ts';
-import { applyBuildingEvents, type BuildingEvent, buildingEngine, buildingObservation } from './hf-game.ts';
-import { beliefProbability } from './hf-readings.ts';
+import { applyBuildingEvents, type BuildingEvent, buildingObservation } from './hf-game.ts';
 import { remember } from './hf-vote.ts';
-import {
-  type BuildingWorld,
-  buildingDay,
-  reportBuilding,
-  sayBuilding,
-  stampBuilding,
-  usesPromiseRules,
-} from './hf-world.ts';
+import { type BuildingWorld, buildingDay, reportBuilding, sayBuilding, stampBuilding } from './hf-world.ts';
 
 function social(world: BuildingWorld, person: Rid, kind: 'harm' | 'gift', magnitude: number): BuildingEvent {
   return {
@@ -154,33 +146,11 @@ export function endBuildingDay(world: BuildingWorld): void {
         .map((resident) => resident.id),
     ),
   ];
-  for (const resident of world.residents) {
-    if (
-      usesPromiseRules(world.version) || // A promise is taken back at the event that ends it.
-      resident.word !== 'yes' ||
-      beliefProbability(buildingEngine(world), resident.id, 'kapici:dishonest') < 0.65
-    )
-      continue;
-    resident.word = 'no';
-    const why = resident.caught.length
-      ? `${nameOf(resident.id)} caught you telling different stories.`
-      : resident.grudges.some((grudge) => grudge.lie)
-        ? `Your comments about ${nameOf(resident.id)} got back to ${resident.id === 'burak' || resident.id === 'tarik' ? 'him' : 'her'}.`
-        : 'People on the step say you are dishonest.';
-    sayBuilding(
-      world,
-      'narrator',
-      `${nameOf(resident.id)} avoided looking at you on the stairs. ${why} You can no longer count on ${resident.id === 'burak' || resident.id === 'tarik' ? 'his' : 'her'} vote on Sunday.`,
-      'event',
-    );
-  }
   if ((world.month ? ((day - 1) % 7) + 1 : day) === 6)
     sayBuilding(
       world,
       'riza',
-      usesPromiseRules(world.version)
-        ? 'Think about the vote before you sleep. You need four votes. Residents who promised will keep their word. You may say one thing at the meeting before they vote.'
-        : 'Think about the vote before you sleep. Four votes will raise the tea money. You cannot know everyone’s decision in advance.',
+      'Think about the vote before you sleep. You need four votes. Residents who promised will keep their word. You may say one thing at the meeting before they vote.',
       'margin',
     );
   world.phase = 'night';

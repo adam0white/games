@@ -23,13 +23,14 @@ import {
 import { currentAgenda } from '../src/sim/hf-readings.ts';
 import { admitted, atMinute } from '../src/sim/hf-run.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { MONTH_VERSION } from '../src/sim/hf-world.ts';
 
 function need<T>(value: T | undefined): T {
   if (value === undefined) throw Error('Missing prepared monthly test value.');
   return value;
 }
 function readyDues() {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   world.minute = 1100;
   buildingIngress(world, [
     {
@@ -205,7 +206,7 @@ test('receiver chooses their own retained plans; only rest is interrupted and re
 });
 
 test('sealed parcel delivery retains the one task completion policy, never a second payment', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   world.minute = 600;
   buildingIngress(world, [
     { kind: 'observation.received', payload: { person: 'hacer', evidenceId: 'parcel-clock', percepts: [] } },

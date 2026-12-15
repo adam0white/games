@@ -4,7 +4,7 @@ import { nameOf } from './building-words.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingObservation } from './hf-game.ts';
 import { caretakerScene } from './hf-player-actions.ts';
 import { remember as rememberWeek } from './hf-vote.ts';
-import { type BuildingWorld, reportBuilding, sayBuilding, usesRoundTwoRules } from './hf-world.ts';
+import { type BuildingWorld, reportBuilding, sayBuilding } from './hf-world.ts';
 import { DRAW, hashUnit } from './rng.ts';
 
 const MINS_PER_DAY = 1440;
@@ -138,7 +138,7 @@ function scenario(situation: ContestedSituation): Scenario {
 }
 
 export function planContestedSituations(world: BuildingWorld, day: number): void {
-  if (!usesRoundTwoRules(world.version) || day === 1 || day % 7 === 0) return;
+  if (day === 1 || day % 7 === 0) return;
   const available = RIDS.filter((id) => world.castPauses?.[id] !== 'paused');
   if (available.length < 2) return;
   const kinds = SITUATION_KINDS.map((kind, i) => ({

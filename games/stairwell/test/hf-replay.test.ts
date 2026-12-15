@@ -6,10 +6,10 @@ import { currentDeparture, retainedOpening } from '../src/sim/hf-cast.ts';
 import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { replayBuilding, resumeBuilding } from '../src/sim/hf-replay.ts';
 import { admitted, BuildingRun } from '../src/sim/hf-run.ts';
-import { BUILDING_EDITIONS } from '../src/sim/hf-world.ts';
+import { BUILDING_EDITIONS, GAME_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 test('complete outer replay reconstructs actual ordered routes and an active JSON continuation', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   actBuilding(world, { kind: 'go', to: 'roof' });
   while (world.k.walk) advanceBuildingMinute(world);
   actBuilding(world, { kind: 'go', to: 'room' });
@@ -51,13 +51,13 @@ test('retained opening authoring is reconstructed without substituting fresh peo
   });
   const arrival = retainedOpening(parent, OPENING, openingPerson('hacer'));
   const life = preparePersonaLife(parent, 12 * 3600000);
-  const world = openBuilding(7, 'stairwell@14', [arrival], [life]);
+  const world = openBuilding(7, GAME_VERSION, [arrival], [life]);
   expect(world.nativeLife).toEqual([life]);
   expect(world.lifeNotes?.hacer).toBe(lifeAdmission(life, 'stairwell').line);
   expect(world.residents.find((resident) => resident.id === 'hacer')?.until).toBe(480);
   const invalidLife = structuredClone(life);
   invalidLife.clockMs++;
-  expect(() => openBuilding(7, 'stairwell@14', [arrival], [invalidLife])).toThrow();
+  expect(() => openBuilding(7, GAME_VERSION, [arrival], [invalidLife])).toThrow();
   actBuilding(world, { kind: 'go', to: 'landing:0' });
   advanceBuildingMinute(world);
   const checkpoint = buildingEngine(world).checkpoint();
@@ -105,7 +105,7 @@ const accepts = (open: (checkpoint: unknown) => unknown, checkpoint: unknown) =>
 };
 
 test('one replay opens the same save as the complete check and refuses the same damage', () => {
-  const world = openBuilding(7, 'stairwell@20');
+  const world = openBuilding(7);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   while (world.minute < 460) advanceBuildingMinute(world);
   actBuilding(world, { kind: 'go', to: 'room' });

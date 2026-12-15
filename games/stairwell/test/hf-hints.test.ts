@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildingOffer, buildingSpec, openingPerson } from '../src/sim/hf-authoring.ts';
-import { bodyForecastHint, residentHints, wordPrediction } from '../src/sim/hf-hints.ts';
+import { bodyForecastHint, residentHints } from '../src/sim/hf-hints.ts';
 import { BuildingRun } from '../src/sim/hf-run.ts';
 
 function run() {
@@ -15,7 +15,6 @@ describe('caretaker hints', () => {
       warmth: "You don't know how Hacer feels about you.",
       word: "You don't know how much Hacer trusts your word.",
     });
-    expect(wordPrediction(building, 'hacer', 'Hacer')).toBe("You don't know whether Hacer will agree.");
     expect(building.checkpoint()).toEqual(before);
   });
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { BuildingEdition, BuildingWorld } from '../src/sim/hf-world.ts';
+import { GAME_VERSION, MONTH_VERSION } from '../src/sim/hf-world.ts';
 import type { OwnerOperation } from '../src/ui/native-owner-core.ts';
 
 const io = vi.hoisted(() => ({
@@ -84,7 +85,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 let frameTime = 1000;
 
-async function playing(seed = 7, edition: BuildingEdition = 'stairwell@17', continuing = false) {
+async function playing(seed = 7, edition: BuildingEdition = GAME_VERSION, continuing = false) {
   const game = await import('../src/sim/hf-game.ts');
   const { untilSomethingHappens } = await import('../src/ui/playback.ts');
   const { _debug: app } = await import('../src/ui/app.ts');
@@ -107,7 +108,7 @@ async function playing(seed = 7, edition: BuildingEdition = 'stairwell@17', cont
 }
 
 test.each(['clock Go', 'trip Go'] as const)('Continue holds the clock until %s', async (choice) => {
-  const { app, world, frame } = await playing(7, 'stairwell@20', true);
+  const { app, world, frame } = await playing(7, GAME_VERSION, true);
   const minute = world.minute;
   const clock = element<HTMLButtonElement>('[data-a=resume-clock]');
   expect(clock.hidden).toBe(false);
@@ -150,18 +151,17 @@ test('Resume reveals Turn the page after the in-flight 21:00 clock step', async 
   expect(io.checkpoint).toHaveBeenCalledOnce();
 });
 
-test.each([
-  ['stairwell@15', 6],
-  ['stairwell@16', 6],
-  ['stairwell@18', 0],
-] as const)('%s advances %i game minutes over ten seconds in the Orders panel', async (edition, expected) => {
-  const { world, frame } = await playing(7, edition);
-  element('[data-tab=orders]').click();
-  await frame();
-  const start = world.minute;
-  for (let quarterSecond = 0; quarterSecond < 40; quarterSecond++) await frame(250);
-  expect(world.minute - start).toBe(expected);
-});
+test.each([GAME_VERSION, MONTH_VERSION] as const)(
+  '%s holds the clock while the Orders panel is open',
+  async (edition) => {
+    const { world, frame } = await playing(7, edition);
+    element('[data-tab=orders]').click();
+    await frame();
+    const start = world.minute;
+    for (let quarterSecond = 0; quarterSecond < 40; quarterSecond++) await frame(250);
+    expect(world.minute - start).toBe(0);
+  },
+);
 
 test('Go clicked during Skip starts one walk that advances on the next frame', async () => {
   const { world, apply, frame } = await playing();
@@ -224,13 +224,10 @@ test('a running clock keeps focus on the same door and Go destination', async ()
   await vi.waitFor(() => expect(world.k.walk?.to).toBe('door:hacer'));
 });
 
-test.each([
-  ['stairwell@17', 'Burak', 'flat 3', false],
-  ['stairwell@14', 'Hacer', 'flat 1', true],
-] as const)(
-  '%s seed 8 at 08:10 recommends %s in Orders, the tutorial and Go',
-  async (edition, name, flat, late) => {
-    const { app, world, apply, advanceTo } = await playing(8, edition);
+test.each([['Burak', 'flat 3', false]] as const)(
+  'seed 8 at 08:10 recommends %s in Orders, the tutorial and Go',
+  async (name, flat, late) => {
+    const { app, world, apply, advanceTo } = await playing(8);
     apply(world, { kind: 'act', input: { kind: 'go', to: 'bakery' } });
     advanceTo(8 * 60 + 10);
     expect(world.k.at).toBe('bakery');
@@ -248,7 +245,7 @@ test.each([
 );
 
 test('the running clock saves what a trip brought, at the minute it happened', async () => {
-  const { app, world, frame } = await playing(453, 'stairwell@20');
+  const { app, world, frame } = await playing(453, GAME_VERSION);
   const gained = () => ({
     at: world.k.at,
     money: world.k.money,

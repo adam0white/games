@@ -32,6 +32,7 @@ import { advanceBuildingMinute, buildingEngine, restoreBuilding } from '../src/s
 import { replayBuilding } from '../src/sim/hf-replay.ts';
 import { BuildingRun } from '../src/sim/hf-run.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { ALLOCATION } from '../src/sim/native-cast-life.ts';
 import {
   AdmissionFailure,
@@ -501,7 +502,7 @@ test('an empty shelf can start local play without submitting an admission', asyn
 
 test('a fresh-cast @19 month reopens while shared character history is offline', async () => {
   const f = await fixture();
-  const world = await f.controller.arrive(7, true, 'stairwell@19');
+  const world = await f.controller.arrive(7, true, WORK_START_VERSION);
   advanceBuildingMinute(world);
   const packet = nativeNotebook(world, f.controller.castReceipts(world));
   const restored = restoreNativeNotebook(JSON.parse(JSON.stringify(packet)));
@@ -521,7 +522,7 @@ test('a fresh-cast @19 month reopens while shared character history is offline',
   reloaded.restoreCastReceipts(restored.world, restored.castReceipts);
   await reloaded.validateContinuity(restored.world);
   expect(shelfAccess).not.toHaveBeenCalled();
-  expect(restored.world).toMatchObject({ version: 'stairwell@19', minute: world.minute });
+  expect(restored.world).toMatchObject({ version: WORK_START_VERSION, minute: world.minute });
 });
 
 test.each(['failure', 'timeout', 'invalid response'] as const)(

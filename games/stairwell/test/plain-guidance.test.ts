@@ -6,6 +6,7 @@ import type { Place, Task } from '../src/sim/building-types.ts';
 import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { admitted } from '../src/sim/hf-run.ts';
 import { faceToFace } from '../src/sim/hf-view.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { nativeNotebook, restoreNativeNotebook } from '../src/ui/native-notebook.ts';
 import { nativeOwnerProjection } from '../src/ui/native-owner-core.ts';
 import { installNativeProjection } from '../src/ui/native-reads.ts';
@@ -491,7 +492,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
   const { _debug } = await import('../src/ui/app.ts');
   const { action } = orderDom();
   try {
-    const world = openBuilding(1, 'stairwell@17');
+    const world = openBuilding(1);
     while (!world.tasks.some((t) => t.kind === 'parcel' && t.from <= world.minute))
       advanceBuildingMinute(world);
     const parcel = requiredOrderValue(world.tasks.find((t) => t.kind === 'parcel'));
@@ -605,7 +606,7 @@ test('390×844 bins preview at 19:30 reserves Go outside the scrollable forecast
   const { _debug } = await import('../src/ui/app.ts');
   const { action } = orderDom();
   try {
-    const world = openBuilding(8, 'stairwell@17');
+    const world = openBuilding(8);
     while (world.minute < 19 * 60 + 30) advanceBuildingMinute(world);
     expect(world.k.at).toBe('room');
     const bins = requiredOrderValue(world.tasks.find((task) => task.kind === 'bins'));
@@ -649,7 +650,7 @@ test('actual notebook gates unknown, real generic news, repeated news and privat
   const { storySittingBuilding, trustedStoryListenerBuilding } = await import('../src/sim/hf-stories.ts');
   const { PRIVATE_FACTS, PRIVATE_SECRETS, PRIVATE_LINES } = await import('../src/sim/stories.ts');
   const { SECRET_PROPS } = await import('../src/sim/hf-view.ts');
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   const resident = requiredOrderValue(world.residents.find((r) => r.id === 'hacer'));
   // Encounter fixture, as in the existing speech tests. HF decides which generic claims are told.
   resident.where = 'home';

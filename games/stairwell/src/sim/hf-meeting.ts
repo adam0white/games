@@ -1,16 +1,9 @@
 /** Authored Sunday meeting. Each vote is the resident's actual public decision. */
 import { FACTS, KAPICI, RIDS } from './building-cast.ts';
-import { buildingOffer } from './hf-authoring.ts';
-import {
-  applyBuildingEvents,
-  type BuildingEvent,
-  buildingEngine,
-  chooseBuilding,
-  interruptBuildingPerson,
-} from './hf-game.ts';
-import { beliefProbability, currentBody, currentTies } from './hf-readings.ts';
+import { applyBuildingEvents, type BuildingEvent, buildingEngine } from './hf-game.ts';
+import { beliefProbability, currentBody } from './hf-readings.ts';
 import { castVotes, openVote } from './hf-vote.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding, usesPromiseRules } from './hf-world.ts';
+import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
 
 export function meetingBuilding(
   world: BuildingWorld,
@@ -94,56 +87,12 @@ export function meetingBuilding(
       },
     ]);
   }
-  if (usesPromiseRules(world.version)) {
-    // Everyone has spoken. The caretaker may answer one of them before the vote.
-    openVote(world, present);
-    world.phase = 'sunday';
-    return;
-  }
-  let yes = 0,
-    no = 0;
-  for (const id of RIDS) {
-    const resident = world.residents.find((resident) => resident.id === id);
-    if (!resident) throw Error('The meeting has lost its resident.');
-    const affection = currentTies(engine, id).find((tie) => tie.otherId === KAPICI)?.affection ?? 0;
-    if (!present.includes(id) || (id === 'derya' && affection < -0.1)) {
-      resident.vote = 'away';
-      continue;
-    }
-    interruptBuildingPerson(world, id, 'The resident pauses free time for the actual meeting vote.');
-    const offers = [
-      buildingOffer(id, 'vote_yes', 'help', 2, {
-        label:
-          world.month && day === 28
-            ? 'keep the caretaker for another month'
-            : 'raise the caretaker’s tea money',
-        target: KAPICI,
-        tags: ['help'],
-        expected: {
-          needs: { belonging: 0.05 },
-          material: -0.5 + 2.5 * Math.max(0, affection - 0.12),
-          followedBy: [],
-          provenance: [],
-        },
-      }),
-      buildingOffer(id, 'vote_no', 'wait', 2, {
-        label: 'keep it as it is',
-        expected: { needs: { safety: 0.04 }, followedBy: [], provenance: [] },
-      }),
-    ];
-    const choice = chooseBuilding(world, id, offers, 'The resident casts their own Sunday vote.');
-    if (choice.chosenAffordanceId === 'vote_yes') {
-      resident.vote = 'yes';
-      yes++;
-    } else if (choice.chosenAffordanceId === 'vote_no') {
-      resident.vote = 'no';
-      no++;
-    } else resident.vote = 'away';
-  }
-  closeMeeting(world, yes, no, advanceUntil);
+  // Everyone has spoken. The caretaker may answer one of them before the vote.
+  openVote(world, present);
+  world.phase = 'sunday';
 }
 
-/** From @23 the vote is its own step, after the residents have spoken. */
+/** The vote is its own step, after the residents have spoken. */
 export function voteBuilding(world: BuildingWorld, advanceUntil: (minute: number) => void): void {
   const { yes, no } = castVotes(world);
   closeMeeting(world, yes, no, advanceUntil);
@@ -156,8 +105,6 @@ function closeMeeting(
   advanceUntil: (minute: number) => void,
 ): void {
   const day = buildingDay(world);
-  // The old host advanced each actor by2minutes while leaving its own clock
-  // behind. The shared Run records these same actual2minute vote activities.
   advanceUntil(world.minute + 2);
   const approved = yes >= 4,
     final = !!world.month && day === 28,

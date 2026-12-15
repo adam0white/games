@@ -1,7 +1,7 @@
 /** DOM fault controls only. No browser, storage service or shelf is launched. */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { completeBuildingTask, openBuilding } from '../src/sim/hf-game.ts';
-import { planDay } from '../src/sim/hf-world.ts';
+import { openBuilding } from '../src/sim/hf-game.ts';
+import { GAME_VERSION, MONTH_VERSION, planDay } from '../src/sim/hf-world.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
 
 const io = vi.hoisted(() => ({
@@ -294,7 +294,7 @@ test('startup retains even a null unreadable record for download and confirmatio
 });
 
 test('retry after shared-month validation timeout continues that notebook', async () => {
-  const world = openBuilding(7, 'stairwell@18');
+  const world = openBuilding(7, MONTH_VERSION);
   world.phase = 'night';
   const packet = nativeNotebook(world);
   io.load.mockImplementation(async (onRead) => {
@@ -304,7 +304,7 @@ test('retry after shared-month validation timeout continues that notebook', asyn
   io.candidate = world;
   io.validate.mockRejectedValueOnce(Error('Character history network timeout'));
   // If Try again starts a new run, let it reach the journal write.
-  const week = openBuilding(8, 'stairwell@17');
+  const week = openBuilding(8);
   week.phase = 'night';
   io.arrive.mockResolvedValue(week);
   const { _debug } = await import('../src/ui/app.ts');
@@ -793,7 +793,7 @@ test('an accepted pre-update save explains starting fresh and leaves New game re
 
 test('day 28 share text reports the renewal vote', async () => {
   const { _debug } = await import('../src/ui/app.ts');
-  const world = openBuilding(7, 'stairwell@18');
+  const world = openBuilding(7, MONTH_VERSION);
   world.minute = 27 * 1440 + 660;
   world.phase = 'end';
   if (!world.month) throw Error('Missing month');
@@ -817,45 +817,10 @@ test('day 28 share text reports the renewal vote', async () => {
   expect(app.innerHTML).toContain('On-time jobs 2 × 2');
 });
 
-test('reopening stairwell@14 Sunday does not score an on-time bins collection', async () => {
-  const { _debug } = await import('../src/ui/app.ts');
-  const world = openBuilding(8, 'stairwell@14');
-  const bins = world.tasks.find((task) => task.kind === 'bins');
-  if (!bins) throw Error('Missing bins order');
-  world.minute = bins.by - 1;
-  completeBuildingTask(world, bins, false);
-  expect(world.reports[0]?.done).toBe(0);
-  world.minute = 6 * 1440 + 660;
-  world.phase = 'end';
-
-  const notebook = nativeNotebook(world);
-  // The worker stub returns the projected Sunday state to the real Continue handler.
-  io.candidate = structuredClone(notebook.engine.world);
-  await _debug.continueNotebook(notebook);
-  expect(app.innerHTML).toContain('On-time jobs 0 × 2');
-});
-
-test('reopening stairwell@15 second Sunday still scores first-week jobs', async () => {
-  const { _debug } = await import('../src/ui/app.ts');
-  const world = openBuilding(8, 'stairwell@15');
-  const bread = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer');
-  if (!bread) throw Error('Missing Hacer’s bread order');
-  world.minute = bread.by - 1;
-  completeBuildingTask(world, bread, false);
-  expect(world.reports[0]?.done).toBe(1);
-  world.minute = 13 * 1440 + 660;
-  world.phase = 'sunday';
-
-  const notebook = nativeNotebook(world);
-  io.candidate = structuredClone(notebook.engine.world);
-  await _debug.continueNotebook(notebook);
-  expect(app.innerHTML).toContain('On-time jobs 1 × 2');
-});
-
 test('Skip tapped during a clock step is applied once after that step', async () => {
   const { openBuilding: currentBuilding } = await import('../src/sim/hf-game.ts');
   const { _debug } = await import('../src/ui/app.ts');
-  const world = currentBuilding(7, 'stairwell@17');
+  const world = currentBuilding(7, GAME_VERSION);
   world.phase = 'end';
   await _debug.begin(world);
   world.phase = 'day';

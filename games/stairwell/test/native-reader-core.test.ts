@@ -2,11 +2,12 @@ import { restoreRun } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
 import { actBuilding, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { admitted } from '../src/sim/hf-run.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
 import { readNativeReaderRequest } from '../src/ui/native-reader-core.ts';
 
 test('worker core verifies a real ordinary-input prefix and preserves complete notebook', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   const notebook = nativeNotebook(world, {
     authored: false,
@@ -24,7 +25,7 @@ test('worker core verifies a real ordinary-input prefix and preserves complete n
 });
 
 test('worker core refuses forged host state even when its HF archive restores', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   const notebook = nativeNotebook(world);
   notebook.seed = notebook.engine.world.seed = 8;
@@ -38,7 +39,7 @@ test('worker core refuses forged host state even when its HF archive restores', 
 });
 
 test('worker file codec preserves source and archive while stripping embedded ownership', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   const notebook = nativeNotebook(world, {
     authored: false,

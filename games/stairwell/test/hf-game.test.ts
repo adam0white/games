@@ -18,9 +18,10 @@ import {
 } from '../src/sim/hf-game.ts';
 import { currentSourceTrust } from '../src/sim/hf-readings.ts';
 import { admitted } from '../src/sim/hf-run.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 test('a real generated ordinary job uses a shared native Run and settles only after actual work, with exact active recovery', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   const engine = buildingEngine(world);
   expect(Object.keys(engine.checkpoint().archive.current.people)).toHaveLength(6);
   expect(engine.active.find((activity) => activity.person === 'derya')?.offer.id).toBe('derya-night-work');
@@ -171,7 +172,7 @@ test('opening-to-job walking preserves route demand and arrival work, including 
 });
 
 test('going to the same place does not auto-start work that appeared after arrival', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   const job = world.tasks.find((task) => task.kind === 'job' && task.work && !task.pickup);
   if (!job?.work) throw Error('Missing actual generated job');
   expect(goBuilding(world, job.place)).toBe(true);
@@ -262,7 +263,7 @@ test('Derya completes the real opening shift before her exact scheduled sleep, w
 });
 
 test('the external command route records accepted actions once and rolls back rejected batches with the complete log', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   actBuilding(world, { kind: 'go', to: 'roof' });
   expect(world.inputs).toEqual([{ kind: 'go', to: 'roof', at: 420 }]);
   expect(world.applied).toBe(1);
@@ -273,7 +274,7 @@ test('the external command route records accepted actions once and rolls back re
   const historicalOnly = { kind: 'one-cast-depart' } as const;
   expect(() => actBuilding(world, historicalOnly)).toThrow();
   expect(buildingEngine(world).checkpoint()).toEqual(before);
-  const full = openBuilding(7, 'stairwell@16');
+  const full = openBuilding(7, WORK_START_VERSION);
   full.protocol.phase = 59_999; // Domain-bound refusal, no 60k artificial events.
   const bounded = buildingEngine(full).checkpoint();
   expect(() => actBuilding(full, { kind: 'go', to: 'roof' })).toThrow(/millisecond input positions/);

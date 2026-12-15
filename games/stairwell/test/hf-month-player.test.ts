@@ -23,6 +23,7 @@ import {
 import { currentAgenda, currentTies } from '../src/sim/hf-readings.ts';
 import { admitted } from '../src/sim/hf-run.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { MONTH_VERSION } from '../src/sim/hf-world.ts';
 
 function need<T>(v: T | undefined): T {
   if (v === undefined) throw Error('Missing prepared scene value.');
@@ -43,7 +44,7 @@ function atDoor(world: BuildingWorld, id: 'hacer' | 'tarik') {
 }
 
 test('entrusted parcel requires real resident consent and records an actual promise and custody, with full replay', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   const task = {
@@ -82,7 +83,7 @@ test('entrusted parcel requires real resident consent and records an actual prom
 });
 
 test('repayment uses actual two-person monthly consent and keeps funds until actual completion', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 1100);
   atDoor(world, 'tarik');
   need(world.residents.find((r) => r.id === 'burak')).where = 'home';
@@ -103,7 +104,7 @@ test('repayment uses actual two-person monthly consent and keeps funds until act
 });
 
 test('an invitation records only that resident’s actual choice and a current two-minute conversation', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   buildingTransaction(world, (candidate) => inviteSeatBuilding(candidate, 'hacer', 'sevim'));
@@ -118,7 +119,7 @@ test('an invitation records only that resident’s actual choice and a current t
 });
 
 test('private work refuses before day15 without revealing a private fact or inventing work', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   const before = buildingEngine(world).checkpoint();
@@ -127,7 +128,7 @@ test('private work refuses before day15 without revealing a private fact or inve
 });
 
 test('reciprocal chairs produce social evidence only after the real two-person ten-minute activities finish', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
@@ -170,7 +171,7 @@ test('reciprocal chairs produce social evidence only after the real two-person t
 });
 
 test('the entrusted parcel’s targeted promise is kept only after the real sealed handover', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   atDoor(world, 'hacer');
   need(world.residents.find((r) => r.id === 'sevim')).where = 'home';
@@ -209,7 +210,7 @@ test('the entrusted parcel’s targeted promise is kept only after the real seal
 });
 
 test('actual interrupted company produces no premature or late social reward', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
@@ -232,7 +233,7 @@ test('actual interrupted company produces no premature or late social reward', (
 });
 
 test('cold recovery refuses duplicated seating activity bindings and one-sided chairs start nobody', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
@@ -247,7 +248,7 @@ test('cold recovery refuses duplicated seating activity bindings and one-sided c
 });
 
 test('a late whole-host failure after actual completed company rolls back both HF and social receipts', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';
@@ -271,7 +272,7 @@ test('a late whole-host failure after actual completed company rolls back both H
 });
 
 test('valid public HF history with duplicate one-way company cannot stand in for reciprocal chat', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim'])
@@ -301,7 +302,7 @@ test('valid public HF history with duplicate one-way company cannot stand in for
 });
 
 test('completed reciprocal seats recover after original departure diagnostics expire', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   clock(world, 600);
   need(world.month).seats = { hacer: 'sevim', sevim: 'hacer' };
   for (const id of ['hacer', 'sevim']) need(world.residents.find((r) => r.id === id)).where = 'visit:burak';

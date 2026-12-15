@@ -4,7 +4,7 @@ import { KAPICI, RIDS } from '../src/sim/building-cast.ts';
 import { buildingSpec, openingPerson } from '../src/sim/hf-authoring.ts';
 import { buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { admitted, BuildingRun } from '../src/sim/hf-run.ts';
-import { openingWorld } from '../src/sim/hf-world.ts';
+import { GAME_VERSION, MONTH_VERSION, openingWorld, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import {
   nativeFileNotebook,
   nativeNotebook,
@@ -13,7 +13,7 @@ import {
 } from '../src/ui/native-notebook.ts';
 
 test('complete checkpoint and active HF activity survive a detached JSON round trip', () => {
-  const world = openBuilding(7, 'stairwell@16');
+  const world = openBuilding(7, WORK_START_VERSION);
   // Historical provenance stays detached and readable without current write authority.
   const receipts = { owned: {}, sources: { source: ['opaque'] }, authored: false, fileOrigin: false };
   const notebook = nativeNotebook(world, receipts);
@@ -42,7 +42,7 @@ test('metadata and full input log must match, and rejected old files stay untouc
       n.minute++;
     },
     (n: any) => {
-      n.game = 'stairwell@15';
+      n.game = MONTH_VERSION;
     },
     (n: any) => {
       n.inputs.push({ at: 1, kind: 'next' });
@@ -98,7 +98,7 @@ test('cold native recovery binds valid HF archives to the actual world clock, se
   const foreign = BuildingRun.open(
     spec,
     [...RIDS, KAPICI].map((id) => openingPerson(id as Parameters<typeof openingPerson>[0])),
-    openingWorld(7, 'stairwell@14'),
+    openingWorld(7, GAME_VERSION),
   );
   const altered = { ...valid, engine: foreign.checkpoint() };
   expect(() => admitted(restoreRun(altered.engine.archive))).not.toThrow();
@@ -112,10 +112,10 @@ test('same-id valid public HF actors cannot replace the game’s authored fresh 
   const changed = people.find((person) => person.id === 'hacer');
   if (!changed) throw Error('Missing Hacer fixture');
   changed.state.traits.honesty = 0;
-  const foreign = BuildingRun.open(buildingSpec(7), people, openingWorld(7, 'stairwell@14'));
+  const foreign = BuildingRun.open(buildingSpec(7), people, openingWorld(7, GAME_VERSION));
   const notebook = {
     format: 'stairwell-notebook/4',
-    game: 'stairwell@14',
+    game: GAME_VERSION,
     seed: 7,
     minute: 420,
     inputs: [],

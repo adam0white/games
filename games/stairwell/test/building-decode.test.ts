@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { decodeBuildingWorld } from '../src/sim/building-decode.ts';
-import { openingWorld } from '../src/sim/hf-world.ts';
+import { GAME_VERSION, MONTH_VERSION, openingWorld, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 describe('native building world decoder', () => {
-  for (const edition of ['stairwell@14', 'stairwell@15', 'stairwell@16'] as const) {
+  for (const edition of [GAME_VERSION, MONTH_VERSION, WORK_START_VERSION] as const) {
     it(`accepts a JSON opening for ${edition}`, () => {
       const value = JSON.parse(JSON.stringify(openingWorld(7, edition)));
       expect(decodeBuildingWorld(value)).toEqual(value);
     });
   }
   it('retains the completion field emitted by an actual monthly meeting', () => {
-    const value = openingWorld(7, 'stairwell@15');
+    const value = openingWorld(7, MONTH_VERSION);
     if (!value.month) throw Error('Missing monthly world');
     const completed = { day: 7, yes: 2, no: 3, raise: false, done: true };
     value.month.meetings.push(completed);
@@ -20,7 +20,7 @@ describe('native building world decoder', () => {
     expect(() => decodeBuildingWorld(value)).toThrow(/keep the original save file/);
   });
   it('refuses malformed values and leaves the original untouched', () => {
-    const original = openingWorld(7, 'stairwell@16');
+    const original = openingWorld(7, WORK_START_VERSION);
     // biome-ignore lint/suspicious/noExplicitAny: These fixtures deliberately violate the typed host contract.
     const cases: ((w: any) => void)[] = [
       (w) => {
@@ -70,7 +70,7 @@ describe('native building world decoder', () => {
     expect(JSON.stringify(original)).toBe(before);
   });
   it('refuses accessors and cycles without executing getters', () => {
-    const value = openingWorld(7, 'stairwell@16');
+    const value = openingWorld(7, WORK_START_VERSION);
     let read = false;
     Object.defineProperty(value, 'minute', {
       enumerable: true,
@@ -81,7 +81,7 @@ describe('native building world decoder', () => {
     });
     expect(() => decodeBuildingWorld(value)).toThrow();
     expect(read).toBe(false);
-    const cyclic: Record<string, unknown> = { ...openingWorld(7, 'stairwell@16') };
+    const cyclic: Record<string, unknown> = { ...openingWorld(7, WORK_START_VERSION) };
     cyclic.extra = cyclic;
     expect(() => decodeBuildingWorld(cyclic)).toThrow();
   });
