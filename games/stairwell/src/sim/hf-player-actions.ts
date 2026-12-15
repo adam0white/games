@@ -13,7 +13,7 @@ import {
 import { currentBody } from './hf-readings.ts';
 import { HF_MINUTE } from './hf-run.ts';
 import { storySittingBuilding } from './hf-stories.ts';
-import { askForVote, remember } from './hf-vote.ts';
+import { askForVote, remember, TOO_EARLY } from './hf-vote.ts';
 import { type BuildingWorld, buildingDay, buildingPeopleTogether, sayBuilding } from './hf-world.ts';
 import { PRIVATE_LINES, STORY_LINES } from './stories.ts';
 
@@ -179,7 +179,7 @@ export function replyBuilding(world: BuildingWorld, who: Rid, reply: 'thank' | '
 export function askWordBuilding(world: BuildingWorld, who: Rid): void {
   if (!canSpeakBuilding(world, who)) return;
   if (!resident(world, who).word && (buildingDay(world) - 1) % 7 < 3)
-    sayBuilding(world, who, 'Ask me from Thursday. We’ll see then.', 'voice');
+    sayBuilding(world, who, TOO_EARLY, 'voice');
   else askForVote(world, who);
 }
 

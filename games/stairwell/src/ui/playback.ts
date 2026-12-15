@@ -71,6 +71,14 @@ const orderName = (task: Task): string =>
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Private help is open from week three, for a confidence the player knows, once, and ends by 19:00. */
+const privateHelpLeft = (state: GameState, who: Rid): boolean =>
+  !!state.month &&
+  dayOf(state.minute) >= 15 &&
+  state.secrets[PRIVATE_FACTS[who]] !== undefined &&
+  !state.month.helped[who] &&
+  (state.minute % 1440) + PRIVATE_WORK[who].minutes <= 1140;
+
 type Warning = { key: string; at: number; text: string };
 
 /** Everything that must not pass in silence, with the last minute at which the player can still act on it. */
@@ -143,14 +151,14 @@ function warnings(state: GameState): Warning[] {
           },
         ]
       : []),
-    ...(month && day >= 15
-      ? RIDS.filter((who) => state.secrets[PRIVATE_FACTS[who]] !== undefined && !month.helped[who]).map(
-          (who) => ({
-            key: `private:${who}`,
-            at: midnight + 1140 - PRIVATE_WORK[who].minutes - travelMinutes(state, state.k.at, `door:${who}`),
-            text: `Leave now if you want to help ${RESIDENTS[who].name} in private today.`,
-          }),
-        )
+    ...(month
+      ? RIDS.filter(
+          (who) => privateHelpLeft(state, who) && state.residents.find((r) => r.id === who)?.where === 'home',
+        ).map((who) => ({
+          key: `private:${who}`,
+          at: midnight + 1140 - PRIVATE_WORK[who].minutes - travelMinutes(state, state.k.at, `door:${who}`),
+          text: `Leave now if you want to help ${RESIDENTS[who].name} in private today.`,
+        }))
       : []),
     ...(month?.invoiceDueAt !== undefined && month.supplierBalance > 0 && !month.supplierLate
       ? [{ key: 'supplier', at: month.invoiceDueAt + 540, text: 'The supplier’s bill is due now.' }]
@@ -172,15 +180,16 @@ const said = (due: Warning[]): string =>
 export type Skipped = { minutes: number; reason: string };
 
 /**
- * Someone the caretaker still has business with: an order in hand, the question about Sunday, or a person who
- * has not said a word to them today.
+ * Someone the caretaker still has business with: an order in hand, the question about Sunday, private help, or
+ * a person who has not said a word to them today.
  */
-const wanted = (state: GameState, resident: GameState['residents'][number]): boolean =>
+export const wanted = (state: GameState, resident: GameState['residents'][number]): boolean =>
   (resident.newsDay !== dayOf(state.minute) &&
     !state.said.some(
       (line) => line.who === resident.id && line.kind === 'voice' && dayOf(line.at) === dayOf(state.minute),
     )) ||
-  (!resident.word && dayOf(state.minute) >= 4) ||
+  (!resident.word && (dayOf(state.minute) - 1) % 7 >= 3) ||
+  privateHelpLeft(state, resident.id) ||
   openTasks(state).some((task) => task.for === resident.id && task.carried);
 
 /**

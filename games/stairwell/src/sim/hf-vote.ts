@@ -167,6 +167,9 @@ export const mustEarnAgain = (resident: RState): boolean => {
   return !!taken?.tookBack && !(resident.memories ?? []).some((m) => m.kind === 'helped' && m.at > taken.at);
 };
 
+export const TOO_EARLY = 'Ask me from Thursday. We’ll see then.';
+export const EARN_AGAIN = 'I promised you once, and I took it back.';
+
 /** The player asks for a vote, from Thursday, face to face. The caller has checked both. */
 export function askForVote(world: BuildingWorld, id: Rid): void {
   const resident = person(world, id);
@@ -179,7 +182,7 @@ export function askForVote(world: BuildingWorld, id: Rid): void {
     sayBuilding(
       world,
       id,
-      `I promised you once, and I took it back. Asking again is not enough. Settle something for me first${why && isLie(why) ? '' : ', or say sorry on Sunday'}.`,
+      `${EARN_AGAIN} Asking again is not enough. Settle something for me first${why && isLie(why) ? '' : ', or say sorry on Sunday'}.`,
       'voice',
     );
     return;

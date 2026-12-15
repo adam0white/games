@@ -4,6 +4,10 @@ import { NOTHING_HEARD } from '../sim/hf-speech.ts';
 import { dayOf, dayStart } from '../sim/hf-view.ts';
 
 const MEETING = /^(\S+) and (\S+) (?:(?:talked|were talking) |did not exchange an audible message\.)/;
+/** Said on every morning without news of its own. Once is enough. */
+const PLAIN_MORNING = 'The bakery opens at seven. The building still needs its daily work.';
+/** Answers to “Anything new?” with no news in them. The conversation shows them; the log does not keep them. */
+const NO_NEWS = new Set(['Nothing new since we last spoke.', 'I have no news for you today.']);
 const nothing = new Set<string>(NOTHING_HEARD);
 /** Two residents who stopped to talk. What was heard of it follows in lines of its own. */
 const meeting = (line: Said) =>
@@ -18,15 +22,22 @@ export function shownLines(said: readonly Said[]): Said[] {
   let opener: Said | undefined;
   for (const line of said) {
     if (meeting(line)) {
-      opener = line;
+      opener = line.text.includes(' were talking ') ? line : undefined;
       continue;
     }
     if (line.kind === 'heard') {
       if (nothing.has(line.text) || known.has(claim(line.text))) continue;
       known.add(claim(line.text));
-      if (opener) shown.push(opener);
+      // A reply to the caretaker is stored as heard too. It does not belong to a talk of another minute.
+      if (opener?.at === line.at) shown.push(opener);
       opener = undefined;
-    } else if (line.kind === 'voice') known.add(line.text);
+    } else if (line.kind === 'voice') {
+      if (NO_NEWS.has(line.text)) continue;
+      known.add(line.text);
+    } else if (line.text === PLAIN_MORNING) {
+      if (known.has(line.text)) continue;
+      known.add(line.text);
+    }
     shown.push(line);
   }
   return shown;

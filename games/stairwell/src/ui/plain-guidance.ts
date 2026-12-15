@@ -271,7 +271,11 @@ export function dayJournalRows(s: GameState): JournalRow[] {
     ...(evening ? [{ key: `talk:${dayOf(s.minute)}`, said: evening }] : []),
   ];
   return journalRows(shownLines(s.said), notices)
-    .filter(({ said }) => said.at > dayStart(dayOf(s.minute)) - 180 || said.kind === 'margin')
+    .filter(({ said }) => {
+      // Rıza's note is written as the day ends, at 21:00, for the next morning.
+      const from = dayStart(dayOf(s.minute)) - 180;
+      return said.at > from || (said.kind === 'margin' && said.at === from);
+    })
     .slice(-40)
     .map(({ key, said }) => ({ key, said: { ...said, text: currentNotice(said.text, s.minute) } }));
 }
