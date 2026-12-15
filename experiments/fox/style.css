@@ -2614,10 +2614,11 @@ main#theatre #stage[data-scene=play][data-mode=production][data-job=moon] canvas
 }
 #theatre #nudges button:active {transform:translateY(2px)}
 body:has(#stage[data-scene=play]) .kit-keys.on {
+  top:auto; /* ?keys=1 pins the line to the top: without this it stretches over the stage */
   width:max-content;max-width:94vw;bottom:calc(2px + env(safe-area-inset-bottom));
   padding:4px 8px;font-size:clamp(12px,2.9vw,14px)
 }
-body:has(#nudges:not([hidden])) .kit-keys.on {bottom:calc(58px + env(safe-area-inset-bottom))}
+body:has(#nudges:not([hidden])) .kit-keys.on {top:auto;bottom:calc(58px + env(safe-area-inset-bottom))}
 body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-offset:-3px;box-shadow:inset 0 0 0 6px #251021}
 
 #goals {display:flex;gap:4px;align-items:stretch;flex:none}
