@@ -201,9 +201,17 @@ export function replyWords(s: GameState, a: Answer): string | undefined {
       (input.insist === true) === (a.insisted === true),
   );
   if (index >= 0) {
+    const moment = momentById(a.moment, s.version);
+    if (listens(s) && a.insisted) {
+      if (a.says !== HOLD_NOT_CARRIED) return a.says;
+      // A fixed label needs no reconstruction. Cast and conditional options still use the replay.
+      const chosen =
+        typeof moment.options === 'function' ? undefined : moment.options.find((o) => o.id === a.chosen);
+      if (chosen) return pushedWords(s, a, index, spokenAction(chosen.label));
+    }
     const before = replay(s.seed, s.inputs.slice(0, index), a.at, s.version, s.castChapter, s.plainEnglish);
     if (listens(s)) {
-      const chosen = optionsOf(before, momentById(a.moment, before.version)).find((o) => o.id === a.chosen);
+      const chosen = optionsOf(before, moment).find((o) => o.id === a.chosen);
       if (!chosen) return a.says;
       if (a.insisted) return pushedWords(s, a, index, spokenAction(chosen.label));
       const c = ctxOf(before);
@@ -213,41 +221,47 @@ export function replyWords(s: GameState, a: Answer): string | undefined {
           : c.tired
             ? 'I’m still tired.'
             : 'I’m not ready to face the morning.'
-        : a.moment.startsWith('ece-')
-          ? 'Ece caught me in the middle of work.'
-          : a.moment.startsWith('lunch-')
-            ? a.said === 'defend'
-              ? `Speaking up for ${a.moment === 'lunch-4' ? 'Murat' : 'Ece'} means facing the whole table.`
-              : a.moment === 'lunch-2'
-                ? chosen.action === 'eat-desk'
-                  ? 'The deliveries still need routing.'
-                  : 'Ece has made room for me.'
-                : a.moment === 'lunch-1'
-                  ? 'Murat has the whole table laughing.'
-                  : a.moment === 'lunch-3'
-                    ? 'I have to work beside them after lunch.'
-                    : a.moment === 'lunch-4'
-                      ? 'Murat will hear about what I say.'
-                      : chosen.action === 'plan-bowl'
-                        ? 'I want to go with them tonight.'
-                        : 'I want tonight to myself.'
-            : a.moment.startsWith('bus-')
-              ? chosen.action === 'call-mum'
-                ? 'Mum’s message is waiting.'
-                : 'Mum’s call will have to wait.'
-              : a.moment.startsWith('slump-')
-                ? c.tired
-                  ? 'I need to get through this afternoon.'
-                  : 'I want something easy this afternoon.'
-                : a.moment.startsWith('bed-')
-                  ? chosen.action === 'watch' || chosen.action === 'scroll'
-                    ? 'I don’t want the day to be over yet.'
-                    : chosen.action === 'write'
-                      ? 'The notebook is right beside me.'
-                      : 'I need sleep.'
-                  : a.moment.startsWith('note-')
-                    ? `I haven’t got an answer for ${a.moment === 'note-3' && c.missedMum >= 2 ? 'Mum' : 'Aylin'} yet.`
-                    : undefined;
+        : a.moment === 'ece-13'
+          ? chosen.action === 'answer-ece'
+            ? 'Ece can try Monday on her own.'
+            : chosen.action === 'offer-practice'
+              ? 'A few more minutes together might help.'
+              : 'I’ve read her message. It can wait.'
+          : a.moment.startsWith('ece-')
+            ? 'Ece caught me in the middle of work.'
+            : a.moment.startsWith('lunch-')
+              ? a.said === 'defend'
+                ? `Speaking up for ${a.moment === 'lunch-4' ? 'Murat' : 'Ece'} means facing the whole table.`
+                : a.moment === 'lunch-2'
+                  ? chosen.action === 'eat-desk'
+                    ? 'The deliveries still need routing.'
+                    : 'Ece has made room for me.'
+                  : a.moment === 'lunch-1'
+                    ? 'Murat has the whole table laughing.'
+                    : a.moment === 'lunch-3'
+                      ? 'I have to work beside them after lunch.'
+                      : a.moment === 'lunch-4'
+                        ? 'Murat will hear about what I say.'
+                        : chosen.action === 'plan-bowl'
+                          ? 'I want to go with them tonight.'
+                          : 'I want tonight to myself.'
+              : a.moment.startsWith('bus-')
+                ? chosen.action === 'call-mum'
+                  ? 'Mum’s message is waiting.'
+                  : 'Mum’s call will have to wait.'
+                : a.moment.startsWith('slump-')
+                  ? c.tired
+                    ? 'I need to get through this afternoon.'
+                    : 'I want something easy this afternoon.'
+                  : a.moment.startsWith('bed-')
+                    ? chosen.action === 'watch' || chosen.action === 'scroll'
+                      ? 'I don’t want the day to be over yet.'
+                      : chosen.action === 'write'
+                        ? 'The notebook is right beside me.'
+                        : 'I need sleep.'
+                    : a.moment.startsWith('note-')
+                      ? `I haven’t got an answer for ${a.moment === 'note-3' && c.missedMum >= 2 ? 'Mum' : 'Aylin'} yet.`
+                      : undefined;
       if (reason) return `${reason} I’m going to ${spokenAction(chosen.label)}.`;
       if (a.verdict === 'deferred') return `I’m going to ${spokenAction(chosen.label)}.`;
       if (a.verdict === 'modified') return `I’m going to ${spokenAction(chosen.label)} instead.`;

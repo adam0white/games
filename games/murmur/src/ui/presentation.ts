@@ -1,8 +1,8 @@
-import { isCanonicalEdition } from '../sim/edition.ts';
+import { isCanonicalEdition, isOutcomesEdition } from '../sim/edition.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
 import { type CardView, DAY_NAMES } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
-import type { Answer, GameState } from '../sim/types.ts';
+import type { Answer, Final, GameState } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
 
 /** Labels belong to recorded simulation state; only speech uses Dilan's first person. */
@@ -142,8 +142,10 @@ export function keptWords(s: GameState): string | undefined {
 }
 
 /** The final card's own recorded input; earlier pressure never counts here. */
-export function finalInputWords(_s: GameState, records: MomentRecord[]): string | undefined {
-  const r = records.findLast((r) => r.moment === 'voice-6');
+export function finalInputWords(s: GameState, records: MomentRecord[]): string | undefined {
+  const ending =
+    s.day === 6 ? 'voice-6' : s.day === 13 ? 'ece-13' : isOutcomesEdition(s.version) ? '' : 'voice-20';
+  const r = records.findLast((r) => r.moment === ending);
   if (!r) return;
   if (!r.said)
     return r.quiet === 'timeout'
@@ -155,6 +157,17 @@ export function finalInputWords(_s: GameState, records: MomentRecord[]): string 
       ? `You insisted on ${quotedWords(r.said.ink)} She went along with you.`
       : `You insisted on ${quotedWords(r.said.ink)} She chose ${quotedWords(r.chosen.ink)} anyway.`;
   return `You suggested: ${quotedWords(r.said.ink)} She chose ${quotedWords(r.chosen.ink)}`;
+}
+
+/** The disposition recorded by the completed ending action. */
+export function finalNoteLabel(s: GameState, f: Final): string {
+  if (s.day === 13 || (s.day === 20 && isOutcomesEdition(s.version))) return '';
+  if (s.day === 20 && !s.flags.w3?.note) return 'Voice note to Mum';
+  if (f.sent === 'send') return 'Voice note to Mum · sent';
+  if (f.sent === 'revise') return 'Voice note to Mum · revised and sent';
+  if (f.sent === 'keep') return 'Voice note to Mum · kept';
+  if (f.sent === 'call') return 'Voice note to Mum · she called instead';
+  return s.flags.sent === 'delete' ? 'Voice note to Mum · deleted' : 'Voice note to Mum';
 }
 
 /** Who a name is, said once in plain words. The stored scene stays exact for replay. */

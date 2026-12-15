@@ -38,9 +38,9 @@ export function weekStanding(s: GameState): WeekStanding | null {
   const calls = count(LABEL.mum);
   const line =
     alarms >= NAMED_FROM && alarms >= calls
-      ? 'Murat gave Dilan a written warning for oversleeping. One more late morning, and her route goes to someone else.'
+      ? 'Dilan overslept on several mornings this week.'
       : calls >= NAMED_FROM
-        ? 'Dilan missed most of her calls to Mum. Aylin rang on Saturday, angry. Mum had waited by the phone every evening.'
-        : 'Dilan let too many promises slip this week. Murat and Aylin both noticed.';
+        ? 'Dilan missed most of her calls to Mum.'
+        : 'Dilan let too many promises slip this week.';
   return { kind: 'slipped', title: 'The week slipped away from her', line };
 }

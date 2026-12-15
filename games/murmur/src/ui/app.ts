@@ -1,7 +1,9 @@
 import { canonicalPersona } from '@adam0white/lab-client';
 import { assertCastMetadata } from '../sim/cast-authority.ts';
 import {
+  CORRECTED_OUTCOMES_EDITION,
   isHf4Edition,
+  isOutcomesEdition,
   requireCurrentEdition,
   requireCurrentNativePackage,
   START_FRESH,
@@ -50,7 +52,7 @@ import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
 import { showFeedback } from './feedback.ts';
-import { doneLine, journalLines, type MomentRecord, momentRecords } from './journal.ts';
+import { doneLine, journalLines, journalMinute, type MomentRecord, momentRecords } from './journal.ts';
 import { lab } from './lab.ts';
 import { assertNotebookState, compactNotebook, expandNotebook, savedLocation } from './notebook.ts';
 import {
@@ -67,6 +69,7 @@ import {
   cardThought,
   conversationWords,
   finalInputWords,
+  finalNoteLabel,
   quotedWords,
   sceneWords,
 } from './presentation.ts';
@@ -85,6 +88,7 @@ const READ_SECONDS = 3;
 /** Between cards: the remaining gap shrinks with this time constant (s), never slower than GAP_FLOOR min/s. */
 const GAP_TAU = 1.8;
 const GAP_FLOOR = 15;
+const STEADY_MINUTES_PER_SECOND = 50;
 /** How long the day's last answer stays before the evening page turns (ms). */
 const TURN_MS = 3000;
 const HOLD_MS = 600;
@@ -100,9 +104,9 @@ interface Save {
 }
 
 const notice = telemetryNotice();
-// Keep the notice readable and on one line across host platforms; larger root text still wraps.
+// Use the same minimum readable size as the opening.
 if (notice) {
-  notice.style.fontSize = 'max(14px, 0.8rem)';
+  notice.style.fontSize = 'max(17px, 1rem)';
   notice.style.fontFamily = 'Arial, "Liberation Sans", sans-serif';
   notice.style.paddingInline = '2px';
 }
@@ -129,7 +133,7 @@ function writePref(key: string, value: string) {
     localStorage.setItem(key, value);
   } catch {}
 }
-let tutorial: 'choice' | 'result' | 'off' = readPref('murmur-tutorial-done') ? 'off' : 'choice';
+let tutorial: 'choice' | 'result' | 'off' = 'off';
 let muted = readPref('murmur-warning-muted') === '1';
 let sound: AudioContext | null = null;
 let warnedCard = '';
@@ -155,7 +159,7 @@ let view: { key: string; v: CardView } | null = null;
 let drawn = { log: '', sheet: '' };
 let menuPausedAt: number | null = null;
 let clockHolds = 0;
-let activePanel: { kind: 'info' | 'menu'; close: () => void } | null = null;
+let activePanel: { kind: 'info' | 'menu' | 'external'; close: () => void } | null = null;
 const journalMarkup = new WeakMap<HTMLElement, string>();
 let history: { state: GameState; minute: number; applied: number; records: MomentRecord[] } | null = null;
 let toast = '';
@@ -354,10 +358,10 @@ const tick = (key: number) =>
 const rule = (key: number) =>
   `<svg class="rule" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path d="${wob(2, 3, 298, 3, key, 1)}"/></svg>`;
 const header = (_menu = true, when = false) =>
-  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : '<a href="https://human.adamwhite.work/games/">All games</a>'}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip" role="status"><span id="state-words"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div>` : ''}`;
+  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip" role="status"><span id="state-words"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div>` : ''}`;
 const RANK: Record<Lean, number> = { yes: 4, 'if pushed': 3, later: 2, 'rather not': 1, no: 0, unknown: -1 };
 const credit = () =>
-  `<p class="credit soft small">Dilan is a person from the <a href="https://human.adamwhite.work/">Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</a>.</p>`;
+  `<p class="credit soft small">Dilan is a person from the <a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/">Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</a>.</p>`;
 
 function holdClock() {
   clockHolds++;
@@ -385,8 +389,7 @@ function bindHeader() {
   document.getElementById('info')?.addEventListener('click', () => toggle('info', infoPage));
 }
 function overlay(markup: string, className: string, onClose?: () => void) {
-  const reading = className === 'info-wrap';
-  if (!reading) holdClock();
+  holdClock();
   const previous = document.activeElement as HTMLElement | null;
   const background = [...app.children] as HTMLElement[];
   const inert = background.map((node) => node.inert);
@@ -415,7 +418,7 @@ function overlay(markup: string, className: string, onClose?: () => void) {
     dayChildren.forEach((node, index) => {
       node.inert = childInert[index] ?? false;
     });
-    if (!reading) resumeClock();
+    resumeClock();
     previous?.focus();
     onClose?.();
   };
@@ -445,10 +448,31 @@ function overlay(markup: string, className: string, onClose?: () => void) {
   el.querySelector<HTMLElement>('button, textarea')?.focus();
   return { el, close };
 }
+// Keep a way back in this tab when a link leads to a different site.
+app.addEventListener('click', (event) => {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-leave]');
+  if (!link) return;
+  event.preventDefault();
+  activePanel?.close();
+  const label = link.textContent?.trim() ?? '';
+  const panel = overlay(
+    `<section class="other-ways" role="dialog" aria-modal="true" aria-label="${esc(label)}">
+      <button data-close>Back to the game</button><h2>${esc(label)}</h2>
+      <a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">Open ${esc(label)} in a new tab</a>
+    </section>`,
+    'backpage-wrap external-wrap',
+    () => {
+      if (activePanel?.close === panel.close) activePanel = null;
+    },
+  );
+  activePanel = { kind: 'external', close: panel.close };
+});
+
 function infoPage() {
   const content =
     screen === 'title'
-      ? '<h2>Dilan</h2><p>Dilan is thirty-three. She delivers parcels from a courier depot in Istanbul.</p><p>There are two voices in her head. One is yours. <span class="notebook-text other-voice pencil-inline">The other got there first.</span></p>'
+      ? '<h2>Dilan</h2><p>Dilan is thirty-three. She delivers parcels from a courier depot in Istanbul.</p><p>There are two voices in her head. One is yours. The other got there first.</p>'
       : screen === 'day'
         ? [
             '<h2>The two voices</h2>',
@@ -456,19 +480,19 @@ function infoPage() {
             '<p>Choose “Say nothing” to let her decide without your advice. The pencil handwriting shows the other voice.</p>',
             '<p>The words below each choice show how she feels about it.</p>',
             '<p>“She is willing.” A tap should be enough.</p>',
-            '<p>“She would agree only if you insist.” A tap will not move her. A hold may: she may simply agree, or give in and say she did not like being pushed. She may still say no.</p>',
+            '<p>“She may agree if you insist.” Holding could change her choice.</p>',
             '<p>“She wants to do it later.” She would put it off. A hold will not change that now.</p>',
-            '<p>“She is against it.” A hold will not change that either. Insisting never overrides a firm no.</p>',
-            '<p>Trust is how much she believes you. The game shows no number. Your handwriting gets darker as she trusts you more. The pencil handwriting gets larger as she trusts the other voice more.</p>',
+            '<p>“She would choose a different way” means she might change your suggestion. “She is against it” means she would refuse it.</p>',
+            '<p>Trust is how much she believes you. The game shows no number. Your words get darker as she trusts you more. The pencil handwriting gets larger as she trusts the other voice more.</p>',
             '<p>Insisting does not always cost trust, and it is not a promise she will agree. When she is already tired of being pushed, it can cost trust. A note above the choices says when holding works worse than tapping.</p>',
-            '<p>You have 64 seconds to read and answer each choice. If they pass, she chooses for herself, and the day records that time ran out.</p>',
+            '<p>If time runs out, she chooses for herself. The journal records that time ran out.</p>',
             '<p>Time passes faster between choices. Next choice moves the clock to her next choice, or to the end of the day if none is left. It never skips a choice.</p>',
-            '<p>Pace in the Game menu changes only the time between choices, not the 64 seconds. The clock stops while that menu is open.</p>',
+            '<p>Pace in the Game menu changes the time between choices. The clock pauses in the menu and on this page.</p>',
             '<p class="desktop-only">Press Shift+Enter to insist on the selected choice.</p>',
           ].join('')
         : screen === 'evening'
-          ? '<h2>Her page</h2><p>A tick marks something she followed through on today. A crossed-out line marks something she missed.</p><p>Tally marks show things she intends to follow through on.</p><p>“Words she is starting to use” lists phrases she is learning. Larger handwriting means a phrase has become more familiar to her.</p>'
-          : '<h2>Saturday</h2><p>These lines compare how much she trusted each voice at the start and end of the week.</p><p>The tally counts your suggestions, times you insisted, and times you chose to say nothing.</p><p>Another week continues with the same Dilan.</p>';
+          ? '<h2>Her page</h2><p>A tick marks something she followed through on today. A crossed-out line marks something she missed.</p><p>More marks mean a stronger intention.</p><p>“Words she is starting to use” lists phrases she is learning. Larger words are phrases she has practised more.</p>'
+          : '<h2>Saturday</h2><p>These lines compare how much she trusted each voice on Monday evening and Saturday.</p><p>The tally counts your suggestions, times you insisted, and times you chose to say nothing.</p><p>Another week continues with the same Dilan.</p>';
   const panel = overlay(
     `<section class="info-panel" role="dialog" aria-modal="true" aria-label="Information"><button class="overlay-close" data-close aria-label="Close information">×</button>${content}</section>`,
     'info-wrap',
@@ -500,7 +524,8 @@ function cue(lean: Lean, pushed: Lean): string {
   if (lean === 'unknown') return 'She has not formed a view yet.';
   if (lean === 'yes') return 'She is willing.';
   if (lean === 'if pushed') return 'She might agree, but she would not like it.';
-  if (pushed === 'yes' || pushed === 'if pushed') return 'She would agree only if you insist.';
+  if (pushed === 'yes' || pushed === 'if pushed') return 'She may agree if you insist.';
+  if (lean === 'rather not') return 'She would choose a different way.';
   if (lean === 'later') return 'She wants to do it later. A hold will not change that now.';
   return 'She is against it.';
 }
@@ -554,33 +579,29 @@ async function title() {
   } catch (error) {
     recordFailure(error, 'We could not open your saved week. Your saved week is still here.', title);
   }
+  const showNotice = notice && (!notice.dataset.shown || notice.isConnected);
   app.innerHTML = `${header()}<div class="page title"><div class="page-body">
     <h1>Two Voices</h1>
-    <p>You are one of the voices in Dilan’s head. Suggest what she should do from Monday to Saturday. Your words can change her choices. On Saturday, she looks back at her week.</p><p>${esc(castIntroduction())}</p>
+    <p>You’re a voice in Dilan’s head. You suggest what to do, and she decides.</p>
     ${toast ? `<div class="${failureRetry ? 'start-error' : 'toast'}" role="alert"><p>${esc(toast)}</p>${failureRetry ? '<div class="failure-actions"><button id="start-retry">Try again</button><button id="start-feedback">Feedback</button></div>' : ''}</div>` : ''}
-    </div><div class="other-ways-wrap"><button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button></div>
-    <div class="title-spacer" id="title-spacer"></div>
+    </div><div class="title-spacer" id="title-spacer"></div>
     <div class="page-actions actions">
-      ${saved ? `<p class="soft small">${esc(save?.state ? savedLocation(saved) : 'This older save keeps your answers, but not the exact saved minute. Resume opens its next choice.')}</p><button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
-      ${olderNotebook ? '<button id="download-old">Download old notebook</button>' : ''}
-      <label class="soft small"><input type="checkbox" id="next-edition" /> Play a third week.</label><label class="soft small"><input type="checkbox" id="outcomes-edition" /> Play the outcomes week instead of the third week.</label><button class="${save ? '' : 'primary'}" id="new">${save ? 'New game' : 'Start'}</button>
+      ${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
+      <button class="${save ? '' : 'primary'}" id="new">${save ? 'New game' : 'Start'}</button>
       <div id="new-confirm" hidden><p>Start a new game? This replaces your saved week.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>
-      ${credit()}
+      <button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>
     </div></div>`;
   toast = '';
   const retry = failureRetry;
   failureRetry = null;
   bindHeader();
-  document.getElementById('download-old')?.addEventListener('click', () => {
-    if (olderNotebook) downloadJSON(JSON.parse(olderNotebook), 'two-voices-old-notebook.json');
-  });
   document.getElementById('start-retry')?.addEventListener('click', (event) => {
     (event.currentTarget as HTMLButtonElement).disabled = true;
     retry?.();
   });
   document.getElementById('start-feedback')?.addEventListener('click', () => feedback());
   expireToast();
-  if (notice && !notice.dataset.shown) {
+  if (notice && showNotice) {
     document.getElementById('title-spacer')?.append(notice);
     notice.dataset.shown = '1';
   }
@@ -604,7 +625,7 @@ async function title() {
     }
   });
   document.getElementById('new')?.addEventListener('click', () => {
-    if (!save) newWeek(selectedSeed() ?? randomSeed(), selectedEdition());
+    if (!save) newWeek(selectedSeed() ?? randomSeed());
     else {
       required(document.getElementById('new-confirm')).hidden = false;
       required(document.getElementById('new')).hidden = true;
@@ -612,14 +633,26 @@ async function title() {
   });
   document
     .getElementById('confirm-new')
-    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed(), selectedEdition()));
+    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed()));
   document.getElementById('cancel-new')?.addEventListener('click', () => {
     required(document.getElementById('new-confirm')).hidden = true;
     required(document.getElementById('new')).hidden = false;
   });
   document.getElementById('other-ways')?.addEventListener('click', () => {
     const { el, close } = overlay(
-      `<section class="other-ways" role="dialog" aria-modal="true" aria-label="Other ways to begin"><button data-close aria-label="Close other ways in">×</button><h2>Other ways to begin</h2><button id="second">Begin at the second week</button><p class="soft small">Her first week is played for you. You start on Monday of the second week.</p><div id="second-confirm" hidden><p>Start at the second week? This replaces your saved week.</p><button id="second-confirm-new">Start at week two</button><button id="second-cancel">Cancel</button></div></section>`,
+      `<section class="other-ways" role="dialog" aria-modal="true" aria-label="Other ways to begin">
+        <button data-close>Back to the game</button><h2>Other ways to begin</h2>
+        <button id="second">Begin at the second week</button>
+        <p>Her first week is played for you. You start on Monday of the second week.</p>
+        <button id="next-edition">Start the three-week story</button>
+        <button id="outcomes-edition">Start the story with the outcomes week</button>
+        <div id="second-confirm" hidden><p>Start a new game? This replaces your saved week.</p><button id="second-confirm-new">Start new game</button><button id="second-cancel">Cancel</button></div>
+        ${saved ? `<p>${esc(save?.state ? savedLocation(saved) : 'This older save keeps your answers but gives no exact saved minute. Resume opens its next choice.')}</p>` : ''}
+        ${olderNotebook ? '<button id="download-old">Download old notebook</button>' : ''}
+        <p>${esc(castIntroduction())}</p>
+        <p>People from other games can bring their earlier choices here if they’re free to join.</p>
+        ${credit()}
+      </section>`,
       'backpage-wrap other-ways-overlay',
     );
     const beginSecondWeek = () => {
@@ -633,21 +666,33 @@ async function title() {
         enter();
       });
     };
-    el.querySelector('#second')?.addEventListener('click', () => {
+    let begin = beginSecondWeek;
+    const choose = (action: () => void) => {
+      begin = action;
       if (save) required(el.querySelector<HTMLElement>('#second-confirm')).hidden = false;
-      else beginSecondWeek();
-    });
-    el.querySelector('#second-confirm-new')?.addEventListener('click', beginSecondWeek);
+      else begin();
+    };
+    const beginCampaign = (version: string) => {
+      close();
+      void newWeek(selectedSeed() ?? randomSeed(), version);
+    };
+    el.querySelector('#second')?.addEventListener('click', () => choose(beginSecondWeek));
+    el.querySelector('#next-edition')?.addEventListener('click', () =>
+      choose(() => beginCampaign(NEXT_VERSION)),
+    );
+    el.querySelector('#outcomes-edition')?.addEventListener('click', () =>
+      choose(() => beginCampaign(CORRECTED_OUTCOMES_EDITION)),
+    );
+    el.querySelector('#second-confirm-new')?.addEventListener('click', () => begin());
     el.querySelector('#second-cancel')?.addEventListener('click', () => {
       required(el.querySelector<HTMLElement>('#second-confirm')).hidden = true;
+    });
+    el.querySelector('#download-old')?.addEventListener('click', () => {
+      if (olderNotebook) downloadJSON(JSON.parse(olderNotebook), 'two-voices-old-notebook.json');
     });
   });
 }
 
-function selectedEdition() {
-  if (document.querySelector<HTMLInputElement>('#outcomes-edition')?.checked) return '0.10.2';
-  return document.querySelector<HTMLInputElement>('#next-edition')?.checked ? NEXT_VERSION : GAME_VERSION;
-}
 async function newWeek(seed: number, version = GAME_VERSION, useShelf = true) {
   const attempt = ++loadGeneration;
   invalidateContinuity();
@@ -677,6 +722,7 @@ async function newWeek(seed: number, version = GAME_VERSION, useShelf = true) {
   if (attempt !== loadGeneration) return;
   clearSave();
   s = next;
+  runToCard(s);
   if (tutorial === 'result') tutorial = 'choice';
   warnedCard = '';
   carry = 0;
@@ -807,8 +853,6 @@ function day() {
 /** Sim minutes per real second, now. */
 function rate(nowMs: number): number {
   if (!s) return 0;
-  if (activePanel?.kind === 'info')
-    return Math.min(0.05, s.card ? (s.card.closesAt - s.card.openedAt) / CARD_SECONDS : 1);
   if (s.card) {
     const win = s.card.closesAt - s.card.openedAt;
     // The card closes on the window's last step: `win` steps after the one that opened it.
@@ -817,14 +861,15 @@ function rate(nowMs: number): number {
   if ((nowMs - answeredAt) / 1000 < READ_SECONDS) return 1;
   const next = nextCardAt(s);
   const remaining = next === null ? 1 : Math.max(1, next - s.minute);
-  return Math.max(GAP_FLOOR, remaining / GAP_TAU);
+  return pacing === 'steady' ? STEADY_MINUTES_PER_SECOND : Math.max(GAP_FLOOR, remaining / GAP_TAU);
 }
 
 function frame(t: number) {
   if (!s) return;
-  const dt = Math.min(0.25, Math.max(0, (t - last) / 1000));
+  const elapsed = Math.max(0, (t - Math.max(last, s.card ? cardVisibleAt : last)) / 1000);
+  const dt = s.card ? elapsed : Math.min(0.25, elapsed);
   last = t;
-  if (menuPausedAt !== null || (tutorial === 'result' && !s.card)) {
+  if (menuPausedAt !== null || (tutorial === 'result' && s.phase === 'day' && !s.card)) {
     drawStatus();
     raf = requestAnimationFrame(frame);
     return;
@@ -888,7 +933,7 @@ function drawDay() {
   if (dn) dn.textContent = DAY_NAMES[s.day] ?? '';
   const ds = document.getElementById('dayshort');
   if (ds) ds.textContent = (DAY_NAMES[s.day] ?? '').slice(0, 3);
-  if (ck) ck.textContent = clock(s.minute);
+  if (ck) ck.textContent = clock(s.card?.openedAt ?? journalMinute(s));
   const week = document.getElementById('week-label');
   if (week) {
     week.hidden = weekOf(s.day) < 2;
@@ -945,7 +990,15 @@ function recordHtml(record: MomentRecord): string {
     : `You said nothing${record.quiet === 'timeout' ? ' because time ran out' : ''}. She chose ${esc(quotedWords(record.chosen.ink))}`;
   const a = record.answer;
   const reply = s ? replyWords(s, a) : undefined;
-  return `<p class="record-yours">${yours}</p>${reply ? `<p class="record-reply her notebook-text">${esc(attributedWords(reply))} <span class="who">she says.</span></p>` : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">She keeps these words in mind: “${esc(a.learned)}.”</p>` : ''}`;
+  const holdHint =
+    s &&
+    a.said &&
+    a.said !== a.chosen &&
+    !a.insisted &&
+    insistCarries(s) &&
+    !s.inputs.some((i) => i.kind === 'say' && i.insist) &&
+    records().find((r) => r.answer.said && r.answer.said !== r.answer.chosen)?.answer.at === a.at;
+  return `<p class="record-yours">${yours}</p>${reply ? `<p class="record-reply her notebook-text">${esc(attributedWords(reply))} <span class="who">she says.</span></p>` : ''}${holdHint ? '<p class="hint">Next time, hold a choice to insist. It can cost trust.</p>' : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">She keeps these words in mind: “${esc(a.learned)}.”</p>` : ''}`;
 }
 
 function drawJournal(lines: LogLine[]) {
@@ -980,7 +1033,7 @@ function drawJournal(lines: LogLine[]) {
     } else {
       const html =
         l.who === 'pull'
-          ? `<p class="jl pencil other-voice">${esc(l.text)}</p>`
+          ? `<p class="jl ${past.get(l.at)?.answer.borrowed ? 'borrowed' : 'pencil other-voice'}">${esc(l.text)}</p>`
           : l.who === 'dilan'
             ? `<p class="jl notebook-text her">“${esc(l.text.replace(/\.$/, ''))}.”</p>`
             : `<p class="jl ${l.who === 'you' ? 'yours' : 'n'}"><span class="jt">${clock(l.at)}</span> ${esc(l.who === 'narrator' ? conversationWords(s, l.text) : l.text)}</p>`;
@@ -1052,9 +1105,10 @@ function drawSheet() {
       );
       el.querySelector('[data-tutorial-skip]')?.addEventListener('click', finishTutorial);
     }
-    for (const b of el.querySelectorAll<HTMLButtonElement>('button.opt')) bindHold(b);
-    const silence = document.getElementById('hush');
-    if (silence) bindSilence(silence);
+    for (const b of el.querySelectorAll<HTMLButtonElement>('button.opt'))
+      bindChoice(b, (held) => sayIt(b.dataset.o ?? '', held), true);
+    const silence = el.querySelector<HTMLButtonElement>('#hush');
+    if (silence) bindChoice(silence, hush);
     return;
   }
   el.className = 'sheet';
@@ -1087,17 +1141,11 @@ function cardHtml(v: CardView): string {
   const recalled = cardThought(s, v);
   const tYou = trustOf(s, YOU);
   const tPull = trustOf(s, PULL);
-  const first = s.day === 1 && v.id === 'alarm-1';
   // Holding helps only while she trusts you enough; when a hold would land worse than a tap, say so in words.
   // A hold below her trust line counts as a weaker suggestion than a tap, even when the words match.
   const pushSore = !insistCarries(s) || v.options.some((o) => RANK[o.pushed] < RANK[o.lean]);
-  const hint = pushSore
-    ? 'She resists pressure now. Holding a choice works worse than tapping it.'
-    : (v.hint ??
-      (first
-        ? 'Tap a choice to suggest it. Hold to insist; this can cost her trust, and she can still say no. If time runs out, she chooses for herself.'
-        : undefined));
-  const pull = `<p class="voice-label other-label" data-voice="other">${v.borrowed ? 'A voice' : 'Other voice'}</p><p class="pull notebook-text other-voice${v.borrowed ? ' borrowed' : ''}" style="${pencilStyle(tPull, 6)}">${esc(v.pullLine)}</p>`;
+  const hint = pushSore ? 'She resists pressure now. Holding a choice works worse than tapping it.' : v.hint;
+  const pull = `<p class="voice-label other-label" data-voice="other">${v.borrowed ? 'Other voice, using your voice if you stay quiet' : 'Other voice'}</p><p class="pull notebook-text${v.borrowed ? ' borrowed' : ' other-voice'}" style="${v.borrowed ? inkStyle(tYou) : pencilStyle(tPull, 6)}">${esc(v.pullLine)}</p>`;
   const resolve = v.resolve
     ? `<p class="resolve">${tally(v.resolve.marks, v.id.length)}<span class="notebook-text">${esc(v.resolve.line)}</span></p>`
     : '';
@@ -1105,17 +1153,16 @@ function cardHtml(v: CardView): string {
   const opts = v.options
     .map(
       (o) =>
-        `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" title="Tap to suggest; hold or Shift+Enter to insist."><span class="fill"></span><span class="ink" style="${inkStyle(tYou)}">${esc(o.ink)}</span><span class="lean notebook-text">${esc(o.mood ?? cue(o.lean, o.pushed))}</span>${first && RANK[o.pushed] > RANK[o.lean] ? '<span class="gesture">Hold to insist. This can cost trust.</span>' : ''}</button>`,
+        `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" title="Tap to suggest. Hold or press Shift+Enter to insist."><span class="fill"></span><span class="ink" style="${inkStyle(tYou)}">${esc(o.ink)}</span><span class="lean notebook-text">${esc(o.mood ?? cue(o.lean, o.pushed))}</span></button>`,
     )
     .join('');
   return `<div class="card ink-in">
     <div class="card-text">
       <p class="scene">${esc(sceneWords(s, v.scene, s.card?.openedAt ?? s.minute))}</p>
       ${resolve}${forecast}${pull}${recalled ? `<p class="stayed notebook-text">${esc(attributedWords(recalled))} <span class="who">she thinks.</span></p>` : ''}
-      ${first && !v.borrowed && tutorial === 'off' ? '<p class="caption notebook-text other-voice">The pencil handwriting shows the other voice.</p>' : ''}
       ${hint && (tutorial === 'off' || pushSore) ? `<p class="hint">${esc(hint)}</p>` : ''}
     </div>
-    <div class="opts card-actions"><p class="voice-label your-label" data-voice="you">Your voice</p>${first && tutorial === 'off' ? '<p class="caption right">Below each choice, you can see how she feels about it.</p>' : ''}${opts}
+    <div class="opts card-actions"><p class="voice-label your-label" data-voice="you">Your voice</p>${opts}
       <button class="hush" id="hush">Say nothing</button>
     </div>
   </div>`;
@@ -1149,20 +1196,17 @@ function drawStatus() {
       }
     }
   }
-  words.textContent =
+  const status =
     menuPausedAt !== null
       ? 'Time is paused.'
-      : activePanel?.kind === 'info'
-        ? 'Time is passing slowly while you read. Her choice can still pass.'
-        : s.phase !== 'day'
-          ? 'The day is done.'
-          : s.card
-            ? left * CARD_SECONDS <= 8
-              ? `She decides in ${Math.ceil(left * CARD_SECONDS)} seconds.`
-              : `${Math.ceil(left * CARD_SECONDS)} seconds to answer.`
-            : (performance.now() - answeredAt) / 1000 < READ_SECONDS
-              ? 'She is answering.'
-              : '';
+      : s.phase !== 'day'
+        ? 'The day is done.'
+        : s.card
+          ? `${Math.ceil(left * CARD_SECONDS)} seconds to suggest`
+          : (performance.now() - answeredAt) / 1000 < READ_SECONDS
+            ? 'She is answering.'
+            : '';
+  if (words.textContent !== status) words.textContent = status;
 }
 
 function gapHtml(a: Answer | null): string {
@@ -1183,70 +1227,39 @@ function thoughtHtml(answer: Answer): string {
     .join('');
 }
 
-/** A release must belong to this control on this exact card, including silence. */
-function bindSilence(button: HTMLElement) {
+/** A release must belong to this control and card, and stay within tap distance. */
+function bindChoice(button: HTMLButtonElement, submit: (held: boolean) => void, canHold = false) {
   const card = s?.card;
-  let down = false;
+  let press: { id: number; x: number; y: number; at: number } | undefined;
   const current = () => button.isConnected && s?.card === card && performance.now() - cardVisibleAt >= 300;
   const cancel = () => {
-    down = false;
+    press = undefined;
+    button.classList.remove('holding');
   };
+  if (canHold) button.addEventListener('contextmenu', (event) => event.preventDefault());
   button.addEventListener('pointerdown', (event) => {
-    down = event.button === 0 && event.isPrimary && current();
+    if (event.button !== 0 || !event.isPrimary || !current() || press) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
+    if (canHold) button.classList.add('holding');
   });
-  button.addEventListener('pointerleave', cancel);
-  button.addEventListener('pointercancel', cancel);
+  const moved = (event: PointerEvent) =>
+    press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10;
+  button.addEventListener('pointermove', (event) => {
+    if (event.pointerId === press?.id && moved(event)) cancel();
+  });
+  for (const type of ['pointerleave', 'pointercancel'] as const)
+    button.addEventListener(type, (event) => {
+      if (event.pointerId === press?.id) cancel();
+    });
   button.addEventListener('pointerup', (event) => {
-    const answer = event.isPrimary && down && current();
+    if (!press || event.pointerId !== press.id) return;
+    const allowed = !moved(event) && current();
+    const held = canHold && performance.now() - press.at >= HOLD_MS;
     cancel();
-    if (answer) hush();
+    if (allowed) submit(held);
   });
   button.addEventListener('click', (event) => {
-    if (event.detail === 0 && current()) hush();
-  });
-}
-
-function bindHold(b: HTMLButtonElement) {
-  let timer = 0;
-  let fired = false;
-  let down = false;
-  const option = b.dataset.o ?? '';
-  const card = s?.card;
-  const gesture = b.querySelector('.gesture');
-  const label = gesture?.textContent ?? '';
-  const current = () => b.isConnected && s?.card === card && performance.now() - cardVisibleAt >= 300;
-  b.addEventListener('contextmenu', (e) => e.preventDefault());
-  b.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || !e.isPrimary || !current() || down) return;
-    down = true;
-    fired = false;
-    b.classList.add('holding');
-    if (gesture) gesture.textContent = 'insisting… · can cost trust';
-    timer = window.setTimeout(() => {
-      if (!down || !current()) return;
-      fired = true;
-      b.classList.remove('holding');
-      b.classList.add('insisted');
-      sayIt(option, true);
-    }, HOLD_MS);
-  });
-  const cancel = () => {
-    down = false;
-    clearTimeout(timer);
-    b.classList.remove('holding');
-    if (gesture) gesture.textContent = label;
-  };
-  b.addEventListener('pointerleave', cancel);
-  b.addEventListener('pointercancel', cancel);
-  b.addEventListener('pointerup', (e) => {
-    if (!e.isPrimary) return;
-    const was = down && current();
-    cancel();
-    if (was && !fired) sayIt(option, false);
-  });
-  // Keyboard: Enter or Space says it; Shift+Enter insists.
-  b.addEventListener('click', (e) => {
-    if (e.detail === 0 && current()) sayIt(option, e.shiftKey);
+    if (event.detail === 0 && current()) submit(canHold && event.shiftKey);
   });
 }
 
@@ -1327,9 +1340,9 @@ function pageHtml(pg: Page): string {
     <p class="notebook-text her">${esc(pg.herLine)}</p>
     ${alone}
     ${kept || missed ? `<ul class="km">${kept}${missed}</ul>` : ''}
-    ${resolves ? `<div class="block"><p class="label">Her intentions</p><ul class="resolves">${resolves}</ul></div>` : ''}
-    <div class="block"><p class="label">What she thinks of you</p><p class="notebook-text to-you${pg.aboutYou === 'Some of what I heard today wasn’t you.' ? ' other-voice' : ''}">${esc(pg.aboutYou)}</p></div>
-    ${phrases ? `<div class="block margin-list"><p class="label">Words she is starting to use</p><div class="phrases">${phrases}</div></div>` : ''}`;
+    ${resolves ? `<div class="block"><p class="label">Her intentions · more marks mean a stronger intention</p><ul class="resolves">${resolves}</ul></div>` : ''}
+    <div class="block"><p class="label">What she thinks of you</p><p class="notebook-text to-you">${esc(pg.aboutYou)}</p></div>
+    ${phrases ? `<div class="block margin-list"><p class="label">Words she is starting to use · larger words mean more practice</p><div class="phrases">${phrases}</div></div>` : ''}`;
 }
 
 function nextDay() {
@@ -1361,10 +1374,10 @@ function ending() {
         : s.version === '0.5.0'
           ? `<section><h2 class="notebook-text">A short visit</h2><p>Her week of deliveries is over. Dilan can visit Hatice’s tea garden in Istanbul. The people there are separate from the people in this story, even when they share a name. Aylin is still her sister. Mum, Ece and Murat from the depot remain part of her life.</p><p>She will pause these unfinished plans for the visit: ${esc(
               departureReleaseDescription(s).join(', ') || 'none',
-            )}. The unfinished shelf stays at home for this visit. When she returns, she will start these plans again. This week’s record keeps her earlier progress and any promises tied to a date. She cannot leave while an alarm, dinner or call promise remains unresolved. Paused work does not count as finished.</p><button id="depart">Pause unfinished plans and visit</button><p id="departure-status" role="status">${esc(continuityMessage())}</p><a href="https://hearsay.adamwhite.work/">Visit Hearsay</a></section>`
+            )}. The unfinished shelf stays at home for this visit. When she returns, she will start these plans again. This week’s record keeps her earlier progress and any promises tied to a date. She cannot leave while an alarm, dinner or call promise remains unresolved. Paused work does not count as finished.</p><button id="depart">Pause unfinished plans and visit</button><p id="departure-status" role="status">${esc(continuityMessage())}</p><a data-leave target="_blank" rel="noopener noreferrer" href="https://hearsay.adamwhite.work/">Visit Hearsay</a></section>`
           : ''
     }
-    <details class="final-tally"><summary>See the tally</summary><div id="notebook-tally">${notebookTally(s, true)}</div></details>
+    <details class="final-tally"><summary>Your recorded choices</summary><div id="notebook-tally">${notebookTally(s, true)}</div></details>
     ${canAnotherWeek(s) ? '<p class="notebook-text soft">Monday will come again.</p>' : ''}</div>
     <div class="page-actions actions end-actions">
       <div class="action-pair"><button id="send">Feedback</button></div>
@@ -1419,8 +1432,10 @@ function stripHtml(f: Final): string {
 }
 
 function finalHtml(f: Final): string {
-  const firstWeek = s?.past?.[0];
-  const secondWeek = s && weekOf(s.day) === 2;
+  const week = s ? weekOf(s.day) : 1;
+  const outcomes = !!s && week === 3 && isOutcomesEdition(s.version);
+  const drafts = s?.past ?? [];
+  const weekLabel = ['the first week', 'the second week', 'the third week'];
   const phrases = f.phrases
     .map(
       (ph) =>
@@ -1428,22 +1443,18 @@ function finalHtml(f: Final): string {
     )
     .join('');
   const unasked = f.unasked.map((x) => `<p class="notebook-text her">${esc(x)}.</p>`).join('');
-  const finalInput = s && !secondWeek ? finalInputWords(s, records()) : undefined;
-  const sentWord = f.sent === 'send' ? 'sent' : f.sent === 'call' ? 'called her instead' : 'deleted';
+  const finalInput = s && week !== 2 && !outcomes ? finalInputWords(s, records()) : undefined;
+  const noteLabel = s ? finalNoteLabel(s, f) : '';
   const standing = s ? weekStanding(s) : null;
   return `<h2 class="notebook-text dayhead">Saturday</h2>
     ${rule(61)}
     ${standing ? `<div class="standing standing-${standing.kind}" role="status"><p class="standing-title">${esc(standing.title)}</p><p class="n">${esc(standing.line)}</p></div>` : ''}
-    ${f.note ? `<div class="voicenote"><p class="label">voice note to Mum, ${sentWord}</p><p class="note">“${esc(f.note)}”</p></div>` : ''}
+    ${f.note && noteLabel ? `<div class="voicenote"><p class="label">${esc(noteLabel)}</p><p class="note">“${esc(f.note)}”</p></div>` : ''}
     ${finalInput ? `<p class="final-input notebook-text">${esc(finalInput)}</p>` : ''}
     <p class="n">${esc(f.line)}</p>
     ${(f.threads ?? []).length > 0 ? `<div class="block threads"><p class="label">What else happened</p>${(f.threads ?? []).map((x) => `<p class="n">${esc(x)}</p>`).join('')}</div>` : ''}
-    ${
-      firstWeek
-        ? `<div class="week-pages"><div class="block first-week"><p class="label">the first week</p><p class="n">${esc(firstWeek.line)}</p>${stripHtml(firstWeek)}</div><div class="block current-week"><p class="label">the second week</p>${stripHtml(f)}</div></div>`
-        : `<div class="block current-week"><p class="label">the week</p>${stripHtml(f)}</div>`
-    }
-    ${phrases ? `<div class="block margin-list"><p class="label">Words she now uses herself</p><div class="phrases">${phrases}</div></div>` : ''}
+    <div class="week-pages">${drafts.map((prior, index) => `<div class="block first-week"><p class="label">${weekLabel[index]}</p><p class="n">${esc(prior.line)}</p>${stripHtml(prior)}</div>`).join('')}<div class="block current-week"><p class="label">${weekLabel[week - 1]}</p>${stripHtml(f)}</div></div>
+    ${phrases ? `<div class="block margin-list"><p class="label">Words she now uses herself · larger words mean more practice</p><div class="phrases">${phrases}</div></div>` : ''}
     ${unasked ? `<div class="block"><p class="label">What she did without your advice</p>${unasked}</div>` : ''}
     <div class="block hands"><p class="label">Trust in the two voices</p>${handsHtml(f)}</div>`;
 }
@@ -1451,7 +1462,7 @@ function finalHtml(f: Final): string {
 /** Two lines whose size shows how the two voices changed over the week. Never a number. */
 function handsHtml(f: Final): string {
   const side = (h: { you: number; pull: number }) => {
-    const d = pos(h.pull) - pos(h.you);
+    const d = h.pull - h.you;
     return d > 0.08 ? 'pencil' : d < -0.08 ? 'you' : 'even';
   };
   const line = (when: string, h: { you: number; pull: number }, then?: { you: number; pull: number }) => {
@@ -1467,12 +1478,7 @@ function handsHtml(f: Final): string {
           : `she${still} trusted ${pencil} and ${you} about the same`;
     return `<p class="handline">${when}, ${rel}.</p>`;
   };
-  const firstWeek = s?.past?.[0];
-  return (
-    (firstWeek ? line('Two weeks ago', firstWeek.hands.start) : '') +
-    line('On Monday', f.hands.start) +
-    line('By Saturday', f.hands.end, f.hands.start)
-  );
+  return line('On Monday evening', f.hands.start) + line('By Saturday', f.hands.end, f.hands.start);
 }
 
 // ---------- the back page (menu) ----------
@@ -1482,19 +1488,19 @@ function backPage() {
   const { el, close } = overlay(
     `<section class="backpage" role="dialog" aria-modal="true" aria-label="Game menu">
     ${skippedPeopleNotice()}
-    <div class="menu-heading"><h2>Game menu${s && screen !== 'title' ? ` · ${esc(DAY_NAMES[s.day]?.slice(0, 3) ?? '')} ${clock(s.minute)}` : ''}</h2><button data-close aria-label="Close game menu">×</button></div>
+    <div class="menu-heading"><h2>Game menu${s && screen !== 'title' ? ` · ${esc(DAY_NAMES[s.day]?.slice(0, 3) ?? '')} ${clock(s.card?.openedAt ?? journalMinute(s))}` : ''}</h2><button data-close aria-label="Close game menu">×</button></div>
     ${screen === 'day' ? '<p class="soft small">Time is paused while this menu is open.</p>' : ''}
-    ${`<fieldset class="menu-speed"><legend>Pace between moments</legend><p class="caption">Every choice allows 64 seconds. Slow changes only the time between choices.</p>${(['automatic', 'slow', 'steady', 'fast'] as const).map((value) => `<button class="chip" data-speed="${value}" aria-pressed="${pacing === value}">${value.charAt(0).toUpperCase() + value.slice(1)}</button>`).join('')}</fieldset>`}
-    ${screen === 'day' ? '<button class="row" id="bp-tutorial">Replay guide</button>' : ''}
+    ${`<fieldset class="menu-speed"><legend>Pace between moments</legend><p class="caption">Pace changes the time between choices. Steady keeps an even speed.</p>${(['automatic', 'slow', 'steady', 'fast'] as const).map((value) => `<button class="chip" data-speed="${value}" aria-pressed="${pacing === value}">${value.charAt(0).toUpperCase() + value.slice(1)}</button>`).join('')}</fieldset>`}
+    ${screen === 'day' ? `<button class="row" id="bp-tutorial">${readPref('murmur-tutorial-done') ? 'Replay guide' : 'Show guide'}</button>` : ''}
     <button class="row" id="bp-sound" aria-pressed="${muted}">Mute timer warning</button>
     <button class="row" id="bp-send">Feedback <span aria-hidden="true">▸</span></button>
     <button class="row" id="bp-fullscreen">Full screen</button>
     <button class="row" id="bp-new">New game</button><div id="bp-confirm" hidden><p>Start a new game? This replaces your saved week.</p><button id="bp-confirm-new">Start new game</button><button id="bp-cancel-new">Cancel</button></div>
     ${screen !== 'title' ? '<button class="row" id="bp-title">To the title page</button>' : ''}
-    <a class="row" href="https://human.adamwhite.work/games/">All games</a>
-    <a class="row" href="https://human.adamwhite.work/lab/people/">${esc(PEOPLE_ACROSS_GAMES)}</a>
+    <a class="row" data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/games/">All games</a>
+    <a class="row" data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/people/">${esc(PEOPLE_ACROSS_GAMES)}</a>
     ${s ? '<button class="row" id="bp-export">Download this run</button>' : ''}
-    <div class="menu-footer"><div id="menu-recording"></div><div class="menu-links"><a href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details><summary>Debug</summary><div class="debug-content">
+    <div class="menu-footer"><div id="menu-recording"></div><div class="menu-links"><a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details><summary>Debug</summary><div class="debug-content">
       <p class="soft small provenance">${s ? `Week ${weekOf(s.day)} · run ${s.seed} · edition ${s.version} · ` : ''}Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</p>
       <label>Seed for next game <input id="debug-seed" inputmode="numeric" pattern="[0-9]*" value="${esc(debugSeed)}" placeholder="Random" /></label>
       <button id="load">Load a playtest run</button><input type="file" id="file" accept="application/json,.json" hidden />
@@ -1622,16 +1628,27 @@ function releaseWake() {
   wake = null;
 }
 window.addEventListener('pagehide', writeSave);
+let hiddenAt: number | null = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if (screen === 'day') hiddenAt ??= performance.now();
     writeSave();
     // Away from the page, her day waits for you.
     cancelAnimationFrame(raf);
-  } else if (s && s.phase === 'day' && app.querySelector('.day')) {
-    last = performance.now();
+    return;
+  }
+  const now = performance.now();
+  if (s && screen === 'day') {
+    if (hiddenAt !== null && menuPausedAt === null) {
+      answeredAt += now - hiddenAt;
+      if (turnAt) turnAt += now - hiddenAt;
+    }
+    cancelAnimationFrame(raf);
+    last = now;
     raf = requestAnimationFrame(frame);
     requestWake();
   }
+  hiddenAt = null;
 });
 
 // ---------- automated playtesters ----------

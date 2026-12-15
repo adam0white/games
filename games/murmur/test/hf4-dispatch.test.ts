@@ -13,7 +13,7 @@ it('refuses older saves and starts with a plain start-fresh message', () => {
 
 it('starts the new HF4 edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.10.0');
+  expect(state.version).toBe('0.10.3');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -78,8 +78,8 @@ it('previews low-trust insistence with the same suggestion that holding submits'
   expect(game.fingerprint(state)).toBe(before);
 }, 60_000);
 
-it('pins the current complete replay hash and cold continuation', () => {
-  const state = game.newGame(17);
+it('pins the original HF4 complete replay hash and cold continuation', () => {
+  const state = game.newGame(17, '0.10.0');
   game.runToCard(state);
   game.queueInput(state, { kind: 'say', option: 'up' });
   game.runToCard(state);

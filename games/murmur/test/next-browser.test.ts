@@ -4,7 +4,7 @@ import { cloneState } from '../src/sim/game.ts';
 import { validateRun } from '../src/ui/one-cast.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
 
-it('renders quiet choices without sending; ordinary Submit keeps recording-off privacy; reading slows and menu pauses', async () => {
+it('renders quiet choices without sending; ordinary Submit keeps recording-off privacy; reading and menu pause both clocks', async () => {
   const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
   await server.listen();
   const browser = await launchBrowser();
@@ -31,10 +31,10 @@ it('renders quiet choices without sending; ordinary Submit keeps recording-off p
       page.evaluate(() => (window as unknown as { mockFeedback: unknown[] }).mockFeedback);
     await page.goto(`${server.resolvedUrls!.local[0]}`);
     await chooseSeed(page, 17);
-    await page.locator('#next-edition').check();
-    await page.locator('#new').click();
-    expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.1');
+    await page.locator('#other-ways').click();
+    await page.locator('#next-edition').click();
     await page.locator('#hush').waitFor();
+    expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.4');
     const raw = await page.evaluate(async () => {
       const { cloneState } = await new Function('return import("/murmur/src/sim/game.ts")')();
       return cloneState(window.__murmur.state!);
@@ -44,10 +44,10 @@ it('renders quiet choices without sending; ordinary Submit keeps recording-off p
     const progress = await page.locator('#timer').getAttribute('stroke-dasharray');
     const minute = await page.evaluate(() => window.__murmur.state!.minute);
     await page.waitForTimeout(1200);
-    // Remaining fractional minute is observed through the UI rate; a full minute takes20seconds while reading.
-    expect(await page.locator('#state-words').innerText()).not.toContain('paused');
-    expect(await page.evaluate(() => window.__murmur.state!.minute)).toBeGreaterThanOrEqual(minute);
-    expect(await page.locator('#timer').getAttribute('stroke-dasharray')).not.toBe(progress);
+    // Both clocks pause while the information page is open.
+    expect(await page.locator('#state-words').innerText()).toContain('paused');
+    expect(await page.evaluate(() => window.__murmur.state!.minute)).toBe(minute);
+    expect(await page.locator('#timer').getAttribute('stroke-dasharray')).toBe(progress);
     await page.locator('[data-close]').click();
     await page.locator('#menu').click();
     await page.getByRole('checkbox', { name: 'Recording', exact: true }).uncheck();
@@ -113,7 +113,11 @@ for (const compression of ['gzip', 'checkpoint'])
       await page.locator('#cont').waitFor();
       // Freeze only this restoration measurement; normal moving-clock behavior is tested separately.
       await page.clock.pauseAt(new Date('2026-10-29T00:02:00Z'));
-      expect(await page.locator('.title').innerText()).toContain('with her choice still waiting');
+      await page.locator('#other-ways').click();
+      expect(await page.getByRole('dialog', { name: 'Other ways to begin' }).innerText()).toContain(
+        'with her choice still waiting',
+      );
+      await page.getByRole('button', { name: 'Back to the game' }).click();
       await page.locator('#cont').click();
       await page.locator('#hush').waitFor();
       const after = await page.evaluate(async () => {

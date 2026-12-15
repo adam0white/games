@@ -463,7 +463,7 @@ button:focus-visible {
   padding: 8px 12px;
   background: transparent;
   border-color: var(--ink);
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1546,6 +1546,9 @@ button:disabled {
   max-height: 100%;
   overflow-y: auto;
 }
+.external-wrap {
+  z-index: 13;
+}
 .feedback-wrap {
   position: fixed;
   inset: 44px 0 0;
@@ -1720,7 +1723,7 @@ body {
 
 .menu-links {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 8px 16px;
 }
@@ -1818,5 +1821,64 @@ body {
   }
   .card:has(.tutorial-prompt) .opts {
     gap: 3px;
+  }
+}
+
+/* Phone copy stays readable while the scene, choices and journal can scroll. */
+@media (max-width: 699px) {
+  .page p,
+  .page li,
+  .week-pages .n,
+  .day p,
+  .day li,
+  .day .lean,
+  .day .jt,
+  .day .who,
+  .gap-actions button,
+  #clock,
+  #state-words,
+  .backpage p,
+  .menu-footer label,
+  .menu-footer a,
+  .menu-links a,
+  .other-ways p,
+  .info-panel p,
+  .feedback p,
+  .feedback label,
+  .feedback label:has(input),
+  .feedback textarea {
+    font-size: max(17px, 1rem);
+  }
+  button,
+  .page a,
+  .backpage a,
+  .other-ways a,
+  .backpage summary,
+  .feedback summary,
+  .backpage label:has(input),
+  .feedback label:has(input),
+  .final-tally summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .page a,
+  .backpage a,
+  .other-ways a,
+  .feedback a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .backpage label:has(input),
+  .feedback label:has(input) {
+    align-items: center;
+  }
+  .backpage summary,
+  .feedback summary,
+  .final-tally summary {
+    padding-block: 10px;
+  }
+  .card .hush {
+    touch-action: pan-y;
   }
 }

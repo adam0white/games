@@ -46,7 +46,7 @@ for (const engine of [chromium, webkit])
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();
         await page.locator('#hush').waitFor({ timeout: 30_000 });
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.0');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.3');
         expect(await overflow()).toBe(false);
         for (const selector of ['#menu', '#hush']) {
           const box = await page.locator(selector).boundingBox();
@@ -274,12 +274,12 @@ it('sends complete in-progress native notebooks through automatic recording and 
 }, 60_000);
 
 /** Public alternate starts only; no historical fixture or implied full-campaign/owner acceptance. */
-it('starts each current optional route through its public title checkbox', async () => {
+it('starts each current optional route through Other ways to begin', async () => {
   const browser = await chromium.launch();
   try {
     for (const [selector, edition] of [
-      ['#next-edition', '0.10.1'],
-      ['#outcomes-edition', '0.10.2'],
+      ['#next-edition', '0.10.4'],
+      ['#outcomes-edition', '0.10.5'],
     ]) {
       const context = await browser.newContext({
         viewport: { width: 360, height: 690 },
@@ -290,8 +290,8 @@ it('starts each current optional route through its public title checkbox', async
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(origin);
-      for (const checkbox of selector!.split(',')) await page.locator(checkbox).check();
-      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await page.locator('#other-ways').click();
+      await page.locator(selector!).click();
       await page.locator('#hush').waitFor({ timeout: 30_000 });
       expect(await page.evaluate(() => window.__murmur.state?.version)).toBe(edition);
       expect(errors).toEqual([]);

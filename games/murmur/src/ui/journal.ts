@@ -1,19 +1,25 @@
-import { DAY0 } from '../sim/dilan-content.ts';
+import { dayStart, WAKE } from '../sim/dilan-content.ts';
 import { ctxOf, newGame, openMoment, optionsOf, queueInput, step } from '../sim/game.ts';
 import type { Answer, GameState, LogLine } from '../sim/types.ts';
+
+/** A retained edition may leave its play clock behind the HF action as the page turns. */
+export function journalMinute(s: GameState): number {
+  return s.phase === 'day' ? s.minute : Math.max(s.minute, s.log.at(-1)?.at ?? s.minute);
+}
 
 /** The outcome becomes visible when the sim clock reaches its completion. */
 export function doneLine(s: GameState, a: Answer | null = s.answer): LogLine | undefined {
   if (!a) return undefined;
-  return s.log.find((l) => l.who === 'narrator' && l.at >= a.at && l.at <= s.minute);
+  return s.log.find((l) => l.who === 'narrator' && l.at >= a.at && l.at <= journalMinute(s));
 }
 
 /** Today's journal; only the still-open scene and pull remain on the choice card. */
 export function journalLines(s: GameState): LogLine[] {
+  const morning = dayStart(s.day) + WAKE - 1;
   return s.log.filter(
     (l) =>
-      Math.floor((l.at - DAY0) / 1440) + 1 === s.day &&
-      l.at <= s.minute &&
+      l.at >= morning &&
+      l.at <= journalMinute(s) &&
       !(s.card && l.at === s.card.openedAt && (l.who === 'scene' || l.who === 'pull')),
   );
 }
@@ -40,6 +46,7 @@ export interface MomentRecord {
 export function momentRecords(s: GameState): MomentRecord[] {
   const history = newGame(s.seed, s.version, s.castChapter, s.plainEnglish);
   const inherited = 0;
+  const visibleAt = journalMinute(s);
   const records: MomentRecord[] = [];
   const advance = (action: () => void, quiet: 'explicit' | 'timeout' | null) => {
     const card = history.card;
@@ -71,8 +78,8 @@ export function momentRecords(s: GameState): MomentRecord[] {
       chosenAction: options.find((o) => o.id === answer.chosen)?.action ?? '',
       insisted: answer.insisted === true,
       quiet: answer.said ? null : quiet,
-      done: done && done.at <= s.minute ? done : undefined,
-      completed: done !== undefined && done.at <= s.minute,
+      done: done && done.at <= visibleAt ? done : undefined,
+      completed: done !== undefined && done.at <= visibleAt,
     });
   };
   const minute = () => {

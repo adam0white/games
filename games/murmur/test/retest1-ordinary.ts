@@ -34,7 +34,7 @@ export function ordinaryReach(api: Api, s: GameState, id: string) {
   throw Error(`Did not reach ${id}`);
 }
 export function ordinaryHeldMonday(api: Api) {
-  const s = api.newGame(3);
+  const s = api.newGame(3, '0.10.0');
   for (const [id, option] of [
     ['alarm-1', 'up'],
     ['note-1', 'reply'],
@@ -49,7 +49,7 @@ export function ordinaryHeldMonday(api: Api) {
   return s;
 }
 export function ordinaryLateTuesday(api: Api, option: 'truth' | 'lie') {
-  const s = api.newGame(17);
+  const s = api.newGame(17, '0.10.0');
   ordinaryReach(api, s, 'alarm-1');
   ordinarySay(api, s, 'snooze');
   ordinaryReach(api, s, 'late-1');

@@ -23,10 +23,13 @@ import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
 import {
+  CORRECTED_EDITION,
+  CORRECTED_THREE_WEEK_EDITION,
+  hasStoryCorrections,
+  isCanonicalEdition,
   isHf4Edition,
   isOutcomesEdition,
   isThreeWeekEdition,
-  REMAINDER_EDITION,
   requireCurrentEdition,
 } from './edition.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
@@ -62,8 +65,8 @@ import type {
   Verdict,
 } from './types.ts';
 
-export const GAME_VERSION = REMAINDER_EDITION;
-export const NEXT_VERSION = '0.10.1';
+export const GAME_VERSION = CORRECTED_EDITION;
+export const NEXT_VERSION = CORRECTED_THREE_WEEK_EDITION;
 /** Public current HF tuning: one day of disuse retains0.8, without host practice mutation. */
 export const PRACTICE_HALF_LIFE_DAYS = 3.1062837195053903;
 export const LEGACY_VERSION = '0.2.1';
@@ -388,7 +391,7 @@ export function cardView(s: GameState): CardView | null {
 
 function resolveLine(label: string): string {
   if (label === LABEL.alarm) return 'I said I’d get up when the alarm rings.';
-  if (label === LABEL.mum) return 'I said I’d call Mum for ten minutes.';
+  if (label === LABEL.mum) return 'I said I’d make time to talk to Mum.';
   return `I said I’d keep ${label}.`;
 }
 
@@ -536,7 +539,8 @@ function reasonOf(c: Ctx, v: Verdict, pullWay: boolean): string {
 function resolve(s: GameState, said: { option: string; insist: boolean } | null) {
   const card = s.card;
   if (!card) return;
-  const m = momentById(card.moment, s.version);
+  const authored = momentById(card.moment, s.version);
+  const m = hasStoryCorrections(s.version) ? (openMoment(s) ?? authored) : authored;
   const c = ctxOf(s),
     opts = optionsOf(s, m),
     reading = readDilan(s.hf.run);
@@ -675,7 +679,16 @@ function resolve(s: GameState, said: { option: string; insist: boolean } | null)
       });
     }
     say(s, 'narrator', encounter ?? text(selected.done, c));
+    const callsBefore = s.flags.calls ?? 0;
     m.after?.(s, selected.id);
+    if (
+      hasStoryCorrections(s.version) &&
+      m.id !== 'voice-6' &&
+      (selected.action === 'listen-to-mum' ||
+        (selected.id === 'call' && selected.action === 'call-mum' && selected.duration > 3) ||
+        (m.id === 'evening-11' && selected.action === 'call-mum'))
+    )
+      s.flags.calls = callsBefore + 1;
     if (m.id.startsWith('bed-'))
       s.flags.bedAt =
         hfMinute(s) +
@@ -904,6 +917,7 @@ function endDay(s: GameState) {
     return;
   }
   if (s.flags.bedAt === undefined) s.flags.bedAt = dayStart(s.day) + 23 * 60;
+  if (hasStoryCorrections(s.version)) s.minute = Math.max(s.minute, hfMinute(s));
   liveUntil(s, Math.max(hfMinute(s), dayStart(s.day) + REVIEW_AT + 5));
   requestReview(s.hf, 'evening page');
   s.pages.push(pageOf(s));
@@ -1052,7 +1066,12 @@ function herLine(s: GameState): string {
 function voiceNote(s: GameState): string {
   const calls = s.flags.calls ?? 0;
   const parts: string[] = ['Mum, it’s me.'];
-  if (calls >= 3) parts.push('I know I rang most days. I liked it.');
+  if (calls >= 3)
+    parts.push(
+      hasStoryCorrections(s.version)
+        ? 'I know I rang a few times. I liked it.'
+        : 'I know I rang most days. I liked it.',
+    );
   else if (calls >= 1) parts.push('I know I didn’t call every day. I meant to call.');
   else parts.push('I know I didn’t call. I kept meaning to call.');
   if (s.chosen['dinner-3'] === 'truth') parts.push('You asked if I was eating. I’m trying.');
@@ -1083,7 +1102,11 @@ function threadsOf(s: GameState): string[] {
   if ((f.lied ?? 0) > 0 && (f.lateDays ?? 0) >= 2)
     out.push('Murat stopped asking about the ring road. His silence felt worse than his questions.');
   else if ((f.lateDays ?? 0) >= 2 && !f.lied)
-    out.push('Murat wrote in pen that she was late twice. He also wrote that she was reliable.');
+    out.push(
+      hasStoryCorrections(s.version) && (f.lateDays ?? 0) > 2
+        ? 'Murat wrote down the late mornings. He also wrote that she was reliable.'
+        : 'Murat wrote in pen that she was late twice. He also wrote that she was reliable.',
+    );
   if (
     ch['shelf-visit-6'] === 'repair-with-aylin' &&
     s.cast?.encounters.some((e) => e.person === 'aylin' && e.action === 'shelf')
@@ -1201,14 +1224,14 @@ function startWeekTwo(s: GameState) {
     kind: 'promise',
     toId: 'mum',
     label: LABEL.mum,
-    actions: [s.version === REMAINDER_EDITION ? 'listen-to-mum' : 'call-mum'],
+    actions: [isCanonicalEdition(s.version) ? 'listen-to-mum' : 'call-mum'],
     from: dayStart(firstDay) + 17 * 60 + 30,
     until: dayStart(firstDay) + 21 * 60 + 30,
     importance: 0.55,
     recurEvery: 1440,
     recurUntil,
   });
-  if (s.version === REMAINDER_EDITION)
+  if (isCanonicalEdition(s.version))
     requestPromise(s.hf, {
       kind: 'promise',
       toId: 'self',

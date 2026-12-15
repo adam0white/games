@@ -178,7 +178,7 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
         );
         // Straight to Monday of the second week: no recap page of answers the player never gave.
         await page.locator('#hush').waitFor();
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.0');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.3');
         expect(await page.evaluate(() => window.__murmur.state?.seed)).toBe(1003);
         expect(await page.evaluate(() => window.__murmur.state?.past?.length)).toBe(1);
         expect(await page.evaluate(() => window.__murmur.state?.day)).toBe(8);

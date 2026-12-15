@@ -103,28 +103,21 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.goto(`${origin}`);
       await page.locator('.title .page-body > p').first().waitFor();
       const purpose = await page.locator('.title .page-body > p').allTextContents();
-      expect(purpose.join(' ')).toMatch(/from Monday to Saturday/);
-      expect(purpose.join(' ')).toMatch(/words can change her choices/);
-      expect(purpose.join(' ')).toContain('On Saturday, she looks back at her week.');
-      const more = page.locator('.info-panel');
-      expect(await more.isVisible()).toBe(false);
-      await page.getByRole('button', { name: 'Information', exact: true }).focus();
-      await page.keyboard.press('Space');
-      expect(await more.innerText()).toContain('She delivers parcels');
-      await page.keyboard.press('Escape');
-      expect(await more.isVisible()).toBe(false);
-      await page.goto(`${origin}`);
-      await chooseSeed(page, 1);
+      expect(purpose).toEqual(['You’re a voice in Dilan’s head. You suggest what to do, and she decides.']);
+      expect(await page.locator('.title').textContent()).not.toContain('Istanbul');
+      await page.locator('#other-ways').click();
+      expect(await page.getByRole('dialog', { name: 'Other ways to begin' }).textContent()).toContain(
+        'Istanbul',
+      );
+      await page.getByRole('button', { name: 'Back to the game' }).click();
+      const started = Date.now();
       await page.locator('#new').click();
-      const gap = await page.locator('.gap').innerText();
-      expect(gap).toBe('Her alarm is about to ring.');
       await page.locator('#hush').waitFor();
       await page.waitForTimeout(350);
-      const story = [...purpose, gap, ...(await page.locator('.scene,.pull').allTextContents())].join(' ');
-      expect(story).toContain('Her alarm is about to ring.');
-      const instructions = (await page.locator('.caption,.hint,.gesture').allTextContents()).join(' ');
-      expect(instructions).toContain('Tap a choice to suggest it.');
-      expect(instructions).toContain('Hold to insist');
+      expect(await page.locator('.scene').textContent()).toContain('Her alarm rings');
+      await page.locator('.opt').first().click();
+      await expect.poll(() => page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
+      expect(Date.now() - started).toBeLessThan(10_000);
     } finally {
       await page.close();
     }
@@ -185,7 +178,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       });
       await page.clock.resume();
       await page.clock.runFor(100);
-      expect(await page.locator('#state-words').innerText()).toMatch(/^\d+ seconds to answer\.$/);
+      expect(await page.locator('#state-words').innerText()).toMatch(/^\d+ seconds to suggest$/);
       const before = await page.locator('#clock').innerText();
       await page.getByRole('button', { name: 'Game menu', exact: true }).click();
       await page.clock.runFor(8000);
@@ -206,7 +199,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       expect(await page.locator('#state-words').innerText()).toBe('');
       await page.locator('#hurry').click();
       await page.clock.runFor(3000);
-      expect(await page.locator('#state-words').innerText()).toMatch(/^\d+ seconds to answer\.$/);
+      expect(await page.locator('#state-words').innerText()).toMatch(/^\d+ seconds to suggest$/);
       await page.locator('#hush').click();
       expect(await page.locator('#state-words').innerText()).toBe('She is answering.');
       await page.clock.runFor(3100);
@@ -368,7 +361,10 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
     const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
     try {
       await page.goto(`${origin}`);
+      expect(await page.getByRole('link', { name: 'All games', exact: true }).isVisible()).toBe(false);
+      await page.locator('#menu').click();
       expect(await page.getByRole('link', { name: 'All games', exact: true }).isVisible()).toBe(true);
+      await page.locator('#bp-close').click();
       await firstChoice(page);
       await page.getByRole('button', { name: 'Game menu', exact: true }).click();
       const menu = page.getByRole('dialog', { name: 'Game menu' });
@@ -473,15 +469,14 @@ describe('round 4 early insistence', { timeout: 30_000 }, () => {
       await page.evaluate(() => document.fonts.ready);
       await page.clock.runFor(1000);
       const up = page.locator('.opt[data-o="up"]');
-      expect(await up.locator('.lean').innerText()).toBe('She would agree only if you insist.');
-      expect(await up.locator('.gesture').innerText()).toContain('Hold to insist');
+      expect(await up.locator('.lean').innerText()).toBe('She may agree if you insist.');
       const box = await up.boundingBox();
       if (!box) throw new Error('No alarm suggestion');
       // WebKit has no CDP touch transport. These trusted mouse events exercise the shared pointer path.
       await page.mouse.move(box.x + 30, box.y + 25);
       await page.mouse.down();
       await page.clock.runFor(300);
-      expect(await up.locator('.gesture').innerText()).toContain('insisting');
+      expect(await up.evaluate((el) => el.classList.contains('holding'))).toBe(true);
       expect((await up.boundingBox())?.y).toBe(box.y);
       await page.clock.runFor(350);
       await page.mouse.up();
@@ -571,7 +566,6 @@ describe('round 4 early insistence', { timeout: 30_000 }, () => {
       await page.mouse.move(1, 1);
       await page.mouse.up();
       await page.clock.runFor(700);
-      expect(await up.locator('.gesture').innerText()).toContain('Hold to insist');
       expect(
         await page.evaluate(
           () =>
@@ -696,15 +690,17 @@ describe('design round card safety and time', { timeout: 30_000 }, () => {
       expect(live.card?.moment).toBe('note-1');
       expect(await page.locator('.gap').count()).toBe(0);
       expect(await page.locator('.sheet.open .card').count()).toBe(1);
-      expect(await page.locator('#state-words').innerText()).toMatch(/^\d+ seconds to answer\.$/);
+      expect(await page.locator('#state-words').innerText()).toMatch(/^\d+ seconds to suggest$/);
       expect(await page.locator('#hurry').count()).toBe(0);
       const reply = page.locator('[data-o="reply"]');
       const box = await reply.boundingBox();
       expect(box?.y).toBeGreaterThanOrEqual(0);
       expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport.height);
       const clock = await page.locator('#clock').innerText();
+      const timer = await page.locator('#timer').getAttribute('stroke-dasharray');
       await page.clock.runFor(26_000);
-      expect(await page.locator('#clock').innerText()).not.toBe(clock);
+      expect(await page.locator('#clock').innerText()).toBe(clock);
+      expect(await page.locator('#timer').getAttribute('stroke-dasharray')).not.toBe(timer);
       const minute = await page.evaluate(
         () => (window as unknown as { __murmur: { state: { minute: number } } }).__murmur.state.minute,
       );
@@ -808,7 +804,7 @@ it('describes when the first suggestion needs insistence', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
   try {
     await firstChoice(page, '0.10.0');
-    expect(await page.locator('[data-o="up"] .lean').innerText()).toContain('only if you insist');
+    expect(await page.locator('[data-o="up"] .lean').innerText()).toContain('may agree if you insist');
   } finally {
     await page.close();
   }
@@ -873,18 +869,12 @@ it('keeps the shared first-visit footer compact and reserves enlarged text heigh
     expect(await notice.locator('button').count()).toBe(0);
     const compact = await notice.boundingBox();
     const wrapper = await page.locator('.title-spacer').boundingBox();
-    expect(compact!.height).toBeLessThanOrEqual(40);
-    expect(wrapper!.height).toBeLessThanOrEqual(40);
-    expect(
-      await notice.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return range.getClientRects().length;
-      }),
-    ).toBe(1);
+    expect(compact!.height).toBeLessThanOrEqual(64);
+    expect(wrapper!.height).toBeLessThanOrEqual(64);
+    expect(await notice.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
     expect(wrapper!.height).toBeLessThanOrEqual(compact!.height + 1);
     expect(await notice.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(
-      14,
+      17,
     );
     // The same shared node can wrap at larger type without clipping its full disclosure.
     await page.evaluate(() => {

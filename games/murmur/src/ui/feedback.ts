@@ -61,7 +61,7 @@ export function showFeedback(options: {
         <label for="feedback-name">Your name or tester ID</label><input type="text" id="feedback-name" maxlength="60" autocomplete="off" value="${esc(remembered)}" />
         <p class="soft small">This name labels past and future feedback and play history sent from this device. Leave it empty to stay unnamed.</p>
       </details>
-      <details class="feedback-preview"><summary>What is sent</summary><p>We send your note and any verdict or name you enter. With recording off, we send no saved game or linked play history.</p><a href="https://human.adamwhite.work/lab/privacy/" target="_blank" rel="noreferrer">Lab privacy</a></details>
+      <details class="feedback-preview"><summary>What is sent</summary><p>We send your note and any verdict or name you enter. With recording off, we send no saved game or linked play history.</p><a data-leave href="https://human.adamwhite.work/lab/privacy/" target="_blank" rel="noreferrer">Lab privacy</a></details>
       <p role="status" id="feedback-status"></p>
     </div>
     <div class="feedback-actions page-actions"><button class="primary" id="feedback-send">Submit</button></div>

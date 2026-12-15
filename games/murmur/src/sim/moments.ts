@@ -1,5 +1,12 @@
 import { CAST_MOMENTS } from './cast-moments.ts';
-import { isCanonicalEdition, REMAINDER_EDITION } from './edition.ts';
+import {
+  hasStoryCorrections,
+  isCanonicalEdition,
+  isHf4Edition,
+  isOutcomesEdition,
+  isThreeWeekEdition,
+  REMAINDER_EDITION,
+} from './edition.ts';
 import { OUTCOME_MOMENTS } from './outcome-moments.ts';
 /**
  * The week, as moments. Content only: scene lines, the pull's lines, and what Dilan could do. Every tempting
@@ -92,14 +99,18 @@ function late(day: number): Moment {
         advertises: { esteem: -0.05 },
         // Honesty is not free: the second time, Murat has to write it down.
         gives: (c) =>
-          (c.flags.lateDays ?? 0) >= 2 ? { esteem: -0.2, competence: -0.1 } : { esteem: 0.1, safety: 0.1 },
+          (c.flags.lateDays ?? 0) >= (hasStoryCorrections(c.version) ? 1 : 2)
+            ? { esteem: -0.2, competence: -0.1 }
+            : { esteem: 0.1, safety: 0.1 },
         norms: [{ normId: 'lying', relation: 'fulfills' }],
         placeId: 'depot',
         phrase: { id: 'plain', kind: 'leave', text: 'Just say it plainly' },
         done: (c) =>
-          (c.flags.lateDays ?? 0) >= 2
-            ? '“I overslept.” Murat sighed. “That’s twice. I have to record it, Dilan.” He wrote it down in pen.'
-            : '“I overslept. I’m sorry.” Murat shrugged. “It happens. The delivery board is yours.”',
+          hasStoryCorrections(c.version) && (c.flags.lateDays ?? 0) > 1
+            ? '“I overslept.” Murat opened his notebook. “I have to write this down.”'
+            : (c.flags.lateDays ?? 0) >= (hasStoryCorrections(c.version) ? 1 : 2)
+              ? '“I overslept.” Murat sighed. “That’s twice. I have to record it, Dilan.” He wrote it down in pen.'
+              : '“I overslept. I’m sorry.” Murat shrugged. “It happens. The delivery board is yours.”',
       },
       {
         id: 'lie',
@@ -221,7 +232,10 @@ const callMum: Opt = {
   done: (c) =>
     c.missedMum >= 2
       ? 'Mum picked up on the first ring. Neither of them mentioned the voice note.'
-      : c.version === '0.4.2' || c.version === '0.5.0' || isCanonicalEdition(c.version)
+      : c.version === '0.4.2' ||
+          c.version === '0.5.0' ||
+          isCanonicalEdition(c.version) ||
+          hasStoryCorrections(c.version)
         ? byDay(c, [
             'They talked for twenty minutes. Mum told her about the neighbour’s roof. Dilan laughed twice.',
             'Mum had bought too many tomatoes. She gave Dilan instructions for three dinners.',
@@ -834,12 +848,7 @@ const wednesday: Moment[] = [
     at: at(19, 45),
     place: 'aylin',
     scene: (c) =>
-      (c.version === '0.4.2' ||
-        c.version === '0.5.0' ||
-        isCanonicalEdition(c.version) ||
-        c.version === '0.10.1' ||
-        c.version === '0.10.2') &&
-      c.flags.route
+      (c.version === '0.4.2' || c.version === '0.5.0' || isHf4Edition(c.version)) && c.flags.route
         ? 'Dilan is in Aylin’s kitchen. She is fifteen minutes late after finishing the extra route. Aylin has saved her some dinner. Mum is cutting a cake nobody asked her to bring. “Are you eating properly?”'
         : 'Dilan is in Aylin’s kitchen. Mum is cutting a cake nobody asked her to bring. “Are you eating properly?”',
     pull: {
@@ -1417,17 +1426,13 @@ export const momentById = (id: string, version = REMAINDER_EDITION): Moment => {
   if (!m) throw new Error(`no moment ${id}`);
   // Queue entries retain IDs. Resolve edition replacements at every later use.
   // Other editions keep the exact original object and lookup path.
-  return version === '0.10.1' || version === '0.10.2' || version === REMAINDER_EDITION
-    ? (momentsOf(m.day, version).find((x) => x.id === id) ?? m)
-    : m;
+  return isHf4Edition(version) ? (momentsOf(m.day, version).find((x) => x.id === id) ?? m) : m;
 };
 export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] => [
-  ...(isCanonicalEdition(version) || version === '0.10.1' || version === '0.10.2'
-    ? CAST_MOMENTS.filter((m) => m.day === day)
-    : []),
+  ...(isHf4Edition(version) ? CAST_MOMENTS.filter((m) => m.day === day) : []),
   ...MOMENTS.filter((m) => m.day === day)
     .map((m) =>
-      version === REMAINDER_EDITION && m.id === 'evening-11'
+      isCanonicalEdition(version) && m.id === 'evening-11'
         ? {
             ...m,
             options: (c: Ctx) =>
@@ -1435,7 +1440,7 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
                 o.action === 'call-mum' ? { ...o, action: 'listen-to-mum' } : o,
               ),
           }
-        : version === REMAINDER_EDITION && day >= 8 && m.id.startsWith('bus-')
+        : isCanonicalEdition(version) && day >= 8 && m.id.startsWith('bus-')
           ? {
               ...m,
               scene: (c: Ctx) =>
@@ -1449,7 +1454,7 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
             }
           : day >= 8 && m.id.startsWith('alarm-')
             ? { ...m, when: () => true }
-            : version === REMAINDER_EDITION && day >= 8 && m.id.startsWith('bed-')
+            : isCanonicalEdition(version) && day >= 8 && m.id.startsWith('bed-')
               ? {
                   ...m,
                   at: 21 * 60 + 30,
@@ -1464,12 +1469,12 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
                 : m,
     )
     .flatMap((m) =>
-      version === REMAINDER_EDITION && m.id.startsWith('bus-')
+      isCanonicalEdition(version) && m.id.startsWith('bus-')
         ? [m, ...MUM_CALLS.filter((call) => call.day === day)]
         : [m],
     ),
-  ...(version === '0.10.1' ? WEEK_THREE.filter((m) => m.day === day) : []),
-  ...(version === '0.10.2'
+  ...(isThreeWeekEdition(version) ? WEEK_THREE.filter((m) => m.day === day) : []),
+  ...(isOutcomesEdition(version)
     ? [
         ...WEEK_THREE.filter((m) => m.day === day && /^(alarm|bus|bed)-/.test(m.id)).map((m) =>
           m.id.startsWith('alarm-')

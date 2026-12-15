@@ -1,4 +1,4 @@
-import type { Browser } from 'playwright';
+import type { Browser, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { launchBrowser } from './browser.ts';
@@ -17,11 +17,18 @@ afterAll(async () => {
   await server?.close();
 });
 
+async function openGuide(page: Page) {
+  await page.locator('#new').click();
+  await page.locator('.opt').first().waitFor();
+  await page.locator('#menu').click();
+  await page.locator('#bp-tutorial').click();
+}
+
 it('guides the first choice through actual controls without reading body text', async () => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   try {
     await page.goto(origin);
-    await page.locator('#new').click();
+    await openGuide(page);
     const prompt = page.locator('[data-tutorial-target]');
     await expect.poll(() => prompt.count()).toBe(1);
     const target = page.locator('.tutorial-target');
@@ -146,7 +153,7 @@ it('keeps the consequence visible until the player advances or skips the guide',
   const page = await browser.newPage();
   try {
     await page.goto(origin);
-    await page.locator('#new').click();
+    await openGuide(page);
     await page.locator('.opt').first().waitFor();
     await page.waitForTimeout(350);
     await page.locator('.opt').first().click();
@@ -164,7 +171,7 @@ it('keeps the consequence and next control visible on a phone', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, reducedMotion: 'reduce' });
   try {
     await page.goto(origin);
-    await page.locator('#new').click();
+    await openGuide(page);
     await page.locator('.opt').first().waitFor();
     await page.waitForTimeout(350);
     await page.locator('.opt').first().click();
@@ -188,7 +195,7 @@ it('starts a new game while the guide is showing a consequence', async () => {
   const page = await browser.newPage();
   try {
     await page.goto(origin);
-    await page.locator('#new').click();
+    await openGuide(page);
     await page.locator('.opt').first().waitFor();
     await page.waitForTimeout(350);
     await page.locator('.opt').first().click();
@@ -206,7 +213,7 @@ it('offers a direct next-choice control and explains the cost of letting time ru
   const page = await browser.newPage();
   try {
     await page.goto(origin);
-    await page.locator('#new').click();
+    await openGuide(page);
     await page.locator('.opt').first().waitFor();
     expect(await page.locator('[data-tutorial-target]').textContent()).toContain('without your advice');
     await page.waitForTimeout(350);
@@ -227,7 +234,7 @@ it('keeps every first-choice control inside the phone viewport', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, reducedMotion: 'reduce' });
   try {
     await page.goto(origin);
-    await page.locator('#new').click();
+    await openGuide(page);
     await page.locator('.opt').first().waitFor();
     for (const selector of ['[data-tutorial-target]', '.tutorial-target', '[data-tutorial-skip]']) {
       const visible = await page.locator(selector).evaluate((element) => {
@@ -247,6 +254,101 @@ it('keeps every first-choice control inside the phone viewport', async () => {
       .locator('.card button')
       .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().bottom));
     expect(Math.max(...bottoms)).toBeLessThanOrEqual(690);
+  } finally {
+    await page.close();
+  }
+}, 30_000);
+
+it('restarts a visible day during the evening transition', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin);
+    await page.locator('#new').click();
+    await page.locator('#hush').waitFor();
+    await page.evaluate(() => {
+      const game = window.__murmur;
+      const state = game.state;
+      if (!state?.card) throw Error('Expected a card');
+      state.card = { ...state.card, moment: 'bed-1' };
+      state.queue = ['bed-1'];
+      game.fast = true;
+      game.quiet();
+      game.fast = false;
+      if (state.phase !== 'evening' || !document.querySelector('.day'))
+        throw Error('Expected a pending page turn');
+      let hidden = true;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.getByRole('button', { name: 'Continue to Tuesday' }).waitFor({ timeout: 6000 });
+  } finally {
+    await page.close();
+  }
+}, 30_000);
+
+it('dragging a choice or silence control never submits', async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
+  try {
+    await page.goto(origin);
+    await page.locator('#new').click();
+    const option = page.locator('.opt').first();
+    await option.waitFor();
+    await page.waitForTimeout(350);
+    for (const control of [option, page.locator('#hush')]) {
+      const box = await control.boundingBox();
+      if (!box) throw Error('Expected a visible choice');
+      const x = box.x + box.width / 2;
+      const y = box.y + 8;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 20);
+      await page.waitForTimeout(650);
+      await page.mouse.up();
+      expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(0);
+      expect(await control.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
+    }
+    await option.click();
+    expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
+  } finally {
+    await page.close();
+  }
+}, 30_000);
+
+it('shows new entries above the controls at phone size and keeps a way back from lab links', async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 690 } });
+  try {
+    await page.goto(origin);
+    await page.locator('#new').click();
+    const choice = page.locator('.opt').first();
+    await choice.waitFor();
+    for (const selector of ['.scene', '.pull', '.opt .lean', '#state-words']) {
+      expect(
+        await page
+          .locator(selector)
+          .first()
+          .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      ).toBeGreaterThanOrEqual(17);
+    }
+    for (const selector of ['.opt', '#hush', '#menu', '#info']) {
+      const size = await page.locator(selector).first().boundingBox();
+      expect(size?.height).toBeGreaterThanOrEqual(44);
+      expect(size?.width).toBeGreaterThanOrEqual(44);
+    }
+    await page.waitForTimeout(350);
+    await choice.click();
+    await page.locator('#journal .journal-new').first().waitFor();
+    expect(await page.locator('#sheet').textContent()).not.toContain('You suggested');
+    for (const label of ['People across games', 'Lab privacy']) {
+      await page.locator('#menu').click();
+      await page.getByRole('link', { name: label, exact: true }).click();
+      const returnPanel = page.getByRole('dialog', { name: label });
+      expect(await returnPanel.getByRole('link').getAttribute('target')).toBe('_blank');
+      await returnPanel.getByRole('button', { name: 'Back to the game' }).click();
+      expect(await returnPanel.count()).toBe(0);
+      expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
+    }
   } finally {
     await page.close();
   }
