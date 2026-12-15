@@ -215,7 +215,7 @@ function lift() {
   if (id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 // Play recording for the game lab: one run is one garden, from the first cut to bloom, replant or leaving it.
-const rec = home(lab('night-channels', { lang }), { back: ['#paused .card', '#selection .card'], lang });
+const rec = home(lab('night-channels', { lang, notice: 'b' }), { back: ['#paused .card', '#selection .card'], lang });
 mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let running = false;
 function recEnd(outcome) {
@@ -514,5 +514,6 @@ words();
 requestAnimationFrame(frame);
 
 // The notice is under the garden from the first moment (this page has no start card); the switch is on the pause card.
-rec.notice(document.querySelector('footer'));
+// In the page, not pinned: the pinned chip covered Daily garden and Gardens on a phone.
+Object.assign(rec.notice(document.querySelector('footer'))?.style ?? {}, { position: 'static', transform: 'none', margin: '2px auto 6px' });
 rec.toggle(get('paused').firstElementChild);

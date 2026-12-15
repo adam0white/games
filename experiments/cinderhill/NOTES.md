@@ -1586,3 +1586,25 @@ Found while checking the tutorial's open gap (a slow first player reaching dusk 
 **Checked.** `kit/check/pages.mjs` cinderhill `after` step now runs the tutorial to dusk and asserts the card, that the campaign key is unchanged, and that Try again restarts at step 1 with the rival held. Phone check passes on Chromium (Pixel 7) and WebKit (iPhone 13). Known bad case: with the fix switched off the step fails ("tutorial: dusk first says the tutorial is not done"). Screenshot read at 412×915.
 
 **Not checked.** A person doing the tutorial by hand on a phone; whether eight minutes is enough for a slow first player (now a failed tutorial costs them nothing but the time).
+
+## The Garden look, the title and the Skirmish (2026-12-15, page only)
+
+From Hillfall (`archive/experiments/hillfall/`), copied and recoloured, never imported: faceted ground, enamel ants with a team colour, stone-rimmed hills with a team flag, fireweed, the title staging (two soldiers over a seed pile). In play it is all shader code in `game/garden.js`, drawn by `game/gl.js`; there is no three.js on the page. The ant and hill models live in `art/models.mjs` and are drawn once, offline, by `art/title-art.mjs` into the four `art/title-*.webp` layers, which the menu moves with CSS. To bake again: serve the repo, then `PLAYWRIGHT=<dir> node experiments/cinderhill/art/title-art.mjs http://localhost:<port>/experiments`.
+
+Colour rule: orange is yours, blue is the rival, gold is seeds, crimson is meat. Nothing else on the ground uses those four. In a room your own side is always orange.
+
+What was chosen:
+- `cinderhill:war:style` gained `garden` at the end of its list and it is the default. Players who picked Painted or Ink keep it. `cinderhill:war:plants` (`lush`, `few`) is the lighter setting.
+- A fight shows a count of each side in it, an edge arrow when off screen (tap to go there) and a pulse on the small map. The Nest button flashes when a nest is bitten.
+- Play starts the **Skirmish** for anyone with no campaign result. It is The Crossing with options the sim already had (eight soldiers, 30 seeds, 20 meat, five minutes, no growth), plus one raid order for each hill at tick 20, sent through the normal order path. It writes nothing to the campaign. It has no mission row and is not in rooms. The easiest rival digs no rooms here (`build: false`); with rooms it out-grew a player who only fed the hill, about 215 ants to 91 at dusk.
+- Measured in Node, seeds 1 to 3: first bite at 23 to 24 seconds on the north ford. Against the easiest rival a player who draws two food trails wins narrowly (89 to about 85) and one who does nothing loses (61 to about 85). Three seeds only.
+- The view goes to the first fight once and comes back. Any touch stops it, and it does not happen under reduced motion.
+- The tutorial is the second button. Missions, deeds, the Lineage and friends are folded under Campaign. The recording notice and its switch stay on the menu, lower and smaller.
+
+`war/sim.js`, `war/ai.js`, `war/wire.js`, the room protocol and the snapshot format are unchanged.
+
+Not checked by anyone: a person playing it; a real phone; Safari; a room between two devices in the new look. The game is still English only, and it has no words table: the new lines are English like the rest. Whether the Skirmish is fun, or fair at the two harder rivals, is not known (a steady rival beat the two-trail player in all three seeds).
+
+Open idea: the Hillfall honey drop, a late prize that lands mid-map for both hills to fight over.
+
+Checks on 2026-12-15 (a desktop Mac under load, so rates are not a phone's): `experiments/cinderhill/test/` 238 pass, 7 skipped; the Cinderhill phone check on Chromium passes with the new-player steps added. `cinderhill orders` (the painter) failed once in the full run with "browser has been closed" and passed alone, uncapped; the cause is not known. 60 frames a second in Chromium on the GPU at 390 by 664, pixel ratio 3, with 193 ants, load average 34. A lost and restored WebGL context draws again.
