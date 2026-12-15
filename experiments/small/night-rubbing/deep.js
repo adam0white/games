@@ -638,7 +638,9 @@ el('share').onclick = async () => {
 onLeave(pause);
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { e.preventDefault(); if (mode === 'paused') resume(); else if (mode === 'play') pause(); else setMode('play'); return; }
-  const delta = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
+  // One press rubs 24 units (10 until 2026-12-15: eight presses rubbed 1% of a plate, too slow to play by keys); Shift keeps the short stroke.
+  const step = e.shiftKey ? 10 : 24;
+  const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
   if (!delta || mode !== 'play' || ![field, document.body].includes(document.activeElement)) return;
   e.preventDefault();
   const p = { x: Math.max(0, Math.min(WIDTH, keyboardPoint.x + delta[0])), y: Math.max(0, Math.min(HEIGHT, keyboardPoint.y + delta[1])) };
