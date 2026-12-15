@@ -6,7 +6,85 @@ import { WATCH_OLD_SAVE } from './sim/hf4.ts';
 import { WATCH_SCENARIO_VERSION } from './sim/run.ts';
 import { listPages, loadPage, savePage } from './store.ts';
 
+it('restores ordinary downloaded runs and continues with the same next minute', async () => {
+  vi.resetModules();
+  const { WatchRun } = await import('./sim/run.ts');
+  let receive: ((event: MessageEvent<MainToWorker>) => void) | undefined;
+  const replies: (WorkerReply & { gen: number })[] = [];
+  vi.stubGlobal('addEventListener', (_type: string, callback: typeof receive) => {
+    receive = callback;
+  });
+  vi.stubGlobal('postMessage', (value: WorkerReply & { gen: number }) => {
+    replies.push(value);
+  });
+  const send = (data: MainToWorker) => {
+    if (!receive) throw new Error('No worker message handler');
+    receive({ data: structuredClone(data) } as MessageEvent<MainToWorker>);
+  };
+  const download = (requestId: number) => {
+    send({ type: 'export', requestId });
+    const exported = replies.at(-1);
+    if (exported?.type !== 'exported') throw new Error('Missing export');
+    return exported.data;
+  };
+  try {
+    await import('./worker.ts');
+    send({ type: 'init', gen: 1, seed: 7, scenarioVersion: WATCH_SCENARIO_VERSION });
+    await vi.waitFor(() => expect(replies.some((reply) => reply.type === 'shelf')).toBe(true));
+    send({ type: 'input', input: { k: 'start' } });
+    send({ type: 'input', input: { k: 'begin' } });
+    const data = download(1);
+    expect(data.snapshot).toBeUndefined();
+    const control = new WatchRun(7);
+    control.input({ k: 'start' });
+    control.input({ k: 'begin' });
+    control.step();
+
+    vi.resetModules();
+    await import('./worker.ts');
+    send({ type: 'fileSession' });
+    let file = data;
+    for (const gen of [2, 3]) {
+      send({ type: 'loadFile', text: JSON.stringify(file), gen });
+      const loaded = await vi.waitFor(
+        () => {
+          const result = replies.find((reply) => reply.type === 'fileLoaded' && reply.gen === gen);
+          expect(result).toBeDefined();
+          return result;
+        },
+        { timeout: 15_000 },
+      );
+      expect(loaded).toEqual({ type: 'fileLoaded', ok: true, seed: 7, gen });
+      file = download(gen);
+      expect(file.snapshot).toBeUndefined();
+      for (let i = 0; i < 20; i++) {
+        const before = replies.length;
+        send({ type: 'tick', dtMs: 50 });
+        if (
+          replies
+            .slice(before)
+            .some((reply) => reply.type === 'frame' && reply.frame.minute === control.state.minute)
+        )
+          break;
+      }
+      expect(download(gen).end).toEqual(control.export().end);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('loads its own saved page and restores cast metadata', async () => {
+  vi.resetModules();
+  const { WatchRun } = await import('./sim/run.ts');
+  const trace: string[] = [];
+  const snapshot = WatchRun.prototype.snapshot;
+  const capture = vi.spyOn(WatchRun.prototype, 'snapshot').mockImplementation(function (
+    this: InstanceType<typeof WatchRun>,
+  ) {
+    trace.push('snapshot');
+    return snapshot.call(this);
+  });
   let receive: ((event: MessageEvent<MainToWorker>) => void) | undefined;
   const replies: (WorkerReply & { gen: number })[] = [];
   vi.stubGlobal('addEventListener', (_type: string, callback: typeof receive) => {
@@ -25,6 +103,7 @@ it('loads its own saved page and restores cast metadata', async () => {
     });
   vi.stubGlobal('postMessage', (value: WorkerReply & { gen: number }) => {
     replies.push(value);
+    if (value.type === 'frame' && value.inputAck === 1) trace.push('dusk frame');
     if (value.type === 'error' || (value.type === 'loaded' && !value.ok)) {
       for (const waiting of pending)
         waiting.reject(new Error(value.type === 'error' ? value.message : value.error));
@@ -57,6 +136,7 @@ it('loads its own saved page and restores cast metadata', async () => {
     await waitForShelf(1);
     await send({ type: 'input', input: { k: 'start' }, requestId: 1 });
     expect(replies.at(-1)).toMatchObject({ type: 'frame', gen: 1, inputAck: 1, frame: { phase: 'dusk' } });
+    expect(trace.slice(0, 2)).toEqual(['dusk frame', 'snapshot']);
     // UNRUN addition: the transport acknowledges processing even when the native handler refuses.
     await send({ type: 'input', input: { k: 'start' }, requestId: 2 });
     expect(replies.at(-1)).toMatchObject({ type: 'frame', gen: 1, inputAck: 2, frame: { phase: 'dusk' } });
@@ -117,7 +197,8 @@ it('loads its own saved page and restores cast metadata', async () => {
     // Keep the worker globals until that final IndexedDB read has settled.
     await waitForShelf(3);
     // An imported page remains explicitly nonowning on the actual native worker load path.
-    const page = (await listPages()).find((p) => p.id === pageId)!;
+    const page = (await listPages()).find((p) => p.id === pageId);
+    if (!page) throw new Error('The saved page disappeared from the shelf.');
     const snapshot = await loadPage(pageId);
     const importedId = 'r4-imported:auto';
     await savePage({ ...page, id: importedId }, JSON.stringify({ ...snapshot, fileOrigin: true }));
@@ -159,6 +240,7 @@ it('loads its own saved page and restores cast metadata', async () => {
       }),
     );
   } finally {
+    capture.mockRestore();
     vi.unstubAllGlobals();
   }
 });
@@ -286,3 +368,70 @@ it('keeps complete text-file imports nonowning and byte-bound through re-downloa
     vi.unstubAllGlobals();
   }
 });
+
+it('stops at a fault, writes nothing more, and goes on from the last saved page', async () => {
+  vi.resetModules();
+  const { WatchRun } = await import('./sim/run.ts');
+  const store = await import('./store.ts');
+  let receive: ((event: MessageEvent<MainToWorker>) => void) | undefined;
+  const replies: (WorkerReply & { gen: number })[] = [];
+  vi.stubGlobal('addEventListener', (_type: string, callback: typeof receive) => {
+    receive = callback;
+  });
+  vi.stubGlobal('postMessage', (value: WorkerReply & { gen: number }) => {
+    replies.push(value);
+  });
+  const send = (data: MainToWorker) => {
+    if (!receive) throw new Error('No worker message handler');
+    receive({ data: structuredClone(data) } as MessageEvent<MainToWorker>);
+  };
+  const ticks = (n: number) => {
+    for (let i = 0; i < n; i++) send({ type: 'tick', dtMs: 250 });
+  };
+  try {
+    await import('./worker.ts');
+    send({ type: 'init', gen: 1, seed: 7, scenarioVersion: WATCH_SCENARIO_VERSION });
+    send({
+      type: 'castOwnership',
+      heads: {},
+      localOnly: true,
+      skipped: [],
+      authority: { format: 'site-cast-authority/1', mode: 'local', expectedHeads: {}, denied: [] },
+      sources: {},
+    });
+    send({ type: 'input', input: { k: 'start' } });
+    send({ type: 'input', input: { k: 'begin' } });
+    send({ type: 'save' });
+    const shelf = await vi.waitFor(() => {
+      const last = replies.findLast((r) => r.type === 'shelf');
+      if (last?.type !== 'shelf') throw new Error('No shelf');
+      return last;
+    });
+    const writes = vi.spyOn(store, 'savePage');
+    const step = vi.spyOn(WatchRun.prototype, 'step').mockImplementation(() => {
+      throw new Error('limit-exceeded $.runtime');
+    });
+    ticks(40);
+    expect(replies.filter((r) => r.type === 'error')).toHaveLength(1);
+    const calls = step.mock.calls.length;
+    const seen = replies.length;
+    send({ type: 'save' });
+    send({ type: 'input', input: { k: 'lantern', section: 'west' } });
+    ticks(40);
+    expect(step.mock.calls.length).toBe(calls);
+    expect(writes).not.toHaveBeenCalled();
+    expect(replies.length).toBe(seen);
+    step.mockRestore();
+    send({ type: 'load', id: `${shelf.current}:auto`, gen: 2 });
+    await vi.waitFor(() => expect(replies.some((r) => r.type === 'loaded' && r.ok)).toBe(true), {
+      timeout: 30_000,
+    });
+    const before = replies.length;
+    ticks(40);
+    expect(replies.slice(before).some((r) => r.type === 'frame')).toBe(true);
+    expect(replies.slice(before).some((r) => r.type === 'error')).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+}, 60_000);

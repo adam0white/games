@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {page,tree,through} from './harness.mjs';
 import {reviewSaves,beforeGuidance} from './fixtures.mjs';
-import {act,view,rate,restore,step,offline,liveUnit,resetQuote,partEchoes,autoSeconds,VERSION} from './sim.js';
+import {purchaseQuote,act,view,rate,restore,step,offline,liveUnit,resetQuote,partEchoes,autoSeconds,VERSION} from './sim.js';
 import {number,starAvailable,syncStars,header,ladder,rungState} from './frame.js';
 import {words as W} from './text.js';
 
@@ -91,7 +91,7 @@ const F=W.frame;
   console.log('PASS progressive Auto, collapsed repeat purchases, paid 0.37.1 upgrades after two loads');
 }
 {
-  const verb=line=>assert.match(line,/^(?:Learn|Practice|Check|Visit|Try|Prepare|Open|Place|Earn|Buy|Beat|Bow|Tour|Train|Go) .+ ›$|^Practice ›$/);
+  const verb=line=>assert.match(line,/^(?:Show|Help|Learn|Practice|Check|Visit|Try|Prepare|Open|Seat|Place|Earn|Buy|Beat|Bow|Tour|Train|Go) .+ ›$|^Practice ›$/);
   assert.throws(()=>verb('Answer ›'));
   for(const line of [F.practice,F.nextAuto,F.nextTrick,F.autoNext,F.lesson('Answer'),F.firstTake,F.retryLoad,
     F.checkOpening('Moon'),F.prepareOpening('Street',F.spark(1,6)),F.openPart('Moon',1),F.openPart('Moon',2),F.toPart('Lamp'),
@@ -104,13 +104,14 @@ const F=W.frame;
     h.shows=count;h.after=[];h.page='stage';
     s.auto={wicks:true,cloth:true,seats:true};s.orders={};
     for(const k of ['encore','tour','school'])s[k].gross=0;
-    s.invited=true;s.jobs[0].rehearsal.points=0;
+    s.invited=true;s.jobs[0].rehearsal.points=0;s.places={wicks:4,cloth:4,seats:s.apprentices-8};
     const p=await load(raw);
     for(const n of [1,2,3,4,5,6,7]){
       if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();}
       const el=p.get('climb');
       verb(el.textContent);
-      if(n===1||n===7)assert.equal(el.textContent,'Learn Answer · lesson ›');
+      if(n===1)assert.match(el.textContent,/^Show Answer · \+1 star · \d+ min of idle ›$/);
+      if(n===7)assert.equal(el.textContent,'Learn Answer · lesson ›');
     }
     p.press('climb');through(p);assert.equal(p.state().run.mode,'learn');
   }
@@ -129,12 +130,9 @@ const F=W.frame;
   for(const [i,r] of rows.entries()){
     const [name,effect]=r.children[0].children;
     assert.match(name.textContent,/ · 0$/);
-    if(i>=3)assert.equal(effect.textContent,'+28% sparks each');
-    else{
-      const key=['wicks','cloth','seats'][i];
-      const expected=100*(rate({...s,places:{...s.places,[key]:1}})/rate(s)-1);
-      assert.equal(effect.textContent,'+'+Number(expected.toPrecision(2))+'% pay each');
-    }
+    const key=i>=3?view(s).jobs[i-3].id:['wicks','cloth','seats'][i];
+    const expected=rate({...s,places:{...s.places,[key]:1}})-rate(s);
+    assert.equal(effect.textContent,'+'+number(expected)+' a second'+(i>=3?' · +28% sparks':''));
   }
   assert.doesNotMatch(tree(p.get,'people')[0].label,/copies|skill/);
   p.frames(215);assert.ok(p.get('sale').hidden||p.get('sale').textContent!==hint);
@@ -261,8 +259,12 @@ const F=W.frame;
   console.log('PASS first completed show, Tour ties at 89 and 100, fifth records, idle, migration');
 }
 {
+  function exhausted(s){
+    const offers=Object.keys(s.gear).map(item=>({item,...purchaseQuote(s,item)}));
+    assert.ok(offers.every(o=>o.cost>s.echoes || o.rows[0].delta*600<o.cost),JSON.stringify(s.gear));
+  }
   for(const type of ['encore','tour','school','open']){
-    const s=type==='school'?fresh('school-ready').run.company:late();s.orders={};s.applause=30;s.bookings=20;
+    const s=late();s.orders={};s.applause=30;s.bookings=20;s.echoes=1e10;
     for(const k of ['wicks','cloth','seats']){s.auto[k]=true;s.paused[k]=false;}
     if(type==='open')s.jobs[0].rehearsal.points=999;else s[type].gross=1e11;
     run(s,{type,job:1});assert.equal(s.burstLeft,60);
@@ -271,20 +273,20 @@ const F=W.frame;
     const before=count();
     step(s,.999);assert.equal(count(),before);
     step(s,.001);assert.ok(count()>before+1);
-    assert.ok(Object.values(view(s).shop).every(o=>o.max===0));
+    exhausted(s);
     step(s,58);s.echoes=1e14;step(s,1);
     assert.ok(!s.burstLeft);assert.equal(s.autoElapsed,0);
-    s.echoes=1e15;const levels=count();
+    s.echoes=1e15;s.gear.wicks=0;const levels=count();
     step(s,7.999);assert.equal(count(),levels);step(s,.001);assert.equal(count(),levels+1);
   }
   const chained=late();
-  chained.orders={};chained.auto={wicks:true,cloth:true,seats:true};chained.paused={};
+  chained.echoes=1e10;chained.orders={};chained.auto={wicks:true,cloth:true,seats:true};chained.paused={};
   for(const job of [1,2]){
     chained.jobs[job-1].rehearsal.points=150;
     run(chained,{type:'open',job});chained.echoes=1e10;
     if(job===1)step(chained,.9);
   }
-  step(chained,.1);assert.ok(Object.values(view(chained).shop).every(o=>!o.max));
+  step(chained,.1);exhausted(chained);
   assert.equal(chained.burstLeft,59.9);
   const s=late();s.auto={};s.encore.gross=1e11;run(s,{type:'encore'});assert.ok(!s.burstLeft);
   console.log('PASS four reset bursts, first and last second, normal timer, manual owner');
@@ -339,7 +341,9 @@ function inspect(p,...roots){
   const rows=p.get('rigs').children.filter(r=>!r.children[1].hidden);
   assert.ok(rows.length>=6);
   for(let i=0;i<3;i++){
-    const prior=rows.map(r=>r.children[1].getAttribute('aria-label'));
+    const prior=p.state().run.company;
+    const instant=structuredClone(prior);
+    run(instant,{type:'open',job:i+1});
     p.hold(rows[i].children[1]);
     // No frame, timer or idle callback between the tap and the reads.
     assert.ok(rows[i].children[1].disabled);
@@ -347,9 +351,12 @@ function inspect(p,...roots){
     const company=p.state().run.company;
     for(let k=i+1;k<rows.length;k++){
       const job=Number(rows[k].children[0].dataset.action.slice('part-'.length)),q=resetQuote(company,'open',job,false);
-      assert.notEqual(now[k][0],prior[k],W.stageNames[job-1]+' still quotes the old wallet');
+      assert.equal(partEchoes(instant,job),partEchoes(prior,job),'spending repriced '+job);
+      const duringHold=company.jobs[job-1].earnedEchoes-prior.jobs[job-1].earnedEchoes;
+      assert.ok(duringHold>=0 && duringHold<=company.lifetime-prior.lifetime+1e-5);
+      assert.equal(partEchoes(company,job),Math.ceil((prior.jobs[job-1].earnedEchoes+duringHold)*.005));
       assert.ok(now[k][0].endsWith(F.openCost(number(partEchoes(company,job)),number(company.jobs[job-1].rehearsal.points))));
-      assert.equal(now[k][1],F.gainAt(number(q.after-rate(company))));
+      assert.equal(now[k][1],F.incomeGain(q.after/rate(company)));
     }
   }
   console.log('PASS three consecutive Opening nights, every remaining price and gain before next frame');

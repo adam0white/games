@@ -1,6 +1,7 @@
 /** Words for things the play UI never shows as numbers: which night, the hour, rope wear. */
 
-import { type Frame, ordinal } from '../sim/view.ts';
+import { requestReason } from '../sim/moments.ts';
+import { type Frame, type FrameWatcher, ordinal } from '../sim/view.ts';
 
 /** Why the clock is eased, in the header's words. */
 export function slowedWords(f: Frame): string {
@@ -129,15 +130,19 @@ export function thawProgress(f: Pick<Frame, 'winter' | 'phase'>): string {
   return `${count}These are the early watches. The spring thaw is still far off.`;
 }
 
-/** Morning's plain account, using the same small-loss band as the winter account. */
+/** The whole night's loss, independent of how many crossings caused it. */
 export function dawnOutcome(
   d: Pick<NonNullable<Frame['dawn']>, 'grainBefore' | 'grainAfter' | 'crossed'>,
 ): string {
-  const lost = Math.max(0, d.grainBefore - d.grainAfter);
+  if (d.grainBefore <= 0)
+    return d.crossed
+      ? 'The wall was crossed, but the grain store was already empty.'
+      : 'The wall held. The grain store is empty.';
+  const lost = Math.max(0, Math.round((d.grainBefore - d.grainAfter) * 100) / 100);
   if (lost === 0)
     return d.crossed ? 'The wall was crossed. No grain was lost.' : 'The wall held. No grain was lost.';
-  if (lost <= 3) return 'A little grain was taken.';
-  return 'The attackers crossed the wall and took a lot of grain.';
+  const unit = d.grainBefore === 1 ? 'sack' : 'sacks';
+  return `The attackers took ${lost} of ${d.grainBefore} ${unit} of grain.`;
 }
 
 /** Four rough marks count only the watched nights; routine winter still follows. */
@@ -151,20 +156,57 @@ export function winterWatchMarks(f: Pick<Frame, 'winter' | 'phase'>): number {
 
 /** Display saved prose without changing simulation text, input logs or replay hashes. */
 export function watchWords(text: string): string {
-  return text
-    .replace(/The watcher will probably agree, maybe\./g, 'The watcher might agree.')
-    .replace(/The watcher will probably agree, you think\./g, 'The watcher will probably agree.')
-    .replace(/The watcher might agree, (?:maybe|you think)\./g, 'The watcher might agree.')
-    .replace(
-      /The watcher will (not agree|agree unwillingly), (maybe|you think)\./g,
-      (_line, outcome: string, confidence: string) =>
-        `The watcher ${confidence === 'maybe' ? 'may' : 'will probably'} ${outcome}.`,
-    )
-    .replace(/The watcher might agree\. \(someone else stands there now\)/g, 'Someone else stands there now.')
-    .replace(/ \([“"]?I[’']m asleep\.[”"]?\)/g, ' The watcher may be asleep.')
-    .replace(/(The watcher [^.]+\.) \(([^)]+)\)/g, '$1 The Keeper imagines the reply: “$2”')
-    .replace(/were married last year and both guard the wall/g, 'are married and both guard the wall')
-    .replace(/the wall stair\b/g, 'the stairs up to the wall')
-    .replace(/the Gate stair/g, 'the stairs up to the Gate')
-    .replace(/the stair\b/g, 'the stairs up to the wall');
+  return (
+    text
+      .replace(/The watcher will probably agree, maybe\./g, 'The watcher might agree.')
+      .replace(/The watcher will probably agree, you think\./g, 'The watcher will probably agree.')
+      .replace(/The watcher might agree, (?:maybe|you think)\./g, 'The watcher might agree.')
+      .replace(
+        /The watcher will (not agree|agree unwillingly), (maybe|you think)\./g,
+        (_line, outcome: string, confidence: string) =>
+          `The watcher ${confidence === 'maybe' ? 'may' : 'will probably'} ${outcome}.`,
+      )
+      .replace(
+        /The watcher might agree\. \(someone else stands there now\)/g,
+        'Someone else stands there now.',
+      )
+      .replace(/ \([“"]?I[’']m asleep\.[”"]?\)/g, ' The watcher may be asleep.')
+      // A chronicle kept under scenario 26 can hold a bare reason code ("curiosity:unknown", "not-sleepy").
+      .replace(
+        /(The watcher [^.]+\.) \(([a-z][a-z-]*(?::[^)\s]*)|not-sleepy|asleep|downed|busy|distrust|unavailable)\)/g,
+        (_line, outcome: string, code: string) => `${outcome} ${requestReason(code)}`,
+      )
+      .replace(/(The watcher [^.]+\.) \(([^)]+)\)/g, '$1 The Keeper imagines the reply: “$2”')
+      .replace(/were married last year and both guard the wall/g, 'are married and both guard the wall')
+      .replace(/the wall stair\b/g, 'the stairs up to the wall')
+      .replace(/the Gate stair/g, 'the stairs up to the Gate')
+      .replace(/the stair\b/g, 'the stairs up to the wall')
+  );
+}
+
+/**
+ * A watcher's state in the night roster. Only the lantern shows posture, so someone at a dark post is said to be
+ * there and no more. `word` is printed when they are not guarding; otherwise `dot` stands for `label`.
+ */
+export function rosterMark(w: Pick<FrameWatcher, 'post' | 'place' | 'lit' | 'posture' | 'limp' | 'signs'>): {
+  word: string | null;
+  dot: string;
+  label: string;
+} {
+  const said = (word: string) => ({ word, dot: '', label: word });
+  if (w.post === null)
+    return said(w.place === 'hall' ? 'in the hall' : w.place === 'home' ? 'at home' : 'away');
+  if (!w.lit) return { word: null, dot: '○', label: 'at a dark post' };
+  switch (w.posture) {
+    case 'down':
+      return said('down');
+    case 'frozen':
+      return said('frozen');
+    case 'doze':
+      return said('asleep');
+    case 'carry':
+      return said('carrying');
+  }
+  if (w.limp || w.signs?.hurt) return { word: null, dot: '✚', label: 'at the post, hurt' };
+  return { word: null, dot: '●', label: 'at the post' };
 }

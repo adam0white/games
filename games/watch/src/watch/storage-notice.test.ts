@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { MainToWorker, WorkerReply } from './protocol.ts';
+import { type MainToWorker, WATCH_SCENARIO_VERSION, type WorkerReply } from './protocol.ts';
 import * as store from './store.ts';
 
 it('reports actual unavailable storage immediately and stamps the attempted page from its complete snapshot', async () => {
@@ -17,7 +17,7 @@ it('reports actual unavailable storage immediately and stamps the attempted page
       if (!receive) throw new Error('No worker message handler');
       receive({ data } as MessageEvent<MainToWorker>);
     };
-    send({ type: 'init', gen: 1, seed: 7, scenarioVersion: 26 });
+    send({ type: 'init', gen: 1, seed: 7, scenarioVersion: WATCH_SCENARIO_VERSION });
     await vi.waitFor(() => expect(replies.some((r) => r.type === 'shelf')).toBe(true));
     replies.length = 0;
     send({ type: 'input', input: { k: 'start' } });

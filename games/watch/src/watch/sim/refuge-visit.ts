@@ -11,6 +11,7 @@ import { minuteMs } from './hf4.ts';
 const isContinuingCommitment = (_agenda: unknown, c: { status: string }) => c.status === 'pending';
 
 import { requireValue } from '../../shared/require-value.ts';
+import { DAY, DUSK_START } from './config.ts';
 import type { WatchState } from './state.ts';
 export interface RefugeVisit {
   version: 'watch-warren-ada/1';
@@ -29,6 +30,54 @@ function participants(s: WatchState) {
   return {
     kian: s.community.people.find((p) => p.id === 'kian'),
     ada: s.community.people.find((p) => p.id === 'ada'),
+  };
+}
+
+export interface RefugeChecklist {
+  consent: boolean;
+  care: boolean;
+  released: boolean;
+  canPrepare: boolean;
+  prepareBlock?: 'daylight' | 'grain' | 'daylight-and-grain';
+}
+
+/** The status of the three conditions, before and after the player starts preparing. */
+export function refugeChecklist(s: WatchState): RefugeChecklist | undefined {
+  if (s.phase !== 'dawn') return undefined;
+  const { kian, ada } = participants(s);
+  if (!kian?.body.alive || !ada?.body.alive || s.cast.ada?.status !== 'here') return undefined;
+  const agreement = s.refugeVisit;
+  const consent = agreement?.status === 'agreed' && agreement.kianAssented && agreement.adaAssented;
+  const care = consent && agreement.careCompletedAt !== undefined;
+  const released =
+    !kian.activity &&
+    (!care || !!s.refugeDeparture) &&
+    !kian.agenda.commitments.some(
+      (c) =>
+        c.id !== agreement?.commitmentId &&
+        c.id !== agreement?.returnCommitmentId &&
+        isContinuingCommitment(kian.agenda, c) &&
+        c.kind !== 'worship',
+    ) &&
+    !kian.agenda.owed?.length &&
+    !kian.agenda.lapse &&
+    (s.homeThreat.west ?? -1e9) <= s.minute - 90;
+  const timeLeft = Math.floor(s.minute / DAY) * DAY + DUSK_START - s.minute;
+  const tooLate = timeLeft <= (care ? 1 : 30);
+  const tooLittleGrain = !care && s.grain < 0.1;
+  const awaitingPreparation = consent && !s.refugeDeparture;
+  let prepareBlock: RefugeChecklist['prepareBlock'];
+  if (awaitingPreparation) {
+    if (tooLate && tooLittleGrain) prepareBlock = 'daylight-and-grain';
+    else if (tooLate) prepareBlock = 'daylight';
+    else if (tooLittleGrain) prepareBlock = 'grain';
+  }
+  return {
+    consent,
+    care,
+    released,
+    canPrepare: awaitingPreparation && !prepareBlock,
+    ...(prepareBlock ? { prepareBlock } : {}),
   };
 }
 function obstacle(s: WatchState): string | undefined {

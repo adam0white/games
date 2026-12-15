@@ -156,7 +156,9 @@ assert.equal(during.state().run.company.encores,n);
 during.press('retry');during.frames(20);
 assert.equal(during.state().run.company.encores,n);
 flatMoon(during,160);
-during.press('go');through(during);during.frames(15);
+during.press('go');through(during);during.goPage('stage');during.frames(15);
+assert.equal(during.state().run.company.encores,n);
+during.frames(185);
 assert.equal(during.state().run.company.encores,n+1);
 console.log('PASS host protects a real repeat through two results, then applies once');
 for(const pref of ['previewFirst','quickBuy',undefined]){

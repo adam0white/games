@@ -21,6 +21,16 @@ export async function generateSaves(){
     const {save,part,ticket}=structuredClone(saves[name]);
     // Open the newly unlocked part. Keep the career, recordings and balances intact.
     if(!ticket)Object.assign(save.run,{page:'parts',partsJob:part});
+    const h=save.run, s=h.company;
+    for(const [i,j] of s.jobs.entries()){
+      const role=i?h.roles[i+1]:h;
+      if(role?.best?.take || j.showBest)role.guidedShow=true;
+    }
+    const done=['moon','bird','bite','lamp','call','street','answer','towns','night'].slice(0,s.completed);
+    for(const k of ['encore','tour','school'])if(s[k+'s'])done.push(k);
+    if(s.jobs.some(j=>j.rehearsal.openings))done.push('open');
+    h.chapters=[...new Set([...h.chapters,...done])];
+    h.after=h.after.filter(m=>m.kind!=='story'||!h.chapters.includes(m.id));
     data[stage]=compact({...save,at:0});
   }
   return {data,career:saves};

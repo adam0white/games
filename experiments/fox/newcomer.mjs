@@ -358,7 +358,8 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
       }
     }
     retry = false;
-    tap('go');
+    // This walk plays one trick. Back keeps that policy when Next is offered.
+    tap(mode==='trick' && visible('homeNow')?'homeNow':'go');
   }
   turn(p);
   const began=performance.now();
@@ -605,7 +606,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.43.1 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.44.2 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

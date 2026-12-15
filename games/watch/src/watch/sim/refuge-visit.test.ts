@@ -1,10 +1,30 @@
 import { expect, it } from 'vitest';
 import { actorRuntime, interruptActor } from './actor.ts';
 import { flushActors, physicalLedger } from './actor-world.ts';
-import { stepPeople } from './night.ts';
+import { DAY, DUSK_START } from './config.ts';
+import { applyInput, stepPeople } from './night.ts';
 import { WatchWorld } from './people.ts';
 import { publicFixture, requirePerson } from './public-fixture.ts';
-import { agreeRefugeVisit, stayRefugeVisit } from './refuge-visit.ts';
+import { agreeRefugeVisit, refugeChecklist, stayRefugeVisit } from './refuge-visit.ts';
+import { WatchRun } from './run.ts';
+
+it('makes the agreed trip reachable from dawn without a night-off request', () => {
+  const run = new WatchRun(7);
+  expect(run.input({ k: 'start' })).toBe(true);
+  expect(run.input({ k: 'begin' })).toBe(true);
+  for (let guard = 0; guard < 1000 && run.state.phase === 'night'; guard++) run.step();
+  const s = run.state;
+  expect(s.phase).toBe('dawn');
+  expect(run.input({ k: 'refugeVisit', choice: 'ask' })).toBe(true);
+  expect(s.refugeVisit?.status).toBe('agreed');
+  expect(refugeChecklist(s)).toEqual({ consent: true, care: false, released: false, canPrepare: true });
+  expect(run.input({ k: 'refugeVisit', choice: 'prepare' })).toBe(true);
+  expect(s.refugeDeparture, s.talks.said.at(-1)?.text).toBeDefined();
+  expect(s.talks.said.at(-1)?.text).toContain('Kian spoke with you about leaving his post');
+  const breaches = s.refugeDeparture?.archive.current.people.kian?.conscience.breaches;
+  expect(breaches).toContainEqual(expect.objectContaining({ normId: 'keep-watch', repaired: true }));
+  expect(refugeChecklist(s)).toEqual({ consent: true, care: true, released: true, canPrepare: false });
+});
 
 it('retains Ada as Kian’s ward and admits separate care and return duties', () => {
   const s = publicFixture();
@@ -27,6 +47,30 @@ it('retains Ada as Kian’s ward and admits separate care and return duties', ()
       .every((c) => c.status === 'released'),
   ).toBe(true);
   actorRuntime(s).verify();
+});
+
+it.each([
+  { blocker: 'grain', minute: DAY + 360, grain: 0 },
+  { blocker: 'daylight', minute: DAY + DUSK_START - 30, grain: 20 },
+  { blocker: 'daylight-and-grain', minute: DAY + DUSK_START - 30, grain: 0 },
+])('allows Stay when $blocker blocks care', ({ blocker, minute, grain }) => {
+  const s = publicFixture(minute);
+  s.grain = grain;
+  expect(applyInput(s, { k: 'refugeVisit', choice: 'ask' })).toBe(true);
+  expect(refugeChecklist(s)).toMatchObject({
+    consent: true,
+    care: false,
+    canPrepare: false,
+    prepareBlock: blocker,
+  });
+  expect(applyInput(s, { k: 'refugeVisit', choice: 'prepare' })).toBe(false);
+  expect(s.minute).toBe(minute);
+  expect(s.grain).toBe(grain);
+  expect(s.refugeVisit?.status).toBe('agreed');
+  expect(applyInput(s, { k: 'refugeVisit', choice: 'stay' })).toBe(true);
+  expect(s.refugeVisit?.status).toBe('staying');
+  expect(applyInput(s, { k: 'toDusk' })).toBe(true);
+  expect(s.phase).toBe('dusk');
 });
 
 it('settles actual shared care, consumes its source meal once, and retains the separate return duty', () => {

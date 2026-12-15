@@ -2,8 +2,10 @@ import { expect, it } from 'vitest';
 import { actorEvidence, actorInput, actorRuntime } from './actor.ts';
 import { canMarry, spousesOf } from './actor-life.ts';
 import { flushActors } from './actor-world.ts';
+import { DAY } from './config.ts';
 import { bear, readDeaths } from './life.ts';
 import { publicFixture, requirePerson } from './public-fixture.ts';
+import { endWinter, SPRING_DAY, YEAR_DAYS } from './season.ts';
 
 it('uses HF inheritance and actual death while retaining the village family graph', () => {
   const s = publicFixture(),
@@ -37,3 +39,32 @@ it('uses HF inheritance and actual death while retaining the village family grap
   expect(spousesOf(requirePerson(s, 'samira'))).not.toContain('idris');
   actorRuntime(s).verify();
 }, 30000);
+
+it.each(['idris', 'samira', null])(
+  'checks both newlyweds at thaw after a routine winter death (%s)',
+  (died) => {
+    const s = publicFixture((YEAR_DAYS + SPRING_DAY) * DAY - 1);
+    s.year = 2;
+    const question = 'Keep Idris and Samira alive and unhurt until the thaw.';
+    s.winter.question = { kind: 'newlywed', who: 'idris', who2: 'samira', text: question, met: null };
+    if (died) {
+      const cited = actorEvidence(s, died, 'routine-winter-death');
+      actorInput(s, 'lifecycle.received', {
+        type: 'death',
+        person: { kind: 'actor', id: died },
+        basis: {
+          evidence: { kind: 'evidence', id: cited.evidenceId },
+          worldRevision: actorRuntime(s).worldRevision(),
+        },
+      });
+      readDeaths(s, flushActors(s, s.minute));
+      expect(requirePerson(s, died).body.alive).toBe(false);
+    }
+    endWinter(s);
+    expect(s.phase).toBe('thaw');
+    expect(s.winter.question.met).toBe(died === null);
+    expect(s.chronicle).toContainEqual(
+      expect.objectContaining({ kind: 'winter', text: `${died ? 'Not done' : 'Done'}: ${question}` }),
+    );
+  },
+);

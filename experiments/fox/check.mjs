@@ -182,7 +182,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.43.1');
+    assert.equal(bulk.version, '0.44.2');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -669,7 +669,7 @@ await (await import('./house-budget.mjs')).houseBudget(run);
 await (await import('./teaching-check.mjs')).sceneTest();
 await import('./skill-check.mjs');
 await import('./touch-check.mjs');
-await import('./fixes-check.mjs');
+execFileSync(process.execPath,[fileURLToPath(new URL('./fixes-check.mjs',import.meta.url))],{stdio:'inherit'});
 await import('./owner35-check.mjs');
 await import('./owner39-check.mjs');
 await import('./response-check.mjs');
@@ -677,7 +677,7 @@ await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');
 await import('./owner-check.mjs');
 // Each run mutates its own browser globals, including its input clock.
-for(const name of ['replay','owner43','section','owner42','owner41','owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
+for(const name of ['owner441','owner44','replay','owner43','section','owner42','owner41','owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
   execFileSync(process.execPath,[fileURLToPath(new URL('./'+name+'-check.mjs',import.meta.url))],{stdio:'inherit'});
 }
 await (await import('./newcomer.mjs')).tapBudget();

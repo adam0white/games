@@ -5,6 +5,7 @@
     "src/watch/main.tsx",
     "src/watch/worker.ts",
     "src/watch/ui/first-minute.browser.mjs",
+    "src/watch/ui/scene/lab.ts",
     "scripts/*.ts"
   ],
   "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "test/**/*.ts"]

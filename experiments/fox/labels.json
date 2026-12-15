@@ -1,4 +1,132 @@
 {
+  "0.44.2 Curtain and results": {
+    "bowCountHint": ["Every echo earned this run counts, even if spent."],
+    "estimatetour": ["Windy square · Stronger wind · ×# pay while booked"],
+    "rates": [
+      "now # · after # · rebuilt # a second, right away",
+      "now # · after # · rebuilt # a second, about # min"
+    ],
+    "ratestour": ["now # · after # · rebuilt # a second, about # min"],
+    "loft@": ["Hold · Narrow loft · Shorter moves · usual pay"],
+    "square@": ["Hold · Windy square · Stronger wind · ×# pay while booked"],
+    "summaryNext": [
+      "Show Bird · +# star · # min of idle",
+      "Show Bite · +# star · # min of idle"
+    ]
+  },
+  "0.44.1 first run": {
+    "estimatetour": ["# booking · shows pay ×# · Stronger wind · ×# pay while booked"],
+    "sale": ["Auto buys levels that repay in # min. It saves the last #% for a goal."],
+    "terms": [
+      "Leave echoes, props · keep your tellings · Now → after a reset → after buying back your props. · About # min to rebuild"
+    ],
+    "terms@": [
+      "Leave echoes, props · keep parts, helpers, tellings · Now → after a reset → after buying back your props. · About # min to rebuild"
+    ],
+    "climb": [
+      "Show Bird · +# star · # min of idle ›",
+      "Show Bite · +# star · # min of idle ›"
+    ],
+    "climb@": [
+      "Goal · Show Bird · +# star · # min of idle",
+      "Goal · Show Bite · +# star · # min of idle"
+    ],
+    "stars@": [
+      "Stars, # can be bought, stars to earn"
+    ],
+    "button@": [
+      "Parts, # helper needs an example",
+      "Light kept through a Bow and Tour · Levels # → # · # stars · keeps # of # Light levels",
+      "Screen kept through a Bow and Tour · Levels # → # · # stars · keeps # of # Screen levels",
+      "Seats kept through a Bow and Tour · Levels # → # · # stars · keeps # of # Seats levels"
+    ],
+    "strong": [
+      "Keep through a Bow and Tour",
+      "Venue ×#"
+    ],
+    "go": [
+      "Play next trick"
+    ],
+    "ruling": [
+      "Wait"
+    ],
+    "net": [
+      "Bow now · pay # → # a second · about # min to recover"
+    ],
+    "reset@": [
+      "Hold to Bow · You will be slower for about # min · Bow now · pay # → # a second · about # min to recover"
+    ],
+    "rulingtour": [
+      "Wait"
+    ],
+    "nettour": [
+      "Tour now · pay # → # a second · about # min to recover"
+    ],
+    "termstour": [
+      "Leave echoes, props, applause · keep your tellings · Now → after a reset → after buying back your props. · About # min to rebuild"
+    ],
+    "termstour@": [
+      "Leave echoes, props, applause · keep parts, helpers, tellings · Now → after a reset → after buying back your props. · About # min to rebuild"
+    ],
+    "loft@": [
+      "Hold to Narrow loft · Shorter moves · usual pay · Tour now · pay # → # a second · about # min to recover"
+    ],
+    "square@": [
+      "Hold to Windy square · Stronger wind · ×# pay while booked · Tour now · pay # → # a second · about # min to recover"
+    ],
+    "wallet@": [
+      "# echo, +# a second, # listeners, # applause, # booking, # stars"
+    ],
+    "auto@": [
+      "For # s after a reset, Auto buys every level that repays in # min."
+    ],
+    "playNext@": [
+      "SHOW · about #K at a fair telling · = # min of idle",
+      "SHOW · First show: guided · = # min of idle"
+    ],
+    "cameBack": [
+      "Tour booked"
+    ]
+  },
+  "0.44.0 assisted play": {
+    "climb": [
+      "Try the guided show ›"
+    ],
+    "climb@": [
+      "Goal · Try the guided show"
+    ],
+    "net": [
+      "Bow now · pay # → # a second"
+    ],
+    "reset@": [
+      "Hold to Bow · Bow now · pay # → # a second"
+    ],
+    "estimatetour": [
+      "# booking · shows pay ×# until School · Stronger wind · ×# pay while booked"
+    ],
+    "routetour": [
+      "●○○○○○○○ Reeds · #K more echoes"
+    ],
+    "stars@": [
+      "Stars · #"
+    ],
+    "cameBack": [
+      "You took a Bow"
+    ],
+    "small": [
+      "# · +# star · +# echoes · First try +#",
+      "# · +# stars · +# echoes",
+      "# · +# star · +# echoes"
+    ],
+    "button@": [
+      "Light kept through a Bow · Levels # → # · # stars · keeps # of # Light levels",
+      "Screen kept through a Bow · Levels # → # · # stars · keeps # of # Screen levels",
+      "Seats kept through a Bow · Levels # → # · # stars · keeps # of # Seats levels"
+    ],
+    "sale": [
+      "Auto buys levels that repay in # min. It saves the last #% for a goal or Opening night."
+    ]
+  },
   "0.43.1 playtest replay": {
     "begin@": ["TELL THE MOON · Hold and slide. Lift on the third knock."],
     "wallet@": ["# echoes, # star", "# echoes, # listeners, # star", "# echoes, +# a second, # listeners, # star", "#K echoes, +# a second, # listeners, # star", "# echo, +# a second, # listeners, # applause, # stars", "# echoes, +# a second, # listeners, # applause, # booking, # stars", "#K echoes, +# a second, # listeners, # applause, # booking, # stars"],

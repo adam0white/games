@@ -40,8 +40,18 @@ describe('the morning outcome', () => {
     const dawn = { grainBefore: 20, grainAfter: 20, crossed: false };
     expect(dawnOutcome(dawn)).toBe('The wall held. No grain was lost.');
     expect(dawnOutcome({ ...dawn, crossed: true })).toBe('The wall was crossed. No grain was lost.');
-    expect(dawnOutcome({ ...dawn, crossed: true, grainAfter: 18 })).toContain('A little grain was taken.');
-    expect(dawnOutcome({ ...dawn, crossed: true, grainAfter: 12 })).toContain('took a lot of grain.');
+    expect(dawnOutcome({ ...dawn, crossed: true, grainAfter: 18 })).toContain('2 of 20 sacks of grain.');
+    expect(dawnOutcome({ ...dawn, crossed: true, grainAfter: 12 })).toContain('8 of 20 sacks of grain.');
+  });
+  it('says an empty store lost nothing because nothing was there', () => {
+    const empty = { grainBefore: 0, grainAfter: 0 };
+    expect(dawnOutcome({ ...empty, crossed: true })).toBe(
+      'The wall was crossed, but the grain store was already empty.',
+    );
+    expect(dawnOutcome({ ...empty, crossed: false })).toBe('The wall held. The grain store is empty.');
+  });
+  it('states the amount when attackers took half a small store', () => {
+    expect(dawnOutcome({ grainBefore: 6, grainAfter: 3, crossed: true })).toContain('3 of 6 sacks');
   });
   it('draws coarse watched-night progress without claiming the thaw has arrived', () => {
     const winter = { night: 1, nights: 8, why: '', question: null };

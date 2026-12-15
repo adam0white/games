@@ -1,0 +1,70 @@
+/**
+ * What the drawn building may know. This is the whole contract between the game and the picture: the facts the
+ * old line map showed, plus who is at the corner shop, which the Residents list already names. Nothing here may
+ * come from a secret, a resident's current activity, the gate, the boiler or a talk on the stairs.
+ */
+import { RIDS, type Rid } from '../../sim/building-cast.ts';
+import { type GameState, openTasks, type Place, rOf } from '../../sim/hf-view.ts';
+
+export interface SceneFlat {
+  who: 'in' | 'asleep' | 'out';
+  /** Residents visiting this flat while its owner is in. */
+  guests: Rid[];
+  /** The caretaker has something to bring or do here: the dot over the door. */
+  wanted: boolean;
+}
+
+export interface SceneView {
+  /** Minute of the day. */
+  clock: number;
+  flats: Record<Rid, SceneFlat>;
+  step: Rid[];
+  roof: Rid[];
+  shop: Rid[];
+  me: {
+    at: Place;
+    /** `done` is the share of the trip behind the caretaker, 0 to 1. */
+    walk: { from: Place; to: Place; done: number } | null;
+    working: boolean;
+    bread: boolean;
+    bag: boolean;
+  };
+  selected: Place | null;
+}
+
+export function sceneView(s: GameState, selected: Place | null): SceneView {
+  const at = (where: string) => RIDS.filter((id) => rOf(s, id).where === where);
+  const open = openTasks(s);
+  const wanted = new Set(open.filter((t) => t.carried || !t.pickup).map((t) => t.place));
+  const flat = (id: Rid): SceneFlat => {
+    const where = rOf(s, id).where;
+    return {
+      who: where === 'home' ? 'in' : where === 'asleep' ? 'asleep' : 'out',
+      guests: where === 'home' ? at(`visit:${id}`) : [],
+      wanted: wanted.has(`door:${id}`),
+    };
+  };
+  const carried = open.filter((t) => t.carried);
+  const w = s.k.walk;
+  return {
+    clock: s.minute % 1440,
+    flats: Object.fromEntries(RIDS.map((id) => [id, flat(id)])) as Record<Rid, SceneFlat>,
+    step: at('step'),
+    roof: at('roof'),
+    shop: at('shop'),
+    me: {
+      at: s.k.at,
+      walk: w
+        ? {
+            from: w.from,
+            to: w.to,
+            done: Math.min(1, Math.max(0, (s.minute - w.at0) / Math.max(1, w.at1 - w.at0))),
+          }
+        : null,
+      working: s.k.busyTask !== null,
+      bread: carried.some((t) => t.kind === 'bread'),
+      bag: carried.some((t) => t.kind !== 'bread' && t.kind !== 'paper'),
+    },
+    selected,
+  };
+}

@@ -1,5 +1,8 @@
 // PLAYWRIGHT=/path/to/package.json node shots.mjs URL OUT_DIR [SAVE.json]
 import {createRequire} from 'node:module';
+import {schoolHint} from './frame.js';
+import {saves as stageSaves} from './agent-saves.js';
+import {unpack} from './traces.js';
 import {library} from './storage.js';
 import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -136,7 +139,7 @@ try{
         const rows=visibleRows(parent);
         for(let i=1;i<rows.length;i++){
           const gap=rect(rows[i]).top-rect(rows[i-1]).bottom;
-          if(gap>16 || gap<-.5 || parent.matches('.rung') && Math.abs(gap-8)>.5)
+          if(gap>16 || gap<-.5 || parent.matches('.rung') && Math.abs(gap-(innerHeight<=700?2:4))>.5)
             flags.push(name(parent)+' row gap '+gap+' before '+name(rows[i]));
         }
         return rows;
@@ -184,16 +187,28 @@ try{
           const rows=packed(rung);
           if(!rows.length || rect(rows[0]).top-rect(rung).top>9 || rect(rung).bottom-rect(rows.at(-1)).bottom>9.5)
             flags.push('extra space inside '+rung.id);
+          const title=rect(rung.querySelector('.row'));
+          if(title.left-rect(rung).left<8 || rect(rung).right-title.right<8)
+            flags.push('missing Curtain padding '+rung.id);
+          if(expected.schoolCurtain)for(const el of rung.querySelectorAll('[id^=rates],[id^=terms]'))
+            if(seen(el))singleLine(el);
+        }
+        if(expected.schoolCurtain){
+          const body=$('#contents');
+          const below=[...body.querySelectorAll('button')].filter(b=>seen(b)&&rect(b).bottom>rect(body).bottom+.5);
+          if(body.scrollTop || (innerHeight===774 ? body.scrollHeight>body.clientHeight+1 : below.length>1))
+            flags.push('School Curtain overflow '+below.map(name));
         }
         if(expected.hint!=null && (!!seen($('#drawerNotice'))!==expected.hint ||
           expected.hint && (!$('#drawerNotice').textContent.includes('0.6 s') ||
             rect($('#drawerNotice')).bottom>rect($('#ladder')).top+.5)))flags.push('hold hint visibility or overlap');
       }
-      if((expected.debut||expected.seven) && !seen($('#starShop')))flags.push('missing Stars');
+      if((expected.debut||expected.seven||expected.nine) && !seen($('#starShop')))flags.push('missing Stars');
       if(seen($('#starShop'))){
         const body=$('#contents'),tricks=visibleRows($('#tricks'));
+        if(expected.nine && tricks.length!==9)flags.push('missing unlocked Night trick');
         if(expected.seven && tricks.length!==7)flags.push('missing unlocked Answer trick');
-        const fit=tricks.length<=6 && innerWidth>=360 && innerHeight>=640;
+        const fit=tricks.length<=9 && innerWidth>=360 && innerHeight>=640;
         if(fit && (body.scrollHeight>body.clientHeight || body.scrollTop || $('#drawer').scrollHeight>$('#drawer').clientHeight))
           flags.push('Stars scrolls '+(body.scrollHeight-body.clientHeight)+'px');
         for(const r of tricks){
@@ -221,7 +236,7 @@ try{
               lines.length!==2 || lines[1].top<=lines[0].top || lines.some(r=>r.left<rect(tile).left || r.right>rect(tile).right))
             flags.push('level tile '+name(tile));
         }
-        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent.includes('60/75/90 · +1/2/3 stars once · First try +1')))
+        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&/60 · \+1 star · .*echoes · First try \+1/.test(el.textContent)))
           flags.push('missing first try detail');
       }
       if(seen($('#schoolPanel'))&&scope.id==='theatre'){
@@ -231,7 +246,7 @@ try{
           if(row.closest('#people'))continue;
           const title=ink(row.querySelector('strong'))[0],effect=row.querySelector('small'),r=ink(effect)[0];
           if(!seen(effect)||r.right>rect(row.querySelector('button')).left ||
-            innerWidth>=360 && (r.left<title.right || Math.abs(r.bottom-title.bottom)>4))
+            r.top<title.bottom-1 && (r.left<title.right || Math.abs(r.bottom-title.bottom)>4))
             flags.push('School effect position '+name(row));
           singleLine(effect);
         }
@@ -703,8 +718,17 @@ try{
       Object.assign(school.run.company,{auto:{},orders:{},gear:{wicks:2,cloth:2,seats:1},
         places:{wicks:0,cloth:0,seats:0}});
       await open({[key]:JSON.stringify({...school,at:Date.now()})});
-      await stationary('sale','One helper on Seats adds 2.4% to pay. Nell plays Moon at 70% of your best. Each part helper adds 28% more sparks.');
+      await stationary('sale',schoolHint(school.run.company));
       await capture(prefix+'school-after-hint');
+    }
+    if(height<=700){
+      const night=structuredClone(saves['night-unlocked'].save);
+      Object.assign(night.run,{after:[],page:'stage'});
+      Object.assign(night.run.company,{stars:24,orders:{},auto:{},gear:{wicks:28,cloth:22,seats:17}});
+      await open({[key]:JSON.stringify({...night,at:Date.now()})});
+      await tap('#stars');
+      await capture(prefix+'stars-night',false,{nine:true});
+      await tap('#close');
     }
     for(const owned of [false,true]){
       const data=structuredClone(saves['answer-unlocked'].save),h=data.run,s=h.company;
@@ -755,6 +779,25 @@ try{
   await page.waitForSelector('#stage[data-mode=production]');
   await page.waitForSelector('#leftCount:not(:empty)');
   await capture('414x774-034-show');
+  for(const [width,height] of [[360,640],[414,774]]){
+    await page.setViewportSize({width,height});
+    const school=unpack(structuredClone(stageSaves.school));
+    await open({[key]:JSON.stringify({...school,at:Date.now()})});
+    await tap('#curtain');
+    await capture(width+'x'+height+'-school-curtain',false,{schoolCurtain:true});
+    await tap('#reset');
+    const hint=await page.locator('#reset').evaluate(b=>getComputedStyle(b,'::after').content);
+    if(hint!=='"Keep holding"')throw Error('Unexpected short tap answer '+hint);
+    await page.locator('#classReset').press('Space');
+    const next=page.locator('#returnChart[open] #summaryNext');
+    await next.waitFor({state:'visible',timeout:3000});
+    await capture(width+'x'+height+'-school-opened');
+    if(!await next.evaluate(b=>b===document.activeElement && /^Seat 5 helpers · \+/.test(b.textContent) &&
+      b.getBoundingClientRect().bottom<=b.closest('dialog').getBoundingClientRect().bottom &&
+      b.closest('dialog').offsetHeight<innerHeight/2))throw Error('School next step or sheet size');
+    await page.keyboard.press('Enter');
+    await page.locator('#returnChart[open]').waitFor({state:'hidden',timeout:1500});
+  }
   const three=structuredClone(full), company=three.run.company;
   Object.assign(company,{applause:10,bookings:4,orders:{}});
   three.run.after=[];three.run.holdHint=true;

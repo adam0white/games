@@ -11,7 +11,8 @@ export function player(delay = 0, scatter = 0, lift = delay, uneven = false, aim
       return { down: t < 11, x: even[1] / 1000 + 0.009 * t, y: 0.63 };
     }
     if (g.blocked) return { down: false };
-    if (g.phase === 'place' || g.phase === 'ready' || g.bank) {
+    // The next square starts on its own. Wait for its ring.
+    if (g.phase === 'place' || g.phase === 'ready') {
       hand.index = -1;
       return { ...primary(g), down: true };
     }

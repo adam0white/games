@@ -1,4 +1,6 @@
 /** The menu reads the chronicle. Continuing saved pages belongs to the title's shelf. */
+
+import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
 import { useEffect, useState } from 'react';
 import { CastMenu } from '../../shared/CastMenu.tsx';
 import { DebugMenu } from '../../shared/DebugMenu.tsx';
@@ -274,6 +276,7 @@ export function Chronicle({
   onClose,
   onFeedback,
   onGuide,
+  pictureSettings,
 }: {
   frame: Frame;
   actions: WatchActions;
@@ -283,25 +286,44 @@ export function Chronicle({
   current: string;
   onClose: () => void;
   tallySetting?: React.ReactNode;
+  pictureSettings?: React.ReactNode;
   onFeedback?: () => void;
   onGuide?: () => void;
   onTitle?: () => void;
 }) {
   const [confirmNew, setConfirmNew] = useState(false);
-  const [page, setPage] = useState<'read' | 'hopes' | 'feedback' | null>(null);
+  const [page, setPage] = useState<'read' | 'hopes' | 'feedback' | 'people' | null>(null);
   if (page === 'read') return <ReadChronicle frame={frame} onClose={() => setPage(null)} />;
   if (page === 'hopes') return <HopesSheet frame={frame} actions={actions} onClose={() => setPage(null)} />;
   if (page === 'feedback') return <FeedbackScreen actions={actions} onBack={() => setPage(null)} />;
+  if (page === 'people')
+    return (
+      <div className="w-overlay w-sub-sheet" role="dialog" aria-label={PEOPLE_ACROSS_GAMES}>
+        <div className="w-menu-head">
+          <h2>{PEOPLE_ACROSS_GAMES}</h2>
+        </div>
+        <div className="w-sheet-body">
+          <p>Some people in this chronicle can continue their stories in other games.</p>
+          <CastMenu game="watch" />
+        </div>
+        <div className="w-sheet-actions">
+          <button type="button" className="w-primary" onClick={() => setPage(null)}>
+            Back to the menu
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="w-menu" role="dialog" aria-label="Game menu">
       <div className="w-menu-head">
         <h2>Game menu</h2>
-        <button type="button" className="w-x" onClick={onClose}>
+        <button type="button" className="w-x" onClick={onClose} aria-label="Close menu">
           <Icon name="x" size={18} label="Close" />
         </button>
       </div>
       <p className="w-note">The game is paused while this menu is open.</p>
       <div className="w-sheet-body w-menu-rows">
+        {pictureSettings}
         <button type="button" className="w-menu-row" onClick={() => setPage('read')}>
           Read the chronicle <Decoration kind="chevron" />
         </button>
@@ -335,14 +357,16 @@ export function Chronicle({
         >
           {confirmNew ? 'Replace this game and start again' : 'New game'}
         </button>
-        <a className="w-menu-row" href="https://human.adamwhite.work/games/">
+        <a className="w-menu-row" href="https://pocketpicnic.party/?who=story">
           All games
         </a>
         <RecordingPreference privacy={false} />
         <aside className="game-release">
           <GameVersion id="watch" />
         </aside>
-        <CastMenu game="watch" />
+        <button type="button" className="w-menu-row" onClick={() => setPage('people')}>
+          {PEOPLE_ACROSS_GAMES} <Decoration kind="chevron" />
+        </button>
       </div>
       <div className="w-sheet-actions">
         <button type="button" className="w-primary" onClick={onClose}>
