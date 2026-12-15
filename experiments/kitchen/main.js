@@ -401,16 +401,16 @@ function liveBar(on, id = null) {
   const bar = $('liveBar'); if (!bar) return;
   if (!on) { if (bar.style.display !== 'none') { bar.style.display = 'none'; coachIf('liveTip'); } return; }
   const cost = sim.payCost(save), can = save.coins >= cost;
-  $('liveToss').innerHTML = `<b>🗑️</b><span>${t('liveToss')} <i class="coin"></i>${cost}</span>`; $('liveToss').disabled = !can; $('liveToss').setAttribute('aria-label', t(can ? 'pay' : 'payPoor', { n: cost }));
-  $('liveTip').innerHTML = `<b>↺</b><span>${t('liveOver')}</span>`;
+  $('liveToss').innerHTML = `<b>🗑️</b><span><em>${t('liveToss')}</em> <i class="coin"></i>${cost}</span>`; $('liveToss').disabled = !can; $('liveToss').setAttribute('aria-label', t(can ? 'pay' : 'payPoor', { n: cost }));
+  $('liveTip').innerHTML = `<b>↺</b><span><em>${t('liveOver')}</em></span>`; $('liveTip').setAttribute('aria-label', t('liveOver'));
   bar.style.display = 'flex';
   let n = 0; try { n = Number(localStorage.getItem(LIVE_SEEN)) || 0; } catch {}
   if (n < 3) { try { localStorage.setItem(LIVE_SEEN, String(n + 1)); } catch {} coach(t('liveTip')); coach.key = 'liveTip'; }
 }
 // The bin stands at the edge a stuck thing is carried to. It shows for the whole of a live catch, so the way out is
 // on screen before it is needed, and it calls for attention while something is stuck.
-function stepBin() {
-  const bin = $('bin'), c = g?.catch, on = phase === 'catch' && !!c?.live;
+function stepBin(live) {
+  const bin = $('bin'), c = g?.catch, on = live && phase === 'catch' && !!c?.live;
   if (!on) { if (bin.style.display !== 'none') bin.style.display = 'none'; return; }
   const p = worldPx(sim.BIN_SIDE * (trayEdge() + c.half * LANE.s * 0.55), LANE.y0 + 0.02);
   bin.style.display = 'block'; bin.style.left = Math.max(22, Math.min(innerWidth - 22, p.x)) + 'px'; bin.style.top = p.y + 'px';
@@ -2100,7 +2100,6 @@ function frame(now) {
     { const lim = trayEdge(); trayX = Math.max(-lim, Math.min(lim, trayX)); art.tray.setLean(phase === 'catch' || phase === 'sky' ? sim.trayLean(Math.max(-lim, Math.min(lim, trayTarget)) - trayX) : 0); }   // the lean is the lag, drawn; none against the edge
     art.tray.setX(trayX);
     art.tray.group.visible = phase === 'catch' || phase === 'caught' || phase === 'order' || phase === 'enter' || phase === 'sky';
-    stepBin();
     if (phase === 'catch' && g?.catch) stepCatch(dt);
     else if (phase === 'fry' && cook) stepFry(dt);
     else if (phase === 'micro' && cook) stepMicro(dt);
@@ -2122,6 +2121,7 @@ function frame(now) {
 
     stepFinger(dt);
   }
+  if (art) stepBin(live);
   if (art) chopBtn(live && phase === 'chop' && !cook?.over);
   if ((phase !== 'order' || !live) && $('wheelBtn').style.display === 'flex') wheelBtn(false);
   if (screen !== 'play' && $('line').style.display === 'flex') $('line').style.display = 'none';

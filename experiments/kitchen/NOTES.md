@@ -5,7 +5,7 @@ Catch falling ingredients on a tray, cook them, ring up the guest at a cartoon c
 ## Loop
 
 1. A guest walks up. Their order is on the ticket at the bottom left ("3 potatoes", "2 strawberries, 1 banana").
-2. Catch: drag the tray (finger, mouse or arrow keys). Catching anything the ticket does not ask for opens a card: **Catch again** (start the catch over, free) or **Pay N to toss it** (keep going).
+2. Catch: drag the tray (finger, mouse or arrow keys). Catching anything the ticket does not ask for sticks to the tray while play goes on (since 2026-12-14): carry it to the bin at the left edge (free, half a second), tap **Toss** (coins), or **Start over**; a second wrong one tips the tray. The setting "Wrong catch: stop and ask" brings back the old card: **Catch again** (start the catch over, free) or **Pay N to toss it** (keep going).
 3. Cook, by recipe: chop (swipe across), fry (hold, let go in the green), microwave (tap to stop the needle in the green), blend (tap fast).
 4. Serve: the total is keyed in digit by digit. Tap the register once: the guest's bills and coins flutter into their slots in the drawer, coins fly to the counter, and it closes itself. The register: the drawer springs open with a coin ding and the coins fly to the counter; tap again to close it (clunk).
 5. After the day's guests, the day card shows coins and tips. **Restaurant** opens the shop.
@@ -1391,3 +1391,36 @@ The tester wants it; this run did not build it, because it changes who comes to 
 - Ways to answer it: a "Fresh!" shout from the Wheel that pulls the nearest waiting guest back, a lower price for a day, or beating the rival's daily count for a bonus at day end.
 - Rule for players' days: the rival's chance must come from its own seed stream (for example the day seed mixed with a fixed salt), or from a dated switch, so days already played do not change (`AGENTS.md`, Consistency for players). Guests and dishes keep their current draws.
 - Measure it with `node bots.mjs` and `measure.mjs` against coins a day before tuning, as for the famous chef.
+
+## 2026-12-14: full treatment round, slice 1: a wrong catch no longer stops play
+
+Why. Play records 2026-11-29 to 12-14 (22 runs, 8 ids, 35.7 min): "Catch again" was the most tapped button in the game (36 taps;
+"Pay to toss" 3). One rank-3 dish needed 4 then 5 restarts. Three blind mid-game playtests (model players from saves at ranks 2, 4 and 7,
+stepped time, `walks/playtest.mjs`) each named the card chain as the worst moment. No person has played the new rule yet.
+
+Rule. A wrong catch sticks to the tray (`c.stuck`); the order cannot finish while it is there. Three ways out: hold the tray at the bin
+edge (`BIN_SIDE = -1`, left) for `SHAKE = 0.5` s, free; **Toss** (T), `payCost` coins, at once; **Start over** (R). A second wrong catch
+while one is stuck tips the tray: the order restarts. Famous-chef visits keep the card and their one-retry rule. Setting `extra`
+(`kitchen-extra`): `live` (default) or `card`. Records: event `extra {how}` with `shake`, `pay`, `tipped`, `over`, `cardPay`, `cardOver`.
+
+Measured (`node measure.mjs extra 400`, new hand, seconds per catch, median / p90):
+
+| rank | card, catch again | card, pay | live, bin | live, pay |
+|---|---|---|---|---|
+| 2 | 17.9 / 58.3 | 8.4 / 15.9 | 6.9 / 12.8 | 6.2 / 11.0 |
+| 4 | 26.2 / 88.1 | – | 7.0 / 17.8 | 5.7 / 12.2 |
+| 6 | 34.3 / 167.6 | – | 7.8 / 21.3 | 6.0 / 14.1 |
+| 8 | 34.5 / 198 | – | 8.6 / 22.2 | 6.4 / 18.5 |
+
+Pass lines. Stated honestly: they were formed before the final run but not written here before the first trial. (1) Free way out p90 at most
+half of catch-again p90 at every rank: met. (2) Paying at least 1 s faster than the bin at ranks 3 to 6, so the coins buy something: met.
+(3) Coins spent by a player who always pays no more than 20% above the card: missed by a point at ranks 6 and 8 (+21%); left, since the
+free way out now exists. `--off` makes every live row equal its card row (checked).
+
+Tried and dropped. Shaking it off at either edge with a 0.3 s hold: the free way cost no time, so paying was never worth it. A line of
+explanation under the setting: no permanent explaining text. Live rule during famous-chef visits: their one-retry rule is the point of the visit.
+
+Checks. `bots.mjs` block "live extras" (mutation: letting the order finish while stuck fails it). `walks/live.mjs` drives the real page at
+390x844 and 320x568 (Turkish): sticks, buttons clear the ticket and are 44 px, bin, Toss, tip, R, pause, the card setting. The walk has
+one known flake ("second wrong catch never came", about 1 run in 5: the falling stream gave no second wrong item in time).
+Under 360 px the two buttons show icons only.

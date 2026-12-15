@@ -365,7 +365,8 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 #liveBar #liveTip { background: #fff8e6; }
 #liveBar button:disabled { filter: grayscale(0.8); opacity: 0.65; }
 #liveBar button:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shade); }
-@media (max-width: 359px) { #liveBar button { padding: 6px 10px; font-size: 14px; min-height: 46px; } }
+#liveBar button em { font-style: normal; }
+@media (max-width: 359px) { #liveBar { right: calc(6px + env(safe-area-inset-right)); } #liveBar button { padding: 6px 8px; font-size: 14px; min-height: 46px; justify-content: center; } #liveBar button em { display: none; } #liveBar button b { font-size: 22px; } }   /* icons only: the ticket takes two thirds of a 320 px screen */
 #bin { position: fixed; transform: translate(-50%, -62%); z-index: 4; pointer-events: none; font-size: 26px; line-height: 1; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #fff8e6; box-shadow: 0 4px 0 var(--shade); display: none; opacity: .9; }
 #bin span { position: absolute; inset: 0; display: grid; place-items: center; }
 #bin i { position: absolute; left: 10%; right: 10%; bottom: -7px; height: 6px; border-radius: 3px; background: rgba(43, 29, 20, .25); overflow: hidden; display: none; }
