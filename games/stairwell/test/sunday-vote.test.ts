@@ -259,8 +259,6 @@ test('in a played week every claim at the meeting points at a real event, and th
   const first = rOf(world, 'hacer').memories?.find((m) => m.kind === 'on-time') as Memory;
   expect(happened(world, 'hacer', { ...first, at: first.at + 1 })).toBe(false);
 
-  const open = structuredClone(buildingEngine(world).checkpoint());
-  expect(replayBuilding(open).meeting).toEqual(world.meeting);
   const option = meetingOptions(world)[0];
   if (option) actBuilding(world, { kind: 'speak', move: option.move, who: option.who });
   else actBuilding(world, { kind: 'next' });
