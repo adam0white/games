@@ -159,11 +159,28 @@ it('shows the gate and the last three level readings as they were written', () =
   s.board.gate = { ...level, gauge: 'gate', value: 2 };
   const el = document.createElement('div');
   el.innerHTML = deskStrip(s);
-  expect(el.textContent).toBe('Gate 2 / 6Level 4.1 22:304.2 23:004.3 23:30');
+  expect(el.textContent).toBe('Gate 2 / 6Level 4.10 22:304.20 23:004.30 23:30');
   // A report held back by the radio has not reached the desk.
   s.held = [s.reports.at(-1)!];
   el.innerHTML = deskStrip(s);
   expect(el.textContent).not.toContain('23:30');
+});
+
+it('agrees with the Level tile on a new first night, before anyone has read the level', async () => {
+  keep(replay(7, [], 1322));
+  await boot();
+  await click('cont');
+  expect(document.querySelector('[data-g="level"]')?.textContent).toContain('not read');
+  expect(document.getElementById('desk-strip')?.textContent ?? '').not.toMatch(/\d\.\d/);
+});
+
+it('shows the same figure as the Level tile', async () => {
+  keep(readNight());
+  await boot();
+  await click('cont');
+  const tile = document.querySelector('[data-g="level"] .num')?.textContent?.replace(' m', '');
+  expect(tile).toMatch(/^\d\.\d\d$/);
+  expect([...document.querySelectorAll('.strip-level b')].at(-1)?.textContent).toBe(tile);
 });
 
 /** Runs the desk's own frame loop for some seconds of real time and gives the game minutes that passed. */

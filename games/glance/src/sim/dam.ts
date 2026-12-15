@@ -2137,6 +2137,7 @@ export function aboutYou(f: NightFacts): string {
     return dai
       ? 'The lane flooded, but you had them warned in time. That is worth something.'
       : 'You warned the lane in time, sir. They got their things upstairs.';
+  // He gave way against his own judgement at least once.
   if (f.insisted >= 2 && f.complied >= 1)
     return dai
       ? `You insisted ${f.insisted} times. I don’t forget that.`
@@ -2166,6 +2167,8 @@ export function aboutYou(f: NightFacts): string {
     return dai
       ? 'You sent me to sleep on watch. Nobody did that in thirty years.'
       : 'Thank you for the sleep, sir. I didn’t say, but I needed it.';
+  // He agreed each time, but he heard every one of them as an order.
+  if (f.insisted >= 2 && dai) return `You insisted ${f.insisted} times. I don’t forget that.`;
   if (f.asked === 0 && !f.otherContact)
     return dai
       ? 'You were quiet on the radio tonight. Were you even there?'

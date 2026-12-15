@@ -560,7 +560,6 @@ function earlierSavePage() {
     <div class="actionbar title-actions"><p id="resume-status" role="status"></p><button class="primary" id="new">Start a new game</button></div></div>`;
   bindTopbar();
   document.getElementById('new')?.addEventListener('click', () => {
-    clearSave();
     void beginWeek();
   });
 }
@@ -625,6 +624,8 @@ function helpFooter() {
 
 async function beginWeek(localOnly = false, chosen?: WatchRules) {
   if (fileMode) return;
+  // Nothing can go on from such a save, and preparing a new game would stop at it.
+  if (earlierSave()) clearSave();
   const attempt = ++openingAttempt;
   const rules: WatchRules = chosen ?? {
     edition: 'extended-2',
@@ -1367,7 +1368,7 @@ function drawBoard() {
       );
   });
   const strip = document.getElementById('desk-strip');
-  if (strip) patch(strip, deskStrip(s));
+  if (strip) patch(strip, deskStrip(s, nobodyHasRead(s)));
 }
 
 /** The figure before this one, as a desk keeps it beside the new one: two men's readings side by side. */

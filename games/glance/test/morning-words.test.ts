@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { aboutYou, type NightFacts } from '../src/sim/dam.ts';
+import { aboutYou, keeperOf, type NightFacts, newGame, queueInput, step, watchFrom } from '../src/sim/dam.ts';
+import { watch } from '../src/sim/hf4.ts';
 
 /** An ordinary dry night with a few plain requests. */
 const night = (facts: Partial<NightFacts> = {}): NightFacts => ({
@@ -62,3 +63,28 @@ it('names a sleep on watch, and tells an ordered rest from it', () => {
   expect(aboutYou(night({ dozed: true, asked: 20 }))).toContain('fell asleep');
   expect(aboutYou(night({ sentToSleep: true }))).toContain('sent me to sleep');
 });
+
+it('says what happened on a night that was played: every request insisted on, and a body told once', async () => {
+  const s = newGame(1);
+  // The body hears where he sits or stands when that changes, not again each minute.
+  const body = watch(s.people[0] as never);
+  const serve = body.serve.bind(body);
+  let told = 0;
+  body.serve = ((until: never, inputs: never[] = []) => {
+    told += (inputs as { kind: string }[]).filter((i) => i.kind === 'ambient.received').length;
+    return serve(until, inputs as never);
+  }) as never;
+  while (s.phase === 'watch') {
+    const m = s.minute - watchFrom(1);
+    if (m % 30 === 10) queueInput(s, { kind: 'ask', keeper: 'dai', job: 'level', insist: true });
+    step(s);
+  }
+  const { insisted } = keeperOf(s, 'dai').night;
+  expect(insisted).toBeGreaterThan(10);
+  const dawn = s.dawns.at(-1);
+  if (dawn?.mill === 'dry' && !dawn.overtopped)
+    expect(dawn.lines[0]?.aboutYou).toBe(`You insisted ${insisted} times. I don’t forget that.`);
+  else throw Error('This seed no longer gives a dry night. Choose another.');
+  expect(told).toBeGreaterThan(0);
+  expect(told).toBeLessThan(60);
+}, 120_000);

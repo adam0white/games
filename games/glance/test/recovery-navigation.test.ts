@@ -223,3 +223,14 @@ it.each(['{"run":', 'null', '"text"', '{}', '{"run":{"game":"glance@hf414-1"}}']
     expect(JSON.parse(localStorage.getItem(LOCAL_KEY) ?? 'null')?.run?.state?.minute ?? 1320).toBe(1320);
   },
 );
+
+it('begins again from the menu as well, when the save cannot be read', async () => {
+  localStorage.setItem(LOCAL_KEY, '{"run":');
+  const app = await import('../src/ui/app.ts');
+  app.start();
+  await click('menu');
+  await click('menu-new');
+  await click('menu-confirm-new');
+  expect(document.getElementById('retry-start')).toBeNull();
+  expect(app._debug.state?.phase).toBe('watch');
+});
