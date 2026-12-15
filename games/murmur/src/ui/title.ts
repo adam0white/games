@@ -4,8 +4,12 @@ import { dayName, PARTS_OF_MONTH } from '../campaign/halil/cards.ts';
 import { openingPicture } from '../campaign/halil/pictures.ts';
 import { clear, HALIL_SAVE, type Loaded, load } from '../campaign/halil/save.ts';
 import { begin, partOf } from '../campaign/halil/view.ts';
+import { dayStart } from '../sim/dilan-content.ts';
+import { momentById } from '../sim/moments.ts';
+import type { GameState, GameStateSnapshot } from '../sim/types.ts';
 import { HALIL_ANNOUNCED } from './halil-announced.ts';
-import { resolveSpec } from './scene/data.ts';
+import { journalMinute } from './journal.ts';
+import { resolveSpec, sceneForMoment } from './scene/data.ts';
 import { renderView } from './scene/render.ts';
 import type { Look, SceneSpec } from './scene/types.ts';
 
@@ -25,6 +29,38 @@ function still(spec: SceneSpec, look: Look, id: string): string {
 }
 
 const HOME: SceneSpec = { place: 'home', minuteOfDay: 1140, day: 1, mood: { tired: 0.8 } };
+
+/** Her room a minute before the alarm on the first Monday. */
+export const BEFORE_MONDAY: SceneSpec = {
+  place: 'bed',
+  minuteOfDay: 399,
+  day: 1,
+  mood: { tired: 0.8 },
+  props: { asleep: true, phoneLit: false },
+};
+
+/**
+ * Where and when a saved week was left, from the save's own fields: this runs while the title loads, so it may not
+ * replay anything. The place is the open card's, or else the last one she answered that day.
+ */
+export function titleScene(saved: GameState | GameStateSnapshot | null): SceneSpec {
+  if (!saved) return BEFORE_MONDAY;
+  const today = saved.answer && saved.answer.at >= dayStart(saved.day) ? saved.answer.moment : undefined;
+  const id = saved.card?.moment ?? today;
+  const when = {
+    minuteOfDay: journalMinute(saved) % 1440,
+    day: saved.day,
+    mood: { tired: 0.4 },
+  };
+  try {
+    const at = sceneForMoment(id ?? '', id ? momentById(id, saved.version).place : 'home');
+    // An alarm she has answered no longer rings.
+    const props = saved.card ? at.props : { ...at.props, alarm: false };
+    return { ...at, ...when, props: { ...props, shelf: saved.flags.shelf ?? at.props.shelf ?? 0 } };
+  } catch {
+    return { place: 'home', ...when };
+  }
+}
 
 /** The sentence under the game's name. */
 export const PREMISE = HALIL_ANNOUNCED

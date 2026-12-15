@@ -105,7 +105,7 @@ import {
 import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
-import { bindPeople, PREMISE, peopleHtml } from './title.ts';
+import { bindPeople, PREMISE, peopleHtml, titleScene } from './title.ts';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
 
@@ -695,7 +695,8 @@ async function title() {
     <h1>Two Voices</h1>
     <p>${PREMISE}</p>
     ${toast ? `<div class="${failureRetry ? 'start-error' : 'toast'}" role="alert"><p>${esc(toast)}</p>${failureRetry ? '<div class="failure-actions"><button id="start-retry">Try again</button><button id="start-feedback">Feedback</button></div>' : ''}</div>` : ''}
-    </div><div class="title-spacer" id="title-spacer"></div>
+    </div>${HALIL_ANNOUNCED ? '' : '<div class="title-scene" id="title-scene"></div>'}
+    <div class="title-spacer" id="title-spacer"></div>
     ${peopleHtml(
       `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
       <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
@@ -706,6 +707,16 @@ async function title() {
       siteStorage(),
     )}</div>`;
   bindPeople(app, playHalil, siteStorage());
+  const picture = document.getElementById('title-scene');
+  if (picture) {
+    // Silent: the room's sounds belong to play.
+    scene = mountScene(picture, { look: sceneLook(), reducedMotion: reducedMotion.matches, sound: false });
+    scene.show(titleScene(saved));
+    if (!saved) {
+      picture.classList.add('title-voices');
+      scene.voice('pencil');
+    }
+  }
   toast = '';
   const retry = failureRetry;
   failureRetry = null;

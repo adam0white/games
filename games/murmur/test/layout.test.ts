@@ -2,7 +2,7 @@ import type { Browser } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { playedFirstWeek } from '../src/sim/firstweek.ts';
-import { anotherWeek, cloneState, queueInput, runToCard } from '../src/sim/game.ts';
+import { anotherWeek, cloneState, newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import { compactNotebook, expandNotebook } from '../src/ui/notebook.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
 
@@ -338,6 +338,82 @@ it('opts into sharing through one unchecked checkbox and sends the note', async 
     await page.close();
   }
 }, 30000);
+
+/** A Monday left at an open card, in the form the game stores. */
+function mondaySave(): string {
+  const s = newGame(17);
+  runToCard(s);
+  queueInput(s, { kind: 'quiet' });
+  runToCard(s);
+  const state = cloneState(s);
+  return JSON.stringify({
+    format: 'murmur-save/2',
+    version: s.version,
+    seed: s.seed,
+    inputs: s.inputs,
+    state,
+  });
+}
+it('shows the title picture and every way to begin without scrolling', async () => {
+  const saves: [string, string | null][] = [
+    ['new', null],
+    ['saved', mondaySave()],
+    ['unreadable', '{malformed saved notebook'],
+  ];
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 360, height: 640 },
+    { width: 1280, height: 720 },
+  ])
+    for (const [name, save] of saves)
+      for (const look of ['ink', 'off']) {
+        const where = `${name}, ${look}, ${viewport.width}x${viewport.height}`;
+        const context = await browser.newContext({ viewport });
+        try {
+          await context.addInitScript(
+            ([saved, picture]) => {
+              if (saved) localStorage.setItem('murmur-save-v1', saved);
+              localStorage.setItem('murmur-scene-look', picture ?? '');
+            },
+            [save, look] as const,
+          );
+          const page = await context.newPage();
+          await page.goto(url);
+          await page.locator('#new').waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const picture = page.locator('#title-scene');
+          await page.waitForFunction(
+            (state) => document.getElementById('title-scene')?.dataset.sceneState === state,
+            look === 'off' ? 'off' : 'on',
+          );
+          expect(await picture.isVisible(), where).toBe(look !== 'off');
+          // Both voices are there before the first week; a saved week shows only where she was left.
+          expect(await page.locator('.title-voices').count(), where).toBe(name === 'saved' ? 0 : 1);
+          if (look !== 'off')
+            expect(await picture.locator(name === 'saved' ? '.scn-view' : '.place-bed').count(), where).toBe(
+              1,
+            );
+          if (name === 'saved') expect(await page.locator('#cont').isVisible(), where).toBe(true);
+          const main = name === 'saved' ? '#cont' : '#new';
+          for (const part of ['.title h1', main, '#other-ways']) {
+            const box = await page.locator(part).boundingBox();
+            expect(box?.y, `${part}: ${where}`).toBeGreaterThanOrEqual(0);
+            expect((box?.y ?? 0) + (box?.height ?? Infinity), `${part}: ${where}`).toBeLessThanOrEqual(
+              viewport.height,
+            );
+          }
+          if (name === 'unreadable') {
+            // The most there can be: the alert, the question and the old notebook. The picture gives up its room.
+            await page.locator('#new').click();
+            await page.locator('#confirm-new').waitFor();
+            const last = await page.locator('#other-ways').boundingBox();
+            expect((last?.y ?? 0) + (last?.height ?? Infinity), where).toBeLessThanOrEqual(viewport.height);
+          }
+        } finally {
+          await context.close();
+        }
+      }
+}, 240_000);
 
 for (const viewport of [
   { width: 375, height: 812 },
