@@ -127,3 +127,136 @@
     font-size: 25px;
   }
 }
+/* The amount that the till gained, on its way there. */
+.people-service {
+  position: relative;
+}
+.money-in {
+  position: absolute;
+  z-index: 3;
+  top: 80px;
+  left: 14px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: #fffaf0;
+  background: #3f6a36;
+  font-weight: 700;
+  font-size: 17px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .money-in {
+    animation: money-in 1.6s ease-in-out forwards;
+  }
+}
+@keyframes money-in {
+  from {
+    transform: translateY(80px);
+    opacity: 0;
+  }
+  25% {
+    transform: translateY(60px);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(-26px);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-30px);
+    opacity: 0;
+  }
+}
+/* One height for every cook's button, whatever the cook is doing. */
+.people-service .crew {
+  display: flex;
+  gap: 6px;
+  height: 60px;
+  min-height: 60px;
+  padding: 5px 0;
+  overflow: hidden;
+}
+.people-service .crew button {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 50px;
+  min-height: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.people-service .crew button .soft {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* The page before service: the goal, the money, each cook's plan and the doors, without scrolling on a phone. */
+.people-board .board-goal {
+  flex: none;
+  width: 100%;
+  max-width: 960px;
+  align-self: center;
+  margin: 8px 0 2px;
+  padding-inline: 12px;
+  font-size: 17px;
+}
+.people-board .board-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 8px 10px;
+}
+.people-board .board-row h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.people-board .board-row .board-change {
+  margin: 0;
+}
+.people-board :is(.board-short, .board-more) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.people-board .board-short {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.people-board .board-short strong {
+  color: var(--rope);
+}
+.people-board :is(.board-more, .board-tonight) > summary {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.people-board .board-tonight {
+  margin-top: 6px;
+  font-size: 15px;
+}
+.teaching-cue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+}
+.teaching-cue p {
+  flex: 1 1 130px;
+  margin: 0;
+}
+.earlier > summary,
+.more-asks > summary {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+/* The row of buttons stays at the top of the panel, so nothing may scroll under it. */
+.people-service > .sheet {
+  scroll-padding-top: 66px;
+}
+.teaching-cue button {
+  padding-inline: 8px;
+  font-size: 14px;
+}

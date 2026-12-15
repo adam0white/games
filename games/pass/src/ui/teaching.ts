@@ -20,61 +20,25 @@ let resized: ResizeObserver | undefined;
 let latestPlan = '';
 let requestedCook: string | null = null;
 let replyReady: (() => boolean) | null = null;
-let bill = 5200;
-let earned = 0;
-export function teachingBill(due: number, till: number) {
-  const changed = bill !== due || earned !== till;
-  bill = due;
-  earned = till;
-  const picture = document.querySelector('.tutorial-stakes');
-  if (changed && picture) picture.innerHTML = stakesPicture(picture.classList.contains('is-compact'));
-}
-function stakesPicture(compact = false) {
-  const money = `${compact ? '' : '<div>Each table that eats pays you. The money must cover the bill on Saturday.</div>'}<meter min="0" max="${Math.max(1, bill)}" value="${Math.max(0, earned)}" aria-label="Money toward the bill"></meter> <b>₺${earned} / ₺${bill}</b>`;
-  return compact
-    ? money
-    : `${money}<div>If you cannot pay it, you get a strike, and you owe the missing money and a tenth more the next week. Two strikes close the restaurant.</div>`;
-}
 const cues: Record<Step, [string, string]> = {
   continue: [
     '#cont:not([disabled]), #open:not([disabled]), #end, #again, #fresh, #new, [data-jar], [data-key]:not([disabled])',
-    'Choose your next step. Practice returns when a kitchen plan opens.',
+    'Choose your next step. Practice goes on before the next service.',
   ],
-  waiting: ['.panel-reply', 'Your request is waiting for the cook’s answer. The kitchen keeps running.'],
-  plan: [
-    '.board-change',
-    'Keep the kitchen earning enough to pay Saturday’s bill. Read tonight’s plan below, then change one cook’s plan.',
-  ],
-  station: [
-    '[data-field="station"][aria-pressed="true"]',
-    'This is where the cook works tonight. Tap it to keep it, or choose another station.',
-  ],
-  break: [
-    '[data-field="break"]',
-    'Choose a 20-minute meal break. Customers still need food while the cook eats.',
-  ],
+  waiting: ['#caption', 'The cook is thinking about it.'],
+  plan: ['.board-change', 'Press Change to choose where a cook works and when they eat.'],
+  station: ['[data-field="station"][aria-pressed="true"]', 'Choose where this cook works tonight.'],
+  break: ['[data-field="break"]', 'Choose when this cook eats. Customers still wait for food then.'],
   cover: [
     '[data-field="cover"]',
-    'Choose who takes over during the break. With Nobody, this station is empty for 20 minutes. Another cook leaves their own station to do it.',
+    'Choose who takes over during the break. That cook leaves their own station.',
   ],
-  done: ['#board-done', 'This is the plan for this cook. Change it, or press Done.'],
-  'ask-plan': [
-    '#ask-board, #open-service',
-    'Ask the cooks about the new plan. Each of them can agree or refuse.',
-  ],
-  open: [
-    '#open-service',
-    'Open the doors when you are ready. An empty station makes the food late, and customers who wait too long leave without paying.',
-  ],
-  crew: [
-    '[data-pick]',
-    'The kitchen is running, and the cooks are at work. Tap a cook to see what you can ask.',
-  ],
-  ask: [
-    '[data-v]:not([disabled])',
-    'Choose a job and watch the reply. To try it safely, choose the one marked “now”.',
-  ],
-  result: ['.panel-reply', 'Watch the reply and current job.'],
+  done: ['#board-done', 'Press Done when the plan is right.'],
+  'ask-plan': ['#ask-board, #open-service', 'Ask the cooks. Each of them can agree or refuse.'],
+  open: ['#open-service', 'Open the doors when you are ready.'],
+  crew: ['[data-pick]', 'Tap a cook in the picture, or their button.'],
+  ask: ['[data-v]:not([disabled])', 'Choose a job to ask for. The one marked “now” is safe to try.'],
+  result: ['#caption', 'Read the reply under the picture, and watch where the cook goes.'],
 };
 
 export function beginTeaching(phase: string, replay = false) {
@@ -152,12 +116,6 @@ export function mountTeaching(plan = latestPlan) {
   line.textContent =
     step === 'result' && !showingReply ? 'Your cook has answered. Tap their name to see the reply.' : words;
   cue.append(line);
-  if (['plan', 'open', 'result'].includes(step)) {
-    const stakes = document.createElement('div');
-    stakes.className = step === 'result' ? 'tutorial-stakes is-compact' : 'tutorial-stakes';
-    stakes.innerHTML = stakesPicture(step === 'result');
-    cue.append(stakes);
-  }
   if (['break', 'cover', 'done'].includes(step) && plan) {
     const picture = document.createElement('div');
     picture.className = 'tutorial-plan';
@@ -187,9 +145,11 @@ export function mountTeaching(plan = latestPlan) {
   if (page) page.prepend(cue);
   else if (chips) chips.insertAdjacentElement('afterend', cue);
   else if (verbs) verbs.insertAdjacentElement('beforebegin', cue);
-  else if (target.matches('.panel-reply')) target.insertAdjacentElement('beforebegin', cue);
+  // The reply stands in a row of fixed height, so the practice goes under the cooks' buttons.
+  else if (target.id === 'caption')
+    document.querySelector('.sheet .who')?.insertAdjacentElement('afterend', cue);
   else anchor.insertAdjacentElement('afterend', cue);
-  const anchorKey = `${step}:${target.id}:${target.dataset.pick ?? ''}:${target.dataset.v ?? ''}:${target.matches('.panel-reply')}`;
+  const anchorKey = `${step}:${target.id}:${target.dataset.pick ?? ''}:${target.dataset.v ?? ''}:${target.id === 'caption'}`;
   const reveal = () => {
     if (!cue.isConnected) return;
     cue.scrollIntoView({ block: 'nearest' });

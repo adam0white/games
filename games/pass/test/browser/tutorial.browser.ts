@@ -105,15 +105,6 @@ for (const viewport of [
       await page.locator('[data-v]:not([disabled])').first().click();
       await expectPracticeInView(page, 'result');
       if (viewport.width === 360) {
-        await expect
-          .poll(() =>
-            page.evaluate(() => {
-              const till = document.querySelector('#till')?.getBoundingClientRect();
-              const stock = document.querySelector('#kitchen-stock')?.getBoundingClientRect();
-              return !!till && !!stock && till.bottom <= stock.top;
-            }),
-          )
-          .toBe(true);
         await page.locator('[data-tutorial-skip]').focus();
         await page.setViewportSize({ width: 820, height: 1180 });
         await expect(page.locator('[data-tutorial-skip]')).toBeFocused();
@@ -121,6 +112,7 @@ for (const viewport of [
         await page.setViewportSize(viewport);
         await expectPracticeInView(page, 'result');
       }
+      await page.locator('.more-asks > summary').click();
       // The private invitation has a warning and optional topics, unlike the two-button check-in row.
       const invitation = page.locator('[data-contact="invite"]');
       await expect(invitation).toBeAttached();
@@ -133,12 +125,6 @@ for (const viewport of [
       });
       expect(contactLayout).toBe(true);
       await page.screenshot({ path: `test-results/practice-${viewport.width}-reply.png` });
-      await page.evaluate(() => {
-        const game = (window as unknown as { __pass: { state: { till: number }; draw(): void } }).__pass;
-        game.state.till = 321;
-        game.draw();
-      });
-      await expect(page.locator('.tutorial-stakes meter')).toHaveAttribute('value', '321');
       await page.locator('#close').click();
       await expectPracticeInView(page, 'result');
       await expect(page.locator('[data-tutorial-finish]')).toHaveCount(0);
@@ -197,7 +183,6 @@ for (const viewport of [
       await expect(page.locator('[data-tutorial-step="station"]')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('[data-tutorial-step="plan"]')).toBeVisible();
-      await expect(page.locator('.tutorial-stakes meter')).toBeVisible();
       await page.locator('[data-tutorial-skip]').click();
       await expect(page.locator('[data-tutorial-step]')).toHaveCount(0);
     });
@@ -229,7 +214,7 @@ test('unfinished service practice remains dismissible at evening and the next bo
       const teachingPath = '/pass/src/ui/teaching.ts';
       const teaching = await import(teachingPath);
       document.body.innerHTML =
-        '<main class="people-service"><button data-pick="selim" aria-pressed="true">Selim</button><div class="panel-reply"></div></main>';
+        '<main class="people-service"><button data-pick="selim" aria-pressed="true">Selim</button><div id="caption"></div><div class="sheet"><div class="who"></div></div></main>';
       teaching.beginTeaching('service', true);
       if (phase !== 'crew') {
         document.querySelector<HTMLButtonElement>('[data-pick]')?.click();

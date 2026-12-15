@@ -136,6 +136,12 @@
   animation: shake 0.5s steps(4) infinite alternate;
 }
 
+.kitchen-art .served-plate {
+  fill: #fbf7ec;
+  stroke: var(--ink-fixed);
+  stroke-width: 1.2;
+}
+
 /* People. */
 .kitchen-art .cook,
 .kitchen-art .name {

@@ -164,25 +164,6 @@ button.chosen {
   box-shadow: 0 -6px 0 var(--paper);
   display: flex;
 }
-.people-service .crew {
-  display: flex;
-  overflow-x: auto;
-  flex-wrap: nowrap;
-  min-width: 0;
-  height: 56px;
-  flex: 1;
-  align-items: center;
-}
-.people-service .crew button {
-  flex: 0 0 108px;
-  width: 108px;
-  min-height: 44px;
-  padding: 3px 9px;
-  font-size: 14px;
-}
-.people-service .crew button .soft {
-  font-size: 12px;
-}
 .people-service .who .x {
   position: static;
   flex: 0 0 44px;

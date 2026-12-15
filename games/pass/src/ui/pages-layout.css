@@ -239,7 +239,6 @@ body {
   .people-board .board-chips button,
   .people-service .hint,
   .people-service .station-duration,
-  .people-service .crew button,
   .people-service .verbs button,
   .people-service .verbs .h,
   .bar-words,
@@ -260,10 +259,6 @@ body {
   .people-service .verbs button {
     height: auto;
     min-height: 76px;
-  }
-  .people-service .crew button {
-    flex-basis: 140px;
-    width: 140px;
   }
 }
 .recording-notice {
@@ -329,19 +324,6 @@ body {
   overflow: visible;
   overflow-wrap: anywhere;
   padding-block: 6px;
-}
-.people-service .crew {
-  height: auto;
-  min-height: 56px;
-  /* A long label makes its own button taller and leaves the others where they are. */
-  align-items: flex-start;
-  padding-block: 6px;
-}
-.people-service .crew button {
-  flex: 1 0 0;
-  min-width: 72px;
-  width: auto;
-  height: auto;
 }
 .people-service .verbs button,
 .people-service .verbs:has(button:nth-child(7)) button {

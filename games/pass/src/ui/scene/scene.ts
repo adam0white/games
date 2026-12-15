@@ -4,8 +4,19 @@
  * see view.ts.
  */
 import type { Station } from '../../sim/cooks.ts';
-import { guestsSvg, passSvg, slipsSvg, stationSvg, tagsSvg, wallSvg } from './kitchen.ts';
-import { H, nameAt, type Placed, placeCooks, stationsAt, W, walkBetween, walkTime } from './layout.ts';
+import { guestsSvg, passSvg, plateAt, slipsSvg, stationSvg, tagsSvg, wallSvg } from './kitchen.ts';
+import {
+  H,
+  LANE,
+  PASS,
+  type Placed,
+  placeCooks,
+  placeNames,
+  type Tag,
+  W,
+  walkBetween,
+  walkTime,
+} from './layout.ts';
 import { colorOf, figure } from './people.ts';
 import './scene.css';
 import { inWords, type SceneView } from './view.ts';
@@ -15,6 +26,8 @@ interface Scene {
   layers: Map<string, { node: Element; drawn: string }>;
   cooks: Map<string, { node: SVGGElement; drawn: string; at: Placed; walk?: Animation }>;
   words: string;
+  /** The orders of the last drawing, and where their plates stood. */
+  plates: Map<number, { x: number; rx: number }>;
 }
 const scenes = new WeakMap<Element, Scene>();
 
@@ -28,7 +41,7 @@ const STATIONS: Station[] = ['grill', 'cold', 'oven', 'dish'];
 
 function mount(container: Element): Scene {
   // The wall, the floor and the pass go on past the edges, so any shape of box is filled.
-  container.innerHTML = `<svg class="kitchen-art" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"><g>${wallSvg()}</g><g data-layer="guests"></g><g data-layer="tags"></g><g data-layer="murat"></g><g class="back"></g><g class="front">${STATIONS.map((id) => `<g data-layer="${id}"></g>`).join('')}</g><g data-layer="pass"></g><g data-layer="slips"></g><g data-layer="names"></g></svg>`;
+  container.innerHTML = `<svg class="kitchen-art" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"><g>${wallSvg()}</g><g data-layer="guests"></g><g data-layer="tags"></g><g data-layer="murat"></g><g class="back"></g><g class="front">${STATIONS.map((id) => `<g data-layer="${id}"></g>`).join('')}</g><g data-layer="pass"></g><g class="flying"></g><g data-layer="slips"></g><g data-layer="names"></g></svg>`;
   const art = container.firstElementChild as SVGSVGElement;
   const scene: Scene = {
     art,
@@ -40,6 +53,7 @@ function mount(container: Element): Scene {
     ),
     cooks: new Map(),
     words: '',
+    plates: new Map(),
   };
   scenes.set(container, scene);
   rest();
@@ -73,6 +87,7 @@ export function drawKitchen(container: Element, view: SceneView): void {
   for (const id of STATIONS) layer(scene, id, stationSvg(view, id));
   layer(scene, 'pass', passSvg(view));
   layer(scene, 'slips', slipsSvg(view.slips));
+  sendOut(scene, view);
   const placed = placeCooks(view);
   paintCooks(scene, view, placed);
   layer(scene, 'names', namesSvg(view, placed));
@@ -80,6 +95,31 @@ export function drawKitchen(container: Element, view: SceneView): void {
   if (words !== scene.words) {
     scene.words = words;
     scene.art.setAttribute('aria-label', `The kitchen. ${words}`);
+  }
+}
+
+/** An order that was served leaves its place on the pass and goes to the dining room. */
+function sendOut(scene: Scene, view: SceneView) {
+  const before = scene.plates;
+  scene.plates = new Map(view.slips.map((slip) => [slip.id, plateAt(view, slip.id)]));
+  if (still()) return;
+  for (const id of view.served) {
+    const from = before.get(id);
+    if (!from) continue;
+    const plate = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    plate.setAttribute('class', 'served-plate');
+    plate.setAttribute('rx', '20');
+    plate.setAttribute('ry', '7');
+    scene.art.querySelector('.flying')?.append(plate);
+    const way = plate.animate(
+      [
+        { transform: `translate(${from.x}px,${PASS + 18}px)` },
+        { transform: `translate(${from.x * 0.6 + 20}px,${LANE}px) scale(.7)`, offset: 0.55 },
+        { transform: 'translate(48px,136px) scale(.3)' },
+      ],
+      { duration: 1100, easing: 'ease-in-out' },
+    );
+    way.onfinish = () => plate.remove();
   }
 }
 
@@ -148,18 +188,21 @@ function paintCooks(scene: Scene, view: SceneView, placed: Placed[]) {
 
 /** Each cook's name on a tag in their colour, and the marks over a head: speaking, or waiting for an answer. */
 function namesSvg(view: SceneView, placed: Placed[]): string {
-  const at = stationsAt(view.stations.map((st) => st.id));
+  const tags = placeNames(view, placed);
   return placed
-    .map((p) => {
+    .map((p, i) => {
       const cook = view.cooks.find((one) => one.id === p.id);
       if (!cook) return '';
-      const desk = at.has(cook.spot as Station);
-      const { x, y, w, h } = nameAt(p, cook.name, desk);
-      const top = desk ? p.y - 36 * p.size : y - 1;
+      const { x, y, w, h } = tags[i] as Tag;
+      // Beside the head, so that the sign over a door and the name stay readable.
+      const side = p.x > W - 60 ? -1 : 1;
+      const mx = p.x + side * (11 * p.size + 9);
+      const my = p.y - 32 * p.size;
+      const tail = side > 0 ? `M${mx - 7},${my + 4}l-7,6l12,-2` : `M${mx + 7},${my + 4}l7,6l-12,-2`;
       const mark = cook.asks
-        ? `<g class="mark asks"><path d="M${p.x - 9},${top - 16}h18v14h-7l-3,5l-2,-5h-6z"/><text x="${p.x}" y="${top - 4.5}">?</text></g>`
+        ? `<g class="mark asks"><path d="${tail}"/><path d="M${mx - 9},${my - 9}h18v16h-18z"/><text x="${mx}" y="${my + 4}">?</text></g>`
         : cook.speaks
-          ? `<g class="mark"><path d="M${p.x - 11},${top - 14}h22v12h-8l-4,5l-1,-5h-9z"/><path class="dots" d="M${p.x - 5},${top - 8}h.01m5,0h.01m5,0h.01"/></g>`
+          ? `<g class="mark"><path d="${tail}"/><path d="M${mx - 11},${my - 7}h22v13h-22z"/><path class="dots" d="M${mx - 5},${my}h.01m5,0h.01m5,0h.01"/></g>`
           : '';
       return `<g class="name${cook.selected ? ' selected' : ''}" data-cook="${p.id}"><rect x="${(x - w / 2).toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="2" style="--mine:${colorOf(p.id)}"/><text x="${x.toFixed(1)}" y="${y + 11}">${cook.name}</text></g>${mark}`;
     })

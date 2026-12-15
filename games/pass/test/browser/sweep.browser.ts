@@ -17,12 +17,12 @@ test.beforeEach(async ({ page }) => {
 test('quiet service exposes agreements and dates its journal without opening the introduction', async ({
   page,
 }) => {
-  await expect(page.locator('.journal details')).not.toHaveAttribute('open', '');
-  await expect(page.locator('.journal > .hand').first()).toContainText('cold side until 18:35');
-  await expect(page.locator('.journal > .hand').first().locator('time')).toHaveText('17:25');
-  await page.locator('.journal summary').click();
+  await expect(page.locator('.earlier')).not.toHaveAttribute('open', '');
+  const line = page.locator('.earlier .journal > .hand').filter({ hasText: 'cold side until 18:35' });
+  await expect(line.locator('time')).toHaveText('17:25');
+  await page.locator('.earlier > summary').click();
   await page.clock.runFor(1000);
-  await expect(page.locator('.journal details')).toHaveAttribute('open', '');
+  await expect(page.locator('.earlier')).toHaveAttribute('open', '');
   await expect(page.locator('.journal')).toContainText('grill until 18:10');
 });
 

@@ -10,14 +10,8 @@ import {
   privateConversationNote,
 } from '../sim/kitchen-edition.ts';
 import { drawKitchen } from './scene/scene.ts';
-import { sceneView, spotOf } from './scene/view.ts';
-import {
-  beginTeaching,
-  mountTeaching,
-  refreshTeaching,
-  teachingBill,
-  teachingRequestSent,
-} from './teaching.ts';
+import { cookWords, sceneView, spotOf } from './scene/view.ts';
+import { beginTeaching, mountTeaching, refreshTeaching, teachingRequestSent } from './teaching.ts';
 /**
  * The Pass UI: plain DOM and inline SVG over the pure sim. The UI reads state and queues inputs; it never
  * changes the sim directly. Real time drives sim minutes (continuous, with slowdown while a consequential
@@ -116,7 +110,7 @@ import { readyFirstSunday } from './ready-starts.ts';
 import { agreementStatus, cookRequestWarning, publicPrayerPlan } from './request-context.ts';
 import { unseenSpeech } from './speech.ts';
 import { actionableStaffing, availableStaffing } from './staffing.ts';
-import { journalWords, noCoverWords, serviceStatus, tableAboutToLeave } from './status.ts';
+import { journalWords, noCoverWords, serviceStatus, tableAboutToLeave, tableLost } from './status.ts';
 import { type OpeningTill, openingTill, rememberOpeningTill } from './till.ts';
 import { gloss, lira } from './words.ts';
 import { isWorking, momentWords, painted, whileWorking } from './working.ts';
@@ -452,7 +446,6 @@ function openGameMenu() {
   dialog.querySelector('#menu-tutorial')?.addEventListener('click', () => {
     dialog.close();
     beginTeaching(s?.phase ?? 'title', true);
-    if (s) teachingBill(billNow(s), s.till);
     mountTeaching();
   });
   dialog.querySelector('#menu-new')?.addEventListener('click', () => {
@@ -1066,7 +1059,6 @@ async function enter(): Promise<void> {
   else if (s.phase === 'end') ending();
   else evening();
   if (!s) return;
-  teachingBill(billNow(s), s.till);
   mountTeaching();
 }
 
@@ -1138,46 +1130,27 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
   const bareNote = bare.length
     ? `<p class="board-uncovered">Nobody is working at the ${bare.map((place) => stationName[place]).join(' or the ')} tonight.${bare.includes('oven') ? ' Flatbread bakes only in a hot oven. The oven stays hot only while a cook stands at it. I cannot look after the oven and cook as well.' : ''} Give someone that station, or those tables will have to wait.</p>`
     : '';
+  const hosts = partiesTonight(st).flatMap((booking) => {
+    const party = partyOf(booking.party);
+    return party ? [`${capital(party.host)}’s party at ${clock(booking.at)}`] : [];
+  });
+  const tonight = `About tonight${hosts.length ? `: ${hosts.join(', ')}` : ''}`;
   const boardScroll = app.querySelector('.board-body')?.scrollTop ?? 0;
   const editorScroll = app.querySelector('.board-editor-body')?.scrollTop ?? 0;
   let editor = '';
-  app.innerHTML = `<div class="board-page people-board">${topBar(`${planOf(st.night).title}, week ${planOf(st.night).week} · Doors open at ${clock(openAt(st.night))}`, 'board')}${tillBar(st)}<form id="board-form"><div class="board-body">${`<p class="board-money">${boardMoneyLine(st)}</p>`}<p class="kitchen-context">A station is a work area. The cold side prepares salads and other cold dishes. The rush is the busiest part of service, 18:30–20:30. The crew cooks and sends finished meals out; you decide whom to ask and when.</p>${bareNote}${parties ? `<div class="board-parties">${parties}</div>` : ''}<div class="board-rows">${rows
+  app.innerHTML = `<div class="board-page people-board">${topBar(`${planOf(st.night).title}, week ${planOf(st.night).week} · Doors open at ${clock(openAt(st.night))}`, 'board')}<p class="board-goal">Earn enough by Saturday to pay the bill.</p>${tillBar(st)}<form id="board-form"><div class="board-body">${bareNote}<div class="board-rows">${rows
     .map((row) => {
       const answer = agreed.find((r) => r.cook === row.cook);
       const revised = changed;
-      const coverRow = rows.find((r) => r.cook === row.cover);
-      const station = stationName[row.station];
-      const tradeoff = coverRow ? `Nobody will work at the ${stationName[coverRow.station]}` : '';
       // Keep an imported choice visible even if another edit makes its interval conflict.
       const covers = rows.filter(
         (other) =>
           other.cook !== row.cook &&
           (other.cook === row.cover || Math.abs(other.breakAt - row.breakAt) >= 20),
       );
-      const alternatives = covers.map(
-        (other) =>
-          `${nameOf(st, other.cook)} could take over, but then nobody would work at the ${stationName[other.station]}.`,
-      );
-      let gap = row.cover
-        ? revised
-          ? `You will ask ${nameOf(st, row.cover)} to work at the ${station} in ${nameOf(st, row.cook)}’s place. ${tradeoff} for those twenty minutes.`
-          : answer?.coverAccepted
-            ? `${nameOf(st, row.cover)} will work at the ${station} in ${nameOf(st, row.cook)}’s place. ${tradeoff} for those twenty minutes.`
-            : `${nameOf(st, row.cover)} has not agreed to take over. Nobody will work at the ${station} while ${nameOf(st, row.cook)} eats.`
-        : `${covers.length ? 'You have not chosen anyone to take over' : 'Nobody is free to take over'}. Nobody will work at the ${station} while ${nameOf(st, row.cook)} eats.${alternatives.length ? ` ${alternatives.join(' ')}` : ''}`;
-      const coverSummary = row.cover
-        ? revised
-          ? `you will ask ${nameOf(st, row.cover)} to take over`
-          : answer?.coverAccepted
-            ? `${nameOf(st, row.cover)} will take over`
-            : `${nameOf(st, row.cover)} has not agreed to take over. Nobody will work at the ${station} during the break.`
-        : `Nobody will work at the ${station} during the break.`;
       const planned = plannedBreakText(st, rows, row, revised);
-      if (planned) gap = planned.gap;
-      const rush = planned?.rush ? `<p class="board-rush">${esc(planned.rush)}</p>` : '';
-      const summary = planned
-        ? gap
-        : `${nameOf(st, row.cook)} will work at the ${station}. The meal break is at ${clock(row.breakAt)}, for 20 minutes. ${capital(coverSummary)}${coverSummary.endsWith('.') ? '' : '.'}`;
+      const { gap } = planned;
+      const rush = planned.rush ? `<p class="board-rush">${esc(planned.rush)}</p>` : '';
       if (editing === row.cook) {
         editor = `<div class="board-editor-backdrop"><section class="board-editor" id="board-fields-${esc(row.cook)}" role="dialog" aria-modal="true" aria-labelledby="board-editor-title" data-board-cook="${esc(row.cook)}"><header><h2 id="board-editor-title">${esc(nameOf(st, row.cook))}’s plan</h2><button type="button" class="board-editor-close" aria-label="Close plan">×</button></header><div class="board-editor-body"><div class="board-fields">${chips(
           row,
@@ -1196,11 +1169,14 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
           String(row.breakAt),
         )}${chips(row, 'cover', 'Who takes over', [...covers.map((other) => ({ value: other.cook, label: nameOf(st, other.cook) })), { value: '', label: 'Nobody' }], row.cover ?? '')}</div><p class="board-gap">${esc(gap)}</p>${rush}${publicPrayerPlan(st, row.cook, row.breakAt) ? `<p class="plan-warning">${esc(publicPrayerPlan(st, row.cook, row.breakAt))}</p>` : ''}</div><footer><button type="button" id="board-done" class="primary">Done</button></footer></section></div>`;
       }
-      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${esc(nameOf(st, row.cook))}</h2><p class="board-summary">${esc(summary)}</p>${rush}${publicPrayerPlan(st, row.cook, row.breakAt) ? `<p class="plan-warning">${esc(publicPrayerPlan(st, row.cook, row.breakAt))}</p>` : ''}<button class="board-change" type="button" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change ${esc(nameOf(st, row.cook))}’s plan</button>${answer?.answer ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p><details ${answer.accepted || revised ? '' : 'open'}><summary>Read ${esc(nameOf(st, row.cook))}’s full answer</summary><p class="hand">“${esc(gloss(answer.answer))}”</p></details></div>` : ''}</section>`;
+      const name = esc(nameOf(st, row.cook));
+      const refused = !!answer && !answer.accepted && !revised;
+      const prayer = publicPrayerPlan(st, row.cook, row.breakAt);
+      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${name}</h2><button class="board-change" type="button" aria-label="Change ${name}’s plan" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change</button><p class="board-short">${esc(planned.short)}${refused ? ` <strong>${name} has not agreed.</strong>` : ''}</p><details class="board-more" ${refused ? 'open' : ''}><summary>More about ${name}’s plan</summary><p class="board-summary">${esc(gap)}</p>${rush}${prayer ? `<p class="plan-warning">${esc(prayer)}</p>` : ''}${answer?.answer ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p><p class="hand">“${esc(gloss(answer.answer))}”</p></div>` : ''}</details></section>`;
     })
     .join(
       '',
-    )}</div></div><div class="actions">${changed ? '<button class="primary" id="ask-board" type="submit">Ask them about the changes</button>' : `<button class="primary" type="button" id="open-service">${handover ? `Open the doors, and take over at ${clock(takeOverAt(handover))}` : 'Open the doors'}</button>`}${handover ? `<p class="soft handover-note">${esc(handoverNotice(openAt(st.night), handover.at))}</p>` : ''}${st.previousBoard?.length ? '<button type="button" id="same-board">Same plan as last night</button>' : ''}</div></form>${editor}</div>`;
+    )}</div><details class="board-tonight"><summary>${esc(tonight)}</summary>${parties ? `<div class="board-parties">${parties}</div>` : ''}<p class="board-money">${boardMoneyLine(st)}</p><p>If you cannot pay the bill, you get a strike, and you owe the missing money and a tenth more the next week. Two strikes close the restaurant.</p><p class="kitchen-context">The cold side prepares salads and other cold dishes. The rush is the busiest part of service, 18:30–20:30. The cooks send finished meals out themselves.</p></details></div><div class="actions">${changed ? '<button class="primary" id="ask-board" type="submit">Ask them about the changes</button>' : `<button class="primary" type="button" id="open-service">${handover ? `Open the doors, and take over at ${clock(takeOverAt(handover))}` : 'Open the doors'}</button>`}${handover ? `<p class="soft handover-note">${esc(handoverNotice(openAt(st.night), handover.at))}</p>` : ''}${st.previousBoard?.length ? '<button type="button" id="same-board">Same plan as last night</button>' : ''}</div></form>${editor}</div>`;
   const boardBody = app.querySelector('.board-body');
   if (boardBody) boardBody.scrollTop = boardScroll;
   const editorBody = app.querySelector('.board-editor-body');
@@ -1309,7 +1285,6 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
       },
     );
   });
-  teachingBill(billNow(st), st.till);
   const tutorialRow = rows.find((row) => row.cook === editing);
   const tutorialPlan = tutorialRow
     ? `<span>${esc(nameOf(st, tutorialRow.cook))} works at the ${esc(stationName[tutorialRow.station])} and eats from ${clock(tutorialRow.breakAt)} to ${clock(tutorialRow.breakAt + 20)}.</span> <strong data-gap="${!tutorialRow.cover}">${tutorialRow.cover ? `${esc(nameOf(st, tutorialRow.cover))} takes over.` : 'The station is empty then.'}</strong>`
@@ -1327,6 +1302,7 @@ function service() {
   selected = null;
   sheetKey = '';
   captionKey = '';
+  tillShown = null;
   cachedHints = null;
   shownSaid = s.said.at(-4);
   requestWake();
@@ -1470,7 +1446,6 @@ function drawAll() {
   drawScene();
   drawCaption();
   drawSheet();
-  teachingBill(billNow(s), s.till);
   refreshTeaching();
 }
 
@@ -1504,7 +1479,8 @@ function drawStatus() {
   const account = document.getElementById('service-account');
   if (account) account.textContent = serviceAccount(s);
   const status = serviceStatus(s);
-  if (el.textContent !== status.text) el.textContent = status.text;
+  const text = (!status.needsResponse && tableLost(s)) || status.text;
+  if (el.textContent !== text) el.textContent = text;
   el.classList.toggle('needs-response', status.needsResponse);
   drawTop();
   drawKitchenStock();
@@ -1579,10 +1555,29 @@ function drawScene() {
   const el = document.getElementById('scene');
   if (!s || !el) return;
   drawKitchen(el, sceneView(s, selected, speakingNow, tableAboutToLeave(s), railOrder));
+  moneyIn(s);
+}
+
+/** Money that came in rises from the kitchen to the till. The amount is what the till gained. */
+let tillShown: number | null = null;
+function moneyIn(st: GameState) {
+  const gained = tillShown === null ? 0 : st.till - tillShown;
+  tillShown = st.till;
+  const strip = document.getElementById('till');
+  if (gained <= 0 || !strip) return;
+  const note = document.createElement('span');
+  note.className = 'money-in';
+  note.setAttribute('aria-hidden', 'true');
+  note.textContent = `+${lira(gained)}`;
+  strip.parentElement?.append(note);
+  window.setTimeout(() => note.remove(), 1800);
 }
 
 /** The last answer at the pass, in full, with the counter-offer as a button. */
 let captionKey = '';
+/** The newest reply. It stands in one place on the page, so nothing else repeats it meanwhile. */
+const captionSpeech = (st: GameState) =>
+  st.said.findLast((line) => line.kind === 'answer' && line.who !== 'chef' && st.minute - line.at <= 10);
 function drawCaption() {
   if (!s) return;
   const el = document.getElementById('caption');
@@ -1597,25 +1592,14 @@ function drawCaption() {
   const fresh = a && s.minute - a.at <= 10;
   const taken = a && s.inputs.some((i) => i.kind === 'ask' && i.counter && i.at >= a.at && i.cook === a.who);
   const canTake = fresh && a?.counter && !taken && cookOf(s, a.who).here && !cookOf(s, a.who).gone;
-  const spokenAt = s.minute;
-  const spoken = s.said.findLast(
-    (line) => line.kind === 'answer' && line.who !== 'chef' && spokenAt - line.at <= 10,
-  );
+  const spoken = captionSpeech(s);
   const caption = spoken
-    ? `<span class="hand">${esc(spoken.who === 'narrator' ? spoken.text : `Said at ${speechTime(s, spoken.at)} · ${nameOf(s, spoken.who)}: ${speechWords(spoken)}`)}</span>`
+    ? `<span class="hand">${esc(spoken.who === 'narrator' ? spoken.text : `${nameOf(s, spoken.who)}: ${speechWords(spoken)}`)}</span>`
     : '';
-  const receipts = s.said
-    .filter(
-      (line) =>
-        line.who === 'narrator' && line.text.endsWith('added to the till.') && spokenAt - line.at <= 5,
-    )
-    .map((line) => `<div class="served-receipt">${esc(line.text)}</div>`)
-    .join('');
-  const key = caption + handover + receipts + (canTake ? `${a.at}${a.who}${a.counter}` : '');
+  const key = caption + handover + (canTake ? `${a.at}${a.who}${a.counter}` : '');
   if (key === captionKey) return;
   captionKey = key;
-  // One thing at a time: a reply before a payment.
-  el.innerHTML = `${handover || caption || receipts}${canTake ? `<button data-counter="${a.counter}">Ask ${esc(nameOf(s, a.who))}: ${esc(VERB_LABEL[a.counter as Verb] ?? '')}</button>` : ''}`;
+  el.innerHTML = `${handover || caption}${canTake ? `<button data-counter="${a.counter}">Ask ${esc(nameOf(s, a.who))}: ${esc(VERB_LABEL[a.counter as Verb] ?? '')}</button>` : ''}`;
 }
 
 function select(id: CookId | null) {
@@ -1797,7 +1781,7 @@ function drawSheetContents() {
     sheetKey = `staff${staffing.id}${st.inputs.length}`;
     renderPanel(
       el,
-      `${crewHeader()}<div class="card staffing-card"><div><b>${esc(nameOf(st, staffing.who))}</b> ${esc(awayWords(st, staffing.who))}</div><div>Nobody is working at the ${esc(VERB_LABEL[staffing.station].toLowerCase())}${personOf(st, staffing.who).activity || cookOf(st, staffing.who).gone ? `. This can last about ${durationWords}, until ${clock(staffing.until)}` : ''}.</div><div class="soft">${staffingOptions(st, staffing).length ? 'Choose who to ask.' : esc(noCoverWords(`the ${VERB_LABEL[staffing.station].toLowerCase()}`))}</div><div class="staffing-options">${staffingOptions(
+      `${crewHeader()}<div class="card staffing-card"><div><b>${esc(nameOf(st, staffing.who))}</b> ${esc(awayWords(st, staffing.who))}${personOf(st, staffing.who).activity || cookOf(st, staffing.who).gone ? ` This can last about ${durationWords}, until ${clock(staffing.until)}.` : ''}</div><div class="soft">${staffingOptions(st, staffing).length ? '' : esc(noCoverWords(`the ${VERB_LABEL[staffing.station].toLowerCase()}`))}</div><div class="staffing-options">${staffingOptions(
         st,
         staffing,
       )
@@ -1845,8 +1829,8 @@ function drawSheetContents() {
   }
   if (!selected) {
     const lines = st.said.filter((line) => line.at >= openAt(st.night) - 5);
-    const latestKitchenReply = lines.findLast((line) => line.kind === 'answer' && line.who !== 'chef');
-    const key = `j${st.minute}${st.inputs.length}${st.said.length}${seenHint.tap}${onShift(st)
+    const wide = matchMedia('(min-width: 900px)').matches;
+    const key = `j${wide}${st.minute}${st.inputs.length}${st.said.length}${seenHint.tap}${onShift(st)
       .map((id) => whereWords(id))
       .join()}${st.crew.map((m) => cookOf(st, m.id).gone).join()}${crewHeader()}`;
     if (sheetKey === key) return;
@@ -1855,13 +1839,17 @@ function drawSheetContents() {
       x.who === 'narrator'
         ? `<div class="${highlightedLines.has(x) ? 'new-log-line' : ''}"><time>${clock(x.at)}</time> ${esc(gloss(journalWords(st, x)))}</div>`
         : `<div class="hand ${highlightedLines.has(x) ? 'new-log-line' : ''}"><time>${clock(x.at)}</time> ${esc(nameOf(st, x.who))}: ${esc(gloss(speechWords(x)))}</div>`;
-    const opening = lines.filter((x) => x.at === openAt(st.night) - 5 && x.who === 'narrator');
-
-    const journal = `${latestKitchenReply ? `<div class="latest-reply hand">${lineHTML(latestKitchenReply)}</div>` : ''}<div class="journal-heading">Earlier conversations</div>${opening.length ? `<details><summary>Opening notes</summary>${opening.map(lineHTML).join('')}</details>` : ''}${lines
-      .filter((x) => x.at !== openAt(st.night) - 5 || x.who !== 'narrator')
-      .map(lineHTML)
-      .join('')}`;
-    renderPanel(el, `${crewHeader()}${tipLine(st)}<div class="journal">${journal}</div>`);
+    const before = lines.map(lineHTML).join('');
+    // A wide page has room for the talk itself: without payments, which the slips and the till show, and without
+    // the reply that stands under the picture.
+    const now = captionSpeech(st);
+    const talk = lines.filter(
+      (x) => x !== now && x.at !== openAt(st.night) - 5 && !x.text.endsWith('added to the till.'),
+    );
+    renderPanel(
+      el,
+      `${crewHeader()}${tipLine(st)}${wide ? `<div class="journal talk">${talk.toReversed().map(lineHTML).join('')}</div>` : ''}<details class="earlier"><summary>Earlier conversations</summary><div class="journal">${before}</div></details>`,
+    );
     bindCrew(el);
     return;
   }
@@ -1885,13 +1873,15 @@ function drawSheetContents() {
     el,
     `${crewHeader()}
     <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}, ${whereWords(selected)}. ` : ''}${pendingCoverLine(st, selected) ?? coverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
-    <p class="guess-context">The words under each job are the chef’s guess at the reply. Work and needs can change before the cook answers.</p><p class="request-warning">${esc(cookRequestWarning(st, selected))} ${esc(publicPrayerPlan(st, selected))}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
+    <p class="request-warning">${esc(cookRequestWarning(st, selected))} ${esc(publicPrayerPlan(st, selected))}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
       .map(
         (v) =>
           `<button data-v="${v.verb}" ${v.verb === stationOf(st, selected as CookId) ? 'data-now' : ''} ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>${queued && st.inputs.slice(st.applied).some((i) => i.kind === 'ask' && i.cook === selected && i.verb === v.verb) ? 'asked…' : VERB_LABEL[v.verb]}${v.verb === stationOf(st, selected as CookId) ? ' (now)' : ''}<span class="h ${v.hint?.verdict === 'refused' ? 'no' : ''} ${v.hint?.guess ? 'guess' : ''}">${absent ? 'left the kitchen' : !v.hint ? 'Guessing the reply…' : (`Possible reply: “${esc(gloss(v.hint.short))}”${v.hint.guess ? '?' : ''}`)}</span><span class="fill"></span></button>`,
       )
       .join('')}</div>
+    <div class="panel-reply" role="status">${answer && answer.text !== captionSpeech(st)?.text ? `Said at ${speechTime(st, answer.at)}: ${esc(gloss(speechWords(answer)))}` : ''}</div>
     <details class="insist-choice"><summary>Ask more firmly: ${esc(m.name)}</summary><p>This puts pressure on ${esc(m.name)} and can cost their trust. They can still say no.</p><div class="insist-jobs">${h.list.map((v) => `<button data-insist="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>Ask ${esc(m.name)} more firmly: ${VERB_LABEL[v.verb].toLowerCase()}</button>`).join('')}</div></details>
+    ${absent ? '' : `<details class="more-asks"><summary>Talk with ${esc(m.name)}, or ask for something else</summary>`}
     ${(!absent) && inKitchen(st, selected) ? `<div class="row crew-contact"><button data-contact="check-in">How are you doing?</button>${heardTopic(st, selected) ? `<button data-contact="follow-up">${heardTopic(st, selected)?.text.includes('sunset prayer') ? 'About the missed sunset prayer' : 'About what you said'}</button>` : ''}</div>` : ''}
     ${
       !absent
@@ -1935,16 +1925,15 @@ function drawSheetContents() {
         : ''
     }
     ${!absent ? '<div class="row"><button data-kitchen-task="room">Ask for fifteen minutes in the dining room</button><p class="soft">This cook cannot prepare food while working there.</p></div>' : ''}
-    <div class="panel-reply" role="status">${answer ? `Said at ${speechTime(st, answer.at)}: ${esc(gloss(speechWords(answer)))}` : ''}</div>${!attentionAvailable(st, selected as CookId) ? '<p class="soft" role="status">Let this cook finish this part of their work before asking again. The kitchen keeps running.</p>' : ''}<div class="hint">${
+    ${absent ? '' : '</details>'}
+    ${!attentionAvailable(st, selected as CookId) ? '<p class="soft" role="status">Let this cook finish this part of their work before asking again. The kitchen keeps running.</p>' : ''}<div class="hint">${
       absent
         ? 'This cook has left the kitchen.'
         : guess
           ? `I don’t know ${esc(m.name)} well yet. These answers are only guesses.`
-          : seenHint.job
-            ? waiting
-              ? 'They heard you.'
-              : 'Press and keep holding a job button, or open “Ask more firmly” and choose a job. Asking again more firmly puts more pressure on them, even if they already agreed.'
-            : 'Tap a job to ask. Press and keep holding it to ask more firmly, or open “Ask more firmly” for tap and keyboard controls.'
+          : waiting
+            ? 'They heard you.'
+            : ''
     }</div>`,
   );
   bindCrew(el);
@@ -2041,14 +2030,32 @@ const WHERE: Record<string, string> = {
   floor: 'free',
 };
 
+/** One short word for the button. The picture shows the rest. */
+function shortPlace(st: GameState, id: CookId): string {
+  const spot = spotOf(st, id);
+  const word: Partial<Record<typeof spot, string>> = {
+    grill: 'grill',
+    cold: 'cold side',
+    dish: 'dishes',
+    oven: 'oven',
+    table: 'eating',
+    talk: 'talking',
+    floor: 'free',
+    gone: 'left',
+  };
+  return word[spot] ?? 'away';
+}
+
 function crewRow(): string {
   if (!s) return '';
   const st = s;
+  const looks = sceneView(st, selected).cooks;
   return `<div class="crew">${st.crew
     .filter((m) => !m.left && cookOf(st, m.id).here)
     .map((m) => {
       const c = cookOf(st, m.id);
-      return `<button data-pick="${m.id}" aria-pressed="${selected === m.id}" ${c.gone ? 'disabled' : ''}><b>${esc(m.name)}</b><span class="soft">${c.gone ? 'has left' : `Now: ${whereWords(m.id)}`}</span></button>`;
+      const seen = st.phase === 'service' ? looks.find((one) => one.id === m.id) : undefined;
+      return `<button data-pick="${m.id}" aria-pressed="${selected === m.id}" aria-label="${esc(m.name)}: ${shortPlace(st, m.id)}${seen && !c.gone ? `. ${esc(m.name)} is ${esc(cookWords(seen))}` : ''}" ${c.gone ? 'disabled' : ''}><b>${esc(m.name)}</b><span class="soft">${shortPlace(st, m.id)}</span></button>`;
     })
     .join('')}</div>`;
 }

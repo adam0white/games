@@ -71,13 +71,15 @@ export interface SceneView {
   plates: { clean: number; pile: number };
   /** Tables with guests: waiting for food, or eating what went out in the last eighteen minutes. */
   guests: { table: number; eating: boolean }[];
-  /** Tables whose plates went through the door in the last minute. */
-  out: number[];
+  /** Orders that went out in the last two minutes. */
+  served: number[];
   jar: { coins: number; pass: boolean } | null;
   accounts: boolean;
   murat: boolean;
 }
 
+/** From here a tired back is easy to see in the picture. */
+export const LOOKS_TIRED = 0.55;
 /** A plate comes back this long after it went out (`pass` in the kitchen's rules). */
 const EATING = 18;
 
@@ -189,9 +191,9 @@ export function sceneView(
           (t.status === 'open' || (t.status === 'served' && s.minute - (t.servedAt ?? 0) < EATING)),
       )
       .map((t) => ({ table: t.table, eating: t.status === 'served' })),
-    out: s.tickets
-      .filter((t) => t.status === 'served' && s.minute - (t.servedAt ?? -9) <= 1)
-      .map((t) => t.table),
+    served: s.tickets
+      .filter((t) => t.status === 'served' && s.minute - (t.servedAt ?? -9) <= 2)
+      .map((t) => t.id),
     jar: s.night >= 2 ? { coins: Math.min(9, Math.round(s.jar / 12)), pass: s.jarPlace === 'pass' } : null,
     accounts: planOf(s.night).week >= 3,
     murat: muratEats(s),
@@ -219,25 +221,41 @@ const STATION: Record<Station, string> = {
   dish: 'the dishes',
   oven: 'the oven',
 };
-const list = (words: string[]) =>
+const list = (words: string[]): string =>
   words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 const many = (n: number, one: string, more = `${one}s`) => `${n || 'no'} ${n === 1 ? one : more}`;
 
+/** Where a cook is and how they look, in the words that follow their name. */
+export function cookWords(cook: SceneCook): string {
+  const looks =
+    cook.spot === 'gone'
+      ? []
+      : [
+          ...(cook.tired > LOOKS_TIRED ? ['looks tired'] : []),
+          ...(cook.rushed ? ['is hurrying'] : []),
+          ...(cook.asks ? ['is waiting for your answer'] : []),
+        ];
+  return list([PLACE[cook.spot], ...looks]);
+}
+
 /** The picture in words, for somebody who hears the page. */
 export function inWords(view: SceneView): string {
-  const cooks = view.cooks.map(
-    (c) => `${c.name} is ${PLACE[c.spot]}${c.tired > 0.55 && c.spot !== 'gone' ? ' and looks tired' : ''}.`,
-  );
+  const cooks = view.cooks.map((c) => `${c.name} is ${cookWords(c)}.`);
   const empty = view.stations.filter((st) => !st.cooks.length);
+  const burning = view.stations.filter((st) => st.left);
+  const smoke = burning.length
+    ? [`Food was left at ${list(burning.map((st) => STATION[st.id]))}, and it smokes.`]
+    : [];
   const nobody = empty.length ? [`Nobody is at ${list(empty.map((st) => STATION[st.id]))}.`] : [];
   const off = view.stations.some((st) => st.off) ? ['The gas is off.'] : [];
   const orders = view.slips.length
-    ? `There ${view.slips.length === 1 ? 'is' : 'are'} ${many(view.slips.length, 'open order')}, for ${list(view.slips.map((slip) => (slip.trays ? 'the wedding' : `table ${slip.table}`)))}.`
+    ? `There ${view.slips.length === 1 ? 'is' : 'are'} ${many(view.slips.length, 'open order')}, for ${list(view.slips.map((slip) => `${slip.trays ? 'the wedding' : `table ${slip.table}`}${slip.promised ? ', which you promised to serve first' : ''}`))}.`
     : 'There are no open orders.';
   const ready = view.slips.reduce((sum, slip) => sum + slip.dishes.reduce((n, dish) => n + dish.done, 0), 0);
   return [
     ...cooks,
     ...nobody,
+    ...smoke,
     ...off,
     orders,
     `On the pass: ${many(ready, 'finished portion')} and ${many(view.plates.clean, 'clean plate')}.`,

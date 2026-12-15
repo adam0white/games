@@ -37,7 +37,7 @@ export function stationsAt(ids: readonly Station[]): Map<Station, { x: number; h
 }
 
 const DOOR: Partial<Record<Spot, { x: number; y: number; step: number; face: 1 | -1 }>> = {
-  room: { x: 62, y: WALL, step: -24, face: -1 },
+  room: { x: 23, y: WALL, step: 50, face: 1 },
   table: { x: 99, y: WALL + 4, step: 36, face: 1 },
   store: { x: 166, y: WALL - 1, step: 14, face: 1 },
   toilet: { x: 226, y: WALL, step: 12, face: 1 },
@@ -102,15 +102,29 @@ export function placeCooks(view: SceneView): Placed[] {
     });
 }
 
-/** Where a name hangs: on the counter in front of a station, otherwise over the head. */
-export function nameAt(
-  p: Placed,
-  name: string,
-  atStation: boolean,
-): { x: number; y: number; w: number; h: number } {
-  const w = name.length * 6.6 + 12;
-  const x = Math.min(W - w / 2 - 2, Math.max(w / 2 + 2, p.x));
-  return { x, y: atStation ? COUNTER + 13 : p.y - 36 * p.size - 14, w, h: 15 };
+export interface Tag extends Point {
+  w: number;
+  h: number;
+}
+/** Where each name hangs: on the counter in front of a station, otherwise over the head. No name covers another. */
+export function placeNames(view: SceneView, placed: readonly Placed[]): Tag[] {
+  const stations = new Set<Spot>(view.stations.map((st) => st.id));
+  const tags: Tag[] = [];
+  for (const p of placed) {
+    const cook = view.cooks.find((one) => one.id === p.id);
+    const w = (cook?.name.length ?? 0) * 6.6 + 12;
+    const x = Math.min(W - w / 2 - 2, Math.max(w / 2 + 2, p.x));
+    const head = Math.max(82, p.y - 36 * p.size - 14);
+    const rows =
+      cook && stations.has(cook.spot)
+        ? [COUNTER + 13, COUNTER + 29, head, head - 16]
+        : [head, head + 16, head + 32, head + 48];
+    const free = rows.find((y) =>
+      tags.every((o) => Math.abs(o.x - x) >= (o.w + w) / 2 || Math.abs(o.y - y) >= 15),
+    );
+    tags.push({ x, y: free ?? (rows[0] as number), w, h: 15 });
+  }
+  return tags;
 }
 
 /** The way between two places: back to the lane, along it, and up to the new place. */

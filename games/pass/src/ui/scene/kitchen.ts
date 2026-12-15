@@ -60,10 +60,10 @@ export function wallSvg(): string {
     ),
     path(ink([-340, WALL, 700, WALL], 3, 1.2)),
     // The dining room, seen through its opening.
-    box(6, 78, 84, WALL - 78, '#f0c983', 5, 1.3),
-    path('M16,78v7M48,78v5M80,78v7', 'none', 0.8),
-    path('M12,90l4,-5l4,5zM44,88l4,-5l4,5zM76,90l4,-5l4,5z', RED, 0.7),
-    words(48, 73.5, 'dining room'),
+    box(6, 84, 84, WALL - 84, '#f0c983', 5, 1.3),
+    path('M16,84v5M48,84v3M80,84v5', 'none', 0.8),
+    path('M12,94l4,-5l4,5zM44,92l4,-5l4,5zM76,94l4,-5l4,5z', RED, 0.7),
+    words(48, 79.5, 'dining room'),
     // The small table by the kitchen door.
     path(ink([103, 138, 131, 138], 8), 'none', 2.2),
     path('M117,138v15M111,153h12', 'none', 1.3),
@@ -101,7 +101,7 @@ export function guestsSvg(view: SceneView): string {
           `<circle cy="-8" r="3" fill="${table % 3 ? '#d9ab86' : '#b98260'}" stroke="${INK}" stroke-width=".8"/>`
         : '';
       const plate = guest?.eating ? oval(0, 1.2, 4, 1.3, '#fbf7ec', 0.7) : '';
-      return `<g transform="translate(${x},${108 + row * 17}) scale(${0.8 + row * 0.1})">${person}${path('M-9,2.500H9M0,2.500V9', 'none', 1.6)}${plate}</g>`;
+      return `<g transform="translate(${x},${112 + row * 15.5}) scale(${0.8 + row * 0.1})">${person}${path('M-9,2.500H9M0,2.500V9', 'none', 1.6)}${plate}</g>`;
     })
     .join('');
 }
@@ -202,57 +202,63 @@ export function stationSvg(view: SceneView, id: Station): string {
   // An empty place: the outline of nobody.
   if (!here)
     out.push(
-      `<path class="nobody${st.waiting ? ' wanted' : ''}" d="M${x - 11},${COUNTER - 5}v-18q0,-9 11,-9t11,9v18M${x - 7},${COUNTER - 40}a7,7 0 1 0 14,0a7,7 0 1 0 -14,0"/>`,
+      `<path class="nobody${st.waiting ? ' wanted' : ''}" d="M${x - 9},${COUNTER - 5}v-12q0,-7 9,-7t9,7v12M${x - 5.5},${COUNTER - 30.5}a5.5,5.5 0 1 0 11,0a5.5,5.5 0 1 0 -11,0"/>`,
     );
-  out.push(words(x, COUNTER + 40, NAMES[id]));
+  // Two names at one station need the place of the sign.
+  if (st.cooks.length < 2) out.push(words(x, COUNTER + 40, NAMES[id]));
   if (st.off) out.push(words(x, COUNTER + 25, 'no gas', 'sign alarm'));
   return out.join('');
 }
 /** Smoke from food that was started and left. */
 const forgotten = (x: number, y: number) =>
-  `<g class="smoke">${[-9, 0, 8].map((dx, i) => `<path class="wisp w${i}" d="M${x + dx},${y - 4}q-6,-8 0,-15t-1,-15t3,-12"/>`).join('')}</g>`;
+  `<g class="smoke">${[-9, 0, 8].map((dx, i) => `<path class="wisp w${i}" d="M${x + dx},${y - 4}q-5,-6 0,-11t-1,-10t2,-8"/>`).join('')}</g>`;
 
+/** How far the top of the pass reaches towards the chef. */
+const DEEP = 35;
+const STACK = 330;
+/** Where the plate of an order stands: under its slip, and left of the clean plates. */
+export function plateAt(view: SceneView, id: number): { x: number; rx: number } {
+  const n = view.slips.length;
+  const i = view.slips.findIndex((slip) => slip.id === id);
+  const gap = Math.min(54, 300 / Math.max(1, n));
+  return { x: 4 + gap * (i + 0.5), rx: Math.min(22, gap / 2 - 1.5) };
+}
 /** The pass: clean plates at one end, and each order's finished portions under its slip. */
 export function passSvg(view: SceneView): string {
   const out = [
     `<rect x="-350" y="${PASS}" width="1060" height="300" fill="${WOOD}"/>`,
-    `<rect x="-350" y="${PASS}" width="1060" height="17" fill="#dfc393"/>`,
+    `<rect x="-350" y="${PASS}" width="1060" height="${DEEP}" fill="#dfc393"/>`,
     path(ink([-340, PASS, 700, PASS], 31, 1.2), 'none', 1.8),
-    path(ink([-340, PASS + 17, 700, PASS + 17], 35, 1.2)),
+    path(ink([-340, PASS + DEEP, 700, PASS + DEEP], 35, 1.2)),
   ];
-  const n = view.slips.length;
-  view.slips.forEach((slip, i) => {
+  for (const slip of view.slips) {
     const done = slip.dishes.flatMap((dish) => Array.from({ length: dish.done }, () => dish.food));
-    const { x } = slipAt(i, n);
-    if (!done.length) return;
-    // Orders under the stack of plates move in a little.
-    const px = Math.min(296, x);
+    if (!done.length) continue;
+    const { x, rx } = plateAt(view, slip.id);
+    const s = rx / 18;
+    const shown = done.slice(0, rx > 16 ? 4 : 2);
     out.push(
-      `<g class="ready" data-slip="${slip.id}">${oval(px, PASS + 8, 15, 5, PAPER, 1.1)}${done
-        .slice(0, 4)
-        .map((kind, k) => food(kind, px - ((Math.min(4, done.length) - 1) * 7) / 2 + k * 7, PASS + 6, 0.9))
-        .join('')}${more(done.length, 4, px + 19, PASS + 12)}</g>`,
+      `<g class="ready" data-slip="${slip.id}">${oval(x, PASS + 19, rx, rx * 0.36, PAPER, 1.2)}${shown
+        .map((kind, k) => food(kind, x - ((shown.length - 1) * 8 * s) / 2 + k * 8 * s, PASS + 18, s))
+        .join('')}${more(done.length, shown.length, x, PASS + 34)}</g>`,
     );
-  });
+  }
   const clean = Math.min(12, view.plates.clean);
-  for (let i = 0; i < clean; i++) out.push(oval(325, PASS + 9 - i * 2.2, 16, 4, '#fbf7ec', 1));
+  for (let i = 0; i < clean; i++) out.push(oval(STACK, PASS + 24 - i * 2.6, 21, 6, '#fbf7ec', 1));
   if (!view.plates.clean)
-    out.push(
-      oval(325, PASS + 9, 16, 4, 'none', 0),
-      `<ellipse class="none-left" cx="325" cy="${PASS + 9}" rx="16" ry="4"/>`,
-    );
+    out.push(`<ellipse class="none-left" cx="${STACK}" cy="${PASS + 22}" rx="21" ry="6"/>`);
   out.push(
     words(
-      325,
-      PASS + 30,
+      STACK - 3,
+      PASS + 46,
       view.plates.clean ? 'clean plates' : 'no plates',
       `sign${view.plates.clean ? '' : ' alarm'}`,
     ),
   );
   if (view.accounts)
-    out.push(box(268, PASS + 20, 22, 14, '#7a4a3a', 37, 1), path(`M272,${PASS + 24}h14`, 'none', 0.8, PAPER));
+    out.push(box(276, PASS + 37, 19, 11, '#7a4a3a', 37, 1), path(`M280,${PASS + 41}h11`, 'none', 0.8, PAPER));
   if (view.jar) {
-    const [x, y] = view.jar.pass ? [308, PASS + 10] : [254, 127];
+    const [x, y] = view.jar.pass ? [300, PASS + 14] : [254, 127];
     out.push(path(`M${x - 6},${y}v-13h12v13z`, '#e4ecea', 1));
     for (let i = 0; i < view.jar.coins; i++)
       out.push(
