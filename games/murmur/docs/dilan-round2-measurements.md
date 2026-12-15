@@ -39,3 +39,36 @@ Kept needs more than 55% of promises and at least two of the four people (Mum, A
 Random kept 5 of 44 weeks (11%). The first four seeds alone gave 2 of 4, which is not "loses more than half", so 40 more were run before the number of people was fixed. Two of four people is kept.
 
 In these runs the people test never changed a verdict: every week that passed on promises also had two people. It names the cost on Saturday, but it did not make the week harder for any policy measured.
+
+These week-one rows were measured before the Saturday people rule was wired. The 40 later random runs used the shipped rule.
+
+## Whispered words
+
+A whisper adds 0.10 to the suggestion. Each whispered card was also answered with an ordinary tap, from the same state.
+
+| 0.11.0 policy | Seeds | Whispers | Answers gained | Answers lost |
+|---|---|---:|---:|---:|
+| Whisper whenever possible | 1000 to 1003 | 48 | 0 | 0 |
+| Random, with whispers | 3000 to 3003 | 31 | 1 | 0 |
+
+A whisper almost never changes her answer, because the options that carry learned words are already willing. No whisper was measured while she was wary. The bonus stays at the design's 0.10.
+
+## Weeks two and three
+
+One run each, seed 1000. Each cell gives suggestions landed, promises kept and the verdict.
+
+| Edition and policy | Week 1 | Week 2 | Week 3 |
+|---|---|---|---|
+| 0.10.7, first | 8/36; 6/11; slipped | 11/32; 11/17; kept | 12/22; 10/10; kept |
+| 0.10.7, random | 9/24; 3/11; slipped | 17/22; 7/17; slipped | 8/12; 6/10; kept |
+| 0.11.1, first, week-one strengths throughout | 30/35; 11/11; kept | 36/37 (97%); 17/17; kept | 22/22 (100%); 11/11; kept |
+| 0.11.1, first, as shipped | 30/35; 11/11; kept | 29/37 (78%); 16/17; kept | 21/22 (95%); 11/11; kept |
+| 0.11.1, silent, as shipped | 2/11; slipped | 6/17; slipped | 6/10; kept |
+| 0.11.1, always the other voice, as shipped | 35/38; 2/11; slipped | 32/36; 5/17; slipped | 19/22; 2/10; slipped |
+| 0.11.1, random, as shipped | 23/25; 7/11; kept | 16/22; 5/17; slipped | 9/11; 7/10; kept |
+
+**Changed:** with week-one strengths, trust is so high by week two that she turns down almost nothing. A tap now has strength 0.7 in week two and 0.6 in week three, whatever her trust. At 0.8 nothing changed. Week one is untouched.
+
+**People rule:** it applies to week one only. Its four tests name week-one moments. Weeks two and three keep the old rule, which looks at promises alone.
+
+**Still weak:** week three stays at 95%, above the 90% ceiling set for week one. Week two's Tuesday is 4/7 (57%). A silent third week is kept at 6/10. The old edition's silent third week was not measured. One seed cannot show how much these vary.

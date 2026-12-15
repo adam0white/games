@@ -382,3 +382,37 @@ for (const viewport of [
     }
   }, 30000);
 }
+
+it('shows every answer in full beside a whisper in a wide, short window', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  try {
+    await page.addInitScript(() => localStorage.setItem('murmur-tutorial-done', '1'));
+    await page.goto(`${url}`);
+    for (const moment of ['bus-1', 'dinner-3']) {
+      await page.evaluate(async (target) => {
+        const game = window.__murmur;
+        await game.ready;
+        game.start(17);
+        game.skipToCard();
+        for (let n = 0; n < 60 && game.state?.card?.moment !== target; n++) {
+          if (game.state?.phase === 'evening') game.next();
+          else {
+            const view = game.view();
+            if (view) game.say((view.options.find((option) => !option.isPull) ?? view.options[0]!).id);
+          }
+          if (game.state?.phase === 'day' && !game.state.card) game.skipToCard();
+        }
+      }, moment);
+      await page.locator('.whisper').waitFor();
+      const cut = await page.locator('.card-actions').evaluate((box) => {
+        const limit = box.getBoundingClientRect().bottom + 1;
+        return [...box.querySelectorAll('button')]
+          .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.getBoundingClientRect().bottom > limit)
+          .map((el) => el.textContent);
+      });
+      expect(cut, moment).toEqual([]);
+    }
+  } finally {
+    await page.close();
+  }
+}, 30000);
