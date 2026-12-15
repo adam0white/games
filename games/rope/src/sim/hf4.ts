@@ -282,6 +282,7 @@ export function unpackState(saved: ClimbState & Packed): ClimbState {
     throw Error(`This saved climb cannot be opened (${run.error.code}). Keep it and start a fresh season.`);
   runs.set(s, run.value);
   runtimes.set(s, { ...hfRuntime, identities: new Map(hfRuntime.identities) });
+  renumberQueue(s);
   return s;
 }
 /** Changes whenever the simulation, the input log or a pending request changes. Cheaper than a full snapshot. */
@@ -564,6 +565,30 @@ export function createClimbRun(s: ClimbState, people: PersonAuthoring[]): void {
   });
   syncReadings(s);
 }
+/**
+ * A number for the next thing the host tells HF. HF refuses an id it has had before, and the climb then stops. The
+ * queue's length was the number until 2026-12-15, but the queue can empty and fill again within one minute. The `n`
+ * keeps these apart from the ids in a save of that time.
+ */
+export function nextId(s: ClimbState): string {
+  s.idCount = (s.idCount ?? 0) + 1;
+  return `n${s.idCount}`;
+}
+
+/** A climb that stopped on a repeated id holds it in its queue. New ids let it go on. */
+function renumberQueue(s: ClimbState): void {
+  for (const input of s.hfQueue) {
+    if (!/^host:\d+:\d+:/.test(input.id)) continue;
+    input.id = input.id.replace(/^(host:\d+:)\d+/, (_, head: string) => head + nextId(s));
+    if (input.kind !== 'observation.received' || !/^rope-evidence:.*:\d+$/.test(input.payload.evidenceId))
+      continue;
+    const n = nextId(s);
+    input.payload.evidenceId = input.payload.evidenceId.replace(/\d+$/, n);
+    input.payload.percepts.forEach((percept, i) => {
+      percept.id = percept.id.replace(/\d+:\d+$/, `${n}:${i}`);
+    });
+  }
+}
 export function enqueue<K extends Input['kind']>(
   s: ClimbState,
   kind: K,
@@ -573,7 +598,7 @@ export function enqueue<K extends Input['kind']>(
   // Ordinary inputs must follow that cursor; only its receipts may reuse it.
   const at = Math.max(Math.round(s.minute * MINUTE), runtimes.get(s)?.at ?? 0) + 1;
   s.hfQueue.push({
-    id: `host:${at}:${s.hfQueue.length}:${kind}`,
+    id: `host:${at}:${nextId(s)}:${kind}`,
     at,
     source: { type: 'host', id: 'rope' },
     kind,

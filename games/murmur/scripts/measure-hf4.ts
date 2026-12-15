@@ -1,7 +1,7 @@
 /** Run the live decision engine on the same edition, seeds and policies as the Dilan design. */
 import { parseArgs } from 'node:util';
 import { forkRun } from '@adam0white/human-framework';
-import { hasWillingness, trustBand } from '../src/sim/edition.ts';
+import { trustBand } from '../src/sim/edition.ts';
 import {
   anotherWeek,
   type CardView,
@@ -87,11 +87,7 @@ function decision(
 }
 
 function choices(s: GameState, policy: Policy): Choices | null {
-  if (
-    policy === 'willing' ||
-    policy.endsWith('whisper') ||
-    (policy === 'first' && s.day <= 6 && hasWillingness(s.version))
-  )
+  if (policy === 'willing' || policy.endsWith('whisper') || (policy === 'first' && s.day <= 6))
     return cardView(s);
   const moment = openMoment(s);
   if (!moment) return null;

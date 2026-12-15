@@ -24,7 +24,6 @@ const people = ['mum', 'dilan', 'aylin', 'ece', 'murat'];
 export function retainedReferences(
   person: Extract<PortablePerson, { version: 2 }>,
   revision: string,
-  _edition = '0.10.0',
 ): PortableAdmission['mapping']['references'] {
   const catalog: readonly string[] = MURMUR_ACTIONS;
   const actions = new Set<string>(catalog),

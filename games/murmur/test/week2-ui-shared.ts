@@ -8,7 +8,6 @@ import {
   cloneState,
   GAME_VERSION,
   queueInput,
-  replay,
   restoreState,
   runToCard,
   step,

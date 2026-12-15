@@ -2,8 +2,8 @@
 // The way from one climb to the next, and back into a saved one. Restoring a saved Run executes the whole season
 // again, so these tests count restores instead of measuring time.
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { type ClimbState, queueInput, snapshot, step } from '../src/sim/climb.ts';
-import { debriefFrames } from '../src/sim/debrief.ts';
+import { type ClimbState, clock, queueInput, replay, snapshot, step } from '../src/sim/climb.ts';
+import { choices, factsOf, inputPhrase, outcomeWords, replayWithout } from '../src/sim/debrief.ts';
 import { ENGINE_VERSION, forkState, packState, stateStamp } from '../src/sim/hf4.ts';
 import { newSeason, nextClimb, type SeasonState } from '../src/sim/season.ts';
 import { runFrames } from '../src/ui/frames.ts';
@@ -229,48 +229,140 @@ it(
   SLOW,
 );
 
-it('compares inputs from one live day instead of restoring the season for each', { timeout: SLOW }, () => {
-  const frames = debriefFrames(day.season.start!, day.climb, 2);
-  const seen = [frames.next()];
-  while (!seen.at(-1)!.done) seen.push(frames.next());
-  const steps = seen.filter((x) => !x.done).map((x) => x.value as { checked: number; of: number });
-  expect(steps.map((x) => x.checked)).toEqual([0, 1, 2]);
-  expect(steps.every((x) => x.of === 2)).toBe(true);
-  expect(hf.restores).toBeLessThanOrEqual(1);
+it('offers at most three different things the player said, all of them answered', () => {
+  const { climb } = day;
+  const offered = choices(climb);
+  expect(offered.length).toBeGreaterThan(0);
+  expect(offered.length).toBeLessThanOrEqual(3);
+  const words = offered.map((i) =>
+    inputPhrase(climb.inputs[i]!).replace(/^(asked|urged|insisted that) /, ''),
+  );
+  expect(new Set(words).size).toBe(words.length);
+  for (const i of offered) {
+    const inp = climb.inputs[i]!;
+    expect(['say', 'promise', 'tell']).toContain(inp.t);
+    if (inp.t === 'say') expect(climb.lines.some((line) => line.input === i)).toBe(true);
+  }
+  const silent = { ...climb, inputs: climb.inputs.filter((x) => x.t === 'lead') };
+  expect(choices(silent)).toEqual([]);
 });
 
+it('plays the day once for one thing, and gets what a separate replay gets', { timeout: SLOW }, () => {
+  const { climb } = day;
+  const input = choices(climb)[0]!;
+  const frames = replayWithout(day.season.start!, climb, input);
+  let next = frames.next();
+  let minutes = 0;
+  while (!next.done) {
+    expect(next.value).toBeGreaterThan(climb.startMinute);
+    minutes++;
+    next = frames.next();
+  }
+  expect(minutes).toBeGreaterThan(60);
+  expect(hf.restores).toBeLessThanOrEqual(1);
+  const apart = factsOf(
+    replay(
+      day.season.start!,
+      climb.inputs.filter((_, i) => i !== input),
+    ),
+  );
+  const told = next.value;
+  if (told) expect(told.alternative).toBe(outcomeWords(climb, apart[told.who]!));
+  else
+    for (const [who, then] of Object.entries(factsOf(climb)))
+      expect([who, apart[who]!.summit, apart[who]!.home]).toEqual([who, then.summit, then.home]);
+});
+
+async function results(): Promise<Driver> {
+  const game = await boot();
+  game.season = { ...day.season, past: [], history: [] };
+  game.climb = forkState(day.climb);
+  game.start = day.season.start;
+  game.disc = { unlocked: [], seen: [] };
+  game.continuity.localOnly = true;
+  game.continuity.attach({ season: game.season, climb: game.climb });
+  game.debriefPage();
+  return game;
+}
+const said = () => document.querySelector('[data-what-if]')?.textContent ?? '';
+const offers = () => [...document.querySelectorAll<HTMLButtonElement>('[data-what-if-try]')];
+
 it(
-  'shows how far the comparison has got, keeps its best result, and says when it fails',
+  'replays nothing until asked, then one day at a time, and ends each worker',
   async () => {
-    const game = await boot();
-    game.season = day.season;
-    game.climb = day.climb;
-    game.start = day.season.start;
-    game.debriefPage();
-    const words = () => document.querySelector('[data-branch]')?.textContent ?? '';
+    const game = await results();
+    const count = offers().length;
+    expect(count).toBeGreaterThan(1);
     // One long task at a time, or a phone runs out of memory: the valley days come first.
     await vi.waitFor(() => expect(game.preparing).not.toBeNull(), { timeout: 20_000 });
     let lived = false;
     void game.preparing.result.then(() => {
       lived = true;
     });
+    offers()[0]!.click();
+    expect(offers().every((button) => button.disabled)).toBe(true);
+    expect(said()).toContain('valley');
     await vi.waitFor(() => expect(workers.length > 0 || lived).toBe(true), { timeout: SLOW });
     expect(lived).toBe(true);
     await vi.waitFor(() => expect(workers).toHaveLength(1));
-    const best = { i: 0, sentence: 'A test sentence about one thing you said.', score: 1 };
-    workers[0]!.onmessage!({ data: { checked: 3, of: 20, best: null } });
-    expect(words()).toContain('3 of 20 tried');
-    workers[0]!.onmessage!({ data: { checked: 4, of: 20, best } });
-    expect(words()).toContain(best.sentence);
-    expect(words()).toContain('4 of 20 tried');
-    // The journal and back: the same comparison goes on.
+    workers[0]!.onmessage!({ data: { minute: game.climb.startMinute + 60 } });
+    expect(said()).toContain(`Playing the day again: ${clock(game.climb.startMinute + 60)}.`);
+    const branch = { input: 0, who: 'oskar', sentence: 'A test sentence.', score: 2 };
+    workers[0]!.onmessage!({ data: { branch } });
+    expect(workers[0]!.terminated).toBe(true);
+    expect(said()).toContain(branch.sentence);
+    expect(game.branch).toEqual(branch);
+    expect(offers()).toHaveLength(count - 1);
+
+    // Another one. The first answer stays, and a lesser one does not replace it in the season's record.
+    offers()[0]!.click();
+    await vi.waitFor(() => expect(workers).toHaveLength(2));
+    workers[1]!.onmessage!({ data: { branch: null } });
+    expect(workers[1]!.terminated).toBe(true);
+    expect(said()).toContain(branch.sentence);
+    expect(said()).toContain('much the same for everyone');
+    expect(game.branch).toEqual(branch);
+
+    // The answers outlast the journal.
     game.journalPage();
     click('[data-a="close"]');
-    expect(workers).toHaveLength(1);
-    expect(words()).toContain(best.sentence);
-    workers[0]!.onerror!();
-    expect(words()).toContain(best.sentence);
-    expect(words()).toContain('could not be made');
+    expect(said()).toContain(branch.sentence);
+    expect(workers).toHaveLength(2);
+  },
+  SLOW,
+);
+
+it(
+  'ends the replay when the player leaves the page or goes on, and offers it again after a failure',
+  async () => {
+    const game = await results();
+    const start = async () => {
+      const before = workers.length;
+      offers()[0]!.click();
+      await vi.waitFor(() => expect(workers).toHaveLength(before + 1), { timeout: SLOW });
+      return workers.at(-1)!;
+    };
+    const count = offers().length;
+    const failing = await start();
+    failing.onerror!();
+    expect(failing.terminated).toBe(true);
+    expect(said()).toContain('could not be played again');
+    expect(offers()).toHaveLength(count);
+    expect(offers().some((button) => button.disabled)).toBe(false);
+
+    const left = await start();
+    game.journalPage();
+    expect(left.terminated).toBe(true);
+    left.onmessage!({ data: { branch: { input: 0, who: 'oskar', sentence: 'Too late.', score: 9 } } });
+    click('[data-a="close"]');
+    expect(said()).not.toContain('Too late.');
+    expect(offers()).toHaveLength(count);
+
+    const going = await start();
+    await game.advanceNow();
+    expect(going.terminated).toBe(true);
+    expect(game.climb.climbNo).toBe(2);
+    expect(game.season.history[0].branch).toBeNull();
   },
   SLOW,
 );

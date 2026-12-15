@@ -1,10 +1,14 @@
 import type { Browser, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cardView, cloneState, newGame, queueInput, replay, runToCard, step } from '../src/sim/game.ts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cloneState, newGame, queueInput, replay, runToCard, step } from '../src/sim/game.ts';
 import type { Input } from '../src/sim/types.ts';
 import { HALIL_ANNOUNCED } from '../src/ui/halil-announced.ts';
+import { openWeekFile, weekFile } from '../src/ui/week-file.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
+
+// A slow machine needs far more than the default five seconds for a page and a day of play.
+vi.setConfig({ testTimeout: 60_000 });
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -29,22 +33,42 @@ afterAll(async () => {
   await server?.close();
 }, 30_000);
 
-async function firstChoice(page: Page, version = '0.10.0') {
+async function firstChoice(page: Page) {
   await page.goto(`${origin}`);
   await chooseSeed(page, 1);
   await page.evaluate(() => {
     const game = (window as unknown as { __murmur: { fast: boolean } }).__murmur;
     game.fast = true;
   });
-  await page.evaluate((edition) => {
-    (window as unknown as { __murmur: { start(seed: number, version: string): void } }).__murmur.start(
-      1,
-      edition,
-    );
-  }, version);
+  await page.evaluate(() => window.__murmur.start(1));
   await page.locator('#hush').waitFor();
   // Round 1b guards a new card's choices for 350 ms after its first visible frame.
   await page.locator('#hush:not(:disabled)').waitFor();
+}
+
+/** Plays on in silence to a card with something she will not do for a tap, and gives that choice. */
+async function firstRefusal(page: Page) {
+  await firstChoice(page);
+  const choice = await page.evaluate(() => {
+    const game = window.__murmur;
+    for (let n = 0; n < 40; n++) {
+      if (game.state?.phase === 'evening') game.next();
+      const option = game
+        .view()
+        ?.options.find(
+          (o) => o.lean !== 'yes' && o.lean !== 'if pushed' && ['yes', 'if pushed'].includes(o.pushed),
+        );
+      if (option) return { id: option.id, ink: option.ink };
+      if (game.state?.card) game.quiet();
+      game.skipToCard();
+    }
+    throw Error('She would do everything for a tap.');
+  });
+  await page.locator(`.opt[data-o="${choice.id}"]`).waitFor();
+  await page.locator('#hush:not(:disabled)').waitFor();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => (window.__murmur.fast = false));
+  return choice;
 }
 
 async function documentTargets(page: Page, height: number) {
@@ -221,9 +245,8 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
     async (reducedMotion) => {
       const page = await browser.newPage({ reducedMotion });
       try {
-        await firstChoice(page);
+        const { id } = await firstRefusal(page);
         await page.evaluate(() => {
-          (window as unknown as { __murmur: { fast: boolean } }).__murmur.fast = false;
           window.requestAnimationFrame = () => 1;
           // The live region empties itself soon after each announcement, so keep what it was given.
           const given: string[] = [];
@@ -235,8 +258,8 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
             }).observe(region, { childList: true });
         });
         const announced = () => page.evaluate(() => (window as unknown as { given: string[] }).given);
-        await page.locator('[data-o="up"]').click();
-        const reply = page.locator('.journal .record-reply').first();
+        await page.locator(`.opt[data-o="${id}"]`).click();
+        const reply = page.locator('.journal .record-reply').last();
         const words = await reply.textContent();
         const arrival = reply.locator('..');
         expect(await arrival.evaluate((el) => getComputedStyle(el).animationName)).toBe(
@@ -255,7 +278,10 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
         await reply.evaluate((el) => el.setAttribute('data-retained-node', 'true'));
         if (reducedMotion === 'no-preference') {
           await page.waitForFunction(
-            () => !document.querySelector('.record-reply')?.parentElement?.classList.contains('journal-new'),
+            () =>
+              ![...document.querySelectorAll('.record-reply')]
+                .at(-1)
+                ?.parentElement?.classList.contains('journal-new'),
             undefined,
             { polling: 50 },
           );
@@ -265,7 +291,6 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
         });
         expect(await reply.getAttribute('data-retained-node')).toBe('true');
         expect((await announced()).filter((text) => text.includes(words ?? ''))).toHaveLength(1);
-        expect(await page.locator('.journal .record-reply').count()).toBe(1);
         expect(await arrival.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
       } finally {
         await page.close();
@@ -274,7 +299,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
   );
 
   it('pauses the evening transition while the menu is open and resumes it on close', async () => {
-    const state = newGame(1, '0.10.0');
+    const state = newGame(1);
     runToCard(state);
     let lastCard = cloneState(state);
     while (state.phase === 'day') {
@@ -331,17 +356,12 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
   ])('keeps the refusal, recovery and response on screen at $width×$height', async (viewport) => {
     const page = await browser.newPage({ viewport, hasTouch: true, reducedMotion: 'reduce' });
     try {
-      await firstChoice(page);
-      await page.evaluate(() => {
-        (window as unknown as { __murmur: { fast: boolean } }).__murmur.fast = false;
-      });
-      await page.locator('.opt[data-o="up"]').click();
-      expect(await page.locator('.journal .record-reply').innerText()).toContain(
-        'not ready to face the morning',
-      );
+      const { id } = await firstRefusal(page);
+      await page.locator(`.opt[data-o="${id}"]`).click();
+      expect(await page.locator('.journal .record-reply').last().innerText()).toContain('I’m going to');
       for (const selector of ['#state-words', '.record-yours', '.journal .record-reply', '#hurry']) {
-        await page.locator(selector).scrollIntoViewIfNeeded();
-        const box = await page.locator(selector).boundingBox();
+        await page.locator(selector).last().scrollIntoViewIfNeeded();
+        const box = await page.locator(selector).last().boundingBox();
         expect(box?.y).toBeGreaterThanOrEqual(0);
         expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport.height);
       }
@@ -358,11 +378,8 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       reducedMotion: 'reduce',
     });
     try {
-      await firstChoice(page);
-      await page.evaluate(() => {
-        (window as unknown as { __murmur: { fast: boolean } }).__murmur.fast = false;
-      });
-      await page.locator('.opt[data-o="up"]').click();
+      const { id } = await firstRefusal(page);
+      await page.locator(`.opt[data-o="${id}"]`).click();
       const reply = page.locator('.journal .record-reply').last();
       const position = await page.locator('#hurry').boundingBox();
       await reply.evaluate((el) => {
@@ -400,10 +417,10 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       if (!stream) throw new Error('Run download has no stream');
       for await (const chunk of stream) chunks.push(Buffer.from(chunk));
       const run = JSON.parse(Buffer.concat(chunks).toString());
-      const { replay, fingerprint, restoreState } = await import('../src/sim/game.ts');
-      expect(fingerprint(replay(run.seed, run.inputs, run.state.minute, run.version))).toBe(
-        fingerprint(restoreState(run.state)),
-      );
+      expect(run).toMatchObject({ game: 'murmur', seed: 1, inputs: [] });
+      expect((await openWeekFile(run)).same).toBe(true);
+      // The archive of a run opened from its saved copy is incomplete, so no file may hold one.
+      expect(Object.keys(run)).not.toContain('state');
     } finally {
       await page.close();
     }
@@ -493,7 +510,6 @@ describe('round 4 early insistence', { timeout: 30_000 }, () => {
       await page.evaluate(() => document.fonts.ready);
       await page.clock.runFor(1000);
       const up = page.locator('.opt[data-o="up"]');
-      expect(await up.locator('.lean').innerText()).toBe('She could be talked round: hold to insist.');
       const box = await up.boundingBox();
       if (!box) throw new Error('No alarm suggestion');
       // WebKit has no CDP touch transport. These trusted mouse events exercise the shared pointer path.
@@ -522,7 +538,7 @@ describe('round 4 early insistence', { timeout: 30_000 }, () => {
         const { cloneState } = await new Function('return import("/murmur/src/sim/game.ts")')();
         return cloneState(window.__murmur.state!);
       });
-      expect(cloneState(replay(run.seed, run.inputs, run.minute, '0.10.0'))).toEqual(snapshot);
+      expect(cloneState(replay(run.seed, run.inputs, run.minute))).toEqual(snapshot);
     } finally {
       await page.close();
     }
@@ -617,57 +633,40 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
     async (viewport) => {
       const page = await browser.newPage({ viewport, hasTouch: true, reducedMotion: 'reduce' });
       try {
-        await firstChoice(page);
-        await page.evaluate(() => {
-          (window as unknown as { __murmur: { fast: boolean } }).__murmur.fast = false;
-        });
-        await page.locator('[data-o="up"]').click();
-        await page.locator('.journal .record-yours').waitFor();
-        expect(await page.locator('.journal .record-yours').count()).toBe(1);
-        expect(await page.locator('.record-yours').innerText()).toContain(
-          'Get up and put your feet on the floor.',
-        );
-        expect(await page.locator('.record-yours').innerText()).toContain(
-          'She turned that down and chose “Sleep for five more minutes.”',
-        );
-        const after = await page.evaluate(
-          () => (window as unknown as { __murmur: { state: unknown } }).__murmur.state,
+        const { id, ink } = await firstRefusal(page);
+        await page.locator(`.opt[data-o="${id}"]`).click();
+        await page.locator('.journal .record-yours').last().waitFor();
+        expect(await page.locator('.journal .record-yours').last().innerText()).toContain(ink);
+        expect(await page.locator('.journal .record-yours').last().innerText()).toContain(
+          'She turned that down and chose',
         );
         await page.getByRole('button', { name: 'Game menu', exact: true }).click();
+        const pending = page.waitForEvent('download');
+        await page.locator('#bp-export').click();
+        const file = await (await pending).path();
         await page.locator('#bp-title').click();
         await page.locator('#menu').click();
         await page.getByText('For developers', { exact: true }).click();
-        await page.locator('#file').setInputFiles({
-          name: 'reply.json',
-          mimeType: 'application/json',
-          buffer: Buffer.from(
-            JSON.stringify({
-              seed: (after as { seed: number }).seed,
-              inputs: (after as { inputs: Input[] }).inputs,
-              state: after,
-            }),
-          ),
-        });
-        await page.locator('.journal .record-yours').waitFor();
-        expect(await page.locator('.journal .record-yours').count()).toBe(1);
-        expect(await page.locator('.record-yours').innerText()).toContain(
-          'Get up and put your feet on the floor.',
-        );
-        expect(await page.locator('.record-yours').innerText()).toContain(
-          'She turned that down and chose “Sleep for five more minutes.”',
+        await page.locator('#file').setInputFiles(file);
+        await page.locator('#load-confirm').click();
+        await page
+          .getByText('The saved run was replayed. It matches the file.')
+          .waitFor({ state: 'attached' });
+        await page.locator('.journal .record-yours').last().waitFor();
+        expect(await page.locator('.journal .record-yours').last().innerText()).toContain(ink);
+        expect(await page.locator('.journal .record-yours').last().innerText()).toContain(
+          'She turned that down and chose',
         );
         // The import notice is still up for four seconds. It must not take the tap meant for Next choice.
         expect(await page.locator('#toast').count()).toBe(1);
         await page.locator('#hurry').click({ timeout: 3000 });
         await page.locator('#hush').waitFor();
         await page.waitForTimeout(350);
-        const record = page.locator('.journal .record-yours').first();
+        const record = page.locator('.journal .record-yours').filter({ hasText: ink }).last();
         const journal = page.locator('.journal');
         expect(await record.innerText()).toContain('You suggested');
-        expect(await record.innerText()).toContain('Get up and put your feet on the floor.');
+        expect(await record.innerText()).toContain(ink);
         expect(await journal.innerText()).toContain('She turned that down and chose');
-        expect(await journal.innerText()).toContain('Sleep for five more minutes.');
-        expect(await page.locator('.journal').innerText()).toContain('slept through');
         await record.scrollIntoViewIfNeeded();
         const box = await record.boundingBox();
         expect(box?.y).toBeGreaterThanOrEqual(0);
@@ -749,7 +748,7 @@ describe('design round card safety and time', { timeout: 30_000 }, () => {
   it('ignores silence and option releases after the card is replaced', async () => {
     const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
     try {
-      await firstChoice(page, '0.10.0');
+      await firstChoice(page);
       await page.evaluate(() => {
         const game = (window as unknown as { __murmur: { skipToCard(): void } }).__murmur;
         const old = document.getElementById('hush');
@@ -792,17 +791,14 @@ describe('design round card safety and time', { timeout: 30_000 }, () => {
 });
 
 describe('edition persistence in the browser', { timeout: 30_000 }, () => {
-  it('stores the run edition with the local continue record', async () => {
+  it('stores the edition with the saved week', async () => {
     const page = await browser.newPage();
     try {
-      await firstChoice(page, '0.10.0');
-      const editions = await page.evaluate(async () => {
-        const state = window.__murmur.state!.version;
-        const saved = JSON.parse(localStorage.getItem('murmur-save-v1') ?? '{}');
-        if (saved.format === 'murmur-replay-save/1') return { state, save: saved.host.version };
-        const { expandNotebook } = await new Function('return import("/murmur/src/ui/notebook.ts")')();
-        return { state, save: (await expandNotebook(saved)).state.version };
-      });
+      await firstChoice(page);
+      const editions = await page.evaluate(() => ({
+        state: window.__murmur.state?.version,
+        save: JSON.parse(localStorage.getItem('murmur-week-v1') ?? '{}').version,
+      }));
       expect(editions.save).toBe(editions.state);
     } finally {
       await page.close();
@@ -831,17 +827,17 @@ describe('edition persistence in the browser', { timeout: 30_000 }, () => {
 it('describes when the first suggestion needs insistence', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
   try {
-    await firstChoice(page, '0.10.0');
-    expect(await page.locator('[data-o="up"] .lean').innerText()).toBe(
-      'She could be talked round: hold to insist.',
+    const { id } = await firstRefusal(page);
+    expect(await page.locator(`.opt[data-o="${id}"] .lean`).innerText()).toBe(
+      'Not for a tap. Hold to insist.',
     );
   } finally {
     await page.close();
   }
 });
 
-describe('silent edition exports', { timeout: 120_000 }, () => {
-  it('imports a full week whose last decision timed out without another input', async () => {
+describe('a downloaded week', { timeout: 300_000 }, () => {
+  it('loads a full week whose last decision timed out without another input', async () => {
     const state = newGame(7);
     while (state.phase !== 'end') {
       if (state.phase === 'evening') queueInput(state, { kind: 'next' });
@@ -851,7 +847,7 @@ describe('silent edition exports', { timeout: 120_000 }, () => {
       }
     }
     const page = await browser.newPage();
-    page.setDefaultTimeout(120_000);
+    page.setDefaultTimeout(240_000);
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
@@ -859,14 +855,7 @@ describe('silent edition exports', { timeout: 120_000 }, () => {
       await page.locator('#file').setInputFiles({
         name: 'silent-week.json',
         mimeType: 'application/json',
-        buffer: Buffer.from(
-          JSON.stringify({
-            version: state.version,
-            seed: state.seed,
-            inputs: state.inputs,
-            state: cloneState(state),
-          }),
-        ),
+        buffer: Buffer.from(JSON.stringify(await weekFile(state))),
       });
       await page.locator('.toast').waitFor();
       expect(await page.locator('.toast').innerText()).toBe(
@@ -940,7 +929,7 @@ it('opens a fully opaque menu immediately with motion enabled and labels the run
     reducedMotion: 'no-preference',
   });
   try {
-    await firstChoice(page, '0.10.0');
+    await firstChoice(page);
     await page.getByRole('button', { name: 'Game menu', exact: true }).click();
     const menu = page.getByRole('dialog', { name: 'Game menu' });
     const paint = await menu.evaluate((el) => {
@@ -952,7 +941,7 @@ it('opens a fully opaque menu immediately with motion enabled and labels the run
     expect(paint.animation).toBe('none');
     expect(await menu.locator('.menu-links details').getAttribute('open')).toBeNull();
     await menu.getByText('For developers', { exact: true }).click();
-    expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.10.0');
+    expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.12.0');
   } finally {
     await page.close();
   }

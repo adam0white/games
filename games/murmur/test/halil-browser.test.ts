@@ -71,7 +71,7 @@ const tap = async (page: Page, selector: string) => {
 describe('Halil in the browser', { timeout: 120_000 }, () => {
   it('plays a day, keeps his place, and leaves Dilan’s notebook byte for byte as it was', async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await open(page, { 'murmur-save-v1': DILAN }, shown);
+    await open(page, { 'murmur-week-v1': DILAN }, shown);
     await page.locator('#hl-go').waitFor();
     await tap(page, '#hl-go');
     expect(await page.locator('.hl-cue').getAttribute('data-cue')).toBe('waiting');
@@ -95,7 +95,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await page.locator('#hl-title-page').click();
     await page.locator('#halil-go').waitFor();
     expect(await page.locator('#halil-go').innerText()).toContain('Ramadan 1');
-    expect(await stored(page, 'murmur-save-v1')).toBe(DILAN);
+    expect(await stored(page, 'murmur-week-v1')).toBe(DILAN);
     await page.close();
   });
 
@@ -116,7 +116,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
   it('never plays or replaces a month made under other rules until asked', async () => {
     const other = '{"format":"murmur-halil/1","rules":"h9","inputs":["go"],"at":""}';
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await open(page, { 'murmur-halil-v1': other, 'murmur-save-v1': DILAN });
+    await open(page, { 'murmur-halil-v1': other, 'murmur-week-v1': DILAN });
     await page.locator('#halil-download').waitFor();
     expect(await stored(page, 'murmur-halil-v1')).toBe(other);
     await page.locator('#halil-again').click();
@@ -126,7 +126,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     await page.locator('#halil-confirm-go').click();
     await page.locator('.halil').waitFor();
     expect(await step(page)).toBe('open');
-    expect(await stored(page, 'murmur-save-v1')).toBe(DILAN);
+    expect(await stored(page, 'murmur-week-v1')).toBe(DILAN);
     await page.close();
   });
 

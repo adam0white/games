@@ -6,7 +6,7 @@ export const CAST = {
   halil: { name: 'Halil', age: 61, relation: 'the person whose head you are in' },
   nuran: { name: 'Nuran', age: null, relation: 'his wife of 35 years' },
   selin: { name: 'Selin', age: 32, relation: 'his daughter' },
-  riza: { name: 'Rıza', age: 63, relation: 'his friend of forty years' },
+  riza: { name: 'Rıza', age: 63, relation: 'his friend since they were boys' },
   hacer: { name: 'Hacer', age: 58, relation: 'his neighbour across the landing' },
   osman: { name: 'Osman', age: 55, relation: 'the market trader who owns the workshop' },
 } as const;

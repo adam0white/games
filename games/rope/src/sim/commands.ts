@@ -8,17 +8,17 @@ import {
   hfRunOf,
   MINUTE,
   need,
+  nextId,
   type Percept,
   type Person,
   perceptFor,
 } from './hf4.ts';
 export function receive(s: ClimbState, p: Person, percepts: Percept[]) {
+  const n = nextId(s);
   enqueue(s, 'observation.received', {
     person: p.id,
-    evidenceId: `rope-evidence:${s.minute}:${p.id}:${s.hfQueue.length}`,
-    percepts: percepts.map((v, i) =>
-      perceptFor(v, `rope-percept:${s.minute}:${p.id}:${s.hfQueue.length}:${i}`, s),
-    ),
+    evidenceId: `rope-evidence:${s.minute}:${p.id}:${n}`,
+    percepts: percepts.map((v, i) => perceptFor(v, `rope-percept:${s.minute}:${p.id}:${n}:${i}`, s)),
   });
 }
 export function setGoal(
@@ -39,7 +39,7 @@ export function setGoal(
     request: {
       type: 'goal',
       goal: {
-        id: data.id ?? `goal:${p.id}:${s.minute}:${s.hfQueue.length}`,
+        id: data.id ?? `goal:${p.id}:${s.minute}:${nextId(s)}`,
         label: data.label,
         serves: data.serves,
         advancedBy: data.advancedBy,
@@ -74,7 +74,7 @@ export function commit(
       type: 'commit',
       commitment: {
         ...data,
-        id: `commitment:${p.id}:${s.minute}:${s.hfQueue.length}`,
+        id: `commitment:${p.id}:${s.minute}:${nextId(s)}`,
         from: Math.round(data.from * MINUTE),
         until: Math.round(data.until * MINUTE),
       },

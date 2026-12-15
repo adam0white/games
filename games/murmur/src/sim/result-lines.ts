@@ -39,9 +39,9 @@ const RETELLINGS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The first telling not yet used in this run, or the authored line once every telling has been used. */
-export function freshResult(used: string[] | undefined, line: string): string {
+export function freshResult(used: string[], line: string): string {
   const retellings = RETELLINGS[line];
-  if (!used || !retellings) return line;
+  if (!retellings) return line;
   const next = [line, ...retellings].find((candidate) => !used.includes(candidate)) ?? line;
   if (!used.includes(next)) used.push(next);
   return next;

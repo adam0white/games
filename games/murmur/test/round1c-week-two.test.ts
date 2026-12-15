@@ -1,12 +1,7 @@
 import { exportRun, forkRun, readRunHistory } from '@adam0white/human-framework';
 import { expect, it } from 'vitest';
-import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import {
-  CORRECTED_EDITION,
-  CORRECTED_OUTCOMES_EDITION,
-  PLAYTEST_EDITION,
-  PLAYTEST_OUTCOMES_EDITION,
-} from '../src/sim/edition.ts';
+import { dayStart } from '../src/sim/dilan-content.ts';
+import { OUTCOMES_VERSION } from '../src/sim/edition.ts';
 import { playedFirstWeek } from '../src/sim/firstweek.ts';
 import {
   anotherWeek,
@@ -75,27 +70,16 @@ it('records and penalizes the second oversleep on day eight', () => {
   expect(completed).toMatchObject({
     payload: { outcome: { actual: { psychological: { esteem: -0.2, competence: -0.1 } } } },
   });
-  const retained = newGame(17, CORRECTED_EDITION);
-  const oldCtx = { ...c, version: retained.version };
-  const oldTruth = option(retained, 'late-8', 'truth', oldCtx);
-  expect(words(oldTruth.done, oldCtx)).toContain('handed her the tea');
-  expect(typeof oldTruth.gives === 'function' && oldTruth.gives(oldCtx)).toEqual({
-    esteem: 0.1,
-    safety: 0.1,
-  });
 }, 180_000);
 
 it('reports the dance outcome only from Tuesday of the outcomes week', () => {
-  const state = newGame(17, PLAYTEST_OUTCOMES_EDITION);
+  const state = newGame(17, OUTCOMES_VERSION);
   state.day = 15;
   expect(outcomeThreads(state)).toEqual(['The old covered-delivery grievance remains open.']);
   state.day = 16;
   expect(outcomeThreads(state).join(' ')).toContain('did not attend Aylin’s dance night');
   state.flags.outcomes = { dance: 'attended' };
   expect(outcomeThreads(state).join(' ')).toContain('attended Aylin’s dance night on her terms');
-  const retained = newGame(17, CORRECTED_OUTCOMES_EDITION);
-  retained.day = 15;
-  expect(outcomeThreads(retained).join(' ')).toContain('did not attend Aylin’s dance night');
 });
 
 it('starts the selected three-week campaign at Monday of week two and continues to week three', () => {
@@ -116,7 +100,7 @@ it('starts the selected three-week campaign at Monday of week two and continues 
 }, 240_000);
 
 it('keeps Mum’s Monday, Wednesday, and Thursday interruptions distinct in each new campaign', () => {
-  for (const version of [newGame(17).version, NEXT_VERSION, PLAYTEST_OUTCOMES_EDITION]) {
+  for (const version of [newGame(17).version, NEXT_VERSION, OUTCOMES_VERSION]) {
     const state = newGame(17, version);
     const descriptions = [8, 10, 11].map((day) => {
       const m = momentsOf(day, version).find((m) => m.id === `mum-attention-${day}`);
@@ -140,8 +124,6 @@ it('resolves the missed Friday deadline and the cancelled tea on Saturday', () =
   expect(lines).toMatch(/Friday’s deadline had passed without her signed copy/);
   expect(lines).toMatch(/Aylin replied to the apology Dilan sent after staying at the depot/);
   expect(lines).not.toMatch(/Aylin rang|angry|waited by the phone/);
-  state.version = CORRECTED_EDITION;
-  expect(weekTwoThreads(state)).toContain('A corner of the letter sticks out under the fruit bowl.');
 });
 
 it('links the returned copy and the tea that happened to their completed choices', () => {
@@ -159,34 +141,9 @@ it('links the returned copy and the tea that happened to their completed choices
   expect(lines).toMatch(/Aylin.*Friday’s tea/);
 });
 
-it('counts the two kept Mum calls from the second-week pages without assigning Mum a reaction', () => {
-  const state = newGame(17, PLAYTEST_EDITION);
-  state.day = 13;
-  state.pages = [8, 9, 10, 11, 12].map((day) => ({
-    day,
-    kept: day === 8 || day === 11 ? [LABEL.mum] : [],
-    missed: day === 8 || day === 11 ? [] : [LABEL.mum],
-    style: 'accounting',
-    resolves: [],
-    aboutYou: '',
-    herLine: '',
-    phrases: [],
-    turnedAlone: [],
-    learned: [],
-    hands: { you: 0.5, pull: 0.5 },
-  }));
-  const lines = weekTwoThreads(state).join(' ');
-  expect(lines).toContain('Dilan kept two of her promised calls to Mum this week.');
-  expect(lines).not.toMatch(/list|waited by the phone/);
-});
-
 it('describes trust moving even while Dilan still trusts the other voice more', () => {
-  const edition = newGame(17).version;
   const start = { you: 0.5, pull: 0.75 };
-  expect(trustChangeWords(edition, { start, end: { you: 0.62, pull: 0.74 } })).toContain('your advice more');
-  expect(trustChangeWords(edition, { start, end: { you: 0.4, pull: 0.75 } })).toContain('your advice less');
-  expect(trustChangeWords(edition, { start, end: { you: 0.49, pull: 0.74 } })).toContain(
-    'stayed about the same',
-  );
-  expect(trustChangeWords(CORRECTED_EDITION, { start, end: { you: 0.4, pull: 0.75 } })).toBeUndefined();
+  expect(trustChangeWords({ start, end: { you: 0.62, pull: 0.74 } })).toContain('your advice more');
+  expect(trustChangeWords({ start, end: { you: 0.4, pull: 0.75 } })).toContain('your advice less');
+  expect(trustChangeWords({ start, end: { you: 0.49, pull: 0.74 } })).toContain('stayed about the same');
 });

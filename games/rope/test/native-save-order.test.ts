@@ -103,7 +103,7 @@ it('a stale pending save cannot overwrite a replacement run', async () => {
   expect(saved.season.seed).toBe(8);
 });
 
-it('keeps failure details in lab Debug while recovery and season notices stay plain', async () => {
+it('keeps technical error text to the lab view while recovery and season notices stay plain', async () => {
   vi.stubGlobal(
     'Worker',
     class {
@@ -131,7 +131,7 @@ it('keeps failure details in lab Debug while recovery and season notices stay pl
     await d.flushSave();
     expect(d.saveNotice.textContent).toContain('This progress was not saved. Download before closing.');
     expect(d.saveNotice.textContent.includes(raw)).toBe(lab);
-    if (lab) expect(d.saveNotice.querySelector('details')?.open).toBe(false);
+    expect(document.body.textContent).not.toContain('Debug');
     save.mockRestore();
 
     const fresh = vi.spyOn(d.continuity, 'fresh').mockRejectedValue(new Error(raw));

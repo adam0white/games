@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, MOUNTAINS, queueInput, snapshot, step } from '../src/sim/climb.ts';
-import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, FRAMEWORK_VERSION, packState } from '../src/sim/hf4.ts';
 import { exportClimb, newSeason, replayExport, type SeasonState } from '../src/sim/season.ts';
 import type { Continuity } from '../src/ui/continuity.ts';
 import { Game } from '../src/ui/game.ts';
@@ -159,19 +159,26 @@ it('keeps the ordinary menu bounded and confirms a new game inline', async () =>
   expect(query('[data-menu-confirm]').hidden).toBe(true);
 });
 
-it('offers public pacing and collapsed run diagnostics beside privacy without cast controls', async () => {
+it('offers public pacing, help and version in plain view, without cast controls', async () => {
   const d = await boot();
   expect(d.climb.fieldRules?.bladder).toBe(true);
   expect(d.climb.fieldRules?.bladder).toBe(true);
   expect(document.querySelector('[data-field]')).toBeNull();
   tap('.menu-trigger');
   expect(document.querySelectorAll('[data-pace]')).toHaveLength(4);
-  const debug = query('[data-debug]') as HTMLDetailsElement;
-  expect(debug.open).toBe(false);
-  expect(debug.parentElement?.querySelector('a')?.textContent).toBe('Lab privacy');
-  expect(debug.querySelector('[data-menu-export]')).toBeNull();
-  expect(query('[data-menu-export]')).not.toBeNull();
-  expect(debug.querySelector('a, button')).toBeNull();
+  const help = query('[data-help]');
+  expect(help.querySelector('h3')?.textContent).toBe('Help and version');
+  expect(help.textContent).toContain(`Human Framework ${FRAMEWORK_VERSION}`);
+  expect(help.querySelector('[data-menu-export]')).not.toBeNull();
+  expect(document.querySelector('.game-menu details')).toBeNull();
+  expect(document.body.textContent).not.toContain('Debug');
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.game-menu a')];
+  expect(links.find((a) => a.textContent === 'All games')?.href).toBe(
+    'https://pocketpicnic.party/?who=story',
+  );
+  expect(links.find((a) => a.textContent === 'Lab privacy')?.href).toBe(
+    'https://human.adamwhite.work/lab/privacy/',
+  );
   expect(document.querySelector('[data-menu-people], [data-continuity], [data-fork]')).toBeNull();
   expect(query('[data-cast-shelf]').getAttribute('href')).toBe('https://human.adamwhite.work/lab/people/');
 });
@@ -313,9 +320,7 @@ it('a failed real admission keeps the saved season and ownership, without silent
   expect(game.continuity.ownership()).toEqual(ownership);
   expect(document.querySelector('.page-title details')).toBeNull();
   tap('.menu-trigger');
-  const debug = query('[data-debug]') as HTMLDetailsElement;
-  expect(debug.open).toBe(false);
-  expect(debug.textContent).not.toContain('Shelf unavailable');
+  expect(query('[data-help]').textContent).not.toContain('Shelf unavailable');
   tap('[data-menu-close]');
   expect(document.querySelector('[data-local]')).toBeNull();
   expect(document.querySelector('[data-retry]')).not.toBeNull();

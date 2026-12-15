@@ -1,0 +1,86 @@
+/** The phone call between Dilan and Halil: four moments, two words. What each of them is ready to do was settled
+ * by how the player left them at the end of their own stories; nothing on the call changes it. */
+
+/** What the call reads from the two finished stories. Copied into the call's own save, so it stays as it was. */
+export interface Before {
+  /** Dilan said at work that a mistake was hers. */
+  owned: boolean;
+  /** Ece took the blame for it, and it was never put right. */
+  blamed: boolean;
+  /** How often Dilan called Mum. */
+  calls: number;
+  /** On the holiday Halil did these by himself: he said it, he rang his daughter, he opened the door. */
+  plain: boolean;
+  call: boolean;
+  door: boolean;
+}
+
+export const CALL_IDS = ['ring', 'plain', 'true', 'stay'] as const;
+export type CallId = (typeof CALL_IDS)[number];
+/** In whose head each moment is heard. */
+export const HEAD: Record<CallId, 'Dilan' | 'Halil' | 'both'> = {
+  ring: 'Dilan',
+  plain: 'Halil',
+  true: 'Halil',
+  stay: 'both',
+};
+
+export const WORDS = 2;
+/** Dilan's week has five evenings on which she can call. */
+export const OFTEN = 3;
+
+export function ready(before: Before, id: CallId): boolean {
+  switch (id) {
+    case 'ring':
+      return before.owned;
+    case 'plain':
+      return before.plain;
+    case 'true':
+      return before.call;
+    case 'stay':
+      return before.door && before.calls >= OFTEN;
+  }
+}
+
+export const TAPS = ['go', 'say', 'quiet'] as const;
+export type Tap = (typeof TAPS)[number];
+export type Outcome = 'said' | 'alone' | 'undone';
+export type Step = { kind: 'open' } | { kind: 'card' | 'after'; id: CallId } | { kind: 'last' };
+
+export interface Call {
+  before: Before;
+  step: Step;
+  words: number;
+  did: Partial<Record<CallId, Outcome>>;
+}
+
+export const begin = (before: Before): Call => ({ before, step: { kind: 'open' }, words: WORDS, did: {} });
+
+export function accepts(call: Call): Tap[] {
+  if (call.step.kind === 'last') return [];
+  if (call.step.kind !== 'card') return ['go'];
+  return call.words > 0 ? ['say', 'quiet'] : ['quiet'];
+}
+
+export function apply(call: Call, tap: Tap): Call {
+  if (!accepts(call).includes(tap)) throw Error(`The call does not take ${tap} here.`);
+  const { step } = call;
+  if (step.kind === 'card') {
+    const outcome = tap === 'say' ? 'said' : ready(call.before, step.id) ? 'alone' : 'undone';
+    return {
+      ...call,
+      step: { kind: 'after', id: step.id },
+      words: call.words - (tap === 'say' ? 1 : 0),
+      did: { ...call.did, [step.id]: outcome },
+    };
+  }
+  const next = CALL_IDS[step.kind === 'after' ? CALL_IDS.indexOf(step.id) + 1 : 0];
+  return { ...call, step: next ? { kind: 'card', id: next } : { kind: 'last' } };
+}
+
+export const replay = (before: Before, taps: readonly Tap[]): Call => taps.reduce(apply, begin(before));
+
+/** It was done, whoever began it. */
+export const did = (call: Call, id: CallId): boolean => call.did[id] === 'said' || call.did[id] === 'alone';
+/** You spoke although it was about to happen. */
+export const over = (call: Call, id: CallId): boolean => call.did[id] === 'said' && ready(call.before, id);

@@ -1,6 +1,5 @@
 /** Edition0.6.1: dialling is not the whole promised call. A distraction tests whether she stays. */
 
-import { hasPlaytestCorrections, hasStoryCorrections } from './edition.ts';
 import type { Moment } from './types.ts';
 
 const interruptions = [
@@ -23,18 +22,12 @@ export const MUM_CALLS: Moment[] = [8, 9, 10, 11, 12].map((day) => ({
   at: (c) => (day === 12 && c.flags.w2?.earlyBus ? 17 * 60 + 29 : 18 * 60 + 14),
   place: 'phone',
   when: (c) => c.chosen[`bus-${day}`] === 'call',
-  scene: (c) =>
-    hasStoryCorrections(c.version)
-      ? `${interruptions[day - 8]} Dilan promised Mum twenty minutes.`
-      : 'Mum answers. A video starts playing on the seat beside Dilan. Mum pauses halfway through a sentence. Dilan promised her twenty minutes, not just a hello.',
+  scene: () => `${interruptions[day - 8]} Dilan promised Mum twenty minutes.`,
   pull: {
     to: 'scroll',
-    line: (c) =>
-      hasStoryCorrections(c.version)
-        ? 'Keep the line open. You can look at your phone while Mum talks.'
-        : 'Keep the line open. You can listen and watch at the same time.',
+    line: 'Keep the line open. You can look at your phone while Mum talks.',
   },
-  options: (c) => [
+  options: [
     {
       id: 'listen',
       ink: 'Put the screen away. Let Mum finish.',
@@ -46,13 +39,8 @@ export const MUM_CALLS: Moment[] = [8, 9, 10, 11, 12].map((day) => ({
       advertises: { belonging: 0.15, esteem: -0.15 },
       gives: { belonging: 0.45, meaning: 0.2 },
       norms: [{ normId: 'kindness-to-parents', relation: 'fulfills' }],
-      phrase: hasPlaytestCorrections(c.version)
-        ? { id: 'mum-time', kind: 'redirect', text: 'Make time to talk' }
-        : { id: 'ten', kind: 'redirect', text: 'It’s ten minutes' },
-      done: (c) =>
-        hasStoryCorrections(c.version)
-          ? conversations[day - 8]!
-          : 'She put the screen away. Mum finished the story. They talked until Dilan’s stop.',
+      phrase: { id: 'mum-time', kind: 'redirect', text: 'Make time to talk' },
+      done: conversations[day - 8] ?? '',
     },
     {
       id: 'later',
@@ -66,10 +54,7 @@ export const MUM_CALLS: Moment[] = [8, 9, 10, 11, 12].map((day) => ({
     },
     {
       id: 'scroll',
-      ink: (c) =>
-        hasStoryCorrections(c.version)
-          ? 'Keep the line open and look at your phone.'
-          : 'Keep the line open and watch the video.',
+      ink: 'Keep the line open and look at your phone.',
       label: 'watch while Mum talks',
       action: 'scroll',
       duration: 17,
@@ -80,7 +65,4 @@ export const MUM_CALLS: Moment[] = [8, 9, 10, 11, 12].map((day) => ({
       done: 'Mum asked if she was still there. Dilan asked her to start again, but the bus had reached her stop. The promised conversation was unfinished.',
     },
   ],
-  after: (s, chosen) => {
-    if (chosen === 'listen') s.flags.calls = (s.flags.calls ?? 0) + 1;
-  },
 }));

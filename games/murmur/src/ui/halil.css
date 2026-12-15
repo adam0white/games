@@ -326,3 +326,10 @@
   font-size: 17px;
   margin: 18px 0 6px;
 }
+/* The phone call has no menu, only a way out. */
+.hl-top .hl-leave {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0 8px;
+  font-size: 16px;
+}

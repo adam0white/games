@@ -1,7 +1,6 @@
 /** Week two: what being depended on does to an ordinary week. Week one's last page is fact. */
 
-import { DAY0, LABEL } from './dilan-content.ts';
-import { hasPlaytestCorrections, hasWillingness, isHf4Edition } from './edition.ts';
+import { DAY0 } from './dilan-content.ts';
 import { callFacts, completedChoices } from './facts.ts';
 import { releasePromise, requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
@@ -10,11 +9,7 @@ import type { Ctx, GameState, Moment, Opt } from './types.ts';
 const at = (h: number, m = 0) => h * 60 + m;
 const absolute = (day: number, minute: number) => DAY0 + (day - 1) * 1440 + minute;
 const dayLine = (c: Ctx, lines: string[]) => lines[c.weekday - 1] ?? lines[0] ?? '';
-// Every current HF4 route uses weekday-specific words; historical replay uses src/legacy.
-const routineWords = (legacy: string, nights: string[]) => (c: Ctx) =>
-  isHf4Edition(c.version) || c.version === '0.4.1' || c.version === '0.4.2' || c.version === '0.5.0'
-    ? dayLine(c, nights)
-    : legacy;
+const routine = (nights: string[]) => (c: Ctx) => dayLine(c, nights);
 const w2 = (s: GameState) => (s.flags.w2 ??= {});
 const had = (c: Ctx, line: string) => c.weekOne?.threads.includes(line) ?? false;
 const ownColumns = (c: Ctx) =>
@@ -31,7 +26,6 @@ const changedScreen = (c: Ctx) =>
 const feetStrong = (c: Ctx) => (c.phrases.find((p) => p.id === 'feet')?.practice ?? 0) >= FEET_ALONE_FROM;
 
 export const FEET_ALONE_FROM = 0.45;
-export const upAloneLine = '“Put your feet on the floor,” she told herself. Then she got up.';
 
 function mumOpening(c: Ctx): string {
   const sent = c.weekOne?.sent ?? c.flags.sent;
@@ -98,7 +92,7 @@ function alarm(day: number): Moment {
 }
 
 function late(day: number): Moment {
-  const repeated = (c: Ctx) => (c.flags.lateDays ?? 0) >= (hasPlaytestCorrections(c.version) ? 1 : 2);
+  const repeated = (c: Ctx) => (c.flags.lateDays ?? 0) >= 1;
   return {
     id: `late-${day}`,
     day,
@@ -106,17 +100,13 @@ function late(day: number): Moment {
     place: 'depot',
     when: (c) => c.flags.late === true,
     scene: (c) =>
-      hasWillingness(c.version)
-        ? dayLine(c, [
-            'It is 08:25. Murat sets his tea on the filing cabinet. “What held you up?”',
-            'It is 08:25. Murat checks the van keys. He asks what time she left home.',
-            'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
-            'It is 08:25. Murat draws a line under her name. He waits for her to explain.',
-            'It is 08:25. Murat holds out the delivery sheet. “What happened this time?”',
-          ])
-        : c.flags.lied !== undefined && c.flags.lied < c.day
-          ? 'It is 08:25. Murat looks from her to the clock. He does not mention the ring road.'
-          : 'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
+      dayLine(c, [
+        'It is 08:25. Murat sets his tea on the filing cabinet. “What held you up?”',
+        'It is 08:25. Murat checks the van keys. He asks what time she left home.',
+        'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
+        'It is 08:25. Murat draws a line under her name. He waits for her to explain.',
+        'It is 08:25. Murat holds out the delivery sheet. “What happened this time?”',
+      ]),
     pull: {
       to: 'lie',
       line: 'Say the ring road delayed you. He has a whole shift to think about.',
@@ -184,7 +174,7 @@ function bus(day: number): Moment {
       to: 'scroll',
       line: (c) =>
         dayLine(c, [
-          !hasWillingness(c.version) || callFacts(c).some((fact) => fact.day === 6 || fact.day === 7)
+          callFacts(c).some((fact) => fact.day === 6 || fact.day === 7)
             ? 'You spoke to her as recently as the weekend. You can wait before talking again.'
             : 'You can look at the photograph when you get home.',
           'It’s nothing urgent. She said so herself.',
@@ -197,7 +187,7 @@ function bus(day: number): Moment {
     options: [
       {
         id: 'call',
-        ink: routineWords('Call Mum.', [
+        ink: routine([
           'Ring her. Ask what the photograph is.',
           'Call her back. Even if it’s nothing urgent, she has something to say.',
           'Call Mum before going to Aylin’s.',
@@ -225,7 +215,7 @@ function bus(day: number): Moment {
       },
       {
         id: 'scroll',
-        ink: routineWords('Scroll for a bit.', [
+        ink: routine([
           'Look at something that isn’t Mum’s photograph.',
           'Leave the missed call unanswered. Watch something.',
           'Watch videos of other people’s dinners for a bit.',
@@ -251,7 +241,7 @@ function bus(day: number): Moment {
       },
       {
         id: 'text',
-        ink: routineWords('Text Mum and promise to call tomorrow.', [
+        ink: routine([
           'Text Mum to say you cannot see what the photo shows and will call tomorrow.',
           'Text Mum to say you saw her call and promise to call tomorrow.',
           'Text Mum to say you are going to Aylin’s and will call tomorrow.',
@@ -294,7 +284,7 @@ function bed(day: number): Moment {
         'It is 21:30. Dilan is in bed. She has a sentence in her head and no pen within reach.',
         'It is 21:30. Dilan is in bed. Aylin has sent a photograph of the leftovers.',
         'It is 21:30. Dilan is in bed. There is a dent in her finger where she has been gripping the pen.',
-        hasPlaytestCorrections(c.version) && c.flags.w2?.aylin === 'yes' && c.flags.w2?.earlyBus
+        c.flags.w2?.aylin === 'yes' && c.flags.w2?.earlyBus
           ? 'It is 21:30. Dilan is home after tea at Aylin’s. She gets into bed and remembers leaving her scarf on Aylin’s kitchen chair.'
           : 'It is 21:30. Dilan is in bed. The bag is on the chair.',
       ]),
@@ -314,7 +304,7 @@ function bed(day: number): Moment {
     options: [
       {
         id: 'write',
-        ink: routineWords('Write the day down.', [
+        ink: routine([
           'Open the notebook. Start with Monday.',
           'Write down what you told Ece.',
           'Write half a page about dinner. It counts.',
@@ -340,7 +330,7 @@ function bed(day: number): Moment {
       },
       {
         id: 'scroll',
-        ink: routineWords('Watch one more video.', [
+        ink: routine([
           'Watch somebody else tidy for a bit.',
           'Watch one short video. You have talked enough.',
           'See what somebody else made for dinner.',
@@ -364,7 +354,7 @@ function bed(day: number): Moment {
       },
       {
         id: 'sleep',
-        ink: routineWords('Put the phone on the floor and go to sleep.', [
+        ink: routine([
           'Put the phone down. Monday is enough.',
           'Leave the sentence unwritten and go to sleep.',
           'Save the photo of the leftovers and put the phone down.',
@@ -377,7 +367,7 @@ function bed(day: number): Moment {
         advertises: { rest: 0.1 },
         gives: (c) => (c.tired ? { rest: 0.2, autonomy: 0.15 } : { rest: 0.1 }),
         placeId: 'bed',
-        done: routineWords('She put the phone face down on the floor, and slept.', [
+        done: routine([
           'She put the phone face down on the floor. Monday could stay unwritten.',
           'The sentence went round once more. By morning she had lost it.',
           'She saved Aylin’s photograph and put the phone down. There was lunch for tomorrow.',
@@ -401,17 +391,13 @@ const renewalSummary =
 
 const signLetter: Opt = {
   id: 'sign',
-  ink: (c) =>
-    hasPlaytestCorrections(c.version) ? 'Sign it and return it to the building office.' : 'Sign it.',
+  ink: 'Sign it and return it to the building office.',
   label: 'sign the letter',
   action: 'sign-letter',
   duration: 5,
   advertises: { autonomy: 0.15 },
   gives: { autonomy: 0.1 },
-  done: (c) =>
-    hasPlaytestCorrections(c.version)
-      ? 'She signed it and dropped the signed copy in the building office’s letter slot.'
-      : 'She signed it and put it back in the envelope.',
+  done: 'She signed it and dropped the signed copy in the building office’s letter slot.',
 };
 const putLetter: Opt = {
   id: 'bowl',
@@ -1154,10 +1140,8 @@ const friday: Moment[] = [
     day: 12,
     at: at(12, 40),
     place: 'yard',
-    scene: (c) =>
-      hasPlaytestCorrections(c.version)
-        ? 'Dilan is eating lunch on the loading dock. Aylin texts: “Are you still coming over for tea after work?”'
-        : 'Dilan is eating lunch on the loading dock. Aylin texts: “Are we still all right for later?”',
+    scene: () =>
+      'Dilan is eating lunch on the loading dock. Aylin texts: “Are you still coming over for tea after work?”',
     pull: {
       to: 'yes',
       line: 'Say yes. Let one thing stay simple.',
@@ -1329,50 +1313,6 @@ const saturday: Moment[] = [
 
 export const WEEK_TWO: Moment[] = [...monday, ...tuesday, ...wednesday, ...thursday, ...friday, ...saturday];
 
-export function weekTwoHerLine(s: GameState): string {
-  const f = s.flags.w2 ?? {};
-  switch (s.day - 7) {
-    case 1:
-      return f.returns === 'let'
-        ? 'The returned parcels were handled correctly. Ece didn’t need me to check them.'
-        : f.room === 'shelf'
-          ? 'There is more space on the floor now.'
-          : 'I had hot tea. That’s what I remember.';
-    case 2:
-      return f.advice === 'ask'
-        ? 'Ece had an answer. I was halfway through giving her mine.'
-        : f.advice === 'soften'
-          ? 'I told her to say “might”. That was helpful, wasn’t it?'
-          : 'I heard myself say it like I’d made it up.';
-    case 3:
-      return f.family === 'salt'
-        ? 'Aylin says I sound like Mum. She added the salt, though.'
-        : f.family === 'sit'
-          ? 'The food burned a little in the pan. We sat down anyway.'
-          : 'Aylin fed me standing up. It counted.';
-    case 4:
-      return f.evening === 'practice'
-        ? 'She can close the depot now. I spent my evening helping her.'
-        : f.practice === 'thursday'
-          ? 'I wasn’t there when I said I would be.'
-          : f.board === 'restore'
-            ? 'I can read the delivery board again. Ece has her sheet.'
-            : 'I had to ask where things were. They were all there.';
-    case 5:
-      return f.close === 'stay'
-        ? 'She needed me less by the end. I still missed the bus.'
-        : f.close === 'open'
-          ? 'I said I couldn’t. She let me go. I’m still thinking about it.'
-          : f.board === 'restore' && !f.practised
-            ? 'I saw her name on the phone. I let it ring.'
-            : 'The depot closed without me. Apparently that’s good.';
-    default:
-      return f.saturday === 'offer'
-        ? 'She wants to try Monday first.'
-        : 'It’s Saturday. I can make tea for myself for a bit.';
-  }
-}
-
 export function weekTwoThreads(s: GameState): string[] {
   const f = s.flags.w2 ?? {};
   const lines = [
@@ -1402,46 +1342,24 @@ export function weekTwoThreads(s: GameState): string[] {
   )
     lines.push('The shelf is still standing in its place in the room.');
   else lines.push('The unfinished shelf parts are still taking up space on the floor.');
-  const rang = s.facts
-    ? new Set(
-        callFacts(s)
-          .filter((fact) => fact.day >= 8 && fact.day <= 12)
-          .map((fact) => fact.day),
-      ).size
-    : s.pages.filter((pg) => pg.day >= 8 && pg.kept.includes(LABEL.mum)).length;
-  if (hasPlaytestCorrections(s.version)) {
-    const count = ['none', 'one', 'two', 'three', 'four', 'five'][rang] ?? String(rang);
-    lines.push(`Dilan kept ${count} of her promised calls to Mum this week.`);
-    lines.push(
-      f.letter === 'sign'
-        ? 'On Saturday the building office sent a receipt. It had received her signed copy on time.'
-        : 'On Saturday the building office texted that Friday’s deadline had passed without her signed copy. She would have to ring on Monday to ask for another copy.',
-    );
-    lines.push(
-      f.aylin === 'yes' && f.close === 'stay'
-        ? 'On Saturday Aylin replied to the apology Dilan sent after staying at the depot: “Tea tomorrow instead?”'
-        : f.aylin === 'yes' && f.earlyBus
-          ? 'On Saturday Aylin texted about Friday’s tea. Dilan had left her scarf on the kitchen chair.'
-          : 'They hadn’t met for tea on Friday. On Saturday Aylin texted to suggest another day.',
-    );
-    return lines;
-  }
-  lines.push(
-    rang >= 4
-      ? 'Mum has stopped saying “no need to call”. She just says “there you are”.'
-      : rang >= 2
-        ? 'Dilan called Mum on some evenings and not others. Mum is keeping a list, kindly.'
-        : 'Mum sent a photo of the tomato plant, without a message. It was doing well.',
-  );
-  if (f.letterRead) lines.push('She read the tenancy letter.');
+  const rang = new Set(
+    callFacts(s)
+      .filter((fact) => fact.day >= 8 && fact.day <= 12)
+      .map((fact) => fact.day),
+  ).size;
+  const count = ['none', 'one', 'two', 'three', 'four', 'five'][rang] ?? String(rang);
+  lines.push(`Dilan kept ${count} of her promised calls to Mum this week.`);
   lines.push(
     f.letter === 'sign'
-      ? 'The tenancy letter is back in its envelope.'
-      : f.letter === 'read'
-        ? 'The tenancy letter is still unsigned by her shoes.'
-        : f.letter === 'unopened'
-          ? 'The tenancy letter is still by the door.'
-          : 'A corner of the letter sticks out under the fruit bowl.',
+      ? 'On Saturday the building office sent a receipt. It had received her signed copy on time.'
+      : 'On Saturday the building office texted that Friday’s deadline had passed without her signed copy. She would have to ring on Monday to ask for another copy.',
+  );
+  lines.push(
+    f.aylin === 'yes' && f.close === 'stay'
+      ? 'On Saturday Aylin replied to the apology Dilan sent after staying at the depot: “Tea tomorrow instead?”'
+      : f.aylin === 'yes' && f.earlyBus
+        ? 'On Saturday Aylin texted about Friday’s tea. Dilan had left her scarf on the kitchen chair.'
+        : 'They hadn’t met for tea on Friday. On Saturday Aylin texted to suggest another day.',
   );
   return lines;
 }

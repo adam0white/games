@@ -35,10 +35,11 @@ it.each(['4.8.1', '4.13.0'])('tells players to start fresh when a %s save is res
   expect(() => readSaved(JSON.stringify(file))).toThrow(/start a fresh season/i);
 });
 // Seed-7 three-minute control rebased on published HF 4.17.0; old engine hashes are not compared.
+// The ids of the host's inputs are in the hash. They are counted since 2026-12-15 (nextId).
 it('retains current full-state replay hashes', () => {
   const { climb } = newSeason(7);
   for (let i = 0; i < 3; i++) step(climb);
   expect(proofHash(JSON.parse(snapshot(climb)))).toBe(
-    '8b8f53660baa87ec54972fcd84030568037ca350d6012dd3b2c423a2bca59e2c',
+    'e3584187420ad2df55bcce8ea27fb002ff805132fd28d7cc83297849193d09a2',
   );
 });

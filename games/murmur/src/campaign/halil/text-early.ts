@@ -58,7 +58,7 @@ export const EARLY: Record<string, CardText> = {
       'Ten to six. The queue goes round the corner. It is the same queue as last year.',
       'The baker does not ask. He wraps two.',
       'Halil pays for two.',
-      'Rıza comes out of the bakery sideways, with a tray on his shoulder. He does the deliveries for them in Ramadan. He looks at the two loaves.',
+      'Rıza comes out of the bakery by the side door, with a tray on his shoulder. The front door is open. He does the deliveries for them this Ramadan. He looks at the two loaves.',
       'RIZA: Two. Nuran would have sent you back for a third.',
     ],
     pencil: () => 'Say it is for a customer.',
@@ -69,7 +69,7 @@ export const EARLY: Record<string, CardText> = {
       wording === 0
         ? 'HALIL: Nobody is coming. My hand did it.'
         : 'HALIL: Before you ask. It’s one too many. My hand did it.',
-      'RIZA: Mine still sets the alarm for the factory.',
+      'RIZA: Mine still takes the bins down at a quarter to nine.',
       'He shifts the tray.',
       'RIZA: Give it here. Hacer is on my round.',
     ],
@@ -578,7 +578,7 @@ export const EARLY: Record<string, CardText> = {
     undone: () => ['He sits until it passes. It does not pass.', 'RIZA: Right.', ...nurse()],
     look: {
       name: 'the bicycle',
-      text: 'The bread crate on Rıza’s bicycle is tied on with a washing line. Nuran lent him the line. It was nine years ago and she asked after it monthly.',
+      text: 'The bread crate on Rıza’s bicycle is tied on with a washing line. Nuran lent him the line nine years ago, when he was home for the summer. She asked after it every summer.',
     },
   },
 
@@ -727,7 +727,7 @@ function clinic(s: Story): string[] {
         : ['HALIL: I stood up for it.', 'DOCTOR: That is not a food.']),
     'DOCTOR: You went white because you are dry and you have hardly eaten. So no fast today. Drink this while I watch you.',
     'DOCTOR: And your blood pressure is high. The tablet is what keeps it down. Tonight, with water, and the same hour every day. Come back tomorrow, and we talk about fasting when it is down.',
-    'RIZA, in the doorway: You told me the same, the year of my kidney. “A sick man makes up the day. A stubborn man makes work for his friends.”',
+    'RIZA, in the doorway: You told me the same on the phone, the year of my kidney. “A sick man makes up the day. A stubborn man makes work for his friends.”',
     'HALIL: I said that?',
     'RIZA: You were unbearable.',
   ];

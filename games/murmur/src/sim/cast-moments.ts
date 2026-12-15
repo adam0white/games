@@ -1,4 +1,5 @@
 /** Authored cast visit, independent of the simulation runtime. */
+import { dayStart } from './dilan-content.ts';
 import type { Moment } from './types.ts';
 
 export const CAST_MOMENTS: Moment[] = [
@@ -37,7 +38,10 @@ export const CAST_MOMENTS: Moment[] = [
       },
     ],
     after: (s, chosen) => {
-      if (chosen === 'repair-with-aylin') s.flags.shelf = 2;
+      const together = s.cast?.encounters.some(
+        (e) => e.person === 'aylin' && e.action === 'shelf' && e.at >= dayStart(6),
+      );
+      if (chosen === 'repair-with-aylin' && together) s.flags.shelf = 2;
     },
   },
 ];

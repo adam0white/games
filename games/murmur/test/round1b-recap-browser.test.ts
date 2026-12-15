@@ -1,6 +1,6 @@
 import { createServer } from 'vite';
 import { expect, it } from 'vitest';
-import { WILLINGNESS_EDITION } from '../src/sim/edition.ts';
+import { GAME_VERSION } from '../src/sim/edition.ts';
 import { launchBrowser } from './browser.ts';
 
 it('keeps the Wednesday kitchen call and opens the Friday car-park call on Saturday at 390×844', async () => {
@@ -24,7 +24,7 @@ it('keeps the Wednesday kitchen call and opens the Friday car-park call on Satur
       await game.ready;
       game.fast = true;
       game.start(17, edition);
-    }, WILLINGNESS_EDITION);
+    }, GAME_VERSION);
     const reach = (target: number) =>
       page.evaluate(async (day) => {
         const game = window.__murmur;

@@ -1,5 +1,5 @@
-import { DAY0, dayStart, LABEL } from '../sim/dilan-content.ts';
-import { hasPlaytestCorrections, isCanonicalEdition, isOutcomesEdition, trustBand } from '../sim/edition.ts';
+import { DAY0, LABEL } from '../sim/dilan-content.ts';
+import { isOutcomesEdition, trustBand } from '../sim/edition.ts';
 import { callFacts } from '../sim/facts.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
 import { type CardView, DAY_NAMES, type Lean } from '../sim/game.ts';
@@ -27,8 +27,7 @@ export function trustShiftWords(before: number, after: number): string | undefin
 
 export function willingnessWords(tap: Lean, hold: Lean, capped = false): string {
   if (tap === 'yes' || tap === 'if pushed') return 'She is willing.';
-  if (!capped && (hold === 'yes' || hold === 'if pushed'))
-    return 'She could be talked round: hold to insist.';
+  if (!capped && (hold === 'yes' || hold === 'if pushed')) return 'Not for a tap. Hold to insist.';
   return 'She is against it today.';
 }
 
@@ -63,7 +62,6 @@ export function spokenAction(label: string): string {
     'check the returns herself': 'check the returns myself',
     'tell Aylin she is unsure': 'tell Aylin I’m unsure',
     'tell Ece she cannot stay': 'tell Ece I can’t stay',
-    'Finish your own board with a coffee.': 'finish my own board with a coffee',
     'Name the crooked support. Ask Aylin for a short practical visit.':
       'name the uneven shelf support and ask Aylin for a short visit',
     'Stay for dinner. Ask what Aylin wants to do on her own evening.':
@@ -73,7 +71,14 @@ export function spokenAction(label: string): string {
     'Decline the extra route. Ask Murat to open the allocation record with you.':
       'decline the extra route and ask Murat to look at the delivery assignment record with me',
   };
-  return firstPerson[label] ?? label;
+  if (firstPerson[label]) return firstPerson[label];
+  // Some choices carry the words on the button. Inside her sentence they lose the capital and become hers.
+  if (!/^[A-Z][a-z]+ /u.test(label)) return label;
+  return `${label[0]?.toLowerCase()}${label.slice(1)}`
+    .replace(/\.$/u, '')
+    .replace(/\byour\b/gu, 'my')
+    .replace(/\byou (?=can|will|are)/gu, 'I ')
+    .replace(/\byou\b/gu, 'me');
 }
 
 /** Authored options may already carry quotation marks. Add just one pair for display. */
@@ -133,7 +138,6 @@ export function conversationWords(s: GameState, text: string, at?: number): stri
   ) {
     return 'By the time she looked up from the phone, she was two stops late again.';
   }
-  if (s.version !== '0.4.2' && s.version !== '0.5.0' && !isCanonicalEdition(s.version)) return text;
   const extra: Record<string, string> = {
     'They talked for twenty minutes. Mum told her about the neighbour’s roof. Dilan laughed twice.':
       '“He says he can patch it himself,” Mum said. “He said that before the rain, too.”',
@@ -149,8 +153,7 @@ export function conversationWords(s: GameState, text: string, at?: number): stri
 export function intentionWords(s: GameState, label: string): string {
   if (label === LABEL.alarm) return 'I want to get up when the alarm rings.';
   if (label === LABEL.mum) {
-    const did = (moment: string, option: string) =>
-      s.facts ? s.facts.some((fact) => fact.id === `${moment}:${option}`) : s.chosen[moment] === option;
+    const did = (moment: string, option: string) => s.facts.some((fact) => fact.id === `${moment}:${option}`);
     if (s.day === 1 && did('note-1', 'reply')) return 'I told Aylin I’d call Mum tonight.';
     if (s.day > 1 && did(`bus-${s.day - 1}`, 'text')) return 'I texted Mum to say I’d call today.';
     return 'I want to make time to talk to Mum.';
@@ -228,11 +231,6 @@ export function answerThoughts(s: GameState, a: Answer, records: MomentRecord[])
   return lines;
 }
 
-/** One actual learned phrase; no tally and no claim about still-pending advice. */
-export function keptWords(s: GameState): string | undefined {
-  return s.phrases.at(-1)?.text;
-}
-
 /** The final card's own recorded input; earlier pressure never counts here. */
 export function finalInputWords(s: GameState, records: MomentRecord[]): string | undefined {
   const ending =
@@ -263,8 +261,7 @@ export function finalNoteLabel(s: GameState, f: Final): string {
 }
 
 /** Describe movement even when the same voice stays ahead. */
-export function trustChangeWords(version: string, { start, end }: Final['hands']): string | undefined {
-  if (!hasPlaytestCorrections(version)) return undefined;
+export function trustChangeWords({ start, end }: Final['hands']): string {
   const movement = (change: number) => (change > 0.02 ? 'more' : change < -0.02 ? 'less' : null);
   const you = movement(end.you - start.you);
   const pull = movement(end.pull - start.pull);
@@ -298,15 +295,7 @@ export function sceneWords(s: GameState, text: string, at: number): string {
     )
     .replace('Mum is bringing everything.', 'Mum is bringing dinner.')
     .replace('Mum is cutting a cake nobody asked her to bring.', 'Mum is cutting the cake.');
-  const letterWasRead = s.facts
-    ? s.facts.some((fact) => fact.how === 'read-letter' && fact.minute <= at)
-    : s.log.some(
-        (line) =>
-          line.who === 'narrator' &&
-          line.at <= at &&
-          line.at >= dayStart(s.day) &&
-          line.text.includes('The renewal is for one year.'),
-      );
+  const letterWasRead = s.facts.some((fact) => fact.how === 'read-letter' && fact.minute <= at);
   if (out.startsWith('Dilan has read the tenancy letter.') && letterWasRead) {
     out = 'The tenancy letter is still unsigned. The envelope is open by her shoes.';
   }

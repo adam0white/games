@@ -1,11 +1,7 @@
 import { exportRun, readRunHistory } from '@adam0white/human-framework';
 import { describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import {
-  CORRECTED_OUTCOMES_EDITION,
-  PLAYTEST_EDITION,
-  PLAYTEST_THREE_WEEK_EDITION,
-} from '../src/sim/edition.ts';
+import { OUTCOMES_VERSION } from '../src/sim/edition.ts';
 import { cardView, NEXT_VERSION, newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import { ctxOf } from '../src/sim/game-hf4.ts';
 import { momentById, momentsOf } from '../src/sim/moments.ts';
@@ -13,7 +9,6 @@ import { weekStanding } from '../src/sim/standing.ts';
 import type { Ctx, GameState, Opt } from '../src/sim/types.ts';
 import { journalLines, type MomentRecord } from '../src/ui/journal.ts';
 import { finalInputWords, finalNoteLabel } from '../src/ui/presentation.ts';
-import { notebookTally } from '../src/ui/tally.ts';
 
 function reach(s: GameState, id: string) {
   for (let count = 0; count < 150; count++) {
@@ -97,20 +92,17 @@ it('gives each completed week-two call its own conversation', () => {
   expect(new Set(endings).size).toBe(5);
 });
 
-it.each([NEXT_VERSION, CORRECTED_OUTCOMES_EDITION])(
-  'varies week-one bus calls in the %s campaign',
-  (edition) => {
-    const c = ctxOf(newGame(17, edition));
-    const endings = [1, 2, 4, 5].map((day) => {
-      const ctx = { ...c, day, weekday: day };
-      const { options } = momentById(`bus-${day}`, edition);
-      const call = (typeof options === 'function' ? options(ctx) : options).find((o) => o.id === 'call');
-      if (!call) throw Error('Missing call option');
-      return authoredText(call, ctx);
-    });
-    expect(new Set(endings).size).toBe(4);
-  },
-);
+it.each([NEXT_VERSION, OUTCOMES_VERSION])('varies week-one bus calls in the %s campaign', (edition) => {
+  const c = ctxOf(newGame(17, edition));
+  const endings = [1, 2, 4, 5].map((day) => {
+    const ctx = { ...c, day, weekday: day };
+    const { options } = momentById(`bus-${day}`, edition);
+    const call = (typeof options === 'function' ? options(ctx) : options).find((o) => o.id === 'call');
+    if (!call) throw Error('Missing call option');
+    return authoredText(call, ctx);
+  });
+  expect(new Set(endings).size).toBe(4);
+});
 
 it('recalls advice on the actual third Saturday card', () => {
   const s = newGame(17, NEXT_VERSION);
@@ -146,12 +138,6 @@ function finishedWeek(day: number, version?: string) {
   return s;
 }
 
-it('counts only recorded inputs from the third week', () => {
-  const s = finishedWeek(20, PLAYTEST_THREE_WEEK_EDITION);
-  for (const day of [1, 8, 15]) s.inputs.push({ kind: 'quiet', at: dayStart(day) });
-  expect(notebookTally(s, true)).toContain('1 recorded choice');
-});
-
 it('names missed alarms without predicting loss of the route', () => {
   const s = finishedWeek(6);
   s.pages = [
@@ -162,22 +148,21 @@ it('names missed alarms without predicting loss of the route', () => {
       style: 'accounting',
       resolves: [],
       aboutYou: '',
-      herLine: '',
       phrases: [],
       turnedAlone: [],
       learned: [],
       hands: { you: 0.5, pull: 0.5 },
     },
   ];
-  // From 0.11 the first week also names what people lost.
+  // The first week also names what people lost.
   expect(weekStanding(s)?.line).toBe(
-    'Dilan overslept on several mornings this week. She never called Mum. She did not make time for Aylin.',
+    'Dilan overslept on several mornings this week. She never called Mum. She left Ece to manage alone at the depot.',
   );
 });
 
 it('answers Saturday’s text without saying Dilan is at work', async () => {
   const { replyWords } = await import('../src/ui/reply.ts');
-  const s = newGame(17, PLAYTEST_EDITION);
+  const s = newGame(17);
   s.day = 13;
   s.queue = ['ece-13'];
   s.card = { moment: 'ece-13', openedAt: s.minute, closesAt: s.minute + 5, borrowed: false };

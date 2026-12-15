@@ -1029,15 +1029,6 @@ summary {
   width: 100%;
   min-height: 52px;
 }
-.page-actions .action-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.page-actions .action-pair button {
-  font-size: 14px;
-  padding: 6px;
-}
 .title h1 {
   font-size: 40px;
   margin: 20px 0 0;
@@ -2232,5 +2223,13 @@ body {
   }
   #dayroot.day.has-card .card-actions .opt .ink {
     font-size: 17px;
+  }
+}
+
+/* A line that has scrolled half away fades out, so it never reads as part of the status above it. */
+@media (max-width: 699px) {
+  .day:not(.has-card) > .journal {
+    padding-top: 16px;
+    mask-image: linear-gradient(to bottom, transparent, black 16px);
   }
 }

@@ -132,10 +132,7 @@ function replayer(
       // This is replay's evening rule: next can share the last answer's minute.
       while (
         history.phase === 'day' &&
-        (history.minute < input.at ||
-          input.kind === 'next' ||
-          input.kind === 'one-cast-release' ||
-          input.kind === 'cast-pause')
+        (history.minute < input.at || input.kind === 'next' || input.kind === 'cast-pause')
       )
         minute();
       advance(() => queueInput(history, input), input.kind === 'quiet' ? 'explicit' : null);
@@ -151,7 +148,7 @@ function replayer(
       return { ...r, done: shown, completed: shown !== undefined };
     });
   };
-  return { history, catchUp, read, consumed: () => consumed };
+  return { history, raw, catchUp, read, consumed: () => consumed };
 }
 
 /**
@@ -219,17 +216,12 @@ export function recordsCache() {
     prefix = JSON.stringify(s.inputs.slice(0, r.consumed()));
     return r.read(s);
   };
-  return { get, rebuilds: () => rebuilds };
-}
-
-/** A journal scene boundary's resolved suggestion and choice. */
-export function momentRecord(s: GameState, sceneAt: number): MomentRecord | undefined {
-  return momentRecords(s).find((record) => record.sceneAt === sceneAt);
-}
-
-/** The same record while the latest answer is still below the current card. */
-export function answerRecord(s: GameState, a: Answer): MomentRecord | undefined {
-  return momentRecords(s).find((record) => record.moment === a.moment && record.answer.at === a.at);
+  /** Every record with its outcome line, hidden or not: what a save keeps. */
+  const all = (s: GameState): MomentRecord[] => {
+    get(s);
+    return r?.raw ?? [];
+  };
+  return { get, all, rebuilds: () => rebuilds };
 }
 
 const live = recordsCache();
@@ -237,3 +229,7 @@ const live = recordsCache();
 export function liveRecords(s: GameState): MomentRecord[] {
   return live.get(s);
 }
+export const journalCopy = (s: GameState): MomentRecord[] => live.all(s);
+/** Hands a restored game the records its save kept, so the journal replays nothing. */
+export const resumeJournal = (s: GameState, raw: MomentRecord[]): void =>
+  void replayed.set(s, { history: forkState(s), raw, consumed: s.applied });

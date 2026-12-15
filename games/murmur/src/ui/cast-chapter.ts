@@ -1,9 +1,11 @@
 import { assertCastMetadata, requireCastPerson, requireCastPublication } from '../sim/cast-authority.ts';
-import { isHf4Edition, sourceRules } from '../sim/edition.ts';
+import { CAST_RULES } from '../sim/edition.ts';
 import { assertNotebookState, compactNotebook } from './notebook.ts';
 import { storeSourceArchive } from './source-archive.ts';
 
 /** Current canonical UI transport. Only explicit new chapters claim; files never acquire ownership by loading. */
+
+import { exportRunCopy, hasFullHistory, type Run } from '@adam0white/human-framework';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
 const ENGINE_VERSION = __HUMAN_FRAMEWORK_VERSION__;
@@ -34,15 +36,15 @@ import {
   shelf,
 } from './continuity.ts';
 import { journalWatch } from './journal.ts';
+import { playAgain } from './play-again.ts';
 
 declare const __MURMUR_BUILD__: string;
-const sourceFor = (version: string) => ({
+const source = {
   game: 'murmur',
   build: __MURMUR_BUILD__,
   engine: ENGINE_VERSION,
-  rules: sourceRules(version),
-});
-const source = sourceFor(GAME_VERSION);
+  rules: CAST_RULES,
+};
 export interface CastSourceRecord {
   head: PersonaEnvelope;
   inputCount: number;
@@ -86,16 +88,7 @@ export async function freshCanonicalWeek(
       run.castScope = 'shared';
       run.castAdmission = { kind: 'shared', expectedHeads };
       assertCastMetadata(run);
-      const key = `murmur-held-cast:${crypto.randomUUID()}`;
-      const entry = { accepted: false, state: cloneState(run) };
-      localStorage.setItem(key, JSON.stringify(entry));
-      const keys = JSON.parse(localStorage.getItem('murmur-held-cast-index') ?? '[]') as string[];
-      keys.unshift(key);
-      localStorage.setItem('murmur-held-cast-index', JSON.stringify(keys));
-      const result = await shelf.request<T>(request);
-      entry.accepted = true;
-      localStorage.setItem(key, JSON.stringify(entry));
-      return result;
+      return shelf.request<T>(request);
     },
   };
   const result = await claimCastChapterBatch(
@@ -103,7 +96,7 @@ export async function freshCanonicalWeek(
     CAST.map((c) => c.castId),
     source,
     async (inputs) => {
-      prepared = await prepareCastChapter(inputs, seed, {}, version);
+      prepared = await prepareCastChapter(inputs, seed);
       prepared.blocked = [
         ...new Set(candidateIds.filter((id) => !inputs.some((i) => i.parent.castId === id))),
       ];
@@ -113,7 +106,7 @@ export async function freshCanonicalWeek(
       isCurrent,
       admitPerson: async (input) => {
         requireSharedWrite(input.parent.castId);
-        await prepareCastChapter([input], seed, {}, version);
+        await prepareCastChapter([input], seed);
       },
     },
   );
@@ -127,21 +120,25 @@ export async function freshCanonicalWeek(
     assertCastMetadata(s);
     return s;
   }
-  const empty = await prepareCastChapter([], seed, {}, version);
+  const empty = await prepareCastChapter([], seed);
   const s = newGame(seed, version, empty);
   s.castAdmission = { kind: 'shared', expectedHeads };
   assertCastMetadata(s);
   s.castScope = 'shared';
   return s;
 }
+/** Who may publish this week, and where it came from. The rules never read these. */
+const OWNERSHIP = [
+  'castAdmission',
+  'castHeads',
+  'castScope',
+  'castHeadScopes',
+  'castSources',
+  'fileHistory',
+] as const;
 function simulationOnly(s: GameState | GameStateSnapshot) {
   const copy = 'host' in s.hf ? cloneState(s as GameState) : structuredClone(s);
-  delete copy.castAdmission;
-  delete copy.fileHistory;
-  delete copy.castHeads;
-  delete copy.castScope;
-  delete copy.castHeadScopes;
-  delete copy.castSources;
+  for (const key of OWNERSHIP) delete copy[key];
   return copy;
 }
 /** Play a saved game again from its seed and inputs, and collect the journal's records on the way. */
@@ -160,6 +157,31 @@ function rebuild(json: Omit<GameStateSnapshot, 'hf'>) {
   if (json.phase !== 'day' && run.phase === 'day') journal.watch(run, () => step(run), null);
   return { run, keepJournal: () => journal.keep(run) };
 }
+/**
+ * Everything the rules know at this moment, as text, for comparing two games. It reads a game opened from its saved
+ * copy as well as a whole one, because it looks only at the newest part of the past.
+ */
+export function weekMark(s: GameState): string {
+  const { hf, ...host } = s;
+  for (const key of OWNERSHIP) delete host[key];
+  const { run, activity: _derived, ...bridge } = hf;
+  return canonicalPersona({ host, bridge, run: exportRunCopy(run, { recent: true }) });
+}
+const whole = new WeakMap<Run, GameState>();
+/**
+ * The same game with its complete past, for a file or a checkpoint that must hold all of it. A game opened from its
+ * saved copy is played again from its inputs, and the result must be the game it came from.
+ */
+export async function wholeWeek(s: GameState): Promise<GameState> {
+  const opened = s.hf.run;
+  if (hasFullHistory(opened)) return s;
+  const mark = weekMark(s);
+  const run = whole.get(opened) ?? (await playAgain(s));
+  if (weekMark(run) !== mark) throw Error('Playing this week again gave a different week.');
+  whole.set(opened, run);
+  copyOwnership(s, run);
+  return run;
+}
 type Rebuilt = ReturnType<typeof rebuild>;
 /** The replay that produced a snapshot, until a validation uses it. The snapshot is still compared in full. */
 const rebuilds = new WeakMap<GameStateSnapshot, Rebuilt>();
@@ -177,14 +199,7 @@ export function rebuildSnapshot(host: Omit<GameStateSnapshot, 'hf'>): GameStateS
 function copyOwnership(from: Omit<GameStateSnapshot, 'hf'>, to: GameState): void {
   // Replay cannot create authority for a historical notebook.
   delete to.castAdmission;
-  for (const key of [
-    'castAdmission',
-    'castHeads',
-    'castScope',
-    'castHeadScopes',
-    'castSources',
-    'fileHistory',
-  ] as const)
+  for (const key of OWNERSHIP)
     if (Object.hasOwn(from, key)) Object.assign(to, { [key]: structuredClone(from[key]) });
 }
 
@@ -203,10 +218,9 @@ export async function validateCanonicalRun(json: GameStateSnapshot): Promise<Gam
   }
 }
 async function validateByReplay(json: GameStateSnapshot): Promise<GameState> {
-  if (!isHf4Edition(json.version) || !json.cast)
-    throw Error('This notebook uses an older cast edition. Start fresh.');
+  if (!json.cast) throw Error('This notebook uses an older cast edition. Start fresh.');
   if (json.castChapter) {
-    if (json.castChapter.edition !== sourceRules(json.version))
+    if (json.castChapter.edition !== CAST_RULES)
       throw Error('Cast chapter rules conflict with the notebook edition.');
     await validateCastChapter(json.castChapter, json.seed);
   }
@@ -228,7 +242,7 @@ async function validateByReplay(json: GameStateSnapshot): Promise<GameState> {
       !Number.isFinite(record.minute) ||
       !Number.isSafeInteger(record.clockMs) ||
       head.source.game !== 'murmur' ||
-      head.source.rules !== sourceRules(json.version) ||
+      head.source.rules !== CAST_RULES ||
       head.source.engine !== ENGINE_VERSION ||
       head.castRevision !== canonicalCast(id).revision
     )
@@ -307,7 +321,7 @@ async function saveCastPersonNow(
   const selectedScope = s.castHeadScopes?.[selected.castId] ?? s.castScope ?? 'local';
   if (options.fork || selectedScope === 'shared') requireSharedWrite(selected.castId);
   if (options.pause) queueInput(s, { kind: 'cast-pause', role });
-  const prefix = cloneState(s),
+  const prefix = cloneState(await wholeWeek(s)),
     cast = canonicalCast(`hf.cast.${role}.murmur`),
     parent = prefix.castHeads?.[cast.castId];
   const scope = prefix.castHeadScopes?.[cast.castId] ?? prefix.castScope ?? 'local';
@@ -325,7 +339,7 @@ async function saveCastPersonNow(
     castRevision: cast.revision,
     branchId,
     parentRevision: options.fork ? null : (parent?.revision ?? null),
-    source: sourceFor(s.version),
+    source,
     transfer: {
       ...native.transfer,
       life:
@@ -390,7 +404,9 @@ export function automaticCastCheckpoint(s: GameState | null, save: () => void): 
         requireCastPublication(s);
         requireSharedWrite(c.castId);
         try {
-          await createCastSource(s, role);
+          await createCastSource(await wholeWeek(s), role);
+          // She may have gone on into the next week in the meantime.
+          if (s.phase !== 'end') return;
         } catch {
           continue;
         }
@@ -433,7 +449,7 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
   );
   el.querySelector('#cast-history-download')?.addEventListener('click', () => {
     void (async () => {
-      const notebook = cloneState(s);
+      const notebook = cloneState(await wholeWeek(s));
       const native = await createCastHistorySource(notebook);
       const cast = canonicalCast('hf.cast.aylin.murmur');
       const parent = notebook.castHeads?.[cast.castId];
@@ -444,7 +460,7 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
         castRevision: cast.revision,
         branchId,
         parentRevision: parent?.revision ?? null,
-        source: sourceFor(notebook.version),
+        source,
         transfer: {
           ...native.transfer,
           life: parent?.transfer.life ?? initialPersonaLife(cast.castId, branchId, Date.now()),
@@ -459,7 +475,7 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
         sourceBuildBasis: notebook.fileHistory
           ? 'Imported notebook; original build is not recorded here.'
           : source.build,
-        producer: sourceFor(notebook.version),
+        producer: source,
         ownership: 'file export; no shelf claim or upload',
       };
       const a = document.createElement('a');
@@ -483,17 +499,4 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
   return el;
-}
-
-/** Accepted CAS receipts survive a late selection change. Reading a held local chapter never claims latest heads. */
-export async function heldCanonicalWeek(): Promise<GameState | null> {
-  const keys = JSON.parse(localStorage.getItem('murmur-held-cast-index') ?? '[]') as string[];
-  for (const key of keys) {
-    const entry = JSON.parse(localStorage.getItem(key) ?? 'null') as {
-      accepted: boolean;
-      state: GameStateSnapshot;
-    } | null;
-    if (entry?.accepted) return validateCanonicalRun(entry.state);
-  }
-  return null;
 }

@@ -50,3 +50,13 @@ export function promisesForDay(
     };
   return { kept: [...kept], missed: [...missed] };
 }
+
+/** What Murat has been told about the late mornings, in order: the ring road, or that she overslept. */
+export function ringRoad(record: RecordOfActions): { told: boolean; stands: boolean } {
+  const said = (record.facts ?? []).filter(({ id }) =>
+    /^(?:late-\d+:(?:lie|truth)|murat-2:(?:again|own))$/u.test(id),
+  );
+  const lie = ({ id }: ActionFact) => id.endsWith(':lie') || id.endsWith(':again');
+  const last = said.at(-1);
+  return { told: said.some(lie), stands: last !== undefined && lie(last) };
+}

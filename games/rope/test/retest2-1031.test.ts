@@ -106,7 +106,7 @@ it('the retained packets really are rope-hf4-1 starts from the earlier source', 
   expect(JSON.parse(save.start).castEdition).toBe('rope-hf4-1');
   expect(JSON.parse(exportText()).v).toBe(2);
   expect(JSON.parse(JSON.parse(exportText()).start).castEdition).toBe('rope-hf4-1');
-  expect(CAST_EDITION).toBe('rope-hf4-2');
+  expect(CAST_EDITION).toBe('rope-hf4-3');
   // The restore backstop still refuses the old state.
   expect(() => restore(save.state)).toThrow();
 });

@@ -17,7 +17,6 @@ type PromptingResponseKind = 'refuge' | 'redirect' | 'leave';
 
 import type { PersonaEnvelope } from '@adam0white/lab-client';
 import type { CastSourceRecord } from '../ui/cast-chapter.ts';
-import type { DepartureReceipt } from './one-cast.ts';
 
 /** One thing Dilan could do at a moment. */
 export interface Opt {
@@ -201,7 +200,6 @@ export interface Page {
   missed: string[];
   resolves: { label: string; marks: number }[];
   aboutYou: string;
-  herLine: string;
   phrases: { text: string; weight: number }[];
   turnedAlone: string[];
   /** A week-two morning whose alarm she handled without a card. */
@@ -214,7 +212,6 @@ export type Input =
   | { kind: 'say'; at: number; option: string; insist?: boolean; whisper?: boolean }
   | { kind: 'quiet'; at: number }
   | { kind: 'next'; at: number }
-  | { kind: 'one-cast-release'; at: number }
   | { kind: 'cast-pause'; at: number; role: import('./canonical-cast.ts').CastRole };
 export type NewInput = Input extends infer I ? (I extends { at: number } ? Omit<I, 'at'> : never) : never;
 
@@ -230,25 +227,6 @@ export interface Final {
   line: string;
 }
 
-export interface OneCastRow {
-  v: 1;
-  probe: 'dilan';
-  arm: 'fresh' | 'biography' | 'continuing';
-  scope: 'shared' | 'local' | 'file';
-  castId: string;
-  branchId: string;
-  revision: string;
-  parentRevision: string | null;
-  stage: string;
-  outcome: string;
-}
-export interface ReturnChapter {
-  prefixInputs: Input[];
-  prefixMinute: number;
-  envelope: PersonaEnvelope;
-  departure: PersonaEnvelope;
-  initialPerson: unknown;
-}
 export interface GameState {
   /** One authoritative HF4 community run and its persisted host counters. */
   hf: import('./hf4-game.ts').MurmurHf4;
@@ -261,11 +239,6 @@ export interface GameState {
   castScope?: 'shared' | 'local' | 'file';
   cast?: import('./canonical-cast.ts').CastState;
   fileHistory?: boolean;
-  oneCastDeparture?: DepartureReceipt;
-  personaHead?: PersonaEnvelope;
-  personaScope?: 'shared' | 'local' | 'file';
-  oneCast?: OneCastRow[];
-  returnChapter?: ReturnChapter;
 
   version: string;
   seed: number;
@@ -278,8 +251,8 @@ export interface GameState {
   card: Card | null;
   answer: Answer | null;
   log: LogLine[];
-  facts?: ActionFact[];
-  usedLines?: string[];
+  facts: ActionFact[];
+  usedLines: string[];
   flags: Flags;
   stats: DayStats;
   pages: Page[];

@@ -2,15 +2,11 @@ import { exportRun, forkRun, readRunHistory } from '@adam0white/human-framework'
 import { describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
 import {
-  hasPlaytestCorrections,
-  hasStoryCorrections,
-  hasWillingness,
-  isCanonicalEdition,
-  isHf4Edition,
+  isEdition,
   isOutcomesEdition,
   isThreeWeekEdition,
-  sourceRules,
-  usesWeekTwoPromises,
+  requireCurrentEdition,
+  START_FRESH,
 } from '../src/sim/edition.ts';
 import { callFacts } from '../src/sim/facts.ts';
 import { cardView, ctxOf, newGame, queueInput, runToCard, trustOf } from '../src/sim/game.ts';
@@ -18,38 +14,16 @@ import { momentById } from '../src/sim/moments.ts';
 import type { GameState } from '../src/sim/types.ts';
 import { weekTwoThreads } from '../src/sim/week2.ts';
 
-it('keeps every old edition predicate answer and assigns each new campaign its inherited corrections', () => {
-  const accepted = [
-    '0.10.0',
-    '0.10.1',
-    '0.10.2',
-    '0.10.3',
-    '0.10.4',
-    '0.10.5',
-    '0.10.6',
-    '0.10.7',
-    '0.10.8',
-    '0.11.0',
-    '0.11.1',
-    '0.11.2',
-  ];
-  const newEditions = ['0.11.0', '0.11.1', '0.11.2'];
-  const three = ['0.10.1', '0.10.4', '0.10.7', '0.11.1'];
-  const outcomes = ['0.10.2', '0.10.5', '0.10.8', '0.11.2'];
-  const canonical = ['0.10.0', '0.10.3', '0.10.6', '0.11.0'];
-  const playtest = ['0.10.6', '0.10.7', '0.10.8', ...newEditions];
-  const story = ['0.10.3', '0.10.4', '0.10.5', ...playtest];
-  for (const version of [...accepted, '0.9.2', '0.10.9', '0.11.3', 'toString']) {
-    expect(isHf4Edition(version), version).toBe(accepted.includes(version));
-    expect(isThreeWeekEdition(version), version).toBe(three.includes(version));
-    expect(isOutcomesEdition(version), version).toBe(outcomes.includes(version));
-    expect(isCanonicalEdition(version), version).toBe(canonical.includes(version));
-    expect(hasPlaytestCorrections(version), version).toBe(playtest.includes(version));
-    expect(hasStoryCorrections(version), version).toBe(story.includes(version));
-    expect(usesWeekTwoPromises(version), version).toBe([...canonical, ...playtest].includes(version));
-    expect(hasWillingness(version), version).toBe(newEditions.includes(version));
-    if (accepted.includes(version)) expect(sourceRules(version)).toBe('0.10.0');
-    else expect(() => sourceRules(version)).toThrow(/older rules/);
+it('knows one edition with three routes, and no earlier one', () => {
+  for (const version of ['0.12.0', '0.12.1', '0.12.2']) {
+    expect(isEdition(version)).toBe(true);
+    expect(isThreeWeekEdition(version)).toBe(version === '0.12.1');
+    expect(isOutcomesEdition(version)).toBe(version === '0.12.2');
+  }
+  for (const version of ['0.9.2', '0.10.0', '0.11.2', '0.12.3', 'toString', undefined]) {
+    expect(isEdition(version)).toBe(false);
+    expect(() => requireCurrentEdition(version)).toThrow(START_FRESH);
+    if (version) expect(() => newGame(17, version)).toThrow();
   }
 });
 
@@ -92,7 +66,7 @@ it('never sends a hold at lower strength than the matching tap, and sends only t
   }
 }, 90_000);
 
-describe('a completed first week under 0.11', () => {
+describe('a completed first week', () => {
   it('leaves a workable suggestion every day after a Monday spent holding', () => {
     const s = newGame(1000);
     const heard = new Set<number>();
@@ -124,9 +98,7 @@ describe('a completed first week under 0.11', () => {
     const wednesday = s.pages.find((page) => page.day === 3);
     expect(wednesday?.kept).toContain(LABEL.mum);
     expect(wednesday?.missed).not.toContain(LABEL.mum);
-    const later = s.pages
-      .filter((page) => page.day >= 3)
-      .flatMap((page) => [page.review, page.herLine, page.aboutYou]);
+    const later = s.pages.filter((page) => page.day >= 3).flatMap((page) => [page.review, page.aboutYou]);
     expect(
       [
         s.final?.note,
