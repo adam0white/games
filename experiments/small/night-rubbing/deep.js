@@ -301,11 +301,11 @@ function statusText() {
   return t(onceOver() ? 'overAgain' : 'going');
 }
 // Most of the specimen is touched and the plate is not filed: say that a second pass darkens it. Counted every 60 units rubbed.
-let overAt = -1, over = false;
+let overAt = -1, over = false, overOf = null;
 function onceOver() {
   const at = Math.floor(s.distance / 60);
-  if (at !== overAt) {
-    overAt = at; let main = 0, touched = 0;
+  if (at !== overAt || overOf !== s) {
+    overAt = at; overOf = s; let main = 0, touched = 0;
     for (let i = 0; i < s.isMain.length; i++) if (s.isMain[i]) { main++; if (s.pigment[i] > 0) touched++; }
     over = touched > main * .9;
   }
@@ -438,6 +438,7 @@ function stroke(a, b, pace) {
   }
   if (!lifted) {
     if ((before === 0 || out.found.length) && !out.tore && !skating) el('status').textContent = statusText();
+    else if (el('status').textContent === t('going') && onceOver()) el('status').textContent = statusText(); // a tear or a skate keeps its own words
     const percent = Math.min(99, Math.floor(s.coverage / s.goal * 100));
     if (V !== 'name') { el('percent').textContent = t('percent', { n: s.done ? 100 : percent }); el('fill').style.width = (s.done ? 100 : percent) + '%'; }
     else { el('fill').style.width = Math.min(100, touchedShare() * 100 / 0.25) + '%'; if (before === 0) setMode('play'); }
