@@ -499,6 +499,31 @@ test('an empty shelf can start local play without submitting an admission', asyn
   expect(f.controller.castReceipts(world)).toMatchObject({ owned: {}, authored: true });
 });
 
+test('a fresh-cast @19 month reopens while shared character history is offline', async () => {
+  const f = await fixture();
+  const world = await f.controller.arrive(7, true, 'stairwell@19');
+  advanceBuildingMinute(world);
+  const packet = nativeNotebook(world, f.controller.castReceipts(world));
+  const restored = restoreNativeNotebook(JSON.parse(JSON.stringify(packet)));
+  const shelfAccess = vi.fn(() => {
+    throw Error('Shared character history is offline');
+  });
+  const reloaded = createNativeContinuity({
+    ...f.deps,
+    shelf: {
+      ...f.deps.shelf,
+      get ready() {
+        return shelfAccess();
+      },
+    },
+  });
+  expect(restored.castReceipts).toMatchObject({ owned: {}, authored: true });
+  reloaded.restoreCastReceipts(restored.world, restored.castReceipts);
+  await reloaded.validateContinuity(restored.world);
+  expect(shelfAccess).not.toHaveBeenCalled();
+  expect(restored.world).toMatchObject({ version: 'stairwell@19', minute: world.minute });
+});
+
 test.each(['failure', 'timeout', 'invalid response'] as const)(
   'early history %s starts a local chapter that can reload without the shelf',
   async (fault) => {

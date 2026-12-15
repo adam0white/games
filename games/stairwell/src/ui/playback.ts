@@ -1,6 +1,7 @@
 import { RIDS } from '../sim/building-cast.ts';
 import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
 import { dayOf, faceToFace, type GameState, openTasks, travelMinutes } from '../sim/hf-view.ts';
+import { usesRevisedRules } from '../sim/hf-world.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS } from '../sim/stories.ts';
 import { pendingParcelAtDoor } from './plain-guidance.ts';
@@ -12,6 +13,12 @@ export function playback(
   inspecting: boolean,
   selectedSpeed: number | null = null,
 ): { rate: number; reason: string } {
+  const revised = usesRevisedRules(state.version);
+  if (!revised && state.month && (inspecting || talking))
+    return {
+      rate: 0.6,
+      reason: inspecting ? 'You are reading. Time moves slowly.' : 'You are talking. Time moves slowly.',
+    };
   if (inspecting) return { rate: 0, reason: 'You are reading. Time is paused.' };
   if (talking) return { rate: 0, reason: 'You are talking. Time is paused.' };
   if (state.k.walk || state.k.busyUntil > state.minute)
@@ -30,14 +37,40 @@ export function playback(
       rate: selectedSpeed ?? 6,
       reason: 'You are waiting with a parcel. Time follows your chosen speed.',
     };
+  if (!revised)
+    return orders.length
+      ? { rate: 0.6, reason: 'Orders are waiting.' }
+      : { rate: selectedSpeed ?? 6, reason: 'Time is passing.' };
   return {
     rate: selectedSpeed ?? (orders.length ? 2 : 8),
     reason: orders.length ? 'Orders are waiting.' : 'Time is passing.',
   };
 }
 
-export function canWait(state: GameState, talking: boolean): boolean {
-  return state.phase === 'day' && !talking;
+export function canWait(state: GameState, talking: boolean, inspecting = false): boolean {
+  if (state.phase !== 'day' || talking) return false;
+  return (
+    usesRevisedRules(state.version) ||
+    (!inspecting && !state.k.walk && state.k.busyUntil <= state.minute && openTasks(state).length === 0)
+  );
+}
+
+/** In the original editions any journal line, order change or change of faces ended Skip. */
+function waitForEvent(state: GameState): number {
+  const orderIds = () =>
+    openTasks(state)
+      .map((task) => task.id)
+      .join(',');
+  const facesHere = () => faceToFace(state).join(',');
+  const line = state.lineNo;
+  const tasks = orderIds();
+  const faces = facesHere();
+  const start = state.minute;
+  while (state.phase === 'day' && state.minute - start < 840) {
+    step(state);
+    if (state.lineNo !== line || orderIds() !== tasks || facesHere() !== faces) break;
+  }
+  return state.minute - start;
 }
 
 function taskCutoffs(state: GameState): number[] {
@@ -50,6 +83,7 @@ function taskCutoffs(state: GameState): number[] {
 
 /** Wait at the parcel's door or advance normally up to the next decision. */
 export function untilSomethingHappens(state: GameState, parcel?: number): number {
+  if (!usesRevisedRules(state.version)) return parcel === undefined ? waitForEvent(state) : 0;
   const start = state.minute;
   if (parcel !== undefined) {
     const task = state.tasks.find((task) => task.id === parcel);

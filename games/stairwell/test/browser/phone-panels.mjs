@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { advanceBuildingMinute, openBuilding } from '../../src/sim/hf-game.ts';
+import { nativeNotebook } from '../../src/ui/native-notebook.ts';
 
 const url = process.env.STAIRWELL_TEST_URL ?? 'http://127.0.0.1:5179/stairwell/';
 const browser = await chromium.launch({ headless: true });
 
-async function fullyReachable(locator, label) {
+async function fullyReachable(locator, label, scroll = true) {
   await locator.waitFor();
-  const geometry = await locator.evaluate((element) => {
-    element.scrollIntoView({ block: 'nearest' });
+  const geometry = await locator.evaluate((element, scroll) => {
+    if (scroll) element.scrollIntoView({ block: 'nearest' });
     const rect = element.getBoundingClientRect();
     const bar = document.querySelector('#app .action-bar');
     const notice = document.querySelector('#telemetry-footer');
@@ -27,13 +29,13 @@ async function fullyReachable(locator, label) {
           bar.getBoundingClientRect().bottom - document.querySelector('#app').getBoundingClientRect().bottom,
         ) <= 1,
     };
-  });
+  }, scroll);
   assert.ok(
     geometry.top >= -1 &&
       geometry.bottom <= geometry.footerTop + 1 &&
       geometry.receivesTap &&
       geometry.footerAtBottom,
-    `${label} must be fully visible and tappable after scrolling: ${JSON.stringify(geometry)}`,
+    `${label} must be fully visible and tappable ${scroll ? 'after' : 'before'} scrolling: ${JSON.stringify(geometry)}`,
   );
 }
 
@@ -131,6 +133,28 @@ try {
       await page.getByRole('button', { name: 'See the tally' }).tap();
       await fullyReachable(page.getByRole('button', { name: 'Copy', exact: true }), 'Sunday share button');
       await fullyReachable(page.locator('.sunday .page-body > :last-child'), 'Sunday recap ending');
+      if (width === 390 && height === 844) {
+        const world = openBuilding(8, 'stairwell@17');
+        while (world.minute < 19 * 60 + 30) advanceBuildingMinute(world);
+        const bins = world.tasks.find((task) => task.kind === 'bins');
+        assert.ok(bins);
+        const file = new URL('file/', url);
+        file.searchParams.set('lab', '1');
+        await page.goto(file.href);
+        await page.locator('input[type=file]').setInputFiles({
+          name: 'bins-at-1930.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(nativeNotebook(world))),
+        });
+        await page.locator('[data-tab=orders]').tap();
+        await page.locator(`[data-t="${bins.id}"]`).tap();
+        await page.getByText(/^If you do this work, you may feel/).waitFor();
+        await fullyReachable(
+          page.getByRole('button', { name: 'Go to the floor 4 landing' }),
+          'Bins trip Go',
+          false,
+        );
+      }
       console.log(`PASS: phone panels and recaps clear the footer at ${width}×${height}`);
     } finally {
       await page.close();

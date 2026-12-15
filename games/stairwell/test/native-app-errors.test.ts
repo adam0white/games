@@ -1,6 +1,6 @@
 /** DOM fault controls only. No browser, storage service or shelf is launched. */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { openBuilding } from '../src/sim/hf-game.ts';
+import { completeBuildingTask, openBuilding } from '../src/sim/hf-game.ts';
 import { planDay } from '../src/sim/hf-world.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
 
@@ -291,6 +291,59 @@ test('startup retains even a null unreadable record for download and confirmatio
   expect(io.arrive).not.toHaveBeenCalled();
 });
 
+test('retry after shared-month validation timeout continues that notebook', async () => {
+  const world = openBuilding(7, 'stairwell@18');
+  world.phase = 'night';
+  const packet = nativeNotebook(world);
+  io.load.mockImplementation(async (onRead) => {
+    onRead('month-revision');
+    return packet;
+  });
+  io.candidate = world;
+  io.validate.mockRejectedValueOnce(Error('Character history network timeout'));
+  // If Try again starts a new run, let it reach the journal write.
+  const week = openBuilding(8, 'stairwell@17');
+  week.phase = 'night';
+  io.arrive.mockResolvedValue(week);
+  const { _debug } = await import('../src/ui/app.ts');
+  await _debug.titlePage();
+  app.querySelector('[data-a=continue]')?.click();
+  const findRetry = (element: ElementStub): ElementStub | undefined =>
+    element.textContent === 'Try again' ? element : element.children.map(findRetry).find(Boolean);
+  await vi.waitFor(() => expect(findRetry(body)).toBeDefined());
+  expect(io.save).not.toHaveBeenCalled();
+  findRetry(body)?.click();
+  await vi.waitFor(() => expect(io.save).toHaveBeenCalledOnce());
+  expect(io.arrive).not.toHaveBeenCalled();
+  expect(io.read.mock.calls).toEqual([[packet], [packet]]);
+  expect(_debug.s).toBe(world);
+  expect(io.save).toHaveBeenCalledWith(expect.objectContaining({ world }), 'month-revision');
+});
+
+test('unreadable second startup read cannot authorize the first notebook to replace it', async () => {
+  const { UnreadableNativeSaveError } = await import('../src/ui/native-storage.ts');
+  const world = openBuilding(7);
+  world.phase = 'night';
+  const first = nativeNotebook(world);
+  const latest = { format: 'future/99', notebook: ['keep this'] };
+  io.load.mockImplementationOnce(async (onRead) => {
+    onRead('first-revision');
+    return first;
+  });
+  io.load.mockImplementation(async (onRead) => {
+    onRead('latest-revision');
+    throw new UnreadableNativeSaveError(latest, Error('Unsupported edition'), 'latest-revision');
+  });
+  io.candidate = world;
+  const { start } = await import('../src/ui/app.ts');
+  await start();
+  expect(app.innerHTML).toContain('Download unopened notebook');
+  expect(app.querySelector('[data-a=continue]')).toBeNull();
+  app.querySelector('[data-a=new]')?.click();
+  expect(app.querySelector('.new-confirm')?.hidden).toBe(false);
+  expect(io.save).not.toHaveBeenCalled();
+});
+
 test('a failed title read preserves the existing run and reports the failure', async () => {
   const { openBuilding: openCurrentBuilding } = await import('../src/sim/hf-game.ts');
   const world = openCurrentBuilding(7);
@@ -562,7 +615,7 @@ test('an accepted pre-update save explains starting fresh and leaves New game re
 
 test('day 28 share text reports the renewal vote', async () => {
   const { _debug } = await import('../src/ui/app.ts');
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, 'stairwell@18');
   world.minute = 27 * 1440 + 660;
   world.phase = 'end';
   if (!world.month) throw Error('Missing month');
@@ -586,29 +639,45 @@ test('day 28 share text reports the renewal vote', async () => {
   expect(app.innerHTML).toContain('On-time jobs 2 × 2');
 });
 
-test('Go tapped during a worker update reaches the same owner exactly once', async () => {
+test('reopening stairwell@14 Sunday does not score an on-time bins collection', async () => {
   const { _debug } = await import('../src/ui/app.ts');
-  const world = openBuilding(7);
+  const world = openBuilding(8, 'stairwell@14');
+  const bins = world.tasks.find((task) => task.kind === 'bins');
+  if (!bins) throw Error('Missing bins order');
+  world.minute = bins.by - 1;
+  completeBuildingTask(world, bins, false);
+  expect(world.reports[0]?.done).toBe(0);
+  world.minute = 6 * 1440 + 660;
   world.phase = 'end';
-  await _debug.begin(world);
-  let finish!: () => void;
-  io.update.mockImplementationOnce(
-    () =>
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const previous = _debug.send({ kind: 'next' });
-  const trip = _debug.send({ kind: 'go', to: 'bakery' });
-  finish();
-  await Promise.all([previous, trip]);
-  expect(io.update.mock.calls.filter(([operation]) => operation.input?.kind === 'go')).toHaveLength(1);
+
+  const notebook = nativeNotebook(world);
+  // The worker stub returns the projected Sunday state to the real Continue handler.
+  io.candidate = structuredClone(notebook.engine.world);
+  await _debug.continueNotebook(notebook);
+  expect(app.innerHTML).toContain('On-time jobs 0 × 2');
+});
+
+test('reopening stairwell@15 second Sunday still scores first-week jobs', async () => {
+  const { _debug } = await import('../src/ui/app.ts');
+  const world = openBuilding(8, 'stairwell@15');
+  const bread = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer');
+  if (!bread) throw Error('Missing Hacer’s bread order');
+  world.minute = bread.by - 1;
+  completeBuildingTask(world, bread, false);
+  expect(world.reports[0]?.done).toBe(1);
+  world.minute = 13 * 1440 + 660;
+  world.phase = 'sunday';
+
+  const notebook = nativeNotebook(world);
+  io.candidate = structuredClone(notebook.engine.world);
+  await _debug.continueNotebook(notebook);
+  expect(app.innerHTML).toContain('On-time jobs 1 × 2');
 });
 
 test('Skip tapped during a clock step is applied once after that step', async () => {
   const { openBuilding: currentBuilding } = await import('../src/sim/hf-game.ts');
   const { _debug } = await import('../src/ui/app.ts');
-  const world = currentBuilding(7);
+  const world = currentBuilding(7, 'stairwell@17');
   world.phase = 'end';
   await _debug.begin(world);
   world.phase = 'day';

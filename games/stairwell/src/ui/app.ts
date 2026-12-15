@@ -1,5 +1,5 @@
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
-import { orderRows } from './order-rows.ts';
+import { orderRows, prioritizedOrders, recommendedOrder } from './order-rows.ts';
 import { tutorialPrompt } from './tutorial.ts';
 /**
  * The Stairwell UI: a page from the kapıcı's notebook. Plain DOM, no framework. The shared native Run owns people.
@@ -40,6 +40,7 @@ import {
   WORK_START_VERSION,
   wordHint,
 } from '../sim/hf-view.ts';
+import { usesRevisedRules } from '../sim/hf-world.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS, PRIVATE_SECRETS, STORY_SECRETS } from '../sim/stories.ts';
 import {
@@ -184,7 +185,7 @@ let queuedGo: GameState | undefined;
 let waitingToSkip: GameState | undefined;
 let gameStopped = false;
 let saveConflict = false;
-async function mutate(world: GameState, operation: OwnerOperation) {
+async function mutate(world: GameState, operation: OwnerOperation, afterUpdate?: () => void) {
   if (gameBusy) return false;
   gameBusy = true;
   try {
@@ -193,7 +194,9 @@ async function mutate(world: GameState, operation: OwnerOperation) {
       forecasts: operation.forecasts ?? (selection ? [selection.to] : []),
     });
     await runningMutation;
-    return ui.s === world;
+    if (ui.s !== world) return false;
+    afterUpdate?.();
+    return true;
   } finally {
     gameBusy = false;
     runningMutation = undefined;
@@ -339,8 +342,9 @@ function mountNotice() {
   footer.append(notice);
   document.body.append(footer);
 }
-async function showLoadError(error: unknown, action: string) {
+async function showLoadError(error: unknown, action: string, retry?: () => Promise<unknown>) {
   if (error instanceof Error && error.name === 'AbortError') return;
+  const serial = loadSerial;
   console.error(action, error);
   const detail = error instanceof Error ? error.message : '';
   const submitted = error instanceof AdmissionFailure && error.submitted;
@@ -363,7 +367,7 @@ async function showLoadError(error: unknown, action: string) {
               : /began before an update/.test(detail)
                 ? detail
                 : connection
-                  ? 'The game could not check the shared history. You can try the connection again.'
+                  ? `The game could not check the shared history.${retry ? ' You can try the connection again.' : ''}`
                   : 'This game could not be checked. Use Feedback for help.';
   const dialog = document.createElement('dialog');
   dialog.className = 'sw-feedback';
@@ -391,9 +395,9 @@ async function showLoadError(error: unknown, action: string) {
     });
     actions.append(button);
   };
-  if (connection)
+  if (connection && retry)
     add('Try again', () => {
-      void startFresh(false);
+      if (serial === loadSerial) void retry();
     });
   if (submitted) {
     let recoveries: Awaited<ReturnType<typeof acceptedCastRecoveries>> = [];
@@ -580,7 +584,9 @@ async function continueNotebook(value: unknown, file = false, revision?: SaveRev
   try {
     await begin(() => restoreNotebook(value, file), file, revision);
   } catch (error) {
-    await showLoadError(error, 'The saved game could not open.');
+    await showLoadError(error, 'The saved game could not open.', () =>
+      continueNotebook(value, file, revision),
+    );
   }
 }
 function olderNotebook(): boolean {
@@ -807,6 +813,7 @@ async function startFresh(authored = true, month = false, workStart = false) {
   if (fileMode === 'file') throw new Error('Choose a saved file to play.');
   return holdLoad(async () => {
     const serial = ++loadSerial;
+    const retry = () => startFresh(authored, month, workStart);
     reader.cancel();
     invalidateContinuity();
     let s: GameState;
@@ -825,7 +832,7 @@ async function startFresh(authored = true, month = false, workStart = false) {
         },
       );
     } catch (error) {
-      if (serial === loadSerial) void showLoadError(error, 'The new game could not start.');
+      if (serial === loadSerial) void showLoadError(error, 'The new game could not start.', retry);
       return;
     }
     if (serial !== loadSerial) {
@@ -833,7 +840,7 @@ async function startFresh(authored = true, month = false, workStart = false) {
       return;
     }
     if (localNotice) localOpeningNotices.set(s, localNotice);
-    await begin(s).catch((error) => showLoadError(error, 'The new game could not start.'));
+    await begin(s).catch((error) => showLoadError(error, 'The new game could not start.', retry));
   });
 }
 
@@ -974,6 +981,7 @@ function canAdvance(world: GameState) {
   );
 }
 
+let pendingNightPage: GameState | undefined;
 async function loop(t: number) {
   const loopWorld = ui.s;
   // Keep reading position current even while the clock is held. Browser scroll
@@ -986,11 +994,18 @@ async function loop(t: number) {
     const s = ui.s;
     const dt = ui.last ? Math.min(0.25, (t - ui.last) / 1000) : 0;
     ui.last = t;
+    if (s && s === pendingNightPage && canAdvance(s)) {
+      void checkpointContinuity();
+      render(true);
+    }
     if (s && s.phase === 'day' && readHoldShown && t >= ui.readUntil && canAdvance(s)) render(false);
     if (s && s.phase === 'day' && canAdvance(s)) {
+      const revised = usesRevisedRules(s.version);
       const timing = clockPlayback(s);
-      const rate = timing.rate;
-      if (rate === 0 || skipPaused || t < ui.readUntil) ui.acc = 0;
+      const reading = t < ui.readUntil;
+      const slowReading = reading && !revised && !!s.month;
+      const rate = slowReading ? Math.min(0.6, timing.rate) : timing.rate;
+      if (rate === 0 || skipPaused || (reading && !slowReading)) ui.acc = 0;
       else ui.acc += dt * rate;
       let n = 0;
       while (ui.acc >= 1 && n < 30 && s.phase === 'day' && canAdvance(s)) {
@@ -1015,8 +1030,12 @@ async function loop(t: number) {
             .map((line) => line.text)
             .join(' ');
           voiceFrom = lines;
-          if (words)
-            ui.readUntil = Math.max(t, performance.now()) + Math.min(8000, Math.max(1800, words.length * 35));
+          if (words || !revised)
+            ui.readUntil =
+              Math.max(t, performance.now()) +
+              (revised
+                ? Math.min(8000, Math.max(1800, words.length * 35))
+                : Math.min(12000, Math.max(4000, words.length * 45)));
           ui.acc = 0;
           break;
         }
@@ -1025,14 +1044,18 @@ async function loop(t: number) {
           break;
         }
       }
+      if (ui.s !== s) return;
+      if (s.phase !== 'day') {
+        save();
+        if (canAdvance(s)) {
+          void checkpointContinuity();
+          render(true);
+        } else pendingNightPage = s;
+        return;
+      }
       if (!canAdvance(s)) return;
       if (n > 0) render(false);
       if (n > 0 && s.minute % 60 === 0) save();
-      if (s.phase !== 'day') {
-        save();
-        void checkpointContinuity();
-        render(true);
-      }
     }
   } catch (error) {
     if (ui.s !== loopWorld) return;
@@ -1188,7 +1211,8 @@ async function titlePage() {
     unreadableSaved = undefined;
     savedReadFailed = false;
   } catch (error) {
-    loaded = cachedSaved;
+    // A revision observed during this read cannot authorize an earlier notebook.
+    loaded = null;
     rememberSavedReadFailure(error);
     if (ui.s) {
       mountSaveStatus();
@@ -1313,6 +1337,7 @@ function render(full: boolean) {
   const s = ui.s;
   if (s && fileMode === 'file') fileChoosing = false;
   if (!s) return;
+  pendingNightPage = undefined;
   if (s.phase !== 'day') {
     stage?.destroy();
     stage = null;
@@ -1369,7 +1394,7 @@ function dayView(s: GameState, full: boolean) {
     : (pauseNotice({
         ...ctx,
         holding,
-        month: false,
+        month: !usesRevisedRules(s.version) && !!s.month,
         who,
         reading: infoOpen
           ? 'information'
@@ -1409,8 +1434,16 @@ function dayView(s: GameState, full: boolean) {
   root.classList.toggle('tab-here', !['orders', 'residents', 'notebook'].includes(ui.sheet));
   root.classList.toggle('decision', ['tell', 'invent'].includes(ui.sheet));
   root.classList.toggle('travelling', !!s.k.walk || s.k.busyTask !== null);
-  requiredUiValue(root.querySelector('.scene-drawing'), 'day scene drawing').innerHTML = sceneSvg(s);
-  sceneChoices(s, root.querySelectorAll<SVGElement>('.scene [data-go]'));
+  const drawing = requiredUiValue(root.querySelector('.scene-drawing'), 'day scene drawing');
+  const active = document.activeElement;
+  const focusedPlace = drawing.contains(active) ? active?.getAttribute('data-go') : undefined;
+  drawing.innerHTML = sceneSvg(s);
+  const hits = drawing.querySelectorAll<SVGElement>('[data-go]');
+  sceneChoices(s, hits);
+  if (focusedPlace)
+    [...hits]
+      .find((hit) => hit.dataset.go === focusedPlace && hit.getAttribute('tabindex') === '0')
+      ?.focus({ preventScroll: true });
   const voice = overlayVoice(s, voiceFrom);
   requiredUiValue(root.querySelector<HTMLElement>('.speech-overlay'), 'day speech overlay').textContent =
     voice && performance.now() < ui.readUntil
@@ -1478,11 +1511,10 @@ function renderTutorial(s: GameState, root: HTMLElement) {
     task = openTasks(s).find((t) => !t.wrongDoor && !t.custody);
     tutorialTask = task?.id ?? null;
   }
-  if (tutorialActive && !selection && !s.k.walk && task?.carried && task.done === undefined) {
-    const first = openTasks(s)
-      .filter((t) => !t.wrongDoor && !t.custody)
-      .sort((a, b) => Number(!!b.carried) - Number(!!a.carried) || a.by - b.by)[0];
-    if (first?.carried) {
+  const revised = usesRevisedRules(s.version);
+  if (tutorialActive && !selection && !s.k.walk && (revised || task?.carried) && task?.done === undefined) {
+    const first = recommendedOrder(s);
+    if (first && (revised || first.carried)) {
       tutorialTask = first.id;
       task = first;
     }
@@ -1624,15 +1656,14 @@ function tripActions(s: GameState, el: HTMLElement) {
     return;
   }
   refreshSelection(s);
-  const tasks = openTasks(s)
-    .filter((t) => !t.wrongDoor && !t.custody)
-    .sort((a, b) => Number(a.by < s.minute) - Number(b.by < s.minute) || a.by - b.by);
-  const waiting = tasks.find((t) => pendingParcelAtDoor(s, t, s.k.at));
+  const revised = usesRevisedRules(s.version);
+  const tasks = prioritizedOrders(s).filter((t) => !t.wrongDoor && !t.custody);
+  const waiting = revised ? tasks.find((t) => pendingParcelAtDoor(s, t, s.k.at)) : undefined;
   const task = selection
     ? selection.task !== null
       ? tasks.find((t) => t.id === selection?.task)
       : tasks.find((t) => t.place === selection?.to && (t.carried || !t.pickup))
-    : (waiting ?? tasks[0]);
+    : recommendedOrder(s, tasks);
   const to = selection?.to ?? (task ? (task.carried || !task.pickup ? task.place : task.pickup) : null);
   if (task && canStartWork(s, task)) {
     el.innerHTML = `<div class="trip-line"><b>${esc(task.label)}</b><span>${task.work} minutes of work here</span></div><button class="primary" data-start-work>Start work</button>`;
@@ -1641,6 +1672,11 @@ function tripActions(s: GameState, el: HTMLElement) {
       selection = null;
       render(false);
     });
+    return;
+  }
+  if (!revised && to && task && pendingParcelAtDoor(s, task, to)) {
+    el.innerHTML = `<div class="trip-line"><b>${esc(RESIDENTS[task.for].name)} · ${esc(task.label)}</b><span>You are waiting here with the parcel. ${esc(recipientAtDoor(s, task.for))}</span></div><button data-rest-trip>Take a ten-minute break</button>`;
+    el.querySelector('[data-rest-trip]')?.addEventListener('click', () => send({ kind: 'rest' }));
     return;
   }
   if (task && task === waiting) {
@@ -1682,10 +1718,19 @@ function tripActions(s: GameState, el: HTMLElement) {
       : person
         ? `${RESIDENTS[person].name} · flat ${RESIDENTS[person].flat}`
         : placeName(to);
-    el.innerHTML = `<div class="trip-line"><b>${esc(title)}</b><span>${esc(placeName(to))} · ${first} min walk${second ? `, then ${esc(placeName(requiredUiValue(task, 'second trip task').place))} · ${second} min walk` : ''} · there about ${clockOf(s.minute + first)}${second ? ` · delivery about ${clockOf(arrive)}` : ''}${task?.work ? ` · done about ${clockOf(finish)} (includes ${task.work} min of work)` : ''}${task ? ` · due ${clockOf(task.by)}` : ''}${task && finish > task.by ? `<strong class="late"> · about ${finish - task.by} min late</strong>` : ''}${!task && to.startsWith('door:') && rOf(s, to.slice(5) as Rid).where === 'work' ? ` · ${RESIDENTS[to.slice(5) as Rid].name} is out` : ''}</span>${forecast ? `<span class="soft">${esc(forecast)}</span>` : ''}</div><button class="primary" data-a="go">Go to ${esc(placeName(to))}</button>${selection && !task ? '<button data-a="clear-trip">Back</button>' : ''}`;
+    const trip = `${to}:${task?.id ?? ''}`;
+    const previousGo = el.querySelector<HTMLButtonElement>('[data-a=go]');
+    const sameTrip = previousGo?.dataset.trip === trip;
+    const forecastScroll = sameTrip ? el.querySelector('.trip-line')?.scrollTop : undefined;
+    const focusedGo = sameTrip && previousGo === document.activeElement;
+    el.innerHTML = `<div class="trip-line"><b>${esc(title)}</b><span>${esc(placeName(to))} · ${first} min walk${second ? `, then ${esc(placeName(requiredUiValue(task, 'second trip task').place))} · ${second} min walk` : ''} · there about ${clockOf(s.minute + first)}${second ? ` · delivery about ${clockOf(arrive)}` : ''}${task?.work ? ` · done about ${clockOf(finish)} (includes ${task.work} min of work)` : ''}${task ? ` · due ${clockOf(task.by)}` : ''}${task && finish > task.by ? `<strong class="late"> · about ${finish - task.by} min late</strong>` : ''}${!task && to.startsWith('door:') && rOf(s, to.slice(5) as Rid).where === 'work' ? ` · ${RESIDENTS[to.slice(5) as Rid].name} is out` : ''}</span>${forecast ? `<span class="soft">${esc(forecast)}</span>` : ''}</div><button class="primary" data-a="go" data-trip="${esc(trip)}">Go to ${esc(placeName(to))}</button>${selection && !task ? '<button data-a="clear-trip">Back</button>' : ''}`;
+    const preview = el.querySelector('.trip-line');
+    if (preview && forecastScroll !== undefined) preview.scrollTop = forecastScroll;
     el.insertAdjacentHTML('beforeend', '<button data-rest-trip>Take a ten-minute break</button>');
     el.querySelector('[data-rest-trip]')?.addEventListener('click', () => send({ kind: 'rest' }));
-    el.querySelector<HTMLButtonElement>('[data-a=go]')?.addEventListener('click', (event) => {
+    const go = el.querySelector<HTMLButtonElement>('[data-a=go]');
+    if (focusedGo) go?.focus({ preventScroll: true });
+    go?.addEventListener('click', (event) => {
       (event.currentTarget as HTMLButtonElement).disabled = true;
       const p = selection?.person ?? null;
       goTo(s, to, p, () => {
@@ -1717,7 +1762,7 @@ async function skip(parcel?: number) {
     }
     if (!canAdvance(world)) return;
     const context = pacingContext(world);
-    if (!canWait(world, context.talking)) return;
+    if (!canWait(world, context.talking, context.inspecting)) return;
     if (context.inspecting) {
       app().querySelector<HTMLElement>('#game-info:popover-open')?.hidePopover();
       ui.sheet = 'none';
@@ -1725,12 +1770,16 @@ async function skip(parcel?: number) {
     }
     const lines = world.lineNo;
     const before = world.minute;
-    if (!(await mutate(world, { kind: 'wait', parcel })) || ui.s !== world) return;
-    ui.acc = 0;
-    voiceFrom = lines;
-    ui.readUntil = performance.now() + 6000;
-    skipPaused = true;
-    skipAtDeadline = parcel === undefined && world.minute === before;
+    const revised = usesRevisedRules(world.version);
+    // Apply the pause before releasing the mutation to a queued Go.
+    const applied = await mutate(world, { kind: 'wait', parcel }, () => {
+      ui.acc = 0;
+      voiceFrom = lines;
+      ui.readUntil = performance.now() + (revised ? 6000 : 8000);
+      skipPaused = revised;
+      skipAtDeadline = revised && parcel === undefined && world.minute === before;
+    });
+    if (!applied || ui.s !== world) return;
     save();
     if (world.phase !== 'day') void checkpointContinuity();
   } catch (error) {
@@ -1745,10 +1794,11 @@ async function skip(parcel?: number) {
 
 function renderClockActions(s: GameState, root: HTMLElement) {
   const controls = requiredUiValue(root.querySelector<HTMLElement>('.time-actions'), 'time controls');
-  const { talking } = pacingContext(s);
-  const enabled = canWait(s, talking) && !gameStopped;
+  const { talking, inspecting } = pacingContext(s);
+  const revised = usesRevisedRules(s.version);
+  const enabled = canWait(s, talking, inspecting) && !gameStopped;
   if (!controls.firstChild) {
-    controls.innerHTML = `<button data-a="wait" aria-label="Skip to the next decision" title="${SKIP_ENDPOINT}">Skip</button><button data-a="resume-clock" hidden>Resume clock</button>`;
+    controls.innerHTML = `<button data-a="wait" aria-label="Skip to the next ${revised ? 'decision' : 'event'}" title="${revised ? SKIP_ENDPOINT : 'Stops at the next journal line, changed order, arrival or departure.'}">Skip</button><button data-a="resume-clock" hidden>Resume clock</button>`;
     controls.querySelector('[data-a=wait]')?.addEventListener('click', () => void skip());
     controls.querySelector('[data-a=resume-clock]')?.addEventListener('click', () => {
       skipPaused = false;
@@ -1756,8 +1806,9 @@ function renderClockActions(s: GameState, root: HTMLElement) {
       render(false);
     });
   }
-  requiredUiValue(controls.querySelector<HTMLButtonElement>('[data-a=wait]'), 'Skip').disabled =
-    !enabled || waitingToSkip === s || (skipPaused && skipAtDeadline);
+  const wait = requiredUiValue(controls.querySelector<HTMLButtonElement>('[data-a=wait]'), 'Skip');
+  wait.disabled = !enabled || waitingToSkip === s || (skipPaused && skipAtDeadline);
+  wait.hidden = !revised && !enabled;
   requiredUiValue(controls.querySelector<HTMLButtonElement>('[data-a=resume-clock]'), 'Resume clock').hidden =
     !skipPaused;
 }
@@ -2133,26 +2184,17 @@ function sheet(s: GameState, el: HTMLElement) {
   if (!conversation) el.classList.remove('conversation');
   if (!who) {
     el.innerHTML = placeHtml(s);
-    el.querySelector('[data-a=swap]')?.addEventListener('click', () => send({ kind: 'prank', what: 'swap' }));
-    el.querySelector('[data-a="gate"]')?.addEventListener('click', () =>
-      send({ kind: 'prank', what: 'gate' }),
-    );
-    el.querySelector('[data-a="knock"]')?.addEventListener('click', () => {
-      if (at.startsWith('door:')) send({ kind: 'knock', who: at.slice(5) as Rid });
-    });
-    for (const b of el.querySelectorAll<HTMLElement>('[data-go]'))
-      b.addEventListener('click', () => choose(s, b.dataset.go as Place));
+    wirePlace(s, el);
     return;
   }
   if (ui.dismissed === `${at}:${who}`) {
-    el.innerHTML = `<button data-a="reopen">Talk to ${esc(RESIDENTS[who].name)}</button>${placeHtml(s, true)}`;
+    el.innerHTML = `<button data-a="reopen">Talk to ${esc(RESIDENTS[who].name)}</button>${placeHtml(s)}`;
     el.querySelector('[data-a="reopen"]')?.addEventListener('click', () => {
       ui.dismissed = '';
       ui.sheetKey = '';
       render(false);
     });
-    for (const b of el.querySelectorAll<HTMLElement>('[data-go]'))
-      b.addEventListener('click', () => choose(s, b.dataset.go as Place));
+    wirePlace(s, el);
     return;
   }
   const html = doorHtml(s, who, faces);
@@ -2195,7 +2237,17 @@ function canSwap(s: GameState) {
   );
 }
 
-function placeHtml(s: GameState, _small = false): string {
+function wirePlace(s: GameState, el: HTMLElement) {
+  el.querySelector('[data-a=swap]')?.addEventListener('click', () => send({ kind: 'prank', what: 'swap' }));
+  el.querySelector('[data-a=gate]')?.addEventListener('click', () => send({ kind: 'prank', what: 'gate' }));
+  el.querySelector('[data-a=knock]')?.addEventListener('click', () => {
+    if (s.k.at.startsWith('door:')) send({ kind: 'knock', who: s.k.at.slice(5) as Rid });
+  });
+  for (const button of el.querySelectorAll<HTMLElement>('[data-go]'))
+    button.addEventListener('click', () => choose(s, button.dataset.go as Place));
+}
+
+function placeHtml(s: GameState): string {
   const at = s.k.at;
   const bits: string[] = [];
   if (canSwap(s))
@@ -2449,7 +2501,8 @@ const STAMPS: Record<string, string> = {
 
 function nightPage(s: GameState) {
   const d = dayOf(s.minute);
-  const rep = { ...s.reports.find((x) => x.day === d), ...workCounts(s, d) };
+  const stored = s.reports.find((report) => report.day === d);
+  const rep = usesRevisedRules(s.version) ? { ...stored, ...workCounts(s, d) } : { ...stored, open: 0 };
   const tonight = s.said.filter((x) => x.at >= dayStart(d) + 20 * 60 && x.kind !== 'heard');
   const heard = s.said.filter((x) => dayOf(x.at) === d && x.kind === 'heard').slice(-3);
   const talks = s.talks.filter((t) => dayOf(t.at) === d && t.props.length > 0).length;
@@ -2461,7 +2514,7 @@ function nightPage(s: GameState) {
       : '');
   const jobs = jobsForDay(s, d);
   app().innerHTML = `<div class="page night">${topbar(`${dayLabel(s)}, night`)}<div class="state-strip"><div class="job-progress"><span class="job-count">${jobCountLabel(jobs)}</span><div class="order-pips" aria-hidden="true">${jobs.map(orderPip).join('')}</div></div><span class="running-tips">Tips ₺${totalTips(s)}</span></div><main class="page-body">
-    <p>You completed ${rep.done} ${rep.done === 1 ? 'job' : 'jobs'} on time.${rep.late ? ` You completed ${rep.late} ${rep.late === 1 ? 'job' : 'jobs'} late.` : ''}${rep.missed ? ` You did not complete ${rep.missed} ${rep.missed === 1 ? 'job' : 'jobs'}.` : ''}${rep.open ? ` ${rep.open} ${rep.open === 1 ? 'job is' : 'jobs are'} still open.` : ''} You received <span class="money">₺${rep.tips ?? 0}</span> in tips today. You have <span class="money">₺${s.k.money}</span> in your tin.</p>
+    <p>You completed ${rep.done ?? 0} ${rep.done === 1 ? 'job' : 'jobs'} on time.${rep.late ? ` You completed ${rep.late} ${rep.late === 1 ? 'job' : 'jobs'} late.` : ''}${rep.missed ? ` You did not complete ${rep.missed} ${rep.missed === 1 ? 'job' : 'jobs'}.` : ''}${rep.open ? ` ${rep.open} ${rep.open === 1 ? 'job is' : 'jobs are'} still open.` : ''} You received <span class="money">₺${rep.tips ?? 0}</span> in tips today. You have <span class="money">₺${s.k.money}</span> in your tin.</p>
     ${rep.treats?.length ? `<p>You received ${rep.treats.map(esc).join(', ')}.</p>` : ''}
     <p class="soft">The residents talked ${talks === 0 ? 'about nothing much' : talks < 6 ? 'a little' : talks < 14 ? 'a fair bit' : 'all day'} on the stairs and the step.</p>
     ${heard.length ? `<div class="heardbox">${heard.map((x) => `<div class="heard">… ${esc(plainText(currentNotice(x.text, s.minute)))}</div>`).join('')}</div>` : ''}
@@ -2545,9 +2598,13 @@ function orderPip(task: Parameters<typeof orderOutcome>[0]): string {
 
 function weekTallyHtml(s: GameState): string {
   const day = dayOf(s.minute);
-  const reports = s.reports.filter((report) => report.day >= day - 6 && report.day < day);
-  const onTime = reports.reduce((n, report) => n + workCounts(s, report.day).done, 0);
-  const late = reports.reduce((n, report) => n + workCounts(s, report.day).late, 0);
+  const reports = usesRevisedRules(s.version)
+    ? s.reports
+        .filter((report) => report.day >= day - 6 && report.day < day)
+        .map((report) => workCounts(s, report.day))
+    : s.reports;
+  const onTime = reports.reduce((n, report) => n + report.done, 0);
+  const late = reports.reduce((n, report) => n + report.late, 0);
   const hands = s.meeting?.yes ?? 0;
   const total = 2 * onTime + late + 5 * hands;
   return `<section data-week-tally id="week-tally" hidden aria-label="Rıza’s week tally">

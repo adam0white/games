@@ -1330,6 +1330,17 @@ dialog.other-ways {
   .game > .action-bar:has([data-wait-parcel]) {
     max-height: min(190px, 30dvh);
   }
+  /* Keep Go visible while a long trip forecast scrolls in the space above the buttons. */
+  .game > .action-bar:has(> [data-a="go"]) {
+    max-height: min(calc(220px + var(--safe-b)), 40dvh);
+  }
+  .game > .action-bar:has(> [data-a="go"]) > .trip-line {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .game > .action-bar:has(> [data-a="go"]) > button {
+    flex-shrink: 0;
+  }
 }
 
 @media (max-width: 899px) {
