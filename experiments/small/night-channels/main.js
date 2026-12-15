@@ -4,6 +4,7 @@ import { stroke, crossed } from './stroke.js';
 import { par as findPar, wetNetwork, PARS, cutsNeeded, thirstWatch } from './plan.js';
 import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
+import { sharedDay } from '../../kit/daily.js';
 import { withSrc } from '../../kit/friend.js';
 import { sound, musicSwitch } from '../../kit/audio.js';
 import { isPauseKey, onLeave, onControl } from '../../kit/pause.js';
@@ -27,10 +28,8 @@ const look = query.get('look') === 'clay' ? 'clay' : 'moon';
 document.documentElement.dataset.look = look;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const number = n => String(n).padStart(2,'0');
-function today() {
-  const d = new Date();
-  return [d.getFullYear(), number(d.getMonth()+1), number(d.getDate())].join('-');
-}
+// The daily's day: the phone's date until kit/daily.js SHARED_DAY_FROM, the UTC date from then on (one day for every daily).
+const today = () => sharedDay();
 // `completed` meant "garden 10 flowered" before gardens 11-30 existed, so it opens garden 11.
 function load() {
   const raw = readJson(key, null);

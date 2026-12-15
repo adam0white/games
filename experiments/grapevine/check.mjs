@@ -10,6 +10,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
+import { sharedDate } from '../kit/daily.js';
 import { solve, walk, step, startState, refuse, ONEWAY, DAILY_TIERS } from './sim.js';
 import { LEVELS } from './levels.js';
 import { tabTo, keyShown } from '../kit/check/keys.mjs';
@@ -47,7 +48,8 @@ const finger = (page, sel, steps) => page.evaluate(([sel, steps]) => {
   for (const [type, x, y] of steps) el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, pressure: type === 'pointerup' ? 0 : 0.5, bubbles: true, cancelable: true }));
 }, [sel, steps]);
 const state = page => page.evaluate(() => window.grapevineState());
-const day = k => { const d = new Date(); d.setDate(d.getDate() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// The game's own day (kit/daily.js: the phone's date before SHARED_DAY_FROM, the UTC date from it on).
+const day = k => { const d = sharedDate(); d.setDate(d.getDate() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 // A drag through villagers in order: down on the first, moves in small steps, up on the last (unless hold).
 function dragSteps(nodes, route, hold = false) {
   const steps = [['pointerdown', nodes[route[0]].x, nodes[route[0]].y]];

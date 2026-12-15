@@ -2,7 +2,8 @@
 // written. Pure: the caller passes a store ({ json(key) }) and the time, so scripts/today.test.mjs can run it in Node.
 //
 // Each reader follows the writer code in its game (read 2026-11-30); the day is the game's own day. Most games key by
-// the UTC date, so everyone gets the same puzzle at the same moment. Grapevine and Night Vine key by the phone's own date.
+// the UTC date, so everyone gets the same puzzle at the same moment. Grapevine and Night Vine keyed by the phone's own date
+// until kit/daily.js SHARED_DAY_FROM and by the UTC date from then on (zone 'local' below means exactly that).
 // A save in a format a reader does not know reads as not played; a reader never throws (today() catches).
 //
 // Read, and what "done" means there:
@@ -17,6 +18,7 @@
 //   pour        wild-pour:daily { v: 1, day, off, spilled }: written on a won pour only (daily.js)
 // Not read yet (their dailies exist; their saves were not traced): Borrowed Time, Alibi, Paper Pitch, Splitlight,
 // Podwire, Saltplate, Carbon Cabinet, Firefly Ring, Thankful Garden, Follow Me.
+import { sharedDay, lineZone } from '../kit/daily.js';
 import { validBest } from '../small/wild-pour/daily.js';   // the pour's own check of a kept result
 
 export const utcDay = (now = new Date()) => new Date(now).toISOString().slice(0, 10);
@@ -85,10 +87,11 @@ export const DAILIES = [
 
 // Every daily as this device stands now. Each game is read on its own day.
 export function today(store, now = new Date()) {
-  const days = { utc: utcDay(now), local: localDay(now) };
+  // A 'local' daily follows the phone's date only until kit/daily.js SHARED_DAY_FROM; from then on it is a UTC daily too.
+  const days = { utc: utcDay(now), local: sharedDay(now) }, zoneOf = d => (d.zone === 'local' ? lineZone(now) : d.zone);
   return DAILIES.map(d => {
     let r; try { r = d.read(store, days[d.zone]); } catch { r = null; }
-    return { slug: d.slug, href: d.href, zone: d.zone, done: false, best: null, days: [], locked: false, seen: false, ...(r ?? {}) };
+    return { slug: d.slug, href: d.href, zone: zoneOf(d), done: false, best: null, days: [], locked: false, seen: false, ...(r ?? {}) };
   });
 }
 

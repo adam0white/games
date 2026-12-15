@@ -69,7 +69,8 @@ test('every daily draws the line, in its own zone', () => {
   for (const d of DAILIES) {
     assert.ok(WIRED[d.slug], `${d.slug} has a daily and no line`);
     const src = readFileSync(new URL(`../experiments/${WIRED[d.slug]}`, import.meta.url), 'utf8');
-    const calls = [...src.matchAll(/tomorrow\([^;]*?zone:\s*'(utc|local)'/g)].map(m => m[1]);
+    // A daily that followed the phone's date passes lineZone(): 'local' before kit/daily.js SHARED_DAY_FROM, 'utc' from it on.
+    const calls = [...src.matchAll(/tomorrow\([^;]*?zone:\s*(?:'(utc)'|(lineZone)\(\))/g)].map(m => (m[2] ? 'local' : m[1]));
     assert.deepEqual(calls, [d.zone], `${d.slug}: one call, zone ${d.zone}`);
   }
 });
