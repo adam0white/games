@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { actorRuntime } from './actor.ts';
+import { actorRuntime, saveActors } from './actor.ts';
 import { WATCH_OLD_SAVE } from './hf4.ts';
 import { endState, replay, ruleHash, WatchRun } from './run.ts';
 import { installActorViews } from './state.ts';
@@ -16,7 +16,7 @@ it('plays an actual mounted night to dawn and reproduces its whole input-log has
   expect(run.state.dawn?.voices.length).toBeGreaterThan(0);
   const file = JSON.parse(JSON.stringify(run.export()));
   expect(ruleHash(replay(file))).toBe(file.end.ruleHash);
-  expect(endState(replay(file)).fullHash).toBe(file.end.fullHash);
+  expect(endState(replay(file)).fullHash).toBe(endState(run.state).fullHash);
   actorRuntime(run.state).verify();
 }, 180000);
 
@@ -25,11 +25,13 @@ it('keeps the rule hash independent of prose while actual stock changes move it'
   run.input({ k: 'start' });
   run.input({ k: 'begin' });
   run.step();
+  // The copy below has no live people, so it needs their archive as of now.
+  saveActors(run.state);
   const exported = run.export(),
     state = installActorViews(structuredClone(run.state));
   state.warning = 'The scout words the same warning differently.';
   expect(ruleHash(state)).toBe(exported.end.ruleHash);
-  expect(endState(state).fullHash).not.toBe(exported.end.fullHash);
+  expect(endState(state).fullHash).not.toBe(endState(run.state).fullHash);
   state.grain -= 1;
   expect(ruleHash(state)).not.toBe(exported.end.ruleHash);
 });

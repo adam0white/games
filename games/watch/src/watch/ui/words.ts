@@ -132,8 +132,9 @@ export function thawProgress(f: Pick<Frame, 'winter' | 'phase'>): string {
 
 /** The whole night's loss, independent of how many crossings caused it. */
 export function dawnOutcome(
-  d: Pick<NonNullable<Frame['dawn']>, 'grainBefore' | 'grainAfter' | 'crossed'>,
+  d: Pick<NonNullable<Frame['dawn']>, 'grainBefore' | 'grainAfter' | 'crossed' | 'unkept'>,
 ): string {
+  if (d.unkept) return 'No account was kept of this night. The granary holds what it held at dusk.';
   if (d.grainBefore <= 0)
     return d.crossed
       ? 'The wall was crossed, but the grain store was already empty.'

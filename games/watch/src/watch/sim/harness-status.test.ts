@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { stableStringify } from '../../shared/playtest.ts';
 import { saveActors } from './actor.ts';
+import { WATCH_OLD_SAVE } from './hf4.ts';
 import { stepMinute } from './night.ts';
 import { endState, replay, WATCH_SCENARIO_VERSION, WatchRun } from './run.ts';
 
@@ -23,8 +24,8 @@ it('explains rejected native commands without changing the run, and replays the 
     expect(before.snap.state.duskRest?.edition).toBe('dusk-rest@1');
     expect(before.snap.state.localWarning?.edition).toBe('local-warning@1');
     const reference = new WatchRun(11);
-    expect(before.snap.state.actors.archive.archive.engine).toEqual(
-      JSON.parse(reference.snapshotText()).state.actors.archive.archive.engine,
+    expect(before.snap.state.actors.copy.run.engine).toEqual(
+      JSON.parse(reference.snapshotText()).state.actors.copy.run.engine,
     );
     const text = run('begin', 'talk', 'tamar', '1', 'export', file);
     expect(text).toContain('The watch has already begun.');
@@ -33,7 +34,7 @@ it('explains rejected native commands without changing the run, and replays the 
     expect(stableStringify(after.snap) === stableStringify(before.snap)).toBe(true);
     const exported = JSON.parse(readFileSync(file, 'utf8'));
     const replayed = replay(exported);
-    expect(endState(replayed).fullHash).toBe(exported.end.fullHash);
+    expect(endState(replayed).ruleHash).toBe(exported.end.ruleHash);
     const cold = WatchRun.resume(after.snap);
     stepMinute(replayed);
     cold.step();
@@ -48,9 +49,7 @@ it('explains rejected native commands without changing the run, and replays the 
     writeFileSync(oldPath, oldText);
     const refusal = spawnSync(process.execPath, [script, '--state', oldPath, 'show'], { encoding: 'utf8' });
     expect(refusal.status).toBe(1);
-    expect(refusal.stderr).toContain(
-      'This chronicle was kept under the old ways of the watch; begin a new winter.',
-    );
+    expect(refusal.stderr).toContain(WATCH_OLD_SAVE);
     expect(refusal.stderr).not.toContain(' at ');
     expect(readFileSync(oldPath, 'utf8')).toBe(oldText);
   } finally {

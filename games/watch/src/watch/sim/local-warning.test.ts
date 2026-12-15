@@ -1,6 +1,8 @@
 /** Actual speech queues once, and hearing comes only from an admitted public attention receipt. */
+
 import { expect, it } from 'vitest';
 import { actorRuntime } from './actor.ts';
+import { WATCH_OLD_SAVE } from './hf4.ts';
 import { deliverLocalWarnings, localWarningAccount, localWarningUnavailable } from './local-warning.ts';
 import { replay, ruleHash, WatchRun } from './run.ts';
 import { buildFrame } from './view.ts';
@@ -44,7 +46,7 @@ it('keeps a caution pending until HF receives it, then restores and replays its 
   const before = run.snapshotText();
   expect(run.input({ k: 'local-warning', who: 'not-a-watcher' })).toBe(false);
   expect(run.snapshotText()).toBe(before);
-  expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 22 })).toThrow(/old ways|scenario/i);
+  expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 22 })).toThrow(WATCH_OLD_SAVE);
 });
 
 it('projects no answer when a caution fails at delivery, after it was available at dispatch', () => {

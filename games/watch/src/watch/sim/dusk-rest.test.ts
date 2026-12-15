@@ -1,8 +1,10 @@
 /** A spoken night-off offer changes no body or choice without public HF events. */
+
 import { describe, expect, it } from 'vitest';
 import { requireValue } from '../../shared/require-value.ts';
 import { physicalLedger } from './actor-world.ts';
 import { type DuskRestRequest, duskRestAccount, endDuskRest } from './dusk-rest.ts';
+import { WATCH_OLD_SAVE } from './hf4.ts';
 import { WATCH_SCENARIO_VERSION } from './rules.ts';
 import { replay, ruleHash, WatchRun } from './run.ts';
 
@@ -22,14 +24,12 @@ describe('explicit dusk night off through HF4', () => {
     const before = run.snapshotText();
     expect(run.input({ k: 'dusk-rest', who: 'not-a-watcher', until: 'dawn' })).toBe(false);
     expect(run.snapshotText()).toBe(before);
-    expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 23 })).toThrow(/begin a new winter/);
-    expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 24 })).toThrow(/begin a new winter/);
-    expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 25 })).toThrow(/begin a new winter/);
-    expect(() => WatchRun.resume({ ...run.snapshot(), origin: null } as never)).toThrow(/begin a new winter/);
-    expect(() => WatchRun.resume({ ...run.snapshot(), unknownField: true } as never)).toThrow(
-      /begin a new winter/,
-    );
-    expect(() => replay({ ...run.export(), origin: null } as never)).toThrow(/begin a new winter/);
+    expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 23 })).toThrow(WATCH_OLD_SAVE);
+    expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 24 })).toThrow(WATCH_OLD_SAVE);
+    expect(() => WatchRun.resume({ ...run.snapshot(), scenario: 25 })).toThrow(WATCH_OLD_SAVE);
+    expect(() => WatchRun.resume({ ...run.snapshot(), origin: null } as never)).toThrow(WATCH_OLD_SAVE);
+    expect(() => WatchRun.resume({ ...run.snapshot(), unknownField: true } as never)).toThrow(WATCH_OLD_SAVE);
+    expect(() => replay({ ...run.export(), origin: null } as never)).toThrow(WATCH_OLD_SAVE);
     expect(run.input({ k: 'dusk-rest', who: 'tamar', until: 'dawn' })).toBe(true);
   });
   it('keeps the actual answer and any observed rest through pending cold restore and complete replay', () => {
@@ -69,7 +69,7 @@ describe('explicit dusk night off through HF4', () => {
     }
     const full = JSON.parse(JSON.stringify(run.export()));
     expect(ruleHash(replay(full))).toBe(full.end.ruleHash);
-    expect(() => replay({ ...full, scenario: 24 })).toThrow(/begin a new winter/);
+    expect(() => replay({ ...full, scenario: 24 })).toThrow(WATCH_OLD_SAVE);
   });
   it('expires an unanswered host request without inventing rest or return', () => {
     const run = fresh();

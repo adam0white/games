@@ -5,7 +5,7 @@
  */
 import type { SimEvent } from './actor.ts';
 import { DAY, DUSK_START } from './config.ts';
-import { dayOfYear } from './life.ts';
+import { dayOfYear, living } from './life.ts';
 import { nameOf, personOf } from './people.ts';
 import { winterEnd } from './season.ts';
 import type { WatchState } from './state.ts';
@@ -29,6 +29,10 @@ export interface Passing {
   at: number;
   /** The village as it stands, for the picture. */
   frame: Frame;
+  /** How many live here, who has died since this stretch began, and what the granary holds in sacks. */
+  living: number;
+  died: string[];
+  grain: number;
 }
 
 /** What someone did, in the past tense. An activity not named here is left out. */
@@ -89,6 +93,9 @@ export function doneWords(
     .join(' ');
 }
 
+/** The weeks to the thaw are shown this many days at a time. */
+const STAGE_DAYS = 3;
+
 /** Keeps the story of one stretch as it is lived. */
 export class PassingStory {
   readonly kind: Passing['kind'];
@@ -99,17 +106,20 @@ export class PassingStory {
   /** Over one day each thing a person does is told once. Over the weeks the same work is news again each day. */
   private readonly once: Set<string> | undefined;
 
-  /** `s` is the dawn page the stretch starts from. */
-  constructor(s: WatchState) {
+  /** The winter so far, a few days at a time. The last stage is the thaw's eve. */
+  readonly stages: Passing[] = [];
+
+  /** `s` is the dawn page the stretch starts from, or a later midnight of one begun at minute `from`. */
+  constructor(s: WatchState, from = s.minute) {
     this.kind = s.winterNight >= s.winter.nights ? 'winter' : 'day';
-    this.from = s.minute;
+    this.from = from;
     this.until = this.kind === 'winter' ? winterEnd(s) : Math.floor(s.minute / DAY) * DAY + DUSK_START;
     this.told = s.chronicle.length;
     this.once = this.kind === 'day' ? new Set() : undefined;
   }
 
   /** Takes in one lived part. */
-  tell(s: WatchState, events: readonly SimEvent[]): void {
+  tell(s: WatchState, events: readonly SimEvent[], over = false): void {
     const when = this.when(s);
     // What the chronicle wrote (a death, a quarrel, a birth) comes before the day's work.
     const written = s.chronicle.slice(this.told).map((l) => l.text);
@@ -118,6 +128,8 @@ export class PassingStory {
     const done = doneWords(s, told, 2, this.once);
     for (const text of done ? [...written, done] : written) this.lines.push({ when, text });
     this.lines.splice(0, Math.max(0, this.lines.length - KEPT_LINES));
+    if (this.kind === 'winter' && s.minute % DAY === 0 && (over || this.day(s) % STAGE_DAYS === 0))
+      if (this.stages.at(-1)?.at !== this.day(s)) this.stages.push(this.view(s));
   }
 
   /** A day of the winter is told when it is over, at the midnight after it. */
@@ -139,6 +151,11 @@ export class PassingStory {
       lines: [...this.lines],
       at: this.kind === 'winter' ? this.day(s) : Math.floor((s.minute % DAY) / 60),
       frame: buildFrame(s, 0, false),
+      living: living(s).length,
+      died: Object.values(s.cast)
+        .filter((v) => v.status === 'dead' && (v.until ?? 0) >= this.from)
+        .map((v) => v.name),
+      grain: s.grain,
     };
   }
 }

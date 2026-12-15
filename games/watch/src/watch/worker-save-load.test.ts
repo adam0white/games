@@ -2,7 +2,6 @@
 import 'fake-indexeddb/auto';
 import { expect, it, vi } from 'vitest';
 import type { MainToWorker, WorkerReply } from './protocol.ts';
-import { WATCH_OLD_SAVE } from './sim/hf4.ts';
 import { WATCH_SCENARIO_VERSION } from './sim/run.ts';
 import { listPages, loadPage, savePage } from './store.ts';
 
@@ -34,7 +33,7 @@ it('restores ordinary downloaded runs and continues with the same next minute', 
     send({ type: 'input', input: { k: 'start' } });
     send({ type: 'input', input: { k: 'begin' } });
     const data = download(1);
-    expect(data.snapshot).toBeUndefined();
+    expect(data).not.toHaveProperty('snapshot');
     const control = new WatchRun(7);
     control.input({ k: 'start' });
     control.input({ k: 'begin' });
@@ -56,7 +55,7 @@ it('restores ordinary downloaded runs and continues with the same next minute', 
       );
       expect(loaded).toEqual({ type: 'fileLoaded', ok: true, seed: 7, gen });
       file = download(gen);
-      expect(file.snapshot).toBeUndefined();
+      expect(file).not.toHaveProperty('snapshot');
       for (let i = 0; i < 20; i++) {
         const before = replies.length;
         send({ type: 'tick', dtMs: 50 });
@@ -151,7 +150,6 @@ it('loads its own saved page and restores cast metadata', async () => {
       localOnly: true,
       skipped: [],
       authority: { format: 'site-cast-authority/1', mode: 'local', expectedHeads: {}, denied: [] },
-      sources: {},
     });
     let pageId = '';
     await vi.waitFor(async () => {
@@ -172,8 +170,8 @@ it('loads its own saved page and restores cast metadata', async () => {
             reply.gen === 1 &&
             reply.value !== null &&
             typeof reply.value === 'object' &&
-            'castLocalOnly' in reply.value &&
-            reply.value.castLocalOnly === true,
+            'inputs' in reply.value &&
+            reply.value.inputs === 1,
         ),
       ).toBe(true),
     );
@@ -191,7 +189,6 @@ it('loads its own saved page and restores cast metadata', async () => {
       localOnly: true,
       skipped: [],
       authority: { format: 'site-cast-authority/1', mode: 'local', expectedHeads: {}, denied: [] },
-      sources: {},
       gen: 3,
     });
     // Loading posts its shelf asynchronously after the loaded/castReady replies.
@@ -202,7 +199,7 @@ it('loads its own saved page and restores cast metadata', async () => {
     if (!page) throw new Error('The saved page disappeared from the shelf.');
     const snapshot = await loadPage(pageId);
     const importedId = 'r4-imported:auto';
-    await savePage({ ...page, id: importedId }, JSON.stringify({ ...snapshot, fileOrigin: true }));
+    await savePage([{ ...page, id: importedId }], JSON.stringify({ ...snapshot, fileOrigin: true }));
     replies.length = 0;
     // Arm both terminal replies before dispatch: the real native read precedes loaded,
     // and the final shelf has a separate async read after loaded/castReady.
@@ -220,25 +217,18 @@ it('loads its own saved page and restores cast metadata', async () => {
       localOnly: true,
       skipped: [],
       authority: { format: 'site-cast-authority/1', mode: 'local', expectedHeads: {}, denied: [] },
-      sources: {},
       gen: 4,
       fileOrigin: true,
     });
-    // A page saved before characters carried authority is refused as an older save, so the player gets
-    // the start-fresh message rather than a generic stop.
-    const { castAuthority: _dropped, ...legacy } = snapshot as unknown as Record<string, unknown>;
-    const legacyId = 'legacy-page:auto';
-    await savePage({ ...page, id: legacyId }, JSON.stringify(legacy));
+    // A page kept before its people were chosen opens, and owns none of them.
+    const { castAuthority: _dropped, ...bare } = snapshot as unknown as Record<string, unknown>;
+    const bareId = 'bare-page:auto';
+    await savePage([{ ...page, id: bareId }], JSON.stringify(bare));
     replies.length = 0;
-    await send({ type: 'load', id: legacyId, gen: 5 });
-    await vi.waitFor(() =>
-      expect(replies).toContainEqual({
-        type: 'loaded',
-        ok: false,
-        id: legacyId,
-        error: WATCH_OLD_SAVE,
-        gen: 5,
-      }),
+    await Promise.all([reply('shelf', 5), send({ type: 'load', id: bareId, gen: 5 })]);
+    expect(replies).toContainEqual({ type: 'loaded', ok: true, id: bareId, seed: 7, gen: 5 });
+    expect(replies).toContainEqual(
+      expect.objectContaining({ type: 'castReady', ownership: {}, localOnly: true, gen: 5 }),
     );
   } finally {
     capture.mockRestore();
@@ -271,7 +261,6 @@ it('keeps complete text-file imports nonowning and byte-bound through re-downloa
       denied: ['hf.cast.tamar.watch'],
     },
     castOwnership: {},
-    castSources: {},
     castSkipped: ['hf.cast.tamar.watch'],
     castLocalOnly: false,
   };
@@ -325,7 +314,6 @@ it('keeps complete text-file imports nonowning and byte-bound through re-downloa
       type: 'castOwnership',
       heads: owned,
       authority: original.castAuthority,
-      sources: { 'hf.cast.tamar.watch': { source: 'native' } },
       localOnly: false,
       skipped: original.castSkipped,
     } as unknown as MainToWorker);
@@ -353,10 +341,10 @@ it('keeps complete text-file imports nonowning and byte-bound through re-downloa
       expect((data.fileImport as { sourceHash?: string }).sourceHash).toBe(bytesSha);
       expect(data.castAuthority).toEqual(localCastAuthority());
       expect(data.castOwnership).toEqual({});
-      expect(data.castSources).toEqual({});
       expect(data.castSkipped).toEqual([]);
       expect(data.castLocalOnly).toBe(true);
-      expect(exported.data.snapshot).toEqual(original.snapshot);
+      // A page inside an incoming file is neither read nor sent on.
+      expect(exported.data).not.toHaveProperty('snapshot');
       // The incoming bytes were not rewritten, and the foreign shared scope in them is not carried over.
       expect(JSON.parse(bytes)).toEqual(previous);
       expect(previous.castAuthority).toEqual(gen === 1 ? original.castAuthority : localCastAuthority());
@@ -369,75 +357,3 @@ it('keeps complete text-file imports nonowning and byte-bound through re-downloa
     vi.unstubAllGlobals();
   }
 });
-
-it('stops at a fault, writes nothing more, and goes on from the last saved page', async () => {
-  vi.resetModules();
-  const { WatchRun } = await import('./sim/run.ts');
-  const store = await import('./store.ts');
-  let receive: ((event: MessageEvent<MainToWorker>) => void) | undefined;
-  const replies: (WorkerReply & { gen: number })[] = [];
-  vi.stubGlobal('addEventListener', (_type: string, callback: typeof receive) => {
-    receive = callback;
-  });
-  vi.stubGlobal('postMessage', (value: WorkerReply & { gen: number }) => {
-    replies.push(value);
-  });
-  const send = (data: MainToWorker) => {
-    if (!receive) throw new Error('No worker message handler');
-    receive({ data: structuredClone(data) } as MessageEvent<MainToWorker>);
-  };
-  const ticks = (n: number) => {
-    for (let i = 0; i < n; i++) send({ type: 'tick', dtMs: 250 });
-  };
-  try {
-    await import('./worker.ts');
-    send({ type: 'init', gen: 1, seed: 7, scenarioVersion: WATCH_SCENARIO_VERSION });
-    send({
-      type: 'castOwnership',
-      heads: {},
-      localOnly: true,
-      skipped: [],
-      authority: { format: 'site-cast-authority/1', mode: 'local', expectedHeads: {}, denied: [] },
-      sources: {},
-    });
-    send({ type: 'input', input: { k: 'start' } });
-    send({ type: 'input', input: { k: 'begin' } });
-    send({ type: 'save' });
-    const shelf = await vi.waitFor(() => {
-      const last = replies.findLast((r) => r.type === 'shelf');
-      if (last?.type !== 'shelf') throw new Error('No shelf');
-      return last;
-    });
-    const writes = vi.spyOn(store, 'savePage');
-    const step = vi.spyOn(WatchRun.prototype, 'step').mockImplementation(() => {
-      throw new Error('limit-exceeded $.runtime');
-    });
-    ticks(40);
-    expect(replies.filter((r) => r.type === 'error')).toHaveLength(1);
-    const calls = step.mock.calls.length;
-    const seen = replies.length;
-    send({ type: 'save' });
-    send({ type: 'input', input: { k: 'lantern', section: 'west' } });
-    ticks(40);
-    expect(step.mock.calls.length).toBe(calls);
-    expect(writes).not.toHaveBeenCalled();
-    expect(replies.length).toBe(seen);
-    step.mockRestore();
-    send({ type: 'load', id: `${shelf.current}:auto`, gen: 2 });
-    await vi.waitFor(() => expect(replies.some((r) => r.type === 'loaded' && r.ok)).toBe(true), {
-      timeout: 30_000,
-    });
-    const before = replies.length;
-    const opened = replies.findLast((r) => r.type === 'frame')?.frame.minute ?? 0;
-    // The page was shown to read, so its clock waits until the player goes on.
-    ticks(40);
-    expect(replies.slice(before).some((r) => r.type === 'frame')).toBe(false);
-    send({ type: 'hold', on: false });
-    ticks(40);
-    expect(replies.slice(before).some((r) => r.type === 'frame' && r.frame.minute > opened)).toBe(true);
-    expect(replies.slice(before).some((r) => r.type === 'error')).toBe(false);
-  } finally {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  }
-}, 60_000);

@@ -3,8 +3,18 @@
  */
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-import { endState, replay, WatchRun } from './sim/run.ts';
-import { listPages, loadPage, type PageInfo, pack, pruneIds, savePage, unpack } from './store.ts';
+import { FRAMEWORK_PACKAGE_VERSION } from '../shared/playtest.ts';
+import { endState, replay, WATCH_SCENARIO_VERSION, WatchRun } from './sim/run.ts';
+import {
+  listPages,
+  loadPage,
+  PAGE_FORMAT,
+  type PageInfo,
+  pack,
+  pruneIds,
+  savePage,
+  unpack,
+} from './store.ts';
 
 const page = (id: string, chronicle: string, kind: PageInfo['kind'], savedAt: number): PageInfo => ({
   id,
@@ -14,15 +24,20 @@ const page = (id: string, chronicle: string, kind: PageInfo['kind'], savedAt: nu
   year: 1,
   when: 'spring',
   savedAt,
+  format: PAGE_FORMAT,
+  scenario: WATCH_SCENARIO_VERSION,
+  engine: FRAMEWORK_PACKAGE_VERSION,
+  grain: 20,
+  need: 14,
 });
 
 describe('Game 3 saves (G3-4)', () => {
-  it('cold-restores an actual mounted run through the gzip and IndexedDB store and replays its complete log', async () => {
+  it('cold-restores an actual mounted run through the gzip and IndexedDB store and goes on as the run does', async () => {
     const first = new WatchRun(7);
     first.input({ k: 'start' });
     first.input({ k: 'begin' });
     for (let n = 0; n < 4; n++) first.step();
-    expect(await savePage(page('c1:auto', 'c1', 'auto', 1), first.snapshotText())).toBe(true);
+    expect(await savePage([page('c1:auto', 'c1', 'auto', 1)], first.snapshotText())).toBe(true);
     const snap = await loadPage('c1:auto');
     expect(snap).not.toBeNull();
     if (!snap) throw new Error('Missing stored snapshot');
@@ -31,7 +46,7 @@ describe('Game 3 saves (G3-4)', () => {
     first.step();
     expect(endState(resumed.state)).toEqual(endState(first.state));
     const exp = resumed.export();
-    expect(endState(replay(exp))).toEqual(exp.end);
+    expect(endState(replay(exp))).toEqual(endState(resumed.state));
   }, 30000);
 
   it('gzip round-trips a page', async () => {
@@ -55,7 +70,7 @@ describe('Game 3 saves (G3-4)', () => {
     try {
       const run = new WatchRun(3);
       run.input({ k: 'start' });
-      expect(await savePage(page('c8:auto', 'c8', 'auto', 7), run.snapshotText())).toBe(true);
+      expect(await savePage([page('c8:auto', 'c8', 'auto', 7)], run.snapshotText())).toBe(true);
       expect(kept).toHaveLength(1);
       expect((await loadPage('c8:auto'))?.state.minute).toBe(run.state.minute);
     } finally {
@@ -89,8 +104,8 @@ describe('Game 3 saves (G3-4)', () => {
   it('a running page that cannot be read opens from its newest season backup', async () => {
     const run = new WatchRun(3);
     run.input({ k: 'start' });
-    expect(await savePage(page('c9:1:winter', 'c9', 'season', 5), run.snapshotText())).toBe(true);
-    expect(await savePage(page('c9:auto', 'c9', 'auto', 6), '{not json')).toBe(true);
+    expect(await savePage([page('c9:1:winter', 'c9', 'season', 5)], run.snapshotText())).toBe(true);
+    expect(await savePage([page('c9:auto', 'c9', 'auto', 6)], '{not json')).toBe(true);
     const snap = await loadPage('c9:auto');
     expect(snap?.state.minute).toBe(run.state.minute);
     expect((await listPages()).some((p) => p.id === 'c9:auto')).toBe(true);
@@ -102,11 +117,11 @@ it('a complete file session leaves all four existing chronicle info and Blob byt
     const source = new WatchRun(n);
     source.input({ k: 'start' });
     expect(
-      await savePage(page(`preserve${n}:auto`, `preserve${n}`, 'auto', 1000 + n), source.snapshotText()),
+      await savePage([page(`preserve${n}:auto`, `preserve${n}`, 'auto', 1000 + n)], source.snapshotText()),
     ).toBe(true);
   }
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('night-watch', 1);
+    const request = indexedDB.open('night-watch-pages', 1);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });

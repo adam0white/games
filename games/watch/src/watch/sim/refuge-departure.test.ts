@@ -32,44 +32,39 @@ it('captures Kian and Ada after ordinary dawn preparation and replays the comple
   expect(run.state.refugeVisit?.status).toBe('agreed');
   expect(run.input({ k: 'refugeVisit', choice: 'prepare' })).toBe(true);
   expect(run.state.refugeDeparture).toBeDefined();
-  const transfer = await captureWatchPerson(run.state, 'hf.cast.kian.watch', []);
+  const transfer = captureWatchPerson(run.state, 'hf.cast.kian.watch', []);
   expect(transfer.watchCare).toEqual(run.state.refugeDeparture?.watchCare);
   const portable = transfer.portable as import('@adam0white/human-framework').PortablePerson;
-  expect(transfer.sourceSnapshot).toEqual(run.state.refugeDeparture?.archive);
+  // What is carried is a check of the run, never the run.
+  expect(transfer.checkpoint).toMatchObject(run.state.refugeDeparture?.check ?? {});
+  expect(JSON.stringify(transfer).length).toBeLessThan(1024 * 1024);
   expect(portable.version).toBe(2);
   if (portable.version !== 2) throw Error('Expected retained departure');
-  expect(portable.retained.at).toBe(run.state.refugeDeparture?.archive.current.at);
+  expect(portable.retained.at).toBe(run.state.refugeDeparture?.check.sourceAt);
   expect(
     portable.retained.agenda.commitments.some(
       (c) => c.actions.includes('return-with-ada') && c.status === 'pending',
     ),
   ).toBe(true);
   const file = JSON.parse(JSON.stringify(run.export()));
-  // The downloaded chapter includes its verified custody archive and must reopen
-  // through the public 5 MiB file boundary. Avoid another copy in the end summary.
-  expect(file.end.refugeDeparture).not.toHaveProperty('archive');
-  expect(file.end.refugeDeparture.sourceHash).toBe(run.state.refugeDeparture?.archive.hashes.full);
-  expect(
-    new TextEncoder().encode(JSON.stringify({ ...file, castSources: { kian: transfer.sourceSnapshot } }))
-      .length,
-  ).toBeLessThan(5 * 1024 * 1024);
-  expect(endState(replay(file)).fullHash).toBe(file.end.fullHash);
+  expect(JSON.stringify(file)).not.toContain('hf-run-copy');
+  expect(endState(replay(file)).fullHash).toBe(endState(run.state).fullHash);
   actorRuntime(run.state).verify();
 }, 180000);
 
-it('joins travel obligations with a final and and no Oxford comma', async () => {
+it('joins travel obligations with a final and and no Oxford comma', () => {
   const run = new WatchRun(42);
   const watch = 'the current watch';
   const preparation = 'preparations for a visit with Ada';
-  await expect(captureWatchPerson(run.state, 'hf.cast.kian.watch', [watch])).rejects.toThrow(
+  expect(() => captureWatchPerson(run.state, 'hf.cast.kian.watch', [watch])).toThrow(
     'Finish the current watch in this chapter before continuing elsewhere.',
   );
-  await expect(captureWatchPerson(run.state, 'hf.cast.kian.watch', [watch, preparation])).rejects.toThrow(
+  expect(() => captureWatchPerson(run.state, 'hf.cast.kian.watch', [watch, preparation])).toThrow(
     'Finish the current watch and preparations for a visit with Ada in this chapter before continuing elsewhere.',
   );
-  await expect(
+  expect(() =>
     captureWatchPerson(run.state, 'hf.cast.kian.watch', [watch, preparation, 'the return journey']),
-  ).rejects.toThrow(
+  ).toThrow(
     'Finish the current watch, preparations for a visit with Ada and the return journey in this chapter before continuing elsewhere.',
   );
 });

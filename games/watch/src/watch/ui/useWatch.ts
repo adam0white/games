@@ -29,8 +29,8 @@ export interface WatchActions {
   restart(seed: number, startAtDusk?: boolean): void;
   /** Ask the worker for the saved pages again (the shelf refreshes itself on start). */
   refreshShelf(): void;
-  /** Begin opening a page before it is asked for. A later `load` of the same page joins it. */
-  prepare?(id: string): void;
+  /** Open the thaw as soon as it is reached, without the winter being shown on the way. */
+  skipPassing(): void;
   /** Open a chronicle's running page or take up a closed volume; resolves false if it could not be read (the current run goes on). */
   load(id: string): Promise<boolean>;
 }
@@ -53,19 +53,13 @@ export interface Watch {
   saving: boolean;
   /** The chronicle being played, as the shelf names it. */
   current: string;
-  /** The page being opened, or prepared, and how far it is (0 to 1). */
-  opening?: { id: string; progress: number } | null;
+  /** This browser holds a village of an earlier version, which cannot be opened. */
+  oldVillage?: boolean;
   /** The day, or the rest of the winter, being lived after a dawn the player has left. */
   passing?: Passing | null;
-  /** A saved page as it was last seen, to read while it is rebuilt. Nothing on it can be acted on. */
-  reading?: Frame | null;
-  /** The page being read is open and its clock is held: it goes on when the player says so (`playOn`). */
-  readingReady?: boolean;
-  playOn?: () => void;
-  /** What came of the last page read that way, if it was not simply opened. */
-  readingNote?: 'corrected' | 'refused' | null;
-  /** The note has been read. */
-  clearReadingNote?: () => void;
+  /** One line for the player after a fault that was got past by going back. */
+  returned?: string | null;
+  clearReturned?: () => void;
   actions: WatchActions;
 }
 
@@ -80,6 +74,12 @@ export function initialSeed(): number {
   // in every export, so the run still replays; `?seed=` pins one.
   return Math.floor(Math.random() * 1e9);
 }
+
+/** How often the worker is asked whether it still answers, and how long its silence is borne. */
+const PULSE_MS = 10_000;
+const SILENT_MS = 120_000;
+/** A night is passed over at the third loss in it (the worker's `lost`), so this many are got past. */
+const MOST_LOSSES = 4;
 
 export function useWatch(): Watch {
   const worker = useRef<Worker | null>(null);
@@ -99,23 +99,18 @@ export function useWatch(): Watch {
   const [shelf, setShelf] = useState<PageInfo[]>([]);
   const [saving, setSaving] = useState(true);
   const [current, setCurrent] = useState('');
-  const [opening, setOpening] = useState<Watch['opening']>(null);
+  const [oldVillage, setOldVillage] = useState(false);
   const [passing, setPassing] = useState<Passing | null>(null);
-  const [page, setPage] = useState<Frame | null>(null);
-  const pageShown = useRef(false);
-  const [readingReady, setReadingReady] = useState(false);
-  const [readingNote, setReadingNote] = useState<Watch['readingNote']>(null);
-  const clearReadingNote = useCallback(() => setReadingNote(null), []);
-  const showPage = useCallback((next: Frame | null) => {
-    pageShown.current = next !== null;
-    setPage(next);
-    setReadingReady(false);
-  }, []);
-  const playOn = useCallback(() => {
-    // The note was shown on the page being left.
-    setReadingNote(null);
-    showPage(null);
-  }, [showPage]);
+  const [returned, setReturned] = useState<string | null>(null);
+  const clearReturned = useCallback(() => setReturned(null), []);
+  /** Counts the workers: a new one is started when one dies or stops answering, and opens what the last one kept. */
+  const [workers, setWorkers] = useState(0);
+  const reopen = useRef<string | null>(null);
+  /** Where the last worker was lost, and how many were lost there one after another. */
+  const losses = useRef({ where: '', count: 0 });
+  const chronicle = useRef('');
+  /** How far the time being passed had come. */
+  const passed = useRef('');
   const loads = useRef(new Map<string, { prev: number; done: (ok: boolean) => void }>());
   const exports = useRef(new Map<number, (d: PlaytestExport) => void>());
   const exportSeq = useRef(0);
@@ -132,8 +127,19 @@ export function useWatch(): Watch {
     [],
   );
 
+  // Earlier versions kept the past of a person carried in here. It is no longer read.
+  useEffect(() => {
+    try {
+      localStorage.removeItem('hf-cast-source:watch');
+    } catch {
+      // Blocked storage holds nothing to remove.
+    }
+  }, []);
+
   useEffect(() => {
     const w = new WatchWorker();
+    let lost = false;
+    let silent = 0;
     const stopCast = bindCastWorker(w, 'watch', gameLabs.watch);
     worker.current = w;
     const acceptRun = (generation: number) => {
@@ -145,6 +151,8 @@ export function useWatch(): Watch {
     };
     w.addEventListener('message', (e: MessageEvent<WorkerToMain>) => {
       const msg = e.data;
+      silent = 0;
+      if (msg.type === 'pong') return;
       if (msg.type === 'fileLoaded') {
         if (msg.gen !== pendingFileGen.current) return;
         if (!msg.ok) setError(msg.error ?? 'The file could not be loaded.');
@@ -164,14 +172,7 @@ export function useWatch(): Watch {
         if (!msg.ok && msg.error?.includes(WATCH_OLD_SAVE)) setError(msg.error);
         const wait = loads.current.get(msg.id);
         loads.current.delete(msg.id);
-        setOpening(null);
         if (msg.ok) setPassing(null);
-        // An opened page stays in view until its own first frame takes its place.
-        if (msg.ok && msg.corrected) setReadingNote('corrected');
-        if (!msg.ok && pageShown.current) {
-          setReadingNote('refused');
-          showPage(null);
-        }
         if (!msg.ok && wait && gen.current === msg.gen) gen.current = wait.prev;
         if (msg.ok && wait && gen.current === msg.gen) acceptRun(msg.gen);
         if (msg.ok && msg.seed !== undefined) {
@@ -183,21 +184,14 @@ export function useWatch(): Watch {
         wait?.done(msg.ok);
         return;
       }
-      if (msg.type === 'reading') {
-        if (msg.gen === gen.current) showPage(msg.frame);
-        return;
-      }
-      if (msg.type === 'opening') {
-        // A preparation begins under the title's run and may be joined under the next one.
-        setOpening({ id: msg.id, progress: msg.progress });
-        return;
-      }
       if (msg.gen !== gen.current) return;
       switch (msg.type) {
         case 'shelf':
           setShelf(msg.pages);
           setSaving(msg.saving);
           setCurrent(msg.current);
+          setOldVillage(msg.old === true);
+          chronicle.current = msg.current;
           return;
         case 'frame':
           acceptRun(msg.gen);
@@ -216,15 +210,15 @@ export function useWatch(): Watch {
               speed: phase === 'spring' || phase === 'summer' || phase === 'autumn' ? 'seasons' : 'watch',
             } satisfies MainToWorker);
           }
+          if (msg.frame.phase === 'night' && latest.current.frame?.phase === 'dusk') setReturned(null);
           latest.current = { speed: msg.speed, frame: msg.frame };
           setFrame(msg.frame);
-          // A clock must not start while nobody looks: the wait may have been long.
-          if (pageShown.current && RUNNING.has(msg.frame.phase)) setReadingReady(true);
-          else showPage(null);
+          passed.current = '';
           if (msg.frame.phase !== 'dawn') setPassing(null);
           setSpeedState(msg.speed);
           return;
         case 'passing':
+          passed.current = msg.passing.when;
           setPassing(msg.passing);
           return;
         case 'exported': {
@@ -233,17 +227,59 @@ export function useWatch(): Watch {
           done?.(msg.data);
           return;
         }
+        case 'returned':
+          setReturned(msg.text);
+          return;
         case 'error':
           setError(msg.message);
           return;
       }
     });
-    w.addEventListener('error', (e) =>
-      setError(`The simulation failed to load: ${e.message || 'worker error'}`),
-    );
+    // A worker that dies or stops answering throws nothing that it could get past by itself. Another takes its place and
+    // opens the running page. One that never drew a page did not load at all, and only a reload can help.
+    const place = () => {
+      const { frame } = latest.current;
+      return frame ? `${frame.year} ${frame.phase} ${frame.winter?.night} ${passed.current}` : '';
+    };
+    const lostHere = () => (losses.current.where === place() ? losses.current.count : 0);
+    const replace = (why: string) => {
+      if (lost) return;
+      lost = true;
+      const { frame } = latest.current;
+      losses.current = { where: place(), count: lostHere() + 1 };
+      if (fileSession || !frame || losses.current.count > MOST_LOSSES)
+        return setError(`The simulation failed to load: ${why}`);
+      gameLabs.watch.log?.('warn', `worker replaced: ${why}`);
+      for (const [id, wait] of loads.current) {
+        loads.current.delete(id);
+        wait.done(false);
+      }
+      reopen.current = frame.phase === 'goal' ? null : `${chronicle.current}:auto`;
+      setWorkers(workers + 1);
+    };
+    w.addEventListener('error', (e) => replace(e.message || 'worker error'));
+    const pulse = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      silent += PULSE_MS;
+      w.postMessage({ type: 'ping' } satisfies MainToWorker);
+      // One day of the winter can take long on a slow phone, so each new worker is given more time than the last.
+      if (silent > SILENT_MS * 2 ** lostHere()) replace(`no answer for ${Math.round(silent / 1000)} s`);
+    }, PULSE_MS);
     gen.current += 1;
     if (fileSession) w.postMessage({ type: 'fileSession' } satisfies MainToWorker);
-    else
+    else if (reopen.current) {
+      const id = reopen.current;
+      reopen.current = null;
+      setPassing(null);
+      loads.current.set(id, {
+        prev: gen.current,
+        done: (ok) => {
+          if (!ok) setError('The simulation failed to load: the running page could not be opened');
+        },
+      });
+      const lost = { times: losses.current.count, night: latest.current.frame?.phase === 'night' };
+      postCastMessage(w, 'watch', { type: 'load', id, gen: gen.current, lost } satisfies MainToWorker);
+    } else
       postCastMessage(w, 'watch', {
         type: 'init',
         castPreview: true,
@@ -273,13 +309,14 @@ export function useWatch(): Watch {
     return () => {
       document.removeEventListener('visibilitychange', keep);
       window.removeEventListener('pagehide', leave);
+      clearInterval(pulse);
       stop();
       stopTelemetry();
       stopCast();
       w.terminate();
       worker.current = null;
     };
-  }, [showPage]);
+  }, [workers]);
 
   const actions = useMemo<WatchActions>(
     () => ({
@@ -327,10 +364,8 @@ export function useWatch(): Watch {
         setSeed(next);
         setFrame(null);
         setError(null);
-        setOpening(null);
         setPassing(null);
-        showPage(null);
-        setReadingNote(null);
+        setReturned(null);
         send({
           type: 'init',
           seed: next,
@@ -343,15 +378,13 @@ export function useWatch(): Watch {
         if (fileSession) throw new Error('No native shelf in a file session.');
         send({ type: 'shelf' });
       },
-      prepare: (id) => {
-        if (!fileSession) send({ type: 'prepare', id });
-      },
+      skipPassing: () => send({ type: 'skipPassing' }),
       load: (id) =>
         new Promise<boolean>((resolve) => {
           if (fileSession) throw new Error('No native shelf in a file session.');
           const prev = gen.current;
           gen.current += 1;
-          setReadingNote(null);
+          setReturned(null);
           loads.current.set(id, {
             prev,
             done: resolve,
@@ -359,7 +392,7 @@ export function useWatch(): Watch {
           send({ type: 'load', id, gen: gen.current });
         }),
     }),
-    [send, showPage],
+    [send],
   );
 
   return {
@@ -372,13 +405,10 @@ export function useWatch(): Watch {
     shelf,
     saving,
     current,
-    opening,
+    oldVillage,
     passing,
-    reading: page,
-    readingReady,
-    playOn,
-    readingNote,
-    clearReadingNote,
+    returned,
+    clearReturned,
     actions,
   };
 }

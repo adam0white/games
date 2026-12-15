@@ -24,6 +24,7 @@ import type { MainToWorker, WorkerToMain } from '../protocol.ts';
 import type { SimEvent } from '../sim/actor.ts';
 import { applyDuskRest } from '../sim/dusk-rest.ts';
 import { applyInput, newGame, stepMinute } from '../sim/night.ts';
+import { WATCH_SCENARIO_VERSION } from '../sim/rules.ts';
 import { buildFrame, type Frame } from '../sim/view.ts';
 import type { WatchActions } from './useWatch.ts';
 
@@ -81,6 +82,7 @@ function render(node: Parameters<typeof renderToStaticMarkup>[0]) {
 const state = newGame(4242);
 applyInput(state, { k: 'start' });
 const dusk = buildFrame(state, 0, false);
+const VERSIONS = { format: 1, scenario: WATCH_SCENARIO_VERSION, engine: 'x', grain: 0, need: 14 };
 it('shows the controlled-watch count as ordinary visible strip text', () => {
   if (!dusk.winter) throw new Error('Missing winter');
   const strip = render(createElement(WatchStrip, { frame: dusk }));
@@ -894,6 +896,7 @@ it('requires an explicit season recovery choice and loads that existing local pa
             year: 1,
             when: 'winter',
             savedAt: 1,
+            ...VERSIONS,
           },
         ],
       }),
@@ -1477,12 +1480,12 @@ it('starts a normal new village with both public requests available', async () =
 });
 
 it('shows each shelf page’s fictional date without version or save timestamps', () => {
-  const base = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const };
+  const base = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const, ...VERSIONS };
   const el = render(
     createElement(Shelf, {
       shelf: [
-        { ...base, id: 'a:auto', chronicle: 'a', savedAt: 1000, scenario: 26 },
-        { ...base, id: 'b:auto', chronicle: 'b', savedAt: 2000, scenario: 12, year: 2 },
+        { ...base, id: 'a:auto', chronicle: 'a', savedAt: 1000 },
+        { ...base, id: 'b:auto', chronicle: 'b', savedAt: 2000, year: 2 },
         { ...base, id: 'c:auto', chronicle: 'c', savedAt: 3000, when: 'spring' },
       ],
       current: 'other',
@@ -1494,8 +1497,6 @@ it('shows each shelf page’s fictional date without version or save timestamps'
   expect(el.querySelectorAll('.w-pagerow button')).toHaveLength(3);
   const rows = [...el.querySelectorAll('.w-pagerow')].map((r) => r.textContent);
   expect(new Set(rows).size).toBe(3);
-  expect(rows.find((row) => row?.includes('second year'))).toContain('Older edition. Start fresh');
-  expect(rows.filter((row) => row?.includes('Older edition'))).toHaveLength(1);
 });
 
 it('shows a saving failure during play without opening the menu', async () => {
@@ -1534,6 +1535,7 @@ it('always offers a way on when the game stops', async () => {
     year: 1,
     when: 'winter, the sixth night',
     savedAt: 1,
+    ...VERSIONS,
   };
   const props = {
     error: 'limit-exceeded $.runtime',
@@ -1557,7 +1559,7 @@ it('always offers a way on when the game stops', async () => {
   await act(async () => root.unmount());
 });
 
-it('says a chronicle is opening, since a long one replays for minutes', async () => {
+it('says a chronicle is opening', async () => {
   const { GoalPage } = await import('./App.tsx');
   let finish: (ok: boolean) => void = () => {};
   const load = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
@@ -1570,6 +1572,7 @@ it('says a chronicle is opening, since a long one replays for minutes', async ()
     year: 1,
     when: 'x',
     savedAt: 1,
+    ...VERSIONS,
   };
   const container = document.createElement('div');
   const root = createRoot(container);
@@ -1586,7 +1589,7 @@ it('says a chronicle is opening, since a long one replays for minutes', async ()
   const primary = () => container.querySelector<HTMLButtonElement>('button.w-primary');
   expect(primary()?.textContent).toBe('Continue the chronicle');
   await act(async () => primary()?.click());
-  expect(primary()?.textContent).toBe('Opening the chronicle… 0%');
+  expect(primary()?.textContent).toBe('Opening the chronicle…');
   expect(primary()?.disabled).toBe(true);
   await act(async () => finish(false));
   expect(primary()?.textContent).toBe('Continue the chronicle');
@@ -1595,7 +1598,7 @@ it('says a chronicle is opening, since a long one replays for minutes', async ()
 });
 
 it('counts one chronicle as one on the title page', () => {
-  const page = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const, savedAt: 1, scenario: 26 };
+  const page = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const, savedAt: 1, ...VERSIONS };
   const words = (shelf: { id: string; chronicle: string }[]) =>
     render(
       createElement(GoalPage, {
@@ -1614,37 +1617,24 @@ it('counts one chronicle as one on the title page', () => {
   ).toContain('The shelf · 2 chronicles');
 });
 
-it('prepares the last chronicle once the title is drawn, and shows how far the opening is', async () => {
-  const prepare = vi.fn();
-  const own = { prepare, load: () => new Promise<boolean>(() => {}) } as unknown as WatchActions;
-  const page = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const, savedAt: 1, scenario: 26 };
-  const container = document.createElement('div');
-  const root = createRoot(container);
-  const draw = (progress: { id: string; progress: number } | null) =>
-    act(async () =>
-      root.render(
-        createElement(GoalPage, {
-          frame: dusk,
-          actions: own,
-          shelf: [{ ...page, id: 'a:auto', chronicle: 'a' }],
-          current: 'new',
-          progress,
-        }),
-      ),
-    );
-  await draw(null);
-  expect(prepare).not.toHaveBeenCalled();
-  await vi.waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith('a:auto'));
-  await draw({ id: 'a:auto', progress: 0.42 });
-  const primary = () => container.querySelector<HTMLButtonElement>('button.w-primary');
-  // Nothing about it is said until the player asks.
-  expect(primary()?.textContent).toBe('Continue the chronicle');
-  await act(async () => primary()?.click());
-  expect(primary()?.textContent).toBe('Opening the chronicle… 42%');
-  await draw({ id: 'another:auto', progress: 0.9 });
-  expect(primary()?.textContent).toBe('Opening the chronicle… 0%');
-  expect(prepare).toHaveBeenCalledTimes(1);
-  await act(async () => root.unmount());
+it('shows the grain of the village it offers to continue, not of a new one', () => {
+  const shelf = [
+    {
+      id: 'a:auto',
+      chronicle: 'a',
+      kind: 'auto' as const,
+      seed: 1,
+      year: 1,
+      when: 'winter',
+      savedAt: 1,
+      ...VERSIONS,
+    },
+  ];
+  const title = (pages: typeof shelf) =>
+    render(createElement(GoalPage, { frame: dusk, actions, shelf: pages, current: 'new' })).textContent;
+  expect(dusk.grain).toBeGreaterThan(0);
+  expect(title([])).toContain(`Grain: ${dusk.grain} sacks`);
+  expect(title(shelf)).toContain('Grain: 0 sacks');
 });
 
 it('tells the passing day from what people did, and says the page can be closed', async () => {
@@ -1670,60 +1660,23 @@ it('tells the passing day from what people did, and says the page can be closed'
     at: 12,
     lines: [{ when: '11:00', text: 'Kian slept.' }],
   });
-  const page = render(createElement(PassingPanel, { passing: view }));
+  const page = render(createElement(PassingPanel, { passing: view, actions: { skipPassing: vi.fn() } }));
   expect(page.textContent).toContain('11:00 Kian slept.');
   expect(page.textContent).toContain('You can close this page');
 });
 
-it('shows a saved page to read while it opens, with every control off, and says how far it is', async () => {
-  const { ReadingPage, passingHeader } = await import('./App.tsx');
-  const { pageFrame } = await import('../sim/view.ts');
-  const { WatchRun } = await import('../sim/run.ts');
-  const run = new WatchRun(7);
-  run.input({ k: 'start' });
-  const kept = JSON.parse(JSON.stringify(pageFrame(run.state))) as Frame;
-  for (const frame of [
-    kept,
-    { ...kept, phase: 'night' as const },
-    {
-      ...kept,
-      phase: 'thaw' as const,
-      thaw: { winter: 'A hard winter.', lines: ['Kian limps.'], hungry: true },
-    },
-  ]) {
-    const page = document.createElement('div');
-    const root = createRoot(page);
-    await act(async () =>
-      root.render(createElement(ReadingPage, { frame, progress: 0.426, picture: { look: 'off' } })),
-    );
-    expect(page.textContent).toContain('You can play on when it is ready: 42%.');
-    for (const control of page.querySelectorAll('.w-panel button'))
-      expect(control.closest('fieldset[disabled]')).not.toBeNull();
-    expect(page.querySelector('.w-grain-trigger, .w-chronicle')).toBeNull();
-    expect(page.textContent).toContain(frame.phase === 'thaw' ? 'Kian limps.' : 'Tamar of the Wall');
-    await act(async () => root.unmount());
-  }
-  const onPlay = vi.fn();
-  const open = document.createElement('div');
-  const root = createRoot(open);
-  await act(async () =>
-    root.render(
-      createElement(ReadingPage, {
-        frame: kept,
-        progress: 0,
-        picture: { look: 'off' },
-        ready: true,
-        onPlay,
-      }),
-    ),
-  );
-  const play = open.querySelector<HTMLButtonElement>('button.w-primary');
-  expect(play?.textContent).toBe('Play on');
-  await act(async () => play?.click());
-  expect(onPlay).toHaveBeenCalledOnce();
-  await act(async () => root.unmount());
-  // While time passes the header names what passes, not the page it left.
-  const passing = { when: '', progress: 0, lines: [], at: 0, frame: { ...kept, phase: 'dawn' as const } };
+it('names the passing time, and not the page it left', async () => {
+  const { passingHeader } = await import('./App.tsx');
+  const passing = {
+    when: '',
+    progress: 0,
+    lines: [],
+    at: 0,
+    living: 10,
+    died: [],
+    grain: 20,
+    frame: { ...dusk, phase: 'dawn' as const },
+  };
   expect(passingHeader({ ...passing, kind: 'winter' })).toBe('The rest of the winter');
   expect(passingHeader({ ...passing, kind: 'day' })).toBe('The day after night 1');
 });
@@ -1746,7 +1699,17 @@ it('names the passing time in the top bar, not the dawn it left', async () => {
       shelf: [],
       saving: true,
       current: 'village',
-      passing: { kind, when: 'Day 71 of winter', progress: 0.4, lines: [], at: 12, frame: dawn },
+      passing: {
+        kind,
+        when: 'Day 71 of winter',
+        progress: 0.4,
+        lines: [],
+        at: 12,
+        living: 10,
+        died: [],
+        grain: 20,
+        frame: dawn,
+      },
       actions: stable,
     });
     await act(() => root.render(createElement(App)));

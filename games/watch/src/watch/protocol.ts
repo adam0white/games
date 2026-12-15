@@ -37,10 +37,18 @@ export type MainToWorker =
   | { type: 'export'; requestId: number }
   /** List the saved pages (answered with `shelf`). */
   | { type: 'shelf' }
-  /** Begin rebuilding a saved page before it is asked for (the title page does this). A later `load` joins it. */
-  | { type: 'prepare'; id: string }
+  /** Go straight to the thaw once it is reached, without the winter being shown day by day. */
+  | { type: 'skipPassing' }
+  /** Asks for a `pong`, to find out whether the worker still lives. */
+  | { type: 'ping' }
   /** Open a chronicle at its running page, or take up a closed volume as a new chronicle, as a new run generation. */
-  | { type: 'load'; id: string; gen: number };
+  | {
+      type: 'load';
+      id: string;
+      gen: number;
+      /** The worker that had this page in play died or stopped answering, so many times in a row at this place. */
+      lost?: { times: number; night: boolean };
+    };
 
 export type WorkerReply =
   | { type: 'fileLoaded'; ok: boolean; error?: string; seed?: number }
@@ -48,13 +56,10 @@ export type WorkerReply =
   | TelemetryReply
   /** Last input processed by this worker, including refusals; not simulation acceptance. */
   | { type: 'frame'; frame: Frame; speed: Speed; inputAck?: number }
-  | {
-      type: 'exported';
-      requestId: number;
-      data: PlaytestExport & { snapshot?: import('./sim/run.ts').Snapshot };
-    }
-  /** The saved pages, newest first ([] without storage), and whether this run's saves are being kept. */
-  | { type: 'shelf'; pages: PageInfo[]; saving: boolean; current: string }
+  | { type: 'exported'; requestId: number; data: PlaytestExport }
+  /** The saved pages, newest first ([] without storage), whether this run's saves are being kept, and
+   *  whether an earlier version left a chronicle here that this one cannot open. */
+  | { type: 'shelf'; pages: PageInfo[]; saving: boolean; current: string; old?: true }
   /** A load finished: `ok` false if the page was gone or unreadable (the old run goes on). */
   | {
       type: 'loaded';
@@ -62,13 +67,10 @@ export type WorkerReply =
       id: string;
       seed?: number;
       error?: string;
-      /** The page shown for reading was not what the rebuilt page shows. The rebuilt page is the true one. */
-      corrected?: true;
     }
-  /** A page that was asked for, as it was last seen, to read while it is rebuilt. Nothing can be done on it. */
-  | { type: 'reading'; id: string; frame: Frame }
-  /** How far the opening of a saved page is, 0 to 1. */
-  | { type: 'opening'; id: string; progress: number }
+  /** A fault was got past by going back. The text says so to the player. */
+  | { type: 'returned'; text: string }
+  | { type: 'pong' }
   /** The day between two watches, or the rest of the winter, as it is being lived. The page stays the dawn's. */
   | { type: 'passing'; passing: Passing }
   | { type: 'error'; message: string };

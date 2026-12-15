@@ -1,7 +1,7 @@
-/** Watch-only portable authoring and exact complete source checkpoints. */
+/** Watch-only portable authoring, and what a person who leaves carries with them. */
 import {
   type DeepReadonly,
-  exportRun,
+  exportRunCopy,
   inspect,
   type PersonAuthoring,
   type PortableAdmission,
@@ -15,7 +15,8 @@ import {
   portablePassport,
   portableWriteBlockers,
 } from '@adam0white/lab-client';
-import type { CastPersonChapter, SourceCheckpoint } from '../../shared/cast-chapter.ts';
+import type { CastPersonChapter } from '../../shared/cast-chapter.ts';
+import { SOURCE_RECEIPT } from '../../shared/cast-source-receipt.ts';
 import { type ActorHost, actorRuntime, readActor } from './actor.ts';
 import { WATCH_CAST } from './config.ts';
 import { refugeVisitPassport } from './refuge-visit.ts';
@@ -65,6 +66,17 @@ export function admitWatchPerson(opening: PersonAuthoring, single: WatchPersonCh
   single.initial = canonicalPersona(person);
   return person;
 }
+/** The run a person was read from, at that moment: its engine, its clock and a SHA-256 of its whole state. */
+export interface RunCheck {
+  engine: string;
+  sourceAt: number;
+  sha256: string;
+}
+function runCheck(s: ActorHost): RunCheck {
+  const runtime = actorRuntime(s);
+  const { engine, digest } = exportRunCopy(runtime.run, { recent: true });
+  return { engine: engine.package, sourceAt: runtime.time(), sha256: digest };
+}
 /** Freeze one actual quiet HF boundary after the agreed care settles. The retained
  * projection carries its calendar and pending return duty; Ada rides beside it. */
 export function captureRefugeDeparture(s: WatchState): boolean {
@@ -91,15 +103,15 @@ export function captureRefugeDeparture(s: WatchState): boolean {
     person: structuredClone(person),
     watchCare,
     portable: part.value,
-    archive: exportRun(runtime.run),
+    check: runCheck(s),
   };
   return true;
 }
-export async function captureWatchPerson(
+export function captureWatchPerson(
   s: ActorHost & { refugeDeparture?: WatchState['refugeDeparture'] },
   castId: string,
   hostObligations: readonly string[],
-): Promise<SourceCheckpoint> {
+): Record<string, unknown> {
   const role = Object.entries(WATCH_CAST).find(([, cast]) => cast === castId)?.[0];
   if (!role || !s.actors.identities[role]) throw new Error('This person is not present.');
   const blocked = portableWriteBlockers(castId, 'watch');
@@ -131,28 +143,11 @@ export async function captureWatchPerson(
       throw new Error('The current person has no supported departure checkpoint.');
     portable = part.value;
   }
-  const sourceSnapshot = departure?.archive ?? exportRun(runtime.run);
-  const sha256 = Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalPersona(sourceSnapshot))),
-    ),
-    (b) => b.toString(16).padStart(2, '0'),
-  ).join('');
-  return Object.defineProperty(
-    {
-      castPassport: `hf-portable-person/${portable.version}`,
-      portable,
-      ...(departure ? { watchCare: departure.watchCare } : {}),
-      sourceRole: castId.split('.')[2],
-      checkpoint: {
-        kind: 'hf-run/1',
-        engine: sourceSnapshot.engine,
-        sourceAt: sourceSnapshot.current.at,
-        person: role,
-        sha256,
-      },
-    },
-    'sourceSnapshot',
-    { value: sourceSnapshot, enumerable: false },
-  ) as unknown as SourceCheckpoint;
+  return {
+    castPassport: `hf-portable-person/${portable.version}`,
+    portable,
+    ...(departure ? { watchCare: departure.watchCare } : {}),
+    sourceRole: castId.split('.')[2],
+    checkpoint: { kind: SOURCE_RECEIPT, person: role, ...(departure?.check ?? runCheck(s)) },
+  };
 }

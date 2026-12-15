@@ -68,7 +68,6 @@ import {
 } from './people.ts';
 import { type Impression, keeperFatigue, keeperImpressions } from './reads.ts';
 import { type RefugeChecklist, refugeChecklist } from './refuge-visit.ts';
-import { legacyWatchRules } from './rules.ts';
 import { EAT_PER_HEAD, SOW_SEED, SPRING_DAY } from './season.ts';
 import type {
   Alert,
@@ -211,6 +210,8 @@ export interface Frame {
   homes: number;
   /** Homes burned out in the last few years, drawn as ruins. */
   ruins: number;
+  /** At dawn: who the night lamed for good or took, in the chronicle's words. */
+  tonight: string[];
   /** This winter as the Keeper knows it (dusk, night, dawn and the thaw page); null in the open seasons. */
   winter: { night: number; nights: number; why: string; question: WinterPlan['question'] } | null;
   /** The chronicle's latest lines, oldest first. */
@@ -503,15 +504,7 @@ function hash(a: number, b: number): number {
 }
 
 function recentAlerts(s: WatchState): Alert[] {
-  const recent = s.alerts.filter((a) => s.minute - a.minute < 60).slice(-6);
-  if (!legacyWatchRules(s)) return recent;
-  return recent.map((a) => {
-    const text = a.text.replace(
-      /^((?:You called out by name|The bell rang), but )(.)/,
-      (_, prefix, initial) => prefix + capital(initial),
-    );
-    return text === a.text ? a : { ...a, text };
-  });
+  return s.alerts.filter((a) => s.minute - a.minute < 60).slice(-6);
 }
 
 /** Project actual request evidence from the current watch, under the rules that produced it. */
@@ -520,7 +513,6 @@ function requestReplies(s: WatchState): RequestReply[] {
   if (s.phase !== 'dusk' && s.phase !== 'night' && s.phase !== 'dawn') return replies;
   for (const r of s.nightRecords ?? []) {
     if (r.nightStart !== s.nightStart) continue;
-    // Scenario 27 and later record dusk postings. Scenario 26 can still have actual night request records.
     const kind = r.answer === 'expired' ? 'no-answer' : r.answer;
     if (!kind || kind === 'replaced' || kind === 'not-started') continue;
     replies.push({ id: `request:${r.id}`, who: r.by, section: r.section, kind });
@@ -834,6 +826,9 @@ export function countWords(n: number): string {
   return u === 0 ? `${tens}y` : `${tens}y-${UNITS[u - 1]}`;
 }
 
+/** What the village will eat from the thaw to the harvest. */
+export const villageNeed = (s: WatchState): number => folk(s).need;
+
 let folkCache: { key: string; v: { need: number; souls: string; homes: number } } | null = null;
 /** Need, souls and homes, counted once a sim day (and again when someone is born, dies or leaves). */
 function folk(s: WatchState): { need: number; souls: string; homes: number } {
@@ -934,10 +929,12 @@ function winterWords(s: WatchState): string {
 function grainWarningOf(s: WatchState): string | null {
   if (s.hardship) {
     const eat = Math.ceil(living(s).length * EAT_PER_HEAD);
+    // The numbers come first, so that this does not read as the night's doing when nothing was taken.
+    const short = `The granary holds ${s.grain} of the ${eat} sacks the village will eat from the thaw to the harvest.`;
     if (s.grain < eat)
       return s.annals.at(-1)?.hungry
-        ? 'The granary cannot feed the village to the harvest. Last spring was already hungry: if this spring runs half short or worse, the families will leave and the village will end.'
-        : 'The granary cannot feed the village to the harvest. The spring will be hungry: the old and the very young may not live through it, and there will be no seed to sow.';
+        ? `${short} Last spring was already hungry: if this spring runs half short or worse, the families will leave and the village will end.`
+        : `${short} If it stays so, the spring will be hungry: the old and the very young may not live through it, and there will be no seed to sow.`;
     if (s.grain < eat + SOW_SEED)
       return 'The granary can feed the village to the harvest, but there will not be enough seed to sow every field.';
   }
@@ -951,15 +948,6 @@ function grainWarningOf(s: WatchState): string | null {
 }
 
 const YEAR_LINES = 40;
-
-/**
- * What a saved page shows, from its state alone: two runs in the same state give the same words. `buildFrame` keeps
- * the villagers' impressions and the dusk's posting reads for a while, so a page in play may show them a little
- * older. Here the impressions are read afresh. The reads are left out: they are advice for a choice, not the page.
- */
-export function pageFrame(s: WatchState): Frame {
-  return { ...buildFrame(s, 0, false), postingReads: null, villagers: buildVillagers(s) };
-}
 
 let villagerCache: { key: string; list: FrameVillager[] } | null = null;
 
@@ -1046,6 +1034,13 @@ function yearFrame(s: WatchState) {
     yearProgress: d / 365,
     ...folk(s),
     ruins: s.marks.ruins.filter((r) => r.year >= s.year - 3).length,
+    // Losses of the night that the walls do not tell of: a watcher lamed for good, or a death.
+    tonight:
+      s.phase === 'dawn'
+        ? lines
+            .filter((l) => (l.kind === 'loss' || l.kind === 'death') && l.minute >= s.nightStart)
+            .map((l) => l.text)
+        : [],
     grainWarning: inWinter && s.phase !== 'thaw' ? grainWarningOf(s) : null,
     winter: inWinter ? { night: s.winterNight, nights: s.winter.nights, why: s.winter.why, question } : null,
     chronicle: lines.slice(-YEAR_LINES),
