@@ -64,13 +64,13 @@ async function pool(items, n, fn) {
 export function slim(r) {
   if (!r || typeof r !== 'object') return null;
   if (r.kind === 'run' && r.data?.format === 'kit-lab/1') return r;
-  return { id: r.id, game: r.game, kind: r.kind, player: r.player, session: r.session, runSource: r.runSource };
+  return { id: r.id, game: r.game, kind: r.kind, player: r.player, session: r.session, runSource: r.runSource, known: r.known, at: r.at };
 }
 
 // What slim() would return for a record whose body the report never uses, taken from its index row: every record that is
 // not a run, and every run with a runSource (the model leaves those out). Null for a record that must be downloaded.
 export const fromIndex = row => (row.kind && (row.kind !== 'run' || row.runSource)
-  ? { id: row.id, game: row.game, kind: row.kind, player: row.player, session: row.session, runSource: row.runSource } : null);
+  ? { id: row.id, game: row.game, kind: row.kind, player: row.player, session: row.session, runSource: row.runSource, known: row.known, at: row.at } : null);
 
 // The known-devices list (signatures of the owner's and testers' devices). Like everything under private/ it is deleted
 // 180 days after it was last uploaded; it is never kept longer. So the run warns (status and console.error, which

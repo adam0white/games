@@ -1,5 +1,5 @@
 diff --git a/dist/identity.js b/dist/identity.js
-index 8342955939106e22f7a6d5e50a56101525267880..1f5d1ea0885aae8b78a93041592d4eb36cbbcfec 100644
+index 8342955..1f5d1ea 100644
 --- a/dist/identity.js
 +++ b/dist/identity.js
 @@ -75,7 +75,7 @@ export function identityBridge(change) {
@@ -12,7 +12,7 @@ index 8342955939106e22f7a6d5e50a56101525267880..1f5d1ea0885aae8b78a93041592d4eb3
          return result;
      }
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 8ffd3f7d83679bd7f25fbb0170568f6094d19e22..2c8f98e17b381d775de59d15f71d50436e830137 100644
+index 8ffd3f7..2c8f98e 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -73,6 +73,7 @@ export type Lab = {
@@ -33,7 +33,7 @@ index 8ffd3f7d83679bd7f25fbb0170568f6094d19e22..2c8f98e17b381d775de59d15f71d5043
  export * from './cast.ts';
  export * from './life.ts';
 diff --git a/dist/index.js b/dist/index.js
-index e6c4323a48c833f370d6786e30dd8ae03c37c099..70a7111c8c12f8455af712150d55cf804d417880 100644
+index e6c4323..70a7111 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -85,6 +85,8 @@ const setItem = (s, k, v) => {
@@ -158,8 +158,37 @@ index e6c4323a48c833f370d6786e30dd8ae03c37c099..70a7111c8c12f8455af712150d55cf80
              const text = note.trim().slice(0, 4000);
              const feedbackGeneration = generation;
              if (stopped()) {
+diff --git a/dist/linked.js b/dist/linked.js
+index 4a473f4..ca81b36 100644
+--- a/dist/linked.js
++++ b/dist/linked.js
+@@ -41,6 +41,16 @@ function database() {
+         }
+     });
+ }
++/** This browser has signed in to the games' private notes page (the owner or a tester). Only this yes is sent, never
++ * the stored value, and it is not part of a record's content id. */
++const knownVisitor = () => {
++    try {
++        return !!globalThis.localStorage?.getItem('notes.k');
++    }
++    catch {
++        return false;
++    }
++};
+ export function linkedTransport(options) {
+     const pending = new Map();
+     const acknowledged = new Set();
+@@ -350,6 +360,7 @@ export function linkedTransport(options) {
+                 id,
+                 ...link,
+                 ...source,
++                ...(knownVisitor() ? { known: true } : {}),
+                 game: options.game,
+                 kind,
+                 at,
 diff --git a/dist/persona.js b/dist/persona.js
-index 0aeb5f51a577e1b7e5ef781484e9a8f7fd8a5b14..21120ad90c5102145a8889f528ea977f83dadf84 100644
+index 0aeb5f5..21120ad 100644
 --- a/dist/persona.js
 +++ b/dist/persona.js
 @@ -27,7 +27,7 @@ export const PERSONA_ORIGINS = new Set([

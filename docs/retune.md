@@ -41,6 +41,8 @@ rule for when its numbers are enough, a list of what a pass may change, and a lo
    kit recorder writes a bare `env.known: true` in each of its runs, never the tester's id, and one marked run marks all of
    that browser's play, earlier runs included. An unmarked browser is not proven to be an outsider: the mark is per
    browser and per host, so a tester must have opened the notes page on the host they play on.
+   The story games' recorder (`lab/packages/lab-client`) puts the same yes on each record's envelope (`known: true`). With
+   `--all` the report ends with a "Story games" table from the envelopes: sessions, browsers, and how many are known.
 
    The 10 matches the first stage of the stranger gate in `docs/publishing.md`. Below the rule, log the numbers, write
    "no change, sample too small" and what sample would be enough, and stop for that game.

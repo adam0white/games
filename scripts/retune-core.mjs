@@ -94,6 +94,7 @@ export function model(records) {
   // to the private notes page). Marking started 2026-12-15; a browser last seen before that stays unmarked.
   const knownBy = new Set();
   for (const g of games.values()) for (const r of g.runs) if (r.data.env?.known === true) knownBy.add(r.browser);
+  for (const r of keepRec) if (r.known === true) knownBy.add(find(r.player)); // the story games' recorder marks the record itself
   for (const g of games.values()) for (const r of g.runs) r.known = knownBy.has(r.browser);
   for (const g of games.values()) {
     const sessions = new Map();
@@ -106,6 +107,26 @@ export function model(records) {
       switched: s.runs[0].data.env?.idFrom === 'switch', fresh: freshStart(s.runs[0].data.start) }));
   }
   return games;
+}
+
+// The story games record in their own format (whole saves and replays), which this report does not read. What it can say
+// comes from each record's envelope: sessions and browsers in the window, and how many are known visitors.
+export function storyStats(records, M, from, to) {
+  const keep = records.filter(r => r && HEX.test(r.player ?? '') && !r.runSource && r.game && !M.has(r.game));
+  const root = new Map(), find = x => { while (root.get(x) !== x) x = root.get(x); return x; }, bySession = new Map(), marked = new Set(), out = new Map();
+  for (const r of records) {
+    if (!r || !HEX.test(r.player ?? '') || r.runSource) continue;
+    if (!root.has(r.player)) root.set(r.player, r.player);
+    if (bySession.has(r.session)) root.set(find(r.player), find(bySession.get(r.session))); else bySession.set(r.session, r.player);
+  }
+  for (const r of records) if (r && !r.runSource && root.has(r.player) && (r.known === true || r.data?.env?.known === true)) marked.add(find(r.player));
+  for (const r of keep) {
+    if (!(r.at >= from && r.at < to)) continue;
+    if (!out.has(r.game)) out.set(r.game, { sessions: new Set(), browsers: new Set(), known: new Set() });
+    const g = out.get(r.game), b = find(r.player);
+    g.sessions.add(r.session); g.browsers.add(b); if (marked.has(b)) g.known.add(b);
+  }
+  return [...out].map(([game, g]) => [game, g.sessions.size, g.browsers.size, g.known.size]).sort((a, b) => b[2] - a[2] || b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 // The numbers for one game in one window [from, to) of ms.
@@ -240,5 +261,8 @@ export function buildReport({ records, to, days = 14, since, rows, fetched, know
     summary.push([game, cur.runs, cur.fresh, cur.freshDevices, top ? `${top[0]} (${top[1]} of ${cur.fresh})` : '-', frozen[game] ? 'FROZEN' : cur.sample.enough ? 'enough' : 'not enough data']);
   }
   if (pick.length > 1) out.splice(4, 0, '## All games', '', table(['game', 'runs', 'fresh first sessions', 'devices', 'most common end of a fresh first session', 'sample'], summary.sort((a, b) => b[2] - a[2] || b[1] - a[1])), '');
+  const story = all ? storyStats(records, M, winStart, winEnd) : [];
+  if (story.length) out.push('## Story games', '', 'From record envelopes only: their saves and replays are in their own format. Agent runs left out; automated play without the agent label is not. Finished days before 2026-12-13 hold no time and are not counted.', '',
+    table(['game', 'sessions', 'browsers', 'of them known visitors'], story), '');
   return { text: out.join('\n'), games: pick.length, enough: summary.filter(s => s[5] === 'enough').length };
 }

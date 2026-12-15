@@ -37,13 +37,16 @@ function fixture() {
   // A recent day of mostly saves and agent runs, as on 2026-12-15. One save joins players 5 and 6 into one browser.
   for (let i = 0; i < 40; i++) out.push({ id: hex(next++), player: hex(i % 2 ? 5 : 6), session: hex(1005), game: 'lantern', kind: 'save', at: NOW - DAYMS + i * 1000, data: { text: 'y'.repeat(500) } });
   for (let i = 0; i < 10; i++) out.push(run(93, 93, NOW - DAYMS + i * 1000, 'lantern', { runSource: 'agent' }));
+  // Story games: their own formats, so only the envelope counts. Player 70 is marked known on one save.
+  const story = (p, s, kind, d, extra = {}) => out.push({ id: hex(next++), player: hex(p), session: hex(s), runId: hex(s), game: 'glance', kind, at: NOW - d * DAYMS, data: { encoding: 'json', text: '{}' }, ...extra });
+  story(70, 2070, 'save', 1); story(70, 2071, 'save', 1, { known: true }); story(71, 2072, 'run', 2); story(72, 2073, 'save', 1, { runSource: 'agent' });
   return out.sort((a, c) => a.at - c.at);
 }
 // Only runs without a runSource are downloaded; the index row holds all the report needs from any other record.
 const downloads = list => list.filter(r => r.kind === 'run' && !r.runSource).length;
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 const byDay = records => { const m = new Map(); for (const r of records) { const d = dayOf(r.at); if (!m.has(d)) m.set(d, []); m.get(d).push(r); } return m; };
-const indexRow = r => ({ id: r.id, player: r.player, session: r.session, runId: r.runId, game: r.game, kind: r.kind, at: r.at, ...(r.runSource ? { runSource: r.runSource } : {}), build: {}, key: `linked/${r.player}/${r.id}.json.gz` });
+const indexRow = r => ({ id: r.id, player: r.player, session: r.session, runId: r.runId, game: r.game, kind: r.kind, at: r.at, ...(r.runSource ? { runSource: r.runSource } : {}), ...(r.known ? { known: r.known } : {}), build: {}, key: `linked/${r.player}/${r.id}.json.gz` });
 
 function fakeBucket(records, { known = { devices: ['phone|414x774|2.5'] }, drop = null } = {}) {
   const store = new Map();
@@ -136,7 +139,7 @@ test('one unreadable record means no report: the numbers would be partial', asyn
 test('slim keeps kit-lab run bodies and drops every other body', () => {
   const r = run(1, 1, NOW, 'lantern');
   assert.equal(slim(r), r);
-  assert.deepEqual(slim({ id: 'a', game: 'g', kind: 'save', player: 'p', session: 's', data: { text: 'big' } }), { id: 'a', game: 'g', kind: 'save', player: 'p', session: 's', runSource: undefined });
+  assert.deepEqual(slim({ id: 'a', game: 'g', kind: 'save', player: 'p', session: 's', data: { text: 'big' } }), { id: 'a', game: 'g', kind: 'save', player: 'p', session: 's', runSource: undefined, known: undefined, at: undefined });
 });
 
 test('over the download cap a run stores the oldest digests it had time for, fails, and the next run finishes', async () => {
@@ -158,8 +161,8 @@ test('a record taken from its index row is what slim makes of the whole record',
   const marked = fixture().filter(r => r.kind !== 'run' || r.runSource);
   assert.ok(marked.length > 50);
   for (const r of marked) {
-    const { id, game, kind, player, session, runSource } = r;
-    assert.deepEqual(fromIndex(indexRow(r)), { id, game, kind, player, session, runSource });
+    const { id, game, kind, player, session, runSource, known, at } = r;
+    assert.deepEqual(fromIndex(indexRow(r)), { id, game, kind, player, session, runSource, known, at });
     if (kind !== 'run') assert.deepEqual(fromIndex(indexRow(r)), slim(r));
   }
   assert.equal(fromIndex(indexRow(run(1, 1, NOW, 'lantern'))), null);
