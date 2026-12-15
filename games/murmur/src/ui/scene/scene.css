@@ -255,6 +255,12 @@
 .scn--ink .fshoe {
   fill: var(--sc-ink);
 }
+.scn--ink .fgrey {
+  fill: color-mix(in srgb, var(--sc-ink) 46%, var(--sc-paper));
+}
+.scn--lamp .fgrey {
+  fill: var(--hair);
+}
 .scn--ink .fig-far {
   opacity: 0.55;
 }

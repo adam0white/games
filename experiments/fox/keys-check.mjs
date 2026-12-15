@@ -12,6 +12,7 @@ const req=createRequire(statSync(path).isDirectory()?join(path,'package.json'):p
 const {chromium}=req(/\.m?js$/.test(path)?path:'playwright');
 for(const click of [false,true])await keyPlay(chromium,base,async page=>{
   await page.locator('#begin').waitFor({state:'visible'});
+  assert.equal(await page.locator('.kit-keys').count(),1);
   await playFocus(page,'#begin','#stage',{click});
   if(click)return;
   const press=key=>page.keyboard.press(key);
@@ -40,9 +41,11 @@ for(const assisted of [false,true]){
   const url=new URL(base);
   url.searchParams.set('labRunSource','agent');
   url.searchParams.set('labStage','first-bow');
+  url.searchParams.set('keys','1');
   if(assisted)url.searchParams.set('labAssist','1');
   await keyPlay(chromium,url.href,async page=>{
     await page.locator('#curtain').click();
+    assert.equal(await page.locator('.kit-keys').count(),1);
     const bow=page.locator('#reset');
     if(assisted)await bow.click();
     else{

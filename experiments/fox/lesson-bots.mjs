@@ -67,7 +67,7 @@ async function student(n,saves,w,h,device){
   if(device==='touch'){
     // A completely idle minute. Each replay is one demonstration long.
     for(let i=1;i<3600;i++){
-      const phase=(i-Number(n===1))%630<150?'show':'wait';
+      const phase=i%630<150?'show':'wait';
       assert.equal(stage.guide,phase,id+' idle '+i);
       if(phase==='wait')assert.match(line(),/^Your turn/);
       frame();

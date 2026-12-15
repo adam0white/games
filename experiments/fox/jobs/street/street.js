@@ -79,6 +79,8 @@ function terrain(mode, i, set, rng) {
     if (i === 33 || i % 5 === 3) return 'crossing';
     return ['long', 'near', 'corner'][Math.floor(3 * rng())];
   }
+  // Four crossings over three lamp intervals. Each interval gets all four.
+  if (set.varied) return ['near','long','corner','crossing'][i%4];
   if (set.crossing === 'row') return 'near';
   if (set.crossing === 'dogleg') return i % 3 === 1 ? 'corner' : 'near';
   return ['corner', 'crossing', 'corner', 'near', 'corner', 'crossing'][i % 6];
@@ -167,7 +169,8 @@ export function route({ mode, set, pace, air, lamps }, count) {
       rise,
       margin,
       square: prod && i % 3 === 2,
-      pay: bonus(d),
+      // Keep the route length. A turn or an open crossing adds work.
+      pay: prod && set.varied ? round(bonus(d)*{near:1,long:1.04,corner:1.09,crossing:1.14}[kind]) : bonus(d),
     });
     at = round(at + d);
     start += span;

@@ -196,7 +196,7 @@ export async function play(w, h, verbose) {
       const target=rungTarget();
       const suffix=target==='encore'?'':target;
       assert.ok(!get('terms'+suffix).hidden);
-      assert.equal(get('rates'+suffix).hidden,target!=='encore' && run.manual[target]<3);
+      assert.equal(get('rates'+suffix).hidden,false);
       if(target==='tour'){tap('loft');toured=true;}
       else {
         tap('reset');
@@ -215,7 +215,7 @@ export async function play(w, h, verbose) {
     if(schooled && !opened && !get('openingRow').hidden && !get('open').disabled){
       assert.ok(c.jobs[0].rehearsal.points>=6);tap('open');opened=true;return;
     }
-    for(const name of list.slice(1,4)){
+    for(const name of list.slice(1,Math.min(4,companySize()))){
       if(!mounted.has(name) && ready(name) && (name!=='lamp'||opened)){
         mounted.add(name);tap(name);return;
       }
@@ -295,7 +295,8 @@ export async function play(w, h, verbose) {
           if(run.mode==='production')start=state().run.company.lifetime;
         } else {
           if ([1,2,3].some(n=>verdict===W.trickWon(n))) tricked = true;
-          tap('go');
+          // This hand plays one trick, then returns to work.
+          tap(get('go').textContent===W.frame.nextTrickButton?'homeNow':'go');
         }
         count = 0;
       }

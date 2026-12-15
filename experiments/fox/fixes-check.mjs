@@ -45,8 +45,9 @@ b.click('encore');b.hold('reset');
 assert.ok(b.get('returnChart').open);
 assert.match(tree(b.get,'returnChart')[0].label,/Applause 0 → 1.*Props start again/);
 through(b);
-assert.equal(b.get('climb').textContent,'Buy Auto for props in Stars ›');
-b.press('climb');
+assert.match(b.get('climb').textContent,/Show Bird.*1 star/);
+assert.match(b.get('stars').getAttribute('aria-label'),/can be bought/);
+b.press('stars');
 b.get('wares').children[0].children[1].click();
 assert.notEqual(b.get('climb').dataset.to,'buyer','already bought, before closing Stars');
 b.press('close');
@@ -58,11 +59,11 @@ const less=saved('after-bow');
 less.run.company.stars=4;less.run.buys=5;
 const budget=await open(less);
 budget.goPage('stage');
-assert.equal(budget.get('climb').dataset.to,'buyer');
+assert.match(budget.get('stars').getAttribute('aria-label'),/can be bought/);
 budget.press('stars');
 budget.get('wares').children.find(row=>row.children[1].dataset.action==='lasting-wicks').children[1].click();
 assert.equal(budget.state().run.company.stars,0);
-assert.notEqual(budget.get('climb').dataset.to,'buyer','spent the stars elsewhere');
+assert.doesNotMatch(budget.get('stars').getAttribute('aria-label'),/can be bought/,'spent the stars elsewhere');
 budget.press('close');
 for(const [i,item] of ['wicks','cloth','seats'].entries()){
   budget.get(item).dispatchEvent(new Event('focus'));
@@ -91,7 +92,7 @@ for(let i=0;i<3;i++){
   window.fire('pointerup',{pointerId:1});p.frames(58);
   assert.ok(!p.get('scene').open);
 }
-p.frames(10);
+p.frames(170);
 assert.equal(p.get('scene').dataset.chapter,'bird');
 assert.ok(p.get('scene').open);
 const q=await page(320,568,p.leave(),'',false,false);

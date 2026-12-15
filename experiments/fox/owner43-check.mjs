@@ -17,7 +17,7 @@ for(const search of ['', '?labNoAutoPause=1',agent,agent+'&labNoAutoPause=1']){
     if(cause==='blur')window.fire('blur');
     else{document.hidden=true;document.fire(cause);}
     p.frames(30);
-    const ignore=search===agent+'&labNoAutoPause=1';
+    const ignore=search.includes('labNoAutoPause=1');
     assert.equal(p.get('sheet').open,!ignore,search+cause);
     assert.equal(p.state().scene.t,at+(ignore?30:0));
     document.hidden=false;document.fire('visibilitychange');window.fire('focus');
@@ -48,7 +48,7 @@ console.log('PASS both background events, with and without both URL gates');
   key(p,'Enter');p.frame();
   for(const number of ['3','2','1']){
     assert.equal(p.get('countIn').textContent,number);
-    p.frames(30);
+    p.frames(number==='3'?29:30);
     assert.equal(p.state().scene.t,at);
   }
   p.frame();assert.equal(p.state().scene.t,at+1);
@@ -122,8 +122,9 @@ for(const recommended of [false,true]){
   assert.ok(q.sameProps>=q.before);
   const p=await open(d);p.press('curtain');
   assert.ok(!p.get('rates').hidden);
-  assert.equal(p.get('rates').children.length,4);
-  assert.match(p.get('reset').textContent,/slower for about 1 min/);
+  assert.equal(p.get('rates').textContent,'now 22.9 · after 16.5 · rebuilt '+W.number(q.sameProps)+' a second, about 1 min');
+  assert.equal(p.get('reset').textContent,'Hold to Bow');
+  assert.equal(p.get('reset').getAttribute('aria-label'),'Hold to Bow');
   assert.ok(act(s,{type:'encore'}));step(s,54);
   assert.ok(rate(s)>q.before);
 }

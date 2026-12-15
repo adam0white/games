@@ -66,7 +66,7 @@ test('A +3 Bow does not recommend a Tour against the temporary dip',()=>{
   s.classes.at(-1).size+=11-s.apprentices;s.apprentices=11;
   auto(s);
   s.encore.age=s.tour.age=5000;
-  s.tour.gross=view(s).forecasts.tour.next.amount;
+  s.tour.gross=view(s).forecasts.tour.requirement*1.1;
   s.encore.gross=0;
   s.encore.gross=9*view(s).forecasts.encore.requirement;
   for(const target of ['encore','tour']){
@@ -113,6 +113,7 @@ test('A1 reprices after each level, gross stays spendable',()=>{
       assert.ok(act(next,{type:'buy',item}));
       return {item,cost:(s.echoes-next.echoes)/(rate(next)-rate(s))};
     }).sort((a,b)=>a.cost-b.cost);
+    if(choices[0].cost>600)break;
     path.push(choices[0].item);
     assert.ok(act(s,{type:'buy',item:path.at(-1)}));
   }
@@ -124,7 +125,8 @@ test('A1 reprices after each level, gross stays spendable',()=>{
 test('A1 all tabs and both drawers',async()=>{
   for(const id of ['stage','parts','manager','school','stars','library','curtain','settings']){
     const raw=save('night-unlocked'),s=raw.run.company;
-    auto(s);s.auto.encore=true;s.echoes=0;raw.run.after=[];raw.run.chapters=Object.keys(W.chapters);
+    auto(s);s.auto.encore=true;s.echoes=0;raw.run.after=[];
+    for(const j of s.jobs)j.rehearsal.points=0;raw.run.chapters=Object.keys(W.chapters);
     for(const k of items)s.gear[k]=0;
     s.echoes=view(s).shop.wicks.price-1;
     const p=await load(raw);
@@ -180,12 +182,13 @@ function armed(k){
 for(const k of ['encore','tour','school']){
   test('A3 '+k+' in Book, cancel, repeat',async()=>{
     const raw=armed(k),n=raw.run.company[k+'s'];
-    const p=await load(raw);p.press('library');p.frames(119);
+    const p=await load(raw);p.goPage('stage');p.press('library');p.frames(320);
+    assert.ok(p.get('cancelOrder').hidden);p.press('close');p.frames(20);
     assert.equal(p.get('cancelOrder')?.hidden,false);
     p.press('cancelOrder');p.frames(240);
     assert.equal(p.state().run.company[k+'s'],n);
     assert.ok(!p.state().run.company.orders[k]);
-    const r=await load(raw);r.press('library');r.frames(120);
+    const r=await load(raw);r.goPage('stage');r.press('library');r.frames(120);
     assert.equal(r.state().run.company[k+'s'],n);
     r.frames(180);
     assert.equal(r.state().run.company[k+'s'],n);
@@ -240,8 +243,8 @@ test('2,000 companies × three recommendations, actual one-second order dispatch
 test('Hold any funded rung early, even with Repeat enabled',async()=>{
   for(const key of keys){
     const raw=armed(key),s=raw.run.company;
-    s[key].age=0;s.ovation=3;s.applause=20;
-    if(key==='tour')s.bookings=10;
+    s[key].age=0;s.ovation=3;s.applause=20;s[key].gross=view(s).forecasts[key].requirement*1.1;
+    if(key==='tour'){s.bookings=10;s.tour.gross=view(s).forecasts.tour.requirement*1.1;}
     const p=await load(raw,414,774);p.click(key);
     assert.doesNotMatch(p.get('ruling'+(key==='encore'?'':key)).textContent,/Worth it now/);
     assert.ok(p.state().run.company.orders[key]);
@@ -261,7 +264,7 @@ test('Only fresh receipts pay for another Bow or Opening night',()=>{
   assert.equal(f.now.gain,0);assert.ok(f.next.amount>=floor);
   assert.match(rungState(s,view(s),'encore',1).label,/Next \+1 applause/);
   const r=s.jobs[0].rehearsal;
-  r.openings=r.record=0;r.points=6;
+  r.openings=r.record=0;r.points=6;s.echoes=s.lifetime;
   const open=()=>view(s).jobs[0].rehearsal.forecast;
   assert.ok(open().recommended);
   assert.ok(act(s,{type:'open',job:1}));
@@ -306,8 +309,8 @@ test('A3 a funded repeat pauses the buyer and waits for the result',async()=>{
   }
   assert.ok(!p.get('card').hidden);
   assert.equal(p.state().run.company.encores,n);
-  assert.equal(p.get('cancelOrder').hidden,false);
-  p.frames(181);
+  assert.ok(p.get('cancelOrder').hidden);p.frames(240);
+  assert.equal(p.state().run.company.encores,n);p.press('go');through(p);p.goPage('stage');p.frames(190);
   assert.equal(p.state().run.company.encores,n+1);
 });
 test('A4 Curtain lists permanent levels',async()=>{
@@ -354,18 +357,34 @@ test('B available Bow remains takeable',async()=>{
 });
 test('B Tour holds remain enabled beside Bow advice',async()=>{
   const raw=save('bird-tour-ready'),s=raw.run.company;
-  raw.run.manual.tour=5;s.encore.age=1200;s.encore.gross=1e6;delete s.rebuild;
+  raw.run.manual.tour=5;s.bowFirst=true;s.encore.age=1200;s.encore.gross=1e6;delete s.rebuild;
   const p=await load(raw);p.click('tour');
   assert.match(p.get('rulingtour').textContent,/Bow first|Wait/);
   for(const venue of ['loft','square'])assert.ok(!p.get(venue).hidden && !p.get(venue).disabled);
   p.click('square');
   assert.equal(p.state().run.company.tours,s.tours+1);
 });
+test('late career saves never send a 90+ hand back to beat its own best',async()=>{
+  for(const key of ['opening-night-ready','call-unlocked','street-unlocked','answer-unlocked','towns-unlocked','night-unlocked']){
+    const raw=save(key);
+    for(const book of [raw.run,...Object.values(raw.run.roles)])book.guidedShow=true;
+    const p=await load(raw,414,774);
+    for(let n=1;n<=raw.run.company.completed;n++){
+      if(n===1)p.goPage('stage');
+      else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();p.idle();}
+      const h=p.state().run;
+      if((n===1?h:h.roles[n]).best.take<90)continue;
+      const goal=p.get('climb');
+      assert.doesNotMatch(goal.textContent,/beat your best/i,key+' '+n);
+      assert.match(goal.textContent,/\+\d|\d+ min of idle|^Learn |^Tour: |^Earn |Opening night/,key+' '+n+' '+goal.textContent);
+    }
+  }
+});
 test('C NEXT destinations, including ready and unfunded rungs',async()=>{
   for(const [key,n,to,target,edit] of [
-    ['after-bow',1,'buyer'],['after-bow',1,'trick',0,s=>s.stars=0],
+    ['after-bow',1,'show',2],['after-bow',1,'show',2,s=>s.stars=0],
     ['bow-ready',1,'encore'],['bird-tour-ready',2,'tour',0,s=>s.tour.gross=s.encore.gross=0],
-    ['school-ready',3,'school'],['bird-tour-ready',2,'practice',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
+    ['school-ready',3,'school'],['bird-tour-ready',2,'seats',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
     ['watchman',2,'part',3],['after-bow',2,'lesson'],
     ['opening-night-ready',2,'open',4,s=>s.encore.gross=0],['opening-night-ready',4,'open',4,s=>s.encore.gross=0],
     ['opening-night-ready',1,'open',1,s=>{auto(s);s.encore.gross=0;s.jobs[0].rehearsal.points=6;}],
@@ -375,15 +394,34 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     }]
   ]){
     const raw=save(key);edit?.(raw.run.company);
+    const s=raw.run.company;
+    if(to==='open'){s.echoes=s.lifetime;s.places={wicks:s.apprentices,cloth:0,seats:0};for(const j of s.jobs)if(j.job!==target)j.rehearsal.points=0;}
+    if(to==='seats')raw.run.roles[n].guidedShow=true;
     raw.run.manual={encore:5,tour:5,school:5,open:5};raw.run.shows=raw.run.buys=5;
     const p=await load(raw);
     if(n===1)p.goPage('stage');
     else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();p.idle();}
+    if(n===1 && to==='open'){
+      // A funded opening stays actionable alongside the new debut.
+      assert.equal(p.get('climb').dataset.to,'show');
+      assert.ok(!p.get('openingRow').hidden);
+      const before=p.state().run.company.jobs[0].rehearsal.record;
+      p.press('open');
+      assert.ok(p.state().run.company.jobs[0].rehearsal.record>before);
+      continue;
+    }
     assert.equal(p.get('climb').dataset.to,to,key+' '+n+' '+p.get('climb').textContent);
     p.press('climb');
     const h=p.state().run;
-    if(to==='practice'){assert.equal(h.screen,'play');assert.equal(h.mode,'take');}
-    else if(to!=='lesson' && to!=='part')assert.ok(h.screen!=='play',to);
+    if(to==='show'){
+      assert.equal(h.job,target);assert.equal(h.mode,'production');assert.ok(h.showOffer.amount>0);
+      continue;
+    }
+    if(to==='seats'){
+      assert.equal(h.company.gear.seats,s.gear.seats+1);
+      assert.ok(rate(h.company)>rate(s));
+    }
+    if(to!=='lesson' && to!=='part')assert.ok(h.screen!=='play',to);
     if(['buyer','trick'].includes(to)){
       const row=p.get(to==='buyer'?'wares':'tricks').children[0];
       assert.equal(row.children[1].dataset.next,'yes');
@@ -395,7 +433,10 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     if(to==='lesson'){through(p);assert.equal(p.state().run.mode,'learn');}
     if(['trick','buyer'].includes(to))assert.ok(p.get('drawer').open && !p.get('starShop').hidden);
     if(['encore','tour','school'].includes(to))assert.equal(p.get(({encore:'reset',tour:'loft',school:'classReset'})[to]).dataset.target,to);
-    if(to==='helper')assert.equal(p.get('house').dataset.page,'school');
+    if(to==='helper'){
+      assert.equal(p.get('house').dataset.page,'stage');
+      assert.ok(rate(h.company)>rate(s));
+    }
     if(target>1)assert.equal(+p.get('partTitle').dataset.job,target);
     if(to==='open'){
       assert.ok(!p.get('drawer').open && !p.get('openingRow').hidden);
@@ -408,7 +449,8 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
 });
 test('C Street NEXT before 6 sparks',async()=>{
   const raw=invitationBoundary(),s=raw.run.company;
-  raw.run.manual.open=5;raw.run.shows=5;s.jobs[5].rehearsal.points=0;
+  raw.run.manual.open=5;raw.run.shows=5;s.places={wicks:4,cloth:4,seats:4};
+  for(const j of s.jobs)j.rehearsal.points=0;
   for(const key of ['encore','tour','school'])s[key].gross=0;
   const p=await load(raw,320,568);p.click('street');
   assert.match(p.get('climb').textContent,/Opening night/);
@@ -420,7 +462,7 @@ test('C Street NEXT before 6 sparks',async()=>{
   assert.ok(!p.get('sparks'));
   assert.ok(p.get('open').disabled && !p.get('open').hidden);
   p.press('library');
-  assert.match(tree(p.get,'archive')[0].label,/Street.*sparks.*show.*record.*×/i);
+  assert.match(tree(p.get,'archive')[0].label,/Street sparks · ~[\d.]+ a show (?:at a fair telling|at \d+\/100).*record.*\+[\d.]+% income/i);
 });
 test('D Run waits for a new lamp press beyond the former 2.45 second end',()=>{
   const sim=street.create({mode:'production',seed:22,set:street.sets(22,8,'loft')});
@@ -491,9 +533,9 @@ test('Opening night quotes the current six records once, with one action',async(
   raw.run.company.gear.cloth=0;
   raw.run.manual.open=3;raw.run.company.jobs[3].rehearsal.points=751;
   const p=await load(raw,414,774);
-  assert.match(p.get('openingName').textContent,/^Open: every part pays ×1\.06 for good · costs [\d.]+K echoes$/);
+  assert.match(p.get('openingName').textContent,/^Opening night · \+6\.3% income$/);
   assert.ok(!p.get('sparks'));
-  assert.equal(p.get('open').textContent,'Open +6');
+  assert.match(p.get('open').textContent,/Open · .+ echoes · 751 sparks/);
   assert.equal(tree(p.get,'openingRow').filter(x=>x.control).length,1);
   assert.equal(parseFloat(p.get('openingRow').style['--fill']),100);
   assert.ok(!p.get('open').disabled);
@@ -508,9 +550,9 @@ test('School needs a level, warns on lost pay and suppresses equal rounded rates
   assert.ok(screen.hidden);assert.match(p.get('lockedPosts').textContent,/Screen/);
   assert.ok(screen.children[1].disabled && screen.children[2].disabled);
   assert.ok(rate({...s,places:{...s.places,wicks:1}})<rate(s));
-  assert.match(detail(light).textContent,/^−[\d.]+% pay each$/);
+  assert.match(detail(light).textContent,/^−[\d.]+ a second$/);
   assert.ok(detail(light).classList.contains('loss') && light.children[2].disabled);
-  assert.match(detail(seats).textContent,/^\+[\d.]+% pay each$/);
+  assert.match(detail(seats).textContent,/^\+[\d.]+ a second$/);
   assert.ok(!detail(seats).classList.contains('loss') && !seats.children[2].disabled);
   assert.equal(W.frame.loss(17.3-17.26),'+1: −0.04 a second');
   assert.equal(W.frame.plusRate(W.number(17.3),W.number(17.26)),'+1: no change yet');

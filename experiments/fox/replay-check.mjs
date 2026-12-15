@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {page,through,tree,children} from './harness.mjs';
 import {key} from './access-bots.mjs';
 import {itinerary} from './navigation.js';
+import {rungState} from './frame.js';
 import {saves} from './agent-saves.js';
 import {unpack} from './traces.js';
 import {playtest} from './storage.js';
@@ -24,7 +25,7 @@ async function open(data,query=agent,seconds=0,setup){
 }
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 test('English counts, including the last move, section, echo and star',()=>{
-  const nouns='beats bookings bows bursts calls echoes gusts helpers knocks lessons levels lights listeners minutes moves openings pages pecks points purchases pushes records rehearsals rings Schools seconds sections settings shows sparks stars tellings times towns voices widths'.split(' ');
+  const nouns='beats bookings bows bursts calls echoes gusts helpers knocks lessons levels lights listeners minutes moves nights openings pages pecks points purchases pushes records rehearsals rings Schools Seats seconds sections settings shows sparks stars tellings times towns Tours voices widths'.split(' ');
   // Independent list from the label inventory. A new template needs a test case.
   const forms=[...read('labels.json').matchAll(/#(?:[KMBT])? (?:more |new |prop |automatic )?([a-z]+s)\b/gi),
     ...read('text.js').matchAll(/counted\((?:\w+\([^)]*\)|[^,()\n]+),'(?:\w+ )?(\w+)'\)/g)];
@@ -54,7 +55,7 @@ for(const [name,id,value] of controls)test(id+' tap, latch and Escape',async()=>
   for(const query of [agent,assist]){
     const data=sample(name),s=data.run.company;
     s.orders={};
-    if(name==='night')s.jobs[0].rehearsal.points=100;
+    if(name==='night'){s.jobs[0].rehearsal.points=100;s.echoes+=game.partEchoes(s,1)*2+1000;}
     const p=await open(data,query);through(p);
     if(id==='restart')p.press('settings');
     else if(id==='open')p.goPage('stage');
@@ -146,7 +147,7 @@ test(stage+' 30 minutes open and away, repeats, cap and report, Tour funded '+fu
     s.tour.age=10000;
   }
   const displayed=await open(data);
-  through(displayed);displayed.frames(1800*60);
+  through(displayed);displayed.goPage('stage');displayed.frames(1800*60);
   const online=displayed.state().run.company;
   const p=await open(data,agent,1800),away=p.state().run.company;
   const summary=p.get('earlyReturn').textContent;
@@ -193,9 +194,12 @@ test('pay test, Auto pause at 60 seconds, manual purchase and resumption',async(
   assert.equal(p.get('autoLabel').textContent,'waiting for the Bow');
   assert.ok(p.get('autoRing').hidden);
   p.press('curtain');
-  const wait=p.get('repeatWait'),message=wait.textContent;
+  const {wait:message,fill}=rungState(s,game.view(s),'encore',1);
   assert.match(message,/Repeat waits for \+15% pay · now \+11%/);
-  assert.ok(!wait.hidden && parseFloat(wait.style['--fill'])>70 && parseFloat(wait.style['--fill'])<80);
+  assert.ok(fill>.70 && fill<.80);
+  assert.ok(p.get('repeatWait').hidden);
+  assert.equal(p.get('ruling').textContent,'Wait');
+  assert.doesNotMatch(tree(p.get,'encore')[0].label,/Repeat waits/);
   p.press('close');p.goPage('manager');
   assert.ok(tree(p.get,'rules')[0].label.includes(message));
   p.press('curtain');p.press('planOrder');p.press('close');p.goPage('stage');p.frames(10*60);
@@ -274,13 +278,17 @@ test('a funded Tour without applause keeps its first price, and School priority 
   s.tour.gross=initial*10;
   assert.equal(game.view(s).forecasts.tour.requirement,initial);
   s.bookings=1;s.applause=1;s.encore.gross=1e7;s.school.gross=game.view(s).forecasts.school.requirement;
+  assert.ok(game.advice(s).quotes.school.sameProps<game.rate(s));
+  assert.notEqual(game.advice(s).best,'school');
+  s.ovation=.4;
+  assert.ok(game.advice(s).quotes.school.sameProps>game.rate(s));
   for(const first of [false,true])for(const armed of [false,true]){
     s.bowFirst=first;
     if(armed)s.orders.school={when:'peak'};
     else delete s.orders.school;
     const best=game.advice(s).best;
     assert.equal(best,'school');
-    assert.equal(game.peakTarget(s),s.orders[best]?.when==='peak'?best:undefined);
+    assert.equal(game.peakTarget(s),armed?'school':undefined);
   }
 });
 

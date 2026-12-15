@@ -101,7 +101,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       assert.ok(forecast.canReset);
       assert.equal(text(p,'openingName'),W.frame.openingPrice(q.after/q.before,number(partEchoes(company,job))));
       assert.ok(!p.get('sparks'));
-      assert.equal(text(p,'open'),'Open +1');
+      assert.equal(text(p,'open'),W.frame.openButton(number(partEchoes(company,job)),number(points)));
       assert.equal(parseFloat(p.get('openingRow').style['--fill']),100);
       p.click(target);
     }else{
@@ -110,14 +110,15 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       assert.match(text(p,'terms'+suffix),/Leave .*keep /);
       const shown=resetQuote(company,target,job,false);
       assert.equal(text(p,'gain'+suffix),W.frame.gain(shown.gain,W.frame.units[target],shown.previous));
-      const offered=p.get('rates'+suffix).children.map(r=>r.textContent).join('');
-      assert.equal(offered,[shown.before,shown.after,shown.sameProps].map(number).join(' → ')+' a second');
+      const offered=text(p,'rates'+suffix);
+      const [now,after,rebuilt]=[shown.before,shown.after,shown.sameProps].map(number);
+      assert.ok(offered.startsWith('now '+now+' · after '+after+' · rebuilt '+rebuilt+' a second, '),offered);
       p.hold(venue||'reset');
     }
     assert.ok(!p.get('drawer').open);
     assert.ok(p.get('returnChart').open,target+' receipt');
     const [numbers,beat]=p.get('summaryBody').children;
-    assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),q.multiplier.toFixed(2)));
+    assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),target==='open'?W.frame.incomeGain(q.after/q.before):q.multiplier.toFixed(2)));
     assert.equal(beat.children[0].children[0].textContent,W.chapters[target][1]);
     through(p);
     const paid=p.state().run.company;
