@@ -76,6 +76,8 @@ export function weekStanding(s: GameState): WeekStanding | null {
   const total = kept + missed.length;
   if (total === 0) return null;
   const keptPlans = kept / total > SLIPPED_SHARE;
+  const count = (label: string) => missed.filter((x) => x === label).length;
+  const alarms = count(LABEL.alarm);
   if (asksAboutPeople(s)) {
     const people = peopleKept(s);
     const costs = PEOPLE.filter((name) => !people.includes(name)).map((name) => leftUndone(s, name));
@@ -87,7 +89,9 @@ export function weekStanding(s: GameState): WeekStanding | null {
       };
     const plans = keptPlans
       ? 'Dilan kept most of her plans.'
-      : 'Dilan let several of her plans slip this week.';
+      : alarms >= NAMED_FROM
+        ? 'Dilan overslept on several mornings this week.'
+        : 'Dilan let several of her plans slip this week.';
     return {
       kind: 'slipped',
       title: 'The week slipped away from her',
@@ -100,8 +104,6 @@ export function weekStanding(s: GameState): WeekStanding | null {
       title: 'She held the week together',
       line: 'Dilan followed through on most of her plans this week.',
     };
-  const count = (label: string) => missed.filter((x) => x === label).length;
-  const alarms = count(LABEL.alarm);
   const calls = count(LABEL.mum);
   const line =
     alarms >= NAMED_FROM && alarms >= calls

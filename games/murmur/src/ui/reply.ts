@@ -1,5 +1,6 @@
 import { DAY0 } from '../sim/dilan-content.ts';
 import { hasWillingness } from '../sim/edition.ts';
+import { callFacts } from '../sim/facts.ts';
 import { cardView, ctxOf, HOLD_NOT_CARRIED, insistCarries, listens, optionsOf, replay } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, GameState } from '../sim/types.ts';
@@ -230,6 +231,28 @@ function mightHear(before: GameState, a: Answer): string {
   return 'Next time, press and hold that choice. I might be ready to hear it.';
 }
 
+/**
+ * What she chose and what held just before. The journal's running replay already has it. A state whose card did not
+ * come from its own inputs has no journal record, so rebuild that moment.
+ */
+function decisionOf(s: GameState, a: Answer, index: number) {
+  const record = liveRecords(s).find((r) => r.moment === a.moment && r.answer.at === a.at);
+  if (record?.chosenLabel && record.before)
+    return { chosen: { action: record.chosenAction, label: record.chosenLabel }, before: record.before };
+  const before = replay(s.seed, s.inputs.slice(0, index), a.at, s.version, s.castChapter, s.plainEnglish);
+  const chosen = optionsOf(before, momentById(a.moment, s.version)).find((o) => o.id === a.chosen);
+  if (!chosen) return null;
+  const c = ctxOf(before);
+  return {
+    chosen,
+    before: {
+      tired: c.tired,
+      missedMum: c.missedMum,
+      calledToday: callFacts(before).some((fact) => fact.day === before.day),
+    },
+  };
+}
+
 /** Her reply plus a way forward. Reconstruct the decision without changing the run or its export. */
 export function replyWords(s: GameState, a: Answer, chosenLabel?: string): string | undefined {
   if (!a.said) return a.says;
@@ -257,11 +280,10 @@ export function replyWords(s: GameState, a: Answer, chosenLabel?: string): strin
       if (chosen) return pushedWords(s, a, index, spokenAction(chosen.label));
     }
     if (listens(s)) {
-      const record = liveRecords(s).find((r) => r.moment === a.moment && r.answer.at === a.at);
-      if (!record?.chosenLabel || !record.before) return a.says;
-      const chosen = { action: record.chosenAction, label: record.chosenLabel };
+      const decision = decisionOf(s, a, index);
+      if (!decision) return a.says;
+      const { chosen, before: c } = decision;
       if (a.insisted) return pushedWords(s, a, index, spokenAction(chosen.label));
-      const c = record.before;
       const reason = a.moment.startsWith('alarm-')
         ? chosen.action === 'get-up'
           ? 'The alarm has already gone.'

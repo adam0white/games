@@ -169,7 +169,10 @@ it('names missed alarms without predicting loss of the route', () => {
       hands: { you: 0.5, pull: 0.5 },
     },
   ];
-  expect(weekStanding(s)?.line).toBe('Dilan overslept on several mornings this week.');
+  // From 0.11 the first week also names what people lost.
+  expect(weekStanding(s)?.line).toBe(
+    'Dilan overslept on several mornings this week. She never called Mum. She did not make time for Aylin.',
+  );
 });
 
 it('answers Saturday’s text without saying Dilan is at work', async () => {

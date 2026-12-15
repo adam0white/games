@@ -35,11 +35,17 @@ it('renders the new edition journal after an actual choice', async () => {
   const { replyWords } = await import('../src/ui/reply.ts');
   const state = game.newGame(17);
   game.runToCard(state);
-  const option = game.cardView(state)?.options[0];
-  if (!option) throw new Error('Missing opening option');
-  game.queueInput(state, { kind: 'say', option: option.id });
-  expect(momentRecords(state).length).toBe(1);
-  if (state.answer) expect(typeof replyWords(state, state.answer)).toBe('string');
+  // She gets up for a tap on Monday, so use the afternoon walk, which she turns down while she is tired.
+  for (let n = 0; n < 8 && game.cardView(state)?.id !== 'slump-1'; n++) {
+    game.queueInput(state, { kind: 'quiet' });
+    game.runToCard(state);
+  }
+  const earlier = momentRecords(state).length;
+  game.queueInput(state, { kind: 'say', option: 'walk' });
+  expect(momentRecords(state).length).toBe(earlier + 1);
+  expect(state.answer).toMatchObject({ said: 'walk', chosen: 'coffee' });
+  if (!state.answer) throw new Error('Missing answer');
+  expect(replyWords(state, state.answer)).toContain('I’m going to have the coffee.');
 });
 
 it('previews the offered choice through HF without changing any full state value', () => {
