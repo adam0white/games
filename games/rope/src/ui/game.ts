@@ -661,6 +661,30 @@ export class Game {
     }
   }
 
+  private stoppedBy: unknown;
+  /** A minute that cannot be calculated would fail again on every try. The day can still be climbed another way. */
+  private stoppedPage(error: unknown): void {
+    console.error('The climb stopped', error);
+    this.stoppedBy = error;
+    this.fileFrame = null;
+    this.playing = false;
+    this.skipping = false;
+    this.minuteBefore = null;
+    this.openPage(
+      `<div class="page-body"><h1>This climb cannot go on</h1><p>The game could not work out what happens next. This is a fault in the game, not something you did. Earlier climbs are kept.</p>${this.errorDetail(error)}</div><div class="page-actions"><button class="btn" data-feedback>Feedback</button><button class="btn go" data-climb-again>Start this climb again</button></div>`,
+      (el) => {
+        el.querySelector('[data-climb-again]')?.addEventListener('click', () => this.climbAgain());
+        el.querySelector('[data-feedback]')?.addEventListener('click', () => this.feedbackPage());
+      },
+      'stopped',
+    );
+  }
+
+  private climbAgain(): void {
+    if (this.start) this.begin(restore(this.start), this.start);
+    else void this.newGame();
+  }
+
   private begin(c: ClimbState, start: string, resumed = false): void {
     if (!this.current()) return;
     this.stopDebrief();
@@ -763,20 +787,25 @@ export class Game {
           facts: skipFacts(this.climb),
           read: this.slowUntil,
         };
-        let complete: boolean;
-        if (this.entry === 'file') {
-          this.fileFrame ??= forkState(this.climb);
-          complete = advanceFrame(this.fileFrame);
-          if (complete) {
-            const candidate = this.fileFrame;
-            this.fileFrame = null;
-            if (!this.fitsFile(candidate)) complete = false;
-            else {
-              this.climb = candidate;
-              this.continuity.attach({ season: this.season, climb: candidate });
+        let complete = false;
+        try {
+          if (this.entry === 'file') {
+            this.fileFrame ??= forkState(this.climb);
+            complete = advanceFrame(this.fileFrame);
+            if (complete) {
+              const candidate = this.fileFrame;
+              this.fileFrame = null;
+              if (!this.fitsFile(candidate)) complete = false;
+              else {
+                this.climb = candidate;
+                this.continuity.attach({ season: this.season, climb: candidate });
+              }
             }
-          }
-        } else complete = advanceFrame(this.climb);
+          } else complete = advanceFrame(this.climb);
+        } catch (error) {
+          complete = false;
+          this.stoppedPage(error);
+        }
         if (complete) {
           this.acc = Math.max(0, Math.min(1, this.acc - 1));
           this.afterStep();
@@ -826,7 +855,12 @@ export class Game {
     if (!this.fileFrame) return true;
     const candidate = this.fileFrame;
     this.fileFrame = null;
-    drainAdvance(candidate);
+    try {
+      drainAdvance(candidate);
+    } catch (error) {
+      this.stoppedPage(error);
+      return false;
+    }
     if (!this.fitsFile(candidate)) return false;
     this.climb = candidate;
     this.continuity.attach({ season: this.season, climb: candidate });
@@ -2656,6 +2690,7 @@ export class Game {
       if (returnKind === 'title') this.titlePage();
       else if (returnKind === 'hut') this.climbIntro();
       else if (returnKind === 'season') this.seasonPage();
+      else if (returnKind === 'stopped') this.stoppedPage(this.stoppedBy);
       else if (returnKind === 'debrief') this.debriefPage();
       else if (returnKind === 'journal') this.journalPage(this.journalOrigin);
       else this.closePage();
@@ -3245,9 +3280,15 @@ export class Game {
         })();
         const release = { climb, promise: task };
         this.releaseBoundary = release;
-        void task.finally(() => {
-          if (this.releaseBoundary === release) this.releaseBoundary = null;
-        });
+        void task
+          .catch((error) => {
+            console.error('The request at the hut stopped', error);
+            if (status)
+              status.textContent = 'This request could not be finished. You can continue this season.';
+          })
+          .finally(() => {
+            if (this.releaseBoundary === release) this.releaseBoundary = null;
+          });
       };
     });
     this.renderReckoning();
@@ -3540,8 +3581,10 @@ export class Game {
       }
       this.begin(next, this.season.start ?? packState(next));
     } catch (error) {
-      if (current() && status)
-        status.innerHTML = `The next climb could not start. Try again, or send Feedback if this keeps happening. ${this.errorDetail(error)}`;
+      if (current() && status) {
+        status.innerHTML = `The next climb could not start. Try again. If it fails again, start this climb again: the days after it will be different. ${this.errorDetail(error)}<button class="btn" data-climb-again>Start this climb again</button>`;
+        status.querySelector('[data-climb-again]')?.addEventListener('click', () => this.climbAgain());
+      }
     } finally {
       this.stopPreparing();
       bar.remove();

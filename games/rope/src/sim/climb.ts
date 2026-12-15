@@ -16,6 +16,7 @@ import {
   type Affordance,
   createClimbRun,
   enqueue,
+  type Fidelity,
   type FollowOn,
   FRAMEWORK_VERSION,
   forgetPast,
@@ -221,6 +222,8 @@ export interface ClimbState {
   /** How many numbered things the host has told HF. See `nextId`. */
   idCount?: number;
   hfPhase?: {
+    /** How the run was stepped when its usual solver refused: its answers go back the same way. */
+    fidelity?: Fidelity;
     from: number;
     to: number;
     target: number;
