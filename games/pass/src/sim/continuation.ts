@@ -5,8 +5,17 @@ import { requireChapterAuthority, validateKitchenChapter } from './cast-chapter.
 import { HF4_HOST } from './hf4-run.ts';
 import type * as legacy from './historical-api.ts';
 import type { Person } from './historical-display.ts';
-import { canReplay, cloneState, type Export, type GameState, personOf, replay } from './kitchen.ts';
+import {
+  canReplay,
+  cloneState,
+  type Export,
+  type GameState,
+  personOf,
+  replay,
+  replaySlices,
+} from './kitchen.ts';
 import { returnedZeynep, zeynepDepartureStatus } from './one-cast.ts';
+import { drain, type Slices } from './slices.ts';
 
 const unsupportedLegacy = (): never => {
   throw new Error('Keep this file and start a new game. This chapter uses an older version.');
@@ -122,7 +131,10 @@ export async function prepareReturn(envelope: PersonaEnvelope, prefix: Export): 
   return returnState({ v: 1, prefix: structuredClone(prefix), initial, envelope: accepted });
 }
 
-export function replayExport(ex: ReplayFile): GameState {
+export const replayExport = (ex: ReplayFile): GameState => drain(replayExportSlices(ex));
+
+/** `replayExport` in short pieces. A file is checked by playing it again, however long that takes. */
+export function* replayExportSlices(ex: ReplayFile): Slices<GameState> {
   if (ex.game !== 'pass@20')
     throw new Error('Keep this file and start a new game. This notebook uses an older version.');
   if (ex.game === 'pass@20') {
@@ -146,7 +158,7 @@ export function replayExport(ex: ReplayFile): GameState {
     throw new Error('That is not a supported Pass notebook.');
   if (ex.returnChapter || ex.state?.returnChapter)
     throw new Error('Keep this file and start a new game. This notebook uses an older chapter.');
-  return replay(
+  return yield* replaySlices(
     ex.seed,
     ex.inputs,
     ex.state?.minute ?? ex.minute,
@@ -157,14 +169,17 @@ export function replayExport(ex: ReplayFile): GameState {
 }
 
 /** Validate portable checksums before a file or saved chapter can affect upload consent or a loaded run. */
-export async function validateReplayFile(ex: ReplayFile): Promise<GameState> {
+export async function validateReplayFile(
+  ex: ReplayFile,
+  run: (work: Slices<GameState>) => GameState | Promise<GameState> = drain,
+): Promise<GameState> {
   if (ex.game !== 'pass@20')
     throw new Error('Keep this file and start a new game. This notebook uses an older version.');
   const chapter = ex.castChapter ?? ex.state?.castChapter;
   if (chapter) await validateKitchenChapter(chapter);
   if (ex.returnChapter || ex.state?.returnChapter)
     throw new Error('Keep this file and start a new game. This notebook uses an older chapter.');
-  const state = replayExport(ex);
+  const state = await run(replayExportSlices(ex));
   if (Object.hasOwn(ex, 'state') && canonicalJson(cloneState(state)) !== canonicalJson(ex.state))
     throw new Error('The full notebook does not match its replay.');
   return state;

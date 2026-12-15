@@ -1,5 +1,5 @@
 diff --git a/dist/identity.js b/dist/identity.js
-index 8342955939106e22f7a6d5e50a56101525267880..1f5d1ea0885aae8b78a93041592d4eb36cbbcfec 100644
+index 8342955..1f5d1ea 100644
 --- a/dist/identity.js
 +++ b/dist/identity.js
 @@ -75,7 +75,7 @@ export function identityBridge(change) {
@@ -11,11 +11,96 @@ index 8342955939106e22f7a6d5e50a56101525267880..1f5d1ea0885aae8b78a93041592d4eb3
          finish();
          return result;
      }
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 8ffd3f7..2c8f98e 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -73,6 +73,7 @@ export type Lab = {
+         getLogs?: () => unknown[];
+         runKey?: () => string | number;
+     }): () => void;
++    /** Record a successful save. The first is sent at once, then only the newest, at most one a minute. */
+     captureSave(value: unknown): void;
+     log(level: 'error' | 'warn' | 'game', message: string): void;
+     /** Explicit feedback always sends. When recording is off it sends an unlinked note. sharePlay explicitly enables recording. */
+@@ -112,6 +113,8 @@ export declare function isLocalhost(hostname: string): boolean;
+ export declare function errorLabel(error: unknown, file?: string, line?: number, col?: number): string;
+ /** A random session id: 16 base-36 characters from crypto.getRandomValues. Not derived from the device. */
+ export declare function newSessionId(): string;
++/** Shortest time between two automatic save uploads of one run. */
++export declare const SAVE_INTERVAL_MS = 60000;
+ export declare function createLab(options: LabOptions): Lab;
+ export * from './cast.ts';
+ export * from './life.ts';
 diff --git a/dist/index.js b/dist/index.js
-index e6c4323a48c833f370d6786e30dd8ae03c37c099..a1ff5497d3f8e881efe3206639204e32e062e81b 100644
+index e6c4323..70a7111 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -493,7 +493,7 @@ export function createLab(options) {
+@@ -85,6 +85,8 @@ const setItem = (s, k, v) => {
+     }
+     catch { }
+ };
++/** Shortest time between two automatic save uploads of one run. */
++export const SAVE_INTERVAL_MS = 60_000;
+ export function createLab(options) {
+     if (options.deferRecording === true && options.preservation !== 'preserve')
+         throw new Error('deferRecording requires preservation: preserve.');
+@@ -186,6 +188,36 @@ export function createLab(options) {
+     let transport;
+     const explicitUploads = new Set();
+     let generation = 0;
++    // Every autosave is a full snapshot. Send the first at once, then only the newest, at most one a minute.
++    let heldSave;
++    let saveTimer;
++    const dropSave = () => {
++        heldSave = undefined;
++        clearTimeout(saveTimer);
++        saveTimer = undefined;
++    };
++    const sendSave = (value, link) => {
++        void (identity?.ready ?? Promise.resolve())
++            .then(() => transport.send('save', value, link))
++            .catch(() => { });
++    };
++    const flushSave = () => {
++        const held = heldSave;
++        heldSave = undefined;
++        if (held && !stopped())
++            sendSave(JSON.parse(held.text), held.link);
++    };
++    const saveWindow = () => {
++        saveTimer = setTimeout(() => {
++            saveTimer = undefined;
++            if (!heldSave)
++                return;
++            flushSave();
++            saveWindow();
++        }, SAVE_INTERVAL_MS);
++        // Timers must not keep server-side consumers alive.
++        saveTimer.unref?.();
++    };
+     const reset = () => {
+         generation++;
+         for (const upload of explicitUploads)
+@@ -193,6 +225,7 @@ export function createLab(options) {
+         explicitUploads.clear();
+         queue.length = 0;
+         logs.length = 0;
++        dropSave();
+         transport?.clear();
+     };
+     const onIdentity = (id, value) => {
+@@ -392,6 +425,9 @@ export function createLab(options) {
+             return;
+         const next = runKey?.();
+         if (observedKey !== undefined && next !== observedKey) {
++            // The last save of the run that ended, and no wait for the first of the next.
++            flushSave();
++            dropSave();
+             runId = randomId();
+             if (!preserve)
+                 setItem(session, runStorageKey, runId);
+@@ -493,7 +529,7 @@ export function createLab(options) {
          return true;
      };
      if (!buildKnown && typeof fetch === 'function') {
@@ -24,8 +109,86 @@ index e6c4323a48c833f370d6786e30dd8ae03c37c099..a1ff5497d3f8e881efe3206639204e32
              ? `/${globalThis.location.pathname.split('/').filter(Boolean)[0]}/release.json?lab-client=0.4.8`
              : '/release.json?lab-client=0.4.8', { cache: 'no-store', credentials: 'omit' })
              .then((r) => (r.ok ? r.json() : {}))
+@@ -583,11 +619,13 @@ export function createLab(options) {
+             if (!ended)
+                 ended = push(['end', at()]);
+             void snapshot?.();
++            flushSave();
+             flush(true);
+         });
+         g.document?.addEventListener('visibilitychange', () => {
+             if (g.document.visibilityState === 'hidden') {
+                 void snapshot?.();
++                flushSave();
+                 flush(true);
+             }
+             else
+@@ -818,10 +856,22 @@ export function createLab(options) {
+                 return;
+             syncRun();
+             const captured = player ? { player, session: sid, runId } : undefined;
+-            if (!stopped())
+-                void (identity?.ready ?? Promise.resolve())
+-                    .then(() => transport.send('save', value, captured))
+-                    .catch(() => { });
++            if (stopped())
++                return;
++            if (saveTimer === undefined) {
++                sendSave(value, captured);
++                saveWindow();
++                return;
++            }
++            // The game may change its object before this is sent, so keep the text.
++            try {
++                const text = JSON.stringify(value);
++                if (text !== undefined)
++                    heldSave = { text, link: captured };
++            }
++            catch {
++                /* A value that cannot be recorded never disturbs the game. */
++            }
+         },
+         async sendFeedback(note, options = {}) {
+             if (options.sharePlay === true)
+@@ -829,6 +879,7 @@ export function createLab(options) {
+             await (identity?.ready ?? Promise.resolve());
+             if (!deferred)
+                 syncRun();
++            flushSave();
+             const text = note.trim().slice(0, 4000);
+             const feedbackGeneration = generation;
+             if (stopped()) {
+diff --git a/dist/linked.js b/dist/linked.js
+index 4a473f4..ca81b36 100644
+--- a/dist/linked.js
++++ b/dist/linked.js
+@@ -41,6 +41,16 @@ function database() {
+         }
+     });
+ }
++/** This browser has signed in to the games' private notes page (the owner or a tester). Only this yes is sent, never
++ * the stored value, and it is not part of a record's content id. */
++const knownVisitor = () => {
++    try {
++        return !!globalThis.localStorage?.getItem('notes.k');
++    }
++    catch {
++        return false;
++    }
++};
+ export function linkedTransport(options) {
+     const pending = new Map();
+     const acknowledged = new Set();
+@@ -350,6 +360,7 @@ export function linkedTransport(options) {
+                 id,
+                 ...link,
+                 ...source,
++                ...(knownVisitor() ? { known: true } : {}),
+                 game: options.game,
+                 kind,
+                 at,
 diff --git a/dist/persona.js b/dist/persona.js
-index 0aeb5f51a577e1b7e5ef781484e9a8f7fd8a5b14..21120ad90c5102145a8889f528ea977f83dadf84 100644
+index 0aeb5f5..21120ad 100644
 --- a/dist/persona.js
 +++ b/dist/persona.js
 @@ -27,7 +27,7 @@ export const PERSONA_ORIGINS = new Set([

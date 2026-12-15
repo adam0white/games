@@ -401,7 +401,9 @@ export function abilityIcon(g, id, x, y, s, col, t = 0) {
 }
 
 // A ghost finger that taps: tip at (x, y); k in 0..1 is the press.
+const NO_HAND = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hint') === '0'; // as in kit/hint.js
 export function hand(g, x, y, k = 0, alpha = 0.85) {
+  if (NO_HAND) return;
   const press = Math.sin(Math.min(1, k) * Math.PI);
   g.save(); g.globalAlpha = alpha;
   g.beginPath(); g.arc(x, y, 10 + press * 16, 0, TAU); g.strokeStyle = `rgba(255,243,220,${0.8 * (1 - press * 0.6)})`; g.lineWidth = 3; g.stroke();

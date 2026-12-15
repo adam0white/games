@@ -33,6 +33,8 @@ export type LinkedEnvelope = {
   name?: string;
   privacyOverride?: true;
   runSource?: 'agent';
+  /** The browser has signed in to the games' private notes page: the owner or a tester. Never who. */
+  known?: true;
 };
 export type LinkedMeta = Omit<LinkedEnvelope, 'v' | 'data' | 'privacyOverride'> & {
   key: string;
@@ -142,6 +144,7 @@ export function parseLinked(
       build,
       data,
       ...(r.runSource === 'agent' ? { runSource: 'agent' } : {}),
+      ...(r.known === true ? { known: true } : {}),
       ...(name ? { name } : {}),
       ...(r.privacyOverride === true ? { privacyOverride: true } : {}),
     },

@@ -817,3 +817,7 @@ run starts. A resumed level records the setting it started with. The daily stall
 The middle chapter remains at 27/119 slow unaided clears. The Rising measurements come from simulated input.
 Rising has no human touch playtest yet. A friend race always plays Standard, so both racers get the same level.
 The friend-race rounding bug (versioned tick links) is not part of this change.
+
+## 2026-12-15 — hurried customers leave one at a time, and not during a new repair
+
+Playtest: hearts went in the first 9 seconds of level 7. An idle player's loss times, before: level 7 at 7.0, 7.0 and 14.0 s; level 13 at 6.0, 6.0 and 12.0 s; level 4 at 8.0 and 16.0 s, all while the level's new repair was still being learned (it has 30 s of patience). Now a hurried clock stands still while a new repair is at the counter, and only one runs at a time. The first loss is then at 30 s on all three levels. `bots.mjs` holds the rule; it fails on the old rules for levels 4, 7 and 13. Calling hurried customers up still pays (average player: 84 of 84 shifts cleared calling, 63 of 84 serving in order).

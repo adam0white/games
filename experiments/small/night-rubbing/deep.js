@@ -638,16 +638,20 @@ el('share').onclick = async () => {
   rec.event('shared', { level: s.level, how, ...dayInfo() });
 };
 onLeave(pause);
+let sideways = false; // whether the last key stroke went sideways
 addEventListener('keydown', e => {
   if (isPauseKey(e)) { e.preventDefault(); if (mode === 'paused') resume(); else if (mode === 'play') pause(); else setMode('play'); return; }
   // One press rubs 24 units (10 until 2026-12-15: eight presses rubbed 1% of a plate, too slow to play by keys); Shift keeps the short stroke.
-  const step = e.shiftKey ? 10 : 24;
+  // The first step up or down after a sideways stroke is half a step, the next row: at 24 the rows left bare bands, and one
+  // pass over plate 5 gave 15% where half steps give 47% (2026-12-15 playtest and the simulator).
+  const upDown = e.key === 'ArrowUp' || e.key === 'ArrowDown', step = e.shiftKey ? 10 : upDown && sideways && !e.repeat ? 12 : 24;
   const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
   if (!delta || mode !== 'play' || ![field, document.body].includes(document.activeElement)) return;
   e.preventDefault();
   const p = { x: Math.max(0, Math.min(WIDTH, keyboardPoint.x + delta[0])), y: Math.max(0, Math.min(HEIGHT, keyboardPoint.y + delta[1])) };
   stroke(keyboardPoint, p, 200);
   keyboardPoint = p;
+  sideways = !upDown;
 });
 addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) savePrint(); });
 
