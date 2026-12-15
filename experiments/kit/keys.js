@@ -14,6 +14,8 @@ const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(saf
   padding: 6px 12px; border-radius: 10px; background: #000c; color: #fff; font: 600 14px/1.35 system-ui, sans-serif; text-align: center;
   pointer-events: none; z-index: 50; display: none; }
 .kit-keys.on { display: block; }
+/* With ?keys=1 the line is on for long stretches: it sits at the top, smaller and see-through, clear of Next, Again and Menu. */
+.kit-keys.assist { bottom: auto; top: calc(4px + env(safe-area-inset-top)); font-size: 12px; padding: 3px 10px; background: #000a; }
 .kit-key-board:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: inset 0 0 0 6px #0a0806cc; }`;
 let styled = false;
 const boards = [];
@@ -30,8 +32,10 @@ export const keyFocus = el => document.activeElement === el && (assist || el.mat
 // The board the player now sees: shown, and the top element at its centre (no menu or card over it).
 function onTop(el) {
   if (!el.isConnected || !(el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length)) return false;
-  const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-  return !!hit && (hit === el || el.contains(hit));
+  const r = el.getBoundingClientRect(), at = (fx, fy) => { const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy); return !!hit && (hit === el || el.contains(hit)); };
+  // With ?keys=1 a card over the middle of the board (Night Flock's "New tonight") does not hide it: three of the four
+  // quarter points are enough. A menu or a pause card covers them all.
+  return at(.5, .5) || (assist && [[.25, .25], [.75, .25], [.25, .75], [.75, .75]].filter(q => at(...q)).length >= 3);
 }
 const lost = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || !a.isConnected || !(a.checkVisibility ? a.checkVisibility({ visibilityProperty: true }) : a.getClientRects().length); };
 function afterKeyPress(e) {
@@ -41,7 +45,7 @@ function afterKeyPress(e) {
     if (!lost() || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return;
     const board = boards.find(onTop);
     if (board) board.focus({ preventScroll: true });
-    else if (++tries < 12) requestAnimationFrame(look); // a screen that closes on the next frames
+    else if (++tries < (assist ? 300 : 12)) requestAnimationFrame(look); // a screen that closes on the next frames (with ?keys=1: an intro that covers the board for seconds, as Night Flock's does)
   };
   requestAnimationFrame(() => requestAnimationFrame(look));
 }
@@ -50,13 +54,25 @@ export function keyBoard(el, text) {
   if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; document.addEventListener('click', afterKeyPress, true); }
   boards.push(el);
   el.tabIndex = 0; el.classList.add('kit-key-board');
-  const tip = document.createElement('p'); tip.className = 'kit-keys'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip);
+  const tip = document.createElement('p'); tip.className = assist ? 'kit-keys assist' : 'kit-keys'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip);
   const update = () => { tip.textContent = text(); el.setAttribute('aria-description', tip.textContent); };
   const show = () => tip.classList.toggle('on', keyFocus(el));
   el.addEventListener('focus', () => requestAnimationFrame(show));
   el.addEventListener('blur', show);
   update();
   if (assist) { let tries = 0; const first = () => { if (onTop(el) && lost()) el.focus({ preventScroll: true }); else if (++tries < 120) requestAnimationFrame(first); }; requestAnimationFrame(first); }
+  return { update, el: tip };
+}
+
+// For a game with its own key handling (no keyBoard): with ?keys=1 its key line shows at the foot of the screen all the
+// time, so a keyboard player or an agent can read the keys without a screen reader. Without the switch it does nothing.
+//   const line = keyLine(() => t('keys'));   line.update() after a language change
+export function keyLine(text) {
+  if (!assist) return { update() {} };
+  if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; document.addEventListener('click', afterKeyPress, true); }
+  const tip = document.createElement('p'); tip.className = 'kit-keys assist on'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip);
+  const update = () => { tip.textContent = text(); };
+  update();
   return { update, el: tip };
 }
 

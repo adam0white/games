@@ -9,6 +9,7 @@ import { lab } from '../kit/lab.js';
 import { feedback } from '../kit/fx.js';
 import { follow, shake, cool } from '../kit/feel.js';
 import { isPauseKey, onLeave } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { settings } from '../kit/settings.js';
 import { music } from '../kit/music.js';
@@ -653,3 +654,5 @@ buttons();
 if (new URLSearchParams(location.search).get('daily') === '1') el('daily').click(); else begin(garden.level);
 translatePage();
 requestAnimationFrame(frame);
+// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
+keyLine(() => t('keys'));
