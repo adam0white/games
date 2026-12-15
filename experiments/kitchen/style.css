@@ -379,7 +379,7 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 #shop #starBox .rankSum { font-size: 12px; opacity: .85; margin: 0 0 4px; }
 #wheelNote { position: absolute; left: 50%; bottom: calc(50% + min(47vw, 235px) + 16px); transform: translateX(-50%); width: max-content; max-width: min(90vw, 430px); text-align: center; color: #fffaf0; background: rgba(20, 12, 8, .82); border-radius: 14px; padding: 8px 12px; font-weight: 800; font-size: 15px; line-height: 1.25; pointer-events: none; } #wheelNote:empty { display: none; }
 #wheelItems button em { font-size: clamp(7.5px, 2.1vw, 10px); font-weight: 900; line-height: 1; font-style: normal; color: #a8480a; white-space: nowrap; }
-@media (max-height: 520px) { #wheelNote { bottom: auto; top: 4px; } }
+@media (max-height: 620px) and (orientation: landscape) { #wheelNote { bottom: auto; top: 4px; font-size: 13px; } }
 /* Wheel names fit their circles: two lines allowed, a slightly larger circle, a smaller picture. */
 #wheelItems button { width: 21%; } #wheelItems button span { font-size: clamp(17px, 5.6vw, 27px); } #wheelItems button small { white-space: normal; max-width: 86%; font-size: clamp(8.5px, 2.5vw, 11px); line-height: 1; }
 /* Pause card: every setting keeps its place and size when its label changes (a tester's next tap landed on a button that had moved). */
@@ -389,3 +389,4 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 #rivalChip { position: fixed; left: calc(10px + env(safe-area-inset-left)); top: calc(104px + env(safe-area-inset-top)); display: none; align-items: center; gap: 5px; padding: 3px 10px; border: 2.5px solid var(--ink); border-radius: 99px; background: #fff4d6; font-weight: 900; font-size: 15px; z-index: 5; font-variant-numeric: tabular-nums; }
 #rivalChip span { margin-left: 4px; padding: 0 6px; border-radius: 99px; background: #ffe08a; } #rivalChip span.low { background: #ff5a4a; color: #fff; }
 #line .flag { display: flex; align-items: center; gap: 2px; width: 92%; font-size: 10px; line-height: 1; } #line .flag span { flex: 1; height: 6px; border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; background: #fff; } #line .flag i { display: block; height: 100%; transform-origin: left; background: #ff5a4a; }
+@media (max-width: 359px) { #paused .row button { min-height: 62px; } }   /* three lines of Turkish fit without moving the rows below */

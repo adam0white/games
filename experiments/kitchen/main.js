@@ -187,7 +187,7 @@ const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   // A story card waits under the pause and extra cards; leaving for the menu drops it.
   $('story').style.visibility = name === 'play' ? '' : 'hidden';
   if (name === 'menu' || name === 'dayEnd' || name === 'shop') $('story').style.display = 'none';
-  if (name === 'shop') { shopOrder = null; shop(); $('builds').scrollTop = 0; }
+  if (name === 'shop') { shopOrder = shopOpen = null; shop(); $('builds').scrollTop = 0; }
   labels(); hud();
 });
 function labels() {
@@ -893,7 +893,7 @@ $('shopGo').addEventListener('click', async () => { snd.unlock(); SFX.tap(); awa
 
 // ---------- the restaurant: build and upgrade, then earn the next star
 const THUMB = { tray: 'tray', knife: 'cooking-knife', stove: 'frying-pan', micro: 'room:kitchenMicrowave', blender: 'room:kitchenBlender', tables: 'room:tableRound', decor: 'room:pottedPlant' };
-let shopOrder = null;   // the cards keep their places for one visit: a purchase must not slide another card under the finger
+let shopOrder = null, shopOpen = null;   // the cards keep their places for one visit: a purchase must not slide another card under the finger
 function shop(fresh = null) {
   art?.view('room');
   $('shopCoins').textContent = save.coins;
@@ -916,9 +916,10 @@ function shop(fresh = null) {
   // waiting for a rank; these fold into one closed list. Far: never built and not buildable at this rank; hidden and counted.
   const kind = id => { const c = sim.canBuild(save, id); return c.why !== 'max' && c.why !== 'star' ? 'open' : save.built[id] > 0 ? 'parked' : 'far'; };
   const order = shopOrder ??= BUILDING_IDS.slice().sort((a, b) => goal(b) - goal(a) || (b === stepId) - (a === stepId)), labelOf = (id, c, lv) => (c.why === 'max' || (c.why === 'star' && BUILDINGS[id].max.at(-1) <= lv) ? t('maxed') : c.why === 'star' ? t('needStar', { stars: t('rank_' + TIERS[BUILDINGS[id].max.findIndex(m => m > lv)].name) }) : `<i class="coin"></i>${c.cost}`);
-  const parked = order.filter(id => kind(id) === 'parked');
+  shopOpen ??= new Set(order.filter(id => kind(id) === 'open'));   /* a card bought to its cap stays where it was until the shop is left: the next card must not slide under a second tap */
+  const parked = order.filter(id => kind(id) === 'parked' && !shopOpen.has(id));
   let far = order.filter(id => kind(id) === 'far').length;
-  $('builds').innerHTML = order.filter(id => kind(id) === 'open').map(id => {
+  $('builds').innerHTML = order.filter(id => kind(id) === 'open' || shopOpen.has(id)).map(id => {
     const lv = save.built[id], c = sim.canBuild(save, id);
     const pic = art ? `<img alt="" src="${art.thumb(THUMB[id], 64)}">` : '';
     return `<div class="bld${fresh === id ? ' new' : ''}${goal(id) ? ' goal' : ''}${id === stepId ? ' step' : ''}">${pic}<div class="name">${t('b_' + id)}${goal(id) ? ` <small class="for">${t('forRank', { rank: rankName(save.tier + 1) })}</small>` : ''}</div><div class="lv">${lv ? t('lv', { n: lv }) + (c.why === 'max' || c.why === 'star' ? '' : ` → ${lv + 1}`) : t('notBuilt')}</div><div class="what">${t('w_' + id)}</div><button data-b="${id}" ${c.ok ? '' : 'disabled'}>${lv ? '' : t('build') + ' '}${labelOf(id, c, lv)}</button></div>`;
@@ -1021,7 +1022,7 @@ function showNeed() {
   for (const [k, v] of Object.entries(next.needs)) if (save.built[k] < v) { const row = $('builds').querySelector(`button[data-b="${k}"]`)?.closest('.bld'); if (row) els.push(row); }
   els.push(...$('starBox').querySelectorAll('.need span:not(.ok)'));
   if (save.coins < next.cost) els.push($('shopCoins').parentElement);
-  els[0]?.scrollIntoView?.({ block: 'nearest' });   // the dead button leads to the next thing to buy
+  ($('builds').querySelector('.bld.step') ?? els[0])?.scrollIntoView?.({ block: 'nearest' });   // the dead button leads to the next thing to buy
   for (const el of els) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   { const miss = Object.keys(next.needs).filter(k => save.built[k] < next.needs[k]).map(k => `${t('b_' + k)} ${t('lv', { n: next.needs[k] })}`); { const rc = sim.rankCost(save); if (rc.short && !rc.builds) miss.push(t('rankShort', { n: rc.short })); }   /* with buildings missing, the sum line under this one already says it */ $('nextStep').textContent = `➜ ${t('stillNeed', { what: miss.join(', ') })}`; }   // said as well as shown
   $('builds').querySelector('.bld.flash')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
@@ -1035,7 +1036,7 @@ function starUp() {
   const added = sim.menuFor(save).filter(id => !before.includes(id)).map(id => t('r_' + id));
   rec.event('star', { tier: save.tier });
   if (save.tier === TIERS.length - 1) rec.end('won', { day: save.day, served: save.served });
-  shopOrder = null; shop(); hud();
+  shopOrder = shopOpen = null; shop(); hud();
   flash();
   if (added.length) floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('unlocked', { what: added.join(', ') }), 'gold');
   const tw = sim.twistFor(save.tier);
