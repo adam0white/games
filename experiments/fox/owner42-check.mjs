@@ -9,7 +9,8 @@ import {key,playtest} from './storage.js';
 import {page,through,tree,Element,children} from './harness.mjs';
 import {words as W} from './text.js';
 import {list} from './test-roster.mjs';
-import {reviewSaves} from './fixtures.mjs';
+import {generateSaves} from './agent-saves.mjs';
+import {resetRows,verifyResets} from './pace-calc.mjs';
 import {theatre,sceneLength} from './scenes.js';
 import * as game from './sim.js';
 import {itinerary} from './navigation.js';
@@ -108,7 +109,17 @@ function started(p,n,mode){
 }
 let career;
 test('lesson, practice, show and trick use requested job in normal and each named slot',async()=>{
-  career=await reviewSaves();
+  const generated=await generateSaves();
+  career=generated.career;
+  verifyResets(resetRows(generated.data));
+  for(const [name,save] of Object.entries(generated.data)){
+    const company=game.restore(unpack(structuredClone(save)).run.company);
+    assert.equal(game.view(company).licenses.encore,6,name);
+    for(const stars of [5,6]){
+      const purchased=game.act({...structuredClone(company),stars},{type:'license',item:'encore'});
+      assert.equal(purchased,!!company.encores && stars===6,name);
+    }
+  }
   // Carry the same milestones through every storage route. Lab slots can progress past their seed.
   for(const query of ['',...Object.keys(saves).map(k=>agent+'&labStage='+k)]){
     for(const [i,id] of list.entries()){
@@ -152,7 +163,7 @@ function perform(p){
     }
     p.frames(5);
     if(!p.get('playStatus').hidden){
-      const match=p.get('earned').textContent.match(/^\+([\d,]+)/);
+      const match=p.get('earned').textContent.match(/^This show \+([\d,]+)/);
       if(match)peak=Math.max(peak,Number(match[1].replaceAll(',','')));
     }
   }
@@ -196,7 +207,7 @@ for(const [i,id] of list.entries())test(id+' personal Show totals, guidance, Sta
   assert.ok(peak>0 && peak<=total,id+' HUD '+peak+' paid '+total);
   assert.equal(run.change.bill.shown,peak,id+' last visible total');
   assert.equal(run.change.bill.total,total,id+' receipt');
-  assert.equal(p.get('earned').textContent,W.paid(W.exact(total)),'final HUD');
+  assert.equal(p.get('earned').textContent,W.showEarned(W.exact(total)),'final HUD');
   assert.ok(Math.abs(run.company.personal-before.company.personal-total)<1);
   assert.ok(p.get('payout').textContent.startsWith(W.paid(W.exact(total))));
   const split=[...p.get('showSplit').textContent.matchAll(/\+([\d,]+)/g)].map(m=>Number(m[1].replaceAll(',','')));
@@ -244,6 +255,7 @@ test('story waits for dismissal, including Book replay on a result',async()=>{
   replay.click();assert.ok(!p.get('scene').open);
   if(p.get('drawer').open)p.press('close');
   p.press('go');p.frames(1500);
+  assert.ok(!p.get('scene').open);p.goPage('stage');p.frames(1500);
   assert.ok(p.get('scene').open);
   for(const k of ['sceneSkip','sceneContinue'])assert.equal(p.get(k).tag,'button');
 });
@@ -257,7 +269,8 @@ function armed(){
   return data;
 }
 test('visible peak pauses in both a sheet and a scene and resumes with time left',async()=>{
-  const data=armed(),p=await open(data,assist,false),before=data.run.company.encores;
+  const data=armed();delete data.run.lastMoment;
+  const p=await open(data,assist,false),before=data.run.company.encores;
   p.frames(105);assert.ok(!p.get('cancelOrder').hidden);
   p.press('library');
   const replay=p.get('archive').children.find(b=>b.dataset.action?.startsWith('story-'));

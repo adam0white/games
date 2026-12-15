@@ -83,7 +83,7 @@ export function installTravel(el,enabled,move,reduced){
 
 // Work against the monotonic clock. Releasing early, scrolling away,
 // losing capture, hiding or replacing a sheet must never spend anything.
-export function holdToCommit(button,commit,tapHold,confirmLabel){
+export function holdToCommit(button,commit,tapHold,confirmLabel,assist=false){
   let active,started,armed=false;
   const cancel=()=>{
     active=null;css(button,'--held','0turn');
@@ -111,7 +111,7 @@ export function holdToCommit(button,commit,tapHold,confirmLabel){
   };
   function begin(id){
     if(active!=null || button.disabled || button.hidden)return;
-    if(id==='key'){button.focus?.({preventScroll:true});confirm();return;}
+    if(id==='key')button.focus?.({preventScroll:true});
     if(!tapHold())cancel();
     started=performance.now();active=id;
     if(id!=='key')button.setPointerCapture(id);
@@ -126,19 +126,22 @@ export function holdToCommit(button,commit,tapHold,confirmLabel){
   button.addEventListener('blur',cancel);
   for(const name of ['lostpointercapture','pointercancel'])
     button.addEventListener(name,e=>{if(active===e.pointerId)cancel();});
-  addEventListener('pointerdown',e=>{if(armed && e.target!==button)cancel();},true);
+
   button.addEventListener('pointerup',e=>{
     if(active!==e.pointerId)return;
     advance();
     if(active===null)return;
     active=null;css(button,'--held','0turn');
-    if(tapHold())confirm();else cancel();
+    if(assist){cancel();commit();}
+    else if(tapHold())confirm();else cancel();
   });
-  for(const name of ['blur','resize'])addEventListener(name,cancel);
-  document.addEventListener('visibilitychange',cancel);
-  button.addEventListener('click',e=>{if(e.detail===0)confirm();});
+  button.addEventListener('click',e=>{
+    if(e.detail!==0 || active!=null || button.disabled || button.hidden || document.hidden)return;
+    if(assist)commit();else begin('key');
+  });
   button.addEventListener('keydown',e=>{
     if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat)begin('key');}
   });
-  return {cancel,advance,begin};
+  return {button,cancel,advance,begin,get busy(){return active!=null || armed;}};
+
 }

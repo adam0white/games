@@ -34,3 +34,28 @@ for(const click of [false,true])await keyPlay(chromium,base,async page=>{
   assert.ok(!await page.isVisible('#sheet'));
 });
 console.log('PASS native keyboard and pointer focus, hold and pause');
+// A real keyup must leave the fill latched. Escape stops the fill before
+// the browser's native dialog cancellation would close the Curtain.
+for(const assisted of [false,true]){
+  const url=new URL(base);
+  url.searchParams.set('labRunSource','agent');
+  url.searchParams.set('labStage','first-bow');
+  if(assisted)url.searchParams.set('labAssist','1');
+  await keyPlay(chromium,url.href,async page=>{
+    await page.locator('#curtain').click();
+    const bow=page.locator('#reset');
+    if(assisted)await bow.click();
+    else{
+      await tabTo(page,'#reset');
+      await page.keyboard.press('Space');
+      await page.waitForFunction(()=>parseFloat(document.querySelector('#reset').style.getPropertyValue('--held'))>0);
+      await page.keyboard.press('Escape');
+      assert.ok(await page.isVisible('#drawer[open]'));
+      assert.equal(await bow.evaluate(el=>parseFloat(el.style.getPropertyValue('--held'))),0);
+      await page.keyboard.press('Space');
+    }
+    await page.locator('#returnChart[open]').waitFor({state:'visible',timeout:3000});
+    assert.ok(!await page.isVisible('#drawer[open]'));
+  });
+}
+console.log('PASS native latched Bow, Escape and assisted tap');

@@ -144,7 +144,7 @@ const F=W.frame;
   console.log('PASS School effects, first visit only, roster and Book');
 }
 {
-  for(const version of ['0.37.1','0.39.1',VERSION]){
+  for(const version of ['0.37.1','0.39.1','0.42.0','0.43.0',VERSION]){
     const raw=fresh('answer-unlocked'),h=raw.run,s=h.company;
     for(const k of ['bowHint','holdHint','heldReset','autoHint','helperHint','schoolHint','triedTrick','moves'])delete h[k];
     s.version=version;s.encores=29;s.encore.gross=2e7;
@@ -153,7 +153,7 @@ const F=W.frame;
     const p=await load(raw,360,640),loaded=p.state().run;
     assert.equal(loaded.company.encores,29);
     for(const k of ['bowHint','holdHint','autoHint','helperHint','schoolHint','triedTrick'])assert.equal(loaded[k],true,k);
-    assert.ok(!loaded.after.some(m=>m.kind==='moment'&&['auto','stars'].includes(m.id)));
+    assert.deepEqual(loaded.after.filter(m=>m.kind==='moment').map(m=>m.id),[VERSION,'0.43.0','0.42.0'].includes(version)?['auto','stars']:[]);
     p.press('curtain');assert.ok(!p.get('reset').disabled);
     assert.ok(p.get('drawerNotice').hidden);
     p.press('close');p.goPage('school');assert.ok(p.get('sale').hidden);
@@ -175,7 +175,7 @@ const F=W.frame;
     for(const n of [1,6]){
       if(n===6)p.click('street');
       assert.equal(p.get('playNext').dataset.job,String(n));
-      assert.match(p.get('playNext').dataset.detail,/^about [\d.]+[KMBTQ]? · score \d+$/);
+      assert.match(p.get('playNext').dataset.detail,/^about [\d.]+[KMBTQ]? at a fair telling$/);
       assert.equal(p.get('moonTale').dataset.detail,'');
       assert.equal(h.company.jobs[n-1].showBest,undefined);
     }
@@ -340,7 +340,7 @@ function inspect(p,...roots){
   assert.ok(rows.length>=6);
   for(let i=0;i<3;i++){
     const prior=rows.map(r=>r.children[1].getAttribute('aria-label'));
-    rows[i].children[1].click();
+    p.hold(rows[i].children[1]);
     // No frame, timer or idle callback between the tap and the reads.
     assert.ok(rows[i].children[1].disabled);
     const now=rows.map(r=>[r.children[1].getAttribute('aria-label'),r.children[0].children[2].children[1].textContent]);

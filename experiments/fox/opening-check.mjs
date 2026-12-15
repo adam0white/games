@@ -142,7 +142,7 @@ async function play(profile,expected,totals,words){
     if(n===1){resume=new Map(p.leave());window.fire('pageshow');}
     const score=n===1?moonScore(p.state().scene.top).score:parseInt(get('verdict').textContent);
     assert.equal(score,expected[i]);
-    assert.equal(get('payout').textContent,n===1?W.guided:W.paid(W.exact(totals[i]))+(change.stars?W.frame.dot+W.stars(change.stars):''));
+    assert.equal(get('payout').textContent,n===1?W.guided:W.paid(W.exact(totals[i]))+(change.stars&&!change.showStar?W.frame.dot+W.stars(change.stars):''));
     assert.equal(get('plot').hidden,n===1);
     assert.equal(get('advice').hidden,n===1);
     assert.equal(get('high').hidden,n===1);

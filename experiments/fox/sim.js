@@ -22,7 +22,7 @@ export const moonIntroSeconds=guidedSeconds[0];
 export const showSeconds=[4737,3224,3361,3172,4738,3829,3355,3366,3264].map(t=>t/60);
 export const showWork=(job,usual=62)=>({job,usual,seconds:showSeconds[job-1],
   creditedSeconds:job===1?78.6:showSeconds[job-1],banked:18*usual/62,streak:Math.round(3*usual/62)});
-export const VERSION = '0.43.0';
+export const VERSION = '0.43.1';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -584,7 +584,7 @@ export const invitedOnTour=s=>firstSeason(s) && !s.tours && s.bands[1]>0;
 // Fresh classes, indexed from nine helpers. At fifteen the old
 // geometric fallback made a bare stage wait over 17 hours for its Bow.
 const classBows=[12000,19000,21000,160000,380000,1500000,1560000];
-const classTours=[1000000,1600000,2600000,5200000,25000000,40000000,34000000];
+const classTours=[1000000,1650000,2600000,5200000,25000000,40000000,18500000];
 function base(s, target) {
   const i = layers.indexOf(target);
   // Set once at the previous Bow. Later purchases never move the goal.
@@ -600,8 +600,11 @@ function base(s, target) {
   if(s.kitchen && s.apprentices>=9 && target!=='school'){
     const row=Math.min(classBows.length-1,s.apprentices-9);
     if(target==='encore')return classBows[row];
-    const discount=s.apprentices<12?2:s.apprentices<15?7:1;
-    return classTours[row]/Math.min(discount,tuitionRelief(s));
+    // A long-rehearsed company can reach Night without a single prop.
+    // Keep the same rehearsal relief there, limited to a 1.2× divisor.
+    const relief=tuitionRelief(s);
+    const discount=s.apprentices<15?Math.min(s.apprentices<12?2:7,relief):1+(relief-1)/300;
+    return classTours[row]/discount;
   }
   if(s.kitchen && s.apprentices>=5 && s.apprentices<15) {
     const n=s.apprentices-5;
@@ -702,7 +705,9 @@ function forecast(s, target, speed, job) {
   return {
     ready: eligible,
     canReset: eligible && now.gain > 0,
-    requirement:threshold(target,b,Math.max(1,n),s),
+    // A missing prerequisite must not turn a funded first Tour into a
+    // demand for several bookings.
+    requirement:threshold(target,b,target==='tour'&&!eligible?1:Math.max(1,n),s),
     now,
     next,
     peak,
@@ -918,7 +923,14 @@ function closeBeat(s, onReset, defer) {
 // including the effect of the screen on all published records.
 function activeBuyer(s,k){return s.auto[k] && !s.paused[k];}
 export const buyerOn=s=>items.some(k=>activeBuyer(s,k));
+// Reserve the last minute at the current income. A funded repeat keeps
+// its reservation even if the pay or rebuild test still says to wait.
+export function waitingForBow(s,speed=rate(s)){
+  return s.orders.encore?.when==='peak' && ready(s,'encore') &&
+    budget(s.encore.gross+60*speed)>=threshold('encore',base(s,'encore'),1,s);
+}
 export function buyProps(s,onPurchase){
+  if(waitingForBow(s))return false;
   let best, payback=Infinity;
   const from=rate(s);
   for(const k of items){
@@ -976,7 +988,7 @@ function receive(s, income, live = false) {
 }
 
 const noLessons=Object.freeze([]);
-function advance(s, seconds, onPurchase, onReset, defer) {
+function advance(s, seconds, onPurchase, onReset, defer, manual=false) {
   if (!validSeconds(seconds) || !s.completed || (s.kitchen && !s.jobs[0].student)) return s;
   let learners=0;
   for(let i=0;i<s.jobs.length;i++){
@@ -993,8 +1005,8 @@ function advance(s, seconds, onPurchase, onReset, defer) {
     const rebuilt=s.rebuild ? (s.rebuild.target-s.encore.gross)/speed : Infinity;
     const span=Math.min(seconds,remaining,next,edge,rebuilt,s.burstLeft??Infinity);
     const active=buyerOn(s);
-    const purchase=active?nextBuy(s,speed,span):Infinity;
-    const due=nextOrder(s,speed,span);
+    const purchase=active && !waitingForBow(s,speed)?nextBuy(s,speed,span):Infinity;
+    const due=manual?Infinity:nextOrder(s,speed,span);
     const dt=Math.min(span,due,purchase);
     if(active)wind(s,dt);
     const closes = dt >= remaining - 1e-8;
@@ -1029,11 +1041,14 @@ function advance(s, seconds, onPurchase, onReset, defer) {
       s.pulse = 0;
       closeBeat(s, onReset,defer);
     }else if(dt>=due-1e-8)s.pulse=Math.round(s.pulse);
-    if(closes || dt>=due-1e-8)automate(s,onReset,defer,closes);
+    if(!manual && (closes || dt>=due-1e-8))automate(s,onReset,defer,closes);
   }
   return s;
 }
 export const step = advance;
+// During a modelled show the player accepts orders at visit boundaries.
+// Keep the normal prop clock and reservation without resampling advice.
+export const managedStep=(s,t)=>advance(s,t,undefined,undefined,undefined,true);
 // One continuous absence. A page may settle it in more than one piece.
 export const WATCH_TOUR = 1;
 export function awayLimit(s) {
@@ -1043,12 +1058,23 @@ export function awayLimit(s) {
 }
 export function offline(s, seconds, onPurchase, onReset, defer, coverage=awayLimit(s)) {
   if (!validSeconds(seconds)) return s;
-  // An absent player cannot see or cancel a peak notice. Evaluate those
-  // orders on return. Existing custom thresholds keep their away behaviour.
+  // A standing Bow or Tour authorizes the same recommendation while
+  // away. School and Opening night still need their visible countdown.
   const saved=s.orders;
-  s.orders=Object.fromEntries(Object.entries(saved).filter(([,r])=>r.when!=='peak'));
+  const repeat=k=>k==='encore'||k==='tour';
+  s.orders=Object.fromEntries(Object.entries(saved).filter(([k,r])=>repeat(k)||r.when!=='peak'));
   const paid=Math.min(seconds,coverage);
-  try{advance(s,paid,onPurchase,onReset,defer);}
+  // Replicate the visible three-second lead time at the same one-second
+  // decision points. A quick reload cannot silently accept a pending Bow.
+  let pending,at;
+  function wait(k,j){
+    if(!repeat(k)||saved[k]?.when!=='peak')return defer?.(k,j);
+    if(pending!==k){pending=k;at=s.work;}
+    if(s.work-at<3-1e-8)return true;
+    pending=undefined;
+    return false;
+  }
+  try{advance(s,paid,onPurchase,onReset,wait);}
   finally{s.orders=saved;}
   // Outside watch coverage income stops, but the buyer can still spend
   // money already earned. Never award another tick merely for reloading.
@@ -1513,7 +1539,7 @@ function matches(value, example) {
 }
 
 export function restore(raw, seed = 1) {
-  if(['0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  if(['0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
   if(['0.37.1','0.37.0','0.36.1','0.36.0'].includes(raw?.version))
     raw={...raw,version:VERSION,...(raw.autoTier===2?{autoTier:3}:{})};
   const fresh = create(seed, raw?.solo === true);
@@ -1787,6 +1813,10 @@ export function advice(s,policy=1) {
   return {quotes,best};
 }
 export function peakTarget(s){
+  // A funded class with bookings always wins the progress comparison.
+  // Don't price three hypothetical rebuilds every second while it waits.
+  if(s.kitchen && ready(s,'school') && s.school.gross>=base(s,'school'))
+    return s.orders.school?.when==='peak'?'school':undefined;
   const {best}=advice(s);
   return s.orders[best]?.when==='peak'?best:undefined;
 }

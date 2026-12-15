@@ -93,6 +93,7 @@
           </div>
         </div>
       </section>
+      <b id="catchFlash" aria-hidden="true" hidden></b>
       <div id="playStatus" hidden><span id="leftCount"></span><span id="earned"></span></div>
       <div id="moveCue" aria-hidden="true" hidden></div>
       <div id="coach" hidden><small id="beatStory"></small><b id="actionCue" aria-hidden="true"></b><span id="scoreRule"></span></div>
@@ -145,7 +146,7 @@
             <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="openingRow" tabindex="-1" hidden>
               <div id="openingPair"><strong id="openingName"></strong></div>
-              <button id="open"></button>
+              <button id="open" data-hold="open"></button>
             </div>
             <section id="kept" hidden><h3 id="keptTitle"></h3>
               <div id="oldTellings"></div>
@@ -187,6 +188,8 @@
           <div id="plot"><canvas id="trace" role="img"></canvas><div id="scores"></div></div>
           <div id="headline"><strong id="kind"></strong><b id="verdict"></b></div>
           <div id="earnings"><span id="payout"></span><b id="high"></b><button id="starterProp" hidden></button></div>
+          <p id="catchLine" hidden></p>
+          <p id="showStar" hidden></p>
           <p id="showSplit" hidden></p>
           <p id="echoLesson" hidden></p>
           <p id="advice"></p>

@@ -10,7 +10,7 @@ import {schedule} from './schedule.mjs';
 import {budget} from './house-budget.mjs';
 import {newcomer,strong} from './newcomer.mjs';
 import {cards,motions} from './unlock.js';
-import {gifts} from './sim.js';
+import {gifts,view} from './sim.js';
 import {words as W} from './text.js';
 const guards = [
   ['wick',/\bwicks\b|buy the light/i], ['cloth',/\bCloth\b|Screen · [0-9]/], ['seats',/\bseats\b/i],
@@ -43,7 +43,8 @@ function previews(page,get,run){
     for(const [rung,n] of [['tour',1],['school',2]]){
       if(get(rung).dataset.locked!=='yes')continue;
       allow(get('deal'+rung),W.frame.rungs[rung]);
-      allow(get('threshold'+rung),W.frame.requires(W.frame.finished(W.stageNames[n])));
+      const need=W.frame.requires(W.frame.finished(W.stageNames[n]));
+      allow(get('threshold'+rung),rung==='tour'?need+W.frame.dot+W.frame.tourGoal(W.number(view(run.company).forecasts.tour.requirement)):need);
     }
   }
   if(run?.company?.schools && !drawer && !get('house').hidden && !get('cover').hidden){
@@ -132,9 +133,9 @@ export async function disclosure(minutes=120, fast=false) {
       if(get('sceneName').textContent===W.frame.opening && !script?.slice(1).includes(line)){
         assert.equal(get('scene').dataset.chapter,'open');
         assert.match(line,[
-          /sparks · ~[0-9.]+.*a show at [0-9]+.100$/,
-          /sparks · (needs|next at) .*record.*all parts ×[0-9.]+ for good$/,
-          /^Spend this part’s .* echoes and .* sparks. Props stay.$/
+          /sparks · ~[0-9.]+.*a show at (?:[0-9]+\/100|a fair telling)$/,
+          /sparks? · (needs|next at) .*record.*all parts ×[0-9.]+ for good$/,
+          /^Spend this part’s .* echo(?:es)? and .* sparks?\. Props stay.$/
         ][Number(get('scene').dataset.panel)]);
       }else assert.ok(script?.slice(1).includes(line));
       return;

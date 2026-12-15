@@ -292,6 +292,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     get('sceneSkip').click();idle();
   }
   const press = (id) => {
+    if(id==='open')return hold(id);
     const el = get(id);
     assert.ok(!el.hidden && !el.disabled, id);
     el.fire('click');skipScene();
@@ -317,7 +318,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   let rung='encore';
   function hold(id,n=37) {
     if(id==='reset' && rung==='school')id='classReset';
-    const button=get(id);
+    const button=typeof id==='string'?get(id):id;
     assert.ok(!button.disabled && !button.hidden,id);
     event('down',width/2,button);
     frames(n);

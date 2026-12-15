@@ -141,14 +141,14 @@ console.log('PASS Auto Bow at 1 and 9 stars, locked meters, both second Bow case
   const reset=p.get('reset');
   reset.focus();
   const press=()=>{reset.fire('keydown',{key:'Enter'});window.fire('keyup',{key:'Enter'});};
-  press();p.frames(120);
+  press();p.frames(18);
   assert.equal(p.state().run.company.encores,0);
-  assert.equal(reset.getAttribute('aria-description'),W.frame.confirmAgain);
-  reset.blur();
-  assert.equal(reset.getAttribute('aria-description'),null);
-  reset.focus();press();press();
+  assert.ok(parseFloat(reset.style['--held'])>0);
+  reset.blur();p.frames(50);
+  assert.equal(p.state().run.company.encores,0);
+  reset.focus();press();p.frames(38);
   assert.equal(p.state().run.company.encores,1);
-  console.log('PASS two keyboard activations confirm a Bow, leaving cancels it');
+  console.log('PASS latched Enter confirms a Bow, leaving cancels it');
 }
 {
   // Inject an out-of-order lifetime counter into a funded late company.

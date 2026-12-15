@@ -3,7 +3,7 @@ export {write,attr,data,css,flag};
 import {encoreDue,nextStar,advice,autoSeconds,speedCosts,intervals,partShares,partEchoes,tellingQuote,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
 import {portrait} from './auditorium.js';
 import {coinImage} from './icons.js';
-import {words as W} from './text.js';
+import {words as W,plural} from './text.js';
 import {stops,itinerary} from './navigation.js';
 
 const F=W.frame;
@@ -164,7 +164,7 @@ export function header($,v,h,go){
     const slot=el.children[i];
     const [count,unit]=slot.children;
     data(slot,'blank',n==null?'yes':'');
-    const word=n==null?'':i===1?F.perSecond:W.glossary[keys[i]].toLowerCase();
+    const word=n==null?'':i===1?F.perSecond:plural(number(n),W.glossary[keys[i]].toLowerCase());
     text(count,n==null?'':(i===1?'+':'')+number(n));
     text(unit,word);
     if(word)labels.push([count.textContent,word].join(' '));
@@ -189,16 +189,22 @@ export function rungState(s,v,key,job,decision=advice(s),h){
   const {numbers,tips,time}=h?disclosure(h,key):{numbers:true,tips:true,time:true};
   const {best}=decision,worth=tips && key===best;
   const duration=!time?'':!q && f.ready && f.next.seconds!=null?F.readyIn(F.rungTime(f.next.seconds)):F.rungTime(f.next.seconds);
-  const target=F.target(f.next.gain,left,duration);
+  const target=key==='tour'&&!q?[F.tourGoal(number(f.requirement)),duration].filter(Boolean).join(F.dot):F.target(f.next.gain,left,duration);
+  const waiting=s.orders[key]?.when==='peak' && q && key!==best;
+  const pay=Math.floor(100*(q?.sameProps/(q?.before||1)-1)+1e-8);
+  const wait=!waiting?'':q.reason==='small'?F.repeatWait(pay):q.reason==='switch'?F.switchWait:
+    q.reason==='rebuild'?F.rebuildWait(q.rebuildSeconds):best?F.instead(F.rungs[best]):F.notYet;
+  const fill=q?.reason==='small'?pay/15:q?.reason==='switch'?s.encore.age/120:s[key].age/(q?.rebuildSeconds||1);
   const next=tips && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
   const reason=!q?F.requires(needs):!tips?'':worth?q.progress?F.advance[key]:F.worth:
     q.reason==='switch'?F.switchWait:q.reason==='small'?F.smallWait:
     q.reason==='rebuild'?F.rebuildWait(time?q.rebuildSeconds:null):
     best?F.instead(F.rungs[best]):F.notYet;
-  return {q,worth,numbers,tips,time,needs,duration,target,next,label:[reason,next].filter(Boolean).join(F.dot),progress:Math.min(1,f.now.amount/f.next.amount)};
+  return {q,wait,fill:Math.max(0,Math.min(1,fill)),worth,numbers,tips,time,needs,duration,target,next,label:[reason,next].filter(Boolean).join(F.dot),progress:Math.min(1,f.now.amount/f.next.amount)};
 }
 export function goal(el,task,line,progress){
   data(el,'label',F.next);
+  attr(el,'aria-label',F.next+F.dot+line);
   text(el,line+F.more);
   data(el,'to',task.to);
   meter(el,Math.round(100*Math.max(0,Math.min(1,progress)))+'%');
@@ -264,6 +270,9 @@ export function propRow($,v,item,i,q,showTime=true){
   data(b,'ready',o.max?'yes':'');data(b,'cost',cost);data(b,'balance',n);
   data(b,'rate',v.perSecond);data(b,'missing',Math.max(0,cost-n));
 }
+function namePart(b){
+  attr(b,'aria-label',[...b.children].slice(1).flatMap(pair=>[...pair.children].map(el=>el.textContent)).join(F.dot));
+}
 export function partRows(v,limit,rates,current,choose,h,open){
   return v.jobs.map((j,i)=>{
     const n=i+1, name=W.stageNames[n-1], locked=!j.playable || n>limit;
@@ -285,9 +294,12 @@ export function partRows(v,limit,rates,current,choose,h,open){
         (!h || disclosure(h,'show').tips) && gain>(settled(j)?15:0)?F.visit(gain):settled(j)?F.settledHelp(F.helper(n-1)):F.teaching(F.helper(n-1));
       b.append(pair(showStar(v,j)||state,F.best(Math.round(best*100),number(rates[n-1]))));
     }
+    namePart(b);
     if(!open)return b;
     const wrap=nodes('div',null,'partChoice');
-    const action=button(null,()=>open(n),'open-'+n);
+    const action=nodes('button');
+    data(action,'action','open-'+n);data(action,'hold','open');
+    open(action,n);
     wrap.append(b,action);
     return wrap;
   });
@@ -308,11 +320,13 @@ export function syncParts($,v,h){
     const detail=pick.children[2];
     text(detail.children[0],showStar(v,j)||F.rate(number(rates[n-1])));
     text(detail.children[1],f.canReset&&disclosure(h,'open').numbers?F.gainAt(number((ratio-1)*v.perSecond)):F.spark(number(j.rehearsal.points),number(Math.ceil(f.next.amount))));
+    namePart(pick);
     meter(pick,fill);
   }
 }
 export function title($,n,open){
   $('partTitle').replaceChildren(face(n),nodes('strong',W.stageNames[n-1].toUpperCase()),nodes('span',F.part(n,open)));
+  attr($('partTitle'),'aria-label',W.stageNames[n-1]+F.dot+F.part(n,open));
   attr($('partTitle'),'aria-expanded',String(open));
 }
 export function comparison($,j,book){
@@ -412,6 +426,10 @@ export function school($,s,v,rates,change,last,tips,repeat){
   }
   text($('watchName'),F.watchName);text($('watchText'),F.away(Math.floor(awayLimit(s)/60),last));
 }
+export function managerWait($,r){
+  const hint=$('rules').children[0].children[0].children[1];
+  text(hint,r?.wait||F.rules.encore[1]);
+}
 export function manager($,s,change){
   const two=Object.keys(F.rungs).filter(k=>s.auto[k]).length>=2;
   let primary=false;
@@ -448,7 +466,11 @@ export function mountLadder($,order){
     }
     const repeat=button(null,()=>order(k),'order-'+k);
     repeat.id='planOrder'+suffix(k);buttons.append(repeat);
-    mount.append(top,part('small','threshold'),part('div','terms'),part('div','rates'),buttons);
+    const wait=part('small','repeatWait');wait.hidden=true;
+    if(k==='encore'){
+      const hint=part('small','bowCountHint');hint.hidden=true;mount.append(hint);
+    }
+    mount.append(top,part('small','threshold'),wait,part('div','terms'),part('div','rates'),buttons);
   }
 }
 export function ladder($,s,v,rungs,selected){
@@ -457,7 +479,9 @@ export function ladder($,s,v,rungs,selected){
     const f=v.forecasts[k],q=r?.q,locked=!r||!f.ready;
     data(el,'locked',locked?'yes':'');data(el,'ready',q?'yes':'');
     data(el,'current',k===selected?'yes':'');
-    const status=get('ruling');
+    const status=get('ruling'),wait=get('repeatWait');
+    write(wait,'hidden',!r?.wait);
+    if(r?.wait){text(wait,r.wait);meter(wait,100*r.fill+'%');}
     text(get('deal'),F.rungs[k]);
     text(status,locked?F.locked:!q?F.notYet:r.worth?F.good:F.waitChip);
     write(status,'hidden',!!q&&!r.tips);
@@ -474,7 +498,7 @@ export function ladder($,s,v,rungs,selected){
       const missing=v.completed<parts;
       const need=missing?F.finished(W.stageNames[parts-1]):!f.ready?F.gates[k]:
         F.threshold(number(Math.ceil(f.next.amount-f.now.amount)),keys[0]);
-      text(caption,F.requires(need));
+      text(caption,k==='tour'?[missing?F.requires(need):'',F.tourGoal(number(f.requirement))].filter(Boolean).join(F.dot):F.requires(need));
       meter(caption,100*(missing?v.completed/parts:!f.ready?0:Math.min(1,f.now.amount/f.next.amount))+'%');
     }else{
       const caption=get('threshold');
@@ -607,7 +631,7 @@ export function opening(v,n,work){
   const fill=f.canReset?'100%':100*r.points/f.requirement+'%';
   if(!work)return {ratio,fill};
   const quote=tellingQuote(v,{...work,job:n,openingRate:v.perSecond});
-  const lines=[F.source(W.stageNames[n-1],number(quote.points),work.usual??0),
+  const lines=[F.source(W.stageNames[n-1],number(quote.points),work.fair?null:work.usual),
     (f.canReset?F.nextRecord:F.spark)(number(r.points),number(Math.ceil(f.next.amount)))+F.dot+F.recordGain(gain,ratio),
     F.openCost(number(partEchoes(v,n)),number(points))];
   const left=Math.ceil(f.requirement-r.points);
@@ -635,6 +659,7 @@ export function library($,v,h,story,entry,sample){
   list.push(row(W.pace,W.nextPace));
   if(v.schools)list.push(row(W.passage.cover,W.passage.coverRule));
   if(v.encores>=3)list.push(row(W.passage.review,W.passage.reviewRule));
+  if(!v.encores && v.forecasts.encore.ready && h.unlocked.includes('forecast'))list.push(row(F.rungs.encore,F.meaning.encore));
   if(v.encores){
     list.push(row(F.starsBuy,F.starRule),row(F.tricks,F.trickNote),row(F.propBuyer,F.autoBook(autoSeconds(v))));
     for(const k of Object.keys(F.rungs))if(v[k+'s'] || v.forecasts[k].ready)list.push(row(F.rungs[k],F.meaning[k]));

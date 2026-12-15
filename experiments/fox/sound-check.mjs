@@ -140,6 +140,10 @@ silent();
 fx.start();
 room();
 assert.equal(connected().length, 3, 'no tails after release');
+fx.catch();
+assert.deepEqual(connected().slice(-3).map(v=>v.at),[0,.063,.126]);
+assert.ok(bound()<=.900001);
+fx.stop();fx.start();
 for (const [weight,count] of [['small',1],['medium',2],['large',4]]) {
   fx.unfold(weight);
   assert.equal(connected().length,3+1+count);

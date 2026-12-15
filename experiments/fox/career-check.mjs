@@ -107,7 +107,7 @@ try {
   const afterFrame=step(structuredClone(current.run.company),1/60);
   assert.equal(saved(p).run.company.lifetime,afterFrame.lifetime);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(p.state().run.company.version,'0.43.0');
+  assert.equal(p.state().run.company.version,'0.43.1');
   through(p); p.click('begin'); through(p);
   const migrated=structuredClone(current.run.company);
   for(const j of migrated.jobs.filter(j=>j.take)) {
@@ -133,7 +133,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.43.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.43.1, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -225,7 +225,14 @@ try {
       const after = saved(p).run.company;
       assert.ok(after.jobs[n-1].rehearsal.record > paid.jobs[n-1].rehearsal.record);
       assert.equal(after.jobs[n-1].rehearsal.points, 0);
-      assert.deepEqual(after.jobs.slice(0, n-1), paid.jobs.slice(0, n-1));
+      // Other parts can rehearse during the hold. Compare with the same
+      // elapsed company time and no opening, down to sub-tick roundoff.
+      const observed=after.work-paid.work;
+      assert.ok(Math.abs(observed-37/60)<.02,observed);
+      step(paid,observed);
+      const earlier=state=>JSON.parse(JSON.stringify(state.jobs.slice(0,n-1),(_,v)=>
+        typeof v==='number'?Number(v.toPrecision(9)):v));
+      assert.deepEqual(earlier(after),earlier(paid));
       p.click('trick');
       assert.ok(perform(p, n, 'trick').band > 0);
       p.click('go'); through(p);
