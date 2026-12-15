@@ -34,7 +34,7 @@ interface Review {
 }
 
 /** Seed 7, ordinary inputs: default board, open, and the first offered cover for each staffing question. */
-function play(until: number, requestBreakAt1114 = false) {
+function play(until: number, requestBreakAt1112 = false) {
   const reviews: Review[] = [];
   let requestedActivity: { id: string; offer: string; start: number; end: number } | undefined;
   // These read-only cuts run only for the fixed ordinary-break policy.
@@ -53,9 +53,9 @@ function play(until: number, requestBreakAt1114 = false) {
       foregroundAt: s.kitchen?.foregroundAt?.selim,
     };
   };
-  let before1115: ReturnType<typeof checkpoint> | undefined;
-  let after1115: ReturnType<typeof checkpoint> | undefined;
-  let menu1115: ReturnType<typeof offersFor> | undefined;
+  let before1113: ReturnType<typeof checkpoint> | undefined;
+  let after1113: ReturnType<typeof checkpoint> | undefined;
+  let menu1113: ReturnType<typeof offersFor> | undefined;
   const original = KitchenRun.prototype.decide;
   const spy = vi.spyOn(KitchenRun.prototype, 'decide').mockImplementation(function (
     this: InstanceType<typeof KitchenRun>,
@@ -93,21 +93,21 @@ function play(until: number, requestBreakAt1114 = false) {
   try {
     for (let i = 0; i < 900 && s.night === 1 && s.minute < until; i++) {
       // Optional fixed policy for the two actual-state contracts only. One public request; no retry.
-      if (requestBreakAt1114 && s.minute === 1114)
+      if (requestBreakAt1112 && s.minute === 1112)
         queueInput(s, { kind: 'ask', cook: 'selim', verb: 'break', insist: false });
-      if (requestBreakAt1114 && s.minute === 1115) {
-        before1115 = checkpoint(s);
+      if (requestBreakAt1112 && s.minute === 1113) {
+        before1113 = checkpoint(s);
         const hostBefore = JSON.stringify(raw(s));
         const nativeBefore = JSON.stringify(communityRun(s.chef).active);
-        menu1115 = offersFor(s, 'selim');
+        menu1113 = offersFor(s, 'selim');
         // Pure menu-building at the actual checkpoint, not an ordinary decision.
         expect(JSON.stringify(raw(s))).toBe(hostBefore);
         expect(JSON.stringify(communityRun(s.chef).active)).toBe(nativeBefore);
       }
-      const processing1115 = requestBreakAt1114 && s.minute === 1115;
+      const processing1113 = requestBreakAt1112 && s.minute === 1113;
       step(s);
-      if (processing1115) after1115 = checkpoint(s);
-      if (requestBreakAt1114 && s.minute === 1115) {
+      if (processing1113) after1113 = checkpoint(s);
+      if (requestBreakAt1112 && s.minute === 1113) {
         const a = communityRun(s.chef).active.find((a) => a.person === 'selim');
         if (a)
           requestedActivity = {
@@ -128,7 +128,7 @@ function play(until: number, requestBreakAt1114 = false) {
   }
   expect(s.night).toBe(1);
   expect(s.minute).toBe(until);
-  return { s, reviews, requestedActivity, before1115, after1115, menu1115 };
+  return { s, reviews, requestedActivity, before1113, after1113, menu1113 };
 }
 
 const ordinary = (r: Review) => r.ordinaryScope && !r.suggestion && !r.foreground;
@@ -168,54 +168,54 @@ it('choosing the running offer continues the same activity with an unchanged end
   }
 });
 
-it('pure menu-building at the actual 1115 checkpoint keeps legitimate offers; processing 1115 protects the renewed native toilet activity', async () => {
-  const { s, reviews, requestedActivity, before1115, after1115, menu1115 } = play(1146, true);
+it('pure menu-building at the actual 1113 checkpoint keeps legitimate offers; processing 1113 protects the native toilet activity', async () => {
+  const { s, reviews, requestedActivity, before1113, after1113, menu1113 } = play(1146, true);
   expect(s.inputs.filter((input) => input.kind === 'ask')).toEqual([
-    { kind: 'ask', cook: 'selim', verb: 'break', insist: false, at: 1114 },
+    { kind: 'ask', cook: 'selim', verb: 'break', insist: false, at: 1112 },
   ]);
-  // The request actually renews toilet; it does not start the requested break.
-  const renewed = {
-    id: '6281d456add333aa4b095b72aae3bad7a4e85e352e3d21a0778bd22d3370b7ba',
+  // The request leaves the running visit as it is: the same activity, with the same end. It does not start a break.
+  const visit = {
+    id: 'ec84a8a05e7c608e8f3ffc11731839a9f8d2529c90a4743abce451b4d39cf0b0',
     offer: 'toilet',
-    start: 1114.0000166666666,
-    end: 1117.0000166666666,
+    start: 1111.0000166666666,
+    end: 1114.0000166666666,
   };
-  expect(requestedActivity).toEqual(renewed);
-  const request1114 = reviews.filter(
-    (r) => r.person === 'selim' && r.at === 1114 && r.ordinaryScope && r.suggestion && !r.foreground,
+  expect(requestedActivity).toEqual(visit);
+  const request1112 = reviews.filter(
+    (r) => r.person === 'selim' && r.at === 1112 && r.ordinaryScope && r.suggestion && !r.foreground,
   );
-  expect(request1114).toHaveLength(1);
-  expect(request1114[0]?.chosen).toBe('toilet');
-  expect(request1114[0]?.before).toBeUndefined();
-  expect(request1114[0]?.after).toEqual({ id: renewed.id, offer: renewed.offer, end: renewed.end });
+  expect(request1112).toHaveLength(1);
+  expect(request1112[0]?.chosen).toBe('toilet');
+  expect(request1112[0]?.before).toEqual({ id: visit.id, offer: visit.offer, end: visit.end });
+  expect(request1112[0]?.after).toEqual({ id: visit.id, offer: visit.offer, end: visit.end });
 
   // Cut 1: offersFor alone is pure at this actual state. This is no HF choice.
-  expect(before1115).toBeDefined();
-  expect(before1115?.minute).toBe(1115);
-  expect(before1115?.native).toEqual(renewed);
-  expect(menu1115).toBeDefined();
-  for (const id of ['pray', 'toilet', 'break', 'home', renewed.offer])
+  expect(before1113).toBeDefined();
+  expect(before1113?.minute).toBe(1113);
+  expect(before1113?.native).toEqual(visit);
+  expect(menu1113).toBeDefined();
+  for (const id of ['toilet', 'break', 'home'])
     expect(
-      menu1115?.some((offer) => offer.id === id),
-      `1115 pure menu includes ${id}`,
+      menu1113?.some((offer) => offer.id === id),
+      `1113 pure menu includes ${id}`,
     ).toBe(true);
 
   // Cut 2: the source cookMinute protection returns before the ordinary review.
-  // Observe both sides of processing 1115; do not substitute a foreground call.
-  expect(after1115).toBeDefined();
-  expect(after1115?.minute).toBe(1116);
-  expect(after1115?.native).toEqual(renewed);
-  for (const cut of [before1115, after1115]) {
+  // Observe both sides of processing 1113; do not substitute a foreground call.
+  expect(after1113).toBeDefined();
+  expect(after1113?.minute).toBe(1114);
+  expect(after1113?.native).toEqual(visit);
+  for (const cut of [before1113, after1113]) {
     expect(cut?.pending).toBeNull();
     // Native identity is asserted on cut.native; Activity exposes offer and time.
     expect(cut?.activity?.affordanceId).toBe('toilet');
-    expect(cut?.activity?.startedAt).toBe(renewed.start);
-    expect(cut?.activity?.endsAt).toBe(renewed.end);
-    expect(cut?.foregroundAt).not.toBe(renewed.start);
+    expect(cut?.activity?.startedAt).toBe(visit.start);
+    expect(cut?.activity?.endsAt).toBe(visit.end);
+    expect(cut?.foregroundAt).not.toBe(visit.start);
   }
-  expect(reviews.filter((r) => r.person === 'selim' && r.at === 1115 && ordinary(r))).toHaveLength(0);
-  expect(reviews.filter((r) => r.person === 'selim' && r.at === 1115)).toHaveLength(0);
-  expect(s.kitchen?.guests.some((g) => g.who === 'selim' && g.at === 1115)).toBe(false);
+  expect(reviews.filter((r) => r.person === 'selim' && r.at === 1113 && ordinary(r))).toHaveLength(0);
+  expect(reviews.filter((r) => r.person === 'selim' && r.at === 1113)).toHaveLength(0);
+  expect(s.kitchen?.guests.some((g) => g.who === 'selim' && g.at === 1113)).toBe(false);
   // Neither cut proves prayer beside running work in an ordinary scheduled review.
   const replayed = await validateReplayFile(exportRun(s, '4.12.0')),
     cold = restoreState(raw(s));

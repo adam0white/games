@@ -16,7 +16,7 @@ let step: Step | null = null;
 let revealedAnchor: string | null = null;
 let panelHeight = 0;
 let onResize = () => {};
-const resized = new ResizeObserver(() => onResize());
+let resized: ResizeObserver | undefined;
 let latestPlan = '';
 let requestedCook: string | null = null;
 let replyReady: (() => boolean) | null = null;
@@ -198,6 +198,7 @@ export function mountTeaching(plan = latestPlan) {
   };
   if (anchorKey !== revealedAnchor) requestAnimationFrame(reveal);
   // The words above the panel get longer and shorter, which moves the panel and can cover the practice.
+  resized ??= new ResizeObserver(() => onResize());
   resized.disconnect();
   const panel = target.closest('.sheet');
   if (panel) {
