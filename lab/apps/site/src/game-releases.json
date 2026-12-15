@@ -1,0 +1,132 @@
+{
+  "murmur": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/murmur/release.json",
+    "checked": "2026-11-12"
+  },
+  "stairwell": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/stairwell/release.json",
+    "checked": "2026-11-12"
+  },
+  "pass": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/pass/release.json",
+    "checked": "2026-11-12"
+  },
+  "glance": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/glance/release.json",
+    "checked": "2026-11-12"
+  },
+  "watch": {
+    "framework": "4.17.0",
+    "commit": "590ad42f9b55655ba4f1c989d65c487782f2e30b",
+    "release": "https://human.adamwhite.work/release.json",
+    "checked": "2026-11-05",
+    "status": "Central source checkpoint; the linked live record identifies the deployed commit."
+  },
+  "hearsay": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/hearsay/release.json",
+    "checked": "2026-11-12"
+  },
+  "goodhands": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/goodhands/release.json",
+    "checked": "2026-11-12"
+  },
+  "valley": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/valley/release.json",
+    "checked": "2026-11-12"
+  },
+  "voice": {
+    "framework": "4.17.0",
+    "commit": "590ad42f9b55655ba4f1c989d65c487782f2e30b",
+    "release": "https://human.adamwhite.work/release.json",
+    "checked": "2026-11-05",
+    "status": "Central source checkpoint; the linked live record identifies the deployed commit."
+  },
+  "well": {
+    "framework": "4.17.0",
+    "commit": "590ad42f9b55655ba4f1c989d65c487782f2e30b",
+    "release": "https://human.adamwhite.work/release.json",
+    "checked": "2026-11-05",
+    "status": "Central source checkpoint; the linked live record identifies the deployed commit."
+  },
+  "warren": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/warren/release.json",
+    "checked": "2026-11-12"
+  },
+  "repair": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/smallworks/release.json",
+    "checked": "2026-11-12"
+  },
+  "neighbours": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/neighbours/release.json",
+    "checked": "2026-11-12"
+  },
+  "rope": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/rope/release.json",
+    "checked": "2026-11-12"
+  },
+  "commonstead": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/commonstead/release.json",
+    "checked": "2026-11-12"
+  },
+  "smoke": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/smoke/release.json",
+    "checked": "2026-11-12"
+  },
+  "word": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/word/release.json",
+    "checked": "2026-11-12"
+  },
+  "child": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/child/release.json",
+    "checked": "2026-11-12"
+  },
+  "days": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/days/release.json",
+    "checked": "2026-11-12"
+  },
+  "lefthand": {
+    "framework": "4.17.0",
+    "commit": "fbdc1eb38699b839fd66341573193679804366c2",
+    "release": "https://play.adamwhite.work/lefthand/release.json",
+    "checked": "2026-11-12"
+  },
+  "island": {
+    "framework": "4.17.0",
+    "commit": "736c4b4a74adbac62633bd69ffd0e093e63df69e",
+    "release": "https://human.adamwhite.work/lab/island/release.json",
+    "checked": "2026-11-05",
+    "status": "Independent source receipt; served as part of this central release."
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/human"
+    },
+    {
+      "path": "packages/playtester"
+    },
+    {
+      "path": "packages/lab-client"
+    },
+    {
+      "path": "packages/lab-kit"
+    },
+    {
+      "path": "apps/site"
+    }
+  ]
+}
