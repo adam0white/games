@@ -84,6 +84,17 @@ try {
     await look('gate-choice');
     await page.locator('#sheet [data-job=gate]').first().click();
     await look('radio');
+    // His answer, then the log keeps its newest line above Skip.
+    await page.evaluate(() => window.__glance.step(1));
+    await look('radio');
+    const hidden = await page.evaluate(() => {
+      const sheet = document.getElementById('sheet');
+      return sheet.scrollHeight - sheet.scrollTop - sheet.clientHeight;
+    });
+    assert.ok(
+      hidden <= 4,
+      `${width}x${height}: ${Math.round(hidden)} px of the log lie below its newest line`,
+    );
     await until('answer');
     await look('answer');
     await replay();

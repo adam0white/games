@@ -84,7 +84,7 @@ import { deskStrip } from './desk-strip.ts';
 import { gateAfterLevel } from './gate-note.ts';
 import { lab } from './lab.ts';
 import { SAMPLE_DAWN } from './opener.ts';
-import { gameTime, keepPace, labPace, PACES, type Pace, rateOf, readPace } from './pace.ts';
+import { gameTime, keepPace, labPace, PACES, type Pace, rateOf, readPace, skipCaption } from './pace.ts';
 import { patch, words } from './patch.ts';
 import { eventStamp, playback } from './playback.ts';
 import { receivedReadings } from './readings.ts';
@@ -1304,7 +1304,7 @@ function drawTop() {
     const pending = hasPending(s);
     skip.disabled = !skipUntil && (!pending || s.radioOut);
     words(skip, skipUntil ? 'Stop' : 'Skip ⏩');
-    words(caption, s.radioOut ? 'The radio is out.' : pending || skipUntil ? '' : 'No report is on its way.');
+    words(caption, skipCaption(s.radioOut, pending, skipUntil > 0));
   }
   const bar = document.getElementById('skip-bar');
   const level = deskStage(s);

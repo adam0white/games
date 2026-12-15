@@ -1659,6 +1659,10 @@ input[type="text"],
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  /* With several keepers the row scrolls sideways instead of crushing the names. */
+  #concern .keeper-chip:not(:only-child) {
+    min-width: 7.5rem;
+  }
   /* A button does not clamp its own text, so the words sit in a box that does. */
   #concern .keeper-chip > span {
     overflow: hidden;
@@ -1737,5 +1741,20 @@ input[type="text"],
     flex: 0 1 auto;
     min-width: 8rem;
     text-align: left;
+  }
+  /* Two lines at most, so three long statuses do not take the picture's room. The sheet has the whole text. */
+  #concern .keeper-chip > span {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  #concern [data-watch-arrangements] {
+    flex: none;
+  }
+  /* Four gauges share one row: two rows left the picture too small to read. */
+  .board:has(.gauge:nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
