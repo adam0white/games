@@ -8,6 +8,7 @@ import {
   type Call,
   type CallId,
   HEAD,
+  opposite,
   ready,
   type Tap,
 } from '../campaign/call/rules.ts';
@@ -23,8 +24,11 @@ const TIMES = ['nothing', 'one thing', 'two things'];
 const WHO = { Dilan: ['She', 'hers'], Halil: ['He', 'his'], both: ['They', 'theirs'] } as const;
 
 export interface CallOptions {
-  keep: Storage;
+  /** Null keeps the call in memory only: nothing is stored, and nothing says it was played. */
+  keep: Storage | null;
   before: Call['before'];
+  /** Offer the call with the opposite facts on its last page. That one is only ever kept in memory. */
+  bothWays?: boolean;
   look: Look;
   sound: boolean;
   leave(): void;
@@ -32,13 +36,15 @@ export interface CallOptions {
 }
 
 export function openCall(app: HTMLElement, options: CallOptions) {
-  const saved = loadCall(options.keep);
-  const before = saved?.before ?? options.before;
+  let { keep, screen } = options;
+  const saved = keep && loadCall(keep);
+  let before = saved?.before ?? options.before;
   let taps: Tap[] = saved ? [...saved.taps] : [];
   let call = saved?.call ?? begin(before);
   let shownAt = 0;
+  const store = () => !keep || storeCall(keep, before, taps);
   // Kept at once, so the call opens by itself only one time.
-  let kept = storeCall(options.keep, before, taps);
+  let kept = store();
 
   app.innerHTML = `<main class="halil">
     <header class="hl-top"><h1 class="hl-when" tabindex="-1"><span id="hl-day"></span> <span id="hl-clock" class="clock"></span></h1>
@@ -66,7 +72,7 @@ export function openCall(app: HTMLElement, options: CallOptions) {
     if (performance.now() - shownAt < GUARD_MS || !accepts(call).includes(tap)) return;
     call = apply(call, tap);
     taps.push(tap);
-    kept = storeCall(options.keep, before, taps);
+    kept = store();
     draw(true);
   }
 
@@ -103,7 +109,7 @@ export function openCall(app: HTMLElement, options: CallOptions) {
           : '';
       return `${reading(you + html(t[call.did[step.id] ?? 'undone'](call)))}<div class="hl-act">${go('Go on')}</div>`;
     }
-    return `${reading(`${html(lastLines(call))}<p class="hl-last">On this call you said ${TIMES[2 - call.words]}.</p>`)}<div class="hl-act"><button class="primary" id="call-end">To the title page</button><button class="quiet" id="call-again">Hear it again</button></div>`;
+    return `${reading(`${html(lastLines(call))}<p class="hl-last">On this call you said ${TIMES[2 - call.words]}.</p>`)}<div class="hl-act"><button class="primary" id="call-end">To the title page</button><button class="quiet" id="call-again">Hear it again</button>${options.bothWays ? '<button class="quiet" id="call-other">Hear it the other way</button>' : ''}</div>`;
   }
 
   function draw(moved: boolean) {
@@ -126,16 +132,23 @@ export function openCall(app: HTMLElement, options: CallOptions) {
         read.onward(() => take(tap)),
       );
     page.querySelector('#call-end')?.addEventListener('click', leave);
-    page.querySelector('#call-again')?.addEventListener('click', () => {
+    const restart = () => {
       taps = [];
       call = begin(before);
-      kept = storeCall(options.keep, before, taps);
+      kept = store();
       draw(true);
+    };
+    page.querySelector('#call-again')?.addEventListener('click', restart);
+    page.querySelector('#call-other')?.addEventListener('click', () => {
+      keep = null;
+      screen = () => {};
+      before = opposite(before);
+      restart();
     });
     if (moved) page.querySelector<HTMLElement>('#hl-text')?.focus({ preventScroll: true });
     scene.show(callPicture(call));
     if (step.kind === 'card') scene.voice('pencil');
-    options.screen(`call ${id ?? step.kind}`);
+    screen(`call ${id ?? step.kind}`);
   }
   app.querySelector('#call-leave')?.addEventListener('click', leave);
   draw(false);
