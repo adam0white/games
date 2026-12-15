@@ -397,6 +397,7 @@ export function requestPrivate(s: GameState, input: PrivateInput) {
     id,
     `I choose to ${proposed.label}. Attend for ${duration(action)} minutes. Work and weather continue. I may stop.`,
   );
+  if (action === 'lamp') say(s, id, 'Hold it low. Lower than you think.');
 }
 export function advancePrivate(s: GameState) {
   const o = s.privateScenes,
