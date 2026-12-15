@@ -101,7 +101,7 @@ Stepping aside uses released HF `enableBladder`, intake through actual completed
 
 ## Deferred polish reconciliation (2026-10-25)
 
-Asynchronous counterfactual replies are scoped to their climb and page generation; leaving a readback terminates its Worker. A late result cannot populate another climb or a replacement readback. Camp uses no asynchronous model result while the core-fun gate is closed.
+A counterfactual replay starts only when the player picks one of at most three things they said (2026-12-15). Its reply is scoped to its climb and page generation; leaving a readback terminates its Worker. A late result cannot populate another climb or a replacement readback. Camp uses no asynchronous model result while the core-fun gate is closed.
 
 Phone target chips wrap full names in three columns. The leader row has a fixed height, so request panels cannot resize the scene. The internally scrolling sheet retains full answers and existing tactical slowdown. Existing new-call bubble clearing, disabled far-pack explanation, close approach and tutorial seen-state remain in place. New-plan unavailable pack answers may name the factual distance after the actual HF refusal.
 

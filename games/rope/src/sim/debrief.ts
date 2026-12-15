@@ -1,8 +1,8 @@
 /**
  * The debrief: the climb played again from its start with one of the player's inputs removed. The mountain is the
  * same (every world draw is keyed by place and minute), so what differs comes from that input and what the people
- * did with it, compounding. SCOPE: one input removed at a time, from a bounded candidate list; one branch shown, as
- * one simulated alternative. It does not search combinations or claim the alternative is what "would" surely have
+ * did with it, compounding. SCOPE: the player picks one of at most three things they said; one replay, shown as one
+ * simulated alternative. It does not search combinations or claim the alternative is what "would" surely have
  * happened.
  */
 import {
@@ -13,12 +13,9 @@ import {
   hurtLevel,
   type Input,
   MOUNTAINS,
-  replay,
   replayFrames,
   restore,
-  step,
 } from './climb.ts';
-import { forkState } from './hf4.ts';
 import { place, routeName } from './mountain.ts';
 import { MEMBERS, memberOf } from './party.ts';
 
@@ -180,30 +177,49 @@ export function outcomeWords(s: ClimbState, f: PersonFacts): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
 }
 
-/** Inputs worth replaying: the ones a person answered, and the leader's choices. Bounded. */
-export function candidates(s: ClimbState, max = 24): number[] {
-  const answered = new Set(s.lines.map((l) => l.input));
-  const weight = (i: number): number => {
-    const inp = s.inputs[i];
-    if (!inp || s.unheard.includes(i)) return -1;
-    if (inp.t === 'lead' && inp.dir === 'up' && !inp.via) return 0;
-    if (inp.t === 'say' && !answered.has(i)) return -1;
-    const nonAssent = s.lines.some((l) => l.input === i && l.verdict !== 'assented' && l.verdict !== 'heard');
+/**
+ * The few things the player said that could have mattered most, in the order they were said. This is a guess from the
+ * record, made without replaying: how many people did what they were asked, how hard they were pushed, and whether one
+ * of them was hurt, turned back, reached the summit or stayed out later that day. The same request counts once.
+ */
+export function choices(s: ClimbState, max = 3): number[] {
+  const agreed = (i: number) =>
+    s.lines.filter((l) => l.input === i && ['assented', 'complied'].includes(l.verdict)).map((l) => l.who);
+  const eventful = (who: string, at: number): boolean => {
+    const mem = s.members.find((x) => x.id === who);
+    if (!mem) return false;
     return (
-      (inp.t === 'say' && inp.force === 'insist' ? 3 : 1) + (nonAssent ? 2 : 0) + (inp.t !== 'say' ? 1 : 0)
+      mem.homeAt === null ||
+      [mem.summitAt, mem.turnedAt, ...mem.injuries.map((x) => x.at)].some((t) => t !== null && t >= at)
     );
   };
+  const weight = (i: number): number => {
+    const inp = s.inputs[i];
+    if (!inp || s.unheard.includes(i)) return 0;
+    if (inp.t === 'promise') return 3;
+    if (inp.t === 'tell') return 2;
+    if (inp.t !== 'say' || !s.lines.some((l) => l.input === i)) return 0;
+    const people = agreed(i);
+    return (
+      (['climb', 'descend', 'ahead', 'escort'].includes(inp.act) ? 3 : 1) +
+      (inp.force === 'insist' ? 1 : 0) +
+      people.length / 2 +
+      people.filter((who) => eventful(who, inp.at)).length
+    );
+  };
+  const said = new Set<string>();
   return s.inputs
-    .map((_, i) => i)
-    .filter((i) => weight(i) > 0)
-    .sort((a, b) => weight(b) - weight(a) || b - a)
+    .map((inp, i) => ({ i, inp, weight: weight(i) }))
+    .filter((x) => x.weight > 0)
+    .sort((a, b) => b.weight - a.weight || a.i - b.i)
+    .filter(({ inp }) => {
+      // Asked, urged or insisted: to the same person it is one thing.
+      const key = inp.t === 'say' ? `${inp.act}:${inp.to}:${inp.with ?? ''}` : inputPhrase(inp);
+      return !said.has(key) && said.add(key);
+    })
     .slice(0, max)
+    .map((x) => x.i)
     .sort((a, b) => a - b);
-}
-
-/** Try one counterfactual: the played run without input `i`. */
-export function branchFor(startJson: string, played: ClimbState, i: number): Branch | null {
-  return compare(played, replay(startJson, withoutInput(played, i)), i);
 }
 
 const withoutInput = (played: ClimbState, i: number) => played.inputs.filter((_, j) => j !== i);
@@ -240,46 +256,13 @@ function perfect(words: string): string {
   return words.replace(/\bwas\b/g, 'been');
 }
 
-export interface DebriefProgress {
-  checked: number;
-  of: number;
-  best: Branch | null;
-}
-
-/**
- * Compare one input at a time. The day is replayed once; each comparison branches off it just before its input, so
- * the hours before that input are not simulated again and the climbs before this one run once, not once per input.
- */
-export function* debriefFrames(
+/** The day played once more without one input. Yields the minute reached; null means no outcome changed enough to tell. */
+export function* replayWithout(
   startJson: string,
   played: ClimbState,
-  max = 24,
-): Generator<DebriefProgress, Branch | null, void> {
-  const order = candidates(played, max);
-  let best: Branch | null = null;
-  yield { checked: 0, of: order.length, best };
-  if (!order.length) return null;
-  const day = restore(startJson);
-  day.inputs = played.inputs.map((x) => ({ ...x }));
-  for (const [n, i] of order.entries()) {
-    const at = played.inputs[i]?.at ?? 0;
-    while (day.minute < at - 1) step(day);
-    const branches = replayFrames(forkState(day), withoutInput(played, i));
-    let alt = branches.next();
-    while (!alt.done) alt = branches.next();
-    const b = compare(played, alt.value, i);
-    if (b && (!best || b.score > best.score)) best = b;
-    yield { checked: n + 1, of: order.length, best };
-  }
-  return best;
-}
-
-/** The single most consequential branch among the candidates, or null when no one input changed an outcome. */
-export function debrief(startJson: string, played: ClimbState, max = 24): Branch | null {
-  const frames = debriefFrames(startJson, played, max);
-  let result = frames.next();
-  while (!result.done) result = frames.next();
-  return result.value;
+  i: number,
+): Generator<number, Branch | null, void> {
+  return compare(played, yield* replayFrames(restore(startJson), withoutInput(played, i)), i);
 }
 
 export const ALTERNATIVE_CAPTION =

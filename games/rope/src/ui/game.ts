@@ -44,7 +44,7 @@ import {
   snapshot,
   step,
 } from '../sim/climb.ts';
-import { ALTERNATIVE_CAPTION, type Branch, type DebriefProgress, outcomeWords } from '../sim/debrief.ts';
+import { ALTERNATIVE_CAPTION, type Branch, choices, inputPhrase, outcomeWords } from '../sim/debrief.ts';
 import { DISCOVERIES } from '../sim/discoveries.ts';
 import { ENGINE_VERSION, FRAMEWORK_VERSION, forkState, packState, stateStamp } from '../sim/hf4.ts';
 import { coldAt, legsUp, routeName, SEASON } from '../sim/mountain.ts';
@@ -63,6 +63,7 @@ import {
 } from '../sim/season.ts';
 import { haltReason, helpCall, hurtCall, namesOf, promiseDue } from './calls.ts';
 import { Continuity, fileEntry, type Ownership } from './continuity.ts';
+import type { ReplayMessage } from './debrief.worker.ts';
 import { type Disclosure, has, markSeen, type Note, newDisclosure, nextNote } from './disclosure.ts';
 import { DisplaySession } from './display.ts';
 import { fieldNotice } from './field.ts';
@@ -2493,6 +2494,7 @@ export class Game {
     if (this.entry === 'file') this.fileGeneration++;
     this.pageEl?.remove();
     this.pageEl = null;
+    this.stopReplay();
     this.root.dataset.screen = 'climb';
     this.syncStage();
     if (this.climb) this.renderTop();
@@ -3171,8 +3173,7 @@ export class Game {
       ${story}
       <h2>That night at the hut</h2>
       <div class="camp" data-camp><p class="caption">They talk a little beside the stove…</p></div>
-      <h2>One thing you said</h2>
-      <div class="branch" data-branch><p class="caption">Checking how the outcome changes when one input is removed…</p></div>
+      <div data-what-if></div>
       <button class="btn" data-a="journal">The journal ▸</button></div>
       <div class="page-actions"><div class="end-secondaries"><button class="btn" data-a="send">Feedback</button><a class="menu-link" href="https://human.adamwhite.work/lab/people/">People across games</a></div><p data-checkpoint-status role="status"></p><button class="btn go" data-a="next">${c.climbNo < SEASON.length ? `On to ${esc(SEASON[c.climbNo]?.name ?? '')}` : 'Close the season'}</button></div>`,
       (el) => {
@@ -3265,96 +3266,132 @@ export class Game {
         .join('')}<p class="caption">These lines come from the journal. No language model was used.</p>`;
   }
 
-  /** The comparison belongs to the climb, not to the page: reading the journal does not start it again. */
-  private comparing: {
+  /** The answers belong to the climb, not to the page: reading the journal does not lose them. */
+  private whatIf: {
     climb: ClimbState;
-    checked: number;
-    of: number;
-    state: 'working' | 'done' | 'failed';
+    choices: number[];
+    /** The one being replayed now. */
+    trying: number | null;
+    answers: Map<number, Branch | 'same' | 'failed'>;
   } | null = null;
 
-  private stopDebrief(): void {
+  /** End the replay under way, and its memory with it. The answers already found stay. */
+  private stopReplay(): void {
     this.debriefWorker?.terminate?.();
     this.debriefWorker = null;
-    this.comparing = null;
+    if (!this.whatIf || this.whatIf.trying === null) return;
+    this.whatIf.trying = null;
+    this.showWhatIf();
+  }
+
+  private stopDebrief(): void {
+    this.stopReplay();
+    this.whatIf = null;
     this.branch = undefined;
   }
 
-  private showDebrief(): void {
-    const el = this.pageEl?.querySelector<HTMLElement>('[data-branch]');
-    const at = this.comparing;
+  private showWhatIf(): void {
+    const el = this.pageEl?.querySelector<HTMLElement>('[data-what-if]');
+    const at = this.whatIf;
     if (!el || !at || at.climb !== this.climb) return;
-    const found = this.branch
-      ? `<p>${esc(displayText(this.branch.sentence))}</p><p class="caption">${esc(displayText(ALTERNATIVE_CAPTION))}</p>`
-      : '';
-    el.innerHTML =
-      found +
-      (at.state === 'failed'
-        ? '<p class="caption">The rest of the comparison could not be made.</p>'
-        : at.state === 'done'
-          ? found
-            ? ''
-            : '<p>We checked selected inputs one at a time. We found no change in the recorded outcomes when we removed each of those inputs.</p>'
-          : `<p class="caption">${
-              at.of
-                ? `The day is played again without one thing you said. ${at.checked} of ${at.of} tried. You can go on without waiting.`
-                : 'Checking how the outcome changes when one input is removed…'
-            }</p>`);
+    if (!at.choices.length) {
+      el.replaceChildren();
+      return;
+    }
+    const rows = at.choices.map((i) => {
+      const inp = at.climb.inputs[i]!;
+      const words = `${inputPhrase(inp)} (${clock(inp.at)})`;
+      const answer = at.answers.get(i);
+      if (answer && answer !== 'failed')
+        return `<p class="branch" data-what-if-answer="${i}">${esc(displayText(answer === 'same' ? `If you hadn't ${words}, the day would have ended much the same for everyone.` : answer.sentence))}</p>`;
+      if (at.trying === i)
+        return `<div data-what-if-trying role="status" tabindex="-1"><p>You ${esc(displayText(words))}.</p><p class="caption" data-what-if-progress></p><progress max="1" value="0" aria-label="Progress"></progress></div>`;
+      return `${answer === 'failed' ? '<p class="caption">The day could not be played again. You can try once more.</p>' : ''}<button class="btn" data-what-if-try="${i}" ${at.trying === null ? '' : 'disabled'}>You ${esc(displayText(words))}</button>`;
+    });
+    const told = [...at.answers.values()].some((x) => x !== 'failed');
+    el.innerHTML = `<h2>What if you had not said this?</h2>
+      <p class="caption">Choose one. The day is played again without it.</p>
+      ${rows.join('')}${told ? `<p class="caption">${esc(displayText(ALTERNATIVE_CAPTION))}</p>` : ''}`;
+    for (const button of el.querySelectorAll<HTMLButtonElement>('[data-what-if-try]'))
+      button.onclick = () => void this.tryWithout(Number(button.dataset.whatIfTry));
   }
 
   private runDebrief(): void {
     const climb = this.climb;
-    if (this.comparing?.climb === climb) {
-      this.showDebrief();
-      return;
+    if (this.whatIf?.climb !== climb) {
+      this.stopDebrief();
+      this.whatIf = { climb, choices: choices(climb), trying: null, answers: new Map() };
     }
-    this.stopDebrief();
-    const at: NonNullable<Game['comparing']> = { climb, checked: 0, of: 0, state: 'working' };
-    this.comparing = at;
-    this.showDebrief();
+    this.showWhatIf();
     clearTimeout(this.prepareTimer);
-    if (!SEASON[climb.climbNo]) {
-      this.startComparison(at);
-      return;
-    }
-    // One long task at a time: both together took a phone's browser past a gigabyte. The way on comes first.
-    this.prepareTimer = setTimeout(async () => {
+    if (!SEASON[climb.climbNo]) return;
+    this.prepareTimer = setTimeout(() => {
       if (!this.current() || this.climb !== climb) return;
-      if (!this.transitioning && !this.releaseBoundary) await this.prepareNext().result.catch(() => {});
-      if (this.current() && this.comparing === at && !this.transitioning) this.startComparison(at);
+      if (!this.transitioning && !this.releaseBoundary) this.prepareNext();
     }, PREPARE_MS);
   }
 
-  private startComparison(at: NonNullable<Game['comparing']>): void {
+  /** Play the finished day once without this one thing. Nothing runs until the player asks for it. */
+  private async tryWithout(input: number): Promise<void> {
+    if (this.whatIf?.climb !== this.climb) this.runDebrief();
+    const at = this.whatIf;
+    if (!at || at.trying !== null || this.transitioning || !at.choices.includes(input)) return;
     const climb = at.climb;
-    const w = new Worker(new URL('./debrief.worker.ts', import.meta.url), {
-      type: 'module',
-    });
+    at.trying = input;
+    at.answers.delete(input);
+    this.showWhatIf();
+    this.pageEl?.querySelector<HTMLElement>('[data-what-if-trying]')?.focus();
+    const page = this.pageGeneration;
+    const wanted = () =>
+      this.current() && this.whatIf === at && at.trying === input && page === this.pageGeneration;
+    const show = (words: string, done: number) => {
+      const caption = this.pageEl?.querySelector<HTMLElement>('[data-what-if-progress]');
+      const bar = this.pageEl?.querySelector<HTMLProgressElement>('[data-what-if-trying] progress');
+      if (caption) caption.textContent = words;
+      if (bar) bar.value = done;
+    };
+    // One long task at a time: both together took a phone's browser past a gigabyte. The way on comes first.
+    if (this.releaseBoundary) {
+      show('Your request to end a trip finishes first.', 0);
+      await this.releaseBoundary.promise.catch(() => {});
+      if (!wanted()) return;
+    }
+    if (SEASON[climb.climbNo]) {
+      const first = 'The days in the valley are prepared first.';
+      const valley = this.prepareNext();
+      show(first, valley.done);
+      valley.show = (done) => show(first, done);
+      await valley.result.catch(() => {});
+      if (!wanted()) return;
+    }
+    const from = climb.startMinute;
+    const reached = (minute: number) =>
+      show(
+        `Playing the day again: ${clock(minute)}.`,
+        Math.min(1, (minute - from) / Math.max(1, climb.minute - from)),
+      );
+    reached(from);
+    const w = new Worker(new URL('./debrief.worker.ts', import.meta.url), { type: 'module' });
     this.debriefWorker = w;
-    const end = (state: 'done' | 'failed') => {
-      at.state = state;
-      w.terminate();
-      if (this.debriefWorker === w) this.debriefWorker = null;
+    const end = (answer: Branch | 'same' | 'failed') => {
+      if (!wanted() || this.debriefWorker !== w) return;
+      at.answers.set(input, answer);
+      if (typeof answer !== 'string' && (!this.branch || answer.score > this.branch.score))
+        this.branch = answer;
+      this.stopReplay();
     };
-    w.onmessage = (e: MessageEvent<DebriefProgress & { done?: boolean }>) => {
-      if (this.comparing !== at) return;
-      at.checked = e.data.checked;
-      at.of = e.data.of;
-      this.branch = e.data.best;
-      if (e.data.done) end('done');
-      this.showDebrief();
+    w.onmessage = (e: MessageEvent<ReplayMessage>) => {
+      if ('branch' in e.data) end(e.data.branch ?? 'same');
+      else if (wanted()) reached(e.data.minute);
     };
-    w.onerror = () => {
-      if (this.comparing !== at) return;
-      end('failed');
-      this.showDebrief();
-    };
-    // The comparison reads what was said and where people were. It does not need a copy of everyone's history.
+    w.onerror = () => end('failed');
+    // The replay reads what was said and where people were. It does not need a copy of everyone's history.
     const { hfPhase: _phase, people: _people, ...played } = climb;
-    w.postMessage({ start: this.start, played: JSON.stringify(played) });
+    w.postMessage({ start: this.start, played: JSON.stringify(played), input });
   }
 
   private advance(): void {
+    this.stopReplay();
     if (
       !this.releaseBoundary &&
       (this.entry === 'file' ||
@@ -3459,6 +3496,7 @@ export class Game {
       this.climb === original &&
       generation === this.fileGeneration &&
       page === this.pageGeneration;
+    this.stopReplay();
     const status = this.pageEl?.querySelector<HTMLElement>('[data-checkpoint-status]');
     const buttons = [...(this.pageEl?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
     for (const button of buttons) button.disabled = true;
@@ -3469,11 +3507,7 @@ export class Game {
       status.textContent = 'Time is paused while the days in the valley are prepared.';
       status.after(bar);
     }
-    // The valley needs the processor and the memory more than a comparison nobody will read does.
     const branch = this.branch ?? null;
-    this.debriefWorker?.terminate?.();
-    this.debriefWorker = null;
-    if (this.comparing?.state === 'working') this.comparing.state = 'failed';
     const valley = this.prepareNext();
     const season = valley.season;
     const show = (done: number) => {
@@ -3488,7 +3522,7 @@ export class Game {
       }
       const next = await valley.result;
       if (next === undefined || !current()) return;
-      // The days began before the comparison was finished; they do not depend on it.
+      // The days began before the player tried anything; they do not depend on it.
       for (const record of [season.past?.at(-1), season.history.at(-1)]) if (record) record.branch = branch;
       if (!this.fitsFile(next ?? original, season, next ? (season.start ?? packState(next)) : this.start))
         return;

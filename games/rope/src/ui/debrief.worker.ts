@@ -1,15 +1,17 @@
 /// <reference lib="webworker" />
-/** Runs the counterfactual replays off the main thread, and says how far it has got after each one. */
+/** Plays the day once without one thing the player said, off the main thread. One worker, one replay. */
 import type { ClimbState } from '../sim/climb.ts';
-import { type DebriefProgress, debriefFrames } from '../sim/debrief.ts';
+import { type Branch, replayWithout } from '../sim/debrief.ts';
 
-self.onmessage = (e: MessageEvent<{ start: string; played: string }>) => {
-  const played = JSON.parse(e.data.played) as ClimbState;
-  const frames = debriefFrames(e.data.start, played, 20);
-  let last: DebriefProgress = { checked: 0, of: 0, best: null };
-  for (const progress of frames) {
-    last = progress;
-    (self as unknown as Worker).postMessage(progress);
+export type ReplayMessage = { minute: number } | { branch: Branch | null };
+
+const port = self as unknown as Worker;
+self.onmessage = (e: MessageEvent<{ start: string; played: string; input: number }>) => {
+  const frames = replayWithout(e.data.start, JSON.parse(e.data.played) as ClimbState, e.data.input);
+  let next = frames.next();
+  while (!next.done) {
+    if (next.value % 5 === 0) port.postMessage({ minute: next.value } satisfies ReplayMessage);
+    next = frames.next();
   }
-  (self as unknown as Worker).postMessage({ ...last, done: true });
+  port.postMessage({ branch: next.value } satisfies ReplayMessage);
 };

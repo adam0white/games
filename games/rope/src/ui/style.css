@@ -685,6 +685,11 @@ summary:focus-visible {
   text-decoration: none;
   cursor: pointer;
 }
+.btn:disabled {
+  color: var(--ink-soft);
+  border-color: var(--ink-soft);
+  border-style: dashed;
+}
 .btn.go {
   min-height: 52px;
   background: var(--rope);
