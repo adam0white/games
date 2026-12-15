@@ -1,0 +1,390 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 2194f43f80ed2d2c4a0771185d3e429e2330038c..56a75aed45e089c716f44175c0c195c31768a4e0 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -6,5 +6,7 @@ export { NARRATION_TEMPLATES } from './narrate/templates.ts';
+ export type { PortableAdmission, PortableCalendar, PortablePerson, PortableRetainedState, } from './portable-person.ts';
+ export { admitPortablePerson, projectPortablePerson, validatePortablePerson } from './portable-person.ts';
+ export { createPerson, createRun, exportRun, exportRunJournal, forkRun, inspect, preview, readRunHistory, replay, restoreRun, restoreRunJournal, step, } from './run.ts';
++export type { RunCopy } from './run-copy.ts';
++export { exportRunCopy, restoreRunCopy } from './run-copy.ts';
+ export type { AcceptedTransaction, ActionRequest, ActionResolution, ActorActivity, ActualConsequences, AdviceReading, AffectReading, AuthoredPersonState, BeliefReading, BodyForecastLoad, BodyForecastSpan, CalendarMapping, CalendarProjection, ChapterClock, ChapterProjection, CommunicationReception, CommunicationRequest, CommunicationResolution, ConditionReading, ContractError, DeepReadonly, Definitions, EvidenceRef, Fidelity, Hash, HeldNorm, HistoryPool, HostRequest, Id, ImpressionReading, Input, Inspection, InspectQuery, Json, Lexicon, LifecycleReceipt, MethodEvidence, NeedReading, NormProvenance, ObservedOutcome, ObserverBodyEvidence, ObserverBodyProjection, Offer, Payloads, PerceptData, PersonAuthoring, PersonaAdmission, PersonaMapping, PersonaProjection, PersonId, PersonView, Perspective, PortablePersonEnvelope, PortableProvenance, PortableUnknown, PreviewBodyForecast, PreviewQuery, PreviewResult, ProjectionExclusion, ProjectionOperations, PromptingsReading, Reference, ReferenceBinding, ReplayResult, ReputationTraitDefinition, Result, Run, RunArchive, RunJournalArchive, RunJournalChunk, RunJournalCursor, RunJournalExport, RunJournalHead, RunJournalOpening, RunJournalRestored, RunOperations, RunSpec, RunTuning, Signed, SkillDefinition, SkillReading, SkillSuccess, Source, SourcedNorm, StepBatch, StepResult, Time, Unit, VisibleEvent, VoiceEvidence, WorldChange, WorldFact, WorldSnapshot, } from './run-schema.ts';
+ export { RUN_WIRE_VERSION, runWire } from './run-wire.ts';
+diff --git a/dist/index.js b/dist/index.js
+index db0a9e7e3ad41f4c8826cd5d3045da7d2f454786..a7ad16296862c5d135cc839c6423670fab65c86a 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,4 +5,5 @@ export { NARRATION_FRAGMENTS } from './narrate/literal.js';
+ export { NARRATION_TEMPLATES } from './narrate/templates.js';
+ export { admitPortablePerson, projectPortablePerson, validatePortablePerson } from './portable-person.js';
+ export { createPerson, createRun, exportRun, exportRunJournal, forkRun, inspect, preview, readRunHistory, replay, restoreRun, restoreRunJournal, step, } from './run.js';
++export { exportRunCopy, restoreRunCopy } from './run-copy.js';
+ export { RUN_WIRE_VERSION, runWire } from './run-wire.js';
+diff --git a/dist/run-copy-pack.d.ts b/dist/run-copy-pack.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6bc1cd3685bcbb919488ee78c53d28310ea6a40
+--- /dev/null
++++ b/dist/run-copy-pack.d.ts
+@@ -0,0 +1,26 @@
++/** SCOPE: a dictionary for each append-only list in a run copy: accepted history and the journals.
++ * They repeat the same structures many thousand times; equal structures are written once. A list
++ * packs only what was appended since the last time, so a copy stays cheap as a run grows old. The
++ * result depends on the list alone, not on when it was packed before. Property order is kept, so a
++ * decoded value prints as the original. Equal structures come back as one shared, frozen object.
++ * The input is trusted (`run-copy.ts` checks it first), so there is no admission budget here;
++ * archives use `run-history.ts`.
++ */
++/** A scalar; `[0, ...items]`; or `[1, keys, ...values]`, where `keys` refers to an array of names.
++ * Every reference points backward. */
++type Node = null | boolean | number | string | readonly number[];
++/** `items` refers to the node of each entry of the list. */
++export type PackedList = {
++    pool: readonly Node[];
++    items: readonly number[];
++};
++/** Packs one list whose entries are never changed or removed. */
++export declare class ListPacker {
++    #private;
++    /** Goes on from a list packed earlier. */
++    static from(packed: PackedList): ListPacker;
++    /** The whole list, after adding its new entries. Read the result before the next call. */
++    pack(list: readonly unknown[]): PackedList;
++}
++export declare function unpackList(packed: PackedList): unknown[];
++export {};
+diff --git a/dist/run-copy-pack.js b/dist/run-copy-pack.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..37772d70ee06d117bf95c491942fffe8fc054a3d
+--- /dev/null
++++ b/dist/run-copy-pack.js
+@@ -0,0 +1,92 @@
++/** SCOPE: a dictionary for each append-only list in a run copy: accepted history and the journals.
++ * They repeat the same structures many thousand times; equal structures are written once. A list
++ * packs only what was appended since the last time, so a copy stays cheap as a run grows old. The
++ * result depends on the list alone, not on when it was packed before. Property order is kept, so a
++ * decoded value prints as the original. Equal structures come back as one shared, frozen object.
++ * The input is trusted (`run-copy.ts` checks it first), so there is no admission budget here;
++ * archives use `run-history.ts`.
++ */
++/** Packs one list whose entries are never changed or removed. */
++export class ListPacker {
++    #pool = [];
++    #items = [];
++    #scalars = new Map();
++    #structures = new Map();
++    #shapes = new Map();
++    /** Goes on from a list packed earlier. */
++    static from(packed) {
++        const packer = new ListPacker();
++        for (const node of packed.pool)
++            Array.isArray(node) ? packer.#structure(node) : packer.#scalar(node);
++        for (const item of packed.items)
++            packer.#items.push(item);
++        return packer;
++    }
++    /** The whole list, after adding its new entries. Read the result before the next call. */
++    pack(list) {
++        for (let index = this.#items.length; index < list.length; index++)
++            this.#items.push(this.#add(list[index]));
++        return { pool: this.#pool, items: this.#items };
++    }
++    #scalar(node) {
++        let index = this.#scalars.get(node);
++        if (index === undefined) {
++            index = this.#pool.push(node) - 1;
++            this.#scalars.set(node, index);
++        }
++        return index;
++    }
++    #structure(node) {
++        const key = node.join();
++        let index = this.#structures.get(key);
++        if (index === undefined) {
++            index = this.#pool.push(node) - 1;
++            this.#structures.set(key, index);
++        }
++        return index;
++    }
++    #add(item) {
++        if (item === null || typeof item === 'string' || typeof item === 'boolean')
++            return this.#scalar(item);
++        if (typeof item === 'number' && Number.isFinite(item))
++            return this.#scalar(item);
++        if (Array.isArray(item))
++            return this.#structure([0, ...item.map((entry) => this.#add(entry))]);
++        if (typeof item !== 'object')
++            throw new TypeError('a run copy holds JSON values only');
++        // An absent optional property and an undefined one are the same in JSON.
++        const entries = Object.entries(item).filter((entry) => entry[1] !== undefined);
++        const names = JSON.stringify(entries.map((entry) => entry[0]));
++        let shape = this.#shapes.get(names);
++        if (shape === undefined) {
++            shape = this.#structure([0, ...entries.map((entry) => this.#scalar(entry[0]))]);
++            this.#shapes.set(names, shape);
++        }
++        return this.#structure([1, shape, ...entries.map((entry) => this.#add(entry[1]))]);
++    }
++}
++export function unpackList(packed) {
++    const values = [];
++    const read = (reference) => {
++        if (!(reference < values.length))
++            throw new TypeError('a run copy reference must point backward');
++        return values[reference];
++    };
++    for (const node of packed.pool) {
++        if (!Array.isArray(node))
++            values.push(node);
++        else if (node[0] === 0)
++            values.push(Object.freeze(node.slice(1).map(read)));
++        else {
++            const names = read(node[1]);
++            if (!Array.isArray(names))
++                throw new TypeError('a run copy object has no names');
++            const object = {};
++            names.forEach((name, index) => {
++                object[name] = read(node[index + 2]);
++            });
++            values.push(Object.freeze(object));
++        }
++    }
++    return packed.items.map(read);
++}
+diff --git a/dist/run-copy.d.ts b/dist/run-copy.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf6ad993f60addc70df44652fe1f7d886cd4f794
+--- /dev/null
++++ b/dist/run-copy.d.ts
+@@ -0,0 +1,21 @@
++import type * as T from './run-schema.ts';
++declare const FORMAT = "hf-run-copy";
++declare const VERSION = 1;
++/** Plain JSON. `body` is opaque text; keep it unread and unchanged. */
++export type RunCopy = {
++    format: typeof FORMAT;
++    version: typeof VERSION;
++    engine: {
++        package: string;
++        build: string;
++        schema: string;
++    };
++    /** Checksum of `body` and the fields above. Consistency evidence, not authentication. */
++    digest: string;
++    body: string;
++};
++/** Copies a live run whole. The run is only read. */
++export declare function exportRunCopy(run: T.Run): RunCopy;
++/** A live run from a copy this host kept, or a refusal. It continues exactly as the copied run would have. */
++export declare function restoreRunCopy(input: unknown): T.Result<T.Run>;
++export {};
+diff --git a/dist/run-copy.js b/dist/run-copy.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..c90466cdc3ddcaa5dac7a87c59e27ca22055c2a0
+--- /dev/null
++++ b/dist/run-copy.js
+@@ -0,0 +1,96 @@
++/** SCOPE: a host's own copy of one live run, to go on from without living the past again.
++ * The copy holds the whole private record: state, complete journals, accepted history and the
++ * offer revision each open activity began under. The archive cannot serve: it trims journals.
++ *
++ * Trusted, not verified. Restoring checks the exact engine, the copy version and a checksum, so a
++ * stale or damaged copy is refused. It does not execute history, so a forged copy with a matching
++ * checksum is accepted. Use it only for a copy this host wrote and kept; `restoreRun` remains the
++ * way in for files, and a host can still verify with `replay` of its archive afterwards.
++ * No migration, repair, partial copy, storage adapter or access to actor state.
++ */
++import { canonicalJson, hashCanonical } from './run-canonical.js';
++import { ListPacker, unpackList } from './run-copy-pack.js';
++import { RUN_ENGINE } from './run-engine.js';
++import { historyEntries, readKernel, reviveKernel } from './run-kernel.js';
++import { buildParameters } from './run-parameters.js';
++const FORMAT = 'hf-run-copy';
++const VERSION = 1;
++const digestOf = (copy) => hashCanonical('hf-run4/copy', copy.format, copy.version, copy.engine, copy.body);
++function refuse(path, message, code = 'invalid-admission') {
++    return { ok: false, error: { code, path, message } };
++}
++const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
++/** Copies a live run whole. The run is only read. */
++export function exportRunCopy(run) {
++    const record = readKernel(run);
++    const { events, receipts } = record.current;
++    const lists = { history: historyEntries(run), events, ...receipts };
++    record.packers ??= new Map();
++    const grown = {};
++    for (const [name, list] of Object.entries(lists)) {
++        let packer = record.packers.get(name);
++        if (!packer) {
++            packer = new ListPacker();
++            record.packers.set(name, packer);
++        }
++        grown[name] = packer.pack(list);
++    }
++    const body = {
++        spec: record.spec,
++        initialPeople: record.initialPeople,
++        current: { ...record.current, events: null, receipts: null },
++        started: record.started,
++        activityOffers: [...record.activityOffers],
++        grown,
++    };
++    const copy = {
++        format: FORMAT,
++        version: VERSION,
++        engine: { ...RUN_ENGINE },
++        body: JSON.stringify(body),
++    };
++    return { ...copy, digest: digestOf(copy) };
++}
++/** A live run from a copy this host kept, or a refusal. It continues exactly as the copied run would have. */
++export function restoreRunCopy(input) {
++    if (!isObject(input) ||
++        input.format !== FORMAT ||
++        typeof input.body !== 'string' ||
++        typeof input.digest !== 'string' ||
++        !isObject(input.engine))
++        return refuse('$', 'not a run copy');
++    const copy = input;
++    if (copy.version !== VERSION)
++        return refuse('$.version', 'run copy of another version', 'unsupported-archive');
++    try {
++        if (canonicalJson(copy.engine) !== canonicalJson(RUN_ENGINE))
++            return refuse('$.engine', 'a copy requires this exact package, build and schema', 'unsupported-archive');
++        if (digestOf(copy) !== copy.digest)
++            return refuse('$.digest', 'run copy checksum mismatch', 'hash-mismatch');
++        const body = JSON.parse(copy.body);
++        const parameters = buildParameters(body.spec.tuning);
++        if (!parameters.ok)
++            return parameters;
++        const offered = new Set(body.activityOffers.map(([id]) => id));
++        for (const actor of Object.values(body.current.people))
++            if (actor.activity && !offered.has(actor.activity.id))
++                return refuse(`$.body.current.people.${actor.id}.activity`, 'Activity lacks an original start offer revision');
++        const { history, events, ...receipts } = Object.fromEntries(Object.entries(body.grown).map(([name, list]) => [name, unpackList(list)]));
++        const run = reviveKernel({
++            spec: body.spec,
++            parameters: parameters.value,
++            initialPeople: body.initialPeople,
++            current: { ...body.current, events, receipts },
++            started: body.started,
++            history,
++            activityOffers: body.activityOffers,
++        });
++        readKernel(run).packers = new Map(Object.entries(body.grown).map(([name, list]) => [name, ListPacker.from(list)]));
++        return { ok: true, value: run };
++    }
++    catch (error) {
++        if (!(error instanceof TypeError || error instanceof SyntaxError))
++            throw error;
++        return refuse('$.body', error.message);
++    }
++}
+diff --git a/dist/run-kernel.d.ts b/dist/run-kernel.d.ts
+index 9d9ec3eff373dcb16cf6243886bb2a2738163cc3..42e138407fbc686fca7f1720a9fdd3fd27aa3e47 100644
+--- a/dist/run-kernel.d.ts
++++ b/dist/run-kernel.d.ts
+@@ -1,5 +1,6 @@
+ import type { ExpandedRunArchive } from './run-archive.ts';
+ import { EngineLimitError } from './core/limit.ts';
++import type { ListPacker } from './run-copy-pack.ts';
+ import type { DerivedParameters } from './run-parameters.ts';
+ import type * as T from './run-schema.ts';
+ export type HistoryNode = Readonly<{
+@@ -30,13 +31,27 @@ export type RunRecord = {
+     effectIds: Set<T.Id>;
+     evidenceIds: Set<string>;
+     activityOffers: Map<T.Id, number>;
++    /** What `exportRunCopy` has packed so far. Derived from the history and journals; absent until a run is copied. */
++    packers?: Map<string, ListPacker>;
+ };
+ export declare function freezeData<T>(value: T): T.DeepReadonly<T>;
+ export declare function makeKernel(spec: T.DeepReadonly<T.RunSpec>, parameters: T.DeepReadonly<DerivedParameters>): T.Run;
+ export declare function readKernel(run: T.Run): RunRecord;
++/** Everything private to one run that cannot be derived. The caller gives up these values. */
++export type KernelParts = {
++    spec: T.DeepReadonly<T.RunSpec>;
++    parameters: T.DeepReadonly<DerivedParameters>;
++    initialPeople: readonly T.DeepReadonly<T.PersonAuthoring>[];
++    /** With its complete journals: the deduplication indexes are derived from them. */
++    current: T.RunState;
++    started: boolean;
++    history: readonly T.DeepReadonly<T.AcceptedTransaction>[];
++    activityOffers: readonly (readonly [T.Id, number])[];
++};
++/** One live run from detached parts. It supplies no missing field, migration, repair or counter reset. */
++export declare function reviveKernel(parts: KernelParts): T.Run;
+ /** Cold private reconstruction, after complete recovery admission. The sole
+- * assertion removes readonly qualifiers from a detached, fully checked JSON DTO;
+- * it supplies no missing field, migration, repair or counter reset.
++ * assertion removes readonly qualifiers from a detached, fully checked JSON DTO.
+  */
+ export declare function restoreKernel(archive: T.DeepReadonly<ExpandedRunArchive>, parameters: T.DeepReadonly<DerivedParameters>): T.Run;
+ export declare function forkKernel(run: T.Run): T.Run;
+diff --git a/dist/run-kernel.js b/dist/run-kernel.js
+index ebc88e9acabfba8a3549898333937f10d9130f60..d923bd0692697be9d4709b53fb6032b1604f42f6 100644
+--- a/dist/run-kernel.js
++++ b/dist/run-kernel.js
+@@ -91,12 +91,9 @@ export function makeKernel(spec, parameters) {
+ export function readKernel(run) {
+     return Kernel.read(run);
+ }
+-/** Cold private reconstruction, after complete recovery admission. The sole
+- * assertion removes readonly qualifiers from a detached, fully checked JSON DTO;
+- * it supplies no missing field, migration, repair or counter reset.
+- */
+-export function restoreKernel(archive, parameters) {
+-    const current = cloneData(archive.current);
++/** One live run from detached parts. It supplies no missing field, migration, repair or counter reset. */
++export function reviveKernel(parts) {
++    const { current } = parts;
+     const journal = bindJournal(current);
+     const allocations = new Map();
+     for (const allocation of current.receipts.allocated) {
+@@ -111,25 +108,40 @@ export function restoreKernel(archive, parameters) {
+         refs.push(allocation.reference);
+     }
+     let history = null;
+-    for (const transaction of archive.history)
++    for (const transaction of parts.history)
+         history = Object.freeze({
+             previous: history,
+-            transaction: freezeData(cloneData(transaction)),
++            transaction: freezeData(transaction),
+             length: transaction.ordinal,
+         });
+     return Kernel.create({
+-        spec: freezeData(cloneData(archive.initial.spec)),
+-        parameters,
+-        initialPeople: freezeData(cloneData(archive.initial.people)),
++        spec: freezeData(parts.spec),
++        parameters: parts.parameters,
++        initialPeople: freezeData(parts.initialPeople),
+         current,
+-        started: archive.history.length > 0,
++        started: parts.started,
+         history,
+         inputIds: new Set(current.receipts.inputs.map((input) => input.id)),
+         journal,
+         allocations,
+         effectIds: new Set(current.receipts.effects.map((effect) => effect.id)),
+         evidenceIds: new Set(current.receipts.evidence.map((receipt) => JSON.stringify([receipt.person, receipt.id]))),
+-        activityOffers: activityOfferIndex(current),
++        activityOffers: new Map(parts.activityOffers),
++    });
++}
++/** Cold private reconstruction, after complete recovery admission. The sole
++ * assertion removes readonly qualifiers from a detached, fully checked JSON DTO.
++ */
++export function restoreKernel(archive, parameters) {
++    const current = cloneData(archive.current);
++    return reviveKernel({
++        spec: cloneData(archive.initial.spec),
++        parameters,
++        initialPeople: cloneData(archive.initial.people),
++        current,
++        started: archive.history.length > 0,
++        history: cloneData(archive.history),
++        activityOffers: [...activityOfferIndex(current)],
+     });
+ }
+ export function forkKernel(run) {
