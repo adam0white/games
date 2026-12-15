@@ -549,7 +549,7 @@ export function openBuilding(
       throw Error('This arrival needs its retained character source. Keep the file.');
     checkBuildingPortable(person.portable, person.id, OPENING);
     const expected = {
-      ...emptyPortableOpening(openingPerson(person.id as Rid, edition)),
+      ...emptyPortableOpening(openingPerson(person.id as Rid)),
       portable: structuredClone(person.portable),
     };
     if (canonicalPersona(expected) !== canonicalPersona(person))
@@ -563,7 +563,7 @@ export function openBuilding(
   const people = [...RIDS, KAPICI].map((id) => {
     const arrival = arrivals.find((person) => person.id === id);
     if (arrival) return arrival;
-    return openingPerson(id as Parameters<typeof openingPerson>[0], edition);
+    return openingPerson(id as Parameters<typeof openingPerson>[0]);
   });
   if (arrivals.some((person) => !RIDS.includes(person.id as (typeof RIDS)[number])))
     throw Error('This arrival has no allocated resident role.');

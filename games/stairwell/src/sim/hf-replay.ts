@@ -22,7 +22,7 @@ function playAgain(
   const arrivals = recorded.arrivals.map((person) => {
     if (!person.portable) throw new Error('An arrival has no earlier history.');
     return {
-      ...emptyPortableOpening(openingPerson(person.id as Rid, source.version)),
+      ...emptyPortableOpening(openingPerson(person.id as Rid)),
       portable: {
         person: validatePortablePerson(person.portable.person),
         mapping: structuredClone(person.portable.mapping),

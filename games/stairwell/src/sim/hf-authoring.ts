@@ -122,12 +122,7 @@ export function buildingSpec(seed: number, edition = GAME_VERSION): RunSpec {
     world: { revision: 0, facts: [], hostState: null },
   };
 }
-function belief(
-  person: string,
-  prop: string,
-  credence: number,
-  edition: string,
-): PersonAuthoring['state']['beliefs'][number] {
+function belief(person: string, prop: string, credence: number): PersonAuthoring['state']['beliefs'][number] {
   return {
     prop,
     logOdds: portableLogOdds(credence),
@@ -135,7 +130,7 @@ function belief(
     sources: [{ id: person, value: true }],
   };
 }
-export function openingPerson(id: Rid | typeof KAPICI, edition = GAME_VERSION): PersonAuthoring {
+export function openingPerson(id: Rid | typeof KAPICI): PersonAuthoring {
   const resident = id === KAPICI ? undefined : RESIDENTS[id as Rid];
   const canonical = resident ? canonicalCast(resident.castId) : undefined;
   const sex = id === 'burak' || id === 'tarik' || id === KAPICI ? 'male' : 'female';
@@ -259,9 +254,9 @@ export function openingPerson(id: Rid | typeof KAPICI, edition = GAME_VERSION): 
   };
   if (id === KAPICI) {
     person.state.beliefs = [
-      belief(id, 'hacer:nosy', 0.8, edition),
-      belief(id, 'tarik:kind', 0.85, edition),
-      belief(id, 'notice:water', 0.95, edition),
+      belief(id, 'hacer:nosy', 0.8),
+      belief(id, 'tarik:kind', 0.85),
+      belief(id, 'notice:water', 0.95),
     ];
     person.state.sourceTrust = RIDS.map((sourceId) => ({ sourceId, trust: 0.6 }));
   } else {
@@ -299,12 +294,8 @@ export function openingPerson(id: Rid | typeof KAPICI, edition = GAME_VERSION): 
       },
     ];
     if (id === 'burak')
-      person.state.beliefs = [
-        belief(id, FACTS.dues, 0.97, edition),
-        belief(id, 'notice:water', 0.97, edition),
-      ];
-    if (id !== 'tarik')
-      person.state.beliefs = [...person.state.beliefs, belief(id, 'tarik:kind', 0.8, edition)];
+      person.state.beliefs = [belief(id, FACTS.dues, 0.97), belief(id, 'notice:water', 0.97)];
+    if (id !== 'tarik') person.state.beliefs = [...person.state.beliefs, belief(id, 'tarik:kind', 0.8)];
   }
   return person;
 }
