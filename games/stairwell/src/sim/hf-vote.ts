@@ -194,10 +194,18 @@ export function askForVote(world: BuildingWorld, id: Rid): void {
     ...(why ? { why: { ...why } } : {}),
   };
   resident.until = world.minute + 2;
+  // They say so when you have settled something for them since, and it does not cover the week.
+  const helpedSince = !yes && !!why && resident.memories.some((m) => m.kind === 'helped' && m.at > why.at);
   sayBuilding(
     world,
     id,
-    [raiseOpening(id, yes), yes ? goodWords(world, id, why) : shortWords(world, id, why)]
+    [
+      raiseOpening(id, yes),
+      yes ? goodWords(world, id, why) : shortWords(world, id, why),
+      helpedSince
+        ? 'You have settled something for me since, and I thank you. It does not make up for the week.'
+        : '',
+    ]
       .filter(Boolean)
       .join(' '),
     'voice',

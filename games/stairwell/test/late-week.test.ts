@@ -110,6 +110,23 @@ test('a vote that rests on a story request is lost at once, and orders on time d
   }
 });
 
+test('a resident who still refuses says so when you have settled something for them since', () => {
+  for (const helped of [true, false]) {
+    const world = withRequest('door', ['hacer', 'derya']);
+    const [open] = world.situations ?? [];
+    if (!open) throw Error('Nothing is open.');
+    open.result = 1;
+    const of = open.opensAt;
+    rOf(world, 'hacer').memories = [
+      { at: world.minute - 10, kind: 'crossed', of },
+      ...(helped ? [{ at: world.minute - 5, kind: 'helped' as const, of }] : []),
+    ];
+    ask(world, 'hacer');
+    expect(rOf(world, 'hacer').word).toBe('no');
+    expect(/settled something for me since/.test(world.said.at(-1)?.text ?? '')).toBe(helped);
+  }
+});
+
 test('no request or note tells the player about a talk they never had', () => {
   for (const kind of [...SITUATION_KINDS, ...STORY_KINDS])
     for (const variant of [0, 1] as const) {
