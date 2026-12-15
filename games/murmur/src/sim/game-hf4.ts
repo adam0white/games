@@ -31,7 +31,7 @@ import {
   isThreeWeekEdition,
   requireCurrentEdition,
   rulesFor,
-  trustBand,
+  tapStrength,
   usesWeekTwoPromises,
   WILLINGNESS_EDITION,
   WILLINGNESS_OUTCOMES_EDITION,
@@ -237,7 +237,7 @@ type Suggestion = { option: string; insist: boolean; whisper?: boolean };
 /** Preview and submission use the same trust-dependent advice strength. */
 function suggestionFor(s: GameState, said: Suggestion) {
   const rules = rulesFor(s.version);
-  const tap = rules.tap[trustBand(trustOf(s, YOU))];
+  const tap = tapStrength(s.version, weekOf(s.day), trustOf(s, YOU));
   const insist = said.insist && insistCarries(s);
   return {
     option: said.option,

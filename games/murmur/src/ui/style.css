@@ -2199,3 +2199,15 @@ body {
     padding-block: 3px;
   }
 }
+/* The shortest phones give the earlier line's space to the choices; it returns once she has answered. */
+@media (max-width: 360px) and (max-height: 600px) {
+  #dayroot.has-card:has(.journal-entry) > .journal {
+    flex: 0 0 0;
+    height: 0;
+    min-height: 0;
+    padding: 0;
+  }
+  .day.has-card .card-actions .opt .ink {
+    font-size: 17px;
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PLAYTEST_EDITION, rulesFor } from '../src/sim/edition.ts';
+import { PLAYTEST_EDITION, rulesFor, tapStrength } from '../src/sim/edition.ts';
 import {
   cardView,
   cloneState,
@@ -70,3 +70,9 @@ it('replays a week with a real whisper to the same state, journal and saved note
   expect(liveRecords(s).at(-1)?.answer.whispered).toBe(whispered);
   expect(() => assertNotebookState(cloneState(s))).not.toThrow();
 }, 120_000);
+
+it('follows trust in the first week and uses one lower tap strength later, without changing older editions', () => {
+  expect([0.4, 0.5, 0.6].map((trust) => tapStrength('0.11.1', 1, trust))).toEqual([0.8, 0.9, 1]);
+  expect([2, 3].map((week) => tapStrength('0.11.1', week, 0.6))).toEqual([0.7, 0.6]);
+  for (const week of [1, 2, 3]) expect(tapStrength(PLAYTEST_EDITION, week, 0.6)).toBe(0.6);
+});
