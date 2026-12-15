@@ -9,7 +9,7 @@
   "workspaces": {
     ".": {
       "entry": [
-        "scripts/{api-doc,bench-run,continue-old-engine,deploy,install-wai-daily,lab-inbox,lab-ledger,lab-phone,lab-plain-english,lab-play,lab-wai-budget,lab-wai-play,lane,lockfile-sync,pack-smoke,release,site-smoke,suite-lock}.ts",
+        "scripts/{deploy,install-wai-daily,lab-inbox,lab-ledger,lab-phone,lab-plain-english,lab-play,lab-wai-budget,lab-wai-play,lane,lockfile-sync,site-smoke,suite-lock}.ts",
         "scripts/**/*.test.ts",
         // Read by `vite build` and `cf deploy` at the root (scripts/deploy.ts), not imported by source.
         "cloudflare.config.ts",
@@ -43,11 +43,6 @@
         "public/lab/island/*.js",
         "*.ts"
       ]
-    },
-    "packages/human": {
-      // This is a published library. Root exports are supported even without in-repo consumers.
-      "entry": ["src/index.ts", "examples/**/*.ts", "test/**/*.test.ts", "vitest.source.ts"],
-      "project": ["src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "*.ts"]
     },
     "packages/lab-client": {
       "entry": ["src/index.ts", "test/**/*.test.ts"],

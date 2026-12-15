@@ -13,7 +13,7 @@ vi.mock('node:fs', () => ({
 const commit = 'abc123';
 const check = (overrides = {}) => ({
   id: 1,
-  name: 'ci',
+  name: 'lab-ci',
   check_suite: { id: 100 },
   head_sha: commit,
   status: 'completed',
@@ -23,7 +23,7 @@ const check = (overrides = {}) => ({
 });
 const workflow = (overrides = {}) => ({
   id: 10,
-  name: 'CI',
+  name: 'Lab',
   head_sha: commit,
   head_branch: 'main',
   event: 'push',
@@ -101,7 +101,7 @@ describe('deploy CI gate', () => {
     expect(calls()).toContainEqual(['npm', ['run', 'build']]);
     expect(calls()).toContainEqual(['pnpm', ['exec', 'cf', 'deploy', '--prebuilt', '--mode', 'production']]);
     expect(writeFileSync).toHaveBeenCalled();
-    expect(fetch).toHaveBeenCalledWith('https://human.adamwhite.work/release.json', {
+    expect(fetch).toHaveBeenCalledWith('https://human.adamwhite.work/lab/release.json', {
       cache: 'no-store',
     });
   });

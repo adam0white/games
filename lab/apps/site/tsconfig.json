@@ -15,9 +15,6 @@
   "include": ["src", "test", "worker", "vite.config.ts", "hf-resolution.ts"],
   "references": [
     {
-      "path": "../../packages/human"
-    },
-    {
       "path": "../../packages/lab-client"
     },
     {

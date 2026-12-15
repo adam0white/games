@@ -3,6 +3,9 @@ import { bindings, defineConfig, exports, triggers } from 'cf/config';
 const rateLimit = (namespace: string, limit: number) =>
   bindings.rateLimit({ namespace, simple: { limit, period: 60 } });
 
+const labRoute = (path: string) =>
+  triggers.fetch({ pattern: `human.adamwhite.work/${path}*`, zone: 'adamwhite.work' });
+
 export default defineConfig({
   accountId: 'a20259cba74e506296745f9c67c1f3bc',
   worker: {
@@ -28,9 +31,20 @@ export default defineConfig({
       notFoundHandling: 'none',
       runWorkerFirst: ['/lab/api/*', '/lab/data.json'],
     },
+    // Transitional (2026-12-15): the custom domain stays here until the framework's home page Worker
+    // (adam0white/human-framework) takes it. After that this Worker is reached only through the routes below.
     domains: ['human.adamwhite.work'],
-    // Every ten minutes: advance bounded aggregation/deletion and one private run-index page.
-    triggers: [triggers.scheduled({ schedule: '*/10 * * * *' })],
+    triggers: [
+      // The lab's paths on the framework's address. A route runs ahead of the Worker that holds the custom domain.
+      labRoute('lab'),
+      labRoute('watch'),
+      labRoute('voice'),
+      labRoute('colony'),
+      labRoute('games'),
+      labRoute('well'),
+      // Every ten minutes: advance bounded aggregation/deletion and one private run-index page.
+      triggers.scheduled({ schedule: '*/10 * * * *' }),
+    ],
     // One SQLite Durable Object per UTC receipt day for linked records (apps/site/worker/ledger.ts): admission budget,
     // overflow tickets, the day index it writes to R2 and the day's event-batch counter. Deletes its data at 180 days.
     // Added 2026-12-01.

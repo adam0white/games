@@ -1071,11 +1071,11 @@ Hacer’s “That is interesting” did not tell me whether she believed the wat
 
 ## 6. Device use
 
-**Phone, 360×690:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/phone/a-001.png), showing the title, checkboxes and Begin button. The explanation continued below the visible area behind the fixed bottom controls. I also viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/phone/a-002.png), showing the building, Hacer’s line, tabs and conversation buttons. The panel text was cut at the top and bottom of its visible region in that image; I did not investigate its scrolling.
+**Phone, 360×690:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/phone/a-001.png), showing the title, checkboxes and Begin button. The explanation continued below the visible area behind the fixed bottom controls. I also viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/phone/a-002.png), showing the building, Hacer’s line, tabs and conversation buttons. The panel text was cut at the top and bottom of its visible region in that image; I did not investigate its scrolling.
 
 I used named touch taps for Begin, travel, sitting, listening, Tell, news, Orders, Notebook, the menu and Feedback. I did not use coordinate taps.
 
-**Desktop, 1280×800:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/desktop/b-001.png), the centred title page, and [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/desktop/b-002.png), the building on the left and Hacer’s panel and journal on the right. The top status was partly clipped above the viewport. The building and conversation were readable in the image.
+**Desktop, 1280×800:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/desktop/b-001.png), the centred title page, and [b-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/leila/desktop/b-002.png), the building on the left and Hacer’s panel and journal on the right. The top status was partly clipped above the viewport. The building and conversation were readable in the image.
 
 I used named mouse taps for the gate, travel, Tell, the invented-story choices, news, sitting, reply, Orders, menu and Feedback. I used no keyboard keys. I did not inspect phone landscape or later-game layouts. I viewed two manual screenshots per device; I did not view an automatic checkpoint.
 
@@ -1167,7 +1167,7 @@ The goal, speech hints, follower state and walking destination were clear. The m
 
 My new blocking ask from what I reached: **none**. The bundle mismatch confused me briefly, but it resolved and did not stop play.
 
-I actually viewed four manual screenshots: [phone title](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/phone/a-001.png), [phone play](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/phone/a-002.png), [desktop title](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/desktop/b-001.png), and [desktop play](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/desktop/b-002.png). The phone play image showed the stairwell, labelled player, neighbour statuses, buttons and walking estimate within the narrow screen. The desktop image showed the building above the controls and a separate left-hand job reminder. Both used a dark game background. I did not view an automatic checkpoint or inspect landscape.
+I actually viewed four manual screenshots: [phone title](~/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/phone/a-001.png), [phone play](~/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/phone/a-002.png), [desktop title](~/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/desktop/b-001.png), and [desktop play](~/code/.lab-scratch/playtest/light-1030/smoke-codex/leila/desktop/b-002.png). The phone play image showed the stairwell, labelled player, neighbour statuses, buttons and walking estimate within the narrow screen. The desktop image showed the building above the controls and a separate left-hand job reminder. Both used a dark game background. I did not view an automatic checkpoint or inspect landscape.
 
 At each ending I opened Feedback, selected **“I’m stopping,”** and used **Not now**. The selected state was visible; I typed no note and submitted nothing. My first phone attempt to select the label failed at shell quoting before reaching the driver; the corrected attempt worked.
 
@@ -1226,8 +1226,8 @@ At the phone notebook confusion, I opened Feedback, selected **“I’m confused
 
 I viewed two manual screenshots:
 
-- [Phone title, a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/leila/phone/a-001.png): the title, job, unchecked boxes and Begin button fit across the narrow screen. The lower explanation continued behind the fixed bottom controls.
-- [Desktop title, b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/leila/desktop/b-001.png): a centred text column and Begin button; the lower checkbox text continued behind the fixed bottom controls.
+- [Phone title, a-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/leila/phone/a-001.png): the title, job, unchecked boxes and Begin button fit across the narrow screen. The lower explanation continued behind the fixed bottom controls.
+- [Desktop title, b-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/leila/desktop/b-001.png): a centred text column and Begin button; the lower checkbox text continued behind the fixed bottom controls.
 
 I took no gameplay screenshots and viewed no automatic checkpoint, so I cannot assess the playing layouts visually on this visit. On desktop the first **Go to flat 7** tap returned the bakery screen; one retry started the walk. I used named mouse taps and no keyboard keys.
 

@@ -44,6 +44,6 @@ env HF49_ARTIFACT_ROOT=/absolute/path/to/artifacts PATH=/opt/homebrew/bin:$PATH 
   pnpm exec vitest run --config apps/site/src/voice/sim/hf49.vitest.mjs
 ```
 
-The reviewed local extraction is `/Users/abdul/code/.lab-scratch/codex/central-voice49-runtime`. The release artifacts are immutable; the extraction is a local test convenience.
+The reviewed local extraction is `~/code/.lab-scratch/codex/central-voice49-runtime`. The release artifacts are immutable; the extraction is a local test convenience.
 
 Next decision checkpoint: 2026-11-03, recheck published G4 inspection and G2 SDK/reader evidence. This is a proved contract refusal, not a deferral based on implementation time. The migration remains required after those contracts are available. The owner accepts the final game release receipt.

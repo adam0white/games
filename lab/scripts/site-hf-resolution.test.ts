@@ -57,13 +57,13 @@ it('uses the installed published entry even when the workspace equals the exact 
     frameworkLibrary: '2.20.0',
   });
 });
-it('resolves the actual published entry from the app and separates runtime/latest metadata', () => {
+it('resolves the actual published entry from the app; the library version is the pin (no workspace copy here)', () => {
   const f = fixture();
   const pkg = f.install();
   expect(resolveSiteFramework(f.app)).toMatchObject({
     entry: join(pkg, 'dist/index.js'),
     framework: '2.18.0',
-    frameworkLibrary: '2.20.0',
+    frameworkLibrary: '2.18.0',
   });
 });
 it('rejects a partial published install missing declarations', () => {
@@ -110,13 +110,12 @@ it('honors the import export condition instead of the require entry', () => {
   expect(resolveSiteFramework(f.app).entry).toBe(join(pkg, 'dist/index.js'));
 });
 
-it('Vite stamps the game pin and the separate library version', async () => {
+it('Vite stamps the game pin as both versions', async () => {
   const { default: config } = await import('../apps/site/vite.config.ts');
   const app = JSON.parse(readFileSync('apps/site/package.json', 'utf8'));
-  const human = JSON.parse(readFileSync('packages/human/package.json', 'utf8'));
   expect(config.define).toEqual({
     __HF_PACKAGE_VERSION__: JSON.stringify(app.dependencies['@adam0white/human-framework']),
-    __HF_LIBRARY_VERSION__: JSON.stringify(human.version),
+    __HF_LIBRARY_VERSION__: JSON.stringify(app.dependencies['@adam0white/human-framework']),
   });
   const aliases = config.resolve?.alias;
   expect(Array.isArray(aliases)).toBe(true);

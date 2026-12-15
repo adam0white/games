@@ -23,6 +23,9 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    // Hashed files live under /lab/ so the lab Worker's route (human.adamwhite.work/lab*) serves them; the bare
+    // address and its /assets/ belong to the framework's home page Worker (owner, 2026-12-15).
+    assetsDir: 'lab/assets',
     emptyOutDir: true,
     rollupOptions: {
       input: {

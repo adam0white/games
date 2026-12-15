@@ -1709,11 +1709,11 @@ One desktop ten-second wait and two phone ten-second waits returned empty output
 
 ## 6. Device use
 
-**Desktop, 1280×800:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/desktop/a-001.png), the title page: a centred cream page, introduction, unchecked alternative starts and a red Start button. The recording strip crossed the area below “Other ways to begin.” I also viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/desktop/a-002.png): the day history was on the left and Ece’s scene and large choices were on the right. I saw no clipping in that image.
+**Desktop, 1280×800:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/desktop/a-001.png), the title page: a centred cream page, introduction, unchecked alternative starts and a red Start button. The recording strip crossed the area below “Other ways to begin.” I also viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/desktop/a-002.png): the day history was on the left and Ece’s scene and large choices were on the right. I saw no clipping in that image.
 
 I used Start, mouse clicks, 1.5-second holds, Skip, Game menu, Feedback, “I'm stopping” and Back. I used no keyboard key. I did not see the menu or Feedback as a picture.
 
-**Phone, 360×690:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/phone/b-001.png), showing the title and introduction, the recording strip and alternative-start checkboxes. Start was below the visible edge. In [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/phone/b-002.png), the alarm card and three choices were visible; the instruction paragraph was cut off after “If time” where the choice area began. [b-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/phone/b-003.png) showed the Aylin card and choices, with the lower choice and bottom of the page beyond the viewport.
+**Phone, 360×690:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/phone/b-001.png), showing the title and introduction, the recording strip and alternative-start checkboxes. Start was below the visible edge. In [b-002.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/phone/b-002.png), the alarm card and three choices were visible; the instruction paragraph was cut off after “If time” where the choice area began. [b-003.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/nia/phone/b-003.png) showed the Aylin card and choices, with the lower choice and bottom of the page beyond the viewport.
 
 I used touch taps on Start, choices, Skip, Game menu, Feedback, “I'm stopping” and Back. I did not view the phone menu or Feedback as pictures, or inspect the page with a keyboard open.
 
@@ -1821,11 +1821,11 @@ One phone ten-second wait returned empty output. The following screenshot and vi
 
 ## 6. Device use
 
-**Phone:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/nia/phone/a-001.png), the opening page with the village map, title, two opening quotations and Begin button. The title was partly covered by the “Show Human village” control. I viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/nia/phone/a-002.png), where Maryam’s panel began below the map and the construction section started at the bottom edge; the action choices were below the visible screen. I viewed [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/nia/phone/a-003.png), showing Maryam’s second refusal, the sent insistence and the construction section beneath it.
+**Phone:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/nia/phone/a-001.png), the opening page with the village map, title, two opening quotations and Begin button. The title was partly covered by the “Show Human village” control. I viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/well-codex/nia/phone/a-002.png), where Maryam’s panel began below the map and the construction section started at the bottom edge; the action choices were below the visible screen. I viewed [a-003.png](~/code/.lab-scratch/playtest/light-1030/well-codex/nia/phone/a-003.png), showing Maryam’s second refusal, the sent insistence and the construction section beneath it.
 
 I used touch taps on Begin, people, House, Insist on it, Back to people, Mosque, Game menu, Feedback, “I'm stopping”, Back and Close menu. I did not view the menu or Feedback as pictures.
 
-**Desktop:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/nia/desktop/b-001.png), showing the two villages side by side and the opening card on the right. I viewed [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/nia/desktop/b-002.png), showing the two Samiras on their respective maps and the action panel on the right. Its lower action row extended beyond the bottom of the viewport; I did not inspect the whole panel in that image.
+**Desktop:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/nia/desktop/b-001.png), showing the two villages side by side and the opening card on the right. I viewed [b-002.png](~/code/.lab-scratch/playtest/light-1030/well-codex/nia/desktop/b-002.png), showing the two Samiras on their respective maps and the action panel on the right. Its lower action row extended beyond the bottom of the viewport; I did not inspect the whole panel in that image.
 
 I used mouse clicks on Begin, Samira, House, Game menu, Feedback, “I'm stopping”, Back and Close menu. I used no keyboard keys. I did not view the desktop menu or Feedback as pictures.
 
@@ -1906,8 +1906,8 @@ On both devices, Feedback offered “I'm stopping” and “I'm confused.” I c
 
 **Screenshots and devices**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/nia/phone/a-001.png): I viewed the opening, with the hill illustration, title, Begin button and recording strip. [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/nia/phone/a-002.png): I viewed the active hill, speed controls, instruction and large bottom toolbar. The hill drawing was small, but those controls and text were visible. A later screenshot call returned no output; I did not view that image and make no claim about it.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/nia/desktop/b-001.png): I viewed the wide opening and hill. [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/nia/desktop/b-002.png): I viewed the large hill on the left and instructions and tools on the right; the shaft was easy to see. I used mouse clicks and no keyboard key.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/nia/phone/a-001.png): I viewed the opening, with the hill illustration, title, Begin button and recording strip. [a-002.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/nia/phone/a-002.png): I viewed the active hill, speed controls, instruction and large bottom toolbar. The hill drawing was small, but those controls and text were visible. A later screenshot call returned no output; I did not view that image and make no claim about it.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/nia/desktop/b-001.png): I viewed the wide opening and hill. [b-002.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/nia/desktop/b-002.png): I viewed the large hill on the left and instructions and tools on the right; the shaft was easy to see. I used mouse clicks and no keyboard key.
 
 **Earlier Warren asks, assessed only from this play**
 
@@ -1975,10 +1975,10 @@ The walk control told me where I was going and roughly how long it would take. T
 
 I viewed four screenshots:
 
-- Desktop [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/desktop/a-001.png): the opening and Enter button. The title graphic covered the left edge of the opening text.
-- Desktop [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/desktop/a-002.png): the town map beside Nora’s details and a visible Talk button. I used mouse clicks; I did not use a keyboard key.
-- Phone [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/phone/b-001.png): the opening, with the Enter button and recording strip visible.
-- Phone [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/phone/b-002.png): Sam’s answer, personal question, task choices and bottom Ask button. The lower form choices were outside that view.
+- Desktop [a-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/desktop/a-001.png): the opening and Enter button. The title graphic covered the left edge of the opening text.
+- Desktop [a-002.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/desktop/a-002.png): the town map beside Nora’s details and a visible Talk button. I used mouse clicks; I did not use a keyboard key.
+- Phone [b-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/phone/b-001.png): the opening, with the Enter button and recording strip visible.
+- Phone [b-002.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/nia/phone/b-002.png): Sam’s answer, personal question, task choices and bottom Ask button. The lower form choices were outside that view.
 
 At desktop confusion I opened Feedback, selected **“I'm confused”**, saw it pressed and closed Feedback. At the desktop stop I reopened it, selected **“I'm stopping”**, saw it pressed and closed it. I did the same for phone confusion and phone stopping. I typed no note, pressed no Submit and claim no feedback receipt. One initial desktop Feedback command failed at the shell because of quoting; the corrected input worked. Two earlier Nora taps became stale as her activity changed; the driver reported the changed page, and Follow Nora opened her details. One desktop wait returned no output; the following screenshot showed the game state.
 
@@ -2040,10 +2040,10 @@ The title and peaks prompted my phone recognition at **6.065 s**, with fairly su
 
 **Screenshots actually viewed**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/phone/a-001.png): cream title page, three drawn peaks, red New game button and recording strip.
-- Phone [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/phone/a-002.png) and [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/phone/a-003.png): the slope, large person and action buttons, and Wren’s status. The header wrapped; the drawing and people were small.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/desktop/b-001.png): the centred title and wide New game button.
-- Desktop [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/desktop/b-002.png): the slope on the left and people, actions and Tamar’s full answer on the right. The answer was readable in that view.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/phone/a-001.png): cream title page, three drawn peaks, red New game button and recording strip.
+- Phone [a-002.png](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/phone/a-002.png) and [a-003.png](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/phone/a-003.png): the slope, large person and action buttons, and Wren’s status. The header wrapped; the drawing and people were small.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/desktop/b-001.png): the centred title and wide New game button.
+- Desktop [b-002.png](~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/nia/desktop/b-002.png): the slope on the left and people, actions and Tamar’s full answer on the right. The answer was readable in that view.
 
 At each stop I opened Feedback, chose **“I'm stopping”**, saw it marked pressed, and pressed **Back**. The game prefilled the note box with “I'm stopping”; I typed nothing and pressed no Submit. Recording and consent stayed at their defaults, and I changed no settings.
 
@@ -2105,8 +2105,8 @@ At desktop confusion, I opened Feedback, selected **“I'm confused”** and saw
 
 I viewed two screenshots:
 
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/nia/desktop/a-001.png): a centred cream page, introduction, two later-week checkboxes and a visible Start button. The recording strip sat beneath “Other ways to begin.”
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/nia/phone/b-001.png): the same introduction in a narrow column. The recording strip crossed the page above the checkboxes, and Start was below the visible edge.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/nia/desktop/a-001.png): a centred cream page, introduction, two later-week checkboxes and a visible Start button. The recording strip sat beneath “Other ways to begin.”
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/nia/phone/b-001.png): the same introduction in a narrow column. The recording strip crossed the page above the checkboxes, and Start was below the visible edge.
 
 I requested a second phone screenshot, but the call returned no output and I did not view it. I therefore cannot assess the phone gameplay layout as an image. The visible driver text confirmed my choices and their results.
 
@@ -2167,8 +2167,8 @@ The visible cues that prompted recognition were Maryam and the villages at **4.3
 
 I viewed two screenshots:
 
-- [Phone opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/nia/phone/a-001.png): the village drawing, opening choices and Begin button. The “Show Human village” control covered part of the title. The second opening choice continued below the visible area.
-- [Desktop opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/nia/desktop/b-001.png): both village maps side by side, with the opening card and Begin button on the right.
+- [Phone opening]( ~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/nia/phone/a-001.png): the village drawing, opening choices and Begin button. The “Show Human village” control covered part of the title. The second opening choice continued below the visible area.
+- [Desktop opening]( ~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/nia/desktop/b-001.png): both village maps side by side, with the opening card and Begin button on the right.
 
 On the phone, two Maryam taps became stale as her activity changed from waiting to walking and then cooking; the current **Maryam Cooking** control opened her panel. On desktop, Danyal’s waiting control became stale as he started drawing water; the current control worked. I did not encounter an enabled control that remained inoperable after a retry.
 
@@ -2238,12 +2238,12 @@ Recognition came from visible cues: the lantern and opening line at **7.068 s**,
 
 **Screenshots actually viewed**
 
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/phone/a-001.png): lantern illustration, title, start button and recording strip, all visible.
-- [Phone board](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/phone/a-002.png): large cards and touch targets; the music-box card was partly below the visible area and the fixed bottom controls covered the lower edge.
-- [Phone board after scrolling](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/phone/a-003.png): the accepted music box and its **Open on bench** control were visible. I used its position because several controls shared that name.
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/desktop/b-001.png): the same opening centred in a wide layout.
-- [Desktop board](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/desktop/b-002.png): the project and requested-work columns were visible together; I selected the theatre by its card position.
-- [Desktop theatre](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/desktop/b-003.png): the object on the left and a small stage with figures on the right, above the test result.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/phone/a-001.png): lantern illustration, title, start button and recording strip, all visible.
+- [Phone board](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/phone/a-002.png): large cards and touch targets; the music-box card was partly below the visible area and the fixed bottom controls covered the lower edge.
+- [Phone board after scrolling](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/phone/a-003.png): the accepted music box and its **Open on bench** control were visible. I used its position because several controls shared that name.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/desktop/b-001.png): the same opening centred in a wide layout.
+- [Desktop board](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/desktop/b-002.png): the project and requested-work columns were visible together; I selected the theatre by its card position.
+- [Desktop theatre](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/nia/desktop/b-003.png): the object on the left and a small stage with figures on the right, above the test result.
 
 At each stop I opened Feedback, selected **“I'm stopping”**, saw it marked pressed, and went **Back to the menu**. I typed no note, changed no recording or consent setting, and pressed no Submit. I claim no feedback receipt. I did not have a confusion that led me to select **“I'm confused.”**
 
@@ -2304,8 +2304,8 @@ Recognition came from visible cues. At **9.640 s**, Mill Bridge and the flooded 
 
 **Screenshots actually viewed**
 
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/nia/desktop/a-001.png), **3.551 s:** a wide cream page with a separate Mill Bridge title banner, opening text and red Enter button. The opening text was readable in this image.
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/nia/phone/b-001.png), **3.883 s:** the title banner, opening text, Enter button and recording strip fit in the viewport.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/nia/desktop/a-001.png), **3.551 s:** a wide cream page with a separate Mill Bridge title banner, opening text and red Enter button. The opening text was readable in this image.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/nia/phone/b-001.png), **3.883 s:** the title banner, opening text, Enter button and recording strip fit in the viewport.
 
 I viewed no gameplay screenshot on either device, so my gameplay observations come from the driver’s visible text and controls. Several early person controls changed as the town advanced: two Nora taps on desktop and the first Sam tap on phone became stale. The current controls worked; Nora’s **Talk** control then became stale because she was travelling. I did not establish an inoperable enabled control.
 
@@ -2379,10 +2379,10 @@ Compared with my first Small Works visit, Sam’s observed test and learned meth
 
 **Screenshots actually viewed**
 
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/phone/a-001.png): dark page, lantern illustration, short prompt and large Start repairing button. The recording strip sat at the bottom.
-- [Phone workboard](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/phone/a-002.png): three requested-work cards were visible with large repeated Accept and Decline buttons. I chose Rafi’s card by its position.
-- [Phone board after scrolling](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/phone/a-003.png): the project cards and accepted fan were visible. I used the fan card’s position to open it.
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/desktop/b-001.png): the same opening centred in a wide layout, with a large start button.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/phone/a-001.png): dark page, lantern illustration, short prompt and large Start repairing button. The recording strip sat at the bottom.
+- [Phone workboard](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/phone/a-002.png): three requested-work cards were visible with large repeated Accept and Decline buttons. I chose Rafi’s card by its position.
+- [Phone board after scrolling](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/phone/a-003.png): the project cards and accepted fan were visible. I used the fan card’s position to open it.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/nia/desktop/b-001.png): the same opening centred in a wide layout, with a large start button.
 
 I viewed no desktop gameplay screenshot, so my desktop gameplay observations come from the driver’s visible text and controls.
 
@@ -2451,12 +2451,12 @@ Compared with my last Small Works visit, I reached the invitation during the ope
 
 **Screenshots actually viewed and device behavior**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/phone/a-001.png), **1.779 s:** the lantern illustration, short prompt, large Start button and recording strip fit in the viewport.
-- Phone [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/phone/a-002.png), **41.558 s:** three requested-work cards were visible with repeated Accept and Decline buttons. I selected Rafi’s card by position.
-- Phone [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/phone/a-003.png), **47.660 s:** after scrolling, the accepted fan and its Open on bench button were visible. I selected it by position.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/desktop/b-001.png), **1.968 s:** the opening was centred on the wide screen.
-- Desktop [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/desktop/b-002.png): the board showed requested work and workshop projects in columns; the lower requested card continued below the visible area.
-- Desktop [b-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/desktop/b-003.png): after scrolling, the accepted fan and its Open on bench button were visible.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/phone/a-001.png), **1.779 s:** the lantern illustration, short prompt, large Start button and recording strip fit in the viewport.
+- Phone [a-002.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/phone/a-002.png), **41.558 s:** three requested-work cards were visible with repeated Accept and Decline buttons. I selected Rafi’s card by position.
+- Phone [a-003.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/phone/a-003.png), **47.660 s:** after scrolling, the accepted fan and its Open on bench button were visible. I selected it by position.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/desktop/b-001.png), **1.968 s:** the opening was centred on the wide screen.
+- Desktop [b-002.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/desktop/b-002.png): the board showed requested work and workshop projects in columns; the lower requested card continued below the visible area.
+- Desktop [b-003.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/nia/desktop/b-003.png): after scrolling, the accepted fan and its Open on bench button were visible.
 
 I viewed no gameplay screenshot of the repair bench itself. My observations there come from the driver’s visible text and controls.
 
@@ -2516,8 +2516,8 @@ Recognition came from visible cues: the flooded hall at **6.064 s** recalled cha
 
 **Screenshots actually viewed**
 
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/nia/phone/a-001.png), **2.103 s:** the title, introduction, Enter button and recording strip fit in the viewport.
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/nia/desktop/b-001.png), **1.960 s:** the opening was readable across a wider page, with a large Enter button.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/nia/phone/a-001.png), **2.103 s:** the title, introduction, Enter button and recording strip fit in the viewport.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/nia/desktop/b-001.png), **1.960 s:** the opening was readable across a wider page, with a large Enter button.
 
 I viewed no gameplay screenshot, so my gameplay observations come from the driver’s visible text and controls. The actions I tried produced visible results; I encountered no driver error.
 

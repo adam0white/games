@@ -2572,9 +2572,9 @@ I did not need to reread a sentence in either session. The two-reread rule did n
 
 ## 6. Device use
 
-**Phone:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/hearsay-retest2-codex/rosa/phone/a-001.png). It shows the Hearsay title, readable introduction and goal, folded How to play, three buttons, checked Recording, and the notice near the bottom. I used Begin, person buttons, quiet conversation, Let the conversation finish, practical help, Game menu, Feedback, “I'm confused” and Not now. The label showed as pressed before I closed Feedback.
+**Phone:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/hearsay-retest2-codex/rosa/phone/a-001.png). It shows the Hearsay title, readable introduction and goal, folded How to play, three buttons, checked Recording, and the notice near the bottom. I used Begin, person buttons, quiet conversation, Let the conversation finish, practical help, Game menu, Feedback, “I'm confused” and Not now. The label showed as pressed before I closed Feedback.
 
-**Desktop:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/hearsay-retest2-codex/rosa/desktop/b-001.png). It shows the same title in large type, the introduction and controls in a wide column, and the recording notice across the bottom. I used Begin, the folded Talk about someone else heading, the Who and What lists, Ask what they have heard, quiet conversation, Let the conversation finish, practical help, Game menu, Feedback, “I'm stopping” and Not now. The label showed as pressed.
+**Desktop:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/hearsay-retest2-codex/rosa/desktop/b-001.png). It shows the same title in large type, the introduction and controls in a wide column, and the recording notice across the bottom. I used Begin, the folded Talk about someone else heading, the Who and What lists, Ask what they have heard, quiet conversation, Let the conversation finish, practical help, Game menu, Feedback, “I'm stopping” and Not now. The label showed as pressed.
 
 I viewed only the title layout in screenshots on each device. I cannot describe the game-screen layout from these images. There were no driver errors in these sessions.
 
@@ -2711,11 +2711,11 @@ The notebook said the game does not show how a resident feels or how far they tr
 
 ## 6. Device use
 
-**Phone.** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/phone/a-001.png): the title, introduction, two unchecked choices, large red Begin button and recording notice. The text was readable, although the fixed button covered part of the lower explanation. I also viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/phone/a-002.png): the building, Hacer’s conversation, tabs and large action buttons fit on the screen. The visible conversation text stopped above the buttons; I did not inspect the rest of that layout by scrolling.
+**Phone.** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/phone/a-001.png): the title, introduction, two unchecked choices, large red Begin button and recording notice. The text was readable, although the fixed button covered part of the lower explanation. I also viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/phone/a-002.png): the building, Hacer’s conversation, tabs and large action buttons fit on the screen. The visible conversation text stopped above the buttons; I did not inspect the rest of that layout by scrolling.
 
 I used Begin, Go to the bakery, Go to flat 7, Tell, the named water-news choice, Sit together, I am listening, Close conversation, Go to flat 1, Game menu, Feedback, “I'm stopping” and Close feedback.
 
-**Desktop.** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/desktop/b-001.png): a centered title and introduction with large text and a red Begin button. The button covered part of the lower title text. I viewed [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/desktop/b-002.png): a large building on the left, tabs and gate choice on the right, and the order and delivery button at the bottom. It was comfortable to read.
+**Desktop.** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/desktop/b-001.png): a centered title and introduction with large text and a red Begin button. The button covered part of the lower title text. I viewed [b-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/rosa/desktop/b-002.png): a large building on the left, tabs and gate choice on the right, and the order and delivery button at the bottom. It was comfortable to read.
 
 I used Begin, Notebook, its close button, Go to the bakery, Go to flat 1, Sit together, Thank you for telling me, Close conversation, Go to flat 2, Game menu, Feedback, “I'm stopping” and Close feedback. I did not view the Tell panel on desktop or use the keyboard.
 
@@ -2834,9 +2834,9 @@ The following counts are my own counts of concepts visible on each screen I visi
 
 ## 6. Device use
 
-**Phone:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/rosa/phone/a-001.png). It shows the title and readable introduction, the Other ways to begin button, the recording notice, and the two unchecked week options. The Start button was below the visible part of that image. I used Start, held choice buttons, a normal choice tap, Skip to the next event, Game menu, Feedback, “I’m stopping,” and Back.
+**Phone:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/rosa/phone/a-001.png). It shows the title and readable introduction, the Other ways to begin button, the recording notice, and the two unchecked week options. The Start button was below the visible part of that image. I used Start, held choice buttons, a normal choice tap, Skip to the next event, Game menu, Feedback, “I’m stopping,” and Back.
 
-**Desktop:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/rosa/desktop/b-001.png). It shows the title and introduction in a centered column, both unchecked week options, the recording notice and a large red Start button. I used Start, choice buttons including one held press, Skip to the next event, Game menu, Feedback, “I’m stopping,” and Back.
+**Desktop:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest-codex/rosa/desktop/b-001.png). It shows the title and introduction in a centered column, both unchecked week options, the recording notice and a large red Start button. I used Start, choice buttons including one held press, Skip to the next event, Game menu, Feedback, “I’m stopping,” and Back.
 
 I viewed only the title layout in screenshots on each device. I cannot describe the game-screen layout from those images. I did not use keyboard keys.
 
@@ -2972,9 +2972,9 @@ The visible person labels changed while I selected them. On the phone, **Maryam 
 
 ## 6. Device use
 
-**Phone:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/rosa/phone/a-001.png) immediately after opening. It showed the title and goal, a partial village map behind the title area, the two opening-word choices, a large Begin button and the recording notice. The text was readable. I used Begin, Maryam’s person control, Order Maryam to Kitchen, Game menu, Feedback, “I'm confused” and Back.
+**Phone:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/rosa/phone/a-001.png) immediately after opening. It showed the title and goal, a partial village map behind the title area, the two opening-word choices, a large Begin button and the recording notice. The text was readable. I used Begin, Maryam’s person control, Order Maryam to Kitchen, Game menu, Feedback, “I'm confused” and Back.
 
-**Desktop:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/rosa/desktop/b-001.png) immediately after opening. It showed the Classic and Human village maps side by side, their totals above them, and the title and Begin button in a right-hand panel. I could see both villages together. I used Begin, Yusuf’s person control, Game menu, Feedback, “I'm stopping” and Back.
+**Desktop:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/rosa/desktop/b-001.png) immediately after opening. It showed the Classic and Human village maps side by side, their totals above them, and the title and Begin button in a right-hand panel. I could see both villages together. I used Begin, Yusuf’s person control, Game menu, Feedback, “I'm stopping” and Back.
 
 I viewed only the title layouts in screenshots. I cannot assess the layout of the later person panels from these images. I took one manual screenshot per device, within the limit.
 
@@ -3061,7 +3061,7 @@ I did not need to reread two sentences on either device. My desktop quit wish wa
 
 These are my counts for the screens I reached, not counts for unseen screens.
 
-I viewed four screenshots. On the phone, [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/phone/a-001.png) showed a readable title, the village and cellar drawing, and a large Begin button. [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/phone/a-002.png) showed the hill, instruction, message and tool row together. On desktop, [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/desktop/b-001.png) showed the title over a wide village drawing. [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/desktop/b-002.png) showed the larger hill on the left and text and controls on the right. I did not view a screenshot after the marks, so I cannot describe their final appearance.
+I viewed four screenshots. On the phone, [a-001.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/phone/a-001.png) showed a readable title, the village and cellar drawing, and a large Begin button. [a-002.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/phone/a-002.png) showed the hill, instruction, message and tool row together. On desktop, [b-001.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/desktop/b-001.png) showed the title over a wide village drawing. [b-002.png](~/code/.lab-scratch/playtest/light-1030/warren-codex/rosa/desktop/b-002.png) showed the larger hill on the left and text and controls on the right. I did not view a screenshot after the marks, so I cannot describe their final appearance.
 
 When confused on the phone, I opened Feedback and selected **“I'm confused”**; it showed as pressed. I returned to the game, continued briefly, then opened Feedback again when stopping and selected **“I'm stopping”**; it also showed as pressed. On desktop I selected **“I'm confused”** before stopping, and it showed as pressed. Each time, **Back to the game** returned to the game menu. I typed no note and pressed no Submit.
 
@@ -3113,7 +3113,7 @@ The two exact sentences I reread on the phone were:
 
 My opening-screen count was **18 concepts**: Zehra; Elif; copying work; Yusuf and paths; Maryam and shares; Danyal and the well; three afternoons; going alone; the most-watched way; the prior task; ties; the evening jar; the neighbour’s request; the emergency store; a shortfall; daily supplies; Danyal being away; and the five work choices. I did not record a complete concept count for the menu and Feedback screens, including their lab and settings controls. The desktop showed the same opening, followed by the menu and Feedback; I did not separately count its concepts.
 
-The viewed screenshots were [phone/a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/rosa/phone/a-001.png) at 2.348 s and [desktop/b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/rosa/desktop/b-001.png) at 2.180 s. The phone image showed the village picture and readable opening text, with the recording notice covering the lower part of the screen. The desktop image showed the same picture and text in a wider, readable column; its notice also covered lower content. These are the only screenshots I viewed.
+The viewed screenshots were [phone/a-001.png](~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/rosa/phone/a-001.png) at 2.348 s and [desktop/b-001.png](~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/rosa/desktop/b-001.png) at 2.180 s. The phone image showed the village picture and readable opening text, with the recording notice covering the lower part of the screen. The desktop image showed the same picture and text in a wider, readable column; its notice also covered lower content. These are the only screenshots I viewed.
 
 On the phone, Feedback offered “I’m confused” and “I’m stopping.” “I’m confused” could not be tapped by name, including after scrolling and one retry. “Not now” also failed after a retry, so Feedback remained open. On desktop, “I’m stopping” and “Not now” each failed after a retry. The driver reported the controls covered or off screen. Under the assignment’s rule, these are **TOOL** limitations; I cannot establish their cause from the screenshots I viewed.
 
@@ -3174,9 +3174,9 @@ The concept counts are my contemporaneous counts, reproduced in the diary. They 
 
 I viewed these screenshots:
 
-- [Phone title, a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/rosa/phone/a-001.png): readable introduction, a large red Enter button and the recording notice at the bottom. I did not view the phone game layout in an image.
-- [Desktop title, b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/rosa/desktop/b-001.png): large text and button, but the title illustration covered the beginning of the introduction.
-- [Desktop game, b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/rosa/desktop/b-002.png): a drawn town map on the left and a readable town-support panel on the right. I liked seeing the places together.
+- [Phone title, a-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/rosa/phone/a-001.png): readable introduction, a large red Enter button and the recording notice at the bottom. I did not view the phone game layout in an image.
+- [Desktop title, b-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/rosa/desktop/b-001.png): large text and button, but the title illustration covered the beginning of the introduction.
+- [Desktop game, b-002.png](~/code/.lab-scratch/playtest/light-1030/neighbours-initial-inputs/rosa/desktop/b-002.png): a drawn town map on the left and a readable town-support panel on the right. I liked seeing the places together.
 
 On both devices I opened Feedback when stopping, selected **“I’m stopping”**, saw it marked pressed, and used **Close Feedback**. I typed no note and pressed no Submit. The phone’s quit wish remained through the Feedback check, although Bilal’s later result gave me a new question. The desktop quit wish also remained.
 
@@ -3231,8 +3231,8 @@ For each screen I visited, these are my retrospective counts of the concepts pre
 
 I viewed two screenshots:
 
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/rosa/phone/a-001.png), captured at **1.547 s**: a gentle village illustration and readable opening text. The recording notice covered the lower part of the page.
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/rosa/desktop/b-001.png), captured at **1.751 s**: the same illustration and a wider, comfortable text column. The recording notice covered lower content.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/rosa/phone/a-001.png), captured at **1.547 s**: a gentle village illustration and readable opening text. The recording notice covered the lower part of the page.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/rosa/desktop/b-001.png), captured at **1.751 s**: the same illustration and a wider, comfortable text column. The recording notice covered lower content.
 
 On **both devices**, Feedback opened, **“I’m stopping”** visibly became pressed, and **Not now** returned me to the menu. This differs from my earlier report, where those Feedback actions could not be completed. I typed no note and pressed no Submit.
 
@@ -3284,7 +3284,7 @@ The successful diary entries below are unchanged. Times are driver `elapsed_s`.
 
 On both devices, **“I’m stopping”** became pressed in Feedback and **“Not now”** returned to the menu. I typed no note and did not submit. In my prior Child report, those controls had failed through the driver; they worked in these sessions. No blocking ask was reached this time.
 
-I viewed [phone/a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-rosa-c8-recovery-controller-source4/phone/a-001.png) at **2.643 s**: the illustration and opening text were readable, with the recording notice covering lower text. I viewed [desktop/b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/child-rosa-c8-recovery-controller-source4/desktop/b-001.png) at **4.390 s**: the opening was comfortable in a wide column, with the notice covering lower content. I did not view screenshots of later screens.
+I viewed [phone/a-001.png](~/code/.lab-scratch/playtest/light-1030/child-rosa-c8-recovery-controller-source4/phone/a-001.png) at **2.643 s**: the illustration and opening text were readable, with the recording notice covering lower text. I viewed [desktop/b-001.png](~/code/.lab-scratch/playtest/light-1030/child-rosa-c8-recovery-controller-source4/desktop/b-001.png) at **4.390 s**: the opening was comfortable in a wide column, with the notice covering lower content. I did not view screenshots of later screens.
 
 My screen-concept accounting is incomplete. I did not record complete counts for each screen while playing, including the menu and Feedback, so I cannot honestly supply exact counts for them afterward. The opening introduced the family and their work, three afternoons, remembered tasks and ties, the evening jar, the neighbour, emergency shares and shortfalls, Danyal’s availability, five work choices, food and rope status, and linked recording. Later screens introduced the observed consequences of those choices, the child’s independent errand, choices for the intervening years, age six and the flooded path. The menu exposed recording, full screen, new game, playtest export and replay, other beginnings, lab privacy and debug; Feedback exposed verdicts, quick labels, optional fields, what is sent, privacy, Not now and Submit. No sentence was recorded as reread on any screen.
 
@@ -3352,9 +3352,9 @@ My retrospective counts below cover the screens I reached, including settings an
 
 I viewed three screenshots:
 
-- [Phone title](</Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/rosa/phone/a-001.png>) showed readable text, the three mountain drawings, a large New game button and the recording notice at the bottom.
-- [Desktop title](</Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/rosa/desktop/b-001.png>) showed the same content in a spacious centered layout. The title was filled in, unlike the empty first desktop image in my first Rope report.
-- [Desktop climb](</Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/rosa/desktop/b-002.png>) showed speech bubbles over the slope on the left and people and request buttons on the right. The answers were easy to read. I did not view the phone climb layout in an image.
+- [Phone title](<~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/rosa/phone/a-001.png>) showed readable text, the three mountain drawings, a large New game button and the recording notice at the bottom.
+- [Desktop title](<~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/rosa/desktop/b-001.png>) showed the same content in a spacious centered layout. The title was filled in, unlike the empty first desktop image in my first Rope report.
+- [Desktop climb](<~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/rosa/desktop/b-002.png>) showed speech bubbles over the slope on the left and people and request buttons on the right. The answers were easy to read. I did not view the phone climb layout in an image.
 
 On both devices, I opened Feedback when I decided to stop. **“I’m stopping”** became pressed, and **Back** returned to the game. The note box filled itself with “I’m stopping”; I typed nothing and pressed no Submit.
 
@@ -3424,8 +3424,8 @@ Compared with my last Stairwell visit, the notebook again explained hidden feeli
 
 I viewed two screenshots:
 
-- [Phone title](</Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/rosa/phone/a-001.png>) at **2.084 s** showed readable text, unchecked choices, the red Begin button and the recording notice. The fixed button covered part of the lower explanation.
-- [Desktop title](</Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/rosa/desktop/b-001.png>) at **2.050 s** showed the title and introduction in a large centered column. The Begin button covered lower text.
+- [Phone title](<~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/rosa/phone/a-001.png>) at **2.084 s** showed readable text, unchecked choices, the red Begin button and the recording notice. The fixed button covered part of the lower explanation.
+- [Desktop title](<~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/rosa/desktop/b-001.png>) at **2.050 s** showed the title and introduction in a large centered column. The Begin button covered lower text.
 
 I viewed no game-screen screenshot on either device, so I cannot describe those layouts visually. On both, the first Begin input left the title visible in its immediate response; a short wait showed the game had opened.
 
@@ -3492,7 +3492,7 @@ My recognition came from visible cues: Dilan’s parcel work prompted confident 
 
 These are retrospective counts of what I encountered, not counts for unseen screens.
 
-I viewed [phone/a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/rosa/phone/a-001.png) at **2.403 s**. The title and introduction were readable; the recording notice crossed the lower area, and Start was below the visible image. I viewed [desktop/b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/rosa/desktop/b-001.png) at **2.089 s**. It showed the same introduction in a comfortable centered column, with the Start button visible. I viewed no game-screen screenshot, so I cannot assess those layouts visually.
+I viewed [phone/a-001.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/rosa/phone/a-001.png) at **2.403 s**. The title and introduction were readable; the recording notice crossed the lower area, and Start was below the visible image. I viewed [desktop/b-001.png](~/code/.lab-scratch/playtest/light-1030/murmur-retest2-inputs/rosa/desktop/b-001.png) at **2.089 s**. It showed the same introduction in a comfortable centered column, with the Start button visible. I viewed no game-screen screenshot, so I cannot assess those layouts visually.
 
 On both devices, I opened Feedback, selected **“I'm stopping”**, saw it marked pressed, and used **← Back** to return to the game menu. I typed no note and pressed no Submit. My first phone attempt to address the label failed in the shell before reaching the driver; the corrected attempt worked.
 
@@ -3547,7 +3547,7 @@ My retrospective counts below include familiar concepts and the settings and lab
 | Menu, both | Paused time; release record; four pace choices; feedback; full screen; new game; recording; people across games; resume; lab privacy; debug | 11 | None recorded |
 | Feedback, both | Automatic recording; stopping and confused labels; three keep-playing choices; note; optional name; Submit; Back | 8 | None recorded |
 
-I viewed [phone/a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/rosa/phone/a-001.png) at **2.571 s**. The main text was readable, but the timing explanation was small; the fixed Begin button covered part of the second choice. I viewed [desktop/b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/rosa/desktop/b-001.png) at **1.933 s**. It showed both village maps and their summaries beside the introduction. I viewed no game-screen image, so my account of the later panels relies on the driver’s visible text and controls.
+I viewed [phone/a-001.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/rosa/phone/a-001.png) at **2.571 s**. The main text was readable, but the timing explanation was small; the fixed Begin button covered part of the second choice. I viewed [desktop/b-001.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/rosa/desktop/b-001.png) at **1.933 s**. It showed both village maps and their summaries beside the introduction. I viewed no game-screen image, so my account of the later panels relies on the driver’s visible text and controls.
 
 On the phone I opened Feedback, selected **“I'm stopping”**, saw it marked pressed, and used **← Back**. My first attempt to select the label failed in the shell before reaching the driver; the corrected attempt worked. On desktop I selected **“I'm confused”**, saw it marked pressed, and used **← Back**. I typed no note and pressed no Submit on either device.
 
@@ -3615,8 +3615,8 @@ At **10.095 seconds**, the visible names Nora, Rafi and Halil reminded me of nam
 
 I viewed two screenshots:
 
-- [Phone title](</Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/rosa/phone/a-001.png>) at **3.459 s** showed a large lantern drawing, readable title and question, a large Start repairing button, and the recording notice at the bottom.
-- [Desktop title](</Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/rosa/desktop/b-001.png>) at **4.423 s** showed the same content in a spacious centered layout.
+- [Phone title](<~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/rosa/phone/a-001.png>) at **3.459 s** showed a large lantern drawing, readable title and question, a large Start repairing button, and the recording notice at the bottom.
+- [Desktop title](<~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/rosa/desktop/b-001.png>) at **4.423 s** showed the same content in a spacious centered layout.
 
 I viewed no game-screen screenshot, so my account of the workshop panels comes from the driver’s visible text and controls, not a visual inspection of their layout.
 
@@ -3683,8 +3683,8 @@ Compared with my earlier Neighbours report, the **desktop title** now showed its
 
 I viewed two screenshots:
 
-- [Phone title](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/rosa/phone/a-001.png>) at **2.230 s** showed readable title text, a large Enter button and the recording notice along the bottom.
-- [Desktop title](</Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/rosa/desktop/b-001.png>) at **1.883 s** showed the introduction clearly beneath the title illustration, with a wide Enter button.
+- [Phone title](<~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/rosa/phone/a-001.png>) at **2.230 s** showed readable title text, a large Enter button and the recording notice along the bottom.
+- [Desktop title](<~/code/.lab-scratch/playtest/light-1030/neighbours-retest1-inputs/rosa/desktop/b-001.png>) at **1.883 s** showed the introduction clearly beneath the title illustration, with a wide Enter button.
 
 I viewed no game-screen screenshot, so my account of the later layouts comes from the driver’s visible text and controls. One Nora control became stale as her activity changed; I selected the current name. On desktop, the first tools attempt encountered a disabled control during startup; after a short wait it was enabled and the visible result confirmed the tools were added.
 
@@ -3769,9 +3769,9 @@ I recorded no new recognition of another person. Shared names did not prompt a c
 
 I actually viewed these three screenshots:
 
-- [Phone a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-recovery2-inputs/rosa/phone/a-001.png), captured at **3.529 s**: dark green page, large lantern drawing, readable question and broad Start repairing button. The recording notice ran along the bottom.
-- [Desktop b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-recovery2-inputs/rosa/desktop/b-001.png), captured at **3.036 s**: the same title in a spacious centered layout, with a wide button and comfortable text.
-- [Desktop b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-recovery2-inputs/rosa/desktop/b-002.png), captured at **26.050 s**: large lantern on the left; guide, tabs, circuit drawing and part buttons on the right. The circuit’s labels were tiny. The larger named buttons below made choosing parts easier.
+- [Phone a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-recovery2-inputs/rosa/phone/a-001.png), captured at **3.529 s**: dark green page, large lantern drawing, readable question and broad Start repairing button. The recording notice ran along the bottom.
+- [Desktop b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-recovery2-inputs/rosa/desktop/b-001.png), captured at **3.036 s**: the same title in a spacious centered layout, with a wide button and comfortable text.
+- [Desktop b-002.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-recovery2-inputs/rosa/desktop/b-002.png), captured at **26.050 s**: large lantern on the left; guide, tabs, circuit drawing and part buttons on the right. The circuit’s labels were tiny. The larger named buttons below made choosing parts easier.
 
 I viewed no phone gameplay image or expanded-discussion image. My account of those screens comes from the driver’s visible text and controls. I took one manual shot on phone and two on desktop, within the limit. I did not request or view an automatic checkpoint image.
 
@@ -3865,9 +3865,9 @@ I recorded no new recognition of another person. The reference sentence also rec
 
 I actually viewed these screenshots:
 
-- [Phone a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/rosa/phone/a-001.png), captured at **3.400 s**: dark green title page, large lantern, readable question and broad Start repairing button. The recording notice ran along the bottom.
-- [Desktop b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/rosa/desktop/b-001.png), captured at **2.744 s**: spacious centered title, comfortable text and wide button.
-- [Desktop b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/rosa/desktop/b-002.png), captured at **20.039 s**: large lantern on the left; guide, tabs, circuit and part buttons on the right. The circuit letters were tiny. The named part buttons were readable.
+- [Phone a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/rosa/phone/a-001.png), captured at **3.400 s**: dark green title page, large lantern, readable question and broad Start repairing button. The recording notice ran along the bottom.
+- [Desktop b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/rosa/desktop/b-001.png), captured at **2.744 s**: spacious centered title, comfortable text and wide button.
+- [Desktop b-002.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/rosa/desktop/b-002.png), captured at **20.039 s**: large lantern on the left; guide, tabs, circuit and part buttons on the right. The circuit letters were tiny. The named part buttons were readable.
 
 I viewed no phone gameplay image or discussion image. My account of those panels relies on the driver’s visible text and controls. I took one manual screenshot on phone and two on desktop. I requested and viewed no automatic checkpoint image.
 
@@ -3966,9 +3966,9 @@ Recognition came from ordinary visible cues. At **11.316 seconds**, the flood an
 
 I actually viewed three screenshots:
 
-- [Phone a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/rosa/phone/a-001.png), captured at **2.612 s**: readable introduction, broad Enter button, simple river illustration and recording notice along the bottom.
-- [Desktop b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/rosa/desktop/b-001.png), captured at **2.389 s**: fully visible introduction beneath the illustration, large text and broad button.
-- [Desktop b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/rosa/desktop/b-002.png), captured at **47.222 s**: town map on the left, neighbour controls and town record on the right. The place labels were small. The named controls were readable. The red “you” marker helped me locate myself at the hall.
+- [Phone a-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/rosa/phone/a-001.png), captured at **2.612 s**: readable introduction, broad Enter button, simple river illustration and recording notice along the bottom.
+- [Desktop b-001.png](~/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/rosa/desktop/b-001.png), captured at **2.389 s**: fully visible introduction beneath the illustration, large text and broad button.
+- [Desktop b-002.png](~/code/.lab-scratch/playtest/light-1030/neighbours-final-continuation4-inputs/rosa/desktop/b-002.png), captured at **47.222 s**: town map on the left, neighbour controls and town record on the right. The place labels were small. The named controls were readable. The red “you” marker helped me locate myself at the hall.
 
 I viewed no phone gameplay image or screenshot of the later hall result. Those observations rely on the driver’s visible text and controls. I took one manual screenshot on phone and two on desktop. I requested and viewed no automatic checkpoint image.
 
@@ -4068,10 +4068,10 @@ My concept counts were grouped estimates. The title count was mistaken in my fir
 
 I actually viewed four screenshots through successful `view_image` calls:
 
-- [Phone a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/phone/a-001.png), **3.439 s**: cream introduction over a dark background, readable text and a broad Enter button. The privacy and recording text was smaller.
-- [Phone a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/phone/a-002.png), **86.317 s**: building above the log and controls. “You” helped locate me beside Sevim. The tied answer, tying status and wait hint were visible together. The status text and key letters were small.
-- [Desktop b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/desktop/b-001.png), **2.970 s**: spacious centered introduction with comfortable text and a wide Enter button.
-- [Desktop b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/desktop/b-002.png), **41.013 s**: building above the log and action controls, with a short instruction panel at left. I could see Sevim beside me, the torchlight and the street destination. The status text was easier to read than on the phone.
+- [Phone a-001.png](~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/phone/a-001.png), **3.439 s**: cream introduction over a dark background, readable text and a broad Enter button. The privacy and recording text was smaller.
+- [Phone a-002.png](~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/phone/a-002.png), **86.317 s**: building above the log and controls. “You” helped locate me beside Sevim. The tied answer, tying status and wait hint were visible together. The status text and key letters were small.
+- [Desktop b-001.png](~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/desktop/b-001.png), **2.970 s**: spacious centered introduction with comfortable text and a wide Enter button.
+- [Desktop b-002.png](~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/rosa/desktop/b-002.png), **41.013 s**: building above the log and action controls, with a short instruction panel at left. I could see Sevim beside me, the torchlight and the street destination. The status text was easier to read than on the phone.
 
 I took two manual screenshots per device. I requested and viewed no automatic checkpoint image.
 
@@ -4171,10 +4171,10 @@ Recognition came from supplied memories. Hacer and Burak’s names alone did not
 
 I actually viewed four screenshots through `view_image`:
 
-- [Phone a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/phone/a-001.png), captured at **3.152 s**: a tall cream opening dialog with readable text and both begin choices visible. The smaller warning text required more attention than the main instructions.
-- [Phone a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/phone/a-002.png), captured at **95.194 s**: readable story text filled most of the screen. The room began at the bottom; the action choices were below the visible image. This image does not visually verify the disputed cost sentence.
-- [Desktop b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/desktop/b-001.png), captured at **3.223 s**: a spacious opening dialog over the room and story column.
-- [Desktop b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/desktop/b-002.png), captured at **28.248 s**: story on the left and a large illustrated room with two notebook choices on the right. The action text was readable; the gold cost lines were small.
+- [Phone a-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/phone/a-001.png), captured at **3.152 s**: a tall cream opening dialog with readable text and both begin choices visible. The smaller warning text required more attention than the main instructions.
+- [Phone a-002.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/phone/a-002.png), captured at **95.194 s**: readable story text filled most of the screen. The room began at the bottom; the action choices were below the visible image. This image does not visually verify the disputed cost sentence.
+- [Desktop b-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/desktop/b-001.png), captured at **3.223 s**: a spacious opening dialog over the room and story column.
+- [Desktop b-002.png](~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/rosa/desktop/b-002.png), captured at **28.248 s**: story on the left and a large illustrated room with two notebook choices on the right. The action text was readable; the gold cost lines were small.
 
 I took two manual screenshots per device. I requested and viewed no automatic checkpoint image. There were **no driver errors or retries**. I used named controls, with no keyboard input. Choices produced visible story and hour changes.
 
@@ -4192,7 +4192,7 @@ I created no worktree, branch, server, browser or helper process. The coordinato
 
 ## Days second fixed retest — 2026-11-02
 
-Qualified final ordinary iteration; source: `/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/report.md`; SHA-256: `5be49b11b2a4265a77e1bab909735fabb547394ae0f1e3b3cf796bb1e4ab9646`. See packet integration notes for protocol and evidence qualifications.
+Qualified final ordinary iteration; source: `~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/report.md`; SHA-256: `5be49b11b2a4265a77e1bab909735fabb547394ae0f1e3b3cf796bb1e4ab9646`. See packet integration notes for protocol and evidence qualifications.
 
 ```text
 I would return voluntarily another evening on the large screen to try a different choice; I would close it now, not leave it running.
@@ -4270,10 +4270,10 @@ The concept counts were my grouped estimates, not measured totals. They include 
 
 I actually viewed four screenshots through successful `view_image` calls:
 
-- [Phone a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/phone/a-001.png), **0.609 s**: tall cream opening dialog; readable instructions and both begin choices. The warning was smaller than the main text.
-- [Phone a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/phone/a-002.png), **41.687 s**: “Across the city” story filled most of the screen. The illustrated room began below it; the action choices were farther down. This image does not visually verify the earlier comparison-cost sentence.
-- [Desktop b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/desktop/b-001.png), **0.651 s**: spacious opening dialog over the story and room.
-- [Desktop b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/desktop/b-002.png), **16.298 s**: story on the left, illustrated room and two notebook choices on the right. Main text was comfortable; gold cost text was small.
+- [Phone a-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/phone/a-001.png), **0.609 s**: tall cream opening dialog; readable instructions and both begin choices. The warning was smaller than the main text.
+- [Phone a-002.png](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/phone/a-002.png), **41.687 s**: “Across the city” story filled most of the screen. The illustrated room began below it; the action choices were farther down. This image does not visually verify the earlier comparison-cost sentence.
+- [Desktop b-001.png](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/desktop/b-001.png), **0.651 s**: spacious opening dialog over the story and room.
+- [Desktop b-002.png](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/rosa/desktop/b-002.png), **16.298 s**: story on the left, illustrated room and two notebook choices on the right. Main text was comfortable; gold cost text was small.
 
 I took two manual screenshots per device. I requested and viewed no automatic checkpoint image. I used named controls and no keyboard keys. There were no driver errors or retries. Actions produced visible story and hour changes. Log responses sometimes repeated an earlier snapshot with a nonzero `snapshot_ms`; subsequent inputs showed the new state.
 

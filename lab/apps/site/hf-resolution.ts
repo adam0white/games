@@ -13,9 +13,8 @@ export function resolveSiteFramework(appRoot: string) {
   if (typeof pin !== 'string' || !/^\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?$/.test(pin)) {
     throw new Error(`Site HF dependency must be an exact version; got ${String(pin)}`);
   }
-  const workspaceManifest = resolve(appRoot, '../../packages/human/package.json');
-  const workspace = read(workspaceManifest);
-  const frameworkLibrary: string = workspace.version;
+  // The framework lives in its own repository (adam0white/human-framework); the site uses the published package.
+  const frameworkLibrary: string = pin;
   try {
     // Node's import.meta.resolve parent argument is experimental. An eval module starts in
     // cwd, so this uses stable ESM resolution from the app (including import exports),
@@ -36,8 +35,8 @@ export function resolveSiteFramework(appRoot: string) {
     if (installed.name !== name || installed.version !== pin) {
       throw new Error(`Installed HF ${String(installed.version)} does not equal declared pin ${pin}`);
     }
-    if (realpathSync(manifest) === realpathSync(workspaceManifest)) {
-      throw new Error('Published HF resolved to the workspace');
+    if (!realpathSync(manifest).includes('node_modules')) {
+      throw new Error('Published HF resolved outside node_modules');
     }
     const entry = fileURLToPath(urls[1]);
     if (!existsSync(entry)) throw new Error(`Missing HF runtime entry ${entry}`);
