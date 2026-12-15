@@ -370,12 +370,20 @@ export const pages = {
       await page.click('#nestBtn'); await until(page, () => window.game.state().nest === true, 'the Nest opens on a tap');
       await page.click('#nestBtn'); await until(page, () => window.game.state().nest === false, 'the Nest closes on a tap');
     },
-    // The tutorial (2026-12-05): without `cinderhill:war:taught` the menu offers only the tutorial; it has no Skip and the rival waits.
+    // A new player (2026-12-15): Play starts the Skirmish, where both hills fight inside a minute and nothing in the campaign
+    // is written; the tutorial is the second button. It has no Skip and the rival waits (2026-12-05).
     async after(page, { until }) {
-      await page.evaluate(() => localStorage.removeItem('cinderhill:war:taught')); await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
-      assert.equal(await page.textContent('#play'), 'Start the tutorial', 'tutorial: the only start on the menu');
-      assert.equal(await page.isVisible('#path'), false, 'tutorial: the mission list waits');
-      await page.click('#play'); await until(page, () => window.game.state().screen === 'play', 'tutorial: play');
+      await page.evaluate(() => { for (const k of ['taught', 'campaign', 'guided', 'skirmished']) localStorage.removeItem(`cinderhill:war:${k}`); }); await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
+      assert.deepEqual([await page.textContent('#mKicker'), await page.textContent('#play'), await page.isVisible('#learn'), await page.isVisible('#path')], ['Skirmish', 'Play', true, false], 'new player: Play is a fight, the tutorial is offered, the missions are folded');
+      assert.equal(await page.isVisible('#menuLab input'), true, 'new player: the recording switch is on the menu');
+      await page.click('#play'); await until(page, () => window.game.state().screen === 'play', 'skirmish: play');
+      await until(page, () => window.game.trails() === 1, 'skirmish: the opening march', 15000);
+      const fell = await page.evaluate(() => { while (window.game.state().t < 1200) { window.game.run(20); const s = window.game.state(); if (s.died + s.kills > 0) return s.t; } return -1; });
+      assert.ok(fell > 0, 'skirmish: ants fall in the first minute (1200 ticks)');
+      await page.evaluate(() => { for (let i = 0; i < 24 && !window.game.state().result; i++) window.game.run(500); }); await until(page, () => window.game.state().screen === 'over', 'skirmish: dusk', 8000);
+      assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign')), null, 'skirmish: writes no campaign result');
+      await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
+      await page.click('#learn'); await until(page, () => window.game.state().screen === 'play', 'tutorial: play');
       assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival, t.skip]; }), [true, 0, false, false], 'tutorial: step 1, no Skip, the rival held');
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:taught')), null, 'tutorial: not kept before the sixth step');
       // Dusk before the sixth step (tester t1, note #315): the game does not count, and the card offers the tutorial again.
