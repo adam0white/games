@@ -639,6 +639,8 @@ export const pageRuns = {
     // the card, the one-row strip and the Today row are all on the first screen, the row is still a 44 px link to
     // /today/, and the count is still there for a screen reader. At 390 by 600 the page is as before: the count shows.
     { const was = page.viewportSize(), frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      // The Three tonight chip arrives late (today/strip.js); its hidden words once let the whole page slide sideways here (2026-12-15).
+      await page.waitForSelector('#today .ts-three', { state: 'attached' });
       await page.setViewportSize({ width: 390, height: 664 }); await frames(); await page.waitForTimeout(150);
       const fold = await page.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(), t = box('#today'), d = box('.trailer .dots'), c = box('.trailer .slide'), count = document.querySelector('#count');
         return { today: t.bottom <= innerHeight && t.height >= 44 && t.top >= d.bottom, strip: d.top >= c.bottom - 1, play: box('.trailer .slide .go').bottom <= innerHeight, count: count.textContent.trim().length > 0 && getComputedStyle(count).display !== 'none', wide: document.documentElement.scrollWidth > innerWidth, href: document.querySelector('#today').getAttribute('href') }; });
