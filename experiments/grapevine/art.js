@@ -264,7 +264,9 @@ export function villager(g, node, x, y, r, mood) {
 }
 
 // A fingertip points into the marked face. A ring appears where it makes contact.
+const NO_HAND = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hint') === '0'; // as in kit/hint.js
 export function tapHand(g, x, y, side, press) {
+  if (NO_HAND) return;
   g.save();
   g.translate(x, y); g.scale(side, 1);
   if (press > 0.55) {

@@ -124,7 +124,7 @@ const COLORS = { juice: ['#ff8a3d', '#ffc078', '#e8692a'], honey: ['#e39a12', '#
 // Play recording for the game lab (kit/lab.js): one run for each pour, started by Play, Daily pour, Next or Again.
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec = home(lab('wild-pour', { lang }), { back: ['#menu .card', '#end .card'], lang });
-slowPace(rec); // ?labPace, agent runs only
+const SLOW = slowPace(rec) < 1; // ?labPace, agent runs only: a slowed daily sets no best
 keyLine(() => t('keys')); // shown only with ?keys=1
 // Share today (kit/daycard.js): each glass on the line, in the band or out, and the stars; never the amounts or the target.
 const dayButton = dayShare($('shareDay'), () => {
@@ -304,7 +304,7 @@ function surfaces(dt) {
 }
 
 function finish() {
-  if (daily) { const best = dailyBest(readJson(DAILY_KEY), daily.day, s); if (best) writeJson(DAILY_KEY, best); }
+  if (daily && !SLOW) { const best = dailyBest(readJson(DAILY_KEY), daily.day, s); if (best) writeJson(DAILY_KEY, best); }
   finger = null; overAt = performance.now(); endAt = overAt + (s.won ? 900 : 350);
   rec.event(daily ? 'daily-finished' : 'level-finished', { level: lvl, won: s.won, stars: s.won ? s.stars : 0 });
   runEnd(s.won ? 'won' : 'lost');
