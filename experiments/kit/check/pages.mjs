@@ -779,6 +779,8 @@ export const pageRuns = {
 
     for (const href of lab) {
       if (!href.startsWith('/') || href.startsWith('/crumbwar/') || href === '/haul/') continue;
+      // A story game is built from games/<slug>/, which this server does not serve: its source must be in the checkout.
+      if (STORY.some(([address]) => address === href)) { assert.ok(existsSync(new URL(`games${href}index.html`, checkoutRoot)), `${href} is a game in this checkout`); continue; }
       assert.equal(await page.evaluate(async href => (await fetch(href)).status, href), 200, `${href} answers`);
     }
     const old = '/experiments/?lang=tr&src=friend';
