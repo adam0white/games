@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "types": ["vite/client"],
+    "emitDeclarationOnly": true,
+    "declarationDir": ".types",
+    "paths": {
+      "@adam0white/human-framework": ["./node_modules/@adam0white/human-framework/dist/index.d.ts"]
+    }
+  },
+  "include": ["src", "test", "worker", "vite.config.ts", "hf-resolution.ts"],
+  "references": [
+    {
+      "path": "../../packages/lab-client"
+    },
+    {
+      "path": "../../packages/lab-kit"
+    }
+  ]
+}

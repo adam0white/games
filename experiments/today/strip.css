@@ -45,3 +45,8 @@
   .count-row { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .count-row .today-top { display: none; }
 }
+
+/* "Three tonight" after the dailies' chips: the small games' three, with a mark per game (strip.js). */
+.today-strip .ts-three { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px dashed #ffd9a066; border-radius: 99px; font-size: 13px; white-space: nowrap; }
+.today-strip .ts-three.done { border-style: solid; }
+.today-strip .ts-three .ts-mark { letter-spacing: .12em; }

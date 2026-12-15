@@ -21,7 +21,7 @@
 // Never throws; a page without storage still plays. The game's own keys are never read or written.
 import { readJson } from './save.js';
 
-const HOME = '/small/', HUB = '/', FROM = 'small', RESULTS = 'hub:results', TAB = 'kit-home:from';
+const HOME = '/small/', HUB = '/', FROM = 'small', RESULTS = 'hub:results', OPENED = 'hub:opened', TAB = 'kit-home:from';
 // The Turkish has not been read by a native speaker.
 const WORDS = { small: { en: '‹ Small games', tr: '‹ Küçük oyunlar' }, hub: { en: 'More games', tr: 'Diğer oyunlar' } };
 const WINS = new Set(['won', 'win']);
@@ -88,6 +88,18 @@ export function homeResult(slug, outcome) {
   } catch { return false; }
 }
 
+// A run started on this page is kept in the home's key `hub:opened` ({ <slug>: 'YYYY-MM-DD' | ms }, the form
+// small/marks.js markOpened writes: the UTC day). An entry already there is left as it is.
+export function homeStarted(slug, now = Date.now()) {
+  try {
+    if (!/^[a-z0-9-]{1,40}$/.test(slug)) return false;
+    const saved = readJson(OPENED), all = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    if (Object.hasOwn(all, slug)) return false;
+    all[slug] = new Date(now).toISOString().slice(0, 10);
+    localStorage.setItem(OPENED, JSON.stringify(all)); return true;
+  } catch { return false; }
+}
+
 // Every link on the page in the language in use now.
 function relabel() { try { for (const a of document.querySelectorAll('a.kit-home')) { const to = a.dataset.to === 'hub' ? 'hub' : 'small'; a.textContent = WORDS[to][lang()]; a.href = hrefOf(to); } } catch {} }
 
@@ -97,5 +109,16 @@ export function home(rec, { back = [], slug = slugHere(), lang: given = null } =
   const base = rec && typeof rec === 'object' ? rec : { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, on: false, sent: 0 };
   const self = Object.create(base);
   self.end = (outcome, summary) => { homeResult(slug, outcome); return base.end(outcome, summary); };
+  // A run that starts counts as the game opened, however the player got here (a link, a bookmark, /today/): the homes
+  // showed "New" for a game played without a finished run unless it was opened from them (playtest, 2026-12-15).
+  let started = false; // once a page load: the key is read and written at most once
+  const once = () => { if (!started) { started = true; homeStarted(slug); } };
+  self.start = (...args) => { once(); return base.start(...args); };
+  // A first press or key in the game counts too: a game picked up mid-plate or mid-level begins no new run, and the
+  // homes still said "New" (Carbon Cabinet, Night Bells: playtest, 2026-12-15). Not on Lantern, frozen for its playtest.
+  if (slug !== 'lantern' && typeof addEventListener === 'function') {
+    const touched = e => { if (!e.isTrusted) return; removeEventListener('pointerdown', touched, true); removeEventListener('keydown', touched, true); once(); };
+    addEventListener('pointerdown', touched, true); addEventListener('keydown', touched, true);
+  }
   return self;
 }

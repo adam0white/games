@@ -1,0 +1,56 @@
+{
+  "name": "hf-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The game lab: the human.adamwhite.work site, its lab Worker, the lab client and kit, and the lab tools. Moved from adam0white/human-framework on 2026-12-15.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adam0white/games.git",
+    "directory": "lab"
+  },
+  "engines": {
+    "node": "26.12.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "node scripts/suite-lock.ts -- vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b && tsc -p tsconfig.scripts.json",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "dev": "npm run dev -w apps/site",
+    "build": "npm run build -w packages/lab-client && npm run build -w packages/lab-kit && npm run build -w apps/site",
+    "check:lane": "node scripts/lane.ts",
+    "check:fast": "npm run check:lane --",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "deploy": "node scripts/deploy.ts",
+    "deploy:check": "node scripts/deploy.ts --dry-run",
+    "lab:ledger": "node scripts/lab-ledger.ts",
+    "lab:inbox": "node scripts/lab-inbox.ts",
+    "lab:phone": "node scripts/lab-phone.ts",
+    "lab:play": "node scripts/lab-play.ts",
+    "lab:wai-usage": "node scripts/lab-wai-budget.ts",
+    "lab:wai-play": "node scripts/lab-wai-play.ts --run",
+    "knip": "knip"
+  },
+  "devDependencies": {
+    "@babel/parser": "8.1.5",
+    "@biomejs/biome": "2.6.10",
+    "@cloudflare/vite-plugin": "2.0.0-rc.10",
+    "@types/node": "26.6.11",
+    "cf": "1.0.0-rc.8",
+    "happy-dom": "21.0.4",
+    "knip": "6.53.0",
+    "playwright": "1.65.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.1"
+  },
+  "packageManager": "pnpm@12.16.1"
+}

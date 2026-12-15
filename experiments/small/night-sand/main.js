@@ -6,6 +6,7 @@ import { drag } from '../../kit/drag.js?v=2';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
+import { keyLine, keyAssist } from '../../kit/keys.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -396,7 +397,8 @@ window.addEventListener('keydown', e => {
     if (screen === 'play') pause(); else if (screen === 'paused') resume(); else if (screen === 'book') show(fromBook);
     e.preventDefault(); return;
   }
-  if (!canTouch() || pointer !== null || document.activeElement !== field) return;
+  // With ?keys=1 the keys also work while nothing has focus (after a mouse click on Next bed, say).
+  if (!canTouch() || pointer !== null || (document.activeElement !== field && !(keyAssist() && document.activeElement === document.body))) return;
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     if (e.repeat) return;
@@ -420,8 +422,19 @@ window.addEventListener('keydown', e => {
   }
 });
 
+// For a keyboard or screen-reader player: where the hand is and what it holds, as the bed's description (2026-12-15 playtest:
+// no held-sand state). Written at most four times a second, and only when it changes.
+let handSaid = '', handSaidAt = 0;
+function sayHand(now) {
+  if (now - handSaidAt < 250) return;
+  const h = bed.hand, load = h.down ? h.load || 0 : 0;
+  const text = t(h.down ? (load ? 'handHolds' : 'handEmpty') : 'handFree', { x: Math.round(h.x), y: Math.round(h.y), n: load, done: bed.level ? Math.round(100 * (bed.progress || 0)) : bed.score || 0 });
+  if (text === handSaid) return;
+  handSaid = text; handSaidAt = now; field.setAttribute('aria-description', text);
+}
 function frame(now) {
   if (screen === 'play') {
+    sayHand(now);
     const dt = previousTime === null ? 0 : Math.min((now - previousTime)/1000, .10);
     previousTime = now;
     elapsed += dt;
@@ -472,3 +485,5 @@ hint(field, { kind:'hold-and-move', key:'night-sand:hint', played:save.completed
     return window.innerHeight - r.top - r.height * bed.hint.y/H;
   } });
 requestAnimationFrame(frame);
+// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
+keyLine(() => t('keys'));

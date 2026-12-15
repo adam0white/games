@@ -1,0 +1,9 @@
+{
+  "watch": {
+    "framework": "4.17.0",
+    "commit": "590ad42f9b55655ba4f1c989d65c487782f2e30b",
+    "release": "https://human.adamwhite.work/release.json",
+    "checked": "2026-11-05",
+    "status": "Central source checkpoint; the linked live record identifies the deployed commit."
+  }
+}

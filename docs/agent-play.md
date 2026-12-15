@@ -7,24 +7,30 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 
 | Switch | What it does |
 |---|---|
-| `?keys=1` | Keyboard assist (`kit/keys.js`). A board counts as keyboard-focused whenever it has focus, so its ring and key line show after a mouse click too, and the board on top takes focus at load and after any click. Applies to games that use `keyBoard` (Paper Pitch, Podwire, Face Shift, Grapevine, Borrowed Time, Thankful Garden, Ring, Channels, Flock, Fox). |
+| `?keys=1` | Keyboard assist (`kit/keys.js`). The key line sits at the top of the screen, small and see-through. A board counts as keyboard-focused whenever it has focus, so its ring and key line show after a mouse click too, and the board on top takes focus at load and after any click. Applies to games that use `keyBoard` (Paper Pitch, Podwire, Face Shift, Grapevine, Borrowed Time, Thankful Garden, Ring, Channels, Flock, Fox). Night Sand, Night Vine, Harvest Morning and Fix-It Stall show their key line at the foot of the screen with it (`keyLine`), and Night Sand takes keys while nothing has focus. |
+| `?labNoAutoPause=1` | The game does not pause when the window loses focus or the tab is hidden (`kit/pause.js`), for playtests that share one browser. Leaving the page still pauses. The browser still slows a hidden tab's frames, so keep the page in front when timing matters. |
 | `?labRunSource=agent` | Marks the lab record as an agent run. A browser driven by automation is marked without it. |
 | `?hint=0` | No moving-hand lesson overlay. |
 | `?lang=en` or `?lang=tr` | Language. |
+
+## Which build is live
+
+`/kit/build.json` gives the deployed commit and its date, for example `{"commit":"568541c6","committed":"2026-12-15T02:38:00Z"}`. Each game with its own build also has `/<slug>/release.json`.
 
 ## Rules that hold everywhere
 
 - Keys go to the board only while it has focus. Press Tab until the board is focused, or use `?keys=1`.
 - Tab moves focus and never pauses. Escape or P pauses. A window that loses focus pauses.
-- Enter or Space presses the focused button (Play, Again, Next).
+- Enter or Space presses the focused button (Play, Again, Next). After a mouse click on a button, focus stays on it: Tab to the board, or use `?keys=1`.
+- Escape and P toggle Pause both ways, by design.
 
 ## Keys by game
 
 | Game | Path | Keys |
 |---|---|---|
-| Night Sand | `/small/night-sand/` | Arrows move the hand 4 cells (Shift: 1). Space takes hold or lets go. A carry made of arrow taps keeps its sand for 0.7 s after each tap; a hand left to rest pours. |
+| Night Sand | `/small/night-sand/` | Arrows move the hand 4 cells (Shift: 1). Space takes hold or lets go. A carry made of arrow taps keeps its sand for 0.7 s after each tap; a hand left to rest pours. The bed's `aria-description` gives the hand's cell (of 120 by 160), what it holds and the goal's percent. A hand that holds sand rests on top of the pile: it does not push down into it. |
 | Follow Me | `/ducklings/` | Hold arrows to swim. Space or Q quacks. |
-| Carbon Cabinet | `/small/night-rubbing/` | Arrows rub the paper, 10 units a press, while the paper or the page has focus. Many passes over one spot tear it; the status line warns first. |
+| Carbon Cabinet | `/small/night-rubbing/` | Arrows rub the paper, 24 units a press (Shift: 10), while the paper or the page has focus; a held arrow repeats. Many passes over one spot tear it; the status line warns first. |
 | Face Shift | `/small/wild2-face-shift/` | Arrows stretch the part in the ring. C changes the part (or H, B, E, M, N). 1 and 2 pick the twin. |
 | Harvest Morning | `/harvest/` | Hold arrows or WASD to walk. Space or E sharpens. 1 to 4 hire. |
 | Night Vine | `/vine/` | Arrows move the lamp. X cuts across at the lamp. |
