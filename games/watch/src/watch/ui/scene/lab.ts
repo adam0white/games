@@ -112,12 +112,11 @@ const asLook = (v: string | null): SceneLook =>
   (SCENE_LOOKS as readonly string[]).includes(v ?? '') ? (v as SceneLook) : 'ink';
 const asWall = (v: string | null | undefined): WallId | null =>
   (WALL_IDS as readonly string[]).includes(v ?? '') ? (v as WallId) : null;
+const asSample = (v: string | null): SampleSceneId =>
+  (Object.keys(SAMPLE_SCENES) as SampleSceneId[]).find((id) => id === v) ?? 'wolf';
 
 let look = asLook(params.get('look'));
-let sampleId: SampleSceneId =
-  (params.get('scene') ?? 'wolf') in SAMPLE_SCENES
-    ? ((params.get('scene') ?? 'wolf') as SampleSceneId)
-    : 'wolf';
+let sampleId = asSample(params.get('scene'));
 let state: SceneState = SAMPLE_SCENES[sampleId]();
 /** How each watcher really is; the scene is shown it only where the lantern is. */
 let truth = new Map<string, Condition>();
