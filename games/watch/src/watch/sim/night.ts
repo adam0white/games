@@ -137,7 +137,7 @@ import {
   WatchWorld,
 } from './people.ts';
 import { agreeRefugeVisit, completedAdaCare, refugeChecklist, stayRefugeVisit } from './refuge-visit.ts';
-import { legacyWatchRules, markLegacyWatchRules } from './rules.ts';
+import { legacyWatchRules, markWatchScenario, quietWatchRules, WATCH_SCENARIO_VERSION } from './rules.ts';
 import { closeCard, isSeason, leaveClosed, leaveThaw, stepSeason, winterDays } from './season.ts';
 import {
   type Alert,
@@ -194,16 +194,20 @@ const KEEPER_LOOK = 10;
 const PEER_LOOK = 30;
 /** Suggestion strength by press. */
 export const PRESS_STRENGTH: Record<Press, number> = { ask: 0.35, urge: 0.6, insist: 0.6 };
+/** The longest the watchers go between looks in a still stretch of the night, in minutes. */
+export const STILL_MINUTES = 5;
+/** The walk up to the wall after nightfall is always lived minute by minute. */
+const SETTLING_MINUTES = 30;
 /** Notes of the same kind for the same person closer together than this are merged. */
 const NOTE_GAP = 90;
 
 export function newGame(
   seed: number,
   castChapter?: import('../../shared/cast-chapter.ts').CastChapter,
-  legacyRules = false,
+  scenario = WATCH_SCENARIO_VERSION,
 ): WatchState {
   const s = createState(seed);
-  if (legacyRules) markLegacyWatchRules(s);
+  markWatchScenario(s, scenario);
   s.localWarning = { edition: 'local-warning@1', pending: [], receipts: {} };
   s.duskRest = { edition: 'dusk-rest@1', requests: {} };
   if (castChapter) {
@@ -668,9 +672,9 @@ export function canPass(s: WatchState): boolean {
 
 /**
  * The 'toDusk' input in parts: the day to the next dusk, or after the last night the rest of the winter to the thaw.
- * Where it pauses changes nothing in the result. The state between parts is unfinished: never save or draw it as a page.
+ * Each part tells what people did in it. Where it pauses changes nothing in the result. The state between parts is unfinished: never save or draw it as a page.
  */
-export function* passDay(s: WatchState): Generator<void, void> {
+export function* passDay(s: WatchState): Generator<SimEvent[], void> {
   if (s.winterNight >= s.winter.nights) {
     if (!legacyWatchRules(s)) {
       resetDawnWatch(s);
@@ -1579,6 +1583,30 @@ function burden(p: Person): { fatigue: number; fear: number } {
   return { fatigue: body.perceived.fatigue, fear: Math.min(1, fear) };
 }
 
+/**
+ * Whether nothing on the wall needs the watchers minute by minute (scenario 28): no raider near enough to hear,
+ * nobody down, no word, order or request on its way, and no card open. Their own choices and bodies
+ * run on the people's clock either way. Only what the wall reads of them waits, for at most `STILL_MINUTES`.
+ */
+function stillNight(s: WatchState): boolean {
+  const near = WINTER_RULES[s.winterSetting?.active ?? 'hard'].motionReach;
+  return (
+    s.minute - s.nightStart > SETTLING_MINUTES &&
+    !s.tokens.some((t) => t.state === 'foot' || (t.state === 'coming' && t.pos >= near)) &&
+    !s.moment &&
+    s.minute >= s.slowUntil &&
+    s.minute >= s.bell.until &&
+    s.actors.queued.length === 0 &&
+    Object.keys(s.percepts).length === 0 &&
+    [...Object.values(s.commands), ...Object.values(s.asks), ...Object.values(s.nightRequests ?? {})].every(
+      (word) => !word || word.until <= s.minute,
+    ) &&
+    !s.localWarning?.pending.length &&
+    s.refugeVisit?.status !== 'agreed' &&
+    !s.community.people.some((p) => p.body.downed)
+  );
+}
+
 /** Advances the clock one sim minute. Does nothing unless the clock runs. */
 export function stepMinute(s: WatchState): void {
   if (isSeason(s)) {
@@ -1766,8 +1794,8 @@ export function stepMinute(s: WatchState): void {
     }
   }
 
-  // The watchers live this minute.
-  stepPeople(s, m);
+  // The watchers live this minute. In a still stretch they live several at once (`stillNight`).
+  if (!quietWatchRules(s) || (m - s.nightStart) % STILL_MINUTES === 0 || !stillNight(s)) stepPeople(s, m);
 
   // The Keeper looks over the lit stretch; watchers on the same stretch glimpse each other.
   if (lit && (m - s.nightStart) % KEEPER_LOOK === 0)

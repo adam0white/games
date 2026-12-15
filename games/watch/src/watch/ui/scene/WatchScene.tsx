@@ -16,6 +16,8 @@ export interface WatchSceneProps {
   state?: SceneState;
   /** The title page's picture of the frame: dusk, the lantern lit, nothing of a night in progress. */
   title?: boolean;
+  /** Time passing between two pages (see `AdapterOptions`). Keep the object stable between frames. */
+  passing?: AdapterOptions['passing'];
   look: SceneLook;
   sound?: boolean;
   /** `auto` follows the system setting. */
@@ -32,6 +34,7 @@ export function WatchScene({
   frame,
   state,
   title = false,
+  passing,
   look,
   sound = false,
   reducedMotion = 'auto',
@@ -67,8 +70,12 @@ export function WatchScene({
   const next = useMemo(
     () =>
       state ??
-      (frame ? (title ? titleSceneFrom(frame) : sceneStateFrom(frame, { selected, seedSacks })) : null),
-    [state, frame, title, selected, seedSacks],
+      (frame
+        ? title
+          ? titleSceneFrom(frame)
+          : sceneStateFrom(frame, { selected, seedSacks, passing })
+        : null),
+    [state, frame, title, selected, seedSacks, passing],
   );
   useEffect(() => {
     if (!next) return;

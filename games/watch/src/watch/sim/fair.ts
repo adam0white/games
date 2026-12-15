@@ -6,7 +6,7 @@
  *
  * Not covered: trade prices, bargaining, selling grain, a choice between buyers.
  */
-import { gestureVoiceTrust } from './actor-life.ts';
+import { expectFamily, gestureVoiceTrust } from './actor-life.ts';
 import { type PostId, SECTION_IDS, type SectionId } from './config.ts';
 import { ageOf, chronicle, living, newcomer, RETIRE_AGE } from './life.ts';
 import { presentIds } from './night.ts';
@@ -248,6 +248,7 @@ export function familyComes(s: WatchState, at: number, how: 'fair' | 'refugees')
   const manId = `n${s.nextBorn}`,
     wifeId = `n${s.nextBorn + 1}`,
     childId = `n${s.nextBorn + 2}`;
+  expectFamily(s, [manId, wifeId], childId);
   const man = newcomer(s, 'male', 28 + Math.floor(nextRandom(s) * 8), at, {
     home,
     note,

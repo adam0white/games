@@ -26,10 +26,11 @@ import { captureWatchPerson } from './sim/cast.ts';
 import { DAY } from './sim/config.ts';
 import { WATCH_OLD_SAVE } from './sim/hf4.ts';
 import { dayOfYear, seasonOfDay } from './sim/life.ts';
-import { clockRuns, nightEnd } from './sim/night.ts';
+import { canPass, clockRuns, nightEnd } from './sim/night.ts';
 import { Pacer } from './sim/pace.ts';
+import { PassingStory } from './sim/passing.ts';
 import { prepareWatchCast, watchTerminalReceipts } from './sim/people.ts';
-import { type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
+import { PageOpening, type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
 import { buildFrame, ordinal } from './sim/view.ts';
@@ -57,6 +58,8 @@ let lastKey = '';
 let sinceFrame = 0;
 // Transient transport progress, outside WatchRun, its log and its snapshots.
 let inputAck = 0;
+/** The last input sequence received. While the day passes it runs ahead of `inputAck`. */
+let inputAsked = 0;
 const FRAME_MS = 50;
 /** The most real time one tick may carry (a stalled tab or a long GC pause). */
 const MAX_TICK_MS = 250;
@@ -186,7 +189,34 @@ function maybeSave(): void {
   savedPhase = phase;
 }
 
+function deaths(): void {
+  if (fileMode || !run) return;
+  for (const terminal of watchTerminalReceipts(run.state, castOwnership))
+    host.post({ type: 'castReady', requestId: 0, terminal });
+}
+
+/** Posts the frame if something in it can have changed, or whatever happens when `force` is set. */
+function flush(force: boolean): void {
+  if (!run) return;
+  const s = run.state;
+  const rate = pacer.held || !clockRuns(s) ? 0 : pacer.paced(run);
+  // Only what can change the frame: the minute, an input, the phase, the speed and the pace.
+  // Reading takes several seconds within one sim minute. Refresh the countdown each real second too.
+  const decisionSeconds =
+    s.moment && rate > 0
+      ? Math.ceil((Math.min(s.moment.until, nightEnd(s)) - s.minute - pacer.progress) / rate - 1e-9)
+      : null;
+  const key = `${s.minute}|${run.log.length}|${s.phase}|${pacer.speed}|${rate.toFixed(3)}|${pacer.slowed(run)}|${decisionSeconds}`;
+  if (!force && key === lastKey) return;
+  lastKey = key;
+  sinceFrame = 0;
+  const frame = buildFrame(s, pacer.progress, pacer.slowed(run), isSeason(s) ? rate * DAY : rate);
+  deaths();
+  host.post({ type: 'frame', frame, speed: pacer.speed, inputAck });
+}
+
 function begin(r: WatchRun, id: string): void {
+  dropAhead();
   run = r;
   stopped = false;
   Object.assign(clock, {
@@ -209,6 +239,187 @@ function begin(r: WatchRun, id: string): void {
   saving = true;
 }
 
+/**
+ * Long work, in slices, so that the worker goes on answering taps, ticks and saves: the rebuilding of a saved page
+ * (begun from the title page before anyone asks for it) and the day after a dawn (begun while the dawn is read).
+ */
+/** The longest slice before the worker looks at its messages. A single hour or day may take longer. */
+const SLICE_MS = 40;
+/** The dawn is left alone this long after it opens or is answered, so a run of taps does not restart the day. */
+const DAWN_QUIET_MS = 600;
+
+interface Opening {
+  id: string;
+  /** When the page was written: an older preparation is not the page any more. */
+  savedAt: number;
+  snap: Snapshot;
+  work: PageOpening;
+  run: WatchRun | null;
+  error: string | null;
+  told: number;
+  /** Set once someone asked to open it. */
+  done: ((run: WatchRun | null, error: string | null) => void) | null;
+}
+let opening: Opening | null = null;
+/** A page was asked for and is being opened: the run on the table waits, so a night does not go on unseen. */
+let loading = false;
+/** Only the latest preparation asked for may begin once its page has been read. */
+let preparation = 0;
+
+/** The day after the open dawn, lived on a branch of the run. `run` stays the dawn page until it is over. */
+interface Ahead {
+  from: WatchRun;
+  inputs: number;
+  branch: WatchRun;
+  story: PassingStory;
+  over: boolean;
+  error: unknown;
+}
+let ahead: Ahead | null = null;
+let aheadTimer: ReturnType<typeof setTimeout> | undefined;
+/** The player has asked to go on, so the day is shown as it is lived and taken up when it is over. */
+let leaving = false;
+
+function dropAhead(): void {
+  clearTimeout(aheadTimer);
+  aheadTimer = undefined;
+  ahead = null;
+  leaving = false;
+}
+
+/** Begins the day after this dawn, unless it is already begun for the same page. */
+function startAhead(): void {
+  if (!run || stopped || !canPass(run.state)) return;
+  if (ahead?.from === run && ahead.inputs === run.log.length) return;
+  const branch = run.branch();
+  ahead = {
+    from: run,
+    inputs: run.log.length,
+    branch,
+    story: new PassingStory(branch.state),
+    over: false,
+    error: null,
+  };
+  branch.beginPassing();
+  pump();
+}
+
+/** Plans the day after the open dawn once the page has been left alone for a moment. */
+function planAhead(): void {
+  if (leaving) return;
+  if (ahead && (ahead.from !== run || ahead.inputs !== run?.log.length)) dropAhead();
+  if (ahead || !run || !canPass(run.state)) return;
+  clearTimeout(aheadTimer);
+  aheadTimer = setTimeout(() => {
+    try {
+      startAhead();
+    } catch {
+      // The day is begun again, and the failure told, when the player asks to go on.
+      ahead = null;
+    }
+  }, DAWN_QUIET_MS);
+}
+
+function showPassing(): void {
+  if (ahead && leaving) host.post({ type: 'passing', passing: ahead.story.view(ahead.branch.state) });
+}
+
+/** The asked-for day is over (or failed): the branch becomes the run. */
+function finishLeaving(): void {
+  const a = ahead;
+  if (!a || !leaving || !(a.over || a.error)) return;
+  dropAhead();
+  inputAck = inputAsked;
+  if (a.error) {
+    stopped = true;
+    host.post({ type: 'error', message: a.error instanceof Error ? a.error.message : String(a.error) });
+    return;
+  }
+  run = a.branch;
+  pacer.follow(run);
+  flush(true);
+  maybeSave();
+  // A lived day is worth keeping at once.
+  if (behind()) save('auto');
+}
+
+let pumping = false;
+function pump(): void {
+  if (pumping) return;
+  pumping = true;
+  setTimeout(() => {
+    pumping = false;
+    const until = performance.now() + SLICE_MS;
+    if (opening && !opening.run && opening.error === null) workOpening(opening, until);
+    else if (ahead && !ahead.over && !ahead.error) workAhead(ahead, until);
+    if ((opening && !opening.run && opening.error === null) || (ahead && !ahead.over && !ahead.error)) pump();
+  }, 0);
+}
+
+function workAhead(a: Ahead, until: number): void {
+  try {
+    do {
+      a.over = a.branch.pass();
+      if (!a.over) a.story.tell(a.branch.state, a.branch.happened);
+    } while (!a.over && performance.now() < until);
+  } catch (error) {
+    a.error = error;
+  }
+  if (!leaving) return;
+  if (a.over || a.error) finishLeaving();
+  else showPassing();
+}
+
+function workOpening(o: Opening, until: number): void {
+  try {
+    o.run = o.work.work(() => performance.now() >= until);
+    // A page that parses but has the wrong shape fails here, before it replaces the running game
+    // (security review H2, S4), not on the next tick.
+    if (o.run) buildFrame(o.run.state, 0, false);
+  } catch (error) {
+    o.run = null;
+    o.error = error instanceof Error ? error.message : String(error);
+  }
+  const percent = Math.floor(o.work.progress * 100);
+  if (percent !== o.told) {
+    o.told = percent;
+    host.post({ type: 'opening', id: o.id, progress: o.run ? 1 : Math.min(0.99, o.work.progress) });
+  }
+  settleOpening(o);
+}
+
+/** Hands a finished opening to whoever asked for it. A preparation is used once, whether it worked or not. */
+function settleOpening(o: Opening): void {
+  if (!o.done || (!o.run && o.error === null)) return;
+  if (opening === o) opening = null;
+  o.done(o.run, o.error);
+}
+
+/** Reads and checks a saved page, ready to be rebuilt. Null if it is gone or unreadable; throws with a reason to tell. */
+async function readOpening(id: string): Promise<Opening | null> {
+  const page = (await listPages()).find((p) => p.id === id);
+  const snap = await loadPage(id);
+  if (!snap) return null;
+  if (!id.endsWith(':auto') && !id.includes(':vol:') && (!page || !canRestoreSeason(page, snap))) return null;
+  // A page written before characters carried authority is an older save: refuse it plainly.
+  if (!snap.fileOrigin && snap.castAuthority === undefined) throw new Error(WATCH_OLD_SAVE);
+  await validateCastRecord(
+    'watch',
+    snap as unknown as Record<string, unknown>,
+    snap.fileOrigin ? { provenanceOnly: true } : {},
+  );
+  return {
+    id,
+    savedAt: page?.savedAt ?? 0,
+    snap,
+    work: new PageOpening(snap),
+    run: null,
+    error: null,
+    told: -1,
+    done: null,
+  };
+}
+
 const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
   if (msg.type === 'cancelFileLoad') {
     if (!fileMode) throw new Error('File cancellation requires a file session.');
@@ -228,14 +439,11 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
   }
   if (
     fileMode &&
-    ['init', 'load', 'shelf', 'castOwnership', 'castPreflight', 'castCheckpoint'].includes(msg.type)
+    ['init', 'load', 'prepare', 'shelf', 'castOwnership', 'castPreflight', 'castCheckpoint'].includes(
+      msg.type,
+    )
   )
     throw new Error('Native chronicles and continuity are unavailable in a file session.');
-  const deaths = () => {
-    if (fileMode || !run) return;
-    for (const terminal of watchTerminalReceipts(run.state, castOwnership))
-      host.post({ type: 'castReady', requestId: 0, terminal });
-  };
   if (msg.type === 'castOwnership') {
     castOwnership = structuredClone(msg.heads);
     castAuthority = structuredClone(msg.authority);
@@ -246,25 +454,6 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
     if (run && run.state.phase !== 'goal') save('auto');
     return;
   }
-  const flush = (force: boolean) => {
-    if (!run) return;
-    const s = run.state;
-    const rate = pacer.held || !clockRuns(s) ? 0 : pacer.paced(run);
-    // Only what can change the frame: the minute, an input, the phase, the speed and the pace.
-    // Reading takes several seconds within one sim minute. Refresh the countdown each real second too.
-    const decisionSeconds =
-      s.moment && rate > 0
-        ? Math.ceil((Math.min(s.moment.until, nightEnd(s)) - s.minute - pacer.progress) / rate - 1e-9)
-        : null;
-    const key = `${s.minute}|${run.log.length}|${s.phase}|${pacer.speed}|${rate.toFixed(3)}|${pacer.slowed(run)}|${decisionSeconds}`;
-    if (!force && key === lastKey) return;
-    lastKey = key;
-    sinceFrame = 0;
-    const frame = buildFrame(s, pacer.progress, pacer.slowed(run), isSeason(s) ? rate * DAY : rate);
-    deaths();
-    host.post({ type: 'frame', frame, speed: pacer.speed, inputAck });
-  };
-
   if (msg.type === 'loadFile') {
     if (!fileMode) throw new Error('Open a file session first.');
     const operation = ++loadOperation;
@@ -388,6 +577,10 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
   switch (msg.type) {
     case 'init':
       loadOperation++;
+      preparation++;
+      opening = null;
+      loading = false;
+      dropAhead();
       lastKey = '';
       if (msg.scenarioVersion !== WATCH_SCENARIO_VERSION) {
         host.gen = msg.gen;
@@ -411,7 +604,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       postShelf();
       return;
     case 'tick': {
-      if (!run || stopped) return;
+      if (!run || stopped || loading) return;
       const dt = Math.min(MAX_TICK_MS, Math.max(0, msg.dtMs));
       const raw = Math.max(0, msg.dtMs);
       clock.ticks += 1;
@@ -433,16 +626,29 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       pacer.tick(run, dt);
       if (sinceFrame >= FRAME_MS) flush(false);
       maybeSave();
+      if (run.state.phase === 'dawn' && !ahead && aheadTimer === undefined) planAhead();
       return;
     }
     case 'input': {
-      if (stopped) return;
+      if (msg.requestId !== undefined) inputAsked = msg.requestId;
+      if (stopped || leaving || loading) return;
+      if (run && msg.input.k === 'toDusk' && canPass(run.state)) {
+        clearTimeout(aheadTimer);
+        startAhead();
+        leaving = true;
+        showPassing();
+        finishLeaving();
+        return;
+      }
       const applied = run?.input(msg.input) ?? false;
       if (run && applied) pacer.follow(run);
-      if (msg.requestId !== undefined) inputAck = msg.requestId;
+      inputAck = inputAsked;
+      // The title's preparation is for someone who means to go on, not for someone who began anew.
+      if (applied && opening && !opening.done) opening = null;
       // Report the accepted state before preparing the chronicle's potentially large archive.
       flush(true);
       if (applied) maybeSave();
+      planAhead();
       return;
     }
     case 'speed':
@@ -498,61 +704,55 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
     case 'shelf':
       postShelf();
       return;
+    case 'prepare': {
+      const id = msg.id;
+      if (opening?.id === id || loading) return;
+      const mine = ++preparation;
+      void readOpening(id)
+        .then((o) => {
+          if (!o || mine !== preparation || run?.state.phase !== 'goal') return;
+          opening = o;
+          pump();
+        })
+        .catch(() => {
+          // Nothing is shown for a preparation nobody asked for. Opening the page reads it again and says why.
+        });
+      return;
+    }
     case 'load': {
       const operation = ++loadOperation;
+      preparation++;
+      loading = true;
       const gen = msg.gen;
       const id = msg.id;
       // Keep where this chronicle stands before opening another.
       if (run && behind()) save('auto');
-      void loadPage(id).then(async (snap) => {
+      const refuse = (error?: string) => {
         if (operation !== loadOperation) return;
-        if (!id.endsWith(':auto') && !id.includes(':vol:')) {
-          const page = (await listPages()).find((p) => p.id === id);
-          if (operation !== loadOperation) return;
-          if (!page || !canRestoreSeason(page, snap)) {
-            host.post({ type: 'loaded', ok: false, id }, gen);
-            return;
-          }
-        }
-        let next: WatchRun | null = null;
-        let loadError: string | undefined;
-        try {
-          // A page written before characters carried authority is an older save: refuse it plainly.
-          if (snap && !snap.fileOrigin && snap.castAuthority === undefined) throw new Error(WATCH_OLD_SAVE);
-          if (snap)
-            await validateCastRecord(
-              'watch',
-              snap as unknown as Record<string, unknown>,
-              snap.fileOrigin ? { provenanceOnly: true } : {},
-            );
-          next = snap ? WatchRun.resume(snap) : null;
-          // A page that parses but has the wrong shape fails here, before it replaces the running game
-          // (security review H2, S4), not on the next tick.
-          if (next) buildFrame(next.state, 0, false);
-        } catch (error) {
-          loadError = error instanceof Error ? error.message : String(error);
-          next = null;
-        }
-        if (!next) {
-          host.post({ type: 'loaded', ok: false, id, ...(loadError ? { error: loadError } : {}) }, gen);
-          return;
-        }
+        loading = false;
+        host.post({ type: 'loaded', ok: false, id, ...(error ? { error } : {}) }, gen);
+        // The run on the table goes on, and whatever was tapped meanwhile was not taken.
+        inputAck = inputAsked;
+        if (run) flush(true);
+      };
+      const install = (next: WatchRun, snap: Snapshot) => {
         if (operation !== loadOperation) return;
+        loading = false;
         host.gen = gen;
         // A closed volume taken up again is a new chronicle; a running page continues its own.
         const fork = id.includes(':vol:');
         begin(next, fork ? newChronicleId() : (id.split(':')[0] ?? id));
-        castAuthority = snap?.fileOrigin ? localCastAuthority() : structuredClone(snap?.castAuthority);
-        castSources = snap?.fileOrigin ? {} : structuredClone(snap?.castSources ?? {});
-        castOwnership = snap?.fileOrigin ? {} : structuredClone(snap?.castOwnership ?? {});
-        castLocalOnly = snap?.fileOrigin ? true : (snap?.castLocalOnly ?? false);
-        castSkipped = snap?.fileOrigin ? [] : structuredClone(snap?.castSkipped ?? []);
+        castAuthority = snap.fileOrigin ? localCastAuthority() : structuredClone(snap.castAuthority);
+        castSources = snap.fileOrigin ? {} : structuredClone(snap.castSources ?? {});
+        castOwnership = snap.fileOrigin ? {} : structuredClone(snap.castOwnership ?? {});
+        castLocalOnly = snap.fileOrigin ? true : (snap.castLocalOnly ?? false);
+        castSkipped = snap.fileOrigin ? [] : structuredClone(snap.castSkipped ?? []);
         if (fork) save('auto');
         host.post({ type: 'loaded', ok: true, id, seed: next.seed });
         host.post({
           type: 'castReady',
           requestId: 0,
-          ...(snap?.fileOrigin ? { fileOrigin: true as const } : {}),
+          ...(snap.fileOrigin ? { fileOrigin: true as const } : {}),
           ownership: castOwnership,
           authority: castAuthority,
           sources: castSources,
@@ -561,7 +761,21 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         });
         flush(true);
         postShelf();
-      });
+        planAhead();
+      };
+      const held = opening?.id === id ? opening : null;
+      opening = null;
+      void (async () => {
+        // The title page's preparation, if the page is still the one it read.
+        const still = held && (await listPages()).find((p) => p.id === id)?.savedAt === held.savedAt;
+        const o = still ? held : await readOpening(id);
+        if (operation !== loadOperation) return;
+        if (!o) return refuse();
+        opening = o;
+        o.done = (next, error) => (next ? install(next, o.snap) : refuse(error ?? undefined));
+        settleOpening(o);
+        if (opening) pump();
+      })().catch((error) => refuse(error instanceof Error ? error.message : String(error)));
       return;
     }
   }

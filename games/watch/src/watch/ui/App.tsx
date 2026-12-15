@@ -4,7 +4,7 @@
  * hopes and feedback. Presentation pacing does not change simulation rules or replay inputs.
  */
 import { phoneStage } from '@adam0white/lab-kit';
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CastLifeNote, CastStartGate } from '../../shared/CastMenu.tsx';
 import { checkpointCast, fileSession, readGameFile, selectCast } from '../../shared/cast-runtime.ts';
 import { Decoration } from '../../shared/Decoration.tsx';
@@ -19,6 +19,7 @@ import { type PostId, postSection, SECTIONS, type SectionId, type WatcherId } fr
 import { WATCH_OLD_SAVE } from '../sim/hf4.ts';
 import type { Moment } from '../sim/moments.ts';
 import type { Speed } from '../sim/pace.ts';
+import type { Passing } from '../sim/passing.ts';
 import type { Press } from '../sim/state.ts';
 import { TALKS_PER_DAY, type Topic } from '../sim/talk.ts';
 import type { Frame, FrameVillager, FrameWatcher } from '../sim/view.ts';
@@ -40,10 +41,11 @@ import {
 } from './pages.tsx';
 import { Granary, Impressions, Pips, Rope, ropeCondition, WinterProgress } from './parts.tsx';
 import { PageActions, PageCommitContext } from './SheetActions.tsx';
+import type { AdapterOptions } from './scene/adapter.ts';
 import type { SceneHandle } from './scene/scene.ts';
 import type { SceneHit } from './scene/types.ts';
 import { WatchScene } from './scene/WatchScene.tsx';
-import { useWatch, type WatchActions } from './useWatch.ts';
+import { useWatch, type Watch, type WatchActions } from './useWatch.ts';
 import {
   awayWords,
   controlledWatchesLeft,
@@ -101,8 +103,21 @@ type Detail = 'grain' | { person: WatcherId };
 export function App() {
   const [fileError, setFileError] = useState<string | null>(null);
   const fileRead = useRef(0);
-  const { frame, runIdentity, inputPending, speed, error, seed, shelf, saving, current, actions } =
-    useWatch();
+  const {
+    frame,
+    runIdentity,
+    inputPending,
+    speed,
+    error,
+    seed,
+    shelf,
+    saving,
+    current,
+    opening,
+    passing,
+    actions,
+  } = useWatch();
+  const light = useMemo(() => (passing ? passingLight(passing) : undefined), [passing]);
   const [selected, setSelectedState] = useState<WatcherId | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const picture = usePictureSettings();
@@ -444,6 +459,7 @@ export function App() {
   const showingTitle = !fileSession && (title || frame.phase === 'goal');
   const showSpeed = !showingTitle && (frame.phase === 'night' || SEASON_PHASES.has(frame.phase));
   const ids = speedIds(SEASON_PHASES.has(frame.phase));
+  const passes = !showingTitle && frame.phase === 'dawn' ? (passing ?? null) : null;
   const displayFrame = showingTitle ? { ...frame, phase: 'goal' as const } : frame;
   const showPicture = picture.look !== 'off' && SCENE_PHASES.has(displayFrame.phase);
   const detailPerson =
@@ -552,13 +568,14 @@ export function App() {
           {showPicture ? (
             <WatchScene
               key={runIdentity}
-              frame={displayFrame}
+              frame={passes ? passes.frame : displayFrame}
               title={showingTitle}
+              passing={passes ? light : undefined}
               look={picture.look}
               sound={picture.sound}
               selected={selected}
               handle={scene}
-              onHit={showingTitle ? undefined : onSceneHit}
+              onHit={showingTitle || passes ? undefined : onSceneHit}
             />
           ) : (
             <MapCanvas frame={displayFrame} selected={selected} onHit={onHit} />
@@ -627,6 +644,7 @@ export function App() {
                   actions={actions}
                   shelf={shelf}
                   current={current}
+                  progress={opening}
                   onContinue={title ? () => setTitle(false) : undefined}
                   onNew={() => {
                     setTitle(false);
@@ -662,7 +680,9 @@ export function App() {
                   onRequest={requestInput}
                 />
               ) : null}
-              {!showingTitle && frame.phase === 'dawn' ? (
+              {passes ? (
+                <PassingPanel passing={passes} />
+              ) : !showingTitle && frame.phase === 'dawn' ? (
                 <DawnPanel frame={frame} actions={actions} inputPending={inputPending} />
               ) : null}
               {!showingTitle && frame.phase === 'fallen' ? (
@@ -991,6 +1011,7 @@ export function GoalPage({
   actions,
   shelf,
   current,
+  progress = null,
   onContinue,
   onNew,
 }: {
@@ -998,6 +1019,8 @@ export function GoalPage({
   actions: WatchActions;
   shelf: PageInfo[];
   current: string;
+  /** How far the saved page is rebuilt, whether or not it has been asked for. */
+  progress?: Watch['opening'];
   onContinue?: () => void;
   onNew?: () => void;
 }) {
@@ -1007,6 +1030,16 @@ export function GoalPage({
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState('');
   const [opening, setOpening] = useState(false);
+  // The last chronicle is rebuilt while the title is read, once the title itself has been drawn.
+  const ready = onContinue ? undefined : saved?.id;
+  useEffect(() => {
+    if (!ready) return;
+    let frameId = requestAnimationFrame(() => {
+      frameId = requestAnimationFrame(() => actions.prepare?.(ready));
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [ready, actions]);
+  const percent = progress && progress.id === saved?.id ? Math.floor(progress.progress * 100) : 0;
   const resume = async () => {
     if (onContinue) return onContinue();
     if (!saved) return;
@@ -1042,9 +1075,11 @@ export function GoalPage({
         {saved || onContinue ? (
           <>
             <button type="button" className="w-primary" disabled={opening} onClick={resume}>
-              {opening ? 'Opening the chronicle…' : 'Continue the chronicle'}
+              {opening ? `Opening the chronicle… ${percent}%` : 'Continue the chronicle'}
             </button>
-            {opening ? <small role="status">A long chronicle can take several minutes to open.</small> : null}
+            {opening ? (
+              <small role="status">Every night you played is lived again to check the page.</small>
+            ) : null}
             <small>{saved ? `${yearWords(saved.year)}, ${pageWhen(saved.when)}` : frame.date}</small>
             {confirm ? (
               <>
@@ -1080,6 +1115,7 @@ export function GoalPage({
           shelf={shelf}
           current={current}
           actions={actions}
+          progress={progress}
           onClose={() => setSheet(null)}
           onLoaded={onContinue}
         />
@@ -2045,6 +2081,39 @@ function RefugeChecklist({ frame }: { frame: Frame }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The light of the hour while a day passes; whole days of the winter are shown by daylight, in their own weather. */
+function passingLight(passing: Passing): AdapterOptions['passing'] {
+  if (passing.kind === 'winter') return { light: 'day', day: passing.at };
+  return { light: passing.at < 8 ? 'dawn' : 'day' };
+}
+
+/** The day between two watches, or the weeks to the thaw, told as they are lived. */
+export function PassingPanel({ passing }: { passing: Passing }) {
+  const winter = passing.kind === 'winter';
+  return (
+    <div className="w-page w-passing">
+      <h2>{winter ? 'The rest of the winter passes' : 'The village lives through the day'}</h2>
+      <p className="w-passing-when">{passing.when}</p>
+      <progress max={1} value={passing.progress} aria-label={winter ? 'Until the thaw' : 'Until dusk'} />
+      <ol className="w-passing-lines">
+        {passing.lines
+          .slice(-6)
+          .reverse()
+          .map((line) => (
+            <li key={`${line.when}-${line.text}`}>
+              <time>{line.when}</time> {settingWords(line.text)}
+            </li>
+          ))}
+      </ol>
+      <p className="w-note">
+        {winter
+          ? 'The usual watches go on without you. You can close this page: your chronicle is kept at the last dawn.'
+          : 'You can close this page: your chronicle is kept at this dawn.'}
+      </p>
+    </div>
   );
 }
 

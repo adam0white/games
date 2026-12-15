@@ -1582,7 +1582,7 @@ it('says a chronicle is opening, since a long one replays for minutes', async ()
   const primary = () => container.querySelector<HTMLButtonElement>('button.w-primary');
   expect(primary()?.textContent).toBe('Continue the chronicle');
   await act(async () => primary()?.click());
-  expect(primary()?.textContent).toBe('Opening the chronicle…');
+  expect(primary()?.textContent).toBe('Opening the chronicle… 0%');
   expect(primary()?.disabled).toBe(true);
   await act(async () => finish(false));
   expect(primary()?.textContent).toBe('Continue the chronicle');

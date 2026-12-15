@@ -11,7 +11,7 @@
 
 import type { CastChapter } from '../../shared/cast-chapter.ts';
 import { FRAMEWORK_PACKAGE_VERSION, stableStringify } from '../../shared/playtest.ts';
-import { actorRuntime, adoptRuntime, observerCues, saveActors } from './actor.ts';
+import { actorRuntime, adoptRuntime, observerCues, type SimEvent, saveActors } from './actor.ts';
 import { readCapacities } from './actor-effects.ts';
 import { ALL_POST_IDS, DAY, WINTER_RULES } from './config.ts';
 import { WATCH_OLD_SAVE, WatchActors } from './hf4.ts';
@@ -19,9 +19,10 @@ import { ownsWarningCast, validateLocalWarningState, validLocalWarningInput } fr
 import { applyInput, canPass, clockRuns, type Input, newGame, passDay, stepMinute } from './night.ts';
 import {
   LEGACY_WATCH_SCENARIO,
-  legacyWatchRules,
-  markLegacyWatchRules,
+  markWatchScenario,
   WATCH_SCENARIO_VERSION,
+  WATCH_SCENARIOS,
+  watchScenario,
 } from './rules.ts';
 import type { WatchState } from './state.ts';
 import { installActorViews } from './state.ts';
@@ -252,11 +253,9 @@ export function endState(s: WatchState): EndState {
  * 10: each pair waits one year after a proposal; legacy pages without proposalHolds retain the old rules.
  * 20–22: immediate dusk decisions and an explicit silence input.
  * 27: repairs to night requests and the dawn account. Scenario 26 retains its rules for existing runs.
+ * 28: still stretches of the night, and the days nobody watches, are lived in longer steps. 27 retains its rules.
  */
-export function scenarioForState(
-  s: WatchState,
-  scenario = legacyWatchRules(s) ? LEGACY_WATCH_SCENARIO : WATCH_SCENARIO_VERSION,
-): number {
+export function scenarioForState(s: WatchState, scenario = watchScenario(s)): number {
   checkScenario(scenario);
   if (!s || s.version !== 5 || !s.actors) throw new Error(WATCH_OLD_SAVE);
   if (!s.hardship || !s.duskRest || !s.localWarning) throw new Error(WATCH_OLD_SAVE);
@@ -264,8 +263,7 @@ export function scenarioForState(
   return scenario;
 }
 function checkScenario(scenario: number): void {
-  if (scenario !== WATCH_SCENARIO_VERSION && scenario !== LEGACY_WATCH_SCENARIO)
-    throw new Error(WATCH_OLD_SAVE);
+  if (!WATCH_SCENARIOS.includes(scenario)) throw new Error(WATCH_OLD_SAVE);
 }
 function validateEdition(s: WatchState): void {
   validateLocalWarningState(s);
@@ -465,9 +463,11 @@ export class WatchRun {
   private passing: {
     m: number;
     i: Input;
-    parts: Generator<void, void>;
+    parts: Generator<SimEvent[], void>;
     back: () => void;
   } | null = null;
+  /** What people did in the last part `pass` lived. */
+  happened: readonly SimEvent[] = [];
 
   constructor(
     seed: number,
@@ -481,7 +481,7 @@ export class WatchRun {
       this.log = from.log.map((e) => ({ m: e.m, i: { ...e.i } }));
       this.fileOrigin = from.fileOrigin;
     } else {
-      this.state = newGame(seed, castChapter, scenario === LEGACY_WATCH_SCENARIO);
+      this.state = newGame(seed, castChapter, scenario);
     }
   }
 
@@ -515,7 +515,7 @@ export class WatchRun {
   snapshot(): Snapshot {
     saveActors(this.state);
     const state = installActorViews(structuredClone(this.state));
-    if (legacyWatchRules(this.state)) markLegacyWatchRules(state);
+    markWatchScenario(state, watchScenario(this.state));
     return {
       scenario: scenarioForState(this.state),
       seed: this.seed,
@@ -539,6 +539,29 @@ export class WatchRun {
     return true;
   }
 
+  /** A copy of everything the run stands on. The people's archive is not copied: it is packed again when needed. */
+  private apart() {
+    const { archive: _packed, ...actors } = this.state.actors;
+    return {
+      people: actorRuntime(this.state).fork(),
+      before: structuredClone({ ...this.state, actors }),
+    };
+  }
+
+  /** The same run, to be lived on by itself: nothing done to the branch reaches this one. */
+  branch(): WatchRun {
+    if (this.passing) throw new Error('The day is not over: there is nothing whole to branch.');
+    const { people, before } = this.apart();
+    const state: WatchState = {
+      ...before,
+      actors: { archive: this.state.actors.archive, ...before.actors },
+    };
+    adoptRuntime(state, people);
+    installActorViews(state);
+    markWatchScenario(state, watchScenario(this.state));
+    return WatchRun.rebuilt({ seed: this.seed, log: this.log, fileOrigin: this.fileOrigin }, state);
+  }
+
   /** Whether a day, or the rest of the winter, has begun and is not over. The state is then no page: do not save it. */
   get passes(): boolean {
     return this.passing !== null;
@@ -549,9 +572,7 @@ export class WatchRun {
     if (this.passing || !canPass(this.state)) return false;
     // Daylight advances many actors and admits scheduled people. A failed transition
     // must not leave unlogged partial state for the next tick or autosave.
-    const people = actorRuntime(this.state).fork();
-    const { archive: _packed, ...actors } = this.state.actors;
-    const before = structuredClone({ ...this.state, actors });
+    const { people, before } = this.apart();
     this.passing = {
       m: this.state.minute,
       i: { k: 'toDusk' },
@@ -573,7 +594,9 @@ export class WatchRun {
     const p = this.passing;
     if (!p) return true;
     try {
-      if (!p.parts.next().done) return false;
+      const part = p.parts.next();
+      this.happened = part.value ?? [];
+      if (!part.done) return false;
     } catch (error) {
       this.passing = null;
       p.back();
@@ -636,7 +659,7 @@ class Rebuild {
   private readonly exp: Replayed;
   private readonly share: (minute: number) => number;
   private idx = 0;
-  private parts: Generator<void, void> | null = null;
+  private parts: Generator<SimEvent[], void> | null = null;
 
   constructor(exp: Replayed) {
     checkScenario(exp.scenario);

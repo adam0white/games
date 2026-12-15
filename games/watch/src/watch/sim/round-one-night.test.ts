@@ -7,7 +7,7 @@ import { followNightRecords, wakeQuestion } from './night-records.ts';
 import { Pacer } from './pace.ts';
 import { WatchWorld } from './people.ts';
 import { publicFixture, requirePerson } from './public-fixture.ts';
-import { markLegacyWatchRules } from './rules.ts';
+import { markLegacyWatchRules, markWatchScenario } from './rules.ts';
 import { WatchRun } from './run.ts';
 import { SPRING_DAY } from './season.ts';
 import { buildFrame } from './view.ts';
@@ -201,7 +201,7 @@ it('leaves a casualty in place when a carry is interrupted before completion', (
 });
 
 it.each(
-  [26, 27].flatMap((version) =>
+  [26, 27, 28].flatMap((version) =>
     (['fallen', 'fallen asleep', 'not fallen', 'already carried', 'already home'] as const).map(
       (condition) => [version, condition] as const,
     ),
@@ -213,7 +213,7 @@ it.each(
     if (condition !== 'not fallen') tamar.state.body.downed = { since: 1280 * 60_000, reason: 'injury' };
     if (condition === 'fallen asleep') tamar.state.body.sleepPressure = 1;
   });
-  if (version === 26) markLegacyWatchRules(s);
+  markWatchScenario(s, version);
   if (condition === 'already carried') {
     s.carried.tamar = true;
     s.place.tamar = 'hall';
@@ -232,7 +232,7 @@ it.each(
 it('lets a frightened watcher defend the wall instead of offering to freeze or doze', () => {
   const raid = (version: number) => {
     const s = atNight();
-    if (version === 26) markLegacyWatchRules(s);
+    markWatchScenario(s, version);
     s.tokens = [
       { id: 1, kind: 'wolf', section: 'gate', state: 'foot', pos: 1, hp: 1, climb: 0, since: s.minute },
     ];
@@ -240,6 +240,7 @@ it('lets a frightened watcher defend the wall instead of offering to freeze or d
   };
   expect(raid(27)).toContain('hold-post');
   for (const action of ['freeze', 'run-off', 'doze']) expect(raid(27)).not.toContain(action);
+  expect(raid(28)).toEqual(raid(27));
   // Older chronicles replay the offers they were played with.
   expect(raid(26)).toEqual(expect.arrayContaining(['freeze', 'run-off', 'doze']));
 });

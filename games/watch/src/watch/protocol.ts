@@ -4,6 +4,7 @@ import type { TelemetryReply, TelemetryRequest } from '../shared/worker-telemetr
 /** Messages between the Night Watch page and its worker. Every reply echoes the run's `gen`. */
 import type { Input } from './sim/night.ts';
 import type { Speed } from './sim/pace.ts';
+import type { Passing } from './sim/passing.ts';
 import type { PlaytestExport } from './sim/run.ts';
 import type { Frame } from './sim/view.ts';
 import type { PageInfo } from './store.ts';
@@ -36,6 +37,8 @@ export type MainToWorker =
   | { type: 'export'; requestId: number }
   /** List the saved pages (answered with `shelf`). */
   | { type: 'shelf' }
+  /** Begin rebuilding a saved page before it is asked for (the title page does this). A later `load` joins it. */
+  | { type: 'prepare'; id: string }
   /** Open a chronicle at its running page, or take up a closed volume as a new chronicle, as a new run generation. */
   | { type: 'load'; id: string; gen: number };
 
@@ -54,6 +57,10 @@ export type WorkerReply =
   | { type: 'shelf'; pages: PageInfo[]; saving: boolean; current: string }
   /** A load finished: `ok` false if the page was gone or unreadable (the old run goes on). */
   | { type: 'loaded'; ok: boolean; id: string; seed?: number; error?: string }
+  /** How far the opening of a saved page is, 0 to 1. */
+  | { type: 'opening'; id: string; progress: number }
+  /** The day between two watches, or the rest of the winter, as it is being lived. The page stays the dawn's. */
+  | { type: 'passing'; passing: Passing }
   | { type: 'error'; message: string };
 
 export type WorkerToMain = WorkerReply & { gen: number };

@@ -19,7 +19,16 @@
  * village ends its volume and the chronicle; a new seed starts a new village).
  */
 
-import { actorAt, actorInput, actorPeople, actorRuntime, publicOffer } from './actor.ts';
+import type { Json, Offer } from '@adam0white/human-framework';
+import {
+  actorAt,
+  actorInput,
+  actorPeople,
+  actorRuntime,
+  type Person,
+  publicOffer,
+  type SimEvent,
+} from './actor.ts';
 import { skillLevel, tend } from './actor-effects.ts';
 import { flushActors, physicalLedger, schedulePrayerDay } from './actor-world.ts';
 import {
@@ -60,7 +69,7 @@ import {
 } from './life.ts';
 import { planNight, presentIds, stepPeople } from './night.ts';
 import { isWatcher, nameOf, personOf } from './people.ts';
-import { legacyWatchRules } from './rules.ts';
+import { legacyWatchRules, quietWatchRules } from './rules.ts';
 import { nextRandom, UNHURT_QUESTIONS, type WatchState, worldRng } from './state.ts';
 import { fearedSection } from './voices.ts';
 import { closeVolume, openVolume, volumeResolved } from './volume.ts';
@@ -110,10 +119,14 @@ export function liveDays(s: WatchState, until: number): void {
 }
 
 /** `liveDays`, pausing after each day. */
-function* routineDays(s: WatchState, until: number): Generator<void, void> {
+function* routineDays(s: WatchState, until: number): Generator<SimEvent[], void> {
   if (until <= s.minute) return;
   const routine = routineFor(s);
   while (s.minute < until) {
+    if (quietWatchRules(s) && s.minute % DAY === 0 && until - s.minute >= DAY) {
+      yield* quietDay(s, routine);
+      continue;
+    }
     const day = Math.floor(s.minute / DAY),
       end = Math.min(until, (day + 1) * DAY),
       at = actorAt(s),
@@ -183,11 +196,7 @@ function* routineDays(s: WatchState, until: number): Generator<void, void> {
     const ledger = physicalLedger(s);
     ledger.year = s.year;
     ledger.ration = s.yearGrain.hungry ? 0.35 : 0.6;
-    const offerInputs = runtime.offerInputs(
-      at,
-      rows,
-      ledger as unknown as import('@adam0white/human-framework').Json,
-    );
+    const offerInputs = runtime.offerInputs(at, rows, ledger as unknown as Json);
     s.actors.queued.push(...offerInputs);
     for (const row of rows) {
       const p = people.find((p) => p.id === row.person);
@@ -237,8 +246,144 @@ function* routineDays(s: WatchState, until: number): Generator<void, void> {
     s.minute = end;
     readDeaths(s, events);
     dayHook(s)(undefined, day, end);
-    yield;
+    yield events;
   }
+}
+
+/** A day nobody watches: people rise at six, eat at two in the afternoon and lie down at nine. */
+const RISE = 6 * 60;
+const MEAL = 14 * 60;
+const LIE_DOWN = 21 * 60;
+/** Minutes a choice stays open, so that everyone has finished the last thing and begun the next. */
+const CHOOSING = 5;
+/** Evening company and prayer are part of any day here, not a way to spend one. */
+const IN_PASSING = new Set(['supper', 'pray', 'an evening at the well', 'sleep']);
+
+/**
+ * A day nobody watches, in scenario 28. Each person makes two real choices: what to do with the day, and to sleep.
+ * Between them no offer is open, so nobody weighs the same work again every half hour; that reweighing was nearly
+ * all of the cost of a routine day. The body, the feelings, memory, prayer and chance run on HF's daily clock as
+ * before. The village's meal is the host's: it is eaten whatever the day was spent on. It pauses between these
+ * parts only so that a page stays able to answer; what people did is told once, when the day is over.
+ */
+function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Generator<SimEvent[], void> {
+  const start = s.minute,
+    day = Math.floor(start / DAY),
+    events = [...s.actorEvents],
+    ration = s.yearGrain.hungry ? 0.35 : 0.6;
+  s.actorEvents = [];
+  const people = () => actorPeople(s).filter((p) => p.body.alive);
+  const live = (minute: number) => {
+    events.push(
+      ...flushActors(s, minute, false, { mode: 'daily' as const, dayMs: 86400000 as const, anchor: 0 }),
+    );
+    s.minute = minute;
+  };
+  const offer = (offersOf: (p: Person) => Offer[]) => {
+    const ledger = physicalLedger(s);
+    ledger.year = s.year;
+    ledger.ration = ration;
+    const inputs = actorRuntime(s).offerInputs(
+      actorAt(s),
+      people().map((p) => ({ person: p.id, offers: offersOf(p) })),
+      ledger as unknown as Json,
+    );
+    s.actors.queued.push(...inputs);
+  };
+  for (const p of people())
+    if (s.cast[p.id]?.prays || p.id === 'keeper') schedulePrayerDay(s, p.id, day, actorAt(s));
+  live(start + RISE);
+  offer((p) => dayOffers(s, p, day, routine));
+  for (const p of people())
+    actorInput(s, 'decision.requested', {
+      person: p.id,
+      reason: 'An ordinary village day',
+      treatment: 'ordinary',
+      offerRevision: offeredRevision(s, p.id),
+    });
+  live(start + RISE + CHOOSING);
+  yield [];
+  offer(() => []);
+  for (const p of people()) {
+    const eaten = `watch:meal:${p.id}:${day}`;
+    actorInput(
+      s,
+      'body.received',
+      {
+        person: p.id,
+        evidenceId: eaten,
+        receipt: { type: 'consumed', actionReceipt: eaten, received: { food: ration, water: 1 } },
+      },
+      undefined,
+      minuteMs(start + MEAL),
+    );
+  }
+  live(start + LIE_DOWN - CHOOSING);
+  yield [];
+  offer((p) => [
+    publicOffer(p.id, {
+      id: `quiet:${day}:sleep`,
+      action: 'sleep',
+      label: 'sleep at home',
+      duration: RISE + DAY - LIE_DOWN,
+      effort: 0,
+      mode: 'sleep',
+      advertises: { sleep: 0.9, rest: 0.5 },
+    }),
+  ]);
+  live(start + LIE_DOWN + CHOOSING);
+  offer(() => []);
+  live(start + DAY);
+  readDeaths(s, events);
+  dayHook(s)(undefined, day, start + DAY);
+  yield events;
+}
+
+/** The revision a person's decision is asked against: the one just queued, or the one they hold. */
+function offeredRevision(s: WatchState, person: string): number {
+  const queued = s.actors.queued.findLast((i) => i.kind === 'offers.received' && i.payload.person === person);
+  return queued?.kind === 'offers.received' ? queued.payload.revision : actorRuntime(s).offerRevision(person);
+}
+
+/** The ways to spend a day nobody watches: each kind of work or play this person has, or a day at home. */
+function dayOffers(s: WatchState, p: Person, day: number, routine: ReturnType<typeof routineFor>): Offer[] {
+  const post = s.posts[p.id];
+  const own = p.id !== 'keeper' && s.cast[p.id]?.status === 'here' ? routine(p, day).activities : [];
+  const supper = { food: 0.6, water: 0.5 };
+  // A day at home is spent with whoever shares this person's table and evenings; work, with those who share it.
+  const company = [...new Set(own.filter((a) => IN_PASSING.has(a.action)).flatMap((a) => a.with ?? []))];
+  return [
+    ...own
+      .filter((a) => !IN_PASSING.has(a.action))
+      .map((a, i) =>
+        publicOffer(p.id, {
+          id: `quiet:${day}:${i}`,
+          action: a.action,
+          label: a.action,
+          duration: LIE_DOWN - RISE,
+          // The same work spread over the whole day, so the same toil.
+          effort: ((a.tags?.includes('work') ? 0.35 : 0.1) * a.minutes) / (LIE_DOWN - RISE),
+          mode: 'awake',
+          advertises:
+            a.action === 'play'
+              ? { ...supper, leisure: 0.3, belonging: 0.1 }
+              : { ...supper, competence: 0.1, meaning: 0.04 },
+          tags: a.tags,
+          with: a.with,
+          skill: a.skill,
+          ...(a.action === 'stand the wall' && post ? { targetId: postSection(post) } : {}),
+        }),
+      ),
+    publicOffer(p.id, {
+      id: `quiet:${day}:home`,
+      action: 'rest',
+      label: 'rest at home',
+      duration: LIE_DOWN - RISE,
+      effort: 0,
+      advertises: { ...supper, rest: 0.3, leisure: 0.1 },
+      with: company,
+    }),
+  ];
 }
 
 /** Lives minute by minute (in hourly steps) from now to `until`. */
@@ -247,12 +392,12 @@ function liveHours(s: WatchState, until: number): void {
 }
 
 /** `liveHours`, pausing after each hour. */
-function* routineHours(s: WatchState, until: number): Generator<void, void> {
+function* routineHours(s: WatchState, until: number): Generator<SimEvent[], void> {
   for (let t = Math.min(until, s.minute + 60); ; t = Math.min(until, t + 60)) {
     s.minute = t;
-    stepPeople(s, t);
+    const events = stepPeople(s, t);
     if (t >= until) break;
-    yield;
+    yield events;
   }
 }
 
@@ -290,12 +435,15 @@ export function endWinter(s: WatchState): void {
   for (const _day of winterDays(s));
 }
 
-/** `endWinter`, pausing after each hour of the first day and each day after it, so a page can show it. */
-export function* winterDays(s: WatchState): Generator<void, void> {
+/** The midnight the winter ends at: the thaw. */
+export const winterEnd = (s: WatchState): number => yearStart(s) + SPRING_DAY * DAY;
+
+/** `endWinter`, pausing after each hour of the first day and each day after it, and telling what people did. */
+export function* winterDays(s: WatchState): Generator<SimEvent[], void> {
   const midnight = (Math.floor(s.minute / DAY) + 1) * DAY;
   yield* routineHours(s, midnight);
   for (const id of presentIds(s)) s.place[id] = 'village';
-  yield* routineDays(s, yearStart(s) + SPRING_DAY * DAY);
+  yield* routineDays(s, winterEnd(s));
   thaw(s);
 }
 

@@ -57,6 +57,8 @@ export interface AdapterOptions {
   selected?: string | null;
   /** Sacks the spring sowing takes (`SOW_SEED` in the sim): the seed line stands this far above the food line. */
   seedSacks?: number;
+  /** Time passing between two pages: the light of the hour, and the weather of each day when whole days pass. */
+  passing?: { light: ScenePhase; day?: number };
 }
 
 /** Strands drawn on the bell rope; the same count as the game's `Rope` part. */
@@ -179,7 +181,7 @@ function housesOf(f: SceneSource, phase: ScenePhase, progress: number, people: S
 }
 
 export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): SceneState {
-  const phase = scenePhase(f.phase, f.clock);
+  const phase = options.passing?.light ?? scenePhase(f.phase, f.clock);
   const night = isNight(phase);
   const progress = night ? Math.max(0, Math.min(1, f.nightProgress)) : phase === 'dusk' ? 0 : 1;
   const watching = phase === 'dusk' || night;
@@ -287,7 +289,12 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
     phase,
     progress,
     moon: moonFor(f.year, nightNo),
-    weather: phase === 'day' ? 'clear' : weatherFor(f.year, nightNo),
+    weather:
+      options.passing?.day !== undefined
+        ? weatherFor(f.year, options.passing.day)
+        : phase === 'day'
+          ? 'clear'
+          : weatherFor(f.year, nightNo),
     walls: f.sections.map((sec) => ({
       id: sec.id,
       name: sec.name,
