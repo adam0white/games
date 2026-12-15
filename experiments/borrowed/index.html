@@ -161,7 +161,7 @@ import { read, readJson, write } from '../kit/save.js';
 import { sharedDate } from '../kit/daily.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
-import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
+import { keyBoard, keyLine, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -171,6 +171,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus
 import { settings } from '../kit/settings.js';
 import { home, homeResult } from '../kit/home.js';
 import { CASES, planOf, caseSeed, starsOf, solvedRun, nextCase, starTargets } from './cases.js';
+const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -2369,7 +2370,7 @@ const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(
 function localize() {
   apply(); galTip.update(); placePowers();
   for (const b of document.querySelectorAll('.language')) langLabel(b, lang());
-  document.title = t('title');
+  document.title = t('title'); tip.update();
   menuLabels();
   soundLabel();
   scoringLine();

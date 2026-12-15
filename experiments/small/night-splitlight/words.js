@@ -3,6 +3,7 @@ import { words } from '../../kit/i18n.js';
 // Turkish was written without a native reader; see NOTES.
 export const tables = {
   en: {
+    keys: 'Keys: Tab to the angle, arrows turn the part. Tab to a part and press Enter to pick it.',
     title: 'Splitlight',
     canvasAria: 'A light beam crosses the bench. {do}, so each colour reaches its receiver.',
     hintAsk: 'Hint', hintOn: 'Hint shown', skip: 'Skip plate', withHint: 'with a hint',
@@ -51,6 +52,7 @@ export const tables = {
     p13: 'Focus', p14: 'Back to white', p15: 'Ruled glass', p16: 'Wandering eye', p17: 'Mirror and grating', p18: 'Full spectrum',
   },
   tr: {
+    keys: 'Tuşlar: Tab ile açıya geç, oklar parçayı döndürür. Bir parça seçmek için Tab ile gel, Enter bas.',
     title: 'Splitlight',
     canvasAria: 'Bir ışık demeti tezgâhtan geçer. {do}; her renk kendi alıcısına ulaşsın.',
     hintAsk: 'İpucu', hintOn: 'İpucu açık', skip: 'Levhayı geç', withHint: 'ipucuyla',

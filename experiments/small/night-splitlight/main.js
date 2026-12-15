@@ -4,6 +4,7 @@ import { hint } from '../../kit/hint.js';
 import { home } from '../../kit/home.js';
 import { lab, agentRun } from '../../kit/lab.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
+import { keyLine } from '../../kit/keys.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
 import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js';
@@ -25,6 +26,7 @@ import { par as solverPar, playPar } from './solver.js';
 import { lang } from './words.js';
 
 const { t } = lang;
+const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 const el = id => document.getElementById(id);
 const canvas = el('field'), ctx = canvas.getContext('2d'), slider = el('angle');
 const key = 'night-splitlight:';
@@ -130,7 +132,7 @@ const controlWord = ([p, dof]) => {
 const dayLabel = () => { try { return new Date(benchDay + 'T12:00:00Z').toLocaleDateString(lang.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return benchDay; } };
 function texts() {
   lang.apply();
-  document.title = t('title');
+  document.title = t('title'); tip.update();
   el('pause').setAttribute('aria-label', t('pause'));
   if (!state) { canvas.setAttribute('aria-label', t('canvasAria', { do: t('turnPrism') })); return; }
   // The bench is described by the parts this plate's dial moves (2026-12-14: it said "Turn the glass" on mirror plates).

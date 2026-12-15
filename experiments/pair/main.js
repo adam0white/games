@@ -13,6 +13,7 @@ import { makeClub, joinClub, clubLink } from '../kit/club.js';
 import { read, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -20,6 +21,7 @@ import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
+const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
 playZoom({ surface: null }); // all of it zooms: play is taps on buttons (WCAG 1.4.4); no double-tap zoom (note #74)
 const $ = id => document.getElementById(id);
@@ -1425,7 +1427,7 @@ function menuLabels() {
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
-  apply(); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts();
+  apply(); document.title = t('title'); tip.update(); menuLabels(); soundLabel(); redrawOpts();
   $('emojiBar').querySelectorAll('.emoji').forEach(b => b.setAttribute('aria-label', t('emojiAria', { e: b.textContent })));
   if (playing() && g && !busy && !['more', 'stop'].includes(screen)) { if (paused) stale = true; else render(); }   // under Pause the card waits for Resume
   if (screen === 'more' && g) moreCard();

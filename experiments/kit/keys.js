@@ -14,6 +14,8 @@ const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(saf
   padding: 6px 12px; border-radius: 10px; background: #000c; color: #fff; font: 600 14px/1.35 system-ui, sans-serif; text-align: center;
   pointer-events: none; z-index: 50; display: none; }
 .kit-keys.on { display: block; }
+/* Two lines at once (the game's and a focused board's, as in Borrowed Time's gallery): the board's, which comes later, shows. */
+.kit-keys.assist.on:has(~ .kit-keys.assist.on) { display: none; }
 /* With ?keys=1 the line is on for long stretches: it sits at the top, smaller and see-through, clear of Next, Again and Menu. */
 .kit-keys.assist { bottom: auto; top: calc(4px + env(safe-area-inset-top)); left: 0; right: 0; width: fit-content; margin: 0 auto; transform: none; font-size: 12px; padding: 3px 10px; background: #000a; }
 /* It covers readouts at the top (titles, counts, bars: 2026-12-15 playtest), so it goes after 7 seconds (15 until later that day). The ? key brings it back. */
