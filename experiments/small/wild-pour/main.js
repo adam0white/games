@@ -145,9 +145,13 @@ function start(n, challenge = null) {
   waves = s.glasses.map(gl => ({ h: new Float32Array(16), v: new Float32Array(16), x: [gl.x, gl.x] }));
   mode = 'play'; paused = false; show('play'); snd.release(); heading = 'low'; told = false;
   runOpen = true; rec.start({ level: n, daily: !!daily, v: 'a', forecast: forecastOn() });
-  banner(n === 1 && !daily ? t('tagline') : t('idea-' + s.L.idea));
+  // Until this device has poured once, level 1 also says how in words (2026-12-14 playtest: the first try ran out of time
+  // with nothing poured; the moving hand alone did not teach it).
+  if (n === 1 && !daily && !poured) banner(t('tagline') + ' ' + t(matchMedia('(pointer: fine)').matches ? 'howKeys' : 'howDrag'), 9000);
+  else banner(n === 1 && !daily ? t('tagline') : t('idea-' + s.L.idea));
   tone(520, 0.12, 0.08, 'triangle', 200);
 }
+let poured = save.stars.some(n => n > 0);
 function banner(text, ms = 2600) { $('banner').textContent = text; $('banner').classList.add('on'); bannerUntil = performance.now() + ms; }
 // A key let go in another app never sends its keyup here: pausing drops the held key, so Resume does not pour (F10).
 function pause() { if (mode !== 'play' || paused) return; paused = true; finger = null; keyDown = false; keyTilt = 0; snd.hold(); show('paused'); }
@@ -248,7 +252,7 @@ function react() {
       heading = h;
     }
   }
-  if (s.events.includes('out') && (finger || keyDown || (useSensor && sensor !== null))) help.done(); // the player poured: lesson learned
+  if (s.events.includes('out') && (finger || keyDown || (useSensor && sensor !== null))) { help.done(); if (!poured) { poured = true; bannerUntil = Math.min(bannerUntil, performance.now() + 600); } } // the player poured: lesson learned
   for (const e of s.events) {
     if (e === 'drip' && now - lastDrip > 110) { lastDrip = now; ripple(); const f = 600 + s.inGlass / s.L.target * 700; tone(f, 0.05, 0.025, 'sine', 120); }
     if (e === 'line') { lineFlash = 1; buzz(20); [784, 988, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.07, 'triangle'), i * 70)); }

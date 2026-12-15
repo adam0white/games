@@ -4,6 +4,7 @@ import { words } from '../../kit/i18n.js';
 export const { t, lang, apply } = words({
   en: {
     tagline: 'Fill it to the line.',
+    howDrag: 'Slide sideways to tip the jug.', howKeys: 'Slide sideways, or hold the Right arrow, to tip the jug.',
     play: 'Play',
     daily: 'Daily pour',
     soundOn: 'Sound: on',
@@ -40,6 +41,7 @@ export const { t, lang, apply } = words({
   },
   tr: {
     tagline: 'Çizgiye kadar doldur.',
+    howDrag: 'Sürahiyi eğmek için yana kaydır.', howKeys: 'Sürahiyi eğmek için yana kaydır ya da Sağ ok tuşunu basılı tut.',
     play: 'Oyna',
     daily: 'Günün dökümü',
     soundOn: 'Ses: açık',

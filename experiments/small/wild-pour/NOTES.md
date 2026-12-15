@@ -414,3 +414,7 @@ Not changed: the forecast still counts a falling drop already below the rim twic
 ## 2026-12-14 — a tap on the lost card pours again (lab-i2fq)
 
 The lost card says "Tap to pour again", but only a tap on the dimmed screen around the card did that. A tap on the card itself now does too; its buttons, links and switches keep their jobs. `check.mjs chromium` passes; the new tap has no assertion of its own. Not done: the level 1 control hint, the result card entering the accessibility tree early, level 3's green line with a 1-star result, and the tuning items in lab-naip.
+
+## 2026-12-14 — level 1 says how to pour in words (lab-i2fq item 1)
+
+A blind playtest ran out level 1's clock with nothing poured: the moving hand alone did not teach the control. Until this device has poured once (or holds a star), level 1's banner adds "Slide sideways to tip the jug." (with a fine pointer: "Slide sideways, or hold the Right arrow, to tip the jug.") and stays up to 9 s, going 0.6 s after the first drop. Looked at on a Pixel 7 profile and a 500 px desktop window. `check.mjs chromium` passes; the line has no assertion. Open on the bead: the result card in the accessibility tree before it shows, the green line with a one-star result.
