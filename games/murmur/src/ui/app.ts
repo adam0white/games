@@ -62,6 +62,7 @@ import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
 import { showFeedback } from './feedback.ts';
+import { openHalil } from './halil.ts';
 import { doneLine, journalLines, journalMinute, liveRecords, type MomentRecord } from './journal.ts';
 import { lab } from './lab.ts';
 import { assertNotebookState, compactNotebook, expandNotebook, savedLocation } from './notebook.ts';
@@ -90,6 +91,7 @@ import { dayRecap, type RecapEvent, recapEvents, recapLabel, recapThreads } from
 import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
+import { bindPeople, PREMISE, peopleHtml } from './title.ts';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
 
@@ -638,7 +640,8 @@ export async function start() {
     runKey: () => s?.seed ?? 'title',
     getLogs: () => s?.log.slice(-40).map((line) => line.text) ?? [],
   });
-  if (!s) await title();
+  if (new URLSearchParams(location.search).get('with') === 'halil') playHalil();
+  else if (!s) await title();
   finishStartup();
 }
 
@@ -650,6 +653,23 @@ function expireToast() {
 function destroyScene() {
   scene?.destroy();
   scene = null;
+}
+
+function siteStorage(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Halil's month has its own page, rules and save. Dilan's week is put away first, so nothing of hers is written. */
+function playHalil() {
+  loadGeneration++;
+  destroyScene();
+  cancelAnimationFrame(raf);
+  s = null;
+  openHalil(app, { leave: () => void title(), screen: (name) => lab.screen(name) });
 }
 
 async function title() {
@@ -679,16 +699,19 @@ async function title() {
   const showNotice = notice && (!notice.dataset.shown || notice.isConnected);
   app.innerHTML = `${header()}<div class="page title"><div class="page-body">
     <h1>Two Voices</h1>
-    <p>You’re a voice in Dilan’s head. You suggest what to do, and she decides.</p>
+    <p>${PREMISE}</p>
     ${toast ? `<div class="${failureRetry ? 'start-error' : 'toast'}" role="alert"><p>${esc(toast)}</p>${failureRetry ? '<div class="failure-actions"><button id="start-retry">Try again</button><button id="start-feedback">Feedback</button></div>' : ''}</div>` : ''}
     </div><div class="title-spacer" id="title-spacer"></div>
-    <div class="page-actions actions">
-      ${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
+    ${peopleHtml(
+      `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
       <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
       <div id="new-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>
       ${savedRaw !== null && !saved ? '<button class="row" id="download-old">Download saved notebook</button>' : ''}
-      <button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>
-    </div></div>`;
+      <button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>`,
+      sceneLook(),
+      siteStorage(),
+    )}</div>`;
+  bindPeople(app, playHalil, siteStorage());
   toast = '';
   const retry = failureRetry;
   failureRetry = null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lightAt, resolveSpec } from './data.ts';
+import { lightAt, lunarLight, resolveSpec } from './data.ts';
 import { actPlan, basePose, jointTransforms, type Pose, pace, type Stance } from './pose.ts';
 import { renderView } from './render.ts';
 import { ACT_KINDS, PLACES } from './types.ts';
@@ -133,10 +133,12 @@ describe('every place draws in both looks at every time of day', () => {
     const view = renderView(spec, look, 'test');
     expect(view.html).not.toMatch(/NaN|undefined|\[object/);
     expect(view.html.startsWith('<div class="scn-view')).toBe(true);
-    expect(view.figures.filter((f) => f.who === 'dilan')).toHaveLength(1);
+    const lead = place.startsWith('hl-') ? 'halil' : 'dilan';
+    expect(view.figures.filter((f) => f.who === lead)).toHaveLength(1);
     expect(view.focus).toBeGreaterThan(200);
     expect(view.focus).toBeLessThan(1400);
-    expect(view.light).toEqual(lightAt(t));
+    // Halil's month follows the moon; Dilan's week keeps the plain crescent.
+    expect(view.light).toEqual(lead === 'halil' ? lunarLight(t, 1) : lightAt(t));
     // Decorative: nothing in it can take focus or be read out.
     expect(view.html).not.toMatch(/<(a|button|input|text|title)[\s>]/);
     for (const svg of view.html.match(/<svg [^>]*>/g) ?? []) expect(svg).toContain('aria-hidden="true"');
