@@ -7,6 +7,7 @@ import {
   createRun,
   type DeepReadonly,
   exportRun,
+  exportRunCopy,
   type Fidelity,
   forkRun,
   type HostRequest,
@@ -23,17 +24,20 @@ import {
   type Result,
   type Run,
   type RunArchive,
+  type RunCopy,
   type RunSpec,
   replay,
-  restoreRun,
+  restoreRunCopy,
   type StepResult,
   step,
+  trimRun,
 } from '@adam0white/human-framework';
 
 import { stableStringify } from '../../shared/playtest.ts';
 
 export const WATCH_HF4_EDITION = 'watch-hf4-1';
-export const WATCH_OLD_SAVE = 'This chronicle was kept under the old ways of the watch; begin a new winter.';
+export const WATCH_OLD_SAVE =
+  'This village was made in an earlier version of the game and can’t continue. You can begin a new village.';
 export const minuteMs = (minute: number): number => {
   const value = minute * 60_000;
   if (!Number.isSafeInteger(value)) throw new Error('Watch time must be an integer number of milliseconds.');
@@ -58,9 +62,13 @@ export type WatchHostState = {
   /** The game owns this data. Actor state must never be placed here. */
   game: Json;
 };
-export type WatchArchive = {
+/**
+ * The people as a save keeps them: what the run needs to go on, without the journals of what it has been through. Only
+ * the engine that wrote it can open it. Whatever the game wants to tell of the past it keeps in its own state.
+ */
+export type WatchCopy = {
   edition: typeof WATCH_HF4_EDITION;
-  archive: DeepReadonly<RunArchive>;
+  run: DeepReadonly<RunCopy>;
 };
 export type WatchWorld = {
   committed?: (before: DeepReadonly<WatchHostState>, after: DeepReadonly<WatchHostState>) => void;
@@ -184,8 +192,8 @@ export class WatchActors {
   private at: number;
   private source: string;
   private viewEpoch = 0;
-  /** The archive as of the last step. Packing the whole history again for an unchanged run took seconds. */
-  private packed: WatchArchive | undefined;
+  /** The copy as of the last step, so that an unchanged run is packed once. */
+  private packed: WatchCopy | undefined;
 
   private constructor(run: Run, host: WatchHostState, revision: number, at: number, source: string) {
     this.run = run;
@@ -208,34 +216,13 @@ export class WatchActors {
     return new WatchActors(run, host, spec.world.revision, spec.start, spec.host.id);
   }
 
-  /** Refuses an archive of another edition from its envelope alone, before anything is replayed. */
-  static admit(value: unknown, engine?: DeepReadonly<RunArchive['engine']>): RunArchive {
-    if (!isObject(value) || value.edition !== WATCH_HF4_EDITION || !isObject(value.archive))
-      throw new Error(WATCH_OLD_SAVE);
-    const archive = value.archive as unknown as RunArchive;
-    if (!isObject(archive.host)) throw new Error(WATCH_OLD_SAVE);
-    if (archive.host.edition !== WATCH_HF4_EDITION || archive.host.schema !== WATCH_HF4_EDITION)
-      throw new Error(WATCH_OLD_SAVE);
-    if (engine && stableStringify(archive.engine) !== stableStringify(engine))
-      throw new Error(WATCH_OLD_SAVE);
-    return archive;
-  }
-
+  /** Opens a kept copy. One of another edition or another engine is an old save; so is anything else it refuses. */
   static restore(value: unknown): WatchActors {
-    const archive = WatchActors.admit(value);
-    const result = restoreRun(archive);
-    if (!result.ok) {
-      if (result.error.code === 'unsupported-archive') throw new Error(WATCH_OLD_SAVE);
-      need(result);
-    }
-    const run = need(result);
-    return new WatchActors(
-      run,
-      decodeHost(archive.current),
-      archive.current.world.revision,
-      archive.current.at,
-      archive.host.id,
-    );
+    if (!isObject(value) || value.edition !== WATCH_HF4_EDITION) throw new Error(WATCH_OLD_SAVE);
+    const run = restoreRunCopy((value as unknown as WatchCopy).run);
+    if (!run.ok) throw new Error(WATCH_OLD_SAVE);
+    const { current, host } = exportRun(run.value);
+    return new WatchActors(run.value, decodeHost(current), current.world.revision, current.at, host.id);
   }
 
   time(): number {
@@ -251,9 +238,22 @@ export class WatchActors {
     return this.revision;
   }
 
-  snapshot(): WatchArchive {
-    this.packed ??= { edition: WATCH_HF4_EDITION, archive: exportRun(this.run) };
+  snapshot(): WatchCopy {
+    this.packed ??= {
+      edition: WATCH_HF4_EDITION,
+      run: exportRunCopy(this.run, { recent: true }),
+    };
     return this.packed;
+  }
+
+  /** Lets go of the journals of the past, which otherwise grow with every day lived. The run goes on as before. */
+  forgetPast(): void {
+    trimRun(this.run);
+  }
+
+  /** The whole present state of the run. Its journals may have been cut, so it is for reading only. */
+  present(): DeepReadonly<RunArchive['current']> {
+    return exportRun(this.run).current;
   }
 
   /** An independent copy of the live run, to go back to if a long transition fails. It packs no history. */

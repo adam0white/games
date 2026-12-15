@@ -79,26 +79,16 @@ export function HopesSheet({
   );
 }
 
-/** Only this title-page sheet loads a save or branches a closed volume. */
-function OlderEdition({ page }: { page: PageInfo }) {
-  return page.scenario !== undefined && page.scenario < WATCH_SCENARIO_VERSION ? (
-    <span className="w-note"> · Older edition. Start fresh to play.</span>
-  ) : null;
-}
-
 export function Shelf({
   shelf,
   current,
   actions,
-  progress = null,
   onClose,
   onLoaded,
 }: {
   shelf: PageInfo[];
   current: string;
   actions: WatchActions;
-  /** How far the page being opened is rebuilt. */
-  progress?: Watch['opening'];
   onClose: () => void;
   onLoaded?: () => void;
 }) {
@@ -123,7 +113,6 @@ export function Shelf({
     }
   };
   const all = groups(shelf);
-  const openingWords = `Opening… ${progress?.id === busy ? Math.floor((progress?.progress ?? 0) * 100) : 0}%`;
   return (
     <div className="w-overlay w-sub-sheet" role="dialog" aria-label="The shelf">
       <div className="w-menu-head">
@@ -143,7 +132,6 @@ export function Shelf({
                     <span className="w-note">
                       {' '}
                       · {yearWords(g.auto.year)}, {pageWhen(g.auto.when)}
-                      <OlderEdition page={g.auto} />
                     </span>
                   </span>
                   <button
@@ -152,7 +140,7 @@ export function Shelf({
                     disabled={busy !== null}
                     onClick={() => g.auto && load(g.auto.id)}
                   >
-                    {busy === g.auto.id ? openingWords : 'Continue'}
+                    {busy === g.auto.id ? 'Opening…' : 'Continue'}
                   </button>
                 </li>
               ) : null}
@@ -162,7 +150,6 @@ export function Shelf({
                     Earlier page · {yearWords(p.year)}, {pageWhen(p.when)}
                     <span className="w-note">
                       Earlier local progress. Restores this page’s exact accepted cast heads.
-                      <OlderEdition page={p} />
                     </span>
                   </span>
                   <button
@@ -196,7 +183,6 @@ export function Shelf({
                     <span className="w-note">
                       {' '}
                       · {watchWords(p.volume?.end ?? '')} · {yearWords(p.year)}, {pageWhen(p.when)}
-                      <OlderEdition page={p} />
                     </span>
                   </span>
                   <button
@@ -205,7 +191,7 @@ export function Shelf({
                     disabled={busy !== null}
                     onClick={() => load(p.id)}
                   >
-                    {busy === p.id ? openingWords : 'Take up again'}
+                    {busy === p.id ? 'Opening…' : 'Take up again'}
                   </button>
                 </li>
               ))}

@@ -108,7 +108,7 @@ import {
 } from './dusk-rest.ts';
 import { takeOffer } from './fair.ts';
 import { minuteMs } from './hf4.ts';
-import { fillLeaf, maybeLimp } from './life.ts';
+import { chronicle, fillLeaf, maybeLimp } from './life.ts';
 import { applyLocalWarning, deliverLocalWarnings, type LocalWarningInput } from './local-warning.ts';
 import { answerMoment, catchLeaving, checkMoments, type Read, requestReason } from './moments.ts';
 import { applyNightAct, type NightInput, resolveNightRequest } from './night-actions.ts';
@@ -137,6 +137,7 @@ import {
   WatchWorld,
 } from './people.ts';
 import { agreeRefugeVisit, completedAdaCare, refugeChecklist, stayRefugeVisit } from './refuge-visit.ts';
+import { attempt, recordRough } from './rough-day.ts';
 import { closeCard, isSeason, leaveClosed, leaveThaw, stepSeason, winterDays } from './season.ts';
 import {
   type Alert,
@@ -171,6 +172,8 @@ export type Input =
   | { k: 'talk'; who: WatcherId; topic: Topic }
   | { k: 'post'; watcher: WatcherId; post: PostId | null; press?: Press }
   | { k: 'begin' }
+  /** Sent by the worker, never by the page: this night failed each time it was played (`passUnkeptNight`). */
+  | { k: 'unkept-night' }
   | { k: 'lantern'; section: SectionId }
   | { k: 'bell'; who?: WatcherId }
   | { k: 'answer'; id: number; choice: string }
@@ -658,6 +661,31 @@ function enterDawn(s: WatchState): void {
   s.phase = 'dawn';
 }
 
+/**
+ * The way past a night that fails however it is played: its clock passes, nobody comes over the wall, and the dawn page
+ * says that no account was kept. The people live the missed hours with the day that follows (`rough-day.ts`).
+ */
+function passUnkeptNight(s: WatchState): void {
+  enterNight(s);
+  s.spawns = [];
+  s.minute = nightEnd(s);
+  recordRough(s, Math.floor(s.nightStart / DAY), 'plain', 'the night failed each time it was played');
+  if (!attempt(s, () => enterDawn(s))) s.phase = 'dawn';
+  s.tokens = [];
+  s.dawn = {
+    night: s.night,
+    lines: [],
+    scout: 'No account was kept of this night. The granary holds what it held at dusk.',
+    grainBefore: s.grain,
+    grainAfter: s.grain,
+    ropeSnapped: s.rope.snapped,
+    crossed: false,
+    breached: [],
+    voices: [],
+  };
+  chronicle(s, 'winter', 'No account was kept of this night.');
+}
+
 /** Whether 'toDusk' applies now: the dawn page is open and nobody's visit is waiting on it. */
 export function canPass(s: WatchState): boolean {
   return s.phase === 'dawn' && s.refugeVisit?.status !== 'agreed';
@@ -724,6 +752,10 @@ export function applyInput(s: WatchState, input: Input): boolean {
       // Starting the night early: the watchers live the rest of dusk at once.
       stepPeople(s, s.nightStart - 1);
       enterNight(s);
+      return true;
+    case 'unkept-night':
+      if (s.phase !== 'dusk' || s.refugeVisit?.status === 'agreed') return false;
+      passUnkeptNight(s);
       return true;
     case 'lantern': {
       const target = SECTION_IDS.indexOf(input.section);
@@ -1951,7 +1983,7 @@ function prepareRefugeDeparture(s: WatchState): boolean {
     ) {
       // HF's retained departure rejects unrepaired norm breaches. This is the actual
       // source record and does not release any other duty or alter a historical deed.
-      const kian = actorRuntime(s).snapshot().archive.current.people.kian;
+      const kian = actorRuntime(s).present().people.kian;
       outstandingWatch =
         kian?.conscience.breaches
           .filter((b) => b.normId === 'keep-watch' && !b.repaired && b.victimId === undefined)

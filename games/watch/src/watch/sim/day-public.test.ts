@@ -12,7 +12,7 @@ describe('actual village daily clock and fine continuation', { concurrent: false
   it('advances a whole routine day with public prayer commitments and complete receipts', () => {
     const s = publicFixture(DAY);
     liveDays(s, DAY * 2);
-    expect(actorRuntime(s).snapshot().archive.current.cursor.fidelity.mode).toBe('daily');
+    expect(actorRuntime(s).present().cursor.fidelity.mode).toBe('daily');
     expect(requirePerson(s, 'keeper').body.alive).toBe(true);
     expect(requirePerson(s, 'keeper').agenda.commitments.some((c) => c.id.startsWith('salah:1:'))).toBe(true);
     saveActors(s);
@@ -23,15 +23,13 @@ describe('actual village daily clock and fine continuation', { concurrent: false
     if (!captured) throw new Error('The required whole-day capture did not complete.');
     const s = captured;
     const cold = installActorViews(JSON.parse(JSON.stringify(s)));
-    expect(actorRuntime(cold).snapshot()).toEqual(s.actors.archive);
+    expect(actorRuntime(cold).snapshot()).toEqual(s.actors.copy);
     liveDays(s, DAY * 2 + 60);
     liveDays(cold, DAY * 2 + 60);
-    expect(actorRuntime(cold).snapshot().archive.hashes.full).toBe(
-      actorRuntime(s).snapshot().archive.hashes.full,
-    );
-    expect(actorRuntime(s).snapshot().archive.current.cursor.fidelity.mode).toBe('fine');
+    expect(actorRuntime(cold).snapshot().run.digest).toBe(actorRuntime(s).snapshot().run.digest);
+    expect(actorRuntime(s).present().cursor.fidelity.mode).toBe('fine');
     expect(actorRuntime(s).time()).toBe(DAY * 2 * 60_000 + 60 * 60_000);
     expect(requirePerson(s, 'keeper').agenda.commitments.some((c) => c.id.startsWith('salah:2:'))).toBe(true);
-    // Cold restore validates the complete daily archive by replay; next hashes match.
+    // The copy is checked against its digest as it is opened, and the next hashes match.
   }, 30000);
 });

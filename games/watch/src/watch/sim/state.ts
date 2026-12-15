@@ -24,7 +24,7 @@ import {
   type ThreatKind,
   type WatcherId,
 } from './config.ts';
-import { WatchActors, type WatchArchive } from './hf4.ts';
+import { WatchActors } from './hf4.ts';
 import { watchSpec } from './hf4-authoring.ts';
 import type { Moment, MomentKind } from './moments.ts';
 import type { NightRequest } from './night-actions.ts';
@@ -351,7 +351,8 @@ export interface WatchState {
   refugeDeparture?: {
     person: Person;
     portable: DeepReadonly<PortablePerson>;
-    archive: WatchArchive['archive'];
+    /** Which run, at which moment, the person was read from (`runCheck`). */
+    check: import('./cast.ts').RunCheck;
     watchCare: NonNullable<ReturnType<typeof import('./refuge-visit.ts').refugeVisitPassport>>;
   };
   castChapter?: import('../../shared/cast-chapter.ts').CastChapter;

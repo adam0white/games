@@ -69,4 +69,3 @@ export function castRole(game: string, castId: string): string {
   if (!id) throw new Error('This person has no authored role here.');
   return id;
 }
-export type SourceCheckpoint = Record<string, unknown> & { readonly sourceSnapshot: unknown };

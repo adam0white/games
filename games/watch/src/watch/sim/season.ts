@@ -305,13 +305,15 @@ export function endWinter(s: WatchState): void {
 export const winterEnd = (s: WatchState): number => yearStart(s) + SPRING_DAY * DAY;
 
 /** `endWinter`, pausing after each hour of the first day and each day after it, and telling what people did. */
+/** Everything it needs is in the state, so after any midnight it can be left and begun again (`Snapshot.passing`). */
 export function* winterDays(s: WatchState): Generator<SimEvent[], void> {
+  for (const id of presentIds(s)) s.place[id] = 'village';
   const midnight = (Math.floor(s.minute / DAY) + 1) * DAY;
   // A quiet day needs its meal still ahead; what is left of a later one is lived by the hour.
-  yield* lived(s, midnight, () =>
-    s.minute % DAY < MEAL - 60 ? quietDay(s, routineFor(s)) : routineHours(s, midnight),
-  );
-  for (const id of presentIds(s)) s.place[id] = 'village';
+  if (s.minute < winterEnd(s))
+    yield* lived(s, midnight, () =>
+      s.minute % DAY < MEAL - 60 ? quietDay(s, routineFor(s)) : routineHours(s, midnight),
+    );
   yield* routineDays(s, winterEnd(s));
   // The reckoning of the thaw must not end the chronicle either. Without it the page opens and the village goes on.
   if (!attempt(s, () => thaw(s))) {

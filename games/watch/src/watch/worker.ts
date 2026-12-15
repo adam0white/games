@@ -32,13 +32,12 @@ import { Pacer } from './sim/pace.ts';
 import { PassingStory } from './sim/passing.ts';
 import { prepareWatchCast, watchTerminalReceipts } from './sim/people.ts';
 import { whyOf } from './sim/rough-day.ts';
-import { PageOpening, type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
+import { type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
-import { buildFrame, type Frame, ordinal, pageFrame } from './sim/view.ts';
+import { buildFrame, ordinal } from './sim/view.ts';
 import { roman } from './sim/volume.ts';
-import { listPages, loadPage, loadSaved, type PageInfo, savePage } from './store.ts';
-import { digest, ViewCache } from './view-cache.ts';
+import { hasOldChronicle, listPages, loadPage, PAGE_FORMAT, type PageInfo, savePage } from './store.ts';
 
 let run: WatchRun | null = null;
 /**
@@ -53,7 +52,6 @@ let fileImport: FileImport | undefined;
 let loadOperation = 0;
 let castOwnership: import('../shared/cast-runtime.ts').CastHeads = {};
 let castAuthority: CastAuthority | undefined;
-let castSources: Record<string, unknown> = {};
 let castLocalOnly = false;
 let castSkipped: string[] = [];
 const pacer = new Pacer();
@@ -98,27 +96,6 @@ let savedInputs = -1;
 let sinceSave = 0;
 let saving = true;
 
-/**
- * Beside each saved page, a copy of what it shows (`view-cache.ts`), to read while the page is rebuilt. The people
- * themselves cannot be kept this way: the framework gives a live run back only by living it again. A deployed
- * worker's address carries a hash of its code, so a view is never read by another build.
- */
-const views = new ViewCache('night-watch-views', [
-  FRAMEWORK_PACKAGE_VERSION,
-  typeof location === 'undefined' ? 'dev' : location.pathname,
-]);
-
-/** What the page shows, as JSON. The scenario goes with it, though the saved text already names it. */
-function viewOf(s: WatchState): string {
-  return JSON.stringify({ scenario: WATCH_SCENARIO_VERSION, frame: pageFrame(s) });
-}
-
-/** Keeps the view of a page whose text was just saved. A failure changes nothing for the save or the player. */
-async function keepView(id: string, text: string, view: string | null, closed = false): Promise<void> {
-  if (view !== null) await views.write(id, await digest(text), view);
-  if (closed) await views.keepOnly((await listPages()).map((p) => p.id));
-}
-
 const PAGE_PHASES = new Set(['dawn', 'thaw', 'fair', 'closed', 'fallen']);
 
 function newChronicleId(): string {
@@ -142,75 +119,83 @@ function whenWords(s: WatchState): string {
   return season;
 }
 
+/** The run whose page is kept: the one on the table, or the winter being lived once the player has gone on into it. */
+function kept(): WatchRun | null {
+  return leaving && ahead ? ahead.branch : run;
+}
+
+/** How often each stretch has been gone back to the start of (`recover`). */
+const returns = new Map<string, number>();
+const MOST_RETURNS = 2;
+/** The last running page written, and the last one written at a dusk: the ways back from a fault (`recover`). */
+let lastPage: string | null = null;
+let duskPage: { night: number; text: string } | null = null;
+
 function save(kind: PageInfo['kind']): void {
-  if (fileMode || stopped || !run || !saving || run.state.phase === 'goal') return;
-  const s = run.state;
-  const id =
-    kind === 'auto'
-      ? `${chronicleId}:auto`
-      : kind === 'volume'
-        ? `${chronicleId}:vol:${s.volume.n}`
-        : `${chronicleId}:${s.year}:${seasonOfDay(dayOfYear(s))}`;
-  const info: PageInfo = {
-    id,
+  const from = kept();
+  if (stopped || !from?.whole || from.state.phase === 'goal') return;
+  const s = from.state;
+  const text = from.snapshotText({ castOwnership, castLocalOnly, castSkipped, castAuthority });
+  // The people of the page just written need not hold their past either, so memory stops growing with the winter.
+  actorRuntime(s).forgetPast();
+  if (kind === 'auto') {
+    savedMinute = s.minute;
+    savedInputs = from.log.length;
+    sinceSave = 0;
+    lastPage = text;
+    if (s.phase === 'dusk') duskPage = { night: s.nightStart, text };
+  }
+  if (fileMode || !saving) return;
+  const name = {
+    auto: 'auto',
+    night: 'night',
+    volume: `vol:${s.volume.n}`,
+    season: `${s.year}:${seasonOfDay(dayOfYear(s))}`,
+  };
+  const info = (kind: PageInfo['kind']): PageInfo => ({
+    id: `${chronicleId}:${name[kind]}`,
     chronicle: chronicleId,
     kind,
-    seed: run.seed,
+    seed: from.seed,
     year: s.year,
-    when: whenWords(s),
+    when: from.passes ? 'winter, on the way to the thaw' : whenWords(s),
     savedAt: Date.now(),
+    format: PAGE_FORMAT,
     scenario: WATCH_SCENARIO_VERSION,
+    engine: FRAMEWORK_PACKAGE_VERSION,
     ...(kind === 'volume'
       ? { volume: { numeral: roman(s.volume.n), title: s.volume.title, end: s.volume.end ?? null } }
       : {}),
-  };
-  if (kind === 'auto') {
-    savedMinute = s.minute;
-    savedInputs = run.log.length;
-    sinceSave = 0;
-  }
-  const text = run.snapshotText({
-    castOwnership,
-    castLocalOnly,
-    castSkipped,
-    castAuthority,
-    castSources,
   });
-  let view: string | null = null;
-  try {
-    // A season backup is opened only to recover, so it keeps none.
-    if (kind !== 'season') view = viewOf(s);
-  } catch {
-    // The page is saved either way.
-  }
   const gen = host.gen;
   // This goes to the lab, which takes a limited number of bytes a day. The page itself is megabytes and never goes.
   const marker = {
     scenario: WATCH_SCENARIO_VERSION,
-    seed: run.seed,
+    seed: from.seed,
     phase: s.phase,
     minute: s.minute,
-    inputs: run.log.length,
+    inputs: from.log.length,
   };
-  void savePage(info, text).then((ok) => {
+  const infos = kind === 'auto' && s.phase === 'dusk' ? [info('auto'), info('night')] : [info(kind)];
+  void savePage(infos, text).then((ok) => {
     if (!ok) {
       saving = false;
       postShelf();
       return;
     }
     host.post({ type: 'saved', value: marker }, gen);
-    void keepView(id, text, view, kind !== 'auto');
   });
 }
 
 /** Whether the running page is behind the run. */
 function behind(): boolean {
-  return run !== null && (run.state.minute !== savedMinute || run.log.length !== savedInputs);
+  const now = kept();
+  return now !== null && (now.state.minute !== savedMinute || now.log.length !== savedInputs);
 }
 
 /** Saves the pages that are due: a season backup, a closed volume, and the running page (see the file comment). */
 function maybeSave(): void {
-  if (fileMode || !run) return;
+  if (fileMode || !run || leaving) return;
   const s = run.state;
   const mark = seasonMark(s);
   const phase = PAGE_PHASES.has(s.phase) ? `${s.phase}:${s.minute}` : '';
@@ -263,7 +248,8 @@ function tellRough(): void {
 
 /** Posts the frame if something in it can have changed, or whatever happens when `force` is set. */
 function flush(force: boolean): void {
-  if (!run) return;
+  // While time passes that nobody plays, the page shows that instead (`showPassing`).
+  if (!run || leaving) return;
   const s = run.state;
   const rate = pacer.held || !clockRuns(s) ? 0 : pacer.paced(run);
   // Only what can change the frame: the minute, an input, the phase, the speed and the pace.
@@ -284,6 +270,11 @@ function flush(force: boolean): void {
 
 function begin(r: WatchRun, id: string): void {
   dropAhead();
+  if (id !== chronicleId) {
+    lastPage = null;
+    duskPage = null;
+    returns.clear();
+  }
   run = r;
   roughTold = r.state.roughDays?.length ?? 0;
   stopped = false;
@@ -308,38 +299,21 @@ function begin(r: WatchRun, id: string): void {
 }
 
 /**
- * Long work, in slices, so that the worker goes on answering taps, ticks and saves: the rebuilding of a saved page
- * (begun from the title page before anyone asks for it) and the day after a dawn (begun while the dawn is read).
+ * The day after a dawn is begun while the dawn is read, in slices, so that the worker goes on answering taps, ticks and
+ * saves. This is the longest slice before it looks at its messages. A single hour or day may take longer.
  */
-/** The longest slice before the worker looks at its messages. A single hour or day may take longer. */
 const SLICE_MS = 40;
 /** The dawn is left alone this long after it opens or is answered, so a run of taps does not restart the day. */
 const DAWN_QUIET_MS = 600;
+/** The weeks to the thaw are shown a few days at a time, each for at least this long, however fast they were lived. */
+const STAGE_MS = 900;
+/** Once the player has gone on, the winter is kept this often, so that leaving the page loses little of it. */
+const WINTER_SAVE_MS = 5000;
 
-interface Opening {
-  id: string;
-  /** When the page was written: an older preparation is not the page any more. */
-  savedAt: number;
-  snap: Snapshot;
-  /** The digest of the saved text, and what the page showed when it was saved, if that is still known. */
-  save: string | null;
-  view: string | null;
-  /** The view was not what the rebuilt page shows. */
-  corrected: boolean;
-  work: PageOpening;
-  run: WatchRun | null;
-  error: string | null;
-  told: number;
-  /** Set once someone asked to open it. */
-  done: ((run: WatchRun | null, error: string | null) => void) | null;
-}
-let opening: Opening | null = null;
+/** The night is being begun, so a fault now belongs to the night though the page still says dusk. */
+let beginning = false;
 /** A page was asked for and is being opened: the run on the table waits, so a night does not go on unseen. */
 let loading = false;
-/** The page last refused, as `id@savedAt`: the title does not prepare it again. */
-let refusedPage = '';
-/** Only the latest preparation asked for may begin once its page has been read. */
-let preparation = 0;
 
 /** The day after the open dawn, lived on a branch of the run. `run` stays the dawn page until it is over. */
 interface Ahead {
@@ -354,12 +328,20 @@ let ahead: Ahead | null = null;
 let aheadTimer: ReturnType<typeof setTimeout> | undefined;
 /** The player has asked to go on, so the day is shown as it is lived and taken up when it is over. */
 let leaving = false;
+/** The stages of the winter already shown, and when the last one was. */
+let stagesShown = 0;
+let stageAt = 0;
+let skipping = false;
+let winterSavedAt = 0;
 
 function dropAhead(): void {
   clearTimeout(aheadTimer);
   aheadTimer = undefined;
   ahead = null;
   leaving = false;
+  stagesShown = 0;
+  stageAt = 0;
+  skipping = false;
 }
 
 /** Begins the day after this dawn, unless it is already begun for the same page. */
@@ -395,19 +377,39 @@ function planAhead(): void {
   }, DAWN_QUIET_MS);
 }
 
-function showPassing(): void {
-  if (ahead && leaving) host.post({ type: 'passing', passing: ahead.story.view(ahead.branch.state) });
+/** Shows how far the stretch has been lived. False while the player has still to be shown some of it. */
+function showPassing(): boolean {
+  if (!ahead || !leaving) return true;
+  const { story, branch, over } = ahead;
+  if (story.kind === 'day') {
+    host.post({ type: 'passing', passing: story.view(branch.state) });
+    return true;
+  }
+  const stage = story.stages[stagesShown];
+  if (!skipping && stage && performance.now() - stageAt >= STAGE_MS) {
+    stagesShown += 1;
+    stageAt = performance.now();
+    host.post({ type: 'passing', passing: stage });
+  } else if (stagesShown === 0 && !stage) {
+    stageAt = 0;
+    host.post({ type: 'passing', passing: story.view(branch.state) });
+  }
+  if (skipping) return true;
+  return over && stagesShown >= story.stages.length && performance.now() - stageAt >= STAGE_MS;
 }
 
 /** The asked-for day is over (or failed): the branch becomes the run. */
 function finishLeaving(): void {
   const a = ahead;
   if (!a || !leaving || !(a.over || a.error)) return;
+  if (!a.error && !showPassing()) {
+    pump();
+    return;
+  }
   dropAhead();
   inputAck = inputAsked;
   if (a.error) {
-    stopped = true;
-    host.post({ type: 'error', message: account(a.error, a.branch.state) });
+    recover(a.error, a.branch.state, 'time');
     return;
   }
   run = a.branch;
@@ -422,20 +424,35 @@ let pumping = false;
 function pump(): void {
   if (pumping) return;
   pumping = true;
-  setTimeout(() => {
-    pumping = false;
-    const until = performance.now() + SLICE_MS;
-    if (opening && !opening.run && opening.error === null) workOpening(opening, until);
-    else if (ahead && !ahead.over && !ahead.error) workAhead(ahead, until);
-    if ((opening && !opening.run && opening.error === null) || (ahead && !ahead.over && !ahead.error)) pump();
-  }, 0);
+  const waiting = ahead?.over ?? false;
+  setTimeout(
+    () => {
+      pumping = false;
+      if (!ahead) return;
+      if (ahead.over) finishLeaving();
+      else if (!ahead.error) workAhead(ahead, performance.now() + SLICE_MS);
+      if (ahead && !ahead.over && !ahead.error) pump();
+    },
+    waiting ? 100 : 0,
+  );
 }
 
 function workAhead(a: Ahead, until: number): void {
   try {
     do {
       a.over = a.branch.pass();
-      if (!a.over) a.story.tell(a.branch.state, a.branch.happened);
+      a.story.tell(a.branch.state, a.branch.happened, a.over);
+      if (
+        leaving &&
+        a.story.kind === 'winter' &&
+        performance.now() - winterSavedAt > WINTER_SAVE_MS &&
+        !a.over
+      ) {
+        if (a.branch.whole) {
+          save('auto');
+          winterSavedAt = performance.now();
+        }
+      }
     } while (!a.over && performance.now() < until);
   } catch (error) {
     a.error = error;
@@ -445,70 +462,88 @@ function workAhead(a: Ahead, until: number): void {
   else showPassing();
 }
 
-function workOpening(o: Opening, until: number): void {
-  try {
-    o.run = o.work.work(() => performance.now() >= until);
-    // A page that parses but has the wrong shape fails here, before it replaces the running game
-    // (security review H2, S4), not on the next tick.
-    if (o.run) {
-      const view = viewOf(o.run.state);
-      o.corrected = o.view !== null && o.view !== view;
-      if (o.view !== view) void views.write(o.id, o.save, view);
-    }
-  } catch (error) {
-    o.run = null;
-    o.error = error instanceof Error ? error.message : String(error);
-  }
-  const percent = Math.floor(o.work.progress * 100);
-  if (percent !== o.told) {
-    o.told = percent;
-    host.post({ type: 'opening', id: o.id, progress: o.run ? 1 : Math.min(0.99, o.work.progress) });
-  }
-  settleOpening(o);
-}
-
-/** Hands a finished opening to whoever asked for it. A preparation is used once, whether it worked or not. */
-function settleOpening(o: Opening): void {
-  if (!o.done || (!o.run && o.error === null)) return;
-  if (opening === o) opening = null;
-  o.done(o.run, o.error);
-}
-
-/** Reads and checks a saved page, ready to be rebuilt. Null if it is gone or unreadable; throws with a reason to tell. */
-async function readOpening(id: string): Promise<Opening | null> {
+/** Reads and checks a saved page. Null if it is gone or damaged; throws with a reason to tell. */
+async function openPage(id: string): Promise<{ snap: Snapshot; next: WatchRun } | null> {
   const page = (await listPages()).find((p) => p.id === id);
-  const saved = await loadSaved(id);
-  if (!saved) return null;
-  const { snap, text } = saved;
-  if (!id.endsWith(':auto') && !id.includes(':vol:') && (!page || !canRestoreSeason(page, snap))) return null;
-  // A page written before characters carried authority is an older save: refuse it plainly.
-  if (!snap.fileOrigin && snap.castAuthority === undefined) throw new Error(WATCH_OLD_SAVE);
+  if (page?.old) throw new Error(WATCH_OLD_SAVE);
+  const snap = await loadPage(id);
+  if (!snap) return null;
+  if (page?.kind === 'season' && !canRestoreSeason(page, snap)) return null;
+  // A page kept before its people were chosen owns none of them.
+  if (!snap.castAuthority)
+    Object.assign(snap, {
+      castAuthority: localCastAuthority(),
+      castOwnership: {},
+      castLocalOnly: true,
+      castSkipped: [],
+    });
   await validateCastRecord(
     'watch',
     snap as unknown as Record<string, unknown>,
     snap.fileOrigin ? { provenanceOnly: true } : {},
   );
-  const work = new PageOpening(snap);
-  const save = await digest(text);
-  return {
-    id,
-    savedAt: page?.savedAt ?? 0,
-    snap,
-    save,
-    view: await views.read(id, save),
-    corrected: false,
-    work,
-    run: null,
-    error: null,
-    told: -1,
-    done: null,
-  };
+  const next = WatchRun.resume(snap);
+  // A page of the wrong shape fails here, before it replaces the running game, not on the next tick.
+  buildFrame(next.state, 0, false);
+  return { snap, next };
 }
 
-/** The kept view as a frame, if it is of this page's rules and moment. */
-function readView(view: string, snap: Snapshot): Frame | null {
-  const { scenario, frame } = JSON.parse(view) as { scenario: number; frame: Frame };
-  return scenario === snap.scenario && frame.minute === snap.state.minute ? frame : null;
+const NIGHT_AGAIN =
+  'Something went wrong during the night, so you are back at dusk. Your choices are as you left them.';
+const NIGHT_PASSED =
+  'This night went wrong each time it was begun, so it was passed over. Nothing was lost in it.';
+const PAGE_AGAIN = 'Something went wrong, so the village is back where it stood a moment ago.';
+
+/**
+ * The way on after a fault in a part the player was in: back to dusk if it was a night, or else to the last page kept.
+ * A night that fails every time is passed over. The player gets one plain line and the lab the error in full. The game
+ * stops only when there is no page to go back to, or when time that passes by itself fails from the same page each time.
+ * `chosen` is set for an input that failed outside the night: the player can choose something else.
+ */
+function recover(error: unknown, failed: WatchState | undefined, at: 'night' | 'chosen' | 'time'): void {
+  const message = account(error, failed);
+  stopped = true;
+  inputAck = inputAsked;
+  const night = at === 'night';
+  const back = night ? (duskPage?.night === failed?.nightStart ? duskPage?.text : undefined) : lastPage;
+  const mark = `${chronicleId}:${night ? `night:${failed?.nightStart}` : `${failed?.phase}:${failed?.minute}`}`;
+  const times = (returns.get(mark) ?? 0) + 1;
+  returns.set(mark, times);
+  try {
+    if (!back || (at === 'time' && times > MOST_RETURNS)) throw error;
+    const next = WatchRun.resume(JSON.parse(back) as Snapshot);
+    const passed = night && times > MOST_RETURNS;
+    if (passed && !next.input({ k: 'unkept-night' })) throw error;
+    begin(next, chronicleId);
+    host.post({ type: 'recovered', message });
+    host.post({ type: 'returned', text: passed ? NIGHT_PASSED : night ? NIGHT_AGAIN : PAGE_AGAIN });
+    flush(true);
+    save('auto');
+    goOnPassing();
+  } catch {
+    stopped = true;
+    host.post({ type: 'error', message });
+  }
+}
+
+/** A page kept on the way to the thaw goes on from there. Nothing is asked of the player again. */
+function goOnPassing(): void {
+  if (!run?.passes) {
+    planAhead();
+    return;
+  }
+  ahead = {
+    from: run,
+    inputs: run.log.length,
+    branch: run,
+    story: new PassingStory(run.state, run.passingFrom),
+    over: false,
+    error: null,
+  };
+  leaving = true;
+  winterSavedAt = performance.now();
+  showPassing();
+  pump();
 }
 
 const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
@@ -522,7 +557,6 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
     fileMode = true;
     // A native context chosen before the session must not outlive it: files are local and nonowning.
     castAuthority = localCastAuthority();
-    castSources = {};
     castOwnership = {};
     castLocalOnly = true;
     castSkipped = [];
@@ -530,15 +564,12 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
   }
   if (
     fileMode &&
-    ['init', 'load', 'prepare', 'shelf', 'castOwnership', 'castPreflight', 'castCheckpoint'].includes(
-      msg.type,
-    )
+    ['init', 'load', 'shelf', 'castOwnership', 'castPreflight', 'castCheckpoint'].includes(msg.type)
   )
     throw new Error('Native chronicles and continuity are unavailable in a file session.');
   if (msg.type === 'castOwnership') {
     castOwnership = structuredClone(msg.heads);
     castAuthority = structuredClone(msg.authority);
-    castSources = structuredClone(msg.sources ?? {});
     castLocalOnly = msg.localOnly ?? false;
     castSkipped = structuredClone(msg.skipped ?? []);
     deaths();
@@ -575,7 +606,6 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       fileImport = source;
       imported = structuredClone(raw) as unknown as Record<string, unknown>;
       castAuthority = localCastAuthority();
-      castSources = {};
       castOwnership = {};
       castLocalOnly = true;
       castSkipped = [];
@@ -631,22 +661,8 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
           ...(state.phase === 'night' || state.phase === 'dusk' ? ['the current watch'] : []),
           ...(role === 'kian' && !state.refugeDeparture ? ['preparations for a visit with Ada'] : []),
         ];
-        void captureWatchPerson(state, msg.castId, obligations)
-          .then((transfer) =>
-            host.post(
-              {
-                type: 'castReady',
-                requestId: msg.requestId,
-                transfer: {
-                  ...transfer,
-                  engine: actorRuntime(state).snapshot().archive.engine.package.split('@').at(-1),
-                },
-                sourceSnapshot: transfer.sourceSnapshot,
-              },
-              gen,
-            ),
-          )
-          .catch((e) => host.post({ type: 'castReady', requestId: msg.requestId, error: String(e) }, gen));
+        const transfer = captureWatchPerson(state, msg.castId, obligations);
+        host.post({ type: 'castReady', requestId: msg.requestId, transfer }, gen);
       }
     } catch (e) {
       host.post({ type: 'castReady', requestId: msg.requestId, error: String(e) });
@@ -656,8 +672,6 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
   switch (msg.type) {
     case 'init':
       loadOperation++;
-      preparation++;
-      opening = null;
       loading = false;
       dropAhead();
       lastKey = '';
@@ -672,7 +686,6 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       }
       if (run && behind()) save('auto');
       castAuthority = undefined;
-      castSources = {};
       castOwnership = {};
       castLocalOnly = false;
       castSkipped = [];
@@ -715,16 +728,19 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         clearTimeout(aheadTimer);
         startAhead();
         leaving = true;
+        winterSavedAt = performance.now();
         showPassing();
         finishLeaving();
         return;
       }
+      // The choices made at dusk are kept before the night they are for.
+      if (msg.input.k === 'begin' && run?.state.phase === 'dusk') save('auto');
+      beginning = msg.input.k === 'begin';
       const applied = run?.input(msg.input) ?? false;
+      beginning = false;
       if (run && applied) pacer.follow(run);
       inputAck = inputAsked;
-      // The title's preparation is for someone who means to go on, not for someone who began anew.
-      if (applied && opening && !opening.done) opening = null;
-      // Report the accepted state before preparing the chronicle's potentially large archive.
+      // Report the accepted state before the page is packed.
       flush(true);
       if (applied) maybeSave();
       planAhead();
@@ -768,7 +784,6 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
                     // The file session's own local, nonowning scope replaces whatever the incoming file carried.
                     castAuthority,
                     castOwnership,
-                    castSources,
                     castLocalOnly,
                     castSkipped,
                   }
@@ -782,28 +797,17 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
     case 'shelf':
       postShelf();
       return;
-    case 'prepare': {
-      const id = msg.id;
-      if (opening?.id === id || loading) return;
-      const mine = ++preparation;
-      void readOpening(id)
-        .then((o) => {
-          if (!o || mine !== preparation || run?.state.phase !== 'goal') return;
-          if (refusedPage === `${o.id}@${o.savedAt}`) return;
-          opening = o;
-          pump();
-        })
-        .catch(() => {
-          // Nothing is shown for a preparation nobody asked for. Opening the page reads it again and says why.
-        });
+    case 'skipPassing':
+      skipping = true;
+      finishLeaving();
       return;
-    }
+    case 'ping':
+      host.post({ type: 'pong' });
+      return;
     case 'load': {
       const operation = ++loadOperation;
-      preparation++;
       loading = true;
-      const gen = msg.gen;
-      const id = msg.id;
+      const { gen, id } = msg;
       // Keep where this chronicle stands before opening another.
       if (run && behind()) save('auto');
       const refuse = (error?: string) => {
@@ -814,77 +818,60 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         inputAck = inputAsked;
         if (run) flush(true);
       };
-      const install = (next: WatchRun, { snap, corrected }: Opening) => {
+      void (async () => {
+        const opened = await openPage(id);
+        // The dusk before a night in play is the way back if that night fails.
+        const dusk =
+          opened?.next.state.phase === 'night'
+            ? await openPage(`${id.split(':')[0]}:night`).catch(() => null)
+            : null;
         if (operation !== loadOperation) return;
+        if (!opened) return refuse();
+        const before = dusk?.next.state.nightStart === opened.next.state.nightStart ? dusk : null;
+        // A night that the last worker did not live through is begun again from its dusk.
+        const { snap, next } = (msg.lost && before) || opened;
+        const passed = !!msg.lost && !!before && msg.lost > MOST_RETURNS && next.input({ k: 'unkept-night' });
         loading = false;
         host.gen = gen;
         // A closed volume taken up again is a new chronicle; a running page continues its own.
         const fork = id.includes(':vol:');
         begin(next, fork ? newChronicleId() : (id.split(':')[0] ?? id));
-        // Somebody is reading: the clock waits for `hold` off. It is set here because what the page sends during a load
-        // does not arrive.
-        if (shown && clockRuns(next.state)) pacer.held = true;
         castAuthority = snap.fileOrigin ? localCastAuthority() : structuredClone(snap.castAuthority);
-        castSources = snap.fileOrigin ? {} : structuredClone(snap.castSources ?? {});
         castOwnership = snap.fileOrigin ? {} : structuredClone(snap.castOwnership ?? {});
         castLocalOnly = snap.fileOrigin ? true : (snap.castLocalOnly ?? false);
         castSkipped = snap.fileOrigin ? [] : structuredClone(snap.castSkipped ?? []);
-        if (fork) save('auto');
-        host.post({
-          type: 'loaded',
-          ok: true,
-          id,
-          seed: next.seed,
-          ...(corrected && shown ? { corrected: true as const } : {}),
-        });
+        // Taken up again, or opened from a backup: this is the running page now, and the way back from a fault.
+        save('auto');
+        if (before) duskPage = { night: before.next.state.nightStart, text: JSON.stringify(before.snap) };
+        host.post({ type: 'loaded', ok: true, id, seed: next.seed });
+        if (msg.lost)
+          host.post({ type: 'returned', text: passed ? NIGHT_PASSED : before ? NIGHT_AGAIN : PAGE_AGAIN });
         host.post({
           type: 'castReady',
           requestId: 0,
           ...(snap.fileOrigin ? { fileOrigin: true as const } : {}),
           ownership: castOwnership,
           authority: castAuthority,
-          sources: castSources,
           localOnly: castLocalOnly,
           skipped: castSkipped,
         });
         flush(true);
         postShelf();
-        planAhead();
-      };
-      let shown = false;
-      const held = opening?.id === id ? opening : null;
-      opening = null;
-      void (async () => {
-        // The title page's preparation, if the page is still the one it read.
-        const still = held && (await listPages()).find((p) => p.id === id)?.savedAt === held.savedAt;
-        const o = still ? held : await readOpening(id);
-        if (operation !== loadOperation) return;
-        if (!o) return refuse();
-        opening = o;
-        o.done = (next, error) => {
-          if (next) return install(next, o);
-          refusedPage = `${o.id}@${o.savedAt}`;
-          refuse(error ?? undefined);
-        };
-        settleOpening(o);
-        if (!opening) return;
-        // What the page showed, to read meanwhile. The worker takes no input until the page itself is open.
-        const reading = o.view === null ? null : readView(o.view, o.snap);
-        if (reading) {
-          shown = true;
-          host.post({ type: 'reading', id, frame: reading }, gen);
-        }
-        pump();
+        goOnPassing();
       })().catch((error) => refuse(error instanceof Error ? error.message : String(error)));
       return;
     }
   }
 });
 
+/** A fault while the village is being played is gone back from. Any other is told as it is. */
 host.failed = (type, error) => {
   if (!type || !['tick', 'input', 'speed', 'hold'].includes(type)) return undefined;
-  stopped = true;
-  return account(error, run?.state);
+  const s = run?.state;
+  const night = s?.phase === 'night' || (s?.phase === 'dusk' && beginning);
+  beginning = false;
+  recover(error, s, night ? 'night' : type === 'input' ? 'chosen' : 'time');
+  return false;
 };
 
 function postShelf(): void {
@@ -892,13 +879,24 @@ function postShelf(): void {
   const gen = host.gen;
   void listPages().then(async (pages) => {
     const checked = await Promise.all(
-      pages.map(async (page) => {
-        const { castRecovery: _discard, ...info } = page;
-        return page.kind === 'season' && canRestoreSeason(page, await loadPage(page.id))
-          ? { ...info, castRecovery: true as const }
-          : info;
-      }),
+      pages
+        .filter((page) => page.kind !== 'night' && !page.old)
+        .map(async (page) => {
+          const { castRecovery: _discard, ...info } = page;
+          return page.kind === 'season' && canRestoreSeason(page, await loadPage(page.id))
+            ? { ...info, castRecovery: true as const }
+            : info;
+        }),
     );
-    host.post({ type: 'shelf', pages: checked, saving, current: chronicleId }, gen);
+    host.post(
+      {
+        type: 'shelf',
+        pages: checked,
+        saving,
+        current: chronicleId,
+        ...((await hasOldChronicle()) ? { old: true as const } : {}),
+      },
+      gen,
+    );
   });
 }

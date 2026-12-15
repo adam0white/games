@@ -3,7 +3,8 @@
  * This host records actual events, ends the request by dawn, and observes later post work.
  * It adds no healing, guaranteed sleep/return, remote voice or general promise faculty.
  */
-import { actorRuntime, interruptActor, type SimEvent, type Suggestion } from './actor.ts';
+import { interruptActor, type SimEvent, type Suggestion } from './actor.ts';
+import { reasonOf } from './actor-world.ts';
 import type { PostId, WatcherId } from './config.ts';
 import { postSection } from './config.ts';
 import { requestReason } from './moments.ts';
@@ -136,17 +137,7 @@ const refusalReasons = new WeakMap<DuskRestRequest, string>();
 function duskRestReason(s: WatchState, who: WatcherId, r: DuskRestRequest): string {
   const cached = refusalReasons.get(r);
   if (cached) return cached;
-  const event = actorRuntime(s)
-    .read({ perspective: { kind: 'host' }, people: [who], select: ['events'] })
-    .events.findLast(
-      (e) =>
-        e.data.kind === 'decision' &&
-        e.data.decision.suggestion?.verdict === 'refused' &&
-        e.at / 60_000 === r.decisionAt,
-    );
-  const reason = requestReason(
-    event?.data.kind === 'decision' ? event.data.decision.suggestion?.reason : undefined,
-  );
+  const reason = requestReason(reasonOf(s, who, 'refused', r.decisionAt));
   refusalReasons.set(r, reason);
   return reason;
 }

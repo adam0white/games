@@ -9,15 +9,16 @@
  */
 
 import type { CastChapter } from '../../shared/cast-chapter.ts';
-import { FRAMEWORK_PACKAGE_VERSION, stableStringify } from '../../shared/playtest.ts';
+import { FRAMEWORK_PACKAGE_VERSION } from '../../shared/playtest.ts';
 import { actorRuntime, adoptRuntime, observerCues, type SimEvent, saveActors } from './actor.ts';
 import { readCapacities } from './actor-effects.ts';
 import { ALL_POST_IDS, DAY, WINTER_RULES } from './config.ts';
-import { WATCH_OLD_SAVE, WatchActors } from './hf4.ts';
+import { WATCH_OLD_SAVE } from './hf4.ts';
 import { ownsWarningCast, validateLocalWarningState, validLocalWarningInput } from './local-warning.ts';
 import { applyInput, canPass, clockRuns, type Input, newGame, passDay, stepMinute } from './night.ts';
 import { keep } from './rough-day.ts';
 import { WATCH_SCENARIO_VERSION } from './rules.ts';
+import { winterDays } from './season.ts';
 import type { WatchState } from './state.ts';
 import { installActorViews } from './state.ts';
 
@@ -46,7 +47,7 @@ export interface PersonSummary {
 }
 
 export interface EndState extends Omit<WatchState, 'community' | 'keeper' | 'percepts' | 'refugeDeparture'> {
-  refugeDeparture?: Omit<NonNullable<WatchState['refugeDeparture']>, 'archive'> & { sourceHash: string };
+  refugeDeparture?: Omit<NonNullable<WatchState['refugeDeparture']>, 'check'> & { sourceHash: string };
   people: PersonSummary[];
   /** What the Keeper believes of each watcher (cue, value, confidence). */
   keeperImpressions: ReturnType<typeof keeperImpression>[];
@@ -97,7 +98,7 @@ export function ruleState(s: WatchState, people = summarise(installActorViews(s)
           refugeDeparture: {
             portable: s.refugeDeparture.portable,
             watchCare: s.refugeDeparture.watchCare,
-            sourceHash: s.refugeDeparture.archive.hashes.full,
+            sourceHash: s.refugeDeparture.check.sha256,
           },
         }
       : {}),
@@ -210,8 +211,7 @@ export function ruleHash(s: WatchState): string {
 
 /**
  * What leaves the game beside the seed and the input log, in a download, a feedback note or a lab record: how the
- * run stands, in a few kilobytes. The saved copy and the people's archive are megabytes and the log rebuilds both, so
- * neither may be added here. Nothing here needs the people's history to be packed.
+ * run stands, in a few kilobytes. The saved page is megabytes and the log rebuilds it, so it may not be added here.
  */
 export interface RunSummary {
   year: number;
@@ -250,7 +250,7 @@ export function runSummary(s: WatchState): RunSummary {
   });
 }
 
-/** Everything about a state but its people's archive, with a hash of all of it: for proving two runs the same. */
+/** Everything about a state but the copy of its people, with a hash of all of it: for proving two runs the same. */
 export function endState(s: WatchState): EndState {
   installActorViews(s);
   saveActors(s);
@@ -258,15 +258,13 @@ export function endState(s: WatchState): EndState {
   const people = summarise(s);
   return {
     ...structuredClone(rest),
-    // The source journal carries the complete custody archive. The end reading
-    // names that archive without making the public download exceed its file limit.
     ...(refugeDeparture
       ? {
           refugeDeparture: {
             person: structuredClone(refugeDeparture.person),
             portable: structuredClone(refugeDeparture.portable),
             watchCare: structuredClone(refugeDeparture.watchCare),
-            sourceHash: refugeDeparture.archive.hashes.full,
+            sourceHash: refugeDeparture.check.sha256,
           },
         }
       : {}),
@@ -287,6 +285,7 @@ export function endState(s: WatchState): EndState {
  * 10: each pair waits one year after a proposal; legacy pages without proposalHolds retain the old rules.
  * 20–22: immediate dusk decisions and an explicit silence input.
  * 27: repairs to night requests and the dawn account.
+ * 29: the one scenario in play; its saves hold the people themselves (`ActorState.copy`).
  * 28: still stretches of the night, and the days nobody watches, are lived in longer steps.
  */
 export function scenarioForState(s: WatchState, scenario = WATCH_SCENARIO_VERSION): number {
@@ -370,8 +369,8 @@ export interface PlaytestExport {
 }
 
 /**
- * A saved page of the chronicle: the whole state and the input log up to it (G3-3 saves). Resuming continues the
- * same run: the log keeps growing from the snapshot, so a later export still replays from the seed.
+ * A saved page of the chronicle: the whole state with the people in it (`ActorState.copy`), so that opening it lives
+ * nothing again. The input log goes along for the lab and for a later export, and nothing the player waits for reads it.
  */
 export interface Snapshot {
   /** File bytes never confer local ownership, including through a season backup. */
@@ -379,12 +378,13 @@ export interface Snapshot {
   castOwnership?: import('../../shared/cast-runtime.ts').CastHeads;
   /** Shelf transport metadata, retained across native saves. */
   castAuthority?: import('../../shared/cast-authority.ts').CastAuthority;
-  castSources?: Record<string, unknown>;
   castLocalOnly?: boolean;
   castSkipped?: string[];
   scenario: number;
   seed: number;
   log: LogEntry[];
+  /** Set on a page kept between two days of the weeks to the thaw: the minute the player went on from the last dawn. */
+  passing?: number;
   state: WatchState;
 }
 
@@ -394,7 +394,7 @@ function admitSnapshot(snap: Snapshot): void {
     !snap ||
     !snap.state ||
     snap.state.version !== 5 ||
-    !snap.state.actors ||
+    !snap.state.actors?.copy ||
     !Number.isSafeInteger(snap.seed) ||
     !Array.isArray(snap.log)
   )
@@ -411,16 +411,16 @@ function admitSnapshot(snap: Snapshot): void {
           'castOwnership',
           'castLocalOnly',
           'castAuthority',
-          'castSources',
           'castSkipped',
+          'passing',
         ].includes(key),
     ) ||
+    (snap.passing !== undefined && (!Number.isSafeInteger(snap.passing) || snap.state.phase !== 'dawn')) ||
     (snap.castLocalOnly !== undefined && typeof snap.castLocalOnly !== 'boolean') ||
     (snap.castSkipped !== undefined &&
       (!Array.isArray(snap.castSkipped) || snap.castSkipped.some((id) => typeof id !== 'string')))
   )
     throw new Error(WATCH_OLD_SAVE);
-  WatchActors.admit(snap.state.actors.archive);
   scenarioForState(snap.state, snap.scenario);
   if (
     snap.log.some(
@@ -439,51 +439,6 @@ function admitSnapshot(snap: Snapshot): void {
     throw new Error('Night-off input is not admitted in this save');
 }
 
-/**
- * Opens a saved page in slices, so that whoever opens it can show how far it is and go on answering.
- *
- * The page is rebuilt once, from its seed and input log, and must equal the saved state in full: the rules, the words
- * and the people's whole archive. So a damaged page is refused, and nothing else has to check the archive: restoring
- * it would live the same winter a second time. The run goes on from the rebuilt state, which holds the live people.
- */
-export class PageOpening {
-  private readonly rebuild: Rebuild;
-  private readonly snap: Snapshot;
-
-  constructor(snap: Snapshot) {
-    admitSnapshot(snap);
-    this.snap = snap;
-    this.rebuild = new Rebuild({
-      scenario: snap.scenario,
-      seed: snap.seed,
-      inputs: snap.log,
-      endMinute: snap.state.minute,
-      castChapter: snap.state.castChapter,
-    });
-    // A page made by another build of the people would fail only at the end. Say so now.
-    WatchActors.admit(snap.state.actors.archive, this.rebuild.engine());
-  }
-
-  /** 0 to 1, by the work done. */
-  get progress(): number {
-    return this.rebuild.progress;
-  }
-
-  /** Where the rebuild stands, for showing which night it has reached. */
-  get state(): WatchState {
-    return this.rebuild.state;
-  }
-
-  /** Works until `enough` says so (asked often). Gives the opened run once the page has been rebuilt and checked. */
-  work(enough: () => boolean = () => false): WatchRun | null {
-    const state = this.rebuild.work(enough);
-    if (!state) return null;
-    if (stableStringify(state) !== stableStringify(this.snap.state))
-      throw new Error('The Watch save differs from its complete input log.');
-    return WatchRun.rebuilt(this.snap, state);
-  }
-}
-
 export class WatchRun {
   readonly state: WatchState;
   readonly log: LogEntry[] = [];
@@ -495,6 +450,8 @@ export class WatchRun {
     m: number;
     i: Input;
     parts: Generator<SimEvent[], void>;
+    /** The weeks to the thaw: a page can be kept after each of their days. */
+    winter: boolean;
     back: () => void;
   } | null = null;
   /** What people did in the last part `pass` lived. */
@@ -515,26 +472,42 @@ export class WatchRun {
     }
   }
 
-  /** Resumes a saved page (see `Snapshot`). */
+  /**
+   * Goes on from a saved page (see `Snapshot`), which becomes this run's own state. An old page, or one of another
+   * build of the people, throws `WATCH_OLD_SAVE`. A page kept on the way to the thaw goes on passing.
+   */
   static resume(snap: Snapshot): WatchRun {
-    const run = new PageOpening(snap).work();
-    if (!run) throw new Error('replay did not finish');
+    admitSnapshot(snap);
+    actorRuntime(snap.state);
+    const run = WatchRun.rebuilt(snap, installActorViews(snap.state));
+    if (snap.passing !== undefined) run.setPassing(snap.passing, winterDays(snap.state));
     return run;
   }
 
-  /** Goes on from a state already rebuilt from this page's seed and log and found equal to it. */
+  /** Goes on from a state that stands where this seed and log lead. */
   static rebuilt(page: Pick<Snapshot, 'seed' | 'log' | 'fileOrigin'>, state: WatchState): WatchRun {
     return new WatchRun(page.seed, { state, log: page.log, fileOrigin: page.fileOrigin });
   }
 
+  /** The minute the stretch being lived was begun at. */
+  get passingFrom(): number | undefined {
+    return this.passing?.m;
+  }
+
+  /** Whether the run stands where a page can be kept: not within a day that is being lived. */
+  get whole(): boolean {
+    return !this.passing || (this.passing.winter && this.state.minute % DAY === 0);
+  }
+
   /** The current page as snapshot JSON, without copying the state first (for saving between minutes). */
   snapshotText(shelf: Omit<Snapshot, 'scenario' | 'seed' | 'log' | 'state' | 'fileOrigin'> = {}): string {
-    if (this.passing) throw new Error('The day is not over: there is no page to keep yet.');
+    if (!this.whole) throw new Error('The day is not over: there is no page to keep yet.');
     saveActors(this.state);
     return JSON.stringify({
       scenario: scenarioForState(this.state),
       seed: this.seed,
       log: this.log,
+      ...(this.passing ? { passing: this.passing.m } : {}),
       state: this.state,
       ...(this.fileOrigin ? { fileOrigin: true } : {}),
       ...shelf,
@@ -543,15 +516,7 @@ export class WatchRun {
 
   /** The current page as a snapshot (deep copies: the run goes on unchanged). */
   snapshot(): Snapshot {
-    saveActors(this.state);
-    const state = installActorViews(structuredClone(this.state));
-    return {
-      scenario: scenarioForState(this.state),
-      seed: this.seed,
-      log: this.log.map((e) => ({ m: e.m, i: { ...e.i } })),
-      state,
-      ...(this.fileOrigin ? { fileOrigin: true } : {}),
-    };
+    return JSON.parse(this.snapshotText()) as Snapshot;
   }
 
   /** Applies and logs an input; inputs that do not apply in this phase are dropped unlogged. */
@@ -568,9 +533,9 @@ export class WatchRun {
     return true;
   }
 
-  /** A copy of everything the run stands on. The people's archive is not copied: it is packed again when needed. */
+  /** A copy of everything the run stands on. The packed people are not copied: they are packed again when needed. */
   private apart() {
-    const { archive: _packed, ...actors } = this.state.actors;
+    const { copy: _packed, ...actors } = this.state.actors;
     return {
       people: actorRuntime(this.state).fork(),
       before: structuredClone({ ...this.state, actors }),
@@ -583,7 +548,7 @@ export class WatchRun {
     const { people, before } = this.apart();
     const state: WatchState = {
       ...before,
-      actors: { archive: this.state.actors.archive, ...before.actors },
+      actors: { copy: this.state.actors.copy, ...before.actors },
     };
     adoptRuntime(state, people);
     installActorViews(state);
@@ -600,14 +565,13 @@ export class WatchRun {
     if (this.passing || !canPass(this.state)) return false;
     // Daylight advances many actors and admits scheduled people. A failed transition
     // must not leave unlogged partial state for the next tick or autosave.
-    const back = keep(this.state);
-    this.passing = {
-      m: this.state.minute,
-      i: { k: 'toDusk' },
-      parts: passDay(this.state),
-      back,
-    };
+    this.setPassing(this.state.minute, passDay(this.state));
     return true;
+  }
+
+  private setPassing(m: number, parts: Generator<SimEvent[], void>): void {
+    const winter = this.state.winterNight >= this.state.winter.nights;
+    this.passing = { m, i: { k: 'toDusk' }, parts, winter, back: keep(this.state) };
   }
 
   /** Lives the next part. True once the day is over; the input is logged then, as if it had been taken at once. */
@@ -651,95 +615,30 @@ export class WatchRun {
 
 type Replayed = Pick<PlaytestExport, 'scenario' | 'seed' | 'inputs' | 'endMinute' | 'castChapter'>;
 
-/**
- * About how long a minute of each kind takes to rebuild, against a minute of a night: the day between two watches is
- * lived an hour at a time and the rest of the winter in a few steps a day. Measured in scenario 28 over two nights
- * and twelve days. Used only to show how far a rebuild is.
- */
-const DAY_WORK = 0.3;
-const ROUTINE_WORK = 0.07;
-
-/** The share of the rebuild done when the clock stands at `minute`. */
-function workShare(exp: Replayed): (minute: number) => number {
-  const marks = [...exp.inputs.map((e) => e.m), exp.endMinute];
-  const spans = exp.inputs.flatMap((e, i) => {
-    if (e.i.k !== 'toDusk') return [];
-    const to = marks.slice(i + 1).find((m) => m > e.m);
-    return to === undefined ? [] : [{ from: e.m, to, work: to - e.m > DAY ? ROUTINE_WORK : DAY_WORK }];
-  });
-  const start = marks[0] ?? exp.endMinute;
-  const done = (minute: number) =>
-    Math.max(0, minute - start) -
-    spans.reduce((sum, p) => sum + Math.max(0, Math.min(minute, p.to) - p.from) * (1 - p.work), 0);
-  const all = done(exp.endMinute);
-  return (minute) => (all > 0 ? Math.max(0, Math.min(1, done(minute) / all)) : 1);
-}
-
-/** Rebuilds a run's end state from its seed and input log, in slices. Throws if the log does not fit the rules. */
-class Rebuild {
-  readonly state: WatchState;
-  private readonly exp: Replayed;
-  private readonly share: (minute: number) => number;
-  private idx = 0;
-  private parts: Generator<SimEvent[], void> | null = null;
-
-  constructor(exp: Replayed) {
-    checkScenario(exp.scenario);
-    if ('origin' in exp) throw new Error(WATCH_OLD_SAVE);
-    this.exp = exp;
-    this.state = new WatchRun(exp.seed, undefined, exp.castChapter).state;
-    this.share = workShare(exp);
-  }
-
-  get progress(): number {
-    return this.share(this.state.minute);
-  }
-
-  /** The build of the people this rebuild runs on. */
-  engine() {
-    return this.state.actors.archive.archive.engine;
-  }
-
-  work(enough: () => boolean): WatchState | null {
-    const { exp, state: s } = this;
-    for (;;) {
-      if (this.parts) {
-        if (this.parts.next().done) {
-          this.parts = null;
-          this.idx += 1;
-        }
-      } else {
-        const next = exp.inputs[this.idx];
-        if (next && next.m === s.minute) {
-          const { idx } = this;
-          const refused = () => new Error(`input ${idx} (${next.i.k}) did not apply at minute ${next.m}`);
-          if (next.i.k === 'toDusk') {
-            if (!canPass(s)) throw refused();
-            this.parts = passDay(s);
-          } else {
-            if (!applyInput(s, next.i)) throw refused();
-            this.idx += 1;
-          }
-        } else {
-          if (next === undefined && s.minute >= exp.endMinute) {
-            saveActors(s);
-            return s;
-          }
-          if (!clockRuns(s))
-            throw new Error(`replay stuck at minute ${s.minute} (${s.phase}) waiting for input ${this.idx}`);
-          if (next !== undefined && next.m < s.minute)
-            throw new Error(`input ${this.idx} at minute ${next.m} is behind the clock (${s.minute})`);
-          stepMinute(s);
-        }
-      }
-      if (enough()) return null;
-    }
-  }
-}
-
-/** Rebuilds a run's end state from its seed and input log. Throws if the log does not fit the rules. */
+/** Lives a run again from its seed and input log, to its end state. Throws if the log does not fit the rules. */
 export function replay(exp: Replayed): WatchState {
-  const state = new Rebuild(exp).work(() => false);
-  if (!state) throw new Error('replay did not finish');
-  return state;
+  checkScenario(exp.scenario);
+  if ('origin' in exp) throw new Error(WATCH_OLD_SAVE);
+  const s = new WatchRun(exp.seed, undefined, exp.castChapter).state;
+  for (let idx = 0; ; ) {
+    const next = exp.inputs[idx];
+    if (next && next.m === s.minute) {
+      const refused = () => new Error(`input ${idx} (${next.i.k}) did not apply at minute ${next.m}`);
+      if (next.i.k === 'toDusk') {
+        if (!canPass(s)) throw refused();
+        for (const _part of passDay(s));
+      } else if (!applyInput(s, next.i)) throw refused();
+      idx += 1;
+      continue;
+    }
+    if (next === undefined && s.minute >= exp.endMinute) {
+      saveActors(s);
+      return s;
+    }
+    if (!clockRuns(s))
+      throw new Error(`replay stuck at minute ${s.minute} (${s.phase}) waiting for input ${idx}`);
+    if (next !== undefined && next.m < s.minute)
+      throw new Error(`input ${idx} at minute ${next.m} is behind the clock (${s.minute})`);
+    stepMinute(s);
+  }
 }

@@ -24,8 +24,8 @@ it('reports actual unavailable storage immediately and stamps the attempted page
     send({ type: 'save' });
     await vi.waitFor(() => expect(replies.some((r) => r.type === 'shelf' && r.saving === false)).toBe(true));
     expect(writes).toHaveBeenCalled();
-    const [info, text] = writes.mock.calls[0] ?? [];
-    expect(info?.scenario).toBe(JSON.parse(text ?? '{}').scenario);
+    const [infos, text] = writes.mock.calls[0] ?? [];
+    expect(infos?.[0]?.scenario).toBe(JSON.parse(text ?? '{}').scenario);
     expect(await writes.mock.results[0]?.value).toBe(false);
     expect(replies.some((r) => r.type === 'error')).toBe(false);
   } finally {

@@ -12,6 +12,9 @@ it('never infers shared-cast recovery ownership from an ordinary local page', ()
     year: 1,
     when: 'winter',
     savedAt: 0,
+    format: 1,
+    scenario: 1,
+    engine: '',
   };
   const snapshot = new WatchRun(7).snapshot();
   expect(canRestoreSeason(page, snapshot)).toBe(false);

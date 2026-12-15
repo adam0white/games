@@ -4,7 +4,7 @@ import { ageOf, householdOf, hungrySpring, leaving, living } from './life.ts';
 import { publicFixture } from './public-fixture.ts';
 import { installActorViews } from './state.ts';
 
-it('requires actual public leave decisions from every departing adult, with cold full replay', () => {
+it('requires actual public leave decisions from every departing adult, and goes on the same from a copy', () => {
   // A new authored opening gives this household a strong unmet wish for autonomy.
   // Other households retain their ordinary profiles and can refuse.
   const s = publicFixture(1800, (people) => {
@@ -48,23 +48,15 @@ it('requires actual public leave decisions from every departing adult, with cold
         .offers.find((row) => row.person === p.id)?.offers ?? [],
     ).toEqual([]);
   actorRuntime(s).verify();
-  expect(actorRuntime(cold).snapshot().archive.hashes.full).toBe(
-    actorRuntime(s).snapshot().archive.hashes.full,
-  );
+  expect(actorRuntime(cold).snapshot().run.digest).toBe(actorRuntime(s).snapshot().run.digest);
   saveActors(s);
   const restored = installActorViews(JSON.parse(JSON.stringify(s)));
-  expect(actorRuntime(restored).snapshot().archive.hashes.full).toBe(
-    actorRuntime(s).snapshot().archive.hashes.full,
-  );
-  actorRuntime(restored).verify();
+  expect(actorRuntime(restored).snapshot().run.digest).toBe(actorRuntime(s).snapshot().run.digest);
   restored.minute += 11;
   s.minute += 11;
   leaving(restored);
   leaving(s);
-  expect(actorRuntime(restored).snapshot().archive.hashes.full).toBe(
-    actorRuntime(s).snapshot().archive.hashes.full,
-  );
-  actorRuntime(restored).verify();
+  expect(actorRuntime(restored).snapshot().run.digest).toBe(actorRuntime(s).snapshot().run.digest);
 }, 30000);
 
 it('does not request departure decisions for first-year hunger or an already sufficient granary', () => {

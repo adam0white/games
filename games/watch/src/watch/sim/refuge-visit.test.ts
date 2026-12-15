@@ -21,7 +21,7 @@ it('makes the agreed trip reachable from dawn without a night-off request', () =
   expect(run.input({ k: 'refugeVisit', choice: 'prepare' })).toBe(true);
   expect(s.refugeDeparture, s.talks.said.at(-1)?.text).toBeDefined();
   expect(s.talks.said.at(-1)?.text).toContain('Kian spoke with you about leaving his post');
-  const breaches = s.refugeDeparture?.archive.current.people.kian?.conscience.breaches;
+  const breaches = actorRuntime(s).present().people.kian?.conscience.breaches;
   expect(breaches).toContainEqual(expect.objectContaining({ normId: 'keep-watch', repaired: true }));
   expect(refugeChecklist(s)).toEqual({ consent: true, care: true, released: true, canPrepare: false });
 });

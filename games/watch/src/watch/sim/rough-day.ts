@@ -40,16 +40,15 @@ const WEEK = 7;
 /** Keeps the state as it is now. The function it gives puts it back, and can be used more than once. */
 export function keep(s: WatchState): () => void {
   const people = actorRuntime(s).fork();
-  // Neither the packed archive nor a departed person's is ever changed in place, and both are large.
-  const { actors, refugeDeparture, ...rest } = s;
-  const { archive, ...desk } = actors;
+  // The packed copy of the people is never changed in place, and it is large.
+  const { actors, ...rest } = s;
+  const { copy, ...desk } = actors;
   const before = structuredClone({ rest, desk });
   return () => {
     for (const key of Object.keys(s)) Reflect.deleteProperty(s, key);
     const again = structuredClone(before);
     Object.assign(s, again.rest, {
-      actors: { archive, ...again.desk },
-      ...(refugeDeparture ? { refugeDeparture } : {}),
+      actors: { copy, ...again.desk },
     });
     adoptRuntime(s, people.fork());
     installActorViews(s);
