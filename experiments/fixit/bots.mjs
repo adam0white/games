@@ -699,6 +699,13 @@ function queueChoice() {
   }
   claim(R.averagesmart.cleared > R.averagefifo.cleared && R.averagefifo.cleared > R.averagewrong.cleared, `average: levels cleared calling / in order / calling wrongly: ${R.averagesmart.cleared} / ${R.averagefifo.cleared} / ${R.averagewrong.cleared} of ${R.averagesmart.n}`);
   claim(idleRuns.every(r => !r.cleared && r.coins === 0), 'an idle player clears no level with hurried customers and earns nothing');
+  // 2026-12-15 playtest: on levels 7 and 13 two hurried customers left together while the first repair was being learned.
+  for (const d of MAP.filter(d => d.hurry)) {
+    const s = create({ lv: d, hearts: 3 }); let early = 0, last = -9, together = 0;
+    for (let i = 0; i < 60 / DT && !s.over; i++) { const learning = !!s.cust?.fresh; step(s, DT); for (const e of s.events.splice(0)) if (e.e === 'walked') { if (learning) early++; if (i - last < 1 / DT) together++; last = i; } }
+    if (early || together) claim(false, `level ${d.n}: no hurried customer leaves during the new repair (${early}) or together with another (${together})`);
+  }
+  claim(true, 'hurried customers never leave during a new repair, nor two within a second');
   // The first minute: level 2 sends a hurried customer fourth. Served in order an average player loses them; called up, they tip.
   const two = MAP[1], inOrder = level(two, skilled(SKILLS.average, 'fifo')), called = level(two, skilled(SKILLS.average, 'smart'));
   console.log(`level 2 in order: walked ${inOrder.s.walked}, ${inOrder.why}; called: walked ${called.s.walked}, calls ${called.s.calls}, tips ${called.s.tips}, ${called.why}`);
