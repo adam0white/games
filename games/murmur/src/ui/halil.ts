@@ -170,7 +170,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     if (wouldHear(head, card)) return 'He is listening.';
     if (wouldYield(head, card))
       return card.id === FIRST_HARD
-        ? 'Not for a plain word: he would let it go by, and you would have used it up. Hold your line down to insist. He gives in to that, but he minds. You can insist once a day.'
+        ? 'Said once, he would let it go by. Hold your line down to insist: he gives in, but he minds. You can do that once a day.'
         : 'A plain word won’t do it. Hold your line down to insist.';
     return head.insisted && wouldYield({ ...head, insisted: false }, card)
       ? 'A plain word won’t do it, and you have insisted once today already.'
@@ -367,10 +367,10 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     if (!text) return;
     const top = text.getBoundingClientRect().top;
     const cut = [...text.children].find(
-      (el) => el.getBoundingClientRect().bottom > top + text.clientHeight - 40,
+      (el) => el.getBoundingClientRect().bottom > top + text.clientHeight - 24,
     );
     const by = cut ? cut.getBoundingClientRect().top - top - 12 : 0;
-    text.scrollBy({ top: by > 40 ? by : Math.max(40, text.clientHeight - 60) });
+    text.scrollBy({ top: by > 24 ? by : Math.max(40, text.clientHeight - 32) });
     fade();
     // A second tap meant for "More" must not turn the page.
     shownAt = performance.now();
