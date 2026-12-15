@@ -3,7 +3,7 @@
  * must validate the complete Person plus exact finite agreement before accepting it.
  */
 
-import { actorEvidence, actorInput } from './actor.ts';
+import { actorEvidence, actorInput, instantOf } from './actor.ts';
 import { promise, releaseCommitment, selfReport } from './actor-effects.ts';
 import { physicalLedger } from './actor-world.ts';
 import { minuteMs } from './hf4.ts';
@@ -193,7 +193,7 @@ export function refugeVisitPassport(s: WatchState): CarePassport | undefined {
     !Number.isFinite(agreement.careCompletedAt) ||
     duty.toId !== 'ada' ||
     duty.targetId !== 'ada' ||
-    duty.until !== minuteMs(agreement.returnBy) ||
+    duty.until !== instantOf(s, agreement.returnBy) ||
     duty.actions.join(',') !== 'care-ada'
   )
     return undefined;
@@ -213,7 +213,7 @@ export function refugeVisitPassport(s: WatchState): CarePassport | undefined {
     returning?.status !== 'pending' ||
     returning.toId !== 'ada' ||
     returning.targetId !== 'ada' ||
-    returning.until !== minuteMs(agreement.returnBy) ||
+    returning.until !== instantOf(s, agreement.returnBy) ||
     returning.actions.join(',') !== 'return-with-ada'
   )
     return undefined;

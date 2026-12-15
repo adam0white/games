@@ -14,6 +14,7 @@
 
 import {
   type Affordance,
+  instantOf,
   interruptActor,
   previewChoice,
   type Suggestion,
@@ -296,7 +297,9 @@ export function checkMoments(s: WatchState): void {
     if (!p || family === null || askedToStay(s, who)) continue;
     const duty = p.agenda.commitments.some(
       (c) =>
-        c.status === 'pending' && c.actions.includes('go-home') && c.until > Math.round(s.minute * 60_000),
+        c.status === 'pending' &&
+        c.actions.includes('go-home') &&
+        c.until > Math.round(instantOf(s, s.minute)),
     );
     if (!duty) continue;
     const pl = s.place[who];

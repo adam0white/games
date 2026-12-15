@@ -12,6 +12,7 @@ import {
   interruptActor,
   type Person,
   type PublicDecision,
+  pausedMinutes,
   publicOffer,
   readActor,
   type Suggestion,
@@ -489,7 +490,7 @@ export function bornActor(
     },
   });
   sync(s);
-  s.actors.identities[id] = { name, sex, birthAt: actorRuntime(s).time() };
+  s.actors.identities[id] = { name, sex, birthAt: actorRuntime(s).time() + minuteMs(pausedMinutes(s)) };
   const child = readActor(s, id);
   if (!child) throw new Error('HF did not admit the newborn.');
   return child;
@@ -513,5 +514,5 @@ export function conceive(s: ActorHost, mother: Person, father: Person, offspring
     pregnancy: { dueAt: number } | null;
   };
   if (!result.pregnancy) throw new Error('HF did not record the conception.');
-  return result.pregnancy.dueAt / 60_000;
+  return result.pregnancy.dueAt / 60_000 + pausedMinutes(s);
 }

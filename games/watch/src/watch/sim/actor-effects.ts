@@ -6,12 +6,12 @@ import {
   actorReport,
   actorSigns,
   actorSkill,
+  instantOf,
   observeActor,
   type Person,
   reportActor,
   witnessActor,
 } from './actor.ts';
-import { minuteMs } from './hf4.ts';
 export const selfReport = actorReport,
   outwardSigns = actorSigns,
   skillLevel = actorSkill;
@@ -106,7 +106,7 @@ export function knockDown(p: Person, actual: { reason: string; until?: number })
     receipt: {
       type: 'fallen',
       cause: actual.reason,
-      ...(actual.until === undefined ? {} : { observedUntil: minuteMs(actual.until) }),
+      ...(actual.until === undefined ? {} : { observedUntil: instantOf(s, actual.until) }),
     },
   });
 }
@@ -131,8 +131,8 @@ export function promise(
   const commitment = {
     ...data,
     id: data.id ?? e.evidenceId,
-    from: minuteMs(data.from),
-    until: minuteMs(data.until),
+    from: instantOf(s, data.from),
+    until: instantOf(s, data.until),
   };
   actorInput(s, 'agenda.requested', { person: p.id, request: { type: 'commit', commitment } });
   return commitment;

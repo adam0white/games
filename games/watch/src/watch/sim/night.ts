@@ -29,7 +29,9 @@ import {
   actorInput,
   actorRuntime,
   type Command,
+  instantOf,
   interruptActor,
+  minuteOf,
   observeActor,
   type Percept,
   type Person,
@@ -109,7 +111,6 @@ import {
   restSuggestion,
 } from './dusk-rest.ts';
 import { takeOffer } from './fair.ts';
-import { minuteMs } from './hf4.ts';
 import { chronicle, fillLeaf, maybeLimp, readDeaths } from './life.ts';
 import { applyLocalWarning, deliverLocalWarnings, type LocalWarningInput } from './local-warning.ts';
 import { answerMoment, catchLeaving, checkMoments, type Read, requestReason } from './moments.ts';
@@ -993,7 +994,7 @@ export function stepPeople(s: WatchState, until: number, world = new WatchWorld(
     if (s.cast[p.id]?.prays || personChapter(s.castChapter, WATCH_CAST[p.id])) {
       const first = Math.max(s.actors.prayerDay[p.id] ?? -1, Math.floor(s.minute / DAY) - 1);
       for (let day = first + 1; day <= Math.floor(until / DAY); day++)
-        schedulePrayerDay(s, p.id, day, Math.max(at, minuteMs(day * DAY)));
+        schedulePrayerDay(s, p.id, day, Math.max(at, instantOf(s, day * DAY)));
     }
   const rows = people.map((p) => ({
     person: p.id,
@@ -1077,7 +1078,7 @@ export function stepPeople(s: WatchState, until: number, world = new WatchWorld(
             suggestion: {
               ...sug,
               adviceId: `watch:standing:${row.person}`,
-              ...(sug.since === undefined ? {} : { since: minuteMs(sug.since) }),
+              ...(sug.since === undefined ? {} : { since: instantOf(s, sug.since) }),
             },
           },
         },
@@ -1165,7 +1166,7 @@ export function stepPeople(s: WatchState, until: number, world = new WatchWorld(
     }
   if (s.refugeVisit?.status === 'agreed' && s.refugeVisit.careCompletedAt === undefined) {
     const actualCare = physicalLedger(s).care?.completedAt;
-    if (actualCare) completedAdaCare(s, actualCare / 60_000);
+    if (actualCare) completedAdaCare(s, minuteOf(s, actualCare));
   }
   if (s.duskRest) resolveDuskRest(s, events, until);
   if (s.localWarning) deliverLocalWarnings(s, until);
@@ -1792,7 +1793,7 @@ function homeDuty(s: WatchState, id: WatcherId, section: SectionId): void {
   if (!p || family === null || villager(s, id).home !== section) return;
   if (
     p.agenda.commitments.some(
-      (c) => c.status === 'pending' && c.actions.includes('go-home') && c.until > minuteMs(s.minute),
+      (c) => c.status === 'pending' && c.actions.includes('go-home') && c.until > instantOf(s, s.minute),
     )
   )
     return;

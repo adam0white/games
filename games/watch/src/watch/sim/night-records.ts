@@ -2,7 +2,7 @@
  * read private motives, force rest, or attribute a later return to a bell. Full records stay in the save.
  */
 
-import { actorReport, type Percept, type SimEvent } from './actor.ts';
+import { actorReport, instantOf, minuteOf, type Percept, type SimEvent } from './actor.ts';
 import { attendedAt, reasonOf } from './actor-world.ts';
 import { type PostId, postSection, type SectionId, theSection, type WatcherId } from './config.ts';
 import { requestReason } from './moments.ts';
@@ -302,9 +302,9 @@ export function followNightRecords(
     (r) => r.checkedAt === undefined && r.perceptId !== undefined && until > r.rungAt,
   );
   for (const r of pending) {
-    const heard = r.perceptId && attendedAt(s, r.who, [r.perceptId], r.rungAt * 60_000);
+    const heard = r.perceptId && attendedAt(s, r.who, [r.perceptId], instantOf(s, r.rungAt));
     r.checkedAt = until;
-    if (heard) r.heardAt = heard / 60_000;
+    if (heard) r.heardAt = minuteOf(s, heard);
   }
   for (const r of s.bellRecords ?? []) {
     const post = s.place[r.who];

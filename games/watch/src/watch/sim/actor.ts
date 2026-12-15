@@ -38,6 +38,11 @@ export interface ActorState {
   kinRevision: number;
   kinFacts: Record<string, true>;
   acceptedProposal: Record<string, string>;
+  /**
+   * The days the village's calendar passed while the people's clock stood still (`passDay`), oldest first: what happened
+   * to the people after `at` (their clock, ms) happened `minutes` later by the calendar. Absent until the first such day.
+   */
+  pauses?: { at: number; minutes: number }[];
 }
 export interface ActorHost {
   minute: number;
@@ -45,7 +50,7 @@ export interface ActorHost {
 }
 const live = new WeakMap<ActorState, WatchActors>();
 const actorHosts = new WeakMap<object, ActorHost>();
-const projectionCache = new WeakMap<ActorState, { epoch: number; people: Map<string, WatchPerson> }>();
+const projectionCache = new WeakMap<ActorState, { epoch: string; people: Map<string, WatchPerson> }>();
 export function actorHost(p: WatchPerson): ActorHost {
   const s = actorHosts.get(p);
   if (!s) throw new Error('Detached Watch reading has no live host.');
@@ -81,15 +86,30 @@ export function actorState(runtime: WatchActors, people: readonly PersonAuthorin
 export function adoptRuntime(s: ActorHost, runtime: WatchActors): void {
   live.set(s.actors, runtime);
 }
+/** Minutes the calendar is ahead of the people's clock now. Always whole days, so midnight is midnight on both. */
+export const pausedMinutes = (s: ActorHost): number => s.actors.pauses?.at(-1)?.minutes ?? 0;
+/** A minute of the calendar as an instant of the people's clock, as the two stand now. A duration is `minuteMs`. */
+export const instantOf = (s: ActorHost, minute: number): number => minuteMs(minute - pausedMinutes(s));
+/** When something at this instant of the people's clock happened by the calendar, in minutes. */
+export const minuteOf = (s: ActorHost, at: number): number =>
+  at / 60_000 + (s.actors.pauses?.findLast((p) => p.at < at)?.minutes ?? 0);
+/** Moves the calendar `minutes` on without the people's clock. Whoever calls this has settled what was queued. */
+export function pauseActors(s: ActorHost, minutes: number): void {
+  const at = actorRuntime(s).time(),
+    all = s.actors.pauses ?? [],
+    total = pausedMinutes(s) + minutes;
+  // Nothing happened to the people since the last one, so it is one longer pause.
+  s.actors.pauses = [...(all.at(-1)?.at === at ? all.slice(0, -1) : all), { at, minutes: total }];
+}
 /** The people's clock in milliseconds. */
 export const actorClock = (s: ActorHost): number => actorRuntime(s).time();
 export function saveActors(s: ActorHost): void {
   s.actors.copy = actorRuntime(s).snapshot();
 }
 export function actorAt(s: ActorHost): number {
-  const base = Math.max(minuteMs(s.minute), actorRuntime(s).time() + 1);
+  const base = Math.max(instantOf(s, s.minute), actorRuntime(s).time() + 1);
   const sameMinute = s.actors.queued
-    .filter((i) => i.at >= base && Math.floor(i.at / 60_000) === s.minute)
+    .filter((i) => i.at >= base && Math.floor(minuteOf(s, i.at)) === s.minute)
     .map((i) => i.at);
   const at = sameMinute.length ? Math.min(...sameMinute) : base;
   if (!Number.isSafeInteger(at)) throw new Error('Watch ingress exhausted integer time.');
@@ -167,8 +187,10 @@ export function readActor(s: ActorHost, id: string): WatchPerson | undefined {
   if (!identity) return undefined;
   const runtime = actorRuntime(s);
   let cache = projectionCache.get(s.actors);
-  if (!cache || cache.epoch !== runtime.generation()) {
-    cache = { epoch: runtime.generation(), people: new Map() };
+  // The calendar can move without the people's clock, and a reading tells the calendar's time.
+  const epoch = `${runtime.generation()}:${pausedMinutes(s)}`;
+  if (!cache || cache.epoch !== epoch) {
+    cache = { epoch, people: new Map() };
     projectionCache.set(s.actors, cache);
   }
   const cached = cache.people.get(id);
@@ -203,7 +225,7 @@ export function readActor(s: ActorHost, id: string): WatchPerson | undefined {
   const projected: WatchPerson = {
     id,
     name: get('summary').name,
-    now: Math.floor(reading.at / 60_000),
+    now: Math.floor(reading.at / 60_000) + pausedMinutes(s),
     life: { bornAt: identity.birthAt / 60_000, sex: identity.sex },
     body: body.state,
     bodyReading: body.readout,
@@ -228,8 +250,8 @@ export function readActor(s: ActorHost, id: string): WatchPerson | undefined {
           action: active.offer.actionId,
           ...(active.offer.target ? { targetId: active.offer.target } : {}),
           ...(active.offer.place ? { placeId: active.offer.place } : {}),
-          startedAt: Math.floor(active.start / 60_000),
-          endsAt: Math.floor((active.start + active.offer.durationMs) / 60_000),
+          startedAt: Math.floor(minuteOf(s, active.start)),
+          endsAt: Math.floor(minuteOf(s, active.start) + active.offer.durationMs / 60_000),
           affordance: active.offer,
         }
       : null,
@@ -435,7 +457,7 @@ export function observeActor(s: ActorHost, person: string, percepts: readonly Wa
       return {
         ...rest,
         id: ids[i] as string,
-        occurredAt: minuteMs(at),
+        occurredAt: instantOf(s, at),
         claims: p.claims ?? [],
         norms: p.norms ?? [],
         advice: p.advice ?? [],
@@ -542,7 +564,7 @@ export function previewChoice(
           suggestion: {
             ...suggestion,
             adviceId: 'watch:hypothetical:advice',
-            ...(suggestion.since === undefined ? {} : { since: minuteMs(suggestion.since) }),
+            ...(suggestion.since === undefined ? {} : { since: instantOf(s, suggestion.since) }),
           },
         },
       },

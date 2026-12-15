@@ -447,8 +447,7 @@ export function authoredKin(kin: KinDef, index: number, at = WATCH_START): Perso
 }
 
 /** The Watch's fixed fictional prayer times, carried forward from its 3.x schedule. */
-export function watchPrayerInputs(person: string, day: number): Input[] {
-  const base = minuteMs(day * DAY);
+export function watchPrayerInputs(person: string, day: number, base = minuteMs(day * DAY)): Input[] {
   const windows = [
     ['Fajr', 300, 390],
     ['Dhuhr', 750, 960],

@@ -22,6 +22,7 @@ import { WATCH_DISCOVERIES } from '../../shared/cast-discoveries.ts';
 import {
   actorEvidence,
   actorInput,
+  instantOf,
   actorSigns as outwardSigns,
   reportActor,
   actorReport as selfReport,
@@ -236,7 +237,7 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
         kind: 'support',
         effect: 'acknowledged',
         id: homeEvidence.evidenceId,
-        occurredAt: Math.round(at * 60_000),
+        occurredAt: Math.round(instantOf(s, at)),
         action: 'talk',
       },
     });

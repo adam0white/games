@@ -7,7 +7,16 @@ import type {
   Offer,
   StepResult,
 } from '@adam0white/human-framework';
-import { type ActorHost, actorAt, actorInput, actorRuntime, type WatchEvent } from './actor.ts';
+import {
+  type ActorHost,
+  actorAt,
+  actorInput,
+  actorRuntime,
+  instantOf,
+  minuteOf,
+  pausedMinutes,
+  type WatchEvent,
+} from './actor.ts';
 import { minuteMs, type WatchWorld } from './hf4.ts';
 import { watchPrayerInputs } from './hf4-authoring.ts';
 
@@ -169,7 +178,8 @@ function keepEvents(s: ActorHost, result: DeepReadonly<StepResult>, now: number)
 /** Why someone said no, or not yet, to what was asked of them, as the framework names the reason. */
 export function reasonOf(s: ActorHost, person: string, verdict: string, minute?: number): string | undefined {
   const answer = s.actors.kept.findLast(
-    (k) => k.kind === 'answered' && k.person === person && k.verdict === verdict && k.at / 60_000 === minute,
+    (k) =>
+      k.kind === 'answered' && k.person === person && k.verdict === verdict && minuteOf(s, k.at) === minute,
   );
   return answer?.kind === 'answered' ? answer.reason : undefined;
 }
@@ -185,7 +195,7 @@ export function attendedAt(
   )?.at;
 }
 export function captureActorEvents(
-  _s: ActorHost,
+  s: ActorHost,
   result: DeepReadonly<StepResult>,
   actions: readonly ActualAction[],
 ): WatchEvent[] {
@@ -196,7 +206,7 @@ export function captureActorEvents(
       events.push({
         kind: e.data.decision.suggestion?.verdict === 'commanded' ? 'command' : 'decide',
         personId: e.person,
-        at: e.at / 60_000,
+        at: minuteOf(s, e.at),
         action: e.data.decision.chosenAction ?? undefined,
         affordanceId: e.data.decision.chosenAffordanceId ?? undefined,
         verdict: e.data.decision.suggestion?.verdict,
@@ -210,7 +220,7 @@ export function captureActorEvents(
         events.push({
           kind: a.stage === 'start' ? 'begin' : 'finish',
           personId: a.person,
-          at: a.at / 60_000,
+          at: minuteOf(s, a.at),
           actionReceipt: a.id,
           ...(a.duration === undefined ? {} : { duration: a.duration }),
           action: a.offer.actionId,
@@ -225,7 +235,7 @@ export function captureActorEvents(
         events.push({
           kind: kind === 'dozed' ? 'doze' : kind === 'woke' ? 'wake' : kind,
           personId: e.person,
-          at: e.at / 60_000,
+          at: minuteOf(s, e.at),
         });
     }
   }
@@ -240,7 +250,11 @@ export function flushActors(
   const runtime = actorRuntime(s);
   const committed: ActualAction[] = [];
   const queued = s.actors.queued;
-  const target = Math.max(milliseconds ? until : minuteMs(until), runtime.time(), ...queued.map((i) => i.at));
+  const target = Math.max(
+    milliseconds ? until : instantOf(s, until),
+    runtime.time(),
+    ...queued.map((i) => i.at),
+  );
   const result = runtime.advance(
     target,
     queued,
@@ -269,13 +283,17 @@ export function arriveActor(
     arrivalEvidenceId: `watch:arrival:${person.id}:${s.actors.sequence + 1}`,
   });
   const events = flushActors(s, s.minute);
-  s.actors.identities[person.id] = structuredClone(person.identity);
+  // Their birthday is kept by the calendar, so that they grow older on the days their clock stands still.
+  s.actors.identities[person.id] = {
+    ...structuredClone(person.identity),
+    birthAt: person.identity.birthAt + minuteMs(pausedMinutes(s)),
+  };
   return events;
 }
 /** Future prayer commitments enter before each crossed midnight; no finite calendar horizon is used. */
 export function schedulePrayerDay(s: ActorHost, person: string, day: number, at = actorAt(s)): void {
   if ((s.actors.prayerDay[person] ?? -1) >= day) return;
-  for (const input of watchPrayerInputs(person, day)) {
+  for (const input of watchPrayerInputs(person, day, instantOf(s, day * 1440))) {
     input.at = at;
     s.actors.queued.push(input);
   }

@@ -23,7 +23,15 @@ import type { PersonAuthoring } from '@adam0white/human-framework';
 import { canonicalCast } from '@adam0white/lab-client';
 import { chapterPeople, personChapter } from '../../shared/cast-chapter.ts';
 import { requireValue } from '../../shared/require-value.ts';
-import { type Affordance, actorEvidence, actorInput, type Percept, type Person, readActor } from './actor.ts';
+import {
+  type Affordance,
+  actorEvidence,
+  actorInput,
+  instantOf,
+  type Percept,
+  type Person,
+  readActor,
+} from './actor.ts';
 import { skillLevel } from './actor-effects.ts';
 import { arriveActor, flushActors, schedulePrayerDay } from './actor-world.ts';
 import { admitWatchPerson } from './cast.ts';
@@ -277,9 +285,9 @@ export function arrive(s: WatchState): WatcherId[] {
       ki = FOUNDER_KIN.findIndex((k) => k.id === id),
       kin = FOUNDER_KIN[ki];
     let authored = def
-      ? authoredWatcher(def, minuteMs(s.minute))
+      ? authoredWatcher(def, instantOf(s, s.minute))
       : kin
-        ? authoredKin(kin, ki, minuteMs(s.minute))
+        ? authoredKin(kin, ki, instantOf(s, s.minute))
         : undefined;
     if (!authored) continue;
     const single = personChapter(s.castChapter, WATCH_CAST[id]);
@@ -564,8 +572,8 @@ export class WatchWorld {
           (c) =>
             c.status === 'pending' &&
             c.kind === 'worship' &&
-            c.from <= minuteMs(p.now) &&
-            minuteMs(p.now) < c.until,
+            c.from <= instantOf(s, p.now) &&
+            instantOf(s, p.now) < c.until,
         )
       )
         out.push({
@@ -726,8 +734,8 @@ export class WatchWorld {
         (c) =>
           c.status === 'pending' &&
           c.kind === 'worship' &&
-          c.from <= minuteMs(p.now) &&
-          minuteMs(p.now) < c.until,
+          c.from <= instantOf(s, p.now) &&
+          instantOf(s, p.now) < c.until,
       )
     )
       out.push({

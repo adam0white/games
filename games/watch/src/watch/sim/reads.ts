@@ -1,7 +1,7 @@
 /** The Keeper's current public observer cues, expressed in words. Old observed timestamps
  * label stale knowledge; the host never rewinds or recomputes a private impression. */
 
-import { observerCues } from './actor.ts';
+import { minuteOf, observerCues } from './actor.ts';
 import { theSection } from './config.ts';
 
 const MINUTES_PER_DAY = 1440;
@@ -32,7 +32,7 @@ const passing = (key: string) => key === 'fatigue' || key === 'pain' || key === 
 export function keeperFatigue(s: WatchState, id: WatcherId) {
   const found = observerCues(s, KEEPER_ID, id).find((c) => c.key === 'fatigue');
   const cue = found
-    ? { ...found, ...(found.seenAt === undefined ? {} : { seenAt: found.seenAt / 60_000 }) }
+    ? { ...found, ...(found.seenAt === undefined ? {} : { seenAt: minuteOf(s, found.seenAt) }) }
     : { value: 0, confidence: 0, seenAt: undefined };
   return { ...cue, dusk: s.phase === 'night' && cue.seenAt !== undefined && cue.seenAt < s.nightStart };
 }
@@ -42,7 +42,7 @@ export function keeperImpressions(s: WatchState, id: WatcherId, max = 4): Impres
   const read = {
     cues: observerCues(s, KEEPER_ID, id).map((c) => ({
       ...c,
-      ...(c.seenAt === undefined ? {} : { seenAt: c.seenAt / 60_000 }),
+      ...(c.seenAt === undefined ? {} : { seenAt: minuteOf(s, c.seenAt) }),
     })),
   };
   const female = villager(s, id).sex === 'female';

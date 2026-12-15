@@ -4,7 +4,7 @@
  * hearing, never a reply, assent, a new choice or defence. No threat is asserted and no suggestion or
  * interrupt is issued. The bell, requests, combat and sleepers remain outside this action.
  */
-import { actorClock, actorRuntime, observeActor } from './actor.ts';
+import { actorClock, actorRuntime, minuteOf, observeActor } from './actor.ts';
 import { attendedAt } from './actor-world.ts';
 import { postSection, type WatcherId } from './config.ts';
 import { inVoice, presentIds } from './night.ts';
@@ -83,7 +83,7 @@ export function deliverLocalWarnings(s: WatchState, until: number): void {
       const heard = attendedAt(s, speech.who, speech.perceptIds, speech.queuedAtMs);
       w.receipts[speech.who] = {
         saidAt: speech.saidAt,
-        at: (heard ?? speech.queuedAtMs ?? now) / 60_000,
+        at: minuteOf(s, heard ?? speech.queuedAtMs ?? now),
         status: 'delivered',
         heard: heard !== undefined,
       };
@@ -137,7 +137,7 @@ export function localWarningAccount(s: WatchState, who: WatcherId): string | nul
 export function validateLocalWarningState(s: WatchState): void {
   const w = s.localWarning;
   if (w === undefined) return;
-  const sourceAt = actorClock(s) / 60_000;
+  const sourceAt = minuteOf(s, actorClock(s));
   const past = (at: number) => Number.isFinite(at) && at >= 0 && at <= Math.max(s.minute, sourceAt);
   if (
     w?.edition !== 'local-warning@1' ||

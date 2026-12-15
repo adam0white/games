@@ -17,7 +17,15 @@
  */
 
 import { DEFAULT_NORMS } from '@adam0white/human-framework';
-import { type Affordance, actorAt, actorRuntime, type Person, readActor } from './actor.ts';
+import {
+  type Affordance,
+  actorAt,
+  actorRuntime,
+  instantOf,
+  minuteOf,
+  type Person,
+  readActor,
+} from './actor.ts';
 import { acquaintance } from './actor-effects.ts';
 import {
   attraction,
@@ -385,7 +393,7 @@ export function bear(s: WatchState, mother: Person, father: Person, at: number):
   const id = reserved ?? `b${n}`;
   const sex = nextRandom(s) < 0.5 ? 'female' : 'male';
   const name = freshName(s, sex);
-  const baseline = watchPerson(id, name, sex, 0, minuteMs(at));
+  const baseline = watchPerson(id, name, sex, 0, instantOf(s, at));
   // These two known caregivers are authored social context, independent of biological inheritance.
   baseline.state.relationships = [mother, father].map((parent) => ({
     otherId: parent.id,
@@ -395,7 +403,7 @@ export function bear(s: WatchState, mother: Person, father: Person, at: number):
     familiarity: 0.9,
     respect: 0.5,
     ledger: 0,
-    lastInteraction: minuteMs(at),
+    lastInteraction: instantOf(s, at),
   }));
   const child = bornActor(s, mother, father, id, name, sex, at, baseline);
   const mv = villager(s, mother.id);
@@ -447,7 +455,7 @@ export function newcomer(
   const id = `n${n}`;
   const name = freshName(s, sex);
   const r = () => nextRandom(s);
-  const authored = watchPerson(id, name, sex, age, minuteMs(at));
+  const authored = watchPerson(id, name, sex, age, instantOf(s, at));
   authored.identity.birthAt -= minuteMs(Math.floor(r() * 300) * DAY);
   authored.state.traits = {
     honesty: 0.25 + 0.5 * r(),
@@ -484,7 +492,7 @@ export function newcomer(
     id: skill as string,
     level: level as number,
     practicedMs: 0,
-    lastPracticed: minuteMs(at),
+    lastPracticed: instantOf(s, at),
   }));
   authored.state.relationships = (opts.ties ?? []).map((t) => ({
     ...t,
@@ -493,12 +501,12 @@ export function newcomer(
     familiarity: 0.9,
     respect: 0.5,
     ledger: 0,
-    lastInteraction: minuteMs(at),
+    lastInteraction: instantOf(s, at),
   }));
   authored.state.voices = [{ voiceId: KEEPER_ID, trust: 0.35 + 0.2 * r() }];
   authored.state.groups = ['incomers'];
   if (opts.spouseId)
-    authored.state.bonds.marriages = [{ spouseId: opts.spouseId, since: minuteMs(at - 8 * 365 * DAY) }];
+    authored.state.bonds.marriages = [{ spouseId: opts.spouseId, since: instantOf(s, at - 8 * 365 * DAY) }];
   s.actorEvents.push(...arriveActor(s, authored));
   const p = readActor(s, id);
   if (!p) throw new Error('The newcomer was not admitted.');
@@ -843,7 +851,7 @@ function births(s: WatchState, at: number): void {
       held && 'marriages' in held
         ? held.marriages.find((m) => m.spouseId === father.id && m.endedAt === undefined)
         : undefined;
-    if (wed && minuteMs(at) - wed.since < minuteMs(270 * DAY)) continue;
+    if (wed && at - minuteOf(s, wed.since) < 270 * DAY) continue;
     // A lean granary (less than a sack a head) halves the chance: families wait for a better year.
     const lean = s.grain < living(s).length ? 0.5 : 1;
     if (nextRandom(s) >= conceptionChance(mother, father, 1) * lean * crowding(s)) continue;
@@ -1234,7 +1242,7 @@ export function maybeLimp(s: WatchState, p: Person): void {
   // Hardship rules: wounds heal slowly, so only tonight's wounds are rolled (one roll per wound, as before), and a
   // watcher bitten who went down and was carried by nobody is likelier lamed.
   const wounds = s.hardship
-    ? p.body.injuries.filter((i) => i.since >= minuteMs(s.nightStart))
+    ? p.body.injuries.filter((i) => i.since >= instantOf(s, s.nightStart))
     : p.body.injuries;
   const worst = Math.max(0, ...wounds.map((i) => i.severity));
   const left =

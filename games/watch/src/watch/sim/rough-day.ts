@@ -18,13 +18,14 @@ import {
   actorPeople,
   actorRuntime,
   adoptRuntime,
+  instantOf,
   type Person,
+  pausedMinutes,
   publicOffer,
   type SimEvent,
 } from './actor.ts';
 import { flushActors, physicalLedger, schedulePrayerDay } from './actor-world.ts';
 import { DAY } from './config.ts';
-import { minuteMs } from './hf4.ts';
 import { chronicle, dayHook, dayOfYear, readDeaths } from './life.ts';
 import { keepWorks } from './remember.ts';
 import { installActorViews, type RoughDay, type WatchState } from './state.ts';
@@ -85,7 +86,7 @@ export function serveMeal(s: WatchState, people: readonly Person[], day: number)
         receipt: { type: 'consumed', actionReceipt: eaten, received: { food: ration(s), water: 1 } },
       },
       undefined,
-      minuteMs(day * DAY + MEAL),
+      instantOf(s, day * DAY + MEAL),
     );
   }
 }
@@ -136,7 +137,7 @@ function* plainHours(s: WatchState, until: number): Generator<SimEvent[], void> 
 
 /** Days the people's clock missed, lived late and plainly, and then the stretch from `from` to `until`. */
 function* plainly(s: WatchState, from: number, until: number): Generator<SimEvent[], void> {
-  s.minute = Math.min(from, Math.floor(actorRuntime(s).time() / 60_000));
+  s.minute = Math.min(from, Math.floor(actorRuntime(s).time() / 60_000) + pausedMinutes(s));
   while (s.minute < from) yield* plainHours(s, Math.min(from, (Math.floor(s.minute / DAY) + 1) * DAY));
   while (s.minute < until) yield* plainHours(s, Math.min(until, (Math.floor(s.minute / DAY) + 1) * DAY));
 }
