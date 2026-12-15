@@ -126,7 +126,7 @@ import { canWait, PLANNING, playback } from './playback.ts';
 import { nightlyConsequences, nightRecap, sundayVoteReason } from './recap.ts';
 import { savePoint } from './save-point.ts';
 import { drawBuilding } from './scene/scene.ts';
-import { sceneView } from './scene/view.ts';
+import { beforeDawn, sceneView } from './scene/view.ts';
 
 const candidates = new Set<NativeOwner>();
 let activeOwner: NativeOwner | undefined;
@@ -1332,6 +1332,24 @@ function titleNotebook(s: GameState | null): string {
   return `<article class="title-notebook" aria-labelledby="notebook-heading"><h2 id="notebook-heading">Your week so far</h2><p class="hand" id="saved-summary" data-save-summary>${dayLabel(s)} · ${clockOf(s.minute)} · ${esc(placeName(s.k.at))}${phase}</p><ul>${days.join('')}</ul><p>In your tin <span class="money">₺${s.k.money}</span></p></article>`;
 }
 
+/** The building on the title: as the player left it, or before the first morning. It must never stop the title. */
+function drawTitleBuilding(s: GameState | null): void {
+  const picture = app().querySelector<HTMLElement>('.title-building');
+  if (!picture) return;
+  try {
+    drawBuilding(picture, s ? sceneView(s, null) : beforeDawn(), true);
+    picture.setAttribute(
+      'aria-label',
+      s
+        ? `The building as you left it, ${dayLabel(s)} ${clockOf(s.minute)}`
+        : 'The building before dawn on Monday, with a light on in your room',
+    );
+  } catch (error) {
+    console.error('The building could not be drawn on the title.', error);
+    picture.remove();
+  }
+}
+
 async function titlePage() {
   if (fileMode === 'file') {
     fileChooser();
@@ -1402,12 +1420,13 @@ async function titlePage() {
   const displayedRevision = titleRevision;
   const unopened = unreadableSaved ?? (titleFailure && saved ? { value: saved } : undefined);
   const needsReplacement = !!saved || !!unopened || savedReadFailed || olderNotebook();
-  app().innerHTML = `<div class="page title">${topbar('', true)}<main class="page-body"><div class="title-premise"><h1>The Stairwell</h1>${unopened ? '<p role="status">This saved notebook could not be opened. It has been kept. Download it, then start fresh.</p><button data-download-unopened>Download unopened notebook</button>' : ''}${olderNotebook() ? '<p role="status">This old notebook cannot open in this version. The old save has been kept. Start fresh.</p>' : ''}</div>${titleNotebook(savedState)}<button data-a="other">Other ways to begin ▸</button></main><div class="action-bar">
+  app().innerHTML = `<div class="page title">${topbar('', true)}<div class="title-building" role="img"></div><main class="page-body"><div class="title-premise"><h1>The Stairwell</h1>${unopened ? '<p role="status">This saved notebook could not be opened. It has been kept. Download it, then start fresh.</p><button data-download-unopened>Download unopened notebook</button>' : ''}${olderNotebook() ? '<p role="status">This old notebook cannot open in this version. The old save has been kept. Start fresh.</p>' : ''}</div>${titleNotebook(savedState)}<button data-a="other">Other ways to begin ▸</button></main><div class="action-bar">
     ${savedState ? '<button class="primary" data-a="continue" aria-describedby="saved-summary">Check and continue</button>' : ''}
     <button class="${needsReplacement ? '' : 'primary'}" data-a="new">${needsReplacement ? 'New game' : 'Begin on Monday'}</button><div class="new-confirm" hidden>${savedReadFailed ? 'The saved notebook could not be checked. Beginning may replace an existing notebook.' : 'The old notebook will be replaced.'}<div class="row"><button data-a="yes-new">Yes, begin</button><button data-a="no-new">No</button></div></div>${footer}</div></div>`;
   mountNotice();
   mountMenu(app().querySelector('.menu-slot'), null);
   mountSaveStatus();
+  drawTitleBuilding(savedState);
   app()
     .querySelector('[data-download-unopened]')
     ?.addEventListener('click', () => {
@@ -1451,6 +1470,7 @@ async function titlePage() {
         prepare();
         app().querySelector('.title-notebook')?.insertAdjacentHTML('afterend', titleNotebook(state));
         app().querySelector('.title-notebook')?.remove();
+        drawTitleBuilding(state);
       })
       .catch((error) => {
         if (serial !== loadSerial) {
