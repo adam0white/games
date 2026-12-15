@@ -56,6 +56,7 @@ import type { AdapterOptions } from './scene/adapter.ts';
 import type { SceneHandle } from './scene/scene.ts';
 import type { SceneHit } from './scene/types.ts';
 import { WatchScene } from './scene/WatchScene.tsx';
+import { daysGone, OPEN_DAYS } from './season-wait.ts';
 import { RUNNING, useWatch, type Watch, type WatchActions } from './useWatch.ts';
 import {
   awayWords,
@@ -71,9 +72,7 @@ import {
 } from './words.ts';
 
 const SPEEDS = ['Slow', 'Steady', 'Fast'] as const;
-function speedIds(season: boolean): Speed[] {
-  return season ? ['tactical', 'days', 'seasons'] : ['tactical', 'watch', 'days'];
-}
+const SPEED_IDS: Speed[] = ['tactical', 'watch', 'days'];
 
 const SEASON_PHASES = new Set<Frame['phase']>(['spring', 'summer', 'autumn']);
 const SCENE_PHASES = new Set<Frame['phase']>(['goal', 'dusk', 'night', 'dawn']);
@@ -227,11 +226,16 @@ export function App() {
   }
   const farewell = (!title && now?.farewells[told.current.count]) || null;
 
-  useEffect(() => {
-    actions.hold(menu || info || title || feedback || detail !== null || farewell !== null);
-  }, [menu, info, title, feedback, detail, farewell, actions]);
-
   const phase = frame?.phase;
+  // A season the player stopped runs again at the fair, at the winter and in another village.
+  const season = phase && SEASON_PHASES.has(phase) ? `${runIdentity}` : '';
+  const [restingIn, setRestingIn] = useState('');
+  const resting = season !== '' && restingIn === season;
+
+  useEffect(() => {
+    actions.hold(menu || info || title || feedback || detail !== null || farewell !== null || resting);
+  }, [menu, info, title, feedback, detail, farewell, resting, actions]);
+
   const previousPhase = useRef(phase);
   const ready = frame !== null;
   useEffect(() => {
@@ -487,8 +491,8 @@ export function App() {
   };
 
   const showingTitle = !fileSession && (title || frame.phase === 'goal');
-  const showSpeed = !showingTitle && (frame.phase === 'night' || SEASON_PHASES.has(frame.phase));
-  const ids = speedIds(SEASON_PHASES.has(frame.phase));
+  // In the open seasons a day takes as long as it takes to work out, so a speed would change nothing there.
+  const showSpeed = !showingTitle && frame.phase === 'night';
   const passes = !showingTitle && frame.phase === 'dawn' ? (passing ?? null) : null;
   const displayFrame = showingTitle ? { ...frame, phase: 'goal' as const } : frame;
   const showPicture = picture.look !== 'off' && SCENE_PHASES.has(displayFrame.phase);
@@ -593,8 +597,8 @@ export function App() {
                     key={label}
                     type="button"
                     className="w-speed"
-                    aria-pressed={speed === ids[i]}
-                    onClick={() => actions.setSpeed(ids[i] ?? 'watch')}
+                    aria-pressed={speed === SPEED_IDS[i]}
+                    onClick={() => actions.setSpeed(SPEED_IDS[i] ?? 'watch')}
                   >
                     {label}
                   </button>
@@ -734,7 +738,14 @@ export function App() {
                 />
               ) : null}
               {!showingTitle && SEASON_PHASES.has(frame.phase) ? (
-                <SeasonPanel frame={frame} actions={actions} />
+                <SeasonPanel
+                  key={runIdentity}
+                  frame={frame}
+                  actions={actions}
+                  resting={resting}
+                  reading={menu || feedback || farewell !== null}
+                  onRest={(on) => setRestingIn(on ? season : '')}
+                />
               ) : null}
               {!showingTitle && frame.phase === 'fair' ? <FairPage frame={frame} actions={actions} /> : null}
               {!showingTitle && frame.phase === 'thaw' ? <ThawPage frame={frame} actions={actions} /> : null}
@@ -786,7 +797,15 @@ export function WatchStrip({
         <WinterProgress frame={frame} />
         <span>
           <span className="w-watch-count">
-            {frame.winter ? `${remaining} ${remaining === 1 ? 'watch' : 'watches'} left` : 'thaw'}
+            {frame.phase === 'thaw' || !frame.winter
+              ? SEASON_PHASES.has(frame.phase)
+                ? `Winter in ${OPEN_DAYS - daysGone(frame.yearProgress)} days`
+                : frame.phase === 'thaw'
+                  ? 'Winter is over'
+                  : 'The open seasons'
+              : remaining > 0
+                ? `${remaining} ${remaining === 1 ? 'night' : 'nights'} to guard`
+                : 'Your last night is over'}
           </span>
           {hint && <small>{hint}</small>}
         </span>
@@ -870,8 +889,8 @@ function PhaseInfo({ frame, onToggle }: { frame: Frame; onToggle: (open: boolean
           puts more pressure on them. Insist gives a firm order and earns no goodwill.
         </p>
         <p>
-          Choosing “Choose a post” still assigns the person to watch, but lets them choose where. Send them
-          down at night to give them a night off. The lantern button sets where you start.
+          “Let them choose where to stand” keeps the person on watch without a set post. Send them down at
+          night to give them a night off. The lantern button sets where you start.
         </p>
         <p>{frame.winter?.why}</p>
         <p>
@@ -907,8 +926,8 @@ function PhaseInfo({ frame, onToggle }: { frame: Frame; onToggle: (open: boolean
     title = 'The open seasons';
     content = (
       <p>
-        Time advances automatically and slows when there is news or a choice for you. The mark beside the
-        grain sacks shows how much grain everyone will need at the next spring thaw.
+        The days pass by themselves and slow when there is news or a choice for you. “Needed” beside the grain
+        is what everyone will eat after the next winter, and what it takes to sow the fields as well.
       </p>
     );
   } else if (phase === 'fair') {
@@ -918,8 +937,8 @@ function PhaseInfo({ frame, onToggle }: { frame: Frame; onToggle: (open: boolean
     title = 'The chronicle';
     content = (
       <p>
-        A volume holds several years of the village. The next volume asks its own question. Closed volumes
-        stay on the shelf.
+        Each part of the chronicle holds several years of the village and asks its own question. Finished
+        parts stay on the shelf.
       </p>
     );
   }
@@ -973,13 +992,13 @@ function whereWords(w: FrameWatcher, phase: Frame['phase']): string {
   const posted = w.posted
     ? `${sectionName(postSection(w.posted))}, ${PRESS_WORDS[w.press].done}`
     : phase === 'dusk'
-      ? 'No post assigned. Free to choose an open post.'
+      ? 'No post yet. They will choose where to stand.'
       : 'No post assigned';
   if (!w.posted && phase === 'dusk' && !w.post) return posted;
   if (phase === 'dusk' && w.posted && w.post !== w.posted)
-    return `${posted} · Asked to travel to ${theSectionName(postSection(w.posted))} when the watch begins. They may rest or refuse.`;
+    return `${posted} · Goes there when the watch begins, unless they refuse or rest.`;
   const stands = w.post ? `on the ${sectionName(postSection(w.post))}` : awayWords(w.place, phase);
-  if (w.post && w.post === w.posted) return `${posted} · At the assigned post now.`;
+  if (w.post && w.post === w.posted) return `${posted} · There now.`;
   return `${posted} · ${stands}`;
 }
 
@@ -1308,7 +1327,7 @@ export function DuskPanel({
           </div>
           <div className="w-post-bottom">
             <button type="button" className="w-secondary" onClick={() => place(sel.id, null)}>
-              {settingWords(sel.name)} Choose a post (still on watch)
+              Let them choose where to stand
             </button>
             <button type="button" className="w-primary" onClick={() => setSelected(null)}>
               Done
@@ -1617,6 +1636,8 @@ export function NightPanel({
   }, [momentId, selected]);
   const [dismissedMoment, setDismissedMoment] = useState<number | null>(null);
   const walking = frame.lit === null;
+  const danger = frame.motion[0];
+  const asleep = frame.watchers.find((w) => w.lit && w.posture === 'doze');
   const off = frame.watchers.filter((w) => w.post === null);
   // The bell answers a pull: the button rings for a moment when the rope wears.
   const wear = frame.rope.wear;
@@ -1653,13 +1674,17 @@ export function NightPanel({
               ))}
             </fieldset>
             <p className="w-note w-rule-note">
-              You assign posts at dusk. You cannot assign an empty post directly at night. Select a watcher to
-              ask for relief, help or rest when offered.
+              {danger
+                ? `Something is out there by ${theSectionName(danger.section)}, in the dark. Move the lantern there: watchers aim better in its light, and it can turn raiders back.`
+                : 'Tap a wall to carry the lantern there. Tap a watcher to hear how they are.'}{' '}
+              {asleep ? `${settingWords(asleep.name)} is asleep. The bell wakes everyone who hears it. ` : ''}
+              {frame.watchers.some((w) => w.post !== null && !w.lit)
+                ? 'The mark ○ is a watcher in the dark: you cannot see how they are.'
+                : ''}
             </p>
             {released ? (
               <p role="status">
-                {settingWords(released.name)} is released from the assigned post and can choose whether to
-                stay or go.
+                You let {settingWords(released.name)} go. They decide now whether to leave the wall.
               </p>
             ) : null}
             <NightMessages frame={frame} />
@@ -1674,8 +1699,8 @@ export function NightPanel({
         )}
         {frame.winter?.night === 1 && !who ? (
           <p className="w-note">
-            Posting happens at dusk. Tonight, move the lantern to see threats and select a watcher to ask for
-            help or relief.
+            You choose who guards which wall at dusk, not at night. Now you have the lantern, your voice and
+            the bell.
           </p>
         ) : null}
       </div>

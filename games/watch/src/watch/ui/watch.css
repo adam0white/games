@@ -3095,6 +3095,11 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+.w-season-left {
+  margin: 4px 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.w-season-bar,
 .w-passing progress {
   width: 100%;
   accent-color: var(--w-accent);
