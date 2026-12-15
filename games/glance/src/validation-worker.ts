@@ -45,21 +45,21 @@ export function watchOwner(emit: (value: unknown) => void) {
           const admitted = await admitFile(value);
           state = admitted.state;
           file = admitted.context;
-        } else if (kind === 'native') {
+        } else if (kind === 'create') {
+          await validateChapter(value.chapter);
+          state = newGame(value.seed, value.chapter, value.rules);
+        } else {
+          // Resume and the practice night open this browser's own run. A chosen file never comes this way.
           const copies = [await readCopy('latest'), await readCopy('opening')].filter((c) => c !== undefined);
-          native = await admitNative(value, copies);
-          state = native.state;
+          if (kind === 'native') {
+            native = await admitNative(value, copies);
+            state = native.state;
+          } else state = (await admitPublic(value, copies)).state;
           const { seed, night } = state;
           opening = copies.find(
             (c) =>
               c.run.seed === seed && c.run.state.night === night && c.run.state.minute === watchFrom(night),
           );
-        } else {
-          if (kind === 'create') await validateChapter(value.chapter);
-          state =
-            kind === 'load'
-              ? (await admitPublic(value)).state
-              : newGame(value.seed, value.chapter, value.rules);
         }
         emit({
           id,

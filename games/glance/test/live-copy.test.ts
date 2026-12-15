@@ -99,3 +99,21 @@ it('keeps copies from the worker at the half hour, and Resume reads them', async
     10_000,
   );
 }, 60_000);
+
+it('tries a night again for practice without living the earlier nights', async () => {
+  const s = openCopy(opening)!;
+  while (s.phase === 'watch') step(s);
+  await keepCopy('opening', opening);
+  await keepCopy('latest', structuredClone(copyRun(s)));
+  const engine = vi.mocked((await import('@adam0white/human-framework')).step);
+  engine.mockClear();
+  const answers: { kind: string; dawn?: { night: number } }[] = [];
+  const own = watchOwner((value) => answers.push(value as never));
+  await own({ id: 1, kind: 'load', value: structuredClone(exportCurrent(s)) });
+  // Opening the morning itself takes no minutes at all.
+  expect(engine.mock.calls.length).toBeLessThan(5);
+  await own({ id: 2, kind: 'practice', value: { turns: 3 } });
+  expect(answers.at(-1)).toMatchObject({ kind: 'practice', dawn: { night: 2 } });
+  // One night of 480 minutes, and not the night before it as well.
+  expect(engine.mock.calls.length).toBeLessThan(800);
+}, 120_000);
