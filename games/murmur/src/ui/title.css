@@ -58,3 +58,35 @@
     height: auto;
   }
 }
+/* The picture on Dilan's title page. It takes the room the words and buttons leave and gives way before they do. Its
+   space and border are inside the box, so when there is no room for it, it costs none. */
+.title > .title-scene {
+  flex: 1 1 0;
+  min-height: 0;
+  width: calc(100% - 32px);
+  max-width: 640px;
+  max-height: calc(min((100vw - 32px) * 0.6, 384px) + 16px);
+  margin: 0 auto;
+  overflow: hidden;
+}
+.title > .title-scene[data-scene-state="off"] {
+  display: none;
+}
+.title-scene > .scn {
+  height: calc(100% - 16px);
+  margin: 4px 0 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px 10px 13px 9px;
+}
+/* Before the first week both voices stay in the picture: the other one's pencil line and the player's mark. */
+.title-voices .pencil-line {
+  stroke-dashoffset: 0;
+  stroke-width: 2.6;
+}
+.title-voices .you-mark {
+  opacity: 0.85;
+}
+/* The near plant would stand in front of her pillow. */
+.title-scene .pl-fg {
+  display: none;
+}

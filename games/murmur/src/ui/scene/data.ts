@@ -10,6 +10,8 @@ import { PEOPLE, PLACES } from './types.ts';
  * places drawn there (`bed`, `home`, `phone`) take the same objects and differ in where the view rests. */
 const FLAT = {
   alarm: false,
+  /** Lying down before the alarm, with the phone dark. The view moves along so the shelf is in it. */
+  asleep: false,
   phoneLit: false,
   notebook: false,
   gymBag: true,

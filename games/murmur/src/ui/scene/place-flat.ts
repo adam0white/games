@@ -14,7 +14,7 @@ export function drawFlat(k: Kit, s: Resolved): PlaceOut {
   const p = s.props;
   const lampOn = k.light.lamp > 0.3;
   const inBed = s.place === 'bed';
-  const lying = inBed && !!p.alarm;
+  const lying = inBed && (!!p.alarm || !!p.asleep);
   const shelf = Math.round(Number(p.shelf));
 
   // ---- back: wall, windows, what stands against the wall ----
@@ -192,7 +192,7 @@ export function drawFlat(k: Kit, s: Resolved): PlaceOut {
   let pencil = '';
   let focus = 800;
   if (inBed) {
-    focus = 470;
+    focus = p.asleep ? 530 : 470;
     figures.push({
       who: 'dilan',
       x: 396,
@@ -203,7 +203,7 @@ export function drawFlat(k: Kit, s: Resolved): PlaceOut {
       hold: !lying && p.phoneLit ? 'phone-lit' : undefined,
       loop: !lying && p.phoneLit && !p.notebook ? 'scroll' : undefined,
     });
-    you = lying ? { x: 352, y: 160 } : { x: 392, y: 112 };
+    you = p.asleep ? { x: 338, y: 130 } : lying ? { x: 352, y: 160 } : { x: 392, y: 112 };
     if (!lying && p.phoneLit) k.spot('on', 434, 166, 58, 52, '#bcd4ff', 0.8);
     // duvet over her legs
     front += lying
@@ -249,7 +249,8 @@ export function drawFlat(k: Kit, s: Resolved): PlaceOut {
     pencil = k.scribble(1300, 158, 96, 7);
   }
   // phone ringing on the bedside table
-  if (lying) {
+  if (lying && !p.alarm) front += k.rect(580, 201, 14, 5, 'dk', 1);
+  else if (lying) {
     liveB +=
       `<g class="buzz">${k.rect(580, 201, 14, 5, 'dk', 1)}${k.rect(581, 200.5, 12, 1.6, 'gl gl-phone')}</g>` +
       k.halo(587, 198, 26) +

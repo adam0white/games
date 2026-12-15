@@ -58,7 +58,7 @@ import type {
   NewInput,
   Page,
 } from '../sim/types.ts';
-import { freshCanonicalWeek } from './cast-chapter.ts';
+import { freshCanonicalWeek, rebuildSnapshot } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
@@ -105,7 +105,7 @@ import {
 import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
-import { bindPeople, PREMISE, peopleHtml } from './title.ts';
+import { bindPeople, PREMISE, peopleHtml, titleScene } from './title.ts';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
 
@@ -267,27 +267,7 @@ async function readSave(raw: string | null): Promise<Save | null> {
       requireCurrentNativePackage({ engine: parsed.hfEngine });
       const host = parsed.host as Omit<GameStateSnapshot, 'hf'>;
       assertCastMetadata(host);
-      const rebuilt = replay(
-        host.seed,
-        host.inputs,
-        host.minute,
-        host.version,
-        host.castChapter,
-        host.plainEnglish,
-      );
-      if (host.phase !== 'day' && rebuilt.phase === 'day') step(rebuilt);
-      delete rebuilt.castAdmission;
-      for (const key of [
-        'castAdmission',
-        'castHeads',
-        'castScope',
-        'castHeadScopes',
-        'castSources',
-        'fileHistory',
-      ] as const) {
-        if (host[key] !== undefined) Object.assign(rebuilt, { [key]: structuredClone(host[key]) });
-      }
-      const state = cloneState(rebuilt),
+      const state = rebuildSnapshot(host),
         { hf, ...rebuiltHost } = state;
       if (canonicalPersona(hf.run.engine) !== canonicalPersona(parsed.hfEngine)) throw Error(START_FRESH);
       if (hf.run.hashes.full !== parsed.hfHash || canonicalPersona(rebuiltHost) !== canonicalPersona(host))
@@ -715,7 +695,8 @@ async function title() {
     <h1>Two Voices</h1>
     <p>${PREMISE}</p>
     ${toast ? `<div class="${failureRetry ? 'start-error' : 'toast'}" role="alert"><p>${esc(toast)}</p>${failureRetry ? '<div class="failure-actions"><button id="start-retry">Try again</button><button id="start-feedback">Feedback</button></div>' : ''}</div>` : ''}
-    </div><div class="title-spacer" id="title-spacer"></div>
+    </div>${HALIL_ANNOUNCED ? '' : '<div class="title-scene" id="title-scene"></div>'}
+    <div class="title-spacer" id="title-spacer"></div>
     ${peopleHtml(
       `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
       <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
@@ -726,6 +707,16 @@ async function title() {
       siteStorage(),
     )}</div>`;
   bindPeople(app, playHalil, siteStorage());
+  const picture = document.getElementById('title-scene');
+  if (picture) {
+    // Silent: the room's sounds belong to play.
+    scene = mountScene(picture, { look: sceneLook(), reducedMotion: reducedMotion.matches, sound: false });
+    scene.show(titleScene(saved));
+    if (!saved) {
+      picture.classList.add('title-voices');
+      scene.voice('pencil');
+    }
+  }
   toast = '';
   const retry = failureRetry;
   failureRetry = null;
@@ -925,7 +916,7 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
       if (ex.state && ex.state.phase !== 'day' && r.phase === 'day' && r.minute === until) step(r);
       let note = 'The saved run was replayed.';
       if (ex.state) {
-        // validateRun already cold-restores and compares the complete current snapshot.
+        // validateRun already replays and compares the complete current snapshot.
         // Compare its full JSON here without creating another HF run for a status line.
         const want = isHf4Edition(version) ? canonicalPersona(ex.state) : fingerprint(restoreState(ex.state));
         note =
@@ -1207,6 +1198,9 @@ function recordHtml(record: MomentRecord): string {
   return `<p class="record-yours">${yours}</p>${reply ? `<p class="voice-label" data-voice="dilan">${answerVoice('dilan')}</p><p class="record-reply her notebook-text">${esc(quotedWords(sentenceWords(reply)))}</p>` : ''}${shift ? `<p class="trust-shift">${esc(shift)}</p>` : ''}${holdHint ? '<p class="hint">Next time, hold a choice to insist. It can cost trust.</p>' : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">She keeps these words in mind: ${esc(quotedWords(sentenceWords(a.learned)))}</p>` : ''}`;
 }
 
+/** Long enough for a screen reader to take an announcement from the live region. */
+const ANNOUNCED_MS = 1500;
+
 function drawJournal(lines: LogLine[]) {
   if (!s) return;
   const el = document.getElementById('journal');
@@ -1276,7 +1270,15 @@ function drawJournal(lines: LogLine[]) {
   el.dataset.ready = 'true';
   if (announcements.length) {
     const live = document.getElementById('journal-live');
-    if (live) live.textContent = announcements.join(' ');
+    if (live) {
+      const words = announcements.join(' ');
+      live.textContent = words;
+      // The journal holds these lines too. Once announced, empty the copy, or a reader moving through the page
+      // meets each line twice.
+      setTimeout(() => {
+        if (live.textContent === words) live.textContent = '';
+      }, ANNOUNCED_MS);
+    }
   }
   el.scrollTop = el.scrollHeight;
 }

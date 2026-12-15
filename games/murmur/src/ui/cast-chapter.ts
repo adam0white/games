@@ -33,6 +33,7 @@ import {
   requireSharedWrite,
   shelf,
 } from './continuity.ts';
+import { journalWatch } from './journal.ts';
 
 declare const __MURMUR_BUILD__: string;
 const sourceFor = (version: string) => ({
@@ -143,10 +144,65 @@ function simulationOnly(s: GameState | GameStateSnapshot) {
   delete copy.castSources;
   return copy;
 }
+/** Play a saved game again from its seed and inputs, and collect the journal's records on the way. */
+function rebuild(json: Omit<GameStateSnapshot, 'hf'>) {
+  const journal = journalWatch();
+  const run = replay(
+    json.seed,
+    json.inputs,
+    json.minute,
+    json.version,
+    json.castChapter,
+    json.plainEnglish,
+    journal.watch,
+  );
+  // A timeout can end a day without advancing its minute.
+  if (json.phase !== 'day' && run.phase === 'day') journal.watch(run, () => step(run), null);
+  return { run, keepJournal: () => journal.keep(run) };
+}
+type Rebuilt = ReturnType<typeof rebuild>;
+/** The replay that produced a snapshot, until a validation uses it. The snapshot is still compared in full. */
+const rebuilds = new WeakMap<GameStateSnapshot, Rebuilt>();
+
+/** The complete state of a save that holds inputs but no HF archive. Validating the result replays nothing more. */
+export function rebuildSnapshot(host: Omit<GameStateSnapshot, 'hf'>): GameStateSnapshot {
+  const rebuilt = rebuild(host);
+  copyOwnership(host, rebuilt.run);
+  const state = cloneState(rebuilt.run);
+  rebuilds.set(state, rebuilt);
+  return state;
+}
+
+/** Preserve the exact captured ownership metadata, including absence and explicit false. */
+function copyOwnership(from: Omit<GameStateSnapshot, 'hf'>, to: GameState): void {
+  // Replay cannot create authority for a historical notebook.
+  delete to.castAdmission;
+  for (const key of [
+    'castAdmission',
+    'castHeads',
+    'castScope',
+    'castHeadScopes',
+    'castSources',
+    'fileHistory',
+  ] as const)
+    if (Object.hasOwn(from, key)) Object.assign(to, { [key]: structuredClone(from[key]) });
+}
+
+/**
+ * Accept a save only if playing its inputs again gives exactly the state it holds: every host field, HF's complete
+ * archive with its hashes, and the ingress counters. That one replay proves more than restoring the archive does, and
+ * the rebuilt game is the one returned. A refused save is also restored, so it keeps the more exact reason.
+ */
 export async function validateCanonicalRun(json: GameStateSnapshot): Promise<GameState> {
   assertNotebookState(json);
-  restoreState(json); // Validate complete HF archive and host ingress before replay.
-
+  try {
+    return await validateByReplay(json);
+  } catch (error) {
+    restoreState(json);
+    throw error;
+  }
+}
+async function validateByReplay(json: GameStateSnapshot): Promise<GameState> {
   if (!isHf4Edition(json.version) || !json.cast)
     throw Error('This notebook uses an older cast edition. Start fresh.');
   if (json.castChapter) {
@@ -154,15 +210,8 @@ export async function validateCanonicalRun(json: GameStateSnapshot): Promise<Gam
       throw Error('Cast chapter rules conflict with the notebook edition.');
     await validateCastChapter(json.castChapter, json.seed);
   }
-  const rebuilt = replay(
-    json.seed,
-    json.inputs,
-    json.minute,
-    json.version,
-    json.castChapter,
-    json.plainEnglish,
-  );
-  if (json.phase !== 'day' && rebuilt.phase === 'day') step(rebuilt);
+  const { run: rebuilt, keepJournal } = rebuilds.get(json) ?? rebuild(json);
+  rebuilds.delete(json); // The returned game goes live, so the next check needs a new one.
   if (canonicalPersona(simulationOnly(rebuilt)) !== canonicalPersona(simulationOnly(json)))
     throw Error('The pinned cast notebook does not replay exactly.');
   const claims = json.castChapter?.claims ?? [];
@@ -221,19 +270,8 @@ export async function validateCanonicalRun(json: GameStateSnapshot): Promise<Gam
           throw Error('Native checkpoint differs from its actual played prefix.');
     }
   }
-  // Preserve absence too: replay cannot create authority for a historical notebook.
-  delete rebuilt.castAdmission;
-  // Preserve the exact captured ownership metadata, including absence and explicit false.
-  for (const key of [
-    'castAdmission',
-    'castHeads',
-    'castScope',
-    'castHeadScopes',
-    'castSources',
-    'fileHistory',
-  ] as const) {
-    if (Object.hasOwn(json, key)) Object.assign(rebuilt, { [key]: structuredClone(json[key]) });
-  }
+  copyOwnership(json, rebuilt);
+  keepJournal();
   return rebuilt;
 }
 let pending: Promise<void> | undefined;
