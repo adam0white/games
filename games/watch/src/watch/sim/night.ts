@@ -364,15 +364,17 @@ export function planNight(s: WatchState): void {
   const spawns: WatchState['spawns'] = [];
   s.leadCame = [];
   // The raids grow with the winter: the first night is small and the last is the largest.
+  const last = n === s.winter.nights;
   const waveSize = (kind: ThreatKind): number =>
-    kind === 'wolf'
-      ? 2 + Math.floor((n - 1) / 2) + (n > 1 && nextRandom(r) < 0.5 ? 1 : 0)
-      : 1 + Math.floor((n - 1) / 3) + (n > 1 && nextRandom(r) < 0.5 ? 1 : 0);
+    (kind === 'wolf' ? 2 + Math.floor((n - 1) / 2) : 1 + Math.floor((n - 1) / 3)) +
+    (n > 1 && nextRandom(r) < 0.5 ? 1 : 0) +
+    (last ? 1 : 0);
   const waves: [number, number][] = [
     [80, 220],
     [300, 540],
   ];
   let anyRight = false;
+  const came: { at: number; section: SectionId }[] = [];
   for (const [w, [lo, hi]] of waves.entries()) {
     const at = s.nightStart + lo + Math.floor(nextRandom(r) * (hi - lo));
     // The first night is gentle (spec §3, year 1 authored): the scout is right about every wave. In the rest of the
@@ -383,21 +385,28 @@ export function planNight(s: WatchState): void {
     anyRight ||= right;
     const section = right ? s.warned : pick(r, others);
     if (!s.leadCame.includes(section)) s.leadCame.push(section);
+    came.push({ at, section });
     const count = waveSize(s.lead);
     for (let i = 0; i < count; i++) {
       spawns.push({ at: at + i * (1 + Math.floor(nextRandom(r) * 3)), section, kind: s.lead, count: 1 });
     }
   }
-  // On the last night the other kind comes too, at a second wall, which the scout has seen.
-  if (n === s.winter.nights) {
+  // On the last night the other kind comes too, at a second wall the scout has seen, and at the same time as one of
+  // the waves: the lantern can be at only one of them.
+  if (last) {
     const other: ThreatKind = s.lead === 'wolf' ? 'thief' : 'wolf';
-    const second = pick(r, others);
+    const wave = pick(r, came);
+    const second = pick(
+      r,
+      others.filter((id) => id !== wave.section),
+    );
     s.warnedAlso = second;
     s.warning +=
       other === 'wolf'
         ? ` He also found pack tracks ${sectionDef(second).approach}.`
         : ` He also saw strangers ${sectionDef(second).approach}.`;
-    const at = s.nightStart + 180 + Math.floor(nextRandom(r) * 300);
+    // A wolf runs to the wall in half the time a thief needs to creep there.
+    const at = Math.max(s.nightStart, wave.at + (other === 'thief' ? -30 : 30));
     const count = other === 'wolf' ? 3 : 2;
     for (let i = 0; i < count; i++)
       spawns.push({
