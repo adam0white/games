@@ -5,7 +5,7 @@
 You lead five Human Framework (HF) people up a mountain and back. Every one of them can say no.
 
 - Start a resumed task with [HANDOFF.md](HANDOFF.md), then [docs/design.md](docs/design.md).
-- **Done means (owner, 2026-10-18):** every player input gets a visible, person-voiced answer within a few seconds of game time at normal speed; each climb's debrief attributes at least one outcome to one input; the owner climbs with a party he recognises and says the people were the point. The owner accepts feel.
+- **Done means (owner, 2026-10-18):** every player input gets a visible, person-voiced answer within a few seconds of game time at normal speed; each climb's debrief attributes at least one outcome to one input (since 2026-12-15 only when the player picks one to try); the owner climbs with a party he recognises and says the people were the point. The owner accepts feel.
 - **First acceptance test:** within ten minutes the player makes a plan, meets a reasonable objection, changes something concrete and sees a consequence they care about.
 
 ## Rules
@@ -33,7 +33,7 @@ Use the root pnpm workspace and its frozen lockfile. Keep overrides and native b
 
 ## Public gameplay
 
-Every gameplay feature is public. Shared people should carry over automatically through supported admission. Native completed climbs attempt to save eligible histories before next-climb navigation. A refusal is not a publication. File play cannot publish. Cast controls live on the central shelf. Diagnostics sit in one collapsed Debug item beside Lab privacy.
+Every gameplay feature is public. Shared people should carry over automatically through supported admission. Native completed climbs attempt to save eligible histories before next-climb navigation. A refusal is not a publication. File play cannot publish. Cast controls live on the central shelf. The run download and the version sit under Help and version. Technical error text shows only with `?lab=1`.
 
 Biome 2.6.5 keeps formatter exclusions only for the historical report paths listed in biome.json, preserving their evidence text and layout. Lint still applies to those files.
 

@@ -14,22 +14,28 @@ function atCol() {
   return s;
 }
 
-it('a lone descent requests company and waits 45 minutes before going alone', () => {
+it('someone who decides alone to go down asks for company, and waits 45 minutes before going', () => {
   const s = atCol();
   for (const x of s.members.filter((m) => m.id !== 'wren')) x.pos = { place: 'hut', leg: null, t: 0 };
-  const input = queueInput(s, {
-    t: 'say',
-    to: 'wren',
-    act: 'descend',
-    force: 'insist',
-  });
-  for (let i = 0; i < 150; i++) step(s);
-  expect(s.lines.some((l) => l.input === input && l.who === 'wren' && l.verdict === 'assented')).toBe(true);
+  // Hurt, so the way up is closed and the way down is Wren's own choice. Nobody asked her.
+  const wren = memberState(s, 'wren');
+  wren.injuries.push({ at: s.minute, severity: 0.3, leg: 'snow', caught: false });
+  for (let i = 0; i < 240 && wren.turnedAt === null; i++) step(s);
   const ask = s.lines.find((l) => l.who === 'wren' && l.reason === 'asks:company');
   const alone = s.journal.find((j) => j.who === 'wren' && j.text.includes('went down alone'));
-  expect(ask).toBeDefined();
+  expect(ask?.says).toBe('I am going down. Is anyone coming, or not?');
   expect(alone).toBeDefined();
   expect(alone!.at - ask!.at).toBeGreaterThanOrEqual(45);
+});
+
+it('someone who agreed to your request goes down without asking again', () => {
+  const s = atCol();
+  for (const x of s.members.filter((m) => m.id !== 'wren')) x.pos = { place: 'hut', leg: null, t: 0 };
+  const input = queueInput(s, { t: 'say', to: 'wren', act: 'descend', force: 'insist' });
+  for (let i = 0; i < 10; i++) step(s);
+  expect(s.lines.some((l) => l.input === input && l.who === 'wren' && l.verdict === 'assented')).toBe(true);
+  expect(memberState(s, 'wren').move?.dir).toBe('down');
+  expect(s.lines.some((l) => l.reason === 'asks:company')).toBe(false);
 });
 
 it('an escort request produces a real HF answer and honest physical effects', () => {

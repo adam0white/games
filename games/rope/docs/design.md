@@ -83,7 +83,7 @@ Design decision: a completed native climb automatically attempts to save eligibl
 
 The next-climb action waits for the outstanding attempt before changing the climb. End-of-climb, hidden-page and next-climb triggers share one attempt for an unchanged completed state. A real request to end a person’s trip changes that state and permits a new attempt. Waiting copy describes the attempt, not successful publication. Refusals remain in continuity status. Disabled browser histories skip the attempt; an already outstanding attempt still settles before navigation. File play cannot publish. A stale result cannot advance a replacement climb.
 
-Public pacing, export and file entry remain in the ordinary menu. Cast controls stay on the central shelf. Debug starts collapsed beside Lab privacy. Native legacy admission remains limited to supported Rope and Commonstead Oskar histories; it is not a claim that every shared history can enter.
+Public pacing, export and file entry remain in the ordinary menu. Cast controls stay on the central shelf. **Help and version** holds the run download and the version number. Technical error text shows only with `?lab=1`. Native legacy admission remains limited to supported Rope and Commonstead Oskar histories; it is not a claim that every shared history can enter.
 
 ## Public mountain plans (2026-10-27)
 
@@ -101,7 +101,7 @@ Stepping aside uses released HF `enableBladder`, intake through actual completed
 
 ## Deferred polish reconciliation (2026-10-25)
 
-Asynchronous counterfactual replies are scoped to their climb and page generation; leaving a readback terminates its Worker. A late result cannot populate another climb or a replacement readback. Camp uses no asynchronous model result while the core-fun gate is closed.
+A counterfactual replay starts only when the player picks one of at most three things they said (2026-12-15). Its reply is scoped to its climb and page generation; leaving a readback terminates its Worker. A late result cannot populate another climb or a replacement readback. Camp uses no asynchronous model result while the core-fun gate is closed.
 
 Phone target chips wrap full names in three columns. The leader row has a fixed height, so request panels cannot resize the scene. The internally scrolling sheet retains full answers and existing tactical slowdown. Existing new-call bubble clearing, disabled far-pack explanation, close approach and tutorial seen-state remain in place. New-plan unavailable pack answers may name the factual distance after the actual HF refusal.
 

@@ -1,11 +1,23 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# What a day says, and what people do — 2026-12-15
+
+The owner allowed rule changes on 2026-12-15, where they fix faults found in play. The story, the look and the three mountains stay. The cast edition is now `rope-hf4-3`; seasons from `rope-hf4-2` get the page for old saves.
+
+- A person who agrees to turn back goes down. They climb again only if you ask and they agree (`agreedDown`, `mayClimb`). Nobody climbs on after a fall that hurt them.
+- The day ends at 23:00, or at 02:00 while you are out with someone who is not down (`dayEnd`, `rescuing`). `nightWarning` speaks an hour before dark and an hour before the end.
+- The journal marks the hour you promised, and the results say whether you kept it.
+- Beside someone hurt, the page offers the help the rules already had: go down with them, take their pack.
+- A request to end a person's trip stands until they answer, for up to 12 game hours, and the page says so while it waits.
+- The menu has **Help and version** with the run download. Technical error text needs `?lab=1`.
+- The results page replays nothing by itself. It lists at most three things the player said (`choices`: a guess from the record, not a search) under "What if you had not said this?". One tap plays that one day again in a worker of its own (`replayWithout`), after the valley days. The worker ends with its answer, when the player leaves the page, and before the next climb. The old page ran up to 20 in a row without being asked, which took a tab to 757 MB in Chromium and 884 MB in WebKit. The season page keeps the answer that changed most.
+
 # The way into the next climb — 2026-12-15
 
 The third climb never opened on a phone. `restoreRun` executes the whole accepted history, so any climb state parsed from JSON lives the season again before its first step. The old transition did that twice, Resume about seven times, and the comparison after a climb once for each input.
 
 - Never parse a snapshot to copy a live climb. `forkState` branches the live Run, and `handOver` gives it to the next climb. `test/loading.test.ts` counts restores.
-- `nextClimbFrames`, `rebuildFrames` and `debriefFrames` are generators. The page runs the first two through `src/ui/frames.ts` in short slices, also in a hidden tab; the comparison runs in a worker.
+- `nextClimbFrames` and `rebuildFrames` are generators. The page runs them through `src/ui/frames.ts` in short slices, also in a hidden tab.
 - The whole past of a season was 54 MB of text at the end of the third climb. The simulation never reads it, so `forgetPast` cuts it from the live Run each game hour (`trimRun`), and the next climb goes on from the cut Run. `snapshot` is text to compare; only `packState` can be opened again.
 - Save version 3 stores the climb now and the climb at its start with Human Framework's recent run copy (`packState`), compressed, beside a short text. Resume restores it and lives nothing again. An earlier climb is its inputs and its last minute. The copy is trusted: use it only for what this game stored. A file is still rebuilt from its inputs.
 - The stored copy stays in this browser. The lab, feedback, a downloaded run and a person's shared history never carry it: `tapeOf` sends inputs, results and version (about 0.6 KB for a first climb and 4 KB for a third), and a downloaded run leaves `start` empty. `test/upload.test.ts` measures this.

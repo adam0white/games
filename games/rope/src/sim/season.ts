@@ -18,7 +18,7 @@ import {
   startClimb,
 } from './climb.ts';
 import { interruptActivity } from './commands.ts';
-import { type Branch, type Facts, factsOf } from './debrief.ts';
+import { atOrOn, type Branch, type Facts, factsOf } from './debrief.ts';
 import { type Affordance, type Person, packState, stepPeople } from './hf4.ts';
 import { SEASON } from './mountain.ts';
 import { createParty, MEMBERS } from './party.ts';
@@ -191,7 +191,7 @@ function aftermath(climb: ClimbState, facts: Facts): void {
     const f = facts[m.id];
     if (f && (hurtLevel(f.hurt) === 'hurt' || hurtLevel(f.hurt) === 'badly'))
       lines.push([
-        `${m.name} was injured at ${f.hurtWhere ?? 'the last climb'}. Current condition is unavailable.`,
+        `${m.name} was hurt on the last climb, ${f.hurtWhere ? atOrOn(climb, f.hurtWhere) : 'somewhere on the mountain'}.`,
         m.id,
       ]);
   }

@@ -5,6 +5,7 @@ import {
   type MemberState,
   MOUNTAINS,
   memberState,
+  nightWarning,
 } from '../sim/climb.ts';
 import { memberOf } from '../sim/party.ts';
 import { haltReason, hurtCall, promiseDue } from './calls.ts';
@@ -109,6 +110,7 @@ export function skipEventStamp(c: ClimbState): string {
     // Who is in earshot, who still has food and an open rope-up window are things the player acts on.
     skipFacts(c),
     !!m && c.minute >= c.day * 1440 + m.duskMinuteOfDay,
+    nightWarning(c),
     c.over,
   ]);
 }

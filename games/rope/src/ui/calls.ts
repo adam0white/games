@@ -5,7 +5,16 @@
  * times without being told why the leader kept stopping, then watched three hours of a descent with nothing to do.
  * Covers only these three reads; the people's choices stay HF's and the host's.
  */
-import { type ClimbState, canHear, distance, forkOf, MOUNTAINS, waitingFor } from '../sim/climb.ts';
+import {
+  type ClimbState,
+  canHear,
+  distance,
+  forkOf,
+  hurtLevel,
+  hurtToday,
+  MOUNTAINS,
+  waitingFor,
+} from '../sim/climb.ts';
 import { legsUp, routeName } from '../sim/mountain.ts';
 import { memberOf } from '../sim/party.ts';
 
@@ -33,6 +42,24 @@ export function hurtCall(s: ClimbState): HurtCall | null {
   const route = m?.legs.find((l) => l.id === best.leg);
   const where = route ? routeName(route) : 'the mountain';
   return { who: best.who, where, near: canHear(s, best.who) };
+}
+
+export interface HelpCall {
+  who: string;
+  badly: boolean;
+  /** They still carry their pack. */
+  pack: boolean;
+}
+
+/** Someone hurt today whom the leader stands beside, until the two are going down together. */
+export function helpCall(s: ClimbState): HelpCall | null {
+  if (s.over) return null;
+  const near = s.members
+    .filter((x) => x.homeAt === null && hurtToday(x) && distance(s, x.pos, s.leader.pos) < 40)
+    .filter((x) => !(x.move?.dir === 'down' && s.leader.follow === x.id))
+    .map((x) => ({ who: x.id, worst: Math.max(...x.injuries.map((i) => i.severity)), pack: x.pack }))
+    .sort((a, b) => b.worst - a.worst)[0];
+  return near ? { who: near.who, badly: hurtLevel(near.worst) === 'badly', pack: near.pack } : null;
 }
 
 /** Why the leader is standing still, when it was not the player's own "stop". Null while walking or at the hut. */

@@ -36,6 +36,7 @@ import {
   MOUNTAINS,
   memberState,
   type NewInput,
+  nightWarning,
   personOf,
   posXY,
   queueInput,
@@ -43,7 +44,7 @@ import {
   snapshot,
   step,
 } from '../sim/climb.ts';
-import { ALTERNATIVE_CAPTION, type Branch, type DebriefProgress, outcomeWords } from '../sim/debrief.ts';
+import { ALTERNATIVE_CAPTION, type Branch, choices, inputPhrase, outcomeWords } from '../sim/debrief.ts';
 import { DISCOVERIES } from '../sim/discoveries.ts';
 import { ENGINE_VERSION, FRAMEWORK_VERSION, forkState, packState, stateStamp } from '../sim/hf4.ts';
 import { coldAt, legsUp, routeName, SEASON } from '../sim/mountain.ts';
@@ -60,8 +61,9 @@ import {
   type SeasonState,
   tapeOf,
 } from '../sim/season.ts';
-import { haltReason, hurtCall, namesOf, promiseDue } from './calls.ts';
+import { haltReason, helpCall, hurtCall, namesOf, promiseDue } from './calls.ts';
 import { Continuity, fileEntry, type Ownership } from './continuity.ts';
+import type { ReplayMessage } from './debrief.worker.ts';
 import { type Disclosure, has, markSeen, type Note, newDisclosure, nextNote } from './disclosure.ts';
 import { DisplaySession } from './display.ts';
 import { fieldNotice } from './field.ts';
@@ -90,8 +92,13 @@ import * as nativeStore from './store.ts';
 const SAVE_KEY = 'games-rope.save.cast.v1';
 const SLOW_MS = PACE.slowMs;
 const BUBBLE_MS = 7500;
+/** As long as the fade in the stylesheet. */
+const BUBBLE_FADE_MS = 600;
 /** The results page settles before the game starts on the days after it. */
 const PREPARE_MS = 1500;
+const SPEEDS = ['auto', 'slow', 'normal', 'fast'] as const;
+type Speed = (typeof SPEEDS)[number];
+const PACE_KEY = 'games-rope.pace';
 
 interface Save {
   v: 3;
@@ -132,6 +139,11 @@ const esc = (t: string): string =>
   t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 const bold = (t: string): string => esc(displayText(t)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
+/** Game minutes the results page gives a person to answer a request to end the trip. */
+const RELEASE_WAIT = 12 * 60;
+/** Technical error text is for the lab's own view, never for an ordinary player. */
+const labView = (): boolean => new URLSearchParams(location.search).get('lab') === '1';
+
 export class Game {
   private static owners = new WeakMap<HTMLElement, Game>();
   private static finalSaves = new WeakMap<HTMLElement, Promise<void>>();
@@ -163,7 +175,7 @@ export class Game {
   private frameId = 0;
   private top = h('div', 'top');
   private whereEl = h('div', 'where');
-  private speed: 'auto' | 'slow' | 'normal' | 'fast' = 'auto';
+  private speed: Speed = 'auto';
   private dayStrip = h('div', 'day-strip');
   private dayBar = h('div', 'day-bar');
   private leaderBar = h('div', 'leader-bar');
@@ -468,9 +480,7 @@ export class Game {
   }
 
   private errorDetail(error: unknown): string {
-    return new URLSearchParams(location.search).get('lab') === '1'
-      ? `<details><summary>Debug</summary><pre>${esc(String(error))}</pre></details>`
-      : '';
+    return labView() ? `<pre>${esc(String(error))}</pre>` : '';
   }
 
   private save(): void {
@@ -670,7 +680,7 @@ export class Game {
     for (const b of this.bubbles.values()) b.el.remove();
     this.bubbles.clear();
     // A new climb starts with fresh presentation deadlines.
-    if (!resumed) this.speed = 'auto';
+    this.setSpeed(resumed ? this.keptSpeed() : 'auto');
     this.slowUntil = 0;
     this.stampUntil = 0;
     this.noteUntil = 0;
@@ -1025,6 +1035,24 @@ export class Game {
     }
   }
 
+  /** The pace outlasts a reload. A file plays in memory and keeps nothing here. */
+  private setSpeed(speed: Speed): void {
+    this.speed = speed;
+    if (this.entry !== 'native') return;
+    try {
+      localStorage.setItem(PACE_KEY, speed);
+    } catch {}
+  }
+
+  private keptSpeed(): Speed {
+    if (this.entry !== 'native') return this.speed;
+    try {
+      return SPEEDS.find((speed) => speed === localStorage.getItem(PACE_KEY)) ?? 'auto';
+    } catch {
+      return 'auto';
+    }
+  }
+
   private hideBubble(who: string): void {
     const b = this.bubbles.get(who);
     if (!b) return;
@@ -1072,7 +1100,13 @@ export class Game {
       fixed.find((q) => l < q.r + 4 && r > q.l - 4 && t < q.b + 3 && bt > q.t - 3);
     const live = [...this.bubbles].filter(([who, b]) => {
       // A bubble lasts a few seconds and at most 20 minutes of the day, so fast time never leaves words hanging.
-      const on = this.scene.at.has(who) && now <= b.until && this.climb.minute - b.minute <= 20;
+      // Then it leaves the page, or a screen reader would still read words from hours ago.
+      if (now > b.until + BUBBLE_FADE_MS || this.climb.minute - b.minute > 20) {
+        b.el.remove();
+        this.bubbles.delete(who);
+        return false;
+      }
+      const on = this.scene.at.has(who) && now <= b.until;
       if (!on) b.el.classList.remove('on');
       return on;
     });
@@ -1172,7 +1206,7 @@ export class Game {
     const phase = this.pageOpen() ? this.pageKind : 'climb';
     this.whereEl.innerHTML =
       phase === 'title'
-        ? '<a href="https://human.adamwhite.work/games/">All games</a>'
+        ? '<a href="https://pocketpicnic.party/?who=story">All games</a>'
         : // Each phrase stays whole when the title wraps; the visible text is unchanged.
           [
             `${m?.name ?? ''} ·`,
@@ -1181,7 +1215,7 @@ export class Game {
           ]
             .map((part) => `<span class="where-part">${esc(part)}</span>`)
             .join(' ');
-    const minute = c.minute % 1440;
+    const minute = c.minute - c.day * 1440;
     this.dayBar.style.setProperty('--dusk', `${(((m?.duskMinuteOfDay ?? 1170) - 240) / 1140) * 100}%`);
     this.dayBar.innerHTML = `<span class="day-dawn">04</span><span class="day-dusk"></span><span class="day-now" style="left:${Math.max(0, Math.min(100, ((minute - 240) / 1140) * 100))}%"></span>${c.promise ? `<span class="day-promise" aria-label="Turn at ${c.promise.hour}:00" style="left:${((c.promise.hour * 60 - 240) / 1140) * 100}%"></span>` : ''}`;
     this.dayBar.setAttribute(
@@ -1199,10 +1233,11 @@ export class Game {
               ? (this.stopReason() ??
                 (attentionNeeded(c)
                   ? `${attentionWords(c)} Time moves slowly while you read.`
-                  : 'Time moves slowly while you read. Skip returns after this reading time if nothing else needs your attention.'))
+                  : (nightWarning(c) ??
+                    'Time moves slowly while you read. Skip returns after this reading time if nothing else needs your attention.')))
               : attentionNeeded(c)
                 ? attentionWords(c)
-                : (this.stopReason() ?? '');
+                : (nightWarning(c) ?? this.stopReason() ?? '');
     this.skipButton.hidden =
       this.pageOpen() ||
       this.panel !== 'main' ||
@@ -1224,7 +1259,7 @@ export class Game {
     const c = this.climb;
     if (!c) return;
     const L = c.leader;
-    this.movementEl.textContent = this.movementWords();
+    this.movementEl.textContent = [this.ownWords(), this.movementWords()].filter(Boolean).join(' ');
     const pairInput = c.inputs.findLast(
       (input) => input.t === 'say' && (input.act === 'rope' || input.act === 'gather'),
     );
@@ -1376,6 +1411,30 @@ export class Game {
       }
       calls.append(bar);
     }
+    // Beside someone hurt: what you can do for them, in the requests the game already has.
+    const help = !hurt && (this.panel === 'main' || this.panel === 'calls') ? helpCall(c) : null;
+    if (help) {
+      const who = memberOf(help.who);
+      const obj = who.they === 'she' ? 'her' : 'him';
+      const bar = h(
+        'div',
+        'ask-bar hurt',
+        `<span>You are beside <b>${esc(who.name)}</b>, who is ${help.badly ? 'badly hurt' : 'hurt'}.</span>`,
+      );
+      const down = h('button', 'force', `go down with ${obj}`);
+      down.onclick = () =>
+        this.send(
+          { t: 'say', to: help.who, act: 'descend', force: 'urge' },
+          { t: 'lead', dir: 'with', who: help.who },
+        );
+      bar.append(down);
+      if (help.pack) {
+        const pack = h('button', 'force', `take ${who.they === 'she' ? 'her' : 'his'} pack`);
+        pack.onclick = () => this.send({ t: 'say', to: help.who, act: 'pack', force: 'ask' });
+        bar.append(pack);
+      }
+      calls.append(bar);
+    }
     // The promised hour: who can hear the call to turn, and who is too far.
     const due = this.panel === 'main' || this.panel === 'calls' ? promiseDue(c) : null;
     if (due) {
@@ -1394,7 +1453,7 @@ export class Game {
       .filter((x) => x.asks && x.homeAt === null)
       .sort((a, b) => (a.asks?.at ?? 0) - (b.asks?.at ?? 0));
     const asking = queue[0];
-    if (asking && !hurt && !due && (this.panel === 'main' || this.panel === 'calls')) {
+    if (asking && !hurt && !help && !due && (this.panel === 'main' || this.panel === 'calls')) {
       const nm = memberOf(asking.id).name;
       const near = canHear(c, asking.id);
       const below = posXY(c, asking.pos).alt < posXY(c, c.leader.pos).alt;
@@ -1435,7 +1494,7 @@ export class Game {
       calls.append(bar);
     }
 
-    if (asking && !hurt && !due && this.panel === 'main') {
+    if (asking && !hurt && !help && !due && this.panel === 'main') {
       const banner = h('button', 'company-banner', `${esc(memberOf(asking.id).name)} wants to go down ▸`);
       banner.onclick = () => {
         this.panel = 'calls';
@@ -1449,7 +1508,7 @@ export class Game {
       if (due) sh.innerHTML = '';
       calls.classList.add('call-takeover');
       sh.append(calls);
-    } else if (hurt && this.panel === 'main') {
+    } else if ((hurt || help) && this.panel === 'main') {
       sh.append(calls, this.peopleVerbs(), this.requestResult());
     } else if (this.panel === 'main') {
       sh.append(this.peopleVerbs(), this.requestResult());
@@ -1853,6 +1912,19 @@ export class Game {
       word,
       long: `${word[0]?.toUpperCase()}${word.slice(1)} until about ${clock(activity.endsAt)}`,
     };
+  }
+
+  /** The player's own day: where you are, which way you are going, your food and what you carry for others. */
+  private ownWords(): string {
+    const c = this.climb;
+    const L = c.leader;
+    const m = MOUNTAINS[c.mountain];
+    const at = L.pos.place
+      ? m?.places.find((x) => x.id === L.pos.place)
+      : m?.legs.find((x) => x.id === L.pos.leg);
+    const way = L.move ? (L.move.dir === 'up' ? 'walking up' : 'walking down') : 'standing still';
+    const packs = L.carrying.map((id) => memberOf(id).name);
+    return `You: ${way}${at ? ` ${L.pos.place ? 'at' : 'on'} ${routeName(at)}` : ''}, ${L.rations === 0 ? 'no food left' : `${L.rations} ${L.rations === 1 ? 'meal' : 'meals'} left`}${packs.length ? `, carrying the pack${packs.length > 1 ? 's' : ''} of ${packs.join(' and ')}` : ''}.`;
   }
 
   /** Approximate physical distance and travel time, never a readout of inner state. */
@@ -2414,7 +2486,7 @@ export class Game {
     this.syncStage();
     bind(el);
     if (this.climb) this.renderTop();
-    else this.whereEl.innerHTML = '<a href="https://human.adamwhite.work/games/">All games</a>';
+    else this.whereEl.innerHTML = '<a href="https://pocketpicnic.party/?who=story">All games</a>';
   }
 
   private closePage(): void {
@@ -2423,6 +2495,7 @@ export class Game {
     if (this.entry === 'file') this.fileGeneration++;
     this.pageEl?.remove();
     this.pageEl = null;
+    this.stopReplay();
     this.root.dataset.screen = 'climb';
     this.syncStage();
     if (this.climb) this.renderTop();
@@ -2479,7 +2552,7 @@ export class Game {
     const menu = h(
       'div',
       'menu-backdrop',
-      `<section class="game-menu" role="dialog" aria-modal="true" aria-label="Game menu"><div class="menu-header"><h2>Game menu</h2><button class="close" data-menu-close aria-label="Close menu">×</button></div><p class="caption">Time stops while the menu is open.</p><div class="menu-body"><button class="btn" data-menu-send>Feedback</button><button class="btn" data-menu-fullscreen>Full screen</button><a class="menu-link" href="https://human.adamwhite.work/games/">All games</a><div data-recording></div><p role="status" data-continuity-status>${esc(this.continuity.skipped.map((s) => s.reason).join(' '))}</p><button class="btn" data-menu-new>New game</button><div data-menu-confirm hidden><p>Starting a new season replaces your saved season.</p><button class="btn" data-new-yes>Start new game</button><button class="btn" data-new-no>Keep this game</button></div><a class="menu-link" data-cast-shelf href="https://human.adamwhite.work/lab/people/">People across games</a><fieldset class="menu-pacing"><legend>Pace: Automatic</legend>${(['auto', 'slow', 'normal', 'fast'] as const).map((speed) => `<button class="btn" data-pace="${speed}" aria-pressed="${this.speed === speed}">${speed}</button>`).join('')}</fieldset><a class="menu-link" href="/rope/file/?tutorial=1" target="_blank" rel="noreferrer">Replay tutorial in practice</a><button class="btn" data-menu-export ${this.climb ? '' : 'disabled'}>Download this run</button><a class="menu-link" href="/rope/file/">Open a run file</a><button class="btn" data-menu-title>Title page</button><div class="privacy-debug"><a href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details data-debug><summary>Debug</summary><p>Human Framework ${FRAMEWORK_VERSION}</p>${this.startupError && new URLSearchParams(location.search).get('lab') === '1' ? `<pre>${esc(this.startupError)}</pre>` : ''}</details></div></div><button class="btn go menu-resume" data-menu-close>Resume</button></section>`,
+      `<section class="game-menu" role="dialog" aria-modal="true" aria-label="Game menu"><div class="menu-header"><h2>Game menu</h2><button class="close" data-menu-close aria-label="Close menu">×</button></div><p class="caption">Time stops while the menu is open.</p><div class="menu-body"><button class="btn" data-menu-send>Feedback</button><button class="btn" data-menu-fullscreen>Full screen</button><a class="menu-link" href="https://pocketpicnic.party/?who=story">All games</a><div data-recording></div><p role="status" data-continuity-status>${esc(this.continuity.skipped.map((s) => s.reason).join(' '))}</p><button class="btn" data-menu-new>New game</button><div data-menu-confirm hidden><p>Starting a new season replaces your saved season.</p><button class="btn" data-new-yes>Start new game</button><button class="btn" data-new-no>Keep this game</button></div><a class="menu-link" data-cast-shelf href="https://human.adamwhite.work/lab/people/">People across games</a><fieldset class="menu-pacing"><legend>Pace</legend>${SPEEDS.map((speed) => `<button class="btn" data-pace="${speed}" aria-pressed="${this.speed === speed}">${speed}</button>`).join('')}</fieldset><a class="menu-link" href="/rope/file/?tutorial=1" target="_blank" rel="noreferrer">Replay tutorial in practice</a><a class="menu-link" href="/rope/file/">Open a run file</a><button class="btn" data-menu-title>Title page</button><a class="menu-link" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><section class="menu-help" data-help><h3>Help and version</h3><p>If something goes wrong, download this run and send Feedback.</p><button class="btn" data-menu-export ${this.climb ? '' : 'disabled'}>Download this run</button><p class="caption">The Rope, built on Human Framework ${FRAMEWORK_VERSION}</p>${this.startupError && labView() ? `<pre>${esc(this.startupError)}</pre>` : ''}</section></div><button class="btn go menu-resume" data-menu-close>Resume</button></section>`,
     );
     const previousFocus = document.activeElement as HTMLElement | null;
     const close = () => {
@@ -2530,7 +2603,7 @@ export class Game {
     });
     menu.querySelectorAll<HTMLElement>('[data-pace]').forEach((button) => {
       button.addEventListener('click', () => {
-        this.speed = button.dataset.pace as typeof this.speed;
+        this.setSpeed(button.dataset.pace as Speed);
         this.skipping = false;
         // Same as any other cancel of a Skip: the minute in progress is not compared with a Skip that is over.
         this.minuteBefore = null;
@@ -2800,7 +2873,7 @@ export class Game {
   private filePage(): void {
     const recording = this.recordingAllowed();
     this.openPage(
-      `<div class="page-body file-controls"><h1>Choose a Rope file</h1><p>Your saved climb is not changed. This file plays in this tab only. Download it before you close the tab.</p><div data-recording></div><p data-file-recording-status>${recording ? 'Recording follows your current privacy and Recording choices.' : lab!.preservationStatus === 'standard' ? 'Recording is off for this file. You can play in memory.' : 'Recording is unavailable because the existing local Lab session could not be preserved. You can play in memory.'}</p><label data-file-label>${this.climb ? 'Choose another file' : 'Choose a file'}<input type="file" accept="application/json" data-file-input></label><p data-file-status role="status"></p>${new URLSearchParams(location.search).get('lab') === '1' ? '<details><summary>Debug</summary><pre data-file-error></pre></details>' : ''}</div><div class="page-actions">${this.climb ? '<button class="btn" data-file-export>Download this file session</button><button class="btn go" data-file-resume>Resume current file</button>' : ''}</div>`,
+      `<div class="page-body file-controls"><h1>Choose a Rope file</h1><p>Your saved climb is not changed. This file plays in this tab only. Download it before you close the tab.</p><div data-recording></div><p data-file-recording-status>${recording ? 'Recording follows your current privacy and Recording choices.' : lab!.preservationStatus === 'standard' ? 'Recording is off for this file. You can play in memory.' : 'Recording is unavailable because the existing local Lab session could not be preserved. You can play in memory.'}</p><label data-file-label>${this.climb ? 'Choose another file' : 'Choose a file'}<input type="file" accept="application/json" data-file-input></label><p data-file-status role="status"></p>${labView() ? '<pre data-file-error></pre>' : ''}</div><div class="page-actions">${this.climb ? '<button class="btn" data-file-export>Download this file session</button><button class="btn go" data-file-resume>Resume current file</button>' : ''}</div>`,
       (el) => {
         el.querySelector('[data-recording]')?.append(telemetryToggle(lab!));
         el.querySelector('[data-file-resume]')?.addEventListener('click', () => this.closePage());
@@ -3007,7 +3080,7 @@ export class Game {
   }
 
   private ending = false;
-  private releaseBoundary: { climb: ClimbState; promise: Promise<void> } | null = null;
+  private releaseBoundary: { climb: ClimbState; promise: Promise<void>; enough?: boolean } | null = null;
   private boundaryCheckpoint: {
     climb: ClimbState;
     signature: string;
@@ -3053,6 +3126,20 @@ export class Game {
     this.endAt = performance.now() + 2600;
   }
 
+  /** Whether you kept the hour you promised, and where the day left you. */
+  private ownOutcome(): string {
+    const c = this.climb;
+    const pr = c.promise;
+    const words = !pr
+      ? ''
+      : pr.status === 'kept'
+        ? `You promised to turn back at ${pr.hour}:00, and you did.`
+        : pr.status === 'broken'
+          ? `You promised to turn back at ${pr.hour}:00, and you did not.`
+          : `You promised to turn back at ${pr.hour}:00. The day ended before then.`;
+    return words ? `<div class="outcome" data-promise-result><b>You</b><span>${words}</span></div>` : '';
+  }
+
   private debriefPage(): void {
     // Back from the journal may reach the read-back before the ending stamp expires.
     // Cancel that transition before the player can start another climb.
@@ -3076,13 +3163,18 @@ export class Game {
       `<div class="page-body"><h1>${esc(m?.name ?? '')}</h1>
       <p class="sub">What happened today</p>
       ${outcomes}
+      ${this.ownOutcome()}
       <div data-reckoning-result></div>
-      <details class="departure"><summary>End a person’s mountain trip</summary><p>You can ask after everyone returns to the hut and finishes their work. Each person can refuse.</p>${MEMBERS.map((member) => `<button class="btn" data-depart="${member.id}">Ask ${esc(member.name)} to end this trip</button>`).join('')}<p data-depart-status role="status"></p></details>
+      <details class="departure"><summary>End a person’s mountain trip</summary><p>You can ask after everyone returns to the hut and finishes their work. Each person can refuse.</p>${MEMBERS.map(
+        (member) => {
+          const out = memberState(c, member.id).pos.place !== m?.hut;
+          return `<button class="btn" data-depart="${member.id}" ${out ? 'disabled' : ''}>Ask ${esc(member.name)} to end this trip</button>${out ? `<p class="caption">${esc(member.name)} is still on the mountain, so ${member.they === 'she' ? 'she' : 'he'} cannot answer this today.</p>` : ''}`;
+        },
+      ).join('')}<p data-depart-status role="status"></p></details>
       ${story}
       <h2>That night at the hut</h2>
       <div class="camp" data-camp><p class="caption">They talk a little beside the stove…</p></div>
-      <h2>One thing you said</h2>
-      <div class="branch" data-branch><p class="caption">Checking how the outcome changes when one input is removed…</p></div>
+      <div data-what-if></div>
       <button class="btn" data-a="journal">The journal ▸</button></div>
       <div class="page-actions"><div class="end-secondaries"><button class="btn" data-a="send">Feedback</button><a class="menu-link" href="https://human.adamwhite.work/lab/people/">People across games</a></div><p data-checkpoint-status role="status"></p><button class="btn go" data-a="next">${c.climbNo < SEASON.length ? `On to ${esc(SEASON[c.climbNo]?.name ?? '')}` : 'Close the season'}</button></div>`,
       (el) => {
@@ -3116,16 +3208,21 @@ export class Game {
           const input = requested.inputs.length - 1;
           // A departure has a real five-minute activity. It may be refused or
           // delayed by body work; never replace either outcome with a projection.
-          const until = requested.minute + 30;
+          // They answer when they next decide something, which can be after a sleep. The page says so while it waits.
+          const asked = requested.minute;
+          const name = memberOf(who).name;
           while (
             this.current() &&
             this.climb === published &&
-            requested.minute < until &&
+            requested.minute < asked + RELEASE_WAIT &&
+            (!this.releaseBoundary?.enough || requested.hfPhase) &&
             (requested.hfRequests[who] || requested.hfQueue.length || requested.hfPhase)
           ) {
             await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
             if (!this.current() || this.climb !== published) return;
             advanceFrame(requested);
+            if (status && requested.minute >= asked + 30)
+              status.textContent = `${name} has not answered yet. Your request stands. It is ${clock(requested.minute)}. You can wait here or continue this season.`;
           }
           if (!this.current() || this.climb !== published) return;
           if (this.entry === 'file') {
@@ -3133,6 +3230,8 @@ export class Game {
             this.climb = requested;
             this.continuity.attach({ season: this.season, climb: requested });
           }
+          // A file goes on with a copy of the climb, so what the page offers must belong to the copy.
+          if (this.whatIf?.climb !== this.climb) this.runDebrief();
           this.afterStep();
           const answer = requested.lines.findLast((line) => line.input === input && line.who === who);
           if (status)
@@ -3140,7 +3239,7 @@ export class Game {
               ? `${memberOf(who).name} ended this mountain trip at the hut.`
               : answer
                 ? `${memberOf(who).name}: “${displayText(answer.says)}”${requested.hfRequests[who] ? ' The work is still unfinished. You can continue this season.' : ''}`
-                : 'The request has no recorded answer yet. You can continue this season.';
+                : `${name} did not answer before ${clock(requested.minute)}. You can continue this season.`;
           this.save();
           await this.checkpointBoundary();
         })();
@@ -3170,96 +3269,132 @@ export class Game {
         .join('')}<p class="caption">These lines come from the journal. No language model was used.</p>`;
   }
 
-  /** The comparison belongs to the climb, not to the page: reading the journal does not start it again. */
-  private comparing: {
+  /** The answers belong to the climb, not to the page: reading the journal does not lose them. */
+  private whatIf: {
     climb: ClimbState;
-    checked: number;
-    of: number;
-    state: 'working' | 'done' | 'failed';
+    choices: number[];
+    /** The one being replayed now. */
+    trying: number | null;
+    answers: Map<number, Branch | 'same' | 'failed'>;
   } | null = null;
 
-  private stopDebrief(): void {
+  /** End the replay under way, and its memory with it. The answers already found stay. */
+  private stopReplay(): void {
     this.debriefWorker?.terminate?.();
     this.debriefWorker = null;
-    this.comparing = null;
+    if (!this.whatIf || this.whatIf.trying === null) return;
+    this.whatIf.trying = null;
+    this.showWhatIf();
+  }
+
+  private stopDebrief(): void {
+    this.stopReplay();
+    this.whatIf = null;
     this.branch = undefined;
   }
 
-  private showDebrief(): void {
-    const el = this.pageEl?.querySelector<HTMLElement>('[data-branch]');
-    const at = this.comparing;
+  private showWhatIf(): void {
+    const el = this.pageEl?.querySelector<HTMLElement>('[data-what-if]');
+    const at = this.whatIf;
     if (!el || !at || at.climb !== this.climb) return;
-    const found = this.branch
-      ? `<p>${esc(displayText(this.branch.sentence))}</p><p class="caption">${esc(displayText(ALTERNATIVE_CAPTION))}</p>`
-      : '';
-    el.innerHTML =
-      found +
-      (at.state === 'failed'
-        ? '<p class="caption">The rest of the comparison could not be made.</p>'
-        : at.state === 'done'
-          ? found
-            ? ''
-            : '<p>We checked selected inputs one at a time. We found no change in the recorded outcomes when we removed each of those inputs.</p>'
-          : `<p class="caption">${
-              at.of
-                ? `The day is played again without one thing you said. ${at.checked} of ${at.of} tried. You can go on without waiting.`
-                : 'Checking how the outcome changes when one input is removed…'
-            }</p>`);
+    if (!at.choices.length) {
+      el.replaceChildren();
+      return;
+    }
+    const rows = at.choices.map((i) => {
+      const inp = at.climb.inputs[i]!;
+      const words = `${inputPhrase(inp)} (${clock(inp.at)})`;
+      const answer = at.answers.get(i);
+      if (answer && answer !== 'failed')
+        return `<p class="branch" data-what-if-answer="${i}">${esc(displayText(answer === 'same' ? `If you hadn't ${words}, the day would have ended much the same for everyone.` : answer.sentence))}</p>`;
+      if (at.trying === i)
+        return `<div data-what-if-trying role="status" tabindex="-1"><p>You ${esc(displayText(words))}.</p><p class="caption" data-what-if-progress></p><progress max="1" value="0" aria-label="Progress"></progress></div>`;
+      return `${answer === 'failed' ? '<p class="caption">The day could not be played again. You can try once more.</p>' : ''}<button class="btn" data-what-if-try="${i}" ${at.trying === null ? '' : 'disabled'}>You ${esc(displayText(words))}</button>`;
+    });
+    const told = [...at.answers.values()].some((x) => x !== 'failed');
+    el.innerHTML = `<h2>What if you had not said this?</h2>
+      <p class="caption">Choose one. The day is played again without it.</p>
+      ${rows.join('')}${told ? `<p class="caption">${esc(displayText(ALTERNATIVE_CAPTION))}</p>` : ''}`;
+    for (const button of el.querySelectorAll<HTMLButtonElement>('[data-what-if-try]'))
+      button.onclick = () => void this.tryWithout(Number(button.dataset.whatIfTry));
   }
 
   private runDebrief(): void {
     const climb = this.climb;
-    if (this.comparing?.climb === climb) {
-      this.showDebrief();
-      return;
+    if (this.whatIf?.climb !== climb) {
+      this.stopDebrief();
+      this.whatIf = { climb, choices: choices(climb), trying: null, answers: new Map() };
     }
-    this.stopDebrief();
-    const at: NonNullable<Game['comparing']> = { climb, checked: 0, of: 0, state: 'working' };
-    this.comparing = at;
-    this.showDebrief();
+    this.showWhatIf();
     clearTimeout(this.prepareTimer);
-    if (!SEASON[climb.climbNo]) {
-      this.startComparison(at);
-      return;
-    }
-    // One long task at a time: both together took a phone's browser past a gigabyte. The way on comes first.
-    this.prepareTimer = setTimeout(async () => {
+    if (!SEASON[climb.climbNo]) return;
+    this.prepareTimer = setTimeout(() => {
       if (!this.current() || this.climb !== climb) return;
-      if (!this.transitioning && !this.releaseBoundary) await this.prepareNext().result.catch(() => {});
-      if (this.current() && this.comparing === at && !this.transitioning) this.startComparison(at);
+      if (!this.transitioning && !this.releaseBoundary) this.prepareNext();
     }, PREPARE_MS);
   }
 
-  private startComparison(at: NonNullable<Game['comparing']>): void {
+  /** Play the finished day once without this one thing. Nothing runs until the player asks for it. */
+  private async tryWithout(input: number): Promise<void> {
+    if (this.whatIf?.climb !== this.climb) this.runDebrief();
+    const at = this.whatIf;
+    if (!at || at.trying !== null || this.transitioning || !at.choices.includes(input)) return;
     const climb = at.climb;
-    const w = new Worker(new URL('./debrief.worker.ts', import.meta.url), {
-      type: 'module',
-    });
+    at.trying = input;
+    at.answers.delete(input);
+    this.showWhatIf();
+    this.pageEl?.querySelector<HTMLElement>('[data-what-if-trying]')?.focus();
+    const page = this.pageGeneration;
+    const wanted = () =>
+      this.current() && this.whatIf === at && at.trying === input && page === this.pageGeneration;
+    const show = (words: string, done: number) => {
+      const caption = this.pageEl?.querySelector<HTMLElement>('[data-what-if-progress]');
+      const bar = this.pageEl?.querySelector<HTMLProgressElement>('[data-what-if-trying] progress');
+      if (caption) caption.textContent = words;
+      if (bar) bar.value = done;
+    };
+    // One long task at a time: both together took a phone's browser past a gigabyte. The way on comes first.
+    if (this.releaseBoundary) {
+      show('Your request to end a trip finishes first.', 0);
+      await this.releaseBoundary.promise.catch(() => {});
+      if (!wanted()) return;
+    }
+    if (SEASON[climb.climbNo]) {
+      const first = 'The days in the valley are prepared first.';
+      const valley = this.prepareNext();
+      show(first, valley.done);
+      valley.show = (done) => show(first, done);
+      await valley.result.catch(() => {});
+      if (!wanted()) return;
+    }
+    const from = climb.startMinute;
+    const reached = (minute: number) =>
+      show(
+        `Playing the day again: ${clock(minute)}.`,
+        Math.min(1, (minute - from) / Math.max(1, climb.minute - from)),
+      );
+    reached(from);
+    const w = new Worker(new URL('./debrief.worker.ts', import.meta.url), { type: 'module' });
     this.debriefWorker = w;
-    const end = (state: 'done' | 'failed') => {
-      at.state = state;
-      w.terminate();
-      if (this.debriefWorker === w) this.debriefWorker = null;
+    const end = (answer: Branch | 'same' | 'failed') => {
+      if (!wanted() || this.debriefWorker !== w) return;
+      at.answers.set(input, answer);
+      if (typeof answer !== 'string' && (!this.branch || answer.score > this.branch.score))
+        this.branch = answer;
+      this.stopReplay();
     };
-    w.onmessage = (e: MessageEvent<DebriefProgress & { done?: boolean }>) => {
-      if (this.comparing !== at) return;
-      at.checked = e.data.checked;
-      at.of = e.data.of;
-      this.branch = e.data.best;
-      if (e.data.done) end('done');
-      this.showDebrief();
+    w.onmessage = (e: MessageEvent<ReplayMessage>) => {
+      if ('branch' in e.data) end(e.data.branch ?? 'same');
+      else if (wanted()) reached(e.data.minute);
     };
-    w.onerror = () => {
-      if (this.comparing !== at) return;
-      end('failed');
-      this.showDebrief();
-    };
-    // The comparison reads what was said and where people were. It does not need a copy of everyone's history.
+    w.onerror = () => end('failed');
+    // The replay reads what was said and where people were. It does not need a copy of everyone's history.
     const { hfPhase: _phase, people: _people, ...played } = climb;
-    w.postMessage({ start: this.start, played: JSON.stringify(played) });
+    w.postMessage({ start: this.start, played: JSON.stringify(played), input });
   }
 
   private advance(): void {
+    this.stopReplay();
     if (
       !this.releaseBoundary &&
       (this.entry === 'file' ||
@@ -3276,7 +3411,10 @@ export class Game {
     {
       const status = this.pageEl?.querySelector<HTMLElement>('[data-checkpoint-status]');
       if (status) status.textContent = 'Waiting to save available histories before continuing.';
-      if (this.releaseBoundary?.climb === climb) await this.releaseBoundary.promise;
+      if (this.releaseBoundary?.climb === climb) {
+        this.releaseBoundary.enough = true;
+        await this.releaseBoundary.promise;
+      }
       if (!this.current() || this.climb !== climb) return;
       let signature: string;
       do {
@@ -3361,6 +3499,7 @@ export class Game {
       this.climb === original &&
       generation === this.fileGeneration &&
       page === this.pageGeneration;
+    this.stopReplay();
     const status = this.pageEl?.querySelector<HTMLElement>('[data-checkpoint-status]');
     const buttons = [...(this.pageEl?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
     for (const button of buttons) button.disabled = true;
@@ -3371,11 +3510,7 @@ export class Game {
       status.textContent = 'Time is paused while the days in the valley are prepared.';
       status.after(bar);
     }
-    // The valley needs the processor and the memory more than a comparison nobody will read does.
     const branch = this.branch ?? null;
-    this.debriefWorker?.terminate?.();
-    this.debriefWorker = null;
-    if (this.comparing?.state === 'working') this.comparing.state = 'failed';
     const valley = this.prepareNext();
     const season = valley.season;
     const show = (done: number) => {
@@ -3390,7 +3525,7 @@ export class Game {
       }
       const next = await valley.result;
       if (next === undefined || !current()) return;
-      // The days began before the comparison was finished; they do not depend on it.
+      // The days began before the player tried anything; they do not depend on it.
       for (const record of [season.past?.at(-1), season.history.at(-1)]) if (record) record.branch = branch;
       if (!this.fitsFile(next ?? original, season, next ? (season.start ?? packState(next)) : this.start))
         return;
