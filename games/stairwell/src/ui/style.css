@@ -1349,3 +1349,139 @@ dialog.other-ways {
     clip-path: inset(50%);
   }
 }
+
+/* Here view: the door actions keep their own height (up to most of the panel) and the journal
+   takes only the space left. A flexible journal basis let a long day squeeze the actions to a sliver. */
+.game.tab-here:not(.has-conversation):not(.decision) .sheet {
+  flex: 0 0 auto;
+  max-height: 60%;
+}
+.game.tab-here:not(.has-conversation):not(.decision) .journal {
+  flex: 1 1 0;
+}
+
+/* Phones: a list view (Orders, Residents, Notebook) takes the whole space above the action bar.
+   The map stays one scroll up. Before, the list shared the screen with the map and showed one row. */
+@media (max-width: 899px) {
+  .game:not(.tab-here):not(.has-conversation):not(.decision) > .day-content {
+    grid-template-rows: 288px minmax(100%, 1fr);
+  }
+}
+
+.conversation-tools {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .game.conversation-map > .day-content {
+    display: flex;
+    flex-direction: column;
+  }
+  .conversation-map .conversation-tools {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    gap: 4px;
+    padding-inline: 6px;
+    background: var(--paper-2);
+    box-shadow: inset 0 -1px var(--ink-soft);
+  }
+  .conversation-tools button {
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .conversation-map:not(.map-expanded) .scene {
+    display: none;
+  }
+  .conversation-map.map-expanded .scene {
+    flex: 0 0 288px;
+  }
+  .conversation-map .play-panel {
+    flex: 1 1 0;
+  }
+  .conversation-map.map-expanded .play-panel {
+    min-height: 250px;
+  }
+}
+
+.day-reaction {
+  flex: 1 0 100%;
+  padding-block: 3px 6px;
+  overflow: visible;
+  white-space: normal;
+  color: var(--ink);
+  font-size: 14px;
+}
+.state-strip .day-reaction {
+  overflow: visible;
+}
+.state-strip > [data-situation] {
+  padding: 3px 8px;
+  color: var(--ink);
+  border-color: var(--rope);
+  font-size: 14px;
+}
+.situation form button {
+  width: 100%;
+}
+
+.title-notebook {
+  display: grid;
+  gap: 10px;
+  padding: clamp(12px, 4vw, 24px);
+  border: 1px solid var(--ink-soft);
+  border-inline-start: 4px double var(--rope);
+  border-radius: 2px 9px 9px 2px;
+  background: var(--paper-2);
+}
+.title-notebook ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.title-notebook li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--ink-soft);
+  font-size: 0.9em;
+}
+#telemetry-footer {
+  padding: 7px 12px calc(7px + var(--safe-b));
+  border-top: 1px solid var(--ink-soft);
+  background: var(--paper-2);
+  color: var(--ink);
+  text-align: center;
+  font: 14px / 1.35 var(--text);
+}
+.night-recap {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--ink-soft);
+}
+.night-recap > div {
+  display: grid;
+  grid-template-columns: minmax(7.5em, 28%) 1fr;
+  gap: 8px;
+}
+.night-recap dt {
+  font-weight: 600;
+}
+.night-recap dd,
+.night-recap ul {
+  margin: 0;
+}
+.night-recap ul {
+  padding-inline-start: 16px;
+}

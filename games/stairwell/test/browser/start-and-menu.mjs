@@ -43,13 +43,45 @@ async function assertMonday(page) {
 
 try {
   await withFreshPhone('blocked', async (page) => {
+    await page.getByRole('heading', { name: 'Monday’s note' }).waitFor();
+    const notice = page.locator('#telemetry-footer .lk-telemetry-notice');
+    await notice.waitFor();
+    assert.equal(await notice.evaluate((line) => getComputedStyle(line).backgroundColor), 'rgba(0, 0, 0, 0)');
+    assert.notEqual(
+      await notice.evaluate((line) => getComputedStyle(line.parentElement).backgroundColor),
+      'rgba(0, 0, 0, 0)',
+    );
     await page.getByRole('button', { name: 'Begin on Monday', exact: true }).tap();
     await assertMonday(page);
     await page.getByText('This game starts with local residents.', { exact: true }).waitFor();
     assert.equal(await page.locator('iframe[title="Fictional person shelf"]').count(), 0);
+    // Reading a saved week takes seconds; the first thing shown must be a status, not a blank page.
+    await page.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        const text = document.getElementById('app')?.innerText.trim();
+        if (!text) return;
+        window.__firstAppText = text;
+        observer.disconnect();
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Your week so far' }).waitFor();
+    await page
+      .getByText(/Monday · \d\d:\d\d/, { exact: false })
+      .first()
+      .waitFor();
+    await page.getByRole('button', { name: 'Check and continue', exact: true }).waitFor();
+    assert.match(await page.evaluate(() => window.__firstAppText), /Checking for a saved notebook/);
     await page.getByRole('button', { name: 'Check and continue', exact: true }).tap();
     await assertMonday(page);
+    const go = page.getByRole('button', { name: 'Go', exact: true });
+    await go.waitFor();
+    const minute = await page.evaluate(() => window.__st.s.minute);
+    await page.waitForTimeout(1_200);
+    assert.equal(await page.evaluate(() => window.__st.s.minute), minute, 'Continue holds the clock');
+    assert.equal(await page.locator('[data-a=wait]').isDisabled(), true, 'Skip cannot bypass the hold');
+    await go.tap();
+    await page.waitForFunction((before) => window.__st.s.minute > before, minute);
     assert.equal(await page.locator('iframe[title="Fictional person shelf"]').count(), 0);
   });
 

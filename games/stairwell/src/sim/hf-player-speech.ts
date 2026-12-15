@@ -10,6 +10,7 @@ import {
   currentTies,
   currentTraits,
 } from './hf-readings.ts';
+import { recordBuildingConsequence } from './hf-situations.ts';
 import { canAskFund, storyNewsBuilding, storyTellBuilding } from './hf-stories.ts';
 import {
   type BuildingWorld,
@@ -19,6 +20,7 @@ import {
   sayBuilding,
   stampBuilding,
   usesRevisedRules,
+  usesRoundTwoRules,
 } from './hf-world.ts';
 import { RELAY_POLICY } from './month.ts';
 import { hashUnit } from './rng.ts';
@@ -225,7 +227,15 @@ export function deliverBuildingClaim(
     already = (value ? before : 1 - before) >= 0.75;
   let line: string,
     pleasure = 0;
-  if (already)
+  if (lie && usesRoundTwoRules(w.version)) {
+    line = 'Tell me who saw it before you ask me to pass that on.';
+    social(w, who, 'conflict', 0.22);
+    recordBuildingConsequence(w, {
+      summary: `${nameOf(who)} challenged the story you made up and asked you for a source.`,
+      sore: who,
+      weight: 2,
+    });
+  } else if (already)
     line = pick(w, ['Everybody knows that.', 'That is old news, my child.', 'I know that already.']);
   else if (unfav && person && holds) {
     line = pick(w, [

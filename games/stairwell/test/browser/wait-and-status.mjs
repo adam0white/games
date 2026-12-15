@@ -1,28 +1,40 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { actBuilding, advanceBuildingMinute, openBuilding } from '../../src/sim/hf-game.ts';
-import { clockOf, openTasks } from '../../src/sim/hf-view.ts';
-import { nativeNotebook } from '../../src/ui/native-notebook.ts';
 
 // Use a real replayable run at the reported situation. No test-only browser hooks or storage stubs.
-const world = openBuilding(8, 'stairwell@17');
-function go(to) {
-  actBuilding(world, { kind: 'go', to });
-  while (world.k.walk || world.k.busyTask !== null) advanceBuildingMinute(world);
+// The notebook is built inside the page with the game's own modules (Vite dev): a notebook
+// built in Node can differ from the browser in the last bit of Math.log and fail replay.
+async function buildWaitingNotebook(page) {
+  return page.evaluate(async () => {
+    const { actBuilding, advanceBuildingMinute, openBuilding } = await import(
+      '/stairwell/src/sim/hf-game.ts'
+    );
+    const { clockOf, openTasks } = await import('/stairwell/src/sim/hf-view.ts');
+    const { nativeNotebook } = await import('/stairwell/src/ui/native-notebook.ts');
+    const world = openBuilding(8, 'stairwell@17');
+    const go = (to) => {
+      actBuilding(world, { kind: 'go', to });
+      while (world.k.walk || world.k.busyTask !== null) advanceBuildingMinute(world);
+    };
+    go('bakery');
+    go('door:hacer');
+    const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'burak');
+    while (world.minute < parcel.from) advanceBuildingMinute(world);
+    go('room');
+    go('door:burak');
+    const earliestDeadline = Math.min(...openTasks(world).map((task) => task.by));
+    return {
+      text: JSON.stringify(nativeNotebook(world)),
+      carried: parcel.carried,
+      done: parcel.done ?? null,
+      burakWhere: world.residents.find((resident) => resident.id === 'burak').where,
+      tips: world.reports.reduce((sum, day) => sum + day.tips, 0),
+      earliestDeadline,
+      parcelBy: parcel.by,
+      deadlineClock: clockOf(earliestDeadline),
+    };
+  });
 }
-go('bakery');
-go('door:hacer');
-const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'burak');
-while (world.minute < parcel.from) advanceBuildingMinute(world);
-go('room');
-go('door:burak');
-assert.equal(parcel.carried, true);
-assert.equal(parcel.done, undefined);
-assert.equal(world.residents.find((resident) => resident.id === 'burak').where, 'work');
-const tips = world.reports.reduce((sum, day) => sum + day.tips, 0);
-assert.ok(tips > 0);
-const earliestDeadline = Math.min(...openTasks(world).map((task) => task.by));
-assert.ok(earliestDeadline < parcel.by, 'A later carried parcel must not control the HUD deadline');
 
 const url = process.env.STAIRWELL_TEST_URL ?? 'http://127.0.0.1:5179/stairwell/';
 const browser = await chromium.launch({ headless: true });
@@ -35,16 +47,23 @@ try {
   const file = new URL('file/', url);
   file.searchParams.set('lab', '1');
   await page.goto(file.href);
+  const run = await buildWaitingNotebook(page);
+  assert.equal(run.carried, true);
+  assert.equal(run.done, null);
+  assert.equal(run.burakWhere, 'work');
+  const tips = run.tips;
+  assert.ok(tips > 0);
+  assert.ok(run.earliestDeadline < run.parcelBy, 'A later carried parcel must not control the HUD deadline');
   await page.locator('input[type=file]').setInputFiles({
     name: 'waiting-at-buraks-door.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(nativeNotebook(world))),
+    buffer: Buffer.from(run.text),
   });
   const wait = page.getByRole('button', { name: 'Skip to when Burak is back' });
   await wait.waitFor();
   assert.match(await page.locator('.job-count').textContent(), /^Jobs today 3\/\d+$/);
   assert.equal(await page.locator('.running-tips').textContent(), `Tips ₺${tips}`);
-  assert.match(await page.locator('.next-due').textContent(), new RegExp(`${clockOf(earliestDeadline)}$`));
+  assert.match(await page.locator('.next-due').textContent(), new RegExp(`${run.deadlineClock}$`));
   assert.ok(await page.getByRole('button', { name: 'Skip to the next decision' }).isVisible());
 
   await page.getByRole('button', { name: 'Choose the next job' }).tap();

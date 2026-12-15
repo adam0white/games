@@ -320,7 +320,7 @@ test('retry after shared-month validation timeout continues that notebook', asyn
   expect(io.save).toHaveBeenCalledWith(expect.objectContaining({ world }), 'month-revision');
 });
 
-test('unreadable second startup read cannot authorize the first notebook to replace it', async () => {
+test('startup reads once and its title summarizes the saved notebook without a replay', async () => {
   const { UnreadableNativeSaveError } = await import('../src/ui/native-storage.ts');
   const world = openBuilding(7);
   world.phase = 'night';
@@ -337,11 +337,42 @@ test('unreadable second startup read cannot authorize the first notebook to repl
   io.candidate = world;
   const { start } = await import('../src/ui/app.ts');
   await start();
-  expect(app.innerHTML).toContain('Download unopened notebook');
-  expect(app.querySelector('[data-a=continue]')).toBeNull();
+  expect(io.load).toHaveBeenCalledOnce();
+  expect(io.read).not.toHaveBeenCalled();
+  expect(app.innerHTML).toContain('Your week so far');
+  expect(app.innerHTML).toContain('Monday · 07:00');
+  expect(app.querySelector('[data-a=continue]')).not.toBeNull();
   app.querySelector('[data-a=new]')?.click();
   expect(app.querySelector('.new-confirm')?.hidden).toBe(false);
   expect(io.save).not.toHaveBeenCalled();
+});
+
+test('the notebook title renders before deferred verification and keeps a failed journal downloadable', async () => {
+  const { UnreadableNativeSaveError } = await import('../src/ui/native-storage.ts');
+  const world = openBuilding(7);
+  const packet = nativeNotebook(world);
+  const raw = { record: 'damaged journal' };
+  const verify = vi.fn().mockRejectedValue(new UnreadableNativeSaveError(raw, Error('Missing chunk')));
+  io.load.mockImplementationOnce(async (onRead, onCheckpoint) => {
+    onRead('saved-revision');
+    onCheckpoint(verify);
+    return packet;
+  });
+  const { start } = await import('../src/ui/app.ts');
+  await start();
+  expect(app.innerHTML).toContain('Your week so far');
+  expect(verify).not.toHaveBeenCalled();
+  const proceed = app.querySelector('[data-a=continue]');
+  proceed?.click();
+  await vi.waitFor(() => expect(proceed?.hidden).toBe(true));
+  expect(verify).toHaveBeenCalledOnce();
+  expect(io.read).toHaveBeenCalledOnce();
+  expect(io.gate).not.toHaveBeenCalled();
+  expect(io.save).not.toHaveBeenCalled();
+  const status = body.children.find((element) => element.id === 'native-save-status');
+  status?.children[1]?.click();
+  const { downloadRawRun } = await import('../src/ui/lab.ts');
+  expect(downloadRawRun).toHaveBeenCalledWith(raw);
 });
 
 test('a failed title read preserves the existing run and reports the failure', async () => {

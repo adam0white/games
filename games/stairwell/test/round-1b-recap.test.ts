@@ -6,10 +6,10 @@ import {
   completeBuildingTask,
   openBuilding,
 } from '../src/sim/hf-game.ts';
-import { planDay } from '../src/sim/hf-world.ts';
+import { planDay, reportBuilding } from '../src/sim/hf-world.ts';
 import { readOf } from '../src/ui/native-reads.ts';
 import { orderOutcome, workCounts } from '../src/ui/plain-guidance.ts';
-import { nightlyConsequences, sundayVoteReason } from '../src/ui/recap.ts';
+import { nightlyConsequences, nightRecap, sundayVoteReason } from '../src/ui/recap.ts';
 
 test('a resident’s work record is visible even when her private feelings and trust are unobserved', () => {
   const world = openBuilding(7, 'stairwell@17');
@@ -87,4 +87,38 @@ test('a witnessed newspaper swap and a face-to-face invention return in the nigh
     expect.objectContaining({ who: 'hacer', text: expect.stringContaining('swap the newspapers') }),
     expect.objectContaining({ who: 'hacer', text: expect.stringContaining('Burak is unreliable') }),
   ]);
+});
+
+test('the recap leads with the strongest consequence and keeps both residents and tomorrow’s work visible', () => {
+  const world = openBuilding(7, 'stairwell@20');
+  world.phase = 'night';
+  world.minute = 1260;
+  const [first, second] = world.residents;
+  const report = reportBuilding(world);
+  if (!first || !second) throw Error('Missing recap fixture');
+  report.consequences = [
+    { summary: 'The gate was left open.', weight: 1, sore: first.id },
+    {
+      summary: 'The repairer cancelled.',
+      weight: 4,
+      pleased: first.id,
+      sore: second.id,
+      owed: 'Book a new visit.',
+    },
+  ];
+  world.said.push({
+    who: second.id,
+    kind: 'voice',
+    at: 1240,
+    text: 'You have already heard these stories today.',
+  });
+  const recap = nightRecap(world);
+  expect(recap).toEqual({
+    lead: 'The repairer cancelled.',
+    pleased: [expect.any(String)],
+    sore: [expect.any(String), expect.any(String)],
+    owed: ['Book a new visit.', 'Collect bread at 07:00.'],
+    other: ['The gate was left open.'],
+  });
+  expect(new Set(recap.sore).size).toBe(2);
 });

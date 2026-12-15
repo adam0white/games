@@ -1,6 +1,6 @@
 import { KAPICI, RIDS } from './building-cast.ts';
-import type { Input as BuildingInput } from './building-types.ts';
-import { BUILDING_EDITIONS, type BuildingWorld, isWeekEdition } from './hf-world.ts';
+import { type Input as BuildingInput, SITUATION_KINDS } from './building-types.ts';
+import { BUILDING_EDITIONS, type BuildingWorld, isWeekEdition, usesRoundTwoRules } from './hf-world.ts';
 import { validateNativeLifeInputs } from './native-cast-life.ts';
 
 type Check = (value: unknown) => void;
@@ -196,6 +196,7 @@ const input: Check = (v) => {
     seat: [{ who: rid, beside: rid }],
     knock: [{ who: rid }],
     prank: [{ what: one('swap', 'gate') }],
+    'settle-situation': [{ situation: nat, choice: one(0, 1) }],
     next: [{}],
   };
   if (typeof kind !== 'string' || !Object.hasOwn(variants, kind)) fail();
@@ -204,31 +205,34 @@ const input: Check = (v) => {
   const [required, optional] = variant;
   obj({ ...common, ...required }, optional)(v);
 };
-const protocol = obj({
-  sequence: nat,
-  evidence: nat,
-  offers: record(nat),
-  phase: nat,
-  ingresses: array(obj({ phase: nat, minute: nat, inputIds: array(str) })),
-  arrivals: array(obj({ at: nat, place })),
-  finishedTasks: array(obj({ task: nat, at: nat, hook: bool })),
-  seatMeetings: array(
-    obj(
-      { day: nat, a: rid, b: rid, aActivityId: str, bActivityId: str },
-      { done: nat, outcome: one('completed', 'interrupted') },
+const protocol = obj(
+  {
+    sequence: nat,
+    evidence: nat,
+    offers: record(nat),
+    phase: nat,
+    ingresses: array(obj({ phase: nat, minute: nat, inputIds: array(str) })),
+    arrivals: array(obj({ at: nat, place })),
+    finishedTasks: array(obj({ task: nat, at: nat, hook: bool })),
+    seatMeetings: array(
+      obj(
+        { day: nat, a: rid, b: rid, aActivityId: str, bActivityId: str },
+        { done: nat, outcome: one('completed', 'interrupted') },
+      ),
     ),
-  ),
-  paperMixups: array(obj({ at: nat, reader: rid, other: rid })),
-  wrongParcels: array(
-    obj(
-      { task: nat, holder: rid, activityId: str, choice: one('peek', 'set_aside'), forwardAt: nat },
-      { resolved: obj({ atMs: nat, status: one('completed', 'interrupted'), receipt: str }), done: nat },
+    paperMixups: array(obj({ at: nat, reader: rid, other: rid })),
+    wrongParcels: array(
+      obj(
+        { task: nat, holder: rid, activityId: str, choice: one('peek', 'set_aside'), forwardAt: nat },
+        { resolved: obj({ atMs: nat, status: one('completed', 'interrupted'), receipt: str }), done: nat },
+      ),
     ),
-  ),
-  monthVisits: array(
-    obj({ actorActivityId: str, receiverActivityId: str, actor: rid, other: rid, visit: nat }),
-  ),
-});
+    monthVisits: array(
+      obj({ actorActivityId: str, receiverActivityId: str, actor: rid, other: rid, visit: nat }),
+    ),
+  },
+  { gateReactionAt: nat },
+);
 const world = obj(
   {
     version: one(...BUILDING_EDITIONS),
@@ -266,16 +270,23 @@ const world = obj(
       obj({ at: nat, a: rid, b: rid, where: str, props: array(str), overheard: bool }, { caught: bool }),
     ),
     reports: array(
-      obj({
-        day: nat,
-        tips: num,
-        treats: array(str),
-        done: nat,
-        late: nat,
-        missed: nat,
-        caught: array(rid),
-        talks: nat,
-      }),
+      obj(
+        {
+          day: nat,
+          tips: num,
+          treats: array(str),
+          done: nat,
+          late: nat,
+          missed: nat,
+          caught: array(rid),
+          talks: nat,
+        },
+        {
+          consequences: array(
+            obj({ summary: str, weight: nat }, { pleased: rid, sore: rid, alsoSore: rid, owed: str }),
+          ),
+        },
+      ),
     ),
     secrets: record(integer),
     stamps: array(obj({ id: str, day: nat })),
@@ -297,6 +308,20 @@ const world = obj(
     protocol,
   },
   {
+    situations: array(
+      obj(
+        {
+          kind: one(...SITUATION_KINDS),
+          people: (value) => {
+            array(rid)(value);
+            if ((value as unknown[]).length !== 2 || new Set(value as unknown[]).size !== 2) fail();
+          },
+          opensAt: nat,
+          variant: one(0, 1),
+        },
+        { result: one(0, 1, 'expired') },
+      ),
+    ),
     month,
     stories,
     castPauses: record(one('requested', 'paused'), RIDS),
@@ -350,6 +375,16 @@ export function decodeBuildingWorld(inputValue: unknown): BuildingWorld {
     world(inputValue);
     const w = inputValue as BuildingWorld;
     if (!w.stories || (isWeekEdition(w.version) ? w.month !== undefined : w.month === undefined)) fail();
+    if (
+      !usesRoundTwoRules(w.version) &&
+      (w.situations !== undefined ||
+        w.protocol.gateReactionAt !== undefined ||
+        w.reports.some((report) => report.consequences !== undefined) ||
+        w.inputs.some((command) => command.kind === 'settle-situation'))
+    )
+      fail();
+    if (w.situations?.some((situation, i) => situation.opensAt <= (w.situations?.[i - 1]?.opensAt ?? 1440)))
+      fail();
     if (w.residents.length !== RIDS.length || new Set(w.residents.map((r) => r.id)).size !== RIDS.length)
       fail();
     const ids = new Set(w.tasks.map((t) => t.id));

@@ -1,5 +1,6 @@
 import { RIDS } from '../sim/building-cast.ts';
 import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
+import { contestedSituationBoundary } from '../sim/hf-situations.ts';
 import { dayOf, faceToFace, type GameState, openTasks, travelMinutes } from '../sim/hf-view.ts';
 import { usesRevisedRules } from '../sim/hf-world.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
@@ -88,7 +89,11 @@ export function untilSomethingHappens(state: GameState, parcel?: number): number
   if (parcel !== undefined) {
     const task = state.tasks.find((task) => task.id === parcel);
     if (task && !state.k.walk && state.k.busyTask === null && state.k.busyUntil <= start) {
-      while (state.phase === 'day' && pendingParcelAtDoor(state, task, state.k.at)) step(state);
+      while (state.phase === 'day' && pendingParcelAtDoor(state, task, state.k.at)) {
+        const contested = contestedSituationBoundary(state, state.minute + 1);
+        step(state);
+        if (contested) break;
+      }
     }
     return state.minute - start;
   }

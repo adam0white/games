@@ -2,8 +2,9 @@
 import { RIDS, type Rid } from '../sim/building-cast.ts';
 import type { Task } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
-import { dayName, dayOf, dayStart, type GameState, rOf } from '../sim/hf-view.ts';
-import { orderOutcome } from './plain-guidance.ts';
+import { dayName, dayOf, dayStart, type GameState, placeName, rOf } from '../sim/hf-view.ts';
+import { STORY_LINES } from '../sim/stories.ts';
+import { jobsForDay, orderOutcome, splitTip } from './plain-guidance.ts';
 
 type Prank = 'gate' | 'swap';
 const prankLines: Record<string, Prank> = {
@@ -43,6 +44,47 @@ export function nightlyConsequences(world: GameState): { who: Rid; text: string 
       entries.push({ who: resident.id, text: `I remember what you told me today. “${story}”` });
   }
   return entries;
+}
+
+export function nightRecap(world: GameState) {
+  const day = dayOf(world.minute);
+  const report = world.reports.find((entry) => entry.day === day);
+  const consequences = [...(report?.consequences ?? [])].sort((a, b) => b.weight - a.weight);
+  const lines = world.said.filter((line) => dayOf(line.at) === day);
+  const missed = jobsForDay(world, day).filter((task) => orderOutcome(task) === 'missed');
+  const milestone =
+    lines.findLast(({ text }) => text.includes('You can no longer count on')) ??
+    lines.findLast(({ text }) => text === STORY_LINES.repair || text === STORY_LINES.agreement);
+  const lead =
+    milestone?.text ??
+    consequences[0]?.summary ??
+    (missed.length
+      ? `${missed.length} ${missed.length === 1 ? 'job went' : 'jobs went'} undone.`
+      : undefined);
+  const pleased = new Set(consequences.flatMap(({ pleased }) => (pleased ? [pleased] : [])));
+  const sore = new Set(
+    consequences.flatMap(({ sore, alsoSore }) => [sore, alsoSore].filter((who) => who !== undefined)),
+  );
+  for (const who of report?.caught ?? []) sore.add(who);
+  for (const task of missed) if (task.kind !== 'bins') sore.add(task.for);
+  for (const line of lines) {
+    const who = RIDS.find((id) => id === line.who);
+    if (who && splitTip(line.text).tip) pleased.add(who);
+  }
+  const owed = new Set(consequences.flatMap(({ owed }) => (owed ? [owed] : [])));
+  for (const task of missed) {
+    if (task.carried && task.kind !== 'bins')
+      owed.add(`Follow up on the delivery to ${placeName(task.place)}.`);
+  }
+  if (day % 7 === 6) owed.add('Attend the residents’ meeting at 11:00.');
+  else owed.add('Collect bread at 07:00.');
+  return {
+    lead,
+    pleased: Array.from(pleased, nameOf),
+    sore: Array.from(sore, nameOf),
+    owed: [...owed],
+    other: consequences.map(({ summary }) => summary).filter((summary) => summary !== lead),
+  };
 }
 
 const weekStart = (minute: number) => {

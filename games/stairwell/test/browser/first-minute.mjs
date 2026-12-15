@@ -24,6 +24,8 @@ async function opening(width, height, work = false) {
   } else {
     await page.getByRole('button', { name: 'Begin on Monday' }).click();
   }
+  // The game starts asynchronously; count() does not wait for the map.
+  await page.locator('.scene .door').first().waitFor({ timeout: 10_000 });
   return page;
 }
 try {
@@ -57,11 +59,13 @@ try {
   await phone.locator('.door[data-go="door:hacer"]').tap();
   await phone.locator('[data-a=go]').tap();
   await phone.locator('[data-a=close][aria-label="Close conversation"]').waitFor({ timeout: 30_000 });
-  const latest = phone.locator('.journal [data-n]').last();
-  const previousLine = await latest.getAttribute('data-n');
+  // A first visit can open without a spoken line (Hacer is busy at 07:01), so do not wait for one.
+  const previousLine = await phone
+    .locator('.journal')
+    .evaluate((journal) => journal.querySelector('[data-n]:last-child')?.getAttribute('data-n') ?? null);
   await phone.getByRole('button', { name: 'Anything new?' }).click();
   await phone.waitForFunction(
-    (old) => document.querySelector('.journal [data-n]:last-child')?.getAttribute('data-n') !== old,
+    (old) => (document.querySelector('.journal [data-n]:last-child')?.getAttribute('data-n') ?? null) !== old,
     previousLine,
   );
   assert.ok(
@@ -133,12 +137,34 @@ try {
   await direct.locator('.tutorial-target[data-a=go]').waitFor({ timeout: 60000 });
   await direct.locator('.tutorial-target[data-a=go]').click();
   await direct.locator('.tutorial-target.order-pips').waitFor({ timeout: 60000 });
-  const late = await opening(390, 844, true);
-  await late.locator('.tutorial-prompt').waitFor({ timeout: 30000 });
-  for (let i = 0; i < 12 && !(await late.locator('.tutorial-late').count()); i++) {
-    await late.locator('[data-rest-trip]').click();
-    await late.locator('[data-rest-trip]').waitFor({ timeout: 20000 });
-  }
+  // Editions 17+ steer the tutorial to the next order that can still be on time, so a random
+  // opening may never show the late prompt. Use seed 8 at 09:05, when every bread order is overdue
+  // and nothing else is open. The notebook is built in the page with the game's own modules.
+  const late = await title(390, 844);
+  const lateFile = new URL('file/', url);
+  lateFile.searchParams.set('lab', '1');
+  await late.goto(lateFile.href);
+  const lateNotebook = await late.evaluate(async () => {
+    const { advanceBuildingMinute, openBuilding } = await import('/stairwell/src/sim/hf-game.ts');
+    const { openTasks } = await import('/stairwell/src/sim/hf-view.ts');
+    const { nativeNotebook } = await import('/stairwell/src/ui/native-notebook.ts');
+    const world = openBuilding(8, 'stairwell@17');
+    while (world.minute < 9 * 60 + 5) advanceBuildingMinute(world);
+    return {
+      allOverdue: openTasks(world).every((task) => task.by < world.minute),
+      text: JSON.stringify(nativeNotebook(world)),
+    };
+  });
+  assert.ok(lateNotebook.allOverdue);
+  await late.locator('input[type=file]').setInputFiles({
+    name: 'late-at-0905.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(lateNotebook.text),
+  });
+  await late.locator('[data-a=go]').waitFor({ timeout: 30000 });
+  await late.locator('.game-menu').click();
+  await late.getByRole('button', { name: 'Replay tutorial' }).click();
+  await late.locator('.tutorial-late').waitFor();
   assert.equal(await late.locator('.tutorial-late').count(), 1);
   await late.locator('[data-a=go]').click();
   await late.locator('.tutorial-target[data-a=go]').waitFor({ timeout: 60000 });

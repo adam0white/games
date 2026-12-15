@@ -321,9 +321,12 @@ export class BuildingRun<W> {
     this.usable();
     return admitted(preview(this.#run, query));
   }
-  checkpoint(): BuildingCheckpoint<W> {
+  exportArchive(): DeepReadonly<RunArchive> {
     this.usable();
-    const archive = exportRun(this.#run);
+    return exportRun(this.#run);
+  }
+  checkpoint(): BuildingCheckpoint<W> {
+    const archive = this.exportArchive();
     // A checkpoint requested by an action cannot erase its rollback prefix.
     if (!this.#transaction) {
       this.#recoveryBase = structuredClone(archive);

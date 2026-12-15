@@ -27,6 +27,7 @@ export type BuildingWorld = WorldState & {
       outcome?: 'completed' | 'interrupted';
     }[];
     paperMixups: { at: number; reader: Rid; other: Rid }[];
+    gateReactionAt?: number;
     wrongParcels: {
       task: number;
       holder: Rid;
@@ -52,12 +53,22 @@ export const BUILDING_EDITIONS = [
   'stairwell@17',
   'stairwell@18',
   'stairwell@19',
+  'stairwell@20',
+  'stairwell@21',
+  'stairwell@22',
 ] as const;
 export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
+export const usesRoundTwoRules = (edition: string) =>
+  edition === 'stairwell@20' || edition === 'stairwell@21' || edition === 'stairwell@22';
 export const usesRevisedRules = (edition: string) =>
-  edition === 'stairwell@17' || edition === 'stairwell@18' || edition === 'stairwell@19';
-export const isWorkEdition = (edition: string) => edition === 'stairwell@16' || edition === 'stairwell@19';
-export const isWeekEdition = (edition: string) => edition === 'stairwell@14' || edition === 'stairwell@17';
+  edition === 'stairwell@17' ||
+  edition === 'stairwell@18' ||
+  edition === 'stairwell@19' ||
+  usesRoundTwoRules(edition);
+export const isWorkEdition = (edition: string) =>
+  edition === 'stairwell@16' || edition === 'stairwell@19' || edition === 'stairwell@22';
+export const isWeekEdition = (edition: string) =>
+  edition === 'stairwell@14' || edition === 'stairwell@17' || edition === 'stairwell@20';
 export const buildingDay = (world: BuildingWorld): number => Math.floor(world.minute / 1440) + 1;
 export function sayBuilding(
   world: BuildingWorld,

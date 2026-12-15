@@ -1,9 +1,9 @@
-import { loadIndexedDirect, UnreadableNativeSaveError } from './native-storage.ts';
+import { type IndexedReadMode, loadIndexedDirect, UnreadableNativeSaveError } from './native-storage.ts';
 
 const scope = self as DedicatedWorkerGlobalScope;
-scope.onmessage = async () => {
+scope.onmessage = async (event: MessageEvent<IndexedReadMode>) => {
   try {
-    scope.postMessage({ ok: true, value: await loadIndexedDirect() });
+    scope.postMessage({ ok: true, value: await loadIndexedDirect(event.data) });
   } catch (error) {
     scope.postMessage({
       ok: false,

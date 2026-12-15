@@ -32,4 +32,5 @@ export const DRAW = {
   tip: 7,
   cat: 8,
   notice: 9,
+  situation: 10,
 } as const;

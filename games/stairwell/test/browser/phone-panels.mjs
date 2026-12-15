@@ -57,7 +57,58 @@ try {
       await page.goto(url);
       assert.ok(await page.evaluate(() => !!window.__st), 'Serve Stairwell with Vite dev for recap fixtures');
       await page.getByRole('button', { name: 'Begin on Monday' }).tap();
+
+      // Here view at a door after a long day, with the first-day tutorial showing: the journal
+      // must take only the space left and never squeeze the door actions into a sliver.
+      await page.locator('[data-a=go]').waitFor();
+      await page.evaluate(() => {
+        const game = window.__st;
+        game.clearSelection();
+        game.s.k.at = 'door:hacer';
+        game.s.residents.find((resident) => resident.id === 'hacer').where = 'home';
+        for (let i = 0; i < 30; i++)
+          game.s.said.push({
+            at: game.s.minute,
+            who: 'narrator',
+            kind: 'journal',
+            text: `A long day, line ${i}.`,
+          });
+        game.setSheet('none');
+        game.render();
+      });
+      await page.getByRole('button', { name: 'Close conversation' }).tap();
+      const talk = page.getByRole('button', { name: 'Talk to Hacer' });
+      await talk.waitFor();
+      const here = await page.locator('.play-panel > .sheet').evaluate((sheet) => ({
+        scroll: sheet.scrollHeight,
+        client: sheet.clientHeight,
+      }));
+      assert.ok(
+        here.scroll <= here.client + 1,
+        `The Here view clips its door actions: ${JSON.stringify(here)}`,
+      );
+      await fullyReachable(talk, 'Door action over a long journal');
+      await talk.tap();
+      await page.getByRole('button', { name: 'Close conversation' }).waitFor();
+      const toggleMap = page.locator('[data-map-toggle]');
+      assert.equal(await toggleMap.getAttribute('aria-expanded'), 'false');
+      assert.equal(await page.locator('.scene').isVisible(), false);
+      await fullyReachable(toggleMap, 'Map strip', false);
+      await toggleMap.tap();
+      assert.equal(await toggleMap.getAttribute('aria-expanded'), 'true');
+      assert.equal(await page.locator('.scene').isVisible(), true);
+      await toggleMap.tap();
+      assert.equal(await page.locator('.scene').isVisible(), false);
       await page.locator('[data-tab=orders]').tap();
+      // The list gets the space above the action bar, not a strip under the map.
+      const listRoom = await page.evaluate(() => ({
+        sheet: document.querySelector('.play-panel > .sheet').getBoundingClientRect().height,
+        content: document.querySelector('.day-content').clientHeight,
+      }));
+      assert.ok(
+        listRoom.sheet >= listRoom.content * 0.6,
+        `Orders list is cramped: ${JSON.stringify(listRoom)}`,
+      );
       await fullyReachable(page.locator('.sheet .task').first(), 'First order');
       await fullyReachable(page.locator('.sheet .task').last(), 'Last order');
       await page.locator('.sheet .task').last().tap();
@@ -97,6 +148,13 @@ try {
         game.render();
       });
       await fullyReachable(page.locator('.sheet [data-mis]'), 'Parcel handoff');
+      const cue = page.locator('[data-scroll-choices=actions]');
+      if (await page.locator('.action-bar').evaluate((area) => area.scrollHeight - area.clientHeight > 1)) {
+        await fullyReachable(cue, 'Conversation choice scroll cue', false);
+        await cue.tap();
+        assert.ok(await page.locator('.action-bar').evaluate((area) => area.scrollTop > 0));
+        assert.match(await cue.getAttribute('aria-label'), /scroll choices (up|down)/i);
+      }
       await fullyReachable(page.locator('.action-bar [data-a=word]'), 'Last conversation choice');
       await page.getByRole('button', { name: 'Tell…' }).tap();
       await fullyReachable(page.getByRole('button', { name: 'Make something up…' }), 'Tell footer');
@@ -115,7 +173,7 @@ try {
         game.render();
       });
       await page.getByText(/^You completed 1 job on time\./).waitFor();
-      await fullyReachable(page.locator('.night .page-body .flats > :last-child'), 'Last nightly trust line');
+      await fullyReachable(page.getByText('Owed tomorrow', { exact: true }), 'Tomorrow’s work');
       await fullyReachable(page.locator('.night .page-body > :last-child'), 'Night recap ending');
       await page.evaluate(() => {
         const game = window.__st;
@@ -134,13 +192,14 @@ try {
       await fullyReachable(page.getByRole('button', { name: 'Copy', exact: true }), 'Sunday share button');
       await fullyReachable(page.locator('.sunday .page-body > :last-child'), 'Sunday recap ending');
       if (width === 390 && height === 844) {
-        const world = openBuilding(8, 'stairwell@17');
-        while (world.minute < 19 * 60 + 30) advanceBuildingMinute(world);
-        const bins = world.tasks.find((task) => task.kind === 'bins');
-        assert.ok(bins);
         const file = new URL('file/', url);
         file.searchParams.set('lab', '1');
         await page.goto(file.href);
+        // A portable notebook generated in Node must open and remain playable in Chromium.
+        const world = openBuilding(8, 'stairwell@20');
+        while (world.minute < 19 * 60 + 30) advanceBuildingMinute(world);
+        const bins = world.tasks.find((task) => task.kind === 'bins');
+        assert.ok(bins);
         await page.locator('input[type=file]').setInputFiles({
           name: 'bins-at-1930.json',
           mimeType: 'application/json',

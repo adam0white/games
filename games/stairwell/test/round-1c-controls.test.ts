@@ -84,7 +84,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 let frameTime = 1000;
 
-async function playing(seed = 7, edition: BuildingEdition = 'stairwell@17') {
+async function playing(seed = 7, edition: BuildingEdition = 'stairwell@17', continuing = false) {
   const game = await import('../src/sim/hf-game.ts');
   const { untilSomethingHappens } = await import('../src/ui/playback.ts');
   const { _debug: app } = await import('../src/ui/app.ts');
@@ -95,7 +95,7 @@ async function playing(seed = 7, edition: BuildingEdition = 'stairwell@17') {
     if (operation.kind === 'act') game.actBuilding(state, operation.input);
   };
   io.update.mockImplementation(async (state, operation) => apply(state, operation));
-  await app.begin(world);
+  await app.begin(world, false, undefined, continuing);
   const advanceTo = (minute: number) => {
     while (world.minute < minute) game.advanceBuildingMinute(world);
   };
@@ -105,6 +105,26 @@ async function playing(seed = 7, edition: BuildingEdition = 'stairwell@17') {
   };
   return { app, world, apply, advanceTo, frame };
 }
+
+test.each(['clock Go', 'trip Go'] as const)('Continue holds the clock until %s', async (choice) => {
+  const { app, world, frame } = await playing(7, 'stairwell@20', true);
+  const minute = world.minute;
+  const clock = element<HTMLButtonElement>('[data-a=resume-clock]');
+  expect(clock.hidden).toBe(false);
+  expect(clock.textContent).toBe('Go');
+  expect(element<HTMLButtonElement>('[data-a=wait]').disabled).toBe(true);
+  for (let i = 0; i < 8; i++) await frame(250);
+  await app.skip();
+  expect(world.minute).toBe(minute);
+  expect(io.update).not.toHaveBeenCalled();
+  if (choice === 'trip Go') {
+    element('[data-a=go]').click();
+    await vi.waitFor(() => expect(world.k.walk?.to).toBe('bakery'));
+  } else clock.click();
+  await vi.waitFor(() => expect(clock.hidden).toBe(true));
+  await frame(250);
+  expect(world.minute).toBeGreaterThan(minute);
+});
 
 test('Resume reveals Turn the page after the in-flight 21:00 clock step', async () => {
   const { app, world, apply, advanceTo, frame } = await playing();

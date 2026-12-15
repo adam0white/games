@@ -11,6 +11,7 @@ import {
   buildingEngine,
   buildingTravelMinutes,
   openBuilding,
+  usedLegacyMathRecovery,
 } from '../sim/hf-game.ts';
 import { currentBody } from '../sim/hf-readings.ts';
 import { binsWarning } from '../sim/hf-view.ts';
@@ -54,6 +55,7 @@ export type OwnerView = {
   revision: number;
   provenance?: unknown;
   receipts?: unknown;
+  legacyMathRecovered?: true;
 };
 const places: Place[] = [
   'room',
@@ -89,6 +91,9 @@ export function createNativeOwnerDispatcher(
   let journalProposal: { token: number; cursor: RunJournalCursor } | undefined;
   let journalToken = 0;
   let committedJournalToken = 0;
+  let journalArchive:
+    | { digest: string; archive: ReturnType<typeof nativeNotebook>['engine']['archive'] }
+    | undefined;
   const dispatch = (operation: OwnerOperation): unknown => {
     if (operation.expectedRevision !== undefined && operation.expectedRevision !== revision)
       throw Error('Stale game worker request.');
@@ -134,22 +139,26 @@ export function createNativeOwnerDispatcher(
         return;
       }
       if (operation.kind === 'journal') {
-        let result: ReturnType<ReturnType<typeof buildingEngine>['exportJournal']>;
+        const engine = buildingEngine(world);
+        let result: ReturnType<typeof engine.exportJournal>;
         try {
-          result = buildingEngine(world).exportJournal(journalCursor);
+          result = engine.exportJournal(journalCursor);
         } catch (error) {
           if (!journalCursor) throw error;
-          result = buildingEngine(world).exportJournal();
+          result = engine.exportJournal();
         }
         const { cursor, ...journal } = result;
         const token = ++journalToken;
         journalProposal = { token, cursor };
-        return structuredClone({
+        if (journalArchive?.digest !== journal.head.digest)
+          journalArchive = { digest: journal.head.digest, archive: engine.exportArchive() };
+        return {
           token,
           journal,
-          world,
-          receipts: operation.receipts,
-        });
+          world: structuredClone(world),
+          receipts: structuredClone(operation.receipts),
+          archive: journalArchive.archive,
+        };
       }
       if (operation.kind === 'admit') return admitNativeCast(operation.input, operation.edition);
       if (operation.kind === 'chapter')
@@ -216,6 +225,9 @@ export function createNativeOwnerDispatcher(
       revision,
       provenance,
       receipts,
+      ...((operation.kind === 'notebook' || operation.kind === 'file') && usedLegacyMathRecovery(world)
+        ? { legacyMathRecovered: true as const }
+        : {}),
     } satisfies OwnerView);
   };
   dispatch.revision = () => revision;

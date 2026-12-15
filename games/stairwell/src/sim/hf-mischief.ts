@@ -15,7 +15,35 @@ import {
 import { canSpeakBuilding } from './hf-player-actions.ts';
 import { currentBody, currentNormUnderstanding, currentTraits } from './hf-readings.ts';
 import type { BuildingActivity } from './hf-run.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding, usesRevisedRules } from './hf-world.ts';
+import { recordBuildingConsequence } from './hf-situations.ts';
+import {
+  type BuildingWorld,
+  buildingDay,
+  sayBuilding,
+  stampBuilding,
+  usesRevisedRules,
+  usesRoundTwoRules,
+} from './hf-world.ts';
+
+function prankHarm(world: BuildingWorld, person: Rid): BuildingEvent {
+  return {
+    kind: 'social.received',
+    payload: {
+      person,
+      other: KAPICI,
+      evidenceId: `stairwell:prank:${world.protocol.evidence++}`,
+      event: { kind: 'harm', byMe: false, magnitude: 0.15 },
+    },
+  };
+}
+
+function gateComplaint(world: BuildingWorld, person: Rid): void {
+  recordBuildingConsequence(world, {
+    summary: `${nameOf(person)} left a note by the open gate: “Please keep the courtyard gate shut.”`,
+    sore: person,
+    weight: 2,
+  });
+}
 
 export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void {
   if (world.phase !== 'day') return;
@@ -74,7 +102,21 @@ export function prankBuilding(world: BuildingWorld, what: 'gate' | 'swap'): void
         claims: [{ prop: 'kapici:reliable', value: false, confidence: 0.6 }],
       }),
     ]);
-    sayBuilding(world, 'narrator', `${nameOf(witness.id)} saw you do it.`, 'event');
+    if (usesRoundTwoRules(world.version)) {
+      applyBuildingEvents(world, [prankHarm(world, witness.id)]);
+      if (what === 'gate') {
+        delete world.protocol.gateReactionAt;
+        gateComplaint(world, witness.id);
+      } else {
+        recordBuildingConsequence(world, {
+          summary: `${nameOf(witness.id)} saw you swap the newspapers and asked you to put them back.`,
+          sore: witness.id,
+          weight: 2,
+        });
+      }
+    } else sayBuilding(world, 'narrator', `${nameOf(witness.id)} saw you do it.`, 'event');
+  } else if (what === 'gate' && usesRoundTwoRules(world.version)) {
+    world.protocol.gateReactionAt ??= Math.min(world.minute + 15, (buildingDay(world) - 1) * 1440 + 1260);
   }
 }
 
@@ -187,6 +229,32 @@ export function mischiefActionObservations(
 }
 export function sceneEffectsBuilding(world: BuildingWorld): void {
   const events: BuildingEvent[] = [];
+  if (world.protocol.gateReactionAt === world.minute) {
+    delete world.protocol.gateReactionAt;
+    const resident = world.residents.find(
+      (person) =>
+        (person.where === 'step' || person.where === 'home') &&
+        !currentBody(buildingEngine(world), person.id).state.asleep,
+    );
+    if (resident) {
+      events.push(
+        buildingObservation(world, resident.id, {
+          channel: 'saw',
+          kind: 'fact',
+          summary: 'the caretaker left the courtyard gate open',
+          actorId: KAPICI,
+          valence: -0.2,
+        }),
+        prankHarm(world, resident.id),
+      );
+      gateComplaint(world, resident.id);
+    } else {
+      recordBuildingConsequence(world, {
+        summary: 'Someone passing the open courtyard gate left a note asking you to shut it.',
+        weight: 2,
+      });
+    }
+  }
   for (const effect of [...world.protocol.paperMixups]) {
     if (effect.at > world.minute || currentBody(buildingEngine(world), effect.reader).state.asleep) continue;
     events.push(
@@ -199,6 +267,14 @@ export function sceneEffectsBuilding(world: BuildingWorld): void {
         claims: [{ prop: `${effect.other}:nosy`, value: true, confidence: 0.7 }],
       }),
     );
+    if (usesRoundTwoRules(world.version)) {
+      events.push(prankHarm(world, effect.reader));
+      recordBuildingConsequence(world, {
+        summary: `${nameOf(effect.reader)} found someone else’s pencil marks and asked you to stop swapping the papers.`,
+        sore: effect.reader,
+        weight: 2,
+      });
+    }
     world.protocol.paperMixups.splice(world.protocol.paperMixups.indexOf(effect), 1);
   }
   for (const record of world.protocol.wrongParcels) {

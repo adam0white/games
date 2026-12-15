@@ -3,6 +3,7 @@
  */
 
 import {
+  type DeepReadonly,
   type Input as EngineInput,
   type Offer,
   type Payloads,
@@ -53,6 +54,12 @@ import { askNewsBuilding, inventBuilding, tellBuilding } from './hf-player-speec
 import { beliefProbability, currentAgenda, currentBody, currentTies } from './hf-readings.ts';
 import { decideResidentBuilding } from './hf-residents.ts';
 import { atMinute, type BuildingResolver, BuildingRun, HF_MINUTE } from './hf-run.ts';
+import {
+  advanceContestedSituations,
+  contestedSituationBoundary,
+  planContestedSituations,
+  settleContestedSituation,
+} from './hf-situations.ts';
 import { talkResidentsBuilding } from './hf-speech.ts';
 import {
   boilerFoundBuilding,
@@ -69,12 +76,49 @@ import {
   reportBuilding,
   sayBuilding,
   usesRevisedRules,
+  usesRoundTwoRules,
 } from './hf-world.ts';
 import { PRIVATE_WORK } from './month.ts';
 import { applyHostLife, validateNativeLifeInputs, validateNativeLifeOpening } from './native-cast-life.ts';
 import { DRAW, hashUnit } from './rng.ts';
 
 const engines = new WeakMap<BuildingWorld, BuildingRun<BuildingWorld>>();
+type OpeningPeople = DeepReadonly<readonly PersonAuthoring[]>;
+type OpeningPriors = Map<string, number[]>;
+const recoveredOpenings = new WeakMap<BuildingWorld, OpeningPriors>();
+
+export const usedLegacyMathRecovery = (world: BuildingWorld) => recoveredOpenings.has(world);
+
+function matchesLegacyBeliefs(expected: OpeningPeople, saved: OpeningPeople): boolean {
+  // Only allow an adjacent binary64 value for a fresh prior. All other opening
+  // data, including the portable authoring, still needs to match exactly.
+  const bits = new DataView(new ArrayBuffer(8));
+  function adjacent(a: number, b: number): boolean {
+    bits.setFloat64(0, a);
+    const first = bits.getBigUint64(0);
+    bits.setFloat64(0, b);
+    const distance = first - bits.getBigUint64(0);
+    return distance === 1n || distance === -1n;
+  }
+  const adjusted = expected.map((person, index) =>
+    person.portable
+      ? person
+      : {
+          ...person,
+          state: {
+            ...person.state,
+            beliefs: person.state.beliefs.map((belief, i) => {
+              const logOdds = saved[index]?.state.beliefs[i]?.logOdds;
+              return logOdds !== undefined && adjacent(belief.logOdds, logOdds)
+                ? { ...belief, logOdds }
+                : belief;
+            }),
+          },
+        },
+  );
+  return canonicalPersona(adjusted) === canonicalPersona(saved);
+}
+
 export function buildingEngine(world: BuildingWorld): BuildingRun<BuildingWorld> {
   const engine = engines.get(world);
   if (!engine) throw Error('This building needs its complete HF archive. Keep the source notebook.');
@@ -83,7 +127,7 @@ export function buildingEngine(world: BuildingWorld): BuildingRun<BuildingWorld>
 export function restoreBuilding(checkpoint: unknown): BuildingWorld {
   const engine = BuildingRun.restore(checkpoint, decodeBuildingWorld);
   const world = engine.world,
-    archive = engine.checkpoint().archive;
+    archive = engine.exportArchive();
   const expected = buildingSpec(world.seed, world.version);
   expected.world.hostState = { format: 'stairwell-hf-world/1', receipts: 0, active: [] };
   if (
@@ -96,7 +140,7 @@ export function restoreBuilding(checkpoint: unknown): BuildingWorld {
     throw Error('This building clock or authored opening does not match its HF archive. Keep the file.');
   validateNativeLifeOpening(world.nativeLife ?? [], archive.initial.people);
   const expectedPeople = archive.initial.people.map((person) => {
-    const template = openingPerson(person.id as Parameters<typeof openingPerson>[0]);
+    const template = openingPerson(person.id as Parameters<typeof openingPerson>[0], world.version);
     if (person.portable)
       checkBuildingPortable(
         {
@@ -124,9 +168,11 @@ export function restoreBuilding(checkpoint: unknown): BuildingWorld {
     expectedPeople,
     openingWorld(world.seed, world.version as BuildingEdition),
   );
+  const currentPeople = canonicalOpening.exportArchive().initial.people;
+  const legacyMath = canonicalPersona(currentPeople) !== canonicalPersona(archive.initial.people);
   if (
-    canonicalPersona(canonicalOpening.checkpoint().archive.initial.people) !==
-    canonicalPersona(archive.initial.people)
+    legacyMath &&
+    (usesRoundTwoRules(world.version) || !matchesLegacyBeliefs(currentPeople, archive.initial.people))
   )
     throw Error(
       'This character opening does not match its recorded fresh or retained source. Keep the file.',
@@ -134,6 +180,15 @@ export function restoreBuilding(checkpoint: unknown): BuildingWorld {
   validateMonthVisits(world, engine);
   validateMeetingSeatsBuilding(world, engine);
   engines.set(world, engine);
+  if (legacyMath)
+    recoveredOpenings.set(
+      world,
+      new Map(
+        archive.initial.people.flatMap((person) =>
+          person.portable ? [] : [[person.id, person.state.beliefs.map((belief) => belief.logOdds)]],
+        ),
+      ),
+    );
   return world;
 }
 function input<K extends keyof Payloads>(
@@ -582,6 +637,31 @@ export function openBuilding(
   arrivals: readonly PersonAuthoring[] = [],
   lifeInputs: readonly LifePreparation[] = [],
 ): BuildingWorld {
+  return createBuilding(seed, edition, arrivals, lifeInputs);
+}
+
+// Verify the entire host replay with the exact archived priors after restoreBuilding
+// has proved that the only opening differences are adjacent legacy log outputs.
+export function openReplayBuilding(
+  source: BuildingWorld,
+  arrivals: readonly PersonAuthoring[],
+): BuildingWorld {
+  return createBuilding(
+    source.seed,
+    source.version as BuildingEdition,
+    arrivals,
+    source.nativeLife ?? [],
+    recoveredOpenings.get(source),
+  );
+}
+
+function createBuilding(
+  seed: number,
+  edition: BuildingEdition,
+  arrivals: readonly PersonAuthoring[],
+  lifeInputs: readonly LifePreparation[],
+  recovered?: OpeningPriors,
+): BuildingWorld {
   if (new Set(arrivals.map((person) => person.id)).size !== arrivals.length)
     throw Error('Two arrivals cannot occupy the same resident role.');
   for (const person of arrivals) {
@@ -589,7 +669,7 @@ export function openBuilding(
       throw Error('This arrival needs its retained character source. Keep the file.');
     checkBuildingPortable(person.portable, person.id, OPENING);
     const expected = {
-      ...emptyPortableOpening(openingPerson(person.id as Rid)),
+      ...emptyPortableOpening(openingPerson(person.id as Rid, edition)),
       portable: structuredClone(person.portable),
     };
     if (canonicalPersona(expected) !== canonicalPersona(person))
@@ -600,10 +680,19 @@ export function openBuilding(
   const world = openingWorld(seed, edition);
   if (pinnedLife.length) world.nativeLife = pinnedLife;
   applyHostLife(world, pinnedLife);
-  const people = [...RIDS, KAPICI].map(
-    (id) =>
-      arrivals.find((person) => person.id === id) ?? openingPerson(id as Parameters<typeof openingPerson>[0]),
-  );
+  const people = [...RIDS, KAPICI].map((id) => {
+    const arrival = arrivals.find((person) => person.id === id);
+    if (arrival) return arrival;
+    const person = openingPerson(id as Parameters<typeof openingPerson>[0], edition);
+    const saved = recovered?.get(id);
+    if (saved)
+      person.state.beliefs = person.state.beliefs.map((belief, i) => {
+        const logOdds = saved[i];
+        if (logOdds === undefined) throw Error('The verified opening is missing a saved belief.');
+        return { ...belief, logOdds };
+      });
+    return person;
+  });
   if (arrivals.some((person) => !RIDS.includes(person.id as (typeof RIDS)[number])))
     throw Error('This arrival has no allocated resident role.');
   const engine = BuildingRun.open(buildingSpec(seed, edition), people, world);
@@ -644,6 +733,7 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
     next % 1440 === 1260 ||
     next === 2 * 1440 + 600 ||
     next === 5 * 1440 + 1110 ||
+    contestedSituationBoundary(world, next) ||
     (world.stories?.fund.agreed === true &&
       !world.stories.fund.repaired &&
       world.stories.fund.repairAt === next) ||
@@ -657,6 +747,7 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
   const composite =
     scriptedBoundary ||
     monthlyBoundary ||
+    world.protocol.gateReactionAt === next ||
     world.protocol.paperMixups.some((effect) => effect.at <= next) ||
     world.protocol.wrongParcels.some((record) => record.done === undefined && record.forwardAt <= next) ||
     (!world.k.walk &&
@@ -678,6 +769,7 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
     engine.advance(mappedTime(candidate, candidate.minute + 1), resolver(engine));
     candidate.minute = next;
     sceneEffectsBuilding(candidate);
+    advanceContestedSituations(candidate);
     if (candidate.minute === 2 * 1440 + 600) waterOffBuilding(candidate);
     settledTasks(candidate);
     settledArrivals(candidate);
@@ -969,6 +1061,8 @@ function beginBuildingWalk(candidate: BuildingWorld, to: Place): boolean {
 export function actBuilding(world: BuildingWorld, requested: NewInput): void {
   assertPlainBuildingData(requested);
   const command = decodeBuildingInput({ ...requested, at: world.minute });
+  if (command.kind === 'settle-situation' && !usesRoundTwoRules(world.version))
+    throw Error('This notebook edition does not include contested requests.');
   if (
     command.kind !== 'go' &&
     command.kind !== 'start-work' &&
@@ -982,6 +1076,7 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
     command.kind !== 'word' &&
     command.kind !== 'knock' &&
     command.kind !== 'prank' &&
+    command.kind !== 'settle-situation' &&
     command.kind !== 'misdeliver' &&
     command.kind !== 'entrust' &&
     command.kind !== 'repayment' &&
@@ -1009,6 +1104,8 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
     else if (command.kind === 'help-story') helpStoryBuilding(candidate, command.who);
     else if (command.kind === 'seat') inviteSeatBuilding(candidate, command.who, command.beside);
     else if (command.kind === 'prank') prankBuilding(candidate, command.what);
+    else if (command.kind === 'settle-situation')
+      settleContestedSituation(candidate, command.situation, command.choice);
     else if (command.kind === 'misdeliver') misdeliverBuilding(candidate, command.who, command.task);
     else if (command.kind === 'knock') knockBuilding(candidate, command.who);
     else if (command.kind === 'sit') sitBuilding(candidate, command.who, command.topic);
@@ -1278,6 +1375,7 @@ function turnBuildingPage(world: BuildingWorld): void {
     return;
   }
   planDay(world, day + 1);
+  planContestedSituations(world, day + 1);
   const openingLines: Record<number, string> = {
     2: 'It is Tuesday. A courier is due before noon.',
     3: 'It is Wednesday. The radiators are cold this morning.',
