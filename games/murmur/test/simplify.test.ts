@@ -169,9 +169,10 @@ it('shows the longer response window and explains that Slow changes only gaps', 
       window.__murmur.start(19);
     });
     await page.locator('#hush').waitFor();
-    expect(await page.locator('#state-words').textContent()).toMatch(/6[34] seconds to suggest/);
+    // The countdown appears on the first frame that shows the card, not with the markup (round 1b).
+    await expect.poll(() => page.locator('#state-words').textContent()).toMatch(/6[34] seconds to suggest/);
     await page.locator('#menu').click();
-    expect(await page.locator('.menu-speed').textContent()).toContain(
+    expect(await page.getByRole('group', { name: 'Pace between moments' }).textContent()).toContain(
       'Pace changes the time between choices. Steady keeps an even speed.',
     );
   } finally {

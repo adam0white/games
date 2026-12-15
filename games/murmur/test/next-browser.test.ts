@@ -120,6 +120,8 @@ for (const compression of ['gzip', 'checkpoint'])
       await page.getByRole('button', { name: 'Back to the game' }).click();
       await page.locator('#cont').click();
       await page.locator('#hush').waitFor();
+      // The countdown starts on the first frame that shows the card (round 1b), so let that one frame run.
+      await page.clock.runFor(16);
       const after = await page.evaluate(async () => {
         const { cloneState } = await new Function('return import("/murmur/src/sim/game.ts")')();
         return cloneState(window.__murmur.state!);

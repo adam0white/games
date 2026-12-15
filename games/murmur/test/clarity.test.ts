@@ -42,7 +42,8 @@ async function firstChoice(page: Page, version = '0.10.0') {
     );
   }, version);
   await page.locator('#hush').waitFor();
-  await page.waitForTimeout(350);
+  // Round 1b guards a new card's choices for 350 ms after its first visible frame.
+  await page.locator('#hush:not(:disabled)').waitFor();
 }
 
 async function documentTargets(page: Page, height: number) {
@@ -864,7 +865,10 @@ it('keeps the shared first-visit footer compact and reserves enlarged text heigh
     expect(
       await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)),
     ).toBeGreaterThanOrEqual(17);
-    expect(await notice.evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Arial');
+    // Round 1b restyled the shared notice in the game's own type (testers read the Arial box as unfinished).
+    expect(await notice.evaluate((el) => getComputedStyle(el).fontFamily)).toBe(
+      await page.evaluate(() => getComputedStyle(document.body).fontFamily),
+    );
     expect(await notice.innerText()).toBe('We record and link play across games on this device.');
     expect(await notice.locator('button').count()).toBe(0);
     const compact = await notice.boundingBox();

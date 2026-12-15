@@ -30,7 +30,7 @@ beforeAll(async () => {
   });
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   // These controls read the live host; replaying the entire journal adds work unrelated to input.
-  vi.spyOn(journal, 'momentRecords').mockReturnValue([]);
+  vi.spyOn(journal, 'liveRecords').mockReturnValue([]);
   ({ tester: game } = await import('../src/ui/app.ts'));
 });
 afterAll(() => {
@@ -277,7 +277,7 @@ it('reports a held Offer another session on the second Saturday', () => {
   if (!view || !said || !answer || !chosen) throw Error('Missing Saturday answer');
 
   // Supply the record a full two-week journal would produce from this answer.
-  const records = vi.mocked(journal.momentRecords).mockReturnValue([
+  const records = vi.mocked(journal.liveRecords).mockReturnValue([
     {
       moment: 'ece-13',
       sceneAt: answer.at,

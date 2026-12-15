@@ -71,9 +71,12 @@ it('reconstructs stored questions on cold clone, native mutation and actual rewi
     game.cardView(cold);
     game.cardView(rebuilt);
     expect(count('cold repeated reads')).toEqual({ label: 'cold repeated reads', exports: 0, decodes: 0 });
-    const handle = cold.hf.run;
+    resetCounts();
     ordinarySay(game, cold, 'truth');
-    expect(cold.hf.run).toBe(handle); // Actual native mutation retains handle identity.
+    // Round 1b commits each admission as a unit on a forked run (a failure leaves the old run intact), so the
+    // run handle no longer stays the same. What must still hold: an ordinary say does no complete export or
+    // history decode.
+    expect(count('cold ordinary say')).toEqual({ label: 'cold ordinary say', exports: 0, decodes: 0 });
     expect(game.ctxOf(cold).completedMondayTruth).toBeUndefined();
   }
   const atTruth = truth.inputs.findIndex((i) => i.kind === 'say' && i.option === 'truth');

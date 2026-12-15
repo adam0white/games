@@ -222,11 +222,21 @@ export interface AnswerLike {
   insisted?: boolean;
   /** The player said nothing: the countdown ran out (`timeout`), or they chose silence. */
   quiet?: string | boolean;
+  /** The moment's id and the option she took, so a lying-down act can follow what she did. */
+  moment?: string;
+  chosen?: string;
 }
 
 /** The body language for an answer. */
 export function actForAnswer(a: AnswerLike): ActKind {
   if (a.quiet === 'timeout') return 'timeout';
+  // Lying down, "agree" and "insisted" sit her up and "own" rolls her to the wall. At the alarm the
+  // picture must match what she did: up only when she got up, back down when she slept on.
+  if (a.moment?.startsWith('alarm-') && a.chosen) {
+    if (a.chosen === 'up')
+      return a.verdict === 'commanded' || (a.verdict === 'complied' && a.insisted) ? 'insisted' : 'agree';
+    return a.verdict === 'refused' ? 'refuse' : 'own';
+  }
   if (a.quiet || !a.verdict) return 'own';
   switch (a.verdict) {
     case 'assented':

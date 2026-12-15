@@ -888,6 +888,7 @@
 }
 .day > .day-scene[data-scene-state="tiny"] {
   border-color: transparent;
+  margin-bottom: 0;
 }
 .day > .day-scene[data-scene-state="off"] {
   display: none;

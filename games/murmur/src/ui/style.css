@@ -1066,7 +1066,7 @@ summary {
   display: none;
 }
 .title .lk-telemetry-notice {
-  padding: 8px 16px;
+  padding: 6px 16px;
   background: var(--paper-2);
   color: var(--ink);
   border-block: 1px solid var(--ink-soft);
@@ -1086,6 +1086,10 @@ summary {
 }
 .other-ways button {
   width: 100%;
+}
+/* The panel has a height limit; its rows keep their own height and the panel scrolls instead. */
+.other-ways > * {
+  flex-shrink: 0;
 }
 .confirm-new {
   display: flex;
@@ -1940,5 +1944,30 @@ body {
   }
   .card .hush {
     touch-action: pan-y;
+  }
+}
+
+/* Phone, card open: the choices keep their full height and the card's words scroll first, with or without
+   pictures. On short phones the card's spacing tightens so four long choices and Say nothing still fit. */
+@media (max-width: 699px) {
+  .day.has-card .sheet.open .card-actions {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 699px) and (max-height: 719px) {
+  .day.has-card .card,
+  .day.has-card .card-actions {
+    gap: 4px;
+  }
+  .day.has-card .card-text {
+    min-height: 56px;
+  }
+  .day.has-card .card-actions {
+    max-height: calc(100% - 64px);
+  }
+  /* The journal keeps the same 64px minimum it has with pictures on. */
+  .day.has-card:has(.journal-entry) > .journal {
+    flex: 0 0 64px;
+    height: 64px;
   }
 }

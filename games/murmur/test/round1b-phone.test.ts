@@ -164,7 +164,8 @@ it('keeps Wednesday dinner’s other voice clear of the choice area', async () =
       await page.locator('.pull').evaluate((el) => {
         const words = el.getBoundingClientRect();
         const choices = document.querySelector('.card-actions')?.getBoundingClientRect();
-        const hit = document.elementFromPoint(words.x + words.width / 2, words.bottom - 2);
+        // The other voice is drawn slightly rotated, so its box corners lie outside the glyphs; probe the middle.
+        const hit = document.elementFromPoint(words.x + words.width / 2, words.top + words.height / 2);
         return !!choices && words.bottom <= choices.top && el.contains(hit);
       }),
     ).toBe(true);

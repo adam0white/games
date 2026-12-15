@@ -62,7 +62,7 @@ import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
 import { showFeedback } from './feedback.ts';
-import { doneLine, journalLines, journalMinute, type MomentRecord, momentRecords } from './journal.ts';
+import { doneLine, journalLines, journalMinute, liveRecords, type MomentRecord } from './journal.ts';
 import { lab } from './lab.ts';
 import { assertNotebookState, compactNotebook, expandNotebook, savedLocation } from './notebook.ts';
 import {
@@ -1128,7 +1128,7 @@ function actedOn(at: number, until: number): boolean {
 function records(): MomentRecord[] {
   if (!s) return [];
   if (history?.state !== s || history.minute !== s.minute || history.applied !== s.applied) {
-    history = { state: s, minute: s.minute, applied: s.applied, records: momentRecords(s) };
+    history = { state: s, minute: s.minute, applied: s.applied, records: liveRecords(s) };
   }
   return history.records;
 }
@@ -1472,7 +1472,10 @@ function answerCard(input: NewInput): Answer | null {
   writeSave();
   answeredAt = performance.now();
   const a = s.answer;
-  if (a) scene?.act(actForAnswer(input.kind === 'quiet' ? { quiet: 'explicit' } : a));
+  if (a)
+    scene?.act(
+      actForAnswer(input.kind === 'quiet' ? { quiet: 'explicit', moment: a.moment, chosen: a.chosen } : a),
+    );
   if (fast) tryAdvance(runToCard);
   drawDay();
   return a;

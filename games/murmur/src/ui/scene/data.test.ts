@@ -188,6 +188,25 @@ describe('what an answer looks like', () => {
     expect(actForAnswer({})).toBe('own');
   });
 
+  // Lying down, "agree" sits her up and "own" rolls her to the wall, so at the alarm the act must follow
+  // what she did, not whether she took your advice.
+  it('at the alarm, shows her getting up only when she got up', () => {
+    const at = (chosen: string, rest: Parameters<typeof actForAnswer>[0]) =>
+      actForAnswer({ moment: 'alarm-1', chosen, ...rest });
+    expect(at('snooze', { verdict: 'assented' })).toBe('own');
+    expect(at('snooze', { verdict: 'complied', insisted: true })).toBe('own');
+    expect(at('snooze', { verdict: 'refused' })).toBe('refuse');
+    expect(at('snooze', { quiet: 'explicit' })).toBe('own');
+    expect(at('up', { verdict: 'assented' })).toBe('agree');
+    expect(at('up', { verdict: 'complied', insisted: true })).toBe('insisted');
+    expect(at('up', { verdict: 'refused' })).toBe('agree');
+    expect(at('up', { verdict: 'modified' })).toBe('agree');
+    expect(at('up', { quiet: 'explicit' })).toBe('agree');
+    expect(at('up', { quiet: 'timeout' })).toBe('timeout');
+    // Elsewhere the act still follows the verdict.
+    expect(actForAnswer({ moment: 'bus-1', chosen: 'scroll', verdict: 'refused' })).toBe('refuse');
+  });
+
   it('only ever returns a known kind', () => {
     for (const verdict of [
       'assented',

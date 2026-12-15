@@ -98,7 +98,11 @@ for (const viewport of [
         }
         throw Error('Wednesday dinner did not open');
       });
-      await expect.poll(() => page.locator('.card-text .scene').textContent()).toContain('Aylin’s kitchen');
+      // The test jumps two and a half days outside the app, so the first draw rebuilds the journal records from
+      // Monday once (seconds in WebKit). Play itself resumes the records instead (test/journal-resume.test.ts).
+      await expect
+        .poll(() => page.locator('.card-text .scene').textContent(), { timeout: 15_000 })
+        .toContain('Aylin’s kitchen');
       expect(await page.locator('.opt').count()).toBeGreaterThanOrEqual(3);
       expect(await page.locator('#journal .journal-entry').count()).toBeGreaterThan(0);
       expect(await scene.getAttribute('data-scene-state')).toMatch(/^(on|tiny)$/);
@@ -112,3 +116,25 @@ for (const viewport of [
     }
   }, 30_000);
 }
+
+// The panel is a height-limited flex column; its buttons shrank below their words, so the second line of
+// "Start the story with the outcomes week" spilled onto the text under it at 360 px.
+it('keeps every Other ways to begin control as tall as its words at 360×690', async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 690 }, reducedMotion: 'reduce' });
+  try {
+    await page.goto(url);
+    await page.evaluate(() => window.__murmur.ready);
+    await page.getByRole('button', { name: /Other ways to begin/ }).click();
+    const panel = page.locator('.other-ways');
+    await panel.waitFor();
+    const clipped = await panel.evaluate((root) =>
+      [...root.children]
+        .filter((el) => el instanceof HTMLElement && el.offsetParent !== null)
+        .filter((el) => el.scrollHeight > el.clientHeight + 1)
+        .map((el) => el.textContent?.trim().slice(0, 40)),
+    );
+    expect(clipped).toEqual([]);
+  } finally {
+    await page.close();
+  }
+}, 30_000);
