@@ -315,10 +315,12 @@ export function trustStory(hands: Final['hands'], followed: string) {
       : `On Monday evening, ${more(before)}.`;
   const gained = hands.end.you - hands.start.you;
   const lost = hands.end.pull - hands.start.pull;
+  /** How much the lead of whoever was ahead has grown since Monday. */
+  const lead = before === 'pull' ? lost - gained : gained - lost;
   const saturday =
     now !== 'level'
       ? now === before
-        ? 'By Saturday, she still did.'
+        ? `By Saturday, she still did${lead < -0.01 ? ', but by less' : lead > 0.01 ? ', and by more' : ''}.`
         : `By Saturday, ${more(now)}.`
       : before === 'pull'
         ? gained >= -lost

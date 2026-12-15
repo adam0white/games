@@ -182,3 +182,11 @@ it.each([
   },
   400_000,
 );
+
+it('says that a lead has shrunk when she followed you and still trusts the other voice more', () => {
+  const told = (you: number, pull: number) =>
+    trustStory({ start: { you: 0.5, pull: 0.7 }, end: { you, pull } }, '').saturday;
+  expect(told(0.6, 0.71)).toBe('By Saturday, she still did, but by less.');
+  expect(told(0.45, 0.75)).toBe('By Saturday, she still did, and by more.');
+  expect(told(0.5, 0.7)).toBe('By Saturday, she still did.');
+});
