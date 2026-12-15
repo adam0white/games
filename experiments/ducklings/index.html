@@ -274,6 +274,7 @@ import { hint } from '../kit/hint.js';
 const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const SEED = query.has('seed') ? Number(query.get('seed')) >>> 0 : undefined;
+const ghostFinger = (...at) => { if (query.get('hint') !== '0') art.ghostFinger(...at); }; // ?hint=0: no hand, as in kit/hint.js
 const FAST = Math.max(1, Math.min(8, Number(query.get('fast')) || 1)); // ticks per tick, for checks only
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1207,7 +1208,7 @@ function drawGuide(now) {
     const start = [s.mom.x + .05, s.mom.y + .34];
     const press = phase < 1.5 ? target : mixPoint(start, target, Math.min(1, (phase - 1.5) / 1.1));
     drawRoute([s.mom.x, s.mom.y], [target], now);
-    if (!help.shown) art.ghostFinger(g, sx(press[0]), sy(press[1]), u, still ? .4 : now / 1000);
+    if (!help.shown) ghostFinger(g, sx(press[0]), sy(press[1]), u, still ? .4 : now / 1000);
     return;
   }
   if (s.stage === 2 && !s.home) {
@@ -1218,7 +1219,7 @@ function drawGuide(now) {
     const tx = sx(target.x), ty = sy(target.y);
     if (ty >= (inset.top + 95) * dpr && (idle || waitTouch)) {
       drawRoute([s.mom.x, s.mom.y], [[target.x, target.y]], now);
-      if (!help.shown && (waitTouch || !duck)) art.ghostFinger(g, tx, ty, u, still ? .4 : now / 1000);
+      if (!help.shown && (waitTouch || !duck)) ghostFinger(g, tx, ty, u, still ? .4 : now / 1000);
     }
     return;
   }
@@ -1230,7 +1231,7 @@ function drawGuide(now) {
     const [ex, ey] = spec.guide.at(-1), end = [ex, Math.min(ey, s.mom.y + .70)], start = [s.mom.x, s.mom.y + .14];
     const k = still ? .6 : Math.min(1, ((now / 1000) % 2.2) / 1.6), press = mixPoint(start, end, k);
     drawRoute([s.mom.x, s.mom.y], [end], now);
-    art.ghostFinger(g, sx(press[0]), sy(press[1]), u, .4);
+    ghostFinger(g, sx(press[0]), sy(press[1]), u, .4);
     return;
   }
   if (spec.lesson === 'bridge' && !s.home && !help.shown && s.hazards.some(h => h.kind === 'bridge' && view(h, s.t).phase === 'warn')) {
@@ -1241,12 +1242,12 @@ function drawGuide(now) {
     const end = [s.nest.x, Math.min(s.nest.y, s.mom.y + .45)];
     drawRoute([s.mom.x, s.mom.y], [end], now);
     const idle = finger === null && (!destination || Math.hypot(destination.x - s.mom.x, destination.y - s.mom.y) < .045);
-    if (idle) art.ghostFinger(g, sx(end[0]), sy(end[1]), u, .4);
+    if (idle) ghostFinger(g, sx(end[0]), sy(end[1]), u, .4);
     const cue = leafQuackCue(leaf.triggeredAt, s.t);
     $('quack').classList.toggle('cue', cue && s.quackCool <= 0);
     if (cue) {
       const button = $('quack').getBoundingClientRect();
-      art.ghostFinger(g, (button.right + 7) * dpr, (button.top + 9) * dpr, u * .7, still ? .4 : now / 1000);
+      ghostFinger(g, (button.right + 7) * dpr, (button.top + 9) * dpr, u * .7, still ? .4 : now / 1000);
     }
     return;
   }
@@ -1259,7 +1260,7 @@ function drawGuide(now) {
   if (!next.length) return;
   drawRoute([s.mom.x, s.mom.y], next, now);
   if (waitTouch) {
-    art.ghostFinger(g, sx(next[0][0]), sy(next[0][1]), u, still ? .4 : now / 1000);
+    ghostFinger(g, sx(next[0][0]), sy(next[0][1]), u, still ? .4 : now / 1000);
   }
 }
 
@@ -1302,7 +1303,7 @@ function drawRoadGuide(now) {
   if (waitTouch || s.mom.y < curb[1] - .11) {
     showGuideLabel('roadCurb');
     drawRoute([s.mom.x, s.mom.y], [curb], now);
-    if (!help.shown) art.ghostFinger(g, sx(curb[0]), sy(curb[1]), u, time);
+    if (!help.shown) ghostFinger(g, sx(curb[0]), sy(curb[1]), u, time);
   } else if (s.mom.y >= road.y1 + .10) {
     showGuideLabel(tail.y <= road.y1 ? 'roadTail' : null);
     if (tail.y <= road.y1) drawRing(sx(tail.x), sy(tail.y), 18, '#bf8734');
@@ -1314,7 +1315,7 @@ function drawRoadGuide(now) {
     showGuideLabel('roadCross');
     drawRoute([s.mom.x, s.mom.y], [bank], now);
     art.chevron(g, sx(bank[0]), sy(road.y) + 4 * dpr, 10 * dpr, 0);
-    if (!help.shown) art.ghostFinger(g, sx(bank[0]), sy(bank[1]), u, time);
+    if (!help.shown) ghostFinger(g, sx(bank[0]), sy(bank[1]), u, time);
   } else {
     showGuideLabel('roadWait');
     const x = sx(s.mom.x), y = sy(road.y0 - .035);
