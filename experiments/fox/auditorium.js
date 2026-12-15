@@ -69,29 +69,8 @@ export function hitBox(plan,id) {
 }
 
 const ink='#231321', gold='#f7c469', warm='#ffedb1', red='#a23537';
-export function portrait(c,x,y,r,n,skill) {
-  c.save();
-  c.translate(x,y); c.scale(r/20,r/20);
-  oval(c,0,0,19,19,'#371d29');
-  c.lineWidth=2.6; c.strokeStyle='#754633';
-  c.beginPath(); c.arc(0,0,18,0,Math.PI*2); c.stroke();
-  c.strokeStyle='#9af0cd';
-  c.beginPath(); c.arc(0,0,18,-Math.PI/2,(skill*2-.5)*Math.PI); c.stroke();
-  oval(c,0,8,10,6,['#39948a',red,'#8a668d','#52789a'][n%4]);
-  const hair=[ink,'#632e21','#c1ac96','#602235'][n%4];
-  for(const k of [-1,1]) oval(c,9*k,-6,4,4+n%4,hair);
-  oval(c,0,-3,12,12,hair);
-  oval(c,0,-1,9,8,['#ffce8d','#d88d55','#ebad76'][n%3]);
-  cut(c,n%2?'M-10 -9L10 -11L11 -3L5 -8L-3 -4Z':'M-10 -6L-6 -2L-3 -7L2 -4L7 -8L10 -4L7 -11L-6 -11Z',hair);
-  for(const a of [-3,3]) oval(c,a,-1,1.1,1.8,ink);
-  for(const k of [-1,1]){
-    oval(c,6*k,2,1.9,1.1,'#e77556');
-    oval(c,3*k-.2,-1.5,.54,.54,warm);
-    line(c,2*k,-3.9,5*k,-4.7,ink,.9);
-  }
-  cut(c,'M-3 2.5Q0 3.6 3 2.5Q0 8 -3 2.5Z',red);
-  c.restore();
-}
+import {portrait} from './cast/paper.js';
+export {portrait};
 
 export function paintSign(canvas,id,lit=false) {
   if (canvas.dataset.icon===id+lit) return;

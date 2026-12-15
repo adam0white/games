@@ -1,5 +1,5 @@
 import {perf,css,write,data} from './profile.js';
-// Three paper panels, five seconds each. Replay uses a separate clock.
+// Animate each paper panel once. Only a press turns the page.
 // The 480 by 320 safe area also fits a portrait phone.
 import { words as W } from './text.js';
 export const panelTicks=300;
@@ -12,7 +12,7 @@ export function warmArt(){
   });
 }
 export function theatre(get,audio,reduced,done){
-  const screen=get('scene'), canvas=get('sceneArt'), button=get('sceneSkip');
+  const screen=get('scene'), canvas=get('sceneArt'), button=get('sceneContinue'),skip=get('sceneSkip');
   let id,age=0,repeat,panels;
   function draw(){
     const panel=Math.min(2,Math.floor(age/panelTicks));
@@ -21,12 +21,8 @@ export function theatre(get,audio,reduced,done){
       data(screen,'panel',panel);
       if (!age) write(get('sceneName'),'textContent',lines[0]);
       write(get('sceneLine'),'textContent',lines[panel+1]);
-      if (!age || panel===2) write(button,'textContent',panel===2?W.continueScene:W.skipScene);
     }
-    if (!age || age===180) {
-      write(button,'hidden',age<180);write(button,'disabled',age<180);
-    }
-    css(get('sceneBar'),'--fill',(age/sceneLength*100)+'%');
+    css(get('sceneBar'),'--fill',((panel+1)*100/3)+'%');
     perf?.paint();paint?.(canvas,id,age,reduced());perf?.painted();
   }
   function finish(){
@@ -34,7 +30,14 @@ export function theatre(get,audio,reduced,done){
     screen.close();screen.hidden=true;
     done(id,repeat);
   }
-  button.addEventListener('click',()=>{if(age>=180)finish();});
+  skip.addEventListener('click',finish);
+  button.addEventListener('click',()=>{
+    if(!screen.open)return;
+    const next=Math.floor(age/panelTicks)+1;
+    if(next===3)return finish();
+    age=next*panelTicks;
+    audio.note(next);draw();
+  });
   screen.addEventListener('cancel',e=>{e.preventDefault();finish();});
   return {
     finish,
@@ -42,16 +45,20 @@ export function theatre(get,audio,reduced,done){
       if(screen.open)return;
       panels=lines?[W.frame.opening,...lines]:null;
       id=screen.dataset.chapter=key;age=0;repeat=replay;
-      screen.hidden=false;screen.showModal();
-      audio.paper();draw();
+      write(button,'textContent',W.continueScene);
+      write(skip,'textContent',W.skip);
+      button.hidden=skip.hidden=false;button.disabled=skip.disabled=false;
+      screen.hidden=false;
+      draw();screen.showModal();button.focus?.({preventScroll:true});
+      audio.paper();
       if(!paint)warmArt().then(()=>{
         if(screen.open && id===key && !document.hidden)paint?.(canvas,id,age,reduced());
       });
     },
     step(){
-      if(++age>=sceneLength)return finish();
-      if(age%panelTicks===0)audio.note(age/panelTicks);
-      if(age%4===0 && (!reduced()||age%panelTicks===0||age===180))draw();
+      if(!screen.open || reduced() || age%panelTicks===panelTicks-1)return;
+      age++;
+      if(age%4===0)draw();
     }
   };
 }

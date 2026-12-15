@@ -70,7 +70,7 @@ function answer(c, w, h, r, age, still) {
     star(c, x, y, d, i % 3 ? '#fff6af' : '#ffbb58', u * 3);
   }
 }
-function curtainCall(c, w, h, r, age, still, lit) {
+function curtainCall(c, w, h, r, age, still, lit, job) {
   const fade = still ? 0.84 : Math.min(clamp(age * 6), clamp((2.25 - age) * 2.5));
   if (!fade) return;
   c.save();
@@ -98,7 +98,7 @@ function curtainCall(c, w, h, r, age, still, lit) {
   c.rotate(-bend * 0.85);
   c.beginPath();c.ellipse(0,-1.67*unit,1.01*unit,1.88*unit,0,0,Math.PI*2);c.clip();
   line(c, 0, 0, 0, -1.83 * unit, ink, 1.24 * unit);
-  cast.nell(c, 0, -2.2 * unit, unit * 0.73, -0.12 * bend, lit);
+  portrait(c,0,-2.2*unit,unit*.86,job-1,1);
   c.restore();
   cast.fox(c, x + unit * 0.54, y - unit * (1.48 - 0.37 * bend), unit * 0.62, 0.27 * (1 - bend), lit);
   for (let i = 0; i < 15; i++) {
@@ -280,11 +280,6 @@ function litHouse({ set, w, h, hud }, g, scene, pose) {
       ).material.opacity=1-Math.abs(count-people);
     }
   }
-  set.paper('nell', 'nell', nell, deck - 2 * r, r * 0.56, 0.34, 0.72 * bow, {
-    flip: -1,
-    lock: false,
-    ay: 200 / 0.56,
-  });
   set.card('curtains', -0.014 * w, -0.008 * h, 1.028 * w, h, 0.77, () =>
     surface(w * scale, h * 0.78 * scale, (b) => wings(b, w * scale, h * scale * 0.78, false))
   );
@@ -521,23 +516,22 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       cast.crowd(c, 0, 0, Math.min(w * (scene.plan ? .021 : .032), h * 0.022), people, t * 1.4);
     }
     c.restore();
-    // Nell leans forward for a bow. Paper scraps shower the audience.
-    c.save();
-    c.translate(nell, deck);
-    c.rotate(-nod * 0.72);
-    c.scale(-1, 1);
-    cast.nell(c, 0, -r * 2, r * 0.56, 0, lit);
-    c.restore();
   }
-  if(s.jobs[job-1]?.student){
-    const y=deck-2*r, head=Math.max(13,.68*r);
+  const student=s.jobs[job-1]?.student;
+  if(student){
+    // One portrait in both renderers. Rotate the whole puppet at its feet.
+    c.save();
+    c.translate(nell,deck);c.rotate(-nod*.72);c.translate(-nell,-deck);
+    const y=deck-2*r, head=Math.max(13,.85*r);
+    line(c,nell,deck,nell,y+head*.5,ink,Math.max(5,.7*r));
     // Moon stores its offset in channel 3. The other tapes are already normalised.
     const sample=job===1?(g.copy?.path??g.path)?.[g.t]?.[3]:scene.tape?.[scene.ghostAge];
     const swing=still?0:clamp(Number(sample)||0,-1,1);
     const x=nell-r*(1.4+swing*.5);
     line(c,nell,y+head,x,y+.25*r,ink,Math.max(3,r*.27));
     line(c,x,y+.25*r,x-r*.32,y-1.25*r,gold,2);
-    portrait(c,nell,y,head,job-1,1);
+    portrait(c,nell,y,head,job-1,student.quality);
+    c.restore();
   }
   if (bow || moment === 'open' || moment === 'school')
     for (let i = 0; i < 31; i++) {
@@ -638,7 +632,7 @@ export function paintHouse(frame, s, g, time, options, moment, age, drag, scene)
       line(c,w*close,0,w*close,h,gold,3);
       c.restore();
     }
-    curtainCall(c,w,h,r,Math.max(0,beat-.26),still,lit);
+    curtainCall(c,w,h,r,Math.max(0,beat-.26),still,lit,job);
   }
   if (moment === 'away')
     for (let i = 0; i < 17; i++) {

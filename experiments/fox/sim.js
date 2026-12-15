@@ -16,11 +16,12 @@ import {
 } from './econ.js';
 
 // Standard programme measured in frames, seed 12, set 1 (show-check).
-export const moonIntroSeconds=356/60;
+export const guidedSeconds=[356,742,813,652,484,620,389,754,310].map(t=>t/60);
+export const moonIntroSeconds=guidedSeconds[0];
 export const showSeconds=[4737,3224,3361,3172,4738,3829,3355,3366,3264].map(t=>t/60);
 export const showWork=(job,usual=62)=>({job,usual,seconds:showSeconds[job-1],
   creditedSeconds:job===1?78.6:showSeconds[job-1],banked:18*usual/62,streak:Math.round(3*usual/62)});
-export const VERSION = '0.40.1';
+export const VERSION = '0.42.0';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -324,6 +325,9 @@ function equipmentFor(s) {
   let amount=1+(s.converted??0), compound=1;
   if(s.apprentices){
     amount+=practicePower(s);
+    // Helpers 12 through 15 bring a permanent audience. A bare stage
+    // still earns enough for the next Bow without a prop buyer.
+    if(s.kitchen)amount+=3.5*Math.max(0,Math.min(4,s.apprentices-11));
   }
   for(const item of items) {
     const n=s.gear[item];
@@ -361,7 +365,9 @@ function tempo(s) {
   if (!s.kitchen) return 1;
   if (!s.jobs[0].student) return 0;
   // Individual retellings give way to a continuous audience.
-  if (s.listeners && !s.encores)return Math.min(1.46,Math.max(.18,1.30*audienceRamp(s)));
+  // After two complete rehearsals Nell can fill the kitchen herself.
+  // Use the existing company beat so long steps and single ticks agree.
+  if (s.listeners && !s.encores)return Math.min(1.46,Math.max(s.work>=2*BEAT-1e-8?1:.18,1.30*audienceRamp(s)));
   if (s.lifetime < 19) return 1 / Math.max(1.1, 8 - .4 * Math.floor(s.lifetime));
   if (!s.encores && !s.jobs[0].rehearsal.you.beats && s.lifetime<300) return .18;
   return !s.schools ? 1.46 : 1;
@@ -385,6 +391,9 @@ const firstSeason = s => s.kitchen && !s.schools;
 const boosts = {wicks:.11, cloth:.10, seats:.08};
 const liveBoosts = {wicks:.08, cloth:.13, seats:.16};
 const hallBoosts = {wicks:.08, cloth:.10, seats:.12};
+// The first five paid hands and the two-ring show buy a few levels each.
+// Keep the original prices for older theatres without a listener count.
+const kitchenPrices={wicks:[5,10,50,206],cloth:[20,140,430,650],seats:[125,399,600,850]};
 const starters={wicks:[5,10,34,206],cloth:[2,12,83,352],seats:[5,30,206,512]};
 function rung(s,item,i) {
   const price=firstSeason(s) || s.classRig ? standardRung(s,item,i) : bill(item,i,1);
@@ -396,13 +405,13 @@ function standardRung(s,item,i) {
   if (s.encores) {
     // Successive bows in the same hall need more expensive replacements.
     // Two or more applause on the first bow cover the move to the hall.
-    const scale=s.listeners && !s.tours ? (s.encores>1 ? 54 : s.applause===1 ? 2.8 : 1) : 1;
+    const scale=s.listeners && !s.tours ? (s.encores>1 ? 54 : s.applause===1 ? 2.6 : 1) : 1;
     // One applause in the first hall. Slow the second round of upgrades
     // once all three props have had four levels at the rebuilding price.
-    const later=scale===2.8 && i>=4 ? 1.26 : 1;
+    const later=scale===2.6 && i>=4 ? 1.26 : 1;
     return Math.round(cost([48,58,68][k]*scale*later,1.95,i));
   }
-  return starters[item][i] ?? Math.round(cost([s.listeners?408:570,750,950][k],1.8,i-4));
+  return (s.listeners?kitchenPrices:starters)[item][i] ?? Math.round(cost([s.listeners?400:570,750,950][k],1.8,i-4));
 }
 function priceOf(s,item,n=1) {
   if (!firstSeason(s) && !s.classRig && !(s.tourRate && s.gear[item]<3)) return bill(item,s.gear[item],n);
@@ -463,7 +472,7 @@ function buy(s, item, count) {
 // Each five-minute helper rehearsal advances the same tuition relief
 // for everyone. The company clock runs only while helpers earn.
 function tuitionRelief(s){
-  return 1+Math.min(23,(s.jobs[0].rehearsal.helper.beats/72)**4);
+  return 1+Math.min(60,(s.jobs[0].rehearsal.helper.beats/72)**4);
 }
 const rehearsed=(s,after=1800)=>Math.max(0,s.jobs[0].rehearsal.helper.beats-after);
 export function invitations(s) {
@@ -474,13 +483,28 @@ export function invitations(s) {
 // The newest trick brings the invitation. No return to Moon is needed.
 // It changes only the first tour, never credits a closed theatre.
 export const invitedOnTour=s=>firstSeason(s) && !s.tours && s.bands[1]>0;
+// Fresh classes, indexed from nine helpers. At fifteen the old
+// geometric fallback made a bare stage wait over 17 hours for its Bow.
+const classBows=[12000,19000,21000,160000,380000,1500000,1560000];
+const classTours=[1000000,1600000,2600000,5200000,25000000,40000000,34000000];
 function base(s, target) {
   const i = layers.indexOf(target);
   // Set once at the previous Bow. Later purchases never move the goal.
   if (target==='encore' && s.encore.minimum) return s.encore.minimum;
-  if (firstSeason(s)) return [s.tours?16000:s.tales && !s.encores?2100:s.tales && s.encores>=2?5300:2800,invitedOnTour(s)?12000:s.tales?64000:76000,s.founding??48000][i];
+  if (firstSeason(s)) return [s.tours?16000:!s.tales?2800:s.encores>=2?5300:2100,invitedOnTour(s)?12000:s.tales?64000:76000,s.founding??48000][i];
   if (!s.apprentices && s.pair && target === 'school') return 62000;
   if (!s.apprentices) return s.solo ? [limits[0], 13860, 25500][i] : limits[i];
+  // The first School keeps the old audience. Several Bows can grow it
+  // quickly. Credit extra helper rehearsals if that audience is smaller.
+  if(s.kitchen && s.apprentices===5 && target==='tour')
+    return 50e6/Math.max(tuitionRelief(s),1+Math.min(7,rehearsed(s,4)**3));
+  if(s.kitchen && s.apprentices===8 && target!=='school')return target==='encore'?11000:490000;
+  if(s.kitchen && s.apprentices>=9 && target!=='school'){
+    const row=Math.min(classBows.length-1,s.apprentices-9);
+    if(target==='encore')return classBows[row];
+    const discount=s.apprentices<12?2:s.apprentices<15?7:1;
+    return classTours[row]/Math.min(discount,tuitionRelief(s));
+  }
   if(s.kitchen && s.apprentices>=5 && s.apprentices<15) {
     const n=s.apprentices-5;
     if(target==='school')return [100000,110000,120000,150000,8e5,1.7e6,8e6,7.6e7,9e7,2.4e8][n]/tuitionRelief(s);
@@ -502,11 +526,11 @@ function base(s, target) {
 function threshold(target, b, n, s) {
   switch (target) {
     case 'encore':
-      if(n===1 && s?.tales && !s.encores && firstSeason(s))return 3000;
+      if(n===1 && s?.tales && !s.encores && firstSeason(s))return 2950;
       return b * n ** 2;
     case 'tour':
       if(n===1 && invitedOnTour(s))return 14500;
-      if(n===1 && firstSeason(s) && s.tales)return 115000;
+      if(n===1 && firstSeason(s) && s.tales)return s.encores>1?70000:84000;
       return b * n ** 3;
     case 'school':
       return b * scale[2] ** (n - 1);
@@ -983,9 +1007,10 @@ function record(s, a) {
 
 function spend(s, item) {
   if (item==='props' || !Object.hasOwn(licenses, item) || s.auto[item] || s.stars < licenses[item]) return false;
-  if (layers.includes(item) && !s.tours) return false;
+  if (item==='encore' ? !s.encores : layers.includes(item) && !s.tours) return false;
   s.stars -= licenses[item];
   s.auto[item] = true;
+  if(item==='encore')order(s,{target:item,when:'peak'});
   return true;
 }
 
@@ -997,7 +1022,9 @@ const audienceRamp=s=>reachBySize[listeners(s)];
 export function liveReach(s){
   if(!s.kitchen || !s.listeners || s.tours || s.schools)return 1;
   if(s.encores>1)return .40;
-  return s.encores ? Math.max(.84,audienceRamp(s)) : audienceRamp(s);
+  // A staffed first hall gets a fixed minimum audience instead of
+  // charging today for purchases the buyer might make during the show.
+  return s.encores ? Math.max(buyerOn(s)?1.28:.84,audienceRamp(s)) : audienceRamp(s);
 }
 // No orders in a projection. Copy the clocks, stocks, learning and wallet
 // mutated by step and production. Recordings and choreography stay read-only.
@@ -1016,13 +1043,9 @@ export function liveUnit(s,mode='production') {
   // teaching, its live audience can use the settled applause immediately.
   const show=mode==='production' && s.kitchen;
   const keep=show && s.encores===1 && s.rebuild && firstSeason(s);
-  let audience=rate(show && s.schools && s.rebuild ? {...s,rebuild:undefined} : s);
-  // A scheduled buyer can act during the show. Include its guaranteed
-  // audience in the quote, except while rebuilding the house.
-  if (show && !s.rebuild && buyerOn(s)) {
-    const future=step(projection(s),78);
-    audience=Math.max(audience,rate(future));
-  }
+  // Lock the same rig for both multipliers. Projecting Auto's next 78 s
+  // priced future gear at today's live factor and could penalize buying now.
+  const audience=rate(show && s.schools && s.rebuild ? {...s,rebuild:undefined} : s);
   const unit=audience*liveFactor(s)/(keep ? .72 : 1);
   if(show && s.listeners && !s.tours && !s.schools && unit){
     // Applause guarantees a minimum house after the first bow.
@@ -1070,7 +1093,16 @@ export function pay(s, mode, seconds, value, openingRate = 0, cheers = false) {
 // Invalid actions return false and leave the previous show intact.
 // The hand game supplies score parts. It must give a missed requirement zero.
 export function productionQuote(s, job, seconds, work, streak, openingRate, hard = false) {
-  return tellingQuote(s,{lesson:false,job,seconds,banked:work,streak,openingRate,hard});
+  return showQuote(s,{job,seconds,banked:work,streak,openingRate,hard});
+}
+
+// Quote a sample, completed sections or a full performance at the same prices.
+// Only a completed show supplies an offer. Never include helper income.
+export function showQuote(s,work){
+  const {job,terms,offer,score}=work;
+  const {points,bonus:natural}=tellingQuote(atStart(s,job,terms),{...work,lesson:false});
+  const bonus=showPay(natural,job,offer,score);
+  return {points,natural,bonus,whole:Math.floor(s.echoes+bonus)-Math.floor(s.echoes)};
 }
 
 // A full show earns at least the posted amount in the posted band.
@@ -1081,6 +1113,14 @@ export function showPay(earned,job,offer,score){
   return Math.max(earned,Math.floor(offer.amount*Math.min(1,gradeFor(score)/gradeFor(offer.usual))));
 }
 
+// A guided show earns a normal 60-point fee at curtain-up prices. Only
+// the wallet changes. The host consumes the once-per-part tutorial flag.
+export function guidedPay(s,job,start) {
+  const work={...showWork(job,60),lesson:false,openingRate:start?.rate};
+  return Math.ceil(tellingQuote(atStart(s,job,start),work).bonus);
+}
+
+const playable=(s,n)=>isJob(n) && n<=Math.min(s.job,s.completed+1) && (n!==7 || invitations(s)===8);
 export function act(s, a) {
   if (!a || typeof a !== 'object') return false;
   const { job, item, trick, band } = a;
@@ -1124,6 +1164,11 @@ export function act(s, a) {
       );
       return true;
     }
+    case 'guided': {
+      if(!j || job>s.job || !s.completed || job>s.completed+1)return false;
+      receive(s,guidedPay(s,job,a.terms),true);
+      return true;
+    }
     case 'production': {
       if (
         (!j?.take && !(a.debut===true && s.completed && job===s.completed+1 && job<=s.job &&
@@ -1144,9 +1189,8 @@ export function act(s, a) {
         return false;
       const r = j.rehearsal;
       if (a.hard && (job !== 1 || !mastered(s))) return false;
-      const { points, bonus } = productionQuote(atStart(s,job,a.terms), job, a.creditedSeconds ?? a.seconds,
-        a.banked, a.streak, a.openingRate, a.hard);
-      receive(s,showPay(bonus,job,a.offer,a.score),true);
+      const {points,bonus}=showQuote(s,a);
+      receive(s,bonus,true);
       scoreShow(s,j,a);
       if(s.listeners && s.listeners<12 && bonus){
         // A full phrase brings a listener. Short banks can add up too.
@@ -1208,7 +1252,7 @@ export function act(s, a) {
       return true;
     }
     case 'attempt': {
-      if(!s.encores || !isJob(job) || job>s.completed || s.tried)return false;
+      if(!s.encores || !playable(s,job) || s.tried)return false;
       s.tried=true;
       s.stars++;
       return true;
@@ -1216,8 +1260,7 @@ export function act(s, a) {
     case 'trick': {
       if (
         !s.encores ||
-        !isJob(trick) ||
-        trick > s.completed ||
+        !playable(s,trick) ||
         !Number.isInteger(band) ||
         band < 1 ||
         band > 3
@@ -1303,7 +1346,7 @@ export function view(s,detach=true) {
     counter: s.lifetime > 0,
     forecast: budget(s.lifetime) >= (firstSeason(s)?2800:limits[0]) * 0.75,
     tricks: s.encores > 0,
-    orders: s.tours > 0,
+    orders: !!s.auto.encore,
     rehearsals: s.schools > 0,
     ending: s.completed >= 7,
     dawn: s.completed === 9,
@@ -1319,7 +1362,7 @@ export function view(s,detach=true) {
       school,
       output: helper(j),
       unlocked: j.job <= s.job,
-      playable: j.job <= Math.min(s.job, s.completed + 1) && (j.job!==7 || invitations(s)===8),
+      playable: playable(s,j.job),
       requires: j.job === 1 ? null : j.job === 2 ? 'encore' : j.job === 3 ? 'tour' : 'school',
     });
     Object.assign(r, {
@@ -1360,7 +1403,7 @@ function matches(value, example) {
 }
 
 export function restore(raw, seed = 1) {
-  if(['0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  if(['0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
   if(['0.37.1','0.37.0','0.36.1','0.36.0'].includes(raw?.version))
     raw={...raw,version:VERSION,...(raw.autoTier===2?{autoTier:3}:{})};
   const fresh = create(seed, raw?.solo === true);
@@ -1510,7 +1553,7 @@ export function restore(raw, seed = 1) {
 
 // Cheap simulation snapshot. A purchase can only change the wallet, gear
 // and purchase counters. Do not copy any recorded paths on a render tick.
-export function purchaseQuote(s,item,count=1,work,shown) {
+export function purchaseQuote(s,item,count=1,work) {
   if (!items.includes(item)) return null;
   const n=count==='max'?affordable(s,item):count;
   if (!n) return null;
@@ -1519,7 +1562,7 @@ export function purchaseQuote(s,item,count=1,work,shown) {
   if(!s.purchases) delete copy.purchases;
   const compare=state=>[rate(state),tellingQuote(state,work).bonus];
   if(!buy(copy,item,n)) return null;
-  const before=shown??compare(s),after=compare(copy);
+  const before=compare(s),after=compare(copy);
   return {n,cost,next:priceOf(copy,item),rows:before.map((from,i)=>({from,to:after[i],delta:after[i]-from,
     gain:from?after[i]/from-1:0}))};
 }
@@ -1608,10 +1651,10 @@ export function advice(s,policy=1) {
     if((k==='tour' || k==='encore' && afterTour) && s.encore.age<120*policy){
       q.reason='switch';continue;
     }
-    if(s.kitchen && s.apprentices<15 && (s.schools || k==='school')){
+    if(s.kitchen && (s.schools || k==='school')){
       const needed=!s.applause&&!s.bookings?'encore':!s.bookings?'tour':'school';
       if(k===needed && s[k].gross>=base(s,k)*policy &&
-          (k==='school'||s.school.gross>=base(s,'school')||q.sameProps>=q.before)){
+          (k==='school'||s.apprentices>=13||s.school.gross>=base(s,'school')||q.sameProps>=q.before)){
         q.progress=true;best=k;continue;
       }
     }

@@ -31,7 +31,12 @@ export function readPage(get,labels,visitor) {
       if(id==='verdict' && label.includes(' of 100')) extras.reason+=2;
       if(id==='advice' && label.includes('/60'))extras.reason+=2;
       if(['retry','go'].includes(id) && W.acts.slice(0,2).includes(label))extras.graph+=2;
-      if(['toolsTitle','moveCue','practiceLine','showLine'].includes(id)) extras.teaching+=words(label);
+      // Count the one-time definition against the teaching-caption limit.
+      // The amount, score and praise remain ordinary result copy.
+      if(id==='echoLesson'){
+        if(label!==W.echoesExplained || words(label)>6)throw Error('Unexpected echo lesson');
+        extras.teaching+=words(label);
+      }else if(['toolsTitle','moveCue','practiceLine','showLine'].includes(id)) extras.teaching+=words(label);
       else if(id==='helperPay')extras.receipt+=words(label);
       else if(formula)extras.formula+=words(label);
       else if(id==='advice' && label===W.rhythmTip)extras.lesson+=words(label);
@@ -46,7 +51,7 @@ export function readPage(get,labels,visitor) {
         extras.trade+=words(label); trade++;
       } else if(id==='resultGoal')extras.goal+=words(label);
       else if(id==='joined')extras.join+=words(label);
-      else if(id==='payout' && label.includes(' × '))extras.formula+=words(label);
+      else if(id==='showSplit' || id==='payout' && label.includes(' × '))extras.formula+=words(label);
       else if(id==='kind'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
       else if(id==='receipt' && label.includes('Already counted')) extras.teaching+=words(label);
       else if(id==='receipt' || id==='payout' && label.startsWith('◎')) extras.receipt+=words(label);

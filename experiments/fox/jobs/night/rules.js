@@ -643,7 +643,7 @@ function run(opts, copy = false) {
       banked: prod && finished ? g.work : 0,
       streak: g.streak,
       seconds: g.tickCount / 60,
-      creditedSeconds: prod && finished ? g.tickCount / 60 * (g.hits / Math.max(1,rows.length)) : 0,
+      creditedSeconds: prod ? g.tickCount / 60 * (g.hits / Math.max(1,rows.length)) : 0,
       hits: g.hits,
       attempts: rows.length,
       ...showScore(g, meta.parts),

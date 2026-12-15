@@ -216,6 +216,7 @@ console.log('PASS initial and migrated saves, 299 vs 300 ticks, one-tap price an
   const {reviewSaves}=await import('./fixtures.mjs');
   const {trace,ids}=await import('./harness.mjs');
   const sample=(await reviewSaves())['night-unlocked'].save;
+  sample.run.company.auto.encore=true;
   // This profile isolates the active theatre screens from story interruptions.
   sample.run.after=sample.run.after.filter(m=>m.kind!=='story');
   sample.run.chapters=Object.keys(W.chapters);

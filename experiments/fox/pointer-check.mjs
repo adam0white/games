@@ -80,7 +80,10 @@ for(const [w,h] of [[414,774],[1222,883],[320,568],[390,844],[414,725],[1280,720
     }
     const result=p.state().result;
     const guided=p.state().run;
-    assert.equal(guided.change.liveEchoes,0);
+    assert.ok(guided.change.liveEchoes>0);
+    assert.equal(result.attempts,2);
+    assert.equal((i?guided.roles[i+1]:guided).guidedShow,true);
+    assert.equal(p.get('payout').textContent,W.guidedFee(W.exact(guided.change.liveEchoes)));
     assert.ok(guided.change.guided && !result.take);
     assert.equal((i?guided.roles[i+1]:guided).best.show,undefined);
     assert.ok(warning && result?.score>=80,id+' '+JSON.stringify([warning,result?.score,last]));
