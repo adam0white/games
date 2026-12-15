@@ -111,14 +111,13 @@ test('assisted scored Moon on a stage with an existing best, real scoring, kept 
   assert.ok(!p.reads.has(key)&&!resumed.reads.has(key));
   assert.equal(resumed.leave().get(key),'untouched');
 });
-test('NEXT perfect show starts Show in one press, including a guided first show',async()=>{
+test('A perfect take offers show pay and starts Show in one press, including a guided first show',async()=>{
   for(const best of [undefined,90,100]){
     const p=await open('first-bow',h=>{
       h.best.take=100;h.shows=best==null?0:5;h.guidedShow=best!==undefined;h.best.show=best;
     });
     assert.equal(p.get('climb').dataset.to,'show');
-    const line=best==null?W.frame.firstGuided:best<100?W.frame.win:W.frame.playShow;
-    assert.ok(p.get('climb').textContent.includes(line),p.get('climb').textContent);
+    assert.match(p.get('climb').textContent,/^A show pays [1-9]\d* min of idle ›$/);
     p.press('climb');through(p);
     assert.equal(p.state().run.screen,'play');
     assert.equal(p.state().run.mode,'production');

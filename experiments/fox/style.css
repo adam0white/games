@@ -2397,7 +2397,10 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 .sheetHead h2{font:700 var(--title)/1 var(--story)}
 .sheet .sheetHead button{width:44px;height:44px;--base-col:transparent;--edge-col:transparent;--fg:var(--gold)}
 .sheetBody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
-.rung{display:flex;flex-direction:column;gap:var(--s2);border-bottom:1px solid var(--line);padding-block:var(--s2)}
+/* Widen the scroll area into the sheet gutter. The outline gets 8px
+   around its contents without shifting any card when selection changes. */
+#contents:has(#ladder:not([hidden])){margin-inline:calc(-1 * var(--s2))}
+.rung{display:flex;flex-direction:column;gap:var(--space);border-bottom:1px solid var(--line);padding:var(--s2)}
 .rung:last-child{border-bottom:0}
 .rung .row{min-height:24px;border:0;justify-content:space-between}
 .rung .row strong{flex:1}
@@ -2407,6 +2410,10 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 .rung .controls button{padding:var(--space)}
 .rung .controls [data-hold]{flex:1}
 .rung [id^=terms]{color:var(--muted)}
+.sheet .rung #bowCountHint{min-height:0;padding:0}
+@media(max-width:379px){
+  .rung :is([id^=rates],[id^=terms]){letter-spacing:-.025em}
+}
 #starShop .heading{margin:0;min-height:24px}
 #tricks small,#wares button{white-space:nowrap}
 #tricks small{margin-left:var(--space)}
@@ -2428,8 +2435,9 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   #wares :is(.levels,.repeats) .pair{line-height:20px}
 }
 @media(max-height:700px){
-  .rung .row{padding:0}
-  .rung{padding:0}
+  .rung .row{padding:0;min-height:21px}
+  .rung small.meter{padding-bottom:6px}
+  .rung{padding-block:var(--space);gap:2px}
   .rung .controls button{padding:0}
 }
 #tricks .gold{color:var(--gold)}
@@ -2629,6 +2637,12 @@ body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-off
 #goals #debut,#goals #cover {flex:0 0 42%;white-space:normal;line-height:1.2;--base-col:#164441;--fg:#cdfff0}
 #summaryBody .invitation {display:flex;gap:8px;flex-wrap:wrap;margin-block:8px}
 #summaryBody .invitation button {flex:1 1 auto;min-height:44px;padding-inline:10px}
+#returnChart:has(#summaryNext){
+  height:fit-content;max-height:calc(var(--visible,100dvh) - var(--pad) - var(--ht) - var(--bottom) - var(--ft) - 8px);
+  inset-block-end:calc(var(--bottom) + var(--ft) + var(--space));margin-block:auto
+}
+#returnChart:has(#summaryNext) #summaryBody{flex:0 1 auto}
+#summaryNext{width:100%;margin-block:var(--s3)}
 .frame [data-hold][data-confirm]::after {
   content:attr(data-confirm);display:block;color:inherit;font-size:14px;font-weight:700;
 }
@@ -2668,9 +2682,8 @@ body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-off
 #props button[data-repay]:not([data-repay=""])::after {
   content:attr(data-repay);line-height:1.08;letter-spacing:-.025em;color:var(--mint)
 }
-.rung small[id^=net],.rung small[id^=estimate] {color:var(--gold)}
+.rung small[id^=estimate] {color:var(--gold)}
 .rung small[id^=route] {background:linear-gradient(to right,#347766 0 var(--fill),#3a1d2b var(--fill));padding:4px;border-radius:4px}
-.frame .rung [data-net][data-confirm]::after {content:attr(data-confirm) " · " attr(data-net)}
 #autoLog:not(:empty) {margin-top:12px;border-top:1px solid var(--line)}
 #autoLog .row {min-height:26px}
 #wares .levels button[data-keeps] {height:auto;min-height:64px!important;line-height:1.1;flex:1 1 0}

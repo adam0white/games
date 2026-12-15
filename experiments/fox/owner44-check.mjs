@@ -118,7 +118,7 @@ test('a lasting Light keeps six of 28',()=>{
 });
 test('Tour reset loss and venue visible to first-time traveller',async()=>{
  const p=await open(sample('tour'));p.press('curtain');
- assert.match(read(p,'tour'),/pay .*→|pay .*becomes/);
+ assert.match(read(p,'tour'),/now .+ · after .+ · rebuilt .+ a second,/);
  assert.match(read(p,'tour'),/1\.20/);
  p.hold('square');assert.equal(p.get('cameBack').textContent,'Tour booked');assert.match(read(p,'summaryBody'),/1\.20/);
 });
@@ -296,12 +296,12 @@ test('an unseen scene waits ten seconds and for the pointer to lift',async()=>{
 test('a held venue shows its own net rate and recovery',async()=>{
  const p=await open(sample('tour'));
  p.press('curtain');
- const b=p.get('square');
- assert.notEqual(b.dataset.net,p.get('loft').dataset.net);
+ const b=p.get('square'),rates=p.get('ratestour'),loft=rates.textContent;
  p.event('down',5,b);p.frames(22);
- assert.equal(p.get('nettour').textContent,b.dataset.net);
+ assert.notEqual(rates.textContent,loft);
+ assert.match(rates.textContent,/a second, (about \d+ min|over 60 min|right away)$/);
  p.event('cancel',5,b);p.frames(16);
- assert.equal(p.get('nettour').textContent,p.get('loft').dataset.net);
+ assert.equal(rates.textContent,loft);
 });
 test('a finished show survives all nine part switches in every storage slot',async()=>{
  for(const stage of ['',...Object.keys(saves)]){
@@ -321,7 +321,7 @@ test('a finished show survives all nine part switches in every storage slot',asy
      const b=p.get('rigs').children[i].children[0];
      assert.ok(b.getAttribute('aria-label').includes(String(86+i)),stage+' '+id+' '+b.getAttribute('aria-label'));
      b.click();p.idle();
-     assert.doesNotMatch(read(p,'climb'),/Visit |Try the whole part/);
+     assert.doesNotMatch(read(p,'climb'),/Visit |Try the whole part|Beat your best/);
      assert.notEqual(p.get('playNext').dataset.detail,W.guidedShow,stage+' '+id);
    }
  }

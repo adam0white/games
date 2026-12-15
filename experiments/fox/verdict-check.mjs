@@ -110,8 +110,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       assert.match(text(p,'terms'+suffix),/Leave .*keep /);
       const shown=resetQuote(company,target,job,false);
       assert.equal(text(p,'gain'+suffix),W.frame.gain(shown.gain,W.frame.units[target],shown.previous));
-      const offered=p.get('rates'+suffix).children.map(r=>r.textContent).join('');
-      assert.equal(offered,[shown.before,shown.after,shown.sameProps].map(number).join(' → ')+' a second');
+      const offered=text(p,'rates'+suffix);
+      const [now,after,rebuilt]=[shown.before,shown.after,shown.sameProps].map(number);
+      assert.ok(offered.startsWith('now '+now+' · after '+after+' · rebuilt '+rebuilt+' a second, '),offered);
       p.hold(venue||'reset');
     }
     assert.ok(!p.get('drawer').open);

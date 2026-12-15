@@ -364,11 +364,27 @@ test('B Tour holds remain enabled beside Bow advice',async()=>{
   p.click('square');
   assert.equal(p.state().run.company.tours,s.tours+1);
 });
+test('late career saves never send a 90+ hand back to beat its own best',async()=>{
+  for(const key of ['opening-night-ready','call-unlocked','street-unlocked','answer-unlocked','towns-unlocked','night-unlocked']){
+    const raw=save(key);
+    for(const book of [raw.run,...Object.values(raw.run.roles)])book.guidedShow=true;
+    const p=await load(raw,414,774);
+    for(let n=1;n<=raw.run.company.completed;n++){
+      if(n===1)p.goPage('stage');
+      else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();p.idle();}
+      const h=p.state().run;
+      if((n===1?h:h.roles[n]).best.take<90)continue;
+      const goal=p.get('climb');
+      assert.doesNotMatch(goal.textContent,/beat your best/i,key+' '+n);
+      assert.match(goal.textContent,/\+\d|\d+ min of idle|^Learn |^Tour: |^Earn |Opening night/,key+' '+n+' '+goal.textContent);
+    }
+  }
+});
 test('C NEXT destinations, including ready and unfunded rungs',async()=>{
   for(const [key,n,to,target,edit] of [
     ['after-bow',1,'show',2],['after-bow',1,'show',2,s=>s.stars=0],
     ['bow-ready',1,'encore'],['bird-tour-ready',2,'tour',0,s=>s.tour.gross=s.encore.gross=0],
-    ['school-ready',3,'school'],['bird-tour-ready',2,'practice',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
+    ['school-ready',3,'school'],['bird-tour-ready',2,'seats',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
     ['watchman',2,'part',3],['after-bow',2,'lesson'],
     ['opening-night-ready',2,'open',4,s=>s.encore.gross=0],['opening-night-ready',4,'open',4,s=>s.encore.gross=0],
     ['opening-night-ready',1,'open',1,s=>{auto(s);s.encore.gross=0;s.jobs[0].rehearsal.points=6;}],
@@ -380,7 +396,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     const raw=save(key);edit?.(raw.run.company);
     const s=raw.run.company;
     if(to==='open'){s.echoes=s.lifetime;s.places={wicks:s.apprentices,cloth:0,seats:0};for(const j of s.jobs)if(j.job!==target)j.rehearsal.points=0;}
-    if(to==='practice')raw.run.roles[n].guidedShow=true;
+    if(to==='seats')raw.run.roles[n].guidedShow=true;
     raw.run.manual={encore:5,tour:5,school:5,open:5};raw.run.shows=raw.run.buys=5;
     const p=await load(raw);
     if(n===1)p.goPage('stage');
@@ -401,8 +417,11 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
       assert.equal(h.job,target);assert.equal(h.mode,'production');assert.ok(h.showOffer.amount>0);
       continue;
     }
-    if(to==='practice'){assert.equal(h.screen,'play');assert.equal(h.mode,'take');}
-    else if(to!=='lesson' && to!=='part')assert.ok(h.screen!=='play',to);
+    if(to==='seats'){
+      assert.equal(h.company.gear.seats,s.gear.seats+1);
+      assert.ok(rate(h.company)>rate(s));
+    }
+    if(to!=='lesson' && to!=='part')assert.ok(h.screen!=='play',to);
     if(['buyer','trick'].includes(to)){
       const row=p.get(to==='buyer'?'wares':'tricks').children[0];
       assert.equal(row.children[1].dataset.next,'yes');

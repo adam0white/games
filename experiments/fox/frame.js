@@ -505,8 +505,10 @@ export function mountLadder($,order){
     if(k==='encore'){
       const hint=part('small','bowCountHint');hint.hidden=true;mount.append(hint);
     }
-    mount.append(top,part('small','threshold'),wait,part('small','estimate'),part('small','net'),part('div','terms'),part('div','rates'),buttons);
+    const rates=component(part('small','rates'),'delta');
+    mount.append(top,part('small','threshold'),wait,part('small','estimate'));
     if(k==='tour')mount.append(part('small','route'));
+    mount.append(rates,part('small','terms'),buttons);
   }
 }
 export function ladder($,s,v,rungs,selected,tourKnown=true,schoolKnown=true){
@@ -516,21 +518,17 @@ export function ladder($,s,v,rungs,selected,tourKnown=true,schoolKnown=true){
     data(el,'locked',locked?'yes':'');data(el,'ready',q?'yes':'');
     data(el,'current',k===selected?'yes':'');
     const status=get('ruling'),wait=get('repeatWait');
-    write(wait,'hidden',!r?.wait);
-    if(r?.wait){text(wait,r.wait);meter(wait,100*r.fill+'%');}
+    // A funded card already has a verdict. Manager keeps the repeat details.
+    write(wait,'hidden',!!q||!r?.wait);
+    if(!q && r?.wait){text(wait,r.wait);meter(wait,100*r.fill+'%');}
     text(get('deal'),F.rungs[k]);
     text(status,locked?F.locked:!q?F.notYet:r.worth?F.good:F.waitChip);
     write(status,'hidden',!!q&&!r.tips&&q.after>=q.before);
-    const net=get('net');
-    write(net,'hidden',!q);
-    if(q){
-      text(net,F.netPay(k,number(q.before),number(q.after),r.slower));
-    }
     const estimate=get('estimate');
     let extra='';
     if(k==='tour'){
       const booked=q?.gain||1;
-      if(tourKnown)extra=F.booking(booked,(1+4*(s.bookings+booked)/(s.bookings+booked+5))/v.multipliers.bookings,schoolKnown)+F.dot+F.venue.square;
+      if(tourKnown)extra=(q?W.square:F.booking(booked,(1+4*(s.bookings+booked)/(s.bookings+booked+5))/v.multipliers.bookings,schoolKnown))+F.dot+F.venue.square;
       const route=get('route');
       text(route,F.road(s.tours%8,number(Math.ceil(f.next.amount-f.now.amount))));
       meter(route,100*f.now.amount/f.next.amount+'%');
@@ -540,11 +538,12 @@ export function ladder($,s,v,rungs,selected,tourKnown=true,schoolKnown=true){
     write(estimate,'hidden',!extra);
     text(estimate,extra);
     data(status,'worth',r?.worth?'yes':'');
-    attr(status,'aria-label',r?.label||status.textContent);
+    attr(status,'aria-label',q?status.textContent:r?.label||status.textContent);
     const unit=F.units[k];
     text(get('gain'),q?F.gain(q.gain,unit,q.previous):'');
     for(const id of ['terms','controls'])write(get(id),'hidden',locked && (id==='terms'||!v.auto[k]));
     write(get('rates'),'hidden',!q);
+    write(get('threshold'),'hidden',!locked && !r.target);
     if(locked){
       const caption=get('threshold');
       const parts=s.solo?1:k==='school'&&!s.pair?3:k==='encore'?1:2;
@@ -558,27 +557,19 @@ export function ladder($,s,v,rungs,selected,tourKnown=true,schoolKnown=true){
       text(caption,r.target);
       meter(caption,100*r.progress+'%');
       const kept=items.filter(i=>v.lasting[i]).map(i=>F.propLevel(W[i],v.lasting[i]));
-      const preview=r.preview??q;
-      const seconds=r.preview?r.preview.rebuild:q?.rebuildSeconds;
-      const guide=q?F.dot+F.rateGuide+F.dot+F.rebuildTime(seconds):'';
-      text(get('terms'),F.trade(k,kept)+guide);
-      attr(get('terms'),'aria-label',F.tradeFull(k,kept)+guide);
+      text(get('terms'),F.trade(k,kept));
+      attr(get('terms'),'aria-label',F.tradeFull(k,kept));
       if(q){
-        delta(get('rates'),[q.before,preview.after,preview.sameProps].map(number),' '+F.perSecond);
-        // Time to recover the old rate differs from time to replace all props.
+        const preview=r.preview??q;
+        text(get('rates'),F.rateLine(number(q.before),number(preview.after),number(preview.sameProps),preview.minutes));
         data(get('rates'),'recovery',preview.recovery??'');
       }
     }
     for(const [id,target] of Object.entries(resetButtons))if(target===k){
       const b=$(id);
       write(b,'disabled',!q);write(b,'hidden',locked||!q&&id==='square');
-      const warning=k==='encore' && r?.slower?F.slower(r.slower):'';
-      text(b,q?k==='tour'?F.holdVenue(W[id]):F.hold(F.rungs[k])+warning:F.requires(r?.needs??F.gates[k]));
-      const offer=r?.options?.[id];
-      const line=!q?'':offer?F.netPay(k,number(q.before),number(offer.after),offer.minutes):net.textContent;
-      attr(b,'aria-label',(q&&k==='tour'?F.hold(W[id])+F.dot+F.venue[id]:b.textContent)+(q?F.dot+line:''));
-      data(b,'net',line);
-      if(q && b.dataset.holding)text(net,line);
+      text(b,q?k==='tour'?F.holdVenue(W[id]):F.hold(F.rungs[k]):F.requires(r?.needs??F.gates[k]));
+      attr(b,'aria-label',q&&k==='tour'?b.textContent+F.dot+F.venue[id]:b.textContent);
       flag(b,'primary',!!q&&k===selected&&(k!=='tour'||id===(v.venue==='square'?'square':'loft')));
     }
     const repeat=get('planOrder');

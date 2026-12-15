@@ -127,7 +127,7 @@ export function holdToCommit(button,commit,tapHold,confirmLabel,assist=false,hin
     drain=null;
     if(!armed)message();
     started=performance.now();active=id;
-    if(button.dataset.net)button.dataset.holding='yes';
+    if(button.dataset.target==='tour')button.dataset.holding='yes';
     if(id!=='key')button.setPointerCapture(id);
     advance();
   }

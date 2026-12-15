@@ -1,4 +1,19 @@
 {
+  "0.44.2 Curtain and results": {
+    "bowCountHint": ["Every echo earned this run counts, even if spent."],
+    "estimatetour": ["Windy square · Stronger wind · ×# pay while booked"],
+    "rates": [
+      "now # · after # · rebuilt # a second, right away",
+      "now # · after # · rebuilt # a second, about # min"
+    ],
+    "ratestour": ["now # · after # · rebuilt # a second, about # min"],
+    "loft@": ["Hold · Narrow loft · Shorter moves · usual pay"],
+    "square@": ["Hold · Windy square · Stronger wind · ×# pay while booked"],
+    "summaryNext": [
+      "Show Bird · +# star · # min of idle",
+      "Show Bite · +# star · # min of idle"
+    ]
+  },
   "0.44.1 first run": {
     "estimatetour": ["# booking · shows pay ×# · Stronger wind · ×# pay while booked"],
     "sale": ["Auto buys levels that repay in # min. It saves the last #% for a goal."],

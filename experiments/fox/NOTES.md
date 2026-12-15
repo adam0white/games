@@ -1,3 +1,44 @@
+# The Fox Ate the Moon · 0.44.2
+
+## Curtain and goals · 2026-12-15
+
+GPT-6 Codex implemented Adam’s 414×774 report on 0.44.1. Adam judges play.
+
+| File | Change and decision |
+| --- | --- |
+| frame.js | Bow, Tour and School share pay, trade and controls in that order. Manager explains repeats. |
+| text.js | Label three rates. Round recovery of prior pay up to minutes. Use “right away” and “over 60 min” at the limits. |
+| navigation.js | Preview the held Tour venue. Restore the selected venue on cancellation. |
+| style.css | Inset frames 8 px without shifting text. Use 4 px gaps, 2 px on short screens. Size results to content. |
+| main.js | Focus the selected part’s goal or Stage elsewhere. Keep dismissal and optional practice. Seat profitable spares together before class practice. |
+| sim.js | Accept 0.44.1 saves and preserve disabled Tour orders. Rates, thresholds and timing stay unchanged. |
+| owner441-check.mjs | Check the four results, reload, stage saves, third School, 89 versus 90, text, venue and migration. |
+| owner35-check.mjs | Check six later saves and the gain from buying Seats. |
+| replay-check.mjs | Verify one verdict on Curtain and the exact repeat threshold in Manager. |
+| owner41-check.mjs, owner43-check.mjs, owner44-check.mjs, verdict-check.mjs | Check the new show offer and compact quotes. |
+| labels.json, audit-check.mjs | Register the new labels and action. |
+| shots.mjs | Measure wrapping, padding, scroll, tap feedback, receipt height, focus and activation. |
+| bots.mjs, newcomer.mjs, pace-calc.mjs | Label measurements 0.44.2. |
+| check.mjs, career-check.mjs, cold-check.mjs, host-check.mjs, light-check.mjs, navigation-check.mjs, thread-check.mjs | Update version assertions. |
+
+At 90+ keep progression goals. Fall back to the affordable prop with highest gain per echo, then show pay in idle minutes. At 98, Screen added 1.7 a second. Five seats added 0.711 and survived reload.
+
+| Node bots | Careful passes | Still fails | Repeat fails | Primary each second fails |
+| --- | --- | --- | --- | --- |
+| Nine parts | 9/9 | 9/9 | 9/9 | 9/9 |
+
+All 47 browser-free `*-check.mjs` files passed across separate runs, including 38 owner441 cases, 24 storage and recording cases with local transport, and the 79,219-frame audit. I interrupted the combined `check.mjs` during the repeated company simulation to meet the time limit. It needs an uninterrupted run.
+
+The full bot run, individual jobs and five lesson sizes passed. The score-75 route reached Night in 311.9 active minutes with 413,675,819 echoes, matching 0.44.1.
+
+### Coordinator verification for 0.44.2
+
+Run the [commands below](#coordinator-commands). Browser fit, focus and audio remain unverified. Check School for zero scroll at 414×774 and at most one button below the fold at 360×640. Inspect both highlighted edges and press the last button.
+
+Playtest prompt for Adam — After seating five helpers, does going straight into practice feel like the right next step?
+
+---
+
 # The Fox Ate the Moon · 0.44.1
 
 ## School, Stage and Street · 2026-12-15

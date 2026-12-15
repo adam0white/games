@@ -1,6 +1,8 @@
 // PLAYWRIGHT=/path/to/package.json node shots.mjs URL OUT_DIR [SAVE.json]
 import {createRequire} from 'node:module';
 import {schoolHint} from './frame.js';
+import {saves as stageSaves} from './agent-saves.js';
+import {unpack} from './traces.js';
 import {library} from './storage.js';
 import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -137,7 +139,7 @@ try{
         const rows=visibleRows(parent);
         for(let i=1;i<rows.length;i++){
           const gap=rect(rows[i]).top-rect(rows[i-1]).bottom;
-          if(gap>16 || gap<-.5 || parent.matches('.rung') && Math.abs(gap-8)>.5)
+          if(gap>16 || gap<-.5 || parent.matches('.rung') && Math.abs(gap-(innerHeight<=700?2:4))>.5)
             flags.push(name(parent)+' row gap '+gap+' before '+name(rows[i]));
         }
         return rows;
@@ -185,6 +187,17 @@ try{
           const rows=packed(rung);
           if(!rows.length || rect(rows[0]).top-rect(rung).top>9 || rect(rung).bottom-rect(rows.at(-1)).bottom>9.5)
             flags.push('extra space inside '+rung.id);
+          const title=rect(rung.querySelector('.row'));
+          if(title.left-rect(rung).left<8 || rect(rung).right-title.right<8)
+            flags.push('missing Curtain padding '+rung.id);
+          if(expected.schoolCurtain)for(const el of rung.querySelectorAll('[id^=rates],[id^=terms]'))
+            if(seen(el))singleLine(el);
+        }
+        if(expected.schoolCurtain){
+          const body=$('#contents');
+          const below=[...body.querySelectorAll('button')].filter(b=>seen(b)&&rect(b).bottom>rect(body).bottom+.5);
+          if(body.scrollTop || (innerHeight===774 ? body.scrollHeight>body.clientHeight+1 : below.length>1))
+            flags.push('School Curtain overflow '+below.map(name));
         }
         if(expected.hint!=null && (!!seen($('#drawerNotice'))!==expected.hint ||
           expected.hint && (!$('#drawerNotice').textContent.includes('0.6 s') ||
@@ -766,6 +779,25 @@ try{
   await page.waitForSelector('#stage[data-mode=production]');
   await page.waitForSelector('#leftCount:not(:empty)');
   await capture('414x774-034-show');
+  for(const [width,height] of [[360,640],[414,774]]){
+    await page.setViewportSize({width,height});
+    const school=unpack(structuredClone(stageSaves.school));
+    await open({[key]:JSON.stringify({...school,at:Date.now()})});
+    await tap('#curtain');
+    await capture(width+'x'+height+'-school-curtain',false,{schoolCurtain:true});
+    await tap('#reset');
+    const hint=await page.locator('#reset').evaluate(b=>getComputedStyle(b,'::after').content);
+    if(hint!=='"Keep holding"')throw Error('Unexpected short tap answer '+hint);
+    await page.locator('#classReset').press('Space');
+    const next=page.locator('#returnChart[open] #summaryNext');
+    await next.waitFor({state:'visible',timeout:3000});
+    await capture(width+'x'+height+'-school-opened');
+    if(!await next.evaluate(b=>b===document.activeElement && /^Seat 5 helpers · \+/.test(b.textContent) &&
+      b.getBoundingClientRect().bottom<=b.closest('dialog').getBoundingClientRect().bottom &&
+      b.closest('dialog').offsetHeight<innerHeight/2))throw Error('School next step or sheet size');
+    await page.keyboard.press('Enter');
+    await page.locator('#returnChart[open]').waitFor({state:'hidden',timeout:1500});
+  }
   const three=structuredClone(full), company=three.run.company;
   Object.assign(company,{applause:10,bookings:4,orders:{}});
   three.run.after=[];three.run.holdHint=true;

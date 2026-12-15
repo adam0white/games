@@ -37,6 +37,103 @@ function thirdSchool(){
   for(const n of [7,8,9])delete h.roles[n];
   return d;
 }
+async function stagePage(stage){
+  const p=await page(414,774,null,'?labRunSource=agent&labStage='+stage);
+  through(p);
+  return p;
+}
+test('Curtain has one pay line before one trade and the controls, even after a short tap',async()=>{
+  const p=await stagePage('school');
+  p.press('curtain');
+  for(const [card,suffix,expected] of [
+    ['encore','','now 28.3 · after 14.7 · rebuilt 42.4 a second, about 1 min'],
+    ['school','school','now 28.3 · after 23.1 · rebuilt 41.4 a second, about 1 min'],
+  ]){
+    const body=label(p,card);
+    assert.equal(p.get('rates'+suffix).textContent,expected);
+    assert.equal(body.match(/a second/g)?.length,1);
+    assert.equal(body.match(/Wait/g)?.length,1);
+    assert.doesNotMatch(body,/slower|after a reset|to rebuild|to recover/);
+  }
+  const b=p.get('reset');
+  p.event('down',10,b);p.frames(3);p.event('up',10,b);
+  assert.equal(b.dataset.confirm,'Keep holding');
+  assert.equal(b.getAttribute('aria-description'),'Keep holding');
+  assert.equal(b.textContent,'Hold to Bow');
+  assert.equal(b.dataset.net,undefined);
+  for(const [card,suffix] of [['encore',''],['tour','tour'],['school','school']]){
+    assert.deepEqual(p.get(card).children.slice(-3).map(el=>el.id),['rates','terms','controls'].map(id=>id+suffix));
+  }
+});
+test('all six stage slots and the third School offer useful goals on every signed part',async()=>{
+  for(const stage of [...Object.keys(saves),'thirdSchool']){
+    const p=stage==='thirdSchool'?await open(thirdSchool()):await stagePage(stage);
+    const check=()=>{
+      const h=p.state().run,n=h.previewPart||h.job,book=n===1?h:h.roles[n];
+      if(book?.best.take>=90){
+        const line=label(p,'climb');
+        assert.doesNotMatch(line,/beat your best/i,stage+' '+n);
+        assert.match(line,/\+\d|\d+ min of idle|^Learn |^Tour: |^Earn |Opening night/,stage+' '+n+' '+line);
+        assert.doesNotMatch(p.get('climb').getAttribute('aria-label'),/beat your best/i);
+      }
+    };
+    check();
+    if(stage==='school'){
+      assert.match(label(p,'climb'),/^Buy Screen · \+1\.7 a second/);
+      const before=p.state().run.company;
+      p.press('climb');
+      const after=p.state().run.company;
+      assert.equal(after.gear.cloth,before.gear.cloth+1);
+      assert.equal(W.number(g.rate(after)-g.rate(before)),'1.7');
+    }
+    p.goPage('stage');check();
+    const end=p.state().run.company.completed;
+    for(let n=2;n<=end;n++){
+      p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();
+      p.idle();check();
+    }
+  }
+});
+test('89 keeps the practice goal, 90 offers the earned show value',async()=>{
+  for(const best of [89,90]){
+    const d=sample('first-bow');d.run.best.take=best;d.run.guidedShow=true;
+    const p=await open(d),line=label(p,'climb'),before=p.state().run.company;
+    p.press('climb');
+    const h=p.state().run;
+    assert.equal(h.screen,'play');
+    assert.equal(h.mode,best===89?'take':'production');
+    assert.equal(line,best===89?'Beat your best of 89 ›':
+      'A show pays '+Math.floor(h.showOffer.amount/g.rate(before)/60)+' min of idle ›');
+  }
+});
+test('the final button on each receipt executes the named action once',async()=>{
+  for(const [stage,id,job,mode] of [['first-bow','reset',2,'production'],['tour','loft',3,'learn'],
+    ['school','classReset',3,'take'],['street','open',6,'learn']]){
+    let p;
+    if(id==='open'){
+      const d=sample(stage);
+      d.run.partsJob=4;d.run.company.jobs[3].rehearsal.points=100;d.run.company.echoes=1e8;
+      p=await open(d);
+    }else{p=await stagePage(stage);p.press('curtain');}
+    p.hold(id);
+    const button=p.get('summaryBody').children.at(-1),before=p.state().run.company;
+    assert.ok(p.get('returnChart').open && button.classList.contains('primary'));
+    assert.equal(document.activeElement,button);
+    assert.equal(button.textContent+' ›',label(p,'climb'));
+    button.click();button.click();
+    const h=p.state().run;
+    assert.ok(!p.get('returnChart').open);
+    assert.deepEqual([h.screen,h.job,h.mode],['play',job,mode]);
+    if(id==='classReset'){
+      assert.equal(g.view(h.company).unplaced,0);
+      assert.deepEqual(h.company.places,g.seatPlan(before).places);
+      assert.equal(button.textContent,'Seat 5 helpers · +'+W.number(g.rate(h.company)-g.rate(before))+' a second');
+      assert.equal(h.moves,1);
+      const reload=await page(414,774,p.leave(),'?labRunSource=agent&labStage=school');
+      assert.deepEqual(reload.state().run.company.places,h.company.places);
+    }
+  }
+});
 test('pace rejects both the prior regression and an uneven row within 15%',()=>{
   assert.throws(()=>verifyPace([0,7.9,15.8,25.8,99.7,170,250,305,373]),/Call vs/);
   assert.throws(()=>verifyPace([0,7.9,15.8,25.8,56,74,132,212,333.9]),/gaps/);
@@ -194,7 +291,7 @@ test('Tour and School disclose three rates and time on first use',async()=>{
     assert.ok(q && !el.hidden,k);
     const shown=label(p,'rates'+k);
     for(const value of [q.before,q.after,q.sameProps])assert.ok(shown.includes(W.number(value)),shown);
-    assert.match(label(p,k),/min to rebuild|already rebuilt|over 2 hours/i);
+    assert.match(shown,/^now .+ · after .+ · rebuilt .+ a second, (about \d+ min|over 60 min|right away)$/);
   }
 });
 test('a lasting level survives Tour, the retained fraction only survives Bow',async()=>{
@@ -208,12 +305,12 @@ test('a lasting level survives Tour, the retained fraction only survives Bow',as
   const p=await open(d);p.press('stars');
   assert.match(label(p,'wares'),/Bow.*Tour/);
 });
-test('0.44.0 restores disabled Tour, class and balance without migration twice',()=>{
+for(const version of ['0.44.0','0.44.1'])test(version+' restores disabled Tour, class and balance without migration twice',()=>{
   const s=thirdSchool().run.company;
-  s.version='0.44.0';delete s.orders.tour;
+  s.version=version;delete s.orders.tour;
   const c=g.restore(s);assert.ok(!c.orders.tour);
   assert.equal(c.stars,s.stars);assert.equal(c.apprentices,s.apprentices);
-  assert.equal(c.version,'0.44.1');
+  assert.equal(c.version,'0.44.2');
 });
 
 function walk(mode,centre=false,short=false){
@@ -342,8 +439,9 @@ test('a held Tour previews all three rates for that venue, then restores them',a
     const {job,company}=p.state().run;
     const q=g.resetQuote(company,'tour',job,true,venue),shown=label(p,'ratestour');
     for(const amount of [q.before,q.after,q.sameProps])assert.ok(shown.includes(W.number(amount)),venue+' '+shown);
-    assert.ok(label(p,'tour').includes(W.frame.rebuildTime(q.rebuildSeconds)));
-    assert.equal(+p.get('ratestour').dataset.recovery,q.after<q.before?q.play:0);
+    const seconds=q.after<q.before?q.play:0;
+    assert.ok(shown.endsWith(seconds==null?'over 60 min':seconds?'about '+Math.ceil(seconds/60)+' min':'right away'));
+    assert.equal(+p.get('ratestour').dataset.recovery,seconds);
   };
   preview('loft');
   p.event('down',35,p.get('square'));p.frames(23);preview('square');
