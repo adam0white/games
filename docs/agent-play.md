@@ -13,6 +13,10 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | `?hint=0` | No moving-hand lesson overlay. |
 | `?lang=en` or `?lang=tr` | Language. |
 
+## Which build is live
+
+`/kit/build.json` gives the deployed commit and its date, for example `{"commit":"568541c6","committed":"2026-12-15T02:38:00Z"}`. Each game with its own build also has `/<slug>/release.json`.
+
 ## Rules that hold everywhere
 
 - Keys go to the board only while it has focus. Press Tab until the board is focused, or use `?keys=1`.
