@@ -2,7 +2,7 @@
  * What tonight could cost and what last night's watch was worth, in a line each for the dusk page. Both are counted
  * from the night's own raiders: the scout counts what is coming, and the Keeper counts what was stopped.
  */
-import { SECTION_IDS, type SectionId, THREATS, type ThreatKind, theSection } from './config.ts';
+import { SECTION_IDS, type SectionId, sectionDef, THREATS, type ThreatKind, theSection } from './config.ts';
 import { homesBehind } from './home-raid.ts';
 import { ageAt, nameOf, personOf } from './people.ts';
 import type { NightResult, WatchState } from './state.ts';
@@ -60,9 +60,9 @@ export function stakesOf(s: WatchState, need: number): Stakes {
   if (s.grain <= 0) {
     const behind = homesBehind(s);
     const homes = SECTION_IDS.filter((id) => behind[id].length > 0).map(
-      (id) => `${list(behind[id].map((who) => nameOf(s, who)))} behind ${theSection(id)}`,
+      (id) => `${list(behind[id].map((who) => nameOf(s, who)))} (${sectionDef(id).name.toLowerCase()})`,
     );
-    tonight = `${some} will find no grain and go for the homes. At home tonight: ${homes.join('; ')}.`;
+    tonight = `${some} will find no grain and go for the homes: ${homes.join(', ')}.`;
   } else {
     const cost = Math.min(s.grain, takes(coming));
     tonight =
@@ -86,12 +86,11 @@ function lastWords(s: WatchState): string | null {
     r.worst.why
   ];
   const where = `${r.worst.crossed === r.crossed ? '' : `the walls, ${r.worst.crossed} of them at `}${theSection(r.worst.section)}${why}`;
-  const cost =
-    r.lost > 0
-      ? `, and took ${sacks(r.lost)}`
-      : r.hurtAtHome.length > 0
-        ? `, and hurt ${list(r.hurtAtHome.map((id) => nameOf(s, id)))} at home`
-        : '';
+  const did = [
+    ...(r.lost > 0 ? [`took ${sacks(r.lost)}`] : []),
+    ...(r.hurtAtHome.length > 0 ? [`hurt ${list(r.hurtAtHome.map((id) => nameOf(s, id)))} at home`] : []),
+  ];
+  const cost = did.length > 0 ? `, and ${did.join(' and ')}` : '';
   return `${held}${held ? r.crossed : `Last night ${raiders(r.crossed)}`} got over ${where}${cost}.`;
 }
 

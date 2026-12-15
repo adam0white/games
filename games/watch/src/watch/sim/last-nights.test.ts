@@ -55,7 +55,7 @@ it('a raider who finds the granary empty hurts someone at home, and the dawn and
   const behind = homesBehind(s);
   const tonight = stakesOf(s, 4).tonight;
   expect(tonight).toContain('will find no grain and go for the homes');
-  expect(tonight).toContain('Ada behind the west wall');
+  expect(tonight).toContain('Ada (west wall)');
   expect(Object.values(behind).flat()).toContain('lena');
   playNight(s);
   const result = s.history.at(-1)?.result;

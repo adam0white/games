@@ -215,7 +215,7 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
         refused.other
           ? `“${nameOf(s, refused.other)} was already in my place at ${theSec(refused.section)}.”`
           : refused.noPlace
-            ? `“I could not get to my place at ${theSec(refused.section)}.”`
+            ? `“Someone else was in my place at ${theSec(refused.section)}.”`
             : `“I was not going to guard ${theSec(refused.section)}.”`,
       );
     }

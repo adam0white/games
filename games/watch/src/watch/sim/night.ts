@@ -1290,7 +1290,8 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
       ) {
         // Said to the Keeper (a refusal is told, not guessed), with their own reason, as it happens (owner's
         // playtest, 2026-10-05: refusals explained in the moment, not only after the night). Words only.
-        // The simulation says "unavailable" when the place could not be taken: name whoever stands in it.
+        // "unavailable" has one cause here: the place was not offered, because someone stood in it when they chose
+        // (`occupied` in people.ts). They may have moved on since, so a name is given only if they are still there.
         const noPlace = e.suggestion?.reason === 'unavailable';
         const holder = noPlace
           ? presentIds(s).find((other) => other !== id && s.place[other] === posted)
@@ -1422,7 +1423,7 @@ export function refusedPosting(
     ? requestReason(s, id, e.reason)
     : e.holder
       ? `${nameOf(s, e.holder)} was already standing in ${s.cast[id]?.sex === 'female' ? 'her' : 'his'} place.`
-      : `${s.cast[id]?.sex === 'female' ? 'She' : 'He'} could not get to the place.`;
+      : `Someone else was standing in ${s.cast[id]?.sex === 'female' ? 'her' : 'his'} place.`;
   return `${nameOf(s, id)} ${act} ${theSection(e.section)}${instead ? ` and ${instead}` : ''}. ${why}`;
 }
 
