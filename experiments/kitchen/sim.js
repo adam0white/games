@@ -158,6 +158,12 @@ export function canStar(save) {
   if (missing.length) return { ok: false, why: 'needs', missing, cost: next.cost };
   return { ok: save.coins >= next.cost, why: save.coins >= next.cost ? null : 'coins', cost: next.cost };
 }
+// Everything the next rank still costs: each missing building level, then the rank's own fee.
+export function rankCost(save) {
+  const next = TIERS[save.tier + 1]; if (!next) return null;
+  let builds = 0; for (const [k, v] of Object.entries(next.needs)) for (let lv = save.built[k] + 1; lv <= v; lv++) builds += BUILDINGS[k].cost(lv) ?? 0;
+  return { builds, fee: next.cost, total: builds + next.cost, short: Math.max(0, builds + next.cost - save.coins) };
+}
 export function star(save) { const c = canStar(save); if (!c.ok) return false; save.coins -= c.cost; save.tier++; return true; }
 
 // ---------- difficulty
@@ -258,7 +264,15 @@ export function stepCatch(c, trayX, dt = DT) {
   const ev = [];
   if (c.done || c.extra) return ev;
   c.t += dt;
-  c.x = Math.max(-TUNE.lane + c.half * 0.6, Math.min(TUNE.lane - c.half * 0.6, trayX));
+  const lim = TUNE.lane - c.half * 0.6;
+  c.x = Math.max(-lim, Math.min(lim, trayX));
+  // Live extras (c.live): a wrong catch sticks to the tray and the sky keeps falling. Holding the tray against the
+  // bin's edge (BIN_SIDE) for SHAKE seconds tips it into the bin for free; a second wrong catch while one is stuck
+  // tips the whole tray. One edge only, so the free way costs a trip and paying buys that time back.
+  if (c.stuck) {
+    c.shake = c.x * BIN_SIDE >= lim - 0.02 ? (c.shake ?? 0) + dt : 0;
+    if (c.shake >= SHAKE) { const it = c.stuck; tossStuck(c); ev.push({ type: 'shaken', it }); if (left(c) === 0) { c.done = true; ev.push({ type: 'done' }); return ev; } }
+  }
   c.next -= dt;
   if (c.next <= 0) {
     c.next = c.every * (0.85 + c.r() * 0.3);
@@ -278,8 +292,10 @@ export function stepCatch(c, trayX, dt = DT) {
         const wanted = !isJunk(it.id) && (c.got[it.id] ?? 0) < (c.need[it.id] ?? 0);
         it.state = 'caught'; it.dx = it.x - c.x; c.caught++;
         if (wanted) { c.got[it.id] = (c.got[it.id] ?? 0) + 1; c.tray.push(it); ev.push({ type: 'caught', it }); }
-        else { c.extra = it; c.tray.push(it); ev.push({ type: 'extra', it }); return ev; }
-        if (left(c) === 0) { c.done = true; ev.push({ type: 'done' }); return ev; }
+        else if (!c.live) { c.extra = it; c.tray.push(it); ev.push({ type: 'extra', it }); return ev; }
+        else if (!c.stuck) { c.stuck = it; c.shake = 0; c.tray.push(it); ev.push({ type: 'stuck', it }); }
+        else { ev.push({ type: 'tipped', it }); restartCatch(c); return ev; }
+        if (left(c) === 0 && !c.stuck) { c.done = true; ev.push({ type: 'done' }); return ev; }
       }
     }
     if (it.y < -0.35 && it.state === 'fall') {
@@ -297,7 +313,16 @@ export function tossExtra(c) {
   c.items = c.items.filter(it => it.y > 0.35); // clear items right above the tray so the next frame is fair
 }
 export function restartCatch(c) {
-  c.got = {}; c.tray = []; c.items = []; c.extra = null; c.next = 0.8; c.done = false; c.restarts = (c.restarts ?? 0) + 1;
+  c.got = {}; c.tray = []; c.items = []; c.extra = null; c.stuck = null; c.shake = 0; c.next = 0.8; c.done = false; c.restarts = (c.restarts ?? 0) + 1;
+}
+// Live extras: how long the tray must stay against an edge to shake a stuck thing off, in seconds.
+export const SHAKE = 0.5, BIN_SIDE = -1;   // the bin stands at the left edge
+// Take the stuck thing off the tray (shaken off, or paid for). The sky is left as it is: play never stopped.
+// Returns true when that finished the order.
+export function tossStuck(c) {
+  if (!c.stuck) return false; c.tray = c.tray.filter(it => it !== c.stuck); c.stuck = null; c.shake = 0;
+  if (left(c) === 0 && !c.done) { c.done = true; return true; }
+  return false;
 }
 
 // ---------- cooking: each step gives a quality from 0 to 1

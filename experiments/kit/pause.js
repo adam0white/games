@@ -8,9 +8,15 @@ const TAB_BLUR_MS = 250;
 let tabAt = -Infinity;
 if (typeof addEventListener === 'function') addEventListener('keydown', event => { if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) tabAt = performance.now(); }, true);
 export const blurFromTab = (now = performance.now()) => now - tabAt < TAB_BLUR_MS && !document.hidden;
+// ?labNoAutoPause=1 (docs/agent-play.md): the game does not pause when the window loses focus or the tab is hidden, for
+// playtests that share one browser between pages. Leaving the page (pagehide) still pauses. A hidden tab's frames are
+// throttled by the browser all the same.
+let autoPause = true;
+try { autoPause = new URLSearchParams(location.search).get('labNoAutoPause') !== '1'; } catch { /* no location: a test */ }
+export const autoPauses = () => autoPause;
 export function onLeave(pause) {
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  addEventListener('blur', () => { if (!blurFromTab()) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && autoPause) pause(); });
+  addEventListener('blur', () => { if (autoPause && !blurFromTab()) pause(); });
   addEventListener('pagehide', () => pause());
 }
 // P or Escape toggles pause. Returns true when the key was a pause key, so the game can skip it.

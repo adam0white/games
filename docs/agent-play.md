@@ -8,6 +8,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Switch | What it does |
 |---|---|
 | `?keys=1` | Keyboard assist (`kit/keys.js`). A board counts as keyboard-focused whenever it has focus, so its ring and key line show after a mouse click too, and the board on top takes focus at load and after any click. Applies to games that use `keyBoard` (Paper Pitch, Podwire, Face Shift, Grapevine, Borrowed Time, Thankful Garden, Ring, Channels, Flock, Fox). |
+| `?labNoAutoPause=1` | The game does not pause when the window loses focus or the tab is hidden (`kit/pause.js`), for playtests that share one browser. Leaving the page still pauses. The browser still slows a hidden tab's frames, so keep the page in front when timing matters. |
 | `?labRunSource=agent` | Marks the lab record as an agent run. A browser driven by automation is marked without it. |
 | `?hint=0` | No moving-hand lesson overlay. |
 | `?lang=en` or `?lang=tr` | Language. |
@@ -16,13 +17,14 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 
 - Keys go to the board only while it has focus. Press Tab until the board is focused, or use `?keys=1`.
 - Tab moves focus and never pauses. Escape or P pauses. A window that loses focus pauses.
-- Enter or Space presses the focused button (Play, Again, Next).
+- Enter or Space presses the focused button (Play, Again, Next). After a mouse click on a button, focus stays on it: Tab to the board, or use `?keys=1`.
+- Escape and P toggle Pause both ways, by design.
 
 ## Keys by game
 
 | Game | Path | Keys |
 |---|---|---|
-| Night Sand | `/small/night-sand/` | Arrows move the hand 4 cells (Shift: 1). Space takes hold or lets go. A carry made of arrow taps keeps its sand for 0.7 s after each tap; a hand left to rest pours. |
+| Night Sand | `/small/night-sand/` | Arrows move the hand 4 cells (Shift: 1). Space takes hold or lets go. A carry made of arrow taps keeps its sand for 0.7 s after each tap; a hand left to rest pours. The bed's `aria-description` gives the hand's cell (of 120 by 160), what it holds and the goal's percent. A hand that holds sand rests on top of the pile: it does not push down into it. |
 | Follow Me | `/ducklings/` | Hold arrows to swim. Space or Q quacks. |
 | Carbon Cabinet | `/small/night-rubbing/` | Arrows rub the paper, 10 units a press, while the paper or the page has focus. Many passes over one spot tear it; the status line warns first. |
 | Face Shift | `/small/wild2-face-shift/` | Arrows stretch the part in the ring. C changes the part (or H, B, E, M, N). 1 and 2 pick the twin. |

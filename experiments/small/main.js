@@ -30,7 +30,7 @@ const DOTS = 12;
 // A preview that moves: the drawing, a canvas the loop below paints over it once it runs, and the game's hook.
 const livePic = game => `${artOf(game.slug)}<canvas class="live" data-live="${game.slug}" aria-hidden="true"></canvas><span class="hook">${esc(t('hook:' + game.slug))}</span>`;
 const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; if (W.lang() !== 'en') u.searchParams.set('lang', W.lang()); return u.href; };
-function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); }
+function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { el.classList.remove('on'); el.textContent = ''; }, 1600); }
 
 const rec = lab('small', { lang: W.lang });
 let mus = null;

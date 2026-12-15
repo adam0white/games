@@ -1,7 +1,8 @@
 // kit/settings.js: a choice holds on the page when storage is blocked; a pressed button keeps focus; rows are named groups.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { homeResult } from '../experiments/kit/home.js';
+import { home, homeResult, homeStarted } from '../experiments/kit/home.js';
+import { mark } from '../experiments/small/marks.js';
 
 function el(tag) {
   const e = { tagName: tag.toUpperCase(), children: [], attrs: {}, dataset: {}, listeners: {}, className: '', id: '',
@@ -31,6 +32,20 @@ test('the hub records new results after malformed or non-object saves', () => {
     const { runs, wins, last } = JSON.parse(store.getItem('hub:results')).grapevine;
     assert.deepEqual({ runs, wins, last }, { runs: 2, wins: 1, last: 'left' });
   }
+});
+
+test('a started run marks the game opened for the homes, and keeps an entry already there', () => {
+  const store = memory(); page(store);
+  assert.equal(mark('pitch').cls, 'new');
+  const calls = [], rec = home({ start: (...a) => calls.push(a), end() {} }, { slug: 'pitch' });
+  rec.start({ mode: 'a' }); rec.start({ mode: 'b' });
+  assert.deepEqual(calls, [[{ mode: 'a' }], [{ mode: 'b' }]], 'the recorder still gets every start');
+  assert.match(JSON.parse(store.getItem('hub:opened')).pitch, /^\d{4}-\d{2}-\d{2}$/, 'the UTC day, the form small/marks.js writes');
+  assert.equal(mark('pitch').cls, 'opened', 'a game played from a direct link no longer reads New');
+  store.setItem('hub:opened', JSON.stringify({ duel: 1797000000000 }));
+  assert.equal(homeStarted('duel', Date.UTC(2026, 11, 15)), false); assert.equal(JSON.parse(store.getItem('hub:opened')).duel, 1797000000000, 'a time the root page wrote stays');
+  for (const bad of ['{', '[]', '42']) { store.setItem('hub:opened', bad); assert.equal(homeStarted('ring', Date.UTC(2026, 11, 15)), true, bad); assert.equal(JSON.parse(store.getItem('hub:opened')).ring, '2026-12-15'); }
+  assert.equal(homeStarted('../x'), false); page(blocked); assert.equal(homeStarted('ring'), false, 'blocked storage: nothing kept, no throw');
 });
 
 test('with storage blocked, a choice still holds on the page and the button shows it', async () => {
