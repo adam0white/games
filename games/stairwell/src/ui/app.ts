@@ -439,7 +439,7 @@ async function showLoadError(error: unknown, action: string, retry?: () => Promi
     }
   }
   const games = document.createElement('a');
-  games.href = 'https://human.adamwhite.work/games/';
+  games.href = 'https://pocketpicnic.party/?who=story';
   games.textContent = 'All games (new tab)';
   games.target = '_blank';
   games.rel = 'noopener';
@@ -1136,7 +1136,7 @@ function clockPlayback(s: GameState) {
 const footer = `<div class="footer">People by the Human Framework</div>`;
 
 function topbar(words: string, title = false) {
-  return `<header class="topbar"><div class="topbar-words">${title ? '<a href="https://human.adamwhite.work/games/" target="_blank" rel="noopener">All games</a>' : esc(words)}</div>${title ? '' : '<button class="info" aria-label="Information" popovertarget="game-info">i</button>'}<span class="menu-slot"></span></header><div id="game-info" class="info-popover" popover="auto"><button class="x" data-info-close aria-label="Close information">×</button><div class="info-content"></div></div>`;
+  return `<header class="topbar"><div class="topbar-words">${title ? '<a href="https://pocketpicnic.party/?who=story" target="_blank" rel="noopener">All games</a>' : esc(words)}</div>${title ? '' : '<button class="info" aria-label="Information" popovertarget="game-info">i</button>'}<span class="menu-slot"></span></header><div id="game-info" class="info-popover" popover="auto"><button class="x" data-info-close aria-label="Close information">×</button><div class="info-content"></div></div>`;
 }
 function infoContent(s: GameState | null) {
   const who = s && (ui.sheetFor ?? faceToFace(s)[0]);

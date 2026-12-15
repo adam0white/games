@@ -481,7 +481,7 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
           }),
         );
       const games = document.createElement('a');
-      games.href = 'https://human.adamwhite.work/games/';
+      games.href = 'https://pocketpicnic.party/?who=story';
       games.textContent = 'All games (new tab)';
       games.target = '_blank';
       games.rel = 'noopener';
