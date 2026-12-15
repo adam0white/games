@@ -27,9 +27,11 @@ import {
 } from '../sim/cast-chapter.ts';
 import { hf4KitchenTransfer, prepareHF4KitchenChapter } from '../sim/hf4-cast.ts';
 import { isHF4 } from '../sim/hf4-person.ts';
-import { type Export, exportRun, type GameState, newGame } from '../sim/kitchen.ts';
+import { type Export, exportRun, type GameState, newGameSlices } from '../sim/kitchen.ts';
 import { kitchenEdition } from '../sim/kitchen-edition.ts';
+import { drain, type Slices } from '../sim/slices.ts';
 import { lab } from './lab.ts';
+import { isWorking } from './working.ts';
 
 export interface OneCastRow {
   v: 1;
@@ -148,7 +150,7 @@ export function continuity(
   });
   const run = (): ContinuityExport | null => {
     const s = getState();
-    if (s && s.version !== 'pass@20') return null;
+    if (isWorking() || (s && s.version !== 'pass@20')) return null;
     if (s?.version === 'pass@20') {
       try {
         assertActive(s);
@@ -298,7 +300,10 @@ export function continuity(
     await gate();
     report(skippedMessage());
   }
-  async function fresh(seed: number): Promise<GameState> {
+  async function fresh(
+    seed: number,
+    make: (work: Slices<GameState>) => GameState | Promise<GameState> = drain,
+  ): Promise<GameState> {
     await ready;
     const epoch = ++generation;
     // Stage admission before replacing the current notebook's ownership receipts.
@@ -320,7 +325,8 @@ export function continuity(
       lab.allowPersonaRecording(false);
     };
     const freshLocal = async () => {
-      const next = newGame(seed, 'pass@20');
+      const next = await make(newGameSlices(seed, 'pass@20'));
+      if (epoch !== generation) throw new Error('Notebook replaced during admission.');
       reset();
       localOnly = true;
       await gate();
@@ -361,7 +367,7 @@ export function continuity(
       chapter.initial.claims = structuredClone(chapter.claims);
       if (chapter.blocked.length) chapter.initial.skipped = chapter.blocked.map((item) => item.castId);
     }
-    const next = chapter ? newGame(seed, 'pass@20', chapter.initial) : newGame(seed, 'pass@20');
+    const next = await make(newGameSlices(seed, 'pass@20', chapter?.initial));
     reset();
     if (!chapter) {
       await gate();
@@ -387,7 +393,14 @@ export function continuity(
     await ready;
     const s = getState(),
       epoch = generation;
-    if (!s || (s.version !== 'pass@13' && !kitchenEdition(s)) || !shelf.enabled || fileOrigin || localOnly)
+    if (
+      isWorking() ||
+      !s ||
+      (s.version !== 'pass@13' && !kitchenEdition(s)) ||
+      !shelf.enabled ||
+      fileOrigin ||
+      localOnly
+    )
       return;
     if (s.version === 'pass@20') {
       try {
