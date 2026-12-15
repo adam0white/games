@@ -91,11 +91,16 @@ export function askNewsBuilding(
       },
     },
   ]);
-  const claims = result.events.flatMap((e) =>
-    e.data.kind === 'claim-told' && e.data.speaker === who && e.data.listener === KAPICI
-      ? [e.data.claim]
-      : [],
-  );
+  const claims = result.events
+    .flatMap((e) =>
+      e.data.kind === 'claim-told' && e.data.speaker === who && e.data.listener === KAPICI
+        ? [e.data.claim]
+        : [],
+    )
+    .filter(
+      // Once the water is off, the notice is no longer news.
+      (claim) => !usesRoundTwoRules(w.version) || claim.prop !== 'notice:water' || w.minute < 2 * 1440 + 600,
+    );
   if (
     who === 'derya' &&
     !w.derya.told &&

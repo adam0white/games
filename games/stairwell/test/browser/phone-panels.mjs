@@ -90,6 +90,20 @@ try {
       await fullyReachable(talk, 'Door action over a long journal');
       await talk.tap();
       await page.getByRole('button', { name: 'Close conversation' }).waitFor();
+      if (height >= 800) {
+        // A tall phone has room for every opening choice. Before, the choices got 156 px and hid
+        // two of five buttons below the fold while the dialogue area above stood half empty.
+        const choices = await page.locator('#app .action-bar').evaluate((bar) => ({
+          buttons: bar.querySelectorAll('button').length,
+          scroll: bar.scrollHeight,
+          client: bar.clientHeight,
+        }));
+        assert.ok(choices.buttons >= 5, `Expected the opening choices: ${JSON.stringify(choices)}`);
+        assert.ok(
+          choices.scroll <= choices.client + 1,
+          `Conversation choices are clipped on a tall phone: ${JSON.stringify(choices)}`,
+        );
+      }
       const toggleMap = page.locator('[data-map-toggle]');
       assert.equal(await toggleMap.getAttribute('aria-expanded'), 'false');
       assert.equal(await page.locator('.scene').isVisible(), false);

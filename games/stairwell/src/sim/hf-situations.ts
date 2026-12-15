@@ -32,8 +32,8 @@ const authored: Record<ContestedSituation['kind'], (a: string, b: string, varian
   favour(a, b, variant) {
     const equipment = variant === 0 ? 'the handcart' : 'the trolley';
     return {
-      title: `Two requests for ${equipment}`,
-      prompt: `${a} needs you to take ${equipment} to the shop for a heavy order. ${b} needs you to take it to the entrance to unload the delivery van. Both have to be done before ${equipment} goes back to the shop.`,
+      title: `Who gets ${equipment}?`,
+      prompt: `${a} needs you to take ${equipment} to the shop for a heavy order. ${b} needs you to take it to the entrance to unload the delivery van. There is time for one trip before ${equipment} has to go back.`,
       choices: [
         {
           label: 'Bring the heavy order',
@@ -58,7 +58,7 @@ const authored: Record<ContestedSituation['kind'], (a: string, b: string, varian
     const item = variant === 0 ? 'the grocer’s unpaid account' : 'a late electricity bill';
     return {
       title: 'A confidence and a deadline',
-      prompt: `${a} privately told you about ${item} and asked you not to say why their repair money is late. ${b}, who is collecting the money, asks you to name the flat holding up the payment before calling the repairer.`,
+      prompt: `${a} privately told you about ${item} and asked you not to say why the repair money is late. ${b}, who is collecting the money, asks you to name the flat holding up the payment before calling the repairer.`,
       choices: [
         {
           label: 'Keep the confidence',
@@ -82,7 +82,7 @@ const authored: Record<ContestedSituation['kind'], (a: string, b: string, varian
     const broken = variant === 0 ? 'the landing lamp' : 'the hall mirror';
     return {
       title: `Who broke ${broken}?`,
-      prompt: `${a} says ${broken} came off a loose bracket and asks you to put it on the building’s repair bill. ${b} says they saw ${a} catch it with a chair and asks you to record that before the repairer writes the bill.`,
+      prompt: `${a} says ${broken} came off a loose bracket and asks you to put it on the building’s repair bill. ${b} says ${a} caught it with a chair and asks you to record that before the repairer writes the bill.`,
       choices: [
         {
           label: 'Record a loose bracket',
@@ -182,12 +182,16 @@ export function activeContestedSituation(world: BuildingWorld) {
   if (!current) return;
   const copy = scenario(current);
   const [first, second] = copy.choices;
+  const [a, b] = current.people.map(nameOf);
   return {
     id: current.opensAt,
     title: copy.title,
     prompt: copy.prompt,
     closesAt: closes(current),
-    choices: [`${first.label} · ${first.minutes} min`, `${second.label} · ${second.minutes} min`] as const,
+    choices: [
+      { label: `${first.label} · ${first.minutes} min`, cost: `Helps ${a}. Lets ${b} down.` },
+      { label: `${second.label} · ${second.minutes} min`, cost: `Helps ${b}. Lets ${a} down.` },
+    ] as const,
   };
 }
 

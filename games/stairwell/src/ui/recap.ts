@@ -69,7 +69,8 @@ export function nightRecap(world: GameState) {
   for (const task of missed) if (task.kind !== 'bins') sore.add(task.for);
   for (const line of lines) {
     const who = RIDS.find((id) => id === line.who);
-    if (who && splitTip(line.text).tip) pleased.add(who);
+    // A tip does not cancel a let-down on the same day.
+    if (who && !sore.has(who) && splitTip(line.text).tip) pleased.add(who);
   }
   const owed = new Set(consequences.flatMap(({ owed }) => (owed ? [owed] : [])));
   for (const task of missed) {

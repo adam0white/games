@@ -91,6 +91,7 @@ import {
 import {
   currentNotice,
   dayJournalRows,
+  departureLine,
   EDITION_EXPLAINED,
   GATE_NOTE,
   isWitnessLine,
@@ -122,7 +123,7 @@ import {
   WITNESS_NOTE,
   workCounts,
 } from './plain-guidance.ts';
-import { canWait, playback } from './playback.ts';
+import { canWait, PLANNING, playback } from './playback.ts';
 import { nightlyConsequences, nightRecap, sundayVoteReason } from './recap.ts';
 
 const candidates = new Set<NativeOwner>();
@@ -243,6 +244,8 @@ const keptSpeed: unknown = globalThis.history?.state?.stairwellClock;
 let selectedSpeed: number | null = SPEEDS.find(([, rate]) => rate === keptSpeed)?.[1] ?? null;
 let waitingForFirstMove = false;
 let skipPaused = false;
+/** The player pressed Resume: Automatic runs until something happens or they act. */
+let clockResumed = false;
 let skipAtDeadline = false;
 let voiceFrom = Infinity;
 let dayReaction: { world: GameState; at: number; text: string } | undefined;
@@ -826,6 +829,7 @@ async function send(inp: NewInput, beforeGo?: () => false | void) {
   legacyMathRecoveries.delete(s);
   waitingForFirstMove = false;
   skipPaused = false;
+  clockResumed = false;
   const consequence = s.reports.find((entry) => entry.day === dayOf(s.minute))?.consequences?.[previous];
   dayReaction =
     consequence && inp.kind !== 'settle-situation' && inp.kind !== 'next'
@@ -937,6 +941,7 @@ async function begin(
       ui.pendingPerson = null;
       ui.acc = 0;
       waitingForFirstMove = continuing && s.phase === 'day';
+      clockResumed = false;
       skipPaused = false;
       voiceFrom = Infinity;
       ui.readUntil = 0;
@@ -1070,6 +1075,7 @@ async function loop(t: number) {
             .map((line) => line.text)
             .join(' ');
           voiceFrom = lines;
+          clockResumed = false;
           if (words || !revised)
             ui.readUntil =
               Math.max(t, performance.now()) +
@@ -1122,7 +1128,7 @@ function pacingContext(s: GameState) {
 
 function clockPlayback(s: GameState) {
   const { talking, inspecting } = pacingContext(s);
-  return playback(s, talking, inspecting, selectedSpeed);
+  return playback(s, talking, inspecting, selectedSpeed, clockResumed);
 }
 
 // ---------- pages ----------
@@ -1500,7 +1506,7 @@ function dayView(s: GameState, full: boolean) {
       });
     });
     bindSceneChoices(root.querySelector('.scene'), () => ui.s);
-    root.querySelector('[data-situation]')?.addEventListener('click', () => openSituation(s));
+    root.querySelector('[data-situation]')?.addEventListener('click', () => void openSituation(s));
     bindConversationTools(root);
     ui.sheetKey = '';
   }
@@ -1534,7 +1540,10 @@ function dayView(s: GameState, full: boolean) {
             : (['notebook', 'orders', 'residents', 'tell', 'invent'] as const).find(
                 (name) => name === ui.sheet,
               ),
-        }) ?? `${SPEEDS.find(([, rate]) => rate === selectedSpeed)?.[0]} · ${clockPlayback(s).rate} min/s`);
+        }) ??
+        (clockPlayback(s).reason === PLANNING
+          ? PLANNING
+          : `${SPEEDS.find(([, rate]) => rate === selectedSpeed)?.[0]} · ${clockPlayback(s).rate} min/s`));
   requiredUiValue(root.querySelector('.clock-rate'), 'day clock rate').textContent = slowed;
   const tasks = openTasks(s);
   const openOrFinished = jobsForDay(s, d).filter((task) => task.from <= s.minute);
@@ -1726,16 +1735,19 @@ function bindConversationTools(root: HTMLElement): void {
   root.addEventListener('toggle', update, true);
 }
 
-function openSituation(s: GameState): void {
+async function openSituation(s: GameState): Promise<void> {
+  // A clock tick may be in flight. Wait for it, so that it does not disable the choices for good.
+  await runningMutation?.catch(() => undefined);
+  if (document.querySelector('dialog[open]')) return;
   const active = activeContestedSituation(s);
   if (ui.s !== s || !active) return;
   const report = s.reports.find((entry) => entry.day === dayOf(s.minute));
   const before = report?.consequences?.length ?? 0;
-  const available = canResolveContestedSituation(s) && !gameBusy && !gameStopped;
+  const available = canResolveContestedSituation(s) && !gameStopped;
   const dialog = document.createElement('dialog');
   dialog.className = 'other-ways situation';
   dialog.setAttribute('aria-labelledby', 'situation-title');
-  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}.${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice)}</button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
+  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}.${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice.label)}<small>${esc(choice.cost)}</small></button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   for (const option of dialog.querySelectorAll<HTMLButtonElement>('[data-settle]')) {
     option.addEventListener('click', async () => {
@@ -2028,6 +2040,7 @@ async function skip(parcel?: number) {
       voiceFrom = lines;
       ui.readUntil = performance.now() + (revised ? 6000 : 8000);
       skipPaused = revised;
+      clockResumed = false;
       skipAtDeadline = revised && parcel === undefined && world.minute === before;
     });
     if (!applied || ui.s !== world) return;
@@ -2054,6 +2067,7 @@ function renderClockActions(s: GameState, root: HTMLElement) {
     controls.querySelector('[data-a=resume-clock]')?.addEventListener('click', () => {
       waitingForFirstMove = false;
       skipPaused = false;
+      clockResumed = true;
       ui.readUntil = 0;
       render(false);
     });
@@ -2065,7 +2079,7 @@ function renderClockActions(s: GameState, root: HTMLElement) {
     controls.querySelector<HTMLButtonElement>('[data-a=resume-clock]'),
     'Resume clock',
   );
-  resume.hidden = !waitingForFirstMove && !skipPaused;
+  resume.hidden = !waitingForFirstMove && !skipPaused && clockPlayback(s).reason !== PLANNING;
   resume.textContent = waitingForFirstMove ? 'Go' : 'Resume clock';
 }
 
@@ -2525,12 +2539,6 @@ function placeHtml(s: GameState): string {
       `<button class="prank" data-a="gate" aria-label="Leave the courtyard gate open">Leave the courtyard gate open<span class="h">${GATE_NOTE}</span></button>`,
     );
   return bits.join('');
-}
-
-function departureLine(s: GameState, who: Rid) {
-  return rOf(s, who).where === 'asleep'
-    ? `${RESIDENTS[who].name} has gone back to sleep.`
-    : `${RESIDENTS[who].name} has gone.`;
 }
 
 function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {

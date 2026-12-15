@@ -1485,3 +1485,28 @@ dialog.other-ways {
 .night-recap ul {
   padding-inline-start: 16px;
 }
+
+/* Phones: in a conversation the choices are the point. A tall phone has room for all five opening
+   choices. A short phone keeps the scroll cue, and hides the journal so the spoken line stays visible. */
+@media (max-width: 899px) and (min-height: 800px) {
+  .game.has-conversation > .action-bar {
+    max-height: min(256px, 34dvh);
+  }
+}
+@media (max-width: 899px) and (max-height: 660px) {
+  .game.has-conversation .journal {
+    display: none;
+  }
+}
+
+/* Desktop: the status line can wrap during a conversation, so its row grows with it. */
+@media (min-width: 900px) {
+  .game,
+  .game.decision {
+    grid-template-rows: minmax(64px, auto) minmax(0, 1fr) auto;
+  }
+}
+.situation [data-settle] small {
+  display: block;
+  color: var(--ink-soft);
+}

@@ -122,3 +122,13 @@ test('the recap leads with the strongest consequence and keeps both residents an
   });
   expect(new Set(recap.sore).size).toBe(2);
 });
+
+test('a resident who tipped and was then let down is listed once, as sore', () => {
+  const world = openBuilding(7, 'stairwell@20');
+  world.phase = 'night';
+  world.minute = 1260;
+  const report = reportBuilding(world);
+  report.consequences = [{ summary: 'The van left.', weight: 3, pleased: 'burak', sore: 'sevim' }];
+  world.said.push({ who: 'sevim', kind: 'voice', at: 600, text: 'Thank you. (₺10)' });
+  expect(nightRecap(world)).toMatchObject({ pleased: ['Burak'], sore: ['Sevim'] });
+});

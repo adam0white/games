@@ -1,11 +1,13 @@
 import { RIDS } from '../sim/building-cast.ts';
 import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
-import { contestedSituationBoundary } from '../sim/hf-situations.ts';
+import { activeContestedSituation, contestedSituationBoundary } from '../sim/hf-situations.ts';
 import { dayOf, faceToFace, type GameState, openTasks, travelMinutes } from '../sim/hf-view.ts';
-import { usesRevisedRules } from '../sim/hf-world.ts';
+import { usesRevisedRules, usesRoundTwoRules } from '../sim/hf-world.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS } from '../sim/stories.ts';
 import { pendingParcelAtDoor } from './plain-guidance.ts';
+
+export const PLANNING = 'Time waits for your next move.';
 
 /** UI time only. The simulation still advances in whole game minutes. */
 export function playback(
@@ -13,6 +15,7 @@ export function playback(
   talking: boolean,
   inspecting: boolean,
   selectedSpeed: number | null = null,
+  resumed = false,
 ): { rate: number; reason: string } {
   const revised = usesRevisedRules(state.version);
   if (!revised && state.month && (inspecting || talking))
@@ -25,6 +28,15 @@ export function playback(
   if (state.k.walk || state.k.busyUntil > state.minute)
     return { rate: selectedSpeed ?? 6, reason: 'You are travelling or working.' };
   const orders = openTasks(state);
+  // Reading must never cost a deadline. Automatic waits while there is something to decide;
+  // a trip, work, a break, Skip or Resume moves time on. A chosen speed keeps the clock running.
+  if (
+    usesRoundTwoRules(state.version) &&
+    selectedSpeed === null &&
+    !resumed &&
+    (orders.length > 0 || activeContestedSituation(state))
+  )
+    return { rate: 0, reason: PLANNING };
   if (
     orders.some(
       (task) =>

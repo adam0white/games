@@ -1,7 +1,7 @@
 /** Authored face-to-face scenes. Every decision, duty and activity goes through HF. */
 import type { Offer } from '@adam0white/human-framework';
 import { KAPICI, type Rid } from './building-cast.ts';
-import { SIT_LINES } from './building-copy.ts';
+import { raiseAnswer, SIT_LINES } from './building-copy.ts';
 import { nameOf } from './building-words.ts';
 import { buildingOffer } from './hf-authoring.ts';
 import {
@@ -15,7 +15,13 @@ import {
 import { currentBody, currentTies } from './hf-readings.ts';
 import { atMinute, HF_MINUTE } from './hf-run.ts';
 import { storySittingBuilding } from './hf-stories.ts';
-import { type BuildingWorld, buildingDay, buildingPeopleTogether, sayBuilding } from './hf-world.ts';
+import {
+  type BuildingWorld,
+  buildingDay,
+  buildingPeopleTogether,
+  sayBuilding,
+  usesRoundTwoRules,
+} from './hf-world.ts';
 import { PRIVATE_LINES, STORY_LINES } from './stories.ts';
 
 function resident(world: BuildingWorld, id: Rid) {
@@ -171,6 +177,28 @@ export function buildingWordOffers(person: string): Offer[] {
     }),
   ];
 }
+/** What this resident has seen of the caretaker since Monday. It colours the answer; HF makes the choice. */
+function weekWith(world: BuildingWorld, who: Rid): 'caught' | 'let-down' | 'good' | 'new' {
+  const since = Math.floor((buildingDay(world) - 1) / 7) * 7 * 1440;
+  if (resident(world, who).caught.some((at) => at >= since)) return 'caught';
+  const work = world.tasks.filter(
+    (task) =>
+      task.for === who &&
+      task.kind !== 'bins' &&
+      task.by >= since &&
+      (task.done !== undefined || task.by < world.minute),
+  );
+  if (
+    work.some((task) => task.done === undefined || task.done > task.by || task.wrongDoor !== undefined) ||
+    world.reports.some(
+      (report) =>
+        (report.day - 1) * 1440 >= since &&
+        report.consequences?.some(({ sore, alsoSore }) => sore === who || alsoSore === who),
+    )
+  )
+    return 'let-down';
+  return work.length ? 'good' : 'new';
+}
 export function askWordBuilding(world: BuildingWorld, who: Rid): void {
   if (!canSpeakBuilding(world, who)) return;
   const person = resident(world, who);
@@ -201,7 +229,15 @@ export function askWordBuilding(world: BuildingWorld, who: Rid): void {
       strength: 0.5,
       adviceId: `stairwell:word:${world.protocol.evidence++}`,
     },
+    !usesRoundTwoRules(world.version),
   );
+  if (usesRoundTwoRules(world.version))
+    sayBuilding(
+      world,
+      who,
+      raiseAnswer(who, decision.chosenAffordanceId === 'promise_word', weekWith(world, who)),
+      'voice',
+    );
   person.until = world.minute + 2;
   if (decision.chosenAffordanceId !== 'promise_word') {
     person.word = 'no';

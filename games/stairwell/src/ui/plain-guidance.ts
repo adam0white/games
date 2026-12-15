@@ -296,3 +296,15 @@ export function plainText(text: string): string {
     .replace(/börek/gi, 'filled pastry')
     .replace('mat.. Thank you.', 'mat. Thank you.');
 }
+
+/** Say where a resident went, in agreement with the map, when they leave a conversation. */
+export function departureLine(s: GameState, who: Rid): string {
+  const { name, flat } = RESIDENTS[who];
+  const where = s.residents.find((resident) => resident.id === who)?.where;
+  const here = (where === 'home' && s.k.at === `door:${who}`) || (where === 'step' && s.k.at === 'step');
+  if (here) return `${name} is still here. Finish what you are doing first.`;
+  if (where === 'asleep') return `${name} has gone back to sleep.`;
+  if (where === 'home') return `${name} has gone home to flat ${flat}.`;
+  if (where === 'step') return `${name} has gone down to the step.`;
+  return `${name} has gone.`;
+}

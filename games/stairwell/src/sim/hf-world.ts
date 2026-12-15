@@ -97,7 +97,7 @@ function addTask(s: BuildingWorld, t: Omit<Task, 'id'>): Task {
   s.tasks.push(task);
   return task;
 }
-const JOBS: {
+export const JOBS: {
   for: Rid;
   label: string;
   place: Place;

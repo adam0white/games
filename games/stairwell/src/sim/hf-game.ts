@@ -13,7 +13,7 @@ import {
 } from '@adam0white/human-framework';
 import { canonicalPersona, type LifePreparation } from '@adam0white/lab-client';
 import { KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
-import { JOB_THANKS, LATE_LINES, THANKS } from './building-copy.ts';
+import { foundWorkLine, JOB_THANKS, LATE_LINES, THANKS } from './building-copy.ts';
 import { assertPlainBuildingData, decodeBuildingInput, decodeBuildingWorld } from './building-decode.ts';
 import type { NewInput, Place, Task } from './building-types.ts';
 import { buildingOffer, buildingSpec, emptyPortableOpening, OPENING, openingPerson } from './hf-authoring.ts';
@@ -420,7 +420,14 @@ function acknowledgeFoundWork(world: BuildingWorld): void {
       buildingPeopleTogether(world, KAPICI, work.who) &&
       !currentBody(buildingEngine(world), work.who).state.asleep
     ) {
-      sayBuilding(world, work.who, `I noticed the work you did: ${work.label}. Thank you.`, 'voice');
+      sayBuilding(
+        world,
+        work.who,
+        usesRoundTwoRules(world.version)
+          ? foundWorkLine(work.label)
+          : `I noticed the work you did: ${work.label}. Thank you.`,
+        'voice',
+      );
       world.pendingWork = world.pendingWork.filter((item) => item !== work);
     }
   }
@@ -533,7 +540,10 @@ export function completeBuildingTask(
     return;
   }
   const resident = world.residents.find((resident) => resident.id === task.for);
-  const present = resident?.where === 'home' || (world.k.at === 'step' && resident?.where === 'step');
+  const present =
+    resident?.where === 'home' ||
+    (world.k.at === 'step' && resident?.where === 'step') ||
+    (usesRoundTwoRules(world.version) && ownerInRoom(world, task.for));
   if (!present) {
     if (task.kind === 'job')
       world.pendingWork.push({ who: task.for, task: task.id, label: task.label, found: false });
@@ -582,6 +592,8 @@ export function chooseBuilding(
   offers: readonly Offer[],
   reason: string,
   suggestion?: Extract<Payloads['suggestion.received']['received'], { kind: 'ordinary' }>['suggestion'],
+  /** False when the caller voices HF's recorded decision in the resident's own words. */
+  speakVerdict = true,
 ) {
   const revision = (world.protocol.offers[person] ?? 0) + 1;
   world.protocol.offers[person] = revision;
@@ -602,7 +614,7 @@ export function chooseBuilding(
   ]);
   const event = result.events.find((event) => event.person === person && event.data.kind === 'decision');
   if (event?.data.kind !== 'decision') throw Error('HF did not provide the resident decision.');
-  if (suggestion) {
+  if (suggestion && speakVerdict) {
     // HF records both the verdict and wording at the decision boundary. The
     // game displays that reading; it never selects or paraphrases a verdict.
     const reply = buildingEngine(world)
@@ -810,6 +822,17 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
           )
             completeBuildingTask(candidate, task, false);
         }
+      if (usesRoundTwoRules(candidate.version))
+        for (const task of candidate.tasks)
+          if (
+            task.done === undefined &&
+            task.carried &&
+            (task.kind === 'parcel' || task.kind === 'shopping' || task.kind === 'bread') &&
+            task.custody === undefined &&
+            task.wrongDoor === undefined &&
+            ownerInRoom(candidate, task.for)
+          )
+            completeBuildingTask(candidate, task, false);
     }
     acknowledgeFoundWork(candidate);
     storyEventsBuilding(candidate);
@@ -973,6 +996,14 @@ function pickupBuilding(world: BuildingWorld, place: Place): void {
       );
     }
   }
+}
+/** The caretaker stands in the same place as this resident, at home or elsewhere. */
+function ownerInRoom(world: BuildingWorld, who: Rid): boolean {
+  const where = world.residents.find((resident) => resident.id === who)?.where;
+  const { at } = world.k;
+  if (!where || world.k.walk) return false;
+  if (at === 'step' || at === 'shop' || at === 'roof') return where === at;
+  return at.startsWith('door:') && where === `visit:${at.slice(5)}`;
 }
 export function deliverBuilding(world: BuildingWorld, place: Place): void {
   const id = place.startsWith('door:') ? (place.slice(5) as Rid) : null;
