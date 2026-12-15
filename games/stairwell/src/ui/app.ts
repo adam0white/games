@@ -117,7 +117,7 @@ import {
   WITNESS_NOTE,
   workCounts,
 } from './plain-guidance.ts';
-import { canWait, PLANNING, playback } from './playback.ts';
+import { canWait, PLANNING, playback, SPEEDS } from './playback.ts';
 import { nightRecap } from './recap.ts';
 import { savePoint } from './save-point.ts';
 import { drawBuilding } from './scene/scene.ts';
@@ -243,12 +243,6 @@ let readingNotebook = false;
 let readerSequence = 0;
 let stage: ReturnType<typeof phoneStage> | null = null;
 
-const SPEEDS = [
-  ['Automatic', null],
-  ['Slow', 3],
-  ['Steady', 6],
-  ['Fast', 12],
-] as const;
 const keptSpeed: unknown = globalThis.history?.state?.stairwellClock;
 let selectedSpeed: number | null = SPEEDS.find(([, rate]) => rate === keptSpeed)?.[1] ?? null;
 let waitingForFirstMove = false;

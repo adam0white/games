@@ -14,6 +14,14 @@ import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS } from '../sim/stories.ts';
 import { pendingParcelAtDoor } from './plain-guidance.ts';
 
+/** Game minutes in one second. Automatic chooses its own rate between Slow and Fast. */
+export const SPEEDS = [
+  ['Automatic', null],
+  ['Slow', 2],
+  ['Steady', 6],
+  ['Fast', 12],
+] as const;
+
 export const PLANNING = 'Time waits for your next move.';
 
 /** UI time only. The simulation still advances in whole game minutes. */
@@ -47,7 +55,8 @@ export function playback(
       reason: 'You are waiting with a parcel. Time follows your chosen speed.',
     };
   return {
-    rate: selectedSpeed ?? (orders.length ? 2 : 8),
+    // Never slower than Slow, and never faster than Fast (see SPEEDS).
+    rate: selectedSpeed ?? (orders.length ? 3 : 8),
     reason: orders.length ? 'Orders are waiting.' : 'Time is passing.',
   };
 }
