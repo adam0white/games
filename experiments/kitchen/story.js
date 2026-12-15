@@ -43,21 +43,25 @@ export function see(save, b) {
 }
 
 // Missions of beats already seen that were skipped because the game could not count them yet (wheel missions before
-// the wheel existed): open them now. Missions already done or open are left alone.
+// the wheel existed): open them now. Missions already done are left alone. An open mission saved under an older
+// definition takes the current goal and mood, and keeps its progress.
 export function reopen(save, beats) {
   const s = state(save), out = [];
+  for (const o of s.open) { const m = beats.find(b => b.mission?.id === o.id)?.mission; if (!m || !COUNTABLE.has(m.goal.type)) continue; o.goal = { ...m.goal }; if (m.needsMood) o.needsMood = m.needsMood; else delete o.needsMood; }
   for (const b of beats) if (s.seen.includes(b.id) && b.mission && COUNTABLE.has(b.mission.goal.type)) {
     const o = see(save, b); if (o) out.push(o);
   }
   return out;
 }
-// Moods the open missions need on today's guests.
-export const wantedMoods = save => state(save).open.filter(o => o.needsMood).map(o => o.needsMood);
+// The missions today's cards will open (cards: story.due's cards), so the day plan can serve them too.
+const opening = (save, cards) => { const s = state(save); return cards.map(b => b.mission).filter(m => m && COUNTABLE.has(m.goal?.type) && !s.done.includes(m.id) && !s.open.some(o => o.id === m.id)); };
+// Moods the open missions, and the ones today's cards open, need on today's guests.
+export const wantedMoods = (save, cards = []) => [...state(save).open, ...opening(save, cards)].filter(o => o.needsMood).map(o => o.needsMood);
 
 // Dishes the open missions and today's special ask for: the day plan serves each at least once if it is on the menu.
-export function wantedDishes(save) {
+export function wantedDishes(save, cards = []) {
   const s = state(save), out = [];
-  for (const o of s.open) if (o.goal.type === 'dish') out.push(o.goal.dish);
+  for (const o of [...s.open, ...opening(save, cards)]) if (o.goal.type === 'dish') out.push(o.goal.dish);
   if (s.special?.day === save.day && s.special.goal.type === 'dish') for (let i = 0; i < s.special.n; i++) out.push(s.special.goal.dish);
   return out;
 }
@@ -118,6 +122,7 @@ export function count(save, ev) {
       if (o.got >= (o.goal.n ?? 1)) done.push(o);
       continue;
     }
+    if (o.needsMood && ev.type === 'wheel' && ev.mood !== o.needsMood) continue;   // a Wheel mission for a moody guest counts only on one
     o.got = add(o.goal, o.got);
     if (o.got >= (o.goal.n ?? 1)) done.push(o);
   }
@@ -129,6 +134,8 @@ export function count(save, ev) {
   }
   return done;
 }
+// A new run (a day begun) starts with no "then feed" mission armed: the guest it was armed on is gone.
+export function disarm(save) { for (const o of state(save).open) delete o.armed; }
 export const specialText = (sp, dishName = d => d) => sp.textTpl.replace('{n}', sp.n).replace('{dish}', sp.goal.dish ? dishName(sp.goal.dish) : '');
 // Keep only well-formed parts of a stored story (it lives in localStorage, so it can be edited or broken).
 const num = v => typeof v === 'number' && Number.isFinite(v);
@@ -137,7 +144,7 @@ export function clean(st) {
   if (!st || typeof st !== 'object' || !Array.isArray(st.seen)) return null;
   const strs = a => Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
   const choice = {}; if (st.choice && typeof st.choice === 'object') for (const [k, v] of Object.entries(st.choice)) if (typeof v === 'string') choice[k] = v;
-  const open = (Array.isArray(st.open) ? st.open : []).filter(o => o && typeof o === 'object' && typeof o.id === 'string' && typeof o.text === 'string' && num(o.got) && num(o.reward) && goalOk(o.goal) && (o.needsMood == null || typeof o.needsMood === 'string'));
+  const open = (Array.isArray(st.open) ? st.open : []).filter(o => o && typeof o === 'object' && typeof o.id === 'string' && typeof o.text === 'string' && num(o.got) && num(o.reward) && goalOk(o.goal) && (o.needsMood == null || typeof o.needsMood === 'string')).map(({ armed, ...o }) => o);   // an armed guest belonged to a run that is over
   const sp = st.special; const spOk = sp && typeof sp === 'object' && num(sp.day) && typeof sp.id === 'string' && typeof sp.textTpl === 'string' && goalOk(sp.goal) && num(sp.n) && num(sp.pay) && num(sp.got) && typeof sp.paid === 'boolean';
   return { ...st, seen: strs(st.seen), done: strs(st.done), open, choice, special: spOk ? sp : null };
 }
