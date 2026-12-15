@@ -4,6 +4,7 @@ import { fairSeed, dailyBedSeed } from './gardener.js';
 import { sound } from '../kit/audio.js';
 import { hint } from '../kit/hint.js';
 import { home } from '../kit/home.js';
+import { sharedDay, lineZone } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { lab } from '../kit/lab.js';
 import { feedback } from '../kit/fx.js';
@@ -58,7 +59,8 @@ function save() {
   storageAvailable = a && b;
 }
 let playDay = null; // the day the daily on the bed began (local), for its save and its share
-const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+// The daily's day: the phone's date until kit/daily.js SHARED_DAY_FROM, the UTC date from then on (one day for every daily).
+const today = () => sharedDay();
 // Music (kit/music.js, 2026-11-24): the flute preset, played by the gardener (song.js). Its own key, '0' when turned off.
 const musicKey = 'night-vine:music';
 let musicOn = read(musicKey) !== '0', song = null, songFor = null, heardFrom = null;
@@ -214,7 +216,7 @@ function result() {
   el('replay').setAttribute('aria-label', again);
   el('replay').hidden = !on;
   dayButton.show(mode === 'daily');
-  tomorrow('#result', { on: mode === 'daily', zone: 'local', day: playDay ?? '', lang });
+  tomorrow('#result', { on: mode === 'daily', zone: lineZone(), day: playDay ?? '', lang });
   show('result');
 }
 function pause() {

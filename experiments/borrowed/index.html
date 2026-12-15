@@ -158,6 +158,7 @@ import {
 } from './sim.js';
 import { place, person, pet, portrait, value, kindIcon, abilityIcon, hand, candle, flame, star, hat, tool, roundRect, INK, CREAM, GOLD, ABILITY_COLOUR } from './art.js';
 import { read, readJson, write } from '../kit/save.js';
+import { sharedDate } from '../kit/daily.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
@@ -208,7 +209,8 @@ function store() {
   if (write(KEY, text)) saveText = text;
 }
 syncSave();
-const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// The daily's day: the phone's date until kit/daily.js SHARED_DAY_FROM, the UTC date from then on (sharedDate gives it as a Date).
+const today = (d = sharedDate()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const urlSeed = query.has('seed') ? Number(query.get('seed')) >>> 0 : null;
 
 // ---------------------------------------------------------------- sound
@@ -389,7 +391,7 @@ function begin(kind = 'case', n = 0) {
   const daily = kind === 'daily';
   mode = daily ? 'daily' : urlSeed !== null ? 'free' : 'case';
   caseN = mode === 'case' ? (n || nextCase(save.book)) : 0;
-  const d = new Date();
+  const d = sharedDate();
   dayKey = today(d);
   const tries = save.book.tries[caseN] ?? 0;
   seed = daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : (urlSeed ?? caseSeed(caseN, tries));
@@ -1824,7 +1826,7 @@ function introScene(time) {
 let dailyDrawn = null; // where the Daily calendar was painted in the last frame, for the checks
 function dailyMark() {
   const w = 20, h = 14, mid = slots[1].x + (slots[2].x - slots[1].x) / 2;
-  const x = mid + 30, y = safe.t + 60, day = Number(dayKey?.slice(8)) || new Date().getDate();
+  const x = mid + 30, y = safe.t + 60, day = Number(dayKey?.slice(8)) || sharedDate().getDate();
   g.beginPath(); roundRect(g, x, y, w, h, 4); g.fillStyle = '#fff3dc'; g.fill();
   g.save(); g.clip(); g.fillStyle = '#e8533f'; g.fillRect(x, y, w, 4); g.restore();
   g.lineWidth = 1.5; g.strokeStyle = INK; g.stroke();

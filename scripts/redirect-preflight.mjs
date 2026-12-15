@@ -11,8 +11,12 @@ export function repositoryEvidence(cwd = process.cwd()) {
   const git = (...args) => execFileSync('git', args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
   const read = (commit, path) => JSON.parse(git('show', `${commit}:${path}`).toString('utf8'));
   return {
-    // A live release may predate an archive, when its games.json still listed the host; archivedHosts does not apply.
-    registry: commit => validateRegistry(read(commit, 'games.json'), []),
+    // Pre-archive releases can still qualify the remaining games. Neighbours used a signed import and cannot
+    // qualify a current alias. The current archived-host list does not apply to historical registry snapshots.
+    registry(commit) {
+      const registry = read(commit, 'games.json');
+      return validateRegistry({ ...registry, games: registry.games.filter(game => game.slug !== 'neighbours') }, []);
+    },
     ancestor(commit, head) {
       if (!SHA.test(commit)) return false;
       try { git('cat-file', '-e', `${commit}^{commit}`); git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; }

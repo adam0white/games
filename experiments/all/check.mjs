@@ -14,7 +14,11 @@ class Element extends EventTarget {
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   removeAttribute(name) { this.attributes.delete(name); }
-  after(el) { this.nextElementSibling = el; }
+  after(el) { this.nextElementSibling = el; el.previousElementSibling = this; }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this);
+    if (this.previousElementSibling) delete this.previousElementSibling.nextElementSibling;
+  }
   focus() {}
   get firstChild() { return this.children[0]; }
   get lastChild() { return this.children.at(-1); }
@@ -23,25 +27,28 @@ class Element extends EventTarget {
   replaceWith(next) { this.isConnected = false; next.parent = this.parent; this.parent.children[this.parent.children.indexOf(this)] = next; }
   querySelectorAll(s) {
     const cls = s.split('.').at(-1);
+    const matches = c => s.includes('.') ? c.className?.split(' ').includes(cls) : c.tag === s;
     return this.children.filter(c => c instanceof Element).flatMap(c =>
-      [...(c.className?.split(' ').includes(cls) ? [c] : []), ...c.querySelectorAll(s)]);
+      [...(matches(c) ? [c] : []), ...c.querySelectorAll(s)]);
   }
   querySelector(s) { return this.querySelectorAll(s)[0]; }
   contains() { return false; }
   getBoundingClientRect() { return { top: 0 }; }
 }
 
-async function page(search = '', saves = {}) {
+async function page(search = '', saves = {}, state = null) {
   const elements = new Map(), timers = new Map(), requests = [], window = {};
-  const document = Object.assign(new EventTarget(), { createElement: () => new Element(), documentElement: {}, head: new Element(), body: new Element() });
+  const document = Object.assign(new EventTarget(), { createElement: tag => Object.assign(new Element(), { tag }), documentElement: {}, head: new Element(), body: new Element() });
   document.getElementById = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
   document.querySelectorAll = () => [];
   const connection = new EventTarget(), media = Object.assign(new EventTarget(), { matches: true });
+  const location = new URL('https://example.test/' + search);
+  const history = { state, replaceState(next, _unused, href) { this.state = next; if (href) location.href = href; } };
   const root = new URL('../', import.meta.url);
   const context = createContext({
     window, document, Event, AbortController, URL, URLSearchParams, TextEncoder, TextDecoder, atob, navigator: { connection, languages: ['en'] },
     localStorage: { getItem: k => saves[k] ?? null, setItem: (k, v) => { saves[k] = String(v); } },
-    location: new URL('https://example.test/' + search), history: { replaceState() {} },
+    location, history,
     innerHeight: 800, scrollY: 0, getComputedStyle: () => ({ marginTop: '0' }), addEventListener() {}, removeEventListener() {}, cancelAnimationFrame() {},
     performance: { now: () => 0, getEntriesByType: () => [] }, matchMedia: q => q.includes('700px') ? media : new EventTarget(),
     IntersectionObserver: class { observe() {} disconnect() {} unobserve() {} },
@@ -58,8 +65,11 @@ async function page(search = '', saves = {}) {
   const module = load(new URL('./hub.js', import.meta.url).href);
   await module.link((id, from) => load(id.startsWith('/') ? new URL(id.slice(1), root).href : new URL(id, from.identifier).href));
   await module.evaluate();
+  // The page schedules its Continue row, settings and what-is-new extras 350 ms after load (loadExtras). These tests
+  // count and run the trailer's own timers, so the load-time timer is dropped here.
+  timers.clear();
   return {
-    get: document.getElementById, state: window.hubState, requests, connection, timers,
+    get: document.getElementById, state: window.hubState, requests, connection, timers, location, history,
     fire: (el, type, props) => el.dispatchEvent(Object.assign(new Event(type), props)),
     runTimer() { const entry = timers.entries().next().value; if (entry) { timers.delete(entry[0]); entry[1](); } },
   };
@@ -127,8 +137,97 @@ test('Save-Data aborts the next loop request unless Motion was explicitly enable
   assert.equal(p.requests[1].signal.aborted, false);
 });
 
-test('the root fallback omits the retired experiments page', () => {
-  assert.equal([...read('./index.html').matchAll(/href="\/experiments\/"/g)].length, 0);
+// The rendered slug lists and counts on 9037e76f, before the Story filter.
+const existingFilters = {
+  all: ['lantern,ant-promotion,kitchen,haul,cinderhill,exile,crumbwar,defence,fox', 'All 9 games', '9 oyunun hepsi'],
+  solo: ['lantern,ant-promotion,kitchen,haul,cinderhill,exile,defence,fox', '8 of 9 games', '9 oyundan 8 tanesi'],
+  friend: ['lantern,haul,cinderhill', '3 of 9 games', '9 oyundan 3 tanesi'],
+  online: ['lantern,haul,crumbwar', '3 of 9 games', '9 oyundan 3 tanesi'],
+};
+const renderedSlugs = (p, selector) => p.get('main').querySelectorAll(selector).map(e => e.dataset.slug).join(',');
+const storyGames = [
+  ['murmur', 'The Two Voices'],
+  ['stairwell', 'The Stairwell'],
+  ['watch', 'The Night Watch'],
+  ['pass', 'The Pass'],
+  ['glance', 'Glance'],
+  ['rope', 'The Rope'],
+];
+
+test('the original filters keep their exact game order and count text in both looks', async () => {
+  for (const [who, [slugs, en, tr]] of Object.entries(existingFilters)) {
+    for (const [lang, count] of [['en', en], ['tr', tr]]) {
+      const p = await page(`?who=${who}&lang=${lang}`);
+      assert.equal(renderedSlugs(p, '.dot'), slugs, `${who}: Trailer`);
+      assert.equal(p.get('count').textContent, count, `${who}: ${lang} count`);
+      p.fire(p.get('view'), 'click');
+      assert.equal(renderedSlugs(p, '.game'), slugs, `${who}: List`);
+      assert.equal(p.get('count').textContent, count, `${who}: ${lang} List count`);
+    }
+  }
+});
+
+test('the Story address shows only the six story games in both looks', async () => {
+  for (const [lang, label, count, note] of [
+    ['en', 'Story', '6 story games', 'The people in these games are simulated. They can say no.'],
+    ['tr', 'Hikâye', '6 hikâye oyunu', 'Bu oyunlardaki insanlar simüle edilir. Hayır diyebilirler.'],
+  ]) {
+    const p = await page(lang === 'en' ? '?who=story' : '?who=story&lang=tr');
+    const buttons = p.get('who').children;
+    assert.deepEqual(buttons.map(b => b.dataset.who), ['all', 'solo', 'friend', 'online', 'story']);
+    assert.equal(buttons.at(-1).firstChild.textContent, label);
+    assert.equal(buttons.at(-1).getAttribute('aria-pressed'), 'true');
+    assert.equal(p.get('count').textContent, count);
+    assert.equal(p.get('storyNote').hidden, false);
+    assert.equal(p.get('storyNote').textContent, note);
+    assert.equal(p.get('also').hidden, true);
+    assert.equal(renderedSlugs(p, '.dot'), storyGames.map(([slug]) => slug).join(','));
+    const first = p.get('main').querySelector('.slide');
+    assert.equal(first.dataset.slug, 'murmur');
+    assert.equal(first.querySelector('.initial').textContent, 'T');
+    assert.equal(first.querySelector('.shot').dataset.loop, undefined);
+    p.fire(p.get('view'), 'click');
+    const cards = p.get('main').querySelectorAll('.game');
+    assert.deepEqual(cards.map(card => [card.dataset.slug, card.querySelector('.name').textContent]), storyGames);
+    assert.equal(cards.map(card => card.querySelector('.initial').textContent).join(''), 'TSNPGR');
+    for (const card of cards) {
+      assert.equal(card.href, `/${card.dataset.slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
+      assert.ok(card.querySelector('.line').textContent);
+      assert.equal(card.querySelector('.shot').dataset.loop, undefined);
+    }
+    p.fire(buttons[0], 'click');
+    assert.equal(p.get('storyNote').hidden, true);
+    assert.equal(renderedSlugs(p, '.game'), existingFilters.all[0]);
+  }
+});
+
+test('pressing Story keeps the filter and featured game in the hub history entry', async () => {
+  const p = await page('?src=friend');
+  const story = p.get('who').children.find(b => b.dataset.who === 'story');
+  assert.ok(story, 'the Story button is offered');
+  p.fire(story, 'click');
+  assert.equal(p.location.search, '?src=friend&who=story');
+  assert.equal(p.get('who').children.at(-1).getAttribute('aria-pressed'), 'true');
+  p.fire(p.get('main').querySelectorAll('.dot').find(b => b.dataset.slug === 'rope'), 'click');
+  assert.equal(p.get('main').querySelector('.slide').href, '/rope/');
+  const returned = await page(p.location.search, {}, p.history.state);
+  assert.equal(returned.state().who, 'story');
+  assert.equal(returned.get('main').querySelector('.slide').href, '/rope/');
+});
+
+test('the Story games card links to the hub filter before and after the script loads', async () => {
+  const tag = read('./index.html').match(/<a\b[^>]*\bid="story"[^>]*>/)[0];
+  assert.match(tag, /\bhref="\/\?who=story"/);
+  assert.doesNotMatch(tag, /\bout\b/);
+  assert.equal((await page()).get('story').href, '/?who=story');
+  assert.equal((await page('?lang=tr')).get('story').href, '/?who=story&lang=tr');
+});
+
+test('the root fallback keeps its nine main games and omits the retired experiments page', () => {
+  const html = read('./index.html');
+  const plain = html.match(/<ul class="plain">.*?<\/ul>/s)[0];
+  assert.equal([...plain.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), existingFilters.all[0]);
+  assert.doesNotMatch(html, /href="\/experiments\/"/);
 });
 
 test('the feedback menu omits the retired experiments page', () => {

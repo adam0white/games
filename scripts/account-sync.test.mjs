@@ -346,7 +346,7 @@ const NOT_STORAGE = [];
 const unlisted = keys => keys.filter(k => !NOT_STORAGE.includes(k) && accountGroup(k) === 'site' && !KNOWN_SETTINGS.includes(k)).sort();
 test('no literal key in the live games merges silently unless it is a known setting', () => {
   const keys = liveKeys();
-  for (const known of ['his-word-save-v1', 'alder-follow', 'kit:lang', 'hub:results', 'all:set:look', 'hub:small:sound']) assert.ok(keys.includes(known), `the walk finds ${known}`);
+  for (const known of ['games-rope.save.cast.v1', 'pass-lab-feedback-name', 'kit:lang', 'hub:results', 'all:set:look', 'hub:small:sound']) assert.ok(keys.includes(known), `the walk finds ${known}`);
   assert.deepEqual(unlisted(keys), []);
   // The check can fail: a new save under kit: would merge silently, and is named.
   assert.deepEqual(unlisted([...keys, 'kit:newsave']), ['kit:newsave']);

@@ -13,6 +13,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
+import { sharedDate } from '../kit/daily.js';
 import { newRun, nextChapter, roleId, solvePuzzle, dailySeed, LIFE, WRONG, PICK, SHOW } from './sim.js';
 import { keyPlay, tabTo, keyShown } from '../kit/check/keys.mjs';
 
@@ -842,7 +843,7 @@ async function languageTour(browser, device, phone) {
     page.on('pageerror', e => errors.push(String(e)));
     const folder = language === 'tr' ? WORDS_SHOTS : join(WORDS_SHOTS, 'english');
     await mkdir(folder, { recursive: true });
-    const date = new Date(), seed = dailySeed(date.getFullYear(), date.getMonth() + 1, date.getDate());
+    const date = sharedDate(), seed = dailySeed(date.getFullYear(), date.getMonth() + 1, date.getDate());
     const decks = [0, 1, 2].map(k => chapterOf(seed, k));
     await page.route('**/notes/button.js', route => route.fulfill({
       path: resolve(root, '../workers/feedback/public/notes/button.js'), contentType: 'text/javascript',
@@ -1051,7 +1052,7 @@ async function languageTour(browser, device, phone) {
       const share = await inspect('share', null, () => page.locator('#shareCard').tap());
       const sharePaint = share.paint.filter(mark => mark.width === 720 && !mark.id).map(mark => mark.value);
       assert.ok(sharePaint.includes(tables[language].title), 'the exported PNG paints the title in the selected language');
-      const day = await page.evaluate(() => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium' }).format(new Date()));
+      const day = await page.evaluate(async () => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium' }).format((await import(new URL('../kit/daily.js', location.href).href)).sharedDate()));
       assert.ok(sharePaint.includes(tables[language].dailyDate.replace('{date}', day)), 'the exported PNG formats the date in the selected language');
       await page.locator('#shareBack').tap();
       await page.locator('#doneMenu').tap();
@@ -1228,7 +1229,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       await p2.goto(`${base}/borrowed/`); await until(p2, () => window.borrowedState, 'state hook');
       await p2.click('#daily');
       st = await state(p2); assert.ok(st.daily && st.screen === 'play', 'Daily starts a run');
-      const d = new Date(), daily = (await import('./sim.js')).dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate());
+      const d = sharedDate(), daily = (await import('./sim.js')).dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate());
       assert.equal(st.seed, daily, 'the daily seed comes from the date');
       await puzzleTour(p2, tag, 28);
       assert.deepEqual(errs, []);
@@ -1324,7 +1325,7 @@ async function dailyTour(page, phone) {
   await until(page, () => window.borrowedState?.().screen === 'menu', 'menu before the Daily');
   await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('borrowed-save')); v.daily = {}; v.best = 0; localStorage.setItem('borrowed-save', JSON.stringify(v)); });
   await page.reload(); await until(page, () => window.borrowedState?.().screen === 'menu', 'menu with no Daily');
-  const d = new Date(), answers = [0, 1, 2].map(k => chapterOf(dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()), k).answer);
+  const d = sharedDate(), answers = [0, 1, 2].map(k => chapterOf(dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()), k).answer);
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('borrowed-save')));
   const life = async wrongFirst => {
     for (let k = 0; k < 3; k++) {

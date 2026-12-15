@@ -1,6 +1,6 @@
 import registry from '../games.json' with { type: 'json' };
 import { validateRegistry } from '../scripts/lib.mjs';
-import { archivedHosts, handoffFrom, labHome, labMoved, movePath, noticeSkip, notesPaths, pageMoved, playHost, playOnlyPaths, redirectFrom, rootRedirects, secondHost, secondHostNoindex, siteHosts } from '../worker-settings.mjs';
+import { archivedHosts, archivedSavePages, handoffFrom, labHome, labMoved, movePath, noticeSkip, notesPaths, pageMoved, playHost, playOnlyPaths, redirectFrom, rootRedirects, secondHost, secondHostNoindex, siteHosts } from '../worker-settings.mjs';
 import { isProbe } from './probe.mjs';
 import { notFound, robots, sitemap, SITEMAP_TYPE, wantsPage } from './notfound.mjs';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
@@ -72,7 +72,7 @@ export function secondHostGuard(request) {
 }
 
 // Every answer on the second host carries X-Robots-Tag: noindex while the switch is on (worker-settings.mjs).
-// An answer that already carries the header (the Lefthand engine below, whose body is sent as stored) is left as it is.
+// An answer that already carries the header is left as it is.
 function marked(response) {
   if (!secondHostNoindex || response.headers.get('X-Robots-Tag')) return response;
   const out = new Response(response.body, response);
@@ -134,7 +134,13 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
     now: () => Date.now(),
     async fetch(request, env) {
       const url = new URL(request.url);
-      if (retired.has(url.hostname)) return Response.redirect(SHELF, 302);
+      if (retired.has(url.hostname)) {
+        const savePage = archivedSavePages[url.hostname];
+        if (!savePage) return Response.redirect(SHELF, 302);
+        const destination = SECOND + savePage;
+        if (url.pathname === '/sw.js') return retireServiceWorker(destination, false);
+        return Response.redirect(destination + url.search, 302);
+      }
       if (url.origin === SECOND) {
         if (isMovePath(url.pathname)) return movePage(url);
         const guarded = secondHostGuard(request);
@@ -187,23 +193,6 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
     // when a browser asks for HTML (src/notfound.mjs). Neither reaches the assets.
     if (isProbe(url.pathname, null)) return new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
     if (isProbe(url.pathname, topLevel)) return wantsPage(request) ? notFound(request) : new Response('Not found', { status: 404, headers: { 'X-Content-Type-Options': 'nosniff' } });
-    if (/^\/lefthand\/engine\/game-[a-f0-9]+\.wasm$/.test(url.pathname)) {
-      if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
-      url.pathname += '.gz';
-      const headers = new Headers(request.headers);
-      headers.set('Accept-Encoding', 'identity');
-      headers.delete('Range');
-      headers.delete('If-Range');
-      const asset = await env.ASSETS.fetch(new Request(url, { method: request.method, headers }));
-      if (asset.status !== 200) return asset;
-      const resultHeaders = new Headers(asset.headers);
-      resultHeaders.set('Content-Type', 'application/wasm');
-      resultHeaders.set('Content-Encoding', 'gzip');
-      resultHeaders.set('Cache-Control', 'public, max-age=31536000, immutable, no-transform');
-      resultHeaders.delete('Content-Length');
-      if (HERE === SECOND && secondHostNoindex) resultHeaders.set('X-Robots-Tag', 'noindex');
-      return new Response(request.method === 'HEAD' ? null : asset.body, { status: asset.status, headers: resultHeaders, encodeBody: 'manual' });
-    }
     const asset = await env.ASSETS.fetch(request);
     return asset.status === 404 && wantsPage(request) ? notFound(request) : asset;
   }
@@ -211,26 +200,28 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
   function legacyHost(request, url) {
     const slug = legacy.get(url.origin);
     if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return new Response('Not found', { status: 404 });
-    if (url.pathname === '/sw.js') {
-      const destination = `${PLAY}/${slug}`;
-      const script = `self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+    if (url.pathname === '/sw.js') return retireServiceWorker(`${PLAY}/${slug}`, true);
+    if (zoneManaged.has(url.origin)) return new Response('Not found', { status: 404 });
+    return Response.redirect(`${PLAY}/${slug}${url.pathname}${url.search}`, 302);
+  }
+  return handler;
+}
+
+// Replace a legacy root service worker with a script that unregisters it and hands its tabs to the destination.
+function retireServiceWorker(destination, keepPath) {
+  const script = `self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
   await self.registration.unregister();
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   await Promise.allSettled(clients.map(async client => {
     const url = new URL(client.url);
     if (url.origin === self.location.origin) {
-      await client.navigate(${JSON.stringify(destination)} + url.pathname + url.search + url.hash);
+      await client.navigate(${JSON.stringify(destination)} + ${keepPath ? 'url.pathname + ' : ''}url.search + url.hash);
     }
   }));
 })()));
 `;
-      return new Response(script, { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate', 'Service-Worker-Allowed': '/' } });
-    }
-    if (zoneManaged.has(url.origin)) return new Response('Not found', { status: 404 });
-    return Response.redirect(`${PLAY}/${slug}${url.pathname}${url.search}`, 302);
-  }
-  return handler;
+  return new Response(script, { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate', 'Service-Worker-Allowed': '/' } });
 }
 // Build and deploy preflight verify every enabled alias before upload.
 export default createHandler(registry.games, archivedHosts, typeof __TOP_LEVEL__ === 'undefined' ? null : __TOP_LEVEL__);

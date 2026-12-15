@@ -49,14 +49,16 @@ function free() { const next = queue.shift(); if (next) next(); else busy--; }
 const unzip = typeof DecompressionStream === 'function';
 async function zipped(path) {
   try {
-    const r = await fetch(`${path}.gz?v=${MODELS}`); if (!r.ok) return null;
+    const r = await timed(`${path}.gz?v=${MODELS}`); if (!r.ok) return null;
     const b = new Uint8Array(await r.arrayBuffer());
     if (b[0] === 0x67 && b[1] === 0x6c && b[2] === 0x54 && b[3] === 0x46) return b.buffer;   // 'glTF': already unzipped on the way
     if (b[0] !== 0x1f || b[1] !== 0x8b) return null;
     return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   } catch { return null; }
 }
-async function bytes(path) { const z = unzip ? await zipped(path) : null; if (z) return z; const r = await fetch(`${path}?v=${MODELS}`); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
+// A model request that has not answered in 25 s is dropped (and tried once more by fetchModel), so one stalled file cannot hold Play forever.
+const timed = url => fetch(url, { signal: AbortSignal.timeout?.(25000) });
+async function bytes(path) { const z = unzip ? await zipped(path) : null; if (z) return z; const r = await timed(`${path}?v=${MODELS}`); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
 async function get(path) { return loader.parseAsync(await bytes(path), path.slice(0, path.lastIndexOf('/') + 1)); }
 async function fetchModel(path) { await slot(); try { return await get(path); } catch { try { return await get(path); } catch { return null; } } finally { free(); } }
 function load(path) { if (!cache.has(path)) { loading.total++; cache.set(path, fetchModel(path).finally(() => { loading.done++; })); } return cache.get(path); }

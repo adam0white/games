@@ -1199,8 +1199,10 @@ it('holds On to dusk beside the open visit choice and names every empty wall at 
   expect(stay?.disabled).toBe(true);
   await act(async () => finishCapture(true));
   expect(stay?.disabled).toBe(false);
-  expect(host.textContent).toContain('Their visit is saved. Go to the Warren together');
-  expect(host.querySelector('a')?.getAttribute('href')).toBe('https://play.adamwhite.work/warren/');
+  expect(host.textContent).toContain(
+    'Their visit is saved. The Warren has closed. They can stay here together.',
+  );
+  expect(host.querySelector('.w-visit-choice a')).toBeNull();
   await act(async () => root.unmount());
   host.remove();
   select.mockRestore();

@@ -5,24 +5,27 @@
 // listed address has no folder, or when a game is listed twice (on two lists, or twice on one).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME } from '../experiments/experiments/catalog.js';
+import { fileURLToPath } from 'node:url';
+import { MAIN, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
 const root = new URL('../experiments/', import.meta.url);
 const folders = path => readdirSync(new URL(path, root), { withFileTypes: true }).filter(e => e.isDirectory() && existsSync(new URL(`${path}${e.name}/index.html`, root))).map(e => e.name);
-const listed = [...MAIN, ...EXPERIMENTS, ...TRIALS].map(([href]) => href);
+const catalog = [...MAIN, ...EXPERIMENTS, ...TRIALS, ...UNLISTED];
+const listed = catalog.map(([href]) => href);
 // The small games at a top-level address (the rest are under /small/, a folder of its own).
 const smallTop = SMALL.map(game => game.href).filter(href => /^\/[a-z0-9-]+\/$/.test(href));
 const everywhere = [...listed, ...smallTop];
 // Each top-level folder's place: which lists name its address.
-const placesOf = (href, lists = { MAIN, EXPERIMENTS, TRIALS, SMALL: SMALL.map(game => [game.href]) }) =>
+const placesOf = (href, lists = { MAIN, EXPERIMENTS, TRIALS, UNLISTED, SMALL: SMALL.map(game => [game.href]) }) =>
   Object.entries(lists).flatMap(([name, list]) => list.filter(([address]) => address === href).map(() => name));
 // Site pages and shared assets, including the catalogue directory at the retired experiments address.
 const OWN = ['kit', 'all', 'about', 'today', SMALL_HOME.replaceAll('/', ''), 'experiments', 'you'];
 
-test('every experiment folder is on exactly one list: MAIN, EXPERIMENTS, TRIALS or the small games', () => {
+test('every experiment folder is on exactly one catalog list', () => {
   const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));
   assert.deepEqual(missing, [], `add to experiments/experiments/catalog.js or experiments/small/catalog.js: ${missing.join(', ')}`);
   const twice = folders('').map(name => `/${name}/`).map(href => [href, placesOf(href)]).filter(([, places]) => places.length > 1);
@@ -31,6 +34,7 @@ test('every experiment folder is on exactly one list: MAIN, EXPERIMENTS, TRIALS 
 
 test('the list check fails for a folder on no list and for one on two lists', () => {
   assert.deepEqual(placesOf('/alibi/'), ['SMALL'], 'Alibi is a small game, on that list only');
+  assert.deepEqual(placesOf('/saves/'), ['UNLISTED']);
   assert.deepEqual(placesOf('/nowhere/'), [], 'a folder on no list has no place');
   assert.deepEqual(placesOf('/alibi/', { EXPERIMENTS: [['/alibi/']], SMALL: [['/alibi/']] }), ['EXPERIMENTS', 'SMALL'], 'a folder on two lists has two places');
 });
@@ -54,11 +58,20 @@ test('the main list links each Crumbwar Worker game at its own routed address', 
 test('every listed address is a folder here or a Worker route, and is listed once', () => {
   assert.equal(new Set(everywhere).size, everywhere.length, 'an address is listed twice');
   for (const href of smallTop) assert.ok(existsSync(new URL(`${href.slice(1)}index.html`, root)), `${href} (a small game) has a folder in experiments/`);
-  for (const [href, title, line] of [...MAIN, ...EXPERIMENTS, ...TRIALS]) {
+  for (const [href, title, line] of catalog) {
     assert.match(href, /^\/[a-z0-9-]+\/$/, href);
     assert.ok(title && line, `${href} has a title and a line`);
     const slug = href.slice(1, -1);
     assert.ok(existsSync(new URL(`${slug}/index.html`, root)) || reservedPaths.includes(slug) || workerPage(href), `${href} has no folder in experiments/ and is not a Worker route`);
   }
   for (const trial of TRIALS) assert.ok(MAIN.some(([, title]) => title === trial[3]), `${trial[0]}: its parent "${trial[3]}" is a main game`);
+});
+
+test('the hub renders the catalog filters and keeps their addresses', () => {
+  const check = fileURLToPath(new URL('../experiments/all/check.mjs', import.meta.url));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync(process.execPath, ['--experimental-vm-modules', '--test', check], { env, encoding: 'utf8' });
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
 });
