@@ -65,6 +65,9 @@ async function page(search = '', saves = {}, state = null) {
   const module = load(new URL('./hub.js', import.meta.url).href);
   await module.link((id, from) => load(id.startsWith('/') ? new URL(id.slice(1), root).href : new URL(id, from.identifier).href));
   await module.evaluate();
+  // The page schedules its Continue row, settings and what-is-new extras 350 ms after load (loadExtras). These tests
+  // count and run the trailer's own timers, so the load-time timer is dropped here.
+  timers.clear();
   return {
     get: document.getElementById, state: window.hubState, requests, connection, timers, location, history,
     fire: (el, type, props) => el.dispatchEvent(Object.assign(new Event(type), props)),
