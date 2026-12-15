@@ -173,6 +173,58 @@ test('an exhausted sitting can still reveal a confidence after trust rises', asy
   expect(world.secrets[PRIVATE_FACTS.hacer]).toBeDefined();
 });
 
+test('Derya always answers the question about her work, and it leaves the sitting for the same day', async () => {
+  const { NOT_YET } = await import('../src/sim/hf-player-actions.ts');
+  const world = openBuilding(7);
+  const derya = () => world.residents.find((person) => person.id === 'derya')!;
+  world.k.at = 'door:derya';
+  derya().where = 'home';
+  const ask = () => {
+    const from = world.lineNo;
+    actBuilding(world, { kind: 'sit', who: 'derya', topic: 'boundaries' });
+    world.k.walk = null;
+    derya().where = 'home';
+    return world.said
+      .filter((line) => (line.n ?? 0) >= from && line.who === 'derya')
+      .map((line) => line.text);
+  };
+  expect(ask()).toEqual([NOT_YET]);
+  // Asking again gets an answer too, not silence.
+  expect(ask()).toEqual([NOT_YET]);
+  expect(derya()).toMatchObject({ sits: 0 });
+  expect(derya().sitDay).not.toBe(1);
+  expect(derya().memories?.some((memory) => memory.kind === 'sat') ?? false).toBe(false);
+  actBuilding(world, { kind: 'sit', who: 'derya' });
+  expect(derya()).toMatchObject({ sits: 1, sitDay: 1 });
+});
+
+test('once Derya trusts the caretaker, the question brings the whole answer', async () => {
+  const { applyBuildingEvents, buildingTransaction } = await import('../src/sim/hf-game.ts');
+  const { PRIVATE_FACTS, PRIVATE_LINES } = await import('../src/sim/stories.ts');
+  const world = openBuilding(7);
+  const derya = world.residents.find((person) => person.id === 'derya')!;
+  world.k.at = 'door:derya';
+  derya.where = 'home';
+  derya.sits = 3;
+  for (let i = 0; i < 12; i++)
+    buildingTransaction(world, (candidate) =>
+      applyBuildingEvents(candidate, [
+        {
+          kind: 'social.received',
+          payload: {
+            person: 'derya',
+            other: 'kapici',
+            evidenceId: `trust-test:${i}`,
+            event: { kind: 'gift', byMe: false, magnitude: 1 },
+          },
+        },
+      ]),
+    );
+  actBuilding(world, { kind: 'sit', who: 'derya', topic: 'boundaries' });
+  expect(world.secrets[PRIVATE_FACTS.derya]).toBe(1);
+  expect(world.said.some((line) => line.text === PRIVATE_LINES.derya)).toBe(true);
+});
+
 test('a refused sitting does not offer a personal reply', async () => {
   const { canReplyBuilding } = await import('../src/sim/hf-player-actions.ts');
   const world = openBuilding(7);

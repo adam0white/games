@@ -105,7 +105,9 @@ export const TELL_EXPLAINED =
 export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
-export const NOTEBOOK_EXPLAINED = `The flats show what you know from your work and conversations. The Residents list counts your week with each of them. “What you have learned” counts the news, stories and labels in your notebook.`;
+export const NOTEBOOK_EXPLAINED = `The flats show what you know from your work and conversations. The Residents list counts your week with each of them. “Secrets of the building” counts what you found out.`;
+export const SECRETS_EXPLAINED =
+  'Every blank line is a secret of this building. Ask for news, sit together and carry parcels. A line fills in when you learn its secret.';
 export const ROLE_EXPLAINED =
   'You work as the building’s caretaker. ₺ means Turkish lira. An amount in brackets after a thank-you, such as (₺5), is a tip the resident gave you.';
 export const EDITION_EXPLAINED =

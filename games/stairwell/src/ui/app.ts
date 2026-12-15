@@ -105,6 +105,7 @@ import {
   replyWording,
   resumeNote,
   SAVE_EXPLAINED,
+  SECRETS_EXPLAINED,
   SKIP_ENDPOINT,
   SWAP_NOTE,
   speakerLabel,
@@ -2373,7 +2374,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
       <button data-a="tell" ${!present ? 'disabled' : ''}>Tell…</button>
       ${canReplyBuilding(s, who) ? `<button data-reply="thank">Thank you for telling me</button><button data-reply="listen">I am listening</button><p class="soft small">${REPLY_EXPLAINED}</p>` : ''}
       <button data-a="sit" ${sat || !present ? 'disabled' : ''}>Sit together${sat ? '<span class="h">You sat together today. Return tomorrow.</span>' : ''}</button>
-      ${who === 'derya' ? `<button data-a="sit-boundaries" ${sat || !present ? 'disabled' : ''}>Ask about work boundaries and training${sat ? '<span class="h">You sat together today. Return tomorrow.</span>' : ''}</button>` : ''}
+      ${who === 'derya' && s.secrets[PRIVATE_FACTS.derya] === undefined ? `<button data-a="sit-boundaries" ${!present ? 'disabled' : ''}>Ask about her work and training<span class="h">Two minutes. You can still sit together today.</span></button>` : ''}
 ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefined && !s.month.helped[who] ? `<button data-help-story ${!present || s.k.at !== `door:${who}` ? 'disabled' : ''}>Offer to ${esc(PRIVATE_WORK[who].label)}<span class="h">A private confidence and their agreement are needed. It takes time before seven.</span></button>` : ''}
       ${
         s.month
@@ -2495,7 +2496,8 @@ function notebookHtml(s: GameState): string {
       .map((line) => `<div>${esc(plainText(line))}</div>`)
       .join('')}
     <h3>The flats</h3>${flats}
-    <h3>What you have learned <span class="soft small">${found.length} of ${props.length}</span></h3>
+    <h3>Secrets of the building <span class="soft small">${found.length} of ${props.length}</span></h3>
+    <p class="soft small">${SECRETS_EXPLAINED}</p>
     ${props.map((x) => (s.secrets[x.prop] !== undefined ? `<div>· ${esc(notebookClaimTitle(x.prop, x.title))}</div>` : `<div class="soft">· …</div>`)).join('')}
     <h3>Stamps: things you have done</h3><div>${s.stamps.length ? s.stamps.map((x) => esc(STAMPS[x.id] ?? x.id)).join(' · ') : '<span class="soft">none yet</span>'}</div>
     </div>`;

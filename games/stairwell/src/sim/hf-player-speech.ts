@@ -141,7 +141,7 @@ export function askNewsBuilding(
       w.secrets[claim.prop] === undefined
     ) {
       w.secrets[claim.prop] = buildingDay(w);
-      sayBuilding(w, 'narrator', 'You added a new line to the notebook.', 'event');
+      sayBuilding(w, 'narrator', 'You learned a secret and wrote it in the notebook.', 'event');
     }
   }
 }

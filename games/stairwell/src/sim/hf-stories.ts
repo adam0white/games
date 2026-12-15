@@ -32,7 +32,7 @@ export function storyClueBuilding(w: BuildingWorld, who: Rid, prop: string, word
   ]);
   w.secrets[prop] = buildingDay(w);
   sayBuilding(w, who, words, 'voice');
-  sayBuilding(w, 'narrator', 'You added a new line to the notebook.', 'event');
+  sayBuilding(w, 'narrator', 'You learned a secret and wrote it in the notebook.', 'event');
 }
 export function storySittingBuilding(w: BuildingWorld, who: Rid, topic?: 'boundaries'): void {
   if (!w.stories || resident(w, who).sits < 3 || !trustedStoryListenerBuilding(w, who)) return;

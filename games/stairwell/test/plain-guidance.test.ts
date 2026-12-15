@@ -667,14 +667,16 @@ test('actual notebook gates unknown, real generic news, repeated news and privat
   expect(render()).not.toContain('Hacer says Tarık');
   expect(render()).not.toContain(privateTitle);
   const facts = structuredClone(world.secrets);
-  const additions = world.said.filter((line) => line.text === 'You added a new line to the notebook.').length;
+  const additions = world.said.filter(
+    (line) => line.text === 'You learned a secret and wrote it in the notebook.',
+  ).length;
   const oldJournal = structuredClone(world.said);
   actBuilding(world, { kind: 'news', who: 'hacer' });
   expect(world.secrets).toEqual(facts);
   expect(world.said.slice(0, oldJournal.length)).toEqual(oldJournal);
-  expect(world.said.filter((line) => line.text === 'You added a new line to the notebook.')).toHaveLength(
-    additions,
-  );
+  expect(
+    world.said.filter((line) => line.text === 'You learned a secret and wrote it in the notebook.'),
+  ).toHaveLength(additions);
   expect(render().match(/Tarık is said to be kind\./g)).toHaveLength(1);
   // Generic receipt never grants the separate private confidence. Test the actual authored gate.
   resident.sits = 3;

@@ -48,8 +48,22 @@ export function caretakerScene(
   world.k.walk = { from: world.k.at, to: world.k.at, at0: world.minute, at1: world.minute + minutes };
   return true;
 }
+/** Derya's answer until she knows the caretaker well enough to tell the rest. */
+export const NOT_YET =
+  'I want to choose what I tell you about that. Nursing does not make me available to the whole building. Ask me again when we know each other better.';
+/** A question takes two minutes, always gets an answer, and leaves the day's sitting for another time. */
+function askAboutWork(world: BuildingWorld, who: Rid): void {
+  if (!caretakerScene(world, `ask-work:${who}`, 'talk', 2, 0.02)) return;
+  const known = Object.keys(world.secrets).length;
+  storySittingBuilding(world, who, 'boundaries');
+  if (Object.keys(world.secrets).length === known) sayBuilding(world, who, NOT_YET, 'voice');
+}
 export function sitBuilding(world: BuildingWorld, who: Rid, topic?: 'boundaries'): void {
   if (!canSpeakBuilding(world, who)) return;
+  if (who === 'derya' && topic === 'boundaries') {
+    askAboutWork(world, who);
+    return;
+  }
   const person = resident(world, who);
   if (person.sitDay === buildingDay(world)) {
     sayBuilding(world, who, 'Another time. You have work, and so do I.', 'voice');
@@ -57,14 +71,7 @@ export function sitBuilding(world: BuildingWorld, who: Rid, topic?: 'boundaries'
   }
   if (!caretakerScene(world, `sit:${who}`, 'rest', 10, 0.02)) return;
   person.sitDay = buildingDay(world);
-  const boundaries =
-    'Work boundaries and training? I want to choose what I tell you. Nursing does not make me available to the whole building.';
-  const line =
-    who === 'derya' && topic === 'boundaries'
-      ? world.said.some((entry) => entry.who === who && entry.text === boundaries)
-        ? undefined
-        : boundaries
-      : SIT_LINES[who][person.sits];
+  const line = SIT_LINES[who][person.sits];
   if (line) sayBuilding(world, who, line, 'voice');
   else sayBuilding(world, 'narrator', `You sit quietly with ${nameOf(who)}.`, 'journal');
   person.sits++;
@@ -80,7 +87,7 @@ export function sitBuilding(world: BuildingWorld, who: Rid, topic?: 'boundaries'
       },
     },
   ]);
-  storySittingBuilding(world, who, topic);
+  storySittingBuilding(world, who);
 }
 export function canReplyBuilding(world: BuildingWorld, who: Rid): boolean {
   const sit = [...world.inputs].reverse().find((input) => input.kind === 'sit' || input.kind === 'reply');
@@ -97,12 +104,7 @@ export function canReplyBuilding(world: BuildingWorld, who: Rid): boolean {
       : undefined;
   const authored =
     line?.who === who &&
-    [
-      ...SIT_LINES[who],
-      ...Object.values(PRIVATE_LINES),
-      ...Object.values(STORY_LINES),
-      'Work boundaries and training? I want to choose what I tell you. Nursing does not make me available to the whole building.',
-    ].includes(line.text);
+    [...SIT_LINES[who], ...Object.values(PRIVATE_LINES), ...Object.values(STORY_LINES)].includes(line.text);
   return (
     !!authored &&
     !world.pendingReply &&
