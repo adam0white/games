@@ -1,5 +1,6 @@
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
 import { useEffect, useRef, useState } from 'react';
+import { STORY_GAMES_URL } from '../../games.ts';
 import { DebugMenu } from '../../shared/DebugMenu.tsx';
 import { Decoration } from '../../shared/Decoration.tsx';
 import { FullscreenButton } from '../../shared/fullscreen.tsx';
@@ -183,7 +184,7 @@ export function MenuPanel({
             Keep this game
           </button>
         )}
-        <a href="/games/">All games</a>
+        <a href={STORY_GAMES_URL}>All games</a>
         <footer>
           <RecordingPreference privacy={false} />
           <a href="/lab/people/">{PEOPLE_ACROSS_GAMES}</a>

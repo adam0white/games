@@ -19,17 +19,6 @@ const configs = {
     second: 'button:text-is("Go to sleep.")',
     result: '.v-request-account',
   },
-  watch: {
-    path: '/watch/',
-    start: 'Go up to the wall',
-    guide: '[aria-label="First watch guide"]',
-    skip: 'Skip guide',
-    menu: 'Game menu',
-    replay: 'Replay first watch guide',
-    first: '.w-roster .w-person',
-    second: '.w-places .w-place:not([disabled])',
-    result: '.w-posted-line',
-  },
   well: {
     path: '/colony/',
     start: 'Begin the first morning',
@@ -96,7 +85,7 @@ const runLog = [];
 async function clickChecked(page, run, step, target, guide, skip) {
   await target.first().waitFor({ state: 'attached', timeout: 20000 });
   await snapshot(page, run, step, target, guide, skip);
-  if ((run.startsWith('watch-') || run.startsWith('well-')) && ['first', 'second'].includes(step)) {
+  if (run.startsWith('well-') && ['first', 'second'].includes(step)) {
     await skip.focus();
     let reached = false;
     const focusOrder = [];
@@ -143,8 +132,6 @@ async function caseRun(browser, name, vp) {
     const guide = page.locator(cfg.guide),
       skip = page.getByRole('button', { name: cfg.skip, exact: true });
     await guide.waitFor({ state: 'attached', timeout: 30000 });
-    const watcherName =
-      name === 'watch' ? (await page.locator('.w-roster .w-person strong').first().textContent()).trim() : '';
     await clickChecked(page, run, 'first', page.locator(cfg.first), guide, skip);
     if (expiryScenario)
       await page
@@ -177,8 +164,6 @@ async function caseRun(browser, name, vp) {
       throw Error('Unsaid result does not match the current selected option and missed-window consequence');
     if (name === 'voice' && !missed && (!resultText || /waiting/i.test(resultText)))
       throw Error('No actual Voice reply');
-    if (name === 'watch' && (!resultText || !/is posted|was not posted|has no post/i.test(resultText)))
-      throw Error('No frame-confirmed Watch posting response');
     const visibleOutcome = missed ? result : name === 'well' ? guide : guide.locator('[role=status]');
     const visibleText = ((await visibleOutcome.textContent()) || '').trim();
     const visibleGeometry = await geometry(visibleOutcome);
@@ -188,19 +173,6 @@ async function caseRun(browser, name, vp) {
     if (name === 'well') {
       await clickChecked(page, run, 'continue', result, guide, skip);
       if (await guide.count()) throw Error('Guide remained after Continue');
-    }
-    if (name === 'watch' && /is posted/i.test(resultText)) {
-      // The dusk response says 'asked'; begin the watch before asserting an actual arrival.
-      await page.getByRole('button', { name: 'Begin the watch', exact: true }).click();
-      await page.getByRole('button', { name: 'Fast', exact: true }).click();
-      await page
-        .getByRole('button', { name: new RegExp(watcherName) })
-        .first()
-        .click();
-      await page
-        .getByText('At the assigned post now.', { exact: false })
-        .waitFor({ state: 'visible', timeout: 90000 });
-      runLog.push({ run, step: 'post-arrival', text: 'At the assigned post now.' });
     }
     await page.screenshot({ path: `${root}/${run}-result.png` });
     runLog.push({ run, step: 'actual-result', text: resultText, geometry: await geometry(result) });
@@ -258,7 +230,7 @@ async function caseRun(browser, name, vp) {
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const name of ['voice', 'watch', 'well'])
+    for (const name of ['voice', 'well'])
       for (const vp of [
         { width: 360, height: 690 },
         { width: 1280, height: 800 },

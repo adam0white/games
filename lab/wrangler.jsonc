@@ -7,9 +7,8 @@
   // Owner-authorized default-off free-text prototype; lifetime $1 reservation in R2.
   "ai": { "binding": "AI" },
   "preview_urls": false,
-  // The custom domain is transitional (see cloudflare.config.ts); the path routes are the lab's lasting address.
+  // Path routes only. The address itself belongs to the framework's home page Worker (see cloudflare.config.ts).
   "routes": [
-    { "pattern": "human.adamwhite.work", "custom_domain": true },
     { "pattern": "human.adamwhite.work/lab*", "zone_name": "adamwhite.work" },
     { "pattern": "human.adamwhite.work/watch*", "zone_name": "adamwhite.work" },
     { "pattern": "human.adamwhite.work/voice*", "zone_name": "adamwhite.work" },

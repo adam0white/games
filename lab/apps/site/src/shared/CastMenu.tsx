@@ -1,4 +1,5 @@
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
+import { STORY_GAMES_URL } from '../games.ts';
 import { DebugMenu } from './DebugMenu.tsx';
 import { playerError } from './player-error.ts';
 import { settingWords } from './setting-words.ts';
@@ -70,7 +71,7 @@ export function CastStartGate({ game }: { game: string }) {
         Feedback
       </button>
       <a href="/lab/people/">{PEOPLE_ACROSS_GAMES}</a>
-      <a href="/games/">All games</a>
+      <a href={STORY_GAMES_URL}>All games</a>
       <DebugMenu>
         <p>{s.status}</p>
       </DebugMenu>

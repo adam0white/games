@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -9,10 +9,8 @@ beforeEach(() => {
   dist = mkdtempSync(join(tmpdir(), 'hf-smoke-test-'));
   for (const page of [
     'index',
-    'games/index',
     'colony/index',
     'voice/index',
-    'watch/index',
     'lab/index',
     'lab/privacy/index',
     'lab/how-to-playtest/index',
@@ -29,14 +27,22 @@ beforeEach(() => {
   mkdirSync(join(dist, 'assets'));
   writeFileSync(join(dist, 'assets/main.js'), '');
   writeFileSync(join(dist, 'assets/main.css'), '');
+  copyFileSync(new URL('../apps/site/public/_redirects', import.meta.url), join(dist, '_redirects'));
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => {
   rmSync(dist, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
-it('checks all entry pages and bundled assets', () => {
+it('checks all entry pages, bundled assets and redirects', () => {
   expect(() => smokeSite(dist)).not.toThrow();
+});
+it('rejects a redirect that loses the Story filter', () => {
+  const file = join(dist, '_redirects');
+  writeFileSync(file, readFileSync(file, 'utf8').replaceAll('?who=story', ''));
+  expect(() => smokeSite(dist)).toThrow(
+    '/games: expected 302 redirect to https://pocketpicnic.party/?who=story',
+  );
 });
 it('accepts the deliberately static privacy page', () => {
   writeFileSync(join(dist, 'lab/privacy/index.html'), '<link rel="stylesheet" href="/assets/main.css">');
@@ -58,7 +64,7 @@ it('rejects an unbundled page', () => {
   expect(() => smokeSite(dist)).toThrow('missing bundled script');
 });
 it('rejects paths outside dist', () => {
-  writeFileSync(join(dist, 'index.html'), '<script src="/../external.js"></script>');
+  writeFileSync(join(dist, 'colony/index.html'), '<script src="/../external.js"></script>');
   expect(() => smokeSite(dist)).toThrow('escaping asset');
 });
 it.each(['lab/how-to-playtest', 'lab/identity', 'lab/people'])('rejects a build that lost %s', (page) => {

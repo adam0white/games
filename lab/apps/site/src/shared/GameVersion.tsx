@@ -1,8 +1,9 @@
 import releases from '../game-releases.json';
 
 /** Qualified release sources; the linked live manifest is the deployment authority. */
-export function GameVersion({ id }: { id: keyof typeof releases }) {
-  const release = releases[id];
+export function GameVersion({ id }: { id: string }) {
+  if (!Object.hasOwn(releases, id)) return null;
+  const release = releases[id as keyof typeof releases];
   return (
     <span className="game-version">
       <span>HF {release.framework}</span>

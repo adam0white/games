@@ -1,15 +1,15 @@
 import { fileURLToPath } from 'node:url';
-// Every page that records through kit/lab.js sends under a slug the lab accepts. The lab (human-framework
-// apps/site/src/lab/games.ts, LAB_PROTOTYPES) answers 400 "bad game" for any other slug, and that play is lost.
-// Order: register the slug in human-framework, merge and deploy it, then merge the page here.
-// The list is read from human-framework main on GitHub. Offline outside CI the test is skipped; in CI it must load.
+// Every page that records through kit/lab.js sends under a slug the lab accepts. The lab
+// (lab/apps/site/src/lab/games.ts, LAB_PROTOTYPES) answers 400 "bad game" for any other slug, and that play is lost.
+// Order: register the slug there, deploy the lab (npm run deploy in lab/), then ship the page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SOURCE = 'https://raw.githubusercontent.com/adam0white/human-framework/main/apps/site/src/lab/games.ts';
+// The lab's accepted slugs live in this repository since 2026-12-15 (lab/), so the check needs no network.
+const SOURCE = join(ROOT, 'lab/apps/site/src/lab/games.ts');
 
 export function acceptedSlugs(source) {
   const list = source.match(/LAB_PROTOTYPES[^=]*=\s*\[([\s\S]*?)\];/);
@@ -40,17 +40,8 @@ test('the slug finder reads the list and the pages', () => {
   assert.ok(found.length >= 20, `finds the recording pages (${found.length})`);
 });
 
-test('every slug a page sends under is accepted by the lab', async t => {
-  let source;
-  try {
-    const res = await fetch(SOURCE, { signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    source = await res.text();
-  } catch (error) {
-    if (process.env.CI) throw new Error(`could not read the lab's slug list: ${error.message}`);
-    t.skip(`offline: ${error.message}`);
-    return;
-  }
+test('every slug a page sends under is accepted by the lab', () => {
+  const source = readFileSync(SOURCE, 'utf8');
   const accepted = acceptedSlugs(source);
   const missing = senders(join(ROOT, 'experiments')).filter(s => !accepted.has(s.slug));
   assert.deepEqual(missing, [], 'add these slugs to LAB_PROTOTYPES in human-framework apps/site/src/lab/games.ts and deploy it first');

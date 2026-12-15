@@ -1,14 +1,11 @@
-/** Static built-page smoke: each site entry must contain bundled JS and resolve its local assets. */
+/** Smoke-check the built pages, local assets and redirects. */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pages = [
-  'index.html',
-  'games/index.html',
   'colony/index.html',
   'voice/index.html',
-  'watch/index.html',
   'lab/index.html',
   'lab/privacy/index.html',
   'lab/how-to-playtest/index.html',
@@ -17,6 +14,10 @@ const pages = [
 ];
 // Deliberately static HTML with CSS; every other entry loads application JS.
 const staticPages = new Set(['lab/privacy/index.html', 'lab/how-to-playtest/index.html']);
+const movedPages = [
+  ['/games', 'https://pocketpicnic.party/?who=story'],
+  ['/watch', 'https://pocketpicnic.party/watch/'],
+] as const;
 
 export function smokeSite(dist: string): void {
   const root = resolve(dist);
@@ -39,7 +40,17 @@ export function smokeSite(dist: string): void {
         throw new Error(`${page}: missing or escaping asset ${url}`);
     }
   }
-  console.log(`Built-page asset smoke passed: ${pages.length} pages`);
+  const redirects = readFileSync(resolve(root, '_redirects'), 'utf8')
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/));
+  for (const [path, destination] of movedPages) {
+    for (const source of [path, `${path}/`]) {
+      const [, target, status] = redirects.find(([from]) => from === source) ?? [];
+      if (target !== destination || status !== '302')
+        throw new Error(`${source}: expected 302 redirect to ${destination}`);
+    }
+  }
+  console.log(`Built-site smoke passed: ${pages.length} pages and ${movedPages.length * 2} redirects`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))

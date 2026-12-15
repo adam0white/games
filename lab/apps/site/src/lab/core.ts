@@ -79,15 +79,12 @@ const SESSION_ID = /^[a-z0-9]{8,32}$/;
 const KINDS: ReadonlySet<string> = new Set(['start', 'ms', 'scr', 'err', 'end']);
 const VIEWPORTS: ReadonlySet<string> = new Set(['phone', 'tablet', 'desktop']);
 
-/** Second host of the games site, served alongside play.adamwhite.work (exact origin, no subdomains). */
-const SECOND_HOST_ORIGINS: ReadonlySet<string> = new Set(['https://pocketpicnic.party']);
-
-/** Origins allowed to post: https on adamwhite.work and its subdomains, the games site's second host, and localhost for development. */
+/** Origins allowed to post: HTTPS on adamwhite.work and its subdomains, Pocket Picnic, and localhost for development. */
 export function allowedOrigin(origin: string | null): boolean {
   if (!origin) return false;
   return (
     /^https:\/\/([a-z0-9-]+\.)*adamwhite\.work$/.test(origin) ||
-    SECOND_HOST_ORIGINS.has(origin) ||
+    origin === 'https://pocketpicnic.party' ||
     /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(origin)
   );
 }

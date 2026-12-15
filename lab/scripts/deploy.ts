@@ -1,7 +1,7 @@
 /**
  * Release workflow for the lab (adam0white/games, folder lab/; moved from human-framework on 2026-12-15):
  * require HEAD to equal fetched origin/main, regardless of local branch, and a successful `lab-ci` check belonging to
- * the Lab workflow's run on main for that SHA (a push run, or a workflow_dispatch run when the commit did not touch lab/). Wait up to 15 minutes for pending CI;
+ * the Lab workflow's run on main for that SHA (for the newest commit that touched lab/; a push run or a workflow_dispatch run). Wait up to 15 minutes for pending CI;
  * fail closed on missing/failed/unavailable CI unless --full-check enables local checks.
  * Build and deploy only from a fresh detached temporary worktree of that exact SHA,
  * installed with pnpm install --frozen-lockfile; always remove it afterwards. Local checkout edits are excluded.
@@ -34,6 +34,12 @@ const commit = git('rev-parse', 'HEAD');
 git('fetch', 'origin', 'main');
 const pushed = git('rev-parse', 'origin/main');
 if (commit !== pushed) throw new Error(`HEAD ${commit} is not origin/main ${pushed}: push it first`);
+// The Lab workflow runs only for commits that touch lab/ or its workflow file. The newest such commit has the same
+// lab/ tree as HEAD, so its run is the evidence for HEAD; the build below still uses HEAD. --first-parent keeps the
+// answer on main: without it git can name a pull request's own commit, which has no run on main.
+const checked =
+  git('log', '-1', '--first-parent', '--format=%H', commit, '--', '.', ':/.github/workflows/lab.yml') ||
+  commit;
 
 type WorkflowRun = {
   id: number;
@@ -65,7 +71,7 @@ let trustedCiUrl: string | undefined;
 try {
   const deadline = Date.now() + 15 * 60_000;
   while (!trustedCiUrl) {
-    const runs = apiPages(`repos/adam0white/games/actions/runs?head_sha=${commit}&per_page=100`).flatMap(
+    const runs = apiPages(`repos/adam0white/games/actions/runs?head_sha=${checked}&per_page=100`).flatMap(
       (page) => {
         if (!Array.isArray(page.workflow_runs)) throw new Error('Unexpected workflow-runs page');
         return page.workflow_runs as WorkflowRun[];
@@ -75,19 +81,19 @@ try {
       .filter(
         (run) =>
           run.name === 'Lab' &&
-          run.head_sha === commit &&
+          run.head_sha === checked &&
           run.head_branch === 'main' &&
           (run.event === 'push' || run.event === 'workflow_dispatch'),
       )
       .sort((a, b) => b.id - a.id)[0];
     if (!workflow)
       throw new Error(
-        `Missing Lab workflow run on main for ${commit}. A commit that did not touch lab/ has none: gh workflow run lab.yml --ref main`,
+        `Missing Lab workflow run on main for ${checked}. Start one: gh workflow run lab.yml --ref main`,
       );
     if (workflow.status === 'completed' && workflow.conclusion !== 'success')
       throw new Error(`CI workflow for ${commit} finished with ${workflow.conclusion ?? 'no conclusion'}`);
     const checks = apiPages(
-      `repos/adam0white/games/commits/${commit}/check-runs?filter=all&per_page=100`,
+      `repos/adam0white/games/commits/${checked}/check-runs?filter=all&per_page=100`,
     ).flatMap((page) => {
       if (!Array.isArray(page.check_runs)) throw new Error('Unexpected check-runs page');
       return page.check_runs as Check[];
@@ -96,7 +102,7 @@ try {
       .filter(
         (check) =>
           check.name === 'lab-ci' &&
-          check.head_sha === commit &&
+          check.head_sha === checked &&
           typeof workflow.check_suite_id === 'number' &&
           check.check_suite?.id === workflow.check_suite_id,
       )
