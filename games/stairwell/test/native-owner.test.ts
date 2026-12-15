@@ -223,3 +223,23 @@ test('a partially accepted Skip reports changed revision when a later minute fai
     view.world.minute + 1,
   );
 });
+
+test('progress frames reach their request without settling it, and a malformed one is fatal', async () => {
+  const worker = new ControlledWorker(),
+    owner = createNativeOwner(() => worker);
+  const frame = (data: unknown) => {
+    for (const listener of worker.listeners.get('message') ?? []) listener({ data });
+  };
+  const seen: (number | null)[] = [];
+  const pending = owner.update({ kind: 'notebook', input: {}, resume: true }, (done) => seen.push(done));
+  const rejected = expect(pending).rejects.toThrow(/invalid/);
+  await Promise.resolve();
+  frame({ id: 1, progress: 0.25 });
+  frame({ id: 99, progress: 0.5 });
+  frame({ id: 1, progress: null });
+  expect(seen).toEqual([0.25, null]);
+  expect(owner.disposed).toBe(false);
+  frame({ id: 1, progress: 2 });
+  await rejected;
+  expect(owner.disposed).toBe(true);
+});

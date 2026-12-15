@@ -1,3 +1,4 @@
+import type { ReplayProgress } from '../sim/hf-replay.ts';
 import type { BuildingWorld } from '../sim/hf-world.ts';
 import type { NativeFileNotebook, NativeJournalSnapshot, NativeNotebook } from './native-notebook.ts';
 import type { OwnerOperation, OwnerPerson, OwnerView } from './native-owner-core.ts';
@@ -23,6 +24,7 @@ export function createNativeOwner(
   type Job = {
     operation: OwnerOperation;
     expected: number;
+    onProgress?: ReplayProgress;
     resolve(value: unknown): void;
     reject(error: unknown): void;
   };
@@ -38,6 +40,13 @@ export function createNativeOwner(
     }
     const job = pending.get(data.id);
     if (!job) return;
+    if (Object.hasOwn(data, 'progress')) {
+      // A progress frame settles nothing and carries no game state.
+      const done: unknown = data.progress;
+      if (done === null || (typeof done === 'number' && done >= 0 && done <= 1)) job.onProgress?.(done);
+      else malformed();
+      return;
+    }
     if (typeof data.ok !== 'boolean' || !Number.isSafeInteger(data.revision) || data.revision < 0) {
       malformed();
       return;
@@ -97,7 +106,7 @@ export function createNativeOwner(
     for (const job of pending.values()) job.reject(reason);
     pending.clear();
   }
-  function request<T>(operation: OwnerOperation): Promise<T> {
+  function request<T>(operation: OwnerOperation, onProgress?: ReplayProgress): Promise<T> {
     const result = tail.then(() => {
       if (disposed) throw discarded;
       if (promoted && ['open', 'notebook', 'file'].includes(operation.kind))
@@ -107,6 +116,7 @@ export function createNativeOwner(
         pending.set(id, {
           operation,
           expected: revision,
+          onProgress,
           resolve: (value) => resolve(value as T),
           reject,
         });
@@ -125,7 +135,8 @@ export function createNativeOwner(
     return result;
   }
   return {
-    update: (operation: OwnerOperation) => request<OwnerView>(operation),
+    update: (operation: OwnerOperation, onProgress?: ReplayProgress) =>
+      request<OwnerView>(operation, onProgress),
     request,
     dispose,
     promote() {

@@ -14,6 +14,7 @@ const io = vi.hoisted(() => ({
   mode: 'native' as 'native' | 'file',
   candidate: undefined as ReturnType<typeof openBuilding> | undefined,
   dialog: false,
+  progress: false,
   invalidate: vi.fn(),
   gate: vi.fn(),
   recoveryBusy: false,
@@ -71,8 +72,8 @@ vi.mock('../src/ui/native-owner.ts', () => {
       export: async () => ({ complete: 'fault-control packet' }),
     }),
     createNativeOwner: () => ({
-      update: async (operation: { input: unknown }) => {
-        await io.read(operation.input);
+      update: async (operation: { input: unknown }, onProgress?: (done: number | null) => void) => {
+        await io.read(operation.input, ...(io.progress ? [onProgress] : []));
         if (io.candidate) return { world: io.candidate, provenance: {} };
         throw Error('This fault control does not accept a replacement.');
       },
@@ -182,6 +183,7 @@ beforeEach(() => {
   io.mode = 'native';
   io.candidate = undefined;
   io.dialog = false;
+  io.progress = false;
   io.invalidate.mockReset();
   io.gate.mockReset();
   io.recoveryBusy = false;
@@ -320,7 +322,7 @@ test('retry after shared-month validation timeout continues that notebook', asyn
   expect(io.save).toHaveBeenCalledWith(expect.objectContaining({ world }), 'month-revision');
 });
 
-test('startup reads once and its title summarizes the saved notebook without a replay', async () => {
+test('startup reads once and its title summarizes the saved notebook before any replay starts', async () => {
   const { UnreadableNativeSaveError } = await import('../src/ui/native-storage.ts');
   const world = openBuilding(7);
   world.phase = 'night';
@@ -373,6 +375,151 @@ test('the notebook title renders before deferred verification and keeps a failed
   status?.children[1]?.click();
   const { downloadRawRun } = await import('../src/ui/lab.ts');
   expect(downloadRawRun).toHaveBeenCalledWith(raw);
+});
+
+/** Run frame callbacks at once, so the title starts its background work. */
+const paintAtOnce = () =>
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn((callback: (time: number) => void) => {
+      callback(0);
+      return 0;
+    }),
+  );
+const savedWeek = () => {
+  const world = openBuilding(7);
+  world.phase = 'night';
+  return { world, packet: nativeNotebook(world) };
+};
+
+test('the title starts the replay before any tap, and a tap joins that replay', async () => {
+  paintAtOnce();
+  const { world, packet } = savedWeek();
+  const verify = vi.fn().mockResolvedValue(null);
+  io.load.mockImplementation(async (onRead, onCheckpoint) => {
+    onRead('saved-revision');
+    onCheckpoint(verify);
+    return packet;
+  });
+  io.progress = true;
+  let report: ((done: number | null) => void) | undefined;
+  let finish: (() => void) | undefined;
+  io.read.mockImplementation((_input, onProgress) => {
+    report = onProgress;
+    return new Promise<void>((resolve) => (finish = resolve));
+  });
+  io.candidate = world;
+  const { _debug } = await import('../src/ui/app.ts');
+  await _debug.titlePage();
+  const proceed = app.querySelector('[data-a=continue]');
+  // No tap yet. If opening goes back to starting on the tap, this fails.
+  expect(io.read).toHaveBeenCalledOnce();
+  expect(io.read.mock.calls[0]?.[0]).toBe(packet);
+  expect(verify).toHaveBeenCalledOnce();
+  expect(_debug.s).toBeNull();
+
+  report?.(0.4);
+  proceed?.click();
+  expect(proceed?.textContent).toBe('Opening Monday… 40%');
+  report?.(0.735);
+  expect(proceed?.textContent).toBe('Opening Monday… 73%');
+  report?.(null);
+  expect(proceed?.textContent).toBe('Opening Monday… checking every step');
+  report?.(1);
+  expect(proceed?.textContent).toBe('Opening Monday… last checks');
+  expect(io.save).not.toHaveBeenCalled();
+  finish?.();
+  await vi.waitFor(() => expect(io.save).toHaveBeenCalledOnce());
+  expect(io.read).toHaveBeenCalledOnce();
+  expect(verify).toHaveBeenCalledOnce();
+  expect(_debug.s).toBe(world);
+});
+
+test.each(['before', 'after'])(
+  'a finished replay cannot open a save whose journal check fails %s the tap',
+  async (order) => {
+    paintAtOnce();
+    const { UnreadableNativeSaveError } = await import('../src/ui/native-storage.ts');
+    const { world, packet } = savedWeek();
+    const raw = { record: 'damaged journal' };
+    let refuse: (() => void) | undefined;
+    const verify = vi.fn(
+      () =>
+        new Promise((_, reject) => {
+          refuse = () => reject(new UnreadableNativeSaveError(raw, Error('Missing chunk')));
+        }),
+    );
+    io.load.mockImplementation(async (onRead, onCheckpoint) => {
+      onRead('saved-revision');
+      onCheckpoint(verify);
+      return packet;
+    });
+    io.candidate = world;
+    const { _debug } = await import('../src/ui/app.ts');
+    await _debug.titlePage();
+    const proceed = app.querySelector('[data-a=continue]');
+    await vi.waitFor(() => expect(io.read).toHaveBeenCalledOnce());
+    if (order === 'after') proceed?.click();
+    // The replay of the cached copy has succeeded by now.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(_debug.s).toBeNull();
+    refuse?.();
+    await vi.waitFor(() => expect(proceed?.hidden).toBe(true));
+    if (order === 'before') proceed?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(_debug.s).toBeNull();
+    expect(io.gate).not.toHaveBeenCalled();
+    expect(io.save).not.toHaveBeenCalled();
+    const status = body.children.find((element) => element.id === 'native-save-status');
+    status?.children[1]?.click();
+    const { downloadRawRun } = await import('../src/ui/lab.ts');
+    expect(downloadRawRun).toHaveBeenCalledWith(raw);
+  },
+);
+
+test('a repaired save replaces the replay of the damaged copy', async () => {
+  paintAtOnce();
+  const { world, packet } = savedWeek();
+  const damaged = structuredClone(packet);
+  Object.assign(damaged.engine.archive.hashes, { full: '0'.repeat(64) });
+  let repair: (() => void) | undefined;
+  io.load.mockImplementation(async (onRead, onCheckpoint) => {
+    onRead('saved-revision');
+    onCheckpoint(() => new Promise((resolve) => (repair = () => resolve(packet))));
+    return damaged;
+  });
+  io.read.mockImplementation(async (input) => {
+    if (input === damaged) throw Error('The replay refused the damaged copy.');
+  });
+  io.candidate = world;
+  const { _debug } = await import('../src/ui/app.ts');
+  await _debug.titlePage();
+  app.querySelector('[data-a=continue]')?.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(_debug.s).toBeNull();
+  repair?.();
+  await vi.waitFor(() => expect(_debug.s).toBe(world));
+  expect(io.read.mock.calls.map(([input]) => input)).toEqual([damaged, packet]);
+  expect(body.children.some((element) => element.tag === 'dialog')).toBe(false);
+});
+
+test('Continue still opens the save after a new game stopped its replay and then failed', async () => {
+  paintAtOnce();
+  const { world, packet } = savedWeek();
+  io.load.mockImplementation(async (onRead) => {
+    onRead('saved-revision');
+    return packet;
+  });
+  io.read.mockRejectedValueOnce(new DOMException('The game was discarded.', 'AbortError'));
+  io.arrive.mockRejectedValue(Error('Character history network timeout'));
+  io.candidate = world;
+  const { _debug } = await import('../src/ui/app.ts');
+  await _debug.titlePage();
+  app.querySelector('[data-a=yes-new]')?.click();
+  await vi.waitFor(() => expect(body.children.some((element) => element.tag === 'dialog')).toBe(true));
+  app.querySelector('[data-a=continue]')?.click();
+  await vi.waitFor(() => expect(_debug.s).toBe(world));
+  expect(io.read).toHaveBeenCalledTimes(2);
 });
 
 test('a failed title read preserves the existing run and reports the failure', async () => {

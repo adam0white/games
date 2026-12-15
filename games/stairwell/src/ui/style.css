@@ -87,6 +87,10 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+/* The opening progress is the one thing to read while a save opens. */
+button[aria-busy="true"]:disabled {
+  opacity: 1;
+}
 button[aria-pressed="true"],
 button.on {
   border-color: var(--ink);

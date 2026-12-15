@@ -14,6 +14,7 @@ import {
   usedLegacyMathRecovery,
 } from '../sim/hf-game.ts';
 import { currentBody } from '../sim/hf-readings.ts';
+import type { ReplayProgress } from '../sim/hf-replay.ts';
 import { binsWarning } from '../sim/hf-view.ts';
 import type { BuildingWorld } from '../sim/hf-world.ts';
 import {
@@ -23,14 +24,14 @@ import {
   validateNativeReceiptMetadata,
 } from '../sim/native-cast-life.ts';
 import { exportNativeFile, readNativeFileText } from './native-file.ts';
-import { nativeNotebook, restoreNativeNotebook } from './native-notebook.ts';
+import { nativeNotebook, restoreNativeNotebook, resumeNativeNotebook } from './native-notebook.ts';
 import { legsLine, type NativeProjection, readOf, selfReading, tellables, wordHint } from './native-reads.ts';
 import { untilSomethingHappens } from './playback.ts';
 import { requirePortableWrite } from './portable-write-guard.ts';
 
 export type OwnerOperation = (
   | { kind: 'open'; args: Parameters<typeof openBuilding> }
-  | { kind: 'notebook'; input: unknown }
+  | { kind: 'notebook'; input: unknown; resume?: boolean }
   | { kind: 'file'; input: string }
   | { kind: 'act'; input: Parameters<typeof actBuilding>[1] }
   | { kind: 'step' }
@@ -80,7 +81,11 @@ export function nativeOwnerProjection(world: BuildingWorld, forecasts: Place[]):
   };
 }
 export function createNativeOwnerDispatcher(
-  options: { project?: typeof nativeOwnerProjection; wait?: typeof untilSomethingHappens } = {},
+  options: {
+    project?: typeof nativeOwnerProjection;
+    wait?: typeof untilSomethingHappens;
+    progress?: ReplayProgress;
+  } = {},
 ) {
   let world: BuildingWorld | undefined;
   let revision = 0;
@@ -107,7 +112,9 @@ export function createNativeOwnerDispatcher(
       revision++;
     } else if (operation.kind === 'notebook') {
       journalCursor = undefined;
-      const restored = restoreNativeNotebook(operation.input);
+      const restored = operation.resume
+        ? resumeNativeNotebook(operation.input, options.progress)
+        : restoreNativeNotebook(operation.input);
       const checked = validateNativeReceiptMetadata(restored.castReceipts);
       world = restored.world;
       receipts = restored.castReceipts;
