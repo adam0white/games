@@ -179,9 +179,12 @@ export async function sceneTest(){
   library.click('library');
   const replay=library.get('archive').children[1];
   assert.ok(replay.getAttribute('aria-label').startsWith(W.replayScene));
-  const before=library.state().run.company;
   replay.click();
+  // The Book queues replays during the initial quiet period. Measure
+  // the three seconds in the scene independently of that wait.
+  for(let i=0;i<1320 && !library.get('scene').open;i++)library.frame();
   assert.ok(library.get('scene').open);
+  const before=library.state().run.company;
   library.frames(180);library.skipScene();
   assert.ok(library.get('drawer').open && !library.get('scene').open);
   const after=library.state().run.company;

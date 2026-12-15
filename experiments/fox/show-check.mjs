@@ -20,9 +20,13 @@ for(const [n,j] of roster){
   for(const first of [true,false]){
     const s=create(n,first);
     if(n===6){s.step({...s.aim(),down:true});s.step(idle);}
-    for(let k=0;k<1000;k++)s.step(k%2?idle:{x:.01,y:.01,down:true});
+    for(let k=0;k<1000;k++)s.step(n===6 || k%2?idle:{x:.01,y:.01,down:true});
     assert.ok(!s.done() && !s.view().tickCount && !s.view().sections?.length,part+' wrong start');
     assert.equal(s.view().phase,'ready');
+    if(n===6){
+      s.step({x:.01,y:.01,down:true});
+      assert.equal(s.view().phase,'hold','anywhere on the board starts Street after Run');
+    }
   }
   const row={part};
   for(const miss of [true,false]){

@@ -13,7 +13,6 @@ import {
   round,
   route,
   primary,
-  currentLamp,
   runButton,
   sets,
   target,
@@ -58,7 +57,9 @@ function check({ mode, seed, set, pace, air, lamps }) {
     !uint(set?.n) ||
     !set.n ||
     !['loft', 'kitchen', 'square'].includes(set.venue) ||
-    !same(set, {...scoredSet({...sets(seed,set.n,set.venue),...(mode==='take' && set.short?{short:true}:{})},set.timed===true?mode:null),...(mode==='take' && set.varied ? {varied:true}:{})}) ||
+    !same(set, {...scoredSet({...sets(seed,set.n,set.venue),...(mode==='take' && set.short?{short:true}:{})},set.timed===true?mode:null),
+      ...((mode==='take'||mode==='production') && set.varied ? {varied:true}:{}),
+      ...(mode==='take' && set.coverage ? {coverage:true}:{})}) ||
     !Array.isArray(lamps) ||
     lamps.length !== 4 ||
     lamps[0] !== 100 ||
@@ -450,8 +451,7 @@ function run(options, copy = false, count) {
       return;
     }
     if (g.phase === 'ready') {
-      const spot = g.grip ? g.target : currentLamp(g);
-      if (!press || !inReach(point, spot)) return;
+      if (!press) return;
       g.phase = 'hold';
       g.bank = false;
       g.retry = g.feedback = null;
@@ -460,7 +460,7 @@ function run(options, copy = false, count) {
     }
     g.bank = false;
     const t = g.t + 1;
-    const raise = press && g.down === null && inReach(point, g.target);
+    const raise = press && g.down === null;
     const release = g.grip && !down;
     if (learn && g.i < 4) {
       if (!raise && g.down === null && t === g.f.press) {
@@ -473,7 +473,9 @@ function run(options, copy = false, count) {
         return;
       }
     }
-    const m = raise ? 200 + Math.round(1000 * (point.x - g.target.x)) : release ? -1 : 0;
+    // A press anywhere raises the lit lamp. Preserve small offsets on old recordings.
+    const offset = raise && inReach(point, g.target) ? Math.round(1000 * (point.x - g.target.x)) : 0;
+    const m = raise ? 200 + offset : release ? -1 : 0;
     drive(m);
   }
   function pause() {
@@ -487,6 +489,9 @@ function run(options, copy = false, count) {
   }
   function ratings() {
     const parts = empty();
+    // Practice needs the same coverage as a pass before we grade control.
+    // A late lift can still earn a grade even when it misses the crossing.
+    if(mode==='take' && set.coverage && history.filter(r=>r.shown).length < .65*g.count) return parts;
     for (const key of meta.parts) parts[key] = round(mean(history, (h) => h.parts[key]));
     return parts;
   }
@@ -590,7 +595,9 @@ export function create({
   checkpoint,
 } = {}) {
   set = scoredSet(set ?? sets(seed, 1), mode);
-  if(mode==='take' && (!checkpoint || checkpoint.set?.varied)) set={...set,varied:true};
+  if((mode==='take'||mode==='production') && (!checkpoint || checkpoint.set?.varied)) set={...set,varied:true};
+  // Unmarked attempts keep their recorded scores, including failed ones.
+  if(mode==='take' && (!checkpoint || checkpoint.set?.coverage)) set={...set,coverage:true};
   const sim = run({
     mode,
     seed,
@@ -623,7 +630,8 @@ export function unpack(t) {
 }
 export function replay(t, changed = t.set.spec, { motor, inherit, original = false } = {}) {
   const opts = source(t);
-  const set = original ? opts.set : opts.set.varied?{...changed,...(opts.set.short?{short:true}:{}),varied:true}:changed;
+  const set = original ? opts.set : opts.set.varied?{...changed,...(opts.set.short?{short:true}:{}),varied:true,
+    ...(opts.set.coverage?{coverage:true}:{})}:changed;
   const air = original || !inherit ? opts.air : conditions(inherit, opts.air);
   const { api, drive, course } = run({ ...opts, seed: set.seed, set, air }, true, t.anchors.length - 2);
   const next = retime(t, course.anchors);

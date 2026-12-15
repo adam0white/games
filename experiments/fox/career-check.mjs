@@ -107,7 +107,7 @@ try {
   const afterFrame=step(structuredClone(current.run.company),1/60);
   assert.equal(saved(p).run.company.lifetime,afterFrame.lifetime);
   assert.ok(ops.some(([op]) => op === 'drawImage') && ops.some(([op]) => op === 'fillRect'));
-  assert.equal(p.state().run.company.version,'0.44.0');
+  assert.equal(p.state().run.company.version,'0.44.1');
   through(p); p.click('begin'); through(p);
   const migrated=structuredClone(current.run.company);
   for(const j of migrated.jobs.filter(j=>j.take)) {
@@ -133,7 +133,7 @@ try {
   for (const [i,j] of migrated.jobs.entries()) assert.deepEqual(j.takes,old.run.company.jobs[i].takes);
   p=await load(current);through(p);p.click('begin');through(p);
   assert.equal(saved(p).run.company.lifetime,migrated.lifetime);
-  console.log('PASS real 0.4.0 production → 0.44.0, three libraries and one settlement across two reloads');
+  console.log('PASS real 0.4.0 production → 0.44.1, three libraries and one settlement across two reloads');
 
   const six = await loadJobs(async id => {
     const n = list.indexOf(id) + 1;
@@ -229,7 +229,17 @@ try {
       // elapsed company time and no opening, down to sub-tick roundoff.
       const observed=after.work-paid.work;
       assert.ok(Math.abs(observed-37/60)<.02,observed);
+      // The harness batches six ticks per paint. The 600 ms hold
+      // commits before ticks 31–36. Compare receipts with
+      // an independent frame-by-frame opening and all other fields
+      // with no opening, as their rehearsal must remain unaffected.
+      const opened=structuredClone(paid);
+      for(let tick=1;tick<=Math.round(observed*60);tick++){
+        if(tick===31)assert.ok(act(opened,{type:'open',job:n}));
+        step(opened,1/60);
+      }
       step(paid,observed);
+      for(let i=0;i<n-1;i++)paid.jobs[i].earnedEchoes=opened.jobs[i].earnedEchoes;
       const earlier=state=>JSON.parse(JSON.stringify(state.jobs.slice(0,n-1),(_,v)=>
         typeof v==='number'?Number(v.toPrecision(9)):v));
       assert.deepEqual(earlier(after),earlier(paid));

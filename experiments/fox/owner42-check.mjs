@@ -362,7 +362,7 @@ test('one Opening night price or one shortfall, same meter on Stage and Parts',a
   assert.match(tree(q.get,'openingRow')[0].label,/Opening night · \+[\d.]+% income Open · [\d.]+[KMBT]? echoes · 12 sparks/);
   assert.equal(q.get('openingRow').style['--fill'],'100%');
 });
-test('same goal meter on both pages and the same ready estimate in Curtain',async()=>{
+test('Stage offers the debut, Parts and Curtain show the same ready estimate',async()=>{
   const data=sample('tour'),h=data.run,s=h.company;
   s.tours=2;s.auto.wicks=true;s.applause=1;s.job=2;s.jobs[1].take.quality=1;s.encore.gross=s.tour.gross=s.school.gross=0;
   h.manual={encore:5,tour:5,school:5,open:5};
@@ -371,6 +371,10 @@ test('same goal meter on both pages and the same ready estimate in Curtain',asyn
     pick(p,n);
     const b=p.get('climb');
     assert.ok(b.classList.contains('meter') && b.style['--fill']?.endsWith('%'));
+    if(n===1){
+      assert.match(b.textContent,/Show Bird.*1 star.*min of idle/);
+      continue;
+    }
     assert.match(b.textContent,/ready in about/);
     const target=b.dataset.to;
     b.click();
@@ -410,13 +414,16 @@ test('Nell alone recommends Bow by 45 minutes with no shop or show',()=>{
   }
 });
 
-test('an explicit lesson goal on Stage enters that job in one press',async()=>{
+test('Stage enters a scored debut in one press, Parts still teaches it',async()=>{
   const data=sample('night'),h=data.run,s=h.company;
   h.shows=6;s.auto.wicks=true;s.places={wicks:5,cloth:5,seats:5};
   s.encore.gross=s.tour.gross=s.school.gross=0;
   s.jobs[0].rehearsal.points=0;
   const p=await open(data);
   p.goPage('stage');
-  assert.match(p.get('climb').textContent,/Learn Night/);
-  p.press('climb');through(p);started(p,9,'learn');
+  assert.match(p.get('climb').textContent,/Show Night.*1 star/);
+  p.press('climb');through(p);started(p,9,'production');
+  const lesson=await open(data);pick(lesson,9);
+  assert.match(lesson.get('climb').textContent,/Learn Night/);
+  lesson.press('climb');through(lesson);started(lesson,9,'learn');
 });

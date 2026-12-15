@@ -22,13 +22,17 @@ export const moonIntroSeconds=guidedSeconds[0];
 export const showSeconds=[4737,3224,3361,3172,4738,3829,3355,3366,3264].map(t=>t/60);
 export const showWork=(job,usual=62)=>({job,usual,seconds:showSeconds[job-1],
   creditedSeconds:job===1?78.6:showSeconds[job-1],banked:18*usual/62,streak:Math.round(3*usual/62)});
-export const VERSION = '0.44.0';
+export const VERSION = '0.44.1';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
   seats: { base: 1080, ratio: 2.8, power: 1 },
 };
 const items = Object.keys(gear);
+// A second pair of hands recovers more on the parts a helper keeps less of.
+// Preserve total pay for one helper on each part at the Night unlock.
+const meanEfficiency=jobs.slice(0,8).reduce((a,j)=>a+j.efficiency,0)/8;
+const postWeight=Object.fromEntries(jobs.map(j=>[j.id,.46*(1+(meanEfficiency-j.efficiency)/4)]));
 const contribution=n=>(1-.78**n)/.22;
 export const sparkGain=n=>.28*.78**(n-1)/(1+.28*contribution(n-1));
 function seatScale(s){
@@ -49,7 +53,7 @@ export function seatPlan(s){
     // then quote the actual rate only after the final placement.
     let strongest=0;
     for(const k of rows){
-      const power=gear[k]?gear[k].power*(effective(s.gear[k])+s.lasting[k]):.46*postPower;
+      const power=gear[k]?gear[k].power*(effective(s.gear[k])+s.lasting[k]):postWeight[k]*postPower;
       const increment=power*.78**(places[k]||0);
       if(increment>strongest){next=k;strongest=increment;}
     }
@@ -408,7 +412,11 @@ export function tellingQuote(s, work={}) {
   const points=units*(1+.15*r.level)*(1+.1*classes);
   const cheers=firstStreak(s,job,streak,banked);
   const bonus=pay(s,'production',work.creditedSeconds??seconds,points,openingRate,cheers);
-  return {points,bonus:bonus*(hard?hardPay:1)};
+  // A complete show's posted fee includes ten minutes of idle income
+  // after Tour. A partial bank has no sample or offer. Actual settlement
+  // uses showPay's score band and the amount locked at curtain-up.
+  const floor=work.usual && s.kitchen && s.tours && points>0 ? 600*(work.idleRate??rate(s)) : 0;
+  return {points,bonus:Math.max(floor,bonus*(hard?hardPay:1))};
 }
 export function telling(s,quality) {
   // Unscored individual echoes also seed the old rehearsal fixtures.
@@ -437,12 +445,12 @@ function practicePower(s,spare=false){
   let free=s.apprentices, parts=0;
   for(const key in s.places){
     free-=s.places[key];
-    if(!items.includes(key))parts+=s.kitchen?contribution(s.places[key]):s.places[key];
+    if(!items.includes(key))parts+=s.kitchen?postWeight[key]*contribution(s.places[key]):.04*s.places[key];
   }
   let best=.45;
   for(const k of items)best=Math.max(best,gear[k].power*(effective(s.gear[k])+s.lasting[k]));
   const scale=s.kitchen?seatScale(s):1;
-  return .28*best*scale*(.02*free+(spare?0:(s.kitchen?.46:.04)*parts));
+  return .28*best*scale*(.02*free+(spare?0:parts));
 }
 export function spareRate(s){
   if(!s.apprentices)return 0;
@@ -614,8 +622,9 @@ export const invitedOnTour=s=>firstSeason(s) && !s.tours && s.bands[1]>0;
 // Fresh classes, indexed from nine helpers. At fifteen the old
 // geometric fallback made a bare stage wait over 17 hours for its Bow.
 const classBows=[12000,19000,21000,115000,380000,1500000,1560000];
-const classTours=[1300000,2000000,4300000,7000000,35000000,55000000,20000000];
-const tuition=[5,6,7,8,21,30,32,142,255,310,510];
+const classTours=[1300000,2000000,5300000,7000000,35000000,55000000,20000000];
+// All receipts in this class count, including the Tour that unlocks School.
+const tuition=[100000,110000,120000,150000,8e5,1.7e6,8e6,7.6e7,9e7,2.4e8];
 function base(s, target) {
   const i = layers.indexOf(target);
   // Set once at the previous Bow. Later purchases never move the goal.
@@ -626,12 +635,13 @@ function base(s, target) {
   // The first School keeps the old audience. Several Bows can grow it
   // quickly. Credit extra helper rehearsals if that audience is smaller.
   if(s.kitchen && target==='school'){
-    const n=Math.min(tuition.length-1,s.apprentices-5);
     const beats=Math.floor(s.school.age/BEAT);
-    const relief=Math.min(150,1+(Math.max(0,beats-10)/6)**3);
-    // After two hours, count the entire class's receipts. Booking a Tour
-    // just before a long gap must not forfeit that credit on return.
-    return (beats>=24?0:(s.school.firstTour??0))+tuition[n]*1e6/relief;
+    if(s.apprentices<15){
+      // Match the late Tour credit after two hours. At most halve tuition.
+      const catchUp=1+Math.min(1,Math.max(0,beats-24)/6);
+      return tuition[s.apprentices-5]/(tuitionRelief(s)*catchUp);
+    }
+    return 510e6/Math.min(150,1+(Math.max(0,beats-10)/6)**3);
   }
   if(s.kitchen && s.apprentices===5 && target==='tour')
     return 50e6/Math.max(tuitionRelief(s),1+Math.min(7,rehearsed(s,4)**3));
@@ -680,7 +690,12 @@ function threshold(target, b, n, s) {
       return b * n ** 2;
     case 'tour':
       if(n===1 && invitedOnTour(s))return 14500;
-      if(n===1 && firstSeason(s) && s.tales)return s.encores>1?70000:84000;
+      if(n===1 && firstSeason(s) && s.tales){
+        // A Moon medal fills part of the first tour. Bird still brings
+        // the larger invitation. Keep the extra Bow discount in either hall.
+        const price=s.encores>1?70000:84000;
+        return !s.tours && s.bands[0] ? price*5/8 : price;
+      }
       return b * n ** 3;
     case 'school':
       return b * scale[2] ** (n - 1);
@@ -709,7 +724,8 @@ function award(s, target, n) {
   if (!n) return 0;
   if (target === 'tour') return (n * (n + 1)) / 2;
   if (target === 'school' && !s.apprentices) return 5;
-  if(target==='school' && s.kitchen)return n+(s.apprentices===5?3:[9,13].includes(s.apprentices)?1:0);
+  // Surpassing the founding class in one return earns two extra helpers.
+  if (target === 'school' && s.kitchen && s.apprentices===5 && n>5) return n+2;
   return n;
 }
 function ready(s, target, job) {
@@ -772,7 +788,10 @@ export function partShares(s){
   const sum=weights.reduce((a,b)=>a+b,0);
   return weights.map((w,i)=>sum?w/sum:Number(!i));
 }
-export const partEchoes=(s,job)=>s.kitchen?Math.ceil((s.jobs[job-1].earnedEchoes??0)*.005):s.echoes*partShares(s)[job-1];
+// Kitchen and returning theatre saves use the same receipt ledger. Bare
+// pre-theatre simulations keep their historical control economy.
+const tracksReceipts=s=>s.kitchen || s.theatre;
+export const partEchoes=(s,job)=>tracksReceipts(s)?Math.ceil((s.jobs[job-1].earnedEchoes??0)*.005):s.echoes*partShares(s)[job-1];
 export function openings(s){
   let cost=0,sparks=0,gain=0;
   const ready=[],before=s.perSecond??rate(s);
@@ -871,7 +890,6 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
     if (target === 'tour') {
       if (s.solo || s.pair) s.auto.encore = s.auto.tour = true;
       s.venue = venue;
-      if(s.kitchen && s.apprentices===5 && !s.bookings)s.school={...s.school,firstTour:s.school.gross};
       s.bookings += gain;
       s.job = Math.max(s.job, 3);
       if(s.kitchen) s.tourRate=rate(s);
@@ -1078,9 +1096,9 @@ function receive(s, income, live = false, debut) {
   if (live) s.personal = (s.personal ?? 0) + income;
   // Before signing there is no share of passive income. Credit a
   // debut to the part that earned it, exactly once.
-  if(s.kitchen && income && debut && !debut.take){
+  if(tracksReceipts(s) && income && debut && !debut.take){
     debut.earnedEchoes=(debut.earnedEchoes??0)+income;
-  }else if(s.kitchen && income){
+  }else if(tracksReceipts(s) && income){
     const shares=partShares(s);
     for(let i=0;i<s.completed;i++){
       const j=s.jobs[i];
@@ -1174,6 +1192,7 @@ export function offline(s, seconds, onPurchase, onReset, defer, coverage=awayLim
   // Replicate the visible three-second lead time at the same one-second
   // decision points. A quick reload cannot silently accept a pending Bow.
   function wait(k,j){
+    if(clock.paused)return true;
     if(!repeat(k)||saved[k]?.when!=='peak')return defer?.(k,j);
     if(clock.pending!==k){clock.pending=k;clock.at=s.work;}
     if(s.work-clock.at<3-1e-8)return true;
@@ -1233,7 +1252,7 @@ function record(s, a) {
   j.takes.push(take);
   j.best = Math.max(quality, j.best);
   if (!j.take) {
-    if(s.kitchen)j.earnedEchoes??=0;
+    if(tracksReceipts(s))j.earnedEchoes??=0;
     j.take = take;
     // Each part adds exactly one personal record row to the Book.
     s.stars++;
@@ -1377,8 +1396,8 @@ export function showPay(earned,job,offer,score){
 
 // A guided show earns a normal 60-point fee at curtain-up prices. Only
 // the wallet changes. The host consumes the once-per-part tutorial flag.
-export function guidedPay(s,job,start) {
-  const work={...showWork(job,60),lesson:false,openingRate:start?.rate};
+export function guidedPay(s,job,start,idleRate) {
+  const work={...showWork(job,60),lesson:false,openingRate:start?.rate,idleRate};
   return Math.ceil(tellingQuote(atStart(s,job,start),work).bonus);
 }
 
@@ -1428,7 +1447,8 @@ export function act(s, a) {
     }
     case 'guided': {
       if(!j || job>s.job || !s.completed || job>s.completed+1)return false;
-      receive(s,guidedPay(s,job,a.terms),true);
+      if(a.idle!==undefined && (!Number.isFinite(a.idle) || a.idle<0))return false;
+      receive(s,guidedPay(s,job,a.terms,a.idle),true);
       return true;
     }
     case 'production': {
@@ -1669,8 +1689,8 @@ function matches(value, example) {
 }
 
 export function restore(raw, seed = 1) {
-  const migrateTour=raw?.version!==VERSION && raw?.auto?.tour && !raw?.orders?.tour;
-  if(['0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  const migrateTour=![VERSION,'0.44.0'].includes(raw?.version) && raw?.auto?.tour && !raw?.orders?.tour;
+  if(['0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
   if(['0.37.1','0.37.0','0.36.1','0.36.0'].includes(raw?.version))
     raw={...raw,version:VERSION,...(raw.autoTier===2?{autoTier:3}:{})};
   const fresh = create(seed, raw?.solo === true);
@@ -1823,7 +1843,7 @@ export function restore(raw, seed = 1) {
     adoptBest(state);
     for(const j of state.jobs)trimBook(j);
   }
-  if(state.kitchen){
+  if(tracksReceipts(state)){
     const shares=partShares(state);
     for(const [i,j] of state.jobs.entries()){
       if(j.earnedEchoes==null && i<state.completed)j.earnedEchoes=state.lifetime*shares[i];

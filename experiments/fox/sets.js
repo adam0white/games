@@ -76,6 +76,7 @@ export function onMark(n, mark, p) {
   if (n===5 && p.key) return true;
   if (n===8 && /^Arrow(Left|Right)$/.test(p.key)) return true;
   if (!p.down) return false;
+  if (n===6) return true;
   return Math.abs((p.x??.5)-mark.x) <= (n===1?.08:.10) &&
     (n<=2 || Math.abs((p.y??.5)-mark.y) <= .15);
 }

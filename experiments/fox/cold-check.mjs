@@ -188,7 +188,8 @@ async function backAndEscape(file){
       if(id==='library'){
         const replay=tree(p.get,'archive').find(r=>r.el.dataset.action==='story-moon');
         replay.el.click();
-        if(exit!==escape){p.frames(1100);assert.ok(!p.get('scene').open);p.frames(140);}
+        if(exit===escape){p.frames(550);assert.ok(!p.get('scene').open);p.frames(80);}
+        else{p.frames(1100);assert.ok(!p.get('scene').open);p.frames(140);}
         assert.ok(p.get('scene').open);
         exit();
         assert.ok(!p.get('scene').open && dialog.open);
@@ -202,7 +203,7 @@ async function backAndEscape(file){
   p.press('moonTale');through(p);p.frame();
   assert.equal(p.get('stage').dataset.scene,'play');
   assert.ok(p.get('version').hidden);
-  assert.equal(p.get('settingsBuild').textContent,W.build('0.44.0'));
+  assert.equal(p.get('settingsBuild').textContent,W.build('0.44.1'));
   p.event('down',170);p.frames(20);
   assert.equal(p.get('stage').dataset.hold,'hold');
 }
@@ -265,7 +266,7 @@ export async function coldCheck(files){
   interrupted.run.after=[{kind:'story',id:'school'}];
   delete interrupted.run.lastMoment;
   const a=await restore(interrupted);
-  a.goPage('stage');a.frames(180);
+  a.goPage('stage');a.frames(180);assert.ok(!a.get('scene').open);a.frames(450);
   assert.ok(a.get('scene').open && a.get('scene').dataset.chapter==='school');
   const b=await restore(a.leave());b.frames(360);
   assert.ok(!b.get('scene').open && b.state().run.chapters.includes('school'));

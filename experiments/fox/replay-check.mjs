@@ -24,7 +24,7 @@ async function open(data,query=agent,seconds=0,setup){
 }
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 test('English counts, including the last move, section, echo and star',()=>{
-  const nouns='beats bookings bows bursts calls echoes gusts helpers knocks lessons levels lights listeners minutes moves openings pages pecks points purchases pushes records rehearsals rings Schools Seats seconds sections settings shows sparks stars tellings times towns Tours voices widths'.split(' ');
+  const nouns='beats bookings bows bursts calls echoes gusts helpers knocks lessons levels lights listeners minutes moves nights openings pages pecks points purchases pushes records rehearsals rings Schools Seats seconds sections settings shows sparks stars tellings times towns Tours voices widths'.split(' ');
   // Independent list from the label inventory. A new template needs a test case.
   const forms=[...read('labels.json').matchAll(/#(?:[KMBT])? (?:more |new |prop |automatic )?([a-z]+s)\b/gi),
     ...read('text.js').matchAll(/counted\((?:\w+\([^)]*\)|[^,()\n]+),'(?:\w+ )?(\w+)'\)/g)];

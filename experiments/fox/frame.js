@@ -222,16 +222,25 @@ export function nextReset(ladder){
   if(to)return {to,line:ladder[to].q.progress?F.advance[to]:to==='encore'?F.bow(ladder[to].q.gain):F.worthNow[to]};
 }
 export const bookReady=h=>h.chapters.length>0 && h.unlocked.includes('copy');
+// A 75-point example earns 70% credit after idle learning. Use the
+// same projection on Stage, in the picker and beside the part itself.
+export function exampleGain(j,h){
+  if(!j.playable || j.job===1 || j.student?.best || (!j.take && !h?.roles?.[j.job]?.trained))return 0;
+  return Math.max(0,Math.floor(100*(2**(.75*.7)/(2**(j.student?.quality??0))-1)));
+}
 export function footer($,v,h,limit,active,ladder,go){
   const route=active?itinerary(v,limit):['stage'];
   const page=route.includes(h.page)?h.page:'stage';
   const marks=$('marks');
-  const counts={school:v.unplaced,parts:v.jobs.filter(j=>j.rehearsal.forecast.canReset).length,
+  const missing=v.jobs.filter(j=>exampleGain(j,h)).length;
+  const open=v.jobs.filter(j=>j.rehearsal.forecast.canReset).length;
+  const pays=starAvailable(v,h);
+  const counts={school:v.unplaced,parts:open+missing,
     stars:shopRows(v,h).filter(o=>!o.owned&&!o.gate&&o.cost<=v.stars).length};
   const badge=(el,id)=>{
     const n=counts[id]||0;
     data(el,'count',n||'');
-    attr(el,'aria-label',n?F.countBadge(F.names[id],n):F.names[id]);
+    attr(el,'aria-label',F.countBadge(id,n,open,missing,pays));
   };
   badge($('stars'),'stars');
   if(!marks.children.length)for(const id of stops)marks.append(button('',()=>go(id),'page-'+id));
@@ -250,10 +259,11 @@ export function footer($,v,h,limit,active,ladder,go){
     write(b,'hidden',!show);
     if(show)text(b,F.names[id]);
   }
-  data($('stars'),'pays',starAvailable(v,h)?'yes':'');
+  data($('stars'),'pays',pays?'yes':'');
   const c=$('curtain');
   for(const id of Object.keys(F.rungs))data(c,id,ladder[id]?.q?'yes':'');
   data(c,'worth',page==='stage' && next.some(r=>r.worth)?'yes':'');
+  attr(c,'aria-label',F.countBadge('curtain',0,0,0,c.dataset.worth==='yes'));
   css(c,'--fill',100*Math.max(0,...next.map(r=>r.q?1:r.progress))+'%');
   for(const [id,k] of [['curtain','show'],['stars','stars'],['library','tellings']])icon($(id),k);
 }
@@ -304,7 +314,8 @@ export function partRows(v,limit,rates,current,choose,h,open){
       n===4&&!v.schools ? v.completed<3?F.finish(W.stageNames[2]):!v.bookings?W.openingRule[3]:
       F.schoolLock(number(Math.max(0,Math.ceil(v.forecasts.school.requirement-v.forecasts.school.now.amount)))) :
       n===7 && v.job>=7 && v.invitations<8?W.needInvites:W.openingRule[n-1]??W.pupilsNeeded(j.school);
-    b.append(pair(name,locked?need:F.helper(n-1)));
+    const teach=exampleGain(j,h);
+    b.append(pair(name,locked?need:teach?F.teachGoal(name,teach):F.helper(n-1)));
     if(!locked){
       const best=j.showBest?j.showBest/100:Math.max(0,...j.takes.filter(t=>!t.miss).map(t=>scriptQuality(n,t)));
       const gain=visitGain(j);
@@ -418,7 +429,7 @@ export function school($,s,v,rates,change,last,tips,repeat){
     const canAdd=adding&&!missing&&!loss&&value>v.perSecond;
     const detail=details.children[1];
     text(details.children[0],F.place(n,name(i)));
-    text(detail,missing?F.clearedProp:F.nextSeat(100*(value/v.perSecond-1),i>=3?100*sparkGain(n+1):0));
+    text(detail,missing?F.clearedProp:F.nextSeat(value-v.perSecond,i>=3?100*sparkGain(n+1):0));
     flag(detail,'loss',loss);
     write(minus,'disabled',!n);write(none,'disabled',!n);
     write(plus,'disabled',!canAdd);write(all,'disabled',!canAdd);
@@ -498,7 +509,7 @@ export function mountLadder($,order){
     if(k==='tour')mount.append(part('small','route'));
   }
 }
-export function ladder($,s,v,rungs,selected){
+export function ladder($,s,v,rungs,selected,tourKnown=true,schoolKnown=true){
   for(const k of Object.keys(F.rungs)){
     const r=rungs[k],el=$(k),get=id=>$(id+suffix(k));
     const f=v.forecasts[k],q=r?.q,locked=!r||!f.ready;
@@ -519,7 +530,7 @@ export function ladder($,s,v,rungs,selected){
     let extra='';
     if(k==='tour'){
       const booked=q?.gain||1;
-      extra=F.booking(booked,(1+4*(s.bookings+booked)/(s.bookings+booked+5))/v.multipliers.bookings)+F.dot+F.venue.square;
+      if(tourKnown)extra=F.booking(booked,(1+4*(s.bookings+booked)/(s.bookings+booked+5))/v.multipliers.bookings,schoolKnown)+F.dot+F.venue.square;
       const route=get('route');
       text(route,F.road(s.tours%8,number(Math.ceil(f.next.amount-f.now.amount))));
       meter(route,100*f.now.amount/f.next.amount+'%');
@@ -533,8 +544,7 @@ export function ladder($,s,v,rungs,selected){
     const unit=F.units[k];
     text(get('gain'),q?F.gain(q.gain,unit,q.previous):'');
     for(const id of ['terms','controls'])write(get(id),'hidden',locked && (id==='terms'||!v.auto[k]));
-    const rates=k==='encore'||r?.numbers;
-    write(get('rates'),'hidden',!q||!rates);
+    write(get('rates'),'hidden',!q);
     if(locked){
       const caption=get('threshold');
       const parts=s.solo?1:k==='school'&&!s.pair?3:k==='encore'?1:2;
@@ -548,12 +558,15 @@ export function ladder($,s,v,rungs,selected){
       text(caption,r.target);
       meter(caption,100*r.progress+'%');
       const kept=items.filter(i=>v.lasting[i]).map(i=>F.propLevel(W[i],v.lasting[i]));
-      const guide=q && k==='encore'?F.dot+F.rateGuide:'';
+      const preview=r.preview??q;
+      const seconds=r.preview?r.preview.rebuild:q?.rebuildSeconds;
+      const guide=q?F.dot+F.rateGuide+F.dot+F.rebuildTime(seconds):'';
       text(get('terms'),F.trade(k,kept)+guide);
       attr(get('terms'),'aria-label',F.tradeFull(k,kept)+guide);
-      if(q&&rates){
-        delta(get('rates'),[q.before,q.after,q.sameProps].map(number),' '+F.perSecond);
-        data(get('rates'),'recovery',r.time?q.rebuildSeconds??'':'');
+      if(q){
+        delta(get('rates'),[q.before,preview.after,preview.sameProps].map(number),' '+F.perSecond);
+        // Time to recover the old rate differs from time to replace all props.
+        data(get('rates'),'recovery',preview.recovery??'');
       }
     }
     for(const [id,target] of Object.entries(resetButtons))if(target===k){

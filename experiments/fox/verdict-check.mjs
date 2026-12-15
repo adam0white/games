@@ -101,7 +101,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       assert.ok(forecast.canReset);
       assert.equal(text(p,'openingName'),W.frame.openingPrice(q.after/q.before,number(partEchoes(company,job))));
       assert.ok(!p.get('sparks'));
-      assert.equal(text(p,'open'),'Open +1');
+      assert.equal(text(p,'open'),W.frame.openButton(number(partEchoes(company,job)),number(points)));
       assert.equal(parseFloat(p.get('openingRow').style['--fill']),100);
       p.click(target);
     }else{
@@ -117,7 +117,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(!p.get('drawer').open);
     assert.ok(p.get('returnChart').open,target+' receipt');
     const [numbers,beat]=p.get('summaryBody').children;
-    assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),q.multiplier.toFixed(2)));
+    assert.equal(numbers.textContent,W.frame.resetLine(target,number(q.previous),number(q.previous+q.gain),target==='open'?W.frame.incomeGain(q.after/q.before):q.multiplier.toFixed(2)));
     assert.equal(beat.children[0].children[0].textContent,W.chapters[target][1]);
     through(p);
     const paid=p.state().run.company;

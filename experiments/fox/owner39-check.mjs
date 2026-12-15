@@ -91,7 +91,7 @@ const F=W.frame;
   console.log('PASS progressive Auto, collapsed repeat purchases, paid 0.37.1 upgrades after two loads');
 }
 {
-  const verb=line=>assert.match(line,/^(?:Learn|Practice|Check|Visit|Try|Prepare|Open|Seat|Place|Earn|Buy|Beat|Bow|Tour|Train|Go) .+ ›$|^Practice ›$/);
+  const verb=line=>assert.match(line,/^(?:Show|Help|Learn|Practice|Check|Visit|Try|Prepare|Open|Seat|Place|Earn|Buy|Beat|Bow|Tour|Train|Go) .+ ›$|^Practice ›$/);
   assert.throws(()=>verb('Answer ›'));
   for(const line of [F.practice,F.nextAuto,F.nextTrick,F.autoNext,F.lesson('Answer'),F.firstTake,F.retryLoad,
     F.checkOpening('Moon'),F.prepareOpening('Street',F.spark(1,6)),F.openPart('Moon',1),F.openPart('Moon',2),F.toPart('Lamp'),
@@ -110,7 +110,8 @@ const F=W.frame;
       if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();}
       const el=p.get('climb');
       verb(el.textContent);
-      if(n===1||n===7)assert.equal(el.textContent,'Learn Answer · lesson ›');
+      if(n===1)assert.match(el.textContent,/^Show Answer · \+1 star · \d+ min of idle ›$/);
+      if(n===7)assert.equal(el.textContent,'Learn Answer · lesson ›');
     }
     p.press('climb');through(p);assert.equal(p.state().run.mode,'learn');
   }
@@ -129,12 +130,9 @@ const F=W.frame;
   for(const [i,r] of rows.entries()){
     const [name,effect]=r.children[0].children;
     assert.match(name.textContent,/ · 0$/);
-    if(i>=3)assert.match(effect.textContent,/^\+[\d.]+% pay · \+28% sparks$/);
-    else{
-      const key=['wicks','cloth','seats'][i];
-      const expected=100*(rate({...s,places:{...s.places,[key]:1}})/rate(s)-1);
-      assert.equal(effect.textContent,'+'+Number(expected.toPrecision(2))+'% pay');
-    }
+    const key=i>=3?view(s).jobs[i-3].id:['wicks','cloth','seats'][i];
+    const expected=rate({...s,places:{...s.places,[key]:1}})-rate(s);
+    assert.equal(effect.textContent,'+'+number(expected)+' a second'+(i>=3?' · +28% sparks':''));
   }
   assert.doesNotMatch(tree(p.get,'people')[0].label,/copies|skill/);
   p.frames(215);assert.ok(p.get('sale').hidden||p.get('sale').textContent!==hint);

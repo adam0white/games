@@ -280,7 +280,11 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     const e = new Event('pointer' + type);
     Object.defineProperty(e, 'timeStamp', { value: clock });
     // This DOM has no bubbling. Dispatch the window capture listener too.
-    if(type!=='move')window.fire('pointer'+type,{pointerId});
+    if(type!=='move'){
+      const capture=new Event('pointer'+type);
+      Object.defineProperties(capture,{target:{value:el},pointerId:{value:pointerId}});
+      window.dispatchEvent(capture);
+    }
     el.dispatchEvent(
       Object.assign(e, {
         pointerType,

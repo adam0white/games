@@ -47,8 +47,8 @@ test('spare count, goal, highlighted School row, Best next one seat',async()=>{
  const d=sample();d.run.company.gear=rig;
  const p=await open(d);p.goPage('stage');
  assert.equal(mark(p,'school').dataset.count,'15');
- assert.match(read(p,'climb'),/15 spare helpers.*%/);
- p.press('climb');assert.equal(p.get('house').dataset.page,'school');
+ assert.match(read(p,'climb'),/a second.*15 spare/);
+ p.press('climb');assert.equal(mark(p,'school').dataset.count,'14');p.goPage('school');
  assert.ok(p.get('pupils').children.some(r=>r.dataset.best==='yes'));
  for(let n=0;n<4;n++){
    const s=p.state().run.company,k=g.seatPlan(s).best;

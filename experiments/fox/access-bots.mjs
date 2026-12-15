@@ -1,7 +1,8 @@
 // Run the page, including its published visual cue and the player's ring.
 // No labAssist for the two latched hands. Neither calls a job or writes a pose.
 import assert from 'node:assert/strict';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {execFileSync} from 'node:child_process';
 import {page,tree} from './harness.mjs';
 import {playtest} from './storage.js';
 import {saves} from './agent-saves.js';
@@ -94,7 +95,11 @@ export async function ready(i,mode,method){
   clear();p.frame();
   assert.equal(get('stage').dataset.mode,mode);
   assert.equal(get('stage').dataset.job,list[i]);
-  if(!touch)assert.equal(document.activeElement?.id,'stage');
+  if(!touch){
+    assert.equal(document.activeElement?.id,'stage');
+    const tip=document.body.children.find(el=>el.classList.contains('kit-keys'));
+    assert.ok(tip?.classList.contains('on') && tip.textContent.includes('Space'),list[i]+' first keyboard frame');
+  }
   return p;
 }
 export function perform(p,n,method){
@@ -138,19 +143,28 @@ export function perform(p,n,method){
     steps++;p.frame();
   }
   assert.ok(!get('card').hidden,JSON.stringify([stage.dataset,window.__foxCue,get('finger').ring,lastMove]));
+  if(!touch)p.frames(73);
   if(!touch)assert.ok(document.activeElement?.classList.contains('primary'),'focus result '+document.activeElement?.id);
   const {result,scene}=p.state();
   if(lesson){assert.ok(result.passed);return 'complete';}
   return result?(result.score??Math.round(100*quality(result.parts))):moon(scene.top).score;
 }
 export async function accessBots(filter='',modes=['learn','take','production','trick'],methods=['keys','tap','assist']){
+  // The Node module cache keeps each simulated page alive. Release the
+  // page graphs every three parts, even when called from the week bot.
+  if(!filter){
+    for(let i=0;i<list.length;i+=3)execFileSync(process.execPath,[
+      fileURLToPath(import.meta.url),list.slice(i,i+3).join(','),modes.join(','),methods.join(',')
+    ],{stdio:'inherit'});
+    return;
+  }
   let failures=0;
   const rows=[];
   for(const [i,id] of list.entries()){
     if(filter && !filter.split(',').includes(id))continue;
     const row={part:id,check:'PASS'};
     for(const method of methods)for(const mode of modes){
-      if(method==='assist'&&mode==='trick')continue;
+      if(method==='assist'&&mode==='trick'&&id!=='street')continue;
       const score=perform(await ready(i,mode,method),i+1,method);
       row[method+' '+mode]=score;
       if(score!=='complete' && score<(method==='assist'?1:60)){failures++;row.check='FAIL';}

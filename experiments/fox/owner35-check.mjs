@@ -366,7 +366,7 @@ test('B Tour holds remain enabled beside Bow advice',async()=>{
 });
 test('C NEXT destinations, including ready and unfunded rungs',async()=>{
   for(const [key,n,to,target,edit] of [
-    ['after-bow',1,'buyer'],['after-bow',1,'trick',0,s=>s.stars=0],
+    ['after-bow',1,'show',2],['after-bow',1,'show',2,s=>s.stars=0],
     ['bow-ready',1,'encore'],['bird-tour-ready',2,'tour',0,s=>s.tour.gross=s.encore.gross=0],
     ['school-ready',3,'school'],['bird-tour-ready',2,'practice',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
     ['watchman',2,'part',3],['after-bow',2,'lesson'],
@@ -385,9 +385,22 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     const p=await load(raw);
     if(n===1)p.goPage('stage');
     else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();p.idle();}
+    if(n===1 && to==='open'){
+      // A funded opening stays actionable alongside the new debut.
+      assert.equal(p.get('climb').dataset.to,'show');
+      assert.ok(!p.get('openingRow').hidden);
+      const before=p.state().run.company.jobs[0].rehearsal.record;
+      p.press('open');
+      assert.ok(p.state().run.company.jobs[0].rehearsal.record>before);
+      continue;
+    }
     assert.equal(p.get('climb').dataset.to,to,key+' '+n+' '+p.get('climb').textContent);
     p.press('climb');
     const h=p.state().run;
+    if(to==='show'){
+      assert.equal(h.job,target);assert.equal(h.mode,'production');assert.ok(h.showOffer.amount>0);
+      continue;
+    }
     if(to==='practice'){assert.equal(h.screen,'play');assert.equal(h.mode,'take');}
     else if(to!=='lesson' && to!=='part')assert.ok(h.screen!=='play',to);
     if(['buyer','trick'].includes(to)){
@@ -401,7 +414,10 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     if(to==='lesson'){through(p);assert.equal(p.state().run.mode,'learn');}
     if(['trick','buyer'].includes(to))assert.ok(p.get('drawer').open && !p.get('starShop').hidden);
     if(['encore','tour','school'].includes(to))assert.equal(p.get(({encore:'reset',tour:'loft',school:'classReset'})[to]).dataset.target,to);
-    if(to==='helper')assert.equal(p.get('house').dataset.page,'school');
+    if(to==='helper'){
+      assert.equal(p.get('house').dataset.page,'stage');
+      assert.ok(rate(h.company)>rate(s));
+    }
     if(target>1)assert.equal(+p.get('partTitle').dataset.job,target);
     if(to==='open'){
       assert.ok(!p.get('drawer').open && !p.get('openingRow').hidden);
@@ -515,9 +531,9 @@ test('School needs a level, warns on lost pay and suppresses equal rounded rates
   assert.ok(screen.hidden);assert.match(p.get('lockedPosts').textContent,/Screen/);
   assert.ok(screen.children[1].disabled && screen.children[2].disabled);
   assert.ok(rate({...s,places:{...s.places,wicks:1}})<rate(s));
-  assert.match(detail(light).textContent,/^−[\d.]+% pay$/);
+  assert.match(detail(light).textContent,/^−[\d.]+ a second$/);
   assert.ok(detail(light).classList.contains('loss') && light.children[2].disabled);
-  assert.match(detail(seats).textContent,/^\+[\d.]+% pay$/);
+  assert.match(detail(seats).textContent,/^\+[\d.]+ a second$/);
   assert.ok(!detail(seats).classList.contains('loss') && !seats.children[2].disabled);
   assert.equal(W.frame.loss(17.3-17.26),'+1: −0.04 a second');
   assert.equal(W.frame.plusRate(W.number(17.3),W.number(17.26)),'+1: no change yet');

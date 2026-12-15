@@ -96,7 +96,7 @@ for (const [i, job] of [moon, bird, bite].entries()) {
   p.click('settings');
   assert.ok(p.get('leave').hidden);
   p.click('back');
-  p.frame();
+  // closeSheet sets the frame clock when Resume is pressed.
   p.frames(120);
   p.click('settings');
   const switched = p.state();
@@ -202,7 +202,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.44.0');
+    assert.equal(resumed.company.version, '0.44.1');
   } finally {
     Date.now = clock;
   }

@@ -2328,6 +2328,8 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #actions{display:grid;grid-template-columns:1fr 1.45fr;gap:var(--space)}
 #actions button{height:56px;padding-inline:var(--space)}
 #actions button[data-detail]:not([data-detail=""])::after,#begin[data-detail]::after{content:attr(data-detail);display:block;line-height:1.2;letter-spacing:normal}
+#actions #playNext:not([data-idle=""]) {min-height:56px;height:auto;white-space:normal}
+#actions #playNext:not([data-idle=""])::after {content:attr(data-detail) " " attr(data-idle);font-size:var(--detail);line-height:1.1}
 #actions button:not(.primary)::after{color:var(--muted)}
 #partTitle{display:flex;align-items:center;justify-content:center;gap:var(--s2)}
 #partTitle strong{font:700 var(--label)/1 var(--story)}
@@ -2614,6 +2616,7 @@ main#theatre #stage[data-scene=play][data-mode=production][data-job=moon] canvas
 }
 #theatre #nudges button:active {transform:translateY(2px)}
 body:has(#stage[data-scene=play]) .kit-keys.on {
+  animation:none;
   top:auto; /* ?keys=1 pins the line to the top: without this it stretches over the stage */
   width:max-content;max-width:94vw;bottom:calc(2px + env(safe-area-inset-bottom));
   padding:4px 8px;font-size:clamp(12px,2.9vw,14px)
@@ -2623,7 +2626,7 @@ body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-off
 
 #goals {display:flex;gap:4px;align-items:stretch;flex:none}
 #goals #climb {flex:1 1 auto;min-width:0;white-space:normal}
-#goals #cover {flex:0 0 42%;white-space:normal;line-height:1.2;--base-col:#164441;--fg:#cdfff0}
+#goals #debut,#goals #cover {flex:0 0 42%;white-space:normal;line-height:1.2;--base-col:#164441;--fg:#cdfff0}
 #summaryBody .invitation {display:flex;gap:8px;flex-wrap:wrap;margin-block:8px}
 #summaryBody .invitation button {flex:1 1 auto;min-height:44px;padding-inline:10px}
 .frame [data-hold][data-confirm]::after {
