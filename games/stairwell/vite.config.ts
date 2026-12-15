@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { firstTitlePage } from '../../shared/first-title-plugin.ts';
 
 export default defineConfig({
   base: '/stairwell/',
+  plugins: [firstTitlePage()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,

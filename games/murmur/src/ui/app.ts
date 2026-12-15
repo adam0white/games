@@ -46,14 +46,13 @@ import type {
   NewInput,
   Page,
 } from '../sim/types.ts';
-import { type CallOptions, openCall } from './call.ts';
+import type { CallOptions } from './call.ts';
 import { callAtAddress } from './call-address.ts';
 import { freshCanonicalWeek } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
 import { required } from './dom.ts';
 import { showFeedback } from './feedback.ts';
-import { openHalil } from './halil.ts';
 import { HALIL_ANNOUNCED } from './halil-announced.ts';
 import { doneLine, journalLines, journalMinute, liveRecords, type MomentRecord } from './journal.ts';
 import { lab } from './lab.ts';
@@ -548,16 +547,18 @@ export async function start() {
   });
   const call = callAtAddress();
   if (call)
-    showCall({
+    await showCall({
       ...call,
       bothWays: true,
       // A new page, because this one may have been opened without recording.
       leave: () => location.replace(location.pathname),
       screen: call.keep ? (name) => lab.screen(name) : () => {},
     });
-  else if (new URLSearchParams(location.search).get('with') === 'halil') playHalil();
+  else if (new URLSearchParams(location.search).get('with') === 'halil') await playHalil();
   else if (!s) title();
   finishStartup();
+  // Also for a player who is offline by the time a story ends.
+  fetchCampaigns().catch(() => {});
 }
 
 function expireToast() {
@@ -580,13 +581,35 @@ function siteStorage(): Storage | null {
   }
 }
 
+type Campaigns = typeof import('./campaigns.ts');
+let campaigns: Campaigns | null = null;
+const fetchCampaigns = async () => {
+  campaigns ??= await import('./campaigns.ts');
+};
+/** Opens at once when they have arrived. Until then the page stays as it is, and any other choice wins. */
+async function withCampaigns(open: (arrived: Campaigns) => void): Promise<void> {
+  const attempt = loadGeneration;
+  if (!campaigns)
+    try {
+      await fetchCampaigns();
+    } catch {
+      if (attempt !== loadGeneration) return;
+      toast = 'This part did not load. Check your connection, then reload the page.';
+      title();
+      return;
+    }
+  if (campaigns && attempt === loadGeneration) open(campaigns);
+}
+
 /** Halil's month has its own page, rules and save. Dilan's week is put away first, so nothing of hers is written. */
 function playHalil() {
   loadGeneration++;
   destroyScene();
   cancelAnimationFrame(raf);
   s = null;
-  openHalil(app, { leave: title, screen: (name) => lab.screen(name) });
+  return withCampaigns(({ openHalil }) =>
+    openHalil(app, { leave: title, screen: (name) => lab.screen(name) }),
+  );
 }
 
 /** The call between the two of them opens by itself once, when both stories have been finished here. */
@@ -594,7 +617,7 @@ function playCall(): boolean {
   const keep = siteStorage();
   const before = keep && (loadCall(keep)?.before ?? bothFinished(keep));
   if (!keep || !before) return false;
-  showCall({ keep, before, leave: title, screen: (name) => lab.screen(name) });
+  void showCall({ keep, before, leave: title, screen: (name) => lab.screen(name) });
   return true;
 }
 function showCall(options: Omit<CallOptions, 'look' | 'sound'>) {
@@ -602,7 +625,9 @@ function showCall(options: Omit<CallOptions, 'look' | 'sound'>) {
   destroyScene();
   cancelAnimationFrame(raf);
   s = null;
-  openCall(app, { ...options, look: sceneLook(), sound: readPref('murmur-warning-muted') !== '1' });
+  return withCampaigns(({ openCall }) =>
+    openCall(app, { ...options, look: sceneLook(), sound: readPref('murmur-warning-muted') !== '1' }),
+  );
 }
 
 /** A week whose copy this version refused to open. */
