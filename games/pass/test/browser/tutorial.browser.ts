@@ -19,7 +19,9 @@ async function expectPracticeInView(page: Page, step: string) {
     )
     .toBe(true);
 
-  for (const control of [page.locator('.teaching-target'), ...(await cue.locator('p, button').all())]) {
+  // The first step stands above the plan page, and the button it names is further down that page.
+  const target = step === 'plan' ? [] : [page.locator('.teaching-target')];
+  for (const control of [...target, ...(await cue.locator('p, button').all())]) {
     await expect(control).toBeInViewport({ ratio: 1 });
     await expect
       .poll(() =>

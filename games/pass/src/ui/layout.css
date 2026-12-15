@@ -140,12 +140,21 @@ button.chosen {
   font-size: 13px;
   margin: 8px 0;
 }
+/* Three lines of speech where the phone is tall enough; the row scrolls otherwise. */
+.people-service {
+  --caption-height: 48px;
+}
+@media (max-width: 767px) and (min-height: 761px) {
+  .people-service {
+    --caption-height: 64px;
+  }
+}
 .people-service {
   display: grid;
   height: 100dvh;
   padding: 0;
   grid-template-columns: 100%;
-  grid-template-rows: 44px 36px auto 196px 48px minmax(0, 1fr);
+  grid-template-rows: 44px 36px auto 196px var(--caption-height) minmax(0, 1fr);
   grid-template-areas: "top" "state" "rail" "scene" "caption" "sheet";
   overflow: hidden;
 }
@@ -157,7 +166,8 @@ button.chosen {
   grid-area: rail;
   display: flex;
   height: auto;
-  min-height: 56px;
+  /* The row scrolls sideways, so without this the page could press it lower than the slips in it. */
+  min-height: min-content;
   max-height: min(30dvh, 240px);
   padding: 4px 8px;
   overflow-x: auto;
@@ -166,6 +176,14 @@ button.chosen {
 }
 .people-service .rail.empty {
   display: flex;
+  min-height: 56px;
+}
+/* On a phone the cooks' buttons stand below the orders. The empty row keeps the height of one slip, so that they do
+   not move away from a finger when an order comes or goes. */
+@media (max-width: 767px) {
+  .people-service:not(:has(.teaching-cue)) .rail.empty {
+    min-height: 130px;
+  }
 }
 .people-service .rail-clear {
   align-self: center;
@@ -204,10 +222,10 @@ button.chosen {
 .people-service .caption {
   grid-area: caption;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   gap: 4px;
-  height: 48px;
-  min-height: 48px;
+  height: var(--caption-height);
+  min-height: var(--caption-height);
   margin: 0;
   padding: 2px 10px;
   font-size: 13px;
@@ -239,8 +257,9 @@ button.chosen {
   background: var(--paper);
   flex: none;
   min-height: 56px;
-  height: 56px;
   margin: 0;
+  /* Covers the few pixels above it, where the text scrolled behind it showed. */
+  box-shadow: 0 -6px 0 var(--paper);
   display: flex;
 }
 .people-service .crew {
@@ -501,7 +520,7 @@ button.chosen {
 
 /* The stock row. The crew panel scrolls during service. */
 .people-service.kitchen-service {
-  grid-template-rows: 44px 36px auto auto 150px 48px minmax(0, 1fr);
+  grid-template-rows: 44px 36px auto auto 150px var(--caption-height) minmax(0, 1fr);
   grid-template-areas: "top" "state" "stock" "rail" "scene" "caption" "sheet";
 }
 #kitchen-stock {
@@ -523,13 +542,13 @@ button.chosen {
 
 @media (max-width: 767px) {
   .people-service.kitchen-service.inspecting {
-    grid-template-rows: 44px 36px auto auto clamp(100px, 20dvh, 140px) 48px minmax(0, 1fr);
+    grid-template-rows: 44px 36px auto auto clamp(100px, 20dvh, 140px) var(--caption-height) minmax(0, 1fr);
   }
 }
 
 /* Keep the cause and lost payment below the kitchen picture, outside the order scroll. */
 .people-service.kitchen-service.early-service {
-  grid-template-rows: 44px 36px auto auto 120px auto 48px minmax(80px, 1fr);
+  grid-template-rows: 44px 36px auto auto 120px auto var(--caption-height) minmax(80px, 1fr);
   grid-template-areas: "top" "state" "stock" "rail" "scene" "causes" "caption" "sheet";
 }
 .early-service .scene {
@@ -543,6 +562,12 @@ button.chosen {
 #service-account {
   max-height: 6lh;
   overflow-y: auto;
+}
+/* A short phone gives the room to the orders. This account scrolls. */
+@media (max-width: 899px) and (max-height: 760px) {
+  #service-account {
+    max-height: 3lh;
+  }
 }
 @media (min-width: 900px) {
   .people-service.kitchen-service.early-service {

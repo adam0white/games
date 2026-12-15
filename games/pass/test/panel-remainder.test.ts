@@ -23,7 +23,7 @@ it('keeps the station and cover answers distinct even when one cook refuses reli
   const row = { ...boardDefaults(s)[0]!, accepted: true, cover: 'dilek', coverAccepted: false };
   expect(agreementStatus(s, row, false)).toBe('Selim agreed. Dilek has not agreed to cover.');
   expect(agreementStatus(s, { ...row, accepted: false }, false)).toBe(
-    'Selim has not agreed to this plan. Choose another station for Selim, or open with nobody there. Dilek has not agreed to cover.',
+    'Selim has not agreed to this plan. You can change the plan, or open the doors and ask Selim again later. Dilek has not agreed to cover.',
   );
   expect(agreementStatus(s, row, true)).toBe(
     'Waiting for a new answer from Selim. The previous answer is below.',

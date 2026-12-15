@@ -23,7 +23,7 @@ export function closingChoices(s: GameState): string {
   const plans = (s.board?.rows ?? [])
     .map(
       (row) =>
-        `${nameOf(s, row.cook)}${row.accepted ? ' agreed to' : ' did not agree to'} ${row.station === 'cold' ? 'the cold side' : row.station === 'dish' ? 'the dishes' : `the ${row.station}`}, with a meal break at ${String(Math.floor(row.breakAt / 60)).padStart(2, '0')}:${String(row.breakAt % 60).padStart(2, '0')}. ${row.cover && row.coverAccepted ? `${nameOf(s, row.cover)} agreed to take over.` : 'Nobody agreed to take over during that break.'}`,
+        `${nameOf(s, row.cook)}${row.accepted ? ' agreed to' : ' did not agree to'} ${row.station === 'cold' ? 'the cold side' : row.station === 'dish' ? 'the dishes' : `the ${row.station}`}, with a meal break at ${String(Math.floor(row.breakAt / 60)).padStart(2, '0')}:${String(row.breakAt % 60).padStart(2, '0')}. ${row.cover ? `${nameOf(s, row.cover)} ${row.coverAccepted ? 'agreed' : 'did not agree'} to take over during that break.` : 'You chose nobody to take over during that break.'}`,
     )
     .join(' ');
   const request =
@@ -45,15 +45,24 @@ export function closingChoices(s: GameState): string {
 export function serviceAccount(s: GameState): string {
   const lost = s.tickets.filter((t) => t.status === 'walked' && t.due === undefined);
   const served = s.tickets.filter((t) => t.status === 'served' && t.due === undefined);
-  const causes = lost.map((t) => {
+  const causes = new Map<string, number[]>();
+  for (const t of lost) {
     const waiting = [
       t.doneGrill < t.grill ? 'the grill' : '',
       t.doneCold < t.cold ? 'the cold side' : '',
       t.doneOven < t.oven ? 'the oven' : '',
     ].filter(Boolean);
-    return waiting.length
-      ? `Table ${t.table} left waiting for ${waiting.join(' and ')}.`
-      : `Table ${t.table} left before its food reached the table.`;
-  });
-  return `Tables: ${served.length} served; ${lost.length} left. Lost meal payments: ${lira(lost.reduce((sum, t) => sum + t.price, 0))}.${causes.length ? ` ${causes.join(' ')}` : ''}`;
+    const cause = waiting.length
+      ? `Left waiting for ${waiting.join(' and ')}`
+      : 'Left before the food reached the table';
+    causes.set(cause, [...(causes.get(cause) ?? []), t.table]);
+  }
+  const lines = [...causes].map(
+    ([cause, tables]) => `${cause}: table${tables.length === 1 ? '' : 's'} ${tables.join(', ')}.`,
+  );
+  return [
+    `Tables: ${served.length} served; ${lost.length} left.`,
+    `Lost meal payments: ${lira(lost.reduce((sum, t) => sum + t.price, 0))}.`,
+    ...lines,
+  ].join(' ');
 }
