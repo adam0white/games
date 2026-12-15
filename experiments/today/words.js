@@ -23,7 +23,7 @@ export const TABLES = {
     // The bots' names as the server sends them (workers/lab-ai BOT_NAMES), shown in the page's language; the bot tag stays.
     botn_drift: 'Drift bot', botn_careful: 'Careful bot', botn_greedy: 'Greedy bot', botn_quick: 'Quick bot', botn_shaky: 'Shaky bot',
     lately: 'Lately', setOn: '{n} set {s} on {game}', botsSet: 'Bots set today’s par on {game}', none: 'Nothing yet.',
-    about: 'About', privacy: 'Privacy',
+    about: 'About', privacy: 'Privacy', settings: 'Settings',
     follow: 'Follow along', feed: "What's new (feed)", feedWhat: 'New games and changes, for any feed reader.',
     newsletter: 'Email me new games', email: 'Your email', subscribe: 'Sign up', discord: 'Join the Discord',
     newsTitle: "What's new", newsMore: 'More ({n})',
@@ -68,7 +68,7 @@ export const TABLES = {
     par: 'Geçilecek puan:', people: 'Bugün {n} kişi puan paylaştı', boardsReady: 'Masalar yüklendi.', rowsPeople: 'Kişilerin en iyileri',
     botn_drift: 'Akıntı botu', botn_careful: 'Dikkatli bot', botn_greedy: 'Açgözlü bot', botn_quick: 'Hızlı bot', botn_shaky: 'Titrek bot',
     lately: 'Son olanlar', setOn: '{n}, {game} oyununda {s} yaptı', botsSet: 'Botlar {game} için bugünün puanını koydu', none: 'Henüz bir şey yok.',
-    about: 'Hakkında', privacy: 'Gizlilik',
+    about: 'Hakkında', privacy: 'Gizlilik', settings: 'Ayarlar',
     follow: 'Takip et', feed: 'Yenilikler (akış)', feedWhat: 'Yeni oyunlar ve değişiklikler, her akış okuyucusu için.',
     newsletter: 'Yeni oyunları e-postayla gönder', email: 'E-postan', subscribe: 'Kaydol', discord: "Discord'a katıl",
     newsTitle: 'Yenilikler', newsMore: 'Daha fazla ({n})',

@@ -104,6 +104,8 @@ export const MUSIC_WORDS = { en: { on: 'Music: on', off: 'Music: off' }, tr: { o
 let shared = null;
 const musicSet = () => (shared ??= settings('kit', { music: { values: ['1', '0'], def: '1', key: MUSIC_KEY } }));
 export const musicOn = () => musicSet().get('music') === '1';
+// For a switch drawn elsewhere (the root page's Settings sheet): the same key, and other tabs hear of it as usual.
+export const setMusic = on => { musicSet().set('music', on ? '1' : '0'); };
 // Another tab, or a page coming back from the back-forward cache, may have changed it: read storage again.
 function fresh() { if (read(MUSIC_KEY) !== null) shared = null; }
 try { addEventListener('storage', e => { if (e.key === MUSIC_KEY) fresh(); }); addEventListener('pageshow', e => { if (e.persisted) fresh(); }); } catch {}

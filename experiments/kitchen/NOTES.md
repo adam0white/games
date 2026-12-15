@@ -5,7 +5,7 @@ Catch falling ingredients on a tray, cook them, ring up the guest at a cartoon c
 ## Loop
 
 1. A guest walks up. Their order is on the ticket at the bottom left ("3 potatoes", "2 strawberries, 1 banana").
-2. Catch: drag the tray (finger, mouse or arrow keys). Catching anything the ticket does not ask for opens a card: **Catch again** (start the catch over, free) or **Pay N to toss it** (keep going).
+2. Catch: drag the tray (finger, mouse or arrow keys). Catching anything the ticket does not ask for sticks to the tray while play goes on (since 2026-12-14): carry it to the bin at the left edge (free, half a second), tap **Toss** (coins), or **Start over**; a second wrong one tips the tray. The setting "Wrong catch: stop and ask" brings back the old card: **Catch again** (start the catch over, free) or **Pay N to toss it** (keep going).
 3. Cook, by recipe: chop (swipe across), fry (hold, let go in the green), microwave (tap to stop the needle in the green), blend (tap fast).
 4. Serve: the total is keyed in digit by digit. Tap the register once: the guest's bills and coins flutter into their slots in the drawer, coins fly to the counter, and it closes itself. The register: the drawer springs open with a coin ding and the coins fly to the counter; tap again to close it (clunk).
 5. After the day's guests, the day card shows coins and tips. **Restaurant** opens the shop.
@@ -1391,3 +1391,143 @@ The tester wants it; this run did not build it, because it changes who comes to 
 - Ways to answer it: a "Fresh!" shout from the Wheel that pulls the nearest waiting guest back, a lower price for a day, or beating the rival's daily count for a bonus at day end.
 - Rule for players' days: the rival's chance must come from its own seed stream (for example the day seed mixed with a fixed salt), or from a dated switch, so days already played do not change (`AGENTS.md`, Consistency for players). Guests and dishes keep their current draws.
 - Measure it with `node bots.mjs` and `measure.mjs` against coins a day before tuning, as for the famous chef.
+
+## 2026-12-14: full treatment round, slice 1: a wrong catch no longer stops play
+
+Why. Play records 2026-11-29 to 12-14 (22 runs, 8 ids, 35.7 min): "Catch again" was the most tapped button in the game (36 taps;
+"Pay to toss" 3). One rank-3 dish needed 4 then 5 restarts. Three blind mid-game playtests (model players from saves at ranks 2, 4 and 7,
+stepped time, `walks/playtest.mjs`) each named the card chain as the worst moment. No person has played the new rule yet.
+
+Rule. A wrong catch sticks to the tray (`c.stuck`); the order cannot finish while it is there. Three ways out: hold the tray at the bin
+edge (`BIN_SIDE = -1`, left) for `SHAKE = 0.5` s, free; **Toss** (T), `payCost` coins, at once; **Start over** (R). A second wrong catch
+while one is stuck tips the tray: the order restarts. Famous-chef visits keep the card and their one-retry rule. Setting `extra`
+(`kitchen-extra`): `live` (default) or `card`. Records: event `extra {how}` with `shake`, `pay`, `tipped`, `over`, `cardPay`, `cardOver`.
+
+Measured (`node measure.mjs extra 400`, new hand, seconds per catch, median / p90):
+
+| rank | card, catch again | card, pay | live, bin | live, pay |
+|---|---|---|---|---|
+| 2 | 17.9 / 58.3 | 8.4 / 15.9 | 6.9 / 12.8 | 6.2 / 11.0 |
+| 4 | 26.2 / 88.1 | – | 7.0 / 17.8 | 5.7 / 12.2 |
+| 6 | 34.3 / 167.6 | – | 7.8 / 21.3 | 6.0 / 14.1 |
+| 8 | 34.5 / 198 | – | 8.6 / 22.2 | 6.4 / 18.5 |
+
+Pass lines. Stated honestly: they were formed before the final run but not written here before the first trial. (1) Free way out p90 at most
+half of catch-again p90 at every rank: met. (2) Paying at least 1 s faster than the bin at ranks 3 to 6, so the coins buy something: met.
+(3) Coins spent by a player who always pays no more than 20% above the card: missed by a point at ranks 6 and 8 (+21%); left, since the
+free way out now exists. `--off` makes every live row equal its card row (checked).
+
+Tried and dropped. Shaking it off at either edge with a 0.3 s hold: the free way cost no time, so paying was never worth it. A line of
+explanation under the setting: no permanent explaining text. Live rule during famous-chef visits: their one-retry rule is the point of the visit.
+
+Review of this slice (another model, adversarial, 10 findings; 8 fixed here). Fixed: a right or middle click on Toss or Start over
+did the action; the two buttons sat above the pause card; flying food survived Quit into the next run; reduced motion still rocked the
+stuck thing; the first-three-times coach line could be used up unseen when two wrong things landed in one frame; the tip did not count
+as a wrong catch in the records; run records did not carry the `extra` setting; the day card left out toss fees. Left: two tabs
+overwriting each other's save (older fault, in the bug sweep); the bin can touch the top of a five-row ticket at 320 px.
+
+Slice 2, same round: what the four playtests agreed on.
+- Story day card: rows now sum to the change in the wallet. New rows: tossed wrong catches, "Rewards and specials" (mission rewards,
+  specials, a won fight: whatever no other row names), and "Today". Checked on a day with a hired cook: 126 + 46 − 32 + 120 = +260,
+  wallet 310 to 570. The Rush end card is not itemised yet.
+- Shop: cards keep their places for one visit (a purchase used to re-sort them under the finger); the rank box shows
+  "Buildings B + rank F = T · N more coins to go" (`sim.rankCost`); the dead rank button scrolls to the next purchase and its text no
+  longer says "1000" beside "Save 888 more".
+- Wheel: a line above the ring says what a prank does to this guest (moody: tip up a quarter; calm: no tip). Rob shows its coins,
+  Hire its daily wage; Rob, Hire and Fight are tinted because the line is not true of them. Names fit their circles (two lines). The
+  opening spin is 0.3 s, the same as the tap guard, so no tap is swallowed while it still moves.
+  Not done: the eight pranks still differ only in animation.
+- Pause card: settings sit in a fixed two-column grid, so a label change no longer moves the next button. "Guests: strict/kind" is now
+  "Judging: ...", "Guests: shown/tickets only" is "Guest figures: ...".
+Screens checked at rest at 390x844 (English) and 320x568 (Turkish): shop, Wheel, pause card, day card.
+
+Checks. `bots.mjs` block "live extras" (mutation: letting the order finish while stuck fails it). `walks/live.mjs` drives the real page at
+390x844 and 320x568 (Turkish): sticks, buttons clear the ticket and are 44 px, bin, Toss, tip, R, pause, the card setting. The walk has
+one known flake ("second wrong catch never came", about 1 run in 5: the falling stream gave no second wrong item in time).
+Under 360 px the two buttons show icons only.
+
+## 2026-12-14: lunch races (rival days), a Story day you can win or lose
+
+Why. A depth review said Story days hold no real decision: the day cannot be lost, and who to call next does not matter because the
+game calls the right guest by itself. The line and its walkouts were already there; nothing was at stake in the order of calls.
+
+Rule (`rival.js`, pure). Every third Story day from the Bistro, three guests arrive with a flag that runs down from the moment they
+join the line (59 s at ranks 2 and 3, 67 s above; first 64 and 72, see the third review below). The flag stops at the plate. Plate their dish before it runs out: a point and half the dish price as a bonus.
+Late, or they walk out, or they are robbed or hired away: the point goes to the Copper Pot across the street; a late guest still eats
+and pays. Most points wins the day: a prize of 20 + 10 per rank, and a win/loss/streak count in `kitchen-rival`. Losing costs nothing
+but the bonus. The game's own call (closest to walking out) ignores flags on purpose: the choice is the player's.
+Setting `rival` (menu cog): on (default) or off. Records: `rival {won, how}` per flagged guest, `rivalDay {mine, theirs, won, prize, lost}`.
+Flagged guests are chosen by place in the day from their own seed stream, so no other seeded draw moves.
+
+Pass lines, written before the browser trial (`node rival-measure.mjs 2000 --check`; service times as bots.mjs: new hand 42 s, good 29 s):
+- a new hand who calls flagged guests first wins 40 to 70% of rival days at every rank: met, 54 to 59% (first model: 44 to 64%).
+- a new hand who never chooses wins under 10%: met, 1 to 6%. So the choice decides the day.
+- choosing costs something: flag-first loses more ordinary guests than the default at every rank (for example 2.72 against 2.34 at rank 4): met.
+A good hand who calls flags first wins 95 to 99%: the race is about choosing, and is easy for a fast cook. Not tuned further.
+
+Tried and dropped. One flag time of 72 s at every rank: at the Bistro (four or five guests, three flagged) a new hand won 81%.
+A first version of the marking loop stopped at two guests (it re-read a shrinking list); found in the browser trial when the score
+never passed 2, fixed, and every number above was measured after the fix.
+
+Checked in the page at 390x844 (English) and 320x568 (Turkish) from a rank-2 save: score chip, flag bars on the line cards, the day
+card row and line; the day card still sums to the wallet (76 + 30 + 62 + 110 = +278). The scripted follower cooks far faster than a
+person, so its 3 to 0 says nothing about balance. No person has played a lunch race.
+Not done: no flag over the guest figure in the room (only on the line cards and the chip); Rush has no rival.
+## 2026-12-14: bug sweep from a code review
+
+A static review by another model listed fourteen findings and five number mismatches. Each was checked in the code first; all
+nineteen held. Rules in `shift.js` and `story.js` got a failing check in `bots.mjs` (block "review fixes") before the fix, and a
+mutation run reverted each new rule once to confirm its check fails. A throwaway page probe (not kept) checked four browser fixes
+and failed on the old code: the golden knife style change (threw `b.clone is not a function`), the sound toggle (wrote old coins
+back), the storage reload on the menu, and staff settlement on quit and reload. The other page fixes (Wheel button and line after
+a pause, the action sheet, seeded chopping and alarm, the plate, reduced motion, the fight commit, the clock, the gauge, the golden
+banner, the replay goal) were traced by reading only; the phone check and `walks/live.mjs` pass but do not exercise them.
+
+Fixed:
+- A Rush shift that served nobody earns no star and no mission; the HUD uses the same rule (`sh.starsOf`).
+- A guest in a Rush fist fight does not walk out during it (`e.fighting`), and the fight's result is applied the moment it ends.
+  The robber fight's coins also move at that moment, so a quit or pause in the next 0.9 s cannot undo or delay them.
+- Staff wages and owed shifts are settled once a day worked, also when the day is left by Menu or by a reload (new key
+  `kitchen-staffdue`, set when a day starts with staff or someone is hired). Decision: Play then Menu with staff on the books
+  costs a day's wages and an owed shift even with nobody served. The alternative is to set the mark at the first payment.
+- Saved open story missions take their current goal and mood (`story.reopen`). A Wheel mission for a moody guest counts only on
+  one ("Too fussy?" paid for Cook it! on anyone). An armed then-feed mission is dropped on load and at the start of a day.
+- Missions today's cards open get their mood and dish in today's plan.
+- After a pause the Wheel button comes back if the order still offers it, and the waiting line shows again (also after the extra card).
+- The Rush action sheet updates its buttons as the shift moves.
+- Chopping boards (piece angle, so hit width, and slide phase) and the robber alarm draw from their own streams of the day seed;
+  pieces slide on station time. Existing streams are untouched.
+- The golden knife no longer breaks style changes (cloned `baseMats` were plain JSON).
+- A plate left by quitting during register cleanup is removed.
+- Under reduced motion, urgent rings and halos are steady.
+- A setting toggle (sound) writes only its own field, and a tab on the menu or in the shop takes in a save another tab wrote.
+- Words: a big spender "pays more than double" (the rule is 2.2x; changing the rule would move every measured Rush target).
+- The Rush clock rounds up. The pan gauge shows the heat it is judged at after Back. A step strict guests will send back is not
+  called "Perfect!" and a strict throw shows no "Triple pay" banner (the pay is unchanged). A cleared shift picked again shows
+  and records three stars, as it is played.
+
+Left:
+- Finding 1 in full: a tab in the middle of a day or a Rush still writes its whole save at the next payment, over what another tab
+  did meanwhile. Only the menu and shop take the other tab's save in. A real fix needs merged writes across tabs.
+- The rebel fight and the ordinary day's Wheel fight still settle 0.9 s after they end; neither costs coins, so a quit there only
+  skips a staff loss or a mood change.
+- With zero served and coins over a target, the Rush end card's "next star" line and the HUD's coins/next readout can disagree
+  with the stars shown.
+- Saved story goals are brought up to date only when a day begins: an old save that plays a Rush first keeps the old goal there.
+- A tab that loads while another tab is mid-day with staff settles that day early; the other tab's later save overwrites it.
+
+After the sweep (same day): wages are owed from the first guest who pays, not from the moment the day opens, so Play then Menu with nobody served costs nothing.
+
+Third review (another model, on lunch races and the merge; ten findings). Fixed:
+- A dish plated with a second left lost its flag on the walk to the register (the point was given when the register opened). The flag now stops at the plate.
+- A day of famous chefs and a robber could flag fewer than three guests and record a 0:0 loss. Fewer than three flags: no race that day.
+- A cook hired after the day's first payment was never owed wages if the day was then left. A join after a payment marks the day as owed.
+- A day played to the end with nobody paying charged wages while quitting it did not. Rule now: wages are owed for a day in which a guest paid.
+- The score chip stayed on the menu and shop after quitting mid-order. Every screen change redraws it.
+- The measuring model was wrong in four ways, all found by the reviewer: it used the rank's base guest count (rank 4: 5 guests; the real day has 8, because tables add guests), blank guests (moods shorten patience), a 1.5 s call delay (the page waits 2.5 s) and it let the flag-first cook call a flag that had already run out. `rival-measure.mjs` now builds each day with `sim.dayPlan` and `sim.rareGuests` at the tables the rank needs, and `simulateRivalDay` follows the page. With the true model and the flag stopping at the plate the old times gave a new hand 64 to 72%, so the times came down 5 s (59 and 67). The walkout figures the first model printed were about half the real ones.
+Left, filed as a bead: two tabs open on the same save can still disagree about wages, a fired cook and the race streak (the older two-tab fault).
+
+Closing blind playtest of the merged build (one model, Bistro save, 173 steps: two Story days, a race, a Rush, the shop to the next rank). Both day cards summed to the wallet change (95 to 442; 227 to 301) and the rank cost matched (432 - 320 = 112). The race was understood without help and ended 2 : 1. Fixed from it: "toss it for coins" read as earning coins (now "pay to toss it", and the bin is named as free and at the left edge); the flag bonus floated up unlabelled ("Race bonus +5" now); the flag ran while the Wheel was open. Not fixed, filed: the eight white pranks do the same thing in Story so the Wheel has one note, not a line per action (the Rush sheet has a line each, and "Cook it!" differs between the two); Hire shows no benefit in Story; Rush counters "···" and "🍽 0/6" are unexplained; the Rush end card's mission reward sits outside its sum; three story cards in a row hide the race banner; camera arrows draw over the Pause card; the tester never found how to carry a wrong catch to the bin with the helper hand on.
+
+## 2026-12-15: a load that cannot finish says so
+A cloud test browser sat at "Loading 0%" for two minutes, three times. Reproduced on the live site two ways: WebGL off (the renderer throws, the error was only logged) and model requests that never answer (no timeout). Now: a line under Play says what failed with a Try again button (reload); no new piece for 12 s shows "Still loading: N of M pieces" and clears itself if loading goes on; each model request is dropped after 25 s; record `loadFail {kind: nogl|error|slow, done, total}` so the next report says which case it was. Checked in headless Chromium against this build: WebGL off shows the WebGL line, hanging models show the count line at 12 s, a normal load shows nothing. Not built: a game without WebGL (it is a 3D game). Which case the cloud browser hit is not known; the record will say.

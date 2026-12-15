@@ -696,13 +696,13 @@ export const pageRuns = {
     hub = await hubState();
     assert.equal(hub.still, true); assert.equal(hub.loops, 0, 'less motion: stills by default');
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(r => /-loop\.webp/.test(r.name))), false, 'less motion: no loop is fetched');
-    assert.deepEqual(await page.evaluate(() => { const m = document.querySelector('#motion'); return { pressed: m.getAttribute('aria-pressed'), disabled: m.hasAttribute('disabled') || m.getAttribute('aria-disabled') === 'true' }; }), { pressed: 'false', disabled: false }, 'less motion: the switch is off and can be pressed');
+    assert.deepEqual(await page.evaluate(() => { const m = document.querySelector('#motion'); return { pressed: m.getAttribute('aria-checked'), disabled: m.hasAttribute('disabled') || m.getAttribute('aria-disabled') === 'true' }; }), { pressed: 'false', disabled: false }, 'less motion: the switch is off and can be pressed');
     // Trailer with stills: nothing turns by itself.
     const held = (await hubState()).featured;
     await page.waitForTimeout(7000); assert.equal((await hubState()).featured, held, 'stills: the Trailer does not turn by itself');
     await page.focus('#motion'); await page.keyboard.press('Enter');
     assert.equal((await hubState()).still, false, 'less motion: a press turns the loops on');
-    assert.equal(await page.getAttribute('#motion', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('#motion', 'aria-checked'), 'true'); assert.equal(await page.getAttribute('#motion', 'role'), 'switch', 'Motion is an on/off switch, not a second pressed pill beside List'); assert.equal(await page.getAttribute('#motion', 'aria-pressed'), null);
     await until(page, () => window.hubState().loops === 1, 'less motion, switched on: the loop plays', 8000);
     await page.reload(); await ready(); assert.equal((await hubState()).still, false, 'less motion: the choice to play is kept on a reload');
     await page.click('#motion'); await page.reload(); await ready(); assert.equal((await hubState()).still, true, 'and the choice to stop is kept too');
@@ -715,7 +715,8 @@ export const pageRuns = {
     const globe = () => page.evaluate(() => { const b = document.querySelector('#lang'), r = b.getBoundingClientRect(); return { text: b.textContent.trim(), name: b.getAttribute('aria-label'), globe: !!b.querySelector('svg'), menu: b.getAttribute('aria-haspopup'), open: b.getAttribute('aria-expanded'), big: r.width >= 44 && r.height >= 44 }; });
     assert.deepEqual(await globe(), { text: '', name: 'Language: English. Choose a language', globe: true, menu: 'menu', open: 'false', big: true }, 'the globe has no text and is named for what it does');
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('.kit-lang-ask')].some(b => b.checkVisibility())), false, 'no "+" in the header');
-    const menu = () => page.evaluate(() => { const m = document.querySelector('#topLangMenu'); return { shown: m.checkVisibility(), rows: [...m.querySelectorAll('button')].map(b => [b.getAttribute('role'), b.textContent, b.getAttribute('aria-checked')]), focus: document.activeElement?.textContent ?? '', inside: m.getBoundingClientRect().right <= innerWidth + .5 && m.getBoundingClientRect().left >= -.5 }; });
+    const menu = () => page.evaluate(() => { const m = document.querySelector('#topLangMenu'); if (!m) return { shown: false }; return { shown: m.checkVisibility(), rows: [...m.querySelectorAll('button')].map(b => [b.getAttribute('role'), b.textContent, b.getAttribute('aria-checked')]), focus: document.activeElement?.textContent ?? '', inside: m.getBoundingClientRect().right <= innerWidth + .5 && m.getBoundingClientRect().left >= -.5 }; });
+    assert.equal(await page.evaluate(() => document.querySelector('#topLangMenu, .kit-lang-ask')), null, 'the closed menu and the hidden "+" are not in the page: a reader that ignores hidden met a check mark after the globe');
     await page.click('#lang');
     assert.deepEqual(await menu(), { shown: true, rows: [['menuitemradio', 'English', 'true'], ['menuitemradio', 'Türkçe', 'false'], ['menuitem', 'Request another language…', null]], focus: 'English', inside: true }, 'a press opens the menu, with the focus on the language in use');
     assert.equal((await globe()).open, 'true', 'and says it is open');

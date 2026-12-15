@@ -23,6 +23,8 @@ const timeOf = game => t(game.time[0], { n: game.time[1] });
 const playersText = game => playersOf(game).map(p => t('players:' + p)).join(' · ');
 const together = game => playersOf(game).some(p => p !== 'solo');
 const englishOnly = game => W.lang() !== 'en' && !game.tr;
+// " · Keyboard" for a game that plays without a pointer (catalog.js `keys`).
+const keysText = game => (game.keys ? ' · ' + t('keys') : '');
 const hrefOf = game => `${game.href}?from=small`;
 const dayLabel = day => new Date(day + 'T12:00:00Z').toLocaleDateString(W.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const LABEL = { quick: 'warm', think: 'think', calm: 'calm' };
@@ -30,7 +32,7 @@ const DOTS = 12;
 // A preview that moves: the drawing, a canvas the loop below paints over it once it runs, and the game's hook.
 const livePic = game => `${artOf(game.slug)}<canvas class="live" data-live="${game.slug}" aria-hidden="true"></canvas><span class="hook">${esc(t('hook:' + game.slug))}</span>`;
 const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; if (W.lang() !== 'en') u.searchParams.set('lang', W.lang()); return u.href; };
-function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1600); }
+function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { el.classList.remove('on'); el.textContent = ''; }, 1600); }
 
 const rec = lab('small', { lang: W.lang });
 let mus = null;
@@ -99,6 +101,8 @@ let picture = null; // the share picture for tonight, made when the result card 
 function drawTonight() {
   $('date').textContent = dayLabel(today);
   const st = set.map(game => status(game.slug));
+  // The legend explains the signs on the stops, so it shows once a stop carries one (playtest, 2026-12-15).
+  { const legend = document.querySelector('#tonight .legend'); if (legend) legend.hidden = !st.some(Boolean); }
   const now = st.findIndex(s => !s), done = now === -1, s = streak(set);
   if (s.completed) { rec.start({ day: today, ...mus.snapshot() }); rec.end('night-done', { signs: signs(set), run: s.run }); }
   const fresh = !introSeen() && !Object.keys(night().stops).length && !s.best;
@@ -111,7 +115,7 @@ function drawTonight() {
       <div class="pic">${i === now ? livePic(game) : artOf(game.slug)}</div>
       <div class="txt"><span class="kind">${esc(t('stop', { n: i + 1 }))} · ${esc(t(LABEL[game.kind]))}</span><b>${esc(nameOf(game))}</b>
       ${i === now ? `<span class="line">${esc(lineOf(game))}</span>` : ''}
-      <small>${esc(timeOf(game))} · ${esc(playersText(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}${state}</small>
+      <small>${esc(timeOf(game))} · ${esc(playersText(game))}${esc(keysText(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}${state}</small>
       ${i === now ? `<span class="go">${esc(t('play'))} ›</span>` : ''}</div></a></li>`;
   }).join('');
   if (!done) { $('result').innerHTML = ''; return; }
@@ -184,7 +188,7 @@ function drawDeck() {
     const m = mark(game.slug);
     return `<article class="card ${game.slug}" data-i="${i}" aria-label="${esc(t('nOf', { n: i + 1, of: order.length }))}">
       <div class="pic">${livePic(game)}<div class="badge">${game === pick ? `<span class="pickTag">${esc(t('pick'))}</span>` : ''}<span class="mark ${m.cls}">${esc(t(m.key, m))}</span></div></div>
-      <div class="body"><b>${esc(nameOf(game))}</b><span class="line">${esc(lineOf(game))}</span><small>${esc(timeOf(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small><small class="who${together(game) ? ' with' : ''}">${esc(playersText(game))}</small>
+      <div class="body"><b>${esc(nameOf(game))}</b><span class="line">${esc(lineOf(game))}</span><small>${esc(timeOf(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small><small class="who${together(game) ? ' with' : ''}">${esc(playersText(game))}${esc(keysText(game))}</small>
       <a class="play" href="${hrefOf(game)}" data-slug="${game.slug}" data-where="deck">${esc(t('play'))} ›</a></div></article>`;
   }).join('');
   // Up to twelve cards a dot each; more than that do not fit a 320 px phone beside the arrows, so a count says where the deck is.
@@ -193,7 +197,7 @@ function drawDeck() {
   const n = order.filter(tried).length, of = order.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
   // In three rows by kind (quick, think, calm), each in deck order, so a game is found by what it is like.
-  const tile = game => { const i = order.indexOf(game); return `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}">${artOf(game.slug)}</button>`; };
+  const tile = game => { const i = order.indexOf(game); return `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}"><span class="pic">${artOf(game.slug)}</span><span class="tname" aria-hidden="true">${esc(nameOf(game))}</span></button>`; };
   // A fourth row, the games to play with someone else (two on one phone, a friend by link, online); they also stay in their kind's row.
   const row = (cls, label, games) => `<div class="kindRow ${cls}"><div class="kindName">${esc(label)} <span>${esc(t('rowTried', { n: games.filter(tried).length, of: games.length }))}</span></div><div class="tiles">${games.map(tile).join('')}</div></div>`;
   const withOthers = order.filter(together);

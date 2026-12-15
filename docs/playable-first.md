@@ -1,5 +1,9 @@
 # Playable first: how to take a game from basic to deep
 
+**Start with `docs/big-leap.md` (2026-12-15) when the game is new or the owner calls it thin.** One large unattended
+build with a short brief comes first, and a person plays it. This page is for what follows: tuning a game that a
+person has played. Its reviews, cold reads and pass lines wait until then.
+
 Use this when a game works but the owner finds it thin, or when a new direction is starting. It has been run on
 four games (Cinderhill, Sky Kitchen, Crumbwar, Exile). What each run did and the
 fault behind each rule are in `docs/playable-first-runs.md`. This page is the process only.

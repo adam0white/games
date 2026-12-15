@@ -44,6 +44,8 @@
     <ul id="dailies" class="dailies"><li><a href="/lantern/?daily=1">Lantern: Today's river</a></li><li><a href="/flock/?daily=1">Night Flock: Daily evening</a></li><li><a href="/sling/?daily=1">Seed Sling: Today's garden</a></li><li><a href="/small/night-bells/?daily=1">Night Bells: Daily peal</a></li></ul>
     <details id="dailiesMore" class="dailies-more" hidden><summary></summary><ul id="dailiesRest" class="dailies"></ul></details>
   </section>
+  <!-- Tonight's three small games (today/three.js): with the dailies above, every game of the day is on this page. -->
+  <section id="three" aria-labelledby="h-three" hidden></section>
   <section aria-labelledby="h-clubs">
     <h2 id="h-clubs" data-i18n="clubsTitle">Your clubs</h2>
     <p class="quiet" data-i18n="clubsWhat">A small board for you and your friends, shared by link. No account.</p>
@@ -80,10 +82,11 @@
     <p class="follow"><a class="feedlink" href="/feed.xml" data-i18n="feed">What's new (feed)</a> <span class="quiet" data-i18n="feedWhat"></span></p>
     <div id="followMore" class="follow"></div>
   </section>
-  <p class="foot"><a href="/about/" data-i18n="about">About</a> · <a href="/about/#privacy" data-i18n="privacy">Privacy</a></p>
+  <p class="foot"><a href="/about/" data-i18n="about">About</a> · <a href="/about/#privacy" data-i18n="privacy">Privacy</a> · <a href="/#settings" data-i18n="settings">Settings</a></p>
 </main>
 <script type="module" src="/today/today.js"></script>
 <script type="module" src="/today/river.js"></script>
+<script type="module" src="/today/three.js"></script>
 <script type="module" src="../kit/visit.js"></script>
 </body>
 </html>
