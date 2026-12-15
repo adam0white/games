@@ -48,9 +48,9 @@ test('a cook who did not agree has their answer open', async ({ page }) => {
 });
 
 test('the card about an empty station says where the cook is and what a move costs', async ({ page }) => {
+  // Night 2 has a third cook.
   const s = newGame(42);
-  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
-  queueInput(s, { kind: 'open' });
+  while (s.night < 2 || s.phase !== 'service') advance(s, 'ask');
   await resume(page, s);
   await expect(page.locator('[data-pick="selim"]')).toBeVisible();
   const show = (cookDoing: string | null, otherToo: boolean) =>
@@ -91,6 +91,8 @@ test('the card about an empty station says where the cook is and what a move cos
   await expect(card).toContainText('Dilek is in the bathroom.');
   await expect(card).toContainText('This can last about 20 minutes');
   await expect(card.locator('[data-cover="selim"]')).toContainText('Then nobody works at the grill.');
+  await show('use the bathroom', true);
+  await expect(card.locator('[data-cover="selim"]')).toContainText('Another cook stays at the grill.');
   await show(null, false);
   await expect(card).toContainText('Dilek has stopped work for a moment.');
   await expect(card).not.toContainText('This can last');
@@ -119,4 +121,27 @@ test('the cooks’ buttons stay where they are when an order comes or goes', asy
   });
   expect(tops.map((row) => row.slips)).toEqual([0, 1]);
   expect(Math.abs((tops[1]?.height ?? 0) - (tops[0]?.height ?? 99))).toBeLessThan(1);
+});
+
+test('the practice ends a while after the player has read the reply and closed the panel', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.locator('#new').click();
+  await page.locator('#open-service').click();
+  await page.locator('[data-pick="dilek"]').click();
+  await page.locator('[data-v][data-now]').click();
+  const practice = page.locator('[data-tutorial-step="result"]');
+  await page.clock.runFor(3000);
+  await expect(practice).toBeVisible();
+  // Opened again in time, it stays.
+  await page.locator('#close').click();
+  await page.clock.runFor(2000);
+  await page.locator('[data-pick="dilek"]').click();
+  await page.clock.runFor(9000);
+  await expect(practice).toBeVisible();
+  await page.locator('#close').click();
+  await page.clock.runFor(9000);
+  await expect(page.locator('[data-tutorial-step]')).toHaveCount(0);
 });
