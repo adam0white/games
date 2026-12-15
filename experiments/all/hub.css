@@ -39,19 +39,23 @@ main { padding-bottom: 56px; }
 .who button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: #14151c; font-weight: 600; }
 .who .n { font-size: 12px; opacity: .65; font-variant-numeric: tabular-nums; }
 @media (max-width: 419px) { .who .n { display: none; } }
-/* The switch for the moving previews, with its word: two bars while they move, a triangle while they are still. */
+/* The pill List and Motion share. Motion is an on/off switch, drawn as one below: a knob in a track. */
 .motion { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; flex: none; padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 99px; background: #0000002e; color: var(--paper); font: 500 14px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
 .motion:hover { background: #ffffff14; }
 .motion .ico { width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%, 0 0, 64% 0, 100% 0, 100% 100%, 64% 100%, 64% 0); }
 .motion.off .ico { clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .motion.off { color: var(--dim); }
 .motion[aria-pressed="true"]:not(#motion) { background: var(--paper); border-color: var(--paper); color: #14151c; font-weight: 600; }
-/* List and Motion side by side, the same pill. List's mark is three lines; pressed, it is filled like a pressed filter. */
+/* List and Motion side by side. List's mark is three lines; pressed, it is filled like a pressed filter. */
 .tools { display: flex; gap: 6px; flex: none; }
 @media (min-width: 700px) { .tools { order: 1; } }
 .view .ico { clip-path: none; background: linear-gradient(currentColor 0 0) 0 1px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 6px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 11px / 100% 2.5px no-repeat; }
 .view.off .ico { clip-path: none; }
 .view.off { color: var(--paper); }
+/* Motion: a knob in a track, right and amber while the previews move, left and grey while they are still. */
+#motion .ico, #motion.off .ico { width: 26px; height: 16px; clip-path: none; border-radius: 99px; background: radial-gradient(circle at 18px 8px, #14151c 0 5.5px, transparent 6px), var(--amber); }
+#motion.off .ico { background: radial-gradient(circle at 8px 8px, var(--paper) 0 5.5px, transparent 6px), #ffffff38; }
+#motion { padding-left: 10px; }
 /* Before the script names them, the language, List and Motion buttons hold their room but are out of sight and out of
    the accessibility tree, so a visitor without the script meets no nameless button and nothing moves when they appear. */
 #lang[hidden], #view[hidden], #motion[hidden] { display: inline-flex !important; visibility: hidden; }
