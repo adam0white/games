@@ -17,7 +17,7 @@ function storage(initial = {}) {
     removeItem: (k) => map.delete(k),
   };
 }
-async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, changedHome = false, noSettings = false, beaten = [] } = {}) {
+async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, changedHome = false, noSettings = false, beaten = [], earlyTimer = 0 } = {}) {
   let releaseKit, animationFrame;
   const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
   const rings = [], loads = [], nests = [];
@@ -225,7 +225,8 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
   const timers = new Set(), schedule = globalThis.setTimeout;
   const globals = {
     setTimeout(fn, delay, ...args) {
-      const timer = schedule(fn, delay, ...args);
+      // earlyTimer: the page's 801 ms rematch timer fires that many ms early, as a timer sometimes does by a millisecond.
+      const timer = schedule(fn, delay === 801 ? delay - earlyTimer : delay, ...args);
       timers.add(timer);
       return timer;
     },
@@ -1028,6 +1029,19 @@ test("cloth defaults off, locks with the vote, and reports preference and the ac
   assert.equal(runs[1].data.start.seriesDraws, 0);
   const changes = p.received.flatMap(r => r.data.events || []).filter(e => e.type === "setting");
   assert.deepEqual(changes.map(e => e.data), [{ name: "cloth", from: "off", to: "on", def: "off" }]);
+});
+
+// The flake of 2026-12-15 (two cases here failed about one CI run in ten, with Rematch never sent): the page set one timer
+// 801 ms after a result to open an 800 ms guard, and a timer that fired early left Rematch disabled for good.
+test("Rematch opens even when its timer fires before the 800 ms guard", async t => {
+  const p = await page(t, { off: true, earlyTimer: 40 });
+  p.click("play");
+  const ws = p.sockets[0], s = enter(p, ws);
+  horn(ws, s);
+  await rematchReady(p);
+  assert.equal(p.doc.getElementById("rematch").disabled, false);
+  p.click("rematch");
+  assert.deepEqual(ws.sent, ['[1,"again"]']);
 });
 
 for (const off of [true, false]) test(`a result with ${off ? "recording off" : "a clipped notice"} can vote for cloth without posting`, async t => {
