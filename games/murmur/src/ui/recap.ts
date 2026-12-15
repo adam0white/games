@@ -147,6 +147,9 @@ export function dayRecap(day: number, events: readonly RecapEvent[], page?: Pick
   };
 }
 
+/** Two holds a day, Monday to Saturday, is the most a week can have. */
+const HOLD_WORDS = 'three four five six seven eight nine ten eleven twelve'.split(' ');
+
 /** A completed decision supplies the two story prompts. The journal supplies the player's actual gestures. */
 export function anotherWeekSuggestions(
   s: GameState,
@@ -162,8 +165,9 @@ export function anotherWeekSuggestions(
     suggestions.push('On Tuesday afternoon there was a silence. Someone else filled it.');
   if (did('route-3:route'))
     suggestions.push('Murat asked about Wednesday evening. Aylin was already cooking.');
-  if (thisWeek.filter((record) => record.insisted).length >= 3)
-    suggestions.push('You raised your voice three times. What if you didn’t?');
+  const holds = thisWeek.filter((record) => record.insisted).length;
+  if (holds >= 3)
+    suggestions.push(`You raised your voice ${HOLD_WORDS[holds - 3] ?? holds} times. What if you didn’t?`);
   if (thisWeek.length && thisWeek.every((record) => record.said))
     suggestions.push('You spoke every time. She can also surprise you.');
   if (!otherStarted) suggestions.push('Halil, 61, is cooking for one.');
