@@ -10,7 +10,7 @@ import {
 } from '../src/sim/hf-game.ts';
 import type { BuildingEdition } from '../src/sim/hf-world.ts';
 import { portableLogOdds } from '../src/sim/portable-math.ts';
-import { nativeNotebook, restoreNativeNotebook } from '../src/ui/native-notebook.ts';
+import { nativeNotebook, restoreNativeNotebook, resumeNativeNotebook } from '../src/ui/native-notebook.ts';
 import { createNativeOwnerDispatcher, type OwnerView } from '../src/ui/native-owner-core.ts';
 
 test.each([
@@ -80,6 +80,13 @@ test.each([
   actBuilding(expected, { kind: 'go', to: 'roof' });
   actBuilding(restored, { kind: 'go', to: 'roof' });
   expect(buildingEngine(restored).checkpoint()).toEqual(buildingEngine(expected).checkpoint());
+
+  // A resumed save with this opening gets the complete check and the same recovery.
+  const progress: (number | null)[] = [];
+  const resumed = withLog(local, () => resumeNativeNotebook(notebook, (done) => progress.push(done)).world);
+  expect(progress).toEqual([null]);
+  expect(usedLegacyMathRecovery(resumed)).toBe(true);
+  expect(nativeNotebook(resumed)).toEqual(notebook);
 
   const dispatch = createNativeOwnerDispatcher();
   const opened = withLog(local, () => dispatch({ kind: 'notebook', input: notebook }) as OwnerView);
