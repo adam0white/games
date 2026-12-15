@@ -71,7 +71,7 @@ test('a request says when the resident it lets down has promised a vote', () => 
   expect(activeContestedSituation(world)?.choices[0].cost).not.toContain('promised');
   down.word = 'yes';
   const choices = activeContestedSituation(world)?.choices;
-  expect(choices?.[0].cost).toMatch(/down, who promised you a vote\.$/);
+  expect(choices?.[0].cost).toMatch(/down\. \w+ promised you a vote and will /);
   expect(choices?.[1].cost).not.toContain('promised');
 });
 

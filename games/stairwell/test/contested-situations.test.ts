@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { KAPICI, RIDS } from '../src/sim/building-cast.ts';
-import { SITUATION_KINDS } from '../src/sim/building-types.ts';
+import { SITUATION_KINDS, STORY_KINDS } from '../src/sim/building-types.ts';
 import {
   actBuilding,
   advanceBuildingMinute,
@@ -22,16 +22,22 @@ function advanceTo(world: BuildingWorld, minute: number) {
   }
 }
 
-test('a seeded workweek has two hour-long conflicts each day after Monday, with all four kinds', () => {
+test('a seeded workweek has eight conflicts after Monday, each of its own kind', () => {
   const world = openBuilding(453);
   expect(world.situations).toBeUndefined();
   for (let day = 2; day <= 6; day++) {
     planContestedSituations(world, day);
     const todays = world.situations?.filter((situation) => Math.floor(situation.opensAt / 1440) === day - 1);
-    expect(todays?.map((situation) => new Set(situation.people).size)).toEqual([2, 2]);
-    expect(todays?.map((situation) => Math.floor((situation.opensAt % 1440) / 60))).toEqual([10, 15]);
+    expect(todays?.map((situation) => new Set(situation.people).size)).toEqual(
+      day === 4 || day === 5 ? [2] : [2, 2],
+    );
+    expect(todays?.map((situation) => Math.floor((situation.opensAt % 1440) / 60))).toEqual(
+      day === 4 ? [10] : day === 5 ? [15] : [10, 15],
+    );
   }
-  expect(new Set(world.situations?.map((situation) => situation.kind))).toEqual(new Set(SITUATION_KINDS));
+  expect(new Set(world.situations?.map((situation) => situation.kind))).toEqual(
+    new Set([...SITUATION_KINDS, ...STORY_KINDS]),
+  );
   const same = openBuilding(453);
   const different = openBuilding(723, WORK_START_VERSION);
   for (let day = 2; day <= 6; day++) {

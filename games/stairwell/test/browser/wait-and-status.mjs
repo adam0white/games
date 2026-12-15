@@ -22,9 +22,12 @@ async function buildWaitingNotebook(page) {
     while (world.minute < parcel.from) advanceBuildingMinute(world);
     go('room');
     go('door:burak');
+    // Counted from the orders themselves. How many are done by now depends on who was at home.
+    const finished = world.tasks.filter((task) => task.done !== undefined).length;
     const earliestDeadline = Math.min(...openTasks(world).map((task) => task.by));
     return {
       text: JSON.stringify(nativeNotebook(world)),
+      finished,
       carried: parcel.carried,
       done: parcel.done ?? null,
       burakWhere: world.residents.find((resident) => resident.id === 'burak').where,
@@ -61,7 +64,11 @@ try {
   });
   const wait = page.getByRole('button', { name: 'Skip to when Burak is back' });
   await wait.waitFor();
-  assert.match(await page.locator('.job-count').textContent(), /^Jobs today 3\/\d+$/);
+  assert.ok(run.finished > 0);
+  assert.match(
+    await page.locator('.job-count').textContent(),
+    new RegExp(`^Jobs today ${run.finished}/\\d+$`),
+  );
   assert.equal(await page.locator('.running-tips').textContent(), `Tips ₺${tips}`);
   assert.match(await page.locator('.next-due').textContent(), new RegExp(`${run.deadlineClock}$`));
   assert.ok(await page.getByRole('button', { name: 'Skip to the next decision' }).isVisible());
@@ -69,11 +76,21 @@ try {
   await page.getByRole('button', { name: 'Choose the next job' }).tap();
   await page.locator('[data-a=go], [data-start-work]').waitFor();
   await page.locator('[data-tab=none]').tap();
-  await wait.tap();
-  await page.getByRole('button', { name: 'Resume clock' }).waitFor();
-  await page.getByRole('button', { name: 'Close conversation' }).waitFor();
+  // Waiting stops on the way for each order that is about to be late, and says so. Then it goes on.
+  const close = page.getByRole('button', { name: 'Close conversation' });
+  for (let stops = 0; stops < 12 && !(await close.count()); stops++) {
+    const before = await page.locator('.topbar, header').first().textContent();
+    await wait.tap();
+    await page.waitForFunction(
+      (old) => document.querySelector('.topbar, header')?.textContent !== old,
+      before,
+    );
+    await page.getByRole('button', { name: 'Resume clock' }).waitFor();
+  }
+  await close.waitFor();
   assert.equal(await wait.count(), 0);
-  assert.match(await page.locator('.job-count').textContent(), /^Jobs today 4\/\d+$/);
+  const count = await page.locator('.job-count').textContent();
+  assert.ok(Number(count.match(/^Jobs today (\d+)\//)?.[1]) > run.finished, count);
 
   const snapshot = await page.locator('.day').ariaSnapshot();
   assert.doesNotMatch(snapshot, /^\s*- button(?:\s+\[[^\n]*\])?\s*$/m);

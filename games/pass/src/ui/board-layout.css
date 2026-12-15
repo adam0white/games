@@ -340,6 +340,10 @@
 .people-board .board-answer p {
   margin: 0;
 }
+/* The tails of the handwriting reach below its line. */
+.people-board .board-answer .hand {
+  padding-bottom: 4px;
+}
 .plan-warning,
 .kitchen-context {
   font-size: 14px;

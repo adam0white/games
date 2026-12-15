@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { begin, decide } from '../src/sim/hf4-person.ts';
-import { boardDefaults, cookOf, newGame, personOf, queueInput, stationOf, step } from '../src/sim/kitchen.ts';
+import {
+  boardDefaults,
+  cookOf,
+  LEFT_STATION,
+  newGame,
+  personOf,
+  queueInput,
+  stationOf,
+  step,
+} from '../src/sim/kitchen.ts';
 import { automaticClockPlayback, clockPlayback } from '../src/ui/clock.ts';
 import { actionableStaffing, availableStaffing } from '../src/ui/staffing.ts';
 import { serviceStatus } from '../src/ui/status.ts';
@@ -8,7 +17,22 @@ import { serviceStatus } from '../src/ui/status.ts';
 function movedCook() {
   const s = newGame(42, 'pass@20');
   s.phase = 'service';
-  s.tickets = [];
+  s.tickets = [
+    {
+      id: 1,
+      table: 1,
+      at: s.minute + 60,
+      grill: 1,
+      cold: 0,
+      oven: 0,
+      doneGrill: 0,
+      doneCold: 0,
+      doneOven: 0,
+      patience: 30,
+      price: 40,
+      status: 'waiting',
+    },
+  ];
   s.board = {
     agreed: true,
     rows: [{ cook: 'selim', station: 'grill', accepted: true, breakAt: 1200, cover: null }],
@@ -33,7 +57,7 @@ function movedCook() {
       who: 'selim',
       station: 'grill',
       until: s.minute + 40,
-      reason: 'I’m not at my agreed station, Chef.',
+      reason: LEFT_STATION,
       state: 'asking',
     },
   ];
@@ -126,6 +150,15 @@ describe('staffing prompts after an accepted station change', () => {
       cover: 'selim',
     });
     expect(actionableStaffing(s)).toEqual([]);
+  });
+
+  it('asks about no empty station once the last order is done', () => {
+    const s = movedCook();
+    personOf(s, 'selim').activity = null;
+    expect(actionableStaffing(s)).toHaveLength(1);
+    for (const ticket of s.tickets) ticket.status = 'served';
+    expect(actionableStaffing(s)).toEqual([]);
+    expect(serviceStatus(s).needsResponse).toBe(false);
   });
 
   it('keeps a departure actionable even while old accepted cover remains', () => {

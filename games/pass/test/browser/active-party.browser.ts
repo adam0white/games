@@ -7,6 +7,7 @@ import { firstSunday, keepKitchen } from './kitchen-save.ts';
 
 for (const [width, height] of [
   [360, 690],
+  [390, 844],
   [820, 1180],
   [1180, 820],
   [1280, 800],
@@ -34,8 +35,11 @@ for (const [width, height] of [
     await expect(card).toContainText('serve by');
     await expect(card).toContainText(`table ${s.tickets.find((t) => t.id === booking.ticket)?.table}`);
     await card.scrollIntoViewIfNeeded();
-    // On a narrow phone the last line of a long slip is below the edge of the row.
-    await expect(card).toBeInViewport({ ratio: 0.75 });
+    await expect(card).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.locator('#rail').evaluate((row) => row.scrollHeight - row.clientHeight),
+      'the row is as tall as its slips',
+    ).toBeLessThanOrEqual(0);
     await expect(
       page.locator('#chef-work, [data-cook-step], [data-cook-choice], [data-call-plate], [data-ticket]'),
     ).toHaveCount(0);

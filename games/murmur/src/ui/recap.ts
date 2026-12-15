@@ -136,9 +136,9 @@ export function anotherWeekSuggestions(
   const did = (id: string) => events.some((event) => event.start >= start && event.id === id);
   const suggestions: string[] = [];
   if (did('mistake-2:quiet') || did('mistake-2:system'))
-    suggestions.push('On Tuesday afternoon there was a silence. Someone else filled it.');
+    suggestions.push('On Tuesday Murat asked who made the mistake. She didn’t say that it was her.');
   if (did('route-3:route'))
-    suggestions.push('Murat asked about Wednesday evening. Aylin was already cooking.');
+    suggestions.push('On Wednesday she took the extra route. Aylin was already cooking.');
   const holds = thisWeek.filter((record) => record.insisted).length;
   if (holds >= 3)
     suggestions.push(`You raised your voice ${HOLD_WORDS[holds - 3] ?? holds} times. What if you didn’t?`);

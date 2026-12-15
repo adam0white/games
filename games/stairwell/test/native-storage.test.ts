@@ -90,7 +90,7 @@ test.each<[string, string, (save: any) => unknown]>([
     'the edition before this one',
     'EarlierSaveError',
     (save) => {
-      save.state.world.version = 'stairwell@26';
+      save.state.world.version = 'stairwell@29';
       return save;
     },
   ],

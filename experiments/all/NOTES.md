@@ -807,18 +807,21 @@ removed and the pick is built into `/intern/`.
 
 ## Story games in the main list, and the strip that slid (2026-12-15)
 
-The owner: "I don't like that we're basically hiding the story games from the main list coz they're filtered out unless
-you click on them. Not sure how to do it best."
+The owner, on three layouts shown side by side: "1 is what I want. But make things consistent, just like how Exile is a
+main game, these are too, just with extra capabilities. Delete the Main games header entirely instead of switching it to
+Story Games."
 
-- **Three layouts, one address option** (`?stories=`, hub.js `STORIES`; kept nowhere). `mixed` is the default: the six
-  follow the nine in the Trailer and the List with a Story tag, and count in All and Solo. `shelf`: all six as pictures
-  under the Today row. `card`: one large under the Today row, with a pick for each. When the owner picks, delete the
-  other two with their rules in hub.css, `#stories` in index.html (keep plain links for a page without the script) and their test.
-- **Why mixed.** It is the only one with the story games on a phone's first screen. Fifteen picks cannot share one
-  row (35 px each needs 525 px), so the strip has a second row under 700 px, led by the word Story on the same nine columns.
-- **What it costs.** The Trailer's picture on a phone at least 650 px high: 196 px instead of 232, and 150 instead of 186
-  with the Continue row. The Today row stays where it was (bottom at 664 of 664).
-- `MAIN` is unchanged, so /you/, /today/, the 404 page and the share picture are too. No main game moved.
-- A story game pressed here shows in Continue and Your shelf (`hub:opened`). One opened by a direct link does not.
+- **One list of fifteen.** The six story games are entries of `MAIN` in experiments/experiments/catalog.js, after the nine
+  (the order of the nine stands), marked `story: true`. `STORY` there is a filter of `MAIN`. So /you/, the 404 page and
+  the sitemap name them too. Their pages are built from games/<slug>/. The shelf and card layouts and `?stories=` are gone.
+- **A tag, not a section.** What sets a story game apart is said on its card, as for any game: Story, and "People can say
+  no". No heading stands over the games; the count ("6 of 15 games") took its place.
+- **The small two-player games** under With a friend are one line of three links, where the strip's second row is under
+  All. The owner liked the old sentence but "it's multi line and weird and pushes Today down".
+- **The Today row does not move with the filter** on a phone at least 650 px high: the picture takes the height the rows
+  under it leave (hub.js `fit`). The check `today stays` holds it: six phone sizes, both languages, every filter, with
+  and without the Continue row.
+- Fifteen picks cannot share one phone row (35 px each needs 525 px), so there are two rows under 700 px.
 - **The slide.** `.dot.was .thumb` set `position: relative` on an absolute picture, so a played game's picture hung 3 to
   4 px out of the row (PR 1000). The check `games strip` holds it: eight widths, nothing and everything played.
+- The story games have no link-preview tags yet (scripts/share-tags.test.mjs leaves them out until they do).

@@ -73,6 +73,8 @@ export async function firstTitle({
   next,
   elsewhere,
 }: FirstTitle): Promise<void> {
+  // This script has arrived, so the link for when it does not (shared/first-title-plugin.ts) has no more use.
+  document.querySelector('[data-first-late]')?.remove();
   const first = document.querySelector<HTMLElement>('[data-first-title]');
   const button = first?.querySelector<HTMLButtonElement>('[data-first-start]');
   const place = document.querySelector<HTMLElement>(root);

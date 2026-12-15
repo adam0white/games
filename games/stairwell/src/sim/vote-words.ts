@@ -55,6 +55,7 @@ export function memoryWords(world: BuildingWorld, who: Rid, memory: Memory): str
       );
     }
     case 'helped':
+    case 'crossed':
     case 'let-down':
     case 'unsettled': {
       const request = world.situations?.find((entry) => entry.opensAt === memory.of);
@@ -93,6 +94,11 @@ const groups = (them: 'them' | 'me'): Group[] => [
   {
     kinds: ['let-down'],
     words: plural(`request settled against ${them}`, `requests settled against ${them}`),
+  },
+  {
+    kinds: ['crossed'],
+    words: (n) =>
+      `${n === 1 ? 'one' : n} decided against what ${them === 'me' ? 'my' : 'their'} vote rested on`,
   },
   { kinds: ['unsettled'], words: plural('request never settled', 'requests never settled') },
   { kinds: ['sat'], words: plural('visit', 'visits') },

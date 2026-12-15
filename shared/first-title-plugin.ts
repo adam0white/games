@@ -14,13 +14,33 @@ interface Page {
   chunk?: Chunk;
 }
 
+/**
+ * If the first script itself does not arrive, nothing can say so. So the page starts with a plain link that loads it
+ * again, unseen for ten seconds, and the first script takes it away. The rules are marked important because some
+ * games stop every animation for a player who asked for less motion, and this one must still appear.
+ */
+const LATE = `<style>
+      @keyframes first-late { to { visibility: visible } }
+      a[data-first-late][data-first-late] {
+        position: fixed; z-index: 60; inset: auto 12px 92px; box-sizing: border-box; min-height: 48px; padding: 13px 12px;
+        border: 1px solid #6b6157; border-radius: 10px; background: #fffaf0; color: #2b2622;
+        font: 16px/1.3 Georgia, serif; text-align: center; visibility: hidden;
+        animation: first-late 1ms 10s forwards !important;
+      }
+    </style>`;
+const LINK = '<a data-first-late href="">The game has not loaded. Load the page again</a>';
+
 export function firstTitlePage() {
   return {
     name: 'first-title',
     transformIndexHtml: {
       order: 'post' as const,
-      handler(html: string, { bundle, chunk }: Page): string {
-        if (!bundle || !chunk || !html.includes('data-first-title')) return html;
+      handler(source: string, { bundle, chunk }: Page): string {
+        if (!source.includes('data-first-title')) return source;
+        const html = source
+          .replace('</head>', () => `  ${LATE}\n  </head>`)
+          .replace('</body>', () => `  ${LINK}\n  </body>`);
+        if (!bundle || !chunk) return html;
         const styled = html.replace(
           /<link rel="stylesheet"[^>]*href="[^"]*\/(assets\/[^"]+)">/g,
           (link, name) => {

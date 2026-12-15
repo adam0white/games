@@ -5,7 +5,7 @@
 import { RESIDENTS } from '../sim/building-cast.ts';
 import type { Stand } from '../sim/building-types.ts';
 import { dayOf, type GameState, type NewInput, nameOf, rOf } from '../sim/hf-view.ts';
-import { type MeetingOption, meetingOptions } from '../sim/hf-vote.ts';
+import { type MeetingOption, meetingOptions, VOTES_NEEDED } from '../sim/hf-vote.ts';
 import { mainCounts, memoryWords, moveWords, pronounOf, standWords, weekdayOf } from '../sim/vote-words.ts';
 import { floorY, meetingSpot } from './scene/layout.ts';
 import { drawBuilding } from './scene/scene.ts';
@@ -190,8 +190,8 @@ export function meetingPage(s: GameState, host: MeetingHost): void {
     set(
       tally,
       now.step
-        ? `${count(heard, 'yes')} for, ${count(heard, 'no')} against so far. You need 4 for.`
-        : 'You need 4 votes out of 5.',
+        ? `${count(heard, 'yes')} for, ${count(heard, 'no')} against so far. You need ${VOTES_NEEDED} for.`
+        : `You need ${VOTES_NEEDED} votes out of 5.`,
     );
     set(
       said,
@@ -214,17 +214,17 @@ export function meetingPage(s: GameState, host: MeetingHost): void {
 
   if (now.stage === 'choose') {
     drawMeeting(room, s, 0);
-    set(tally, `${count(stands, 'yes')} for, ${count(stands, 'no')} against. You need 4 for.`);
+    set(tally, `${count(stands, 'yes')} for, ${count(stands, 'no')} against. You need ${VOTES_NEEDED} for.`);
     set(said, '');
     const options = meetingOptions(s);
     const against = stands.filter((stand) => stand.vote === 'no');
     // One thing said can change one vote at most.
     const yes = count(stands, 'yes');
     const settled =
-      yes >= 4
-        ? 'You already have the 4 votes. What you say now is only for the person you say it to.'
-        : yes < 3
-          ? 'This will not change the result today. You need 4 votes, and what you say can change only one. You may still say it, for their sake.'
+      yes >= VOTES_NEEDED
+        ? 'You already have the votes you need. What you say now is only for the person you say it to.'
+        : yes < VOTES_NEEDED - 1
+          ? `This will not change the result today. You need ${VOTES_NEEDED} votes, and what you say can change only one. You may still say it, for their sake.`
           : '';
     choice.innerHTML = `<h2 tabindex="-1">${against.length ? 'Say one thing before they vote' : 'Nobody is against you'}</h2>${
       against.length ? (settled ? `<p>${settled}</p>` : '') : '<p>You can let them vote.</p>'
