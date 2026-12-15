@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { replayExport } from '../src/sim/continuation.ts';
 import { boardDefaults, copyKitchen, type GameState, newGame, queueInput, step } from '../src/sim/kitchen.ts';
+import { guardedContinuity } from '../src/ui/continuity.ts';
 import { labRecord } from '../src/ui/lab-record.ts';
 
 const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
@@ -92,4 +93,25 @@ it('hands the lab nothing but that record', () => {
   expect(source.match(/trackRun\(/gu)).toHaveLength(1);
   expect(source).toContain('trackRun(recorded,');
   for (const given of source.matchAll(/getRun: \(\) => ([^,\n]+),/gu)) expect(given[1]).toBe('cast.record()');
+});
+
+it('opens a file without a record of ownership only when nobody in it came from another game', () => {
+  const s = newGame(42, 'pass@20');
+  expect(guardedContinuity(s)).toMatchObject({
+    authority: 'pass-authority/1',
+    skipped: [],
+    fileOrigin: true,
+  });
+  const chapter = s.castChapter;
+  if (!chapter) throw new Error('Missing chapter');
+  for (const carried of [
+    { claims: [{}] },
+    { inputs: [{}] },
+    { actors: { mara: {} } },
+    { portable: { mara: {} } },
+  ]) {
+    const state = { ...s, castChapter: { ...chapter, ...carried } } as unknown as GameState;
+    // `restore` refuses a kitchen whose record names no authority.
+    expect(guardedContinuity(state)).not.toHaveProperty('authority');
+  }
 });
