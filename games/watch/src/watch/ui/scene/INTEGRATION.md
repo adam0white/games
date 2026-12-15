@@ -253,3 +253,11 @@ the lab entry add this line to `entry` in `knip.json`:
   three nights: before, careful and careless play both kept 3.0 sacks (seeds 1 to 3). After, careful play kept 13.7
   and careless 5.7 (seeds 1 to 6). Watchers fell beside the lantern on 4 of 9 careful nights before and 0 of 18 after.
 - The refuge visit: scenario 26 never left in seeds 1 to 3 after two preparations. Scenario 27 left on the first.
+
+## Title page and passing time
+
+- The title page shows the scene through `titleSceneFrom`: the open village at dusk, its lantern lit on the wall the
+  scout named, with the tracks beyond it. No names, raiders or wall labels are drawn and it takes no taps.
+- While a day or the weeks to the thaw pass, the scene gets the frame of the half-lived state and the `passing`
+  option, which sets the light. Whole days are shown by daylight only, in each day's own weather, so the picture does
+  not flicker between day and night.

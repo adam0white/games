@@ -33,7 +33,7 @@ import {
   WINTER_RULES,
 } from './config.ts';
 import { activeRest, duskRestAccount, duskRestUnavailable } from './dusk-rest.ts';
-import { ageOf, dayOfYear, householdCount, living, seasonOfDay } from './life.ts';
+import { ageOf, dayOfYear, householdCount, living, seasonOfDay, yearOrigin } from './life.ts';
 import { localWarningAccount, localWarningUnavailable } from './local-warning.ts';
 import { type Moment, readPosting, readWords } from './moments.ts';
 import {
@@ -520,7 +520,7 @@ function requestReplies(s: WatchState): RequestReply[] {
   if (s.phase !== 'dusk' && s.phase !== 'night' && s.phase !== 'dawn') return replies;
   for (const r of s.nightRecords ?? []) {
     if (r.nightStart !== s.nightStart) continue;
-    // Only scenario 27 records dusk postings. Scenario 26 can still have actual night request records.
+    // Scenario 27 and later record dusk postings. Scenario 26 can still have actual night request records.
     const kind = r.answer === 'expired' ? 'no-answer' : r.answer;
     if (!kind || kind === 'replaced' || kind === 'not-started') continue;
     replies.push({ id: `request:${r.id}`, who: r.by, section: r.section, kind });
@@ -783,7 +783,7 @@ const COUNT = [
 export function tagline(s: WatchState, p: Person): string {
   const v = villager(s, p.id);
   const age = ageOf(p, s.minute);
-  const yearOf = (minute: number) => Math.floor(minute / (365 * DAY)) + 1;
+  const yearOf = (minute: number) => Math.floor((minute - yearOrigin(s, 1) * DAY) / (365 * DAY)) + 1;
   const start = Math.max(v.comes.year, yearOf(p.life.bornAt + 15 * 365 * DAY));
   const stood = isWatcher(s, p) || age >= 15 ? Math.max(0, s.year - start) : 0;
   // How they came stops being who they are (G3-4 review): an incomer's note gives way after a winter or two.
@@ -1011,7 +1011,7 @@ function winterQuestion(s: WatchState): WinterPlan['question'] {
     s.chronicle.some(
       (l) =>
         l.year === s.year &&
-        l.minute <= ((s.year - 1) * 365 + SPRING_DAY) * DAY &&
+        l.minute <= (yearOrigin(s) + SPRING_DAY) * DAY &&
         (l.kind === 'leave' || l.kind === 'death'),
     )
     ? { ...q, met: false }

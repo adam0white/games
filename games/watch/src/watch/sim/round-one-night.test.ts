@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { DAY, NIGHT_LENGTH, ROPE_DAWN_MEND } from './config.ts';
+import { FIRST_DAY } from './life.ts';
 import { answerMoment, ask, readWords } from './moments.ts';
 import { applyInput, ringBell, stepMinute, stepPeople } from './night.ts';
 import { nightActs } from './night-actions.ts';
@@ -163,7 +164,7 @@ it('does not mistake an old recorded crossing for a threat visible when a watche
 });
 
 it('clears last night’s warning flags and knots the snapped rope after the final dawn', () => {
-  const s = publicFixture((SPRING_DAY - 1) * DAY + 360);
+  const s = publicFixture((SPRING_DAY - FIRST_DAY - 1) * DAY + 360);
   s.winterNight = s.winter.nights;
   s.called.gate = true;
   s.rope = { snapped: true, wear: 1 };

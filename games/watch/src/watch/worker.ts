@@ -31,6 +31,7 @@ import { Pacer } from './sim/pace.ts';
 import { PassingStory } from './sim/passing.ts';
 import { prepareWatchCast, watchTerminalReceipts } from './sim/people.ts';
 import { PageOpening, type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
+import { watchScenario } from './sim/rules.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
 import { buildFrame, ordinal } from './sim/view.ts';
@@ -127,7 +128,6 @@ function save(kind: PageInfo['kind']): void {
       : kind === 'volume'
         ? `${chronicleId}:vol:${s.volume.n}`
         : `${chronicleId}:${s.year}:${seasonOfDay(dayOfYear(s))}`;
-  const snapshot = run.snapshot();
   const info: PageInfo = {
     id,
     chronicle: chronicleId,
@@ -136,7 +136,7 @@ function save(kind: PageInfo['kind']): void {
     year: s.year,
     when: whenWords(s),
     savedAt: Date.now(),
-    scenario: snapshot.scenario,
+    scenario: watchScenario(s),
     ...(kind === 'volume'
       ? { volume: { numeral: roman(s.volume.n), title: s.volume.title, end: s.volume.end ?? null } }
       : {}),
@@ -146,8 +146,7 @@ function save(kind: PageInfo['kind']): void {
     savedInputs = run.log.length;
     sinceSave = 0;
   }
-  const text = JSON.stringify({
-    ...snapshot,
+  const text = run.snapshotText({
     castOwnership,
     castLocalOnly,
     castSkipped,

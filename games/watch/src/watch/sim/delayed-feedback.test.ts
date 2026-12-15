@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { actorRuntime } from './actor.ts';
 import { DAY } from './config.ts';
 import { takeOffer } from './fair.ts';
-import { settleLifeCard } from './life.ts';
+import { FIRST_DAY, settleLifeCard } from './life.ts';
 import { stepPeople } from './night.ts';
 import { applyNightAct } from './night-actions.ts';
 import { WatchWorld } from './people.ts';
@@ -28,7 +28,7 @@ it('follows actual fair and family choices with facts, separating played Gate wo
 
   // Move those actual receipts into an authored final hour of the following winter.
   // This control tests the follow-up, not a year of life or player acceptance.
-  const s = publicFixture(YEAR_DAYS * DAY + 1280, (people) => {
+  const s = publicFixture((YEAR_DAYS - FIRST_DAY) * DAY + 1280, (people) => {
     const p = people.find((p) => p.id === 'tamar');
     if (!p) throw new Error('Missing Tamar');
     p.state.body.exertion = 0.9;
@@ -68,7 +68,7 @@ it('follows actual fair and family choices with facts, separating played Gate wo
   expect(receipt?.receipt).toBeTypeOf('string');
   expect(s.cast.kian?.stood).toBe(true);
   expect(s.yearGrain.stints['kian@gate']).toBeUndefined();
-  const thaw = publicFixture((YEAR_DAYS + SPRING_DAY) * DAY - 1);
+  const thaw = publicFixture((YEAR_DAYS + SPRING_DAY - FIRST_DAY) * DAY - 1);
   thaw.year = 2;
   thaw.chronicle = structuredClone(s.chronicle);
   thaw.marks = structuredClone(s.marks);
@@ -89,7 +89,7 @@ it('follows actual fair and family choices with facts, separating played Gate wo
 }, 30_000);
 
 it('identifies purchased seed when the actual next harvest uses it', () => {
-  const s = publicFixture((HARVEST_DAY - 1) * DAY);
+  const s = publicFixture((HARVEST_DAY - FIRST_DAY - 1) * DAY);
   s.phase = 'autumn';
   s.marks.seed = true; // Authored premise: seed was bought at the preceding fair.
   stepSeason(s);

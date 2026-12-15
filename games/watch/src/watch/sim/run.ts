@@ -632,10 +632,11 @@ type Replayed = Pick<PlaytestExport, 'scenario' | 'seed' | 'inputs' | 'endMinute
 
 /**
  * About how long a minute of each kind takes to rebuild, against a minute of a night: the day between two watches is
- * lived an hour at a time and the rest of the winter a day at a time. Used only to show how far a rebuild is.
+ * lived an hour at a time and the rest of the winter in a few steps a day. Measured in scenario 28 over two nights
+ * and twelve days. Used only to show how far a rebuild is.
  */
-const DAY_WORK = 0.04;
-const ROUTINE_WORK = 0.02;
+const DAY_WORK = 0.3;
+const ROUTINE_WORK = 0.07;
 
 /** The share of the rebuild done when the clock stands at `minute`. */
 function workShare(exp: Replayed): (minute: number) => number {
