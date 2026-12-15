@@ -101,6 +101,8 @@ let picture = null; // the share picture for tonight, made when the result card 
 function drawTonight() {
   $('date').textContent = dayLabel(today);
   const st = set.map(game => status(game.slug));
+  // The legend explains the signs on the stops, so it shows once a stop carries one (playtest, 2026-12-15).
+  { const legend = document.querySelector('#tonight .legend'); if (legend) legend.hidden = !st.some(Boolean); }
   const now = st.findIndex(s => !s), done = now === -1, s = streak(set);
   if (s.completed) { rec.start({ day: today, ...mus.snapshot() }); rec.end('night-done', { signs: signs(set), run: s.run }); }
   const fresh = !introSeen() && !Object.keys(night().stops).length && !s.best;
@@ -195,7 +197,7 @@ function drawDeck() {
   const n = order.filter(tried).length, of = order.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
   // In three rows by kind (quick, think, calm), each in deck order, so a game is found by what it is like.
-  const tile = game => { const i = order.indexOf(game); return `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}">${artOf(game.slug)}</button>`; };
+  const tile = game => { const i = order.indexOf(game); return `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}"><span class="pic">${artOf(game.slug)}</span><span class="tname" aria-hidden="true">${esc(nameOf(game))}</span></button>`; };
   // A fourth row, the games to play with someone else (two on one phone, a friend by link, online); they also stay in their kind's row.
   const row = (cls, label, games) => `<div class="kindRow ${cls}"><div class="kindName">${esc(label)} <span>${esc(t('rowTried', { n: games.filter(tried).length, of: games.length }))}</span></div><div class="tiles">${games.map(tile).join('')}</div></div>`;
   const withOthers = order.filter(together);
