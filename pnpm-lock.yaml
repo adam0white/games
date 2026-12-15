@@ -169,6 +169,7 @@ overrides:
   '@adam0white/human-framework': 4.17.0
 
 patchedDependencies:
+  '@adam0white/human-framework@4.17.0': 7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4
   '@adam0white/lab-client': 17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a
 
 importers:
@@ -192,7 +193,7 @@ importers:
     dependencies:
       '@adam0white/human-framework':
         specifier: 4.17.0
-        version: 4.17.0
+        version: 4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)
       '@adam0white/lab-client':
         specifier: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz
         version: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a)
@@ -232,7 +233,7 @@ importers:
     dependencies:
       '@adam0white/human-framework':
         specifier: 4.17.0
-        version: 4.17.0
+        version: 4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)
       '@adam0white/lab-client':
         specifier: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz
         version: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a)
@@ -269,7 +270,7 @@ importers:
     dependencies:
       '@adam0white/human-framework':
         specifier: 4.17.0
-        version: 4.17.0
+        version: 4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)
       '@adam0white/lab-client':
         specifier: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz
         version: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a)
@@ -303,7 +304,7 @@ importers:
     dependencies:
       '@adam0white/human-framework':
         specifier: 4.17.0
-        version: 4.17.0
+        version: 4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)
       '@adam0white/lab-client':
         specifier: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz
         version: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a)
@@ -340,7 +341,7 @@ importers:
     dependencies:
       '@adam0white/human-framework':
         specifier: 4.17.0
-        version: 4.17.0
+        version: 4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)
       '@adam0white/lab-client':
         specifier: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz
         version: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a)
@@ -377,7 +378,7 @@ importers:
     dependencies:
       '@adam0white/human-framework':
         specifier: 4.17.0
-        version: 4.17.0
+        version: 4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)
       '@adam0white/lab-client':
         specifier: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz
         version: https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a)
@@ -2591,11 +2592,11 @@ packages:
 
 snapshots:
 
-  '@adam0white/human-framework@4.17.0': {}
+  '@adam0white/human-framework@4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)': {}
 
   '@adam0white/lab-client@https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a)':
     dependencies:
-      '@adam0white/human-framework': 4.17.0
+      '@adam0white/human-framework': 4.17.0(patch_hash=7e2fd05caac82c0cb4f3cfc2b71842fe0be885ecdf7455383342826803f8cec4)
 
   '@adam0white/lab-kit@https://github.com/adam0white/human-framework/releases/download/lab-kit-v0.5.36/adam0white-lab-kit-0.5.36.tgz(@adam0white/lab-client@https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.19/adam0white-lab-client-0.5.19.tgz(patch_hash=17600348753f8aa8e552b267a6ec7c63ebde99ae0895e843cf8e808467ddab8a))':
     optionalDependencies:
