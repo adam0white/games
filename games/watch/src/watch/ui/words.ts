@@ -184,6 +184,15 @@ export function watchWords(text: string): string {
   );
 }
 
+/** What the lantern shows of someone who may leave: the Keeper sees this much of why, and no more. */
+export function looksWords(name: string, signs: FrameWatcher['signs']): string | null {
+  if (!signs) return null;
+  const seen = [signs.hurt ? 'hurt' : '', signs.afraid ? 'afraid' : '', signs.tired ? 'tired' : ''].filter(
+    Boolean,
+  );
+  return seen.length ? `In the light ${name} looks ${seen.join(' and ')}.` : null;
+}
+
 /**
  * A watcher's state in the night roster. Only the lantern shows posture, so someone at a dark post is said to be
  * there and no more. `word` is printed when they are not guarding; otherwise `dot` stands for `label`.

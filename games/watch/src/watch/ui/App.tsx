@@ -64,6 +64,7 @@ import {
   dawnOutcome,
   daylightWords,
   hourWords,
+  looksWords,
   PRESS_WORDS,
   pageWhen,
   ropeWords,
@@ -1545,12 +1546,14 @@ export function DuskPanel({
 
 function MomentCard({
   m,
+  looks,
   seconds,
   ropeSnapped,
   actions,
   onLet,
 }: {
   m: Moment;
+  looks: string | null;
   seconds: number | null;
   ropeSnapped: boolean;
   actions: WatchActions;
@@ -1562,6 +1565,7 @@ function MomentCard({
   return (
     <section className="w-moment" aria-label="A moment on the wall">
       <p className="w-moment-text">{watchWords(m.text)}</p>
+      {looks ? <p className="w-note">{looks}</p> : null}
       {seconds !== null ? (
         <div className="w-decision-time">
           <span>
@@ -1637,6 +1641,8 @@ export function NightPanel({
   const [dismissedMoment, setDismissedMoment] = useState<number | null>(null);
   const walking = frame.lit === null;
   const danger = frame.motion[0];
+  // Raiders in the light already: the lantern is doing its work where it is.
+  const lightNeeded = frame.seen.some((t) => t.state === 'coming' || t.state === 'foot');
   const asleep = frame.watchers.find((w) => w.lit && w.posture === 'doze');
   const off = frame.watchers.filter((w) => w.post === null);
   // The bell answers a pull: the button rings for a moment when the rope wears.
@@ -1675,7 +1681,9 @@ export function NightPanel({
             </fieldset>
             <p className="w-note w-rule-note">
               {danger
-                ? `Something is out there by ${theSectionName(danger.section)}, in the dark. Move the lantern there: watchers aim better in its light, and it can turn raiders back.`
+                ? lightNeeded
+                  ? `Something is also out there by ${theSectionName(danger.section)}. The lantern lights one wall at a time.`
+                  : `Something is out there by ${theSectionName(danger.section)}, in the dark. Move the lantern there: watchers aim better in its light, and it can turn raiders back.`
                 : 'Tap a wall to carry the lantern there. Tap a watcher to hear how they are.'}{' '}
               {asleep ? `${settingWords(asleep.name)} is asleep. The bell wakes everyone who hears it. ` : ''}
               {frame.watchers.some((w) => w.post !== null && !w.lit)
@@ -2007,10 +2015,12 @@ function NightMoment({
 }) {
   const m = frame.moment;
   if (!m || m.id === dismissed) return null;
+  const who = frame.watchers.find((w) => w.id === m.who);
   return (
     <MomentCard
       key={m.id}
       m={m}
+      looks={m.kind === 'downed' || !who ? null : looksWords(settingWords(who.name), who.signs)}
       seconds={frame.decisionSeconds}
       ropeSnapped={frame.rope.snapped}
       actions={actions}

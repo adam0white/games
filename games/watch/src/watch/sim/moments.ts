@@ -289,7 +289,7 @@ export function checkMoments(s: WatchState): void {
       });
     }
     options.push({ id: 'leave', label: `Leave ${name} for now` });
-    open(s, { kind: 'downed', who, section: lit, text: `${name} is down at the wall.`, options });
+    open(s, { kind: 'downed', who, section: lit, text: `${name} is hurt and cannot stand.`, options });
     return;
   }
   for (const who of here) {

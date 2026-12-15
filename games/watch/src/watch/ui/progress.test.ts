@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dawnOutcome, grainCondition, thawProgress, winterWatchMarks } from './words.ts';
+import { dawnOutcome, grainCondition, looksWords, thawProgress, winterWatchMarks } from './words.ts';
 
 describe('the winter goal in approximate words', () => {
   it('relates grain to spring food without promising safety', () => {
@@ -65,4 +65,12 @@ describe('the morning outcome', () => {
     expect(winterWatchMarks({ winter: { ...winter, night: 8 }, phase: 'dawn' })).toBe(4);
     expect(thawProgress({ winter: { ...winter, night: 8 }, phase: 'dawn' })).toContain('keeps its own watch');
   });
+});
+
+it('says what the light shows of someone who may leave, and nothing of someone in the dark', () => {
+  expect(looksWords('Kian', { tired: true, afraid: true, hurt: false })).toBe(
+    'In the light Kian looks afraid and tired.',
+  );
+  expect(looksWords('Kian', { tired: false, afraid: false, hurt: false })).toBeNull();
+  expect(looksWords('Kian', null)).toBeNull();
 });

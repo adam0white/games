@@ -1740,10 +1740,7 @@
   min-height: 0;
   height: 100%;
 }
-.phase-night .w-stage,
-.phase-spring .w-stage,
-.phase-summer .w-stage,
-.phase-autumn .w-stage {
+.phase-night .w-stage {
   grid-template-rows: 76px 208px minmax(0, 1fr);
 }
 .phase-dawn .w-stage {
@@ -2972,11 +2969,13 @@
 }
 
 @media (max-width: 899px) {
-  .phase-night .w-stage,
+  .phase-night .w-stage {
+    grid-template-rows: 86px clamp(95px, 22dvh, 208px) minmax(0, 1fr);
+  }
   .phase-spring .w-stage,
   .phase-summer .w-stage,
   .phase-autumn .w-stage {
-    grid-template-rows: 86px clamp(95px, 22dvh, 208px) minmax(0, 1fr);
+    grid-template-rows: 44px clamp(95px, 22dvh, 208px) minmax(0, 1fr);
   }
   .w-ticker li:nth-child(n + 2) {
     display: none;
