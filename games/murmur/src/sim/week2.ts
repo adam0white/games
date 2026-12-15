@@ -1,7 +1,8 @@
 /** Week two: what being depended on does to an ordinary week. Week one's last page is fact. */
 
 import { DAY0, LABEL } from './dilan-content.ts';
-import { hasPlaytestCorrections, isCanonicalEdition } from './edition.ts';
+import { hasPlaytestCorrections, hasWillingness, isHf4Edition } from './edition.ts';
+import { callFacts, completedChoices } from './facts.ts';
 import { releasePromise, requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
 import type { Ctx, GameState, Moment, Opt } from './types.ts';
@@ -11,11 +12,7 @@ const absolute = (day: number, minute: number) => DAY0 + (day - 1) * 1440 + minu
 const dayLine = (c: Ctx, lines: string[]) => lines[c.weekday - 1] ?? lines[0] ?? '';
 // Every current HF4 route uses weekday-specific words; historical replay uses src/legacy.
 const routineWords = (legacy: string, nights: string[]) => (c: Ctx) =>
-  c.version?.startsWith('0.10.') ||
-  c.version === '0.4.1' ||
-  c.version === '0.4.2' ||
-  c.version === '0.5.0' ||
-  isCanonicalEdition(c.version)
+  isHf4Edition(c.version) || c.version === '0.4.1' || c.version === '0.4.2' || c.version === '0.5.0'
     ? dayLine(c, nights)
     : legacy;
 const w2 = (s: GameState) => (s.flags.w2 ??= {});
@@ -109,9 +106,17 @@ function late(day: number): Moment {
     place: 'depot',
     when: (c) => c.flags.late === true,
     scene: (c) =>
-      c.flags.lied !== undefined && c.flags.lied < c.day
-        ? 'It is 08:25. Murat looks from her to the clock. He does not mention the ring road.'
-        : 'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
+      hasWillingness(c.version)
+        ? dayLine(c, [
+            'It is 08:25. Murat sets his tea on the filing cabinet. “What held you up?”',
+            'It is 08:25. Murat checks the van keys. He asks what time she left home.',
+            'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
+            'It is 08:25. Murat draws a line under her name. He waits for her to explain.',
+            'It is 08:25. Murat holds out the delivery sheet. “What happened this time?”',
+          ])
+        : c.flags.lied !== undefined && c.flags.lied < c.day
+          ? 'It is 08:25. Murat looks from her to the clock. He does not mention the ring road.'
+          : 'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
     pull: {
       to: 'lie',
       line: 'Say the ring road delayed you. He has a whole shift to think about.',
@@ -179,7 +184,9 @@ function bus(day: number): Moment {
       to: 'scroll',
       line: (c) =>
         dayLine(c, [
-          'You spoke to her as recently as the weekend. You can wait before talking again.',
+          !hasWillingness(c.version) || callFacts(c).some((fact) => fact.day === 6 || fact.day === 7)
+            ? 'You spoke to her as recently as the weekend. You can wait before talking again.'
+            : 'You can look at the photograph when you get home.',
           'It’s nothing urgent. She said so herself.',
           'You have a family evening ahead. Save some energy for that.',
           'You’ll be home soon. Call when you’ve sat down.',
@@ -1094,7 +1101,7 @@ const thursday: Moment[] = [
       if (chosen === 'own') {
         const stands =
           (s.flags.shelf ?? 0) >= 2 ||
-          s.chosen['shelf-4'] === 'aylin' ||
+          completedChoices(s)['shelf-4'] === 'aylin' ||
           s.past?.[0]?.threads.includes(
             'Aylin came to help with the shelf on Saturday. There was still cake.',
           );
@@ -1390,12 +1397,18 @@ export function weekTwoThreads(s: GameState): string[] {
   else lines.push('Ece used Dilan’s words once. She chose her own words on the next call.');
   if (
     (s.flags.shelf ?? 0) >= 2 ||
-    s.chosen['shelf-4'] === 'aylin' ||
+    completedChoices(s)['shelf-4'] === 'aylin' ||
     s.past?.[0]?.threads.includes('Aylin came to help with the shelf on Saturday. There was still cake.')
   )
     lines.push('The shelf is still standing in its place in the room.');
   else lines.push('The unfinished shelf parts are still taking up space on the floor.');
-  const rang = s.pages.filter((pg) => pg.day >= 8 && pg.kept.includes(LABEL.mum)).length;
+  const rang = s.facts
+    ? new Set(
+        callFacts(s)
+          .filter((fact) => fact.day >= 8 && fact.day <= 12)
+          .map((fact) => fact.day),
+      ).size
+    : s.pages.filter((pg) => pg.day >= 8 && pg.kept.includes(LABEL.mum)).length;
   if (hasPlaytestCorrections(s.version)) {
     const count = ['none', 'one', 'two', 'three', 'four', 'five'][rang] ?? String(rang);
     lines.push(`Dilan kept ${count} of her promised calls to Mum this week.`);
@@ -1434,7 +1447,7 @@ export function weekTwoThreads(s: GameState): string[] {
 }
 
 export function weekTwoLine(s: GameState): string {
-  const chosen = s.chosen['ece-13'] ?? s.flags.w2?.saturday;
+  const chosen = completedChoices(s)['ece-13'] ?? s.flags.w2?.saturday;
   if (chosen === 'offer')
     return '“Let me try Monday first.” Dilan read it twice. She was glad, and a little annoyed, and glad.';
   if (chosen === 'answer')

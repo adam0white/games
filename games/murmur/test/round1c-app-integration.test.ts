@@ -112,7 +112,7 @@ it('mounts the moment between journal and card and routes advice, silence, and t
   expect(scene.act).toHaveBeenLastCalledWith('own');
   app.tester.skipToCard();
   tick(16);
-  tick(65_000);
+  for (let elapsed = 0; elapsed < 65_000; elapsed += 250) tick(250);
   expect(scene.act).toHaveBeenLastCalledWith('timeout');
   expect(scene.tick).not.toHaveBeenCalled();
 

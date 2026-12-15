@@ -47,7 +47,8 @@ for (const width of [360, 1280]) {
         const card = await page.locator('.card').boundingBox();
         const scene = await page.locator('#day-scene').boundingBox();
         if (!card || !scene) throw Error('Missing card or scene');
-        expect(card.x).toBeGreaterThanOrEqual(scene.x + scene.width);
+        // From 900 px the picture runs across the top, with the card below it.
+        expect(card.y).toBeGreaterThanOrEqual(scene.y + scene.height);
       }
     } finally {
       await page.close();
@@ -225,10 +226,15 @@ it('records a refusal once in plain words, in a current run', async () => {
       window.__murmur.start(9);
     });
     await page.locator('#hush').waitFor();
-    await page.evaluate(() => window.__murmur.say('up'));
+    // On Monday a tap gets her up, so ask for the walk, which she turns down while she is tired.
+    await page.evaluate(() => {
+      const game = window.__murmur;
+      for (let n = 0; n < 8 && game.state?.card?.moment !== 'slump-1'; n++) game.quiet();
+      game.say('walk');
+    });
     const journal = await page.locator('#journal').innerText();
     expect(journal).toContain(
-      'You suggested “Get up and put your feet on the floor.” She turned that down and chose “Sleep for five more minutes.”',
+      'You suggested “Drink some water and walk around the yard.” She turned that down and chose “Have the coffee.”',
     );
     expect(journal).not.toMatch(/pencil’s way|She didn’t\. She|She put yours off/);
   } finally {
@@ -376,3 +382,38 @@ for (const viewport of [
     }
   }, 30000);
 }
+
+it('shows every answer in full beside a whisper in a wide, short window', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  try {
+    await page.addInitScript(() => localStorage.setItem('murmur-tutorial-done', '1'));
+    await page.goto(`${url}`);
+    for (const moment of ['bus-1', 'dinner-3']) {
+      await page.evaluate(async (target) => {
+        const game = window.__murmur;
+        await game.ready;
+        if (!game.state) game.start(17);
+        game.skipToCard();
+        for (let n = 0; n < 60 && game.state?.card?.moment !== target; n++) {
+          if (game.state?.phase === 'evening') game.next();
+          else {
+            const view = game.view();
+            if (view) game.say((view.options.find((option) => !option.isPull) ?? view.options[0]!).id);
+          }
+          if (game.state?.phase === 'day' && !game.state.card) game.skipToCard();
+        }
+      }, moment);
+      await page.locator('.whisper').waitFor();
+      const cut = await page.locator('.card-actions').evaluate((box) => {
+        const limit = box.getBoundingClientRect().bottom + 1;
+        return [...box.querySelectorAll('button')]
+          .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.getBoundingClientRect().bottom > limit)
+          .map((el) => el.textContent);
+      });
+      expect(cut, moment).toEqual([]);
+    }
+  } finally {
+    await page.close();
+  }
+  // This plays the rules from Monday to Wednesday, which a busy test machine does slowly.
+}, 120000);

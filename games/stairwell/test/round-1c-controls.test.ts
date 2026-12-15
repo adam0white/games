@@ -246,3 +246,32 @@ test.each([
     expect(element('[data-a=go]').textContent).toContain(flat);
   },
 );
+
+test('the running clock saves what a trip brought, at the minute it happened', async () => {
+  const { app, world, frame } = await playing(453, 'stairwell@20');
+  const gained = () => ({
+    at: world.k.at,
+    money: world.k.money,
+    carried: world.tasks.filter((task) => task.carried).length,
+    done: world.tasks.filter((task) => task.done !== undefined).length,
+  });
+  const saved: ReturnType<typeof gained>[] = [];
+  io.save.mockImplementation(async () => {
+    saved.push(gained());
+  });
+  // Two trips by the running clock alone: the pickup, then the delivery.
+  for (const to of ['bakery', 'door:hacer'] as const) {
+    await app.send({ kind: 'go', to });
+    expect(world.k.walk?.to).toBe(to);
+    for (let i = 0; i < 200 && world.k.walk; i++) await frame(250);
+    await vi.waitFor(() => expect(saved.at(-1)).toEqual(gained()));
+    expect(world.k.at).toBe(to);
+    // No hour has passed, so the hourly save cannot be what kept it.
+    expect(world.minute).toBeLessThan(480);
+  }
+  expect(saved.at(-1)?.done).toBe(1);
+  // Minutes in which nothing was gained are not saved one by one.
+  const count = saved.length;
+  for (let i = 0; i < 3; i++) await frame(250);
+  expect(saved.length).toBe(count);
+});

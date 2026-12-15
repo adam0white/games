@@ -68,3 +68,23 @@ export function sceneView(s: GameState, selected: Place | null): SceneView {
     selected,
   };
 }
+
+/** The title picture for a new player: Monday, half past five. Hacer and Tarık are up, Derya is on her night shift. */
+export function beforeDawn(): SceneView {
+  const flat = (who: SceneFlat['who']): SceneFlat => ({ who, guests: [], wanted: false });
+  return {
+    clock: 330,
+    flats: {
+      hacer: flat('in'),
+      sevim: flat('asleep'),
+      burak: flat('asleep'),
+      derya: flat('out'),
+      tarik: flat('in'),
+    },
+    step: [],
+    roof: [],
+    shop: [],
+    me: { at: 'room', walk: null, working: false, bread: false, bag: false },
+    selected: null,
+  };
+}

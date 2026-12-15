@@ -117,6 +117,36 @@ for (const viewport of [
   }, 30_000);
 }
 
+it('puts the full-width scene above both Dilan columns at 1280×720', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
+  try {
+    await page.goto(url);
+    await page.evaluate(async () => {
+      const game = window.__murmur;
+      await game.ready;
+      game.fast = true;
+      game.start(17);
+      game.skipToCard();
+      game.quiet();
+    });
+    await page.locator('#journal .journal-entry').first().waitFor();
+    await page.locator('.card').waitFor();
+    for (const look of ['Ink', 'Lamp'] as const) {
+      await pictures(page, look);
+      const scene = await page.locator('#day-scene').boundingBox();
+      const journal = await page.locator('#journal').boundingBox();
+      const card = await page.locator('.card').boundingBox();
+      if (!scene || !journal || !card) throw Error('Expected the scene, journal and choices to be visible');
+      expect(scene.width).toBeGreaterThan(1000);
+      expect(scene.width).toBeLessThanOrEqual(1100);
+      expect(scene.y + scene.height).toBeLessThanOrEqual(Math.min(journal.y, card.y));
+      expect(journal.x + journal.width).toBeLessThanOrEqual(card.x);
+    }
+  } finally {
+    await page.close();
+  }
+}, 30_000);
+
 // The panel is a height-limited flex column; its buttons shrank below their words, so the second line of
 // "Start the story with the outcomes week" spilled onto the text under it at 360 px.
 it('keeps every Other ways to begin control as tall as its words at 360×690', async () => {

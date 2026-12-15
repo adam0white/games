@@ -80,6 +80,7 @@ export interface Ctx {
   version?: string;
   day: number;
   flags: Flags;
+  facts?: readonly ActionFact[];
   missedMum: number;
   /** A completed Ece handover encounter in the first Friday interval. */
   handoverTogether?: boolean;
@@ -147,6 +148,8 @@ export interface Answer {
   /** She kept a new phrase of yours as her own. */
   learned?: string;
   pullWon: boolean;
+  /** The learned phrase the player whispered. Absent for an ordinary tap. */
+  whispered?: string;
   /** Her immediate acknowledgement of retained, unforced advice. */
   stayed?: string;
   /** Earlier advice resurfacing at this related moment. */
@@ -157,6 +160,14 @@ export interface LogLine {
   at: number;
   who: 'narrator' | 'dilan' | 'pull' | 'you' | 'other' | 'scene';
   text: string;
+}
+
+export interface ActionFact {
+  id: string;
+  day: number;
+  minute: number;
+  who: 'dilan';
+  how: string;
 }
 
 export interface DayStats {
@@ -173,6 +184,7 @@ export interface DayStats {
   /** Cards today where the pull could have borrowed your ink, and where it did. */
   /** Phrases you said again today (they keep); the rest fade overnight. */
   reinforced: string[];
+  whispered?: string[];
   borrowable: number;
   borrowed: number;
   learned: string[];
@@ -199,7 +211,7 @@ export interface Page {
 }
 
 export type Input =
-  | { kind: 'say'; at: number; option: string; insist?: boolean }
+  | { kind: 'say'; at: number; option: string; insist?: boolean; whisper?: boolean }
   | { kind: 'quiet'; at: number }
   | { kind: 'next'; at: number }
   | { kind: 'one-cast-release'; at: number }
@@ -266,6 +278,8 @@ export interface GameState {
   card: Card | null;
   answer: Answer | null;
   log: LogLine[];
+  facts?: ActionFact[];
+  usedLines?: string[];
   flags: Flags;
   stats: DayStats;
   pages: Page[];

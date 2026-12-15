@@ -46,7 +46,7 @@ for (const engine of [chromium, webkit])
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();
         await page.locator('#hush').waitFor({ timeout: 30_000 });
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.6');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.11.0');
         expect(await overflow()).toBe(false);
         for (const selector of ['#menu', '#hush']) {
           const box = await page.locator(selector).boundingBox();
@@ -278,8 +278,8 @@ it('starts each current optional route through Other ways to begin', async () =>
   const browser = await chromium.launch();
   try {
     for (const [selector, edition] of [
-      ['#next-edition', '0.10.7'],
-      ['#outcomes-edition', '0.10.8'],
+      ['#next-edition', '0.11.1'],
+      ['#outcomes-edition', '0.11.2'],
     ]) {
       const context = await browser.newContext({
         viewport: { width: 360, height: 690 },

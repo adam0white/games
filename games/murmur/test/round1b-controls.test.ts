@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { REMAINDER_EDITION, WILLINGNESS_EDITION } from '../src/sim/edition.ts';
 import { NEXT_VERSION, queueInput, runToCard } from '../src/sim/game.ts';
 import * as journal from '../src/ui/journal.ts';
 
@@ -15,19 +16,19 @@ vi.mock('../src/ui/continuity.ts', () => ({
 
 let game: typeof import('../src/ui/app.ts').tester;
 let now = 0;
-let frame: FrameRequestCallback | undefined;
+let frameId = 0;
+const frames = new Map<number, FrameRequestCallback>();
+const readJournal = journal.liveRecords;
 
 beforeAll(async () => {
   document.body.innerHTML = '<main id="app"></main>';
   localStorage.setItem('murmur-warning-muted', '1');
   localStorage.setItem('murmur-scene-look', 'off');
   vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
-    frame = next;
-    return 1;
+    frames.set(++frameId, next);
+    return frameId;
   });
-  vi.stubGlobal('cancelAnimationFrame', () => {
-    frame = undefined;
-  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   // These controls read the live host; replaying the entire journal adds work unrelated to input.
   vi.spyOn(journal, 'liveRecords').mockReturnValue([]);
@@ -40,8 +41,21 @@ afterAll(() => {
 
 function tick(elapsed: number) {
   now += elapsed;
-  if (!frame) throw new Error('Expected a pending frame');
-  frame(now);
+  const pending = [...frames.keys()];
+  if (!pending.length) throw new Error('Expected a pending frame');
+  for (const id of pending) {
+    const next = frames.get(id);
+    frames.delete(id);
+    next?.(now);
+  }
+}
+
+function tickFor(elapsed: number) {
+  for (let rest = elapsed; rest > 0; rest -= 250) tick(Math.min(250, rest));
+}
+
+function countdown() {
+  return document.getElementById('timer')?.getAttribute('stroke-dasharray');
 }
 
 function button(selector: string) {
@@ -84,6 +98,72 @@ it('starts the full timer on the first frame and guards input from the same poin
   expect(game.state?.inputs).toHaveLength(0);
   silence.click();
   expect(game.state?.inputs).toHaveLength(1);
+});
+
+it('spends the same countdown on a 30-second frame gap as on a quarter-second frame', () => {
+  function afterGap(gap: number) {
+    game.start(17);
+    game.skipToCard();
+    tick(16);
+    const before = countdown();
+    tick(gap);
+    expect(countdown()).not.toBe(before);
+    expect(game.state?.card?.moment).toBe('alarm-1');
+    return countdown();
+  }
+  expect(afterGap(30_000)).toBe(afterGap(250));
+});
+
+it('holds a blurred, hidden or page-hidden card at the same time until Resume day is tapped', () => {
+  for (const event of ['blur', 'pagehide', 'visibilitychange']) {
+    game.start(17);
+    game.skipToCard();
+    tick(16);
+    tickFor(5_000);
+    const before = countdown();
+    const original = Object.getOwnPropertyDescriptor(document, 'hidden');
+    if (event === 'visibilitychange') {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event(event));
+      now += 30_000;
+      if (original) Object.defineProperty(document, 'hidden', original);
+      else Reflect.deleteProperty(document, 'hidden');
+      document.dispatchEvent(new Event(event));
+    } else window.dispatchEvent(new Event(event));
+    expect(button('#resume-day').hidden).toBe(false);
+    expect(document.getElementById('state-words')?.textContent).toBe('Paused');
+    tick(30_000);
+    expect(countdown()).toBe(before);
+    button('#hush').click();
+    expect(game.state?.inputs).toHaveLength(0);
+    button('#resume-day').click();
+    expect(countdown()).toBe(before);
+    expect(button('#resume-day').hidden).toBe(true);
+    tickFor(1_000);
+    expect(countdown(), `${event}: ${document.getElementById('state-words')?.textContent}`).not.toBe(before);
+  }
+});
+
+it('holds an open card while No timer is selected and resumes its countdown from the same time', () => {
+  game.start(17);
+  game.skipToCard();
+  tick(16);
+  tickFor(5_000);
+  const before = countdown();
+  button('#menu').click();
+  expect(button('#bp-timer').getAttribute('aria-pressed')).toBe('false');
+  button('#bp-timer').click();
+  expect(button('#bp-timer').getAttribute('aria-pressed')).toBe('true');
+  button('#bp-close').click();
+  tickFor(65_000);
+  expect(document.querySelector('svg.timer')?.hasAttribute('hidden')).toBe(true);
+  expect(game.state?.card?.moment).toBe('alarm-1');
+  button('#menu').click();
+  button('#bp-timer').click();
+  button('#bp-close').click();
+  expect(countdown()).toBe(before);
+  tick(250);
+  expect(countdown()).not.toBe(before);
 });
 
 it('places Next separately and ignores a release without a press on the incoming card', () => {
@@ -160,11 +240,11 @@ it('commits a hold at 600ms with one second left, even when released after the d
   game.start(17);
   game.skipToCard();
   tick(16);
-  tick(63_000);
+  tickFor(63_000);
   expect(document.getElementById('state-words')?.textContent).toBe('1 second to suggest');
   const choice = button('.opt');
   choice.dispatchEvent(pointer('pointerdown'));
-  tick(599);
+  tickFor(599);
   expect(game.state?.inputs).toHaveLength(0);
   tick(1);
   expect(game.state?.inputs.at(-1)).toMatchObject({ kind: 'say', insist: true });
@@ -177,14 +257,60 @@ it('does not turn an incomplete late hold into a tap after the card expires', ()
   game.start(17);
   game.skipToCard();
   tick(16);
-  tick(63_650);
+  tickFor(63_650);
   const choice = button('.opt');
   choice.dispatchEvent(pointer('pointerdown'));
-  tick(700);
+  tickFor(700);
   choice.dispatchEvent(pointer('pointerup'));
   expect(game.state?.card).toBeNull();
   expect(game.state?.inputs).toHaveLength(0);
 });
+
+it('says before submitting that another hold counts as a tap', () => {
+  const s = game.start(17);
+  s.stats.insisted = 2;
+  game.skipToCard();
+  tick(16);
+  tick(400);
+  const choice = button('.opt');
+  expect(choice.title).toBe('Holding counts as a tap.');
+  expect(document.getElementById(choice.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+    choice.title,
+  );
+  choice.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+  expect(s.answer?.insisted).toBe(false);
+});
+
+it.each([
+  { edition: REMAINDER_EDITION, selector: '.opt[data-o="up"]', verdict: 'deferred', spoke: true },
+  { edition: WILLINGNESS_EDITION, selector: '.opt[data-o="up"]', verdict: 'assented', spoke: false },
+  { edition: WILLINGNESS_EDITION, selector: '#hush', verdict: undefined, spoke: false },
+])(
+  'keeps the other voice and Dilan distinct after $selector ($edition)',
+  ({ edition, selector, verdict, spoke }) => {
+    const records = vi.mocked(journal.liveRecords).mockImplementation(readJournal);
+    try {
+      const state = game.start(17, edition);
+      game.skipToCard();
+      tick(16);
+      tick(400);
+      expect(document.querySelector('.card [data-voice="other"]')?.textContent).toBe('Other voice');
+      button(selector).click();
+      expect(state.answer?.verdict).toBe(verdict);
+      const pencil = document.querySelector('.journal .other-voice');
+      expect(pencil?.previousElementSibling?.textContent).toBe('Other voice');
+      const reply = document.querySelector('.journal .record-reply');
+      if (spoke) {
+        expect(reply?.parentElement?.previousElementSibling?.textContent).toBe('Dilan');
+      } else {
+        expect(reply).toBeNull();
+        expect(document.querySelector('.journal [data-voice="dilan"]')).toBeNull();
+      }
+    } finally {
+      records.mockReturnValue([]);
+    }
+  },
+);
 
 it('restarts the guide after leaving its answer and beginning at the second week', async () => {
   game.start(17);

@@ -2,6 +2,7 @@ import { CAST_MOMENTS } from './cast-moments.ts';
 import {
   hasPlaytestCorrections,
   hasStoryCorrections,
+  hasWillingness,
   isCanonicalEdition,
   isHf4Edition,
   isOutcomesEdition,
@@ -9,6 +10,7 @@ import {
   REMAINDER_EDITION,
   usesWeekTwoPromises,
 } from './edition.ts';
+import { callFacts, coffeeCount, coffeeWords, completed } from './facts.ts';
 import { OUTCOME_MOMENTS } from './outcome-moments.ts';
 /**
  * The week, as moments. Content only: scene lines, the pull's lines, and what Dilan could do. Every tempting
@@ -77,6 +79,23 @@ function alarm(day: number, scene: (c: Ctx) => string, extra: Partial<Moment> = 
   };
 }
 
+const FIRST_LATE_SCENE = 'It is 08:25. Murat looks at the clock, then at her. “Did traffic hold you up?”';
+const LATE_SCENES = [
+  FIRST_LATE_SCENE,
+  'It is 08:25. Murat puts his pen down. “Did you leave at the usual time?”',
+  'It is 08:25. Murat points to the clock with his mug. “What happened this morning?”',
+  'It is 08:25. Murat slides the delivery sheet towards her. “Where were you?”',
+  'It is 08:25. Murat stops at her desk. “Tell me what held you up first.”',
+];
+const LATE_AFTER_LIE = 'It is 08:25. Murat doesn’t look up. “Was it the ring road again?”';
+const LATE_AFTER_LIE_SCENES = [
+  LATE_AFTER_LIE,
+  LATE_AFTER_LIE,
+  'It is 08:25. Murat folds the delivery sheet. “The ring road again?”',
+  'It is 08:25. Murat takes his tea off her desk. “Anything new on the ring road?”',
+  'It is 08:25. Murat writes down the time. “Shall I put down the ring road again?”',
+];
+
 function late(day: number): Moment {
   return {
     id: `late-${day}`,
@@ -84,12 +103,13 @@ function late(day: number): Moment {
     at: at(8, 25),
     place: 'depot',
     when: (c) => c.flags.late === true,
-    scene: (c) =>
-      c.flags.lied !== undefined && c.flags.lied < c.day
-        ? 'It is 08:25. Murat doesn’t look up. “Was it the ring road again?”'
-        : c.day === 2 && c.completedMondayTruth
-          ? 'It is 08:25. Murat looks at the clock. “Late again, Dilan. What happened this morning?”'
-          : 'It is 08:25. Murat looks at the clock, then at her. “Did traffic hold you up?”',
+    scene: (c) => {
+      if (c.flags.lied !== undefined && c.flags.lied < c.day)
+        return hasWillingness(c.version) ? byDay(c, LATE_AFTER_LIE_SCENES) : LATE_AFTER_LIE;
+      if (c.day === 2 && c.completedMondayTruth)
+        return 'It is 08:25. Murat looks at the clock. “Late again, Dilan. What happened this morning?”';
+      return hasWillingness(c.version) ? byDay(c, LATE_SCENES) : FIRST_LATE_SCENE;
+    },
     pull: { to: 'lie', line: 'Say the ring road delayed you. Everyone uses that excuse.', strength: 1 },
     options: [
       {
@@ -141,6 +161,8 @@ function late(day: number): Moment {
 }
 
 function slump(day: number): Moment {
+  const cup = (c: Ctx) => coffeeWords(coffeeCount(c, c.day) + 1);
+  const hadCoffee = (c: Ctx) => `She had ${hasWillingness(c.version) ? cup(c) : 'coffee'}`;
   return {
     id: `slump-${day}`,
     day,
@@ -165,22 +187,32 @@ function slump(day: number): Moment {
     pull: {
       to: 'coffee',
       line: (c) =>
-        byDay(c, [
-          'Have a third coffee. You’ve earned it.',
-          c.chosen[`slump-${c.day - 1}`] === 'coffee'
-            ? 'Have a coffee, as you did yesterday.'
-            : 'Have a coffee and finish routing the deliveries.',
-          'Have a coffee. You need one today.',
-          'Have a coffee. Who needs sleep anyway?',
-          'Have a coffee. It’s Friday. Nobody counts cups on Friday.',
-        ]),
+        hasWillingness(c.version)
+          ? byDay(c, [
+              `Have ${cup(c)}. You’ve earned it.`,
+              completed(c, `slump-${c.day - 1}:coffee`)
+                ? `Have ${cup(c)}, as you did yesterday.`
+                : `Have ${cup(c)} and finish routing the deliveries.`,
+              `Have ${cup(c)}. You need one today.`,
+              `Have ${cup(c)}. Who needs sleep anyway?`,
+              `Have ${cup(c)}. It’s Friday.`,
+            ])
+          : byDay(c, [
+              'Have a third coffee. You’ve earned it.',
+              c.chosen[`slump-${c.day - 1}`] === 'coffee'
+                ? 'Have a coffee, as you did yesterday.'
+                : 'Have a coffee and finish routing the deliveries.',
+              'Have a coffee. You need one today.',
+              'Have a coffee. Who needs sleep anyway?',
+              'Have a coffee. It’s Friday. Nobody counts cups on Friday.',
+            ]),
       borrow: 'You said rest matters. Coffee is rest, basically.',
     },
-    options: [
+    options: (c) => [
       {
         id: 'coffee',
-        ink: 'Have the coffee.',
-        label: 'have a third coffee',
+        ink: hasWillingness(c.version) ? `Have ${cup(c)}.` : 'Have the coffee.',
+        label: hasWillingness(c.version) ? `have ${cup(c)}` : 'have a third coffee',
         action: 'coffee',
         duration: 10,
         advertises: { rest: 0.2, competence: 0.15 },
@@ -188,11 +220,13 @@ function slump(day: number): Moment {
         placeId: 'depot',
         done: (c) =>
           byDay(c, [
-            'She had a third coffee. She finished routing the deliveries by five.',
-            'She had coffee and finished routing the deliveries. Her hands felt a little jittery.',
-            'She had coffee and a biscuit nobody claimed. She finished routing the deliveries by five.',
-            'She had coffee and finished routing the deliveries. She felt tense and restless.',
-            'She had coffee and finished routing the deliveries by five. Now she is worried about Friday evening.',
+            hasWillingness(c.version)
+              ? `She had ${cup(c)}. She finished routing the deliveries by five.`
+              : 'She had a third coffee. She finished routing the deliveries by five.',
+            `${hadCoffee(c)} and finished routing the deliveries. Her hands felt a little jittery.`,
+            `${hadCoffee(c)} and a biscuit nobody claimed. She finished routing the deliveries by five.`,
+            `${hadCoffee(c)} and finished routing the deliveries. She felt tense and restless.`,
+            `${hadCoffee(c)} and finished routing the deliveries by five. Now she is worried about Friday evening.`,
           ]),
       },
       {
@@ -272,6 +306,8 @@ const textMum: Opt = {
   done: '“I’ll call tomorrow, I promise.” Mum sent back a flower.',
 };
 
+const MUM_NOTE_ON_BUS = 'Dilan is on the bus home. Mum’s voice note is still at the top of her messages.';
+
 function bus(day: number, extra: Partial<Moment> = {}): Moment {
   return {
     id: `bus-${day}`,
@@ -280,7 +316,15 @@ function bus(day: number, extra: Partial<Moment> = {}): Moment {
     place: 'bus',
     scene: (c) =>
       c.missedMum >= 2
-        ? 'Dilan is on the bus home. Mum’s voice note is still at the top of her messages.'
+        ? hasWillingness(c.version)
+          ? byDay(c, [
+              MUM_NOTE_ON_BUS,
+              MUM_NOTE_ON_BUS,
+              'Rain runs down the bus window. Mum’s voice note is still at the top of Dilan’s messages.',
+              'The man opposite is talking to his mum. Dilan opens her messages and sees Mum’s voice note.',
+              'Dilan rests her bag on the empty seat. Mum’s voice note is still there when she opens her phone.',
+            ])
+          : MUM_NOTE_ON_BUS
         : byDay(c, [
             'Dilan is on the bus home. She can call Mum or look at other things on her phone.',
             'Dilan is on the bus home, in the same seat. She can call Mum with one tap.',
@@ -295,7 +339,11 @@ function bus(day: number, extra: Partial<Moment> = {}): Moment {
           ? 'She said you don’t need to call. Believe her.'
           : byDay(c, [
               'You’ll call her when you feel less tired.',
-              'You called yesterday. Or you called the day before. It was recently, anyway.',
+              hasWillingness(c.version)
+                ? callFacts(c).some((fact) => fact.day === c.day - 1)
+                  ? 'You called yesterday. You can leave it today.'
+                  : 'You’ll have more time for a call tomorrow.'
+                : 'You called yesterday. Or you called the day before. It was recently, anyway.',
               'She’ll only ask if you’re eating.',
               'Call tomorrow. You’ll have more to say then.',
               'It’s Friday. She’ll be watching her programme.',
@@ -666,9 +714,11 @@ const tuesday: Moment[] = [
             : { belonging: 0.3, ...lunchFood },
         placeId: 'canteen',
         done: (c) =>
-          c.flags.late
-            ? 'Ece talked about football. The afternoon deliveries went out forty minutes late.'
-            : 'Ece talked about her son’s football. Dilan learned the offside rule, again.',
+          hasWillingness(c.version)
+            ? `Ece talked about her aunt’s football team. ${c.flags.late ? 'The afternoon deliveries went out forty minutes late.' : 'Dilan learned the offside rule, again.'}`
+            : c.flags.late
+              ? 'Ece talked about football. The afternoon deliveries went out forty minutes late.'
+              : 'Ece talked about her son’s football. Dilan learned the offside rule, again.',
       },
       {
         id: 'desk',
@@ -1416,6 +1466,27 @@ export const MOMENTS: Moment[] = [
 /** The last day of week one. Week two (edition 0.4.0) runs days 8-13; day 7 is an offstage Sunday. */
 export const LAST_DAY = 6;
 export const WEEK_TWO_LAST_DAY = 13;
+
+const OUTCOMES_BUS =
+  'Her planned work is over for the evening. On the bus, Dilan has time to call Mum or look at her phone.';
+const OUTCOMES_BED = 'Dilan puts her bag down. She can write about what she actually did, or go to sleep.';
+const outcomesScene = (original: string, lines: readonly string[]) => (c: Ctx) =>
+  hasWillingness(c.version) ? (lines[c.weekday - 1] ?? original) : original;
+const outcomesBusScene = outcomesScene(OUTCOMES_BUS, [
+  OUTCOMES_BUS,
+  'The bus doors fold shut. Dilan has time to talk to Mum before her stop.',
+  'There is an empty seat by the bus window. Mum’s number is open on Dilan’s phone.',
+  'The bus turns onto the main road. Dilan unlocks her phone. Mum is near the top of her contacts.',
+  'The bus is quiet on the way home. Dilan can hear the person two seats behind her talking on the phone.',
+]);
+const outcomesBedScene = outcomesScene(OUTCOMES_BED, [
+  OUTCOMES_BED,
+  'Dilan takes off her shoes and sets the notebook on her bed. She has enough light to write.',
+  'The bedside lamp is still on. Dilan slips the notebook out from under her phone.',
+  'Dilan sets her bag by the door. The notebook has fallen open on the bed.',
+  'Dilan puts tomorrow’s clothes on a chair. There is room for one more entry in the notebook.',
+]);
+
 export const momentById = (id: string, version = REMAINDER_EDITION): Moment => {
   const m = [
     ...MOMENTS,
@@ -1491,8 +1562,7 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
               ? {
                   ...m,
                   at: 20 * 60,
-                  scene:
-                    'Her planned work is over for the evening. On the bus, Dilan has time to call Mum or look at her phone.',
+                  scene: outcomesBusScene,
                   options: (typeof m.options === 'function' ? [] : m.options).map((o) =>
                     o.id === 'call'
                       ? {
@@ -1504,8 +1574,7 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
                 }
               : {
                   ...m,
-                  scene:
-                    'Dilan puts her bag down. She can write about what she actually did, or go to sleep.',
+                  scene: outcomesBedScene,
                 },
         ),
         ...OUTCOME_MOMENTS.filter((m) => m.day === day),

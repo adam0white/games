@@ -16,7 +16,7 @@ import {
 } from '../src/ui/scene/layout.ts';
 import { lightAt } from '../src/ui/scene/light.ts';
 import { drawBuilding, labelBoxes, plateLines, targetsSvg } from '../src/ui/scene/scene.ts';
-import { sceneView } from '../src/ui/scene/view.ts';
+import { beforeDawn, sceneView } from '../src/ui/scene/view.ts';
 
 const PLACES: Place[] = [
   'room',
@@ -235,4 +235,36 @@ test('lamps burn in the early morning and the evening, not at noon', () => {
     true,
   ]);
   expect(lightAt(420).skyTop).not.toBe(lightAt(750).skyTop);
+});
+
+test('the title picture is the art alone: no names, no marks, nothing to press', () => {
+  const s = arranged({ sevim: 'visit:hacer', burak: 'work', derya: 'asleep' }, 'door:tarik');
+  for (const view of [sceneView(s, null), beforeDawn()]) {
+    const holder = document.createElement('div');
+    drawBuilding(holder, view, true);
+    drawBuilding(holder, view, true);
+    expect(holder.children).toHaveLength(1);
+    expect(holder.querySelectorAll('text, .dot, [data-go], [tabindex], [role], button')).toHaveLength(0);
+    const shown = [...holder.querySelectorAll<SVGGElement>('[data-who]')].filter((node) => node.innerHTML);
+    expect(shown.map((node) => node.dataset.who).sort()).toEqual(
+      placePeople(view)
+        .map((p) => p.id)
+        .sort(),
+    );
+  }
+});
+
+test('before the first morning your room and two windows are lit', () => {
+  const holder = document.createElement('div');
+  drawBuilding(holder, beforeDawn(), true);
+  const art = holder.querySelector('.cutaway') as Element;
+  expect(art.classList.contains('lamps')).toBe(true);
+  expect(art.classList.contains('my-lamp')).toBe(true);
+  expect([...holder.querySelectorAll('.flat.in')]).toHaveLength(2);
+  // Nothing here says more than the game does at seven: Derya is the only one not at home.
+  const monday = sceneView(openBuilding(7, 'stairwell@20'), null);
+  for (const id of RIDS) expect(beforeDawn().flats[id].who === 'out').toBe(monday.flats[id].who === 'out');
+  // The game's own light, from seven, is as it was.
+  expect(lightAt(330).day).toBeLessThan(0.1);
+  expect(lightAt(420).day).toBeCloseTo(0.555, 3);
 });

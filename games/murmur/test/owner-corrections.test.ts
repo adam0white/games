@@ -1,7 +1,11 @@
 import { exportRun, readRunHistory } from '@adam0white/human-framework';
 import { describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { CORRECTED_OUTCOMES_EDITION } from '../src/sim/edition.ts';
+import {
+  CORRECTED_OUTCOMES_EDITION,
+  PLAYTEST_EDITION,
+  PLAYTEST_THREE_WEEK_EDITION,
+} from '../src/sim/edition.ts';
 import { cardView, NEXT_VERSION, newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import { ctxOf } from '../src/sim/game-hf4.ts';
 import { momentById, momentsOf } from '../src/sim/moments.ts';
@@ -134,8 +138,8 @@ it('recalls advice on the actual third Saturday card', () => {
   ).toContain('Change the advice');
 });
 
-function finishedWeek(day: number) {
-  const s = newGame(17);
+function finishedWeek(day: number, version?: string) {
+  const s = newGame(17, version);
   s.day = day;
   s.phase = 'end';
   s.final = {} as NonNullable<GameState['final']>;
@@ -143,7 +147,7 @@ function finishedWeek(day: number) {
 }
 
 it('counts only recorded inputs from the third week', () => {
-  const s = finishedWeek(20);
+  const s = finishedWeek(20, PLAYTEST_THREE_WEEK_EDITION);
   for (const day of [1, 8, 15]) s.inputs.push({ kind: 'quiet', at: dayStart(day) });
   expect(notebookTally(s, true)).toContain('1 recorded choice');
 });
@@ -165,12 +169,15 @@ it('names missed alarms without predicting loss of the route', () => {
       hands: { you: 0.5, pull: 0.5 },
     },
   ];
-  expect(weekStanding(s)?.line).toBe('Dilan overslept on several mornings this week.');
+  // From 0.11 the first week also names what people lost.
+  expect(weekStanding(s)?.line).toBe(
+    'Dilan overslept on several mornings this week. She never called Mum. She did not make time for Aylin.',
+  );
 });
 
 it('answers Saturday’s text without saying Dilan is at work', async () => {
   const { replyWords } = await import('../src/ui/reply.ts');
-  const s = newGame(17);
+  const s = newGame(17, PLAYTEST_EDITION);
   s.day = 13;
   s.queue = ['ece-13'];
   s.card = { moment: 'ece-13', openedAt: s.minute, closesAt: s.minute + 5, borrowed: false };
