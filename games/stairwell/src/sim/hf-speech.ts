@@ -159,7 +159,16 @@ function catchCaretaker(world: BuildingWorld, a: Rid, b: Rid): void {
 }
 // This is the finite authored accusation vocabulary used by the building's
 // word-gets-back scene, not HF's reputation weights or a judgement about truth.
-const ACCUSATIONS = new Set(['stingy', 'nosy', 'cruel', 'lazy', 'dishonest', 'unreliable', 'owes']);
+const ACCUSATIONS = new Set([
+  'stingy',
+  'nosy',
+  'cruel',
+  'lazy',
+  'dishonest',
+  'unreliable',
+  'owes',
+  'brother',
+]);
 const COMPLIMENTS = new Set(['generous', 'kind', 'hardworking', 'honest', 'reliable']);
 function unfavourableStory(prop: string, value: boolean): boolean {
   const trait = prop.split(':')[1] ?? '';

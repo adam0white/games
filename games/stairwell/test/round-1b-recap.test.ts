@@ -69,8 +69,10 @@ test('the recap leads with the strongest consequence and keeps both residents an
   const recap = nightRecap(world);
   expect(recap).toEqual({
     lead: 'The repairer cancelled.',
-    pleased: [expect.any(String)],
+    // The first was helped and has a complaint on the same day. The complaint is what the player needs to see.
+    pleased: [],
     sore: [expect.any(String), expect.any(String)],
+    reasons: ['The repairer cancelled.', 'The gate was left open.'],
     owed: ['Book a new visit.', 'Collect bread at 07:00.'],
     other: ['The gate was left open.'],
   });

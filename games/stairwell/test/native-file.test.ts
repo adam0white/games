@@ -58,7 +58,7 @@ test('refuses old, unsafe, oversized, deep, conflicting and tampered files', () 
 });
 
 test('a file made under earlier rules is called what it is', () => {
-  const notebook = { ...nativeNotebook(openBuilding(7)), game: 'stairwell@26' };
+  const notebook = { ...nativeNotebook(openBuilding(7)), game: 'stairwell@29' };
   for (const text of [
     JSON.stringify({ format: 'stairwell-file/5', notebook, provenance: {} }),
     '{"game":"stairwell@11"}',

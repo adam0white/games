@@ -600,6 +600,11 @@ h3 {
   border-bottom: 1px dashed var(--ink-soft);
   font-size: 15px;
 }
+.tell .h {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-soft);
+}
 .availability:empty {
   display: none;
 }
@@ -1498,6 +1503,7 @@ dialog.other-ways {
   }
 }
 @media (max-width: 899px) and (max-height: 660px) {
+  .game.decision .journal,
   .game.has-conversation .journal {
     display: none;
   }

@@ -1,6 +1,6 @@
 # The Stairwell
 
-You are the building’s caretaker at Lale Apartments, a seven-flat block with five occupied flats in Istanbul. Rıza left you his notebook. Deliver bread, shopping and parcels, do small jobs, and take down the bins through Saturday. On Sunday, residents vote on your tea money, the extra pay for your work.
+You are the building’s caretaker at Lale Apartments, a seven-flat block with five occupied flats in Istanbul. Rıza left you his notebook. Deliver bread, shopping and parcels, do small jobs, and take down the bins through Saturday. On Sunday, residents vote on your tea money, the extra pay for your work. Three yes votes of the five win it.
 
 [Play The Stairwell](https://play.adamwhite.work/stairwell/).
 
@@ -10,7 +10,9 @@ You are the building’s caretaker at Lale Apartments, a seven-flat block with f
 - Ask residents for news. Choose **Tell…** to repeat a story and say whether you are certain. You can also sit together or make up stories. Residents remember what you do and say. From Thursday, you can ask for support for your Sunday raise.
 - Read the notebook and orders during play. **Clock speed** offers Automatic, Slow, Steady and Fast. Reading and conversations pause the clock. Manual speeds stay selected for this tab, including after reload. Slow is always the slowest speed. Skip advances to a decision and pauses there; it passes over talk you have heard before. Resume clock starts the selected speed again. On phones, **Show map** expands the building during a conversation. Scroll buttons appear when more conversation text or choices are out of view.
 - The title notebook shows the current week’s work and tips. **Continue** opens the saved week or month and holds the clock until you act or press **Go**. New game replaces the notebook after confirmation.
-- From Tuesday, two residents leave competing requests in the late morning and afternoon of each working day. Either choice takes time and leaves someone dissatisfied. The night page leads with the day’s main consequence and lists reactions and tomorrow’s work.
+- From Tuesday, two residents sometimes leave competing requests. Either choice takes time and goes against one of them. No kind of request comes twice in a week. On Friday the street door and on Saturday the pump money come out of the week’s own stories, and each resident’s vote rests on the answer. Tarık’s private offer, carried to Burak in time, settles the pump without a loser.
+- A promised vote is taken back when you decide a request against that resident afterwards, when they find out a lie, or when you miss one job after another. The game says so at once, and the request says so before you choose. Settling a request for them can win it back, if the rest of their week was good.
+- The night page leads with the day’s main consequence. It gives a reason for everybody who is sore, tomorrow’s work and, from Thursday, where the five votes stand.
 
 The main button begins a week with a fresh cast. **Other ways to begin** includes a week with earlier character history, both four-week options, and file play. The optional month includes private work, a storm, Sunday seating,
 sealed-parcel custody and private dues payments. Invitations need the people’s agreement;
@@ -27,7 +29,7 @@ Recording links recorded play across games on this device. The menu has one Reco
 
 File controls are public. The Game menu and ending offer **Download this run**. Feedback offers **Keep a copy of this run**. On the title page, **Other ways to begin → Play a saved file** opens the isolated `/stairwell/file/` page. File play never replaces the local notebook or changes shared people. Its download keeps the inputs, their result and the provenance. Cancel or an invalid file keeps the current file run available. Native downloads contain the edition, seed, timed inputs, minute and pinned continuity data; they omit the derived `state` summary. **Other ways to begin** also exposes eligible morning returns and accepted local recovery copies. Append `?lab=1` to show **Debug** beside **Lab privacy**.
 
-There is one edition. The week, month and fresh-cast month are `stairwell@29`, `stairwell@30` and `stairwell@31`. A rule change needs new numbers, and then saves made before it get one plain page with a button to begin on Monday.
+There is one edition. The week, month and fresh-cast month are `stairwell@32`, `stairwell@33` and `stairwell@34`. A rule change needs new numbers, and then saves made before it get one plain page with a button to begin on Monday.
 
 A save holds the building and a copy of the Human Framework run, taken at the same instant (`src/sim/hf-run.ts`, `state`). It opens at once and plays nothing again. The run keeps only its recent past. A downloaded game holds the seed, the inputs and their result instead. The game checks it by playing it again, which can take a minute. The lab receives only the inputs, a short summary and the version (`src/ui/lab-record.ts`). A save never leaves the browser.
 
