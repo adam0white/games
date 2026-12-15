@@ -200,7 +200,7 @@ export function rungState(s,v,key,job,decision=advice(s),h){
   const repeat=s.orders[key];
   const trigger=repeat?.when==='gain'?repeat.value:f.now.gain||f.next.gain;
   const sign=waiting && q.reason?F.pendingRepeat(key,f.now.gain):F.nextRepeat(key,trigger,f.now.gain);
-  const condition=q?.reason==='switch'?F.settleIn(Math.ceil((key==='encore' && !s.applause && !s.bookings?240:120)-s.encore.age)):reasonToWait;
+  const condition=!q?repeat?.when==='peak' && key!=='school'?F.peakNeeds:'':key===automatic?F.onStage:q.reason==='switch'?F.settleIn(Math.ceil((key==='encore' && !s.applause && !s.bookings?240:120)-s.encore.age)):reasonToWait;
   const wait=!repeat?'':repeat.when==='fall'?F.when(key,repeat):[sign,!f.ready?F.requires(needs):condition].filter(Boolean).join(F.dot);
   const fill=q?.reason==='small'?pay/15:q?.reason==='switch'?s.encore.age/120:s[key].age/(q?.rebuildSeconds||1);
   const next=tips && (!q||f.next.gain>q.gain) && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
@@ -621,7 +621,8 @@ export function syncStars($,v,h,force=false){
     const offer=r.children[0].children[1].children[0],j=v.jobs[i];
     const earn=!v.encores?F.afterBow:showStar(v,j);
     const band=v.bands[i];
-    text(r.children[0].children[2],F.trickPay(!v.tried,trickMarks[band],prizes[band+1]-prizes[band],number(trickFee(v,j.job))));
+    text(r.children[0].children[2],F.trickPay(!v.tried,trickMarks[band],prizes[3]-prizes[band],number(trickFee(v,j.job)))+
+      (i<2 && !band && !v.bands[1] && !v.tours && !v.schools?F.medalFare:''));
     text(offer,earn?F.dot+earn:'');write(offer,'hidden',!earn);
   }
 }
@@ -724,10 +725,10 @@ export function library($,v,h,story,entry,sample){
   if(v.encores>=3)list.push(row(W.passage.review,W.passage.reviewRule));
   if(!v.encores && v.forecasts.encore.ready && h.unlocked.includes('forecast'))list.push(row(F.rungs.encore,F.meaning.encore));
   if(v.encores){
-    list.push(row(F.starsBuy,F.starRule),row(F.tricks,F.trickNote),row(F.propBuyer,F.autoBook(autoSeconds(v))));
+    list.push(row(F.names.stars,F.starRule),row(F.tricks,F.trickNote),row(F.propBuyer,F.autoBook(autoSeconds(v))));
     for(const k of Object.keys(F.rungs))if(v[k+'s'] || v.forecasts[k].ready)list.push(row(F.rungs[k],F.meaning[k]));
     list.push(row(F.holdShort,F.holdHint),row(F.rateKey,F.rateGuide));
-    list.push(row(F.rebuilding,F.burst));
+    list.push(row(F.afterReset,F.burst));
     if(disclosure(h,'encore').tips)list.push(row(F.repeat,F.repeatBook));
     if(v.schools)list.push(row(F.opening,disclosure(h,'open').tips?F.openBook:F.openPrice));
   }
@@ -754,7 +755,7 @@ export function library($,v,h,story,entry,sample){
   list.push(heading(F.book[3]));
   if(v.encores)list.push(row(F.bowRecord,''));
   for(const [i,j] of v.jobs.slice(0,v.completed).entries()){
-    list.push(row(F.record(W.stageNames[i],Math.round(100*Math.max(...j.takes.map(t=>scriptQuality(j.job,t)))),j.rehearsal.record),''));
+    list.push(row(F.record(W.stageNames[i],Math.max(j.showBest||0,Math.round(100*Math.max(...j.takes.map(t=>scriptQuality(j.job,t))))),j.rehearsal.record),''));
   }
   if(!v.completed)list.push(nodes('small',F.firstRecord));
   $('archive').replaceChildren(...list);

@@ -46,8 +46,8 @@ test('Curtain has one pay line before one trade and the controls, even after a s
   const p=await stagePage('school');
   p.press('curtain');
   for(const [card,suffix,expected] of [
-    ['encore','','now 28.3 · after 14.7 · rebuilt 42.4 a second, about 1 min'],
-    ['school','school','now 28.3 · after 23.1 · rebuilt 41.4 a second, about 1 min'],
+    ['encore','','now 28.3 · after 14.7 · rebuilt 42.4 a second, old pay back in about 1 min'],
+    ['school','school','now 28.3 · after 23.1 · rebuilt 41.4 a second, old pay back in about 1 min'],
   ]){
     const body=label(p,card);
     assert.equal(p.get('rates'+suffix).textContent,expected);
@@ -291,7 +291,7 @@ test('Tour and School disclose three rates and time on first use',async()=>{
     assert.ok(q && !el.hidden,k);
     const shown=label(p,'rates'+k);
     for(const value of [q.before,q.after,q.sameProps])assert.ok(shown.includes(W.number(value)),shown);
-    assert.match(shown,/^now .+ · after .+ · rebuilt .+ a second, (about \d+ min|over 60 min|right away)$/);
+    assert.match(shown,/^now .+ · after .+ · rebuilt .+ a second, old pay back (in about \d+ min|in over 60 min|right away)$/);
   }
 });
 test('a lasting level survives Tour, the retained fraction only survives Bow',async()=>{
@@ -305,12 +305,12 @@ test('a lasting level survives Tour, the retained fraction only survives Bow',as
   const p=await open(d);p.press('stars');
   assert.match(label(p,'wares'),/Bow.*Tour/);
 });
-for(const version of ['0.44.0','0.44.1'])test(version+' restores disabled Tour, class and balance without migration twice',()=>{
+for(const version of ['0.44.0','0.44.1','0.44.2'])test(version+' restores disabled Tour, class and balance without migration twice',()=>{
   const s=thirdSchool().run.company;
   s.version=version;delete s.orders.tour;
   const c=g.restore(s);assert.ok(!c.orders.tour);
   assert.equal(c.stars,s.stars);assert.equal(c.apprentices,s.apprentices);
-  assert.equal(c.version,'0.44.2');
+  assert.equal(c.version,'0.44.3');
 });
 
 function walk(mode,centre=false,short=false){
