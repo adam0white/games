@@ -43,7 +43,8 @@ const set = settings('cinderhill', {
   caste: { values: ['spitter', 'warden'], def: 'spitter', key: 'cinderhill:war:caste' },
   view: { values: ['tilt', 'top', 'low'], def: 'tilt', key: 'cinderhill:war:view' },
   light: { values: ['cycle', 'day', 'ember'], def: 'cycle', key: 'cinderhill:war:light' },
-  style: { values: ['relief', 'ink'], def: 'relief', key: 'cinderhill:war:style' },
+  style: { values: ['relief', 'ink', 'garden'], def: 'garden', key: 'cinderhill:war:style' },
+  plants: { values: ['all', 'few'], def: 'all', key: 'cinderhill:war:plants' },
   size: { values: ['1', '1.5'], def: '1.5', key: 'cinderhill:war:size' },
   sound: { values: ['all', 'fx', 'off'], def: 'all', key: 'cinderhill:war:sound' },
   finger: { values: ['hill', 'draw'], def: 'hill', key: 'cinderhill:war:finger' },
@@ -56,8 +57,8 @@ const set = settings('cinderhill', {
   day: { values: ['12', '20', '30'], def: '20', key: 'cinderhill:war:day' },
   falls: { values: ['lean', 'fair', 'rich'], def: 'fair', key: 'cinderhill:war:falls' },
 }, { rec });
-const LABEL = { manners: 'Rival\'s speed', idle: 'Idle workers', guide: 'First steps', caste: 'Your third caste', rival: 'Rival', view: 'View', light: 'Light', style: 'Style', size: 'Ants', sound: 'Sound', finger: 'One finger', nest: 'The Nest', forks: 'Forks', growth: 'Growth in a mission', home: 'The home hill', visitor: 'The weevil', day: 'High Summer: length', falls: 'High Summer: windfalls' };
-const NAME = { natural: 'Human pace', sharp: 'Instant', warn: 'Tell me', pause: 'Tell me, then pause', quiet: 'Say nothing', once: 'Shown until done once', always: 'Shown every game', off: 'Hidden', full: 'Fills the screen', sheet: 'Slides over the lower half', 12: 'Twelve minutes', 20: 'Twenty minutes', 30: 'Thirty minutes', lean: 'Lean: a third less food falls', fair: 'Fair', rich: 'Rich: half as much again', comes: 'Comes for your stores', hungry: 'Comes hungry, and harder to kill', never: 'Never comes', carried: 'Kept from mission to mission', bare: 'A new hill every mission', mission: 'Grow the hill in each mission', deeds: 'Deeds alone open tools (no growth)', spitter: 'Spitters', warden: 'Wardens', timid: 'Timid', steady: 'Steady', bold: 'Bold', tilt: 'Tilted', top: 'Top down', low: 'Low', cycle: 'Day to dusk', day: 'Day', ember: 'Ember', relief: 'Painted', ink: 'Ink', 1: 'True size', 1.5: 'Larger', hill: 'Draws from your hill, moves the view elsewhere', draw: 'Always draws', kept: 'Kept for the campaign', free: 'Can be changed between missions', all: 'Music & effects', fx: 'Effects', off: 'Off' };
+const LABEL = { manners: 'Rival\'s speed', idle: 'Idle workers', guide: 'First steps', caste: 'Your third caste', rival: 'Rival', view: 'View', light: 'Light', style: 'Style', plants: 'Plants', size: 'Ants', sound: 'Sound', finger: 'One finger', nest: 'The Nest', forks: 'Forks', growth: 'Growth in a mission', home: 'The home hill', visitor: 'The weevil', day: 'High Summer: length', falls: 'High Summer: windfalls' };
+const NAME = { natural: 'Human pace', sharp: 'Instant', warn: 'Tell me', pause: 'Tell me, then pause', quiet: 'Say nothing', once: 'Shown until done once', always: 'Shown every game', off: 'Hidden', full: 'Fills the screen', sheet: 'Slides over the lower half', 12: 'Twelve minutes', 20: 'Twenty minutes', 30: 'Thirty minutes', lean: 'Lean: a third less food falls', fair: 'Fair', rich: 'Rich: half as much again', comes: 'Comes for your stores', hungry: 'Comes hungry, and harder to kill', never: 'Never comes', carried: 'Kept from mission to mission', bare: 'A new hill every mission', mission: 'Grow the hill in each mission', deeds: 'Deeds alone open tools (no growth)', spitter: 'Spitters', warden: 'Wardens', timid: 'Timid', steady: 'Steady', bold: 'Bold', tilt: 'Tilted', top: 'Top down', low: 'Low', cycle: 'Day to dusk', day: 'Day', ember: 'Ember', relief: 'Painted', ink: 'Ink', garden: 'Garden', few: 'None: lighter', 1: 'True size', 1.5: 'Larger', hill: 'Draws from your hill, moves the view elsewhere', draw: 'Always draws', kept: 'Kept for the campaign', free: 'Can be changed between missions', all: 'Music & effects', fx: 'Effects', off: 'Off' };
 const MOOD = { timid: 0, steady: 1, bold: 2 };
 const redraw = set.panel($('settings'), { only: set.ids.filter(id => id !== 'caste' && !(NET && ['rival', 'manners', 'idle', 'forks', 'growth', 'home', 'visitor', 'day', 'falls'].includes(id))), /* a room's rules come from its link, the same for every page */ label: id => LABEL[id], name: (id, v) => NAME[v] ?? v, what: (id, v) => (id === 'caste' ? (v === 'spitter' ? 'Frail, but they spit from two and a half cells away, over the front line. Applies from the next start.' : 'Slow and very hard to kill: they hold a tunnel. Applies from the next start.') : id === 'rival' ? (v === 'timid' ? 'It never attacks your hill, except in The Wall, where it plays as Steady. Applies from the next start.' : v === 'bold' ? 'It raids early, even at even odds. Applies from the next start.' : 'It holds the fords, and raids when it has the numbers. Applies from the next start.') : id === 'manners' ? (v === 'natural' ? 'It looks the ground over for a few seconds before its first order, gives no more than two orders a second, misses a beat now and then, and its trails wander a little. Applies from the next start.' : 'It orders the instant it can and its trails run dead straight. Applies from the next start.') : id === 'idle' ? (v === 'warn' ? 'When workers stand in the hill with no trail to walk and there is food worth a trail, a line says so.' : v === 'pause' ? 'The same line, and after a few seconds of it the game pauses once, so you can draw a trail. Not in a room with friends.' : 'No line and no pause.') : id === 'growth' ? (v === 'mission' ? 'Each mission you widen the queen\'s chamber, choose a War hill or a Deep hill, and grow into your tools. Applies from the next start.' : 'No growth: what your deeds have opened is yours from the first minute. Applies from the next start.') : id === 'home' ? (v === 'carried' ? 'First Frost, The Stones and The Larder are fought on the hill of The Crossing. Each starts in the nest as you left it, tunnels, stores and nurseries, and the rival starts in its own. Quarters come back as bare tunnels to paint again. Applies from the next start.' : 'Every mission starts in the same small nest. Applies from the next start.') : id === 'visitor' ? (v === 'never' ? 'No weevil in any mission. Applies from the next start.' : `In First Frost (${VISITOR[v].at.length} visits) and High Summer (${MISSIONS.summer.visits?.length ?? VISITOR[v].at.length} visits) a weevil comes in at each door. Each visit it eats up to ${VISITOR[v].fill} seeds from stores within ${VISITOR[v].reach} cells of the door. Applies from the next start.`) : null), onChange: (id, v) => { if (id === 'forks' || id === 'home' || id === 'visitor') renderPath(); if (id === 'sound') { if (v === 'off') snd.hold(); else { snd.release(); startSong(); } } tone(660, 0.06, 0.03, 'triangle', 80); } });
 
@@ -201,6 +202,28 @@ const startZoom = () => Math.max(7, Math.min(13, Math.min(innerWidth, innerHeigh
 resize();
 
 // ---- uploads ----
+// Where the biting is: an ant that lost health since the last look was bitten there. Read from the sim, never written to it.
+let fights = []; const FIGHT_R = 7, seenId = new Int32Array(sim.cfg.maxAnts), seenHp = new Uint8Array(sim.cfg.maxAnts), bitten = new Map(); let seenN = 0, seenOf = null, nestBite = 0;
+function findFights() {
+  const now = performance.now(); let j = 0; const quiet = seenOf !== sim;
+  for (let i = 0; i < sim.n; i++) {
+    let k = j; while (k < seenN && seenId[k] !== sim.id[i]) k++;
+    if (k >= seenN) continue; j = k + 1;
+    if (quiet || seenHp[k] <= sim.hp[i]) continue;
+    if (sim.layer[i] !== 0) { if (sim.team[i] === ME && sim.owner((sim.y[i] >> 8) * L0.nw + (sim.x[i] >> 8)) === ME) nestBite = now; continue; }
+    const x = sim.x[i] / 256, y = sim.y[i] / 256; bitten.set(sim.id[i], now);
+    let f = fights.find(q => (q.x - x) ** 2 + (q.y - y) ** 2 < FIGHT_R * FIGHT_R);
+    if (!f) { if (fights.length >= 6) continue; f = { x, y, heat: 0.3, at: now, t0: now, n: [0, 0] }; fights.push(f); }
+    f.x += (x - f.x) * 0.06; f.y += (y - f.y) * 0.06; f.heat = Math.min(1, f.heat + 0.08); f.at = now;
+    if (parts.length < 500 && Math.random() < 0.5) puff(x + rnd(0.5), y + rnd(0.5), 0.6, { vx: rnd(3), vy: rnd(3), vh: 2 + Math.random() * 3, size: 0.22 + Math.random() * 0.22, col: sim.team[i] === ME ? [1, 0.62, 0.2] : [0.45, 0.75, 1], life: 0.28 + Math.random() * 0.25, drag: 3 });
+    if (parts.length < 500 && Math.random() < 0.18) puff(x, y, 0.7, { size: 0.9, grow: 3, col: [1, 0.95, 0.8], a: 0.8, life: 0.12 });
+  }
+  seenN = sim.n; seenOf = sim; for (let i = 0; i < sim.n; i++) { seenId[i] = sim.id[i]; seenHp[i] = sim.hp[i]; }
+  fights = fights.filter(f => now - f.at < 2200 && f.of !== 0); if (quiet) { fights = []; bitten.clear(); }
+  for (const f of fights) { f.heat = Math.max(0.25, f.heat - 0.01); f.n[0] = f.n[1] = 0; }
+  if (fights.length) for (let i = 0; i < sim.n; i++) if (sim.layer[i] === 0) { const x = sim.x[i] / 256, y = sim.y[i] / 256; for (const f of fights) if ((f.x - x) ** 2 + (f.y - y) ** 2 < FIGHT_R * FIGHT_R) f.n[sim.team[i] === ME ? 0 : 1]++; }
+  if (bitten.size) for (const [id, t] of bitten) if (now - t > 700) bitten.delete(id);
+}
 const inst = new Float32Array(sim.cfg.maxAnts * 8);
 let drawnAnts = 0;
 const prevOf = new Int32Array(sim.cfg.maxAnts);   // each ant's index a tick ago, or -1 (the dead leave gaps)
@@ -208,12 +231,12 @@ function matchPrev() { let j = 0; for (let i = 0; i < sim.n; i++) { let k = j; w
 function uploadAnts() {
   matchPrev();
   if (!renderer) return;
-  let k = 0;
+  const look = garden(); let k = 0;
   for (let i = 0; i < sim.n; i++) {
     if (sim.layer[i] !== 0) continue;
     const p = prevOf[i], jump = p < 0 || host.pl[p] !== 0, x = sim.x[i] / 256, y = sim.y[i] / 256, ca = sim.caste[i], major = ca === CASTE.MAJOR || ca === CASTE.WARDEN;
     inst[k] = jump ? x : host.px[p] / 256; inst[k + 1] = jump ? y : host.py[p] / 256; inst[k + 2] = x; inst[k + 3] = y;
-    inst[k + 4] = sim.heading[i] * (Math.PI / 128); inst[k + 5] = (ca === CASTE.WARDEN ? 3 + 8 : major ? 2 + 8 : ca === CASTE.SPITTER ? 1 : 0) + (sim.team[i] !== ME ? 16 : 0); inst[k + 6] = sim.carry[i] & 3; inst[k + 7] = (sim.id[i] * 0.618034) % 1;
+    inst[k + 4] = sim.heading[i] * (Math.PI / 128); inst[k + 5] = (ca === CASTE.WARDEN ? 3 + 8 : major ? 2 + 8 : ca === CASTE.SPITTER ? 1 : 0) + (sim.team[i] !== ME ? 16 : 0) + (look && bitten.has(sim.id[i]) ? 32 : 0); inst[k + 6] = sim.carry[i] & 3; inst[k + 7] = (sim.id[i] * 0.618034) % 1;
     k += 8;
   }
   drawnAnts = k / 8; renderer.setAnts(inst, drawnAnts);
@@ -1024,8 +1047,17 @@ function needLine(pop, capA, brood, capB, capF) {
 }
 
 // ---- trails as ribbons: yours in six colours, raids red, the rival's a cold blue ----
-const TRAIL_COL = [[1, 0.70, 0.22], [0.30, 0.82, 1], [1, 0.42, 0.72], [0.62, 0.95, 0.32], [0.80, 0.62, 1], [1, 0.92, 0.45]];
-const TRAIL_CSS = ['#ffb338', '#4dd1ff', '#ff6bb8', '#9ef252', '#cc9eff', '#ffeb73'];
+// On the garden look cyan and green would read as the rival and as grass, so those three trails are cream, lime and peach.
+const TRAIL_SETS = { garden: ['#ffc53d', '#fff1cf', '#ff8ac8', '#dcf25a', '#d6b0ff', '#ffa676'], old: ['#ffb338', '#4dd1ff', '#ff6bb8', '#9ef252', '#cc9eff', '#ffeb73'] };
+const TRAIL_OLD = [[1, 0.70, 0.22], [0.30, 0.82, 1], [1, 0.42, 0.72], [0.62, 0.95, 0.32], [0.80, 0.62, 1], [1, 0.92, 0.45]];
+let TRAIL_CSS = TRAIL_SETS.old, TRAIL_COL = TRAIL_OLD, lookWas = '';
+function garden() { return set.get('style') === 'garden'; }
+/** Follows the Style setting: the page's colours, the trails' and the small map's. */
+function lookNow() {
+  const k = set.get('style'); if (k === lookWas) return; lookWas = k; document.body.dataset.look = k;
+  TRAIL_CSS = garden() ? TRAIL_SETS.garden : TRAIL_SETS.old; TRAIL_COL = garden() ? TRAIL_CSS.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255)) : TRAIL_OLD;
+  trailSig = '?'; miniBase = null;
+}
 let trailSig = '', trailBuf = new Float32Array(0);
 function trailMesh() {
   let sig = '';
@@ -1035,8 +1067,8 @@ function trailMesh() {
   for (let s = 0; s < 2 * TRAILS; s++) {
     if (!sim.trLive[s]) continue;
     if (sim.trPath[s * PATH_MAX] >= L0.nestBase) continue; // a raid under ground has no line outside
-    const mine = ownsTrail(s), raid = sim.trKind[s] === KIND.RAID, len = sim.trLen[s], HW = mine ? 0.42 : 0.3;
-    let col = mine ? (raid ? [1, 0.25, 0.15] : TRAIL_COL[s % TRAILS]) : raid ? [0.75, 0.3, 1] : [0.35, 0.5, 0.95];
+    const mine = ownsTrail(s), raid = sim.trKind[s] === KIND.RAID, len = sim.trLen[s], HW = (mine ? 0.42 : 0.3) * (garden() ? 1.3 : 1);
+    let col = mine ? (raid ? [1, 0.25, 0.15] : TRAIL_COL[s % TRAILS]) : raid ? (garden() ? [0.45, 0.35, 1] : [0.75, 0.3, 1]) : garden() ? [0.25, 0.55, 1] : [0.35, 0.5, 0.95];
     if (sim.trDry[s] || !mine) col = col.map(v => v * (sim.trDry[s] ? 0.3 : 0.6));
     const speed = sim.trDry[s] ? 0 : 1.6 + 0.9 * sim.trLevel[s];
     let pts = []; const stepN = Math.max(2, Math.ceil(len / 300));
@@ -1061,13 +1093,14 @@ function trailMesh() {
 let miniBase = null;
 function drawMini() {
   const w = L0.sw, h = L0.sh;
-  if (!miniBase || miniBase.sim !== sim) { const img = mctx.createImageData(w, h); for (let i = 0; i < w * h; i++) { const m = sim.mat[i], o = i * 4, c = m === MAT.WATER ? [40, 74, 110] : m === MAT.STONE ? [96, 92, 90] : [52, 44, 40]; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } miniBase = { sim, img }; }
+  if (!miniBase || miniBase.sim !== sim) { const img = mctx.createImageData(w, h); for (let i = 0; i < w * h; i++) { const m = sim.mat[i], o = i * 4, c = garden() ? (m === MAT.WATER ? [44, 128, 140] : m === MAT.STONE ? [150, 146, 160] : [40, 66, 48]) : m === MAT.WATER ? [40, 74, 110] : m === MAT.STONE ? [96, 92, 90] : [52, 44, 40]; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } miniBase = { sim, img }; }
   mctx.putImageData(miniBase.img, 0, 0);
   for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], r = sim.pileAmount[p] > 40 ? 2.4 : 1.4; mctx.fillStyle = sim.pileKind[p] ? '#e0603c' : '#f3d77a'; mctx.beginPath(); mctx.arc(c % w + 0.5, Math.floor(c / w) + 0.5, r, 0, 7); mctx.fill(); }
-  for (let i = 0; i < sim.n; i++) if (sim.layer[i] === 0) { mctx.fillStyle = sim.team[i] !== ME ? '#8fb0ff' : '#ffb057'; mctx.fillRect(sim.x[i] >> 8, sim.y[i] >> 8, 1.4, 1.4); }
+  for (let i = 0; i < sim.n; i++) if (sim.layer[i] === 0) { mctx.fillStyle = sim.team[i] !== ME ? '#6aa8ff' : '#ff9a30'; mctx.fillRect((sim.x[i] >> 8) - 0.3, (sim.y[i] >> 8) - 0.3, 2, 2); }
   if (sim.beast[1] >= 0 && sim.beast[0] > 0) { mctx.fillStyle = '#ff6048'; mctx.beginPath(); mctx.arc(sim.beast[1] % w, Math.floor(sim.beast[1] / w), 3, 0, 7); mctx.fill(); }
   for (let k = 0; k < sim.sites.length; k++) { const c = sim.sites[k], hold = sim.siteHold[k]; mctx.fillStyle = hold === ME ? '#ffb057' : hold === FOE ? '#8fb0ff' : '#e8e0d6'; mctx.fillRect(c % w - 2, Math.floor(c / w) - 4, 4, 8); }
   for (const t of [ME, FOE]) { const d = doorXY(t); mctx.strokeStyle = t !== ME ? '#8fb0ff' : '#ffb057'; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.arc(d.x, d.y, 3.5, 0, 7); mctx.stroke(); if (sim.side[t] >= 0) { mctx.beginPath(); mctx.arc(sim.side[t] % L0.sw + 0.5, Math.floor(sim.side[t] / L0.sw) + 0.5, 2, 0, 7); mctx.stroke(); } }
+  for (const f of fights) { const k = (performance.now() / 600) % 1; mctx.strokeStyle = `rgba(255, 70, 50, ${1 - k * 0.7})`; mctx.lineWidth = 2.5; mctx.beginPath(); mctx.arc(f.x, f.y, 4 + 7 * k, 0, 7); mctx.stroke(); mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.arc(f.x, f.y, 2.4, 0, 7); mctx.fill(); }
   if (eye) { const a = toWorld(0, 0), b = toWorld(W, H), c = toWorld(W, 0), d = toWorld(0, H); mctx.strokeStyle = 'rgba(255,255,255,0.8)'; mctx.lineWidth = 1; mctx.beginPath(); mctx.moveTo(a.x, a.y); mctx.lineTo(c.x, c.y); mctx.lineTo(b.x, b.y); mctx.lineTo(d.x, d.y); mctx.closePath(); mctx.stroke(); }
 }
 
@@ -1139,12 +1172,13 @@ function drawOverlay(now) {
     }
     // The two doors: a banner over each, and the queen's strength when she has been hurt.
     for (const t of [ME, FOE]) {
-      const d = doorXY(t), p = toScreen(d.x, d.y, 3.2); if (!p.s) continue;
+      const d = doorXY(t), p = toScreen(d.x, d.y, garden() ? 4.6 : 3.2); if (!p.s) continue;
       const hp = g(t, CG.QUEEN_HP) / sim.cfg.queenHp, col = t !== ME ? '#8fb0ff' : '#ffb057';
-      ctx.fillStyle = 'rgba(20, 14, 10, 0.85)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(p.x - 26, p.y - 9, 52, 18, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(20, 14, 10, 0.85)'; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(p.x - 26, p.y - 9, 52, 18, 9); ctx.fill(); ctx.stroke();
       ctx.fillStyle = col; ctx.font = '800 10.5px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t !== ME ? 'RIVAL' : 'HOME', p.x, p.y);
       if (hp < 1) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(p.x - 24, p.y + 12, 48, 5); ctx.fillStyle = hp > 0.4 ? '#9ef252' : '#ff5a3c'; ctx.fillRect(p.x - 24, p.y + 12, 48 * hp, 5); }
     }
+    drawFights(now);
     if (rallyAt && now - rallyAt.at < 30000 && g(ME, CG.RALLY_HOLD) > 0) { const p = toScreen(rallyAt.x, rallyAt.y, 0), k = (now / 900) % 1; ctx.strokeStyle = `rgba(255, 90, 60, ${1 - k})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * (1 + 2.5 * k), p.s * (1 + 2.5 * k) * Math.max(0.3, eye.cos), 0, 0, 7); ctx.stroke(); }
     // Food off screen near home: an arrow at the edge until the first trail is laid.
     if (!firstTrail) drawGhost(now); else if (teaching && guideStep === 1) drawGhost(now, 1); drawIdle(now);
@@ -1164,6 +1198,21 @@ function drawOverlay(now) {
     if (end) { const a = toScreen(l[0], l[1]), b = toScreen(end[0] + 0.5, end[1] + 0.5); ctx.setLineDash([5, 5]); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.arc(b.x, b.y, 13, 0, 6.2832); ctx.stroke(); }
   }
   if (screen === 'play' && !nestOpen && keyFocus(ui)) { const p = toScreen(keyAt.x + 0.5, keyAt.y + 0.5), q = toScreen(keyAt.x + 1.5, keyAt.y + 0.5); ring(ctx, p.x, p.y, Math.max(12, Math.hypot(q.x - p.x, q.y - p.y) * 0.8)); } // the keys' ring
+}
+/** Each fight: how many of each colony are in it, over the spot; when it is out of view, an arrow at the screen's edge that a tap follows. */
+let fightChips = [];
+function drawFights(now) {
+  fightChips = []; const pn = performance.now(), top = 150, foot = H - 96;
+  for (const f of fights) {
+    const p = toScreen(f.x, f.y, 4.5); if (!p.s || f.n[0] + f.n[1] < 2) continue;
+    const off = p.x < 24 || p.x > W - 24 || p.y < top || p.y > foot, x = Math.max(46, Math.min(W - 46, p.x)), y = Math.max(top, Math.min(foot, p.y)), a = Math.min(1, (pn - f.t0) / 200, (2200 - (pn - f.at)) / 500), w = 74;
+    ctx.globalAlpha = Math.max(0, a); ctx.save(); ctx.translate(x, y);
+    if (off) { const an = Math.atan2(p.y - y, p.x - x) || 0, k = 4 * Math.sin(now / 120); ctx.save(); ctx.rotate(an); ctx.fillStyle = '#ff4a30'; ctx.beginPath(); ctx.moveTo(50 + k, 0); ctx.lineTo(36 + k, -9); ctx.lineTo(36 + k, 9); ctx.fill(); ctx.restore(); fightChips.push({ x, y, f }); }
+    ctx.fillStyle = 'rgba(28, 10, 12, 0.92)'; ctx.strokeStyle = '#ff5a3c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(-w / 2, -13, w, 26, 13); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#fff3dc'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-5, -5); ctx.lineTo(5, 5); ctx.moveTo(5, -5); ctx.lineTo(-5, 5); ctx.stroke();
+    ctx.font = '800 14px ui-rounded, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.fillStyle = '#ffac4a'; ctx.fillText(String(f.n[0]), -10, 0.5); ctx.textAlign = 'left'; ctx.fillStyle = '#7db6ff'; ctx.fillText(String(f.n[1]), 10, 0.5);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
 }
 /** Until the first trail: a ghost finger draws from the door to the nearest food. */
 let ghostT0 = 0;
@@ -1291,7 +1340,8 @@ function frame(now) {
   run(Gs.tick(performance.now()));
   let stepped = 0;
   if (screen === 'play' || (NET && host.started)) stepped = host.advance(lastT ? Math.min(100, now - lastT) : 0, speed);
-  if (stepped) { news(); uploadAnts(); }
+  lookNow();
+  if (stepped) { news(); findFights(); uploadAnts(); }
   if (sim.result && running) finish(sim.result - 1 === ME, g(ME, CG.QUEEN_HP) <= 0 || g(FOE, CG.QUEEN_HP) <= 0 ? REASON.QUEEN : sim.mission.goals.beast && sim.beast[0] <= 0 && !sim.mission.goals.carry ? REASON.BEAST : sim.mission.goals.points && Math.max(g(ME, CG.POINTS), g(FOE, CG.POINTS)) >= sim.mission.goals.points ? REASON.POINTS : sim.mission.goals.haul && Math.max(g(ME, CG.HAUL), g(FOE, CG.HAUL)) >= sim.mission.goals.haul ? REASON.HAUL : REASON.DUSK); // the result event was lost in a full buffer
   light = lightNow(now);
   const want = screen === 'menu' ? VIEW.low : VIEW[set.get('view')], e = Math.min(1, dt * 3.5); lens.pitch += (want.pitch - lens.pitch) * e; lens.fk += (want.fk - lens.fk) * e;
@@ -1307,7 +1357,7 @@ function frame(now) {
   piles.sort((a, b) => a.d - b.d);
   const b = beacon && now - beacon.at < (beacon.life ?? 7000) ? { x: beacon.x, y: beacon.y, age: (now - beacon.at) / 1000 } : null;
   const rally = rallyAt && g(ME, CG.RALLY_HOLD) > 0 ? rallyAt : null;
-  if (renderer && renderer.draw({ view, light, ink: set.get('style') === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrances: [{ ...doorXY(ME), w: 3 }, { ...doorXY(FOE), w: 3 }], alarm: rally, beacon: b, big: Number(set.get('size')) })) frames++;
+  if (renderer && renderer.draw({ view, light, ink: set.get('style') === 'ink', alpha: screen === 'play' ? host.alpha : 1, running: screen === 'play', time: now / 1000, piles, entrances: [{ ...doorXY(ME), w: 3 }, { ...doorXY(FOE), w: 3 }], alarm: rally, beacon: b, big: Number(set.get('size')), garden: garden(), clashes: fights, frost: document.body.classList.contains('frost') ? 1 : 0, lite: set.get('plants') === 'few' })) frames++;
   drawOverlay(now);
   if (nestOpen) drawNest(now);
   if (now - lastHud > 250) { lastHud = now; if (screen !== 'menu') hud(); }
@@ -1321,6 +1371,7 @@ requestAnimationFrame(frame);
 
 // ---- hooks for checks ----
 window.game = {
+  fights: () => fights.map(f => ({ x: f.x, y: f.y, n: [...f.n], heat: f.heat })),
   state: () => ({ screen, tool, nest: nestOpen, t: sim.tick, ants: sim.n, drawn: drawnAnts, gl: !!renderer && !renderer.lost, glFailed, frames, result: sim.result, sel, set: set.snapshot(), ...summary() }),
   toScreen: (x, y, h) => toScreen(x, y, h), camera: () => ({ ...cam }), setCamera: c => { camGoal = null; Object.assign(cam, c); clampCam(); },
   door: t => doorXY(t), caches: t => { const o = []; for (let k = 0; k < sim.cache.length; k++) if (sim.cache[k] && sim.owner(k) === t) o.push({ x: k % L0.nw, y: Math.floor(k / L0.nw), loads: sim.cache[k] >> 1, kind: sim.cache[k] & 1 }); return o; }, bins: t => sim.bins[t].map(k => ({ x: k % L0.nw, y: Math.floor(k / L0.nw), s: sim.binS[k], p: sim.binP[k] })), piles: () => { const o = []; for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) o.push({ x: sim.pileCell[p] % L0.sw, y: Math.floor(sim.pileCell[p] / L0.sw), kind: sim.pileKind[p], amount: sim.pileAmount[p] }); return o; },
