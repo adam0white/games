@@ -1478,8 +1478,11 @@ async function titlePage() {
     );
   continueButton?.addEventListener('click', async () => {
     if (!saved || !savedState || opening) return;
-    // This title is on screen, so a cancelled or failed start no longer owns it.
-    serial = loadSerial;
+    if (serial !== loadSerial) {
+      // Another start still owns the page. Once it has failed, this title does.
+      if (pendingLoads > 0) return;
+      serial = loadSerial;
+    }
     opening = true;
     prepare();
     showOpening();

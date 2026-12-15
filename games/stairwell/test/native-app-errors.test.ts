@@ -322,7 +322,7 @@ test('retry after shared-month validation timeout continues that notebook', asyn
   expect(io.save).toHaveBeenCalledWith(expect.objectContaining({ world }), 'month-revision');
 });
 
-test('startup reads once and its title summarizes the saved notebook without a replay', async () => {
+test('startup reads once and its title summarizes the saved notebook before any replay starts', async () => {
   const { UnreadableNativeSaveError } = await import('../src/ui/native-storage.ts');
   const world = openBuilding(7);
   world.phase = 'night';

@@ -6,6 +6,7 @@ import { currentDeparture, retainedOpening } from '../src/sim/hf-cast.ts';
 import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { replayBuilding, resumeBuilding } from '../src/sim/hf-replay.ts';
 import { admitted, BuildingRun } from '../src/sim/hf-run.ts';
+import { BUILDING_EDITIONS } from '../src/sim/hf-world.ts';
 
 test('complete outer replay reconstructs actual ordered routes and an active JSON continuation', () => {
   const world = openBuilding(7, 'stairwell@16');
@@ -63,6 +64,10 @@ test('retained opening authoring is reconstructed without substituting fresh peo
   expect(checkpoint.archive.initial.people.find((person) => person.id === 'hacer')?.portable).toBeDefined();
   const rebuilt = replayBuilding(JSON.parse(JSON.stringify(checkpoint)));
   expect(buildingEngine(rebuilt).checkpoint()).toEqual(checkpoint);
+  const progress: (number | null)[] = [];
+  const resumed = resumeBuilding(JSON.parse(JSON.stringify(checkpoint)), (done) => progress.push(done));
+  expect(buildingEngine(resumed).checkpoint()).toEqual(checkpoint);
+  expect(progress).not.toContain(null);
 });
 
 test('valid HF recovery cannot conceal changed host consequences or a missing outer action', () => {
@@ -154,3 +159,19 @@ test('one replay opens the same save as the complete check and refuses the same 
     expect(accepts(resumeBuilding, save), `one replay: ${name}`).toBe(false);
   }
 });
+
+test.each(BUILDING_EDITIONS)(
+  '%s opens with one replay to the same state as the complete check',
+  (edition) => {
+    const world = openBuilding(11, edition);
+    actBuilding(world, { kind: 'go', to: 'bakery' });
+    while (world.minute < 450) advanceBuildingMinute(world);
+    const checkpoint = JSON.parse(JSON.stringify(buildingEngine(world).checkpoint()));
+    const progress: (number | null)[] = [];
+    const resumed = resumeBuilding(structuredClone(checkpoint), (done) => progress.push(done));
+    const complete = replayBuilding(structuredClone(checkpoint));
+    expect(progress).not.toContain(null);
+    expect(buildingEngine(resumed).checkpoint()).toEqual(buildingEngine(complete).checkpoint());
+    expect(buildingEngine(resumed).checkpoint()).toEqual(checkpoint);
+  },
+);
