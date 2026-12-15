@@ -463,15 +463,15 @@ function title() {
     <div class="page-body"><h1>The Glance</h1><p class="subtitle">You work at a night desk above a valley town.</p>
     <button class="sample-morning" id="sample" aria-label="Read a sample morning"><canvas id="sample-chart" aria-label="A good morning: the water fell and the town stayed dry"></canvas><span>A good morning: the gate opened early, the level fell, the river rose later, and the town stayed dry.</span></button>
     <p id="goal">Keep the water below the top of the dam. Keep the town dry, or warn people before it floods. ${durationWords(true)}</p>
-    <label for="dam-choice">Dam for a new game</label><select id="dam-choice"><option value="valley">Valley dam</option><option value="upper">Upper dam — harder: longer paths, slower river response</option></select><details><summary>Life during the watch</summary><p>Water keeps flowing between nights. Keepers can consider standing requests. Bilal may cover gauge rounds after his own work and a briefing.</p><p>The keepers may choose joint handover, record correction and covered rest. Dai’s visit and retirement and home-rest proposals take time; proposals await responses. A visit needs chosen cover, attendance and return. Nerys can take her telescope out, Bilal can perform a shadow play and write a post, and Wren can write an appendix to her field report when their duties allow. Each person chooses; attended scenes take time. No sighting, reply or habitat finding is promised.</p></details>
+    <label for="dam-choice">Dam for a new game</label><select id="dam-choice"><option value="valley">Valley dam</option><option value="upper">Upper dam — harder: longer paths, slower river response</option></select>
     <div id="prepared-openings" role="status"></div>${helpFooter()}</div>
     <div class="actionbar title-actions">${save ? `<button class="primary" id="cont">Resume</button><p class="save-time">Saved watch</p><p id="resume-status" role="status"></p><button id="cancel-resume" hidden>Cancel opening</button><button id="new">New game</button><div id="restart-confirm" hidden><p>Start a new game? This replaces your saved watch after the new game is ready.</p><button id="confirm-new">Yes, start again</button><button id="cancel-new">No</button></div>` : '<button class="primary" id="new">Start game</button>'}
     </div></div>`;
   bindTopbar();
-  drawDawn(document.getElementById('sample-chart') as HTMLCanvasElement, SAMPLE_DAWN);
+  drawDawn(document.getElementById('sample-chart') as HTMLCanvasElement, SAMPLE_DAWN, true);
   document.getElementById('sample')?.addEventListener('click', () => {
     const d = dialog('sample-page', 'A sample morning', reportBody(SAMPLE_DAWN, false, true));
-    drawDawn(d.querySelector('#chart') as HTMLCanvasElement, SAMPLE_DAWN);
+    drawDawn(d.querySelector('#chart') as HTMLCanvasElement, SAMPLE_DAWN, true);
   });
   const titleGeneration = continuity.generation;
   void continuity
@@ -638,6 +638,15 @@ async function beginWeek(localOnly = false, chosen?: WatchRules) {
   continuity.invalidate();
   cancelAnimationFrame(raf);
   const previous = s;
+  // The pressed button says so at once, and takes no second press.
+  const pressed = ['confirm-new', 'new']
+    .map((id) => document.getElementById(id) as HTMLButtonElement | null)
+    .find((button) => button && !button.hidden);
+  const label = pressed?.textContent ?? '';
+  if (pressed) {
+    pressed.disabled = true;
+    pressed.textContent = 'Preparing the first night…';
+  }
   try {
     const pending = document.getElementById('resume-status');
     if (pending)
@@ -662,6 +671,11 @@ async function beginWeek(localOnly = false, chosen?: WatchRules) {
       raf = requestAnimationFrame(frame);
     }
     startError(error, () => void beginWeek(localOnly, rules));
+  } finally {
+    if (pressed?.isConnected) {
+      pressed.disabled = false;
+      pressed.textContent = label;
+    }
   }
 }
 
@@ -683,13 +697,20 @@ function startError(error: unknown, retry: () => void, action = 'start') {
   );
   d.querySelector('#retry-start')?.addEventListener('click', retry);
   d.querySelector('#error-feedback')?.addEventListener('click', sendWord);
-  const recover = document.createElement('button');
-  recover.textContent = 'Review saved preparations';
-  recover.addEventListener('click', () => {
-    closeDialogs();
-    title();
-  });
-  d.querySelector('.dialog-actions')?.append(recover);
+  // The title page lists them. Most players have none, so the button appears only when there is one to see.
+  void continuity
+    .pendingPreparations(() => localStorage.getItem(SAVE))
+    .then((records) => {
+      if (!records.length || !d.isConnected) return;
+      const recover = document.createElement('button');
+      recover.textContent = 'Review saved preparations';
+      recover.addEventListener('click', () => {
+        closeDialogs();
+        title();
+      });
+      d.querySelector('.dialog-actions')?.append(recover);
+    })
+    .catch(() => {});
 }
 
 function showAbout() {
@@ -1535,7 +1556,7 @@ function drawSheet() {
     const key = `log|${first}|${s.chapterPaused}`;
     if (sheetKey !== key) {
       sheetKey = key;
-      el.innerHTML = `${first ? `<div class="first-call"><p>Keep the water below the top of the dam. First, find out how high it is.</p>${verbButtons([{ h: deskHint(s, 'dai', 'level'), label: 'Ask Dai to read the level', insist: deskHint(s, 'dai', 'level', undefined, true) }])}</div>` : ''}<div class="log" id="log" aria-live="polite"></div>`;
+      el.innerHTML = `${first ? `<div class="first-call"><p>Keep the water below the top of the dam. First, find out how high it is. Tap the button to ask Dai. Hold it to insist.</p>${verbButtons([{ h: deskHint(s, 'dai', 'level'), label: 'Ask Dai to read the level', insist: deskHint(s, 'dai', 'level', undefined, true) }])}</div>` : ''}<div class="log" id="log" aria-live="polite"></div>`;
       const firstButton = el.querySelector<HTMLButtonElement>('[data-job]');
       if (firstButton) bindHold(firstButton, (insist) => ask('dai', 'level', undefined, insist));
     }
