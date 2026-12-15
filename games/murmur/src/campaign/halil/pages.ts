@@ -11,7 +11,11 @@ const freely = (s: Story, id: string) => {
 export function opening(s: Story, part: number): string[] {
   switch (part) {
     case 1:
-      return ['The alarm goes at five. Other years somebody woke him.'];
+      // Said first and plainly, for a reader in fresh grief who came here by a link and not the title page.
+      return [
+        'Halil is sixty-one. It is his first Ramadan since his wife died.',
+        'The alarm goes at five. Other years somebody woke him.',
+      ];
     case 2:
       return did(s, 'hl-1-plain')
         ? ['Three days of it. He has learned to say “one” to the baker. It takes him the whole queue.']
