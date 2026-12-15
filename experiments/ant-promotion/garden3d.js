@@ -41,7 +41,7 @@ function honeyDrop() { // Hillfall's honey drop: a lathed drop in a leaf cup, wi
 export function createGarden(canvas, WORLD, { calm = false } = {}) {
   const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1.04; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
-  const uTime = { value: 0 }, uT = { value: 0 }, skin = enamel(uTime); let tier = 0; // 0 sun shadows and full sharpness, 1 contact shadows only, 2 fewer pixels too
+  const uTime = { value: 0 }, uT = { value: 0 }, skin = enamel(uTime); let tier = 0; // 0 sun shadows and full sharpness, 1 contact shadows only, 2 fewer pixels too, 3 fewer again and no motes
   const inst = (scene, geo, mat, n, cast = false) => { const m = new T.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; m.castShadow = cast; scene.add(m); return m; };
   const put = (m, x, y, z, sx, sy, sz, rx, ry, rz, color) => { O.position.set(x, y, z); O.scale.set(sx, sy, sz); O.rotation.set(rx, ry, rz); O.updateMatrix(); m.setMatrixAt(m.count, O.matrix); if (color) m.setColorAt(m.count, C.set(color)); m.count++; };
   const round = new Uint8Array(32 * 32 * 4).fill(255); // the soft contact patch under a body
@@ -111,8 +111,16 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
   // ---------- a portrait: one animal on nothing, drawn into a corner of the canvas and copied out in the same task
   const booth = new T.Scene(), lens = new T.PerspectiveCamera(24, 1, 0.1, 60), posed = new Map(); { const a = new T.DirectionalLight('#fff3d2', 3), b = new T.DirectionalLight('#ffce92', 1.6); a.position.set(4, 8, 6); b.position.set(-5, 3, -5); booth.add(a, b, new T.HemisphereLight('#f4fbff', '#c9a98c', 1.7)); }
 
-  const vp = new T.Matrix4(); let vw = 1, vh = 1, size = '', slow = 0, lastT = 0, seenAt = 0;
-  const fit = (w, h) => { const ratio = Math.min(globalThis.devicePixelRatio || 1, [2, 1.6, 1.1][tier]), key = w + 'x' + h + '@' + ratio; if (key !== size) { size = key; gl.setPixelRatio(ratio); gl.setSize(w, h, false); } vw = w; vh = h; };
+  const vp = new T.Matrix4(); let vw = 1, vh = 1, size = '', slow = 0, lastT = 0;
+  const fit = (w, h) => { const ratio = Math.min(globalThis.devicePixelRatio || 1, [2, 1.6, 1.1, 0.75][tier]), key = w + 'x' + h + '@' + ratio; if (key !== size) { size = key; gl.setPixelRatio(ratio); gl.setSize(w, h, false); } vw = w; vh = h; };
+  // A slow device steps down after about 1.5 s of slow frames, however few frames that is (a frame can take a whole
+  // second). A gap over 2 s is a pause. A phone held at 30 frames a second by its battery saver loses only the sun
+  // shadows: the later steps, which cost sharpness, need fewer than 25.
+  const pace = now => {
+    const dt = now - lastT; lastT = now; if (dt <= 0) return; if (dt > 2000) { slow = 0; return; }
+    slow = dt > (tier ? 40 : 22) ? slow + Math.min(dt, 250) : Math.max(0, slow - dt * 0.6);
+    if (slow > 1500 && tier < 3) { api.tier = tier + 1; slow = 0; }
+  };
   const push = (buf, x0, h0, y0, x1, h1, y1, x2, h2, y2, c, a) => { if (buf.n + 3 > buf.size) return; const p = buf.p.array, q = buf.c.array; let o = buf.n * 3, k = buf.n * 4; buf.n += 3; p[o++] = x0; p[o++] = h0; p[o++] = y0; p[o++] = x1; p[o++] = h1; p[o++] = y1; p[o++] = x2; p[o++] = h2; p[o] = y2; for (let i = 0; i < 3; i++) { q[k++] = c[0]; q[k++] = c[1]; q[k++] = c[2]; q[k++] = a; } };
   const colours = new Map(), rgb = hex => { let v = colours.get(hex); if (!v) { C.set(hex.slice(0, 7)); colours.set(hex, v = [C.r, C.g, C.b]); } return v; };
   const more = m => { if (m.count < m.instanceMatrix.count) return m; const n = new T.InstancedMesh(m.geometry, m.material, m.count * 2); n.instanceMatrix.array.set(m.instanceMatrix.array); n.setColorAt(0, C); n.instanceColor.array.set(m.instanceColor.array); n.count = m.count; n.frustumCulled = false; n.castShadow = m.castShadow; scene.remove(m); m.dispose(); scene.add(n); return n; };
@@ -125,7 +133,7 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
       const grid = 24, gx = Math.round(tx / grid) * grid, gy = Math.round(ty / grid) * grid, far = Math.max(span, span * h / w) * 0.72, sc = sun.shadow.camera; // the light moves in steps, so shadow edges do not crawl
       sun.target.position.set(gx, 0, gy); sun.position.set(gx - 340, 700, gy + 300); rim.target.position.set(gx, 0, gy); rim.position.set(gx + 200, 150, gy - 430); if (Math.abs(sc.right - far) > 30) { sc.left = sc.bottom = -far; sc.right = sc.top = far; sc.near = 50; sc.far = 1900; sc.updateProjectionMatrix(); }
       motes.count = gleam.count = 0; const t = uTime.value;
-      if (!calm) for (let i = 0; i < 26; i++) { const wrap = (v, c, r) => c + ((v - c) % r + r * 1.5) % r - r / 2, k = 1.1 + 0.6 * Math.sin(t * 2 + i); put(motes, wrap(rnd(i) * 900 + t * 9, tx, span * 1.3), 22 + 16 * Math.sin(t * 0.7 + i * 2), wrap(rnd(i, 3) * 900 + Math.sin(t * 0.3 + i) * 40, ty, span * 1.3 * h / w), k, k, k, t, i, 0); }
+      if (!calm && tier < 3) for (let i = 0; i < 26; i++) { const wrap = (v, c, r) => c + ((v - c) % r + r * 1.5) % r - r / 2, k = 1.1 + 0.6 * Math.sin(t * 2 + i); put(motes, wrap(rnd(i) * 900 + t * 9, tx, span * 1.3), 22 + 16 * Math.sin(t * 0.7 + i * 2), wrap(rnd(i, 3) * 900 + Math.sin(t * 0.3 + i) * 40, ty, span * 1.3 * h / w), k, k, k, t, i, 0); }
       if (tx < 420 || ty < 520 || tx > WORLD - 420 || ty > WORLD - 520) for (let i = 0; i < 40; i++) { const side = i % 4, at = rnd(i, 8) * WORLD, o = 110 + rnd(i, 9) * 200, k = 11 * Math.max(0, Math.sin(t * 1.4 + i * 1.7)) ** 3; put(gleam, side < 2 ? at : side === 2 ? -o : WORLD + o, 1.2, side === 0 ? -o : side === 1 ? WORLD + o : at, k, k, k, 0, 0.6, 0); }
     },
     project(x, h, y) { V.set(x, h, y, 1).applyMatrix4(vp); return [(V.x / V.w * 0.5 + 0.5) * vw, (0.5 - V.y / V.w * 0.5) * vh, V.w]; },
@@ -140,8 +148,7 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
       uTime.value = now / 1000; uT.value = calm ? 0 : now / 1000; for (const m of store.values()) ready(m); for (const m of [balls, rods, shade, motes, gleam]) ready(m);
       for (const b of [decals, plates]) { b.m.visible = b.n > 0; b.m.geometry.setDrawRange(0, b.n); for (const [at, k] of [[b.p, 3], [b.c, 4]]) { at.clearUpdateRanges(); at.addUpdateRange(0, b.n * k); at.needsUpdate = true; } }
       gl.render(scene, cam);
-      const dt = now - lastT; lastT = now; if (now - seenAt > 500) slow = 0; seenAt = now; // a slow phone loses the sun shadows first, then some sharpness
-      if (dt > 0 && dt < 200) { slow = Math.max(0, slow + (dt > 22 ? 1 : -0.6)); if (slow > 90 && tier < 2) { api.tier = tier + 1; slow = 0; } }
+      pace(now);
     },
     title(now, w, h, hero, rival, look, extra) { // hero faces rival over the drop; extra flies behind them
       fit(w, h); const t = calm ? 2 : now / 1000, aspect = w / h, far = Math.max(9.8, 15.4 / aspect); uTime.value = t;
@@ -149,7 +156,7 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
       const act = (F, x, z, yaw, size, i, skin = null) => { const k = F.kind === 'snake' ? 0.82 : F.kind === 'bird' ? 0.85 : F.f.neck ? 0.72 : F.kind === 'quad' ? 0.92 : 1.08, beat = t * 2.7 + i; stand(crowd(stage, cast, F, skin), x, (F.kind === 'bird' ? 0.25 + 0.12 * Math.sin(beat) : 0.08) + (i === 3 ? 1.75 + 0.2 * Math.sin(beat) : 0), z, yaw + 0.08 * Math.sin(beat * 0.4), size * k, 1 + 0.035 * Math.sin(beat), Math.sin(beat * 0.5) * 0.12, 0, i === 3 ? 4 : 0.7); if (i !== 3) put(feet, x, 0.14, z, size * 1.7, 1, size * 1.35, 0, yaw, 0); };
       act(hero, -2.15, 0.55, -0.42, 1.12, 0, look); act(rival, 2.25, 0.1, Math.PI + 0.5, 1.34, 2); if (extra) act(extra, 3.3, -1.6, Math.PI + 0.35, 0.62, 3);
       for (let i = 0; i < 56; i++) { const r = 0.022 + 0.02 * Math.sin(i + t * 2); put(pollen, Math.sin(i * 3.6 + t * 0.06) * 7, (i * 2.34 + t * 0.35) % 7, 2 - rnd(i) * 9, r, r, r, t, i, 0); }
-      for (const m of cast.values()) ready(m); ready(feet); ready(pollen); gl.render(stage, eye);
+      for (const m of cast.values()) ready(m); ready(feet); ready(pollen); gl.render(stage, eye); pace(now);
     },
     portrait(out, F, look = null) {
       const g = out.getContext('2d'), ratio = gl.getPixelRatio(), el = gl.domElement, pw = Math.min(out.width, el.width), ph = Math.min(out.height, el.height); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, out.width, out.height); if (pw < 20 || ph < 20) return;

@@ -1169,3 +1169,7 @@ Owner, after playing the Hillfall test game: "fold good elements from this into 
 **Nobody has checked:** a real phone (frame rate, heat, load time of three.js, about 0.8 MB before compression), Safari or WebKit, the quality drop on a slow device, and whether a person likes it or reads danger as fast as in Cartoon. `share.jpg` still shows the old look.
 
 **Open idea:** a contested honey drop that animals race for, as a separate mode that leaves the balance alone.
+
+### Slow devices (2026-12-15)
+
+The Garden look's quality control ignored frames over 200 ms, so the slowest devices never stepped down, and the title scene had no control. `pace()` in `garden3d.js` now counts time, not frames, in play and on the title. After about 1.5 s of slow frames it drops one step: sun shadows, then sharpness, then the lightest step (0.75 sharpness, no motes). A phone held at 30 frames a second loses only the shadows. In software rendering it reaches the lightest step within seconds. No low-end phone has been measured. `__ant.gardenTier` shows the step in agent runs.
