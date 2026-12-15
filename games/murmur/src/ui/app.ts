@@ -1187,6 +1187,9 @@ function recordHtml(record: MomentRecord): string {
   return `<p class="record-yours">${yours}</p>${reply ? `<p class="voice-label" data-voice="dilan">${answerVoice('dilan')}</p><p class="record-reply her notebook-text">${esc(quotedWords(sentenceWords(reply)))}</p>` : ''}${shift ? `<p class="trust-shift">${esc(shift)}</p>` : ''}${holdHint ? '<p class="hint">Next time, hold a choice to insist. It can cost trust.</p>' : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">She keeps these words in mind: ${esc(quotedWords(sentenceWords(a.learned)))}</p>` : ''}`;
 }
 
+/** Long enough for a screen reader to take an announcement from the live region. */
+const ANNOUNCED_MS = 1500;
+
 function drawJournal(lines: LogLine[]) {
   if (!s) return;
   const el = document.getElementById('journal');
@@ -1256,7 +1259,15 @@ function drawJournal(lines: LogLine[]) {
   el.dataset.ready = 'true';
   if (announcements.length) {
     const live = document.getElementById('journal-live');
-    if (live) live.textContent = announcements.join(' ');
+    if (live) {
+      const words = announcements.join(' ');
+      live.textContent = words;
+      // The journal holds these lines too. Once announced, empty the copy, or a reader moving through the page
+      // meets each line twice.
+      setTimeout(() => {
+        if (live.textContent === words) live.textContent = '';
+      }, ANNOUNCED_MS);
+    }
   }
   el.scrollTop = el.scrollHeight;
 }

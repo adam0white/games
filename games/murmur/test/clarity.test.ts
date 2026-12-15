@@ -225,7 +225,16 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
         await page.evaluate(() => {
           (window as unknown as { __murmur: { fast: boolean } }).__murmur.fast = false;
           window.requestAnimationFrame = () => 1;
+          // The live region empties itself soon after each announcement, so keep what it was given.
+          const given: string[] = [];
+          Object.assign(window, { given });
+          const region = document.getElementById('journal-live');
+          if (region)
+            new MutationObserver(() => {
+              if (region.textContent) given.push(region.textContent);
+            }).observe(region, { childList: true });
         });
+        const announced = () => page.evaluate(() => (window as unknown as { given: string[] }).given);
         await page.locator('[data-o="up"]').click();
         const reply = page.locator('.journal .record-reply').first();
         const words = await reply.textContent();
@@ -234,7 +243,15 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
           reducedMotion === 'reduce' ? 'none' : 'journal-highlight',
         );
         expect(await page.locator('#journal-live').getAttribute('aria-live')).toBe('polite');
-        expect(await page.locator('#journal-live').textContent()).toContain(words);
+        expect((await announced()).filter((text) => text.includes(words ?? ''))).toHaveLength(1);
+        // Once announced, the line is on the page only once for a reader moving through it.
+        await page.waitForFunction(
+          () => document.getElementById('journal-live')?.textContent === '',
+          undefined,
+          {
+            polling: 50,
+          },
+        );
         await reply.evaluate((el) => el.setAttribute('data-retained-node', 'true'));
         if (reducedMotion === 'no-preference') {
           await page.waitForFunction(
@@ -247,7 +264,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
           (window as unknown as { __murmur: { skipToCard(): void } }).__murmur.skipToCard();
         });
         expect(await reply.getAttribute('data-retained-node')).toBe('true');
-        expect(await page.locator('#journal-live').textContent()).not.toContain(words);
+        expect((await announced()).filter((text) => text.includes(words ?? ''))).toHaveLength(1);
         expect(await page.locator('.journal .record-reply').count()).toBe(1);
         expect(await arrival.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
       } finally {
