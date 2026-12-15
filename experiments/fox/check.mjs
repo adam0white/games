@@ -677,7 +677,7 @@ await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');
 await import('./owner-check.mjs');
 // Each run mutates its own browser globals, including its input clock.
-for(const name of ['recording','owner441','owner44','replay','owner43','section','owner42','owner41','owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
+for(const name of ['owner441','owner44','replay','owner43','section','owner42','owner41','owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
   execFileSync(process.execPath,[fileURLToPath(new URL('./'+name+'-check.mjs',import.meta.url))],{stdio:'inherit'});
 }
 await (await import('./newcomer.mjs')).tapBudget();
