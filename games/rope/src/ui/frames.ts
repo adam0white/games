@@ -2,7 +2,7 @@
 const SLICE_MS = 24;
 
 /** Let input and painting in. A frame callback or a timer would stop or crawl in a tab the player has left. */
-function breathe(): Promise<void> {
+export function breathe(): Promise<void> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {

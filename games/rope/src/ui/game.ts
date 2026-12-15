@@ -66,7 +66,7 @@ import { Continuity, fileEntry, type Ownership } from './continuity.ts';
 import { type Disclosure, has, markSeen, type Note, newDisclosure, nextNote } from './disclosure.ts';
 import { DisplaySession } from './display.ts';
 import { fieldNotice } from './field.ts';
-import { runFrames } from './frames.ts';
+import { breathe, runFrames } from './frames.ts';
 import { icon } from './icons.ts';
 import { lab } from './lab.ts';
 import { climbMilestones, climbScreen } from './labnames.ts';
@@ -615,7 +615,7 @@ export class Game {
       const pressed = this.pageEl?.querySelector<HTMLButtonElement>('[data-a="continue"]');
       if (pressed) pressed.textContent = 'Opening…';
       // Let the button answer before the season is read: a later climb takes a moment on a phone.
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await breathe();
       if (!this.current() || generation !== this.pageGeneration) return;
       const parts = typeof sv.state === 'string' ? sv : await nativeStore.loadParts(this.savedText);
       if (!this.current() || generation !== this.pageGeneration) return;
