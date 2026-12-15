@@ -1,0 +1,893 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 2194f43f80ed2d2c4a0771185d3e429e2330038c..f361a07089c6760961bf5b15f9b140b8584620f0 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -6,5 +6,7 @@ export { NARRATION_TEMPLATES } from './narrate/templates.ts';
+ export type { PortableAdmission, PortableCalendar, PortablePerson, PortableRetainedState, } from './portable-person.ts';
+ export { admitPortablePerson, projectPortablePerson, validatePortablePerson } from './portable-person.ts';
+ export { createPerson, createRun, exportRun, exportRunJournal, forkRun, inspect, preview, readRunHistory, replay, restoreRun, restoreRunJournal, step, } from './run.ts';
++export type { RunCopy } from './run-copy.ts';
++export { exportRunCopy, hasFullHistory, restoreRunCopy, trimRun } from './run-copy.ts';
+ export type { AcceptedTransaction, ActionRequest, ActionResolution, ActorActivity, ActualConsequences, AdviceReading, AffectReading, AuthoredPersonState, BeliefReading, BodyForecastLoad, BodyForecastSpan, CalendarMapping, CalendarProjection, ChapterClock, ChapterProjection, CommunicationReception, CommunicationRequest, CommunicationResolution, ConditionReading, ContractError, DeepReadonly, Definitions, EvidenceRef, Fidelity, Hash, HeldNorm, HistoryPool, HostRequest, Id, ImpressionReading, Input, Inspection, InspectQuery, Json, Lexicon, LifecycleReceipt, MethodEvidence, NeedReading, NormProvenance, ObservedOutcome, ObserverBodyEvidence, ObserverBodyProjection, Offer, Payloads, PerceptData, PersonAuthoring, PersonaAdmission, PersonaMapping, PersonaProjection, PersonId, PersonView, Perspective, PortablePersonEnvelope, PortableProvenance, PortableUnknown, PreviewBodyForecast, PreviewQuery, PreviewResult, ProjectionExclusion, ProjectionOperations, PromptingsReading, Reference, ReferenceBinding, ReplayResult, ReputationTraitDefinition, Result, Run, RunArchive, RunJournalArchive, RunJournalChunk, RunJournalCursor, RunJournalExport, RunJournalHead, RunJournalOpening, RunJournalRestored, RunOperations, RunSpec, RunTuning, Signed, SkillDefinition, SkillReading, SkillSuccess, Source, SourcedNorm, StepBatch, StepResult, Time, Unit, VisibleEvent, VoiceEvidence, WorldChange, WorldFact, WorldSnapshot, } from './run-schema.ts';
+ export { RUN_WIRE_VERSION, runWire } from './run-wire.ts';
+diff --git a/dist/index.js b/dist/index.js
+index db0a9e7e3ad41f4c8826cd5d3045da7d2f454786..40e73ba838be63bb7115dcdf05b3120e80c3d7bf 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,4 +5,5 @@ export { NARRATION_FRAGMENTS } from './narrate/literal.js';
+ export { NARRATION_TEMPLATES } from './narrate/templates.js';
+ export { admitPortablePerson, projectPortablePerson, validatePortablePerson } from './portable-person.js';
+ export { createPerson, createRun, exportRun, exportRunJournal, forkRun, inspect, preview, readRunHistory, replay, restoreRun, restoreRunJournal, step, } from './run.js';
++export { exportRunCopy, hasFullHistory, restoreRunCopy, trimRun } from './run-copy.js';
+ export { RUN_WIRE_VERSION, runWire } from './run-wire.js';
+diff --git a/dist/run-archive.d.ts b/dist/run-archive.d.ts
+index 06e90a72e8870eb613b5176b7490b9e9eea83c80..fb7718d39ec8c02733ffb8429bd590b4e3d4927d 100644
+--- a/dist/run-archive.d.ts
++++ b/dist/run-archive.d.ts
+@@ -5,6 +5,9 @@ export type ExpandedRunArchive = Omit<RunArchive, 'history'> & {
+ type ArchiveBody = Omit<RunArchive, 'hashes'> | Omit<ExpandedRunArchive, 'hashes'>;
+ export declare function expandedArchive(archive: DeepReadonly<RunArchive>): DeepReadonly<ExpandedRunArchive>;
+ export declare function archiveHashes(body: DeepReadonly<ArchiveBody>): RunArchive['hashes'];
++export declare const CUT_HISTORY = "the past of this run was cut, so it cannot be replayed or restored from its archive";
++/** A complete history starts with transaction 1. */
++export declare function isCutHistory(history: DeepReadonly<ExpandedRunArchive>['history']): boolean;
+ export declare function checkArchiveEnvelope(input: unknown, engine: DeepReadonly<RunArchive['engine']>): Result<DeepReadonly<ExpandedRunArchive>>;
+ /** Full journal checks run only on history reconstructed by the dispatcher. */
+ export declare function checkReconstructedJournals(archive: Pick<DeepReadonly<ExpandedRunArchive>, 'current' | 'history'>): Result<true>;
+diff --git a/dist/run-archive.js b/dist/run-archive.js
+index bb8e1cfde1d6051e72de1d1b0f21ae409d9ce7c5..c357616bec0854ba65ca3b366bd6fb0031110d6b 100644
+--- a/dist/run-archive.js
++++ b/dist/run-archive.js
+@@ -30,6 +30,11 @@ export function archiveHashes(body) {
+ function error(path, message, code = 'invalid-admission') {
+     return { ok: false, error: { code, path, message } };
+ }
++export const CUT_HISTORY = 'the past of this run was cut, so it cannot be replayed or restored from its archive';
++/** A complete history starts with transaction 1. */
++export function isCutHistory(history) {
++    return (history[0]?.ordinal ?? 1) > 1;
++}
+ function positiveInteger(value) {
+     return Number.isSafeInteger(value) && value >= 1;
+ }
+@@ -50,6 +55,8 @@ export function checkArchiveEnvelope(input, engine) {
+     }
+     if (canonicalJson(archive.engine) !== canonicalJson(engine))
+         return error('$.engine', 'archive requires this exact package, build and schema', 'unsupported-archive');
++    if (isCutHistory(archive.history))
++        return error('$.history', CUT_HISTORY, 'unsupported-archive');
+     if (canonicalJson(archive.host) !== canonicalJson(archive.initial.spec.host))
+         return error('$.host', 'host identity differs from initial specification');
+     const spec = checkRunSpec(archive.initial.spec);
+diff --git a/dist/run-canonical.js b/dist/run-canonical.js
+index 579606cf33b579a742a8d4a9ccfe648b67bbf2eb..9e5097c18f2fb806fc5987e46490caebe9880cc8 100644
+--- a/dist/run-canonical.js
++++ b/dist/run-canonical.js
+@@ -142,7 +142,7 @@ export function canonicalJson(value) {
+ }
+ // FIPS 180-4 SHA-256 constants; integer bit operations have the same meaning in
+ // browser and Node. The digest is consistency evidence, never authentication.
+-const K = new Uint32Array([
++const K = new Int32Array([
+     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+     0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+     0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+@@ -153,7 +153,7 @@ const K = new Uint32Array([
+     0xc67178f2,
+ ]);
+ // One schedule buffer, reused: sha256 is synchronous and never re-entered.
+-const schedule = new Uint32Array(64);
++const schedule = new Int32Array(64);
+ const hex = (x) => (x >>> 0).toString(16).padStart(8, '0');
+ function sha256(input) {
+     const bytes = new Uint8Array(Math.ceil((input.length + 9) / 64) * 64);
+@@ -163,43 +163,43 @@ function sha256(input) {
+     const bits = input.length * 8;
+     view.setUint32(bytes.length - 8, Math.floor(bits / 0x100000000));
+     view.setUint32(bytes.length - 4, bits >>> 0);
+-    let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
++    let h0 = 0x6a09e667 | 0, h1 = 0xbb67ae85 | 0, h2 = 0x3c6ef372 | 0, h3 = 0xa54ff53a | 0, h4 = 0x510e527f | 0, h5 = 0x9b05688c | 0, h6 = 0x1f83d9ab | 0, h7 = 0x5be0cd19 | 0;
+     const w = schedule;
+     for (let offset = 0; offset < bytes.length; offset += 64) {
+         for (let i = 0; i < 16; i += 1)
+-            w[i] = view.getUint32(offset + i * 4);
++            w[i] = view.getInt32(offset + i * 4);
+         for (let i = 16; i < 64; i += 1) {
+             const a = w[i - 15];
+             const b = w[i - 2];
+             const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+             const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+-            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
++            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+         }
+         let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+         for (let i = 0; i < 64; i += 1) {
+             const sum1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+             const choose = (e & f) ^ (~e & g);
+-            const t1 = (h + sum1 + choose + K[i] + w[i]) >>> 0;
++            const t1 = (h + sum1 + choose + K[i] + w[i]) | 0;
+             const sum0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+             const majority = (a & b) ^ (a & c) ^ (b & c);
+-            const t2 = (sum0 + majority) >>> 0;
++            const t2 = (sum0 + majority) | 0;
+             h = g;
+             g = f;
+             f = e;
+-            e = (d + t1) >>> 0;
++            e = (d + t1) | 0;
+             d = c;
+             c = b;
+             b = a;
+-            a = (t1 + t2) >>> 0;
++            a = (t1 + t2) | 0;
+         }
+-        h0 = (h0 + a) >>> 0;
+-        h1 = (h1 + b) >>> 0;
+-        h2 = (h2 + c) >>> 0;
+-        h3 = (h3 + d) >>> 0;
+-        h4 = (h4 + e) >>> 0;
+-        h5 = (h5 + f) >>> 0;
+-        h6 = (h6 + g) >>> 0;
+-        h7 = (h7 + h) >>> 0;
++        h0 = (h0 + a) | 0;
++        h1 = (h1 + b) | 0;
++        h2 = (h2 + c) | 0;
++        h3 = (h3 + d) | 0;
++        h4 = (h4 + e) | 0;
++        h5 = (h5 + f) | 0;
++        h6 = (h6 + g) | 0;
++        h7 = (h7 + h) | 0;
+     }
+     return hex(h0) + hex(h1) + hex(h2) + hex(h3) + hex(h4) + hex(h5) + hex(h6) + hex(h7);
+ }
+diff --git a/dist/run-copy-pack.d.ts b/dist/run-copy-pack.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6bc1cd3685bcbb919488ee78c53d28310ea6a40
+--- /dev/null
++++ b/dist/run-copy-pack.d.ts
+@@ -0,0 +1,26 @@
++/** SCOPE: a dictionary for each append-only list in a run copy: accepted history and the journals.
++ * They repeat the same structures many thousand times; equal structures are written once. A list
++ * packs only what was appended since the last time, so a copy stays cheap as a run grows old. The
++ * result depends on the list alone, not on when it was packed before. Property order is kept, so a
++ * decoded value prints as the original. Equal structures come back as one shared, frozen object.
++ * The input is trusted (`run-copy.ts` checks it first), so there is no admission budget here;
++ * archives use `run-history.ts`.
++ */
++/** A scalar; `[0, ...items]`; or `[1, keys, ...values]`, where `keys` refers to an array of names.
++ * Every reference points backward. */
++type Node = null | boolean | number | string | readonly number[];
++/** `items` refers to the node of each entry of the list. */
++export type PackedList = {
++    pool: readonly Node[];
++    items: readonly number[];
++};
++/** Packs one list whose entries are never changed or removed. */
++export declare class ListPacker {
++    #private;
++    /** Goes on from a list packed earlier. */
++    static from(packed: PackedList): ListPacker;
++    /** The whole list, after adding its new entries. Read the result before the next call. */
++    pack(list: readonly unknown[]): PackedList;
++}
++export declare function unpackList(packed: PackedList): unknown[];
++export {};
+diff --git a/dist/run-copy-pack.js b/dist/run-copy-pack.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..37772d70ee06d117bf95c491942fffe8fc054a3d
+--- /dev/null
++++ b/dist/run-copy-pack.js
+@@ -0,0 +1,92 @@
++/** SCOPE: a dictionary for each append-only list in a run copy: accepted history and the journals.
++ * They repeat the same structures many thousand times; equal structures are written once. A list
++ * packs only what was appended since the last time, so a copy stays cheap as a run grows old. The
++ * result depends on the list alone, not on when it was packed before. Property order is kept, so a
++ * decoded value prints as the original. Equal structures come back as one shared, frozen object.
++ * The input is trusted (`run-copy.ts` checks it first), so there is no admission budget here;
++ * archives use `run-history.ts`.
++ */
++/** Packs one list whose entries are never changed or removed. */
++export class ListPacker {
++    #pool = [];
++    #items = [];
++    #scalars = new Map();
++    #structures = new Map();
++    #shapes = new Map();
++    /** Goes on from a list packed earlier. */
++    static from(packed) {
++        const packer = new ListPacker();
++        for (const node of packed.pool)
++            Array.isArray(node) ? packer.#structure(node) : packer.#scalar(node);
++        for (const item of packed.items)
++            packer.#items.push(item);
++        return packer;
++    }
++    /** The whole list, after adding its new entries. Read the result before the next call. */
++    pack(list) {
++        for (let index = this.#items.length; index < list.length; index++)
++            this.#items.push(this.#add(list[index]));
++        return { pool: this.#pool, items: this.#items };
++    }
++    #scalar(node) {
++        let index = this.#scalars.get(node);
++        if (index === undefined) {
++            index = this.#pool.push(node) - 1;
++            this.#scalars.set(node, index);
++        }
++        return index;
++    }
++    #structure(node) {
++        const key = node.join();
++        let index = this.#structures.get(key);
++        if (index === undefined) {
++            index = this.#pool.push(node) - 1;
++            this.#structures.set(key, index);
++        }
++        return index;
++    }
++    #add(item) {
++        if (item === null || typeof item === 'string' || typeof item === 'boolean')
++            return this.#scalar(item);
++        if (typeof item === 'number' && Number.isFinite(item))
++            return this.#scalar(item);
++        if (Array.isArray(item))
++            return this.#structure([0, ...item.map((entry) => this.#add(entry))]);
++        if (typeof item !== 'object')
++            throw new TypeError('a run copy holds JSON values only');
++        // An absent optional property and an undefined one are the same in JSON.
++        const entries = Object.entries(item).filter((entry) => entry[1] !== undefined);
++        const names = JSON.stringify(entries.map((entry) => entry[0]));
++        let shape = this.#shapes.get(names);
++        if (shape === undefined) {
++            shape = this.#structure([0, ...entries.map((entry) => this.#scalar(entry[0]))]);
++            this.#shapes.set(names, shape);
++        }
++        return this.#structure([1, shape, ...entries.map((entry) => this.#add(entry[1]))]);
++    }
++}
++export function unpackList(packed) {
++    const values = [];
++    const read = (reference) => {
++        if (!(reference < values.length))
++            throw new TypeError('a run copy reference must point backward');
++        return values[reference];
++    };
++    for (const node of packed.pool) {
++        if (!Array.isArray(node))
++            values.push(node);
++        else if (node[0] === 0)
++            values.push(Object.freeze(node.slice(1).map(read)));
++        else {
++            const names = read(node[1]);
++            if (!Array.isArray(names))
++                throw new TypeError('a run copy object has no names');
++            const object = {};
++            names.forEach((name, index) => {
++                object[name] = read(node[index + 2]);
++            });
++            values.push(Object.freeze(object));
++        }
++    }
++    return packed.items.map(read);
++}
+diff --git a/dist/run-copy.d.ts b/dist/run-copy.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3445f697002691d44166ebcfa16c8a295599fc6f
+--- /dev/null
++++ b/dist/run-copy.d.ts
+@@ -0,0 +1,31 @@
++import type * as T from './run-schema.ts';
++declare const FORMAT = "hf-run-copy";
++/** Another version for a run without its past: an engine that cannot hold one must refuse it. */
++declare const WHOLE = 1;
++declare const RECENT = 2;
++/** Plain JSON. `body` is opaque text; keep it unread and unchanged. */
++export type RunCopy = {
++    format: typeof FORMAT;
++    version: typeof WHOLE | typeof RECENT;
++    engine: {
++        package: string;
++        build: string;
++        schema: string;
++    };
++    /** Checksum of `body` and the fields above. Consistency evidence, not authentication. */
++    digest: string;
++    body: string;
++};
++/** Copies a live run whole, or with `recent` only what it needs to go on. The run is only read. */
++export declare function exportRunCopy(run: T.Run, options?: {
++    readonly recent?: boolean;
++}): RunCopy;
++/** A live run from a copy this host kept, or a refusal. It continues exactly as the copied run would have. */
++export declare function restoreRunCopy(input: unknown): T.Result<T.Run>;
++/** Drops the past of a live run, so that its memory stops growing with the time lived. The run goes on
++ * exactly as before; `hasFullHistory` is false from then on. It cannot be undone. */
++export declare function trimRun(run: T.Run): void;
++/** Whether this run still holds its past since the first step. Without it there is no replay, no restore
++ * from its archive and no autosave journal. */
++export declare function hasFullHistory(run: T.Run): boolean;
++export {};
+diff --git a/dist/run-copy.js b/dist/run-copy.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe22c109f2e83488534a023965531a2bb92c1588
+--- /dev/null
++++ b/dist/run-copy.js
+@@ -0,0 +1,119 @@
++/** SCOPE: a host's own copy of one live run, to go on from without living the past again.
++ * The copy holds the whole private record: state, complete journals, accepted history and the
++ * offer revision each open activity began under. The archive cannot serve: it trims journals.
++ * A recent copy holds the same state with only the newest history and journals (`run-recent.ts`).
++ *
++ * Trusted, not verified. Restoring checks the exact engine, the copy version and a checksum, so a
++ * stale or damaged copy is refused. It does not execute history, so a forged copy with a matching
++ * checksum is accepted. Use it only for a copy this host wrote and kept; `restoreRun` remains the
++ * way in for files, and a host can still verify with `replay` of its archive afterwards.
++ * No migration, repair, storage adapter or access to actor state.
++ */
++import { canonicalJson, hashCanonical } from './run-canonical.js';
++import { ListPacker, unpackList } from './run-copy-pack.js';
++import { RUN_ENGINE } from './run-engine.js';
++import { historyEntries, readKernel, reviveKernel, trimKernel } from './run-kernel.js';
++import { buildParameters } from './run-parameters.js';
++import { recentParts } from './run-recent.js';
++const FORMAT = 'hf-run-copy';
++/** Another version for a run without its past: an engine that cannot hold one must refuse it. */
++const WHOLE = 1;
++const RECENT = 2;
++const digestOf = (copy) => hashCanonical('hf-run4/copy', copy.format, copy.version, copy.engine, copy.body);
++function refuse(path, message, code = 'invalid-admission') {
++    return { ok: false, error: { code, path, message } };
++}
++const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
++/** Copies a live run whole, or with `recent` only what it needs to go on. The run is only read. */
++export function exportRunCopy(run, options = {}) {
++    const record = readKernel(run);
++    const recent = options.recent ? recentParts(record) : null;
++    const { events, receipts } = recent ?? record.current;
++    const arrivals = recent?.arrivals ?? record.arrivals;
++    const lists = { history: recent?.history ?? historyEntries(run), events, ...receipts };
++    // A packer only appends, so the lists of a recent copy need their own.
++    const packers = (recent ? null : record.packers) ?? new Map();
++    if (!recent)
++        record.packers = packers;
++    const grown = {};
++    for (const [name, list] of Object.entries(lists)) {
++        let packer = packers.get(name);
++        if (!packer) {
++            packer = new ListPacker();
++            packers.set(name, packer);
++        }
++        grown[name] = packer.pack(list);
++    }
++    const body = {
++        spec: record.spec,
++        initialPeople: record.initialPeople,
++        current: { ...record.current, events: null, receipts: null },
++        started: record.started,
++        activityOffers: [...record.activityOffers],
++        grown,
++        ...(arrivals ? { arrivals } : {}),
++    };
++    const copy = {
++        format: FORMAT,
++        version: arrivals ? RECENT : WHOLE,
++        engine: { ...RUN_ENGINE },
++        body: JSON.stringify(body),
++    };
++    return { ...copy, digest: digestOf(copy) };
++}
++/** A live run from a copy this host kept, or a refusal. It continues exactly as the copied run would have. */
++export function restoreRunCopy(input) {
++    if (!isObject(input) ||
++        input.format !== FORMAT ||
++        typeof input.body !== 'string' ||
++        typeof input.digest !== 'string' ||
++        !isObject(input.engine))
++        return refuse('$', 'not a run copy');
++    const copy = input;
++    if (copy.version !== WHOLE && copy.version !== RECENT)
++        return refuse('$.version', 'run copy of another version', 'unsupported-archive');
++    try {
++        if (canonicalJson(copy.engine) !== canonicalJson(RUN_ENGINE))
++            return refuse('$.engine', 'a copy requires this exact package, build and schema', 'unsupported-archive');
++        if (digestOf(copy) !== copy.digest)
++            return refuse('$.digest', 'run copy checksum mismatch', 'hash-mismatch');
++        const body = JSON.parse(copy.body);
++        if ((copy.version === RECENT) !== Array.isArray(body.arrivals))
++            return refuse('$.body.arrivals', 'only a recent copy lists the admissions made during the run');
++        const parameters = buildParameters(body.spec.tuning);
++        if (!parameters.ok)
++            return parameters;
++        const offered = new Set(body.activityOffers.map(([id]) => id));
++        for (const actor of Object.values(body.current.people))
++            if (actor.activity && !offered.has(actor.activity.id))
++                return refuse(`$.body.current.people.${actor.id}.activity`, 'Activity lacks an original start offer revision');
++        const { history, events, ...receipts } = Object.fromEntries(Object.entries(body.grown).map(([name, list]) => [name, unpackList(list)]));
++        const run = reviveKernel({
++            spec: body.spec,
++            parameters: parameters.value,
++            initialPeople: body.initialPeople,
++            current: { ...body.current, events, receipts },
++            started: body.started,
++            history,
++            activityOffers: body.activityOffers,
++            ...(body.arrivals ? { arrivals: body.arrivals } : {}),
++        });
++        readKernel(run).packers = new Map(Object.entries(body.grown).map(([name, list]) => [name, ListPacker.from(list)]));
++        return { ok: true, value: run };
++    }
++    catch (error) {
++        if (!(error instanceof TypeError || error instanceof SyntaxError))
++            throw error;
++        return refuse('$.body', error.message);
++    }
++}
++/** Drops the past of a live run, so that its memory stops growing with the time lived. The run goes on
++ * exactly as before; `hasFullHistory` is false from then on. It cannot be undone. */
++export function trimRun(run) {
++    trimKernel(run);
++}
++/** Whether this run still holds its past since the first step. Without it there is no replay, no restore
++ * from its archive and no autosave journal. */
++export function hasFullHistory(run) {
++    return readKernel(run).arrivals === null;
++}
+diff --git a/dist/run-inspect.js b/dist/run-inspect.js
+index 0bdd0f12b81f4503c9db13faaa03200f5791ac48..90033d85c4c014af0a93850b5fd71e4cf4f1baf3 100644
+--- a/dist/run-inspect.js
++++ b/dist/run-inspect.js
+@@ -11,12 +11,13 @@ import { projectPortablePerson } from './portable-person.js';
+ import { practiceAt } from './promptings/promptings.js';
+ import { exportRun } from './run.js';
+ import { PORTABLE_ADMISSION_REJECTED } from './run-admission.js';
+-import { archiveSnapshot } from './run-archive.js';
++import { archiveSnapshot, CUT_HISTORY } from './run-archive.js';
+ import { RUN_ENGINE } from './run-engine.js';
+ import { conditionImpression } from './run-imagination.js';
+ import { freezeData, readKernel } from './run-kernel.js';
+ import { OWNERS } from './run-owners.js';
+ import { bodyPerception } from './run-person.js';
++import { arrivalOf } from './run-recent.js';
+ import { validateData } from './run-validation.js';
+ import { projectEvents } from './run-view.js';
+ import { skillLevel } from './skills/skills.js';
+@@ -43,13 +44,17 @@ export function inspectCurrentRun(run, input) {
+         return fail('$.perspective.observer', 'unknown observer', 'unknown-id');
+     if (q.diagnostic && q.perspective.kind !== 'host')
+         return fail('$.diagnostic', 'full hash requires privileged host perspective');
++    if (q.diagnostic && record.arrivals)
++        return fail('$.diagnostic', CUT_HISTORY);
+     if (q.perspective.kind === 'host' && q.select.some((s) => s === 'chapter'))
+         return fail('$.select', PORTABLE_ADMISSION_REJECTED, 'invalid-admission');
+     let start = 0;
+     if (q.afterEvent !== undefined) {
+         const index = state.events.findIndex((e) => e.id === q.afterEvent);
+         if (index < 0)
+-            return fail('$.afterEvent', 'unknown event cursor', 'unknown-id');
++            return fail('$.afterEvent', record.arrivals
++                ? 'unknown event cursor, or one from the part of the past that was cut'
++                : 'unknown event cursor', 'unknown-id');
+         const cursor = state.events[index];
+         if (!cursor)
+             return fail('$.afterEvent', 'unknown event cursor', 'unknown-id');
+@@ -61,6 +66,8 @@ export function inspectCurrentRun(run, input) {
+             return fail('$.afterEvent', 'unknown event cursor', 'unknown-id');
+         start = index + 1;
+     }
++    else if (record.arrivals && q.select.includes('events'))
++        return fail('$.afterEvent', 'the past of this run was cut: select events after a retained cursor');
+     const events = q.select.includes('events')
+         ? projectEvents(state.events.slice(start), q.perspective, record.spec.definitions.lexicon, record.spec.seed, state.receipts.communications)
+         : [];
+@@ -214,17 +221,8 @@ export function inspectCurrentRun(run, input) {
+                     case 'persona': {
+                         if (!q.portable || q.people.length !== 1 || q.portable.person !== id)
+                             return fail('$.portable', 'Portable projection requires one person and explicit cast identity/revision');
+-                        let initial = record.initialPeople.find((p) => p.id === id);
+-                        // Arrived actors retain their admission in accepted transactions,
+-                        // never in the authored opening. Walk immutable nodes only for this
+-                        // cold portable projection; ordinary reads do not scan history.
+-                        for (let node = record.history; initial === undefined && node; node = node.previous) {
+-                            const arrival = node.transaction.inputs.find((input) => input.kind === 'person.arrived' &&
+-                                input.payload.authored.id === id &&
+-                                state.receipts.dispositions.some((receipt) => receipt.inputId === input.id && receipt.kind === 'consumed'));
+-                            if (arrival?.kind === 'person.arrived')
+-                                initial = arrival.payload.authored;
+-                        }
++                        // Arrived people retain their admission in accepted inputs, never in the authored opening.
++                        const initial = record.initialPeople.find((p) => p.id === id) ?? arrivalOf(record, id);
+                         if (initial?.identity.castId !== undefined && initial.identity.castId !== q.portable.castId)
+                             return fail('$.portable.castId', 'Cast identity differs from the admitted person');
+                         try {
+diff --git a/dist/run-journal.js b/dist/run-journal.js
+index e5077f622e5e51b57f703a6c1fec473d985f84d8..9b890092052793b69177d8fd648abc02c1eb054b 100644
+--- a/dist/run-journal.js
++++ b/dist/run-journal.js
+@@ -5,6 +5,7 @@
+  * storage adapter, trusted-state shortcut or history omission is provided here.
+  */
+ import { cloneData } from './core/clone.js';
++import { CUT_HISTORY } from './run-archive.js';
+ import { canonicalJson, hashCanonical } from './run-canonical.js';
+ import { RUN_ENGINE } from './run-engine.js';
+ import { packHistory, unpackHistory } from './run-history.js';
+@@ -57,6 +58,8 @@ function cursorFor(run, head) {
+ }
+ export function exportJournal(run, cursor) {
+     const record = readKernel(run);
++    if (record.arrivals)
++        return reject('$.run', CUT_HISTORY);
+     let opening;
+     let prior;
+     let position = null;
+diff --git a/dist/run-kernel.d.ts b/dist/run-kernel.d.ts
+index 9d9ec3eff373dcb16cf6243886bb2a2738163cc3..21cf59226ce3f17fdb43cb9b5468175a188117e7 100644
+--- a/dist/run-kernel.d.ts
++++ b/dist/run-kernel.d.ts
+@@ -1,6 +1,8 @@
+ import type { ExpandedRunArchive } from './run-archive.ts';
+ import { EngineLimitError } from './core/limit.ts';
++import type { ListPacker } from './run-copy-pack.ts';
+ import type { DerivedParameters } from './run-parameters.ts';
++import { type Arrival } from './run-recent.ts';
+ import type * as T from './run-schema.ts';
+ export type HistoryNode = Readonly<{
+     previous: HistoryNode | null;
+@@ -24,19 +26,39 @@ export type RunRecord = {
+     current: T.RunState;
+     started: boolean;
+     history: HistoryNode | null;
++    /** Null while the history and journals are complete. After a cut, the admissions made during the run. */
++    arrivals: readonly Arrival[] | null;
+     inputIds: Set<T.Id>;
+     journal: RunJournal;
+     allocations: Map<T.PersonId, T.Reference[]>;
+     effectIds: Set<T.Id>;
+     evidenceIds: Set<string>;
+     activityOffers: Map<T.Id, number>;
++    /** What `exportRunCopy` has packed so far. Derived from the history and journals; absent until a run is copied. */
++    packers?: Map<string, ListPacker>;
+ };
+ export declare function freezeData<T>(value: T): T.DeepReadonly<T>;
+ export declare function makeKernel(spec: T.DeepReadonly<T.RunSpec>, parameters: T.DeepReadonly<DerivedParameters>): T.Run;
+ export declare function readKernel(run: T.Run): RunRecord;
++/** Everything private to one run that cannot be derived. The caller gives up these values. */
++export type KernelParts = {
++    spec: T.DeepReadonly<T.RunSpec>;
++    parameters: T.DeepReadonly<DerivedParameters>;
++    initialPeople: readonly T.DeepReadonly<T.PersonAuthoring>[];
++    /** With its journals: the deduplication indexes are derived from them. */
++    current: T.RunState;
++    started: boolean;
++    history: readonly T.DeepReadonly<T.AcceptedTransaction>[];
++    activityOffers: readonly (readonly [T.Id, number])[];
++    /** Given when the history and journals are only the recent part. */
++    arrivals?: readonly Arrival[];
++};
++/** One live run from detached parts. It supplies no missing field, migration, repair or counter reset. */
++export declare function reviveKernel(parts: KernelParts): T.Run;
++/** Drops the past of a live run in place. The same cut as a recent copy that is restored. */
++export declare function trimKernel(run: T.Run): void;
+ /** Cold private reconstruction, after complete recovery admission. The sole
+- * assertion removes readonly qualifiers from a detached, fully checked JSON DTO;
+- * it supplies no missing field, migration, repair or counter reset.
++ * assertion removes readonly qualifiers from a detached, fully checked JSON DTO.
+  */
+ export declare function restoreKernel(archive: T.DeepReadonly<ExpandedRunArchive>, parameters: T.DeepReadonly<DerivedParameters>): T.Run;
+ export declare function forkKernel(run: T.Run): T.Run;
+diff --git a/dist/run-kernel.js b/dist/run-kernel.js
+index ebc88e9acabfba8a3549898333937f10d9130f60..6ad2465777233d72e792f9ed868cf51bce89cda5 100644
+--- a/dist/run-kernel.js
++++ b/dist/run-kernel.js
+@@ -5,6 +5,7 @@
+  */
+ import { cloneData } from './core/clone.js';
+ import { EngineLimitError } from './core/limit.js';
++import { recentParts } from './run-recent.js';
+ import { initialRunState } from './run-state.js';
+ /** Internal exact counter/work exhaustion; callers receive a structured limit error. */
+ export class RunLimitError extends EngineLimitError {
+@@ -80,6 +81,7 @@ export function makeKernel(spec, parameters) {
+         current,
+         started: false,
+         history: null,
++        arrivals: null,
+         inputIds: new Set(),
+         journal: bindJournal(current),
+         allocations: new Map(),
+@@ -91,12 +93,8 @@ export function makeKernel(spec, parameters) {
+ export function readKernel(run) {
+     return Kernel.read(run);
+ }
+-/** Cold private reconstruction, after complete recovery admission. The sole
+- * assertion removes readonly qualifiers from a detached, fully checked JSON DTO;
+- * it supplies no missing field, migration, repair or counter reset.
+- */
+-export function restoreKernel(archive, parameters) {
+-    const current = cloneData(archive.current);
++/** Binds fresh journals to the state and derives every index from them. */
++function indexJournals(current) {
+     const journal = bindJournal(current);
+     const allocations = new Map();
+     for (const allocation of current.receipts.allocated) {
+@@ -110,26 +108,64 @@ export function restoreKernel(archive, parameters) {
+         }
+         refs.push(allocation.reference);
+     }
++    return {
++        journal,
++        allocations,
++        inputIds: new Set(current.receipts.inputs.map((input) => input.id)),
++        effectIds: new Set(current.receipts.effects.map((effect) => effect.id)),
++        evidenceIds: new Set(current.receipts.evidence.map((receipt) => JSON.stringify([receipt.person, receipt.id]))),
++    };
++}
++/** One live run from detached parts. It supplies no missing field, migration, repair or counter reset. */
++export function reviveKernel(parts) {
++    const { current } = parts;
++    const indexes = indexJournals(current);
+     let history = null;
+-    for (const transaction of archive.history)
++    for (const transaction of parts.history)
+         history = Object.freeze({
+             previous: history,
+-            transaction: freezeData(cloneData(transaction)),
++            transaction: freezeData(transaction),
+             length: transaction.ordinal,
+         });
+     return Kernel.create({
+-        spec: freezeData(cloneData(archive.initial.spec)),
++        spec: freezeData(parts.spec),
++        parameters: parts.parameters,
++        initialPeople: freezeData(parts.initialPeople),
++        current,
++        started: parts.started,
++        history,
++        arrivals: parts.arrivals ? freezeData(parts.arrivals) : null,
++        ...indexes,
++        activityOffers: new Map(parts.activityOffers),
++    });
++}
++/** Drops the past of a live run in place. The same cut as a recent copy that is restored. */
++export function trimKernel(run) {
++    const record = Kernel.read(run);
++    const { history, events, receipts, arrivals } = recentParts(record);
++    const current = { ...record.current, events, receipts };
++    const transaction = history[0];
++    Object.assign(record, indexJournals(current));
++    record.current = current;
++    record.arrivals = arrivals;
++    record.history = transaction
++        ? Object.freeze({ previous: null, transaction, length: transaction.ordinal })
++        : null;
++    delete record.packers;
++}
++/** Cold private reconstruction, after complete recovery admission. The sole
++ * assertion removes readonly qualifiers from a detached, fully checked JSON DTO.
++ */
++export function restoreKernel(archive, parameters) {
++    const current = cloneData(archive.current);
++    return reviveKernel({
++        spec: cloneData(archive.initial.spec),
+         parameters,
+-        initialPeople: freezeData(cloneData(archive.initial.people)),
++        initialPeople: cloneData(archive.initial.people),
+         current,
+         started: archive.history.length > 0,
+-        history,
+-        inputIds: new Set(current.receipts.inputs.map((input) => input.id)),
+-        journal,
+-        allocations,
+-        effectIds: new Set(current.receipts.effects.map((effect) => effect.id)),
+-        evidenceIds: new Set(current.receipts.evidence.map((receipt) => JSON.stringify([receipt.person, receipt.id]))),
+-        activityOffers: activityOfferIndex(current),
++        history: cloneData(archive.history),
++        activityOffers: [...activityOfferIndex(current)],
+     });
+ }
+ export function forkKernel(run) {
+@@ -142,6 +178,7 @@ export function forkKernel(run) {
+         current,
+         started: source.started,
+         history: source.history,
++        arrivals: source.arrivals,
+         inputIds: new Set(source.inputIds),
+         journal: bindJournal(current),
+         allocations: new Map([...source.allocations].map(([person, refs]) => [person, [...refs]])),
+@@ -257,13 +294,11 @@ export function appendHistory(run, transaction) {
+     });
+ }
+ export function historyEntries(run) {
+-    let node = Kernel.read(run).history;
+-    const entries = new Array(node?.length ?? 0);
+-    while (node) {
+-        entries[node.length - 1] = node.transaction;
+-        node = node.previous;
+-    }
+-    return Object.freeze(entries);
++    // After a cut the list starts above ordinal 1, so a node's length is not its position here.
++    const entries = [];
++    for (let node = Kernel.read(run).history; node; node = node.previous)
++        entries.push(node.transaction);
++    return Object.freeze(entries.reverse());
+ }
+ /** The transaction at 1-based `ordinal` when it is the newest one, without materializing the history. */
+ export function newestTransaction(run, ordinal) {
+diff --git a/dist/run-recent.d.ts b/dist/run-recent.d.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..da977aeaecd2dfb526ff9a73d0d5fe78a0093302
+--- /dev/null
++++ b/dist/run-recent.d.ts
+@@ -0,0 +1,26 @@
++/** SCOPE: the recent part of one live run, without the past it no longer needs to go on.
++ * A person's whole present is in the run's own state, so that part is never cut. What goes is the record of how
++ * the run got here: accepted transactions and journal entries. Each journal keeps at least the tail
++ * an archive shows, and older entries that the engine still reads for a decision or a projection.
++ *
++ * Lost for good: export for replay, the autosave journal, and events older than the kept ones; each
++ * of those is refused on a cut run. Duplicate input, evidence and effect IDs are recognised only while
++ * their receipt is kept. No summary of the past, merge of two runs or way to restore a cut history.
++ */
++import type { RunRecord } from './run-kernel.ts';
++import type * as T from './run-schema.ts';
++/** Newest entries kept of each journal. At least the archive's own retention (64). */
++export declare const RECENT_LIMIT = 256;
++export type Arrival = T.DeepReadonly<Extract<T.Input, {
++    kind: 'person.arrived';
++}>>;
++export type RecentParts = {
++    history: readonly T.DeepReadonly<T.AcceptedTransaction>[];
++    events: readonly T.RunEvent[];
++    receipts: T.ReceiptLedger;
++    arrivals: readonly Arrival[];
++};
++/** Reads the record and changes nothing. The result holds the record's own frozen entries. */
++export declare function recentParts(record: RunRecord): RecentParts;
++/** The consumed admission of a person who came during the run. */
++export declare function arrivalOf(record: RunRecord, person: T.PersonId): T.DeepReadonly<T.PersonAuthoring> | undefined;
+diff --git a/dist/run-recent.js b/dist/run-recent.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2495e2d4253fba6147e232023b683174e6e335e2
+--- /dev/null
++++ b/dist/run-recent.js
+@@ -0,0 +1,95 @@
++/** Newest entries kept of each journal. At least the archive's own retention (64). */
++export const RECENT_LIMIT = 256;
++/** The newest entries, and older ones that are still needed, in their original order. */
++function newest(list, needed = () => false) {
++    const start = Math.max(0, list.length - RECENT_LIMIT);
++    return list.filter((entry, index) => index >= start || needed(entry));
++}
++/** An unbroken tail of the events. It reaches back to the request of each pending boundary and of
++ * each kept told claim, because a listener's reading joins the two. */
++function recentEvents(state) {
++    const { events } = state;
++    const issued = new Map();
++    for (const [index, event] of events.entries())
++        if (event.data.kind === 'communication-requested' || event.data.kind === 'action-requested')
++            issued.set(event.data.request.id, index);
++    let start = Math.max(0, events.length - RECENT_LIMIT);
++    for (const request of state.pending)
++        start = Math.min(start, issued.get(request.id) ?? start);
++    for (let index = events.length - 1; index >= start; index--) {
++        const data = events[index]?.data;
++        if (data?.kind === 'claim-told')
++            start = Math.min(start, issued.get(data.deliveryRequestId) ?? start);
++    }
++    return events.slice(start);
++}
++/** The highest episode and gist each person was ever given: memory refuses a counter below them. */
++function highestAllocations(allocated) {
++    const highest = new Map();
++    for (const entry of allocated) {
++        if (entry.scope.kind !== 'person')
++            continue;
++        const key = JSON.stringify([entry.scope.person, entry.reference.kind]);
++        const value = Number(entry.reference.id.slice(1));
++        const best = highest.get(key);
++        if (!best || !(value <= best.value))
++            highest.set(key, { value, entry });
++    }
++    return new Set([...highest.values()].map((item) => item.entry));
++}
++/** Admissions during the run that were consumed or still wait in the queue. */
++function arrivalsOf(record, queued) {
++    const consumed = new Set(record.current.receipts.dispositions.filter((r) => r.kind === 'consumed').map((r) => r.inputId));
++    const added = [];
++    for (let node = record.history; node; node = node.previous)
++        for (const input of [...node.transaction.inputs].reverse())
++            if (input.kind === 'person.arrived')
++                added.push(input);
++    const known = new Set();
++    return [...(record.arrivals ?? []), ...added.reverse()].filter((input) => {
++        // The newest transaction stays in the history, so a second cut meets its arrivals again.
++        if (known.has(input.id) || !(consumed.has(input.id) || queued.has(input.id)))
++            return false;
++        known.add(input.id);
++        return true;
++    });
++}
++/** Reads the record and changes nothing. The result holds the record's own frozen entries. */
++export function recentParts(record) {
++    const { current, history } = record;
++    const { receipts } = current;
++    const queued = new Set(current.queue.flatMap((event) => (event.data.kind === 'input' ? [event.data.input.id] : [])));
++    const arrivals = arrivalsOf(record, queued);
++    const arrived = new Set(arrivals.map((input) => input.id));
++    const events = recentEvents(current);
++    const asked = new Set(events.flatMap((event) => (event.data.kind === 'communication-requested' ? [event.data.request.id] : [])));
++    const highest = highestAllocations(receipts.allocated);
++    return {
++        // The newest transaction carries the count from which the next ordinal follows.
++        history: history ? [history.transaction] : [],
++        events,
++        receipts: {
++            dispositions: newest(receipts.dispositions, (receipt) => arrived.has(receipt.inputId)),
++            communications: newest(receipts.communications, (receipt) => asked.has(receipt.requestId)),
++            inputs: newest(receipts.inputs, (receipt) => queued.has(receipt.id)),
++            settlements: newest(receipts.settlements),
++            evidence: newest(receipts.evidence),
++            effects: newest(receipts.effects),
++            allocated: newest(receipts.allocated, (entry) => highest.has(entry)),
++        },
++        arrivals,
++    };
++}
++/** The consumed admission of a person who came during the run. */
++export function arrivalOf(record, person) {
++    const find = (inputs) => inputs.find((input) => input.kind === 'person.arrived' &&
++        input.payload.authored.id === person &&
++        record.current.receipts.dispositions.some((receipt) => receipt.inputId === input.id && receipt.kind === 'consumed'))?.payload.authored;
++    // Immutable nodes are walked only for a cold portable projection.
++    for (let node = record.history; node; node = node.previous) {
++        const found = find(node.transaction.inputs);
++        if (found)
++            return found;
++    }
++    return record.arrivals ? find(record.arrivals) : undefined;
++}
+diff --git a/dist/run.d.ts b/dist/run.d.ts
+index 4f0c16238c54e637ac1fc3f1700b9ba446eb9ef2..554689da5be07651d7d6326c0b408df53b1c6551 100644
+--- a/dist/run.d.ts
++++ b/dist/run.d.ts
+@@ -6,7 +6,9 @@ export declare function createPerson(run: T.Run, input: T.DeepReadonly<T.PersonA
+  * verify engine identity, hashes and executed outcomes before accepting a run.
+  */
+ export declare function readRunHistory(archive: T.DeepReadonly<T.RunArchive>): T.DeepReadonly<readonly T.AcceptedTransaction[]>;
+-/** Complete native archive for downloads and playtest replay exports. */
++/** Complete native archive for downloads and playtest replay exports. From a run whose past was cut, its
++ * initial and current parts are the same, but it holds only the newest transaction: `restoreRun` and
++ * `replay` refuse it. Ask `hasFullHistory` first when the archive must be complete. */
+ export declare function exportRun(run: T.Run): T.DeepReadonly<T.RunArchive>;
+ /** Read selected detached data; host-only current equals the exported current slice without cold history or hashes. */
+ export declare function inspect(run: T.Run, input: T.DeepReadonly<T.InspectQuery>): T.Result<T.DeepReadonly<T.Inspection>>;
+diff --git a/dist/run.js b/dist/run.js
+index 3c6f183a378b780e9fb86bbc6ac32837eba4c1f5..4e446059760b1560f71d7d68665151453261eb9b 100644
+--- a/dist/run.js
++++ b/dist/run.js
+@@ -4,7 +4,7 @@
+ import { cloneData } from './core/clone.js';
+ import { installPortable, preparePortable } from './portable-admission.js';
+ import { checkPersonAuthoring, checkRunSpec, PORTABLE_ADMISSION_REJECTED } from './run-admission.js';
+-import { archiveHashes, archiveSnapshot, expandedArchive } from './run-archive.js';
++import { archiveHashes, archiveSnapshot, CUT_HISTORY, expandedArchive, isCutHistory } from './run-archive.js';
+ import { hashCanonical } from './run-canonical.js';
+ import { Frame } from './run-dispatch.js';
+ import { RUN_ENGINE } from './run-engine.js';
+@@ -165,9 +165,14 @@ export function readRunHistory(archive) {
+     const admitted = validateData('RunArchive', archive);
+     if (!admitted.ok)
+         throw new TypeError(admitted.error.message);
+-    return freezeData(expandedArchive(admitted.value).history);
++    const { history } = expandedArchive(admitted.value);
++    if (isCutHistory(history))
++        throw new TypeError(CUT_HISTORY);
++    return freezeData(history);
+ }
+-/** Complete native archive for downloads and playtest replay exports. */
++/** Complete native archive for downloads and playtest replay exports. From a run whose past was cut, its
++ * initial and current parts are the same, but it holds only the newest transaction: `restoreRun` and
++ * `replay` refuse it. Ask `hasFullHistory` first when the archive must be complete. */
+ export function exportRun(run) {
+     const record = readKernel(run);
+     const body = {

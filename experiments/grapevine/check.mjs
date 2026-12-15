@@ -1628,6 +1628,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       const r0 = (await state(p3)).route.length;
       for (const k of ['ArrowRight', 'ArrowDown', 'ArrowUp', 'ArrowLeft']) { await p3.keyboard.press(k); await p3.keyboard.press('Enter'); if ((await state(p3)).route.length > r0) break; }
       assert.ok((await state(p3)).route.length > r0, 'an arrow and Enter add a villager to the route');
+      // 2026-12-15 playtest: Enter on a villager earlier in the route cut the route without a word.
+      { const was = (await state(p3)).route; for (const k of ['ArrowRight', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowUp', 'ArrowLeft']) { await p3.keyboard.press(k); await p3.keyboard.press('Enter'); assert.ok((await state(p3)).route.length >= was.length || (await state(p3)).sending, 'Enter never shortens the route'); if ((await state(p3)).sending) break; } }
       assert.deepEqual(errs3, []);
       console.log('ok   grapevine on chromium desktop 1280x800 (and by keys)');
     } catch (e) { failed++; console.log(`FAIL grapevine on chromium desktop: ${e.message}`); }

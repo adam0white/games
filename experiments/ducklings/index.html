@@ -365,7 +365,7 @@ let padGain = null;
 let sawCar = false;
 let caller = null, peepUntil = 0;
 const rec = lab('ducklings', { lang });
-slowPace(rec); // ?labPace, agent runs only
+const SLOW = slowPace(rec) < 1; // ?labPace, agent runs only: a slowed endless or daily pond sets no best
 keyLine(() => t('keys')); // shown only with ?keys=1
 mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
@@ -554,10 +554,10 @@ function finish() {
   if (mode === 'daily') {
     // Today's pond keeps today's best; a new day starts from nothing. The all-time endless best is not touched.
     const was = data.daily?.day === dailyDay ? Number(data.daily.best) || 0 : 0;
-    best = Math.max(was, s.score); fresh = s.score > was; data.daily = { day: dailyDay, best };
+    best = SLOW ? was : Math.max(was, s.score); fresh = !SLOW && s.score > was; if (!SLOW) data.daily = { day: dailyDay, best };
   }
   if (s.endless) {
-    if (mode !== 'daily') { best = Math.max(data.endless, s.score); fresh = s.score > data.endless; data.endless = best; }
+    if (mode !== 'daily') { best = SLOW ? data.endless : Math.max(data.endless, s.score); fresh = !SLOW && s.score > data.endless; data.endless = best; }
     title = s.why === 'hearts' ? 'heartsLost' : 'sundown';
     const crossed = s.checkpoints.filter(pad => pad.got).length;
     endLine.append(graphic(countText('padsCrossed', crossed), icon('pad') + number(crossed)),

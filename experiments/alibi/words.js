@@ -2,7 +2,7 @@ import { words } from '/kit/i18n.js';
 
 export const tables = {
   en: {
-    keys: 'Keys: Left and Right move through time, 1 to 8 pick a suspect, Enter accuses, N opens the notes.',
+    keys: 'Keys: Left and Right move through time, 1 to 8 pick a suspect, Enter twice accuses, N opens the notes.',
     title: 'Alibi',
     play: 'Play',
     howTo: 'How to play',
@@ -111,7 +111,7 @@ export const tables = {
     lossCost: 'Next try: a new version of this case. Solving it scores ★1.',
   },
   tr: {
-    keys: 'Tuşlar: Sol ve Sağ zamanda gezer, 1 ile 8 şüpheli seçer, Enter suçlar, N notları açar.',
+    keys: 'Tuşlar: Sol ve Sağ zamanda gezer, 1 ile 8 şüpheli seçer, iki kez Enter suçlar, N notları açar.',
     title: 'Alibi',
     play: 'Oyna',
     howTo: 'Nasıl oynanır',

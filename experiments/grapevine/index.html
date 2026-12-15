@@ -1753,7 +1753,13 @@ addEventListener('keydown', e => {
   if (onControl(e) || screen !== 'play' || paused || sending || result === 'won') return;
   const d = e.target === canvas && arrowKey(e);
   if (d) { e.preventDefault(); const n = nearest(pos, keyAt >= 0 ? keyAt : route.at(-1), d); if (n >= 0) keyAt = n; else if (keyAt < 0) keyAt = route.at(-1); return; }
-  if ((e.key === 'Enter' || e.key === ' ') && e.target === canvas && keyAt >= 0 && keyAt !== route.at(-1)) { e.preventDefault(); if (!e.repeat) { lastRefused = -1; tap(keyAt); } return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target === canvas && keyAt >= 0 && keyAt !== route.at(-1)) {
+    e.preventDefault(); if (e.repeat) return;
+    // Enter never cuts the route: on an earlier villager it only shakes them. Backspace takes one back (2026-12-15 playtests).
+    const at = route.lastIndexOf(keyAt);
+    if (at >= 0 && (keyAt === level.from || refuse(level, trail.state, keyAt))) { react[keyAt] = 0.6; tone(150, 0.12, 0.05, 'sine'); return; }
+    lastRefused = -1; tap(keyAt); return;
+  }
   if (e.key === 'Backspace' || e.key === 'z') { backtrack(); }
   else if (e.key === 'Enter' && route[route.length - 1] === level.to) send();
 });

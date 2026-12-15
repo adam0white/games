@@ -700,6 +700,23 @@ it('retains self-declared agent source in canonical records and private metadata
   expect(parseLinked(JSON.stringify(envelope({ runSource: null })), Date.now()).ok).toBe(false);
 });
 
+it('keeps a bare known-visitor mark in the record and the index, and never refuses the same snapshot over it', async () => {
+  const { store, post } = setup();
+  const plain = envelope();
+  const marked = { ...plain, known: true };
+  expect((await post(marked)).status).toBe(200);
+  const stored = required(store.get(linkedKey(marked as Parameters<typeof linkedKey>[0])));
+  expect(JSON.parse(gunzipSync(stored.bytes).toString()).known).toBe(true);
+  const index = [...store.entries()].find(([key]) => /^private\/linked-index\/.*\.json$/.test(key));
+  expect(new TextDecoder().decode(required(index)[1].bytes)).toContain('"known":true');
+  // The content id leaves the mark out, so a resend from before or after the sign-in is the same record.
+  expect((await post(plain)).status).toBe(200);
+  for (const known of ['t1', 1, null, false]) {
+    const parsed = parseLinked(JSON.stringify(envelope({ known })), Date.now());
+    expect(parsed.ok && parsed.record).not.toHaveProperty('known');
+  }
+});
+
 describe('event capacity shared with the anonymous endpoint (security review 2026-11-30)', () => {
   it('anonymous batches alone cannot use up the daily event capacity that linked event records need', async () => {
     // No current client sends to /lab/api/events, but anyone can. Before the fix ~1000 forged anonymous batches made

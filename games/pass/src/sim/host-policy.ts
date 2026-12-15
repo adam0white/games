@@ -14,11 +14,13 @@ import {
   plateOptions,
   priorityOptions,
   queueInput,
+  queueInputSlices,
   staffingOptions,
   stationOf,
   stationsTonight,
-  step,
+  stepSlices,
 } from './kitchen.ts';
+import { drain, type Slices } from './slices.ts';
 
 export type Policy = 'none' | 'ask' | 'insist' | 'care' | 'flex' | 'push' | 'flex-chef';
 
@@ -111,10 +113,10 @@ export function carefulChef(s: GameState) {
 }
 
 /** One deterministic host turn. Opening screens does not consume a kitchen minute. */
-export function advance(s: GameState, policy: Policy, arm: Arm = 'promise-none') {
+export function* advanceSlices(s: GameState, policy: Policy, arm: Arm = 'promise-none'): Slices<void> {
   if (s.phase === 'board') {
     queueInput(s, { kind: 'board', rows: boardDefaults(s) });
-    queueInput(s, { kind: 'open' });
+    yield* queueInputSlices(s, { kind: 'open' });
     return;
   }
   for (const d of s.staffing ?? []) {
@@ -127,16 +129,17 @@ export function advance(s: GameState, policy: Policy, arm: Arm = 'promise-none')
   }
   if (s.phase === 'evening') {
     if (s.night === 3) queueInput(s, { kind: 'jar', choice: 'leave' });
-    queueInput(s, { kind: 'open' });
+    yield* queueInputSlices(s, { kind: 'open' });
     return;
   }
   if (s.phase === 'sunday') {
     sunday(s, arm);
-    queueInput(s, { kind: 'open' });
+    yield* queueInputSlices(s, { kind: 'open' });
     return;
   }
   if (s.request?.state === 'asking') queueInput(s, { kind: 'answer', choice: 'yes' });
   bot(s, policy);
   if (policy === 'flex-chef') carefulChef(s);
-  step(s);
+  yield* stepSlices(s);
 }
+export const advance = (...args: Parameters<typeof advanceSlices>): void => drain(advanceSlices(...args));
