@@ -115,3 +115,20 @@ test('scheduled repair occurs once when its time arrives', () => {
   buildingTransaction(w, storyEventsBuilding);
   expect(w.said).toHaveLength(lines);
 });
+
+test('three private projects reveal their connection on a later day', () => {
+  const world = openBuilding(7, 'stairwell@18');
+  world.stamps.push({ id: 'private_hacer', day: 1 }, { id: 'private_burak', day: 1 });
+  buildingTransaction(world, storyEventsBuilding);
+  expect(world.stamps.some((stamp) => stamp.id === 'harbour_memory')).toBe(false);
+  world.stamps.push({ id: 'private_tarik', day: 1 });
+  buildingTransaction(world, storyEventsBuilding);
+  expect(world.stamps.some((stamp) => stamp.id === 'harbour_memory')).toBe(false);
+  world.minute += 1440;
+  buildingTransaction(world, storyEventsBuilding);
+  buildingTransaction(world, storyEventsBuilding);
+  expect(world.stamps.filter((stamp) => stamp.id === 'harbour_memory')).toEqual([
+    { id: 'harbour_memory', day: 2 },
+  ]);
+  expect(world.said.filter((line) => line.text.includes('old ferry landing'))).toHaveLength(1);
+});
