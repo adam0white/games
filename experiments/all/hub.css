@@ -201,8 +201,8 @@ a.top-acct:hover { background: #ffffff14; }
   .trailer .line { font-size: 17px; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
-/* Story cards use the initial already drawn for a card without a picture. */
-#games[data-who="story"] :is(.shot.bare, .thumb) {
+/* A Story card whose picture does not arrive: the initial, in a frame. With its picture it looks like any other card. */
+#games[data-who="story"] .shot.bare {
   background: radial-gradient(ellipse at 50% 35%, #382b49, #1c1a2a 80%);
   color: var(--amber);
 }
@@ -221,8 +221,8 @@ a.top-acct:hover { background: #ffffff14; }
   font-size: clamp(64px, calc(var(--h) * .31), 118px);
 }
 @media (min-width: 700px) {
-  #games[data-who="story"] .trailer .shot { inset: 0 0 0 auto; width: var(--pic); border-left: 1px solid var(--line); }
-  #games[data-who="story"] .trailer .shot::before { content: none; }
+  #games[data-who="story"] .trailer .shot.bare { inset: 0 0 0 auto; width: var(--pic); border-left: 1px solid var(--line); }
+  #games[data-who="story"] .trailer .shot.bare::before { content: none; }
 }
 /* A phone on its side: little height, so the page's head is small and the slide's line is left out. */
 @media (max-height: 500px) and (min-width: 560px) {

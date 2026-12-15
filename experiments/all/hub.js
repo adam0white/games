@@ -26,7 +26,8 @@ import { siteName } from './site.js';
 import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, newsSince, OPENED, SEEN, STREAK } from './played.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
-const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox']);
+const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox',
+  'murmur', 'stairwell', 'watch', 'pass', 'glance', 'rope']);
 // Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
 // offered to the large pictures only: the lead card and the Trailer slides.
 const LARGE = new Set(['lantern']);
@@ -117,7 +118,9 @@ const fine = matchMedia('(hover: hover) and (pointer: fine)');
 // How a game is played: the catalog's words (MAIN entries, fourth item, `players`).
 const WAYS = ['solo', 'same-phone', 'friend-link', 'online'];
 const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), name: more?.trTitle, ...(FACTS[slug] || {}) }; });
-const stories = STORY.map(([href, title, line, tr]) => ({ href, title, line, tr, slug: slugOf(href), initial: title.replace(/^The /, '').slice(0, 1) }));
+// The story games' pictures: how far down (in %) the part is that the phone's wide cut keeps (`focus` in FACTS).
+const STORY_FOCUS = { murmur: 58, stairwell: 42, watch: 40, pass: 34, glance: 25, rope: 26 };
+const stories = STORY.map(([href, title, line, tr]) => { const slug = slugOf(href); return { href, title, line, tr, slug, has: PREVIEWS.has(slug), focus: STORY_FOCUS[slug], initial: title.replace(/^The /, '').slice(0, 1) }; });
 // Keep each filter in the address so it survives Play and Back. Story has its own list.
 const WHO = {
   all: games,
@@ -488,6 +491,8 @@ function draw() {
   const box = $('main'), look = val('look');
   play(null); seen.clear(); watch.disconnect(); hot = null; endTrailer?.(); endTrailer = null;
   $('games').dataset.who = who;
+  // The heading names what the filter shows. The key goes on the element too, so a change of language keeps it.
+  const head = $('h-main'); head.dataset.i18n = who === 'story' ? 'story' : 'main'; head.textContent = t(head.dataset.i18n);
   const note = $('storyNote');
   if (note) {
     note.hidden = who !== 'story';
