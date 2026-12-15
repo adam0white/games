@@ -1235,23 +1235,21 @@ export function DuskPanel({
           ? `${settingWords(askedWatcher.name)} is posted on ${theSectionName(asked.section)} (${PRESS_WORDS[askedWatcher.press].done}).`
           : `${settingWords(askedWatcher.name)} was not posted on ${theSectionName(asked.section)}.`
       : null;
-  const warnedSection = frame.sections.find((x) => x.id === frame.warned);
-  const tracksUnwatched =
-    !sel &&
-    warnedSection !== undefined &&
-    !warnedSection.fallen &&
-    warnedSection.posts.length > 0 &&
-    !frame.watchers.some((w) => w.posted && postSection(w.posted) === frame.warned);
-  // F-1594: every wall nobody holds, not only the scout's; a raid can come where the scout did not look.
-  const emptyWalls = sel
+  const unheld = (id: SectionId) => {
+    const at = frame.sections.find((x) => x.id === id);
+    return (
+      !!at &&
+      !at.fallen &&
+      at.posts.length > 0 &&
+      !frame.watchers.some((w) => w.posted && postSection(w.posted) === id)
+    );
+  };
+  // The walls the scout named that nobody holds.
+  const tracksUnwatched = sel
     ? []
-    : frame.sections.filter(
-        (x) =>
-          !x.fallen &&
-          x.posts.length > 0 &&
-          x.id !== (tracksUnwatched ? frame.warned : null) &&
-          !frame.watchers.some((w) => w.posted && postSection(w.posted) === x.id),
-      );
+    : [frame.warned, ...(frame.warnedAlso ? [frame.warnedAlso] : [])].filter(unheld);
+  // F-1594: every wall nobody holds, not only the scout's; a raid can come where the scout did not look.
+  const emptyWalls = sel ? [] : frame.sections.filter((x) => unheld(x.id) && !tracksUnwatched.includes(x.id));
   const lamed = frame.villagers.filter((v) => v.limp && v.age !== 'child').map((v) => v.name);
   const stakes = frame.stakes ? (
     <div className="w-stakes" role="note" aria-label="What is at stake">
@@ -1287,10 +1285,10 @@ export function DuskPanel({
   );
   const postingAdvice = (
     <>
-      {tracksUnwatched || emptyWalls.length > 0 ? (
+      {tracksUnwatched.length > 0 || emptyWalls.length > 0 ? (
         <p className="w-grain-warning" role="status">
-          {tracksUnwatched
-            ? `Nobody is posted on ${theSectionName(frame.warned)}, where the scout warned of trouble${emptyWalls.length > 0 ? `, or on ${listWords(emptyWalls.map((x) => theSectionName(x.id)))}` : ''}.`
+          {tracksUnwatched.length > 0
+            ? `Nobody is posted on ${listWords(tracksUnwatched.map(theSectionName))}, where the scout warned of trouble${emptyWalls.length > 0 ? `, or on ${listWords(emptyWalls.map((x) => theSectionName(x.id)))}` : ''}.`
             : `Nobody is posted on ${listWords(emptyWalls.map((x) => theSectionName(x.id)))}.`}
           {emptyWalls.length > 0
             ? ' Raids can come where the scout did not look, and an empty wall can lose grain.'
@@ -1331,7 +1329,7 @@ export function DuskPanel({
                   }}
                 >
                   {section.name}
-                  {section.id === frame.warned ? ' · tracks' : null}
+                  {section.id === frame.warned || section.id === frame.warnedAlso ? ' · tracks' : null}
                   {reason ? <small>{reason}</small> : null}
                 </button>
               );

@@ -62,14 +62,21 @@ it('a raider who finds the granary empty hurts someone at home, and the dawn and
   const who = result?.hurtAtHome[0] ?? '';
   expect(s.community.people.find((p) => p.id === who)?.body.injuries.length).toBeGreaterThan(0);
   expect(s.yearGrain.hurtAtHome).toEqual([who]);
-  expect(s.dawn?.homes?.[0]).toMatch(/^The granary was empty, so a wolf that crossed the mill wall got into .+ bit .+\.$/);
+  expect(s.dawn?.homes?.[0]).toMatch(
+    /^The granary was empty, so a wolf that crossed the mill wall got into .+ bit .+\.$/,
+  );
   s.winterNight = 2;
-  expect(stakesOf(s, 4).last).toMatch(/^Last night 1 raider got over the mill wall, where you had posted nobody: .+ hurt at home\.$/);
+  expect(stakesOf(s, 4).last).toMatch(
+    /^Last night 1 raider got over the mill wall, where you had posted nobody: .+ hurt at home\.$/,
+  );
 });
 
 it('says at dusk what the raid could take, and who is counted but does not stand watch', () => {
   const s = oneWolf(5);
-  expect(stakesOf(s, 4)).toEqual({ tonight: 'About 1 raider may come. They could take 1 sack of your 5.', last: null });
+  expect(stakesOf(s, 4)).toEqual({
+    tonight: 'About 1 raider may come. They could take 1 sack of your 5.',
+    last: null,
+  });
   s.grain = 4;
   expect(stakesOf(s, 4).tonight).toContain('The village needs 4 for spring.');
   s.grain = 1;

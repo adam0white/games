@@ -143,6 +143,8 @@ export interface Frame {
   rate: number;
   warning: string;
   warned: SectionId;
+  /** The second wall the scout named, if any. */
+  warnedAlso?: SectionId;
   lit: SectionId | null;
   lantern: { x: number; target: number };
   /** Per post: who stands there now (`watcher`) and who is posted there (`posted`). */
@@ -708,6 +710,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
     rate,
     warning: s.warning,
     warned: s.warned,
+    ...(s.warnedAlso ? { warnedAlso: s.warnedAlso } : {}),
     lit,
     lantern: { ...s.lantern },
     sections,
