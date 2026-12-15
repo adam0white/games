@@ -50,6 +50,8 @@ const DID: Record<string, string> = {
 };
 /** What is worth telling first. The rest follows in the order it was done. */
 const FIRST = ['stand the wall', 'mend', 'gather stones', 'sling practice', 'mend and carry', 'work'];
+/** Everyone does these every day: they are told of one day, not of every day of the weeks to the thaw. */
+const EVERY_DAY = new Set(['sleep', 'eat', 'rest', 'supper', 'pray']);
 const KEPT_LINES = 24;
 
 function list(names: string[]): string {
@@ -112,7 +114,8 @@ export class PassingStory {
     // What the chronicle wrote (a death, a quarrel, a birth) comes before the day's work.
     const written = s.chronicle.slice(this.told).map((l) => l.text);
     this.told = s.chronicle.length;
-    const done = doneWords(s, events, 2, this.once);
+    const told = this.kind === 'winter' ? events.filter((e) => !EVERY_DAY.has(e.action ?? '')) : events;
+    const done = doneWords(s, told, 2, this.once);
     for (const text of done ? [...written, done] : written) this.lines.push({ when, text });
     this.lines.splice(0, Math.max(0, this.lines.length - KEPT_LINES));
   }

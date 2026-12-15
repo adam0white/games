@@ -2098,6 +2098,11 @@ export function PassingPanel({ passing }: { passing: Passing }) {
       <h2>{winter ? 'The rest of the winter passes' : 'The village lives through the day'}</h2>
       <p className="w-passing-when">{passing.when}</p>
       <progress max={1} value={passing.progress} aria-label={winter ? 'Until the thaw' : 'Until dusk'} />
+      <p className="w-note">
+        {winter
+          ? 'The usual watches go on without you. You can close this page: your chronicle is kept at the last dawn.'
+          : 'You can close this page: your chronicle is kept at this dawn.'}
+      </p>
       <ol className="w-passing-lines">
         {passing.lines
           .slice(-6)
@@ -2108,11 +2113,6 @@ export function PassingPanel({ passing }: { passing: Passing }) {
             </li>
           ))}
       </ol>
-      <p className="w-note">
-        {winter
-          ? 'The usual watches go on without you. You can close this page: your chronicle is kept at the last dawn.'
-          : 'You can close this page: your chronicle is kept at this dawn.'}
-      </p>
     </div>
   );
 }
