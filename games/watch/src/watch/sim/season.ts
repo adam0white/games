@@ -106,6 +106,11 @@ const yearStart = (s: WatchState): number => (s.year - 1) * YEAR_DAYS * DAY;
 
 /** Lives whole days by routine up to `until` (a midnight), reading deaths into the chronicle. */
 export function liveDays(s: WatchState, until: number): void {
+  for (const _day of routineDays(s, until));
+}
+
+/** `liveDays`, pausing after each day. */
+function* routineDays(s: WatchState, until: number): Generator<void, void> {
   if (until <= s.minute) return;
   const routine = routineFor(s);
   while (s.minute < until) {
@@ -232,15 +237,22 @@ export function liveDays(s: WatchState, until: number): void {
     s.minute = end;
     readDeaths(s, events);
     dayHook(s)(undefined, day, end);
+    yield;
   }
 }
 
 /** Lives minute by minute (in hourly steps) from now to `until`. */
 function liveHours(s: WatchState, until: number): void {
+  for (const _hour of routineHours(s, until));
+}
+
+/** `liveHours`, pausing after each hour. */
+function* routineHours(s: WatchState, until: number): Generator<void, void> {
   for (let t = Math.min(until, s.minute + 60); ; t = Math.min(until, t + 60)) {
     s.minute = t;
     stepPeople(s, t);
     if (t >= until) break;
+    yield;
   }
 }
 
@@ -275,10 +287,15 @@ export function closeCard(s: WatchState, choice: string | null): boolean {
 
 /** The last dawn of the winter: the rest of it lived by routine, then the thaw page. */
 export function endWinter(s: WatchState): void {
+  for (const _day of winterDays(s));
+}
+
+/** `endWinter`, pausing after each hour of the first day and each day after it, so a page can show it. */
+export function* winterDays(s: WatchState): Generator<void, void> {
   const midnight = (Math.floor(s.minute / DAY) + 1) * DAY;
-  liveHours(s, midnight);
+  yield* routineHours(s, midnight);
   for (const id of presentIds(s)) s.place[id] = 'village';
-  liveDays(s, yearStart(s) + SPRING_DAY * DAY);
+  yield* routineDays(s, yearStart(s) + SPRING_DAY * DAY);
   thaw(s);
 }
 

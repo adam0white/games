@@ -8,6 +8,7 @@ import {
   type DeepReadonly,
   exportRun,
   type Fidelity,
+  forkRun,
   type HostRequest,
   type Input,
   type Inspection,
@@ -168,6 +169,8 @@ export class WatchActors {
   private at: number;
   private source: string;
   private viewEpoch = 0;
+  /** The archive as of the last step. Packing the whole history again for an unchanged run took seconds. */
+  private packed: WatchArchive | undefined;
 
   private constructor(run: Run, host: WatchHostState, revision: number, at: number, source: string) {
     this.run = run;
@@ -190,13 +193,21 @@ export class WatchActors {
     return new WatchActors(run, host, spec.world.revision, spec.start, spec.host.id);
   }
 
-  static restore(value: unknown): WatchActors {
+  /** Refuses an archive of another edition from its envelope alone, before anything is replayed. */
+  static admit(value: unknown, engine?: DeepReadonly<RunArchive['engine']>): RunArchive {
     if (!isObject(value) || value.edition !== WATCH_HF4_EDITION || !isObject(value.archive))
       throw new Error(WATCH_OLD_SAVE);
     const archive = value.archive as unknown as RunArchive;
     if (!isObject(archive.host)) throw new Error(WATCH_OLD_SAVE);
     if (archive.host.edition !== WATCH_HF4_EDITION || archive.host.schema !== WATCH_HF4_EDITION)
       throw new Error(WATCH_OLD_SAVE);
+    if (engine && stableStringify(archive.engine) !== stableStringify(engine))
+      throw new Error(WATCH_OLD_SAVE);
+    return archive;
+  }
+
+  static restore(value: unknown): WatchActors {
+    const archive = WatchActors.admit(value);
     const result = restoreRun(archive);
     if (!result.ok) {
       if (result.error.code === 'unsupported-archive') throw new Error(WATCH_OLD_SAVE);
@@ -226,7 +237,19 @@ export class WatchActors {
   }
 
   snapshot(): WatchArchive {
-    return { edition: WATCH_HF4_EDITION, archive: exportRun(this.run) };
+    this.packed ??= { edition: WATCH_HF4_EDITION, archive: exportRun(this.run) };
+    return this.packed;
+  }
+
+  /** An independent copy of the live run, to go back to if a long transition fails. It packs no history. */
+  fork(): WatchActors {
+    return new WatchActors(
+      forkRun(this.run),
+      structuredClone(this.host),
+      this.revision,
+      this.at,
+      this.source,
+    );
   }
 
   verify(): void {
@@ -258,6 +281,7 @@ export class WatchActors {
   ): DeepReadonly<StepResult> {
     if (!integer(until) || until < this.at) throw new Error('Watch cannot move time backwards.');
     if (initial && inputs.length) throw new Error('An admitted boundary cannot resubmit inputs.');
+    this.packed = undefined;
     if (initial) {
       const current = need(
         inspect(this.run, { perspective: { kind: 'host' }, people: [], select: ['current'] }),

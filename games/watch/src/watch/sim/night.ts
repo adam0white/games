@@ -97,7 +97,7 @@ import {
   WINTER_RULES,
   type WinterChoice,
 } from './config.ts';
-import { advanceDay, finishRopeRepairs, resetDawnWatch } from './day.ts';
+import { dayHours, finishRopeRepairs, resetDawnWatch } from './day.ts';
 import { planDirectedNight } from './director.ts';
 import {
   applyDuskRest,
@@ -138,7 +138,7 @@ import {
 } from './people.ts';
 import { agreeRefugeVisit, completedAdaCare, refugeChecklist, stayRefugeVisit } from './refuge-visit.ts';
 import { legacyWatchRules, markLegacyWatchRules } from './rules.ts';
-import { closeCard, endWinter, isSeason, leaveClosed, leaveThaw, stepSeason } from './season.ts';
+import { closeCard, isSeason, leaveClosed, leaveThaw, stepSeason, winterDays } from './season.ts';
 import {
   type Alert,
   createState,
@@ -661,6 +661,28 @@ function enterDawn(s: WatchState): void {
   s.phase = 'dawn';
 }
 
+/** Whether 'toDusk' applies now: the dawn page is open and nobody's visit is waiting on it. */
+export function canPass(s: WatchState): boolean {
+  return s.phase === 'dawn' && s.refugeVisit?.status !== 'agreed';
+}
+
+/**
+ * The 'toDusk' input in parts: the day to the next dusk, or after the last night the rest of the winter to the thaw.
+ * Where it pauses changes nothing in the result. The state between parts is unfinished: never save or draw it as a page.
+ */
+export function* passDay(s: WatchState): Generator<void, void> {
+  if (s.winterNight >= s.winter.nights) {
+    if (!legacyWatchRules(s)) {
+      resetDawnWatch(s);
+      finishRopeRepairs(s);
+    }
+    yield* winterDays(s);
+    return;
+  }
+  yield* dayHours(s);
+  planNight(s);
+}
+
 /** Applies one Keeper input. Returns false (and changes nothing) when it does not apply in this phase. */
 export function applyInput(s: WatchState, input: Input): boolean {
   switch (input.k) {
@@ -746,21 +768,10 @@ export function applyInput(s: WatchState, input: Input): boolean {
       s.talks.said.push({ who: 'kian', topic: 'home', text });
       return true;
     }
-    case 'toDusk': {
-      if (s.refugeVisit?.status === 'agreed') return false;
-      if (s.phase !== 'dawn') return false;
-      if (s.winterNight >= s.winter.nights) {
-        if (!legacyWatchRules(s)) {
-          resetDawnWatch(s);
-          finishRopeRepairs(s);
-        }
-        endWinter(s);
-        return true;
-      }
-      advanceDay(s);
-      planNight(s);
+    case 'toDusk':
+      if (!canPass(s)) return false;
+      for (const _part of passDay(s));
       return true;
-    }
     case 'continue':
       if (s.phase === 'thaw') leaveThaw(s);
       else if (s.phase === 'closed') leaveClosed(s);

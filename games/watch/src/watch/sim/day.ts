@@ -23,8 +23,8 @@ export function finishRopeRepairs(s: WatchState): void {
   if (s.rope.wear >= 1) s.rope = { wear: 1, snapped: true };
 }
 
-/** Lives the day and opens the next dusk. Called by the 'toDusk' input. */
-export function advanceDay(s: WatchState): void {
+/** Lives the day and opens the next dusk, for the 'toDusk' input. It pauses after each hour, so a page can show it. */
+export function* dayHours(s: WatchState): Generator<void, void> {
   const day = Math.floor(s.minute / DAY);
   const dusk = day * DAY + DUSK_START;
   const ropeBefore = s.rope.snapped ? 1 : s.rope.wear;
@@ -60,6 +60,7 @@ export function advanceDay(s: WatchState): void {
       }
     }
     if (t >= dusk) break;
+    yield;
   }
   finishRopeRepairs(s);
 

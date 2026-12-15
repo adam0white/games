@@ -4,7 +4,7 @@
  * hearing, never a reply, assent, a new choice or defence. No threat is asserted and no suggestion or
  * interrupt is issued. The bell, requests, combat and sleepers remain outside this action.
  */
-import { actorRuntime, observeActor } from './actor.ts';
+import { actorClock, actorRuntime, observeActor } from './actor.ts';
 import { postSection, type WatcherId } from './config.ts';
 import { inVoice, presentIds } from './night.ts';
 import { isPost, KEEPER_ID, nameOf, personOf } from './people.ts';
@@ -154,9 +154,7 @@ export function localWarningAccount(s: WatchState, who: WatcherId): string | nul
 export function validateLocalWarningState(s: WatchState): void {
   const w = s.localWarning;
   if (w === undefined) return;
-  const sourceAt =
-    actorRuntime(s).read({ perspective: { kind: 'host' }, people: [KEEPER_ID], select: ['summary'] }).at /
-    60_000;
+  const sourceAt = actorClock(s) / 60_000;
   const past = (at: number) => Number.isFinite(at) && at >= 0 && at <= Math.max(s.minute, sourceAt);
   if (
     w?.edition !== 'local-warning@1' ||
