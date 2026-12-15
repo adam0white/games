@@ -730,7 +730,7 @@ function clinic(s: Story): string[] {
 function nurse(): string[] {
   return [
     'He leans the bicycle on the shutter and goes off fast. He comes back with a nurse from the clinic, who has brought her bag and her temper.',
-    'NURSE: What did you have before dawn?',
+    'NURSE: What did you drink before dawn?',
     'HALIL: Tea.',
     'The cuff goes round his arm, on the step, in front of the street. She reads it twice.',
     'NURSE: No fast today. Drink this, all of it, I’m watching. The tablet tonight, with water, the same hour every day. And tomorrow the doctor sees you on a chair, like a person.',
