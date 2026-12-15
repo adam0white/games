@@ -53,7 +53,8 @@ try {
     );
     await page.getByRole('button', { name: 'Begin on Monday', exact: true }).tap();
     await assertMonday(page);
-    await page.getByText('This game starts with local residents.', { exact: true }).waitFor();
+    // A plain start has nothing to explain about earlier histories.
+    assert.equal(await page.getByText(/starts with local residents/).count(), 0);
     assert.equal(await page.locator('iframe[title="Fictional person shelf"]').count(), 0);
     // Reading a saved week takes seconds; the first thing shown must be a status, not a blank page.
     await page.addInitScript(() => {

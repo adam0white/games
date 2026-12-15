@@ -1,0 +1,253 @@
+/* The drawn building. Colours that follow the clock come in as variables from scene.ts. */
+.scene-drawing {
+  position: relative;
+  background: #23201b;
+}
+.scene svg.cutaway,
+.scene svg.targets {
+  position: absolute;
+  inset: 0;
+}
+.scene svg.cutaway {
+  pointer-events: none;
+}
+.cutaway svg {
+  overflow: hidden;
+}
+.cutaway .sky-top {
+  stop-color: var(--sky-top);
+}
+.cutaway .sky-low {
+  stop-color: var(--sky-low);
+}
+.cutaway .pane {
+  fill: var(--sky-low);
+}
+.cutaway .sun circle {
+  fill: var(--orb);
+}
+.cutaway .far {
+  fill: #6b6a6c;
+  opacity: 0.45;
+}
+.cutaway .shaft {
+  fill: #e4d8c0;
+}
+.cutaway .front {
+  fill: #d6c8ad;
+}
+.cutaway .pavement {
+  fill: #b9ac95;
+}
+.cutaway .limb {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cutaway .edge path {
+  fill: #f7f1e3;
+  stroke: #f7f1e3;
+  stroke-linejoin: round;
+}
+.cutaway .edge .limb {
+  fill: none;
+}
+
+/* Light. A flat with nobody up is dark at any hour; a lamp burns only where somebody is. */
+.cutaway .dusk {
+  fill: #1c2236;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.cutaway .over.in .dusk {
+  opacity: calc(var(--night) * 0.1);
+}
+.cutaway .over.out .dusk {
+  opacity: calc(0.46 + var(--night) * 0.28);
+}
+.cutaway .over.bare .dusk {
+  opacity: calc(0.2 + var(--night) * 0.5);
+}
+.cutaway .over.asleep .dusk {
+  opacity: calc(0.4 + var(--night) * 0.24);
+}
+.cutaway .lamp,
+.cutaway .street-lamp {
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.cutaway.lamps .flat.in .lamp {
+  opacity: 0.8;
+}
+.cutaway.lamps .flat.in .lamp.wash {
+  opacity: 0.5;
+}
+.cutaway.lamps .street-lamp {
+  opacity: 0.9;
+}
+.cutaway .shade {
+  fill: #b5714a;
+  stroke: #23201b;
+  stroke-width: 0.8;
+}
+.cutaway.lamps .flat.in .shade {
+  fill: #ffd27a;
+}
+.cutaway .dim,
+.cutaway .outside,
+.cutaway .my-dusk {
+  fill: #1c2236;
+  opacity: calc(var(--night) * 0.36);
+}
+.cutaway .outside {
+  opacity: calc(var(--night) * 0.4);
+}
+.cutaway.my-lamp .my-dusk {
+  opacity: 0.04;
+}
+.cutaway .door-leaf.open {
+  fill: #eeb04e !important;
+}
+
+.cutaway .curtains path {
+  stroke: #23201b;
+  stroke-width: 0.8;
+  transform-box: fill-box;
+  transition: transform 0.6s;
+}
+.cutaway .curtains path:first-child {
+  transform-origin: left;
+}
+.cutaway .curtains path:last-child {
+  transform-origin: right;
+}
+.cutaway .flat:not(.asleep) .curtains path {
+  transform: scaleX(0.35);
+}
+.cutaway .flat.asleep .made-bed {
+  visibility: hidden;
+}
+
+/* Small movements, a few pictures a second, like a flick book. */
+.cutaway .person.walk {
+  transition: transform var(--step) linear;
+}
+.cutaway .steam {
+  opacity: 0;
+}
+.cutaway .steam.oven,
+.cutaway .flat.in .steam.tea {
+  animation: steam 3.2s steps(8) infinite;
+}
+.cutaway .washing {
+  transform-origin: 76px 32px;
+  animation: sway 4s steps(6) infinite alternate;
+}
+.cutaway .breath {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: breathe 3.6s steps(5) infinite alternate;
+}
+.cutaway .walk .leg-f,
+.cutaway .walk .leg-b {
+  transform-origin: 0 -15px;
+  animation: stride 0.36s steps(3) infinite alternate;
+}
+.cutaway .walk .leg-b {
+  animation-direction: alternate-reverse;
+}
+@keyframes steam {
+  from {
+    opacity: 0.75;
+    transform: translateY(1px);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+@keyframes sway {
+  from {
+    transform: skewX(-3deg);
+  }
+  to {
+    transform: skewX(4deg);
+  }
+}
+@keyframes breathe {
+  to {
+    transform: scaleY(1.09);
+  }
+}
+@keyframes stride {
+  from {
+    transform: rotate(-24deg);
+  }
+  to {
+    transform: rotate(24deg);
+  }
+}
+.cutaway.rest,
+.cutaway.rest * {
+  animation: none !important;
+  transition: none !important;
+}
+.cutaway.rest .steam.oven,
+.cutaway.rest .flat.in .steam.tea {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cutaway,
+  .cutaway * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .cutaway .steam.oven,
+  .cutaway .flat.in .steam.tea {
+    opacity: 0.6;
+  }
+}
+
+/* Names on paper plates, over everything. */
+.targets .plate {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  pointer-events: none;
+}
+.scene .targets .sign {
+  font-size: 10.5px;
+}
+.scene .targets .small {
+  font-size: 13px;
+}
+.targets > .hand.ground {
+  fill: #23201b;
+}
+.scene .targets .dot {
+  fill: #b83d2b;
+  stroke: #f7f1e3;
+  stroke-width: 1.4;
+}
+.scene .targets .selected .hit,
+.scene .targets [aria-pressed="true"].hit,
+.scene .targets [aria-pressed="true"] .hit {
+  fill: color-mix(in srgb, #f6c766 8%, transparent);
+  stroke: #f6c766;
+  stroke-width: 2.4;
+}
+.scene .targets .hit:focus-visible,
+.scene .targets .door:focus-visible .hit {
+  stroke: var(--paper);
+  stroke-width: 2.4;
+}
+
+/* Dark pages: the picture sits back a little, so midday is not a lamp in the reader's face. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cutaway {
+    opacity: 0.84;
+  }
+}
+:root[data-theme="dark"] .cutaway {
+  opacity: 0.84;
+}
