@@ -192,14 +192,27 @@ try {
       await page.evaluate(() => {
         const game = window.__st;
         const hacer = game.s.residents.find((resident) => resident.id === 'hacer');
-        hacer.word = 'yes';
-        hacer.vote = 'no';
+        const bread = game.s.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer');
+        const why = { at: 420, kind: 'missed', of: bread.id };
+        hacer.memories = [why];
+        hacer.word = 'no';
+        hacer.answered = { at: 430, why, tookBack: true };
+        const stands = game.s.residents.map(({ id }) =>
+          id === 'hacer'
+            ? { who: id, vote: 'no', basis: 'took-back', since: 430, why }
+            : { who: id, vote: 'yes', basis: 'promise', since: 430 },
+        );
+        for (const stand of stands)
+          game.s.residents.find((resident) => resident.id === stand.who).vote = stand.vote;
+        game.s.meeting = { done: true, yes: 4, no: 1, raise: true, stands };
         game.s.phase = 'sunday';
         game.s.minute = 6 * 1440 + 660;
         game.render();
       });
       await fullyReachable(
-        page.getByText('On Monday you brought my bread on time.', { exact: false }),
+        page.getByText('I promised, and then I changed my mind. On Monday I had no bread from you.', {
+          exact: false,
+        }),
         'Reason for breaking a pledge',
       );
       await page.getByRole('button', { name: 'See the tally' }).tap();
