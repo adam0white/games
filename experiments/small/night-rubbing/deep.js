@@ -262,7 +262,7 @@ function paint() {
     d[at + 3] = 255;
   }
   ctx.putImageData(pixels, 0, 0);
-  if (worst >= WARN && !thinWarned && !s.tears && mode === 'play') { thinWarned = true; el('status').textContent = t('deep.thin'); fx('thin', null, () => bump('#status')); }
+  if (worst >= WARN && !thinWarned && !s.tears && mode === 'play' && !lifted) { thinWarned = true; el('status').textContent = t('deep.thin'); fx('thin', null, () => bump('#status')); }
 }
 function requestPaint() {
   if (frame) return;
