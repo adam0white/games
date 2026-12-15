@@ -162,11 +162,12 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
   const more = '<button class="hl-more" id="hl-more" hidden>More</button>';
 
   /** What your line would meet. Where he has already begun it says nothing that the cue does not, except the
-   * first time, when it says what speaking would do. */
+   * first time, when it says what speaking would do. Nothing there may invite you to speak. */
   function noteFor(card: Card, ready: boolean): string {
     const { head } = story;
     if (ready && !Object.values(story.did).some((d) => d.ready))
       return 'Look: he has started without you. If you say it now, he does it because you said so. If you stay quiet, it is his.';
+    if (ready) return '';
     if (wouldHear(head, card)) return 'He is listening.';
     if (wouldYield(head, card))
       return card.id === FIRST_HARD
@@ -202,7 +203,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const strokes = Array.from({ length: head.words }, () => '<i></i>').join('');
     return `${words}<div class="hl-act">${cue}
       ${more}<p class="hl-your"><span class="label">Your voice</span><span class="hl-strokes" aria-hidden="true">${strokes}</span><span class="hl-left">${left}</span></p>
-      ${says}<p class="hl-note" id="hl-note">${note}</p>
+      ${says}<p class="hl-note" id="hl-note"${note ? '' : ' hidden'}>${note}</p>
       <button class="quiet" id="hl-quiet">Stay quiet</button></div>`;
   }
 

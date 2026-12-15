@@ -252,7 +252,7 @@ export const LATE: Record<string, CardText> = {
       'It is a short street, and it doesn’t lead anywhere.',
     ],
     pencil: () => 'He will bring it up. I don’t have to.',
-    yours: ['Say it before he asks.'],
+    yours: ['Say it before they ask.'],
     ready: 'He has turned to face Osman.',
     waiting: 'He is looking at the bench.',
     said: () => ['HALIL: One month. It’s in there. The other after the holiday.', ...envelope()],
@@ -303,7 +303,8 @@ export const LATE: Record<string, CardText> = {
       'A quarter to six. Hacer is washing the street door. It isn’t her turn.',
       did(s, 'hl-5-table') &&
         'The coin jar is on the step, with a few left in it. The drummer wouldn’t take them all.',
-      'HACER: They’ll come to you first tomorrow, the whole street. It’s the first holiday without her.',
+      'HACER: They’ll come to you first tomorrow. The whole street.',
+      'On the first holiday after a funeral, they go to that house before any other.',
       'HALIL: I know.',
       'HACER: So is this door open, or do they stand here and ring?',
     ],

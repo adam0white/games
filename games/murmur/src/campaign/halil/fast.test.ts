@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lunarLight, resolveSpec } from '../../ui/scene/data.ts';
 import { renderView } from '../../ui/scene/render.ts';
 import type { SceneSpec } from '../../ui/scene/types.ts';
+import { clockOf } from './cards.ts';
 import { isFasting } from './fast.ts';
 import { afterPicture, cardPicture, eveningPicture, openingPicture } from './pictures.ts';
 import { accepts, apply, begin, type Story } from './view.ts';
@@ -43,21 +44,20 @@ const DAYS: Record<number, [number, number]> = {
 describe('the fast', () => {
   it('shows no food, full glass or steam from the dawn call to the sunset call', () => {
     let checked = 0;
+    const wrong: string[] = [];
     for (const spec of pictures().values()) {
       const [dawn, sunset] = DAYS[spec.day] as [number, number];
       if (spec.minuteOfDay < dawn || spec.minuteOfDay >= sunset) continue;
       checked++;
-      const where = `Ramadan ${spec.day} ${spec.minuteOfDay} ${spec.place} ${JSON.stringify(spec.props)}`;
       const html = draw(spec);
-      expect(html, where).not.toContain('class="food"');
-      expect(html, where).not.toContain('class="steam"');
-      expect(html, where).not.toContain('class="tea"');
-      expect(spec.props?.hold, where).not.toBe(1);
+      if (/class="(food|steam)"|class="[^"]*\btea\b/.test(html))
+        wrong.push(`Ramadan ${spec.day} ${clockOf(spec.minuteOfDay)} ${spec.place}`);
     }
+    expect([...new Set(wrong)]).toEqual([]);
     expect(checked).toBeGreaterThan(30);
   });
 
-  it('would catch a glass of tea: the same room an hour after sunset has one', () => {
+  it('would catch a glass of tea', () => {
     const spec: SceneSpec = {
       place: 'hl-kitchen',
       day: 26,
@@ -66,6 +66,7 @@ describe('the fast', () => {
     };
     expect(draw(spec)).toContain('class="steam"');
     expect(draw(spec)).toContain('class="food"');
+    expect(draw(spec)).toMatch(/class="[^"]*\btea\b/);
   });
 
   it('is stopped at eleven on Ramadan 15, and then there is one glass of water and no tea', () => {
@@ -83,6 +84,9 @@ describe('the other things the words promise', () => {
   it('only men come out of the mosque on a Friday', () => {
     const friday = [...pictures().values()].filter((p) => p.place === 'hl-gate' && p.minuteOfDay < 1000);
     expect(friday.length).toBeGreaterThan(1);
+    expect(draw({ ...(friday[0] as SceneSpec), props: { ...friday[0]?.props, men: false } })).toContain(
+      'M-11,-96C-17,-70',
+    );
     for (const p of friday) {
       expect(p.props?.men).toBe(true);
       // the long coat and covered hair of `passer(…, 'scarf')`

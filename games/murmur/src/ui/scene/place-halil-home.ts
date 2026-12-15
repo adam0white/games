@@ -139,8 +139,9 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
     mid +=
       k.path(`M${back1 - 8},172q8,-8 17,0l3,44h-9v-30v30h-12z`, 'hl') +
       k.path(`M${back1 - 1},172l3,6l4,-6M${back1 + 2},180v30`, 'ln');
-  // a stool for the third place
-  if (places >= 3) mid += k.rect(890, 212, 30, 5, 'o3', 2) + k.path('M894,217V250M916,217V250', 'ln thick');
+  // the third place: a chair behind the table, seen from the front
+  if (places >= 3)
+    mid += k.rect(884, 146, 40, 50, 'o3', 3) + k.path('M894,152v42M904,152v42M914,152v42', 'ln');
 
   // ---- front: the table and what is on it ----
   let table = k.hatch('M846,238H976V250H846z');
@@ -164,7 +165,7 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
   if (places >= 2) table += setting(places >= 3 ? 972 : 964);
   if (places >= 3) table += setting(904);
   const tea = p.tea && (seated || places >= 1);
-  if (tea) table += food(glass(876));
+  if (tea) table += food(glass(876) + (places >= 3 ? glass(916) + glass(962) : ''));
   if (p.glass2) table += plain(938) + (seated ? '' : plain(872));
   if (p.water) table += food(plain(892, true));
   if (Number(p.tablet) === 2)

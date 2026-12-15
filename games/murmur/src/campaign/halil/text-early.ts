@@ -62,7 +62,7 @@ export const EARLY: Record<string, CardText> = {
       'RIZA: Two. Nuran would have sent you back for a third.',
     ],
     pencil: () => 'Say it is for a customer.',
-    yours: ['Tell him nobody is coming.', 'Say it’s one too many, before he asks.'],
+    yours: ['Tell him nobody is coming.', 'Say it before they ask.'],
     ready: 'He has turned to face Rıza.',
     waiting: 'He is looking at the bread.',
     said: (_s, wording) => [
@@ -285,7 +285,7 @@ export const EARLY: Record<string, CardText> = {
       'The side gate is four steps away.',
     ],
     pencil: () => 'Nuran would say: he has not asked. Do not give it to him.',
-    yours: ['Say it before he asks.'],
+    yours: ['Say it before they ask.'],
     ready: 'He has turned to face Osman.',
     waiting: 'He is looking at the side gate.',
     said: () => [
@@ -641,7 +641,7 @@ export const EARLY: Record<string, CardText> = {
       'There is a kettle on the bench with Osman’s name on a ticket. It has been mended since January.',
     ],
     pencil: () => 'Nuran would offer him a chair. Talk about his stall.',
-    yours: ['Say it before he asks.'],
+    yours: ['Say it before they ask.'],
     ready: 'He has turned to face Osman.',
     waiting: 'He is looking at the kettle.',
     said: () => ['HALIL: I haven’t got it. You’ll have one month on the last day of Ramadan.', ...kettle()],
