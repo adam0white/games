@@ -12,6 +12,7 @@ import { type MainToWorker, type PageInfo, WATCH_SCENARIO_VERSION, type WorkerTo
 import { WATCH_OLD_SAVE } from '../sim/hf4.ts';
 import type { Input } from '../sim/night.ts';
 import { DECISION_RATE, RAMP_MS, type Speed } from '../sim/pace.ts';
+import type { Passing } from '../sim/passing.ts';
 import type { PlaytestExport } from '../sim/run.ts';
 import type { Frame } from '../sim/view.ts';
 import WatchWorker from '../worker.ts?worker';
@@ -28,6 +29,8 @@ export interface WatchActions {
   restart(seed: number, startAtDusk?: boolean): void;
   /** Ask the worker for the saved pages again (the shelf refreshes itself on start). */
   refreshShelf(): void;
+  /** Begin opening a page before it is asked for. A later `load` of the same page joins it. */
+  prepare?(id: string): void;
   /** Open a chronicle's running page or take up a closed volume; resolves false if it could not be read (the current run goes on). */
   load(id: string): Promise<boolean>;
 }
@@ -47,6 +50,10 @@ export interface Watch {
   saving: boolean;
   /** The chronicle being played, as the shelf names it. */
   current: string;
+  /** The page being opened, or prepared, and how far it is (0 to 1). */
+  opening?: { id: string; progress: number } | null;
+  /** The day, or the rest of the winter, being lived after a dawn the player has left. */
+  passing?: Passing | null;
   actions: WatchActions;
 }
 
@@ -80,6 +87,8 @@ export function useWatch(): Watch {
   const [shelf, setShelf] = useState<PageInfo[]>([]);
   const [saving, setSaving] = useState(true);
   const [current, setCurrent] = useState('');
+  const [opening, setOpening] = useState<Watch['opening']>(null);
+  const [passing, setPassing] = useState<Passing | null>(null);
   const loads = useRef(new Map<string, { prev: number; done: (ok: boolean) => void }>());
   const exports = useRef(new Map<number, (d: PlaytestExport) => void>());
   const exportSeq = useRef(0);
@@ -128,6 +137,8 @@ export function useWatch(): Watch {
         if (!msg.ok && msg.error?.includes(WATCH_OLD_SAVE)) setError(msg.error);
         const wait = loads.current.get(msg.id);
         loads.current.delete(msg.id);
+        setOpening(null);
+        if (msg.ok) setPassing(null);
         if (!msg.ok && wait && gen.current === msg.gen) gen.current = wait.prev;
         if (msg.ok && wait && gen.current === msg.gen) acceptRun(msg.gen);
         if (msg.ok && msg.seed !== undefined) {
@@ -137,6 +148,11 @@ export function useWatch(): Watch {
           setError(null);
         }
         wait?.done(msg.ok);
+        return;
+      }
+      if (msg.type === 'opening') {
+        // A preparation begins under the title's run and may be joined under the next one.
+        setOpening({ id: msg.id, progress: msg.progress });
         return;
       }
       if (msg.gen !== gen.current) return;
@@ -165,7 +181,11 @@ export function useWatch(): Watch {
           }
           latest.current = { speed: msg.speed, frame: msg.frame };
           setFrame(msg.frame);
+          if (msg.frame.phase !== 'dawn') setPassing(null);
           setSpeedState(msg.speed);
+          return;
+        case 'passing':
+          setPassing(msg.passing);
           return;
         case 'exported': {
           const done = exports.current.get(msg.requestId);
@@ -267,6 +287,8 @@ export function useWatch(): Watch {
         setSeed(next);
         setFrame(null);
         setError(null);
+        setOpening(null);
+        setPassing(null);
         send({
           type: 'init',
           seed: next,
@@ -278,6 +300,9 @@ export function useWatch(): Watch {
       refreshShelf: () => {
         if (fileSession) throw new Error('No native shelf in a file session.');
         send({ type: 'shelf' });
+      },
+      prepare: (id) => {
+        if (!fileSession) send({ type: 'prepare', id });
       },
       load: (id) =>
         new Promise<boolean>((resolve) => {
@@ -304,6 +329,8 @@ export function useWatch(): Watch {
     shelf,
     saving,
     current,
+    opening,
+    passing,
     actions,
   };
 }

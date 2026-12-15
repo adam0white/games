@@ -3,7 +3,7 @@ import { actorEvidence, actorInput, actorRuntime } from './actor.ts';
 import { canMarry, spousesOf } from './actor-life.ts';
 import { flushActors } from './actor-world.ts';
 import { DAY } from './config.ts';
-import { bear, readDeaths } from './life.ts';
+import { bear, FIRST_DAY, readDeaths } from './life.ts';
 import { publicFixture, requirePerson } from './public-fixture.ts';
 import { endWinter, SPRING_DAY, YEAR_DAYS } from './season.ts';
 
@@ -43,7 +43,7 @@ it('uses HF inheritance and actual death while retaining the village family grap
 it.each(['idris', 'samira', null])(
   'checks both newlyweds at thaw after a routine winter death (%s)',
   (died) => {
-    const s = publicFixture((YEAR_DAYS + SPRING_DAY) * DAY - 1);
+    const s = publicFixture((YEAR_DAYS + SPRING_DAY - FIRST_DAY) * DAY - 1);
     s.year = 2;
     const question = 'Keep Idris and Samira alive and unhurt until the thaw.';
     s.winter.question = { kind: 'newlywed', who: 'idris', who2: 'samira', text: question, met: null };

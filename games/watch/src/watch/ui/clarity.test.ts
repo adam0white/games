@@ -21,6 +21,7 @@ import { expect, it, vi } from 'vitest';
 import * as castRuntime from '../../shared/cast-runtime.ts';
 import { requireValue } from '../../shared/require-value.ts';
 import type { MainToWorker, WorkerToMain } from '../protocol.ts';
+import type { SimEvent } from '../sim/actor.ts';
 import { applyDuskRest } from '../sim/dusk-rest.ts';
 import { applyInput, newGame, stepMinute } from '../sim/night.ts';
 import { buildFrame } from '../sim/view.ts';
@@ -1582,10 +1583,91 @@ it('says a chronicle is opening, since a long one replays for minutes', async ()
   const primary = () => container.querySelector<HTMLButtonElement>('button.w-primary');
   expect(primary()?.textContent).toBe('Continue the chronicle');
   await act(async () => primary()?.click());
-  expect(primary()?.textContent).toBe('Opening the chronicle…');
+  expect(primary()?.textContent).toBe('Opening the chronicle… 0%');
   expect(primary()?.disabled).toBe(true);
   await act(async () => finish(false));
   expect(primary()?.textContent).toBe('Continue the chronicle');
   expect(container.textContent).toContain('could not be read');
   await act(async () => root.unmount());
+});
+
+it('counts one chronicle as one on the title page', () => {
+  const page = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const, savedAt: 1, scenario: 26 };
+  const words = (shelf: { id: string; chronicle: string }[]) =>
+    render(
+      createElement(GoalPage, {
+        frame: dusk,
+        actions,
+        shelf: shelf.map((own) => ({ ...page, ...own })),
+        current: 'new',
+      }),
+    ).textContent;
+  expect(words([{ id: 'a:auto', chronicle: 'a' }])).toMatch(/The shelf · 1 chronicle(?!s)/);
+  expect(
+    words([
+      { id: 'a:auto', chronicle: 'a' },
+      { id: 'b:auto', chronicle: 'b' },
+    ]),
+  ).toContain('The shelf · 2 chronicles');
+});
+
+it('prepares the last chronicle once the title is drawn, and shows how far the opening is', async () => {
+  const prepare = vi.fn();
+  const own = { prepare, load: () => new Promise<boolean>(() => {}) } as unknown as WatchActions;
+  const page = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const, savedAt: 1, scenario: 26 };
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const draw = (progress: { id: string; progress: number } | null) =>
+    act(async () =>
+      root.render(
+        createElement(GoalPage, {
+          frame: dusk,
+          actions: own,
+          shelf: [{ ...page, id: 'a:auto', chronicle: 'a' }],
+          current: 'new',
+          progress,
+        }),
+      ),
+    );
+  await draw(null);
+  expect(prepare).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith('a:auto'));
+  await draw({ id: 'a:auto', progress: 0.42 });
+  const primary = () => container.querySelector<HTMLButtonElement>('button.w-primary');
+  // Nothing about it is said until the player asks.
+  expect(primary()?.textContent).toBe('Continue the chronicle');
+  await act(async () => primary()?.click());
+  expect(primary()?.textContent).toBe('Opening the chronicle… 42%');
+  await draw({ id: 'another:auto', progress: 0.9 });
+  expect(primary()?.textContent).toBe('Opening the chronicle… 0%');
+  expect(prepare).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+});
+
+it('tells the passing day from what people did, and says the page can be closed', async () => {
+  const { WatchRun } = await import('../sim/run.ts');
+  const { PassingStory } = await import('../sim/passing.ts');
+  const { PassingPanel } = await import('./App.tsx');
+  const run = new WatchRun(7);
+  run.input({ k: 'start' });
+  const s = run.state;
+  s.phase = 'dawn';
+  s.minute = 1800;
+  const story = new PassingStory(s);
+  const slept = { kind: 'finish', action: 'sleep', status: 'completed', personId: 'kian' } as SimEvent;
+  const gaveUp = { ...slept, personId: 'samira', status: 'interrupted' } as SimEvent;
+  s.minute = 2100;
+  story.tell(s, [slept, gaveUp]);
+  s.minute = 2160;
+  story.tell(s, [slept]);
+  const view = story.view(s);
+  expect(view).toMatchObject({
+    kind: 'day',
+    when: '12:00',
+    at: 12,
+    lines: [{ when: '11:00', text: 'Kian slept.' }],
+  });
+  const page = render(createElement(PassingPanel, { passing: view }));
+  expect(page.textContent).toContain('11:00 Kian slept.');
+  expect(page.textContent).toContain('You can close this page');
 });

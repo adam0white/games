@@ -10,8 +10,10 @@ import {
   sceneEventsBetween,
   scenePhase,
   sceneStateFrom,
+  titleSceneFrom,
   weatherFor,
 } from './adapter.ts';
+import { layoutScene, placeRibbons } from './layout.ts';
 import { sampleDusk, sampleNightWolf } from './sample.ts';
 import { WALL_IDS } from './types.ts';
 
@@ -367,4 +369,23 @@ describe('sceneEventsBetween', () => {
     for (const p of dawn.people) p.at = { kind: 'village' };
     expect(sceneEventsBetween(night, dawn).map((e) => e.kind)).toEqual(['dawn']);
   });
+});
+
+it("draws the title as dusk with the lantern on the scout's side, and nothing of a night in progress", () => {
+  const run = new WatchRun(7);
+  run.input({ k: 'start' });
+  for (const i of planInputs(run.state, 'matched', true)) run.input(i);
+  run.input({ k: 'begin' });
+  run.step();
+  const frame = buildFrame(run.state, 0, false);
+  frame.motion.push({ id: 9, section: 'west', pos: 0.5, foot: false });
+  const title = titleSceneFrom(frame);
+  expect(title.phase).toBe('dusk');
+  expect(title.lantern).toEqual({ x: WALL_IDS.indexOf(frame.warned), lit: frame.warned });
+  expect(title.tracks).toEqual([frame.warned]);
+  expect(title.threats).toEqual([]);
+  const posted = frame.watchers.filter((w) => w.posted).length;
+  expect(posted).toBeGreaterThan(0);
+  expect(title.people.filter((p) => p.at.kind === 'post')).toHaveLength(posted);
+  expect(placeRibbons(layoutScene(390, 480), title)).toEqual([]);
 });

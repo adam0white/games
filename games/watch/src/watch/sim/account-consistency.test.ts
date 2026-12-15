@@ -87,21 +87,21 @@ it('describes witnessed fear at the actual post without inventing an attacker', 
 });
 
 it('recognizes a prior unanswered lesson request when the same pupil asks again', async () => {
-  const { dayHook, settleLifeCard, LESSON_DAY } = await import('./life.ts');
+  const { dayHook, settleLifeCard, FIRST_DAY, LESSON_DAY } = await import('./life.ts');
   const { DAY } = await import('./config.ts');
-  const s = publicFixture(LESSON_DAY * DAY);
+  const s = publicFixture((LESSON_DAY - FIRST_DAY) * DAY);
   s.phase = 'summer';
-  dayHook(s)(null, LESSON_DAY, s.minute);
+  dayHook(s)(null, LESSON_DAY - FIRST_DAY, s.minute);
   const first = s.card;
   expect(first?.kind).toBe('practise');
   if (!first) throw new Error('No actual lesson request');
   settleLifeCard(s, first, null);
   // A following-year opening carries the actual unanswered receipt, not a simulated year of life.
-  const later = publicFixture((365 + LESSON_DAY) * DAY);
+  const later = publicFixture((365 + LESSON_DAY - FIRST_DAY) * DAY);
   later.year = 2;
   later.phase = 'summer';
   later.chronicle = structuredClone(s.chronicle);
-  dayHook(later)(null, 365 + LESSON_DAY, later.minute);
+  dayHook(later)(null, 365 + LESSON_DAY - FIRST_DAY, later.minute);
   expect(later.card?.text).toContain('asks again');
   expect(later.card?.who).toBe(first.who);
 });

@@ -6,4 +6,4 @@ Live verification and the central story shelf update are pending. The menu's che
 
 The play host sends browser visits through the site's move page to Pocket Picnic. The pinned Lab client supports character continuity and automatic release stamps on the play host. Verify those features on Pocket Picnic with an updated shared Lab release before switching the story shelf.
 
-The cold-restore test reached its 30-second timeout in the builder sandbox on both the original and migrated source. Full qualification, the real-browser smoke and clean bundle assembly need the coordinator run.
+This paragraph records the migration. Opening a page now lives it once instead of twice; see "Waits" in the README. The cold-restore test reached its 30-second timeout in the builder sandbox on both the original and migrated source. Full qualification, the real-browser smoke and clean bundle assembly need the coordinator run.

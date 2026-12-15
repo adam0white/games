@@ -70,6 +70,14 @@ export function actorState(runtime: WatchActors, people: readonly PersonAuthorin
   live.set(state, runtime);
   return state;
 }
+/** Gives a state (a copy kept to go back to) the live run it belongs with, without restoring an archive. */
+export function adoptRuntime(s: ActorHost, runtime: WatchActors): void {
+  live.set(s.actors, runtime);
+}
+/** The people's clock in milliseconds: the live run's, or a saved page's own without restoring its archive. */
+export function actorClock(s: ActorHost): number {
+  return live.get(s.actors)?.time() ?? s.actors.archive.archive.current.at;
+}
 export function saveActors(s: ActorHost): void {
   s.actors.archive = actorRuntime(s).snapshot();
 }
