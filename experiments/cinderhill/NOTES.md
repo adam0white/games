@@ -1606,3 +1606,5 @@ What was chosen:
 Not checked by anyone: a person playing it; a real phone; Safari; a room between two devices in the new look. The game is still English only, and it has no words table: the new lines are English like the rest. Whether the Skirmish is fun, or fair at the two harder rivals, is not known (a steady rival beat the two-trail player in all three seeds).
 
 Open idea: the Hillfall honey drop, a late prize that lands mid-map for both hills to fight over.
+
+Checks on 2026-12-15 (a desktop Mac under load, so rates are not a phone's): `experiments/cinderhill/test/` 238 pass, 7 skipped; the Cinderhill phone check on Chromium passes with the new-player steps added. `cinderhill orders` (the painter) failed once in the full run with "browser has been closed" and passed alone, uncapped; the cause is not known. 60 frames a second in Chromium on the GPU at 390 by 664, pixel ratio 3, with 193 ants, load average 34. A lost and restored WebGL context draws again.
