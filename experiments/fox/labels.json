@@ -1,4 +1,12 @@
 {
+  "0.42.0 panels, first try and Bow": {
+    "sceneContinue": ["Continue"],
+    "sceneSkip": ["Skip"],
+    "span": ["· First show +# star"],
+    "small": ["#/#/# · +#/#/# stars once · First try +#","#/#/# · +#/#/# stars once"],
+    "button": ["Bow # stars"],
+    "button@": ["Buy Bow when it peaks · # stars"]
+  },
   "0.41.0 telling fees, receipts, lessons and locked upgrades": {
     "wallet@": ["# echoes, # stars","# echoes, # listeners, # stars","# echoes, +# a second, # listeners, # stars","#K echoes, +# a second, # listeners, # stars"],
     "span": ["Next Screen · #K"],

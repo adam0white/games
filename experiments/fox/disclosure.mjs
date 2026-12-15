@@ -218,7 +218,7 @@ export async function disclosure(minutes=120, fast=false) {
       assert.equal(marks.length,4);
       if(marks[1])assert.ok(known.has('bird'));
       if(marks[2])assert.ok(known.has('pupils'));
-      if(marks[3])assert.ok(marks[2] && run.company.choices>=3);
+      if(marks[3])assert.ok(run.company.auto.encore);
       if(!get('library').hidden)assert.ok(run?.chapters.length);
       if(!get('house').hidden)assert.equal(!get('stock').hidden,get('house').dataset.page==='stage'&&known.has('wick'));
     }

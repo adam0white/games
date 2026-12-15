@@ -4,18 +4,35 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import * as game from './sim.js';
+import {saves} from './agent-saves.js';
+import {unpack} from './traces.js';
 const {act,advice,create,enrol,step,terms,telling,view,awayLimit,trickBand}=game;
 const targets=[8,16,28,50,85,140,230,370];
 const names=['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night','Bow','Tour','School','Opening'];
 const round=n=>Number.isFinite(n)?+n.toFixed(1):'—';
 
-export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200,previousRoute=false}={}){
-  const s={...create(173),kitchen:true},q=skill/100;
+export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200,previousRoute=false,cycles,stage}={}){
+  const s=stage?game.restore(unpack(saves[stage]).run.company):{...create(173),kitchen:true},q=skill/100;
   const parts=[0],first={},stars={},tried=new Set(),guided=new Set();
   const earned=[0],bought=[],opening=[];
   let t=0,nextShow=0,spent=0;
   const minute=()=>t/60;
-  const advance=n=>{for(let i=0;i<n;i++){step(s,1);t++;}};
+  let cycle;
+  function freshClass(){
+    if(!cycles)return;
+    // School clears all three accounts. Bird and Bite share the initial
+    // Bow and Tour. A later class can take place between two unlocks.
+    cycle={part:stage?'labStage='+stage:names[s.job-1],helpers:s.apprentices,
+      start:s.schools?minute():0,idle:idleBow(s)};
+    cycles.push(cycle);
+  }
+  // React to recommendations at the next management action. A protected
+  // lesson or performance cannot accept a peak in the middle of a frame.
+  const advance=n=>{
+    const saved=s.orders;
+    s.orders={};
+    try{for(let i=0;i<n;i++){step(s,1);t++;}}finally{s.orders=saved;}
+  };
   function buy(){
     if(!s.echoes)return;
     // Same cheapest-first policy as Buy all.
@@ -56,15 +73,18 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   }
   // First free practice, five paid hands. One manual level per receipt
   // from the second paid hand. The fifth manual purchase is on Stage.
-  advance(36);
-  for(let i=1;i<=5;i++){
-    advance(24);receipt(telling(s,q).bonus);
-    if(i>=2)act(s,{type:'buy',item:previousRoute?'wicks':cheapest(s)[0]});
+  if(stage)freshClass();
+  else{
+    advance(36);
+    for(let i=1;i<=5;i++){
+      advance(24);receipt(telling(s,q).bonus);
+      if(i>=2)act(s,{type:'buy',item:previousRoute?'wicks':cheapest(s)[0]});
+    }
+    if(!previousRoute)act(s,{type:'buy',item:cheapest(s)[0]});
+    sign(1);freshClass();
+    nextShow=t+Math.ceil(60/(activity||.5));
+    guide(1);
   }
-  if(!previousRoute)act(s,{type:'buy',item:cheapest(s)[0]});
-  sign(1);
-  nextShow=t+Math.ceil(60/(activity||.5));
-  guide(1);
   function shop(){
     if(!s.encores || hand)return;
     const purchase=(name,available,action)=>{
@@ -80,7 +100,7 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     purchase('Auto',!s.auto.wicks,{type:'props'});
     const period=game.autoSeconds(s);
     if(s.auto.wicks && period>1)stars[period+'s']??=s.stars;
-    purchase('Bow',s.tours && !s.auto.encore,{type:'license',item:'encore'});
+    purchase('Bow',!s.auto.encore,{type:'license',item:'encore'});
     purchase('Tour',s.tours && !s.auto.tour,{type:'license',item:'tour'});
     purchase('School',s.schools>=3 && !s.auto.school,{type:'license',item:'school'});
     if(s.auto.wicks && s.auto.encore && s.auto.tour){
@@ -92,9 +112,10 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   while(minute()<limit){
     const v=view(s),job=s.completed;
     if(v.jobs[job]?.playable){
+      if(cycles && !s.schools)cycles.push({part:names[job],helpers:0,start:0,idle:idleBow(s)});
       parts.push(minute());
       earned.push(spent+s.stars);
-      if(parts.length===9 && (activity!==.5||hand||bought.length===10))break;
+      if(!cycles && parts.length===9 && (activity!==.5||hand||bought.length===10))break;
       advance(job===2?420:300); // learn, guided practice, retries, sign and teach
       sign(job+1);
       act(s,{type:'performance',mode:'take',job:job+1,quality:q,seconds:30});
@@ -115,7 +136,7 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
         act(s,{type:'performance',mode:'trick',seconds:20,job:n,quality:q});
     }
     shop();buy();
-    if(job===9&&bought.length===10)break;
+    if(!cycles && job===9 && bought.length===10)break;
     const {best}=advice(s,policy);
     // Like the page driver, try the full show after the guide before
     // promoting. The no-show profile still uses the first funded reset.
@@ -123,11 +144,14 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     if(best && (!debut || previousRoute)){
       if(trace)console.log(round(minute()),best,s.apprentices,Math.floor(s.school.gross),Math.round(game.rate(s)),s.stars);
       first[best]??=minute();
+      if(cycle && best!=='school')cycle[best]??=minute()-cycle.start;
       if(best==='encore'&&s.encores===3)stars.fourth=!!s.auto.encore;
       assert.ok(act(s,{type:best,specialty:job,venue:'square'}));
+      if(cycles && best==='tour' && (job===9 || stage))break;
       if(best==='school'){
         const n=Math.floor(s.apprentices/3);
         act(s,{type:'place',places:{wicks:n,cloth:n,seats:s.apprentices-2*n}});
+        freshClass();
       }
       continue;
     }
@@ -146,12 +170,18 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     advance(Math.ceil(length));
     assert.ok(act(s,{type:'production',...work,passed:true,score:skill,offer,terms:start,openingRate:start.rate}));
   }
+  if(cycles && !stage)for(const r of cycles.filter(r=>!r.helpers)){
+    r.encore=first.encore;r.tour=first.tour;
+  }
   const minutes=names.map((_,i)=>i<9?parts[i]:first[['encore','tour','school','open'][i-9]]);
   const ratios=parts.slice(2).map((n,i)=>n/parts[i+1]);
   return {skill,activity,policy,parts,first,minutes,ratios,stars,earned,bought,opening};
 }
+const baseline=[0,7.9,15.8,25.8,49.6,86,136,216,346.9,7.9,15.8,25.8,31.7];
 export function verify(rows){
   const mid=rows.find(r=>r.skill===75 && r.activity===.5);
+  for(const [i,original] of baseline.entries())if(original)
+    assert.ok(Math.abs(mid.minutes[i]/original-1)<=(original<=35?.10:.15),names[i]+' vs 0.41.0');
   assert.equal(new Set(rows.map(r=>[r.skill,r.activity].join('/'))).size,9);
   for(const r of rows)assert.ok(r.parts.length===9 && r.minutes.every(Number.isFinite),JSON.stringify(r));
   assert.equal(mid.opening.length,6);
@@ -172,9 +202,9 @@ export function verify(rows){
 export const matrix=()=>[55,75,92].flatMap(q=>[0,.5,1.5].map(a=>calculate(q,a)));
 // The independent visit driver checks this record in newestWalk(). It
 // accumulates *active* minutes and leaves the theatre between visits.
-export const reference=[0,7.5,13.5,20,36,43,50,69,88,7.5,13.5,20,22];
-export const adjacent=[0,7.5,13.5,20,69,127,185.5,235,335,7.5,13.5,20,20.5];
-export const elapsed=[0,7.5,483.5,490,1446,1923,1930,2889,3848];
+export const reference=[0,7.5,13.5,20,36,43,50.5,69.5,88.5,7.5,13.5,20,21.5];
+export const adjacent=[0,7.5,13.5,20,69.5,110,159,222.5,337.5,7.5,13.5,20,20.5];
+export const elapsed=[0,7.5,483.5,490,1446,1923,2400.5,2889.5,3848.5];
 const prior=[0,7.5,13.5,20,49,117,320,532.5,2755,7.5,13.5,20,22];
 const actual=[0,24,null,59,73,80,null,null,null,15,34,48,null];
 const table=(cols,body)=>[cols,cols.map(()=> '---'),...body].map(row=>'| '+row.join(' | ')+' |').join('\n');
@@ -198,15 +228,45 @@ export function report(rows){
     'Stars available at first opportunity, after earlier purchases. A dash means the previous level was never bought.',
     table(['Score','Auto '+l.props,...game.speedCosts.map((n,i)=>game.intervals[i+1]+'s '+n),'Bow '+l.encore,'Tour '+l.tour,'School '+l.school,'Bow owned by fourth'],
       center.map(({skill,stars:s})=>[skill,s.Auto,s['8s'],s['4s'],s['2s'],s.Bow,s.Tour,s.School,s.fourth?'yes':'no'].map(x=>x??'—'))),
-    table(['Minute','Visits 0.37.1','Visits 0.41','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
+    table(['Minute','Visits 0.37.1','Visits 0.42','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
       names.map((n,i)=>[n,prior[i],reference[i],elapsed[i]??'—',adjacent[i],round(ref.minutes[i]),delta(reference[i],ref.minutes[i]),delta(adjacent[i],ref.minutes[i]),actual[i]??'—',round(owner.minutes[i]),delta(actual[i],owner.minutes[i])])),
     'Visits count active minutes in three ten-minute visits a day. Night takes '+reference[8]+' active minutes spread over '+elapsed[8]+' elapsed minutes. Running the same visits back to back takes '+adjacent[8]+' minutes. The calculator measures continuous minutes. Use that clock for the pace target. The visit driver budgets lessons in slots, including a shorter Bite lesson before School and Lamp. It opens as soon as a record is available. From Call through Night it spends earnings and benefits from rehearsals between visits. Removing the gaps delays Call and Street past the calculator because the driver fits shows into ten-minute blocks and requires two free minutes to start one. The two policies also buy and reset at different opportunities. Late costs explain the much longer historical Night.',
     'The owner played 0.34 once. Bow and Tour include human decisions. Bird and Lamp are lesson starts, nine and eleven minutes after their resets. The model starts immediately, buys the cheapest prop on each visit and uses current prices. Earlier starts carry through School and Call. Street lags because this hand buys one level per visit with no Auto. Compare the full basket at the same score below. The actual purchases and pauses are unknown. These are scenarios only.',
     'Score 80, one show per minute, Auto and full baskets, Moon through Night (min) '+calculate(80,1).parts.map(round).join(' / ')+'.'
   ].join('\n\n');
 }
+// No taps, purchases, upgrades or automatic resets. The tab stays open.
+// At the kitchen table a player must first teach Nell to earn income.
+function idleBow(state){
+  const idle=structuredClone(state);
+  idle.auto={};idle.orders={};
+  for(let seconds=0;seconds<=7200;seconds+=5){
+    if(advice(idle).best==='encore')return seconds/60;
+    step(idle,5);
+  }
+  return Infinity;
+}
+export function resetRows(){
+  const cycles=[];
+  for(const stage of [undefined,'street','night'])calculate(75,.5,1,{cycles,stage,limit:stage?60:450});
+  return cycles;
+}
+export function verifyResets(cycles){
+  for(const name of [...names.slice(0,9),'labStage=street','labStage=night'])
+    assert.ok(cycles.some(c=>c.part===name),name);
+  for(const c of cycles){
+    assert.ok(c.encore>=4 && c.encore<=12,JSON.stringify(c));
+    assert.ok(c.tour>=15 && c.tour<=40,JSON.stringify(c));
+    assert.ok(c.idle<=45,JSON.stringify(c));
+  }
+}
 if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
-  const rows=matrix();
+  const rows=matrix(),cycles=resetRows();
   console.log(report(rows));
+  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['0.42.0',...rows[4].minutes.map(round)]]));
+  console.log('Minutes from the start or School. Moon, Bird and Bite share the first active cycle. Idle branches at each unlock before School.');
+  console.log(table(['Part','Helpers','Start','Bow','Tour','Idle Bow'],
+    cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.idle].map(round)])));
   verify(rows);
+  verifyResets(cycles);
 }

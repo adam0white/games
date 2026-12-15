@@ -169,9 +169,6 @@ export function header($,v,h,go){
     text(unit,word);
     if(word)labels.push([count.textContent,word].join(' '));
   });
-  // Six fixed positions. Helpers, records and sparks also have homes in
-  // School, Parts and Book. Stars must remain visible behind the shop.
-  for(const [i,slot] of [...el.children].entries())write(slot,'hidden',![0,1,2,3,4,6].includes(i));
   attr(el,'aria-label',labels.join(', ').trim());
 }
 // Each decision earns its own display. An automated action earns nothing.
@@ -191,14 +188,20 @@ export function rungState(s,v,key,job,decision=advice(s),h){
     F.finish(W.stageNames[previous-1]):F.gates[key]:F.threshold(left,keys[0]);
   const {numbers,tips,time}=h?disclosure(h,key):{numbers:true,tips:true,time:true};
   const {best}=decision,worth=tips && key===best;
-  const duration=time?F.rungTime(f.next.seconds):'';
+  const duration=!time?'':!q && f.ready && f.next.seconds!=null?F.readyIn(F.rungTime(f.next.seconds)):F.rungTime(f.next.seconds);
   const target=F.target(f.next.gain,left,duration);
   const next=tips && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
   const reason=!q?F.requires(needs):!tips?'':worth?q.progress?F.advance[key]:F.worth:
     q.reason==='switch'?F.switchWait:q.reason==='small'?F.smallWait:
     q.reason==='rebuild'?F.rebuildWait(time?q.rebuildSeconds:null):
     best?F.instead(F.rungs[best]):F.notYet;
-  return {q,worth,numbers,tips,time,needs,target,next,label:[reason,next].filter(Boolean).join(F.dot),progress:Math.min(1,f.now.amount/f.next.amount)};
+  return {q,worth,numbers,tips,time,needs,duration,target,next,label:[reason,next].filter(Boolean).join(F.dot),progress:Math.min(1,f.now.amount/f.next.amount)};
+}
+export function goal(el,task,line,progress){
+  data(el,'label',F.next);
+  text(el,line+F.more);
+  data(el,'to',task.to);
+  meter(el,Math.round(100*Math.max(0,Math.min(1,progress)))+'%');
 }
 export function nextReset(ladder){
   const to=Object.keys(ladder).find(k=>ladder[k].worth);
@@ -412,8 +415,8 @@ export function manager($,s,change){
   const two=Object.keys(F.rungs).filter(k=>s.auto[k]).length>=2;
   let primary=false;
   const rows=Object.entries(F.rules).map(([k,[name,hint]])=>{
-    const locked=k==='mix'?s.job<8?F.unlockMix:'':!two?F.unlockOrder:'';
-    const on=k==='bowFirst'?!!s[k]:s[k]!==false;
+    const locked=k==='encore'?'':k==='mix'?s.job<8?F.unlockMix:'':!two?F.unlockOrder:'';
+    const on=k==='encore'?!!s.orders.encore:k==='bowFirst'?!!s[k]:s[k]!==false;
     const b=button('',()=>change(k,!on),k);
     if(!locked&&!primary){b.classList.add('primary');primary=true;}
     toggle(b,on,on?F.on:F.off);attr(b,'aria-label',name);
@@ -502,7 +505,7 @@ function shopRows(v,h){
   for(let i=hired?(v.autoTier??0)+1:0;i<speedCosts.length;i++)
     add(F.propBuyer,speedCosts[i],false,'faster',i,F.speedStep(intervals[i],intervals[i+1]),F.afterSpeed(intervals[i]));
   for(const k of Object.keys(F.rungs)){
-    const gate=k==='school' && (v.schools<3 || h.manual.school<3)?F.afterSchool:!v.tours?F.afterTour:'';
+    const gate=k==='encore'?(v.encores?'':F.afterBow):k==='school' && (v.schools<3 || h.manual.school<3)?F.afterSchool:!v.tours?F.afterTour:'';
     add(F.repeatBuy(F.rungs[k]),v.licenses[k],v.auto[k],'license',k,'',gate);
   }
   for(const k of items)add(W[k],v.shop[k].lasting,v.lasting[k]>=100,'lasting',k);
@@ -514,7 +517,7 @@ function showStar(v,j){
 export function starAvailable(v,h){
   if(!v.encores)return false;
   let records=0;
-  for(let i=0;i<v.completed;i++){
+  for(let i=0;i<v.jobs.length&&v.jobs[i].playable;i++){
     const j=v.jobs[i],f=j.rehearsal.forecast;
     if(f.canReset)records+=f.now.gain;
     if(v.bands[i]<3||showStar(v,j)||records>=nextStar(v))return true;
@@ -528,14 +531,14 @@ export function syncStars($,v,h,force=false){
   data(list,'tours',v.tours);
   for(const [i,r] of [...list.children].entries()){
     const offer=r.children[0].children[1].children[0],j=v.jobs[i];
-    const earn=!v.encores?F.afterBow:j.showBest?showStar(v,j):F.firstTry;
+    const earn=!v.encores?F.afterBow:showStar(v,j);
     text(offer,earn?F.dot+earn:'');write(offer,'hidden',!earn);
   }
 }
 export function stars($,v,h,role,play,buy){
   text($('trickTitle'),F.tricks);text($('starTitle'),F.starsBuy);
 
-  const jobs=v.jobs.slice(0,v.completed);
+  const jobs=v.jobs.filter(j=>j.playable);
   const fresh=jobs.findIndex(j=>!v.bands[j.job-1]);
   const pick=fresh>=0?fresh:jobs.findIndex(j=>v.bands[j.job-1]<3);
   flag($('close'),'primary',!v.encores||pick<0);
@@ -550,6 +553,7 @@ export function stars($,v,h,role,play,buy){
     const [name,detail]=r.children[0].children;
     name.append(nodes('span',F.medal(band),band===3?'gold':''));
     detail.append(nodes('span',null,'offer'));
+    r.children[0].append(nodes('small',F.trickPay(!v.tried),'medals'));
     r.append(b);
     return r;
   }));
@@ -588,12 +592,16 @@ export function opening(v,n,work){
   const jobs=v.jobs.slice();
   jobs[n-1]={...j,rehearsal:{...r,record:r.record+gain}};
   const ratio=rate({...v,jobs})/v.perSecond;
-  if(!work)return {ratio,fill:100*r.points/f.next.amount+'%'};
+  const fill=f.canReset?'100%':100*r.points/f.requirement+'%';
+  if(!work)return {ratio,fill};
   const quote=tellingQuote(v,{...work,job:n,openingRate:v.perSecond});
   const lines=[F.source(W.stageNames[n-1],number(quote.points),work.usual??0),
     (f.canReset?F.nextRecord:F.spark)(number(r.points),number(Math.ceil(f.next.amount)))+F.dot+F.recordGain(gain,ratio),
     F.openCost(number(partEchoes(v,n)),number(points))];
-  return {lines,ratio,fill:100*r.points/f.next.amount+'%'};
+  const left=Math.ceil(f.requirement-r.points);
+  const price=number(partEchoes(v,n));
+  const line=f.canReset?F.openingPrice(ratio,price):F.openingWait(left,quote.points>0?Math.ceil((f.requirement-r.points)/quote.points):0);
+  return {lines,ratio,fill,line};
 }
 export function library($,v,h,story,entry,sample){
   const list=[],values=balances(v,h);

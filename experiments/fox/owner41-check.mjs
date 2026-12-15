@@ -140,14 +140,16 @@ test('every chapter has an immediate focused Continue and waits indefinitely',()
     const nodes={},get=k=>nodes[k]??=new Element();
     Object.assign(get('sceneArt'),{width:480,height:320});
     let focused=false,completed=0;
-    get('sceneSkip').focus=()=>focused=true;
+    get('sceneContinue').focus=()=>focused=true;
     const play=theatre(get,{paper(){},note(){}},()=>true,()=>completed++);
     play.start(id);
-    const button=get('sceneSkip');
+    const button=get('sceneContinue');
     assert.ok(!button.hidden && !button.disabled && focused,id);
     assert.equal(button.textContent,W.continueScene);
     for(let i=0;i<sceneLength*3;i++)play.step();
     assert.ok(get('scene').open && !completed,id);
+    assert.equal(get('sceneLine').textContent,W.chapters[id][1]);
+    button.click();button.click();
     assert.equal(get('sceneLine').textContent,W.chapters[id][3]);
     button.click();assert.equal(completed,1);
   }
@@ -261,8 +263,8 @@ test('all Stars purchases include their actual locks from star one',async()=>{
       const b=rows.find(({el})=>el.dataset.action===item)?.el;
       assert.ok(b,item);
       if(item.startsWith('license')){
-        assert.equal(b.disabled,stage!=='school'||item==='license-school');
-        if(b.disabled)assert.match(b.getAttribute('aria-label'),/Tour|School/);
+        assert.equal(b.disabled,item==='license-encore'?stage==='first-bow':stage!=='school'||item==='license-school');
+        if(b.disabled)assert.match(b.getAttribute('aria-label'),/Bow|Tour|School/);
       }
     }
   }

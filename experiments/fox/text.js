@@ -751,7 +751,8 @@ export const words = {
     rebuilding:'rebuilding',debut:'First show +1 star',encore:n=>(n===100?'Match ':'Beat ')+n+' for a star',
     nextStar:n=>'Tour and match your best, or open for '+n+' more '+(n===1?'record.':'records.'),
     starRule:'Finish a first show. After each Tour, match or beat your best on each part. Each pays 1 star. Every 5 records you open by hand pay 1 too.',
-    keepLevels:'Keep through a Bow',firstTry:'first try pays 1 star',
+    keepLevels:'Keep through a Bow',
+    trickPay:first=>'60/75/90 · +1/2/3 stars once'+(first?' · First try +1':''),
     levelButton:(k,n,cost)=>k+'\nlevel '+(n>=100?'100 ✓':(n+1)+' · '+words.frame.cost(cost)),
     restartHold:'Hold to start fresh',
     keeps:(name,n)=>'Keeps '+name+' '+n,
@@ -766,15 +767,16 @@ export const words = {
     rebuildWait:s=>s?'Wait. Allow about '+Math.ceil(s/60)+' min to rebuild, at least as long as this run.':'Wait. Rebuilding would be too slow.',
     advance:{encore:'Bow to earn applause for Tour',tour:'Tour to earn bookings for School',school:'Train more helpers at School'},
     nextGain:(n,u,e,t)=>'Next +'+n+' '+u+' after '+e+' more echoes'+(t?', '+t:''),
+    readyIn:t=>'ready in '+t,
     rungTime:n=>n==null?'no income yet':'about '+(n<10?Number(n.toPrecision(2))+' s':
       n<120?Math.round(n)+' s':n<600?Math.round(n/6)/10+' min':n<=7200?Math.ceil(n/60)+' min':number(n/3600)+' h'),
     forecast:n=>n==null?'no income yet':about(n),
     source:(name,n,score)=>name+' sparks · ~'+n+' a show at '+score+'/100',
     nextRecord:(a,b)=>a+' sparks · next at '+b,
     recordGain:(n,r)=>'+'+n+(n===1?' record':' records')+' · all parts ×'+factor(r)+' for good',
-    openingState:(gain,left)=>'Opening night · '+(gain?'+'+gain+(gain===1?' record':' records')+' ready':
-      left+(left===1?' spark':' sparks')+' needed'),
-    openingTerms:r=>(r?'×'+factor(r)+' for good · ':'')+'costs echoes, sparks',
+    openingWait:(n,m)=>'Opening night: '+n+' more '+(n===1?'spark':'sparks')+
+      (m?' · about '+m+(m===1?' show':' shows'):''),
+    openingPrice:(r,cost)=>'Open: every part pays ×'+factor(r)+' for good · costs '+cost+' echoes',
     openCost:(e,p)=>'Spend this part’s '+e+' echoes and '+p+' sparks. Props stay.',
     plusRate:(a,b)=>'+1: '+(a===b?unchanged:pair(a,b)+' a second'),
     loss:n=>'+1: −'+number(n)+' a second',
@@ -807,7 +809,7 @@ export const words = {
       (a?' · Applause pays ×'+a:'')+(b?' · Bookings pay ×'+b:''),
     afford:t=>'affordable '+words.waitFor(t), auto:'Auto',all:'Buy all', show:'SHOW',
     short:()=> 'short telling', estimate:(n,score)=>'about '+n+' · score '+score, practice:'Practice',
-    again:'AGAIN', continue:'Go on', watch:'Watch your helper', next:'NEXT', learning:'Learn the moves first',
+    again:'AGAIN', continue:'Go on', watch:'Watch your helper', next:'Goal', learning:'Learn the moves first',
     practiceAgain:'Practice again',personalBest:n=>'your best is '+n,backStage:'Back to the stage',
     lessonButton:'Learn',firstTake:'Try the whole part',retryLoad:'Try loading the show again',
     firstGuided:'Try the guided show', playShow:'Go on with the show',
@@ -830,6 +832,7 @@ export const words = {
     away:(n,last)=>'Keeps telling while you are away for up to '+n+' min.'+(last?' '+last:''),
     speed:(a,b)=>'Sparks '+pair('×'+factor(a),'×'+factor(b)),
     manager:'Stage manager', rules:{
+      encore:['Bow when it peaks','Cancel within 3 seconds.'],
       mix:['Helpers mix tellings','Use the best move from each telling.'],
       bowFirst:['Repeat Bow first','When several repeats are due, start with Bow.']
     },

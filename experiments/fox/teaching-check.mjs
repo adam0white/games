@@ -88,7 +88,9 @@ export async function sceneTest(){
   for(const id of keys){
     show.start(id);
     for(let t=0;t<900;t++){
-      assert.equal(get('sceneSkip').textContent,W.continueScene);
+      if(t && t%300===0)get('sceneContinue').click();
+      assert.equal(get('sceneContinue').textContent,W.continueScene);
+      assert.equal(get('sceneSkip').textContent,W.skip);
       assert.ok(get('scene').open);
       assert.equal(get('sceneSkip').disabled,false);
       assert.equal(get('sceneSkip').hidden,false);
@@ -168,7 +170,7 @@ export async function sceneTest(){
     assert.ok(offer.disabled);
     assert.equal(offer.textContent.includes(W.frame.afterSchool),count<3||h.company.schools<3);
     s.click('close');
-    assert.match(s.get('openingName').textContent,/8 sparks/);
+    assert.match(s.get('openingName').textContent,/8 more sparks/);
     assert.ok(!s.get('openingCost'));
     assert.ok(Math.abs(parseFloat(s.get('openingRow').style['--fill'])-100/3)<.01);
   }

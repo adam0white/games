@@ -20,7 +20,7 @@ function checkBoxes(rects,w,h) {
   }
 }
 function tracks([w,h]){
-  const width=Math.min(w-12,800),cols=3,header=55;
+  const width=Math.min(w-12,800),cols=3,header=62;
   const unit=(width-10)/6.1,rects={};
   let x=0;
   for(const [i,scale] of [1.05,1,.95,.95,1.1,1.05].entries()){
@@ -31,8 +31,8 @@ function tracks([w,h]){
   const cell=(width-16-6*(cols-1))/cols;
   for(let i=0;i<9;i++){
     const start=i;
-    rects['slot'+i]={x:8+(cell+6)*(start%cols),y:8+16*Math.floor(start/cols),w:cell,h:15};
-    assert.ok(rects['slot'+i].y+15<=header+5);
+    rects['slot'+i]={x:8+(cell+6)*(start%cols),y:1+20*Math.floor(start/cols),w:cell,h:20};
+    assert.ok(rects['slot'+i].y+20<=header);
   }
   checkBoxes(rects,w,h);
   return {w,h,lines:Math.ceil(9/cols),header,footer:95,controls:0,words:0};

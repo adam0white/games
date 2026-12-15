@@ -534,7 +534,7 @@ function run(o, copy = false) {
       work: g.work,
       banked: prod && done && !copy && (g.hits >= .6 * g.i || rows.some(r=>r.hit && r.side===0) && rows.some(r=>r.hit && r.side===1)) ? g.work : 0,
       streak: g.streak,
-      creditedSeconds: prod && done && !copy ? seconds * (g.hits / g.i) : 0,
+      creditedSeconds: prod && g.i && !copy ? seconds * (g.hits / g.i) : 0,
       reminders: g.reminders,
     };
   }

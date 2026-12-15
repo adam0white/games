@@ -10,7 +10,7 @@ import {moonHand} from './newcomer.mjs';
 import {follower} from './jobs/lamp/players.js';
 import {play} from './jobs/lamp/bots.mjs';
 import {words as W} from './text.js';
-import {act,rate,step,resetQuote,view} from './sim.js';
+import {act,rate,step,resetQuote,view,partEchoes} from './sim.js';
 import {number} from './frame.js';
 
 async function load(data,w=414){
@@ -98,10 +98,10 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       assert.equal(p.get('openingRow').hidden,false);
       const {points,forecast}=view(company).jobs[job-1].rehearsal;
       assert.ok(forecast.canReset);
-      assert.equal(text(p,'openingName'),'Opening night');
-      assert.equal(text(p,'sparks'),W.frame.openingTerms(q.after/q.before));
+      assert.equal(text(p,'openingName'),W.frame.openingPrice(q.after/q.before,number(partEchoes(company,job))));
+      assert.ok(!p.get('sparks'));
       assert.equal(text(p,'open'),'Open +1');
-      assert.equal(parseFloat(p.get('openingRow').style['--fill']),100*points/forecast.next.amount);
+      assert.equal(parseFloat(p.get('openingRow').style['--fill']),100);
       p.click(target);
     }else{
       p.click(target);

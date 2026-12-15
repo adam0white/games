@@ -81,6 +81,7 @@ for(const [n,j] of roster){
   assert.ok(s.done() && stops.every(Boolean),part+' '+stops);
   assert.equal(s.result().hits,2,part+' following rings');
   assert.equal(s.result().seconds,guidedSeconds[n-1]);
+  assert.ok(s.result().seconds<=60);
   row.waits=stops.join('/');row.cues=s.result().score;
   results.push(row);
 }

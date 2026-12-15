@@ -29,8 +29,18 @@ function auto(s){
   s.orders={};s.pulse=0;s.autoElapsed=0;
 }
 const affordable=s=>Object.values(view(s).shop).reduce((n,o)=>n+o.max,0);
+// Model the invitation boundary exactly. Current prices can train two
+// helpers in one class and jump straight from 11 to 13.
+function invitationBoundary(){
+  const raw=save(),s=raw.run.company;
+  s.classes.at(-1).size-=s.apprentices-12;
+  s.apprentices=12;s.job=7;raw.run.assignments.length=12;
+  delete s.invited;
+  assert.equal(restore(s).apprentices,12);
+  return raw;
+}
 test('0.34 keeps earned invitations, medals and repeat permission',()=>{
-  const s=company();
+  const s=invitationBoundary().run.company;
   assert.equal(s.apprentices,12);
   s.version='0.34.0';s.school.gross=1.55e9;
   s.bands[0]=3;s.auto.encore=true;
@@ -41,7 +51,7 @@ test('0.34 keeps earned invitations, medals and repeat permission',()=>{
   assert.equal(loaded.orders.encore.when,'peak');
 });
 test('0.35 retains first milestones, stars and earned invitations',()=>{
-  const s=company();s.version='0.35.0';s.stars=13;
+  const s=invitationBoundary().run.company;s.version='0.35.0';s.stars=13;
   s.school.gross=5e9;delete s.invited;
   const resumed=restore(s);
   assert.equal(invitations(resumed),8);assert.equal(resumed.stars,13);
@@ -52,10 +62,13 @@ test('0.35 retains first milestones, stars and earned invitations',()=>{
 test('A1 + A3 timed controls',automationWalk);
 test('A +3 Bow does not recommend a Tour against the temporary dip',()=>{
   const s=company('call-unlocked');
+  // Keep the original eleven helpers and a +3 award on the new prices.
+  s.classes.at(-1).size+=11-s.apprentices;s.apprentices=11;
   auto(s);
   s.encore.age=s.tour.age=5000;
-  s.encore.gross=s.tour.gross=view(s).forecasts.tour.next.amount;
-  s.encore.gross=view(s).forecasts.encore.next.amount;
+  s.tour.gross=view(s).forecasts.tour.next.amount;
+  s.encore.gross=0;
+  s.encore.gross=9*view(s).forecasts.encore.requirement;
   for(const target of ['encore','tour']){
     s.auto[target]=true;
     assert.ok(act(s,{type:'order',target,when:'peak'}));
@@ -111,7 +124,7 @@ test('A1 reprices after each level, gross stays spendable',()=>{
 test('A1 all tabs and both drawers',async()=>{
   for(const id of ['stage','parts','manager','school','stars','library','curtain','settings']){
     const raw=save('night-unlocked'),s=raw.run.company;
-    auto(s);s.echoes=0;raw.run.after=[];raw.run.chapters=Object.keys(W.chapters);
+    auto(s);s.auto.encore=true;s.echoes=0;raw.run.after=[];raw.run.chapters=Object.keys(W.chapters);
     for(const k of items)s.gear[k]=0;
     s.echoes=view(s).shop.wicks.price-1;
     const p=await load(raw);
@@ -159,7 +172,7 @@ function armed(k){
   delete s.rebuild;s.ovation=k==='school'?.4:1;
   for(const item of items)s.gear[item]=0;
   for(const key of keys)s[key].gross=0;
-  s[k].age=10000;s[k].gross=view(s).forecasts[k].next.amount*1.01;
+  s.encore.age=s[k].age=10000;s[k].gross=view(s).forecasts[k].next.amount*1.01;
   assert.equal(advice(s).best,k);
   assert.ok(act(s,{type:'order',target:k,when:'peak'}));
   return raw;
@@ -175,8 +188,10 @@ for(const k of ['encore','tour','school']){
     const r=await load(raw);r.press('library');r.frames(120);
     assert.equal(r.state().run.company[k+'s'],n);
     r.frames(180);
-    assert.equal(r.state().run.company[k+'s'],n+1);
+    assert.equal(r.state().run.company[k+'s'],n);
     assert.ok(r.get('drawer').open);
+    r.press('close');r.frame();r.frames(180);
+    assert.equal(r.state().run.company[k+'s'],n+1);
   });
 }
 test('2,000 companies × three recommendations, actual one-second order dispatch',()=>{
@@ -368,14 +383,14 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     p.press('climb');
     const h=p.state().run;
     if(to==='practice'){assert.equal(h.screen,'play');assert.equal(h.mode,'take');}
-    else if(to!=='lesson')assert.ok(h.screen!=='play',to);
+    else if(to!=='lesson' && to!=='part')assert.ok(h.screen!=='play',to);
     if(['buyer','trick'].includes(to)){
       const row=p.get(to==='buyer'?'wares':'tricks').children[0];
       assert.equal(row.children[1].dataset.next,'yes');
     }
     if(to==='part'){
-      assert.equal(p.get('climb').dataset.next,'yes');
-      assert.equal(p.get('climb').dataset.to,'lesson');
+      assert.equal(h.job,target);
+      assert.equal(h.screen,'play');assert.equal(h.mode,'learn');
     }
     if(to==='lesson'){through(p);assert.equal(p.state().run.mode,'learn');}
     if(['trick','buyer'].includes(to))assert.ok(p.get('drawer').open && !p.get('starShop').hidden);
@@ -392,7 +407,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
   }
 });
 test('C Street NEXT before 6 sparks',async()=>{
-  const raw=save(),s=raw.run.company;
+  const raw=invitationBoundary(),s=raw.run.company;
   raw.run.manual.open=5;raw.run.shows=5;s.jobs[5].rehearsal.points=0;
   for(const key of ['encore','tour','school'])s[key].gross=0;
   const p=await load(raw,320,568);p.click('street');
@@ -401,8 +416,8 @@ test('C Street NEXT before 6 sparks',async()=>{
   assert.equal(p.state().run.screen,'house');
   assert.equal(p.get('house').dataset.page,'parts');
   assert.equal(p.get('openingRow').dataset.current,'yes');
-  assert.equal(p.get('openingName').textContent,'Opening night · 6 sparks needed');
-  assert.match(p.get('sparks').textContent,/^×\d+\.\d{2} for good · costs echoes, sparks$/);
+  assert.match(p.get('openingName').textContent,/^Opening night: 6 more sparks · about \d+ shows?$/);
+  assert.ok(!p.get('sparks'));
   assert.ok(p.get('open').disabled && !p.get('open').hidden);
   p.press('library');
   assert.match(tree(p.get,'archive')[0].label,/Street.*sparks.*show.*record.*×/i);
@@ -432,7 +447,7 @@ for(const job of ['street','lamp','bite','call'])test('D '+job+' stray pointer',
 test('E 60 / 75 / 90',()=>assert.deepEqual([55,59,60,74,75,89,90,100].map(trickBand),[0,0,1,1,2,2,3,3]));
 test('E gold is replay only',async()=>{
   const raw=save(),s=raw.run.company;
-  s.bands.fill(3,0,s.completed);
+  s.bands.fill(3,0,s.completed+1);
   const p=await load(raw);p.press('stars');
   assert.equal(p.get('stars').dataset.pays,'yes'); // First shows still pay.
   for(const r of p.get('tricks').children)assert.match(r.children.at(-1).getAttribute('aria-label'),/replay/i);
@@ -476,11 +491,11 @@ test('Opening night quotes the current six records once, with one action',async(
   raw.run.company.gear.cloth=0;
   raw.run.manual.open=3;raw.run.company.jobs[3].rehearsal.points=751;
   const p=await load(raw,414,774);
-  assert.equal(p.get('openingName').textContent,'Opening night');
-  assert.equal(p.get('sparks').textContent,W.frame.openingTerms(1.06));
+  assert.match(p.get('openingName').textContent,/^Open: every part pays ×1\.06 for good · costs [\d.]+K echoes$/);
+  assert.ok(!p.get('sparks'));
   assert.equal(p.get('open').textContent,'Open +6');
   assert.equal(tree(p.get,'openingRow').filter(x=>x.control).length,1);
-  assert.equal(parseFloat(p.get('openingRow').style['--fill']),100*751/762);
+  assert.equal(parseFloat(p.get('openingRow').style['--fill']),100);
   assert.ok(!p.get('open').disabled);
 });
 test('School needs a level, warns on lost pay and suppresses equal rounded rates',async()=>{

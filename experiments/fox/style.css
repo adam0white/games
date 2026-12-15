@@ -1306,7 +1306,10 @@ main:has(#thread[hidden]) { --base:var(--cap); }
   max-width:none !important; padding-inline:2px !important;
 }
 #notice .lab-notice-b:not([data-open="1"]) { white-space:nowrap; }
-#theatre > #notice .lab-notice {bottom:calc(var(--foot) + 59px) !important}
+#theatre > #notice {position:absolute;inset:0;pointer-events:none}
+/* A restored Parts page puts its 44px selector above the picture. */
+#theatre[data-frame=home]:has(#landing:not([hidden])) > #notice {--notice-offset:60px}
+#theatre > #notice .lab-notice {top:calc(var(--pad) + var(--ht) + var(--space) + var(--notice-offset,0px)) !important;bottom:auto !important}
 #theatre > #notice .lab-notice:not([data-open="1"]) {max-height:46px;line-height:1 !important}
 @media (max-width:360px) {
   #notice .lab-notice-b button {letter-spacing:-.025em;padding-inline:2px !important}
@@ -2145,7 +2148,7 @@ main#theatre #card #starterProp {
 main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:normal}
 
 @layer controls {
-  #sceneSkip.primary:disabled {
+  #sceneContinue.primary:disabled {
     background:#ffd078 !important;color:#351424 !important;border-style:dashed !important;
   }
 }
@@ -2159,7 +2162,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   --face:Arial,system-ui,sans-serif;--story:Georgia,serif;
   --caption:12px;--detail:14px;--label:17px;--title:24px;
   --space:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;
-  --ht:52px;--ft:52px;--pad:max(8px,env(safe-area-inset-top));
+  --ht:62px;--ft:52px;--pad:max(8px,env(safe-area-inset-top));
   --bottom:max(4px,env(safe-area-inset-bottom));--width:min(100vw - 8px,800px)
 }
 @layer typography{
@@ -2194,7 +2197,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
     box-shadow:var(--shade,none)!important;color:var(--fg,var(--vellum))!important;
     min-width:44px!important;min-height:44px!important
   }
-  .frame button.primary:enabled:not(.sheetHead button),#sheet[data-pause=yes] #back,#begin.primary,#sceneSkip.primary{
+  .frame button.primary:enabled:not(.sheetHead button),#sheet[data-pause=yes] #back,#begin.primary,#sceneContinue.primary{
     color:#341a0e!important;background:linear-gradient(#fbd98a,#eab452)!important;
     border:1px solid #fff0c4!important;box-shadow:0 2px #9c7224!important
   }
@@ -2242,9 +2245,9 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 .symbol::before{content:"";display:inline-block;width:14px;height:14px;flex:none;background:var(--symbol) no-repeat center/contain;vertical-align:middle}
 #wallet,#travel,#house{position:relative;grid-column:1;width:100%;min-height:0}
 #wallet,#travel{z-index:10}
-#wallet{grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,24px);
+#wallet{grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,20px);
   padding:1px var(--space);align-content:center;text-align:left}
-#wallet>span{display:flex;align-items:center;justify-content:flex-start;gap:var(--space);height:24px;white-space:nowrap;color:var(--gold);line-height:1}
+#wallet>span{display:flex;align-items:center;justify-content:flex-start;gap:var(--space);height:20px;white-space:nowrap;color:var(--gold);line-height:1}
 #wallet>span>*{flex:none}
 #wallet [data-blank=yes]{visibility:hidden}
 #wallet:disabled{cursor:default;opacity:1}
@@ -2324,7 +2327,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #house #autoRing{display:block;width:20px;height:20px;border-radius:50%;background:conic-gradient(var(--mint) var(--fill),#fff3 0);
   mask:radial-gradient(circle,transparent 47%,black 50%)}
 #propEffect{grid-column:1/-1;white-space:nowrap;text-align:center}
-#climb{--base-col:#552a3a;--edge-col:#a0686f;text-align:left}
+#climb{min-height:44px;padding-bottom:7px;--base-col:#552a3a;--edge-col:#a0686f;text-align:left}
 #climb:not(.primary):not([data-label=""])::before{content:attr(data-label);color:var(--gold);margin-right:var(--s2)}
 #actions{display:grid;grid-template-columns:1fr 1.45fr;gap:var(--space)}
 #actions button{height:56px;padding-inline:var(--space)}
@@ -2409,6 +2412,9 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 #starShop .heading{margin:0;min-height:24px}
 #tricks small,#wares button{white-space:nowrap}
 #tricks small{margin-left:var(--space)}
+#tricks .pair{flex-wrap:wrap}
+#tricks .medals{flex-basis:100%;white-space:normal;margin:2px 0 0;font:12px/1.15 Arial,sans-serif}
+#openingName{font-size:var(--detail);line-height:1.18}
 #tricks .offer{color:var(--mint)}
 #wares :is(.levels,.repeats){flex-wrap:wrap;gap:0 var(--space);box-shadow:none}
 #wares :is(.levels,.repeats) .pair{flex-basis:100%;line-height:24px;color:var(--gold)}
@@ -2465,7 +2471,9 @@ main#theatre[data-frame=home] #sale{height:44px;font:600 var(--detail)/1.05 var(
   @layer typography{body #theatre[data-frame=home] #sale{font-size:var(--caption)!important}}
 }
 #theatre :is(#bravo,#earlyReturn){pointer-events:none}
-#sceneSkip{z-index:1;pointer-events:auto;grid-row:5}
+#sceneActions{display:flex;z-index:1;pointer-events:auto;grid-row:5;gap:8px}
+#sceneActions button{min-height:44px;min-width:min(140px,44vw)}
+#scene[open]:has(#cancelOrder:not([hidden])){padding-top:calc(var(--pad) + 52px)}
 #sceneArt{grid-row:2}
 #theatre[data-frame=replay] #travel{position:absolute;inset:auto 6px var(--bottom);width:auto;pointer-events:none}
 #theatre[data-frame=replay] #settings{pointer-events:auto}
@@ -2532,11 +2540,11 @@ main#theatre #card[data-mode=learn] #cardFoot #homeNow{flex:1 1 0}
 main#theatre #card #cardFoot #retry[data-detail]:not([data-detail=""])::after{
   content:attr(data-detail);display:block;margin-top:2px;font:500 12px/1.1 Arial,sans-serif
 }
-#theatre #title #notice .lab-notice-b:not([data-open="1"]){
+#theatre #notice .lab-notice-b:not([data-open="1"]){
   display:flex;align-items:center;justify-content:center;width:max-content!important;
   max-width:calc(100vw - 8px)!important;padding:0 5px!important;white-space:nowrap
 }
-#theatre #title #notice .lab-notice-b:not([data-open="1"]) button{
+#theatre #notice .lab-notice-b:not([data-open="1"]) button{
   font:500 13px/1 Arial,sans-serif!important;white-space:nowrap!important;padding-inline:3px!important
 }
 #theatre #stage:is([data-mode=learn],[data-guide=show]) ~ #handle{display:none}
@@ -2547,7 +2555,7 @@ main#theatre #card #cardFoot #retry[data-detail]:not([data-detail=""])::after{
 main#theatre{position:fixed;inset:0 0 auto;height:var(--visible,100dvh);box-sizing:border-box}
 #theatre #travel{align-self:end}
 #cancelOrder{
-  position:fixed;z-index:100;top:var(--pad);left:50%;transform:translateX(-50%);
+  position:fixed;z-index:2147483647;top:var(--pad);left:50%;transform:translateX(-50%);
   width:max-content;max-width:95%;min-height:44px;padding:6px 16px;border-radius:12px;
   font:600 15px/1.2 var(--face);color:var(--wine);background:var(--gold);pointer-events:auto
 }

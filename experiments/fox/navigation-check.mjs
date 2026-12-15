@@ -56,6 +56,7 @@ function dedicated(owners,page,action){
   owners.set(action,page);
 }
 const at=new Map();
+cases['night-unlocked'].save.run.company.auto.encore=true;
 const read=s=>{
   const [,n,unit]=s.match(/([\d.]+(?:e[+-]?\d+)?)([KMBTQ]?)/);
   return Number(n)*1000**W.frame.formatter.indexOf(unit);
@@ -90,7 +91,10 @@ for(const [name,{save}] of Object.entries(cases)){
     if(id==='stage'){
       const live=read(slots[1].children[0].textContent);
       assert.ok(!get('income'));
-      assert.ok(Math.abs(live-v.perSecond)<=v.perSecond*.01);
+      // open() advances 96 frames. Nell can finish a rehearsal between
+      // the stored checkpoint and this reading. Compare the live account.
+      const expected=view(p.state().run.company).perSecond;
+      assert.ok(Math.abs(live-expected)<=expected*.01,name+' '+live+' vs '+expected);
       const parts=income(v);
       assert.ok(Math.abs(parts.rates[0]+parts.parts-v.perSecond)<1e-6*Math.max(1,v.perSecond));
     }
@@ -133,7 +137,7 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   h.job=4;h.chosenPart=2;
   const p=await open(save);
   const r=p.state().run;
-  assert.equal(r.company.version,'0.41.0');
+  assert.equal(r.company.version,'0.42.0');
   assert.equal(r.company.stars,2*h.company.stars+h.company.completed);
   assert.ok(!('pickBest' in r.company));
   assert.equal(r.page,'parts');
@@ -172,7 +176,7 @@ for(const version of ['0.26.0','0.27.0','0.28.0','0.29.0']){
   row.children[3-n].click();p.idle();
   assert.deepEqual(p.state().run.company.places,initial.places);
   p.goPage('manager');
-  const button=p.get('rules').children[0].children[1];
+  const button=p.get('rules').children.find(row=>row.children[1]?.dataset.action==='mix').children[1];
   button.click();p.idle();
   const reloaded=await open(p.state());
   assert.equal(reloaded.state().run.company.mix,false);

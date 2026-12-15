@@ -1,5 +1,5 @@
 import {perf,css,write,data} from './profile.js';
-// Three paper panels, five seconds each. Replay uses a separate clock.
+// Animate each paper panel once. Only a press turns the page.
 // The 480 by 320 safe area also fits a portrait phone.
 import { words as W } from './text.js';
 export const panelTicks=300;
@@ -12,7 +12,7 @@ export function warmArt(){
   });
 }
 export function theatre(get,audio,reduced,done){
-  const screen=get('scene'), canvas=get('sceneArt'), button=get('sceneSkip');
+  const screen=get('scene'), canvas=get('sceneArt'), button=get('sceneContinue'),skip=get('sceneSkip');
   let id,age=0,repeat,panels;
   function draw(){
     const panel=Math.min(2,Math.floor(age/panelTicks));
@@ -22,7 +22,7 @@ export function theatre(get,audio,reduced,done){
       if (!age) write(get('sceneName'),'textContent',lines[0]);
       write(get('sceneLine'),'textContent',lines[panel+1]);
     }
-    css(get('sceneBar'),'--fill',(age/(sceneLength-1)*100)+'%');
+    css(get('sceneBar'),'--fill',((panel+1)*100/3)+'%');
     perf?.paint();paint?.(canvas,id,age,reduced());perf?.painted();
   }
   function finish(){
@@ -30,7 +30,14 @@ export function theatre(get,audio,reduced,done){
     screen.close();screen.hidden=true;
     done(id,repeat);
   }
-  button.addEventListener('click',finish);
+  skip.addEventListener('click',finish);
+  button.addEventListener('click',()=>{
+    if(!screen.open)return;
+    const next=Math.floor(age/panelTicks)+1;
+    if(next===3)return finish();
+    age=next*panelTicks;
+    audio.note(next);draw();
+  });
   screen.addEventListener('cancel',e=>{e.preventDefault();finish();});
   return {
     finish,
@@ -39,7 +46,8 @@ export function theatre(get,audio,reduced,done){
       panels=lines?[W.frame.opening,...lines]:null;
       id=screen.dataset.chapter=key;age=0;repeat=replay;
       write(button,'textContent',W.continueScene);
-      button.hidden=false;button.disabled=false;
+      write(skip,'textContent',W.skip);
+      button.hidden=skip.hidden=false;button.disabled=skip.disabled=false;
       screen.hidden=false;
       draw();screen.showModal();button.focus?.({preventScroll:true});
       audio.paper();
@@ -48,10 +56,9 @@ export function theatre(get,audio,reduced,done){
       });
     },
     step(){
-      if(!screen.open || age>=sceneLength-1)return;
+      if(!screen.open || reduced() || age%panelTicks===panelTicks-1)return;
       age++;
-      if(age%panelTicks===0)audio.note(age/panelTicks);
-      if(age===sceneLength-1 || age%4===0 && (!reduced()||age%panelTicks===0))draw();
+      if(age%4===0)draw();
     }
   };
 }

@@ -139,7 +139,7 @@
             <small id="learnFirst" hidden></small>
             <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="openingRow" tabindex="-1" hidden>
-              <div id="openingPair"><strong id="openingName"></strong><small id="sparks"></small></div>
+              <div id="openingPair"><strong id="openingName"></strong></div>
               <button id="open"></button>
             </div>
             <section id="kept" hidden><h3 id="keptTitle"></h3>
@@ -231,7 +231,10 @@
     </dialog>
     <dialog id="scene" aria-labelledby="sceneName" hidden>
       <h2 id="sceneName"></h2><canvas id="sceneArt" width="1200" height="800" aria-hidden="true"></canvas>
-      <div id="sceneLine" aria-live="polite"></div><div id="sceneBar"></div><button id="sceneSkip" class="primary" autofocus></button>
+      <div id="sceneLine" aria-live="polite"></div><div id="sceneBar"></div><div id="sceneActions">
+        <button id="sceneContinue" class="primary" autofocus></button>
+        <button id="sceneSkip"></button>
+      </div>
     </dialog>
     <dialog class="frame" id="sheet" aria-labelledby="options" hidden>
       <header id="prefHead"><h2 id="options"></h2><output id="paceHint" hidden></output><button id="back"></button></header>

@@ -422,7 +422,7 @@ export function newestWalk(){
   const {first:f}=latest;
   const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
   const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
-  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.41.0':after[i]})));
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.42.0':after[i]})));
   assert.equal(latest.playable.length,9);
   for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
   assert.deepEqual(after,reference);
@@ -448,6 +448,8 @@ export function automationWalk(){
   play(take(1,1));step(s,2880);play({type:'encore'});play(take(2,1));
   step(s,6000);play({type:'tour'});play(take(3,1));play({trick:1,band:3});
   play({type:'license',item:'encore'});
+  assert.equal(s.orders.encore.when,'peak');
+  play({type:'order',target:'encore',when:'off'});
   const initial=s.encores, greedy=structuredClone(s), both=structuredClone(s);
   play({type:'order',target:'encore',when:'peak'});
   let due=0;

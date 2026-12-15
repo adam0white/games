@@ -130,6 +130,6 @@ await test('Nine equal wallet positions and alignment probes',async()=>{
   assert.equal(p.get('wallet').children.length,9);
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
   assert.match(html,/id="wallet"[^>]+data-grid/);
-  assert.deepEqual(p.get('wallet').children.filter(el=>!el.hidden).map(el=>el.dataset.slot),['echoes','rate','listeners','applause','bookings','stars']);
+  assert.deepEqual(p.get('wallet').children.filter(el=>!el.hidden).map(el=>el.dataset.slot),['echoes','rate','listeners','applause','bookings','helpers','stars','records','sparks']);
 });
 if(failures.length)throw failures[0];

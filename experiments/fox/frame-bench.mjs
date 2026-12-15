@@ -4,6 +4,7 @@ import {performance as cpu} from 'node:perf_hooks';
 import {page,through,Element} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
 const sample=(await reviewSaves())['night-unlocked'].save;
+  sample.run.company.auto.encore=true;
 const perf=process.argv.includes('--perf');
 const p=await page(414,725,JSON.stringify({...sample,at:Date.now()}),perf?'?look=c&perf=1':'?look=c');
 through(p);

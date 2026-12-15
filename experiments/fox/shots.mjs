@@ -184,14 +184,17 @@ try{
           expected.hint && (!$('#drawerNotice').textContent.includes('0.6 s') ||
             rect($('#drawerNotice')).bottom>rect($('#ladder')).top+.5)))flags.push('hold hint visibility or overlap');
       }
-      if((expected.debut||expected.six) && !seen($('#starShop')))flags.push('missing Stars');
+      if((expected.debut||expected.seven) && !seen($('#starShop')))flags.push('missing Stars');
       if(seen($('#starShop'))){
         const body=$('#contents'),tricks=visibleRows($('#tricks'));
-        if(expected.six && tricks.length!==6)flags.push('missing six-part save');
+        if(expected.seven && tricks.length!==7)flags.push('missing unlocked Answer trick');
         const fit=tricks.length<=6 && innerWidth>=360 && innerHeight>=640;
         if(fit && (body.scrollHeight>body.clientHeight || body.scrollTop || $('#drawer').scrollHeight>$('#drawer').clientHeight))
           flags.push('Stars scrolls '+(body.scrollHeight-body.clientHeight)+'px');
         for(const r of tricks){
+          const awards=r.querySelector('.medals');
+          if(!seen(awards)||rect(awards).bottom>rect(r).bottom+.5||rect(awards).top<rect(r.querySelector('strong')).bottom-.5)
+            flags.push('missing or clipped medal rule '+name(r));
           const title=r.querySelector('strong'),detail=r.querySelector('small'),play=r.querySelector('button');
           if(r.querySelectorAll('button').length!==1 || play.textContent!=='Play' || !detail ||
             rect(r).height!==44 || !/[○●]{3}$/.test(title.textContent) ||
@@ -213,7 +216,7 @@ try{
               lines.length!==2 || lines[1].top<=lines[0].top || lines.some(r=>r.left<rect(tile).left || r.right>rect(tile).right))
             flags.push('level tile '+name(tile));
         }
-        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent.trim()==='· first try pays 1 star'))
+        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent.includes('60/75/90 · +1/2/3 stars once · First try +1')))
           flags.push('missing first try detail');
       }
       if(seen($('#schoolPanel'))&&scope.id==='theatre'){
@@ -340,6 +343,8 @@ try{
       if(seen(notice) && notice.dataset.open!=='1'){
         const rows=new Set([...notice.querySelectorAll('button')].map(b=>box(b)[1]));
         if(rows.size!==1 || notice.scrollWidth>notice.clientWidth+1)flags.push('notice overflow');
+        if(seen($('#partTitle')) && rect(notice).top<rect($('#partTitle')).bottom)
+          flags.push('recording notice covers part selector');
       }
       if(play && seen($('#version')))flags.push('version during play');
       if(seen($('#arrival'))){
@@ -366,7 +371,7 @@ try{
         for(const row of scope.querySelectorAll('#wallet>span,#props button,[id^=rates],#wares .row,#pupils .row,#rules .row,#tricks .row')){
           if(!seen(row))continue;
           const edits=[],walk=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
-          for(let t=walk.nextNode();t;t=walk.nextNode())if(/\d/.test(t.data))edits.push([t,t.data]);
+          for(let t=walk.nextNode();t;t=walk.nextNode())if(/\d/.test(t.data) && !t.parentElement.closest('.medals'))edits.push([t,t.data]);
           const height=box(row)[3];
           try{
             for(const [t,value] of edits)t.data=value.replace(/\d+(?:[.,]\d+)?[KMBTQ]?/g,'999K');
@@ -384,7 +389,7 @@ try{
         for(const slot of $('#wallet').children)if(slot.dataset.blank && seen(slot))flags.push('locked counter');
         if($('#wallet').scrollWidth>$('#wallet').clientWidth+1)flags.push('wallet overflow');
         const rows=new Set(slots.filter(r=>r[2]).map(r=>r[1])).size;
-        if(rows!==2||slots.filter(r=>r[2]).length!==6)flags.push('header row count');
+        if(rows!==3||slots.filter(r=>r[2]).length!==9)flags.push('header row count');
         if(seen($('#landing')) && !seen($('#rigs'))){
           const film=$('#film'),helper=$('#liveHelper'), min=innerHeight<640?144:$('#house').dataset.page==='parts'?192:224;
           if(box(film)[3]<min || box($('#film canvas')??film)[3]<min)flags.push('short picture '+box(film)[3]);
@@ -542,7 +547,9 @@ try{
           .slice(0,15).map(e=>[new URL(e.name).pathname,e.transferSize])};
     });
     console.log('First frame, Resource Timing',load);
-    await open({[key]:JSON.stringify({...saves['night-unlocked'].save,at:Date.now()})});
+    const sampleSave=structuredClone(saves['night-unlocked'].save);
+    sampleSave.run.company.auto.encore=true;
+    await open({[key]:JSON.stringify({...sampleSave,at:Date.now()})});
     const screen=()=>page.locator('#house').getAttribute('data-page');
     async function go(id){
       if(await screen()!==id)await press('[data-action="page-'+id+'"]');
@@ -609,6 +616,12 @@ try{
   await page.setViewportSize({width:414,height:774});
   const full=structuredClone(saves['night-unlocked'].save);
   Object.assign(full.run.company.auto,{encore:true,tour:true});
+  const resumedParts=structuredClone(full);
+  Object.assign(resumedParts.run,{page:'parts',job:6,after:[]});
+  await open({[key]:JSON.stringify({...resumedParts,at:Date.now()})});
+  await page.locator('#partTitle').waitFor({state:'visible'});
+  await capture('414-resumed-parts');
+  await tap('#partTitle');await tap('#partTitle');
   await open({[key]:JSON.stringify({...full,at:Date.now()})});
   for(const tab of ['stage','parts','school','manager']){
     await press('[data-action="page-'+tab+'"]');
@@ -683,7 +696,7 @@ try{
       Object.assign(school.run.company,{auto:{},orders:{},gear:{wicks:2,cloth:2,seats:1},
         places:{wicks:0,cloth:0,seats:0}});
       await open({[key]:JSON.stringify({...school,at:Date.now()})});
-      await stationary('sale','One helper on Seats adds 6.2% to pay. Nell plays Moon at 70% of your best. Each part helper adds 28% more sparks.');
+      await stationary('sale','One helper on Seats adds 2.4% to pay. Nell plays Moon at 70% of your best. Each part helper adds 28% more sparks.');
       await capture(prefix+'school-after-hint');
     }
     for(const owned of [false,true]){
@@ -704,7 +717,7 @@ try{
         await capture(prefix+'school-effects',false,{manager:true});
       }
       await tap('#stars');
-      await capture(prefix+(owned?'stars-owned':'stars-for-sale'),false,{six:true,owned});
+      await capture(prefix+(owned?'stars-owned':'stars-for-sale'),false,{seven:true,owned});
       await tap('#close');
     }
   }
@@ -860,7 +873,9 @@ try{
     const visited=new Set(),rungs=new Set();
     for(const [keyName,{save,storage}] of rows){
       const prefix=prefixFor(keyName);
-      await open(storage??{[key]:JSON.stringify({...save,at:Date.now()})});
+      // The late fixture needs a purchased Bow to exercise all four pages.
+      const fixture=keyName==='night-unlocked'?full:save;
+      await open(storage??{[key]:JSON.stringify({...fixture,at:Date.now()})});
       if(!await visible('#house')){
         if(keyName!=='supplied')throw Error(prefix+'did not restore');
         await capture(prefix+'resume');continue;
