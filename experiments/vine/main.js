@@ -433,7 +433,9 @@ function paint() {
 }
 // The pointing hand of kit/hint.js, fingertip at (16.5, 3), drawn on the bed in field units.
 const HAND = [[12,1,9,32,4.5],[20,17,8.5,17,4.25],[27.5,20,8,15,4],[8,25,28,26,9]];
+const NO_HAND = new URLSearchParams(location.search).get('hint') === '0'; // as in kit/hint.js
 function hand(x, y, press) {
+  if (NO_HAND) return;
   const lift = 18 * (1 - press);
   ctx.save();
   ctx.translate(x - 16.5 * .8 + lift * .4, y - 3 * .8 + lift); ctx.scale(.8, .8);

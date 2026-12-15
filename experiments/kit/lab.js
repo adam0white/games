@@ -440,7 +440,10 @@ export function lab(game, options = {}) {
   const scrub = (v, n) => String(v ?? '').replace(/(?:blob:)?(?:https?|wss?|file):\/\/[^/\s)'"]*/g, '').replace(/[?#][^\s:)'"]*/g, '').slice(0, n);
   const env = () => { try {
     const w = innerWidth, h = innerHeight, coarse = !!globalThis.matchMedia?.('(pointer: coarse)').matches, short = Math.min(w, h);
-    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse, ...(get('localStorage', FROM) === 'switch' ? { idFrom: 'switch' } : {}), ...(tags.src ? { src: tags.src } : {}), ...(tags.via ? { via: tags.via } : {}) };
+    return { device: coarse ? (short < 600 ? 'phone' : 'tablet') : 'desktop', vp: viewport(), w, h, dpr: Math.round((globalThis.devicePixelRatio || 1) * 4) / 4, touch: (navigator.maxTouchPoints ?? 0) > 0, coarse, ...(get('localStorage', FROM) === 'switch' ? { idFrom: 'switch' } : {}), ...(tags.src ? { src: tags.src } : {}), ...(tags.via ? { via: tags.via } : {}),
+      // This browser has signed in to the private notes page (the owner or a tester), so it is not a new visitor. A bare
+      // yes, never who: the value of notes.k is not sent.
+      ...(get('localStorage', 'notes.k') ? { known: true } : {}) };
   } catch { return null; } };
   let tracing = false, looping = false, frames = () => {}, errors = 0;
   const lastMove = new Map();

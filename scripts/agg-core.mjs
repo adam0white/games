@@ -12,8 +12,8 @@ import { BUCKETS, QUIT, addDays, dayOf, isInput, model, playEvent, stageOf, wind
 
 export const SCHEMA = 'lab-stats/1';
 // Bump when the numbers a given set of records produces change; a higher ALGO may rewrite a period (never with fewer rows).
-// 2: k went from 5 to 3 (the owner, 2026-12-08).
-export const ALGO = 2;
+// 2: k went from 5 to 3 (the owner, 2026-12-08). 3: browsers marked env.known are left out (2026-12-15).
+export const ALGO = 3;
 // The minimum group: 3 distinct browsers and 3 distinct device signatures. Browsers overcount people (ids churn) and
 // signatures undercount them (two phones of one model are one), so both must reach it. The owner chose 3 on 2026-12-08
 // ("3 is fine") over 5, which kept 2 of 29 game-weeks at that day's volume against 8 at 3.
@@ -227,7 +227,9 @@ export function aggregate({ records, known = new Set(), since, last, k = K, rows
   // A browser's signature, as in the retune model: the first seen on any of its runs, games in order.
   const sigOf = new Map();
   for (const g of M.values()) for (const r of g.runs) if (r.sig && !sigOf.has(r.browser)) sigOf.set(r.browser, r.sig);
-  const keep = b => { const s = sigOf.get(b); return !known.has(s) && s !== 'emulated'; };
+  const marked = new Set(); // browsers that have signed in to the notes page (env.known): the owner and testers
+  for (const g of M.values()) for (const r of g.runs) if (r.known) marked.add(r.browser);
+  const keep = b => { if (marked.has(b)) return false; const s = sigOf.get(b); return !known.has(s) && s !== 'emulated'; };
   const docs = [], left = [];
   const until = ms(addDays(last, 1));
   for (const [game, g0] of [...M].sort((a, b) => a[0].localeCompare(b[0]))) {

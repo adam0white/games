@@ -207,3 +207,7 @@ Two blind playtests reported an unnamed header button on load. Every header cont
 ## 2026-12-14 — a warning before the paper tears (lab-wotx)
 
 A blind playtest tore plate 1 after 27 strokes across the centre with no warning, and read the tear as the end. Now: from 0.45 of the wear a tear takes, a spot warms toward orange (worn cells are thin ridge lines, so the colour is a small sign); at 0.78 the status line says "The paper is wearing thin where you keep crossing. Go lighter there, or it tears.", once a sheet; and the tear line says to keep rubbing. Trial (60 slow strokes over one band of plate 1): the warning came at stroke 7 and the tear at stroke 9. `check.mjs chromium` passes; its allow-list was missing `kit/took.js`, which made it fail on main (fixed here). Not done: a "Try again" button at the first tear (the sheet stays playable, and Start this plate again is on the pause card), the meter counting the whole sheet, the header growing when the cabinet button appears.
+
+## 2026-12-15 — a row step that leaves no bare bands
+
+By keys, the first Up or Down after a sideways stroke moves 12 units instead of 24. Simulated full passes by keys, 24 against 12: plate 1, 44% and 77%; plate 3, 22% and 55%; plate 5, 15% and 47%; plate 8, 3% and 8%; no tears. Further Up or Down presses and held keys still move 24, so rubbing in columns is as fast as before. Shift stays 10.

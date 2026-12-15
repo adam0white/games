@@ -25,7 +25,7 @@
 // devices are missing or unreadable, no index row is read, any listed record is missing or unreadable, or more records
 // would be downloaded than FETCH_CAP (it then stores the digests of the oldest days it had time for first). Never a partial report: exit 2 of the local script, in cloud form.
 import { addDays, buildReport, dayOf, daysFrom } from '../../../scripts/retune-core.mjs';
-import { ALGO, K, README, SCHEMA, SETTLE_DAYS, aggregate, keyOf, validate } from '../../../scripts/agg-core.mjs';
+import { ALGO, K, README, SCHEMA, SETTLE_DAYS, aggregate, keyOf, periods, validate } from '../../../scripts/agg-core.mjs';
 
 const HEX = /^[a-f0-9]{32}$/;
 export const FIRST_DAY = '2026-11-15'; // the local script's default --since
@@ -64,13 +64,13 @@ async function pool(items, n, fn) {
 export function slim(r) {
   if (!r || typeof r !== 'object') return null;
   if (r.kind === 'run' && r.data?.format === 'kit-lab/1') return r;
-  return { id: r.id, game: r.game, kind: r.kind, player: r.player, session: r.session, runSource: r.runSource };
+  return { id: r.id, game: r.game, kind: r.kind, player: r.player, session: r.session, runSource: r.runSource, known: r.known, at: r.at };
 }
 
 // What slim() would return for a record whose body the report never uses, taken from its index row: every record that is
 // not a run, and every run with a runSource (the model leaves those out). Null for a record that must be downloaded.
 export const fromIndex = row => (row.kind && (row.kind !== 'run' || row.runSource)
-  ? { id: row.id, game: row.game, kind: row.kind, player: row.player, session: row.session, runSource: row.runSource } : null);
+  ? { id: row.id, game: row.game, kind: row.kind, player: row.player, session: row.session, runSource: row.runSource, known: row.known, at: row.at } : null);
 
 // The known-devices list (signatures of the owner's and testers' devices). Like everything under private/ it is deleted
 // 180 days after it was last uploaded; it is never kept longer. So the run warns (status and console.error, which
@@ -216,6 +216,8 @@ export function shouldWrite(old, doc, last) {
   if (doc.source.rows < old.rows) return null; // never with fewer rows
   if (doc.source.rows > old.rows) return 'more rows';
   if (doc.algo > (old.algo ?? 0)) return 'new algo';
+  // Same rows, fewer browsers: one of them has since been marked as a known visitor (env.known).
+  if (doc.total.browsers < (old.browsers ?? 0)) return 'known visitors';
   if (doc.to >= addDays(last, -SETTLE_DAYS) && doc.source.observedUntil > (old.observedUntil ?? '')) return 'settling';
   return null;
 }
@@ -237,15 +239,26 @@ export async function runAggregate({ bucket, now = Date.now(), mode = 'dry', log
       const key = keyOf(prefix, d), why = shouldWrite(index.written[key], d, finished);
       if (!why) { kept++; continue; }
       await bucket.put(key, JSON.stringify(d), { httpMetadata: { contentType: 'application/json' } });
-      index.written[key] = { rows: d.source.rows, historyFrom: d.source.historyFrom, observedUntil: d.source.observedUntil, algo: d.algo };
+      index.written[key] = { rows: d.source.rows, historyFrom: d.source.historyFrom, observedUntil: d.source.observedUntil, algo: d.algo, browsers: d.total.browsers };
       written++;
     }
+    // A stored period that this run no longer builds: browsers in it turned out to be known visitors (env.known), so it is
+    // now under k or empty. Removed, or it would count them for good. Only when this run read the same history and no fewer
+    // rows, so a period whose raw records have expired is never touched.
+    const built = new Set(docs.map(d => keyOf(prefix, d))), gone = [];
+    const rowsOf = new Map(periods(since, finished).map(p => [`${p.kind}/${p.id}`, daysFrom(p.from, p.to).reduce((a, d) => a + (rowsByDay.get(d) ?? 0), 0)]));
+    for (const [key, old] of Object.entries(index.written)) {
+      const now = rowsOf.get(key.slice(prefix.length, -'.json'.length).split('/').slice(1).join('/'));
+      if (!built.has(key) && old.historyFrom === since && now !== undefined && now >= old.rows) gone.push(key);
+    }
+    if (gone.length) await bucket.delete(gone);
+    for (const key of gone) delete index.written[key];
     index.schema = SCHEMA; index.k = k; index.algo = ALGO;
     await bucket.put(`${prefix}index.json`, JSON.stringify(index, null, 1), { httpMetadata: { contentType: 'application/json' } });
     await bucket.put(`${prefix}README.md`, README, { httpMetadata: { contentType: 'text/markdown; charset=utf-8' } });
     Object.assign(status, { ok: true, state: 'done', since, last: finished, rows, records: records.length, downloaded, digestsRead, digestsWritten,
-      periods: docs.length, written, kept, suppressed: left.length, ms: Date.now() - t0 });
-    log.log(JSON.stringify({ aggregates: 'ok', mode: status.mode, to, rows, periods: docs.length, written, kept, suppressed: left.length, ms: status.ms }));
+      periods: docs.length, written, kept, removed: gone.length, suppressed: left.length, ms: Date.now() - t0 });
+    log.log(JSON.stringify({ aggregates: 'ok', mode: status.mode, to, rows, periods: docs.length, written, kept, removed: gone.length, suppressed: left.length, ms: status.ms }));
     await putStatus();
     return status;
   } catch (err) {

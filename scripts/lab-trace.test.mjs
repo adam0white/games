@@ -346,6 +346,19 @@ test('trace: false keeps no input in the trace, only page errors, hide and show'
   assert.deepEqual([run.data.start, run.data.summary, run.data.env.device], [{ mode: 'mix' }, { score: 7 }, 'phone']);
 });
 
+// A browser that signed in to the notes page (localStorage notes.k) says only that it is known; any other says nothing.
+test('a run from a browser signed in to the notes page carries a bare known mark, never the key', async () => {
+  for (const key of [null, 'tester-secret-value']) {
+    const p = page(); if (key) globalThis.localStorage.setItem('notes.k', key);
+    const { mod, seen, fetch } = await lab();
+    const rec = mod.lab('lantern', { fetch });
+    rec.notice(p.el('DIV')); rec.toggle(p.el('DIV')); rec.start({}); rec.end('dawn', {});
+    await settle(() => seen.some(r => r.data?.final));
+    assert.equal(joinRuns(seen)[0].data.env.known, key ? true : undefined);
+    assert.ok(!JSON.stringify(seen).includes('tester-secret'), 'the value stays in the browser');
+  }
+});
+
 // lab-43n: only an id made by switching recording back on is marked; a first visit, and a first tick under a browser
 // privacy signal, are new browsers.
 async function firstTick({ dnt }) {
