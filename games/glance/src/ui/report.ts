@@ -42,7 +42,9 @@ function fateWords(d: Dawn): string {
       ? 'Mill Lane stayed dry.'
       : d.mill === 'saved'
         ? 'Mill Lane flooded, but people had moved their things upstairs.'
-        : 'Mill Lane flooded before anyone knocked.',
+        : d.warnedAt === null
+          ? 'Mill Lane flooded. Nobody had been warned.'
+          : 'Mill Lane flooded. The warning came too late to help.',
   );
   if (d.square !== 'dry')
     parts.push(d.square === 'saved' ? 'The square flooded, but people were ready.' : 'The square flooded.');

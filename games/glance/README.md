@@ -1,10 +1,10 @@
 # The Glance
 
-[Play The Glance](https://play.adamwhite.work/glance/).
+[Play The Glance](https://pocketpicnic.party/glance/).
 
 You work at the river authority’s night desk. Keep water below the top of the dam. Keep the town dry, or warn people before it floods. Every new game runs twelve nights, through the weekend and a second week. The watch ends at the second Friday’s first light, or when water comes over the dam.
 
-New games use the implemented `extended-2` / `private-scenes-1` rules without a gameplay switch. Choose Valley dam (the default) or Upper dam for a new game. Upper is harder, with longer walks and slower water routing to town. Water keeps flowing between nights. Current HF4 files retain their complete source history. Older HF3 files are refused before replacing the held watch; keep the original file. Starting again from the game menu uses the public twelve-night rules at Valley dam; return to the title to choose Upper.
+New games use the implemented `extended-2` / `private-scenes-1` rules without a gameplay switch. Choose Valley dam (the default) or Upper dam for a new game. Upper is harder, with longer walks and slower water routing to town. Water keeps flowing between nights. A watch saved by an earlier version of the game cannot continue; the page says so and offers a new game. Starting again from the game menu uses the public twelve-night rules at Valley dam; return to the title to choose Upper.
 
 Every reading on the board is a keeper’s report. It can be wrong. “Read” is the time he wrote down, including any mistake. “Reported” is when his report reached you.
 
@@ -21,11 +21,11 @@ In a new game, a standing request waits for a new local level reading; the keepe
 
 For catch credit at dawn, ask for the same gauge again within twenty minutes of the wrong reading. A lightning flash within twenty minutes also counts for a wrong level reading. In a new game, marking that report as doubted also counts. Older watch editions are historical HF3 evidence and cannot load in this version. These rules do not make a report certain.
 
-The information button explains the current screen. The menu offers Automatic / Slow / Steady / Fast pace, Resume, Feedback, Full screen, All games, one recording switch and New game with confirmation.
+The information button explains the current screen. The menu offers Automatic / Slow / Steady / Fast pace, Resume, Feedback, Full screen, All games, one recording switch and New game with confirmation. “Help and version” holds the download of the run, the saved-file page and the version. The chosen pace stays in this browser.
 
 ## Saves, recording and replay
 
-The game saves progress in this browser. If saving fails, keep the page open while it retries. New game replaces the saved week only after the new week is ready.
+The game saves progress in this browser. If saving fails, keep the page open while it retries. New game replaces the saved week only after the new week is ready. A save holds the seed, the player's inputs and the game's state. It leaves out the person engine's history, which the seed and inputs rebuild; with that history a save passed the browser's storage limit by night 11.
 
 Recording links recorded play across games on this device. Use “Record play for the lab” in the menu to switch it off. Feedback sends a note; it is separate from saving progress. Feedback includes “I’m stopping” and “I’m confused”. Selecting either sends nothing; use Submit to send it with your optional verdict and note. A note receipt does not prove that optional run chunks arrived.
 

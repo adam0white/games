@@ -2,9 +2,9 @@
  * only inspections and complete native bytes; it never reconstructs a Person. */
 
 import { admitFile, admitNative, admitPublic, type FileContext, safeFile } from './file-admission.ts';
-import { cloneState, type GameState, newGame, planOf, queueInput, restoreState, step } from './sim/dam.ts';
+import { type GameState, newGame, planOf, queueInput, step } from './sim/dam.ts';
 import type { InspectionPacket } from './sim/display.ts';
-import { bodyForecast, journalWatch, predict, readPerson } from './sim/hf4.ts';
+import { bodyForecast, predict, readPerson } from './sim/hf4.ts';
 import { validateChapter } from './sim/passport.ts';
 import { practiceNight } from './sim/practice.ts';
 import { exportCurrent, importCurrent } from './sim/run.ts';
@@ -17,7 +17,6 @@ export function watchOwner(emit: (value: unknown) => void) {
     if (!state) throw Error('No watch is held.');
     return {
       full: exportCurrent(state),
-      journal: journalWatch(state.people[0]!),
       host: (({ people: _people, ...host }) => structuredClone(host))(state),
       people: state.people.map((p) => structuredClone(p)),
       bodies: state.people.map((p) => readPerson(p).body),
@@ -78,7 +77,7 @@ export function watchOwner(emit: (value: unknown) => void) {
         return;
       }
       if (kind !== 'mutate') throw Error('Unknown watch action.');
-      const previous = file ? cloneState(state) : undefined;
+      const previous = file ? exportCurrent(state) : undefined;
       if (value.input) queueInput(state, value.input);
       for (let n = 0; n < (value.minutes ?? 0) && state.phase === 'watch'; n++) step(state);
       const next = packet();
@@ -88,7 +87,7 @@ export function watchOwner(emit: (value: unknown) => void) {
           safeFile(JSON.stringify({ ...context, current: { ...next.full, castSources } }));
         } catch (error) {
           emit({ id, kind: 'progress', message: 'Keeping the current file unchanged…' });
-          state = restoreState(previous!);
+          state = importCurrent(previous);
           throw error;
         }
       revision++;

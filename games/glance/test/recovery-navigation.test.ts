@@ -182,13 +182,20 @@ it('offers a new game for an incompatible browser save without a resume loop', a
   localStorage.setItem(LOCAL_KEY, old);
   const app = await import('../src/ui/app.ts');
   app.start();
-  expect(document.body.textContent).toContain('This watch was saved by an older version. Start a new game.');
+  expect(document.getElementById('earlier-save')?.textContent).toBe(
+    'Your saved watch was made in an earlier version of the game, so it can’t continue.',
+  );
   expect(document.getElementById('cont')).toBeNull();
   expect(document.getElementById('retry-start')).toBeNull();
+  expect(document.getElementById('confirm-new')).toBeNull();
   expect(localStorage.getItem(LOCAL_KEY)).toBe(old);
+  // One press begins, with no question about the save it cannot use.
+  await click('new');
+  expect(app._debug.state?.phase).toBe('watch');
+  expect(app._debug.state?.minute).toBe(1320);
 });
 
-it('keeps preparation errors in Debug and gives the player a clear message', async () => {
+it('shows preparation errors only at ?lab=1 and gives every player a clear message', async () => {
   const { Continuity } = await import('../src/continuity.ts');
   vi.spyOn(Continuity.prototype, 'recoverPrepared').mockRejectedValue(Error('private diagnostic'));
   const host = document.getElementById('prepared-openings')!;
@@ -196,5 +203,23 @@ it('keeps preparation errors in Debug and gives the player a clear message', asy
   host.querySelector('button')!.click();
   await settle();
   expect(host.textContent).toContain('Could not open the saved game. Your saved watch is unchanged.');
-  expect(host.querySelector('details pre')?.textContent).toContain('private diagnostic');
+  expect(host.querySelector('.technical')?.textContent).toContain('private diagnostic');
+  host.querySelector('.technical')!.remove();
+  window.history.replaceState({}, '', '/');
+  host.querySelector('button')!.click();
+  await settle();
+  expect(host.textContent).not.toContain('private diagnostic');
 });
+
+it.each(['{"run":', 'null', '"text"', '{}', '{"run":{"game":"glance@hf414-1"}}'])(
+  'opens the earlier-version page for the damaged or old save %s, and begins again from it',
+  async (damaged) => {
+    localStorage.setItem(LOCAL_KEY, damaged);
+    const app = await import('../src/ui/app.ts');
+    app.start();
+    expect(document.getElementById('earlier-save')).not.toBeNull();
+    await click('new');
+    expect(app._debug.state?.phase).toBe('watch');
+    expect(JSON.parse(localStorage.getItem(LOCAL_KEY) ?? 'null')?.run?.state?.minute ?? 1320).toBe(1320);
+  },
+);
