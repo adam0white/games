@@ -153,14 +153,15 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
 - **Logs:** one JSON line per run with counts (`{"retune":"ok",...}`); never ids or report text. R2 trace spans hold
   object keys, which contain player ids, as the human-framework Worker's traces already do (kept seven days).
 - **Deploy:** `cd workers/retune && npx wrangler deploy` from a clean checkout of `main`. Roll back with
-  `npx wrangler rollback <version-id>`. A one-off real run: deploy with `--triggers "<minute> <hour> * * *"` a few
-  minutes ahead, wait for it, then deploy again without the flag. Locally against the real bucket: copy `wrangler.jsonc`,
+  `npx wrangler rollback <version-id>`. A one-off real run: deploy with
+  `--triggers "<minute> <hour> * * *" "23 9 */2 * *" "47 10 * * TUE"`, the time at least 20 minutes ahead (on 2026-12-15 a
+  time 4 minutes ahead did not fire), wait for it, then deploy again without the flag. Locally against the real bucket: copy `wrangler.jsonc`,
   add `"remote": true` to the R2 binding, run `npx wrangler dev -c <copy> --test-scheduled` and open
   `/__scheduled?cron=23+9+*/2+*+*`; delete the copy after.
 
-The Mac scheduled task stays until the cloud run has produced a report on its own schedule (first due 2026-12-09
-09:23 UTC; a one-off run on 2026-12-08 08:41 UTC matched the local report); after that, a pass can start from the
-cloud report instead of step 1.
+The Mac scheduled task starts each pass from the cloud report (the owner, 2026-12-15, bead lab-ulsb). It builds the report
+locally only when the cloud run failed or is missing. The scheduled 2026-12-09 cloud report matched a local rebuild from
+the same index rows, line for line.
 
 ## Aggregates
 
