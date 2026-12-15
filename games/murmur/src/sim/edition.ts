@@ -76,6 +76,7 @@ const RETAINED_STRENGTHS = {
   tiredPull: 0.2,
   weekTwoPull: 0.1,
   pullMultiplier: 1,
+  whisperBonus: 0,
 };
 
 const WILLINGNESS_STRENGTHS = {
@@ -84,6 +85,7 @@ const WILLINGNESS_STRENGTHS = {
   holdBelow: 0,
   holdsPerDay: 2,
   pullMultiplier: 0.75,
+  whisperBonus: 0.1,
 };
 
 export const rulesFor = (v: string) => (hasWillingness(v) ? WILLINGNESS_STRENGTHS : RETAINED_STRENGTHS);

@@ -56,6 +56,7 @@ import { thirdWeekHerLine, thirdWeekNote, thirdWeekThreads } from './week3.ts';
 
 export { listens } from './listening-editions.ts';
 
+import { freshResult } from './result-lines.ts';
 import type {
   Answer,
   Ctx,
@@ -231,7 +232,7 @@ const holdsLeft = (s: GameState) => Math.max(0, rulesFor(s.version).holdsPerDay 
 export const insistCarries = (s: GameState) =>
   trustOf(s, YOU) >= rulesFor(s.version).holdBelow && holdsLeft(s) > 0;
 
-type Suggestion = { option: string; insist: boolean; bonus?: number };
+type Suggestion = { option: string; insist: boolean; whisper?: boolean };
 
 /** Preview and submission use the same trust-dependent advice strength. */
 function suggestionFor(s: GameState, said: Suggestion) {
@@ -245,7 +246,7 @@ function suggestionFor(s: GameState, said: Suggestion) {
       ? Math.max(rules.hold, tap)
       : said.insist && !hasWillingness(s.version)
         ? tap / 2
-        : Math.min(1, tap + (said.bonus ?? 0)),
+        : Math.min(1, tap + (said.whisper ? rules.whisperBonus : 0)),
   };
 }
 
@@ -396,7 +397,7 @@ function lockWords(
 }
 
 /** The open card as the player sees it. Pure: no state change, no randomness. */
-export function cardView(s: GameState, whisperBonus?: number): CardView | null {
+export function cardView(s: GameState): CardView | null {
   const m = openMoment(s),
     card = s.card;
   if (!m || !card) return null;
@@ -431,14 +432,14 @@ export function cardView(s: GameState, whisperBonus?: number): CardView | null {
     ]),
   );
   const pull = pullFor(s, m, c, card);
-  const resultFor = (option: Opt, insist: boolean, bonus?: number) =>
+  const resultFor = (option: Opt, insist: boolean, whisper = false) =>
     previewChoice(s.hf, {
       cardId: m.id,
       at: s.minute * 60_000,
       place: m.place,
       options: opts,
       pull,
-      said: suggestionFor(s, { option: option.id, insist, bonus }),
+      said: suggestionFor(s, { option: option.id, insist, whisper }),
       fulfills,
       advances,
     });
@@ -474,16 +475,14 @@ export function cardView(s: GameState, whisperBonus?: number): CardView | null {
       };
     }),
   };
-  if (whisperBonus !== undefined) {
-    const match = opts.find((option) => canWhisper(s, option));
-    if (match?.phrase) {
-      const outcome = resultFor(match, false, whisperBonus);
-      view.whisper = {
-        option: match.id,
-        phrase: match.phrase.text,
-        lean: outcome ? leanOf(outcome.verdict) : 'unknown',
-      };
-    }
+  const learned = opts.find((option) => canWhisper(s, option));
+  if (learned?.phrase) {
+    const outcome = resultFor(learned, false, true);
+    view.whisper = {
+      option: learned.id,
+      phrase: learned.phrase.text,
+      lean: outcome ? leanOf(outcome.verdict) : 'unknown',
+    };
   }
   if (m.hint && !s.hinted.includes(m.hint)) view.hint = m.hint;
   const label = RESOLVE_FOR[m.id.split('-')[0] ?? ''];
@@ -498,6 +497,7 @@ function resolveLine(label: string): string {
   return `I said I’d keep ${label}.`;
 }
 
+/** A phrase she has learned can be whispered once a day, on a card that offers its option. */
 function canWhisper(s: GameState, option: Opt): boolean {
   const id = option.phrase?.id;
   return (
@@ -505,19 +505,6 @@ function canWhisper(s: GameState, option: Opt): boolean {
     s.phrases.some((phrase) => phrase.id === id) &&
     !s.stats.whispered?.includes(id ?? '')
   );
-}
-
-/** Try a candidate bonus without introducing a notebook input before it has been measured. */
-export function tryWhisper(s: GameState, optionId: string, bonus: number): void {
-  const m = openMoment(s);
-  if (!m || s.phase !== 'day') return;
-  const phrase = optionsOf(s, m).find((option) => option.id === optionId && canWhisper(s, option))?.phrase;
-  if (!phrase) return;
-  admit(s, (draft) => {
-    draft.stats.whispered ??= [];
-    draft.stats.whispered.push(phrase.id);
-    resolve(draft, { option: optionId, insist: false, bonus });
-  });
 }
 
 // ---------- inputs ----------
@@ -561,8 +548,10 @@ function apply(s: GameState, inp: Input) {
   if (inp.kind === 'say') {
     if (s.phase !== 'day' || !s.card) return;
     const m = castMoment(s, momentById(s.card.moment, s.version));
-    if (!optionsOf(s, m).some((o) => o.id === inp.option)) return;
-    resolve(s, { option: inp.option, insist: inp.insist === true });
+    const option = optionsOf(s, m).find((o) => o.id === inp.option);
+    if (!option) return;
+    const whisper = inp.whisper === true && canWhisper(s, option);
+    resolve(s, { option: inp.option, insist: inp.insist === true && !whisper, whisper });
     return;
   }
   if (inp.kind === 'quiet') {
@@ -736,6 +725,11 @@ function resolve(s: GameState, said: Suggestion | null) {
   if (said) {
     answer.said = said.option;
     answer.insisted = insisted === true;
+    const phrase = said.whisper ? opts.find((option) => option.id === said.option)?.phrase : undefined;
+    if (phrase) {
+      answer.whispered = phrase.text;
+      s.stats.whispered = [...(s.stats.whispered ?? []), phrase.id];
+    }
     s.stats.said++;
     if (insisted) s.stats.insisted++;
     if (resolution) {
@@ -809,7 +803,7 @@ function resolve(s: GameState, said: Suggestion | null) {
       });
       if (extra.completed) recordFact(s, `${m.id}:also`, selected.alsoDoes.action, hfMinute(s));
     }
-    say(s, 'narrator', encounter ?? done ?? text(selected.done, c));
+    say(s, 'narrator', freshResult(s.usedLines, encounter ?? done ?? text(selected.done, c)));
     const callsBefore = s.flags.calls ?? 0;
     m.after?.(s, selected.id);
     if (s.facts) s.flags.calls = callFacts(s).length;
@@ -1093,7 +1087,7 @@ function nextDay(s: GameState) {
       s,
       'narrator',
       s.facts
-        ? `She lay awake past midnight because of ${coffeeWords(coffee)}.`
+        ? freshResult(s.usedLines, `She lay awake past midnight because of ${coffeeWords(coffee)}.`)
         : 'She lay awake past midnight because of the third coffee.',
     );
   else if (minuteOfDay(bed) > 23 * 60 || minuteOfDay(bed) < 4 * 60)

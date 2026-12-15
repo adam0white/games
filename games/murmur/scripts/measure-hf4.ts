@@ -14,15 +14,24 @@ import {
   queueInput,
   runToCard,
   trustOf,
-  tryWhisper,
   weekdayOf,
   weekOf,
 } from '../src/sim/game.ts';
-import { peopleKept, SLIPPED_SHARE } from '../src/sim/standing.ts';
+import { peopleKept, SLIPPED_SHARE, weekStanding } from '../src/sim/standing.ts';
 import type { Answer, GameState, NewInput } from '../src/sim/types.ts';
 
 const SEEDS = [1000, 1001, 1002, 1003];
-const POLICIES = ['first', 'last', 'hold-monday', 'willing', 'silent', 'pull', 'random', 'whisper'] as const;
+const POLICIES = [
+  'first',
+  'last',
+  'hold-monday',
+  'willing',
+  'silent',
+  'pull',
+  'random',
+  'whisper',
+  'random-whisper',
+] as const;
 type Policy = (typeof POLICIES)[number];
 type Choices = Pick<CardView, 'pullTo' | 'whisper'> & {
   options: Pick<CardView['options'][number], 'id' | 'isPull' | 'lean' | 'pushed'>[];
@@ -30,6 +39,8 @@ type Choices = Pick<CardView, 'pullTo' | 'whisper'> & {
 
 function randomChoice(seed: number) {
   let value = seed;
+  // Neighbouring seeds give almost the same first number, so mix the seed before the first draw.
+  for (let n = 0; n < 4; n++) value = (Math.imul(value ^ (value >>> 15), 1664525) + 1013904223) >>> 0;
   return (length: number) => {
     value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
     return Math.floor((value / 0x100000000) * length);
@@ -53,7 +64,8 @@ function decision(
       return { kind: 'quiet' };
     case 'pull':
       return { kind: 'say', option: card.pullTo };
-    case 'random': {
+    case 'random':
+    case 'random-whisper': {
       // Sample uniformly from all offered taps and the quiet button.
       const option = card.options[random(card.options.length + 1)];
       return option ? { kind: 'say', option: option.id } : { kind: 'quiet' };
@@ -77,10 +89,10 @@ function decision(
 function choices(s: GameState, policy: Policy): Choices | null {
   if (
     policy === 'willing' ||
-    policy === 'whisper' ||
+    policy.endsWith('whisper') ||
     (policy === 'first' && s.day <= 6 && hasWillingness(s.version))
   )
-    return cardView(s, policy === 'whisper' ? 0.1 : undefined);
+    return cardView(s);
   const moment = openMoment(s);
   if (!moment) return null;
   return {
@@ -109,6 +121,7 @@ function standing(s: GameState) {
     total,
     people,
     byPromises,
+    verdict: weekStanding(s)?.kind,
     byTwo: byPromises && people.length >= 2,
     byThree: byPromises && people.length >= 3,
   };
@@ -154,7 +167,7 @@ function measure(seed: number, edition: string, policy: Policy, lastWeek: number
       day.possible += reasonable.filter((option) => lands(option.lean)).length;
       day.options += reasonable.filter((option) => option.lean !== 'unknown').length;
       const input = decision(s, card, policy, random);
-      if (card.whisper) {
+      if (policy.endsWith('whisper') && card.whisper) {
         const week = weekOf(s.day);
         whispers[week] ??= {};
         const buckets = whispers[week];
@@ -162,7 +175,7 @@ function measure(seed: number, edition: string, policy: Policy, lastWeek: number
         buckets[band] ??= whisperResult();
         const result = buckets[band];
         const wouldTap = ordinaryTapLands(s, card.whisper.option);
-        tryWhisper(s, card.whisper.option, 0.1);
+        queueInput(s, { kind: 'say', option: card.whisper.option, whisper: true });
         const didWhisper = heard(s.answer);
         result.tried++;
         result.tap += Number(wouldTap);

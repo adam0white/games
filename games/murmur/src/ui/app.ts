@@ -162,6 +162,8 @@ function writePref(key: string, value: string) {
 }
 const SCENE_LOOK = 'murmur-scene-look';
 const NO_TIMER = 'murmur-no-timer';
+/** Turn on when the title screen offers Halil. Until then the last page must not suggest him. */
+const HALIL_PLAYABLE: boolean = false;
 function sceneLook(): Look {
   const look = readPref(SCENE_LOOK);
   return look === 'lamp' || look === 'off' ? look : 'ink';
@@ -586,6 +588,9 @@ function infoPage() {
             hasWillingness(s?.version)
               ? '<p>You can insist twice a day. After that, holding counts as a tap.</p>'
               : '<p>When her trust is low, she hears a hold as a weaker suggestion.</p>',
+            hasWillingness(s?.version)
+              ? '<p>When she has learned some of your words, you can whisper them on a choice they fit. A whisper is a little stronger than a tap. Each one works once a day.</p>'
+              : '',
             '<p>Choose “Say nothing” to let her decide without your advice. The pencil handwriting shows the other voice.</p>',
             '<p>Under “Your voice”, the first line shows how much she trusts you. The words below each choice show how she feels about it.</p>',
             '<p>“She is willing.” A tap should be enough.</p>',
@@ -1153,7 +1158,7 @@ function records(): MomentRecord[] {
 
 function recordHtml(record: MomentRecord): string {
   const yours = record.said
-    ? `You ${record.insisted ? 'insisted on' : 'suggested'} ${esc(quotedWords(record.said.ink))}${record.said.id === record.chosen.id ? ' ✓' : esc(otherChoiceWords(record))}`
+    ? `You ${record.insisted ? 'insisted on' : record.answer.whispered ? 'whispered' : 'suggested'} ${esc(quotedWords(record.answer.whispered ? sentenceWords(record.answer.whispered) : record.said.ink))}${record.said.id === record.chosen.id ? ' ✓' : esc(otherChoiceWords(record))}`
     : `You said nothing${record.quiet === 'timeout' ? ' because time ran out' : ''}. She chose ${esc(quotedWords(record.chosen.ink))}`;
   const a = record.answer;
   const reply = s ? replyWords(s, a, record.chosenLabel) : undefined;
@@ -1300,8 +1305,10 @@ function drawSheet() {
     for (const b of options) bindChoice(b, (held) => sayIt(b.dataset.o ?? '', held), true);
     const silence = el.querySelector<HTMLButtonElement>('#hush');
     if (silence) bindChoice(silence, hush);
+    const whisper = el.querySelector<HTMLButtonElement>('#whisper');
+    if (whisper) bindChoice(whisper, () => whisperIt(whisper.dataset.o ?? ''));
     if (!choiceAvailable()) {
-      guardedChoices = silence ? [...options, silence] : options;
+      guardedChoices = [...options, silence, whisper].filter((button) => button !== null);
       for (const button of guardedChoices) button.disabled = true;
     }
     return;
@@ -1352,6 +1359,9 @@ function cardHtml(v: CardView): string {
         `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" ${holdLimit ? `aria-describedby="hold-limit" title="${esc(holdLimit)}"` : 'title="Tap to suggest. Hold or press Shift+Enter to insist."'}><span class="fill"></span><span class="ink" data-trust="${trust}">${esc(o.ink)}</span><span class="lean notebook-text">${willingnessWords(o.lean, o.pushed, !!holdLimit)}</span></button>`,
     )
     .join('');
+  const whisper = v.whisper
+    ? `<button class="whisper" id="whisper" data-o="${esc(v.whisper.option)}"><span class="whisper-words">Whisper: ${esc(quotedWords(sentenceWords(v.whisper.phrase)))}</span><span class="lean notebook-text">${willingnessWords(v.whisper.lean, v.whisper.lean)}</span></button>`
+    : '';
   const words = scenePreview(sceneWords(s, v.scene, s.card?.openedAt ?? s.minute));
   return `<div class="card">
     <div class="card-reading">
@@ -1362,9 +1372,9 @@ function cardHtml(v: CardView): string {
       </div>
       <button type="button" class="card-more" aria-controls="card-text" hidden>More</button>
     </div>
-    <div class="opts card-actions"><p class="voice-label your-label" data-voice="you">Your voice</p>
-      <p class="voice-trust" data-level="${trust}">${yourVoiceWords(tYou)}</p>
-      ${holdLimit ? `<p class="voice-trust" id="hold-limit">${esc(holdLimit)}</p>` : ''}${opts}
+    <div class="opts card-actions"><div class="your-head"><p class="voice-label your-label" data-voice="you">Your voice</p>
+      <p class="voice-trust" data-level="${trust}">${yourVoiceWords(tYou)}</p></div>
+      ${holdLimit ? `<p class="voice-trust" id="hold-limit">${esc(holdLimit)}</p>` : ''}${whisper}${opts}
       <button class="hush" id="hush">Say nothing</button>
     </div>
   </div>`;
@@ -1564,6 +1574,10 @@ function sayIt(option: string, insist: boolean): Answer | null {
   return answerCard(insist ? { kind: 'say', option, insist: true } : { kind: 'say', option });
 }
 
+function whisperIt(option: string): Answer | null {
+  return answerCard({ kind: 'say', option, whisper: true });
+}
+
 // ---------- evening ----------
 
 function evening() {
@@ -1643,7 +1657,12 @@ function ending() {
   if (!s?.final) return;
   const f = s.final;
   const events = recapEvents(s, records());
-  const suggestions = anotherWeekSuggestions(s, events, records(), readPref('murmur-halil-v1') !== null);
+  const suggestions = anotherWeekSuggestions(
+    s,
+    events,
+    records(),
+    !HALIL_PLAYABLE || readPref('murmur-halil-v1') !== null,
+  );
   const standing = weekStanding(
     s.facts
       ? s

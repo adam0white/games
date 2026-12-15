@@ -51,7 +51,8 @@ export function assertNotebookState(s: GameStateSnapshot): void {
       input.kind === 'say' &&
       (typeof input.option !== 'string' ||
         !input.option ||
-        (input.insist !== undefined && typeof input.insist !== 'boolean'))
+        (input.insist !== undefined && typeof input.insist !== 'boolean') ||
+        (input.whisper !== undefined && typeof input.whisper !== 'boolean'))
     )
       throw Error('Malformed suggestion.');
     if (input.kind === 'cast-pause' && !['dilan', 'aylin', 'ece', 'murat'].includes(input.role))
