@@ -92,6 +92,16 @@ const unforgiven = (resident: RState, sort: (m: Memory) => boolean): Memory | un
 export const unforgivenLie = (resident: RState): Memory | undefined => unforgiven(resident, isLie);
 /** Why they would refuse whatever else went well: a lie, or a decision against what their vote rested on. */
 export const standingRefusal = (resident: RState): Memory | undefined => unforgiven(resident, endsPromise);
+/**
+ * They have refused or taken a promise back, and one more request settled for them would not change that.
+ * Returns the complaint that stands in the way. The player has already heard their answer.
+ */
+export const afterOneFavour = (resident: RState): Memory | undefined => {
+  const memories = resident.memories ?? [];
+  return resident.word === 'no' && weigh(memories) + WEIGHTS.helped < ENOUGH
+    ? complaint(memories)
+    : undefined;
+};
 /** The promise still stands, and one more bad day would end it. Good work brings it back. */
 export const isWavering = (resident: RState): boolean =>
   sinceWeight(sincePromise(resident).map((m) => m.kind)) <= UNSURE;

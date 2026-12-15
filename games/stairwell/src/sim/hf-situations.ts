@@ -8,9 +8,10 @@ import {
 import { nameOf } from './building-words.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingObservation } from './hf-game.ts';
 import { caretakerScene } from './hf-player-actions.ts';
-import { promiseAfter, remember as rememberWeek } from './hf-vote.ts';
+import { afterOneFavour, promiseAfter, remember as rememberWeek } from './hf-vote.ts';
 import { type BuildingWorld, reportBuilding, sayBuilding } from './hf-world.ts';
 import { DRAW, hashUnit } from './rng.ts';
+import { memoryWords } from './vote-words.ts';
 
 const MINS_PER_DAY = 1440;
 const OPENING_MINUTES = [10 * 60 + 20, 15 * 60 + 15] as const;
@@ -342,10 +343,15 @@ export function activeContestedSituation(world: BuildingWorld) {
   if (!current) return;
   const copy = scenario(current);
   const [first, second] = copy.choices;
-  const [a, b] = current.people.map(nameOf);
+  const [a, b] = current.people;
   // The one thing a decision can cost on Sunday that the player already knows.
   const story = isStoryRequest(current);
-  const cost = (helped: string | undefined, down: Rid) => {
+  const cost = (up: Rid, down: Rid) => {
+    const helped = world.residents.find((entry) => entry.id === up);
+    const short = helped && afterOneFavour(helped);
+    const notYet = short
+      ? ` ${nameOf(up)} will still not promise you a vote for this alone: “${memoryWords(world, up, short)}”`
+      : '';
     const resident = world.residents.find((entry) => entry.id === down);
     const then = resident ? promiseAfter(resident, story ? 'crossed' : 'let-down') : 'none';
     const name = nameOf(down);
@@ -355,7 +361,7 @@ export function activeContestedSituation(world: BuildingWorld) {
         : then === 'none' && story
           ? ` ${name}’s vote rests on this.`
           : '';
-    return `Helps ${helped}. ${story ? `Goes against ${name}.` : `Lets ${name} down.`}${vote}`;
+    return `Helps ${nameOf(up)}.${notYet} ${story ? `Goes against ${name}.` : `Lets ${name} down.`}${vote}`;
   };
   return {
     id: current.opensAt,
@@ -367,8 +373,8 @@ export function activeContestedSituation(world: BuildingWorld) {
       : 'Both of them will remember it when they vote on Sunday.',
     closesAt: closes(current),
     choices: [
-      { label: `${first.label} · ${first.minutes} min`, cost: cost(a, current.people[1]) },
-      { label: `${second.label} · ${second.minutes} min`, cost: cost(b, current.people[0]) },
+      { label: `${first.label} · ${first.minutes} min`, cost: cost(a, b) },
+      { label: `${second.label} · ${second.minutes} min`, cost: cost(b, a) },
     ] as const,
   };
 }

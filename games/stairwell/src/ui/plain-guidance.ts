@@ -5,6 +5,7 @@ import { claimWords, nameOf } from '../sim/building-words.ts';
 import type { GameState } from '../sim/hf-view.ts';
 import { clockOf, dayOf, dayStart, openTasks } from '../sim/hf-view.ts';
 import { STORY_FACTS } from '../sim/stories.ts';
+import { eveningLine, shownLines } from './day-log.ts';
 import type { Tellable } from './native-reads.ts';
 
 /** The caretaker's own lines are stored under the internal id `kapici`. */
@@ -264,7 +265,12 @@ export function currentNotice(text: string, minute: number): string {
 }
 
 export function dayJournalRows(s: GameState): JournalRow[] {
-  return journalRows(s.said, parcelNotices(s.tasks))
+  const evening = eveningLine(s.said, s.minute);
+  const notices = [
+    ...parcelNotices(s.tasks),
+    ...(evening ? [{ key: `talk:${dayOf(s.minute)}`, said: evening }] : []),
+  ];
+  return journalRows(shownLines(s.said), notices)
     .filter(({ said }) => said.at > dayStart(dayOf(s.minute)) - 180 || said.kind === 'margin')
     .slice(-40)
     .map(({ key, said }) => ({ key, said: { ...said, text: currentNotice(said.text, s.minute) } }));

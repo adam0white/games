@@ -1,7 +1,6 @@
 import { RESIDENTS, RIDS, type Rid } from '../sim/building-cast.ts';
 import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
 import { activeContestedSituation } from '../sim/hf-situations.ts';
-import { NOTHING_HEARD } from '../sim/hf-speech.ts';
 import {
   clockOf,
   dayOf,
@@ -13,6 +12,7 @@ import {
 } from '../sim/hf-view.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS } from '../sim/stories.ts';
+import { freshWords } from './day-log.ts';
 import { pendingParcelAtDoor } from './plain-guidance.ts';
 
 /** Game minutes in one second. Automatic chooses its own rate between Slow and Fast. */
@@ -171,9 +171,15 @@ const said = (due: Warning[]): string =>
 /** How far Skip went, and in plain words what it stopped for. */
 export type Skipped = { minutes: number; reason: string };
 
-/** Someone the caretaker still has business with: an order in hand, today's news, or the question about Sunday. */
+/**
+ * Someone the caretaker still has business with: an order in hand, the question about Sunday, or a person who
+ * has not said a word to them today.
+ */
 const wanted = (state: GameState, resident: GameState['residents'][number]): boolean =>
-  resident.newsDay !== dayOf(state.minute) ||
+  (resident.newsDay !== dayOf(state.minute) &&
+    !state.said.some(
+      (line) => line.who === resident.id && line.kind === 'voice' && dayOf(line.at) === dayOf(state.minute),
+    )) ||
   (!resident.word && dayOf(state.minute) >= 4) ||
   openTasks(state).some((task) => task.for === resident.id && task.carried);
 
@@ -201,11 +207,6 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
   const working = !!state.k.walk || state.k.busyUntil > start;
   const walking = !!state.k.walk && state.k.walk.from !== state.k.walk.to;
   const requests = activeContestedSituation(state)?.id;
-  // Talk the player has heard before is no reason to stop.
-  const heard = new Set<string>([
-    ...NOTHING_HEARD,
-    ...state.said.filter((entry) => entry.kind === 'heard').map((entry) => entry.text),
-  ]);
   while (
     state.phase === 'day' &&
     (task ? pendingParcelAtDoor(state, task, state.k.at) : state.minute < start + 840)
@@ -222,13 +223,8 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
     if (task) continue;
     if (working && !state.k.walk && state.k.busyUntil <= state.minute)
       return stopped(walking ? 'You have arrived.' : 'You have finished.');
-    const words = state.said.find(
-      (entry) =>
-        (entry.n ?? -1) >= line &&
-        entry.kind !== 'journal' &&
-        entry.kind !== 'margin' &&
-        !(entry.kind === 'heard' && heard.has(entry.text)),
-    );
+    // Talk the player has heard before is no reason to stop.
+    const words = freshWords(state.said, line).find((entry) => entry.kind !== 'margin');
     if (words)
       return stopped(
         words.kind === 'heard'

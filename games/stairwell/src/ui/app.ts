@@ -1,4 +1,5 @@
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
+import { freshWords, shownLines } from './day-log.ts';
 import { orderRows, prioritizedOrders, recommendedOrder } from './order-rows.ts';
 import { tutorialPrompt } from './tutorial.ts';
 /**
@@ -128,7 +129,7 @@ import {
 import { canWait, PLANNING, playback, SPEEDS } from './playback.ts';
 import { nightRecap, voteCount, voteLine, voteLines } from './recap.ts';
 import { savePoint } from './save-point.ts';
-import { drawBuilding } from './scene/scene.ts';
+import { drawBuilding, fitLabels } from './scene/scene.ts';
 import { beforeDawn, sceneView } from './scene/view.ts';
 
 const candidates = new Set<NativeOwner>();
@@ -798,8 +799,7 @@ async function send(inp: NewInput, beforeGo?: () => false | void) {
   ui.acc = 0;
   voiceFrom = lines;
   if (inp.kind === 'go') ui.readUntil = 0;
-  else if (s.said.some((line) => (line.n ?? -1) >= lines && line.kind !== 'journal'))
-    ui.readUntil = performance.now() + 6000;
+  else if (freshWords(s.said, lines).length) ui.readUntil = performance.now() + 6000;
   save();
   const checkpoint = inp.kind === 'next' ? checkpointContinuity() : undefined;
   render(false);
@@ -950,6 +950,7 @@ export async function start() {
     if (el) restoreJournalAfterReflow(el);
     const day = app().querySelector<HTMLElement>('.day');
     if (day) updateConversationTools(day);
+    for (const targets of app().querySelectorAll('.targets')) fitLabels(targets);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) save();
@@ -1023,13 +1024,13 @@ async function loop(t: number) {
         if (savePoint(s) !== point) save();
         if (!canAdvance(s)) break;
         if (
-          s.said.some((line) => (line.n ?? -1) >= lines && line.kind !== 'journal') ||
+          freshWords(s.said, lines).length > 0 ||
           openTasks(s)
             .map((task) => task.id)
             .join(',') !== tasks ||
           faceToFace(s).join(',') !== faces
         ) {
-          const words = s.said
+          const words = shownLines(s.said)
             .filter((line) => (line.n ?? -1) >= lines)
             .map((line) => line.text)
             .join(' ');
@@ -2396,7 +2397,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
       <button data-a="news" ${asked || !present ? 'disabled' : ''}>${fund ? 'Ask about the fund' : 'Anything new?'}${asked ? '<span class="h">You asked today. Ask again tomorrow.</span>' : ''}</button>
       <button data-rest>Rest 10 minutes</button>
       <button data-a="tell" ${!present ? 'disabled' : ''}>Tell…</button>
-      ${canReplyBuilding(s, who) ? `<button data-reply="thank">Thank you for telling me</button><button data-reply="listen">I am listening</button><p class="soft small">${REPLY_EXPLAINED}</p>` : ''}
+      ${canReplyBuilding(s, who) ? `<button data-reply="thank">Thank you for telling me</button><button data-reply="listen">I am listening</button>${s.residents.some((r) => r.sitDay > 0 && r.sitDay < dayOf(s.minute)) ? '' : `<p class="soft small">${REPLY_EXPLAINED}</p>`}` : ''}
       <button data-a="sit" ${sat || !present ? 'disabled' : ''}>Sit together${sat ? '<span class="h">You sat together today. Return tomorrow.</span>' : ''}</button>
       ${who === 'derya' && s.secrets[PRIVATE_FACTS.derya] === undefined ? `<button data-a="sit-boundaries" ${!present ? 'disabled' : ''}>Ask about her work and training<span class="h">${sat ? 'Two minutes.' : 'Two minutes. You can still sit together today.'}</span></button>` : ''}
 ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefined && !s.month.helped[who] ? `<button data-help-story ${!present || s.k.at !== `door:${who}` ? 'disabled' : ''}>Offer to ${esc(PRIVATE_WORK[who].label)}<span class="h">A private confidence and their agreement are needed. It takes time before seven.</span></button>` : ''}
