@@ -75,10 +75,14 @@ export function affectedGames(registry, paths) {
 // The games a CI run checks. A pull request that changes shared code would check every game, about an hour; that run
 // happens nightly instead, but the pull request still checks each game it changes itself (a game PR that also touched
 // the lockfile or a script used to check none). The run on main after a merge checks none: Deploy waits for it.
+// A pull request that changes the framework's patch checks every game: it changes every simulation, and several
+// merged on 2026-12-15 with no game tests run.
+const FRAMEWORK_PATCH = 'patches/@adam0white__human-framework@';
 export function gamesToCheck(registry, paths, event) {
   if (event === 'push') return [];
   const affected = affectedGames(registry, paths);
   if (event !== 'pull_request' || registry.games.length < 2 || affected.length < registry.games.length) return affected;
+  if (paths.some(p => p.startsWith(FRAMEWORK_PATCH))) return affected;
   return registry.games.filter(g => paths.some(p => p.startsWith(`games/${g.slug}/`))).map(g => g.slug);
 }
 export function checkResults(results, count, total = count) {
