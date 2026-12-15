@@ -11,7 +11,7 @@ import type {
 } from '@adam0white/human-framework';
 import { canonicalPersona, type LifePreparation } from '@adam0white/lab-client';
 import { KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
-import { foundWorkLine, JOB_THANKS, LATE_LINES, THANKS } from './building-copy.ts';
+import { foundWorkLine, JOB_THANKS, LATE_LINES, THANKS, VOTE_NOTE } from './building-copy.ts';
 import { assertPlainBuildingData, decodeBuildingInput, decodeBuildingWorld } from './building-decode.ts';
 import type { NewInput, Place, Task } from './building-types.ts';
 import { buildingOffer, buildingSpec, emptyPortableOpening, OPENING, openingPerson } from './hf-authoring.ts';
@@ -1288,6 +1288,8 @@ function turnBuildingPage(world: BuildingWorld): void {
     openingLines[day + 1] ?? 'The bakery opens at seven. The building still needs its daily work.',
     'journal',
   );
+  // Told once, the day before residents start to answer. Otherwise a player who never asks cannot know the rule.
+  if (day + 1 === 3) sayBuilding(world, 'narrator', VOTE_NOTE, 'event');
 }
 
 /** Available free-time choices authored by the building, scored only by HF. */

@@ -118,3 +118,7 @@ const RAISE_ANSWERS: Record<Rid, { yes: string; no: string }> = {
   },
 };
 export const raiseOpening = (who: Rid, yes: boolean): string => RAISE_ANSWERS[who][yes ? 'yes' : 'no'];
+
+/** Wednesday morning, under the caretaker's door. */
+export const VOTE_NOTE =
+  'Mr Burak left a note under your door: “About your raise on Sunday. I vote yes only if you ask me, or if you have settled something for me. The others are the same. From Thursday, ask each of us at the door.”';

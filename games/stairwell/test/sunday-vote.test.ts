@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { RIDS, type Rid } from '../src/sim/building-cast.ts';
+import { VOTE_NOTE } from '../src/sim/building-copy.ts';
 import { decodeBuildingWorld } from '../src/sim/building-decode.ts';
 import { MEMORY_KINDS, type Memory } from '../src/sim/building-types.ts';
 import {
@@ -298,3 +299,13 @@ test('in a played week every claim at the meeting points at a real event, and th
   expect(meeting?.raise).toBe((meeting?.yes ?? 0) >= 4);
   expect(replayBuilding(structuredClone(buildingEngine(world).checkpoint())).meeting).toEqual(meeting);
 }, 900_000);
+
+test('by Wednesday a player who never asks has been told that residents must be asked', () => {
+  const world = openBuilding(7);
+  while (world.minute < 2 * 1440 + 420 || world.phase !== 'day')
+    if (world.phase === 'day') advanceBuildingMinute(world);
+    else actBuilding(world, { kind: 'next' });
+  const notes = world.said.filter((line) => line.text === VOTE_NOTE);
+  expect(notes).toMatchObject([{ kind: 'event', at: world.minute }]);
+  expect(world.inputs.some((input) => input.kind === 'word')).toBe(false);
+});
