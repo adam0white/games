@@ -12,6 +12,7 @@ The third climb never opened on a phone. `restoreRun` executes the whole accepte
 - A downloaded run holds the seed and the inputs, and opening it plays them again and compares the result, with a SHA-256 of the whole run state.
 - The complete source Run of a person who left is no longer kept here or in a file. What stays is the person's envelope and the SHA-256 and time of the Run they left. Another game still gets the same person; nobody can replay that person's own past from the envelope alone.
 - The owner decided on 2026-12-15 that saves may break: versions 1 and 2 get one page and a new season. No migration.
+- The valley days run first and the comparison after them, never together: together they took WebKit past 1 GB.
 - The game lives the valley days on a branch while the player reads the results. A request at the hut changes the people, so those days begin again.
 - The lab receives the play log (`tapeOf`), never a saved state. Full saves were over the client's 8,388,608 character limit from the second climb, so those climbs were never recorded.
 

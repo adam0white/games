@@ -3214,8 +3214,24 @@ export class Game {
       return;
     }
     this.stopDebrief();
-    const at = { climb, checked: 0, of: 0, state: 'working' as 'working' | 'done' | 'failed' };
+    const at: NonNullable<Game['comparing']> = { climb, checked: 0, of: 0, state: 'working' };
     this.comparing = at;
+    this.showDebrief();
+    clearTimeout(this.prepareTimer);
+    if (!SEASON[climb.climbNo]) {
+      this.startComparison(at);
+      return;
+    }
+    // One long task at a time: both together took a phone's browser past a gigabyte. The way on comes first.
+    this.prepareTimer = setTimeout(async () => {
+      if (!this.current() || this.climb !== climb) return;
+      if (!this.transitioning && !this.releaseBoundary) await this.prepareNext().result.catch(() => {});
+      if (this.current() && this.comparing === at && !this.transitioning) this.startComparison(at);
+    }, PREPARE_MS);
+  }
+
+  private startComparison(at: NonNullable<Game['comparing']>): void {
+    const climb = at.climb;
     const w = new Worker(new URL('./debrief.worker.ts', import.meta.url), {
       type: 'module',
     });
@@ -3241,13 +3257,6 @@ export class Game {
     // The comparison reads what was said and where people were. It does not need a copy of everyone's history.
     const { hfPhase: _phase, people: _people, ...played } = climb;
     w.postMessage({ start: this.start, played: JSON.stringify(played) });
-    this.showDebrief();
-    clearTimeout(this.prepareTimer);
-    if (SEASON[climb.climbNo])
-      this.prepareTimer = setTimeout(() => {
-        if (this.current() && this.climb === climb && !this.transitioning && !this.releaseBoundary)
-          this.prepareNext();
-      }, PREPARE_MS);
   }
 
   private advance(): void {

@@ -239,28 +239,41 @@ it('compares inputs from one live day instead of restoring the season for each',
   expect(hf.restores).toBeLessThanOrEqual(1);
 });
 
-it('shows how far the comparison has got, keeps its best result, and says when it fails', async () => {
-  const game = await boot();
-  game.season = day.season;
-  game.climb = day.climb;
-  game.start = day.season.start;
-  game.debriefPage();
-  const words = () => document.querySelector('[data-branch]')?.textContent ?? '';
-  const best = { i: 0, sentence: 'A test sentence about one thing you said.', score: 1 };
-  workers[0]!.onmessage!({ data: { checked: 3, of: 20, best: null } });
-  expect(words()).toContain('3 of 20 tried');
-  workers[0]!.onmessage!({ data: { checked: 4, of: 20, best } });
-  expect(words()).toContain(best.sentence);
-  expect(words()).toContain('4 of 20 tried');
-  // The journal and back: the same comparison goes on.
-  game.journalPage();
-  click('[data-a="close"]');
-  expect(workers).toHaveLength(1);
-  expect(words()).toContain(best.sentence);
-  workers[0]!.onerror!();
-  expect(words()).toContain(best.sentence);
-  expect(words()).toContain('could not be made');
-});
+it(
+  'shows how far the comparison has got, keeps its best result, and says when it fails',
+  async () => {
+    const game = await boot();
+    game.season = day.season;
+    game.climb = day.climb;
+    game.start = day.season.start;
+    game.debriefPage();
+    const words = () => document.querySelector('[data-branch]')?.textContent ?? '';
+    // One long task at a time, or a phone runs out of memory: the valley days come first.
+    await vi.waitFor(() => expect(game.preparing).not.toBeNull(), { timeout: 20_000 });
+    let lived = false;
+    void game.preparing.result.then(() => {
+      lived = true;
+    });
+    await vi.waitFor(() => expect(workers.length > 0 || lived).toBe(true), { timeout: SLOW });
+    expect(lived).toBe(true);
+    await vi.waitFor(() => expect(workers).toHaveLength(1));
+    const best = { i: 0, sentence: 'A test sentence about one thing you said.', score: 1 };
+    workers[0]!.onmessage!({ data: { checked: 3, of: 20, best: null } });
+    expect(words()).toContain('3 of 20 tried');
+    workers[0]!.onmessage!({ data: { checked: 4, of: 20, best } });
+    expect(words()).toContain(best.sentence);
+    expect(words()).toContain('4 of 20 tried');
+    // The journal and back: the same comparison goes on.
+    game.journalPage();
+    click('[data-a="close"]');
+    expect(workers).toHaveLength(1);
+    expect(words()).toContain(best.sentence);
+    workers[0]!.onerror!();
+    expect(words()).toContain(best.sentence);
+    expect(words()).toContain('could not be made');
+  },
+  SLOW,
+);
 
 it('answers an old save at once with one plain page and a new season', async () => {
   for (const old of [
