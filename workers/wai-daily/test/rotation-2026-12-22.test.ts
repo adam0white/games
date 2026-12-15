@@ -34,6 +34,7 @@ it('drops smallworks and neighbours from 2026-12-22 00:00 UTC on', () => {
   }
   expect(seen.has('smallworks')).toBe(false);
   expect(seen.has('neighbours')).toBe(false);
-  // Every other game in the old rotation still comes round.
-  expect([...seen].sort()).toEqual(['glance', 'lefthand', 'murmur', 'pass', 'rope', 'stairwell', 'warren', 'word']);
+  // Every other game in the old rotation still comes round, and so does watch (registered 2026-12-15; the pins above
+  // show it changes no plan before the switch).
+  expect([...seen].sort()).toEqual(['glance', 'lefthand', 'murmur', 'pass', 'rope', 'stairwell', 'warren', 'watch', 'word']);
 });
