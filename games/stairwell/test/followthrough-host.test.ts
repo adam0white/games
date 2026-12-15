@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { ECE, RADIO_LINE, SIT_LINES, THIRD_STEP } from '../src/sim/building-copy.ts';
 import {
   actBuilding,
   advanceBuildingMinute,
@@ -173,6 +174,58 @@ test('an exhausted sitting can still reveal a confidence after trust rises', asy
   expect(world.secrets[PRIVATE_FACTS.hacer]).toBeDefined();
 });
 
+test('Derya always answers the question about her work, and it leaves the sitting for the same day', async () => {
+  const { NOT_YET } = await import('../src/sim/hf-player-actions.ts');
+  const world = openBuilding(7);
+  const derya = () => world.residents.find((person) => person.id === 'derya')!;
+  world.k.at = 'door:derya';
+  derya().where = 'home';
+  const ask = () => {
+    const from = world.lineNo;
+    actBuilding(world, { kind: 'sit', who: 'derya', topic: 'boundaries' });
+    world.k.walk = null;
+    derya().where = 'home';
+    return world.said
+      .filter((line) => (line.n ?? 0) >= from && line.who === 'derya')
+      .map((line) => line.text);
+  };
+  expect(ask()).toEqual([NOT_YET]);
+  // Asking again gets an answer too, not silence.
+  expect(ask()).toEqual([NOT_YET]);
+  expect(derya()).toMatchObject({ sits: 0 });
+  expect(derya().sitDay).not.toBe(1);
+  expect(derya().memories?.some((memory) => memory.kind === 'sat') ?? false).toBe(false);
+  actBuilding(world, { kind: 'sit', who: 'derya' });
+  expect(derya()).toMatchObject({ sits: 1, sitDay: 1 });
+});
+
+test('once Derya trusts the caretaker, the question brings the whole answer', async () => {
+  const { applyBuildingEvents, buildingTransaction } = await import('../src/sim/hf-game.ts');
+  const { PRIVATE_FACTS, PRIVATE_LINES } = await import('../src/sim/stories.ts');
+  const world = openBuilding(7);
+  const derya = world.residents.find((person) => person.id === 'derya')!;
+  world.k.at = 'door:derya';
+  derya.where = 'home';
+  derya.sits = 3;
+  for (let i = 0; i < 12; i++)
+    buildingTransaction(world, (candidate) =>
+      applyBuildingEvents(candidate, [
+        {
+          kind: 'social.received',
+          payload: {
+            person: 'derya',
+            other: 'kapici',
+            evidenceId: `trust-test:${i}`,
+            event: { kind: 'gift', byMe: false, magnitude: 1 },
+          },
+        },
+      ]),
+    );
+  actBuilding(world, { kind: 'sit', who: 'derya', topic: 'boundaries' });
+  expect(world.secrets[PRIVATE_FACTS.derya]).toBe(1);
+  expect(world.said.some((line) => line.text === PRIVATE_LINES.derya)).toBe(true);
+});
+
 test('a refused sitting does not offer a personal reply', async () => {
   const { canReplyBuilding } = await import('../src/sim/hf-player-actions.ts');
   const world = openBuilding(7);
@@ -229,4 +282,45 @@ test('a played reply keeps complete native/file replay and an identical continua
   expect(buildingEngine(native).checkpoint()).toEqual(expected);
   expect(buildingEngine(file).checkpoint()).toEqual(expected);
   expect(buildingEngine(replayBuilding(expected)).checkpoint()).toEqual(expected);
+});
+
+test('the shared lines are said once, and Ece comes with the parcel on Tuesday', () => {
+  const world = openBuilding(7);
+  const bread = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer')!;
+  actBuilding(world, { kind: 'go', to: 'bakery' });
+  while (world.k.walk) advanceBuildingMinute(world);
+  actBuilding(world, { kind: 'go', to: 'door:hacer' });
+  while (world.k.walk) advanceBuildingMinute(world);
+  expect(bread.done).toBeDefined();
+  const said = (words: string) => world.said.filter((line) => line.text.includes(words)).length;
+  expect(said(THIRD_STEP)).toBe(1);
+  // In the evening her radio comes first, and it does not use up one of her own lines.
+  while (world.minute < 17 * 60) advanceBuildingMinute(world);
+  const hacer = () => world.residents.find((person) => person.id === 'hacer')!;
+  const sit = () => {
+    world.k.at = 'door:hacer';
+    hacer().where = 'home';
+    actBuilding(world, { kind: 'sit', who: 'hacer' });
+    world.k.walk = null;
+    hacer().sitDay = 0;
+  };
+  sit();
+  expect(world.said.findLast((line) => line.who === 'hacer')?.text).toBe(RADIO_LINE);
+  sit();
+  expect(world.said.findLast((line) => line.who === 'hacer')?.text).toBe(SIT_LINES.hacer[0]);
+});
+
+test('Ece leaves her parcel and rests on the step before noon on Tuesday', () => {
+  const world = openBuilding(7);
+  while (world.minute < ECE.from)
+    if (world.phase === 'day') advanceBuildingMinute(world);
+    else actBuilding(world, { kind: 'next' });
+  expect(world.said.filter((line) => line.at === ECE.from).map((line) => line.text)).toEqual(
+    expect.arrayContaining([ECE.arrives, ECE.sits]),
+  );
+  expect(
+    world.tasks.some((task) => task.kind === 'parcel' && task.for === 'burak' && task.from === ECE.from),
+  ).toBe(true);
+  advanceBuildingMinute(world);
+  expect(world.said.filter((line) => line.text === ECE.sits)).toHaveLength(1);
 });

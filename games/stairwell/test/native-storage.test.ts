@@ -87,6 +87,14 @@ test.each<[string, string, (save: any) => unknown]>([
     },
   ],
   [
+    'the edition before this one',
+    'EarlierSaveError',
+    (save) => {
+      save.state.world.version = 'stairwell@26';
+      return save;
+    },
+  ],
+  [
     'another HF version',
     'EarlierSaveError',
     (save) => {

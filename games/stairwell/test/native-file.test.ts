@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { actBuilding, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { exportNativeFile, readNativeFileText } from '../src/ui/native-file.ts';
-import { nativeNotebook } from '../src/ui/native-notebook.ts';
+import { EARLIER_WEEK, nativeNotebook } from '../src/ui/native-notebook.ts';
 
 test('complete command replay round trips with detached flat provenance and no ownership', () => {
   const world = openBuilding(7, WORK_START_VERSION);
@@ -47,7 +47,6 @@ test('refuses old, unsafe, oversized, deep, conflicting and tampered files', () 
   for (const text of [
     JSON.stringify(altered),
     JSON.stringify(conflict),
-    '{"game":"stairwell@11"}',
     '{"__proto__":{}}',
     `${'['.repeat(66)}0${']'.repeat(66)}`,
   ])
@@ -56,6 +55,15 @@ test('refuses old, unsafe, oversized, deep, conflicting and tampered files', () 
     /keep the file/i,
   );
   expect(() => exportNativeFile(openBuilding(7), 'opaque', {})).toThrow(/keep the file/i);
+});
+
+test('a file made under earlier rules is called what it is', () => {
+  const notebook = { ...nativeNotebook(openBuilding(7)), game: 'stairwell@26' };
+  for (const text of [
+    JSON.stringify({ format: 'stairwell-file/5', notebook, provenance: {} }),
+    '{"game":"stairwell@11"}',
+  ])
+    expect(() => readNativeFileText(text)).toThrow(EARLIER_WEEK);
 });
 
 test('refuses primitive provenance and exported files beyond the same limits as import', () => {

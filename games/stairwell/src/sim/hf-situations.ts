@@ -184,14 +184,19 @@ export function activeContestedSituation(world: BuildingWorld) {
   const copy = scenario(current);
   const [first, second] = copy.choices;
   const [a, b] = current.people.map(nameOf);
+  // The one thing a decision can cost on Sunday that the player already knows.
+  const cost = (helped: string | undefined, down: Rid) => {
+    const promised = world.residents.find((resident) => resident.id === down)?.word === 'yes';
+    return `Helps ${helped}. Lets ${nameOf(down)} down${promised ? `, who promised you a vote` : ''}.`;
+  };
   return {
     id: current.opensAt,
     title: copy.title,
     prompt: copy.prompt,
     closesAt: closes(current),
     choices: [
-      { label: `${first.label} · ${first.minutes} min`, cost: `Helps ${a}. Lets ${b} down.` },
-      { label: `${second.label} · ${second.minutes} min`, cost: `Helps ${b}. Lets ${a} down.` },
+      { label: `${first.label} · ${first.minutes} min`, cost: cost(a, current.people[1]) },
+      { label: `${second.label} · ${second.minutes} min`, cost: cost(b, current.people[0]) },
     ] as const,
   };
 }

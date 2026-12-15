@@ -1598,3 +1598,20 @@ dialog.other-ways {
   flex: 1;
   min-height: 52px;
 }
+
+/* Phones: one row of actions, so that the newest words in the journal stay in sight. */
+@media (max-width: 899px) {
+  .day > .action-bar:has(> [data-rest-trip]) {
+    flex-flow: row wrap;
+  }
+  .day > .action-bar > .trip-line {
+    flex: 0 0 100%;
+  }
+  .day > .action-bar > button {
+    flex: 1 1 0;
+    width: auto;
+  }
+  .day > .action-bar > button.primary {
+    flex-grow: 1.6;
+  }
+}

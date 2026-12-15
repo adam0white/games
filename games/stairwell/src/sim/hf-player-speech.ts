@@ -133,7 +133,16 @@ export function askNewsBuilding(
     sayBuilding(w, who, 'I have no news for you today.', 'voice');
     return;
   }
-  for (const claim of claims) {
+  // The same person does not tell the same news twice.
+  const told = new Set(
+    w.said.filter((line) => line.who === who && line.kind === 'voice').map((line) => line.text),
+  );
+  const fresh = claims.filter((claim) => !told.has(claimWords(claim.prop, claim.value)));
+  if (!fresh.length) {
+    sayBuilding(w, who, 'Nothing new since we last spoke.', 'voice');
+    return;
+  }
+  for (const claim of fresh) {
     sayBuilding(w, who, claimWords(claim.prop, claim.value), 'voice');
     if (
       [...Object.values(FACTS), 'hacer:nosy', 'tarik:kind', 'derya:brother'].includes(claim.prop) &&
@@ -141,7 +150,7 @@ export function askNewsBuilding(
       w.secrets[claim.prop] === undefined
     ) {
       w.secrets[claim.prop] = buildingDay(w);
-      sayBuilding(w, 'narrator', 'You added a new line to the notebook.', 'event');
+      sayBuilding(w, 'narrator', 'You learned a secret and wrote it in the notebook.', 'event');
     }
   }
 }

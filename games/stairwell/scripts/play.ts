@@ -51,7 +51,7 @@ const HELP = `Commands:
   tell <name> <n> [sure]   pass on item n from your notebook (add "sure" to say it for certain)
   tells <name>         list what you could tell them
   invent <name> <about> <trait>   make something up; traits: ${INVENTABLE.join(', ')}, or sweet:<name>
-  sit <name> [boundaries]   sit ten minutes; Derya can be asked about work boundaries and training
+  sit <name> [boundaries]   sit ten minutes; with boundaries, ask Derya about her work in two
   word <name>          ask them to support your raise at Sunday's meeting
   misdeliver <name> <task n>   leave someone else's parcel at this door
   knock <name>         ring the bell even though the flat is quiet

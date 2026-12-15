@@ -4,6 +4,7 @@
  * come from a secret, a resident's current activity, the gate, the boiler or a talk on the stairs.
  */
 import { RIDS, type Rid } from '../../sim/building-cast.ts';
+import { ECE } from '../../sim/building-copy.ts';
 import { type GameState, openTasks, type Place, rOf } from '../../sim/hf-view.ts';
 
 export interface SceneFlat {
@@ -19,6 +20,8 @@ export interface SceneView {
   clock: number;
   flats: Record<Rid, SceneFlat>;
   step: Rid[];
+  /** Ece, the courier, resting on the step on Tuesday. The journal has just said so. */
+  ece: boolean;
   roof: Rid[];
   shop: Rid[];
   me: {
@@ -52,6 +55,7 @@ export function sceneView(s: GameState, selected: Place | null): SceneView {
     clock: s.minute % 1440,
     flats: Object.fromEntries(RIDS.map((id) => [id, flat(id)])) as Record<Rid, SceneFlat>,
     step: at('step'),
+    ece: s.phase === 'day' && s.minute >= ECE.from && s.minute < ECE.until,
     roof: at('roof'),
     shop: at('shop'),
     me: {
@@ -84,6 +88,7 @@ export function beforeDawn(): SceneView {
       tarik: flat('in'),
     },
     step: [],
+    ece: false,
     roof: [],
     shop: [],
     me: { at: 'room', walk: null, working: false, bread: false, bag: false },
@@ -108,6 +113,7 @@ export function meetingView(s: GameState, shown: number): SceneView {
   return {
     ...view,
     step: [],
+    ece: false,
     roof: [],
     shop: [],
     me: { at: 'door:burak', walk: null, working: false, bread: false, bag: false },

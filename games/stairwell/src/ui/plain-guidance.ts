@@ -105,7 +105,9 @@ export const TELL_EXPLAINED =
 export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
-export const NOTEBOOK_EXPLAINED = `The flats show what you know from your work and conversations. The Residents list counts your week with each of them. “What you have learned” counts the news, stories and labels in your notebook.`;
+export const NOTEBOOK_EXPLAINED = `The flats show what you know from your work and conversations. The Residents list counts your week with each of them. “Secrets of the building” counts what you found out.`;
+export const SECRETS_EXPLAINED =
+  'Every blank line is a secret of this building. Ask for news, sit together and carry parcels. A line fills in when you learn its secret.';
 export const ROLE_EXPLAINED =
   'You work as the building’s caretaker. ₺ means Turkish lira. An amount in brackets after a thank-you, such as (₺5), is a tip the resident gave you.';
 export const EDITION_EXPLAINED =
@@ -114,9 +116,11 @@ export const SAVE_EXPLAINED =
   'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Continue here.';
 const VOTE = 'At each Sunday meeting the five flats vote separately. Four yes votes win it.';
 export const VOTE_EXPLAINED = `${VOTE} From Thursday you can ask each resident for a vote. A resident you never ask votes no, unless you settled a request for them and they have no complaint. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise holds unless you let them down badly afterwards. The Residents list shows who has promised and who is no longer sure.`;
-export const GATE_NOTE =
-  'Stays open for about 90 minutes. Neighbours may see you, and something may follow later.';
-export const SWAP_NOTE = 'A prank: each gets the other’s crossword. Someone nearby may see you do it.';
+/** What brings a doubtful promise back: each of these counts in their week with you. */
+export const makeSureAgain = (name: string): string =>
+  `Orders on time, visits and a request settled for ${name} help.`;
+export const GATE_NOTE = 'A prank, for about 90 minutes. Someone may see you.';
+export const SWAP_NOTE = 'A prank: each gets the other’s crossword. Someone may see you.';
 
 export type PauseCause = {
   talking: boolean;
@@ -240,7 +244,7 @@ export function totalTips(s: GameState): number {
 export function nextOrderLabel(s: GameState, tasks: readonly Task[] = openTasks(s)): string {
   const earliest = Math.min(...tasks.map((task) => task.by));
   if (!Number.isFinite(earliest)) return '';
-  return `${earliest < s.minute ? 'Overdue since' : 'Next order due'} ${clockOf(earliest)}`;
+  return `${earliest < s.minute ? 'Overdue since' : 'Next due'} ${clockOf(earliest)}`;
 }
 
 /** The notice's current wording for display. Stored history retains the original claim. */

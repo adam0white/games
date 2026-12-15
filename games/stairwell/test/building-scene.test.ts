@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
 import { RESIDENTS, RIDS, type Rid } from '../src/sim/building-cast.ts';
+import { ECE } from '../src/sim/building-copy.ts';
 import type { Place, Where } from '../src/sim/building-types.ts';
 import { openBuilding } from '../src/sim/hf-game.ts';
 import type { GameState } from '../src/sim/hf-view.ts';
@@ -267,4 +268,31 @@ test('before the first morning your room and two windows are lit', () => {
   // The game's own light, from seven, is as it was.
   expect(lightAt(330).day).toBeLessThan(0.1);
   expect(lightAt(420).day).toBeCloseTo(0.555, 3);
+});
+
+test('Ece is drawn and named on the step only while she has her tea there on Tuesday', () => {
+  const s = arranged({ sevim: 'step' });
+  const shown = (minute: number) => {
+    s.minute = minute;
+    const view = sceneView(s, null);
+    const box = document.createElement('div');
+    drawBuilding(box, view);
+    return [
+      placePeople(view).some((p) => p.id === 'ece'),
+      !!box.querySelector('[data-who=ece]')?.innerHTML,
+      targetsSvg(view).includes('Sevim, Ece'),
+    ];
+  };
+  expect(shown(ECE.from - 1)).toEqual([false, false, false]);
+  expect(shown(ECE.from)).toEqual([true, true, true]);
+  expect(shown(ECE.until - 1)).toEqual([true, true, true]);
+  expect(shown(ECE.until)).toEqual([false, false, false]);
+  // She stands clear of the caretaker and of the sign.
+  s.minute = ECE.from;
+  s.k.at = 'step';
+  const view = sceneView(s, null);
+  const people = placePeople(view);
+  const ece = people.find((p) => p.id === 'ece')!;
+  for (const other of people)
+    if (other !== ece) expect(Math.abs(other.x - ece.x) + Math.abs(other.y - ece.y)).toBeGreaterThan(12);
 });

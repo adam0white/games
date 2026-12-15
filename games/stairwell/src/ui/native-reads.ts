@@ -49,6 +49,13 @@ export function selfReading(world: BuildingWorld): string[] {
   return selfReadingFromRun(buildingEngine(world));
 }
 
+/** What helps, and when. Each of these is what the day and the night really do. */
+const RELIEF = {
+  fatigue: 'You walk more slowly until you have stood still for a while.',
+  sleepiness: 'You sleep when the day ends.',
+  hunger: 'You eat when the day ends.',
+  thirst: 'Take a ten-minute break and have a drink.',
+};
 export function selfReadingFromRun<W>(run: BuildingRun<W>): string[] {
   const view = run.inspect({
     perspective: { kind: 'person', observer: KAPICI },
@@ -70,7 +77,9 @@ export function selfReadingFromRun<W>(run: BuildingRun<W>): string[] {
     };
     for (const [key, word] of Object.entries(feelings)) {
       if (body[key as keyof typeof body] >= 0.5)
-        lines.push(key === 'pain' ? 'You are in pain.' : `You feel ${word}.`);
+        lines.push(
+          key === 'pain' ? 'You are in pain.' : `You feel ${word}. ${RELIEF[key as keyof typeof RELIEF]}`,
+        );
     }
   }
   if (affect) {

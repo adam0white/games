@@ -3,11 +3,11 @@ import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-
 import { activeContestedSituation } from '../src/sim/hf-situations.ts';
 import { clockOf } from '../src/sim/hf-view.ts';
 import { MONTH_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
-import { canWait, playback, untilSomethingHappens } from '../src/ui/playback.ts';
+import { canWait, playback, SPEEDS, untilSomethingHappens } from '../src/ui/playback.ts';
 
 test('Automatic gives orders extra time and keeps travel brisk', () => {
   const world = openBuilding(11);
-  expect(playback(world, false, false, null, true).rate).toBe(2);
+  expect(playback(world, false, false, null, true).rate).toBe(3);
   expect(canWait(world, false)).toBe(true);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   expect(playback(world, false, false).rate).toBe(6);
@@ -22,6 +22,22 @@ test.each([MONTH_VERSION, WORK_START_VERSION] as const)(
     expect(playback(world, true, false).rate).toBe(0);
   },
 );
+
+test('the speeds are in the order of their names, and Automatic is never slower than Slow', () => {
+  const rate = (name: string) => SPEEDS.find(([speed]) => speed === name)?.[1] ?? 0;
+  expect(rate('Slow')).toBeLessThan(rate('Steady'));
+  expect(rate('Steady')).toBeLessThan(rate('Fast'));
+  const waiting = openBuilding(11);
+  const walking = openBuilding(11);
+  actBuilding(walking, { kind: 'go', to: 'bakery' });
+  const idle = openBuilding(11);
+  idle.tasks = [];
+  for (const world of [waiting, walking, idle]) {
+    const automatic = playback(world, false, false, null, true).rate;
+    expect(automatic).toBeGreaterThan(rate('Slow'));
+    expect(automatic).toBeLessThanOrEqual(rate('Fast'));
+  }
+});
 
 test('Skip stops before night', () => {
   const world = openBuilding(11);

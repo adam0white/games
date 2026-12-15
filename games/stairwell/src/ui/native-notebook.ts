@@ -104,10 +104,11 @@ export type NativeSave = {
   state: BuildingState<BuildingWorld>;
   castReceipts?: unknown;
 };
+export const EARLIER_WEEK = 'This week was made in an earlier version and can’t continue.';
 /** The save was made under other rules or by another HF version. */
 export class EarlierSaveError extends Error {
   constructor() {
-    super('This week was made in an earlier version and can’t continue.');
+    super(EARLIER_WEEK);
     this.name = 'EarlierSaveError';
   }
 }

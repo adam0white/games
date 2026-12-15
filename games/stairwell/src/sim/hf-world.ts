@@ -3,6 +3,7 @@
 
 import type { LifePreparation } from '@adam0white/lab-client';
 import { FACTS, KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
+import { ECE } from './building-copy.ts';
 import type { DayReport, Place, Said, Task, TaskKind, WorldState } from './building-types.ts';
 import { newMonth } from './month.ts';
 import { DRAW, hashUnit } from './rng.ts';
@@ -48,9 +49,9 @@ export type BuildingWorld = WorldState & {
 };
 /** The regular week, the four-week month, and the month that starts at work. Every change to the rules gives
  * all three a new number, and a save made under another number does not open. */
-export const GAME_VERSION = 'stairwell@26';
-export const MONTH_VERSION = 'stairwell@27';
-export const WORK_START_VERSION = 'stairwell@28';
+export const GAME_VERSION = 'stairwell@29';
+export const MONTH_VERSION = 'stairwell@30';
+export const WORK_START_VERSION = 'stairwell@31';
 export const BUILDING_EDITIONS = [GAME_VERSION, MONTH_VERSION, WORK_START_VERSION] as const;
 export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
 export const isWorkEdition = (edition: string) => edition === WORK_START_VERSION;
@@ -184,7 +185,7 @@ export function planDay(s: BuildingWorld, day: number) {
       label: 'a flat, carefully wrapped parcel',
       pickup: 'room',
       place: 'door:burak',
-      from: d + 11 * 60 + 10,
+      from: ECE.from,
       by: d + 20 * 60,
       label2: { prop: FACTS.ring, text: 'The sender’s label says: paper, hinges and card-making supplies.' },
     });

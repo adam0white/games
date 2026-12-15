@@ -1,7 +1,12 @@
 import type { ReplayProgress } from '../sim/hf-replay.ts';
-import type { BuildingWorld } from '../sim/hf-world.ts';
+import { BUILDING_EDITIONS, type BuildingWorld } from '../sim/hf-world.ts';
 import { validateNativeReceiptMetadata } from '../sim/native-cast-life.ts';
-import { type NativeFileNotebook, nativeFileNotebook, restoreNativeNotebook } from './native-notebook.ts';
+import {
+  EarlierSaveError,
+  type NativeFileNotebook,
+  nativeFileNotebook,
+  restoreNativeNotebook,
+} from './native-notebook.ts';
 
 // A file holds the inputs and the building's own notes: about 0.3 MB after a week and 1 MB after a month.
 // The earlier histories of residents who arrived can add to that.
@@ -92,6 +97,14 @@ export function readNativeFileText(
     if (!object(input.provenance)) return invalid();
     provenance = input.provenance;
   }
+  // A week made under other rules is whole, but it cannot be played again here.
+  if (
+    object(notebook) &&
+    typeof notebook.game === 'string' &&
+    /^stairwell@\d+$/.test(notebook.game) &&
+    !BUILDING_EDITIONS.some((edition) => edition === notebook.game)
+  )
+    throw new EarlierSaveError();
   const embeddedReceipts = object(notebook) && Object.hasOwn(notebook, 'castReceipts');
   if (embeddedReceipts) {
     if (!object(provenance) || Object.hasOwn(provenance, 'nativeCast')) return invalid();

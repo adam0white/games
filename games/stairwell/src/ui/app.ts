@@ -67,6 +67,7 @@ import {
 import { NATIVE_FILE_MAX_BYTES } from './native-file.ts';
 import {
   DamagedSaveError,
+  EARLIER_WEEK,
   EarlierSaveError,
   type NativeNotebook,
   type NativeSave,
@@ -91,6 +92,7 @@ import {
   isWitnessLine,
   type JournalRow,
   jobsForDay,
+  makeSureAgain,
   NOTEBOOK_EXPLAINED,
   nextOrderLabel,
   notebookClaimTitle,
@@ -105,6 +107,7 @@ import {
   replyWording,
   resumeNote,
   SAVE_EXPLAINED,
+  SECRETS_EXPLAINED,
   SKIP_ENDPOINT,
   SWAP_NOTE,
   speakerLabel,
@@ -117,7 +120,7 @@ import {
   WITNESS_NOTE,
   workCounts,
 } from './plain-guidance.ts';
-import { canWait, PLANNING, playback } from './playback.ts';
+import { canWait, PLANNING, playback, SPEEDS } from './playback.ts';
 import { nightRecap } from './recap.ts';
 import { savePoint } from './save-point.ts';
 import { drawBuilding } from './scene/scene.ts';
@@ -243,12 +246,6 @@ let readingNotebook = false;
 let readerSequence = 0;
 let stage: ReturnType<typeof phoneStage> | null = null;
 
-const SPEEDS = [
-  ['Automatic', null],
-  ['Slow', 3],
-  ['Steady', 6],
-  ['Fast', 12],
-] as const;
 const keptSpeed: unknown = globalThis.history?.state?.stairwellClock;
 let selectedSpeed: number | null = SPEEDS.find(([, rate]) => rate === keptSpeed)?.[1] ?? null;
 let waitingForFirstMove = false;
@@ -599,9 +596,13 @@ function importRun(file: File) {
         }).decode(bytes);
         return importFileCandidate(text, serial);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (serial === fileImportSerial)
-          setFileStatus('The game could not read that file. Your current run has not changed.');
+          setFileStatus(
+            error instanceof Error && error.message === EARLIER_WEEK
+              ? `${EARLIER_WEEK} Begin on Monday from the title page.`
+              : 'The game could not read that file. Your current run has not changed.',
+          );
       });
     return;
   }
@@ -1645,7 +1646,7 @@ async function openSituation(s: GameState): Promise<void> {
   const dialog = document.createElement('dialog');
   dialog.className = 'other-ways situation';
   dialog.setAttribute('aria-labelledby', 'situation-title');
-  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}.${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice.label)}<small>${esc(choice.cost)}</small></button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
+  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}. Both of them will remember it when they vote on Sunday.${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice.label)}<small>${esc(choice.cost)}</small></button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   for (const option of dialog.querySelectorAll<HTMLButtonElement>('[data-settle]')) {
     option.addEventListener('click', async () => {
@@ -1900,8 +1901,20 @@ function tripActions(s: GameState, el: HTMLElement) {
     const waitingOn = openTasks(s).find((t) => t.wrongDoor !== undefined);
     el.innerHTML = waitingOn?.wrongDoor
       ? `<div class="trip-line">Waiting for ${esc(nameOf(waitingOn.wrongDoor))} to pass on the parcel.</div>`
-      : '';
+      : dayOver(s)
+        ? '<button class="primary" data-end-day>End the day</button>'
+        : '';
+    el.querySelector('[data-end-day]')?.addEventListener('click', resumeClock);
   }
+}
+/** The last minute of the day, with nothing left to carry. */
+const dayOver = (s: GameState) => s.minute % 1440 >= 1259;
+function resumeClock() {
+  waitingForFirstMove = false;
+  skipPaused = false;
+  clockResumed = true;
+  ui.readUntil = 0;
+  render(false);
 }
 
 async function skip(parcel?: number) {
@@ -1955,13 +1968,7 @@ function renderClockActions(s: GameState, root: HTMLElement) {
   if (!controls.firstChild) {
     controls.innerHTML = `<button data-a="wait" aria-label="Skip to the next decision" title="${SKIP_ENDPOINT}">Skip</button><button data-a="resume-clock" hidden>Resume clock</button>`;
     controls.querySelector('[data-a=wait]')?.addEventListener('click', () => void skip());
-    controls.querySelector('[data-a=resume-clock]')?.addEventListener('click', () => {
-      waitingForFirstMove = false;
-      skipPaused = false;
-      clockResumed = true;
-      ui.readUntil = 0;
-      render(false);
-    });
+    controls.querySelector('[data-a=resume-clock]')?.addEventListener('click', resumeClock);
   }
   const wait = requiredUiValue(controls.querySelector<HTMLButtonElement>('[data-a=wait]'), 'Skip');
   wait.disabled = !enabled || waitingForFirstMove || waitingToSkip === s || (skipPaused && skipAtDeadline);
@@ -1993,7 +2000,7 @@ function saidLine(x: Said): string {
 function saidRow({ said: x, key }: JournalRow): string {
   const id = `data-n="${key}"`;
   if (x.kind === 'margin')
-    return `<div ${id} class="margin hand">${esc(plainText(x.text))} <span class="soft">— R.</span></div>`;
+    return `<div ${id} class="margin hand">${esc(plainText(x.text))} <span class="soft">— Rıza</span></div>`;
   if (x.kind === 'voice') {
     const { text, tip } = splitTip(plainText(replyWording(x.who, x.text)));
     return `<div ${id}><span class="soft small">${esc(speakerLabel(x.who))}:</span> <span class="hand">${esc(text)}</span>${tip === undefined ? '' : ` <span class="soft small">(a ₺${tip} tip for you)</span>`}</div>`;
@@ -2094,7 +2101,7 @@ function sundayHtml(s: GameState, id: Rid): string {
   const doubt = unsure ? complaint(sincePromise(r)) : undefined;
   const mark = !r.word ? '' : r.word === 'no' ? 'against' : unsure ? 'unsure' : 'for';
   const words = doubt
-    ? `${answerWords(s, id)} Not sure any more: “${memoryWords(s, id, doubt)}”`
+    ? `${answerWords(s, id)} Not sure any more: “${memoryWords(s, id, doubt)}” ${makeSureAgain(RESIDENTS[id].name)}`
     : answerWords(s, id);
   return `<span class="sunday-answer ${mark}">${esc(words)}</span>${(r.memories ?? []).length ? `<span class="sunday-week">This week: ${esc(weekCounts(r.memories ?? []))}</span>` : ''}`;
 }
@@ -2218,6 +2225,13 @@ function sheet(s: GameState, el: HTMLElement) {
   const conversation = !!who && ui.sheet === 'none' && ui.dismissed !== `${at}:${who}`;
   if (!conversation) el.classList.remove('conversation');
   if (!who) {
+    el.innerHTML = placeHtml(s);
+    wirePlace(s, el);
+    return;
+  }
+  if (ui.dismissed === `${at}:${who}` && !faces.includes(who)) {
+    // They have left: nobody is here to talk to.
+    ui.sheetFor = null;
     el.innerHTML = placeHtml(s);
     wirePlace(s, el);
     return;
@@ -2379,7 +2393,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
       <button data-a="tell" ${!present ? 'disabled' : ''}>Tell…</button>
       ${canReplyBuilding(s, who) ? `<button data-reply="thank">Thank you for telling me</button><button data-reply="listen">I am listening</button><p class="soft small">${REPLY_EXPLAINED}</p>` : ''}
       <button data-a="sit" ${sat || !present ? 'disabled' : ''}>Sit together${sat ? '<span class="h">You sat together today. Return tomorrow.</span>' : ''}</button>
-      ${who === 'derya' ? `<button data-a="sit-boundaries" ${sat || !present ? 'disabled' : ''}>Ask about work boundaries and training${sat ? '<span class="h">You sat together today. Return tomorrow.</span>' : ''}</button>` : ''}
+      ${who === 'derya' && s.secrets[PRIVATE_FACTS.derya] === undefined ? `<button data-a="sit-boundaries" ${!present ? 'disabled' : ''}>Ask about her work and training<span class="h">${sat ? 'Two minutes.' : 'Two minutes. You can still sit together today.'}</span></button>` : ''}
 ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefined && !s.month.helped[who] ? `<button data-help-story ${!present || s.k.at !== `door:${who}` ? 'disabled' : ''}>Offer to ${esc(PRIVATE_WORK[who].label)}<span class="h">A private confidence and their agreement are needed. It takes time before seven.</span></button>` : ''}
       ${
         s.month
@@ -2392,7 +2406,7 @@ ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefine
           : ''
       }
 ${s.month && who === 'tarik' && s.stories?.fund.agreed && s.month.duesBalance > 0 ? `<button data-repayment ${!present ? 'disabled' : ''}>Offer to arrange the private repayment<span class="h">Tarık needs the agreed money. Both residents must be free at home.</span></button>` : ''}
-      <button data-a="word" ${!present || r.word === 'yes' || askedToday(s, who) ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${!r.word ? wordHint(s, who) : r.word === 'yes' ? (isWavering(r) ? 'promised, but not sure any more' : 'promised') : mustEarnAgain(r) ? 'took the promise back. Settle something for them first' : askedToday(s, who) ? 'said no. Ask another day' : r.answered?.tookBack ? 'took the promise back. Ask again' : 'said no before. Ask again'}</span></button>
+      <button data-a="word" ${!present || r.word === 'yes' || askedToday(s, who) ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${!r.word ? wordHint(s, who) : r.word === 'yes' ? (isWavering(r) ? `promised, but not sure any more. ${makeSureAgain(info.name)}` : 'promised') : mustEarnAgain(r) ? 'took the promise back. Settle something for them first' : askedToday(s, who) ? 'said no. Ask another day' : r.answered?.tookBack ? 'took the promise back. Ask again' : 'said no before. Ask again'}</span></button>
     </div>`;
 }
 
@@ -2501,8 +2515,10 @@ function notebookHtml(s: GameState): string {
       .map((line) => `<div>${esc(plainText(line))}</div>`)
       .join('')}
     <h3>The flats</h3>${flats}
-    <h3>What you have learned <span class="soft small">${found.length} of ${props.length}</span></h3>
+    <h3>Secrets of the building <span class="soft small">${found.length} of ${props.length}</span></h3>
+    <p class="soft small">${SECRETS_EXPLAINED}</p>
     ${props.map((x) => (s.secrets[x.prop] !== undefined ? `<div>· ${esc(notebookClaimTitle(x.prop, x.title))}</div>` : `<div class="soft">· …</div>`)).join('')}
+    <h3>A page from Rıza</h3><p class="hand">“Flat 1 will ask you to sit. Sit.”</p><p class="hand">Under it he drew the street door and counted the tiles: “Third from the left is not original.”</p>
     <h3>Stamps: things you have done</h3><div>${s.stamps.length ? s.stamps.map((x) => esc(STAMPS[x.id] ?? x.id)).join(' · ') : '<span class="soft">none yet</span>'}</div>
     </div>`;
 }
@@ -2557,7 +2573,14 @@ function nightPage(s: GameState) {
   mountMenu(app().querySelector('.menu-slot'), s);
   app()
     .querySelector('[data-a="next"]')
-    ?.addEventListener('click', () => send({ kind: 'next' }));
+    ?.addEventListener('click', () => {
+      // The morning starts in your room. Last night's conversation is over.
+      ui.sheetFor = null;
+      ui.sheet = 'none';
+      ui.dismissed = '';
+      ui.sheetKey = '';
+      void send({ kind: 'next' });
+    });
   app().querySelector('[data-a="title"]')?.addEventListener('click', titlePage);
 }
 
@@ -2645,7 +2668,7 @@ function sundayPage(s: GameState) {
   const m = s.meeting;
   const lines = s.said.filter((x) => dayOf(x.at) === dayOf(s.minute));
   const total = totalTips(s);
-  const secrets = Object.keys(s.secrets).length;
+  const secrets = secretProps(s).filter((x) => s.secrets[x.prop] !== undefined).length;
   const caught = s.residents.reduce((a, r) => a + r.caught.length + r.grudges.length, 0);
   const votes = `${m?.yes ?? 0} ${m?.yes === 1 ? 'vote' : 'votes'}`;
   const renewal = s.month?.stay;
@@ -2675,7 +2698,7 @@ function sundayPage(s: GameState) {
     <p>${s.ring.answer === 'yes' ? 'Burak showed his moving paper ferry. ' : s.ring.answer === 'not yet' ? 'Burak kept his paper project private. ' : 'Burak has his own unfinished work. '}${s.catHome ? 'Pamuk sleeps on the step.' : ''}</p>
     <p class="story-outcomes">${s.stories?.feud.reconciled ? 'Hacer and Sevim rewrote the notice over tea. ' : ''}${s.stories?.fund.repaired ? 'The new pump is running. The repair is recorded in the fund book.' : ''}</p>
     <details><summary>Read everything that was said</summary>${lines.map(saidLine).join('')}</details>
-    <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— R.</span></div>
+    <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— Rıza</span></div>
     <button data-a="see-tally" aria-controls="week-tally" aria-expanded="false">See the tally</button>${weekTallyHtml(s)}
     <div class="share"><div class="soft small">To share:</div><div class="hand">${esc(share)}</div><button data-a="copy">Copy</button></div>
     <p class="soft small" data-save-status>${fileMode === 'file' ? 'Progress stays in this page. Download this run before closing.' : saveFailure ? esc(saveFailure) : savedWorld ? `Saved through ${dayLabel(savedWorld)} ${clockOf(savedWorld.minute)}.` : cachedSaved ? `Saved through ${dayLabel(cachedSaved.state.world)} ${clockOf(cachedSaved.state.world.minute)}.` : 'The complete notebook has not been saved yet.'}</p>

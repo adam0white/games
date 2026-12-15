@@ -3,7 +3,7 @@ import type { Rid } from './building-cast.ts';
 export const THANKS: Record<Rid, string[]> = {
   hacer: [
     'Ah, there you are. Will you sit for a minute? No? You are always busy.',
-    'You are a good boy. Rıza was never this quick.',
+    'You are quick. At home Rıza brings my bread now, by bicycle, and he is still late.',
     'Leave it on the stool. Be careful around the cat, if there is a cat.',
   ],
   sevim: [
@@ -21,7 +21,7 @@ export const THANKS: Record<Rid, string[]> = {
 };
 export const JOB_THANKS: Record<Rid, string[]> = {
   hacer: [
-    'Look at that. It is like new. Rıza used to complain the whole time.',
+    'Look at that, done already. Rıza says he complained through every job here.',
     'Good. I do not have to worry about that job now.',
   ],
   sevim: ['You did it properly. Thank you.', 'That’s been bothering me for a week.'],
@@ -118,6 +118,22 @@ const RAISE_ANSWERS: Record<Rid, { yes: string; no: string }> = {
   },
 };
 export const raiseOpening = (who: Rid, yes: boolean): string => RAISE_ANSWERS[who][yes ? 'yes' : 'no'];
+
+/** Hacer says it once, with the first bread she takes from the caretaker's hand. */
+export const THIRD_STEP = 'Mind the third step.';
+/** Hacer, the first time the caretaker sits with her in the evening. */
+export const RADIO_LINE =
+  'Listen to that radio. It hummed for a year. A neighbour at home opened it up, and it was one wire.';
+
+/** Tuesday's courier. She brings Burak's flat parcel and rests on the step for the length of a tea. */
+export const ECE = {
+  name: 'Ece',
+  from: 1440 + 11 * 60 + 10,
+  until: 1440 + 11 * 60 + 30,
+  arrives:
+    'Ece, the courier, left a parcel for Mr Burak in your room. “I’m not lost,” she said. “I’m early for the next one.”',
+  sits: 'Ece called up to ask if anyone minds her sitting on the step for the length of a tea. You said nobody does. She is writing something down.',
+} as const;
 
 /** Wednesday morning, under the caretaker's door. */
 export const VOTE_NOTE =

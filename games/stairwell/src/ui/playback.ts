@@ -1,6 +1,7 @@
 import { RESIDENTS, RIDS, type Rid } from '../sim/building-cast.ts';
 import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
 import { activeContestedSituation } from '../sim/hf-situations.ts';
+import { NOTHING_HEARD } from '../sim/hf-speech.ts';
 import {
   clockOf,
   dayOf,
@@ -13,6 +14,14 @@ import {
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS } from '../sim/stories.ts';
 import { pendingParcelAtDoor } from './plain-guidance.ts';
+
+/** Game minutes in one second. Automatic chooses its own rate between Slow and Fast. */
+export const SPEEDS = [
+  ['Automatic', null],
+  ['Slow', 2],
+  ['Steady', 6],
+  ['Fast', 12],
+] as const;
 
 export const PLANNING = 'Time waits for your next move.';
 
@@ -47,7 +56,8 @@ export function playback(
       reason: 'You are waiting with a parcel. Time follows your chosen speed.',
     };
   return {
-    rate: selectedSpeed ?? (orders.length ? 2 : 8),
+    // Never slower than Slow, and never faster than Fast (see SPEEDS).
+    rate: selectedSpeed ?? (orders.length ? 3 : 8),
     reason: orders.length ? 'Orders are waiting.' : 'Time is passing.',
   };
 }
@@ -120,7 +130,7 @@ function warnings(state: GameState): Warning[] {
           {
             key: 'evening',
             at: midnight + 1079,
-            text: 'It is almost 18:00, the last evening before the meeting.',
+            text: 'It is almost 18:00, the last evening before the meeting. Be with the people you want to see, or resume the clock.',
           },
         ]
       : []),
@@ -129,7 +139,7 @@ function warnings(state: GameState): Warning[] {
           {
             key: 'late-evening',
             at: midnight + 1109,
-            text: 'It is almost 18:30, the last evening before the meeting.',
+            text: 'It is almost 18:30, the last evening before the meeting. Be with the people you want to see, or resume the clock.',
           },
         ]
       : []),
@@ -161,6 +171,12 @@ const said = (due: Warning[]): string =>
 /** How far Skip went, and in plain words what it stopped for. */
 export type Skipped = { minutes: number; reason: string };
 
+/** Someone the caretaker still has business with: an order in hand, today's news, or the question about Sunday. */
+const wanted = (state: GameState, resident: GameState['residents'][number]): boolean =>
+  resident.newsDay !== dayOf(state.minute) ||
+  (!resident.word && dayOf(state.minute) >= 4) ||
+  openTasks(state).some((task) => task.for === resident.id && task.carried);
+
 /**
  * Wait at the parcel's door or advance normally up to the next decision. No due time passes without a stop
  * before it. `warned` says that the player has just read the warning for this minute and skips again.
@@ -185,6 +201,11 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
   const working = !!state.k.walk || state.k.busyUntil > start;
   const walking = !!state.k.walk && state.k.walk.from !== state.k.walk.to;
   const requests = activeContestedSituation(state)?.id;
+  // Talk the player has heard before is no reason to stop.
+  const heard = new Set<string>([
+    ...NOTHING_HEARD,
+    ...state.said.filter((entry) => entry.kind === 'heard').map((entry) => entry.text),
+  ]);
   while (
     state.phase === 'day' &&
     (task ? pendingParcelAtDoor(state, task, state.k.at) : state.minute < start + 840)
@@ -202,18 +223,26 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
     if (working && !state.k.walk && state.k.busyUntil <= state.minute)
       return stopped(walking ? 'You have arrived.' : 'You have finished.');
     const words = state.said.find(
-      (entry) => (entry.n ?? -1) >= line && entry.kind !== 'journal' && entry.kind !== 'margin',
+      (entry) =>
+        (entry.n ?? -1) >= line &&
+        entry.kind !== 'journal' &&
+        entry.kind !== 'margin' &&
+        !(entry.kind === 'heard' && heard.has(entry.text)),
     );
     if (words)
       return stopped(
-        words.who === 'narrator' || words.who === 'kapici'
-          ? 'Something happened in the building.'
-          : `${RESIDENTS[words.who as Rid].name} spoke.`,
+        words.kind === 'heard'
+          ? 'You overheard something new.'
+          : words.who === 'narrator' || words.who === 'kapici'
+            ? 'Something happened. Read it below.'
+            : `${RESIDENTS[words.who as Rid].name} spoke.`,
       );
     if (openTasks(state).some((task) => !tasks.has(task.id))) return stopped('A new order came in.');
     const face = faceToFace(state).find((face) => !faces.has(face));
     if (face) return stopped(`${RESIDENTS[face].name} is here.`);
-    const back = state.residents.find((resident) => resident.where === 'home' && !home.has(resident.id));
+    const back = state.residents.find(
+      (resident) => resident.where === 'home' && !home.has(resident.id) && wanted(state, resident),
+    );
     if (back) return stopped(`${RESIDENTS[back.id].name} is home.`);
   }
   if (state.phase !== 'day') return stopped('The day is over.');
