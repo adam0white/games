@@ -38,6 +38,8 @@ test('counter-offer names its cook and a non-station activity explains their whe
     _debug.step(1);
     _debug.draw();
   });
+  // A font that arrives later wraps the lines above differently.
+  await page.evaluate(() => document.fonts.ready);
   const otherCook = await page.locator('[data-pick="dilek"]').boundingBox();
   await page.evaluate(async () => {
     const path = '/pass/src/ui/app.ts';
