@@ -37,7 +37,15 @@ import {
   WILLINGNESS_OUTCOMES_EDITION,
   WILLINGNESS_THREE_WEEK_EDITION,
 } from './edition.ts';
-import { callFacts, coffeeCount, coffeeWords, completed, completedChoices, promisesForDay } from './facts.ts';
+import {
+  callFacts,
+  coffeeCount,
+  coffeeWords,
+  completed,
+  completedChoices,
+  promisesForDay,
+  ringRoad,
+} from './facts.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
 import { changeReviewStyle, learnResponse, requestPromise, requestReview } from './hf4-agenda.ts';
 import { saturdayRoutineEndsAt } from './hf4-companions.ts';
@@ -185,8 +193,11 @@ export function newGame(
 export function ctxOf(s: GameState): Ctx {
   const person = readDilan(s.hf.run);
   const rang = s.facts ? new Set(callFacts(s).map((fact) => fact.day)) : undefined;
+  // Mum’s Wednesday voice note answers two evenings without a call. Any call this week answers the note.
   const missedMum = rang
-    ? s.pages.filter((pg) => weekOf(pg.day) === weekOf(s.day) && !rang.has(pg.day)).length
+    ? [...rang].some((day) => weekOf(day) === weekOf(s.day))
+      ? 0
+      : s.pages.filter((pg) => weekOf(pg.day) === weekOf(s.day)).length
     : s.pages.filter((pg) => weekOf(pg.day) === weekOf(s.day) && pg.missed.includes(LABEL.mum)).length;
   const bedLate = s.flags.bedAt !== undefined && minuteOfDay(s.flags.bedAt) > 23 * 60 + 15;
   const bedSmall = s.flags.bedAt !== undefined && minuteOfDay(s.flags.bedAt) < 4 * 60;
@@ -1166,7 +1177,9 @@ function aboutYou(s: GameState): string {
     return st.turnedAlone.length > 0
       ? 'You were quiet today. I made one of those choices myself.'
       : 'You were quiet today. I managed, I think.';
-  if (st.refused >= 2) return 'I didn’t listen to you much today.';
+  // A suggestion she put off or changed was not followed either.
+  if (st.refused >= 2 || (st.said - st.heard >= 2 && st.heard <= st.said / 2))
+    return 'I didn’t listen to you much today.';
   if (dYou > 0.02) return 'You were right more than you were wrong.';
   if (dYou < -0.02)
     return s.day % 2 === 0
@@ -1184,7 +1197,7 @@ function herLine(s: GameState): string {
   const ch = completedChoices(s);
   switch (s.day) {
     case 1:
-      if (f.lied === 1) return 'Murat knows it wasn’t the ring road.';
+      if (f.lied === 1) return 'Nobody checked about the ring road. I keep thinking somebody will.';
       if (f.gossiped === 1) return 'I keep thinking about Ece’s face when she came back in.';
       if (ch['bus-1'] === 'call')
         return 'Mum’s neighbour is putting on a new roof. I know far too much about it.';
@@ -1247,9 +1260,9 @@ function threadsOf(s: GameState): string[] {
   else if (f.eceBlamed && ch['ece-4'] !== 'tell') out.push('Ece still thinks it was her scanner.');
   else if (ch['ece-1'] === 'talk')
     out.push('Ece knows the new housing estate now. She knows who guided her through it.');
-  if ((f.lied ?? 0) > 0 && (f.lateDays ?? 0) >= 2)
-    out.push('Murat stopped asking about the ring road. His silence felt worse than his questions.');
-  else if ((f.lateDays ?? 0) >= 2 && !f.lied)
+  if (ringRoad(s).stands && (f.lateDays ?? 0) >= 2)
+    out.push('Murat wrote down the ring road in pen. He put a question mark after it.');
+  else if ((f.lateDays ?? 0) >= 2)
     out.push(
       hasStoryCorrections(s.version) && (f.lateDays ?? 0) > 2
         ? 'Murat wrote down the late mornings. He also wrote that she was reliable.'

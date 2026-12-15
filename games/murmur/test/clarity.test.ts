@@ -493,7 +493,7 @@ describe('round 4 early insistence', { timeout: 30_000 }, () => {
       await page.evaluate(() => document.fonts.ready);
       await page.clock.runFor(1000);
       const up = page.locator('.opt[data-o="up"]');
-      expect(await up.locator('.lean').innerText()).toBe('She could be talked round: hold to insist.');
+      expect(await up.locator('.lean').innerText()).toBe('Not for a tap. Hold to insist.');
       const box = await up.boundingBox();
       if (!box) throw new Error('No alarm suggestion');
       // WebKit has no CDP touch transport. These trusted mouse events exercise the shared pointer path.
@@ -832,9 +832,7 @@ it('describes when the first suggestion needs insistence', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
   try {
     await firstChoice(page, '0.10.0');
-    expect(await page.locator('[data-o="up"] .lean').innerText()).toBe(
-      'She could be talked round: hold to insist.',
-    );
+    expect(await page.locator('[data-o="up"] .lean').innerText()).toBe('Not for a tap. Hold to insist.');
   } finally {
     await page.close();
   }

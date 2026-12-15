@@ -10,7 +10,7 @@ import {
   REMAINDER_EDITION,
   usesWeekTwoPromises,
 } from './edition.ts';
-import { callFacts, coffeeCount, coffeeWords, completed } from './facts.ts';
+import { callFacts, coffeeCount, coffeeWords, completed, ringRoad } from './facts.ts';
 import { OUTCOME_MOMENTS } from './outcome-moments.ts';
 /**
  * The week, as moments. Content only: scene lines, the pull's lines, and what Dilan could do. Every tempting
@@ -26,6 +26,9 @@ const T = ['temptation'];
 /** The same moment on another day reads differently: one variant per weekday (Monday first). */
 const byDay = (c: Ctx, lines: string[]): string => lines[(c.day - 1) % lines.length] ?? lines[0] ?? '';
 const at = (h: number, m = 0) => h * 60 + m;
+const wentHomeEarly = (c: Ctx) => completed(c, 'dinner-3:home');
+/** Has she eaten on the loading dock on an earlier day this week? */
+const ateOutside = (c: Ctx) => ['lunch-1', 'lunch-3'].some((id) => completed(c, `${id}:outside`));
 
 // ---------- recurring cards ----------
 
@@ -104,7 +107,7 @@ function late(day: number): Moment {
     place: 'depot',
     when: (c) => c.flags.late === true,
     scene: (c) => {
-      if (c.flags.lied !== undefined && c.flags.lied < c.day)
+      if (ringRoad(c).stands)
         return hasWillingness(c.version) ? byDay(c, LATE_AFTER_LIE_SCENES) : LATE_AFTER_LIE;
       if (c.day === 2 && c.completedMondayTruth)
         return 'It is 08:25. Murat looks at the clock. “Late again, Dilan. What happened this morning?”';
@@ -277,7 +280,7 @@ const callMum: Opt = {
             'Mum had bought too many tomatoes. She gave Dilan instructions for three dinners.',
             'Mum wanted to know whether she needed to bring anything tonight. The cake was already in its box.',
             'Mum put the phone down to find her glasses. Dilan could hear her asking where they were, though nobody else was there.',
-            'Mum asked about the bowling. Dilan promised to report anything worth reporting.',
+            'Mum’s programme was on. She turned it down, then told Dilan the whole plot so far.',
           ])
         : 'They talked for twenty minutes. Mum told her about the neighbour’s roof. Dilan laughed twice.',
 };
@@ -368,7 +371,9 @@ function bed(day: number, extra: Partial<Moment> = {}): Moment {
       byDay(c, [
         'It is 21:30. Dilan is in bed. The phone is warm in her hand. The beach photo is still on its lock screen.',
         'It is 21:30. Dilan is in bed. The beach photo lights up when she touches the phone. Someone is cropped out of it.',
-        'Dilan is in bed late. There are cake crumbs in her bag. The beach photo is still on her phone.',
+        wentHomeEarly(c)
+          ? 'Dilan is in bed. Aylin has sent a photo of the cake. The beach photo is still on her phone.'
+          : 'Dilan is in bed late. There are cake crumbs in her bag. The beach photo is still on her phone.',
         'It is 21:30. Dilan is in bed. She is using her phone. The notebook she bought in March is underneath it.',
         'It is 22:00. Dilan is in bed. Her week is almost over.',
       ]),
@@ -378,7 +383,9 @@ function bed(day: number, extra: Partial<Moment> = {}): Moment {
         byDay(c, [
           'Watch one more video, then go to sleep. Honestly.',
           'Watch just one video. You did well today, more or less.',
-          'You can’t write tonight, you’re full of cake.',
+          wentHomeEarly(c)
+            ? 'You can’t write tonight. You carried thirty-one parcels.'
+            : 'You can’t write tonight, you’re full of cake.',
           'Watch one video for each thing that went wrong. That’s fair.',
           'It’s nearly the weekend. Videos are basically the weekend.',
         ]),
@@ -401,7 +408,9 @@ function bed(day: number, extra: Partial<Moment> = {}): Moment {
           byDay(c, [
             'She wrote half a page in the notebook she bought in March.',
             'She wrote a page. Her handwriting was worse than she remembered, but it felt more like her own.',
-            'She wrote three lines. One of them was about the cake.',
+            wentHomeEarly(c)
+              ? 'She wrote three lines. Two of them were about stairs.'
+              : 'She wrote three lines. One of them was about the cake.',
             'She wrote a little more than a page. She drew a box around one sentence.',
             'She filled the page and turned it over.',
           ]),
@@ -675,7 +684,7 @@ const tuesday: Moment[] = [
       },
       {
         id: 'quiet',
-        ink: 'Stay quiet about the mistake.',
+        ink: 'Keep your eyes on the delivery board.',
         label: 'keep her head down',
         action: 'quiet',
         duration: 3,
@@ -832,7 +841,10 @@ const wednesday: Moment[] = [
         gives: { rest: 0.1, autonomy: 0.15, ...lunchFood },
         placeId: 'yard',
         phrase: { id: 'walk', kind: 'redirect', text: 'Walk away from it' },
-        done: 'She ate on the loading dock again. One pigeon seemed to know her now.',
+        done: (c) =>
+          ateOutside(c)
+            ? 'She ate on the loading dock again. One pigeon seemed to know her now.'
+            : 'She ate on the loading dock. One pigeon watched the sandwich.',
       },
       {
         id: 'defend',
@@ -876,7 +888,7 @@ const wednesday: Moment[] = [
         gives: (c) => (c.tired ? { competence: 0.05, esteem: 0.05 } : { competence: 0.2, esteem: 0.2 }),
         followedBy: [{ label: 'Aylin’s dinner', duration: 90, effort: 0.25 }],
         placeId: 'van',
-        done: 'She made thirty-one deliveries in the dark. She parked the van at 19:20. Her legs ached.',
+        done: 'She made thirty-one deliveries in the dark. Her legs ached.',
       },
       {
         id: 'no',
@@ -962,9 +974,11 @@ const wednesday: Moment[] = [
 
 const thursday: Moment[] = [
   alarm(4, (c) =>
-    c.tired
-      ? 'It is 06:40 on Thursday. She could have cake for breakfast.'
-      : 'It is 06:40 on Thursday. There is cake for breakfast.',
+    wentHomeEarly(c)
+      ? 'It is 06:40 on Thursday. There is no cake for breakfast.'
+      : c.tired
+        ? 'It is 06:40 on Thursday. She could have cake for breakfast.'
+        : 'It is 06:40 on Thursday. There is cake for breakfast.',
   ),
   late(4),
   {
@@ -978,7 +992,10 @@ const thursday: Moment[] = [
         : 'Ece is back. She asks if she can watch Dilan work the delivery board after her shift.',
     pull: {
       to: 'let',
-      line: 'Nobody is talking about the mistake now. Leave it.',
+      line: (c) =>
+        c.flags.eceBlamed
+          ? 'She’s nearly finished apologising. Leave it.'
+          : 'Not today. You’ll want to go home at six.',
       borrow: 'You said to look after yourself first. Leave it alone.',
     },
     options: (c) =>
@@ -999,7 +1016,7 @@ const thursday: Moment[] = [
             },
             {
               id: 'let',
-              ink: 'Say nothing about the mistake.',
+              ink: 'Let her apologise.',
               label: 'let it go',
               action: 'quiet',
               duration: 3,
@@ -1079,11 +1096,14 @@ const thursday: Moment[] = [
         gives: { rest: 0.1, autonomy: 0.1, ...lunchFood },
         placeId: 'yard',
         phrase: { id: 'walk', kind: 'redirect', text: 'Walk away from it' },
-        done: 'She ate on the loading dock. The pigeon brought a friend.',
+        done: (c) =>
+          ateOutside(c)
+            ? 'She ate on the loading dock. The pigeon brought a friend.'
+            : 'She ate on the loading dock. Two pigeons walked up and down like inspectors.',
       },
       {
         id: 'defend',
-        ink: '“He did your deliveries for you on Monday.”',
+        ink: '“He found cover for your route yesterday.”',
         label: 'stick up for Murat',
         action: 'defend',
         duration: 25,
@@ -1091,7 +1111,7 @@ const thursday: Moment[] = [
         gives: { esteem: 0.1, meaning: 0.15, ...lunchFood },
         norms: [{ normId: 'backbiting', relation: 'fulfills' }],
         placeId: 'canteen',
-        done: '“He did your deliveries for you on Monday.” Ece’s face turned pink, and she did a kinder impression of Murat.',
+        done: '“He found cover for your route yesterday.” Ece’s face turned pink, and she did a kinder impression of Murat.',
       },
     ],
   },
@@ -1161,7 +1181,7 @@ const thursday: Moment[] = [
         placeId: 'home',
         done: (c) =>
           c.tired
-            ? 'She was tired. She put the back on backwards and took it off again. At least she had built the two sides.'
+            ? 'She was tired. She put the back on backwards, took it off and put it on again. It has two sides and a back, at least.'
             : 'She built two sides and the back of the shelf. One screw was left over. Apparently that is normal.',
       },
       {
@@ -1243,7 +1263,7 @@ const friday: Moment[] = [
         advertises: { leisure: 0.15 },
         gives: {},
         placeId: 'phone',
-        done: 'She archived the email. The gym membership renewed at 09:00.',
+        done: 'She archived the email. The gym membership will renew at nine without her.',
       },
     ],
     after: (s, chosen) => {

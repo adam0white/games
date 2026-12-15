@@ -171,7 +171,7 @@ it('names missed alarms without predicting loss of the route', () => {
   ];
   // From 0.11 the first week also names what people lost.
   expect(weekStanding(s)?.line).toBe(
-    'Dilan overslept on several mornings this week. She never called Mum. She did not make time for Aylin.',
+    'Dilan overslept on several mornings this week. She never called Mum. She left Ece to manage alone at the depot.',
   );
 });
 

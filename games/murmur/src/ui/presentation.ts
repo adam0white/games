@@ -27,8 +27,7 @@ export function trustShiftWords(before: number, after: number): string | undefin
 
 export function willingnessWords(tap: Lean, hold: Lean, capped = false): string {
   if (tap === 'yes' || tap === 'if pushed') return 'She is willing.';
-  if (!capped && (hold === 'yes' || hold === 'if pushed'))
-    return 'She could be talked round: hold to insist.';
+  if (!capped && (hold === 'yes' || hold === 'if pushed')) return 'Not for a tap. Hold to insist.';
   return 'She is against it today.';
 }
 
@@ -63,7 +62,6 @@ export function spokenAction(label: string): string {
     'check the returns herself': 'check the returns myself',
     'tell Aylin she is unsure': 'tell Aylin I’m unsure',
     'tell Ece she cannot stay': 'tell Ece I can’t stay',
-    'Finish your own board with a coffee.': 'finish my own board with a coffee',
     'Name the crooked support. Ask Aylin for a short practical visit.':
       'name the uneven shelf support and ask Aylin for a short visit',
     'Stay for dinner. Ask what Aylin wants to do on her own evening.':
@@ -73,7 +71,14 @@ export function spokenAction(label: string): string {
     'Decline the extra route. Ask Murat to open the allocation record with you.':
       'decline the extra route and ask Murat to look at the delivery assignment record with me',
   };
-  return firstPerson[label] ?? label;
+  if (firstPerson[label]) return firstPerson[label];
+  // Some choices carry the words on the button. Inside her sentence they lose the capital and become hers.
+  if (!/^[A-Z][a-z]+ /u.test(label)) return label;
+  return `${label[0]!.toLowerCase()}${label.slice(1)}`
+    .replace(/\.$/u, '')
+    .replace(/\byour\b/gu, 'my')
+    .replace(/\byou (?=can|will|are)/gu, 'I ')
+    .replace(/\byou\b/gu, 'me');
 }
 
 /** Authored options may already carry quotation marks. Add just one pair for display. */

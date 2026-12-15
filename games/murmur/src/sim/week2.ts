@@ -2,7 +2,7 @@
 
 import { DAY0, LABEL } from './dilan-content.ts';
 import { hasPlaytestCorrections, hasWillingness, isHf4Edition } from './edition.ts';
-import { callFacts, completedChoices } from './facts.ts';
+import { callFacts, completedChoices, ringRoad } from './facts.ts';
 import { releasePromise, requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
 import type { Ctx, GameState, Moment, Opt } from './types.ts';
@@ -114,7 +114,7 @@ function late(day: number): Moment {
             'It is 08:25. Murat draws a line under her name. He waits for her to explain.',
             'It is 08:25. Murat holds out the delivery sheet. “What happened this time?”',
           ])
-        : c.flags.lied !== undefined && c.flags.lied < c.day
+        : ringRoad(c).stands
           ? 'It is 08:25. Murat looks from her to the clock. He does not mention the ring road.'
           : 'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
     pull: {

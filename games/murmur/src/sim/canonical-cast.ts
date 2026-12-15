@@ -41,7 +41,7 @@ const clues: Record<
     ink: 'Name the crooked support. Ask Aylin for a short practical visit.',
     action: 'call-aylin',
     duration: 20,
-    line: 'Dilan moved the boxes. One unevenly drilled support had been hidden behind them. “That one,” she told Aylin. “Can you look with me?” They agreed to inspect it together; the shelf was still unfinished.',
+    line: 'Dilan moved the boxes and rang Aylin. “One support is crooked. I hid it. Can you look at it with me?” Aylin said Saturday. The shelf was still unfinished.',
   },
   aylin: {
     moment: 'dinner-3',
@@ -87,6 +87,12 @@ export function castOptions(s: GameState, m: Moment, base: Opt[]): Opt[] {
     },
   ];
 }
+/** The other person keeps their own time. The question stays open. */
+const UNANSWERED: Record<Exclude<CastRole, 'dilan'>, string> = {
+  aylin: 'Dilan stayed for dinner. She asked, but Aylin was cutting cake for everyone and didn’t hear.',
+  ece: 'Ece’s phone rang before she could answer. She took her sandwich out to the van.',
+  murat: '“Later,” Murat said. He was already ringing somebody else about the route.',
+};
 /** Dilan's completed action alone cannot establish another person's assent or private disclosure. */
 export function finishCastEncounter(s: GameState, m: Moment, chosen: Opt): string | undefined {
   if (!s.cast) return;
@@ -98,21 +104,17 @@ export function finishCastEncounter(s: GameState, m: Moment, chosen: Opt): strin
   }
   if (m.id === 'shelf-visit-6' && chosen.id === 'repair-with-aylin') {
     if (!playEncounter(s, 'aylin', 'shelf', chosen.duration, m.place))
-      return 'Dilan worked on the shelf. Aylin did not join the repair; they did not finish it together.';
+      return 'Dilan worked on the shelf alone. Aylin couldn’t get away. It is still not finished.';
     return typeof chosen.done === 'string' ? chosen.done : undefined;
   }
   const role = Object.keys(clues).find((id) => chosen.id === `reveal-${id}`) as CastRole | undefined;
   if (!role || m.id !== clues[role].moment) return;
-  if (role !== 'dilan' && !playEncounter(s, role, 'chat', chosen.duration, m.place))
-    return 'Dilan made the request. No completed reply from the other person was recorded.';
+  if (role !== 'dilan' && !playEncounter(s, role, 'chat', chosen.duration, m.place)) return UNANSWERED[role];
   const agreed = role === 'dilan' && playEncounter(s, 'aylin', 'call-aylin', chosen.duration, m.place);
   if (agreed) s.flags.shelfVisitAgreed = true;
   const line =
     role === 'dilan' && !agreed
-      ? clues.dilan.line.replace(
-          'They agreed to inspect it together;',
-          'Dilan proposed inspecting it together; no reply was completed;',
-        )
+      ? clues.dilan.line.replace(/“One support.*Saturday\./u, 'Aylin didn’t pick up.')
       : clues[role].line;
   s.cast.encounters.push({ person: role, at: readDilan(s.hf.run).at / 60_000, action: chosen.action });
   if (!s.cast.discoveries.some((x) => x.person === role))

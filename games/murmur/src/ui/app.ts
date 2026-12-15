@@ -575,7 +575,7 @@ function infoPage() {
             '<p>Choose “Say nothing” to let her decide without your advice. The pencil handwriting shows the other voice.</p>',
             '<p>Under “Your voice”, the first line shows how much she trusts you. The words below each choice show how she feels about it.</p>',
             '<p>“She is willing.” A tap should be enough.</p>',
-            '<p>“She could be talked round: hold to insist.” Holding could change her choice.</p>',
+            '<p>“Not for a tap. Hold to insist.” A tap will not change her mind. Holding could.</p>',
             '<p>“She is against it today.” She is unlikely to follow that suggestion.</p>',
             '<p>If time runs out, she chooses for herself. Select “No timer” in the Game menu to keep a choice open until you answer.</p>',
             '<p>Time passes faster between choices. Next choice moves the clock to her next choice, or to the end of the day if none is left. It never skips a choice.</p>',

@@ -23,7 +23,7 @@ it('describes the trust band and the gestures that can work', () => {
   expect(trustShiftWords(0.48, 0.52)).toBeUndefined();
   expect(willingnessWords('yes', 'later')).toBe('She is willing.');
   expect(willingnessWords('if pushed', 'no', true)).toBe('She is willing.');
-  expect(willingnessWords('no', 'if pushed')).toBe('She could be talked round: hold to insist.');
+  expect(willingnessWords('no', 'if pushed')).toBe('Not for a tap. Hold to insist.');
   expect(willingnessWords('no', 'if pushed', true)).toBe('She is against it today.');
   expect(answerVoice('pull')).toBe('Other voice');
   expect(answerVoice('dilan')).toBe('Dilan');

@@ -22,7 +22,8 @@ function saturday(kept: number, missed: number, version?: string) {
 it('counts completed conversations and visits, never merely selected options', () => {
   const s = saturday(12, 8);
   s.chosen = { 'route-3': 'no', 'dinner-3': 'truth' };
-  s.facts = [fact('bus-1:call', 'listen-to-mum', 1), fact('photos-16:photos', 'call-mum', 2)];
+  const route = fact('route-3:route', 'drive-route', 0);
+  s.facts = [route, fact('bus-1:call', 'listen-to-mum', 1), fact('photos-16:photos', 'call-mum', 2)];
   expect(peopleKept(s)).toEqual(['Murat']);
   s.facts.push(fact('note-3:call', 'call-mum', 3), fact('shelf-4:aylin', 'reply', 4));
   s.flags.helpedEce = true;
@@ -40,6 +41,7 @@ it('counts Murat only if Dilan tells him the truth after the lie', () => {
 
 it('requires both kinds of follow-through and preserves the old promise-only verdict', () => {
   const s = saturday(12, 8);
+  s.facts = [fact('route-3:route', 'drive-route', 3)];
   expect(weekStanding(s)?.kind).toBe('slipped');
   s.flags.ownedMistake = true;
   s.facts = [fact('dinner-3:truth', 'dinner', 3), fact('route-3:no', 'decline', 4)];
