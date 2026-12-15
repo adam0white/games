@@ -27,7 +27,7 @@ Recording links recorded play across games on this device. The menu has one Reco
 
 File controls are public. The Game menu and ending offer **Download this run**. Feedback offers **Keep a copy of this run**. On the title page, **Other ways to begin → Play a saved file** opens the isolated `/stairwell/file/` page. File play never replaces the local notebook or changes shared people. Its download keeps the inputs, their result and the provenance. Cancel or an invalid file keeps the current file run available. Native downloads contain the edition, seed, timed inputs, minute and pinned continuity data; they omit the derived `state` summary. **Other ways to begin** also exposes eligible morning returns and accepted local recovery copies. Append `?lab=1` to show **Debug** beside **Lab privacy**.
 
-There is one edition. The week, month and fresh-cast month are `stairwell@26`, `stairwell@27` and `stairwell@28`. A rule change needs new numbers, and then saves made before it get one plain page with a button to begin on Monday.
+There is one edition. The week, month and fresh-cast month are `stairwell@29`, `stairwell@30` and `stairwell@31`. A rule change needs new numbers, and then saves made before it get one plain page with a button to begin on Monday.
 
 A save holds the building and a copy of the Human Framework run, taken at the same instant (`src/sim/hf-run.ts`, `state`). It opens at once and plays nothing again. The run keeps only its recent past. A downloaded game holds the seed, the inputs and their result instead. The game checks it by playing it again, which can take a minute. The lab receives only the inputs, a short summary and the version (`src/ui/lab-record.ts`). A save never leaves the browser.
 

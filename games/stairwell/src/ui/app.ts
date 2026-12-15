@@ -67,6 +67,7 @@ import {
 import { NATIVE_FILE_MAX_BYTES } from './native-file.ts';
 import {
   DamagedSaveError,
+  EARLIER_WEEK,
   EarlierSaveError,
   type NativeNotebook,
   type NativeSave,
@@ -595,9 +596,13 @@ function importRun(file: File) {
         }).decode(bytes);
         return importFileCandidate(text, serial);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (serial === fileImportSerial)
-          setFileStatus('The game could not read that file. Your current run has not changed.');
+          setFileStatus(
+            error instanceof Error && error.message === EARLIER_WEEK
+              ? `${EARLIER_WEEK} Begin on Monday from the title page.`
+              : 'The game could not read that file. Your current run has not changed.',
+          );
       });
     return;
   }

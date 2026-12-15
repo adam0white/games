@@ -49,9 +49,9 @@ export type BuildingWorld = WorldState & {
 };
 /** The regular week, the four-week month, and the month that starts at work. Every change to the rules gives
  * all three a new number, and a save made under another number does not open. */
-export const GAME_VERSION = 'stairwell@26';
-export const MONTH_VERSION = 'stairwell@27';
-export const WORK_START_VERSION = 'stairwell@28';
+export const GAME_VERSION = 'stairwell@29';
+export const MONTH_VERSION = 'stairwell@30';
+export const WORK_START_VERSION = 'stairwell@31';
 export const BUILDING_EDITIONS = [GAME_VERSION, MONTH_VERSION, WORK_START_VERSION] as const;
 export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
 export const isWorkEdition = (edition: string) => edition === WORK_START_VERSION;
