@@ -1,5 +1,13 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# When the framework refuses a step — 2026-12-15
+
+Human Framework 4.17.0 can refuse a stretch of a body's time (`limit-exceeded: numerical cell unresolved`), and then refuses it on every try. Seen in the valley days before the third climb: the next climb could not start, and "Try again" gave the same.
+
+- A refused step changes nothing, so `cross` in `src/sim/hf4.ts` asks for the same time in other ways (`WAYS`): the framework's looser daily solver, then shorter spans. The next step is a usual one. A run that is never refused takes the same steps as before, so saves and files of `rope-hf4-3` still open.
+- If every way is refused, the page says "This climb cannot go on" and offers the climb again from its start. The results page offers the same when the next climb cannot start.
+- `test/solver-refusal.test.ts` and `test/stopped-climb.test.ts` cover both.
+
 # What a day says, and what people do — 2026-12-15
 
 The owner allowed rule changes on 2026-12-15, where they fix faults found in play. The story, the look and the three mountains stay. The cast edition is now `rope-hf4-3`; seasons from `rope-hf4-2` get the page for old saves.
