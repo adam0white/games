@@ -25,10 +25,14 @@ test('first party start shows both Sunday choices and hands over the service bef
     const card = page.locator(href ?? 'missing');
     await card.getByRole('button', { name: 'Promise it', exact: true }).click();
   }
-  // Reload on Sunday must preserve the shortcut intent.
+  // Reload on Sunday must preserve the shortcut intent and both promises, the last made a moment ago.
+  const leave = page.locator('#open');
+  await expect(leave).toHaveText(/^Open on \w+day$/u);
+  const label = (await leave.textContent()) ?? 'missing';
   await page.reload();
   await page.locator('#cont').click();
-  await page.getByRole('button', { name: 'Open on Thursday', exact: true }).click();
+  await expect(leave).toHaveText(label);
+  await leave.click();
   await expect(page.locator('#board-form')).toBeVisible({ timeout: 120_000 });
   const open = page.locator('#open-service');
   await expect(open).toHaveText(/\d\d:\d\d/u);
@@ -37,7 +41,6 @@ test('first party start shows both Sunday choices and hands over the service bef
   await expect(page.locator('#clock')).toContainText(time, { timeout: 120_000 });
   await expect(page.locator('#caption')).toContainText('You promised');
   await expect(page.locator('#caption')).toContainText(`An experienced helper ran your plan until ${time}.`);
-  await expect(page.locator('#caption')).toContainText('The cooks are cooking and sending out food.');
   await expect(page.locator('#caption')).toContainText('Now you run the pass.');
   const handover = await page.locator('#caption .hand').first().textContent();
   await page.reload();

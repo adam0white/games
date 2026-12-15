@@ -68,14 +68,19 @@ export interface ContinuitySave {
 }
 export type ContinuityExport = Export & { continuity?: ContinuitySave; oneCast?: OneCastRow[] };
 export function guardedContinuity(state: GameState, value?: ContinuitySave) {
-  if (state.castChapter && !value)
+  if (state.castChapter && !value) {
+    const { inputs, claims, actors, portable } = state.castChapter;
+    const carried = [inputs, claims, actors, portable].some((x) => Object.keys(x ?? {}).length);
     return {
+      // Nobody came from another game, so there is no story to own and the file needs no record of one.
+      ...(carried ? {} : { authority: AUTHORITY, skipped: [] }),
       envelope: null,
       oneCast: [],
       fileUnlinked: true,
       fileOrigin: true,
       importedHistory: true,
     } satisfies ContinuitySave;
+  }
   return value;
 }
 export function continuity(

@@ -8,28 +8,48 @@ import {
   openKitchen,
   queueInput,
 } from '../src/sim/kitchen.ts';
-import { Autosave, type KitchenStorage, type Write } from '../src/ui/autosave.ts';
+import {
+  Autosave,
+  current,
+  follows,
+  type Held,
+  type KitchenStorage,
+  type Write,
+} from '../src/ui/autosave.ts';
 
 type Host = { state: GameState };
-/** The browser's transaction rules over a plain map, shared by every window that opens it. */
+/** The browser's storage over a plain map, shared by every window that opens it. `dead` is a page that is gone. */
 function device() {
   const records = new Map<string, Write<Host>['record']>();
+  const closing: { held?: Held<Host> } = {};
   const fail = { next: false };
-  const storage: KitchenStorage<Host> = {
-    read: async (page) => structuredClone(records.get(page === undefined ? 'kitchen' : `${page}`) ?? null),
+  const window = (page = { dead: false }): KitchenStorage<Host> => ({
+    read: async (week) => {
+      const held = current(records.get('kitchen'), closing.held);
+      if (week === undefined) return structuredClone(held?.record ?? records.get('kitchen') ?? null);
+      return structuredClone((held?.page?.week === week ? held.page.record : records.get(`${week}`)) ?? null);
+    },
     earlier: async () => false,
-    async write({ record, after, page, pages }) {
+    async hold(value) {
+      closing.held = structuredClone(value);
+    },
+    async write(value) {
       if (fail.next) throw new Error('quota');
-      const stamp = records.get('kitchen')?.stamp;
-      if (after && (stamp?.kitchen !== after.kitchen || stamp.revision !== after.revision)) return false;
-      records.set('kitchen', structuredClone(record));
-      if (page) records.set(`${page.week}`, structuredClone(page.record));
+      const { record, page: turned, pages } = structuredClone(value);
+      // The page needs one more step after it has read what is there. A page that is gone never takes it.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (page.dead) return new Promise(() => {});
+      if (!follows(records.get('kitchen'), closing.held, value)) return false;
+      for (const sunday of [current(records.get('kitchen'), closing.held)?.page, turned])
+        if (sunday && pages.includes(sunday.week)) records.set(`${sunday.week}`, sunday.record);
+      records.set('kitchen', record);
+      delete closing.held;
       for (const key of records.keys())
         if (key !== 'kitchen' && !pages.includes(Number(key))) records.delete(key);
       return true;
     },
-  };
-  return { records, fail, storage };
+  });
+  return { records, fail, window, storage: window() };
 }
 const capture =
   (s: GameState, pages: number[] = [], page?: number) =>
@@ -58,8 +78,9 @@ it('keeps the kitchen whole, compressed or not, and a failed save leaves the las
   expect(values(await reopen(store))).toEqual(before);
   fail.next = false;
   expect(await store.write(capture(s), true)).toBe('saved');
-  expect(records.get('kitchen')?.body).toBeTypeOf('string');
   expect(values(await reopen(store))).toEqual(values(s));
+  expect(await store.write(capture(s))).toBe('saved');
+  expect(records.get('kitchen')?.body).not.toBeTypeOf('string');
 });
 
 it('a window that fell behind cannot overwrite the kitchen that moved on elsewhere', async () => {
@@ -83,27 +104,46 @@ it('a window that fell behind cannot overwrite the kitchen that moved on elsewhe
   expect(await first.write(capture(ahead))).toBe('elsewhere');
 });
 
-it('a page that closes does not wait for a save still being compressed, and keeps the Sunday it held', async () => {
-  const { storage, records } = device();
-  const store = new Autosave(storage);
+it('a page that closes keeps the last choice and the Sunday it held, though no other step of it runs', async () => {
+  const { window } = device();
+  const page = { dead: false };
+  const store = new Autosave(window(page));
   const s = newGame(42, 'pass@20');
   await store.write(capture(s));
   const sunday = values(s);
   // This save is being compressed when the player makes a choice and closes the page.
-  const slow = store.write(capture(s, [1], 1));
+  void store.write(capture(s, [1], 1));
   await Promise.resolve();
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
-  const closed = store.write(capture(s, [1]), true);
-  // Nothing but the steps the browser has already queued: the page is gone before any compression ends.
+  void store.write(capture(s, [1]), true);
   for (let i = 0; i < 20; i += 1) await Promise.resolve();
-  expect(values(await reopen(new Autosave(storage)))).toEqual(values(s));
-  expect(await closed).toBe('saved');
-  expect(await slow).toBe('saved');
-  expect(records.get('kitchen')?.stamp.revision).toBe(2);
-  expect(values(await reopen(new Autosave(storage)))).toEqual(values(s));
-  expect(values(await reopen(new Autosave(storage), 1))).toEqual(sunday);
-  // This window is still the latest one, and goes on saving.
-  expect(await store.write(capture(s, [1]))).toBe('saved');
+  page.dead = true;
+
+  const next = new Autosave(window());
+  expect(values(await reopen(next))).toEqual(values(s));
+  expect(values(await reopen(next, 1))).toEqual(sunday);
+  // The next ordinary save takes its place and keeps the Sunday.
+  expect(await next.write(capture(s, [1]))).toBe('saved');
+  expect(values(await reopen(new Autosave(window())))).toEqual(values(s));
+  expect(values(await reopen(new Autosave(window()), 1))).toEqual(sunday);
+});
+
+it('a window that was only hidden goes on saving, and another window cannot replace what it left', async () => {
+  const { window } = device();
+  const hidden = new Autosave(window());
+  const s = newGame(42, 'pass@20');
+  await hidden.write(capture(s));
+  const idle = new Autosave(window());
+  const older = await reopen(idle);
+  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
+  expect(await hidden.write(capture(s), true)).toBe('saved');
+  expect(await idle.write(capture(older))).toBe('elsewhere');
+  // A third window opens what was left but saves nothing yet. The first one comes back and saves.
+  const third = new Autosave(window());
+  const opened = await reopen(third);
+  expect(values(opened)).toEqual(values(s));
+  expect(await hidden.write(capture(s))).toBe('saved');
+  expect(await third.write(capture(opened))).toBe('elsewhere');
 });
 
 it('turning back right after a reload replaces the later save, and drops later Sundays', async () => {

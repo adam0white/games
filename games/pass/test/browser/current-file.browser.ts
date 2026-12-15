@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { validateReplayFile } from '../../src/sim/continuation.ts';
-import { plainState } from '../../src/sim/kitchen.ts';
+import { boardDefaults, newGame, plainState, queueInput, step } from '../../src/sim/kitchen.ts';
+import { labRecord } from '../../src/ui/lab-record.ts';
 
 async function menu(page: Page) {
   await page.locator('#game-menu').click();
@@ -108,6 +109,25 @@ for (const [width, height] of [
     expect(pageErrors).toEqual([]);
   });
 }
+
+test('a lab recording opens as a file, though it holds only the inputs', async ({ page }) => {
+  test.setTimeout(240_000);
+  const s = newGame(42, 'pass@20', undefined, true);
+  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
+  queueInput(s, { kind: 'open' });
+  while (s.minute < 18 * 60) step(s);
+  await page.addInitScript(() => localStorage.setItem('hf-lab-recording-off', '1'));
+  await page.goto('/');
+  await page.locator('#new').click();
+  await menu(page);
+  await page.locator('#help-file').setInputFiles({
+    name: 'recording.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(labRecord(s, '4.17.0'))),
+  });
+  await page.locator('#help-play').click({ timeout: 120_000 });
+  await expect(page.locator('#clock')).toContainText('18:0', { timeout: 60_000 });
+});
 
 test('cancelling the file chooser keeps the kitchen on the page', async ({ page }) => {
   const pageErrors: string[] = [];

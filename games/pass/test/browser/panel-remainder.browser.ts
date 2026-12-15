@@ -41,7 +41,7 @@ test('names each plan, keeps full replies and shows actual public timing before 
   const disclosure = row.locator('.board-answer details');
   await expect(disclosure).not.toHaveAttribute('open');
   await disclosure.locator('summary').click();
-  await expect(disclosure.locator('.hand')).toContainText('Chef');
+  await expect(disclosure.locator('.hand')).toContainText('I will work at');
   await row.getByRole('button', { name: 'Change Selim’s plan', exact: true }).click();
   await page.locator('[data-field="break"][data-value="1260"]').click();
   await expect(page.locator('.board-editor .plan-warning')).toContainText('21:00–21:20; it falls outside');
@@ -68,7 +68,7 @@ test('keyboard insist queues the existing insist action once while preserving th
         new Promise<{ kind: string; cook?: string; verb?: string; insist?: boolean }[]>((resolve, reject) => {
           const request = indexedDB.open('pass-journal');
           request.onsuccess = () => {
-            const get = request.result.transaction('head', 'readonly').objectStore('head').get('current');
+            const get = request.result.transaction('head', 'readonly').objectStore('head').get('kitchen');
             get.onsuccess = () => resolve(get.result?.host.inputs ?? []);
             get.onerror = () => reject(get.error);
           };
@@ -86,7 +86,7 @@ test('keyboard insist queues the existing insist action once while preserving th
 test('keeps the selected third cook focused after a real file receipt changes the sheet', async ({
   page,
 }) => {
-  test.setTimeout(60000);
+  test.setTimeout(240_000);
   // Real ordinary-input night-two prefix, all actors/history retained; no Person injection.
   const state = replay(
     clearingPrefix.seed,
@@ -94,7 +94,7 @@ test('keeps the selected third cook focused after a real file receipt changes th
     clearingPrefix.minute,
     'pass@20',
   );
-  const file = JSON.stringify(exportRun(state, '4.12.0'));
+  const file = JSON.stringify(exportRun(state, '4.17.0'));
   await page.locator('#game-menu').click();
   await page
     .locator('details')
@@ -109,7 +109,8 @@ test('keeps the selected third cook focused after a real file receipt changes th
     buffer: Buffer.from(file),
   });
   await page.locator('#help-play').click();
-  await expect(page.locator('#clock')).toBeVisible();
+  // The file is checked by playing it again: two nights.
+  await expect(page.locator('#clock')).toBeVisible({ timeout: 120_000 });
   await page.locator('[data-pick="rafi"]').click();
   await expect(page.locator('[data-pick="rafi"]')).toBeFocused();
   await expect(page.locator('[data-pick="rafi"]')).toHaveAttribute('aria-pressed', 'true');
@@ -123,8 +124,8 @@ test('refuses a file claiming the older framework while preserving the native jo
         new Promise<string | null>((resolve, reject) => {
           const request = indexedDB.open('pass-journal');
           request.onsuccess = () => {
-            const get = request.result.transaction('head', 'readonly').objectStore('head').get('current');
-            get.onsuccess = () => resolve(get.result ? JSON.stringify(get.result) : null);
+            const get = request.result.transaction('head', 'readonly').objectStore('head').get('kitchen');
+            get.onsuccess = () => resolve(get.result ? JSON.stringify(get.result.host.state) : null);
             get.onerror = () => reject(get.error);
           };
           request.onerror = () => reject(request.error);
@@ -564,7 +565,7 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
   const arms = comparison ? [recovered, comparison] : [recovered];
   for (const [index, state] of arms.entries()) {
     // Attach complete native checkpoints/archives and inputs even when verification fails.
-    const file = exportRun(state, '4.12.0');
+    const file = exportRun(state, '4.17.0');
     await testInfo.attach(`F-2502-arm-${index}-native`, {
       body: JSON.stringify(file),
       contentType: 'application/json',

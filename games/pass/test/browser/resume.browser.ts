@@ -77,14 +77,56 @@ test('a save from an earlier version gets one plain page and no wait', async ({ 
   await expect(page.locator('#new')).toBeVisible();
 });
 
+test('a press made just before the page closes is still there', async ({ page }) => {
+  test.setTimeout(120_000);
+  await quiet(page);
+  await start(page);
+  // The page goes in the same moment as the press shows, long before an ordinary save would run.
+  const gone = page.waitForEvent('load');
+  await page
+    .evaluate(() => {
+      const shown = new MutationObserver(() => {
+        if (!document.querySelector('#clock')) return;
+        shown.disconnect();
+        location.reload();
+      });
+      shown.observe(document.body, { childList: true, subtree: true });
+      document.querySelector<HTMLButtonElement>('#open-service')?.click();
+    })
+    .catch(() => {});
+  await gone;
+  await page.locator('#cont').click();
+  await expect(page.locator('#clock')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('#open-service')).toHaveCount(0);
+});
+
 test('a double press on New game begins one kitchen', async ({ page }) => {
   test.setTimeout(120_000);
   await quiet(page);
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    const kitchens: string[] = [];
+    Object.assign(window, { kitchens });
+    IDBObjectStore.prototype.put = function (value, key) {
+      const kitchen = (value?.record ?? value)?.stamp?.kitchen;
+      if (kitchen && !kitchens.includes(kitchen)) kitchens.push(kitchen);
+      return put.call(this, value, key);
+    };
+  });
+  const failures: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('New game failed')) failures.push(message.text());
+  });
   await page.goto('/');
-  await page.locator('#new').dblclick();
+  // Both presses land before the page has had a moment to change.
+  await page.locator('#new').evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
   await expect(page.locator('.people-board')).toBeVisible({ timeout: 60_000 });
-  await page.waitForTimeout(1000);
-  await expect(page.locator('.people-board')).toHaveCount(1);
+  await page.waitForTimeout(3000);
   await expect(page.locator('.working')).toHaveCount(0);
-  expect(await saved(page)).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => (window as unknown as { kitchens: string[] }).kitchens.length)).toBe(1);
+  // Without the guard the second start breaks the first, and the player reads that the game could not start.
+  expect(failures).toEqual([]);
 });
