@@ -310,7 +310,7 @@ for(const version of ['0.44.0','0.44.1','0.44.2'])test(version+' restores disabl
   s.version=version;delete s.orders.tour;
   const c=g.restore(s);assert.ok(!c.orders.tour);
   assert.equal(c.stars,s.stars);assert.equal(c.apprentices,s.apprentices);
-  assert.equal(c.version,'0.44.3');
+  assert.equal(c.version,'0.44.4');
 });
 
 function walk(mode,centre=false,short=false){
