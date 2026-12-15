@@ -7,6 +7,7 @@ import { weekStanding } from '../src/sim/standing.ts';
 import type { ActionFact, GameState } from '../src/sim/types.ts';
 import { aboutYouWords, choicesThatLedHere } from '../src/ui/choices.ts';
 import { momentRecords } from '../src/ui/journal.ts';
+import { followedWords, trustStory } from '../src/ui/presentation.ts';
 import { morningAfter, pullWords } from '../src/ui/remembered.ts';
 import { type Player, playWeek } from './played-week.ts';
 
@@ -65,9 +66,11 @@ it.each([
     const records = momentRecords(state);
     expect(weekStanding(state)?.kind).toBe(kind);
 
-    // Every morning from Tuesday to Friday begins with something a choice left behind.
-    const mornings = shown.filter((line) => line.kind === 'scene' && line.moment.startsWith('alarm-'));
-    for (const { day, at, text } of mornings.slice(1)) {
+    // Every day from Tuesday to Friday begins with something a choice left behind, at whatever hour it begins.
+    const firsts = [2, 3, 4, 5].map(
+      (day) => shown.find((line) => line.kind === 'scene' && line.day === day)!,
+    );
+    for (const { day, at, text } of firsts) {
       const line = morningAfter(state, at);
       expect(line, `day ${day}`).toBeDefined();
       expect(text).toContain(line);
@@ -91,6 +94,17 @@ it.each([
       const tap = taps.find((t) => t.moment === record!.moment);
       expect(yours.startsWith(tap ? 'You suggested' : 'You said nothing')).toBe(true);
     }
+
+    // Saturday’s words about trust start from whom she followed, so a week of following you is never “the same”.
+    const { followed, saturday, change } = trustStory(state.final!.hands, followedWords(state, records));
+    if (kind === 'kept') {
+      expect(followed).toMatch(/^She took your advice over the other voice’s \d+ times\./u);
+      expect(saturday).toBe('By Saturday, you had caught up.');
+      expect(change).toContain('trust your advice more');
+    } else if (taps.length)
+      expect(followed).toMatch(/^She never took your advice over the other voice’s\. You and/u);
+    else expect(followed).toMatch(/^You gave her no advice this week\. She did what the other voice wanted/u);
+    expect(`${followed} ${saturday}`).not.toContain('about the same');
 
     const nights = state.pages.map((page) => aboutYouWords(page, state.pages, records, state.version));
     if (kind === 'kept' || !taps.length)

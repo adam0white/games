@@ -2,11 +2,11 @@ import { DAY0, LABEL } from '../sim/dilan-content.ts';
 import { isOutcomesEdition, trustBand } from '../sim/edition.ts';
 import { callFacts, completed } from '../sim/facts.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
-import { type CardView, DAY_NAMES, type Lean } from '../sim/game.ts';
+import { type CardView, DAY_NAMES, type Lean, weekOf } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, Final, GameState } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
-import { morningAfter } from './remembered.ts';
+import { firstSceneOfDay, morningAfter } from './remembered.ts';
 
 const TRUST_WORDS = {
   wary: 'She is half listening.',
@@ -262,14 +262,72 @@ export function finalNoteLabel(s: GameState, f: Final): string {
 }
 
 /** Describe movement even when the same voice stays ahead. */
-export function trustChangeWords({ start, end }: Final['hands']): string {
+export function trustChangeWords({ start, end }: Final['hands']): string | undefined {
   const movement = (change: number) => (change > 0.02 ? 'more' : change < -0.02 ? 'less' : null);
   const you = movement(end.you - start.you);
   const pull = movement(end.pull - start.pull);
   if (you && pull) return `Since Monday, Dilan came to trust your advice ${you} and the other voice ${pull}.`;
   if (you) return `Since Monday, Dilan came to trust your advice ${you}.`;
   if (pull) return `Since Monday, Dilan came to trust the other voice ${pull}.`;
-  return 'Dilan’s trust in each voice stayed about the same since Monday.';
+  return undefined;
+}
+
+const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+
+/** Whom she followed this week, counted from the choices themselves. */
+export function followedWords(
+  s: Pick<GameState, 'day' | 'version'>,
+  records: readonly MomentRecord[],
+): string {
+  const week = records.filter((r) => weekOf(Number(r.moment.split('-').at(-1))) === weekOf(s.day));
+  const pullsTo = (r: MomentRecord) => momentById(r.moment, s.version).pull.to === r.chosen.id;
+  const you = week.filter((r) => r.said?.id === r.chosen.id);
+  const both = you.filter(pullsTo).length;
+  const yours = you.length - both;
+  const pulls = week.filter((r) => r.said?.id !== r.chosen.id && pullsTo(r)).length;
+  const other = pulls ? `She did what the other voice wanted ${times(pulls)}.` : '';
+  if (!week.some((r) => r.said))
+    return ['You gave her no advice this week.', other].filter(Boolean).join(' ');
+  return [
+    yours
+      ? `She took your advice over the other voice’s ${times(yours)}.`
+      : 'She never took your advice over the other voice’s.',
+    both ? `You and the other voice wanted the same thing ${times(both)}.` : '',
+    other,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** Saturday's account of the two voices. A level end says who moved to make it level. */
+export function trustStory(hands: Final['hands'], followed: string) {
+  const ahead = (h: { you: number; pull: number }) =>
+    h.pull - h.you > 0.04 ? 'pull' : h.you - h.pull > 0.04 ? 'you' : 'level';
+  const before = ahead(hands.start);
+  const now = ahead(hands.end);
+  const more = (who: 'pull' | 'you') =>
+    who === 'pull'
+      ? 'she trusted the other voice more than you'
+      : 'she trusted you more than the other voice';
+  const monday =
+    before === 'level'
+      ? 'On Monday evening, neither voice was ahead with her.'
+      : `On Monday evening, ${more(before)}.`;
+  const gained = hands.end.you - hands.start.you;
+  const lost = hands.end.pull - hands.start.pull;
+  const saturday =
+    now !== 'level'
+      ? now === before
+        ? 'By Saturday, she still did.'
+        : `By Saturday, ${more(now)}.`
+      : before === 'pull'
+        ? gained >= -lost
+          ? 'By Saturday, you had caught up.'
+          : 'By Saturday, it had lost its lead.'
+        : before === 'you'
+          ? 'By Saturday, the other voice had caught up.'
+          : 'By Saturday, that had not changed.';
+  return { followed, monday, saturday, change: trustChangeWords(hands) };
 }
 
 /** Who a name is, said once in plain words. The stored scene stays exact for replay. */
@@ -300,9 +358,10 @@ export function sceneWords(s: GameState, text: string, at: number): string {
   if (out.startsWith('Dilan has read the tenancy letter.') && letterWasRead) {
     out = 'The tenancy letter is still unsigned. The envelope is open by her shoes.';
   }
-  if (/^It is 06:40 on /u.test(out)) {
+  if (firstSceneOfDay(s, at)) {
     const line = morningAfter(s, at);
-    if (line) out = `${out} ${line}`;
+    // A day that starts late starts with what has been waiting since the morning.
+    if (line) out = /^It is 06:40 on /u.test(out) ? `${out} ${line}` : `${line}\n${out}`;
   }
   // Ece sits alone because of Monday's lunch. Nothing else on the page says so.
   if (completed(s, 'lunch-1:laugh'))

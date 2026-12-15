@@ -1,5 +1,5 @@
 /**
- * What yesterday left behind, said on the next morning's first card, and the other voice's lines on the mornings
+ * What yesterday left behind, said on the next day's first card, and the other voice's lines on the mornings
  * it would otherwise repeat. These read the recorded facts. They change no choice, save or replay.
  */
 import { DAY0 } from '../sim/dilan-content.ts';
@@ -37,6 +37,10 @@ const MORNING_AFTER: Readonly<Record<number, readonly (readonly [fact: string, l
 const LET_HER_APOLOGISE = 'Ece has written to Murat again about Tuesday. It is her third apology.';
 
 const dayAt = (minute: number) => Math.floor((minute - DAY0) / 1440) + 1;
+
+/** Whether the scene at this minute is the day's first, at whatever hour the day begins. */
+export const firstSceneOfDay = (s: Pick<GameState, 'log'>, at: number): boolean =>
+  s.log.find((line) => line.who === 'scene' && dayAt(line.at) === dayAt(at))?.at === at;
 
 export function morningAfter(s: Pick<GameState, 'facts' | 'log'>, at: number): string | undefined {
   const day = dayAt(at);
