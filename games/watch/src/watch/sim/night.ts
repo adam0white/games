@@ -1639,7 +1639,12 @@ export function stepMinute(s: WatchState): void {
         const seen = t.section === lit;
         const crossings = (got.wolf ?? 0) + (got.thief ?? 0);
         const raider = seen ? plural(t.kind, 1) : 'someone';
-        const theft = took > 0 ? `took ${grainSacks(took)} of grain` : 'took no grain';
+        const theft =
+          took > 0
+            ? `took ${grainSacks(took)} of grain`
+            : s.grain <= 0
+              ? 'found the granary empty'
+              : 'took no grain';
         alert(s, {
           section: t.section,
           kind: 'in',

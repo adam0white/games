@@ -336,3 +336,11 @@ Remaining, in order:
 5. The owner: feel, and the three design questions (reply meaning, witnessed-deed reaction, other people's feeling and trust cue). Date 2026-11-03.
 
 Known limits: a save that re-collected a left parcel will refuse replay and offer a fresh start. Reply wording and the "<Name> says …" claim attribution are display-only (conversation panel, journal and overlay for replies); stored text is unchanged. The three design questions are open choices with the reasons in `docs/design.md`, not blanket impossibilities. Geometry is unverified. No player or owner acceptance is claimed.
+
+## Round four: the votes stay open until Sunday — 2026-12-15
+
+Editions are `stairwell@32` (week), `@33` (four weeks) and `@34` (four weeks, fresh cast). Saves and files of earlier editions get the plain page. Three votes of five win, in the week and for staying on after the month; `VOTES_NEEDED` in `src/sim/hf-vote.ts` is the only place that says so.
+
+- A request decided against a resident after their promise takes the promise back at once. `promiseAfter` is used both by the rule and by the cost line on the request page, so the two cannot disagree.
+- Friday's street door and Saturday's pump are requests with a vote resting on each. The four-week game has the door only. Tarık's offer, carried to Burak, settles the pump before Saturday and nobody loses.
+- To measure, run `node scripts/vote-rates.ts <seeds> stairwell@32 1000` under the shared suite lock. Eight seeds cannot tell three wins in four from five in eight.

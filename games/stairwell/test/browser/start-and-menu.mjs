@@ -56,7 +56,7 @@ try {
     // A plain start has nothing to explain about earlier histories.
     assert.equal(await page.getByText(/starts with local residents/).count(), 0);
     assert.equal(await page.locator('iframe[title="Fictional person shelf"]').count(), 0);
-    // Reading a saved week takes seconds; the first thing shown must be a status, not a blank page.
+    // Reading a saved week takes seconds; the first thing shown must be the title and a status, not a blank page.
     await page.addInitScript(() => {
       new MutationObserver((_, observer) => {
         const text = document.getElementById('app')?.innerText.trim();
@@ -72,7 +72,7 @@ try {
       .first()
       .waitFor();
     await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
-    assert.match(await page.evaluate(() => window.__firstAppText), /Checking for a saved notebook/);
+    assert.match(await page.evaluate(() => window.__firstAppText), /The Stairwell[\s\S]*Loading…/);
     await page.getByRole('button', { name: 'Continue', exact: true }).tap();
     await assertMonday(page);
     const go = page.getByRole('button', { name: 'Go', exact: true });

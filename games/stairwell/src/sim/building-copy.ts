@@ -70,21 +70,33 @@ export const SIT_LINES: Record<Rid, string[]> = {
     'I used to work behind a shop counter. Now my niece has family paperwork for us in Istanbul.',
     'The plane tree outside this window drops leaves shaped like little boats. I keep some between catalogues.',
     'Sevim corrected my notice. She thought I wanted every visitor to explain themselves. I meant a quiet entrance.',
+    'I can tell who is on the stairs by their feet. Yours I know already.',
+    'In the shop I knew what people would buy when they came in. People are harder at home.',
+    'Stay until the tea is gone. Then you can say you had to go.',
   ],
   sevim: [
     'I listened to children reading aloud for forty years. I still hear them in the evenings.',
     'Hacer heard a correction as a command. Perhaps I could have asked what she meant first.',
     'My child writes from abroad. I answer too formally, then wonder why the conversation feels distant.',
+    'I still wake at six. There is no bell, and I get up for it.',
+    'You read the notice board before you pin something to it. Not everybody does.',
+    'I have a red pencil in every room. I am trying to use them less.',
   ],
   burak: [
     'You can tell when an account is complete. In a conversation, you rarely know when you have said enough.',
     'Could you hold this fold a moment? No, let us do it another evening. It is not quite ready.',
     'I like accounting. I also like making something that does not have to be useful.',
+    'They gave me the building’s book because I am young and I can add. Nobody asked if I like meetings.',
+    'On Sunday I have to find ten good glasses. I have six.',
+    'It is nice when somebody sits down and has no receipt to show me.',
   ],
   derya: [
     'People are honest at four in the morning. Everybody says what they mean at four.',
     'I sleep with the pillow over my head. I still hear your bell through it.',
     'People on the step count my visitors. Let them count.',
+    'When I come home, everybody else is buying bread. I say good morning and go to bed.',
+    'Yesterday a patient asked me what day it was. I had to look.',
+    'This is the only chair I have that nobody has slept in.',
   ],
   tarik: [
     'In 1974 the ferry froze in the harbour. Did I tell you? We walked to Karaköy on the ice. Nobody believes me.',
@@ -92,6 +104,19 @@ export const SIT_LINES: Record<Rid, string[]> = {
     'I worked on the ferry route to Kadıköy for forty years. I knew the route without looking. Some mornings I did not look.',
     'You climb those stairs for me every day. You have saved my legs some work. I am grateful.',
   ],
+};
+
+/** Said the first time you sit with them on Thursday or later in the first week: what they will ask for soon. */
+export const WISHES: Record<Rid, string> = {
+  hacer:
+    'I do not sleep well when I hear a stranger on the stairs at night. I would like that door bolted. Is that so much to want?',
+  sevim:
+    'If the fund is short, I could help. But I would want to know whose share I am paying. I do not give money to a secret.',
+  burak:
+    'The fund is ₺600 short. I know which flat it is. I would rather be cold than write it on the board.',
+  derya:
+    'If somebody comes to me late, that is my business. I have nobody here to open the door for him when I am at work.',
+  tarik: 'A name on a board stays there longer than the paper does. I have seen it happen to other men.',
 };
 
 /** How each resident opens the answer to the raise request. Their reason follows from the week. */
@@ -134,6 +159,10 @@ export const ECE = {
     'Ece, the courier, left a parcel for Mr Burak in your room. “I’m not lost,” she said. “I’m early for the next one.”',
   sits: 'Ece called up to ask if anyone minds her sitting on the step for the length of a tea. You said nobody does. She is writing something down.',
 } as const;
+
+/** Thursday morning, when the pump has broken. */
+export const PUMP_NOTE =
+  'Mr Burak left a note under your door: “The pump costs ₺2,400 and the fund has ₺1,800. One flat is behind. If that flat sent me word that it will pay a little every week, I could order the pump and nobody would be named. I can’t ask. People tell you things when you sit with them.”';
 
 /** Wednesday morning, under the caretaker's door. */
 export const VOTE_NOTE =

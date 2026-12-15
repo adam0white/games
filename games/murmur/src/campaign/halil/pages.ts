@@ -21,16 +21,33 @@ export function opening(s: Story, part: number): string[] {
         ? ['Three days of it. He has learned to say “one” to the baker. It takes him the whole queue.']
         : ['Three days of it. The second pide is still on the counter. It has gone hard enough to knock on.'];
     case 3:
-      return ['Every evening the sunset call comes a minute or so later, and the bread with it.'];
+      return [
+        'Every evening the sunset call comes a minute or so later, and the bread with it.',
+        freely(s, 'hl-2-door')
+          ? 'Hacer’s radio works. She has come over twice to say so, and stood in the kitchen both times.'
+          : did(s, 'hl-2-door')
+            ? 'Hacer’s radio works. He hears it through the wall. She has not been in since.'
+            : 'Hacer’s radio is still on the news, turned down low, the way he left it on her mat.',
+      ];
     case 4:
       return [
         'He has been back to the doctor twice. The second time, his blood pressure was down.',
         'DOCTOR: Then you can fast. The tablet every evening, with your water. Two glasses before dawn. If you get dizzy you drink, whatever the hour, and you come to me.',
         'He will make up the days he missed after the holiday. He has written them on the calendar.',
         'The tablet box is by his tea glass. The lid still says MORNING. He put it there himself.',
+        did(s, 'hl-3-plain')
+          ? 'Osman walks past the workshop without looking in. He has a date for the rent, and it has not come yet.'
+          : 'Osman looks in at the workshop window every morning. “Soon” was eleven days ago.',
       ];
     case 5:
-      return ['Tomorrow is the holiday. The street has been washing its steps since yesterday.'];
+      return [
+        'Tomorrow is the holiday. The street has been washing its steps since yesterday.',
+        freely(s, 'hl-4-door')
+          ? 'Hacer’s plate has been across the landing and back since the güllaç. Nobody knocks for it now.'
+          : did(s, 'hl-4-door')
+            ? 'Hacer’s plate is back on his counter with walnuts on it. She knocked once and did not wait.'
+            : 'Hacer’s plate is back on his counter, washed. She left it on his mat and did not knock.',
+      ];
     default:
       return [
         'Nobody drums. He wakes at three anyway.',

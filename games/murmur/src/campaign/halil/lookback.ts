@@ -1,7 +1,16 @@
 /** The page after the last line: the month as a small table, and at most two moments worth another look.
  * It counts nothing for or against the player, and it names a moment, never an answer. */
 import { CARDS, type Card, dayName, PHRASE } from './cards.ts';
-import { type EidHow, THREADS, type Thread, WORDS } from './rules.ts';
+import {
+  type EidHow,
+  newDay,
+  openingHead,
+  play,
+  THREADS,
+  type Thread,
+  wouldHear,
+  wouldYield,
+} from './rules.ts';
 import { textOf } from './text.ts';
 import type { Story } from './view.ts';
 
@@ -22,11 +31,55 @@ export function monthOf(s: Story, t: Thread): Mark[] {
   return [...CARDS.filter((c) => c.thread === t).map((c) => markOf(s, c)), ofEid[s.eid[t] ?? 'not']];
 }
 
-/** You still had something to say that day when this card came. */
-const couldSpeak = (s: Story, card: Card): boolean =>
-  CARDS.filter((c) => c.part === card.part && CARDS.indexOf(c) < CARDS.indexOf(card)).filter(
-    (c) => s.did[c.id] && s.did[c.id]?.move !== 'quiet',
-  ).length < (WORDS[card.part - 1] ?? 0);
+/** He would have done it then if you had said it, or held your line. His head is built again from what was played. */
+function wouldHaveDone(s: Story, card: Card): boolean {
+  let head = openingHead();
+  let part = 1;
+  for (const c of CARDS) {
+    if (c.part !== part) {
+      part = c.part;
+      head = newDay(head, part);
+    }
+    if (c === card) break;
+    const move = s.did[c.id]?.move;
+    if (move) head = play(head, c, move).head;
+  }
+  return wouldHear(head, card) || wouldYield(head, card);
+}
+
+const heldOn = (s: Story, t: Thread) =>
+  CARDS.filter((c) => c.thread === t && s.did[c.id]?.outcome === 'insisted');
+/** You held this same line on an earlier card, and he has not done it any other way. */
+export const heldBefore = (s: Story, card: Card): boolean =>
+  heldOn(s, card.thread).some((c) => CARDS.indexOf(c) < CARDS.indexOf(card)) &&
+  !CARDS.some((c) => c.thread === card.thread && /^(?:said|alone)$/u.test(s.did[c.id]?.outcome ?? ''));
+/** You held a line on a card before this one. */
+export const heldElsewhere = (s: Story, card: Card): boolean =>
+  CARDS.slice(0, CARDS.indexOf(card)).some((c) => s.did[c.id]?.outcome === 'insisted');
+
+const daysOf = (cards: readonly Card[]) => {
+  const days = [...new Set(cards.map((c) => c.part))].map((part) => dayName(part).replace('Ramadan ', ''));
+  return `Ramadan ${days.length < 2 ? days.join('') : `${days.slice(0, -1).join(', ')} and ${days.at(-1)}`}`;
+};
+/** How one line came to stand where it does on the holiday, in the days you said it and the day he began. */
+export function howItCame(s: Story, t: Thread): string {
+  const on = (outcome: string) => CARDS.filter((c) => c.thread === t && s.did[c.id]?.outcome === outcome);
+  const said = on('said');
+  const alone = on('alone');
+  const held = heldOn(s, t);
+  const parts = [
+    said.length && `You said it on ${daysOf(said)}.`,
+    held.length && `You held it on ${daysOf(held)}.`,
+    alone.length
+      ? `He began to do it himself on ${daysOf(alone.slice(0, 1))}.`
+      : said.length || held.length
+        ? 'It did not become his own.'
+        : on('refused').length
+          ? 'He did not hear it this month.'
+          : 'You left it unsaid, and it did not happen.',
+  ];
+  return parts.filter(Boolean).join(' ');
+}
 
 /** Moments to look at again: where he was about to and you spoke, or where he would have heard you. */
 export function moments(s: Story): string[] {
@@ -44,7 +97,7 @@ export function moments(s: Story): string[] {
     );
   const quietOn = CARDS.find(
     (c) =>
-      c.part < 4 && s.did[c.id]?.outcome === 'undone' && s.did[c.id]?.move === 'quiet' && couldSpeak(s, c),
+      c.part < 4 && s.did[c.id]?.outcome === 'undone' && s.did[c.id]?.move === 'quiet' && wouldHaveDone(s, c),
   );
   if (out.length < 2 && quietOn) {
     const cue = textOf(quietOn.id).waiting;
@@ -58,7 +111,10 @@ const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export function lookBack(s: Story): string {
   const rows = THREADS.map(
     (t) =>
-      `<tr><th scope="row">${esc(PHRASE[t])}</th><td>${monthOf(s, t)
+      `<tr><th scope="row">${esc(PHRASE[t])}<span class="hl-how">${esc(howItCame(s, t))}</span></th><td>${monthOf(
+        s,
+        t,
+      )
         .map(
           (m) =>
             `<span class="hl-mark hl-mark--${m}"><span aria-hidden="true">${MARK[m].sign}</span><span class="sr-only">${MARK[m].words}; </span></span>`,

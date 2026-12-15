@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d14">
-<meta name="description" content="Browser games for a phone or a computer, nothing to install: Lantern, Ant Promotion, Sky Kitchen, Haul, Cinderhill, Exile, Crumbwar, Body Defense and The Fox Ate the Moon, with small games beside them.">
+<meta name="description" content="Browser games for a phone or a computer, nothing to install: Lantern, Ant Promotion, Sky Kitchen, Haul, Cinderhill, Exile, Crumbwar, Body Defense, The Fox Ate the Moon and six story games, with small games beside them.">
 <title>Pick a game · Pocket Picnic Party</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pocket Picnic Party">
 <meta property="og:title" content="Browser games for a phone or a computer">
-<meta property="og:description" content="Nothing to install. Lantern, Ant Promotion, Sky Kitchen, Haul, Cinderhill, Exile, Crumbwar, Body Defense and The Fox Ate the Moon, with small games beside them.">
+<meta property="og:description" content="Nothing to install. Lantern, Ant Promotion, Sky Kitchen, Haul, Cinderhill, Exile, Crumbwar, Body Defense, The Fox Ate the Moon and six story games, with small games beside them.">
 <meta property="og:url" content="https://pocketpicnic.party/">
 <meta property="og:image" content="https://pocketpicnic.party/all/share.jpg">
 <meta property="og:image:width" content="1200">
@@ -69,28 +69,21 @@
   <span class="langs top-tools"><a class="top-acct" id="acct" href="/you/" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></a><button type="button" id="gear" class="lang gear" hidden></button><button type="button" id="lang" class="lang" hidden></button></span>
 </header>
 <main>
-  <section id="games" aria-labelledby="h-main" tabindex="-1">
+  <section id="games" aria-label="Games" tabindex="-1">
     <div class="head">
-      <h2 id="h-main" data-i18n="main">Main games</h2>
+      <p id="count" class="count" role="status"></p>
       <div class="tools"><button type="button" id="view" class="motion view" hidden></button><button type="button" id="motion" class="motion" hidden></button></div>
       <!-- After List and Motion in the page, so the Tab order follows a phone's rows; from 700 px it is drawn before them (hub.css). -->
       <div id="who" class="who" role="group"></div>
     </div>
-    <!-- Under 700 px the Today row is a scroll down, so the count's line carries a one-line way to /today/ (today/strip.js
-         names it in the page's language); from 700 px the row itself is on the first screen and this is hidden. -->
-    <div class="count-row"><p id="count" class="count" role="status"></p><a id="todayTop" class="today-top" href="/today/">Today's dailies →</a></div>
-    <p id="storyNote" class="story-note" hidden></p>
+    <!-- A phone too short or too tall for the one-line Today row gets a one-line way to /today/ (today/strip.js names it
+         in the page's language); from 700 px the row itself is on the first screen and this is hidden. -->
+    <div class="count-row"><a id="todayTop" class="today-top" href="/today/">Today's dailies →</a></div>
     <!-- The script replaces this list with the cards. It is what a visitor has when the script does not arrive. -->
-    <div id="main"><ul class="plain"><li><a href="/lantern/">Lantern</a></li><li><a href="/ant-promotion/">Ant Promotion</a></li><li><a href="/kitchen/">Sky Kitchen</a></li><li><a href="/haul/">Haul</a></li><li><a href="/cinderhill/">Cinderhill</a></li><li><a href="/exile/">Exile</a></li><li><a href="/crumbwar/">Crumbwar</a></li><li><a href="/defence/">Body Defense</a></li><li><a href="/fox/">The Fox Ate the Moon</a></li></ul></div>
-    <a id="also" class="also" href="/small/" hidden></a>
+    <div id="main"><ul class="plain"><li><a href="/lantern/">Lantern</a></li><li><a href="/ant-promotion/">Ant Promotion</a></li><li><a href="/kitchen/">Sky Kitchen</a></li><li><a href="/haul/">Haul</a></li><li><a href="/cinderhill/">Cinderhill</a></li><li><a href="/exile/">Exile</a></li><li><a href="/crumbwar/">Crumbwar</a></li><li><a href="/defence/">Body Defense</a></li><li><a href="/fox/">The Fox Ate the Moon</a></li><li><a href="/murmur/">The Two Voices</a></li><li><a href="/stairwell/">The Stairwell</a></li><li><a href="/watch/">The Night Watch</a></li><li><a href="/pass/">The Pass</a></li><li><a href="/glance/">Glance</a></li><li><a href="/rope/">The Rope</a></li></ul></div>
+    <nav id="also" class="also" hidden></nav>
   </section>
   <a id="today" class="today-strip" href="/today/">Today: the dailies and today's tables →</a>
-  <!-- The story games, in sight while All or Solo shows (hub.js drawStories, which replaces this list with the cards). -->
-  <section id="stories" aria-labelledby="h-stories">
-    <h2 id="h-stories" data-i18n="story">Story games</h2>
-    <p class="story-note" data-i18n="storyNote">The people in these games are simulated. They can say no.</p>
-    <div id="storyList"><ul class="plain"><li><a href="/murmur/">The Two Voices</a></li><li><a href="/stairwell/">The Stairwell</a></li><li><a href="/watch/">The Night Watch</a></li><li><a href="/pass/">The Pass</a></li><li><a href="/glance/">Glance</a></li><li><a href="/rope/">The Rope</a></li></ul></div>
-  </section>
   <!-- Every game this browser has played, with its progress (all/extras.js). Hidden, and no room taken, on a first visit. -->
   <section id="shelf" aria-labelledby="h-shelf" hidden>
     <div class="shelf-head"><h2 id="h-shelf" data-i18n="shelf">Your shelf</h2><p id="shelfLine" class="shelf-line"></p></div>

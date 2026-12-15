@@ -1,15 +1,22 @@
-import { KAPICI, RIDS, type Rid } from './building-cast.ts';
-import { type ContestedSituation, type DayConsequence, SITUATION_KINDS } from './building-types.ts';
+import { FACTS, KAPICI, RIDS, type Rid } from './building-cast.ts';
+import {
+  type ContestedSituation,
+  type DayConsequence,
+  SITUATION_KINDS,
+  STORY_KINDS,
+} from './building-types.ts';
 import { nameOf } from './building-words.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingObservation } from './hf-game.ts';
 import { caretakerScene } from './hf-player-actions.ts';
-import { remember as rememberWeek } from './hf-vote.ts';
+import { promiseAfter, remember as rememberWeek } from './hf-vote.ts';
 import { type BuildingWorld, reportBuilding, sayBuilding } from './hf-world.ts';
 import { DRAW, hashUnit } from './rng.ts';
 
 const MINS_PER_DAY = 1440;
 const OPENING_MINUTES = [10 * 60 + 20, 15 * 60 + 15] as const;
 const OPEN_FOR = 60;
+/** The two story requests stay open longer. The player has usually heard about them before. */
+const STORY_OPEN_FOR = 150;
 
 type Decision = {
   label: string;
@@ -53,30 +60,6 @@ const authored: Record<ContestedSituation['kind'], (a: string, b: string, varian
       ],
       missed: `You let the booking lapse. ${a}’s order went back into storage and ${b}’s boxes stayed on the van.`,
       followUp: `leave a new booking slip for ${equipment}`,
-    };
-  },
-  secret(a, b, variant) {
-    const item = variant === 0 ? 'the grocer’s unpaid account' : 'a late electricity bill';
-    return {
-      title: 'A confidence and a deadline',
-      prompt: `${a} privately told you about ${item} and asked you not to say why the repair money is late. ${b}, who is collecting the money, asks you to name the flat holding up the payment before calling the repairer.`,
-      choices: [
-        {
-          label: 'Keep the confidence',
-          minutes: 6,
-          summary: `You kept ${a}’s confidence. ${b} cancelled the repairer because the contribution was still in doubt.`,
-          pleased: 'Thank you for letting me explain in my own time.',
-          sore: 'I could not promise the repairer the full amount. I had to cancel.',
-        },
-        {
-          label: 'Explain the missing payment',
-          minutes: 8,
-          summary: `You told ${b} about ${item}. The repairer kept the booking, and ${a} learned you had told.`,
-          pleased: 'I paid the difference and kept the booking.',
-          sore: 'I told you that in confidence. I will remember next time.',
-        },
-      ],
-      missed: `You answered neither note. ${b} cancelled the repairer and ${a} had to explain the missing payment in front of the other residents.`,
     };
   },
   blame(a, b, variant) {
@@ -128,14 +111,162 @@ const authored: Record<ContestedSituation['kind'], (a: string, b: string, varian
       followUp: `leave a note confirming where ${item} was returned`,
     };
   },
+  line(a, b, variant) {
+    const wash = variant === 0 ? 'a wet rug' : 'two wet blankets';
+    return {
+      title: 'One free washing line',
+      prompt: `There is one free line on the roof until evening. ${a} has a guest tonight and asks you to hang the guest’s sheets on it. ${b} asks you to hang ${wash} there before the smell sets in.`,
+      choices: [
+        {
+          label: 'Hang the sheets',
+          minutes: 10,
+          summary: `You hung ${a}’s sheets on the free line. ${b} was left with ${wash} in the bath.`,
+          pleased: 'The sheets will be dry by tonight. Thank you.',
+          sore: 'It is all still in the bath, and now it smells.',
+        },
+        {
+          label: `Hang the ${variant === 0 ? 'rug' : 'blankets'}`,
+          minutes: 14,
+          summary: `You hung ${wash} on the free line for ${b}. ${a}’s guest will have damp sheets.`,
+          pleased: 'That was heavy. I could not have got it up there.',
+          sore: 'I have to dry the sheets on chairs, with a guest coming.',
+        },
+      ],
+      missed: `You answered neither of them. Somebody else took the line, and ${a} and ${b} both had wet washing all night.`,
+    };
+  },
+  noise(a, b, variant) {
+    const job = variant === 0 ? 'put up a shelf' : 'fix a curtain rail';
+    return {
+      title: 'The drill and the headache',
+      prompt: `${a} has a headache and asks you to keep the stairwell quiet this hour. ${b} has borrowed a drill that goes back today, and asks you to ${job} now.`,
+      choices: [
+        {
+          label: 'Keep it quiet',
+          minutes: 4,
+          summary: `You kept the stairwell quiet for ${a}. The drill went back, and ${b} still has nothing on the wall.`,
+          pleased: 'I slept for an hour. Thank you.',
+          sore: 'The drill has gone back. I do not know when I can borrow it again.',
+        },
+        {
+          label: variant === 0 ? 'Put up the shelf' : 'Fix the curtain rail',
+          minutes: 14,
+          summary: `You drilled for ${b}. ${a} lay awake with the headache.`,
+          pleased: 'It is straight, too. Thank you.',
+          sore: 'I asked for one quiet hour. I could feel that drill in my teeth.',
+        },
+      ],
+      missed: `You answered neither of them. ${b} drilled alone and gave up halfway, and ${a} heard all of it.`,
+    };
+  },
+  table(a, b, variant) {
+    const guests = variant === 0 ? 'six people for lunch' : 'a cousin and four children';
+    return {
+      title: 'Who gets the folding table?',
+      prompt: `The building has one folding table. ${a} has ${guests} and asks you to carry it up. ${b} asks for it too, to sort papers that must be posted today.`,
+      choices: [
+        {
+          label: 'Carry it up for the guests',
+          minutes: 12,
+          summary: `You carried the table to ${a}. ${b} sorted papers on the floor and missed the post.`,
+          pleased: 'Everyone had a place to sit. Thank you.',
+          sore: 'I was on my knees with those papers, and the post has gone.',
+        },
+        {
+          label: 'Carry it up for the papers',
+          minutes: 10,
+          summary: `You carried the table to ${b}. ${a}’s guests ate with plates on their knees.`,
+          pleased: 'Everything is in the post. Thank you.',
+          sore: 'My guests ate off their knees. I was ashamed.',
+        },
+      ],
+      missed: `You answered neither of them. The table stayed in the cellar. ${a}’s guests ate standing, and ${b} missed the post.`,
+    };
+  },
+  door(hacer, derya) {
+    return {
+      title: 'The street door tonight',
+      prompt: `${hacer} has seen a man go up to flat 5 late at night. She asks you to bolt the street door at ten tonight. ${derya} asks you to leave it on the latch. Somebody is coming to her late, and he has no key.`,
+      choices: [
+        {
+          label: 'Bolt the door at ten',
+          minutes: 6,
+          summary: `You told them you will bolt the street door at ten. ${derya} closed her door without a word.`,
+          pleased: 'Thank you. I will sleep tonight.',
+          sore: 'He has nowhere else to go tonight. I asked you for one thing.',
+        },
+        {
+          label: 'Leave it on the latch',
+          minutes: 6,
+          summary: `You told them the street door stays on the latch tonight. ${hacer} said she will sit up and watch it herself.`,
+          pleased: 'Thank you. He will be quiet. I promise you that.',
+          sore: 'A stranger walks in at night, and you hold the door for him.',
+        },
+      ],
+      missed: `You answered neither note. ${hacer} will bolt the street door herself tonight, and ${derya} has no way to let her visitor in.`,
+    };
+  },
+  pump(tarik, sevim) {
+    return {
+      title: 'The pump and the missing ₺600',
+      prompt: `The boiler has been cold since Wednesday. The fund is ₺600 short, because one flat is behind. ${sevim} will pay the ₺600 today if Burak’s notice says which flat it is. ${tarik} has sent you a note: “It is my flat. My pension is late. Please keep my name off the board.”`,
+      choices: [
+        {
+          label: 'Keep the name off the board',
+          minutes: 8,
+          summary: `You told ${sevim} that you will not name the flat. She kept her ₺600, and the pump must wait until next week.`,
+          pleased: 'Thank you, son. I will pay every lira of it.',
+          sore: 'I offered my own money. I only asked to know who it was for.',
+        },
+        {
+          label: 'Name the flat',
+          minutes: 8,
+          summary: `The notice went up: flat 7 is behind. ${sevim} paid the ₺600, and the engineer comes this evening. ${tarik} read the notice on the stairs.`,
+          pleased: 'Good. Now everybody knows where they stand, and we will have hot water.',
+          sore: 'Forty years on the ferry, and now I am a notice on a board.',
+        },
+      ],
+      missed: `You answered neither of them. Burak’s notice asked the flat that is behind to come forward. ${tarik} stayed indoors, and ${sevim} took her offer back.`,
+    };
+  },
 };
 
-const closes = (situation: ContestedSituation) => situation.opensAt + OPEN_FOR;
+/** A vote rests on the answer to these. */
+export const isStoryRequest = (situation: Pick<ContestedSituation, 'kind'>): boolean =>
+  STORY_KINDS.some((kind) => kind === situation.kind);
+
+const closes = (situation: ContestedSituation) =>
+  situation.opensAt + (isStoryRequest(situation) ? STORY_OPEN_FOR : OPEN_FOR);
 
 function scenario(situation: ContestedSituation): Scenario {
   const [a, b] = situation.people;
   return authored[situation.kind](nameOf(a), nameOf(b), situation.variant);
 }
+
+/** The week's two story requests: the street door on Friday, and the pump money on Saturday. */
+function storyRequest(
+  world: BuildingWorld,
+  day: number,
+  slot: number,
+): ContestedSituation['kind'] | undefined {
+  const here = (id: Rid) => world.castPauses?.[id] !== 'paused';
+  if (day === 5 && slot === 1 && here('hacer') && here('derya')) return 'door';
+  // The four-week game settles the pump through the monthly payments.
+  if (day === 6 && slot === 0 && !world.month && here('sevim') && here('tarik')) return 'pump';
+  return undefined;
+}
+
+/** How many ordinary requests came before this one. The first week has six in all, one of each kind. */
+function ordinaryIndex(day: number, slot: number): number {
+  const week = Math.floor((day - 1) / 7);
+  const weekday = ((day - 1) % 7) + 1;
+  if (week === 0) return weekday < 4 ? 2 * (weekday - 2) + slot : weekday === 4 ? 4 : 6 - slot;
+  // Later weeks have two a day from Monday to Saturday.
+  return 6 + 12 * (week - 1) + 2 * (weekday - 1) + slot;
+}
+/** Two requests a day. In the first week, Thursday has only the morning one and Friday only the street door. */
+const hasRequest = (day: number, slot: number): boolean =>
+  day > 7 || (day === 4 ? slot === 0 : day === 5 ? slot === 1 : true);
 
 export function planContestedSituations(world: BuildingWorld, day: number): void {
   if (day === 1 || day % 7 === 0) return;
@@ -147,24 +278,52 @@ export function planContestedSituations(world: BuildingWorld, day: number): void
   })).sort((a, b) => a.rank - b.rank);
   world.situations ??= [];
   for (const [slot, minute] of OPENING_MINUTES.entries()) {
+    if (!hasRequest(day, slot)) continue;
     const draw = (i: number) => hashUnit(world.seed, DRAW.situation, day, slot, i);
-    const first = Math.floor(draw(1) * available.length);
-    const second = (first + 1 + Math.floor(draw(2) * (available.length - 1))) % available.length;
-    const a = available[first];
-    const b = available[second];
-    const index = 2 * (day - 2) + slot;
+    const opensAt = (day - 1) * MINS_PER_DAY + minute + Math.floor(draw(3) * 15);
+    const story = storyRequest(world, day, slot);
+    if (story) {
+      // A pump that is already paid for needs no decision.
+      if (story === 'pump' && world.stories?.fund.agreed) continue;
+      world.situations.push({
+        kind: story,
+        people: story === 'door' ? ['hacer', 'derya'] : ['tarik', 'sevim'],
+        opensAt,
+        variant: 0,
+      });
+      continue;
+    }
+    if (day === 6 && slot === 0) continue; // This hour belongs to the pump.
+    const a = available[Math.floor(draw(1) * available.length)];
+    const others = available.filter((id) => id !== a);
+    const b = others[Math.floor(draw(2) * others.length)];
+    const index = ordinaryIndex(day, slot);
     const kind = kinds[index % kinds.length]?.kind;
     if (!a || !b || !kind) throw Error('The seeded request has no authored pair.');
     world.situations.push({
       kind,
       people: [a, b],
-      opensAt: (day - 1) * MINS_PER_DAY + minute + Math.floor(draw(3) * 15),
+      opensAt,
       variant:
         (Math.floor(index / kinds.length) + Math.floor(hashUnit(world.seed, DRAW.situation, 4) * 2)) % 2 === 0
           ? 0
           : 1,
     });
   }
+}
+
+/** On Saturday afternoon somebody you went against this week asks for something. It is a way back. */
+function wayBack(world: BuildingWorld, current: ContestedSituation): void {
+  const [a, b] = current.people;
+  const crossed = world.residents.filter(
+    (resident) =>
+      world.castPauses?.[resident.id] !== 'paused' &&
+      resident.word !== 'yes' &&
+      resident.memories?.some((memory) => memory.kind === 'crossed'),
+  );
+  const who = crossed[Math.floor(hashUnit(world.seed, DRAW.situation, 6, 1, 4) * crossed.length)]?.id;
+  if (!who || who === a || who === b) return;
+  current.people = [who, b];
 }
 
 function active(world: BuildingWorld): ContestedSituation | undefined {
@@ -185,14 +344,27 @@ export function activeContestedSituation(world: BuildingWorld) {
   const [first, second] = copy.choices;
   const [a, b] = current.people.map(nameOf);
   // The one thing a decision can cost on Sunday that the player already knows.
+  const story = isStoryRequest(current);
   const cost = (helped: string | undefined, down: Rid) => {
-    const promised = world.residents.find((resident) => resident.id === down)?.word === 'yes';
-    return `Helps ${helped}. Lets ${nameOf(down)} down${promised ? `, who promised you a vote` : ''}.`;
+    const resident = world.residents.find((entry) => entry.id === down);
+    const then = resident ? promiseAfter(resident, story ? 'crossed' : 'let-down') : 'none';
+    const name = nameOf(down);
+    const vote =
+      then === 'taken back'
+        ? ` ${name} promised you a vote and will take it back.`
+        : then === 'none' && story
+          ? ` ${name}’s vote rests on this.`
+          : '';
+    return `Helps ${helped}. ${story ? `Goes against ${name}.` : `Lets ${name} down.`}${vote}`;
   };
   return {
     id: current.opensAt,
     title: copy.title,
     prompt: copy.prompt,
+    /** What the answer weighs on Sunday. */
+    weight: story
+      ? 'Each of them says that their vote rests on this. What helps one goes against the other.'
+      : 'Both of them will remember it when they vote on Sunday.',
     closesAt: closes(current),
     choices: [
       { label: `${first.label} · ${first.minutes} min`, cost: cost(a, current.people[1]) },
@@ -250,6 +422,26 @@ function leaveFollowUp(world: BuildingWorld, forWhom: Rid, label: string | undef
   return `Visit ${nameOf(forWhom)} before 10:00 to ${label}.`;
 }
 
+/** What a story request changes in the building, apart from the votes. An unanswered one changes nothing here. */
+function settleStory(world: BuildingWorld, current: ContestedSituation): void {
+  const fund = world.stories?.fund;
+  if (current.kind !== 'pump' || current.result !== 1 || !fund) return;
+  fund.agreed = true;
+  fund.named = true;
+  fund.repairAt = (Math.floor(world.minute / MINS_PER_DAY) * 24 + 19) * 60;
+  applyBuildingEvents(
+    world,
+    RIDS.filter((id) => id !== 'tarik' && id !== 'burak' && world.castPauses?.[id] !== 'paused').map((id) =>
+      buildingObservation(world, id, {
+        channel: 'saw',
+        kind: 'fact',
+        summary: 'the notice about flat 7',
+        claims: [{ prop: FACTS.dues, value: true, confidence: 0.95 }],
+      }),
+    ),
+  );
+}
+
 export function settleContestedSituation(world: BuildingWorld, id: number, choice: 0 | 1): void {
   const current = active(world);
   if (!current || current.opensAt !== id || !canResolveContestedSituation(world)) return;
@@ -263,16 +455,18 @@ export function settleContestedSituation(world: BuildingWorld, id: number, choic
     ...remember(world, pleased, decision.summary, true),
     ...remember(world, sore, decision.summary, false),
   ]);
+  const story = isStoryRequest(current);
+  settleStory(world, current);
   const owed = leaveFollowUp(world, sore, copy.followUp);
   recordBuildingConsequence(world, {
     summary: decision.summary,
     pleased,
     sore,
     ...(owed ? { owed } : {}),
-    weight: current.kind === 'secret' || current.kind === 'blame' ? 4 : 3,
+    weight: story ? 5 : current.kind === 'blame' ? 4 : 3,
   });
   rememberWeek(world, pleased, { kind: 'helped', of: id });
-  rememberWeek(world, sore, { kind: 'let-down', of: id });
+  rememberWeek(world, sore, { kind: story ? 'crossed' : 'let-down', of: id });
   sayBuilding(world, pleased, decision.pleased, 'heard');
   sayBuilding(world, sore, decision.sore, 'heard');
 }
@@ -290,6 +484,16 @@ export const contestedSituationBoundary = (world: BuildingWorld, minute: number)
 export function advanceContestedSituations(world: BuildingWorld): void {
   const current = boundary(world, world.minute);
   if (!current) return;
+  if (world.minute === current.opensAt) {
+    if (current.kind === 'pump') {
+      // The fund was settled in private this morning, so nobody has to be named.
+      if (world.stories?.fund.agreed) {
+        world.situations = world.situations?.filter((entry) => entry !== current);
+        return;
+      }
+    } else if (!isStoryRequest(current) && Math.floor(world.minute / MINS_PER_DAY) % 7 === 5)
+      wayBack(world, current);
+  }
   const copy = scenario(current);
   if (world.minute === current.opensAt) {
     sayBuilding(world, 'narrator', `Two residents left requests: ${copy.title}`, 'event');
@@ -310,5 +514,8 @@ export function advanceContestedSituations(world: BuildingWorld): void {
     weight: 3,
   });
   for (const person of current.people)
-    rememberWeek(world, person, { kind: 'unsettled', of: current.opensAt });
+    rememberWeek(world, person, {
+      kind: isStoryRequest(current) ? 'crossed' : 'unsettled',
+      of: current.opensAt,
+    });
 }

@@ -508,8 +508,8 @@ function bellRead(s: WatchState): string | null {
   const lost = s.marks.lost && s.marks.lost.year === s.year ? s.marks.lost.section : null;
   const faint = SECTION_IDS.filter((id) => id !== lost && bellCarry(s, id) < 0.7);
   return faint.length === 0
-    ? 'It can be heard along the whole wall'
-    : `It is loud at the Gate and faint at ${faint.map((id) => theSection(id)).join(' and ')}`;
+    ? 'The bell can be heard along the whole wall.'
+    : `The bell is loud at the Gate and faint at ${faint.map((id) => theSection(id)).join(' and ')}.`;
 }
 
 function hash(a: number, b: number): number {

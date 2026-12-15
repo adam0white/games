@@ -16,6 +16,7 @@ import {
   foundWorkLine,
   JOB_THANKS,
   LATE_LINES,
+  PUMP_NOTE,
   THANKS,
   THIRD_STEP,
   VOTE_NOTE,
@@ -62,6 +63,7 @@ import {
 import { talkResidentsBuilding } from './hf-speech.ts';
 import {
   boilerFoundBuilding,
+  DOOR_MORNING,
   ringEveningBuilding,
   storyEventsBuilding,
   tarikEnvelopeBuilding,
@@ -623,6 +625,7 @@ export function advanceBuildingMinute(world: BuildingWorld): void {
     next % 1440 === 1260 ||
     next === 2 * 1440 + 600 ||
     next === 5 * 1440 + 1110 ||
+    next === DOOR_MORNING ||
     contestedSituationBoundary(world, next) ||
     (world.stories?.fund.agreed === true &&
       !world.stories.fund.repaired &&
@@ -1310,6 +1313,8 @@ function turnBuildingPage(world: BuildingWorld): void {
   );
   // Told once, the day before residents start to answer. Otherwise a player who never asks cannot know the rule.
   if (day + 1 === 3) sayBuilding(world, 'narrator', VOTE_NOTE, 'event');
+  // The pump can be settled without naming anyone. This says where to look, and on Saturday it is too late.
+  if (day + 1 === 4 && world.boilerBroken) sayBuilding(world, 'narrator', PUMP_NOTE, 'event');
 }
 
 /** Available free-time choices authored by the building, scored only by HF. */

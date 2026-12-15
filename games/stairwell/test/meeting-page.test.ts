@@ -116,8 +116,8 @@ test('the page says when one vote cannot win, and gives two counts for each pers
   expect(close.app.textContent).not.toContain('will not change the result');
   document.body.innerHTML = '<div id="app"></div>';
   // The same game, so the page is still at the player's turn.
-  const lost = show(sunday(['derya']));
-  expect(lost.app.querySelector('.meeting-count')?.textContent).toContain('2 for, 3 against');
+  const lost = show(sunday([]));
+  expect(lost.app.querySelector('.meeting-count')?.textContent).toContain('1 for, 3 against');
   expect(lost.app.textContent).toContain('This will not change the result today.');
   expect(lost.app.querySelector('.meeting-choice [data-move]')).not.toBeNull();
   expect(lost.app.querySelector('section[aria-label="Burak"] .soft')?.textContent).toBe(

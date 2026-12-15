@@ -14,7 +14,9 @@
 
 import {
   type Affordance,
+  actorSigns,
   interruptActor,
+  type Person,
   previewChoice,
   type Suggestion,
   type SuggestionResolution,
@@ -110,7 +112,10 @@ export function readPosting(
   }
   const offers = offersFor(view, who, s.phase === 'dusk');
   if (!offers.some((a) => a.id === `post:${post}`))
-    return { word: 'unsure', confidence: 1, why: 'someone else stands there now' };
+    // Only a person who is there is named as the reason. For any other the Keeper has no reading.
+    return Object.entries(view.place).some(([id, pl]) => id !== who && pl === post)
+      ? { word: 'unsure', confidence: 1, why: 'someone else stands there now' }
+      : { word: "can't tell", confidence: 1 };
   const { resolution, confidence } = previewChoice(view, p.id, offers, sug);
   return resolution ? toRead(resolution, confidence) : { word: "can't tell", confidence: 0 };
 }
@@ -154,7 +159,7 @@ export function requestReason(code: string | undefined): string {
     case 'commitment':
       return 'They put another duty first.';
     case 'curiosity':
-      return 'They were drawn to something else.';
+      return 'They had their mind on something else.';
     case 'goal':
       return 'They chose to pursue another goal.';
     case 'fear':
@@ -286,7 +291,7 @@ export function checkMoments(s: WatchState): void {
       });
     }
     options.push({ id: 'leave', label: `Leave ${name} for now` });
-    open(s, { kind: 'downed', who, section: lit, text: `${name} is down at the wall.`, options });
+    open(s, { kind: 'downed', who, section: lit, text: `${name} is hurt and cannot stand.`, options });
     return;
   }
   for (const who of here) {
@@ -364,6 +369,21 @@ export function checkMoments(s: WatchState): void {
   }
 }
 
+/** What the lantern shows of them as they go: the Keeper sees this much of why, and no more. */
+export function looksAs(p: Person | undefined): string {
+  if (!p) return '';
+  const o = actorSigns(p);
+  const seen = [
+    o.pain > 0.3 ? 'hurt' : '',
+    o.fear > 0.35 ? 'afraid' : '',
+    o.fatigue > 0.5 ? 'tired' : '',
+  ].filter(Boolean);
+  const they = p.life.sex === 'female' ? 'She' : 'He';
+  return seen.length > 0
+    ? ` ${they} looks ${seen.join(' and ')}.`
+    : ' You cannot see why. You can ask at dawn.';
+}
+
 /**
  * A watcher on the lit stretch has just started to leave it (flee, go home, sleep, run): the Keeper sees them go
  * and gets one card to call them back. Their next decision may not come in time to see it coming, so this catches
@@ -385,7 +405,7 @@ export function catchLeaving(s: WatchState, who: WatcherId, action: string, sect
     kind: 'waver',
     who,
     section,
-    text: `${name} ${where}.`,
+    text: `${name} ${where}.${looksAs(personOf(s, who))}`,
     options: [
       { id: 'let', label: `Let ${name} go` },
       {
@@ -441,7 +461,7 @@ export function answerMoment(s: WatchState, id: number, choice: string): boolean
       });
       const at = theSection(postSection(post));
       const said = isPost(pl) ? `You urge ${name} to hold ${at}.` : `You call ${name} back to ${at}.`;
-      const text = `${said} Waiting for ${name} to answer.`;
+      const text = `${said} ${name} has not answered yet.`;
       alert(s, { section: m.section, kind: 'person', who, slowed: false, text });
     } else
       alert(s, {
@@ -476,7 +496,7 @@ export function answerMoment(s: WatchState, id: number, choice: string): boolean
       kind: 'person',
       who: sub,
       slowed: false,
-      text: `You ask ${nameOf(s, sub)} to cover ${theSection(postSection(pl))}. Waiting for an answer.`,
+      text: `You ask ${nameOf(s, sub)} to cover ${theSection(postSection(pl))}. No answer yet.`,
     });
   } else if (choice.startsWith('carry:')) {
     const by = choice.slice(6);
@@ -486,7 +506,7 @@ export function answerMoment(s: WatchState, id: number, choice: string): boolean
       kind: 'person',
       who: by,
       slowed: false,
-      text: `You ask ${nameOf(s, by)} to carry ${nameOf(s, who)} to the hall. Waiting for an answer.`,
+      text: `You ask ${nameOf(s, by)} to carry ${nameOf(s, who)} to the hall. No answer yet.`,
     });
   }
   const log = s.momentLog.at(-1);

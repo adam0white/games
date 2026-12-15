@@ -29,7 +29,6 @@ h2 { margin: 0; font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-tran
 main { padding-bottom: 56px; }
 .head, #h-more { margin: 24px 0 12px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.head h2 { flex: 1 1 0; min-width: 0; }
 #games:focus { outline: none; }
 
 /* The pressed filter is filled. On phones the labels fit without their counts. */
@@ -56,7 +55,7 @@ main { padding-bottom: 56px; }
 /* List and Motion side by side. List's mark is three lines; pressed, it is filled like a pressed filter. */
 .tools { display: flex; gap: 6px; flex: none; }
 @media (min-width: 700px) {
-  .head h2 { min-width: max-content; }
+  .head .count { min-width: max-content; }
   .tools { order: 1; }
 }
 .view .ico { clip-path: none; background: linear-gradient(currentColor 0 0) 0 1px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 6px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 11px / 100% 2.5px no-repeat; }
@@ -71,12 +70,7 @@ main { padding-bottom: 56px; }
 #lang[hidden], #view[hidden], #motion[hidden] { display: inline-flex !important; visibility: hidden; }
 #motion[hidden] { width: 104px; } #view[hidden] { width: 80px; }
 /* The count under the filter: on the screen, so a filter visibly does something. */
-.count { margin: -4px 0 10px; min-height: 19px; font: 500 13.5px/1.4 var(--sans); color: var(--dim); font-variant-numeric: tabular-nums; }
-.story-note { margin: 0 0 12px; font: 500 13px/1.45 var(--sans); color: var(--paper); }
-/* The shorter phone layout in today/strip.css hides the usual count. Keep Story's count with its note. */
-@media (max-width: 699px) and (min-height: 650px) and (max-height: 840px) {
-  #games[data-who="story"] .count-row { position: static; width: auto; height: auto; margin: -4px 0 10px; overflow: visible; clip-path: none; white-space: normal; }
-}
+.count { flex: 1 1 0; min-width: 0; margin: 0; font: 500 13.5px/1.4 var(--sans); color: var(--dim); font-variant-numeric: tabular-nums; }
 .fresh { animation: fresh .32s ease-out; }
 @keyframes fresh { from { opacity: .25; } to { opacity: 1; } }
 /* The language: the switch, and beside it the smaller "+" that asks for another language (kit/lang.js). */
@@ -129,6 +123,8 @@ a.top-acct:hover { background: #ffffff14; }
   .head { margin-top: 16px; }
   .who { order: 3; flex-basis: 100%; }
 }
+/* 360 to 374 px: "Bir oyun seç" on one line beside the three buttons. */
+@media (max-width: 374px) { h1 { font-size: 27px; } }
 @media (max-width: 359px) {
   /* The title and the language button on one row, in both languages. */
   h1 { font-size: 27px; } .lang { padding: 0 9px; } .top { column-gap: 2px; } .top-tools { gap: 0; } /* three entries top right since 2026-12-15 (Settings) */
@@ -202,51 +198,8 @@ a.top-acct:hover { background: #ffffff14; }
   .trailer .line { font-size: 17px; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
-/* The story games under the Today row (hub.js drawStories). Shelf: all six in rows that never scroll, three across on a
-   phone with the names alone, six across from 700 px with their lines. */
-#stories { margin-top: 26px; }
-#stories h2 { margin-bottom: 6px; }
-#storyList[data-as="shelf"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-#storyList[data-as="shelf"] .card { flex-direction: column; border-radius: 14px; }
-#storyList[data-as="shelf"] .shot { width: 100%; }
-#storyList[data-as="shelf"] .shot img { object-position: 50% var(--focus, 50%); }
-#storyList[data-as="shelf"] .text { padding: 8px 9px 10px; }
-#storyList[data-as="shelf"] .name { font-size: 16px; }
-#storyList[data-as="shelf"] .line { font-size: 14px; }
-@media (max-width: 699px) { #storyList[data-as="shelf"] .line { display: none; } }
-@media (min-width: 700px) { #storyList[data-as="shelf"] { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; } #storyList[data-as="shelf"] .text { padding: 11px 12px 13px; } #storyList[data-as="shelf"] .name { font-size: 18px; } }
-/* Card: one story game large, and a pick for each under it. */
-#storyList[data-as="card"] .card { flex-direction: column; }
-#storyList[data-as="card"] .shot { width: 100%; aspect-ratio: 16 / 10; }
-#storyList[data-as="card"] .shot img { object-position: 50% var(--focus, 50%); }
-#storyList[data-as="card"] .name { font-size: 28px; }
-@media (min-width: 700px) { #storyList[data-as="card"] .card { flex-direction: row; align-items: center; } #storyList[data-as="card"] .shot { width: 300px; aspect-ratio: 5 / 4; } #storyList[data-as="card"] .text { padding: 20px 28px; } }
-/* Mixed: the strip's second row on a phone, the word Story then its six picks on the same nine columns. One row from 700 px. */
-.dots-h { align-self: center; font: 600 12px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); text-align: right; padding: 0 8px; }
-@media (max-width: 699px) { .dots.two { display: grid; grid-template-columns: repeat(9, minmax(35px, 44px)); justify-content: center; } .dots-h { grid-column: 1 / span 3; } .dots.two .dot { height: 44px; } .dots.two .thumb { height: 38px; } }
-/* A Story card whose picture does not arrive: the initial, in a frame. With its picture it looks like any other card. */
-#games[data-who="story"] .shot.bare {
-  background: radial-gradient(ellipse at 50% 35%, #382b49, #1c1a2a 80%);
-  color: var(--amber);
-}
-#games[data-who="story"] .initial {
-  display: grid;
-  place-items: center;
-  width: 67%;
-  aspect-ratio: 1;
-  border: 1px solid #ffd9a04d;
-  border-radius: 18%;
-  font: 400 clamp(38px, 5vw, 60px)/1 var(--serif);
-  color: inherit;
-}
-#games[data-who="story"] .trailer .initial {
-  width: min(62%, 160px);
-  font-size: clamp(64px, calc(var(--h) * .31), 118px);
-}
-@media (min-width: 700px) {
-  #games[data-who="story"] .trailer .shot.bare { inset: 0 0 0 auto; width: var(--pic); border-left: 1px solid var(--line); }
-  #games[data-who="story"] .trailer .shot.bare::before { content: none; }
-}
+/* Ten or more games on a phone: two rows of at most eight, the second centred. Nothing scrolls. One row from 700 px. */
+@media (max-width: 699px) { .dots.two { flex-wrap: wrap; justify-content: center; } .dots.two .dot { flex: 0 0 min(44px, 12.5%); height: 44px; } .dots.two .thumb { height: 38px; } }
 /* A phone on its side: little height, so the page's head is small and the slide's line is left out. */
 @media (max-height: 500px) and (min-width: 560px) {
   .top { padding-top: 10px; } .top h1 { font-size: 26px; } .title p { display: none; }
@@ -281,8 +234,13 @@ a.top-acct:hover { background: #ffffff14; }
 .cont-pic { flex: none; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: #171a26 center 40% / cover no-repeat; }
 @media (max-width: 699px) { .cont-list { margin-right: calc(-1 * max(16px, env(safe-area-inset-right))); padding-right: max(16px, env(safe-area-inset-right)); } }
 
-/* Under "With a friend": the small games have two-player games too. */
-.also { display: block; margin: 14px 0 0; padding: 12px 2px; color: var(--amber); font: 500 15px/1.4 var(--sans); text-underline-offset: 3px; }
+/* Under "With a friend": three two-player small games in one line. The names give way (an ellipsis) before the line wraps. */
+.also { display: flex; align-items: center; gap: 6px; height: 44px; margin: 0; overflow: hidden; font: 500 13px/1 var(--sans); }
+.also-h { flex: none; color: var(--dim); }
+.also-game { flex: 0 1 auto; min-width: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: 99px; background: #0000002e; color: var(--amber); line-height: 42px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also-game:hover { background: #ffffff14; }
+@media (max-width: 359px) { .also { gap: 4px; } .also-game { padding: 0 7px; } }
+@media (min-width: 700px) { .also { justify-content: center; } .count-row { display: none; } }
 
 /* Small games (with a strip of their own drawings) and story games. */
 .more { display: grid; gap: 12px; }

@@ -179,6 +179,8 @@ export function ageOf(p: Person, now: number): number {
  * player's nights are followed by the last weeks of the snow, not by twelve unplayed weeks. Later winters are whole.
  */
 export const FIRST_DAY = 60;
+/** The day of the year the new grain is in. */
+export const HARVEST_DAY = 285;
 
 /** The absolute day number of day 0 of this year. */
 export function yearOrigin(s: WatchState, year = s.year): number {

@@ -247,7 +247,7 @@ it('keeps a replaced card request separate from the actual answer and work that 
   expect(s.nightRecords?.[1]?.answer).toBe('begun');
   expect(s.nightRecords?.[0]?.answer).toBe('replaced');
   const before = actorRuntime(s).snapshot();
-  expect(nightHistory(s, 'tamar').join(' ')).toContain('newer request replaced');
+  expect(nightHistory(s, 'tamar').join(' ')).toContain('asked for something else after that');
   expect(actorRuntime(s).snapshot()).toEqual(before);
 });
 
@@ -286,7 +286,7 @@ it('keeps an actual refused Rest distinct from the later request-window end', as
   expect(s.nightRecords?.[0]).toMatchObject({ answer: 'refused', requestEndedAt: 1340 });
   expect(s.nightRecords?.[0]?.ended).toBeUndefined();
   const before = actorRuntime(s).snapshot();
-  expect(JSON.stringify(buildFrame(s, 0, false))).toContain('declined');
+  expect(JSON.stringify(buildFrame(s, 0, false))).toContain('said no');
   expect(actorRuntime(s).snapshot()).toEqual(before);
 });
 

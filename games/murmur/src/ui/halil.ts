@@ -3,7 +3,7 @@
 import './halil.css';
 import { type Card, clockOf, dayName, PARTS_OF_MONTH, PHRASE } from '../campaign/halil/cards.ts';
 import { eidText, eidVersion, lastLines } from '../campaign/halil/eid.ts';
-import { lookBack } from '../campaign/halil/lookback.ts';
+import { heldBefore, heldElsewhere, lookBack } from '../campaign/halil/lookback.ts';
 import { evening, opening } from '../campaign/halil/pages.ts';
 import {
   afterPicture,
@@ -28,6 +28,8 @@ const HOLD_MS = 600;
 const GUARD_MS = 350;
 /** The first card where a plain word can never be enough. */
 const FIRST_HARD = 'hl-1-door';
+/** The words on and around this scene wait for two readers. Nothing new is said there. */
+const CLINIC = 'hl-3-walk';
 const LOOK = 'murmur-scene-look';
 const MUTED = 'murmur-warning-muted';
 const HINTS = 'murmur-halil-hints';
@@ -150,6 +152,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       return 'Look: he has started without you. If you say it now, he does it because you said so. If you stay quiet, it is his.';
     if (ready) return '';
     if (wouldHear(head, card)) return 'He is listening.';
+    if (wouldYield(head, card) && card.id !== CLINIC && heldBefore(story, card))
+      return 'He did this before because you held. It has not become easier for him. You can hold again.';
     if (wouldYield(head, card))
       return card.id === FIRST_HARD
         ? 'Said once, he would let it go by. Hold your line down to insist: he gives in, but he minds. You can do that once a day.'
@@ -209,12 +213,16 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
     const over = Object.entries(story.did).find(([, o]) => o.ready && o.move !== 'quiet');
     const taken =
       over?.[0] === card.id ? '<p>He was about to. Now he is doing it because he was told.</p>' : '';
+    const price =
+      d.outcome === 'insisted' && card.id !== CLINIC && !heldElsewhere(story, card)
+        ? '<p class="hl-price">He did it because you would not let go. He trusts you a little less, and it does not become a habit.</p>'
+        : '';
     const remark = story.firstAlone === card.id ? pencilHtml('Nobody told him to do that.') : '';
     const closer =
       d.outcome === 'alone' && t.look
         ? `<button class="hl-look" id="hl-look">Look closer: ${esc(t.look.name)}</button><p class="hl-looked" id="hl-looked" hidden>${esc(t.look.text)}</p>`
         : '';
-    return `${reading(you + taken + html(raw) + remark + closer)}<div class="hl-act">${go('Go on')}</div>`;
+    return `${reading(you + taken + html(raw) + price + remark + closer)}<div class="hl-act">${go('Go on')}</div>`;
   }
 
   /** Whether the card just played could have gone another way. */

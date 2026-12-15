@@ -6,7 +6,7 @@ const entryMode = fileEntry(location.search, location.pathname);
 if (entryMode === 'invalid') {
   const app = document.getElementById('app');
   // Nothing is recorded at such an address, so the notice goes with the title.
-  document.querySelector('[data-first-notice]')?.remove();
+  for (const part of document.querySelectorAll('[data-first-notice], [data-first-late]')) part.remove();
   if (app) app.textContent = 'This file address is invalid. Use /glance/file/ to choose a saved file.';
 } else if (
   entryMode === 'file' &&

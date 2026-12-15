@@ -83,7 +83,7 @@ it('acknowledges a callback before a real decision without speaking for a sleepe
     options: [{ id: 'urge', label: 'Call him back' }],
   };
   expect(answerMoment(s, 1, 'urge')).toBe(true);
-  expect(s.alerts.at(-1)?.text).toMatch(/You call Kian back.*Waiting for Kian to answer/);
+  expect(s.alerts.at(-1)?.text).toMatch(/You call Kian back.*Kian has not answered yet/);
   expect(s.alerts.at(-1)?.text).not.toMatch(/answers|I’ll go|I’ll see/);
 });
 
@@ -134,7 +134,10 @@ it('keeps a planned post occupied until its watcher explicitly leaves it', () =>
   expect(run.input({ k: 'post', watcher: 'tamar', post: null })).toBe(true);
   expect(run.input({ k: 'post', watcher: 'kian', post: 'gate-1', press: 'urge' })).toBe(true);
   const watcher = buildFrame(run.state, 0, false).watchers.find((w) => w.id === 'kian');
-  expect(watcher).toHaveProperty('postingStatus', expect.stringMatching(/Urge.*Waiting/));
+  expect(watcher).toHaveProperty(
+    'postingStatus',
+    expect.stringMatching(/You urged them.*has not answered yet/),
+  );
 });
 
 it('credits a scout when both waves came by the second route they named', () => {

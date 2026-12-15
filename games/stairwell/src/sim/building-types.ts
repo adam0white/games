@@ -63,7 +63,12 @@ export interface RState {
   /** What passed between this resident and the kapıcı this week, oldest first. */
   memories?: Memory[];
   /** When they last gave an answer about Sunday, and what it rested on. */
-  answered?: { at: number; why?: Memory; tookBack?: true };
+  answered?: {
+    at: number /** How many memories came before the answer. */;
+    after?: number;
+    why?: Memory;
+    tookBack?: true;
+  };
   /** Times the kapıcı sat a minute with them, and the day he last did. */
   sits: number;
   sitDay: number;
@@ -76,6 +81,7 @@ export const MEMORY_KINDS = [
   'wrong-door',
   'helped',
   'let-down',
+  'crossed',
   'unsettled',
   'sat',
   'made-up',
@@ -163,9 +169,12 @@ export interface DayConsequence {
   weight: number;
 }
 
-export const SITUATION_KINDS = ['favour', 'secret', 'blame', 'loan'] as const;
+/** Ordinary requests. A week draws each of them at most once. */
+export const SITUATION_KINDS = ['favour', 'blame', 'loan', 'line', 'noise', 'table'] as const;
+/** Requests that come out of the week's two stories. Each resident's vote rests on the answer. */
+export const STORY_KINDS = ['door', 'pump'] as const;
 export interface ContestedSituation {
-  kind: (typeof SITUATION_KINDS)[number];
+  kind: (typeof SITUATION_KINDS)[number] | (typeof STORY_KINDS)[number];
   people: [Rid, Rid];
   opensAt: number;
   variant: 0 | 1;

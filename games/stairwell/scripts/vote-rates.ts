@@ -21,7 +21,7 @@ import {
   rOf,
   travelMinutes,
 } from '../src/sim/hf-view.ts';
-import { ENOUGH, FAVOUR, meetingOptions, WEIGHTS, weigh } from '../src/sim/hf-vote.ts';
+import { ENOUGH, FAVOUR, meetingOptions, sorryFor, VOTES_NEEDED, weigh } from '../src/sim/hf-vote.ts';
 import type { BuildingEdition } from '../src/sim/hf-world.ts';
 import { hashUnit } from '../src/sim/rng.ts';
 
@@ -85,7 +85,7 @@ function play(s: GameState, p: Player, until: number, answers: Answers): void {
     });
   }
 }
-function turn(s: GameState, p: Player, careful: boolean, { asked }: Answers): void {
+function turn(s: GameState, p: Player, careful: boolean, { asked, flips }: Answers): void {
   const request = activeContestedSituation(s);
   if (request && careful && canResolveContestedSituation(s))
     act(s, {
@@ -99,8 +99,12 @@ function turn(s: GameState, p: Player, careful: boolean, { asked }: Answers): vo
       const said = rOf(s, who).word;
       if (said) asked[who] = { said, at: s.minute };
     }
-    if (p.lies && rOf(s, who).told.length < 2 && dayOf(s) >= 4)
+    if (p.lies && rOf(s, who).told.length < 2 && dayOf(s) >= 4) {
+      const promisedNow = rOf(s, who).word === 'yes' && asked[who]?.at === s.minute;
       act(s, { kind: 'invent', who, about: RIDS[(RIDS.indexOf(who) + 1) % 5] as Rid, trait: 'lazy' });
+      // A promise given and taken back in one turn. The caller only compares whole turns.
+      if (promisedNow && rOf(s, who).word === 'no') flips.push(who);
+    }
   }
   if (s.k.walk || (!careful && s.minute % 60 >= 30)) return;
   const to = nextPlace(s, p, careful);
@@ -114,7 +118,7 @@ function attend(s: GameState, p: Player): number | undefined {
   const unaided = meeting.stands.filter((x) => x.vote === 'yes').length;
   const useful = meetingOptions(s).find((o) => {
     const why = s.meeting?.stands?.find((x) => x.who === o.who)?.why;
-    const gain = o.move === 'favour' ? FAVOUR : o.move === 'apologise' && why ? -WEIGHTS[why.kind] : 0;
+    const gain = o.move === 'favour' ? FAVOUR : o.move === 'apologise' && why ? sorryFor(why.kind) : 0;
     return weigh(rOf(s, o.who).memories ?? []) + gain >= ENOUGH;
   });
   if (useful && p.careful && !p.coasts) act(s, { kind: 'speak', move: useful.move, who: useful.who });
@@ -147,7 +151,7 @@ const tally = () => ({
 function count(n: ReturnType<typeof tally>, s: GameState, { asked, flips }: Answers, unaided?: number) {
   n.weeks++;
   if (s.meeting?.raise) n.won++;
-  if ((unaided ?? s.meeting?.yes ?? 0) >= 4) n.unaided++;
+  if ((unaided ?? s.meeting?.yes ?? 0) >= VOTES_NEEDED) n.unaided++;
   if (s.meeting?.move?.worked) n.swayed++;
   n.yes += s.meeting?.yes ?? 0;
   for (const r of s.reports) {
@@ -207,6 +211,7 @@ if (process.argv[1]?.endsWith('vote-rates.ts')) {
   console.log(`edition ${edition}, ${seeds} seeds from ${first}`);
   for (let i = 0; i < seeds; i++)
     for (const careful of [true, false]) {
+      if (!chosen.some(([, p]) => p.careful === careful)) continue;
       const seed = first + i * 17;
       const s = openBuilding(seed, edition);
       play(s, { careful, ask: 'never' }, 4, { asked: {}, flips: [] });

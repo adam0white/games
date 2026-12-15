@@ -9,12 +9,10 @@ The game keeps chronicles in IndexedDB `night-watch` version 1. The current snap
 
 ## Waits
 
-Three stretches pass without the player: the day between two watches, the weeks from the last night to the thaw, and the rebuilding of a saved page.
+Three stretches pass without the player: the day between two nights, the weeks from the last night to the thaw, and the open seasons from the thaw to the next winter.
 
 - While a dawn page is read, the worker lives the coming day on a branch of the run (`WatchRun.branch`). The dawn page stays the run and the saved page until the player goes on and the day is over, so the tab can be closed at any time. Anything that changes the dawn (a talk, a visit) drops the branch and begins again.
-- Once the player goes on, the page shows the day or the weeks as they are computed (`sim/passing.ts`). It shows only what people did.
-- A saved page is rebuilt once from its seed and input log and must equal the saved state in full (`PageOpening`). The title page begins this after its first picture, and the Continue button joins it.
-- Beside each running or closed page the worker keeps a view of it: what the page shows, as JSON (`pageFrame`), in the IndexedDB database `night-watch-views` (`view-cache.ts`). When a saved page is asked for, its view is shown at once to read while the page is rebuilt. It is used only if it matches the saved text's SHA-256, the framework version, the worker's hashed address and its own checksum. Nothing can be done on it, and a page whose clock runs then waits for "Play on" (the worker itself holds the clock, because controls sent during a load are dropped). If the rebuilt page shows something else, the rebuilt page wins and the player is told. Deleting this database loses nothing.
-- Only the view is kept, because the people cannot be. The framework gives back a live run from a saved copy only by living it again (`restoreRun`), so play cannot begin before the rebuild is over.
-- Scenario 28 opens its first winter on day 60, so 24 unplayed days follow the six nights, not 84. Later winters are whole.
-- Scenario 28 lives a day nobody watches in two choices a person, and reads the wall every five minutes while no raider is near. Scenarios 26 and 27 keep their rules.
+- Once the player goes on, the page shows the day or the weeks as they are computed (`sim/passing.ts`). It shows only what people did. The weeks are saved every five seconds.
+- The open seasons are 275 real days. Each takes one to a few seconds and holds the worker while it runs, so the night's three speeds would change nothing and are not shown. The page counts the days and measures the time left from the days just seen (`ui/season-wait.ts`). "Pause the days" answers at once on the page; the worker stops after the day it is in. The page is saved about every eight seconds.
+- Measured in a browser on a Mac mini that was busy with other work (load 7 to 12), from the button at the thaw to the first dusk: 4 minutes 10 seconds for a village of ten, 6 minutes 15 seconds for one of thirteen. A phone has not been measured. With the browser killed in the open seasons, four times of four, the village came back 3 to 7 days earlier than it stood and went on. The page offered it 1.3 seconds after it was opened.
+- A saved page holds the whole state, so opening one lives nothing again.

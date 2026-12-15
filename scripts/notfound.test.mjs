@@ -112,7 +112,7 @@ test('/robots.txt allows everything and names the sitemap', async () => {
 // Worker serves under workers/<name>/public/.
 function pageFile(path) {
   if (path === '/') return 'experiments/all/index.html';
-  const candidates = [`experiments${path}index.html`, ...readdirSync('workers').map(name => `workers/${name}/public${path}index.html`)];
+  const candidates = [`experiments${path}index.html`, `games${path}index.html`, ...readdirSync('workers').map(name => `workers/${name}/public${path}index.html`)];
   return candidates.find(file => existsSync(file));
 }
 test('the sitemap leaves out exactly the listed pages marked noindex', () => {

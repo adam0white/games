@@ -1,5 +1,5 @@
 import { KAPICI, RIDS } from './building-cast.ts';
-import { type Input as BuildingInput, MEMORY_KINDS, SITUATION_KINDS } from './building-types.ts';
+import { type Input as BuildingInput, MEMORY_KINDS, SITUATION_KINDS, STORY_KINDS } from './building-types.ts';
 import { BUILDING_EDITIONS, type BuildingWorld, isWeekEdition } from './hf-world.ts';
 import { validateNativeLifeInputs } from './native-cast-life.ts';
 
@@ -135,7 +135,7 @@ const resident = obj(
   {
     vote: one('yes', 'no', 'away'),
     memories: array(memory),
-    answered: obj({ at: nat }, { why: memory, tookBack: one(true) }),
+    answered: obj({ at: nat }, { after: nat, why: memory, tookBack: one(true) }),
   },
 );
 const meeting = obj({ day: nat, yes: nat, no: nat, raise: bool }, { done: one(true) });
@@ -178,7 +178,10 @@ const month = obj(
 );
 const stories = obj({
   feud: obj({ hacerPassed: bool, sevimPassed: bool, reconciled: bool }),
-  fund: obj({ bookRead: bool, consentPassed: bool, agreed: bool, repairAt: nullable(nat), repaired: bool }),
+  fund: obj(
+    { bookRead: bool, consentPassed: bool, agreed: bool, repairAt: nullable(nat), repaired: bool },
+    { named: one(true) },
+  ),
 });
 const input: Check = (v) => {
   if (!v || typeof v !== 'object') fail();
@@ -334,7 +337,7 @@ const world = obj(
     situations: array(
       obj(
         {
-          kind: one(...SITUATION_KINDS),
+          kind: one(...SITUATION_KINDS, ...STORY_KINDS),
           people: (value) => {
             array(rid)(value);
             if ((value as unknown[]).length !== 2 || new Set(value as unknown[]).size !== 2) fail();
