@@ -116,6 +116,9 @@ function objective() {
   const ripe = s.arms.filter(a => a.ripe).length;
   let glyph = 'window', title = t('goalWindow');
   if (shadow) { glyph = 'flower'; title = t('goalShade'); }
+  // Before the first touch of a bed with bindweed that has no star yet: say what it is and what to do (2026-12-14
+  // playtest: bed 3 was lost four times, and only the loss card explained bindweed).
+  else if (!started && mode === 'bed' && s.roots.length && !(garden.stars[s.level] > 0)) { glyph = 'weed'; title = t('goalWeedSoon'); }
   else if (started && weedCut(s, 90)) { glyph = 'weed'; title = t('goalWeed'); }
   else if (started && tip?.cold) { glyph = 'lamp'; title = t('goalFrost'); }
   else if (started && tip && tip.lit <= 0 && !s.arms.some(a => a.grip >= 0 && !a.ripe)) { glyph = 'lamp'; title = t('goalLead'); }
