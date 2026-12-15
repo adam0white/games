@@ -2568,7 +2568,14 @@ function nightPage(s: GameState) {
   mountMenu(app().querySelector('.menu-slot'), s);
   app()
     .querySelector('[data-a="next"]')
-    ?.addEventListener('click', () => send({ kind: 'next' }));
+    ?.addEventListener('click', () => {
+      // The morning starts in your room. Last night's conversation is over.
+      ui.sheetFor = null;
+      ui.sheet = 'none';
+      ui.dismissed = '';
+      ui.sheetKey = '';
+      void send({ kind: 'next' });
+    });
   app().querySelector('[data-a="title"]')?.addEventListener('click', titlePage);
 }
 
@@ -2656,7 +2663,7 @@ function sundayPage(s: GameState) {
   const m = s.meeting;
   const lines = s.said.filter((x) => dayOf(x.at) === dayOf(s.minute));
   const total = totalTips(s);
-  const secrets = Object.keys(s.secrets).length;
+  const secrets = secretProps(s).filter((x) => s.secrets[x.prop] !== undefined).length;
   const caught = s.residents.reduce((a, r) => a + r.caught.length + r.grudges.length, 0);
   const votes = `${m?.yes ?? 0} ${m?.yes === 1 ? 'vote' : 'votes'}`;
   const renewal = s.month?.stay;
@@ -2686,7 +2693,7 @@ function sundayPage(s: GameState) {
     <p>${s.ring.answer === 'yes' ? 'Burak showed his moving paper ferry. ' : s.ring.answer === 'not yet' ? 'Burak kept his paper project private. ' : 'Burak has his own unfinished work. '}${s.catHome ? 'Pamuk sleeps on the step.' : ''}</p>
     <p class="story-outcomes">${s.stories?.feud.reconciled ? 'Hacer and Sevim rewrote the notice over tea. ' : ''}${s.stories?.fund.repaired ? 'The new pump is running. The repair is recorded in the fund book.' : ''}</p>
     <details><summary>Read everything that was said</summary>${lines.map(saidLine).join('')}</details>
-    <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— R.</span></div>
+    <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— Rıza</span></div>
     <button data-a="see-tally" aria-controls="week-tally" aria-expanded="false">See the tally</button>${weekTallyHtml(s)}
     <div class="share"><div class="soft small">To share:</div><div class="hand">${esc(share)}</div><button data-a="copy">Copy</button></div>
     <p class="soft small" data-save-status>${fileMode === 'file' ? 'Progress stays in this page. Download this run before closing.' : saveFailure ? esc(saveFailure) : savedWorld ? `Saved through ${dayLabel(savedWorld)} ${clockOf(savedWorld.minute)}.` : cachedSaved ? `Saved through ${dayLabel(cachedSaved.state.world)} ${clockOf(cachedSaved.state.world.minute)}.` : 'The complete notebook has not been saved yet.'}</p>

@@ -130,7 +130,7 @@ function warnings(state: GameState): Warning[] {
           {
             key: 'evening',
             at: midnight + 1079,
-            text: 'It is almost 18:00, the last evening before the meeting.',
+            text: 'It is almost 18:00, the last evening before the meeting. Be with the people you want to see, or resume the clock.',
           },
         ]
       : []),
@@ -139,7 +139,7 @@ function warnings(state: GameState): Warning[] {
           {
             key: 'late-evening',
             at: midnight + 1109,
-            text: 'It is almost 18:30, the last evening before the meeting.',
+            text: 'It is almost 18:30, the last evening before the meeting. Be with the people you want to see, or resume the clock.',
           },
         ]
       : []),
