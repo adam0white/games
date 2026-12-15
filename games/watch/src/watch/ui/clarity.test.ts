@@ -91,8 +91,8 @@ it('shows the controlled-watch count as ordinary visible strip text', () => {
 it('labels grain, food and seed thresholds, rope life, and the timed decision in visible text', () => {
   const strip = render(createElement(WatchStrip, { frame: dusk }));
   expect(strip.textContent).toContain(`Grain: ${dusk.grain} sacks`);
-  expect(strip.textContent).toContain(`Food: ${dusk.need} sacks`);
-  expect(strip.textContent).toContain(`Food + seed: ${dusk.need + 4} sacks`);
+  expect(strip.textContent).toContain(`Needed: ${dusk.need} for food`);
+  expect(strip.textContent).toContain(`${dusk.need + 4} with seed`);
   const night = render(
     createElement(NightPanel, {
       actions,
@@ -1751,6 +1751,7 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
     winter: 'A hard winter.',
     hungry: false,
     lived: [{ who: 'Kian', text: '“I stood the watch on 6 days.”' }],
+    also: ['Pell', 'Ada'],
     died: [of],
     left: ['Meryem'],
     came: [],
@@ -1760,6 +1761,7 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
   for (const text of [
     'Kian',
     thaw.lived[0]?.text,
+    'Also alive: Pell and Ada.',
     'Idris',
     'Meryem left the village.',
     'Go on to the second year',
