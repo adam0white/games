@@ -32,8 +32,10 @@ export function moments(s: Story): string[] {
     out.push(`${dayName(over.part)}. ${cue} Then you spoke.`);
   }
   const held = CARDS.filter((c) => s.did[c.id]?.move === 'insist').length;
-  if (held >= 3) out.push(`You insisted on ${held} days. He did those things once.`);
-  const quietOn = CARDS.find((c) => c.part < 4 && s.did[c.id]?.outcome === 'undone');
+  if (held >= 3) out.push(`You insisted ${held} times. He did those things once.`);
+  const quietOn = CARDS.find(
+    (c) => c.part < 4 && s.did[c.id]?.outcome === 'undone' && s.did[c.id]?.move === 'quiet',
+  );
   if (out.length < 2 && quietOn) {
     const cue = textOf(quietOn.id).waiting;
     out.push(`${dayName(quietOn.part)}. ${cue} You stayed quiet too.`);

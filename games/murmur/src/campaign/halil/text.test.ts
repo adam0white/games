@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CARDS, CAST, PHRASE } from './cards.ts';
 import { EID_TEXT, eidVersion, lastLines } from './eid.ts';
 import { line, lines } from './lines.ts';
-import { lookBack } from './lookback.ts';
+import { lookBack, moments } from './lookback.ts';
 import { evening, opening } from './pages.ts';
 import { lastPicture } from './pictures.ts';
 import { type EidHow, THREADS, type Thread } from './rules.ts';
@@ -26,7 +26,7 @@ function walk(visit: (s: Story) => void, count = 600) {
     }
   }
 }
-const after = (s: Story): Raw => {
+const outcomeText = (s: Story): Raw => {
   if (s.step.kind !== 'after') return [];
   const t = textOf(s.step.card.id);
   const d = s.did[s.step.card.id];
@@ -48,7 +48,7 @@ describe('the words', () => {
         expect(text(t.scene(s)).length).toBeGreaterThan(0);
         expect(t.ready).not.toBe(t.waiting);
       }
-      if (s.step.kind === 'after') expect(text(after(s)).length).toBeGreaterThan(1);
+      if (s.step.kind === 'after') expect(text(outcomeText(s)).length).toBeGreaterThan(1);
       if (s.step.kind === 'open') expect(opening(s, s.step.part).join('').length).toBeGreaterThan(5);
       if (s.step.kind === 'evening') expect(evening(s, s.step.part).length).toBeGreaterThan(5);
     });
@@ -62,7 +62,7 @@ describe('the words', () => {
       const at = CARDS.indexOf(card);
       const pencil = [
         ...(s.step.kind === 'card' ? [textOf(card.id).pencil(s)] : []),
-        ...lines(after(s))
+        ...lines(outcomeText(s))
           .filter((l) => l.kind === 'pencil')
           .map((l) => l.text),
       ].join(' ');
@@ -86,7 +86,7 @@ describe('the words', () => {
         s.step.kind === 'card'
           ? textOf(s.step.card.id).scene(s)
           : s.step.kind === 'after'
-            ? after(s)
+            ? outcomeText(s)
             : s.step.kind === 'eid'
               ? [
                   ...EID_TEXT[s.step.thread].lead(s),
@@ -187,6 +187,25 @@ describe('the holiday', () => {
     }
     expect(words).toEqual([2, 2, 1]);
     expect(Object.values(s.eid)).toEqual(['own', 'own', 'own', 'own', 'own']);
+  });
+});
+
+describe('the look back', () => {
+  it('says only what happened', () => {
+    walk((s) => {
+      if (s.step.kind !== 'last') return;
+      const found = moments(s);
+      expect(found.length).toBeLessThanOrEqual(2);
+      const quietAndUndone = CARDS.filter(
+        (c) => s.did[c.id]?.move === 'quiet' && s.did[c.id]?.outcome === 'undone',
+      );
+      const insists = CARDS.filter((c) => s.did[c.id]?.move === 'insist').length;
+      for (const m of found) {
+        if (m.includes('You stayed quiet too'))
+          expect(quietAndUndone.some((c) => m.includes(textOf(c.id).waiting))).toBe(true);
+        if (m.includes('You insisted')) expect(m).toContain(`${insists} times`);
+      }
+    });
   });
 });
 

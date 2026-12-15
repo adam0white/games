@@ -11,7 +11,10 @@ let url = '';
 const DILAN = '{"format":"murmur-save/2","not":"a real notebook"}';
 
 beforeAll(async () => {
-  server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false, ws: false }, logLevel: 'error' });
+  server = await createServer({
+    server: { port: 0, host: '127.0.0.1', hmr: false, ws: false },
+    logLevel: 'error',
+  });
   await server.listen();
   url = server.resolvedUrls?.local[0] ?? '';
   browser = await launchBrowser();

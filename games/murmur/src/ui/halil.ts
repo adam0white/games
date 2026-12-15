@@ -17,7 +17,7 @@ import {
 } from '../campaign/halil/pictures.ts';
 import { readyAlone, wouldHear, wouldYield } from '../campaign/halil/rules.ts';
 import { clear, load, store } from '../campaign/halil/save.ts';
-import { textOf, WRITTEN } from '../campaign/halil/text.ts';
+import { textOf } from '../campaign/halil/text.ts';
 import { accepts, apply, begin, type Input, partOf, type Story } from '../campaign/halil/view.ts';
 import { mountScene, type SceneHandle } from './scene/scene.ts';
 import type { ActKind, Look, SceneSpec } from './scene/types.ts';
@@ -239,9 +239,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       case 'after':
         return afterHtml(step.card);
       case 'evening': {
-        const next = step.part < 5 ? `hl-${step.part + 1}-table` : null;
-        const more = next === null || WRITTEN.some((id) => id.startsWith(next));
-        return `${reading(`<h2 class="hl-title">Night</h2><p class="hl-night">“${esc(evening(story, step.part))}”</p>${more ? '' : '<p>The rest of his month is not here yet. Your place is kept.</p>'}`)}<div class="hl-act">${more ? go('Go on') : ''}<button class="quiet" id="hl-stop">Stop here</button></div>`;
+        return `${reading(`<h2 class="hl-title">Night</h2><p class="hl-night">“${esc(evening(story, step.part))}”</p>`)}<div class="hl-act">${go('Go on')}<button class="quiet" id="hl-stop">Stop here</button></div>`;
       }
       case 'eid-ask':
         return `${reading(html(eidText(step.thread).lead(story)))}<div class="hl-act">
