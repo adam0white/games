@@ -584,7 +584,9 @@ function gestureTool(p) {
   if (set.get('finger') === 'hill' && p) { const d = doorXY(ME), q = toScreen(d.x, d.y, 0); if (Math.hypot(q.x - p.x, q.y - p.y) > DOOR_PX) return 'camera'; }
   return 'trail';
 }
-ui.addEventListener('pointerdown', e => { if (screen !== 'play') return; if (!Gs.state.stroke) strokeW = []; try { ui.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } { const p = P(e); run(Gs.down(p, gestureTool(p))); }; });
+ui.addEventListener('pointerdown', e => { if (screen !== 'play') return;
+  { const hit = fightChips.find(c => Math.abs(c.x - e.clientX) < 44 && Math.abs(c.y - e.clientY) < 24); if (hit) { camGoal = { x: hit.f.x, y: hit.f.y, z: Math.max(cam.z, startZoom()), rate: 6 }; rec.event('toFight', { at: sim.tick }); return; } }
+  if (!Gs.state.stroke) strokeW = []; try { ui.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } { const p = P(e); run(Gs.down(p, gestureTool(p))); }; });
 ui.addEventListener('pointermove', e => { if (screen === 'play') run(Gs.move(P(e))); });
 ui.addEventListener('pointerup', e => { if (screen === 'play') run(Gs.move(P(e))); run(Gs.up(P(e))); });
 ui.addEventListener('pointercancel', e => run(Gs.cancel(e.pointerId, 'pointercancel')));
@@ -1237,11 +1239,11 @@ function drawNest(now) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, NW, NH);
   const sx = x => (x - nestCam.x) * z + NW / 2, sy = y => (y - nestCam.y) * z + 26;
   const x0 = Math.max(0, Math.floor(nestCam.x - NW / 2 / z) - 1), x1 = Math.min(w - 1, Math.ceil(nestCam.x + NW / 2 / z) + 1), y0 = Math.max(0, Math.floor(nestCam.y) - 1), y1 = Math.min(h - 1, Math.ceil(nestCam.y + (NH - 26) / z) + 1);
-  const soil = c.createLinearGradient(0, 26, 0, NH); soil.addColorStop(0, '#6b4a30'); soil.addColorStop(0.5, '#70402a'); soil.addColorStop(1, '#3a2218');
+  const soil = c.createLinearGradient(0, 26, 0, NH); const gd = garden(); for (const [k, col] of gd ? [[0, '#8a5c38'], [0.4, '#7a4434'], [0.75, '#54304a'], [1, '#2e1e3c']] : [[0, '#6b4a30'], [0.5, '#70402a'], [1, '#3a2218']]) soil.addColorStop(k, col);
   c.fillStyle = soil; c.fillRect(0, 26, NW, NH);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const r = hash(x + 91, y + 17); if (r > 0.82) { c.fillStyle = 'rgba(20, 14, 10, 0.3)'; c.beginPath(); c.ellipse(sx(x + r), sy(y + hash(x, y + 5)), z * 0.2, z * 0.13, r * 6, 0, 7); c.fill(); } else if (r < 0.12) { c.fillStyle = 'rgba(255, 226, 190, 0.09)'; c.beginPath(); c.ellipse(sx(x + r * 5), sy(y + hash(x + 3, y)), z * 0.12, z * 0.08, r * 40, 0, 7); c.fill(); } }
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const r = hash(x + 91, y + 17); if (r > 0.82) { c.fillStyle = gd ? 'rgba(30, 12, 24, 0.28)' : 'rgba(20, 14, 10, 0.3)'; c.beginPath(); c.ellipse(sx(x + r), sy(y + hash(x, y + 5)), z * 0.2, z * 0.13, r * 6, 0, 7); c.fill(); } else if (r < 0.12) { c.fillStyle = 'rgba(255, 226, 190, 0.09)'; c.beginPath(); c.ellipse(sx(x + r * 5), sy(y + hash(x + 3, y)), z * 0.12, z * 0.08, r * 40, 0, 7); c.fill(); } }
   const open = (x, y) => sim.mat[base + y * w + x] === MAT.OPEN;
-  for (const [r, col] of [[0.78, '#120c09'], [0.62, '#2a1c14']]) { c.fillStyle = col; c.beginPath(); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (open(x, y)) { const px = sx(x + 0.5), py = sy(y + 0.5); c.moveTo(px + z * r, py); c.arc(px, py, z * r, 0, 7); } c.fill(); }
+  for (const [r, col] of gd ? [[0.92, 'rgba(255, 190, 120, 0.20)'], [0.80, '#241018'], [0.64, '#4a2c30']] : [[0.78, '#120c09'], [0.62, '#2a1c14']]) { c.fillStyle = col; c.beginPath(); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (open(x, y)) { const px = sx(x + 0.5), py = sy(y + 0.5); c.moveTo(px + z * r, py); c.arc(px, py, z * r, 0, 7); } c.fill(); }
   // The weevil's reach from your door, while it is in your hill or the store tool is in hand: stores inside it are not safe.
   const V = sim.cfg.pest, D = sim.doorF?.[ME];
   if (V && D && (sim.pest[ME * 8] > 0 || nestTool === 'store')) { let told = false; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (!open(x, y) || sim.owner(y * w + x) !== ME) continue; const d = D[base + y * w + x]; if (d <= V.reach) { c.fillStyle = 'rgba(255, 60, 40, 0.2)'; c.fillRect(sx(x), sy(y), z, z); } else if (d === V.reach + 1) { c.fillStyle = 'rgba(150, 240, 130, 0.5)'; c.fillRect(sx(x), sy(y), z, z); if (!told) { told = true; c.font = '800 11px ui-rounded, system-ui, sans-serif'; c.textAlign = 'left'; const tw = c.measureText('safe from the weevil past here').width; c.fillStyle = 'rgba(18, 12, 9, 0.8)'; c.fillRect(sx(x + 1.2), sy(y) - 15, tw + 10, 15); c.fillStyle = '#b8f28a'; c.fillText('safe from the weevil past here', sx(x + 1.2) + 5, sy(y) - 4); } } } }
@@ -1251,9 +1253,9 @@ function drawNest(now) {
     if (!r && !m && !(sim.binS[k] | sim.binP[k]) && !sim.cache[k]) continue;
     const px = sx(x), py = sy(y);
     if (r && open(x, y)) {
-      c.fillStyle = `rgba(${ROOM_CSS[r]}, 0.16)`; c.fillRect(px + 0.5, py + 0.5, z - 1, z - 1);
+      c.fillStyle = `rgba(${ROOM_CSS[r]}, ${gd ? 0.34 : 0.16})`; c.fillRect(px + 0.5, py + 0.5, z - 1, z - 1);
       // A small sign of the room's use in each cell's corner, so an empty room still reads: a seed, an egg, a bed.
-      c.fillStyle = `rgba(${ROOM_CSS[r]}, 0.55)`; c.beginPath();
+      c.fillStyle = `rgba(${ROOM_CSS[r]}, ${gd ? 0.85 : 0.55})`; c.beginPath();
       if (r === ROOM.STORE) c.arc(px + z * 0.22, py + z * 0.22, z * 0.09, 0, 7); else if (r === ROOM.NURSERY) c.ellipse(px + z * 0.22, py + z * 0.22, z * 0.11, z * 0.07, 0.6, 0, 7); else if (r === ROOM.GARDEN) { c.arc(px + z * 0.2, py + z * 0.24, z * 0.07, 0, 7); c.arc(px + z * 0.32, py + z * 0.18, z * 0.05, 0, 7); } else if (r === ROOM.MESS) { c.arc(px + z * 0.22, py + z * 0.24, z * 0.09, 0, 3.15); } else if (r === ROOM.POST) { c.moveTo(px + z * 0.12, py + z * 0.3); c.lineTo(px + z * 0.23, py + z * 0.1); c.lineTo(px + z * 0.34, py + z * 0.3); } else c.rect(px + z * 0.12, py + z * 0.17, z * 0.22, z * 0.09);
       c.fill();
     }
@@ -1282,7 +1284,7 @@ function drawNest(now) {
     const gl = c.createRadialGradient(qx, qy, 0, qx, qy, z * 7); gl.addColorStop(0, `rgba(${tint}, ${0.28 + 0.05 * Math.sin(now / 700)})`); gl.addColorStop(1, `rgba(${tint}, 0)`); c.fillStyle = gl; c.fillRect(qx - z * 7, qy - z * 7, z * 14, z * 14);
     if (g(t, CG.QUEEN_HP) > 0) {
       const u = Math.max(8, z * 1.5), pulse = 1 + 0.06 * Math.sin(now / 300);
-      c.fillStyle = t !== ME ? '#27345e' : '#6a2a16'; c.strokeStyle = t !== ME ? '#9fb8ff' : '#ffc070'; c.lineWidth = 1.5; c.shadowColor = t !== ME ? '#6a8cff' : '#ff9a3c'; c.shadowBlur = 14;
+      c.fillStyle = gd ? (t !== ME ? '#2a78ff' : '#ff8214') : t !== ME ? '#27345e' : '#6a2a16'; c.strokeStyle = t !== ME ? '#9fb8ff' : '#ffc070'; c.lineWidth = 1.5; c.shadowColor = t !== ME ? '#6a8cff' : '#ff9a3c'; c.shadowBlur = 14;
       for (const [dx, rx, ry] of [[-1.05, 0.9 * pulse, 0.55 * pulse], [0, 0.4, 0.3], [0.8, 0.32, 0.28]]) { c.beginPath(); c.ellipse(qx + dx * u, qy, rx * u, ry * u, 0, 0, 7); c.fill(); c.stroke(); }
       c.shadowBlur = 0;
       const hp = g(t, CG.QUEEN_HP) / sim.cfg.queenHp; if (hp < 1) { c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(qx - 24, qy - u - 6, 48, 5); c.fillStyle = hp > 0.4 ? '#9ef252' : '#ff5a3c'; c.fillRect(qx - 24, qy - u - 6, 48 * hp, 5); }
@@ -1303,8 +1305,14 @@ function drawNest(now) {
     const p = prevOf[i], jump = p < 0 || host.pl[p] !== 1, ax = sx((jump ? sim.x[i] : host.px[p] + (sim.x[i] - host.px[p]) * a) / 256), ay = sy((jump ? sim.y[i] : host.py[p] + (sim.y[i] - host.py[p]) * a) / 256);
     if (ax < -8 || ax > NW + 8 || ay > NH + 8) continue;
     const th = sim.heading[i] * (Math.PI / 128), co = Math.cos(th), si = Math.sin(th), u = Math.max(2.2, z * 0.5) * (sim.caste[i] === CASTE.WARDEN ? 1.8 : sim.caste[i] === CASTE.SPITTER ? 1.1 : sim.caste[i] ? 1.5 : 1);
-    c.fillStyle = sim.team[i] !== ME ? (sim.caste[i] === CASTE.SPITTER ? '#5f7fd8' : '#3a4f9a') : sim.caste[i] === CASTE.SPITTER ? '#8a5a1c' : sim.caste[i] ? '#5a1410' : '#0d0705';
+    if (gd) { // an ink outline and legs under her, so orange and blue both stand off the earth
+      c.strokeStyle = c.fillStyle = '#1c0a10'; c.lineWidth = Math.max(1, u * 0.13); c.beginPath();
+      for (const j of [-0.3, 0.1, 0.45]) { const w2 = 0.12 * Math.sin(now / 45 + i + j * 9), bx = ax + co * u * j * 0.6, by = ay + si * u * j * 0.6, fx = co * u * (j + w2), fy = si * u * (j + w2); c.moveTo(bx - si * u * 0.75 + fx * 0.6, by + co * u * 0.75 + fy * 0.6); c.lineTo(bx, by); c.lineTo(bx + si * u * 0.75 + fx * 0.6, by - co * u * 0.75 + fy * 0.6); } c.stroke();
+      c.beginPath(); c.ellipse(ax - co * u * 0.55, ay - si * u * 0.55, u * 0.62, u * 0.46, th, 0, 7); c.fill(); c.beginPath(); c.arc(ax + co * u * 0.3, ay + si * u * 0.3, u * 0.42, 0, 7); c.fill(); c.beginPath(); c.arc(ax + co * u * 0.55, ay + si * u * 0.55, u * 0.4, 0, 7); c.fill();
+    }
+    c.fillStyle = gd ? (sim.caste[i] === CASTE.SPITTER ? '#a6e83a' : sim.team[i] !== ME ? '#3f8cff' : '#ff8f1f') : sim.team[i] !== ME ? (sim.caste[i] === CASTE.SPITTER ? '#5f7fd8' : '#3a4f9a') : sim.caste[i] === CASTE.SPITTER ? '#8a5a1c' : sim.caste[i] ? '#5a1410' : '#0d0705';
     c.beginPath(); c.ellipse(ax - co * u * 0.55, ay - si * u * 0.55, u * 0.5, u * 0.34, th, 0, 7); c.fill();
+    if (gd) c.fillStyle = sim.team[i] !== ME ? '#2463d8' : '#e8580c';
     c.beginPath(); c.arc(ax + co * u * 0.1, ay + si * u * 0.1, u * 0.24, 0, 7); c.fill();
     c.beginPath(); c.arc(ax + co * u * 0.55, ay + si * u * 0.55, u * (sim.caste[i] ? 0.36 : 0.27), 0, 7); c.fill();
     if (sim.carry[i]) { c.fillStyle = (sim.carry[i] & 3) > 1 ? '#b0452f' : '#f3d77a'; c.beginPath(); c.arc(ax + co * u * 0.95, ay + si * u * 0.95, u * 0.26, 0, 7); c.fill(); }
