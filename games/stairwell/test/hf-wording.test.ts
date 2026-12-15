@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { buildingOffer, buildingSpec, OPENING, openingPerson } from '../src/sim/hf-authoring.ts';
 import { buildingEngine, chooseBuilding, openBuilding } from '../src/sim/hf-game.ts';
 import { BuildingRun } from '../src/sim/hf-run.ts';
+import { runRecord } from './run-record.ts';
 
 test('the game displays HF’s recorded phrasebook reply, including its reason, without read-time changes', () => {
   const world = openBuilding(17);
@@ -12,11 +13,15 @@ test('the game displays HF’s recorded phrasebook reply, including its reason, 
     adviceId: 'wording-control',
   });
   const engine = buildingEngine(world);
+  const decision = runRecord(world).current.events.find(
+    (e) => e.person === 'hacer' && e.data.kind === 'decision',
+  );
   const read = () =>
     engine.inspect({
       perspective: { kind: 'person', observer: 'hacer' },
       people: ['hacer'],
       select: ['events'],
+      afterEvent: decision?.id,
     });
   const event = read().events.find(
     (e) => 'access' in e && e.data.kind === 'suggestion-resolved' && e.data.adviceId === 'wording-control',
@@ -27,7 +32,7 @@ test('the game displays HF’s recorded phrasebook reply, including its reason, 
   const before = engine.checkpoint();
   expect(read()).toEqual(read());
   expect(engine.checkpoint()).toEqual(before);
-  expect(before.archive.initial.spec.definitions.lexicon.wordings?.['suggestion.resolved']).toEqual([
+  expect(runRecord(engine.world).initial.spec.definitions.lexicon.wordings?.['suggestion.resolved']).toEqual([
     '{verdict}{reason}',
   ]);
 });
@@ -42,7 +47,7 @@ test('inability retains the authored reason instead of turning it into a refusal
     demands: { effort: 1, focus: 0, mode: 'awake', requires: { moving: 1 } },
   });
   const source = { type: 'host' as const, id: 'stairwell' };
-  run.ingest(OPENING, [
+  const step = run.ingest(OPENING, [
     {
       id: 'offers',
       at: OPENING,
@@ -77,7 +82,12 @@ test('inability retains the authored reason instead of turning it into a refusal
     },
   ]);
   const event = run
-    .inspect({ perspective: { kind: 'person', observer: 'hacer' }, people: ['hacer'], select: ['events'] })
+    .inspect({
+      perspective: { kind: 'person', observer: 'hacer' },
+      people: ['hacer'],
+      select: ['events'],
+      afterEvent: step.events.find((e) => e.data.kind === 'decision')?.id,
+    })
     .events.find(
       (e) => 'access' in e && e.data.kind === 'suggestion-resolved' && e.data.adviceId === 'cannot-control',
     );

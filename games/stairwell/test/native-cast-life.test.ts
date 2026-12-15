@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { DEFAULT_NORMS, replay } from '@adam0white/human-framework';
+import { DEFAULT_NORMS } from '@adam0white/human-framework';
 import { createPersona, initialPersonaLife, preparePersonaLife } from '@adam0white/lab-client';
 import { expect, test } from 'vitest';
 import type { Rid } from '../src/sim/building-cast.ts';
 import { buildingSpec, OPENING, openingPerson } from '../src/sim/hf-authoring.ts';
 import { currentDeparture } from '../src/sim/hf-cast.ts';
-import { admitted, BuildingRun } from '../src/sim/hf-run.ts';
+import { BuildingRun } from '../src/sim/hf-run.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { admitNativeCast } from '../src/sim/native-cast-life.ts';
 
 async function source(id: Rid = 'hacer') {
@@ -62,9 +63,6 @@ test('a pinned modern source retains owed duties, sourced understanding and hist
   expect(continued.retained.memory.beliefs).toEqual(
     (parent.transfer.portable as typeof continued).retained.memory.beliefs,
   );
-  expect(admitted(replay(target.checkpoint().archive)).fullHash).toBe(
-    target.checkpoint().archive.hashes.full,
-  );
   expect(prepared).toEqual(before);
 });
 
@@ -77,7 +75,7 @@ test('altered source digest, pinned life, work option, or opening night duty ref
   const alteredLife = structuredClone(prepared);
   alteredLife.life.assignment = (alteredLife.life.assignment + 1) % 3;
   await expect(admitNativeCast(alteredLife)).rejects.toThrow();
-  await expect(admitNativeCast(prepared, 'stairwell@16')).rejects.toThrow();
+  await expect(admitNativeCast(prepared, WORK_START_VERSION)).rejects.toThrow();
   for (const role of ['derya', 'burak', 'tarik'] as const)
     await expect(admitNativeCast(preparePersonaLife(await source(role), 0))).rejects.toThrow();
 });

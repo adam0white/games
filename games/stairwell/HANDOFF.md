@@ -1,8 +1,8 @@
-# Resume speed — 2026-12-15
+# Saves and the one edition — 2026-12-15
 
-Remaining: a tap right after a reload still waits for one complete replay (about 15 s for a Wednesday save and 58 s for a Saturday save, production build, one-minute load 5 to 8). HF 4.17.0 exports no way to get a live Run from an archive without executing every input, so only a change in HF can remove that wait.
+Every save from before this date is refused with one plain page. The owner accepted that. Continue opens a save in well under a second, because `state()` in `src/sim/hf-run.ts` stores the building and a recent copy of its HF run together. `test/saved-week.test.ts` shows that a week closed and opened again ends equal to a week played straight through.
 
-The title starts the replay after its first paint (`prepareNotebook` in `src/ui/app.ts`); a tap joins it. `resumeBuilding` in `src/sim/hf-replay.ts` plays the recorded commands once and must reproduce the complete save. Any difference runs `replayBuilding`, the complete check. Saved files and the recovery checks always use the complete check. The journal check still runs in its own worker and must pass before the week opens, because the first save after opening rewrites the journal. `test/hf-replay.test.ts` holds the damage cases; `test/native-app-errors.test.ts` holds the early start and the order of the two checks.
+A downloaded file is still checked by playing its inputs again (`replayBuilding`), which takes minutes for a whole week on a busy computer. The lab receives only `labRecord`. Keep the saved state out of every upload; `test/native-app-errors.test.ts` checks each road to the lab. Notes below this one describe earlier editions and formats.
 
 # Upkeep candidate — 2026-11-05
 

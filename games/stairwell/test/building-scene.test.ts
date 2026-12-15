@@ -29,13 +29,13 @@ const PLACES: Place[] = [
 ];
 
 const arranged = (wheres: Partial<Record<Rid, Where>>, at: Place = 'room'): GameState => {
-  const s = openBuilding(7, 'stairwell@20');
+  const s = openBuilding(7);
   for (const r of s.residents) r.where = wheres[r.id] ?? 'home';
   s.k.at = at;
   return s;
 };
 
-const one = openBuilding(7, 'stairwell@20');
+const one = openBuilding(7);
 /** The same building again and again, for the many cases where only the places matter. */
 const arrangedOnce = (wheres: Partial<Record<Rid, Where>>): GameState => {
   for (const r of one.residents) r.where = wheres[r.id] ?? 'home';
@@ -262,7 +262,7 @@ test('before the first morning your room and two windows are lit', () => {
   expect(art.classList.contains('my-lamp')).toBe(true);
   expect([...holder.querySelectorAll('.flat.in')]).toHaveLength(2);
   // Nothing here says more than the game does at seven: Derya is the only one not at home.
-  const monday = sceneView(openBuilding(7, 'stairwell@20'), null);
+  const monday = sceneView(openBuilding(7), null);
   for (const id of RIDS) expect(beforeDawn().flats[id].who === 'out').toBe(monday.flats[id].who === 'out');
   // The game's own light, from seven, is as it was.
   expect(lightAt(330).day).toBeLessThan(0.1);

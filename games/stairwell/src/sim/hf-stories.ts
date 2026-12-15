@@ -2,7 +2,7 @@
 import { FACTS, KAPICI, RIDS, type Rid } from './building-cast.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingEngine, buildingObservation } from './hf-game.ts';
 import { currentTies } from './hf-readings.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding, usesRevisedRules } from './hf-world.ts';
+import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
 import { PRIVATE_FACTS, PRIVATE_LINES, STORY_FACTS, STORY_LINES } from './stories.ts';
 
 const dayStart = (day: number) => (day - 1) * 1440;
@@ -92,7 +92,6 @@ export function canAskFund(w: BuildingWorld): boolean {
   const fund = w.stories?.fund;
   const day = buildingDay(w);
   return !!(
-    usesRevisedRules(w.version) &&
     w.boilerBroken &&
     fund?.bookRead &&
     fund.consentPassed &&
@@ -171,7 +170,6 @@ export function storyEventsBuilding(w: BuildingWorld): void {
   }
   const day = buildingDay(w);
   if (
-    usesRevisedRules(w.version) &&
     w.month &&
     !w.stamps.some((stamp) => stamp.id === 'harbour_memory') &&
     ['private_hacer', 'private_burak', 'private_tarik'].every((id) =>

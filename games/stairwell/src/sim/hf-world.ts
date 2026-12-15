@@ -46,44 +46,15 @@ export type BuildingWorld = WorldState & {
     }[];
   };
 };
-export const BUILDING_EDITIONS = [
-  'stairwell@14',
-  'stairwell@15',
-  'stairwell@16',
-  'stairwell@17',
-  'stairwell@18',
-  'stairwell@19',
-  'stairwell@20',
-  'stairwell@21',
-  'stairwell@22',
-  'stairwell@23',
-  'stairwell@24',
-  'stairwell@25',
-] as const;
+/** The regular week, the four-week month, and the month that starts at work. Every change to the rules gives
+ * all three a new number, and a save made under another number does not open. */
+export const GAME_VERSION = 'stairwell@26';
+export const MONTH_VERSION = 'stairwell@27';
+export const WORK_START_VERSION = 'stairwell@28';
+export const BUILDING_EDITIONS = [GAME_VERSION, MONTH_VERSION, WORK_START_VERSION] as const;
 export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
-/** Residents keep a Sunday promise, give a reason from the week, and speak before they vote. */
-export const usesPromiseRules = (edition: string) =>
-  edition === 'stairwell@23' || edition === 'stairwell@24' || edition === 'stairwell@25';
-export const usesRoundTwoRules = (edition: string) =>
-  edition === 'stairwell@20' ||
-  edition === 'stairwell@21' ||
-  edition === 'stairwell@22' ||
-  usesPromiseRules(edition);
-export const usesRevisedRules = (edition: string) =>
-  edition === 'stairwell@17' ||
-  edition === 'stairwell@18' ||
-  edition === 'stairwell@19' ||
-  usesRoundTwoRules(edition);
-export const isWorkEdition = (edition: string) =>
-  edition === 'stairwell@16' ||
-  edition === 'stairwell@19' ||
-  edition === 'stairwell@22' ||
-  edition === 'stairwell@25';
-export const isWeekEdition = (edition: string) =>
-  edition === 'stairwell@14' ||
-  edition === 'stairwell@17' ||
-  edition === 'stairwell@20' ||
-  edition === 'stairwell@23';
+export const isWorkEdition = (edition: string) => edition === WORK_START_VERSION;
+export const isWeekEdition = (edition: string) => edition === GAME_VERSION;
 export const buildingDay = (world: BuildingWorld): number => Math.floor(world.minute / 1440) + 1;
 export function sayBuilding(
   world: BuildingWorld,

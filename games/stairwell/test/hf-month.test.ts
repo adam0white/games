@@ -1,6 +1,3 @@
-/** Prepared building positions/money below are explicit host fixtures. Choices,
- * activities, interruption, completion and replay use the normal public Run. */
-import { readRunHistory, replay } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
 import {
   advanceBuildingMinute,
@@ -21,15 +18,17 @@ import {
   startMonthVisit,
 } from '../src/sim/hf-month.ts';
 import { currentAgenda } from '../src/sim/hf-readings.ts';
-import { admitted, atMinute } from '../src/sim/hf-run.ts';
+import { atMinute } from '../src/sim/hf-run.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { MONTH_VERSION } from '../src/sim/hf-world.ts';
+import { runRecord } from './run-record.ts';
 
 function need<T>(value: T | undefined): T {
   if (value === undefined) throw Error('Missing prepared monthly test value.');
   return value;
 }
 function readyDues() {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   world.minute = 1100;
   buildingIngress(world, [
     {
@@ -86,7 +85,7 @@ test('dues require actual dual consent and conserved transfer before material ou
   expect(actor.start + actor.offer.durationMs).toBe(receiver.start + receiver.offer.durationMs);
   expect(actor.offer.durationMs).toBe(atMinute(12));
   expect(receiver.offer.durationMs).toBeLessThan(actor.offer.durationMs);
-  const restored = restoreBuilding(JSON.parse(JSON.stringify(engine.checkpoint())));
+  const restored = restoreBuilding(engine.state());
   reach(world, need(need(world.month).visits[0]).finishesAt);
   reach(restored, need(need(restored.month).visits[0]).finishesAt);
   expect(world.month).toMatchObject({
@@ -97,19 +96,17 @@ test('dues require actual dual consent and conserved transfer before material ou
     paymentLedger: [{ amount: 200, supplierPaid: 0, remaining: 400 }],
   });
   expect(need(need(world.month).visits[0]).outcome).toBe('completed');
-  const outcomes = readRunHistory(engine.checkpoint().archive)
-    .flatMap((transaction) => transaction.inputs)
-    .filter((i) => i.kind === 'action.resolved' && i.payload.outcome?.offerId === 'dues-payment');
-  expect(outcomes).toHaveLength(1);
-  if (outcomes[0]?.kind !== 'action.resolved') throw Error('Missing actual dues outcome');
-  expect(outcomes[0].payload.outcome?.actual.material).toBe(-0.1);
+  const settled = runRecord(world).current.events.filter(
+    (e) =>
+      e.data.kind === 'action-settled' &&
+      e.data.activityId === binding.actorActivityId &&
+      e.data.disposition === 'completed',
+  );
+  expect(settled).toHaveLength(1);
   expect(currentAgenda(engine, 'tarik').commitments.find((c) => c.id === 'stairwell:dues:1100')?.status).toBe(
     'kept',
   );
   expect(engine.checkpoint()).toEqual(buildingEngine(restored).checkpoint());
-  expect(admitted(replay(engine.checkpoint().archive)).fullHash).toBe(
-    engine.checkpoint().archive.hashes.full,
-  );
   const money = structuredClone(world.month);
   buildingTransaction(world, settleMonthVisits);
   expect(world.month).toEqual(money);
@@ -127,9 +124,6 @@ test('actual receiver interruption cancels both bindings without payment or mate
   expect(need(world.month).tarikCash).toBe(600);
   expect(need(world.month).paymentLedger).toEqual([]);
   expect(buildingEngine(world).active.some((a) => a.person === 'tarik' || a.person === 'burak')).toBe(false);
-  expect(admitted(replay(buildingEngine(world).checkpoint().archive)).fullHash).toBe(
-    buildingEngine(world).checkpoint().archive.hashes.full,
-  );
 });
 
 test('missing actual funds at finish prevents expected advertisements becoming outcomes; rejection rolls back visit and Run', () => {
@@ -205,7 +199,7 @@ test('receiver chooses their own retained plans; only rest is interrupted and re
 });
 
 test('sealed parcel delivery retains the one task completion policy, never a second payment', () => {
-  const world = openBuilding(7, 'stairwell@15');
+  const world = openBuilding(7, MONTH_VERSION);
   world.minute = 600;
   buildingIngress(world, [
     { kind: 'observation.received', payload: { person: 'hacer', evidenceId: 'parcel-clock', percepts: [] } },
@@ -249,19 +243,6 @@ test('sealed parcel delivery retains the one task completion policy, never a sec
   const before = buildingEngine(world).checkpoint();
   buildingTransaction(world, settleMonthVisits);
   expect(buildingEngine(world).checkpoint()).toEqual(before);
-  expect(admitted(replay(before.archive)).fullHash).toBe(before.archive.hashes.full);
-});
-
-test('cold recovery refuses a valid HF archive with forged monthly activity bindings', () => {
-  const world = readyDues();
-  depart(world);
-  const source = buildingEngine(world).checkpoint();
-  const bad = structuredClone(source);
-  need(bad.world.protocol.monthVisits[0]).receiverActivityId = need(
-    bad.world.protocol.monthVisits[0],
-  ).actorActivityId;
-  expect(() => restoreBuilding(bad)).toThrow('visit binding');
-  expect(buildingEngine(world).checkpoint()).toEqual(source);
 });
 
 test('a real non-rest activity prevents an invitation and cannot be interrupted by it', () => {
@@ -323,16 +304,15 @@ test('a receiver can interrupt a real rest to accept the invitation, with its ac
       'The resident rests at home.',
     );
   });
+  const rest = need(buildingEngine(world).active.find((a) => a.offer.id === 'actual-rest'));
   depart(world);
   expect(need(world.month).visits).toHaveLength(1);
-  const rest = readRunHistory(buildingEngine(world).checkpoint().archive)
-    .flatMap((t) => t.inputs)
-    .find((i) => i.kind === 'action.resolved' && i.payload.outcome?.offerId === 'actual-rest');
-  expect(rest?.kind === 'action.resolved' && rest.payload.outcome?.status).toBe('interrupted');
-  const checkpoint = buildingEngine(world).checkpoint();
-  expect(buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(checkpoint)))).checkpoint()).toEqual(
-    checkpoint,
+  const ended = runRecord(world).current.events.findLast(
+    (e) => e.data.kind === 'action-settled' && e.data.activityId === rest.id,
   );
+  expect(ended?.data.kind === 'action-settled' && ended.data.disposition).toBe('interrupted');
+  const checkpoint = buildingEngine(world).checkpoint();
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(checkpoint);
 });
 
 test('a real minute-driven conserved transfer narrates at its actual receipt boundary', () => {
@@ -362,11 +342,9 @@ test('completed monthly visits recover after original departure diagnostics expi
   const checkpoint = buildingEngine(world).checkpoint();
   const id = need(world.protocol.monthVisits[0]).actorActivityId;
   expect(
-    checkpoint.archive.current.events.some(
+    runRecord(world).current.events.some(
       (e) => e.data.kind === 'action-requested' && e.data.request.activityId === id,
     ),
   ).toBe(false);
-  expect(buildingEngine(restoreBuilding(JSON.parse(JSON.stringify(checkpoint)))).checkpoint()).toEqual(
-    checkpoint,
-  );
+  expect(buildingEngine(restoreBuilding(buildingEngine(world).state())).checkpoint()).toEqual(checkpoint);
 });

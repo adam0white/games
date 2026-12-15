@@ -218,6 +218,8 @@ export interface ClimbState {
   hfOffers: Record<string, { revision: number; offers: Affordance[] }>;
   hfActive: Record<string, Activity>;
   hfEventCursor?: string;
+  /** How many numbered things the host has told HF. See `nextId`. */
+  idCount?: number;
   hfPhase?: {
     from: number;
     to: number;
@@ -376,6 +378,7 @@ export function startClimb(
     // The same people, with what was last read of them: reading goes on after the newest event.
     s.people = continuing.people;
     if (continuing.hfEventCursor) s.hfEventCursor = continuing.hfEventCursor;
+    if (continuing.idCount) s.idCount = continuing.idCount;
     handOver(continuing, s);
     syncReadings(s);
   } else createClimbRun(s, party);

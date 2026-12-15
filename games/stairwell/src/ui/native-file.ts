@@ -1,13 +1,12 @@
+import type { ReplayProgress } from '../sim/hf-replay.ts';
 import type { BuildingWorld } from '../sim/hf-world.ts';
 import { validateNativeReceiptMetadata } from '../sim/native-cast-life.ts';
 import { type NativeFileNotebook, nativeFileNotebook, restoreNativeNotebook } from './native-notebook.ts';
 
-// The actual 4.6 month checkpoint is 59,573,010 bytes. Its notebook and two
-// complete source proofs require at least 178,719,030 bytes before metadata.
-// Its three full copies also contain at least 10,180,293 JSON values.
-// Keep finite limits with headroom; the complete file must pass the codec.
-export const NATIVE_FILE_MAX_BYTES = 256 * 1024 * 1024;
-export const NATIVE_FILE_MAX_NODES = 16_000_000;
+// A file holds the inputs and the building's own notes: about 0.3 MB after a week and 1 MB after a month.
+// The earlier histories of residents who arrived can add to that.
+export const NATIVE_FILE_MAX_BYTES = 32 * 1024 * 1024;
+export const NATIVE_FILE_MAX_NODES = 2_000_000;
 export const NATIVE_FILE_MAX_DEPTH = 64;
 const invalid = (): never => {
   throw new Error('This file cannot be opened by this game version. Start fresh. Keep the file.');
@@ -74,6 +73,7 @@ function checkBytes(text: string, limits: Limits): void {
 
 export function readNativeFileText(
   text: string,
+  onProgress?: ReplayProgress,
   limits: Limits = DEFAULT_LIMITS,
 ): { world: BuildingWorld; provenance: unknown } {
   checkBytes(text, limits);
@@ -86,7 +86,7 @@ export function readNativeFileText(
   checkStructure(input, limits);
   let notebook: unknown = input;
   let provenance: unknown = {};
-  if (object(input) && input.format === 'stairwell-file/4') {
+  if (object(input) && input.format === 'stairwell-file/5') {
     if (Object.keys(input).sort().join(',') !== 'format,notebook,provenance') return invalid();
     notebook = input.notebook;
     if (!object(input.provenance)) return invalid();
@@ -96,9 +96,7 @@ export function readNativeFileText(
   if (embeddedReceipts) {
     if (!object(provenance) || Object.hasOwn(provenance, 'nativeCast')) return invalid();
   }
-  // This validates and detaches the envelope once, then performs full replay.
-  // A preliminary read would retain another copy of every source proof.
-  const restored = restoreNativeNotebook(notebook);
+  const restored = restoreNativeNotebook(notebook, onProgress);
   if (Object.hasOwn(restored, 'castReceipts'))
     provenance = { ...(provenance as Record<string, unknown>), nativeCast: restored.castReceipts };
   if (object(provenance) && Object.hasOwn(provenance, 'nativeCast')) {

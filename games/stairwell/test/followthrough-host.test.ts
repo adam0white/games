@@ -6,8 +6,9 @@ import {
   openBuilding,
 } from '../src/sim/hf-game.ts';
 import { canStartWork } from '../src/sim/hf-view.ts';
+import { GAME_VERSION, MONTH_VERSION } from '../src/sim/hf-world.ts';
 
-test.each(['stairwell@14', 'stairwell@15'] as const)(
+test.each([GAME_VERSION, MONTH_VERSION] as const)(
   'ordinary work starts at the current location in %s',
   (edition) => {
     const world = openBuilding(740488, edition);
@@ -36,7 +37,7 @@ test.each(['stairwell@14', 'stairwell@15'] as const)(
 );
 
 test('same-place parcel delivery does not claim nothing happened', () => {
-  const world = openBuilding(740488, 'stairwell@14');
+  const world = openBuilding(740488);
   const task = world.tasks.find((entry) => entry.kind === 'parcel');
   if (!task) throw Error('Missing parcel');
   world.k.at = task.place;
@@ -58,14 +59,10 @@ test('a resident acknowledges completed work at the next face-to-face encounter'
   world.k.at = task.place;
   hacer.where = 'work';
   completeBuildingTask(world, task, false);
-  expect(world.said.some((line) => line.who === 'hacer' && line.text.includes('noticed the work'))).toBe(
-    false,
-  );
+  expect(world.said.some((line) => line.who === 'hacer' && line.text.startsWith('I noticed'))).toBe(false);
   hacer.where = 'home';
   actBuilding(world, { kind: 'news', who: 'hacer' });
-  expect(world.said.some((line) => line.who === 'hacer' && line.text.includes('noticed the work'))).toBe(
-    true,
-  );
+  expect(world.said.some((line) => line.who === 'hacer' && line.text.startsWith('I noticed'))).toBe(true);
 });
 
 test('a personal reply takes time and lets the resident choose whether to continue', async () => {

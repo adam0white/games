@@ -6,8 +6,8 @@ let percent = -1;
 const dispatch = createNativeOwnerDispatcher({
   progress: (done) => {
     // One message for each visible change, not one for each replayed minute.
-    const next = done === null ? -1 : Math.floor(done * 100);
-    if (done !== null && next === percent) return;
+    const next = Math.floor(done * 100);
+    if (next === percent) return;
     percent = next;
     scope.postMessage({ id: current, progress: done });
   },

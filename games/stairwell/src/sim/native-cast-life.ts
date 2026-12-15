@@ -20,7 +20,7 @@ import { assertPlainBuildingData } from './building-decode.ts';
 import { OPENING, openingPerson } from './hf-authoring.ts';
 import { retainedOpening } from './hf-cast.ts';
 import type { BuildingEdition, BuildingWorld } from './hf-world.ts';
-import { isWorkEdition } from './hf-world.ts';
+import { GAME_VERSION, isWorkEdition } from './hf-world.ts';
 
 // Only these roles can leave this authored chapter without outstanding local duties.
 // Other residents remain authored local cast; their shelf histories are untouched.
@@ -221,7 +221,7 @@ export function applyHostLife(world: BuildingWorld, value: readonly LifePreparat
 
 export async function admitNativeCast(
   input: LifePreparation,
-  edition: BuildingEdition = 'stairwell@14',
+  edition: BuildingEdition = GAME_VERSION,
 ): Promise<PersonAuthoring> {
   refuseWorkTransfer(edition);
   const parent = await validatePersona(input.parent);

@@ -1,5 +1,5 @@
 /**
- * The Sunday vote from @23. Residents weigh what passed between them and the caretaker this week.
+ * The Sunday vote. Residents weigh what passed between them and the caretaker this week.
  * Each thing is recorded when it happens, so every reason they give points at a real event.
  * HF still makes each choice over the offers authored here.
  */
@@ -9,7 +9,7 @@ import type { Meeting, Memory, RState, Stand } from './building-types.ts';
 import { nameOf } from './building-words.ts';
 import { buildingOffer } from './hf-authoring.ts';
 import { chooseBuilding, interruptBuildingPerson } from './hf-game.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, usesPromiseRules } from './hf-world.ts';
+import { type BuildingWorld, buildingDay, sayBuilding } from './hf-world.ts';
 import { goodWords, memoryWords, moveWords, pronounOf, shortWords, standWords } from './vote-words.ts';
 
 /** What each thing is worth to the resident it happened to. */
@@ -63,9 +63,8 @@ export const sincePromise = (resident: RState): Memory[] => {
 /** The promise still stands, and one more bad day would end it. Good work brings it back. */
 export const isWavering = (resident: RState): boolean => weigh(sincePromise(resident)) <= UNSURE;
 
-/** Record one event for one resident. Older editions keep no such record. */
+/** Record one event for one resident. */
 export function remember(world: BuildingWorld, id: Rid, memory: Omit<Memory, 'at'>, at = world.minute): void {
-  if (!usesPromiseRules(world.version)) return;
   const resident = person(world, id);
   const unsure = isWavering(resident);
   resident.memories ??= [];
@@ -118,11 +117,27 @@ function decide(world: BuildingWorld, id: Rid, inFavour: boolean, reason: string
   return choice.chosenAffordanceId === 'for-caretaker';
 }
 
+/** A resident who took a promise back gives another only after the player has done something for them since. */
+export const mustEarnAgain = (resident: RState): boolean => {
+  const taken = resident.answered;
+  return !!taken?.tookBack && !(resident.memories ?? []).some((m) => m.kind === 'helped' && m.at > taken.at);
+};
+
 /** The player asks for a vote, from Thursday, face to face. The caller has checked both. */
 export function askForVote(world: BuildingWorld, id: Rid): void {
   const resident = person(world, id);
   if (resident.word === 'yes') {
     sayBuilding(world, id, 'I said I would. Don’t ask twice.', 'voice');
+    return;
+  }
+  if (mustEarnAgain(resident)) {
+    const why = resident.answered?.why;
+    sayBuilding(
+      world,
+      id,
+      `I promised you once, and I took it back. Asking again is not enough. Settle something for me first${why && isLie(why) ? '' : ', or say sorry on Sunday'}.`,
+      'voice',
+    );
     return;
   }
   if (resident.answered && Math.floor(resident.answered.at / 1440) + 1 === buildingDay(world)) {

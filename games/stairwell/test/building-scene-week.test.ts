@@ -41,7 +41,7 @@ const expected = (id: Rid, where: Where): string | undefined =>
         : where;
 
 test('over a played week every figure, light and name agrees with the game state', () => {
-  const s = openBuilding(453, 'stairwell@20');
+  const s = openBuilding(453);
   let trip = 0;
   let minutes = 0;
   let walking = 0;

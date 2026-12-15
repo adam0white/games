@@ -10,7 +10,7 @@ import {
 } from '../src/ui/plain-guidance.ts';
 
 test('the running amount counts tips and excludes other money in the tin', () => {
-  const world = openBuilding(8, 'stairwell@17');
+  const world = openBuilding(8);
   const bread = world.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer')!;
   completeBuildingTask(world, bread, false);
   const earned = world.reports[0]?.tips ?? 0;
@@ -20,7 +20,7 @@ test('the running amount counts tips and excludes other money in the tin', () =>
 });
 
 test('the Thursday pharmacy deadline beats a carried parcel due at 20:00', () => {
-  const world = openBuilding(8, 'stairwell@17');
+  const world = openBuilding(8);
   const thursday = 3 * 1440;
   world.minute = thursday + 18 * 60;
   world.tasks = [
@@ -52,7 +52,7 @@ test('the Thursday pharmacy deadline beats a carried parcel due at 20:00', () =>
 });
 
 test('waiting at an occupied door describes sleep', () => {
-  const world = openBuilding(8, 'stairwell@17');
+  const world = openBuilding(8);
   while (world.minute < 8 * 60) advanceBuildingMinute(world);
   expect(recipientAtDoor(world, 'derya')).toBe('Derya is asleep.');
 });
@@ -65,7 +65,7 @@ test('the plant job acknowledgement displays one period and preserves the origin
 });
 
 test('a Wednesday notice changes tense in the journal without rewriting the stored entry', () => {
-  const world = openBuilding(8, 'stairwell@17');
+  const world = openBuilding(8);
   const notice = 'Hacer: The water will be off on Wednesday from 10:00 to 12:00.';
   world.minute = 2 * 1440 + 599;
   sayBuilding(world, 'narrator', notice, 'heard');

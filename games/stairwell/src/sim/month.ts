@@ -1,11 +1,8 @@
-/** Optional edition11 authored month. Dates, errands and consequences belong to this building.
- * HF still owns assent, reputation, body and votes. No general planning, private publication,
- * financial discharge outside this chapter, or changes to edition9 continuation are modelled here.
+/** Optional authored month. Dates, errands and consequences belong to this building.
+ * HF still owns assent, reputation, body and votes. No general planning, private publication or
+ * financial discharge outside this chapter is modelled here.
  */
 import type { Rid } from './building-cast.ts';
-export const MONTH_VERSION = 'stairwell@11';
-/** Explicit same-place ordinary work, with unchanged edition11 month rules. */
-export const WORK_START_VERSION = 'stairwell@13';
 export interface MonthVisit {
   actor: Rid;
   other: Rid;

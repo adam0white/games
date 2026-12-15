@@ -123,7 +123,7 @@ function attend(s: GameState, p: Player): number | undefined {
 }
 
 /** Play on from here without changing `s`. */
-const copyOf = (s: GameState): GameState => restoreBuilding(buildingEngine(s).checkpoint());
+const copyOf = (s: GameState): GameState => restoreBuilding(buildingEngine(s).state());
 
 const clock = (m: number) =>
   `d${Math.floor(m / 1440) + 1} ${Math.floor((m % 1440) / 60)}:${String(m % 60).padStart(2, '0')}`;

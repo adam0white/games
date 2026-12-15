@@ -10,9 +10,10 @@ import {
 } from '../src/sim/hf-game.ts';
 import { replayBuilding } from '../src/sim/hf-replay.ts';
 import { canStartWork } from '../src/sim/hf-view.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 test('Start work begins an available job after an actual early walk and wait, with exact recovery', () => {
-  const world = openBuilding(740488, 'stairwell@16');
+  const world = openBuilding(740488, WORK_START_VERSION);
   const task = world.tasks.find(
     (entry) =>
       entry.kind === 'job' &&
@@ -41,7 +42,7 @@ test('Start work begins an available job after an actual early walk and wait, wi
   expect(activity?.offer.durationMs).toBe(task.work * 60000);
   expect(activity?.offer.demands).toMatchObject({ effort: 0.5, focus: 0, mode: 'awake' });
   const active = buildingEngine(world).checkpoint();
-  const recovered = restoreBuilding(JSON.parse(JSON.stringify(active)));
+  const recovered = restoreBuilding(buildingEngine(world).state());
   expect(buildingEngine(replayBuilding(active)).checkpoint()).toEqual(active);
   for (let i = 1; i < task.work; i++) {
     advanceBuildingMinute(world);
@@ -66,5 +67,5 @@ test('an unavailable Start work command leaves the job and owner unchanged', () 
   actBuilding(world, { kind: 'start-work', task: task.id });
   expect(world.k.busyTask).toBeNull();
   expect(task.done).toBeUndefined();
-  expect(buildingEngine(world).checkpoint().archive).toEqual(before.archive);
+  expect(buildingEngine(world).checkpoint().run).toEqual(before.run);
 });

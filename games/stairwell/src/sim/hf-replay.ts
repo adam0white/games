@@ -1,58 +1,48 @@
-/** Rebuild the complete game through its ordinary input route. Archived initial
- * portable authoring is provenance; this module never grants shelf ownership.
+/** Rebuild a complete game through its ordinary input route. This checks a file or a recovery record.
+ * It never grants shelf ownership. A browser save does not need it: see restoreBuilding.
  */
 
 import { canonicalPersona, validatePortablePerson } from '@adam0white/lab-client';
 import type { Rid } from './building-cast.ts';
 import { decodeBuildingWorld } from './building-decode.ts';
-import { emptyPortableOpening, openingPerson } from './hf-authoring.ts';
-import {
-  actBuilding,
-  advanceBuildingMinute,
-  buildingEngine,
-  openReplayBuilding,
-  restoreBuilding,
-  usedLegacyMathRecovery,
-} from './hf-game.ts';
+import { buildingSpec, emptyPortableOpening, openingPerson } from './hf-authoring.ts';
+import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from './hf-game.ts';
 import { type BuildingCheckpoint, HF_MINUTE } from './hf-run.ts';
-import type { BuildingWorld } from './hf-world.ts';
+import type { BuildingEdition, BuildingWorld } from './hf-world.ts';
 
-type Archive = BuildingCheckpoint<BuildingWorld>['archive'];
-/** Part of the recorded history replayed so far, from 0 to 1. Null means the
- * remaining work cannot be measured. */
-export type ReplayProgress = (done: number | null) => void;
+/** Part of the recorded time replayed so far, from 0 to 1. */
+export type ReplayProgress = (done: number) => void;
 
 /** Play every recorded command again through the ordinary game route. */
 function playAgain(
   source: BuildingWorld,
-  archive: Archive,
+  recorded: BuildingCheckpoint<BuildingWorld>,
   onProgress?: ReplayProgress,
-  opened?: (world: BuildingWorld) => void,
 ): BuildingWorld {
-  const arrivals = archive.initial.people.flatMap((person) =>
-    person.portable
-      ? [
-          {
-            ...emptyPortableOpening(openingPerson(person.id as Rid, source.version)),
-            portable: {
-              person: validatePortablePerson(person.portable.person),
-              mapping: structuredClone(person.portable.mapping),
-            },
-          },
-        ]
-      : [],
-  );
-  const days = archive.initial.spec.definitions.calendar.days;
-  const calendarEnd =
-    (Math.max(...days.map((day) => day.start)) + archive.initial.spec.definitions.calendar.dayMs) / HF_MINUTE;
+  const arrivals = recorded.arrivals.map((person) => {
+    if (!person.portable) throw new Error('An arrival has no earlier history.');
+    return {
+      ...emptyPortableOpening(openingPerson(person.id as Rid)),
+      portable: {
+        person: validatePortablePerson(person.portable.person),
+        mapping: structuredClone(person.portable.mapping),
+      },
+    };
+  });
+  const { days, dayMs } = buildingSpec(source.seed, source.version).definitions.calendar;
+  const calendarEnd = (Math.max(...days.map((day) => day.start)) + dayMs) / HF_MINUTE;
   if (source.minute >= calendarEnd || source.applied !== source.inputs.length)
     throw new Error('The recorded game exceeds its authored calendar or has unapplied commands.');
-  const world = openReplayBuilding(source, arrivals);
-  opened?.(world);
-  const steps = archive.current.counters.nextTransaction - 1;
-  const report = () => {
-    if (steps > 0) onProgress?.(Math.min(1, buildingEngine(world).steps / steps));
-  };
+  const world = openBuilding(
+    source.seed,
+    source.version as BuildingEdition,
+    arrivals,
+    source.nativeLife ?? [],
+  );
+  // Another HF version would give another week. Say so before playing it.
+  if (canonicalPersona(buildingEngine(world).checkpoint().engine) !== canonicalPersona(recorded.engine))
+    throw new Error('The recorded game needs another HF version.');
+  const opening = world.minute;
   function advanceTo(minute: number): void {
     if (minute < world.minute) throw new Error('A recorded command precedes the current game time.');
     while (world.minute < minute) {
@@ -62,60 +52,26 @@ function playAgain(
       advanceBuildingMinute(world);
       if (world.minute <= before || world.minute > minute)
         throw new Error('The recorded game cannot reach this command time.');
-      report();
+      onProgress?.((world.minute - opening) / (source.minute - opening));
     }
   }
   for (const input of source.inputs) {
     const { at, ...command } = input;
     advanceTo(at);
     actBuilding(world, command);
-    report();
   }
   advanceTo(source.minute);
   return world;
 }
 
-/** Open a saved game with one execution of its history instead of two. Nothing
- * stored in the save becomes live: the game is played again from its recorded
- * commands, and the result must equal the complete save, including the archived
- * history, people and hashes. Anything else, including an opening that needs the
- * legacy math recovery, gets the complete check in replayBuilding. */
-export function resumeBuilding(checkpoint: unknown, onProgress?: ReplayProgress): BuildingWorld {
-  const world = replayOnce(checkpoint, onProgress);
-  if (world) return world;
-  onProgress?.(null);
-  return replayBuilding(checkpoint);
-}
-
-function replayOnce(checkpoint: unknown, onProgress?: ReplayProgress): BuildingWorld | undefined {
+/** Play a recorded game again and require the same building, people and hashes at its last minute. */
+export function replayBuilding(checkpoint: unknown, onProgress?: ReplayProgress): BuildingWorld {
   try {
-    const saved = checkpoint as BuildingCheckpoint<BuildingWorld>;
-    const source = decodeBuildingWorld(saved.world);
-    const world = playAgain(source, saved.archive, onProgress, (opened) => {
-      // Do not spend a whole replay on an opening that already differs.
-      if (
-        canonicalPersona(buildingEngine(opened).exportArchive().initial) !==
-        canonicalPersona(saved.archive.initial)
-      )
-        throw new Error('The recorded opening needs the complete check.');
-    });
-    return canonicalPersona(buildingEngine(world).checkpoint()) === canonicalPersona(saved)
-      ? world
-      : undefined;
-  } catch {
-    // The complete check owns every refusal and its message.
-    return undefined;
-  }
-}
-
-export function replayBuilding(checkpoint: unknown): BuildingWorld {
-  try {
-    const source = restoreBuilding(checkpoint);
-    const expected = buildingEngine(source).checkpoint();
-    const world = playAgain(source, expected.archive);
-    if (canonicalPersona(buildingEngine(world).checkpoint()) !== canonicalPersona(expected))
-      throw new Error('The complete host state or HF archive differs from the recorded game.');
-    return usedLegacyMathRecovery(source) ? source : world;
+    const recorded = checkpoint as BuildingCheckpoint<BuildingWorld>;
+    const world = playAgain(decodeBuildingWorld(recorded.world), recorded, onProgress);
+    if (canonicalPersona(buildingEngine(world).checkpoint()) !== canonicalPersona(recorded))
+      throw new Error('The replayed building differs from the recorded game.');
+    return world;
   } catch (cause) {
     throw new Error('This notebook cannot be opened by this game version. Start fresh. Keep the file.', {
       cause,

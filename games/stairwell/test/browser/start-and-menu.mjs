@@ -71,9 +71,9 @@ try {
       .getByText(/Monday · \d\d:\d\d/, { exact: false })
       .first()
       .waitFor();
-    await page.getByRole('button', { name: 'Check and continue', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
     assert.match(await page.evaluate(() => window.__firstAppText), /Checking for a saved notebook/);
-    await page.getByRole('button', { name: 'Check and continue', exact: true }).tap();
+    await page.getByRole('button', { name: 'Continue', exact: true }).tap();
     await assertMonday(page);
     const go = page.getByRole('button', { name: 'Go', exact: true });
     await go.waitFor();

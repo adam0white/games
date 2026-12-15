@@ -12,6 +12,7 @@ import { currentTies } from '../src/sim/hf-readings.ts';
 import { replayBuilding } from '../src/sim/hf-replay.ts';
 import { activeContestedSituation, planContestedSituations } from '../src/sim/hf-situations.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { untilSomethingHappens } from '../src/ui/playback.ts';
 
 function advanceTo(world: BuildingWorld, minute: number) {
@@ -22,7 +23,7 @@ function advanceTo(world: BuildingWorld, minute: number) {
 }
 
 test('a seeded workweek has two hour-long conflicts each day after Monday, with all four kinds', () => {
-  const world = openBuilding(453, 'stairwell@20');
+  const world = openBuilding(453);
   expect(world.situations).toBeUndefined();
   for (let day = 2; day <= 6; day++) {
     planContestedSituations(world, day);
@@ -31,8 +32,8 @@ test('a seeded workweek has two hour-long conflicts each day after Monday, with 
     expect(todays?.map((situation) => Math.floor((situation.opensAt % 1440) / 60))).toEqual([10, 15]);
   }
   expect(new Set(world.situations?.map((situation) => situation.kind))).toEqual(new Set(SITUATION_KINDS));
-  const same = openBuilding(453, 'stairwell@20');
-  const different = openBuilding(723, 'stairwell@22');
+  const same = openBuilding(453);
+  const different = openBuilding(723, WORK_START_VERSION);
   for (let day = 2; day <= 6; day++) {
     planContestedSituations(same, day);
     planContestedSituations(different, day);
@@ -44,16 +45,16 @@ test('a seeded workweek has two hour-long conflicts each day after Monday, with 
 });
 
 test('Skip stops on the opening and either choice costs time and changes both residents’ real memories and ties', () => {
-  const world = openBuilding(453, 'stairwell@20');
+  const world = openBuilding(453);
   advanceTo(world, 1260);
   actBuilding(world, { kind: 'next' });
   const first = world.situations?.[0];
   if (!first) throw Error('Missing the Tuesday morning requests');
   advanceTo(world, first.opensAt - 1);
   expect(activeContestedSituation(world)).toBeUndefined();
-  expect(untilSomethingHappens(world)).toBe(1);
+  expect(untilSomethingHappens(world)).toEqual({ minutes: 1, reason: 'Two residents left requests.' });
   expect(world.said.at(-1)?.text).toContain('Two residents left requests');
-  const opening = buildingEngine(world).checkpoint();
+  const opening = buildingEngine(world).state();
   for (const choice of [0, 1] as const) {
     const fork = restoreBuilding(opening);
     const [pleased, sore] = choice === 0 ? first.people : [first.people[1], first.people[0]];
@@ -96,37 +97,28 @@ test('Skip stops on the opening and either choice costs time and changes both re
   });
 });
 
-test('fabrication and either prank give dated reactions in the new edition only', () => {
-  for (const edition of ['stairwell@17', 'stairwell@20'] as const) {
-    const world = openBuilding(7, edition);
-    const [listener, about] = RIDS;
-    if (!listener || !about) throw Error('Missing the two residents for the test');
-    world.k.at = `door:${listener}`;
-    actBuilding(world, { kind: 'invent', who: listener, about, trait: 'lazy' });
-    world.k.at = 'room';
-    actBuilding(world, { kind: 'prank', what: 'gate' });
-    const newspaperResidents = RIDS.slice(0, 2);
-    for (const task of world.tasks)
-      if (task.kind === 'bread' && newspaperResidents.includes(task.for)) task.carried = true;
-    actBuilding(world, { kind: 'prank', what: 'swap' });
-    const report = world.reports.find(({ day }) => day === 1);
-    if (edition === 'stairwell@17') {
-      expect(report?.consequences).toBeUndefined();
-      expect(() => actBuilding(world, { kind: 'settle-situation', situation: 2060, choice: 0 })).toThrow(
-        'does not include contested requests',
-      );
-    } else {
-      expect(report?.consequences?.map((item) => item.summary)).toEqual([
-        expect.stringContaining('asked you for a source'),
-        expect.stringContaining('Please keep the courtyard gate shut'),
-        expect.stringContaining('asked you to put them back'),
-      ]);
-      for (const item of report?.consequences ?? [])
-        expect(
-          world.said.some(
-            (line) => line.kind === 'event' && line.text === item.summary && line.at === world.minute,
-          ),
-        ).toBe(true);
-    }
-  }
+test('fabrication and either prank give dated reactions', () => {
+  const world = openBuilding(7);
+  const [listener, about] = RIDS;
+  if (!listener || !about) throw Error('Missing the two residents for the test');
+  world.k.at = `door:${listener}`;
+  actBuilding(world, { kind: 'invent', who: listener, about, trait: 'lazy' });
+  world.k.at = 'room';
+  actBuilding(world, { kind: 'prank', what: 'gate' });
+  const newspaperResidents = RIDS.slice(0, 2);
+  for (const task of world.tasks)
+    if (task.kind === 'bread' && newspaperResidents.includes(task.for)) task.carried = true;
+  actBuilding(world, { kind: 'prank', what: 'swap' });
+  const consequences = world.reports.find(({ day }) => day === 1)?.consequences ?? [];
+  expect(consequences.map((item) => item.summary)).toEqual([
+    expect.stringContaining('asked you for a source'),
+    expect.stringContaining('Please keep the courtyard gate shut'),
+    expect.stringContaining('asked you to put them back'),
+  ]);
+  for (const item of consequences)
+    expect(
+      world.said.some(
+        (line) => line.kind === 'event' && line.text === item.summary && line.at === world.minute,
+      ),
+    ).toBe(true);
 });

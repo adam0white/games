@@ -1,7 +1,5 @@
-/** Authored face-to-face scenes. Every decision, duty and activity goes through HF. */
-import type { Offer } from '@adam0white/human-framework';
 import { KAPICI, type Rid } from './building-cast.ts';
-import { raiseAnswer, SIT_LINES } from './building-copy.ts';
+import { SIT_LINES } from './building-copy.ts';
 import { nameOf } from './building-words.ts';
 import { buildingOffer } from './hf-authoring.ts';
 import {
@@ -12,18 +10,11 @@ import {
   deliverBuilding,
   interruptBuildingPerson,
 } from './hf-game.ts';
-import { currentBody, currentTies } from './hf-readings.ts';
-import { atMinute, HF_MINUTE } from './hf-run.ts';
+import { currentBody } from './hf-readings.ts';
+import { HF_MINUTE } from './hf-run.ts';
 import { storySittingBuilding } from './hf-stories.ts';
 import { askForVote, remember } from './hf-vote.ts';
-import {
-  type BuildingWorld,
-  buildingDay,
-  buildingPeopleTogether,
-  sayBuilding,
-  usesPromiseRules,
-  usesRoundTwoRules,
-} from './hf-world.ts';
+import { type BuildingWorld, buildingDay, buildingPeopleTogether, sayBuilding } from './hf-world.ts';
 import { PRIVATE_LINES, STORY_LINES } from './stories.ts';
 
 function resident(world: BuildingWorld, id: Rid) {
@@ -166,117 +157,12 @@ export function replyBuilding(world: BuildingWorld, who: Rid, reply: 'thank' | '
     };
 }
 
-export function buildingWordOffers(person: string): Offer[] {
-  return [
-    buildingOffer(person, 'promise_word', 'help', 2, {
-      label: 'promise a word for the caretaker',
-      target: KAPICI,
-      tags: ['help'],
-      expected: { needs: { belonging: 0.04 }, followedBy: [], provenance: [] },
-    }),
-    buildingOffer(person, 'demur', 'wait', 2, {
-      label: 'make no promise',
-      expected: { needs: { autonomy: 0.1 }, followedBy: [], provenance: [] },
-    }),
-  ];
-}
-/** What this resident has seen of the caretaker since Monday. It colours the answer; HF makes the choice. */
-function weekWith(world: BuildingWorld, who: Rid): 'caught' | 'let-down' | 'good' | 'new' {
-  const since = Math.floor((buildingDay(world) - 1) / 7) * 7 * 1440;
-  if (resident(world, who).caught.some((at) => at >= since)) return 'caught';
-  const work = world.tasks.filter(
-    (task) =>
-      task.for === who &&
-      task.kind !== 'bins' &&
-      task.by >= since &&
-      (task.done !== undefined || task.by < world.minute),
-  );
-  if (
-    work.some((task) => task.done === undefined || task.done > task.by || task.wrongDoor !== undefined) ||
-    world.reports.some(
-      (report) =>
-        (report.day - 1) * 1440 >= since &&
-        report.consequences?.some(({ sore, alsoSore }) => sore === who || alsoSore === who),
-    )
-  )
-    return 'let-down';
-  return work.length ? 'good' : 'new';
-}
+/** A first request waits for Thursday. A resident who has answered can be asked again. */
 export function askWordBuilding(world: BuildingWorld, who: Rid): void {
   if (!canSpeakBuilding(world, who)) return;
-  const person = resident(world, who);
-  if (usesPromiseRules(world.version) && (person.word || (buildingDay(world) - 1) % 7 >= 3)) {
-    askForVote(world, who);
-    return;
-  }
-  if (person.word) {
-    sayBuilding(
-      world,
-      who,
-      person.word === 'yes' ? 'I said I would. Don’t ask twice.' : 'I told you already.',
-      'voice',
-    );
-    return;
-  }
-  const day = buildingDay(world),
-    weekday = world.month ? ((day - 1) % 7) + 1 : day;
-  if (weekday < 4) {
+  if (!resident(world, who).word && (buildingDay(world) - 1) % 7 < 3)
     sayBuilding(world, who, 'Ask me from Thursday. We’ll see then.', 'voice');
-    return;
-  }
-  interruptBuildingPerson(world, who, 'The resident considers the caretaker’s direct request.');
-  const decision = chooseBuilding(
-    world,
-    who,
-    buildingWordOffers(who),
-    'The resident weighs the caretaker’s request for a word at the meeting.',
-    {
-      voiceId: KAPICI,
-      affordanceId: 'promise_word',
-      strength: 0.5,
-      adviceId: `stairwell:word:${world.protocol.evidence++}`,
-    },
-    !usesRoundTwoRules(world.version),
-  );
-  if (usesRoundTwoRules(world.version))
-    sayBuilding(
-      world,
-      who,
-      raiseAnswer(who, decision.chosenAffordanceId === 'promise_word', weekWith(world, who)),
-      'voice',
-    );
-  person.until = world.minute + 2;
-  if (decision.chosenAffordanceId !== 'promise_word') {
-    person.word = 'no';
-    return;
-  }
-  person.word = 'yes';
-  const affection =
-    currentTies(buildingEngine(world), who).find((tie) => tie.otherId === KAPICI)?.affection ?? 0;
-  const sunday = world.month ? Math.ceil(day / 7) * 7 : 7;
-  applyBuildingEvents(world, [
-    {
-      kind: 'agenda.requested',
-      payload: {
-        person: who,
-        request: {
-          type: 'commit',
-          commitment: {
-            id: `stairwell:word-duty:${world.protocol.evidence++}`,
-            kind: 'promise',
-            toId: KAPICI,
-            label: 'my word for the caretaker',
-            actions: ['help'],
-            targetId: KAPICI,
-            from: atMinute((sunday - 1) * 1440 + 630),
-            until: atMinute((sunday - 1) * 1440 + 720),
-            importance: 0.04 + 0.2 * Math.max(0, affection),
-            normId: 'keep-promise',
-          },
-        },
-      },
-    },
-  ]);
+  else askForVote(world, who);
 }
 
 export function knockBuilding(world: BuildingWorld, who: Rid): void {

@@ -1,17 +1,9 @@
 import { expect, test, vi } from 'vitest';
-import { KAPICI } from '../src/sim/building-cast.ts';
-import {
-  actBuilding,
-  advanceBuildingMinute,
-  buildingEngine,
-  openBuilding,
-  restoreBuilding,
-  usedLegacyMathRecovery,
-} from '../src/sim/hf-game.ts';
+import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-game.ts';
 import type { BuildingEdition } from '../src/sim/hf-world.ts';
+import { GAME_VERSION, MONTH_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { portableLogOdds } from '../src/sim/portable-math.ts';
-import { nativeNotebook, restoreNativeNotebook, resumeNativeNotebook } from '../src/ui/native-notebook.ts';
-import { createNativeOwnerDispatcher, type OwnerView } from '../src/ui/native-owner-core.ts';
+import { nativeNotebook, restoreNativeNotebook } from '../src/ui/native-notebook.ts';
 
 test.each([
   [0.000001, -13.815509557963773],
@@ -53,53 +45,12 @@ function playedNotebook(edition: BuildingEdition, logOdds: number) {
   });
 }
 
-test.each(['stairwell@20', 'stairwell@21', 'stairwell@22'] as const)(
+test.each([GAME_VERSION, MONTH_VERSION, WORK_START_VERSION] as const)(
   '%s produces identical complete notebooks and replays when native log changes',
   (edition) => {
     const notebook = playedNotebook(edition, first);
     expect(playedNotebook(edition, second)).toEqual(notebook);
     const restored = withLog(second, () => restoreNativeNotebook(notebook).world);
-    expect(usedLegacyMathRecovery(restored)).toBe(false);
     expect(nativeNotebook(restored)).toEqual(notebook);
   },
 );
-
-test.each([
-  [first, second],
-  [second, first],
-])('legacy recovery preserves %s when the local engine returns %s', (recorded, local) => {
-  const notebook = playedNotebook('stairwell@17', recorded);
-  expect(
-    notebook.engine.archive.initial.people.find(({ id }) => id === KAPICI)?.state.beliefs[1]?.logOdds,
-  ).toBe(recorded);
-  const restored = withLog(local, () => restoreNativeNotebook(notebook).world);
-  expect(usedLegacyMathRecovery(restored)).toBe(true);
-  expect(nativeNotebook(restored)).toEqual(notebook);
-
-  const expected = withLog(recorded, () => restoreNativeNotebook(notebook).world);
-  actBuilding(expected, { kind: 'go', to: 'roof' });
-  actBuilding(restored, { kind: 'go', to: 'roof' });
-  expect(buildingEngine(restored).checkpoint()).toEqual(buildingEngine(expected).checkpoint());
-
-  // A resumed save with this opening gets the complete check and the same recovery.
-  const progress: (number | null)[] = [];
-  const resumed = withLog(local, () => resumeNativeNotebook(notebook, (done) => progress.push(done)).world);
-  expect(progress).toEqual([null]);
-  expect(usedLegacyMathRecovery(resumed)).toBe(true);
-  expect(nativeNotebook(resumed)).toEqual(notebook);
-
-  const dispatch = createNativeOwnerDispatcher();
-  const opened = withLog(local, () => dispatch({ kind: 'notebook', input: notebook }) as OwnerView);
-  expect(opened.legacyMathRecovered).toBe(true);
-  expect((dispatch({ kind: 'project' }) as OwnerView).legacyMathRecovered).toBeUndefined();
-});
-
-test('legacy log recovery still checks the whole host replay and rejects wider prior changes', () => {
-  const notebook = playedNotebook('stairwell@17', first);
-  const changed = structuredClone(notebook);
-  changed.engine.world.k.money++;
-  withLog(second, () => expect(() => restoreNativeNotebook(changed)).toThrow(/Keep the file/));
-
-  const wider = playedNotebook('stairwell@17', 1.7346010553881077);
-  withLog(second, () => expect(() => restoreBuilding(wider.engine)).toThrow(/character opening/));
-});

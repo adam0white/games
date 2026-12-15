@@ -17,10 +17,11 @@ import {
   tarikEnvelopeBuilding,
   trustedStoryListenerBuilding,
 } from '../src/sim/hf-stories.ts';
+import { MONTH_VERSION, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 import { PRIVATE_FACTS, STORY_FACTS, STORY_LINES } from '../src/sim/stories.ts';
 
 test('authored disclosures update public belief and notebook once', () => {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   const before = beliefProbability(buildingEngine(w), 'kapici', STORY_FACTS.hacer);
   buildingTransaction(w, (c) => storyClueBuilding(c, 'hacer', STORY_FACTS.hacer, STORY_LINES.hacer));
   expect(beliefProbability(buildingEngine(w), 'kapici', STORY_FACTS.hacer)).toBeGreaterThan(before);
@@ -30,7 +31,7 @@ test('authored disclosures update public belief and notebook once', () => {
   expect(w.said).toHaveLength(lines);
 });
 test('boiler and envelope scenes produce the named actual observations', () => {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   const before = beliefProbability(buildingEngine(w), 'kapici', FACTS.fund);
   buildingTransaction(w, (c) => {
     boilerFoundBuilding(c);
@@ -44,7 +45,7 @@ test('boiler and envelope scenes produce the named actual observations', () => {
   expect(beliefProbability(buildingEngine(w), 'hacer', 'burak:dishonest')).toBeGreaterThan(0.5);
 });
 test('passing a discovered story requires real delivery callback', () => {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   buildingTransaction(w, (c) => storyClueBuilding(c, 'hacer', STORY_FACTS.hacer, STORY_LINES.hacer));
   expect(() => buildingTransaction(w, (c) => storyTellBuilding(c, 'sevim', STORY_FACTS.hacer, true))).toThrow(
     /callback/,
@@ -61,7 +62,7 @@ test('passing a discovered story requires real delivery callback', () => {
   expect(w.stories!.feud.hacerPassed).toBe(true);
 });
 test('monthly agreement requires a dues callback and schedules both obligations', () => {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   for (let i = 0; i < 30 && !trustedStoryListenerBuilding(w, 'burak'); i++) {
     buildingTransaction(w, (c) =>
       applyBuildingEvents(c, [
@@ -95,7 +96,7 @@ test('monthly agreement requires a dues callback and schedules both obligations'
   expect(w.stories!.fund.repairAt).toBe(1440 + 600);
 });
 test('paper ferry scene depends on the discovered account', () => {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   buildingTransaction(w, ringEveningBuilding);
   expect(w.ring.answer).toBe('not yet');
   w.secrets[PRIVATE_FACTS.burak] = 1;
@@ -105,7 +106,7 @@ test('paper ferry scene depends on the discovered account', () => {
 });
 
 test('scheduled repair occurs once when its time arrives', () => {
-  const w = openBuilding(7, 'stairwell@16');
+  const w = openBuilding(7, WORK_START_VERSION);
   w.boilerBroken = true;
   Object.assign(w.stories!.fund, { agreed: true, repairAt: w.minute });
   buildingTransaction(w, storyEventsBuilding);
@@ -117,7 +118,7 @@ test('scheduled repair occurs once when its time arrives', () => {
 });
 
 test('three private projects reveal their connection on a later day', () => {
-  const world = openBuilding(7, 'stairwell@18');
+  const world = openBuilding(7, MONTH_VERSION);
   world.stamps.push({ id: 'private_hacer', day: 1 }, { id: 'private_burak', day: 1 });
   buildingTransaction(world, storyEventsBuilding);
   expect(world.stamps.some((stamp) => stamp.id === 'harbour_memory')).toBe(false);

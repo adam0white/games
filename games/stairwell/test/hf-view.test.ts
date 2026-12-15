@@ -10,11 +10,11 @@ import {
   openTasks,
   placeName,
 } from '../src/sim/hf-view.ts';
-import { openingWorld } from '../src/sim/hf-world.ts';
+import { GAME_VERSION, MONTH_VERSION, openingWorld, WORK_START_VERSION } from '../src/sim/hf-world.ts';
 
 describe('native UI projections', () => {
   it('uses host geometry for encounters and names', () => {
-    const world = openingWorld(1, 'stairwell@14');
+    const world = openingWorld(1, GAME_VERSION);
     world.phase = 'day';
     world.k.at = 'door:hacer';
     world.residents.find((r) => r.id === 'hacer')!.where = 'home';
@@ -26,10 +26,10 @@ describe('native UI projections', () => {
     expect(clockOf(-1)).toBe('23:59');
     expect(dayLabel(world)).toBe('Monday');
     expect(canReplay('stairwell@13')).toBe(false);
-    expect(canReplay('stairwell@16')).toBe(true);
+    expect(canReplay(WORK_START_VERSION)).toBe(true);
   });
   it('separates visible tasks from eligible ordinary work', () => {
-    const world = openingWorld(1, 'stairwell@16');
+    const world = openingWorld(1, WORK_START_VERSION);
     world.phase = 'day';
     const job: Task = {
       id: 999,
@@ -51,7 +51,7 @@ describe('native UI projections', () => {
     expect(openTasks(world)).toEqual([job]);
     expect(canStartWork(world, job)).toBe(false);
     delete job.custody;
-    world.version = 'stairwell@15';
+    world.version = MONTH_VERSION;
     expect(canStartWork(world, job)).toBe(true);
   });
 });
