@@ -2036,9 +2036,17 @@ function deskHint(st: GameState, who: KeeperId, job: Job, target?: number, insis
   return h;
 }
 
-/** True on the first night until the desk asks for something or a keeper reports the level. */
+/**
+ * True on the first night while no level has been reported and no request is under way. If he refuses, or
+ * does something else first, the request comes back, so there is always something to press.
+ */
 function nobodyHasRead(st: GameState): boolean {
-  return st.night === 1 && !st.board.level && !st.inputs.some((i) => i.kind === 'ask');
+  if (st.night !== 1 || st.board.level) return false;
+  if (st.inputs.slice(st.applied).some((i) => i.kind === 'ask')) return false;
+  return !planOf(st).keepers.some((id) => {
+    const k = keeperOf(st, id);
+    return !!k.pending || !!k.deferred || (!!k.job && k.job.job !== 'stove' && k.job.job !== 'nap');
+  });
 }
 
 /**

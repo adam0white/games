@@ -1819,7 +1819,9 @@ function keeperMinute(s: GameState, k: KeeperState, _rain: number) {
 function idleOffers(s: GameState, k: KeeperState): Affordance[] {
   const all = offersFor(s, k.id);
   const lastLevel = [...s.reports].reverse().find((r) => r.who === k.id && r.gauge === 'level');
-  const stale = s.minute - (lastLevel?.at ?? watchFrom(s.night)) > 50;
+  // On the first night he has read nothing yet, and leaves the desk time to ask before he goes on his own.
+  const since = lastLevel?.at ?? (s.night === 1 ? watchFrom(1) : null);
+  const stale = since === null || s.minute - since > 50;
   return all.filter((o) => o.id === 'stove' || (o.id === 'level' && stale));
 }
 

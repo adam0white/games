@@ -208,6 +208,39 @@ it('adds the rest of the desk as reports arrive', async () => {
   expect(document.getElementById('desk-strip')?.textContent).toMatch(/Level \d\.\d\d .*\d\.\d\d /);
 }, 60_000);
 
+it('offers the level request again when he is free and nobody has read it', async () => {
+  const debug = await boot();
+  await click('new');
+  const s = debug.state as GameState;
+  expect(document.querySelector('.first-call [data-job="level"]')).not.toBeNull();
+  // He is asked about the gate first. Once that is over, refused or done, the level is still unread.
+  (document.querySelector('[data-g="gate"]') as HTMLElement).click();
+  const gate = document.querySelector<HTMLElement>('#sheet [data-job="gate"]');
+  gate?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  gate?.dispatchEvent(new Event('pointerup', { bubbles: true }));
+  await settle();
+  expect(document.querySelector('.first-call')).toBeNull();
+  const level = () => document.querySelector('.first-call [data-job="level"]');
+  for (let n = 0; n < 40 && !level(); n++) await debug.step(1);
+  expect(s.inputs.some((i) => i.kind === 'ask')).toBe(true);
+  expect(s.board.level).toBeNull();
+  expect(level()).not.toBeNull();
+}, 60_000);
+
+it('hides the parts a new player does not need yet', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync('src/ui/style.css', 'utf8');
+  const rule = css.match(/\.watch\[data-desk="first"\] :is\(([^)]*)\),[^{]*\{\s*display: none;/)?.[0] ?? '';
+  for (const part of [
+    '.state-strip',
+    '.desk-reminder',
+    '.log',
+    '#compare-observations',
+    '[data-watch-arrangements]',
+  ])
+    expect(rule).toContain(part);
+});
+
 it('shows the same figure as the Level tile', async () => {
   keep(replay(7, [{ at: 1321, kind: 'ask', keeper: 'dai', job: 'level', insist: false }], 1420));
   await boot();
