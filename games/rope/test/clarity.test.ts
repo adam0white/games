@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, distance, type Line, MOUNTAINS, snapshot, step } from '../src/sim/climb.ts';
-import { ENGINE_VERSION } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 import { displayText } from '../src/ui/plain-english.ts';
@@ -84,12 +84,11 @@ async function boot(all = false, seed = 20261018) {
         runId: 'local-test-fixture',
         heads: [],
         sources: [],
-        archives: [],
         fileOrigin: false,
         localOnly: true,
       },
       engine: ENGINE_VERSION,
-      state: snapshot(climb),
+      state: packState(climb),
       season,
       start: season.start,
       inputs: [],
@@ -314,12 +313,11 @@ it('shows the saved climb, mountain and time beside Continue without advancing t
       runId: 'local-test-fixture',
       heads: [],
       sources: [],
-      archives: [],
       fileOrigin: false,
       localOnly: true,
     },
     engine: ENGINE_VERSION,
-    state: snapshot(climb),
+    state: packState(climb),
     season,
     start: season.start,
     inputs: climb.inputs,

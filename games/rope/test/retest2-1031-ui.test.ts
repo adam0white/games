@@ -19,7 +19,7 @@ import {
   startClimb,
   step,
 } from '../src/sim/climb.ts';
-import { ENGINE_VERSION } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { memberOf } from '../src/sim/party.ts';
 import { exportClimb, newSeason, replayExport, type SeasonState } from '../src/sim/season.ts';
 import { hurtCall } from '../src/ui/calls.ts';
@@ -126,12 +126,11 @@ async function boot(seed = 20261030): Promise<Driver> {
       runId: 'local-test-fixture',
       heads: [],
       sources: [],
-      archives: [],
       fileOrigin: false,
       localOnly: true,
     },
     engine: ENGINE_VERSION,
-    state: snapshot(climb),
+    state: packState(climb),
     season,
     start: season.start,
     inputs: [],

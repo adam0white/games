@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { canonicalCast, createLab, createPersona, type Lab } from '@adam0white/lab-client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type NewInput, queueInput, snapshot, step } from '../src/sim/climb.ts';
-import { ENGINE_VERSION } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { castIdOf } from '../src/sim/party.ts';
 import { climberTransfer } from '../src/sim/passport.ts';
 import { exportClimb, newSeason } from '../src/sim/season.ts';
@@ -86,7 +86,7 @@ interface Driver {
     format: string;
     original: { text: string; sha256: string };
     current: { state: string };
-    native: { ownership: { heads: unknown[]; sources: unknown[]; archives: unknown[]; fileOrigin: boolean } };
+    native: { ownership: { heads: unknown[]; sources: unknown[]; fileOrigin: boolean } };
   };
 }
 async function choose(root: HTMLElement, data: string | Uint8Array) {
@@ -111,6 +111,11 @@ function opening() {
   for (let i = 0; i < 6; i++) step(climb);
   return { season, climb, start };
 }
+/** A save of this browser holds the stored copy; a file holds text to check. */
+const asSaved = (packet: ReturnType<typeof native>) => {
+  const { climb } = opening();
+  return { ...packet, state: packState(climb) };
+};
 function native() {
   const { season, climb, start } = opening();
   return {
@@ -123,7 +128,7 @@ function native() {
     disclosure: newDisclosure(),
     over: climb.over,
     state: snapshot(climb),
-    ownership: { runId: 'fixture-run', heads: [], fileOrigin: false, sources: [], archives: [] } as Ownership,
+    ownership: { runId: 'fixture-run', heads: [], fileOrigin: false, sources: [] } as Ownership,
   };
 }
 function publicExport() {
@@ -131,7 +136,6 @@ function publicExport() {
   return {
     ...exportClimb(start, climb, ENGINE_VERSION, season.chapter, season.past),
     castSources: [],
-    castArchives: [],
   };
 }
 function hash(bytes: Uint8Array) {
@@ -223,7 +227,7 @@ it.each([native, publicExport])(
     expect(Buffer.from(first.original.text)).toEqual(bytes);
     expect(first.original.sha256).toBe(hash(bytes));
     expect(first.current.state).toBe(snapshot(active.climb));
-    expect(first.native.ownership).toMatchObject({ fileOrigin: true, heads: [], sources: [], archives: [] });
+    expect(first.native.ownership).toMatchObject({ fileOrigin: true, heads: [], sources: [] });
     expect(localStorage.getItem('games-rope.save.cast.v1')).toBe(owner);
     expect(control.channels).toBe(0);
     active.sentAt = -Infinity;
@@ -246,7 +250,7 @@ it.each([native, publicExport])(
   },
 );
 
-it('retains a complete source archive pool once across original and current exports', async () => {
+it('keeps the people who left across original and current exports', async () => {
   // A real idle source Run and its actual projections; this is not a lived journey claim.
   const source = newSeason(19).climb;
   source.over = true; // Authored closed-at-hut opening; no journey is credited.
@@ -254,8 +258,8 @@ it('retains a complete source archive pool once across original and current expo
   for (let i = 0; i < 24 && (!source.hfReleased.oskar || !source.hfReleased.tamar); i++) step(source);
   expect(source.hfReleased.oskar && source.hfReleased.tamar).toBe(true);
   step(source); // Admit the agenda receipts before projecting the archive.
-  const captured = await Promise.all(['oskar', 'tamar'].map((person) => climberTransfer(source, person)));
-  expect(captured[0]!.raw).toBe(captured[1]!.raw);
+  const captured = ['oskar', 'tamar'].map((person) => climberTransfer(source, person));
+  expect(captured[0]!.transfer.checkpoint).toEqual(captured[1]!.transfer.checkpoint);
   const sourceMeta = { game: 'rope', build: 'source-fixture', engine: ENGINE_VERSION, rules: 'rope-hf4-1' };
   const envelopes = await Promise.all(
     captured.map(async (item, index) => {
@@ -272,31 +276,25 @@ it('retains a complete source archive pool once across original and current expo
       });
     }),
   );
-  const sha256 = hash(Buffer.from(captured[0]!.raw));
   const sources = envelopes.map((envelope) => ({
     revision: envelope.revision,
     source: envelope.source,
     envelope,
-    archiveSha256: sha256,
+    runSha256: captured[0]!.transfer.checkpoint.sha256,
   }));
-  const archives = [{ sha256, raw: captured[0]!.raw }];
   const packet = native();
   packet.ownership.sources = sources;
-  packet.ownership.archives = archives;
   const original = JSON.stringify(packet);
   const { root, active } = await open();
   await choose(root, original);
   const result = active.runExport();
-  expect(JSON.parse(result.original.text).ownership).toMatchObject({ sources, archives });
-  expect(result.native.ownership).toMatchObject({ fileOrigin: true, heads: [], sources, archives });
-  expect(result.native.ownership.archives).toHaveLength(1);
+  expect(JSON.parse(result.original.text).ownership).toMatchObject({ sources });
+  expect(result.native.ownership).toMatchObject({ fileOrigin: true, heads: [], sources });
   root.querySelector<HTMLButtonElement>('.menu-trigger')!.click();
   const baseline = JSON.stringify(active.runExport());
   for (const tamper of [
     (p: typeof packet) => {
-      const archive = p.ownership.archives?.[0];
-      if (!archive) throw new Error('Missing fixture archive');
-      archive.raw += ' ';
+      p.ownership.sources[0]!.runSha256 = '0'.repeat(64);
     },
     (p: typeof packet) => {
       p.ownership.sources[0]!.source.build = 'forged';
@@ -409,7 +407,7 @@ it.each([false, true])(
   async (mismatch) => {
     vi.stubGlobal('indexedDB', undefined);
     history.replaceState(null, '', '/');
-    const packet = native();
+    const packet = asSaved(native());
     // This synthetic checkpoint has no owned histories; it is explicitly local-only.
     packet.ownership.localOnly = true;
     if (mismatch) packet.minute++;
@@ -426,7 +424,7 @@ it.each([false, true])(
       expect(localStorage.getItem('games-rope.save.cast.v1')).toBe(saved);
     } else {
       await vi.waitFor(() => expect((game as unknown as Driver).climb).toBeTruthy());
-      expect(snapshot((game as unknown as Driver).climb)).toBe(packet.state);
+      expect(snapshot((game as unknown as Driver).climb)).toBe(native().state);
     }
   },
 );
@@ -486,7 +484,6 @@ it('rejects a public skipped ID overlapping a retained chapter claim before repl
   const packet = {
     ...exportClimb(season.start!, climb, ENGINE_VERSION, season.chapter, season.past),
     castSources: [],
-    castArchives: [],
     castSkipped: [{ castId, reason: 'Tamar: a separate local story.' }],
   };
   const owner = 'native bytes before overlap';
@@ -540,7 +537,7 @@ it.each([false, true])(
       minute: state.climb.minute,
       disclosure: newDisclosure(),
       over: state.climb.over,
-      state: snapshot(state.climb),
+      state: packState(state.climb),
       ownership,
     };
     vi.stubGlobal('indexedDB', undefined);
@@ -612,7 +609,7 @@ it.each(['deleted', 'null'])(
       engine: ENGINE_VERSION,
       season: state.season,
       start: state.season.start!,
-      state: snapshot(state.climb),
+      state: packState(state.climb),
       inputs: state.climb.inputs,
       minute: state.climb.minute,
       disclosure: newDisclosure(),
@@ -647,7 +644,7 @@ it.each(['deleted', 'null'])(
 it('keeps missing-authority save bytes and directs resume to a new game', async () => {
   vi.stubGlobal('indexedDB', undefined);
   history.replaceState(null, '', '/');
-  const packet = native();
+  const packet = asSaved(native());
   const saved = JSON.stringify(packet);
   localStorage.setItem('games-rope.save.cast.v1', saved);
   const root = document.createElement('main');
@@ -661,14 +658,14 @@ it('keeps missing-authority save bytes and directs resume to a new game', async 
   expect(localStorage.getItem('games-rope.save.cast.v1')).toBe(saved);
 });
 
-it.each(['inner HF archive', 'replay mismatch', 'transient failure'] as const)(
+it.each(['another engine', 'replay mismatch', 'transient failure'] as const)(
   'preserves native bytes and distinguishes %s during Resume',
   async (failure) => {
     vi.stubGlobal('indexedDB', undefined);
     history.replaceState(null, '', '/');
-    const packet = native();
+    const packet = asSaved(native());
     const state = JSON.parse(packet.state);
-    if (failure === 'inner HF archive') state.hf.engine.package = '@adam0white/human-framework@99.0.0';
+    if (failure === 'another engine') state.hfCopy.engine.package = '@adam0white/human-framework@99.0.0';
     if (failure === 'replay mismatch') state.minute++;
     packet.state = JSON.stringify(state);
     const saved = JSON.stringify(packet);

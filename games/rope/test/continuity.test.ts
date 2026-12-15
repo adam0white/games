@@ -8,7 +8,6 @@ vi.mock('@adam0white/lab-client', async (importOriginal) => ({
 import {
   acceptPersona,
   acceptPersonaBatch,
-  canonicalPersona,
   createPersona,
   type Lab,
   type PersonaRequest,
@@ -18,7 +17,7 @@ import {
 } from '@adam0white/lab-client';
 import { expect, it, vi } from 'vitest';
 import { queueInput, step } from '../src/sim/climb.ts';
-import { archiveOf } from '../src/sim/hf4.ts';
+import { runCheck } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Continuity } from '../src/ui/continuity.ts';
 
@@ -212,26 +211,10 @@ async function finishedControl() {
   const h = control(true);
   return { ...h, ...(await releasedControl(h.continuity)) };
 }
-it('refuses a complete next archive before put without discarding prior source or raw fields', async () => {
-  const { continuity: c, state, requests, lab } = await finishedControl();
-  await c.checkpoint('hf.cast.oskar.rope');
-  // Exercise the same complete-source capacity guard with a deliberately small
-  // local budget. No large allocation or source shortening is needed.
-  Object.assign(c, { archiveLimit: JSON.stringify({ sources: c.sources, archives: c.archives }).length + 1 });
-  const before = JSON.stringify(c.ownership());
-  const world = JSON.stringify(state);
-  const puts = requests.filter((r) => r.action === 'put').length;
-  lab.setPersonaRecording.mockClear();
-  await expect(c.checkpoint('hf.cast.oskar.rope')).rejects.toThrow(/archive|capacity/i);
-  expect(JSON.stringify(c.ownership())).toBe(before);
-  expect(JSON.stringify(state)).toBe(world);
-  expect(requests.filter((r) => r.action === 'put')).toHaveLength(puts);
-  expect(lab.setPersonaRecording).not.toHaveBeenCalled();
-});
-it('retains a complete failed CAS source when the full archive fits', async () => {
+it('keeps the newest record of who left, also when publishing fails', async () => {
   const { continuity: c, shelf, state } = await finishedControl();
   await c.checkpoint('hf.cast.oskar.rope');
-  const before = structuredClone(c.sources);
+  expect(c.sources).toHaveLength(1);
   const heads = structuredClone(c.heads);
   const world = JSON.stringify(state);
   const request = shelf.request;
@@ -240,11 +223,11 @@ it('retains a complete failed CAS source when the full archive fits', async () =
     return request<T>(r);
   };
   await expect(c.checkpoint('hf.cast.oskar.rope')).rejects.toThrow('CAS conflict');
-  expect(c.sources.slice(0, -1)).toEqual(before);
-  const source = c.sources.at(-1)!;
-  expect(c.archives.find((a) => a.sha256 === source.archiveSha256)?.raw).toBe(
-    canonicalPersona(archiveOf(state.climb)),
-  );
+  expect(c.sources).toHaveLength(1);
+  const source = c.sources[0]!;
+  expect(source.runSha256).toBe(runCheck(state.climb).sha256);
+  // Small enough to keep: the person and a checksum, never the whole Run.
+  expect(JSON.stringify(c.ownership()).length).toBeLessThan(512 * 1024);
   expect(source.envelope.revision).toBe(source.revision);
   expect(c.heads).toEqual(heads);
   expect(JSON.stringify(state)).toBe(world);

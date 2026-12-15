@@ -4,7 +4,6 @@ import {
   createPerson,
   createRun,
   DEFAULT_NORMS,
-  exportRun,
   exportRunCopy,
   forkRun,
   step as frameworkStep,
@@ -16,12 +15,10 @@ import {
   type PersonView,
   type Result,
   type Run,
-  type RunArchive,
   type RunCopy,
-  readRunHistory,
-  restoreRun,
   restoreRunCopy,
   type StepResult,
+  trimRun,
   type VisibleEvent,
 } from '@adam0white/human-framework';
 import frameworkPackage from '@adam0white/human-framework/package.json' with { type: 'json' };
@@ -30,28 +27,19 @@ import { SEASON } from './mountain.ts';
 import { VOICES } from './voice.ts';
 export const FRAMEWORK_VERSION = frameworkPackage.version;
 export const ENGINE_VERSION = FRAMEWORK_VERSION;
-/** Diagnostic timings for each actual public step call; excludes host work and archive export. */
-export type StepTiming = { wallMs: number; cpuMs: number };
-let stepObserver: ((sample: StepTiming) => void) | undefined;
-export function observeSteps(observer: (sample: StepTiming) => void): () => void {
+type StepArgs = Parameters<typeof frameworkStep>;
+let stepObserver: ((inputs: StepArgs[1]['inputs']) => void) | undefined;
+/** For tests and measurements: the inputs of every public step call. The Run itself keeps only its recent past. */
+export function observeSteps(observer: (inputs: StepArgs[1]['inputs']) => void): () => void {
   stepObserver = observer;
   return () => {
     stepObserver = undefined;
   };
 }
-function step(...args: Parameters<typeof frameworkStep>): ReturnType<typeof frameworkStep> {
-  if (!stepObserver) return frameworkStep(...args);
-  const start = performance.now(),
-    cpu = typeof process !== 'undefined' ? process.cpuUsage() : undefined;
-  try {
-    return frameworkStep(...args);
-  } finally {
-    const elapsed = cpu ? process.cpuUsage(cpu) : undefined;
-    stepObserver({
-      wallMs: performance.now() - start,
-      cpuMs: elapsed ? (elapsed.user + elapsed.system) / 1000 : 0,
-    });
-  }
+function step(...args: StepArgs): ReturnType<typeof frameworkStep> {
+  const result = frameworkStep(...args);
+  if (result.ok) stepObserver?.(args[1].inputs);
+  return result;
 }
 export const MINUTE = 60_000;
 export const DAY = 86_400_000;
@@ -224,36 +212,38 @@ interface Runtime {
   identities: Map<string, PersonAuthoring['identity']>;
 }
 const runtimes = new WeakMap<ClimbState, Runtime>();
+const NOT_LIVE = 'This climb is not live. Open it from its stored copy, or play it again from its seed.';
 function runtimeOf(s: ClimbState): Runtime {
-  let runtime = runtimes.get(s);
-  if (!runtime) {
-    const identities = new Map(s.hf.initial.people.map((p) => [p.id, p.identity]));
-    for (const tx of readRunHistory(s.hf))
-      for (const input of tx.inputs)
-        if (input.kind === 'person.arrived')
-          identities.set(input.payload.authored.id, input.payload.authored.identity);
-    runtime = { at: s.hf.current.at, revision: s.hf.current.world.revision, identities };
-    runtimes.set(s, runtime);
-  }
+  const runtime = runtimes.get(s);
+  if (!runtime) throw new Error(NOT_LIVE);
   return runtime;
 }
 export function hfRunOf(s: ClimbState): Run {
-  let run = runs.get(s);
-  if (!run) {
-    run = need(restoreRun(s.hf));
-    runs.set(s, run);
-  }
+  const run = runs.get(s);
+  if (!run) throw new Error(NOT_LIVE);
   return run;
 }
-export function archiveOf(s: ClimbState): RunArchive {
-  return exportRun(hfRunOf(s)) as RunArchive;
+/** What the Run is at this moment, without its past: the engine, the time and a SHA-256 of its whole state.
+ * Two climbs with equal readings go on identically. */
+export interface RunCheck {
+  engine: string;
+  atMs: number;
+  sha256: string;
+}
+export function runCheck(s: ClimbState): RunCheck {
+  const { engine, digest } = exportRunCopy(hfRunOf(s), { recent: true });
+  return { engine: engine.package, atMs: runtimeOf(s).at, sha256: digest };
+}
+/** Drops what the Run has already lived through. People keep everything they remember; only the engine's own record
+ * of each step goes, so a season takes no more memory on its last day than on its first. */
+export function forgetPast(s: ClimbState): void {
+  if (s.hfEventCursor !== undefined) trimRun(hfRunOf(s));
 }
 /** An independent copy of a live climb. HF branches the live Run; its accepted past is not executed again. */
 export function forkState(s: ClimbState): ClimbState {
   const run = hfRunOf(s),
     runtime = runtimeOf(s);
-  const { hf, ...host } = s;
-  const copy = { ...structuredClone(host), hf } as ClimbState;
+  const copy = structuredClone(s);
   runs.set(copy, forkRun(run));
   runtimes.set(copy, { ...runtime, identities: new Map(runtime.identities) });
   return copy;
@@ -275,14 +265,13 @@ interface Packed {
 /** A climb as text that can go on at once, without living its past again. Only for what this game stored itself:
  * Human Framework finds damage in a copy, but not forgery. A file is rebuilt from its inputs instead. */
 export function packState(s: ClimbState): string {
-  const run = hfRunOf(s),
-    { at, revision, identities } = runtimeOf(s);
-  const { hf: _archive, ...host } = s;
+  const { at, revision, identities } = runtimeOf(s);
   const packed: Packed = {
-    hfCopy: exportRunCopy(run),
+    // A cut Run is read from a known event on. One that has had no event yet is stored whole; it is small.
+    hfCopy: exportRunCopy(hfRunOf(s), { recent: s.hfEventCursor !== undefined }),
     hfRuntime: { at, revision, identities: [...identities] },
   };
-  return JSON.stringify({ ...host, ...packed });
+  return JSON.stringify({ ...s, ...packed });
 }
 export const isPacked = (saved: object): saved is ClimbState & Packed => 'hfCopy' in saved;
 export function unpackState(saved: ClimbState & Packed): ClimbState {
@@ -358,6 +347,9 @@ export function syncReadings(s: ClimbState): void {
       lexicon: { plainEnglish: true },
     } as Person;
   });
+  // The next reading starts after the newest event read here. The Run keeps only recent events.
+  const newest = views.events.at(-1);
+  if (newest) s.hfEventCursor = newest.id;
 }
 export function authoredPerson(
   id: string,
@@ -565,7 +557,11 @@ export function createClimbRun(s: ClimbState, people: PersonAuthoring[]): void {
   );
   for (const p of people) need(createPerson(run, p));
   runs.set(s, run);
-  s.hf = archiveOf(s);
+  runtimes.set(s, {
+    at: Math.round(s.minute * MINUTE),
+    revision: 0,
+    identities: new Map(people.map((p) => [p.id, p.identity])),
+  });
   syncReadings(s);
 }
 export function enqueue<K extends Input['kind']>(
@@ -728,6 +724,15 @@ function decisionAt(p: Person, offer: Affordance): DecisionRecord {
     suggestions: e.data.decision.suggestions?.map(convert),
   };
 }
+/** In the valley an answer changes only who is doing what, the queue and a person's clock. The rest can be shared. */
+function detachedForValley(s: ClimbState): ClimbState {
+  return {
+    ...s,
+    people: s.people.map((p) => ({ ...p })),
+    hfActive: { ...s.hfActive },
+    hfQueue: [...s.hfQueue],
+  };
+}
 export function* stepPeople(
   s: ClimbState,
   makeWorld: (s: ClimbState) => World,
@@ -834,7 +839,6 @@ export function* stepPeople(
     if (!alreadyRead) {
       runtime.at = result.at;
       syncReadings(s);
-      if (result.events.length) s.hfEventCursor = result.events.at(-1)!.id;
       s.minute = Math.floor(runtime.at / MINUTE);
       makeWorld(s).observed?.(runtime.at / MINUTE);
       s.hfPhase = {
@@ -864,8 +868,11 @@ export function* stepPeople(
       result = need(step(run, { until: target, inputs: [] }));
       continue;
     }
-    const { hf, hfPhase, ...host } = s;
-    const candidate = { ...structuredClone(host), hf, hfPhase } as ClimbState,
+    const { hfPhase, ...host } = s;
+    const candidate = {
+        ...(s.hfMode === 'valley' ? detachedForValley(s) : structuredClone(host)),
+        hfPhase,
+      } as ClimbState,
       receipts: Input[] = [];
     for (const request of [...result.boundary.requests].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,

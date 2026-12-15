@@ -1,12 +1,12 @@
-import { readRunHistory } from '@adam0white/human-framework';
 import { expect, it } from 'vitest';
 import { offersFor, personOf, queueInput, replay, snapshot, startClimb, step } from '../src/sim/climb.ts';
-import { archiveOf, FRAMEWORK_VERSION, readBladder } from '../src/sim/hf4.ts';
+import { FRAMEWORK_VERSION, packState, readBladder } from '../src/sim/hf4.ts';
 import { exportClimb, replayExport } from '../src/sim/season.ts';
+import { recordInputs } from './archive.ts';
 
 it('field rules retain HF4 bladder readings and current exports replay exactly', () => {
   const s = startClimb(4, 3);
-  const start = snapshot(s);
+  const start = packState(s);
   expect(readBladder(personOf(s, 'oskar'))).toBeDefined();
   queueInput(s, { t: 'field-rules', bladder: true });
   queueInput(s, { t: 'say', to: 'oskar', act: 'drink', force: 'ask' });
@@ -37,7 +37,7 @@ it('a new scout offer has real travel cost, HF resolution and no distant report'
 
 it('a current climb retains its default field rules and HF4 bladder readings on replay', () => {
   const s = startClimb(4, 3);
-  const start = snapshot(s);
+  const start = packState(s);
   for (let i = 0; i < 100; i++) step(s);
   expect(s.people.every((p) => p.body.bladder !== undefined)).toBe(true);
   expect(s.fieldRules?.bladder).toBe(true);
@@ -45,6 +45,7 @@ it('a current climb retains its default field rules and HF4 bladder readings on 
 });
 
 it('only a reached and heard scout report supplies observed route knowledge', () => {
+  const receipts = recordInputs();
   const s = startClimb(2, 3);
   for (const actor of [...s.members, s.leader]) actor.pos = { place: 'col', leg: null, t: 0 };
   s.leader.route = 'gully';
@@ -57,7 +58,6 @@ it('only a reached and heard scout report supplies observed route knowledge', ()
   const mem = s.members.find((x) => x.id === 'tamar');
   if (!mem?.scoutReport) throw new Error('No completed scout report');
   expect(s.journal.some((j) => j.text.includes('reported the route'))).toBe(false);
-  const receipts = readRunHistory(archiveOf(s)).flatMap((tx) => tx.inputs);
   const completed = receipts.find(
     (input) =>
       input.kind === 'action.resolved' &&
@@ -75,6 +75,7 @@ it('only a reached and heard scout report supplies observed route knowledge', ()
 });
 
 it('does not invent a scout report before the actual crossing completes', () => {
+  const receipts = recordInputs();
   const s = startClimb(1, 3);
   for (const actor of [...s.members, s.leader]) actor.pos = { place: 'col', leg: null, t: 0 };
   s.leader.route = 'gully';
@@ -84,7 +85,6 @@ it('does not invent a scout report before the actual crossing completes', () => 
   const answer = s.lines.find((line) => line.input === 1 && line.who === 'tamar');
   expect(answer).toMatchObject({ verdict: 'assented', reason: 'suggestion:leader' });
   expect(personOf(s, 'tamar').activity?.affordanceId).toMatch(/^scout:/);
-  const receipts = readRunHistory(archiveOf(s)).flatMap((tx) => tx.inputs);
   expect(
     receipts.some(
       (input) =>

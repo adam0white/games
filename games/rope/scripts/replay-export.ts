@@ -3,6 +3,7 @@
  * Run: `node scripts/replay-export.ts docs/playtests/<file>.json`.
  */
 import { readFileSync } from 'node:fs';
+import { snapshot } from '../src/sim/climb.ts';
 import { replayExport } from '../src/sim/season.ts';
 
 const file = process.argv[2];
@@ -13,7 +14,8 @@ const saved = JSON.parse(e.state);
 // Text can change across builds (added causes, voices); what people did must not: compare who, when and verdict.
 const key = (ls: { at: number; who: string; verdict: string }[]) =>
   JSON.stringify(ls.map((l) => [l.at, l.who, l.verdict]));
-const sameText = JSON.stringify(c.journal) === JSON.stringify(saved.journal);
+// The saved state is canonical text, so compare the replay in the same form.
+const sameText = JSON.stringify(JSON.parse(snapshot(c)).journal) === JSON.stringify(saved.journal);
 const same = key(c.lines) === key(saved.lines) && c.journal.length === saved.journal.length;
 const hm = (m: number) => {
   const d = ((m % 1440) + 1440) % 1440;

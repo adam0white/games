@@ -302,8 +302,8 @@ export interface RebuildProgress {
 
 /**
  * Live the season again from its seed, up to the start of the current climb. Each climb and each valley interval
- * runs once, and the next starts from the live result. Restoring a saved archive would execute every earlier climb
- * again.
+ * runs once, and the next starts from the live result. Restoring text by playing it again would execute every
+ * earlier climb again.
  */
 export function* seasonFrames(
   seed: number,

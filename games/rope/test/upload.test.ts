@@ -122,7 +122,7 @@ it('keeps the saved copy out of a person’s shared history', async () => {
   queueInput(climb, { t: 'release-person', to: 'oskar' });
   for (let i = 0; i < 30 && !climb.hfReleased.oskar; i++) step(climb);
   step(climb);
-  const { transfer } = await climberTransfer(climb, 'oskar');
+  const { transfer } = climberTransfer(climb, 'oskar');
   expect(JSON.stringify(transfer)).not.toContain('hfCopy');
   expect(bytes(transfer)).toBeLessThan(256 * 1024);
 });

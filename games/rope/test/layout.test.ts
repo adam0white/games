@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, MOUNTAINS, queueInput, snapshot, step } from '../src/sim/climb.ts';
-import { ENGINE_VERSION } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { exportClimb, newSeason, replayExport, type SeasonState } from '../src/sim/season.ts';
 import type { Continuity } from '../src/ui/continuity.ts';
 import { Game } from '../src/ui/game.ts';
@@ -432,7 +432,7 @@ it('flushes current progress on destroy but preserves a foreign replacement', as
   const next = await boot(false);
   const state = newSeason(7);
   next.season = state.season;
-  next.begin(state.climb, state.season.start ?? snapshot(state.climb));
+  next.begin(state.climb, state.season.start ?? packState(state.climb));
   localStorage.setItem('games-rope.save.cast.v1', 'foreign');
   (next as unknown as Game).destroy();
   expect(localStorage.getItem('games-rope.save.cast.v1')).toBe('foreign');
@@ -484,7 +484,7 @@ it('never adopts foreign bytes during predecessor teardown', async () => {
   const next = replacement as unknown as Driver;
   const state = newSeason(9);
   next.season = state.season;
-  next.begin(state.climb, state.season.start ?? snapshot(state.climb));
+  next.begin(state.climb, state.season.start ?? packState(state.climb));
   next.save();
   replacement.destroy();
   expect(localStorage.getItem('games-rope.save.cast.v1')).toBe('foreign');

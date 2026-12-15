@@ -180,7 +180,6 @@ it('refuses a damaged copy with a way to a new season, and keeps the save', { ti
         runId: 'local-test',
         heads: [],
         sources: [],
-        archives: [],
         fileOrigin: false,
         localOnly: true,
       },

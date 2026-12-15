@@ -11,7 +11,7 @@ import {
   validatePersona,
 } from '@adam0white/lab-client';
 import type { ClimbState } from '../sim/climb.ts';
-import { archiveOf, ENGINE_VERSION } from '../sim/hf4.ts';
+import { ENGINE_VERSION, runCheck } from '../sim/hf4.ts';
 import { CAST, castIdOf } from '../sim/party.ts';
 import { admitClimber, type Chapter, climberTransfer, DIALECT, portableOf, RULES } from '../sim/passport.ts';
 import { newSeason, openingParty, type SeasonState } from '../sim/season.ts';
@@ -24,33 +24,15 @@ type State = { season: SeasonState; climb: ClimbState };
 const createGame = (seed: number, chapter?: Chapter): State => newSeason(seed, chapter);
 
 type Shelf = ReturnType<typeof personaChannel>;
-export type SourceArchive = {
+/** A person as they left this season: the history that was offered to other games and the check of the Run it came from.
+ * The Run itself is not kept beside it; the season's seed and inputs give it again. */
+export type SourceRecord = {
   revision: string;
   source: PersonaEnvelope['source'];
   envelope: PersonaEnvelope;
-  archiveSha256: string;
+  runSha256: string;
 };
-export type RawArchive = { sha256: string; raw: string };
-// A complete source is stored once even when all five people share its checkpoint.
-export const maxArchive = 128 * 1024 * 1024; // serialized UTF16 units; full sources are never shortened
-const digest = async (raw: string) =>
-  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('');
-
-const sizes = new WeakMap<RawArchive, number>();
-/** The length both lists take in a saved file. Each archive is measured once: it can be tens of megabytes. */
-function retainedLength(sources: SourceArchive[], archives: RawArchive[]): number {
-  let length = JSON.stringify({ sources, archives: [] }).length + Math.max(0, archives.length - 1);
-  for (const archive of archives) {
-    const known = sizes.get(archive) ?? JSON.stringify(archive).length;
-    sizes.set(archive, known);
-    length += known;
-  }
-  return length;
-}
-
-/** Run-scoped ownership, recording and source archive. No current shelf reads on local load. */
+/** Run-scoped ownership, recording and the record of who left. No current shelf reads on local load. */
 export class Continuity {
   generation = 0;
   heads: PersonaEnvelope[] = [];
@@ -60,8 +42,7 @@ export class Continuity {
   busy = false;
   status = 'Saving people’s histories in this browser and recording play for the lab are separate choices.';
   runId: string = crypto.randomUUID();
-  sources: SourceArchive[] = [];
-  archives: RawArchive[] = [];
+  sources: SourceRecord[] = [];
   private key = crypto.randomUUID();
   private operation = Promise.resolve();
   private state: State | null = null;
@@ -69,7 +50,6 @@ export class Continuity {
     readonly lab: Lab,
     readonly shelf: Shelf | null,
     readonly changed: () => void = () => {},
-    readonly archiveLimit = maxArchive,
   ) {
     this.fileOrigin = shelf === null;
     // No run exists on the title. Fresh/load closes the gate before attaching any actor.
@@ -101,7 +81,6 @@ export class Continuity {
     this.skipped = [];
     this.localOnly = false;
     this.sources = [];
-    this.archives = [];
   }
   async fresh(seed: number, localOnly = false) {
     const shelf = this.requireShelf();
@@ -223,7 +202,6 @@ export class Continuity {
       this.state = state;
       this.runId = runId;
       this.sources = [];
-      this.archives = [];
       this.heads = claims;
       this.skipped = skipped;
       this.fileOrigin = false;
@@ -303,19 +281,11 @@ export class Continuity {
       (saved.heads.length ||
         skipped.length ||
         saved.sources.length ||
-        (saved.archives?.length ?? 0) ||
         (state.season.chapter?.claims.length ?? 0) ||
         (state.season.chapter?.inputs.length ?? 0))
     )
       throw new Error("This season is played on its own and does not change anyone's saved history.");
     const sources = structuredClone(saved?.sources ?? []);
-    const archives = structuredClone(saved?.archives ?? []);
-    if (
-      !Array.isArray(sources) ||
-      !Array.isArray(archives) ||
-      (!file && retainedLength(sources, archives) > this.archiveLimit)
-    )
-      throw new Error('The saved archive is too large to load.');
     this.invalidate();
     this.state = state;
     this.heads = heads;
@@ -324,18 +294,16 @@ export class Continuity {
     this.fileOrigin = file || saved.fileOrigin;
     this.localOnly = saved.localOnly === true;
     this.sources = sources;
-    this.archives = archives;
     this.status =
       'The people saved with this run have been restored. Their current browser histories were not loaded. Importing a file gives this run no permission to update those histories.';
     if (skipped.length) this.status += ` ${skipped.map((s) => s.reason).join(' ')}`;
   }
-  ownership(archives = true): Ownership {
+  ownership(sources = true): Ownership {
     return structuredClone({
       runId: this.runId,
       heads: this.heads,
       ...(this.skipped.length ? { skipped: this.skipped } : {}),
-      sources: archives ? this.sources : [],
-      archives: archives ? this.archives : [],
+      sources: sources ? this.sources : [],
       fileOrigin: this.fileOrigin,
       localOnly: this.localOnly,
     });
@@ -409,13 +377,12 @@ export class Continuity {
         );
       const parent = this.heads.find((p) => p.castId === castId);
       let envelope: PersonaEnvelope;
-      let raw: unknown;
-      let known: string | undefined;
+      let check: { sha256: string; atMs: number };
       if (!person.body.alive) {
         if (!parent)
           throw new Error('This run controls no living history for this person that it can close.');
         if (parent.terminal) return;
-        raw = canonicalPersona(archiveOf(state.climb));
+        check = runCheck(state.climb);
         const closed = await closePersonaBranch(parent, this.source(), Math.round(person.now * 60_000));
         const { revision: _revision, ...body } = closed;
         envelope = await createPersona({
@@ -423,16 +390,12 @@ export class Continuity {
           transfer: {
             ...body.transfer,
             hostRun: runId,
-            terminalCheckpoint: {
-              sha256: await digest(raw as string),
-              atMs: archiveOf(state.climb).current.at,
-            },
+            terminalCheckpoint: { sha256: check.sha256, atMs: check.atMs },
           },
         });
       } else {
-        const captured = await climberTransfer(state.climb, person.id);
-        raw = captured.raw;
-        known = captured.transfer.checkpoint.sha256;
+        const captured = climberTransfer(state.climb, person.id);
+        check = captured.transfer.checkpoint;
         const branchId = fork ? crypto.randomUUID() : (parent?.branchId ?? crypto.randomUUID());
         envelope = await createPersona({
           format: 'hf-persona/1',
@@ -446,29 +409,12 @@ export class Continuity {
         });
       }
       if (!current()) throw new Error('The run changed before the history could be saved.');
-      // Preserve full actual source before publication, including failed CAS attempts, local only.
-      if (raw) {
-        if (typeof raw !== 'string') throw new Error('The complete HF source archive is unavailable.');
-        const sha256 = known ?? (await digest(raw));
-        if (!current()) throw new Error('The run changed before the history could be saved.');
-        const existing = this.archives.find((a) => a.sha256 === sha256);
-        if (existing && existing.raw !== raw) throw new Error('Conflicting complete source archive.');
-        // One Run lives the whole season, so this archive contains the person's earlier ones. Keep the newest.
-        const retained = [
-          ...this.sources.filter((s) => s.envelope.castId !== castId || s.archiveSha256 === sha256),
-          { revision: envelope.revision, source: envelope.source, envelope, archiveSha256: sha256 },
-        ];
-        const archives = (existing ? this.archives : [...this.archives, { sha256, raw }]).filter((a) =>
-          retained.some((s) => s.archiveSha256 === a.sha256),
-        );
-        if (retainedLength(retained, archives) > this.archiveLimit)
-          throw new Error(
-            'Complete source archive exceeds capacity. Download this run. This history was not published.',
-          );
-        this.sources = retained;
-        this.archives = archives;
-        this.changed();
-      }
+      // Kept before publication, including failed attempts. The newest one for each person is enough.
+      this.sources = [
+        ...this.sources.filter((s) => s.envelope.castId !== castId),
+        { revision: envelope.revision, source: envelope.source, envelope, runSha256: check.sha256 },
+      ];
+      this.changed();
       if (!current()) throw new Error('The run changed before the history could be saved.');
       await shelf.request({
         action: 'put',
@@ -481,7 +427,7 @@ export class Continuity {
       );
       this.key = crypto.randomUUID();
       this.lab.setPersonaRecording(this.key);
-      this.status = `${person.name}: ${envelope.terminal ? 'This history has ended.' : 'The current history has been saved.'} Details that other games cannot use remain in the local export.`;
+      this.status = `${person.name}: ${envelope.terminal ? 'This history has ended.' : 'The current history has been saved.'} Details that other games cannot use stay in this season.`;
       this.changed();
       if (current()) await this.recording();
     });
@@ -544,8 +490,7 @@ export type Ownership = {
   skipped?: SkippedHistory[];
   fileOrigin: boolean;
   localOnly?: boolean;
-  sources: SourceArchive[];
-  archives?: RawArchive[];
+  sources: SourceRecord[];
 };
 
 /** Only the protected path selects a file session. */

@@ -110,7 +110,8 @@ it.each(['wrong-parent', 'rejected', 'missing'])(
   'aborts %s preparation without replacing the installed run',
   async (failure) => {
     const { createRun, createPerson, inspect } = await import('@adam0white/human-framework');
-    const { archiveOf, FRAMEWORK_VERSION, hfRunOf, need } = await import('../src/sim/hf4.ts');
+    const { FRAMEWORK_VERSION, hfRunOf, need } = await import('../src/sim/hf4.ts');
+    const { archiveOf } = await import('./archive.ts');
     const { openingParty } = await import('../src/sim/season.ts');
     const { preparePersonaLife } = await import('@adam0white/lab-client');
     const spec = archiveOf(newSeason(7).climb).initial.spec;

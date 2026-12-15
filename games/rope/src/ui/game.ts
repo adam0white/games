@@ -4,7 +4,6 @@
  * state and the input log, and the export replays exactly.
  */
 
-import { inspect, type RunArchive, replay as replayHF, restoreRun } from '@adam0white/human-framework';
 import {
   canonicalPersona,
   FEEDBACK_LABELS,
@@ -492,7 +491,7 @@ export class Game {
     this.sheet.setAttribute('aria-busy', 'true');
     if (this.pageEl) this.pageEl.inert = true;
     this.paceEl.textContent = 'Saving. Time is paused.';
-    // Yield before materializing the full exact HF archive while time is paused.
+    // Let the pause show before the copy is made.
     this.saveTask = (async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       if (!current()) return;
@@ -536,7 +535,7 @@ export class Game {
       edition: CAST_EDITION,
       ...(nativeStore.holdsParts() ? {} : parts),
       engine: ENGINE_VERSION,
-      // A person's source archive is for a file the player downloads. Every save would carry it again.
+      // The people who left are for a file the player downloads. Every save would carry them again.
       ownership: this.continuity.ownership(false),
       season: { ...this.season, start: null },
       inputs: climb.inputs,
@@ -2747,7 +2746,6 @@ export class Game {
     return {
       ...exportClimb(this.start, this.climb, FRAMEWORK_VERSION, this.season.chapter, this.season.past),
       castSources: structuredClone(this.continuity.sources),
-      castArchives: structuredClone(this.continuity.archives),
       ...(this.continuity.skipped.length ? { castSkipped: structuredClone(this.continuity.skipped) } : {}),
     };
   }
@@ -2773,7 +2771,6 @@ export class Game {
       current: {
         ...exportClimb(start, climb, FRAMEWORK_VERSION, season.chapter, season.past),
         castSources: structuredClone(this.continuity.sources),
-        castArchives: structuredClone(this.continuity.archives),
         ...(this.continuity.skipped.length ? { castSkipped: structuredClone(this.continuity.skipped) } : {}),
       },
     };
@@ -3242,7 +3239,7 @@ export class Game {
       this.showDebrief();
     };
     // The comparison reads what was said and where people were. It does not need a copy of everyone's history.
-    const { hf: _hf, hfPhase: _phase, people: _people, ...played } = climb;
+    const { hfPhase: _phase, people: _people, ...played } = climb;
     w.postMessage({ start: this.start, played: JSON.stringify(played) });
     this.showDebrief();
     clearTimeout(this.prepareTimer);
@@ -3461,7 +3458,7 @@ function factsFor(c: ClimbState, id: string) {
   return f;
 }
 
-// Refuse oversized or unsafe input before replay or installation. No archive is shortened to fit.
+// Refuse oversized or unsafe input before replay or installation. No file is shortened to fit.
 const FILE_BYTES = 128 * 1024 * 1024;
 const SESSION_BYTES = 512 * 1024 * 1024;
 function finiteJSON(text: string, limit = FILE_BYTES): any {
@@ -3525,69 +3522,25 @@ async function validateFileSources(save: Save, original?: Ownership): Promise<vo
   skippedMetadata(ownership, 'skipped', retained);
   skippedMetadata(original, 'skipped', retained);
   await Promise.all(records.map((p) => validatePersona(p)));
-  const pool = ownership.archives ?? [];
-  if (!Array.isArray(pool) || new Set(pool.map((a) => a.sha256)).size !== pool.length)
-    throw new Error('Invalid complete source archive pool.');
-  const verified = new Map<string, ReturnType<typeof validatedHF>>();
-  for (const archive of pool) {
-    if (
-      !archive ||
-      typeof archive.raw !== 'string' ||
-      typeof archive.sha256 !== 'string' ||
-      (await fileDigest(archive.raw)) !== archive.sha256
-    )
-      throw new Error('The complete source archive does not match its receipt.');
-    const data = validatedHF(finiteJSON(archive.raw, SESSION_BYTES));
-    const replayed = replayHF(data);
-    if (!replayed.ok || !replayed.value.verified || replayed.value.fullHash !== data.hashes.full)
-      throw new Error('The complete source archive does not replay exactly.');
-    verified.set(archive.sha256, data);
-  }
   for (const source of ownership.sources) {
     if (
       !source ||
       typeof source.revision !== 'string' ||
       !source.envelope ||
       !source.source ||
-      typeof source.archiveSha256 !== 'string'
+      typeof source.runSha256 !== 'string'
     )
-      throw new Error('Invalid complete source archive.');
+      throw new Error('Invalid record of a saved person.');
     const envelope = await validatePersona(source.envelope);
     if (envelope.revision !== source.revision || !sameFileValue(envelope.source, source.source))
-      throw new Error('The source archive has no matching provenance.');
-    const archive = verified.get(source.archiveSha256);
+      throw new Error('The record of a saved person has no matching provenance.');
     const receipt = (
       envelope.terminal ? envelope.transfer.terminalCheckpoint : envelope.transfer.checkpoint
     ) as { sha256?: string; atMs?: number } | undefined;
-    if (!archive || receipt?.sha256 !== source.archiveSha256 || receipt.atMs !== archive.current.at)
-      throw new Error('The complete source archive does not match its receipt.');
-    const restored = restoreRun(archive);
-    if (!restored.ok) throw new Error('The complete source archive cannot be restored.');
-    if (!envelope.terminal) {
-      portableOf(envelope);
-      const portable = envelope.transfer.portable as { source?: { personId?: string } } | undefined;
-      const who = portable?.source?.personId;
-      if (!who) throw new Error('The source person is unavailable.');
-      const reading = inspect(restored.value, {
-        perspective: { kind: 'host' },
-        people: [who],
-        select: ['persona'],
-        portable: { person: who, castId: envelope.castId, castRevision: envelope.castRevision },
-      });
-      if (!reading.ok) throw new Error('The source person cannot be projected.');
-      const projection = reading.value.people[0]?.parts.find((p) => p.select === 'persona')?.value;
-      if (!sameFileValue(projection, envelope.transfer.portable))
-        throw new Error('The saved person differs from the complete source archive.');
-    }
+    if (receipt?.sha256 !== source.runSha256 || !Number.isSafeInteger(receipt.atMs))
+      throw new Error('The saved person does not match the season they left.');
+    if (!envelope.terminal) portableOf(envelope);
   }
-}
-function validatedHF(value: unknown) {
-  const result = restoreRun(value as Parameters<typeof restoreRun>[0]);
-  if (!result.ok)
-    throw new Error(
-      'This HF archive uses an unsupported version or invalid state. Keep the file and start fresh.',
-    );
-  return value as RunArchive;
 }
 /** Plain words for accepted activities that can be seen from the slope. */
 const ACTIVITY_WORDS: Record<string, string> = {
@@ -3633,7 +3586,6 @@ type Rebuild = <P, T>(frames: Generator<P, T, void>) => Promise<T>;
 async function checkPublicReplay(
   raw: ReturnType<typeof exportClimb> & {
     castSources?: unknown;
-    castArchives?: unknown;
     castSkipped?: unknown;
   },
   rebuild: Rebuild,
@@ -3650,7 +3602,7 @@ async function checkPublicReplay(
     ...(raw.chapter?.inputs ?? []),
     ...(Array.isArray(raw.castSources) ? raw.castSources.map((s) => s?.envelope) : []),
   ]);
-  const { castSources: _sources, castArchives: _archives, castSkipped: _skipped, ...packet } = raw;
+  const { castSources: _sources, castSkipped: _skipped, ...packet } = raw;
   if (!sameFileValue(packet, exportClimb(raw.start, climb, FRAMEWORK_VERSION, raw.chapter, raw.past)))
     throw new Error('The public export metadata does not match its complete replay.');
   return { season, climb };
@@ -3755,7 +3707,6 @@ async function decodeFile(
           prepared.save.season.past,
         ),
         castSources: prepared.save.ownership?.sources ?? [],
-        castArchives: prepared.save.ownership?.archives ?? [],
         ...(prepared.save.ownership?.skipped?.length ? { castSkipped: prepared.save.ownership.skipped } : {}),
       })
     )
@@ -3770,7 +3721,6 @@ async function decodeFile(
       !played ||
       !sameFileValue(played.inputs.slice(0, base.inputs.length), base.inputs) ||
       !sameFileValue(prepared.save.ownership?.sources, base.ownership?.sources) ||
-      !sameFileValue(prepared.save.ownership?.archives ?? [], base.ownership?.archives ?? []) ||
       !sameFileValue(prepared.save.ownership?.skipped ?? [], base.ownership?.skipped ?? []) ||
       !sameFileValue(prepared.save.season.chapter, base.season.chapter) ||
       prepared.save.ownership?.heads.length ||
@@ -3802,7 +3752,6 @@ async function decodeFile(
             heads: [],
             fileOrigin: true,
             sources: structuredClone(raw.castSources ?? []),
-            archives: structuredClone(raw.castArchives ?? []),
             ...(Object.hasOwn(raw, 'castSkipped') ? { skipped: skippedMetadata(raw, 'castSkipped')! } : {}),
           },
         },
@@ -3830,7 +3779,6 @@ async function decodeFile(
         prepared.save.season.past,
       ),
       castSources: prepared.save.ownership.sources,
-      castArchives: prepared.save.ownership.archives ?? [],
       ...(prepared.save.ownership.skipped?.length ? { castSkipped: prepared.save.ownership.skipped } : {}),
     },
   });

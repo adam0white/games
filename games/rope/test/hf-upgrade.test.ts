@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { queueInput, restore, snapshot, step } from '../src/sim/climb.ts';
-import { archiveOf, FRAMEWORK_VERSION } from '../src/sim/hf4.ts';
+import { queueInput, readSaved, restore, snapshot, step } from '../src/sim/climb.ts';
+import { FRAMEWORK_VERSION, packState } from '../src/sim/hf4.ts';
 import { exportClimb, newSeason, replayExport } from '../src/sim/season.ts';
+import { archiveOf } from './archive.ts';
 import { proofHash } from './prose-proof.ts';
 
 it('pins the current published HF runtime in complete replay and source archives', () => {
@@ -26,15 +27,18 @@ it('refuses old HF3 saves explicitly instead of converting private actors', () =
 });
 it.each(['4.8.1', '4.13.0'])('tells players to start fresh when a %s save is restored', (version) => {
   const { climb } = newSeason(7);
-  const old = JSON.parse(snapshot(climb));
-  old.hf.engine.package = `@adam0white/human-framework@${version}`;
+  const old = JSON.parse(packState(climb));
+  old.hfCopy.engine.package = `@adam0white/human-framework@${version}`;
   expect(() => restore(JSON.stringify(old))).toThrow(/start a fresh season/i);
+  const file = JSON.parse(snapshot(climb));
+  file.run.engine = old.hfCopy.engine.package;
+  expect(() => readSaved(JSON.stringify(file))).toThrow(/start a fresh season/i);
 });
 // Seed-7 three-minute control rebased on published HF 4.17.0; old engine hashes are not compared.
 it('retains current full-state replay hashes', () => {
   const { climb } = newSeason(7);
   for (let i = 0; i < 3; i++) step(climb);
   expect(proofHash(JSON.parse(snapshot(climb)))).toBe(
-    '01e45383e9d11686e004681ecabd652124b8a09604e6ba3922fd0415abed556a',
+    '8b8f53660baa87ec54972fcd84030568037ca350d6012dd3b2c423a2bca59e2c',
   );
 });

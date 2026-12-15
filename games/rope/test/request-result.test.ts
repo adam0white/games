@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, MOUNTAINS, type NewInput, queueInput, snapshot } from '../src/sim/climb.ts';
-import { ENGINE_VERSION } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 import { displayText } from '../src/ui/plain-english.ts';
@@ -69,12 +69,11 @@ async function boot() {
       runId: 'local-test-fixture',
       heads: [],
       sources: [],
-      archives: [],
       fileOrigin: false,
       localOnly: true,
     },
     engine: ENGINE_VERSION,
-    state: snapshot(climb),
+    state: packState(climb),
     season,
     start: season.start,
     inputs: [],
