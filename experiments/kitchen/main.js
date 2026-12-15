@@ -70,6 +70,19 @@ const storeTrays = () => { const o = readJson(TRAY_KEY, null); if (Array.isArray
 const STAFF_KEY = 'kitchen-staff';
 const staff = (() => { const o = readJson(STAFF_KEY, null); return Array.isArray(o) ? o.filter(x => x && Number.isFinite(x.look) && (x.kind === 'hired' || x.kind === 'owed')).slice(0, sim.STAFF_MAX).map(x => ({ look: x.look | 0, kind: x.kind, name: String(x.name ?? 'Pip').slice(0, 12), fresh: !!x.fresh })) : []; })();
 const storeStaff = () => writeJson(STAFF_KEY, staff.map(({ look, kind, name, fresh }) => ({ look, kind, name, ...(fresh ? { fresh } : {}) })));
+// Once for each day staff worked: wages for hired staff (as much as there is); owed shifts are done. A beaten guest works
+// the rest of today and all of tomorrow, then goes home. STAFF_DUE is set while such a day runs, so a day left by Menu or
+// by a reload is settled too.
+const STAFF_DUE = 'kitchen-staffdue';
+function settleStaff() {
+  let wages = 0;
+  for (const m of staff) if (m.kind === 'hired') { const w = Math.min(save.coins, sim.wage(save.tier)); save.coins -= w; wages += w; }
+  const freed = staff.filter(m => m.kind === 'owed' && !m.fresh); for (const m of freed) staff.splice(staff.indexOf(m), 1);
+  for (const m of staff) delete m.fresh;
+  storeStaff(); write(STAFF_DUE, '0');
+  return wages;
+}
+if (read(STAFF_DUE) === '1') { settleStaff(); store(); }   // the last day with staff was left by a reload
 // No look button: art directions are picked by link (?look=storybook), and the pick sticks on this device.
 let lookId = LOOK_IDS.includes(query.get('look')) ? query.get('look') : LOOK_IDS.includes(read(LOOK_KEY)) ? read(LOOK_KEY) : 'diner';
 if (LOOK_IDS.includes(query.get('look'))) write(LOOK_KEY, lookId);
@@ -182,7 +195,7 @@ const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   { const on = !!rush && (playing || name === 'paused'); $('rail').style.display = on ? 'flex' : 'none'; $('rail').style.visibility = playing ? '' : 'hidden'; $('rushHud').style.display = on ? 'flex' : 'none'; $('rank').style.display = on ? 'none' : ''; $('coins').style.display = on ? 'none' : ''; document.body.classList.toggle('rush', on); $('rushMission').style.visibility = playing ? '' : 'hidden'; }
   if (art && !playing && name !== 'paused') { art.knife.rest(); if (flames) flames.visible = false; art.pan.rotation.x = 0; art.panGlow.material.opacity = 0; art.microLight.intensity = 0; art.microGlass.material.opacity = 0; }
   if (name === 'menu') menu();
-  if (name === 'play') missionChip();
+  if (name === 'play') { missionChip(); renderLine(); }   // the waiting line is hidden off play; back on play it shows again
   // A story card waits under the pause and extra cards; leaving for the menu drops it.
   $('story').style.visibility = name === 'play' ? '' : 'hidden';
   if (name === 'menu' || name === 'dayEnd' || name === 'shop') $('story').style.display = 'none';
@@ -261,7 +274,7 @@ function beginDay() {
   // Staff come in for the shift. A guest who owes a shift may rebel at some point today.
   const rr = sim.rng(seed ^ 0xbad);
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
-  staffIn();
+  staffIn(); if (staff.length) write(STAFF_DUE, '1');
   song?.start(seed);
   rec.start({ ...tamperMark(), day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), strict: opts.get('strict'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
@@ -307,7 +320,7 @@ function order() {
   if (g.tut === 0) coach(t('t1'));
   if (g.critic) { banner(t('criticIn'), t('criticSub', { name: g.critic })); coach(t('criticRules'), 5); heartOn(true); rec.event('critic', { step: 'in', recipe: g.recipe }); }
   if (g.mood) { g.model?.bubble.show(null, g.mood); coach(t('mood_' + g.mood), 3); later(1100, () => { if (g?.model && phase === 'order') g.model.bubble.show(art.thumb(dishModel(g.recipe))); }); }
-  wheelBtn(!g.critic && (wheelOn() || (wheelSoon() ? 'locked' : false)));
+  g.wheelOffer = !g.critic && (wheelOn() || (wheelSoon() ? 'locked' : false)); wheelBtn(g.wheelOffer);   // wheelOffer: still on offer for this order (a pause hides the button, resume shows it again)
   wait(g.tut === 0 ? 2.2 : g.critic ? 3.6 : g.mood ? 3.2 : wheelOn() ? 1.6 : 1.1, () => { if (phase !== 'order') return; wheelBtn(false); if (storyOpen()) pendingCatch = g; else startCatch(); });
 }
 function dishModel(id) { const r = RECIPES[id]; if (r.dish) return r.dish; if (r.bowl) return 'bowl'; const first = Object.keys(r.need)[0]; return ING[first]?.chop ?? ING[first]?.model ?? 'carrot'; }
@@ -500,13 +513,13 @@ let cook = null;
 function startChop() {
   phase = 'chop'; art.view('chop');
   const need = g.need, ids = Object.entries(need).flatMap(([id, n]) => Array(n).fill(id));
-  const n = ids.length, span = Math.min(0.72, n * 0.17);
+  const n = ids.length, span = Math.min(0.72, n * 0.17), rr = sim.rng((day.seed ^ 0x63686f70) + (g.rush ? g.rush.n : day.i) * 7919 + g.step * 131);   // its own stream: the same seed lays the same board
   const pieces = ids.map((id, i) => {
     const m = lie(art.item(itemModel(id), 0.24)); const x = n === 1 ? 0 : -span / 2 + span * i / (n - 1);
-    m.position.set(x, TOP + 0.045, 0.12 + (i % 2 ? 0.07 : -0.05)); m.rotation.y = (Math.random() - 0.5) * 0.6; art.world.add(m); seat(m);
+    m.position.set(x, TOP + 0.045, 0.12 + (i % 2 ? 0.07 : -0.05)); m.rotation.y = (rr() - 0.5) * 0.6; art.world.add(m); seat(m);
     const hw = Math.min(0.13, new art.THREE.Box3().setFromObject(m).getSize(new art.THREE.Vector3()).x / 2), s0 = m.scale.x;
     art.popIn(m, false);
-    return { id, m, cuts: 0, x, z0: m.position.z, ph: Math.random() * 6.28, hw, s0 };
+    return { id, m, cuts: 0, x, z0: m.position.z, ph: rr() * 6.28, hw, s0 };
   });
   cook = { kind: 'chop', pieces, t0: clock, cuts: sim.chopCuts(save), slide: sim.chopSlide(save) * sim.knifeCalm(save.built.knife), reach: sim.knifeReach(save.built.knife, gradeNow()), slow: sim.knifeSlow(gradeNow()), bits: [], missRow: 0 };
   banner(t('chop'), t(coarse || touchSeen ? 't3' : 'chopSub'));
@@ -592,7 +605,8 @@ function land(x) {
 function combo(n, s) { floater({ x: s.x, y: s.y - 40 }, t('combo', { n }), 'gold'); SFX.coin(); g.combo = Math.max(g.combo ?? 0, n); }
 const reach = () => Math.max(34, Math.min(innerWidth, innerHeight) * 0.09);
 function stepChop() {
-  for (const p of cook.pieces) if (!p.done) { p.m.position.x = p.x + Math.sin(clock * (1.1 + cook.slide * 3.5) + p.ph) * cook.slide * 0.7; p.m.position.z = p.z0 + Math.cos(clock * 1.1 + p.ph) * cook.slide * 0.15; }
+  const at = clock - cook.t0;   // station time: the same strike at the same moment meets the same board
+  for (const p of cook.pieces) if (!p.done) { p.m.position.x = p.x + Math.sin(at * (1.1 + cook.slide * 3.5) + p.ph) * cook.slide * 0.7; p.m.position.z = p.z0 + Math.cos(at * 1.1 + p.ph) * cook.slide * 0.15; }
 }
 
 // Fry: hold to heat, let go in the green. The food sits in the pan's bowl, flips twice, and browns golden, then brown, then black.
@@ -730,7 +744,8 @@ function stepBlend(dt) { if (cook.over) return; cook.fill = Math.max(cook.kept, 
 
 function finishStep(kind, q) {
   cook.over = true; g.q.push(q); (g.cooked ??= []).push([kind, q]);   // g.q starts with the catch; g.cooked is the cook steps alone
-  const word = kind === 'fry' && q === 0 ? 'burnt' : q >= 0.9 ? 'perfect' : q >= 0.6 ? 'good' : 'ok';
+  const sent = !rush && save.tutorial && !g.critic && kind !== 'chop' && q < 1 && opts.get('strict') === 'on';   // strict guests will send it back: not "Perfect!"
+  const word = kind === 'fry' && q === 0 ? 'burnt' : q >= 0.9 && !sent ? 'perfect' : q >= 0.6 ? 'good' : 'ok';
   if (word === 'burnt') { SFX.burnt(); art.steam(new art.THREE.Vector3(PAN.x, TOP + 0.15, PAN.z), 8); } else SFX.good();
   banner(t(word)); coach(null); fingerOff();
   rec.event('cook', { step: kind, q: +q.toFixed(2) });
@@ -780,7 +795,7 @@ function payUp() {
   {
     g.model?.play('emote-yes', true); g.model?.bubble.show(null, g.bill.thrown ? 'rude' : 'happy'); if (!g.bill.thrown) SFX.happy();
     floater(worldPx(3.25, 1.9, 0.95), '★'.repeat(g.bill.stars), 'gold pay');
-    if (g.golden) { banner(t(g.goldenWon ? 'goldenWon' : 'goldenLost')); if (g.goldenWon) { flash(); SFX.star(); } }
+    if (g.golden && !g.bill.strict) { banner(t(g.goldenWon ? 'goldenWon' : 'goldenLost')); if (g.goldenWon) { flash(); SFX.star(); } }
     // The total is keyed in digit by digit, a click a key.
     const digits = String(g.bill.total);
     for (let i = 1; i <= digits.length; i++) later(i * 85, () => { if (!g) return; art.register.press(i * 5 + (+digits[i - 1])); art.register.display(digits.slice(0, i)); SFX.key(); });
@@ -823,9 +838,9 @@ function closeRegister() {
   if (phase !== 'close') return;
   phase = 'leave'; art.register.close(); SFX.clunk(); buzz(30); art.shake(0.5); fingerOff(); coach(null);
   art.register.display('0');
-  const m = g.model, d = dish; dish = null;
+  const m = g.model, d = dish;
   wait(0.5, () => {
-    if (d) art.world.remove(d);
+    if (d) art.world.remove(d); if (dish === d) dish = null;   // kept until now: a quit in between removes it
     $('ticket').style.display = 'none';
     if (m && g.joinAfter && addStaff('owed', m)) { m.bubble.hide(); }
     else if (m) { m.bubble.hide(); if (g.bill.dashed) { m.speed = 4.2; m.play('sprint'); } art.walkTo(m, 6.5, 1.6, () => { m.gone = true; }); if (g.bill.dashed) m.play('sprint'); }
@@ -848,13 +863,7 @@ function endDay() {
   const fin = save.tutorial ? tally({ type: 'dayEnd', extras: day.extras, served: day.served }) ?? [] : [];
   save.tutorial = true; save.day++; save.dayAtTier++;
   save.best = Math.max(save.best, day.earned + day.tips);
-  // Wages for hired staff (as much as there is); owed shifts are done.
-  let wages = 0;
-  for (const m of staff) if (m.kind === 'hired') { const w = Math.min(save.coins, sim.wage(save.tier)); save.coins -= w; wages += w; }
-  // A beaten guest works the rest of today and all of tomorrow, then goes home.
-  const freed = staff.filter(m => m.kind === 'owed' && !m.fresh); for (const m of freed) staff.splice(staff.indexOf(m), 1);
-  for (const m of staff) delete m.fresh;
-  storeStaff(); hud();
+  const wages = settleStaff(); hud();
   store();
   const stars = day.stars.length ? Math.round(day.stars.reduce((a, b) => a + b, 0) / day.stars.length) : 0;
   rec.end('day', { day: save.day - 1, tier: save.tier, served: day.served, coins: day.earned + day.tips, stars });
@@ -951,6 +960,12 @@ function shop(fresh = null) {
   for (const j of $('builds').querySelectorAll('.jump button')) j.addEventListener('click', () => { SFX.tap(); const b = boxes[j.dataset.j]; b.scrollIntoView({ block: 'start', behavior: 'smooth' }); b.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); });   // focus follows, so Tab carries on from there
 }
 addEventListener('storage', e => { if (e.key === GEAR_KEY) { gear = [...new Set([...readGear(), ...gear])]; if (screen === 'shop') shop(); } });   // gear bought in another tab shows here
+// Another tab saved the game: on the menu or in the shop (no day under way here) take its save, so this tab never writes an older one back.
+addEventListener('storage', e => {
+  if ((e.key !== KEY && e.key !== STORY_KEY) || (screen !== 'menu' && screen !== 'shop')) return;
+  adopt(readJson(KEY, null)); { const st = story.clean(readJson(STORY_KEY, null)); if (st) save.story = st; }
+  art?.setRestaurant(save); if (screen === 'shop') { const sc = $('builds').scrollTop; shop(); $('builds').scrollTop = sc; } else menu(); hud();
+});
 let shopFold = false;   // the folded list of parked buildings stays as the player left it while the page lives
 function gearIt(id) {
   // Another tab may have bought or spent since this page read its save: take what is stored, then decide.
@@ -1119,7 +1134,7 @@ function wheelBtn(on) {
 let wheelAt = 0;   // when the wheel opened: a tap or key within 300 ms was meant for what came before (as the story card)
 function openWheel(ctx) {
   if (!g?.model) return;
-  wheelAt = performance.now(); wheelCtx = ctx; phase = 'wheel'; wheelBtn(false); coach(null); fingerOff(); SFX.spin();
+  wheelAt = performance.now(); wheelCtx = ctx; phase = 'wheel'; wheelBtn(false); g.wheelOffer = false; coach(null); fingerOff(); SFX.spin();
   const ids = sim.WHEEL_IDS.filter(id => !(ctx === 'payback' && (id === 'rob' || id === 'hire')));
   $('wheelItems').innerHTML = ids.map((id, i) => {
     const a = (i / ids.length) * Math.PI * 2 - Math.PI / 2, r = 40, off = id === 'hire' && staff.length >= sim.STAFF_MAX;
@@ -1229,7 +1244,7 @@ $('fightTap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopP
 function addStaff(kind, model, walk = true) {
   if (staff.length >= sim.STAFF_MAX) { coach(t('staffFull'), 3); return false; }
   const m = { look: g?.look ?? 0, kind, name: NAMES[Math.floor(Math.random() * NAMES.length)], model, ...(kind === 'owed' ? { fresh: true } : {}) };
-  staff.push(m); storeStaff();
+  staff.push(m); storeStaff(); write(STAFF_DUE, '1');   // they work today: a day left early still settles them
   if (model) { model.bubble.hide(); if (walk) art.stunt(model, 'join', { staffSlot: staff.length - 1 }); }
   floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, t(kind === 'hired' ? 'hiredLine' : 'owedLine', { name: m.name, n: sim.wage(save.tier) }), 'gold');
   rec.event('staff', { kind, n: staff.length });
@@ -1319,7 +1334,7 @@ function robChoice(id) {
   if (id === 'give') { robbed(robber.till, 'gave'); banner(t('robGave', { n: robber.till })); return robberGone(false); }
   if (id === 'alarm') {
     SFX.ding(); later(200, () => SFX.ding());
-    const ok = Math.random() < 0.5;
+    const ok = sim.rng(day.seed ^ 0x616c726d)() < 0.5;   // its own stream of the day seed (one robbery a day at most)
     if (ok) { banner(t('robAlarmOk')); rec.event('robber', { step: 'alarm', took: 0 }); } else { banner(t('robAlarmNo', { n: robber.take })); robbed(robber.take, 'alarmFailed'); }
     return robberGone(ok);
   }
@@ -1389,7 +1404,7 @@ function nightMenu() {
   const open = sh.rungsOpen(save); if (pickRung != null && !(pickRung <= rushSave.rung && pickRung < open)) pickRung = null;
   const at = pickRung ?? rungAt();
   $('laneRush').textContent = at == null ? t('rush') : t('laneRush', { n: at + 1, m: sh.LADDER.length });
-  $('rush').innerHTML = at == null ? `🔥 ${esc(t('shiftOpen'))} <small>${starRow(rushSave.stars?.[save.tier] ?? 0)}</small>` : `${esc(rungLabel(at))} <small>${esc(rungGoal(at))}</small>`;
+  $('rush').innerHTML = at == null ? `🔥 ${esc(t('shiftOpen'))} <small>${starRow(rushSave.stars?.[save.tier] ?? 0)}</small>` : `${esc(rungLabel(at))} <small>${esc(pickRung != null ? '★★★' : rungGoal(at))}</small>`;   /* a picked shift is a cleared one, played again for three stars */
   const pips = sh.LADDER.slice(0, Math.min(sh.LADDER.length, open + 1)).map((R, i) => (i >= open ? `<button class="pip lock" data-lock="${R.from}">🔒</button>` : `<button aria-pressed="${i === pickRung}" class="pip${i === at ? ' at' : ''}${i > rushSave.rung ? ' lock' : ''}" data-rung="${i}"${i > rushSave.rung ? ' disabled' : ''}><b>${i + 1}</b><i>${i < rushSave.rung || rushSave.rungs[i] ? starRow(rushSave.rungs[i] ?? 0) : NIGHT_ICON[R.night]}</i></button>`)).join('');
   $('nights').innerHTML = save.tutorial && rushSave.plays ? pips : '';
   $('nights').querySelector('.at')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
@@ -1557,7 +1572,7 @@ function stepPeople() {
     if (p.state !== 'wait' || !p.m) continue;
     const low = p.e.left / p.e.full < 0.2 && !(p.e.frozen > 0);
     if (low !== p.low) { p.low = low; p.m.play(low ? 'emote-no' : 'idle'); }
-    if (p.halo) p.halo.visible = !(p.e.left / p.e.full < URGENT && !(p.e.frozen > 0)) || Math.sin(clock * 14) > -0.3;   // an urgent guest's halo blinks with the ticket
+    if (p.halo) p.halo.visible = calm || !(p.e.left / p.e.full < URGENT && !(p.e.frozen > 0)) || Math.sin(clock * 14) > -0.3;   // an urgent guest's halo blinks with the ticket (steady under reduced motion)
   }
 }
 // ---------- the wheel in a Rush: tap a guest's ticket. The rules and the prices are in shift.js (act).
@@ -1591,9 +1606,9 @@ function doAct(id) {
   closeActs(); applyAct(e, id, false);
 }
 function applyAct(e, id, won) {
-  const s = rush, out = sh.act(s, e, id, won); if (!out) return;
+  const s = rush, mood = e.mood, out = sh.act(s, e, id, won); if (!out) return;
   ({ kick_out: SFX.boing, slap: SFX.slap, fridge: SFX.whoosh, pan: SFX.sizzle, microwave: SFX.ding, cook_self: SFX.sizzle, lock_out: SFX.clunk, trash: SFX.crash, rob: SFX.jingle, hire: SFX.happy, fight: SFX.punch }[id] ?? SFX.tap)();
-  const fin = tally({ type: 'wheel', action: id }); for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, `✓ ${doneText(o)} +${o.reward}`, 'gold');
+  const fin = tally({ type: 'wheel', action: id, mood }); for (const o of fin ?? []) floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, `✓ ${doneText(o)} +${o.reward}`, 'gold');
   rec.event('wheel', { action: id, mood: e.mood, when: 'rush', left: Math.round(e.left), won: id === 'fight' ? won : undefined });
   const at = { x: innerWidth / 2, y: innerHeight * 0.3 };
   floater(at, `${WHEEL_ICON[id]} ${t('rd_' + id + (id === 'fight' && !won ? '_lost' : ''), { n: out.coins })}`, out.closed || (id === 'fight' && !won) ? 'bad' : 'gold');
@@ -1615,7 +1630,7 @@ function railBars() {
     if (f < 0.35 && s.nerve > 0 && !e.ready && !rushHinted && !actsFor && phase === 'sky' && !s.at && Object.keys(s.acts).length === 0 && rushSave.plays < 4) { rushHinted = true; const r = c.getBoundingClientRect(); floater({ x: r.left + r.width / 2, y: r.bottom + 26 }, t('actsHint'), 'gold'); }
   });
   const left = Math.max(0, s.secs - s.t), tg = sh.targets(save, s.night), next = tg.find(x => s.coins < x);
-  $('rushClock').textContent = s.doors ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : t('rushLast');
+  const up = Math.ceil(left); $('rushClock').textContent = s.doors ? `${Math.floor(up / 60)}:${String(up % 60).padStart(2, '0')}` : t('rushLast');
   $('rushClock').classList.toggle('low', s.doors && left < 15);
   $('rushStrikes').textContent = '✗'.repeat(Math.min(3, s.strikes)) + '·'.repeat(Math.max(0, 3 - s.strikes));
   $('rushBuzz').textContent = s.buzz ? `🔥${s.buzz}` : '';
@@ -1704,7 +1719,7 @@ function stepRush(dt) {
     }
   }
   spareRings = [...claim.values()].filter(c => c.spare).length;
-  const blink = 0.55 + 0.45 * Math.sin(clock * 14);
+  const blink = calm ? 1 : 0.55 + 0.45 * Math.sin(clock * 14);   // reduced motion: an urgent ring is steady, bright and large
   if (skyOn) for (const it of s.sky.items) {
     if (it.state !== 'fall') continue;
     live.add(it.n);
@@ -1727,6 +1742,7 @@ function stepRush(dt) {
   if (s.away && cook?.kind === 'fry' && !cook.over && cook.d > 0.04) cook.d = Math.min(1, cook.d + cook.rate * dt);   // food in the pan keeps frying while you are away; it is judged when you return
   swapBtn();
   if (actsFor && (s.over || actsFor.ready || !s.line.includes(actsFor))) closeActs();   // the guest left, or the shift ended, under the open sheet
+  if (actsFor) for (const b of $('actsList').children) { const ok = sh.canAct(s, actsFor, b.dataset.a); if (b.disabled === ok) { b.disabled = !ok; b.lastElementChild.textContent = t((ok ? 'ra_' : 'rn_') + b.dataset.a); } }   // what is allowed changes while it is open
   if (s.over && phase === 'sky' && !fight) rushEnd();
 }
 // ---------- switching freely (the owner's idea of 2026-11-29, a setting to try): leave a dish, catch, come back
@@ -1776,6 +1792,7 @@ function backToDish() {
   for (const n of [...meshes.keys()]) dropMesh(n);
   art.tray.load.clear(); document.body.classList.remove('sky'); art.view(phase); $('ticket').style.display = 'block';
   if (phase !== 'chop') gauge(phase);
+  if (cook.kind === 'fry') gaugeSet(cook.d, cook.band);   // it kept frying while away: show the heat it is judged at
   rail(); rec.event('back', { step: cook.kind, d: cook.d != null ? +cook.d.toFixed(2) : undefined });
   if (cook.kind === 'fry' && cook.d >= cook.band[0]) letGo(true);   // it fried into the green, or past it, while you were away: judged now
 }
@@ -1815,7 +1832,7 @@ function rushEnd() {
   const book = nightBook(s.night);
   let cleared = false, rungUp = false; const ri = s.rung;
   if (ri != null) {
-    const R = sh.LADDER[ri]; cleared = sh.rungCleared(R, r, s.replay ? 0 : s.fails);
+    const R = sh.LADDER[ri]; cleared = s.replay ? r.stars >= s.need : sh.rungCleared(R, r, s.fails);
     rushSave.rungs[ri] = Math.max(rushSave.rungs[ri] ?? 0, r.stars);
     if (ri === rushSave.rung && !s.replay) { if (cleared) { rushSave.rung = ri + 1; rungUp = true; } else rushSave.fails[ri] = (rushSave.fails[ri] ?? 0) + 1; }
   }
@@ -2043,6 +2060,7 @@ function resume() {
   paused = false; last = performance.now(); snd.release(); show(before === 'extra' ? 'extra' : 'play');
   for (const [id, d] of overlays) if (id !== 'fight' || (fight && !fight.over)) $(id).style.display = d; overlays = [];
   if (phase === 'wheel') $('wheelMid').focus({ preventScroll: true });
+  if (phase === 'order' && g?.wheelOffer) wheelBtn(g.wheelOffer);
 }
 $('pause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 // These buttons act on pointerdown, at once under a finger. A click from a keyboard or a switch (detail 0) does the same, once.
@@ -2051,6 +2069,7 @@ $('pause').addEventListener('click', e => { e.preventDefault(); pause(); });
 $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => {
   paused = false; snd.release(); overlays = []; closeWheel(); heartOn(false); robberCard(false); if (robber?.model) robber.model.gone = true; robber = null;
+  if (!rush && read(STAFF_DUE) === '1') { settleStaff(); store(); }   // a day left by Menu still pays its staff
   if (rush) rec.end('left', { mode: 'rush', night: rush.night, tier: save.tier, t: Math.round(rush.t), served: rush.served, coins: rush.coins });
   else if (day && g) rec.end('left', { day: save.day, tier: save.tier, served: day.served, guest: day.i });
   if (g?.model) g.model.gone = true;
@@ -2064,7 +2083,7 @@ onLeave(pause);
 addEventListener('blur', () => keys.clear());   // a key let go in another window never sends its keyup here
 $('play').addEventListener('click', async () => { snd.unlock(); await ready; if (screen === 'menu') beginDay(); });
 $('rush').addEventListener('click', async () => { const was = visits; snd.unlock(); await ready; await art.peopleReady; if (screen === 'menu' && visits === was && !rush) { if (rushSave.night !== 'rush') { rushSave.night = 'rush'; storeRush(); } if (pickRung != null) { rushRung = pickRung; pickRung = null; } beginRush(); } });
-for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; store(); settingChanged('sound', !save.sound, save.sound); if (save.sound) { snd.unlock(); if (!paused) snd.release(); SFX.tap(); } labels(); });
+for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { save.sound = !save.sound; { const o = readJson(KEY, null); writeJson(KEY, o && typeof o === 'object' ? { ...o, sound: save.sound } : { ...save, story: undefined }); }   /* only the sound field: a stale tab must not write old coins back */ settingChanged('sound', !save.sound, save.sound); if (save.sound) { snd.unlock(); if (!paused) snd.release(); SFX.tap(); } labels(); });
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); settingChanged('music', !musicOn, musicOn); labels(); });
 $('pace2').addEventListener('click', () => { const v = ['calm', 'lively', 'wild'], i = v.indexOf(opts.get('pace')); opts.set('pace', v[(i + 1) % v.length]); SFX.tap(); labels(); });   // takes effect at the next catch
 for (const id of ['juggle1', 'juggle2']) $(id).addEventListener('click', () => { opts.set('juggle', opts.get('juggle') === 'one' ? 'juggle' : 'one'); SFX.tap(); labels(); });   // takes effect from the next Rush
