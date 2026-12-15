@@ -26,7 +26,7 @@ import {
   writeLocal,
 } from './identity.ts';
 import { checkRun, compressedRefusal, RUN_LIMITS, runRefusal } from './limits.ts';
-import { linkedTransport, randomId } from './linked.ts';
+import { type Link, linkedTransport, randomId } from './linked.ts';
 import { type Build, type CompactOptions, DEFAULT_ENDPOINT, gzip, prepareRun } from './util.ts';
 
 export { checkRun, RUN_LIMITS } from './limits.ts';
@@ -131,6 +131,7 @@ export type Lab = {
     getRun: () => unknown | Promise<unknown>,
     options?: { getLogs?: () => unknown[]; runKey?: () => string | number },
   ): () => void;
+  /** Record a successful save. The first is sent at once, then only the newest, at most one a minute. */
   captureSave(value: unknown): void;
   log(level: 'error' | 'warn' | 'game', message: string): void;
   /**
@@ -220,6 +221,9 @@ const setItem = (s: Storage | undefined, k: string, v: string | null) => {
     else s?.setItem(k, v);
   } catch {}
 };
+
+/** Shortest time between two automatic save uploads of one run. */
+export const SAVE_INTERVAL_MS = 60_000;
 
 export function createLab(options: LabOptions): Lab {
   if (options.deferRecording === true && options.preservation !== 'preserve')
@@ -327,12 +331,41 @@ export function createLab(options: LabOptions): Lab {
   let transport: ReturnType<typeof linkedTransport> | undefined;
   const explicitUploads = new Set<AbortController>();
   let generation = 0;
+  // Every autosave is a full snapshot. Send the first at once, then only the newest, at most one a minute.
+  let heldSave: { text: string; link: Link | undefined } | undefined;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const dropSave = () => {
+    heldSave = undefined;
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+  };
+  const sendSave = (value: unknown, link: Link | undefined) => {
+    void (identity?.ready ?? Promise.resolve())
+      .then(() => transport!.send('save', value, link))
+      .catch(() => {});
+  };
+  const flushSave = () => {
+    const held = heldSave;
+    heldSave = undefined;
+    if (held && !stopped()) sendSave(JSON.parse(held.text), held.link);
+  };
+  const saveWindow = () => {
+    saveTimer = setTimeout(() => {
+      saveTimer = undefined;
+      if (!heldSave) return;
+      flushSave();
+      saveWindow();
+    }, SAVE_INTERVAL_MS);
+    // Timers must not keep server-side consumers alive.
+    (saveTimer as unknown as { unref?: () => void }).unref?.();
+  };
   const reset = () => {
     generation++;
     for (const upload of explicitUploads) upload.abort();
     explicitUploads.clear();
     queue.length = 0;
     logs.length = 0;
+    dropSave();
     transport?.clear();
   };
   const onIdentity = (id: string | null, value: boolean) => {
@@ -515,6 +548,9 @@ export function createLab(options: LabOptions): Lab {
     if (deferred) return;
     const next = runKey?.();
     if (observedKey !== undefined && next !== observedKey) {
+      // The last save of the run that ended, and no wait for the first of the next.
+      flushSave();
+      dropSave();
       runId = randomId();
       if (!preserve) setItem(session, runStorageKey, runId);
     }
@@ -692,11 +728,13 @@ export function createLab(options: LabOptions): Lab {
     g.addEventListener('pagehide', () => {
       if (!ended) ended = push(['end', at()]);
       void snapshot?.();
+      flushSave();
       flush(true);
     });
     g.document?.addEventListener('visibilitychange', () => {
       if (g.document.visibilityState === 'hidden') {
         void snapshot?.();
+        flushSave();
         flush(true);
       } else ended = false;
     });
@@ -898,15 +936,25 @@ export function createLab(options: LabOptions): Lab {
       if (stopped()) return;
       syncRun();
       const captured = player ? { player, session: sid, runId } : undefined;
-      if (!stopped())
-        void (identity?.ready ?? Promise.resolve())
-          .then(() => transport!.send('save', value, captured))
-          .catch(() => {});
+      if (stopped()) return;
+      if (saveTimer === undefined) {
+        sendSave(value, captured);
+        saveWindow();
+        return;
+      }
+      // The game may change its object before this is sent, so keep the text.
+      try {
+        const text = JSON.stringify(value);
+        if (text !== undefined) heldSave = { text, link: captured };
+      } catch {
+        /* A value that cannot be recorded never disturbs the game. */
+      }
     },
     async sendFeedback(note, options = {}) {
       if (options.sharePlay === true) setOff(false);
       await (identity?.ready ?? Promise.resolve());
       if (!deferred) syncRun();
+      flushSave();
       const text = note.trim().slice(0, 4000);
       const feedbackGeneration = generation;
       if (stopped()) {

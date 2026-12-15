@@ -5,15 +5,15 @@ import { RUSH_FROM, RUSH_TO } from '../sim/cooks.ts';
 import {
   type BoardRow,
   boardDefaults,
-  cloneState,
+  forkState,
   type GameState,
   memberOf,
   nameOf,
   onShift,
   promisesOn,
-  queueInput,
-  restoreState,
+  queueInputSlices,
 } from '../sim/kitchen.ts';
+import { drain, type Slices } from '../sim/slices.ts';
 
 type BoardMoneyState = Pick<GameState, 'night' | 'till' | 'carry' | 'wagesDue' | 'seen' | 'crew' | 'version'>;
 /** Board-only projection: current active crew attend the remaining services; future changes are unknown. */
@@ -208,10 +208,28 @@ export function sameBoard(a: BoardRow[], b: BoardRow[]): boolean {
   );
 }
 
-/** Run the existing HF decision on a copy; reading an old notebook must not append inputs. */
-export function boardReplies(s: GameState): BoardRow[] {
+const previews = new WeakMap<GameState, { inputs: number; rows: BoardRow[] }>();
+const known = (s: GameState): BoardRow[] | undefined => {
   if (s.board?.agreed) return s.board.rows;
-  const preview = restoreState(cloneState(s));
-  queueInput(preview, { kind: 'board', rows: openingBoard(s) });
-  return preview.board?.rows ?? [];
+  const preview = previews.get(s);
+  return preview?.inputs === s.inputs.length ? preview.rows : undefined;
+};
+/** Whether the cooks' answers to the opening plan are ready to show without any work. */
+export const boardRepliesReady = (s: GameState) => known(s) !== undefined;
+
+/**
+ * Real answers to the opening plan, worked out in a copy of the kitchen. Only an input can change them, so
+ * each plan page works them out once, not on every press. The copy branches the live run: making it by
+ * restoring a checkpoint executed the whole run again, which is what used to freeze this page.
+ */
+export function* boardReplySlices(s: GameState): Slices<BoardRow[]> {
+  const ready = known(s);
+  if (ready) return ready;
+  const inputs = s.inputs.length;
+  const preview = forkState(s);
+  yield* queueInputSlices(preview, { kind: 'board', rows: openingBoard(s) });
+  const rows = preview.board?.rows ?? [];
+  previews.set(s, { inputs, rows });
+  return rows;
 }
+export const boardReplies = (s: GameState): BoardRow[] => drain(boardReplySlices(s));

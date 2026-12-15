@@ -25,6 +25,7 @@ import type {
   Suggestion,
   SuggestionResolution,
 } from './historical-display.ts';
+import { drain, type Slices } from './slices.ts';
 
 export type {
   Activity,
@@ -289,6 +290,24 @@ export function restoreCommunityFromJournal(run: KitchenRun, seed: number, readi
   }
   refresh(c);
   return c;
+}
+/** The same people at the same moment in a run of their own. The caller binds its own kitchen world. */
+export function forkCommunity(p: Person): Person[] {
+  const c = needCommunity(p);
+  const people = c.people.map((person) => {
+    const copy = structuredClone(person);
+    const readout = Object.getOwnPropertyDescriptor(person, 'hf4Readout')?.value;
+    if (readout) Object.defineProperty(copy, 'hf4Readout', { configurable: true, value: readout });
+    return copy;
+  });
+  const fork: Community = {
+    run: c.run.fork(),
+    people,
+    last: new Map(c.last),
+    world: { available: () => true, outcome: () => ({ exposures: [], observedProgress: [] }) },
+  };
+  for (const person of people) communities.set(person, fork);
+  return people;
 }
 export function setKitchenWorld(p: Person, world: KitchenWorld, settled?: () => void) {
   const c = needCommunity(p);
@@ -575,12 +594,12 @@ export function learnPromptingResponse(
   submit(p, 'prompting.response-learned', { person: p.id, response });
 }
 
-export function livedHours(
+export function* livedHoursSlices(
   p: Person,
   tasks: readonly { person: Person; affordance: Affordance; at: number }[],
   until: number,
   departed: readonly string[] = [],
-) {
+): Slices<void> {
   const c = needCommunity(p);
   const scheduled = new Set(tasks.map((t) => t.person.id)),
     outside = c.people.filter((p) => !scheduled.has(p.id) && !departed.includes(p.id));
@@ -606,13 +625,19 @@ export function livedHours(
     (a, b) => a.at - b.at || a.person.id.localeCompare(b.person.id),
   )) {
     tick(task.person, task.at);
-    if (task.person.activity) interrupt(task.person, task.at, 'next authored home activity');
+    yield task.at;
+    if (task.person.activity) {
+      interrupt(task.person, task.at, 'next authored home activity');
+      yield task.at;
+    }
     decide(task.person, [task.affordance], { now: task.at });
+    yield task.at;
   }
   const finish = Math.max(until * MINUTE_MS, ...c.run.active.map((a) => a.start + a.offer.durationMs));
   if (finish > c.run.now) c.run.advance(finish, [], c.world);
   refresh(c);
 }
+export const livedHours = (...args: Parameters<typeof livedHoursSlices>) => drain(livedHoursSlices(...args));
 export function personFromCommunity(p: Person, id: string) {
   const result = needCommunity(p).people.find((p) => p.id === id);
   if (!result) throw new Error('Person is outside this kitchen.');

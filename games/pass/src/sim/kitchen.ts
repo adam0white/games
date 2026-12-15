@@ -65,12 +65,13 @@ import {
   diffChronicle,
   enablePromptings,
   finish,
+  forkCommunity,
   freshCommunity,
   glimpsePerson,
   interrupt,
   isHF4,
   learnPromptingResponse,
-  livedHours,
+  livedHoursSlices,
   narration,
   type Outcome,
   type Person,
@@ -141,6 +142,7 @@ import {
 } from './narration-edition.ts';
 import { releaseZeynepStint } from './one-cast.ts';
 import { hashUnit } from './rng.ts';
+import { drain, type Slices } from './slices.ts';
 
 export const GAME_VERSION = 'pass@20';
 export { PANEL_EDITION } from './narration-edition.ts';
@@ -586,7 +588,8 @@ export function rollTickets(
 
 // ---------- setup ----------
 
-export function newGame(
+/** A new kitchen in short pieces: the first day is lived before the first board. */
+export function* newGameSlices(
   seed: number,
   edition: string = GAME_VERSION,
   chapter?: KitchenChapter,
@@ -594,7 +597,7 @@ export function newGame(
     [KITCHEN_EDITION, FOLLOWUP_EDITION, NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(
       edition,
     ),
-): GameState {
+): Slices<GameState> {
   // Retired editions (including the old HF4 pass@19) never fall through to the HF3 constructors.
   if (!canReplay(edition))
     throw new Error('Keep this file and start a new game. This kitchen uses an older version.');
@@ -613,6 +616,7 @@ export function newGame(
     requireChapterAuthority(chapter);
   }
   const now = 9 * 60;
+  yield now;
   const community = edition === 'pass@20' ? freshCommunity(seed, chapter?.portable) : undefined;
   const people = FOUNDERS.map((m) =>
     community
@@ -624,6 +628,7 @@ export function newGame(
     : makeChef(seed, now, plainNarration);
   if (!community && [NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(edition))
     for (const p of [...people, chef]) p.lexicon = structuredClone(kitchenLexicon);
+  yield now;
   for (const p of people) acquaintPerson(chef, p, 0.5, now);
   const regulars: Record<string, RegularState> = {};
   for (const r of REGULARS)
@@ -698,7 +703,7 @@ export function newGame(
     applied: 0,
   };
   if (community) bindHF4World(s);
-  dayHours(s, planOf(1).day);
+  yield* dayHours(s, planOf(1).day);
   startNight(s, 1);
   if (chapter) {
     s.castChapter = structuredClone(chapter);
@@ -711,6 +716,9 @@ export function newGame(
   }
   return s;
 }
+
+export const newGame = (...args: Parameters<typeof newGameSlices>): GameState =>
+  drain(newGameSlices(...args));
 
 function bindHF4World(s: GameState) {
   const run = communityRun(s.chef);
@@ -825,8 +833,12 @@ export const plan = (s: GameState): NightPlan => planOf(s.night);
 export const openAt = (n: number) => nightStart(n) + OPEN;
 export const closeAt = (n: number) => nightStart(n) + CLOSE;
 
-function livedKitchenHours(s: GameState, tasks: Parameters<typeof livedHours>[1], until: number) {
-  livedHours(
+function* livedKitchenHours(
+  s: GameState,
+  tasks: Parameters<typeof livedHoursSlices>[1],
+  until: number,
+): Slices<void> {
+  yield* livedHoursSlices(
     s.chef,
     tasks,
     until,
@@ -835,7 +847,7 @@ function livedKitchenHours(s: GameState, tasks: Parameters<typeof livedHours>[1]
 }
 
 /** Live the day before a service: meals, an afternoon, arriving at 17:00. */
-function dayHours(s: GameState, day: number) {
+function* dayHours(s: GameState, day: number): Slices<void> {
   const d = day * 1440;
   if (isHF4(s.chef)) {
     const people = [...livePeople(s), s.chef];
@@ -844,7 +856,7 @@ function dayHours(s: GameState, day: number) {
       { at: d + 840, affordance: offer('meal', { duration: 30, advertises: { food: 0.6, water: 0.6 } }) },
       { at: d + 1020, affordance: offer('wait', { duration: 20 }) },
     ];
-    livedKitchenHours(
+    yield* livedKitchenHours(
       s,
       times.flatMap((t) => people.map((person) => ({ ...t, person }))),
       d + 1040,
@@ -862,7 +874,7 @@ function dayHours(s: GameState, day: number) {
 }
 
 /** A day without a service: meals, rest and sleep. */
-function offDay(s: GameState, day: number) {
+function* offDay(s: GameState, day: number): Slices<void> {
   const d = day * 1440;
   if (isHF4(s.chef)) {
     const people = [...livePeople(s), s.chef],
@@ -909,7 +921,7 @@ function offDay(s: GameState, day: number) {
           norms: [{ normId: 'salah', relation: 'fulfills' }],
         }),
       });
-    livedKitchenHours(s, tasks, d + 1920);
+    yield* livedKitchenHours(s, tasks, d + 1920);
     return;
   }
   for (const p of chefEdition(s) ? [...livePeople(s), s.chef] : livePeople(s)) {
@@ -953,11 +965,11 @@ function livePeople(s: GameState): Person[] {
 }
 
 /** Live the hours after a service: home, a late meal, the evening review. */
-function nightHours(s: GameState, n: number) {
+function* nightHours(s: GameState, n: number): Slices<void> {
   const d = nightStart(n);
   if (isHF4(s.chef)) {
     const people = [...livePeople(s), s.chef];
-    livedKitchenHours(
+    yield* livedKitchenHours(
       s,
       people.flatMap((person) => [
         {
@@ -984,12 +996,12 @@ function nightHours(s: GameState, n: number) {
   }
 }
 
-function sleepHours(s: GameState, n: number) {
+function* sleepHours(s: GameState, n: number): Slices<void> {
   const d = nightStart(n);
   if (isHF4(s.chef)) {
     const people = [...livePeople(s), s.chef],
       at = Math.max(d + 1410, ...people.map((p) => p.now));
-    livedKitchenHours(
+    yield* livedKitchenHours(
       s,
       people.map((person) => ({
         person,
@@ -1556,12 +1568,28 @@ export function queueInput(s: GameState, input: NewInput): void {
     applyPending(s);
 }
 
+/** `queueInput` in short pieces. Until it finishes, this state belongs to it alone. */
+export function* queueInputSlices(s: GameState, input: NewInput): Slices<void> {
+  if (!['open', 'board'].includes(input.kind) || s.phase === 'service') {
+    queueInput(s, input);
+    return;
+  }
+  s.inputs.push({ ...input, at: s.minute } as Input);
+  yield* applyPendingSlices(s);
+}
+
 function applyPending(s: GameState) {
+  drain(applyPendingSlices(s));
+}
+
+function* applyPendingSlices(s: GameState): Slices<void> {
   while (s.applied < s.inputs.length) {
     const inp = s.inputs[s.applied] as Input;
     if (inp.at > s.minute) break;
     s.applied += 1;
-    apply(s, inp);
+    if (inp.kind === 'open') yield* openSlices(s);
+    else if (inp.kind === 'board' && s.phase === 'board' && hasBoard(s)) yield* agreeBoard(s, inp.rows);
+    else apply(s, inp);
   }
 }
 
@@ -1836,7 +1864,7 @@ function apply(s: GameState, inp: Input) {
       grillLesson(s, inp.learner);
       return;
     case 'board':
-      if (hasBoard(s) && s.phase === 'board') agreeBoard(s, inp.rows);
+      if (hasBoard(s) && s.phase === 'board') drain(agreeBoard(s, inp.rows));
       return;
     case 'staff': {
       if (!hasBoard(s) || s.phase !== 'service') return;
@@ -2091,27 +2119,31 @@ function apply(s: GameState, inp: Input) {
       choose(s, inp.key, inp.value);
       return;
     }
-    case 'open': {
-      if (s.phase === 'board' && s.board?.agreed) {
-        s.phase = 'service';
-        return;
-      }
-      if (s.phase === 'evening') {
-        if (s.lost) {
-          s.phase = 'end';
-          return;
-        }
-        if (isLastOfWeek(s.night)) enterSunday(s);
-        else nextNight(s);
-      } else if (s.phase === 'sunday') {
-        if (s.night >= LAST_NIGHT) {
-          s.phase = 'end';
-          return;
-        }
-        leaveSunday(s);
-      }
+    case 'open':
+      drain(openSlices(s));
+      return;
+  }
+}
+
+/** Open the doors, or live the days until the next page. */
+function* openSlices(s: GameState): Slices<void> {
+  if (s.phase === 'board' && s.board?.agreed) {
+    s.phase = 'service';
+    return;
+  }
+  if (s.phase === 'evening') {
+    if (s.lost) {
+      s.phase = 'end';
       return;
     }
+    if (isLastOfWeek(s.night)) yield* enterSunday(s);
+    else yield* nextNight(s);
+  } else if (s.phase === 'sunday') {
+    if (s.night >= LAST_NIGHT) {
+      s.phase = 'end';
+      return;
+    }
+    yield* leaveSunday(s);
   }
 }
 
@@ -2259,6 +2291,11 @@ function answerRequest(s: GameState, choice: 'yes' | 'no', ignored = false) {
 
 /** Advance one sim minute of service. */
 export function step(s: GameState): void {
+  drain(stepSlices(s));
+}
+
+/** The same minute. The closing minute also lives the hours after the service, so it pauses on the way. */
+export function* stepSlices(s: GameState): Slices<void> {
   if (s.phase !== 'service') return;
   applyPending(s);
   const m = s.minute;
@@ -2317,7 +2354,7 @@ export function step(s: GameState): void {
   });
   if (m % 15 === 0) for (const id of onShift(s)) glimpsePerson(s.chef, personOf(s, id), m, 0.8);
   s.minute += 1;
-  if (s.minute >= closeAt(s.night)) closeNight(s);
+  if (s.minute >= closeAt(s.night)) yield* closeNight(s);
 }
 
 function arrive(s: GameState, t: Ticket) {
@@ -3229,7 +3266,7 @@ function lapseOf(s: GameState, id: CookId): string {
   return lapseLine(memberOf(s, id).template ?? id, p.review.last.missed);
 }
 
-function closeNight(s: GameState) {
+function* closeNight(s: GameState): Slices<void> {
   const n = s.night;
   const pl = plan(s);
   const skimBefore = s.jarSkimmed;
@@ -3256,7 +3293,7 @@ function closeNight(s: GameState) {
   }
   const unanswered = s.request?.state === 'asking';
   if (s.request && unanswered) s.request.state = 'no';
-  nightHours(s, n);
+  yield* nightHours(s, n);
   const tonight = s.tickets;
   const served = tonight.filter((t) => t.status === 'served');
   const walked = tonight.filter((t) => t.status === 'walked' && t.due === undefined).length;
@@ -3374,24 +3411,24 @@ function settle(s: GameState, week: number): BillResult {
   return { week, owed: w.owed, amount, paid: false, short, ...promiseField };
 }
 
-function nextNight(s: GameState) {
+function* nextNight(s: GameState): Slices<void> {
   const n = s.night;
-  sleepHours(s, n);
+  yield* sleepHours(s, n);
   const next = planOf(n + 1);
-  for (let d = planOf(n).day + 1; d < next.day; d++) offDay(s, d);
-  dayHours(s, next.day);
+  for (let d = planOf(n).day + 1; d < next.day; d++) yield* offDay(s, d);
+  yield* dayHours(s, next.day);
   startNight(s, n + 1);
 }
 
 // ---------- Sunday ----------
 
-function enterSunday(s: GameState) {
+function* enterSunday(s: GameState): Slices<void> {
   const n = s.night;
   const pl = planOf(n);
-  sleepHours(s, n);
+  yield* sleepHours(s, n);
   const sunday = (pl.week - 1) * 7 + 6;
   if (isHF4(s.chef))
-    livedKitchenHours(
+    yield* livedKitchenHours(
       s,
       [...livePeople(s), s.chef].map((person) => ({
         person,
@@ -3646,7 +3683,7 @@ function choose(s: GameState, key: string, value: string) {
   } else if (key === 'sell') s.sold = value === 'sell';
 }
 
-function leaveSunday(s: GameState) {
+function* leaveSunday(s: GameState): Slices<void> {
   const n = s.night;
   const pl = planOf(n);
   const sunday = (pl.week - 1) * 7 + 6;
@@ -3673,10 +3710,10 @@ function leaveSunday(s: GameState) {
           norms: [{ normId: 'salah', relation: 'fulfills' }],
         }),
       });
-    livedKitchenHours(s, tasks, sunday * 1440 + 1920);
+    yield* livedKitchenHours(s, tasks, sunday * 1440 + 1920);
     const next = planOf(n + 1);
-    for (let d = sunday + 1; d < next.day; d++) offDay(s, d);
-    dayHours(s, next.day);
+    for (let d = sunday + 1; d < next.day; d++) yield* offDay(s, d);
+    yield* dayHours(s, next.day);
     startNight(s, n + 1);
     return;
   }
@@ -3688,8 +3725,8 @@ function leaveSunday(s: GameState) {
       Math.max(p.now, sunday * 1440 + 23 * 60),
     );
   const next = planOf(n + 1);
-  for (let d = sunday + 1; d < next.day; d++) offDay(s, d);
-  dayHours(s, next.day);
+  for (let d = sunday + 1; d < next.day; d++) yield* offDay(s, d);
+  yield* dayHours(s, next.day);
   startNight(s, n + 1);
 }
 
@@ -3749,6 +3786,23 @@ export function restoreState(json: GameState): GameState {
   };
 }
 
+/**
+ * A second kitchen from this exact moment, for working something out without touching this one. It costs a
+ * copy. `restoreState(cloneState(s))` gives the same kitchen but executes the whole run again.
+ */
+export function forkState(s: GameState): GameState {
+  if (!isHF4(s.chef)) return restoreState(cloneState(s));
+  const people = forkCommunity(s.chef);
+  const of = (id: string) => required(people.find((p) => p.id === id));
+  const fork: GameState = {
+    ...structuredClone({ ...s, people: [], chef: null as unknown as Person }),
+    people: s.people.map((p) => of(p.id)),
+    chef: of('chef'),
+  };
+  bindHF4World(fork);
+  return fork;
+}
+
 /** Restore a native autosave from its matching host snapshot and HF journal. */
 export function restoreJournalState(
   json: GameState,
@@ -3759,6 +3813,23 @@ export function restoreJournalState(
     throw new Error('Invalid saved kitchen.');
   requireChapterAuthority(json.castChapter);
   const { run, cursor } = KitchenRun.restoreJournal(host, journal);
+  return { state: stateAround(run, json), run, cursor };
+}
+
+/** `restoreJournalState` in short pieces, for a page that has to stay awake. */
+export function* restoreJournalStateSlices(
+  json: GameState,
+  host: Omit<KitchenCheckpoint, 'archive'>,
+  journal: DeepReadonly<RunJournalArchive>,
+): Slices<ReturnType<typeof restoreJournalState>> {
+  if (json.version !== 'pass@20' || json.seed !== journal.opening.initial.spec.seed)
+    throw new Error('Invalid saved kitchen.');
+  requireChapterAuthority(json.castChapter);
+  const { run, cursor } = yield* KitchenRun.restoreJournalSlices(host, journal);
+  return { state: stateAround(run, json), run, cursor };
+}
+
+function stateAround(run: KitchenRun, json: GameState): GameState {
   const c = restoreCommunityFromJournal(run, json.seed, [...json.people, json.chef]);
   const state = {
     ...structuredClone(json),
@@ -3766,11 +3837,11 @@ export function restoreJournalState(
     chef: personFromCommunity(required(c.people[0]), 'chef'),
   };
   bindHF4World(state);
-  return { state, run, cursor };
+  return state;
 }
 
 /** Rebuild a run from its seed and input log, stepping service minutes until `until` (or the last input). */
-export function replay(
+export function* replaySlices(
   seed: number,
   inputs: readonly Input[],
   until?: number,
@@ -3780,10 +3851,13 @@ export function replay(
     [KITCHEN_EDITION, FOLLOWUP_EDITION, NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(
       edition,
     ),
-): GameState {
-  const s = newGame(seed, edition, chapter, plainNarration);
+): Slices<GameState> {
+  const s = yield* newGameSlices(seed, edition, chapter, plainNarration);
   for (const inp of inputs) {
-    while (s.phase === 'service' && s.minute < inp.at) step(s);
+    while (s.phase === 'service' && s.minute < inp.at) {
+      yield* stepSlices(s);
+      yield s.minute;
+    }
     s.inputs.push(inp);
     if (
       s.phase !== 'service' ||
@@ -3800,11 +3874,17 @@ export function replay(
           inp.kind,
         ))
     )
-      applyPending(s);
+      yield* applyPendingSlices(s);
   }
-  if (until !== undefined) while (s.phase === 'service' && s.minute < until) step(s);
+  if (until !== undefined)
+    while (s.phase === 'service' && s.minute < until) {
+      yield* stepSlices(s);
+      yield s.minute;
+    }
   return s;
 }
+
+export const replay = (...args: Parameters<typeof replaySlices>): GameState => drain(replaySlices(...args));
 
 /** Whether an export or save can be replayed by this edition of the game. */
 export const canReplay = (game: string | undefined): boolean => game === GAME_VERSION;
@@ -4125,7 +4205,7 @@ function takeStation(
   return { accepted: true, says };
 }
 
-function agreeBoard(s: GameState, rows: BoardRow[]) {
+function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
   const result: BoardRow[] = [];
   // A revision replaces the proposal. A refused revision must not leave an invisible old yes running.
   for (const id of onShift(s)) {
@@ -4147,6 +4227,7 @@ function agreeBoard(s: GameState, rows: BoardRow[]) {
     };
     const c = cookOf(s, id);
     const until = nightStart(s.night) + breakAt;
+    yield { answering: id };
     const reply = takeStation(s, c, row.station, until, true);
     row.accepted = reply.accepted;
     row.answer = row.accepted
@@ -4178,6 +4259,7 @@ function agreeBoard(s: GameState, rows: BoardRow[]) {
       continue;
     }
     const affs = coverOffers(s, row.cover, row.station, 20);
+    yield { answering: row.cover };
     if (p.activity) interrupt(p, s.minute, 'voice:chef');
     const rec = decide(p, affs, { suggestion: suggestion(row.station) });
     if (!isHF4(p)) reviewed(p);

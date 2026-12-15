@@ -836,7 +836,10 @@ export function step(s) {
     if (s.rival.n >= s.rival.goal) { end(s, 'rival'); return; }
   }
 
-  if (s.hurry && !s.cleared && !c.tutor && s.hearts > 0) { // the hurried clocks in the places on screen; none after the last heart
+  // The hurried clocks in the places on screen; none after the last heart. They stand still while a new repair is being
+  // learned at the counter, and one runs at a time: on levels 7 and 13 two customers used to leave together after 6 or 7
+  // seconds, and all three hearts could go in 14 (2026-12-15 playtest).
+  if (s.hurry && !s.cleared && !c.tutor && !c.fresh && s.hearts > 0) {
     for (let i = 0; i < Math.min(QUEUE_SEEN, s.queue.length); i++) {
       const q = s.queue[i];
       if (!q.hurry) continue;
@@ -844,7 +847,8 @@ export function step(s) {
       // customer walks off: their clock stops until the bench is free (2026-12-02). Everyone else keeps counting.
       if (i === 0 && q.called && s.phase !== 'work' && !s.lanes.length) continue;
       q.wait -= DT * (s.assisted ? ASSIST_RATE : 1);
-      if (q.wait <= 0) { walkOut(s, i); if (s.hearts <= 0) { end(s, 'hearts'); return; } break; }
+      if (q.wait <= 0) { walkOut(s, i); if (s.hearts <= 0) { end(s, 'hearts'); return; } }
+      break;
     }
   }
   if (s.phase !== 'leave') {

@@ -455,9 +455,10 @@ function goalBurst(scorer) {
 }
 function matchOver() {
   const winner = score[0] > score[1] ? 0 : 1, names = playerNames();
-  let line = '';
+  let line = '', nextLabel = t('rematch');
   if (mode === 'bot') {
     const was = botResult();
+    if (more.rung !== was) nextLabel = t('playLevel', { level: rungName(more.rung) }); // the button starts this bot, so it is no rematch
     line = more.rung !== was ? t('nextUp', { level: rungName(more.rung) }) : t('nextUpAgain', { level: rungName(more.rung) });
     if (first) line = t(winner === 0 ? 'nowFullPitchRung' : 'nextFullPitch');
     fx(more.rung > was ? 'levelUp' : more.rung < was ? 'levelDown' : 'matchEnd', () => (winner === 0 ? [659, 880] : [330, 262]).forEach((f, i) => setTimeout(() => snd.tone(f, 0.18, 0.06, 'triangle'), 700 + i * 140)));
@@ -470,7 +471,7 @@ function matchOver() {
   }
   $('endTitle').style.color = INK[winner];
   $('endLine').textContent = line;
-  $('again').textContent = t('rematch');
+  $('again').textContent = nextLabel;
   $('again').disabled = false;
   $('again').parentElement.hidden = false;
   recEnd(mode === 'two' ? 'finished' : winner === (mode === 'table' ? roomSeat : 0) ? 'won' : 'lost');

@@ -43,9 +43,14 @@ import {
   WEEKDAYS,
   weekOf,
 } from '../sim/campaign.ts';
-import { replayExport, validateReplayFile } from '../sim/continuation.ts';
+import { replayExportSlices, validateReplayFile } from '../sim/continuation.ts';
 import { type CookId, hireTemplate, STATIONS, type Station } from '../sim/cooks.ts';
-import { beginAtWeekTwo, firstPartyBoard, HANDOVER_LEAD, runToSeating } from '../sim/firstweek.ts';
+import {
+  beginAtWeekTwoSlices,
+  firstPartyBoardSlices,
+  HANDOVER_LEAD,
+  runToSeatingSlices,
+} from '../sim/firstweek.ts';
 import {
   activeCrew,
   type BoardRow,
@@ -69,7 +74,7 @@ import {
   inKitchen,
   memberOf,
   nameOf,
-  newGame,
+  newGameSlices,
   OVEN_HOT,
   onShift,
   openAt,
@@ -83,23 +88,28 @@ import {
   plateOptions,
   priorityOptions,
   queueInput,
-  replay,
+  queueInputSlices,
   requestText,
-  restoreJournalState,
+  restoreJournalStateSlices,
   type Said,
   staffingOptions,
   stationOf,
   stationRequestLine,
   stationsTonight,
   step,
+  stepSlices,
   trustOf,
   type Verb,
+  verbsTonight,
 } from '../sim/kitchen.ts';
 import { zeynepDepartureStatus } from '../sim/one-cast.ts';
+import { drain, type Pause, type Slices } from '../sim/slices.ts';
 import { indexedAutosave } from './autosave.ts';
 import {
   boardMoneyEstimate,
   boardReplies,
+  boardRepliesReady,
+  boardReplySlices,
   breakSlots,
   earlyCoverageWarnings,
   plannedBreakText,
@@ -118,7 +128,9 @@ import { agreementStatus, cookRequestWarning, publicPrayerPlan } from './request
 import { unseenSpeech } from './speech.ts';
 import { actionableStaffing, availableStaffing } from './staffing.ts';
 import { journalWords, noCoverWords, serviceStatus, tableAboutToLeave } from './status.ts';
+import { type OpeningTill, openingTill, rememberOpeningTill } from './till.ts';
 import { gloss, lira } from './words.ts';
+import { isWorking, momentWords, painted, whileWorking } from './working.ts';
 
 const SAVE = 'pass-save';
 const JOURNAL_SAVE = 'pass-save-journal-v1';
@@ -145,6 +157,8 @@ interface Save {
   castChapter?: Export['castChapter'];
   firstPartyStart?: boolean;
   partyHandover?: PartyStart | null;
+  /** The till when tonight’s doors opened. Absent in earlier saves. */
+  openingTill?: OpeningTill;
   game: string;
   seed: number;
   inputs: Input[];
@@ -166,7 +180,21 @@ let speed = 1;
 let readingUntil = 0;
 const READING_MS = 8_000;
 let selected: CookId | null = null;
-let cachedHints: { at: number; id: CookId; list: Hint[] } | null = null;
+interface Guess {
+  verb: Verb;
+  /** Absent while the first guess is still being worked out. */
+  hint?: Hint;
+}
+/** The chef's guesses for the chosen cook. `left` of them are older than `at`; `filled` counts every answer. */
+let cachedHints: {
+  at: number;
+  id: CookId;
+  list: Guess[];
+  next: number;
+  left: number;
+  filled: number;
+} | null = null;
+let guessTurn = 0;
 let raf = 0;
 let last = 0;
 let carry = 0;
@@ -231,9 +259,24 @@ function oldSave(): boolean {
     return false;
   }
 }
-function writeSave(): Promise<boolean> {
+let nextSave: Promise<boolean> | null = null;
+/**
+ * Save after the browser has drawn the press that asked for it. Presses made before the save is taken share
+ * it, because it holds the kitchen as it stands when it is taken. `now` is for a page that may not come back.
+ */
+function writeSave(now = false): Promise<boolean> {
   if (saveReadFailed) return Promise.resolve(false);
   if (!s) return Promise.resolve(true);
+  if (now) return takeSave();
+  nextSave ??= painted().then(() => {
+    nextSave = null;
+    return takeSave();
+  });
+  return nextSave;
+}
+function takeSave(): Promise<boolean> {
+  // Between two moments there is nothing to save. The work saves when it finishes.
+  if (!s || isWorking()) return Promise.resolve(true);
   try {
     cast.assertActive(s);
   } catch {
@@ -247,7 +290,7 @@ function writeSave(): Promise<boolean> {
   let captured: Save | undefined;
   return autosave
     .write(() => {
-      if (!s) return null;
+      if (!s || isWorking()) return null;
       try {
         cast.assertActive(s);
       } catch {
@@ -267,6 +310,7 @@ function writeSave(): Promise<boolean> {
         pages,
         firstPartyStart,
         partyHandover,
+        openingTill: openingTill(s),
         continuity: cast.data(),
         returnChapter: s.returnChapter,
         castChapter: s.castChapter,
@@ -397,23 +441,11 @@ function topBar(label: string, phase: string): string {
   const [heading, text] = INFO[phase] ?? required(INFO.title);
   return `<header class="lab-topbar"><span class="bar-words">${phase === 'title' ? '<a href="https://human.adamwhite.work/games/">All games</a>' : esc(label)}</span>${phase === 'service' ? '<span class="clock" id="clock"></span>' : ''}${s && (s.version === 'pass@13' || kitchenEdition(s)) && phase !== 'title' ? '<button id="people">People</button>' : ''}<button class="info-button" popovertarget="phase-help" aria-label="Information">i</button><button id="game-menu" class="menu-trigger" aria-label="Game menu">≡</button></header>${phase !== 'title' && phase !== 'service' ? denialNotice() : ''}<div id="phase-help" popover="auto" class="info-popover"><button class="info-close" popovertarget="phase-help" popovertargetaction="hide" aria-label="Close information">×</button><h2>${heading}</h2><p>${esc(text)}</p></div>`;
 }
-let tillStart = { key: '', amount: 0 };
 function tillBar(st: GameState): string {
   const target = billNow(st);
   const day = planOf(st.night).weekday;
   const nights = weekOf(planOf(st.night).week).weekdays.filter((d) => d >= day).length;
-  const start = openAt(st.night) - 5;
-  const before = st.inputs.filter((input) => input.at <= start);
-  const key = JSON.stringify([st.seed, st.version, st.night, before]);
-  if (tillStart.key !== key)
-    tillStart = {
-      key,
-      amount:
-        st.phase === 'board'
-          ? st.till
-          : replay(st.seed, before, start, st.version, st.castChapter, st.plainNarration === true).till,
-    };
-  const tonight = tillStart.amount;
+  const tonight = openingTill(st).till;
   const per = Math.ceil(Math.max(0, target - tonight) / Math.max(1, nights) / 10) * 10;
   const tick = Math.min(100, Math.max(0, ((tonight + per) / target) * 100));
   const progress = Math.min(100, Math.max(0, (st.till / target) * 100));
@@ -468,19 +500,19 @@ function openGameMenu() {
     button.disabled = true;
     try {
       const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-      const fresh = await cast.fresh(seed);
+      dialog.close();
+      const fresh = await freshKitchen(seed);
       clearSave();
       s = fresh;
       beginTeaching(s.phase);
       cast.track();
       const saved = await writeSave();
-      dialog.close();
-      enter();
+      await enter();
       if (!saved) openGameMenu();
     } catch (error) {
       console.error('New game failed', error);
-      button.disabled = false;
-      (dialog.querySelector('#save-result') as HTMLElement).textContent =
+      openGameMenu();
+      (document.querySelector('.game-menu-dialog #save-result') as HTMLElement).textContent =
         'The new game could not start. Your current game is safe. You can try New game again, or send Feedback.';
     }
   });
@@ -541,10 +573,19 @@ function openGameMenu() {
     try {
       const ex = cast.run();
       if (!ex) return;
-      await validateReplayFile(ex);
+      dialog.inert = true;
+      const result = required(debug.querySelector('#debug-result'));
+      await whileWorking({ title: 'Playing this run again to check it.', describe: at }, (pieces) =>
+        validateReplayFile(ex, (work) => {
+          result.textContent = 'Checking…';
+          return pieces(work);
+        }),
+      );
       required(debug.querySelector('#debug-result')).textContent = 'The replay matches this game.';
     } catch {
       required(debug.querySelector('#debug-result')).textContent = 'This run could not be verified.';
+    } finally {
+      dialog.inert = false;
     }
   });
   debug.querySelector('#debug-import')?.addEventListener('click', async () => {
@@ -599,7 +640,7 @@ function openPeople() {
           queueInput(s, { kind: 'cast-invite', who: id });
           writeSave();
           dialog.close();
-          enter();
+          void enter();
         };
         actions.append(invite);
       }
@@ -744,9 +785,10 @@ async function title() {
     (document.getElementById('title-status') as HTMLElement).textContent = message;
   };
   if (saveReadFailed) status(saveReadProblem);
-  const enterWithStatus = (message = '') => {
-    enter();
+  const enterWithStatus = async (message = '') => {
+    const entered = enter();
     if (!message || message === cast.skippedMessage) return;
+    await entered;
     const note = document.createElement('p');
     note.className = 'run-status';
     note.setAttribute('role', 'status');
@@ -796,16 +838,23 @@ async function title() {
         state: restored,
         run,
         cursor,
-      } = restoreJournalState(currentSave.state, currentSave.hf4Host, record.journal);
+      } = await whileWorking(
+        {
+          title: 'Opening your kitchen. The cooks live through the story again to reach your place.',
+          describe: (pause) => `${at(pause)}. Your place is ${momentWords(currentSave.state.minute)}.`,
+        },
+        (pieces) => pieces(restoreJournalStateSlices(currentSave.state, currentSave.hf4Host, record.journal)),
+      );
       await cast.restore(guardedContinuity(restored, currentSave.continuity), false, true, restored);
       autosave.adopt(run, record.journal, cursor);
       firstPartyStart = currentSave.firstPartyStart ?? false;
       partyHandover = currentSave.partyHandover ?? null;
       pages = currentSave.pages ?? [];
       filePlay = false;
+      rememberOpeningTill(restored, currentSave.openingTill);
       s = restored;
       cast.track();
-      enterWithStatus(cast.message);
+      await enterWithStatus(cast.message);
     } catch {
       autosave.reset();
       status(
@@ -821,11 +870,17 @@ async function title() {
       if (!page) return;
       ask(`Go back to Sunday of week ${week}? Everything you played after that Sunday will be lost.`, () => {
         void (async () => {
-          const restored = replayExport({
-            ...save,
-            inputs: save.inputs.slice(0, page.k),
-            minute: undefined,
-          } as unknown as Export);
+          const restored = await whileWorking(
+            { title: `Going back to Sunday, week ${week}.`, describe: at },
+            (pieces) =>
+              pieces(
+                replayExportSlices({
+                  ...save,
+                  inputs: save.inputs.slice(0, page.k),
+                  minute: undefined,
+                } as unknown as Export),
+              ),
+          );
           await cast.restore(guardedContinuity(restored, save.continuity), true, true, restored);
           firstPartyStart = save.firstPartyStart ?? false;
           partyHandover = null;
@@ -834,7 +889,7 @@ async function title() {
           s = restored;
           cast.track();
           const saved = await writeSave();
-          enterWithStatus(
+          await enterWithStatus(
             saved ? '' : 'This device could not save your game. You can keep a copy through Feedback.',
           );
         })().catch(() => status('That Sunday could not be loaded.'));
@@ -853,20 +908,23 @@ async function title() {
       void (async () => {
         const nevin = app.querySelector<HTMLInputElement>('input[name="pace"]:checked')?.value === 'nevin';
         const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-        const returning = !secondWeek ? await cast.fresh(seed) : null;
+        const returning = !secondWeek ? await freshKitchen(seed) : null;
         if (secondWeek) await cast.local();
         clearSave();
         firstPartyStart = firstParty;
         s =
           returning ??
           (secondWeek
-            ? beginAtWeekTwo(seed, nevin ? 'nevin' : undefined, 'pass@20')
-            : newGame(seed, 'pass@20'));
+            ? await whileWorking(
+                { title: 'An experienced helper is running the first week for you.', describe: at },
+                (pieces) => pieces(beginAtWeekTwoSlices(seed, nevin ? 'nevin' : undefined, 'pass@20')),
+              )
+            : await freshKitchen(seed));
         beginTeaching(s.phase);
         cast.track();
         if (!secondWeek && nevin && s.inputs.length === 0) queueInput(s, { kind: 'pace', value: 'nevin' });
         const saved = await writeSave();
-        enterWithStatus(
+        await enterWithStatus(
           saved
             ? cast.message
             : 'This device could not save your game. You can keep a copy through Feedback.',
@@ -901,7 +959,9 @@ async function title() {
         status('This file comes from a different version of The Pass. Keep it and start a new game.');
         return;
       }
-      const r = await validateReplayFile(ex);
+      const r = await whileWorking({ title: 'Playing the file again to check it.', describe: at }, (pieces) =>
+        validateReplayFile(ex, pieces),
+      );
       const load = () => {
         let stage = 'continuity-restore';
         void (async () => {
@@ -919,7 +979,7 @@ async function title() {
           partyHandover = null;
           pages = [];
           writeSave();
-          enterWithStatus('The game was replayed. It matches the saved game in the file.');
+          await enterWithStatus('The game was replayed. It matches the saved game in the file.');
         })().catch((error: unknown) => {
           fileImportFailure = { stage, error };
           status('Keep the original file and start a fresh game. This file could not be loaded.');
@@ -992,29 +1052,77 @@ function replayNight(sv: Save): number {
   return n;
 }
 
-function enter() {
+const at = (pause: Pause) => (typeof pause === 'number' ? momentWords(pause) : '');
+const freshKitchen = (seed: number) =>
+  whileWorking({ title: 'Opening Nevin’s kitchen. The cooks are living their first morning.' }, (pieces) =>
+    cast.fresh(seed, pieces),
+  );
+
+/**
+ * Give the live kitchen an input that takes time. If the work fails halfway, the kitchen on this page is no
+ * longer a real moment, so the player goes back to the title and their last save.
+ */
+async function longInput(waiting: Parameters<typeof whileWorking>[0], work: () => Slices<void>) {
+  if (!s || isWorking()) return;
+  cancelAnimationFrame(raf);
+  try {
+    await whileWorking(waiting, (pieces) => pieces(work()));
+  } catch (error) {
+    await giveUp(error);
+    return;
+  }
+  writeSave();
+  await enter();
+}
+async function giveUp(error: unknown) {
+  console.error('The kitchen could not go on', error);
+  autosave.reset();
+  s = null;
+  await title();
+  (document.getElementById('title-status') as HTMLElement).textContent =
+    'Something went wrong and the kitchen could not go on. Press Resume to go back to your last saved moment.';
+}
+const planWait = (st: GameState) => ({
+  title: 'The cooks are reading your plan.',
+  describe: (pause: Pause) =>
+    typeof pause === 'number' ? '' : `${nameOf(st, pause.answering)} is thinking it over.`,
+});
+const daysWait = (title: string) => ({ title, describe: at });
+
+/** Show the page for this moment. The plan page arrives once the cooks have answered. */
+async function enter(): Promise<void> {
   if (!s) return;
   boardActionsObserver?.disconnect();
   shownSaid = s.said.at(-1);
   if (s.phase === 'return') returnPage();
   else if (s.phase === 'service') service();
-  else if (s.phase === 'board') board();
+  else if (s.phase === 'board') await board();
   else if (s.phase === 'sunday') sunday();
   else if (s.phase === 'end') ending();
   else evening();
+  if (!s) return;
   teachingBill(billNow(s), s.till);
   mountTeaching();
 }
 
 // ---------- the board ----------
 
-function board(draft?: BoardRow[], editing: string | null = null) {
+async function board(draft?: BoardRow[], editing: string | null = null): Promise<void> {
   if (s?.phase !== 'board') return;
   boardActionsObserver?.disconnect();
   const st = s;
   if (!peopleRun(st)) return legacyBoard(draft, editing);
   cancelAnimationFrame(raf);
   lab.screen(`night ${st.night}: board`);
+  if (!boardRepliesReady(st)) {
+    try {
+      await whileWorking(planWait(st), (pieces) => pieces(boardReplySlices(st)));
+    } catch (error) {
+      await giveUp(error);
+      return;
+    }
+    if (s !== st) return;
+  }
   const agreed = boardReplies(st);
   const rows =
     draft ?? agreed.map(({ cook, station, breakAt, cover }) => ({ cook, station, breakAt, cover }));
@@ -1174,11 +1282,9 @@ function board(draft?: BoardRow[], editing: string | null = null) {
     app.querySelector<HTMLElement>('.lab-topbar')?.setAttribute('inert', '');
   }
 
-  const submit = (next: BoardRow[]) => {
-    queueInput(st, { kind: 'board', rows: next });
-    writeSave();
+  const submit = async (next: BoardRow[]) => {
     const scroll = window.scrollY;
-    board();
+    await longInput(planWait(st), () => queueInputSlices(st, { kind: 'board', rows: next }));
     document.getElementById('open-service')?.focus({ preventScroll: true });
     window.scrollTo(0, scroll);
   };
@@ -1217,14 +1323,27 @@ function board(draft?: BoardRow[], editing: string | null = null) {
   document.getElementById('same-board')?.addEventListener('click', () => submit(boardDefaults(st)));
   document.getElementById('open-service')?.addEventListener('click', () => {
     if (changed) return;
-    if (!st.board?.agreed) queueInput(st, { kind: 'board', rows });
-    queueInput(st, { kind: 'open' });
-    if (partyHandover && st.night === partyHandover.night) {
-      runToSeating(st, partyHandover);
-      partyHandover.hands = handoverContext(st);
+    openingTill(st);
+    const handover = partyHandover?.night === st.night ? partyHandover : null;
+    if (st.board?.agreed && !handover) {
+      queueInput(st, { kind: 'open' });
+      writeSave();
+      enter();
+      return;
     }
-    writeSave();
-    enter();
+    void longInput(
+      handover
+        ? daysWait('An experienced helper is running the kitchen until the party is nearly due.')
+        : planWait(st),
+      function* () {
+        if (!st.board?.agreed) yield* queueInputSlices(st, { kind: 'board', rows });
+        queueInput(st, { kind: 'open' });
+        if (handover) {
+          yield* runToSeatingSlices(st, handover);
+          handover.hands = handoverContext(st);
+        }
+      },
+    );
   });
   teachingBill(billNow(st), st.till);
   const tutorialRow = rows.find((row) => row.cook === editing);
@@ -1406,7 +1525,7 @@ function board(draft?: BoardRow[], editing: string | null = null) {
       if (!st.board?.agreed) queueInput(st, { kind: 'board', rows });
       queueInput(st, { kind: 'open' });
       if (partyHandover && st.night === partyHandover.night) {
-        runToSeating(st, partyHandover);
+        drain(runToSeatingSlices(st, partyHandover));
         partyHandover.hands = handoverContext(st);
       }
       writeSave();
@@ -1526,7 +1645,7 @@ function livePlayback(st: GameState, view: { reading: boolean; inspecting: boole
 }
 
 function frame(t: number) {
-  if (!s) return;
+  if (!s || isWorking()) return;
   const elapsed = Math.max(0, t - last);
   const dt = Math.min(0.25, elapsed / 1000);
   last = t;
@@ -1541,6 +1660,15 @@ function frame(t: number) {
     carry += dt * rate;
     let stepped = false;
     while (carry >= 1 && s.phase === 'service') {
+      if (s.minute + 1 >= closeAt(s.night)) {
+        // The closing minute also lives the hours after the service.
+        const st = s;
+        releaseWake();
+        void longInput({ title: 'Closing time. The cooks finish up, eat and go home.' }, () =>
+          stepSlices(st),
+        );
+        return;
+      }
       carry -= 1;
       const saidBefore = s.said.at(-1);
       step(s);
@@ -2075,9 +2203,41 @@ function select(id: CookId | null) {
 
 function hintsFor(id: CookId) {
   if (!s) return null;
-  if (!cachedHints || cachedHints.id !== id || s.minute !== cachedHints.at)
-    cachedHints = { at: s.minute, id, list: hints(s, id) };
+  const verbs = verbsTonight(s);
+  if (cachedHints?.id !== id || cachedHints.list.length !== verbs.length)
+    cachedHints = { at: -1, id, list: verbs.map((verb) => ({ verb })), next: 0, left: 0, filled: 0 };
+  if (cachedHints.at !== s.minute) {
+    cachedHints.at = s.minute;
+    cachedHints.left = verbs.length;
+    guessNext();
+  }
   return cachedHints;
+}
+
+/** One guess at a time, after the panel is on the page: later in a run each guess takes longer. */
+function guessNext() {
+  guessTurn += 1;
+  const mine = guessTurn;
+  void painted().then(() => {
+    const work = cachedHints;
+    if (
+      mine !== guessTurn ||
+      !s ||
+      !work?.left ||
+      work.id !== selected ||
+      s.phase !== 'service' ||
+      isWorking()
+    )
+      return;
+    const guess = work.list[work.next];
+    if (!guess) return;
+    guess.hint = hints(s, work.id, false, guess.verb)[0];
+    work.next = (work.next + 1) % work.list.length;
+    work.left -= 1;
+    work.filled += 1;
+    if (work.left) guessNext();
+    drawSheet();
+  });
 }
 
 const VERB_LABEL: Record<Verb, string> = {
@@ -2285,10 +2445,10 @@ function drawSheetContents() {
       : peopleRun(st)
         ? st.said.findLast((line) => line.who === selected && line.kind === 'answer')
         : null;
-  const key = `c${selected}${h.at}${waiting}${absent}${doing}${placeOf(selected)}${st.inputs.length}${answer?.at}${answer?.text}${crewHeader()}`;
+  const key = `c${selected}${h.at}/${h.filled}${waiting}${absent}${doing}${placeOf(selected)}${st.inputs.length}${answer?.at}${answer?.text}${crewHeader()}`;
   if (sheetKey === key) return;
   sheetKey = key;
-  const guess = h.list.some((v) => v.guess);
+  const guess = h.list.some((v) => v.hint?.guess);
   renderPanel(
     el,
     `${crewHeader()}
@@ -2296,7 +2456,7 @@ function drawSheetContents() {
     <p class="guess-context">The words under each job are the chef’s guess at the reply. Work and needs can change before the cook answers.</p><p class="request-warning">${esc(cookRequestWarning(st, selected))} ${esc(publicPrayerPlan(st, selected))}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
       .map(
         (v) =>
-          `<button data-v="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>${queued && st.inputs.slice(st.applied).some((i) => i.kind === 'ask' && i.cook === selected && i.verb === v.verb) ? 'asked…' : VERB_LABEL[v.verb]}${v.verb === stationOf(st, selected as CookId) ? ' (now)' : ''}<span class="h ${v.verdict === 'refused' ? 'no' : ''} ${v.guess ? 'guess' : ''}">${absent ? 'left the kitchen' : st.version === 'pass@20' ? `Possible reply: “${esc(gloss(v.short))}”${v.guess ? '?' : ''}` : `${esc(gloss(v.short))}${v.guess ? '?' : ''}`}</span><span class="fill"></span></button>`,
+          `<button data-v="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>${queued && st.inputs.slice(st.applied).some((i) => i.kind === 'ask' && i.cook === selected && i.verb === v.verb) ? 'asked…' : VERB_LABEL[v.verb]}${v.verb === stationOf(st, selected as CookId) ? ' (now)' : ''}<span class="h ${v.hint?.verdict === 'refused' ? 'no' : ''} ${v.hint?.guess ? 'guess' : ''}">${absent ? 'left the kitchen' : !v.hint ? 'Guessing the reply…' : st.version === 'pass@20' ? `Possible reply: “${esc(gloss(v.hint.short))}”${v.hint.guess ? '?' : ''}` : `${esc(gloss(v.hint.short))}${v.hint.guess ? '?' : ''}`}</span><span class="fill"></span></button>`,
       )
       .join('')}</div>
     <details class="insist-choice"><summary>Ask more firmly: ${esc(m.name)}</summary><p>This puts pressure on ${esc(m.name)} and can cost their trust. They can still say no.</p><div class="insist-jobs">${h.list.map((v) => `<button data-insist="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>Ask ${esc(m.name)} more firmly: ${VERB_LABEL[v.verb].toLowerCase()}</button>`).join('')}</div></details>
@@ -2732,7 +2892,7 @@ function ask(verb: Verb, insist: boolean) {
   drawStatus();
   writeSave();
   sheetKey = '';
-  cachedHints = null;
+  if (cachedHints) cachedHints.at = -1;
   drawScene();
   drawSheet();
   teachingRequestSent(
@@ -2889,9 +3049,14 @@ function evening() {
         });
     });
   document.getElementById('open')?.addEventListener('click', () => {
-    queueInput(st, { kind: 'open' });
-    writeSave();
-    enter();
+    void longInput(
+      daysWait(
+        toSunday
+          ? 'The cooks go home. Sunday comes next.'
+          : `The cooks go home and sleep. ${next?.title ?? 'The next service'} comes next.`,
+      ),
+      () => queueInputSlices(st, { kind: 'open' }),
+    );
   });
   document.getElementById('end')?.addEventListener('click', () => {
     if (st.phase !== 'end') queueInput(st, { kind: 'open' });
@@ -3106,13 +3271,24 @@ function sunday() {
         }, 4_000);
     });
   document.getElementById('open')?.addEventListener('click', () => {
-    queueInput(st, { kind: 'open' });
-    if (firstPartyStart && pg.week === 1) {
-      const target = firstPartyBoard(st);
-      partyHandover = { party: target.party, night: target.night, at: target.at, promised: target.promised };
-    }
-    writeSave();
-    enter();
+    void longInput(
+      daysWait(
+        firstPartyStart && pg.week === 1
+          ? 'An experienced helper is running the nights before the first party.'
+          : 'The days off go by until the next service.',
+      ),
+      function* () {
+        yield* queueInputSlices(st, { kind: 'open' });
+        if (!firstPartyStart || pg.week !== 1) return;
+        const target = yield* firstPartyBoardSlices(st);
+        partyHandover = {
+          party: target.party,
+          night: target.night,
+          at: target.at,
+          promised: target.promised,
+        };
+      },
+    );
   });
   document.getElementById('export')?.addEventListener('click', download);
   document.getElementById('send')?.addEventListener('click', sendRun);
@@ -3236,10 +3412,10 @@ function releaseWake() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    writeSave();
+    void writeSave(true);
     // Leaving the page slows the kitchen to a stop: nothing happens while you are away.
     cancelAnimationFrame(raf);
-  } else if (s && s.phase === 'service' && app.querySelector('.service')) {
+  } else if (s && !isWorking() && s.phase === 'service' && app.querySelector('.service')) {
     last = performance.now();
     raf = requestAnimationFrame(frame);
     requestWake();

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { model, windowStats, sampleVerdict, signature, stageOf, rageTaps, bucket, RULE } from './retune-report.mjs';
+import { model, storyStats, windowStats, sampleVerdict, signature, stageOf, rageTaps, bucket, RULE } from './retune-report.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./retune-report.mjs', import.meta.url));
 const hex = n => n.toString(16).padStart(32, '0');
@@ -64,6 +64,24 @@ test('first sessions on a known team device are left out of the sample', () => {
   const records = Array.from({ length: 10 }, (_, i) => rec(i + 1, i + 1, T0 + i * 3600e3, { w: 360 + Math.floor(i / 2) * 10 }));
   const st = windowStats(model(records).get('lantern'), T0, T0 + DAYMS, { known: new Set(['phone|360x844|3']) });
   assert.equal(st.fresh, 8); assert.equal(st.knownLeft, 2); assert.equal(st.sample.enough, false);
+});
+
+test('a browser that signed in to the notes page is known for all its play, under any id it shared a tab with', () => {
+  const records = Array.from({ length: 10 }, (_, i) => rec(i + 1, i + 1, T0 + i * 3600e3, { w: 360 + Math.floor(i / 2) * 10 }));
+  records.push(rec(1, 50, T0 + 11 * 3600e3, { env: { known: true } }));                                // marked only in a later run
+  records.push(rec(2, 51, T0 + 12 * 3600e3), rec(60, 51, T0 + 12.5 * 3600e3, { env: { known: true } })); // marked under a second id
+  const g = model(records).get('lantern'), st = windowStats(g, T0, T0 + DAYMS);
+  assert.equal(st.fresh, 8); assert.equal(st.knownLeft, 2); assert.equal(st.sample.enough, false);
+  assert.equal(st.knownBrowsers, 2); assert.equal(st.knownRuns, 5); assert.equal(st.runs, 13);
+  assert.ok(g.runs.filter(r => r.known).length < g.runs.length, 'unmarked browsers stay unmarked');
+});
+
+test('story games: sessions and browsers from the envelope, known visitors counted; a mark there also marks kit play', () => {
+  const story = (p, sess, extra = {}) => ({ id: String(p * 100 + sess).padStart(32, '0'), player: String(p).padStart(32, '0'), session: String(sess).padStart(32, '0'), runId: '1'.padStart(32, '0'), game: 'glance', kind: 'save', at: T0 + 1000, data: {}, ...extra });
+  const records = [rec(1, 1, T0), rec(2, 2, T0 + 3600e3, { w: 400 }), story(1, 10, { known: true }), story(1, 11), story(3, 12), story(4, 13, { runSource: 'agent' }), story(5, 14, { at: T0 - DAYMS })];
+  const M = model(records), st = windowStats(M.get('lantern'), T0, T0 + DAYMS);
+  assert.deepEqual(storyStats(records, M, T0, T0 + DAYMS), [['glance', 3, 2, 1]]);
+  assert.equal(st.knownBrowsers, 1); assert.equal(st.fresh, 1); assert.equal(st.knownLeft, 1);
 });
 
 test('agent rows are left out', () => {
