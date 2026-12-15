@@ -30,9 +30,10 @@ import { decide } from './actor-life.ts';
 import { SECTION_IDS, type SectionId } from './config.ts';
 import { ageOf, childrenOf } from './life.ts';
 import { theSection } from './night.ts';
-import { isHere, isWatcher, KEEPER_ID, personOf } from './people.ts';
+import { familyWords, isHere, isWatcher, KEEPER_ID, personOf } from './people.ts';
 import { keeperImpressions } from './reads.ts';
-import type { WatchState } from './state.ts';
+import { legacyWatchRules } from './rules.ts';
+import type { NightNote, WatchState } from './state.ts';
 
 export type Topic = 'night' | 'body' | 'home' | 'gate';
 export const TOPICS: readonly Topic[] = ['night', 'body', 'home', 'gate'];
@@ -109,6 +110,18 @@ function own(s: WatchState, who: string, key: string, lines: string[]): string {
   return lines[start % lines.length] ?? lines[0] ?? '';
 }
 
+const nightIncident: Partial<Record<NightNote['kind'], (post: string) => string>> = {
+  bitten: (post) => `A wolf bit me at ${post}.`,
+  downed: (post) => `I went down at ${post}.`,
+  froze: (post) => `I couldn’t move at ${post}.`,
+  slept: (post) => `I left ${post} to go to bed.`,
+  fled: (post) => `I fled from ${post}.`,
+  ran: (post) => `I ran down from ${post}.`,
+  home: (post) => `I left ${post} to go home.`,
+  dozed: (post) => `I fell asleep briefly at ${post}.`,
+  shaken: (post) => `I was frightened at ${post}.`,
+};
+
 /** Holds a talk. Returns false when it cannot be held. */
 export function talk(s: WatchState, who: string, topic: Topic): boolean {
   if (!canTalk(s, who) || !TOPICS.includes(topic)) return false;
@@ -125,12 +138,17 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
       .sort((a, b) => b[1] - a[1]);
     for (const [k, v] of fears) reportActor(s, KEEPER_ID, who, `fear@${k}`, v, TALK_WEIGHT);
     reportActor(s, KEEPER_ID, who, 'fear', said.fear, TALK_WEIGHT);
+    const incident = legacyWatchRules(s)
+      ? undefined
+      : s.notes.findLast((n) => n.who === who && n.section && nightIncident[n.kind]);
     const worst = s.notes.filter((n) => n.who === who).at(-1);
     const left = s.notes.find(
       (n) => n.who === who && (n.kind === 'fled' || n.kind === 'ran' || n.kind === 'slept'),
     );
     const top = fears[0];
-    if (left?.section) {
+    if (incident?.section) {
+      text = `“${nightIncident[incident.kind]?.(theSection(incident.section))}”`;
+    } else if (left?.section) {
       const at = theSection(left.section);
       text =
         left.kind === 'slept'
@@ -152,6 +170,18 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
                 `“The cold drove me off ${at}. Next time I’ll bring another coat.”`,
                 `“I couldn’t feel my hands, so I came down from ${at}.”`,
                 `“I left ${at} to get warm. I should have stayed.”`,
+              ]);
+    } else if (!legacyWatchRules(s)) {
+      const repelled = SECTION_IDS.find((section) => s.tally.heroes[section].includes(who));
+      text = repelled
+        ? `“I drove one back at ${theSection(repelled)}.”`
+        : worst?.kind === 'carrier'
+          ? '“I got someone down off the wall.”'
+          : top
+            ? `“I’m uneasy about ${theSection(top[0] as SectionId)}.”`
+            : own(s, who, 'no-incident', [
+                '“I’m tired. I can talk about the watch later.”',
+                '“I haven’t much to tell you.”',
               ]);
     } else if (top && top[1] > 0.45) {
       const at = theSection(top[0] as SectionId);
@@ -342,6 +372,9 @@ function homeWords(s: WatchState, who: string): string {
   if (spouse && spouse.affection > 0.5)
     return `“${name(spouse.q.id)} keeps the fire burning until I’m home.”`;
   if (spouse) return `“It is quiet at home. ${name(spouse.q.id)} worries, I think.”`;
+  const youngFamily = legacyWatchRules(s) ? null : familyWords(s, who, 18);
+  if (youngFamily)
+    return `“I look after ${youngFamily.replace(/^(his|her|their) /, 'my ')}. I try to be home by dawn.”`;
   if (kids.length > 0) return '“The children are grown. The house is too big now.”';
   return '“Nobody waits up for me. It’s easier that way.”';
 }

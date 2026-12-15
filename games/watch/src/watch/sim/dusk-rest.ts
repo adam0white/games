@@ -3,9 +3,10 @@
  * This host records actual events, ends the request by dawn, and observes later post work.
  * It adds no healing, guaranteed sleep/return, remote voice or general promise faculty.
  */
-import { interruptActor, type SimEvent, type Suggestion } from './actor.ts';
+import { actorRuntime, interruptActor, type SimEvent, type Suggestion } from './actor.ts';
 import type { PostId, WatcherId } from './config.ts';
 import { postSection } from './config.ts';
+import { requestReason } from './moments.ts';
 import { inVoice, nightEnd, presentIds, voiceReach } from './night.ts';
 import { KEEPER_ID, personOf } from './people.ts';
 import type { WatchState } from './state.ts';
@@ -130,16 +131,37 @@ export function resolveDuskRest(s: WatchState, events: SimEvent[], until: number
     else if (!presentIds(s).includes(who)) endDuskRest(s, who, until, 'unavailable');
   }
 }
-export function duskRestAccount(r: DuskRestRequest): string {
-  if (r.status === 'returned') return 'Night-off request ended. Seen back on watch.';
-  if (r.status === 'resting')
-    return 'They began resting at home. The request lasts until dawn; they may return sooner.';
-  if (r.status === 'refused') return 'They declined the night-off request.';
-  if (r.status === 'expired') return 'The night-off request ended without observed rest.';
+const refusalReasons = new WeakMap<DuskRestRequest, string>();
+
+function duskRestReason(s: WatchState, who: WatcherId, r: DuskRestRequest): string {
+  const cached = refusalReasons.get(r);
+  if (cached) return cached;
+  const event = actorRuntime(s)
+    .read({ perspective: { kind: 'host' }, people: [who], select: ['events'] })
+    .events.findLast(
+      (e) =>
+        e.data.kind === 'decision' &&
+        e.data.decision.suggestion?.verdict === 'refused' &&
+        e.at / 60_000 === r.decisionAt,
+    );
+  const reason = requestReason(
+    event?.data.kind === 'decision' ? event.data.decision.suggestion?.reason : undefined,
+  );
+  refusalReasons.set(r, reason);
+  return reason;
+}
+
+export function duskRestAccount(r: DuskRestRequest, s?: WatchState, who?: WatcherId): string {
+  if (r.status === 'returned') return 'Done: seen back on watch after resting.';
+  if (r.status === 'resting') return 'Started: they began resting at home. They may return before dawn.';
+  if (r.status === 'refused')
+    return `Heard and refused: they declined the night-off request. ${s && who ? duskRestReason(s, who, r) : ''}`.trim();
+  if (r.status === 'expired') return 'Expired: the night-off request ended without observed rest.';
   if (r.status === 'ended')
     return r.endReason === 'reposted'
-      ? 'You changed their post plan. The night-off request ended; not yet seen back on watch.'
-      : 'Night-off request ended; not yet seen back on watch.';
-  if (r.status === 'deferred') return 'They chose something else first. The request lasts only until dawn.';
+      ? 'Rest ended when you changed their post plan.'
+      : 'Done: the period of rest has ended.';
+  if (r.status === 'deferred') return 'Heard: they chose something else first. The request lasts until dawn.';
+  if (r.decisionAt !== undefined) return 'Heard and accepted: waiting for them to start resting.';
   return 'Asked to take tonight off, until dawn. Waiting for their answer.';
 }

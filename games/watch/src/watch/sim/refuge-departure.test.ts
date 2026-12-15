@@ -11,6 +11,11 @@ it('captures Kian and Ada after ordinary dawn preparation and replays the comple
   run.input({ k: 'post', watcher: 'tamar', post: `${run.state.warned}-1` });
   run.input({ k: 'lantern', section: run.state.warned });
   const kianPost = run.state.openPosts.find((post) => post !== `${run.state.warned}-1`)!;
+  // Keep the original placement, which now requires releasing the other watcher explicitly.
+  const occupant = Object.keys(run.state.posts).find(
+    (who) => who !== 'kian' && run.state.posts[who] === kianPost,
+  );
+  if (occupant) expect(run.input({ k: 'post', watcher: occupant, post: null })).toBe(true);
   expect(run.input({ k: 'post', watcher: 'kian', post: kianPost })).toBe(true);
   expect(run.state.posts.kian).toBe(kianPost);
   run.input({ k: 'lantern', section: postSection(kianPost) });

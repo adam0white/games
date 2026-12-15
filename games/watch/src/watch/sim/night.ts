@@ -97,7 +97,7 @@ import {
   WINTER_RULES,
   type WinterChoice,
 } from './config.ts';
-import { advanceDay } from './day.ts';
+import { advanceDay, finishRopeRepairs, resetDawnWatch } from './day.ts';
 import { planDirectedNight } from './director.ts';
 import {
   applyDuskRest,
@@ -110,9 +110,15 @@ import { takeOffer } from './fair.ts';
 import { minuteMs } from './hf4.ts';
 import { fillLeaf, maybeLimp } from './life.ts';
 import { applyLocalWarning, deliverLocalWarnings, type LocalWarningInput } from './local-warning.ts';
-import { answerMoment, catchLeaving, checkMoments, type Read } from './moments.ts';
+import { answerMoment, catchLeaving, checkMoments, type Read, requestReason } from './moments.ts';
 import { applyNightAct, type NightInput, resolveNightRequest } from './night-actions.ts';
-import { beginBellRecords, bindBellPercepts, followNightRecords } from './night-records.ts';
+import {
+  beginBellRecords,
+  beginPostingRecord,
+  bindBellPercepts,
+  expireNightRecords,
+  followNightRecords,
+} from './night-records.ts';
 import {
   addVillager,
   arrive,
@@ -120,6 +126,7 @@ import {
   foundingCast,
   isHere,
   isPost,
+  isWarned,
   isWatcher,
   KEEPER_ID,
   nameOf,
@@ -129,7 +136,8 @@ import {
   villager,
   WatchWorld,
 } from './people.ts';
-import { agreeRefugeVisit, completedAdaCare, stayRefugeVisit } from './refuge-visit.ts';
+import { agreeRefugeVisit, completedAdaCare, refugeChecklist, stayRefugeVisit } from './refuge-visit.ts';
+import { legacyWatchRules, markLegacyWatchRules } from './rules.ts';
 import { closeCard, endWinter, isSeason, leaveClosed, leaveThaw, stepSeason } from './season.ts';
 import {
   type Alert,
@@ -176,7 +184,7 @@ const KEEPER_CLIMB = 0.5;
 /** ... and each minute a climber there may turn back. */
 const KEEPER_SCARE = 0.1;
 /** Fled and breached tokens stay drawn this many minutes. */
-const TOKEN_LINGER = 10;
+export const TOKEN_LINGER = 10;
 /** Chance per minute that a wolf at the foot of the wall bites someone standing there. */
 const BITE_CHANCE = 0.035;
 /** Chance that a thief who gets over knocks down someone standing there. */
@@ -192,8 +200,10 @@ const NOTE_GAP = 90;
 export function newGame(
   seed: number,
   castChapter?: import('../../shared/cast-chapter.ts').CastChapter,
+  legacyRules = false,
 ): WatchState {
   const s = createState(seed);
+  if (legacyRules) markLegacyWatchRules(s);
   s.localWarning = { edition: 'local-warning@1', pending: [], receipts: {} };
   s.duskRest = { edition: 'dusk-rest@1', requests: {} };
   if (castChapter) {
@@ -308,6 +318,10 @@ export function plural(kind: ThreatKind, n: number): string {
 
 export function capital(t: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function grainSacks(count: number): string {
+  return `${count.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${count === 1 ? 'sack' : 'sacks'}`;
 }
 
 /** "the west wall", "the Gate". */
@@ -526,12 +540,14 @@ function nightMemories(s: WatchState): void {
 
 function enterDawn(s: WatchState): void {
   if (s.duskRest) resolveDuskRest(s, [], s.minute);
+  if (!legacyWatchRules(s)) expireNightRecords(s);
   // A pull still waiting to be borne out when the night ends was a false alarm (review 2026-10-05).
   if (s.bell.pendingCry !== null) {
     s.bell.pendingCry = null;
     s.bell.cry += 1;
   }
   const t = s.tally;
+  const legacy = legacyWatchRules(s);
   const lines: DawnPage['lines'] = [];
   for (const id of SECTION_IDS) {
     const the = theSection(id);
@@ -546,10 +562,23 @@ function enterDawn(s: WatchState): void {
     if (gotKinds.length > 0 && posted.length === 0) parts.push(`Nobody was at ${the} at dawn.`);
     for (const kind of gotKinds) {
       const g = got[kind] ?? 0;
+      const breaches = legacy
+        ? []
+        : s.tokens.filter((token) => token.state === 'in' && token.section === id && token.kind === kind);
+      if (breaches.length === g) {
+        const amounts = breaches.sort((a, b) => a.since - b.since).map((token) => token.took ?? 0);
+        const total = amounts.reduce((sum, amount) => sum + amount, 0);
+        const raiders = g === 1 ? capital(plural(kind, g)) : `${g} ${plural(kind, g)}`;
+        const split = g > 1 && total > 0 ? ` (${amounts.map(grainSacks).join(', ')}, in order)` : '';
+        parts.push(
+          `${raiders} got over ${the} and took ${total > 0 ? grainSacks(total) + split : 'no grain'}.`,
+        );
+        continue;
+      }
       parts.push(
         t.grainAtDusk === s.grain
           ? `${capital(plural(kind, g))} got over ${the}, but took no grain.`
-          : `${capital(plural(kind, g))} got over ${the} during the raid.`,
+          : `${capital(plural(kind, g))} got over ${the} during the raid.${legacy ? '' : ' The grain loss at this post was not recorded.'}`,
       );
     }
     if (drivenKinds.length > 0) {
@@ -560,7 +589,9 @@ function enterDawn(s: WatchState): void {
           : `Your lantern turned back ${what} at ${the}.`,
       );
     }
-    if (parts.length === 0) {
+    if (parts.length === 0 && !legacy) {
+      parts.push(`${capital(the)} was not crossed.`);
+    } else if (parts.length === 0) {
       parts.push(
         posted.length === 0 ? `Nobody was at ${the} at dawn. Nothing came.` : `It was quiet at ${the}.`,
       );
@@ -568,11 +599,12 @@ function enterDawn(s: WatchState): void {
     lines.push({ section: id, text: parts.join(' ') });
   }
   nightMemories(s);
-  const missed = s.leadCame.filter((x) => x !== s.warned);
+  const scoutNamed = (section: SectionId) => (legacy ? section === s.warned : isWarned(s, section));
+  const missed = s.leadCame.filter((x) => !scoutNamed(x));
   const scout =
     missed.length === 0
       ? null
-      : s.leadCame.includes(s.warned)
+      : s.leadCame.some(scoutNamed)
         ? `The scout was half right: some came ${sectionDef(missed[0] ?? s.warned).approach} instead.`
         : `The scout's tracks were ${sectionDef(s.warned).approach}, but they came ${sectionDef(missed[0] ?? s.warned).approach}.`;
   s.dawn = {
@@ -661,14 +693,17 @@ export function applyInput(s: WatchState, input: Input): boolean {
       if (input.press !== undefined && !['ask', 'urge', 'insist'].includes(input.press)) return false;
       if (input.post !== null) {
         if (!s.openPosts.includes(input.post)) return false;
-        // A post holds one watcher: whoever was posted there loses the posting.
-        for (const w of presentIds(s))
-          if (w !== input.watcher && s.posts[w] === input.post) s.posts[w] = null;
+        for (const occupant of presentIds(s)) {
+          if (occupant === input.watcher || s.posts[occupant] !== input.post) continue;
+          if (!legacyWatchRules(s)) return false;
+          s.posts[occupant] = null;
+        }
       }
       endDuskRest(s, input.watcher, s.minute, 'reposted');
       s.posts[input.watcher] = input.post;
       s.press[input.watcher] = input.press ?? 'ask';
       s.postedAt[input.watcher] = s.minute;
+      if (!legacyWatchRules(s)) beginPostingRecord(s, input.watcher, input.post);
       return true;
     }
     case 'begin':
@@ -702,7 +737,9 @@ export function applyInput(s: WatchState, input: Input): boolean {
       const text =
         input.choice === 'stay'
           ? stayRefugeVisit(s)
-            ? 'Kian and Ada choose to stay. Their new visit agreement is released; all older duties remain.'
+            ? legacyWatchRules(s)
+              ? 'Kian and Ada choose to stay. Their new visit agreement is released; all older duties remain.'
+              : 'Kian and Ada choose to stay. Kian will keep looking after Ada.'
             : undefined
           : agreeRefugeVisit(s);
       if (!text) return false;
@@ -713,6 +750,10 @@ export function applyInput(s: WatchState, input: Input): boolean {
       if (s.refugeVisit?.status === 'agreed') return false;
       if (s.phase !== 'dawn') return false;
       if (s.winterNight >= s.winter.nights) {
+        if (!legacyWatchRules(s)) {
+          resetDawnWatch(s);
+          finishRopeRepairs(s);
+        }
         endWinter(s);
         return true;
       }
@@ -770,7 +811,7 @@ export function ringBell(s: WatchState, who: WatcherId | undefined): boolean {
       alert(s, {
         section: at,
         kind: 'bell',
-        text: `Over the bell you call ${nameOf(s, who)} by name: stay at your post! ${bellAnswer(s, [who], true)}`.trim(),
+        text: `Over the bell you call ${nameOf(s, who)} by name: stay at your post!${legacyWatchRules(s) ? ` ${bellAnswer(s, [who], true)}` : ''}`.trim(),
         slowed: false,
       });
       return true;
@@ -828,7 +869,8 @@ export function ringBell(s: WatchState, who: WatcherId | undefined): boolean {
     : lit === null
       ? []
       : postedIn(s, lit).filter((id) => (b.heard[id] ?? 0) > 0 && !personOf(s, id)?.body.downed);
-  const answer = lit === null && !who ? '' : bellAnswer(s, hearers, who !== undefined);
+  const answer =
+    !legacyWatchRules(s) || (lit === null && !who) ? '' : bellAnswer(s, hearers, who !== undefined);
   alert(s, {
     section: at,
     kind: 'bell',
@@ -1158,8 +1200,8 @@ export function stepPeople(s: WatchState, until: number, world = new WatchWorld(
   }
   if (s.duskRest) resolveDuskRest(s, events, until);
   if (s.localWarning) deliverLocalWarnings(s, until);
-  if (s.phase === 'night') {
-    readEvents(s, events, before);
+  if (s.phase === 'night') readEvents(s, events, before);
+  if (s.phase === 'night' || (s.phase === 'dusk' && !legacyWatchRules(s))) {
     followNightRecords(s, events, before, until);
   }
   return events;
@@ -1235,7 +1277,9 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
             section: sec,
             kind: 'person',
             who: id,
-            text: refusalLine(s, id, e.verdict, sec, chosen),
+            text: legacyWatchRules(s)
+              ? refusalLine(s, id, e.verdict, sec, chosen)
+              : `${name} ${e.verdict === 'refused' ? 'refused the posting' : e.verdict === 'deferred' ? 'put off the posting' : 'chose a different action'}. ${requestReason(e.suggestion?.reason)}`,
             slowed: true,
           });
         observeAct(s.keeper, id, {
@@ -1256,6 +1300,9 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
     if (e.kind === 'command' && e.verdict) {
       note(s, { who: id, kind: 'commanded', ...(sectionOf(s, id) ? { section: sectionOf(s, id) } : {}) });
     }
+    const legacy = legacyWatchRules(s);
+    const rescueFinished = !legacy && e.kind === 'finish' && e.action === 'carry' && e.status === 'completed';
+    if (rescueFinished) completeCarry(s, e, lit);
     if (e.kind !== 'begin') continue;
     const action = e.action ?? '';
     const from = s.notes.length;
@@ -1288,7 +1335,7 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
       note(s, { who: id, kind: 'froze', section: where });
       observeAct(s.keeper, id, { at: s.minute, clarity, placeId: where, avoided: 0.6, tags: ['freeze'] });
     }
-    if (action === 'carry' && e.affordanceId) {
+    if (legacy && action === 'carry' && e.affordanceId) {
       const other = e.affordanceId.slice('carry:'.length) as WatcherId;
       const q = personOf(s, other);
       if (q && !s.carried[other]) {
@@ -1314,6 +1361,7 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
       const d = s.tokens.some(
         (t) =>
           t.section === where &&
+          (t.state !== 'in' || s.minute - t.since <= TOKEN_LINGER) &&
           (t.state === 'foot' || t.pos >= WINTER_RULES[s.winterSetting?.active ?? 'hard'].motionReach),
       );
       if (d)
@@ -1327,20 +1375,50 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
   }
 }
 
+function completeCarry(s: WatchState, e: SimEvent, lit: SectionId | null): void {
+  const other = e.targetId;
+  if (!other || s.carried[other]) return;
+  const q = personOf(s, other);
+  const post = s.place[other];
+  if (!q?.body.downed || !isPost(post)) return;
+  const where = postSection(post);
+  const carrier = e.personId;
+  const name = nameOf(s, carrier);
+  s.carried[other] = true;
+  s.place[other] = 'hall';
+  tend(q, undefined, 0.7);
+  note(s, { who: carrier, kind: 'carrier', other, section: where });
+  note(s, { who: other, kind: 'carried', other: carrier, section: where });
+  observeAct(s.keeper, carrier, {
+    at: s.minute,
+    clarity: where === lit ? 0.9 : 0.35,
+    withId: other,
+    toward: 0.8,
+    tags: ['help'],
+  });
+  tell(s, other, {
+    at: s.minute,
+    channel: 'social',
+    kind: 'help',
+    actorId: carrier,
+    targetId: other,
+    salience: 0.8,
+    valence: 0.6,
+    summary: `${name} carried me off the wall`,
+  });
+}
+
 /** A ticker line for a watcher's act seen under the lantern. */
 function personLine(s: WatchState, n: NightNote): string {
   const line = personLineBare(s, n);
   // Leaving while the bell holds them: said, with whose voice they did not heed (G3-4 designer review).
   const c = s.commands[n.who];
   const leaving = n.kind === 'fled' || n.kind === 'ran' || n.kind === 'slept' || n.kind === 'home';
-  if (leaving && c && s.minute < c.until) return `You called out by name, but ${lower(line)}`;
-  if (leaving && s.minute < s.bell.until && (s.bell.heard[n.who] ?? 0) > 0)
-    return `The bell rang, but ${lower(line)}`;
+  if (!leaving) return line;
+  const report = legacyWatchRules(s) ? line.charAt(0).toLowerCase() + line.slice(1) : line;
+  if (c && s.minute < c.until) return `You called out by name, but ${report}`;
+  if (s.minute < s.bell.until && (s.bell.heard[n.who] ?? 0) > 0) return `The bell rang, but ${report}`;
   return line;
-}
-
-function lower(t: string): string {
-  return t.charAt(0).toLowerCase() + t.slice(1);
 }
 
 /** Why someone is leaving, as the Keeper can see it under the lantern (outward signs, not the truth). */
@@ -1507,6 +1585,15 @@ export function stepMinute(s: WatchState): void {
   const m = s.minute;
   s.throws = [];
 
+  if (!legacyWatchRules(s) && s.night === 1 && m === s.nightStart + 24) {
+    alert(s, {
+      section: s.warned,
+      kind: 'motion',
+      text: `The scout comes in through the Gate and points toward fresh tracks ${sectionDef(s.warned).approach}.`,
+      slowed: false,
+    });
+  }
+
   // The Keeper walks.
   if (s.lantern.x !== s.lantern.target) {
     const step = 1 / LANTERN_STEP_MIN;
@@ -1621,9 +1708,21 @@ export function stepMinute(s: WatchState): void {
         if (t.kind === 'thief' && standing.length > 0 && nextRandom(s) < STRIKE_CHANCE)
           strike(s, pick(s, standing), t.section);
         const name = sectionDef(t.section).name.toLowerCase();
+        const seen = t.section === lit;
+        if (!legacyWatchRules(s)) {
+          const crossings = (got.wolf ?? 0) + (got.thief ?? 0);
+          const raider = seen ? plural(t.kind, 1) : 'someone';
+          const theft = took > 0 ? `took ${grainSacks(took)} of grain` : 'took no grain';
+          alert(s, {
+            section: t.section,
+            kind: 'in',
+            text: `Breach ${crossings} at ${theSection(t.section)}: ${raider} got over and ${theft}.`,
+            slowed: true,
+          });
+          continue;
+        }
         // Each one over the lit stretch is told, with what it got away with (owner's playtest, 2026-10-05: of two
         // thieves, one "still can't steal" with no word why); in the dark, one line per stretch a quarter hour.
-        const seen = t.section === lit;
         const told =
           !seen && s.alerts.some((a) => a.kind === 'in' && a.section === t.section && m - a.minute < 15);
         const why = s.grain === 0 ? ' It found the grain store empty.' : '';
@@ -1735,7 +1834,15 @@ export function stepMinute(s: WatchState): void {
     }
   }
 
-  s.tokens = s.tokens.filter((t) => t.state === 'coming' || t.state === 'foot' || m - t.since < TOKEN_LINGER);
+  // Keep crossings for the dawn account. Their map marks and tactical effects still expire after ten minutes.
+  const keepCrossings = !legacyWatchRules(s);
+  s.tokens = s.tokens.filter(
+    (t) =>
+      t.state === 'coming' ||
+      t.state === 'foot' ||
+      (t.state === 'in' && keepCrossings) ||
+      m - t.since < TOKEN_LINGER,
+  );
   s.minute += 1;
   if (s.minute >= nightEnd(s)) enterDawn(s);
 }
@@ -1943,24 +2050,69 @@ function downed(s: WatchState, id: WatcherId, section: SectionId): void {
 function prepareRefugeDeparture(s: WatchState): boolean {
   if (s.phase !== 'dawn' || s.refugeDeparture || s.refugeVisit?.status !== 'agreed') return false;
   if (!personOf(s, 'kian')) return false;
+  const legacy = legacyWatchRules(s);
+  if (!legacy && !refugeChecklist(s)?.canPrepare) return false;
   const world = new WatchWorld(s),
     ordinary = world.affordancesFor.bind(world);
-  // Once the agreed care is complete, Kian waits for this departure instead of
-  // taking new optional work. His current action finishes through HF normally.
-  world.affordancesFor = (p) =>
-    p.id === 'kian' && s.refugeVisit?.careCompletedAt !== undefined ? [] : ordinary(p);
   const end = Math.min(Math.floor(s.minute / DAY) * DAY + DUSK_START - 1, s.minute + 600);
+  let outstandingWatch: string[] | undefined;
+  let accountedForWatch = false;
+  // After caring for Ada, Kian waits for departure or first gives an account of an unfinished watch.
+  // He must actually complete that conversation before HF records his acknowledgement.
+  const accountForWatch: Affordance = {
+    id: 'day:refuge-account',
+    action: 'rest',
+    label: 'Sit with the Keeper and account for leaving the watch',
+    placeId: 'village',
+    duration: 10,
+    effort: 0,
+    advertises: {},
+  };
+  world.affordancesFor = (p) => {
+    if (p.id !== 'kian' || s.refugeVisit?.careCompletedAt === undefined) return ordinary(p);
+    return outstandingWatch?.length && s.minute + accountForWatch.duration < end ? [accountForWatch] : [];
+  };
   for (let t = s.minute; t <= end && !s.refugeDeparture; t++) {
     if (captureRefugeDeparture(s)) break;
+    if (
+      !legacy &&
+      outstandingWatch === undefined &&
+      s.refugeVisit.careCompletedAt !== undefined &&
+      !personOf(s, 'kian')?.activity &&
+      s.actors.queued.length === 0
+    ) {
+      // HF's retained departure rejects unrepaired norm breaches. This is the actual
+      // source record and does not release any other duty or alter a historical deed.
+      const kian = actorRuntime(s).snapshot().archive.current.people.kian;
+      outstandingWatch =
+        kian?.conscience.breaches
+          .filter((b) => b.normId === 'keep-watch' && !b.repaired && b.victimId === undefined)
+          .map((b) => b.id) ?? [];
+    }
     s.minute = t;
-    stepPeople(s, t, world);
+    const events = stepPeople(s, t, world);
+    if (
+      outstandingWatch?.length &&
+      events.some(
+        (e) =>
+          e.personId === 'kian' &&
+          e.kind === 'finish' &&
+          e.affordanceId === accountForWatch.id &&
+          e.status === 'completed',
+      )
+    ) {
+      for (const deedId of outstandingWatch)
+        actorInput(s, 'repentance.requested', { person: 'kian', deedId });
+      outstandingWatch = [];
+      accountedForWatch = true;
+    }
     captureRefugeDeparture(s);
   }
   s.talks.said.push({
     who: 'kian',
     topic: 'home',
     text: s.refugeDeparture
-      ? 'Kian and Ada shared food, water and quiet rest. They are ready to go, and Kian still owes Ada the trip back.'
+      ? `${accountedForWatch ? 'Kian spoke with you about leaving his post. ' : ''}Kian and Ada shared food, water and quiet rest. They are ready to go, and Kian still owes Ada the trip back.`
       : 'They were not ready to leave before dusk. Choose Stay here together to go on with the watch.',
   });
   return true;

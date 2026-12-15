@@ -13,7 +13,7 @@ it('keeps a caution pending until HF receives it, then restores and replays its 
   expect(localWarningUnavailable(run.state, 'tamar')).toBeNull();
   expect(run.input({ k: 'local-warning', who: 'tamar' })).toBe(true);
   expect(run.state.localWarning?.receipts.tamar).toMatchObject({ status: 'pending' });
-  expect(localWarningAccount(run.state, 'tamar')).toContain('Hearing has not been checked');
+  expect(localWarningAccount(run.state, 'tamar')).toContain('Waiting to see whether');
   const cold = WatchRun.resume(JSON.parse(run.snapshotText()));
   for (let n = 0; n < 8 && run.state.localWarning?.receipts.tamar?.status === 'pending'; n++) {
     run.step();

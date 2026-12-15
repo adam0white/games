@@ -381,8 +381,8 @@ export interface WatchState {
   winterNight: number;
   /** This winter as drawn. */
   winter: WinterPlan;
-  /** The lead threat of each winter so far, by year (1-based, index 0 unused). */
-  leads: ThreatKind[];
+  /** The lead threat of each directed winter, by year. Index 0 and the authored winter have no lead here. */
+  leads: (ThreatKind | null)[];
   /** The permanent chronicle. */
   chronicle: ChronicleLine[];
   /** A card open in the open seasons. */

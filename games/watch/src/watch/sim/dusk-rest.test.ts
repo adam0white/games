@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { requireValue } from '../../shared/require-value.ts';
 import { physicalLedger } from './actor-world.ts';
 import { type DuskRestRequest, duskRestAccount, endDuskRest } from './dusk-rest.ts';
+import { WATCH_SCENARIO_VERSION } from './rules.ts';
 import { replay, ruleHash, WatchRun } from './run.ts';
 
 const fresh = () => {
@@ -13,11 +14,11 @@ const fresh = () => {
   return run;
 };
 describe('explicit dusk night off through HF4', () => {
-  it('uses one current rule set and rejects older scenarios without changing the run', () => {
+  it('uses the current rules for new games and rejects unsupported scenarios without changing the run', () => {
     const run = fresh();
     expect(run.state.duskRest?.edition).toBe('dusk-rest@1');
     expect(run.state.localWarning?.edition).toBe('local-warning@1');
-    expect(run.export().scenario).toBe(26);
+    expect(run.export().scenario).toBe(WATCH_SCENARIO_VERSION);
     const before = run.snapshotText();
     expect(run.input({ k: 'dusk-rest', who: 'not-a-watcher', until: 'dawn' })).toBe(false);
     expect(run.snapshotText()).toBe(before);

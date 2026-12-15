@@ -711,6 +711,33 @@
   stroke-width: 2;
   stroke-dasharray: 3 2;
 }
+.w-sacks .sack-seed {
+  stroke: var(--w-text);
+  stroke-width: 2;
+}
+.w-granary-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.15;
+}
+.w-granary-count small,
+.w-granary-count strong {
+  display: block;
+}
+.w-granary-count small {
+  font-size: 11px;
+  color: var(--w-muted);
+}
+.w-granary-count small span {
+  white-space: nowrap;
+}
+.w-granary-count .w-sacks {
+  width: clamp(45px, 13vw, 110px);
+  height: 32px;
+  flex: none;
+  margin: 0;
+}
 
 .w-dawnlines {
   margin: 0 0 8px;
@@ -1737,10 +1764,10 @@
 .w-state {
   display: flex;
   position: relative;
-  height: 32px;
-  min-height: 32px;
-  gap: 12px;
-  padding: 2px 12px;
+  height: 42px;
+  min-height: 42px;
+  gap: 6px;
+  padding: 2px 8px;
   align-items: center;
   border-bottom: 1px solid var(--w-line);
   overflow: hidden;
@@ -1748,14 +1775,8 @@
 .w-state-wrap:not(.has-speeds) .w-state {
   height: 44px;
 }
-.w-state .w-sacks {
-  width: 46%;
-  height: 28px;
-  margin: 0;
-  max-width: 180px;
-}
 .w-thaw-state {
-  width: 48%;
+  flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1830,6 +1851,7 @@
   padding: 8px 12px;
   background: #12152acc;
   color: var(--w-warn);
+  pointer-events: none;
 }
 .w-ticker {
   position: absolute;
@@ -1839,8 +1861,6 @@
   right: 0;
   margin: 0;
   padding: 6px 12px;
-  max-height: 48px;
-  overflow: hidden;
   background: #12152aaa;
 }
 .w-ticker li {
@@ -2189,8 +2209,6 @@
   line-height: 1.2;
 }
 .w-moment-let {
-  position: sticky;
-  bottom: -10px;
   margin-top: auto;
   min-height: 44px;
   width: 100%;
@@ -2210,12 +2228,16 @@
   max-height: 45dvh;
   overflow: auto;
 }
-.w-account-commit .w-helper-controls {
-  display: flex;
+.w-helper-controls {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
-.w-account-commit .w-note:last-child {
-  display: none;
+.w-helper-controls button {
+  min-height: 44px;
+  padding: 2px;
+  font-size: 12px;
 }
 .w-decision-banner {
   min-height: 44px;
@@ -2240,14 +2262,14 @@
 }
 .w-talk-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow: auto;
   border: 0;
   padding: 0;
   margin: 4px 0;
 }
 .w-talk-chips button {
-  flex: 0 0 auto;
+  max-width: 100%;
 }
 .w-asks {
   margin: 0;
@@ -2338,6 +2360,9 @@
 .w-menu-rows {
   display: flex;
   flex-direction: column;
+}
+.w-menu-rows > * {
+  flex: 0 0 auto;
 }
 .w-menu-row {
   border-radius: 0;
@@ -2728,17 +2753,14 @@
 
 /* Keep bell and lantern available while an account or helper list is read. */
 .w-account-scroll {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.watch .w-account-scroll > .lk-sheet-body {
-  overflow: visible;
+  overflow: hidden;
 }
 .watch .w-account-scroll .w-account-commit {
   max-height: none;
-  overflow: visible;
 }
 .w-night-messages summary {
   min-height: 44px;
@@ -2805,8 +2827,7 @@
   }
 }
 
-/* F-1592/F-1593: an open visit holds the dawn; its choice sits in the footer beside the held button, two
-   clearly separate buttons, and the visit text above is marked as waiting. */
+/* The visit choices scroll with their requirements. The next phase keeps its own row. */
 .w-open-choice {
   margin: 0.6rem 0;
   padding: 0.5rem 0.7rem;
@@ -2825,6 +2846,16 @@
   flex: 1 1 12rem;
   width: auto;
   margin-top: 0;
+}
+.w-refuge-checklist {
+  list-style: none;
+  padding: 0;
+}
+.w-refuge-checklist li + li {
+  margin-top: 4px;
+}
+.w-refuge-checklist small {
+  color: var(--w-muted);
 }
 
 /* Reserve the dusk scene even when the shared stage CSS loads after this sheet. */
@@ -2862,6 +2893,7 @@
 /* Let the guided body and its controls participate in the same scroll flow. */
 .w-dusk.is-guided {
   overflow: auto;
+  padding-inline: 12px;
 }
 .w-dusk.is-guided .lk-sheet-body {
   flex: 0 0 auto;
@@ -2881,5 +2913,51 @@
 @media (max-width: 899px) {
   .phase-dusk .w-stage:has(.w-dusk.is-guided) {
     grid-template-rows: 44px 70px minmax(0, 1fr);
+  }
+}
+
+.w-winter-setting {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+}
+.w-winter-setting label {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 0;
+}
+.w-winter-setting input {
+  margin: 1px 0 0;
+}
+.w-winter-setting small {
+  display: block;
+  margin-top: 3px;
+}
+.w-decision-time {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+.watch button:active:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--w-accent);
+}
+
+@media (max-width: 899px) {
+  .phase-night .w-stage,
+  .phase-spring .w-stage,
+  .phase-summer .w-stage,
+  .phase-autumn .w-stage {
+    grid-template-rows: 86px clamp(95px, 22dvh, 208px) minmax(0, 1fr);
+  }
+  .w-ticker li:nth-child(n + 2) {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .w-thaw-state .w-winter-progress {
+    display: none;
   }
 }

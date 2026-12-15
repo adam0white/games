@@ -8,6 +8,8 @@ it('keeps goal time stopped, enforces posting before night, and moves the lanter
   stepMinute(s);
   expect(s.minute).toBe(at);
   applyInput(s, { k: 'start' });
+  expect(applyInput(s, { k: 'post', watcher: 'kian', post: 'gate-1' })).toBe(false);
+  expect(applyInput(s, { k: 'post', watcher: 'tamar', post: null })).toBe(true);
   expect(applyInput(s, { k: 'post', watcher: 'kian', post: 'gate-1' })).toBe(true);
   applyInput(s, { k: 'begin' });
   expect(applyInput(s, { k: 'post', watcher: 'tamar', post: 'east-1' })).toBe(false);

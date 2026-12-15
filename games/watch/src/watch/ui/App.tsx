@@ -37,7 +37,7 @@ import {
   ThawPage,
   yearWords,
 } from './pages.tsx';
-import { Impressions, Pips, Rope, Sacks, WinterProgress } from './parts.tsx';
+import { Granary, Impressions, Pips, Rope, ropeCondition, WinterProgress } from './parts.tsx';
 import { PageActions, PageCommitContext } from './SheetActions.tsx';
 import { useWatch, type WatchActions } from './useWatch.ts';
 import {
@@ -177,10 +177,6 @@ export function App() {
   const phase = frame?.phase;
   const previousPhase = useRef(phase);
   const ready = frame !== null;
-  const pendingMoment = frame?.moment?.id;
-  useEffect(() => {
-    if (pendingMoment !== undefined) setSelectedState(null);
-  }, [pendingMoment]);
   useEffect(() => {
     if (!ready || !stage.current) return;
     const root = stage.current;
@@ -410,7 +406,15 @@ export function App() {
       const p = frame.sections.flatMap((s) => s.posts).find((x) => x.id === hit.post);
       const occupant = p?.posted ?? p?.watcher ?? null;
       if (selected) {
-        setMapAsked({ who: selected, section: postSection(hit.post as PostId), frame });
+        const section = postSection(hit.post as PostId);
+        if (occupant && occupant !== selected) {
+          const at = freePost(frame, section, selected);
+          if (!at) return;
+          setMapAsked({ who: selected, section, frame });
+          post(selected, at);
+          return;
+        }
+        setMapAsked({ who: selected, section, frame });
         post(selected, hit.post as PostId);
       } else if (occupant) setSelected(occupant);
       else actions.input({ k: 'lantern', section: postSection(hit.post as PostId) });
@@ -603,7 +607,9 @@ export function App() {
                   onHelper={setHelper}
                 />
               ) : null}
-              {!showingTitle && frame.phase === 'dawn' ? <DawnPanel frame={frame} actions={actions} /> : null}
+              {!showingTitle && frame.phase === 'dawn' ? (
+                <DawnPanel frame={frame} actions={actions} inputPending={inputPending} />
+              ) : null}
               {!showingTitle && frame.phase === 'fallen' ? (
                 <FallenPage
                   frame={frame}
@@ -658,12 +664,7 @@ export function WatchStrip({
           {hint && <small>{hint}</small>}
         </span>
       </div>
-      <Sacks
-        have={frame.grain}
-        lost={0}
-        need={frame.need}
-        label="The granary; the mark feeds the village until harvest"
-      />
+      <Granary have={frame.grain} need={frame.need} />
       {frame.phase === 'dusk' ? (
         <progress
           className="w-nightfall"
@@ -843,7 +844,7 @@ export function GoalPage({
         You are the Keeper. At dusk, ask watchers to guard posts. At night, carry the lantern, ring the bell
         and help the watchers.
       </p>
-      <Sacks have={frame.grain} lost={0} label="The granary, where the village stores grain, is full" />
+      <Granary have={frame.grain} need={frame.need} />
       <button type="button" className="w-menu-row" onClick={() => setSheet('hopes')}>
         The village’s hopes: “
         {frame.winterSetting?.next === 'milder'
@@ -978,6 +979,7 @@ export function DuskPanel({
               <span>{w.note}</span>
             </span>
             <span className="w-person-post">{whereWords(w, frame.phase)}</span>
+            {w.postingStatus ? <span className="w-person-post">{w.postingStatus}</span> : null}
             <Impressions impressions={w.impressions} />
           </button>
         </li>
@@ -1096,6 +1098,11 @@ export function DuskPanel({
               ))}
             </fieldset>
             {reads ? <p className="w-posting-read">{watchWords(reads[press])}</p> : null}
+            {sel.postingStatus ? (
+              <p role="status" className="w-note">
+                {sel.postingStatus}
+              </p>
+            ) : null}
             {press === 'insist' ? (
               <p className="w-note">
                 Insist gives a firm order. It earns no goodwill. They may still refuse.
@@ -1247,7 +1254,14 @@ function MomentCard({
   return (
     <section className="w-moment" aria-label="A moment on the wall">
       <p className="w-moment-text">{watchWords(m.text)}</p>
-      <progress className="w-decision-bar" max={120} value={seconds ?? 120} aria-label="Time to decide" />
+      {seconds !== null ? (
+        <div className="w-decision-time">
+          <span>
+            {seconds} {seconds === 1 ? 'second' : 'seconds'} left
+          </span>
+          <progress className="w-decision-bar" max={120} value={seconds} aria-label="Time to decide" />
+        </div>
+      ) : null}
       <div className="w-moment-options">
         {options.map((o) => (
           <button
@@ -1346,6 +1360,7 @@ export function NightPanel({
               </p>
             ) : null}
             <NightMessages frame={frame} />
+            {frame.bellRead ? <p className="w-note">{frame.bellRead}</p> : null}
             {off.length ? (
               <p className="w-offwall">
                 Off the wall:{' '}
@@ -1430,7 +1445,7 @@ export function NightPanel({
             <Icon name="bell" size={20} />
             {frame.bellSwinging ? 'Wait before ringing again' : 'Ring the bell'}
           </span>
-          <small>{frame.bellRead ?? 'It calls watchers who hear it.'}</small>
+          <small>{ropeCondition(frame.rope, frame.bigBell)}</small>
           <Rope wear={frame.rope.wear} snapped={frame.rope.snapped} />
         </button>
       </footer>
@@ -1495,12 +1510,10 @@ function NightAccount({
   const available = candidates.filter((act) => act.available && !/isn.t on offer/i.test(act.read));
   const unavailable = candidates.filter((act) => !available.includes(act));
   const unavailableReasons = groupedUnavailable(unavailable, frame);
-  const requestWords = (text: string | null | undefined) =>
-    text?.replace('No spoken request can wake them', `No spoken request can wake ${who.name}`);
   const recentDoze = frame.alerts.findLast(
     (alert) => alert.who === who.id && alert.text.includes('falls asleep'),
   );
-  // Off-wall people have no helper sheet, including after a live handover.
+  // Off-wall people have no helper sheet after a handover.
   const showingChoice = who.post !== null ? choice : null;
   const helperName = (act: FrameWatcher['acts'][number]) =>
     act.input.k === 'down' ? who.name : nameIn(frame, act.input.by);
@@ -1567,19 +1580,35 @@ function NightAccount({
                 </li>
               ))}
             </ul>
-            {!candidates.length ? <p>No helper is available here.</p> : null}
+            {!candidates.length ? (
+              <p>
+                {who.pickerUnavailable?.[showingChoice] ??
+                  who.actsUnavailable ??
+                  'Nobody else is on this watch.'}
+              </p>
+            ) : null}
           </section>
         ) : (
           <section className="w-account" aria-label={settingWords(`${settingWords(who.name)} on watch`)}>
+            {frame.moment ? (
+              <button type="button" className="w-decision-banner" onClick={onClose}>
+                {nameIn(frame, frame.moment.who)} is deciding <Decoration kind="chevron" />
+              </button>
+            ) : null}
             {who.handover ? <p role="status">{who.handover}</p> : null}
-            {who.nightHistory?.map((line) => (
-              <p className="w-note" key={line}>
-                {line}
-              </p>
-            ))}
+            {who.nightHistory?.length ? (
+              <div role="status">
+                {who.nightHistory.map((line) => (
+                  <p className="w-note" key={line}>
+                    {watchWords(line)}
+                  </p>
+                ))}
+              </div>
+            ) : null}
             {who.localWarning?.account ? <p role="status">{who.localWarning.account}</p> : null}
             {who.duskRest?.account ? <p role="status">{who.duskRest.account}</p> : null}
             <NightMessages frame={frame} />
+            {frame.bellRead ? <p className="w-note">{frame.bellRead}</p> : null}
             {who.account?.spoken ? <blockquote>{who.account.text}</blockquote> : <p>{who.account?.text}</p>}
             {recentDoze ? (
               <p className="w-note w-account-doze">
@@ -1587,60 +1616,52 @@ function NightAccount({
               </p>
             ) : null}
             {who.restRead ? <p className="w-note">Keeper’s read: {who.restRead}.</p> : null}
+            {who.localWarning?.unavailable ? <p>{who.localWarning.unavailable}</p> : null}
+            {down ? <p className="w-note">{watchWords(down.read)}</p> : null}
+            {who.actsUnavailable ? (
+              <p className="w-note w-account-unavailable">
+                {who.actsUnavailable.replace(
+                  'No spoken request can wake them',
+                  `No spoken request can wake ${who.name}`,
+                )}
+              </p>
+            ) : null}
+            <p className="w-note">{settingWords(who.name)} chooses whether to agree to each request.</p>
           </section>
         )}
       </div>
       {!showingChoice ? (
         <footer className="lk-commit w-account-commit">
-          {who.localWarning ? (
-            <>
-              <button
-                type="button"
-                className="w-night-act"
-                disabled={!!who.localWarning.unavailable}
-                onClick={() => actions.input({ k: 'local-warning', who: who.id })}
-              >
-                Warn {settingWords(who.name)}: keep an eye on this stretch
-              </button>
-              {who.localWarning.unavailable ? <p>{who.localWarning.unavailable}</p> : null}
-            </>
-          ) : null}
-          {!acts.length ? (
-            <p className="w-note w-account-unavailable">{requestWords(who.actsUnavailable)}</p>
-          ) : null}
-          {down ? (
-            <>
-              <p className="w-note">{watchWords(down.read)}</p>
-              <button
-                type="button"
-                className="w-night-act"
-                disabled={!down.available}
-                onClick={() => dispatch(down)}
-              >
-                {downLabel}
-              </button>
-            </>
-          ) : null}
           <div className="w-helper-controls">
-            {(['relieve', 'help'] as const)
-              .filter((kind) => acts.some((act) => act.input.k === kind))
-              .map((kind) => (
-                <button key={kind} type="button" className="w-chip" onClick={() => setChoice(kind)}>
-                  {kind === 'relieve' ? 'Send relief' : 'Send help'}
-                </button>
-              ))}
-          </div>
-          {!down && acts.length > 0 && acts.every((act) => !act.available) ? (
-            <p className="w-note w-account-unavailable">{requestWords(acts[0]?.read)}</p>
-          ) : null}
-          <p className="w-note">
-            The watch continues. {settingWords(who.name)} chooses whether to agree to each request.
-          </p>
-          {frame.moment ? (
-            <button type="button" className="w-decision-banner" onClick={onClose}>
-              {nameIn(frame, frame.moment.who)} is deciding <Decoration kind="chevron" />
+            <button
+              type="button"
+              className="w-night-act"
+              aria-label={`Warn ${settingWords(who.name)}: keep an eye on this stretch`}
+              disabled={!who.localWarning || !!who.localWarning.unavailable}
+              onClick={() => actions.input({ k: 'local-warning', who: who.id })}
+            >
+              Warn
             </button>
-          ) : null}
+            <button
+              type="button"
+              className="w-night-act"
+              disabled={!down?.available}
+              onClick={() => down && dispatch(down)}
+            >
+              {downLabel}
+            </button>
+            {(['relieve', 'help'] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="w-chip"
+                disabled={who.post === null}
+                onClick={() => setChoice(kind)}
+              >
+                {kind === 'relieve' ? 'Send relief' : 'Send help'}
+              </button>
+            ))}
+          </div>
         </footer>
       ) : null}
     </>
@@ -1788,7 +1809,34 @@ function Talks({ frame, actions }: { frame: Frame; actions: WatchActions }) {
   );
 }
 
-export function DawnPanel({ frame, actions }: { frame: Frame; actions: WatchActions }) {
+function RefugeChecklist({ frame }: { frame: Frame }) {
+  const checklist = frame.refugeChecklist;
+  if (!checklist) return null;
+  const conditions = [
+    ['Consent from Kian and Ada', checklist.consent],
+    ['Food, water and rest for Ada', checklist.care],
+    ['Kian free from other duties', checklist.released],
+  ] as const;
+  return (
+    <ul className="w-refuge-checklist" aria-label="Refuge visit conditions">
+      {conditions.map(([label, done]) => (
+        <li key={label}>
+          {done ? '✓' : '○'} {label} <small>{done ? 'Ready' : 'Still needed'}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DawnPanel({
+  frame,
+  actions,
+  inputPending = false,
+}: {
+  frame: Frame;
+  actions: WatchActions;
+  inputPending?: boolean;
+}) {
   const [account, setAccount] = useState(false);
   const [visitSave, setVisitSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [visitRetry, setVisitRetry] = useState(0);
@@ -1822,16 +1870,18 @@ export function DawnPanel({ frame, actions }: { frame: Frame; actions: WatchActi
   const last = frame.winter !== null && frame.winter.night >= frame.winter.nights;
   // F-1592: an open visit holds the dawn until the player chooses.
   const visitOpen = frame.refugeVisit?.status === 'agreed';
-  const canAskVisit = frame.watchers.some((w) => w.id === 'kian');
+  const canAskVisit = frame.refugeChecklist !== undefined;
+  const prepareBlock = frame.refugeChecklist?.prepareBlock;
+  const prepareReason = prepareBlock
+    ? {
+        daylight: 'There is too little daylight left to prepare.',
+        grain: 'There is too little grain to share.',
+        'daylight-and-grain': 'There is too little daylight left and too little grain to share.',
+      }[prepareBlock]
+    : null;
   return (
     <div className="w-page w-dawn">
       <h2 className="w-dawn-outcome">{dawnOutcome(d)}</h2>
-      {d.breached?.length ? (
-        <p className="w-grain-warning">
-          Raiders got over {listWords(d.breached.map((id) => theSectionName(id)))} during the night. The
-          account below names the people who drove attackers off. Other attackers may still have crossed.
-        </p>
-      ) : null}
       {frame.watchers
         .filter((w) => w.duskRest?.account)
         .map((w) => (
@@ -1854,21 +1904,72 @@ export function DawnPanel({ frame, actions }: { frame: Frame; actions: WatchActi
             Kian and his little sister Ada agreed to spend one day at the refuge, a safe place down the
             valley, and to come back by the next dawn.
           </p>
-          <p>
-            {frame.refugeReady
-              ? 'Kian and Ada shared food, water and rest. They are ready to leave together, with a duty to return by the next dawn.'
-              : 'Let them get ready, or choose to stay. They can leave only after Ada has received care and Kian is free to go.'}
-          </p>
+          <RefugeChecklist frame={frame} />
+          <div className="w-visit-choice">
+            <p className="w-grain-warning" role="status">
+              {inputPending
+                ? 'Waiting for Kian and Ada…'
+                : `${last ? 'Into the thaw' : 'On to dusk'} waits until you choose for Kian and Ada.`}
+            </p>
+            {!fileSession && frame.refugeReady && visitSave === 'saving' && (
+              <p role="status">Saving Kian and Ada’s visit…</p>
+            )}
+            {!fileSession && frame.refugeReady && visitSave === 'failed' && (
+              <p role="alert">
+                The visit could not be saved for another game.{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    visitCapture.current = null;
+                    setVisitRetry((n) => n + 1);
+                  }}
+                >
+                  Try saving again
+                </button>
+              </p>
+            )}
+            {!fileSession && frame.refugeReady && visitSave === 'saved' && (
+              <p role="status">
+                Their visit is saved.{' '}
+                <a href="https://play.adamwhite.work/warren/">Go to the Warren together</a>
+              </p>
+            )}
+            <div className="w-choice-pair">
+              {frame.refugeReady ? null : (
+                <button
+                  type="button"
+                  className="w-secondary"
+                  disabled={inputPending || frame.refugeChecklist?.canPrepare === false}
+                  onClick={() => actions.input({ k: 'refugeVisit', choice: 'prepare' })}
+                >
+                  Let them care for each other today
+                </button>
+              )}
+              <button
+                type="button"
+                className="w-secondary"
+                disabled={
+                  inputPending ||
+                  (!fileSession && frame.refugeReady && (visitSave === 'idle' || visitSave === 'saving'))
+                }
+                onClick={() => actions.input({ k: 'refugeVisit', choice: 'stay' })}
+              >
+                Stay here together
+              </button>
+            </div>
+            {prepareReason ? <p className="w-note">{prepareReason} They can stay here today.</p> : null}
+          </div>
         </section>
       ) : canAskVisit ? (
         <section aria-label="A visit together">
           <p>
             Kian and his little sister Ada could spend one day at the refuge, a safe place down the valley.
-            Both must agree to the visit. A threat at home or an unfinished task keeps them here.
           </p>
+          <RefugeChecklist frame={frame} />
           <button
             type="button"
             className="w-secondary"
+            disabled={inputPending}
             onClick={() => actions.input({ k: 'refugeVisit', choice: 'ask' })}
           >
             Ask Kian and Ada about visiting the refuge together
@@ -1903,12 +2004,7 @@ export function DawnPanel({ frame, actions }: { frame: Frame; actions: WatchActi
                   ))}
                 </ul>
               ) : null}
-              <Sacks
-                have={d.grainAfter}
-                lost={d.grainBefore - d.grainAfter}
-                need={frame.need}
-                label={`${d.grainAfter === d.grainBefore ? 'No sacks lost' : 'Sacks lost in the night, drawn faded'}; the mark is what the village eats until the harvest`}
-              />
+              <Granary have={d.grainAfter} lost={d.grainBefore - d.grainAfter} need={frame.need} />
               {d.ropeSnapped ? (
                 <p className="w-note">
                   Someone will have to join the broken ends of the bell rope today. The rope will still be
@@ -1931,64 +2027,13 @@ export function DawnPanel({ frame, actions }: { frame: Frame; actions: WatchActi
         </div>
       ) : null}
       <PageActions>
-        {visitOpen ? (
-          <div className="w-visit-choice">
-            <p className="w-grain-warning" role="status">
-              {last ? 'Into the thaw' : 'On to dusk'} waits until you choose for Kian and Ada.
-            </p>
-            {!fileSession && frame.refugeReady && visitSave === 'saving' && (
-              <p role="status">Saving Kian and Ada’s visit…</p>
-            )}
-            {!fileSession && frame.refugeReady && visitSave === 'failed' && (
-              <p role="alert">
-                The visit could not be saved for another game.{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    visitCapture.current = null;
-                    setVisitRetry((n) => n + 1);
-                  }}
-                >
-                  Try saving again
-                </button>
-              </p>
-            )}
-            {!fileSession && frame.refugeReady && visitSave === 'saved' && (
-              <p role="status">
-                Their visit is saved.{' '}
-                <a href="https://play.adamwhite.work/warren/">Go to the Warren together</a>
-              </p>
-            )}
-            <div className="w-choice-pair">
-              {frame.refugeReady ? null : (
-                <button
-                  type="button"
-                  className="w-secondary"
-                  onClick={() => actions.input({ k: 'refugeVisit', choice: 'prepare' })}
-                >
-                  Let them care for each other today
-                </button>
-              )}
-              <button
-                type="button"
-                className="w-secondary"
-                disabled={
-                  !fileSession && frame.refugeReady && (visitSave === 'idle' || visitSave === 'saving')
-                }
-                onClick={() => actions.input({ k: 'refugeVisit', choice: 'stay' })}
-              >
-                Stay here together
-              </button>
-            </div>
-          </div>
-        ) : null}
         <button
           type="button"
           className="w-primary"
-          disabled={visitOpen}
+          disabled={visitOpen || inputPending}
           onClick={() => actions.input({ k: 'toDusk' })}
         >
-          {last ? 'Into the thaw' : 'On to dusk'}
+          {inputPending && !visitOpen ? 'Working…' : last ? 'Into the thaw' : 'On to dusk'}
         </button>
       </PageActions>
     </div>

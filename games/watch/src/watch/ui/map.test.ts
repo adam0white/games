@@ -1,7 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { WatchRun } from '../sim/run.ts';
 import { buildFrame } from '../sim/view.ts';
-import { hitTest, layoutFor, offWallWatchers, placeMapLabels, postXY } from './map.ts';
+import { drawMap, hitTest, layoutFor, newEase, offWallWatchers, placeMapLabels, postXY } from './map.ts';
+
+it('draws every opening grain sack in the granary, even in the short phone scene', () => {
+  const frame = buildFrame(new WatchRun(7).state, 0, false);
+  expect(frame.grain).toBe(20);
+  for (const [width, height] of [
+    [390, 280],
+    [360, 208],
+    [360, 70],
+  ] as const) {
+    let sacks = 0;
+    const canvas = new Proxy(
+      { fillStyle: '' },
+      {
+        get(target, key, receiver) {
+          if (key === 'fill')
+            return () => {
+              if (target.fillStyle === '#d4be96') sacks++;
+            };
+          if (key === 'measureText') return (text: string) => ({ width: text.length * 5 });
+          if (key === 'createLinearGradient' || key === 'createRadialGradient')
+            return () => ({ addColorStop() {} });
+          return Reflect.has(target, key) ? Reflect.get(target, key, receiver) : () => {};
+        },
+      },
+    ) as unknown as CanvasRenderingContext2D;
+    drawMap(canvas, layoutFor(width, height), frame, newEase(), { selected: null, now: 0 });
+    expect(sacks, `${width}x${height}`).toBe(frame.grain);
+  }
+});
 
 describe('short Watch scenes', () => {
   it('leaves room below the wall for the staggered names and Keeper', () => {

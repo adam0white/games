@@ -1,6 +1,8 @@
 /** Small drawn pieces shared by the pages: the granary's sacks, the bell rope's strands, the Keeper's impressions. */
 import { settingWords } from '../../shared/setting-words.ts';
+import { BELL_WEAR_BASE, BELL_WEAR_SPREAD } from '../sim/config.ts';
 import type { Impression } from '../sim/reads.ts';
+import { SOW_SEED } from '../sim/season.ts';
 import type { Frame } from '../sim/view.ts';
 import { ropeWords, thawProgress, winterWatchMarks } from './words.ts';
 
@@ -20,16 +22,21 @@ export function Sacks({
   lost,
   label,
   need,
+  seedNeed,
 }: {
   have: number;
   lost: number;
   label: string;
   need?: number;
+  seedNeed?: number;
 }) {
-  const total = Math.max(0, have) + Math.max(0, lost, (need ?? 0) - Math.max(0, have));
+  const total = Math.max(have + lost, need ?? 0, seedNeed ?? 0, 0);
   const perRow = 10;
   const rows = Math.max(1, Math.ceil(total / perRow));
-  const mark = need && need > 0 ? { col: (need - 1) % perRow, row: Math.floor((need - 1) / perRow) } : null;
+  const marks = [
+    { threshold: need, className: 'sack-need' },
+    { threshold: seedNeed, className: 'sack-seed' },
+  ];
   return (
     <svg
       className="w-sacks"
@@ -49,27 +56,60 @@ export function Sacks({
           </g>
         );
       })}
-      {mark ? (
-        <line
-          className="sack-need"
-          x1={2 + mark.col * 18 + 17}
-          x2={2 + mark.col * 18 + 17}
-          y1={2 + mark.row * 16}
-          y2={2 + mark.row * 16 + 16}
-        />
-      ) : null}
+      {marks.map(({ threshold, className }) => {
+        if (!threshold || threshold < 1) return null;
+        const col = (threshold - 1) % perRow;
+        const row = Math.floor((threshold - 1) / perRow);
+        const x = 2 + col * 18 + 17;
+        const y = 2 + row * 16;
+        return <line key={className} className={className} x1={x} x2={x} y1={y} y2={y + 16} />;
+      })}
     </svg>
   );
 }
 
+export function Granary({ have, need, lost = 0 }: { have: number; need: number; lost?: number }) {
+  const seedNeed = need + SOW_SEED;
+  return (
+    <div className="w-granary-count">
+      <Sacks
+        have={have}
+        lost={lost}
+        need={need}
+        seedNeed={seedNeed}
+        label="Granary sacks and reserve marks"
+      />
+      <div>
+        <strong>
+          Grain: {have} {have === 1 ? 'sack' : 'sacks'}
+        </strong>
+        <small>
+          <span>Food: {need} sacks</span> · <span>Food + seed: {seedNeed} sacks</span>
+        </small>
+      </div>
+    </div>
+  );
+}
+
+const ROPE_STRANDS = 6;
+const ropeStrands = (wear: number, snapped: boolean) =>
+  snapped ? 0 : Math.max(1, Math.round(ROPE_STRANDS * (1 - wear)));
+
+export function ropeCondition({ wear, snapped }: { wear: number; snapped: boolean }, bigBell: boolean) {
+  const wearLeft = bigBell ? (1 - wear) * 2 : 1 - wear;
+  const least = snapped ? 0 : Math.max(1, Math.ceil(wearLeft / (BELL_WEAR_BASE + BELL_WEAR_SPREAD)));
+  const most = snapped ? 0 : Math.max(1, Math.ceil(wearLeft / BELL_WEAR_BASE));
+  const rings = least === most ? String(least) : `${least}–${most}`;
+  return `${ropeStrands(wear, snapped)} of ${ROPE_STRANDS} strands · ${snapped ? '0 rings left' : `about ${rings} ${most === 1 ? 'ring' : 'rings'} left`}`;
+}
+
 export function Rope({ wear, snapped }: { wear: number; snapped: boolean }) {
-  const strands = 6;
-  const left = snapped ? 0 : Math.max(1, Math.round(strands * (1 - wear)));
+  const left = ropeStrands(wear, snapped);
   const label = ropeWords(wear, snapped);
   return (
     <svg className="w-rope" viewBox="0 0 120 24" role="img" aria-label={settingWords(label)}>
       <title>{label}</title>
-      {range(strands).map((i) => {
+      {range(ROPE_STRANDS).map((i) => {
         const y = 6 + i * 2.4;
         const whole = i < left;
         return whole ? (

@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import { stableStringify } from '../../shared/playtest.ts';
 import { saveActors } from './actor.ts';
 import { stepMinute } from './night.ts';
-import { endState, replay, WatchRun } from './run.ts';
+import { endState, replay, WATCH_SCENARIO_VERSION, WatchRun } from './run.ts';
 
 it('explains rejected native commands without changing the run, and replays the complete export', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hf-central-watch-command-'));
@@ -19,7 +19,7 @@ it('explains rejected native commands without changing the run, and replays the 
   try {
     run('new', '11', 'start', 'begin');
     const before = JSON.parse(readFileSync(state, 'utf8'));
-    expect(before.snap.scenario).toBe(26);
+    expect(before.snap.scenario).toBe(WATCH_SCENARIO_VERSION);
     expect(before.snap.state.duskRest?.edition).toBe('dusk-rest@1');
     expect(before.snap.state.localWarning?.edition).toBe('local-warning@1');
     const reference = new WatchRun(11);

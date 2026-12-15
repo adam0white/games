@@ -57,6 +57,8 @@ export function planWinter(s: WatchState): void {
   }
   const twist: WinterPlan['twist'] = s.leads.includes(lead) ? (lead === 'wolf' ? 'dark' : 'inside') : null;
   const peak = 3 + Math.floor(nextRandom(r) * (nights - 2));
+  // The authored first winter has no director lead. Keep its unused slots explicit in JSON.
+  while (s.leads.length < s.year) s.leads.push(null);
   s.leads[s.year] = lead;
   s.winter = { nights, lead, twist, peak, why, question: winterQuestion(s, r) };
 }

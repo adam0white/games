@@ -60,6 +60,7 @@ import {
 } from './life.ts';
 import { planNight, presentIds, stepPeople } from './night.ts';
 import { isWatcher, nameOf, personOf } from './people.ts';
+import { legacyWatchRules } from './rules.ts';
 import { nextRandom, UNHURT_QUESTIONS, type WatchState, worldRng } from './state.ts';
 import { fearedSection } from './voices.ts';
 import { closeVolume, openVolume, volumeResolved } from './volume.ts';
@@ -291,8 +292,14 @@ function thaw(s: WatchState): void {
       const died = s.chronicle.some((l) => l.year === s.year && l.season === 'winter' && l.kind === 'death');
       // Met only if the granary can also feed everyone into spring: a hungry spring is not "done".
       q.met = !died && s.grain >= Math.ceil(living(s).length * EAT_PER_HEAD);
-    } else if (UNHURT_QUESTIONS.includes(q.kind)) q.met = true;
-    else q.met = false;
+    } else if (UNHURT_QUESTIONS.includes(q.kind)) {
+      // Routine nights can claim a life without producing a played-night injury note.
+      q.met = legacyWatchRules(s)
+        ? true
+        : !!q.who &&
+          personOf(s, q.who)?.body.alive === true &&
+          (q.kind !== 'newlywed' || (!!q.who2 && personOf(s, q.who2)?.body.alive === true));
+    } else q.met = false;
   }
   if (q) chronicle(s, 'winter', q.met ? `Done: ${q.text}` : `Not done: ${q.text}`);
   routineLine(s);

@@ -199,10 +199,10 @@ export function isWatcher(s: WatchState, p: Person, now: number = s.minute): boo
  * The children at home a watcher would run to when a threat is near the house: their own children, or a ward,
  * under `HOME_CHILD_AGE`, alive and here. In words ("her two children", "his little sister"), or null.
  */
-export function familyWords(s: WatchState, id: WatcherId): string | null {
+export function familyWords(s: WatchState, id: WatcherId, ageLimit = HOME_CHILD_AGE): string | null {
   const kids: { sibling: boolean; female: boolean; parent: boolean; name: string }[] = [];
   for (const q of s.community.people) {
-    if (q.id === id || !isHere(s, q) || ageAt(q, s.minute) >= HOME_CHILD_AGE) continue;
+    if (q.id === id || !isHere(s, q) || ageAt(q, s.minute) >= ageLimit) continue;
     const tie = q.social.relationships.find((r) => r.otherId === id);
     if (!tie) continue;
     const female = q.life.sex === 'female';

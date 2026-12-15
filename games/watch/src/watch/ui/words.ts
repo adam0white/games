@@ -129,15 +129,15 @@ export function thawProgress(f: Pick<Frame, 'winter' | 'phase'>): string {
   return `${count}These are the early watches. The spring thaw is still far off.`;
 }
 
-/** Morning's plain account, using the same small-loss band as the winter account. */
+/** The whole night's loss, independent of how many crossings caused it. */
 export function dawnOutcome(
   d: Pick<NonNullable<Frame['dawn']>, 'grainBefore' | 'grainAfter' | 'crossed'>,
 ): string {
-  const lost = Math.max(0, d.grainBefore - d.grainAfter);
+  const lost = Math.max(0, Math.round((d.grainBefore - d.grainAfter) * 100) / 100);
   if (lost === 0)
     return d.crossed ? 'The wall was crossed. No grain was lost.' : 'The wall held. No grain was lost.';
-  if (lost <= 3) return 'A little grain was taken.';
-  return 'The attackers crossed the wall and took a lot of grain.';
+  const unit = d.grainBefore === 1 ? 'sack' : 'sacks';
+  return `The attackers took ${lost} of ${d.grainBefore} ${unit} of grain.`;
 }
 
 /** Four rough marks count only the watched nights; routine winter still follows. */

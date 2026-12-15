@@ -32,6 +32,7 @@ import {
 } from './night.ts';
 import { beginMomentRecord } from './night-records.ts';
 import { familyWords, isPost, KEEPER_ID, nameOf, personOf, them, villager, WatchWorld } from './people.ts';
+import { legacyWatchRules } from './rules.ts';
 import { installActorViews, type Press, type WatchState } from './state.ts';
 
 /** Sim minutes a card stays open. */
@@ -138,10 +139,58 @@ export function readBell(
   };
 }
 
-export function readWords(r: Read): string {
+export function requestReason(code: string | undefined): string {
+  if (!code) return 'No reason was recorded.';
+  switch (code.split(':')[0]) {
+    case 'asleep':
+      return 'They are asleep.';
+    case 'downed':
+      return 'They cannot get up.';
+    case 'not-sleepy':
+      return 'They are not sleepy enough.';
+    case 'capacity':
+      return 'They cannot manage the action physically.';
+    case 'unavailable':
+      return 'That action is no longer available.';
+    case 'distrust':
+      return 'They did not trust the request.';
+    case 'busy':
+      return 'They are doing something else.';
+    case 'need':
+      return 'They put an immediate need first.';
+    case 'norm':
+    case 'rule':
+    case 'duty':
+    case 'commitment':
+      return 'They put another duty first.';
+    case 'goal':
+      return 'They chose to pursue another goal.';
+    case 'fear':
+    case 'risk':
+      return 'They judged the action too dangerous.';
+    case 'command':
+    case 'commanded':
+      return 'They are following an order.';
+    case 'skill':
+      return 'They lack the skill for that action.';
+    case 'voice':
+      return 'They are following someone else’s request.';
+    case 'someone else stands there now':
+      return 'Someone else stands there now.';
+    default:
+      return 'They chose a different action.';
+  }
+}
+
+export function readWords(r: Read, legacy = false): string {
+  if (!legacy && r.why === 'someone else stands there now') return 'Someone else stands there now.';
   const sure = r.confidence > 0.6 ? '' : r.confidence > 0.35 ? ', you think' : ', maybe';
   // The reason, when the Keeper can picture one: their own words as he imagines them.
-  const why = r.why ? ` (${r.why.replace(/^[“"]|[”"]$/g, '')})` : '';
+  const why = !r.why
+    ? ''
+    : legacy || /^[“"]/.test(r.why)
+      ? ` (${r.why.replace(/^[“"]|[”"]$/g, '')})`
+      : ` ${requestReason(r.why)}`;
   switch (r.word) {
     case 'likely':
       return `The watcher will probably agree${sure}.`;
@@ -234,7 +283,10 @@ export function checkMoments(s: WatchState): void {
       options.push({
         id: `carry:${id}`,
         label: `${nameOf(s, id)}, carry ${name}`,
-        read: readWords(resolution ? toRead(resolution, confidence) : { word: "can't tell", confidence: 0 }),
+        read: readWords(
+          resolution ? toRead(resolution, confidence) : { word: "can't tell", confidence: 0 },
+          legacyWatchRules(s),
+        ),
       });
     }
     options.push({ id: 'leave', label: `Leave ${name} for now` });
@@ -268,7 +320,7 @@ export function checkMoments(s: WatchState): void {
       options.push({
         id: `send:${sub}`,
         label: `Let ${them(s, who)} go; send ${nameOf(s, sub)}${s.place[sub] === 'village' ? ' from the village' : ''} to the post`,
-        read: readWords(r),
+        read: readWords(r, legacyWatchRules(s)),
       });
     }
     if (!s.rope.snapped)
@@ -294,7 +346,9 @@ export function checkMoments(s: WatchState): void {
       {
         id: 'urge',
         label: `Urge ${name} to hold`,
-        ...(isPost(stand) ? { read: readWords(readPosting(s, who, stand, 'urge')) } : {}),
+        ...(isPost(stand)
+          ? { read: readWords(readPosting(s, who, stand, 'urge'), legacyWatchRules(s)) }
+          : {}),
       },
     ];
     if (!s.rope.snapped)
@@ -340,7 +394,7 @@ export function catchLeaving(s: WatchState, who: WatcherId, action: string, sect
       {
         id: 'urge',
         label: `Call ${them(s, who)} back to the wall`,
-        ...(post ? { read: readWords(readPosting(s, who, post, 'urge')) } : {}),
+        ...(post ? { read: readWords(readPosting(s, who, post, 'urge'), legacyWatchRules(s)) } : {}),
       },
     ],
     ...(post ? { post } : {}),
@@ -383,7 +437,7 @@ export function answerMoment(s: WatchState, id: number, choice: string): boolean
     const post = isPost(pl) ? pl : m.post;
     const name = nameOf(s, who);
     if (post) {
-      const { word } = readPosting(s, who, post, 'urge');
+      const word = legacyWatchRules(s) ? readPosting(s, who, post, 'urge').word : undefined;
       ask(s, who, `post:${post}`, {
         kind: isPost(pl) ? 'hold' : 'callback',
         who,
@@ -391,7 +445,9 @@ export function answerMoment(s: WatchState, id: number, choice: string): boolean
       });
       const at = theSection(postSection(post));
       const said = isPost(pl) ? `You urge ${name} to hold ${at}.` : `You call ${name} back to ${at}.`;
-      const text = wordAnswer(s, who, said, word, !isPost(pl));
+      const text = word
+        ? wordAnswer(s, who, said, word, !isPost(pl))
+        : `${said} Waiting for ${name} to answer.`;
       alert(s, { section: m.section, kind: 'person', who, slowed: false, text });
     } else
       alert(s, {
@@ -417,7 +473,8 @@ export function answerMoment(s: WatchState, id: number, choice: string): boolean
     s.posts[who] = null;
   } else if (choice.startsWith('send:') && isPost(pl)) {
     const sub = choice.slice(5);
-    const { word } = readPosting(s, sub, pl, 'urge', who);
+    const legacy = legacyWatchRules(s);
+    const word = legacy ? readPosting(s, sub, pl, 'urge', who).word : undefined;
     const post = s.posts[who];
     if (post) s.letGo[who] = post;
     s.posts[who] = null;
@@ -427,10 +484,21 @@ export function answerMoment(s: WatchState, id: number, choice: string): boolean
       kind: 'person',
       who: sub,
       slowed: false,
-      text: wordAnswer(s, sub, `You send ${nameOf(s, sub)} to ${theSection(postSection(pl))}.`, word, true),
+      text: word
+        ? wordAnswer(s, sub, `You send ${nameOf(s, sub)} to ${theSection(postSection(pl))}.`, word, true)
+        : `You ask ${nameOf(s, sub)} to cover ${theSection(postSection(pl))}. Waiting for an answer.`,
     });
   } else if (choice.startsWith('carry:')) {
-    ask(s, choice.slice(6), `carry:${who}`, { kind: 'carry', who, section: m.section });
+    const by = choice.slice(6);
+    ask(s, by, `carry:${who}`, { kind: 'carry', who, section: m.section });
+    if (!legacyWatchRules(s))
+      alert(s, {
+        section: m.section,
+        kind: 'person',
+        who: by,
+        slowed: false,
+        text: `You ask ${nameOf(s, by)} to carry ${nameOf(s, who)} to the hall. Waiting for an answer.`,
+      });
   }
   const log = s.momentLog.at(-1);
   if (log) log.choice = choice;

@@ -74,6 +74,90 @@ it('shows the controlled-watch count as ordinary visible strip text', () => {
   const strip = render(createElement(WatchStrip, { frame: dusk }));
   expect(strip.querySelector('.w-thaw-state > span')?.textContent).toBe(`${dusk.winter.nights} watches left`);
 });
+it('labels grain, food and seed thresholds, rope life, and the timed decision in visible text', () => {
+  const strip = render(createElement(WatchStrip, { frame: dusk }));
+  expect(strip.textContent).toContain(`Grain: ${dusk.grain} sacks`);
+  expect(strip.textContent).toContain(`Food: ${dusk.need} sacks`);
+  expect(strip.textContent).toContain(`Food + seed: ${dusk.need + 4} sacks`);
+  const night = render(
+    createElement(NightPanel, {
+      actions,
+      frame: {
+        ...dusk,
+        phase: 'night',
+        decisionSeconds: 31,
+        moment: {
+          id: 2,
+          kind: 'waver',
+          who: 'kian',
+          section: 'gate',
+          opened: 0,
+          until: 2,
+          text: 'Kian looks back.',
+          options: [],
+        },
+      },
+    }),
+  );
+  expect(night.textContent).toContain('31 seconds left');
+  expect(night.textContent).toContain('6 of 6 strands');
+  expect(night.textContent).toMatch(/about [\d–]+ rings left/);
+});
+
+it('keeps the open watcher account and its urgent controls mounted when a decision arrives', async () => {
+  const { useWatch } = await import('./useWatch.ts');
+  const run = new (await import('../sim/run.ts')).WatchRun(7);
+  run.input({ k: 'start' });
+  run.input({ k: 'begin' });
+  const frame = buildFrame(run.state, 0, false);
+  const kian = requireValue(frame.watchers.find((w) => w.id === 'kian'));
+  kian.account = { text: 'I’m here.', spoken: true };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const stableActions = { ...actions };
+  const show = async (next: typeof frame) => {
+    vi.mocked(useWatch).mockReturnValue({
+      frame: next,
+      runIdentity: 1,
+      inputPending: false,
+      speed: 'watch',
+      error: null,
+      seed: 7,
+      shelf: [],
+      saving: true,
+      current: 'village',
+      actions: stableActions,
+    });
+    await act(() => root.render(createElement(App)));
+  };
+  try {
+    await show(frame);
+    await act(() =>
+      requireValue(container.querySelector<HTMLButtonElement>('.w-night-roster .w-person-kian')).click(),
+    );
+    const controls = container.querySelector('.w-helper-controls');
+    expect(controls).not.toBeNull();
+    await show({
+      ...frame,
+      moment: {
+        id: 42,
+        kind: 'waver',
+        who: 'tamar',
+        section: 'gate',
+        opened: 0,
+        until: 2,
+        text: 'Tamar looks back.',
+        options: [],
+      },
+    });
+    expect(container.querySelector('.w-helper-controls')).toBe(controls);
+    expect(container.querySelector('.w-decision-banner')?.textContent).toContain('is deciding');
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+  }
+});
 it('guides the first dusk through selecting a watcher and choosing a post', () => {
   const props = {
     frame: dusk,
@@ -437,6 +521,40 @@ it('keeps restart and export out of the menu and puts Resume last', () => {
   expect(menu.textContent).not.toContain('Save this played person as an explicit fresh branch');
   expect(menu.textContent).not.toContain('Use fresh local play');
 });
+it('returns from People across games to the paused game menu', async () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const onClose = vi.fn();
+  const click = (label: string) =>
+    act(() =>
+      requireValue(
+        [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === label),
+      ).click(),
+    );
+  try {
+    await act(() =>
+      root.render(
+        createElement(Chronicle, {
+          frame: dusk,
+          actions,
+          seed: 42,
+          shelf: [],
+          saving: true,
+          current: 'village',
+          onClose,
+        }),
+      ),
+    );
+    await click('People across games');
+    expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('People across games');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('https://human.adamwhite.work/lab/people/');
+    await click('Back to the menu');
+    expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Game menu');
+    expect(onClose).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+  }
+});
 it('holds the clock for the single top-bar info and menu without simulation inputs', async () => {
   const { useWatch } = await import('./useWatch.ts');
   vi.mocked(useWatch).mockReturnValue({
@@ -574,7 +692,7 @@ it('replaces an account with helper choice and restores it without a game input'
   await act(async () => root.render(createElement(NightPanel, props)));
   await act(async () => button('Send help')?.click());
   expect(container.querySelector('.w-helper-choice')?.textContent).toContain(
-    'There is no current sign of hurt or a wolf at this post.',
+    'There is no current sign of injury or danger at this post.',
   );
   await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
   expect(container.querySelector('.w-account')).not.toBeNull();
@@ -595,7 +713,7 @@ it('replaces an account with helper choice and restores it without a game input'
   container.remove();
 });
 
-it('shows the explanation for no night acts in the account action row', () => {
+it('shows the explanation for no night acts beside the watcher’s account', () => {
   const run = newGame(4242);
   applyInput(run, { k: 'start' });
   applyInput(run, { k: 'begin' });
@@ -605,7 +723,7 @@ it('shows the explanation for no night acts in the account action row', () => {
   who.acts = [];
   who.actsUnavailable = 'No spoken request can wake them. The bell rouses sleepers who hear it.';
   const account = render(createElement(NightPanel, { frame, actions, selected: who.id }));
-  expect(account.querySelector('.w-account-commit .w-account-unavailable')?.textContent).toBe(
+  expect(account.querySelector('.w-account .w-account-unavailable')?.textContent).toBe(
     `No spoken request can wake ${who.name}. The bell rouses sleepers who hear it.`,
   );
   expect(account.textContent).toContain(`${who.name} chooses whether to agree to each request.`);
@@ -692,7 +810,7 @@ it('keeps a heard doze in the account and removes stale acts after relief while 
   await act(async () => root.render(createElement(NightPanel, props)));
   expect(container.querySelector('.w-helper-choice')).toBeNull();
   expect(container.querySelector('.w-account')?.textContent).toContain('Too far away');
-  expect(container.querySelector('.w-account-commit')?.textContent).not.toMatch(/Rest|Send relief/);
+  expect(container.querySelectorAll('.w-account-commit button:not(:disabled)')).toHaveLength(0);
   expect(container.querySelector('.w-account-unavailable')?.textContent).toContain('off the wall');
   await act(async () => root.unmount());
 });
@@ -1161,6 +1279,7 @@ it('holds On to dusk beside the open visit choice and names every empty wall at 
     ...base,
     phase: 'dawn' as const,
     refugeVisit: visit,
+    refugeChecklist: { consent: true, care: false, released: true, canPrepare: true },
     dawn: {
       night: 1,
       grainBefore: 20,
@@ -1209,7 +1328,11 @@ it('holds On to dusk beside the open visit choice and names every empty wall at 
     'Stay here together',
   );
   expect(page.textContent).not.toMatch(/quiet action boundary|snapshot/i);
-  expect(page.textContent).toContain('Raiders got over the east wall during the night.');
+  const checklist = page.querySelector('[aria-label="Refuge visit conditions"]');
+  expect(checklist?.textContent).toContain('Consent from Kian and Ada');
+  expect(checklist?.textContent).toContain('Food, water and rest for Ada');
+  expect(checklist?.textContent).toContain('Kian free from other duties');
+  expect(checklist?.textContent).toContain('Still needed');
   // Control: with no open visit, On to dusk is live and nothing waits.
   const free = render(createElement(DawnPanel, { frame: { ...frame, refugeVisit: undefined }, actions }));
   const live = [...free.querySelectorAll('button')].find((b) => b.textContent === 'On to dusk');

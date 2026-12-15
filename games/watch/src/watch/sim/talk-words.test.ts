@@ -10,8 +10,18 @@ it('keeps Kian’s authored home dialogue and the daylight talk budget', () => {
   expect(talk(s, 'kian', 'home')).toBe(true);
   expect(s.talks.left).toBe(left - 1);
   expect(s.talks.said.at(-1)?.text).toContain('Ada');
+  expect(s.talks.said.at(-1)?.text).not.toContain('children are grown');
   flushActors(s, s.minute);
   actorRuntime(s).verify();
+});
+
+it('uses the recorded incident and post when asked about the night', () => {
+  const s = publicFixture();
+  s.posts.tamar = 'gate-1';
+  s.notes.push({ minute: s.minute - 25, who: 'tamar', kind: 'downed', section: 'mill' });
+  expect(talk(s, 'tamar', 'night')).toBe(true);
+  expect(s.talks.said.at(-1)?.text).toContain('went down at the mill wall');
+  expect(s.talks.said.at(-1)?.text).not.toMatch(/quiet|Gate/);
 });
 
 it('records the Gate answer as an actual public decision before ranking a successor', () => {

@@ -36,9 +36,25 @@ import { activeRest, duskRestAccount, duskRestUnavailable } from './dusk-rest.ts
 import { ageOf, dayOfYear, householdCount, living, seasonOfDay } from './life.ts';
 import { localWarningAccount, localWarningUnavailable } from './local-warning.ts';
 import { type Moment, readPosting, readWords } from './moments.ts';
-import { bellCarry, bellSwinging, inVoice, litSection, nightEnd, presentIds, theSection } from './night.ts';
-import { type NightAct, nightActs, nightBodyCondition, nightHandover } from './night-actions.ts';
-import { nightHistory, wakeAccount, wakeQuestion, wakeReading } from './night-records.ts';
+import {
+  bellCarry,
+  bellSwinging,
+  capital,
+  inVoice,
+  litSection,
+  nightEnd,
+  presentIds,
+  TOKEN_LINGER,
+  theSection,
+} from './night.ts';
+import {
+  type NightAct,
+  nightActs,
+  nightBodyCondition,
+  nightHandover,
+  pickerUnavailable,
+} from './night-actions.ts';
+import { nightHistory, postingStatus, wakeAccount, wakeQuestion, wakeReading } from './night-records.ts';
 import {
   familyWords,
   isHere,
@@ -51,6 +67,8 @@ import {
   villager,
 } from './people.ts';
 import { type Impression, keeperFatigue, keeperImpressions } from './reads.ts';
+import { type RefugeChecklist, refugeChecklist } from './refuge-visit.ts';
+import { legacyWatchRules } from './rules.ts';
 import { EAT_PER_HEAD, SOW_SEED, SPRING_DAY } from './season.ts';
 import type {
   Alert,
@@ -164,6 +182,7 @@ export interface Frame {
   slowed: boolean;
   alerts: Alert[];
   refugeVisit?: import('./refuge-visit.ts').RefugeVisit;
+  refugeChecklist?: RefugeChecklist;
   /** Kian and Ada spent the day together and are ready to be kept for another game (F-1592). */
   refugeReady?: boolean;
   dawn: DawnPage | null;
@@ -275,6 +294,7 @@ export interface FrameWatcher {
   /** The Keeper's posting and how hard he pressed it. */
   posted: PostId | null;
   press: Press;
+  postingStatus?: string | null;
   /** Whether the lantern is on them. */
   lit: boolean;
   /** What the light shows them doing; 'figure' in the dark. */
@@ -296,6 +316,7 @@ export interface FrameWatcher {
   acts: NightAct[];
   /** Why no night request is offered, using only the Keeper’s current access and observations. */
   actsUnavailable: string | null;
+  pickerUnavailable?: { help: string | null; relieve: string | null };
   handover: string | null;
   nightHistory?: string[];
   wakeQuestion?: string | null;
@@ -402,7 +423,7 @@ function postingReads(s: WatchState): Frame['postingReads'] {
     if (!post) continue;
     const ask = readPosting(s, id, post, 'ask');
     // When the Keeper expects an ask to do, pressing harder only spends their goodwill: say so.
-    const needless = ask.word === 'likely' ? '; pressing may cost goodwill' : '';
+    const needless = ask.word === 'likely' ? ' Pressing may cost goodwill.' : '';
     reads[id] = {
       ask: readWords(ask),
       urge: readWords(readPosting(s, id, post, 'urge')) + needless,
@@ -472,11 +493,24 @@ function hash(a: number, b: number): number {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
+function recentAlerts(s: WatchState): Alert[] {
+  const recent = s.alerts.filter((a) => s.minute - a.minute < 60).slice(-6);
+  if (!legacyWatchRules(s)) return recent;
+  return recent.map((a) => {
+    const text = a.text.replace(
+      /^((?:You called out by name|The bell rang), but )(.)/,
+      (_, prefix, initial) => prefix + capital(initial),
+    );
+    return text === a.text ? a : { ...a, text };
+  });
+}
+
 export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0): Frame {
   const lit = litSection(s);
   const seen: SeenToken[] = [];
   const motion: Motion[] = [];
   for (const t of s.tokens) {
+    if (t.state === 'in' && s.minute - t.since > TOKEN_LINGER) continue;
     if (t.section === lit) {
       if (t.pos < LIGHT_EDGE && t.state === 'coming') continue;
       seen.push({
@@ -539,6 +573,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
       signs = { tired: o.fatigue > 0.5, afraid: o.fear > 0.35, hurt: o.pain > 0.3 };
     }
     const acts = nightActs(s, w.id);
+    const nightOff = s.duskRest?.requests[w.id];
     watchers.push({
       id: w.id,
       name: w.name,
@@ -551,6 +586,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
       section,
       posted: s.posts[w.id] ?? null,
       press: s.press[w.id] ?? 'ask',
+      postingStatus: postingStatus(s, w.id),
       lit: onLit,
       posture,
       signs,
@@ -574,8 +610,12 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
                 ? s.rope.snapped
                   ? 'No spoken request can wake them, and the bell rope is snapped.'
                   : 'No spoken request can wake them. The bell rouses sleepers who hear it.'
-                : 'No rest or help request is offered without a sign of tiredness, hurt or a wolf at the wall.'
+                : 'No rest or help request is offered without a sign of tiredness, hurt or danger at the wall.'
           : null,
+      pickerUnavailable: {
+        help: pickerUnavailable(s, w.id, acts, 'help'),
+        relieve: pickerUnavailable(s, w.id, acts, 'relieve'),
+      },
       restRead: (() => {
         const fatigue = keeperFatigue(s, w.id);
         return s.phase === 'night' && fatigue.confidence >= 0.12 && fatigue.value > 0.35
@@ -595,9 +635,9 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
       ...(s.duskRest
         ? {
             duskRest: {
-              active: activeRest(s.duskRest.requests[w.id], s.minute),
+              active: activeRest(nightOff, s.minute),
               unavailable: duskRestUnavailable(s, w.id),
-              account: ((request) => (request ? duskRestAccount(request) : null))(s.duskRest.requests[w.id]),
+              account: nightOff?.until === nightEnd(s) ? duskRestAccount(nightOff, s, w.id) : null,
             },
           }
         : {}),
@@ -636,8 +676,9 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
     roused: s.phase === 'night' && s.minute < s.bell.until,
     slowed,
     // Only what is still news: alerts from the last hour of the night.
-    alerts: s.alerts.filter((a) => s.minute - a.minute < 60).slice(-6),
+    alerts: recentAlerts(s),
     ...(s.refugeVisit ? { refugeVisit: structuredClone(s.refugeVisit) } : {}),
+    refugeChecklist: refugeChecklist(s),
     ...(s.refugeDeparture ? { refugeReady: true } : {}),
     // Keep authored phrases in state: lastVoices uses them to avoid repeats next dawn.
     dawn: s.dawn

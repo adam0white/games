@@ -264,25 +264,34 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
     const operation = ++loadOperation;
     void (async () => {
       const raw = (await checkGameFile(msg.text)) as unknown as PlaytestExport & {
-        snapshot: Snapshot;
+        snapshot?: Snapshot;
         fileOrigin?: true;
       };
-      if (raw.game !== 'the-night-watch' || !raw.snapshot)
+      if (
+        raw.game !== 'the-night-watch' ||
+        !Number.isSafeInteger(raw.seed) ||
+        !Number.isSafeInteger(raw.endMinute) ||
+        !Array.isArray(raw.inputs) ||
+        !raw.end
+      )
         throw new Error('A complete current Watch native file is required.');
       if (raw.framework !== FRAMEWORK_PACKAGE_VERSION) throw new Error(WATCH_OLD_SAVE);
       const state = replay(raw);
-      const expected = {
+      const expected: Snapshot = {
         scenario: raw.scenario,
         seed: raw.seed,
         log: raw.inputs,
         state,
         ...(raw.fileOrigin ? { fileOrigin: true } : {}),
       };
-      if (stableStringify(expected) !== stableStringify(raw.snapshot))
+      if (Object.hasOwn(raw, 'snapshot') && stableStringify(expected) !== stableStringify(raw.snapshot))
         throw new Error('The complete Watch state does not replay. Keep the original file.');
-      const next = WatchRun.resume(raw.snapshot);
+      // Ordinary downloads already include the input log and the actor archive in their end state.
+      // Recover the missing snapshot by replay, then check the full envelope before installing it.
+      const snapshot = raw.snapshot ?? expected;
+      const next = WatchRun.resume(snapshot);
       if (
-        stableStringify(next.snapshot()) !== stableStringify(raw.snapshot) ||
+        stableStringify(next.snapshot()) !== stableStringify(snapshot) ||
         stableStringify(next.export().end) !== stableStringify(raw.end)
       )
         throw new Error('The Watch native envelope differs from its complete state.');
@@ -416,19 +425,19 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       sinceFrame += dt;
       sinceSave += dt;
       pacer.tick(run, dt);
+      if (sinceFrame >= FRAME_MS) flush(false);
       maybeSave();
-      if (sinceFrame < FRAME_MS) return;
-      flush(false);
       return;
     }
-    case 'input':
-      if (run?.input(msg.input)) {
-        pacer.follow(run);
-        maybeSave();
-      }
+    case 'input': {
+      const applied = run?.input(msg.input) ?? false;
+      if (run && applied) pacer.follow(run);
       if (msg.requestId !== undefined) inputAck = msg.requestId;
+      // Report the accepted state before preparing the chronicle's potentially large archive.
       flush(true);
+      if (applied) maybeSave();
       return;
+    }
     case 'speed':
       pacer.speed = msg.speed;
       flush(true);
@@ -463,7 +472,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
                 ? {
                     ...imported,
                     ...run.export(),
-                    snapshot: run.snapshot(),
+                    ...(Object.hasOwn(imported, 'snapshot') ? { snapshot: run.snapshot() } : {}),
                     build: typeof imported.build === 'string' ? imported.build : 'dev',
                     // The file session's own local, nonowning scope replaces whatever the incoming file carried.
                     castAuthority,

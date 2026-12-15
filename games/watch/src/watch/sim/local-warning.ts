@@ -140,18 +140,16 @@ export function deliverLocalWarnings(s: WatchState, until: number): void {
 export function localWarningAccount(s: WatchState, who: WatcherId): string | null {
   const receipt = s.localWarning?.receipts[who];
   if (!receipt) return null;
-  const pending = s.localWarning?.pending.filter((x) => x.who === who).length ?? 0;
+  const name = nameOf(s, who);
   const result =
     receipt.status === 'pending'
-      ? 'Hearing has not been checked yet.'
+      ? `Waiting to see whether ${name} heard you.`
       : receipt.status === 'unavailable'
-        ? `The caution was not delivered. ${receipt.reason}`
+        ? `Expired: ${receipt.reason}`
         : receipt.heard
-          ? 'They heard the caution.'
-          : 'Their attention did not take in the caution.';
-  return `You said to ${nameOf(s, who)}: “Keep an eye on this stretch.” ${result} ${
-    pending ? `${pending} spoken caution${pending === 1 ? '' : 's'} await the next whole actor minute. ` : ''
-  }The caution may draw their attention to this stretch. It does not ask them to change posts or stay awake. No reply or new choice is recorded by this caution. Hearing you does not mean they agreed or that this stretch is safe.`;
+          ? `Heard: ${name} noticed your warning about this stretch.`
+          : `Expired: ${name} did not notice the warning.`;
+  return `You warned ${name} to watch this stretch. ${result}`;
 }
 export function validateLocalWarningState(s: WatchState): void {
   const w = s.localWarning;

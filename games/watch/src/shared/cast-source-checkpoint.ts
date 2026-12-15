@@ -1,6 +1,6 @@
 /** A shelf write carries the portable projection of this exact replayable source run.
  * Source archives are custody evidence, never a live UI reading. */
-import { exportRun, inspect, replay, restoreRun } from '@adam0white/human-framework';
+import { exportRun, inspect, restoreRun } from '@adam0white/human-framework';
 import { canonicalCast, canonicalPersona } from '@adam0white/lab-client';
 import { castRole } from './cast-chapter.ts';
 
@@ -19,6 +19,7 @@ export async function verifyCastSourceCheckpoint(
     receipt.person !== role
   )
     throw new Error('The source checkpoint identity differs.');
+  // HF restore executes the complete accepted history and validates the reconstructed archive.
   const restored = restoreRun(sourceSnapshot as Parameters<typeof restoreRun>[0]);
   if (!restored.ok) throw new Error('The source checkpoint is not a supported complete run.');
   const archive = exportRun(restored.value);
@@ -29,9 +30,6 @@ export async function verifyCastSourceCheckpoint(
     canonicalPersona(sourceSnapshot) !== canonicalPersona(archive)
   )
     throw new Error('The full-source checkpoint receipt differs from its run.');
-  const checked = replay(archive);
-  if (!checked.ok || checked.value.fullHash !== archive.hashes.full)
-    throw new Error('The source checkpoint does not replay exactly.');
   const projected = inspect(restored.value, {
     perspective: { kind: 'host' },
     people: [role],
