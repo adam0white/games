@@ -10,6 +10,7 @@ import {
   type GameState,
   type newGame,
   personOf,
+  plainState,
   queueInput,
   replay,
   restoreState,
@@ -205,7 +206,7 @@ async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>)
   );
   if (!file) throw new Error('The actual current control producer refused to export');
   // Complete host and native HF state, including RNG, must agree before file admission.
-  expect(file.state).toEqual(cloneState(state));
+  expect(file.state).toEqual(plainState(state));
   await page.locator('#game-menu').click();
   await page.locator('.help-tools summary').click();
   const chooser = page.waitForEvent('filechooser');
@@ -569,7 +570,10 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
       contentType: 'application/json',
     });
     for (const [label, verify] of [
-      ['native restore', () => expect(cloneState(restoreState(file.state))).toEqual(cloneState(state))],
+      [
+        'native restore',
+        () => expect(cloneState(restoreState(cloneState(state)))).toEqual(cloneState(state)),
+      ],
       [
         'full export host/native/HF/RNG replay',
         async () => expect(cloneState(await validateReplayFile(file))).toEqual(cloneState(state)),
@@ -838,7 +842,7 @@ test('F-2506 and F-2510 explain the opening money target on the actual board', a
     { inputs: opening.inputs, minute: opening.minute },
   );
   if (!file) throw new Error('Current producer refused its opening export');
-  expect(file.state).toEqual(cloneState(opening));
+  expect(file.state).toEqual(plainState(opening));
   await page.locator('#game-menu').click();
   await page.locator('.help-tools summary').click();
   const chooser = page.waitForEvent('filechooser');
@@ -902,7 +906,7 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
     { inputs: opening.inputs, minute: opening.minute },
   );
   if (!file) throw new Error('Current producer refused its opening export');
-  expect(file.state).toEqual(cloneState(opening));
+  expect(file.state).toEqual(plainState(opening));
   await page.locator('#game-menu').click();
   await page.locator('.help-tools summary').click();
   const chooser = page.waitForEvent('filechooser');

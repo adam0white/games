@@ -3,6 +3,7 @@
  * records into plain sentences. The framework's own sentences describe its records ("I put off acting on the advice",
  * "I had an urge to skim"), so none of them may reach a player: `test/plain-words.test.ts` checks that.
  */
+import type { ClosedDay } from './hf4-run.ts';
 import type { Person, SuggestionResolution } from './historical-display.ts';
 
 export interface SpokenAnswer {
@@ -122,21 +123,29 @@ export const explainWait = (table: number) =>
 export const explainedWait = (table: number) =>
   `I told table ${table} that their order keeps its place. They can wait or leave.`;
 
-/** What the chef can honestly note about a cook on Sunday, from the week's records. Null when nothing stands out. */
-export function weekNote(
-  name: string,
-  days: readonly {
-    trust: readonly { voiceId: string; delta: number }[];
-    habits: readonly { action: string; direction: 'up' | 'down' }[];
-  }[],
-): string | null {
-  const trust = days.flatMap((d) => d.trust).filter((t) => t.voiceId === 'chef');
-  const moved = trust.reduce((sum, t) => sum + t.delta, 0);
+type Week = readonly Pick<ClosedDay, 'trust' | 'habits' | 'actions'>[];
+/** The kitchen work a cook took to this week, most first. */
+function growing(days: Week): string[] {
   const swing = new Map<string, number>();
   for (const habit of days.flatMap((d) => d.habits))
     if (habit.action in HABIT)
       swing.set(habit.action, (swing.get(habit.action) ?? 0) + (habit.direction === 'up' ? 1 : -1));
-  const [action] = [...swing].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0] ?? [];
+  return [...swing]
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([action]) => action);
+}
+/** Whether a cook did work they are getting used to without being asked. The notebook stamp says so. */
+export const actedUnasked = (days: Week) =>
+  growing(days).some((action) =>
+    days.some((d) => d.actions.some((a) => a.action === action && a.done > a.prompted)),
+  );
+
+/** What the chef can honestly note about a cook on Sunday, from the week's records. Null when nothing stands out. */
+export function weekNote(name: string, days: Week): string | null {
+  const trust = days.flatMap((d) => d.trust).filter((t) => t.voiceId === 'chef');
+  const moved = trust.reduce((sum, t) => sum + t.delta, 0);
+  const [action] = growing(days);
   const lines = [
     moved > 0.02
       ? `${name} trusts me more than last week.`

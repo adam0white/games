@@ -5,16 +5,18 @@ import { expect, test } from '@playwright/test';
 test('first party start shows both Sunday choices and hands over the service before the party sits', async ({
   page,
 }) => {
-  await page.clock.install({ time: new Date('2026-10-20T12:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-10-20T12:01:00Z'));
+  // The first week is played for real, so the browser's own clock must run.
+  test.setTimeout(400_000);
   await page.addInitScript(() => {
+    // The practice hints scroll to the button they explain. This test reads the page without them.
+    localStorage.setItem('pass-teaching-done', '1');
     Math.random = () => 0;
   });
   await page.goto('/');
   await page.locator('#other-ways').click();
   await page.getByRole('button', { name: 'Begin at the first party', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Next week’s parties' });
-  await expect(nav).toBeInViewport({ ratio: 1 });
+  await expect(nav).toBeInViewport({ ratio: 1, timeout: 180_000 });
   const links = nav.getByRole('link');
   await expect(links).toHaveCount(2);
   for (let i = 0; i < 2; i++) {
@@ -27,10 +29,14 @@ test('first party start shows both Sunday choices and hands over the service bef
   await page.reload();
   await page.locator('#cont').click();
   await page.getByRole('button', { name: 'Open on Thursday', exact: true }).click();
-  await expect(page.locator('#board-form')).toBeVisible();
-  await page.locator('#open-service').click();
+  await expect(page.locator('#board-form')).toBeVisible({ timeout: 120_000 });
+  const open = page.locator('#open-service');
+  await expect(open).toHaveText(/\d\d:\d\d/u);
+  const time = (await open.textContent())?.match(/\d\d:\d\d/u)?.[0] ?? 'missing';
+  await open.click();
+  await expect(page.locator('#clock')).toContainText(time, { timeout: 120_000 });
   await expect(page.locator('#caption')).toContainText('You promised');
-  await expect(page.locator('#caption')).toContainText('An experienced helper ran the service until now.');
+  await expect(page.locator('#caption')).toContainText(`An experienced helper ran your plan until ${time}.`);
   await expect(page.locator('#caption')).toContainText('The cooks are cooking and sending out food.');
   await expect(page.locator('#caption')).toContainText('Now you run the pass.');
   const handover = await page.locator('#caption .hand').first().textContent();

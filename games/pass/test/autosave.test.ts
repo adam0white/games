@@ -23,7 +23,7 @@ function device() {
       const stamp = records.get('kitchen')?.stamp;
       if (after && (stamp?.kitchen !== after.kitchen || stamp.revision !== after.revision)) return false;
       records.set('kitchen', structuredClone(record));
-      if (page !== undefined) records.set(`${page}`, structuredClone(record));
+      if (page) records.set(`${page.week}`, structuredClone(page.record));
       for (const key of records.keys())
         if (key !== 'kitchen' && !pages.includes(Number(key))) records.delete(key);
       return true;
@@ -81,6 +81,29 @@ it('a window that fell behind cannot overwrite the kitchen that moved on elsewhe
   second.replace();
   expect(await second.write(capture(behind))).toBe('saved');
   expect(await first.write(capture(ahead))).toBe('elsewhere');
+});
+
+it('a page that closes does not wait for a save still being compressed, and keeps the Sunday it held', async () => {
+  const { storage, records } = device();
+  const store = new Autosave(storage);
+  const s = newGame(42, 'pass@20');
+  await store.write(capture(s));
+  const sunday = values(s);
+  // This save is being compressed when the player makes a choice and closes the page.
+  const slow = store.write(capture(s, [1], 1));
+  await Promise.resolve();
+  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
+  const closed = store.write(capture(s, [1]), true);
+  // Nothing but the steps the browser has already queued: the page is gone before any compression ends.
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  expect(values(await reopen(new Autosave(storage)))).toEqual(values(s));
+  expect(await closed).toBe('saved');
+  expect(await slow).toBe('saved');
+  expect(records.get('kitchen')?.stamp.revision).toBe(2);
+  expect(values(await reopen(new Autosave(storage)))).toEqual(values(s));
+  expect(values(await reopen(new Autosave(storage), 1))).toEqual(sunday);
+  // This window is still the latest one, and goes on saving.
+  expect(await store.write(capture(s, [1]))).toBe('saved');
 });
 
 it('turning back right after a reload replaces the later save, and drops later Sundays', async () => {

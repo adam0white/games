@@ -25,7 +25,7 @@ import {
  * request is open). The save is the chef's notebook: the seed, the input log, and the Sunday pages to turn back to.
  */
 
-import { communityRun, frameworkEngine, visibleFatigue } from '../sim/hf4-person.ts';
+import { communityRun, forgetPast, frameworkEngine, visibleFatigue } from '../sim/hf4-person.ts';
 import { HF4_HOST } from '../sim/hf4-run.ts';
 
 const FRAMEWORK_VERSION = '4.17.0';
@@ -266,8 +266,8 @@ function oldSave(): boolean {
 let nextSave: Promise<SaveResult> | null = null;
 let savedAt = 0;
 let saveCost = 0;
-/** Copying the run takes longer as the story grows. Ordinary saves may use one part in this many of the time. */
-const SAVE_SHARE = 60;
+/** Ordinary saves may use one part in this many of the time. A copy takes about a tenth of a second. */
+const SAVE_SHARE = 20;
 /**
  * `soon`: after the browser has drawn the press, and not so often that copying would slow the kitchen. Presses
  * made before the save is taken share it, because it holds the kitchen as it stands when it is taken.
@@ -298,6 +298,7 @@ function takeSave(closing = false): Promise<SaveResult> {
       if (!s || isWorking() || filePlay) return null;
       cast.assertActive(s);
       const started = performance.now();
+      forgetPast(s.chef);
       const { state, people, host: run, run: copy } = copyKitchen(s);
       const week = s.phase === 'sunday' && s.sunday ? s.sunday.week : undefined;
       // The page is turned at the moment Sunday opens, before any choice.
@@ -981,6 +982,7 @@ async function checkFile(file: File): Promise<CheckedFile | string> {
     if (
       ex.game !== 'pass@20' ||
       !canReplay(ex.game) ||
+      ex.state?.hf4 ||
       (typeof ex.framework === 'string' && ex.framework !== FRAMEWORK_VERSION)
     )
       return 'This file comes from a different version of The Pass. Keep it and start a new game.';

@@ -29,5 +29,5 @@ it('says what the plan did in the time the player skipped', () => {
   expect(words).toMatch(/^An experienced helper ran your plan until \d\d:\d\d\./u);
   expect(words).toContain(`${served || 'No'} table${served === 1 ? '' : 's'} ate, ${left || 'none'} left`);
   expect(words).toContain(`the till took ₺${(s.till - opened).toLocaleString('en')}.`);
-  expect(words).toMatch(/ is at the (grill|cold side|dishes)|Nobody is at/u);
+  expect(words).toMatch(/ (is|are) at the (grill|cold side|dishes)|Nobody is at/u);
 }, 300_000);

@@ -32,7 +32,7 @@ import {
 } from './campaign.ts';
 import { AUTHORITY, CAST, type KitchenChapter, requireChapterAuthority } from './cast-chapter.ts';
 import { episodeText, PRIVATE_CLUES } from './cast-scenes.ts';
-import { weekNote } from './cook-words.ts';
+import { actedUnasked, weekNote } from './cook-words.ts';
 import {
   acceptKitchenShift,
   CHEF,
@@ -60,11 +60,11 @@ import {
   arriveStagedVisitor,
   begin,
   checkpoint,
+  closedDays,
   communityAround,
   communityIds,
   communityRun,
   type DecisionRecord,
-  dayRecords,
   decide,
   diffChronicle,
   enablePromptings,
@@ -97,7 +97,7 @@ import {
   stageRetainedVisitor,
   tick,
 } from './hf4-person.ts';
-import { type KitchenCheckpoint, KitchenRun, type KitchenRunHost, MINUTE_MS } from './hf4-run.ts';
+import { HF4_HOST, type KitchenCheckpoint, KitchenRun, type KitchenRunHost, MINUTE_MS } from './hf4-run.ts';
 import {
   attentionAvailable,
   clearTable,
@@ -462,7 +462,7 @@ export interface GameState {
   night: number;
   phase: 'board' | 'service' | 'evening' | 'sunday' | 'end' | 'return';
   castChapter?: KitchenChapter;
-  visitorDecisions?: Record<string, { chosen: string | null; checkpoint: KitchenCheckpoint }>;
+  visitorDecisions?: Record<string, { chosen: string | null }>;
   releasedCast?: string[];
   releasedCastProjections?: Record<
     string,
@@ -1679,7 +1679,7 @@ function apply(s: GameState, inp: Input) {
       if (choice.chosenAffordanceId !== 'kitchen-job') {
         if (isHF4(p)) {
           s.visitorDecisions ??= {};
-          s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId, checkpoint: checkpoint(p) };
+          s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId };
         }
         say(s, p.id, 'I’ll keep my own plans today. My own story stays as it was in the notebook.', 'answer');
         return;
@@ -1695,7 +1695,7 @@ function apply(s: GameState, inp: Input) {
           : p;
       if (isHF4(p) && p !== accepted) {
         s.visitorDecisions ??= {};
-        s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId, checkpoint: checkpoint(p) };
+        s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId };
       }
       acceptKitchenShift(accepted, s.minute);
       s.people.push(accepted);
@@ -3483,7 +3483,10 @@ function* enterSunday(s: GameState): Slices<void> {
       stamp(s, 'jar-week');
       if (!page.stamps.includes('jar-week')) page.stamps.push('jar-week');
     }
-  if (page.changes.length > 0) {
+  const unasked = isHF4(s.chef)
+    ? livePeople(s).some((p) => actedUnasked(closedDays(p)))
+    : page.changes.length > 0;
+  if (unasked) {
     stamp(s, 'unprompted');
     if (!page.stamps.includes('unprompted')) page.stamps.push('unprompted');
   }
@@ -3500,7 +3503,7 @@ function weekStamps(s: GameState, week: number): string[] {
 function changesThisWeek(s: GameState, week: number): { id: CookId; line: string }[] {
   if (isHF4(s.chef))
     return livePeople(s).flatMap((p) => {
-      const line = weekNote(nameOf(s, p.id), dayRecords(p).slice(-7));
+      const line = weekNote(nameOf(s, p.id), closedDays(p));
       return line ? [{ id: p.id, line }] : [];
     });
   const out: { id: CookId; line: string }[] = [];
@@ -3745,24 +3748,34 @@ export interface Export {
   seed: number;
   inputs: Input[];
   state: GameState;
+  hf4Host?: { schema: string };
   castChapter?: KitchenChapter;
   releasedCast?: string[];
   returnChapter?: import('./continuation.ts').ReturnChapter;
 }
 
-export function exportRun(s: GameState, framework: string, state = cloneState(s)): Export {
+/**
+ * A copy of the game for a file. The seed and the inputs give the same run again, so the framework's archive is
+ * left out: a kitchen opened from a save no longer holds its whole past and could not write one.
+ */
+export function exportRun(s: GameState, framework: string): Export {
   return {
     game: s.version,
     framework,
     ...(s.plainNarration ? { plainNarration: true } : {}),
     seed: s.seed,
     inputs: s.inputs,
-    state,
+    state: plainState(s),
+    hf4Host: { schema: HF4_HOST.schema },
     ...(s.castChapter ? { castChapter: structuredClone(s.castChapter) } : {}),
     ...(s.returnChapter ? { returnChapter: structuredClone(s.returnChapter) } : {}),
   };
 }
 
+/** The kitchen's own state with its people as read from the run, without the run itself. */
+export const plainState = (s: GameState): GameState => structuredClone(s);
+
+/** The kitchen with the framework's full archive. Only a kitchen played from its start can write one. */
 export function cloneState(s: GameState): GameState {
   if (isHF4(s.chef)) return { ...structuredClone(s), hf4: checkpoint(s.chef) };
   return {
@@ -3823,10 +3836,7 @@ export function copyKitchen(s: GameState): KitchenCopy {
 export function openKitchen({ state, people, host, run }: KitchenCopy): GameState {
   if (state.version !== 'pass@20') throw new Error('Invalid saved kitchen.');
   requireChapterAuthority(state.castChapter);
-  const c = communityAround(KitchenRun.fromCopy(host, run), state.seed, people, [
-    ...state.people,
-    state.chef,
-  ]);
+  const c = communityAround(KitchenRun.fromCopy(host, run), people, [...state.people, state.chef]);
   const opened = {
     ...structuredClone(state),
     people: state.people.map((p) => personFromCommunity(required(c.people[0]), p.id)),
@@ -3887,7 +3897,11 @@ export const canReplay = (game: string | undefined): boolean => game === GAME_VE
 
 /** A compact fingerprint of everything that matters, for replay checks. */
 export function fingerprint(s: GameState): string {
-  if (s.version === 'pass@20') return JSON.stringify(isHF4(s.chef) ? cloneState(s) : s);
+  if (isHF4(s.chef)) {
+    const { host, run } = communityRun(s.chef).copy();
+    // The living state alone: the copy's journal depends on when the past was last dropped.
+    return JSON.stringify({ state: plainState(s), host, living: JSON.parse(run.body).current });
+  }
   return JSON.stringify({
     night: s.night,
     phase: s.phase,

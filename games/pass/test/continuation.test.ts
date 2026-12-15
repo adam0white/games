@@ -7,6 +7,7 @@ import {
   type Export,
   exportRun,
   newGame,
+  plainState,
   queueInput,
   step,
 } from '../src/sim/kitchen.ts';
@@ -36,15 +37,25 @@ it('rejects null and altered current full states', async () => {
   await expect(validateReplayFile(altered)).rejects.toThrow();
 });
 
+it('refuses a file from before the archive was left out, without playing it again', async () => {
+  const state = currentRun();
+  const earlier = { ...exportRun(state, '4.17.0'), state: cloneState(state) };
+  await expect(
+    validateReplayFile(earlier, () => {
+      throw new Error('played again');
+    }),
+  ).rejects.toThrow('made in an earlier version');
+});
+
 it('keeps current full and compact notebooks on the same complete continuation', async () => {
   const original = currentRun();
   const full = JSON.parse(JSON.stringify(exportRun(original, '4.17.0'))) as Export;
   const { state: _state, ...header } = full;
-  const compact = { ...header, minute: original.minute, hf4Host: { schema: 'pass-hf4/2' } };
+  const compact = { ...header, minute: original.minute };
   const loadedFull = await validateReplayFile(full);
   const loadedCompact = await validateReplayFile(compact);
-  expect(cloneState(loadedFull)).toEqual(full.state);
-  expect(cloneState(loadedCompact)).toEqual(full.state);
+  expect(plainState(loadedFull)).toEqual(full.state);
+  expect(plainState(loadedCompact)).toEqual(full.state);
   step(original);
   step(loadedFull);
   step(loadedCompact);

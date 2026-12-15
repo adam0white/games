@@ -8,6 +8,7 @@ import {
   exportRunCopy,
   forkRun,
   type HostRequest,
+  hasFullHistory,
   type Input,
   type InspectQuery,
   inspect,
@@ -25,6 +26,7 @@ import {
   restoreRunCopy,
   type StepResult,
   step,
+  trimRun,
 } from '@adam0white/human-framework';
 
 export const MINUTE_MS = 60_000;
@@ -54,11 +56,21 @@ export interface KitchenRunState {
     status: string;
   }[];
 }
+/** What the kitchen notes of a closed day. The framework's own journal of the past is not kept in a save. */
+export interface ClosedDay {
+  day: number;
+  trust: { voiceId: string; delta: number }[];
+  habits: { action: string; direction: 'up' | 'down' }[];
+  actions: { action: string; done: number; prompted: number }[];
+}
+/** Sunday looks back over one week. */
+const DAYS_KEPT = 7;
 export interface KitchenCheckpoint {
   schema: 'pass-hf4/2';
   archive: DeepReadonly<RunArchive>;
   ingress: { minute: number; phase: number; serial: number };
   offers: [string, Offer[]][];
+  days?: Record<string, ClosedDay[]>;
   pending?: DeepReadonly<StepResult>;
 }
 /** What this game keeps beside the framework's own copy of the run. */
@@ -69,6 +81,7 @@ export interface KitchenRunHost {
   pending?: DeepReadonly<StepResult>;
   ingress: KitchenCheckpoint['ingress'];
   offers: KitchenCheckpoint['offers'];
+  days: Record<string, ClosedDay[]>;
 }
 export type ActualOutcome = NonNullable<ActionResolution['outcome']>['actual'];
 /** A callback reports world facts. It must not mutate the live kitchen during staging. */
@@ -97,6 +110,7 @@ export class KitchenRun {
   private pending?: DeepReadonly<StepResult>;
   /** Answers to the same question about the same moment. Every accepted step empties it. */
   private answers = new Map<string, unknown>();
+  private days: Record<string, ClosedDay[]> = {};
 
   constructor(spec: RunSpec, people: readonly PersonAuthoring[]) {
     if (JSON.stringify(spec.host) !== JSON.stringify(HF4_HOST)) throw new Error('Wrong Pass host schema.');
@@ -131,12 +145,13 @@ export class KitchenRun {
       pending: host.pending,
       ingress: { ...host.ingress },
       offers: new Map(structuredClone(host.offers)),
+      days: structuredClone(host.days),
       answers: new Map(),
     });
     return restored;
   }
 
-  /** This run whole, as it stands. The two parts belong together and with the kitchen of the same moment. */
+  /** This run as it stands, without the framework's journal of the past: it goes on the same way. The two parts belong together and with the kitchen of the same moment. */
   copy(): { host: KitchenRunHost; run: RunCopy } {
     return {
       host: {
@@ -146,9 +161,15 @@ export class KitchenRun {
         ...(this.pending ? { pending: this.pending } : {}),
         ingress: { ...this.ingress },
         offers: structuredClone([...this.offers]),
+        days: structuredClone(this.days),
       },
-      run: exportRunCopy(this.run),
+      run: exportRunCopy(this.run, { recent: true }),
     };
+  }
+
+  /** Drops the framework's journal of the past from memory. The run goes on the same way. It cannot be undone. */
+  forgetPast() {
+    trimRun(this.run);
   }
 
   /** A second run from this exact moment. Nothing done to it reaches this one. */
@@ -162,6 +183,7 @@ export class KitchenRun {
       pending: this.pending,
       ingress: { ...this.ingress },
       offers: new Map(structuredClone([...this.offers])),
+      days: structuredClone(this.days),
       answers: new Map(),
     });
     return copy;
@@ -209,6 +231,7 @@ export class KitchenRun {
       pending: value.pending,
       ingress: structuredClone(value.ingress),
       offers: new Map(structuredClone(value.offers)),
+      days: structuredClone(value.days ?? {}),
       answers: new Map(),
     });
     return restored;
@@ -227,6 +250,14 @@ export class KitchenRun {
   get active(): readonly KitchenActivity[] {
     return structuredClone(this.state.active);
   }
+  /** The step the kitchen still owes an answer to, if any. */
+  get unresolved() {
+    return this.pending;
+  }
+  /** The last seven days this person closed. */
+  closedDays(person: string): readonly ClosedDay[] {
+    return this.days[person] ?? [];
+  }
   get completed() {
     return structuredClone(this.state.completed);
   }
@@ -236,17 +267,23 @@ export class KitchenRun {
   clearCompleted() {
     this.state.completed = [];
   }
+  /** The framework's archive holds every step since the start. It is incomplete once the past is dropped. */
+  private archive() {
+    if (!hasFullHistory(this.run)) throw new Error('This kitchen no longer holds its whole past.');
+    return exportRun(this.run);
+  }
   checkpoint(): KitchenCheckpoint {
     return {
       schema: HF4_HOST.schema,
-      archive: exportRun(this.run),
+      archive: this.archive(),
       ...(this.pending ? { pending: this.pending } : {}),
       ingress: { ...this.ingress },
       offers: [...this.offers].map(([id, offers]) => [id, structuredClone(offers)]),
+      days: structuredClone(this.days),
     };
   }
   verify() {
-    return admitted(replay(exportRun(this.run)));
+    return admitted(replay(this.archive()));
   }
   inspect(query: InspectQuery) {
     return this.answer('inspect', query, () => admitted(inspect(this.run, query)));
@@ -335,10 +372,28 @@ export class KitchenRun {
     }
   }
 
+  /** Every step of the run goes through here, so no closed day is missed. */
+  private take(until: number, inputs: readonly Input[]): DeepReadonly<StepResult> {
+    const result = admitted(step(this.run, { until, inputs, fidelity: FIDELITY }));
+    for (const { person, data } of result.events)
+      if (person && data.kind === 'day-closed') {
+        const { day, trust, habits, actions } = data.record;
+        this.days[person] = [
+          ...(this.days[person] ?? []),
+          {
+            day,
+            trust: trust.map(({ voiceId, delta }) => ({ voiceId, delta })),
+            habits: habits.map(({ action, direction }) => ({ action, direction })),
+            actions: actions.map(({ action, done, prompted }) => ({ action, done, prompted })),
+          },
+        ].slice(-DAYS_KEPT);
+      }
+    return result;
+  }
   /** Stop after admission when a caller needs to save an unresolved boundary. */
   boundary(until: number, inputs: readonly Input[] = []): DeepReadonly<StepResult> {
     this.answers.clear();
-    const result = admitted(step(this.run, { until, inputs, fidelity: FIDELITY }));
+    const result = this.take(until, inputs);
     this.at = result.at;
     this.pending = result.boundary.type === 'world-required' ? result : undefined;
     return result;
@@ -355,7 +410,7 @@ export class KitchenRun {
     let batch = inputs;
     const events: DeepReadonly<StepResult>['events'][number][] = [];
     for (let count = 0; count < 10000; count++) {
-      const result = pending ?? admitted(step(this.run, { until, inputs: batch, fidelity: FIDELITY }));
+      const result = pending ?? this.take(until, batch);
       pending = undefined;
       this.at = result.at;
       events.push(...result.events);
@@ -369,7 +424,7 @@ export class KitchenRun {
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
         .map((request) => this.receipt(request, candidate, world));
       // HF validates all receipts atomically. Publish host state only after that admission.
-      const accepted = admitted(step(this.run, { until, inputs: receipts, fidelity: FIDELITY }));
+      const accepted = this.take(until, receipts);
       this.state = candidate;
       pending = accepted;
       batch = [];

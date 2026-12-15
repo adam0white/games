@@ -253,37 +253,27 @@ export function checkpoint(p: Person): KitchenCheckpoint {
   return needCommunity(p).run.checkpoint();
 }
 export function restoreCommunity(saved: KitchenCheckpoint, readings: readonly Person[] = []) {
-  return communityAround(
-    KitchenRun.restore(saved),
-    saved.archive.initial.spec.seed,
-    Object.keys(saved.archive.current.people),
-    readings,
-  );
+  return communityAround(KitchenRun.restore(saved), Object.keys(saved.archive.current.people), readings);
 }
 
-/** The people of a run that came back from a file or a save, in `ids`. */
-export function communityAround(
-  run: KitchenRun,
-  seed: number,
-  ids: readonly string[],
-  readings: readonly Person[] = [],
-) {
-  const c = freshCommunity(seed);
-  c.run = run;
-  c.people = c.people.filter((p) => ids.includes(p.id));
-  for (const id of ids) {
-    if (c.people.some((p) => p.id === id)) continue;
-    const a = kitchenPerson(id);
-    const p = {
-      id,
-      name: a.identity.name,
-      now: Math.floor(run.now / MINUTE_MS),
-      traits: clone(a.state.traits),
-      lexicon: { plainEnglish: true },
-    } as unknown as Person;
-    communities.set(p, c);
-    c.people.push(p);
-  }
+/** The people of a run that came back from a file or a save, in the order of `ids`. */
+export function communityAround(run: KitchenRun, ids: readonly string[], readings: readonly Person[] = []) {
+  const c: Community = {
+    run,
+    people: ids.map((id) => {
+      const authored = kitchenPerson(id);
+      return {
+        id,
+        name: authored.identity.name,
+        now: Math.floor(run.now / MINUTE_MS),
+        traits: clone(authored.state.traits),
+        lexicon: { plainEnglish: true },
+      } as unknown as Person;
+    }),
+    last: new Map(),
+    world: { available: () => true, outcome: () => ({ exposures: [], observedProgress: [] }) },
+  };
+  for (const p of c.people) communities.set(p, c);
   for (const p of readings) {
     if (p.activity?.suggestion)
       c.last.set(p.id, { suggestion: clone(p.activity.suggestion) } as DecisionRecord);
@@ -324,6 +314,8 @@ export function setKitchenWorld(p: Person, world: KitchenWorld, settled?: () => 
   c.world = world;
   c.settled = settled;
 }
+/** For a kitchen on the page: what is saved needs no past, so memory need not hold it either. */
+export const forgetPast = (p: Person) => needCommunity(p).run.forgetPast();
 export function verifyCommunity(p: Person) {
   return needCommunity(p).run.verify();
 }
@@ -654,16 +646,7 @@ export function personFromCommunity(p: Person, id: string) {
   if (!result) throw new Error('Person is outside this kitchen.');
   return result;
 }
-export function observeNarrationLine(p: Person) {
-  const c = needCommunity(p),
-    v = c.run.inspect({
-      perspective: { kind: 'person', observer: p.id },
-      people: [p.id],
-      select: ['events'],
-    });
-  return v.events.flatMap((e) => e.narration.map((n) => n.text));
-}
-
+/** Reads the framework's journal. A kitchen opened from a save has only a recent part of it, so play never asks. */
 export function narration(p: Person, kind: 'review' | 'prompting' | 'day-closed' | 'suggestion-resolved') {
   const c = needCommunity(p),
     v = c.run.inspect({
@@ -674,16 +657,8 @@ export function narration(p: Person, kind: 'review' | 'prompting' | 'day-closed'
   return v.events.filter((e) => e.data.kind === kind).flatMap((e) => e.narration.map((n) => n.text));
 }
 
-/** The closed days a person remembers, as records. The game writes its own sentences from them. */
-export function dayRecords(p: Person) {
-  return needCommunity(p)
-    .run.inspect({
-      perspective: { kind: 'person', observer: p.id },
-      people: [p.id],
-      select: ['events'],
-    })
-    .events.flatMap((e) => (e.data.kind === 'day-closed' ? [e.data.record] : []));
-}
+/** The days a person closed this week, as records. The game writes its own sentences from them. */
+export const closedDays = (p: Person) => needCommunity(p).run.closedDays(p.id);
 
 export function visibleFatigue(observer: Person, target: Person) {
   if (!isHF4(observer)) return unsupported();

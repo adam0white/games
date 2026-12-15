@@ -2,11 +2,12 @@
 
 ## Freeze, saves and player text — 2026-12-15
 
-Remaining: the browser tests in `test/browser/` run by hand and are in no check; only `resume`, `current-file` and `simplify` were run for this work. A save grows by about 3 MB a night (23 MB compressed at the end), because the engine keeps its whole archive.
+Remaining: the browser tests in `test/browser/` run by hand and are in no check. @@BROWSER@@
 
 - A plan press ran the whole story again, once or twice. The plan page now works on a copy of the kitchen (`KitchenRun.fork()`), and long work runs in short pieces (`src/sim/slices.ts`, `src/ui/working.ts`) with a line that says what is happening.
-- The owner decided on 2026-12-15 that old saves may break. A save (format 4, IndexedDB `pass-journal`, keys `kitchen` and `sunday:<week>`) holds the kitchen and the engine's own copy, so Resume replays nothing. Each save carries a stamp. A window that is behind the latest save cannot replace it and says so. Earlier saves get one plain page; their records stay on the device.
-- The saved copy never leaves the device. The lab and Feedback receive `labRecord` (`src/ui/lab-record.ts`): seed, inputs, summary, version. A lab recording is therefore not a file that the game can open. “Keep a copy of this game” still makes one.
+- The owner decided on 2026-12-15 that old saves may break. A save (format 4, IndexedDB `pass-journal`, keys `kitchen` and `sunday:<week>`) holds the kitchen and the engine's copy of the run without its past (`exportRunCopy(run, { recent: true })`), so Resume replays nothing and the save stays small. @@SIZE@@ Each save carries a stamp. A window that is behind the latest save cannot replace it and says so. Earlier saves get one plain page; their records stay on the device.
+- The saved copy never leaves the device. The lab and Feedback receive `labRecord` (`src/ui/lab-record.ts`): seed, inputs, summary, version. A lab recording opens in the game through “Open a copy from a file”, unless the run began with a person from another game.
+- Nothing in play may read the engine's past, because a resumed kitchen does not have it. The kitchen keeps each cook's last seven closed days itself (`KitchenRun.closedDays`). The full archive (`checkpoint`, `verify`, `cloneState`) is for tests and refuses on a resumed kitchen. `test/without-the-past.test.ts` checks play, save, file and release.
 - Cooks' sentences come from `src/sim/cook-words.ts` and `src/sim/lines.ts`, written from the engine's records. The engine's own sentences must not reach the player. `test/plain-words.test.ts` checks this and catches a line repeated in one night. Set `PASS_WORDS=<file>` to write out every sentence it saw.
 - The menu item is “Help and version”. The replay check, seed and engine version need `?lab=1`.
 - A party start opens the doors and stops 20 minutes before the party. The button names that time, and the pass then says what the plan did.

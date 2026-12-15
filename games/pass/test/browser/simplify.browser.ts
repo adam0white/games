@@ -157,15 +157,30 @@ test('failed admission keeps the save and technical details in the console', asy
   await page.goto('/');
   await page.locator('#new').click();
   await expect(page.locator('.people-board')).toBeVisible();
-  const saved = await page.evaluate(() => localStorage.getItem('pass-save-v3'));
-  expect(saved).toBeTruthy();
+  const save = () =>
+    page.evaluate(
+      () =>
+        new Promise<string | undefined>((resolve, reject) => {
+          const request = indexedDB.open('pass-journal');
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const get = request.result.transaction('head', 'readonly').objectStore('head').get('kitchen');
+            get.onsuccess = () => {
+              request.result.close();
+              resolve(get.result?.stamp.kitchen);
+            };
+          };
+        }),
+    );
+  await expect.poll(save).toBeTruthy();
+  const saved = await save();
   // Exercise the UI's rejected-admission path. The real claim/rollback is covered in continuity.test.
   await page.route('**/src/ui/continuity.ts*', async (route) => {
     const response = await route.fetch();
     const body = await response.text();
     const injected = body.replace(
-      /async function fresh\(seed\) \{/,
-      'async function fresh(seed) { throw new Error("Shelf unavailable. Use a local file.");',
+      /async function fresh\(([^)]*)\) \{/,
+      'async function fresh($1) { throw new Error("Shelf unavailable. Use a local file.");',
     );
     expect(injected).not.toBe(body);
     await route.fulfill({ response, body: injected });
@@ -176,13 +191,13 @@ test('failed admission keeps the save and technical details in the console', asy
   await expect(page.locator('#title-status')).toContainText('Your saved game is safe.');
   await expect(page.locator('#title-status')).toContainText('Feedback');
   await expect(page.locator('#title-status')).not.toContainText('Shelf unavailable');
-  expect(await page.evaluate(() => localStorage.getItem('pass-save-v3'))).toBe(saved);
+  expect(await save()).toBe(saved);
   await page.locator('#game-menu').click();
   await page.locator('#menu-new').click();
   await page.locator('#menu-new-yes').click();
   await expect(page.locator('#save-result')).toContainText('Your current game is safe.');
   await expect(page.locator('#save-result')).not.toContainText('Shelf unavailable');
-  expect(await page.evaluate(() => localStorage.getItem('pass-save-v3'))).toBe(saved);
+  expect(await save()).toBe(saved);
   await page.goto('/');
   await page.locator('#new').click();
   await page.locator('#title-confirm-yes').click();

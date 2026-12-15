@@ -29,8 +29,8 @@ export interface Write<T> {
   record: Stored<T>;
   /** The record this one follows. `null` replaces whatever is there: the player chose to. */
   after: Stamp | null;
-  /** Set when a Sunday opens: the same moment is kept for turning back. */
-  page?: number;
+  /** A Sunday that opened since the last write, kept for turning back. Usually the same moment as `record`. */
+  page?: { week: number; record: Stored<T> };
   /** The Sundays that still belong to this story. Others are deleted. */
   pages: readonly number[];
 }
@@ -98,7 +98,7 @@ export function indexedKitchenStorage<T>(): KitchenStorage<T> {
         keys.onsuccess = () => {
           if (after && !sameStamp((previous.result as Stored<T> | undefined)?.stamp, after)) return;
           heads.put(record, KITCHEN);
-          if (page !== undefined) heads.put(record, pageKey(page));
+          if (page !== undefined) heads.put(page.record, pageKey(page.week));
           const kept = new Set(pages.map(pageKey));
           for (const key of keys.result)
             if (typeof key === 'string' && key.startsWith('sunday:') && !kept.has(key)) heads.delete(key);
@@ -125,12 +125,23 @@ export interface Capture<T> extends Saved<T> {
   page?: number;
   pages: readonly number[];
 }
+function stored<T>(value: Capture<T>, stamp: Stamp, packed?: ArrayBuffer | string): Stored<T> {
+  const { host, people, run } = value;
+  const { body, ...copy } = value.copy;
+  return { stamp, host, people, run, copy, body: packed ?? body };
+}
 export type SaveResult = 'saved' | 'failed' | 'elsewhere';
 
 export class Autosave<T> {
   /** The record this page last read or wrote. */
   private stamp: Stamp | null = null;
   private replacing = false;
+  /** Counts the saves taken, so that an older one can tell that a newer one has overtaken it. */
+  private turn = 0;
+  /** The record on its way to the device. */
+  private writing: Stamp | null = null;
+  /** A Sunday that is not on the device yet. A save that overtakes its own save takes it along. */
+  private sunday: { week: number; of: Capture<T> } | null = null;
   private tail: Promise<unknown> = Promise.resolve();
   constructor(private storage: KitchenStorage<T>) {}
 
@@ -158,24 +169,43 @@ export class Autosave<T> {
   /** The player chose to put a new kitchen in place of the saved one. */
   replace() {
     this.replacing = true;
+    this.sunday = null;
   }
-  /** `closing` writes at once, uncompressed: the page may not live long enough to compress. */
+  /**
+   * `closing` writes at once, uncompressed, and does not wait for a save that is still being compressed: the page
+   * may not live long enough for either. That earlier save is then out of date and is not written.
+   */
   write(capture: () => Capture<T> | null, closing = false): Promise<SaveResult> {
     const work = async (): Promise<SaveResult> => {
       try {
         const value = capture();
         if (!value) return 'saved';
+        const turn = ++this.turn;
         const fresh = this.replacing || !this.stamp;
-        const after = fresh ? null : this.stamp;
+        const { page, pages } = value;
+        if (page !== undefined) this.sunday = { week: page, of: value };
+        const packed = closing ? value.copy.body : await pack(value.copy.body);
+        if (turn !== this.turn) return 'saved';
+        // A write the device has not confirmed yet comes first there, so this one follows it.
+        const after = fresh && !this.writing ? null : (this.writing ?? this.stamp);
         const stamp = after
           ? { kitchen: after.kitchen, revision: after.revision + 1 }
           : { kitchen: crypto.randomUUID(), revision: 1 };
-        const { body, ...copy } = value.copy;
-        const { page, pages, host, people, run } = value;
-        const record = { stamp, host, people, run, copy, body: closing ? body : await pack(body) };
-        if (!(await this.storage.write({ record, after, pages, ...(page === undefined ? {} : { page }) })))
-          return 'elsewhere';
+        const record = stored(value, stamp, packed);
+        const sunday = this.sunday;
+        const turned = sunday && {
+          week: sunday.week,
+          record: sunday.of === value ? record : stored(sunday.of, stamp),
+        };
+        this.writing = stamp;
+        const written = await this.storage
+          .write({ record, after, pages, ...(turned ? { page: turned } : {}) })
+          .finally(() => {
+            if (this.writing === stamp) this.writing = null;
+          });
+        if (!written) return 'elsewhere';
         this.stamp = stamp;
+        if (this.sunday === sunday) this.sunday = null;
         if (fresh) this.replacing = false;
         return 'saved';
       } catch (error) {
@@ -183,8 +213,8 @@ export class Autosave<T> {
         return 'failed';
       }
     };
-    const result = this.tail.then(work);
-    this.tail = result;
+    const result = closing ? work() : this.tail.then(work);
+    this.tail = Promise.all([this.tail, result]);
     return result;
   }
 }

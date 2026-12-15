@@ -22,23 +22,33 @@ export const handoverNotice = (opens: number, partyAt: number) =>
 
 const AT_STATION = { grill: 'the grill', cold: 'the cold side', dish: 'the dishes', oven: 'the oven' };
 const count = (n: number, one: string, many: string) => `${n === 0 ? 'No' : n} ${n === 1 ? one : many}`;
+/** "the grill", "the grill and the oven", "the grill, the dishes and the oven" */
+const listed = (names: readonly string[], last: 'and' | 'or') =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names.at(-1)}`;
+
 /** What the plan did while the helper ran it, in two lines read from the kitchen itself. */
 export function skippedAccount(s: GameState, openedWith: number, partyAt: number): string {
   const tables = s.tickets.filter((t) => t.due === undefined);
   const served = tables.filter((t) => t.status === 'served').length;
   const left = tables.filter((t) => t.status === 'walked').length;
   const taken = s.till - openedWith;
-  const where = onShift(s).map((id) => {
-    const station = stationOf(s, id);
-    return { station, name: nameOf(s, id) };
+  const cooks = onShift(s);
+  const at = (station: string | null) =>
+    cooks.filter((id) => stationOf(s, id) === station).map((id) => nameOf(s, id));
+  const stations = stationsTonight(s);
+  const staffed = stations.flatMap((station) => {
+    const names = at(station);
+    return names.length
+      ? [`${listed(names, 'and')} ${names.length === 1 ? 'is' : 'are'} at ${AT_STATION[station]}.`]
+      : [];
   });
-  const staffed = where.flatMap(({ station, name }) =>
-    station ? [`${name} is at ${AT_STATION[station]}`] : [],
-  );
-  const empty = stationsTonight(s).filter((station) => !where.some((cook) => cook.station === station));
+  const empty = stations
+    .filter((station) => !at(station).length)
+    .map((station) => AT_STATION[station] as string);
   return [
     `An experienced helper ran your plan until ${clockWords(takeOverAt({ at: partyAt }))}. ${count(served, 'table', 'tables')} ate, ${left === 0 ? 'none' : left} left without eating, and the till took ${lira(taken)}.`,
-    `${staffed.length ? `${staffed.join(', ')}.` : 'No cook is at a station right now.'}${empty.length ? ` Nobody is at ${empty.map((station) => AT_STATION[station]).join(' or ')}.` : ''}`,
+    ...staffed,
+    ...(empty.length ? [`Nobody is at ${listed(empty, 'or')}.`] : []),
   ].join(' ');
 }
 

@@ -17,7 +17,7 @@ HF supplies the people: their decisions and predictions, perceptions, needs, tru
 
 ## Saves, Feedback and recording
 
-The game saves your notebook on this device. It replays the seed and your inputs with pinned chapter data. Resume continues it; New game asks before replacing it. The menu also offers Feedback, Full screen, All games and Recording. Opening the menu pauses play.
+The game saves your kitchen on this device. Resume opens it as it was and replays nothing; New game asks before replacing it. The menu also offers Feedback, Full screen, All games and Recording. Opening the menu pauses play.
 
 Ordinary Feedback includes **Keep a copy of this run**, which works with recording off. It also offers a note, an optional name and an optional verdict. The shipped verdicts are “I’d keep playing”, “Not sure” and “I’d stop here”. The current source also offers “I'm stopping” and “I'm confused”. Choosing one puts
 those words in the note and sends nothing. Changing or clearing the choice removes only

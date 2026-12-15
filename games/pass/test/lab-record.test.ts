@@ -2,15 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { expect, it } from 'vitest';
-import {
-  boardDefaults,
-  copyKitchen,
-  type GameState,
-  newGame,
-  queueInput,
-  replay,
-  step,
-} from '../src/sim/kitchen.ts';
+import { replayExport } from '../src/sim/continuation.ts';
+import { boardDefaults, copyKitchen, type GameState, newGame, queueInput, step } from '../src/sim/kitchen.ts';
 import { labRecord } from '../src/ui/lab-record.ts';
 
 const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
@@ -35,13 +28,45 @@ it('sends the inputs, a summary and the version, and they are enough to play the
   const sent = labRecord(s, '4.17.0');
   const upload = JSON.stringify(sent);
   expect(Object.keys(sent).sort()).toEqual(
-    ['framework', 'game', 'inputs', 'minute', 'plainNarration', 'seed', 'summary'].filter((k) => k in sent),
+    [
+      'castChapter',
+      'framework',
+      'game',
+      'hf4Host',
+      'inputs',
+      'minute',
+      'plainNarration',
+      'seed',
+      'summary',
+    ].filter((k) => k in sent),
   );
   expect(upload).not.toMatch(/"(state|people|copy|body|archive|journal|hf4|envelope|host|said)"/u);
   expect(size(sent)).toBeLessThan(10_000);
   expect(copySize(s)).toBeGreaterThan(50 * size(sent));
-  const again = replay(sent.seed, JSON.parse(upload).inputs, sent.minute, 'pass@20');
+  const again = replayExport(JSON.parse(upload));
   expect(labRecord(again, '4.17.0')).toEqual(sent);
+  // A person from another game came with a private story. The record says so and leaves the story out.
+  const carried = {
+    ...s,
+    castChapter: { ...s.castChapter, portable: { hulya: { person: 'a private story' } } },
+  } as unknown as GameState;
+  expect(labRecord(carried, '4.17.0')).toMatchObject({ startedFromCast: true });
+  expect(JSON.stringify(labRecord(carried, '4.17.0'))).not.toContain('private story');
+  // The lab counts people who move between games from these rows, and only these.
+  const row = {
+    v: 1,
+    probe: 'zeynep',
+    arm: 'continuing',
+    scope: 'shared',
+    castId: 'hf.cast.zeynep.pass',
+    branchId: 'a'.repeat(36),
+    revision: 'b'.repeat(64),
+    parentRevision: 'c'.repeat(64),
+    stage: 'checkpoint',
+    outcome: 'accepted',
+  } as const;
+  expect(labRecord(s, '4.17.0', [row]).oneCast).toEqual([row]);
+  expect(size(labRecord(s, '4.17.0', Array(40).fill(row)))).toBeLessThan(size(sent) + 4000);
   // Eighteen nights with a press every other minute is far more than anyone plays.
   const long = {
     ...s,

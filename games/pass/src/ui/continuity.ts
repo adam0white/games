@@ -180,7 +180,7 @@ export function continuity(
         return null;
       }
     }
-    return labRecord(s, '4.17.0');
+    return labRecord(s, '4.17.0', rows);
   };
   /** The lab's clock asks every minute. A kitchen that has not moved has nothing new to send. */
   let sent = '';

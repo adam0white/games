@@ -1,12 +1,23 @@
 /** What a player can read never comes from the framework's own sentences, codes or ids. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { STAMPS } from '../src/sim/campaign.ts';
-import { doingWords, spokenAnswer, weekNote } from '../src/sim/cook-words.ts';
+import { partyOf, STAMPS } from '../src/sim/campaign.ts';
+import { actedUnasked, doingWords, spokenAnswer, weekNote } from '../src/sim/cook-words.ts';
+import { hireTemplate } from '../src/sim/cooks.ts';
 import { narration } from '../src/sim/hf4-person.ts';
 import type { Person, SuggestionResolution } from '../src/sim/historical-display.ts';
-import { boardDefaults, hints, newGame, onShift, queueInput, step, type Verb } from '../src/sim/kitchen.ts';
+import {
+  boardDefaults,
+  hints,
+  newGame,
+  onShift,
+  partyCard,
+  queueInput,
+  step,
+  type Verb,
+} from '../src/sim/kitchen.ts';
 import { lapseLine } from '../src/sim/lines.ts';
+import { liveReadingWords } from '../src/ui/live-readings.ts';
 import { agreementStatus } from '../src/ui/request-context.ts';
 import { journalWords, serviceStatus } from '../src/ui/status.ts';
 import { gloss } from '../src/ui/words.ts';
@@ -24,7 +35,7 @@ const ENGINE = [
 ];
 const faults = (text: string) => ENGINE.filter((rule) => rule.test(text)).map(String);
 
-it('shows no framework text, and no line again and again, over three nights', () => {
+it('shows no framework text, and no line again and again, over the first week and its Sunday', () => {
   const s = newGame(42, 'pass@20');
   const shown = new Map<string, Set<string>>();
   const nightly = new Map<string, number>();
@@ -35,6 +46,7 @@ it('shows no framework text, and no line again and again, over three nights', ()
   };
   const verbs: Verb[] = ['grill', 'cold', 'dish', 'break', 'eat', 'home'];
   let asked = 0;
+  let sundays = 0;
   let read: (typeof s.said)[number] | undefined;
   const listen = () => {
     for (const line of s.said.slice(read ? s.said.lastIndexOf(read) + 1 : 0)) {
@@ -46,10 +58,10 @@ it('shows no framework text, and no line again and again, over three nights', ()
     }
     read = s.said.at(-1);
   };
-  while (s.night <= 3) {
+  while (s.night <= 7) {
     if (s.phase === 'service') {
       step(s);
-      if (s.phase === 'service' && s.minute % 20 === 0) {
+      if (s.phase === 'service' && s.night <= 3 && s.minute % 20 === 0) {
         const cooks = onShift(s);
         const cook = cooks[asked % cooks.length];
         if (cook) {
@@ -62,6 +74,8 @@ it('shows no framework text, and no line again and again, over three nights', ()
         }
       }
       show('status', serviceStatus(s).text);
+      if (s.minute % 60 === 0)
+        for (const line of liveReadingWords(s.chef, s.chef)) show('my condition', line);
       for (const p of s.people) show('now', doingWords(p.activity?.affordance.label));
       for (const decision of s.staffing ?? []) show('staffing', decision.reason);
     } else {
@@ -76,10 +90,30 @@ it('shows no framework text, and no line again and again, over three nights', ()
         show('evening', review.line);
         show('evening about you', review.aboutYou);
       }
+      if (s.phase === 'sunday' && s.sunday) {
+        sundays++;
+        for (const change of s.sunday.changes) show('Sunday note', change.line);
+        for (const quit of s.sunday.quits) show('Sunday goodbye', quit.words);
+        for (const id of s.sunday.candidates) {
+          const person = hireTemplate(id);
+          show('Sunday hire', person?.looks);
+          show('Sunday hire', person?.says);
+        }
+        for (const id of s.sunday.parties ?? []) {
+          const party = partyCard(s, id);
+          show('party', partyOf(id)?.booked);
+          for (const words of [party?.host, party?.night, party?.order, party?.signature, party?.cook?.text])
+            show('party', words);
+        }
+        for (const id of s.sunday.stamps) show('stamp', STAMPS[id]);
+      }
+      // A kitchen that cannot pay closes before its first Sunday.
+      if (s.phase === 'evening') s.till = Math.max(s.till, 20_000);
       queueInput(s, { kind: 'open' });
     }
     listen();
   }
+  expect(sundays).toBeGreaterThan(0);
   expect([...new Set([...shown.values()].flatMap((routes) => [...routes]))].length).toBeGreaterThan(8);
   if (process.env.PASS_WORDS)
     writeFileSync(
@@ -163,13 +197,34 @@ it('names a lapse plainly, and a plan to do better only when the cook made one',
 });
 
 it('writes Sunday notes from the week and says nothing when nothing changed', () => {
-  expect(weekNote('Rafi', [{ trust: [], habits: [] }])).toBeNull();
+  expect(weekNote('Rafi', [{ trust: [], habits: [], actions: [] }])).toBeNull();
   expect(
     weekNote('Rafi', [
-      { trust: [{ voiceId: 'chef', delta: 0.1 }], habits: [{ action: 'dish', direction: 'up' }] },
-      { trust: [{ voiceId: 'selim', delta: -0.5 }], habits: [{ action: 'sleep', direction: 'up' }] },
+      {
+        trust: [{ voiceId: 'chef', delta: 0.1 }],
+        habits: [{ action: 'dish', direction: 'up' }],
+        actions: [],
+      },
+      {
+        trust: [{ voiceId: 'selim', delta: -0.5 }],
+        habits: [{ action: 'sleep', direction: 'up' }],
+        actions: [],
+      },
     ]),
   ).toBe('Rafi trusts me more than last week. Rafi is getting used to washing the dishes.');
+});
+
+it('gives the stamp for unasked work only when a cook did that work unasked', () => {
+  const week = (prompted: number, action = 'dish') => [
+    {
+      trust: [],
+      habits: [{ action: 'dish', direction: 'up' as const }],
+      actions: [{ action, done: 2, prompted }],
+    },
+  ];
+  expect(actedUnasked(week(1))).toBe(true);
+  expect(actedUnasked(week(2))).toBe(false);
+  expect(actedUnasked(week(0, 'rest'))).toBe(false);
 });
 
 it('has words for every stamp the kitchen can give', () => {

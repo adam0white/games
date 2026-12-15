@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { validateReplayFile } from '../../src/sim/continuation.ts';
-import { cloneState } from '../../src/sim/kitchen.ts';
+import { plainState } from '../../src/sim/kitchen.ts';
 
 async function menu(page: Page) {
   await page.locator('#game-menu').click();
@@ -37,7 +37,14 @@ async function nativeBytes(page: Page) {
       db.close();
       result[item.name as string] = stores;
     }
-    return JSON.stringify(result);
+    // Opening a file first saves the kitchen on the page again. That gives a new revision of the same kitchen.
+    return JSON.stringify(result, (key, value) =>
+      key === 'stamp' || key === 'digest'
+        ? undefined
+        : value instanceof ArrayBuffer
+          ? [...new Uint8Array(value)].join()
+          : value,
+    );
   });
 }
 
@@ -84,14 +91,12 @@ for (const [width, height] of [
     await menu(page);
     const next = await copy(page, info.outputPath('next.json'));
     expect(next.inputs.length).toBeGreaterThan(before.inputs.length);
-    const replayed = cloneState(await validateReplayFile(next));
-    expect(replayed).toEqual(next.state);
-    expect(replayed.hf4).toEqual(next.state.hf4);
+    expect(plainState(await validateReplayFile(next))).toEqual(next.state);
     expect(await nativeBytes(page)).toBe(original);
-    for (const kind of ['host', 'hf']) {
+    for (const kind of ['host', 'cook']) {
       const corrupt = structuredClone(next);
       if (kind === 'host') corrupt.state.till += 1;
-      else corrupt.state.hf4.archive.current.at += 1;
+      else corrupt.state.people[0].now += 1;
       const path = info.outputPath(`corrupt-${kind}.json`);
       await writeFile(path, JSON.stringify(corrupt));
       await chooseFile(page, path);
