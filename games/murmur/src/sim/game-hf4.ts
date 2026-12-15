@@ -776,7 +776,11 @@ function resolve(s: GameState, said: Suggestion | null) {
       });
       if (extra.completed) recordFact(s, `${m.id}:also`, selected.alsoDoes.action, hfMinute(s));
     }
-    say(s, 'narrator', [m.alone, freshResult(s.usedLines, encounter ?? done)].filter(Boolean).join(' '));
+    say(
+      s,
+      'narrator',
+      [text(m.alone ?? '', c), freshResult(s.usedLines, encounter ?? done)].filter(Boolean).join(' '),
+    );
     m.after?.(s, selected.id);
     s.flags.calls = callFacts(s).length;
     if (m.id.startsWith('bed-'))

@@ -82,7 +82,7 @@ const LATE_SCENES = {
 /** Tuesday begins here when the night before ran into it. */
 const lateStart = (c: Ctx) =>
   c.tired || coffeeCount(c, c.day - 1) > 0
-    ? 'It is 08:25 on Tuesday, and the day has started without her. She was awake until midnight and slept through every alarm.'
+    ? 'It is 08:25 on Tuesday, and the day has started without her. She was still awake at midnight and slept through every alarm.'
     : 'It is 08:25 on Tuesday, and the day has started without her. She went to bed in good time and slept through every alarm anyway.';
 const HOLD_HINT = 'Press and hold an option to insist.';
 
@@ -940,7 +940,14 @@ const thursday: Moment[] = [
     at: at(12, 40),
     place: 'canteen',
     // Nobody asks you about this lunch. She has a habit for it by now, and the habit decides.
-    alone: 'At lunch Ece did an impression of Murat on the phone to his mother. It was very good.',
+    alone: (c) =>
+      [
+        c.flags.late &&
+          `Murat wrote this morning’s time next to her name${c.chosen['alarm-3'] === 'snooze' ? ' again' : ''}, in pen.`,
+        'At lunch Ece did an impression of Murat on the phone to his mother. It was very good.',
+      ]
+        .filter(Boolean)
+        .join(' '),
     scene: '',
     pull: {
       to: 'laugh',
@@ -998,7 +1005,6 @@ const thursday: Moment[] = [
     scene: (c) =>
       [
         'It is 17:05 on Thursday. The day got this far without you.',
-        c.flags.late && TIME_IN_PEN,
         c.flags.eceBlamed
           ? 'Ece is back. Someone told her that her scanner sent Tuesday’s deliveries to the wrong depot. She’s apologising to Murat.'
           : 'Ece is back. She asks if she can watch Dilan work the delivery board after her shift.',

@@ -57,7 +57,7 @@ export interface Moment {
   place: string;
   when?: (c: Ctx) => boolean;
   /** She settles this one herself, with the same pulls and habits and no card. Any words here go before its outcome. */
-  alone?: string;
+  alone?: string | ((c: Ctx) => string);
   scene: string | ((c: Ctx) => string);
   pull: {
     to: string;

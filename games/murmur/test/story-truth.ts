@@ -103,10 +103,16 @@ export function contradictions({ state, shown }: PlayedWeek): string[] {
 
     // ---------- mornings and nights with no card ----------
     const lateNow = did(`alarm-${day}:snooze`, at);
-    if (kind === 'scene' && said(/still in bed|slept through|this morning’s time/u) && !lateNow)
+    if (
+      (kind === 'scene' || kind === 'result') &&
+      said(/still in bed|slept through|this morning’s time/u) &&
+      !lateNow
+    )
       fault(line, 'she got up in time');
+    if (said(/next to her name again/u) && !did('alarm-3:snooze'))
+      fault(line, 'it is the first time this week');
     const sleptLate = facts.some((fact) => fact.day === day - 1 && fact.how === 'coffee');
-    if (said(/awake until midnight/u) && !sleptLate) fault(line, 'nothing kept her awake');
+    if (said(/still awake at midnight/u) && !sleptLate) fault(line, 'nothing kept her awake');
     if (said(/to bed in good time/u) && sleptLate) fault(line, 'she was awake until midnight');
     if (said(/told Mum she would ring|said eight/u) && !did('door-3:mine'))
       fault(line, 'she promised no call');

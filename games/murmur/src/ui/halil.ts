@@ -28,6 +28,8 @@ const HOLD_MS = 600;
 const GUARD_MS = 350;
 /** The first card where a plain word can never be enough. */
 const FIRST_HARD = 'hl-1-door';
+/** Her notebook and the last call end on their own words. Nothing is said about you under them. */
+const UNREMARKED = new Set(['hl-4-table-b', 'hl-5-call']);
 const LOOK = 'murmur-scene-look';
 const MUTED = 'murmur-warning-muted';
 const HINTS = 'murmur-halil-hints';
@@ -150,6 +152,8 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       return 'Look: he has started without you. If you say it now, he does it because you said so. If you stay quiet, it is his.';
     if (ready) return '';
     const next = card.part === 5 ? 'tomorrow' : 'next time';
+    if (canLearn(head, card) && wouldHear(head, card) && askedLate())
+      return `Say it, and it happens today. Leave it to him, and ${next} may be his.`;
     if (canLearn(head, card) && wouldHear(head, card))
       return `Say it, and he does it today because you said so. Leave it to him, and today he misses it. But ${next} he may begin by himself.`;
     if (card.part >= 3 && card.id !== CLINIC && head.stage[card.thread] === 2 && wouldHear(head, card))
@@ -165,6 +169,10 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
       ? 'A plain word won’t do it, and you have insisted once today already.'
       : 'He won’t hear this today, even if you insist.';
   }
+
+  /** You have met this choice before, so it is put in fewer words. */
+  const askedLate = () =>
+    Object.entries(story.did).some(([id, d]) => Number(id.split('-')[1]) >= 3 && id !== CLINIC && !d.auto);
 
   function cardHtml(card: Card): string {
     const t = textOf(card.id);
@@ -216,7 +224,7 @@ export function openHalil(app: HTMLElement, options: HalilOptions) {
         ? 'You have said all you can today. Some of it he does without you.'
         : 'He did not need you for this.'
       : 'You have said all you can today.';
-    return `${reading(parts.join(''))}<div class="hl-act"><p class="hl-own">${line}</p>${go('Go on')}</div>`;
+    return `${reading(parts.join(''))}<div class="hl-act">${cards.some((card) => UNREMARKED.has(card.id)) ? '' : `<p class="hl-own">${line}</p>`}${go('Go on')}</div>`;
   }
 
   function afterHtml(card: Card): string {
