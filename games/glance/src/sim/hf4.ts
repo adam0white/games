@@ -7,7 +7,6 @@ import {
   DEFAULT_NORMS,
   type DeepReadonly,
   exportRun,
-  exportRunJournal,
   type Input,
   inspect,
   type Offer,
@@ -116,7 +115,8 @@ type HostPart = Extract<PersonView, { kind: 'host' }>['parts'][number];
 type Work = { id: string; person: string; offer: Offer; at: number; decision?: DecisionRecord };
 export type WatchArchive = {
   format: 'glance-hf4/1';
-  run: DeepReadonly<RunArchive>;
+  /** The engine's whole history. Saves leave it out: the seed and the inputs rebuild it. */
+  run?: DeepReadonly<RunArchive>;
   sequence: number;
   revision: number;
   offers: [string, Offer[]][];
@@ -187,9 +187,9 @@ export class Watch {
             'verdict.complied': ['I’ll do it if you say so.'],
             'verdict.cannot': ['I can’t do that yet.'],
             'verdict.refused': ['No, I won’t do that.'],
-            'verdict.deferred': ['I’ll do {alternative} first.'],
+            'verdict.deferred': ['I’ll {alternative} first.'],
             'verdict.deferred.later': ['I’ll leave that until later.'],
-            'verdict.modified': ['I’ll do {alternative} instead.'],
+            'verdict.modified': ['I’ll {alternative} instead.'],
             'verdict.commanded': ['I’ll follow the order.'],
             'reason.capacity': ['I cannot manage it physically.'],
             'reason.busy': ['I’m doing something else right now.'],
@@ -207,9 +207,9 @@ export class Watch {
               'verdict.complied': ['I’ll do it if you say so, sir.'],
               'verdict.cannot': ['I can’t do that yet, sir.'],
               'verdict.refused': ['No, I won’t do that, sir.'],
-              'verdict.deferred': ['I’ll do {alternative} first, sir.'],
+              'verdict.deferred': ['I’ll {alternative} first, sir.'],
               'verdict.deferred.later': ['I’ll leave that until later, sir.'],
-              'verdict.modified': ['I’ll do {alternative} instead, sir.'],
+              'verdict.modified': ['I’ll {alternative} instead, sir.'],
               'verdict.commanded': ['I’ll follow the order, sir.'],
             },
             bilal: {
@@ -655,11 +655,15 @@ export function watch(p: Person) {
   if (!c) throw Error('Detached person inspection');
   return c;
 }
-export function archiveWatch(p: Person): WatchArchive {
+/** A watch with its whole history: enough to go on from. */
+export type FullWatchArchive = WatchArchive & { run: DeepReadonly<RunArchive> };
+export function archiveWatch(p: Person): FullWatchArchive;
+export function archiveWatch(p: Person, history: boolean): WatchArchive;
+export function archiveWatch(p: Person, history = true): WatchArchive {
   const c = watch(p);
   return {
     format: 'glance-hf4/1',
-    run: exportRun(c.run),
+    ...(history ? { run: exportRun(c.run) } : {}),
     sequence: c.sequence,
     revision: c.revision,
     offers: structuredClone([...c.offers]),
@@ -674,22 +678,26 @@ export function archiveWatch(p: Person): WatchArchive {
     reviewLines: [...c.reviewLines],
   };
 }
-/** Export the complete accepted journal for an atomic local save. */
-export function journalWatch(p: Person) {
-  const { opening, chunk, head } = need(exportRunJournal(watch(p).run));
-  if (!opening) throw Error('Missing journal opening.');
-  return { opening, chunks: chunk ? [chunk] : [], head };
-}
 export function restoreWatch(a: WatchArchive) {
   if (
     a.format !== 'glance-hf4/1' ||
-    a.run?.engine.package !== `@adam0white/human-framework@${FRAMEWORK_VERSION}`
+    !a.run ||
+    a.run.engine.package !== `@adam0white/human-framework@${FRAMEWORK_VERSION}`
   )
     throw Error('This saved watch uses the older person engine. Keep the file; start a new watch.');
+  return reviveWatch(
+    need(restoreRun(a.run)),
+    a.run.current.at,
+    structuredClone(a.run.initial.people) as PersonAuthoring[],
+    a,
+  );
+}
+/** The people of a watch around a run that is already live again. */
+export function reviveWatch(run: Run, at: number, authors: PersonAuthoring[], a: WatchArchive) {
   const c = Object.create(Watch.prototype) as Watch;
-  c.run = need(restoreRun(a.run));
-  c.at = a.run.current.at;
-  c.authors = structuredClone(a.run.initial.people) as PersonAuthoring[];
+  c.run = run;
+  c.at = at;
+  c.authors = authors;
   c.sequence = a.sequence;
   c.revision = a.revision;
   c.offers = new Map(structuredClone(a.offers));
@@ -708,7 +716,7 @@ export function restoreWatch(a: WatchArchive) {
   return c;
 }
 export function verifyWatch(p: Person) {
-  return need(replay(archiveWatch(p).run));
+  return need(replay(exportRun(watch(p).run)));
 }
 export function readPerson(p: Person): { body: BodyReadout } {
   const detached = displayBody(p);
@@ -930,6 +938,15 @@ export function begin(p: Person, a: Affordance, r: DecisionRecord) {
   if (r.chosenAffordanceId !== a.id || watch(p).decisions.get(p.id)?.chosenAffordanceId !== a.id) return null;
   beginTogether([p]);
   return p.activity?.affordanceId === a.id ? p.activity : null;
+}
+/** What a person can still choose once he has begun. HF weighs the open offers again after thirty minutes. */
+export function offerOnly(p: Person, aa: readonly Affordance[]) {
+  const c = watch(p);
+  const at = c.at + 1;
+  c.serve(
+    at,
+    inputsFor(c, p, aa, undefined, at).filter((i) => i.kind === 'offers.received'),
+  );
 }
 export function finish(p: Person, o: Outcome) {
   const c = watch(p);

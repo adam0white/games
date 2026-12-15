@@ -1,11 +1,11 @@
-import { readRunHistory } from '@adam0white/human-framework';
 import { createPersona, initialPersonaLife, preparePersonaLife } from '@adam0white/lab-client';
 import { expect, it } from 'vitest';
 import { offersFor, queueInput, snapshot, step } from '../src/sim/climb.ts';
-import { archiveOf, FRAMEWORK_VERSION } from '../src/sim/hf4.ts';
+import { FRAMEWORK_VERSION } from '../src/sim/hf4.ts';
 import { castIdOf } from '../src/sim/party.ts';
 import { admitClimber, climberTransfer, DIALECT, RULES } from '../src/sim/passport.ts';
 import { exportClimb, newSeason, openingParty, replayExport } from '../src/sim/season.ts';
+import { recordInputs } from './archive.ts';
 
 it('carries prepared life into a costed hut activity and a replayable journal', async () => {
   const origin = newSeason(7).climb;
@@ -46,8 +46,8 @@ it('carries prepared life into a costed hut activity and a replayable journal', 
   expect(offersFor(climb, 'oskar').some((o) => o.id === 'arrival-preparation' && o.duration === 8)).toBe(
     true,
   );
+  const receipts = recordInputs();
   for (let i = 0; i < 10; i++) step(climb);
-  const receipts = readRunHistory(archiveOf(climb)).flatMap((t) => t.inputs);
   const exported = exportClimb(season.start!, climb, FRAMEWORK_VERSION, season.chapter);
   expect(snapshot(replayExport(exported))).toBe(exported.state);
   for (const [work, place, duration] of [

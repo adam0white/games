@@ -265,7 +265,7 @@ function back() {
   if (screen !== 'selection' && screen !== 'paused') return;
   lastFrame = null;
   show(state.won ? 'won' : 'play'); audio.release(); audio.unlock(); update();
-  get(state.won ? 'next' : 'pause').focus({preventScroll:true});
+  (state.won ? get('next') : canvas).focus({preventScroll:true}); // the keys dig on the garden (2026-12-15: Enter here paused again)
 }
 // Looking at the list leaves the run open: Back returns to it, and start() ends it when another garden opens (review F4).
 function choose() {
@@ -387,6 +387,8 @@ function cut(x,y) {
     return;
   }
   if (what !== 'cut') return;
+  // Sand soaks up about ten times what soil does (sim.js), and nothing said so: the garden's first sand cut does.
+  if (c.kind === 'sand' && state.cells.filter(k => k.kind === 'sand' && k.dug).length === 1) say('sandDrinks');
   if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), garden: level, daily: Boolean(day), budget: state.budget, par: parNow() }); }
   touched = true; hintControl.done();
   lastCutTick = state.ticks; lastCutAt = performance.now(); hurry = false;
@@ -515,5 +517,5 @@ requestAnimationFrame(frame);
 
 // The notice is under the garden from the first moment (this page has no start card); the switch is on the pause card.
 // In the page, not pinned: the pinned chip covered Daily garden and Gardens on a phone.
-Object.assign(rec.notice(document.querySelector('footer'))?.style ?? {}, { position: 'static', transform: 'none', margin: '2px auto 6px' });
+Object.assign(rec.notice(document.querySelector('footer'))?.style ?? {}, { position: 'static', transform: 'none', margin: '2px auto 6px', maxWidth: '100%' });
 rec.toggle(get('paused').firstElementChild);

@@ -202,8 +202,9 @@ export function step(s, taps = []) {
       if (s.chordNeed) chord(s, index);
     } else {
       b.energy = Math.max(0, b.energy - .055); b.missFlash = .18;
+      const had = s.lights;
       s.misses++; s.combo = 0; s.lights = Math.max(0, s.lights - s.penalty);
-      s.events.push({ type: 'miss', index });
+      s.events.push({ type: 'miss', index, lost: had > s.lights });
     }
     s.accuracy = s.hits / (s.hits + s.misses);
   }

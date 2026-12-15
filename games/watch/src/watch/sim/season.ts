@@ -6,7 +6,7 @@
  * chronicle's years agree. Winter is days 0–89: the played nights are the first `winter.nights` (consecutive, from
  * the winter's first dusk), then the rest of the winter is routine days. Spring starts on day 90 (the thaw page),
  * summer on 180, autumn on 270; the harvest comes on day 285 and the fair on day 300; the next winter opens at
- * midnight of day 365 and its first dusk is lived to. From scenario 28 the first year opens on day 60 (`FIRST_DAY`). Fidelity switches only at midnight: the hours between a dawn
+ * midnight of day 365 and its first dusk is lived to. The first year opens on day 60 (`FIRST_DAY`). Fidelity switches only at midnight: the hours between a dawn
  * and the next midnight, and between midnight and the winter's first dusk, are lived minute by minute
  * (`stepPeople`); whole days in between use HF's public daily clock with this game's ordinary routines. All actor
  * faculties, natural death and chronic onsets remain active. Grain is lost only on played nights; the spring's eating is paid at the thaw and the harvest refills it
@@ -70,8 +70,19 @@ import {
   yearOrigin,
 } from './life.ts';
 import { planNight, presentIds, stepPeople } from './night.ts';
-import { isWatcher, nameOf, personOf } from './people.ts';
-import { legacyWatchRules, quietWatchRules } from './rules.ts';
+import { isWatcher, KEEPER_ID, nameOf, personOf } from './people.ts';
+import { beginRemembering, keepWorks } from './remember.ts';
+import {
+  attempt,
+  CHOOSING,
+  LIE_DOWN,
+  lived,
+  MEAL,
+  nightSleep,
+  offerEach,
+  RISE,
+  serveMeal,
+} from './rough-day.ts';
 import { nextRandom, UNHURT_QUESTIONS, type WatchState, worldRng } from './state.ts';
 import { fearedSection } from './voices.ts';
 import { closeVolume, openVolume, volumeResolved } from './volume.ts';
@@ -120,149 +131,24 @@ export function liveDays(s: WatchState, until: number): void {
   for (const _day of routineDays(s, until));
 }
 
-/** `liveDays`, pausing after each day. */
+/** `liveDays`, pausing within and after each day. What is left of a begun day is lived by the hour. */
 function* routineDays(s: WatchState, until: number): Generator<SimEvent[], void> {
-  if (until <= s.minute) return;
-  const routine = routineFor(s);
   while (s.minute < until) {
-    if (quietWatchRules(s) && s.minute % DAY === 0 && until - s.minute >= DAY) {
-      yield* quietDay(s, routine);
-      continue;
-    }
     const day = Math.floor(s.minute / DAY),
-      end = Math.min(until, (day + 1) * DAY),
-      at = actorAt(s),
-      runtime = actorRuntime(s);
-    const early = s.actors.queued.filter((input) => input.at < at),
-      later = s.actors.queued.filter((input) => input.at >= at);
-    if (runtime.time() < at - 1 || early.length) {
-      s.actors.queued = early;
-      s.actorEvents.push(...flushActors(s, at - 1, true));
-      s.actors.queued.push(...later);
-    }
-    const people = actorPeople(s).filter((p) => p.body.alive);
-    const rows = people.map((p) => {
-      const post = s.posts[p.id];
-      const local = p.id !== 'keeper' && s.cast[p.id]?.status === 'here' ? routine(p, day).activities : [];
-      const offers = [
-        publicOffer(p.id, {
-          id: `routine:${day}:sleep`,
-          action: 'sleep',
-          label: 'sleep at home',
-          duration: 480,
-          effort: 0,
-          mode: 'sleep',
-          advertises: { sleep: 0.9, rest: 0.5 },
-        }),
-        publicOffer(p.id, {
-          id: `routine:${day}:eat`,
-          action: 'eat',
-          label: 'eat and drink',
-          duration: 30,
-          effort: 0,
-          advertises: { food: 0.6, water: 0.5 },
-        }),
-        publicOffer(p.id, {
-          id: `routine:${day}:rest`,
-          action: 'rest',
-          label: 'rest at home',
-          duration: 60,
-          effort: 0,
-          advertises: { rest: 0.3, leisure: 0.1 },
-        }),
-        ...local.map((a, i) =>
-          publicOffer(p.id, {
-            id: `routine:${day}:${i}`,
-            action: a.action,
-            label: a.action,
-            duration: a.minutes,
-            effort: a.tags?.includes('work') ? 0.35 : 0.1,
-            mode: a.action === 'sleep' ? 'sleep' : 'awake',
-            advertises:
-              a.action === 'supper'
-                ? { food: 0.6, water: 0.5, belonging: 0.1 }
-                : a.action === 'pray'
-                  ? { meaning: 0.1 }
-                  : a.action === 'play'
-                    ? { leisure: 0.3, belonging: 0.1 }
-                    : { competence: 0.1, meaning: 0.04 },
-            tags: a.tags,
-            with: a.with,
-            skill: a.skill,
-            ...(a.action === 'stand the wall' && post ? { targetId: postSection(post) } : {}),
-          }),
-        ),
-      ];
-      return { person: p.id, offers };
+      end = Math.min(until, (day + 1) * DAY);
+    yield* lived(s, end, function* () {
+      if (s.minute % DAY === 0 && end - s.minute === DAY) return yield* quietDay(s, routineFor(s));
+      schedulePrayerDay(s, KEEPER_ID, day, actorAt(s));
+      yield* routineHours(s, end);
     });
-    const ledger = physicalLedger(s);
-    ledger.year = s.year;
-    ledger.ration = s.yearGrain.hungry ? 0.35 : 0.6;
-    const offerInputs = runtime.offerInputs(at, rows, ledger as unknown as Json);
-    s.actors.queued.push(...offerInputs);
-    for (const row of rows) {
-      const p = people.find((p) => p.id === row.person);
-      if (!p) throw new Error('Missing authored village routine person.');
-      const entries = row.offers.map((offer, i) => ({
-        id: `day:${day}:${i}`,
-        at: Math.max(at, minuteMs(day * DAY + Math.min(23 * 60, 6 * 60 + i * 60))),
-        offer,
-        chance: 1,
-      }));
-      actorInput(
-        s,
-        'routine.authored',
-        { person: row.person, scheduleId: 'village-day', entries },
-        undefined,
-        at,
-      );
-      if (s.cast[row.person]?.prays || row.person === 'keeper') schedulePrayerDay(s, row.person, day, at);
-      if (!p.activity)
-        actorInput(
-          s,
-          'decision.requested',
-          {
-            person: row.person,
-            reason: 'An ordinary village day',
-            treatment: 'ordinary',
-            offerRevision: (() => {
-              const input = offerInputs.find(
-                (i) => i.kind === 'offers.received' && i.payload.person === row.person,
-              );
-              return input?.kind === 'offers.received'
-                ? input.payload.revision
-                : runtime.offerRevision(row.person);
-            })(),
-          },
-          undefined,
-          at,
-        );
-    }
-    // Whole routine days use HF's ordinary daily clock. Partial days retain fine time.
-    const fidelity =
-      s.minute % DAY === 0 && end - s.minute === DAY
-        ? { mode: 'daily' as const, dayMs: 86400000 as const, anchor: 0 }
-        : { mode: 'fine' as const };
-    const events = [...s.actorEvents, ...flushActors(s, end, false, fidelity)];
-    s.actorEvents = [];
-    s.minute = end;
-    readDeaths(s, events);
-    dayHook(s)(undefined, day, end);
-    yield events;
   }
 }
 
-/** A day nobody watches: people rise at six, eat at two in the afternoon and lie down at nine. */
-const RISE = 6 * 60;
-const MEAL = 14 * 60;
-const LIE_DOWN = 21 * 60;
-/** Minutes a choice stays open, so that everyone has finished the last thing and begun the next. */
-const CHOOSING = 5;
 /** Evening company and prayer are part of any day here, not a way to spend one. */
 const IN_PASSING = new Set(['supper', 'pray', 'an evening at the well', 'sleep']);
 
 /**
- * A day nobody watches, in scenario 28. Each person makes two real choices: what to do with the day, and to sleep.
+ * A day nobody watches. Each person makes two real choices: what to do with the day, and to sleep.
  * Between them no offer is open, so nobody weighs the same work again every half hour; that reweighing was nearly
  * all of the cost of a routine day. The body, the feelings, memory, prayer and chance run on HF's daily clock as
  * before. The village's meal is the host's: it is eaten whatever the day was spent on. It pauses between these
@@ -273,8 +159,7 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
     start = day * DAY,
     // The day after a watched night begins at its dawn, and whoever kept watch may sleep first.
     afterNight = s.minute > start,
-    events = [...s.actorEvents],
-    ration = s.yearGrain.hungry ? 0.35 : 0.6;
+    events = [...s.actorEvents];
   s.actorEvents = [];
   const people = () => actorPeople(s).filter((p) => p.body.alive);
   const live = (minute: number) => {
@@ -283,17 +168,7 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
     );
     s.minute = minute;
   };
-  const offer = (offersOf: (p: Person) => Offer[]) => {
-    const ledger = physicalLedger(s);
-    ledger.year = s.year;
-    ledger.ration = ration;
-    const inputs = actorRuntime(s).offerInputs(
-      actorAt(s),
-      people().map((p) => ({ person: p.id, offers: offersOf(p) })),
-      ledger as unknown as Json,
-    );
-    s.actors.queued.push(...inputs);
-  };
+  const offer = (offersOf: (p: Person) => Offer[]) => offerEach(s, people(), offersOf);
   for (const p of people())
     if (s.cast[p.id]?.prays || p.id === 'keeper') schedulePrayerDay(s, p.id, day, actorAt(s));
   // At a dawn the night's last words may still be on their way: they are heard before the day is offered.
@@ -311,36 +186,14 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
   live(Math.max(start + RISE, s.minute) + CHOOSING);
   yield [];
   offer(() => []);
-  for (const p of people()) {
-    const eaten = `watch:meal:${p.id}:${day}`;
-    actorInput(
-      s,
-      'body.received',
-      {
-        person: p.id,
-        evidenceId: eaten,
-        receipt: { type: 'consumed', actionReceipt: eaten, received: { food: ration, water: 1 } },
-      },
-      undefined,
-      minuteMs(start + MEAL),
-    );
-  }
+  serveMeal(s, people(), day);
   live(start + LIE_DOWN - CHOOSING);
   yield [];
-  offer((p) => [
-    publicOffer(p.id, {
-      id: `quiet:${day}:sleep`,
-      action: 'sleep',
-      label: 'sleep at home',
-      duration: RISE + DAY - LIE_DOWN,
-      effort: 0,
-      mode: 'sleep',
-      advertises: { sleep: 0.9, rest: 0.5 },
-    }),
-  ]);
+  offer((p) => [nightSleep(p, day)]);
   live(start + LIE_DOWN + CHOOSING);
   offer(() => []);
   live(start + DAY);
+  keepWorks(s, events);
   readDeaths(s, events);
   dayHook(s)(undefined, day, start + DAY);
   yield events;
@@ -405,16 +258,13 @@ function dayOffers(s: WatchState, p: Person, day: number, routine: ReturnType<ty
   ];
 }
 
-/** Lives minute by minute (in hourly steps) from now to `until`. */
-function liveHours(s: WatchState, until: number): void {
-  for (const _hour of routineHours(s, until));
-}
-
-/** `liveHours`, pausing after each hour. */
+/** Lives minute by minute, in hourly steps, from now to `until`. It pauses after each hour. */
 function* routineHours(s: WatchState, until: number): Generator<SimEvent[], void> {
   for (let t = Math.min(until, s.minute + 60); ; t = Math.min(until, t + 60)) {
     s.minute = t;
     const events = stepPeople(s, t);
+    keepWorks(s, events);
+    readDeaths(s, events);
     if (t >= until) break;
     yield events;
   }
@@ -458,18 +308,26 @@ export function endWinter(s: WatchState): void {
 export const winterEnd = (s: WatchState): number => yearStart(s) + SPRING_DAY * DAY;
 
 /** `endWinter`, pausing after each hour of the first day and each day after it, and telling what people did. */
+/** Everything it needs is in the state, so after any midnight it can be left and begun again (`Snapshot.passing`). */
 export function* winterDays(s: WatchState): Generator<SimEvent[], void> {
+  for (const id of presentIds(s)) s.place[id] = 'village';
   const midnight = (Math.floor(s.minute / DAY) + 1) * DAY;
   // A quiet day needs its meal still ahead; what is left of a later one is lived by the hour.
-  if (quietWatchRules(s) && s.minute % DAY < MEAL - 60) yield* quietDay(s, routineFor(s));
-  else yield* routineHours(s, midnight);
-  for (const id of presentIds(s)) s.place[id] = 'village';
+  if (s.minute < winterEnd(s))
+    yield* lived(s, midnight, () =>
+      s.minute % DAY < MEAL - 60 ? quietDay(s, routineFor(s)) : routineHours(s, midnight),
+    );
   yield* routineDays(s, winterEnd(s));
-  thaw(s);
+  // The reckoning of the thaw must not end the chronicle either. Without it the page opens and the village goes on.
+  if (!attempt(s, () => thaw(s))) {
+    s.phase = 'thaw';
+    s.dawn = null;
+  }
 }
 
 function thaw(s: WatchState): void {
   s.phase = 'thaw';
+  s.wintered = living(s).map((p) => p.id);
   // The last dawn page is spent: a fall from here is the thaw's, not a night's.
   s.dawn = null;
   const q = s.winter.question;
@@ -480,11 +338,10 @@ function thaw(s: WatchState): void {
       q.met = !died && s.grain >= Math.ceil(living(s).length * EAT_PER_HEAD);
     } else if (UNHURT_QUESTIONS.includes(q.kind)) {
       // Routine nights can claim a life without producing a played-night injury note.
-      q.met = legacyWatchRules(s)
-        ? true
-        : !!q.who &&
-          personOf(s, q.who)?.body.alive === true &&
-          (q.kind !== 'newlywed' || (!!q.who2 && personOf(s, q.who2)?.body.alive === true));
+      q.met =
+        !!q.who &&
+        personOf(s, q.who)?.body.alive === true &&
+        (q.kind !== 'newlywed' || (!!q.who2 && personOf(s, q.who2)?.body.alive === true));
     } else q.met = false;
   }
   if (q) chronicle(s, 'winter', q.met ? `Done: ${q.text}` : `Not done: ${q.text}`);
@@ -718,7 +575,7 @@ function fairLines(s: WatchState): void {
 }
 
 function routineLine(s: WatchState): void {
-  const nights = SPRING_DAY - (s.year === 1 && quietWatchRules(s) ? FIRST_DAY : 0) - s.winter.nights;
+  const nights = SPRING_DAY - (s.year === 1 ? FIRST_DAY : 0) - s.winter.nights;
   const by = new Map<string, number>();
   let quiet: { who: string; sec: SectionId } | null = null;
   for (const [key, n] of Object.entries(s.yearGrain.stints)) {
@@ -822,6 +679,7 @@ function wallFor(s: WatchState): PostId[] {
 /** Midnight of day 365: the next winter opens and its first dusk is lived to. */
 export function startWinter(s: WatchState): void {
   s.year += 1;
+  beginRemembering(s);
   s.winterNight = 1;
   s.night += 1;
   s.openPosts = wallFor(s);
@@ -854,7 +712,8 @@ export function startWinter(s: WatchState): void {
   const day = Math.floor(s.minute / DAY);
   // Nobody is still standing last winter's wall: the year was lived by routine, away from the posts.
   for (const id of presentIds(s)) s.place[id] = 'village';
-  liveHours(s, day * DAY + DUSK_START);
+  const dusk = day * DAY + DUSK_START;
+  for (const _hour of lived(s, dusk, () => routineHours(s, dusk)));
   s.minute = day * DAY + DUSK_START;
   s.nightStart = day * DAY + NIGHTFALL;
   for (const p of s.community.people) tend(p);

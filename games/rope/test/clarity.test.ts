@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, distance, type Line, MOUNTAINS, snapshot, step } from '../src/sim/climb.ts';
-import { ENGINE_VERSION } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 import { displayText } from '../src/ui/plain-english.ts';
@@ -79,17 +79,16 @@ async function boot(all = false, seed = 20261018) {
   if (all) {
     const { season, climb } = newSeason(seed);
     await (game as unknown as Driver).resume({
-      v: 2,
+      v: 3,
       ownership: {
         runId: 'local-test-fixture',
         heads: [],
         sources: [],
-        archives: [],
         fileOrigin: false,
         localOnly: true,
       },
       engine: ENGINE_VERSION,
-      state: snapshot(climb),
+      state: packState(climb),
       season,
       start: season.start,
       inputs: [],
@@ -309,17 +308,16 @@ it('shows the saved climb, mountain and time beside Continue without advancing t
   const { season, climb } = newSeason(23);
   for (let i = 0; i < 13; i++) step(climb);
   const saved = JSON.stringify({
-    v: 2,
+    v: 3,
     ownership: {
       runId: 'local-test-fixture',
       heads: [],
       sources: [],
-      archives: [],
       fileOrigin: false,
       localOnly: true,
     },
     engine: ENGINE_VERSION,
-    state: snapshot(climb),
+    state: packState(climb),
     season,
     start: season.start,
     inputs: climb.inputs,
@@ -340,8 +338,9 @@ it('keeps an unsupported HF3 local save and explains it cannot resume', async ()
   const saved = JSON.stringify({ v: 1, engine: '2.23.0' });
   localStorage.setItem('games-rope.save.cast.v1', saved);
   await boot();
-  expect(document.body.textContent).toContain('cannot be opened in this version of Rope');
-  expect(document.body.textContent).toContain('It has not been deleted. Start a new game');
+  expect(document.body.textContent).toContain(
+    'made in an earlier version of The Rope, and it can’t continue',
+  );
   expect([...document.querySelectorAll('button')].some((button) => button.textContent === 'Resume')).toBe(
     false,
   );

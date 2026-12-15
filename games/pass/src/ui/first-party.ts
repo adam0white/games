@@ -1,6 +1,8 @@
 /** First-party start words. Reading these never advances the notebook. */
 import { planOf } from '../sim/campaign.ts';
-import { cookingStep, type GameState, peopleRun } from '../sim/kitchen.ts';
+import { HANDOVER_LEAD } from '../sim/firstweek.ts';
+import { type GameState, nameOf, onShift, stationOf, stationsTonight } from '../sim/kitchen.ts';
+import { clockWords, lira } from './words.ts';
 
 export function sundayOpenLabel(s: GameState, firstPartyStart: boolean): string {
   if ((s.sunday?.week ?? 0) >= 4) return 'Close the notebook';
@@ -13,20 +15,41 @@ export function sundayOpenLabel(s: GameState, firstPartyStart: boolean): string 
   return 'Open on Wednesday';
 }
 
-export function handoverContext(s: GameState): string {
-  if (peopleRun(s))
-    return 'An experienced helper ran the service until now. The cooks make the food and send out the plates. You run the pass.';
-  const food = (station: 'grill' | 'cold' | 'oven') =>
-    station === 'grill' ? 'grill portion' : station === 'cold' ? 'cold dish' : 'flatbread';
-  const table = (ticket: number) => s.tickets.find((t) => t.id === ticket)?.table;
-  let hands = 'You are not cooking anything.';
-  if (s.help) {
-    const act = cookingStep(s);
-    hands = `You take over table ${table(s.help.ticket)}’s ${food(s.help.station)}. ${s.help.instinct ? 'You finish it without thinking. ' : ''}${act?.text ?? 'The portion is waiting at the station.'}`;
-  }
-  if (s.chefNext)
-    hands += ` Next for you, Chef: table ${table(s.chefNext.ticket)}’s ${food(s.chefNext.station)}.`;
-  return `An experienced helper ran the service until now. ${hands}`;
+/** The helper runs the first part of this night. Say so, with the time, before the doors open. */
+export const takeOverAt = (party: { at: number }) => party.at - HANDOVER_LEAD;
+export const handoverNotice = (opens: number, partyAt: number) =>
+  `The doors open at ${clockWords(opens)}. An experienced helper runs your plan until ${clockWords(partyAt - HANDOVER_LEAD)}, ${HANDOVER_LEAD} minutes before the party. Then you run the pass.`;
+
+const AT_STATION = { grill: 'the grill', cold: 'the cold side', dish: 'the dishes', oven: 'the oven' };
+const count = (n: number, one: string, many: string) => `${n === 0 ? 'No' : n} ${n === 1 ? one : many}`;
+/** "the grill", "the grill and the oven", "the grill, the dishes and the oven" */
+const listed = (names: readonly string[], last: 'and' | 'or') =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names.at(-1)}`;
+
+/** What the plan did while the helper ran it, in two lines read from the kitchen itself. */
+export function skippedAccount(s: GameState, openedWith: number, partyAt: number): string {
+  const tables = s.tickets.filter((t) => t.due === undefined);
+  const served = tables.filter((t) => t.status === 'served').length;
+  const left = tables.filter((t) => t.status === 'walked').length;
+  const taken = s.till - openedWith;
+  const cooks = onShift(s);
+  const at = (station: string | null) =>
+    cooks.filter((id) => stationOf(s, id) === station).map((id) => nameOf(s, id));
+  const stations = stationsTonight(s);
+  const staffed = stations.flatMap((station) => {
+    const names = at(station);
+    return names.length
+      ? [`${listed(names, 'and')} ${names.length === 1 ? 'is' : 'are'} at ${AT_STATION[station]}.`]
+      : [];
+  });
+  const empty = stations
+    .filter((station) => !at(station).length)
+    .map((station) => AT_STATION[station] as string);
+  return [
+    `An experienced helper ran your plan until ${clockWords(takeOverAt({ at: partyAt }))}. ${count(served, 'table', 'tables')} ate, ${left === 0 ? 'none' : left} left without eating, and the till took ${lira(taken)}.`,
+    ...staffed,
+    ...(empty.length ? [`Nobody is at ${listed(empty, 'or')}.`] : []),
+  ].join(' ');
 }
 
 /**

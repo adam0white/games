@@ -10,7 +10,6 @@ import {
   type InspectionPacket,
 } from './sim/display.ts';
 import { type Chapter, validateChapter } from './sim/passport.ts';
-import { importCurrent } from './sim/run.ts';
 
 class Connection implements DisplayOwner {
   readonly worker = new Worker(new URL('./validation-worker.ts', import.meta.url), { type: 'module' });

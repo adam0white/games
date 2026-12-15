@@ -2805,7 +2805,6 @@
   .w-page p,
   .w-sheet-body p,
   .w-menu-rows,
-  .w-reading,
   .w-impression {
     font-size: max(1rem, 16px);
   }
@@ -3096,7 +3095,6 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.w-reading-state progress,
 .w-passing progress {
   width: 100%;
   accent-color: var(--w-accent);
@@ -3191,23 +3189,20 @@
   }
 }
 
-/* A saved page being read while it opens: the page's own text, its controls off. */
-.watch .w-reading {
-  min-width: 0;
-  margin: 0;
-  border: 0;
-}
-.w-reading button {
-  opacity: 0.55;
-}
-.w-reading .w-wall-read {
-  display: grid;
-  gap: 8px;
-}
-.w-reading-state p {
-  margin: 0;
-}
-.w-reading-note {
+/* One line after a fault that was got past. */
+.w-returned {
   margin: 0;
   padding: 8px 12px;
+}
+/* A farewell, on its own page and wherever it is read again. */
+.w-farewell-line {
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+.w-farewell-fold > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
 }

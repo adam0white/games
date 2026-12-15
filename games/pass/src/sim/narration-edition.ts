@@ -82,7 +82,7 @@ export function observeNarration(s: GameState, p: Person, status?: 'completed' |
 }
 
 export function eveningNarration(s: GameState, p: Person): string | undefined {
-  if (isHF4(p)) return narration(p, 'review').at(-1);
+  if (isHF4(p)) return undefined; // `lapseLine` writes it from the record.
   const review = p.review;
   const r = review?.last;
   if (
@@ -120,7 +120,7 @@ export function eveningNarration(s: GameState, p: Person): string | undefined {
 }
 
 export function promptCaption(p: Person): string | undefined {
-  if (isHF4(p)) return narration(p, 'prompting').at(-1);
+  if (isHF4(p)) return undefined; // A thought is never shown.
   const r = p.promptings?.recent.at(-1);
   if (!r || !p.promptings) return undefined;
   const kind = p.promptings.responses.find((x) => x.id === r.responseId)?.kind;

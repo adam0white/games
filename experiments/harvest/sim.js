@@ -422,12 +422,13 @@ export function payout(s) {
   return { cart, pay, each, bonus, kept, stars };
 }
 
+// The cart counts whole grain, rounded down, so the loss is rounded up: the card said 31 + 14 of 46 (2026-12-15).
 function finish(s, why) {
   s.over = true; s.why = why;
   for (const id of HELPERS) s.helpers[id].hired = false;
   const settled = payout(s);
   const { kept, stars } = settled;
-  s.result = { why, ...settled, passed: s.L.stars ? stars >= 1 : kept > 0, t: s.t, value: Math.round(s.value), lost: Math.round(s.stats.soaked + s.stats.eaten + s.stats.spoiled + s.stats.soggy) };
+  s.result = { why, ...settled, passed: s.L.stars ? stars >= 1 : kept > 0, t: s.t, value: Math.round(s.value), lost: Math.ceil(s.stats.soaked + s.stats.eaten + s.stats.spoiled + s.stats.soggy - 1e-6) };
   emit(s, 'end', { kept, stars });
 }
 // Leave the field before the rain: what is in the cart counts, helpers are paid for what they worked.

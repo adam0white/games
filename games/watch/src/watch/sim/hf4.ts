@@ -7,6 +7,7 @@ import {
   createRun,
   type DeepReadonly,
   exportRun,
+  exportRunCopy,
   type Fidelity,
   forkRun,
   type HostRequest,
@@ -23,17 +24,20 @@ import {
   type Result,
   type Run,
   type RunArchive,
+  type RunCopy,
   type RunSpec,
   replay,
-  restoreRun,
+  restoreRunCopy,
   type StepResult,
   step,
+  trimRun,
 } from '@adam0white/human-framework';
 
 import { stableStringify } from '../../shared/playtest.ts';
 
 export const WATCH_HF4_EDITION = 'watch-hf4-1';
-export const WATCH_OLD_SAVE = 'This chronicle was kept under the old ways of the watch; begin a new winter.';
+export const WATCH_OLD_SAVE =
+  'This village was made in an earlier version of the game and can’t continue. You can begin a new village.';
 export const minuteMs = (minute: number): number => {
   const value = minute * 60_000;
   if (!Number.isSafeInteger(value)) throw new Error('Watch time must be an integer number of milliseconds.');
@@ -58,9 +62,13 @@ export type WatchHostState = {
   /** The game owns this data. Actor state must never be placed here. */
   game: Json;
 };
-export type WatchArchive = {
+/**
+ * The people as a save keeps them: what the run needs to go on, without the journals of what it has been through. Only
+ * the engine that wrote it can open it. Whatever the game wants to tell of the past it keeps in its own state.
+ */
+export type WatchCopy = {
   edition: typeof WATCH_HF4_EDITION;
-  archive: DeepReadonly<RunArchive>;
+  run: DeepReadonly<RunCopy>;
 };
 export type WatchWorld = {
   committed?: (before: DeepReadonly<WatchHostState>, after: DeepReadonly<WatchHostState>) => void;
@@ -152,14 +160,29 @@ function decodeHost(current: DeepReadonly<RunArchive['current']>): WatchHostStat
 }
 
 const DAY_MS = 86_400_000;
-/** The fine solver could not resolve a body's next millisecond. The run is unchanged when this is returned. */
-function unresolvedCell(result: ReturnType<typeof step>): boolean {
-  return (
-    !result.ok &&
-    result.error.code === 'limit-exceeded' &&
-    result.error.message.includes('numerical cell unresolved')
-  );
+const MINUTE_MS = 60_000;
+/** A solver gave up on a body's next stretch. The run is unchanged when this is returned. */
+function refusedWork(result: ReturnType<typeof step>): boolean {
+  return !result.ok && result.error.code === 'limit-exceeded';
 }
+/**
+ * The ways across a stretch that was refused, tried in this order: the fidelity, and the most time asked for at once.
+ * The daily solver accepts a looser estimate of the same equations than the fine one, and both restart their cells
+ * where a new span begins, so a shorter span is another path through the same hours.
+ */
+const WAYS: readonly (readonly ['same' | 'daily' | 'fine', number])[] = [
+  ['same', 0],
+  ['daily', DAY_MS],
+  ['daily', 360 * MINUTE_MS],
+  ['daily', 60 * MINUTE_MS],
+  ['fine', 60 * MINUTE_MS],
+  ['daily', 10 * MINUTE_MS],
+  ['fine', 10 * MINUTE_MS],
+  ['daily', MINUTE_MS],
+  ['fine', MINUTE_MS],
+  ['daily', 1000],
+  ['fine', 1000],
+];
 
 /** One community Run includes the Keeper and every admitted villager. There is no independent actor clock. */
 export class WatchActors {
@@ -169,8 +192,8 @@ export class WatchActors {
   private at: number;
   private source: string;
   private viewEpoch = 0;
-  /** The archive as of the last step. Packing the whole history again for an unchanged run took seconds. */
-  private packed: WatchArchive | undefined;
+  /** The copy as of the last step, so that an unchanged run is packed once. */
+  private packed: WatchCopy | undefined;
 
   private constructor(run: Run, host: WatchHostState, revision: number, at: number, source: string) {
     this.run = run;
@@ -193,34 +216,13 @@ export class WatchActors {
     return new WatchActors(run, host, spec.world.revision, spec.start, spec.host.id);
   }
 
-  /** Refuses an archive of another edition from its envelope alone, before anything is replayed. */
-  static admit(value: unknown, engine?: DeepReadonly<RunArchive['engine']>): RunArchive {
-    if (!isObject(value) || value.edition !== WATCH_HF4_EDITION || !isObject(value.archive))
-      throw new Error(WATCH_OLD_SAVE);
-    const archive = value.archive as unknown as RunArchive;
-    if (!isObject(archive.host)) throw new Error(WATCH_OLD_SAVE);
-    if (archive.host.edition !== WATCH_HF4_EDITION || archive.host.schema !== WATCH_HF4_EDITION)
-      throw new Error(WATCH_OLD_SAVE);
-    if (engine && stableStringify(archive.engine) !== stableStringify(engine))
-      throw new Error(WATCH_OLD_SAVE);
-    return archive;
-  }
-
+  /** Opens a kept copy. One of another edition or another engine is an old save; so is anything else it refuses. */
   static restore(value: unknown): WatchActors {
-    const archive = WatchActors.admit(value);
-    const result = restoreRun(archive);
-    if (!result.ok) {
-      if (result.error.code === 'unsupported-archive') throw new Error(WATCH_OLD_SAVE);
-      need(result);
-    }
-    const run = need(result);
-    return new WatchActors(
-      run,
-      decodeHost(archive.current),
-      archive.current.world.revision,
-      archive.current.at,
-      archive.host.id,
-    );
+    if (!isObject(value) || value.edition !== WATCH_HF4_EDITION) throw new Error(WATCH_OLD_SAVE);
+    const run = restoreRunCopy((value as unknown as WatchCopy).run);
+    if (!run.ok) throw new Error(WATCH_OLD_SAVE);
+    const { current, host } = exportRun(run.value);
+    return new WatchActors(run.value, decodeHost(current), current.world.revision, current.at, host.id);
   }
 
   time(): number {
@@ -236,9 +238,22 @@ export class WatchActors {
     return this.revision;
   }
 
-  snapshot(): WatchArchive {
-    this.packed ??= { edition: WATCH_HF4_EDITION, archive: exportRun(this.run) };
+  snapshot(): WatchCopy {
+    this.packed ??= {
+      edition: WATCH_HF4_EDITION,
+      run: exportRunCopy(this.run, { recent: true }),
+    };
     return this.packed;
+  }
+
+  /** Lets go of the journals of the past, which otherwise grow with every day lived. The run goes on as before. */
+  forgetPast(): void {
+    trimRun(this.run);
+  }
+
+  /** The whole present state of the run. Its journals may have been cut, so it is for reading only. */
+  present(): DeepReadonly<RunArchive['current']> {
+    return exportRun(this.run).current;
   }
 
   /** An independent copy of the live run, to go back to if a long transition fails. It packs no history. */
@@ -298,25 +313,41 @@ export class WatchActors {
     let pending = initial;
     const events: DeepReadonly<StepResult>['events'][number][] = [];
     let staged: { host: WatchHostState; revision: number } | undefined;
+    // Receipts are handed back at the fidelity the run paused in. Everything else goes at the fidelity asked for.
+    let paused: Fidelity | undefined;
     for (let boundary = 0; boundary < 10_000; boundary++) {
+      const asked = paused ?? fidelity;
+      let used = asked;
       let next = pending
         ? undefined
-        : step(this.run, { until, inputs: batch, ...(fidelity ? { fidelity } : {}) });
-      // A lab record of 2026-12-15 (scenario 26, sixth night) stopped here: the fine solver refused a body's next
-      // cell. Likely cause: stress stops rising at its ceiling of 1, and the fine solver refuses any cell holding that
-      // corner, however short. Close this instant alone, since receipts must keep the paused fidelity; then cross
-      // the rest of the span at HF's daily fidelity, whose solver accepts a looser estimate of the same equations.
-      // A run that never meets this takes the same steps as before, so its archive and replays are unchanged.
-      if (next && fidelity?.mode !== 'daily' && unresolvedCell(next)) {
-        const now = Math.max(this.at, ...batch.map((input) => input.at));
-        next =
-          batch.length && now < until
-            ? step(this.run, { until: now, inputs: batch, ...(fidelity ? { fidelity } : {}) })
-            : step(this.run, {
-                until,
-                inputs: batch,
-                fidelity: { mode: 'daily', dayMs: DAY_MS, anchor: Math.floor(now / DAY_MS) * DAY_MS },
-              });
+        : step(this.run, { until, inputs: batch, ...(asked ? { fidelity: asked } : {}) });
+      let rest: readonly Input[] = [];
+      if (next && refusedWork(next)) {
+        // The solver refused some body's way through this span. A refused step changes nothing, so the same time is
+        // asked for in shorter spans and at the other fidelity, until one is taken. The loop then asks for the rest
+        // as it was first asked. A run that never meets this takes the same steps as before.
+        for (const [mode, span] of WAYS) {
+          const to = Math.min(until, this.at + span);
+          const now = batch.filter((input) => input.at <= to);
+          // What is due now goes in first, by itself.
+          if (span === 0 && !now.length) continue;
+          const other: Fidelity | undefined =
+            mode === 'same'
+              ? asked
+              : mode === 'fine'
+                ? { mode }
+                : { mode, dayMs: DAY_MS, anchor: Math.floor(this.at / DAY_MS) * DAY_MS };
+          const tried = step(this.run, {
+            until: to,
+            inputs: now,
+            ...(other ? { fidelity: other } : {}),
+          });
+          if (!tried.ok) continue;
+          next = tried;
+          used = other;
+          rest = batch.filter((input) => input.at > to);
+          break;
+        }
       }
       if (next && !next.ok)
         throw new Error(
@@ -360,7 +391,8 @@ export class WatchActors {
       this.at = result.at;
       if (result.boundary.type === 'until') {
         if (result.reachedUntil && result.at < until) {
-          batch = [];
+          batch = rest;
+          paused = undefined;
           continue;
         }
         if (!result.reachedUntil || result.at !== until) throw new Error('Watch did not reach its target.');
@@ -467,6 +499,8 @@ export class WatchActors {
             },
           };
         });
+      batch = [...batch, ...rest];
+      paused = used;
       staged = { host: candidate, revision };
     }
     throw new Error('Watch host settlement budget exhausted.');

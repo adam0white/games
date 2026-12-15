@@ -8,7 +8,6 @@ import { followNightRecords, wakeQuestion } from './night-records.ts';
 import { Pacer } from './pace.ts';
 import { WatchWorld } from './people.ts';
 import { publicFixture, requirePerson } from './public-fixture.ts';
-import { markLegacyWatchRules, markWatchScenario } from './rules.ts';
 import { WatchRun } from './run.ts';
 import { SPRING_DAY } from './season.ts';
 import { buildFrame } from './view.ts';
@@ -94,9 +93,8 @@ it('rings the bell without forecasting quoted assent', () => {
   expect(s.alerts.at(-1)?.text).not.toMatch(/[“”]|answers/);
 });
 
-it.each([false, true])('capitalizes Kian after a named call, legacy=%s', (legacy) => {
+it('capitalizes Kian after a named call', () => {
   const s = atNight();
-  if (legacy) markLegacyWatchRules(s);
   const world = new WatchWorld(s);
   const offers = world.affordancesFor.bind(world);
   world.affordancesFor = (p) =>
@@ -107,9 +105,7 @@ it.each([false, true])('capitalizes Kian after a named call, legacy=%s', (legacy
   const events = stepPeople(s, 1281, world);
   expect(events.some((e) => e.personId === 'kian' && e.kind === 'begin' && e.action === 'flee')).toBe(true);
   const prefix = 'You called out by name, but ';
-  expect(s.alerts.find((a) => a.text.startsWith(prefix))?.text).toContain(
-    `${prefix}${legacy ? 'kian' : 'Kian'} leaves`,
-  );
+  expect(s.alerts.find((a) => a.text.startsWith(prefix))?.text).toContain(`${prefix}Kian leaves`);
   const visible = buildFrame(s, 0, false).alerts.find((a) => a.text.startsWith(prefix));
   expect(visible?.text).toContain(`${prefix}Kian leaves`);
 });
@@ -201,49 +197,39 @@ it('leaves a casualty in place when a carry is interrupted before completion', (
   expect(s.carried.tamar).toBeUndefined();
 });
 
-it.each(
-  [26, 27, 28].flatMap((version) =>
-    (['fallen', 'fallen asleep', 'not fallen', 'already carried', 'already home'] as const).map(
-      (condition) => [version, condition] as const,
-    ),
-  ),
-)('scenario %i survives a carry order for a watcher who is %s', (version, condition) => {
-  const s = atNight((people) => {
-    const tamar = people.find((p) => p.id === 'tamar');
-    if (!tamar) throw new Error('Missing Tamar');
-    if (condition !== 'not fallen') tamar.state.body.downed = { since: 1280 * 60_000, reason: 'injury' };
-    if (condition === 'fallen asleep') tamar.state.body.sleepPressure = 1;
-  });
-  markWatchScenario(s, version);
-  if (condition === 'already carried') {
-    s.carried.tamar = true;
-    s.place.tamar = 'hall';
-  }
-  if (condition === 'already home') s.place.tamar = 'home';
-  const before = s.place.tamar;
-  for (let minute = 0; minute < 25; minute++) {
-    if (minute % 5 === 0) ask(s, 'kian', 'carry:tamar', { kind: 'carry', who: 'tamar', section: 'gate' });
-    stepMinute(s);
-  }
-  expect(s.minute).toBe(1305);
-  if (condition === 'not fallen') expect(s.carried.tamar).toBeUndefined();
-  if (condition === 'already carried' || condition === 'already home') expect(s.place.tamar).toBe(before);
-});
+it.each(['fallen', 'fallen asleep', 'not fallen', 'already carried', 'already home'] as const)(
+  'survives a carry order for a watcher who is %s',
+  (condition) => {
+    const s = atNight((people) => {
+      const tamar = people.find((p) => p.id === 'tamar');
+      if (!tamar) throw new Error('Missing Tamar');
+      if (condition !== 'not fallen') tamar.state.body.downed = { since: 1280 * 60_000, reason: 'injury' };
+      if (condition === 'fallen asleep') tamar.state.body.sleepPressure = 1;
+    });
+    if (condition === 'already carried') {
+      s.carried.tamar = true;
+      s.place.tamar = 'hall';
+    }
+    if (condition === 'already home') s.place.tamar = 'home';
+    const before = s.place.tamar;
+    for (let minute = 0; minute < 25; minute++) {
+      if (minute % 5 === 0) ask(s, 'kian', 'carry:tamar', { kind: 'carry', who: 'tamar', section: 'gate' });
+      stepMinute(s);
+    }
+    expect(s.minute).toBe(1305);
+    if (condition === 'not fallen') expect(s.carried.tamar).toBeUndefined();
+    if (condition === 'already carried' || condition === 'already home') expect(s.place.tamar).toBe(before);
+  },
+);
 
 it('lets a frightened watcher defend the wall instead of offering to freeze or doze', () => {
-  const raid = (version: number) => {
-    const s = atNight();
-    markWatchScenario(s, version);
-    s.tokens = [
-      { id: 1, kind: 'wolf', section: 'gate', state: 'foot', pos: 1, hp: 1, climb: 0, since: s.minute },
-    ];
-    return new WatchWorld(s).affordancesFor(requirePerson(s, 'tamar')).map((a) => a.action);
-  };
-  expect(raid(27)).toContain('hold-post');
-  for (const action of ['freeze', 'run-off', 'doze']) expect(raid(27)).not.toContain(action);
-  expect(raid(28)).toEqual(raid(27));
-  // Older chronicles replay the offers they were played with.
-  expect(raid(26)).toEqual(expect.arrayContaining(['freeze', 'run-off', 'doze']));
+  const s = atNight();
+  s.tokens = [
+    { id: 1, kind: 'wolf', section: 'gate', state: 'foot', pos: 1, hp: 1, climb: 0, since: s.minute },
+  ];
+  const offered = new WatchWorld(s).affordancesFor(requirePerson(s, 'tamar')).map((a) => a.action);
+  expect(offered).toContain('hold-post');
+  for (const action of ['freeze', 'run-off', 'doze']) expect(offered).not.toContain(action);
 });
 
 it('drives raiders off a lit and manned wall on the first night', () => {

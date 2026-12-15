@@ -144,6 +144,8 @@ HF stays at 3.0.0. Camp inference remains input-gated. There is no model call in
 
 ## HF4 port decisions (2026-10-28, candidate)
 
+Replaced on 2026-12-15 by the first section of [HANDOFF.md](../HANDOFF.md): saves hold a recent copy of the Run, downloads hold the seed and inputs, and complete source archives are no longer kept. The size and archive figures below describe the older form.
+
 HF4.8.1 replaces HF3 with the public Run protocol. The canonical cast, mountain geometry, deterministic keyed world randomness and real physical outcomes remain the host's responsibility. HF chooses people’s responses and owns physiology, social learning, memory, active work, agenda and lifecycle. There are no faculty enable flags, alternate person updates or game-local replacements for HF decisions.
 
 Current saves and public playtest exports contain the complete HF Run plus the start, inputs, phase and complete host state. Replay must reproduce the exact saved state on the installed pin. HF3 saves/exports and profile-only portable v1 are deliberately refused. Historical tests and fixtures remain verbatim in docs/history, not re-stamped as current evidence. The fresh season reads public shelf heads automatically, admits supported v2 histories before a single batch claim, and leaves old/occupied/terminal histories unchanged; those roles begin an explicitly new local story and cannot overwrite the skipped histories.

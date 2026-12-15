@@ -1,3 +1,16 @@
+diff --git a/dist/character/character.js b/dist/character/character.js
+index 99837bdd8fdd1b9543d300493117c67543ce3883..81bc08944433e4a8a3001cc84dfa3adc6828e814 100644
+--- a/dist/character/character.js
++++ b/dist/character/character.js
+@@ -215,7 +215,7 @@ export function readCharacterTrajectory(path, at) {
+     if (!reading) {
+         const state = matureCharacter(path.continuation.state, path.bornAt, at, path.parameters, true);
+         reading = Object.freeze({ traits: Object.freeze(state.traits), values: Object.freeze(state.values) });
+-        if (times.size >= 4096)
++        if (times.size >= 512)
+             times.clear();
+         times.set(at, reading);
+     }
 diff --git a/dist/index.d.ts b/dist/index.d.ts
 index 2194f43f80ed2d2c4a0771185d3e429e2330038c..f361a07089c6760961bf5b15f9b140b8584620f0 100644
 --- a/dist/index.d.ts

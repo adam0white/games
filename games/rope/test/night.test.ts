@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, snapshot } from '../src/sim/climb.ts';
+import { packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 
@@ -44,7 +45,7 @@ vi.mock('../src/sim/season.ts', async (original) => {
     nextClimbFrames: function* (season: import('../src/sim/season.ts').SeasonState) {
       yield* []; // This boundary stub performs no valley HF work.
       const next = startClimb(season.seed, 4, undefined, 'tooth', 2);
-      season.start = snapshot(next);
+      season.start = packState(next);
       season.climbNo = 2;
       return next;
     },
@@ -84,7 +85,7 @@ async function atEnding() {
   await game.boot();
   const driver = game as unknown as Driver & { season: typeof season };
   driver.season = season;
-  driver.begin(climb, snapshot(climb), true);
+  driver.begin(climb, packState(climb), true);
   // Explicit UI boundary fixture: no climb, arrival, or night physiology is claimed.
   driver.climb.over = true;
   driver.endClimb();
@@ -114,9 +115,9 @@ it('the ended current climb presents the next-climb action', async () => {
   const next = document.querySelector<HTMLButtonElement>('[data-a="next"]');
   expect(next?.textContent).toBe('On to The Tooth');
   next?.click();
-  for (let i = 0; i < 20 && driver.climb.climbNo !== 2; i++) await Promise.resolve();
-  expect(driver.climb.climbNo).toBe(2);
-});
+  // The valley days are lived in short slices, so the page stays usable.
+  await vi.waitFor(() => expect(driver.climb.climbNo).toBe(2), { timeout: 60_000 });
+}, 90_000);
 
 it('returning from the ending journal keeps the next-climb action', async () => {
   await atEnding();

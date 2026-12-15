@@ -625,7 +625,7 @@ function recover(raw) {
       book.best.take=Math.max(book.best.take,Number.isFinite(book.best.rings)?book.best.rings:0,
         ...state.jobs[n-1].takes.map(t=>Math.round(100*scriptQuality(n,t))));
       delete book.best.rings;
-      if(![version,'0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0'].includes(a.company.version)&&Number.isInteger(book.best.show)&&book.best.show>0&&book.best.show<=100)
+      if(![version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0'].includes(a.company.version)&&Number.isInteger(book.best.show)&&book.best.show>0&&book.best.show<=100)
         state.jobs[n-1].showBest??=book.best.show;
       for (const t of state.jobs[n - 1].takes) {
         const motion = book.library[t.id];
@@ -669,7 +669,7 @@ function recover(raw) {
       if (result.take && a.job === 1) moon.unpack(result.take);
     }
     // An old paid card keeps its original total. Never reprice a receipt.
-    if(![version,'0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
+    if(![version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
     migrate(a,state,raw.scene);
     restoreQueue(a,m=>m.kind==='story'?Object.hasOwn(W.chapters,m.id):
       m.kind==='moment'?Object.hasOwn(F.moments,m.id):
@@ -683,7 +683,7 @@ function recover(raw) {
     }
     // Close the interrupted set in the old economy before calculating
     // earnings since departure. Reloading the house can never pay it twice.
-    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
+    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
     if (resumeShow) {
       if(a.section && (!validSection(state,a.section) || a.section.job!==a.job))throw Error();
       sim=a.section?oneSection(job,sim,a.section.index,true):runSet(a.job,sim,firstShow(role(a.job,a)));
@@ -735,7 +735,7 @@ function recover(raw) {
     if(!Array.isArray(h.autoLog))delete h.autoLog;
     else h.autoLog=h.autoLog.filter(x=>['tour','encore'].includes(x?.type)&&Number.isFinite(x.at)&&Number.isSafeInteger(x.gain)).slice(0,5);
     const migrated=h.company.version!==version;
-    const legacy=![version,'0.44.1','0.44.0','0.43.1','0.43.0','0.42.0'].includes(h.company.version);
+    const legacy=![version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0'].includes(h.company.version);
     s = h.company = configure(state);
     prepare(h);
     recoverHints(h,legacy);
@@ -878,7 +878,8 @@ cancelOrder.addEventListener('click',()=>{
 });
 function serviceOrders(now){
   const request=h.after?.find(m=>s.orders[m.kind]?.when==='peak' || ['encore','tour'].includes(m.kind));
-  if(!request || queuedReplay || now-boot<2000 || !onFloor() || h.page!=='stage' ||
+  if(!request || queuedReplay || now-boot<2000 || !onFloor() ||
+     [openingHold,allHold,...holds].some(c=>c.busy) ||
      !$('card').hidden || !$('rigs').hidden || blurred || title){
     if(warning)clearOrder();
     return;
@@ -904,11 +905,15 @@ function serviceOrders(now){
   }
   clearOrder();
   h.after.splice(h.after.indexOf(request),1);
+  const logged=h.autoLog?.[0];
   if(applyOrder(s,request.kind,undefined,autoReset)){
     cancelHolds();
     h.pause=true;
     if(atHouse())displayHouse();
     else updateMeter(view(s));
+    // One passing line. An unattended repeat never opens a receipt.
+    const log=h.autoLog?.[0];
+    if(log!==logged)inform(F.auto+F.dot+F.resetGain(log.type,log.gain));
     flushSave();return;
   }
   checkpoint();
@@ -3348,7 +3353,7 @@ function resultCard(){
     show('go',true);show('homeNow',h.job>1);show('retry',true);
     hud('go',F.practice);hud('retry',F.show);
     detail('go','');detail('retry',firstShow(role())?W.guidedShow:'');
-    hud('homeNow',F.backStage);
+    hud('homeNow',backTo());
     return;
   }
   show('earnings',true);
@@ -3415,13 +3420,13 @@ function resultCard(){
   const practiceRetry=mode==='take' && (!first() || change.practice);
   hud('retry',practiceRetry?F.practiceAgain:startText(mode,h.job,false,true));
   detail('retry',practiceRetry?F.personalBest(best):'');
-  hud('go',early?W.again:assign?F.watch:advance?startText('take'):F.backStage);
+  hud('go',early?W.again:assign?F.watch:advance?startText('take'):backTo());
   detail('go','');
   for(const id of ['go','retry','homeNow'])markCoin($(id),null);
   const another=nextTrick();
   if(another){hud('go',F.nextTrickButton);detail('go','');}
   show('homeNow',early || assign || advance || !!another);
-  hud('homeNow',first()?W.backTitleShort:F.backStage);
+  hud('homeNow',first()?W.backTitleShort:backTo());
   const verse=mode==='take'||mode==='production' ? W.afterPlay[h.job-1][((change.play||1)-1)%3] : '';
   if(change.practice){
     hud('go',F.show);show('retry',true);show('earnings',false);
@@ -3430,7 +3435,7 @@ function resultCard(){
   show('verse',!!verse);
   if(verse)hud('verse',verse);
   if(change.guided && !first()){
-    hud('go',F.backStage);detail('go','');show('retry',true);show('homeNow',false);detail('retry','');
+    hud('go',backTo());detail('go','');show('retry',true);show('homeNow',false);detail('retry','');
   }
   if(h.section){
     const o=h.section,copy=W.passage;
@@ -3438,7 +3443,7 @@ function resultCard(){
     hud('advice',(change.improved?copy.improved:copy.kept)(helperName(o.job)));
     hud('payout',o.kind==='review'?copy.practice:paid);
     show('advice',true);show('verse',o.kind==='cover');hud('verse',copy.retryNote);
-    hud('go',F.backStage);detail('go','');hud('retry',copy.again);detail('retry','');
+    hud('go',backTo());detail('go','');hud('retry',copy.again);detail('retry','');
     show('homeNow',false);
     return;
   }
@@ -3571,6 +3576,8 @@ function showScreen() {
   if(!home && !report && !score)boardFocus();
   checkpoint();
 }
+// Name the page that home() opens.
+const backTo=()=>h.page==='parts'?F.backParts:F.backStage;
 let armAt=0;
 function play(mode, again = false, section) {
   if(section)h.section=section;
@@ -3587,7 +3594,7 @@ function play(mode, again = false, section) {
   delete h.lostHolds;
   delete h.previewPart;delete h.firstDrop;
   partCard=0;
-  if(!first()){ h.page=h.job===1?'stage':'parts';if(h.job>1)h.partsJob=h.job;h.lastPart=h.chosenPart=h.job; delete h.newPart; }
+  if(!first()){ if(h.page!=='stage')h.page=h.job===1?'stage':'parts';if(h.job>1)h.partsJob=h.job;h.lastPart=h.chosenPart=h.job; delete h.newPart; }
   startRun();
   clearGrip();
   strokes.length = 0;

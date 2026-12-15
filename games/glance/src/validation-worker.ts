@@ -2,9 +2,10 @@
  * only inspections and complete native bytes; it never reconstructs a Person. */
 
 import { admitFile, admitNative, admitPublic, type FileContext, safeFile } from './file-admission.ts';
-import { cloneState, type GameState, newGame, planOf, queueInput, restoreState, step } from './sim/dam.ts';
+import { copyRun, keepCopy, type LiveCopy, openCopy, readCopy } from './live-copy.ts';
+import { type GameState, newGame, planOf, queueInput, step, watchFrom } from './sim/dam.ts';
 import type { InspectionPacket } from './sim/display.ts';
-import { bodyForecast, journalWatch, predict, readPerson } from './sim/hf4.ts';
+import { bodyForecast, predict, readPerson } from './sim/hf4.ts';
 import { validateChapter } from './sim/passport.ts';
 import { practiceNight } from './sim/practice.ts';
 import { exportCurrent, importCurrent } from './sim/run.ts';
@@ -13,11 +14,23 @@ export function watchOwner(emit: (value: unknown) => void) {
   let revision = 0;
   let file: FileContext | undefined;
   let native: Awaited<ReturnType<typeof admitNative>> | undefined;
+  let opening: LiveCopy | undefined;
+  /** After an accepted change: at each night's opening, at its end, and every half hour of the night. */
+  function keepLive() {
+    if (!state) return;
+    const opens = state.phase === 'watch' && state.minute === watchFrom(state.night);
+    if (!opens && state.phase === 'watch' && state.minute % 30 !== 0) return;
+    const copy = copyRun(state);
+    if (opens) opening = copy;
+    // A file session stays in memory.
+    if (file) return;
+    if (opens) void keepCopy('opening', copy);
+    void keepCopy('latest', copy);
+  }
   function packet(): InspectionPacket {
     if (!state) throw Error('No watch is held.');
     return {
       full: exportCurrent(state),
-      journal: journalWatch(state.people[0]!),
       host: (({ people: _people, ...host }) => structuredClone(host))(state),
       people: state.people.map((p) => structuredClone(p)),
       bodies: state.people.map((p) => readPerson(p).body),
@@ -32,15 +45,16 @@ export function watchOwner(emit: (value: unknown) => void) {
           const admitted = await admitFile(value);
           state = admitted.state;
           file = admitted.context;
-        } else if (kind === 'native') {
-          native = await admitNative(value);
-          state = native.state;
+        } else if (kind === 'create') {
+          await validateChapter(value.chapter);
+          state = newGame(value.seed, value.chapter, value.rules);
         } else {
-          if (kind === 'create') await validateChapter(value.chapter);
-          state =
-            kind === 'load'
-              ? (await admitPublic(value)).state
-              : newGame(value.seed, value.chapter, value.rules);
+          // Resume and the practice night open this browser's own run. A chosen file never comes this way.
+          const copies = [() => readCopy('latest'), () => readCopy('opening')];
+          if (kind === 'native') {
+            native = await admitNative(value, copies);
+            state = native.state;
+          } else state = (await admitPublic(value, copies)).state;
         }
         emit({
           id,
@@ -73,12 +87,13 @@ export function watchOwner(emit: (value: unknown) => void) {
         return;
       }
       if (kind === 'practice') {
-        const branch = practiceNight(state, value.turns);
+        if (!file) opening ??= await readCopy('opening');
+        const branch = practiceNight(state, value.turns, opening && openCopy(opening));
         emit({ id, kind: 'practice', dawn: branch.dawns.at(-1), crew: planOf(branch).keepers.length > 1 });
         return;
       }
       if (kind !== 'mutate') throw Error('Unknown watch action.');
-      const previous = file ? cloneState(state) : undefined;
+      const previous = file ? exportCurrent(state) : undefined;
       if (value.input) queueInput(state, value.input);
       for (let n = 0; n < (value.minutes ?? 0) && state.phase === 'watch'; n++) step(state);
       const next = packet();
@@ -88,11 +103,12 @@ export function watchOwner(emit: (value: unknown) => void) {
           safeFile(JSON.stringify({ ...context, current: { ...next.full, castSources } }));
         } catch (error) {
           emit({ id, kind: 'progress', message: 'Keeping the current file unchanged…' });
-          state = restoreState(previous!);
+          state = importCurrent(previous);
           throw error;
         }
       revision++;
       emit({ id, kind: 'accepted', revision, packet: next });
+      if (value.minutes || value.input?.kind === 'next') keepLive();
     } catch (error) {
       emit({
         id,

@@ -22,7 +22,7 @@ export const moonIntroSeconds=guidedSeconds[0];
 export const showSeconds=[4737,3224,3361,3172,4738,3829,3355,3366,3264].map(t=>t/60);
 export const showWork=(job,usual=62)=>({job,usual,seconds:showSeconds[job-1],
   creditedSeconds:job===1?78.6:showSeconds[job-1],banked:18*usual/62,streak:Math.round(3*usual/62)});
-export const VERSION = '0.44.2';
+export const VERSION = '0.44.4';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -1004,12 +1004,17 @@ function closeBeat(s, onReset, defer) {
 // including the effect of the screen on all published records.
 function activeBuyer(s,k){return s.auto[k] && !s.paused[k];}
 export const buyerOn=s=>items.some(k=>activeBuyer(s,k));
-// Reserve the last minute at the current income. A funded repeat keeps
-// its reservation even if the pay or rebuild test still says to wait.
-export function waitingForBow(s,speed=rate(s)){
-  return s.orders.encore?.when==='peak' && ready(s,'encore') &&
-    budget(s.encore.gross+60*speed)>=threshold('encore',base(s,'encore'),1,s);
+// Hold purchases only for a repeat that would fire within a minute at this
+// income. A funded repeat that the pay or rebuild test refuses holds nothing.
+const fundedSoon=(s,k,speed)=>s.orders[k]?.when==='peak' && ready(s,k) &&
+  budget(s[k].gross+60*speed)>=threshold(k,base(s,k),1,s);
+function firesSoon(s,k,speed){
+  if(!fundedSoon(s,k,speed))return false;
+  const ahead={...s};
+  for(const n of layers)ahead[n]={...s[n],gross:s[n].gross+60*speed,age:s[n].age+60};
+  return peakTarget(ahead)===k;
 }
+export const waitingForBow=(s,speed=rate(s))=>firesSoon(s,'encore',speed);
 export function payback(price,delta){return delta>0?price/delta:Infinity;}
 function reserve(s){
   let goal=0;
@@ -1022,20 +1027,20 @@ function propRate(s,k){
   return rate({...s,gear:{...s.gear,[k]:s.gear[k]+1}});
 }
 export function buyProps(s,onPurchase){
-  if(waitingForBow(s))return false;
+  const from=rate(s);
   let best, shortest=Infinity;
-  const from=rate(s),reserved=s.kitchen?reserve(s):0;
+  const reserved=s.kitchen?reserve(s):0;
   for(const k of items){
     if(!activeBuyer(s,k))continue;
     const price=priceOf(s,k);
     if(price+reserved>budget(s.echoes))continue;
     const to=propRate(s,k);
     const seconds=payback(price,to-from);
-    if(s.kitchen && (seconds>600 || waitingForBow(s,to) ||
-      s.orders.tour?.when==='peak' && ready(s,'tour') && s.tour.gross+60*to>=base(s,'tour')))continue;
+    if(s.kitchen && (seconds>600 || ['encore','tour'].some(n=>!fundedSoon(s,n,from) && firesSoon(s,n,to))))continue;
     if(!best || seconds<shortest){best=k;shortest=seconds;}
   }
-  if(!best)return false;
+  // Ask about the repeats only with a level in hand. The answer is slow.
+  if(!best || waitingForBow(s,from) || s.kitchen && firesSoon(s,'tour',from))return false;
   const price=priceOf(s,best);
   if(!buy(s,best,1))return false;
   onPurchase?.(best,s.gear[best],price,s);
@@ -1129,7 +1134,7 @@ function advance(s, seconds, onPurchase, onReset, defer, manual=false) {
     const rebuilt=s.rebuild ? (s.rebuild.target-s.encore.gross)/speed : Infinity;
     const span=Math.min(seconds,remaining,next,edge,rebuilt,s.burstLeft??Infinity);
     const active=buyerOn(s);
-    const purchase=active && !waitingForBow(s,speed)?nextBuy(s,speed,span):Infinity;
+    const purchase=active?nextBuy(s,speed,span):Infinity;
     const due=manual?Infinity:nextOrder(s,speed,span);
     const dt=Math.min(span,due,purchase);
     if(active)wind(s,dt);
@@ -1689,8 +1694,8 @@ function matches(value, example) {
 }
 
 export function restore(raw, seed = 1) {
-  const migrateTour=![VERSION,'0.44.1','0.44.0'].includes(raw?.version) && raw?.auto?.tour && !raw?.orders?.tour;
-  if(['0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  const migrateTour=![VERSION,'0.44.3','0.44.2','0.44.1','0.44.0'].includes(raw?.version) && raw?.auto?.tour && !raw?.orders?.tour;
+  if(['0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
   if(['0.37.1','0.37.0','0.36.1','0.36.0'].includes(raw?.version))
     raw={...raw,version:VERSION,...(raw.autoTier===2?{autoTier:3}:{})};
   const fresh = create(seed, raw?.solo === true);

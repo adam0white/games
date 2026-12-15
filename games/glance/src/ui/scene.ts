@@ -65,6 +65,15 @@ export interface SceneFx {
   flashAt: number;
 }
 
+/** Where the lightning label goes: by its own line, and clear of the two lines of words above the level. */
+export function flashLabelY(flash: number, level: number | null): number {
+  const below = flash + 13;
+  const above = flash - 4;
+  const clear = (baseline: number) =>
+    level === null || baseline + 3 < level - 34 || baseline - 10 > level - 3;
+  return clear(below) ? below : clear(above) ? above : (level ?? 0) - 38;
+}
+
 export function drawScene(
   canvas: HTMLCanvasElement,
   s: GameState,
@@ -153,11 +162,16 @@ export function drawScene(
     ctx.lineWidth = 1.6;
     line(ctx, 2, y, DAM_FACE - 1, y, rep.at, 0.8);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = ink;
-    ctx.font = '600 15px Caveat, cursive';
-    ctx.fillText(`${rep.value.toFixed(1)} m · ${NAMES[rep.who as KeeperId] ?? ''}`, 8, y - 22);
-    ctx.fillText(readingTime(rep), 8, y - 6);
   }
+
+  // Words over the water lie on a strip of paper, so a line or the hatching behind them does not strike them out.
+  const label = (text: string, y: number) => {
+    const words = ctx.fillStyle;
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, y - 11, ctx.measureText(text).width + 7, 14);
+    ctx.fillStyle = words;
+    ctx.fillText(text, 4, y);
+  };
 
   // The flash: the true level, for an instant, then a pencil ghost for half an hour.
   const lastFlash = s.flashes.at(-1);
@@ -173,7 +187,14 @@ export function drawScene(
     ctx.restore();
     ctx.fillStyle = soft;
     ctx.font = 'italic 12px Literata, serif';
-    ctx.fillText(`lightning ${clock(lastFlash.at)}`, 96, y + 13);
+    label(`lightning ${clock(lastFlash.at)}`, flashLabelY(y, rep ? yOf(rep.value) : null));
+  }
+  if (rep) {
+    const y = yOf(rep.value);
+    ctx.fillStyle = ink;
+    ctx.font = '600 15px Caveat, cursive';
+    label(`${rep.value.toFixed(1)} m · ${NAMES[rep.who as KeeperId] ?? ''}`, y - 22);
+    label(readingTime(rep), y - 6);
   }
 
   // The dam in section.

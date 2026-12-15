@@ -18,17 +18,16 @@ import {
   validatePersona,
 } from '@adam0white/lab-client';
 import { digestBytes, encodeText, safeFile } from './file-admission.ts';
-import { checkPreparation, PreparationStore, prepareRecord, type Reservation } from './preparation-store.ts';
+import {
+  checkPreparation,
+  madeNow,
+  PreparationStore,
+  prepareRecord,
+  type Reservation,
+} from './preparation-store.ts';
 import { ALLOCATION as CAST } from './sim/cast.ts';
 import type { GameState as State, WatchRules } from './sim/dam.ts';
-import { displayJournal } from './sim/display.ts';
-import {
-  FRAMEWORK_VERSION,
-  journalWatch,
-  restoreWatch,
-  type WatchArchive,
-  watchOpenings,
-} from './sim/hf4.ts';
+import { FRAMEWORK_VERSION, restoreWatch, type WatchArchive, watchOpenings } from './sim/hf4.ts';
 import {
   admitResident,
   type Chapter,
@@ -138,6 +137,7 @@ export class Continuity {
     return (await this.preparations.list()).filter(
       (record) =>
         record.id !== installedId &&
+        madeNow(record) &&
         canonicalPersona(record.basis) === canonicalPersona(basis) &&
         (active === undefined || canonicalPersona(record.basis) === canonicalPersona(active)),
     );
@@ -167,7 +167,7 @@ export class Continuity {
       if (this.shelf.enabled && !localOnly) {
         // An unreadable inventory is not an empty inventory.
         const unresolved = await this.preparations.list();
-        if (unresolved.some((record) => record.phase !== 'acknowledged'))
+        if (unresolved.some((record) => record.phase !== 'acknowledged' && madeNow(record)))
           throw Error(
             'A saved prepared opening needs its claim checked first. Your current watch is unchanged.',
           );
@@ -518,13 +518,8 @@ export class Continuity {
   }
   localSave(state: State) {
     this.nativeOnly();
-    const run = exportRun(state);
-    const journal = displayJournal(state) ?? journalWatch(state.people[0]!);
-    const saved = structuredClone(run);
-    delete (saved.state as any).hf.run;
     return JSON.stringify({
-      run: saved,
-      journal,
+      run: exportRun(state),
       runId: this.runId,
       fileOrigin: this.fileOrigin,
       heads: this.heads,

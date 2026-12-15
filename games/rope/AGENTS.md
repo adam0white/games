@@ -13,7 +13,7 @@ You lead five Human Framework (HF) people up a mountain and back. Every one of t
 - HF comes only from npm: `@adam0white/human-framework@4.17.0`, exact. Never import sibling source. No game logic goes into HF. A generic HF gap goes into [docs/hf-requests.md](docs/hf-requests.md).
 - Never fake a verdict. Every refusal, deferral or counter-offer comes from an HF resolution (public Run decision events for actual suggestion inputs).
 - Private condition and trust are not observations. Show actual movement, dated injuries and recorded words. Say when current condition is unavailable.
-- All world randomness is keyed by (seed, kind, place, minute) through `hashUnit`, never by draw order. HF owns person randomness and archives it. Seed + input log + start state is the replay, the playtest export and the debrief substrate.
+- All world randomness is keyed by (seed, kind, place, minute) through `hashUnit`, never by draw order. HF owns person randomness. The live Run drops its past each game hour, so never read its history for play. Seed + input log is the replay, the playtest export and the debrief substrate.
 - The sim core (`src/sim`) is headless, deterministic and free of DOM, renderer and LLM code. State is plain JSON.
 - Visual language: Field Notebook (`human-framework/docs/design-language.md`). Only `--rope` is loud.
 - Faith stays quiet: a prayer at dusk is a journal line, never a mechanic.

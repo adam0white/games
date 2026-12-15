@@ -12,7 +12,7 @@
  * customers as people, spatial movement.
  */
 
-import type { DeepReadonly, RunJournalArchive } from '@adam0white/human-framework';
+import type { DeepReadonly, RunCopy, RunJournalArchive } from '@adam0white/human-framework';
 import { required } from '../required.ts';
 import {
   isLastOfWeek,
@@ -32,6 +32,7 @@ import {
 } from './campaign.ts';
 import { AUTHORITY, CAST, type KitchenChapter, requireChapterAuthority } from './cast-chapter.ts';
 import { episodeText, PRIVATE_CLUES } from './cast-scenes.ts';
+import { actedUnasked, weekNote } from './cook-words.ts';
 import {
   acceptKitchenShift,
   CHEF,
@@ -59,6 +60,9 @@ import {
   arriveStagedVisitor,
   begin,
   checkpoint,
+  closedDays,
+  communityAround,
+  communityIds,
   communityRun,
   type DecisionRecord,
   decide,
@@ -72,7 +76,6 @@ import {
   isHF4,
   learnPromptingResponse,
   livedHoursSlices,
-  narration,
   type Outcome,
   type Person,
   perceive,
@@ -84,7 +87,6 @@ import {
   releaseCommitment,
   restore,
   restoreCommunity,
-  restoreCommunityFromJournal,
   reviewed,
   reviewLine,
   type Suggestion,
@@ -95,7 +97,7 @@ import {
   stageRetainedVisitor,
   tick,
 } from './hf4-person.ts';
-import { type KitchenCheckpoint, KitchenRun, MINUTE_MS } from './hf4-run.ts';
+import { HF4_HOST, type KitchenCheckpoint, KitchenRun, type KitchenRunHost, MINUTE_MS } from './hf4-run.ts';
 import {
   attentionAvailable,
   clearTable,
@@ -460,7 +462,7 @@ export interface GameState {
   night: number;
   phase: 'board' | 'service' | 'evening' | 'sunday' | 'end' | 'return';
   castChapter?: KitchenChapter;
-  visitorDecisions?: Record<string, { chosen: string | null; checkpoint: KitchenCheckpoint }>;
+  visitorDecisions?: Record<string, { chosen: string | null }>;
   releasedCast?: string[];
   releasedCastProjections?: Record<
     string,
@@ -1533,7 +1535,7 @@ function shortOf(r: SuggestionResolution, s: GameState, p: Person, verb: Verb): 
     case 'modified':
       return r.counterOffer?.label ? `I’d rather ${r.counterOffer.label}` : 'something else';
     case 'refused':
-      return r.kind === 'cannot' ? "I can't" : 'no';
+      return r.kind === 'cannot' ? 'I cannot' : 'no';
     default:
       return '';
   }
@@ -1677,7 +1679,7 @@ function apply(s: GameState, inp: Input) {
       if (choice.chosenAffordanceId !== 'kitchen-job') {
         if (isHF4(p)) {
           s.visitorDecisions ??= {};
-          s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId, checkpoint: checkpoint(p) };
+          s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId };
         }
         say(s, p.id, 'I’ll keep my own plans today. My own story stays as it was in the notebook.', 'answer');
         return;
@@ -1693,7 +1695,7 @@ function apply(s: GameState, inp: Input) {
           : p;
       if (isHF4(p) && p !== accepted) {
         s.visitorDecisions ??= {};
-        s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId, checkpoint: checkpoint(p) };
+        s.visitorDecisions[inp.who] = { chosen: choice.chosenAffordanceId };
       }
       acceptKitchenShift(accepted, s.minute);
       s.people.push(accepted);
@@ -2823,7 +2825,8 @@ function notePrompt(s: GameState, id: CookId, p: Person) {
   const r = p.promptings?.recent.at(-1);
   if (!r || r.at !== s.minute || s.lastPromptAt[id] === r.at) return;
   s.lastPromptAt[id] = r.at;
-  if ([NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version)) {
+  // A current cook's thought is theirs. The room sees only what they do, once a night.
+  if (!isHF4(p) && [NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version)) {
     const line = promptCaption(p);
     if (line) say(s, 'narrator', line.replaceAll('The person', nameOf(s, id)), 'prompt');
     return;
@@ -3259,6 +3262,10 @@ function evening(s: GameState, c: CookState): string {
 /** Tonight's named lapse, if the evening review found one the cook would talk about. */
 function lapseOf(s: GameState, id: CookId): string {
   const p = personOf(s, id);
+  if (isHF4(p)) {
+    const last = p.review?.last;
+    return last ? lapseLine(memberOf(s, id).template ?? id, last.missed, last.resolved) : '';
+  }
   if ([NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version))
     return eveningNarration(s, p) ?? ``;
   const said = reviewLine(p);
@@ -3476,7 +3483,10 @@ function* enterSunday(s: GameState): Slices<void> {
       stamp(s, 'jar-week');
       if (!page.stamps.includes('jar-week')) page.stamps.push('jar-week');
     }
-  if (page.changes.length > 0) {
+  const unasked = isHF4(s.chef)
+    ? livePeople(s).some((p) => actedUnasked(closedDays(p)))
+    : page.changes.length > 0;
+  if (unasked) {
     stamp(s, 'unprompted');
     if (!page.stamps.includes('unprompted')) page.stamps.push('unprompted');
   }
@@ -3492,11 +3502,10 @@ function weekStamps(s: GameState, week: number): string[] {
 /** HF chronicle: what each cook now does unprompted, or has started doing, compared with before. */
 function changesThisWeek(s: GameState, week: number): { id: CookId; line: string }[] {
   if (isHF4(s.chef))
-    return livePeople(s).flatMap((p) =>
-      narration(p, 'day-closed')
-        .slice(-7)
-        .map((line) => ({ id: p.id, line })),
-    );
+    return livePeople(s).flatMap((p) => {
+      const line = weekNote(nameOf(s, p.id), closedDays(p));
+      return line ? [{ id: p.id, line }] : [];
+    });
   const out: { id: CookId; line: string }[] = [];
   const from = (week - 1) * 7;
   for (const m of activeCrew(s)) {
@@ -3739,11 +3748,16 @@ export interface Export {
   seed: number;
   inputs: Input[];
   state: GameState;
+  hf4Host?: { schema: string };
   castChapter?: KitchenChapter;
   releasedCast?: string[];
   returnChapter?: import('./continuation.ts').ReturnChapter;
 }
 
+/**
+ * A copy of the game for a file. The seed and the inputs give the same run again, so the framework's archive is
+ * left out: a kitchen opened from a save no longer holds its whole past and could not write one.
+ */
 export function exportRun(s: GameState, framework: string): Export {
   return {
     game: s.version,
@@ -3751,12 +3765,17 @@ export function exportRun(s: GameState, framework: string): Export {
     ...(s.plainNarration ? { plainNarration: true } : {}),
     seed: s.seed,
     inputs: s.inputs,
-    state: cloneState(s),
+    state: plainState(s),
+    hf4Host: { schema: HF4_HOST.schema },
     ...(s.castChapter ? { castChapter: structuredClone(s.castChapter) } : {}),
     ...(s.returnChapter ? { returnChapter: structuredClone(s.returnChapter) } : {}),
   };
 }
 
+/** The kitchen's own state with its people as read from the run, without the run itself. */
+export const plainState = (s: GameState): GameState => structuredClone(s);
+
+/** The kitchen with the framework's full archive. Only a kitchen played from its start can write one. */
 export function cloneState(s: GameState): GameState {
   if (isHF4(s.chef)) return { ...structuredClone(s), hf4: checkpoint(s.chef) };
   return {
@@ -3803,41 +3822,28 @@ export function forkState(s: GameState): GameState {
   return fork;
 }
 
-/** Restore a native autosave from its matching host snapshot and HF journal. */
-export function restoreJournalState(
-  json: GameState,
-  host: Omit<KitchenCheckpoint, 'archive'>,
-  journal: DeepReadonly<RunJournalArchive>,
-) {
-  if (json.version !== 'pass@20' || json.seed !== journal.opening.initial.spec.seed)
-    throw new Error('Invalid saved kitchen.');
-  requireChapterAuthority(json.castChapter);
-  const { run, cursor } = KitchenRun.restoreJournal(host, journal);
-  return { state: stateAround(run, json), run, cursor };
+/** A kitchen whole: its own state, its people and their run, all from one moment. */
+export interface KitchenCopy {
+  state: GameState;
+  people: string[];
+  host: KitchenRunHost;
+  run: RunCopy;
 }
-
-/** `restoreJournalState` in short pieces, for a page that has to stay awake. */
-export function* restoreJournalStateSlices(
-  json: GameState,
-  host: Omit<KitchenCheckpoint, 'archive'>,
-  journal: DeepReadonly<RunJournalArchive>,
-): Slices<ReturnType<typeof restoreJournalState>> {
-  if (json.version !== 'pass@20' || json.seed !== journal.opening.initial.spec.seed)
-    throw new Error('Invalid saved kitchen.');
-  requireChapterAuthority(json.castChapter);
-  const { run, cursor } = yield* KitchenRun.restoreJournalSlices(host, journal);
-  return { state: stateAround(run, json), run, cursor };
+export function copyKitchen(s: GameState): KitchenCopy {
+  return { state: structuredClone(s), people: communityIds(s.chef), ...communityRun(s.chef).copy() };
 }
-
-function stateAround(run: KitchenRun, json: GameState): GameState {
-  const c = restoreCommunityFromJournal(run, json.seed, [...json.people, json.chef]);
-  const state = {
-    ...structuredClone(json),
-    people: json.people.map((p) => personFromCommunity(required(c.people[0]), p.id)),
+/** Go on from a copy this page stored. Nothing is played again. A copy that cannot continue throws. */
+export function openKitchen({ state, people, host, run }: KitchenCopy): GameState {
+  if (state.version !== 'pass@20') throw new Error('Invalid saved kitchen.');
+  requireChapterAuthority(state.castChapter);
+  const c = communityAround(KitchenRun.fromCopy(host, run), people, [...state.people, state.chef]);
+  const opened = {
+    ...structuredClone(state),
+    people: state.people.map((p) => personFromCommunity(required(c.people[0]), p.id)),
     chef: personFromCommunity(required(c.people[0]), 'chef'),
   };
-  bindHF4World(state);
-  return state;
+  bindHF4World(opened);
+  return opened;
 }
 
 /** Rebuild a run from its seed and input log, stepping service minutes until `until` (or the last input). */
@@ -3891,7 +3897,11 @@ export const canReplay = (game: string | undefined): boolean => game === GAME_VE
 
 /** A compact fingerprint of everything that matters, for replay checks. */
 export function fingerprint(s: GameState): string {
-  if (s.version === 'pass@20') return JSON.stringify(isHF4(s.chef) ? cloneState(s) : s);
+  if (isHF4(s.chef)) {
+    const { host, run } = communityRun(s.chef).copy();
+    // The living state alone: the copy's journal depends on when the past was last dropped.
+    return JSON.stringify({ state: plainState(s), host, living: JSON.parse(run.body).current });
+  }
   return JSON.stringify({
     night: s.night,
     phase: s.phase,
@@ -4231,8 +4241,8 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
     const reply = takeStation(s, c, row.station, until, true);
     row.accepted = reply.accepted;
     row.answer = row.accepted
-      ? `${reply.says} I will work at ${VERB_WORD[row.station] ?? row.station} until ${publicClock(s, until)}. Then I will take a twenty-minute meal break. After that, I will work at ${VERB_WORD[row.station]} until closing time.`
-      : `${reply.says} I have not agreed to that station. Try another station, or open with nobody there.`;
+      ? `I will work at ${VERB_WORD[row.station] ?? row.station} until ${publicClock(s, until)}. Then I will take a twenty-minute meal break. After that, I will work at ${VERB_WORD[row.station]} until closing time.`
+      : `${reply.says} I have not agreed to ${VERB_WORD[row.station]} tonight.`;
     // Keep the actual HF answer rather than replacing a no with a generic yes.
     say(s, id, row.answer, 'answer');
 
@@ -4282,7 +4292,7 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
           : undefined) ?? answer.says)
       : 'No.';
     const line = row.coverAccepted
-      ? `${says} I will take over ${VERB_WORD[row.station]} from ${nameOf(s, row.cook)} at ${publicClock(s, row.breakAt)}, for twenty minutes.`
+      ? `I will take over ${VERB_WORD[row.station]} from ${nameOf(s, row.cook)} at ${publicClock(s, row.breakAt)}, for twenty minutes.`
       : `${says} I haven’t agreed to take over that station.`;
     row.answer += ` ${nameOf(s, row.cover)}: “${line}”`;
     say(s, row.cover, line, 'answer');

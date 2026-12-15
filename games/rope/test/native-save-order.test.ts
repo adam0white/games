@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { snapshot, step } from '../src/sim/climb.ts';
-import { FRAMEWORK_VERSION } from '../src/sim/hf4.ts';
+import { step } from '../src/sim/climb.ts';
+import { FRAMEWORK_VERSION, packState } from '../src/sim/hf4.ts';
 import * as seasons from '../src/sim/season.ts';
 import { newSeason } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
@@ -67,9 +67,9 @@ it('pauses native play until the full current archive is durably saved', async (
   expect(climb.inputs).toHaveLength(0);
   await d.flushSave();
   const saved = JSON.parse(localStorage.getItem('games-rope.save.cast.v1')!);
-  expect(saved.v).toBe(2);
+  expect(saved.v).toBe(3);
   expect(saved.engine).toBe(FRAMEWORK_VERSION);
-  expect(saved.state).toBe(snapshot(climb));
+  expect(saved.state).toBe(packState(climb));
   expect(d.saving).toBe(false);
   expect(d.sheet.inert).toBe(false);
   expect(d.pageEl.inert).toBe(false);
@@ -83,7 +83,7 @@ it('coalesces another save request and persists the latest complete state', asyn
   d.save();
   await d.flushSave();
   const saved = JSON.parse(localStorage.getItem('games-rope.save.cast.v1')!);
-  expect(saved.state).toBe(snapshot(climb));
+  expect(saved.state).toBe(packState(climb));
   expect(saved.minute).toBe(climb.minute);
 });
 it('preserves a competing native writer and visibly reports unsaved progress', async () => {
@@ -99,7 +99,7 @@ it('a stale pending save cannot overwrite a replacement run', async () => {
   const { climb } = begin(8);
   await d.flushSave();
   const saved = JSON.parse(localStorage.getItem('games-rope.save.cast.v1')!);
-  expect(saved.state).toBe(snapshot(climb));
+  expect(saved.state).toBe(packState(climb));
   expect(saved.season.seed).toBe(8);
 });
 
@@ -124,7 +124,7 @@ it('keeps failure details in lab Debug while recovery and season notices stay pl
   for (const query of ['', '?lab=0', '?lab=1']) {
     history.replaceState(null, '', `/${query}`);
     const lab = query === '?lab=1';
-    const save = vi.spyOn(d, 'nativeSaveText').mockImplementation(() => {
+    const save = vi.spyOn(d, 'nativeSave').mockImplementation(() => {
       throw new Error(raw);
     });
     d.save();

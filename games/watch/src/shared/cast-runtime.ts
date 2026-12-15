@@ -24,8 +24,7 @@ import {
 } from './cast-authority.ts';
 import { type CastChapter, makeCastChapter } from './cast-chapter.ts';
 import { claimSiteCastBatch } from './cast-site-claim.ts';
-import type { verifyCastSourceCheckpoint } from './cast-source-checkpoint.ts';
-import CheckpointWorker from './cast-source-checkpoint.worker.ts?worker';
+import { checkSourceReceipt } from './cast-source-receipt.ts';
 import { type FileImport, importedFileRecord } from './file-record.ts';
 import { FRAMEWORK_PACKAGE_VERSION, fetchBuild } from './playtest.ts';
 import { requireValue } from './require-value.ts';
@@ -45,7 +44,6 @@ export type CastRequest =
       localOnly?: boolean;
       skipped?: string[];
       authority?: CastAuthority;
-      sources?: Record<string, unknown>;
     };
 export type CastReply = {
   type: 'castReady';
@@ -55,11 +53,9 @@ export type CastReply = {
   terminal?: { castId: string; at: number };
   ownership?: CastHeads;
   authority?: CastAuthority;
-  sources?: Record<string, unknown>;
   localOnly?: boolean;
   skipped?: string[];
   initials?: Record<string, string>;
-  sourceSnapshot?: unknown;
   fileOrigin?: true;
 };
 /** Immutable host policy, decided before the real browser Shelf is constructed. */
@@ -84,7 +80,6 @@ export const sitePersonaShelf = nativeShelf && {
 const shelf = sitePersonaShelf;
 // A completed seed-42 Watch departure needs 1.83 MB of exact replay evidence.
 // Keep a bounded 2 MiB journal; storage quota errors still refuse before a shelf write.
-const SOURCE_JOURNAL_BYTES = 2 * 1024 * 1024;
 function requireNativeSession(): void {
   if (fileSession) throw new Error('This file stays in this tab. Native continuity is unavailable.');
 }
@@ -112,8 +107,6 @@ type State = {
   generation: number;
   heads: CastHeads;
   authority?: CastAuthority;
-  sources: Record<string, unknown>;
-  localSources?: unknown;
   histories: CastHeads;
   busy: boolean;
   status: string;
@@ -151,7 +144,6 @@ type State = {
 const RUN_FIELDS = [
   'heads',
   'authority',
-  'sources',
   'histories',
   'gate',
   'dedicated',
@@ -162,7 +154,6 @@ const RUN_FIELDS = [
   'ended',
   'played',
   'localRestore',
-  'localSources',
   'localLoad',
   'previewInit',
   'previewWinter',
@@ -261,8 +252,6 @@ function reset(s: State, gen?: number) {
   s.authority = undefined;
   s.pinnedImport = false;
   s.fileImport = undefined;
-  s.sources = {};
-  s.localSources = undefined;
   s.histories = {};
   s.dedicated = false;
   s.runGen = gen;
@@ -299,7 +288,6 @@ function pinOwnership(s: State) {
     type: 'castOwnership',
     heads: structuredClone(s.heads),
     authority: structuredClone(s.authority),
-    sources: structuredClone(s.sources),
     localOnly: s.localOnly ?? false,
     skipped: [...(s.skipped ?? [])],
   } satisfies CastRequest);
@@ -326,33 +314,6 @@ async function recording(s: State, generation: number) {
 async function restoreOwnership(s: State, value: unknown, generation: number) {
   const heads = await validHeads(s.game, value);
   if (generation !== s.generation || !s.localLoad) return;
-  let archived: Record<string, unknown> = {};
-  if (typeof localStorage !== 'undefined') {
-    try {
-      archived = JSON.parse(localStorage.getItem(`hf-cast-source:${s.game}`) ?? '{}') as Record<
-        string,
-        unknown
-      >;
-    } catch {
-      /* Missing source evidence does not change the simulation. */
-    }
-  }
-  if (s.localSources && typeof s.localSources === 'object')
-    archived = { ...archived, ...(s.localSources as Record<string, unknown>) };
-  const sources: Record<string, unknown> = {};
-  if (new TextEncoder().encode(JSON.stringify(archived)).length <= SOURCE_JOURNAL_BYTES) {
-    for (const [id, head] of Object.entries(heads)) {
-      const raw = archived[id];
-      if (!raw || !head.transfer.checkpoint) continue;
-      try {
-        sources[id] = await verifySourceOnWorker(s.game, id, head.transfer, raw);
-      } catch {
-        // Preserve accepted ownership, but do not relabel unsupported source data as a verified run.
-      }
-    }
-  }
-  if (generation !== s.generation || !s.localLoad) return;
-  s.sources = sources;
   s.heads = heads;
   s.histories = heads;
   pinOwnership(s);
@@ -387,9 +348,7 @@ function failRestore(s: State, generation: number) {
   s.authority = undefined;
   s.heads = {};
   s.histories = {};
-  s.sources = {};
   s.localRestore = undefined;
-  s.localSources = undefined;
   s.status = RESTORE_FAILED;
   changed();
   if (s.runGen !== undefined) s.rejectLoad?.({ gen: s.runGen, message: RESTORE_FAILED, restore: true });
@@ -437,7 +396,6 @@ export function bindCastWorker(
     requestFreshStart,
     generation: 0,
     heads: {},
-    sources: {},
     histories: {},
     busy: false,
     status: 'People carry between compatible games on this browser.',
@@ -506,7 +464,6 @@ export function bindCastWorker(
         void validateCastRecord(game, {
           castAuthority: r.authority,
           castOwnership: r.ownership,
-          castSources: r.sources,
           castLocalOnly: r.localOnly,
           castSkipped: r.skipped,
         })
@@ -516,7 +473,6 @@ export function bindCastWorker(
             s.authority = record.authority;
             s.localOnly = record.authority.mode === 'local';
             s.skipped = record.authority.denied;
-            s.localSources = record.sources;
             await restoreOwnership(s, record.heads, generation);
           })
           .catch(() => failRestore(s, generation));
@@ -557,7 +513,6 @@ export function bindCastWorker(
         if (s.fileImport) file.fileImport = structuredClone(s.fileImport);
         file.castAuthority = structuredClone(s.authority);
         file.castOwnership = structuredClone(s.heads);
-        file.castSources = structuredClone(s.sources);
         file.castLocalOnly = s.localOnly ?? false;
         file.castSkipped = [...(s.skipped ?? [])];
       }
@@ -741,7 +696,6 @@ function dispatchCastMessage(
     }
     if (prepared && s.localLoad) {
       s.localRestore = prepared.heads;
-      s.localSources = prepared.sources;
       s.authority = prepared.authority;
       s.localOnly = prepared.authority.mode === 'local';
       s.skipped = prepared.authority.denied;
@@ -860,7 +814,6 @@ function dispatchCastMessage(
         denied: admitted.blocked.map((p) => p.castId),
       },
       castOwnership: Object.fromEntries(admitted.claims.map((p) => [p.castId, p])),
-      castSources: {},
       castLocalOnly: false,
       castSkipped: admitted.blocked.map((p) => p.castId),
     });
@@ -934,28 +887,6 @@ function startLocal(s: State, message: Record<string, unknown>) {
   startWorker(s, message);
 }
 
-async function verifySourceOnWorker(
-  ...input: Parameters<typeof verifyCastSourceCheckpoint>
-): Promise<unknown> {
-  const worker = new CheckpointWorker();
-  try {
-    return await new Promise((resolve, reject) => {
-      const fail = () => reject(new Error('The source checkpoint could not be verified.'));
-      worker.onmessage = ({
-        data,
-      }: MessageEvent<{ ok: true; archive: unknown } | { ok: false; error: string }>) => {
-        if (data.ok) resolve(data.archive);
-        else reject(new Error(data.error));
-      };
-      worker.onerror = fail;
-      worker.onmessageerror = fail;
-      worker.postMessage(input);
-    });
-  } finally {
-    worker.terminate();
-  }
-}
-
 async function checkpointPerson(s: State, selectedCastId: string, fork: boolean): Promise<void> {
   // A blocked run has no authority to write; every await below rechecks before writing.
   if (s.busy || s.validatingLoad || s.blocked) return;
@@ -981,28 +912,7 @@ async function checkpointPerson(s: State, selectedCastId: string, fork: boolean)
     if (result.error || !result.transfer) throw new Error(result.error ?? 'No supported checkpoint.');
     if (result.transfer.sourceRole !== selectedCastId.split('.')[2])
       throw new Error('Checkpoint identity differs.');
-    if (!result.transfer.checkpoint) throw new Error('Missing full-source checkpoint receipt.');
-    {
-      const raw = await verifySourceOnWorker(s.game, selectedCastId, result.transfer, result.sourceSnapshot);
-      if (stale()) return;
-      s.sources[selectedCastId] = raw;
-      const key = `hf-cast-source:${s.game}`;
-      let prior: Record<string, unknown> = {};
-      if (typeof localStorage !== 'undefined') {
-        try {
-          prior = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>;
-        } catch {
-          /* Keep the current verified capture. */
-        }
-      }
-      const allocated = new Set(castForGame(s.game).map((p) => p.castId));
-      const journal = JSON.stringify(
-        Object.fromEntries(Object.entries({ ...prior, ...s.sources }).filter(([id]) => allocated.has(id))),
-      );
-      if (new TextEncoder().encode(journal).length > SOURCE_JOURNAL_BYTES)
-        throw new Error('The bounded source receipt archive is full. Export this run first.');
-      if (typeof localStorage !== 'undefined') localStorage.setItem(key, journal);
-    }
+    checkSourceReceipt(s.game, selectedCastId, result.transfer);
     const cast = canonicalCast(selectedCastId);
     const existing = await requireValue(shelf).request<PersonaEnvelope | null>({
       action: 'get',

@@ -1,11 +1,12 @@
 /** The Keeper's current public observer cues, expressed in words. Old observed timestamps
  * label stale knowledge; the host never rewinds or recomputes a private impression. */
+
 import { observerCues } from './actor.ts';
+import { theSection } from './config.ts';
 
 const MINUTES_PER_DAY = 1440;
 
 import { SECTIONS, type SectionId, type WatcherId } from './config.ts';
-import { theSection } from './night.ts';
 import { isHere, KEEPER_ID, villager } from './people.ts';
 import type { WatchState } from './state.ts';
 

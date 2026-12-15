@@ -353,7 +353,7 @@ function judge(s) {
   if (s.spilled > s.L.spill) return end(s, false, 'spill');
   if (s.glasses.some(g => g.n > hi) && s.calm > 0.4) return end(s, false, 'over');
   if (last && s.poured && s.calm > 1.0 && (s.inGlass >= lo || s.inJug === 0)) return verdict(s);
-  if (s.t > s.L.time && (!s.settle || s.flying === 0 || s.t > s.L.time + SETTLE)) return verdict(s);
+  if (s.t > s.L.time && (!s.settle || s.flying === 0 || s.t > s.L.time + SETTLE)) { s.timeUp = true; return verdict(s); }
 }
 function verdict(s) {
   const [lo, hi] = band(s);

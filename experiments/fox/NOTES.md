@@ -1,3 +1,57 @@
+# The Fox Ate the Moon · 0.44.4
+
+## Auto keeps buying, and the Bow starts on every tab · 2026-12-15
+
+Source: blind playtests of 0.42.0 to 0.44.2. Opus 5.5 built this. Prices, rewards, the pay test for a repeat, the save key and the save format are unchanged.
+
+- **Auto holds only for a Bow or Tour that would fire within a minute.** Before, a funded Bow that the pay test refused stopped every purchase, for hours. This replaces rule 9 of 0.44.0 (“Keep it paused while funded, even if the recommendation waits”).
+- **An automatic Bow or Tour starts on Stage, Parts, School and Manager.** It used to wait for the Stage. The three-second notice and its Cancel are the same. It still waits for an open sheet, a story, a telling or a held button. This replaces the 0.44.1 rule.
+
+Eight simulated hours with Auto on, the Bow repeat on and nobody touching anything, from each sample save, with the applause given in brackets. These are edited sample saves, not a player's.
+
+| Save | Earned before | Earned now | Auto held before | Auto held now |
+| --- | --- | --- | --- | --- |
+| first-bow (2) | 1.2M | 6.4M | 98% | 1% |
+| bird (2) | 665K | 1.3M | 94% | 1% |
+| tour (2) | 779K | 779K | 96% | 1% |
+| school (2) | 9.0M | 48.7M | 99% | 1% |
+| street (2) | 4.9M | 7.4M | 98% | 0% |
+| night (2) | 71.5M | 71.5M | 93% | 0% |
+
+The number of Bows is the same, apart from one more on first-bow. `pace-calc.mjs` gives the same minute for every part start, because that player accepts each Bow at once. `pace.mjs --check` passes. So play with Auto left running is faster than before, and play by hand is not.
+
+A day away on the school save takes up to about a second to work out in Node on a busy Mac, against a third of a second before. Most of it is the extra buying.
+
+---
+
+# The Fox Ate the Moon · 0.44.3
+
+## Lines that were false or missing · 2026-12-15
+
+Source: blind playtests of 0.42.0 to 0.44.2, each finding checked against the code. Opus 5.5 built this. Pace, prices, rewards, the repeat rule, the save key and the save format are unchanged.
+
+| Finding | Change |
+| --- | --- |
+| The return banner gave paid minutes as time away. The watch limit caps them. | “Paid for N minutes away”. |
+| Curtain and Manager used “rebuild” for two times. | Curtain: “old pay back in about N min”. Manager: “N min to buy every prop back”. |
+| “Back to the stage” opened Parts. | A part opened from Stage now returns to Stage. From any other page it returns to Parts and the button says “Back to Parts”. |
+| An automatic Bow or Tour left no word. | One passing line, such as “Auto · Bow · +8 applause”. Still no receipt. |
+| A Moon or Bird medal lowers the first Tour’s price. Nothing said so. | The two trick rows say it while a first medal there can still lower the price. |
+| A trick row quoted the next medal’s stars only. | “60 to 90 · up to +6 stars”, counting every medal still open. |
+| Book records ignored the best Show. | Use the higher of the best Show and the best telling. |
+| Manager promised the next Bow at +1, then refused it. | Add “also needs +15% pay, unless it leads to School” before it is funded. |
+| Nothing said that a due repeat waits for the Stage page. | A due repeat reads “starts when you open Stage”. The rule from 0.44.1 stays. |
+| Book titles: “Spend stars” headed the text on earning them, “rebuilding” headed an Auto rule. | “Stars” and “Auto after a reset”. |
+| “keeps 0 of 0 Light levels”. | “no Light levels to keep yet”. |
+
+I removed 27 unused entries from text.js to make room. Each name occurs nowhere else in this folder or the kit, as a word or a string. The only lookup that builds a name adds “Hint” to a telling’s verdict, and no removed name ends that way. More unused entries remain.
+
+owner443-check.mjs holds one case per finding. All nine fail on 0.44.2.
+
+Left for Adam: Auto holding echoes while a Bow waits, a cue to move helpers that are already placed, the lesson offered after a scored Show, a line for the returning audience after a Bow, and a notice for later prop prices.
+
+---
+
 # The Fox Ate the Moon · 0.44.2
 
 ## Curtain and goals · 2026-12-15

@@ -843,7 +843,7 @@ function updateHud() {
 let toastTimer = 0;
 function toast(text, color) {
   const t = $('toast'); t.textContent = text; t.style.color = color || ''; t.classList.add('on');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1300);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.classList.remove('on'); toastTimer = setTimeout(() => { t.textContent = ''; }, 600); }, 1300); // a faded "Goal!" stayed in the page's text for the whole next match
 }
 // The line under the picture and in the share: what happened, in one sentence.
 function shareLine() {

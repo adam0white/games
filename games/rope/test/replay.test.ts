@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { queueInput, replay, snapshot, startClimb, step } from '../src/sim/climb.ts';
+import { packState } from '../src/sim/hf4.ts';
 
 it('replays complete state and journal at both saved checkpoints', () => {
   const played = startClimb(4, 3);
-  const start = snapshot(played);
+  const start = packState(played);
   queueInput(played, { t: 'promise', hour: 12 });
   queueInput(played, { t: 'say', to: 'all', act: 'climb', force: 'ask' });
   queueInput(played, { t: 'lead', dir: 'up' });

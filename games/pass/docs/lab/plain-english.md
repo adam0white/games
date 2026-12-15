@@ -4,6 +4,8 @@ Use full sentences with articles and verbs. Say literally what happens. Use one 
 
 Keep rules and difficulty intact. Write player text plainly at its source, including simulation text in `src/sim` (2026-10-25). Replay pins hash state with prose blanked (`test/hash.ts`, `proseFree`), so wording edits keep every legacy replay pin. Never edit `label:` values passed to Human Framework: they live in person state and checkpoint digests. Keep line pools the same length and order. `src/ui/words.ts` keeps only money formatting and the HF prayer label gloss.
 
+Never show a sentence the framework wrote. Write the game's own sentence from the record behind it, in `src/sim/cook-words.ts` (2026-12-15). `test/plain-words.test.ts` checks three nights of text.
+
 ## Setting copy, 2026-10-24
 
 Keep the Turkish setting and person/place names. Render common Turkish nouns in plain English. At most two flavour words may remain, each explained within its first sentence. Keep faith a quiet background detail and use HF research wording. Rewrite at source; saves hold seed and inputs, so no display projection is needed. Preserve rules, meaning and difficulty.

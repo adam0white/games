@@ -27,10 +27,12 @@ import {
 } from '../sim/cast-chapter.ts';
 import { hf4KitchenTransfer, prepareHF4KitchenChapter } from '../sim/hf4-cast.ts';
 import { isHF4 } from '../sim/hf4-person.ts';
-import { type Export, exportRun, type GameState, newGameSlices } from '../sim/kitchen.ts';
+import { type Export, exportRun, type GameState, newGameSlices, type Said } from '../sim/kitchen.ts';
 import { kitchenEdition } from '../sim/kitchen-edition.ts';
 import { drain, type Slices } from '../sim/slices.ts';
 import { lab } from './lab.ts';
+import { labRecord } from './lab-record.ts';
+import { unseenSpeech } from './speech.ts';
 import { isWorking } from './working.ts';
 
 export interface OneCastRow {
@@ -66,14 +68,19 @@ export interface ContinuitySave {
 }
 export type ContinuityExport = Export & { continuity?: ContinuitySave; oneCast?: OneCastRow[] };
 export function guardedContinuity(state: GameState, value?: ContinuitySave) {
-  if (state.castChapter && !value)
+  if (state.castChapter && !value) {
+    const { inputs, claims, actors, portable } = state.castChapter;
+    const carried = [inputs, claims, actors, portable].some((x) => Object.keys(x ?? {}).length);
     return {
+      // Nobody came from another game, so there is no story to own and the file needs no record of one.
+      ...(carried ? {} : { authority: AUTHORITY, skipped: [] }),
       envelope: null,
       oneCast: [],
       fileUnlinked: true,
       fileOrigin: true,
       importedHistory: true,
     } satisfies ContinuitySave;
+  }
   return value;
 }
 export function continuity(
@@ -148,7 +155,7 @@ export function continuity(
     importedHistory,
     scope: fileOrigin ? 'file' : 'shared',
   });
-  const run = (): ContinuityExport | null => {
+  const assembled = (make: (s: GameState) => Export): ContinuityExport | null => {
     const s = getState();
     if (isWorking() || (s && s.version !== 'pass@20')) return null;
     if (s?.version === 'pass@20') {
@@ -160,12 +167,36 @@ export function continuity(
     }
     return s
       ? {
-          ...exportRun(s, '4.17.0'),
+          ...make(s),
           continuity: data(),
           oneCast: structuredClone(rows),
         }
       : null;
   };
+  const run = () => assembled((s) => exportRun(s, '4.17.0'));
+  /** What the lab is told about this run, or null when there is nothing it may be told. */
+  const record = () => {
+    const s = getState();
+    if (!s || isWorking()) return null;
+    if (s.version === 'pass@20') {
+      try {
+        assertActive(s);
+      } catch {
+        return null;
+      }
+    }
+    return labRecord(s, '4.17.0', rows);
+  };
+  /** The lab's clock asks every minute. A kitchen that has not moved has nothing new to send. */
+  let sent = '';
+  const recorded = () => {
+    const now = record();
+    const moment = now && `${now.seed}/${now.minute}/${now.inputs.length}/${now.summary.phase}`;
+    if (!now || !moment || moment === sent) return null;
+    sent = moment;
+    return now;
+  };
+  let heard: Said | undefined;
   const releaseProjection = (s: GameState, id: string) => {
     const saved = s.releasedCastProjections?.[id];
     if (!saved) throw new Error('The release checkpoint is missing. Keep the original notebook.');
@@ -183,12 +214,14 @@ export function continuity(
       }
     }
     stopTracking?.();
-    stopTracking = lab.trackRun(run, {
+    sent = '';
+    stopTracking = lab.trackRun(recorded, {
       runKey: () => getState()?.seed ?? 'title',
-      getLogs: () =>
-        getState()
-          ?.said.slice(-40)
-          .map((l) => l.text) ?? [],
+      getLogs: () => {
+        const lines = unseenSpeech(getState()?.said ?? [], heard).slice(-40);
+        heard = lines.at(-1) ?? heard;
+        return lines.map((l) => l.text);
+      },
     });
   };
   // Recording and automatic linkage belong to the SDK's single recording switch.
@@ -609,6 +642,8 @@ export function continuity(
     assertActive,
     data,
     run,
+    record,
+    recorded,
     restore,
     fresh,
     controls,

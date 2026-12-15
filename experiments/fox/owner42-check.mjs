@@ -237,7 +237,7 @@ for(const [i,id] of list.entries())test(id+' personal Show totals, guidance, Sta
   const row=p.get('tricks').children[i];
   assert.ok(row && !row.children[1].disabled,id);
   const offer=tree(p.get,'tricks').find(r=>r.el===row).label;
-  assert.match(offer,/60 · \+1 star · \+.* echoes · First try \+1/);
+  assert.match(offer,/60 to 90 · up to \+6 stars · \+.* echoes · First try \+1/);
   assert.deepEqual([59,60,74,75,89,90].map(game.trickBand),[0,1,1,2,2,3]);
   assert.deepEqual(game.prizes,[0,1,3,6]);
   const start=run.company.stars;

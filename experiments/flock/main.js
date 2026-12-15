@@ -449,7 +449,7 @@ addEventListener('keydown', event => {
   if (!isPauseKey(event)) { keyField(event); return; }
   if (event.repeat) return;
   if (screen === 'play') pause();
-  else if (screen === 'paused') resume();
+  else if (screen === 'paused') { resume(); canvas.focus({ preventScroll: true }); }
   else if (screen === 'evenings') closeMap();
   else if (screen === 'options') { renderPause(); display('paused'); }
   event.preventDefault();

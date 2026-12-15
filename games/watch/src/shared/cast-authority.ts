@@ -2,7 +2,7 @@
 import { castForGame, portablePersonOwner, validatePersona } from '@adam0white/lab-client';
 import { nativeCastSource } from './cast-native-sources.ts';
 import type { CastHeads } from './cast-runtime.ts';
-import { verifyCastSourceCheckpoint } from './cast-source-checkpoint.ts';
+import { checkSourceReceipt } from './cast-source-receipt.ts';
 import { validateFileSources } from './file-sources.ts';
 
 export type CastAuthority = {
@@ -23,7 +23,6 @@ export async function validateCastRecord(
 ): Promise<{
   authority: CastAuthority;
   heads: CastHeads;
-  sources: Record<string, unknown>;
 }> {
   const a = raw.castAuthority;
   const ids = castForGame(game).map((p) => p.castId);
@@ -36,8 +35,7 @@ export async function validateCastRecord(
     !Array.isArray(a.denied) ||
     !Array.isArray(raw.castSkipped) ||
     typeof raw.castLocalOnly !== 'boolean' ||
-    !object(raw.castOwnership) ||
-    !object(raw.castSources)
+    !object(raw.castOwnership)
   )
     throw damaged();
   const denied = a.denied;
@@ -58,10 +56,7 @@ export async function validateCastRecord(
     (a.mode === 'shared' &&
       (Object.keys(expected).length !== ids.length || ids.some((id) => !Object.hasOwn(expected, id)))) ||
     (a.mode === 'local' &&
-      (Object.keys(expected).length ||
-        denied.length ||
-        Object.keys(raw.castOwnership).length ||
-        Object.keys(raw.castSources).length))
+      (Object.keys(expected).length || denied.length || Object.keys(raw.castOwnership).length))
   )
     throw damaged();
   if (denied.some((id) => expected[id] == null)) throw damaged();
@@ -89,15 +84,14 @@ export async function validateCastRecord(
       } else {
         if (head.source.game !== game) throw damaged();
         nativeCastSource(game, checked);
-        // A local authored head needs its exact supported checkpoint, not merely a passport marker.
-        await verifyCastSourceCheckpoint(game, id, head.transfer, raw.castSources[id]);
+        // A local authored head needs its exact supported receipt, not merely a passport marker.
+        checkSourceReceipt(game, id, head.transfer);
       }
     }
     heads[id] = head;
   }
   if (ids.some((id) => expected[id] != null && !denied.includes(id) && !heads[id])) throw damaged();
-  if (Object.keys(raw.castSources).some((id) => !heads[id] || denied.includes(id))) throw damaged();
-  return { authority: structuredClone(a) as CastAuthority, heads, sources: structuredClone(raw.castSources) };
+  return { authority: structuredClone(a) as CastAuthority, heads };
 }
 export function localCastAuthority(): CastAuthority {
   return { format: 'site-cast-authority/1', mode: 'local', expectedHeads: {}, denied: [] };

@@ -14,7 +14,11 @@ import {
   type Input,
   MOUNTAINS,
   replay,
+  replayFrames,
+  restore,
+  step,
 } from './climb.ts';
+import { forkState } from './hf4.ts';
 import { place, routeName } from './mountain.ts';
 import { MEMBERS, memberOf } from './party.ts';
 
@@ -199,8 +203,12 @@ export function candidates(s: ClimbState, max = 24): number[] {
 
 /** Try one counterfactual: the played run without input `i`. */
 export function branchFor(startJson: string, played: ClimbState, i: number): Branch | null {
-  const without = played.inputs.filter((_, j) => j !== i);
-  const alt = replay(startJson, without);
+  return compare(played, replay(startJson, withoutInput(played, i)), i);
+}
+
+const withoutInput = (played: ClimbState, i: number) => played.inputs.filter((_, j) => j !== i);
+
+function compare(played: ClimbState, alt: ClimbState, i: number): Branch | null {
   const a = factsOf(played);
   const b = factsOf(alt);
   let best: Branch | null = null;
@@ -232,14 +240,46 @@ function perfect(words: string): string {
   return words.replace(/\bwas\b/g, 'been');
 }
 
-/** The single most consequential branch among the candidates, or null when no one input changed an outcome. */
-export function debrief(startJson: string, played: ClimbState, max = 24): Branch | null {
+export interface DebriefProgress {
+  checked: number;
+  of: number;
+  best: Branch | null;
+}
+
+/**
+ * Compare one input at a time. The day is replayed once; each comparison branches off it just before its input, so
+ * the hours before that input are not simulated again and the climbs before this one run once, not once per input.
+ */
+export function* debriefFrames(
+  startJson: string,
+  played: ClimbState,
+  max = 24,
+): Generator<DebriefProgress, Branch | null, void> {
+  const order = candidates(played, max);
   let best: Branch | null = null;
-  for (const i of candidates(played, max)) {
-    const b = branchFor(startJson, played, i);
+  yield { checked: 0, of: order.length, best };
+  if (!order.length) return null;
+  const day = restore(startJson);
+  day.inputs = played.inputs.map((x) => ({ ...x }));
+  for (const [n, i] of order.entries()) {
+    const at = played.inputs[i]?.at ?? 0;
+    while (day.minute < at - 1) step(day);
+    const branches = replayFrames(forkState(day), withoutInput(played, i));
+    let alt = branches.next();
+    while (!alt.done) alt = branches.next();
+    const b = compare(played, alt.value, i);
     if (b && (!best || b.score > best.score)) best = b;
+    yield { checked: n + 1, of: order.length, best };
   }
   return best;
+}
+
+/** The single most consequential branch among the candidates, or null when no one input changed an outcome. */
+export function debrief(startJson: string, played: ClimbState, max = 24): Branch | null {
+  const frames = debriefFrames(startJson, played, max);
+  let result = frames.next();
+  while (!result.done) result = frames.next();
+  return result.value;
 }
 
 export const ALTERNATIVE_CAPTION =

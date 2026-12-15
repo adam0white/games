@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { distance, earshot, MOUNTAINS, queueInput, startClimb, step } from '../src/sim/climb.ts';
-import { archiveOf } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
+import { archiveOf } from './archive.ts';
 
 it('uses recorded public narration and names the recorded action alternative', () => {
   const { climb } = newSeason(7);

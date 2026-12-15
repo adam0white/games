@@ -2,7 +2,9 @@
 export type TelemetryRequest = { type: 'telemetry'; requestId: number };
 export type TelemetryReply =
   | { type: 'telemetry'; requestId: number; run?: unknown; logs?: unknown[]; error?: string }
-  | { type: 'saved'; value: unknown };
+  | { type: 'saved'; value: unknown }
+  /** A fault the game got past by itself. The player is not stopped; the lab keeps the cause. */
+  | { type: 'recovered'; message: string };
 export type TelemetryMessage = (TelemetryReply | { type: 'error'; message: string }) & { gen: number };
 
 export type LabTelemetry = {
@@ -50,6 +52,10 @@ export function trackTransportRun(
   const message = (reply: TelemetryMessage) => {
     if (reply.type === 'error') {
       if (reply.gen === generation()) lab.log?.('error', reply.message);
+      return;
+    }
+    if (reply.type === 'recovered') {
+      if (reply.gen === generation()) lab.log?.('warn', reply.message);
       return;
     }
     if (reply.type === 'saved') {

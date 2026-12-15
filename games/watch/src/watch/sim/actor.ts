@@ -10,7 +10,7 @@ import type {
   PersonView,
   PreviewResult,
 } from '@adam0white/human-framework';
-import { minuteMs, WatchActors, type WatchArchive } from './hf4.ts';
+import { minuteMs, WatchActors, type WatchCopy } from './hf4.ts';
 
 export type HostPart<K extends Extract<PersonView, { kind: 'host' }>['parts'][number]['select']> = Extract<
   Extract<PersonView, { kind: 'host' }>['parts'][number],
@@ -19,8 +19,14 @@ export type HostPart<K extends Extract<PersonView, { kind: 'host' }>['parts'][nu
 export type ActorPayload<K extends Input['kind']> = Extract<Input, { kind: K }>['payload'];
 export type ActorSource<K extends Input['kind']> = Extract<Input, { kind: K }>['source'];
 export type ActorIdentity = PersonAuthoring['identity'];
+/** What the game keeps of people's own events, to tell of them later: what they took in, and why they said no. */
+export type Kept =
+  | { kind: 'attended'; person: string; at: number; percept: string }
+  | { kind: 'answered'; person: string; at: number; verdict: string; reason?: string };
 export interface ActorState {
-  archive: WatchArchive;
+  /** The people as they were at the last `saveActors`. The live run is kept beside the state (`actorRuntime`). */
+  copy: WatchCopy;
+  kept: Kept[];
   identities: Record<string, ActorIdentity>;
   /** Last ingress slot. Paused player inputs advance one integer millisecond, never reopen a closed slot. */
   ingress: number;
@@ -48,14 +54,15 @@ export function actorHost(p: WatchPerson): ActorHost {
 export function actorRuntime(s: ActorHost): WatchActors {
   let runtime = live.get(s.actors);
   if (!runtime) {
-    runtime = WatchActors.restore(s.actors.archive);
+    runtime = WatchActors.restore(s.actors.copy);
     live.set(s.actors, runtime);
   }
   return runtime;
 }
 export function actorState(runtime: WatchActors, people: readonly PersonAuthoring[]): ActorState {
   const state: ActorState = {
-    archive: runtime.snapshot(),
+    copy: runtime.snapshot(),
+    kept: [],
     identities: Object.fromEntries(people.map((p) => [p.id, structuredClone(p.identity)])),
     ingress: runtime.time() - 1,
     sequence: 0,
@@ -70,16 +77,14 @@ export function actorState(runtime: WatchActors, people: readonly PersonAuthorin
   live.set(state, runtime);
   return state;
 }
-/** Gives a state (a copy kept to go back to) the live run it belongs with, without restoring an archive. */
+/** Gives a state (a copy kept to go back to) the live run it belongs with, without restoring a copy. */
 export function adoptRuntime(s: ActorHost, runtime: WatchActors): void {
   live.set(s.actors, runtime);
 }
-/** The people's clock in milliseconds: the live run's, or a saved page's own without restoring its archive. */
-export function actorClock(s: ActorHost): number {
-  return live.get(s.actors)?.time() ?? s.actors.archive.archive.current.at;
-}
+/** The people's clock in milliseconds. */
+export const actorClock = (s: ActorHost): number => actorRuntime(s).time();
 export function saveActors(s: ActorHost): void {
-  s.actors.archive = actorRuntime(s).snapshot();
+  s.actors.copy = actorRuntime(s).snapshot();
 }
 export function actorAt(s: ActorHost): number {
   const base = Math.max(minuteMs(s.minute), actorRuntime(s).time() + 1);
