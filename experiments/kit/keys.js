@@ -4,7 +4,7 @@
 //   tip.update()            // after a language change
 //   keyFocus(canvas)        // true while the board has focus from the keyboard (not from a click or a tap), so touch play looks as before
 //   arrow(e)                // [dx, dy] for an arrow key, else null
-//   nearest(points, from, [dx, dy])   // the index of the point nearest `from` in that direction (a cone of 60 degrees each side), or -1
+//   nearest(points, from, [dx, dy])   // the index of the point nearest `from` in that direction (a cone of 60 degrees each side; if it is empty, anything on that side), or -1
 //   ring(ctx, x, y, r)      // the focus ring: white over a dark edge, readable on light and dark boards
 // A game's key handler still returns early on onControl(e) (pause.js) and never takes Tab.
 // When a button pressed from the keyboard (Enter or Space on Play, Resume, Again) hides itself and the board is on top, the board
@@ -81,13 +81,18 @@ export const arrow = e => ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0
 export function nearest(points, from, [dx, dy]) {
   const o = points[from]; let best = -1, bd = Infinity;
   if (!o) return points.length ? 0 : -1;
-  points.forEach((p, i) => {
-    if (i === from || !p) return;
-    const vx = p.x - o.x, vy = p.y - o.y, along = vx * dx + vy * dy, d = Math.hypot(vx, vy);
-    if (along <= 0 || along < d * 0.5) return;
-    const score = d + 2 * Math.abs(vx * dy - vy * dx);
-    if (score < bd) { bd = score; best = i; }
-  });
+  // First the cone; if no point lies in it, any point at all on that side (2026-12-15 playtest: in Grapevine, villagers on
+  // steep diagonals could not be reached by Left and Right, and the village could not be finished by keys).
+  for (const cone of [0.5, 0.05]) {
+    points.forEach((p, i) => {
+      if (i === from || !p) return;
+      const vx = p.x - o.x, vy = p.y - o.y, along = vx * dx + vy * dy, d = Math.hypot(vx, vy);
+      if (along <= 0 || along < d * cone) return;
+      const score = d + 2 * Math.abs(vx * dy - vy * dx);
+      if (score < bd) { bd = score; best = i; }
+    });
+    if (best >= 0) break;
+  }
   return best;
 }
 
