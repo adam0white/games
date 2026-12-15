@@ -1,7 +1,7 @@
 /** Turns a resolved scene into stacked SVG planes. Static planes are painted once (so the ink wobble filter
  * costs nothing afterwards); moving details live in their own small planes; the light is two blended planes. */
 import type { Light } from './data.ts';
-import { lightAt, mixHex } from './data.ts';
+import { lightAt, lunarLight, mixHex } from './data.ts';
 import { figureSvg } from './figures.ts';
 import type { DrawnLook, FigureSpec, PlaceOut } from './kit.ts';
 import { Kit, num as n, WORLD_H, WORLD_W } from './kit.ts';
@@ -36,7 +36,7 @@ function fgPlane(left = '', right = ''): string {
 }
 
 export function renderView(spec: Resolved, look: DrawnLook, uid: string): View {
-  const light = lightAt(spec.minute);
+  const light = spec.place.startsWith('hl-') ? lunarLight(spec.minute, spec.day) : lightAt(spec.minute);
   const k = new Kit(look, uid, light);
   const out: PlaceOut = PLACE_DRAW[spec.place](k, spec);
   const ink = look === 'ink';

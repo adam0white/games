@@ -44,6 +44,16 @@ export const PLACE_PROPS: Record<Place, Readonly<Record<string, PropValue>>> = {
     hold: 0,
     /** His chair has been pulled out once and stays out. */
     chairOut: false,
+    /** Pulled right out into the room, so that he has to walk round it. */
+    aside: false,
+    /** A clean shirt over his chair. */
+    shirt: false,
+    /** A hot glass of tea wherever a place is laid or he is sitting. Never while he is fasting. */
+    tea: true,
+    /** The loaf on the counter. Never while he is fasting. */
+    bread: true,
+    /** The neighbour has brought a covered plate and is still holding it. */
+    brought: false,
     dark: false,
     newspaper: false,
     cloth: false,
@@ -103,6 +113,8 @@ export const PLACE_PROPS: Record<Place, Readonly<Record<string, PropValue>>> = {
     ready: false,
     /** 0 nobody, 1 a few, 2 the street is full. */
     crowd: 1,
+    /** Only men and boys: the Friday prayer and the holiday prayer. */
+    men: false,
     bike: false,
   },
   'hl-clinic': { cuff: true, doorway: true },
@@ -233,6 +245,10 @@ export interface Light {
   orbX: number;
   orbY: number;
   moon: boolean;
+  /** Where the moon is in its month, 0 new .. 0.5 full .. 1 new. Absent: the plain crescent. */
+  phaseOfMoon?: number;
+  /** The moon has not risen, or has set: a night sky with stars only. */
+  noMoon?: boolean;
 }
 
 interface Key {
@@ -256,6 +272,26 @@ const KEYS: Key[] = [
   { at: 1260, top: '#0e1533', low: '#1e2748', day: 0, lamp: 1 },
   { at: 1440, top: '#0b1026', low: '#1a2242', day: 0, lamp: 1 },
 ];
+
+/** Light for a day of a lunar month, counted from 1: the moon has its true shape and is up at its own hours.
+ * It rises near sunrise when it is new and about 49 minutes later every day. */
+export function lunarLight(minuteOfDay: number, dayOfMonth: number): Light {
+  const light = lightAt(minuteOfDay);
+  if (!light.moon) return light;
+  const day = ((dayOfMonth - 1) % 30) + (minuteOfDay < 720 ? 0 : 0.6);
+  const phaseOfMoon = (day % 29.5) / 29.5;
+  const risen = (((minuteOfDay - 360 - phaseOfMoon * 1440) % 1440) + 1440) % 1440;
+  // In spring a young moon stays up longer after sunset than the average one.
+  const up = phaseOfMoon < 0.25 ? 880 : 760;
+  const across = clamp(risen / up, 0, 1);
+  return {
+    ...light,
+    phaseOfMoon,
+    noMoon: risen > up || phaseOfMoon < 0.03 || phaseOfMoon > 0.96,
+    orbX: 0.12 + across * 0.76,
+    orbY: 1 - Math.sin(across * Math.PI) * 0.82,
+  };
+}
 
 export function lightAt(minuteOfDay: number): Light {
   const m = ((minuteOfDay % 1440) + 1440) % 1440;

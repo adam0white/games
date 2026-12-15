@@ -96,6 +96,16 @@ export interface PlaceOut {
 
 const n = (v: number) => (Math.round(v * 10) / 10).toString();
 
+/** The lit part of the moon, as seen from the north: the right side while it grows, the left while it shrinks. */
+export function moonPath(x: number, y: number, r: number, phase: number): string {
+  const growing = phase < 0.5;
+  const edge = Math.cos(phase * 2 * Math.PI);
+  const limb = growing ? 1 : 0;
+  // The inner edge bends with the limb in a crescent and against it when more than half is lit.
+  const inner = edge > 0 === growing ? 0 : 1;
+  return `M${n(x)},${n(y - r)}A${n(r)},${n(r)} 0 0 ${limb} ${n(x)},${n(y + r)}A${n(Math.abs(edge) * r)},${n(r)} 0 0 ${inner} ${n(x)},${n(y - r)}z`;
+}
+
 export class Kit {
   readonly spots: Spot[] = [];
   /** Ink washes, drawn together under the line work with soft, bled edges. */
@@ -197,9 +207,13 @@ export class Kit {
     const ox = x + w * L.orbX;
     const oy = y + h * (0.08 + L.orbY * 0.8);
     const r = clamp(h * 0.09, 5, 13);
-    const orb = L.moon
-      ? `<path class="orb" d="M${n(ox)},${n(oy - r)}a${n(r)},${n(r)} 0 1 0 ${n(r * 0.9)},${n(r * 1.55)}a${n(r * 0.8)},${n(r * 0.8)} 0 1 1 ${n(-r * 0.9)},${n(-r * 1.55)}z"/>`
-      : `<circle class="orb" cx="${n(ox)}" cy="${n(oy)}" r="${n(r)}"/>`;
+    const orb = L.noMoon
+      ? ''
+      : L.phaseOfMoon !== undefined
+        ? `<path class="orb moon" d="${moonPath(ox, oy, r, L.phaseOfMoon)}"/>`
+        : L.moon
+          ? `<path class="orb" d="M${n(ox)},${n(oy - r)}a${n(r)},${n(r)} 0 1 0 ${n(r * 0.9)},${n(r * 1.55)}a${n(r * 0.8)},${n(r * 0.8)} 0 1 1 ${n(-r * 0.9)},${n(-r * 1.55)}z"/>`
+          : `<circle class="orb" cx="${n(ox)}" cy="${n(oy)}" r="${n(r)}"/>`;
     const stars =
       L.daylight < 0.15
         ? [0.13, 0.31, 0.47, 0.62, 0.78, 0.9, 0.22, 0.7]

@@ -22,6 +22,9 @@ const holding = (value: unknown): FigureSpec['hold'] => {
   return h === undefined || h === 'none' ? undefined : h;
 };
 
+/** Anything to eat or drink. The mark lets a test see that none of it is drawn while he fasts. */
+const food = (svg: string) => `<g class="food">${svg}</g>`;
+
 export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
   const p = s.props;
   const spot = Math.round(Number(p.spot));
@@ -112,8 +115,8 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
       k.path('M511,207v22M519,207v22', 'ln');
   mid += k.path('M488,190c-2,-18 26,-18 24,0z', 'o3') + k.path('M512,180l9,-7M496,173h8', 'ln thick');
   // what stands on the counter
-  if (!seated) mid += k.path('M690,190c0,-8 26,-8 26,0z', 'ab');
-  if (p.dish) mid += k.ell(708, 188, 15, 3, 'hl') + k.ell(708, 187, 9, 1.8, 'as');
+  if (!seated && p.bread) mid += food(k.path('M690,190c0,-8 26,-8 26,0z', 'ab'));
+  if (p.dish) mid += food(k.ell(708, 188, 15, 3, 'hl') + k.ell(708, 187, 9, 1.8, 'as'));
   mid += k.path('M566,190v-9h9v9z', 'hl') + k.path('M568,181l-2,-12M571,181l2,-13', 'ln');
   // the coin jar
   const jar = Math.round(Number(p.jar));
@@ -123,7 +126,7 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
       k.rect(667.5, 135, 10, 7, 'ay', 1) +
       k.rect(667, 122, 11, 3.5, 'dk', 1);
   // chairs
-  const back1 = out ? 776 : 800;
+  const back1 = p.aside ? 752 : out ? 776 : 800;
   mid += chair(k, back1) + chair(k, 1036, -1);
   mid += k.path('M1001,211h33v-4q-17,-5 -33,0z', 'ar') + k.path('M1003,212l-3,7M1032,212l3,7', 'ln');
   if (spot !== 2 && !p.places && s.day === 1 && s.minute < 400)
@@ -131,6 +134,13 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
       `M${back1 - 4},170c4,-5 10,-4 12,2c2,14 0,24 1,36c-6,2 -12,1 -16,-1c2,-12 1,-24 3,-37z`,
       'am',
     );
+
+  if (p.shirt)
+    mid +=
+      k.path(`M${back1 - 8},172q8,-8 17,0l3,44h-9v-30v30h-12z`, 'hl') +
+      k.path(`M${back1 - 1},172l3,6l4,-6M${back1 + 2},180v30`, 'ln');
+  // a stool for the third place
+  if (places >= 3) mid += k.rect(890, 212, 30, 5, 'o3', 2) + k.path('M894,217V250M916,217V250', 'ln thick');
 
   // ---- front: the table and what is on it ----
   let table = k.hatch('M846,238H976V250H846z');
@@ -149,18 +159,20 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
   const plain = (x: number, full = false) =>
     k.path(`M${x},178l1,16h7l1,-16z`, 'gls') +
     (full ? k.path(`M${x + 0.5},185l0.500,9h7l0.500,-9z`, 'as') : '');
-  const setting = (x: number) => k.ell(x, 193, 14, 2.8, 'hl') + k.ell(x, 192.5, 8, 1.6, 'ab');
+  const setting = (x: number) => food(k.ell(x, 193, 14, 2.8, 'hl') + k.ell(x, 192.5, 8, 1.6, 'ab'));
   if (places >= 1) table += setting(856);
-  if (places >= 2) table += setting(964);
-  if (places >= 3) table += setting(912);
-  if (seated || places >= 1) table += glass(876);
+  if (places >= 2) table += setting(places >= 3 ? 972 : 964);
+  if (places >= 3) table += setting(904);
+  const tea = p.tea && (seated || places >= 1);
+  if (tea) table += food(glass(876));
   if (p.glass2) table += plain(938) + (seated ? '' : plain(872));
-  if (p.water) table += plain(892, true);
+  if (p.water) table += food(plain(892, true));
   if (Number(p.tablet) === 2) table += k.circ(889, 192, 2.4, 'ar');
   for (let i = 0; i < pide; i++)
-    table +=
+    table += food(
       k.ell(914, 190 - i * 6, 22, 4, 'ab') +
-      k.path(`M${898},${189 - i * 6}l8,-2M${908},${189 - i * 6}l8,-2M${918},${189 - i * 6}l8,-2`, 'ln');
+        k.path(`M${898},${189 - i * 6}l8,-2M${908},${189 - i * 6}l8,-2M${918},${189 - i * 6}l8,-2`, 'ln'),
+    );
   if (p.notebook)
     table +=
       k.path('M896,194l4,-5q10,-4 18,0q8,-4 18,0l4,5q-12,-3 -22,0q-10,-3 -22,0z', 'hl') +
@@ -171,10 +183,13 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
       k.circ(914, 183, 6.5, 'dk') +
       k.path('M925,178h9M925,183h9M925,188h9M934,172l10,-16', 'ln');
   if (p.gullac)
-    table +=
-      k.path('M902,194l-4,-8h42l-4,8z', 'gls') +
-      k.rect(900, 184, 38, 3, 'hl', 1) +
-      k.path('M908,184l3,-3M918,184l3,-3M928,184l3,-3', 'ln');
+    table += food(
+      `<g transform="translate(${places >= 3 ? 20 : 0},0)">${
+        k.path('M902,194l-4,-8h42l-4,8z', 'gls') +
+        k.rect(900, 184, 38, 3, 'hl', 1) +
+        k.path('M908,184l3,-3M918,184l3,-3M928,184l3,-3', 'ln')
+      }</g>`,
+    );
   if (phone === 3 && !seated) table += k.rect(850, 190, 16, 3, 'dk', 1);
 
   if (lit) mid += k.line(910, 0, 910, 78, 'ln') + k.lampShade(910, 92, 42, { rx: 190, ry: 135, dy: 74 });
@@ -185,7 +200,7 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
     k.spot('on', 680, 140, 170, 110, '#ffc27a', 0.5);
   } else if (lit) k.spot('lamp', 680, 140, 170, 110, '#ffc27a', 0.45);
   let liveB = motes(k, 800);
-  if (seated || places >= 1) liveB += k.steam(880, 178, 0.6);
+  if (tea) liveB += k.steam(880, 178, 0.6);
 
   // ---- people ----
   const figures: FigureSpec[] = [];
@@ -194,7 +209,13 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
     figures.push(
       s.people.includes('selin')
         ? { who: 'hacer', x: 690, flip: -1, pose: { lean: 8, head: 12, sF: 30, eF: 50, sB: 24, eB: 50 } }
-        : { who: 'hacer', x: 1076, flip: -1, pose: { lean: 4, sF: 22, eF: 78, sB: 16, eB: 66 } },
+        : {
+            who: 'hacer',
+            x: 1076,
+            flip: -1,
+            hold: p.brought ? 'plate' : undefined,
+            pose: { lean: 4, sF: 22, eF: 78, sB: 16, eB: 66 },
+          },
     );
   if (s.people.includes('selin') && seated && places >= 2)
     figures.push({
@@ -229,7 +250,7 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
         seat: 36,
         mood: s.mood,
         hold: phone === 1 || phone === 2 ? 'phone-ear' : carrying,
-        loop: phone || carrying ? undefined : 'sip',
+        loop: phone || carrying || !tea ? undefined : 'sip',
         pose: { lean, hB: 82, ...arm, ...rear(reach(at, 846, 193)) },
       });
       you = { x: 806, y: 92 };
@@ -446,7 +467,7 @@ export function drawClinic(k: Kit, s: Resolved): PlaceOut {
     back += k.rect(x - 70, 24, 140, 8, 'gl', 2);
     k.spot('on', x, 120, 260, 170, '#f4f6ee', 0.75, 0.5);
   }
-  back += k.circ(690, 76, 18, 'hl') + k.path('M690,76v-11M690,76l8,5', 'ln thick');
+  back += k.circ(690, 76, 18, 'hl') + k.path('M690,76l-3,-7M690,76h13', 'ln thick');
   back +=
     k.rect(560, 64, 56, 70, 'hl', 1) + k.path('M568,76h40M568,86h40M568,96h30M568,112h40M568,120h24', 'ln');
   // the door where his friend stands

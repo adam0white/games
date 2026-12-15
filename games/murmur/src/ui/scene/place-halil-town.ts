@@ -231,7 +231,12 @@ export function drawStreet(k: Kit, s: Resolved): PlaceOut {
     back,
     mid,
     figures,
-    pencil: spot === 0 ? k.scribble(560, 238, 110, 5) : k.scribble(896, 226, 130, 6),
+    pencil:
+      spot === 0
+        ? k.scribble(560, 238, 110, 5)
+        : p.seated
+          ? k.scribble(732, 238, 120, 6)
+          : k.scribble(896, 226, 130, 6),
     you,
     focus,
     rim: 1,
@@ -311,7 +316,8 @@ export function drawGate(k: Kit, s: Resolved): PlaceOut {
             [1098, 0.92, 1, 'scarf'],
           ]
         : [];
-  for (const [x, size, flip, kind] of people) mid += passer(x, 252, size, flip, kind);
+  for (const [x, size, flip, kind] of people)
+    mid += passer(x, 252, size, flip, p.men && kind === 'scarf' ? 'cap' : kind);
   if (p.bike) mid += bicycle(k, 1030);
 
   const figures: FigureSpec[] = [];

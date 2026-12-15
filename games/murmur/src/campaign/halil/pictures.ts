@@ -4,13 +4,15 @@
 import type { ActKind, Props, SceneSpec } from '../../ui/scene/types.ts';
 import { type Card, EID_SCENES, PARTS_OF_MONTH } from './cards.ts';
 import { laid, received } from './eid.ts';
+import { isFasting } from './fast.ts';
 import { type EidHow, readyAlone, type Thread } from './rules.ts';
 import { done, type Story } from './view.ts';
 
 const did = (s: Story, id: string) => done(s, id) === true;
 
 /** What has settled in the kitchen by a given part of the month. */
-function kitchen(s: Story, at: number, extra: Props = {}): Props {
+function kitchen(s: Story, at: number, minute: number, extra: Props = {}): Props {
+  const eats = !isFasting(at, minute);
   const sat = Object.keys(s.did).some((id) => id.includes('-table') && did(s, id));
   const sawJar = s.did['hl-2-table']?.outcome === 'said' || s.did['hl-2-table']?.outcome === 'alone';
   const jarGone = did(s, 'hl-5-table');
@@ -18,7 +20,11 @@ function kitchen(s: Story, at: number, extra: Props = {}): Props {
     chairOut: sat,
     tablet: at >= 4 ? 2 : 1,
     jar: jarGone ? 2 : sawJar ? 1 : 0,
-    oven: at === 2,
+    oven: at === 2 && !did(s, 'hl-2-call'),
+    // He drew it on the fourth night, and it stays drawn until morning.
+    curtain: at === 2 && s.did['hl-2-walk']?.outcome === 'undone',
+    tea: eats,
+    bread: eats,
     ...extra,
   };
 }
@@ -39,7 +45,7 @@ export function cardPicture(s: Story, c: Card): SceneSpec {
   const p = c.part;
   const tired = { tired: p <= 2 ? 0.35 : 0.15 };
   const room = (extra: Props, people: string[] = []) =>
-    spec('hl-kitchen', m, p, kitchen(s, p, { ready, ...extra }), people, tired);
+    spec('hl-kitchen', m, p, kitchen(s, p, m, { ready, ...extra }), people, tired);
   switch (c.id) {
     case 'hl-1-table-b':
       return room({
@@ -58,7 +64,7 @@ export function cardPicture(s: Story, c: Card): SceneSpec {
     case 'hl-1-plain':
       return spec('hl-street', m, p, { spot: 0, ready, queue: true, pide: 2 }, ['riza'], tired);
     case 'hl-2-plain':
-      return spec('hl-gate', m, p, { spot: 0, ready, crowd: 2 }, ['osman'], tired);
+      return spec('hl-gate', m, p, { spot: 0, ready, crowd: 2, men: true }, ['osman'], tired);
     case 'hl-3-plain':
       return spec('hl-street', m, p, { spot: 1, ready, kettle: true }, ['osman'], tired);
     case 'hl-5-plain':
@@ -68,7 +74,7 @@ export function cardPicture(s: Story, c: Card): SceneSpec {
     case 'hl-2-door':
       return spec('hl-landing', m, p, { open: 1, ready, carry: 2 }, ['hacer'], tired);
     case 'hl-3-door':
-      return room({ spot: 4, water: true });
+      return room({ spot: 4, water: true, tea: false });
     case 'hl-4-door':
       return spec('hl-landing', m, p, { open: 1, ready, hold: 0 }, ['hacer'], tired);
     case 'hl-5-door':
@@ -95,7 +101,7 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
   const p = c.part;
   const mood = forced ? { tense: 0.5 } : { tired: yes ? 0.05 : 0.4 };
   const room = (extra: Props, people: string[] = []) =>
-    spec('hl-kitchen', m, p, kitchen(s, p, extra), people, mood);
+    spec('hl-kitchen', m, p, kitchen(s, p, m, extra), people, mood);
   const act: ActKind | null = forced
     ? 'insisted'
     : outcome === 'refused'
@@ -131,7 +137,7 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
           spec('hl-street', m, p, { spot: 0, ready: yes, queue: true, pide: yes ? 1 : 2 }, ['riza'], mood),
         );
       if (c.id === 'hl-2-plain')
-        return move(spec('hl-gate', m, p, { spot: 0, ready: yes, crowd: 2 }, ['osman'], mood));
+        return move(spec('hl-gate', m, p, { spot: 0, ready: yes, crowd: 2, men: true }, ['osman'], mood));
       if (c.id === 'hl-3-plain')
         return still(
           spec(
@@ -152,10 +158,9 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
                 {
                   spot: 4,
                   ready: true,
-                  dish: true,
+                  brought: true,
                   newspaper: true,
                   glass2: true,
-                  pide: did(s, 'hl-1-plain') ? 0 : 2,
                 },
                 ['hacer'],
               )
@@ -169,10 +174,12 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
         );
       if (c.id === 'hl-3-door')
         return still(
-          yes ? room({ spot: 2, water: true }, ['hacer']) : room({ spot: 4, dish: true }, ['hacer']),
+          yes
+            ? room({ spot: forced ? 4 : 2, water: true, tea: false }, ['hacer'])
+            : // A hand's width: she is on the landing, with the soup.
+              spec('hl-landing', m, p, { open: 1, ready: false, carry: 1 }, ['hacer'], mood),
         );
-      if (c.id === 'hl-4-door')
-        return still(yes ? room({ spot: 0 }, ['hacer']) : room({ spot: 0, gullac: true, dish: true }));
+      if (c.id === 'hl-4-door') return still(yes ? room({ spot: 0 }, ['hacer']) : room({ spot: 0 }));
       return still(
         spec(
           'hl-street',
@@ -197,7 +204,7 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
               mood,
             ),
           );
-        return still(room({ spot: 3, oven: false, dark: true, curtain: c.id === 'hl-2-walk' }));
+        return still(room({ spot: 3, oven: false, dark: true }));
       }
       if (c.id === 'hl-3-walk')
         return yes
@@ -215,13 +222,19 @@ export function afterPicture(s: Story, c: Card): { spec: SceneSpec; act: ActKind
 
 /** The first page of a day: the room as he finds it. */
 export function openingPicture(s: Story, p: number): SceneSpec {
-  if (p > 5) return spec('hl-kitchen', 400, 6, kitchen(s, 6, { spot: 5, cloth: false }));
+  if (p > 5) return spec('hl-kitchen', 400, 6, kitchen(s, 6, 400, { spot: 5, shirt: true }));
   const first = p === 2 ? 225 : p === 5 ? 262 : 295;
   return spec(
     'hl-kitchen',
     first,
     p,
-    kitchen(s, p, { spot: 5, dark: true, oven: false, pide: p === 2 && !did(s, 'hl-1-plain') ? 1 : 0 }),
+    kitchen(s, p, first, {
+      spot: 5,
+      dark: true,
+      oven: false,
+      curtain: false,
+      pide: p === 2 && !did(s, 'hl-1-plain') ? 1 : 0,
+    }),
   );
 }
 
@@ -231,7 +244,7 @@ export function eveningPicture(s: Story, p: number): SceneSpec {
     'hl-kitchen',
     1350,
     p,
-    kitchen(s, p, {
+    kitchen(s, p, 1350, {
       spot: 5,
       oven: false,
       glass2: p === 1 && s.did['hl-1-table-b']?.outcome !== 'insisted',
@@ -256,21 +269,22 @@ export function eidPicture(s: Story, t: Thread, how: EidHow | null): SceneSpec {
   switch (t) {
     case 'walk':
       return how === null
-        ? at('hl-gate', { spot: 0, crowd: 2 })
+        ? at('hl-gate', { spot: 0, crowd: 2, men: true })
         : yes
-          ? at('hl-gate', { spot: 1, crowd: 1 }, how === 'own' ? ['riza'] : [])
-          : at('hl-gate', { spot: 2, crowd: 1 }, ['riza']);
+          ? at('hl-gate', { spot: 1, crowd: 1, men: true }, how === 'own' ? ['riza'] : [])
+          : at('hl-gate', { spot: 2, crowd: 1, men: true }, ['riza']);
     case 'table':
       return at(
         'hl-kitchen',
         kitchen(
           s,
           6,
+          minute,
           how === null
             ? { spot: 0, hold: 1 }
             : yes
               ? { spot: 2, places: 2 }
-              : { spot: 0, hold: 1, chairOut: true },
+              : { spot: 0, hold: 1, aside: true },
         ),
       );
     case 'door':
@@ -303,7 +317,7 @@ export function lastPicture(s: Story): SceneSpec {
     'hl-kitchen',
     17 * 60,
     6,
-    kitchen(s, 6, {
+    kitchen(s, 6, 17 * 60, {
       spot: set ? 2 : 4,
       ready: true,
       cloth: set && did(s, 'hl-4-call'),
