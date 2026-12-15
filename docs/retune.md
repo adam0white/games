@@ -212,6 +212,8 @@ answered or skipped, and how each of these differs between builds and channels.
   and the week it was observed to. A period is rewritten only from at least as many rows with the same history start: when
   rows grew, when `ALGO` went up, or during its 35-day settle window (late records, "came back after 28 days"). After the
   raw history has moved (records expiring), the history start differs and old periods are never rewritten.
+  One exception to "never emptier": a stored period that known visitors, marked later, bring under k or to nothing is
+  deleted, under the same two conditions (same history start, no fewer rows). `agg-status.json` counts them as `removed`.
 - **Where, and the switch:** the Worker variable `AGG_LONG_TERM` (`wrangler.jsonc` `vars`). It shipped `"off"`: the job
   writes a dry run to `private/retune/agg-dry/v1/` (expires at 180 days like the rest of `private/`) and its status to
   `private/retune/agg-status.json`. `"on"` writes `stats/v1/` in `hf-lab`, a prefix with no lifecycle rule (not `agg/`,
