@@ -66,6 +66,16 @@ test('first sessions on a known team device are left out of the sample', () => {
   assert.equal(st.fresh, 8); assert.equal(st.knownLeft, 2); assert.equal(st.sample.enough, false);
 });
 
+test('a browser that signed in to the notes page is known for all its play, under any id it shared a tab with', () => {
+  const records = Array.from({ length: 10 }, (_, i) => rec(i + 1, i + 1, T0 + i * 3600e3, { w: 360 + Math.floor(i / 2) * 10 }));
+  records.push(rec(1, 50, T0 + 11 * 3600e3, { env: { known: true } }));                                // marked only in a later run
+  records.push(rec(2, 51, T0 + 12 * 3600e3), rec(60, 51, T0 + 12.5 * 3600e3, { env: { known: true } })); // marked under a second id
+  const g = model(records).get('lantern'), st = windowStats(g, T0, T0 + DAYMS);
+  assert.equal(st.fresh, 8); assert.equal(st.knownLeft, 2); assert.equal(st.sample.enough, false);
+  assert.equal(st.knownBrowsers, 2); assert.equal(st.knownRuns, 5); assert.equal(st.runs, 13);
+  assert.ok(g.runs.filter(r => r.known).length < g.runs.length, 'unmarked browsers stay unmarked');
+});
+
 test('agent rows are left out', () => {
   const r = rec(1, 1, T0); r.runSource = 'agent';
   assert.equal(model([r]).size, 0);
