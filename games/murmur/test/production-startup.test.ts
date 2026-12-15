@@ -317,7 +317,7 @@ it('refuses an older saved notebook and file with a start-fresh message', async 
     expect(await page.locator('.title').textContent()).toContain('then start a new week');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('murmur-save-v1')!))).toEqual(raw);
     await page.locator('#menu').click();
-    await page.getByText('Debug', { exact: true }).click();
+    await page.getByText('For developers', { exact: true }).click();
     await page.locator('#file').setInputFiles({
       name: 'old-book.json',
       mimeType: 'application/json',

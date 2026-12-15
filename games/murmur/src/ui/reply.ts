@@ -2,10 +2,21 @@ import { DAY0 } from '../sim/dilan-content.ts';
 import { cardView, ctxOf, HOLD_NOT_CARRIED, insistCarries, listens, optionsOf, replay } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, GameState } from '../sim/types.ts';
+import type { MomentRecord } from './journal.ts';
 import { quotedWords, spokenAction } from './presentation.ts';
 
 const willing = (lean: string) => lean === 'yes' || lean === 'if pushed';
 const nextMoment = 'When the next moment comes, try a different suggestion, or say nothing.';
+
+/** HF groups options by advertised needs and action IDs. Her journal names the actual alternative. */
+export function otherChoiceWords(record: MomentRecord): string {
+  const stop = /[.!?][”"]?$/u.test(record.said?.ink.trim() ?? '') ? '' : '.';
+  const lead =
+    record.chosen.id === 'none' ? 'stayed where she was.' : `chose ${quotedWords(record.chosen.ink)}`;
+  if (record.answer.verdict === 'assented' || record.answer.verdict === 'complied')
+    return `${stop} She went along with it, then ${lead}`;
+  return `${stop} She turned that down and ${lead}`;
+}
 
 /** Replace generic assent only; pressure, refusal and bodily limits keep their own words. */
 function assentWords(s: GameState, a: Answer): string | undefined {
@@ -108,6 +119,15 @@ function assentWords(s: GameState, a: Answer): string | undefined {
 const TIMES = ['no times', 'once', 'twice', 'three times', 'four times', 'five times', 'six times'];
 const dayOfMinute = (at: number) => Math.floor((at - DAY0) / 1440) + 1;
 
+const inputIndex = (s: GameState, a: Answer) =>
+  s.inputs.findLastIndex(
+    (input) =>
+      input.kind === 'say' &&
+      input.at === a.at &&
+      input.option === a.said &&
+      (input.insist === true) === (a.insisted === true),
+  );
+
 /** How often the player held to insist before this answer, counted from the recorded inputs. */
 function holdsBefore(s: GameState, a: Answer, index: number) {
   const day = dayOfMinute(a.at);
@@ -137,18 +157,28 @@ function pushedWords(s: GameState, a: Answer, index: number, doing: string): str
   return doing ? `${lead} I’m going to ${doing}.` : lead;
 }
 
-/** She did what a hold asked. Say what the hold did, so the player can read its cost. */
-function heldAssentWords(s: GameState, a: Answer): string | undefined {
+/** She did what a hold asked. Separate freely choosing it from complying under pressure. */
+function heldAssentWords(s: GameState, a: Answer, label?: string): string | undefined {
   if (!listens(s)) return a.says;
-  if (a.says === HOLD_NOT_CARRIED) return 'You keep pushing me. I’m doing this one.';
-  if (!a.says && a.verdict === 'complied') {
-    if (a.moment === 'lunch-1' && a.chosen === 'outside')
-      return 'I’m eating outside because you pushed me. I don’t like being pushed.';
-    if (a.moment === 'slump-1' && a.chosen === 'walk')
-      return 'I’m taking the water and going outside because you pushed me. I don’t like being pushed.';
-    return 'Fine. I’m doing it because you pushed me. I don’t like it.';
-  }
-  return a.says;
+  if (a.says !== HOLD_NOT_CARRIED && (a.says || a.verdict !== 'complied')) return a.says;
+  const index = inputIndex(s, a);
+  const count = index < 0 ? undefined : holdsBefore(s, a, index).today + 1;
+  const boundary =
+    count === undefined || count === 1
+      ? 'I don’t like being pushed.'
+      : count === 2
+        ? 'That’s twice you’ve pushed me today.'
+        : `You’ve pushed me ${TIMES[count] ?? `${count} times`} today. Let me decide next time.`;
+  if (a.says === HOLD_NOT_CARRIED) return `I’m doing this one anyway. ${boundary}`;
+  if (a.moment === 'lunch-1' && a.chosen === 'outside')
+    return `I’m eating outside because you pushed me. ${boundary}`;
+  if (a.moment === 'slump-1' && a.chosen === 'walk')
+    return `I’m taking the water and going outside because you pushed me. ${boundary}`;
+  const moment = momentById(a.moment, s.version);
+  const authored = typeof moment.options === 'function' ? optionsOf(s, moment) : moment.options;
+  const action = spokenAction(label ?? authored.find((option) => option.id === a.chosen)?.label ?? '');
+  const doing = /^[a-z][^.!?]*$/u.test(action) ? action : 'do what you asked';
+  return `I’ll ${doing} because you pushed me. ${boundary}`;
 }
 
 /** Only used when the exact decision forecast says a hold could have carried. */
@@ -179,9 +209,9 @@ function mightHear(before: GameState, a: Answer): string {
 }
 
 /** Her reply plus a way forward. Reconstruct the decision without changing the run or its export. */
-export function replyWords(s: GameState, a: Answer): string | undefined {
+export function replyWords(s: GameState, a: Answer, chosenLabel?: string): string | undefined {
   if (!a.said) return a.says;
-  if (a.said === a.chosen) return a.insisted ? heldAssentWords(s, a) : assentWords(s, a);
+  if (a.said === a.chosen) return a.insisted ? heldAssentWords(s, a, chosenLabel) : assentWords(s, a);
 
   // HF's deferred wording can promise rejected advice after an action that closes its window.
   // Describe these recorded choices without adding a future commitment.
@@ -193,17 +223,12 @@ export function replyWords(s: GameState, a: Answer): string | undefined {
   }
 
   let recovery = `Let me choose this time. ${nextMoment}`;
-  const index = s.inputs.findLastIndex(
-    (input) =>
-      input.kind === 'say' &&
-      input.at === a.at &&
-      input.option === a.said &&
-      (input.insist === true) === (a.insisted === true),
-  );
+  const index = inputIndex(s, a);
   if (index >= 0) {
     const moment = momentById(a.moment, s.version);
     if (listens(s) && a.insisted) {
       if (a.says !== HOLD_NOT_CARRIED) return a.says;
+      if (chosenLabel) return pushedWords(s, a, index, spokenAction(chosenLabel));
       // A fixed label needs no reconstruction. Cast and conditional options still use the replay.
       const chosen =
         typeof moment.options === 'function' ? undefined : moment.options.find((o) => o.id === a.chosen);

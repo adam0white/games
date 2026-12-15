@@ -88,7 +88,7 @@ export async function importRun(page: Page, state: GameState) {
     window.__murmur.fast = true;
   });
   await page.locator('#menu').click();
-  await page.getByText('Debug', { exact: true }).click();
+  await page.getByText('For developers', { exact: true }).click();
   const notebook = await compactNotebook({
     version: state.version,
     seed: state.seed,

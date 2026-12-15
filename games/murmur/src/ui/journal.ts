@@ -32,6 +32,7 @@ export interface MomentRecord {
   said?: { id: string; ink: string };
   chosen: { id: string; ink: string };
   chosenAction: string;
+  chosenLabel?: string;
   insisted: boolean;
   quiet: 'explicit' | 'timeout' | null;
   done?: LogLine;
@@ -67,6 +68,7 @@ export function momentRecords(s: GameState): MomentRecord[] {
       words.get(answer.chosen) ??
       (answer.chosen === 'none' ? { id: 'none', ink: 'Stay where she is.' } : undefined);
     if (!chosen) return;
+    const chosenOption = options.find((o) => o.id === answer.chosen);
     const done = history.log.slice(logLength).find((l) => l.who === 'narrator');
     records.push({
       moment: answer.moment,
@@ -75,7 +77,8 @@ export function momentRecords(s: GameState): MomentRecord[] {
       answer,
       said: answer.said ? words.get(answer.said) : undefined,
       chosen,
-      chosenAction: options.find((o) => o.id === answer.chosen)?.action ?? '',
+      chosenAction: chosenOption?.action ?? '',
+      chosenLabel: chosenOption?.label,
       insisted: answer.insisted === true,
       quiet: answer.said ? null : quiet,
       done: done && done.at <= visibleAt ? done : undefined,

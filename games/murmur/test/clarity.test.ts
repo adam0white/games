@@ -266,7 +266,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.clock.install();
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('Debug', { exact: true }).click();
+      await page.getByText('For developers', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'last-card.json',
         mimeType: 'application/json',
@@ -604,7 +604,7 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
           'Get up and put your feet on the floor.',
         );
         expect(await page.locator('.record-yours').innerText()).toContain(
-          'She chose “Sleep for five more minutes.”',
+          'She turned that down and chose “Sleep for five more minutes.”',
         );
         const after = await page.evaluate(
           () => (window as unknown as { __murmur: { state: unknown } }).__murmur.state,
@@ -612,7 +612,7 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
         await page.getByRole('button', { name: 'Game menu', exact: true }).click();
         await page.locator('#bp-title').click();
         await page.locator('#menu').click();
-        await page.getByText('Debug', { exact: true }).click();
+        await page.getByText('For developers', { exact: true }).click();
         await page.locator('#file').setInputFiles({
           name: 'reply.json',
           mimeType: 'application/json',
@@ -630,7 +630,7 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
           'Get up and put your feet on the floor.',
         );
         expect(await page.locator('.record-yours').innerText()).toContain(
-          'She chose “Sleep for five more minutes.”',
+          'She turned that down and chose “Sleep for five more minutes.”',
         );
         await page.locator('#hurry').click();
         await page.locator('#hush').waitFor();
@@ -639,7 +639,7 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
         const journal = page.locator('.journal');
         expect(await record.innerText()).toContain('You suggested');
         expect(await record.innerText()).toContain('Get up and put your feet on the floor.');
-        expect(await journal.innerText()).toContain('She chose');
+        expect(await journal.innerText()).toContain('She turned that down and chose');
         expect(await journal.innerText()).toContain('Sleep for five more minutes.');
         expect(await page.locator('.journal').innerText()).toContain('slept through');
         await record.scrollIntoViewIfNeeded();
@@ -786,7 +786,7 @@ describe('edition persistence in the browser', { timeout: 30_000 }, () => {
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('Debug', { exact: true }).click();
+      await page.getByText('For developers', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'unknown.json',
         mimeType: 'application/json',
@@ -825,7 +825,7 @@ describe('silent edition exports', { timeout: 120_000 }, () => {
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
-      await page.getByText('Debug', { exact: true }).click();
+      await page.getByText('For developers', { exact: true }).click();
       await page.locator('#file').setInputFiles({
         name: 'silent-week.json',
         mimeType: 'application/json',
@@ -918,7 +918,7 @@ it('opens a fully opaque menu immediately with motion enabled and labels the run
     expect(paint.background).toBe('rgb(41, 37, 30)');
     expect(paint.animation).toBe('none');
     expect(await menu.locator('.menu-links details').getAttribute('open')).toBeNull();
-    await menu.getByText('Debug', { exact: true }).click();
+    await menu.getByText('For developers', { exact: true }).click();
     expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.10.0');
   } finally {
     await page.close();

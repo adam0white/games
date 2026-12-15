@@ -530,7 +530,7 @@ const monday: Moment[] = [
         id: 'shelf',
         ink: shelfStands(c) ? 'Put the books on it.' : 'Finish the shelf.',
         label: shelfStands(c) ? 'put the books away' : 'finish the shelf',
-        action: shelfStands(c) ? 'books' : 'shelf',
+        action: 'shelf',
         duration: 45,
         effort: 0.3,
         advertises: { competence: 0.2 },

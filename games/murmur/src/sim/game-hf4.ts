@@ -1,4 +1,4 @@
-import { exportRun, readRunHistory } from '@adam0white/human-framework';
+import { exportRun, forkRun, readRunHistory } from '@adam0white/human-framework';
 import { canonicalPersona } from '@adam0white/lab-client';
 /**
  * The Two Voices: the day host. Pure and deterministic: state is plain JSON, and every player input is stamped
@@ -276,6 +276,7 @@ export interface CardView {
   pullTo: string;
   borrowed: boolean;
   hint?: string;
+  trustLine?: string;
   forecast?: string;
   recalled?: string;
   resolve?: { label: string; marks: number; line: string };
@@ -299,6 +300,67 @@ const RESOLVE_FOR: Record<string, string> = {
   dinner: LABEL.aylin,
 };
 const marksOf = (strength: number) => (strength < 0.3 ? 1 : strength < 0.6 ? 2 : 3);
+
+/** Read the latest change between scenes from HF's recorded trust history. */
+function trustWords(
+  s: GameState,
+  openedAt: number,
+  reading: ReturnType<typeof readDilan>,
+): string | undefined {
+  const previous = s.log.findLast((line) => line.who === 'scene' && line.at < openedAt);
+  const events = reading.relationships.voices.find((voice) => voice.voiceId === YOU)?.history ?? [];
+  const since = previous ? previous.at * 60_000 : -Infinity;
+  const change = events.findLast((event) => event.at > since);
+  if (!change) return;
+  if (change.delta > 0) return 'I’m a little more willing to listen to you now.';
+  return change.reason === 'pushed' || change.reason === 'worn'
+    ? 'You’ve been pushing me. I’m listening less.'
+    : 'I’m a little less willing to take your advice now.';
+}
+
+const willing = (v: Verdict) => v === 'assented' || v === 'complied';
+
+/** The forecast is grounded in the exact reason from the hold preview, or its alternative. */
+function lockWords(
+  held: NonNullable<ReturnType<typeof previewChoice>>,
+  reading: ReturnType<typeof readDilan>,
+  options: Opt[],
+  c: Ctx,
+): string {
+  const commitment = reading.agenda.commitments.find((item) => item.id === held.commitmentId);
+  if (commitment?.label) return `She has to keep “${commitment.label.replace(/^my /, 'her ')}” first.`;
+  const limits: Record<string, string> = {
+    'need:food': 'She needs to eat first.',
+    'need:water': 'She needs water first.',
+    'need:sleep': 'She needs sleep first.',
+    'need:rest': 'She needs to rest first.',
+    'need:survival': 'She needs to look after herself first.',
+    asleep: 'She is still asleep.',
+    'not-sleepy': 'She is too awake to sleep now.',
+    downed: 'She cannot get up right now.',
+    break: 'She is too distressed to do that now.',
+    capacity: 'She does not have the strength for that now.',
+  };
+  const limit = limits[held.reason];
+  if (held.kind === 'cannot' && limit) return limit;
+  const scruples: Record<string, string> = {
+    'norm:lying': 'She cannot bring herself to lie about it.',
+    'norm:backbiting': 'She will not speak badly about someone who isn’t there.',
+    'norm:harm-others': 'She will not hurt someone to do that.',
+    'norm:keep-promise': 'She will not go back on a promise.',
+    'norm:kindness-to-parents': 'She wants to be kind to Mum.',
+    'norm:punctuality': 'She wants to get there on time.',
+  };
+  const scruple = scruples[held.reason];
+  if (held.kind === 'willNot' && scruple) return scruple;
+  if (held.reason === 'distrust' || !held.insisted)
+    return 'She trusts your advice too little for pressure to help here.';
+  if (held.kind === 'cannot') return 'She cannot do that right now.';
+  const alternative = options.find((option) => option.id === held.insteadAffordanceId);
+  if (!alternative) return 'She will turn this down even if you hold.';
+  const words = text(alternative.ink, c).replace(/^“(.*)”$/u, '$1');
+  return `She would choose “${words}” even if you hold.`;
+}
 
 /** The open card as the player sees it. Pure: no state change, no randomness. */
 export function cardView(s: GameState): CardView | null {
@@ -369,6 +431,7 @@ export function cardView(s: GameState): CardView | null {
     pullTo: m.pull.to,
     borrowed: card.borrowed,
     closesAt: card.closesAt,
+    trustLine: trustWords(s, card.openedAt, reading),
     options: opts.map((option) => {
       const tap = resultFor(option, false),
         held = resultFor(option, true);
@@ -378,7 +441,11 @@ export function cardView(s: GameState): CardView | null {
         lean: tap ? leanOf(tap.verdict) : 'unknown',
         pushed: held ? leanOf(held.verdict) : 'unknown',
         isPull: option.id === m.pull.to,
-        ...(!tap ? { mood: 'She has not formed a view yet.' } : {}),
+        ...(!tap
+          ? { mood: 'She has not formed a view yet.' }
+          : held && !willing(tap.verdict) && !willing(held.verdict)
+            ? { mood: lockWords(held, reading, opts, c) }
+            : {}),
       };
     }),
   };
@@ -397,11 +464,23 @@ function resolveLine(label: string): string {
 
 // ---------- inputs ----------
 
+/** A decision can reach several HF boundaries. Publish its input and world changes together. */
+function admit(s: GameState, advance: (draft: GameState) => void): void {
+  const { hf, ...host } = s;
+  const { run, ...bridge } = hf;
+  const draft: GameState = {
+    ...structuredClone(host),
+    hf: { ...structuredClone(bridge), run: forkRun(run) },
+  };
+  advance(draft);
+  Object.assign(s, draft);
+}
+
 export function queueInput(s: GameState, input: NewInput): void {
-  if (input.kind === 'cast-pause') releaseCastSource(restoreState(cloneState(s)), input.role);
-  if (input.kind === 'one-cast-release') releaseOneCastDeparture(restoreState(cloneState(s)));
-  s.inputs.push({ ...input, at: s.minute } as Input);
-  applyPending(s);
+  admit(s, (draft) => {
+    draft.inputs.push({ ...input, at: draft.minute } as Input);
+    applyPending(draft);
+  });
 }
 
 function applyPending(s: GameState) {
@@ -454,7 +533,7 @@ export function step(s: GameState): void {
   applyPending(s);
   if (s.phase !== 'day') return;
   if (s.card) {
-    if (s.minute >= s.card.closesAt) resolve(s, null);
+    if (s.minute >= s.card.closesAt) admit(s, (draft) => resolve(draft, null));
   } else {
     const c = ctxOf(s);
     while (s.queue.length > 0) {
@@ -472,12 +551,12 @@ export function step(s: GameState): void {
         s.minute += 1;
         return;
       }
-      endDay(s);
+      admit(s, endDay);
       return;
     }
     const m = castMoment(s, momentById(id, s.version));
     const at = dayStart(s.day) + (typeof m.at === 'function' ? m.at(c) : m.at);
-    if (s.minute >= at && s.minute >= hfMinute(s)) open(s, m);
+    if (s.minute >= at && s.minute >= hfMinute(s)) admit(s, (draft) => open(draft, m));
   }
   s.minute += 1;
 }

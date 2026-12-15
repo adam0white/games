@@ -226,7 +226,7 @@ it('records a refusal once in plain words, in a current run', async () => {
     await page.evaluate(() => window.__murmur.say('up'));
     const journal = await page.locator('#journal').innerText();
     expect(journal).toContain(
-      'You suggested “Get up and put your feet on the floor.” She chose “Sleep for five more minutes.”',
+      'You suggested “Get up and put your feet on the floor.” She turned that down and chose “Sleep for five more minutes.”',
     );
     expect(journal).not.toMatch(/pencil’s way|She didn’t\. She|She put yours off/);
   } finally {
@@ -362,11 +362,10 @@ for (const viewport of [
       expect(other!.y).toBeGreaterThanOrEqual(cast!.y + cast!.height);
       await page.locator('#new').click();
       await page.locator('#menu').click();
-      const resumeBefore = await page.locator('#bp-close').evaluate((el) => (el as HTMLElement).offsetTop);
-      await page.getByText('Debug', { exact: true }).click();
-      expect(await page.locator('#bp-close').evaluate((el) => (el as HTMLElement).offsetTop)).toBeGreaterThan(
-        resumeBefore,
-      );
+      const resume = page.locator('#bp-close');
+      const resumeBefore = await resume.boundingBox();
+      await page.getByText('For developers', { exact: true }).click();
+      expect(await resume.boundingBox()).toEqual(resumeBefore);
       const download = page.waitForEvent('download');
       await page.locator('#bp-export').click();
       expect((await download).suggestedFilename()).toMatch(/^two-voices-.*\.json$/);

@@ -46,7 +46,7 @@ it('offers gameplay without a flag and keeps diagnostics collapsed beside privac
     expect(await page.locator('.continuity-panel, #passport-export, #return-shelf').count()).toBe(0);
     const debug = page.locator('.menu-links details');
     expect(await debug.getAttribute('open')).toBeNull();
-    expect(await debug.locator('summary').innerText()).toBe('Debug');
+    expect(await debug.locator('summary').innerText()).toBe('For developers');
     const privacy = await page.getByRole('link', { name: 'Lab privacy', exact: true }).boundingBox();
     const summary = await debug.locator('summary').boundingBox();
     expect(Math.abs(privacy!.y - summary!.y)).toBeLessThan(5);

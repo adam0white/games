@@ -46,7 +46,16 @@ import {
 } from '../sim/game.ts';
 import { departureReleaseDescription } from '../sim/one-cast.ts';
 import { weekStanding } from '../sim/standing.ts';
-import type { Answer, Final, GameState, GameStateSnapshot, Input, LogLine, Page } from '../sim/types.ts';
+import type {
+  Answer,
+  Final,
+  GameState,
+  GameStateSnapshot,
+  Input,
+  LogLine,
+  NewInput,
+  Page,
+} from '../sim/types.ts';
 import { freshCanonicalWeek } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
@@ -70,10 +79,13 @@ import {
   conversationWords,
   finalInputWords,
   finalNoteLabel,
+  intentionWords,
   quotedWords,
   sceneWords,
+  sentenceWords,
 } from './presentation.ts';
-import { replyWords } from './reply.ts';
+import { dayRecap, type RecapEvent, recapEvents, recapLabel, recapThreads } from './recap.ts';
+import { otherChoiceWords, replyWords } from './reply.ts';
 import { notebookTally } from './tally.ts';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
@@ -92,6 +104,7 @@ const STEADY_MINUTES_PER_SECOND = 50;
 /** How long the day's last answer stays before the evening page turns (ms). */
 const TURN_MS = 3000;
 const HOLD_MS = 600;
+const CHOICE_GUARD_MS = 350;
 
 interface Save {
   format?: 'murmur-save/2';
@@ -104,11 +117,9 @@ interface Save {
 }
 
 const notice = telemetryNotice();
-// Use the same minimum readable size as the opening.
-if (notice) {
-  notice.style.fontSize = 'max(17px, 1rem)';
-  notice.style.fontFamily = 'Arial, "Liberation Sans", sans-serif';
-  notice.style.paddingInline = '2px';
+// Use the game's palette and text sizing for the shared notice.
+for (const property of ['font', 'color', 'background', 'border', 'padding']) {
+  notice?.style.removeProperty(property);
 }
 
 const app = document.getElementById('app') as HTMLElement;
@@ -146,7 +157,9 @@ function prepareSound() {
 }
 document.addEventListener('pointerdown', prepareSound, { passive: true });
 document.addEventListener('keydown', prepareSound);
-let cardVisibleAt = -1e9;
+let renderedCard = '';
+let cardVisibleAt: number | null = null;
+let guardedChoices: HTMLButtonElement[] = [];
 let screen: 'title' | 'day' | 'evening' | 'end' = 'title';
 let feedbackOpen = false;
 // Presentation preference only; never saved or passed to the simulation.
@@ -164,12 +177,40 @@ const journalMarkup = new WeakMap<HTMLElement, string>();
 let history: { state: GameState; minute: number; applied: number; records: MomentRecord[] } | null = null;
 let toast = '';
 let failureRetry: (() => void) | null = null;
+const failedAdmissions = new WeakSet<GameState>();
+
+const cardKey = (card?: GameState['card']) => (card ? `${card.moment}@${card.openedAt}` : '');
 
 function recordFailure(error: unknown, message: string, retry: () => void) {
   console.warn('Two Voices could not complete the action.', error);
   diagnosticError = error instanceof Error ? error.message : String(error);
   toast = message;
   failureRetry = retry;
+}
+
+function tryAdvance(advance: (state: GameState) => void): boolean {
+  const current = s;
+  if (!current) return false;
+  try {
+    advance(current);
+    if (failedAdmissions.delete(current)) document.getElementById('admission-error')?.remove();
+    return true;
+  } catch (error) {
+    failedAdmissions.add(current);
+    diagnosticError = error instanceof Error ? error.message : String(error);
+    console.warn('Two Voices could not advance the day.', error);
+    if (!document.getElementById('admission-error')) {
+      const alert = document.createElement('p');
+      alert.id = 'admission-error';
+      alert.className = 'start-error';
+      alert.setAttribute('role', 'alert');
+      alert.textContent = 'This step could not finish. Try again or reload to resume your saved notebook.';
+      const anchor = app.querySelector('.state-strip, .page-body');
+      anchor?.after(alert);
+    }
+    drawStatus();
+    return false;
+  }
 }
 let wake: { release(): Promise<void> } | null = null;
 
@@ -261,7 +302,7 @@ async function readSave(): Promise<Save | null> {
 let saveGeneration = 0;
 let latestSave: Promise<void> = Promise.resolve();
 function writeSave() {
-  if (!s) return;
+  if (!s || failedAdmissions.has(s)) return;
   const generation = ++saveGeneration;
   try {
     assertCastMetadata(s);
@@ -349,7 +390,7 @@ function tally(marks: number, key: number): string {
   let p = '';
   for (let i = 0; i < marks; i++) {
     const x = 3 + i * 7;
-    p += `<path d="${wob(x, 5, x + 4, 17, key + i, 0.6)}"/>`;
+    p += `<path d="${wob(x, 5, x, 17, key + i, 0.35)}"/>`;
   }
   return `<svg class="tally" viewBox="0 0 ${w} 20" width="${w}" height="20" aria-hidden="true">${p}</svg>`;
 }
@@ -358,7 +399,7 @@ const tick = (key: number) =>
 const rule = (key: number) =>
   `<svg class="rule" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path d="${wob(2, 3, 298, 3, key, 1)}"/></svg>`;
 const header = (_menu = true, when = false) =>
-  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip" role="status"><span id="state-words"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true"><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div>` : ''}`;
+  `<header class="top"><span class="when">${when || screen !== 'title' ? `<span class="dayname notebook-text"><span id="dayname" class="long">${s ? DAY_NAMES[s.day] : ''}</span><span id="dayshort" class="short">${s ? DAY_NAMES[s.day]?.slice(0, 3) : ''}</span></span> <span class="clock" id="clock">${s ? (screen === 'evening' ? '· in bed' : screen === 'end' ? '· week is done' : clock(s.minute)) : ''}</span><span class="week-label" id="week-label" ${!s || weekOf(s.day) < 2 ? 'hidden' : ''}> · ${s && weekOf(s.day) === 3 ? 'third' : 'second'} week</span>` : ''}</span><div class="top-controls"><button class="info-btn" id="info" aria-label="Information">i</button><button class="menu-btn" id="menu" aria-label="Game menu">≡</button></div></header>${when ? `<div class="state-strip"><div class="state-time"><span id="state-words" role="status"></span><svg class="timer" viewBox="0 0 300 6" preserveAspectRatio="none" aria-hidden="true" hidden><path id="timer" pathLength="100" d="${wob(2, 3, 298, 3, 1, 1)}"/></svg></div><div id="next-choice-slot"></div></div>` : ''}`;
 const RANK: Record<Lean, number> = { yes: 4, 'if pushed': 3, later: 2, 'rather not': 1, no: 0, unknown: -1 };
 const credit = () =>
   `<p class="credit soft small">Dilan is a person from the <a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/">Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</a>.</p>`;
@@ -374,6 +415,7 @@ function resumeClock() {
   const now = performance.now();
   const paused = now - (menuPausedAt ?? now);
   answeredAt += paused;
+  if (cardVisibleAt !== null && guardedChoices.length) cardVisibleAt += paused;
   if (turnAt) turnAt += paused;
   last = now;
   menuPausedAt = null;
@@ -383,7 +425,9 @@ function bindHeader() {
   const toggle = (kind: 'info' | 'menu', open: () => void) => {
     const previous = activePanel;
     previous?.close();
-    if (previous?.kind !== kind) open();
+    if (previous?.kind === kind || activePanel?.kind === kind) return;
+    activePanel?.close();
+    open();
   };
   document.getElementById('menu')?.addEventListener('click', () => toggle('menu', backPage));
   document.getElementById('info')?.addEventListener('click', () => toggle('info', infoPage));
@@ -454,16 +498,22 @@ app.addEventListener('click', (event) => {
   const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-leave]');
   if (!link) return;
   event.preventDefault();
-  activePanel?.close();
+  const previous = activePanel;
   const label = link.textContent?.trim() ?? '';
+  const back =
+    previous?.kind === 'menu'
+      ? 'Back to the menu'
+      : link.closest('.feedback')
+        ? 'Back to Feedback'
+        : 'Back to the game';
   const panel = overlay(
     `<section class="other-ways" role="dialog" aria-modal="true" aria-label="${esc(label)}">
-      <button data-close>Back to the game</button><h2>${esc(label)}</h2>
+      <button data-close>${back}</button><h2>${esc(label)}</h2>
       <a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">Open ${esc(label)} in a new tab</a>
     </section>`,
     'backpage-wrap external-wrap',
     () => {
-      if (activePanel?.close === panel.close) activePanel = null;
+      if (activePanel?.close === panel.close) activePanel = previous;
     },
   );
   activePanel = { kind: 'external', close: panel.close };
@@ -481,10 +531,8 @@ function infoPage() {
             '<p>The words below each choice show how she feels about it.</p>',
             '<p>“She is willing.” A tap should be enough.</p>',
             '<p>“She may agree if you insist.” Holding could change her choice.</p>',
-            '<p>“She wants to do it later.” She would put it off. A hold will not change that now.</p>',
-            '<p>“She would choose a different way” means she might change your suggestion. “She is against it” means she would refuse it.</p>',
-            '<p>Trust is how much she believes you. The game shows no number. Your words get darker as she trusts you more. The pencil handwriting gets larger as she trusts the other voice more.</p>',
-            '<p>Insisting does not always cost trust, and it is not a promise she will agree. When she is already tired of being pushed, it can cost trust. A note above the choices says when holding works worse than tapping.</p>',
+            '<p>If tapping and holding would both fail, the note under the choice explains why.</p>',
+            '<p>Dilan tells you when she is more or less willing to listen. When her trust in you is low, she hears a hold as a weaker suggestion.</p>',
             '<p>If time runs out, she chooses for herself. The journal records that time ran out.</p>',
             '<p>Time passes faster between choices. Next choice moves the clock to her next choice, or to the end of the day if none is left. It never skips a choice.</p>',
             '<p>Pace in the Game menu changes the time between choices. The clock pauses in the menu and on this page.</p>',
@@ -525,9 +573,8 @@ function cue(lean: Lean, pushed: Lean): string {
   if (lean === 'yes') return 'She is willing.';
   if (lean === 'if pushed') return 'She might agree, but she would not like it.';
   if (pushed === 'yes' || pushed === 'if pushed') return 'She may agree if you insist.';
-  if (lean === 'rather not') return 'She would choose a different way.';
-  if (lean === 'later') return 'She wants to do it later. A hold will not change that now.';
-  return 'She is against it.';
+  if (pushed === 'unknown') return 'She might turn this down.';
+  return 'She would turn this down.';
 }
 
 let debugSeed = '';
@@ -704,6 +751,7 @@ async function newWeek(seed: number, version = GAME_VERSION, useShelf = true) {
       useShelf && !localDevelopment
         ? await freshCanonicalWeek(seed, () => attempt === loadGeneration, version)
         : newGame(seed, version);
+    runToCard(next);
   } catch (error) {
     if (attempt === loadGeneration) {
       recordFailure(
@@ -722,7 +770,6 @@ async function newWeek(seed: number, version = GAME_VERSION, useShelf = true) {
   if (attempt !== loadGeneration) return;
   clearSave();
   s = next;
-  runToCard(s);
   if (tutorial === 'result') tutorial = 'choice';
   warnedCard = '';
   carry = 0;
@@ -827,6 +874,8 @@ function day() {
   lab.screen(`day ${s.day}`);
   requestWake();
   drawn = { log: '', sheet: '' };
+  renderedCard = '';
+  cardVisibleAt = null;
   app.innerHTML = `<div class="day" id="dayroot">
     ${header(true, true)}
     ${toast ? `<div class="toast" id="toast">${esc(toast)}</div>` : ''}
@@ -866,17 +915,29 @@ function rate(nowMs: number): number {
 
 function frame(t: number) {
   if (!s) return;
-  const elapsed = Math.max(0, (t - Math.max(last, s.card ? cardVisibleAt : last)) / 1000);
+  const key = cardKey(s.card);
+  const visibleAt = key === renderedCard ? cardVisibleAt : null;
+  const elapsed = Math.max(0, (t - (s.card ? Math.max(last, visibleAt ?? t) : last)) / 1000);
   const dt = s.card ? elapsed : Math.min(0.25, elapsed);
   last = t;
-  if (menuPausedAt !== null || (tutorial === 'result' && s.phase === 'day' && !s.card)) {
+  if (
+    menuPausedAt !== null ||
+    failedAdmissions.has(s) ||
+    (tutorial === 'result' && s.phase === 'day' && !s.card)
+  ) {
     drawStatus();
     raf = requestAnimationFrame(frame);
     return;
   }
+  // This is the first frame able to show the card and its full timer together.
+  if (key && key === renderedCard && cardVisibleAt === null) cardVisibleAt = t;
+  if (guardedChoices.length && choiceAvailable(t)) {
+    for (const button of guardedChoices) button.disabled = false;
+    guardedChoices = [];
+  }
   if (s.phase === 'day') {
     if (fast) {
-      if (!s.card) runToCard(s);
+      if (!s.card) tryAdvance(runToCard);
     } else {
       carry +=
         dt *
@@ -887,7 +948,7 @@ function frame(t: number) {
       while (carry >= 1 && s.phase === 'day') {
         carry -= 1;
         const had = !!s.card;
-        step(s);
+        if (!tryAdvance(step)) break;
         if (had && !s.card) {
           if (tutorial === 'choice') tutorial = 'result';
           answeredAt = t;
@@ -917,7 +978,7 @@ function frame(t: number) {
 
 function currentView(): CardView | null {
   if (!s?.card) return null;
-  const key = `${s.card.moment}@${s.card.openedAt}`;
+  const key = cardKey(s.card);
   if (view?.key !== key) {
     const v = cardView(s);
     if (!v) return null;
@@ -947,8 +1008,8 @@ function drawDay() {
   }
   document.getElementById('dayroot')?.classList.toggle('has-card', !!s.card);
   const key = s.card
-    ? `card:${s.card.moment}:${s.card.openedAt}`
-    : `gap:${s.answer?.moment ?? ''}:${s.answer?.at ?? ''}:${doneLine(s, s.answer) ? 1 : 0}`;
+    ? `card:${cardKey(s.card)}`
+    : `${s.phase}:${s.answer?.moment ?? ''}:${s.answer?.at ?? ''}:${doneLine(s, s.answer) ? 1 : 0}`;
   if (drawn.sheet !== key) {
     drawn.sheet = key;
     drawSheet();
@@ -956,7 +1017,6 @@ function drawDay() {
     const j = document.getElementById('journal');
     if (j) j.scrollTop = j.scrollHeight;
   }
-  fitCard();
   drawStatus();
 }
 
@@ -974,22 +1034,12 @@ function records(): MomentRecord[] {
   return history.records;
 }
 
-/** What her recorded answer says about a hold she did not follow. Tap records add nothing. */
-function heldResultWords(record: MomentRecord): string {
-  if (!record.insisted) return '';
-  const verdict = record.answer.verdict;
-  if (verdict === 'refused') return '. She turned that down.';
-  if (verdict === 'deferred') return '. She put it off.';
-  if (verdict === 'modified') return '. She chose something close instead.';
-  return '';
-}
-
 function recordHtml(record: MomentRecord): string {
   const yours = record.said
-    ? `You ${record.insisted ? 'insisted on' : 'suggested'} ${esc(quotedWords(record.said.ink))}${record.said.id === record.chosen.id ? ' ✓' : `${heldResultWords(record)} She chose ${esc(quotedWords(record.chosen.ink))}`}`
+    ? `You ${record.insisted ? 'insisted on' : 'suggested'} ${esc(quotedWords(record.said.ink))}${record.said.id === record.chosen.id ? ' ✓' : esc(otherChoiceWords(record))}`
     : `You said nothing${record.quiet === 'timeout' ? ' because time ran out' : ''}. She chose ${esc(quotedWords(record.chosen.ink))}`;
   const a = record.answer;
-  const reply = s ? replyWords(s, a) : undefined;
+  const reply = s ? replyWords(s, a, record.chosenLabel) : undefined;
   const holdHint =
     s &&
     a.said &&
@@ -998,7 +1048,7 @@ function recordHtml(record: MomentRecord): string {
     insistCarries(s) &&
     !s.inputs.some((i) => i.kind === 'say' && i.insist) &&
     records().find((r) => r.answer.said && r.answer.said !== r.answer.chosen)?.answer.at === a.at;
-  return `<p class="record-yours">${yours}</p>${reply ? `<p class="record-reply her notebook-text">${esc(attributedWords(reply))} <span class="who">she says.</span></p>` : ''}${holdHint ? '<p class="hint">Next time, hold a choice to insist. It can cost trust.</p>' : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">She keeps these words in mind: “${esc(a.learned)}.”</p>` : ''}`;
+  return `<p class="record-yours">${yours}</p>${reply ? `<p class="record-reply her notebook-text">${esc(attributedWords(reply))} <span class="who">she says.</span></p>` : ''}${holdHint ? '<p class="hint">Next time, hold a choice to insist. It can cost trust.</p>' : ''}${thoughtHtml(a)}${a.learned ? `<p class="margin notebook-text">She keeps these words in mind: ${esc(quotedWords(sentenceWords(a.learned)))}</p>` : ''}`;
 }
 
 function drawJournal(lines: LogLine[]) {
@@ -1035,8 +1085,8 @@ function drawJournal(lines: LogLine[]) {
         l.who === 'pull'
           ? `<p class="jl ${past.get(l.at)?.answer.borrowed ? 'borrowed' : 'pencil other-voice'}">${esc(l.text)}</p>`
           : l.who === 'dilan'
-            ? `<p class="jl notebook-text her">“${esc(l.text.replace(/\.$/, ''))}.”</p>`
-            : `<p class="jl ${l.who === 'you' ? 'yours' : 'n'}"><span class="jt">${clock(l.at)}</span> ${esc(l.who === 'narrator' ? conversationWords(s, l.text) : l.text)}</p>`;
+            ? `<p class="jl notebook-text her">${esc(quotedWords(sentenceWords(l.text)))}</p>`
+            : `<p class="jl ${l.who === 'you' ? 'yours' : 'n'}"><span class="jt">${clock(l.at)}</span> ${esc(l.who === 'narrator' ? conversationWords(s, l.text, l.at) : l.text)}</p>`;
       entries.push({ key, html });
     }
   }
@@ -1075,26 +1125,25 @@ function drawJournal(lines: LogLine[]) {
   el.scrollTop = el.scrollHeight;
 }
 
-function fitCard() {
-  if (!s?.card || !matchMedia('(max-width: 699px)').matches) return;
-  const journal = document.getElementById('journal');
-  const text = app.querySelector<HTMLElement>('.card-text');
-  if (!journal || !text) return;
-  const overflow = text.scrollHeight - text.clientHeight;
-  if (overflow > 0) {
-    journal.style.flexBasis = `${clamp(journal.getBoundingClientRect().height - overflow, 64, 112)}px`;
-  }
+function choiceAvailable(at = performance.now()) {
+  return cardVisibleAt !== null && at - cardVisibleAt >= CHOICE_GUARD_MS;
 }
 
 function drawSheet() {
-  document.getElementById('journal')?.style.removeProperty('flex-basis');
   if (!s) return;
   const el = document.getElementById('sheet');
-  if (!el) return;
+  const nextSlot = document.getElementById('next-choice-slot');
+  if (!el || !nextSlot) return;
+  const key = cardKey(s.card);
+  if (key !== renderedCard) {
+    renderedCard = key;
+    cardVisibleAt = null;
+  }
+  guardedChoices = [];
   const v = currentView();
   if (v && s.card) {
+    nextSlot.replaceChildren();
     el.className = 'sheet open';
-    cardVisibleAt = performance.now();
     el.innerHTML = cardHtml(v);
     if (tutorial === 'choice') {
       const target = el.querySelector<HTMLButtonElement>('.opt');
@@ -1105,14 +1154,20 @@ function drawSheet() {
       );
       el.querySelector('[data-tutorial-skip]')?.addEventListener('click', finishTutorial);
     }
-    for (const b of el.querySelectorAll<HTMLButtonElement>('button.opt'))
-      bindChoice(b, (held) => sayIt(b.dataset.o ?? '', held), true);
+    const options = [...el.querySelectorAll<HTMLButtonElement>('button.opt')];
+    for (const b of options) bindChoice(b, (held) => sayIt(b.dataset.o ?? '', held), true);
     const silence = el.querySelector<HTMLButtonElement>('#hush');
     if (silence) bindChoice(silence, hush);
+    if (!choiceAvailable()) {
+      guardedChoices = silence ? [...options, silence] : options;
+      for (const button of guardedChoices) button.disabled = true;
+    }
     return;
   }
   el.className = 'sheet';
-  el.innerHTML = skippedPeopleNotice() + gapHtml(s.answer);
+  const canAdvance = s.phase === 'day' && s.answer && journalLines(s).some((line) => line.who === 'scene');
+  el.innerHTML = skippedPeopleNotice() + (canAdvance ? '' : gapHtml());
+  nextSlot.innerHTML = canAdvance ? '<button class="quiet" id="hurry">Next choice</button>' : '';
   if (tutorial === 'result' && s.answer) {
     el.insertAdjacentHTML(
       'afterbegin',
@@ -1121,16 +1176,12 @@ function drawSheet() {
     el.querySelector('[data-tutorial-skip]')?.addEventListener('click', finishTutorial);
     const next = document.getElementById('hurry');
     next?.classList.add('tutorial-target');
-    next?.insertAdjacentHTML(
-      'beforebegin',
-      '<p class="tutorial-prompt" data-tutorial-target>↓ Tap to reach the next choice.</p>',
-    );
   }
   document.getElementById('hurry')?.addEventListener('click', () => {
     if (tutorial === 'result') finishTutorial();
     if (s?.card || s?.phase !== 'day') return;
     carry = 0;
-    runToCard(s);
+    if (!tryAdvance(runToCard)) return;
     writeSave();
     drawDay();
   });
@@ -1144,10 +1195,14 @@ function cardHtml(v: CardView): string {
   // Holding helps only while she trusts you enough; when a hold would land worse than a tap, say so in words.
   // A hold below her trust line counts as a weaker suggestion than a tap, even when the words match.
   const pushSore = !insistCarries(s) || v.options.some((o) => RANK[o.pushed] < RANK[o.lean]);
-  const hint = pushSore ? 'She resists pressure now. Holding a choice works worse than tapping it.' : v.hint;
+  const hint = !insistCarries(s)
+    ? 'She hears a hold as a weaker suggestion now.'
+    : pushSore
+      ? 'She would listen more readily if you asked without holding.'
+      : v.hint;
   const pull = `<p class="voice-label other-label" data-voice="other">${v.borrowed ? 'Other voice, using your voice if you stay quiet' : 'Other voice'}</p><p class="pull notebook-text${v.borrowed ? ' borrowed' : ' other-voice'}" style="${v.borrowed ? inkStyle(tYou) : pencilStyle(tPull, 6)}">${esc(v.pullLine)}</p>`;
   const resolve = v.resolve
-    ? `<p class="resolve">${tally(v.resolve.marks, v.id.length)}<span class="notebook-text">${esc(v.resolve.line)}</span></p>`
+    ? `<p class="resolve">${tally(v.resolve.marks, v.id.length)}<span class="notebook-text">${esc(intentionWords(s, v.resolve.label))}</span></p>`
     : '';
   const forecast = v.forecast ? `<p class="thought notebook-text">${esc(v.forecast)}</p>` : '';
   const opts = v.options
@@ -1156,9 +1211,10 @@ function cardHtml(v: CardView): string {
         `<button class="opt" data-o="${esc(o.id)}" aria-keyshortcuts="Shift+Enter" title="Tap to suggest. Hold or press Shift+Enter to insist."><span class="fill"></span><span class="ink" style="${inkStyle(tYou)}">${esc(o.ink)}</span><span class="lean notebook-text">${esc(o.mood ?? cue(o.lean, o.pushed))}</span></button>`,
     )
     .join('');
-  return `<div class="card ink-in">
-    <div class="card-text">
+  return `<div class="card">
+    <div class="card-text" role="region" aria-label="Scene and other voice" tabindex="0">
       <p class="scene">${esc(sceneWords(s, v.scene, s.card?.openedAt ?? s.minute))}</p>
+      ${v.trustLine ? `<p class="stayed trust-line notebook-text">${esc(attributedWords(v.trustLine))} <span class="who">she thinks.</span></p>` : ''}
       ${resolve}${forecast}${pull}${recalled ? `<p class="stayed notebook-text">${esc(attributedWords(recalled))} <span class="who">she thinks.</span></p>` : ''}
       ${hint && (tutorial === 'off' || pushSore) ? `<p class="hint">${esc(hint)}</p>` : ''}
     </div>
@@ -1172,17 +1228,19 @@ function drawStatus() {
   const words = document.getElementById('state-words');
   const el = document.getElementById('timer');
   if (!words || !el || !s) return;
+  const clockStarted = s.card && cardVisibleAt !== null;
+  const paused = menuPausedAt !== null || failedAdmissions.has(s);
   let left = 0;
-  if (s.card) {
+  if (s.card && clockStarted) {
     const win = Math.max(1, s.card.closesAt - s.card.openedAt);
     left = clamp((s.card.closesAt - s.minute + 1 - (fast ? 0 : carry)) / win, 0, 1);
   }
   el.setAttribute('stroke-dasharray', `${(left * 100).toFixed(1)} 100`);
-  el.closest('svg')?.toggleAttribute('hidden', !s.card);
-  el.classList.toggle('urgent', left * CARD_SECONDS <= 10);
-  const cardKey = s.card ? `${s.card.moment}@${s.card.openedAt}` : '';
-  if (cardKey && left * CARD_SECONDS <= 10 && warnedCard !== cardKey && menuPausedAt === null) {
-    warnedCard = cardKey;
+  el.closest('svg')?.toggleAttribute('hidden', !clockStarted);
+  el.classList.toggle('urgent', !!clockStarted && left * CARD_SECONDS <= 10);
+  const key = cardKey(s.card);
+  if (clockStarted && left * CARD_SECONDS <= 10 && warnedCard !== key && !paused) {
+    warnedCard = key;
     if (!muted && sound?.state === 'running') {
       for (const delay of [0, 0.2]) {
         const tone = sound.createOscillator();
@@ -1196,25 +1254,25 @@ function drawStatus() {
       }
     }
   }
-  const status =
-    menuPausedAt !== null
-      ? 'Time is paused.'
-      : s.phase !== 'day'
-        ? 'The day is done.'
-        : s.card
+  const status = paused
+    ? 'Time is paused.'
+    : s.phase !== 'day'
+      ? 'The day is done.'
+      : s.card
+        ? clockStarted
           ? `${Math.ceil(left * CARD_SECONDS)} seconds to suggest`
-          : (performance.now() - answeredAt) / 1000 < READ_SECONDS
-            ? 'She is answering.'
-            : '';
+          : ''
+        : (performance.now() - answeredAt) / 1000 < READ_SECONDS
+          ? 'She is answering.'
+          : '';
   if (words.textContent !== status) words.textContent = status;
 }
 
-function gapHtml(a: Answer | null): string {
+function gapHtml(): string {
   if (!s) return '';
-  if (!a || !journalLines(s).some((line) => line.who === 'scene')) {
-    return `<div class="gap"><p class="soft">${s.day === 1 ? 'Her alarm is about to ring.' : 'The day starts.'}</p></div>`;
-  }
-  return '<div class="gap-actions"><p class="soft desktop-only">Her day continues. Her next choice will appear here.</p><button class="quiet" id="hurry" aria-label="Next choice">Next choice ⏩</button></div>';
+  return s.answer
+    ? ''
+    : `<div class="gap"><p class="soft">${s.day === 1 ? 'Her alarm is about to ring.' : 'The day starts.'}</p></div>`;
 }
 
 /** These are her reported thoughts, not a promise to agree next time. */
@@ -1229,9 +1287,11 @@ function thoughtHtml(answer: Answer): string {
 
 /** A release must belong to this control and card, and stay within tap distance. */
 function bindChoice(button: HTMLButtonElement, submit: (held: boolean) => void, canHold = false) {
-  const card = s?.card;
+  const state = s;
+  const key = cardKey(s?.card);
   let press: { id: number; x: number; y: number; at: number } | undefined;
-  const current = () => button.isConnected && s?.card === card && performance.now() - cardVisibleAt >= 300;
+  const current = () =>
+    button.isConnected && !button.disabled && s === state && cardKey(s?.card) === key && choiceAvailable();
   const cancel = () => {
     press = undefined;
     button.classList.remove('holding');
@@ -1265,14 +1325,18 @@ function bindChoice(button: HTMLButtonElement, submit: (held: boolean) => void, 
 
 /** Say nothing, now: she decides with only the pull. */
 function hush(): Answer | null {
+  return answerCard({ kind: 'quiet' });
+}
+
+function answerCard(input: NewInput): Answer | null {
   if (menuPausedAt !== null || s?.phase !== 'day' || !s.card) return null;
+  if (!tryAdvance((state) => queueInput(state, input))) return null;
   if (tutorial === 'choice') tutorial = 'result';
-  queueInput(s, { kind: 'quiet' });
   carry = 0;
   writeSave();
   answeredAt = performance.now();
   const a = s.answer;
-  if (fast) runToCard(s);
+  if (fast) tryAdvance(runToCard);
   drawDay();
   return a;
 }
@@ -1285,16 +1349,7 @@ function finishTutorial() {
 }
 
 function sayIt(option: string, insist: boolean): Answer | null {
-  if (menuPausedAt !== null || s?.phase !== 'day' || !s.card) return null;
-  if (tutorial === 'choice') tutorial = 'result';
-  queueInput(s, insist ? { kind: 'say', option, insist: true } : { kind: 'say', option });
-  carry = 0;
-  writeSave();
-  answeredAt = performance.now();
-  const a = s.answer;
-  if (fast) runToCard(s);
-  drawDay();
-  return a;
+  return answerCard(insist ? { kind: 'say', option, insist: true } : { kind: 'say', option });
 }
 
 // ---------- evening ----------
@@ -1309,7 +1364,7 @@ function evening() {
   lab.milestone(`day ${s.day} done`);
   app.innerHTML = `${header()}<div class="page notebook">
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}
-    <div class="page-body">${pageHtml(pg)}</div>
+    <div class="page-body">${pageHtml(pg, recapEvents(s))}</div>
     <div class="page-actions actions"><button class="primary" id="next">Continue to ${esc(DAY_NAMES[s.day + 1] ?? 'Saturday')}</button></div>
   </div>`;
   toast = '';
@@ -1318,10 +1373,15 @@ function evening() {
   document.getElementById('next')?.addEventListener('click', nextDay);
 }
 
-function pageHtml(pg: Page): string {
+function pageHtml(pg: Page, events: readonly RecapEvent[]): string {
   const k = pg.day * 7;
-  const kept = pg.kept.map((x, i) => `<li class="kept">${tick(k + i)} ${esc(x)}</li>`).join('');
-  const missed = pg.missed.map((x) => `<li class="missed"><s>${esc(x)}</s></li>`).join('');
+  const recap = dayRecap(pg.day, events, pg);
+  const kept = recap.checks
+    .map(({ label }, i) => `<li class="kept">${tick(k + i)} ${esc(recapLabel(label))}</li>`)
+    .join('');
+  const missed = recap.missed
+    .map((x) => `<li class="missed"><s>${esc(recapLabel(x, true))}</s></li>`)
+    .join('');
   const resolves = pg.resolves
     .map((r, i) => `<li>${tally(r.marks, k + 3 + i)}<span class="notebook-text">${esc(r.label)}</span></li>`)
     .join('');
@@ -1332,12 +1392,14 @@ function pageHtml(pg: Page): string {
     )
     .join('');
   const alone = [...new Set(pg.turnedAlone)]
-    .map((x) => `<p class="notebook-text her">I did that without your advice. “${esc(x)}.”</p>`)
+    .map(
+      (x) =>
+        `<p class="notebook-text her">I did that without your advice. ${esc(quotedWords(sentenceWords(x)))}</p>`,
+    )
     .join('');
   return `<h2 class="notebook-text dayhead">${esc(DAY_NAMES[pg.day] ?? '')}, in bed</h2>
     ${rule(k)}
-    ${pg.review ? `<p class="review notebook-text">${esc(pg.review)}</p>` : ''}
-    <p class="notebook-text her">${esc(pg.herLine)}</p>
+    ${recap.highlights.map((event) => `<p class="n" data-day-event="${esc(event.moment)}">${esc(event.text)}</p>`).join('')}
     ${alone}
     ${kept || missed ? `<ul class="km">${kept}${missed}</ul>` : ''}
     ${resolves ? `<div class="block"><p class="label">Her intentions · more marks mean a stronger intention</p><ul class="resolves">${resolves}</ul></div>` : ''}
@@ -1347,10 +1409,10 @@ function pageHtml(pg: Page): string {
 
 function nextDay() {
   if (s?.phase !== 'evening') return;
-  queueInput(s, { kind: 'next' });
+  if (!tryAdvance((state) => queueInput(state, { kind: 'next' }))) return;
   writeSave();
   answeredAt = -1e9;
-  if (fast) runToCard(s);
+  if (fast) tryAdvance(runToCard);
   enter();
 }
 
@@ -1360,14 +1422,19 @@ function ending() {
   cancelAnimationFrame(raf);
   if (!s?.final) return;
   const f = s.final;
+  const events = recapEvents(s);
+  const pages = s.pages.map((page) => ({
+    ...page,
+    kept: dayRecap(page.day, events, page).checks.map((check) => check.label),
+  }));
+  const standing = weekStanding({ ...s, pages });
   screen = 'end';
   lab.screen('ending');
   lab.milestone('ending reached');
-  const standing = weekStanding(s);
   if (standing) lab.milestone(`week ${standing.kind}`);
   app.innerHTML = `${header()}<div class="page notebook">
     ${toast ? `<div class="toast">${esc(toast)}</div>` : ''}
-    <div class="page-body">${finalHtml(f)}
+    <div class="page-body">${finalHtml(f, events, standing)}
     ${
       s.returnChapter
         ? `<section><h2 class="notebook-text">Back from the garden</h2><p>${esc(s.log.findLast((line) => line.text.startsWith('I am back from the garden.'))?.text ?? '')}</p><p>The previous week stays in this notebook. Another week continues from her visit.</p></section>`
@@ -1402,7 +1469,10 @@ function ending() {
   });
   document.getElementById('another')?.addEventListener('click', () => {
     if (!s || !canAnotherWeek(s)) return;
-    s = anotherWeek(s);
+    const advanced = tryAdvance((state) => {
+      s = anotherWeek(state);
+    });
+    if (!advanced) return;
     carry = 0;
     void gateContinuity(recordingState(s));
     writeSave();
@@ -1420,18 +1490,31 @@ function ending() {
   document.getElementById('send')?.addEventListener('click', () => feedback());
 }
 
-function stripHtml(f: Final): string {
+function stripHtml(f: Final, events: readonly RecapEvent[]): string {
   const short = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   const strip = f.strip
-    .map(
-      (d, i) =>
-        `<div class="sday"><span class="notebook-text">${short[weekdayOf(d.day)] ?? ''}</span>${d.kept.map((x, j) => `<span class="kept">${tick(i * 5 + j)}${esc(x.replace(/^my /, ''))}</span>`).join('')}${d.missed.map((x) => `<span class="missed"><s>${esc(x.replace(/^my /, ''))}</s></span>`).join('')}</div>`,
-    )
+    .map((d, i) => {
+      const recap = dayRecap(d.day, events, d);
+      const kept = recap.checks
+        .map(
+          ({ label, event }, j) =>
+            `<details class="recap-check kept" data-recap-event="${esc(event.moment)}"><summary>${tick(i * 5 + j)}${esc(recapLabel(label))}</summary><p><time>${clock(event.end)}</time> ${esc(event.text)}</p></details>`,
+        )
+        .join('');
+      const missed = recap.missed
+        .map((x) => `<span class="missed"><s>${esc(recapLabel(x, true))}</s></span>`)
+        .join('');
+      return `<div class="sday"><span class="notebook-text">${short[weekdayOf(d.day)] ?? ''}</span>${kept}${missed}</div>`;
+    })
     .join('');
   return `<div class="strip">${strip}</div>`;
 }
 
-function finalHtml(f: Final): string {
+function finalHtml(
+  f: Final,
+  events: readonly RecapEvent[],
+  standing: ReturnType<typeof weekStanding>,
+): string {
   const week = s ? weekOf(s.day) : 1;
   const outcomes = !!s && week === 3 && isOutcomesEdition(s.version);
   const drafts = s?.past ?? [];
@@ -1442,18 +1525,21 @@ function finalHtml(f: Final): string {
         `<span class="phrase notebook-text" style="opacity:${(0.45 + clamp(ph.weight, 0, 1) * 0.55).toFixed(2)};font-size:${(19 + clamp(ph.weight, 0, 1) * 8).toFixed(0)}px">${esc(ph.text)}</span>`,
     )
     .join('');
-  const unasked = f.unasked.map((x) => `<p class="notebook-text her">${esc(x)}.</p>`).join('');
+  const unasked = f.unasked.map((x) => `<p class="notebook-text her">${esc(sentenceWords(x))}</p>`).join('');
   const finalInput = s && week !== 2 && !outcomes ? finalInputWords(s, records()) : undefined;
   const noteLabel = s ? finalNoteLabel(s, f) : '';
-  const standing = s ? weekStanding(s) : null;
+  const threads = week === 1 ? recapThreads(f.threads ?? [], events) : (f.threads ?? []);
+  const saturday = s ? dayRecap(s.day, events).highlights : [];
+  const outcome = week === 1 && f.sent !== 'send' ? undefined : f.line;
   return `<h2 class="notebook-text dayhead">Saturday</h2>
     ${rule(61)}
     ${standing ? `<div class="standing standing-${standing.kind}" role="status"><p class="standing-title">${esc(standing.title)}</p><p class="n">${esc(standing.line)}</p></div>` : ''}
     ${f.note && noteLabel ? `<div class="voicenote"><p class="label">${esc(noteLabel)}</p><p class="note">“${esc(f.note)}”</p></div>` : ''}
     ${finalInput ? `<p class="final-input notebook-text">${esc(finalInput)}</p>` : ''}
-    <p class="n">${esc(f.line)}</p>
-    ${(f.threads ?? []).length > 0 ? `<div class="block threads"><p class="label">What else happened</p>${(f.threads ?? []).map((x) => `<p class="n">${esc(x)}</p>`).join('')}</div>` : ''}
-    <div class="week-pages">${drafts.map((prior, index) => `<div class="block first-week"><p class="label">${weekLabel[index]}</p><p class="n">${esc(prior.line)}</p>${stripHtml(prior)}</div>`).join('')}<div class="block current-week"><p class="label">${weekLabel[week - 1]}</p>${stripHtml(f)}</div></div>
+    ${saturday.map((event) => `<p class="n" data-day-event="${esc(event.moment)}">${esc(event.text)}</p>`).join('')}
+    ${outcome ? `<p class="n">${esc(outcome)}</p>` : ''}
+    ${threads.length > 0 ? `<div class="block threads"><p class="label">What else happened</p>${threads.map((x) => `<p class="n">${esc(x)}</p>`).join('')}</div>` : ''}
+    <div class="week-pages">${drafts.map((prior, index) => `<div class="block first-week"><p class="label">${weekLabel[index]}</p>${index > 0 || prior.sent === 'send' ? `<p class="n">${esc(prior.line)}</p>` : ''}${stripHtml(prior, events)}</div>`).join('')}<div class="block current-week"><p class="label">${weekLabel[week - 1]}</p>${stripHtml(f, events)}</div></div>
     ${phrases ? `<div class="block margin-list"><p class="label">Words she now uses herself · larger words mean more practice</p><div class="phrases">${phrases}</div></div>` : ''}
     ${unasked ? `<div class="block"><p class="label">What she did without your advice</p>${unasked}</div>` : ''}
     <div class="block hands"><p class="label">Trust in the two voices</p>${handsHtml(f)}</div>`;
@@ -1487,8 +1573,9 @@ function backPage() {
   lab.screen('back page');
   const { el, close } = overlay(
     `<section class="backpage" role="dialog" aria-modal="true" aria-label="Game menu">
-    ${skippedPeopleNotice()}
     <div class="menu-heading"><h2>Game menu${s && screen !== 'title' ? ` · ${esc(DAY_NAMES[s.day]?.slice(0, 3) ?? '')} ${clock(s.card?.openedAt ?? journalMinute(s))}` : ''}</h2><button data-close aria-label="Close game menu">×</button></div>
+    <div class="menu-body">
+    ${skippedPeopleNotice()}
     ${screen === 'day' ? '<p class="soft small">Time is paused while this menu is open.</p>' : ''}
     ${`<fieldset class="menu-speed"><legend>Pace between moments</legend><p class="caption">Pace changes the time between choices. Steady keeps an even speed.</p>${(['automatic', 'slow', 'steady', 'fast'] as const).map((value) => `<button class="chip" data-speed="${value}" aria-pressed="${pacing === value}">${value.charAt(0).toUpperCase() + value.slice(1)}</button>`).join('')}</fieldset>`}
     ${screen === 'day' ? `<button class="row" id="bp-tutorial">${readPref('murmur-tutorial-done') ? 'Replay guide' : 'Show guide'}</button>` : ''}
@@ -1500,13 +1587,15 @@ function backPage() {
     <a class="row" data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/games/">All games</a>
     <a class="row" data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/people/">${esc(PEOPLE_ACROSS_GAMES)}</a>
     ${s ? '<button class="row" id="bp-export">Download this run</button>' : ''}
-    <div class="menu-footer"><div id="menu-recording"></div><div class="menu-links"><a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details><summary>Debug</summary><div class="debug-content">
+    <div class="menu-footer"><div id="menu-recording"></div><div class="menu-links"><a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details><summary>For developers</summary><div class="debug-content">
+      <h3>Debug</h3>
       <p class="soft small provenance">${s ? `Week ${weekOf(s.day)} · run ${s.seed} · edition ${s.version} · ` : ''}Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</p>
       <label>Seed for next game <input id="debug-seed" inputmode="numeric" pattern="[0-9]*" value="${esc(debugSeed)}" placeholder="Random" /></label>
       <button id="load">Load a playtest run</button><input type="file" id="file" accept="application/json,.json" hidden />
       ${s ? '<button id="bp-replay">Verify replay</button>' : ''}<p id="debug-status" role="status"></p>
       <pre>${esc(diagnosticError)}</pre>
     </div></details></div></div>
+    </div>
     <button class="primary" id="bp-close">${screen === 'title' ? 'Close' : 'Resume'}</button>
   </section>`,
     'backpage-wrap',
@@ -1641,6 +1730,7 @@ document.addEventListener('visibilitychange', () => {
   if (s && screen === 'day') {
     if (hiddenAt !== null && menuPausedAt === null) {
       answeredAt += now - hiddenAt;
+      if (cardVisibleAt !== null && guardedChoices.length) cardVisibleAt += now - hiddenAt;
       if (turnAt) turnAt += now - hiddenAt;
     }
     cancelAnimationFrame(raf);
@@ -1702,8 +1792,11 @@ export const tester = {
   skipToCard() {
     if (!s) return null;
     if (s.phase === 'day') {
-      while (s.card) step(s);
-      runToCard(s);
+      const advanced = tryAdvance((state) => {
+        while (state.card) step(state);
+        runToCard(state);
+      });
+      if (!advanced) return s;
       writeSave();
     }
     if (s.phase === 'day') {

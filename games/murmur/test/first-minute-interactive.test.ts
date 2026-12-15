@@ -345,7 +345,8 @@ it('shows new entries above the controls at phone size and keeps a way back from
       await page.getByRole('link', { name: label, exact: true }).click();
       const returnPanel = page.getByRole('dialog', { name: label });
       expect(await returnPanel.getByRole('link').getAttribute('target')).toBe('_blank');
-      await returnPanel.getByRole('button', { name: 'Back to the game' }).click();
+      await returnPanel.getByRole('button', { name: 'Back to the menu' }).click();
+      await page.locator('#bp-close').click();
       expect(await returnPanel.count()).toBe(0);
       expect(await page.evaluate(() => window.__murmur.state?.inputs.length)).toBe(1);
     }
