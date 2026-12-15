@@ -1,0 +1,129 @@
+/** The static title page in a real browser, with the game's own script held back as a slow connection would. */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type Browser, chromium, type Page } from 'playwright';
+import { build, type PreviewServer, preview } from 'vite';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+
+let server: PreviewServer;
+let browser: Browser;
+let origin: string;
+const outDir = mkdtempSync(join(tmpdir(), 'two-voices-title-'));
+beforeAll(async () => {
+  await build({ logLevel: 'silent', build: { outDir, emptyOutDir: true } });
+  server = await preview({
+    build: { outDir },
+    preview: { host: '127.0.0.1', port: 0 },
+  });
+  origin = server.resolvedUrls?.local[0] ?? '';
+  browser = await chromium.launch();
+}, 180_000);
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+  rmSync(outDir, { recursive: true, force: true });
+});
+
+/** The page with its game held back, and the way to let the game arrive. */
+async function open(page: Page, address = ''): Promise<() => void> {
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.route('https://human.adamwhite.work/**', (route) => route.abort());
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
+  await page.route('**/assets/app-*.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(origin + address, { waitUntil: 'commit' });
+  await page.locator('[data-first-start]').waitFor();
+  return arrive;
+}
+const places = (page: Page, button: string) =>
+  page.evaluate(
+    (selector) =>
+      ['h1', '.page-body p', '.title-scene', '.lk-telemetry-notice', selector].map((name) => {
+        const { x, y, width, height } =
+          document.querySelector(name)?.getBoundingClientRect() ?? new DOMRect();
+        return [name === selector ? 'button' : name, x, y, width, height];
+      }),
+    button,
+  );
+
+it.each([
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+])(
+  'gives way to the game without moving at $width×$height',
+  async (viewport) => {
+    const page = await browser.newPage({ viewport });
+    const arrive = await open(page);
+    await page.getByRole('button', { name: 'Start', exact: true }).waitFor();
+    const before = await places(page, '[data-first-start]');
+    arrive();
+    await page.locator('#new').waitFor();
+    expect(await places(page, '#new')).toEqual(before);
+    expect(await page.locator('[data-first-title]').count()).toBe(0);
+    expect(await page.getByText('We record and link play').count()).toBe(1);
+    await page.close();
+  },
+  60_000,
+);
+
+it('keeps an early press, and never offers Start over a saved week', async () => {
+  const page = await browser.newPage();
+  let arrive = await open(page);
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  expect(await page.locator('[data-first-start]').textContent()).toBe('Opening…');
+  arrive();
+  await page.locator('#hush').waitFor();
+  await page.locator('#hush').click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('murmur-week-v1'))).not.toBeNull();
+
+  arrive = await open(page);
+  // The first script has run once it has put away a notice this player has seen; only then would Start be offered.
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-first-notice]')?.hidden);
+  await page.evaluate(() => indexedDB.databases());
+  expect(await page.locator('[data-first-start]').textContent()).toBe('Loading…');
+  expect(await page.locator('[data-first-start]').isDisabled()).toBe(true);
+  arrive();
+  await page.locator('#cont').waitFor();
+  expect(await page.locator('.page-actions button').first().textContent()).toContain('Resume');
+  await page.close();
+}, 90_000);
+
+it('offers no week and claims no recording at an address for another story', async () => {
+  const page = await browser.newPage();
+  const arrive = await open(page, '?with=call');
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('[data-first-notice]')?.hidden);
+  expect(await page.locator('[data-first-start]').textContent()).toBe('Loading…');
+  arrive();
+  await page.getByRole('heading', { name: 'A phone call' }).waitFor();
+  expect(await page.getByText('We record and link play').count()).toBe(0);
+  await page.close();
+}, 60_000);
+
+it('says so when the game cannot be fetched', async () => {
+  const page = await browser.newPage();
+  await page.route('**/assets/app-*.js', (route) => route.abort());
+  await page.goto(origin, { waitUntil: 'commit' });
+  await page.getByRole('button', { name: 'The game did not load. Try again' }).waitFor();
+  expect(await page.locator('h1').textContent()).toBe('Two Voices');
+  await page.close();
+}, 60_000);
+
+it('plays Dilan’s week without the later stories, and says when one of them did not arrive', async () => {
+  const page = await browser.newPage();
+  await page.route('**/assets/campaigns-*.js', (route) => route.abort());
+  await page.goto(`${origin}?with=halil`);
+  await page.getByText('This part did not load. Check your connection, then reload the page.').waitFor();
+  await page.locator('#new').click();
+  await page.locator('#hush').waitFor();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto(`${origin}?with=halil`);
+  await page.getByText('Halil is sixty-one.').waitFor();
+  await page.close();
+}, 60_000);

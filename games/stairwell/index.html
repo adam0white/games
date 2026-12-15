@@ -12,13 +12,36 @@
     <link rel="apple-touch-icon" href="/stairwell/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- For print until the script has run, so the words never wait for a font. -->
     <link
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap"
       rel="stylesheet"
+      media="print"
     />
   </head>
   <body>
-    <div id="app"></div>
+    <!-- The title page, for the seconds before the game arrives (shared/first-title.ts). The words and their order are
+         those the game draws; test/first-title.test.ts compares the two. -->
+    <div id="app">
+      <div class="page title" data-first-title>
+        <header class="topbar"><div class="topbar-words"><a href="https://pocketpicnic.party/?who=story" target="_blank" rel="noopener">All games</a></div><span class="menu-slot"><button type="button" class="game-menu" aria-label="Game menu" disabled>≡</button></span></header>
+        <div class="title-building"></div>
+        <main class="page-body">
+          <div class="title-premise"><h1>The Stairwell</h1></div>
+          <article class="title-notebook">
+            <h2>Monday’s note</h2>
+            <p class="hand">You’re the new caretaker. Collect the bread from the bakery and bring it to the flats before breakfast.</p>
+            <p>There are five occupied flats. Deliver the orders and take down the bins. On Sunday the residents vote on your extra pay.</p>
+          </article>
+          <button type="button" data-a="other" disabled>Other ways to begin ▸</button>
+        </main>
+        <div class="action-bar">
+          <button type="button" class="primary" data-first-start="Begin on Monday" disabled>Loading…</button>
+          <div class="footer">People by the Human Framework</div>
+        </div>
+      </div>
+    </div>
+    <footer data-first-notice style="flex: none; width: 100%; box-sizing: border-box; padding: 7px 12px calc(7px + var(--safe-b)); border-top: 1px solid var(--ink-soft); background: var(--paper-2); color: var(--ink); text-align: center; font: 14px / 1.35 var(--text)"><p class="lk-telemetry-notice" style="margin: 0; pointer-events: none">We record and link play across games on this device.</p></footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
