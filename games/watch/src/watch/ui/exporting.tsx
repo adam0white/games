@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FeedbackChoices, feedbackMessage } from '../../shared/FeedbackChoices.tsx';
 import { optionalFeedbackRun } from '../../shared/feedback-run.ts';
 import { gameLabs } from '../../shared/lab.tsx';
+import { labRecord } from '../lab-record.ts';
 import type { WatchActions } from './useWatch.ts';
 
 const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
@@ -190,7 +191,9 @@ export function FeedbackScreen({
     const message = feedbackMessage(feedbackLabel, verdict, note);
     try {
       const includeRun = recording.on || sharePlay;
-      const run = includeRun ? await optionalFeedbackRun(() => actions.exportRun()) : undefined;
+      const run = includeRun
+        ? await optionalFeedbackRun(async () => labRecord(await actions.exportRun()))
+        : undefined;
       await lab.sendFeedback(message, { name: name.trim(), sharePlay, ...(run ? { run } : {}) });
       try {
         if (name.trim()) localStorage.setItem(NAME_KEY, name.trim());

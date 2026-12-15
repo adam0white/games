@@ -2,11 +2,10 @@
  * A run: the state plus the Keeper's input log, stamped by sim minute. Inputs apply between minutes, so the
  * same seed and log give the same run whatever the real-time pacing was. The playtest export is the seed, the
  * log and the end state; `replay` rebuilds the end state from seed and log and is pinned by `run.test.ts`.
- * The full state holds every person's memory and is too long to paste, so the export's `end` is the game state
- * with each person summarised (`EndState`) plus two hashes. `ruleHash` covers the rule state only (`ruleState`: what
- * the rules decide, without the words they are told in), and a replay on a later build of the same scenario must
- * match it. `fullHash` covers the whole state, words included; it matches only on the build that made the export,
- * so a wording change does not break older exports (watch.md, Export provenance and hash policy).
+ * The full state holds every person's memory and is megabytes long, so the export's `end` is a summary (`RunSummary`)
+ * with one hash. `ruleHash` covers the rule state only (`ruleState`: what the rules decide, without the words they
+ * are told in), and a replay on a later build of the same scenario must match it (watch.md, Export provenance and
+ * hash policy).
  */
 
 import type { CastChapter } from '../../shared/cast-chapter.ts';
@@ -205,12 +204,49 @@ function summarise(s: WatchState): PersonSummary[] {
 
 /** The rule-state hash of a state (see `ruleState`). */
 export function ruleHash(s: WatchState): string {
-  installActorViews(s);
-  saveActors(s);
   return fnv(JSON.stringify(ruleState(s)));
 }
 
-/** The export's view of a state (see the file comment). */
+/**
+ * What leaves the game beside the seed and the input log, in a download, a feedback note or a lab record: how the
+ * run stands, in a few kilobytes. The saved copy and the people's archive are megabytes and the log rebuilds both, so
+ * neither may be added here. Nothing here needs the people's history to be packed.
+ */
+export interface RunSummary {
+  year: number;
+  phase: WatchState['phase'];
+  minute: number;
+  night: number;
+  winterNight: number;
+  nights: number;
+  grain: number;
+  yearGrain: WatchState['yearGrain'];
+  history: WatchState['history'];
+  villagers: { id: string; status: string }[];
+  people: PersonSummary[];
+  ruleHash: string;
+}
+
+export function runSummary(s: WatchState): RunSummary {
+  installActorViews(s);
+  const people = summarise(s);
+  return structuredClone({
+    year: s.year,
+    phase: s.phase,
+    minute: s.minute,
+    night: s.night,
+    winterNight: s.winterNight,
+    nights: s.winter.nights,
+    grain: s.grain,
+    yearGrain: s.yearGrain,
+    history: s.history,
+    villagers: Object.values(s.cast).map((v) => ({ id: v.id, status: v.status })),
+    people,
+    ruleHash: fnv(JSON.stringify(ruleState(s, people))),
+  });
+}
+
+/** Everything about a state but its people's archive, with a hash of all of it: for proving two runs the same. */
 export function endState(s: WatchState): EndState {
   installActorViews(s);
   saveActors(s);
@@ -312,7 +348,7 @@ export interface PlaytestExport {
   seed: number;
   inputs: LogEntry[];
   endMinute: number;
-  end: EndState;
+  end: RunSummary;
   /**
    * The worker's clock diagnostic (WATCH-cold-timing), added to the downloaded file only; replay ignores it. Real
    * milliseconds offered by the page and admitted to the clock (each tick is capped), over the run and over the
@@ -610,7 +646,7 @@ export class WatchRun {
       seed: this.seed,
       inputs: this.log.map((e) => ({ m: e.m, i: { ...e.i } })),
       endMinute: this.state.minute,
-      end: endState(this.state),
+      end: runSummary(this.state),
       ...(this.fileOrigin ? { fileOrigin: true } : {}),
     };
   }

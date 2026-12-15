@@ -34,7 +34,7 @@ it('restores ordinary downloaded runs and continues with the same next minute', 
     send({ type: 'input', input: { k: 'start' } });
     send({ type: 'input', input: { k: 'begin' } });
     const data = download(1);
-    expect(data.snapshot).toBeUndefined();
+    expect(data).not.toHaveProperty('snapshot');
     const control = new WatchRun(7);
     control.input({ k: 'start' });
     control.input({ k: 'begin' });
@@ -56,7 +56,7 @@ it('restores ordinary downloaded runs and continues with the same next minute', 
       );
       expect(loaded).toEqual({ type: 'fileLoaded', ok: true, seed: 7, gen });
       file = download(gen);
-      expect(file.snapshot).toBeUndefined();
+      expect(file).not.toHaveProperty('snapshot');
       for (let i = 0; i < 20; i++) {
         const before = replies.length;
         send({ type: 'tick', dtMs: 50 });
@@ -172,8 +172,8 @@ it('loads its own saved page and restores cast metadata', async () => {
             reply.gen === 1 &&
             reply.value !== null &&
             typeof reply.value === 'object' &&
-            'castLocalOnly' in reply.value &&
-            reply.value.castLocalOnly === true,
+            'inputs' in reply.value &&
+            reply.value.inputs === 1,
         ),
       ).toBe(true),
     );
@@ -356,7 +356,8 @@ it('keeps complete text-file imports nonowning and byte-bound through re-downloa
       expect(data.castSources).toEqual({});
       expect(data.castSkipped).toEqual([]);
       expect(data.castLocalOnly).toBe(true);
-      expect(exported.data.snapshot).toEqual(original.snapshot);
+      // A page inside an incoming file is neither read nor sent on.
+      expect(exported.data).not.toHaveProperty('snapshot');
       // The incoming bytes were not rewritten, and the foreign shared scope in them is not carried over.
       expect(JSON.parse(bytes)).toEqual(previous);
       expect(previous.castAuthority).toEqual(gen === 1 ? original.castAuthority : localCastAuthority());

@@ -7,13 +7,12 @@ import { endState, replay, ruleHash, scenarioForState, WatchRun } from './run.ts
 import { startWinter, YEAR_DAYS } from './season.ts';
 import { buildFrame } from './view.ts';
 
-it('exports a complete current actor archive alongside the mounted game input log', () => {
+it('exports the input log and a summary that the log replays to', () => {
   const run = new WatchRun(7);
   run.input({ k: 'start' });
   run.input({ k: 'begin' });
   run.step();
   const file = JSON.parse(JSON.stringify(run.export()));
-  expect(file.end.actors.archive.archive.format).toBe('hf-run');
   expect(ruleHash(replay(file))).toBe(file.end.ruleHash);
 });
 

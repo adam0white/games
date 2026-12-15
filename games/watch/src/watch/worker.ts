@@ -19,6 +19,7 @@ import { requireValue } from '../shared/require-value.ts';
  * failing only leaves the shelf empty.
  */
 import { hostWorker } from '../shared/worker-host.ts';
+import { labRecord } from './lab-record.ts';
 import { type MainToWorker, WATCH_SCENARIO_VERSION, type WorkerReply } from './protocol.ts';
 import { canRestoreSeason } from './season-recovery.ts';
 import { actorRuntime } from './sim/actor.ts';
@@ -182,13 +183,21 @@ function save(kind: PageInfo['kind']): void {
     // The page is saved either way.
   }
   const gen = host.gen;
+  // This goes to the lab, which takes a limited number of bytes a day. The page itself is megabytes and never goes.
+  const marker = {
+    scenario: WATCH_SCENARIO_VERSION,
+    seed: run.seed,
+    phase: s.phase,
+    minute: s.minute,
+    inputs: run.log.length,
+  };
   void savePage(info, text).then((ok) => {
     if (!ok) {
       saving = false;
       postShelf();
       return;
     }
-    host.post({ type: 'saved', value: JSON.parse(text) }, gen);
+    host.post({ type: 'saved', value: marker }, gen);
     void keepView(id, text, view, kind !== 'auto');
   });
 }
@@ -511,8 +520,9 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
     if (!fileMode) throw new Error('Open a file session first.');
     const operation = ++loadOperation;
     void (async () => {
-      const raw = (await checkGameFile(msg.text)) as unknown as PlaytestExport & {
-        snapshot?: Snapshot;
+      // A file from an earlier version may carry a whole saved page. Only the seed, the log and the summary are read.
+      const { snapshot: _page, ...raw } = (await checkGameFile(msg.text)) as unknown as PlaytestExport & {
+        snapshot?: unknown;
         fileOrigin?: true;
       };
       if (
@@ -524,25 +534,12 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       )
         throw new Error('A complete current Watch native file is required.');
       if (raw.framework !== FRAMEWORK_PACKAGE_VERSION) throw new Error(WATCH_OLD_SAVE);
-      const state = replay(raw);
-      const expected: Snapshot = {
-        scenario: raw.scenario,
-        seed: raw.seed,
-        log: raw.inputs,
-        state,
-        ...(raw.fileOrigin ? { fileOrigin: true } : {}),
-      };
-      if (Object.hasOwn(raw, 'snapshot') && stableStringify(expected) !== stableStringify(raw.snapshot))
-        throw new Error('The complete Watch state does not replay. Keep the original file.');
-      // Ordinary downloads already include the input log and the actor archive in their end state.
-      // Recover the missing snapshot by replay, then check the full envelope before installing it.
-      const snapshot = raw.snapshot ?? expected;
-      const next = WatchRun.resume(snapshot);
-      if (
-        stableStringify(next.snapshot()) !== stableStringify(snapshot) ||
-        stableStringify(next.export().end) !== stableStringify(raw.end)
-      )
-        throw new Error('The Watch native envelope differs from its complete state.');
+      const next = WatchRun.rebuilt(
+        { seed: raw.seed, log: raw.inputs, ...(raw.fileOrigin ? { fileOrigin: true } : {}) },
+        replay(raw),
+      );
+      if (stableStringify(next.export().end) !== stableStringify(raw.end))
+        throw new Error('The Watch native file does not replay to its own summary. Keep the original file.');
       buildFrame(next.state, 0, false);
       const source = await importedFileRecord(raw as unknown as Record<string, unknown>, msg.text);
       if (operation !== loadOperation) return;
@@ -722,7 +719,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         host.post({
           type: 'telemetry',
           requestId: msg.requestId,
-          run: recordFile(run, { ...run.export(), snapshot: run.snapshot() }, fileImport),
+          run: recordFile(run, labRecord(run.export()), fileImport),
           logs: run.state.chronicle,
         });
       return;
@@ -738,7 +735,6 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
                 ? {
                     ...imported,
                     ...run.export(),
-                    ...(Object.hasOwn(imported, 'snapshot') ? { snapshot: run.snapshot() } : {}),
                     build: typeof imported.build === 'string' ? imported.build : 'dev',
                     // The file session's own local, nonowning scope replaces whatever the incoming file carried.
                     castAuthority,

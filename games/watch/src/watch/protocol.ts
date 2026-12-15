@@ -48,11 +48,7 @@ export type WorkerReply =
   | TelemetryReply
   /** Last input processed by this worker, including refusals; not simulation acceptance. */
   | { type: 'frame'; frame: Frame; speed: Speed; inputAck?: number }
-  | {
-      type: 'exported';
-      requestId: number;
-      data: PlaytestExport & { snapshot?: import('./sim/run.ts').Snapshot };
-    }
+  | { type: 'exported'; requestId: number; data: PlaytestExport }
   /** The saved pages, newest first ([] without storage), and whether this run's saves are being kept. */
   | { type: 'shelf'; pages: PageInfo[]; saving: boolean; current: string }
   /** A load finished: `ok` false if the page was gone or unreadable (the old run goes on). */

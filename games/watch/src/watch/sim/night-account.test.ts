@@ -65,7 +65,7 @@ it('retains a night Rest account through its actual sleep end, observed return a
   console.log('actual-bell-chronology', { beforeBell, afterBell, record: kianBell });
   const full = run.export();
   const again = replay(JSON.parse(JSON.stringify(full)));
-  expect(endState(again).fullHash).toBe(full.end.fullHash);
+  expect(endState(again).fullHash).toBe(endState(run.state).fullHash);
   if (process.env.CENTRAL_HOST_PROOF)
     writeFileSync(
       process.env.CENTRAL_HOST_PROOF,
@@ -160,7 +160,7 @@ it('retains a natural relief start and interruption through native replay and co
   const text = run.snapshotText();
   expect(JSON.parse(text).state.nightRecords).toEqual(run.state.nightRecords);
   const file = JSON.parse(JSON.stringify(run.export()));
-  expect(endState(replay(file)).fullHash).toBe(file.end.fullHash);
+  expect(endState(replay(file)).fullHash).toBe(endState(run.state).fullHash);
   const cold = WatchRun.resume(JSON.parse(text));
   run.step();
   cold.step();
@@ -403,7 +403,7 @@ it('takes a rest as soon as the newest scenario offers it, and replays and resum
     expect.objectContaining({ kind: 'down', who: 'samira', answer: 'begun' }),
   );
   const file = JSON.parse(JSON.stringify(run.export()));
-  expect(endState(replay(file)).fullHash).toBe(file.end.fullHash);
+  expect(endState(replay(file)).fullHash).toBe(endState(run.state).fullHash);
   const cold = WatchRun.resume(JSON.parse(run.snapshotText()));
   run.step();
   cold.step();

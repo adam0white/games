@@ -31,7 +31,7 @@ describe('Game 3 saves (G3-4)', () => {
     first.step();
     expect(endState(resumed.state)).toEqual(endState(first.state));
     const exp = resumed.export();
-    expect(endState(replay(exp))).toEqual(exp.end);
+    expect(endState(replay(exp))).toEqual(endState(resumed.state));
   }, 30000);
 
   it('gzip round-trips a page', async () => {

@@ -46,14 +46,13 @@ it('captures Kian and Ada after ordinary dawn preparation and replays the comple
   ).toBe(true);
   const file = JSON.parse(JSON.stringify(run.export()));
   // The downloaded chapter includes its verified custody archive and must reopen
-  // through the public 5 MiB file boundary. Avoid another copy in the end summary.
-  expect(file.end.refugeDeparture).not.toHaveProperty('archive');
-  expect(file.end.refugeDeparture.sourceHash).toBe(run.state.refugeDeparture?.archive.hashes.full);
+  // through the public 5 MiB file boundary. The summary holds no copy of it.
+  expect(JSON.stringify(file.end)).not.toContain('hf-run');
   expect(
     new TextEncoder().encode(JSON.stringify({ ...file, castSources: { kian: transfer.sourceSnapshot } }))
       .length,
   ).toBeLessThan(5 * 1024 * 1024);
-  expect(endState(replay(file)).fullHash).toBe(file.end.fullHash);
+  expect(endState(replay(file)).fullHash).toBe(endState(run.state).fullHash);
   actorRuntime(run.state).verify();
 }, 180000);
 

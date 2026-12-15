@@ -33,7 +33,7 @@ it('explains rejected native commands without changing the run, and replays the 
     expect(stableStringify(after.snap) === stableStringify(before.snap)).toBe(true);
     const exported = JSON.parse(readFileSync(file, 'utf8'));
     const replayed = replay(exported);
-    expect(endState(replayed).fullHash).toBe(exported.end.fullHash);
+    expect(endState(replayed).ruleHash).toBe(exported.end.ruleHash);
     const cold = WatchRun.resume(after.snap);
     stepMinute(replayed);
     cold.step();

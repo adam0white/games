@@ -1,8 +1,9 @@
 /** The waits: a day lived ahead while the dawn is read, and a saved page rebuilt before it is asked for. */
 import 'fake-indexeddb/auto';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { labRecord } from './lab-record.ts';
 import type { MainToWorker, WorkerReply } from './protocol.ts';
-import { type LogEntry, WATCH_SCENARIO_VERSION, WatchRun } from './sim/run.ts';
+import { type LogEntry, type RunSummary, WATCH_SCENARIO_VERSION, WatchRun } from './sim/run.ts';
 import { listPages, loadPage, savePage } from './store.ts';
 import { digest } from './view-cache.ts';
 
@@ -27,7 +28,7 @@ const settled = () => until(() => expect(of('shelf').length).toBeGreaterThan(0))
 
 const SEED = 7;
 let dawnLog: LogEntry[] = [];
-let dusk = '';
+let dusk: RunSummary | undefined;
 let pageId = '';
 
 /** Plays the first night in the worker and leaves it at its dawn page. */
@@ -67,9 +68,34 @@ beforeAll(async () => {
   }
   while (control.state.phase === 'night') control.step();
   control.input({ k: 'toDusk' });
-  dusk = control.export().end.fullHash;
+  dusk = control.export().end;
 }, 120_000);
 afterAll(() => vi.unstubAllGlobals());
+
+it('sends the lab a small record of the run, and never the saved page', async () => {
+  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+  // Generous for one night (it is about a tenth of this), and far below any saved page.
+  const most = 100_000;
+  send({ type: 'telemetry', requestId: 71 });
+  const record = of('telemetry').find((r) => r.requestId === 71);
+  expect(record?.run).toMatchObject({ seed: SEED, scenario: WATCH_SCENARIO_VERSION, inputs: dawnLog });
+  expect(bytes(record?.run)).toBeLessThan(most);
+  send({ type: 'export', requestId: 72 });
+  expect(bytes(of('exported').find((r) => r.requestId === 72)?.data)).toBeLessThan(most);
+  await until(() => expect(of('saved').length).toBeGreaterThan(0));
+  for (const { value } of of('saved')) expect(bytes(value)).toBeLessThan(500);
+  // The page itself would not pass.
+  await until(async () => {
+    const page = (await listPages()).find((p) => p.kind === 'auto');
+    expect(bytes(await loadPage(page?.id ?? ''))).toBeGreaterThan(most);
+  });
+}, 60_000);
+
+it('names the people brought from another chapter in a lab record, without what they bring', () => {
+  const castChapter = { input: { parent: { castId: 'hf.cast.tamar.watch' } }, initial: 'x'.repeat(1e6) };
+  const sent = labRecord({ seed: 1, inputs: [], castChapter });
+  expect(sent).toEqual({ seed: 1, inputs: [], cast: ['hf.cast.tamar.watch'] });
+});
 
 it('shows the day as it is lived, keeps the dawn page until it is over, and ends where the day taken at once does', async () => {
   replies.length = 0;
@@ -91,7 +117,7 @@ it('shows the day as it is lived, keeps the dawn page until it is over, and ends
   expect(shown.at(-1)?.lines.length).toBeGreaterThan(0);
   send({ type: 'export', requestId: 2 });
   const data = of('exported').at(-1)?.data;
-  expect(data?.end.fullHash).toBe(dusk);
+  expect(data?.end).toEqual(dusk);
   expect(data?.inputs.at(-1)?.i).toEqual({ k: 'toDusk' });
   await until(async () => expect((await loadPage(pageId))?.state.phase).toBe('dusk'));
 }, 120_000);
@@ -114,7 +140,7 @@ it('rebuilds the saved page from the title, joins the tap to it, and keeps the t
   expect(progress).toEqual([...progress].sort((a, b) => a - b));
   expect(of('frame').at(-1)).toMatchObject({ gen: 2, frame: { phase: 'dusk' } });
   send({ type: 'export', requestId: 3 });
-  expect(of('exported').at(-1)?.data.end.fullHash).toBe(dusk);
+  expect(of('exported').at(-1)?.data.end).toEqual(dusk);
 }, 120_000);
 
 it('refuses a damaged page, prepared or not, and the open game goes on', async () => {
@@ -193,7 +219,7 @@ it('shows the saved page to read at once, takes nothing on it, and then opens th
   } = JSON.parse(JSON.stringify(of('frame').at(-1)?.frame));
   expect(of('reading')[0]?.frame).toMatchObject(opened);
   send({ type: 'export', requestId: 4 });
-  expect(of('exported').at(-1)?.data.end.fullHash).toBe(dusk);
+  expect(of('exported').at(-1)?.data.end).toEqual(dusk);
   expect((await listPages()).find((p) => p.id === pageId)?.savedAt).toBe(before);
 }, 120_000);
 

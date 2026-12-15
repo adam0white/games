@@ -168,30 +168,6 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
         `“I felt afraid while I stood at ${theSec(shaken.section)}.”`,
       ]);
       tell(`fear@${shaken.section}`, 0.55);
-    } else if (shaken?.section) {
-      const bravado = told.fear < 0.2;
-      if (!bravado) tell(`fear@${shaken.section}`, 0.55);
-      said.push(
-        bravado
-          ? `“Nothing happened at ${theSec(shaken.section)} that I could not handle.”`
-          : pickFresh(
-              s,
-              id,
-              'shaken',
-              [
-                `“They came right up under me at ${theSec(shaken.section)}. I keep hearing them.”`,
-                `“I could hear them breathing under ${theSec(shaken.section)}.”`,
-                // Only someone still on the wall at dawn can say they watched till dawn (owner's year-4 export:
-                // Samira went home to sleep and still said she "didn't blink till dawn").
-                home || refused || slept
-                  ? `“Something came to the foot of ${theSec(shaken.section)}. I didn’t stay to see it.”`
-                  : `“Something came to the foot of ${theSec(shaken.section)}. I watched closely until dawn.”`,
-              ],
-              used,
-              last,
-            ),
-      );
-      used.add(said.at(-1) ?? '');
     } else if (drove) {
       say('drove', [
         `“I drove one back at ${theSec(drove)}.”`,
