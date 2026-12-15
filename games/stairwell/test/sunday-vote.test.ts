@@ -10,7 +10,7 @@ import {
   openBuilding,
 } from '../src/sim/hf-game.ts';
 import { replayBuilding } from '../src/sim/hf-replay.ts';
-import { openTasks, rOf } from '../src/sim/hf-view.ts';
+import { nameOf, openTasks, rOf } from '../src/sim/hf-view.ts';
 import {
   askForVote,
   castVotes,
@@ -204,7 +204,10 @@ function happened(world: BuildingWorld, who: Rid, m: Memory): boolean {
 test('in a played week every claim at the meeting points at a real event, and the saved week replays', () => {
   const world = openBuilding(453, 'stairwell@23');
   let turn = 0;
-  const wavered: string[] = [];
+  // Kept by this test, minute by minute, so that the rules cannot vouch for themselves.
+  const promisedAt: Partial<Record<Rid, number>> = {};
+  const promisedAtNow: Partial<Record<Rid, number>> = {};
+  const tookBack: string[] = [];
   while (world.phase === 'day' || world.phase === 'night') {
     if (world.phase === 'night') {
       actBuilding(world, { kind: 'next' });
@@ -215,7 +218,7 @@ test('in a played week every claim at the meeting points at a real event, and th
       const here = world.residents.filter((r) => r.where === 'home' && world.k.at === `door:${r.id}`);
       for (const { id } of here) {
         if (day >= 4) actBuilding(world, { kind: 'word', who: id });
-        if (day === 3 && turn % 2)
+        if (day === 3 && turn % 2 && id !== 'sevim')
           actBuilding(world, { kind: 'invent', who: id, about: 'sevim', trait: 'lazy' });
       }
       // Good work until Thursday, half of it after that.
@@ -226,6 +229,9 @@ test('in a played week every claim at the meeting points at a real event, and th
       if (next && !world.k.walk) actBuilding(world, { kind: 'go', to: next });
       turn++;
     }
+    for (const r of world.residents)
+      if (r.word !== 'yes') delete promisedAtNow[r.id];
+      else promisedAt[r.id] = promisedAtNow[r.id] ??= world.minute;
     advanceBuildingMinute(world);
   }
   const stands = world.meeting?.stands ?? [];
@@ -240,12 +246,14 @@ test('in a played week every claim at the meeting points at a real event, and th
     claims++;
     expect(resident.memories).toContainEqual(stand.why);
     if (stand.basis === 'took-back') {
-      const promised = world.said.find((l) => l.who === who && l.kind === 'voice' && l.at >= 4320);
-      expect(stand.why.at).toBeGreaterThan(promised?.at ?? Number.POSITIVE_INFINITY);
-      wavered.push(who);
+      expect(stand.why.at).toBeGreaterThan(promisedAt[who] ?? Number.POSITIVE_INFINITY);
+      expect(world.said.some((l) => l.text.startsWith(`${nameOf(who)} has taken back`))).toBe(true);
+      tookBack.push(who);
     }
   }
   expect(claims).toBeGreaterThan(2);
+  // This week has at least one broken promise, so the check above has something to check.
+  expect(tookBack.length).toBeGreaterThan(0);
   expect(weigh(rOf(world, 'hacer').memories ?? [])).not.toBe(0);
   // The check above can fail: a claim with the wrong day is caught.
   const first = rOf(world, 'hacer').memories?.find((m) => m.kind === 'on-time') as Memory;
