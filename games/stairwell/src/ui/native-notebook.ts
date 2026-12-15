@@ -9,7 +9,7 @@ import {
 import { assertPlainBuildingData } from '../sim/building-decode.ts';
 import type { Input } from '../sim/building-types.ts';
 import { buildingEngine } from '../sim/hf-game.ts';
-import { replayBuilding } from '../sim/hf-replay.ts';
+import { type ReplayProgress, replayBuilding, resumeBuilding } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint } from '../sim/hf-run.ts';
 import { BUILDING_EDITIONS, type BuildingEdition, type BuildingWorld } from '../sim/hf-world.ts';
 import { validateNativeReceiptMetadata } from '../sim/native-cast-life.ts';
@@ -143,12 +143,19 @@ export function readNativeNotebook(input: unknown): NativeNotebook {
   return structuredClone(input) as NativeNotebook;
 }
 
-export function restoreNativeNotebook(input: unknown): {
-  world: BuildingWorld;
-  castReceipts?: unknown;
-} {
+type RestoredNotebook = { world: BuildingWorld; castReceipts?: unknown };
+export function restoreNativeNotebook(input: unknown): RestoredNotebook {
+  return restoreWith(replayBuilding, input);
+}
+
+/** The same acceptance for this browser's own save, with one replay. */
+export function resumeNativeNotebook(input: unknown, onProgress?: ReplayProgress): RestoredNotebook {
+  return restoreWith((checkpoint) => resumeBuilding(checkpoint, onProgress), input);
+}
+
+function restoreWith(replay: (checkpoint: unknown) => BuildingWorld, input: unknown): RestoredNotebook {
   const notebook = readNativeNotebook(input);
-  const world = replayBuilding(notebook.engine);
+  const world = replay(notebook.engine);
   return {
     world,
     ...(Object.hasOwn(notebook, 'castReceipts') ? { castReceipts: notebook.castReceipts } : {}),
