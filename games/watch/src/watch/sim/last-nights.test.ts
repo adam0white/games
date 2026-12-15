@@ -71,6 +71,14 @@ it('a raider who finds the granary empty hurts someone at home, and the dawn and
   );
 });
 
+it('a night breaks into two homes at most: by then the village is awake', () => {
+  const s = oneWolf(0);
+  s.spawns = [0, 1, 2, 3].map((i) => ({ at: s.nightStart + 40 + i, section: 'mill', kind: 'wolf', count: 1 }));
+  playNight(s);
+  expect(s.history.at(-1)?.result).toMatchObject({ crossed: 4 });
+  expect(new Set(s.history.at(-1)?.result?.hurtAtHome).size).toBe(2);
+});
+
 it('says at dusk what the raid could take, and who is counted but does not stand watch', () => {
   const s = oneWolf(5);
   expect(stakesOf(s, 4)).toEqual({

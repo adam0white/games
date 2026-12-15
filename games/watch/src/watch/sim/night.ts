@@ -199,6 +199,8 @@ const KEEPER_SCARE = 0.1;
 export const TOKEN_LINGER = 10;
 /** Chance per minute that a wolf at the foot of the wall bites someone standing there. */
 const BITE_CHANCE = 0.035;
+/** With the granary empty, the homes raiders get into before the whole village is awake and has barred its doors. */
+const HOMES_A_NIGHT = 2;
 /** Chance that a thief who gets over knocks down someone standing there. */
 const STRIKE_CHANCE = 0.4;
 /** The Keeper looks over the lit stretch this often (minutes); watchers glimpse each other less often. */
@@ -365,7 +367,7 @@ export function planNight(s: WatchState): void {
   const waveSize = (kind: ThreatKind): number =>
     kind === 'wolf'
       ? 2 + Math.floor((n - 1) / 2) + (n > 1 && nextRandom(r) < 0.5 ? 1 : 0)
-      : 1 + Math.floor(n / 3) + (n > 1 && nextRandom(r) < 0.5 ? 1 : 0);
+      : 1 + Math.floor((n - 1) / 3) + (n > 1 && nextRandom(r) < 0.5 ? 1 : 0);
   const waves: [number, number][] = [
     [80, 220],
     [300, 540],
@@ -396,7 +398,7 @@ export function planNight(s: WatchState): void {
         ? ` He also found pack tracks ${sectionDef(second).approach}.`
         : ` He also saw strangers ${sectionDef(second).approach}.`;
     const at = s.nightStart + 180 + Math.floor(nextRandom(r) * 300);
-    const count = waveSize(other);
+    const count = other === 'wolf' ? 3 : 2;
     for (let i = 0; i < count; i++)
       spawns.push({
         at: at + i * (1 + Math.floor(nextRandom(r) * 3)),
@@ -1712,7 +1714,7 @@ export function stepMinute(s: WatchState): void {
           took > 0
             ? `took ${grainSacks(took)} of grain`
             : s.grain <= 0
-              ? 'found the granary empty'
+              ? `found the granary empty${s.tally.homes.length < HOMES_A_NIGHT ? '' : ' and the doors barred'}`
               : 'took no grain';
         alert(s, {
           section: t.section,
@@ -1720,7 +1722,7 @@ export function stepMinute(s: WatchState): void {
           text: `Breach ${crossings} at ${theSection(t.section)}: ${raider} got over and ${theft}.`,
           slowed: true,
         });
-        if (empty) raidHome(s, t);
+        if (empty && s.tally.homes.length < HOMES_A_NIGHT) raidHome(s, t);
       }
     }
   }
