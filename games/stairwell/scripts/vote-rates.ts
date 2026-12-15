@@ -85,7 +85,7 @@ function play(s: GameState, p: Player, until: number, answers: Answers): void {
     });
   }
 }
-function turn(s: GameState, p: Player, careful: boolean, { asked }: Answers): void {
+function turn(s: GameState, p: Player, careful: boolean, { asked, flips }: Answers): void {
   const request = activeContestedSituation(s);
   if (request && careful && canResolveContestedSituation(s))
     act(s, {
@@ -99,8 +99,12 @@ function turn(s: GameState, p: Player, careful: boolean, { asked }: Answers): vo
       const said = rOf(s, who).word;
       if (said) asked[who] = { said, at: s.minute };
     }
-    if (p.lies && rOf(s, who).told.length < 2 && dayOf(s) >= 4)
+    if (p.lies && rOf(s, who).told.length < 2 && dayOf(s) >= 4) {
+      const promisedNow = rOf(s, who).word === 'yes' && asked[who]?.at === s.minute;
       act(s, { kind: 'invent', who, about: RIDS[(RIDS.indexOf(who) + 1) % 5] as Rid, trait: 'lazy' });
+      // A promise given and taken back in one turn. The caller only compares whole turns.
+      if (promisedNow && rOf(s, who).word === 'no') flips.push(who);
+    }
   }
   if (s.k.walk || (!careful && s.minute % 60 >= 30)) return;
   const to = nextPlace(s, p, careful);
