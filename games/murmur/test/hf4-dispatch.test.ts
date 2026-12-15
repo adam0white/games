@@ -13,7 +13,7 @@ it('refuses older saves and starts with a plain start-fresh message', () => {
 
 it('starts the new HF4 edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.10.0');
+  expect(state.version).toBe('0.10.6');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -78,8 +78,8 @@ it('previews low-trust insistence with the same suggestion that holding submits'
   expect(game.fingerprint(state)).toBe(before);
 }, 60_000);
 
-it('pins the current complete replay hash and cold continuation', () => {
-  const state = game.newGame(17);
+it('pins the original HF4 complete replay hash and cold continuation', () => {
+  const state = game.newGame(17, '0.10.0');
   game.runToCard(state);
   game.queueInput(state, { kind: 'say', option: 'up' });
   game.runToCard(state);
@@ -102,3 +102,34 @@ it('pins the current complete replay hash and cold continuation', () => {
   expect(game.cloneState(cold)).toEqual(game.cloneState(state));
   expect(game.cloneState(rebuilt)).toEqual(game.cloneState(state));
 });
+
+it.each([
+  ['0.10.0', '8601ff5c6b9264c55591dd9788f229be4a666641fe5a74d0f1385fd7f5af4cc0'],
+  ['0.10.1', 'bee73801d1bbd30de8f5704b29918f4b6c9f63030c91a3d819815aee27d37b3f'],
+  ['0.10.2', 'f5c9bac61f71ffe83fda8cc806a73f2b32596630f3c9015e4acc4bc2dff10879'],
+  ['0.10.3', '902a8280087409c249a9d226be78b9989a824ebe285faf5d68fd500f66a57565'],
+  ['0.10.4', 'fd4cf215d9bc0fab288f6de4bd36fe7d9e03fc7c2910f8031c6484b0aa2caaaf'],
+  ['0.10.5', 'e4f6bc8be74dd5b03e7c2adbb71ebb94008fc9b6b580ed9b92a2472218722b49'],
+])(
+  'preserves edition %s through its first bedtime and a cold reopen',
+  (edition, hash) => {
+    const state = game.newGame(17, edition);
+    for (let turn = 0; turn < 9 && state.phase === 'day'; turn++) {
+      game.runToCard(state);
+      if (state.card)
+        game.queueInput(
+          state,
+          state.card.moment === 'alarm-1' ? { kind: 'say', option: 'up' } : { kind: 'quiet' },
+        );
+    }
+    expect(state.phase).toBe('evening');
+    const raw = game.cloneState(state);
+    expect(createHash('sha256').update(canonicalPersona(raw)).digest('hex')).toBe(hash);
+    const cold = game.restoreState(raw);
+    expect(game.cloneState(cold)).toEqual(raw);
+    game.queueInput(state, { kind: 'next' });
+    game.queueInput(cold, { kind: 'next' });
+    expect(game.cloneState(cold)).toEqual(game.cloneState(state));
+  },
+  60_000,
+);

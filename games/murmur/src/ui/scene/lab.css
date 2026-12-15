@@ -1,0 +1,119 @@
+/* Scene lab only. The game never loads this file. */
+.lab {
+  font-family: var(--text);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.lab h1 {
+  font-size: 22px;
+  margin: 0;
+}
+.lab h2 {
+  font-size: 17px;
+  margin: 10px 0 4px;
+}
+.lab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  font-size: 14px;
+}
+.lab-bar .grp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.lab-bar .grp > span {
+  color: var(--ink-soft);
+  margin-right: 2px;
+}
+.lab-bar button {
+  font: inherit;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 9px 8px 10px 7px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.lab-bar button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.lab-bar input[type="range"] {
+  width: 90px;
+}
+.lab-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.lab-phone {
+  width: 390px;
+  max-width: 100%;
+  height: 760px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--ink-soft);
+  border-radius: 18px;
+  overflow: hidden;
+  position: relative;
+  background: var(--paper);
+}
+.lab-phone .day {
+  height: 100%;
+}
+.lab-strip {
+  width: 100%;
+  height: 240px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+}
+.lab-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px;
+}
+.lab-cell {
+  height: 132px;
+  border: 1px solid var(--ink-soft);
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+}
+.lab-cell > b {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  z-index: 2;
+  font:
+    600 11px / 1 Arial,
+    sans-serif;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 3px 5px;
+  border-radius: 4px;
+}
+/* Bare views for screenshots: the mock game screen alone, or the strip alone. */
+.lab-bare {
+  position: fixed;
+  inset: 0;
+  background: var(--paper);
+}
+.lab-bare #app {
+  height: 100%;
+}
+.lab-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}

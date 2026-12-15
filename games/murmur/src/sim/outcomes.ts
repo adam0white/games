@@ -4,7 +4,7 @@
  */
 import type { CastRole } from './canonical-cast.ts';
 import { dayStart } from './dilan-content.ts';
-import { isOutcomesEdition } from './edition.ts';
+import { hasPlaytestCorrections, isOutcomesEdition } from './edition.ts';
 import { playEncounter } from './hf4-encounter.ts';
 import type { GameState, Moment, Opt } from './types.ts';
 
@@ -94,7 +94,7 @@ export function finishOutcome(s: GameState, m: Moment, o: Opt): string | undefin
 }
 export function outcomeThreads(s: GameState): string[] {
   const f = s.flags.outcomes ?? {};
-  return [
+  const settled = [
     f.grievance === 'boundary-agreed'
       ? 'Ece and Dilan agreed to explicit requests next time. No forgiveness was assumed.'
       : 'The old covered-delivery grievance remains open.',
@@ -110,4 +110,15 @@ export function outcomeThreads(s: GameState): string[] {
         ? 'The correction is public. The route trial remains undone.'
         : 'The public correction and route trial remain undone.',
   ];
+  if (!hasPlaytestCorrections(s.version) || s.day >= 20) return settled;
+  const ready = settled.slice(0, s.day < 16 ? 1 : s.day < 18 ? 2 : 3);
+  if (s.day === 17 && f.map === 'checked')
+    ready.push('Dilan and Ece checked the public garden’s posted hours.');
+  if (s.day === 19)
+    ready.push(
+      f.correction === 'posted'
+        ? 'The public correction is recorded.'
+        : 'The public correction remains undone.',
+    );
+  return ready;
 }

@@ -124,7 +124,8 @@ it('gives authentic complied outside and water choices distinct protests in the 
   expect(words[0]).toMatch(/eating outside.*because you pushed me/);
   expect(words[1]).toMatch(/water.*because you pushed me/);
   expect(new Set(words).size).toBe(2);
-  for (const r of records) expect(replyWords(held, r.answer)).toContain('I don’t like being pushed.');
+  expect(words[0]).toContain('three times today');
+  expect(words[1]).toContain('four times today');
   expect(cloneState(held)).toEqual(before);
 });
 

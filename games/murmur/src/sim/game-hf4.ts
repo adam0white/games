@@ -1,4 +1,4 @@
-import { exportRun, readRunHistory } from '@adam0white/human-framework';
+import { exportRun, forkRun, readRunHistory } from '@adam0white/human-framework';
 import { canonicalPersona } from '@adam0white/lab-client';
 /**
  * The Two Voices: the day host. Pure and deterministic: state is plain JSON, and every player input is stamped
@@ -23,11 +23,15 @@ import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
 import {
+  hasStoryCorrections,
+  isCanonicalEdition,
   isHf4Edition,
   isOutcomesEdition,
   isThreeWeekEdition,
-  REMAINDER_EDITION,
+  PLAYTEST_EDITION,
+  PLAYTEST_THREE_WEEK_EDITION,
   requireCurrentEdition,
+  usesWeekTwoPromises,
 } from './edition.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
 import { changeReviewStyle, learnResponse, requestPromise, requestReview } from './hf4-agenda.ts';
@@ -62,8 +66,8 @@ import type {
   Verdict,
 } from './types.ts';
 
-export const GAME_VERSION = REMAINDER_EDITION;
-export const NEXT_VERSION = '0.10.1';
+export const GAME_VERSION = PLAYTEST_EDITION;
+export const NEXT_VERSION = PLAYTEST_THREE_WEEK_EDITION;
 /** Public current HF tuning: one day of disuse retains0.8, without host practice mutation. */
 export const PRACTICE_HALF_LIFE_DAYS = 3.1062837195053903;
 export const LEGACY_VERSION = '0.2.1';
@@ -268,11 +272,13 @@ const leanOf = (v: Verdict): Lean =>
 export interface CardView {
   id: string;
   day: number;
+  place: Moment['place'];
   scene: string;
   pullLine: string;
   pullTo: string;
   borrowed: boolean;
   hint?: string;
+  trustLine?: string;
   forecast?: string;
   recalled?: string;
   resolve?: { label: string; marks: number; line: string };
@@ -296,6 +302,67 @@ const RESOLVE_FOR: Record<string, string> = {
   dinner: LABEL.aylin,
 };
 const marksOf = (strength: number) => (strength < 0.3 ? 1 : strength < 0.6 ? 2 : 3);
+
+/** Read the latest change between scenes from HF's recorded trust history. */
+function trustWords(
+  s: GameState,
+  openedAt: number,
+  reading: ReturnType<typeof readDilan>,
+): string | undefined {
+  const previous = s.log.findLast((line) => line.who === 'scene' && line.at < openedAt);
+  const events = reading.relationships.voices.find((voice) => voice.voiceId === YOU)?.history ?? [];
+  const since = previous ? previous.at * 60_000 : -Infinity;
+  const change = events.findLast((event) => event.at > since);
+  if (!change) return;
+  if (change.delta > 0) return 'I’m a little more willing to listen to you now.';
+  return change.reason === 'pushed' || change.reason === 'worn'
+    ? 'You’ve been pushing me. I’m listening less.'
+    : 'I’m a little less willing to take your advice now.';
+}
+
+const willing = (v: Verdict) => v === 'assented' || v === 'complied';
+
+/** The forecast is grounded in the exact reason from the hold preview, or its alternative. */
+function lockWords(
+  held: NonNullable<ReturnType<typeof previewChoice>>,
+  reading: ReturnType<typeof readDilan>,
+  options: Opt[],
+  c: Ctx,
+): string {
+  const commitment = reading.agenda.commitments.find((item) => item.id === held.commitmentId);
+  if (commitment?.label) return `She has to keep “${commitment.label.replace(/^my /, 'her ')}” first.`;
+  const limits: Record<string, string> = {
+    'need:food': 'She needs to eat first.',
+    'need:water': 'She needs water first.',
+    'need:sleep': 'She needs sleep first.',
+    'need:rest': 'She needs to rest first.',
+    'need:survival': 'She needs to look after herself first.',
+    asleep: 'She is still asleep.',
+    'not-sleepy': 'She is too awake to sleep now.',
+    downed: 'She cannot get up right now.',
+    break: 'She is too distressed to do that now.',
+    capacity: 'She does not have the strength for that now.',
+  };
+  const limit = limits[held.reason];
+  if (held.kind === 'cannot' && limit) return limit;
+  const scruples: Record<string, string> = {
+    'norm:lying': 'She cannot bring herself to lie about it.',
+    'norm:backbiting': 'She will not speak badly about someone who isn’t there.',
+    'norm:harm-others': 'She will not hurt someone to do that.',
+    'norm:keep-promise': 'She will not go back on a promise.',
+    'norm:kindness-to-parents': 'She wants to be kind to Mum.',
+    'norm:punctuality': 'She wants to get there on time.',
+  };
+  const scruple = scruples[held.reason];
+  if (held.kind === 'willNot' && scruple) return scruple;
+  if (held.reason === 'distrust' || !held.insisted)
+    return 'She trusts your advice too little for pressure to help here.';
+  if (held.kind === 'cannot') return 'She cannot do that right now.';
+  const alternative = options.find((option) => option.id === held.insteadAffordanceId);
+  if (!alternative) return 'She will turn this down even if you hold.';
+  const words = text(alternative.ink, c).replace(/^“(.*)”$/u, '$1');
+  return `She would choose “${words}” even if you hold.`;
+}
 
 /** The open card as the player sees it. Pure: no state change, no randomness. */
 export function cardView(s: GameState): CardView | null {
@@ -356,6 +423,7 @@ export function cardView(s: GameState): CardView | null {
   const view: CardView = {
     id: m.id,
     day: m.day,
+    place: m.place,
     // The late question is fixed when opened. Cold restore retains it; replay reconstructs its evidence.
     // During open()'s internal pull preview the scene is not stored yet and that preview scene is unused.
     scene:
@@ -366,6 +434,7 @@ export function cardView(s: GameState): CardView | null {
     pullTo: m.pull.to,
     borrowed: card.borrowed,
     closesAt: card.closesAt,
+    trustLine: trustWords(s, card.openedAt, reading),
     options: opts.map((option) => {
       const tap = resultFor(option, false),
         held = resultFor(option, true);
@@ -375,7 +444,11 @@ export function cardView(s: GameState): CardView | null {
         lean: tap ? leanOf(tap.verdict) : 'unknown',
         pushed: held ? leanOf(held.verdict) : 'unknown',
         isPull: option.id === m.pull.to,
-        ...(!tap ? { mood: 'She has not formed a view yet.' } : {}),
+        ...(!tap
+          ? { mood: 'She has not formed a view yet.' }
+          : held && !willing(tap.verdict) && !willing(held.verdict)
+            ? { mood: lockWords(held, reading, opts, c) }
+            : {}),
       };
     }),
   };
@@ -388,17 +461,29 @@ export function cardView(s: GameState): CardView | null {
 
 function resolveLine(label: string): string {
   if (label === LABEL.alarm) return 'I said I’d get up when the alarm rings.';
-  if (label === LABEL.mum) return 'I said I’d call Mum for ten minutes.';
+  if (label === LABEL.mum) return 'I said I’d make time to talk to Mum.';
   return `I said I’d keep ${label}.`;
 }
 
 // ---------- inputs ----------
 
+/** A decision can reach several HF boundaries. Publish its input and world changes together. */
+function admit(s: GameState, advance: (draft: GameState) => void): void {
+  const { hf, ...host } = s;
+  const { run, ...bridge } = hf;
+  const draft: GameState = {
+    ...structuredClone(host),
+    hf: { ...structuredClone(bridge), run: forkRun(run) },
+  };
+  advance(draft);
+  Object.assign(s, draft);
+}
+
 export function queueInput(s: GameState, input: NewInput): void {
-  if (input.kind === 'cast-pause') releaseCastSource(restoreState(cloneState(s)), input.role);
-  if (input.kind === 'one-cast-release') releaseOneCastDeparture(restoreState(cloneState(s)));
-  s.inputs.push({ ...input, at: s.minute } as Input);
-  applyPending(s);
+  admit(s, (draft) => {
+    draft.inputs.push({ ...input, at: draft.minute } as Input);
+    applyPending(draft);
+  });
 }
 
 function applyPending(s: GameState) {
@@ -451,7 +536,7 @@ export function step(s: GameState): void {
   applyPending(s);
   if (s.phase !== 'day') return;
   if (s.card) {
-    if (s.minute >= s.card.closesAt) resolve(s, null);
+    if (s.minute >= s.card.closesAt) admit(s, (draft) => resolve(draft, null));
   } else {
     const c = ctxOf(s);
     while (s.queue.length > 0) {
@@ -469,12 +554,12 @@ export function step(s: GameState): void {
         s.minute += 1;
         return;
       }
-      endDay(s);
+      admit(s, endDay);
       return;
     }
     const m = castMoment(s, momentById(id, s.version));
     const at = dayStart(s.day) + (typeof m.at === 'function' ? m.at(c) : m.at);
-    if (s.minute >= at && s.minute >= hfMinute(s)) open(s, m);
+    if (s.minute >= at && s.minute >= hfMinute(s)) admit(s, (draft) => open(draft, m));
   }
   s.minute += 1;
 }
@@ -536,7 +621,8 @@ function reasonOf(c: Ctx, v: Verdict, pullWay: boolean): string {
 function resolve(s: GameState, said: { option: string; insist: boolean } | null) {
   const card = s.card;
   if (!card) return;
-  const m = momentById(card.moment, s.version);
+  const authored = momentById(card.moment, s.version);
+  const m = hasStoryCorrections(s.version) ? (openMoment(s) ?? authored) : authored;
   const c = ctxOf(s),
     opts = optionsOf(s, m),
     reading = readDilan(s.hf.run);
@@ -675,7 +761,16 @@ function resolve(s: GameState, said: { option: string; insist: boolean } | null)
       });
     }
     say(s, 'narrator', encounter ?? text(selected.done, c));
+    const callsBefore = s.flags.calls ?? 0;
     m.after?.(s, selected.id);
+    if (
+      hasStoryCorrections(s.version) &&
+      m.id !== 'voice-6' &&
+      (selected.action === 'listen-to-mum' ||
+        (selected.id === 'call' && selected.action === 'call-mum' && selected.duration > 3) ||
+        (m.id === 'evening-11' && selected.action === 'call-mum'))
+    )
+      s.flags.calls = callsBefore + 1;
     if (m.id.startsWith('bed-'))
       s.flags.bedAt =
         hfMinute(s) +
@@ -904,6 +999,7 @@ function endDay(s: GameState) {
     return;
   }
   if (s.flags.bedAt === undefined) s.flags.bedAt = dayStart(s.day) + 23 * 60;
+  if (hasStoryCorrections(s.version)) s.minute = Math.max(s.minute, hfMinute(s));
   liveUntil(s, Math.max(hfMinute(s), dayStart(s.day) + REVIEW_AT + 5));
   requestReview(s.hf, 'evening page');
   s.pages.push(pageOf(s));
@@ -1052,7 +1148,12 @@ function herLine(s: GameState): string {
 function voiceNote(s: GameState): string {
   const calls = s.flags.calls ?? 0;
   const parts: string[] = ['Mum, it’s me.'];
-  if (calls >= 3) parts.push('I know I rang most days. I liked it.');
+  if (calls >= 3)
+    parts.push(
+      hasStoryCorrections(s.version)
+        ? 'I know I rang a few times. I liked it.'
+        : 'I know I rang most days. I liked it.',
+    );
   else if (calls >= 1) parts.push('I know I didn’t call every day. I meant to call.');
   else parts.push('I know I didn’t call. I kept meaning to call.');
   if (s.chosen['dinner-3'] === 'truth') parts.push('You asked if I was eating. I’m trying.');
@@ -1083,7 +1184,11 @@ function threadsOf(s: GameState): string[] {
   if ((f.lied ?? 0) > 0 && (f.lateDays ?? 0) >= 2)
     out.push('Murat stopped asking about the ring road. His silence felt worse than his questions.');
   else if ((f.lateDays ?? 0) >= 2 && !f.lied)
-    out.push('Murat wrote in pen that she was late twice. He also wrote that she was reliable.');
+    out.push(
+      hasStoryCorrections(s.version) && (f.lateDays ?? 0) > 2
+        ? 'Murat wrote down the late mornings. He also wrote that she was reliable.'
+        : 'Murat wrote in pen that she was late twice. He also wrote that she was reliable.',
+    );
   if (
     ch['shelf-visit-6'] === 'repair-with-aylin' &&
     s.cast?.encounters.some((e) => e.person === 'aylin' && e.action === 'shelf')
@@ -1186,6 +1291,7 @@ function startWeekTwo(s: GameState) {
   }
   delete s.flags.bedAt;
   const recurUntil = dayStart(firstDay + 4) + 1439;
+  const fullCall = firstDay === 8 ? usesWeekTwoPromises(s.version) : isCanonicalEdition(s.version);
   requestPromise(s.hf, {
     kind: 'promise',
     toId: 'self',
@@ -1201,14 +1307,14 @@ function startWeekTwo(s: GameState) {
     kind: 'promise',
     toId: 'mum',
     label: LABEL.mum,
-    actions: [s.version === REMAINDER_EDITION ? 'listen-to-mum' : 'call-mum'],
+    actions: [fullCall ? 'listen-to-mum' : 'call-mum'],
     from: dayStart(firstDay) + 17 * 60 + 30,
     until: dayStart(firstDay) + 21 * 60 + 30,
     importance: 0.55,
     recurEvery: 1440,
     recurUntil,
   });
-  if (s.version === REMAINDER_EDITION)
+  if (fullCall)
     requestPromise(s.hf, {
       kind: 'promise',
       toId: 'self',
