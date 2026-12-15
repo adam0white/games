@@ -202,6 +202,28 @@ a.top-acct:hover { background: #ffffff14; }
   .trailer .line { font-size: 17px; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
+/* The story games under the Today row (hub.js drawStories). Shelf: all six in rows that never scroll, three across on a
+   phone with the names alone, six across from 700 px with their lines. */
+#stories { margin-top: 26px; }
+#stories h2 { margin-bottom: 6px; }
+#storyList[data-as="shelf"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#storyList[data-as="shelf"] .card { flex-direction: column; border-radius: 14px; }
+#storyList[data-as="shelf"] .shot { width: 100%; }
+#storyList[data-as="shelf"] .shot img { object-position: 50% var(--focus, 50%); }
+#storyList[data-as="shelf"] .text { padding: 8px 9px 10px; }
+#storyList[data-as="shelf"] .name { font-size: 16px; }
+#storyList[data-as="shelf"] .line { font-size: 14px; }
+@media (max-width: 699px) { #storyList[data-as="shelf"] .line { display: none; } }
+@media (min-width: 700px) { #storyList[data-as="shelf"] { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; } #storyList[data-as="shelf"] .text { padding: 11px 12px 13px; } #storyList[data-as="shelf"] .name { font-size: 18px; } }
+/* Card: one story game large, and a pick for each under it. */
+#storyList[data-as="card"] .card { flex-direction: column; }
+#storyList[data-as="card"] .shot { width: 100%; aspect-ratio: 16 / 10; }
+#storyList[data-as="card"] .shot img { object-position: 50% var(--focus, 50%); }
+#storyList[data-as="card"] .name { font-size: 28px; }
+@media (min-width: 700px) { #storyList[data-as="card"] .card { flex-direction: row; align-items: center; } #storyList[data-as="card"] .shot { width: 300px; aspect-ratio: 5 / 4; } #storyList[data-as="card"] .text { padding: 20px 28px; } }
+/* Mixed: the strip's second row on a phone, the word Story then its six picks on the same nine columns. One row from 700 px. */
+.dots-h { align-self: center; font: 600 12px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); text-align: right; padding: 0 8px; }
+@media (max-width: 699px) { .dots.two { display: grid; grid-template-columns: repeat(9, minmax(35px, 44px)); justify-content: center; } .dots-h { grid-column: 1 / span 3; } .dots.two .dot { height: 44px; } .dots.two .thumb { height: 38px; } }
 /* A Story card whose picture does not arrive: the initial, in a frame. With its picture it looks like any other card. */
 #games[data-who="story"] .shot.bare {
   background: radial-gradient(ellipse at 50% 35%, #382b49, #1c1a2a 80%);
@@ -272,8 +294,6 @@ a.top-acct:hover { background: #ffffff14; }
 .mosaic.on .tile { opacity: 1; }
 .mosaic .tile svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 @media (min-width: 700px) {
-  .more { grid-template-columns: 1.5fr 1fr; gap: 16px; }
-  .side:not(.small) .text { justify-content: center; padding: 16px 20px; }
   .mosaic { grid-template-rows: 108px; height: 114px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } .card:hover, .card:active { transform: none; } }

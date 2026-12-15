@@ -85,6 +85,12 @@
     <a id="also" class="also" href="/small/" hidden></a>
   </section>
   <a id="today" class="today-strip" href="/today/">Today: the dailies and today's tables →</a>
+  <!-- The story games, in sight while All or Solo shows (hub.js drawStories, which replaces this list with the cards). -->
+  <section id="stories" aria-labelledby="h-stories">
+    <h2 id="h-stories" data-i18n="story">Story games</h2>
+    <p class="story-note" data-i18n="storyNote">The people in these games are simulated. They can say no.</p>
+    <div id="storyList"><ul class="plain"><li><a href="/murmur/">The Two Voices</a></li><li><a href="/stairwell/">The Stairwell</a></li><li><a href="/watch/">The Night Watch</a></li><li><a href="/pass/">The Pass</a></li><li><a href="/glance/">Glance</a></li><li><a href="/rope/">The Rope</a></li></ul></div>
+  </section>
   <!-- Every game this browser has played, with its progress (all/extras.js). Hidden, and no room taken, on a first visit. -->
   <section id="shelf" aria-labelledby="h-shelf" hidden>
     <div class="shelf-head"><h2 id="h-shelf" data-i18n="shelf">Your shelf</h2><p id="shelfLine" class="shelf-line"></p></div>
@@ -96,7 +102,6 @@
     <div class="quick"><b id="quickQ" class="quick-q" data-i18n="quickQ">Have 2 minutes?</b><button type="button" id="quickGo" class="motion" hidden></button><div id="quickPick" class="quick-pick" role="status" hidden></div></div>
     <div class="more">
       <a class="card side small" id="small" href="/small/"><span class="mosaic" id="mosaic" aria-hidden="true"></span><span class="text"><b class="name" data-i18n="small">Small games</b><span class="line" id="smallLine">Short games, a few minutes each.</span></span></a>
-      <a class="card side" id="story" href="/?who=story"><span class="text"><b class="name" data-i18n="story">Story games</b><span class="line" data-i18n="storyLine">Run a kitchen or lead a climb. The people you guide can say no.</span></span></a>
     </div>
   </section>
   <p class="foot"><a href="/about/" data-i18n="about">About</a> · <a href="/about/#privacy" data-i18n="privacy">Privacy</a> · <a href="/feed.xml" data-i18n="follow">Follow (feed)</a></p>
