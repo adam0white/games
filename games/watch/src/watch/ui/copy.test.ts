@@ -46,6 +46,19 @@ it('gives the reason the simulation recorded, with the right pronoun, and makes 
       stood: true,
     }),
   ).toBe('Samira left the east wall and went down to the hall. She wanted to get to safety.');
+  // Someone who found the place taken did not refuse.
+  expect(
+    refusedPosting(s, 'samira', {
+      verdict: 'refused',
+      section: 'gate',
+      chosen: 'post:west-1',
+      reason: 'unavailable',
+      holder: 'kian',
+      stood: false,
+    }),
+  ).toBe(
+    'Samira could not guard the Gate and went to the west wall. Kian was already standing in her place.',
+  );
 });
 
 it('marks only what the Keeper can see of a watcher, and never calls an absent one posted', () => {

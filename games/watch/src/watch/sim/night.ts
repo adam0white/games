@@ -1290,7 +1290,22 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
       ) {
         // Said to the Keeper (a refusal is told, not guessed), with their own reason, as it happens (owner's
         // playtest, 2026-10-05: refusals explained in the moment, not only after the night). Words only.
-        if (sec && !answeringNightAsk && note(s, { who: id, kind: e.verdict, section: sec }))
+        // The simulation says "unavailable" when the place could not be taken: name whoever stands in it.
+        const noPlace = e.suggestion?.reason === 'unavailable';
+        const holder = noPlace
+          ? presentIds(s).find((other) => other !== id && s.place[other] === posted)
+          : undefined;
+        if (
+          sec &&
+          !answeringNightAsk &&
+          note(s, {
+            who: id,
+            kind: e.verdict,
+            section: sec,
+            ...(noPlace ? { noPlace } : {}),
+            ...(holder ? { other: holder } : {}),
+          })
+        )
           alert(s, {
             section: sec,
             kind: 'person',
@@ -1300,6 +1315,7 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
               section: sec,
               chosen,
               reason: e.suggestion?.reason,
+              ...(holder ? { holder } : {}),
               stood: sectionOf(s, id, before) === sec,
             }),
             slowed: true,
@@ -1385,19 +1401,29 @@ export function refusedPosting(
     section: SectionId;
     chosen?: string;
     reason?: string;
+    /** Who stands in the place they were asked to take. */
+    holder?: WatcherId;
     /** Whether they stood there when they chose. */
     stood: boolean;
   },
 ): string {
+  const noPlace = e.reason === 'unavailable';
   const act = e.stood
     ? 'left'
-    : e.verdict === 'refused'
-      ? 'refused to guard'
-      : e.verdict === 'deferred'
-        ? 'put off guarding'
-        : 'did not guard';
+    : noPlace
+      ? 'could not guard'
+      : e.verdict === 'refused'
+        ? 'refused to guard'
+        : e.verdict === 'deferred'
+          ? 'put off guarding'
+          : 'did not guard';
   const instead = insteadWords(s, id, e.chosen);
-  return `${nameOf(s, id)} ${act} ${theSection(e.section)}${instead ? ` and ${instead}` : ''}. ${e.reason === 'unavailable' ? 'Someone else had taken the post.' : requestReason(s, id, e.reason)}`;
+  const why = !noPlace
+    ? requestReason(s, id, e.reason)
+    : e.holder
+      ? `${nameOf(s, e.holder)} was already standing in ${s.cast[id]?.sex === 'female' ? 'her' : 'his'} place.`
+      : `${s.cast[id]?.sex === 'female' ? 'She' : 'He'} could not get to the place.`;
+  return `${nameOf(s, id)} ${act} ${theSection(e.section)}${instead ? ` and ${instead}` : ''}. ${why}`;
 }
 
 function completeCarry(s: WatchState, e: SimEvent, lit: SectionId | null): void {

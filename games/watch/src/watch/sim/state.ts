@@ -288,6 +288,8 @@ export interface NightNote {
   section?: SectionId;
   /** The other person involved (who carried, who was carried). */
   other?: WatcherId;
+  /** They did not refuse: the place they were asked to take could not be had (`other` stands in it, if anyone). */
+  noPlace?: boolean;
 }
 
 export interface DawnPage {
