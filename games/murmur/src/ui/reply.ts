@@ -161,6 +161,22 @@ function decisionOf(s: GameState, a: Answer, index: number) {
   };
 }
 
+/** She turns the same advice down on most days. She should not say it in the same words. */
+const TIRED_AFTERNOONS = [
+  'I need to get through this afternoon.',
+  'My eyes won’t stay open.',
+  'I can’t think about water today.',
+  'I’ve read one postcode three times.',
+  'It’s the last afternoon of the week.',
+];
+const NOT_YET = [
+  'I don’t want the day to be over yet.',
+  'I haven’t had ten minutes to myself today.',
+  'I’m too full to sit up and write.',
+  'I’m not ready to think about today.',
+  'It’s nearly the weekend.',
+];
+
 /** Her reply plus a way forward. Reconstruct the decision without changing the run or its export. */
 export function replyWords(s: GameState, a: Answer): string | undefined {
   if (!a.said) return a.says;
@@ -210,11 +226,11 @@ export function replyWords(s: GameState, a: Answer): string | undefined {
                 : 'Mum’s call will have to wait.'
             : a.moment.startsWith('slump-')
               ? c.tired
-                ? 'I need to get through this afternoon.'
+                ? (TIRED_AFTERNOONS[Number(a.moment.split('-').at(-1)) - 1] ?? TIRED_AFTERNOONS[0])
                 : 'I want something easy this afternoon.'
               : a.moment.startsWith('bed-')
                 ? chosen.action === 'watch' || chosen.action === 'scroll'
-                  ? 'I don’t want the day to be over yet.'
+                  ? (NOT_YET[Number(a.moment.split('-').at(-1)) - 1] ?? NOT_YET[0])
                   : chosen.action === 'write'
                     ? 'The notebook is right beside me.'
                     : 'I need sleep.'
