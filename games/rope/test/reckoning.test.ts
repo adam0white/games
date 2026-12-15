@@ -104,7 +104,7 @@ it('computes the completed climb total and reveals it only on request without ch
   reveal();
   expect(document.querySelector('#reckoning-tally')?.hasAttribute('hidden')).toBe(false);
   expect(document.querySelector('[data-reckoning-result]')?.textContent).toContain(
-    'Notebook total: 3 = 2 × 1 home by dark + summit visits: 1.',
+    '3 of 15 pointsHome by dark: 1 of 5 people, two points each.Reached the summit: 1, one point each.',
   );
   expect(snapshot(d.climb)).toBe(before);
   d.journalPage();
@@ -128,7 +128,6 @@ it('counts only recorded history at the closed season', async () => {
   expect(document.querySelector('#reckoning-tally')?.hasAttribute('hidden')).toBe(true);
   reveal();
   expect(document.querySelector('[data-reckoning-result]')?.textContent).toContain(
-    'Notebook total: 0 = 2 × 0 home by dark + summit visits: 0.',
+    '0 of 15 pointsHome by dark: 0 of 5 people, over all climbs',
   );
-  expect(document.body.textContent).toContain('the completed climbs this season');
 });

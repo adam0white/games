@@ -1,18 +1,7 @@
 /** Host-authored evidence and requests. Every faculty change goes through public step. */
 
-import { preview } from '@adam0white/human-framework';
 import type { ClimbState } from './climb.ts';
-import {
-  type Affordance,
-  enqueue,
-  hfRunOf,
-  MINUTE,
-  need,
-  nextId,
-  type Percept,
-  type Person,
-  perceptFor,
-} from './hf4.ts';
+import { enqueue, MINUTE, nextId, type Percept, type Person, perceptFor } from './hf4.ts';
 export function receive(s: ClimbState, p: Person, percepts: Percept[]) {
   const n = nextId(s);
   enqueue(s, 'observation.received', {
@@ -92,28 +81,4 @@ export function interruptActivity(s: ClimbState, p: Person, reason: string) {
   )
     return;
   enqueue(s, 'activity.interrupted', { person: p.id, activityId, reason });
-}
-export function forecast(s: ClimbState, p: Person, offer: Affordance) {
-  const current = Math.round(p.now * MINUTE);
-  const result = need(
-    preview(hfRunOf(s), {
-      perspective: { kind: 'person', observer: p.id },
-      person: p.id,
-      until: current + Math.round(offer.duration * MINUTE),
-      inputs: [],
-      bodyForecast: [
-        {
-          label: offer.label,
-          durationMs: Math.round(offer.duration * MINUTE),
-          load: { effort: offer.effort, focus: offer.focus ?? 0, mode: offer.mode ?? 'awake' },
-        },
-      ],
-    }),
-  );
-  // Preview's conditional basis stays hypothetical. It is never a live verdict or physical outcome.
-  return {
-    line: result.bodyForecast
-      ? 'This considers only the stated work; conditions and the way back may change.'
-      : '',
-  };
 }

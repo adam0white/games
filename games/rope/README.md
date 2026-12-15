@@ -23,7 +23,7 @@ Open **Menu → Feedback**. The shared **I'm stopping** and **I'm confused** cho
 
 The ordinary hut start records installed field rules automatically. **Scout crossing** asks a person to cross the next leg. HF can refuse. A crossing costs real travel time, effort and risk. Reports require hearing distance and name their time; conditions may have changed. Older reports cannot replace newer direct observations.
 
-An escort must actually meet the person before considering descent together. Arrival does not guarantee agreement. Terrain notices and uncertain weather estimates reveal no hidden storm deadline. HF handles bodily needs and responses to the leader's kept or broken promise.
+Two people who stand together and both want to go down set off together. Otherwise an escort must actually meet the person before considering descent together. Arrival does not guarantee agreement. Terrain notices and uncertain weather estimates reveal no hidden storm deadline. HF handles bodily needs and responses to the leader's kept or broken promise.
 
 The input log records these rules. Existing tapes keep their recorded behavior. Complete current exports replay exactly. Replay does not establish browser-history ownership or owner acceptance.
 
