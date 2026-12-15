@@ -1068,8 +1068,11 @@ try {
   }
   // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
   if (!process.argv.includes('webkit')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
-    await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap); const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball));
+    await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap); const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball)), v0 = await page.evaluate(() => __pitch.ballView);
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); await page.waitForFunction(b => JSON.stringify(__pitch.ball) !== b, b0);
+    // The Right arrow draws to the right on screen (2026-12-14 playtest: it picked up-left).
+    await page.waitForFunction(() => !__pitch.busy); const v1 = await page.evaluate(() => __pitch.ballView);
+    assert.ok(v1.x > v0.x + 5 && Math.abs(v1.y - v0.y) < 5, `Right arrow moves the ball right on screen: ${JSON.stringify([v0, v1])}`);
   });
     await keyPlay(chromium, `${base}/small/pitch/`, page => playFocus(page, '#play', '#c', { click: true }));
     console.log('ok   pitch by keys'); } catch (e) { failed++; console.error(`FAIL pitch by keys: ${e.stack}`); }

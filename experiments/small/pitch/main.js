@@ -965,17 +965,25 @@ canvas.addEventListener('pointerup', e => {
   } else startSegment(d, HUMAN_MS);
 });
 canvas.addEventListener('pointercancel', () => { drag = null; });
-// Keys: arrows step a ring round the legal points next to the ball, Enter or Space draws the line to it (as a tap there).
+// Keys: an arrow puts a ring on the legal point that way from the ball, Enter or Space draws the line to it (as a tap there).
 let keyDir = -1;
 const keyTip = keyBoard(canvas, () => t('keys'));
-function keyDirs() {
-  const b = viewBall(s.ball), ang = d => { const p = viewBall(target(s, d)); return Math.atan2(p.y - b.y, p.x - b.x); };
-  return legal(s).sort((a, c) => ang(a) - ang(c));
+// An arrow picks the legal point that lies most that way on screen (2026-12-14 playtest: Right picked up-left when the keys
+// stepped round in a fixed order). The same arrow again steps to the next point on that side, so diagonals are reachable.
+let keyLast = '';
+function keyPick(k, name) {
+  const b = viewBall(s.ball);
+  const side = legal(s).map(d => { const p = viewBall(target(s, d)), len = Math.hypot(p.x - b.x, p.y - b.y) || 1; return [d, ((p.x - b.x) * k[0] + (p.y - b.y) * k[1]) / len]; })
+    .filter(a => a[1] > 0.01).sort((a, c) => c[1] - a[1]).map(a => a[0]);
+  const again = keyLast === name; keyLast = name;
+  if (!side.length) return keyDir;
+  const i = side.indexOf(keyDir);
+  return again && i >= 0 ? side[(i + 1) % side.length] : side[0];
 }
 function keyMove(e) {
   if (onControl(e) || e.target !== canvas || !canTap()) return;
   const k = arrow(e);
-  if (k) { e.preventDefault(); const ds = keyDirs(), i = ds.indexOf(keyDir); if (ds.length) keyDir = ds[i < 0 ? 0 : (i + (k[0] + k[1] > 0 ? 1 : -1) + ds.length) % ds.length]; return; }
+  if (k) { e.preventDefault(); keyDir = keyPick(k, e.key); return; }
   if (e.key !== 'Enter' && e.key !== ' ') return;
   e.preventDefault(); if (e.repeat || !legal(s).includes(keyDir)) return;
   const d = keyDir; keyDir = -1;
@@ -1111,6 +1119,7 @@ window.__pitch = Object.freeze({
   get turn() { return s ? s.turn : -1; },
   get winner() { return s ? s.winner : -1; },
   get ball() { return s ? xy(s, s.ball) : null; },
+  get ballView() { return s ? viewBall(s.ball) : null; },
   get size() { return s ? { w: s.w, h: s.h } : null; },
   get score() { return score.slice(); },
   get level() { return level; },

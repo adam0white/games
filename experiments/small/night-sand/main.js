@@ -386,6 +386,11 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) {
     drop();
   });
 }
+// A hand moved by key taps rests between taps, and a resting hand pours freely, so a tapped carry lost nearly all its sand
+// (2026-12-14 playtest and its lab record). For KEY_CARRY_MS after each arrow press the held hand keeps its sand (a key carry is far
+// slower than a finger's, so even a moving finger's trickle would empty it); left to rest longer, it pours as before.
+const KEY_CARRY_MS = 700;
+let keyCarryUntil = 0;
 window.addEventListener('keydown', e => {
   if (isPauseKey(e)) {
     if (screen === 'play') pause(); else if (screen === 'paused') resume(); else if (screen === 'book') show(fromBook);
@@ -410,7 +415,7 @@ window.addEventListener('keydown', e => {
     const dx = e.key === 'ArrowLeft' ? -delta : e.key === 'ArrowRight' ? delta : 0;
     const dy = e.key === 'ArrowUp' ? -delta : e.key === 'ArrowDown' ? delta : 0;
     const x = Math.min(W-1,Math.max(0,bed.hand.x+dx)), y = Math.min(H-1,Math.max(0,bed.hand.y+dy));
-    if (keyboard) move(bed,x,y);
+    if (keyboard) { move(bed,x,y); keyCarryUntil = performance.now() + KEY_CARRY_MS; }
     else { bed.hand.x=x; bed.hand.y=y; }
   }
 });
@@ -424,6 +429,7 @@ function frame(now) {
     if (started && bed.status === 'play') {
       debt += dt;
       while (debt >= 1/60 && bed.status === 'play') {
+        if (keyboard && performance.now() < keyCarryUntil) { bed.hand.speed = Math.max(bed.hand.speed || 0, 2); bed.hand.drip = 0; }
         step(bed); debt -= 1/60;
         inkFlow += .15 * (bed.flow - inkFlow);
       }
