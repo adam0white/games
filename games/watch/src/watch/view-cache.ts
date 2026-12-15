@@ -34,6 +34,8 @@ interface Entry {
 }
 
 const STORE = 'views';
+/** A page never waits longer than this for its view. */
+const PATIENCE_MS = 1000;
 const sumOf = (e: Omit<Entry, 'sum'>) => digest(JSON.stringify([e.page, e.save, e.marks, e.view]));
 
 function settled<T>(req: IDBRequest<T>): Promise<T> {
@@ -76,6 +78,16 @@ export class ViewCache {
   /** The view of this page as JSON, or null if there is none that can be trusted. `save` is its text's digest. */
   async read(page: string, save: string | null): Promise<string | null> {
     if (save === null) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, PATIENCE_MS, null);
+    });
+    const view = await Promise.race([this.find(page, save), late]);
+    clearTimeout(timer);
+    return view;
+  }
+
+  private async find(page: string, save: string): Promise<string | null> {
     try {
       await this.queue;
       const db = await this.db();

@@ -3200,7 +3200,7 @@
 .w-reading button {
   opacity: 0.55;
 }
-.w-reading ul {
+.w-reading .w-wall-read {
   display: grid;
   gap: 8px;
 }

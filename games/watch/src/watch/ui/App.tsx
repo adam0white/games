@@ -4,7 +4,17 @@
  * hopes and feedback. Presentation pacing does not change simulation rules or replay inputs.
  */
 import { phoneStage } from '@adam0white/lab-kit';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { CastLifeNote, CastStartGate } from '../../shared/CastMenu.tsx';
 import { checkpointCast, fileSession, readGameFile, selectCast } from '../../shared/cast-runtime.ts';
 import { Decoration } from '../../shared/Decoration.tsx';
@@ -214,6 +224,16 @@ export function App() {
   const phase = frame?.phase;
   const previousPhase = useRef(phase);
   const ready = frame !== null && reading === null;
+  // The page in play opens where the reader had got to, if it is laid out as the one read.
+  const readTo = useRef(0);
+  const sameLayout = ready && !['dawn', 'dusk', 'night', 'goal'].includes(frame.phase);
+  useLayoutEffect(() => {
+    if (!ready || readTo.current === 0) return;
+    if (sameLayout)
+      for (const el of document.querySelectorAll('.w-panel, .w-panel .lk-sheet-body'))
+        el.scrollTop = readTo.current;
+    readTo.current = 0;
+  }, [ready, sameLayout]);
   useEffect(() => {
     if (!ready || !stage.current) return;
     const root = stage.current;
@@ -358,10 +378,13 @@ export function App() {
     );
   }
 
-  if (reading && !fileSession)
+  if (reading)
     return (
       <ReadingPage
-        frame={reading}
+        // Once the page is open its own words are shown, though its clock waits for the player.
+        frame={readingReady ? frame : reading}
+        corrected={readingReady && readingNote === 'corrected'}
+        scrolled={readTo}
         progress={opening?.progress ?? 0}
         picture={picture}
         ready={readingReady}
@@ -557,8 +580,7 @@ export function App() {
         )}
         {readingNote === 'corrected' && !showingTitle ? (
           <p role="status" className="w-soft-fail w-reading-note">
-            The page you were reading was an old copy and some of it was wrong. This is the true page, rebuilt
-            from your save.{' '}
+            {CORRECTED}{' '}
             <button type="button" className="w-secondary" onClick={clearReadingNote}>
               Close this note
             </button>
@@ -2162,6 +2184,9 @@ export function PassingPanel({ passing }: { passing: Passing }) {
   );
 }
 
+const CORRECTED =
+  'The page you were reading was an old copy and some of it was wrong. This is the true page, rebuilt from your save.';
+
 const NO_ACTIONS = new Proxy({} as WatchActions, { get: () => () => undefined });
 
 /**
@@ -2173,10 +2198,16 @@ export function ReadingPage({
   progress,
   picture,
   ready = false,
+  corrected = false,
+  scrolled,
   onPlay,
 }: {
   frame: Frame;
   progress: number;
+  /** What was read before was wrong; `frame` is the true page. */
+  corrected?: boolean;
+  /** How far down the reader is, for the page that takes this one's place. */
+  scrolled?: RefObject<number>;
   /** The page is open and waits for the player, because its clock runs. */
   ready?: boolean;
   onPlay?: () => void;
@@ -2212,7 +2243,18 @@ export function ReadingPage({
             <MapCanvas frame={frame} selected={null} onHit={() => {}} />
           )}
         </div>
-        <section className="w-panel lk-sheet" aria-label="The page you saved">
+        <section
+          className="w-panel lk-sheet"
+          aria-label="The page you saved"
+          onScrollCapture={(e) => {
+            if (scrolled) scrolled.current = (e.target as HTMLElement).scrollTop;
+          }}
+        >
+          {corrected ? (
+            <p role="status" className="w-soft-fail w-reading-note">
+              {CORRECTED}
+            </p>
+          ) : null}
           <fieldset disabled className="w-reading lk-sheet-body">
             <legend className="sr-only">To read while the page opens</legend>
             <PageCommitContext value={aside}>
@@ -2252,7 +2294,7 @@ function WallPage({ frame }: { frame: Frame }) {
       <h2>{frame.phase === 'dusk' ? 'Before the watch' : 'On the wall'}</h2>
       {frame.phase === 'dusk' ? <p>{frame.warning}</p> : null}
       {frame.phase === 'night' ? heard.map((a) => <p key={`${a.minute}-${a.text}`}>{a.text}</p>) : null}
-      <ul>
+      <ul className="w-wall-read">
         {frame.watchers.map((w) => (
           <li key={w.id}>
             <strong>{settingWords(w.name)}</strong> {whereWords(w, frame.phase)}

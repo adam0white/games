@@ -797,6 +797,9 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         // A closed volume taken up again is a new chronicle; a running page continues its own.
         const fork = id.includes(':vol:');
         begin(next, fork ? newChronicleId() : (id.split(':')[0] ?? id));
+        // Somebody is reading: the clock waits for `hold` off. It is set here because what the page sends during a load
+        // does not arrive.
+        if (shown && clockRuns(next.state)) pacer.held = true;
         castAuthority = snap.fileOrigin ? localCastAuthority() : structuredClone(snap.castAuthority);
         castSources = snap.fileOrigin ? {} : structuredClone(snap.castSources ?? {});
         castOwnership = snap.fileOrigin ? {} : structuredClone(snap.castOwnership ?? {});

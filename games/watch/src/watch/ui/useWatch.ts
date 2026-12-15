@@ -111,7 +111,11 @@ export function useWatch(): Watch {
     setPage(next);
     setReadingReady(false);
   }, []);
-  const playOn = useCallback(() => showPage(null), [showPage]);
+  const playOn = useCallback(() => {
+    // The note was shown on the page being left.
+    setReadingNote(null);
+    showPage(null);
+  }, [showPage]);
   const loads = useRef(new Map<string, { prev: number; done: (ok: boolean) => void }>());
   const exports = useRef(new Map<number, (d: PlaytestExport) => void>());
   const exportSeq = useRef(0);

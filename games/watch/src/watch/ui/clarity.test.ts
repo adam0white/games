@@ -1727,3 +1727,35 @@ it('shows a saved page to read while it opens, with every control off, and says 
   expect(passingHeader({ ...passing, kind: 'winter' })).toBe('The rest of the winter');
   expect(passingHeader({ ...passing, kind: 'day' })).toBe('The day after night 1');
 });
+
+it('names the passing time in the top bar, not the dawn it left', async () => {
+  const { useWatch } = await import('./useWatch.ts');
+  const dawn: Frame = { ...dusk, phase: 'dawn', winter: { ...requireValue(dusk.winter), night: 6 } };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const stable = { ...actions };
+  const bar = async (kind: 'winter' | 'day') => {
+    vi.mocked(useWatch).mockReturnValue({
+      frame: dawn,
+      runIdentity: 1,
+      inputPending: false,
+      speed: 'watch',
+      error: null,
+      seed: 7,
+      shelf: [],
+      saving: true,
+      current: 'village',
+      passing: { kind, when: 'Day 71 of winter', progress: 0.4, lines: [], at: 12, frame: dawn },
+      actions: stable,
+    });
+    await act(() => root.render(createElement(App)));
+    return container.querySelector('.w-where')?.textContent ?? '';
+  };
+  const winter = await bar('winter');
+  expect(winter).toContain('The rest of the winter');
+  expect(winter).not.toMatch(/Dawn|night 6/);
+  expect(await bar('day')).toContain('The day after night 6');
+  await act(async () => root.unmount());
+  container.remove();
+});

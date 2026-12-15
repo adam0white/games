@@ -242,3 +242,19 @@ it('opens without a view, and keeps one for the next time', async () => {
   expect(of('loaded')[0]).toMatchObject({ ok: true });
   await until(async () => expect(await views((s) => s.get(pageId))).toBeTruthy());
 }, 120_000);
+
+it('holds the clock of a page that was being read until the player goes on', async () => {
+  await open(pageId);
+  expect(of('reading')).toHaveLength(1);
+  const minute = () => of('frame').at(-1)?.frame.minute ?? 0;
+  const opened = minute();
+  const live = async () => {
+    for (let i = 0; i < 80; i++) send({ type: 'tick', dtMs: 250 });
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  await live();
+  expect(minute()).toBe(opened);
+  send({ type: 'hold', on: false });
+  await live();
+  expect(minute()).toBeGreaterThan(opened);
+}, 120_000);

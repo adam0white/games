@@ -80,3 +80,13 @@ it('fails quietly without storage, with storage that refuses, and without hashin
   expect(await cache.write('a', null, '1')).toBe(false);
   expect(await cache.read('a', null)).toBeNull();
 });
+
+it('does not keep a page waiting for a database that never answers', async () => {
+  vi.stubGlobal('indexedDB', { open: () => ({}) });
+  const { cache } = fresh();
+  const save = await digest('text');
+  void cache.write('a', save, '1');
+  const from = performance.now();
+  expect(await cache.read('a', save)).toBeNull();
+  expect(performance.now() - from).toBeLessThan(2000);
+});
