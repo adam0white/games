@@ -72,11 +72,12 @@ export function standing(place: Place): Point {
 const outside = (place: Place) => place === 'shop' || place === 'bakery';
 const below = (place: Place) => outside(place) || place === 'room' || place === 'step';
 
-/** The way between two places, with the share of the trip each part takes (the rules' own floor and street costs). */
+/** The way between two places, with the share of the trip each part takes. Climbing is slow and going down is quick,
+ * as in the rules; the street is shortened, so that most of a trip is seen on the stairs. */
 export function route(from: Place, to: Place): (Point & { cost: number })[] {
   const way: (Point & { cost: number })[] = [{ ...standing(from), cost: 0 }];
   const add = (p: Point, cost: number) => way.push({ ...p, cost });
-  const street = (place: Place) => (place === 'bakery' ? 6 : place === 'shop' ? 4 : 0.4);
+  const street = (place: Place) => (place === 'bakery' ? 2.4 : place === 'shop' ? 1.6 : 0.4);
   const level = (place: Place) => (below(place) ? -1 : floorOf(place));
   let f = level(from);
   const end = level(to);
@@ -145,7 +146,7 @@ const SPOTS: Record<
 };
 
 export function placePeople(v: SceneView): Placed[] {
-  return everyone(v).map((p) => ({ ...p, size: p.pose !== 'walk' && p.y === STREET ? 0.88 : 1 }));
+  return everyone(v).map((p) => ({ ...p, size: p.y > floorY(0) + 20 ? 0.88 : 1 }));
 }
 
 function everyone(v: SceneView): Omit<Placed, 'size'>[] {
