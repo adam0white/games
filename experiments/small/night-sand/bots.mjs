@@ -172,6 +172,20 @@ for (let level = 1; level <= 10; level++) {
   console.log('Level', level, BEDS[level].kind, (seeds.length + 1) + '/' + (seeds.length + 1), 'won, ticks after the first touch', Math.min(...times), 'to', Math.max(...times));
 }
 
+// Bed 7's pile must stand after the win, and a careful pour must win too. Before 2026-12-15 only a quick flick won,
+// by a column that slumped 14 cells below the star right after.
+for (const [name, ticks, limit] of [['quick', 14, 8], ['half-second', 30, 8], ['one-second', 60, 20]]) for (const seed of [1, 717]) {
+  const s = create(7, seed); wait(s, 60);
+  let n = 0;
+  for (; n < limit && s.status === 'play'; n++) { stroke(s, s.hint.x, s.hint.y, s.hint.toX, s.hint.toY, ticks); wait(s, 200); }
+  assert.equal(s.status, 'won', `bed 7 by ${name} carries, seed ${seed}`);
+  s.status = 'play';
+  for (let i = 0; i < 400; i++) { s.stable = -1; step(s); }
+  let y = H - 2; while (s.cells[y * W + s.goal.x]) y--;
+  assert.ok(y + 1 <= s.goal.y + 1, `the pile still stands at the star after a win (${name}, seed ${seed}): top ${y + 1}`);
+  console.log('Bed 7 by', name, 'carries:', n, 'and the pile stands at', y + 1, 'under a star at', s.goal.y);
+}
+
 // The verb: a press on the sand puts grains in the hand; a still hand over air pours them.
 const verb = create(1, 1524);
 press(verb, 60, 95);

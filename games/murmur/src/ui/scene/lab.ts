@@ -15,7 +15,8 @@ const TIMES: [string, number][] = [
 ];
 
 /** A real moment for each place, so the mock card shows real words. */
-const SAMPLE: Record<Place, { id: string; scene: string; pull: string; opts: [string, string][] }> = {
+type Sample = { id: string; scene: string; pull: string; opts: [string, string][] };
+const SAMPLES: Partial<Record<Place, Sample>> = {
   bed: {
     id: 'alarm-1',
     scene: 'It is 06:40 on Monday. Her alarm rings. The unfinished shelf is in the corner.',
@@ -106,6 +107,15 @@ const SAMPLE: Record<Place, { id: string; scene: string; pull: string; opts: [st
   },
 };
 
+/** Halil's rooms have their own pictures list (src/campaign/halil/pictures.ts); here they show bare. */
+const SAMPLE = (place: Place): Sample =>
+  SAMPLES[place] ?? {
+    id: place,
+    scene: 'A room in Halil’s month.',
+    pull: 'It is only bread. Stand.',
+    opts: [['Sit down for it.', 'yes']],
+  };
+
 const NIGHT = {
   id: 'bed-1',
   scene:
@@ -174,7 +184,7 @@ const host = document.getElementById('scene-lab') as HTMLElement;
 const handles: SceneHandle[] = [];
 
 function specFor(place: Place, t: number): SceneSpec {
-  const m = sceneForMoment(place === 'bed' && t > 900 ? 'bed-1' : SAMPLE[place].id, place);
+  const m = sceneForMoment(place === 'bed' && t > 900 ? 'bed-1' : SAMPLE(place).id, place);
   return {
     place,
     minuteOfDay: t,
@@ -186,7 +196,7 @@ function specFor(place: Place, t: number): SceneSpec {
 }
 
 function cardHtml(place: Place): string {
-  const sample = place === 'bed' && state.t > 900 ? NIGHT : SAMPLE[place];
+  const sample = place === 'bed' && state.t > 900 ? NIGHT : SAMPLE(place);
   const clock = `${String(Math.floor(state.t / 60)).padStart(2, '0')}:${String(state.t % 60).padStart(2, '0')}`;
   const card = `<div class="sheet open" id="sheet"><div class="card">
       <div class="card-text">
@@ -278,7 +288,7 @@ function build() {
   const btn = (label: string, on: boolean, data: string) =>
     `<button aria-pressed="${on}" ${data}>${label}</button>`;
   const defaults = PLACE_PROPS[state.place];
-  const current = { ...sceneForMoment(SAMPLE[state.place].id, state.place).props, ...state.props };
+  const current = { ...sceneForMoment(SAMPLE(state.place).id, state.place).props, ...state.props };
   host.innerHTML = `<h1>Two Voices: scene lab</h1>
   <div class="lab-bar">
     <div class="grp"><span>Place</span>${PLACES.map((p) => btn(p, p === state.place, `data-place="${p}"`)).join('')}</div>

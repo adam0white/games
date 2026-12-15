@@ -65,8 +65,8 @@ deploy from clean `main`, and "say what no person has played".
 
 ## The proof run: Hillfall
 
-`/hillfall/`, built 2026-12-15 by this lane. The lead model wrote all of it in one session; the second model's pass
-and what was kept are in `experiments/hillfall/NOTES.md`.
+Built 2026-12-15 by this lane, live for a few hours, now in `archive/experiments/hillfall/`. The lead model wrote all of it in one session; the second model's pass
+and what was kept are in `archive/experiments/hillfall/NOTES.md`.
 
 - About two hours from the first file to a full battle in a browser. About 2,300 lines.
 - Five maps, five kinds of ant, three powers, four rival styles at three levels, Skirmish, Last Stand, a daily,
@@ -87,6 +87,10 @@ and what was kept are in `experiments/hillfall/NOTES.md`.
 
 ## The second pass
 
-A second model then got the first build and one brief: play it, name what is weakest, make it a lot more fun. It ran about 25 minutes unattended and changed 1,745 lines. It added a new default mode (Honey Run: both colonies race for a drop of honey and steal it from each other's carriers), rebuilt every model and the garden, and moved Play to the top of the menu. The first build's rules remain as Siege. Its own notes are in `experiments/hillfall/ASTRA.md`.
+A second model then got the first build and one brief: play it, name what is weakest, make it a lot more fun. It ran about 25 minutes unattended and changed 1,745 lines. It added a new default mode (Honey Run: both colonies race for a drop of honey and steal it from each other's carriers), rebuilt every model and the garden, and moved Play to the top of the menu. The first build's rules remain as Siege. Its own notes are in `archive/experiments/hillfall/ASTRA.md`.
 
 What this shows about the method: the second pass improved the look and the first minute more than the first pass's own polishing did, and it did so with no rule book beyond the brief. It could not open a browser, so the lead checked it in one afterwards. A fresh model with licence and one sentence of direction is worth more than another review round by the builder.
+
+## The owner's verdict (2026-12-15)
+
+"Okay it's a bit fun. I would like to not publish this, but fold good elements from this into 1-2 existing games of ours. UI and looks can improve our existing portfolio." The look and the interface were worth keeping; the game was not worth a place of its own. So a leap may end as parts for an existing game, and that is a useful result. Ant Promotion and Cinderhill were chosen to take the parts.

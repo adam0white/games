@@ -132,6 +132,10 @@ h2 { font-weight:400; font-size:32px; letter-spacing:-.055em; }
   h1 { font-size:30px; }
   figcaption strong { font-size:16px; }
   .instruction { font-size:13px; }
+  /* A fourth row does not fit under the buttons here, so the way home sits beside the title (it ran 13 px off a 568 px screen). */
+  .result > .kit-home { position:absolute; top:2px; right:0; margin:0; }
+  .result:has(> .kit-home) > :is(.mono,h2) { padding-right:min(40%,130px); }
+  .result:has(> .kit-home) h2 { font-size:22px; line-height:1.1; }
 }
 @media (orientation:landscape) and (min-aspect-ratio:6/5) {
   #work { width:min(100%,1050px); height:100svh; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);

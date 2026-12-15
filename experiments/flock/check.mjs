@@ -1397,6 +1397,9 @@ try {
     const dog = () => page.evaluate(() => ({ ...flockState().game.dog, started: flockState().game.started })), d0 = await dog();
     for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
     await page.waitForFunction(d => { const g = flockState().game; return g.started && Math.hypot(g.dog.x - d.x, g.dog.y - d.y) > 5; }, d0);
+    // After an arrow the dog has a marker; Q and E still send it round (2026-12-15 playtest: the marker cancelled the circle).
+    for (const key of ['q', 'e']) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(60); await page.keyboard.press(key); await page.waitForTimeout(120);
+      assert.equal(await page.evaluate(() => flockState().game.dog.mode), 'outrun', `${key} after an arrow circles the flock`); await page.waitForTimeout(900); }
   }); console.log('ok   flock by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));

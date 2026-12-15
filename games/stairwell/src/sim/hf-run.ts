@@ -167,6 +167,8 @@ export class BuildingRun<W> {
   #recoveryBase: DeepReadonly<RunArchive>;
   #journal: { until: number; inputs: Input[] }[] = [];
   #recoveryFailed = false;
+  #steps = 0;
+  #exported: { run: Run; steps: number; archive: DeepReadonly<RunArchive> } | undefined;
   readonly #offers = new Map<string, DeepReadonly<readonly Offer[]>>();
   private constructor(
     run: Run,
@@ -256,6 +258,10 @@ export class BuildingRun<W> {
     this.usable();
     return this.#now;
   }
+  /** Accepted steps since this session opened. A replay reports progress with it. */
+  get steps(): number {
+    return this.#steps;
+  }
   get active(): DeepReadonly<readonly BuildingActivity[]> {
     this.usable();
     return structuredClone(this.#ledger.active);
@@ -321,9 +327,16 @@ export class BuildingRun<W> {
     this.usable();
     return admitted(preview(this.#run, query));
   }
-  checkpoint(): BuildingCheckpoint<W> {
+  exportArchive(): DeepReadonly<RunArchive> {
     this.usable();
-    const archive = exportRun(this.#run);
+    // Only an accepted step changes a run, and an export is deeply frozen. Opening
+    // a save asks for the same complete archive several times in a row.
+    if (this.#exported?.run !== this.#run || this.#exported.steps !== this.#steps)
+      this.#exported = { run: this.#run, steps: this.#steps, archive: exportRun(this.#run) };
+    return this.#exported.archive;
+  }
+  checkpoint(): BuildingCheckpoint<W> {
+    const archive = this.exportArchive();
     // A checkpoint requested by an action cannot erase its rollback prefix.
     if (!this.#transaction) {
       this.#recoveryBase = structuredClone(archive);
@@ -344,6 +357,7 @@ export class BuildingRun<W> {
     const batch = { until, inputs: structuredClone(inputs) as Input[] };
     const result = admitted(step(this.#run, batch));
     this.#journal.push(batch);
+    this.#steps++;
     // These are accepted host inputs. HF still owns whether and when each offer
     // book is consumed; a request names its exact admitted book revision.
     for (const input of inputs)

@@ -4,6 +4,7 @@ import { hint } from '../../kit/hint.js';
 import { home } from '../../kit/home.js';
 import { lab, agentRun } from '../../kit/lab.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
+import { keyLine } from '../../kit/keys.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
 import { read, readJson, readNumber, write, writeJson } from '../../kit/save.js';
@@ -25,6 +26,7 @@ import { par as solverPar, playPar } from './solver.js';
 import { lang } from './words.js';
 
 const { t } = lang;
+const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 const el = id => document.getElementById(id);
 const canvas = el('field'), ctx = canvas.getContext('2d'), slider = el('angle');
 const key = 'night-splitlight:';
@@ -130,7 +132,7 @@ const controlWord = ([p, dof]) => {
 const dayLabel = () => { try { return new Date(benchDay + 'T12:00:00Z').toLocaleDateString(lang.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch { return benchDay; } };
 function texts() {
   lang.apply();
-  document.title = t('title');
+  document.title = t('title'); tip.update();
   el('pause').setAttribute('aria-label', t('pause'));
   if (!state) { canvas.setAttribute('aria-label', t('canvasAria', { do: t('turnPrism') })); return; }
   // The bench is described by the parts this plate's dial moves (2026-12-14: it said "Turn the glass" on mirror plates).
@@ -335,10 +337,10 @@ function restart(n, nextMode = mode, day = benchDay) { open(n, nextMode, day); a
 el('restart').onclick = el('again').onclick = () => restart(state.id, mode);
 el('next').onclick = () => {
   if (mode === 'daily') return restart(high, 'plates');
-  restart(state.id === COUNT ? 1 : state.id + 1, 'plates');
+  restart(state.id === COUNT ? firstDark() || 1 : state.id + 1, 'plates');
 };
 el('first').onclick = () => restart(1, 'plates');
-el('daily').onclick = () => { if (screen === 'play') restart(high, mode === 'daily' ? 'plates' : 'daily', nowDay()); };
+el('daily').onclick = () => { if (screen === 'play' || screen === 'result') restart(high, mode === 'daily' ? 'plates' : 'daily', nowDay()); };
 el('sound').onclick = () => {
   audible = !audible;
   write(key + 'sound', audible ? 'on' : 'off');
@@ -503,14 +505,18 @@ function finishPlate() {
   if (!reducedMotion.matches) fx.flash = 1;
   buzz([20, 50, 35]);
   pips();
-  const finale = mode === 'plates' && state.id === COUNT;
-  el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale ? t('complete') : t('exposed');
-  el('next').textContent = mode === 'daily' ? t('plates') : finale ? t('fromStart') : t('next');
+  const finale = mode === 'plates' && state.id === COUNT, dark = finale ? firstDark() : 0;
+  el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
+  el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
   el('share').hidden = mode !== 'daily';
   el('again').hidden = mode === 'daily';
   slider.disabled = true;
   document.body.classList.remove('guide');
 }
+const exposedPlate = (n, b = best(), skipped = readJson(key + 'skipped', [])) => Number.isFinite(b[n]) || (n < high && !(Array.isArray(skipped) && skipped.includes(n)));
+// After the last plate: the first plate still dark, or 0. "Spectrum complete" used to show with plates dark and no way back
+// to them but the whole row again (2026-12-15 playtest).
+const firstDark = () => { for (let n = 1; n < COUNT; n++) if (!exposedPlate(n)) return n; return 0; };
 // The plates as a row of pips on the result card: lit when exposed, gold at par, ringed for the one just played.
 function pips() {
   const row = el('pips');
@@ -520,7 +526,7 @@ function pips() {
   let lit = 0, gold = 0;
   LEVELS.forEach((plate, i) => {
     const n = i + 1, turns = b[n], at = Number.isFinite(turns) && turns <= controlsOf(plate).length;
-    const done = Number.isFinite(turns) || (n < high && !(Array.isArray(skipped) && skipped.includes(n)));
+    const done = exposedPlate(n, b, skipped);
     if (done) lit++; if (at) gold++;
     const pip = document.createElement('i');
     pip.className = (at ? 'gold' : done ? 'lit' : '') + (n === state.id ? ' now' : '');
@@ -614,7 +620,9 @@ function frame(now) {
 rec.notice(document.querySelector('.instrument'));
 rec.toggle(document.querySelector('#paused .card'));
 texts();
-open(high, new URLSearchParams(location.search).has('daily') ? 'daily' : 'plates', today);
+// ?labPlate=N&labRunSource=agent (docs/agent-play.md) opens plate N, for a tester going back to one plate.
+const asked = new URLSearchParams(location.search), labPlate = asked.get('labRunSource') === 'agent' ? Number(asked.get('labPlate')) : 0;
+open(Number.isInteger(labPlate) && labPlate >= 1 && labPlate <= COUNT ? labPlate : high, asked.has('daily') ? 'daily' : 'plates', today);
 paint(0);
 window.splitlightState = () => ({
   level: state.id, mode, day: mode === 'daily' ? benchDay : null, position: state.values[state.selected], values: state.values.slice(), selected: state.selected,

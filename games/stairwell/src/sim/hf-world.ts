@@ -27,6 +27,7 @@ export type BuildingWorld = WorldState & {
       outcome?: 'completed' | 'interrupted';
     }[];
     paperMixups: { at: number; reader: Rid; other: Rid }[];
+    gateReactionAt?: number;
     wrongParcels: {
       task: number;
       holder: Rid;
@@ -45,7 +46,29 @@ export type BuildingWorld = WorldState & {
     }[];
   };
 };
-export type BuildingEdition = 'stairwell@14' | 'stairwell@15' | 'stairwell@16';
+export const BUILDING_EDITIONS = [
+  'stairwell@14',
+  'stairwell@15',
+  'stairwell@16',
+  'stairwell@17',
+  'stairwell@18',
+  'stairwell@19',
+  'stairwell@20',
+  'stairwell@21',
+  'stairwell@22',
+] as const;
+export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
+export const usesRoundTwoRules = (edition: string) =>
+  edition === 'stairwell@20' || edition === 'stairwell@21' || edition === 'stairwell@22';
+export const usesRevisedRules = (edition: string) =>
+  edition === 'stairwell@17' ||
+  edition === 'stairwell@18' ||
+  edition === 'stairwell@19' ||
+  usesRoundTwoRules(edition);
+export const isWorkEdition = (edition: string) =>
+  edition === 'stairwell@16' || edition === 'stairwell@19' || edition === 'stairwell@22';
+export const isWeekEdition = (edition: string) =>
+  edition === 'stairwell@14' || edition === 'stairwell@17' || edition === 'stairwell@20';
 export const buildingDay = (world: BuildingWorld): number => Math.floor(world.minute / 1440) + 1;
 export function sayBuilding(
   world: BuildingWorld,
@@ -74,7 +97,7 @@ function addTask(s: BuildingWorld, t: Omit<Task, 'id'>): Task {
   s.tasks.push(task);
   return task;
 }
-const JOBS: {
+export const JOBS: {
   for: Rid;
   label: string;
   place: Place;
@@ -287,7 +310,7 @@ export function openingWorld(seed: number, edition: BuildingEdition): BuildingWo
     knocks: 0,
   };
   s.stories = newStories();
-  if (edition !== 'stairwell@14') s.month = newMonth();
+  if (!isWeekEdition(edition)) s.month = newMonth();
 
   const derya = s.residents.find((resident) => resident.id === 'derya');
   if (!derya) throw Error('The building has no authored Derya schedule.');

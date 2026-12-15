@@ -24,6 +24,6 @@
     { "slug": "exile", "name": "Exile", "fresh": true },
     { "slug": "cinderhill", "name": "Cinderhill" },
     { "slug": "kitchen", "name": "Sky Kitchen", "fresh": true },
-    { "slug": "hillfall", "name": "Hillfall", "fresh": true }
+    { "slug": "saves", "name": "Archived game saves" }
   ]
 }

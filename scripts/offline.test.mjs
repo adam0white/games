@@ -49,6 +49,8 @@ test('routing table', () => {
     [nav('/crumbwar/'), 'server'], [nav('/haul/?x=1'), 'server'], [ask('/crumbwar/client.js'), 'pass'], [ask('/haul/app.js'), 'pass'],
     // Registered games keep their own service workers under their own paths.
     [nav('/rope/'), 'pass'], [ask('/glance/sw.js'), 'pass'], [nav('/pass/'), 'pass'],
+    // The closed game addresses always use the network redirect, and the save page is an ordinary page.
+    ...['smallworks', 'neighbours', 'lefthand', 'warren', 'word'].flatMap(slug => [[nav(`/${slug}/`), 'pass'], [nav(`/saves/${slug}/`), 'page']]),
     // A file asked for by a page under a passed path (a Lantern page, a registered game, the move page) passes too.
     [ask('/kit/save.js', { client: `${SITE}/lantern/` }), 'pass'], [ask('/kit/save.js', { client: `${SITE}/move/` }), 'pass'], [ask('/kit/save.js', { client: `${SITE}/rope/` }), 'pass'],
     [ask('/kit/save.js', { client: `${SITE}/vine/` }), 'file'], [ask('/kit/save.js', { client: 'https://evil.example/lantern/' }), 'file'],

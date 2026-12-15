@@ -7,6 +7,8 @@
 // Draws, per frame: the ground and sky (one full-screen pass), the trail ribbons, ant shadows and ants (one
 // instanced buffer, two draws) and particles (points).
 
+import { MOUND, groundFS, antVS, ANT_FS as GARDEN_ANT_FS, plantVS, PLANT_FS, plantAtlas, plantBed, gardenLight } from './garden.js';
+
 const GROUND_VS = `#version 300 es
 in vec2 aPos; out vec2 vUv;
 void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
@@ -432,9 +434,30 @@ export class GameRenderer {
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
-    this.size = null; this.antCount = 0;
+    this.size = null; this.antCount = 0; this.g2 = null; this.bedFor = null;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  }
+  /** The garden look's own programs (garden.js), built the first time it is drawn and again after a lost context. */
+  garden() {
+    if (this.g2) return this.g2;
+    const gl = this.gl, vao = (P, buf, list, inst) => {
+      const v = gl.createVertexArray(); gl.bindVertexArray(v);
+      if (inst) { gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); const c = gl.getAttribLocation(P.p, 'aCorner'); gl.enableVertexAttribArray(c); gl.vertexAttribPointer(c, 2, gl.FLOAT, false, 0, 0); }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      list.forEach((name, k) => { const a = gl.getAttribLocation(P.p, name); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 16 * list.length, 16 * k); if (inst) gl.vertexAttribDivisor(a, 1); });
+      gl.bindVertexArray(null); return v;
+    };
+    const ground = program(gl, GROUND_VS, groundFS(COMMON, CAM)), ant = program(gl, antVS(CAM), GARDEN_ANT_FS), plant = program(gl, plantVS(CAM), PLANT_FS);
+    const trail = program(gl, TRAIL_VS.replace(CAM, CAM + MOUND).replace('vec3(aP.xy, 0.03)', 'vec3(aP.xy, 0.05 + max(0.0, moundH(aP.xy)))'), TRAIL_FS);
+    const bed = gl.createBuffer(), atlas = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, atlas); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, plantAtlas()); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const gv = gl.createVertexArray(); gl.bindVertexArray(gv); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); const gp = gl.getAttribLocation(ground.p, 'aPos'); gl.enableVertexAttribArray(gp); gl.vertexAttribPointer(gp, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+    this.g2 = { ground, ant, plant, trail, atlas, bed, count: 0, gv, av: vao(ant, this.inst, ['aPos', 'aInfo'], true), pv: vao(plant, bed, ['aP'], true), tv: vao(trail, this.trails, ['aP', 'aC'], false) };
+    return this.g2;
   }
   /** The surface's materials (Uint8, w*h). */
   setTerrain(w, h, mat) {
@@ -445,7 +468,7 @@ export class GameRenderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, cov);
-    this.size = { w, h };
+    this.size = { w, h }; this.mat = mat.slice(); this.bedFor = null;
   }
   /** Scent as RGBA bytes (trail, food, alarm, unused). */
   setScent(w, h, rgba) {
@@ -485,12 +508,17 @@ export class GameRenderer {
     this.dpr = dpr;
   }
   /** view: { ex, ey, ez, sin, cos, f (CSS px), dist } from main.js `pose()`; light: sky(phase). */
-  draw({ view, light, ink = false, alpha, time, piles, entrance, entrances = null, alarm, beacon, running = true, big = 1 }) {
+  draw({ view, light, ink = false, alpha, time, piles, entrance, entrances = null, alarm, beacon, running = true, big = 1, garden = false, clashes = null, frost = 0, lite = false }) {
     const gl = this.gl; if (this.lost || !this.size) return false;
-    const W = this.canvas.width, H = this.canvas.height, dpr = this.dpr ?? 1, L = this.size;
+    const W = this.canvas.width, H = this.canvas.height, dpr = this.dpr ?? 1, L = this.size, G = garden ? this.garden() : null;
+    if (G) light = gardenLight(light);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
+    const ev = new Float32Array(8); (entrances || (entrance ? [entrance] : [])).slice(0, 2).forEach((e, k) => { ev[4 * k] = e.x; ev[4 * k + 1] = e.y; ev[4 * k + 2] = e.w; ev[4 * k + 3] = 1; });
     const common = P => {
+      if (P.u.uEntrance) gl.uniform4fv(P.u.uEntrance, ev);
+      if (P.u.uFrost) gl.uniform1f(P.u.uFrost, frost);
+      if (P.u.uDist) gl.uniform1f(P.u.uDist, view.dist);
       gl.uniform2f(P.u.uView, W, H); gl.uniform3f(P.u.uEye, view.ex, view.ey, view.ez); gl.uniform2f(P.u.uPitch, view.sin, view.cos); gl.uniform1f(P.u.uF, view.f * dpr);
       if (P.u.uTime) gl.uniform1f(P.u.uTime, time);
       if (P.u.uSun) gl.uniform3fv(P.u.uSun, light.sun);
@@ -499,31 +527,37 @@ export class GameRenderer {
       if (P.u.uNight) gl.uniform1f(P.u.uNight, light.night);
       if (P.u.uInk) gl.uniform1f(P.u.uInk, ink ? 1 : 0);
     };
-    const g = this.ground;
+    const g = G ? G.ground : this.ground;
     gl.useProgram(g.p); common(g);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.covTex); gl.uniform1i(g.u.uCov, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.scentTex); gl.uniform1i(g.u.uScent, 1);
-    gl.uniform2f(g.u.uSize, L.w, L.h); gl.uniform1f(g.u.uDist, view.dist);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.scentTex); if (g.u.uScent) gl.uniform1i(g.u.uScent, 1);
+    gl.uniform2f(g.u.uSize, L.w, L.h);
     const pv = new Float32Array(64); (piles || []).slice(0, 16).forEach((p, k) => { pv[4 * k] = p.x; pv[4 * k + 1] = p.y; pv[4 * k + 2] = p.amount; pv[4 * k + 3] = p.kind + 1; });
     gl.uniform4fv(g.u.uPile, pv);
-    const ev = new Float32Array(8); (entrances || (entrance ? [entrance] : [])).slice(0, 2).forEach((e, k) => { ev[4 * k] = e.x; ev[4 * k + 1] = e.y; ev[4 * k + 2] = e.w; ev[4 * k + 3] = 1; });
-    gl.uniform4fv(g.u.uEntrance, ev);
+    if (G) { const cv = new Float32Array(16); (clashes || []).slice(0, 4).forEach((c, k) => { cv[4 * k] = c.x; cv[4 * k + 1] = c.y; cv[4 * k + 2] = c.heat; }); gl.uniform4fv(g.u.uClash, cv); }
     gl.uniform4f(g.u.uAlarm, alarm ? alarm.x : 0, alarm ? alarm.y : 0, 0, alarm ? 1 : 0);
     gl.uniform4f(g.u.uBeacon, beacon ? beacon.x : 0, beacon ? beacon.y : 0, beacon ? beacon.age : 0, beacon ? 1 : 0);
-    gl.bindVertexArray(this.gvao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(G ? G.gv : this.gvao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.BLEND);
+    if (G && !lite) {
+      const key = `${ev[0]},${ev[1]},${ev[4]},${ev[5]}`;
+      if (this.bedFor !== key) { const f = plantBed(L.w, L.h, this.mat, { doors: [{ x: ev[0], y: ev[1] }, { x: ev[4], y: ev[5] }] }); gl.bindBuffer(gl.ARRAY_BUFFER, G.bed); gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW); G.count = f.length / 4; this.bedFor = key; }
+      const pl = G.plant; gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(pl.p); common(pl);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.atlas); gl.uniform1i(pl.u.uAtlas, 0);
+      gl.bindVertexArray(G.pv); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, G.count);
+    }
     if (this.trailCount) {
-      const tr = this.trail;
+      const tr = G ? G.trail : this.trail;
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(tr.p); common(tr);
-      gl.bindVertexArray(this.tvao); gl.drawArrays(gl.TRIANGLES, 0, this.trailCount);
+      gl.bindVertexArray(G ? G.tv : this.tvao); gl.drawArrays(gl.TRIANGLES, 0, this.trailCount);
     }
     if (this.antCount) {
-      const a = this.ant;
+      const a = G ? G.ant : this.ant;
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(a.p); common(a);
       gl.uniform1f(a.u.uAlpha, alpha); gl.uniform1f(a.u.uRun, running ? 1 : 0); gl.uniform1f(a.u.uBig, big);
-      gl.bindVertexArray(this.avao);
+      gl.bindVertexArray(G ? G.av : this.avao);
       gl.uniform1f(a.u.uShadow, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.antCount);
       gl.uniform1f(a.u.uShadow, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.antCount);
     }

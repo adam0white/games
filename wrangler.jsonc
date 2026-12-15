@@ -17,7 +17,7 @@
       "custom_domain": true
     },
     {
-      "pattern": "repair.adamwhite.work/sw.js",
+      "pattern": "repair.adamwhite.work/*",
       "zone_name": "adamwhite.work"
     }
   ],

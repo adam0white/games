@@ -11,15 +11,18 @@ const targets=[8,16,28,50,85,140,230,370];
 const names=['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night','Bow','Tour','School','Opening'];
 const round=n=>Number.isFinite(n)?+n.toFixed(1):'—';
 
-export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200,previousRoute=false,cycles,stage}={}){
-  const s=stage?game.restore(unpack(saves[stage]).run.company):{...create(173),kitchen:true},q=skill/100;
+export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200,previousRoute=false,cycles,stage,fixtures=saves,cover,review,noPurchases=false}={}){
+  const s=stage?game.restore(unpack(fixtures[stage]).run.company):{...create(173),kitchen:true},q=skill/100;
   const parts=[0],first={},stars={},tried=new Set(),guided=new Set();
   const earned=[0],bought=[],opening=[];
   let t=0,nextShow=0,spent=0;
+  const extra={cover:0,review:0,paid:0,improved:0};
   const minute=()=>t/60;
   let cycle;
   function freshClass(){
-    if(!cycles)return;
+    // Ready checkpoints are deliberately mid-cycle. Preserve the funded
+    // action and measure the first complete cycle that follows it.
+    if(!cycles || stage && !s.schools)return;
     // School clears all three accounts. Bird and Bite share the initial
     // Bow and Tour. A later class can take place between two unlocks.
     cycle={part:stage?'labStage='+stage:names[s.job-1],helpers:s.apprentices,
@@ -29,12 +32,26 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   // React to recommendations at the next management action. A protected
   // lesson or performance cannot accept a peak in the middle of a frame.
   const advance=n=>{
-    const saved=s.orders;
-    s.orders={};
-    try{for(let i=0;i<n;i++){step(s,1);t++;}}finally{s.orders=saved;}
+    if(cover && activity)game.playTicks(s,n*60);
+    // Keep the order active so Auto honors the final minute. Accept
+    // recommendations at the same visit boundaries as the player.
+    for(let i=0;i<n;i++){game.managedStep(s,1);t++;}
   };
+  // Management actions here are by hand. As for full shows above,
+  // charge foreground seconds and keep the opening quote.
+  function optional(offer,policy){
+    if(!offer)return;
+    if(offer.kind==='cover')delete s.cover;
+    extra[offer.kind]++;
+    if(policy!=='accept')return;
+    const start=terms(s,offer.job,'production');
+    advance(Math.ceil(game.showSeconds[offer.job-1]/game.passageCount(offer.job)));
+    const r=game.settleSection(s,offer,skill,start);
+    extra.paid+=r.paid;
+    extra.improved+=Number(r.improved);
+  }
   function buy(){
-    if(!s.echoes)return;
+    if(noPurchases || !s.echoes)return;
     // Same cheapest-first policy as Buy all.
     for(;;){
       const {shop}=view(s);
@@ -73,7 +90,14 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   }
   // First free practice, five paid hands. One manual level per receipt
   // from the second paid hand. The fifth manual purchase is on Stage.
-  if(stage)freshClass();
+  let ticket;
+  if(stage){
+    ticket=({'first-bow':'encore',tour:'tour',school:'school'})[stage];
+    // A save deliberately poised at the Curtain must still accept that
+    // action immediately. Time the next available Bow from that point.
+    if(ticket)assert.ok(act(s,{type:ticket,specialty:s.completed,venue:'square'}),stage);
+    freshClass();
+  }
   else{
     advance(36);
     for(let i=1;i<=5;i++){
@@ -86,7 +110,7 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     guide(1);
   }
   function shop(){
-    if(!s.encores || hand)return;
+    if(noPurchases || !s.encores || hand)return;
     const purchase=(name,available,action)=>{
       if(!available)return;
       stars[name]??=s.stars;
@@ -109,10 +133,11 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
         purchase(item,!s.lasting[item],{type:'lasting',item});
     }
   }
+  let funded;
   while(minute()<limit){
     const v=view(s),job=s.completed;
     if(v.jobs[job]?.playable){
-      if(cycles && !s.schools)cycles.push({part:names[job],helpers:0,start:0,idle:idleBow(s)});
+      if(cycles && !stage && !s.schools)cycles.push({part:names[job],helpers:0,start:0,idle:idleBow(s)});
       parts.push(minute());
       earned.push(spent+s.stars);
       if(!cycles && parts.length===9 && (activity!==.5||hand||bought.length===10))break;
@@ -137,6 +162,7 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     }
     shop();buy();
     if(!cycles && job===9 && bought.length===10)break;
+    if(stage && view(s).forecasts.encore.canReset)funded??=minute();
     const {best}=advice(s,policy);
     // Like the page driver, try the full show after the guide before
     // promoting. The no-show profile still uses the first funded reset.
@@ -147,7 +173,8 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
       if(cycle && best!=='school')cycle[best]??=minute()-cycle.start;
       if(best==='encore'&&s.encores===3)stars.fourth=!!s.auto.encore;
       assert.ok(act(s,{type:best,specialty:job,venue:'square'}));
-      if(cycles && best==='tour' && (job===9 || stage))break;
+      if(review && best==='encore')optional(game.bowReview(s),review);
+      if(cycles && best==='tour' && (job===9 || stage && s.schools))break;
       if(best==='school'){
         const n=Math.floor(s.apprentices/3);
         act(s,{type:'place',places:{wicks:n,cloth:n,seats:s.apprentices-2*n}});
@@ -158,6 +185,7 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     if(s.schools)for(const j of view(s).jobs){
       if(j.rehearsal.forecast.recommended && act(s,{type:'open',job:j.job}))first.open??=minute();
     }
+    if(cover)optional(game.understudy(s,true),cover);
     const frequency=activity||(!awayLimit(s)?.5:0);
     if(!frequency || t<nextShow){
       advance(frequency?Math.min(nextShow-t,30):60);continue;
@@ -175,9 +203,24 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   }
   const minutes=names.map((_,i)=>i<9?parts[i]:first[['encore','tour','school','open'][i-9]]);
   const ratios=parts.slice(2).map((n,i)=>n/parts[i+1]);
-  return {skill,activity,policy,parts,first,minutes,ratios,stars,earned,bought,opening};
+  return {skill,activity,policy,funded,parts,first,minutes,ratios,stars,earned,bought,opening,extra};
+}
+export function optionalRows(mid=calculate()){
+  const rows=[];
+  for(const [name,cover,review] of [['Skip both','decline','decline'],['Understudy','accept'],['Review',null,'accept'],['Both','accept','accept']]){
+    const {minutes,extra}=calculate(75,.5,1,{cover,review});
+    const drift=100*Math.max(...minutes.slice(1).map((n,i)=>Math.abs(n/mid.minutes[i+1]-1)));
+    const ok=drift<=10 && (!cover||extra.cover>0) && (!review||extra.review>0) &&
+      (cover!=='accept'||extra.paid>0) && (name!=='Skip both'||(!drift && !extra.paid && !extra.improved));
+    rows.push({name,check:ok?'PASS':'FAIL',...extra,Night:round(minutes[8]),maxPercent:round(drift),minutes:minutes.map(round).join(' ')});
+  }
+  console.table(rows);
+  assert.ok(rows.every(r=>r.check==='PASS'));
+  return rows;
 }
 const baseline=[0,7.9,15.8,25.8,49.6,86,136,216,346.9,7.9,15.8,25.8,31.7];
+// Same middle hand with the Auto pause disabled. See NOTES 0.43.1.
+const beforePause=[0,7.9,15.8,25.8,49.6,82,130,212,333.9,7.9,15.8,25.8,31.7];
 export function verify(rows){
   const mid=rows.find(r=>r.skill===75 && r.activity===.5);
   for(const [i,original] of baseline.entries())if(original)
@@ -246,13 +289,27 @@ function idleBow(state){
   }
   return Infinity;
 }
-export function resetRows(){
+export function resetRows(fixtures=saves){
   const cycles=[];
-  for(const stage of [undefined,'street','night'])calculate(75,.5,1,{cycles,stage,limit:stage?60:450});
+  for(const stage of [undefined,...Object.keys(fixtures)]){
+    const at=cycles.length;
+    const {funded}=calculate(75,.5,1,{cycles,stage,fixtures,limit:stage?100:450});
+    if(stage){
+      const raw=game.restore(unpack(fixtures[stage]).run.company);
+      let t=0;
+      while(t<2700&&!view(raw).forecasts.encore.canReset){step(raw,5);t+=5;}
+      assert.ok(view(raw).forecasts.encore.canReset,stage+' idle');
+      cycles[at].fromSave=t/60;
+      cycles[at].funded=funded;
+      assert.ok(funded>=4 && funded<=12,stage+' next Bow ' +funded);
+    }
+  }
+  calculate(75,.5,1,{cycles,stage:'night',fixtures,noPurchases:true,limit:90});
+  cycles.at(-1).part+=' (no purchases)';
   return cycles;
 }
 export function verifyResets(cycles){
-  for(const name of [...names.slice(0,9),'labStage=street','labStage=night'])
+  for(const name of [...names.slice(0,9),...['first-bow','bird','tour','school','street','night'].map(k=>'labStage='+k),'labStage=night (no purchases)'])
     assert.ok(cycles.some(c=>c.part===name),name);
   for(const c of cycles){
     assert.ok(c.encore>=4 && c.encore<=12,JSON.stringify(c));
@@ -263,10 +320,11 @@ export function verifyResets(cycles){
 if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
   const rows=matrix(),cycles=resetRows();
   console.log(report(rows));
-  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['0.42.0',...rows[4].minutes.map(round)]]));
+  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',...rows[4].minutes.map(round)]]));
   console.log('Minutes from the start or School. Moon, Bird and Bite share the first active cycle. Idle branches at each unlock before School.');
-  console.log(table(['Part','Helpers','Start','Bow','Tour','Idle Bow'],
-    cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.idle].map(round)])));
+  console.log(table(['Part','Helpers','Start','Bow','Tour','Idle Bow','Idle from save','Next active Bow'],
+    cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.idle,c.fromSave,c.funded].map(round)])));
   verify(rows);
   verifyResets(cycles);
+  optionalRows(rows.find(r=>r.skill===75 && r.activity===.5));
 }

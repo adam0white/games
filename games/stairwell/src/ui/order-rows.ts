@@ -9,8 +9,9 @@ import {
   placeName,
   type Task,
 } from '../sim/hf-view.ts';
+import { usesRevisedRules } from '../sim/hf-world.ts';
 import { projectedBins as binsWarning, projectedTravel as travelMinutes } from './native-reads.ts';
-import { parcelStatus } from './plain-guidance.ts';
+import { parcelStatus, pendingParcelAtDoor } from './plain-guidance.ts';
 
 const esc = (x: string) => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 function requiredUiValue<T>(value: T | null | undefined, context: string): T {
@@ -18,6 +19,25 @@ function requiredUiValue<T>(value: T | null | undefined, context: string): T {
   return value;
 }
 export type TripSelection = { to: Place; person: Rid | null; task: number | null } | null;
+
+export function prioritizedOrders(s: GameState): Task[] {
+  const revised = usesRevisedRules(s.version);
+  return openTasks(s).sort(
+    (a, b) =>
+      (revised
+        ? Number(a.by < s.minute) - Number(b.by < s.minute)
+        : Number(!!b.carried) - Number(!!a.carried)) || a.by - b.by,
+  );
+}
+
+export function recommendedOrder(s: GameState, orders = prioritizedOrders(s)): Task | undefined {
+  const actionable = orders.filter((t) => !t.wrongDoor && !t.custody);
+  const waiting = usesRevisedRules(s.version)
+    ? actionable.find((t) => pendingParcelAtDoor(s, t, s.k.at))
+    : undefined;
+  return waiting ?? actionable[0];
+}
+
 export function orderRows(
   s: GameState,
   items: HTMLElement,
@@ -26,15 +46,12 @@ export function orderRows(
   getWorld: () => GameState | null,
 ) {
   // Keep existing rows in place. Requests that arrive while reading append below.
-  const open = openTasks(s).sort((a, b) => Number(!!b.carried) - Number(!!a.carried) || a.by - b.by);
+  const open = prioritizedOrders(s);
+  const currentId = selection ? selection.task : recommendedOrder(s, open)?.id;
   for (const task of open) {
     let button = items.querySelector<HTMLButtonElement>(`[data-t="${task.id}"]`);
     const fresh = document.createElement('div');
-    fresh.innerHTML = taskLine(
-      s,
-      task,
-      task.id === (selection ? selection.task : open.find((t) => !t.wrongDoor && !t.custody)?.id),
-    );
+    fresh.innerHTML = taskLine(s, task, task.id === currentId);
     const next = fresh.firstElementChild as HTMLButtonElement;
     if (!button) {
       button = next;

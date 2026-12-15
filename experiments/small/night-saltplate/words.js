@@ -4,6 +4,7 @@ import { words } from '../../kit/i18n.js';
 
 export const { t, lang, setLang, apply, langs } = words({
   en: {
+    keys: 'Keys: arrows tune the plate. On plates with a bow or a finger, Shift and arrows move it. P pauses.',
     title: 'Saltplate',
     titleA: 'Salt',
     titleB: 'plate',
@@ -13,6 +14,9 @@ export const { t, lang, setLang, apply, langs } = words({
     frequency: 'Frequency',
     impression: 'Impression',
     salt: 'Salt',
+    saltLeft: 'Salt left',
+    saltLeaves: 'Salt shakes off',
+    saltStays: 'Salt stays on',
     time: 'Time',
     tunerLabel: 'Tune the vibrating plate',
     plateLabel: 'Salt grains on a vibrating plate with an engraved target pattern',
@@ -97,6 +101,7 @@ export const { t, lang, setLang, apply, langs } = words({
     'name-18': 'Violin Ring',
   },
   tr: {
+    keys: 'Tuşlar: oklar plakayı akort eder. Yaylı ya da parmaklı plakalarda Shift ve oklar onu oynatır. P duraklatır.',
     title: 'Tuz Levha',
     titleA: 'Tuz',
     titleB: 'levha',
@@ -106,6 +111,9 @@ export const { t, lang, setLang, apply, langs } = words({
     frequency: 'Frekans',
     impression: 'Baskı',
     salt: 'Tuz',
+    saltLeft: 'Kalan tuz',
+    saltLeaves: 'Tuz dökülür',
+    saltStays: 'Tuz kalır',
     time: 'Süre',
     tunerLabel: 'Titreşen levhayı akort et',
     plateLabel: 'Oyma desenli titreşen levhada tuz taneleri',

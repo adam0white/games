@@ -87,10 +87,9 @@
   #need { display: block; width: 100%; height: auto; font-family: inherit; margin: 0 0 8px; padding: 2px; font-size: 13px; line-height: 1.3; text-align: left; font-weight: 500; color: inherit; background: none; border: 0; } #need:empty { display: none; } #need b { color: #ffcf7a; }
   #diet[data-tab="dig"] #need { display: none; } #digHelp b { color: #ffcf7a; }
   #rooms button.want { box-shadow: inset 0 0 0 2px #ffcf7a; }
-  #roomBox { display: none; } body.room #roomBox { display: block; } body.room #friends, body.room #path, body.room #fresh, body.room #treeBtn, body.room #tree, body.room #mDeeds { display: none; } #friends p, #roomBox p { margin: 2px 0 6px; font-size: 13px; }
+  #roomBox { display: none; } body.room #roomBox { display: block; } body.room #friends, body.room #path, body.room #fresh, body.room #treeBtn, body.room #more > summary, body.room #tree, body.room #mDeeds { display: none; } #friends p, #roomBox p { margin: 2px 0 6px; font-size: 13px; }
 #guide { position: fixed; z-index: 6; left: 8px; right: 8px; top: calc(136px + env(safe-area-inset-top)); padding: 8px 10px; display: none; gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.3; border-radius: 14px; border: 1px solid rgba(255, 190, 110, 0.55); }
 body.playing #guide:not([hidden]) { display: flex; } #guide b { color: #ffcf7a; } #guideText { flex: 1; } #guideSide { display: flex; flex-direction: column; align-items: center; gap: 4px; } #guideN { opacity: 0.7; font-size: 11px; white-space: nowrap; }
-body.teach #menu :is(#mGoals, #mDeeds, #path, #treeBtn, #tree, #fresh, #friends) { display: none; }
 body.teaching #guide { font-size: 15px; border-width: 2px; border-color: #ffcf7a; box-shadow: 0 0 18px rgba(255, 170, 70, 0.45); } #guide i { font-style: normal; color: #ffcf7a; opacity: 0.8; }
 #guideSkip[hidden] { display: none; }
 #guideSkip { font: inherit; font-size: 12px; color: inherit; background: rgba(255, 255, 255, 0.1); border: 0; border-radius: 10px; padding: 7px 10px; }
@@ -147,7 +146,7 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
   #path .fork button[aria-pressed="true"] { background: linear-gradient(#ffb057, #e06a1c); color: #1b0f08; } #path .fork button[aria-pressed="true"] small { color: #3a1c08; }
   #path .fork button:disabled:not([aria-pressed="true"]) { opacity: 0.35; }
   #path .fork p { margin: 6px 0 0; font-size: 12px; color: var(--dim); }
-  body.frost #gl { filter: saturate(0.45) brightness(1.18) contrast(0.95) hue-rotate(-12deg); transition: filter 3s; }
+  body.frost:not([data-look="garden"]) #gl { filter: saturate(0.45) brightness(1.18) contrast(0.95) hue-rotate(-12deg); transition: filter 3s; }
   .big { display: block; width: 100%; height: 58px; border-radius: 29px; font-weight: 800; font-size: 19px; background: linear-gradient(#ffbe6b, #e2691a); color: #1b0f08; box-shadow: 0 0 34px rgba(255, 130, 40, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
   .plain { display: block; width: 100%; height: 46px; border-radius: 23px; margin-top: 8px; font-weight: 700; background: rgba(255, 255, 255, 0.09); border: 1px solid var(--line); line-height: 46px; text-decoration: none; color: inherit; }
   .big[hidden], .plain[hidden] { display: none; } /* the display above beat the hidden attribute (found 2026-12-05) */
@@ -181,6 +180,44 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
   .lab a { color: var(--hot); } .lab input { accent-color: #e2691a; width: 16px; height: 16px; }
   #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: 24px; text-align: center; z-index: 20; background: var(--ink); }
   #nogl.on { display: grid; }
+
+  /* The title and the Garden look (2026-12-15). Plum glass, so the interface is never the colour of a colony. */
+  :root { --art: 47svh; } @media (min-aspect-ratio: 1/1) { :root { --art: 66svh; } }
+  #menu { background: #1c1029; padding: 0 16px 20px; } #menu.on { display: block; }
+  #menu .card { position: relative; margin: 0 auto; padding-top: calc(var(--art) - 34px); }
+  #art { position: absolute; inset: 0 0 auto; height: var(--art); overflow: hidden; }
+  #art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
+  #art::after { content: ""; position: absolute; inset: 62% 0 0; background: linear-gradient(rgba(28, 16, 41, 0), #1c1029 92%); }
+  #art .l { animation: bobL 2.6s ease-in-out infinite; transform-origin: 26% 86%; } #art .r { animation: bobR 2.2s ease-in-out infinite; transform-origin: 74% 86%; }
+  @keyframes bobL { 50% { transform: translateX(0.9%) rotate(-1.1deg) scaleY(1.012); } } @keyframes bobR { 50% { transform: translateX(-0.9%) rotate(1.2deg) scaleY(1.014); } }
+  #art b { position: absolute; bottom: 10%; width: 5px; height: 5px; border-radius: 50%; background: #ffb04a; box-shadow: 0 0 9px 2px #ff6a1e; opacity: 0; animation: ember 6s linear infinite; }
+  #art b:nth-of-type(1) { left: 8%; } #art b:nth-of-type(2) { left: 22%; animation-delay: -1.1s; animation-duration: 7s; } #art b:nth-of-type(3) { left: 37%; animation-delay: -3s; } #art b:nth-of-type(4) { left: 51%; animation-delay: -4.4s; animation-duration: 8s; } #art b:nth-of-type(5) { left: 63%; animation-delay: -2.2s; } #art b:nth-of-type(6) { left: 76%; animation-delay: -5.2s; animation-duration: 7.4s; } #art b:nth-of-type(7) { left: 88%; animation-delay: -0.6s; } #art b:nth-of-type(8) { left: 30%; animation-delay: -6.1s; animation-duration: 9s; }
+  @keyframes ember { 10% { opacity: 1; } 70% { opacity: 0.8; } 100% { opacity: 0; transform: translate(34px, calc(var(--art) * -0.85)); } }
+  @media (prefers-reduced-motion: reduce) { #art * { animation: none !important; } #art b { display: none; } .chip.bump { animation: none; } }
+  #menu h1 { position: absolute; left: -12px; right: -12px; top: calc(10px + env(safe-area-inset-top)); font-size: min(62px, 15vw, 10.5svh); letter-spacing: -0.01em; color: #fff0d2; text-shadow: 0 0 34px rgba(255, 120, 30, 0.95), 0 3px 0 #a63a10, 0 5px 0 #4a1526; }
+  #menu .kicker { position: relative; margin: 0 0 2px; font-size: 15px; } #menu .sub { position: relative; margin: 0 0 12px; font-size: 16px; line-height: 1.3; }
+  #menu #play { margin-top: 0; height: 68px; border-radius: 22px; font-size: 27px; }
+  .big { background: linear-gradient(#ffd26a, #ff9a24); box-shadow: 0 6px 0 #b9520f, 0 12px 30px rgba(255, 120, 30, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.55); color: #2a0f0a; border-radius: 20px; } .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #b9520f; }
+  #menu #play:disabled { filter: saturate(0.4) brightness(0.8); }
+  .plain { border-radius: 16px; background: rgba(255, 240, 220, 0.10); } #menu #learn { margin-top: 16px; } #learn.lead { border-color: rgba(255, 207, 122, 0.6); color: #ffe2b0; }
+  #more { margin-top: 8px; } #more > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 16px; background: rgba(255, 240, 220, 0.10); border: 1px solid var(--line); cursor: pointer; text-align: left; } #more > summary::-webkit-details-marker { display: none; }
+  #more > summary span { margin-left: auto; color: var(--dim); font-size: 12.5px; } #more > summary::after { content: "▾"; color: var(--hot); } #more[open] > summary::after { content: "▴"; } #more > * + * { margin-top: 10px; }
+  #menu .lab { font-size: 11.5px; line-height: 1.35; margin-top: 14px; }
+  .deeds[hidden], .goals[hidden] { display: none; }
+  body[data-look="garden"] { --glass: rgba(30, 16, 42, 0.88); --line: rgba(255, 222, 180, 0.20); --text: #fff3e0; --dim: #cdbccb; --foe: #7db6ff; --ink: #1c1029; }
+  body[data-look="garden"] .glass { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  body[data-look="garden"] :is(#paused, #over) { background: rgba(24, 12, 34, 0.80); }
+  /* HUD: one line of counts, one line for the contest; the clock sits between the two colonies. */
+  #top { gap: 4px; } .chip { height: 32px; padding: 0 8px; border-radius: 11px; } #pause { border-radius: 13px; }
+  #versus { display: none; grid-template-columns: auto 1fr auto; column-gap: 8px; align-items: baseline; border-radius: 12px; padding: 5px 9px 7px; top: calc(46px + env(safe-area-inset-top)); } body.playing #versus { display: grid; }
+  #versus .names { display: contents; } #vsUs { order: 1; color: #ffac4a; white-space: nowrap; } #dusk { order: 2; margin: 0; text-align: center; font-size: 11.5px; } #vsThem { order: 3; white-space: nowrap; } #bar2 { order: 4; grid-column: 1 / -1; height: 9px; margin-top: 4px; border-radius: 5px; background: #2a78ff; } #bar2 i { background: #ff8a1c; border-right: 2px solid #fff3e0; } #queens { order: 5; grid-column: 1 / -1; margin-top: 3px; }
+  #mini { top: calc(46px + env(safe-area-inset-top)); } #guide { top: calc(134px + env(safe-area-inset-top)); }
+  @media (min-width: 760px) { #guide { left: 50%; right: auto; width: 520px; margin-left: -260px; top: calc(12px + env(safe-area-inset-top)); } body.guided:not(.nest) #toast { top: calc(96px + env(safe-area-inset-top)) !important; } }
+  body.guided:not(.nest) #toast { top: calc(214px + env(safe-area-inset-top)); }
+  #bar { border-radius: 20px; } #bar button { border-radius: 14px; color: #e6d8e4; font-size: 10.5px; } #bar button[data-tool="trail"] { color: #ffd26a; } #bar button[data-tool="raid"], #bar button[data-tool="rally"] { color: #ff9c86; } #bar button[aria-pressed="true"] { color: #2a0f0a !important; background: linear-gradient(#ffd26a, #ff9a24); box-shadow: 0 3px 0 #b9520f; }
+  #bar button[data-tool="raid"][aria-pressed="true"], #bar button[data-tool="rally"][aria-pressed="true"] { background: linear-gradient(#ff9a82, #f0452c); box-shadow: 0 3px 0 #8e1d12; }
+  #nestBtn.hot { color: #fff !important; background: #d8331f; animation: hot 0.5s ease-in-out infinite alternate; } @keyframes hot { to { background: #ff6a3c; } }
+  .opts button[aria-pressed="true"] { background: linear-gradient(#ffd26a, #ff9a24); color: #2a0f0a; }
 </style>
 </head>
 <body>
@@ -282,12 +319,17 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
 </div>
 
 <div id="menu" class="scrim on">
+  <div id="art" aria-hidden="true"><img src="./art/title-back.webp" alt=""><img class="l" src="./art/title-left.webp" alt=""><img class="r" src="./art/title-right.webp" alt=""><img src="./art/title-heap.webp" alt=""><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
   <div class="card">
     <h1>Cinderhill</h1>
     <p class="kicker" id="mKicker">The Crossing</p>
     <p class="sub" id="mSub"></p>
     <div class="goals glass" id="roomBox"><p id="roomInfo"></p><button class="plain" id="roomShare">Share the link</button></div>
     <button class="big" id="play">Play</button>
+    <button class="plain" id="learn">Learn in six steps</button>
+    <details id="more"><summary><b>Campaign</b><span>missions, deeds, friends</span></summary>
+    <button class="plain" id="toQuick">Play a Skirmish</button>
+    <button class="plain" id="relearn">The tutorial again</button>
     <div class="goals glass" id="mGoals"></div>
     <div class="deeds glass" id="mDeeds"></div>
     <div id="path"></div>
@@ -295,6 +337,7 @@ body.room #roomPause { display: block; margin: 8px 4px 2px; font-size: 13px; col
     <div class="tree glass" id="tree" hidden></div>
     <button class="plain" id="fresh">New campaign</button>
     <div class="goals glass" id="friends"><p><span><b>With friends</b> · experimental. Up to four players in a room, on two hills. A machine can play the far hill.</span></p><button class="plain" id="roomVs">Against a friend</button><button class="plain" id="roomCoop">Together against the machine</button></div>
+    </details>
     <div class="lab" id="menuLab"></div>
   </div>
 </div>

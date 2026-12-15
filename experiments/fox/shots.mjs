@@ -161,7 +161,12 @@ try{
           flags.push('button-shaped detail '+name(el));
       }
       for(const el of scope.querySelectorAll('#playStatus span,#tricks small,#wares .row:not(.levels,.repeats,.speeds)>button,#owned')){
-        if(seen(el)&&el.textContent)singleLine(el);
+        if(!seen(el)||!el.textContent)continue;
+        if(el.id!=='earned'){singleLine(el);continue;}
+        // A labelled exact total may use the second and third lines of the 44 px strip.
+        const area=rect($('#playStatus')),lines=ink(el);
+        if(!lines.length || lines.length>2 || lines.some(r=>r.top<area.top-1 || r.bottom>area.bottom+1 ||
+          r.left<area.left-1 || r.right>area.right+1))flags.push('clipped show total');
       }
       for(const el of scope.querySelectorAll('#wares .speeds>button')){
         if(seen(el) && (el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1))
@@ -235,7 +240,7 @@ try{
       if(expected.paid){
         const caption=getComputedStyle(show,'::after'),label=ink(show)[0];
         if(!seen(show) || show.dataset.job!==String(expected.paid) ||
-           !/^about [\d.]+[KMBTQ]? · score \d+$/.test(show.dataset.detail) ||
+           !/^about [\d.]+[KMBTQ]?(?: · best \d+| at a fair telling)$/.test(show.dataset.detail) ||
            !caption.content.includes(show.dataset.detail) || !label ||
            label.bottom+parseFloat(caption.lineHeight)>rect(show).bottom+1 ||
            $('#moonTale').dataset.detail)flags.push('missing paid subtitle for '+expected.paid);
@@ -297,6 +302,8 @@ try{
       if(!play && (gold.length!==1|| (ghost?painted.length!==0:painted.length!==1||gold[0]!==painted[0])))
         flags.push('gold '+gold.map(name)+' rendered '+painted.map(name));
       for(const b of buttons){
+        const label=b.getAttribute('aria-label')||b.innerText;
+        if(/[a-z][A-Z]/.test(label))flags.push('joined words '+name(b)+' '+label);
         const [x,y,w,h]=box(b);
         if(w<43.99||h<43.99)flags.push('target '+name(b)+' '+w+' × '+h);
         if(x<-.5 || x+w>innerWidth+.5)flags.push('outside '+name(b));
@@ -687,7 +694,7 @@ try{
       await open({[key]:JSON.stringify({...first,at:Date.now()})});
       await stationary('sale','A Bow clears echoes and props.');
       await tap('#curtain');await capture(prefix+'first-hold',false,{hint:true});
-      await stationary('drawerNotice','Hold for 0.6 s. Lift early to cancel.');
+      await stationary('drawerNotice','Hold for 0.6 s or press Space. Escape cancels.');
       await tap('#close');await tap('#curtain');
       await capture(prefix+'curtain-reopened',false,{hint:false});await tap('#close');
       const school=structuredClone(saves['answer-unlocked'].save);

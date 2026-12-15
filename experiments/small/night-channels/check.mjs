@@ -587,8 +587,18 @@ try {
   // Keys only (kit/keys.js): Tab to the garden; Space puts the spade down at the spring, arrows dig, Space lifts it.
   if (selected !== 'webkit') try { await keyPlay(chromium, `http://127.0.0.1:${server.address().port}/small/night-channels/`, async page => {
     await tabTo(page, '#garden'); await keyShown(page, '#garden'); const r0 = await page.evaluate(() => channelView().state.remaining);
-    await page.keyboard.press(' '); for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown']) await page.keyboard.press(k); await page.keyboard.press(' ');
-    await page.waitForFunction(r => channelView().state.remaining < r, r0);
+    const spade = () => page.evaluate(() => document.querySelector('#garden').getAttribute('aria-description').startsWith('Spade down.'));
+    assert.equal(await spade(), false, 'the spade starts up');
+    await page.keyboard.press(' '); await page.keyboard.press('ArrowDown'); assert.equal(await spade(), true, 'the description says the spade is down');
+    // What the browser does when the window loses focus (blur on the garden, which stays the focused element), and a resize:
+    // neither lifts the spade (2026-12-15 playtest: it lifted by itself with no cue).
+    await page.evaluate(() => document.querySelector('#garden').dispatchEvent(new FocusEvent('blur')));
+    await page.setViewportSize({ width: 1100, height: 760 }); await page.waitForTimeout(150);
+    assert.equal(await spade(), true, 'a window blur and a resize leave the spade down'); const r1 = await page.evaluate(() => channelView().state.remaining);
+    for (const k of ['ArrowDown', 'ArrowRight', 'ArrowDown']) await page.keyboard.press(k);
+    await page.waitForFunction(r => channelView().state.remaining < r, r1);
+    await page.keyboard.press(' '); assert.equal(await spade(), false, 'Space lifts it');
+    assert.ok(await page.evaluate(() => channelView().state.remaining) < r0);
   }); console.log('ok   night-channels by keys'); } catch (error) { process.exitCode = 1; console.error('keys', error); }
 } finally {
   await new Promise(done => server.close(done));

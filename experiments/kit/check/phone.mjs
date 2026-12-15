@@ -1254,15 +1254,23 @@ const GAMES = {
   async 'ant-promotion'(page) {
     const KEY = 'ant-promotion:v1';
     const mode = () => page.evaluate(() => window.__ant.mode);
+    // Settings, skins and the field guide are folded under "Settings and more" on the menu (the Garden menu); a player opens it first.
+    const folded = async id => { if (!await page.evaluate(() => document.getElementById('more').open)) await page.click('#more summary'); await page.click(id); };
     const saved = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
     await page.goto(`${base}/ant-promotion/?labRunSource=agent`);
     await until(page, () => window.__ant, 'game script');
     await page.evaluate(LAB_LOCAL);
+    // A new player starts in the Garden look, and nothing is written at load. Without WebGL it is Cartoon (garden3d.js).
+    await until(page, () => window.__ant.gardenState !== null, 'the garden is ready or refused', 30000);
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'a first look at the menu saves nothing');
+    assert.equal(await page.textContent('#look'), await page.evaluate(() => window.__ant.gardenState ? 'Look: Garden' : 'Look: Cartoon')); assert.equal(await page.isVisible('#tryLook'), false, 'a new player is not offered the look it has');
     // A save in the format players already have: a level-2 animal, a skin, the soft look.
     const stack = await page.evaluate(() => { const F = window.__ant.FORMS; return [F.findIndex(f => f && f.level === 1), F.findIndex(f => f && f.level === 2)]; });
     await page.evaluate(([k, stack]) => { localStorage.setItem(k, JSON.stringify({ skin: { c: '#c0271f', p: 'stripes' }, stack, xp: 3, sound: true, look: 2 })); localStorage.setItem('ant-promotion:hint', '1'); localStorage.setItem('notes.k', 'check'); }, [KEY, stack]);
     await page.reload(); await until(page, () => window.__ant, 'game script');
     assert.match(await page.textContent('#continue'), /^Continue as /, 'old save: continues'); assert.equal(await page.textContent('#rules'), 'Rules: Wild', 'Wild is the default (note #88)'); assert.equal(await page.textContent('#look'), 'Look: Soft', 'old save: look 2 is still Soft');
+    await until(page, () => window.__ant.gardenState !== null, 'the garden is ready or refused', 30000);
+    if (await page.evaluate(() => !!window.__ant.gardenState)) { assert.equal(await page.isVisible('#tryLook'), true, 'an older player is offered the Garden look'); await page.click('#tryNo'); } assert.equal(await page.isVisible('#tryLook'), false); assert.equal((await saved()).look, 2, 'and keeps the look it had');
     // The language button shows the language a press switches to, named by that code and in full (kit/lang.js), and the
     // "+" beside it opens the request form; the button itself still switches with one tap.
     const langShown = () => page.evaluate(() => [...document.querySelectorAll('.language')].map(b => [b.textContent.trim(), b.getAttribute('aria-label')]));
@@ -1309,8 +1317,8 @@ const GAMES = {
     // The animal book says how each animal you have been sees (note #148), and no message from play shows through it.
     await page.click('#toBook'); assert.match(await page.textContent('#pages'), /Sees: /, 'the book says how an animal sees'); assert.ok(!await page.evaluate(() => document.getElementById('say').classList.contains('on')), 'no play message over the book'); await page.click('#book .back');
     // Skin and sound choices are kept.
-    await page.click('#toSkins'); await page.click('#colours button:nth-child(4)'); await page.click('#skins .back');
-    const sound = await page.textContent('#sound'); await page.click('#sound'); assert.notEqual(await page.textContent('#sound'), sound);
+    await folded('#toSkins'); await page.click('#colours button:nth-child(4)'); await page.click('#skins .back');
+    const sound = await page.textContent('#sound'); await folded('#sound'); assert.notEqual(await page.textContent('#sound'), sound);
     const before = await saved(); assert.equal(before.skin.c, '#d6b21c'); assert.equal(before.sound, false); assert.equal(before.look, 2);
     await page.reload(); await until(page, () => window.__ant, 'game script');
     assert.deepEqual(await saved(), before); assert.equal(await page.textContent('#sound'), 'Sound: off');
@@ -1358,7 +1366,7 @@ const GAMES = {
     // The Living look (look 4, from the lab page ant-creatures): chosen with the Look button, every animal on a rig; a death
     // and going on in it; then the button goes round to the look the player had, and the save keeps it.
     const lookWas = (await saved()).look, toMenu = async () => { if (await mode() === 'play') await page.click('#pause'); await page.click('.screen.on .toMenu'); assert.equal(await mode(), 'menu'); };
-    const lookTo = async want => { for (let i = 0; i < 6 && await page.textContent('#look') !== `Look: ${want}`; i++) await page.click('#look'); assert.equal(await page.textContent('#look'), `Look: ${want}`); };
+    const lookTo = async want => { for (let i = 0; i < 6 && await page.textContent('#look') !== `Look: ${want}`; i++) await folded('#look'); assert.equal(await page.textContent('#look'), `Look: ${want}`); };
     await toMenu(); await lookTo('Living'); assert.equal((await saved()).look, 4, 'Living is saved as look 4');
     await page.click('#continue'); assert.equal(await mode(), 'play');
     await until(page, () => window.__ant.living && window.__ant.living.stat.drawn > 3 && window.__ant.living.rig(null), 'living bodies drawn');
@@ -1366,7 +1374,7 @@ const GAMES = {
     await until(page, () => window.__ant.mode === 'dead', 'death card in Living');
     await page.click('#goOn'); assert.equal(await mode(), 'play');
     await until(page, () => window.__ant.living && window.__ant.living.stat.drawn > 3 && window.__ant.living.rig(null), 'living bodies after a death');
-    await toMenu(); await lookTo(['Flat', 'Cartoon', 'Soft', '3D', 'Living'][lookWas]); assert.equal((await saved()).look, lookWas, 'the look goes back round');
+    await toMenu(); await lookTo(['Flat', 'Cartoon', 'Soft', '3D', 'Living', 'Garden'][lookWas]); assert.equal((await saved()).look, lookWas, 'the look goes back round');
     await page.click('#continue'); assert.equal(await page.evaluate(() => window.__ant.living), null, 'no rigs in the other looks');
     // Cover (ant-promotion/cover.js, from the lab page ant-hide): none below level 4. At level 4 or above, a device that has not seen it
     // is taught once: a rock ahead and a hunter behind it that does not see the player. Every look draws rocks and grass; the save keeps its format.
@@ -1378,7 +1386,7 @@ const GAMES = {
     await page.reload(); await page.click('#continue');
     await until(page, () => JSON.parse(localStorage.getItem('ant-promotion:cover') || '{}').taught && window.__ant.s.cover.rocks.some(r => r.teach), 'the first rock is taught');
     await sleep(500); assert.equal(await page.evaluate(() => window.__ant.s.mobs.find(m => m.teach)?.alert), false, 'the hunter behind the teaching rock has not seen the player');
-    for (const look of [0, 1, 2, 3, 4]) { await page.evaluate(n => window.__ant.look(n), look); await sleep(250); assert.equal(await mode(), 'play', `look ${look} draws cover`); }
+    for (const look of [0, 1, 2, 3, 4, 5]) { await page.evaluate(n => window.__ant.look(n), look); await sleep(250); assert.equal(await mode(), 'play', `look ${look} draws cover`); }
     await page.evaluate(() => { const { s, FORMS, me } = window.__ant, p = s.player, m = s.mobs.find(m => FORMS[m.f].power > me(s).power); p.safe = 0; p.hideAt = 1e9; p.x = m.x; p.y = m.y; });
     await until(page, () => window.__ant.mode === 'dead', 'death card with cover');
     const after = await saved(); assert.ok(!('cover' in after) && !('taught' in after), 'cover is not in the save');
@@ -1392,12 +1400,12 @@ const GAMES = {
     assert.equal(await page.evaluate(() => 'meadow' in window.__ant.s), false, 'a new player plays the plain meadow');
     await toMenu(); assert.equal(await meadowOf(), null, 'a run shorter than 30 s does not count');
     await seed(5); await page.reload(); await page.click('#continue'); assert.equal(await page.evaluate(() => 'meadow' in window.__ant.s), false, 'five runs: still the plain meadow');
-    await toMenu(); await page.click('#toMeadow'); assert.equal(await mode(), 'meadow'); assert.match(await page.textContent('#meadowSay'), /after 6 runs \(1 to go\)/, 'the field guide says when it starts');
+    await toMenu(); await folded('#toMeadow'); assert.equal(await mode(), 'meadow'); assert.match(await page.textContent('#meadowSay'), /after 6 runs \(1 to go\)/, 'the field guide says when it starts');
     await page.click('#meadow .back'); await seed(9); await page.reload();
     assert.equal(await page.textContent('#toMeadow'), 'Field guide · gen 9');
-    await page.click('#toMeadow'); assert.ok(await page.$$eval('#meadowList .mspecies', l => l.length) > 20, 'the field guide lists each changed species'); await page.click('#meadow .back');
+    await folded('#toMeadow'); assert.ok(await page.$$eval('#meadowList .mspecies', l => l.length) > 20, 'the field guide lists each changed species'); await page.click('#meadow .back');
     await page.click('#continue'); assert.ok(await page.evaluate(() => { const { s } = window.__ant; return !!s.meadow && s.mobs.some(m => s.meadow.form(window.__ant.FORMS[m.f], true, false).ev); }), 'nine runs: the world has the evolved animals');
-    for (const look of [0, 1, 2, 3, 4]) { await page.evaluate(n => window.__ant.look(n), look); await sleep(250); assert.equal(await mode(), 'play', `look ${look} draws evolved animals`); }
+    for (const look of [0, 1, 2, 3, 4, 5]) { await page.evaluate(n => window.__ant.look(n), look); await sleep(250); assert.equal(await mode(), 'play', `look ${look} draws evolved animals`); }
     await page.evaluate(() => { const T = window.__ant.meadow.tally; T.time = 40; window.__ant.meadow.meadow.shown = {}; });
     await page.evaluate(() => { const { s, FORMS, me } = window.__ant, p = s.player, m = s.mobs.find(m => FORMS[m.f].power > me(s).power && !m.nem && !m.old); p.safe = 0; p.hideAt = 1e9; p.x = m.x; p.y = m.y; });
     await until(page, () => window.__ant.mode === 'dead', 'death card with the meadow');
@@ -1406,7 +1414,7 @@ const GAMES = {
     assert.ok(told && told.gen === 10 && told.why === 'died' && told.mean.length === 6, 'the life\'s lab record has the generation and the trait summary');
     await page.click('#goOn'); assert.ok(await page.evaluate(() => !!window.__ant.s.meadow), 'the next life plays the meadow');
     assert.ok(!('meadow' in await saved()) && !('sp' in await saved()), 'the meadow is not in the save');
-    await toMenu(); await page.click('#toMeadow'); await page.click('#meadowReset'); assert.match(await page.textContent('#meadowReset'), /Tap again/); assert.equal((await meadowOf()).runs, 10, 'one tap forgets nothing');
+    await toMenu(); await folded('#toMeadow'); await page.click('#meadowReset'); assert.match(await page.textContent('#meadowReset'), /Tap again/); assert.equal((await meadowOf()).runs, 10, 'one tap forgets nothing');
     await page.click('#meadowReset'); assert.equal((await meadowOf()).runs, 0, 'the second tap starts the meadow over'); assert.deepEqual((await meadowOf()).sp, {});
     // The practice meadow (note #261): any of the 51 animals, its skill, nothing saved. From a mid-climb save with a rival, practice as
     // a Wolf: press the skill, eat, fill the bar, die, change to a Dragon, fire pagehide, leave for the menu. Every key stays byte-identical.
@@ -1438,7 +1446,7 @@ const GAMES = {
     assert.deepEqual(await pk(), pBefore, 'practice changed no saved key'); assert.equal(await page.textContent('#continue'), pMenu, 'the menu offers the real climb');
     assert.ok(!await page.isVisible('#practiceOther'), 'no practice button on a real pause');
     await page.click('#continue'); assert.deepEqual(await page.evaluate(() => [window.__ant.level(window.__ant.s), !!window.__ant.s.nemesis, window.__ant.practice]), [6, true, null], 'the real climb, with its rival'); await toMenu();
-    await page.goto(`${base}/ant-promotion/?labRunSource=agent&lang=tr`); await until(page, () => window.__ant, 'game script'); await page.click('#toMeadow'); assert.equal(await page.textContent('#meadow h2'), 'Saha rehberi', 'the field guide in Turkish');
+    await page.goto(`${base}/ant-promotion/?labRunSource=agent&lang=tr`); await until(page, () => window.__ant, 'game script'); await folded('#toMeadow'); assert.equal(await page.textContent('#meadow h2'), 'Saha rehberi', 'the field guide in Turkish');
     await page.evaluate(k => { localStorage.removeItem(k); localStorage.removeItem('kit:lang'); }, MK);
   },
   // The three games of 2026-11-23. Each has its own full check (experiments/<slug>/check.mjs); this is the shared part:
@@ -1539,29 +1547,6 @@ const GAMES = {
   },
   // The opening story cards come before the field: this check is about the field, so it starts with them off.
   defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c', { 'defence:set:story': 'off' }),
-  // Hillfall on a phone: the menu fits, the first tap is Play, an opener starts a war, the clock runs, and
-  // every control a thumb needs sits inside the screen.
-  async hillfall(page) {
-    await page.goto(`${base}/hillfall/?labRunSource=agent`);
-    await page.waitForSelector('#play', { state: 'visible' });
-    const inside = async id => {
-      const size = page.viewportSize(), box = await page.locator(id).boundingBox();
-      assert.ok(box && box.x >= -1 && box.y >= -1 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height + 1, `${id} sits inside the screen`);
-    };
-    await inside('#play');
-    await page.click('#play');
-    await page.waitForSelector('#openList button', { state: 'visible' });
-    await page.click('#openList button');
-    await page.waitForFunction(() => window.hillfallState().state === 'play' && window.hillfallState().tick > 40);
-    const now = await page.evaluate(() => window.hillfallState());
-    assert.ok(now.units > 0 && now.hill > 0, 'the war starts with ants and a standing hill');
-    for (const id of ['#pauseBtn', '#food', '#bar', '#armyBtn', '#mini']) await inside(id);
-    await page.click('#bar button');
-    await page.waitForFunction(food => window.hillfallState().food !== food || window.hillfallState().units > 0, now.food);
-    await page.click('#pauseBtn');
-    await page.waitForSelector('#resume', { state: 'visible' });
-    await inside('#resume'); await inside('#quit');
-  },
   async fox(page) {
     const old = JSON.stringify({ state: { stage: 3 }, at: 123, revision: 2 });
     await page.goto(`${base}/notes/button.js`);
@@ -5695,7 +5680,7 @@ WITH.small = ['small live', 'small tried', 'small music', 'music carries', ...Ob
 // case and exit green (small/night-sand, 2026-12-01).
 {
   // Pages with no check here, each named with why. A name on neither list fails.
-  const NONE = { about: 'a static text page', exile: 'a Unity build, checked in its own repository', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
+  const NONE = { about: 'a static text page', exile: 'a Unity build, checked in its own repository', saves: 'check/save-export.mjs checks all five pages at phone widths', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
   const named = onlyGame && onlyGame !== 'all' ? onlyGame.split(',') : [];
   for (const only of named.filter(only => Object.hasOwn(NONE, only))) console.log(`skip ${only}: no phone check (${NONE[only]})`);
   const unknown = named.filter(only => !Object.hasOwn(GAMES, only) && !Object.hasOwn(NONE, only));
@@ -5761,9 +5746,11 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     page.on('requestfailed', r => { const why = r.failure()?.errorText ?? ''; if (/cancel|ERR_ABORTED|Blocked by Web Inspector/i.test(why)) return; errors.push(`request failed: ${r.url()} (${why})`); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     // Lantern's check is the longest: its seven ability showings (note #123) took it past 150 s on WebKit.
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
+    // Ant Promotion's Garden look (PR 939) took its check from 30 s to 97 s alone on CI chromium, and past 150 s beside ten
+    // other games (PR 941, 2026-12-15).
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill', 'ant-promotion'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }

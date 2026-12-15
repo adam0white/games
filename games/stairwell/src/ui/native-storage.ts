@@ -1,7 +1,14 @@
-import type { RunJournalChunk, RunJournalHead, RunJournalOpening } from '@adam0white/human-framework';
+import type {
+  DeepReadonly,
+  RunJournalChunk,
+  RunJournalHead,
+  RunJournalOpening,
+} from '@adam0white/human-framework';
+import { canonicalPersona } from '@adam0white/lab-client';
 import {
   type NativeJournalSnapshot,
   type NativeNotebook,
+  notebookEnvelope,
   notebookFromJournal,
   readNativeNotebook,
 } from './native-notebook.ts';
@@ -11,6 +18,21 @@ export interface NativeStore {
   get(): Promise<unknown>;
   put(value: NativeNotebook): Promise<void>;
   clear(): Promise<void>;
+}
+
+export type SaveRevision = string | null;
+type IndexedRead = {
+  value: unknown;
+  revision: SaveRevision;
+  checkpoint?: 'pending' | 'verified' | 'recovered';
+};
+export type IndexedReadMode = 'read' | 'fast' | { verify: SaveRevision };
+
+export class SaveRevisionError extends Error {
+  constructor() {
+    super('The saved notebook changed in another tab. Reload to open the latest notebook.');
+    this.name = 'SaveRevisionError';
+  }
 }
 
 export class LegacyNativeSaveError extends Error {
@@ -24,7 +46,11 @@ export class LegacyNativeSaveError extends Error {
  * value separate from validated notebooks so recovery never invents a run. */
 export class UnreadableNativeSaveError extends Error {
   readonly raw: unknown;
-  constructor(raw: unknown, cause: unknown) {
+  constructor(
+    raw: unknown,
+    cause: unknown,
+    readonly revision?: SaveRevision,
+  ) {
     super(
       'The saved notebook cannot be opened by this version. Keep the original notebook and start fresh.',
       { cause },
@@ -70,30 +96,107 @@ const STORE = 'notebook';
 const KEY = 'current';
 type JournalRecord = {
   format: 'stairwell-journal/1';
-  opening: RunJournalOpening;
+  opening: DeepReadonly<RunJournalOpening>;
   head: RunJournalHead;
   world: NativeJournalSnapshot['world'];
   receipts?: unknown;
+  checkpoint?: { digest: string; archive: NativeJournalSnapshot['archive'] };
 };
 const chunkKey = (digest: string) => `journal:${digest}`;
+const isJournalRecord = (record: unknown): record is JournalRecord =>
+  record !== null && typeof record === 'object' && (record as JournalRecord).format === 'stairwell-journal/1';
+function revisionOf(record: unknown): SaveRevision {
+  if (record === undefined) return null;
+  if (!isJournalRecord(record)) return JSON.stringify(record);
+  // Installing or repairing a derived cache never changes a save's revision.
+  const { checkpoint: _checkpoint, ...head } = record;
+  return JSON.stringify(head);
+}
 
-export async function loadIndexedDirect(): Promise<unknown> {
+function checkpointOf(record: JournalRecord, archive: NativeJournalSnapshot['archive']) {
+  return { digest: record.head.digest, archive };
+}
+
+function cachedNotebook(record: JournalRecord): NativeNotebook | undefined {
+  try {
+    const checkpoint = record.checkpoint;
+    if (
+      !checkpoint ||
+      checkpoint.digest !== record.head.digest ||
+      checkpoint.archive.current.at !== record.head.at ||
+      checkpoint.archive.current.counters.nextTransaction !== record.head.ordinal + 1 ||
+      canonicalPersona(checkpoint.archive.initial) !== canonicalPersona(record.opening.initial)
+    )
+      return;
+    return readNativeNotebook(notebookEnvelope(record.world, record.receipts, checkpoint.archive));
+  } catch {
+    // A cache can be discarded whenever its journal can still be read.
+  }
+}
+
+async function repairCheckpoint(
+  revision: SaveRevision,
+  archive: NativeJournalSnapshot['archive'],
+): Promise<void> {
   const db = await open();
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE, 'readwrite'),
+      store = tx.objectStore(STORE),
+      request = store.get(KEY);
+    request.onsuccess = () => {
+      const record: unknown = request.result;
+      try {
+        if (isJournalRecord(record) && revision === revisionOf(record))
+          store.put({ ...record, checkpoint: checkpointOf(record, archive) }, KEY);
+      } catch {
+        tx.abort();
+      }
+    };
+    // A quota or storage failure can leave the journal usable without its cache.
+    tx.oncomplete = tx.onabort = () => resolve();
+  });
+}
+
+export async function loadIndexedDirect(mode: IndexedReadMode = 'read'): Promise<IndexedRead> {
+  const db = await open();
+  const read = await new Promise<
+    IndexedRead | { recovered: IndexedRead; archive: NativeJournalSnapshot['archive'] }
+  >((resolve, reject) => {
     const tx = db.transaction(STORE, 'readonly'),
       store = tx.objectStore(STORE);
-    const current = store.get(KEY),
-      keys = store.getAllKeys(),
-      values = store.getAll();
-    tx.oncomplete = () => {
-      const record = current.result as JournalRecord | undefined;
-      if (!record || record.format !== 'stairwell-journal/1') {
-        resolve(record);
+    const current = store.get(KEY);
+    let revision: SaveRevision;
+    let record: unknown;
+    let cached: NativeNotebook | undefined;
+    let keys: IDBRequest<IDBValidKey[]> | undefined;
+    let values: IDBRequest<unknown[]> | undefined;
+    current.onsuccess = () => {
+      record = current.result;
+      try {
+        revision = revisionOf(record);
+      } catch (cause) {
+        reject(new UnreadableNativeSaveError(record, cause));
         return;
       }
+      if (!isJournalRecord(record) || (typeof mode === 'object' && revision !== mode.verify)) return;
+      cached = cachedNotebook(record);
+      if (cached && mode === 'fast') return;
+      keys = store.getAllKeys();
+      values = store.getAll();
+    };
+    tx.oncomplete = () => {
+      if (typeof mode === 'object' && revision !== mode.verify) {
+        resolve({ value: undefined, revision });
+        return;
+      }
+      if (!isJournalRecord(record) || !keys || !values) {
+        resolve(cached ? { value: cached, revision, checkpoint: 'pending' } : { value: record, revision });
+        return;
+      }
+      const records = values.result;
       const raw = {
         record,
-        entries: keys.result.map((key, index) => [key, values.result[index]]),
+        entries: keys.result.map((key, index) => [key, records[index]]),
       };
       try {
         const entries = new Map(raw.entries as [IDBValidKey, unknown][]);
@@ -106,38 +209,51 @@ export async function loadIndexedDirect(): Promise<unknown> {
           chunks.push(chunk);
           digest = chunk.previous;
         }
-        resolve(
-          notebookFromJournal(record.world, record.receipts, {
-            opening: record.opening,
-            chunks: chunks.reverse(),
-            head: record.head,
-          }),
-        );
+        const rebuilt = notebookFromJournal(record.world, record.receipts, {
+          opening: record.opening,
+          chunks: chunks.reverse(),
+          head: record.head,
+        });
+        const archive = rebuilt.engine.archive;
+        if (cached && canonicalPersona(cached.engine.archive) === canonicalPersona(archive))
+          resolve({
+            value: typeof mode === 'object' ? undefined : rebuilt,
+            revision,
+            checkpoint: 'verified',
+          });
+        else resolve({ recovered: { value: rebuilt, revision, checkpoint: 'recovered' }, archive });
       } catch (cause) {
-        reject(new UnreadableNativeSaveError(raw, cause));
+        reject(new UnreadableNativeSaveError(raw, cause, revision));
       }
     };
     tx.onabort = () => reject(tx.error ?? new Error('Native save transaction aborted.'));
     tx.onerror = () => reject(tx.error ?? new Error('Native save transaction failed.'));
   });
+  if (!('recovered' in read)) return read;
+  await repairCheckpoint(read.recovered.revision, read.archive);
+  return read.recovered;
 }
 
-async function loadIndexed(): Promise<unknown> {
-  if (typeof Worker === 'undefined') return loadIndexedDirect();
+async function loadIndexed(mode: IndexedReadMode = 'read'): Promise<IndexedRead> {
+  if (typeof Worker === 'undefined') return loadIndexedDirect(mode);
   const worker = new Worker(new URL('./native-storage.worker.ts', import.meta.url), { type: 'module' });
   return new Promise((resolve, reject) => {
     worker.onmessage = (
       event: MessageEvent<{
         ok: boolean;
-        value?: unknown;
+        value?: IndexedRead;
+        raw?: unknown;
+        revision?: SaveRevision;
         unreadable?: boolean;
         error?: string;
       }>,
     ) => {
       worker.terminate();
-      if (event.data.ok) resolve(event.data.value);
+      if (event.data.ok && event.data.value) resolve(event.data.value);
       else if (event.data.unreadable)
-        reject(new UnreadableNativeSaveError(event.data.value, new Error(event.data.error)));
+        reject(
+          new UnreadableNativeSaveError(event.data.raw, new Error(event.data.error), event.data.revision),
+        );
       else reject(new Error(event.data.error || 'Native save could not be read.'));
     };
     worker.onerror = (event) => {
@@ -148,22 +264,49 @@ async function loadIndexed(): Promise<unknown> {
       worker.terminate();
       reject(new Error('Native save worker response could not be read.'));
     };
-    worker.postMessage(null);
+    worker.postMessage(mode);
   });
 }
 
 /** The head, host snapshot, and newly appended chunk commit in one transaction. */
-export async function saveNativeJournal(snapshot: NativeJournalSnapshot): Promise<void> {
+export async function saveNativeJournal(
+  snapshot: NativeJournalSnapshot,
+  expected?: SaveRevision,
+): Promise<SaveRevision> {
   if (fileMode === 'file') throw new Error('Saved-file play cannot write the normal save.');
+  try {
+    return await commitNativeJournal(snapshot, expected, true);
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'QuotaExceededError') throw error;
+    return commitNativeJournal(snapshot, expected, false);
+  }
+}
+
+async function commitNativeJournal(
+  snapshot: NativeJournalSnapshot,
+  expected: SaveRevision | undefined,
+  withCheckpoint: boolean,
+): Promise<SaveRevision> {
   const db = await open();
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<SaveRevision>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite'),
       store = tx.objectStore(STORE);
-    let failure: Error | undefined;
+    let failure: unknown;
+    let revision: SaveRevision = null;
     const current = store.get(KEY);
     current.onsuccess = () => {
       const { opening, chunk, head } = snapshot.journal;
-      const prior = current.result as JournalRecord | undefined;
+      const prior: unknown = current.result;
+      const previous = isJournalRecord(prior) ? prior : undefined;
+      if (expected !== undefined) {
+        try {
+          if (expected !== revisionOf(prior)) throw new SaveRevisionError();
+        } catch {
+          failure = new SaveRevisionError();
+          tx.abort();
+          return;
+        }
+      }
       const base = opening
         ? {
             lineage: opening.digest,
@@ -171,9 +314,10 @@ export async function saveNativeJournal(snapshot: NativeJournalSnapshot): Promis
             ordinal: 0,
             at: opening.initial.spec.start,
           }
-        : prior?.head;
+        : previous?.head;
+      const savedOpening = opening ?? previous?.opening;
       if (
-        (!opening && prior?.format !== 'stairwell-journal/1') ||
+        !savedOpening ||
         !base ||
         (chunk
           ? chunk.previous !== base.digest ||
@@ -189,20 +333,26 @@ export async function saveNativeJournal(snapshot: NativeJournalSnapshot): Promis
         tx.abort();
         return;
       }
-      if (opening) store.clear();
-      if (chunk) store.put(chunk, chunkKey(chunk.digest));
-      const record: JournalRecord = {
-        format: 'stairwell-journal/1',
-        opening: opening ?? prior!.opening,
-        head,
-        world: snapshot.world,
-        ...(snapshot.receipts === undefined ? {} : { receipts: snapshot.receipts }),
-      };
-      store.put(record, KEY);
+      try {
+        if (opening) store.clear();
+        if (chunk) store.put(chunk, chunkKey(chunk.digest));
+        const record: JournalRecord = {
+          format: 'stairwell-journal/1',
+          opening: savedOpening,
+          head,
+          world: snapshot.world,
+          ...(snapshot.receipts === undefined ? {} : { receipts: snapshot.receipts }),
+          ...(withCheckpoint ? { checkpoint: { digest: head.digest, archive: snapshot.archive } } : {}),
+        };
+        revision = revisionOf(record);
+        store.put(record, KEY);
+      } catch (error) {
+        failure = error;
+        tx.abort();
+      }
     };
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => resolve(revision);
     tx.onabort = () => reject(failure ?? tx.error ?? new Error('Native journal transaction aborted.'));
-    tx.onerror = () => reject(tx.error ?? new Error('Native journal transaction failed.'));
   });
 }
 let connection: Promise<IDBDatabase> | undefined;
@@ -253,7 +403,7 @@ async function operation<T>(
   });
 }
 const indexedStore: NativeStore = {
-  get: loadIndexed,
+  get: async () => (await loadIndexed()).value,
   put: async (value) => {
     await operation('readwrite', (store) => store.put(value, KEY));
   },
@@ -266,4 +416,33 @@ const normal = createNativeStorage({
   fileMode: () => fileMode === 'file',
   legacy: () => localStorage.getItem('stairwell:notebook'),
 });
-export const { loadNativeSaved, saveNativeSaved, clearNativeSaved } = normal;
+export async function loadNativeSaved(
+  onRead?: (revision: SaveRevision) => void,
+  onCheckpoint?: (verify: () => Promise<NativeNotebook | null>) => void,
+): Promise<NativeNotebook | null> {
+  if (fileMode === 'file') return null;
+  try {
+    const { value, revision, checkpoint } = await loadIndexed(onCheckpoint ? 'fast' : 'read');
+    onRead?.(revision);
+    if (value === undefined) {
+      if (localStorage.getItem('stairwell:notebook') !== null) throw new LegacyNativeSaveError();
+      return null;
+    }
+    if (checkpoint === 'pending')
+      onCheckpoint?.(async () => {
+        const checked = await loadIndexed({ verify: revision });
+        if (checked.revision !== revision) throw new SaveRevisionError();
+        return checked.checkpoint === 'recovered' ? (checked.value as NativeNotebook) : null;
+      });
+    if (checkpoint) return value as NativeNotebook;
+    try {
+      return readNativeNotebook(value);
+    } catch (cause) {
+      throw new UnreadableNativeSaveError(value, cause, revision);
+    }
+  } catch (error) {
+    if (error instanceof UnreadableNativeSaveError && error.revision !== undefined) onRead?.(error.revision);
+    throw error;
+  }
+}
+export const { saveNativeSaved, clearNativeSaved } = normal;

@@ -60,7 +60,7 @@ console.log('PASS drift, Nell, gust flags, three knock outlines and 1:1 steering
   p.event('up', 611);
   p.frame();
   assert.equal(p.get('actionCue').textContent,W.lifted);
-  window.fire('blur'); p.frames(120); window.fire('focus'); p.frame();
+  window.fire('blur'); p.frames(120); window.fire('focus'); p.frame();p.click('back');p.frame();p.frames(90);
   for(let i=0;i<3;i++){
     const t=p.state().scene.t;
     p.frames(180);
@@ -259,7 +259,7 @@ const save = () => ({ run, at: Date.now() });
   assert.deepEqual(after.library[1].events,recorded.events);
   assert.equal(after.library[1].ticks,recorded.ticks);
   assert.equal(after.company.completed, 1);
-  assert.equal(after.company.version, '0.42.0');
+  assert.equal(after.company.version, '0.43.1');
   assert.equal(after.screen, 'house');
   console.log('PASS rebuild a missing scored recording and restore the 0.1.0 late release from raw samples');
 }
@@ -395,7 +395,7 @@ try {
   const p = await begin(desktop, save());
   p.click('encore'); through(p);
   assert.match(p.get('gain').textContent,/\+1 applause/);
-  assert.ok(p.get('rates').hidden);
+  assert.ok(!p.get('rates').hidden);
   assert.equal(p.get('planOrder').hidden,true);
   assert.match(p.get('terms').textContent,/echoes, props/);
   p.click('reset'); through(p);

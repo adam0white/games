@@ -3,20 +3,20 @@ import registry from '../../../../games.json' with { type: 'json' };
 import { namedTapRoles, type PlayOp, validatePlayOp } from './play-helpers.ts';
 
 // labRunSource=agent labels the run as synthetic in the lab client the games pin.
+// Keep the host in the original plans for days before the cutoff.
 const entry = (slug: string) => ({ id: slug, href: `https://play.adamwhite.work/${slug}/?labRunSource=agent` });
 /** Playable games only: a recorded viewer has no decisions to make. */
 export const GAMES = (registry.games as { slug: string; kind?: string }[])
   .filter((game) => game.kind !== 'recorded-viewer')
-  .map((game) => entry(game.slug));
+  .map(({ slug }) => ({ id: slug, href: `https://pocketpicnic.party/${slug}/?labRunSource=agent` }));
 
 /**
- * Days before ROTATION_SWITCH draw from the registry exactly as it stood until then (frozen here, so archiving
- * a game does not move a past pick). From that UTC day on, the archived games leave the rotation (owner,
- * 2026-12-08: smallworks and neighbours are archived on 2026-12-22 and drop out of the AI player's games).
+ * Days before ROTATION_SWITCH use the Dec 8 registry and the URLs in the original plans. The five games
+ * archived on Dec 15 leave the rotation at the start of Dec 16 UTC (owner decision, 2026-12-15).
  */
-export const ROTATION_SWITCH = Date.parse('2026-12-22T00:00:00Z');
+export const ROTATION_SWITCH = Date.parse('2026-12-16T00:00:00Z');
 const ROTATION_BEFORE = ['rope', 'glance', 'smallworks', 'murmur', 'stairwell', 'pass', 'warren', 'neighbours', 'lefthand', 'word'].map(entry);
-export const ROTATION_ARCHIVED = new Set(['smallworks', 'neighbours']);
+export const ROTATION_ARCHIVED = new Set(['smallworks', 'neighbours', 'lefthand', 'warren', 'word']);
 export function rotation(date: Date) {
   return date.getTime() < ROTATION_SWITCH ? ROTATION_BEFORE : GAMES.filter((game) => !ROTATION_ARCHIVED.has(game.id));
 }

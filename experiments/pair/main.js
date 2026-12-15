@@ -13,6 +13,7 @@ import { makeClub, joinClub, clubLink } from '../kit/club.js';
 import { read, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -20,6 +21,7 @@ import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
 import { home } from '../kit/home.js';
+const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
 playZoom({ surface: null }); // all of it zooms: play is taps on buttons (WCAG 1.4.4); no double-tap zoom (note #74)
 const $ = id => document.getElementById(id);
@@ -362,15 +364,20 @@ function rline(label, opt, hue, mark = '') {
   if (mark) { const m = document.createElement('span'); m.className = 'mark ' + mark; m.textContent = `${mark === 'yes' ? '✓' : '✗'} ${t(mark === 'yes' ? 'right' : 'wrong')}`; el.append(m); }
   return el;
 }
+// On one phone the history is kept by seat, not by person. Without both names typed it may belong to someone else: a new pair
+// was told "Hedgehog knew this last time" (2026-12-15 playtest). Then nothing is said about who knew what.
+const sameSeats = () => mode === 'two' || [0, 1].every(s => (g?.names[s] || '').trim());
 // The last time this question came up for these two, by seat: { self: [option ids], hit: [bool, bool] }, or null.
 function wasAsked(qid) {
   const p = pastStore();
+  if (!sameSeats()) return null;
   if (mode !== 'two') { const r = p.local[qid]; return r ? { self: [r[0], r[1]], hit: [!!r[2], !!r[3]] } : null; }
   const r = p.pairs[pairId() ?? '']?.[qid]; if (!r) return null;
   return seat === 0 ? { self: [r[0], r[1]], hit: [!!r[2], !!r[3]] } : { self: [r[1], r[0]], hit: [!!r[3], !!r[2]] };
 }
 // What each seat picked for themself the last time, { question: option id }: the cheat sheet's "picked this again" clue.
 function pastSelf(s) {
+  if (!sameSeats()) return {};
   const out = {}, p = pastStore(), rows = mode === 'two' ? p.pairs[pairId() ?? ''] ?? {} : p.local;
   for (const [q, r] of Object.entries(rows)) out[q] = mode === 'two' ? r[s === seat ? 0 : 1] : r[s];
   return out;
@@ -1420,7 +1427,7 @@ function menuLabels() {
 }
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
-  apply(); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts();
+  apply(); document.title = t('title'); tip.update(); menuLabels(); soundLabel(); redrawOpts();
   $('emojiBar').querySelectorAll('.emoji').forEach(b => b.setAttribute('aria-label', t('emojiAria', { e: b.textContent })));
   if (playing() && g && !busy && !['more', 'stop'].includes(screen)) { if (paused) stale = true; else render(); }   // under Pause the card waits for Resume
   if (screen === 'more' && g) moreCard();

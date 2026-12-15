@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest';
+import { CARDS, CAST, PHRASE } from './cards.ts';
+import { EID_TEXT, eidVersion, lastLines } from './eid.ts';
+import { line, lines } from './lines.ts';
+import { lookBack, moments } from './lookback.ts';
+import { evening, opening } from './pages.ts';
+import { lastPicture } from './pictures.ts';
+import { type EidHow, THREADS, type Thread } from './rules.ts';
+import { textOf, WRITTEN } from './text.ts';
+import { accepts, apply, begin, type Input, type Story } from './view.ts';
+
+type Raw = readonly (string | false | null | undefined)[];
+const text = (raw: Raw) => lines(raw).map((l) => l.text);
+
+/** Walk months with a fixed shuffle until the steps repeat nothing new. */
+function walk(visit: (s: Story) => void, count = 600) {
+  for (let seed = 1; seed <= count; seed++) {
+    let x = seed * 104729;
+    let s = begin();
+    visit(s);
+    while (s.step.kind !== 'last') {
+      const offered = accepts(s);
+      x = (x * 1103515245 + 12345) % 2147483648;
+      s = apply(s, offered[Math.floor(x / 65536) % offered.length] ?? 'go');
+      visit(s);
+    }
+  }
+}
+const outcomeText = (s: Story): Raw => {
+  if (s.step.kind !== 'after') return [];
+  const t = textOf(s.step.card.id);
+  const d = s.did[s.step.card.id];
+  if (!d) return [];
+  const version = t[d.outcome];
+  expect(version, `${s.step.card.id} ${d.outcome}`).toBeTypeOf('function');
+  return (version as (s: Story, w: 0 | 1) => Raw)(s, d.wording);
+};
+
+describe('the words', () => {
+  it('exist for every card', () => {
+    expect(WRITTEN).toEqual(CARDS.map((c) => c.id));
+  });
+
+  it('exist for every outcome a month can reach, and say something', () => {
+    walk((s) => {
+      if (s.step.kind === 'card') {
+        const t = textOf(s.step.card.id);
+        expect(text(t.scene(s)).length).toBeGreaterThan(0);
+        expect(t.ready).not.toBe(t.waiting);
+      }
+      if (s.step.kind === 'after') expect(text(outcomeText(s)).length).toBeGreaterThan(1);
+      if (s.step.kind === 'open') expect(opening(s, s.step.part).join('').length).toBeGreaterThan(5);
+      if (s.step.kind === 'evening') expect(evening(s, s.step.part).length).toBeGreaterThan(5);
+    });
+  });
+
+  it('stop borrowing Nuran’s name in pencil once he has read her notebook', () => {
+    const from = CARDS.findIndex((c) => c.id === 'hl-4-table-b');
+    walk((s) => {
+      if (s.step.kind !== 'card' && s.step.kind !== 'after') return;
+      const card = s.step.card;
+      const at = CARDS.indexOf(card);
+      const pencil = [
+        ...(s.step.kind === 'card' ? [textOf(card.id).pencil(s)] : []),
+        ...lines(outcomeText(s))
+          .filter((l) => l.kind === 'pencil')
+          .map((l) => l.text),
+      ].join(' ');
+      if (at > from || (at === from && s.step.kind === 'after')) expect(pencil, card.id).not.toMatch(/Nuran/);
+      if (s.step.kind === 'card' && card.part >= 2 && at <= from)
+        expect(pencil, card.id).toMatch(/Nuran|That woman/);
+    }, 200);
+  });
+
+  it('name only people in the cast, never a year, and never call a thing a win', () => {
+    const known = new Set([
+      ...Object.values(CAST).map((c) => c.name.toLocaleUpperCase('en').replace('RIZA', 'RIZA')),
+      'DOCTOR',
+      'NURSE',
+      'WOMAN',
+      'VISITOR',
+      'NEIGHBOUR',
+    ]);
+    walk((s) => {
+      const raw: Raw =
+        s.step.kind === 'card'
+          ? textOf(s.step.card.id).scene(s)
+          : s.step.kind === 'after'
+            ? outcomeText(s)
+            : s.step.kind === 'eid'
+              ? [
+                  ...EID_TEXT[s.step.thread].lead(s),
+                  ...eidVersion(s, s.step.thread, s.eid[s.step.thread] ?? 'not'),
+                ]
+              : [];
+      for (const l of lines(raw)) {
+        if (l.kind === 'speech') expect(known).toContain(l.who.replace(/,.*/, ''));
+        expect(l.text).not.toMatch(/\b(19|20)\d\d\b|\b(win|won|score|points)\b(?!’)/i);
+      }
+    }, 150);
+  });
+});
+
+describe('the holiday', () => {
+  const HOWS: EidHow[] = ['own', 'said', 'not'];
+  /** Each scene his own or not, with at most one spoken: 32 + 5 × 16. */
+  function combinations(): Partial<Record<Thread, EidHow>>[] {
+    const out: Partial<Record<Thread, EidHow>>[] = [];
+    for (let n = 0; n < 3 ** 5; n++) {
+      let rest = n;
+      const eid: Partial<Record<Thread, EidHow>> = {};
+      for (const t of THREADS) {
+        eid[t] = HOWS[rest % 3] as EidHow;
+        rest = Math.floor(rest / 3);
+      }
+      if (Object.values(eid).filter((h) => h === 'said').length <= 1) out.push(eid);
+    }
+    return out;
+  }
+
+  it('reads without a contradiction in all 112 combinations, with and without the cloth and the clinic call', () => {
+    const all = combinations();
+    expect(all).toHaveLength(112);
+    for (const eid of all)
+      for (const cloth of [true, false])
+        for (const knows of [true, false])
+          for (const ironed of [true, false]) {
+            const base = begin();
+            const set = (id: string, yes: boolean) =>
+              ({
+                [id]: {
+                  outcome: yes ? 'said' : 'undone',
+                  wording: 0,
+                  move: yes ? 'say' : 'quiet',
+                  ready: false,
+                },
+              }) as Story['did'];
+            const s: Story = {
+              ...base,
+              did: { ...set('hl-4-call', cloth), ...set('hl-3-call', knows), ...set('hl-5-door', ironed) },
+              eid,
+            };
+            const said = (t: Thread) =>
+              text([...EID_TEXT[t].lead(s), ...eidVersion(s, t, eid[t] as EidHow)]).join('\n');
+            const call = said('call');
+            const last = text(lastLines(s)).join('\n');
+            const laid = eid.table !== 'not';
+            const guests = eid.door !== 'not';
+            expect(/I laid two/.test(call)).toBe(eid.call === 'own' && laid);
+            expect(/ate standing/.test(call)).toBe(eid.call === 'own' && !laid);
+            expect(/in the kitchen/.test(call)).toBe(eid.call === 'own' && guests);
+            expect(/tablecloth/.test(call)).toBe(cloth);
+            expect(/blue cloth/.test(last)).toBe(cloth);
+            expect(/string/.test(last)).toBe(!knows);
+            expect(/The iron/.test(said('door'))).toBe(eid.door === 'own' && ironed);
+            expect(call).toMatch(/Bayramın mübarek olsun/);
+            const p = lastPicture(s).props ?? {};
+            expect(p.places).toBe(laid ? (guests ? 3 : 2) : 0);
+            expect(p.cloth).toBe(laid && cloth);
+            if (!laid) expect(last).not.toMatch(/places\./);
+          }
+  });
+
+  it('spends its word once', () => {
+    walk((s) => {
+      if (s.step.kind !== 'last') return;
+      const said = Object.values(s.eid).filter((h) => h === 'said').length;
+      expect(said).toBe(s.eidWordUsed ? 1 : 0);
+      expect(Object.keys(s.eid)).toHaveLength(5);
+      expect(lookBack(s)).not.toMatch(/undefined|NaN/);
+    }, 300);
+  });
+
+  it('ends on five scenes of his own for a player who reads him', () => {
+    let s = begin();
+    const words: number[] = [];
+    while (s.step.kind !== 'last') {
+      let input: Input = 'go';
+      if (s.step.kind === 'card') {
+        const c = s.step.card;
+        const own = apply(s, 'quiet').did[c.id]?.outcome === 'alone';
+        const heard = accepts(s).includes('say') && apply(s, 'say').did[c.id]?.outcome === 'said';
+        input = own || !heard ? 'quiet' : 'say';
+        if (input === 'say') words[c.part - 1] = (words[c.part - 1] ?? 0) + 1;
+      } else if (s.step.kind === 'eid-ask') input = 'quiet';
+      s = apply(s, input);
+    }
+    expect(words).toEqual([2, 2, 1]);
+    expect(Object.values(s.eid)).toEqual(['own', 'own', 'own', 'own', 'own']);
+  });
+});
+
+describe('the look back', () => {
+  it('says only what happened', () => {
+    walk((s) => {
+      if (s.step.kind !== 'last') return;
+      const found = moments(s);
+      expect(found.length).toBeLessThanOrEqual(2);
+      const quietAndUndone = CARDS.filter(
+        (c) => s.did[c.id]?.move === 'quiet' && s.did[c.id]?.outcome === 'undone',
+      );
+      const insists = CARDS.filter((c) => s.did[c.id]?.outcome === 'insisted').length;
+      for (const m of found) {
+        if (m.includes('You stayed quiet too'))
+          expect(quietAndUndone.some((c) => m.includes(textOf(c.id).waiting))).toBe(true);
+        if (m.includes('You insisted')) expect(m).toContain(`he gave in, ${insists} times`);
+      }
+    });
+  });
+});
+
+describe('the parser', () => {
+  it('tells speech, pencil, her own words and what happens apart', () => {
+    expect(line('RIZA, in the doorway: No.')).toEqual({
+      kind: 'speech',
+      who: 'RIZA, in the doorway',
+      text: 'No.',
+    });
+    expect(line('*Stand.*')).toEqual({ kind: 'pencil', text: 'Stand.' });
+    expect(line('= Warm milk.')).toEqual({ kind: 'hers', text: 'Warm milk.' });
+    expect(line('He sits.')).toEqual({ kind: 'tell', text: 'He sits.' });
+    expect(PHRASE.table).toBe('Sit down for it.');
+  });
+});

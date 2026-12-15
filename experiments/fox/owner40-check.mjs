@@ -56,8 +56,9 @@ function opening(p,i,mode){
   opening(p,0,'learn');
   document.hidden=true;document.fire('visibilitychange');
   document.hidden=false;document.fire('visibilitychange');p.frame();
+  assert.ok(p.get('sheet').open);p.press('back');p.frame();p.frames(90);
   assert.ok(p.get('countIn').hidden);
-  prompt(p,W.coachWords.lesson[0][0]);
+  p.event('down',611);p.event('up',611);p.frame();
   p.click('showFlight');p.frame();
   assert.ok(p.get('pauseTake').hidden);
   p.event('down',611);p.frames(5);p.event('up',611);p.frame();
@@ -116,7 +117,7 @@ async function open(i,show,search){
   through(p);p.frames(32);through(p);
   p.goPage(i?'parts':'stage');
   if(i){
-    p.press('partTitle');p.get('rigs').children[i-1].children[0].click();
+    p.press('partTitle');p.get('rigs').children[i].children[0].click();
     p.idle();through(p);
   }
   p.click(show?'playNext':'moonTale');through(p);

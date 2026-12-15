@@ -7,6 +7,7 @@ import { Q, RETIRED } from './bank.js';
 // gift (check.mjs greps for it): the menu sells a quick couples' game, and the cheat sheet is a surprise.
 export const tables = {
   en: {
+    keys: 'Keys: Tab goes to the answers, arrows move between them, Enter picks, then Tab to the button.',
     title: 'Know Each Other',
     tagline: 'How well do you know each other?',
     blurb: 'A quick game for two. Eight questions, about seven minutes.',
@@ -266,6 +267,7 @@ export const tables = {
     notes_another: 'Another idea',
   },
   tr: {
+    keys: 'Tuşlar: Tab yanıtlara gider, oklar aralarında gezer, Enter seçer, sonra Tab ile düğmeye geç.',
     title: 'Birbirimizi Tanıyor muyuz?',
     tagline: 'Birbirinizi ne kadar tanıyorsunuz?',
     blurb: 'İki kişilik hızlı bir oyun. Sekiz soru, yedi dakika kadar.',

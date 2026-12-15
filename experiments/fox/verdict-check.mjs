@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {reviewSaves} from './fixtures.mjs';
+import {key} from './access-bots.mjs';
 import {page,through,tree} from './harness.mjs';
 import {handFor} from './page-bot.mjs';
 import {list,roster} from './test-roster.mjs';
@@ -178,6 +179,16 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.ok(Math.abs(parseFloat(loop.style['--played'])-50)<1);
     p.frames(150);assert.equal(loop.style['--played'],'100%');
     p.event('up',207,loop,550);press(p,'stopLoop');
+    p.get('practise').focus();key(p,'Enter');
+    assert.equal(document.activeElement.id,'passage');
+    key(p,' ');key(p,'ArrowRight');p.frames(150);
+    assert.ok(Math.abs(parseFloat(loop.style['--played'])-50)<1);
+    key(p,'Enter');p.frames(30);
+    const paused=loop.style['--played'];p.frames(60);
+    assert.equal(loop.style['--played'],paused);
+    key(p,' ');p.frames(150);
+    assert.equal(loop.style['--played'],'100%');
+    key(p,'Escape');assert.equal(document.activeElement.id,'practise');
   }
   // A previous high score alone does not grant an unearned star.
   const challenge=save('bird-tour-ready');
@@ -211,8 +222,9 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
     assert.equal(t.get('stage').dataset.job,part);
     assert.equal(text(t,'playNext'),W.frame.show);
     const detail=t.get('playNext').dataset.detail;
-    const offer=detail.match(/^about ([\d.]+)([KMBTQ]?) · score (\d+)$/);
+    const offer=detail.match(/^about ([\d.]+)([KMBTQ]?)(?: · best (\d+)| at a fair telling)$/);
     assert.ok(offer,part+' '+detail);
+    assert.equal(offer[3],all.run.company.jobs[i].showBest?.toString());
     assert.equal(text(t,'moonTale'),W.frame.practice);
     assert.ok(!t.get('moonTale').dataset.detail);
     for(const mode of ['production','take','trick']){
@@ -229,14 +241,14 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       if(mode==='production'){
         // Read the actual button and verdict. Allow only display rounding
         // on a compact price and the one-echo floor of a lower grade.
-        const score=parseInt(text(t,'verdict'),10),usual=Number(offer[3]);
+        const score=parseInt(text(t,'verdict'),10),usual=Number(offer[3]??62);
         const units=1000**W.frame.formatter.indexOf(offer[2]);
         const displayed=Number(offer[1])*units;
         const rounding=units===1?0:0.5*10**(Math.floor(Math.log10(displayed))-2);
         const grade=x=>Math.min(10,1+Math.floor(x/10));
         const minimum=Math.floor((displayed-rounding)*Math.min(1,grade(score)/grade(usual)));
         assert.ok(score>0 && change.liveEchoes>=minimum,part+' '+detail+' score '+score+' paid '+change.liveEchoes);
-        assert.equal(text(t,'payout'),W.paid(W.exact(change.liveEchoes))+(change.stars?W.frame.dot+W.stars(change.stars):''));
+        assert.equal(text(t,'payout'),W.paid(W.exact(change.liveEchoes))+(change.stars&&!change.showStar?W.frame.dot+W.stars(change.stars):''));
         assert.ok(change.waiting>0 && change.liveEchoes>1.5*change.waiting,part+' '+change.liveEchoes+' vs '+change.waiting+' '+JSON.stringify(t.state().result,(k,v)=>k==='take'?null:v).slice(0,550));
         log('PASS',part,'Show',seconds.toFixed(1),'s, pay / waiting',(change.liveEchoes/change.waiting).toFixed(2));
       }

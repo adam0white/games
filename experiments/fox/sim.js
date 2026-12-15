@@ -1,6 +1,7 @@
 // Mutating, JSON-serializable rules. Jobs are numbered 1..9 throughout.
 // Work is measured in company seconds. Only the host knows about wall time.
 import { quality as takeQuality, learn, credited, styleFactor, soundFlourish } from './take.js';
+import { sections } from './sets.js';
 import { cost, bulkCost, maxBuy, share } from '../kit/econ.js';
 import { grade, relief, toward } from '../kit/curve.js';
 import {
@@ -21,7 +22,7 @@ export const moonIntroSeconds=guidedSeconds[0];
 export const showSeconds=[4737,3224,3361,3172,4738,3829,3355,3366,3264].map(t=>t/60);
 export const showWork=(job,usual=62)=>({job,usual,seconds:showSeconds[job-1],
   creditedSeconds:job===1?78.6:showSeconds[job-1],banked:18*usual/62,streak:Math.round(3*usual/62)});
-export const VERSION = '0.42.0';
+export const VERSION = '0.43.1';
 const gear = {
   wicks: { base: 300, ratio: 2.4, power: 0.45 },
   cloth: { base: 620, ratio: 2.6, power: 0.7 },
@@ -163,7 +164,8 @@ export function earningFactor(j) {
   // The helper retains everything learned. A weaker chosen script limits
   // what that skill can earn until the player switches back.
   const skill = credited(j.student);
-  const chosen = j.student.sections ? j.student.best : j.take ? scriptQuality(j.job,j.take) : j.student.best;
+  const chosen = Math.max(j.student.passageTarget??0,
+    j.student.sections ? j.student.best : j.take ? scriptQuality(j.job,j.take) : j.student.best);
   const q = j.student.best ? skill * Math.min(1,chosen/j.student.best) : skill;
   return styleFactor(j.student)*(2 ** q + (j.job === 1 ? .14 * (Math.max(0, q - .6) / .3) ** 2 : 0));
 }
@@ -171,7 +173,7 @@ export const scriptQuality = (job,t) => job===1 && t.parts.length===3 ? moonScor
 // Adopt the example at once. Only rehearsal changes the credited skill.
 export function visitGain(j) {
   if (!j.take) return 0;
-  const example=j.student?.sections?.score ?? scriptQuality(j.job,j.take);
+  const example=Math.max(j.student?.passageTarget??0,j.student?.sections?.score ?? scriptQuality(j.job,j.take));
   if (example>=.9) return 0;
   const typical=j.scores?.length===3 ? j.scores.reduce((sum,n)=>sum+n,0)/300 : 1;
   const pay=q=>j.job===1 ? moonFactor(q*100) : 2**q;
@@ -196,7 +198,7 @@ function assignedStudent(j,take,sections) {
   learn(pupil,[{...take,quality:best}]);
   pupil.start=pupil.quality;
   // A pupil already above the idle ceiling must still have room to learn.
-  pupil.practiceTo=sections ? best : Math.max(.70*best,pupil.quality+.70*(best-previous));
+  pupil.practiceTo=sections ? best : Math.max(pupil.passageTarget??0,.70*best,pupil.quality+.70*(best-previous));
   pupil.target=pupil.practiceTo;
   pupil.examples=j.attempts;
   if(pupil.flourishes?.length)pupil.creditStart=credit;
@@ -254,6 +256,102 @@ export function enrol(j, returning = false, chosenOnly=false) {
   if (returning) learn(h, [], 118);
   return h;
 }
+// Chronological show sections. A role may already have a mix of best
+// score dimensions in student.sections. Keep that independent of time.
+export const passageCount=sections;
+const validMark=x=>Number.isInteger(x) && x>=0 && x<=100;
+const passageLevel=j=>Math.round(100*credited(j.student));
+export function passageScores(j){
+  // Old recordings contain no time-indexed marks. Use the helper's
+  // current level only until we actually see that passage.
+  return Array.from({length:sections(j.job)},(_,i)=>j.passages?.[i]??j.passageBase??passageLevel(j));
+}
+export function teachPassages(s,job,marks,first=0){
+  const j=s.jobs[job-1],pupil=j?.student;
+  if(!pupil || !Array.isArray(marks) || !marks.length || !marks.every(validMark) ||
+    !Number.isInteger(first) || first<0 || first+marks.length>sections(job))return false;
+  const before=passageScores(j);
+  // Freeze missing marks at first observation. Rehearsing one passage
+  // must never lift every other passage on the next review.
+  j.passageBase??=passageLevel(j);
+  const best=j.passages??=Array(sections(job)).fill(null);
+  let better=false;
+  marks.forEach((v,i)=>{
+    const k=first+i;
+    if(v>before[k])better=true;
+    if(best[k]===null || v>best[k])best[k]=v;
+  });
+  if(!better || (marks.length>1 && (s.encores<3 || s.mix===false)))return false;
+  combinePassages(j);
+  return true;
+}
+function combinePassages(j){
+  const pupil=j.student;
+  // Preserve the whole performance's timing and habits. A better passage
+  // raises the learning target. Only rehearsal moves the actual skill.
+  const average=passageScores(j).reduce((sum,v)=>sum+v,0)/(100*j.passages.length);
+  pupil.passageTarget=Math.max(pupil.passageTarget??0,average);
+  pupil.best=Math.max(pupil.best,average);
+  pupil.practiceTo=pupil.target=Math.max(pupil.target,average);
+}
+function weakest(j){
+  const scores=passageScores(j),score=Math.min(...scores);
+  return {job:j.job,index:scores.indexOf(score),score};
+}
+export function bowReview(s,automatic=false){
+  if(automatic || s.encores<3 || s.reviewed===s.encores)return;
+  const pick=s.jobs.filter(j=>j.student).map(weakest).sort((a,b)=>a.score-b.score)[0];
+  if(!pick || pick.score===100)return;
+  const unlock=s.reviewed===undefined;
+  s.reviewed=s.encores;
+  return {...pick,kind:'review',unlock};
+}
+// The page advances this clock only during foreground play. Even an
+// automatic reset leaves at least two quiet minutes before the next offer.
+function resetNight(s){
+  if(!s.schools)return;
+  s.coverWait=Math.max(s.coverWait??0,120*60);
+  delete s.cover;
+}
+export function playTicks(s,ticks){
+  if(s.schools && Number.isSafeInteger(ticks) && ticks>0)
+    s.coverWait=Math.max(0,(s.coverWait??120*60)-ticks);
+}
+export function understudy(s,between){
+  if(!between || !s.schools)return;
+  if(s.cover && s.coverWait!==0)return s.cover;
+  if(s.coverWait!==0)return;
+  const cast=s.jobs.filter(j=>j.student);
+  if(!cast.length)return;
+  const turn=s.coverTurn??0;
+  const j=cast[(turn+1)%cast.length];
+  s.coverTurn=turn+1;
+  s.coverWait=720*60;
+  return s.cover={kind:'cover',...weakest(j)};
+}
+export function validSection(s,offer){
+  return !!offer && isJob(offer.job) && !!s.jobs[offer.job-1].student &&
+    (offer.kind==='review'?s.encores>=3:offer.kind==='cover' && !!s.schools) &&
+    Number.isInteger(offer.index) && offer.index>=0 && offer.index<sections(offer.job) &&
+    validMark(offer.score) && (offer.paidScore==null || validMark(offer.paidScore)) && (offer.paid==null || Number.isSafeInteger(offer.paid) && offer.paid>=0);
+}
+export function sectionPay(s,job,score,start){
+  if(!validMark(score) || !score)return 0;
+  const work={...showWork(job,score),terms:start,openingRate:start?.rate,streak:0};
+  return Math.floor(showQuote(s,work).bonus/sections(job));
+}
+export function settleSection(s,offer,score,start){
+  if(!validSection(s,offer) || !validMark(score))return;
+  const {kind,job,index}=offer;
+  const due=kind==='cover'?3*sectionPay(s,job,score,start):0;
+  // Retrying the same night can earn the difference only.
+  const paid=score>(offer.paidScore??0)?Math.max(0,due-(offer.paid??0)):0;
+  if(paid){receive(s,paid,true);offer.paid=due;offer.paidScore=score;}
+  const j=s.jobs[job-1];
+  const improved=score>passageScores(j)[index] && teachPassages(s,job,[score],index);
+  return {paid,improved,best:passageScores(j)[index]};
+}
+
 export const gifts = [1, 3, 6, 11, 19];
 // The first two guests are already at the window. The new listeners
 // a performance wins will hear the *next* telling. Each ten score points
@@ -486,7 +584,7 @@ export const invitedOnTour=s=>firstSeason(s) && !s.tours && s.bands[1]>0;
 // Fresh classes, indexed from nine helpers. At fifteen the old
 // geometric fallback made a bare stage wait over 17 hours for its Bow.
 const classBows=[12000,19000,21000,160000,380000,1500000,1560000];
-const classTours=[1000000,1600000,2600000,5200000,25000000,40000000,34000000];
+const classTours=[1000000,1650000,2600000,5200000,25000000,40000000,18500000];
 function base(s, target) {
   const i = layers.indexOf(target);
   // Set once at the previous Bow. Later purchases never move the goal.
@@ -502,8 +600,11 @@ function base(s, target) {
   if(s.kitchen && s.apprentices>=9 && target!=='school'){
     const row=Math.min(classBows.length-1,s.apprentices-9);
     if(target==='encore')return classBows[row];
-    const discount=s.apprentices<12?2:s.apprentices<15?7:1;
-    return classTours[row]/Math.min(discount,tuitionRelief(s));
+    // A long-rehearsed company can reach Night without a single prop.
+    // Keep the same rehearsal relief there, limited to a 1.2× divisor.
+    const relief=tuitionRelief(s);
+    const discount=s.apprentices<15?Math.min(s.apprentices<12?2:7,relief):1+(relief-1)/300;
+    return classTours[row]/discount;
   }
   if(s.kitchen && s.apprentices>=5 && s.apprentices<15) {
     const n=s.apprentices-5;
@@ -604,7 +705,9 @@ function forecast(s, target, speed, job) {
   return {
     ready: eligible,
     canReset: eligible && now.gain > 0,
-    requirement:threshold(target,b,Math.max(1,n),s),
+    // A missing prerequisite must not turn a funded first Tour into a
+    // demand for several bookings.
+    requirement:threshold(target,b,target==='tour'&&!eligible?1:Math.max(1,n),s),
     now,
     next,
     peak,
@@ -629,6 +732,7 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
       amount = level('open', openingPrice(j.rehearsal), j.rehearsal.points);
     if (!amount) return false;
     publish(j, amount);
+    resetNight(s);
     startBurst(s);
     s.echoes=Math.max(0,s.echoes-partEchoes(s,job));
     return true;
@@ -640,6 +744,7 @@ function reset(s, target, job, venue = s.venue === 'kitchen' ? 'loft' : s.venue,
   delete s.tourRate;
   if (target==='school' && earlyReset) s.classRig=2200;
   s[target + 's']++;
+  resetNight(s);
   startBurst(s);
   if(target==='encore' && s.encores===1)s.stars+=2;
   s.echoes = 0;
@@ -782,13 +887,23 @@ function settle(s, target, c, speed, job, onReset, defer) {
   return applyOrder(s,target,job,onReset);
 }
 
+// Forecasts share job objects with the caller. Only an actual third Bow
+// may teach from the best marks recorded in the first two runs.
+function performReset(s,type,job,venue,specialty){
+  if(!reset(s,type,job,venue,specialty))return false;
+  if(type==='encore' && s.encores===3 && s.mix!==false){
+    for(const j of s.jobs)if(j.student && j.passages)combinePassages(j);
+  }
+  return true;
+}
+
 // The trigger was observed on the beat. Recheck eligibility after higher
 // priority orders, which may already have spent this balance.
 export function applyOrder(s,target,job,onReset) {
   if(!s.orders[target==='open'?'open'+job:target] || !ready(s,target,job))return false;
   if(target!=='open' && s.orders[target].when==='peak' && peakTarget(s)!==target)return false;
   const from=onReset && rate(s), prior=onReset && structuredClone(s);
-  const changed=reset(s, target, job);
+  const changed=performReset(s, target, job);
   if (changed) onReset?.(s,target,from,job,prior);
   return changed;
 }
@@ -808,7 +923,14 @@ function closeBeat(s, onReset, defer) {
 // including the effect of the screen on all published records.
 function activeBuyer(s,k){return s.auto[k] && !s.paused[k];}
 export const buyerOn=s=>items.some(k=>activeBuyer(s,k));
+// Reserve the last minute at the current income. A funded repeat keeps
+// its reservation even if the pay or rebuild test still says to wait.
+export function waitingForBow(s,speed=rate(s)){
+  return s.orders.encore?.when==='peak' && ready(s,'encore') &&
+    budget(s.encore.gross+60*speed)>=threshold('encore',base(s,'encore'),1,s);
+}
 export function buyProps(s,onPurchase){
+  if(waitingForBow(s))return false;
   let best, payback=Infinity;
   const from=rate(s);
   for(const k of items){
@@ -866,7 +988,7 @@ function receive(s, income, live = false) {
 }
 
 const noLessons=Object.freeze([]);
-function advance(s, seconds, onPurchase, onReset, defer) {
+function advance(s, seconds, onPurchase, onReset, defer, manual=false) {
   if (!validSeconds(seconds) || !s.completed || (s.kitchen && !s.jobs[0].student)) return s;
   let learners=0;
   for(let i=0;i<s.jobs.length;i++){
@@ -883,8 +1005,8 @@ function advance(s, seconds, onPurchase, onReset, defer) {
     const rebuilt=s.rebuild ? (s.rebuild.target-s.encore.gross)/speed : Infinity;
     const span=Math.min(seconds,remaining,next,edge,rebuilt,s.burstLeft??Infinity);
     const active=buyerOn(s);
-    const purchase=active?nextBuy(s,speed,span):Infinity;
-    const due=nextOrder(s,speed,span);
+    const purchase=active && !waitingForBow(s,speed)?nextBuy(s,speed,span):Infinity;
+    const due=manual?Infinity:nextOrder(s,speed,span);
     const dt=Math.min(span,due,purchase);
     if(active)wind(s,dt);
     const closes = dt >= remaining - 1e-8;
@@ -919,11 +1041,14 @@ function advance(s, seconds, onPurchase, onReset, defer) {
       s.pulse = 0;
       closeBeat(s, onReset,defer);
     }else if(dt>=due-1e-8)s.pulse=Math.round(s.pulse);
-    if(closes || dt>=due-1e-8)automate(s,onReset,defer,closes);
+    if(!manual && (closes || dt>=due-1e-8))automate(s,onReset,defer,closes);
   }
   return s;
 }
 export const step = advance;
+// During a modelled show the player accepts orders at visit boundaries.
+// Keep the normal prop clock and reservation without resampling advice.
+export const managedStep=(s,t)=>advance(s,t,undefined,undefined,undefined,true);
 // One continuous absence. A page may settle it in more than one piece.
 export const WATCH_TOUR = 1;
 export function awayLimit(s) {
@@ -933,12 +1058,23 @@ export function awayLimit(s) {
 }
 export function offline(s, seconds, onPurchase, onReset, defer, coverage=awayLimit(s)) {
   if (!validSeconds(seconds)) return s;
-  // An absent player cannot see or cancel a peak notice. Evaluate those
-  // orders on return. Existing custom thresholds keep their away behaviour.
+  // A standing Bow or Tour authorizes the same recommendation while
+  // away. School and Opening night still need their visible countdown.
   const saved=s.orders;
-  s.orders=Object.fromEntries(Object.entries(saved).filter(([,r])=>r.when!=='peak'));
+  const repeat=k=>k==='encore'||k==='tour';
+  s.orders=Object.fromEntries(Object.entries(saved).filter(([k,r])=>repeat(k)||r.when!=='peak'));
   const paid=Math.min(seconds,coverage);
-  try{advance(s,paid,onPurchase,onReset,defer);}
+  // Replicate the visible three-second lead time at the same one-second
+  // decision points. A quick reload cannot silently accept a pending Bow.
+  let pending,at;
+  function wait(k,j){
+    if(!repeat(k)||saved[k]?.when!=='peak')return defer?.(k,j);
+    if(pending!==k){pending=k;at=s.work;}
+    if(s.work-at<3-1e-8)return true;
+    pending=undefined;
+    return false;
+  }
+  try{advance(s,paid,onPurchase,onReset,wait);}
   finally{s.orders=saved;}
   // Outside watch coverage income stops, but the buyer can still spend
   // money already earned. Never award another tick merely for reloading.
@@ -1218,7 +1354,7 @@ export function act(s, a) {
     case 'encore':
     case 'tour':
     case 'school':
-      return reset(s, type, job, a.venue, a.specialty);
+      return performReset(s, type, job, a.venue, a.specialty);
     case 'open': {
       if(!isJob(job))return false;
       const before=j.rehearsal.record;
@@ -1403,7 +1539,7 @@ function matches(value, example) {
 }
 
 export function restore(raw, seed = 1) {
-  if(['0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
+  if(['0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0'].includes(raw?.version))raw={...raw,version:VERSION};
   if(['0.37.1','0.37.0','0.36.1','0.36.0'].includes(raw?.version))
     raw={...raw,version:VERSION,...(raw.autoTier===2?{autoTier:3}:{})};
   const fresh = create(seed, raw?.solo === true);
@@ -1462,6 +1598,10 @@ export function restore(raw, seed = 1) {
   if(!Number.isFinite(state.autoElapsed) || state.autoElapsed<0 || state.autoElapsed>=periodOf(state))delete state.autoElapsed;
   if(!Number.isFinite(state.encore.minimum) || state.encore.minimum<=0)delete state.encore.minimum;
   delete state.choices;delete state.pickBest;
+  if(!Number.isSafeInteger(state.coverWait) || state.coverWait<0 || state.coverWait>720*60)delete state.coverWait;
+  if(!Number.isSafeInteger(state.coverTurn) || state.coverTurn<0)delete state.coverTurn;
+  if(!validSection(state,state.cover) || state.cover.kind!=='cover')delete state.cover;
+  if(!Number.isSafeInteger(state.reviewed) || state.reviewed<3 || state.reviewed>state.encores)delete state.reviewed;
   for(const key of ['mix','bowFirst'])if(typeof state[key]!=='boolean')delete state[key];
   if(![VERSION,'0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(raw.version))state.stars=2*state.stars+state.completed;
   if (raw.lastUnit!==undefined && (!Number.isFinite(raw.lastUnit) || raw.lastUnit<=0))return fresh;
@@ -1499,6 +1639,10 @@ export function restore(raw, seed = 1) {
   if (!act(state, { type: 'place', places: raw.places }) &&
       (state.apprentices || Object.values(raw.places).some(Boolean))) return fresh;
   for (const j of state.jobs) {
+    if(!Array.isArray(j.passages) || j.passages.length!==sections(j.job) ||
+      !j.passages.every(n=>n===null || validMark(n)))delete j.passages;
+    if(!j.passages || !validMark(j.passageBase))delete j.passageBase;
+    if(j.student && (!unit(j.student.passageTarget) || j.student.passageTarget>j.student.best))delete j.student.passageTarget;
     if(j.scores!==undefined && (!Array.isArray(j.scores) || j.scores.length>3 ||
         j.scores.some(n=>!Number.isInteger(n)||n<0||n>100)))return fresh;
     if (!j.take) continue;
@@ -1645,6 +1789,7 @@ export function advice(s,policy=1) {
     const q=quote(s,k,Math.min(s.completed,s.focus),1+.15*policy);
     if(!q)continue;
     quotes[k]=q;
+    if(k==='encore' && q.sameProps<q.before){q.reason='small';continue;}
     // A Tour spans Bows. Use the Bow clock for both changes of reset
     // type. A Tour clears applause and leaves bookings until the next Bow.
     const afterTour = !s.applause && s.bookings>0;
@@ -1668,6 +1813,10 @@ export function advice(s,policy=1) {
   return {quotes,best};
 }
 export function peakTarget(s){
+  // A funded class with bookings always wins the progress comparison.
+  // Don't price three hypothetical rebuilds every second while it waits.
+  if(s.kitchen && ready(s,'school') && s.school.gross>=base(s,'school'))
+    return s.orders.school?.when==='peak'?'school':undefined;
   const {best}=advice(s);
   return s.orders[best]?.when==='peak'?best:undefined;
 }

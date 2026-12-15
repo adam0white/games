@@ -365,6 +365,12 @@ async function run(name, engine, device, localizationOnly = false) {
     await page.keyboard.press('p');
     await drive(page, 13000);
     await end();
+    // A resize clears the canvas: the field is drawn again under the result card (2026-12-15 playtest: flat green).
+    const size = page.viewportSize(); await page.setViewportSize({ width: size.width, height: size.height - 40 }); await page.waitForTimeout(250);
+    const colours = await page.evaluate(() => { const c = document.querySelector('canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set();
+      for (let i = 0; i < d.length; i += 400) seen.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return seen.size; });
+    assert.ok(colours > 20, `the field is redrawn after a resize on the result card (${colours} colours)`);
+    await page.setViewportSize(size);
     st = await state(page);
     assert.equal(st.over, 'nest');
     assert.equal(st.stars, 3);
@@ -509,6 +515,13 @@ async function run(name, engine, device, localizationOnly = false) {
     assert.match(await page.locator('#starTip .hold').getAttribute('aria-label'), /finger down ahead/, 'a clock loss shows the held-finger tip');
     await shot('clock-tip');
     // Retry from the pause menu restarts the same swim.
+    // The purple weed shows what it does on its own stage (testers never learned it, 2026-12-15).
+    await goto('?level=12');
+    await tap(page, '#play');
+    await until(page, () => window.ducklingsState().intro === 'weed', 'stage 12 shows what the purple weed does', 8000);
+    await until(page, () => !document.querySelector('#guideLabel').hidden && /^Purple weed/.test(document.querySelector('#guideLabel').textContent), 'and says it for a screen reader');
+    await shot('weed-intro');
+    await leave();
     await goto('?level=10');
     await tap(page, '#play');
     st = await state(page);

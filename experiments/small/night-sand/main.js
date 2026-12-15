@@ -6,7 +6,7 @@ import { drag } from '../../kit/drag.js?v=2';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
-import { keyLine, keyAssist } from '../../kit/keys.js';
+import { keyLine, keyAssist, cardKeys } from '../../kit/keys.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -42,6 +42,7 @@ let settled = false;
 let inkFlow = 0, soundAt = 0, crunchAt = 0, lastLifted = 0, noiseGain, noiseFilter, gritGain, gritFilter;
 // ?v=b keeps the old constant one-cell-a-tick fall; the default lets grains speed up as they drop.
 const GRAVITY = new URLSearchParams(location.search).get('v') !== 'b';
+const NO_HINT = new URLSearchParams(location.search).get('hint') === '0'; // no arrow either, as in kit/hint.js
 const buzz = ms => { try { if (save.sound) navigator.vibrate?.(ms); } catch {} };
 const audio = sound({ on: () => save.sound, setup(ctx) {
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -145,7 +146,10 @@ function readout() {
   if (!bed.level) setText('garden-best', t('gardenBest', { n: save.best }));
 }
 const sheets = screens(['paused','catalog','result']);
+// Space is the play key and the card focuses its button, so a press meant for the bed used to skip the next one.
+const card = cardKeys(() => screen === 'result' ? document.querySelector('.sheet.on button:not([hidden]):not(:disabled)') : null);
 function show(name) {
+  if (name === 'result' && screen !== 'result') card.shown();
   screen = name;
   document.body.dataset.screen = name;
   sheets(name === 'book' ? 'catalog' : name);
@@ -159,8 +163,8 @@ function draw() {
   // On bed 8 the cue moves to the blue heap once the ochre is in: show it again then (review 2026-12-07, F13).
   const fresh = bed.progress < .1 || (bed.kind === 'layers' && bed.goal.ochre >= bed.goal.need && bed.goal.blue < bed.goal.need * .1);
   const idle = !bed.hand.down && fresh && elapsed - releasedAt > (bed.level === 1 ? 1 : 8);
-  paint(bed, { look:save.look, intro:(!started || idle) && !keyboardFocus && bed.level > 0,
-    focused:keyboardFocus && document.activeElement === field, time:reduce.matches ? 0 : elapsed,
+  paint(bed, { look:save.look, intro:!NO_HINT && (!started || idle) && !keyboardFocus && bed.level > 0,
+    focused:(keyboardFocus && document.activeElement === field) || (keyAssist() && (document.activeElement === field || document.activeElement === document.body)), time:reduce.matches ? 0 : elapsed,
     glow: wonAt === null || reduce.matches ? 0 : Math.max(0, 1 - (elapsed - wonAt) / 1.1) });
   readout();
 }

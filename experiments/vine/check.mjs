@@ -20,6 +20,7 @@ import { gardener } from './gardener.js';
 import { answerLab, allowLocalSend, withAgent, waitForRuns } from '../kit/check/lab-record.mjs';
 import { tables } from './words.js';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
+import { keyPlay } from '../kit/check/keys.mjs';
 
 const experiments = fileURLToPath(new URL('../', import.meta.url));
 const arg = n => process.argv.find(a => a.startsWith('--' + n + '='))?.split('=')[1];
@@ -440,6 +441,21 @@ try {
     said.push(`record: beside answered twice and recorded; one won run sent to the stand-in recorder with pace and guide on it (${lab.sent.length} records)`);
     await context.close();
   }
+  // X with the lamp two steps beside the stem still cuts it (2026-12-15 playtest: missed at 15 to 40 px).
+  await keyPlay(chromium, `http://127.0.0.1:${server.address().port}/vine/`, async page => {
+    await page.locator('#play:visible').click({ timeout: 2000 }).catch(() => {});
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+    await page.waitForFunction(() => vineState().nodes.filter(n => n.alive).length > 9, null, { timeout: 20000 });
+    const beside = await page.evaluate(() => { const s = vineState(); return Math.round(s.lamp.x - s.nodes.filter(n => n.alive).at(-1).x); });
+    for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+    const at = await page.evaluate(() => vineState()); const stem = at.nodes[6];
+    for (let i = 0; i < Math.round((stem.y - at.lamp.y) / 14); i++) await page.keyboard.press('ArrowDown');
+    const off = await page.evaluate(() => { const s = vineState(); return s.lamp.x - s.nodes[6].x; });
+    assert.ok(off > 23 && off < 40, `the lamp is beside the stem (${off.toFixed(0)}, top ${beside})`);
+    await page.keyboard.press('x');
+    assert.equal(await page.evaluate(() => vineState().cuts), 1, 'X cuts a stem beside the lamp');
+  });
+  said.push('keys: X cuts a stem beside the lamp');
   assert.deepEqual(errors, [], 'no console errors');
   console.log(said.join('\n'));
   console.log('check ok');

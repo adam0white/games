@@ -498,6 +498,8 @@ function tool(c,s,p,focused){
     if(focused){
       const {x,y}=s.hand;
       c.save();
+      // An empty hand is the holding hand's circle, unbroken (a bare crosshair was too faint to find: 2026-12-15 playtests).
+      c.beginPath();c.arc(x,y,5.9,0,tau);c.strokeStyle=p.dark;c.lineWidth=1.3;c.stroke();c.strokeStyle=p.rim;c.lineWidth=.65;c.stroke();
       for(let i=0;i<4;i++){
         const a=i*Math.PI/2;
         const segment=[2.4,4.3].map(r=>[x+Math.cos(a)*r,y+Math.sin(a)*r]);

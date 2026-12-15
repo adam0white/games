@@ -24,6 +24,7 @@ import { shareImage } from '../../kit/share.js';
 import { words } from '../../kit/i18n.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
+import { keyLine } from '../../kit/keys.js';
 import { screens } from '../../kit/screens.js';
 import { stick } from '../../kit/stick.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -33,6 +34,7 @@ import { askedDay } from '../../kit/seed.js';
 
 playZoom({ surface: '#field' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const { t, lang, apply } = words(WORDS);
+keyLine(() => t('keys')); // shown only with ?keys=1
 apply();
 const el = id => document.getElementById(id);
 const field = el('field'), paper = el('paper'), tool = el('tool');
