@@ -200,3 +200,7 @@ Opened from `/small/` (`?from=small`), the page shows "‹ Small games" ("‹ K�
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily booth draws its sitters from `DAILY_NAMES` and its twists from `DAILY_MODS` as counted by `NAME_STEPS` and `MOD_STEPS` in `booth.js` (23 and 5). Both lists are no longer frozen, so the test can append to them; the daily's rung and its `mods` stay frozen. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## 2026-12-14 — the patience bar is named (lab-2cci)
+
+A blind playtest did not know the bar under the portrait was a timer. It now carries the word "Patience" beside it until two runs have been finished on this device. Screenshot looked at on a Pixel 7 profile. `bots.mjs` passes; `check.mjs --chromium` passes; the label has no assertion. Not done: the early grab hint, the cue arrows' meaning, the photo strip.

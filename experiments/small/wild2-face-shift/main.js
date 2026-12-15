@@ -316,6 +316,8 @@ function drawBooth(){const state=b,ri=state.ri,rung=state.rung,color=rungColor(r
  if(target.mod==='mirror'){g.strokeStyle='#cfe6ef55';g.lineWidth=2;for(const side of [-1,1]){g.beginPath();g.moveTo(cx+side*(pw/2+22*unit),py-30);g.lineTo(cx+side*(pw/2+30*unit),py);g.lineTo(cx+side*(pw/2+22*unit),py+30);g.stroke();}}
  // Patience: the bar under the portrait drains; the sitter fidgets when it is low; at zero the sitter leaves.
  const barY=py+ph/2+(target.mod==='laugh'?30:28)*unit;rounded(g,cx-60*unit,barY,120*unit,5,3,'#ffffff18');rounded(g,cx-60*unit,barY,120*unit*patience,5,3,patience<.35?'#f68e7f':'#f8c96d');
+ // The bar is named until two runs have been finished on this device (2026-12-14 playtest: nothing said it was a timer).
+ if((save.runs||0)+(boothSave.runs||0)<2&&state.phase==='play')text(g,t('patience'),cx+66*unit,barY+3,11,'#ffffffaa','left');
  if(state.phase==='leave')text(g,t('leftEarly'),cx,py,22,'#f68e7f');
  // The face(s).
  const spots=faceSpots(state),lk=likeness(state),tol=tolOf(state),err=errorOf(state);const near=target.mod!=='laugh'&&err<=tol;
