@@ -1,12 +1,24 @@
 # Dilan round two measurements
 
-These are completed rows from `scripts/measure-hf4.ts` on Node 26.12.0. The design is in section 4 and step 1 of `briefs/halil-design.md` in the story-state checkout.
+All rows come from `scripts/measure-hf4.ts` on Node 26.12.0. The design is section 4 and step 1 of `briefs/halil-design.md` in the story-state checkout. These are simple policies, not people.
 
-| Edition and sample | Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Week |
+## Suggestions that landed in week one
+
+Seeds 1000 to 1003. "First" taps the first option the other voice is not pushing.
+
+| Edition and policy | Mon | Tue | Wed | Thu | Fri | Sat | Week |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 0.10.6, first non-pull option, seeds 1000–1003 | 2/32 | 8/28 | 6/26 | 2/32 | 8/20 | 4/4 | 30/142 |
-| 0.11.0, first non-pull option, seed 1000 | 5/7 | 5/6 | 6/6 | 8/8 | 5/7 | 1/1 | 30/35 |
+| 0.10.6, first | 2/32 | 8/28 | 6/26 | 2/32 | 8/20 | 4/4 | 30/142 (21%) |
+| 0.11.0, first | 20/28 (71%) | 20/24 (83%) | 24/24 (100%) | 28/32 (88%) | 20/28 (71%) | 4/4 | 116/140 (83%) |
+| 0.11.0, last | 16/28 | 16/24 | 20/24 | 30/32 | 24/28 | 4/4 | 110/140 (79%) |
+| 0.11.0, hold all Monday, then tap | 20/28 | 20/24 | 23/24 | 28/32 | 21/28 | 4/4 | 116/140 (83%) |
+| 0.11.0, tap when willing, otherwise hold | 28/28 | 24/24 | 24/24 | 32/32 | 20/24 | 4/4 | 132/136 (97%) |
+| 0.11.0, random | 20/24 | 16/20 | 15/18 | 21/21 | 13/15 | 3/3 | 88/101 (87%) |
 
-On seed 1000 in 0.11.0, the first-option policy kept 11/11 promises and met the criteria for all four people. Silence and tapping the other voice each kept 2/11 promises and met the criteria for zero people. These are candidate standings from the harness. The Saturday screen still uses its earlier verdict rule.
+The first-option pass line is met: 55% or more on Monday, 65% or more on each later day, 90% or less over the week. The 0.11.0 numbers match the design's table, so no strength was changed.
 
-Pending work after the suite-lock pause is all four new-edition policy samples, the paired whisper comparison, weeks two and three, and the full non-browser suite. The shared suite-lock directory was outside the sandbox's writable roots. The two execution approval requests failed before running the command.
+The four seeds behave almost alike under a fixed policy. Treat them as one observation repeated, not as four independent weeks.
+
+## Harness change
+
+Neighbouring seeds gave the random policy almost the same first draw. The harness now mixes the seed before the first draw. This changes the random policy's choices only.
