@@ -2859,8 +2859,13 @@ function nextWeekWords(s: GameState): string {
 
 const closingPending = new WeakSet<GameState>();
 const closingFailures = new WeakMap<GameState, string>();
-async function closeNotebook(s: GameState): Promise<void> {
+async function closeNotebook(s: GameState, retry = false): Promise<void> {
   if (closingPending.has(s)) return;
+  // The week is already saved. A problem with the other games never keeps the player on this page.
+  if (closingFailures.has(s) && !retry && s.phase === 'end') {
+    titlePage();
+    return;
+  }
   closingPending.add(s);
   closingFailures.delete(s);
   // Record the existing closing input once. A retry only repeats publication.
@@ -2933,7 +2938,7 @@ function sundayPage(s: GameState) {
     <button data-a="see-tally" aria-controls="week-tally" aria-expanded="false">See the tally</button>${weekTallyHtml(s)}
     <div class="share"><div class="soft small">To share:</div><div class="hand">${esc(share)}</div><button data-a="copy">Copy</button></div>
     <p class="soft small" data-save-status>${fileMode === 'file' ? 'Progress stays in this page. Download this run before closing.' : saveFailure ? esc(saveFailure) : savedWorld ? `Saved through ${dayLabel(savedWorld)} ${clockOf(savedWorld.minute)}.` : cachedSaved ? `Saved through ${dayLabel(cachedSaved.engine.world)} ${clockOf(cachedSaved.minute)}.` : 'The complete notebook has not been saved yet.'}</p>
-    ${closingFailures.has(s) ? `<section data-publication-failure><p role="status">Character progress could not be saved to ${PEOPLE_ACROSS_GAMES}. Your local notebook is saved. ${esc(closingFailures.get(s) ?? '')} Download this run to keep a copy. Use the recovery controls below if the local recovery archive is full, then retry Close the notebook.</p><button data-people>Check ${PEOPLE_ACROSS_GAMES}</button></section>` : ''}
+    ${closingFailures.has(s) ? `<section data-publication-failure><p role="status">${s.phase === 'end' ? `Your notebook is saved and complete. Hacer and Sevim could not be added to ${PEOPLE_ACROSS_GAMES}, so other games will not know about this week. You can close the notebook now, or try again.` : 'The last step of the week could not be saved. Your notebook is saved up to the meeting.'}</p><button data-a="retry-people">Try again</button><button data-people>Check ${PEOPLE_ACROSS_GAMES}</button><details><summary>What went wrong</summary><p>${esc(closingFailures.get(s) ?? '')}</p></details></section>` : ''}
     </main><div class="action-bar"><div class="row"><button data-a="feedback">Feedback</button><button data-a="download">Download this run</button></div>${s.month && s.month.stay === null ? '<button class="primary" data-a="next">Begin the next week</button>' : `<button class="primary" data-a="title" ${closingPending.has(s) ? 'disabled' : ''}>Close the notebook</button>`}</div>
   </div>`;
   mountMenu(app().querySelector('.menu-slot'), s);
@@ -2967,6 +2972,11 @@ function sundayPage(s: GameState) {
     .querySelector('[data-a="title"]')
     ?.addEventListener('click', () => {
       void closeNotebook(s);
+    });
+  app()
+    .querySelector('[data-a="retry-people"]')
+    ?.addEventListener('click', () => {
+      void closeNotebook(s, true);
     });
   app()
     .querySelector('[data-a="next"]')

@@ -43,7 +43,7 @@ import {
   validateNativeReceiptMetadata,
 } from '../sim/native-cast-life.ts';
 import { type NativeNotebook, nativeNotebook, readNativeNotebook } from './native-notebook.ts';
-import { requirePortableWrite } from './portable-write-guard.ts';
+import { portableWriteBlocked, requirePortableWrite } from './portable-write-guard.ts';
 import { fileMode } from './session-route.ts';
 
 type Shelf = ReturnType<typeof personaChannel>;
@@ -916,6 +916,8 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
           if (
             !endedBoundary(world, id) ||
             value.authority !== NATIVE_CAST_AUTHORITY ||
+            // Another game cannot read this person yet. Nothing went wrong here, so there is nothing to report.
+            portableWriteBlocked(id) ||
             value.denials?.some((denial) => denial.castId === RESIDENTS[id].castId)
           )
             continue;

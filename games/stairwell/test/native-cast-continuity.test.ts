@@ -588,14 +588,13 @@ test('the worker refuses a shared projection for an uncertified person', () => {
   expect(() => dispatch({ kind: 'person', id: 'hacer' })).toThrow(/read-only/i);
 });
 
-test('automatic publication refuses uncertified people without recovery or shelf writes', async () => {
+test('closing a week with uncertified people is not a failure, and writes nothing to the shelf', async () => {
   const f = await fixture();
   const world = await f.controller.arrive(7, true);
   f.setCurrent(world);
   world.phase = 'end';
   const before = structuredClone(f.head());
-  const result = await f.controller.checkpointContinuity();
-  expect(result.ok).toBe(false);
+  expect(await f.controller.checkpointContinuity()).toEqual({ ok: true });
   expect(f.head()).toEqual(before);
   expect(f.requests).toEqual([]);
   expect(f.records.size).toBe(0);
