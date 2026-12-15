@@ -2,6 +2,7 @@ import './ui/style.css';
 import './ui/layout.css';
 import './ui/board-layout.css';
 import './ui/pages-layout.css';
+import './ui/service-layout.css';
 import { firstTitle } from '../../../shared/first-title.ts';
 
 void firstTitle({

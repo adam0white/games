@@ -9,6 +9,8 @@ import {
   privateConversationAvailable,
   privateConversationNote,
 } from '../sim/kitchen-edition.ts';
+import { drawKitchen } from './scene/scene.ts';
+import { sceneView, spotOf } from './scene/view.ts';
 import {
   beginTeaching,
   mountTeaching,
@@ -22,7 +24,7 @@ import {
  * request is open). The save is the chef's notebook: the seed, the input log, and the Sunday pages to turn back to.
  */
 
-import { forgetPast, frameworkEngine, visibleFatigue } from '../sim/hf4-person.ts';
+import { forgetPast, frameworkEngine } from '../sim/hf4-person.ts';
 
 const FRAMEWORK_VERSION = '4.17.0';
 
@@ -41,7 +43,7 @@ import {
 } from '../sim/campaign.ts';
 import { validateReplayFile } from '../sim/continuation.ts';
 import { doingWords } from '../sim/cook-words.ts';
-import { type CookId, hireTemplate, STATIONS, type Station } from '../sim/cooks.ts';
+import { type CookId, hireTemplate, type Station } from '../sim/cooks.ts';
 import {
   firstPartyBoardSlices,
   HANDOVER_LEAD,
@@ -62,18 +64,15 @@ import {
   type Export,
   GAME_VERSION,
   type GameState,
-  gasOut,
   type Hint,
   hints,
   type Input,
   inKitchen,
   memberOf,
   nameOf,
-  OVEN_HOT,
   onShift,
   openAt,
   openKitchen,
-  owed,
   partiesTonight,
   partyCard,
   pendingCoverLine,
@@ -357,17 +356,6 @@ function speechTime(st: GameState, at: number): string {
   return `${Math.floor(at / 1440) === Math.floor(st.minute / 1440) ? '' : 'another day, '}${clock(at)}`;
 }
 
-/** A hand-drawn line: a few jittered points between two ends, deterministic per key. */
-function wob(x1: number, y1: number, x2: number, y2: number, key: number, amp = 1.4): string {
-  let d = `M${x1.toFixed(1)} ${y1.toFixed(1)}`;
-  const n = 4;
-  for (let i = 1; i <= n; i++) {
-    const t = i / n;
-    const j = i === n ? 0 : Math.sin(key * 12.9898 + i * 78.233) * amp;
-    d += ` L${(x1 + (x2 - x1) * t + j * 0.4).toFixed(1)} ${(y1 + (y2 - y1) * t + j).toFixed(1)}`;
-  }
-  return d;
-}
 const footer = () => '<div class="footer">People by the Human Framework.</div>';
 
 const INFO: Record<string, [string, string]> = {
@@ -1345,15 +1333,17 @@ function service() {
 
   app.innerHTML = `<div class="service people-service kitchen-service early-service">
     ${topBar('', 'service')}<div class="state-strip" id="till"></div>
-    <aside id="kitchen-stock" class="soft"></aside>
-    <div class="rail" id="rail"></div><div class="scene" id="scene"></div>
-    <aside class="service-board">${denialNotice()}<div id="status" role="status"></div><div id="service-account" tabindex="0" aria-label="Served and lost tables"></div></aside>
+    <div class="scene" id="scene"></div>
+    <div class="service-line"><div id="status" role="status"></div><button id="more" aria-expanded="false" aria-controls="service-more">Orders</button></div>
     <div class="caption" id="caption" role="status"></div><div class="sheet" id="sheet"></div>
+    <section class="service-more" id="service-more" aria-label="Orders and stock" hidden>${denialNotice()}<h2>Open orders</h2><div class="rail" id="rail"></div><h2>Ingredients</h2><div id="kitchen-stock"></div><h2>Tonight</h2><div id="service-account"></div></section>
   </div>`;
+  document.getElementById('more')?.addEventListener('click', () => showMore());
   document.getElementById('scene')?.addEventListener('click', (e) => {
     const g = (e.target as Element).closest('[data-cook]');
     const id = g?.getAttribute('data-cook') as CookId | null;
     if (id) select(id);
+    else if ((e.target as Element).closest('[data-slip]')) showMore(true);
   });
   document.getElementById('caption')?.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-counter]');
@@ -1369,6 +1359,16 @@ function service() {
   carry = 0;
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
+}
+
+/** The orders in words, over the cooks' buttons, until the player closes it or chooses a cook. */
+function showMore(open = !!document.getElementById('service-more')?.hidden) {
+  const panel = document.getElementById('service-more');
+  const button = document.getElementById('more');
+  if (!panel || !button) return;
+  panel.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  button.textContent = open ? 'Close' : 'Orders';
 }
 
 /** Seconds after tapping a cook during which the clock stays at reading pace while you choose. */
@@ -1431,7 +1431,7 @@ function frame(t: number) {
       collectSaid();
       drawAll();
       if (s.minute % 10 === 0) writeSave();
-    } else drawBubbles();
+    }
   }
   if (s.phase !== 'service') {
     writeSave();
@@ -1483,7 +1483,6 @@ function drawTop() {
   if (night) night.textContent = label;
   const words = app.querySelector('.people-service .bar-words');
   if (words) words.textContent = label;
-  (document.getElementById('clock') as HTMLElement).textContent = clock(s.minute);
   const till = document.getElementById('till') as HTMLElement;
   till.innerHTML = tillBar(s);
   const playback = automaticClockPlayback(
@@ -1494,18 +1493,8 @@ function drawTop() {
     },
     speed,
   );
-  if (playback.rate <= 0.5) {
-    const reason =
-      selected && inspectingNow()
-        ? `You are talking to ${nameOf(s, selected)}.`
-        : performance.now() < readingUntil
-          ? `${nameOf(s, s.said.filter((x) => x.who !== 'narrator').at(-1)?.who ?? 'selim')} is answering.`
-          : playback.reason;
-    const note = document.createElement('p');
-    note.className = 'playback-note';
-    note.textContent = `Time is slowed. ${reason}`;
-    till.append(note);
-  }
+  const time = document.getElementById('clock') as HTMLElement;
+  time.innerHTML = `${clock(s.minute)}${playback.rate <= 0.5 ? ' <small>slowed</small>' : ''}`;
 }
 
 function drawStatus() {
@@ -1574,261 +1563,22 @@ function drawRail() {
   );
 }
 
-/** Where the stations stand tonight, left to right. */
-function layout(st: GameState): Record<string, number> {
-  const list = stationsTonight(st);
-  const gap = 360 / list.length;
-  const out: Record<string, number> = {};
-  list.forEach((x, i) => {
-    out[x] = Math.round(gap / 2 + gap * i);
-  });
-  return out;
+/** Where a cook is, in the words on their button: the same place that the picture shows. */
+function whereWords(id: CookId): string {
+  if (!s) return 'free';
+  const doing = personOf(s, id).activity?.affordanceId ?? '';
+  return WHERE[doing] ?? WHERE[spotOf(s, id)] ?? 'free';
 }
 
-/** Side-by-side offsets for cooks sharing a place. */
-const SPREAD = [0, -36, 36, -72, 72];
-
-const FIXTURES: Record<string, { x: number; y: number }> = {
-  yard: { x: 318, y: 22 },
-  table: { x: 46, y: 22 },
-  store: { x: 180, y: 22 },
-  toilet: { x: 318, y: 22 },
-  room: { x: 46, y: 22 },
-  conversation: { x: 180, y: 140 },
-  'explain-wait': { x: 46, y: 22 },
-  'no-replies': { x: 318, y: 22 },
+const speakingNow = (id: CookId) => {
+  const bubble = bubbles[id];
+  return !!s && !!bubble && bubble.until > performance.now() && s.minute - bubble.minute <= 6;
 };
 
-function fixtureOf(place: string): { x: number; y: number } | undefined {
-  return place === 'toilet' ? { x: 250, y: 22 } : FIXTURES[place];
-}
-
-function placeOf(id: CookId): string {
-  if (!s) return 'idle';
-  const a = personOf(s, id).activity;
-  if (!a) return 'idle';
-  if (['room', 'conversation', 'explain-wait', 'no-replies', 'resign'].includes(a.affordanceId))
-    return a.affordanceId;
-  if ((STATIONS as readonly string[]).includes(a.affordanceId)) return a.affordanceId;
-  if (a.affordanceId === 'apron') return stationsTonight(s).includes('grill') ? 'grill' : 'idle';
-  if (['break', 'smoke', 'phone', 'skim'].includes(a.affordanceId)) return 'yard';
-  if (a.affordanceId === 'eat') return 'table';
-  if (a.affordanceId === 'pray') return 'store';
-  if (a.affordanceId === 'toilet') return 'toilet';
-  return 'idle';
-}
-
 function drawScene() {
-  if (!s) return;
-  const st = s;
-  const el = document.getElementById('scene') as HTMLElement;
-  const parts: string[] = [];
-  const ink = 'var(--ink)';
-  const soft = 'var(--ink-soft)';
-  const pos = layout(st);
-  const list = stationsTonight(st);
-  const half = Math.min(46, 360 / list.length / 2 - 6);
-  const dark = gasOut(st);
-  parts.push(`<path d="${wob(8, 50, 352, 50, 1, 0.8)}" stroke="${soft}" stroke-width="1.5" fill="none"/>`);
-  parts.push(
-    `<path d="${wob(300, 50, 300, 6, 2, 0.6)} ${wob(336, 50, 336, 6, 3, 0.6)}" stroke="${soft}" stroke-width="1.5" fill="none"/>`,
-  );
-  parts.push(`<text x="318" y="62" text-anchor="middle" font-size="11" fill="${soft}">back door</text>`);
-  parts.push(
-    `<path d="${wob(22, 34, 72, 34, 4)}" stroke="${soft}" stroke-width="1.5" fill="none"/><text x="46" y="62" text-anchor="middle" font-size="11" fill="${soft}">dining room</text>`,
-  );
-  parts.push(
-    `<path d="${wob(162, 50, 162, 6, 5, 0.6)} ${wob(198, 50, 198, 6, 6, 0.6)}" stroke="${soft}" stroke-width="1.5" fill="none"/><text x="180" y="62" text-anchor="middle" font-size="11" fill="${soft}">storeroom</text>`,
-  );
-  parts.push(
-    `<path d="${wob(232, 50, 232, 6, 7, 0.6)} ${wob(268, 50, 268, 6, 8, 0.6)}" stroke="${soft}" stroke-width="1.5" fill="none"/><text x="250" y="62" text-anchor="middle" font-size="11" fill="${soft}">bathroom</text>`,
-  );
-  const o = owed(st);
-  const manned = new Set(st.cooks.filter((c) => c.here && !c.gone).map((c) => placeOf(c.id)));
-  list.forEach((name, i) => {
-    const x = pos[name] as number;
-    const key = 10 + i * 10;
-    const off = dark && (name === 'grill' || name === 'oven');
-    const stroke = off ? soft : ink;
-    const fill = name === 'oven' && !off ? ovenFill(st.oven.heat) : 'var(--paper-2)';
-    parts.push(
-      `<path d="${wob(x - half, 160, x + half, 160, key)} ${wob(x + half, 160, x + half, 178, key + 1, 0.6)} ${wob(x + half, 178, x - half, 178, key + 2)} ${wob(x - half, 178, x - half, 160, key + 3, 0.6)}" stroke="${stroke}" stroke-width="1.5" fill="${fill}"/>`,
-    );
-    const label =
-      name === 'oven'
-        ? off
-          ? 'oven, no gas'
-          : st.oven.heat >= OVEN_HOT
-            ? 'oven, hot'
-            : st.oven.heat > 0.15
-              ? 'oven, warming'
-              : 'oven, cold'
-        : off
-          ? 'grill, no gas'
-          : (({ cold: 'cold side', dish: 'dishes' } as Record<string, string>)[name] ?? name);
-    parts.push(`<text x="${x}" y="194" text-anchor="middle" font-size="12" fill="${stroke}">${label}</text>`);
-    const waiting =
-      name === 'grill'
-        ? o.grill
-        : name === 'cold'
-          ? o.cold
-          : name === 'oven'
-            ? o.oven
-            : st.plates.pile >= 4 && st.plates.clean <= 2
-              ? 1
-              : 0;
-    if (waiting > 0 && !off && !manned.has(name))
-      parts.push(
-        `<text x="${Math.min(290, Math.max(70, x))}" y="146" text-anchor="middle" class="hand" font-size="14" fill="var(--rope)">${name === 'oven' && st.oven.heat < OVEN_HOT ? 'flatbread waiting' : 'nobody here'}</text>`,
-      );
-    if (name === 'grill' && !off)
-      for (let k = 0; k < Math.min(6, o.grill); k++)
-        parts.push(
-          `<path d="M${x - half + 10 + k * 9} 158 q3 -7 0 -12" stroke="var(--rope)" stroke-width="1.3" fill="none" opacity="0.8"/>`,
-        );
-    if (name === 'cold')
-      for (let k = 0; k < Math.min(7, o.cold); k++)
-        parts.push(`<path d="M${x - half + 8 + k * 8} 156 l4 -8" stroke="var(--sky)" stroke-width="1.3"/>`);
-    if (name === 'oven' && !off)
-      for (let k = 0; k < Math.min(5, o.oven); k++)
-        parts.push(
-          `<path d="M${x - half + 10 + k * 10} 156 q5 -6 10 0" stroke="var(--rope)" stroke-width="1.2" fill="none"/>`,
-        );
-    if (name === 'dish')
-      for (let k = 0; k < Math.min(12, st.plates.pile); k++)
-        parts.push(
-          `<ellipse cx="${x - 14 + (k % 3) * 14}" cy="${154 - Math.floor(k / 3) * 4}" rx="7" ry="2" stroke="${soft}" stroke-width="1.2" fill="var(--paper)"/>`,
-        );
-  });
-  parts.push(`<path d="${wob(20, 244, 340, 244, 40)}" stroke="${ink}" stroke-width="2" fill="none"/>`);
-  parts.push(`<text x="24" y="260" font-size="12" fill="${soft}">the pass</text>`);
-  for (let i = 0; i < Math.min(14, st.plates.clean); i++)
-    parts.push(
-      `<ellipse cx="96" cy="${240 - i * 3}" rx="14" ry="3" stroke="${ink}" stroke-width="1.1" fill="var(--paper)"/>`,
-    );
-  if (st.plates.clean === 0)
-    parts.push(
-      `<text x="96" y="234" text-anchor="middle" class="hand" font-size="16" fill="var(--rope)">no clean plates</text>`,
-    );
-  if (planOf(st.night).week >= 3)
-    parts.push(
-      `<rect x="200" y="226" width="22" height="15" stroke="${soft}" stroke-width="1.1" fill="var(--paper-2)"/><text x="211" y="258" text-anchor="middle" font-size="10" fill="${soft}">accounts</text>`,
-    );
-  if (st.night >= 2) {
-    const jx = st.jarPlace === 'pass' ? 250 : 270;
-    const jy = st.jarPlace === 'pass' ? 238 : 40;
-    const coins = Math.min(9, Math.round(st.jar / 12));
-    parts.push(
-      `<path d="M${jx - 8} ${jy - 18} L${jx - 9} ${jy} L${jx + 9} ${jy} L${jx + 8} ${jy - 18}" stroke="${ink}" stroke-width="1.3" fill="none"/>`,
-    );
-    for (let i = 0; i < coins; i++)
-      parts.push(
-        `<circle cx="${jx - 5 + (i % 3) * 5}" cy="${jy - 3 - Math.floor(i / 3) * 4}" r="2" fill="${soft}"/>`,
-      );
-    parts.push(
-      `<text x="${jx}" y="${jy + 12}" text-anchor="middle" font-size="10" fill="${soft}">tip jar</text>`,
-    );
-  }
-  const at: Record<string, number> = {};
-  const here = st.crew.filter((m) => cookOf(st, m.id).here && !m.left);
-  let goneRow = 0;
-  here.forEach((m, idx) => {
-    const c = cookOf(st, m.id);
-    if (c.gone) {
-      parts.push(
-        `<text x="352" y="${92 + goneRow * 13}" text-anchor="end" font-size="11" fill="${soft}">${esc(m.name)} has left</text>`,
-      );
-      goneRow += 1;
-      return;
-    }
-    const pl = placeOf(m.id);
-    const fixture = fixtureOf(pl);
-    const k = at[pl] ?? 0;
-    at[pl] = k + 1;
-    let x: number;
-    let y: number;
-    if (pos[pl] !== undefined) {
-      x = (pos[pl] as number) + (SPREAD[k] ?? 0);
-      y = 124;
-    } else if (fixture) {
-      x = fixture.x + (SPREAD[k] ?? 0);
-      y = fixture.y;
-    } else {
-      x = 60 + idx * 60;
-      y = 212;
-    }
-    parts.push(figure(m.id, Math.max(16, Math.min(344, x)), y));
-  });
-  el.innerHTML = `<svg viewBox="0 -26 360 294" preserveAspectRatio="xMidYMax meet" role="img" aria-label="The kitchen">${parts.join('')}<g id="bub"></g></svg>`;
-  drawBubbles();
-}
-
-/** The oven's warmth, as a colour: paper when cold, a deepening ember as it heats. */
-function ovenFill(heat: number): string {
-  const a = Math.min(0.55, heat * 0.6);
-  return `color-mix(in srgb, var(--rope) ${Math.round(a * 100)}%, var(--paper-2))`;
-}
-
-function figure(id: CookId, x: number, y: number): string {
-  if (!s) return '';
-  const p = personOf(s, id);
-  const tired = visibleFatigue(s.chef, p);
-  const lean = Math.min(16, tired * 18) * (id === 'dilek' ? -1 : 1);
-  const a = p.activity;
-  const protest = !!a?.protest;
-  const sel = selected === id;
-  const ink = 'var(--ink)';
-  const rad = (lean * Math.PI) / 180;
-  const hx = x + Math.sin(rad) * 22;
-  const hy = y - 30 + (tired > 0.7 ? 4 : 0);
-  const stride = 9 - Math.min(5, tired * 6);
-  const smoke =
-    a?.affordanceId === 'smoke'
-      ? `<path d="M${hx + 10} ${hy - 4} q4 -6 0 -10 q-4 -5 1 -9" stroke="var(--ink-soft)" stroke-width="1" fill="none"/>`
-      : '';
-  const apron =
-    s.apron === id
-      ? `<path d="M${x - 6} ${y - 14} L${x + 6} ${y - 14} L${x + 7} ${y + 2} L${x - 7} ${y + 2} Z" stroke="var(--ink)" stroke-width="1.2" fill="none"/>`
-      : '';
-  const arms = protest
-    ? `<path d="M${x - 8} ${y - 16} L${x + 8} ${y - 12} M${x + 8} ${y - 16} L${x - 8} ${y - 12}" stroke="${ink}" stroke-width="1.5"/>`
-    : `<path d="M${x} ${y - 18} L${x - 10} ${y - 8} M${x} ${y - 18} L${x + 10} ${y - 9}" stroke="${ink}" stroke-width="1.5"/>`;
-  return `<g class="cook" data-cook="${id}">
-    <rect x="${x - 34}" y="${y - 50}" width="68" height="76" fill="transparent"/>
-    <circle cx="${hx}" cy="${hy - 8}" r="8" stroke="${ink}" stroke-width="1.5" fill="var(--paper)"/>
-    <path d="M${hx} ${hy} L${x} ${y}" stroke="${ink}" stroke-width="1.6"/>
-    ${arms}${apron}
-    <path d="M${x} ${y} L${x - stride / 2} ${y + 16} M${x} ${y} L${x + stride / 2} ${y + 16}" stroke="${ink}" stroke-width="1.5"/>
-    ${smoke}
-    <text x="${x}" y="${y + 30}" text-anchor="middle" font-size="12" fill="${ink}" ${sel ? 'font-weight="600"' : ''}>${esc(nameOf(s, id))}</text>
-  </g>`;
-}
-
-function drawBubbles() {
-  const g = document.getElementById('bub');
-  if (!g || !s) return;
-  const st = s;
-  const now = performance.now();
-  const out: string[] = [];
-  const pos = layout(st);
-  const stack: Record<string, number> = {};
-  for (const id of onShift(st)) {
-    const b = bubbles[id];
-    if (!b || b.until < now || st.minute - b.minute > 6) continue;
-    const pl = placeOf(id);
-    const bx = pos[pl] ?? fixtureOf(pl)?.x ?? 180;
-    const n = (stack[pl] ?? -1) + 1;
-    stack[pl] = n;
-    const y = (pos[pl] !== undefined ? 82 : pl === 'idle' ? 160 : 96) - n * 18;
-    // Longer speech is already recorded in full in the journal.
-    if (b.text.length > 34) continue;
-    const text = b.text;
-    const x = Math.max(70, Math.min(290, bx));
-    out.push(
-      `<text x="${x}" y="${y}" text-anchor="middle" font-family="Caveat, cursive" font-size="17" fill="var(--ink)" stroke="var(--paper)" stroke-width="4" paint-order="stroke">${esc(text)}</text>`,
-    );
-  }
-  g.innerHTML = out.join('');
+  const el = document.getElementById('scene');
+  if (!s || !el) return;
+  drawKitchen(el, sceneView(s, selected, speakingNow, tableAboutToLeave(s), railOrder));
 }
 
 /** The last answer at the pass, in full, with the counter-offer as a button. */
@@ -1864,12 +1614,14 @@ function drawCaption() {
   const key = caption + handover + receipts + (canTake ? `${a.at}${a.who}${a.counter}` : '');
   if (key === captionKey) return;
   captionKey = key;
-  el.innerHTML = `${handover}${caption}${receipts}${canTake ? `<button data-counter="${a.counter}">Ask ${esc(nameOf(s, a.who))}: ${esc(VERB_LABEL[a.counter as Verb] ?? '')}</button>` : ''}`;
+  // One thing at a time: a reply before a payment.
+  el.innerHTML = `${handover || caption || receipts}${canTake ? `<button data-counter="${a.counter}">Ask ${esc(nameOf(s, a.who))}: ${esc(VERB_LABEL[a.counter as Verb] ?? '')}</button>` : ''}`;
 }
 
 function select(id: CookId | null) {
   if (!s) return;
   if (id && (!cookOf(s, id).here || cookOf(s, id).gone)) return;
+  showMore(false);
   selected = selected === id ? null : id;
   selectedAt = performance.now();
   carry = 0;
@@ -2095,7 +1847,7 @@ function drawSheetContents() {
     const lines = st.said.filter((line) => line.at >= openAt(st.night) - 5);
     const latestKitchenReply = lines.findLast((line) => line.kind === 'answer' && line.who !== 'chef');
     const key = `j${st.minute}${st.inputs.length}${st.said.length}${seenHint.tap}${onShift(st)
-      .map((id) => placeOf(id))
+      .map((id) => whereWords(id))
       .join()}${st.crew.map((m) => cookOf(st, m.id).gone).join()}${crewHeader()}`;
     if (sheetKey === key) return;
     sheetKey = key;
@@ -2125,14 +1877,14 @@ function drawSheetContents() {
     st.lastAnswer?.who === selected
       ? st.lastAnswer
       : st.said.findLast((line) => line.who === selected && line.kind === 'answer');
-  const key = `c${selected}${h.at}/${h.filled}${waiting}${absent}${doing}${placeOf(selected)}${st.inputs.length}${answer?.at}${answer?.text}${crewHeader()}`;
+  const key = `c${selected}${h.at}/${h.filled}${waiting}${absent}${doing}${whereWords(selected)}${st.inputs.length}${answer?.at}${answer?.text}${crewHeader()}`;
   if (sheetKey === key) return;
   sheetKey = key;
   const guess = h.list.some((v) => v.hint?.guess);
   renderPanel(
     el,
     `${crewHeader()}
-    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}, ${WHERE[placeOf(selected)] ?? 'free'}. ` : ''}${pendingCoverLine(st, selected) ?? coverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
+    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}, ${whereWords(selected)}. ` : ''}${pendingCoverLine(st, selected) ?? coverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
     <p class="guess-context">The words under each job are the chef’s guess at the reply. Work and needs can change before the cook answers.</p><p class="request-warning">${esc(cookRequestWarning(st, selected))} ${esc(publicPrayerPlan(st, selected))}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
       .map(
         (v) =>
@@ -2285,7 +2037,8 @@ const WHERE: Record<string, string> = {
   table: 'eating',
   store: 'in the storeroom',
   toilet: 'in the bathroom',
-  idle: 'free',
+  jar: 'near the tip jar',
+  floor: 'free',
 };
 
 function crewRow(): string {
@@ -2295,7 +2048,7 @@ function crewRow(): string {
     .filter((m) => !m.left && cookOf(st, m.id).here)
     .map((m) => {
       const c = cookOf(st, m.id);
-      return `<button data-pick="${m.id}" aria-pressed="${selected === m.id}" ${c.gone ? 'disabled' : ''}><b>${esc(m.name)}</b><span class="soft">${c.gone ? 'has left' : `Now: ${WHERE[placeOf(m.id)] ?? 'free'}`}</span></button>`;
+      return `<button data-pick="${m.id}" aria-pressed="${selected === m.id}" ${c.gone ? 'disabled' : ''}><b>${esc(m.name)}</b><span class="soft">${c.gone ? 'has left' : `Now: ${whereWords(m.id)}`}</span></button>`;
     })
     .join('')}</div>`;
 }
