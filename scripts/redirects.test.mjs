@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { createHandler, ROOT_ICONS } from '../src/worker.mjs';
 import { Script, runInNewContext } from 'node:vm';
 import { validateRegistry } from './lib.mjs';
-import { archivedHosts, labMoved, pageMoved, secondHost } from '../worker-settings.mjs';
+import { archivedHosts, labMoved, pageMoved, playHost, secondHost } from '../worker-settings.mjs';
 import { existsSync } from 'node:fs';
-import { gzipSync, gunzipSync } from 'node:zlib';
 
 const base = { source: { repository: 'https://github.com/adam0white/rope', commit: 'a'.repeat(40) }, saveSchema: 'v1' };
 const games = [{ ...base, slug: 'rope', legacyOrigin: 'https://rope.adamwhite.work', redirectEnabled: true, verifiedRelease: 'b'.repeat(40) }, { ...base, slug: 'other', legacyOrigin: 'https://off.adamwhite.work', redirectEnabled: false }];
@@ -136,6 +135,27 @@ test('Intern and all five trial addresses lead to the Fox and keep the query', a
   assert.equal(await (await open('/fox/')).text(), 'asset');
   assert.equal((await open('/intern-x/')).status, 404);
 });
+test('the five closed story games lead to their save exports with the query', async () => {
+  const site = `https://${secondHost}`;
+  const live = createHandler(games, [], ['all', 'saves']);
+  live.now = () => Date.parse('2026-12-16T00:00:00Z');
+  const navigate = url => live.fetch(new Request(url, { headers: { Accept: 'text/html' } }), assets);
+  for (const slug of ['smallworks', 'neighbours', 'lefthand', 'warren', 'word']) {
+    const target = `/saves/${slug}/`;
+    for (const path of [`/${slug}`, `/${slug}/`, `/${slug}/saves/?src=friend`]) {
+      const response = await navigate(site + path);
+      assert.equal(response.status, 302, path);
+      assert.equal(response.headers.get('location'), site + target + new URL(site + path).search, path);
+    }
+    assert.equal(await (await navigate(site + target)).text(), 'asset');
+    assert.ok(existsSync(new URL(`../experiments${target}index.html`, import.meta.url)), target);
+    // During handoff, old-origin page requests must read their own storage before the redirect on the new host.
+    const handoff = await navigate(`https://${playHost}/${slug}/`);
+    assert.equal(handoff.status, 200);
+    assert.match(await handoff.text(), /\/kit\/move-page\.js/);
+  }
+  assert.equal((await navigate(site + '/wordplay/')).status, 404);
+});
 test('old service worker is a same-origin non-cacheable tombstone', async () => {
   const response = await get('https://rope.adamwhite.work/sw.js');
   assert.match(response.headers.get('content-type'), /javascript/);
@@ -191,35 +211,37 @@ test('zone-managed aliases serve only their old worker retirement response', asy
 });
 
 
-test('Lefthand serves one precompressed WASM layer only on its scoped engine route', async () => {
-  const compressed = gzipSync(Buffer.from([0, 97, 115, 109]));
-  const seen = [];
-  const env = { ASSETS: { fetch: async request => { seen.push(request); return new Response(compressed, { headers: { 'Content-Length': String(compressed.length) } }); } } };
-  const response = await handler.fetch(new Request('https://play.adamwhite.work/lefthand/engine/game-abcd.wasm?x=1', { headers: { Range: 'bytes=0-2', 'If-Range': 'x' } }), env);
-  assert.equal(new URL(seen[0].url).pathname, '/lefthand/engine/game-abcd.wasm.gz');
-  assert.equal(new URL(seen[0].url).search, '?x=1');
-  assert.equal(seen[0].headers.get('Accept-Encoding'), 'identity');
-  assert.equal(seen[0].headers.has('Range'), false);
-  assert.equal(seen[0].headers.has('If-Range'), false);
-  assert.equal(response.headers.get('Content-Encoding'), 'gzip');
-  assert.equal(response.headers.get('Content-Type'), 'application/wasm');
-  assert.match(response.headers.get('Cache-Control'), /immutable, no-transform/);
-  assert.equal(response.headers.has('Content-Length'), false);
-  assert.deepEqual(gunzipSync(Buffer.from(await response.arrayBuffer())), Buffer.from([0, 97, 115, 109]));
-  const head = await handler.fetch(new Request('https://play.adamwhite.work/lefthand/engine/game-abcd.wasm', { method: 'HEAD' }), env);
-  assert.equal(head.body, null);
-  assert.equal((await handler.fetch(new Request('https://play.adamwhite.work/lefthand/engine/game-abcd.wasm', { method: 'POST' }), env)).status, 405);
-  const missing = new Response('missing', { status: 404 });
-  assert.equal(await handler.fetch(new Request('https://play.adamwhite.work/lefthand/engine/game-abcd.wasm'), { ASSETS: { fetch: async () => missing } }), missing);
-  const untouched = [];
-  const other = { ASSETS: { fetch: async request => { untouched.push(new URL(request.url).pathname); return new Response('other'); } } };
-  for (const path of ['/other/engine/game-abcd.wasm', '/lefthand/engine/game-ABCD.wasm', '/lefthand/engine/../game-abcd.wasm', '/lefthand/engine/game-abcd.js']) await handler.fetch(new Request(`https://play.adamwhite.work${path}`), other);
-  assert.deepEqual(untouched, ['/other/engine/game-abcd.wasm', '/lefthand/engine/game-ABCD.wasm', '/lefthand/game-abcd.wasm', '/lefthand/engine/game-abcd.js']);
+test('the old Small Works host retires its pages and service worker to the save export', async () => {
+  const old = 'https://repair.adamwhite.work';
+  const destination = `https://${secondHost}/saves/smallworks/`;
+  for (const path of ['/', '/experiments/', '/experiments/small-works/', '/experiments/repair-campaign/?lang=tr']) {
+    const response = await get(old + path);
+    assert.equal(response.status, 302, path);
+    assert.equal(response.headers.get('location'), destination + new URL(old + path).search, path);
+  }
+  const response = await get(old + '/sw.js?update=1');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  const handlers = {}, navigations = [];
+  let unregistered = false;
+  runInNewContext(await response.text(), { URL, self: {
+    location: { origin: old },
+    addEventListener: (name, fn) => { handlers[name] = fn; },
+    registration: { unregister: async () => { unregistered = true; } },
+    clients: { matchAll: async () => [{
+      url: old + '/experiments/repair-campaign/?lang=tr#chapter',
+      navigate: async url => { navigations.push(url); },
+    }] },
+  } });
+  let pending;
+  handlers.activate({ waitUntil: promise => { pending = promise; } });
+  await pending;
+  assert.equal(unregistered, true);
+  assert.deepEqual(navigations, [destination + '?lang=tr#chapter']);
 });
 
-test('archived game hosts send every path and query to the shelf with a 302', async () => {
-  // archivedHosts is empty since the old subdomains were deleted (2026-11-25); the handling is still tested.
-  const hosts = ['oldgame.adamwhite.work', ...archivedHosts];
+test('archived game hosts without a save page send every path to the shelf', async () => {
+  const hosts = ['oldgame.adamwhite.work'];
   const real = createHandler(games, hosts);
   for (const host of hosts) {
     for (const path of ['/', '/a/b?x=1&y=2', '/sw.js', '/release.json', '//evil.example/x', '/proto/lantern/']) {

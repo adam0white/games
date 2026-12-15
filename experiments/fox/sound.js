@@ -223,6 +223,11 @@ export function makeSound(enabled, tick = () => {}, bytes) {
           ac.currentTime+.16+.064*i+.04*Math.sin(i*7.2));
       }
     },
+    catch() {
+      if(!bus || !enabled() || document.hidden)return;
+      for(const [i,hz] of [392,587.33,784].entries())
+        cue('catch'+i,.34,.063,[[hz,.34,1,2],[hz*2,.16,.21,7]],ac.currentTime+i*.063);
+    },
     echo() {
       knock(true);
       cue('ring', 1.9, .038, [[816, 1.9, 1, 6, 'sine', 6]]);

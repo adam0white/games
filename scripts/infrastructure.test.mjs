@@ -13,7 +13,7 @@ test('interactive cloud suites honor one shared configured lock without a home c
   const env = { ...process.env, HOME: join(fixture, 'empty-home'), HF_SUITE_LOCK_DIR: join(fixture, 'shared', 'full-suite') };
   delete env.CI; delete env.SUITE_LOCK;
   try {
-    for (const slug of ['glance', 'smallworks']) {
+    for (const slug of ['glance']) {
       const helper = new URL(`../games/${slug}/scripts/suite-lock.ts`, import.meta.url).href;
       const source = `import { acquireSuiteLock } from ${JSON.stringify(helper)};
 import { existsSync, readFileSync } from 'node:fs';
@@ -80,7 +80,7 @@ test('a change inside one experiment runs only that experiment\'s phone checks',
   for (const paths of [[], ['games/rope/src/main.ts'], ['experiments/NOTES.md', 'experiments/lantern/README.md'], ['experiments/lab/index.html']]) assert.equal(phoneChecks(paths), '', paths.join());
 });
 test('the ci gate requires the phone check exactly when its paths changed', () => {
-  const gate = env => spawnSync(process.execPath, ['scripts/aggregate.mjs'], { env: { ...process.env, TOOLS:'success', CHANGES:'success', WORKERS:'success', GAMES:'skipped', BUILD:'success', COUNT:'0', TOTAL:'1', LEFTHAND_REQUIRED:'false', LEFTHAND_BROWSER:'skipped', ...env } }).status;
+  const gate = env => spawnSync(process.execPath, ['scripts/aggregate.mjs'], { env: { ...process.env, TOOLS:'success', CHANGES:'success', WORKERS:'success', GAMES:'skipped', BUILD:'success', COUNT:'0', TOTAL:'1', ...env } }).status;
   assert.equal(gate({ PHONE_REQUIRED:'true', PHONE_CHECK:'success' }), 0);
   assert.equal(gate({ PHONE_REQUIRED:'false', PHONE_CHECK:'skipped' }), 0);
   for (const result of ['failure', 'skipped', 'cancelled']) assert.notEqual(gate({ PHONE_REQUIRED:'true', PHONE_CHECK:result }), 0, result);
@@ -173,28 +173,6 @@ test('a recorded viewer still requires the exact npm HF game engine and forbids 
     delete deps['@adam0white/lab-client']; deps.alias = 'npm:@adam0white/lab-client@0.5.17'; pkg();
     assert.throws(() => validateGame(viewer, viewers), /unused Lab/i);
   } finally { process.chdir(cwd); rmSync(root, { recursive: true, force: true }); }
-});
-
-test('Neighbours cannot stamp a different nested runtime SDK as the outer game version', () => {
-  const cwd = process.cwd(), fixture = mkdtempSync(join(tmpdir(), 'neighbours-runtime-pins-'));
-  const script = join(cwd, 'games/neighbours/scripts/copy-dist.mjs');
-  const dependencies = { '@adam0white/human-framework': '4.17.0', '@adam0white/lab-client': 'client18', '@adam0white/lab-kit': 'kit35' };
-  const write = (path, value) => writeFileSync(join(fixture, path), JSON.stringify(value));
-  try {
-    mkdirSync(join(fixture, 'neighbours/dist'), { recursive: true });
-    mkdirSync(join(fixture, 'dist'));
-    write('dist/previous.json', { retain: true });
-    write('neighbours/dist/current.json', { built: true });
-    write('package.json', { dependencies });
-    write('neighbours/package.json', { dependencies: { ...dependencies, '@adam0white/lab-client': 'client17' } });
-    const refused = spawnSync(process.execPath, [script], { cwd: fixture, encoding: 'utf8' });
-    assert.notEqual(refused.status, 0, 'A stale nested client must refuse before copying');
-    assert.match(refused.stderr, /nested runtime pin mismatch.*lab-client/i);
-    assert.deepEqual(JSON.parse(readFileSync(join(fixture, 'dist/previous.json'), 'utf8')), { retain: true });
-    write('neighbours/package.json', { dependencies });
-    const accepted = spawnSync(process.execPath, [script], { cwd: fixture, encoding: 'utf8' });
-    assert.equal(accepted.status, 0, accepted.stderr);
-  } finally { rmSync(fixture, { recursive: true, force: true }); }
 });
 
 test('manual deploy selects main and keeps the exact-main CI preflight', () => {

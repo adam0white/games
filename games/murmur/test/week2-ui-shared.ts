@@ -6,6 +6,7 @@ import { playedFirstWeek } from '../src/sim/firstweek.ts';
 import {
   anotherWeek,
   cloneState,
+  GAME_VERSION,
   queueInput,
   replay,
   restoreState,
@@ -88,7 +89,7 @@ export async function importRun(page: Page, state: GameState) {
     window.__murmur.fast = true;
   });
   await page.locator('#menu').click();
-  await page.getByText('Debug', { exact: true }).click();
+  await page.getByText('For developers', { exact: true }).click();
   const notebook = await compactNotebook({
     version: state.version,
     seed: state.seed,
@@ -178,7 +179,7 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
         );
         // Straight to Monday of the second week: no recap page of answers the player never gave.
         await page.locator('#hush').waitFor();
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.0');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe(GAME_VERSION);
         expect(await page.evaluate(() => window.__murmur.state?.seed)).toBe(1003);
         expect(await page.evaluate(() => window.__murmur.state?.past?.length)).toBe(1);
         expect(await page.evaluate(() => window.__murmur.state?.day)).toBe(8);
@@ -196,7 +197,7 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
         expect(state.final?.note).toBe('');
         await importRun(page, state);
         expect(await page.locator('.voicenote').count()).toBe(0);
-        expect(await page.locator('.final-input').count()).toBe(0);
+        expect(await page.locator('.final-input').textContent()).toContain('You left it to her.');
         expect(await page.getByRole('button', { name: 'Another week', exact: true }).count()).toBe(0);
         expect(await page.getByRole('button', { name: 'New game', exact: true }).count()).toBe(1);
         expect(await page.locator('.first-week').innerText()).toContain(state.past?.[0]?.line);
@@ -207,8 +208,10 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
           'Thu',
           'Fri',
         ]);
-        expect(await page.locator('.hands').innerText()).toContain('Two weeks ago');
-        expect(await page.locator('.hands').innerText()).toContain('On Monday');
+        const hands = await page.locator('.hands').textContent();
+        expect(hands).toContain('On Monday evening');
+        expect(hands).toContain('By Saturday');
+        expect(hands).toMatch(/Since Monday, Dilan came to trust|trust in each voice stayed/);
         const first = await page.locator('.first-week').boundingBox();
         const current = await page.locator('.current-week').boundingBox();
         expect(first?.y).toBe(current?.y);

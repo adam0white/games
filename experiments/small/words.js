@@ -27,7 +27,7 @@ export const WORDS = {
     'hook:pair': 'Answer in secret. Guess each other.',
     tried: 'You have tried {n} of {of}', triedNone: '{of} games, none tried yet', triedAll: 'You have tried all {of}', triedOne: 'New one tried · {n} of {of}',
     musicOn: '♪ Music: on', musicOff: '♪ Music: off', soundOn: 'Sound: on', soundOff: 'Sound: off',
-    'players:solo': 'Solo', 'players:same-phone': '2 on one phone', 'players:friend-link': 'Friends by link', 'players:online': 'Online', together: 'Play together', rowTried: '{n} of {of} tried',
+    keys: 'Keyboard', settings: 'Settings', 'players:solo': 'Solo', 'players:same-phone': '2 on one phone', 'players:friend-link': 'Friends by link', 'players:online': 'Online', together: 'Play together', rowTried: '{n} of {of} tried',
   },
   tr: {
     home: '‹ Bir oyun seç', title: 'Küçük oyunlar', docTitle: 'Küçük oyunlar · Bu gece üç',
@@ -55,6 +55,6 @@ export const WORDS = {
     'hook:pair': 'Gizlice cevapla, birbirinizi tahmin edin.',
     tried: '{of} oyunun {n} tanesini denedin', triedNone: '{of} oyun var, henüz hiçbirini denemedin', triedAll: '{of} oyunun hepsini denedin', triedOne: 'Yeni bir oyun denedin · {n} / {of}',
     musicOn: '♪ Müzik: açık', musicOff: '♪ Müzik: kapalı', soundOn: 'Ses: açık', soundOff: 'Ses: kapalı',
-    'players:solo': 'Tek kişilik', 'players:same-phone': 'Tek telefonda 2 kişi', 'players:friend-link': 'Davet bağlantısıyla', 'players:online': 'Çevrim içi', together: 'Birlikte oyna', rowTried: '{n}/{of} denendi',
+    keys: 'Klavye', settings: 'Ayarlar', 'players:solo': 'Tek kişilik', 'players:same-phone': 'Tek telefonda 2 kişi', 'players:friend-link': 'Davet bağlantısıyla', 'players:online': 'Çevrim içi', together: 'Birlikte oyna', rowTried: '{n}/{of} denendi',
   },
 };

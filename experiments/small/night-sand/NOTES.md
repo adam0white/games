@@ -197,3 +197,7 @@ From an automated review, each reproduced first (`bots.mjs` "Recoveries" checks 
 ## 2026-12-14 — a key-tapped carry keeps its sand (lab-qfof item 2)
 
 A blind playtest could not carry sand by keyboard, and its lab record shows single arrow taps a third of a second apart. A hand moved by taps rests between taps, and a resting hand pours freely. For 0.7 s after each arrow press the held hand now keeps its sand; left to rest longer it pours as before. The rule lives in the page (`KEY_CARRY_MS` in `main.js`), not in `sim.js`, so bots and pointer play are unchanged. Trial along bed 1's hint path with taps 300 ms apart: before, 48 grains held and 0 after the first tap; after, 48 held through 19 taps and poured after a 2 s rest. The field's spoken key line adds "A hand left to rest pours." `bots.mjs` and `check.mjs chromium` pass; no assertion for the key carry. Not done: bed 1's missing score, the hand cursor before Tab, a label for the rake button.
+
+## 2026-12-15 — the bed says where the hand is and what it holds
+
+For keyboard and screen-reader play (agent playtest, 2026-12-15): the bed's `aria-description` gives the hand's cell, whether it holds sand and how many grains, and the goal's percent, written at most four times a second. Trial: "Hand at 57, 97 of 120 by 160, not holding. Goal 0%." `check.mjs chromium` passes; no assertion for the description.

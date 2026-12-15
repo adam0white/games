@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { LEVELS, answerHandle, dailySpec } from './sim.js';
 import { assertHomeLinks } from '../../kit/check/home-link.mjs';
+import { keyPlay } from '../../kit/check/keys.mjs';
 import { answerLab, withAgent, assertNotice, assertRun, assertOffSendsNothing, assertNoLeak, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 
 const mount = '/small/night-saltplate/';
@@ -640,6 +641,18 @@ try {
       console.error(profile.name, error);
     }
   }
+  // "Salt stays on" takes the time limit off a plate that loses its salt, and only there (2026-12-15 playtest).
+  if (!process.argv[2] || process.argv[2] === 'chromium') try {
+    const shaky = LEVELS.findIndex(l => l.shake) + 1, salt = page => page.evaluate(() => ({ salt: saltplateState().salt, t: saltplateState().t }));
+    for (const stays of [false, true]) await keyPlay(profiles.find(p => p.name === 'chromium').engine, withAgent(`${url}?labNoAutoPause=1`), async page => {
+      await waitFor(page, s => s?.screen === 'play', 'plate ' + shaky); assert.equal((await state(page)).level, shaky);
+      if (stays) { await page.click('#pause'); assert.equal(await page.textContent('#salt-stays'), 'Salt shakes off'); await page.click('#salt-stays'); assert.equal(await page.textContent('#salt-stays'), 'Salt stays on'); await page.click('#resume'); }
+      await page.focus('#tuner'); await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(() => saltplateState().t > 9 || saltplateState().failed, null, { timeout: 40000 });
+      const v = await salt(page); assert.ok(stays ? v.salt === 1 : v.salt < 1, `salt ${stays ? 'stays' : 'leaves'}: ${JSON.stringify(v)}`);
+    }, { init: { content: `localStorage.getItem('night-saltplate:save') || localStorage.setItem('night-saltplate:save', '{"v":1,"cleared":${shaky - 1},"look":"blue","sound":false}')` } });
+    console.log('ok   saltplate: the salt stays when asked');
+  } catch (error) { process.exitCode = 1; console.error('salt stays', error); }
 } finally {
   await new Promise(done => server.close(done));
 }

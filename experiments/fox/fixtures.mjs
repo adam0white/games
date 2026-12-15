@@ -64,7 +64,10 @@ export async function reviewSaves(onResult=()=>{}){
     const quote=()=>target==='open'?view(s).jobs[data.run.job-1].rehearsal.forecast:view(s).forecasts[target];
     for(let i=0;!quote().canReset && i<500;i++){
       for(const item of ['wicks','cloth','seats'])act(s,{type:'buy',item,count:'max'});
-      step(s,Math.min(300000,(quote().next.seconds??300)+.1));
+      // Tour and School prices fall with rehearsals. Reprice each beat,
+      // before a long jump at the old price skips several whole classes.
+      const limit=s.apprentices ? 300 : 300000;
+      step(s,Math.min(limit,(quote().next.seconds??300)+.1));
     }
     assert.ok(quote().canReset,target);
   }

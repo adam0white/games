@@ -1,8 +1,9 @@
-import { isCanonicalEdition } from '../sim/edition.ts';
+import { dayStart, LABEL } from '../sim/dilan-content.ts';
+import { hasPlaytestCorrections, isCanonicalEdition, isOutcomesEdition } from '../sim/edition.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
 import { type CardView, DAY_NAMES } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
-import type { Answer, GameState } from '../sim/types.ts';
+import type { Answer, Final, GameState } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
 
 /** Labels belong to recorded simulation state; only speech uses Dilan's first person. */
@@ -24,6 +25,7 @@ export function spokenAction(label: string): string {
     'check the returns herself': 'check the returns myself',
     'tell Aylin she is unsure': 'tell Aylin I’m unsure',
     'tell Ece she cannot stay': 'tell Ece I can’t stay',
+    'Finish your own board with a coffee.': 'finish my own board with a coffee',
     'Name the crooked support. Ask Aylin for a short practical visit.':
       'name the uneven shelf support and ask Aylin for a short visit',
     'Stay for dinner. Ask what Aylin wants to do on her own evening.':
@@ -46,14 +48,45 @@ export function quotedWords(text: string, nested = false): string {
   return nested ? `‘${words}’` : `“${words}”`;
 }
 
+/** Close a sentence once, including when its final words are quoted. */
+export function sentenceWords(text: string): string {
+  const words = text.trim().replace(/([.!?][”’"'])\.$/u, '$1');
+  return /[.!?][”’"']?$/u.test(words) ? words : `${words}.`;
+}
+
 /** Terminal punctuation belongs before the speech tag; quoted choices keep their own quotes. */
 export function attributedWords(text: string): string {
   const words = text.trim().replace(/\.([’']?)$/u, '$1');
   return `“${words}${/[!?]([’']?)$/u.test(words) ? '' : ','}”`;
 }
 
-/** A little more of completed calls; the stored log and legacy editions stay exact. */
-export function conversationWords(s: GameState, text: string): string {
+/** Describe completed actions in the journal without changing the saved lines. */
+export function conversationWords(s: GameState, text: string, at?: number): string {
+  if (
+    text ===
+    'She walked around the yard. She came back and fell asleep in front of the delivery board. Murat saw her.'
+  ) {
+    return 'She drank the water and walked around the yard. She was still tired when she came back. She fell asleep at the delivery board, and Murat saw her.';
+  }
+  if (text === 'She lay awake past midnight because of the third coffee.') {
+    return 'The afternoon coffee kept her awake past midnight.';
+  }
+  if (text.endsWith('The promised conversation was unfinished.')) {
+    return text.replace(
+      'The promised conversation was unfinished.',
+      'They did not have time to finish talking.',
+    );
+  }
+  if (text.endsWith('Today’s promised call was still unfinished.')) {
+    return text.replace('Today’s promised call was still unfinished.', 'They had barely started talking.');
+  }
+  if (
+    text === 'She kept scrolling and missed her stop by two stops.' &&
+    at !== undefined &&
+    s.log.some((line) => line.who === 'narrator' && line.text === text && line.at < at)
+  ) {
+    return 'By the time she looked up from the phone, she was two stops late again.';
+  }
   if (s.version !== '0.4.2' && s.version !== '0.5.0' && !isCanonicalEdition(s.version)) return text;
   const extra: Record<string, string> = {
     'They talked for twenty minutes. Mum told her about the neighbour’s roof. Dilan laughed twice.':
@@ -64,6 +97,18 @@ export function conversationWords(s: GameState, text: string): string {
       '“Are they on your head?” Dilan asked. The room went quiet. “Well, there they are,” Mum said.',
   };
   return extra[text] ? `${text} ${extra[text]}` : text;
+}
+
+/** The notebook knows her intentions. Only the day's completed messages can establish a promise. */
+export function intentionWords(s: GameState, label: string): string {
+  if (label === LABEL.alarm) return 'I want to get up when the alarm rings.';
+  if (label === LABEL.mum) {
+    const yesterday = s.day > 1 ? s.chosen[`bus-${s.day - 1}`] : undefined;
+    if (s.day === 1 && s.chosen['note-1'] === 'reply') return 'I told Aylin I’d call Mum tonight.';
+    if (yesterday === 'text') return 'I texted Mum to say I’d call today.';
+    return 'I want to make time to talk to Mum.';
+  }
+  return label === LABEL.aylin ? 'I want to stay for dinner with Aylin.' : label;
 }
 
 type Thought = NonNullable<GameState['thoughts']>[number];
@@ -142,8 +187,10 @@ export function keptWords(s: GameState): string | undefined {
 }
 
 /** The final card's own recorded input; earlier pressure never counts here. */
-export function finalInputWords(_s: GameState, records: MomentRecord[]): string | undefined {
-  const r = records.findLast((r) => r.moment === 'voice-6');
+export function finalInputWords(s: GameState, records: MomentRecord[]): string | undefined {
+  const ending =
+    s.day === 6 ? 'voice-6' : s.day === 13 ? 'ece-13' : isOutcomesEdition(s.version) ? '' : 'voice-20';
+  const r = records.findLast((r) => r.moment === ending);
   if (!r) return;
   if (!r.said)
     return r.quiet === 'timeout'
@@ -157,6 +204,29 @@ export function finalInputWords(_s: GameState, records: MomentRecord[]): string 
   return `You suggested: ${quotedWords(r.said.ink)} She chose ${quotedWords(r.chosen.ink)}`;
 }
 
+/** The disposition recorded by the completed ending action. */
+export function finalNoteLabel(s: GameState, f: Final): string {
+  if (s.day === 13 || (s.day === 20 && isOutcomesEdition(s.version))) return '';
+  if (s.day === 20 && !s.flags.w3?.note) return 'Voice note to Mum';
+  if (f.sent === 'send') return 'Voice note to Mum · sent';
+  if (f.sent === 'revise') return 'Voice note to Mum · revised and sent';
+  if (f.sent === 'keep') return 'Voice note to Mum · kept';
+  if (f.sent === 'call') return 'Voice note to Mum · she called instead';
+  return s.flags.sent === 'delete' ? 'Voice note to Mum · deleted' : 'Voice note to Mum';
+}
+
+/** Describe movement even when the same voice stays ahead. */
+export function trustChangeWords(version: string, { start, end }: Final['hands']): string | undefined {
+  if (!hasPlaytestCorrections(version)) return undefined;
+  const movement = (change: number) => (change > 0.02 ? 'more' : change < -0.02 ? 'less' : null);
+  const you = movement(end.you - start.you);
+  const pull = movement(end.pull - start.pull);
+  if (you && pull) return `Since Monday, Dilan came to trust your advice ${you} and the other voice ${pull}.`;
+  if (you) return `Since Monday, Dilan came to trust your advice ${you}.`;
+  if (pull) return `Since Monday, Dilan came to trust the other voice ${pull}.`;
+  return 'Dilan’s trust in each voice stayed about the same since Monday.';
+}
+
 /** Who a name is, said once in plain words. The stored scene stays exact for replay. */
 const FIRST_MENTION: [string, string][] = [
   ['Murat', 'Murat, her supervisor at the delivery depot,'],
@@ -165,7 +235,34 @@ const FIRST_MENTION: [string, string][] = [
 
 /** Glosses a name in the first scene that mentions it; later scenes read as written. */
 export function sceneWords(s: GameState, text: string, at: number): string {
-  let out = text;
+  let out = text
+    .replace(
+      'She promised Mum twenty minutes of her attention each evening this week.',
+      'She set aside twenty minutes each evening to talk to Mum.',
+    )
+    .replace('Dilan promised Mum twenty minutes.', 'Dilan set aside twenty minutes for their call.')
+    .replace(
+      'Dilan promised her twenty minutes, not just a hello.',
+      'Dilan meant to stay on the phone for twenty minutes.',
+    )
+    .replace(
+      'She was still talking to Mum on Saturday when the kettle finished boiling.',
+      'She called Mum on Saturday after recording the note.',
+    )
+    .replace('Mum is bringing everything.', 'Mum is bringing dinner.')
+    .replace('Mum is cutting a cake nobody asked her to bring.', 'Mum is cutting the cake.');
+  if (
+    out.startsWith('Dilan has read the tenancy letter.') &&
+    s.log.some(
+      (line) =>
+        line.who === 'narrator' &&
+        line.at <= at &&
+        line.at >= dayStart(s.day) &&
+        line.text.includes('The renewal is for one year.'),
+    )
+  ) {
+    out = 'The tenancy letter is still unsigned. The envelope is open by her shoes.';
+  }
   for (const [name, gloss] of FIRST_MENTION) {
     // One pattern for both checks: a mention that could not take the gloss does not count as said.
     const mention = new RegExp(`\\b${name}\\b(?=\\s)`, 'u');

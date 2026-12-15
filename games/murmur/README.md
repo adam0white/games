@@ -2,16 +2,16 @@
 
 [Play Two Voices](https://play.adamwhite.work/murmur/). You suggest what Dilan should do during an ordinary week. She can agree, refuse or choose another action. Her other inner voice offers its own advice.
 
-Application 0.10.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. Fresh runs use the 0.10 rules. Older notebooks cannot continue; download them to keep them, then start a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
+Application 0.10.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. Fresh runs use the corrected 0.10.3, 0.10.4 or 0.10.5 rules. Notebooks from 0.10.0–0.10.2 still resume and replay under their original rules. Notebooks from earlier releases can be downloaded through Other ways to begin. Eligible people carry between games automatically. People who cannot join stay at their source.
 
 ## How to play
 
 1. Choose **Start**, or **Resume** to open the week saved in this browser. Starting a new game asks before replacing a saved week.
 2. Read the scene and the other voice’s pencil handwriting. Tap a choice to suggest it. Press and hold to insist; this can cost trust and counts for less when she trusts you too little. Keyboard players can use Shift+Enter to insist on the selected choice.
-3. Choose **Say nothing** to let her decide without your advice. The words below each choice describe her feelings, not numerical odds. Each choice allows 64 real seconds. Time passes faster between choices.
-4. Read her response and journal. Each evening shows what she kept, missed and intends to do. Saturday closes the week. **Another week**, when available, continues with the same Dilan into the second authored week.
+3. Choose **Say nothing** to let her decide without your advice. The words below each choice describe her feelings, not numerical odds. Each choice allows 64 real seconds. The clock above the choice shows when the scene opened. Time passes faster between choices.
+4. Read her response and journal. Each evening shows what she kept, missed and intends to do. Saturday closes the week. **Another week** continues with the same Dilan when the selected story has another week.
 
-Open **Information** for help with the current screen. **Game menu** pauses play and offers Feedback, Full screen, New game, All games and the recording switch. Ordinary play uses automatic pace.
+Open **Information** for help with the current screen. It pauses the choice countdown. **Game menu** pauses play and offers Feedback, Full screen, New game, All games and the recording switch. Ordinary play uses automatic pace.
 
 ## What Human Framework contributes
 
@@ -30,7 +30,7 @@ clearing one sends nothing and leaves your edited note unchanged. **Submit** com
 the selected words, optional verdict and current note. This is source behavior; its
 CI repair and live-delivery status are recorded in HANDOFF.
 
-Gameplay is public. **People across games** links to the central page. Other ways to begin offers a week-two start. The title offers the three-week and outcomes editions. The menu offers pace, New game and Download this run. Slow changes gaps between choices, not the 64-second choice window. Debug starts collapsed beside Lab privacy and contains seed, provenance, run loading and replay verification. Cross-game people carry over automatically through the central shelf; cast controls live there. Downloaded runs preserve pinned inputs. Loading validates exact replay and never claims the latest shared heads.
+Gameplay is public. **People across games** links to the central page. Other ways to begin offers a week-two start and both three-week stories. The menu offers pace, New game and Download this run. Slow changes gaps between choices, not the 64-second choice window. Debug starts collapsed beside Lab privacy and contains seed, provenance, run loading and replay verification. Cross-game people carry over automatically through the central shelf; cast controls live there. Downloaded runs preserve pinned inputs. Loading validates exact replay and never claims the latest shared heads.
 
 ## Supported continuation routes
 
@@ -57,7 +57,7 @@ The unchanged artifact from signed Good Hands source `509386298dfd89026c10bc6011
 
 ## Development and delivery
 
-Use shared Node 26.12.0 (`.node-version` and `.nvmrc`) and pnpm 12.16.1 with `/opt/homebrew/bin` first on PATH. Install with `pnpm install --frozen-lockfile`; run `npm run dev`. Application release and default rules are 0.10.0. HF is pinned to registry package 4.17.0. Client 0.5.19 and kit 0.5.36 use exact GitHub release tar URLs in package.json; neither SDK pin claims npm publication or npm provenance. The HF3 source and its tests are retained as archives and are not run by the current workspace. TypeScript 7 or later is required; this checkout pins 7.0.2. SDK archives remain immutable release artifacts.
+Use shared Node 26.12.0 (`.node-version` and `.nvmrc`) and pnpm 12.16.1 with `/opt/homebrew/bin` first on PATH. Install with `pnpm install --frozen-lockfile`; run `npm run dev`. Application release is 0.10.0. Fresh two-week games use rules 0.10.3. HF is pinned to registry package 4.17.0. Client 0.5.19 and kit 0.5.36 use exact GitHub release tar URLs in package.json; neither SDK pin claims npm publication or npm provenance. The HF3 source and its tests are retained as archives and are not run by the current workspace. TypeScript 7 or later is required; this checkout pins 7.0.2. SDK archives remain immutable release artifacts.
 
 Before each commit, run the normal lane directly:
 

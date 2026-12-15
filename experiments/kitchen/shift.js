@@ -154,6 +154,7 @@ export function stepShift(s, dt, trayX = 0) {
   if (s.calm > 0) s.calm -= dt;
   for (const e of s.line.slice()) {
     if (e.frozen > 0) { e.frozen -= dt; continue; }   // in the fridge: no patience lost
+    if (e.fighting) continue;   // in a fist fight with the cook: they do not walk out in the middle of it
     if (s.off.drain) continue;
     e.left -= dt;
     if (e.left <= 0) {
@@ -317,7 +318,9 @@ export function missionFor(save, done = {}, turn = 0) {
 export const missionHolds = (s, id = s.mission) => !!MISSIONS[id]?.ok(s);
 // It can no longer be done this shift: a kept one is broken, or the wheel turns it needs are spent.
 export const missionLost = (s, id = s.mission) => { const M = MISSIONS[id]; return !!M && !M.ok(s) && (M.keep || (M.lost ? M.lost(s) : s.nerve <= 0)); };
-export const missionDone = (s, id = s.mission) => missionHolds(s, id) && s.coins >= targets(s.save, s.night)[0];
+// Stars count only once a dish is served: coins from the wheel alone (a robbed guest, a won fight) earn none.
+export const starsOf = s => (s.served > 0 ? targets(s.save, s.night).filter(x => s.coins >= x).length : 0);
+export const missionDone = (s, id = s.mission) => missionHolds(s, id) && starsOf(s) >= 1;
 export const missionPay = (save, night = 'rush') => Math.max(5, Math.round(targets(save, night)[0] * 0.2 / 5) * 5);
 // The ladder: one Rush, twelve shifts in a row. A shift is a night, a mission and the stars it takes to move up. The
 // next shift opens when this one is cleared; `from` is the rank that opens it, so the ladder grows with the story.
@@ -342,6 +345,6 @@ export const rungNeed = (R, fails = 0) => Math.max(1, R.need - Math.floor(Math.m
 export const rungWaived = (fails = 0) => fails >= 4;
 export const rungCleared = (R, res, fails = 0) => res.stars >= rungNeed(R, fails) && (!R.mission || res.missionDone || (rungWaived(fails) && res.stars >= 1));
 export function result(s) {
-  const tg = targets(s.save, s.night), stars = tg.filter(x => s.coins >= x).length;
+  const tg = targets(s.save, s.night), stars = starsOf(s);
   return { share: Math.round(s.coins * SHARE), coins: s.coins, tips: s.tips, served: s.served, strikes: s.strikes, turned: s.turned, robbed: s.robbed, bestBuzz: s.bestBuzz, stars, targets: tg, closedEarly: !!s.closedEarly, mission: s.mission, missionDone: s.mission ? missionDone(s) : false };
 }

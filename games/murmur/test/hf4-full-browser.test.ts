@@ -50,7 +50,7 @@ for (const viewport of [
         });
         await page.goto(server.resolvedUrls!.local[0]!);
         await page.locator('#menu').click();
-        await page.getByText('Debug', { exact: true }).click();
+        await page.getByText('For developers', { exact: true }).click();
         await page.locator('#file').setInputFiles({
           name: 'full-run.json',
           mimeType: 'application/json',

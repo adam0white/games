@@ -10,7 +10,7 @@ export const playHost = 'play.adamwhite.work';
 export const secondHost = 'pocketpicnic.party';
 export const siteHosts = [playHost, secondHost];
 export const domains = siteHosts;
-// The zone of the legacy routes below (repair.adamwhite.work/sw.js). Custom domains need no zone.
+// The zone of the legacy routes below. Custom domains need no zone.
 export const zone = 'adamwhite.work';
 // The noindex switch for the second host: while true, every answer on it carries X-Robots-Tag: noindex (src/worker.mjs
 // for the Worker's answers, a host rule that scripts/build.mjs adds to dist/_headers for the static files) and its
@@ -58,14 +58,11 @@ export const observability = {
 export const reservedPaths = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r', 'move', 'account-api'];
 // Legacy per-game origins that still route to this Worker. scripts/check-redirects.mjs verifies this list
 // against games.json before every build and deploy.
-export const legacyRoutes = [
-  'repair.adamwhite.work/sw.js',
-];
-// Hostnames of archived games (archive/README.md) that this Worker answers with a 302 to the games shelf.
-// Empty since 2026-11-25: the owner had every old game subdomain deleted, so the hosts no longer resolve
-// (docs/infrastructure.md, "Old game subdomains"). The list and its handling stay for a future archive that
-// keeps its host for a while. validateRegistry keeps it apart from games.json legacy origins.
-export const archivedHosts = [];
+export const legacyRoutes = [];
+// An archived game's old host can still lead to its save export.
+export const archivedSavePages = { 'repair.adamwhite.work': '/saves/smallworks/' };
+// validateRegistry keeps these hosts apart from games.json's enabled legacy origins.
+export const archivedHosts = Object.keys(archivedSavePages);
 export const archivedRoutes = archivedHosts.map(host => `${host}/*`);
 // /lab/ was retired on 2026-11-28: its index is the site root now (labHome; it was /all/ for a day) and nothing is
 // served under it. The page's files are in experiments/all/; src/worker.mjs serves them at the root.
@@ -150,12 +147,20 @@ export const pageMoved = {
   'breath': '/',
   'matchmaker': '/',
   // The Fox replaced Intern and its five trials on 2026-12-13 (archive/README.md).
+  // Hillfall was a test build, live for a few hours on 2026-12-15 (archive/experiments/hillfall/).
+  'hillfall': '/cinderhill/',
   'intern': '/fox/',
   'intern-lamp': '/fox/',
   'intern-water': '/fox/',
   'intern-shadow': '/fox/',
   'fox-moon': '/fox/',
   'fox-late': '/fox/',
+  // Closed on 2026-12-15. The game addresses and their former export pages lead to the same export.
+  'smallworks': '/saves/smallworks/',
+  'neighbours': '/saves/neighbours/',
+  'lefthand': '/saves/lefthand/',
+  'warren': '/saves/warren/',
+  'word': '/saves/word/',
 };
 // Which requests run src/worker.mjs before the static assets. Until 2026-12-09 (launch-scale, 2026-11-30) only the
 // addresses the Worker answers itself did; files were served by the assets alone, at no Worker invocation
@@ -164,8 +169,8 @@ export const pageMoved = {
 // show the move notice and later the move page on every page. Files are still served by the assets alone: a negative
 // pattern wins over '/*', and '*' matches across '/' (checked with wrangler dev on 2026-12-09). Cost: one invocation per
 // page view, not per file. The patterns need a folder ('/*/*.js'), so a top-level name such as /sw.js (the legacy host
-// below) or /feed.xml still reaches the Worker. Not listed: wasm (Lefthand's engine is served by the Worker from .wasm.gz)
-// and xml/html. Cloudflare accepts at most 100 entries; wrangler.jsonc repeats the list and
+// below) or /feed.xml still reaches the Worker. HTML reaches the Worker as well.
+// Cloudflare accepts at most 100 entries; wrangler.jsonc repeats the list and
 // scripts/worker-first.test.mjs keeps the two equal and checks each route.
 export const fileTypes = ['js', 'mjs', 'css', 'json', 'png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg', 'ico', 'glb', 'gltf', 'bin', 'gz', 'br',
   'unityweb', 'data', 'mp3', 'ogg', 'wav', 'm4a', 'woff', 'woff2', 'ttf', 'otf', 'txt', 'webmanifest', 'map', 'mp4', 'webm', 'md', 'csv', 'pck', 'whl', 'zip'];

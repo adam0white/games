@@ -4,7 +4,7 @@
 //   tip.update()            // after a language change
 //   keyFocus(canvas)        // true while the board has focus from the keyboard (not from a click or a tap), so touch play looks as before
 //   arrow(e)                // [dx, dy] for an arrow key, else null
-//   nearest(points, from, [dx, dy])   // the index of the point nearest `from` in that direction (a cone of 60 degrees each side), or -1
+//   nearest(points, from, [dx, dy])   // the index of the point nearest `from` in that direction (a cone of 60 degrees each side; if it is empty, anything on that side), or -1
 //   ring(ctx, x, y, r)      // the focus ring: white over a dark edge, readable on light and dark boards
 // A game's key handler still returns early on onControl(e) (pause.js) and never takes Tab.
 // When a button pressed from the keyboard (Enter or Space on Play, Resume, Again) hides itself and the board is on top, the board
@@ -14,6 +14,13 @@ const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(saf
   padding: 6px 12px; border-radius: 10px; background: #000c; color: #fff; font: 600 14px/1.35 system-ui, sans-serif; text-align: center;
   pointer-events: none; z-index: 50; display: none; }
 .kit-keys.on { display: block; }
+/* Two lines at once (the game's and a focused board's, as in Borrowed Time's gallery): the board's, which comes later, shows. */
+.kit-keys.assist.on:has(~ .kit-keys.assist.on) { display: none; }
+/* With ?keys=1 the line is on for long stretches: it sits at the top, smaller and see-through, clear of Next, Again and Menu. */
+.kit-keys.assist { bottom: auto; top: calc(4px + env(safe-area-inset-top)); left: 0; right: 0; width: fit-content; margin: 0 auto; transform: none; font-size: 12px; padding: 3px 10px; background: #000a; }
+/* It covers readouts at the top (titles, counts, bars: 2026-12-15 playtest), so it goes after 7 seconds (15 until later that day). The ? key brings it back. */
+.kit-keys.assist.on { animation: kit-keys-rest .6s 7s forwards; }
+@keyframes kit-keys-rest { to { opacity: 0; visibility: hidden; } }
 .kit-key-board:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: inset 0 0 0 6px #0a0806cc; }`;
 let styled = false;
 const boards = [];
@@ -25,13 +32,71 @@ let assist = false;
 try { assist = new URLSearchParams(location.search).get('keys') === '1'; } catch { /* no location: a test or a worker */ }
 export const keyAssist = () => assist;
 
+// With ?keys=1 the ? key shows every key line again for another 7 seconds (the line's rest animation starts over).
+if (assist && typeof addEventListener === 'function') addEventListener('keydown', e => {
+  if (e.key !== '?' || (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+  for (const tip of document.querySelectorAll('.kit-keys.assist.on')) { tip.style.animation = 'none'; void tip.offsetWidth; tip.style.animation = ''; }
+});
+
+// With ?keys=1 a held arrow repeats by itself, about 16 times a second after a quarter second. A real keyboard repeats
+// through the system; a driven browser sends one keydown for a held key, so a held arrow moved one step and stopped
+// (2026-12-15 playtest: Night Flock, Night Vine, Carbon Cabinet). The system's own repeats are dropped, so nothing doubles.
+if (assist && typeof addEventListener === 'function') {
+  const held = new Map();
+  const stop = key => { const h = held.get(key); if (h) { clearTimeout(h.wait); clearInterval(h.tick); held.delete(key); } };
+  const typing = el => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  addEventListener('keydown', e => {
+    if (!e.key.startsWith('Arrow') || typing(e.target)) return;
+    if (!e.isTrusted) return;
+    if (e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    stop(e.key);
+    const { key, code, shiftKey, target } = e, h = {};
+    const again = () => { if (target.isConnected) target.dispatchEvent(new KeyboardEvent('keydown', { key, code, shiftKey, repeat: true, bubbles: true, cancelable: true })); else stop(key); };
+    h.wait = setTimeout(() => { h.tick = setInterval(again, 60); }, 250);
+    held.set(key, h);
+  }, true);
+  addEventListener('keyup', e => stop(e.key), true);
+  addEventListener('blur', () => { for (const key of [...held.keys()]) stop(key); });
+}
+
+// With ?keys=1 Enter presses the main button on screen (Play, Resume, Next, Again, Rematch) when no control has focus and the
+// game did not use the press. After a mouse click focus is on the page, so Enter did nothing on most menus and cards
+// (2026-12-15 playtest). The button must be in view both before the press and after the game has seen it.
+const MAIN = '#resume, #play, #next, #again, #rematch, button.main, button.primary';
+export const mainButton = () => [...document.querySelectorAll(MAIN)].find(b => !b.disabled && onTop(b)) ?? null;
+if (assist && typeof addEventListener === 'function') addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.repeat || e.target?.closest?.('button, a, input, select, textarea, summary')) return;
+  const b = mainButton();
+  if (b) setTimeout(() => { if (!e.defaultPrevented && mainButton() === b) b.click(); });
+});
+
+// Keys on a result card, one rule for every game. `main` gives the card's main button while the card is up, else null.
+//   const card = cardKeys(() => screen === 'end' ? $('next') : null);   card.shown() when the card opens
+// For `quiet` ms after it opens, Enter and Space do nothing: a press meant for the board used to skip the card (2026-12-15
+// playtest, Night Sand). After that Enter presses the main button when focus is on no control; Space is left to the game.
+export function cardKeys(main, { quiet = 700 } = {}) {
+  let at = -Infinity, eaten = false;
+  const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+  addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const b = main(); if (!b) return;
+    if (performance.now() - at < quiet || (e.repeat && eaten)) { eaten = true; stop(e); return; }
+    eaten = false;
+    if (e.key === 'Enter' && !e.repeat && !e.target.closest?.('button, a, input, select, textarea, summary')) { stop(e); b.click(); }
+  }, true);
+  addEventListener('keyup', e => { if (eaten && (e.key === 'Enter' || e.key === ' ')) { eaten = false; stop(e); } }, true);
+  return { shown() { at = performance.now(); } };
+}
+
 export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));
 
 // The board the player now sees: shown, and the top element at its centre (no menu or card over it).
 function onTop(el) {
   if (!el.isConnected || !(el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length)) return false;
-  const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-  return !!hit && (hit === el || el.contains(hit));
+  const r = el.getBoundingClientRect(), at = (fx, fy) => { const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy); return !!hit && (hit === el || el.contains(hit)); };
+  // With ?keys=1 a card over the middle of the board (Night Flock's "New tonight") does not hide it: three of the four
+  // quarter points are enough. A menu or a pause card covers them all.
+  return at(.5, .5) || (assist && [[.25, .25], [.75, .25], [.25, .75], [.75, .75]].filter(q => at(...q)).length >= 3);
 }
 const lost = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || !a.isConnected || !(a.checkVisibility ? a.checkVisibility({ visibilityProperty: true }) : a.getClientRects().length); };
 function afterKeyPress(e) {
@@ -41,7 +106,7 @@ function afterKeyPress(e) {
     if (!lost() || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return;
     const board = boards.find(onTop);
     if (board) board.focus({ preventScroll: true });
-    else if (++tries < 12) requestAnimationFrame(look); // a screen that closes on the next frames
+    else if (++tries < (assist ? 300 : 12)) requestAnimationFrame(look); // a screen that closes on the next frames (with ?keys=1: an intro that covers the board for seconds, as Night Flock's does)
   };
   requestAnimationFrame(() => requestAnimationFrame(look));
 }
@@ -50,7 +115,7 @@ export function keyBoard(el, text) {
   if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; document.addEventListener('click', afterKeyPress, true); }
   boards.push(el);
   el.tabIndex = 0; el.classList.add('kit-key-board');
-  const tip = document.createElement('p'); tip.className = 'kit-keys'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip);
+  const tip = document.createElement('p'); tip.className = assist ? 'kit-keys assist' : 'kit-keys'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip);
   const update = () => { tip.textContent = text(); el.setAttribute('aria-description', tip.textContent); };
   const show = () => tip.classList.toggle('on', keyFocus(el));
   el.addEventListener('focus', () => requestAnimationFrame(show));
@@ -60,18 +125,35 @@ export function keyBoard(el, text) {
   return { update, el: tip };
 }
 
+// For a game with its own key handling (no keyBoard): with ?keys=1 its key line shows at the foot of the screen all the
+// time, so a keyboard player or an agent can read the keys without a screen reader. Without the switch it does nothing.
+//   const line = keyLine(() => t('keys'));   line.update() after a language change
+export function keyLine(text) {
+  if (!assist) return { update() {} };
+  if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true; document.addEventListener('click', afterKeyPress, true); }
+  const tip = document.createElement('p'); tip.className = 'kit-keys assist on'; tip.setAttribute('aria-hidden', 'true'); document.body.append(tip);
+  const update = () => { tip.textContent = text(); };
+  update();
+  return { update, el: tip };
+}
+
 export const arrow = e => ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] })[e.key] ?? null;
 
 export function nearest(points, from, [dx, dy]) {
   const o = points[from]; let best = -1, bd = Infinity;
   if (!o) return points.length ? 0 : -1;
-  points.forEach((p, i) => {
-    if (i === from || !p) return;
-    const vx = p.x - o.x, vy = p.y - o.y, along = vx * dx + vy * dy, d = Math.hypot(vx, vy);
-    if (along <= 0 || along < d * 0.5) return;
-    const score = d + 2 * Math.abs(vx * dy - vy * dx);
-    if (score < bd) { bd = score; best = i; }
-  });
+  // First the cone; if no point lies in it, any point at all on that side (2026-12-15 playtest: in Grapevine, villagers on
+  // steep diagonals could not be reached by Left and Right, and the village could not be finished by keys).
+  for (const cone of [0.5, 0.05]) {
+    points.forEach((p, i) => {
+      if (i === from || !p) return;
+      const vx = p.x - o.x, vy = p.y - o.y, along = vx * dx + vy * dy, d = Math.hypot(vx, vy);
+      if (along <= 0 || along < d * cone) return;
+      const score = d + 2 * Math.abs(vx * dy - vy * dx);
+      if (score < bd) { bd = score; best = i; }
+    });
+    if (best >= 0) break;
+  }
   return best;
 }
 

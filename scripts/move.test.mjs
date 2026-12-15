@@ -44,6 +44,7 @@ test('keys group by game; tester links, feedback names and the move markers neve
   assert.equal(groupOf('kitchen-save'), 'kitchen');
   assert.equal(groupOf('ant-promotion:cover'), 'ant-promotion');
   for (const [key, slug] of [['his-word-save-v1', 'word'], ['alder-follow', 'neighbours'], ['alder-quay', 'neighbours'], ['named-town:a', 'neighbours'],
+    ['lefthand-run@5', 'lefthand'], ['warren', 'warren'], ['warren.guide.seen', 'warren'], ['small-works-saves-hf4', 'smallworks'],
     ['checkpoint-revision', 'neighbours'], ['hf.cast.x', 'neighbours'], ['games-rope-v1', 'rope'], ['haul:finished-casual', 'haul'],
     ['haul-practice', 'haul'], ['crumbwar:updated', 'crumbwar']]) assert.equal(groupOf(key), slug, key);
   assert.equal(travels('hub:acct', 'another-device'), false);
@@ -84,7 +85,7 @@ test('unsent lab records join the new queue once each', async () => {
 test('every page of the site is a game group', () => {
   const dirs = d => readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && existsSync(`${d}/${e.name}/index.html`)).map(e => e.name);
   const pages = [...dirs('experiments'), ...dirs('experiments/small'), ...readdirSync('games', { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)]
-    .filter(name => !['kit', 'all', 'about', 'experiments', 'you'].includes(name)); // you: the account page keeps no game keys
+    .filter(name => !['kit', 'all', 'about', 'experiments', 'you', 'saves'].includes(name));
   for (const name of pages) assert.ok(SLUGS.includes(name), `add ${name} to SLUGS in experiments/kit/move.js`);
   assert.ok(reservedPaths.includes('move'));
 });
@@ -108,6 +109,14 @@ test('a fresh new address takes everything: saves, settings, hub keys, the same 
   assert.deepEqual(report.kept, []);
   assert.equal(report.id, 'moved');
   assert.deepEqual(here.dump(), Object.fromEntries(Object.entries(OLD_LOCAL).sort()));
+});
+
+test('the homes\' maps by game are joined: a run played on the new address first does not drop the old entries', async () => {
+  const p = payload(); p.localStorage['hub:opened'] = JSON.stringify({ duel: '2026-12-01', haul: 1796000000000, pitch: '2026-12-02' }); p.localStorage['hub:results'] = JSON.stringify({ duel: { runs: 3 } });
+  const here = new Store({ 'hub:opened': JSON.stringify({ pitch: '2026-12-15' }), 'hub:results': '{' });
+  await importSite(p, here);
+  assert.deepEqual(JSON.parse(here.getItem('hub:opened')), { duel: '2026-12-01', haul: 1796000000000, pitch: '2026-12-15' }, 'every old game comes over; this address keeps its own entry');
+  assert.equal(here.getItem('hub:results'), '{', 'an unreadable map here stays as it is');
 });
 
 test('a save already on the new address is kept per game; first-visit keys do not count as a save', async () => {

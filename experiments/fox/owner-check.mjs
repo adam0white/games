@@ -161,7 +161,7 @@ for(const to of routes){
   const p=await load(ready);
   p.click('settings');
   const shown=()=>p.get('choices').children.map(b=>b.dataset.setting);
-  assert.deepEqual(shown(),['sound','motion','haptics','handed','pace']);
+  assert.deepEqual(shown(),['sound','motion','haptics','handed','tapHold','pace']);
 }
 console.log('PASS',Object.keys(destinations).length,'notice routes through',routes.length,'destinations, settings');
 {

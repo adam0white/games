@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { legacyRoutes, reservedPaths } from '../worker-settings.mjs';
+import { archivedRoutes, legacyRoutes, reservedPaths } from '../worker-settings.mjs';
 
 // Experiments are static directories, each served at /<slug>/ (a lab item at /lab/<name>/ inside lab/, a small game at /small/<name>/ inside small/).
 // They live in experiments/; prototypes/ is the old name and is read the same way until it is renamed.
@@ -11,7 +11,7 @@ const directories = path => (existsSync(path) ? readdirSync(path, { withFileType
 // What the build copies to dist/<slug>/. Throws when a slug would share a top-level path with a game, a
 // reserved path, a legacy host's name (repair.adamwhite.work serves /smallworks/), an archived game or
 // experiment, or the same slug in the other root.
-export function planExperiments(cwd, registry, legacy = legacyRoutes) {
+export function planExperiments(cwd, registry, legacy = [...legacyRoutes, ...archivedRoutes]) {
   const games = new Set([...registry.games.map(game => game.slug), ...legacy.map(route => route.split('.')[0])]);
   const archived = new Set(['games', 'prototypes', 'experiments', 'lab'].flatMap(dir => directories(join(cwd, 'archive', dir))));
   const seen = new Map(), plan = [];

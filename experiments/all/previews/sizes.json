@@ -3,7 +3,7 @@
   "slug": "lantern",
   "still": 22134,
   "loop": 398998,
-  "seconds": 5.0,
+  "seconds": 5,
   "ms": 4975,
   "fps": 8,
   "large": 34490
@@ -70,6 +70,54 @@
   "loop": 357732,
   "seconds": 5,
   "ms": 5000,
+  "fps": 10
+ },
+ {
+  "slug": "murmur",
+  "still": 25530,
+  "loop": 380400,
+  "seconds": 5.5,
+  "ms": 5483,
+  "fps": 10
+ },
+ {
+  "slug": "stairwell",
+  "still": 16604,
+  "loop": 99416,
+  "seconds": 5,
+  "ms": 5035,
+  "fps": 10
+ },
+ {
+  "slug": "watch",
+  "still": 28458,
+  "loop": 384062,
+  "seconds": 6.2,
+  "ms": 6183,
+  "fps": 10
+ },
+ {
+  "slug": "pass",
+  "still": 18904,
+  "loop": 301422,
+  "seconds": 5,
+  "ms": 5032,
+  "fps": 10
+ },
+ {
+  "slug": "glance",
+  "still": 18760,
+  "loop": 379938,
+  "seconds": 5,
+  "ms": 5001,
+  "fps": 10
+ },
+ {
+  "slug": "rope",
+  "still": 19922,
+  "loop": 377280,
+  "seconds": 5.1,
+  "ms": 5100,
   "fps": 10
  }
 ]

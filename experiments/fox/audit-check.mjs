@@ -44,7 +44,7 @@ function checkAction(id,label,el) {
   label=label.replace(/#(?:K|M|B|T)\b/g,'#');
   if(['climb','resultGoal','sale','joined','teachHint','flourish'].includes(id))
     return name(id+' '+el.dataset.to+' '+label,label);
-  if(id==='wallet')return name(id,label.split(' echoes')[0]);
+  if(id==='wallet')return name(id,label.split(/ echo(?:es)?\b/)[0]);
   if(id==='partTitle')return name('choose part',label.split(' of ')[1].replace(/[▾▴]/g,''));
   if(id==='button')return name(el.dataset.action||label,label.split(' ').at(0));
   if(id==='previous'||id==='following')return name(id,label.split(' ').find(s=>s==='‹'||s==='›'));
@@ -76,7 +76,14 @@ function checkAction(id,label,el) {
   if(id==='go' && label.startsWith('Show '))return name('teach',label.split(' ')[0]);
   if(id==='exitScene' && label===W.backTitleShort)return name('back to title',label);
   if((id==='go'||id==='exitScene') && label===W.backStage)return name('return',label);
-  if(id==='reset')return name('confirm '+el.dataset.target,label);
+  if(id==='reset'){
+    // The amount of time lost is quote data. Validate the complete warning
+    // and the common action independently.
+    const [verb,warning,...other]=label.split(' · ');
+    assert.ok(!other.length);
+    if(warning)assert.match(warning,/^You will be slower for (?:about|over) # min$/);
+    return name('confirm '+el.dataset.target,verb);
+  }
   if(id==='auto' && /^(Pause |Resume |Win )/.test(label))return name(label.split(' ')[0]+' auto',label);
   if(id==='nextAction')return name(el.dataset.action,label);
   if(id==='stretch')return name('lesson',label);

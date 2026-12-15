@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "entry": [
+    "src/watch/main.tsx",
+    "src/watch/worker.ts",
+    "src/watch/ui/first-minute.browser.mjs",
+    "scripts/*.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "test/**/*.ts"]
+}

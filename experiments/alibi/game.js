@@ -1,6 +1,7 @@
 import { sound, musicSwitch } from '../kit/audio.js';
 import * as save from '../kit/save.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult } from '../kit/home.js';
@@ -19,6 +20,7 @@ import {
   W, H, INK, CREAM, GOLD, rect, text, star, clock, place, animal, costume, signature,
   sky, roomLayout, roomPoint, house, trace, eventIcon, heldItem, stamp, hand, SIGN,
 } from './art.js';
+const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
 const $ = id => document.getElementById(id);
 const canvas = $('c');
@@ -319,7 +321,7 @@ function switchLanguage() {
     url.searchParams.delete('lang');
     history.replaceState(history.state, '', url);
   }
-  apply(); langButtons();
+  apply(); langButtons(); tip.update();
   drawOptions();
   localizeNotesButton();
   updateMenu();

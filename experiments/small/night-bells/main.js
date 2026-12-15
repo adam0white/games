@@ -3,7 +3,8 @@ import { W as WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
-import { onLeave, isPauseKey } from '../../kit/pause.js';
+import { onLeave, isPauseKey, slowPace } from '../../kit/pause.js';
+import { keyLine } from '../../kit/keys.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { tomorrow } from '../../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
@@ -105,6 +106,8 @@ function applyPalette() {
 }
 // Play recording for the game lab: one run is one try at a night, the endless mode or the daily peal.
 const rec = home(lab('night-bells', { lang: WORDS.lang }), { back: ['#menu .card', '#end .card'], lang: WORDS.lang });
+slowPace(rec); // ?labPace, agent runs only
+keyLine(() => t('keys')); // shown only with ?keys=1
 let running = false;
 function recStart(level, endless) { running = true; rec.start({ level, endless, daily: s.daily || '', idea: s.idea, look: save.look, lang: WORDS.lang(), music: musicOn }); }
 function recEnd(outcome, extra) {

@@ -1,6 +1,6 @@
 // Drawing rocks and tall grass (cover.js) in every look. The page calls these; nothing here changes the world.
 // 2D (Flat 0, Cartoon 1, Soft 2, Living 4): grassUnder, then rocks2d after the sight wedges, then bodies, then grassOver on top.
-// 3D (look 3): rocks3d and grass3d into the look3d renderer.
+// 3D (looks 3 and 5): rocks3d and grass3d into the look3d or garden3d renderer.
 import { COVER, patchAt } from './cover.js';
 
 const hash = (a, b) => { let h = Math.imul(a * 2654435761 ^ b * 40503, 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca77); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
@@ -89,10 +89,11 @@ export function rocks3d(R, rocks, view) {
 export function grass3d(R, grass, now, bodies, view) {
   for (const p of grass) {
     if (!inView(p, view)) continue;
-    R.ring(p.x, p.y, 0, p.r, [0.22, 0.42, 0.15], 0.55);
-    const near = bodies.filter(o => Math.hypot(o.x - p.x, o.y - p.y) < p.r + o.r * 2), n = Math.round(BLADES(p) * 0.6);
+    if (R.garden) R.ring(p.x, p.y, 0, p.r, [0.012, 0.085, 0.03], 0.62); else R.ring(p.x, p.y, 0, p.r, [0.22, 0.42, 0.15], 0.55); // the Garden look's colours are linear light
+    const near = bodies.filter(o => Math.hypot(o.x - p.x, o.y - p.y) < p.r + o.r * 2), n = Math.round(BLADES(p) * (R.garden ? 1.1 : 0.6));
     for (let i = 0; i < n; i++) {
       const b = blade(p, i), [x, y] = tip(b, i, now, near), lean = [x - b.x, y - b.y + b.h];
+      if (R.garden) { R.blade(b.x, b.y, b.x + lean[0], b.h * 1.7 - Math.hypot(...lean) * 0.5, b.y + lean[1], 3.1, i % 3); continue; }
       R.rod(b.x, 0, b.y, b.x + lean[0], b.h * 1.25 - Math.hypot(...lean) * 0.4, b.y + lean[1], 1.2, BL[i % 3]);
     }
   }

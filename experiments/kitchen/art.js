@@ -49,14 +49,16 @@ function free() { const next = queue.shift(); if (next) next(); else busy--; }
 const unzip = typeof DecompressionStream === 'function';
 async function zipped(path) {
   try {
-    const r = await fetch(`${path}.gz?v=${MODELS}`); if (!r.ok) return null;
+    const r = await timed(`${path}.gz?v=${MODELS}`); if (!r.ok) return null;
     const b = new Uint8Array(await r.arrayBuffer());
     if (b[0] === 0x67 && b[1] === 0x6c && b[2] === 0x54 && b[3] === 0x46) return b.buffer;   // 'glTF': already unzipped on the way
     if (b[0] !== 0x1f || b[1] !== 0x8b) return null;
     return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   } catch { return null; }
 }
-async function bytes(path) { const z = unzip ? await zipped(path) : null; if (z) return z; const r = await fetch(`${path}?v=${MODELS}`); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
+// A model request that has not answered in 25 s is dropped (and tried once more by fetchModel), so one stalled file cannot hold Play forever.
+const timed = url => fetch(url, { signal: AbortSignal.timeout?.(25000) });
+async function bytes(path) { const z = unzip ? await zipped(path) : null; if (z) return z; const r = await timed(`${path}?v=${MODELS}`); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }
 async function get(path) { return loader.parseAsync(await bytes(path), path.slice(0, path.lastIndexOf('/') + 1)); }
 async function fetchModel(path) { await slot(); try { return await get(path); } catch { try { return await get(path); } catch { return null; } } finally { free(); } }
 function load(path) { if (!cache.has(path)) { loading.total++; cache.set(path, fetchModel(path).finally(() => { loading.done++; })); } return cache.get(path); }
@@ -219,7 +221,7 @@ export async function createView(canvas, lookId) {
     else if (id === 'chopsticks') { for (const x of [-0.012, 0.012]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.008, 0.46, 8), mat('#c9894b', 0.6)); c.rotation.x = Math.PI / 2 - 0.12; c.position.set(x, 0.03, -0.16); c.castShadow = true; g.add(c); } }
     else if (id === 'fish') g.add(alongZ(item('fish', 1), 0.42, -0.2));
     else if (id === 'spatula') g.add(alongZ(item('cooking-spatula', 1), 0.48, -0.2));
-    else if (id === 'golden') { const k = bladeG.clone(true); k.visible = true; const gm2 = mat('#ffc531', 0.35, 0.35); gm2.emissive = new THREE.Color('#7a5200'); gm2.emissiveIntensity = 0.35; k.traverse(o => { if (o.isMesh) o.material = gm2; }); g.add(k); }
+    else if (id === 'golden') { const k = bladeG.clone(true); k.visible = true; const gm2 = mat('#ffc531', 0.35, 0.35); gm2.emissive = new THREE.Color('#7a5200'); gm2.emissiveIntensity = 0.35; k.traverse(o => { if (o.isMesh && !o.userData.outline) { o.material = gm2; o.userData.baseMats = [gm2]; } }); g.add(k); }   // clone() copies userData through JSON: the copied baseMats are plain objects a style change cannot use
     return g;
   }
   knife.setSkin = id => {

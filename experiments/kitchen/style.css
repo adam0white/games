@@ -32,6 +32,9 @@ button.small { min-width: 0; font-size: 15px; }
 #cog { min-width: 44px; width: 44px; height: 44px; padding: 0; margin: 0; font-size: 22px; line-height: 1; } #cog[aria-expanded="true"] { background: #ffd9a0; }
 #menuLine { flex: 1; min-width: 0; margin: 0 8px; text-align: left; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lockLine { margin: 0; }
+#loadFail { margin: 6px 0 0; font-size: 14px; line-height: 1.35; }
+#loadFail[hidden] { display: none; }
+#loadFail button { min-height: 44px; padding: 0 14px; margin-top: 6px; }
 /* Settings open as a panel over the card, from the cog's corner, so no button under it moves (the owner, 2026-11-29). */
 #menu .card { position: relative; }
 #menuSet { position: absolute; left: 8px; right: 8px; top: 64px; z-index: 3; box-sizing: border-box; padding: 10px 8px 6px; background: var(--paper); border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 var(--shade), 0 14px 30px #2b1d1455; transform-origin: calc(100% - 22px) -10px; transform: scale(.55); opacity: 0; visibility: hidden; transition: transform .22s cubic-bezier(.3,1.3,.5,1), opacity .16s ease, visibility 0s .22s; }
@@ -104,6 +107,7 @@ button.small { min-width: 0; font-size: 15px; }
 .ledger { margin: .3em auto; border-collapse: collapse; }
 .ledger td { padding: 2px 8px; text-align: left; }
 .ledger td:last-child { text-align: right; font-weight: bold; font-variant-numeric: tabular-nums; }
+.ledger tr.today td { border-top: 1px solid var(--ink); }
 .ledger tr.total td { border-top: 2px solid var(--ink); font-size: 1.15em; }
 
 .shopTop { display: flex; justify-content: space-between; align-items: center; }
@@ -191,7 +195,7 @@ button.small { min-width: 0; font-size: 15px; }
 #wheelBtn.hot { animation: wheelHot 0.7s ease-in-out infinite alternate; }
 @keyframes wheelHot { to { transform: scale(1.12) rotate(12deg); } }
 #wheel { position: fixed; inset: 0; background: rgba(20, 12, 8, 0.55); display: none; z-index: 20; }
-#wheelRing { position: absolute; left: 50%; top: 50%; width: min(94vw, 470px); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: repeating-conic-gradient(#ffcf4a 0 16deg, #ff8fb1 16deg 32deg, #8fd3ff 32deg 48deg); border: 5px solid var(--ink); box-shadow: 0 8px 0 var(--shade); animation: wheelIn 0.45s cubic-bezier(.2, 1.5, .4, 1); }
+#wheelRing { position: absolute; left: 50%; top: 50%; width: min(94vw, 470px); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: repeating-conic-gradient(#ffcf4a 0 16deg, #ff8fb1 16deg 32deg, #8fd3ff 32deg 48deg); border: 5px solid var(--ink); box-shadow: 0 8px 0 var(--shade); animation: wheelIn 0.3s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes wheelIn { from { transform: translate(-50%, -50%) rotate(-200deg) scale(0.3); } }
 #wheelItems button { position: absolute; transform: translate(-50%, -50%); width: 18.5%; aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--ink); background: #fffaf0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font: inherit; color: var(--ink); padding: 0; }
 #wheelItems button span { font-size: clamp(22px, 7vw, 32px); line-height: 1; }
@@ -356,3 +360,36 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 #robber p { margin: 0 0 6px; font-weight: 800; max-width: 320px; }
 #robber button { width: min(300px, 86vw); min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-shadow: none; }
 #robber button small { font-size: 13px; font-weight: 600; opacity: 0.85; }
+
+/* Live extras: the two answers to a wrong catch, bottom right, while food keeps falling. */
+#liveBar { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 10px; z-index: 6; }
+#liveBar button { min-width: 0; margin: 0; padding: 8px 14px; border-radius: 18px; border: 3px solid var(--ink); background: #ffcf4a; color: var(--ink); box-shadow: 0 5px 0 var(--shade); font: inherit; font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 8px; min-height: 52px; touch-action: none; }
+#liveBar button b { font-size: 24px; line-height: 1; }
+#liveBar button span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+#liveBar #liveTip { background: #fff8e6; }
+#liveBar button:disabled { filter: grayscale(0.8); opacity: 0.65; }
+#liveBar button:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shade); }
+#liveBar button em { font-style: normal; }
+@media (max-width: 359px) { #liveBar { right: calc(6px + env(safe-area-inset-right)); } #liveBar button { padding: 6px 8px; font-size: 14px; min-height: 46px; justify-content: center; } #liveBar button em { display: none; } #liveBar button b { font-size: 22px; } }   /* icons only: the ticket takes two thirds of a 320 px screen */
+#bin { position: fixed; transform: translate(-50%, -62%); z-index: 4; pointer-events: none; font-size: 26px; line-height: 1; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: #fff8e6; box-shadow: 0 4px 0 var(--shade); display: none; opacity: .9; }
+#bin span { position: absolute; inset: 0; display: grid; place-items: center; }
+#bin i { position: absolute; left: 10%; right: 10%; bottom: -7px; height: 6px; border-radius: 3px; background: rgba(43, 29, 20, .25); overflow: hidden; display: none; }
+#bin i::after { content: ''; position: absolute; inset: 0; background: #57c84d; transform-origin: left; transform: scaleX(var(--fill, 0)); }
+#bin.hot { opacity: 1; background: #ffcf4a; animation: binHot .5s ease-in-out infinite alternate; }
+#bin.hot i { display: block; }
+@keyframes binHot { from { transform: translate(-50%, -62%) rotate(-8deg); } to { transform: translate(-50%, -62%) rotate(8deg) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { #bin.hot { animation: none; } }
+#shop #starBox .rankSum { font-size: 12px; opacity: .85; margin: 0 0 4px; }
+#wheelNote { position: absolute; left: 50%; bottom: calc(50% + min(47vw, 235px) + 16px); transform: translateX(-50%); width: max-content; max-width: min(90vw, 430px); text-align: center; color: #fffaf0; background: rgba(20, 12, 8, .82); border-radius: 14px; padding: 8px 12px; font-weight: 800; font-size: 15px; line-height: 1.25; pointer-events: none; } #wheelNote:empty { display: none; }
+#wheelItems button em { font-size: clamp(7.5px, 2.1vw, 10px); font-weight: 900; line-height: 1; font-style: normal; color: #a8480a; white-space: nowrap; }
+@media (max-height: 620px) and (orientation: landscape) { #wheelNote { bottom: auto; top: 4px; font-size: 13px; } }
+/* Wheel names fit their circles: two lines allowed, a slightly larger circle, a smaller picture. */
+#wheelItems button { width: 21%; } #wheelItems button span { font-size: clamp(17px, 5.6vw, 27px); } #wheelItems button small { white-space: normal; max-width: 86%; font-size: clamp(8.5px, 2.5vw, 11px); line-height: 1; }
+/* Pause card: every setting keeps its place and size when its label changes (a tester's next tap landed on a button that had moved). */
+#paused .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; } #paused .row button { margin: 0; width: 100%; min-height: 46px; padding: 4px 6px; line-height: 1.15; } #paused #juggleRow2 { grid-template-columns: 1fr; }
+#wheelItems button.deal { background: #ffd27a; }   /* Rob, Hire and Fight are deals, not pranks: the note under the title speaks of the white ones */
+/* Rival days: the score and the running flag sit under the rank pill; a flag bar on each torn guest's line card. */
+#rivalChip { position: fixed; left: calc(10px + env(safe-area-inset-left)); top: calc(104px + env(safe-area-inset-top)); display: none; align-items: center; gap: 5px; padding: 3px 10px; border: 2.5px solid var(--ink); border-radius: 99px; background: #fff4d6; font-weight: 900; font-size: 15px; z-index: 5; font-variant-numeric: tabular-nums; }
+#rivalChip span { margin-left: 4px; padding: 0 6px; border-radius: 99px; background: #ffe08a; } #rivalChip span.low { background: #ff5a4a; color: #fff; }
+#line .flag { display: flex; align-items: center; gap: 2px; width: 92%; font-size: 10px; line-height: 1; } #line .flag span { flex: 1; height: 6px; border: 2px solid var(--ink); border-radius: 6px; overflow: hidden; background: #fff; } #line .flag i { display: block; height: 100%; transform-origin: left; background: #ff5a4a; }
+@media (max-width: 359px) { #paused .row button { min-height: 62px; } }   /* three lines of Turkish fit without moving the rows below */

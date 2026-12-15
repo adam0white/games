@@ -63,6 +63,13 @@ async function run() {
   reg.active?.postMessage({ type: 'warm', page: location.href, urls: [...new Set(urls)] });
 }
 
+// This browser's own choice, from the root page's Settings sheet: '1' keeps copies (also where they are not on by default,
+// Safari and Firefox), '0' keeps none and deletes the ones there are. Acts at once.
+export function setOffline(want, store = storage()) {
+  try { store?.setItem('kit:offline', want ? '1' : '0'); } catch {}
+  return run().catch(() => {});
+}
+
 if (globalThis.document) {
   // The manifest names the root page as start_url; only the root page links it.
   if (siteHost() && location.pathname === '/' && !document.querySelector('link[rel="manifest"]')) {

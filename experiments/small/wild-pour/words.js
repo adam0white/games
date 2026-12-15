@@ -3,6 +3,7 @@ import { words } from '../../kit/i18n.js';
 
 export const { t, lang, apply } = words({
   en: {
+    keys: 'Keys: hold Space to tip the jug, let go to stop. P pauses.',
     tagline: 'Fill it to the line.',
     howDrag: 'Slide sideways and hold to tip the jug.', howKeys: 'Slide sideways and hold, or hold Space, to tip the jug.',
     play: 'Play',
@@ -40,6 +41,7 @@ export const { t, lang, apply } = words({
     forecastBack: 'The dashed line is back: lift when it reaches the line.',
   },
   tr: {
+    keys: 'Tuşlar: sürahiyi eğmek için Boşluk tuşunu basılı tut, durmak için bırak. P duraklatır.',
     tagline: 'Çizgiye kadar doldur.',
     howDrag: 'Sürahiyi eğmek için yana kaydırıp tut.', howKeys: 'Sürahiyi eğmek için yana kaydırıp tut ya da Boşluk tuşunu basılı tut.',
     play: 'Oyna',
