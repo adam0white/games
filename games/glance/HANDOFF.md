@@ -9,6 +9,7 @@
 - `keeperMinute` tells the engine a keeper's posture only when it changes. It used to run one engine step for each keeper each minute.
 - `aboutYou` chooses the morning line from `NightFacts`. Each line needs the fact it names, and the gravest event comes first.
 - `src/ui/patch.ts` changes the page in place, so a button keeps focus and a press while minutes pass. Do not write `innerHTML` over live controls.
+- A new player meets the desk in steps (`deskStage` in `src/ui/app.ts`, hidden parts in `style.css`). On the first night Dai gives no level in his greeting, so the level is the first thing to ask for. Keep the first screen to the picture, the tiles, his words and one request.
 - `src/ui/pace.ts` holds the tester's slowed clock (`labPace`) and the player's kept pace.
 - Technical error text shows only with `?lab=1`.
 
