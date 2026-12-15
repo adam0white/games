@@ -160,10 +160,13 @@ const livedThrough = (dayOfTheYear: number): boolean =>
 function passDay(s: WatchState): void {
   const day = Math.floor(s.minute / DAY),
     end = (day + 1) * DAY;
+  // Days before this one that could not be lived at all are let go first, or settling what is queued would live them.
+  // Their clock stands a few milliseconds past a midnight, so whole days are compared.
+  const dayAt = (ms: number) => Math.floor(ms / minuteMs(DAY));
+  const behind = dayAt(instantOf(s, s.minute)) - dayAt(actorRuntime(s).time());
+  if (behind > 0) pauseActors(s, behind * DAY);
   if (s.actors.queued.length) s.actorEvents.push(...flushActors(s, s.minute));
-  // Days before this one that could not be lived at all are let go: their clock is brought to this midnight too.
-  const behind = Math.max(0, Math.floor((instantOf(s, s.minute) - actorRuntime(s).time()) / minuteMs(DAY)));
-  pauseActors(s, (1 + behind) * DAY);
+  pauseActors(s, DAY);
   s.minute = end;
   dayHook(s)(undefined, day, end);
 }
