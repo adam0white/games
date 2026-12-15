@@ -1,4 +1,5 @@
 import { captureRefugeDeparture } from './cast.ts';
+import { keepDeeds } from './remember.ts';
 /**
  * The Night Watch rules (spec §10; G3-1 lanes, G3-2 people).
  *
@@ -643,6 +644,7 @@ function enterDawn(s: WatchState): void {
       q.met = (t.got.gate.wolf ?? 0) + (t.got.gate.thief ?? 0) === 0;
   }
   for (const p of s.community.people) if (isWatcher(s, p)) maybeLimp(s, p);
+  keepDeeds(s);
   readDeaths(s, []);
   // A discovery is told once a game (F-1595: Kian's map line came back every dawn).
   s.talks = {

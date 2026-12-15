@@ -3194,3 +3194,15 @@
   margin: 0;
   padding: 8px 12px;
 }
+/* A farewell, on its own page and wherever it is read again. */
+.w-farewell-line {
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+.w-farewell-fold > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}

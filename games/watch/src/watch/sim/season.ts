@@ -71,6 +71,7 @@ import {
 } from './life.ts';
 import { planNight, presentIds, stepPeople } from './night.ts';
 import { isWatcher, KEEPER_ID, nameOf, personOf } from './people.ts';
+import { beginRemembering, keepWorks } from './remember.ts';
 import {
   attempt,
   CHOOSING,
@@ -192,6 +193,7 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
   live(start + LIE_DOWN + CHOOSING);
   offer(() => []);
   live(start + DAY);
+  keepWorks(s, events);
   readDeaths(s, events);
   dayHook(s)(undefined, day, start + DAY);
   yield events;
@@ -261,6 +263,7 @@ function* routineHours(s: WatchState, until: number): Generator<SimEvent[], void
   for (let t = Math.min(until, s.minute + 60); ; t = Math.min(until, t + 60)) {
     s.minute = t;
     const events = stepPeople(s, t);
+    keepWorks(s, events);
     readDeaths(s, events);
     if (t >= until) break;
     yield events;
@@ -324,6 +327,7 @@ export function* winterDays(s: WatchState): Generator<SimEvent[], void> {
 
 function thaw(s: WatchState): void {
   s.phase = 'thaw';
+  s.wintered = living(s).map((p) => p.id);
   // The last dawn page is spent: a fall from here is the thaw's, not a night's.
   s.dawn = null;
   const q = s.winter.question;
@@ -675,6 +679,7 @@ function wallFor(s: WatchState): PostId[] {
 /** Midnight of day 365: the next winter opens and its first dusk is lived to. */
 export function startWinter(s: WatchState): void {
   s.year += 1;
+  beginRemembering(s);
   s.winterNight = 1;
   s.night += 1;
   s.openPosts = wallFor(s);

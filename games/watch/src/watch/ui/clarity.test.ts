@@ -1722,3 +1722,49 @@ it('names the passing time in the top bar, not the dawn it left', async () => {
   await act(async () => root.unmount());
   container.remove();
 });
+
+it('gives a death a page of its own, and the thaw one that says who lived and who died', async () => {
+  const { FarewellPage, ThawPage } = await import('./pages.tsx');
+  const of = {
+    who: 'idris',
+    name: 'Idris',
+    year: 1,
+    minute: 1,
+    text: 'Idris died in the dark of the winter, at 41.',
+    were: ['Idris was 41 years old.', 'Married to Samira.'],
+    did: ['Drove off an attack at the mill wall on the fifth night.'],
+    memory: { who: 'Samira', text: 'Idris and I were married.' },
+  };
+  const page = render(createElement(FarewellPage, { of, onClose: vi.fn() })).textContent;
+  for (const text of [
+    of.text,
+    'Married to Samira.',
+    of.did[0],
+    '“Idris and I were married.”',
+    'in the game menu',
+  ])
+    expect(page).toContain(text);
+  const thaw = {
+    lines: [],
+    winter: 'A hard winter.',
+    hungry: false,
+    lived: [{ who: 'Kian', text: '“I stood the watch on 6 days.”' }],
+    died: [of],
+    left: ['Meryem'],
+    came: [],
+  };
+  const frame = { ...dusk, phase: 'thaw' as const, thaw };
+  const end = render(createElement(ThawPage, { frame, actions })).textContent;
+  for (const text of [
+    'Kian',
+    thaw.lived[0]?.text,
+    'Idris',
+    'Meryem left the village.',
+    'Begin the second year',
+  ])
+    expect(end).toContain(text);
+  const none = { ...frame, thaw: { ...thaw, died: [] } };
+  expect(render(createElement(ThawPage, { frame: none, actions })).textContent).toContain(
+    'Nobody died this winter.',
+  );
+});

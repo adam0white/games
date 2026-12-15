@@ -59,6 +59,8 @@ export interface RoughDay {
 }
 
 export interface ChronicleLine {
+  /** Written as the winter ended, which belongs to the year before. */
+  thaw?: true;
   /** On the line that tells of days nobody kept account of: the first and the last, as days of the year. */
   still?: { from: number; to: number };
   year: number;
@@ -490,6 +492,13 @@ export interface WatchState {
   /** Tonight's cards and what the Keeper chose (null: let it be). */
   momentLog: { kind: MomentKind; who: WatcherId; minute: number; choice: string | null }[];
   nextMomentId: number;
+  /** What people did since the winter began at minute `remembered`, and the farewells to the dead (`remember.ts`). */
+  deeds: import('./remember.ts').Deed[];
+  works: import('./remember.ts').Works;
+  remembered: number;
+  farewells: import('./remember.ts').Farewell[];
+  /** Who was here when the last winter ended, before anyone left or came with the thaw. */
+  wintered: WatcherId[];
   /** One-shot asks from cards (urge, send, carry), heard alongside the posting until a minute. */
   asks: Partial<Record<WatcherId, { sug: Suggestion; until: number }>>;
   /** Present only after an in-person scenario-11 night ask. */
@@ -688,6 +697,11 @@ export function createState(seed: number): WatchState {
     moment: null,
     momentLog: [],
     nextMomentId: 1,
+    deeds: [],
+    works: {},
+    remembered: 0,
+    farewells: [],
+    wintered: [],
     asks: {},
     letGo: {},
     lantern: { x: 1, target: 1 },

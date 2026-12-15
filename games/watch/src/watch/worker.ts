@@ -26,7 +26,7 @@ import { actorRuntime } from './sim/actor.ts';
 import { captureWatchPerson } from './sim/cast.ts';
 import { DAY } from './sim/config.ts';
 import { WATCH_OLD_SAVE } from './sim/hf4.ts';
-import { dayOfYear, seasonOfDay } from './sim/life.ts';
+import { dayOfYear, seasonOfDay, toldYear } from './sim/life.ts';
 import { canPass, clockRuns, nightEnd } from './sim/night.ts';
 import { Pacer } from './sim/pace.ts';
 import { PassingStory } from './sim/passing.ts';
@@ -157,7 +157,9 @@ function save(kind: PageInfo['kind']): void {
     chronicle: chronicleId,
     kind,
     seed: from.seed,
-    year: s.year,
+    year: ['thaw', 'closed', 'fallen'].includes(s.phase)
+      ? s.year
+      : toldYear(s.year, seasonOfDay(dayOfYear(s))),
     when: from.passes ? 'winter, on the way to the thaw' : whenWords(s),
     grain: s.grain,
     need: villageNeed(s),
@@ -388,6 +390,8 @@ function showPassing(): boolean {
     return true;
   }
   const stage = story.stages[stagesShown];
+  // A farewell, or the menu, is being read: the winter waits for it.
+  if (pacer.held && !skipping) return false;
   if (!skipping && stage && performance.now() - stageAt >= STAGE_MS) {
     stagesShown += 1;
     stageAt = performance.now();

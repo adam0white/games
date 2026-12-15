@@ -45,6 +45,7 @@ import {
   ClosedPage,
   FairPage,
   FallenPage,
+  FarewellPage,
   SeasonPanel,
   ThawPage,
   yearWords,
@@ -214,9 +215,21 @@ export function App() {
     if (selected) stage.current?.querySelector<HTMLButtonElement>('.w-order-back, .w-account-close')?.focus();
   }, [selected]);
 
+  // A death is told once, on a page of its own. Opening a dawn tells again what happened since its night began.
+  const told = useRef({ run: -1, count: 0 });
+  const [, setToldAgain] = useState(0);
+  const now = (frame?.phase === 'dawn' ? passing?.frame : null) ?? frame;
+  if (now && !title && now.phase !== 'goal') {
+    const before =
+      now.phase === 'dawn' ? now.farewells.filter((f) => f.minute < now.nightStart) : now.farewells;
+    if (told.current.run !== runIdentity) told.current = { run: runIdentity, count: before.length };
+    told.current.count = Math.min(told.current.count, now.farewells.length);
+  }
+  const farewell = (!title && now?.farewells[told.current.count]) || null;
+
   useEffect(() => {
-    actions.hold(menu || info || title || feedback || detail !== null);
-  }, [menu, info, title, feedback, detail, actions]);
+    actions.hold(menu || info || title || feedback || detail !== null || farewell !== null);
+  }, [menu, info, title, feedback, detail, farewell, actions]);
 
   const phase = frame?.phase;
   const previousPhase = useRef(phase);
@@ -734,6 +747,15 @@ export function App() {
         </section>
       </main>
       <LabNotice />
+      {farewell && now && !menu && !feedback ? (
+        <FarewellPage
+          of={farewell}
+          onClose={() => {
+            told.current.count += 1;
+            setToldAgain((n) => n + 1);
+          }}
+        />
+      ) : null}
       {(detail === 'grain' || detailPerson) && (
         <WatchDetail frame={frame} person={detailPerson} onClose={() => setDetail(null)} />
       )}

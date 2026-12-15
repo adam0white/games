@@ -8,11 +8,12 @@ import { Decoration } from '../../shared/Decoration.tsx';
 import { FullscreenButton } from '../../shared/fullscreen.tsx';
 import { GameVersion } from '../../shared/GameVersion.tsx';
 import type { PageInfo } from '../protocol.ts';
+import { toldYear } from '../sim/life.ts';
 import { WATCH_SCENARIO_VERSION } from '../sim/rules.ts';
 import type { Frame, FrameVolume } from '../sim/view.ts';
 import { DownloadRun, FeedbackScreen, RecordingPreference } from './exporting.tsx';
 import { Icon } from './icons.tsx';
-import { SEASON_WORDS, yearWords } from './pages.tsx';
+import { FarewellWords, SEASON_WORDS, yearWords } from './pages.tsx';
 import type { Watch, WatchActions } from './useWatch.ts';
 import { WinterSetting } from './WinterSetting.tsx';
 import { pageWhen, watchWords } from './words.ts';
@@ -229,12 +230,22 @@ function ReadChronicle({ frame, onClose }: { frame: Frame; onClose: () => void }
             .map((l) => (
               <li key={`${l.year}-${l.minute}-${l.text}`}>
                 <span className="w-line-when">
-                  {SEASON_WORDS[l.season]}, {yearWords(l.year)}
+                  {l.thaw ? 'The thaw' : SEASON_WORDS[l.season]},{' '}
+                  {yearWords(l.thaw ? l.year : toldYear(l.year, l.season))}
                 </span>
                 {watchWords(l.text)}
               </li>
             ))}
         </ol>
+        {frame.farewells.length ? <h3>Those who died</h3> : null}
+        {frame.farewells.map((f) => (
+          <details key={f.who} className="w-farewell-fold">
+            <summary>
+              {f.name}, {yearWords(f.year)}
+            </summary>
+            <FarewellWords of={f} />
+          </details>
+        ))}
         <h3>The parts</h3>
         <ul className="w-vols">
           {volumes(frame).map((v) => (

@@ -3,10 +3,12 @@
  * night to the thaw. Everything here is read from the state and the events as they are computed. Nothing is made up
  * to fill the wait, and nothing here is kept.
  */
+
 import type { SimEvent } from './actor.ts';
 import { DAY, DUSK_START } from './config.ts';
 import { dayOfYear, living } from './life.ts';
 import { nameOf, personOf } from './people.ts';
+import { DID, EVERY_DAY, listNames } from './remember.ts';
 import { winterEnd } from './season.ts';
 import type { WatchState } from './state.ts';
 import { buildFrame, type Frame } from './view.ts';
@@ -35,33 +37,9 @@ export interface Passing {
   grain: number;
 }
 
-/** What someone did, in the past tense. An activity not named here is left out. */
-const DID: Record<string, string> = {
-  sleep: 'slept',
-  eat: 'ate',
-  work: 'worked',
-  mend: 'mended the bell rope',
-  pray: 'prayed',
-  rest: 'rested at home',
-  play: 'played',
-  chores: 'did the chores',
-  supper: 'sat down to supper',
-  'stand the wall': 'stood the watch',
-  'gather stones': 'gathered stones for the wall',
-  'mend and carry': 'mended and carried',
-  'sling practice': 'practised with the sling',
-  'an evening at the well': 'spent the evening at the well',
-};
 /** What is worth telling first. The rest follows in the order it was done. */
 const FIRST = ['stand the wall', 'mend', 'gather stones', 'sling practice', 'mend and carry', 'work'];
-/** Everyone does these every day: they are told of one day, not of every day of the weeks to the thaw. */
-const EVERY_DAY = new Set(['sleep', 'eat', 'rest', 'supper', 'pray']);
 const KEPT_LINES = 24;
-
-function list(names: string[]): string {
-  if (names.length < 2) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
 
 /**
  * One sentence for each thing people finished, most telling first. At most `most`. With `told`, what one person has
@@ -89,7 +67,7 @@ export function doneWords(
   return [...did]
     .sort(([a], [b]) => rank(a) - rank(b))
     .slice(0, most)
-    .map(([action, who]) => `${list([...who])} ${DID[action]}.`)
+    .map(([action, who]) => `${listNames([...who])} ${DID[action]}.`)
     .join(' ');
 }
 
