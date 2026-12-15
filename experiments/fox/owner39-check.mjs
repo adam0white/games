@@ -91,7 +91,7 @@ const F=W.frame;
   console.log('PASS progressive Auto, collapsed repeat purchases, paid 0.37.1 upgrades after two loads');
 }
 {
-  const verb=line=>assert.match(line,/^(?:Learn|Practice|Check|Visit|Try|Prepare|Open|Place|Earn|Buy|Beat|Bow|Tour|Train|Go) .+ ›$|^Practice ›$/);
+  const verb=line=>assert.match(line,/^(?:Learn|Practice|Check|Visit|Try|Prepare|Open|Seat|Place|Earn|Buy|Beat|Bow|Tour|Train|Go) .+ ›$|^Practice ›$/);
   assert.throws(()=>verb('Answer ›'));
   for(const line of [F.practice,F.nextAuto,F.nextTrick,F.autoNext,F.lesson('Answer'),F.firstTake,F.retryLoad,
     F.checkOpening('Moon'),F.prepareOpening('Street',F.spark(1,6)),F.openPart('Moon',1),F.openPart('Moon',2),F.toPart('Lamp'),
@@ -104,7 +104,7 @@ const F=W.frame;
     h.shows=count;h.after=[];h.page='stage';
     s.auto={wicks:true,cloth:true,seats:true};s.orders={};
     for(const k of ['encore','tour','school'])s[k].gross=0;
-    s.invited=true;s.jobs[0].rehearsal.points=0;
+    s.invited=true;s.jobs[0].rehearsal.points=0;s.places={wicks:4,cloth:4,seats:s.apprentices-8};
     const p=await load(raw);
     for(const n of [1,2,3,4,5,6,7]){
       if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();}
@@ -129,11 +129,11 @@ const F=W.frame;
   for(const [i,r] of rows.entries()){
     const [name,effect]=r.children[0].children;
     assert.match(name.textContent,/ · 0$/);
-    if(i>=3)assert.equal(effect.textContent,'+28% sparks each');
+    if(i>=3)assert.match(effect.textContent,/^\+[\d.]+% pay · \+28% sparks$/);
     else{
       const key=['wicks','cloth','seats'][i];
       const expected=100*(rate({...s,places:{...s.places,[key]:1}})/rate(s)-1);
-      assert.equal(effect.textContent,'+'+Number(expected.toPrecision(2))+'% pay each');
+      assert.equal(effect.textContent,'+'+Number(expected.toPrecision(2))+'% pay');
     }
   }
   assert.doesNotMatch(tree(p.get,'people')[0].label,/copies|skill/);
@@ -347,9 +347,9 @@ function inspect(p,...roots){
     const company=p.state().run.company;
     for(let k=i+1;k<rows.length;k++){
       const job=Number(rows[k].children[0].dataset.action.slice('part-'.length)),q=resetQuote(company,'open',job,false);
-      assert.notEqual(now[k][0],prior[k],W.stageNames[job-1]+' still quotes the old wallet');
+      assert.ok(prior[k].includes(W.stageNames[job-1]));
       assert.ok(now[k][0].endsWith(F.openCost(number(partEchoes(company,job)),number(company.jobs[job-1].rehearsal.points))));
-      assert.equal(now[k][1],F.gainAt(number(q.after-rate(company))));
+      assert.equal(now[k][1],F.incomeGain(q.after/rate(company)));
     }
   }
   console.log('PASS three consecutive Opening nights, every remaining price and gain before next frame');

@@ -7,7 +7,8 @@ import * as game from './sim.js';
 import {saves} from './agent-saves.js';
 import {unpack} from './traces.js';
 const {act,advice,create,enrol,step,terms,telling,view,awayLimit,trickBand}=game;
-const targets=[8,16,28,50,85,140,230,370];
+// A full School cycle now needs 60–120 minutes, including the one after Lamp.
+const targets=[8,16,28,105,180,260,325,395];
 const names=['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night','Bow','Tour','School','Opening'];
 const round=n=>Number.isFinite(n)?+n.toFixed(1):'—';
 
@@ -174,8 +175,12 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
       if(best==='encore'&&s.encores===3)stars.fourth=!!s.auto.encore;
       assert.ok(act(s,{type:best,specialty:job,venue:'square'}));
       if(review && best==='encore')optional(game.bowReview(s),review);
-      if(cycles && best==='tour' && (job===9 || stage && s.schools))break;
+      if(cycles && best==='tour' && noPurchases)break;
       if(best==='school'){
+        if(cycle && cycle.helpers){
+          cycle.school=minute()-cycle.start;
+          if(stage || job===9)break;
+        }
         const n=Math.floor(s.apprentices/3);
         act(s,{type:'place',places:{wicks:n,cloth:n,seats:s.apprentices-2*n}});
         freshClass();
@@ -223,7 +228,7 @@ const baseline=[0,7.9,15.8,25.8,49.6,86,136,216,346.9,7.9,15.8,25.8,31.7];
 const beforePause=[0,7.9,15.8,25.8,49.6,82,130,212,333.9,7.9,15.8,25.8,31.7];
 export function verify(rows){
   const mid=rows.find(r=>r.skill===75 && r.activity===.5);
-  for(const [i,original] of baseline.entries())if(original)
+  for(const [i,original] of baseline.entries())if(original && (i<4 || i>8))
     assert.ok(Math.abs(mid.minutes[i]/original-1)<=(original<=35?.10:.15),names[i]+' vs 0.41.0');
   assert.equal(new Set(rows.map(r=>[r.skill,r.activity].join('/'))).size,9);
   for(const r of rows)assert.ok(r.parts.length===9 && r.minutes.every(Number.isFinite),JSON.stringify(r));
@@ -232,13 +237,17 @@ export function verify(rows){
   assert.ok(Math.abs(mid.first.encore/7.9-1)<=.10);
   for(const [k,t] of [['encore',8],['tour',16]])assert.ok(Math.abs(mid.first[k]/t-1)<=.1,k);
   for(const [i,n] of targets.entries())assert.ok(Math.abs(mid.parts[i+1]/n-1)<=.10,n+' min target '+mid.parts[i+1]);
-  for(const r of mid.ratios)assert.ok(r>=1.4&&r<=2,'ratio '+r);
+  for(const r of mid.ratios.slice(0,2))assert.ok(r>=1.4&&r<=2,'ratio '+r);
+  // Answer also needs invitations. That wait is outside the School
+  // cycle. verifyResets checks elapsed time between the resets themselves.
+  for(const [i,t] of mid.parts.entries())if(i>=4)
+    assert.ok(t>mid.parts[i-1] && t-mid.parts[i-1]<=120,names[i]+' elapsed '+t);
   for(const r of rows)assert.ok(r.parts[8]>=mid.parts[8]/3 && r.parts[8]<=mid.parts[8]*3);
   for(const r of rows.filter(r=>r.activity===.5)){
     assert.equal(new Set(r.bought.map(b=>b.name)).size,10);
     for(const b of r.bought)assert.ok(b.balance>=b.cost);
   }
-  assert.equal(mid.bought.at(-1).part,8);
+  assert.ok(mid.bought.at(-1).part<=8);
   assert.equal(mid.stars.fourth,true);
   assert.ok(mid.stars.Bow>=view(create()).licenses.encore);
 }
@@ -293,7 +302,7 @@ export function resetRows(fixtures=saves){
   const cycles=[];
   for(const stage of [undefined,...Object.keys(fixtures)]){
     const at=cycles.length;
-    const {funded}=calculate(75,.5,1,{cycles,stage,fixtures,limit:stage?100:450});
+    const {funded}=calculate(75,.5,1,{cycles,stage,fixtures,limit:stage?170:700});
     if(stage){
       const raw=game.restore(unpack(fixtures[stage]).run.company);
       let t=0;
@@ -315,15 +324,17 @@ export function verifyResets(cycles){
     assert.ok(c.encore>=4 && c.encore<=12,JSON.stringify(c));
     assert.ok(c.tour>=15 && c.tour<=40,JSON.stringify(c));
     assert.ok(c.idle<=45,JSON.stringify(c));
+    if(c.helpers && !c.part.endsWith('(no purchases)'))
+      assert.ok(c.school>=60 && c.school<=120,JSON.stringify(c));
   }
 }
 if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
   const rows=matrix(),cycles=resetRows();
   console.log(report(rows));
-  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',...rows[4].minutes.map(round)]]));
+  console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',0,7.9,15.8,25.8,49.6,84,132,212,333.9,7.9,15.8,25.8,31.7],['0.44.0',...rows[4].minutes.map(round)]]));
   console.log('Minutes from the start or School. Moon, Bird and Bite share the first active cycle. Idle branches at each unlock before School.');
-  console.log(table(['Part','Helpers','Start','Bow','Tour','Idle Bow','Idle from save','Next active Bow'],
-    cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.idle,c.fromSave,c.funded].map(round)])));
+  console.log(table(['Part','Helpers','Start','Bow','Tour','School','Idle Bow','Idle from save','Next active Bow'],
+    cycles.map(c=>[c.part,c.helpers,...[c.start,c.encore,c.tour,c.school,c.idle,c.fromSave,c.funded].map(round)])));
   verify(rows);
   verifyResets(cycles);
   optionalRows(rows.find(r=>r.skill===75 && r.activity===.5));

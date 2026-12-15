@@ -12,6 +12,7 @@ const req=createRequire(statSync(path).isDirectory()?join(path,'package.json'):p
 const {chromium}=req(/\.m?js$/.test(path)?path:'playwright');
 for(const click of [false,true])await keyPlay(chromium,base,async page=>{
   await page.locator('#begin').waitFor({state:'visible'});
+  assert.ok(await page.locator('.kit-keys').count()<=1);
   await playFocus(page,'#begin','#stage',{click});
   if(click)return;
   const press=key=>page.keyboard.press(key);

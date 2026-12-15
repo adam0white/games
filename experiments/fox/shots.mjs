@@ -193,7 +193,7 @@ try{
       if(seen($('#starShop'))){
         const body=$('#contents'),tricks=visibleRows($('#tricks'));
         if(expected.seven && tricks.length!==7)flags.push('missing unlocked Answer trick');
-        const fit=tricks.length<=6 && innerWidth>=360 && innerHeight>=640;
+        const fit=tricks.length<=9 && innerWidth>=360 && innerHeight>=640;
         if(fit && (body.scrollHeight>body.clientHeight || body.scrollTop || $('#drawer').scrollHeight>$('#drawer').clientHeight))
           flags.push('Stars scrolls '+(body.scrollHeight-body.clientHeight)+'px');
         for(const r of tricks){
@@ -221,7 +221,7 @@ try{
               lines.length!==2 || lines[1].top<=lines[0].top || lines.some(r=>r.left<rect(tile).left || r.right>rect(tile).right))
             flags.push('level tile '+name(tile));
         }
-        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&el.textContent.includes('60/75/90 · +1/2/3 stars once · First try +1')))
+        if(expected.debut && ![...document.querySelectorAll('#tricks small')].some(el=>seen(el)&&/60 · \+1 star · .*echoes · First try \+1/.test(el.textContent)))
           flags.push('missing first try detail');
       }
       if(seen($('#schoolPanel'))&&scope.id==='theatre'){
@@ -231,7 +231,7 @@ try{
           if(row.closest('#people'))continue;
           const title=ink(row.querySelector('strong'))[0],effect=row.querySelector('small'),r=ink(effect)[0];
           if(!seen(effect)||r.right>rect(row.querySelector('button')).left ||
-            innerWidth>=360 && (r.left<title.right || Math.abs(r.bottom-title.bottom)>4))
+            r.top<title.bottom-1 && (r.left<title.right || Math.abs(r.bottom-title.bottom)>4))
             flags.push('School effect position '+name(row));
           singleLine(effect);
         }

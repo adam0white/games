@@ -57,7 +57,7 @@ async function drain(ready){
     if(!ready || ready())return;
   }
 }
-test('actual kit emits assisted and stage runs at 30s and on hide with no real save access',async()=>{
+test('actual kit emits assisted and stage runs at 60s and on hide with no real save access',async()=>{
   const original=globalThis.fetch;
   void Response;
   try{
@@ -65,8 +65,9 @@ test('actual kit emits assisted and stage runs at 30s and on hide with no real s
       const posts=[],store=new Map([[key,real]]);
       if(query===assist)store.set(playtest(query).slot,JSON.stringify({...sample('bird'),at:Date.now()}));
       const p=await page(390,844,store,query,false,true,false,recorded(posts));
-      const runs=()=>posts.filter(r=>r.kind==='run' && r.data.final);
-      through(p);p.goPage('stage');p.frames(1806);await drain(()=>runs().length>=1);
+      const runs=()=>[...new Map([...posts,...JSON.parse(p.store.get('hf-lab-kit-queue')??'[]').map(x=>x.r)]
+        .filter(r=>r.kind==='run' && r.data.final).map(r=>[r.id,r])).values()];
+      through(p);p.goPage('stage');p.frames(3606);await drain(()=>runs().length>=1);
       assert.equal(runs().length,1,query+' periodic');
       const first=runs()[0];
       assert.ok(first.data.events.some(e=>e.type==='navigate'));
@@ -91,7 +92,7 @@ test('actual kit emits assisted and stage runs at 30s and on hide with no real s
     }
     const posts=[];
     const p=await page(390,844,new Map([['hf-lab-recording-off','1']]),assist+'&labStage=night',false,true,false,recorded(posts));
-    p.goPage('stage');p.frames(1806);p.leave();await drain();
+    p.goPage('stage');p.frames(3606);p.leave();await drain();
     assert.deepEqual(posts,[]);
   }finally{await drain();globalThis.fetch=original;}
 });
@@ -271,24 +272,26 @@ function armed(){
 test('visible peak pauses in both a sheet and a scene and resumes with time left',async()=>{
   const data=armed();delete data.run.lastMoment;
   const p=await open(data,assist,false),before=data.run.company.encores;
-  p.frames(105);assert.ok(!p.get('cancelOrder').hidden);
+  p.goPage('stage');p.frames(145);assert.ok(!p.get('cancelOrder').hidden);
   p.press('library');
   const replay=p.get('archive').children.find(b=>b.dataset.action?.startsWith('story-'));
   replay.click();p.frames(240);
-  assert.ok(p.get('scene').open && !p.get('cancelOrder').hidden);
+  assert.ok(p.get('scene').open && p.get('cancelOrder').hidden);
   assert.equal(p.state().run.company.encores,before);
   p.press('sceneSkip');p.frames(220);
   assert.equal(p.state().run.company.encores,before);
   p.press('close');p.frames(22);
   assert.equal(p.state().run.company.encores,before);
-  p.frames(148);assert.equal(p.state().run.company.encores,before+1);
+  p.frames(170);assert.equal(p.state().run.company.encores,before+1);
 });
 test('starting Show suspends a pending Bow and Cancel on the result disarms it',async()=>{
   const data=armed(),p=await open(data,assist,false),before=data.run.company.encores;
-  p.goPage('stage');p.frames(105);assert.ok(!p.get('cancelOrder').hidden);
+  p.goPage('stage');p.frames(145);assert.ok(!p.get('cancelOrder').hidden);
   p.press('playNext');through(p);p.frames(10);assert.ok(p.get('cancelOrder').hidden);
   perform(p);
   assert.equal(p.state().run.company.encores,before);
+  assert.ok(p.get('cancelOrder').hidden);p.frames(240);assert.equal(p.state().run.company.encores,before);
+  p.press('go');through(p);p.goPage('stage');p.frames(5);
   assert.match(p.get('cancelOrder').textContent,/Bow in 3 s/);
   p.press('cancelOrder');p.frames(300);
   assert.equal(p.state().run.company.orders.encore,undefined);
@@ -331,9 +334,9 @@ test('one Opening night price or one shortfall, same meter on Stage and Parts',a
     assert.match(tree(p.get,'openingRow')[0].label,/Opening night: 12 more sparks · about \d+ shows?/);
     assert.equal(p.get('openingRow').style['--fill'],'0%');
   }
-  data.run.company.jobs[5].rehearsal.points=12;
+  data.run.company.echoes=1e8;data.run.company.jobs[5].rehearsal.points=12;
   const q=await open(data);pick(q,6);
-  assert.match(tree(q.get,'openingRow')[0].label,/Open: every part pays ×[\d.]+ for good · costs [\d.]+[KMBT]? echoes/);
+  assert.match(tree(q.get,'openingRow')[0].label,/Opening night · \+[\d.]+% income Open · [\d.]+[KMBT]? echoes · 12 sparks/);
   assert.equal(q.get('openingRow').style['--fill'],'100%');
 });
 test('same goal meter on both pages and the same ready estimate in Curtain',async()=>{
@@ -386,7 +389,7 @@ test('Nell alone recommends Bow by 45 minutes with no shop or show',()=>{
 
 test('an explicit lesson goal on Stage enters that job in one press',async()=>{
   const data=sample('night'),h=data.run,s=h.company;
-  h.shows=6;s.auto.wicks=true;
+  h.shows=6;s.auto.wicks=true;s.places={wicks:5,cloth:5,seats:5};
   s.encore.gross=s.tour.gross=s.school.gross=0;
   s.jobs[0].rehearsal.points=0;
   const p=await open(data);

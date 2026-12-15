@@ -17,7 +17,7 @@ for(const search of ['', '?labNoAutoPause=1',agent,agent+'&labNoAutoPause=1']){
     if(cause==='blur')window.fire('blur');
     else{document.hidden=true;document.fire(cause);}
     p.frames(30);
-    const ignore=search===agent+'&labNoAutoPause=1';
+    const ignore=search.includes('labNoAutoPause=1');
     assert.equal(p.get('sheet').open,!ignore,search+cause);
     assert.equal(p.state().scene.t,at+(ignore?30:0));
     document.hidden=false;document.fire('visibilitychange');window.fire('focus');

@@ -76,12 +76,13 @@ test('Screen quotes a numeric effect even on a rounded tie',async()=>{
   assert.match(p.get('effect1').textContent,/\d.*(second|%|→)/);
   assert.doesNotMatch(p.get('effect1').textContent,/no change/i);
 });
-test('assisted guided Moon, real scoring, kept motion and reload of same disposable stage',async()=>{
+test('assisted scored Moon on a stage with an existing best, real scoring, kept motion and reload of same disposable stage',async()=>{
   const query=assist+'&labStage=first-bow';
   const p=await page(390,844,new Map([[key,'untouched']]),query);
   const sections=new Set();
   through(p);p.press('playNext');through(p);assisted(p,undefined,sections);
-  assert.deepEqual([...sections],['Section 1 of 2','Section 2 of 2']);
+  assert.ok(sections.has('1 ring left'));
+  assert.ok(!p.state().run.change.guided);
   assert.ok(p.state().run.guidedShow);
   for(let i=0;i<6;i++){
     p.press('retry');through(p);assisted(p);

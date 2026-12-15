@@ -91,7 +91,7 @@ for(let i=0;i<3;i++){
   window.fire('pointerup',{pointerId:1});p.frames(58);
   assert.ok(!p.get('scene').open);
 }
-p.frames(10);
+p.frames(170);
 assert.equal(p.get('scene').dataset.chapter,'bird');
 assert.ok(p.get('scene').open);
 const q=await page(320,568,p.leave(),'',false,false);

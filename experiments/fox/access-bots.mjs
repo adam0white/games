@@ -150,7 +150,7 @@ export async function accessBots(filter='',modes=['learn','take','production','t
     if(filter && !filter.split(',').includes(id))continue;
     const row={part:id,check:'PASS'};
     for(const method of methods)for(const mode of modes){
-      if(method==='assist'&&mode!=='production')continue;
+      if(method==='assist'&&mode==='trick')continue;
       const score=perform(await ready(i,mode,method),i+1,method);
       row[method+' '+mode]=score;
       if(score!=='complete' && score<(method==='assist'?1:60)){failures++;row.check='FAIL';}

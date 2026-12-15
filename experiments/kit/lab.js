@@ -224,7 +224,7 @@ export function lab(game, options = {}) {
   const viewport = () => { const w = innerWidth; return w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop'; };
 
   // Answers: 'ok' (stored), 'skip' (never retried: too large, or the lab dropped it for a privacy signal), or a reason code.
-  async function post(record) {
+  async function post(record, retry) {
     if (typeof CompressionStream !== 'function') return 'skip';
     // Bytes go straight into the compressor. A Blob's stream is read through a blob address, and WebKit raises
     // a page error ("Cannot load blob ... due to access control checks") when the page leaves mid-read.
@@ -237,6 +237,11 @@ export function lab(game, options = {}) {
     catch { return 'network'; }
     if (res && res.status === 200) { self.sent++; return 'ok'; }
     if (res && res.status === 204) { warn('privacy-signal', true); return 'skip'; }
+    if(res?.status===429 && retry){
+      const value=res.headers?.get?.('Retry-After');
+      const until=value && (/^\d+$/.test(value)?Date.now()+Number(value)*1000:Date.parse(value));
+      if(Number.isFinite(until))retry.until=until;
+    }
     let code = '';
     try { const j = await res.json(); if (typeof j?.error === 'string') code = j.error; } catch {}
     return (code || `http ${res?.status ?? 'none'}`).replace(/[^\w .:-]/g, '').slice(0, 40);
@@ -263,14 +268,73 @@ export function lab(game, options = {}) {
     set('localStorage', QUEUE, kept.length ? JSON.stringify(kept) : null);
   };
   const enqueue = r => { if (JSON.stringify(r).length > QUEUE_BYTES / 4) return; const q = readQueue(); if (!q.some(x => x.r?.id === r.id)) q.push({ r, n: 0 }); writeQueue(q); };
+  // The linked endpoint accepts one envelope per request. Fox checkpoints
+  // include a run and a timeline. Space both out, including recovered ids.
+  // Keep the origin's existing opt-out and device-only queue boundary.
+  const memory = new Map(), paceKey='hf-lab-session:fox:next';
+  let retryTimer, nextPost=Number(get('sessionStorage',paceKey))||0, warned=false;
+  function schedule(delay){
+    clearTimeout(retryTimer);
+    retryTimer=setTimeout(()=>drain().catch(()=>{}),Math.min(2147483647,Math.max(1,delay)));
+    retryTimer?.unref?.();
+  }
+  function pending(){
+    const q=readQueue();
+    for(const [id,item] of memory){
+      if(!fresh(item)||!current(item.r))memory.delete(id);
+      else if(!q.some(x=>x.r.id===id))q.push(item);
+    }
+    return q;
+  }
+  async function sendFox(item){
+    const {r}=item, id=r.id, was=offs;
+    const due=Math.max(nextPost,item.until||0);
+    if(due>Date.now()){schedule(due-Date.now());return;}
+    inFlight.add(id);
+    const still=()=>was===offs && on() && current(r);
+    const saveNext=at=>{
+      nextPost=at;
+      set('sessionStorage',paceKey,String(at));
+      const q=pending();
+      for(const x of q)if(x.r.game==='fox')x.until=at;
+      const index=q.findIndex(x=>x.r.id===id);
+      if(index!==-1)q[index]={...item,until:at};
+      writeQueue(q);
+    };
+    const out={...r},retry={};
+    delete out.privacyOverride;
+    if(signal())out.privacyOverride=true;
+    let answer;
+    const done=()=>{memory.delete(id);dequeue(id);};
+    try{
+      saveNext(Date.now()+20000);
+      answer=await limited(()=>post(out,retry),still,{late:a=>{if(a==='ok'||a==='skip')done();}});
+    }catch{answer='network';}
+    finally{inFlight.delete(id);}
+    if(answer===GONE||!still())return;
+    if(answer==='ok'||answer==='skip'){
+      done();clearWarn();
+    }else{
+      item.failures=Math.min(7,(item.failures||0)+1);
+      memory.set(id,item);
+      saveNext(Math.max(retry.until||0,Date.now()+20000*2**(item.failures-1)));
+      if(!warned){warned=true;warn(answer,false,true);}
+    }
+    if(pending().some(x=>x.r.game==='fox'))schedule(nextPost-Date.now());
+  }
   let draining = false;
   async function drain() {
     if (draining || !on()) return; draining = true;
     try {
-      for (const item of readQueue()) {
+      let paced=false;
+      for (const item of pending()) {
         if (!on()) break;
         if (inFlight.has(item.r?.id) || isHeld(item.r?.id)) continue; // held: posted when the page is back
         if (!fresh(item) || !current(item.r)) { dequeue(item.r.id); continue; }
+        if(item.r.game==='fox'){
+          if(!paced){paced=true;await sendFox(item);}
+          continue;
+        }
         // The list was read before the wait for a place: by then a send of this page may have taken the record, or
         // recording may be off for this game or that one.
         const id = item.r.id;
@@ -298,6 +362,13 @@ export function lab(game, options = {}) {
   // posts it, in order, once the page is back. If the page never comes back, the next kit page's drain sends it.
   const chains = new Map(); let holding = false, held = []; helds.add(() => held);
   function deliver(r, again = false) {
+    if(r.game==='fox'){
+      if(!on())return;
+      memory.set(r.id,{r,n:0});
+      while(memory.size>QUEUE_MAX)memory.delete(memory.keys().next().value);
+      writeQueue(pending());
+      return drain().catch(()=>{});
+    }
     if (!again && on()) enqueue(r);
     // A later part of a run whose earlier part is held waits with it, so parts still arrive in order.
     if (holding || (!again && held.some(h => h.kind === r.kind && h.runId === r.runId))) { held.push(r); return Promise.resolve(); }
@@ -335,14 +406,14 @@ export function lab(game, options = {}) {
   // 503, and the line read as a broken game to new players). The record is queued either way.
   let line = null;
   const debug = () => { try { return agent || local() || get('localStorage', 'hf-lab-debug') === '1' || /[?&]labdebug=1(&|$)/.test(location.search); } catch { return false; } };
-  function warn(code, notice = false) { try {
-    if (!notice && !debug()) { console.warn(`Lab not recording: ${code}`); return; }
+  function warn(code, notice = false, queued = false) { try {
+    if (!notice && !queued && !debug()) { console.warn(`Lab not recording: ${code}`); return; }
     if (!line) {
       line = document.createElement('div'); line.className = 'lab-warning'; line.setAttribute('role', 'status');
       Object.assign(line.style, { position: 'fixed', left: '6px', bottom: '6px', zIndex: '2147483647', font: '11px/1.3 system-ui, sans-serif', padding: '2px 6px', borderRadius: '4px', background: 'rgba(0,0,0,.55)', color: '#fff', opacity: '.75', pointerEvents: 'none', maxWidth: '70vw' });
       document.body.append(line);
     }
-    line.textContent = `Lab not recording: ${code}`;
+    line.textContent = queued ? 'Lab will retry in the background.' : `Lab not recording: ${code}`;
   } catch {} }
   function clearWarn() { try { line?.remove(); line = null; } catch {} }
   function record(kind, runId, data) {
@@ -490,6 +561,10 @@ export function lab(game, options = {}) {
     const oops = (where, name, stack) => { if (errors++ >= 30) return; put('err', where, name, scrub(stack, 400)); };
     addEventListener('error', e => { if (e && e.message !== undefined) oops('error', kind(e.error), framesOf(e.error?.stack) || `${scrub(e.filename, 80)}:${e.lineno}`); }, opt);
     addEventListener('unhandledrejection', e => { const r = e?.reason; oops('rejection', kind(r), framesOf(r?.stack)); }, opt);
+    if(game==='fox')addEventListener('pagehide',()=>{
+      if(open())self.end('leave');
+      drain().catch(()=>{});
+    });
     document.addEventListener?.('visibilitychange', () => { try {
       const hidden = document.visibilityState === 'hidden';
       if (hidden) dropNote();
@@ -536,7 +611,7 @@ export function lab(game, options = {}) {
   const turn = want => {
     if (want) { if ((optedOutHere || get('localStorage', OFF) === '1') && !isHex(get('localStorage', PLAYER))) set('localStorage', FROM, 'switch'); optedOutHere = false; set('localStorage', OFF, null); set('localStorage', eventsOff, null); if (signal()) { set('localStorage', OVERRIDE_ALL, '1'); set('localStorage', overrideKey, '1'); } clearWarn(); drain().catch(() => {}); }
     else {
-      offs++; optedOutHere = true; if (run) run.dark = true; forget();
+      memory.clear();clearTimeout(retryTimer);offs++; optedOutHere = true; if (run) run.dark = true; forget();
       set('localStorage', OFF, '1');
       for (const key of [PLAYER, FROM, OVERRIDE_ALL, overrideKey, QUEUE]) set('localStorage', key, null);
       if (get('localStorage', OFF) !== '1') set('localStorage', OFF, '1');

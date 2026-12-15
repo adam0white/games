@@ -1,4 +1,43 @@
 {
+  "0.44.0 assisted play": {
+    "climb": [
+      "Try the guided show ›"
+    ],
+    "climb@": [
+      "Goal · Try the guided show"
+    ],
+    "net": [
+      "Bow now · pay # → # a second"
+    ],
+    "reset@": [
+      "Hold to Bow · Bow now · pay # → # a second"
+    ],
+    "estimatetour": [
+      "# booking · shows pay ×# until School · Stronger wind · ×# pay while booked"
+    ],
+    "routetour": [
+      "●○○○○○○○ Reeds · #K more echoes"
+    ],
+    "stars@": [
+      "Stars · #"
+    ],
+    "cameBack": [
+      "You took a Bow"
+    ],
+    "small": [
+      "# · +# star · +# echoes · First try +#",
+      "# · +# stars · +# echoes",
+      "# · +# star · +# echoes"
+    ],
+    "button@": [
+      "Light kept through a Bow · Levels # → # · # stars · keeps # of # Light levels",
+      "Screen kept through a Bow · Levels # → # · # stars · keeps # of # Screen levels",
+      "Seats kept through a Bow · Levels # → # · # stars · keeps # of # Seats levels"
+    ],
+    "sale": [
+      "Auto buys levels that repay in # min. It saves the last #% for a goal or Opening night."
+    ]
+  },
   "0.43.1 playtest replay": {
     "begin@": ["TELL THE MOON · Hold and slide. Lift on the third knock."],
     "wallet@": ["# echoes, # star", "# echoes, # listeners, # star", "# echoes, +# a second, # listeners, # star", "#K echoes, +# a second, # listeners, # star", "# echo, +# a second, # listeners, # applause, # stars", "# echoes, +# a second, # listeners, # applause, # booking, # stars", "#K echoes, +# a second, # listeners, # applause, # booking, # stars"],

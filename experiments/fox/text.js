@@ -747,19 +747,38 @@ export const words = {
     confirmAgain:'Press again to confirm',
     firstBow:'A Bow clears echoes and props.',
     firstHelper:(name,p)=>name+' copies '+p+'% of your skill.',
-    firstAuto:'Auto buys props. Tap to pause.',
+    firstAuto:'Auto buys levels that repay in 10 min. It saves the last 10% for a goal or Opening night.',
+    seatGoal:(n,p)=>'Seat '+counted(n,'spare helpers')+' · about +'+p+'% income',
+    waitingClass:n=>counted(n,'new helpers')+' waiting in School',
+    nextSeat:(p,sparks)=>(p<0?'−':'+')+Number(Math.abs(p).toPrecision(2))+'% pay'+(sparks?' · +'+Number(sparks.toPrecision(2))+'% sparks':''),
+    repays:m=>m?'repays in '+m+' min':'no payback',
+    countBadge:(name,n)=>name+' · '+n,
+    openButton:(e,p)=>'Open · '+counted(e,'echoes')+' · '+counted(p,'sparks'),
+    incomeGain:r=>'+'+Number(((r-1)*100).toFixed(2))+'% income',
+    openBatch:(n,c,p,r)=>'Hold · Open all ready ('+n+') · '+counted(c,'echoes')+' · '+counted(p,'sparks')+' · '+words.frame.incomeGain(r),
+    shortBy:n=>'Need '+counted(n,'more echoes'),
+    resultTitles:{tour:'Tour booked',open:'Opening night',school:'School opened',encore:'You took a Bow'},
+    venuePay:r=>'Venue ×'+r.toFixed(2),
+    autoHistory:(time,k,g)=>time+' · '+words.frame.rungs[k]+' · +'+counted(g,words.frame.units[k]),
+    tourOn:'Tour repeat is on. Change it in Manager.',
+    nextRepeat:(k,n,now)=>'Next automatic '+words.frame.rungs[k]+' at +'+counted(n,words.frame.units[k])+' · now +'+now,
+    schoolPace:(min,tours)=>'about '+min+' min at this pace · about '+counted(tours,'Tours')+' away',
+    retain:(n,total,name)=>'keeps '+n+' of '+total+' '+name+' '+plural(total,'levels'),
+    netPay:(k,a,b,m)=>words.frame.rungs[k]+' now · pay '+a+' → '+b+' a second'+(m?' · about '+m+' min to recover':''),
+    booking:(n,r)=>counted(n,'bookings')+' · shows pay ×'+r.toFixed(2)+' until School',
+    road:(i,n)=>towns.towns.slice(0,8).map((_,j)=>j===i?'●':'○').join('')+'  '+towns.towns[(i+1)%8]+' · '+counted(n,'more echoes'),
     none:'None',every:'All',sparkEach:'+28% sparks each',
     payEach:p=>(p<0?'−':'+')+number(Number(Math.abs(p).toPrecision(2)))+'% pay each',
     clearedProp:'Rebuild on Stage',lockedPosts:n=>'Buy a level on Stage to use '+n+'.',
     bestMove:(b,k,n,up)=>'Best next · '+b+' on '+k+' · '+(up?'+':'−')+n+' a second',
     helperRule:(item,pct,skill)=>(item?'One helper on '+item+' '+(pct<0?'cuts':'adds')+' '+number(Number(Math.abs(pct).toPrecision(2)))+'% '+(pct<0?'from':'to')+' pay. ':'')+
-      'Nell plays Moon at '+skill+'% of your best. Each part helper adds 28% more sparks.',
-    burst:'For 60 s after a reset, Auto buys all affordable levels each second.',
+      'Nell plays Moon at '+skill+'% of your best. The first helper adds 28% more sparks. Each adds less.',
+    burst:'For 60 s after a reset, Auto buys every level that repays in 10 min.',
     rebuilding:'rebuilding',debut:'First show +1 star',encore:n=>(n===100?'Match ':'Beat ')+n+' for a star',
     nextStar:n=>'Tour and match your best, or open for '+counted(n,'more records')+'.',
     starRule:'Finish a first show. After each Tour, match or beat your best on each part. Each pays 1 star. Every 5 records you open by hand pay 1 too.',
     keepLevels:'Keep through a Bow',
-    trickPay:first=>'60/75/90 · +1/2/3 stars once'+(first?' · First try +1':''),
+    trickPay:(first,mark,stars,pay)=>mark?mark+' · +'+counted(stars,'stars')+' · +'+counted(pay,'echoes')+(first?' · First try +1':''):'Gold won',
     levelButton:(k,n,cost)=>k+'\nlevel '+(n>=100?'100 ✓':(n+1)+' · '+words.frame.cost(cost)),
     restartHold:'Hold to start fresh',
     keeps:(name,n)=>'Keeps '+name+' '+n,
@@ -780,10 +799,10 @@ export const words = {
     forecast:n=>n==null?'no income yet':about(n),
     source:(name,n,score)=>counted(name,'sparks')+' · ~'+n+' a show at '+score+'/100',
     nextRecord:(a,b)=>counted(a,'sparks')+' · next at '+b,
-    recordGain:(n,r)=>'+'+counted(n,'records')+' · all parts ×'+factor(r)+' for good',
+    recordGain:(n,r)=>'+'+counted(n,'records')+' · '+words.frame.incomeGain(r),
     openingWait:(n,m)=>'Opening night: '+counted(n,'more sparks')+
       (m?' · about '+counted(m,'shows'):''),
-    openingPrice:(r,cost)=>'Open: every part pays ×'+factor(r)+' for good · costs '+counted(cost,'echoes'),
+    openingPrice:r=>'Opening night · '+words.frame.incomeGain(r),
     openCost:(e,p)=>'Spend this part’s '+counted(e,'echoes')+' and '+counted(p,'sparks')+'. Props stay.',
     plusRate:(a,b)=>'+1: '+(a===b?unchanged:pair(a,b)+' a second'),
     loss:n=>'+1: −'+number(n)+' a second',
@@ -800,7 +819,7 @@ export const words = {
       encore:'Tellings ×'+m+' after rebuilding. Props start again.',
       tour:'Bookings pay ×'+m+'. Rebuild props and applause.',
       school:'This part earns ×'+counted(m,'sparks')+'. Props start again.',
-      open:'Echoes ×'+m+'. This part spends its echoes and sparks. Props stay.'
+      open:m+'. Props stay.'
     })[k],
     holdVenue:name=>'Hold · '+name,
     names:{stage:'Stage',parts:'Parts',school:'School',manager:'Manager',curtain:'Curtain',stars:'Stars',library:'Book'},
@@ -843,11 +862,13 @@ export const words = {
     tourGoal:n=>'Tour: 1 applause and '+counted(n,'echoes')+' earned',
     repeatWait:p=>'Repeat waits for +15% pay · now '+(p>=0?'+':'')+p+'%',
     manager:'Stage manager', rules:{
+      tour:['Tour when it peaks','Repeat a Tour for bookings.'],
+      school:['Repeat School','Train another class.'],
       encore:['Bow when it peaks','Repeat for +15% pay after a quick rebuild or to reach School. Cancel within 3 seconds.'],
       mix:['Helpers mix tellings','Use the best move from each telling.'],
       bowFirst:['Repeat Bow first','When several repeats are due, start with Bow.']
     },
-    priority:['Highest pay after rebuilding','Bow, Tour, School'], unlockMix:'Open Towns in Parts.', unlockOrder:'Buy two repeat switches in Stars.',
+    priority:['School, Tour, Bow','Bow, Tour, School'], unlockMix:'Open Towns in Parts.', unlockOrder:'Buy two repeat switches in Stars.',
     on:'On',off:'Off',ladder:'Each rung leaves more',
     rungs:{encore:'Bow',tour:'Tour',school:'School'},
     meaning:{encore:'Every echo earned this run counts, even after you spend it. Leave echoes and props for applause. Applause multiplies every telling.',
@@ -870,7 +891,7 @@ export const words = {
     autoNote:t=>'Auto buys one level every '+t+' s',
     autoOffer:t=>'buys one level every '+t+' s',
     speedStep:(a,b)=>'every '+a+' s'+(b?' → '+b+' s':' · full'),
-    autoBook:t=>'Every '+t+' s, Auto buys the level that pays back fastest among those you can afford. Buy all spends now. Stars cut the wait to 4 s, 2 s, then 1 s.',
+    autoBook:t=>'Every '+t+' s, Auto buys the fastest return within 10 minutes. It reserves 10% of your goal or Opening night. Buy all spends now. Stars cut the wait to 4 s, 2 s, then 1 s.',
     repeatBook:'Repeat for School or at least 15% more pay after a quick rebuild. Hold to go early.',
     openPrice:'Each part needs 6 sparks first, then 12.',
     repeatHelp:'Repeat automatically. You have 3 s to cancel.',
@@ -894,7 +915,7 @@ export const words = {
   shortPupils:n=>counted(n,'helpers'),finishPart:n=>'Finish '+n,
   pauseTake:'Pause',backTitleShort:'Title',ringTrace:'Ring drift', handTrace:'Your movement',
   highPraise:'Beautifully done!',
-  catchFlash:'✦  ×2  ✦', catchLine:'The catch: ×2 points',
+  noCatch:'The catch · 0 points',catchFlash:'✦  ×2  ✦', catchLine:'The catch: ×2 points',
   starReason:({guided,won,best,prior,score,due,early})=>guided?'No star: finish without guidance.':
     won?!prior?'+1 star: first full show.':score>prior?'+1 star: beat your best after Tour.':'+1 star: matched your best after Tour.':
     !best?'No star: finish a full show.':due?'No star: best is still '+best+'.':
@@ -902,10 +923,10 @@ export const words = {
   showSplit:(total,shown,bonus)=>{
     const show=total-bonus;
     const last=shown>0 && shown<show-1?show-shown:0;
-    if(!last && !bonus)return '';
+
     return 'Show +'+number(show-last,'exact')+'\n'+[
       last?'Last section +'+number(last,'exact'):'',
-      bonus?'Score bonus +'+number(bonus,'exact'):''
+      'Score bonus +'+number(bonus,'exact')
     ].filter(Boolean).join(' · ');
   },
   guidedFee:n=>'+'+counted(n,'echoes')+' for the telling',
@@ -1364,7 +1385,7 @@ export const words = {
   tileLevel:(name,n,bought)=>(bought?'✓ ':'')+name+(n==null?'':' '+n),
   tilePayChange:pair,
   tileRateChange:(a,b)=>'Helpers '+pair(number(a),number(b)),
-  placement:'Assistants add 28% of base prop power or helper Sparks.',
+  placement:'Assistants raise prop pay or Sparks. The first gives 28% more Sparks. Each adds less.',
   hereAlready:'Here now',
   postEffect:(n,empty)=>(empty?'When built · ':'')+(100+28*n)+'% → '+(128+28*n)+'%',
   roles:{wicks:'Light pays you and helpers more',cloth:'You and helpers earn more',seats:'Live shows pay more'},
@@ -1690,7 +1711,7 @@ export const words = {
   movePupil: (label, specialty) => label + ' · Trained in ' + specialty + ' · Drag to a stage or prop',
   earlier: 'Previous helpers', later: 'Next helpers', arrows: ['‹','›'],
   pupilLetter: { moon:'M', bird:'B', bite:'F', lamp:'L', call:'C', street:'S', answer:'A', towns:'T', night:'N', wicks:'W', cloth:'Cl', seats:'Se' },
-  pupilEffect: 'Assistants add 28% to prop power or Sparks.',
+  pupilEffect: 'Each helper adds less than the last.',
   darkRig: (name, count) => name + ' · ' + counted(count,'helpers'),
   awaiting: name => name + ' · Coming later',
   atRig: name => 'Opening night · '+name+' part',

@@ -2643,3 +2643,52 @@ body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-off
 #stage[data-movement=full] ~ #card #catchLine{animation:foxGold .55s ease-out}
 @keyframes foxCatch{from{scale:.65;opacity:0}25%{scale:1.45;opacity:1}70%{scale:1;opacity:1}to{translate:-50% -22px;opacity:0}}
 @keyframes foxGold{from{background:#ffce58;box-shadow:0 0 18px #ffbb35}to{background:transparent}}
+
+/* Keep counts out of the text and preserve the tab's whole touch target. */
+#bottom button[data-count]:not([data-count=""]) {position:relative}
+#bottom #marks button[data-count]:not([data-count=""])::after,
+#bottom #stars[data-count]:not([data-count=""])::after {
+  content:attr(data-count);position:absolute;right:1px;top:1px;
+  min-width:16px;width:auto;height:16px;padding:0 2px;border-radius:9px;
+  color:var(--wine);background:var(--mint);font-weight:bold;line-height:16px
+}
+#pupils .row[data-best=yes],#rigs .partChoice[data-ready=yes] {
+  box-shadow:inset 3px 0 var(--mint);background:#18403d;padding-left:5px
+}
+#pupils .pair {flex-wrap:wrap;white-space:normal;line-height:1.1;min-width:0}
+#bestMove,#openAll {width:100%;margin:4px 0;white-space:normal;line-height:1.2;--edge-col:var(--mint)}
+#open,#rigs .partChoice>[data-hold] {
+  flex:0 1 48%;width:auto;min-width:106px;max-width:52%;padding:4px;
+  white-space:normal;line-height:1.15
+}
+#props button[data-repay]:not([data-repay=""]) {height:auto;min-height:62px!important;white-space:normal}
+#props button[data-repay]:not([data-repay=""])::after {
+  content:attr(data-repay);line-height:1.08;letter-spacing:-.025em;color:var(--mint)
+}
+.rung small[id^=net],.rung small[id^=estimate] {color:var(--gold)}
+.rung small[id^=route] {background:linear-gradient(to right,#347766 0 var(--fill),#3a1d2b var(--fill));padding:4px;border-radius:4px}
+.frame .rung [data-net][data-confirm]::after {content:attr(data-confirm) " · " attr(data-net)}
+#autoLog:not(:empty) {margin-top:12px;border-top:1px solid var(--line)}
+#autoLog .row {min-height:26px}
+#wares .levels button[data-keeps] {height:auto;min-height:64px!important;line-height:1.1;flex:1 1 0}
+#wares [data-keeps]::after {display:block;white-space:normal;content:attr(data-keeps);color:inherit}
+#tricks .medals {letter-spacing:-.02em}
+@layer typography {
+  body #tricks :is(.medals,.offer),body #rigs .partChoice>[data-hold] {font-size:var(--caption)!important}
+}
+@media (max-height:760px), (max-width:540px) {
+  /* Up to nine 44px trick rows, Auto, three level purchases and repeats.
+     The dialog owns the space normally reserved for both navigation bars. */
+  #drawer:has(#starShop:not([hidden])) {
+    top:env(safe-area-inset-top,0px);height:calc(var(--visible,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+    padding-inline:4px;max-height:none
+  }
+  #drawer:has(#starShop:not([hidden])) #drawerHead {height:44px}
+  #starShop .heading {display:none}
+  #starShop #wares :is(.levels,.repeats) .pair {line-height:16px}
+  #starShop .row {gap:0 3px;line-height:1.08}
+  #tricks .pair {min-width:0}
+  #tricks .medals {margin:0;line-height:1.05}
+  #tricks .row button {width:48px;flex-shrink:0}
+  #owned {line-height:14px}
+}

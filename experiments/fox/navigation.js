@@ -24,7 +24,7 @@ export const stops=['stage','parts','school','manager'];
 export function itinerary(v,limit=9){
   const row=limit>=2 && v.job>=2?stops.slice(0,2):[stops[0]];
   if(v.apprentices)row.push(stops[2]);
-  if(v.auto.encore)row.push(stops[3]);
+  if(v.auto.encore||v.auto.tour||v.auto.school)row.push(stops[3]);
   return row;
 }
 // A single adjacent screen needs just one arrow. Swipes wrap either way.

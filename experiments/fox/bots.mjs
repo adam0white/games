@@ -190,7 +190,7 @@ export function run(name, days, omit = 0, trace = false, seed = 173, fixed = fal
     const stage = v.jobs.find(
       (j) =>
         j.job !== omit &&
-        j.rehearsal.forecast.ready &&
+        j.rehearsal.forecast.canReset &&
         j.rehearsal.forecast.now.gain >= (j.rehearsal.openings ? 4 : 1)
     );
     if (stage) {
@@ -422,7 +422,7 @@ export function newestWalk(){
   const {first:f}=latest;
   const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
   const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
-  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.43.1':after[i]})));
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.44.0':after[i]})));
   assert.equal(latest.playable.length,9);
   for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
   assert.deepEqual(after,reference);

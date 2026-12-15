@@ -94,7 +94,7 @@ for(const [stage,target] of Object.entries(destinations))for(const base of [agen
   assert.equal(run.screen,'house');
   if(['encore','tour','school'].includes(target)){
     assert.equal(p.get('curtain').dataset[target],'yes',stage);
-    assert.equal(p.get('playNext').dataset.detail,W.guidedShow);
+    assert.notEqual(p.get('playNext').dataset.detail,W.guidedShow);
   }else{
     assert.equal(p.get('stage').dataset.job,target,stage);
     assert.equal(p.get('moonTale').textContent,W.frame.lessonButton);
@@ -130,6 +130,10 @@ async function open(i,show,search){
 
 for(const show of [false,true])for(const [i,id] of list.entries()){
   const p=await open(i,show,assist);
+  if(id==='street' && p.state().scene.phase==='place'){
+    p.event('down',1);p.event('up',1);p.frame();
+    assert.notEqual(p.state().scene.phase,'place');
+  }
   let taps=0;
   for(let k=0;k<1800 && p.get('card').hidden;k++){
     const m=window.__foxCue;
