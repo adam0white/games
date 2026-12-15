@@ -6,6 +6,7 @@ import { drag } from '../../kit/drag.js?v=2';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
+import { keyLine, keyAssist } from '../../kit/keys.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -396,7 +397,8 @@ window.addEventListener('keydown', e => {
     if (screen === 'play') pause(); else if (screen === 'paused') resume(); else if (screen === 'book') show(fromBook);
     e.preventDefault(); return;
   }
-  if (!canTouch() || pointer !== null || document.activeElement !== field) return;
+  // With ?keys=1 the keys also work while nothing has focus (after a mouse click on Next bed, say).
+  if (!canTouch() || pointer !== null || (document.activeElement !== field && !(keyAssist() && document.activeElement === document.body))) return;
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     if (e.repeat) return;
@@ -483,3 +485,5 @@ hint(field, { kind:'hold-and-move', key:'night-sand:hint', played:save.completed
     return window.innerHeight - r.top - r.height * bed.hint.y/H;
   } });
 requestAnimationFrame(frame);
+// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
+keyLine(() => t('keys'));

@@ -138,6 +138,17 @@
       "legacyOrigin": "https://word.adamwhite.work",
       "redirectEnabled": false,
       "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc"
+    },
+    {
+      "slug": "watch",
+      "source": {
+        "repository": "https://github.com/adam0white/human-framework",
+        "commit": "e233e9ead9dcc085be148877d69d6fd250be41d8"
+      },
+      "saveSchema": "night-watch-snapshot@26",
+      "ciBrowsers": [
+        "chromium"
+      ]
     }
   ]
 }

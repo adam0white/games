@@ -9,6 +9,7 @@ import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js';
@@ -1812,3 +1813,5 @@ function restoreAfterReload() {
 if (!restoreAfterReload()) show('menu');
 translatePage();
 requestAnimationFrame(frame);
+// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
+keyLine(() => translate('keyboard'));

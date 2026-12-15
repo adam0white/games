@@ -14,6 +14,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's re
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -865,3 +866,5 @@ layout(); demo(); menu(); show('menu');
 // The daily button shows only once day 1 has a star; a link to the daily does nothing before that.
 if (query.get('daily') === '1' && starsOf(1) > 0) $('daily').click();
 requestAnimationFrame(frame);
+// With ?keys=1 the keys show at the foot of the screen (kit/keys.js keyLine); without it this does nothing.
+keyLine(() => t('desk'));
