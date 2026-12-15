@@ -19,8 +19,8 @@ import {
   type Suggestion,
   type SuggestionResolution,
 } from './actor.ts';
-import { type PostId, postSection, type SectionId, type WatcherId } from './config.ts';
-import { alert, fearAt, litSection, PRESS_STRENGTH, presentIds, ringBell, theSection } from './night.ts';
+import { type PostId, postSection, type SectionId, theSection, type WatcherId } from './config.ts';
+import { alert, fearAt, litSection, PRESS_STRENGTH, presentIds, ringBell } from './night.ts';
 import { beginMomentRecord } from './night-records.ts';
 import { familyWords, isPost, KEEPER_ID, nameOf, personOf, them, villager, WatchWorld } from './people.ts';
 import { installActorViews, type Press, type WatchState } from './state.ts';

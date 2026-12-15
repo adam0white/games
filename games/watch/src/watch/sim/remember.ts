@@ -3,11 +3,11 @@
  * the farewell to someone who died. Only things that happened are kept, and every sentence here is made from one of
  * them. The game keeps this itself, since the people's own past is let go of as the winter passes (`WatchActors`).
  */
+
 import type { Person } from './actor.ts';
 import { spousesOf } from './actor-life.ts';
-import { DAY, SECTION_IDS, type SectionId, type WatcherId } from './config.ts';
+import { DAY, SECTION_IDS, type SectionId, theSection, type WatcherId } from './config.ts';
 import { ageOf, childrenOf, householdOf, living, seasonNow, toldYear } from './life.ts';
-import { theSection } from './night.ts';
 import { nameOf, their, villager } from './people.ts';
 import type { NightNote, WatchState } from './state.ts';
 

@@ -1,12 +1,13 @@
 /** What the dawn page says and what its picture shows agree, over several nights. */
+
 import { expect, it } from 'vitest';
 import { planInputs } from '../../../test/watch/plans.ts';
 import { sceneStateFrom } from '../ui/scene/adapter.ts';
 import { die } from './actor-life.ts';
-import { SECTION_IDS, type SectionId } from './config.ts';
+import { SECTION_IDS, type SectionId, theSection } from './config.ts';
 import { living, readDeaths } from './life.ts';
 import { catchLeaving } from './moments.ts';
-import { newGame, theSection } from './night.ts';
+import { newGame } from './night.ts';
 import { WatchRun } from './run.ts';
 import type { WatchState } from './state.ts';
 import { buildFrame, type Frame } from './view.ts';

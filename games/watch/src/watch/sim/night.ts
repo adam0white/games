@@ -93,6 +93,7 @@ import {
   sectionDef,
   THREATS,
   type ThreatKind,
+  theSection,
   WATCH_CAST,
   type WatcherId,
   WINTER_RULES,
@@ -327,11 +328,6 @@ export function capital(t: string): string {
 
 function grainSacks(count: number): string {
   return `${count.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${count === 1 ? 'sack' : 'sacks'}`;
-}
-
-/** "the west wall", "the Gate". */
-export function theSection(id: SectionId): string {
-  return id === 'gate' ? 'the Gate' : `the ${sectionDef(id).name.toLowerCase()}`;
 }
 
 /** Draws the night at dusk: the lead threat, the scout's line and the waves. */

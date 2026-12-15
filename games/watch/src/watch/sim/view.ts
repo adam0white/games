@@ -29,6 +29,7 @@ import {
   type SectionId,
   THREATS,
   type ThreatKind,
+  theSection,
   type WatcherId,
   WINTER_RULES,
 } from './config.ts';
@@ -45,7 +46,6 @@ import {
   nightEnd,
   presentIds,
   TOKEN_LINGER,
-  theSection,
 } from './night.ts';
 import {
   type NightAct,
