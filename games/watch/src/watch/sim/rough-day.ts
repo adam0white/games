@@ -25,7 +25,7 @@ import {
 import { flushActors, physicalLedger, schedulePrayerDay } from './actor-world.ts';
 import { DAY } from './config.ts';
 import { minuteMs } from './hf4.ts';
-import { chronicle, dayHook, dayOfYear, readDeaths } from './life.ts';
+import { ageOf, chronicle, dayHook, dayOfYear, HARVEST_DAY, readDeaths } from './life.ts';
 import { keepWorks } from './remember.ts';
 import { installActorViews, type RoughDay, type WatchState } from './state.ts';
 
@@ -70,24 +70,48 @@ export function offerEach(s: WatchState, people: readonly Person[], offersOf: (p
     ),
   );
 }
-const ration = (s: WatchState): number => (s.yearGrain.hungry ? 0.35 : 0.6);
+/** What one meal gives. After a hungry thaw everyone eats less until the new grain is in. */
+export const ration = (s: WatchState): number =>
+  s.yearGrain.hungry && dayOfYear(s) < HARVEST_DAY ? 0.35 : 0.6;
 
-/** The village's meal is the host's: it is eaten whatever the day was spent on. */
+function serve(s: WatchState, p: Person, name: string, food: number, water: number, at?: number): void {
+  const eaten = `watch:${name}:${p.id}:${Math.floor((at ?? s.minute) / DAY)}`;
+  actorInput(
+    s,
+    'body.received',
+    {
+      person: p.id,
+      evidenceId: eaten,
+      receipt: { type: 'consumed', actionReceipt: eaten, received: { food, water } },
+    },
+    undefined,
+    // Without an hour it is now, which may be a moment after the minute that has just closed.
+    at === undefined ? undefined : minuteMs(at),
+  );
+}
+
+/** A child at the breast uses up food half as fast again as a grown person, and a village's one meal starves it. */
+const NURSED_YEARS = 2;
+const NURSING = [10 * 60, MEAL, 18 * 60];
+/**
+ * The village's meal is the host's: it is eaten whatever the day was spent on. The youngest are nursed through the day
+ * as well, and do not go short when the granary does.
+ */
 export function serveMeal(s: WatchState, people: readonly Person[], day: number): void {
   for (const p of people) {
-    const eaten = `watch:meal:${p.id}:${day}`;
-    actorInput(
-      s,
-      'body.received',
-      {
-        person: p.id,
-        evidenceId: eaten,
-        receipt: { type: 'consumed', actionReceipt: eaten, received: { food: ration(s), water: 1 } },
-      },
-      undefined,
-      minuteMs(day * DAY + MEAL),
-    );
+    serve(s, p, 'meal', ration(s), 1, day * DAY + MEAL);
+    if (ageOf(p, s.minute) >= NURSED_YEARS) continue;
+    for (const [i, at] of NURSING.entries())
+      if (day * DAY + at > s.minute) serve(s, p, `nursing-${i}`, 0.4, 0.5, day * DAY + at);
   }
+}
+
+/**
+ * Breakfast comes with waking and supper with the end of the day's work. Whoever did not sleep, or could not work, is
+ * given it now, so that one bad hour does not also cost them their food.
+ */
+export function serveMissed(s: WatchState, people: readonly Person[], name: 'breakfast' | 'supper'): void {
+  for (const p of people) serve(s, p, name, ration(s), 0.5);
 }
 
 export const nightSleep = (p: Person, day: number): Offer =>
@@ -100,6 +124,14 @@ export const nightSleep = (p: Person, day: number): Offer =>
     mode: 'sleep',
     advertises: { sleep: 0.9, rest: 0.5 },
   });
+
+/** The hours after midnight at which whoever is still awake may lie down until the morning. */
+export const LATE_TO_BED = [0, 3 * 60];
+export const lateSleep = (p: Person, day: number, from: number): Offer => ({
+  ...nightSleep(p, day),
+  id: `quiet:${day}:late-sleep:${from}`,
+  durationMs: minuteMs(RISE - from),
+});
 
 const alive = (s: WatchState): Person[] => actorPeople(s).filter((p) => p.body.alive);
 

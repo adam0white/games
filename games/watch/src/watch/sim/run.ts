@@ -286,7 +286,9 @@ export function endState(s: WatchState): EndState {
  * 10: each pair waits one year after a proposal; legacy pages without proposalHolds retain the old rules.
  * 20–22: immediate dusk decisions and an explicit silence input.
  * 27: repairs to night requests and the dawn account.
- * 29: the one scenario in play; its saves hold the people themselves (`ActorState.copy`).
+ * 30: the one scenario in play. Whoever is kept from bed may still lie down late, infants are nursed, and a hungry
+ *   village eats its fill again from the harvest.
+ * 29: saves hold the people themselves (`ActorState.copy`).
  * 28: still stretches of the night, and the days nobody watches, are lived in longer steps.
  */
 export function scenarioForState(s: WatchState, scenario = WATCH_SCENARIO_VERSION): number {

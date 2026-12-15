@@ -11,7 +11,7 @@
 // (two on one phone), 'friend-link' (a friend by link or room code), 'online' (strangers matched online). List every
 // way the game offers; the page shows them on the card and filters by them: Solo ('solo'), With a friend ('same-phone'
 // or 'friend-link') and Online ('online'). trTitle: the game's own Turkish title, only where the game itself shows one
-// (its words.js), so the all-games page and /today/ call it what the game calls it.
+// (its words.js), so the all-games page and /today/ call it what the game calls it. story: a story game (the Story filter).
 export const MAIN = [
   ['/lantern/', 'Lantern', 'Steer a little boat down a dark river and keep its flame lit until dawn.', { players: ['solo', 'same-phone', 'friend-link', 'online'], trTitle: 'Fener' }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
   ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat weaker animals, and pick what you become next.', { players: ['solo'], trTitle: 'Karınca Terfisi' }],
@@ -22,19 +22,18 @@ export const MAIN = [
   ['/crumbwar/', 'Crumbwar', 'Lead a colony in a busy room: carry food home, bite rivals, grow.', { players: ['online'] }], // bots fill an empty room
   ['/defence/', 'Body Defense', 'Hold five places in one small body with immune cells you open, grow and signal.', { players: ['solo'], trTitle: 'Vücut Savunması' }],
   ['/fox/', 'The Fox Ate the Moon', 'Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands.', { players: ['solo'] }],
+  // The story games (owner, 2026-12-15: "just like how Exile is a main game, these are too, just with extra capabilities").
+  // Built from games/<slug>/, not experiments/<slug>/. Lines are shortened from games/<slug>/index.html.
+  ['/murmur/', 'The Two Voices', 'Spend six days as one of the voices in Dilan’s head.', { players: ['solo'], story: true }],
+  ['/stairwell/', 'The Stairwell', 'Look after seven flats and listen to what the residents tell you.', { players: ['solo'], story: true }],
+  ['/watch/', 'The Night Watch', 'Assign watchers at dusk, then carry the lantern through a walled village.', { players: ['solo'], story: true }],
+  ['/pass/', 'The Pass', 'Run six dinner services in your late aunt’s restaurant.', { players: ['solo'], story: true }],
+  ['/glance/', 'Glance', 'Work the night desk through a stormy week and read what the keepers saw.', { players: ['solo'], story: true }],
+  ['/rope/', 'The Rope', 'Lead five people up a mountain and back.', { players: ['solo'], story: true }],
 ];
 
-// The story games, in their own order. The all-games page shows them after MAIN under All and Solo, and alone under Story
-// (hub.js; owner, 2026-12-15). Other pages that read MAIN do not list them. Lines are shortened from
-// games/<slug>/index.html.
-export const STORY = [
-  ['/murmur/', 'The Two Voices', 'Spend six days as one of the voices in Dilan’s head.', 'Altı gün boyunca Dilan’ın zihnindeki seslerden biri ol.'],
-  ['/stairwell/', 'The Stairwell', 'Look after seven flats and listen to what the residents tell you.', 'Yedi daireli bir apartmana göz kulak ol, sakinlerini dinle.'],
-  ['/watch/', 'The Night Watch', 'Assign watchers at dusk, then carry the lantern through a walled village.', 'Gün batımında nöbetçileri görevlendir, sonra surlarla çevrili köyde feneri taşı.'],
-  ['/pass/', 'The Pass', 'Run six dinner services in your late aunt’s restaurant.', 'Teyzenden kalan restoranda altı akşam servisini yönet.'],
-  ['/glance/', 'Glance', 'Work the night desk through a stormy week and read what the keepers saw.', 'Fırtınalı bir hafta boyunca gece nöbeti tut ve görevlilerin gördüklerini oku.'],
-  ['/rope/', 'The Rope', 'Lead five people up a mountain and back.', 'Beş kişiye dağa çıkarken ve dönerken liderlik et.'],
-];
+// The story games: the main games marked `story`. The people in them are simulated and can say no.
+export const STORY = MAIN.filter(([, , , more]) => more?.story);
 
 // Stand-alone experiments, each waiting for a play and a decision: fold into a bigger game, move to small games, or drop.
 // Empty since 2026-11-29: the owner moved all ten into the small games ("Other experiments can be moved into small

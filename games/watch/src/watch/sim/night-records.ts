@@ -128,15 +128,15 @@ export function postingStatus(s: WatchState, who: WatcherId): string | null {
   const press = s.press[who] ?? 'ask';
   const effect =
     press === 'urge'
-      ? 'Urge: more pressure may cost goodwill.'
+      ? 'You urged them. Pressing hard can cost you goodwill.'
       : press === 'insist'
-        ? 'Insist: treats this as a duty and earns no goodwill.'
-        : 'Ask: a lower-pressure request.';
+        ? 'You insisted. That earns you no goodwill.'
+        : 'You asked.';
   const r = s.nightRecords?.findLast(
     (r) => r.nightStart === s.nightStart && r.by === who && r.kind === 'hold' && !r.moment,
   );
   if (r) return `${effect} ${requestStatus(s, r)}`;
-  return `${effect} ${s.phase === 'dusk' ? 'Waiting for their answer.' : s.place[who] === post ? 'Started: at the assigned post.' : 'Waiting to see them at the post.'}`;
+  return `${effect} ${s.phase === 'dusk' ? 'No answer yet.' : s.place[who] === post ? 'They went.' : 'They are not there yet.'}`;
 }
 export function beginMomentRecord(
   s: WatchState,
@@ -195,23 +195,21 @@ function requestStatus(s: WatchState, r: NightRecord): string {
   const name = nameOf(s, r.by);
   switch (r.answer) {
     case 'begun':
-      return `Started: ${name} began.${r.ended?.status === 'completed' ? ' Done: the action finished.' : r.ended?.status === 'interrupted' ? ' Interrupted before completion.' : r.ended?.status === 'failed' ? ' The action failed.' : ''}`;
+      return `${name} agreed${r.ended?.status === 'completed' ? ' and did it' : r.ended?.status === 'interrupted' ? ' and began, but had to stop' : r.ended?.status === 'failed' ? ', but could not do it' : ''}.`;
     case 'refused':
-      return `Heard and refused: ${name} declined. ${refusalReason(s, r)}`;
+      return `${name} said no. ${refusalReason(s, r)}`;
     case 'deferred':
-      return `Heard and deferred: ${name} put it off. ${refusalReason(s, r)}`;
+      return `${name} put it off. ${refusalReason(s, r)}`;
     case 'modified':
-      return `Heard: ${name} chose something else. ${refusalReason(s, r)}`;
+      return `${name} chose to do something else. ${refusalReason(s, r)}`;
     case 'not-started':
       return `${name} did not start.`;
     case 'replaced':
-      return 'A newer request replaced it.';
+      return 'You asked for something else after that.';
     case 'expired':
-      return `Expired: ${name} did not answer in time.`;
+      return `${name} gave no answer in time.`;
     default:
-      return r.answeredAt === undefined
-        ? `Waiting for ${name} to answer.`
-        : `Heard and accepted: waiting for ${name} to start.`;
+      return r.answeredAt === undefined ? `${name} has not answered yet.` : `${name} agreed.`;
   }
 }
 
@@ -240,7 +238,7 @@ export function followNightRecords(
             section: r.section,
             who: r.by,
             slowed: false,
-            text: `Heard and accepted: ${nameOf(s, r.by)} chose to follow your request.`,
+            text: `${nameOf(s, r.by)} agrees to what you asked.`,
           });
       }
       if (e.kind === 'decide' && e.affordanceId !== r.affordance) {
@@ -370,8 +368,8 @@ export function nightHistory(s: WatchState, who: WatcherId): string[] {
                   : `${r.kind === 'relieve' ? 'relieve' : 'help'} ${nameOf(s, r.who)} at ${theSection(r.section)}`;
       let line = `Asked ${name} to ${request} ${nightTime(r.sentAt)}. `;
       if (r.answer !== 'begun') return line + requestStatus(s, r);
-      line += `Started: ${name} began ${r.affordance === 'sleep' ? 'to rest' : `to ${request}`} ${nightTime(r.answeredAt ?? r.sentAt)}.`;
-      if (r.ended?.status === 'completed') line += ' Done: the action finished.';
+      line += `${name} agreed and began ${r.affordance === 'sleep' ? 'to rest' : `to ${request}`} ${nightTime(r.answeredAt ?? r.sentAt)}.`;
+      if (r.ended?.status === 'completed') line += ' It is done.';
       if (r.ended?.observed)
         line += ` ${name} ${r.affordance === 'sleep' ? (r.ended.status === 'completed' ? 'finished resting' : 'stopped resting') : 'stopped'} ${nightTime(r.ended.at)}${r.ended.status === 'interrupted' ? ' after an interruption' : ''}.`;
       if (r.returned && !r.ended?.observed && r.affordance === 'sleep')
