@@ -616,7 +616,8 @@ export function chooseBuilding(
   if (event?.data.kind !== 'decision') throw Error('HF did not provide the resident decision.');
   if (suggestion && speakVerdict) {
     // HF records both the verdict and wording at the decision boundary. The
-    // game displays that reading; it never selects or paraphrases a verdict.
+    // game displays that reading. It never selects a verdict. From @20, the raise
+    // request passes speakVerdict = false and words HF's verdict itself.
     const reply = buildingEngine(world)
       .inspect({
         perspective: { kind: 'person', observer: person },
