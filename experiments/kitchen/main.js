@@ -263,7 +263,7 @@ function beginDay() {
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
   staffIn();
   song?.start(seed);
-  rec.start({ ...tamperMark(), day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), strict: opts.get('strict'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
+  rec.start({ ...tamperMark(), day: save.day, tier: save.tier, grade: +gradeNow().toFixed(2), tutorial: !save.tutorial, pace: opts.get('pace'), lag: opts.get('lag'), strict: opts.get('strict'), extra: opts.get('extra'), look: lookId, tool: tools.use, trayskin: trays.use, sound: save.sound, music: musicOn });
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
@@ -365,7 +365,7 @@ function stepCatch(dt) {
       rec.event('extra', { how: 'shake', id: e.it.id });
     } else if (e.type === 'tipped') {
       // A second wrong one while the first is still on the tray: everything slides off and the order starts over.
-      g.restarts++; rec.event('extra', { how: 'tipped', id: e.it.id });
+      g.restarts++; g.extras++; day.extras++; rec.event('extra', { how: 'tipped', id: e.it.id });
       for (const m of [...art.tray.load.children]) { art.tray.load.remove(m); flyAway(m, trayX + (Math.random() - 0.5) * 0.5, true); }
       { const m = meshes.get(e.it.n); if (m) { meshes.delete(e.it.n); flyAway(m, trayX, true); } }
       clearCatch(); SFX.wrong(); buzz([60, 40, 60, 40, 90]); art.shake(1.4); ticket(); banner(t('tipped'), t('tippedSub'));
@@ -399,17 +399,18 @@ function catchDone() {
 const LIVE_SEEN = 'kitchen-liveseen';   // how many times this browser has been told how to shake one off
 function liveBar(on, id = null) {
   const bar = $('liveBar'); if (!bar) return;
-  if (!on) { if (bar.style.display !== 'none') { bar.style.display = 'none'; coachIf('liveTip'); } return; }
+  if (!on) { if (bar.style.display !== 'none') { bar.style.display = 'none'; if (coach.key === 'liveTip' && clock - liveBar.t0 < 1) { try { localStorage.setItem(LIVE_SEEN, String(Math.max(0, (Number(localStorage.getItem(LIVE_SEEN)) || 0) - 1))); } catch {} }   /* a line that was up for under a second was not read: it does not count as told */ coachIf('liveTip'); } return; }
   const cost = sim.payCost(save), can = save.coins >= cost;
   $('liveToss').innerHTML = `<b>🗑️</b><span><em>${t('liveToss')}</em> <i class="coin"></i>${cost}</span>`; $('liveToss').disabled = !can; $('liveToss').setAttribute('aria-label', t(can ? 'pay' : 'payPoor', { n: cost }));
   $('liveTip').innerHTML = `<b>↺</b><span><em>${t('liveOver')}</em></span>`; $('liveTip').setAttribute('aria-label', t('liveOver'));
   bar.style.display = 'flex';
   let n = 0; try { n = Number(localStorage.getItem(LIVE_SEEN)) || 0; } catch {}
-  if (n < 3) { try { localStorage.setItem(LIVE_SEEN, String(n + 1)); } catch {} coach(t('liveTip')); coach.key = 'liveTip'; }
+  if (n < 3) { try { localStorage.setItem(LIVE_SEEN, String(n + 1)); } catch {} coach(t('liveTip')); coach.key = 'liveTip'; liveBar.t0 = clock; }
 }
 // The bin stands at the edge a stuck thing is carried to. It shows for the whole of a live catch, so the way out is
 // on screen before it is needed, and it calls for attention while something is stuck.
 function stepBin(live) {
+  { const bar = $('liveBar'), vis = screen === 'play' && !paused ? '' : 'hidden'; if (bar.style.visibility !== vis) bar.style.visibility = vis; }   /* never above the pause card */
   const bin = $('bin'), c = g?.catch, on = live && phase === 'catch' && !!c?.live;
   if (!on) { if (bin.style.display !== 'none') bin.style.display = 'none'; return; }
   const p = worldPx(sim.BIN_SIDE * (trayEdge() + c.half * LANE.s * 0.55), LANE.y0 + 0.02);
@@ -1124,7 +1125,7 @@ function openWheel(ctx) {
   $('wheelItems').innerHTML = ids.map((id, i) => {
     const a = (i / ids.length) * Math.PI * 2 - Math.PI / 2, r = 40, off = id === 'hire' && staff.length >= sim.STAFF_MAX;
     const num = id === 'rob' ? `+${sim.robTake(save, g.recipe)}` : id === 'hire' ? `−${t('staffWage', { n: sim.wage(save.tier) })}` : '';   /* the two actions that move coins say how many */
-    return `<button data-w="${id}" style="left:${50 + Math.cos(a) * r}%;top:${50 + Math.sin(a) * r}%" ${off ? 'disabled' : ''}><span>${WHEEL_ICON[id]}</span><small>${t('w_' + id)}</small>${num ? `<em>${esc(num)}</em>` : ''}</button>`;
+    return `<button data-w="${id}"${sim.WHEEL[id].back && id !== 'fight' ? '' : ' class="deal"'} style="left:${50 + Math.cos(a) * r}%;top:${50 + Math.sin(a) * r}%" ${off ? 'disabled' : ''}><span>${WHEEL_ICON[id]}</span><small>${t('w_' + id)}</small>${num ? `<em>${esc(num)}</em>` : ''}</button>`;
   }).join('');
   $('wheelMid').textContent = ctx === 'payback' ? t('letGo') : '✖';
   $('wheelNote').textContent = ctx === 'payback' ? '' : t(g.mood ? 'wheelNoteMood' : 'wheelNoteCalm');
@@ -2014,7 +2015,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys.delete(e.key); if ((e.key === ' ' || e.key === 'Enter') && phase === 'fry') letGo(); });
 
 $('swap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapTap(); });   // its own tap only: it does not reach the stove, the dial or the knife
-for (const [id, fn] of [['liveToss', liveToss], ['liveTip', liveOver]]) { $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); }); $(id).addEventListener('click', e => { if (e.detail === 0) fn(); }); }   // its own tap only: it never moves the tray; a keyboard press arrives as a click with no pointer
+for (const [id, fn] of [['liveToss', liveToss], ['liveTip', liveOver]]) { $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.button > 0) return; fn(); }); $(id).addEventListener('click', e => { if (e.detail === 0) fn(); }); }   // its own tap only: it never moves the tray; a keyboard press arrives as a click with no pointer
 $('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'chop' && cook?.kind === 'chop' && !cook.slide && !cook.strike) aimNearest(); strike(); });
 // While the pieces stand still the button cuts the uncut piece nearest the knife; once they slide, aiming is the player's job.
 function aimNearest() { const p = cook.pieces.filter(q => !q.done).sort((a, b) => Math.abs(a.m.position.x - aim) - Math.abs(b.m.position.x - aim))[0]; if (p) aim = p.m.position.x; }
@@ -2049,7 +2050,7 @@ $('quit').addEventListener('click', () => {
   else if (day && g) rec.end('left', { day: save.day, tier: save.tier, served: day.served, guest: day.i });
   if (g?.model) g.model.gone = true;
   for (const e of day?.line ?? []) if (e.model) e.model.gone = true;   // a guest still walking to a seat does not arrive on the menu
-  clearCatch(); for (const m of cook?.items ?? []) art.world.remove(m); for (const b of cook?.bits ?? []) art.world.remove(b.m); for (const p of cook?.pieces ?? []) art.world.remove(p.m); if (dish) { art.world.remove(dish); dish = null; }
+  clearCatch(); for (const f of flying) art.world.remove(f.m); flying.length = 0; for (const m of cook?.items ?? []) art.world.remove(m); for (const b of cook?.bits ?? []) art.world.remove(b.m); for (const p of cook?.pieces ?? []) art.world.remove(p.m); if (dish) { art.world.remove(dish); dish = null; }
   g = null; cook = null; day = null; rush = null; clearRush(); phase = 'idle'; waits = []; fingerOff(); coach(null); gauge(null);
   art?.register.close();
   show('menu');
@@ -2120,7 +2121,7 @@ function frame(now) {
     if (g && phase === 'catch') { const w = (clock - g.catchT0) / TUNE.patience; $('patience').firstElementChild.style.transform = `scaleX(${Math.max(0, 1 - w)})`; $('patience').firstElementChild.style.background = w > 0.75 ? '#ff6b6b' : w > 0.5 ? '#ffb347' : ''; }
     for (const b of cook?.bits ?? []) { if (b.t > 0.6) continue; b.t += dt; b.v.y -= 6 * dt; b.m.position.addScaledVector(b.v, dt); if (b.m.position.y < b.y0) { b.m.position.y = b.y0; b.v.set(0, 0, 0); b.t = 1; settle(b.m); } b.m.rotation.z += dt * 6 * Math.sign(b.v.x); }
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt; f.v.y -= 9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.z += dt * 10; if (f.t > 1.2) { art.world.remove(f.m); flying.splice(i, 1); } }
-    for (const m of art.tray.load.children) if (m.userData.stuck) { m.rotation.z = Math.sin(clock * 16) * 0.35; m.position.y = 0.1 + Math.abs(Math.sin(clock * 8)) * 0.05; }
+    for (const m of art.tray.load.children) if (m.userData.stuck && !calm) { m.rotation.z = Math.sin(clock * 16) * 0.35; m.position.y = 0.1 + Math.abs(Math.sin(clock * 8)) * 0.05; }
     for (const m of art.tray.load.children) if (m.userData.drop > 0) { m.userData.drop = Math.max(0, m.userData.drop - dt); m.position.y += -m.userData.drop * dt * 2; }
     if (slide && dish) { slide.t = Math.min(1, slide.t + dt * 2.2); dish.position.lerpVectors(slide.from, slide.to, elasticOut(slide.t) * 0.3 + slide.t * 0.7); dish.position.y = TOP + Math.sin(slide.t * Math.PI) * 0.15; if (slide.t >= 1) slide = null; }
     if (phase !== 'chop') art.knife.rest();

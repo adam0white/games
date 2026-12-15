@@ -1420,6 +1420,27 @@ free way out now exists. `--off` makes every live row equal its card row (checke
 Tried and dropped. Shaking it off at either edge with a 0.3 s hold: the free way cost no time, so paying was never worth it. A line of
 explanation under the setting: no permanent explaining text. Live rule during famous-chef visits: their one-retry rule is the point of the visit.
 
+Review of this slice (another model, adversarial, 10 findings; 8 fixed here). Fixed: a right or middle click on Toss or Start over
+did the action; the two buttons sat above the pause card; flying food survived Quit into the next run; reduced motion still rocked the
+stuck thing; the first-three-times coach line could be used up unseen when two wrong things landed in one frame; the tip did not count
+as a wrong catch in the records; run records did not carry the `extra` setting; the day card left out toss fees. Left: two tabs
+overwriting each other's save (older fault, in the bug sweep); the bin can touch the top of a five-row ticket at 320 px.
+
+Slice 2, same round: what the four playtests agreed on.
+- Story day card: rows now sum to the change in the wallet. New rows: tossed wrong catches, "Rewards and specials" (mission rewards,
+  specials, a won fight: whatever no other row names), and "Today". Checked on a day with a hired cook: 126 + 46 − 32 + 120 = +260,
+  wallet 310 to 570. The Rush end card is not itemised yet.
+- Shop: cards keep their places for one visit (a purchase used to re-sort them under the finger); the rank box shows
+  "Buildings B + rank F = T · N more coins to go" (`sim.rankCost`); the dead rank button scrolls to the next purchase and its text no
+  longer says "1000" beside "Save 888 more".
+- Wheel: a line above the ring says what a prank does to this guest (moody: tip up a quarter; calm: no tip). Rob shows its coins,
+  Hire its daily wage; Rob, Hire and Fight are tinted because the line is not true of them. Names fit their circles (two lines). The
+  opening spin is 0.3 s, the same as the tap guard, so no tap is swallowed while it still moves.
+  Not done: the eight pranks still differ only in animation.
+- Pause card: settings sit in a fixed two-column grid, so a label change no longer moves the next button. "Guests: strict/kind" is now
+  "Judging: ...", "Guests: shown/tickets only" is "Guest figures: ...".
+Screens checked at rest at 390x844 (English) and 320x568 (Turkish): shop, Wheel, pause card, day card.
+
 Checks. `bots.mjs` block "live extras" (mutation: letting the order finish while stuck fails it). `walks/live.mjs` drives the real page at
 390x844 and 320x568 (Turkish): sticks, buttons clear the ticket and are 44 px, bin, Toss, tip, R, pause, the card setting. The walk has
 one known flake ("second wrong catch never came", about 1 run in 5: the falling stream gave no second wrong item in time).
