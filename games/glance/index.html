@@ -12,13 +12,31 @@
     <link rel="apple-touch-icon" href="/glance/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- For print until the script has run, so the words never wait for a font. -->
     <link
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap"
       rel="stylesheet"
+      media="print"
     />
   </head>
   <body>
-    <div id="app"></div>
+    <!-- The title page, for the seconds before the game arrives (shared/first-title.ts). The words and their order are
+         those the game draws; test/first-title.test.ts compares the two. -->
+    <div id="app">
+      <div class="page screen title-screen" data-first-title>
+        <header class="topbar"><div class="topbar-label"><a href="https://pocketpicnic.party/?who=story" target="_top">All games</a></div><div class="topbar-actions"><button type="button" class="info" aria-label="Information" disabled>i</button><button type="button" aria-label="Game menu" disabled>≡</button></div></header>
+        <div class="page-body">
+          <h1>The Glance</h1>
+          <p class="subtitle">You work at a night desk above a valley town.</p>
+          <button type="button" class="sample-morning" disabled><canvas width="340" height="300" style="aspect-ratio: 340 / 300"></canvas><span>A good morning: the gate opened early, the level fell, the river rose later, and the town stayed dry.</span></button>
+          <p id="goal">Keep the water below the top of the dam. Keep the town dry, or warn people before it floods. You work twelve nights, through the weekend and a second week. The watch ends at the second Friday's first light, or when water comes over the top of the dam.</p>
+          <label for="first-dam">Dam for a new game</label><select id="first-dam" disabled><option>Valley dam</option></select>
+          <details><summary>Life during the watch</summary></details>
+        </div>
+        <div class="actionbar title-actions"><button type="button" class="primary" data-first-start="Start game" disabled>Loading…</button></div>
+      </div>
+    </div>
+    <footer data-first-notice style="flex: none; font-size: var(--small-size)"><p class="lk-telemetry-notice" style="position: static; box-sizing: border-box; width: 100%; margin: 0; padding: 0.25rem 0.5rem; background: #fffaf0; color: #2b2622; border: 1px solid #6b6158; font: max(14px, 0.875rem) / 1.35 system-ui; pointer-events: none; max-width: 1180px">We record and link play across games on this device.</p></footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

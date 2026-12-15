@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium, webkit } from 'playwright';
 import { type PreviewServer, preview } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { waitsForGame } from './browser.ts';
 
 let server: PreviewServer;
 let origin: string;
@@ -32,7 +33,7 @@ for (const engine of [chromium, webkit])
       try {
         const context = await browser.newContext({ viewport, extraHTTPHeaders: { DNT: '1' } });
         await context.route('https://human.adamwhite.work/**', (route) => route.abort());
-        const page = await context.newPage();
+        const page = waitsForGame(await context.newPage());
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.goto(origin);
@@ -74,7 +75,7 @@ it('opens, plays and reports unsaved choices when the browser blocks site storag
         },
       });
     });
-    const page = await context.newPage();
+    const page = waitsForGame(await context.newPage());
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(origin);
@@ -121,7 +122,7 @@ it('sends the lab only inputs, a summary and the version, to the end of the week
         await route.fulfill({ json: { ok: true, id: record.id ?? 'synthetic' }, headers });
       } else await route.abort();
     });
-    const page = await context.newPage();
+    const page = waitsForGame(await context.newPage());
     await page.clock.install();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -260,7 +261,7 @@ it('starts each current optional route through Other ways to begin', async () =>
         extraHTTPHeaders: { DNT: '1' },
       });
       await context.route('https://human.adamwhite.work/**', (route) => route.abort());
-      const page = await context.newPage();
+      const page = waitsForGame(await context.newPage());
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(origin);
@@ -283,7 +284,7 @@ it('says once that an older week cannot continue, and starts a new one', async (
   try {
     const context = await browser.newContext({ extraHTTPHeaders: { DNT: '1' } });
     await context.route('https://human.adamwhite.work/**', (route) => route.abort());
-    const page = await context.newPage();
+    const page = waitsForGame(await context.newPage());
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(origin);
