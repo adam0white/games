@@ -160,8 +160,12 @@ try{
           parseFloat(style.borderRadius)>0 && style.backgroundColor!=='rgba(0, 0, 0, 0)')
           flags.push('button-shaped detail '+name(el));
       }
-      for(const el of scope.querySelectorAll('#playStatus span,#tricks small,#wares .row:not(.levels,.repeats)>button,#owned')){
+      for(const el of scope.querySelectorAll('#playStatus span,#tricks small,#wares .row:not(.levels,.repeats,.speeds)>button,#owned')){
         if(seen(el)&&el.textContent)singleLine(el);
+      }
+      for(const el of scope.querySelectorAll('#wares .speeds>button')){
+        if(seen(el) && (el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1))
+          flags.push('clipped speed '+name(el));
       }
       for(const el of scope.querySelectorAll('.sheetHead .notice')){
         if(!seen(el))continue;

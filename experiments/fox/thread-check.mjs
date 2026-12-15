@@ -61,7 +61,7 @@ for (const hand of [early, late]) {
   ];
   for (let i = 0; i < expected.length; i++) {
     const [label, value] = expected[i];
-    assert.equal(measure(edges(moon, hand, 1)[i]), i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(2) + ' × centre to edge');
+    assert.equal(measure(edges(moon, hand, 1)[i]), i ? (value / 60).toFixed(3) + ' s late' : value.toFixed(2) + ' × center to edge');
     const link = edges(moon, hand, 1)[i];
     assert.equal(link.value, value);
     const clip = excerpt(moon, hand, link.from.tick);
@@ -202,7 +202,7 @@ for (const run of [company(1), company(2), company(3)]) {
     offline(expected,127);
     assert.ok(Math.abs(resumed.company.lifetime - expected.lifetime) < 1e-7);
     assert.deepEqual(resumed.copied, []);
-    assert.equal(resumed.company.version, '0.40.1');
+    assert.equal(resumed.company.version, '0.41.0');
   } finally {
     Date.now = clock;
   }

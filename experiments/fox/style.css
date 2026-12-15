@@ -2578,3 +2578,20 @@ main#theatre #stage[data-scene=play][data-mode=production][data-job=moon] canvas
 #sheet[data-pause=yes] #leave::after {
   content:attr(data-detail); display:block; margin-top:3px; font:13px/1.2 Arial,sans-serif;
 }
+
+#wallet[role=button]{cursor:pointer}
+#wallet[role=button]:focus-visible,[data-next=yes],.rung[data-current=yes]{outline:2px solid var(--mint);outline-offset:-2px}
+#learnFirst{text-align:center;color:var(--muted)}
+#liveHelper{display:flex;align-items:center;gap:4px;width:fit-content;max-width:100%}
+#liveHelper .face{width:22px;height:22px}
+#echoLesson{font-weight:600}
+#showSplit{margin:0;white-space:pre-line;font:600 14px/1.15 Arial,sans-serif;color:#472033}
+#wares .speeds{gap:2px}
+#wares .speeds>.pair{min-width:0;flex:1}
+#wares .speeds small{white-space:normal}
+#starShop #wares .row.speeds>button{width:clamp(48px,14vw,64px);padding-inline:1px;white-space:pre;line-height:1.15;letter-spacing:-.04em}
+#wares .repeats button{line-height:1.15}
+@layer typography{
+  body #wares .speeds>button{font-size:var(--caption)!important}
+  body #wares button:disabled{opacity:1!important;color:var(--muted)!important;--base-col:transparent;--edge-col:var(--line)}
+}

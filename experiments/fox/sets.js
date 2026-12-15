@@ -40,8 +40,9 @@ export function cueFor(n, g, held, aim) {
       const start={x:.5,y:.72};
       if (ready) return at(start,'tap',true);
       const c=g.next;
-      if (!c || g.tickCount < c.when-6) return held ? at(start,'lift') : rest;
-      return at(start,flicks[c.lane],g.tickCount>=c.when-6);
+      // Release lands on the next tick. Freeze there for the guided flick.
+      if (!c || g.tickCount < c.when-1) return held ? at(start,'lift') : rest;
+      return at(start,flicks[c.lane],true);
     }
     case 6:
       if (phase==='place') return at(aim(),'tap');
@@ -114,9 +115,20 @@ export function remaining(job,g) {
 }
 export function runSet(job,sim,first=false) {
   const count=groups[job][0]*groups[job][1];
+  // A tutorial ends at its second judged picture, even in a job whose
+  // normal bank is much later. Never synthesize a replayable short take.
+  const taught=()=>first && sim.view().sections?.length>=2;
+  const done=()=>taught() || sim.done();
+  const result=()=>{
+    const r=sim.result();
+    if(!taught())return r;
+    const rows=sim.view().sections.slice(0,2);
+    const marks=showScore({mode:'production',sections:rows},Object.keys(r.parts));
+    return {...r,...marks,passed:marks.hits===2,take:null};
+  };
   let held=false, waiting=false;
   const step=(input={})=>{
-    if (sim.done()) return;
+    if (done()) return;
     if(input.key==='bank')input={...input,key:undefined};
     const g=sim.view(), played=g.sections?.length??0;
     const start=g.phase==='ready' && !g.tickCount;
@@ -150,13 +162,11 @@ export function runSet(job,sim,first=false) {
     held=!!input.down;
     sim.step(input);
     const next=sim.view();
-    // Moon's two guided pictures end the free lesson. The next press
-    // starts all 21 pictures independently, at the regular show price.
-    if(job===1 && first && next.sections?.length===2 && !sim.done())sim.settle();
+    if(taught())return;
     if (job!==1 && next.bank && !remaining(job,next) && !sim.done()) sim.step({key:'bank'});
   };
   const view=job===1?sim.view:()=>({...sim.view(),count,...(job===5?{total:count*4}:{})});
-  return {...sim,step,view,first,get waiting(){return waiting;},
+  return {...sim,step,view,first,done,result,get waiting(){return waiting;},
     pause(){held=false;sim.pause();}};
 }
 

@@ -200,7 +200,7 @@ async function backAndEscape(file){
   p.press('moonTale');through(p);p.frame();
   assert.equal(p.get('stage').dataset.scene,'play');
   assert.ok(p.get('version').hidden);
-  assert.equal(p.get('settingsBuild').textContent,W.build('0.40.1'));
+  assert.equal(p.get('settingsBuild').textContent,W.build('0.41.0'));
   p.event('down',170);p.frames(20);
   assert.equal(p.get('stage').dataset.hold,'hold');
 }

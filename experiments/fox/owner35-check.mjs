@@ -365,11 +365,18 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     if(n===1)p.goPage('stage');
     else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].children[0].click();p.idle();}
     assert.equal(p.get('climb').dataset.to,to,key+' '+n+' '+p.get('climb').textContent);
-    let focused=false;p.get('moonTale').focus=()=>focused=true;
     p.press('climb');
     const h=p.state().run;
-    assert.ok(h.screen!=='play'||h.mode==='learn',to);
-    if(to==='practice')assert.ok(focused);
+    if(to==='practice'){assert.equal(h.screen,'play');assert.equal(h.mode,'take');}
+    else if(to!=='lesson')assert.ok(h.screen!=='play',to);
+    if(['buyer','trick'].includes(to)){
+      const row=p.get(to==='buyer'?'wares':'tricks').children[0];
+      assert.equal(row.children[1].dataset.next,'yes');
+    }
+    if(to==='part'){
+      assert.equal(p.get('climb').dataset.next,'yes');
+      assert.equal(p.get('climb').dataset.to,'lesson');
+    }
     if(to==='lesson'){through(p);assert.equal(p.state().run.mode,'learn');}
     if(['trick','buyer'].includes(to))assert.ok(p.get('drawer').open && !p.get('starShop').hidden);
     if(['encore','tour','school'].includes(to))assert.equal(p.get(({encore:'reset',tour:'loft',school:'classReset'})[to]).dataset.target,to);

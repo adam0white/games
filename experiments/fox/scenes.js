@@ -21,12 +21,8 @@ export function theatre(get,audio,reduced,done){
       data(screen,'panel',panel);
       if (!age) write(get('sceneName'),'textContent',lines[0]);
       write(get('sceneLine'),'textContent',lines[panel+1]);
-      if (!age || panel===2) write(button,'textContent',panel===2?W.continueScene:W.skipScene);
     }
-    if (!age || age===180) {
-      write(button,'hidden',age<180);write(button,'disabled',age<180);
-    }
-    css(get('sceneBar'),'--fill',(age/sceneLength*100)+'%');
+    css(get('sceneBar'),'--fill',(age/(sceneLength-1)*100)+'%');
     perf?.paint();paint?.(canvas,id,age,reduced());perf?.painted();
   }
   function finish(){
@@ -34,7 +30,7 @@ export function theatre(get,audio,reduced,done){
     screen.close();screen.hidden=true;
     done(id,repeat);
   }
-  button.addEventListener('click',()=>{if(age>=180)finish();});
+  button.addEventListener('click',finish);
   screen.addEventListener('cancel',e=>{e.preventDefault();finish();});
   return {
     finish,
@@ -42,16 +38,20 @@ export function theatre(get,audio,reduced,done){
       if(screen.open)return;
       panels=lines?[W.frame.opening,...lines]:null;
       id=screen.dataset.chapter=key;age=0;repeat=replay;
-      screen.hidden=false;screen.showModal();
-      audio.paper();draw();
+      write(button,'textContent',W.continueScene);
+      button.hidden=false;button.disabled=false;
+      screen.hidden=false;
+      draw();screen.showModal();button.focus?.({preventScroll:true});
+      audio.paper();
       if(!paint)warmArt().then(()=>{
         if(screen.open && id===key && !document.hidden)paint?.(canvas,id,age,reduced());
       });
     },
     step(){
-      if(++age>=sceneLength)return finish();
+      if(!screen.open || age>=sceneLength-1)return;
+      age++;
       if(age%panelTicks===0)audio.note(age/panelTicks);
-      if(age%4===0 && (!reduced()||age%panelTicks===0||age===180))draw();
+      if(age===sceneLength-1 || age%4===0 && (!reduced()||age%panelTicks===0))draw();
     }
   };
 }

@@ -21,8 +21,8 @@ export function income(v){
 export function balances(v,h){
   const results=v.jobs.reduce((a,j)=>a+j.rehearsal.record,0);
   const paying=h.metListeners>=3 || h.unlocked.includes('copy') && h.watchers>=3;
-  return [Math.floor(v.echoes),v.jobs[0].student?v.perSecond:null,paying?listeners(v):null,v.encores?v.applause:null,v.tours?v.bookings:null,
-    v.apprentices||null,v.encores?v.stars:null,results||null,v.schools?Math.floor(v.jobs.reduce((a,j)=>a+j.rehearsal.points,0)):null];
+  return [v.lifetime || h.unlocked.includes('counter')?Math.floor(v.echoes):null,v.jobs[0].student?v.perSecond:null,paying?listeners(v):null,v.encores?v.applause:null,v.tours?v.bookings:null,
+    v.apprentices||null,starsReady(v)?v.stars:null,results||null,v.schools?Math.floor(v.jobs.reduce((a,j)=>a+j.rehearsal.points,0)):null];
 }
 // The only constructors for house and sheet furniture. Keep existing controls
 // in place across clock updates, including a focused or held button.
@@ -126,6 +126,7 @@ export function sceneLabel(c,label,x,y,width=Infinity){
 function face(n,p=0){
   const c=nodes('canvas',null,'face');
   c.setAttribute('aria-hidden','true');
+  data(c,'portrait',n);
   c.width=c.height=88;
   portrait(c.getContext('2d'),44,44,40,n-1,p);
   return c;
@@ -150,11 +151,14 @@ export function header($,v,h,go){
     el.append(slot);
   }
   if(!el.dataset.bound){data(el,'bound','1');el.addEventListener('click',e=>{
+    if(el.tabIndex!==0)return;
     const key=e.target.closest?.('[data-slot]')?.dataset.slot;
     go(key==='sparks'?'open1':key==='rate'?'echoes':key||'echoes');
   });}
   const labels=[];
-  write(el,'disabled',!bookReady(h));
+  const interactive=bookReady(h);
+  attr(el,'role',interactive?'button':'group');
+  write(el,'tabIndex',interactive?0:-1);
   const totals=balances(v,h);
   totals.forEach((n,i)=>{
     const slot=el.children[i];
@@ -216,7 +220,7 @@ export function footer($,v,h,limit,active,ladder,go){
     data(el,'current',id===page?'yes':'');
   });
   const next=Object.values(ladder);
-  for(const [id,show] of [['curtain',next.length],['stars',v.encores],['library',bookReady(h)]]){
+  for(const [id,show] of [['curtain',next.length],['stars',starsReady(v)],['library',bookReady(h)]]){
     const b=$(id);
     write(b,'hidden',!show);
     if(show)text(b,F.names[id]);
@@ -228,11 +232,23 @@ export function footer($,v,h,limit,active,ladder,go){
   css(c,'--fill',100*Math.max(0,...next.map(r=>r.q?1:r.progress))+'%');
   for(const [id,k] of [['curtain','show'],['stars','stars'],['library','tellings']])icon($(id),k);
 }
+// Compare the same show, even on a rounded tie. A failed sample can
+// have no personal pay at all, while the helper still gets faster.
+export function propEffect(q){
+  if(!q)return '';
+  const [idle,live]=q.rows;
+  const a=number(live.from),b=number(live.to);
+  if(a!==b)return W.tileEffect(a,b);
+  if(live.gain>0)return W.showGain(number(100*live.gain));
+  if(idle.gain>0)return W.helperGain(number(100*idle.gain));
+  return W.needTelling;
+}
 export function propRow($,v,item,i,q,showTime=true){
   const b=$(item),o=v.shop[item],cost=Math.ceil(o.price),n=Math.floor(v.echoes);
-  const live=q?.rows[1];
   text($('prop'+i),F.propLevel(W[item],v.gear[item]+v.lasting[item]));
-  text($('effect'+i),live?W.tileEffect(number(live.from),number(live.to)):'');
+  const effect=propEffect(q);
+  text($('effect'+i),effect);
+  data(b,'useful',effect===W.needTelling?'no':'yes');
   const price=$(['wickPrice','clothPrice','seatPrice'][i]);
   const time=showTime && v.perSecond && (!v.auto[item] || v.paused[item]) ? Math.ceil((o.price-v.echoes)/v.perSecond):0;
   data(price,'short',number(cost));
@@ -436,6 +452,7 @@ export function ladder($,s,v,rungs,selected){
     const r=rungs[k],el=$(k),get=id=>$(id+suffix(k));
     const f=v.forecasts[k],q=r?.q,locked=!r||!f.ready;
     data(el,'locked',locked?'yes':'');data(el,'ready',q?'yes':'');
+    data(el,'current',k===selected?'yes':'');
     const status=get('ruling');
     text(get('deal'),r?F.rungs[k]:F.rung(Object.keys(F.rungs).indexOf(k)+1));
     text(status,locked?F.locked:!q?F.notYet:r.worth?F.good:F.waitChip);
@@ -472,18 +489,21 @@ export function ladder($,s,v,rungs,selected){
   }
   flag($('close'),'primary',!rungs[selected]?.q);
 }
+export const starsReady=v=>!!(v.encores || v.stars);
 function shopRows(v,h){
   const offers=[];
-  const add=(name,cost,owned,type,item,note='')=>offers.push({name,cost,owned,type,item,note});
+  const add=(name,cost,owned,type,item,note='',gate='')=>offers.push({name,cost,owned,type,item,note,gate});
   const hired=items.some(k=>v.auto[k]);
   if(hired){
     const i=v.autoTier??0;
     add(F.propBuyer,speedCosts[i],i===speedCosts.length,'faster',i,F.speedStep(intervals[i],intervals[i+1]));
-  }else if(v.encores)
-    add(F.propBuyer,v.licenses.props,false,'props','props',F.autoOffer(intervals[0]));
-  if(v.tours)for(const k of Object.keys(F.rungs)){
-    if(k==='school'&&h.manual.school<3&&!v.auto.school)continue;
-    add(F.repeatBuy(F.rungs[k]),v.licenses[k],v.auto[k],'license',k);
+  }else add(F.propBuyer,v.licenses.props,false,'props','props',F.autoOffer(intervals[0]),v.encores?'':F.afterBow);
+  // Keep future speed purchases visible beside the current step.
+  for(let i=hired?(v.autoTier??0)+1:0;i<speedCosts.length;i++)
+    add(F.propBuyer,speedCosts[i],false,'faster',i,F.speedStep(intervals[i],intervals[i+1]),F.afterSpeed(intervals[i]));
+  for(const k of Object.keys(F.rungs)){
+    const gate=k==='school' && (v.schools<3 || h.manual.school<3)?F.afterSchool:!v.tours?F.afterTour:'';
+    add(F.repeatBuy(F.rungs[k]),v.licenses[k],v.auto[k],'license',k,'',gate);
   }
   for(const k of items)add(W[k],v.shop[k].lasting,v.lasting[k]>=100,'lasting',k);
   return offers;
@@ -499,16 +519,16 @@ export function starAvailable(v,h){
     if(f.canReset)records+=f.now.gain;
     if(v.bands[i]<3||showStar(v,j)||records>=nextStar(v))return true;
   }
-  return shopRows(v,h).some(o=>!o.owned&&o.cost<=v.stars);
+  return shopRows(v,h).some(o=>!o.owned&&!o.gate&&o.cost<=v.stars);
 }
 export function syncStars($,v,h,force=false){
   const list=$('tricks');
-  notice($('drawerNotice'),starAvailable(v,h)?'':F.nextStar(nextStar(v)));
+  notice($('drawerNotice'),!v.encores || starAvailable(v,h)?'':F.nextStar(nextStar(v)));
   if(!force&&list.dataset.tours===String(v.tours))return;
   data(list,'tours',v.tours);
   for(const [i,r] of [...list.children].entries()){
     const offer=r.children[0].children[1].children[0],j=v.jobs[i];
-    const earn=j.showBest?showStar(v,j):F.firstTry;
+    const earn=!v.encores?F.afterBow:j.showBest?showStar(v,j):F.firstTry;
     text(offer,earn?F.dot+earn:'');write(offer,'hidden',!earn);
   }
 }
@@ -518,11 +538,12 @@ export function stars($,v,h,role,play,buy){
   const jobs=v.jobs.slice(0,v.completed);
   const fresh=jobs.findIndex(j=>!v.bands[j.job-1]);
   const pick=fresh>=0?fresh:jobs.findIndex(j=>v.bands[j.job-1]<3);
-  flag($('close'),'primary',pick<0);
+  flag($('close'),'primary',!v.encores||pick<0);
   $('tricks').replaceChildren(...jobs.map((j,i)=>{
     const score=role(j.job).best.trick, band=v.bands[i];
     const b=button(F.play,()=>play(j.job),'trick-'+j.job);
-    flag(b,'primary',i===pick);
+    b.disabled=!v.encores;
+    flag(b,'primary',!!v.encores && i===pick);
     attr(b,'aria-label',(band===3?F.replay:F.play)+' '+F.trick(W.stageNames[i]));
     const r=row(W.stageNames[i],'');
     if(score)attr(b,'aria-label',b.getAttribute('aria-label')+F.dot+W.bestRun(score));
@@ -535,18 +556,23 @@ export function stars($,v,h,role,play,buy){
   syncStars($,v,h,true);
   const products=[],ownedNames=[],levels=row(F.keepLevels,''),repeats=row(F.repeat,'');
   flag(levels,'levels',true);flag(repeats,'repeats',true);
-  for(const {name,cost,owned,type,item,note} of shopRows(v,h)){
+  for(const {name,cost,owned,type,item,note,gate} of shopRows(v,h)){
     const prop=type==='lasting',repeat=type==='license';
     if(repeat&&owned){ownedNames.push(name);continue;}
     if(type==='faster'&&owned){products.push(row(name,note));continue;}
-    const label=prop?F.levelButton(name,v.lasting[item],cost):repeat?F.repeatButton(F.rungs[item],cost):F.cost(cost);
+    const future=type==='faster' && gate;
+    const label=prop?F.levelButton(name,v.lasting[item],cost):repeat?F.repeatButton(F.rungs[item],cost,gate):
+      future?F.speedButton(intervals[item+1],cost,gate):F.cost(cost);
     const b=button(label,()=>buy({type,item}),type+'-'+item);
-    b.disabled=owned||cost>v.stars;
+    b.disabled=!!(owned||gate||cost>v.stars);
     attr(b,'aria-label',prop?F.lasting(name)+F.dot+F.keptLevels(v.lasting[item])+F.dot+F.cost(cost):
-      [F.buy+' '+name,note,F.cost(cost)].filter(Boolean).join(F.dot));
+      [F.buy+' '+name,note,F.cost(cost),gate].filter(Boolean).join(F.dot));
     if(prop)levels.append(b);
     else if(repeat)repeats.append(b);
-    else products.push(row(name,note,b));
+    else if(future){
+      flag(products[0],'speeds',true);
+      products[0].append(b);
+    }else products.push(row(name,gate||note,b));
   }
   if(repeats.children.length>1)products.push(repeats);
   $('wares').replaceChildren(...products,levels);
@@ -623,4 +649,11 @@ export function library($,v,h,story,entry,sample){
   if(!v.completed)list.push(nodes('small',F.firstRecord));
   $('archive').replaceChildren(...list);
   if(entry)return list.find(el=>el.dataset.entry===entry);
+}
+
+export function helperLabel(el,n,student,rate){
+  if(!student){text(el,'');return;}
+  const label=F.helper(n-1)+' '+F.rate(number(rate));
+  const icon=el.children[0]?.dataset.portrait===String(n)?el.children[0]:null;
+  if(text(el,label) || !icon)el.prepend(icon??face(n,student.quality));
 }

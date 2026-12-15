@@ -2,6 +2,7 @@ import {unpack} from './jobs/moon/rules.js';
 // Node page drivers. Read the position and press state painted on the hand
 // canvas, then send normal pointer events. No lesson state is edited.
 import {quality} from './take.js';
+import {guidedPay} from './sim.js';
 import assert from 'node:assert/strict';
 import {page,through,trace} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
@@ -160,14 +161,16 @@ async function student(n,saves,w,h,device){
   assert.equal(get('verdict').textContent,'');
   assert.ok(!get('card').hidden && score>=35,id+' score '+score+' '+get('actionCue').textContent);
   const receipt=state(),run=receipt.run,book=n===1?run:run.roles[n];
-  assert.equal(run.change.liveEchoes,0);
-  assert.equal(get('payout').textContent,W.guided);
+  const fee=show&&n>1?guidedPay(save.run.company,n,save.run.terms):0;
+  assert.equal(run.change.liveEchoes,fee);
+  assert.equal(get('payout').textContent,fee?W.guidedFee(W.exact(fee)):W.guided);
   assert.equal(book.best.take,0);
   assert.equal(book.best.show,undefined);
   assert.equal(run.company.jobs[n-1].takes.length,0);
   assert.ok(!run.company.jobs[n-1].student);
   if(show&&n>1){
-    assert.ok(receipt.result.seconds>=40,id+' stopped before the full show');
+    assert.equal(receipt.result.attempts,2,id);
+    assert.ok(book.guidedShow && fee>0);
     if(n===8)assert.equal(Object.values(r.parts)[0],1);
   }
   const parts=get('scores').children.map(x=>x.getAttribute('aria-label'));

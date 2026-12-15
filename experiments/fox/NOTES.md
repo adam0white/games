@@ -1,3 +1,132 @@
+# The Fox Ate the Moon · 0.41.0
+
+## 2026-12-14 · Second blind playtest
+
+GPT-6 built the patch. Another GPT-6 reader inspected the paths without editing. The coordinator owns browser checks, git, the catalogue and release. Adam judges how it plays. The starting evidence is the coordinator’s 14 reports against 0.40.1. The first 15 Node cases failed before the changes. The sixteenth reproduced an interrupted older guide discovered during verification.
+
+### Decisions and evidence
+
+1. Light could reduce the quote. Auto simulated another 78 seconds of shopping from two different wallets. Buying Light now could displace a later purchase in the projection. Quote the same performance on the rig in hand either way. Use that rig for both multipliers. In owner41-check.mjs each of 300 states buys each prop, then runs a real production action with the quoted work. All 900 personal payments match exactly. All 900 helper rates match too. Neither decreases.
+2. Screen and the other props show the pay pair. If rounding hides the difference, give the percentage on the show or helper income. A zero gain explains the missing helper and is excluded from suggested purchases. No paid preview uses the old empty rate message.
+3. The assist flag marks telemetry. The original scoring path already saved completed scored shows. I reproduced lost progress when loading a named stage again. Its fixture replaced the saved book. Seed an empty agent slot once. Restore its own progress on refresh. A real-slot sentinel stays unread and unchanged across the guide, six consecutive scores of 100, kept movement and reload. First completion marks only that part. Restore older progress from the part’s own book or kept shows. The precise sequence on the live tester’s device remains unknown.
+4. NEXT starts Show, Practice or a lesson. Other routes open the relevant part, drawer or School and mark the control. Keep confirmations for spending and resets. At 100 the replay invitation replaces the perfect-score goal. owner35-check.mjs and owner41-check.mjs press the routes.
+5. Show the personal earnings only. Keep the last displayed integer on the receipt. Explain new credit from the last section and any score bonus together on a second line. Leave helper income separate. Test both an ordinary Bird and a high guaranteed offer against the change in personal earnings.
+6. A labelled modal opens with keyboard focus on Continue. The three pictures still advance. The last stays until the player chooses Continue or dismisses the dialog. All 13 chapters survive three full scene lengths.
+7. Put the lesson prerequisite in one status. Clear obsolete button details and accessible names when the panel changes. Audit status lines and button details together on each observed screen.
+8. Praise at 95 through 100 overrides corrections. Use US English “center” throughout player text. Preserve internal identifiers.
+9. Draw the same indexed portrait for both stage renderers, the label, card and roster. Remove the second pale figure. Pivot the puppet at its feet during a Bow.
+10. Closing Pause hides Leave, clears its warning and resets its accessible name.
+11. Stop each guided show at two judged sections. A separate display check caught Moon still counting three practice intervals during the show. Count its two actual pictures instead. Free practice keeps three knocks and unpenalized rests. Use a normal score-60 quote frozen at entry, rounded up to a whole echo. A guide never replaces a take, improves a best or trains a helper. On reload an older guide beyond two sections settles once. Call accepts the indicated flick at the last frame before the beat. The earlier stop lost a stroke on two close cues.
+12. Count five manually purchased levels before Buy all during the first Bow run. Undo restores the count. Keep the previous prices for saves without listener counts. With listeners the first four Light prices are 5, 10, 50, 206. Screen costs 20, 140, 430, 650. Seats cost 125, 399, 600, 850. After one applause, replacement prices use 2.6 times base. Replace the speculative Auto earnings with a minimum audience factor of 1.28 when staffed and 0.84 otherwise in the first hall. First Bow needs 2,950, the next 2,100 before touring. The original 3,000 missed the simulated touch player’s 2,989 by 11. The untoured hall without a Bird medal needs 84,000 for Tour or 70,000 after multiple Bows. The Bird invitation stays at 14,500. Check both a fast player and a repeat Bow against the existing page timing limits.
+13. Echoes first appear on the first paid result. Explain them once there. Use a plain group until Book provides a destination. Then support pointer, Enter and Space.
+14. Show Stars on the first star. Each unavailable purchase names its condition alongside its price. The first Tour really is required for automatic Bow (6) and Tour (12) in sim.js spend. Keep that gate. School (24) also needs three manual Schools. Auto for props (3) needs a Bow. Each speed step (8 to 4 to 2 to 1 seconds) costs 3 after the previous step. Permanent levels cost 4 times the next level.
+
+### Continuous minutes, score 75, one show every two minutes
+
+| Build and buying policy | Moon | Bird | Bite | Lamp | Call | Street | Answer | Towns | Night | Bow | Tour | School | Opening |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.40.1 measured before editing | 0 | 7.9 | 15.3 | 25.3 | 48.1 | 82.5 | 132.6 | 216.5 | 350.5 | 7.9 | 15.3 | 25.3 | 31.9 |
+| 0.41.0 with previous policy | 0 | 7.9 | 14.6 | 22.6 | 46.5 | 82.8 | 134.9 | 214.8 | 344.8 | 7.9 | 14.6 | 22.6 | 28.6 |
+| 0.41.0 with five manual purchases and retry | 0 | 7.9 | 15.8 | 25.8 | 49.6 | 86 | 136 | 216 | 346.9 | 7.9 | 15.8 | 25.8 | 31.7 |
+
+The old policy favors Light, revisits earlier tricks and takes the first recommended reset. It reaches School earlier than the 28-minute target range. Keep that row in pace-calc.mjs for direct comparison. The new middle player buys the cheapest available level by hand five times, follows the newest trick and tries a scored show after guidance before promoting through School. These are choices in the model. No player must retry. Bow changes by zero minutes under both policies. The separate page driver includes reading, movement and button time.
+
+| Receipt | Echoes | Successive prices paid with that receipt alone | Levels |
+| --- | --- | --- | --- |
+| 1 | 16 | 5 + 10 | 2 |
+| 2 | 16 | 5 + 10 | 2 |
+| 3 | 32 | 10 + 20 | 2 |
+| 4 | 72 | 20 + 50 | 2 |
+| 5 | 160 | 50 | 1 |
+| Guided Moon | 602 | 140 + 206 | 2 |
+
+Each isolated test spends only that receipt against a copy of the current stock and reprices after every level. The actual driver carries its change. Check scores 45, 55, 75, 92 and 100. The first five receipts come from the kitchen tellings after free practice.
+
+### Files
+
+| File | Change |
+| --- | --- |
+| main.js | Resume agent progress, settle guides, route NEXT, reconcile the receipt and clear stale controls. |
+| sim.js | Version, compatible loads, pay, early prices and reset thresholds. |
+| sets.js | End only the guided programme at two sections and align Call’s cue. |
+| scenes.js | Focus Continue and hold the final panel. |
+| unlock.js | Reveal Stars on first credit. |
+| text.js | Centralize labels, gates, praise, receipt and US spelling. |
+| frame.js | Render the wallet, prop effects, Stars offers and helper labels. |
+| index.html | Name the dialog, separate receipts and give the prerequisite one location. |
+| style.css | Size the receipt, portrait, locks and action highlights. |
+| cast/paper.js | Own the helper portraits. |
+| cast/room.js | Reuse that art in the room. |
+| auditorium.js | Export the common drawing function. |
+| house.js | Draw one moving helper in the correct part. |
+| pace-calc.mjs | Compare routes, apply fees and count affordable levels. |
+| owner41-check.mjs | Exercise the second batch and old-guide recovery. |
+| check.mjs | Include those regressions and update version checks. |
+| bots.mjs | Identify the new build. |
+| newcomer.mjs | Label the page comparison. |
+| harness.mjs | Select the active buyer button alongside later speed steps. |
+| skill-check.mjs | Check refusal one echo short, exact spending and actual pay for each new price. |
+| page-bot.mjs | Expect Stars on the first earned star. |
+| audit.mjs | Detect repeated status messages. |
+| labels.json | Catalogue observed label templates. |
+| attention.mjs | Count the payment split and the one-time echo sentence. |
+| disclosure.mjs | Check first credit and Stars order. |
+| schedule.mjs | Distinguish scored shows and reject empty prop previews. |
+| lesson-bots.mjs | Follow the shorter guide. |
+| pointer-check.mjs | Check all nine guides with simulated pointer events. |
+| owner35-check.mjs | Press NEXT routes and inspect their destinations. |
+| teaching-check.mjs | Hold the last panel until dismissal. |
+| show-check.mjs | Check the guide boundary. |
+| shots.mjs | Check the new Stars controls in browser captures. |
+| career-check.mjs | Check career migration. |
+| cold-check.mjs | Check the Settings version. |
+| host-check.mjs | Verify the host and version. |
+| light-check.mjs | Check the title version. |
+| navigation-check.mjs | Check navigation across a saved version. |
+| opening-check.mjs | Check the early wallet is a plain group. |
+| thread-check.mjs | Check the resumed build. |
+| NOTES.md | Record decisions, evidence and the coordinator handoff. |
+
+### Node evidence
+
+| Wins across nine parts and five modes | Careful | Still | One gesture | Primary each second |
+| --- | --- | --- | --- | --- |
+| Scripted hands | 45/45 | 0/45 | 0/45 | 0/45 |
+
+Both 120-minute page runs and all four 45-minute timing and recovery profiles passed. In the fast run the one-time definition took the first card to 22 words of measured copy. Count the six-word sentence against the existing first-time teaching budget and enforce its exact wording and maximum length. The core stays at 16 words and nine elements. Full totals still include the sentence. The 16 focused tests passed. The label audit covered 79,219 simulated frames and 417 templates. All nine calculator profiles and the older pace checks passed, including 412 purchase contexts. The pointer driver covered all nine parts at six sizes. The lesson matrix, drawing-command reader, job checks, syntax checks, header comparison, performance and cadence probes ran in Node. No person played this patch here. Pixels, sound, physical touches, announcements and actual browser focus remain unverified.
+
+The combined check.mjs run stopped on a fixture whose wallet no longer covered Seats. The full bots.mjs process had already loaded the earlier first-minute word counter and failed on the six-word definition. The separate page driver also expected Stars after the first trick. After fixing those cases I ran the affected checks and the remaining groups separately under the time limit. They passed, including the single-part visits, installed-game play, close-button count and both disclosure runs. After correcting the Moon section display I reran the focused suite, the 27 starts, pointer driver and label audit. All four passed. The coordinator should confirm both combined exit codes on the final files.
+
+### Coordinator checks
+
+Use Node 26.12.0 from the repository root. Run the kit phone check against the baseline and the revision. The coordinator handles the repository suites and deployment.
+
+```sh
+node experiments/fox/owner41-check.mjs
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace-calc.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+node experiments/fox/screenshot-loop.mjs
+node --test scripts/*.test.mjs
+npm run check:lane
+node experiments/kit/check/phone.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+In a second terminal at the repository root, use fresh capture directories.
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox410-stage
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox410-pointers --pointers
+```
+
+Check the narrow Stars panel, the first receipt, Nell during Bow, the focus and accessible name of Continue, the resumed Pause sheet and the Bird total on mouse and touch. Listen for one instruction. Repeat the first twenty minutes with assist and with ordinary input. Stop the task server and remove task captures afterward.
+
+Next playtest question for Adam — After the first paid guide, is it clear which telling a helper can copy?
+
 # The Fox Ate the Moon · 0.40.1
 
 ## 2026-12-14 · First instructions and Pause

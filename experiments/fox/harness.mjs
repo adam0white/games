@@ -334,7 +334,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       if(id==='trick'||id==='propBuyer'){
         if(!get('drawer').open)press('stars');
         const row=id==='trick'?get('tricks').children[state().run.job-1]:get('wares').children[0];
-        const b=row.children.at(-1);assert.ok(!b.disabled && b.tag==='button',id);
+        const b=row.children[1];assert.ok(!b.disabled && b.tag==='button',id);
         b.click();idle();skipScene();
         if(id==='propBuyer')press('close');
         return;

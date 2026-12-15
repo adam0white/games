@@ -1,4 +1,20 @@
 {
+  "0.41.0 telling fees, receipts, lessons and locked upgrades": {
+    "wallet@": ["# echoes, # stars","# echoes, # listeners, # stars","# echoes, +# a second, # listeners, # stars","#K echoes, +# a second, # listeners, # stars"],
+    "span": ["Next Screen · #K"],
+    "echoLesson": ["Echoes count retellings and buy props."],
+    "payout": ["+# echoes for the telling"],
+    "showSplit": ["Show +# Last section +#","Show +# Last section +# · Score bonus +#","Show +# Score bonus +#"],
+    "sale": ["Stars buy permanent upgrades. Open Stars to see them."],
+    "sceneSkip": ["Continue"],
+    "wicks@": ["Light # a show pays # → #K # echoes"],
+    "advice": ["Keep the moon near the center."],
+    "learnFirst": ["Learn the moves first"],
+    "verse": ["It catches on a roof tile."],
+    "button": ["# s # stars After # s","Bow # stars After first Tour","Tour # stars After first Tour","School # stars After # Schools"],
+    "button@": ["Buy Auto for props · every # s → # s · # stars · After # s","Buy Bow when it peaks · # stars · After first Tour","Buy Tour when it peaks · # stars · After first Tour","Buy School when it peaks · # stars · After # Schools"],
+    "strong": ["Repeat when it peaks"]
+  },
   "0.40.1 pause icon and spoken instructions": {
     "pauseTake@": ["Pause"],
     "caption": [

@@ -9,10 +9,10 @@ const targets=[8,16,28,50,85,140,230,370];
 const names=['Moon','Bird','Bite','Lamp','Call','Street','Answer','Towns','Night','Bow','Tour','School','Opening'];
 const round=n=>Number.isFinite(n)?+n.toFixed(1):'—';
 
-export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200}={}){
+export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,limit=1200,previousRoute=false}={}){
   const s={...create(173),kitchen:true},q=skill/100;
   const parts=[0],first={},stars={},tried=new Set(),guided=new Set();
-  const earned=[0],bought=[];
+  const earned=[0],bought=[],opening=[];
   let t=0,nextShow=0,spent=0;
   const minute=()=>t/60;
   const advance=n=>{for(let i=0;i<n;i++){step(s,1);t++;}};
@@ -32,15 +32,39 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     enrol(s.jobs[job-1],false,job>1);
     act(s,{type:'reveal',job});
   }
-  // One guided Moon, then five paid hands. No free records or medals.
+  // Measure buying power without prior savings, including successive
+  // repricing. The actual wallet keeps change after every purchase.
+  const cheapest=state=>Object.entries(view(state).shop).sort((a,b)=>a[1].price-b[1].price)[0];
+  function receipt(pay){
+    const copy=structuredClone(s);
+    copy.echoes=pay;
+    const prices=[];
+    while(true){
+      const [item,{price,max}]=cheapest(copy);
+      if(!max)break;
+      prices.push(price);
+      assert.ok(act(copy,{type:'buy',item}));
+    }
+    opening.push({pay,prices,levels:prices.length});
+  }
+  function guide(job){
+    const start=terms(s,job,'production');
+    advance(Math.ceil(game.guidedSeconds[job-1]));
+    guided.add(job);
+    assert.ok(act(s,{type:'guided',job,terms:start}));
+    if(job===1)receipt(game.guidedPay(s,job,start));
+  }
+  // First free practice, five paid hands. One manual level per receipt
+  // from the second paid hand. The fifth manual purchase is on Stage.
   advance(36);
   for(let i=1;i<=5;i++){
-    advance(24);telling(s,q);
-    if(i>=2)act(s,{type:'buy',item:'wicks'});
+    advance(24);receipt(telling(s,q).bonus);
+    if(i>=2)act(s,{type:'buy',item:previousRoute?'wicks':cheapest(s)[0]});
   }
+  if(!previousRoute)act(s,{type:'buy',item:cheapest(s)[0]});
   sign(1);
   nextShow=t+Math.ceil(60/(activity||.5));
-  advance(Math.ceil(game.moonIntroSeconds));guided.add(1);
+  guide(1);
   function shop(){
     if(!s.encores || hand)return;
     const purchase=(name,available,action)=>{
@@ -76,13 +100,14 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
       act(s,{type:'performance',mode:'take',job:job+1,quality:q,seconds:30});
       buy();
       if(activity || !awayLimit(s)){
-        guided.add(job+1);
         nextShow=t+Math.ceil(60/(activity||.5));
-        advance(Math.ceil(game.showSeconds[job]));
+        guide(job+1);
       }
       continue;
     }
-    if(s.encores)for(let n=1;n<=job;n++){
+    // Follow the newest part. Going back to Moon for a second trick
+    // after Bird is optional and belongs to the comparison route.
+    if(s.encores)for(let n=previousRoute?1:job;n<=job;n++){
       if(tried.has(n))continue;
       tried.add(n);advance(45);
       act(s,{type:'attempt',job:n});
@@ -92,7 +117,10 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     shop();buy();
     if(job===9&&bought.length===10)break;
     const {best}=advice(s,policy);
-    if(best){
+    // Like the page driver, try the full show after the guide before
+    // promoting. The no-show profile still uses the first funded reset.
+    const debut=activity && !s.schools && !s.jobs[job-1].showBest;
+    if(best && (!debut || previousRoute)){
       if(trace)console.log(round(minute()),best,s.apprentices,Math.floor(s.school.gross),Math.round(game.rate(s)),s.stars);
       first[best]??=minute();
       if(best==='encore'&&s.encores===3)stars.fourth=!!s.auto.encore;
@@ -114,18 +142,21 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     const length=game.showSeconds[job-1],start=terms(s,job,'production');
     const work=game.showWork(job,skill);
     const offer={job,usual:skill,amount:Math.ceil(game.tellingQuote(s,work).bonus)};
+    if(!guided.has(job)){guide(job);continue;}
     advance(Math.ceil(length));
-    if(!guided.has(job)){guided.add(job);continue;}
     assert.ok(act(s,{type:'production',...work,passed:true,score:skill,offer,terms:start,openingRate:start.rate}));
   }
   const minutes=names.map((_,i)=>i<9?parts[i]:first[['encore','tour','school','open'][i-9]]);
   const ratios=parts.slice(2).map((n,i)=>n/parts[i+1]);
-  return {skill,activity,policy,parts,first,minutes,ratios,stars,earned,bought};
+  return {skill,activity,policy,parts,first,minutes,ratios,stars,earned,bought,opening};
 }
 export function verify(rows){
   const mid=rows.find(r=>r.skill===75 && r.activity===.5);
   assert.equal(new Set(rows.map(r=>[r.skill,r.activity].join('/'))).size,9);
   for(const r of rows)assert.ok(r.parts.length===9 && r.minutes.every(Number.isFinite),JSON.stringify(r));
+  assert.equal(mid.opening.length,6);
+  for(const receipt of mid.opening)assert.ok(receipt.levels>=1&&receipt.levels<=3,JSON.stringify(mid.opening));
+  assert.ok(Math.abs(mid.first.encore/7.9-1)<=.10);
   for(const [k,t] of [['encore',8],['tour',16]])assert.ok(Math.abs(mid.first[k]/t-1)<=.1,k);
   for(const [i,n] of targets.entries())assert.ok(Math.abs(mid.parts[i+1]/n-1)<=.10,n+' min target '+mid.parts[i+1]);
   for(const r of mid.ratios)assert.ok(r>=1.4&&r<=2,'ratio '+r);
@@ -141,9 +172,9 @@ export function verify(rows){
 export const matrix=()=>[55,75,92].flatMap(q=>[0,.5,1.5].map(a=>calculate(q,a)));
 // The independent visit driver checks this record in newestWalk(). It
 // accumulates *active* minutes and leaves the theatre between visits.
-export const reference=[0,7.5,13.5,20,33,40,47,66,85,7.5,13.5,20,22];
-export const adjacent=[0,7.5,13.5,20,59.5,113.5,169,227.5,327.5,7.5,13.5,20,20.5];
-export const elapsed=[0,7.5,483.5,490,1443,1450,1927,2886,3845];
+export const reference=[0,7.5,13.5,20,36,43,50,69,88,7.5,13.5,20,22];
+export const adjacent=[0,7.5,13.5,20,69,127,185.5,235,335,7.5,13.5,20,20.5];
+export const elapsed=[0,7.5,483.5,490,1446,1923,1930,2889,3848];
 const prior=[0,7.5,13.5,20,49,117,320,532.5,2755,7.5,13.5,20,22];
 const actual=[0,24,null,59,73,80,null,null,null,15,34,48,null];
 const table=(cols,body)=>[cols,cols.map(()=> '---'),...body].map(row=>'| '+row.join(' | ')+' |').join('\n');
@@ -157,6 +188,8 @@ export function report(rows){
   const stages=[...names,'Ratios from Bite/Bird'];
   return [
     table(['Score','Shows/min',...stages],rows.map(r=>[r.skill,r.activity,...cells(r)])),
+    table(['Score 75, 0.5 shows/min',...stages],[['Previous buying and reset policy',...cells(calculate(75,.5,1,{previousRoute:true}))]]),
+    table(['Middle receipt','Echoes','Successive prices','Levels'],center[1].opening.map(({pay,prices,levels},i)=>[i+1,pay,prices.join(' + '),levels])),
     table(['Reset threshold',...stages],policies.map(r=>[r.policy+'×',...cells(r)])),
     'Cumulative stars at part unlock, before spending. One show every two minutes.',
     table(['Score',...names.slice(0,9),'Last purchase (part / min)'],center.map(r=>[r.skill,...r.earned,r.bought.at(-1).part+' / '+r.bought.at(-1).minute])),
@@ -165,9 +198,9 @@ export function report(rows){
     'Stars available at first opportunity, after earlier purchases. A dash means the previous level was never bought.',
     table(['Score','Auto '+l.props,...game.speedCosts.map((n,i)=>game.intervals[i+1]+'s '+n),'Bow '+l.encore,'Tour '+l.tour,'School '+l.school,'Bow owned by fourth'],
       center.map(({skill,stars:s})=>[skill,s.Auto,s['8s'],s['4s'],s['2s'],s.Bow,s.Tour,s.School,s.fourth?'yes':'no'].map(x=>x??'—'))),
-    table(['Minute','Visits 0.37.1','Visits 0.39','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
+    table(['Minute','Visits 0.37.1','Visits 0.41','Elapsed','No gaps','Continuous 65','vs visits','vs no gaps','Owner 0.34','Hand 80','vs owner'],
       names.map((n,i)=>[n,prior[i],reference[i],elapsed[i]??'—',adjacent[i],round(ref.minutes[i]),delta(reference[i],ref.minutes[i]),delta(adjacent[i],ref.minutes[i]),actual[i]??'—',round(owner.minutes[i]),delta(actual[i],owner.minutes[i])])),
-    'Visits count active minutes in three ten-minute visits a day. Night takes 85 active minutes spread over 3,845 elapsed minutes. Running the same visits back to back takes 327.5 minutes. The calculator measures continuous minutes. Use that clock for the pace target. The visit driver budgets lessons in slots, including a shorter Bite lesson before School and Lamp. It opens as soon as a record is available. From Call through Night it spends earnings and benefits from rehearsals between visits. Removing the gaps delays Call and Street past the calculator because the driver fits shows into ten-minute blocks and requires two free minutes to start one. The two policies also buy and reset at different opportunities. Late costs explain the much longer historical Night.',
+    'Visits count active minutes in three ten-minute visits a day. Night takes '+reference[8]+' active minutes spread over '+elapsed[8]+' elapsed minutes. Running the same visits back to back takes '+adjacent[8]+' minutes. The calculator measures continuous minutes. Use that clock for the pace target. The visit driver budgets lessons in slots, including a shorter Bite lesson before School and Lamp. It opens as soon as a record is available. From Call through Night it spends earnings and benefits from rehearsals between visits. Removing the gaps delays Call and Street past the calculator because the driver fits shows into ten-minute blocks and requires two free minutes to start one. The two policies also buy and reset at different opportunities. Late costs explain the much longer historical Night.',
     'The owner played 0.34 once. Bow and Tour include human decisions. Bird and Lamp are lesson starts, nine and eleven minutes after their resets. The model starts immediately, buys the cheapest prop on each visit and uses current prices. Earlier starts carry through School and Call. Street lags because this hand buys one level per visit with no Auto. Compare the full basket at the same score below. The actual purchases and pauses are unknown. These are scenarios only.',
     'Score 80, one show per minute, Auto and full baskets, Moon through Night (min) '+calculate(80,1).parts.map(round).join(' / ')+'.'
   ].join('\n\n');

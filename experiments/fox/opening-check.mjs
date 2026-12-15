@@ -174,7 +174,7 @@ async function play(profile,expected,totals,words){
   through(reloaded);reloaded.frame();
   assert.equal(reloaded.get('verdict').textContent,'');
   assert.equal(reloaded.state().run.company.echoes,totals[0]);
-  assert.ok(reloaded.get('library').hidden && reloaded.get('wallet').disabled);
+  assert.ok(reloaded.get('library').hidden && reloaded.get('wallet').getAttribute('role')==='group');
   assert.doesNotMatch(reloaded.get('wallet').getAttribute('aria-label'),/a second|listeners/i);
 }
 try{
