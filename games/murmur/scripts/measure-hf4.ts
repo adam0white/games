@@ -166,7 +166,11 @@ function measure(seed: number, edition: string, policy: Policy, lastWeek: number
       const reasonable = card.options.filter((option) => !option.isPull);
       day.possible += reasonable.filter((option) => lands(option.lean)).length;
       day.options += reasonable.filter((option) => option.lean !== 'unknown').length;
-      const input = decision(s, card, policy, random);
+      const chosen = decision(s, card, policy, random);
+      const input: NewInput =
+        policy.endsWith('whisper') && card.whisper
+          ? { kind: 'say', option: card.whisper.option, whisper: true }
+          : chosen;
       if (policy.endsWith('whisper') && card.whisper) {
         const week = weekOf(s.day);
         whispers[week] ??= {};
@@ -175,7 +179,7 @@ function measure(seed: number, edition: string, policy: Policy, lastWeek: number
         buckets[band] ??= whisperResult();
         const result = buckets[band];
         const wouldTap = ordinaryTapLands(s, card.whisper.option);
-        queueInput(s, { kind: 'say', option: card.whisper.option, whisper: true });
+        queueInput(s, input);
         const didWhisper = heard(s.answer);
         result.tried++;
         result.tap += Number(wouldTap);

@@ -1,4 +1,5 @@
 import { dayStart, WAKE, YOU } from '../sim/dilan-content.ts';
+import { callFacts } from '../sim/facts.ts';
 import { ctxOf, newGame, openMoment, optionsOf, queueInput, step, trustOf } from '../sim/game.ts';
 import type { Answer, GameState, LogLine } from '../sim/types.ts';
 
@@ -39,6 +40,8 @@ export interface MomentRecord {
   quiet: 'explicit' | 'timeout' | null;
   done?: LogLine;
   completed: boolean;
+  /** What held just before she answered, so her reply needs no second replay of the week. */
+  before?: { tired: boolean; missedMum: number; calledToday: boolean };
 }
 
 /** A replay of the player's inputs that can resume where it stopped. Records keep their outcome line ungated. */
@@ -58,6 +61,7 @@ function replayer(s: GameState) {
     const words = new Map(options.map((o) => [o.id, ink(o.id)]));
     const trustBefore = card ? trustOf(history, YOU) : undefined;
     const logLength = history.log.length;
+    const calledToday = callFacts(history).some((fact) => fact.day === history.day);
     action();
     const answer = history.answer;
     if (!card || history.card || !answer || answer.moment !== card.moment) return;
@@ -82,6 +86,7 @@ function replayer(s: GameState) {
       quiet: answer.said ? null : quiet,
       done,
       completed: done !== undefined,
+      before: { tired: c.tired, missedMum: c.missedMum, calledToday },
     });
   };
   const minute = () => {

@@ -1,6 +1,5 @@
 import { DAY0 } from '../sim/dilan-content.ts';
 import { hasWillingness } from '../sim/edition.ts';
-import { callFacts } from '../sim/facts.ts';
 import { cardView, ctxOf, HOLD_NOT_CARRIED, insistCarries, listens, optionsOf, replay } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, GameState } from '../sim/types.ts';
@@ -257,12 +256,12 @@ export function replyWords(s: GameState, a: Answer, chosenLabel?: string): strin
         typeof moment.options === 'function' ? undefined : moment.options.find((o) => o.id === a.chosen);
       if (chosen) return pushedWords(s, a, index, spokenAction(chosen.label));
     }
-    const before = replay(s.seed, s.inputs.slice(0, index), a.at, s.version, s.castChapter, s.plainEnglish);
     if (listens(s)) {
-      const chosen = optionsOf(before, moment).find((o) => o.id === a.chosen);
-      if (!chosen) return a.says;
+      const record = liveRecords(s).find((r) => r.moment === a.moment && r.answer.at === a.at);
+      if (!record?.chosenLabel || !record.before) return a.says;
+      const chosen = { action: record.chosenAction, label: record.chosenLabel };
       if (a.insisted) return pushedWords(s, a, index, spokenAction(chosen.label));
-      const c = ctxOf(before);
+      const c = record.before;
       const reason = a.moment.startsWith('alarm-')
         ? chosen.action === 'get-up'
           ? 'The alarm has already gone.'
@@ -296,7 +295,7 @@ export function replyWords(s: GameState, a: Answer, chosenLabel?: string): strin
               : a.moment.startsWith('bus-')
                 ? chosen.action === 'call-mum'
                   ? 'Mum’s message is waiting.'
-                  : callFacts(before).some((fact) => fact.day === before.day)
+                  : c.calledToday
                     ? undefined
                     : 'Mum’s call will have to wait.'
                 : a.moment.startsWith('slump-')
@@ -317,6 +316,7 @@ export function replyWords(s: GameState, a: Answer, chosenLabel?: string): strin
       if (a.verdict === 'modified') return `I’m going to ${spokenAction(chosen.label)} instead.`;
       return a.says;
     }
+    const before = replay(s.seed, s.inputs.slice(0, index), a.at, s.version, s.castChapter, s.plainEnglish);
     // resolve() advances her body to the input minute before deciding. Forecast that same state.
     const view = cardView(before);
     if (view?.id === a.moment) {
