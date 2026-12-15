@@ -77,7 +77,7 @@ describe('the bell control says where it carries (owner playtest 2026-10-05: the
     run.input({ k: 'start' });
     run.input({ k: 'begin' });
     let f = buildFrame(run.state, 0, false);
-    expect(f.bellRead).toBe('It is loud at the Gate and faint at the east wall');
+    expect(f.bellRead).toBe('The bell is loud at the Gate and faint at the east wall.');
     expect(f.bellSwinging).toBe(false);
     expect(f.bellCarry.gate).toBe(1);
     const bodies = Object.fromEntries(
@@ -91,7 +91,7 @@ describe('the bell control says where it carries (owner playtest 2026-10-05: the
     for (const w of f.watchers) expect(personOf(run.state, w.id)?.body).toEqual(bodies[w.id]);
     expect(run.input({ k: 'bell' })).toBe(false);
     run.state.marks.bigBell = true;
-    expect(buildFrame(run.state, 0, false).bellRead).toBe('It can be heard along the whole wall');
+    expect(buildFrame(run.state, 0, false).bellRead).toBe('The bell can be heard along the whole wall.');
   });
 });
 

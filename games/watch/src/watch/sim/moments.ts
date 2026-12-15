@@ -14,7 +14,9 @@
 
 import {
   type Affordance,
+  actorSigns,
   interruptActor,
+  type Person,
   previewChoice,
   type Suggestion,
   type SuggestionResolution,
@@ -157,7 +159,7 @@ export function requestReason(code: string | undefined): string {
     case 'commitment':
       return 'They put another duty first.';
     case 'curiosity':
-      return 'They were drawn to something else.';
+      return 'They had their mind on something else.';
     case 'goal':
       return 'They chose to pursue another goal.';
     case 'fear':
@@ -367,6 +369,21 @@ export function checkMoments(s: WatchState): void {
   }
 }
 
+/** What the lantern shows of them as they go: the Keeper sees this much of why, and no more. */
+export function looksAs(p: Person | undefined): string {
+  if (!p) return '';
+  const o = actorSigns(p);
+  const seen = [
+    o.pain > 0.3 ? 'hurt' : '',
+    o.fear > 0.35 ? 'afraid' : '',
+    o.fatigue > 0.5 ? 'tired' : '',
+  ].filter(Boolean);
+  const they = p.life.sex === 'female' ? 'She' : 'He';
+  return seen.length > 0
+    ? ` ${they} looks ${seen.join(' and ')}.`
+    : ' You cannot see why. You can ask at dawn.';
+}
+
 /**
  * A watcher on the lit stretch has just started to leave it (flee, go home, sleep, run): the Keeper sees them go
  * and gets one card to call them back. Their next decision may not come in time to see it coming, so this catches
@@ -388,7 +405,7 @@ export function catchLeaving(s: WatchState, who: WatcherId, action: string, sect
     kind: 'waver',
     who,
     section,
-    text: `${name} ${where}.`,
+    text: `${name} ${where}.${looksAs(personOf(s, who))}`,
     options: [
       { id: 'let', label: `Let ${name} go` },
       {

@@ -64,7 +64,6 @@ import {
   dawnOutcome,
   daylightWords,
   hourWords,
-  looksWords,
   PRESS_WORDS,
   pageWhen,
   ropeWords,
@@ -1546,14 +1545,12 @@ export function DuskPanel({
 
 function MomentCard({
   m,
-  looks,
   seconds,
   ropeSnapped,
   actions,
   onLet,
 }: {
   m: Moment;
-  looks: string | null;
   seconds: number | null;
   ropeSnapped: boolean;
   actions: WatchActions;
@@ -1565,7 +1562,6 @@ function MomentCard({
   return (
     <section className="w-moment" aria-label="A moment on the wall">
       <p className="w-moment-text">{watchWords(m.text)}</p>
-      {looks ? <p className="w-note">{looks}</p> : null}
       {seconds !== null ? (
         <div className="w-decision-time">
           <span>
@@ -1640,7 +1636,8 @@ export function NightPanel({
   }, [momentId, selected]);
   const [dismissedMoment, setDismissedMoment] = useState<number | null>(null);
   const walking = frame.lit === null;
-  const danger = frame.motion[0];
+  // The walls where something moves in the dark, in wall order.
+  const dark = SECTIONS.map((x) => x.id).filter((id) => frame.motion.some((x) => x.section === id));
   // Raiders in the light already: the lantern is doing its work where it is.
   const lightNeeded = frame.seen.some((t) => t.state === 'coming' || t.state === 'foot');
   const asleep = frame.watchers.find((w) => w.lit && w.posture === 'doze');
@@ -1680,12 +1677,12 @@ export function NightPanel({
               ))}
             </fieldset>
             <p className="w-note w-rule-note">
-              {danger
-                ? lightNeeded
-                  ? `Something is also out there by ${theSectionName(danger.section)}. The lantern lights one wall at a time.`
-                  : `Something is out there by ${theSectionName(danger.section)}, in the dark. Move the lantern there: watchers aim better in its light, and it can turn raiders back.`
+              {dark.length > 0
+                ? lightNeeded || walking || dark.length > 1
+                  ? `Something is out there by ${listWords(dark.map(theSectionName))}. The lantern lights one wall at a time: watchers aim better in its light, and it can turn raiders back.`
+                  : `Something is out there by ${listWords(dark.map(theSectionName))}, in the dark. Move the lantern there: watchers aim better in its light, and it can turn raiders back.`
                 : 'Tap a wall to carry the lantern there. Tap a watcher to hear how they are.'}{' '}
-              {asleep ? `${settingWords(asleep.name)} is asleep. The bell wakes everyone who hears it. ` : ''}
+              {asleep ? `${settingWords(asleep.name)} is asleep. The bell may wake them. ` : ''}
               {frame.watchers.some((w) => w.post !== null && !w.lit)
                 ? 'The mark ○ is a watcher in the dark: you cannot see how they are.'
                 : ''}
@@ -2015,12 +2012,10 @@ function NightMoment({
 }) {
   const m = frame.moment;
   if (!m || m.id === dismissed) return null;
-  const who = frame.watchers.find((w) => w.id === m.who);
   return (
     <MomentCard
       key={m.id}
       m={m}
-      looks={m.kind === 'downed' || !who ? null : looksWords(settingWords(who.name), who.signs)}
       seconds={frame.decisionSeconds}
       ropeSnapped={frame.rope.snapped}
       actions={actions}

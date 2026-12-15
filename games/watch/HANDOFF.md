@@ -19,6 +19,8 @@ Two faults, both in the game's own rules for days nobody plays:
 
 Two facts about the framework made the second fault worse. They are reported here and not changed: the default break vetoes sleep too, and sleep owed is repaid only below a sleep pressure of 0.2, so a night of nine hours repays about 0.6 hours.
 
-The first winter shows neither. At the thaw, three seeds had nobody owing sleep and everyone in full health. Nobody can be born in the first winter, and families arrive at its end.
+A whole second year under the new rules, lived in a browser: everyone in full health at the next winter's dusk in both villages, the child born in it included, and at most 6.2 hours of sleep owed.
 
-The refusal "unresolved positive doze eligibility" cannot come about in this game. The framework asks it only of people who sit or lie down to doze, and everyone here is authored upright. `worker-doze-refusal.test.ts` puts it in by hand.
+The first winter shows neither. At the thaw, three seeds had nobody owing sleep and everyone in full health (before these fixes). Nobody can be born in the first winter, and families arrive at its end.
+
+The refusal "unresolved positive doze eligibility" was not seen in this game, and cannot come about while two things hold: everyone is upright, and the game never sends `ambient-context`. The framework asks the question only of people who sit or lie down to doze. `worker-doze-refusal.test.ts` puts the refusal in by hand at three night starts and through the next day.
