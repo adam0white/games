@@ -25,7 +25,9 @@ import {
   actorInput,
   actorPeople,
   actorRuntime,
+  instantOf,
   type Person,
+  pauseActors,
   publicOffer,
   type SimEvent,
 } from './actor.ts';
@@ -142,6 +144,28 @@ function* routineDays(s: WatchState, until: number): Generator<SimEvent[], void>
       yield* routineHours(s, end);
     });
   }
+}
+
+/**
+ * The open seasons are told, not watched, and living a day through the framework is what costs. So the people live
+ * through one day in `LIVED_EVERY`, spread evenly, and on the others their clock stands still: they are not hungrier,
+ * rested or forgetful for it. The calendar passes all the same (`pauseActors`), with everything the village does by it:
+ * birthdays, courting, births, the harvest and the fair.
+ */
+export const LIVED_EVERY = 11;
+const livedThrough = (dayOfTheYear: number): boolean =>
+  (dayOfTheYear - SPRING_DAY) % LIVED_EVERY === LIVED_EVERY - 1;
+
+/** A day the calendar passes and the people's clock does not. What the village does on it happens at its midnight. */
+function passDay(s: WatchState): void {
+  const day = Math.floor(s.minute / DAY),
+    end = (day + 1) * DAY;
+  if (s.actors.queued.length) s.actorEvents.push(...flushActors(s, s.minute));
+  // Days before this one that could not be lived at all are let go: their clock is brought to this midnight too.
+  const behind = Math.max(0, Math.floor((instantOf(s, s.minute) - actorRuntime(s).time()) / minuteMs(DAY)));
+  pauseActors(s, (1 + behind) * DAY);
+  s.minute = end;
+  dayHook(s)(undefined, day, end);
 }
 
 /** Evening company and prayer are part of any day here, not a way to spend one. */
@@ -272,7 +296,8 @@ function* routineHours(s: WatchState, until: number): Generator<SimEvent[], void
 
 /** One day of an open season. */
 export function stepSeason(s: WatchState): void {
-  liveDays(s, s.minute + DAY);
+  if (livedThrough(dayOfYear(s))) liveDays(s, s.minute + DAY);
+  else passDay(s);
   if (s.card && s.minute >= s.card.until) closeCard(s, null);
   const d = dayOfYear(s);
   if (d === SUMMER_DAY) s.phase = 'summer';
