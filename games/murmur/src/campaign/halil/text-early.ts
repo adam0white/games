@@ -15,7 +15,7 @@ export const wentToClinic = (s: Story) => did(s, 'hl-3-walk');
 
 const CHAIR_READY = 'His hand is on the back of the chair.';
 const CHAIR_WAITING = 'He is looking at the counter.';
-const PHONE_READY = 'He has taken the phone from his ear and is holding it against his chest.';
+const PHONE_READY = 'He has taken the phone from his ear to think how to put it.';
 const PHONE_WAITING = 'He is looking at the clock on the cooker.';
 
 export const EARLY: Record<string, CardText> = {
@@ -24,7 +24,11 @@ export const EARLY: Record<string, CardText> = {
   'hl-1-table-a': {
     scene: () => [
       'Ten past five. His is the only kitchen light on in the building, or it feels like it.',
-      'Bread and white cheese on the counter. Tea, made too strong.',
+      'He fills the kettle. Nobody has to tell him to.',
+      'His hand is already on the cheese.',
+      '*Cheese.*',
+      'HALIL: I was getting it.',
+      'He gets it, but now it is an errand.',
       'There are two chairs at the table. His cardigan is on one of them.',
     ],
     pencil: () => 'It is only bread. Stand.',
@@ -54,11 +58,11 @@ export const EARLY: Record<string, CardText> = {
       'Ten to six. The queue goes round the corner. It is the same queue as last year.',
       'The baker does not ask. He wraps two.',
       'Halil pays for two.',
-      'Rıza comes out sideways with a tray on his shoulder. He looks at the bread.',
+      'Rıza comes out of the bakery sideways, with a tray on his shoulder. He does the deliveries for them in Ramadan. He looks at the two loaves.',
       'RIZA: Two. Nuran would have sent you back for a third.',
     ],
     pencil: () => 'Say it is for a customer.',
-    yours: ['Tell him nobody is coming.', 'Say it before he asks.'],
+    yours: ['Tell him nobody is coming.', 'Say it’s one too many, before he asks.'],
     ready: 'He has turned to face Rıza.',
     waiting: 'He is looking at the bread.',
     said: (_s, wording) => [
@@ -87,7 +91,7 @@ export const EARLY: Record<string, CardText> = {
       'Twenty past six. Half an hour to go, and the whole building smells of other people’s onions.',
       'A knock. Two short, the way she knocks.',
       did(s, 'hl-1-plain')
-        ? 'HACER, through the door: Rıza brought me your bread. I’ve brought you something to go with mine.'
+        ? 'HACER, through the door: Rıza gave me your second loaf. I’ve brought you something to eat with the first.'
         : 'HACER, through the door: It’s me. Don’t make me stand here holding this.',
       'He opens the door the width of a plate.',
     ],
@@ -240,7 +244,7 @@ export const EARLY: Record<string, CardText> = {
     scene: () => [
       'Ten to four. The drum comes up the street before the drummer does.',
       'It stops under each window for as long as it takes to be heard. Nuran always had coins ready for him.',
-      'He is up. The tea is made. The bread is on the counter.',
+      'It has him up an hour before his alarm. The tea is made. The bread is on the counter.',
     ],
     pencil: () => 'Nuran would have let you rest.',
     yours: ['Sit down for it.'],
@@ -341,7 +345,7 @@ export const EARLY: Record<string, CardText> = {
     pencil: () => 'Nuran would say: she can collect it.',
     yours: ['Leave the door open.'],
     ready: 'His hand is on the edge of the door.',
-    waiting: 'He is already turning the radio over.',
+    waiting: 'He has the radio under one arm and his foot against the door.',
     said: () => [
       'He leaves the door open behind him, and she follows the radio in.',
       'She talks while he works. Her sister’s knees, the price of walnuts, a wedding that should not have happened.',
@@ -561,7 +565,8 @@ export const EARLY: Record<string, CardText> = {
       'He goes, and does not let Rıza take his arm. He walks ahead of the bicycle all the way, so as not to be seen being brought.',
       'The corridor has been painted. He does not look at it.',
       'The cuff goes round his arm, twice. He answers every question with one word.',
-      'DOCTOR: Not today, the fast. Drink this while I watch you. The tablet starts tonight, with water, at the same hour every day. And come back tomorrow.',
+      'DOCTOR: You went white because you are dry and you have hardly eaten. So no fast today. Drink this while I watch you.',
+      'DOCTOR: And your blood pressure is high. The tablet is what keeps it down. Tonight, with water, and the same hour every day. Come back tomorrow, and we talk about fasting when it is down.',
       'HALIL: Tomorrow.',
       'Rıza has waited outside with the bicycle. Halil walks past him. After a few steps he slows down.',
     ],
@@ -720,7 +725,8 @@ function clinic(s: Story): string[] {
       : forced(s, 'hl-3-table')
         ? ['HALIL: An egg. Three bites.', 'DOCTOR: And to drink?', 'HALIL: Tea.', 'DOCTOR: Tea is not water.']
         : ['HALIL: I stood up for it.', 'DOCTOR: That is not a food.']),
-    'DOCTOR: Not today, the fast. Drink this while I watch you. The tablet starts tonight, with water, at the same hour every day. And come back tomorrow.',
+    'DOCTOR: You went white because you are dry and you have hardly eaten. So no fast today. Drink this while I watch you.',
+    'DOCTOR: And your blood pressure is high. The tablet is what keeps it down. Tonight, with water, and the same hour every day. Come back tomorrow, and we talk about fasting when it is down.',
     'RIZA, in the doorway: You told me the same, the year of my kidney. “A sick man makes up the day. A stubborn man makes work for his friends.”',
     'HALIL: I said that?',
     'RIZA: You were unbearable.',
@@ -733,7 +739,8 @@ function nurse(): string[] {
     'NURSE: What did you drink before dawn?',
     'HALIL: Tea.',
     'The cuff goes round his arm, on the step, in front of the street. She reads it twice.',
-    'NURSE: No fast today. Drink this, all of it, I’m watching. The tablet tonight, with water, the same hour every day. And tomorrow the doctor sees you on a chair, like a person.',
+    'NURSE: Tea is not water. You’re dry, that’s why you went white. No fast today. Drink this, all of it, I’m watching.',
+    'NURSE: And your blood pressure is high. You have a tablet that keeps it down, and it can’t do it from the box. Tonight, with water. Tomorrow the doctor sees you on a chair, like a person, and the doctor says when you fast again.',
     'She writes it down and puts the paper in his shirt pocket herself.',
   ];
 }

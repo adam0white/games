@@ -21,7 +21,10 @@ const greeting = ['She kisses his hand and puts it to her forehead.', 'SELIN: Ba
 
 export const EID_TEXT: Record<Thread, EidText> = {
   walk: {
-    lead: () => ['Twenty to eight. The prayer is over, and the whole courtyard is shaking hands.'],
+    lead: () => [
+      'Twenty to eight. The prayer is over, and the whole courtyard is shaking hands.',
+      'Home is round the corner. Past the tree is the long way.',
+    ],
     own: () => [
       'He walks home slowly, round by the tree.',
       'RIZA: This isn’t the way.',
@@ -67,14 +70,16 @@ export const EID_TEXT: Record<Thread, EidText> = {
         ? 'The iron has held the street door since last night. His own door has been open since eight.'
         : 'He went down at eight and opened the street door. He opened his own on the way back.',
       'There are nine shoes on the mat. Somebody has come up in one.',
+      'An old man takes his hand in both of his.',
       'VISITOR: Başınız sağ olsun.',
-      'He nods. He moves up, so that there is room to sit.',
+      'They each say it, and each of them looks once at the other chair. He nods. He moves up, so that there is room to sit.',
       'Hacer is in the kitchen. Nobody asked her. Nobody has stopped her, either.',
     ],
     said: () => [
       'The bell rings twice. Then he opens it, and steps back, and goes on stepping back until they are all in.',
+      'An old man takes his hand in both of his.',
       'VISITOR: Başınız sağ olsun.',
-      'He nods.',
+      'They each say it, and each of them looks once at the other chair. He nods.',
       'HACER: Sit. I’ll do the tea. Where do you keep the tea?',
       'She knows where he keeps the tea.',
     ],
@@ -82,7 +87,7 @@ export const EID_TEXT: Record<Thread, EidText> = {
       'The bell rings. He stands in the hall until it stops.',
       'Hacer uses her own key.',
       'HACER: They’re on the stairs, Halil. I’ve told them you’re slow.',
-      'They say it to him from the landing, over her shoulder. He nods.',
+      'They tell him from the landing, over her shoulder, how sorry they are. He nods.',
     ],
   },
   plain: {

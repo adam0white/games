@@ -13,7 +13,7 @@ const knowsJar = (s: Story) => freely(s, 'hl-2-table');
 
 const CHAIR_READY = 'His hand is on the back of the chair.';
 const CHAIR_WAITING = 'He is looking at the counter.';
-const PHONE_READY = 'He has taken the phone from his ear and is holding it against his chest.';
+const PHONE_READY = 'He has taken the phone from his ear to think how to put it.';
 const PHONE_WAITING = 'He is looking at the clock on the cooker.';
 
 /** What is in the notebook. The two lines after "= " are Nuran's own. */
@@ -28,10 +28,10 @@ export const LATE: Record<string, CardText> = {
 
   'hl-4-table-a': {
     scene: () => [
-      'Twenty-five to five. Bread, cheese, two olives. He takes the tablet first, with water.',
+      'Twenty-five to five. Bread, cheese, two olives. He drinks two glasses of water first, on the doctor’s orders.',
       'The newspaper is from Thursday. He reads it anyway, to see if it has changed its mind.',
     ],
-    pencil: () => 'Nuran would say: one more morning of standing hurts nobody.',
+    pencil: () => 'Nuran would say: one morning of standing hurts nobody.',
     yours: ['Sit down for it.'],
     ready: CHAIR_READY,
     waiting: CHAIR_WAITING,
@@ -66,7 +66,7 @@ export const LATE: Record<string, CardText> = {
       ...(did(s, 'hl-3-call')
         ? ['SELIN: What did the doctor say?', 'HALIL: To come back. He likes me.']
         : ['SELIN: You sound better.', 'HALIL: Better than what?']),
-      'SELIN: What shall I bring, for bayram?',
+      'SELIN: What shall I bring for the holiday?',
     ],
     pencil: () => 'Nuran would say: nothing, just come. Don’t make the girl carry things.',
     yours: ['Tell her the true thing.'],
@@ -141,15 +141,15 @@ export const LATE: Record<string, CardText> = {
     ],
     look: {
       name: 'the packet',
-      text: 'There is a date on the packet, in pen. Nuran bought next year’s the day after bayram, when the shop let it go for half.',
+      text: 'There is a date on the packet, in pen. Nuran bought next year’s the day after the holiday, when the shop let it go for half.',
     },
   },
 
   'hl-4-table-b': {
     scene: (s) => [
-      'Twenty past seven. The call to prayer has gone up. He has had his water, standing.',
+      'Twenty past seven. The call to prayer has gone up. He has had his water and his tablet, standing.',
       did(s, 'hl-4-door')
-        ? 'The güllaç is on the table, in the glass dish. Hacer took hers home and said nothing about it, which is a review.'
+        ? 'The güllaç is on the table, in the glass dish. Hacer has taken her plate home for after the call. She looked at it for a while and said nothing, which is a review.'
         : 'The güllaç is on the table, in the glass dish. The torn sheets don’t show.',
       'Nuran’s recipe notebook is open next to it. He got it down this morning to look up the milk, and used the packet instead.',
       'Her handwriting leans. Flour has made one corner of the page stiff.',
@@ -183,7 +183,7 @@ export const LATE: Record<string, CardText> = {
 
   'hl-4-walk': {
     scene: () => [
-      'Twenty to ten. It is Kadir Gecesi. The mosque is full, and the courtyard has run over into the road.',
+      'Twenty to ten. It is Kadir Gecesi, and nobody in the street has gone to bed, not even the babies. The mosque is full, and the people praying have run over into the road.',
       'People have brought rugs from home. From the window, the plane tree has a ring of shoes round it.',
     ],
     pencil: () => 'Everyone there will be with someone. I don’t want to go.',
@@ -216,8 +216,8 @@ export const LATE: Record<string, CardText> = {
       'Half past four. The last one. The drummer went by at three, and Halil heard all of it, lying down.',
       'He will come round for his money today.',
       knowsJar(s)
-        ? 'Nuran’s jar is on the sill, where he left it. Bread, cheese, the tablet.'
-        : 'Bread, cheese, the tablet.',
+        ? 'Nuran’s jar is on the sill, where he left it. Bread, cheese, two glasses of water.'
+        : 'Bread, cheese, two glasses of water.',
     ],
     pencil: () => 'I’m tired. It’s one morning. I could eat this lying down.',
     yours: ['Sit down for it.'],
@@ -255,10 +255,10 @@ export const LATE: Record<string, CardText> = {
     yours: ['Say it before he asks.'],
     ready: 'He has turned to face Osman.',
     waiting: 'He is looking at the bench.',
-    said: () => ['HALIL: One month. It’s in there. The other after bayram.', ...envelope()],
-    alone: () => ['HALIL: Wait. Here. One month. The other after bayram.', ...envelope()],
+    said: () => ['HALIL: One month. It’s in there. The other after the holiday.', ...envelope()],
+    alone: () => ['HALIL: Wait. Here. One month. The other after the holiday.', ...envelope()],
     insisted: () => [
-      'HALIL: Here. One month. The other after bayram. Don’t thank me.',
+      'HALIL: Here. One month. The other after the holiday. Don’t thank me.',
       'OSMAN: It’s my rent.',
       'HALIL: Then don’t thank me.',
       'Osman takes it. He holds it by one corner until he is round the corner.',
@@ -303,7 +303,7 @@ export const LATE: Record<string, CardText> = {
       'A quarter to six. Hacer is washing the street door. It isn’t her turn.',
       did(s, 'hl-5-table') &&
         'The coin jar is on the step, with a few left in it. The drummer wouldn’t take them all.',
-      'HACER: They’ll come to you first tomorrow. The whole street.',
+      'HACER: They’ll come to you first tomorrow, the whole street. It’s the first holiday without her.',
       'HALIL: I know.',
       'HACER: So is this door open, or do they stand here and ring?',
     ],
@@ -397,7 +397,7 @@ function turning(): string[] {
     '*…*',
     'HALIL: In thirty-five years. Not once. She said get up, your tea is going cold.',
     'The pencil has nothing on the page.',
-    'HALIL: She never said that. I did.',
+    'HALIL: She never said rest. I did.',
     'He pulls the dish over, and puts some in front of himself.',
   ];
 }

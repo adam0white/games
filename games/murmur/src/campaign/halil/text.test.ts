@@ -199,11 +199,11 @@ describe('the look back', () => {
       const quietAndUndone = CARDS.filter(
         (c) => s.did[c.id]?.move === 'quiet' && s.did[c.id]?.outcome === 'undone',
       );
-      const insists = CARDS.filter((c) => s.did[c.id]?.move === 'insist').length;
+      const insists = CARDS.filter((c) => s.did[c.id]?.outcome === 'insisted').length;
       for (const m of found) {
         if (m.includes('You stayed quiet too'))
           expect(quietAndUndone.some((c) => m.includes(textOf(c.id).waiting))).toBe(true);
-        if (m.includes('You insisted')) expect(m).toContain(`${insists} times`);
+        if (m.includes('You insisted')) expect(m).toContain(`he gave in, ${insists} times`);
       }
     });
   });

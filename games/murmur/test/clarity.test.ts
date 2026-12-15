@@ -3,6 +3,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cardView, cloneState, newGame, queueInput, replay, runToCard, step } from '../src/sim/game.ts';
 import type { Input } from '../src/sim/types.ts';
+import { HALIL_ANNOUNCED } from '../src/ui/halil-announced.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
 
 let server: ViteDevServer;
@@ -104,9 +105,11 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.goto(`${origin}`);
       await page.locator('.title .page-body > p').first().waitFor();
       const purpose = await page.locator('.title .page-body > p').allTextContents();
-      expect(purpose).toEqual([
-        'You’re one of two voices in somebody’s head. You suggest what to do, and they decide.',
-      ]);
+      expect(purpose).toEqual(
+        HALIL_ANNOUNCED
+          ? ['You’re one of two voices in somebody’s head. You suggest what to do, and they decide.']
+          : ['You’re a voice in Dilan’s head. You suggest what to do, and she decides.'],
+      );
       expect(await page.locator('.title').textContent()).not.toContain('Istanbul');
       await page.locator('#other-ways').click();
       expect(await page.getByRole('dialog', { name: 'Other ways to begin' }).textContent()).toContain(

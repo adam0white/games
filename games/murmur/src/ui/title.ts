@@ -2,8 +2,9 @@
 import './title.css';
 import { dayName, PARTS_OF_MONTH } from '../campaign/halil/cards.ts';
 import { openingPicture } from '../campaign/halil/pictures.ts';
-import { clear, HALIL_SAVE, load } from '../campaign/halil/save.ts';
+import { clear, HALIL_SAVE, type Loaded, load } from '../campaign/halil/save.ts';
 import { begin, partOf } from '../campaign/halil/view.ts';
+import { HALIL_ANNOUNCED } from './halil-announced.ts';
 import { resolveSpec } from './scene/data.ts';
 import { renderView } from './scene/render.ts';
 import type { Look, SceneSpec } from './scene/types.ts';
@@ -25,7 +26,21 @@ function still(spec: SceneSpec, look: Look, id: string): string {
 
 const HOME: SceneSpec = { place: 'home', minuteOfDay: 1140, day: 1, mood: { tired: 0.8 } };
 
+/** The sentence under the game's name. */
+export const PREMISE = HALIL_ANNOUNCED
+  ? 'You’re one of two voices in somebody’s head. You suggest what to do, and they decide.'
+  : 'You’re a voice in Dilan’s head. You suggest what to do, and she decides.';
+
+const CONFIRM = `<div id="halil-confirm" hidden><p>Start his month again? This replaces your saved month with Halil. Dilan’s notebook stays as it is.</p>
+        <div class="confirm-actions"><button id="halil-confirm-go">Start again</button><button id="halil-cancel">Cancel</button></div></div>`;
+/** For a month this version cannot play: it can be kept as a file, and is replaced only when asked. */
+export const foreignHtml =
+  () => `<p class="small">His saved month was made by another version and cannot be played here.</p>
+         <button class="row" id="halil-download">Download his saved month</button>
+         <button id="halil-again">Start Halil’s month again</button>${CONFIRM}`;
+
 export function peopleHtml(dilanActions: string, look: Look, storage: Storage | null): string {
+  if (!HALIL_ANNOUNCED) return `<div class="page-actions actions">${dilanActions}</div>`;
   const saved = storage ? load(storage) : { kind: 'none' as const };
   const ended = saved.kind === 'ok' && saved.story.step.kind === 'last';
   const part = saved.kind === 'ok' ? partOf(saved.story.step) : 1;
@@ -33,12 +48,10 @@ export function peopleHtml(dilanActions: string, look: Look, storage: Storage | 
   const going = saved.kind === 'ok' && saved.inputs.length > 0;
   const halil =
     saved.kind === 'foreign'
-      ? `<p class="small">His saved month was made by another version and cannot be played here.</p>
-         <button class="row" id="halil-download">Download his saved month</button>
-         <button id="halil-again">Start Halil’s month again</button>`
+      ? foreignHtml()
       : going
         ? `<button class="primary" id="halil-go">${ended ? 'Look back at Halil’s month' : `Resume Halil · ${where}`}</button>
-           <button class="row" id="halil-again">Start Halil’s month again</button>`
+           <button class="row" id="halil-again">Start Halil’s month again</button>${CONFIRM}`
         : '<button class="primary" id="halil-go">Start Halil’s month</button>';
   const picture = { ...openingPicture(begin(), 1), minuteOfDay: 1130 };
   picture.props = { ...picture.props, spot: 0, dark: false, glass2: true, newspaper: true };
@@ -48,10 +61,8 @@ export function peopleHtml(dilanActions: string, look: Look, storage: Storage | 
       <div class="page-actions actions">${dilanActions}</div></section>
     <section class="person" aria-labelledby="person-halil">${still(picture, look, 'tb')}
       <h2 id="person-halil">Halil</h2><p>A month. He is 61 and repairs things. This Ramadan he is cooking for one.</p>
-      <div class="actions">${halil}
-        <div id="halil-confirm" hidden><p>Start his month again? This replaces your saved month with Halil. Dilan’s notebook stays as it is.</p>
-        <div class="confirm-actions"><button id="halil-confirm-go">Start again</button><button id="halil-cancel">Cancel</button></div></div>
-      </div></section></div>`;
+      <p class="soft">It is his first Ramadan since his wife died.</p>
+      <div class="actions">${halil}</div></section></div>`;
 }
 
 export function bindPeople(root: HTMLElement, open: () => void, storage: Storage | null) {

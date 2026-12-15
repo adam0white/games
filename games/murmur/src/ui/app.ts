@@ -91,7 +91,7 @@ import { dayRecap, type RecapEvent, recapEvents, recapLabel, recapThreads } from
 import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
-import { bindPeople, peopleHtml } from './title.ts';
+import { bindPeople, PREMISE, peopleHtml } from './title.ts';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
 
@@ -699,7 +699,7 @@ async function title() {
   const showNotice = notice && (!notice.dataset.shown || notice.isConnected);
   app.innerHTML = `${header()}<div class="page title"><div class="page-body">
     <h1>Two Voices</h1>
-    <p>You’re one of two voices in somebody’s head. You suggest what to do, and they decide.</p>
+    <p>${PREMISE}</p>
     ${toast ? `<div class="${failureRetry ? 'start-error' : 'toast'}" role="alert"><p>${esc(toast)}</p>${failureRetry ? '<div class="failure-actions"><button id="start-retry">Try again</button><button id="start-feedback">Feedback</button></div>' : ''}</div>` : ''}
     </div><div class="title-spacer" id="title-spacer"></div>
     ${peopleHtml(

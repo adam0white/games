@@ -167,7 +167,8 @@ export function drawKitchen(k: Kit, s: Resolved): PlaceOut {
   if (tea) table += food(glass(876));
   if (p.glass2) table += plain(938) + (seated ? '' : plain(872));
   if (p.water) table += food(plain(892, true));
-  if (Number(p.tablet) === 2) table += k.circ(889, 192, 2.4, 'ar');
+  if (Number(p.tablet) === 2)
+    table += k.rect(846, 182, 22, 11, 'o2', 2) + k.path('M852,182v11M857,182v11M862,182v11', 'ln');
   for (let i = 0; i < pide; i++)
     table += food(
       k.ell(914, 190 - i * 6, 22, 4, 'ab') +

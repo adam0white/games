@@ -1,7 +1,7 @@
 /** The page after the last line: the month as a small table, and at most two moments worth another look.
  * It counts nothing for or against the player, and it names a moment, never an answer. */
 import { CARDS, type Card, dayName, PHRASE } from './cards.ts';
-import { type EidHow, THREADS, type Thread } from './rules.ts';
+import { type EidHow, THREADS, type Thread, WORDS } from './rules.ts';
 import { textOf } from './text.ts';
 import type { Story } from './view.ts';
 
@@ -22,6 +22,12 @@ export function monthOf(s: Story, t: Thread): Mark[] {
   return [...CARDS.filter((c) => c.thread === t).map((c) => markOf(s, c)), ofEid[s.eid[t] ?? 'not']];
 }
 
+/** You still had something to say that day when this card came. */
+const couldSpeak = (s: Story, card: Card): boolean =>
+  CARDS.filter((c) => c.part === card.part && CARDS.indexOf(c) < CARDS.indexOf(card)).filter(
+    (c) => s.did[c.id] && s.did[c.id]?.move !== 'quiet',
+  ).length < (WORDS[card.part - 1] ?? 0);
+
 /** Moments to look at again: where he was about to and you spoke, or where he would have heard you. */
 export function moments(s: Story): string[] {
   const out: string[] = [];
@@ -31,10 +37,14 @@ export function moments(s: Story): string[] {
     const cue = textOf(over.id).ready;
     out.push(`${dayName(over.part)}. ${cue} Then you spoke.`);
   }
-  const held = CARDS.filter((c) => s.did[c.id]?.move === 'insist').length;
-  if (held >= 3) out.push(`You insisted ${held} times. He did those things once.`);
+  const held = CARDS.filter((c) => s.did[c.id]?.outcome === 'insisted').length;
+  if (held >= 3)
+    out.push(
+      `You insisted, and he gave in, ${held} times. He did it because you would not let go. It did not become a habit that way.`,
+    );
   const quietOn = CARDS.find(
-    (c) => c.part < 4 && s.did[c.id]?.outcome === 'undone' && s.did[c.id]?.move === 'quiet',
+    (c) =>
+      c.part < 4 && s.did[c.id]?.outcome === 'undone' && s.did[c.id]?.move === 'quiet' && couldSpeak(s, c),
   );
   if (out.length < 2 && quietOn) {
     const cue = textOf(quietOn.id).waiting;
@@ -58,5 +68,5 @@ export function lookBack(s: Story): string {
   const again = moments(s);
   return `<table class="hl-month"><caption>His month, from the first day to the holiday</caption><tbody>${rows}</tbody></table>
     <p class="small soft">● you said it · ○ he did it himself · – not that time</p>
-    ${again.length ? `<h3 class="hl-again">Two moments you could meet differently</h3>${again.map((m) => `<p>${esc(m)}</p>`).join('')}`.replace('Two moments', again.length === 1 ? 'A moment' : 'Two moments') : ''}`;
+    ${again.length ? `<h3 class="hl-again">What could go differently</h3>${again.map((m) => `<p>${esc(m)}</p>`).join('')}` : ''}`;
 }

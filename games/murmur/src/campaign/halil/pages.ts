@@ -17,14 +17,16 @@ export function opening(s: Story, part: number): string[] {
         ? ['Three days of it. He has learned to say “one” to the baker. It takes him the whole queue.']
         : ['Three days of it. The second pide is still on the counter. It has gone hard enough to knock on.'];
     case 3:
-      return ['Ten days. The bread got later by a minute each evening.'];
+      return ['Every evening the sunset call comes a minute or so later, and the bread with it.'];
     case 4:
       return [
-        'Ten days. He has been back to the doctor twice. It is a morning tablet now.',
-        'It is by his tea glass. He put it there himself.',
+        'He has been back to the doctor twice. The second time, his blood pressure was down.',
+        'DOCTOR: Then you can fast. The tablet every evening, with your water. Two glasses before dawn. If you get dizzy you drink, whatever the hour, and you come to me.',
+        'He will make up the days he missed after the holiday. He has written them on the calendar.',
+        'The tablet box is by his tea glass. The lid still says MORNING. He put it there himself.',
       ];
     case 5:
-      return ['Three days. Tomorrow is the holiday. The street has been washing its steps since yesterday.'];
+      return ['Tomorrow is the holiday. The street has been washing its steps since yesterday.'];
     default:
       return [
         'Nobody drums. He wakes at three anyway.',
@@ -44,6 +46,10 @@ export function evening(s: Story, part: number): string {
       if (freely(s, 'hl-2-walk'))
         return 'I went as far as the tree. It’s further than it looks from the window.';
       if (did(s, 'hl-2-walk')) return 'I went as far as the tree. I didn’t stop.';
+      if (freely(s, 'hl-2-call'))
+        return s.did['hl-2-call']?.outcome === 'said' && s.did['hl-2-call'].wording === 0
+          ? 'I told her about the oven and she laughed. I’d have told her in January, if I’d known.'
+          : 'She eats over the sink too. I don’t know where she gets it from.';
       if (freely(s, 'hl-2-door')) return 'It was a loose wire. I took an hour over it.';
       return 'A Friday. They’re all the same length. That’s the trouble with them.';
     case 3:

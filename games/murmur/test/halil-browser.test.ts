@@ -1,30 +1,54 @@
 import type { Browser, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { decode } from '../src/campaign/halil/save.ts';
+import { decode, encode } from '../src/campaign/halil/save.ts';
+import type { Input } from '../src/campaign/halil/view.ts';
 import { launchBrowser } from './browser.ts';
 
-let server: ViteDevServer;
+/** The same game with the title page's switch set each way, whatever the source says today. */
+let servers: ViteDevServer[] = [];
 let browser: Browser;
-let url = '';
+let hidden = '';
+let shown = '';
 /** Any bytes will do: Halil's side must not read them, change them or remove them. */
 const DILAN = '{"format":"murmur-save/2","not":"a real notebook"}';
 
-beforeAll(async () => {
-  server = await createServer({
+const serve = async (on: boolean) => {
+  let turned = 0;
+  const server = await createServer({
     server: { port: 0, host: '127.0.0.1', hmr: false, ws: false },
     logLevel: 'error',
+    cacheDir: `node_modules/.vite-halil-${on}`,
+    plugins: [
+      {
+        name: 'halil-announced',
+        enforce: 'pre',
+        transform(code, id) {
+          if (!id.includes('halil-announced.ts')) return;
+          turned++;
+          return code.replace(/HALIL_ANNOUNCED: boolean = (true|false)/, `HALIL_ANNOUNCED: boolean = ${on}`);
+        },
+      },
+    ],
   });
   await server.listen();
-  url = server.resolvedUrls?.local[0] ?? '';
+  servers.push(server);
+  await server.transformRequest('/src/ui/halil-announced.ts');
+  expect(turned).toBe(1);
+  return server.resolvedUrls?.local[0] ?? '';
+};
+beforeAll(async () => {
+  hidden = await serve(false);
+  shown = await serve(true);
   browser = await launchBrowser();
 }, 120_000);
 afterAll(async () => {
   await browser?.close();
-  await server?.close();
+  for (const server of servers) await server.close();
+  servers = [];
 });
 
-async function open(page: Page, saves: Record<string, string>) {
+async function open(page: Page, saves: Record<string, string>, url = hidden) {
   await page.addInitScript((given) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
@@ -34,15 +58,20 @@ async function open(page: Page, saves: Record<string, string>) {
 }
 const step = (page: Page) => page.locator('.halil').getAttribute('data-step');
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
+/** Reads to the end first, as the page asks, then taps. */
 const tap = async (page: Page, selector: string) => {
   await page.waitForTimeout(380);
+  for (let i = 0; i < 12 && (await page.locator(`${selector}[data-held]`).count()); i++) {
+    await page.locator(selector).first().click();
+    await page.waitForTimeout(380);
+  }
   await page.locator(selector).first().click();
 };
 
 describe('Halil in the browser', { timeout: 120_000 }, () => {
   it('plays a day, keeps his place, and leaves Dilan’s notebook byte for byte as it was', async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await open(page, { 'murmur-save-v1': DILAN });
+    await open(page, { 'murmur-save-v1': DILAN }, shown);
     await page.locator('#hl-go').waitFor();
     await tap(page, '#hl-go');
     expect(await page.locator('.hl-cue').getAttribute('data-cue')).toBe('waiting');
@@ -74,6 +103,7 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await open(page, {});
     await page.locator('#hl-go').waitFor();
+    await page.locator('#hl-text').evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await page.waitForTimeout(380);
     await page.evaluate(() => {
       (document.querySelector('#hl-go') as HTMLElement).click();
@@ -112,6 +142,79 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
       expect((box?.y ?? 0) + (box?.height ?? 999)).toBeLessThanOrEqual(568);
     }
     expect((await page.locator('#hl-scene').boundingBox())?.height).toBeGreaterThanOrEqual(72);
+    await page.close();
+  });
+
+  it('waits for the end of a long page before it lets the player go on', async () => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 690 } });
+    const inputs = ['go', 'say', 'go', 'say', 'go', 'quiet', 'go', 'quiet'];
+    await open(page, { 'murmur-halil-v1': encode(inputs as Input[]) });
+    const button = page.locator('#hl-go');
+    await button.waitFor();
+    // Make the page certainly too short for its words, whatever they are.
+    await page.setViewportSize({ width: 360, height: 340 });
+    await page.waitForFunction(() => document.querySelector('#hl-go')?.textContent === 'More');
+    const before = await stored(page, 'murmur-halil-v1');
+    const lastLineShown = () =>
+      page.evaluate(() => {
+        const text = document.querySelector('#hl-text') as HTMLElement;
+        const last = [...text.querySelectorAll(':scope > :not([hidden])')].at(-1) as HTMLElement;
+        return last.getBoundingClientRect().bottom <= text.getBoundingClientRect().bottom + 1;
+      });
+    expect(await lastLineShown()).toBe(false);
+    let taps = 0;
+    while ((await button.innerText()) === 'More' && taps++ < 20) {
+      await page.waitForTimeout(380);
+      await button.click();
+      expect(await step(page)).toBe('after');
+    }
+    expect(taps).toBeGreaterThan(0);
+    expect(await button.innerText()).toBe('Go on');
+    expect(await lastLineShown()).toBe(true);
+    expect(await stored(page, 'murmur-halil-v1')).toBe(before);
+    await page.waitForTimeout(380);
+    await button.click();
+    expect(await step(page)).toBe('card');
+    await page.close();
+  });
+
+  it('says what his hand already does, once, and never offers to make him do it', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const inputs = ['go', 'say', 'go', 'say', 'go', 'quiet', 'go'];
+    await open(page, { 'murmur-halil-v1': encode(inputs as Input[]) });
+    await page.locator('.hl-cue[data-cue="ready"]').waitFor();
+    expect(await page.locator('#hl-note').innerText()).toContain('started without you');
+    expect(await page.locator('.hl-act').innerText()).not.toContain('He will do it if you say so');
+    expect(await page.locator('.hl-left').innerText()).toBe('You can speak three times today');
+    await tap(page, '.hl-say');
+    expect(await page.locator('#hl-text').innerText()).toContain('because he was told');
+    await page.close();
+  });
+
+  it('with the switch off the title page shows only Dilan, and his link still opens his month', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(hidden);
+    await page.locator('#new').waitFor();
+    expect(await page.locator('.title').innerText()).not.toMatch(/Halil|Ramadan/);
+    expect(await page.locator('.title').innerText()).toContain('You’re a voice in Dilan’s head.');
+    expect(await page.locator('.people, .person, [id^=halil]').count()).toBe(0);
+    await page.goto(`${hidden}?with=halil`);
+    await page.locator('.halil').waitFor();
+    await page.locator('#hl-menu').click();
+    await page.locator('#hl-title-page').click();
+    await page.locator('#new').waitFor();
+    expect(await page.locator('.person').count()).toBe(0);
+    await page.close();
+  });
+
+  it('with the switch on the title page offers both, and says what Halil’s month is about', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(shown);
+    await page.locator('#halil-go').waitFor();
+    expect(await page.locator('.person').count()).toBe(2);
+    expect(await page.locator('[aria-labelledby=person-halil]').innerText()).toContain('since his wife died');
+    await page.locator('#halil-go').click();
+    await page.locator('.halil').waitFor();
     await page.close();
   });
 });
