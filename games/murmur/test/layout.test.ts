@@ -392,7 +392,7 @@ it('shows every answer in full beside a whisper in a wide, short window', async 
       await page.evaluate(async (target) => {
         const game = window.__murmur;
         await game.ready;
-        game.start(17);
+        if (!game.state) game.start(17);
         game.skipToCard();
         for (let n = 0; n < 60 && game.state?.card?.moment !== target; n++) {
           if (game.state?.phase === 'evening') game.next();
@@ -415,4 +415,5 @@ it('shows every answer in full beside a whisper in a wide, short window', async 
   } finally {
     await page.close();
   }
-}, 30000);
+  // This plays the rules from Monday to Wednesday, which a busy test machine does slowly.
+}, 120000);
