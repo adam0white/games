@@ -1,17 +1,24 @@
 import { gzipSync } from 'node:zlib';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { hasFullHistory } from '@adam0white/human-framework';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { LABEL, promiseReview } from '../src/sim/dilan-content.ts';
 import {
+  cloneState,
   fingerprint,
   GAME_VERSION,
   newGame,
   openMoment,
   optionsOf,
   queueInput,
+  restoreState,
   runToCard,
 } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/types.ts';
+import { weekMark, wholeWeek } from '../src/ui/cast-chapter.ts';
 import { momentRecords, recordsCache } from '../src/ui/journal.ts';
 import { labRun } from '../src/ui/lab-run.ts';
+import { recapEvents } from '../src/ui/recap.ts';
+import { openWeekFile, weekFile } from '../src/ui/week-file.ts';
 import { packWeek, readLog, unpackWeek, type WeekLog, weekLog } from '../src/ui/week-save.ts';
 
 // These play whole days, so every limit allows for a machine several times slower than a desktop.
@@ -20,8 +27,8 @@ const SLOW = 180_000;
 /** The first choice in her own voice on one card, silence on the next. */
 function play(s: GameState, until: (s: GameState) => boolean) {
   for (let turn = 0; !until(s); turn++) {
-    if (turn > 200) throw Error('The week did not get there.');
-    if (s.phase === 'evening') queueInput(s, { kind: 'next' });
+    if (turn > 600) throw Error('The week did not get there.');
+    if (s.phase !== 'day') queueInput(s, { kind: 'next' });
     runToCard(s);
     const moment = openMoment(s);
     if (!moment) continue;
@@ -44,7 +51,7 @@ it(
   async () => {
     const opened = await unpackWeek(monday.packed, monday.log);
     if (!opened) throw Error('The copy was refused.');
-    expect(fingerprint(opened)).toBe(fingerprint(monday.s));
+    expect(weekMark(opened)).toBe(weekMark(monday.s));
     // Four more answers reach only the log. The page then closes between two cards.
     const later = await unpackWeek(monday.packed, monday.log);
     if (!later) throw Error('The copy was refused.');
@@ -52,14 +59,14 @@ it(
     play(later, (s) => s.inputs.length >= more);
     const again = await unpackWeek(monday.packed, stored(later));
     if (!again) throw Error('The copy was refused.');
-    expect(fingerprint(again)).toBe(fingerprint(later));
+    expect(weekMark(again)).toBe(weekMark(later));
     // The journal carries on from the saved records. It replays nothing.
     const cache = recordsCache();
     expect(cache.get(again)).toEqual(momentRecords(later));
     expect(cache.rebuilds()).toBe(0);
     play(again, (s) => s.day === 3);
     play(later, (s) => s.day === 3);
-    expect(fingerprint(again)).toBe(fingerprint(later));
+    expect(weekMark(again)).toBe(weekMark(later));
   },
   SLOW,
 );
@@ -93,6 +100,88 @@ it(
   SLOW,
 );
 
+/** Saved and opened again: from here on it has no past of its own. */
+async function reopened(s: GameState): Promise<GameState> {
+  const opened = await unpackWeek(await packWeek(s), stored(s));
+  if (!opened) throw Error('The copy was refused.');
+  return opened;
+}
+
+it(
+  'goes on from saved copies as the unbroken story does, into the second week',
+  async () => {
+    const whole = newGame(17);
+    let saved = newGame(17);
+    const uploads: number[] = [];
+    const copies: number[] = [];
+    for (const day of [1, 3, 6, 8]) {
+      const there = (s: GameState) => s.day === day && s.phase !== 'day';
+      play(whole, there);
+      play(saved, there);
+      expect(weekMark(saved)).toBe(weekMark(whole));
+      // The evening page, her promises and the story so far read the whole past, not only what the copy kept.
+      expect(saved.pages).toEqual(whole.pages);
+      expect(saved.final).toEqual(whole.final);
+      expect(recapEvents(saved)).toEqual(recapEvents(whole));
+      copies.push((await packWeek(whole)).length);
+      uploads.push(gzipSync(JSON.stringify(labRun(whole))).length);
+      saved = await reopened(saved);
+      expect(hasFullHistory(saved.hf.run)).toBe(false);
+      expect(recapEvents(saved)).toEqual(recapEvents(whole));
+    }
+    console.info(`compressed bytes: copies ${copies.join(', ')}; lab uploads ${uploads.join(', ')}`);
+    expect(Math.max(...copies)).toBeLessThan(700_000);
+    // The lab gets a few kilobytes at most, and never the copy.
+    expect(uploads[0]).toBeLessThan(1_500);
+    expect(uploads[2]).toBeLessThan(4_000);
+    expect(copies[2]).toBeGreaterThan(50 * (uploads[2] ?? 0));
+    expect(Object.keys(labRun(whole)).sort()).toEqual(['game', 'inputs', 'seed', 'summary', 'version']);
+    expect(labRun(whole)).toMatchObject({ version: GAME_VERSION, summary: { day: 8 } });
+  },
+  4 * SLOW,
+);
+
+it(
+  'notes what she did as the complete archive has it',
+  () => {
+    const { activity } = monday.s.hf;
+    expect(activity.done.length).toBeGreaterThan(5);
+    expect(restoreState(structuredClone(cloneState(monday.s))).hf.activity).toEqual(activity);
+  },
+  SLOW,
+);
+
+it('has a sentence in her notebook for every promise she can make', () => {
+  for (const label of [...Object.values(LABEL), 'my board practice with Ece', 'my word to Ece']) {
+    expect(promiseReview([label], [], false), label).toMatch(/^Today I .+\.$/);
+    expect(promiseReview([], [label], false), label).toMatch(/^I didn’t .+\./);
+  }
+});
+
+it(
+  'never gives an opened copy out as the complete week: a file holds the inputs and is checked by playing them',
+  async () => {
+    const s = await reopened(monday.s);
+    expect(() => cloneState(s)).toThrow('without its past');
+    const complete = wholeWeek(s);
+    expect(hasFullHistory(complete.hf.run)).toBe(true);
+    expect(fingerprint(complete)).toBe(fingerprint(monday.s));
+
+    const file = JSON.parse(JSON.stringify(await weekFile(s)));
+    expect(JSON.stringify(file).length).toBeLessThan(4_000);
+    const loaded = await openWeekFile(file);
+    expect(loaded.same).toBe(true);
+    expect(fingerprint(loaded.s)).toBe(fingerprint(monday.s));
+    const said = file.inputs.find((input: { kind: string }) => input.kind === 'say');
+    said.insist = !said.insist;
+    expect((await openWeekFile(file)).same).toBe(false);
+    // A week that its inputs do not lead to is refused a complete archive.
+    s.stats.insisted += 1;
+    expect(() => wholeWeek(s)).toThrow('a different week');
+  },
+  SLOW,
+);
+
 it('reads no log but its own, and opens nothing to decide', () => {
   const { log } = monday;
   expect(readLog(JSON.stringify(log))).toEqual(log);
@@ -108,25 +197,4 @@ it('reads no log but its own, and opens nothing to decide', () => {
     JSON.stringify({ ...log, inputs: undefined }),
   ])
     expect(readLog(raw), String(raw).slice(0, 60)).toBeNull();
-});
-
-describe('what the lab is sent', () => {
-  const size = (s: GameState) => gzipSync(JSON.stringify(labRun(s))).length;
-  it(
-    'stays a few kilobytes to the end of the week, and never holds the saved copy',
-    async () => {
-      const s = newGame(17);
-      play(s, (s) => s.phase === 'evening');
-      const first = size(s);
-      play(s, (s) => s.phase === 'end');
-      const last = size(s);
-      console.info(`lab upload, compressed: ${first} bytes on Monday evening, ${last} on Saturday`);
-      expect(first).toBeLessThan(1_500);
-      expect(last).toBeLessThan(4_000);
-      expect((await packWeek(s)).length).toBeGreaterThan(100 * last);
-      expect(Object.keys(labRun(s)).sort()).toEqual(['game', 'inputs', 'seed', 'summary', 'version']);
-      expect(labRun(s)).toMatchObject({ version: GAME_VERSION, summary: { day: 6, phase: 'end' } });
-    },
-    SLOW,
-  );
 });

@@ -46,7 +46,7 @@ import { saturdayRoutineEndsAt } from './hf4-companions.ts';
 import { freshMurmurHf4, type MurmurHf4, playHf4Moment, playHf4Routine } from './hf4-game.ts';
 import { advanceHost } from './hf4-host.ts';
 import { previewChoice } from './hf4-preview.ts';
-import { readDilan, readDilanEvents } from './hf4-read.ts';
+import { readDilan } from './hf4-read.ts';
 import { checkpointMurmur, restoreMurmur } from './hf4-session.ts';
 import { settleMurmur } from './hf4-world.ts';
 import { LAST_DAY, momentById, momentsOf, WEEK_TWO_LAST_DAY } from './moments.ts';
@@ -1069,13 +1069,10 @@ function pageOf(s: GameState): Page {
       .slice(-2)
       .map((t) => `When you said “${t.ink}”, I didn’t follow your suggestion. I kept thinking about it.`);
   if (today && review.style !== 'none') {
-    const event = readDilanEvents(s.hf.run).findLast(
-      (e) => e.data.kind === 'review' && e.at >= dayStart(s.day) * 60_000,
-    );
     const changedMum = missed.includes(LABEL.mum) && !promises.missed.includes(LABEL.mum);
     const line =
       promiseReview(promises.kept, promises.missed, review.style === 'ruminating') ??
-      (changedMum ? 'Today I made time to talk to Mum.' : event?.narration[0]?.text);
+      (changedMum ? 'Today I made time to talk to Mum.' : undefined);
     if (line) page.review = line;
   }
   return page;

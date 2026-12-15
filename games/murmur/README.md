@@ -21,7 +21,9 @@ The canonical cast is Dilan (33, revision 2), Aylin (36), Ece (24) and Murat (27
 
 ## Saves, recording and lab tools
 
-The current week is saved in two parts (`src/ui/week-save.ts`). localStorage holds a small log, written after every answer: the version, the seed, the choices and the time. IndexedDB holds a compressed copy of the whole week, made at the end of each day and when you leave. Resume opens the copy, checks it with the framework’s `restoreRunCopy`, and plays the choices made after it. If the copy is missing, the week is played again from its choices. If the copy is refused, or the week comes from an earlier version, one plain page says so and offers a new week. The old week stays stored until the new one is.
+The current week is saved in two parts (`src/ui/week-save.ts`). localStorage holds a small log, written after every answer: the version, the seed, the choices and the time. IndexedDB holds a compressed copy of her present state, with the newest part of the past only, made at the end of each day and when you leave. Resume opens the copy, checks it with the framework’s `restoreRunCopy`, and plays the choices made after it. If the copy is missing, the week is played again from its choices. If the copy is refused, or the week comes from an earlier version, one plain page says so and offers a new week. The old week stays stored until the new one is.
+
+A run opened from its copy has no complete past. Her evening page and the recap read `src/sim/activity.ts`, which is saved beside the run. A downloaded run (`src/ui/week-file.ts`) holds the seed, the choices and a check; loading it plays the week again and compares. A Saturday checkpoint that needs the complete archive also plays the week again first (`wholeWeek`).
 
 The lab receives the version, the seed, the choices and a short summary (`src/ui/lab-run.ts`), never the copy. Complete source notebooks use IndexedDB; source receipts enter localStorage only after their transaction commits. Loading a file does not grant ownership of a shared continuation.
 

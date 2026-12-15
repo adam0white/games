@@ -1,6 +1,6 @@
 /**
  * What the lab is sent about a week: its version, its inputs and a short summary. The version and the inputs rebuild
- * the rest, so the saved copy (several megabytes by the end) never leaves the device.
+ * the rest, so the saved copy never leaves the device.
  */
 import type { GameState } from '../sim/types.ts';
 

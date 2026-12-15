@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { exportRun } from '@adam0white/human-framework';
+import { exportRun, inspect, type Run } from '@adam0white/human-framework';
 import { checkRun, gzip, RUN_LIMITS, runEnvelope } from '@adam0white/lab-client';
 import {
   anotherWeek,
@@ -17,10 +17,20 @@ import {
   runToCard,
   step,
 } from '../src/sim/game.ts';
-import { readDilanEvents } from '../src/sim/hf4-read.ts';
 import { verifySessionReplay } from '../src/sim/hf4-session.ts';
 import type { GameState } from '../src/sim/types.ts';
 import { compactNotebook, expandNotebook } from '../src/ui/notebook.ts';
+
+function readDilanEvents(run: Run) {
+  const result = inspect(run, {
+    perspective: { kind: 'person', observer: 'dilan' },
+    people: ['dilan'],
+    select: ['events'],
+  });
+  if (!result.ok) throw new Error(`${result.error.code} ${result.error.path}: ${result.error.message}`);
+  return result.value.events;
+}
+
 export function playCurrent(s: GameState, lastDay: number) {
   let cards = 0;
   let reportedDay = 0;

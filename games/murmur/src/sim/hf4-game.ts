@@ -1,5 +1,6 @@
 /** HF4 card decisions use one shared cast run and the actual authored choices. */
 import type { DeepReadonly, Input, PortableAdmission, Run, StepResult } from '@adam0white/human-framework';
+import { type ActivityLog, noActivity } from './activity.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
 import { advanceHost } from './hf4-host.ts';
 import { momentInputs } from './hf4-moment.ts';
@@ -15,6 +16,7 @@ export interface MurmurHf4 {
   nextCommand: number;
   nextCompanionEvent: number;
   companionRevisions: Record<string, number>;
+  activity: ActivityLog;
 }
 export function freshMurmurHf4(
   seed: number,
@@ -28,6 +30,7 @@ export function freshMurmurHf4(
     nextCommand: 0,
     nextCompanionEvent: 0,
     companionRevisions: { aylin: 0, ece: 0, murat: 0 },
+    activity: noActivity(),
   };
   return game;
 }

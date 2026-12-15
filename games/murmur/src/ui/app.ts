@@ -17,7 +17,6 @@ import {
   canAnotherWeek,
   cardView,
   clock,
-  cloneState,
   ctxOf,
   DAY_NAMES,
   fingerprint,
@@ -90,6 +89,7 @@ import { otherChoiceWords, replyWords } from './reply.ts';
 import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
 import { bindPeople, PREMISE, peopleHtml, titleScene } from './title.ts';
+import { openWeekFile, type WeekFile, weekFile } from './week-file.ts';
 import {
   keepOnlyCopy,
   OLD_WEEK_KEY,
@@ -846,13 +846,9 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
     const attempt = ++loadGeneration;
     try {
       const parsed = JSON.parse(await f.text());
-      const ex = (parsed && ('format' in parsed || parsed.state) ? await expandNotebook(parsed) : parsed) as {
-        game?: string;
-        version?: string;
-        seed: number;
-        inputs: Input[];
-        state?: GameStateSnapshot;
-      };
+      const ex = (
+        parsed && ('format' in parsed || parsed.state) ? await expandNotebook(parsed) : parsed
+      ) as WeekFile & { state?: GameStateSnapshot };
       if (typeof ex.seed !== 'number' || !Array.isArray(ex.inputs)) throw new Error('not a run');
       const version = ex.version ?? ex.state?.version ?? '';
       requireCurrentEdition(version);
@@ -863,22 +859,19 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
         (ex.seed !== ex.state.seed || JSON.stringify(ex.inputs) !== JSON.stringify(ex.state.inputs))
       )
         throw Error('Conflicting notebook prefix.');
-      const until = ex.state?.minute;
-      const r = ex.state
-        ? await validateRun(ex.state)
-        : replay(ex.seed, ex.inputs, until, version, undefined, false);
-      // A timeout can end a day without advancing its minute. Include that boundary.
-      if (ex.state && ex.state.phase !== 'day' && r.phase === 'day' && r.minute === until) step(r);
-      let note = 'The saved run was replayed.';
+      let r: GameState;
+      let same: boolean | undefined;
       if (ex.state) {
-        // validateRun already replays and compares the complete current snapshot.
-        // Compare its full JSON here without creating another HF run for a status line.
-        const want = canonicalPersona(ex.state);
-        note =
-          fingerprint(r) === want
+        // This plays the notebook again and compares the complete state.
+        r = await validateRun(ex.state);
+        same = fingerprint(r) === canonicalPersona(ex.state);
+      } else ({ s: r, same } = await openWeekFile({ ...ex, version }));
+      const note =
+        same === undefined
+          ? 'The saved run was replayed.'
+          : same
             ? 'The saved run was replayed. It matches the file.'
             : 'The saved run was replayed, but it differs from the file.';
-      }
       if (attempt !== loadGeneration) return;
       const approved = readPref(SAVE);
       const load = async () => {
@@ -1834,12 +1827,10 @@ function backPage() {
   el.querySelector('#bp-replay')?.addEventListener('click', async () => {
     if (!s) return;
     try {
-      const pinned = cloneState(s);
-      const rebuilt = await validateRun(pinned);
-      required(el.querySelector('#debug-status')).textContent =
-        fingerprint(rebuilt) === canonicalPersona(pinned)
-          ? 'Replay matches this run.'
-          : 'Replay differs from this run.';
+      const { same } = await openWeekFile(await weekFile(s));
+      required(el.querySelector('#debug-status')).textContent = same
+        ? 'Replay matches this run.'
+        : 'Replay differs from this run.';
     } catch (error) {
       required(el.querySelector('#debug-status')).textContent = String(error);
     }
@@ -1906,17 +1897,6 @@ function backPage() {
     });
 }
 
-function exportRun() {
-  if (!s) return null;
-  return {
-    game: 'murmur',
-    version: s.version,
-    seed: s.seed,
-    inputs: s.inputs,
-    state: cloneState(s),
-  };
-}
-
 function downloadNotebook(value: string, filename: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([value], { type: 'application/json' }));
@@ -1925,15 +1905,10 @@ function downloadNotebook(value: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-function download() {
-  const ex = exportRun();
-  if (!ex || !s) return;
-  const blob = new Blob([JSON.stringify(ex)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `two-voices-${s.seed}-week${weekOf(s.day)}-${(DAY_NAMES[s.day] ?? 'day').toLowerCase()}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+async function download() {
+  if (!s) return;
+  const name = `two-voices-${s.seed}-week${weekOf(s.day)}-${(DAY_NAMES[s.day] ?? 'day').toLowerCase()}.json`;
+  downloadNotebook(JSON.stringify(await weekFile(s)), name);
 }
 
 // ---------- phone niceties ----------

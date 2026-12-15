@@ -3,7 +3,7 @@
  * Completion hooks run only after a completed HF act. Source passports remain on their separate finite rules.
  */
 
-import { dayStart } from './dilan-content.ts';
+import { dayStart, LABEL } from './dilan-content.ts';
 import { completedChoices } from './facts.ts';
 import { requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
@@ -296,7 +296,7 @@ const central: Moment[] = [
         requestPromise(s.hf, {
           kind: 'promise',
           toId: 'aylin',
-          label: 'my six o’clock help for Aylin',
+          label: LABEL.six,
           actions: ['help-aylin'],
           from: dayStart(17) + at(17, 50),
           until: dayStart(17) + at(18, 10),
@@ -326,7 +326,7 @@ const central: Moment[] = [
         'help-aylin',
         65,
         'She reached Aylin’s before six and helped prepare the meal.',
-        { keeps: ['my six o’clock help for Aylin'], effort: 0.2, gives: { belonging: 0.3 } },
+        { keeps: [LABEL.six], effort: 0.2, gives: { belonging: 0.3 } },
       ),
     ],
     after: (s, id) => {

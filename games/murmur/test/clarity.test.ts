@@ -1,10 +1,14 @@
 import type { Browser, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cloneState, newGame, queueInput, replay, runToCard, step } from '../src/sim/game.ts';
 import type { Input } from '../src/sim/types.ts';
 import { HALIL_ANNOUNCED } from '../src/ui/halil-announced.ts';
+import { weekFile } from '../src/ui/week-file.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
+
+// A slow machine needs far more than the default five seconds for a page and a day of play.
+vi.setConfig({ testTimeout: 60_000 });
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -838,8 +842,8 @@ it('describes when the first suggestion needs insistence', async () => {
   }
 });
 
-describe('silent edition exports', { timeout: 120_000 }, () => {
-  it('imports a full week whose last decision timed out without another input', async () => {
+describe('a downloaded week', { timeout: 300_000 }, () => {
+  it('loads a full week whose last decision timed out without another input', async () => {
     const state = newGame(7);
     while (state.phase !== 'end') {
       if (state.phase === 'evening') queueInput(state, { kind: 'next' });
@@ -849,7 +853,7 @@ describe('silent edition exports', { timeout: 120_000 }, () => {
       }
     }
     const page = await browser.newPage();
-    page.setDefaultTimeout(120_000);
+    page.setDefaultTimeout(240_000);
     try {
       await page.goto(`${origin}`);
       await page.locator('#menu').click();
@@ -857,14 +861,7 @@ describe('silent edition exports', { timeout: 120_000 }, () => {
       await page.locator('#file').setInputFiles({
         name: 'silent-week.json',
         mimeType: 'application/json',
-        buffer: Buffer.from(
-          JSON.stringify({
-            version: state.version,
-            seed: state.seed,
-            inputs: state.inputs,
-            state: cloneState(state),
-          }),
-        ),
+        buffer: Buffer.from(JSON.stringify(await weekFile(state))),
       });
       await page.locator('.toast').waitFor();
       expect(await page.locator('.toast').innerText()).toBe(

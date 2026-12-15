@@ -1,4 +1,3 @@
-import { exportRun, readRunHistory } from '@adam0white/human-framework';
 import { DAY0, dayStart, LABEL } from '../sim/dilan-content.ts';
 import { callFacts } from '../sim/facts.ts';
 import { weekOf } from '../sim/game.ts';
@@ -20,51 +19,27 @@ export interface RecapEvent {
 
 /** Use the completed actions to give each kept promise its own evidence. */
 export function recapEvents(s: GameState, records: readonly MomentRecord[] = []): RecapEvent[] {
-  const entries = readRunHistory(exportRun(s.hf.run)).flatMap((turn) => turn.inputs);
   const narrator = new Map(
     s.log.filter((line) => line.who === 'narrator').map((line) => [line.at, line.text]),
   );
   for (const record of records) {
     if (record.done) narrator.set(record.done.at, record.done.text);
   }
-  const completed: RecapEvent[] = [];
-  let offered: { moment: string; offers: ReadonlyMap<string, string> } | undefined;
-  const active = new Map<string, { moment: string; offers: ReadonlyMap<string, string> }>();
-  for (const input of entries) {
-    if (input.kind === 'offers.received' && input.payload.person === 'dilan' && input.payload.offers.length) {
-      offered = {
-        moment: input.id.replace(/:offers$/u, ''),
-        offers: new Map(input.payload.offers.map((offer) => [offer.id, offer.label])),
-      };
-    }
-    if (input.kind !== 'action.resolved' || input.payload.person !== 'dilan' || !offered) continue;
-    const { activityId, disposition } = input.payload;
-    if (input.payload.stage === 'start') {
-      if (disposition === 'accepted') active.set(activityId, offered);
-      continue;
-    }
-    const source = active.get(activityId);
-    active.delete(activityId);
-    const outcome = input.payload.outcome;
-    if (!source || disposition !== 'completed' || outcome?.status !== 'completed') continue;
-    const label = source.offers.get(outcome.offerId);
-    if (label === undefined) continue;
-    const start = Math.floor(outcome.start / 60_000);
-    const end = Math.floor(outcome.end / 60_000);
-    const authored = source.moment.includes(':') ? undefined : narrator.get(end);
-    completed.push({
-      id: `${source.moment}:${outcome.offerId}`,
-      moment: source.moment,
-      action: outcome.actionId,
-      start,
-      end,
+  const completed: RecapEvent[] = s.hf.activity.done.map((done) => {
+    const authored = done.moment.includes(':') ? undefined : narrator.get(done.end);
+    return {
+      id: `${done.moment}:${done.offer}`,
+      moment: done.moment,
+      action: done.action,
+      start: done.start,
+      end: done.end,
       text: authored
-        ? conversationWords(s, authored, end)
-        : sentenceWords(`She chose to ${spokenAction(label)}`),
-      fulfilled: outcome.fulfills.length > 0,
-    });
-  }
-  // The notebook's facts establish that something happened. HF's history supplies the exact duration and text.
+        ? conversationWords(s, authored, done.end)
+        : sentenceWords(`She chose to ${spokenAction(done.label)}`),
+      fulfilled: done.fulfilled,
+    };
+  });
+  // The notebook's facts establish that something happened. The activity log supplies the exact duration and text.
   const activity = new Map(completed.map((event) => [event.id, event]));
   const calls = new Set(callFacts(s).map((fact) => fact.id));
   const recorded = new Map(records.map((record) => [`${record.moment}:${record.chosen.id}`, record.done]));

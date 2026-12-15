@@ -13,6 +13,7 @@ export const LABEL = {
   mum: 'my call to Mum',
   aylin: 'my word to Aylin',
   bedtime: 'my bedtime',
+  six: 'my six o’clock help for Aylin',
 } as const;
 
 /** Describe actual review outcomes without turning semantic commitment labels into sentences. */
@@ -22,6 +23,7 @@ export function promiseReview(kept: string[], missed: string[], ruminating: bool
     [LABEL.mum]: 'make time to talk to Mum',
     [LABEL.aylin]: 'stay for dinner with Aylin',
     [LABEL.bedtime]: 'put the phone away before bed',
+    [LABEL.six]: 'help Aylin at six',
     'my board practice with Ece': 'practise routing deliveries with Ece',
     'my word to Ece': 'help Ece close the depot',
   };
@@ -35,6 +37,7 @@ export function promiseReview(kept: string[], missed: string[], ruminating: bool
     [LABEL.mum]: 'made time to talk to Mum',
     [LABEL.aylin]: 'stayed for dinner with Aylin',
     [LABEL.bedtime]: 'put the phone away before bed',
+    [LABEL.six]: 'helped Aylin at six',
     'my board practice with Ece': 'practised routing deliveries with Ece',
     'my word to Ece': 'helped Ece close the depot',
   };

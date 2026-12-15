@@ -1,6 +1,6 @@
 /**
  * Dilan's saved week, kept in two parts. The log is small and written at once, so a reload never loses a choice. The
- * copy is the whole week, packed into IndexedDB at the end of each day and when the page is left. Opening a week restores the copy and plays on whatever
+ * copy is her present state with the newest part of the past, packed into IndexedDB at the end of each day and when the page is left. Opening a week restores the copy and plays on whatever
  * the log holds beyond it, so nothing is played again from Monday.
  */
 import { exportRunCopy, type RunCopy, restoreRunCopy } from '@adam0white/human-framework';
@@ -94,7 +94,7 @@ const through = async (bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream
 export function packWeek(s: GameState): Promise<Uint8Array<ArrayBuffer>> {
   const { hf, ...host } = s;
   const { run, ...bridge } = hf;
-  const copy: WeekCopy = { host, bridge, run: exportRunCopy(run), journal: journalCopy(s) };
+  const copy: WeekCopy = { host, bridge, run: exportRunCopy(run, { recent: true }), journal: journalCopy(s) };
   return through(new TextEncoder().encode(JSON.stringify(copy)), new CompressionStream('gzip'));
 }
 
