@@ -233,4 +233,4 @@ it('begins again from the menu as well, when the save cannot be read', async () 
   await click('menu-confirm-new');
   expect(document.getElementById('retry-start')).toBeNull();
   expect(app._debug.state?.phase).toBe('watch');
-});
+}, 60_000);

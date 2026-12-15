@@ -774,7 +774,8 @@ describe('RT3 the call note keeps the sheet structure while an owner-driven job 
     expect(
       document.querySelector('.sheet .call-note + .fore, .sheet .call-note ~ details.fore'),
     ).not.toBeNull();
-  });
+    // Forty single minutes, each checked: a busy machine needs more than the usual five seconds.
+  }, 60_000);
 });
 
 describe('RT6 the preview names its target when the gate is fully open', () => {

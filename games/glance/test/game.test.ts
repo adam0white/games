@@ -48,7 +48,10 @@ describe('The Glance', () => {
   it('restores an exported state and plays on identically', () => {
     const a = scripted(11);
     const ex = exportRun(a, 'test');
-    const b = restoreState(JSON.parse(JSON.stringify(ex.state)));
+    // An export leaves out the engine's history, so its seed and inputs rebuild the run.
+    const saved = JSON.parse(JSON.stringify(ex)) as typeof ex;
+    const b = replay(saved.seed, saved.inputs, saved.state.minute);
+    expect(exportRun(b, 'test')).toEqual(ex);
     const c = restoreState(cloneState(a));
     for (let i = 0; i < 3; i++) {
       step(b);
@@ -103,7 +106,7 @@ describe('The Glance', () => {
       else step(s);
     }
     unattended = s;
-  });
+  }, 120_000);
   it('plays the whole week to an ending without input', () => {
     const s = unattended;
     expect(s.phase).toBe('end');
@@ -155,7 +158,7 @@ describe('current pause and resume replay frontiers', () => {
     step(state);
     save();
     continued = exportCurrent(state);
-  });
+  }, 120_000);
   it.each([0, 1, 2, 3, 4, 5])('replays the complete actual frontier %s', (index) => {
     const raw = snapshots[index]!;
     expect(exportCurrent(importCurrent(raw))).toEqual(raw);

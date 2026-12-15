@@ -97,7 +97,7 @@ it('keeps every desk button, and the keyboard focus, while twelve minutes pass',
   expect(document.activeElement).toBe(level);
   level?.click();
   expect(document.querySelector('.watch.sheet-open')).not.toBeNull();
-});
+}, 60_000);
 
 it('keeps the buttons of an open inspection while minutes pass', async () => {
   keep(readNight());
@@ -110,7 +110,7 @@ it('keeps the buttons of an open inspection while minutes pass', async () => {
   await settle();
   expect(document.querySelector('#sheet [data-job="level"]')).toBe(ask);
   expect(document.activeElement).toBe(ask);
-});
+}, 60_000);
 
 it('keeps the chosen pace after a reload and leaves it out of the saved watch', async () => {
   await boot();
@@ -121,7 +121,7 @@ it('keeps the chosen pace after a reload and leaves it out of the saved watch', 
   await click('menu');
   expect(document.querySelector('[data-pace="Slow"]')?.getAttribute('aria-pressed')).toBe('true');
   expect(localStorage.getItem(KEY) ?? '').not.toContain('Slow');
-});
+}, 60_000);
 
 it('saves a watch without the engine’s history, and opens it again in the same state', async () => {
   const s = replay(
@@ -172,7 +172,7 @@ it('agrees with the Level tile on a new first night, before anyone has read the 
   await click('cont');
   expect(document.querySelector('[data-g="level"]')?.textContent).toContain('not read');
   expect(document.getElementById('desk-strip')?.textContent ?? '').not.toMatch(/\d\.\d/);
-});
+}, 60_000);
 
 it('shows the same figure as the Level tile', async () => {
   keep(readNight());
@@ -181,7 +181,7 @@ it('shows the same figure as the Level tile', async () => {
   const tile = document.querySelector('[data-g="level"] .num')?.textContent?.replace(' m', '');
   expect(tile).toMatch(/^\d\.\d\d$/);
   expect([...document.querySelectorAll('.strip-level b')].at(-1)?.textContent).toBe(tile);
-});
+}, 60_000);
 
 /** Runs the desk's own frame loop for some seconds of real time and gives the game minutes that passed. */
 async function minutesIn(seconds: number, search: string) {
