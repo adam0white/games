@@ -663,8 +663,9 @@ async function postLinked(req: Request, env: Env, origin: string | null): Promis
   const key = linkedKey(record);
   const { data: _data, v: _v, privacyOverride: _override, ...fields } = record;
   const canonical = JSON.stringify(record);
-  // Content IDs survive a reload; timestamp changes alone must not duplicate a snapshot.
-  const { at: _at, ...identity } = record;
+  // Content IDs survive a reload; a new timestamp or a browser that has since signed in to the notes page must not
+  // make the same snapshot a conflict.
+  const { at: _at, known: _known, ...identity } = record;
   const digest = [
     ...new Uint8Array(
       await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(identity))),

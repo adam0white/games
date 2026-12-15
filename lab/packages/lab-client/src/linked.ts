@@ -61,6 +61,16 @@ function database(): Promise<IDBDatabase | null> {
   });
 }
 
+/** This browser has signed in to the games' private notes page (the owner or a tester). Only this yes is sent, never
+ * the stored value, and it is not part of a record's content id. */
+const knownVisitor = (): boolean => {
+  try {
+    return !!globalThis.localStorage?.getItem('notes.k');
+  } catch {
+    return false;
+  }
+};
+
 export function linkedTransport(options: {
   game: string;
   runSource?: RunSource;
@@ -371,6 +381,7 @@ export function linkedTransport(options: {
         id,
         ...link,
         ...source,
+        ...(knownVisitor() ? { known: true } : {}),
         game: options.game,
         kind,
         at,

@@ -21,4 +21,8 @@ test('every story game uses the one patched lab client, which knows the site', (
   // The patch also limits how often a game's autosave is uploaded (games#950); the source has the same change.
   assert.ok(added.some((line) => line.includes('SAVE_INTERVAL_MS = 60_000')));
   assert.match(read('lab/packages/lab-client/src/index.ts'), /SAVE_INTERVAL_MS = 60_000/);
+  // And marks a browser that has signed in to the notes page (a tester, not a new player), as the source does.
+  const mark = '...(knownVisitor() ? { known: true } : {}),';
+  assert.ok(added.some((line) => line.includes(mark)));
+  assert.ok(read('lab/packages/lab-client/src/linked.ts').includes(mark));
 });

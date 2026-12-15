@@ -127,3 +127,15 @@ it('never sends a held save after recording is switched off', async () => {
   await settle(1);
   expect(saves()).toEqual([{ day: 1 }]);
 });
+
+it('marks a record from a browser signed in to the notes page with a bare yes, and no other', async () => {
+  start().captureSave({ day: 1 });
+  await settle(1);
+  expect(envelopes[0]).not.toHaveProperty('known');
+  lab?.dispose();
+  localStorage.setItem('notes.k', 'tester-secret');
+  start().captureSave({ day: 2 });
+  await settle(2);
+  expect(envelopes.at(-1)).toHaveProperty('known', true);
+  expect(JSON.stringify(envelopes)).not.toContain('tester-secret');
+});
