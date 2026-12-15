@@ -344,10 +344,12 @@ export function placeRibbons(
     return { id: p.id, text, kind, empty, anchorX: ax, anchorY: ay, x: ax - w / 2, y: ay, w, h: l.ribbonH };
   };
 
+  // A person with no name to show has no ribbon (the title page's picture).
   const post: Ribbon[] = [];
   const house: Ribbon[] = [];
   const front: Ribbon[] = [];
   for (const p of s.people) {
+    if (!p.name) continue;
     const here = p.at.kind === 'post' ? p.at : null;
     const atOwn = !!here && !!p.assigned && here.wall === p.assigned.wall && here.slot === p.assigned.slot;
     if (p.assigned) {

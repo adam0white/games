@@ -63,7 +63,7 @@ function speedIds(season: boolean): Speed[] {
 }
 
 const SEASON_PHASES = new Set<Frame['phase']>(['spring', 'summer', 'autumn']);
-const SCENE_PHASES = new Set<Frame['phase']>(['dusk', 'night', 'dawn']);
+const SCENE_PHASES = new Set<Frame['phase']>(['goal', 'dusk', 'night', 'dawn']);
 /** Phases where the clock runs and the speed control shows. */
 const RUNNING = new Set<Frame['phase']>(['dusk', 'night', 'spring', 'summer', 'autumn']);
 
@@ -553,11 +553,12 @@ export function App() {
             <WatchScene
               key={runIdentity}
               frame={displayFrame}
+              title={showingTitle}
               look={picture.look}
               sound={picture.sound}
               selected={selected}
               handle={scene}
-              onHit={onSceneHit}
+              onHit={showingTitle ? undefined : onSceneHit}
             />
           ) : (
             <MapCanvas frame={displayFrame} selected={selected} onHit={onHit} />
@@ -1001,6 +1002,7 @@ export function GoalPage({
   onNew?: () => void;
 }) {
   const saved = shelf.find((p) => p.kind === 'auto' && (onContinue || p.chronicle !== current));
+  const kept = new Set(shelf.map((p) => p.chronicle)).size;
   const [sheet, setSheet] = useState<'hopes' | 'shelf' | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState('');
@@ -1032,7 +1034,7 @@ export function GoalPage({
       </button>
       {shelf.length ? (
         <button type="button" className="w-menu-row" onClick={() => setSheet('shelf')}>
-          The shelf · {new Set(shelf.map((p) => p.chronicle)).size} chronicles <Decoration kind="chevron" />
+          The shelf · {kept === 1 ? '1 chronicle' : `${kept} chronicles`} <Decoration kind="chevron" />
         </button>
       ) : null}
       {note ? <p className="w-soft-fail">{note}</p> : null}

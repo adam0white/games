@@ -3087,6 +3087,18 @@
     grid-template-rows: var(--w-status-height) var(--w-picture-height) minmax(0, 1fr);
   }
 }
+/* The title: the words and the button take what they need and the village has the rest. */
+@media (max-width: 899px) {
+  .has-scene.phase-goal .w-stage {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .has-scene.phase-goal .w-panel {
+    max-height: 64dvh;
+  }
+  .has-scene.phase-goal .w-page-commit {
+    min-height: 0;
+  }
+}
 @media (max-width: 899px) and (max-height: 700px) {
   .has-scene {
     --w-picture-height: 38dvh;

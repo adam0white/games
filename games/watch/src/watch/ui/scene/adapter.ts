@@ -324,6 +324,35 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
   };
 }
 
+/**
+ * The title page's picture: this village at dusk, its windows and the Keeper's lantern lit on the side the scout
+ * named, with the tracks beyond it. Nothing of a night in progress is drawn, so it is safe behind any saved page.
+ */
+export function titleSceneFrom(f: SceneSource): SceneState {
+  const state = sceneStateFrom({
+    ...f,
+    phase: 'goal',
+    seen: [],
+    motion: [],
+    alerts: [],
+    requestReplies: [],
+    bellSwinging: false,
+  });
+  return {
+    ...state,
+    lantern: { x: WALL_IDS.indexOf(f.warned), lit: f.warned },
+    walls: state.walls.map((wall) => ({ ...wall, name: '' })),
+    // A picture, not the posting board: those posted stand on the wall, and nobody wears a name.
+    people: state.people.map((p) => ({
+      ...p,
+      name: '',
+      condition: 'awake',
+      assigned: null,
+      at: p.assigned ? { kind: 'post', ...p.assigned } : p.at.kind === 'away' ? p.at : { kind: 'village' },
+    })),
+  };
+}
+
 function samePlace(a: Whereabouts, b: Whereabouts): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'post' && b.kind === 'post') return a.wall === b.wall && a.slot === b.slot;

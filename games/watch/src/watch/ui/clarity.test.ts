@@ -1589,3 +1589,23 @@ it('says a chronicle is opening, since a long one replays for minutes', async ()
   expect(container.textContent).toContain('could not be read');
   await act(async () => root.unmount());
 });
+
+it('counts one chronicle as one on the title page', () => {
+  const page = { seed: 11, year: 1, when: 'winter', kind: 'auto' as const, savedAt: 1, scenario: 26 };
+  const words = (shelf: { id: string; chronicle: string }[]) =>
+    render(
+      createElement(GoalPage, {
+        frame: dusk,
+        actions,
+        shelf: shelf.map((own) => ({ ...page, ...own })),
+        current: 'new',
+      }),
+    ).textContent;
+  expect(words([{ id: 'a:auto', chronicle: 'a' }])).toMatch(/The shelf · 1 chronicle(?!s)/);
+  expect(
+    words([
+      { id: 'a:auto', chronicle: 'a' },
+      { id: 'b:auto', chronicle: 'b' },
+    ]),
+  ).toContain('The shelf · 2 chronicles');
+});
