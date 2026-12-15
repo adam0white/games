@@ -256,3 +256,7 @@ Already wired to the home. The way back and the recording notice and switch now 
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". Today's bench draws its family and prism cuts from `FAMILIES` and `CUTS` as counted by `FAMILY_STEPS` and `CUT_STEPS` in `daily.js` (4 and 5). The bench generator itself is pinned by the test on days players saw; a change to it needs a dated switch. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## 2026-12-15 — the dial never disagrees with the prism; the start-over button says so
+
+Agent playtest round 2: a dial value set while the pause card was up moved the thumb but not the prism, and they stayed apart after Resume. A value the game cannot take now does not stick: the dial goes back to the part's real turn. Trial: set 300 in play, set 700 while paused reads 300, and 300 after Resume. The pause card's "Replay plate 1" read as a label for the current plate; it now says "Start over from plate 1". `check.mjs chromium` passes on rerun (the first run hit the intermittent `lab/api/linked` abort, cause unresolved).

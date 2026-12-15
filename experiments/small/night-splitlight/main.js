@@ -378,7 +378,9 @@ const closeGesture = event => { if (gesture && event.pointerId === gesture.id) g
 slider.addEventListener('pointerdown', event => { audio.unlock(); openGesture(event); });
 addEventListener('pointerup', closeGesture);
 addEventListener('pointercancel', closeGesture);
-slider.addEventListener('input', () => { audio.unlock(); setControl(state.selected, Number(slider.value) / 1000); });
+// A value the dial is given while the game cannot take it (the pause card is up, the plate is won) does not stick: the dial
+// goes back to the part's real turn, so the thumb and the prism never disagree (2026-12-15 playtest).
+slider.addEventListener('input', () => { audio.unlock(); setControl(state.selected, Number(slider.value) / 1000); const real = String(Math.round(state.values[state.selected] * 1000)); if (slider.value !== real) slider.value = real; });
 canvas.style.touchAction = 'none';
 let mouseX = null;
 // A tap on a part chooses it; a drag anywhere on the bench moves the chosen part.
