@@ -35,17 +35,21 @@ it('control: turning back at the col, asking gets deferrals that insisting does 
   expect(ask.wrenTrust).toBe(0);
 });
 
-it('control: insisting again and again on the way up wears trust down, through HF', () => {
+/** One person told down, up, down, up, with the leader beside them each time. */
+function backAndForth(force: Force): number {
   const s = toCol(2);
-  const wren = s.people.find((p) => p.id === 'wren');
-  if (!wren) throw new Error('no wren');
-  // This is a voice-pressure control, so keep the leader in actual earshot as Wren moves.
-  const before = voiceOf(wren, 'leader')?.trust ?? 0;
-  for (let k = 0; k < 4; k++) {
+  const trust = () => voiceOf(s.people.find((p) => p.id === 'wren')!, 'leader')?.trust ?? 0;
+  const before = trust();
+  for (const act of ['descend', 'climb', 'descend', 'climb'] as const) {
     s.leader.move = null;
     s.leader.pos = structuredClone(memberState(s, 'wren').pos);
-    queueInput(s, { t: 'say', to: 'wren', act: 'descend', force: 'insist' });
+    queueInput(s, { t: 'say', to: 'wren', act, force });
     for (let i = 0; i < 8; i++) step(s);
   }
-  expect(voiceOf(s.people.find((p) => p.id === 'wren')!, 'leader')?.trust ?? 0).toBeLessThan(before);
+  return trust() - before;
+}
+
+it('control: insisting back and forth wears trust down, through HF, and asking does not', () => {
+  expect(backAndForth('insist')).toBeLessThan(0);
+  expect(backAndForth('ask')).toBe(0);
 });

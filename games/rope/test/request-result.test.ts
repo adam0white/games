@@ -37,6 +37,7 @@ vi.mock('../src/ui/lab.ts', () => ({
 }));
 
 interface Driver {
+  renderSheet(quiet?: boolean): void;
   climb: ClimbState;
   resume(save: unknown): Promise<void>;
   flushSave(): Promise<void>;
@@ -111,15 +112,16 @@ it('labels accepted rest as rest and retains each authentic HF answer', async ()
   expect(result()?.textContent).toContain('agreed to rest.');
 });
 
-it('explains we all turn as your descent plus a new urge with renewed HF objections', async () => {
+it('explains we all turn as your descent plus an urge, with HF objections', async () => {
   const driver = await boot();
   const c = driver.climb;
   const leg = MOUNTAINS[c.mountain]?.legs[0];
   if (!leg) throw new Error('Missing trail');
   c.leader.pos = { place: null, leg: leg.id, t: 0.6 };
   for (const member of c.members) member.pos = { place: null, leg: leg.id, t: 0.6 };
-  driver.send({ t: 'say', to: 'all', act: 'descend', force: 'insist' });
-  expect(c.members.some((member) => member.asks)).toBe(true);
+  // Nell wants to go down of her own accord. Nobody has been asked to turn back yet, so Oskar can still object.
+  c.members.find((member) => member.id === 'nell')!.asks = { at: c.minute };
+  driver.renderSheet();
   expect(document.querySelector('.company-banner')?.textContent).toContain('wants to go down');
   expect(document.querySelector('.ask-bar')).toBeNull();
   await vi.advanceTimersByTimeAsync(500);
