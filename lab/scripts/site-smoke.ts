@@ -4,7 +4,6 @@ import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pages = [
-  'index.html',
   'games/index.html',
   'colony/index.html',
   'voice/index.html',
