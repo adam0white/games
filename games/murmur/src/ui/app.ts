@@ -578,7 +578,7 @@ function infoPage() {
             '<p>“Not for a tap. Hold to insist.” A tap will not change her mind. Holding could.</p>',
             '<p>“She is against it today.” She is unlikely to follow that suggestion.</p>',
             '<p>If time runs out, she chooses for herself. Select “No timer” in the Game menu to keep a choice open until you answer.</p>',
-            '<p>Time passes faster between choices. Next choice moves the clock to her next choice, or to the end of the day if none is left. It never skips a choice.</p>',
+            '<p>Time passes faster between choices. Next choice moves the clock to her next choice. It never skips one. After the last choice, End the day opens her evening page.</p>',
             '<p>Pace in the Game menu changes the time between choices. The clock pauses in the menu and on this page.</p>',
             '<p class="desktop-only">Press Shift+Enter to insist on the selected choice.</p>',
           ].join('')
@@ -1348,7 +1348,10 @@ function drawSheet() {
   el.className = 'sheet';
   const canAdvance = s.phase === 'day' && s.answer && journalLines(s).some((line) => line.who === 'scene');
   el.innerHTML = skippedPeopleNotice() + (canAdvance ? '' : gapHtml());
-  nextSlot.innerHTML = canAdvance ? '<button class="quiet" id="hurry">Next choice</button>' : '';
+  // After the day's last choice the same button goes to her evening page, or to the end of the week.
+  const onward =
+    nextCardAt(s) !== null ? 'Next choice' : weekdayOf(s.day) === 6 ? 'End the week' : 'End the day';
+  nextSlot.innerHTML = canAdvance ? `<button class="quiet" id="hurry">${onward}</button>` : '';
   if (tutorial === 'result' && s.answer) {
     el.insertAdjacentHTML(
       'afterbegin',
@@ -1727,7 +1730,7 @@ function ending() {
     <h2 class="notebook-text">Another week</h2>
     ${suggestions.map((line) => `<p>${esc(line)}</p>`).join('')}
     <div class="page-actions actions end-actions">
-      <div class="action-pair"><button id="send">Feedback</button></div>
+      <button id="send">Feedback</button>
       <button class="${canAnotherWeek(s) ? '' : 'primary'}" id="again">New game</button><div id="end-confirm" hidden><p>Start a new game? This replaces your saved week.</p><button id="end-confirm-new">Start new game</button><button id="end-cancel-new">Cancel</button></div>
       ${canAnotherWeek(s) ? '<button class="primary" id="another">Another week</button>' : ''}
     </div></section></div></div>`;
