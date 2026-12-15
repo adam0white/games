@@ -1,5 +1,16 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+## Freeze, saves and player text — 2026-12-15
+
+Remaining: the browser tests in `test/browser/` run by hand and are in no check; only `resume`, `current-file` and `simplify` were run for this work. A save grows by about 3 MB a night (23 MB compressed at the end), because the engine keeps its whole archive.
+
+- A plan press ran the whole story again, once or twice. The plan page now works on a copy of the kitchen (`KitchenRun.fork()`), and long work runs in short pieces (`src/sim/slices.ts`, `src/ui/working.ts`) with a line that says what is happening.
+- The owner decided on 2026-12-15 that old saves may break. A save (format 4, IndexedDB `pass-journal`, keys `kitchen` and `sunday:<week>`) holds the kitchen and the engine's own copy, so Resume replays nothing. Each save carries a stamp. A window that is behind the latest save cannot replace it and says so. Earlier saves get one plain page; their records stay on the device.
+- The saved copy never leaves the device. The lab and Feedback receive `labRecord` (`src/ui/lab-record.ts`): seed, inputs, summary, version. A lab recording is therefore not a file that the game can open. “Keep a copy of this game” still makes one.
+- Cooks' sentences come from `src/sim/cook-words.ts` and `src/sim/lines.ts`, written from the engine's records. The engine's own sentences must not reach the player. `test/plain-words.test.ts` checks this and catches a line repeated in one night. Set `PASS_WORDS=<file>` to write out every sentence it saw.
+- The menu item is “Help and version”. The replay check, seed and engine version need `?lab=1`.
+- A party start opens the doors and stops 20 minutes before the party. The button names that time, and the pass then says what the plan did.
+
 # Monorepo migration candidate — 2026-11-10
 
 Remaining: finish and pass current game and shared checks, review the source and local migration, validate the assembled build and replay, and obtain the required integration and release approvals. The original site remains authoritative. No monorepo deployment or data migration is claimed. The game-owned runtime now targets only npm HF 4.17.0 and pass@20; old notebooks are refused and historical tests are retained under archive/historical-tests. Current HF4 replay and continuity have focused local evidence; see the migration report for the remaining gates.
@@ -223,7 +234,7 @@ What remains: the owner deferred new playtests and panel runs. A same-tester ret
 
 The technical delivery artifact is pass@17 deployed from signed source, exact green CI and a clean release manifest. New ordinary games use pass@17 with automatic cast carryover. Earlier notebooks replay their own edition. F-1953–F-1959 cover visible private answers and disabled reasons, closing choice/outcome accounts, a seeded first-night request around 18:30, actual order payments as earned, no-cover pacing, individual cook replies and explicit cover choices. Weekly targets and normal patience remain unchanged.
 
-Gameplay starts and pace choices are public. The menu has a speed picker and a collapsed Debug item beside Lab privacy containing only export, verify, import and seed. Cast controls belong to the central shelf. This supersedes the older gate descriptions below. No new panel or playtest was run. Independent correctness and game-design reviews found and resolved departed-cover restoration, generic closing text and omitted wedding-payment consequences. Final commits, CI and live receipts are recorded in ~/code/.lab-scratch/codex/pass.md.
+Gameplay starts and pace choices are public. The menu has a speed picker and a collapsed item beside Lab privacy for copies and the version (“Help and version” since 2026-12-15). Cast controls belong to the central shelf. This supersedes the older gate descriptions below. No new panel or playtest was run. Independent correctness and game-design reviews found and resolved departed-cover restoration, generic closing text and omitted wedding-payment consequences. Final commits, CI and live receipts are recorded in ~/code/.lab-scratch/codex/pass.md.
 
 ## Dependency installation — 2026-10-26
 
@@ -282,7 +293,7 @@ Final checks passed at 360×690, 1280×800, 820×1180 and 1180×820: Chrome used
 
 [README.md](README.md) describes the four-week campaign, literal controls and framework boundary. The original six-service first playable remains historical in [design](docs/design.md). The dynamic HF footer already credits the framework. No About feature or gameplay panel change is needed here.
 
-The game saves the notebook locally as seed and inputs with pinned chapter data. Ordinary Feedback offers “Keep a copy of this run”, even with recording off. Gameplay starts are public. Export, replay verification, import and seed sit in the collapsed Debug item beside Lab privacy. Cast controls live on the central shelf. Recording and linked lab play follow the single Recording switch and the existing notice/privacy policy. Fictional continuity runs automatically and has separate ownership guards. Imported files and Sunday rewinds do not acquire native ownership; replay uses pinned state, not a new shelf read.
+The game saves the kitchen itself on the device (since 2026-12-15). Ordinary Feedback offers “Keep a copy of this run”, even with recording off. Gameplay starts are public. “Help and version” in the menu holds the copies and the version. Cast controls live on the central shelf. Recording and linked lab play follow the single Recording switch and the existing notice/privacy policy. Fictional continuity runs automatically and has separate ownership guards. Imported files and Sunday rewinds do not acquire native ownership; replay uses pinned state, not a new shelf read.
 
 Receiving routes remain finite source contracts, not blanket engine support. Current code admits the scoped Neighbours Rafi/Sam engine2.23 route and Good Hands Zeynep engine2.23 agency route with their passport, role and duty guards. Current native Pass daytime engine2.23 return remains unproved/refused. A receiving guard is not evidence that Neighbours adopted the outgoing Pass source.
 

@@ -1244,16 +1244,17 @@ button.party-slip {
 
 /* Long work: the press is answered at once, and the page says where the kitchen has got to. */
 .working {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+  width: min(340px, calc(100% - 48px));
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.working::backdrop {
   background: color-mix(in srgb, var(--paper) 78%, transparent);
 }
 .working-card {
-  width: min(340px, 100%);
   padding: 20px 22px;
   border: 1.5px solid var(--ink);
   border-radius: 10px;

@@ -44,6 +44,7 @@ import {
   weekOf,
 } from '../sim/campaign.ts';
 import { replayExportSlices, validateReplayFile } from '../sim/continuation.ts';
+import { doingWords } from '../sim/cook-words.ts';
 import { type CookId, hireTemplate, STATIONS, type Station } from '../sim/cooks.ts';
 import {
   beginAtWeekTwoSlices,
@@ -66,6 +67,7 @@ import {
   copyKitchen,
   coverLine,
   type Export,
+  GAME_VERSION,
   type GameState,
   gasOut,
   type Hint,
@@ -120,7 +122,7 @@ import { automaticClockPlayback, inspectingCook, SPEED_NAMES } from './clock.ts'
 import { type ContinuitySave, continuity, guardedContinuity } from './continuity.ts';
 import { portionEdition } from './editions.ts';
 import { openFeedback } from './feedback.ts';
-import { handoverContext, handoverHands, sundayOpenLabel } from './first-party.ts';
+import { handoverHands, handoverNotice, skippedAccount, sundayOpenLabel, takeOverAt } from './first-party.ts';
 import { lab, mountNotice } from './lab.ts';
 import { liveReadingWords } from './live-readings.ts';
 import { endingTally } from './notebook.ts';
@@ -207,7 +209,7 @@ let wake: { release(): Promise<void> } | null = null;
 const seenHint = { tap: false, job: false };
 let menuOpen = false;
 let menuOrigin: HTMLElement | null = null;
-let boardActionsObserver: ResizeObserver | null = null;
+const boardActionsObserver: ResizeObserver | null = null;
 
 const cast = continuity(
   () => s,
@@ -265,7 +267,7 @@ let nextSave: Promise<SaveResult> | null = null;
 let savedAt = 0;
 let saveCost = 0;
 /** Copying the run takes longer as the story grows. Ordinary saves may use one part in this many of the time. */
-const SAVE_SHARE = 20;
+const SAVE_SHARE = 60;
 /**
  * `soon`: after the browser has drawn the press, and not so often that copying would slow the kitchen. Presses
  * made before the save is taken share it, because it holds the kitchen as it stands when it is taken.
@@ -364,53 +366,7 @@ const clock = (m: number) => {
   const d = ((whole % 1440) + 1440) % 1440;
   return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`;
 };
-/** Show the table only when the retained utterance uniquely identifies its recorded guest. */
-function displaySpeech(st: GameState, line: Pick<Said, 'at' | 'who' | 'text'>): string {
-  const original =
-    'I will explain the wait. I am leaving the other tables for three minutes. The cooks will keep the orders they already have.';
-  if (st.version !== 'pass@20') return line.text;
-  const guestWords = (who: string, at: number) => {
-    const matches = st.kitchen?.guests.filter(
-      (guest) =>
-        guest.who === who &&
-        guest.at === at &&
-        guest.action === 'explain-wait' &&
-        ['heard', 'explained', 'left-before-reply', 'interrupted'].includes(guest.outcome),
-    );
-    if (matches?.length !== 1) return original;
-    const tickets = st.tickets.filter((ticket) => ticket.id === matches[0]?.ticket);
-    if (tickets.length !== 1) return original;
-    const table = tickets[0]?.table;
-    if (table === undefined) return original;
-    return `I will tell table ${table} why their food is not here. I will leave my work for three minutes. The cooks will keep the orders they already have.`;
-  };
-  if (line.text === original) return guestWords(line.who, line.at);
-  // A follow-up repeats the retained utterance in the chef's words. Use the actual
-  // conversation source, not the cook currently selected or their present activity.
-  if (line.who === 'chef' && line.text.startsWith(`You said, “${original}”`)) {
-    const matches = st.kitchen?.conversations.filter(
-      (conversation) =>
-        conversation.at === line.at &&
-        conversation.source?.text === original &&
-        conversation.source?.at !== undefined &&
-        line.text ===
-          `You said, “${original}” Would you like to talk about that, ${nameOf(st, conversation.who)}?`,
-    );
-    const entry = matches?.length === 1 ? matches[0] : undefined;
-    const sourceAt = entry?.source?.at;
-    if (entry && sourceAt !== undefined) {
-      const words = guestWords(entry.who, sourceAt);
-      if (words !== original) return `You asked ${nameOf(st, entry.who)} about what they said: ${words}`;
-    }
-  }
-  return line.text;
-}
-
-/** Mark a display paraphrase; unchanged recorded words remain in quotation marks. */
-function speechWords(st: GameState, line: Pick<Said, 'at' | 'who' | 'text'>): string {
-  const words = displaySpeech(st, line);
-  return words === line.text ? `“${words}”` : `In plain words: ${words}`;
-}
+const speechWords = (line: Pick<Said, 'text'>): string => `“${line.text}”`;
 function speechTime(st: GameState, at: number): string {
   return `${Math.floor(at / 1440) === Math.floor(st.minute / 1440) ? '' : 'another day, '}${clock(at)}`;
 }
@@ -426,7 +382,7 @@ function wob(x1: number, y1: number, x2: number, y2: number, key: number, amp = 
   }
   return d;
 }
-const footer = () => `<div class="footer">People by the Human Framework ${FRAMEWORK_VERSION}.</div>`;
+const footer = () => '<div class="footer">People by the Human Framework.</div>';
 const markLink = '<button id="game-menu" class="menu-trigger" aria-label="Game menu">≡</button>';
 const INFO: Record<string, [string, string]> = {
   title: [
@@ -460,7 +416,7 @@ function denialNotice(): string {
 }
 function topBar(label: string, phase: string): string {
   const [heading, text] = INFO[phase] ?? required(INFO.title);
-  return `<header class="lab-topbar"><span class="bar-words">${phase === 'title' ? '<a href="https://human.adamwhite.work/games/">All games</a>' : esc(label)}</span>${phase === 'service' ? '<span class="clock" id="clock"></span>' : ''}${s && (s.version === 'pass@13' || kitchenEdition(s)) && phase !== 'title' ? '<button id="people">People</button>' : ''}<button class="info-button" popovertarget="phase-help" aria-label="Information">i</button><button id="game-menu" class="menu-trigger" aria-label="Game menu">≡</button></header>${phase !== 'title' && phase !== 'service' ? denialNotice() : ''}<div id="phase-help" popover="auto" class="info-popover"><button class="info-close" popovertarget="phase-help" popovertargetaction="hide" aria-label="Close information">×</button><h2>${heading}</h2><p>${esc(text)}</p></div>`;
+  return `<header class="lab-topbar"><span class="bar-words">${phase === 'title' ? '<a href="https://pocketpicnic.party/?who=story">All games</a>' : esc(label)}</span>${phase === 'service' ? '<span class="clock" id="clock"></span>' : ''}${s && (s.version === 'pass@13' || kitchenEdition(s)) && phase !== 'title' ? '<button id="people">People</button>' : ''}<button class="info-button" popovertarget="phase-help" aria-label="Information">i</button><button id="game-menu" class="menu-trigger" aria-label="Game menu">≡</button></header>${phase !== 'title' && phase !== 'service' ? denialNotice() : ''}<div id="phase-help" popover="auto" class="info-popover"><button class="info-close" popovertarget="phase-help" popovertargetaction="hide" aria-label="Close information">×</button><h2>${heading}</h2><p>${esc(text)}</p></div>`;
 }
 function tillBar(st: GameState): string {
   const target = billNow(st);
@@ -480,7 +436,7 @@ function openGameMenu() {
   const dialog = document.createElement('dialog');
   dialog.className = 'game-menu-dialog';
   dialog.setAttribute('aria-label', 'Game menu');
-  dialog.innerHTML = `<div class="menu-heading"><h2>Game menu <small>${s ? `· ${esc(planOf(s.night).title)}, week ${planOf(s.night).week} · ${clock(s.minute)}` : '· The Pass'}</small></h2><button id="menu-close" aria-label="Close menu">×</button></div><p id="save-result" role="status">${s ? (filePlay ? 'The game is paused. You are playing a file. Your saved game stays on this device. Keep a copy of this run through Feedback before leaving.' : 'Saving your game…') : 'No game has started.'}</p><div class="menu-rows"><button id="send-run">Feedback</button><button id="full-screen">Full screen</button><button id="menu-tutorial">Replay kitchen practice</button><button id="menu-new">New game</button><div id="menu-new-confirm" hidden><p>Start a new game? This replaces your saved game.</p><button id="menu-new-yes">Start new game</button><button id="menu-new-no">Cancel</button></div><a href="https://human.adamwhite.work/games/">All games</a></div><div id="record-controls"><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Lab privacy</a></div><button class="primary" id="menu-back">Resume</button>`;
+  dialog.innerHTML = `<div class="menu-heading"><h2>Game menu <small>${s ? `· ${esc(planOf(s.night).title)}, week ${planOf(s.night).week} · ${clock(s.minute)}` : '· The Pass'}</small></h2><button id="menu-close" aria-label="Close menu">×</button></div><p id="save-result" role="status">${s ? (filePlay ? 'The game is paused. You are playing a file. Your saved game stays on this device. Keep a copy of this run through Feedback before leaving.' : 'Saving your game…') : 'No game has started.'}</p><div class="menu-rows"><button id="send-run">Feedback</button><button id="full-screen">Full screen</button><button id="menu-tutorial">Replay kitchen practice</button><button id="menu-new">New game</button><div id="menu-new-confirm" hidden><p>Start a new game? This replaces your saved game.</p><button id="menu-new-yes">Start new game</button><button id="menu-new-no">Cancel</button></div><a href="https://pocketpicnic.party/?who=story">All games</a></div><div id="record-controls"><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Lab privacy</a></div><button class="primary" id="menu-back">Resume</button>`;
   void saved.then((result) => {
     const status = dialog.querySelector('#save-result');
     if (status && result !== 'saved')
@@ -586,43 +542,76 @@ function openGameMenu() {
     { once: true },
   );
   dialog.querySelector('#record-controls')?.prepend(recording);
-  const debug = document.createElement('details');
-  debug.className = 'debug-tools';
-  debug.innerHTML = `<summary>Debug</summary><div><button id="debug-export" ${s ? '' : 'disabled'}>Export run</button><button id="debug-verify" ${s ? '' : 'disabled'}>Verify replay</button><button id="debug-import">Import run</button><p>Seed: ${s?.seed ?? 'no game'}</p><p id="debug-result" role="status"></p></div>`;
-  debug.querySelector('#debug-export')?.addEventListener('click', download);
-  debug.querySelector('#debug-verify')?.addEventListener('click', async () => {
-    try {
-      const ex = cast.run();
-      if (!ex) return;
-      dialog.inert = true;
-      const result = required(debug.querySelector('#debug-result'));
-      await whileWorking({ title: 'Playing this run again to check it.', describe: at }, (pieces) =>
-        validateReplayFile(ex, (work) => {
-          result.textContent = 'Checking…';
-          return pieces(work);
-        }),
-      );
-      required(debug.querySelector('#debug-result')).textContent = 'The replay matches this game.';
-    } catch {
-      required(debug.querySelector('#debug-result')).textContent = 'This run could not be verified.';
-    } finally {
-      dialog.inert = false;
-    }
-  });
-  debug.querySelector('#debug-import')?.addEventListener('click', async () => {
-    dialog.close();
-    await title();
-    document.getElementById('file')?.click();
-  });
-  const privacy = required(dialog.querySelector('#record-controls a'));
-  const diagnostics = document.createElement('div');
-  diagnostics.style.display = 'flex';
-  diagnostics.style.alignItems = 'baseline';
-  diagnostics.style.gap = '12px';
-  diagnostics.append(privacy, debug);
-  dialog.querySelector('#record-controls')?.append(diagnostics);
+  dialog.querySelector('#record-controls')?.append(helpAndVersion(dialog));
   document.body.append(dialog);
   dialog.showModal();
+}
+/** For the people who build the lab. An ordinary address never shows these. */
+const labTools = () => new URLSearchParams(window.location.search).get('lab') === '1';
+
+function helpAndVersion(dialog: HTMLDialogElement): HTMLElement {
+  const help = document.createElement('details');
+  help.className = 'help-tools';
+  help.innerHTML = `<summary>Help and version</summary><div>
+    <p>If something goes wrong, use Feedback to tell us. You can also keep your game as a file, and open it again here on this version of the game.</p>
+    <button type="button" id="help-copy" ${s ? '' : 'disabled'}>Keep a copy of this game</button>
+    <button type="button" id="help-open">Open a copy from a file</button>
+    <input type="file" id="help-file" accept="application/json" hidden />
+    <div id="help-confirm" hidden><p>${PLAY_FILE}</p><button type="button" id="help-play">Play the file</button><button type="button" id="help-cancel">Cancel</button></div>
+    <p id="help-result" role="status"></p>
+    <p class="soft">The Pass, version ${GAME_VERSION.split('@')[1]}.</p>
+    ${labTools() ? `<button type="button" id="help-verify" ${s ? '' : 'disabled'}>Verify replay</button><p class="soft">Edition ${GAME_VERSION}. Engine ${FRAMEWORK_VERSION}. Seed ${s?.seed ?? 'none'}.</p>` : ''}
+  </div>`;
+  const find = <T extends HTMLElement>(id: string) => help.querySelector<T>(`#${id}`);
+  const say = (words: string) => {
+    required(find('help-result')).textContent = words;
+  };
+  const confirm = required(find('help-confirm'));
+  const input = required(find<HTMLInputElement>('help-file'));
+  let checked: CheckedFile | null = null;
+  find('help-copy')?.addEventListener('click', download);
+  // The picker opens over the kitchen. Closing it again, or a file that cannot be read, changes nothing.
+  find('help-open')?.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    confirm.hidden = true;
+    say('');
+    const result = await checkFile(file);
+    if (typeof result === 'string') {
+      say(result);
+      return;
+    }
+    checked = result;
+    confirm.hidden = false;
+    find('help-play')?.focus();
+  });
+  find('help-cancel')?.addEventListener('click', () => {
+    checked = null;
+    confirm.hidden = true;
+  });
+  find('help-play')?.addEventListener('click', async () => {
+    if (!checked) return;
+    if (s && !filePlay) await writeSave('now');
+    const problem = await playFile(checked);
+    if (problem) say(problem);
+    else dialog.close();
+  });
+  find('help-verify')?.addEventListener('click', async () => {
+    const ex = cast.run();
+    if (!ex) return;
+    try {
+      await whileWorking({ title: 'Playing this run again to check it.', describe: at }, (pieces) =>
+        validateReplayFile(ex, pieces),
+      );
+      say('The replay matches this game.');
+    } catch (error) {
+      console.error('Replay check failed', error);
+      say('This run could not be verified.');
+    }
+  });
+  return help;
 }
 function openPeople() {
   if (!s || menuOpen) return;
@@ -807,17 +796,6 @@ async function title() {
     (document.getElementById('title-status') as HTMLElement).textContent = message;
   };
   if (saveReadFailed) status(saveReadProblem);
-  const enterWithStatus = async (message = '') => {
-    const entered = enter();
-    if (!message || message === cast.skippedMessage) return;
-    await entered;
-    const note = document.createElement('p');
-    note.className = 'run-status';
-    note.setAttribute('role', 'status');
-    note.textContent = message;
-    const body = app.querySelector('.page-body, .journal, #sheet') ?? app.querySelector('.page') ?? app;
-    body.prepend(note);
-  };
   let confirmed: (() => void) | null = null;
   const ask = (message: string, action: () => void) => {
     if (saveReadFailed) {
@@ -901,6 +879,7 @@ async function title() {
         });
       });
     });
+  let starting = false;
   const begin = (secondWeek: boolean, firstParty = false) => {
     if (saveReadFailed) {
       status(saveReadProblem);
@@ -911,6 +890,9 @@ async function title() {
         status(saveReadProblem);
         return;
       }
+      // A second press while the first is still looking for the shared story would begin a second kitchen.
+      if (starting) return;
+      starting = true;
       void (async () => {
         const nevin = app.querySelector<HTMLInputElement>('input[name="pace"]:checked')?.value === 'nevin';
         const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
@@ -935,12 +917,16 @@ async function title() {
             ? cast.message
             : 'This device could not save your game. You can keep a copy through Feedback.',
         );
-      })().catch((error: unknown) => {
-        console.error('New game failed', error);
-        status(
-          'The game could not start. Your saved game is safe. You can try New game again, or send Feedback from the menu.',
-        );
-      });
+      })()
+        .catch((error: unknown) => {
+          console.error('New game failed', error);
+          status(
+            'The game could not start. Your saved game is safe. You can try New game again, or send Feedback from the menu.',
+          );
+        })
+        .finally(() => {
+          starting = false;
+        });
     };
     if (save) ask('Start a new game? This replaces your saved game.', start);
     else start();
@@ -952,57 +938,80 @@ async function title() {
   document.getElementById('load')?.addEventListener('click', () => file.click());
   file?.addEventListener('change', async () => {
     const f = file.files?.[0];
+    file.value = '';
     if (!f) return;
-    fileImportFailure = null;
     if (sheet?.open) sheet.close();
-    try {
-      const ex = JSON.parse(await f.text()) as Export & { minute?: number };
-      if (
-        ex.game !== 'pass@20' ||
-        !canReplay(ex.game) ||
-        (typeof ex.framework === 'string' && ex.framework !== FRAMEWORK_VERSION)
-      ) {
-        status('This file comes from a different version of The Pass. Keep it and start a new game.');
-        return;
-      }
-      const r = await whileWorking({ title: 'Playing the file again to check it.', describe: at }, (pieces) =>
-        validateReplayFile(ex, pieces),
-      );
-      const load = () => {
-        let stage = 'continuity-restore';
-        void (async () => {
-          await cast.restore(
-            guardedContinuity(r, (ex as Export & { continuity?: ContinuitySave }).continuity),
-            true,
-            false,
-            r,
-          );
-          stage = 'file-activation';
-          filePlay = true;
-          s = r;
-          cast.track();
-          firstPartyStart = false;
-          partyHandover = null;
-          pages = [];
-          writeSave();
-          await enterWithStatus('The game was replayed. It matches the saved game in the file.');
-        })().catch((error: unknown) => {
-          fileImportFailure = { stage, error };
-          status('Keep the original file and start a fresh game. This file could not be loaded.');
-        });
-      };
-      if (save)
-        ask(
-          'Play this file? Your saved game will stay on this device. Keep a copy of the file run before leaving.',
-          load,
-        );
-      else load();
-    } catch (error: unknown) {
-      fileImportFailure = { stage: 'file-validation', error };
-      status('Keep the original file and start a fresh game. This file could not be loaded.');
+    const checked = await checkFile(f);
+    if (typeof checked === 'string') {
+      status(checked);
+      return;
     }
+    const load = () => void playFile(checked).then((problem) => problem && status(problem));
+    if (save) ask(PLAY_FILE, load);
+    else load();
   });
   mountTeaching();
+}
+
+/** Show the page for this moment, with a note above it. */
+async function enterWithStatus(message = '') {
+  const entered = enter();
+  if (!message || message === cast.skippedMessage) return;
+  await entered;
+  const note = document.createElement('p');
+  note.className = 'run-status';
+  note.setAttribute('role', 'status');
+  note.textContent = message;
+  const body = app.querySelector('.page-body, .journal, #sheet') ?? app.querySelector('.page') ?? app;
+  body.prepend(note);
+}
+
+const PLAY_FILE =
+  'Play this file? Your saved game will stay on this device. Keep a copy of the file run before leaving.';
+const FILE_REFUSED = 'This file could not be opened. Keep the original file.';
+interface CheckedFile {
+  state: GameState;
+  continuity: ContinuitySave | undefined;
+}
+/** Play a chosen file again to check it. Nothing on the page changes. The answer is the kitchen, or a sentence. */
+async function checkFile(file: File): Promise<CheckedFile | string> {
+  fileImportFailure = null;
+  try {
+    const ex = JSON.parse(await file.text()) as Export & { minute?: number; continuity?: ContinuitySave };
+    if (
+      ex.game !== 'pass@20' ||
+      !canReplay(ex.game) ||
+      (typeof ex.framework === 'string' && ex.framework !== FRAMEWORK_VERSION)
+    )
+      return 'This file comes from a different version of The Pass. Keep it and start a new game.';
+    const state = await whileWorking(
+      { title: 'Playing the file again to check it.', describe: at },
+      (pieces) => validateReplayFile(ex, pieces),
+    );
+    return { state, continuity: ex.continuity };
+  } catch (error) {
+    fileImportFailure = { stage: 'file-validation', error };
+    return FILE_REFUSED;
+  }
+}
+/** Put a checked file in place of the kitchen on the page. Resolves with a sentence when it cannot. */
+async function playFile({ state, continuity: saved }: CheckedFile): Promise<string | undefined> {
+  let stage = 'continuity-restore';
+  try {
+    await cast.restore(guardedContinuity(state, saved), true, false, state);
+    stage = 'file-activation';
+    filePlay = true;
+    s = state;
+    cast.track();
+    firstPartyStart = false;
+    partyHandover = null;
+    pages = [];
+    await enterWithStatus('The game was replayed. It matches the saved game in the file.');
+    return undefined;
+  } catch (error) {
+    fileImportFailure = { stage, error };
+    return FILE_REFUSED;
+  }
 }
 
 /** Open a saved kitchen from its own copy. The story is not played again. */
@@ -1069,7 +1078,6 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
   if (s?.phase !== 'board') return;
   boardActionsObserver?.disconnect();
   const st = s;
-  if (!peopleRun(st)) return legacyBoard(draft, editing);
   cancelAnimationFrame(raf);
   lab.screen(`night ${st.night}: board`);
   if (!boardRepliesReady(st)) {
@@ -1082,6 +1090,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
     if (s !== st) return;
   }
   const agreed = boardReplies(st);
+  const handover = partyHandover?.night === st.night ? partyHandover : null;
   const rows =
     draft ?? agreed.map(({ cook, station, breakAt, cover }) => ({ cook, station, breakAt, cover }));
   const changed = !sameBoard(rows, agreed);
@@ -1193,7 +1202,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
     })
     .join(
       '',
-    )}</div></div><div class="actions">${changed ? '<button class="primary" id="ask-board" type="submit">Ask them about the changes</button>' : '<button class="primary" type="button" id="open-service">Open the doors</button>'}${st.previousBoard?.length ? '<button type="button" id="same-board">Same plan as last night</button>' : ''}</div></form>${editor}</div>`;
+    )}</div></div><div class="actions">${changed ? '<button class="primary" id="ask-board" type="submit">Ask them about the changes</button>' : `<button class="primary" type="button" id="open-service">${handover ? `Open the doors, and take over at ${clock(takeOverAt(handover))}` : 'Open the doors'}</button>`}${handover ? `<p class="soft handover-note">${esc(handoverNotice(openAt(st.night), handover.at))}</p>` : ''}${st.previousBoard?.length ? '<button type="button" id="same-board">Same plan as last night</button>' : ''}</div></form>${editor}</div>`;
   const boardBody = app.querySelector('.board-body');
   if (boardBody) boardBody.scrollTop = boardScroll;
   const editorBody = app.querySelector('.board-editor-body');
@@ -1282,7 +1291,6 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
   document.getElementById('open-service')?.addEventListener('click', () => {
     if (changed) return;
     openingTill(st);
-    const handover = partyHandover?.night === st.night ? partyHandover : null;
     if (st.board?.agreed && !handover) {
       queueInput(st, { kind: 'open' });
       writeSave();
@@ -1291,14 +1299,14 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
     }
     void longInput(
       handover
-        ? daysWait('An experienced helper is running the kitchen until the party is nearly due.')
+        ? daysWait(`An experienced helper is running your plan until ${clock(takeOverAt(handover))}.`)
         : planWait(st),
       function* () {
         if (!st.board?.agreed) yield* queueInputSlices(st, { kind: 'board', rows });
         queueInput(st, { kind: 'open' });
         if (handover) {
           yield* runToSeatingSlices(st, handover);
-          handover.hands = handoverContext(st);
+          handover.hands = skippedAccount(st, openingTill(st).till, handover.at);
         }
       },
     );
@@ -1310,187 +1318,6 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
     : '';
   mountTeaching(tutorialPlan);
   if (!draft) window.scrollTo(0, 0);
-
-  function legacyBoard(draft?: BoardRow[], editing: string | null = null) {
-    if (s?.phase !== 'board') return;
-    boardActionsObserver?.disconnect();
-    const st = s;
-    cancelAnimationFrame(raf);
-    lab.screen(`night ${st.night}: board`);
-    const agreed = boardReplies(st);
-    const rows =
-      draft ?? agreed.map(({ cook, station, breakAt, cover }) => ({ cook, station, breakAt, cover }));
-    const changed = !sameBoard(rows, agreed);
-    const stationName: Record<Station, string> = {
-      grill: 'grill',
-      cold: 'cold side',
-      dish: 'dishes',
-      oven: 'oven',
-    };
-    const earlyBooking =
-      ['pass@18', 'pass@20'].includes(st.version) && st.night <= 3
-        ? `<p class="early-booking">An early table arrives at 18:12 and leaves after 18:24 without paying ${lira(40)} if its food is late. Keep the grill and cold side covered. Move a meal break or arrange cover before opening. Cooks send finished meals out automatically.</p>${earlyCoverageWarnings(
-            st,
-            rows,
-          )
-            .map(
-              (line) =>
-                `<p class="early-booking early-gap">${esc(line)} Move that break or choose a cook to cover it.</p>`,
-            )
-            .join('')}`
-        : '';
-    const parties =
-      earlyBooking +
-      partiesTonight(st)
-        .map((booking) => {
-          const party = partyOf(booking.party);
-          if (!party) return '';
-          const localAt = booking.at % 1440;
-          const localBy = booking.servedBy % 1440;
-          const overlaps = (changed ? rows : agreed.filter((row) => row.accepted)).filter(
-            (row) => row.breakAt < localBy && row.breakAt + 20 > localAt,
-          );
-          return `<p>${esc(party.host.charAt(0).toUpperCase() + party.host.slice(1))}’s party arrives at ${clock(booking.at)}. ${overlaps.length ? `${changed ? 'Proposed breaks' : 'Breaks'} during the party: ${overlaps.map((row) => `${esc(nameOf(st, row.cook))}’s break, ${clock(row.breakAt)}–${clock(row.breakAt + 20)}`).join('; ')}.` : `${changed ? 'In your proposed plan, no' : 'No'} breaks fall during the party.`}</p>`;
-        })
-        .join('');
-    const chips = (
-      row: BoardRow,
-      field: string,
-      label: string,
-      choices: { value: string; label: string }[],
-      value: string,
-    ) =>
-      `<div class="board-choice" role="group" aria-label="${esc(nameOf(st, row.cook))} ${label}"><span class="board-label">${label}</span><div class="board-chips">${choices.map((choice) => `<button type="button" data-field="${field}" data-value="${esc(choice.value)}" aria-pressed="${value === choice.value}">${esc(choice.label)}</button>`).join('')}</div></div>`;
-    const bare = (['grill', 'cold', 'oven'] as const).filter(
-      (place) => stationsTonight(st).includes(place) && !rows.some((row) => row.station === place),
-    );
-    const bareNote = bare.length
-      ? `<p class="board-uncovered">Nobody is working at the ${bare.map((place) => stationName[place]).join(' or the ')} tonight.${bare.includes('oven') ? ' Flatbread bakes only in a hot oven. The oven stays hot only while a cook stands at it. I cannot look after the oven and cook as well.' : ''} Give someone that station, or those tables will have to wait.</p>`
-      : '';
-    app.innerHTML = `<div class="page board-page">${markLink}<h1>Tonight’s plan</h1><p>${esc(weekTitle(st.night))} · Doors open at ${clock(openAt(st.night))}</p>${bareNote}${parties ? `<div class="board-parties">${parties}</div>` : ''}<form id="board-form"><div class="board-rows">${rows
-      .map((row) => {
-        const answer = agreed.find((r) => r.cook === row.cook);
-        const revised = changed;
-        const coverRow = rows.find((r) => r.cook === row.cover);
-        const station = stationName[row.station];
-        const tradeoff = coverRow ? `Nobody will work at the ${stationName[coverRow.station]}` : '';
-        // Keep an imported choice visible even if another edit makes its interval conflict.
-        const covers = rows.filter(
-          (other) =>
-            other.cook !== row.cook &&
-            (other.cook === row.cover || Math.abs(other.breakAt - row.breakAt) >= 20),
-        );
-        const alternatives = covers.map(
-          (other) =>
-            `${nameOf(st, other.cook)} could take over, but then nobody would work at the ${stationName[other.station]}.`,
-        );
-        const gap = row.cover
-          ? revised
-            ? `You will ask ${nameOf(st, row.cover)} to work at the ${station} in ${nameOf(st, row.cook)}’s place. ${tradeoff} for those twenty minutes.`
-            : answer?.coverAccepted
-              ? `${nameOf(st, row.cover)} will work at the ${station} in ${nameOf(st, row.cook)}’s place. ${tradeoff} for those twenty minutes.`
-              : `${nameOf(st, row.cover)} has not agreed to take over. Nobody will work at the ${station} while ${nameOf(st, row.cook)} eats.`
-          : `${covers.length ? 'You have not chosen anyone to take over' : 'Nobody is free to take over'}. Nobody will work at the ${station} while ${nameOf(st, row.cook)} eats.${alternatives.length ? ` ${alternatives.join(' ')}` : ''}`;
-        const coverSummary = row.cover
-          ? revised
-            ? `you will ask ${nameOf(st, row.cover)} to take over`
-            : answer?.coverAccepted
-              ? `${nameOf(st, row.cover)} will take over`
-              : `${nameOf(st, row.cover)} has not agreed to take over. Nobody will work at the ${station} during the break.`
-          : `Nobody will work at the ${station} during the break.`;
-        const summary = `${VERB_LABEL[row.station]} · Break at ${breakSlots(row.breakAt).find((slot) => slot.minute === row.breakAt)?.label} · ${coverSummary}`;
-        return `<fieldset class="board-row${editing === row.cook ? ' is-editing' : ''}" data-board-cook="${esc(row.cook)}"><legend>${esc(nameOf(st, row.cook))}</legend><p class="board-summary">${esc(summary)}</p><button class="board-change" type="button" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">${editing === row.cook ? 'Done' : 'Change'}</button><div class="board-editor" id="board-fields-${esc(row.cook)}"><div class="board-fields">${chips(
-          row,
-          'station',
-          'Station',
-          stationsTonight(st).map((station) => ({ value: station, label: VERB_LABEL[station] })),
-          row.station,
-        )}${chips(
-          row,
-          'break',
-          'Meal break: 20 minutes',
-          breakSlots(answer?.breakAt ?? row.breakAt).map((slot) => ({
-            value: String(slot.minute),
-            label: slot.label,
-          })),
-          String(row.breakAt),
-        )}${chips(row, 'cover', 'Who takes over', [...covers.map((other) => ({ value: other.cook, label: nameOf(st, other.cook) })), { value: '', label: 'Nobody' }], row.cover ?? '')}</div><p class="board-gap">${esc(gap)}</p></div>${answer?.answer ? `<div class="board-answer hand"><b>${revised ? 'Waiting for a new answer. Previous answer' : answer.accepted ? 'Agreed' : 'Refused or asked for a change'}.</b> “${esc(gloss(answer.answer))}”</div>` : ''}</fieldset>`;
-      })
-      .join(
-        '',
-      )}</div><div class="actions"><button class="primary" type="button" id="open-service" ${changed ? 'disabled' : ''}>Open the doors</button>${changed ? '<button class="primary" id="ask-board" type="submit">Ask them about the changes</button>' : ''}${st.previousBoard?.length ? '<button type="button" id="same-board">Same plan as last night</button>' : ''}</div></form><button type="button" class="info-button" popovertarget="board-help" aria-label="About tonight’s plan">i</button><div id="board-help" popover="auto" class="info-popover"><h2>About tonight’s plan</h2><p>When a cook agrees to a station, they stay there until closing time. A cook who takes over during a break works there until the other cook comes back. A cook can refuse part of the plan. Their answer stays on the plan. You can change the plan, or open the doors with that station empty.</p><p>Money is in Turkish lira (${lira(1)}).</p></div>${footer()}</div>`;
-    const actions = app.querySelector<HTMLElement>('#board-form > .actions');
-    if (actions) {
-      const measure = () =>
-        document.documentElement.style.setProperty('--board-actions-height', `${actions.offsetHeight}px`);
-      measure();
-      boardActionsObserver = new ResizeObserver(measure);
-      boardActionsObserver.observe(actions);
-    }
-    for (const button of app.querySelectorAll<HTMLButtonElement>('.board-change')) {
-      button.addEventListener('click', () => {
-        const cook = button.closest<HTMLElement>('[data-board-cook]')?.dataset.boardCook ?? null;
-        const top = button.getBoundingClientRect().top;
-        board(rows, editing === cook ? null : cook);
-        const replacement = app.querySelector<HTMLButtonElement>(`[data-board-cook="${cook}"] .board-change`);
-        replacement?.focus({ preventScroll: true });
-        if (replacement) window.scrollBy(0, replacement.getBoundingClientRect().top - top);
-      });
-    }
-    const submit = (next: BoardRow[]) => {
-      queueInput(st, { kind: 'board', rows: next });
-      writeSave();
-      const scroll = window.scrollY;
-      board();
-      document.getElementById('open-service')?.focus({ preventScroll: true });
-      window.scrollTo(0, scroll);
-    };
-    for (const button of app.querySelectorAll<HTMLButtonElement>('[data-field]')) {
-      button.addEventListener('click', () => {
-        const cook = button.closest<HTMLElement>('[data-board-cook]')?.dataset.boardCook;
-        const { field, value = '' } = button.dataset;
-        const next = rows.map((row) =>
-          row.cook !== cook
-            ? row
-            : {
-                ...row,
-                ...(field === 'station'
-                  ? { station: value as Station }
-                  : field === 'break'
-                    ? { breakAt: Number(value) }
-                    : { cover: value || null }),
-              },
-        );
-        const scroll = window.scrollY;
-        board(next, editing);
-        const replacement = Array.from(app.querySelectorAll<HTMLButtonElement>('[data-field]')).find(
-          (el) =>
-            el.closest<HTMLElement>('[data-board-cook]')?.dataset.boardCook === cook &&
-            el.dataset.field === field &&
-            el.dataset.value === value,
-        );
-        replacement?.focus({ preventScroll: true });
-        window.scrollTo(0, scroll);
-      });
-    }
-    document.getElementById('board-form')?.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (changed) submit(rows);
-    });
-    document.getElementById('same-board')?.addEventListener('click', () => submit(boardDefaults(st)));
-    document.getElementById('open-service')?.addEventListener('click', () => {
-      if (changed) return;
-      if (!st.board?.agreed) queueInput(st, { kind: 'board', rows });
-      queueInput(st, { kind: 'open' });
-      if (partyHandover && st.night === partyHandover.night) {
-        drain(runToSeatingSlices(st, partyHandover));
-        partyHandover.hands = handoverContext(st);
-      }
-      writeSave();
-      enter();
-    });
-    if (!draft) window.scrollTo(0, 0);
-  }
 }
 
 // ---------- service ----------
@@ -2109,7 +1936,7 @@ function drawCaption() {
   if (partyHandover && s.night === partyHandover.night && s.minute <= partyHandover.at - HANDOVER_LEAD + 10) {
     const party = partyOf(partyHandover.party);
     if (party)
-      handover = `<span class="hand">${esc(`${party.host.charAt(0).toUpperCase()}${party.host.slice(1)}’s party sits down at ${clock(partyHandover.at)}. ${partyHandover.promised ? (peopleRun(s) ? 'You promised to serve their order first and on time.' : `You promised ${party.signature.words}.`) : 'You made no promise. They are coming anyway.'} ${peopleRun(s) ? 'An experienced helper ran the service until now. The cooks are cooking and sending out food.' : handoverHands(partyHandover.hands)} Now you run the pass.`)}</span>`;
+      handover = `<span class="hand">${esc(`${party.host.charAt(0).toUpperCase()}${party.host.slice(1)}’s party sits down at ${clock(partyHandover.at)}. ${partyHandover.promised ? (peopleRun(s) ? 'You promised to serve their order first and on time.' : `You promised ${party.signature.words}.`) : 'You made no promise. They are coming anyway.'} ${handoverHands(partyHandover.hands)} Now you run the pass.`)}</span>`;
   }
   const a = s.lastAnswer;
   const fresh = a && s.minute - a.at <= 10;
@@ -2121,7 +1948,7 @@ function drawCaption() {
     ? s.said.findLast((line) => line.kind === 'answer' && line.who !== 'chef' && spokenAt - line.at <= 10)
     : undefined;
   const caption = spoken
-    ? `<span class="hand">${esc(spoken.who === 'narrator' ? spoken.text : `${s.version === 'pass@20' ? 'Said at ' : ''}${speechTime(s, spoken.at)} · ${nameOf(s, spoken.who)}: ${speechWords(s, spoken)}`)}</span>`
+    ? `<span class="hand">${esc(spoken.who === 'narrator' ? spoken.text : `${s.version === 'pass@20' ? 'Said at ' : ''}${speechTime(s, spoken.at)} · ${nameOf(s, spoken.who)}: ${speechWords(spoken)}`)}</span>`
     : peopleRun(s)
       ? esc(situation)
       : fresh && a
@@ -2373,7 +2200,7 @@ function drawSheetContents() {
     const lineHTML = (x: Said) =>
       x.who === 'narrator'
         ? `<div class="${highlightedLines.has(x) ? 'new-log-line' : ''}">${peopleRun(st) ? `<time>${clock(x.at)}</time> ` : ''}${esc(gloss(journalWords(st, x)))}</div>`
-        : `<div class="hand ${highlightedLines.has(x) ? 'new-log-line' : ''}">${peopleRun(st) ? `<time>${clock(x.at)}</time> ` : ''}${esc(nameOf(st, x.who))}: ${esc(gloss(speechWords(st, x)))}</div>`;
+        : `<div class="hand ${highlightedLines.has(x) ? 'new-log-line' : ''}">${peopleRun(st) ? `<time>${clock(x.at)}</time> ` : ''}${esc(nameOf(st, x.who))}: ${esc(gloss(speechWords(x)))}</div>`;
     const opening = lines.filter((x) => x.at === openAt(st.night) - 5 && x.who === 'narrator');
     const legacyOpening = st.night === 1 && lines.slice(-3).every((x) => x.at === openAt(1) - 5);
     const journal = peopleRun(st)
@@ -2393,7 +2220,7 @@ function drawSheetContents() {
   if (!h) return;
   const c = cookOf(st, selected);
   const m = memberOf(st, selected);
-  const doing = personOf(st, selected).activity?.affordance.label ?? 'between jobs';
+  const doing = doingWords(personOf(st, selected).activity?.affordance.label);
   const queued = st.inputs.slice(st.applied).some((i) => i.kind === 'ask' && i.cook === selected);
   const waiting = !!c.pending || queued;
   const absent = !c.here || c.gone;
@@ -2429,7 +2256,7 @@ function drawSheetContents() {
                 )
                   .map(
                     (topic) =>
-                      `<button data-heard-topic="${esc(topic.id)}" ${contactAvailable(st, m.id, 'follow-up') ? '' : 'disabled'}>Talk about ${topic.at === undefined ? 'an earlier conversation' : `what they said at ${speechTime(st, topic.at)}`}: ${esc(speechWords(st, { who: m.id, at: topic.at ?? -1, text: topic.text }))}</button>`,
+                      `<button data-heard-topic="${esc(topic.id)}" ${contactAvailable(st, m.id, 'follow-up') ? '' : 'disabled'}>Talk about ${topic.at === undefined ? 'an earlier conversation' : `what they said at ${speechTime(st, topic.at)}`}: ${esc(speechWords(topic))}</button>`,
                   )
                   .join('')}</details>`
               : ''
@@ -2461,7 +2288,7 @@ function drawSheetContents() {
         : ''
     }
     ${kitchenEdition(st) && !absent ? '<div class="row"><button data-kitchen-task="room">Ask for fifteen minutes in the dining room</button><p class="soft">This cook cannot prepare food while working there.</p></div>' : ''}
-    <div class="panel-reply" role="status">${answer ? `Said at ${speechTime(st, answer.at)}: ${esc(gloss(speechWords(st, answer)))}` : ''}</div>${!attentionAvailable(st, selected as CookId) ? '<p class="soft" role="status">Let this cook finish this part of their work before asking again. The kitchen keeps running.</p>' : ''}<div class="hint">${
+    <div class="panel-reply" role="status">${answer ? `Said at ${speechTime(st, answer.at)}: ${esc(gloss(speechWords(answer)))}` : ''}</div>${!attentionAvailable(st, selected as CookId) ? '<p class="soft" role="status">Let this cook finish this part of their work before asking again. The kitchen keeps running.</p>' : ''}<div class="hint">${
       absent
         ? 'This cook has left the kitchen.'
         : guess
@@ -2870,7 +2697,7 @@ const STAMP_ICON =
 const stampList = (ids: string[]) =>
   ids.length === 0
     ? ''
-    : `<div class="stamps">${ids.map((id) => `<div>${STAMP_ICON} ${esc(STAMPS[id] ?? id)}</div>`).join('')}</div>`;
+    : `<div class="stamps">${ids.map((id) => `<div>${STAMP_ICON} ${esc(STAMPS[id] ?? '')}</div>`).join('')}</div>`;
 
 function evening() {
   if (!s) return;
@@ -2925,7 +2752,7 @@ function evening() {
     .join('');
   const reviews = r.reviews
     .map((x) => {
-      const lapse = x.line && !x.line.startsWith('Today I kept');
+      const lapse = !!x.line;
       return `<div class="cookline ink-in"><b>${esc(nameOf(st, x.id))}</b>${lapse ? `<div class="hand">“${esc(gloss(x.line))}”</div>` : ''}${x.aboutYou ? `<div class="hand">“${esc(gloss(x.aboutYou))}”</div>` : ''}</div>`;
     })
     .join('');

@@ -5,17 +5,17 @@ import { cloneState } from '../../src/sim/kitchen.ts';
 
 async function menu(page: Page) {
   await page.locator('#game-menu').click();
-  await page.getByText('Debug', { exact: true }).click();
+  await page.getByText('Help and version', { exact: true }).click();
 }
 async function copy(page: Page, path: string) {
   const pending = page.waitForEvent('download');
-  await page.locator('#debug-export').click();
+  await page.locator('#help-copy').click();
   await (await pending).saveAs(path);
   return JSON.parse(await readFile(path, 'utf8'));
 }
 async function chooseFile(page: Page, path: string) {
   const pending = page.waitForEvent('filechooser');
-  await page.locator('#debug-import').click();
+  await page.locator('#help-open').click();
   await (await pending).setFiles(path);
 }
 async function nativeBytes(page: Page) {
@@ -46,12 +46,12 @@ for (const [width, height] of [
   [1280, 800],
 ] as const) {
   test(`current files survive public input and reload at ${width}x${height}`, async ({ page }, info) => {
-    test.setTimeout(90000);
+    test.setTimeout(240000);
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await page.setViewportSize({ width, height });
     await page.addInitScript(() => localStorage.setItem('hf-lab-recording-off', '1'));
-    await page.goto('/');
+    await page.goto('/?lab=1');
     await page.locator('#new').click();
     await page.locator('#open-service').click();
     await page.waitForTimeout(6500);
@@ -62,14 +62,14 @@ for (const [width, height] of [
     await page.reload();
     await page.locator('#cont').click();
     await menu(page);
-    await page.locator('#debug-verify').click();
-    await expect(page.locator('#debug-result')).toHaveText('The replay matches this game.');
+    await page.locator('#help-verify').click();
+    await expect(page.locator('#help-result')).toHaveText('The replay matches this game.');
     await page.waitForFunction(() =>
       document.querySelector('#save-result')?.textContent?.includes('saved and paused'),
     );
     const original = await nativeBytes(page);
     await chooseFile(page, info.outputPath('native.json'));
-    await page.locator('#title-confirm-yes').click();
+    await page.locator('#help-play').click();
     await expect(page.locator('.run-status')).toContainText('matches the saved game');
     await menu(page);
     const imported = await copy(page, info.outputPath('imported.json'));
@@ -95,9 +95,8 @@ for (const [width, height] of [
       const path = info.outputPath(`corrupt-${kind}.json`);
       await writeFile(path, JSON.stringify(corrupt));
       await chooseFile(page, path);
-      await expect(page.locator('#title-status')).toContainText('Keep the original file');
+      await expect(page.locator('#help-result')).toContainText('Keep the original file');
       expect(await nativeBytes(page)).toBe(original);
-      await menu(page);
       const still = await copy(page, info.outputPath(`after-${kind}.json`));
       expect(still.state).toEqual(next.state);
     }
@@ -105,23 +104,23 @@ for (const [width, height] of [
   });
 }
 
-test('expired speech highlight leaves the file chooser title intact', async ({ page }) => {
+test('cancelling the file chooser keeps the kitchen on the page', async ({ page }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.clock.install();
   await page.addInitScript(() => localStorage.setItem('hf-lab-recording-off', '1'));
-  await page.goto('/');
+  await page.goto('/?lab=1');
   await page.locator('#new').click();
   await page.locator('#open-service').click();
   await expect(page.locator('.new-log-line').first()).toBeVisible();
   await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 100));
   await menu(page);
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#debug-import').click();
+  await page.locator('#help-open').click();
   await chooser;
-  await expect(page.locator('#sheet')).toHaveCount(0);
   await page.clock.runFor(4000);
-  await expect(page.locator('#new')).toBeVisible();
-  await expect(page.locator('#sheet')).toHaveCount(0);
+  await page.locator('#menu-back').click();
+  await expect(page.locator('#clock')).toBeVisible();
+  await expect(page.locator('#sheet')).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

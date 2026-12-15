@@ -21,23 +21,22 @@ test('public starts and pace need no flag, with diagnostics collapsed beside pri
   const menu = page.getByRole('dialog', { name: 'Game menu', exact: true });
   await expect(menu.getByRole('button', { name: 'Feedback', exact: true })).toBeVisible();
   await expect(menu.getByRole('checkbox')).toHaveCount(1);
-  await expect(menu.locator('.debug-tools')).not.toHaveAttribute('open', '');
-  await expect(menu.locator('#debug-export')).toBeHidden();
-  expect(
-    await menu.locator('.debug-tools').evaluate((node) => node.previousElementSibling?.textContent),
-  ).toBe('Lab privacy');
+  await expect(menu.locator('.help-tools')).not.toHaveAttribute('open', '');
+  await expect(menu.locator('#help-copy')).toBeHidden();
+  expect(await menu.locator('.help-tools').evaluate((node) => node.previousElementSibling?.textContent)).toBe(
+    'Lab privacy',
+  );
   await expect(menu).not.toContainText(/accepted person|Download .*saved record/i);
   await menu.getByRole('button', { name: 'New game', exact: true }).click();
   await menu.locator('#menu-new-yes').click();
   await expect(page.locator('.people-board')).toBeVisible();
   await page.locator('#game-menu').click();
-  await page.locator('.debug-tools summary').click();
-  await page.locator('#debug-verify').click();
-  await expect(page.locator('#debug-result')).toHaveText('The replay matches this game.');
-  await expect(page.locator('.debug-tools')).toContainText(/Seed: \d+/);
+  await page.locator('.help-tools summary').click();
+  await expect(page.locator('.help-tools')).toContainText(/The Pass, version \d+/);
+  await expect(page.locator('.help-tools')).not.toContainText(/seed|engine|replay|debug/i);
   await page.locator('#menu-back').click();
   await page.locator('#game-menu').click();
-  await expect(page.locator('#debug-verify')).toBeHidden();
+  await expect(page.locator('#help-copy')).toBeHidden();
   await page.locator('#menu-back').click();
   await page.locator('#open-service').click();
   await page.locator('#game-menu').click();
