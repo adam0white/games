@@ -1265,6 +1265,7 @@ function drawGuide(now) {
 }
 
 function showGuideLabel(key) {
+  if (!key && intro) key = introLabel(); // a later guide with nothing to say leaves the picture's words up
   const el = $('guideLabel');
   el.hidden = !key;
   if (key && el.textContent !== t(key)) el.textContent = t(key);
@@ -1653,13 +1654,14 @@ function drawPadGain(now) {
 
 const INTRO_KINDS = ['weed', 'log', 'pike', 'turtle', 'bike', 'heron', 'gust'], INTRO_MS = 4200;
 let intro = null, introRun = [];
+const introLabel = () => intro.kind === 'weed' ? 'introWeed' : 'introLabel';
 const introSpot = h => h.kind === 'pike' ? [h.cx, h.cy, h.R + .05] : h.kind === 'heron' ? [h.px, h.py, .12]
   : h.kind === 'weed' ? [h.x, h.y, h.r] : h.kind === 'turtle' ? [h.x, h.y, h.r + .03] : h.kind === 'gust' ? [.5, (h.y0 + h.y1) / 2, 0] : [.5, h.y, 0];
 // The first time each kind comes into view in the endless pond or a stage, ring it and play a small picture of what it does.
 // Play goes on: nothing pauses or slows. Seen kinds are saved under the same key as everything else.
 function watchIntro(now) {
   if (intro && now - intro.t0 > INTRO_MS) intro = null;
-  showGuideLabel(intro ? (intro.kind === 'weed' ? 'introWeed' : 'introLabel') : null);
+  showGuideLabel(intro ? introLabel() : null);
   if (intro || (waitTouch && s.endless)) return;
   for (const h of s.hazards) {
     // In the endless pond each kind is shown once ever; on a lesson stage its own kind is shown on every try.

@@ -519,7 +519,7 @@ async function run(name, engine, device, localizationOnly = false) {
     await goto('?level=12');
     await tap(page, '#play');
     await until(page, () => window.ducklingsState().intro === 'weed', 'stage 12 shows what the purple weed does', 8000);
-    await until(page, () => /^Purple weed/.test(document.querySelector('#guideLabel').textContent), 'and says it for a screen reader');
+    await until(page, () => !document.querySelector('#guideLabel').hidden && /^Purple weed/.test(document.querySelector('#guideLabel').textContent), 'and says it for a screen reader');
     await shot('weed-intro');
     await leave();
     await goto('?level=10');
