@@ -1372,7 +1372,7 @@ function drawStatus() {
       ? 'The day is done.'
       : s.card
         ? clockStarted
-          ? `${Math.ceil(left * CARD_SECONDS)} seconds to suggest`
+          ? `${Math.ceil(left * CARD_SECONDS)} second${Math.ceil(left * CARD_SECONDS) === 1 ? '' : 's'} to suggest`
           : ''
         : (performance.now() - answeredAt) / 1000 < READ_SECONDS
           ? 'She is answering.'
@@ -1735,7 +1735,7 @@ function backPage() {
     <button class="row" id="bp-fullscreen">Full screen</button>
     <button class="row" id="bp-new">New game</button><div id="bp-confirm" hidden><p>Start a new game? This replaces your saved week.</p><button id="bp-confirm-new">Start new game</button><button id="bp-cancel-new">Cancel</button></div>
     ${screen !== 'title' ? '<button class="row" id="bp-title">To the title page</button>' : ''}
-    <a class="row" data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/games/">All games</a>
+    <a class="row" data-leave href="/?who=story">All games</a>
     <a class="row" data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/people/">${esc(PEOPLE_ACROSS_GAMES)}</a>
     ${s ? '<button class="row" id="bp-export">Download this run</button>' : ''}
     <div class="menu-footer"><div id="menu-recording"></div><div class="menu-links"><a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><details><summary>For developers</summary><div class="debug-content">

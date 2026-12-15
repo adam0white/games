@@ -161,7 +161,7 @@ it('commits a hold at 600ms with one second left, even when released after the d
   game.skipToCard();
   tick(16);
   tick(63_000);
-  expect(document.getElementById('state-words')?.textContent).toBe('1 seconds to suggest');
+  expect(document.getElementById('state-words')?.textContent).toBe('1 second to suggest');
   const choice = button('.opt');
   choice.dispatchEvent(pointer('pointerdown'));
   tick(599);
