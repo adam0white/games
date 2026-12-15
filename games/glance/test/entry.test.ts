@@ -44,7 +44,7 @@ async function boot(path: string) {
     vi.stubGlobal(key, key === 'window' ? browser : browser[key]);
   for (const key of ['addEventListener', 'removeEventListener', 'dispatchEvent'] as const)
     vi.stubGlobal(key, browser[key].bind(browser));
-  document.body.innerHTML = '<div id="app"></div>';
+  document.body.innerHTML = '<div id="app"></div><p data-first-notice>We record play.</p>';
   localStorage.setItem('hf-lab-player', 'a'.repeat(32));
   sessionStorage.setItem('hf-lab-session:glance', `${'b'.repeat(32)}:1234`);
   sessionStorage.setItem('hf-lab-run:glance', 'c'.repeat(32));
@@ -92,6 +92,7 @@ it('actual malformed and duplicate legacy startup refuses before SDK/native effe
   ]) {
     const { native, replace } = await boot(path);
     expect(document.body.textContent).toContain('file address is invalid');
+    expect(document.body.textContent).not.toContain('We record play');
     expect(sinks.sdk).not.toHaveBeenCalled();
     expect(sinks.shelf).not.toHaveBeenCalled();
     expect(native).toEqual([]);
