@@ -1452,7 +1452,7 @@ Why. A depth review said Story days hold no real decision: the day cannot be los
 game calls the right guest by itself. The line and its walkouts were already there; nothing was at stake in the order of calls.
 
 Rule (`rival.js`, pure). Every third Story day from the Bistro, three guests arrive with a flag that runs down from the moment they
-join the line (64 s at ranks 2 and 3, 72 s above). Plate their dish before it runs out: a point and half the dish price as a bonus.
+join the line (59 s at ranks 2 and 3, 67 s above; first 64 and 72, see the third review below). The flag stops at the plate. Plate their dish before it runs out: a point and half the dish price as a bonus.
 Late, or they walk out, or they are robbed or hired away: the point goes to the Copper Pot across the street; a late guest still eats
 and pays. Most points wins the day: a prize of 20 + 10 per rank, and a win/loss/streak count in `kitchen-rival`. Losing costs nothing
 but the bonus. The game's own call (closest to walking out) ignores flags on purpose: the choice is the player's.
@@ -1460,9 +1460,9 @@ Setting `rival` (menu cog): on (default) or off. Records: `rival {won, how}` per
 Flagged guests are chosen by place in the day from their own seed stream, so no other seeded draw moves.
 
 Pass lines, written before the browser trial (`node rival-measure.mjs 2000 --check`; service times as bots.mjs: new hand 42 s, good 29 s):
-- a new hand who calls flagged guests first wins 40 to 70% of rival days at every rank: met, 44 to 64%.
-- a new hand who never chooses wins under 10%: met, 0 to 2%. So the choice decides the day.
-- choosing costs something: flag-first loses more ordinary guests than the default at every rank (for example 1.36 against 1.08 at rank 4): met.
+- a new hand who calls flagged guests first wins 40 to 70% of rival days at every rank: met, 54 to 59% (first model: 44 to 64%).
+- a new hand who never chooses wins under 10%: met, 1 to 6%. So the choice decides the day.
+- choosing costs something: flag-first loses more ordinary guests than the default at every rank (for example 2.72 against 2.34 at rank 4): met.
 A good hand who calls flags first wins 95 to 99%: the race is about choosing, and is easy for a fast cook. Not tuned further.
 
 Tried and dropped. One flag time of 72 s at every rank: at the Bistro (four or five guests, three flagged) a new hand won 81%.
@@ -1517,3 +1517,14 @@ Left:
 - A tab that loads while another tab is mid-day with staff settles that day early; the other tab's later save overwrites it.
 
 After the sweep (same day): wages are owed from the first guest who pays, not from the moment the day opens, so Play then Menu with nobody served costs nothing.
+
+Third review (another model, on lunch races and the merge; ten findings). Fixed:
+- A dish plated with a second left lost its flag on the walk to the register (the point was given when the register opened). The flag now stops at the plate.
+- A day of famous chefs and a robber could flag fewer than three guests and record a 0:0 loss. Fewer than three flags: no race that day.
+- A cook hired after the day's first payment was never owed wages if the day was then left. A join after a payment marks the day as owed.
+- A day played to the end with nobody paying charged wages while quitting it did not. Rule now: wages are owed for a day in which a guest paid.
+- The score chip stayed on the menu and shop after quitting mid-order. Every screen change redraws it.
+- The measuring model was wrong in four ways, all found by the reviewer: it used the rank's base guest count (rank 4: 5 guests; the real day has 8, because tables add guests), blank guests (moods shorten patience), a 1.5 s call delay (the page waits 2.5 s) and it let the flag-first cook call a flag that had already run out. `rival-measure.mjs` now builds each day with `sim.dayPlan` and `sim.rareGuests` at the tables the rank needs, and `simulateRivalDay` follows the page. With the true model and the flag stopping at the plate the old times gave a new hand 64 to 72%, so the times came down 5 s (59 and 67). The walkout figures the first model printed were about half the real ones.
+Left, filed as a bead: two tabs open on the same save can still disagree about wages, a fired cook and the race streak (the older two-tab fault).
+
+Closing blind playtest of the merged build (one model, Bistro save, 173 steps: two Story days, a race, a Rush, the shop to the next rank). Both day cards summed to the wallet change (95 to 442; 227 to 301) and the rank cost matched (432 - 320 = 112). The race was understood without help and ended 2 : 1. Fixed from it: "toss it for coins" read as earning coins (now "pay to toss it", and the bin is named as free and at the left edge); the flag bonus floated up unlabelled ("Race bonus +5" now); the flag ran while the Wheel was open. Not fixed, filed: the eight white pranks do the same thing in Story so the Wheel has one note, not a line per action (the Rush sheet has a line each, and "Cook it!" differs between the two); Hire shows no benefit in Story; Rush counters "···" and "🍽 0/6" are unexplained; the Rush end card's mission reward sits outside its sum; three story cards in a row hide the race banner; camera arrows draw over the Pause card; the tester never found how to carry a wrong catch to the bin with the helper hand on.

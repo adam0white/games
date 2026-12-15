@@ -201,6 +201,7 @@ const show = screens(['menu', 'paused', 'extra', 'dayEnd', 'shop'], name => {
   $('story').style.visibility = name === 'play' ? '' : 'hidden';
   if (name === 'menu' || name === 'dayEnd' || name === 'shop') $('story').style.display = 'none';
   if (name === 'shop') { shopOrder = shopOpen = null; shop(); $('builds').scrollTop = 0; }
+  rivalChip();   /* the lunch-race score shows only in play */
   labels(); hud();
 });
 function labels() {
@@ -283,6 +284,7 @@ function beginDay() {
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
+  if (day.rival && day.rival.torn.length < rv.TORN) day.rival = null;   /* a day of famous chefs and robbers has too few guests to flag: no race, nothing counted */
   if (day.rival) { banner(t('rivalDay'), t('rivalDaySub')); rivalChip(); }
   nextGuest();
 }
@@ -764,6 +766,7 @@ let dish = null;
 function plate() {
   phase = 'plate'; cook = null;
   if (rush) { SFX.good(); wait(0.12, rushServe); return; }   // a Rush has no register stop (the owner, 2026-11-28): the pay floats up where the cook stands and the sky is back
+  if (day?.rival?.cur) { day.rival.cur.made = true; rivalChip(); }   /* the flag stops at the plate: the walk to the register cannot lose a point already won */
   art.view('serve');
   const r = RECIPES[g.recipe];
   dish = new art.THREE.Group();
@@ -879,7 +882,7 @@ function endDay() {
     rec.event('rivalDay', { mine: r.mine, theirs: r.theirs, won: won ? 1 : 0, prize, lost: day.lost });
     rivalRow = `<tr><td>${esc(t('rivalRow', { a: r.mine, b: r.theirs }))}</td><td>+${rivalGot}</td></tr>`; r.line = t(won ? 'rivalWon' : 'rivalLost', { a: r.mine, b: r.theirs });
   }
-  const wages = settleStaff(); hud();
+  const wages = read(STAFF_DUE) === '1' ? settleStaff() : 0; hud();
   store();
   const stars = day.stars.length ? Math.round(day.stars.reduce((a, b) => a + b, 0) / day.stars.length) : 0;
   rec.end('day', { day: save.day - 1, tier: save.tier, served: day.served, coins: day.earned + day.tips, stars });
@@ -1153,7 +1156,7 @@ function stepRival(dt) {
   const r = day.rival; let redraw = false;
   for (const e of day.line) if (e.flag != null && (e.flag -= dt) <= 0) { e.flag = null; r.theirs++; redraw = true; floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('rivalTheirs'), 'bad'); rec.event('rival', { won: 0, how: 'line' }); }
   if (redraw) { renderLine(); rivalChip(); }
-  if (r.cur) { r.cur.left -= dt; if (r.cur.left <= 0) rivalPoint(false); else if (Math.ceil(r.cur.left) !== r.shown) rivalChip(); }
+  if (r.cur && !r.cur.made && phase !== 'wheel') { r.cur.left -= dt;   /* reading the Wheel costs no flag time */ if (r.cur.left <= 0) rivalPoint(false); else if (Math.ceil(r.cur.left) !== r.shown) rivalChip(); }
 }
 function lineBars() {
   const el = $('line'); if (!day?.line) return;
@@ -1285,7 +1288,7 @@ $('fightTap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopP
 function addStaff(kind, model, walk = true) {
   if (staff.length >= sim.STAFF_MAX) { coach(t('staffFull'), 3); return false; }
   const m = { look: g?.look ?? 0, kind, name: NAMES[Math.floor(Math.random() * NAMES.length)], model, ...(kind === 'owed' ? { fresh: true } : {}) };
-  staff.push(m); storeStaff();
+  staff.push(m); storeStaff(); if (day?.served) write(STAFF_DUE, '1');
   if (model) { model.bubble.hide(); if (walk) art.stunt(model, 'join', { staffSlot: staff.length - 1 }); }
   floater({ x: innerWidth / 2, y: innerHeight * 0.36 }, t(kind === 'hired' ? 'hiredLine' : 'owedLine', { name: m.name, n: sim.wage(save.tier) }), 'gold');
   rec.event('staff', { kind, n: staff.length });

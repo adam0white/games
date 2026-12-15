@@ -474,3 +474,24 @@ console.log('ranks reachable: ok');
   }
   console.log('review fixes: ok');
 }
+
+// Lunch races (rival.js): three flags or no race, never the opener or a rare guest, and the day model's edges.
+{
+  const rv = await import('./rival.js');
+  for (let seed = 1; seed < 400; seed++) {
+    const plan = Array.from({ length: 4 + (seed % 9) }, (_, i) => ({ critic: seed % 7 === 0 && i % 2 === 1 ? 1 : 0, robber: seed % 5 === 0 && i === 2 }));
+    const torn = rv.markTorn(plan, seed);
+    assert.ok(torn.length === 0 || torn.length === rv.TORN, 'a race has three flags or does not happen');
+    assert.ok(torn.every(i => i > 0 && !plan[i].critic && !plan[i].robber), 'never the opener, a famous chef or a robber');
+    assert.deepEqual(torn, rv.markTorn(plan.map(p => ({ ...p })), seed), 'same day, same flags');
+  }
+  assert.deepEqual(rv.markTorn([{}, {}, { critic: 1 }], 3), [], 'two guests to flag: no race');
+  const dayOf = (service, policy, time) => rv.simulateRivalDay({ tier: 2, seats: 3, n: 5, service: () => service, torn: [1, 2, 4], policy, patience: 89, arriveEvery: 23.8, time });
+  assert.equal(dayOf(10, 'flag').mine, 3, 'a fast cook takes every flag');
+  assert.equal(dayOf(10, 'flag', 1).mine, 0, 'a flag that runs out in the line is the rival\'s');
+  const slow = dayOf(60, 'flag'); assert.equal(slow.mine + slow.theirs, 3, 'every flag is counted once');
+  /* the flag stops at the plate: a dish plated just inside the time wins though the cook is busy for 5 s more */
+  assert.equal(rv.simulateRivalDay({ tier: 2, seats: 3, n: 2, service: () => 30, torn: [1], policy: 'auto', patience: 200, arriveEvery: 1, time: 62 }).mine, 1, 'plated in time counts');
+  assert.equal(rv.simulateRivalDay({ tier: 2, seats: 3, n: 2, service: () => 30, torn: [1], policy: 'auto', patience: 200, arriveEvery: 1, time: 52 }).mine, 0, 'plated late does not');
+  console.log('lunch races: ok');
+}
