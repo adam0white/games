@@ -12,6 +12,7 @@ export interface Light {
 
 type Key = [minute: number, top: string, low: string, day: number];
 const KEYS: Key[] = [
+  [330, '#1b2540', '#46506a', 0.06],
   [390, '#7390aa', '#c9c6bd', 0.45],
   [450, '#93aebd', '#ecd9b8', 0.66],
   [510, '#a9c2ca', '#eee2c6', 0.9],
@@ -46,8 +47,9 @@ export function lightAt(clock: number): Light {
   const b = KEYS[i] as Key;
   const k = (t - a[0]) / (b[0] - a[0]);
   const day = a[3] + (b[3] - a[3]) * k;
-  const night = clock >= 1185;
-  const across = night ? 0.25 + (clock - 1185) / 300 : (t - 390) / 780;
+  const late = clock >= 1185;
+  const night = late || clock < 390;
+  const across = late ? 0.25 + (clock - 1185) / 300 : night ? 0.3 : (t - 390) / 780;
   return {
     skyTop: mix(a[1], b[1], k),
     skyLow: mix(a[2], b[2], k),

@@ -25,7 +25,8 @@ import type { SceneView } from './view.ts';
 
 interface Scene {
   art: SVGSVGElement;
-  targets: SVGSVGElement;
+  /** Names and things to press. A still picture has none. */
+  targets: SVGSVGElement | null;
   people: Map<string, SVGGElement>;
   /** Per resident: the flat, its cover of light and its door. */
   homes: Map<Rid, Element[]>;
@@ -41,28 +42,40 @@ const rest = () => {
 };
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', rest);
 
-function mount(container: Element): Scene {
-  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['me', ...RIDS].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg><svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`;
-  const [art, targets] = container.children as unknown as [SVGSVGElement, SVGSVGElement];
+function mount(container: Element, still: boolean): Scene {
+  // A still picture keeps its shape. In a low box it loses the roof first, never the caretaker's room.
+  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${still ? 'xMidYMax slice' : 'none'}" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['me', ...RIDS].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg>${still ? '' : `<svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`}`;
+  const [art, targets] = container.children as unknown as [SVGSVGElement, SVGSVGElement | undefined];
   const people = new Map(
     [...art.querySelectorAll<SVGGElement>('.person')].map((g) => [g.getAttribute('data-who') as string, g]),
   );
   const homes = new Map(RIDS.map((id) => [id, [...art.querySelectorAll(`.${id}`)]]));
-  const scene = { art, targets, people, homes, drawn: new Map(), light: '', labels: '', at: 0 };
+  const scene: Scene = {
+    art,
+    targets: targets ?? null,
+    people,
+    homes,
+    drawn: new Map(),
+    light: '',
+    labels: '',
+    at: 0,
+  };
   scenes.set(container, scene);
   rest();
   return scene;
 }
 
-export function drawBuilding(container: Element, view: SceneView): void {
+/** `still` draws the picture alone, without names, marks or anything to press. */
+export function drawBuilding(container: Element, view: SceneView, still = false): void {
   const kept = scenes.get(container);
-  const scene = kept && kept.art.parentNode === container ? kept : mount(container);
+  const scene = kept && kept.art.parentNode === container ? kept : mount(container, still);
   // A step of the walk takes as long as the last one did, so the caretaker does not stop between minutes.
   const now = performance.now();
   scene.art.style.setProperty('--step', `${Math.round(Math.min(500, Math.max(80, now - scene.at)))}ms`);
   scene.at = now;
   paintLight(scene, view);
   paintPeople(scene, view);
+  if (!scene.targets) return;
   const labels = targetsSvg(view);
   if (labels !== scene.labels) scene.targets.innerHTML = scene.labels = labels;
 }
