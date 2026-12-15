@@ -1,4 +1,5 @@
 import { CastOffer } from '../../shared/CastOffer.tsx';
+import { fileSession } from '../../shared/cast-runtime.ts';
 import { Decoration } from '../../shared/Decoration.tsx';
 import { EndTally } from '../../shared/EndTally.tsx';
 import { watchTally } from './end-tally.ts';
@@ -310,6 +311,44 @@ export function FarewellPage({ of, onClose }: { of: Frame['farewells'][number]; 
   );
 }
 
+/** A village is over in one winter. Its next year is there for who wants it, with its length said first. */
+function NextChoice({
+  year,
+  actions,
+  onYear,
+}: {
+  year: number;
+  actions: Pick<WatchActions, 'restart'>;
+  onYear: () => void;
+}) {
+  return (
+    <>
+      {/* A file holds one village. */}
+      {fileSession ? null : (
+        <button
+          type="button"
+          className="w-primary"
+          onClick={() => actions.restart(Math.floor(Math.random() * 1e9), true)}
+        >
+          Begin a new village
+        </button>
+      )}
+      <button
+        type="button"
+        className="w-secondary w-next-year"
+        aria-describedby="w-next-year-note"
+        onClick={onYear}
+      >
+        Go on to the {ordinalWord(year)} year
+      </button>
+      <small id="w-next-year-note">
+        It takes 20 minutes or more until the next winter, and longer on a phone. Time passes only while this
+        page is open. {fileSession ? '' : 'You can leave and continue later.'}
+      </small>
+    </>
+  );
+}
+
 export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActions }) {
   const thaw = frame.thaw;
   if (!thaw) return null;
@@ -366,23 +405,21 @@ export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActio
       )}
       <EndTally title="The winter’s tally" lines={watchTally(frame)} />
       <Leaves frame={frame} />
+      {closing ? (
+        <button type="button" className="w-secondary" onClick={() => actions.input({ k: 'continue' })}>
+          Read this part’s last page
+        </button>
+      ) : null}
       <PageActions>
-        <button
-          type="button"
-          className="w-primary"
-          onClick={() => {
+        <NextChoice
+          year={frame.year + 1}
+          actions={actions}
+          onYear={() => {
             actions.input({ k: 'continue' });
             // The part that ended has a last page of its own. It stays in the chronicle.
             if (closing) actions.input({ k: 'continue' });
           }}
-        >
-          Begin the {ordinalWord(frame.year + 1)} year
-        </button>
-        {closing ? (
-          <button type="button" className="w-secondary" onClick={() => actions.input({ k: 'continue' })}>
-            Read this part’s last page
-          </button>
-        ) : null}
+        />
       </PageActions>
     </div>
   );
@@ -425,9 +462,7 @@ export function ClosedPage({
       <Epilogue v={v} />
       <p className="w-note">The village goes on. The next part brings a new question for its people.</p>
       <PageActions>
-        <button type="button" className="w-primary" onClick={() => actions.input({ k: 'continue' })}>
-          <Icon name="book-open" size={18} /> Open the next part
-        </button>
+        <NextChoice year={frame.year + 1} actions={actions} onYear={() => actions.input({ k: 'continue' })} />
       </PageActions>
 
       <CastOffer game="watch" />

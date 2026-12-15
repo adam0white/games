@@ -1724,6 +1724,8 @@ it('names the passing time in the top bar, not the dawn it left', async () => {
 });
 
 it('gives a death a page of its own, and the thaw one that says who lived and who died', async () => {
+  // A test above opened a file session, which has no new village to offer.
+  vi.resetModules();
   const { FarewellPage, ThawPage } = await import('./pages.tsx');
   const of = {
     who: 'idris',
@@ -1760,9 +1762,15 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
     thaw.lived[0]?.text,
     'Idris',
     'Meryem left the village.',
-    'Begin the second year',
+    'Go on to the second year',
+    'It takes 20 minutes or more',
   ])
     expect(end).toContain(text);
+  // The long way is the second button, below a new village.
+  const buttons = [...render(createElement(ThawPage, { frame, actions })).querySelectorAll('button')];
+  expect(buttons.filter((b) => b.className.includes('w-primary')).map((b) => b.textContent)).toEqual([
+    'Begin a new village',
+  ]);
   const none = { ...frame, thaw: { ...thaw, died: [] } };
   expect(render(createElement(ThawPage, { frame: none, actions })).textContent).toContain(
     'Nobody died this winter.',

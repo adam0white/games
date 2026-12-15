@@ -94,6 +94,9 @@ let savedPhase = '';
 let savedMinute = -1;
 let savedInputs = -1;
 let sinceSave = 0;
+/** When the running page was last saved, and when the last season day was over. One such day can take seconds. */
+let savedAt = 0;
+let seasonDayEnded = 0;
 let saving = true;
 
 const PAGE_PHASES = new Set(['dawn', 'thaw', 'fair', 'closed', 'fallen']);
@@ -142,6 +145,7 @@ function save(kind: PageInfo['kind']): void {
     savedMinute = s.minute;
     savedInputs = from.log.length;
     sinceSave = 0;
+    savedAt = Date.now();
     lastPage = text;
     if (s.phase === 'dusk') duskPage = { night: s.nightStart, text };
   }
@@ -703,6 +707,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       return;
     case 'tick': {
       if (!run || stopped || loading) return;
+      if (isSeason(run.state) && msg.sentAt !== undefined && msg.sentAt < seasonDayEnded) return;
       const dt = Math.min(MAX_TICK_MS, Math.max(0, msg.dtMs));
       const raw = Math.max(0, msg.dtMs);
       clock.ticks += 1;
@@ -721,7 +726,11 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       }
       sinceFrame += dt;
       sinceSave += dt;
-      pacer.tick(run, dt);
+      const stepped = pacer.tick(run, dt);
+      if (stepped && isSeason(run.state)) {
+        seasonDayEnded = Date.now();
+        sinceSave = Math.max(sinceSave, seasonDayEnded - savedAt);
+      }
       if (sinceFrame >= FRAME_MS) flush(false);
       maybeSave();
       if (run.state.phase === 'dawn' && !ahead && aheadTimer === undefined) planAhead();

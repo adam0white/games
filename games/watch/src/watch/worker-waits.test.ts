@@ -251,6 +251,27 @@ it('begins a night again from its dusk when the worker was lost in it, and passe
   }
 }, 300_000);
 
+it('passes over the ticks sent while a season day was lived, and keeps the village after it', async () => {
+  const info = (await listPages()).find((p) => p.id === pageId);
+  const snap = await loadPage(pageId);
+  if (!info || !snap) throw new Error('The saved page is gone.');
+  const text = JSON.stringify(snap);
+  const from = snap.state.minute;
+  snap.state.phase = 'spring';
+  await savePage([info], JSON.stringify(snap));
+  await open(pageId);
+  send({ type: 'speed', speed: 'seasons' });
+  const sentAt = Date.now();
+  for (let i = 0; i < 40; i++) send({ type: 'tick', dtMs: 250, sentAt });
+  send({ type: 'export', requestId: 50 });
+  const now = of('exported').at(-1)?.data.endMinute ?? 0;
+  expect(now).toBeGreaterThan(from);
+  expect(now).toBeLessThanOrEqual(from + 2 * 1440);
+  await until(async () => expect((await loadPage(pageId))?.state.minute).toBe(now));
+  send({ type: 'hold', on: true });
+  await savePage([info], text);
+}, 300_000);
+
 it('waits with the weeks to the thaw while a page is being read', async () => {
   const info = (await listPages()).find((p) => p.id === pageId);
   const snap = await loadPage(pageId);
