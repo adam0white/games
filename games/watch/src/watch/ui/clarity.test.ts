@@ -52,6 +52,14 @@ vi.mock('./MapCanvas.tsx', () => ({
       ),
     ),
 }));
+vi.mock('./scene/WatchScene.tsx', () => ({
+  WatchScene: ({ onHit }: Parameters<typeof import('./scene/WatchScene.tsx').WatchScene>[0]) =>
+    createElement('button', {
+      type: 'button',
+      'data-scene-post': 'east-1',
+      onClick: () => onHit?.({ kind: 'slot', wall: 'east', slot: 0 }),
+    }),
+}));
 const { App, GoalPage, DuskPanel, NightPanel, DawnPanel, WatchStrip, headerLine } = await import('./App.tsx');
 const { Chronicle, Shelf } = await import('./chronicle.tsx');
 const { FairPage } = await import('./pages.tsx');
@@ -377,7 +385,7 @@ it('keeps the latest mounted pressure intent until a frame and resets selection,
   container.remove();
 });
 
-it('keeps explicit active night-off cancellation through sheet, map and pressure controls', async () => {
+it('keeps explicit active night-off cancellation through sheet, scene, map and pressure controls', async () => {
   const { useWatch } = await import('./useWatch.ts');
   const state = newGame(2026);
   applyInput(state, { k: 'start' });
@@ -407,7 +415,11 @@ it('keeps explicit active night-off cancellation through sheet, map and pressure
   const click = async (selector: string) => {
     await act(() => requireValue(container.querySelector<HTMLButtonElement>(selector)).click());
   };
-  for (const route of ['sheet', 'map', 'pressure'] as const) {
+  for (const route of ['sheet', 'scene', 'map', 'pressure'] as const) {
+    await act(() => {
+      localStorage.setItem('hf-watch-scene-look', route === 'map' ? 'off' : 'ink');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'hf-watch-scene-look' }));
+    });
     // Canonical pending request, without stepping HF to an unpredictable answer.
     expect(applyDuskRest(state, { k: 'dusk-rest', who: 'tamar', until: 'dawn' })).toBe(true);
     expect(buildFrame(state, 0, false).watchers.find((w) => w.id === 'tamar')?.duskRest?.active).toBe(true);
@@ -417,9 +429,11 @@ it('keeps explicit active night-off cancellation through sheet, map and pressure
     await click(
       route === 'sheet'
         ? '.w-place[aria-pressed=true]'
-        : route === 'map'
-          ? '[data-map-post="east-1"]'
-          : '.w-press[aria-pressed=true]',
+        : route === 'scene'
+          ? '[data-scene-post="east-1"]'
+          : route === 'map'
+            ? '[data-map-post="east-1"]'
+            : '.w-press[aria-pressed=true]',
     );
     expect(input).toHaveBeenCalledExactlyOnceWith({
       k: 'post',
@@ -433,6 +447,7 @@ it('keeps explicit active night-off cancellation through sheet, map and pressure
     if (route === 'pressure') await click('.w-order-back');
   }
   await act(() => root.unmount());
+  localStorage.removeItem('hf-watch-scene-look');
   container.remove();
 });
 
@@ -495,7 +510,8 @@ it('keeps lantern and bell in the night action bar and people in the sheet', () 
   expect(night.querySelector('footer .w-bellbtn small')).not.toBeNull();
   expect(night.querySelector('.lk-sheet-body .w-night-roster')).not.toBeNull();
   expect(night.querySelector('.w-place')).toBeNull();
-  expect(night.querySelector('.w-night-roster')?.previousElementSibling?.textContent).toContain(
+  // The roster leads the sheet (on a phone the rest is below the fold); its rule note follows it directly.
+  expect(night.querySelector('.w-night-roster')?.nextElementSibling?.textContent).toContain(
     'You cannot assign an empty post directly at night.',
   );
 });
@@ -1496,4 +1512,41 @@ it('shows a saving failure during play without opening the menu', async () => {
   );
   expect(notice?.textContent).toContain('download the run before leaving');
   expect(el.querySelector('[aria-label="Game menu"]')?.getAttribute('aria-expanded')).toBe('false');
+});
+
+it('always offers a way on when the game stops', async () => {
+  const { StoppedPage } = await import('./App.tsx');
+  const load = vi.fn(async () => false);
+  const restart = vi.fn();
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const page = {
+    id: 'c1:auto',
+    chronicle: 'c1',
+    kind: 'auto' as const,
+    seed: 7,
+    year: 1,
+    when: 'winter, the sixth night',
+    savedAt: 1,
+  };
+  const props = {
+    error: 'limit-exceeded $.runtime',
+    current: 'c1',
+    shelf: [page],
+    actions: { load, restart, refreshShelf: vi.fn() },
+  };
+  const button = (name: RegExp) =>
+    [...container.querySelectorAll('button')].find((b) => name.test(b.textContent ?? ''));
+  await act(async () => root.render(createElement(StoppedPage, props)));
+  expect(container.textContent).not.toContain('limit-exceeded');
+  await act(async () => button(/Go back to the last saved page/)?.click());
+  expect(load).toHaveBeenCalledExactlyOnceWith('c1:auto');
+  expect(container.textContent).toContain('could not be opened');
+  await act(async () => button(/Begin a new village/)?.click());
+  expect(restart).toHaveBeenCalledOnce();
+  // Nothing saved, and an older edition: a fresh start is still there.
+  await act(async () => root.render(createElement(StoppedPage, { ...props, shelf: [] })));
+  expect(button(/Go back/)).toBeUndefined();
+  expect(button(/Begin a new village/)?.disabled).toBe(false);
+  await act(async () => root.unmount());
 });

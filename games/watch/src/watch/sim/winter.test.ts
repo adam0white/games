@@ -80,7 +80,8 @@ describe('scenario 12 winter choice', () => {
           kind: 'wolf',
           section: 'east',
           pos: 0,
-          hp: 1,
+          // Too many to drive off: this measures the approach, and whoever still stands there may throw.
+          hp: 99,
           climb: 0,
           state: 'coming',
           since: r.state.minute,

@@ -71,7 +71,7 @@ export function Sacks({
 export function Granary({ have, need, lost = 0 }: { have: number; need: number; lost?: number }) {
   const seedNeed = need + SOW_SEED;
   return (
-    <div className="w-granary-count">
+    <span className="w-granary-count">
       <Sacks
         have={have}
         lost={lost}
@@ -79,15 +79,15 @@ export function Granary({ have, need, lost = 0 }: { have: number; need: number; 
         seedNeed={seedNeed}
         label="Granary sacks and reserve marks"
       />
-      <div>
+      <span>
         <strong>
           Grain: {have} {have === 1 ? 'sack' : 'sacks'}
         </strong>
         <small>
           <span>Food: {need} sacks</span> · <span>Food + seed: {seedNeed} sacks</span>
         </small>
-      </div>
-    </div>
+      </span>
+    </span>
   );
 }
 

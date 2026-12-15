@@ -9,6 +9,7 @@ import { fetchBuild } from '../../shared/playtest.ts';
 import { startTickLoop } from '../../shared/tick-loop.ts';
 import { trackWorkerRun } from '../../shared/worker-telemetry.ts';
 import { type MainToWorker, type PageInfo, WATCH_SCENARIO_VERSION, type WorkerToMain } from '../protocol.ts';
+import { WATCH_OLD_SAVE } from '../sim/hf4.ts';
 import type { Input } from '../sim/night.ts';
 import { DECISION_RATE, RAMP_MS, type Speed } from '../sim/pace.ts';
 import type { PlaytestExport } from '../sim/run.ts';
@@ -123,7 +124,8 @@ export function useWatch(): Watch {
         return;
       }
       if (msg.type === 'loaded') {
-        if (!msg.ok && msg.error) setError(msg.error);
+        // A page that will not open leaves the open chronicle (or the error screen) as it was; the caller says so.
+        if (!msg.ok && msg.error?.includes(WATCH_OLD_SAVE)) setError(msg.error);
         const wait = loads.current.get(msg.id);
         loads.current.delete(msg.id);
         if (!msg.ok && wait && gen.current === msg.gen) gen.current = wait.prev;

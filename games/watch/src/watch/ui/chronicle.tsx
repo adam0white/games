@@ -276,6 +276,7 @@ export function Chronicle({
   onClose,
   onFeedback,
   onGuide,
+  pictureSettings,
 }: {
   frame: Frame;
   actions: WatchActions;
@@ -285,6 +286,7 @@ export function Chronicle({
   current: string;
   onClose: () => void;
   tallySetting?: React.ReactNode;
+  pictureSettings?: React.ReactNode;
   onFeedback?: () => void;
   onGuide?: () => void;
   onTitle?: () => void;
@@ -321,6 +323,7 @@ export function Chronicle({
       </div>
       <p className="w-note">The game is paused while this menu is open.</p>
       <div className="w-sheet-body w-menu-rows">
+        {pictureSettings}
         <button type="button" className="w-menu-row" onClick={() => setPage('read')}>
           Read the chronicle <Decoration kind="chevron" />
         </button>

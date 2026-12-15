@@ -163,6 +163,8 @@ export function requestReason(code: string | undefined): string {
     case 'duty':
     case 'commitment':
       return 'They put another duty first.';
+    case 'curiosity':
+      return 'They were drawn to something else.';
     case 'goal':
       return 'They chose to pursue another goal.';
     case 'fear':

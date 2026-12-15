@@ -155,6 +155,7 @@ export interface SceneState {
   grain: { sacks: number; atDusk: number; food: number; seed: number };
   houses: SceneHouse[];
   selected: string | null;
+  requestReplies: (SceneEvent & { id: string })[];
 }
 
 export type SceneEventKind =
@@ -242,5 +243,6 @@ export function emptyScene(): SceneState {
     grain: { sacks: 20, atDusk: 20, food: 5, seed: 9 },
     houses: WALL_IDS.map((wall) => ({ wall, lit: true, ruin: false })),
     selected: null,
+    requestReplies: [],
   };
 }

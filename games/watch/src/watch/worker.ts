@@ -37,6 +37,11 @@ import { roman } from './sim/volume.ts';
 import { listPages, loadPage, type PageInfo, savePage } from './store.ts';
 
 let run: WatchRun | null = null;
+/**
+ * A step or an input threw, so `run` may hold half a minute. It neither goes on nor is written: the last saved
+ * page stays the way back. Opening a page or beginning a village clears it (`begin`).
+ */
+let stopped = false;
 let fileMode = false;
 let imported: Record<string, unknown> = {};
 let fileImport: FileImport | undefined;
@@ -111,7 +116,7 @@ function whenWords(s: WatchState): string {
 }
 
 function save(kind: PageInfo['kind']): void {
-  if (fileMode || !run || !saving || run.state.phase === 'goal') return;
+  if (fileMode || stopped || !run || !saving || run.state.phase === 'goal') return;
   const s = run.state;
   const id =
     kind === 'auto'
@@ -183,6 +188,7 @@ function maybeSave(): void {
 
 function begin(r: WatchRun, id: string): void {
   run = r;
+  stopped = false;
   Object.assign(clock, {
     ticks: 0,
     rawMs: 0,
@@ -405,7 +411,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       postShelf();
       return;
     case 'tick': {
-      if (!run) return;
+      if (!run || stopped) return;
       const dt = Math.min(MAX_TICK_MS, Math.max(0, msg.dtMs));
       const raw = Math.max(0, msg.dtMs);
       clock.ticks += 1;
@@ -430,6 +436,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       return;
     }
     case 'input': {
+      if (stopped) return;
       const applied = run?.input(msg.input) ?? false;
       if (run && applied) pacer.follow(run);
       if (msg.requestId !== undefined) inputAck = msg.requestId;
@@ -559,6 +566,10 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
     }
   }
 });
+
+host.failed = (type) => {
+  if (type && ['tick', 'input', 'speed', 'hold'].includes(type)) stopped = true;
+};
 
 function postShelf(): void {
   if (fileMode) return;

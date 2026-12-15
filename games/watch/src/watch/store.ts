@@ -85,21 +85,27 @@ function request<T>(req: IDBRequest<T>): Promise<T | null> {
   });
 }
 
-/** Gzips a page's text where the browser can (else keeps the text). */
-export async function pack(text: string): Promise<Blob | string> {
+/** A kept page: gzipped bytes, or text. Pages written before 2026-12-15 hold a Blob. */
+type Packed = ArrayBuffer | Blob | string;
+
+/**
+ * Gzips a page's text where the browser can (else keeps the text). The bytes are kept as an ArrayBuffer: WebKit
+ * refuses to store a Blob in IndexedDB in a private tab, so nothing was saved there.
+ */
+export async function pack(text: string): Promise<ArrayBuffer | string> {
   try {
     if (typeof CompressionStream === 'undefined') return text;
     const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-    return await new Response(stream).blob();
+    return await new Response(stream).arrayBuffer();
   } catch {
     return text;
   }
 }
 
-export async function unpack(data: Blob | string): Promise<string | null> {
+export async function unpack(data: Packed): Promise<string | null> {
   try {
     if (typeof data === 'string') return data;
-    const stream = data.stream().pipeThrough(new DecompressionStream('gzip'));
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
     return await new Response(stream).text();
   } catch {
     return null;
@@ -125,7 +131,7 @@ async function readPage(id: string): Promise<Snapshot | null> {
     const db = await open();
     if (!db) return null;
     const data = await request(
-      db.transaction(DATA, 'readonly').objectStore(DATA).get(id) as IDBRequest<Blob | string>,
+      db.transaction(DATA, 'readonly').objectStore(DATA).get(id) as IDBRequest<Packed>,
     );
     if (data === null || data === undefined) return null;
     const text = await unpack(data);

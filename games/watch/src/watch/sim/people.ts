@@ -51,6 +51,7 @@ import {
 } from './config.ts';
 import { minuteMs, WatchActors } from './hf4.ts';
 import { authoredKin, authoredWatcher, watchPerson, watchSpec } from './hf4-authoring.ts';
+import { legacyWatchRules } from './rules.ts';
 import type { Villager, WatchState } from './state.ts';
 
 export const KEEPER_ID = 'keeper';
@@ -513,7 +514,10 @@ export class WatchWorld {
     if (isPost(here)) {
       // Sitting or eating at a post under threat is as exposed as standing it: fear pulls from all three alike,
       // so the choice it makes is to leave the wall, not to sit down on it.
-      const exposed = sectionDanger(s, postSection(here), this.expect).chance > 0;
+      const danger = sectionDanger(s, postSection(here), this.expect).chance;
+      const exposed = danger > 0;
+      // With raiders in view (more than the scout's word, 0.08) nobody lies down to sleep.
+      const raid = danger > 0.1 && !legacyWatchRules(s);
       out.push({
         id: `sit:${here}`,
         action: 'sit',
@@ -531,7 +535,7 @@ export class WatchWorld {
       // for BELL_ROUSE_BASE + BELL_ROUSE_LOUD × loudness minutes after the pull the doze is not on offer.
       const heard = s.bell.heard[id] ?? 0;
       const roused = heard > 0 && s.minute < s.bell.rungAt + BELL_ROUSE_BASE + BELL_ROUSE_LOUD * heard;
-      if (!roused)
+      if (!roused && !raid)
         out.push({
           id: `doze:${here}`,
           action: 'doze',
@@ -574,27 +578,32 @@ export class WatchWorld {
           advertises: { meaning: 0.1 },
           tags: ['worship'],
         });
-      out.push({
-        id: `freeze:${here}`,
-        action: 'freeze',
-        label: 'stand frozen',
-        duration: 30,
-        effort: 0,
-        advertises: {},
-        tags: ['break:freeze'],
-      });
+      // HF 4 treats an offer tagged as a break as an ordinary choice outside a break. Fear marks down every risky
+      // offer, so freezing always won: in three measured first nights nobody threw a stone. HF's own crisis still
+      // stops a person. Scenario 26 keeps the offers, since its chronicles replay them.
+      if (legacyWatchRules(s))
+        out.push({
+          id: `freeze:${here}`,
+          action: 'freeze',
+          label: 'stand frozen',
+          duration: 30,
+          effort: 0,
+          advertises: {},
+          tags: ['break:freeze'],
+        });
     }
-    out.push({
-      id: 'run-off',
-      action: 'run-off',
-      label: 'run from the wall',
-      placeId: 'hall',
-      duration: 60,
-      effort: 0.5,
-      advertises: { safety: 0.3 },
-      tags: ['break:run'],
-      norms: LEAVE,
-    });
+    if (legacyWatchRules(s))
+      out.push({
+        id: 'run-off',
+        action: 'run-off',
+        label: 'run from the wall',
+        placeId: 'hall',
+        duration: 60,
+        effort: 0.5,
+        advertises: { safety: 0.3 },
+        tags: ['break:run'],
+        norms: LEAVE,
+      });
     out.push({
       id: 'flee',
       action: 'flee',

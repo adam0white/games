@@ -5,6 +5,7 @@ import { DAY } from './config.ts';
 import { publicFixture } from './public-fixture.ts';
 import { endState, replay, ruleHash, scenarioForState, WatchRun } from './run.ts';
 import { startWinter, YEAR_DAYS } from './season.ts';
+import { buildFrame } from './view.ts';
 
 it('exports a complete current actor archive alongside the mounted game input log', () => {
   const run = new WatchRun(7);
@@ -64,4 +65,6 @@ it('reconstructs the exact saved state of a pre-fix chronicle through its first 
   expect(resumed.export().scenario).toBe(26);
   expect(resumed.input({ k: 'post', watcher: 'tamar', post: 'gate-1' })).toBe(true);
   expect(resumed.state.posts.kian).toBeNull();
+  resumed.step();
+  expect(buildFrame(resumed.state, 0, false).requestReplies).toEqual([]);
 }, 240_000);

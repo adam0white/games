@@ -90,9 +90,9 @@ const PAL: Keyed<Key> = {
     label: '#d9a383',
   },
   dawn: {
-    skyTop: '#1c2848',
-    skyLow: '#e9a57c',
-    ridge: '#3a4468',
+    skyTop: '#4d6290',
+    skyLow: '#f0b088',
+    ridge: '#4a5478',
     trees: '#0e1322',
     field0: '#46557a',
     field1: '#8391b6',
@@ -225,6 +225,13 @@ export function paintEmber(ctx: Ctx, m: Model, dpr: number): void {
       0.6 * lowSun * grow,
       0.6,
     );
+    if (east && m.tone.dawn > 0.3) {
+      // The sun itself, its top just over the ridge.
+      ctx.fillStyle = css([255, 226, 170], m.tone.dawn);
+      ctx.beginPath();
+      ctx.arc(l.w * 0.9, l.yTree * (0.86 - 0.18 * (O.dawn > 0 ? O.dawn : 1)), moonR * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // --- Far ridge, treeline, ground mist.
@@ -350,9 +357,19 @@ export function paintEmber(ctx: Ctx, m: Model, dpr: number): void {
     if (lit && fireOn > 0.1) draw(css(ALARM, 0.95 * fireOn), (from > x ? 1 : -1) * Math.max(1, 1.3 * u));
     draw(css(body), 0);
   };
+  /** An edge all round: the shape drawn in `color`, `r` pixels out, before the shape itself. */
+  const edged = (draw: (dx: number, dy: number, color: string) => void, color: string, r: number) => {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      draw(Math.cos(a) * r, Math.sin(a) * r, color);
+    }
+  };
   const drawSprite = (sp: Sprite) => {
     ctx.globalAlpha = sp.alpha;
     const t = m.still ? 0.3 : m.t + sp.phase;
+    // On the parapet a threat stands against the walk's own figures: a burning edge keeps its outline whole.
+    const edge = sp.lit ? css(ALARM, 0.95) : css(COLD, 0.55);
+    const er = Math.max(1, 1.1 * u);
     if (sp.kind === 'unknown') {
       // Movement in the dark: a darker patch that shifts, and snow kicked up into the moonlight.
       const wob = m.still ? 0 : Math.sin(m.t * 3 + sp.phase) * sp.size * 0.07;
@@ -400,6 +417,12 @@ export function paintEmber(ctx: Ctx, m: Model, dpr: number): void {
         ctx.fill();
       }
     } else {
+      if (sp.layer === 'parapet')
+        edged(
+          (dx, dy, c) => drawThief(ctx, sp.x + dx, sp.y + dy, sp.size, sp.facing, t, sp.pose, c, null),
+          edge,
+          er,
+        );
       rimmed(
         sp.lit,
         lamp.x,
@@ -731,6 +754,17 @@ export function paintEmber(ctx: Ctx, m: Model, dpr: number): void {
     ctx.beginPath();
     ctx.arc(lamp.x, lamp.y, r, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Whatever is climbing the wall shows over the walk, cut off where the wall hides it.
+  const climbing = all.filter((x) => x.layer === 'parapet');
+  if (climbing.length) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, l.w, l.yWallTop + 1);
+    ctx.clip();
+    for (const sp of climbing) drawSprite(sp);
+    ctx.restore();
   }
 
   const drawRibbon = (r: Ribbon) => {

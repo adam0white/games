@@ -368,3 +368,70 @@ it('keeps complete text-file imports nonowning and byte-bound through re-downloa
     vi.unstubAllGlobals();
   }
 });
+
+it('stops at a fault, writes nothing more, and goes on from the last saved page', async () => {
+  vi.resetModules();
+  const { WatchRun } = await import('./sim/run.ts');
+  const store = await import('./store.ts');
+  let receive: ((event: MessageEvent<MainToWorker>) => void) | undefined;
+  const replies: (WorkerReply & { gen: number })[] = [];
+  vi.stubGlobal('addEventListener', (_type: string, callback: typeof receive) => {
+    receive = callback;
+  });
+  vi.stubGlobal('postMessage', (value: WorkerReply & { gen: number }) => {
+    replies.push(value);
+  });
+  const send = (data: MainToWorker) => {
+    if (!receive) throw new Error('No worker message handler');
+    receive({ data: structuredClone(data) } as MessageEvent<MainToWorker>);
+  };
+  const ticks = (n: number) => {
+    for (let i = 0; i < n; i++) send({ type: 'tick', dtMs: 250 });
+  };
+  try {
+    await import('./worker.ts');
+    send({ type: 'init', gen: 1, seed: 7, scenarioVersion: WATCH_SCENARIO_VERSION });
+    send({
+      type: 'castOwnership',
+      heads: {},
+      localOnly: true,
+      skipped: [],
+      authority: { format: 'site-cast-authority/1', mode: 'local', expectedHeads: {}, denied: [] },
+      sources: {},
+    });
+    send({ type: 'input', input: { k: 'start' } });
+    send({ type: 'input', input: { k: 'begin' } });
+    send({ type: 'save' });
+    const shelf = await vi.waitFor(() => {
+      const last = replies.findLast((r) => r.type === 'shelf');
+      if (last?.type !== 'shelf') throw new Error('No shelf');
+      return last;
+    });
+    const writes = vi.spyOn(store, 'savePage');
+    const step = vi.spyOn(WatchRun.prototype, 'step').mockImplementation(() => {
+      throw new Error('limit-exceeded $.runtime');
+    });
+    ticks(40);
+    expect(replies.filter((r) => r.type === 'error')).toHaveLength(1);
+    const calls = step.mock.calls.length;
+    const seen = replies.length;
+    send({ type: 'save' });
+    send({ type: 'input', input: { k: 'lantern', section: 'west' } });
+    ticks(40);
+    expect(step.mock.calls.length).toBe(calls);
+    expect(writes).not.toHaveBeenCalled();
+    expect(replies.length).toBe(seen);
+    step.mockRestore();
+    send({ type: 'load', id: `${shelf.current}:auto`, gen: 2 });
+    await vi.waitFor(() => expect(replies.some((r) => r.type === 'loaded' && r.ok)).toBe(true), {
+      timeout: 30_000,
+    });
+    const before = replies.length;
+    ticks(40);
+    expect(replies.slice(before).some((r) => r.type === 'frame')).toBe(true);
+    expect(replies.slice(before).some((r) => r.type === 'error')).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+}, 60_000);

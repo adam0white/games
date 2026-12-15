@@ -41,6 +41,17 @@
   grid-template-rows: 1fr;
 }
 
+.w-stopped {
+  display: grid;
+  gap: 12px;
+  width: min(100% - 32px, 420px);
+}
+
+.w-roster-word {
+  font-size: 0.85em;
+  font-style: italic;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -2512,15 +2523,31 @@
     display: flex;
     align-items: center;
   }
+  /* The count, the sack row and the grain words need about 350px; the speeds fit in the rest. */
   .w-state,
   .w-state-wrap:not(.has-speeds) .w-state {
-    width: 270px;
+    width: 356px;
     height: 44px;
     border: 0;
   }
+  /* The header has no room for the nights track; the count says the same in words. */
+  .w-thaw-state {
+    flex: none;
+  }
+  .w-thaw-state .w-winter-progress {
+    display: none;
+  }
+  .w-state .w-grain-trigger,
+  .w-state .w-granary-count {
+    min-width: 0;
+  }
   .w-speeds {
-    width: 240px;
+    width: 164px;
     padding: 0;
+  }
+  .w-speeds .w-speed {
+    padding-inline: 2px;
+    white-space: nowrap;
   }
   .w-mapwrap {
     grid-column: 1;
@@ -2959,5 +2986,168 @@
 @media (max-width: 480px) {
   .w-thaw-state .w-winter-progress {
     display: none;
+  }
+}
+
+.has-scene .w-mapwrap {
+  position: relative;
+  overflow: hidden;
+  z-index: 0;
+}
+/* The scene writes the wall names along its top edge; the scout's line and the ticker start below them. */
+.has-scene .w-mapwrap > .w-scout-overlay,
+.has-scene .w-mapwrap > .w-ticker {
+  top: 18px;
+}
+@media (min-width: 900px) {
+  .has-scene .w-mapwrap > .w-scout-overlay,
+  .has-scene .w-mapwrap > .w-ticker {
+    top: 22px;
+  }
+}
+.has-scene .w-dusk.is-guided {
+  overflow: hidden;
+  padding-inline: 0;
+}
+.has-scene .w-dusk .lk-sheet-body {
+  display: block;
+  flex: 1 1 auto;
+  overflow: auto;
+}
+.has-scene .w-dusk .w-dusk-head {
+  display: block;
+  padding-inline: 0;
+}
+.has-scene .w-lantern-picker {
+  position: static;
+}
+.has-scene .w-dusk > .lk-commit {
+  min-height: 0;
+  align-items: stretch;
+}
+.has-scene .w-state-wrap .w-state {
+  height: 45px;
+  padding-block: 0;
+}
+.has-scene .w-state .w-grain-trigger {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: start;
+}
+.w-grain-trigger:focus-visible {
+  outline-offset: -2px;
+}
+.w-scene-detail {
+  width: min(calc(100% - 24px), 420px);
+  padding: 16px;
+  border: 1px solid var(--w-line);
+  border-radius: 12px;
+  background: var(--w-surface);
+  color: var(--w-text);
+}
+.w-scene-detail::backdrop {
+  background: #080b16aa;
+}
+.w-scene-detail h2 {
+  margin: 0 0 12px;
+}
+.w-scene-detail form {
+  margin-top: 16px;
+}
+.w-picture-settings fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.w-picture-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.w-picture-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+@media (max-width: 899px) {
+  .has-scene {
+    --w-picture-height: 42dvh;
+    --w-status-height: 45px;
+  }
+  .has-scene.phase-night {
+    --w-status-height: 89px;
+  }
+  .has-scene .w-stage,
+  .has-scene.phase-night .w-stage,
+  .has-scene.phase-dusk .w-stage:has(.w-dusk.is-guided) {
+    grid-template-rows: var(--w-status-height) var(--w-picture-height) minmax(0, 1fr);
+  }
+}
+@media (max-width: 899px) and (max-height: 700px) {
+  .has-scene {
+    --w-picture-height: 38dvh;
+  }
+  .has-scene .w-night > .lk-commit {
+    min-height: 0;
+    padding-block: 4px;
+    gap: 2px;
+  }
+  .has-scene .w-account-scroll {
+    display: block;
+    overflow: auto;
+  }
+  .has-scene .w-account-scroll > .lk-sheet-body {
+    overflow: visible;
+  }
+}
+
+/*
+ * On a phone a decision or a watcher's sheet outranks the picture: while one is open the scene gives up some height
+ * (not below the size that still shows the wall and its watchers) and the ticker steps aside, since the sheet
+ * carries the same news. On a short phone the speeds also step aside until the sheet closes.
+ */
+@media (max-width: 899px) {
+  .has-scene.phase-night:has(.w-moment, .w-account-scroll) {
+    --w-picture-height: 30dvh;
+  }
+  .has-scene.phase-night:has(.w-moment, .w-account-scroll) .w-mapwrap > .w-ticker {
+    display: none;
+  }
+}
+@media (max-width: 899px) and (max-height: 700px) {
+  .has-scene.phase-night:has(.w-moment, .w-account-scroll) {
+    --w-status-height: 45px;
+  }
+  .has-scene.phase-night:has(.w-moment, .w-account-scroll) .w-speeds {
+    display: none;
+  }
+  /* The requests stay in view under the account while it scrolls. */
+  .has-scene .w-account-scroll > .w-account-commit {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+  }
+}
+/* A short phone at night: the action bar gives up its spare height so the watchers' row above it shows whole. */
+@media (max-width: 899px) and (max-height: 700px) {
+  .has-scene .w-night > .lk-sheet-body {
+    padding-top: 4px;
+  }
+  .has-scene .w-night > .lk-commit .w-lantern-track {
+    min-height: 44px;
+  }
+  .has-scene .w-night > .lk-commit .w-lantern-track button {
+    min-height: 44px;
+    padding-top: 14px;
+  }
+  .has-scene .w-night > .lk-commit .w-lantern-icon {
+    font-size: 15px;
+  }
+  .has-scene .w-night .w-bellbtn {
+    min-height: 52px;
   }
 }

@@ -343,7 +343,11 @@ export function drawWolf(
   ctx.restore();
 }
 
-/** A thief: hooded and bent, feet at (x, y), `h` pixels tall; with a sack on the back when `carrying`. */
+/**
+ * A thief, feet at (x, y), `h` tall: a person in a short cloak with a pointed hood that trails back, so it reads as
+ * someone and never as a villager (no spear, no face). `still` is climbing: both hands up on the parapet. `stalk`
+ * creeps bent forward; `run` runs with one arm out.
+ */
 export function drawThief(
   ctx: Ctx,
   x: number,
@@ -359,36 +363,80 @@ export function drawThief(
   ctx.translate(x, y);
   ctx.scale(h * facing, h);
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const climbing = pose === 'still' || pose === 'rear';
   const walk = pose === 'run' ? Math.sin(t * 10) : pose === 'stalk' ? Math.sin(t * 4) * 0.5 : 0;
   ctx.strokeStyle = body;
+  // Legs: apart and bent, or braced against the wall when climbing.
   ctx.lineWidth = 0.1;
-  for (const dir of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(dir * 0.05, -0.34);
-    ctx.lineTo(dir * 0.08 + walk * dir * 0.14, 0);
-    ctx.stroke();
+  ctx.beginPath();
+  if (climbing) {
+    ctx.moveTo(-0.05, -0.4);
+    ctx.lineTo(0.12, -0.24);
+    ctx.lineTo(0.08, -0.02);
+    ctx.moveTo(0.04, -0.4);
+    ctx.lineTo(-0.06, -0.2);
+    ctx.lineTo(-0.02, 0);
+  } else {
+    ctx.moveTo(-0.04, -0.4);
+    ctx.lineTo(-0.14 - walk * 0.12, -0.2);
+    ctx.lineTo(-0.18 - walk * 0.18, 0);
+    ctx.moveTo(0.04, -0.4);
+    ctx.lineTo(0.16 + walk * 0.12, -0.2);
+    ctx.lineTo(0.14 + walk * 0.18, 0);
   }
+  ctx.stroke();
+  // The upper body leans forward from the hips when creeping or running.
+  ctx.save();
+  ctx.translate(0, -0.4);
+  ctx.rotate(climbing ? 0.08 : pose === 'stalk' ? 0.42 : 0.28);
+  ctx.translate(0, 0.4);
   if (sack) {
     ctx.fillStyle = sack;
-    ctx.beginPath();
-    ctx.ellipse(-0.24, -0.6, 0.2, 0.24, -0.3, 0, Math.PI * 2);
+    traceSack(ctx, -0.24, -0.62, 0.34, 0.4);
     ctx.fill();
   }
+  // Cloak: shoulders to a short ragged hem.
   ctx.fillStyle = body;
   ctx.beginPath();
-  ctx.moveTo(-0.2, -0.26);
-  ctx.lineTo(0.18, -0.26);
-  ctx.quadraticCurveTo(0.36, -0.56, 0.26, -0.8);
-  ctx.lineTo(0.3, -1.0);
-  ctx.quadraticCurveTo(0.02, -0.98, -0.02, -0.76);
-  ctx.quadraticCurveTo(-0.22, -0.6, -0.2, -0.26);
+  ctx.moveTo(-0.15, -0.76);
+  ctx.quadraticCurveTo(0, -0.82, 0.14, -0.75);
+  ctx.lineTo(0.18, -0.38);
+  ctx.lineTo(0.08, -0.34);
+  ctx.lineTo(0, -0.39);
+  ctx.lineTo(-0.1, -0.33);
+  ctx.lineTo(-0.2, -0.38);
   ctx.closePath();
   ctx.fill();
+  // Head, and the hood's long point trailing back and up.
+  ctx.beginPath();
+  ctx.arc(0.03, -0.88, 0.115, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-0.08, -0.8);
+  ctx.quadraticCurveTo(-0.12, -0.97, 0.0, -1.0);
+  ctx.lineTo(-0.36, -1.1);
+  ctx.closePath();
+  ctx.fill();
+  // Arms.
   ctx.lineWidth = 0.075;
   ctx.beginPath();
-  ctx.moveTo(0.16, -0.62);
-  ctx.lineTo(pose === 'still' ? 0.36 : 0.34, pose === 'still' ? -0.9 : -0.46);
+  if (climbing) {
+    ctx.moveTo(0.08, -0.72);
+    ctx.lineTo(0.22, -0.92);
+    ctx.lineTo(0.24, -1.08);
+    ctx.moveTo(-0.08, -0.72);
+    ctx.lineTo(0.0, -0.96);
+    ctx.lineTo(0.08, -1.1);
+  } else {
+    ctx.moveTo(0.08, -0.7);
+    ctx.lineTo(0.3, -0.6 + walk * 0.06);
+    ctx.lineTo(0.44, -0.62 + walk * 0.08);
+    ctx.moveTo(-0.08, -0.7);
+    ctx.lineTo(-0.22, -0.52 - walk * 0.06);
+  }
   ctx.stroke();
+  ctx.restore();
   ctx.restore();
 }
 

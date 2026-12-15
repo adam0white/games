@@ -204,6 +204,9 @@ export function retarget(m: Model, measure?: Measure, snap = false): void {
     m.keeper.wedge = s.lantern.lit ? 1 : 0;
     m.tone = toneFor(s.phase);
     for (const [i, h] of m.houses.entries()) m.glow[i] = h.lit ? 1 : 0;
+  } else if (s.phase === 'dawn' && m.tone.dawn < 0.6) {
+    // Dawn starts with daylight on the horizon. The sky still brightens as the sun rises.
+    m.tone = { dusk: 0, night: 0.4, dawn: 0.6, day: 0 };
   }
   if (s.lantern.lit) m.keeper.wall = s.lantern.lit;
   const want = Math.round(FLAKES[s.weather] * Math.min(1.6, 0.45 + (l.w * l.h) / 260000));
@@ -315,8 +318,11 @@ export interface Sprite {
   facing: 1 | -1;
   pose: 'run' | 'stalk' | 'rear' | 'still';
   alpha: number;
-  /** `field` sprites are drawn before the wall and are hidden by it; `front` ones are inside the village. */
-  layer: 'field' | 'front';
+  /**
+   * `field` sprites are drawn before the wall and are hidden by it; `parapet` ones are climbing it and are drawn
+   * over the wall walk (the Keeper and the watchers), cut off at the wall top; `front` ones are inside the village.
+   */
+  layer: 'field' | 'front' | 'parapet';
   /** In the lantern's wedge: drawn with its shape and eyes. */
   lit: boolean;
   carrying: boolean;
@@ -389,7 +395,8 @@ export function sprites(m: Model): Sprite[] {
         facing: t.id % 2 ? -1 : 1,
         pose: t.kind === 'wolf' ? 'rear' : 'still',
         alpha: 1,
-        layer: 'field',
+        // A climbing thief is person-sized and would hide behind the walk's figures; a rearing wolf is big enough.
+        layer: t.kind === 'thief' ? 'parapet' : 'field',
         lit: t.wall === litWall && t.kind !== 'unknown',
         carrying: false,
         phase: t.id,
@@ -459,7 +466,7 @@ export function sprites(m: Model): Sprite[] {
         facing: 1,
         pose: 'still',
         alpha: 1,
-        layer: 'field',
+        layer: 'parapet',
         lit: e.where === litWall,
         carrying: false,
         phase: 5,
@@ -634,7 +641,8 @@ export function overlays(m: Model): Overlays {
         pulse(span.cx - l.laneW * 0.145, l.yWallTop, p, 'alarm', 1.1, 2);
         break;
       case 'breach':
-        if (span) pulse(span.cx, l.yWallTop, clamp01(p * 2.4), 'alarm', 1.9, 3);
+        // Three waves that grow to most of the lane, the size of the wall section that fell.
+        if (span) pulse(span.cx, l.yWallTop, clamp01(p * 1.5), 'alarm', (l.laneW * 0.46) / (1.6 * l.figH), 3);
         break;
       case 'freeze':
         if (a) pulse(a.x, a.y - a.h * 0.4, p, 'cold', 1, 3);

@@ -1,5 +1,30 @@
 # The scene: how to put it in the game
 
+Round 1c mounts the scene in `App.tsx` at dusk, night and dawn. Picture and Sound live in the game menu.
+The app plays `call` on input. `Frame.requestReplies` supplies the recorded outcomes to the scene adapter.
+The original handoff below describes the implementation before that wiring.
+
+## Browser verification, 2026-12-14
+
+Played in headless Chromium at 390x844 and 360x640 (touch) and 1280x720, two nights, in Ink, Ember and Off.
+Decisions taken then, and the reasons:
+
+- `WatchScene` acts on `click`, not `pointerup`. A dialog opened on `pointerup` received the same tap's `click`
+  on its own Done button, so the granary closed at once on a phone. `round-1c.browser.mjs` taps the store and
+  fails on the old handler.
+- A thief at a wall uses the sprite layer `parapet`: drawn after the Keeper and the watchers, clipped at the wall
+  top, with a paper (Ink) or burning (Ember) edge. In the field layer it hid behind the Keeper. Wolves stay in the
+  field layer; on the parapet they covered the watchers.
+- Ink draws a paper edge around every figure off the wall, so people read against the dark houses and hall.
+- The breach pulse is three waves that grow to 0.46 of a lane, still inside it (`sample.test.ts` pins that).
+- Dawn: Ink has a cool sky over a warm band and a gold sun; Ember has a lighter sky and a sun disc on the ridge.
+- On a phone the night sheet leads with the watchers; while a moment or a watcher's sheet is open the scene drops
+  to 30dvh and the ticker hides; on a short phone (height at most 700px) the speeds hide too and the request row
+  is sticky. Below about 185px of height the wall leaves the canvas, so the scene never goes smaller.
+- The scout line and the ticker start 18px (22px on desktop) down, below the wall names.
+
+Not verified: sound was switched on with no console errors but not heard; no real phone, no screen reader.
+
 The scene is a picture of the village that is also the status display. It is one canvas, drawn in code. It reads
 a plain `SceneState` and never touches the sim. Nothing in the game imports it yet.
 
@@ -209,3 +234,22 @@ the lab entry add this line to `entry` in `knip.json`:
 - The CSS above was not applied to the game. The row sizes come from reading `watch.css`, and other builders are
   changing that file.
 - Screen readers: `describe` is tested as text; no screen reader was run.
+
+## Faults, saving and roster words, 2026-12-15
+
+- The lab record of the sixth-night stop gives `limit-exceeded … numerical cell unresolved` from HF's fine solver. Feeding
+  HF's own `integrateCell` the stress equation just under its ceiling gives the same error at tolerance 1e-12 and
+  none at 1e-7. This is the likely cause; the recorded run has no inputs after the fourth night, so it cannot be
+  replayed to prove it. `WatchActors.advance` crosses such a span at HF's daily fidelity. `solver-fallback.test.ts`
+  forces the refusal.
+- After a fault in a tick or an input the worker neither steps nor saves. The stopped page offers the last saved
+  page, a new village, Feedback and All games.
+- Saved pages are gzipped bytes in an `ArrayBuffer`. WebKit's temporary profile refuses a `Blob` in IndexedDB, and a
+  kept profile accepts it. Older `Blob` pages still open.
+- Night roster chips show a word for anyone who is not on their feet at a post (home, hall, down, frozen, asleep).
+  In the dark the chip shows only the empty mark, since the Keeper cannot see more.
+- Scenario 27 no longer offers `freeze` and `run-off` as ordinary choices, nor `doze` with raiders in view. HF 4 applies
+  break tags only during a break, so frightened watchers always chose to freeze and threw no stones. Measured over
+  three nights: before, careful and careless play both kept 3.0 sacks (seeds 1 to 3). After, careful play kept 13.7
+  and careless 5.7 (seeds 1 to 6). Watchers fell beside the lantern on 4 of 9 careful nights before and 0 of 18 after.
+- The refuge visit: scenario 26 never left in seeds 1 to 3 after two preparations. Scenario 27 left on the first.

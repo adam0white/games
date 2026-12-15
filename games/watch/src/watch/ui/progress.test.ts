@@ -43,6 +43,13 @@ describe('the morning outcome', () => {
     expect(dawnOutcome({ ...dawn, crossed: true, grainAfter: 18 })).toContain('2 of 20 sacks of grain.');
     expect(dawnOutcome({ ...dawn, crossed: true, grainAfter: 12 })).toContain('8 of 20 sacks of grain.');
   });
+  it('says an empty store lost nothing because nothing was there', () => {
+    const empty = { grainBefore: 0, grainAfter: 0 };
+    expect(dawnOutcome({ ...empty, crossed: true })).toBe(
+      'The wall was crossed, but the grain store was already empty.',
+    );
+    expect(dawnOutcome({ ...empty, crossed: false })).toBe('The wall held. The grain store is empty.');
+  });
   it('states the amount when attackers took half a small store', () => {
     expect(dawnOutcome({ grainBefore: 6, grainAfter: 3, crossed: true })).toContain('3 of 6 sacks');
   });

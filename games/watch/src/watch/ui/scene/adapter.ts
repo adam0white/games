@@ -45,6 +45,7 @@ export type SceneSource = Pick<
   | 'bigBell'
   | 'warned'
   | 'alerts'
+  | 'requestReplies'
   | 'homes'
   | 'ruins'
   | 'year'
@@ -60,6 +61,14 @@ export interface AdapterOptions {
 
 /** Strands drawn on the bell rope; the same count as the game's `Rope` part. */
 export const ROPE_STRANDS = 6;
+
+const REPLY_MOMENT = {
+  begun: 'nod',
+  refused: 'refuse',
+  deferred: 'refuse',
+  modified: 'refuse',
+  'no-answer': 'no-answer',
+} as const;
 
 function unit(a: number, b: number): number {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35);
@@ -306,6 +315,12 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
     grain: { sacks: f.grain, atDusk: Math.max(f.grain, f.grainAtDusk), food: f.need, seed: f.need + seed },
     houses: lit,
     selected: options.selected ?? null,
+    requestReplies: f.requestReplies.map(({ id, who, section, kind }) => ({
+      id,
+      who,
+      where: section,
+      kind: REPLY_MOMENT[kind],
+    })),
   };
 }
 
@@ -316,8 +331,8 @@ function samePlace(a: Whereabouts, b: Whereabouts): boolean {
 }
 
 /**
- * The moments to play when `next` follows `prev`: pass each to `scene.event(kind, where, who)`. Requests
- * (`call`, `nod`, `refuse`, `no-answer`) are not derivable from two states; the game calls those itself.
+ * The moments to play when `next` follows `prev`: pass each to `scene.event(kind, where, who)`.
+ * The game plays `call` on input. The simulation records the result independently.
  */
 export function sceneEventsBetween(prev: SceneState, next: SceneState): SceneEvent[] {
   const events: SceneEvent[] = [];
@@ -327,22 +342,25 @@ export function sceneEventsBetween(prev: SceneState, next: SceneState): SceneEve
   };
   if (prev.phase !== 'dawn' && next.phase === 'dawn') add('dawn');
   if (!prev.bell.swinging && next.bell.swinging) add('bell', 'gate');
+  const replies = new Set(prev.requestReplies.map((r) => r.id));
+  for (const { id, kind, where, who } of next.requestReplies) if (!replies.has(id)) add(kind, where, who);
 
   const before = new Map(prev.threats.map((t) => [t.id, t]));
   for (const t of next.threats) {
     const was = before.get(t.id);
+    if (t.state === 'approaching' && t.kind === 'wolf' && was?.kind !== 'wolf') add('wolf-approach', t.wall);
     if (!was) {
-      if (t.state === 'approaching' && t.kind !== 'thief') add('wolf-approach', t.wall);
       if (t.state === 'at-wall' && t.kind === 'thief') add('thief-at-wall', t.wall);
       if (t.state === 'over') add('breach', t.wall);
       continue;
     }
-    if (was.state === t.state) continue;
+    if (was.state === t.state && was.kind === t.kind) continue;
     if (t.state === 'fled') add(t.kind === 'thief' ? 'thief-repelled' : 'wolf-turned', t.wall);
     else if (t.state === 'over') add('breach', t.wall);
     else if (t.state === 'at-wall' && t.kind === 'thief') add('thief-at-wall', t.wall);
   }
-  if (next.grain.sacks < prev.grain.sacks) {
+  const night = isNight(next.phase);
+  if (next.grain.sacks < prev.grain.sacks && (night || (isNight(prev.phase) && next.phase === 'dawn'))) {
     const over =
       next.threats.find((t) => t.state === 'over') ?? prev.threats.find((t) => t.state === 'at-wall');
     const newly = next.walls.find((w) => w.breached && !prev.walls.find((p) => p.id === w.id)?.breached);
@@ -350,7 +368,6 @@ export function sceneEventsBetween(prev: SceneState, next: SceneState): SceneEve
   }
 
   const people = new Map(prev.people.map((p) => [p.id, p]));
-  const night = isNight(next.phase);
   for (const p of next.people) {
     if (!p.watcher) continue;
     const was = people.get(p.id);

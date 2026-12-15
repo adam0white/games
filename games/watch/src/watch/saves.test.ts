@@ -38,7 +38,10 @@ describe('Game 3 saves (G3-4)', () => {
     const text = JSON.stringify({ a: 'x'.repeat(5000), b: [1, 2, 3] });
     const packed = await pack(text);
     expect(typeof packed).not.toBe('string');
+    // WebKit's private tabs refuse a Blob in IndexedDB; pages kept as one before still open.
+    expect(packed).toBeInstanceOf(ArrayBuffer);
     expect(await unpack(packed)).toBe(text);
+    expect(await unpack(new Blob([packed]))).toBe(text);
   });
 
   it('the shelf keeps closed volumes and two season backups, and drops the oldest chronicles whole', () => {

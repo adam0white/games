@@ -41,6 +41,31 @@ describe('the sample night', () => {
 });
 
 describe('the moving model', () => {
+  it('shows a dawn sky as soon as the scripted night reaches dawn', () => {
+    const l = layoutScene(390, 354);
+    const m = newModel(l, sampleNightAt(174));
+    expect(m.tone.night).toBeGreaterThan(m.tone.dawn);
+
+    m.s = sampleNightAt(175);
+    retarget(m);
+
+    expect(m.tone.dawn).toBeGreaterThan(m.tone.night);
+    const dawn = m.tone.dawn;
+    step(m, 0.5);
+    expect(m.tone.dawn).toBeGreaterThan(dawn);
+  });
+
+  it('keeps the breach pulse inside its wall lane', () => {
+    const l = layoutScene(390, 354);
+    const m = newModel(l, SAMPLE_SCENES.dusk());
+    m.effects.push({ kind: 'breach', where: 'east', who: null, t0: 0, dur: EFFECT_SECONDS.breach });
+    step(m, EFFECT_SECONDS.breach * 0.3);
+
+    const { rings } = overlays(m);
+    expect(rings.length).toBeGreaterThan(0);
+    for (const ring of rings) expect(ring.r).toBeLessThan(l.laneW / 2);
+  });
+
   it('walks a figure from the wall to their house instead of jumping', () => {
     const l = layoutScene(390, 354);
     const m = newModel(l, SAMPLE_SCENES.wolf());

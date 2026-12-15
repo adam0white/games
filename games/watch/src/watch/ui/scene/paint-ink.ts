@@ -21,6 +21,7 @@ import {
   drawFigure,
   drawThief,
   drawWolf,
+  type FigureSpec,
   houseParts,
   rnd,
   sackGrid,
@@ -117,8 +118,8 @@ const PAL: Keyed<Key> = {
     label: '#5d3b49',
   },
   dawn: {
-    sky: '#eab69c',
-    sky2: '#f3d4b4',
+    sky: '#aebbdd',
+    sky2: '#f4c9a2',
     moon: '#fdf3df',
     hill: '#9aa1c2',
     trees: '#2a3250',
@@ -217,6 +218,13 @@ export function paintInk(ctx: Ctx, m: Model, dpr: number): void {
     ctx.fillStyle = css(c, a);
     ctx.fill();
   };
+  /** A cut-paper edge: the shape drawn in `color` all round, `r` pixels out, before the shape itself. */
+  const edged = (draw: (dx: number, dy: number, color: string) => void, color: string, r: number) => {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      draw(Math.cos(a) * r, Math.sin(a) * r, color);
+    }
+  };
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
@@ -271,7 +279,7 @@ export function paintInk(ctx: Ctx, m: Model, dpr: number): void {
     const rise = east ? 0.35 + O.dawn * 0.5 + (O.dawn === 0 ? 0.5 : 0) : 0.5;
     ctx.beginPath();
     ctx.arc(l.w * (east ? 0.9 : 0.1), l.yTree * (1.0 - rise * 0.45), moonR * 1.5, 0, Math.PI * 2);
-    fill(mix(P.moon, [255, 214, 150], 0.5), lowSun);
+    fill(mix(P.moon, [255, 190, 104], east ? 0.75 : 0.5), lowSun);
   }
 
   // --- Far ridge and the treeline, two sheets of pines.
@@ -419,6 +427,15 @@ export function paintInk(ctx: Ctx, m: Model, dpr: number): void {
         fill(P.sack);
       }
     } else {
+      const tt = m.still ? 0.3 : m.t + sp.phase;
+      // On the parapet it stands against the walk's own figures: a paper edge keeps its outline whole.
+      if (sp.layer === 'parapet')
+        edged(
+          (dx, dy, color) =>
+            drawThief(ctx, sp.x + dx, sp.y + dy, sp.size, sp.facing, tt, sp.pose, color, null),
+          css(P.paper, 0.9),
+          Math.max(1, 1.1 * u),
+        );
       shadow(sp.layer === 'front' || sp.lit, 0.6);
       drawThief(
         ctx,
@@ -426,7 +443,7 @@ export function paintInk(ctx: Ctx, m: Model, dpr: number): void {
         sp.y,
         sp.size,
         sp.facing,
-        m.still ? 0.3 : m.t + sp.phase,
+        tt,
         sp.pose,
         css(sp.lit ? THREAT : P.trees),
         sp.carrying ? css(P.sack) : null,
@@ -640,28 +657,39 @@ export function paintInk(ctx: Ctx, m: Model, dpr: number): void {
         ctx.ellipse(a.x, a.y, a.h * 0.42, a.h * 0.12, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
-      shadow(pose !== 'unseen', 0.7);
       ctx.globalAlpha = pose === 'unseen' ? 0.78 : 1;
       const c = figureColors(p.lit || !onWall);
       if (pose === 'unseen') {
         c.body = css(mix(P.figure, P.field1, 0.22));
         c.tool = c.body;
       }
-      drawFigure(
-        ctx,
-        {
-          x: a.x,
-          y: a.y,
-          h: a.h,
-          build: p.build,
-          female: p.female,
-          pose,
-          facing: a.moving ? a.facing : a.seed > 0.5 ? 1 : -1,
-          t: m.still ? 0 : m.t,
-          seed: a.seed,
-        },
-        c,
-      );
+      const spec: FigureSpec = {
+        x: a.x,
+        y: a.y,
+        h: a.h,
+        build: p.build,
+        female: p.female,
+        pose,
+        facing: a.moving ? a.facing : a.seed > 0.5 ? 1 : -1,
+        t: m.still ? 0 : m.t,
+        seed: a.seed,
+      };
+      if (!onWall && pose !== 'unseen') {
+        // In the village a figure stands in front of dark houses and the hall: a paper edge all round keeps it whole.
+        const edge = css(P.paper, 0.92);
+        edged(
+          (dx, dy, color) =>
+            drawFigure(
+              ctx,
+              { ...spec, x: a.x + dx, y: a.y + dy },
+              { body: color, accent: color, tool: color, mark: color },
+            ),
+          edge,
+          Math.max(1, 1.1 * u),
+        );
+      }
+      shadow(pose !== 'unseen', 0.7);
+      drawFigure(ctx, spec, c);
       ctx.globalAlpha = 1;
       shadow(false);
       if (breathes(s, p) && !m.still && pose !== 'unseen') {
@@ -738,6 +766,17 @@ export function paintInk(ctx: Ctx, m: Model, dpr: number): void {
     ctx.arc(lamp.x + swing, lamp.y, r, 0, Math.PI * 2);
     ctx.fill();
     shadow(false);
+  }
+
+  // Whatever is climbing the wall shows over the walk, cut off where the wall hides it.
+  const climbing = all.filter((x) => x.layer === 'parapet');
+  if (climbing.length) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, l.w, l.yWallTop + 1);
+    ctx.clip();
+    for (const sp of climbing) drawSprite(sp);
+    ctx.restore();
   }
 
   const drawRibbon = (r: Ribbon) => {

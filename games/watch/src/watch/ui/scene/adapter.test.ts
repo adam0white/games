@@ -48,6 +48,7 @@ function source(over: Partial<SceneSource> = {}): SceneSource {
     bigBell: false,
     warned: 'mill',
     alerts: [],
+    requestReplies: [],
     homes: 5,
     ruins: 0,
     year: 1,
@@ -112,6 +113,63 @@ describe('sceneStateFrom, against a real run', () => {
     }
     // Those who do not stand the wall are indoors at night.
     expect(s.people.filter((p) => !p.watcher).every((p) => p.at.kind === 'home')).toBe(true);
+  });
+
+  it('follows each part of a played night and lights the houses at dawn', () => {
+    const run = new WatchRun(7);
+    expect(run.input({ k: 'start' })).toBe(true);
+    expect(run.input({ k: 'post', watcher: 'tamar', post: 'gate-1' })).toBe(true);
+    expect(run.input({ k: 'post', watcher: 'kian', post: 'gate-2' })).toBe(true);
+    expect(run.input({ k: 'begin' })).toBe(true);
+
+    for (const [minute, phase] of [
+      [1080, 'nightfall'],
+      [1200, 'night'],
+      [1380, 'midnight'],
+      [1500, 'small-hours'],
+      [1680, 'before-dawn'],
+    ] as const) {
+      while (run.state.minute < minute) run.step();
+      const frame = buildFrame(run.state, 0, false);
+      const scene = sceneStateFrom(frame);
+      expect(scene.phase).toBe(phase);
+      expect(scene.progress).toBeCloseTo((minute - 1080) / 720);
+      expect(scene.grain.sacks).toBe(frame.grain);
+    }
+
+    while (run.state.minute < 1799) run.step();
+    const before = sceneStateFrom(buildFrame(run.state, 0, false));
+    run.step();
+    const frame = buildFrame(run.state, 0, false);
+    const dawn = sceneStateFrom(frame);
+    expect(frame.phase).toBe('dawn');
+    expect(dawn.phase).toBe('dawn');
+    expect(dawn.progress).toBe(1);
+    expect(dawn.houses.filter((h) => !h.ruin).every((h) => h.lit)).toBe(true);
+    expect(dawn.tracks).toEqual([]);
+    expect(sceneEventsBetween(before, dawn)).toContainEqual({ kind: 'dawn', where: null, who: null });
+  });
+
+  it('plays both confirmed postings once when their answers arrive in the same frame', () => {
+    const run = new WatchRun(7);
+    expect(run.input({ k: 'start' })).toBe(true);
+    expect(run.input({ k: 'post', watcher: 'tamar', post: 'gate-1' })).toBe(true);
+    expect(run.input({ k: 'post', watcher: 'kian', post: 'gate-2' })).toBe(true);
+    const pending = buildFrame(run.state, 0, false);
+    expect(pending.requestReplies).toEqual([]);
+    run.step();
+    const resolved = buildFrame(run.state, 0, false);
+    expect(resolved.requestReplies).toMatchObject([
+      { who: 'tamar', section: 'gate', kind: 'begun' },
+      { who: 'kian', section: 'gate', kind: 'begun' },
+    ]);
+    expect(sceneEventsBetween(sceneStateFrom(pending), sceneStateFrom(resolved))).toEqual([
+      { kind: 'nod', where: 'gate', who: 'tamar' },
+      { kind: 'nod', where: 'gate', who: 'kian' },
+    ]);
+    expect(
+      sceneEventsBetween(sceneStateFrom(resolved), sceneStateFrom(buildFrame(run.state, 0.5, false))),
+    ).toEqual([]);
   });
 });
 
@@ -232,10 +290,10 @@ describe('sceneEventsBetween', () => {
     const a = sampleNightWolf();
     a.threats = [];
     const b = sampleNightWolf();
-    expect(kinds(a, b)).toEqual([
-      ['wolf-approach', 'mill', null],
-      ['wolf-approach', 'east', null],
-    ]);
+    expect(kinds(a, b)).toEqual([['wolf-approach', 'mill', null]]);
+    const lit = structuredClone(b);
+    for (const t of lit.threats) if (t.id === 3) t.kind = 'wolf';
+    expect(kinds(b, lit)).toEqual([['wolf-approach', 'east', null]]);
     const c = sampleNightWolf();
     for (const t of c.threats) if (t.id === 1) t.state = 'fled';
     expect(kinds(b, c)).toEqual([['wolf-turned', 'mill', null]]);

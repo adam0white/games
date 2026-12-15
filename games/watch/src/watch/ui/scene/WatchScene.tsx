@@ -3,7 +3,7 @@
  * state. Give it the frame (it adapts it and plays the moments between one frame and the next), or a ready
  * `SceneState`; take taps back as scene hits.
  */
-import { type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react';
+import { type MouseEvent, type RefObject, useEffect, useMemo, useRef } from 'react';
 import type { Frame } from '../../sim/view.ts';
 import { type AdapterOptions, sceneEventsBetween, sceneStateFrom } from './adapter.ts';
 import { mountScene, type SceneHandle } from './scene.ts';
@@ -21,7 +21,7 @@ export interface WatchSceneProps {
   selected?: string | null;
   seedSacks?: AdapterOptions['seedSacks'];
   onHit?: (hit: SceneHit) => void;
-  /** For moments the frames cannot show (a call, a nod, a refusal): `handle.current?.event('nod', wall, who)`. */
+  /** Play immediate input feedback with `handle.current?.event('call', wall, who)`. */
   handle?: RefObject<SceneHandle | null>;
   className?: string;
 }
@@ -74,19 +74,23 @@ export function WatchScene({
     if (before) for (const e of sceneEventsBetween(before, next)) scene.current.event(e.kind, e.where, e.who);
   }, [next]);
 
-  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+  // On click, not pointerup: a dialog opened on pointerup would take the same tap's click on whatever control
+  // then lies under the finger (the granary's Done button closed it at once on a phone).
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
     if (!onHit || !scene.current) return;
     const r = e.currentTarget.getBoundingClientRect();
     onHit(scene.current.hitTest(e.clientX - r.left, e.clientY - r.top));
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the picture never takes focus and every tap has a button in the panel
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the panel's buttons are the keyboard path for the same actions
     <div
       ref={box}
       className={className}
       style={{ position: 'absolute', inset: 0 }}
       hidden={look === 'off'}
-      onPointerUp={onPointerUp}
+      onClick={onClick}
     />
   );
 }

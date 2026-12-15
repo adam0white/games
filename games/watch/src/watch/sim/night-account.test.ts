@@ -33,7 +33,8 @@ it('retains a night Rest account through its actual sleep end, observed return a
   expect(run.input({ k: 'bell' })).toBe(true);
   expect(run.state.bell.heard.samira).toBeUndefined();
   while (run.state.minute < 1460) run.step();
-  expect(run.state.place.samira).toBe('east-1');
+  // Which of the two East posts is free depends on who else left the wall.
+  expect(run.state.place.samira).toMatch(/^east-/);
   run.input({ k: 'lantern', section: 'east' });
   while (run.state.lantern.x !== run.state.lantern.target) run.step();
   run.step();
@@ -131,6 +132,12 @@ it('retains a natural relief start and interruption through native replay and co
       expect(run.state.posts.kian).toBe(oldPost);
       expect(run.state.posts.tamar).toBeNull();
       expect(run.state.letGo.tamar).toBe(oldPost);
+      expect(buildFrame(run.state, 0, false).requestReplies).toContainEqual({
+        id: `request:${id}`,
+        who: 'kian',
+        section: 'gate',
+        kind: 'begun',
+      });
       started = true;
     }
   }
@@ -268,6 +275,9 @@ it('keeps an actual refused Rest distinct from the later request-window end', as
   );
   expect(refusal).toBeDefined();
   expect(s.nightRecords?.[0]).toMatchObject({ answer: 'refused', answeredAt: refusal?.at });
+  expect(buildFrame(s, 0, false).requestReplies).toEqual([
+    { id: 'request:0', who: 'tamar', section: 'gate', kind: 'refused' },
+  ]);
   while (s.minute < 1341) {
     stepPeople(s, s.minute + 1);
     s.minute++;

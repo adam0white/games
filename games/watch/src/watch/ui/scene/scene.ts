@@ -166,7 +166,15 @@ export function mountScene(container: HTMLElement, options: SceneOptions = {}): 
     refresh(true);
   };
 
-  const ro = new ResizeObserver(resize);
+  // Measuring and painting inside the callback can resize the root again, which the browser reports as
+  // "ResizeObserver loop completed with undelivered notifications": do it on the next frame.
+  let resizeFrame = 0;
+  const ro = new ResizeObserver(() => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      if (!destroyed) resize();
+    });
+  });
   ro.observe(root);
   const io =
     typeof IntersectionObserver === 'function'
@@ -256,6 +264,7 @@ export function mountScene(container: HTMLElement, options: SceneOptions = {}): 
     destroy() {
       destroyed = true;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(resizeFrame);
       window.clearTimeout(stillTimer);
       ro.disconnect();
       io?.disconnect();

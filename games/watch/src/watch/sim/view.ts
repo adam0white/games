@@ -116,6 +116,14 @@ export interface Motion {
   foot: boolean;
 }
 
+interface RequestReply {
+  /** Stable across frames so a reply plays once, even when several arrive together. */
+  id: string;
+  who: WatcherId;
+  section: SectionId | null;
+  kind: 'begun' | 'refused' | 'deferred' | 'modified' | 'no-answer';
+}
+
 export interface Frame {
   duskRest?: true;
   localWarning?: true;
@@ -181,6 +189,7 @@ export interface Frame {
   roused: boolean;
   slowed: boolean;
   alerts: Alert[];
+  requestReplies: RequestReply[];
   refugeVisit?: import('./refuge-visit.ts').RefugeVisit;
   refugeChecklist?: RefugeChecklist;
   /** Kian and Ada spent the day together and are ready to be kept for another game (F-1592). */
@@ -505,6 +514,26 @@ function recentAlerts(s: WatchState): Alert[] {
   });
 }
 
+/** Project actual request evidence from the current watch, under the rules that produced it. */
+function requestReplies(s: WatchState): RequestReply[] {
+  const replies: RequestReply[] = [];
+  if (s.phase !== 'dusk' && s.phase !== 'night' && s.phase !== 'dawn') return replies;
+  for (const r of s.nightRecords ?? []) {
+    if (r.nightStart !== s.nightStart) continue;
+    // Only scenario 27 records dusk postings. Scenario 26 can still have actual night request records.
+    const kind = r.answer === 'expired' ? 'no-answer' : r.answer;
+    if (!kind || kind === 'replaced' || kind === 'not-started') continue;
+    replies.push({ id: `request:${r.id}`, who: r.by, section: r.section, kind });
+  }
+  for (const [who, receipt] of Object.entries(s.localWarning?.receipts ?? {})) {
+    if (!receipt || receipt.saidAt < s.nightStart || receipt.status === 'pending') continue;
+    // Attention to a caution proves hearing, not assent or a spoken reply. The person anchors the effect.
+    if (receipt.status === 'delivered' && receipt.heard) continue;
+    replies.push({ id: `warning:${who}:${receipt.saidAt}`, who, section: null, kind: 'no-answer' });
+  }
+  return replies;
+}
+
 export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0): Frame {
   const lit = litSection(s);
   const seen: SeenToken[] = [];
@@ -568,7 +597,11 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
     let posture: Posture = 'figure';
     let signs: FrameWatcher['signs'] = null;
     if (onLit) {
-      posture = p.body.downed ? 'down' : (POSTURE[p.activity?.action ?? ''] ?? 'stand');
+      posture = p.body.downed
+        ? 'down'
+        : p.body.asleep
+          ? 'doze'
+          : (POSTURE[p.activity?.action ?? ''] ?? 'stand');
       const o = outwardSigns(p);
       signs = { tired: o.fatigue > 0.5, afraid: o.fear > 0.35, hurt: o.pain > 0.3 };
     }
@@ -677,6 +710,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
     slowed,
     // Only what is still news: alerts from the last hour of the night.
     alerts: recentAlerts(s),
+    requestReplies: requestReplies(s),
     ...(s.refugeVisit ? { refugeVisit: structuredClone(s.refugeVisit) } : {}),
     refugeChecklist: refugeChecklist(s),
     ...(s.refugeDeparture ? { refugeReady: true } : {}),
