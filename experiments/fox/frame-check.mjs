@@ -144,7 +144,7 @@ for (const house of [false, true]) {
     assert.ok(!counts.has('fox:thumbs'),'no hidden thumbnail animation');
     assert.ok(uploads-prior<=3601,'no duplicate film uploads');
     p.goPage('parts');p.press('partTitle');
-    assert.equal(p.get('rigs').children.length,8);p.frame();
+    assert.equal(p.get('rigs').children.length,9);p.frame();
     counts.clear();
     const menuUploads=uploads,menuCalls=calls;
     p.frames(3600);

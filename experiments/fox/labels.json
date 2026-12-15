@@ -1,4 +1,36 @@
 {
+  "0.43.1 playtest replay": {
+    "begin@": ["TELL THE MOON · Hold and slide. Lift on the third knock."],
+    "wallet@": ["# echoes, # star", "# echoes, # listeners, # star", "# echoes, +# a second, # listeners, # star", "#K echoes, +# a second, # listeners, # star", "# echo, +# a second, # listeners, # applause, # stars", "# echoes, +# a second, # listeners, # applause, # booking, # stars", "#K echoes, +# a second, # listeners, # applause, # booking, # stars"],
+    "span": ["star", "echo", "booking"],
+    "unfold@": ["You gave her the rod · Helper Nell learns · She copies your moves. · She tells the tale while you are here. · Continue"],
+    "climb@": ["Goal · Beat your best of #", "Goal · Check Bow", "Goal · Buy Auto for props in Stars", "Goal · Learn Bird · lesson", "Goal · Tour: # applause and #K echoes earned", "Goal · Visit Bird", "Goal · Visit Bird · a visit could add +#%", "Goal · Learn Bite · lesson"],
+    "showStar": ["No star: finish without guidance.", "No star: finish a full show.", "+# star: first full show.", "+# star: beat your best after Tour.", "+# star: matched your best after Tour.", "No star: best is still #.", "No star: first show already paid.", "No star: Tour, then match #."],
+    "earned": ["This show +# echoes"],
+    "leftCount": ["# ring left", "# knock left", "# move left", "# section left", "# town left"],
+    "playNext@": ["SHOW · about # at a fair telling", "SHOW · about #K at a fair telling", "SHOW · about # · best #", "SHOW · about #K · best #"],
+    "drawerNotice": ["Hold for # s or press Space. Escape cancels."],
+    "bowCountHint": ["A Bow counts every echo earned this run, even the ones you spent."],
+    "thresholdtour": ["needs Bird finished · Tour: # applause and #K echoes earned"],
+    "partTitle@": ["Bird · part # of # · change ▾", "Bird · part # of # · change ▴"],
+    "button@": ["Moon · Nell · First show +# star · best # · +# a second", "Bird · Pip · First show +# star · best # · +# a second", "Bite · Go on tour", "Lamp · Finish Bite", "Call · # helpers", "Street · # helpers", "Answer · # helpers", "Towns · # helpers", "Night · # helpers", "Bite · Moss · First show +# star · best # · +# a second"],
+    "climb": ["Tour: # applause and #K echoes earned ›"],
+    "gaintour": ["+# booking (# → #)"],
+    "repeatWait": ["Repeat waits for +#% pay · now +#%"],
+    "autoLabel": ["waiting for the Bow"],
+    "catchFlash": ["✦ ×# ✦"],
+    "catchLine": ["The catch: ×# points"]
+  },
+  "0.43.0 keyboard, visible rates and Moon in the picker": {
+    "drawerNotice": ["Hold for # s, or press Enter twice."],
+    "terms": ["Leave echoes, props · keep your tellings · Now → after a reset → after buying back your props."],
+    "terms@": ["Leave echoes, props · keep parts, helpers, tellings · Now → after a reset → after buying back your props."],
+    "thresholdtour": ["needs Bird finished"],
+    "thresholdschool": ["needs Bite finished"],
+    "button": ["Moon Nell First show +# star best # · +# a second"],
+    "small": ["Nell"],
+    "reset": ["Hold to Bow · You will be slower for about # min","Hold to Bow · You will be slower for over # min"]
+  },
   "0.42.0 panels, first try and Bow": {
     "sceneContinue": ["Continue"],
     "sceneSkip": ["Skip"],

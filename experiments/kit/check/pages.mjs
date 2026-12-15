@@ -1,4 +1,4 @@
-import { MAIN } from '../../experiments/catalog.js';
+import { MAIN, STORY } from '../../experiments/catalog.js';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
@@ -448,7 +448,7 @@ export const pageRuns = {
     // the language, list and motion buttons hidden (empty without the script), and a preload of the first main game's picture.
     const raw = await (await page.request.get(`${base}/all/index.html`)).text();
     assert.deepEqual([...raw.match(/<ul class="plain">.*?<\/ul>/s)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1]), MAIN.map(([href]) => href), 'without the script the page still links every main game, in the catalog order');
-    for (const href of ['/small/', 'https://human.adamwhite.work/games/']) assert.ok(raw.includes(`href="${href}"`), `without the script the page still links ${href}`);
+    for (const href of ['/small/', '/?who=story']) assert.ok(raw.includes(`href="${href}"`), `without the script the page still links ${href}`);
     assert.doesNotMatch(raw, /href="\/experiments\/"/, 'the fallback omits the retired experiments page');
     for (const id of ['lang', 'view', 'motion']) assert.match(raw, new RegExp(`<button [^>]*id="${id}"[^>]* hidden>`), `without the script #${id} is hidden, not an empty button`);
     assert.ok(raw.includes(`const p = '/all/previews${MAIN[0][0].replace(/\/$/, '')}'`), 'the preloaded picture is the first main game');
@@ -493,9 +493,9 @@ export const pageRuns = {
     await page.reload(); await ready(); assert.equal((await hubState()).look, 'list', 'List is remembered');
     // In List every game shows: its picture, name, line and who plays.
     const lab = await page.$$eval('a.card:not([hidden])', cards => cards.map(a => a.getAttribute('href')));
-    for (const href of [...MAIN.map(([href]) => played(href)), '/small/', 'https://human.adamwhite.work/games/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
+    for (const href of [...MAIN.map(([href]) => played(href)), '/small/', '/?who=story']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
     assert.equal(lab.includes('/experiments/'), false, 'the retired experiments page has no card');
-    assert.equal(lab.some(href => /^\/(murmur|stairwell|alibi)\//.test(href)), false, 'story games and small games have one card each on the all-games page');
+    assert.equal(lab.some(href => href === '/alibi/' || STORY.some(([address]) => address === href)), false, 'All shows only the category cards for story and small games');
     assert.match(await page.textContent('#smallLine'), new RegExp(`^${SMALL.length} `), 'the small games are counted from their catalog');
     assert.doesNotMatch(await page.textContent('#story'), /other site|another site|leaves this site/i, 'the story card says what is there, not that it is another site');
     const pics = await page.$$eval('#main a.card img:not(.loop)', imgs => imgs.map(i => [i.getAttribute('width'), i.getAttribute('height'), i.alt, new URL(i.src).pathname]));
@@ -509,25 +509,27 @@ export const pageRuns = {
     // stylesheet moves it above), and its Play is on the first screen.
     assert.ok((await page.textContent('#main a.card')).trim().startsWith(MAIN[0][1]), 'the first game\'s link is named by the game first');
     assert.equal(await page.evaluate(() => { const go = document.querySelector('#main .go').getBoundingClientRect(); return go.width > 0 && go.top >= 0 && go.bottom <= innerHeight; }), true, 'the Trailer shows Play on the first screen');
-    // The filter, from the catalog's players: Solo lists 'solo', With a friend 'same-phone' or 'friend-link', Online 'online'.
+    // Solo, With a friend and Online match the catalog's players. Story draws from its own list.
     // Its effect shows at once even where the first game (Lantern) is in every filter: a count in words that is on the
     // screen, and the strip of games under the Trailer holds only the games that match.
     const WHO = { all: () => true, solo: p => p.includes('solo'), friend: p => p.some(way => way === 'same-phone' || way === 'friend-link'), online: p => p.includes('online') };
     const offered = await page.$$eval('#who button', bs => bs.map(b => b.dataset.who));
-    assert.deepEqual(offered, Object.keys(WHO).filter(w => MAIN.some(([, , , more]) => WHO[w](more?.players ?? []))), 'one button for each way some game is played');
+    assert.deepEqual(offered, [...Object.keys(WHO).filter(w => MAIN.some(([, , , more]) => WHO[w](more?.players ?? []))), 'story'], 'Story follows the original filter buttons');
     const counted = async () => page.evaluate(() => { const c = document.querySelector('#count'), r = c.getBoundingClientRect(); return { seen: r.height > 8 && r.width > 8 && getComputedStyle(c).visibility === 'visible' && r.bottom <= innerHeight, text: c.textContent }; });
     assert.deepEqual(await counted(), { seen: true, text: `All ${MAIN.length} games` }, 'All: the count is on the screen');
     assert.deepEqual(await stripSlugs(), MAIN.map(([href]) => href.replace(/\//g, '')), 'All: the strip holds every game');
     for (const who of [...offered.slice(1), 'all']) {
-      const want = MAIN.filter(([, , , more]) => WHO[who](more?.players ?? [])).map(([href]) => href);
+      const want = (who === 'story' ? STORY : MAIN.filter(([, , , more]) => WHO[who](more?.players ?? []))).map(([href]) => href);
       await page.focus(`#who [data-who="${who}"]`); await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.who), who, `filter ${who}: the pressed button keeps the keyboard focus`);
       assert.deepEqual(await stripSlugs(), want.map(href => href.replace(/\//g, '')), `filter ${who}: the strip holds only the matching games`);
       const c = await counted(); assert.equal(c.seen, true, `filter ${who}: the count is on the screen`);
-      assert.equal(c.text, who === 'all' ? `All ${MAIN.length} games` : `${want.length} of ${MAIN.length} games`, `filter ${who}: the count`);
+      const count = { all: `All ${MAIN.length} games`, story: `${want.length} story games` }[who] ?? `${want.length} of ${MAIN.length} games`;
+      assert.equal(c.text, count, `filter ${who}: the count`);
       assert.equal(await page.getAttribute(`#who [data-who="${who}"]`, 'aria-pressed'), 'true');
       assert.equal(new URL(page.url()).searchParams.get('who'), who === 'all' ? null : who, `filter ${who}: the address carries it`);
       assert.equal(await page.isVisible('#also'), who === 'friend' && SMALL.length > 0, `filter ${who}: the small games' two-player line only under With a friend`);
+      assert.equal(await page.isVisible('#storyNote'), who === 'story', `filter ${who}: the simulated people line only under Story`);
       await page.click('#view'); assert.deepEqual(await cardHrefs(), want.map(played), `filter ${who}, List`); await page.click('#view');
     }
     // The filter survives a reload and a trip away and Back.

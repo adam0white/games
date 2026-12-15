@@ -422,7 +422,7 @@ export function newestWalk(){
   const {first:f}=latest;
   const after=[...latest.playable,f.bird,f.bite,f.school,f.opening];
   const labels=[...Array.from(roster.values(),job=>job.meta.id),'Bow','Tour','School','Opening night'];
-  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.42.0':after[i]})));
+  console.table(labels.map((part,i)=>({part,'0.35.0':before[i],'0.43.1':after[i]})));
   assert.equal(latest.playable.length,9);
   for(const i of [1,2,3,9,10,11,12])assert.ok(Math.abs(after[i]/before[i]-1)<=.1,labels[i]);
   assert.deepEqual(after,reference);
@@ -538,6 +538,8 @@ async function report() {
   hands();
   automationWalk();
   if(process.argv.includes('--hands'))return;
+  (await import('./pace-calc.mjs')).optionalRows();
+  await (await import('./access-bots.mjs')).accessBots();
   newestWalk();
   playLengths();
   let errors = 0;

@@ -1,6 +1,6 @@
 import { castForGame } from '@adam0white/lab-client';
 import { useEffect, useRef, useState } from 'react';
-import { GAMES } from '../games.ts';
+import { PUBLIC_GAMES } from '../games.ts';
 import { castChanges, castState, checkpointCast, fileSession, selectCast } from './cast-runtime.ts';
 import { settingWords } from './setting-words.ts';
 
@@ -40,7 +40,7 @@ export function CastOffer({ game }: { game: string }) {
   if (fileSession || !person || !state.enabled) return null;
   const destinations = person.games
     .filter((entry) => entry !== game)
-    .map((entry) => GAMES.find((candidate) => candidate.id === entry))
+    .map((entry) => PUBLIC_GAMES.find((candidate) => candidate.id === entry))
     .filter((entry) => entry !== undefined)
     .slice(0, 2);
   if (!destinations.length) return null;

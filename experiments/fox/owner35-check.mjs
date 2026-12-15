@@ -151,7 +151,7 @@ test('A2 Auto and Buy all coexist',async()=>{
       assert.equal(p.get('auto').getAttribute('aria-label'),'Auto buys one level every 8 s');
       p.frames(122);assert.ok(parseFloat(p.get('autoRing').style['--fill'])>=20);
     }
-    p.press('buyAll');assert.equal(affordable(p.state().run.company),0);
+    through(p);p.press('buyAll');assert.equal(affordable(p.state().run.company),0);
     assert.ok(!p.get('buyAll').hidden && p.get('buyAll').disabled);
   }
 });
@@ -284,12 +284,12 @@ test('Five settings, saved defaults and explicit look hook',async()=>{
   const saved=new Map(Object.entries({windows:'natural',look:'b',explanations:'cards',buying:'previewFirst',sound:'off',narration:'available'})
     .map(([k,v])=>['fox:set:'+k,v]));
   const p=await page(414,774,saved);p.press('settings');
-  assert.deepEqual(p.get('choices').children.map(c=>c.dataset.setting),['sound','motion','haptics','handed','pace']);
+  assert.deepEqual(p.get('choices').children.map(c=>c.dataset.setting),['sound','motion','haptics','handed','tapHold','pace']);
   for(const [k,value] of Object.entries({look:'c',windows:'hard',explanations:'inScene',buying:'quickBuy',narration:'off'}))
     assert.equal(p.store.get('fox:set:'+k),value);
   assert.ok(!p.get('advanced') && !p.get('recording').hidden && !p.get('restart').hidden);
 });
-test('A3 during Show only the buyer runs, the Bow waits for the result',async()=>{
+test('A3 a funded repeat pauses the buyer and waits for the result',async()=>{
   const raw=armed('encore'),n=raw.run.company.encores;
   raw.run.company.autoElapsed=7;raw.run.company.echoes=1e6;
   const p=await load(raw);p.click('street');through(p);p.click('perform');through(p);
@@ -299,7 +299,7 @@ test('A3 during Show only the buyer runs, the Bow waits for the result',async()=
     if(i===121){
       const h=p.state().run;
       assert.equal(h.screen,'play');
-      assert.equal(items.reduce((n,k)=>n+h.company.gear[k],0),1);
+      assert.equal(items.reduce((n,k)=>n+h.company.gear[k],0),0);
       assert.ok(h.after.some(m=>m.kind==='encore'));
       assert.ok(p.get('cancelOrder').hidden);
     }
@@ -378,7 +378,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
     raw.run.manual={encore:5,tour:5,school:5,open:5};raw.run.shows=raw.run.buys=5;
     const p=await load(raw);
     if(n===1)p.goPage('stage');
-    else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].children[0].click();p.idle();}
+    else{p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();p.idle();}
     assert.equal(p.get('climb').dataset.to,to,key+' '+n+' '+p.get('climb').textContent);
     p.press('climb');
     const h=p.state().run;

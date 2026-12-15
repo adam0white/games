@@ -84,7 +84,7 @@ console.log('PASS first Bow, first attempt, fixed medals, Auto, reset order, loc
 const story=saved('after-bow');
 story.run.chapters=story.run.chapters.filter(id=>id!=='bird');
 story.run.after=[{kind:'story',id:'bird'}];
-const p=await open(story,false);
+const p=await open(story,false);p.goPage('stage');
 for(let i=0;i<3;i++){
   window.fire('pointerdown',{pointerId:1});p.frames(90);
   assert.ok(!p.get('scene').open);

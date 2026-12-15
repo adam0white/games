@@ -1,7 +1,6 @@
-// A copy of a game's saves on this device as one file, for games that are closing (owner, 2026-12-08:
-// Small Works and Neighbours are archived on 2026-12-22). No game code, no framework: it reads the game's
-// localStorage keys and IndexedDB databases as they are, so the same file works from the game today and from
-// the page that replaces it after archiving. See README.md ("save-export.js").
+// A copy of a game's saves on this device as one file. It reads the game's localStorage keys and IndexedDB
+// databases as they are, so the same file works from the game and from the page that replaces it after archiving.
+// See README.md ("save-export.js").
 //
 //   const spec = { game: 'smallworks', local: ['small-works-'], skip: ['small-works-hf-lab-feedback-name'], saves: ['small-works-cast-local-v2'], dbs: ['small-works-saves-hf4'] };
 //   await collect(spec)             the envelope below, as an object
@@ -193,10 +192,10 @@ export async function writeDatabase(name, db) {
 
 const NOTICE_TEXT = {
   closing: (title, when) => `${title} closes on ${when}. Your progress is saved only in this browser. Export it to keep a copy.`,
-  closed: title => `${title} has closed. Your progress may still be saved in this browser. Export it to keep a copy.`,
+  closed: (title, when) => `${title} ${when ? `closed on ${when}` : 'has closed'}. Your progress may still be saved in this browser. Export it to keep a copy.`,
   exported: (name, n) => `Saved ${name} (${n} ${n === 1 ? 'item' : 'items'}).`,
   empty: 'There is no save for this game in this browser.',
-  imported: n => `Imported ${n} ${n === 1 ? 'item' : 'items'}. Reload the page to play.`,
+  imported: (n, closed) => `Imported ${n} ${n === 1 ? 'item' : 'items'}.${closed ? '' : ' Reload the page to play.'}`,
   failed: 'The export failed. Try again, or use another browser where you played.',
 };
 const when = closes => new Date(`${closes}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -214,7 +213,9 @@ export function archiveNotice(spec, into = document.body) {
   box.setAttribute('role', 'region');
   box.setAttribute('aria-label', 'Closing notice');
   box.style.cssText = 'box-sizing:border-box;width:100%;padding:10px 14px;background:#2b2824;color:#f6f1e7;font:15px/1.4 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;position:relative;z-index:10';
-  const text = Object.assign(document.createElement('p'), { textContent: closed ? NOTICE_TEXT.closed(title) : NOTICE_TEXT.closing(title, when(closes)) });
+  const text = Object.assign(document.createElement('p'), {
+    textContent: closed ? NOTICE_TEXT.closed(title, closes && when(closes)) : NOTICE_TEXT.closing(title, when(closes)),
+  });
   text.style.cssText = 'margin:0;flex:1 1 220px';
   const status = Object.assign(document.createElement('p'), { className: 'kit-archive-status' });
   status.setAttribute('role', 'status');
@@ -229,7 +230,7 @@ export function archiveNotice(spec, into = document.body) {
   picker.addEventListener('change', async () => {
     const file = picker.files?.[0]; picker.value = '';
     if (!file) return;
-    try { status.textContent = NOTICE_TEXT.imported(await importSave(await file.text(), spec)); }
+    try { status.textContent = NOTICE_TEXT.imported(await importSave(await file.text(), spec), closed); }
     catch (error) { status.textContent = error.message; }
   });
   const buttons = [
