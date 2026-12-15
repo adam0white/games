@@ -11,7 +11,6 @@ import {
   personOf,
   queueInput,
   replay,
-  restoreState,
   step,
 } from '../src/sim/dam.ts';
 import { keeperSceneAvailable } from '../src/sim/keeper-scenes.ts';
@@ -94,7 +93,7 @@ afterEach(() => {
 });
 
 describe('title and first call', () => {
-  it('shows the sample and offers safe file play in collapsed Debug', async () => {
+  it('shows the sample and offers safe file play under Help and version', async () => {
     await boot();
     expect(document.querySelector('#sample-chart')).not.toBeNull();
     expect(document.querySelector('#goal')?.textContent).toContain("Friday's first light");
@@ -102,8 +101,7 @@ describe('title and first call', () => {
     await click('sample');
     expect(document.querySelector('#sample-page .legend')?.textContent).toContain('actual reading time');
     await click('dialog-back');
-    expect(document.querySelector('#debug a')?.getAttribute('href')).toBe('/glance/file/');
-    expect(document.querySelector<HTMLDetailsElement>('#debug')?.open).toBe(false);
+    expect(document.querySelector('.help-footer a')?.getAttribute('href')).toBe('/glance/file/');
   });
   it('starts on the whole desk with no inspection or queued input', async () => {
     const debug = await boot();
@@ -112,9 +110,7 @@ describe('title and first call', () => {
     expect(document.querySelector('#scene')).not.toBeNull();
     expect(document.querySelectorAll('.gauge')).toHaveLength(2);
     expect(document.querySelector('[data-g="level"] .by')?.textContent).toBe('not read');
-    expect(document.querySelector('.first-call')?.textContent).toContain(
-      'Nobody has read the level tonight.',
-    );
+    expect(document.querySelector('.first-call')?.textContent).toContain('First, find out how high it is.');
     expect(state(debug).minute).toBe(1320);
     expect(state(debug).inputs).toHaveLength(0);
     await tap(document.querySelector('.first-call [data-job="level"]') as HTMLElement);
@@ -145,7 +141,7 @@ describe('title and first call', () => {
     const saved = JSON.stringify(localFixture(newGame(7)));
     localStorage.setItem('glance-cast-local-v3', saved);
     await boot();
-    expect(document.querySelector('#debug a')?.getAttribute('href')).toBe('/glance/file/');
+    expect(document.querySelector('.help-footer a')?.getAttribute('href')).toBe('/glance/file/');
     expect(document.querySelector('#load')).toBeNull();
     expect(localStorage.getItem('glance-cast-local-v3')).toBe(saved);
   });
@@ -169,7 +165,9 @@ describe('desk sheets and reading labels', () => {
     const before = state(debug).inputs.length;
     await click('x');
     expect(state(debug).inputs).toHaveLength(before);
-    expect(document.getElementById('skip-bar')?.hidden).toBe(false);
+    // Before the first reading there is nothing to skip to: the one request comes back instead.
+    expect(document.getElementById('skip-bar')?.hidden).toBe(true);
+    expect(document.querySelector('.first-call [data-job="level"]')).not.toBeNull();
   });
   it('preserves controls and forecast disclosure across actual minute updates', async () => {
     const debug = await boot();
@@ -465,19 +463,21 @@ it('shows the effective privacy default and opts in with the single recording sw
 });
 
 it.each(['', '?lab=0', '?lab=true', '?lab=01'])(
-  'offers public pace and collapsed diagnostics at ordinary URL %s',
+  'offers the pace, help and version without a Debug section at ordinary URL %s',
   async (search) => {
     window.history.replaceState({}, '', `/${search}`);
     await boot();
-    expect(document.querySelector<HTMLDetailsElement>('#debug')?.open).toBe(false);
+    expect(document.body.textContent).not.toMatch(/debug/i);
+    expect(document.querySelector('.help-footer h3')?.textContent).toBe('Help and version');
     expect(document.querySelector('.credit')).toBeNull();
     await click('menu');
     expect(document.getElementById('browser-people')).toBeNull();
     expect(document.querySelectorAll('[data-pace]')).toHaveLength(4);
     expect(document.getElementById('to-title')).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/debug/i);
     expect(document.getElementById('send-word')?.textContent).toBe('Feedback');
     expect(document.querySelector('#game-menu a')?.getAttribute('href')).toBe(
-      'https://human.adamwhite.work/games/',
+      'https://pocketpicnic.party/?who=story',
     );
     expect(document.getElementById('menu-new')).not.toBeNull();
   },
@@ -496,7 +496,13 @@ it('preserves the saved run and receipts when shared admission fails', async () 
   await click('confirm-new');
   expect(localStorage.getItem('glance-cast-local-v3')).toBe(saved);
   expect(document.querySelector('#start-error')?.textContent).toContain('saved watch is unchanged');
-  expect(document.querySelector<HTMLDetailsElement>('#start-error details')?.open).toBe(false);
+  // An ordinary address gets the plain sentence only.
+  expect(document.querySelector('#start-error')?.textContent).not.toMatch(/debug|Shelf unavailable/i);
+  window.history.replaceState({}, '', '/?lab=1');
+  await click('dialog-back');
+  await click('new');
+  await click('confirm-new');
+  expect(document.querySelector('#start-error .technical')?.textContent).toContain('Shelf unavailable');
   expect(document.querySelector('#retry-start')).not.toBeNull();
   expect(document.querySelector('#error-feedback')).not.toBeNull();
   expect(document.querySelector('#continuity')).toBeNull();
@@ -548,8 +554,10 @@ describe('saved lightning comparison', () => {
     saved = exportRun(run, '4.17.0');
   });
   it('offers the saved image after the actual scene flash expires without changing the watch', async () => {
-    const source = restoreState(structuredClone(saved.state));
-    localStorage.setItem('glance-cast-local-v3', JSON.stringify(localFixture(source)));
+    localStorage.setItem(
+      'glance-cast-local-v3',
+      JSON.stringify({ run: saved, runId: 'test-run', heads: [], fileOrigin: false, sources: [] }),
+    );
     const debug = await boot();
     await click('cont');
     const run = state(debug);
@@ -639,7 +647,9 @@ it('refuses an unsupported saved edition before replacing browser state', async 
   localStorage.setItem('glance-cast-local-v3', saved);
   const debug = await boot();
   expect(document.getElementById('cont')).toBeNull();
-  expect(document.body.textContent).toContain('This watch was saved by an older version. Start a new game.');
+  expect(document.getElementById('earlier-save')?.textContent).toBe(
+    'Your saved watch was made in an earlier version of the game, so it can’t continue.',
+  );
   expect(debug.state).toBeNull();
   expect(localStorage.getItem('glance-cast-local-v3')).toBe(saved);
 });

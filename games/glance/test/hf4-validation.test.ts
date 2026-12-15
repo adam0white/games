@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { cloneState, hint, newGame, queueInput, step } from '../src/sim/dam.ts';
+import { hint, newGame, queueInput, step } from '../src/sim/dam.ts';
 import { displayOwner } from '../src/sim/display.ts';
 import { exportCurrent, importCurrent } from '../src/sim/run.ts';
 import { CandidateValidation } from '../src/validation.ts';
@@ -23,7 +23,7 @@ it('keeps the Run in its owner and exchanges real inputs and read-only inspectio
     const control = newGame(7);
     queueInput(control, input);
     step(control);
-    expect(cloneState(s)).toEqual(cloneState(control));
+    expect(exportCurrent(s)).toEqual(exportCurrent(control));
     const before = exportCurrent(s);
     hint(s, 'dai', 'gate', 3);
     for (let n = 0; n < 30; n++) await Promise.resolve();

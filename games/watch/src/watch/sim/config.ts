@@ -487,3 +487,8 @@ export const WINTER_RULES = {
   hard: { packDelay: 0, motionReach: MOTION_REACH, approachReserve: 100 },
   milder: { packDelay: 45, motionReach: 0.1, approachReserve: 100 },
 } as const;
+
+/** "the west wall", "the Gate". */
+export function theSection(id: SectionId): string {
+  return id === 'gate' ? 'the Gate' : `the ${sectionDef(id).name.toLowerCase()}`;
+}

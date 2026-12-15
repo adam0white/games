@@ -1,18 +1,13 @@
-import { canonicalPersona, validatePersona } from '@adam0white/lab-client';
+import { validatePersona } from '@adam0white/lab-client';
 import { validateCastRecord } from './cast-authority.ts';
 import { MAX_PLAYTEST_BYTES } from './playtest.ts';
 
-/** Imported receipt archives are kept as history only; validate their binding without any Shelf access. */
+/** Imported character records are kept as history only; they are checked without any Shelf access. */
 export async function validateFileSources(raw: Record<string, unknown>): Promise<void> {
   const ownership = raw.castOwnership;
-  const sources = raw.castSources;
   if (ownership !== undefined && (!ownership || typeof ownership !== 'object' || Array.isArray(ownership)))
     throw new Error(
       'This file has damaged character records. Keep the original file and choose another export.',
-    );
-  if (sources !== undefined && (!sources || typeof sources !== 'object' || Array.isArray(sources)))
-    throw new Error(
-      'This file has damaged character history. Keep the original file and choose another export.',
     );
   const heads = Object.entries((ownership ?? {}) as Record<string, unknown>);
   if (heads.length > 8)
@@ -24,25 +19,6 @@ export async function validateFileSources(raw: Record<string, unknown>): Promise
     if (id !== head.castId)
       throw new Error(
         'This file has records for a different character. Keep the original file and choose another export.',
-      );
-  }
-  for (const [id, source] of Object.entries((sources ?? {}) as Record<string, unknown>)) {
-    const head = (
-      ownership as Record<string, { transfer: { checkpoint?: { sha256?: string } } }> | undefined
-    )?.[id];
-    if (!head?.transfer.checkpoint?.sha256 || !source || typeof source !== 'object')
-      throw new Error(
-        'This file is missing the record needed to check a character’s history. Choose a complete export.',
-      );
-    const digest = Array.from(
-      new Uint8Array(
-        await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalPersona(source))),
-      ),
-      (byte) => byte.toString(16).padStart(2, '0'),
-    ).join('');
-    if (digest !== head.transfer.checkpoint.sha256)
-      throw new Error(
-        'A character’s history has changed since this file was made. Keep the original file and choose another export.',
       );
   }
 }

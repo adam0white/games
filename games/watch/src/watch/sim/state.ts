@@ -24,7 +24,7 @@ import {
   type ThreatKind,
   type WatcherId,
 } from './config.ts';
-import { WatchActors, type WatchArchive } from './hf4.ts';
+import { WatchActors } from './hf4.ts';
 import { watchSpec } from './hf4-authoring.ts';
 import type { Moment, MomentKind } from './moments.ts';
 import type { NightRequest } from './night-actions.ts';
@@ -50,7 +50,19 @@ export type Phase =
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 
 /** A line of the permanent chronicle (game data; HF's own chronicle stays capped). */
+/** A day that could not be lived as days are (`rough-day.ts`): `day` counts from the chronicle's first midnight. */
+export interface RoughDay {
+  day: number;
+  how: 'plain' | 'still';
+  /** The error, for whoever reads the run. It is never shown in the game. */
+  why: string;
+}
+
 export interface ChronicleLine {
+  /** Written as the winter ended, which belongs to the year before. */
+  thaw?: true;
+  /** On the line that tells of days nobody kept account of: the first and the last, as days of the year. */
+  still?: { from: number; to: number };
   year: number;
   season: Season;
   minute: number;
@@ -261,6 +273,8 @@ export interface DawnPage {
   ropeSnapped: boolean;
   /** Something got over the wall tonight (even if it found no grain to take). */
   crossed: boolean;
+  /** The night failed and was passed over (`passUnkeptNight`), so nothing is known of it. */
+  unkept?: true;
   /** Walls a threat got over while nobody was posted there and grain was lost (F-1594: what a post would have stopped). */
   breached?: SectionId[];
   /** What the watchers say at dawn, in their own words. */
@@ -331,6 +345,8 @@ export interface BellState {
 }
 
 export interface WatchState {
+  /** Absent until a day fails. */
+  roughDays?: RoughDay[];
   duskRest?: import('./dusk-rest.ts').DuskRestState;
   localWarning?: import('./local-warning.ts').LocalWarningState;
   /** Exact native Warren bounded record, plus one onward clock offset; not travel. */
@@ -339,7 +355,8 @@ export interface WatchState {
   refugeDeparture?: {
     person: Person;
     portable: DeepReadonly<PortablePerson>;
-    archive: WatchArchive['archive'];
+    /** Which run, at which moment, the person was read from (`runCheck`). */
+    check: import('./cast.ts').RunCheck;
     watchCare: NonNullable<ReturnType<typeof import('./refuge-visit.ts').refugeVisitPassport>>;
   };
   castChapter?: import('../../shared/cast-chapter.ts').CastChapter;
@@ -475,6 +492,13 @@ export interface WatchState {
   /** Tonight's cards and what the Keeper chose (null: let it be). */
   momentLog: { kind: MomentKind; who: WatcherId; minute: number; choice: string | null }[];
   nextMomentId: number;
+  /** What people did since the winter began at minute `remembered`, and the farewells to the dead (`remember.ts`). */
+  deeds: import('./remember.ts').Deed[];
+  works: import('./remember.ts').Works;
+  remembered: number;
+  farewells: import('./remember.ts').Farewell[];
+  /** Who was here when the last winter ended, before anyone left or came with the thaw. */
+  wintered: WatcherId[];
   /** One-shot asks from cards (urge, send, carry), heard alongside the posting until a minute. */
   asks: Partial<Record<WatcherId, { sug: Suggestion; until: number }>>;
   /** Present only after an in-person scenario-11 night ask. */
@@ -673,6 +697,11 @@ export function createState(seed: number): WatchState {
     moment: null,
     momentLog: [],
     nextMomentId: 1,
+    deeds: [],
+    works: {},
+    remembered: 0,
+    farewells: [],
+    wintered: [],
     asks: {},
     letGo: {},
     lantern: { x: 1, target: 1 },

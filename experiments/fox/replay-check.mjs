@@ -173,26 +173,50 @@ test(stage+' 30 minutes open and away, repeats, cap and report, Tour funded '+fu
   const before=structuredClone(noWatch);game.offline(noWatch,1800);
   assert.equal(noWatch.encores,before.encores);assert.equal(noWatch.lifetime,before.lifetime);
 });
-test('pay test, Auto pause at 60 seconds, manual purchase and resumption',async()=>{
-  const data=managed('night'),s=data.run.company;
-  s.applause=2;s.echoes=100000;s.encore.age=10000;
-  const threshold=game.view(s).forecasts.encore.requirement;
-  const speed=game.rate(s);
+test('Auto holds only for a Bow that would fire within a minute',()=>{
+  const s=managed('night').run.company;
+  s.applause=0;s.echoes=1e9;s.encore.age=10000;
+  const threshold=game.view(s).forecasts.encore.requirement,speed=game.rate(s);
   s.encore.gross=threshold-61*speed;
   assert.equal(game.waitingForBow(s),false);
   s.encore.gross=threshold-60*speed;
   assert.ok(game.waitingForBow(s));
-  assert.equal(game.buyProps(s),false);
-  const paused=structuredClone(s);
-  game.step(paused,59);
-  assert.deepEqual(paused.gear,s.gear);
-  assert.ok(game.act(paused,{type:'buy',item:'wicks'}));
+  assert.equal(game.buyProps(structuredClone(s)),false);
+  s.encore.gross=threshold;
+  assert.equal(game.peakTarget(s),'encore');
+  assert.ok(game.waitingForBow(s));
+  // The two-minute change of reset type still has more than a minute to run.
+  s.bookings=1;s.encore.age=30;
+  assert.equal(game.waitingForBow(s),false);
+  s.encore.age=61;
+  assert.ok(game.waitingForBow(s));
+});
+for(const page of ['stage','parts','school','manager'])test('an automatic Bow fires on '+page,async()=>{
+  const data=managed('night'),s=data.run.company;
+  s.applause=0;s.encore.age=10000;s.encore.gross=1e12;s.orders.tour=undefined;delete s.orders.tour;
+  const p=await open(data);through(p);p.goPage(page);
+  assert.equal(p.state().run.page,page);
+  const before=p.state().run.company.encores;
+  p.frames(145); // two quiet seconds after load
+  assert.ok(!p.get('cancelOrder').hidden);
+  assert.equal(p.state().run.company.encores,before);
+  p.frames(200);
+  assert.equal(p.state().run.company.encores,before+1);
+  assert.equal(p.state().run.page,page);
+});
+test('a funded Bow that the pay test refuses does not stop Auto',async()=>{
+  const data=managed('night'),s=data.run.company;
+  s.applause=2;s.echoes=100000;s.encore.age=10000;
+  const threshold=game.view(s).forecasts.encore.requirement;
+  const speed=game.rate(s);
   s.encore.gross=threshold;
   assert.equal(game.advice(s).quotes.encore.reason,'small');
-  assert.equal(game.buyProps(s),false);
+  assert.equal(game.waitingForBow(s),false);
+  const richer=structuredClone(s);richer.echoes=1e9;
+  assert.ok(game.buyProps(richer));
   const p=await open(data);through(p);p.goPage('stage');p.frames(30);
-  assert.equal(p.get('autoLabel').textContent,'waiting for the Bow');
-  assert.ok(p.get('autoRing').hidden);
+  assert.notEqual(p.get('autoLabel').textContent,'waiting for the Bow');
+  assert.ok(!p.get('autoRing').hidden);
   p.press('curtain');
   const {wait:message,fill}=rungState(s,game.view(s),'encore',1);
   assert.match(message,/Repeat waits for \+15% pay · now \+11%/);

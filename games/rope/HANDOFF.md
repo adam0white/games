@@ -1,5 +1,21 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# The way into the next climb — 2026-12-15
+
+The third climb never opened on a phone. `restoreRun` executes the whole accepted history, so any climb state parsed from JSON lives the season again before its first step. The old transition did that twice, Resume about seven times, and the comparison after a climb once for each input.
+
+- Never parse a snapshot to copy a live climb. `forkState` branches the live Run, and `handOver` gives it to the next climb. `test/loading.test.ts` counts restores.
+- `nextClimbFrames`, `rebuildFrames` and `debriefFrames` are generators. The page runs the first two through `src/ui/frames.ts` in short slices, also in a hidden tab; the comparison runs in a worker.
+- The whole past of a season was 54 MB of text at the end of the third climb. The simulation never reads it, so `forgetPast` cuts it from the live Run each game hour (`trimRun`), and the next climb goes on from the cut Run. `snapshot` is text to compare; only `packState` can be opened again.
+- Save version 3 stores the climb now and the climb at its start with Human Framework's recent run copy (`packState`), compressed, beside a short text. Resume restores it and lives nothing again. An earlier climb is its inputs and its last minute. The copy is trusted: use it only for what this game stored. A file is still rebuilt from its inputs.
+- The stored copy stays in this browser. The lab, feedback, a downloaded run and a person's shared history never carry it: `tapeOf` sends inputs, results and version (about 0.6 KB for a first climb and 4 KB for a third), and a downloaded run leaves `start` empty. `test/upload.test.ts` measures this.
+- A downloaded run holds the seed and the inputs, and opening it plays them again and compares the result, with a SHA-256 of the whole run state.
+- The complete source Run of a person who left is no longer kept here or in a file. What stays is the person's envelope and the SHA-256 and time of the Run they left. Another game still gets the same person; nobody can replay that person's own past from the envelope alone.
+- The owner decided on 2026-12-15 that saves may break: versions 1 and 2 get one page and a new season. No migration.
+- The valley days run first and the comparison after them, never together: together they took WebKit past 1 GB.
+- The game lives the valley days on a branch while the player reads the results. A request at the hut changes the people, so those days begin again.
+- The lab receives the play log (`tapeOf`), never a saved state. Full saves were over the client's 8,388,608 character limit from the second climb, so those climbs were never recorded.
+
 # Monorepo source synchronization — 2026-11-05
 
 Merged upstream source `9989ee495f40e371ec20e3c3d83a068b2783fe57` from Rope PR #21 without squash. Keep the root workspace, lockfile, scoped worker and shared deployment gate. The entries below describe source-repository work. CLARITY tutorial synchronization and the new client/kit artifacts still gate cutover; this import does not deploy either origin.

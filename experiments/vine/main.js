@@ -398,6 +398,10 @@ window.addEventListener('keydown', e => {
     // Across the lamp first, then wider, then down through it, so a stem beside the lamp or running sideways is cut too; a
     // miss still draws the slash (2026-12-15 playtest: X missed at 15 to 40 px from the stem with nothing shown).
     const tries = [[23,0],[40,0],[0,30]].map(([dx,dy]) => [{x:p.x-dx,y:p.y-dy},{x:p.x+dx,y:p.y+dy}]);
+    // Then across the nearest bindweed the slash could reach: one above, below or diagonal to the lamp was missed.
+    const near = s.nodes.filter(n => n.weed && n.alive && s.nodes[n.parent]?.alive).map(n => { const q = s.nodes[n.parent], m = {x:(n.x+q.x)/2,y:(n.y+q.y)/2}; return { m, d:Math.hypot(m.x-p.x,m.y-p.y), l:Math.hypot(n.x-q.x,n.y-q.y) || 1, n, q }; })
+      .filter(w => w.d <= 40).sort((a,b) => a.d-b.d);
+    for (const w of near.slice(0,4)) { const ux = -(w.n.y-w.q.y)/w.l*11, uy = (w.n.x-w.q.x)/w.l*11; tries.push([{x:w.m.x-ux,y:w.m.y-uy},{x:w.m.x+ux,y:w.m.y+uy}]); }
     if (tries.some(([a,b]) => cut(a,b))) afterCut(g, idle); else { const [a,b] = tries[1]; snip = { a,b, at:elapsed, missed:true }; rec.event('cut-missed', { x:Math.round(p.x), y:Math.round(p.y) }); }
     begun(); el('notice').classList.add('gone'); e.preventDefault();
   }

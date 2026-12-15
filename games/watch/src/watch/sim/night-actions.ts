@@ -5,6 +5,7 @@
  * helper leaving a different post; it adds no travel delay and never charges a refused ask.
  * This does not add healing, remote orders, moments or guaranteed obedience.
  */
+
 import {
   exertActor,
   actorSigns as outwardSigns,
@@ -12,13 +13,12 @@ import {
   type SimEvent,
   actorReport as selfReport,
 } from './actor.ts';
-import { type PostId, postSection, type SectionId, type WatcherId } from './config.ts';
+import { type PostId, postSection, type SectionId, theSection, type WatcherId } from './config.ts';
 import { ask, readWords, requestReason } from './moments.ts';
-import { alert, inVoice, ownReason, presentIds, theSection } from './night.ts';
+import { alert, inVoice, presentIds } from './night.ts';
 import { acceptNightRecord, answerNightRecord, beginNightRecord } from './night-records.ts';
 import { isPost, KEEPER_ID, nameOf, personOf, villager, WatchWorld } from './people.ts';
 import { keeperFatigue } from './reads.ts';
-import { legacyWatchRules } from './rules.ts';
 import { installActorViews, type WatchState } from './state.ts';
 
 /** Host tuning: a brief hard crossing, on the existing zero-to-one exertion scale. */
@@ -73,15 +73,11 @@ export function nightBodyCondition(s: WatchState, who: WatcherId): { tired: bool
 export function nightCondition(s: WatchState, who: WatcherId): { tired: boolean; hurt: boolean } {
   const body = nightBodyCondition(s, who);
   const pl = s.place[who];
-  const legacy = legacyWatchRules(s);
+
   return {
     ...body,
     hurt:
-      body.hurt ||
-      (isPost(pl) &&
-        s.tokens.some(
-          (t) => (!legacy || t.kind === 'wolf') && t.state === 'foot' && t.section === postSection(pl),
-        )),
+      body.hurt || (isPost(pl) && s.tokens.some((t) => t.state === 'foot' && t.section === postSection(pl))),
   };
 }
 
@@ -252,36 +248,17 @@ export function nightHandover(s: WatchState, who: WatcherId): string | null {
   const old = s.letGo[who];
   if (!old) return null;
   const section = postSection(old);
-  if (!legacyWatchRules(s)) {
-    const relief = s.nightRecords?.findLast(
-      (r) => r.nightStart === s.nightStart && r.kind === 'relieve' && r.who === who && r.answer === 'begun',
-    );
-    if (!relief) return null;
-    const name = nameOf(s, relief.by);
-    if (s.place[relief.by] !== old) return `${name} has left ${theSection(section)}.`;
-    const cover = `${name} is guarding ${theSection(section)}; ${nameOf(s, who)}`;
-    if (!isPost(s.place[who])) return `${cover} has gone down.`;
-    return s.nightRequests?.[who]?.kind === 'down'
-      ? `${cover} has been asked to go down.`
-      : `${cover} is still on the wall.`;
-  }
-  const accepted = s.alerts.findLast(
-    (a) =>
-      a.minute >= s.nightStart &&
-      a.section === section &&
-      a.who !== who &&
-      a.who &&
-      s.posts[a.who] === old &&
-      a.text.includes('I’ll take'),
+  const relief = s.nightRecords?.findLast(
+    (r) => r.nightStart === s.nightStart && r.kind === 'relieve' && r.who === who && r.answer === 'begun',
   );
-  if (!accepted?.who) return null;
-  if (s.place[accepted.who] !== old) return `${nameOf(s, accepted.who)} has left ${theSection(section)}.`;
-  const going = s.nightRequests?.[who];
-  if (!isPost(s.place[who]))
-    return `${nameOf(s, accepted.who)} is guarding ${theSection(section)}; ${nameOf(s, who)} has gone down.`;
-  if (going?.kind === 'down' && going.afterMinute === accepted.minute)
-    return `${nameOf(s, accepted.who)} is guarding ${theSection(section)}; ${nameOf(s, who)} has been asked to go down.`;
-  return `${nameOf(s, accepted.who)} is guarding ${theSection(section)}; ${nameOf(s, who)} is still on the wall.`;
+  if (!relief) return null;
+  const name = nameOf(s, relief.by);
+  if (s.place[relief.by] !== old) return `${name} has left ${theSection(section)}.`;
+  const cover = `${name} is guarding ${theSection(section)}; ${nameOf(s, who)}`;
+  if (!isPost(s.place[who])) return `${cover} has gone down.`;
+  return s.nightRequests?.[who]?.kind === 'down'
+    ? `${cover} has been asked to go down.`
+    : `${cover} is still on the wall.`;
 }
 
 export function applyNightAct(s: WatchState, input: NightInput): boolean {
@@ -304,14 +281,13 @@ export function applyNightAct(s: WatchState, input: NightInput): boolean {
   const request = s.nightRequests[id];
   if (request) request.accountId = beginNightRecord(s, input, id, request);
   ask(s, id, affordance);
-  if (!legacyWatchRules(s))
-    alert(s, {
-      section: postSection(pl),
-      kind: 'person',
-      who: id,
-      text: `${act.label}. Waiting for ${nameOf(s, id)} to answer.`,
-      slowed: false,
-    });
+  alert(s, {
+    section: postSection(pl),
+    kind: 'person',
+    who: id,
+    text: `${act.label}. Waiting for ${nameOf(s, id)} to answer.`,
+    slowed: false,
+  });
   return true;
 }
 
@@ -330,9 +306,8 @@ export function resolveNightRequest(s: WatchState, e: SimEvent, before = s.place
     delete s.nightRequests?.[e.personId];
     return;
   }
-  const legacy = legacyWatchRules(s);
+
   if (
-    !legacy &&
     e.kind === 'decide' &&
     e.affordanceId === r.affordance &&
     (e.verdict === 'assented' || e.verdict === 'complied')
@@ -356,9 +331,7 @@ export function resolveNightRequest(s: WatchState, e: SimEvent, before = s.place
       section: r.section,
       kind: 'person',
       who: e.personId,
-      text: legacy
-        ? `${nameOf(s, e.personId)} ${r.kind === 'down' ? 'won’t go down yet' : r.kind === 'relieve' ? 'won’t take over yet' : 'won’t come to help yet'}. “${ownReason(s, e.personId, e.affordanceId ?? '', r.section)}”`
-        : `${answer === 'refused' ? 'Refused' : answer === 'deferred' ? 'Deferred' : 'Did not start'}: ${nameOf(s, e.personId)} did not take your request. ${requestReason(e.suggestion?.reason)}`,
+      text: `${answer === 'refused' ? 'Refused' : answer === 'deferred' ? 'Deferred' : 'Did not start'}: ${nameOf(s, e.personId)} did not take your request. ${requestReason(e.suggestion?.reason)}`,
       slowed: false,
     });
     delete s.nightRequests?.[e.personId];
@@ -391,21 +364,11 @@ export function resolveNightRequest(s: WatchState, e: SimEvent, before = s.place
       ask(s, r.who, 'sleep');
     }
   }
-  const words =
-    r.kind === 'down'
-      ? r.affordance === 'sleep'
-        ? 'I’m going home to sleep.'
-        : 'I’m going down to the hall.'
-      : r.affordance.startsWith('carry:')
-        ? 'I’m coming. I’ll carry the watcher down.'
-        : `I’ll take ${theSection(r.section)}.`;
   alert(s, {
     section: r.section,
     kind: 'person',
     who: e.personId,
-    text: legacy
-      ? `${nameOf(s, e.personId)} calls: “${words}”`
-      : `Started: ${nameOf(s, e.personId)} ${r.kind === 'down' ? 'left the wall' : r.affordance.startsWith('carry:') ? `began carrying ${nameOf(s, r.who)} to the hall` : `took position at ${theSection(r.section)}`}.`,
+    text: `Started: ${nameOf(s, e.personId)} ${r.kind === 'down' ? 'left the wall' : r.affordance.startsWith('carry:') ? `began carrying ${nameOf(s, r.who)} to the hall` : `took position at ${theSection(r.section)}`}.`,
     slowed: false,
   });
 }

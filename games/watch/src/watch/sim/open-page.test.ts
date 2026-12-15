@@ -1,13 +1,12 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { WatchActors } from './hf4.ts';
+import { WATCH_OLD_SAVE, WatchActors } from './hf4.ts';
 import { publicFixture } from './public-fixture.ts';
-import { PageOpening, type Snapshot, WatchRun } from './run.ts';
+import { type Snapshot, WatchRun } from './run.ts';
 
 afterEach(() => vi.restoreAllMocks());
 
 let page = '';
 const read = (): Snapshot => JSON.parse(page);
-const differs = 'The Watch save differs from its complete input log.';
 
 beforeAll(() => {
   const run = new WatchRun(7);
@@ -17,65 +16,64 @@ beforeAll(() => {
   page = run.snapshotText();
 }, 60000);
 
-it('opens a page by living it once, in slices, and goes on exactly as the run would', () => {
-  const restore = vi.spyOn(WatchActors, 'restore');
-  const opening = new PageOpening(read());
-  const seen: number[] = [];
-  let run: WatchRun | null = null;
-  while (!run) {
-    run = opening.work(() => true);
-    seen.push(opening.progress);
-  }
-  expect(restore).not.toHaveBeenCalled();
-  expect(seen.length).toBeGreaterThan(10);
-  expect(seen).toEqual([...seen].sort((a, b) => a - b));
-  expect(seen.at(-1)).toBe(1);
+it('opens a page without living any of it again, and goes on as the run would', () => {
+  const advance = vi.spyOn(WatchActors.prototype, 'advance');
+  const input = vi.spyOn(WatchRun.prototype, 'input');
+  const run = WatchRun.resume(read());
+  expect(advance).not.toHaveBeenCalled();
+  expect(input).not.toHaveBeenCalled();
   expect(run.snapshotText()).toBe(page);
-  const straight = WatchRun.resume(read());
-  run.step();
-  straight.step();
-  expect(run.snapshotText()).toBe(straight.snapshotText());
+  // The input log is kept for the lab; a wrong one changes nothing for the player.
+  const other = WatchRun.resume({ ...read(), log: [] });
+  for (let i = 0; i < 5; i++) {
+    run.step();
+    other.step();
+  }
+  expect(other.snapshotText()).toBe(JSON.stringify({ ...run.snapshot(), log: [] }));
 }, 60000);
 
 it.each<[string, (snap: Snapshot) => void]>([
-  ['the grain', (snap) => (snap.state.grain += 1)],
-  ["the people's present", (snap) => Object.assign(snap.state.actors.archive.archive.current, { at: 1 })],
-  ["the people's history", (snap) => Object.assign(snap.state.actors.archive.archive, { history: {} })],
-  ['a hash', (snap) => Object.assign(snap.state.actors.archive.archive.hashes, { full: 'x' })],
+  ['other rules', (snap) => (snap.scenario -= 1)],
+  ['another framework build', (snap) => Object.assign(snap.state.actors.copy.run, { engine: 'other' })],
+  ['people kept as a history', (snap) => Object.assign(snap.state.actors, { copy: undefined, archive: {} })],
 ])(
-  'refuses a page with a change to %s',
-  (_what, damage) => {
+  'says that a page of %s was made in an earlier version',
+  (_what, change) => {
     const snap = read();
-    damage(snap);
-    expect(() => WatchRun.resume(snap)).toThrow();
+    change(snap);
+    expect(() => WatchRun.resume(snap)).toThrow(WATCH_OLD_SAVE);
   },
   60000,
 );
 
-it('refuses a page whose input log was changed or cut', () => {
-  const moved = read();
-  const last = moved.log.at(-1);
-  if (last) last.m += 1;
-  expect(() => WatchRun.resume(moved)).toThrow();
-  const added = read();
-  added.log.push({ m: added.state.minute, i: { k: 'lantern', section: 'east' } });
-  expect(() => WatchRun.resume(added)).toThrow(differs);
-}, 60000);
+it('goes on from a page kept on the way through the winter exactly as a winter never left', () => {
+  const dawn = publicFixture(1800);
+  dawn.winterNight = dawn.winter.nights;
+  // Near the thaw, so that only a few days are lived.
+  const straight = WatchRun.rebuilt({ seed: 7, log: [] }, dawn);
+  let left = straight.branch();
+  expect(straight.beginPassing()).toBe(true);
+  expect(left.beginPassing()).toBe(true);
+  let days = 0;
+  let minute = left.state.minute;
+  for (let parts = 0; days < 3; parts++) {
+    if (parts > 2000) throw new Error('No day ended.');
+    straight.pass();
+    left.pass();
+    if (!left.whole || left.state.minute === minute) continue;
+    minute = left.state.minute;
+    days += 1;
+    left = WatchRun.resume(JSON.parse(left.snapshotText()));
+    expect(left.passes).toBe(true);
+  }
+  expect(left.snapshotText()).toBe(straight.snapshotText());
+}, 120000);
 
-it('goes back to the dawn page when the day fails part way, and the day can be tried again', () => {
+it('tells no part of a day as a page', () => {
   const run = WatchRun.rebuilt({ seed: 7, log: [] }, publicFixture(1800));
-  const before = run.snapshotText();
-  const advance = WatchActors.prototype.advance;
-  let left = 5;
-  vi.spyOn(WatchActors.prototype, 'advance').mockImplementation(function (this: WatchActors, ...args) {
-    if (left-- === 0) throw new Error('the day failed');
-    return advance.apply(this, args);
-  });
-  expect(() => run.input({ k: 'toDusk' })).toThrow('the day failed');
-  vi.restoreAllMocks();
-  expect(run.passes).toBe(false);
-  expect(run.snapshotText()).toBe(before);
   expect(run.beginPassing()).toBe(true);
+  run.pass();
+  expect(run.whole).toBe(false);
   expect(() => run.snapshotText()).toThrow('no page to keep');
   while (!run.pass());
   expect(run.state.phase).toBe('dusk');

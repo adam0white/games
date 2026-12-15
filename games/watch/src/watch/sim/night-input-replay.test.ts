@@ -1,11 +1,10 @@
 import { expect, it } from 'vitest';
+import { WATCH_OLD_SAVE } from './hf4.ts';
 import { replay, ruleHash, WatchRun } from './run.ts';
 
 it('refuses pre-cast night exports before replaying their inputs', () => {
   for (const scenario of [9, 10, 11, 13]) {
-    expect(() => replay({ scenario, seed: 7, inputs: [], endMinute: 1020 })).toThrow(
-      'This chronicle was kept under the old ways of the watch; begin a new winter.',
-    );
+    expect(() => replay({ scenario, seed: 7, inputs: [], endMinute: 1020 })).toThrow(WATCH_OLD_SAVE);
   }
 });
 

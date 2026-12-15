@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+import { WATCH_OLD_SAVE } from './hf4.ts';
 import { applyInput, newGame, nightEnd, stepMinute } from './night.ts';
+import { WATCH_SCENARIO_VERSION } from './rules.ts';
 
 it('a breach without stolen grain does not claim sacks were carried off', () => {
   const s = newGame(7);
@@ -82,14 +84,12 @@ it('new proposal holds survive current save/restore and replay; older cast pages
   const restored = WatchRun.resume(JSON.parse(run.snapshotText()));
   expect(restored.state.proposalHolds).toEqual({});
   const exp = run.export();
-  expect(exp.scenario).toBe(28);
+  expect(exp.scenario).toBe(WATCH_SCENARIO_VERSION);
   expect(ruleHash(replay(exp))).toBe(exp.end.ruleHash);
   const legacy = run.snapshot();
   legacy.scenario = 9;
   delete legacy.state.proposalHolds;
-  expect(() => WatchRun.resume(legacy)).toThrow(
-    'This chronicle was kept under the old ways of the watch; begin a new winter.',
-  );
+  expect(() => WatchRun.resume(legacy)).toThrow(WATCH_OLD_SAVE);
 });
 
 it('later summer losses do not rewrite the preceding winter question', async () => {

@@ -3,6 +3,7 @@
 import { canonicalPersona, type PersonaEnvelope } from '@adam0white/lab-client';
 import { digest, safeFile } from './file-admission.ts';
 import { ALLOCATION } from './sim/cast.ts';
+import { GAME_VERSION } from './sim/dam.ts';
 import { FRAMEWORK_VERSION } from './sim/hf4.ts';
 import { RULES } from './sim/passport.ts';
 export type Preparation = {
@@ -19,6 +20,14 @@ export type Reservation = Preparation & {
   revision: number;
   dispatch: string | null;
 };
+/** False for an opening an earlier version of the game prepared. It can never be played, so nothing waits for it. */
+export function madeNow(p: Pick<Preparation, 'candidate'>): boolean {
+  try {
+    return JSON.parse(p.candidate).run.game === GAME_VERSION;
+  } catch {
+    return false;
+  }
+}
 export async function checkPreparation(p: Preparation, current = true) {
   if (
     !p ||
@@ -47,11 +56,12 @@ export async function checkPreparation(p: Preparation, current = true) {
   if (current && (p.source?.engine !== FRAMEWORK_VERSION || p.source?.rules !== RULES))
     throw Error('This prepared watch uses an older or unsupported version. Keep the file. Start a new game.');
   const native = safeFile(p.candidate);
+  if (current && native.run?.game !== GAME_VERSION)
+    throw Error('This prepared watch uses an older or unsupported version. Keep the file. Start a new game.');
   const ids = ALLOCATION.map((c) => c.castId).sort();
   if (
     p.source?.game !== 'glance' ||
     p.source.engine !== native.run?.framework ||
-    p.source.rules !== native.run?.state?.hf?.run?.host?.edition ||
     !p.source.build.endsWith(`.run-${native.runId}`) ||
     canonicalPersona(Object.keys(p.expectedHeads ?? {}).sort()) !== canonicalPersona(ids) ||
     Object.values(p.expectedHeads).some((head) => head !== null && !/^[a-f0-9]{64}$/.test(head)) ||

@@ -6,7 +6,7 @@
  * suggestion. World draws are keyed by (seed, kind, leg, minute, member), never by draw order. Not modelled: a
  * negotiated route plans, carrying an injured person, ropes longer than one partner, navigation.
  */
-import type { Input as HFInput, RunArchive, StepResult } from '@adam0white/human-framework';
+import type { Input as HFInput, StepResult } from '@adam0white/human-framework';
 import { canonicalPersona } from '@adam0white/lab-client';
 import { type GatherPlan, type Segment, segmentMove, trailRoute } from './approach.ts';
 import { commit, endGoal, forecast, interruptActivity, receive, setGoal } from './commands.ts';
@@ -14,23 +14,28 @@ import { DISCOVERIES } from './discoveries.ts';
 import {
   type Activity,
   type Affordance,
-  archiveOf,
   createClimbRun,
   enqueue,
   type FollowOn,
   FRAMEWORK_VERSION,
+  forgetPast,
+  handOver,
+  isPacked,
   MINUTE,
   type Outcome,
   type Percept,
   type Person,
   type ReceivedConsequence,
+  type RunCheck,
   readBladder,
   readPerson,
+  runCheck,
   type SimEvent,
   type Suggestion,
   type SuggestionResolution,
   stepPeople,
   syncReadings,
+  unpackState,
   type World,
 } from './hf4.ts';
 import {
@@ -207,7 +212,6 @@ export interface JournalEntry {
 export type NarrationVersion = 1 | 2 | 3;
 
 export interface ClimbState {
-  hf: RunArchive;
   hfQueue: HFInput[];
   hfOffers: Record<string, { revision: number; offers: Affordance[] }>;
   hfActive: Record<string, Activity>;
@@ -293,8 +297,8 @@ export function startClimb(
   people?: import('@adam0white/human-framework').PersonAuthoring[],
   mountainId = 'hollin',
   climbNo = 1,
-  continuing?: RunArchive,
-  active: Record<string, Activity> = {},
+  /** The last climb, after its valley days. It gives up its live Run to the new one. */
+  continuing?: ClimbState,
 ): ClimbState {
   const m = MOUNTAINS[mountainId];
   if (!m) throw new Error(`no mountain ${mountainId}`);
@@ -303,17 +307,16 @@ export function startClimb(
   const s: ClimbState = {
     v: 1,
     castEdition: CAST_EDITION,
-    hf: continuing as RunArchive,
     hfQueue: [],
     hfOffers: continuing
       ? Object.fromEntries(
-          Object.entries(continuing.current.offers).map(([id, offer]) => [
+          Object.entries(continuing.hfOffers).map(([id, offer]) => [
             id,
             { revision: offer.revision, offers: [] },
           ]),
         )
       : {},
-    hfActive: structuredClone(active),
+    hfActive: structuredClone(continuing?.hfActive ?? {}),
     hfLastDecision: {},
     hfRequests: {},
     hfReleased: {},
@@ -367,8 +370,13 @@ export function startClimb(
     climbNo,
     beatsDone: [],
   };
-  if (continuing) syncReadings(s);
-  else createClimbRun(s, party);
+  if (continuing) {
+    // The same people, with what was last read of them: reading goes on after the newest event.
+    s.people = continuing.people;
+    if (continuing.hfEventCursor) s.hfEventCursor = continuing.hfEventCursor;
+    handOver(continuing, s);
+    syncReadings(s);
+  } else createClimbRun(s, party);
   // Climb 1 meets the party a person at a time: two at the hut door, the rest along the first leg (quietLines).
   if (climbNo === 1)
     for (const x of MEMBERS.slice(0, 2)) s.journal.push({ at: start, text: x.first, who: x.id });
@@ -1480,6 +1488,7 @@ function* stepping(s: ClimbState): Generator<void, void, void> {
   yield* stepPeople(s, makeWorld, target, suggestions);
   s.minute = target;
   delete s.hfPhase;
+  if (target % 60 === 0) forgetPast(s);
   if (s.over) return;
   ropeCheck(s);
   quietLines(s, m);
@@ -2496,16 +2505,22 @@ function quietLines(s: ClimbState, m: Mountain): void {
 
 // ---------------------------------------------------------------- run and replay
 
+/** The climb as it stands, with a checksum of its Run. A rebuilt climb is the same when this text is the same.
+ * It cannot be played on from: `packState` writes what can. */
 export const snapshot = (s: ClimbState): string =>
-  canonicalPersona(JSON.parse(JSON.stringify({ ...s, hf: archiveOf(s) })));
+  canonicalPersona(JSON.parse(JSON.stringify({ ...s, run: runCheck(s) })));
+const OLDER = 'This saved climb uses an older simulation. Keep the file and start a fresh season.';
+/** The fields of a snapshot, checked for edition. They are only read, never played on from. */
+export const readSaved = (json: string): ClimbState => {
+  const s = JSON.parse(json) as ClimbState & { run?: RunCheck };
+  if (s.castEdition !== CAST_EDITION || s.run?.engine !== `@adam0white/human-framework@${FRAMEWORK_VERSION}`)
+    throw Error(OLDER);
+  return s;
+};
 export const restore = (json: string): ClimbState => {
-  const s = JSON.parse(json) as ClimbState;
-  if (
-    !s.hf ||
-    s.castEdition !== CAST_EDITION ||
-    s.hf.engine?.package !== `@adam0white/human-framework@${FRAMEWORK_VERSION}`
-  )
-    throw Error('This saved climb uses an older simulation. Keep the file and start a fresh season.');
+  const saved = JSON.parse(json) as ClimbState;
+  if (saved.castEdition !== CAST_EDITION || !isPacked(saved)) throw Error(OLDER);
+  const s = unpackState(saved);
   syncReadings(s);
   return s;
 };
@@ -2518,7 +2533,20 @@ export function replay(
   narration?: NarrationVersion,
   phase?: Pick<NonNullable<ClimbState['hfPhase']>, 'from' | 'to' | 'steps'>,
 ): ClimbState {
-  const s = restore(startJson);
+  const frames = replayFrames(restore(startJson), inputs, until, narration, phase);
+  let result = frames.next();
+  while (!result.done) result = frames.next();
+  return result.value;
+}
+
+/** The same replay from a start that is already live, one game minute at a time. Yields the minute reached. */
+export function* replayFrames(
+  s: ClimbState,
+  inputs: readonly Input[],
+  until?: number,
+  narration?: NarrationVersion,
+  phase?: Pick<NonNullable<ClimbState['hfPhase']>, 'from' | 'to' | 'steps'>,
+): Generator<number, ClimbState, void> {
   const savedNarration = s.narration;
   if (narration !== undefined) s.narration = narration;
   s.inputs = inputs.map((x) => ({ ...x }));
@@ -2528,8 +2556,10 @@ export function replay(
       s.hfQueue.length > 0 ||
       s.inputs.some((i) => i.t === 'release-person' && i.at === s.minute + 1)) &&
     ((phase?.from ?? until) === undefined || s.minute < (phase?.from ?? until)!)
-  )
+  ) {
     step(s);
+    yield s.minute;
+  }
   if (phase) {
     if (
       s.minute !== phase.from ||

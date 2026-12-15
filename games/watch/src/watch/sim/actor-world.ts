@@ -36,7 +36,7 @@ const game = (value: Json): PhysicalLedger => value as unknown as PhysicalLedger
 function actualFor(offer: DeepReadonly<Offer>, complete: boolean, ration = 0.6): ActualConsequences {
   const actual: ActualConsequences = { exposures: [], observedProgress: [] };
   if (!complete) return actual;
-  // A quiet day (scenario 28) ends at the supper table and a quiet night at breakfast, so each is one action.
+  // A quiet day ends at the supper table and a quiet night at breakfast, so each is one action.
   if (offer.id.startsWith('quiet:')) actual.consumed = { food: ration, water: 0.5 };
   if (['eat', 'supper', 'care-ada'].includes(offer.actionId))
     actual.consumed = {
@@ -145,6 +145,45 @@ export const receiptWorld: WatchWorld = {
 export function physicalLedger(s: ActorHost): PhysicalLedger {
   return game(actorRuntime(s).hostState().game);
 }
+/** How long what people took in, and their refusals, are kept: the first is read minutes later, the second at dawn. */
+const ATTENDED_MS = 6 * 3_600_000;
+const ANSWERED_MS = 3 * 86_400_000;
+function keepEvents(s: ActorHost, result: DeepReadonly<StepResult>, now: number): void {
+  const kept = s.actors.kept.filter((k) => now - k.at <= (k.kind === 'attended' ? ATTENDED_MS : ANSWERED_MS));
+  for (const { at, person, data } of result.events) {
+    if (!person) continue;
+    if (data.kind === 'observation-attended' && data.attention > 0)
+      kept.push({ kind: 'attended', person, at, percept: data.perceptId });
+    const said = data.kind === 'decision' ? data.decision.suggestion : undefined;
+    if (said && ['refused', 'deferred', 'modified'].includes(said.verdict))
+      kept.push({
+        kind: 'answered',
+        person,
+        at,
+        verdict: said.verdict,
+        ...(said.reason ? { reason: said.reason } : {}),
+      });
+  }
+  s.actors.kept = kept;
+}
+/** Why someone said no, or not yet, to what was asked of them, as the framework names the reason. */
+export function reasonOf(s: ActorHost, person: string, verdict: string, minute?: number): string | undefined {
+  const answer = s.actors.kept.findLast(
+    (k) => k.kind === 'answered' && k.person === person && k.verdict === verdict && k.at / 60_000 === minute,
+  );
+  return answer?.kind === 'answered' ? answer.reason : undefined;
+}
+/** When one of these was first taken in by this person, in milliseconds. */
+export function attendedAt(
+  s: ActorHost,
+  person: string,
+  percepts: readonly string[],
+  from = 0,
+): number | undefined {
+  return s.actors.kept.find(
+    (k) => k.kind === 'attended' && k.person === person && k.at >= from && percepts.includes(k.percept),
+  )?.at;
+}
 export function captureActorEvents(
   _s: ActorHost,
   result: DeepReadonly<StepResult>,
@@ -216,6 +255,7 @@ export function flushActors(
     fidelity,
   );
   s.actors.queued = [];
+  keepEvents(s, result, runtime.time());
   return captureActorEvents(s, result, committed);
 }
 /** Creation after the opening uses the public arrival input, at a persisted ingress slot. */

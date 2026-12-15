@@ -346,7 +346,7 @@ async function run(name, engine, device, localizationOnly = false) {
     await until(page, y => window.ducklingsState().mom.y > y + .048, 'thumb steers', 5000, y0);
     st = await state(page);
     assert.ok(st.rollCalls >= 1);
-    assert.match(await page.locator('#quack').getAttribute('aria-label'), /call the flock closer/);
+    assert.match(await page.locator('#quack').getAttribute('aria-label'), /ducklings in the ring come to you/);
     assert.equal(await page.locator('#quackDemo .icon').count(), 3);
     await finger(page, [['pointerdown', 40, 300, 8], ['pointerup', 40, 300, 8], ['pointerup', 0, 0]]);
     await until(page, () => window.ducklingsState().quackCool > 0, 'second finger quacks');

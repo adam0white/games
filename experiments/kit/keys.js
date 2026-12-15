@@ -80,12 +80,12 @@ export function cardKeys(main, { quiet = 700 } = {}) {
   addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const b = main(); if (!b) return;
-    if (performance.now() - at < quiet || (e.repeat && eaten)) { eaten = true; stop(e); return; }
+    if (Date.now() - at < quiet || (e.repeat && eaten)) { eaten = true; stop(e); return; }
     eaten = false;
     if (e.key === 'Enter' && !e.repeat && !e.target.closest?.('button, a, input, select, textarea, summary')) { stop(e); b.click(); }
   }, true);
   addEventListener('keyup', e => { if (eaten && (e.key === 'Enter' || e.key === ' ')) { eaten = false; stop(e); } }, true);
-  return { shown() { at = performance.now(); } };
+  return { shown() { at = Date.now(); } };
 }
 
 export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));

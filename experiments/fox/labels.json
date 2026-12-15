@@ -1,4 +1,23 @@
 {
+  "0.44.3 playtest lines": {
+    "rates": [
+      "now # · after # · rebuilt # a second, old pay back right away",
+      "now # · after # · rebuilt # a second, old pay back in about # min"
+    ],
+    "ratestour": ["now # · after # · rebuilt # a second, old pay back in about # min"],
+    "homeNow": ["Back to Parts"],
+    "go": ["Back to Parts"],
+    "small": [
+      "# to # · up to +# stars · +# echoes",
+      "# to # · up to +# stars · +# echoes · Any medal lowers the first Tour’s price",
+      "# to # · up to +# stars · +# echoes · First try +# · Any medal lowers the first Tour’s price"
+    ],
+    "button@": [
+      "Light kept through a Bow and Tour · Levels # → # · # stars · no Light levels to keep yet",
+      "Screen kept through a Bow and Tour · Levels # → # · # stars · no Screen levels to keep yet",
+      "Seats kept through a Bow and Tour · Levels # → # · # stars · no Seats levels to keep yet"
+    ]
+  },
   "0.44.2 Curtain and results": {
     "bowCountHint": ["Every echo earned this run counts, even if spent."],
     "estimatetour": ["Windy square · Stronger wind · ×# pay while booked"],

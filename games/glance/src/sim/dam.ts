@@ -31,6 +31,7 @@ import {
   injure,
   interrupt,
   type Outcome,
+  offerOnly,
   openWatch,
   type Person,
   perceive,
@@ -99,7 +100,8 @@ import {
   weirOf,
 } from './water.ts';
 
-export const GAME_VERSION = 'glance@hf414-1';
+/** Change this when the rules, the words kept in a run, or the saved form change: earlier runs are then refused by name. */
+export const GAME_VERSION = 'glance@hf417-4';
 export const NIGHTS = 12;
 export interface WatchRules {
   edition: 'extended-2';
@@ -242,6 +244,8 @@ export interface GameState {
   rules?: WatchRules;
   arrangements?: Partial<Record<KeeperId, { threshold: number; target: number; after: number }>>;
   relief?: { until: number; night: number };
+  /** Callum has told the desk about Bilal's tea. He says it once in a run. */
+  teaTold?: true;
   version: string;
   seed: number;
   chapter: Chapter | null;
@@ -290,8 +294,14 @@ export interface NightPlan {
   radio?: [number, number][];
   /** Minutes after 22:00 a tree comes down on the screen. */
   tree?: number;
-  /** Scripted lines: minutes after 22:00. */
-  beats: { at: number; who: Said['who']; text: string | ((s: GameState) => string); if?: KeeperId }[];
+  /** Scripted lines: minutes after 22:00. `free` names a visitor who must have nothing else to do. */
+  beats: {
+    at: number;
+    who: Said['who'];
+    text: string | ((s: GameState) => string);
+    if?: KeeperId;
+    free?: 'wren';
+  }[];
 }
 
 export const PLANS: NightPlan[] = [
@@ -359,6 +369,12 @@ export const PLANS: NightPlan[] = [
     beats: [
       { at: 3, who: 'callum', text: 'This is Callum, sir. I’m ready for anything.' },
       { at: 6, who: 'dai', text: 'He’ll learn.' },
+      {
+        at: 45,
+        who: 'nerys',
+        text: 'This is the Bridge Inn. The surveyor is on my back step with a notebook. She has turned down tea twice. I’m going to try a third time.',
+        free: 'wren',
+      },
       {
         at: 90,
         who: 'dai',
@@ -611,6 +627,8 @@ function beatHeard(s: GameState, beat: NightPlan['beats'][number]): boolean {
       return false;
   }
   if (beat.who === 'nerys' && innUnavailable(s)) return false;
+  if (beat.free && (!lifeReady(s, beat.free) || s.people.find((p) => p.id === beat.free)?.activity))
+    return false;
   if (['dai', 'callum'].includes(beat.who) && physicallyAway(s, beat.who)) return false;
   if (beat.if && physicallyAway(s, beat.if)) return false;
   if (beat.if && (!keeperOf(s, beat.if).on || (beat.if === 'callum' && callumAway(s)))) return false;
@@ -676,11 +694,30 @@ function recruitRelief(s: GameState) {
     say(s, 'bilal', 'I cannot cover a round tonight. My own work and rest come first.', 'answer');
     return;
   }
+  // He has said yes, so the free evening is gone. While it stayed on offer he turned back after half an hour.
+  offerOnly(p, [cover]);
   s.relief = { until: (p.activity as unknown as Activity).endsAt, night: s.night };
   say(
     s,
     'bilal',
     'I can come after my lamp repairs. Give me about fifty minutes for the walk and briefing. I can report gauges. I will not operate the gate.',
+    'answer',
+  );
+}
+/** Bilal makes tea when all three men are in the hut with nothing to do. Callum tells the desk. */
+function teaMinute(s: GameState) {
+  if (s.teaTold || !s.relief || s.phase !== 'watch' || s.minute < s.relief.until + 20) return;
+  const inHut = (['dai', 'callum', 'bilal'] as const).every((id) => {
+    const k = s.keepers.find((k) => k.id === id);
+    const doing = personOf(s, id).activity?.affordanceId;
+    return k?.on && k.place === 'hut' && !physicallyAway(s, id) && (!doing || doing === 'stove');
+  });
+  if (!inHut || !beatHeard(s, { at: 0, who: 'callum', text: '' })) return;
+  s.teaTold = true;
+  say(
+    s,
+    'callum',
+    'Bilal brought his own tin of tea, sir. Mr Pugh asked where he learned to make tea in a wind. He said on a ledge. Mr Pugh hasn’t said anything since.',
     'answer',
   );
 }
@@ -1035,12 +1072,23 @@ function startNight(s: GameState, night: number) {
     return;
   }
   const gateR = handover(s, lead, 'gate', w.gate);
-  const levelR = handover(s, lead, 'level', w.level);
   s.board.gate = gateR;
+  // On the first night he has not been down to the gauge yet: the level is the first thing the desk asks for.
+  if (night === 1) {
+    say(
+      s,
+      lead,
+      `Good evening. It is raining up here, and the gate is ${turnWords(w.gate)}. I have not been down to read the level yet.`,
+      'answer',
+    );
+    recordSeries(s);
+    return;
+  }
+  const levelR = handover(s, lead, 'level', w.level);
   say(
     s,
     lead,
-    `Good evening. The level is ${spoken(levelR.value)}, and the gate is ${turnWords(w.gate)}. ${night === 1 ? 'It is raining up here.' : 'It is still raining.'}`,
+    `Good evening. The level is ${spoken(levelR.value)}, and the gate is ${turnWords(w.gate)}. It is still raining.`,
     'report',
   );
   s.board.level = levelR;
@@ -1651,7 +1699,10 @@ export function step(s: GameState): void {
     innAnswers(s);
   // Supporting people have their own HF bodies, not dam operating skills.
   for (const p of s.people) if (!s.keepers.some((k) => k.id === p.id)) tick(p, s.minute);
-  if (s.rules) reliefMinute(s);
+  if (s.rules) {
+    reliefMinute(s);
+    teaMinute(s);
+  }
   // People.
   for (const k of s.keepers) {
     if (k.on) keeperMinute(s, k, rain);
@@ -1706,8 +1757,17 @@ function keeperMinute(s: GameState, k: KeeperState, _rain: number) {
       (k.place === 'hut' && k.job?.job === 'stove' && s.minute >= k.job.startedAt + k.job.walk) ||
       (callumAway(s) && p.activity?.affordanceId === 'family-home-rest') ||
       (rotaAway(s, k.id) && p.activity?.mode === 'sleep');
-    if (!readDoze(p)?.asleep)
-      setDozeContext(p, { posture: sitting ? 'seated' : 'upright', stimulation: sitting ? 0.1 : 1 });
+    const context = {
+      posture: sitting ? ('seated' as const) : ('upright' as const),
+      stimulation: sitting ? 0.1 : 1,
+    };
+    // His body keeps the last setting. Telling it again each minute cost a third of a whole night's work.
+    const held = p.body.doze?.context;
+    if (
+      !readDoze(p)?.asleep &&
+      (held?.posture !== context.posture || held.stimulation !== context.stimulation)
+    )
+      setDozeContext(p, context);
   }
   tick(p, s.minute);
   if (s.rules) retainWatchReview(s, k, p);
@@ -1798,7 +1858,9 @@ function keeperMinute(s: GameState, k: KeeperState, _rain: number) {
 function idleOffers(s: GameState, k: KeeperState): Affordance[] {
   const all = offersFor(s, k.id);
   const lastLevel = [...s.reports].reverse().find((r) => r.who === k.id && r.gauge === 'level');
-  const stale = !lastLevel || s.minute - lastLevel.at > 50;
+  // On the first night he has read nothing yet, and leaves the desk time to ask before he goes on his own.
+  const since = lastLevel?.at ?? (s.night === 1 ? watchFrom(1) : null);
+  const stale = since === null || s.minute - since > 50;
   return all.filter((o) => o.id === 'stove' || (o.id === 'level' && stale));
 }
 
@@ -2068,53 +2130,152 @@ function say(s: GameState, who: Said['who'], text: string, kind: Said['kind']) {
 
 // ---------- dawn ----------
 
-function aboutYou(s: GameState, k: KeeperState, overtopped: boolean): string {
-  if (overtopped)
-    return k.id === 'dai'
+/** What one keeper lived through tonight, as far as his parting words depend on it. */
+export interface NightFacts {
+  id: KeeperId;
+  night: number;
+  overtopped: boolean;
+  /** Water went over the spillway lip. */
+  spilled: boolean;
+  mill: Dawn['mill'];
+  /** The desk had the gate at two turns or more for an hour, well before the storm's peak. */
+  openedEarly: boolean;
+  /** He fell asleep on watch without being told to rest. */
+  dozed: boolean;
+  /** He took a nap because the desk asked him to. */
+  sentToSleep: boolean;
+  /** The desk reached him some other way: a talk, a standing request or a shared task. */
+  otherContact: boolean;
+  asked: number;
+  insisted: number;
+  complied: number;
+  refused: number;
+  turns: number;
+  trustGained: number;
+}
+
+/**
+ * The one thing he says about the desk at first light. The gravest event of the night comes first, so he never
+ * praises a night that went wrong, and each line needs the fact it names.
+ */
+export function aboutYou(f: NightFacts): string {
+  if (f.id === 'bilal') {
+    // Relief cover for one night: he reads gauges and never works the gate.
+    if (f.overtopped) return 'The water came over the dam. I have no words for it.';
+    if (f.mill === 'flooded')
+      return 'Mill Lane flooded before they were warned in time. I am sorry for them.';
+    if (f.dozed) return 'I fell asleep. I had already done a day’s work.';
+    return f.asked === 0 && !f.otherContact
+      ? 'You did not need me for much tonight.'
+      : 'I read the gauges as well as I could. Good morning.';
+  }
+  const dai = f.id === 'dai';
+  if (f.overtopped)
+    return dai
       ? 'Water came over the dam. I have worked here for thirty years, and water came over the dam.'
       : 'I’m sorry, sir. I didn’t expect the water to come over the dam. Nobody told me.';
-  const p = personOf(s, k.id);
-  const dt = trustOf(p) - k.trustAtOpen;
-  const n = k.night;
-  const dai = k.id === 'dai';
-  if (n.complied >= 2)
+  const turn = (xs: [string, string]) => xs[f.night % 2] as string;
+  if (f.mill === 'flooded')
     return dai
-      ? `You insisted ${n.complied} times. I don’t forget that.`
-      : 'I did everything you said, sir. I did everything.';
-  if (n.complied === 1)
+      ? turn([
+          'The dam held. Mill Lane did not stay dry, and nobody warned them in time. I keep thinking about that.',
+          'There is water in Mill Lane this morning. They should have heard from us first.',
+        ])
+      : turn([
+          'Mill Lane flooded, sir. Nobody told them in time.',
+          'There’s water in the lane this morning, sir. I wish we had warned them sooner.',
+        ]);
+  if (f.mill === 'saved')
     return dai
-      ? 'You insisted once. Once is enough.'
-      : 'You had to ask me twice for one job. I’m sorry, sir.';
+      ? 'The lane flooded, but you had them warned in time. That is worth something.'
+      : 'You warned the lane in time, sir. They got their things upstairs.';
+  // He gave way against his own judgement at least once.
+  if (f.insisted >= 2 && f.complied >= 1)
+    return dai
+      ? `You insisted ${f.insisted} times. I don’t forget that.`
+      : 'I did what you said, sir, even when I wasn’t sure.';
+  if (f.insisted === 1 && f.complied >= 1)
+    return dai ? 'You insisted once. Once is enough.' : 'You had to insist, sir. I’m sorry.';
   // Drawing her down before the storm is the whole job, and a keeper says so.
-  const from = watchFrom(s.night);
-  const early = s.series.some((x) => x.m >= from && x.m - from < planOf(s).storm.peakAt - 120 && x.gate >= 2);
-  if (early && n.turns > 0)
+  if (f.openedEarly && f.spilled)
     return dai
-      ? 'You lowered the water level at the dam before the rainwater arrived. That’s the job. Morgan did that.'
+      ? 'You had the gate open early. The water still went over the spillway lip. It was that kind of night.'
+      : 'We opened early, sir, and the water still reached the spillway.';
+  if (f.openedEarly)
+    return dai
+      ? 'You had the gate open before the worst of the rain. That’s the job. Morgan did that.'
       : 'Mr Pugh said opening early was right, sir. He said it to me, not to you.';
-  if (n.naps > 0 && dai) return 'You sent me to sleep on watch. Nobody did that in thirty years.';
-  if (n.naps > 0) return 'Thank you for the sleep, sir. I didn’t say, but I needed it.';
-  if (n.asked === 0)
+  if (f.dozed)
+    return dai
+      ? turn([
+          'I fell asleep on watch. Write it down. I won’t argue.',
+          'I closed my eyes, and time went by. A man on watch should not do that.',
+        ])
+      : turn([
+          'I fell asleep, sir. I’m sorry. I only sat down for a minute.',
+          'I was asleep when I should have been awake, sir. I know it.',
+        ]);
+  if (f.sentToSleep)
+    return dai
+      ? 'You sent me to sleep on watch. Nobody did that in thirty years.'
+      : 'Thank you for the sleep, sir. I didn’t say, but I needed it.';
+  // He agreed each time, but he heard every one of them as an order.
+  if (f.insisted >= 2 && dai) return `You insisted ${f.insisted} times. I don’t forget that.`;
+  if (f.asked === 0 && !f.otherContact)
     return dai
       ? 'You were quiet on the radio tonight. Were you even there?'
       : 'You didn’t need me tonight, sir?';
-  if (n.asked > 14)
+  if (f.asked > 14)
     return dai
       ? 'You had me walk up and down those steps all night.'
       : 'I did a lot of walking tonight, sir. It’s fine. It’s fine.';
-  if (dt > 0.01)
-    return dai
-      ? 'You asked me properly. Not many people do.'
-      : 'You listen, sir. The people at my last workplace didn’t listen.';
-  if (n.refused >= 1)
-    return dai ? 'I said no once. You accepted it. That was good.' : 'I’m sorry I couldn’t do it earlier.';
-  const pick = (xs: string[]) => xs[(s.night + KEEPERS.indexOf(k.id)) % xs.length] as string;
-  return dai
-    ? pick(['It was a long night. You were there for it.', 'The old dam held. It usually does.'])
-    : pick([
-        'I wish you a good night, sir. I mean, a good morning.',
-        'I think I’m learning how to use the wheel.',
-      ]);
+  if (f.insisted === 0 && f.asked > 0) {
+    if (f.refused >= 1)
+      return dai
+        ? 'I said no to you tonight. You accepted it. That was good.'
+        : 'I’m sorry I couldn’t do it earlier.';
+    if (f.trustGained > 0.01)
+      return dai
+        ? 'You asked me properly. Not many people do.'
+        : 'You listen, sir. The people at my last workplace didn’t listen.';
+  }
+  if (dai) return turn(['It was a long night. You were there for it.', 'The old dam held. It usually does.']);
+  return f.night % 2 && f.turns > 0
+    ? 'I think I’m learning how to use the wheel.'
+    : 'I wish you a good night, sir. I mean, a good morning.';
+}
+
+function nightFacts(
+  s: GameState,
+  k: KeeperState,
+  night: Pick<NightFacts, 'overtopped' | 'spilled' | 'mill'>,
+): NightFacts {
+  const from = watchFrom(s.night);
+  const early = s.series.filter(
+    (x) => x.m >= from && x.m - from < planOf(s).storm.peakAt - 120 && x.gate >= 2,
+  );
+  const tonight = s.inputs.slice(0, s.applied).filter((i) => i.at >= from);
+  return {
+    ...night,
+    id: k.id,
+    night: s.night,
+    // The series has one point every five minutes.
+    openedEarly: early.length >= 12,
+    dozed: k.dozes.length > 0,
+    sentToSleep: k.orderedNap === true,
+    otherContact: tonight.some(
+      (i) =>
+        (i.kind === 'talk' && i.person === k.id) ||
+        (i.kind === 'standing' && i.keeper === k.id) ||
+        i.kind === 'outcome',
+    ),
+    asked: k.night.asked,
+    insisted: k.night.insisted,
+    complied: k.night.complied,
+    refused: k.night.refused,
+    turns: k.night.turns,
+    trustGained: trustOf(personOf(s, k.id)) - k.trustAtOpen,
+  };
 }
 
 /** Retain the actual HF review of this watch before a later morning review replaces it.
@@ -2240,8 +2401,14 @@ function closeNight(s: GameState, overtopped: boolean) {
       .filter((k) => k.on && !physicallyAway(s, k.id))
       .map((k) => ({
         id: k.id,
-        line: s.rules ? (k.watchReviewLine ?? '') : reviewLine(personOf(s, k.id)),
-        aboutYou: aboutYou(s, k, overtopped),
+        // His own review may count the watch as kept although he slept through part of it.
+        line:
+          s.rules && k.dozes.length && k.watchReview?.kept.includes('my watch')
+            ? ''
+            : s.rules
+              ? (k.watchReviewLine ?? '')
+              : reviewLine(personOf(s, k.id)),
+        aboutYou: aboutYou(nightFacts(s, k, { overtopped, spilled: maxLevel > LIP, mill })),
       })),
   };
   s.dawns.push(dawn);
@@ -2261,12 +2428,25 @@ export interface Export {
 }
 
 export function exportRun(s: GameState, framework: string): Export {
-  return { game: GAME_VERSION, framework, seed: s.seed, inputs: s.inputs, state: cloneState(s) };
+  return { game: GAME_VERSION, framework, seed: s.seed, inputs: s.inputs, state: savedState(s) };
 }
 
-export function cloneState(s: GameState): GameState {
+/**
+ * The state a save, a download and a lab record keep. It leaves out the person engine's own history, which made up
+ * 97 percent of a late save (6 million characters on night 11, more than a browser's local storage holds). Opening
+ * a run rebuilds that history from the seed and the inputs, and compares the result with this state.
+ */
+export function savedState(s: GameState): GameState {
   const detached = displayArchive(s);
   if (detached) return structuredClone(detached);
+  return {
+    ...structuredClone({ ...s, people: [] }),
+    hf: archiveWatch(s.people[0]!, false),
+  } as unknown as GameState;
+}
+
+/** A complete copy that can go on being played: only the owner of the live run can make one. */
+export function cloneState(s: GameState): GameState {
   return { ...structuredClone({ ...s, people: [] }), hf: archiveWatch(s.people[0]!) } as unknown as GameState;
 }
 export function restoreState(json: GameState): GameState {
@@ -2294,7 +2474,11 @@ export function replay(
       !Number.isInteger(until))
   )
     throw new Error('Invalid replay frontier.');
-  const s = newGame(seed, chapter, rules);
+  return carryOn(newGame(seed, chapter, rules), inputs, until, applied);
+}
+
+/** Goes on from a live run with the inputs that came after it. */
+export function carryOn(s: GameState, inputs: readonly Input[], until?: number, applied?: number): GameState {
   let previous = s.minute;
   for (const inp of inputs) {
     if (applied !== undefined && (!Number.isInteger(inp.at) || inp.at < previous || inp.at > until!))

@@ -15,6 +15,7 @@
  * Grain shortage changes the offered prospects, not an adult’s consent. Not covered: divorce, illness by name (HF chronic conditions run underneath), inheritance of houses,
  * trade.
  */
+
 import { DEFAULT_NORMS } from '@adam0white/human-framework';
 import { type Affordance, actorAt, actorRuntime, type Person, readActor } from './actor.ts';
 import { acquaintance } from './actor-effects.ts';
@@ -59,7 +60,7 @@ import {
 import { minuteMs } from './hf4.ts';
 import { watchPerson } from './hf4-authoring.ts';
 import { careCandidates, isHere, KEEPER_ID, nameOf, personOf, them, villager } from './people.ts';
-import { quietWatchRules } from './rules.ts';
+import { bidFarewell } from './remember.ts';
 import {
   type ChronicleLine,
   nextRandom,
@@ -174,14 +175,14 @@ export function ageOf(p: Person, now: number): number {
 }
 
 /**
- * The day of the year the run's clock starts on. In scenario 28 the chronicle opens deep in its first winter, so the
+ * The day of the year the run's clock starts on. The chronicle opens deep in its first winter, so the
  * player's nights are followed by the last weeks of the snow, not by twelve unplayed weeks. Later winters are whole.
  */
 export const FIRST_DAY = 60;
 
 /** The absolute day number of day 0 of this year. */
 export function yearOrigin(s: WatchState, year = s.year): number {
-  return (year - 1) * 365 - (quietWatchRules(s) ? FIRST_DAY : 0);
+  return (year - 1) * 365 - FIRST_DAY;
 }
 
 export function dayOfYear(s: WatchState, minute = s.minute): number {
@@ -200,9 +201,13 @@ export function seasonNow(s: WatchState): Season {
 }
 
 /** Adds a line to the permanent chronicle. */
+/** The year as it is told: a new one begins when the thaw is over. The village counts (`s.year`) from winter to winter. */
+export const toldYear = (year: number, season: Season): number => (season === 'winter' ? year : year + 1);
+
 export function chronicle(s: WatchState, kind: ChronicleLine['kind'], text: string, who?: WatcherId): void {
   const line: ChronicleLine = { year: s.year, season: seasonNow(s), minute: s.minute, kind, text };
   if (who !== undefined) line.who = who;
+  if (s.phase === 'thaw') line.thaw = true;
   s.chronicle.push(line);
 }
 
@@ -581,25 +586,27 @@ export function starve(s: WatchState, p: Person): void {
   const age = Math.floor(ageOf(p, s.minute));
   die(p);
   tellDeath(s.community, p, s.minute);
-  chronicle(
-    s,
-    'death',
+  const line =
     age < 15
       ? `${v.name} died of hunger in the spring, a child of ${age}. The village buried ${them(s, p.id)} by the mill.`
-      : `${v.name} did not live to see the new grain. The hunger took ${them(s, p.id)} in the spring, at ${age}.`,
-    p.id,
-  );
+      : `${v.name} did not live to see the new grain. The hunger took ${them(s, p.id)} in the spring, at ${age}.`;
+  chronicle(s, 'death', line, p.id);
+  bidFarewell(s, p, line);
   gone(s, p.id, 'dead');
 }
 
 /** Reads a liveCommunity result's deaths into the chronicle. */
 export function readDeaths(s: WatchState, events: { kind: string; personId?: string }[]): void {
-  for (const e of events) {
-    if (e.kind !== 'died' || !e.personId) continue;
-    const p = personOf(s, e.personId);
-    const v = s.cast[e.personId];
+  // Whoever is dead by their body is told too: the event of a death in a played night is not handed on.
+  const dead = new Set(events.flatMap((e) => (e.kind === 'died' && e.personId ? [e.personId] : [])));
+  for (const p of s.community.people) if (!p.body.alive) dead.add(p.id);
+  for (const id of dead) {
+    const p = personOf(s, id);
+    const v = s.cast[id];
     if (!p || !v || v.status !== 'here') continue;
-    chronicle(s, 'death', deathLine(s, p), p.id);
+    const line = deathLine(s, p);
+    chronicle(s, 'death', line, p.id);
+    bidFarewell(s, p, line);
     gone(s, p.id, 'dead');
   }
 }

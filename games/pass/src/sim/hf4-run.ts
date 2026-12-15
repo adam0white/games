@@ -5,9 +5,10 @@ import {
   createRun,
   type DeepReadonly,
   exportRun,
-  exportRunJournal,
+  exportRunCopy,
   forkRun,
   type HostRequest,
+  hasFullHistory,
   type Input,
   type InspectQuery,
   inspect,
@@ -18,17 +19,15 @@ import {
   type Result,
   type Run,
   type RunArchive,
-  type RunJournalArchive,
-  type RunJournalChunk,
-  type RunJournalCursor,
+  type RunCopy,
   type RunSpec,
   replay,
   restoreRun,
-  restoreRunJournal,
+  restoreRunCopy,
   type StepResult,
   step,
+  trimRun,
 } from '@adam0white/human-framework';
-import type { Slices } from './slices.ts';
 
 export const MINUTE_MS = 60_000;
 // /2 settles guest requests before withdrawing their offers and confirms actual starts.
@@ -57,12 +56,32 @@ export interface KitchenRunState {
     status: string;
   }[];
 }
+/** What the kitchen notes of a closed day. The framework's own journal of the past is not kept in a save. */
+export interface ClosedDay {
+  day: number;
+  trust: { voiceId: string; delta: number }[];
+  habits: { action: string; direction: 'up' | 'down' }[];
+  actions: { action: string; done: number; prompted: number }[];
+}
+/** Sunday looks back over one week. */
+const DAYS_KEPT = 7;
 export interface KitchenCheckpoint {
   schema: 'pass-hf4/2';
   archive: DeepReadonly<RunArchive>;
   ingress: { minute: number; phase: number; serial: number };
   offers: [string, Offer[]][];
+  days?: Record<string, ClosedDay[]>;
   pending?: DeepReadonly<StepResult>;
+}
+/** What this game keeps beside the framework's own copy of the run. */
+export interface KitchenRunHost {
+  schema: 'pass-hf4/2';
+  at: number;
+  state: KitchenRunState;
+  pending?: DeepReadonly<StepResult>;
+  ingress: KitchenCheckpoint['ingress'];
+  offers: KitchenCheckpoint['offers'];
+  days: Record<string, ClosedDay[]>;
 }
 export type ActualOutcome = NonNullable<ActionResolution['outcome']>['actual'];
 /** A callback reports world facts. It must not mutate the live kitchen during staging. */
@@ -80,30 +99,6 @@ const FIDELITY = { mode: 'daily', dayMs: 86_400_000, anchor: 0 } as const;
 const worldData = (s: KitchenRunState) =>
   JSON.parse(JSON.stringify({ active: s.active, completedCount: s.completedCount }));
 
-type Transaction = { until: number; inputs: Input[]; fidelity: typeof FIDELITY };
-/** Read a journal chunk's documented value pool. The digest comparison after execution proves the reading. */
-function chunkHistory(chunk: DeepReadonly<RunJournalChunk>): Transaction[] {
-  const { root, pool } = chunk.history as { root: number; pool: readonly unknown[] };
-  const first = pool[0];
-  if (first !== null && typeof first === 'object' && !Array.isArray(first))
-    return JSON.parse((first as { json: string }).json);
-  const values: unknown[] = [];
-  for (const node of pool) {
-    if (!Array.isArray(node)) {
-      values.push(node);
-      continue;
-    }
-    const parts = node.slice(1).map((reference: number) => values[reference]);
-    if (node[0] === 0) values.push(parts);
-    else {
-      const entries: [string, unknown][] = [];
-      for (let i = 0; i < parts.length; i += 2) entries.push([parts[i] as string, parts[i + 1]]);
-      values.push(Object.fromEntries(entries));
-    }
-  }
-  return structuredClone(values[root]) as Transaction[];
-}
-
 /** One community Run. Actor state is read through inspect, never through archive internals. */
 export class KitchenRun {
   private readonly run: Run;
@@ -115,6 +110,7 @@ export class KitchenRun {
   private pending?: DeepReadonly<StepResult>;
   /** Answers to the same question about the same moment. Every accepted step empties it. */
   private answers = new Map<string, unknown>();
+  private days: Record<string, ClosedDay[]> = {};
 
   constructor(spec: RunSpec, people: readonly PersonAuthoring[]) {
     if (JSON.stringify(spec.host) !== JSON.stringify(HF4_HOST)) throw new Error('Wrong Pass host schema.');
@@ -137,48 +133,43 @@ export class KitchenRun {
     return KitchenRun.fromRun(value, run);
   }
 
-  static restoreJournal(value: Omit<KitchenCheckpoint, 'archive'>, journal: DeepReadonly<RunJournalArchive>) {
-    if (value.schema !== HF4_HOST.schema) throw new Error('Keep this file. This kitchen needs a new game.');
-    const recovered = admitted(restoreRunJournal(journal));
-    const archive = exportRun(recovered.run);
-    const run = KitchenRun.fromRun({ ...value, archive }, recovered.run);
-    return { run, cursor: recovered.cursor };
+  /** A run from the copy this page stored itself. Nothing is played again. A refusal throws. */
+  static fromCopy(host: KitchenRunHost, saved: RunCopy): KitchenRun {
+    if (host.schema !== HF4_HOST.schema) throw new Error('This kitchen needs a new game.');
+    const restored = Object.create(KitchenRun.prototype) as KitchenRun;
+    Object.assign(restored, {
+      run: admitted(restoreRunCopy(saved)),
+      engineStamp: saved.engine,
+      at: host.at,
+      state: structuredClone(host.state),
+      pending: host.pending,
+      ingress: { ...host.ingress },
+      offers: new Map(structuredClone(host.offers)),
+      days: structuredClone(host.days),
+      answers: new Map(),
+    });
+    return restored;
   }
 
-  /**
-   * `restoreJournal` in short pieces. It executes the same accepted transactions, then records them again
-   * chunk by chunk. A chunk's digest covers its whole history and every chunk before it, so an equal digest
-   * means an equal history. Any difference refuses the save.
-   */
-  static *restoreJournalSlices(
-    value: Omit<KitchenCheckpoint, 'archive'>,
-    journal: DeepReadonly<RunJournalArchive>,
-  ): Slices<{ run: KitchenRun; cursor: RunJournalCursor }> {
-    if (value.schema !== HF4_HOST.schema) throw new Error('Keep this file. This kitchen needs a new game.');
-    const differs = () => new Error('The saved kitchen does not match its own history.');
-    const run = admitted(createRun(structuredClone(journal.opening.initial.spec) as RunSpec));
-    for (const person of journal.opening.initial.people)
-      admitted(createPerson(run, structuredClone(person) as PersonAuthoring));
-    let saved = admitted(exportRunJournal(run));
-    if (saved.opening?.digest !== journal.opening.digest) throw differs();
-    for (const chunk of journal.chunks) {
-      for (const transaction of chunkHistory(chunk)) {
-        const reached = admitted(
-          step(run, {
-            until: transaction.until,
-            inputs: transaction.inputs,
-            fidelity: transaction.fidelity,
-          }),
-        );
-        yield reached.at / MINUTE_MS;
-      }
-      saved = admitted(exportRunJournal(run, saved.cursor));
-      if (saved.chunk?.digest !== chunk.digest) throw differs();
-      yield saved.head.at / MINUTE_MS;
-    }
-    if (saved.head.digest !== journal.head.digest || saved.head.ordinal !== journal.head.ordinal)
-      throw differs();
-    return { run: KitchenRun.fromRun({ ...value, archive: exportRun(run) }, run), cursor: saved.cursor };
+  /** This run as it stands, without the framework's journal of the past: it goes on the same way. The two parts belong together and with the kitchen of the same moment. */
+  copy(): { host: KitchenRunHost; run: RunCopy } {
+    return {
+      host: {
+        schema: HF4_HOST.schema,
+        at: this.at,
+        state: structuredClone(this.state),
+        ...(this.pending ? { pending: this.pending } : {}),
+        ingress: { ...this.ingress },
+        offers: structuredClone([...this.offers]),
+        days: structuredClone(this.days),
+      },
+      run: exportRunCopy(this.run, { recent: true }),
+    };
+  }
+
+  /** Drops the framework's journal of the past from memory. The run goes on the same way. It cannot be undone. */
+  forgetPast() {
+    trimRun(this.run);
   }
 
   /** A second run from this exact moment. Nothing done to it reaches this one. */
@@ -192,6 +183,7 @@ export class KitchenRun {
       pending: this.pending,
       ingress: { ...this.ingress },
       offers: new Map(structuredClone([...this.offers])),
+      days: structuredClone(this.days),
       answers: new Map(),
     });
     return copy;
@@ -239,6 +231,7 @@ export class KitchenRun {
       pending: value.pending,
       ingress: structuredClone(value.ingress),
       offers: new Map(structuredClone(value.offers)),
+      days: structuredClone(value.days ?? {}),
       answers: new Map(),
     });
     return restored;
@@ -257,6 +250,14 @@ export class KitchenRun {
   get active(): readonly KitchenActivity[] {
     return structuredClone(this.state.active);
   }
+  /** The step the kitchen still owes an answer to, if any. */
+  get unresolved() {
+    return this.pending;
+  }
+  /** The last seven days this person closed. */
+  closedDays(person: string): readonly ClosedDay[] {
+    return this.days[person] ?? [];
+  }
   get completed() {
     return structuredClone(this.state.completed);
   }
@@ -266,28 +267,23 @@ export class KitchenRun {
   clearCompleted() {
     this.state.completed = [];
   }
+  /** The framework's archive holds every step since the start. It is incomplete once the past is dropped. */
+  private archive() {
+    if (!hasFullHistory(this.run)) throw new Error('This kitchen no longer holds its whole past.');
+    return exportRun(this.run);
+  }
   checkpoint(): KitchenCheckpoint {
     return {
       schema: HF4_HOST.schema,
-      archive: exportRun(this.run),
+      archive: this.archive(),
       ...(this.pending ? { pending: this.pending } : {}),
       ingress: { ...this.ingress },
       offers: [...this.offers].map(([id, offers]) => [id, structuredClone(offers)]),
-    };
-  }
-  journal(cursor?: RunJournalCursor) {
-    return admitted(exportRunJournal(this.run, cursor));
-  }
-  journalHost(): Omit<KitchenCheckpoint, 'archive'> {
-    return {
-      schema: HF4_HOST.schema,
-      ...(this.pending ? { pending: this.pending } : {}),
-      ingress: { ...this.ingress },
-      offers: [...this.offers].map(([id, offers]) => [id, structuredClone(offers)]),
+      days: structuredClone(this.days),
     };
   }
   verify() {
-    return admitted(replay(exportRun(this.run)));
+    return admitted(replay(this.archive()));
   }
   inspect(query: InspectQuery) {
     return this.answer('inspect', query, () => admitted(inspect(this.run, query)));
@@ -376,10 +372,28 @@ export class KitchenRun {
     }
   }
 
+  /** Every step of the run goes through here, so no closed day is missed. */
+  private take(until: number, inputs: readonly Input[]): DeepReadonly<StepResult> {
+    const result = admitted(step(this.run, { until, inputs, fidelity: FIDELITY }));
+    for (const { person, data } of result.events)
+      if (person && data.kind === 'day-closed') {
+        const { day, trust, habits, actions } = data.record;
+        this.days[person] = [
+          ...(this.days[person] ?? []),
+          {
+            day,
+            trust: trust.map(({ voiceId, delta }) => ({ voiceId, delta })),
+            habits: habits.map(({ action, direction }) => ({ action, direction })),
+            actions: actions.map(({ action, done, prompted }) => ({ action, done, prompted })),
+          },
+        ].slice(-DAYS_KEPT);
+      }
+    return result;
+  }
   /** Stop after admission when a caller needs to save an unresolved boundary. */
   boundary(until: number, inputs: readonly Input[] = []): DeepReadonly<StepResult> {
     this.answers.clear();
-    const result = admitted(step(this.run, { until, inputs, fidelity: FIDELITY }));
+    const result = this.take(until, inputs);
     this.at = result.at;
     this.pending = result.boundary.type === 'world-required' ? result : undefined;
     return result;
@@ -396,7 +410,7 @@ export class KitchenRun {
     let batch = inputs;
     const events: DeepReadonly<StepResult>['events'][number][] = [];
     for (let count = 0; count < 10000; count++) {
-      const result = pending ?? admitted(step(this.run, { until, inputs: batch, fidelity: FIDELITY }));
+      const result = pending ?? this.take(until, batch);
       pending = undefined;
       this.at = result.at;
       events.push(...result.events);
@@ -410,7 +424,7 @@ export class KitchenRun {
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
         .map((request) => this.receipt(request, candidate, world));
       // HF validates all receipts atomically. Publish host state only after that admission.
-      const accepted = admitted(step(this.run, { until, inputs: receipts, fidelity: FIDELITY }));
+      const accepted = this.take(until, receipts);
       this.state = candidate;
       pending = accepted;
       batch = [];

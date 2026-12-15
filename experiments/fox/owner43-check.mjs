@@ -122,7 +122,7 @@ for(const recommended of [false,true]){
   assert.ok(q.sameProps>=q.before);
   const p=await open(d);p.press('curtain');
   assert.ok(!p.get('rates').hidden);
-  assert.equal(p.get('rates').textContent,'now 22.9 · after 16.5 · rebuilt '+W.number(q.sameProps)+' a second, about 1 min');
+  assert.equal(p.get('rates').textContent,'now 22.9 · after 16.5 · rebuilt '+W.number(q.sameProps)+' a second, old pay back in about 1 min');
   assert.equal(p.get('reset').textContent,'Hold to Bow');
   assert.equal(p.get('reset').getAttribute('aria-label'),'Hold to Bow');
   assert.ok(act(s,{type:'encore'}));step(s,54);

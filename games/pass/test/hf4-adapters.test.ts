@@ -73,12 +73,12 @@ it('records every custom completion when one community tick finishes two cooks',
   tick(restored.chef, restored.minute + 4);
   expect(s.kitchen.conversations[0]?.completed).toBeGreaterThan(s.minute);
   expect(s.kitchen.guests[0]?.outcome).toBe('explained');
-  expect(s.said.filter((line) => line.text.includes('I have told the table'))).toHaveLength(1);
+  expect(s.said.filter((line) => line.text.includes('that their order keeps its place'))).toHaveLength(1);
   expect(JSON.parse(JSON.stringify(cloneState(restored)))).toEqual(JSON.parse(JSON.stringify(cloneState(s))));
   const saved = JSON.parse(JSON.stringify(s.kitchen));
   tick(s.chef, s.minute + 5);
   expect(s.kitchen).toEqual(saved);
-  expect(s.said.filter((line) => line.text.includes('I have told the table'))).toHaveLength(1);
+  expect(s.said.filter((line) => line.text.includes('that their order keeps its place'))).toHaveLength(1);
   expect(verifyCommunity(s.chef).verified).toBe(true);
 }, 120000);
 

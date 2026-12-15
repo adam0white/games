@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { create, step, stars, LAST_STAGE, DT, SPEED, GAP, R_MOM, R_DUCK, LINE_MAX, QUACK_TIME, QUACK_SQUEEZE, TRAITS,
+import { create, step, stars, callable, QUACK_CALL, LAST_STAGE, DT, SPEED, GAP, R_MOM, R_DUCK, LINE_MAX, QUACK_TIME, QUACK_SQUEEZE, TRAITS,
   hitAny, moveMom, pathAt, stepDelay, duskRate, WAIT_APART, SETTLE, endlessAhead } from './sim.js';
 import { bands, checkpointsReached, routeCheck } from './route.mjs';
 import { LEVELS } from './levels.js';
@@ -322,6 +322,23 @@ function campaign() {
 // target point and the quack), an idle player must bring nobody home, and holding straight for the nest must do
 // worse than the planner on most stages. Each new idea is then switched off (--off) on its lesson stage, and the
 // outcome for a plain player must move: the idea changes what happens, it is not scenery.
+// A quack calls the waiting ducklings inside the ring (QUACK_CALL). One outside stays, one with a log in between goes
+// back unharmed, and calling alone gives no same-feel stage away.
+function calling() {
+  const pond = (x, y, extra) => { const s = create({ stage: 2 }); s.hazards = []; s.rocks = []; s.line = []; s.arrived = [{}, {}, {}]; s.lost = [{ ...s.lost[0], x, y, flee: 0 }]; Object.assign(s.mom, { x: .5, y: .5, vx: 0, vy: 0 }); extra?.(s); return s; };
+  const wait = s => { const seen = []; step(s, null, true); seen.push(...s.events); for (let i = 0; i < 120; i++) { step(s, null); seen.push(...s.events); } return seen.map(e => e.type); };
+  const near = pond(.5 + QUACK_CALL - .01, .5), far = pond(.5 + QUACK_CALL + .01, .5);
+  assert.ok(wait(near).includes('join') && near.line.length === 1, 'a duckling inside the ring swims to her');
+  assert.ok(!wait(far).includes('quack') && far.lost.length === 1 && far.quackCool === 0, 'one outside stays, and the quack is not spent');
+  const row = create({ stage: 25 }).hazards.find(h => h.kind === 'log');
+  const cut = pond(.5, .5, s => { s.safe = 99; s.hazards = [{ ...row, half: 2, y: .6, y0: .54, y1: .66 }]; s.lost[0].y = .5 + QUACK_CALL - .01; }), home = cut.lost[0].y;
+  let back = false; for (let i = 0; i < 1200 && !back; i++) { step(cut, null, true); back = cut.events.some(e => e.type === 'uncall'); }
+  assert.ok(back && cut.lost.length === 1 && cut.lost[0].y === home && !cut.lost[0].scared && !cut.scatters, 'a log in between sends it back unharmed');
+  const held = act => s => ({ ...act(s), quack: callable(s).length > 0 });
+  assert.deepEqual(SAME_FEEL.filter(stage => Math.max(...[straight, tapper()].map(a => stars(play({ stage }, held(a), 40).s))) >= 2), [], 'straight on with a quack for every duckling in the ring earns no two stars there');
+  console.log('calling: ring, refusal, log and same-feel stages pass');
+}
+
 function marshLake() {
   const table = [], first = HAND_TUNED + 1;
   for (let stage = first; stage <= LAST_STAGE; stage++) {
@@ -546,7 +563,7 @@ function removals() {
 
 if (process.argv[1]?.endsWith('bots.mjs')) {
   const start = performance.now();
-  if (process.argv[2] !== 'endless') campaign();
+  if (process.argv[2] !== 'endless') { campaign(); calling(); }
   if (process.argv[2] !== 'campaign') endless();
   console.log(`Passed in ${((performance.now() - start) / 1000).toFixed(2)}s`);
 }

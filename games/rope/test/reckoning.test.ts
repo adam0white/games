@@ -124,7 +124,7 @@ it('counts only recorded history at the closed season', async () => {
   d.climb.climbNo = 3;
   d.debriefPage();
   d.advance();
-  expect(d.season.history).toHaveLength(1);
+  await vi.waitFor(() => expect(d.season.history).toHaveLength(1), { timeout: 20_000 });
   expect(document.querySelector('#reckoning-tally')?.hasAttribute('hidden')).toBe(true);
   reveal();
   expect(document.querySelector('[data-reckoning-result]')?.textContent).toContain(

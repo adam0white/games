@@ -1,7 +1,7 @@
 import { replay as replayHF } from '@adam0white/human-framework';
 import { expect } from 'vitest';
 import { type ClimbState, snapshot } from '../src/sim/climb.ts';
-import { archiveOf } from '../src/sim/hf4.ts';
+import { archiveOf } from './archive.ts';
 
 /** Verify the complete public HF archive and ensure reading it leaves the game unchanged. */
 export function expectArchiveReplay(s: ClimbState): void {

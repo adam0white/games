@@ -19,7 +19,7 @@ import {
   startClimb,
   step,
 } from '../src/sim/climb.ts';
-import { ENGINE_VERSION } from '../src/sim/hf4.ts';
+import { ENGINE_VERSION, forkState, packState } from '../src/sim/hf4.ts';
 import { memberOf } from '../src/sim/party.ts';
 import { exportClimb, newSeason, replayExport, type SeasonState } from '../src/sim/season.ts';
 import { hurtCall } from '../src/ui/calls.ts';
@@ -116,17 +116,16 @@ async function boot(seed = 20261030): Promise<Driver> {
   await game.boot();
   const { season, climb } = newSeason(seed);
   await (game as unknown as Driver).resume({
-    v: 2,
+    v: 3,
     ownership: {
       runId: 'local-test-fixture',
       heads: [],
       sources: [],
-      archives: [],
       fileOrigin: false,
       localOnly: true,
     },
     engine: ENGINE_VERSION,
-    state: snapshot(climb),
+    state: packState(climb),
     season,
     start: season.start,
     inputs: [],
@@ -554,7 +553,7 @@ it('R1: native Skip stops on the minute a member left earshot when nothing else 
   const before = inEarshot(d.climb);
   expect(before).toContain('wren');
   // Independent reference: the same minute stepped whole on a copy leaves only Wren out of earshot, and opens no call.
-  const reference = JSON.parse(snapshot(d.climb)) as ClimbState;
+  const reference = forkState(d.climb);
   step(reference);
   expect(before.filter((id) => !inEarshot(reference).includes(id))).toEqual(['wren']);
   expect(attentionNeeded(reference)).toBe(false);
@@ -591,7 +590,7 @@ async function pairWindowStop(mode: 'apart' | 'together'): Promise<string> {
   const wasOpen = ropeWindow(c);
   expect(wasOpen !== null).toBe(mode === 'apart');
   // Reference: the same minute stepped whole on a copy flips only the window, with everyone audible and no call open.
-  const reference = JSON.parse(snapshot(c)) as ClimbState;
+  const reference = forkState(c);
   step(reference);
   expect(ropeWindow(reference) !== null).toBe(mode === 'together');
   expect(inEarshot(reference)).toEqual(before);
@@ -670,7 +669,7 @@ it('R1/R3: on a played climb the stop is at the same minute, names who left, and
   while (d.climb.minute < LOSS_MINUTE) step(d.climb);
   expect(d.climb.minute).toBe(LOSS_MINUTE);
   const before = inEarshot(d.climb);
-  const reference = JSON.parse(snapshot(d.climb)) as ClimbState;
+  const reference = forkState(d.climb);
   step(reference);
   const lost = before.filter((id) => !inEarshot(reference).includes(id));
   expect(lost.length).toBeGreaterThan(1);

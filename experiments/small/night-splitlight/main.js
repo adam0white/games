@@ -486,6 +486,7 @@ function finishPlate() {
     const skipped = readJson(key + 'skipped', []);
     if (Array.isArray(skipped) && skipped.includes(state.id)) writeJson(key + 'skipped', skipped.filter(n => n !== state.id));
     const b = best();
+    lastDark = !exposedPlate(state.id, b);
     // Every write the campaign needs counts: a lost best or a lost finish is a session-only result too (2026-12-07 review).
     if (!(b[state.id] > 0 && b[state.id] <= state.turns)) { b[state.id] = state.turns; saved = writeJson(key + 'best', b) && saved; }
     if (state.id === COUNT) saved = write(key + 'done', '1') && saved;
@@ -505,7 +506,8 @@ function finishPlate() {
   if (!reducedMotion.matches) fx.flash = 1;
   buzz([20, 50, 35]);
   pips();
-  const finale = mode === 'plates' && state.id === COUNT, dark = finale ? firstDark() : 0;
+  // The last dark plate completes the spectrum wherever it stands (2026-12-15: only plate 18 could).
+  const finale = mode === 'plates' && (state.id === COUNT || lastDark && high === COUNT && Number.isFinite(best()[COUNT]) && !firstDark()), dark = finale ? firstDark() : 0;
   el('result-title').textContent = mode === 'daily' ? t('dailyExposed') : finale && !dark ? t('complete') : t('exposed');
   el('next').textContent = mode === 'daily' ? t('plates') : dark ? t('darkPlate', { n: dark }) : finale ? t('fromStart') : t('next');
   el('share').hidden = mode !== 'daily';
@@ -516,6 +518,7 @@ function finishPlate() {
 const exposedPlate = (n, b = best(), skipped = readJson(key + 'skipped', [])) => Number.isFinite(b[n]) || (n < high && !(Array.isArray(skipped) && skipped.includes(n)));
 // After the last plate: the first plate still dark, or 0. "Spectrum complete" used to show with plates dark and no way back
 // to them but the whole row again (2026-12-15 playtest).
+let lastDark = false;
 const firstDark = () => { for (let n = 1; n < COUNT; n++) if (!exposedPlate(n)) return n; return 0; };
 // The plates as a row of pips on the result card: lit when exposed, gold at par, ringed for the one just played.
 function pips() {

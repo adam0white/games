@@ -5,6 +5,7 @@
  * interrupt is issued. The bell, requests, combat and sleepers remain outside this action.
  */
 import { actorClock, actorRuntime, observeActor } from './actor.ts';
+import { attendedAt } from './actor-world.ts';
 import { postSection, type WatcherId } from './config.ts';
 import { inVoice, presentIds } from './night.ts';
 import { isPost, KEEPER_ID, nameOf, personOf } from './people.ts';
@@ -23,7 +24,6 @@ export interface LocalWarningState {
     post: import('./config.ts').PostId;
     perceptIds?: string[];
     queuedAtMs?: number;
-    afterEvent?: string;
   }[];
   receipts: Partial<Record<WatcherId, WarningReceipt>>;
 }
@@ -69,14 +69,9 @@ export function deliverLocalWarnings(s: WatchState, until: number): void {
   if (!w || !Number.isInteger(until)) return;
   w.pending = w.pending.filter((speech) => {
     if (speech.perceptIds) {
-      const reading = actorRuntime(s).read({
-        perspective: { kind: 'host' },
-        people: [speech.who],
-        select: ['events'],
-        ...(speech.afterEvent ? { afterEvent: speech.afterEvent } : {}),
-      });
+      const now = actorRuntime(s).time();
       if (
-        reading.at < (speech.queuedAtMs ?? Infinity) ||
+        now < (speech.queuedAtMs ?? Infinity) ||
         s.actors.queued.some(
           (input) =>
             input.at === speech.queuedAtMs &&
@@ -85,17 +80,12 @@ export function deliverLocalWarnings(s: WatchState, until: number): void {
         )
       )
         return true;
-      const heardEvent = reading.events.find(
-        (event) =>
-          event.data.kind === 'observation-attended' &&
-          speech.perceptIds?.includes(event.data.perceptId) &&
-          event.data.attention > 0,
-      );
+      const heard = attendedAt(s, speech.who, speech.perceptIds, speech.queuedAtMs);
       w.receipts[speech.who] = {
         saidAt: speech.saidAt,
-        at: (heardEvent?.at ?? speech.queuedAtMs ?? reading.at) / 60_000,
+        at: (heard ?? speech.queuedAtMs ?? now) / 60_000,
         status: 'delivered',
-        heard: !!heardEvent,
+        heard: heard !== undefined,
       };
       return false;
     }
@@ -113,13 +103,6 @@ export function deliverLocalWarnings(s: WatchState, until: number): void {
       };
       return false;
     }
-    const before = actorRuntime(s).read({
-      perspective: { kind: 'host' },
-      people: [speech.who],
-      select: ['events'],
-    });
-    const previousEvent = before.events.at(-1)?.id;
-    if (previousEvent) speech.afterEvent = previousEvent;
     speech.perceptIds = observeActor(s, p.id, [
       {
         at: until,
@@ -170,16 +153,13 @@ export function validateLocalWarningState(s: WatchState): void {
       !q ||
       typeof q.who !== 'string' ||
       !ownsWarningCast(s, q.who) ||
-      Object.keys(q).some(
-        (k) => !['who', 'saidAt', 'post', 'perceptIds', 'queuedAtMs', 'afterEvent'].includes(k),
-      ) ||
+      Object.keys(q).some((k) => !['who', 'saidAt', 'post', 'perceptIds', 'queuedAtMs'].includes(k)) ||
       !past(q.saidAt) ||
       !isPost(q.post) ||
       (q.perceptIds !== undefined &&
         (!Array.isArray(q.perceptIds) ||
           q.perceptIds.some((id) => typeof id !== 'string') ||
-          !Number.isSafeInteger(q.queuedAtMs))) ||
-      (q.afterEvent !== undefined && typeof q.afterEvent !== 'string')
+          !Number.isSafeInteger(q.queuedAtMs)))
     )
       throw new Error('Invalid pending local warning');
   }

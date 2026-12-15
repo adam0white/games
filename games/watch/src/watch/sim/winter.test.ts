@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NIGHT_LENGTH, WINTER_RULES } from './config.ts';
+import { WATCH_OLD_SAVE } from './hf4.ts';
 import { planNight } from './night.ts';
 import { type PlaytestExport, replay, ruleHash, WatchRun } from './run.ts';
 import { installActorViews } from './state.ts';
@@ -107,12 +108,10 @@ describe('scenario 12 winter choice', () => {
         inputs: [{ m: 1020, i: { k: 'winter', winter: 'milder' } }],
         endMinute: 1020,
       }),
-    ).toThrow('This chronicle was kept under the old ways of the watch; begin a new winter.');
+    ).toThrow(WATCH_OLD_SAVE);
   });
 
   it('refuses the pre-cast milder-winter fixture', () => {
-    expect(() => replay(fixture(12))).toThrow(
-      'This chronicle was kept under the old ways of the watch; begin a new winter.',
-    );
+    expect(() => replay(fixture(12))).toThrow(WATCH_OLD_SAVE);
   });
 });

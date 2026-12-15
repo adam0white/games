@@ -2,8 +2,8 @@
  * module runs in the owning worker; no editable marker or matching copy admits a
  * Person. Unsupported HF3, source families and ownership records are refused. */
 
-import { exportRun, restoreRunJournal } from '@adam0white/human-framework';
 import { canonicalPersona } from '@adam0white/lab-client';
+import { type CopySource, resumeFrom } from './live-copy.ts';
 import { checkPreparation, type Reservation } from './preparation-store.ts';
 import type { GameState } from './sim/dam.ts';
 import { chapterSources, validateChapter } from './sim/passport.ts';
@@ -53,26 +53,25 @@ function provenance(raw: any) {
     sources,
   };
 }
-export async function admitPublic(raw: any) {
+export async function admitPublic(raw: any, copies: readonly CopySource[] = []) {
   if (raw.format !== undefined) throw Error('Unsupported file format.');
   const run = raw.run ?? raw;
   await validateChapter(run.state?.chapter);
-  const state = importCurrent(run);
+  let state: GameState | null = null;
+  for (const read of copies) {
+    const copy = state ? undefined : await read();
+    if (copy) state = resumeFrom(copy, run);
+  }
+  state ??= importCurrent(run);
   const sources = raw.run ? raw.sources : (raw.castSources ?? []);
   if (canonicalPersona(sources) !== canonicalPersona(chapterSources(state.chapter)))
     throw Error('This watch has unsupported source ownership. No history was loaded.');
   if (raw.run) provenance(raw);
   return { state, sources: structuredClone(sources) as ReturnType<typeof chapterSources> };
 }
-export async function admitNative(text: string) {
+export async function admitNative(text: string, copies: readonly CopySource[] = []) {
   const raw = safeFile(text);
-  if (raw.journal !== undefined) {
-    if (!raw.run?.state?.hf || Object.hasOwn(raw.run.state.hf, 'run')) throw Error('Invalid journal save.');
-    const restored = restoreRunJournal(raw.journal);
-    if (!restored.ok) throw Error('The saved journal could not be verified.');
-    raw.run.state.hf.run = exportRun(restored.value.run);
-  }
-  const { state } = await admitPublic(raw);
+  const { state } = await admitPublic(raw, copies);
   let preparation: Reservation | undefined;
   if (raw.preparation !== undefined) {
     preparation = raw.preparation;

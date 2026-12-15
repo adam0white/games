@@ -4,7 +4,6 @@
  * state and the input log, and the export replays exactly.
  */
 
-import { inspect, type RunArchive, replay as replayHF, restoreRun } from '@adam0white/human-framework';
 import {
   canonicalPersona,
   FEEDBACK_LABELS,
@@ -40,30 +39,33 @@ import {
   personOf,
   posXY,
   queueInput,
-  replay,
+  restore,
   snapshot,
   step,
 } from '../sim/climb.ts';
-import { ALTERNATIVE_CAPTION, type Branch, outcomeWords } from '../sim/debrief.ts';
+import { ALTERNATIVE_CAPTION, type Branch, type DebriefProgress, outcomeWords } from '../sim/debrief.ts';
 import { DISCOVERIES } from '../sim/discoveries.ts';
-import { ENGINE_VERSION, FRAMEWORK_VERSION } from '../sim/hf4.ts';
+import { ENGINE_VERSION, FRAMEWORK_VERSION, forkState, packState, stateStamp } from '../sim/hf4.ts';
 import { coldAt, legsUp, routeName, SEASON } from '../sim/mountain.ts';
 import { MEMBERS, memberOf } from '../sim/party.ts';
-import { checkChapter, portableOf } from '../sim/passport.ts';
+import { portableOf } from '../sim/passport.ts';
 import {
+  DAYS_BETWEEN,
+  dayOfClimb,
   exportClimb,
   newSeason,
   nextClimb,
   nextClimbFrames,
-  replayExport,
+  rebuildFrames,
   type SeasonState,
-  validateSeasonStart,
+  tapeOf,
 } from '../sim/season.ts';
 import { haltReason, hurtCall, namesOf, promiseDue } from './calls.ts';
 import { Continuity, fileEntry, type Ownership } from './continuity.ts';
 import { type Disclosure, has, markSeen, type Note, newDisclosure, nextNote } from './disclosure.ts';
 import { DisplaySession } from './display.ts';
 import { fieldNotice } from './field.ts';
+import { breathe, runFrames } from './frames.ts';
 import { icon } from './icons.ts';
 import { lab } from './lab.ts';
 import { climbMilestones, climbScreen } from './labnames.ts';
@@ -88,9 +90,13 @@ import * as nativeStore from './store.ts';
 const SAVE_KEY = 'games-rope.save.cast.v1';
 const SLOW_MS = PACE.slowMs;
 const BUBBLE_MS = 7500;
+/** The results page settles before the game starts on the days after it. */
+const PREPARE_MS = 1500;
 
 interface Save {
-  v: 2;
+  v: 3;
+  edition?: string;
+  /** Beside this text in IndexedDB; inside it in a file and in localStorage. */
   state: string;
   season: SeasonState;
   start: string;
@@ -202,6 +208,7 @@ export class Game {
   private playing = false;
   private uiTick = 0;
   private lastSave = 0;
+  private saveEvery = 30_000;
   private menuEl: HTMLElement | null = null;
   private reckoningFacts: ReturnType<typeof factsOf>[] = [];
 
@@ -327,7 +334,7 @@ export class Game {
     this.titlePage();
     if (this.entry === 'file' && new URLSearchParams(location.search).get('tutorial') === '1') {
       const { season, climb } = newSeason(42);
-      const start = season.start ?? snapshot(climb);
+      const start = season.start ?? packState(climb);
       const text = JSON.stringify(exportClimb(start, climb, FRAMEWORK_VERSION, season.chapter, season.past));
       const prepared = await decodeFile(text);
       if (!this.current()) return;
@@ -365,10 +372,7 @@ export class Game {
     this.untrack = lab!.trackRun(
       () => {
         if (!current() || !this.climb || !this.season) return null;
-        const saved = this.load();
-        if (saved?.season.seed === this.season.seed && saved.season.climbNo === this.season.climbNo)
-          lab!.captureSave(this.recordingSave(saved));
-        return structuredClone(this.recordingExport());
+        return this.recordingExport();
       },
       {
         runKey: () => (this.climb ? `${this.climb.seed}:${this.climb.climbNo}` : 'title'),
@@ -407,7 +411,8 @@ export class Game {
     cancelAnimationFrame(this.frameId);
     this.stage?.destroy();
     this.stage = null;
-    this.debriefWorker?.terminate();
+    this.stopDebrief();
+    this.stopPreparing();
     this.scene.destroy();
     this.display.destroy();
     for (const node of [
@@ -437,10 +442,13 @@ export class Game {
       const raw = this.savedText;
       const saved = raw ? (JSON.parse(raw) as Save) : null;
       if (!saved) return null;
-      if (saved.v !== 2 || saved.engine !== ENGINE_VERSION || typeof saved.state !== 'string') {
+      if (
+        saved.v !== 3 ||
+        saved.engine !== ENGINE_VERSION ||
+        (saved.edition ?? CAST_EDITION) !== CAST_EDITION ||
+        (typeof saved.state !== 'string' && !nativeStore.holdsParts())
+      ) {
         this.unsupportedSave = true;
-        this.startupError =
-          'This saved season cannot be opened in this version of Rope. It has not been deleted. Start a new game to play.';
         return null;
       }
       return saved;
@@ -468,7 +476,6 @@ export class Game {
   private save(): void {
     if (!this.current() || !this.climb || !this.season || this.transitioning) return;
     if (this.entry !== 'native') {
-      if (this.originalFile && this.recordingAllowed()) lab!.captureSave(this.fileSession());
       return;
     }
     if (this.saveTask) {
@@ -484,20 +491,22 @@ export class Game {
     this.sheet.setAttribute('aria-busy', 'true');
     if (this.pageEl) this.pageEl.inert = true;
     this.paceEl.textContent = 'Saving. Time is paused.';
-    // Yield before materializing the full exact HF archive while time is paused.
+    // Let the pause show before the copy is made.
     this.saveTask = (async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       if (!current()) return;
-      const text = this.nativeSaveText();
-      if (!(await nativeStore.save(text, this.savedText, current))) {
+      const began = performance.now();
+      const { text, parts } = this.nativeSave();
+      if (!(await nativeStore.save(text, this.savedText, current, parts))) {
         if (current())
           this.saveNotice.textContent =
             'This progress was not saved. Storage is unavailable or another tab owns the saved season. Download this run before closing.';
         return;
       }
       this.savedText = text;
+      // Time is paused while a save is written. A slower phone saves less often.
+      this.saveEvery = Math.max(30_000, 20 * (performance.now() - began));
       if (current()) this.saveNotice.textContent = '';
-      if (current()) lab!.captureSave(this.recordingSave(JSON.parse(text)));
     })()
       .catch((error) => {
         if (current())
@@ -518,21 +527,23 @@ export class Game {
       });
   }
 
-  private nativeSaveText(): string {
+  private nativeSave(): { text: string; parts: nativeStore.Parts } {
     const climb = this.climb;
-    const s: Save = {
-      v: 2,
-      state: snapshot(climb),
+    const parts = { state: packState(climb), start: this.start };
+    const s: Omit<Save, 'state' | 'start'> & Partial<Save> = {
+      v: 3,
+      edition: CAST_EDITION,
+      ...(nativeStore.holdsParts() ? {} : parts),
       engine: ENGINE_VERSION,
-      ownership: this.continuity.ownership(),
-      season: this.season,
-      start: this.start === this.season.start ? '' : this.start,
+      // The people who left are for a file the player downloads. Every save would carry them again.
+      ownership: this.continuity.ownership(false),
+      season: { ...this.season, start: null },
       inputs: climb.inputs,
       minute: climb.minute,
       disclosure: this.disc,
       over: climb.over,
     };
-    return JSON.stringify(s);
+    return { text: JSON.stringify(s), parts };
   }
 
   private saveFinal(): void {
@@ -542,7 +553,7 @@ export class Game {
     }
     // Capture the last accepted state before synchronous teardown invalidates
     // callbacks. Queue its exact CAS after any preceding save has settled.
-    const text = this.nativeSaveText(),
+    const { text, parts } = this.nativeSave(),
       prior = this.saveTask;
     const task = (async () => {
       await prior;
@@ -550,7 +561,7 @@ export class Game {
         const owner = Game.owners.get(this.root);
         return owner === undefined || owner === this;
       };
-      if (await nativeStore.save(text, this.savedText, current)) this.savedText = text;
+      if (await nativeStore.save(text, this.savedText, current, parts)) this.savedText = text;
     })().finally(() => {
       if (Game.finalSaves.get(this.root) === task) Game.finalSaves.delete(this.root);
     });
@@ -571,7 +582,7 @@ export class Game {
       this.unsupportedSave = false;
       this.season = season;
       this.disc = newDisclosure();
-      this.begin(climb, season.start ?? snapshot(climb));
+      this.begin(climb, season.start ?? packState(climb));
       await this.continuity.recording();
     } catch (error) {
       if (!this.current()) return;
@@ -595,22 +606,28 @@ export class Game {
     if (this.entry !== 'native') return;
     if (!this.current()) return;
     try {
-      if (sv.v !== 2 || sv.engine !== ENGINE_VERSION || typeof sv.state !== 'string')
+      if (sv.v !== 3 || sv.engine !== ENGINE_VERSION)
         throw new Error(
           'This saved season cannot be checked or uses a different version. Keep it and start a fresh season.',
         );
-      const start = sv.start || sv.season.start || '';
-      if (otherEdition([start, ...(sv.season.past ?? []).map((p) => p?.start)]))
-        throw new Error(OTHER_EDITION_NATIVE);
-      if (sv.season.chapter) checkChapter(sv.season.chapter);
-      validateSeasonStart(sv.season.seed, sv.season.chapter, sv.season.past ?? [], start);
-      const retained = validatedCurrent(sv.state);
-      const c = replay(start, sv.inputs, sv.minute, undefined, retained.hfPhase);
-      if (snapshot(c) !== sv.state)
-        throw new Error('This saved season does not replay exactly. Keep it and start fresh.');
-      await this.continuity.restoreOwnership({ season: sv.season, climb: c }, sv.ownership);
+      const generation = this.pageGeneration;
+      const pressed = this.pageEl?.querySelector<HTMLButtonElement>('[data-a="continue"]');
+      if (pressed) pressed.textContent = 'Opening…';
+      // Let the button answer before the season is read: a later climb takes a moment on a phone.
+      await breathe();
+      if (!this.current() || generation !== this.pageGeneration) return;
+      const parts = typeof sv.state === 'string' ? sv : await nativeStore.loadParts(this.savedText);
+      if (!this.current() || generation !== this.pageGeneration) return;
+      if (!parts) throw new Error('Another tab has saved this season since. Open it again.');
+      const c = restore(parts.state);
+      // A finished season has no climb under way, so it keeps no start.
+      const start = parts.start || sv.season.start || '';
+      const season = { ...sv.season, start: sv.season.over ? null : start };
+      if (c.minute !== sv.minute || c.over !== sv.over || c.seed !== sv.season.seed)
+        throw new Error('This saved season does not match its own record. Keep it and start a fresh season.');
+      await this.continuity.restoreOwnership({ season, climb: c }, sv.ownership);
       if (!this.current()) return;
-      this.season = sv.season;
+      this.season = season;
       this.disc = sv.disclosure;
       this.begin(c, start, true);
       await this.continuity.recording();
@@ -623,8 +640,9 @@ export class Game {
       // Validation boundaries explicitly request a fresh start; unknown failures keep retry guidance.
       const startFresh = error instanceof Error && /\bstart(?:\s+a)?\s+(?:fresh|new)\b/i.test(error.message);
       this.openPage(
-        `<div class="page-body"><h1>The game could not resume</h1><p>${startFresh ? 'This saved season cannot continue in this version. It has not been deleted. Start a new game, or send Feedback.' : 'Your saved season has not been replaced. Return and try again, or send Feedback.'}</p><button class="btn" data-back>Back</button><button class="btn" data-feedback>Feedback</button></div>`,
+        `<div class="page-body"><h1>The game could not resume</h1><p>${startFresh ? 'This saved season cannot continue in this version. It has not been deleted. Start a new game, or send Feedback.' : 'Your saved season has not been replaced. Return and try again, or send Feedback.'}</p>${startFresh ? '<button class="btn go" data-fresh>Begin a new season</button>' : ''}<button class="btn" data-back>Back</button><button class="btn" data-feedback>Feedback</button></div>`,
         (el) => {
+          el.querySelector('[data-fresh]')?.addEventListener('click', () => void this.newGame());
           el.querySelector('[data-back]')?.addEventListener('click', () => this.titlePage());
           el.querySelector('[data-feedback]')?.addEventListener('click', () => this.feedbackPage());
         },
@@ -635,7 +653,8 @@ export class Game {
 
   private begin(c: ClimbState, start: string, resumed = false): void {
     if (!this.current()) return;
-    this.branch = undefined;
+    this.stopDebrief();
+    this.stopPreparing();
     this.climb = c;
     this.fileFrame = null;
     this.start = start;
@@ -736,7 +755,7 @@ export class Game {
         };
         let complete: boolean;
         if (this.entry === 'file') {
-          this.fileFrame ??= JSON.parse(snapshot(this.climb)) as ClimbState;
+          this.fileFrame ??= forkState(this.climb);
           complete = advanceFrame(this.fileFrame);
           if (complete) {
             const candidate = this.fileFrame;
@@ -784,7 +803,7 @@ export class Game {
         !this.releaseBoundary &&
         !this.climb.hfPhase &&
         !this.fileFrame &&
-        now - this.lastSave > 30000
+        now - this.lastSave > this.saveEvery
       ) {
         this.lastSave = now;
         this.save();
@@ -856,7 +875,7 @@ export class Game {
   private send(inp: NewInput, also?: NewInput): void {
     if (!this.current() || this.saving || this.transitioning) return;
     if (this.entry === 'file' && !this.finishFileFrame()) return;
-    const c = this.entry === 'file' ? (JSON.parse(snapshot(this.climb)) as ClimbState) : this.climb;
+    const c = this.entry === 'file' ? forkState(this.climb) : this.climb;
     if (!c) return;
     if (performance.now() - this.sentAt < 450) return;
     // Nothing stays focused after a send, so no key press can repeat the order.
@@ -2402,8 +2421,6 @@ export class Game {
     if (!this.current()) return;
     this.pageGeneration++;
     if (this.entry === 'file') this.fileGeneration++;
-    this.debriefWorker?.terminate?.();
-    this.debriefWorker = null;
     this.pageEl?.remove();
     this.pageEl = null;
     this.root.dataset.screen = 'climb';
@@ -2715,13 +2732,9 @@ export class Game {
     return `<svg class="peaks" viewBox="0 0 350 165" role="img" aria-label="The season's three mountains">${d}</svg>`;
   }
 
-  private recordingSave(save: Save) {
-    const { ownership: _localOwnership, ...copy } = save;
-    return copy;
-  }
+  /** What the lab may receive: the play log. Never a chosen file's contents, a saved state or a person's history. */
   private recordingExport() {
-    if (this.entry === 'file') return this.fileSession();
-    return exportClimb(this.start, this.climb, FRAMEWORK_VERSION, this.season.chapter, this.season.past);
+    return tapeOf(this.season, this.climb, FRAMEWORK_VERSION);
   }
 
   private runExport() {
@@ -2733,7 +2746,6 @@ export class Game {
     return {
       ...exportClimb(this.start, this.climb, FRAMEWORK_VERSION, this.season.chapter, this.season.past),
       castSources: structuredClone(this.continuity.sources),
-      castArchives: structuredClone(this.continuity.archives),
       ...(this.continuity.skipped.length ? { castSkipped: structuredClone(this.continuity.skipped) } : {}),
     };
   }
@@ -2745,12 +2757,12 @@ export class Game {
       format: 'rope-file-session/2',
       original: structuredClone(this.originalFile),
       native: {
-        v: 2,
+        v: 3,
         state: snapshot(climb),
         engine: ENGINE_VERSION,
         ownership: this.continuity.ownership(),
-        season: structuredClone(season),
-        start: start === season.start ? '' : start,
+        season: structuredClone({ ...season, start: null }),
+        start: '',
         inputs: structuredClone(climb.inputs),
         minute: climb.minute,
         disclosure: structuredClone(this.disc),
@@ -2759,7 +2771,6 @@ export class Game {
       current: {
         ...exportClimb(start, climb, FRAMEWORK_VERSION, season.chapter, season.past),
         castSources: structuredClone(this.continuity.sources),
-        castArchives: structuredClone(this.continuity.archives),
         ...(this.continuity.skipped.length ? { castSkipped: structuredClone(this.continuity.skipped) } : {}),
       },
     };
@@ -2768,11 +2779,13 @@ export class Game {
   private fitsFile(climb: ClimbState, season = this.season, start = this.start): boolean {
     if (this.entry !== 'file') return true;
     try {
-      const initial = finiteJSON(start);
-      if (climb.minute > initial.minute + 10080 || climb.inputs.length > 10000)
+      if (climb.minute > climb.startMinute + 10080 || climb.inputs.length > 10000)
         throw new Error('Replay capacity reached.');
-      finiteJSON(snapshot(climb));
-      finiteJSON(JSON.stringify(this.fileSession(climb, season, start)), SESSION_BYTES);
+      // Writing the whole session out takes seconds later in a season, and it grows slowly: measure it each hour.
+      if (climb.minute % 60 === 0 || climb.over || season !== this.season) {
+        finiteJSON(snapshot(climb));
+        finiteJSON(JSON.stringify(this.fileSession(climb, season, start)), SESSION_BYTES);
+      }
       return true;
     } catch {
       this.filePage();
@@ -2862,8 +2875,16 @@ export class Game {
     lab!.screen('title');
     const sv = this.load();
     const cont = sv && !sv.season.over;
+    if (this.unsupportedSave) {
+      this.openPage(
+        `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(0)}</div><div class="page-body"><p role="status" data-old-save>Your saved season was made in an earlier version of The Rope, and it can’t continue. A new season replaces it.</p></div><div class="page-actions"><button class="btn go" data-a="new">Begin a new season</button>${this.footer()}</div>`,
+        (el) => el.querySelector('[data-a="new"]')?.addEventListener('click', () => this.newGame()),
+        'title',
+      );
+      return;
+    }
     this.openPage(
-      `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(cont ? sv.season.history.length : 0)}</div><div class="page-body"><p class="title-goal">Lead them up and bring them home. They can say no.</p>${this.unsupportedSave ? '<p role="status">This saved season cannot be opened in this version of Rope. It has not been deleted. Start a new game to play.</p>' : ''}${cont ? `<p class="caption continue-summary">Climb ${sv.season.climbNo} of ${SEASON.length} · ${esc(SEASON[sv.season.climbNo - 1]?.name ?? '')} · ${clock(sv.minute)}</p>` : ''}<div data-new-confirm hidden><p>Starting a new game replaces your saved season.</p><button class="btn" data-yes>Start new game</button><button class="btn" data-no>No</button></div></div><div class="page-actions">${cont ? '<button class="btn go" data-a="continue">Resume</button>' : ''}<button class="btn ${cont ? '' : 'go'}" data-a="new">${cont ? 'New game' : 'New game'}</button>${this.footer()}</div>`,
+      `<div class="title-scene"><h1>The Rope</h1><p class="sub">Five people will climb three mountains.</p>${this.peaksSvg(cont ? sv.season.history.length : 0)}</div><div class="page-body"><p class="title-goal">Lead them up and bring them home. They can say no.</p>${cont ? `<p class="caption continue-summary">Climb ${sv.season.climbNo} of ${SEASON.length} · ${esc(SEASON[sv.season.climbNo - 1]?.name ?? '')} · ${clock(sv.minute)}</p>` : ''}<div data-new-confirm hidden><p>Starting a new game replaces your saved season.</p><button class="btn" data-yes>Start new game</button><button class="btn" data-no>No</button></div></div><div class="page-actions">${cont ? '<button class="btn go" data-a="continue">Resume</button>' : ''}<button class="btn ${cont ? '' : 'go'}" data-a="new">${cont ? 'New game' : 'New game'}</button>${this.footer()}</div>`,
       (el) => {
         el.querySelector('[data-a="continue"]')?.addEventListener('click', () => {
           if (sv) this.resume(sv);
@@ -2998,7 +3019,7 @@ export class Game {
   private checkpointBoundary(): Promise<void> {
     const climb = this.climb;
     if (this.entry === 'file' || !climb?.over) return Promise.resolve();
-    const signature = snapshot(climb);
+    const signature = stateStamp(climb);
     const existing = this.boundaryCheckpoint;
     if (existing?.climb === climb && existing.signature === signature) return existing.promise;
     if (!this.continuity.shelf?.enabled) return Promise.resolve();
@@ -3091,8 +3112,7 @@ export class Game {
           if (this.releaseBoundary?.climb === climb) this.releaseBoundary.climb = published;
           await this.flushSave();
           if (!this.current() || this.climb !== published) return;
-          const requested =
-            this.entry === 'file' ? (JSON.parse(snapshot(published)) as ClimbState) : published;
+          const requested = this.entry === 'file' ? forkState(published) : published;
           const input = requested.inputs.length - 1;
           // A departure has a real five-minute activity. It may be refused or
           // delayed by body work; never replace either outcome with a projection.
@@ -3150,31 +3170,93 @@ export class Game {
         .join('')}<p class="caption">These lines come from the journal. No language model was used.</p>`;
   }
 
+  /** The comparison belongs to the climb, not to the page: reading the journal does not start it again. */
+  private comparing: {
+    climb: ClimbState;
+    checked: number;
+    of: number;
+    state: 'working' | 'done' | 'failed';
+  } | null = null;
+
+  private stopDebrief(): void {
+    this.debriefWorker?.terminate?.();
+    this.debriefWorker = null;
+    this.comparing = null;
+    this.branch = undefined;
+  }
+
+  private showDebrief(): void {
+    const el = this.pageEl?.querySelector<HTMLElement>('[data-branch]');
+    const at = this.comparing;
+    if (!el || !at || at.climb !== this.climb) return;
+    const found = this.branch
+      ? `<p>${esc(displayText(this.branch.sentence))}</p><p class="caption">${esc(displayText(ALTERNATIVE_CAPTION))}</p>`
+      : '';
+    el.innerHTML =
+      found +
+      (at.state === 'failed'
+        ? '<p class="caption">The rest of the comparison could not be made.</p>'
+        : at.state === 'done'
+          ? found
+            ? ''
+            : '<p>We checked selected inputs one at a time. We found no change in the recorded outcomes when we removed each of those inputs.</p>'
+          : `<p class="caption">${
+              at.of
+                ? `The day is played again without one thing you said. ${at.checked} of ${at.of} tried. You can go on without waiting.`
+                : 'Checking how the outcome changes when one input is removed…'
+            }</p>`);
+  }
+
   private runDebrief(): void {
     const climb = this.climb;
-    const generation = this.pageGeneration;
-    const show = (b: Branch | null) => {
-      if (this.climb !== climb || this.pageGeneration !== generation) return;
-      this.branch = b;
-      const el = this.pageEl?.querySelector<HTMLElement>('[data-branch]');
-      if (!el) return;
-      el.innerHTML = b
-        ? `<p>${esc(displayText(b.sentence))}</p><p class="caption">${esc(displayText(ALTERNATIVE_CAPTION))}</p>`
-        : '<p>We checked selected inputs one at a time. We found no change in the recorded outcomes when we removed each of those inputs.</p>';
-    };
-    if (this.branch !== undefined) {
-      show(this.branch);
+    if (this.comparing?.climb === climb) {
+      this.showDebrief();
       return;
     }
+    this.stopDebrief();
+    const at: NonNullable<Game['comparing']> = { climb, checked: 0, of: 0, state: 'working' };
+    this.comparing = at;
+    this.showDebrief();
+    clearTimeout(this.prepareTimer);
+    if (!SEASON[climb.climbNo]) {
+      this.startComparison(at);
+      return;
+    }
+    // One long task at a time: both together took a phone's browser past a gigabyte. The way on comes first.
+    this.prepareTimer = setTimeout(async () => {
+      if (!this.current() || this.climb !== climb) return;
+      if (!this.transitioning && !this.releaseBoundary) await this.prepareNext().result.catch(() => {});
+      if (this.current() && this.comparing === at && !this.transitioning) this.startComparison(at);
+    }, PREPARE_MS);
+  }
+
+  private startComparison(at: NonNullable<Game['comparing']>): void {
+    const climb = at.climb;
     const w = new Worker(new URL('./debrief.worker.ts', import.meta.url), {
       type: 'module',
     });
     this.debriefWorker = w;
-    w.onmessage = (e: MessageEvent<{ branch: Branch | null }>) => {
-      show(e.data.branch);
+    const end = (state: 'done' | 'failed') => {
+      at.state = state;
       w.terminate();
+      if (this.debriefWorker === w) this.debriefWorker = null;
     };
-    w.postMessage({ start: this.start, played: snapshot(this.climb) });
+    w.onmessage = (e: MessageEvent<DebriefProgress & { done?: boolean }>) => {
+      if (this.comparing !== at) return;
+      at.checked = e.data.checked;
+      at.of = e.data.of;
+      this.branch = e.data.best;
+      if (e.data.done) end('done');
+      this.showDebrief();
+    };
+    w.onerror = () => {
+      if (this.comparing !== at) return;
+      end('failed');
+      this.showDebrief();
+    };
+    // The comparison reads what was said and where people were. It does not need a copy of everyone's history.
+    const { hfPhase: _phase, people: _people, ...played } = climb;
+    w.postMessage({ start: this.start, played: JSON.stringify(played) });
   }
 
   private advance(): void {
@@ -3198,16 +3280,74 @@ export class Game {
       if (!this.current() || this.climb !== climb) return;
       let signature: string;
       do {
-        signature = snapshot(climb);
+        signature = stateStamp(climb);
         await this.checkpointBoundary();
         if (!this.current() || this.climb !== climb) return;
-      } while (snapshot(climb) !== signature);
+      } while (stateStamp(climb) !== signature);
       if (status) status.textContent = this.continuity.status;
     }
     await this.advanceNow();
   }
 
   private transitioning = false;
+
+  /** The days in the valley, lived on a branch of the finished climb while the player reads what happened. */
+  private preparing: {
+    climb: ClimbState;
+    stamp: string;
+    season: SeasonState;
+    done: number;
+    show: (done: number) => void;
+    stopped: boolean;
+    result: Promise<ClimbState | null | undefined>;
+  } | null = null;
+  private prepareTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private stopPreparing(): void {
+    clearTimeout(this.prepareTimer);
+    if (this.preparing) this.preparing.stopped = true;
+    this.preparing = null;
+  }
+
+  private prepareNext() {
+    const climb = this.climb,
+      stamp = stateStamp(climb);
+    // A request at the hut after the climb changes its people: those days begin again.
+    if (this.preparing?.climb === climb && this.preparing.stamp === stamp) return this.preparing;
+    this.stopPreparing();
+    const season = {
+      ...this.season,
+      past: [...(this.season.past ?? [])],
+      history: [...this.season.history],
+    };
+    const from = climb.minute;
+    const to = dayOfClimb(climb.climbNo + 1) * 1440 + (SEASON[climb.climbNo]?.startMinuteOfDay ?? 0);
+    const valley: NonNullable<Game['preparing']> = {
+      climb,
+      stamp,
+      season,
+      done: 0,
+      show: () => {},
+      stopped: false,
+      result: Promise.resolve(undefined),
+    };
+    const live = async () =>
+      runFrames(
+        // Branch the live climb: a copy made from its saved text would first live every earlier climb again.
+        nextClimbFrames(season, forkState(climb), null),
+        (minute) => {
+          if (minute === undefined) return;
+          valley.done = Math.min(1, Math.max(0, (minute - from) / (to - from)));
+          valley.show(valley.done);
+        },
+        () => !valley.stopped && this.current() && this.climb === climb,
+      );
+    valley.result = live();
+    // Nobody may be waiting yet. The player who goes on gets the error, and can try again.
+    valley.result.catch(() => {});
+    this.preparing = valley;
+    return valley;
+  }
 
   private async advanceNow(): Promise<void> {
     if (this.transitioning || !this.current()) return;
@@ -3224,35 +3364,52 @@ export class Game {
     const status = this.pageEl?.querySelector<HTMLElement>('[data-checkpoint-status]');
     const buttons = [...(this.pageEl?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
     for (const button of buttons) button.disabled = true;
-    if (status) status.textContent = 'Time is paused while the days in the valley are prepared.';
+    const bar = h('progress');
+    bar.max = 1;
+    bar.setAttribute('aria-label', 'Progress');
+    if (status) {
+      status.textContent = 'Time is paused while the days in the valley are prepared.';
+      status.after(bar);
+    }
+    // The valley needs the processor and the memory more than a comparison nobody will read does.
+    const branch = this.branch ?? null;
+    this.debriefWorker?.terminate?.();
+    this.debriefWorker = null;
+    if (this.comparing?.state === 'working') this.comparing.state = 'failed';
+    const valley = this.prepareNext();
+    const season = valley.season;
+    const show = (done: number) => {
+      const words = `The days in the valley: day ${Math.min(DAYS_BETWEEN, 1 + Math.floor(done * DAYS_BETWEEN))} of ${DAYS_BETWEEN}.`;
+      if (status && status.textContent !== words) status.textContent = words;
+      bar.value = done;
+    };
     try {
-      const season = structuredClone(this.season);
-      const played = JSON.parse(snapshot(this.climb)) as ClimbState;
-      const frames = nextClimbFrames(season, played, this.branch ?? null);
-      let result = frames.next();
-      while (!result.done) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        if (!current()) return;
-        result = frames.next();
+      if (SEASON[original.climbNo]) {
+        show(valley.done);
+        valley.show = show;
       }
-      if (!current()) return;
-      const next = result.value;
-      if (!this.fitsFile(next ?? played, season, next ? (season.start ?? snapshot(next)) : this.start))
+      const next = await valley.result;
+      if (next === undefined || !current()) return;
+      // The days began before the comparison was finished; they do not depend on it.
+      for (const record of [season.past?.at(-1), season.history.at(-1)]) if (record) record.branch = branch;
+      if (!this.fitsFile(next ?? original, season, next ? (season.start ?? packState(next)) : this.start))
         return;
       this.season = season;
       installed = true;
-      this.branch = undefined;
+      this.stopDebrief();
       this.ending = false;
       if (!next) {
         this.save();
         this.seasonPage();
         return;
       }
-      this.begin(next, this.season.start ?? snapshot(next));
+      this.begin(next, this.season.start ?? packState(next));
     } catch (error) {
       if (current() && status)
         status.innerHTML = `The next climb could not start. Try again, or send Feedback if this keeps happening. ${this.errorDetail(error)}`;
     } finally {
+      this.stopPreparing();
+      bar.remove();
       this.transitioning = false;
       for (const button of buttons) button.disabled = false;
       if (installed && this.current() && generation === this.fileGeneration) this.save();
@@ -3310,7 +3467,7 @@ function factsFor(c: ClimbState, id: string) {
   return f;
 }
 
-// Refuse oversized or unsafe input before replay or installation. No archive is shortened to fit.
+// Refuse oversized or unsafe input before replay or installation. No file is shortened to fit.
 const FILE_BYTES = 128 * 1024 * 1024;
 const SESSION_BYTES = 512 * 1024 * 1024;
 function finiteJSON(text: string, limit = FILE_BYTES): any {
@@ -3374,69 +3531,25 @@ async function validateFileSources(save: Save, original?: Ownership): Promise<vo
   skippedMetadata(ownership, 'skipped', retained);
   skippedMetadata(original, 'skipped', retained);
   await Promise.all(records.map((p) => validatePersona(p)));
-  const pool = ownership.archives ?? [];
-  if (!Array.isArray(pool) || new Set(pool.map((a) => a.sha256)).size !== pool.length)
-    throw new Error('Invalid complete source archive pool.');
-  const verified = new Map<string, ReturnType<typeof validatedHF>>();
-  for (const archive of pool) {
-    if (
-      !archive ||
-      typeof archive.raw !== 'string' ||
-      typeof archive.sha256 !== 'string' ||
-      (await fileDigest(archive.raw)) !== archive.sha256
-    )
-      throw new Error('The complete source archive does not match its receipt.');
-    const data = validatedHF(finiteJSON(archive.raw, SESSION_BYTES));
-    const replayed = replayHF(data);
-    if (!replayed.ok || !replayed.value.verified || replayed.value.fullHash !== data.hashes.full)
-      throw new Error('The complete source archive does not replay exactly.');
-    verified.set(archive.sha256, data);
-  }
   for (const source of ownership.sources) {
     if (
       !source ||
       typeof source.revision !== 'string' ||
       !source.envelope ||
       !source.source ||
-      typeof source.archiveSha256 !== 'string'
+      typeof source.runSha256 !== 'string'
     )
-      throw new Error('Invalid complete source archive.');
+      throw new Error('Invalid record of a saved person.');
     const envelope = await validatePersona(source.envelope);
     if (envelope.revision !== source.revision || !sameFileValue(envelope.source, source.source))
-      throw new Error('The source archive has no matching provenance.');
-    const archive = verified.get(source.archiveSha256);
+      throw new Error('The record of a saved person has no matching provenance.');
     const receipt = (
       envelope.terminal ? envelope.transfer.terminalCheckpoint : envelope.transfer.checkpoint
     ) as { sha256?: string; atMs?: number } | undefined;
-    if (!archive || receipt?.sha256 !== source.archiveSha256 || receipt.atMs !== archive.current.at)
-      throw new Error('The complete source archive does not match its receipt.');
-    const restored = restoreRun(archive);
-    if (!restored.ok) throw new Error('The complete source archive cannot be restored.');
-    if (!envelope.terminal) {
-      portableOf(envelope);
-      const portable = envelope.transfer.portable as { source?: { personId?: string } } | undefined;
-      const who = portable?.source?.personId;
-      if (!who) throw new Error('The source person is unavailable.');
-      const reading = inspect(restored.value, {
-        perspective: { kind: 'host' },
-        people: [who],
-        select: ['persona'],
-        portable: { person: who, castId: envelope.castId, castRevision: envelope.castRevision },
-      });
-      if (!reading.ok) throw new Error('The source person cannot be projected.');
-      const projection = reading.value.people[0]?.parts.find((p) => p.select === 'persona')?.value;
-      if (!sameFileValue(projection, envelope.transfer.portable))
-        throw new Error('The saved person differs from the complete source archive.');
-    }
+    if (receipt?.sha256 !== source.runSha256 || !Number.isSafeInteger(receipt.atMs))
+      throw new Error('The saved person does not match the season they left.');
+    if (!envelope.terminal) portableOf(envelope);
   }
-}
-function validatedHF(value: unknown) {
-  const result = restoreRun(value as Parameters<typeof restoreRun>[0]);
-  if (!result.ok)
-    throw new Error(
-      'This HF archive uses an unsupported version or invalid state. Keep the file and start fresh.',
-    );
-  return value as RunArchive;
 }
 /** Plain words for accepted activities that can be seen from the slope. */
 const ACTIVITY_WORDS: Record<string, string> = {
@@ -3448,8 +3561,6 @@ const ACTIVITY_WORDS: Record<string, string> = {
 };
 const OTHER_EDITION_FILE =
   'This file is from a different version of Rope. Keep the file and start a fresh season.';
-const OTHER_EDITION_NATIVE =
-  'This saved season cannot continue in this version. Keep it and start a new game.';
 /** True when any start text names a different cast edition. Absent or non-string editions fall through to the old errors. */
 function otherEdition(starts: unknown[]): boolean {
   return starts.some((text) => {
@@ -3462,23 +3573,11 @@ function otherEdition(starts: unknown[]): boolean {
     }
   });
 }
-function validatedCurrent(text: string): ClimbState {
-  const state = finiteJSON(text) as ClimbState;
-  validatedHF(state.hf);
-  return state;
-}
-function checkReplayBudget(start: string, inputs: ClimbState['inputs'], minute: number): void {
-  const initial = finiteJSON(start);
-  if (
-    !Number.isSafeInteger(initial.minute) ||
-    !Number.isSafeInteger(minute) ||
-    minute < initial.minute ||
-    minute > initial.minute + 10080 ||
-    !Array.isArray(inputs) ||
-    inputs.length > 10000
-  )
+/** The inputs are in order and end with the saved minute. The rebuild checks that minute against the climb's start. */
+function checkReplayBudget(inputs: ClimbState['inputs'], minute: number): void {
+  if (!Number.isSafeInteger(minute) || minute < 0 || !Array.isArray(inputs) || inputs.length > 10000)
     throw new Error('Unsupported replay boundary.');
-  let previous = initial.minute;
+  let previous = 0;
   for (const input of inputs) {
     if (
       !input ||
@@ -3491,37 +3590,41 @@ function checkReplayBudget(start: string, inputs: ClimbState['inputs'], minute: 
     previous = input.at;
   }
 }
-function checkPublicReplay(
+type Rebuild = <P, T>(frames: Generator<P, T, void>) => Promise<T>;
+/** A public export, lived again from its seed. The rebuilt state must equal the exported one exactly. */
+async function checkPublicReplay(
   raw: ReturnType<typeof exportClimb> & {
     castSources?: unknown;
-    castArchives?: unknown;
     castSkipped?: unknown;
   },
-): ClimbState {
-  if (!raw || raw.game !== 'rope' || raw.v !== 2 || raw.engine !== FRAMEWORK_VERSION)
-    throw new Error('Unsupported public Rope export.');
-  if (otherEdition([raw.start, ...(raw.past ?? []).map((p) => p?.start)]))
+  rebuild: Rebuild,
+): Promise<{ season: SeasonState; climb: ClimbState }> {
+  if (!raw || raw.game !== 'rope' || raw.v !== 3 || raw.engine !== FRAMEWORK_VERSION)
     throw new Error(OTHER_EDITION_FILE);
-  const state = validatedCurrent(raw.state);
-  checkReplayBudget(raw.start, raw.inputs, state.minute);
-  for (const prior of raw.past ?? [])
-    checkReplayBudget(prior.start, prior.inputs, finiteJSON(prior.state).minute);
-  const climb = replayExport(raw);
+  if (otherEdition([raw.start, raw.state])) throw new Error(OTHER_EDITION_FILE);
+  checkReplayBudget(raw.inputs, finiteJSON(raw.state).minute);
+  const { season, climb } = await rebuild(
+    rebuildFrames(raw.seed, raw.chapter, raw.past ?? [], raw.start, raw.inputs, raw.state),
+  );
   skippedMetadata(raw, 'castSkipped', [
     ...(raw.chapter?.claims ?? []),
     ...(raw.chapter?.inputs ?? []),
     ...(Array.isArray(raw.castSources) ? raw.castSources.map((s) => s?.envelope) : []),
   ]);
-  const { castSources: _sources, castArchives: _archives, castSkipped: _skipped, ...packet } = raw;
+  const { castSources: _sources, castSkipped: _skipped, ...packet } = raw;
   if (!sameFileValue(packet, exportClimb(raw.start, climb, FRAMEWORK_VERSION, raw.chapter, raw.past)))
     throw new Error('The public export metadata does not match its complete replay.');
-  return climb;
+  return { season, climb };
 }
-function nativeFileSave(raw: Save): { save: Save; climb: ClimbState; start: string } {
+async function nativeFileSave(
+  raw: Save,
+  rebuild: Rebuild,
+): Promise<{ save: Save; climb: ClimbState; start: string }> {
   if (raw?.engine !== undefined && raw.engine !== ENGINE_VERSION) throw new Error(OTHER_EDITION_FILE);
+  if (raw && [1, 2].includes(raw.v as number)) throw new Error(OTHER_EDITION_FILE);
   if (
     !raw ||
-    raw.v !== 2 ||
+    raw.v !== 3 ||
     raw.engine !== ENGINE_VERSION ||
     typeof raw.state !== 'string' ||
     !raw.season ||
@@ -3540,14 +3643,10 @@ function nativeFileSave(raw: Save): { save: Save; climb: ClimbState; start: stri
   ]);
   const save = structuredClone(raw);
   const start = save.start || save.season.start || '';
-  const initial = finiteJSON(start);
-  if (otherEdition([start, ...(save.season.past ?? []).map((p) => p?.start)]))
-    throw new Error(OTHER_EDITION_FILE);
-  checkReplayBudget(start, save.inputs, save.minute);
+  if (otherEdition([start, save.state])) throw new Error(OTHER_EDITION_FILE);
+  checkReplayBudget(save.inputs, save.minute);
+  finiteJSON(save.state);
   if (
-    save.minute < initial.minute ||
-    save.minute > initial.minute + 10080 ||
-    save.inputs.length > 10000 ||
     !Array.isArray(save.disclosure.unlocked) ||
     !Array.isArray(save.disclosure.seen) ||
     !save.disclosure.unlocked.every((x) =>
@@ -3556,43 +3655,40 @@ function nativeFileSave(raw: Save): { save: Save; climb: ClimbState; start: stri
     !save.disclosure.seen.every((x) => typeof x === 'string')
   )
     throw new Error('Unsupported replay or disclosure boundary.');
-  if (save.season.chapter) checkChapter(save.season.chapter);
-  for (const entry of save.season.past ?? []) {
-    finiteJSON(entry.start);
-    checkReplayBudget(entry.start, entry.inputs, finiteJSON(entry.state).minute);
-  }
   const past = save.season.past ?? [];
-  const season = validateSeasonStart(
-    save.season.seed,
-    save.season.chapter,
-    save.season.over ? past.slice(0, -1) : past,
-    start,
+  const { season, climb } = await rebuild(
+    rebuildFrames(
+      save.season.seed,
+      save.season.chapter,
+      save.season.over ? past.slice(0, -1) : past,
+      start,
+      save.inputs,
+      save.state,
+    ),
   );
-  const retained = validatedCurrent(save.state);
-  const climb = replay(start, save.inputs, save.minute, undefined, retained.hfPhase);
-  if (snapshot(climb) !== save.state) throw new Error('The complete native state does not replay exactly.');
   if (climb.minute !== save.minute || climb.over !== save.over || climb.seed !== save.season.seed)
     throw new Error('Native replay does not match its saved boundary.');
+  const begun = season.start ?? '';
   if (save.season.over) {
     const last = past.at(-1);
-    if (
-      !last ||
-      last.start !== start ||
-      last.state !== snapshot(climb) ||
-      !sameFileValue(last.inputs, climb.inputs) ||
-      nextClimb(season, structuredClone(climb), last.branch) !== null
-    )
+    if (!last || nextClimb(season, forkState(climb), last.branch) !== null)
       throw new Error('Invalid completed season.');
   }
-  if (!sameFileValue(season, save.season)) throw new Error('The complete season does not match its replay.');
-  return { save, climb, start };
+  if (!sameFileValue({ ...season, start: null }, { ...save.season, start: null }))
+    throw new Error('The complete season does not match its replay.');
+  save.season.start = season.start;
+  return { save, climb, start: begun };
 }
-async function decodeFile(text: string, selectedDigest?: string) {
+async function decodeFile(
+  text: string,
+  selectedDigest?: string,
+  rebuild: Rebuild = async (frames) => (await runFrames(frames)) as never,
+) {
   const interpretation = fileInterpretation(text);
   if (selectedDigest !== undefined && (await fileDigest(text)) !== selectedDigest)
     throw new Error('The selected UTF8 bytes do not match the retained source.');
   const raw = finiteJSON(interpretation, SESSION_BYTES);
-  let prepared: ReturnType<typeof nativeFileSave>;
+  let prepared: Awaited<ReturnType<typeof nativeFileSave>>;
   let original: { text: string; sha256: string; ownership?: Ownership };
   if (raw.format === 'rope-file-session/2') {
     if (
@@ -3602,16 +3698,15 @@ async function decodeFile(text: string, selectedDigest?: string) {
       finiteJSON(fileInterpretation(raw.original.text)).format
     )
       throw new Error('Invalid original file provenance.');
-    const origin = await decodeFile(raw.original.text);
+    const origin = await decodeFile(raw.original.text, undefined, rebuild);
     if (origin.original.sha256 !== raw.original.sha256 || !sameFileValue(origin.original, raw.original))
       throw new Error('The original file digest or ownership differs.');
-    prepared = nativeFileSave(raw.native);
+    prepared = await nativeFileSave(raw.native, rebuild);
     const current = raw.current;
     if (!current || current.game !== 'rope' || current.engine !== FRAMEWORK_VERSION)
       throw new Error('Unsupported public Rope export.');
-    const currentClimb = checkPublicReplay(current);
+    // The native state above was rebuilt and checked. An equal public copy needs no second rebuild.
     if (
-      snapshot(currentClimb) !== snapshot(prepared.climb) ||
       !sameFileValue(current, {
         ...exportClimb(
           prepared.start,
@@ -3621,7 +3716,6 @@ async function decodeFile(text: string, selectedDigest?: string) {
           prepared.save.season.past,
         ),
         castSources: prepared.save.ownership?.sources ?? [],
-        castArchives: prepared.save.ownership?.archives ?? [],
         ...(prepared.save.ownership?.skipped?.length ? { castSkipped: prepared.save.ownership.skipped } : {}),
       })
     )
@@ -3629,15 +3723,13 @@ async function decodeFile(text: string, selectedDigest?: string) {
     const base = origin.save;
     const played =
       prepared.climb.climbNo === origin.climb.climbNo
-        ? { start: prepared.start, inputs: prepared.climb.inputs }
+        ? { inputs: prepared.climb.inputs }
         : prepared.save.season.past?.[origin.climb.climbNo - 1];
     if (
       prepared.climb.seed !== origin.climb.seed ||
       !played ||
-      played.start !== origin.start ||
       !sameFileValue(played.inputs.slice(0, base.inputs.length), base.inputs) ||
       !sameFileValue(prepared.save.ownership?.sources, base.ownership?.sources) ||
-      !sameFileValue(prepared.save.ownership?.archives ?? [], base.ownership?.archives ?? []) ||
       !sameFileValue(prepared.save.ownership?.skipped ?? [], base.ownership?.skipped ?? []) ||
       !sameFileValue(prepared.save.season.chapter, base.season.chapter) ||
       prepared.save.ownership?.heads.length ||
@@ -3650,17 +3742,16 @@ async function decodeFile(text: string, selectedDigest?: string) {
     if (raw.format) throw new Error('Unsupported Rope file format.');
     if (raw.game === 'rope') {
       if (raw.engine !== FRAMEWORK_VERSION) throw new Error(OTHER_EDITION_FILE);
-      const climb = checkPublicReplay(raw);
-      const season = validateSeasonStart(climb.seed, raw.chapter, raw.past ?? [], raw.start);
+      const { climb, season } = await checkPublicReplay(raw, rebuild);
       prepared = {
         climb,
-        start: raw.start,
+        start: season.start ?? '',
         save: {
-          v: 2,
-          state: snapshot(climb),
+          v: 3,
+          state: raw.state,
           engine: ENGINE_VERSION,
           season,
-          start: raw.start,
+          start: '',
           inputs: structuredClone(climb.inputs),
           minute: climb.minute,
           disclosure: newDisclosure(),
@@ -3670,12 +3761,11 @@ async function decodeFile(text: string, selectedDigest?: string) {
             heads: [],
             fileOrigin: true,
             sources: structuredClone(raw.castSources ?? []),
-            archives: structuredClone(raw.castArchives ?? []),
             ...(Object.hasOwn(raw, 'castSkipped') ? { skipped: skippedMetadata(raw, 'castSkipped')! } : {}),
           },
         },
       };
-    } else prepared = nativeFileSave(raw);
+    } else prepared = await nativeFileSave(raw, rebuild);
     original = {
       text,
       sha256: await fileDigest(text),
@@ -3688,7 +3778,7 @@ async function decodeFile(text: string, selectedDigest?: string) {
   const measured = JSON.stringify({
     format: 'rope-file-session/2',
     original,
-    native: prepared.save,
+    native: { ...prepared.save, start: '', season: { ...prepared.save.season, start: null } },
     current: {
       ...exportClimb(
         prepared.start,
@@ -3698,7 +3788,6 @@ async function decodeFile(text: string, selectedDigest?: string) {
         prepared.save.season.past,
       ),
       castSources: prepared.save.ownership.sources,
-      castArchives: prepared.save.ownership.archives ?? [],
       ...(prepared.save.ownership.skipped?.length ? { castSkipped: prepared.save.ownership.skipped } : {}),
     },
   });

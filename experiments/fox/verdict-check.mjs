@@ -62,7 +62,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
   const seen=new Set();
   function card(p,part,mode){
     assert.ok(!p.get('card').hidden);
-    assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)==='Back to the stage'),
+    assert.ok(['go','homeNow'].some(id=>!p.get(id).hidden && !p.get(id).disabled && text(p,id)===(p.state().run.page==='parts'?'Back to Parts':'Back to the stage')),
       part+' '+mode+' lacks Theatre');
     assert.ok(!p.get('retry').hidden,part+' '+mode+' lacks retry');
     const buttons=tree(p.get,'card').filter(({control,el})=>control && !el.disabled);
@@ -112,7 +112,7 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       assert.equal(text(p,'gain'+suffix),W.frame.gain(shown.gain,W.frame.units[target],shown.previous));
       const offered=text(p,'rates'+suffix);
       const [now,after,rebuilt]=[shown.before,shown.after,shown.sameProps].map(number);
-      assert.ok(offered.startsWith('now '+now+' · after '+after+' · rebuilt '+rebuilt+' a second, '),offered);
+      assert.ok(offered.startsWith('now '+now+' · after '+after+' · rebuilt '+rebuilt+' a second, old pay back '),offered);
       p.hold(venue||'reset');
     }
     assert.ok(!p.get('drawer').open);

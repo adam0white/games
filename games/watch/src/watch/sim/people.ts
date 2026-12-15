@@ -51,7 +51,6 @@ import {
 } from './config.ts';
 import { minuteMs, WatchActors } from './hf4.ts';
 import { authoredKin, authoredWatcher, watchPerson, watchSpec } from './hf4-authoring.ts';
-import { legacyWatchRules } from './rules.ts';
 import type { Villager, WatchState } from './state.ts';
 
 export const KEEPER_ID = 'keeper';
@@ -517,7 +516,7 @@ export class WatchWorld {
       const danger = sectionDanger(s, postSection(here), this.expect).chance;
       const exposed = danger > 0;
       // With raiders in view (more than the scout's word, 0.08) nobody lies down to sleep.
-      const raid = danger > 0.1 && !legacyWatchRules(s);
+      const raid = danger > 0.1;
       out.push({
         id: `sit:${here}`,
         action: 'sit',
@@ -580,30 +579,9 @@ export class WatchWorld {
         });
       // HF 4 treats an offer tagged as a break as an ordinary choice outside a break. Fear marks down every risky
       // offer, so freezing always won: in three measured first nights nobody threw a stone. HF's own crisis still
-      // stops a person. Scenario 26 keeps the offers, since its chronicles replay them.
-      if (legacyWatchRules(s))
-        out.push({
-          id: `freeze:${here}`,
-          action: 'freeze',
-          label: 'stand frozen',
-          duration: 30,
-          effort: 0,
-          advertises: {},
-          tags: ['break:freeze'],
-        });
+      // stops a person.
     }
-    if (legacyWatchRules(s))
-      out.push({
-        id: 'run-off',
-        action: 'run-off',
-        label: 'run from the wall',
-        placeId: 'hall',
-        duration: 60,
-        effort: 0.5,
-        advertises: { safety: 0.3 },
-        tags: ['break:run'],
-        norms: LEAVE,
-      });
+
     out.push({
       id: 'flee',
       action: 'flee',

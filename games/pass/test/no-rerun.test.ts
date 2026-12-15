@@ -3,7 +3,6 @@
  * These tests count the engine's work instead of timing it: the count is the same on any machine.
  */
 import { readFileSync } from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const ran = vi.hoisted(() => ({ steps: 0, restores: 0 }));
@@ -19,10 +18,6 @@ vi.mock('@adam0white/human-framework', async (load) => {
       ran.restores += 1;
       return real.restoreRun(...args);
     }) as typeof real.restoreRun,
-    restoreRunJournal: ((...args: Parameters<typeof real.restoreRunJournal>) => {
-      ran.restores += 1;
-      return real.restoreRunJournal(...args);
-    }) as typeof real.restoreRunJournal,
     replay: ((...args: Parameters<typeof real.replay>) => {
       ran.restores += 1;
       return real.replay(...args);
@@ -30,21 +25,24 @@ vi.mock('@adam0white/human-framework', async (load) => {
   };
 });
 
-import { communityRun } from '../src/sim/hf4-person.ts';
 import {
   boardDefaults,
+  copyKitchen,
   fingerprint,
   forkState,
   newGame,
   openAt,
+  openKitchen,
   queueInput,
   queueInputSlices,
-  restoreJournalStateSlices,
   step,
 } from '../src/sim/kitchen.ts';
 import { boardReplies, boardRepliesReady } from '../src/ui/board.ts';
 import { openingTill, rememberOpeningTill } from '../src/ui/till.ts';
 import { inPieces } from '../src/ui/working.ts';
+
+/** The engine may list an object's keys in another order after a reopening. The values are what count. */
+const values = (s: Parameters<typeof fingerprint>[0]) => JSON.parse(fingerprint(s));
 
 beforeEach(() => {
   ran.steps = 0;
@@ -98,7 +96,7 @@ it('the till bar keeps the till the doors opened with, and the page never replay
   expect(openingTill(reopened)).toEqual({ night: 1, till });
   expect(ran.restores).toBe(0);
   const page = readFileSync(new URL('../src/ui/app.ts', import.meta.url), 'utf8');
-  expect(page).not.toMatch(/(?<![\w.])(replay|replayExport|restoreState|restoreJournalState)\(/);
+  expect(page).not.toMatch(/(?<![\w.])(replay|replayExport|restoreState|restoreRun)\(/);
 });
 
 it('long work lets the page draw and listen between its pieces', async () => {
@@ -124,30 +122,26 @@ it('long work lets the page draw and listen between its pieces', async () => {
   expect(turns).toBeGreaterThanOrEqual(7);
 });
 
-it('reopening in pieces gives the kitchen that was saved', () => {
+it('a saved kitchen opens as it was, plays nothing again, and goes on the same way', () => {
   const s = newGame(42, 'pass@20');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   for (let minute = 0; minute < 30; minute += 1) step(s);
-  const run = communityRun(s.chef);
-  const pauses: unknown[] = [];
-  const { opening, chunk, head } = run.journal();
-  if (!opening || !chunk) throw new Error('A first export holds the whole run.');
-  const work = restoreJournalStateSlices(structuredClone(s), run.journalHost(), {
-    opening,
-    chunks: [chunk],
-    head,
-  });
-  for (;;) {
-    const piece = work.next();
-    if (piece.done) {
-      // The same values; the engine may list an object's keys in another order after a reopening.
-      expect(isDeepStrictEqual(JSON.parse(fingerprint(piece.value.state)), JSON.parse(fingerprint(s)))).toBe(
-        true,
-      );
-      break;
-    }
-    pauses.push(piece.value);
+  const saved = JSON.parse(JSON.stringify(copyKitchen(s)));
+  ran.steps = 0;
+  const opened = openKitchen(saved);
+  expect(ran).toEqual({ steps: 0, restores: 0 });
+  expect(values(opened)).toEqual(values(s));
+  for (const kitchen of [s, opened]) {
+    queueInput(kitchen, { kind: 'ask', cook: 'selim', verb: 'cold', insist: false });
+    for (let minute = 0; minute < 60; minute += 1) step(kitchen);
   }
-  expect(pauses.length).toBeGreaterThan(20);
+  expect(values(opened)).toEqual(values(s));
+});
+
+it('a damaged copy, or one from another engine, is refused', () => {
+  const saved = copyKitchen(newGame(42, 'pass@20'));
+  expect(() => openKitchen({ ...saved, run: { ...saved.run, body: `${saved.run.body} ` } })).toThrow();
+  const engine = { ...saved.run.engine, package: '@adam0white/human-framework@0.0.0' };
+  expect(() => openKitchen({ ...saved, run: { ...saved.run, engine } })).toThrow();
 });
