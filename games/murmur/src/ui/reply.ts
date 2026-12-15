@@ -237,8 +237,10 @@ function mightHear(before: GameState, a: Answer): string {
  */
 function decisionOf(s: GameState, a: Answer, index: number) {
   const record = liveRecords(s).find((r) => r.moment === a.moment && r.answer.at === a.at);
-  if (record?.chosenLabel && record.before)
-    return { chosen: { action: record.chosenAction, label: record.chosenLabel }, before: record.before };
+  if (record)
+    return record.chosenLabel && record.before
+      ? { chosen: { action: record.chosenAction, label: record.chosenLabel }, before: record.before }
+      : null;
   const before = replay(s.seed, s.inputs.slice(0, index), a.at, s.version, s.castChapter, s.plainEnglish);
   const chosen = optionsOf(before, momentById(a.moment, s.version)).find((o) => o.id === a.chosen);
   if (!chosen) return null;
