@@ -147,6 +147,11 @@ export const tables = {
     back: 'Back',
     albumLabel: 'Ducklings you brought home: {n} of {total} met',
     introLabel: 'New in the pond: watch out',
+    introWeed: 'Purple weed: she can swim through it, ducklings scatter in it',
+    capHome: 'all home',
+    capHits: 'no hits',
+    capScares: 'no scares',
+    capReeds: 'hiding',
   },
   tr: {
     title: 'Peşimden Gel',
@@ -294,6 +299,11 @@ export const tables = {
     back: 'Geri',
     albumLabel: 'Yuvaya getirdiğin yavrular: {total} yavrudan {n} tanesiyle tanıştın',
     introLabel: 'Gölette yeni bir şey var: dikkat',
+    introWeed: 'Mor ot: anne içinden geçer, yavrular dağılır',
+    capHome: 'hepsi yuvada',
+    capHits: 'çarpma yok',
+    capScares: 'ürkütme yok',
+    capReeds: 'saklandı',
   },
 };
 
