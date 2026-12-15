@@ -159,7 +159,7 @@ const mystery = () => { const span = document.createElement('span'); span.classN
 for (const [index, p] of PLATES.entries()) {
   const button = document.createElement('button');
   button.dataset.kind = kindOf(p);
-  button.onclick = () => { if (mode === 'play' && (daily || s.level !== index + 1)) open(index + 1); };
+  button.onclick = () => { if (mode === 'play' && (daily || s.level !== index + 1)) { open(index + 1); field.focus({ preventScroll: true }); } }; // the arrows need the field
   el('collection').append(button);
 }
 function drawer() {
@@ -298,7 +298,18 @@ function statusText() {
   if (!canFile(s)) return t('deep.unfileable');
   if (s.done) return V === 'survey' && !s.found.every(Boolean) ? t('deep.filed.survey') : t('deep.filed');
   if (!s.distance) return k === 'free' || k === 'lead' ? t('deep.start') : t('start.' + k);
-  return t('going');
+  return t(onceOver() ? 'overAgain' : 'going');
+}
+// Most of the specimen is touched and the plate is not filed: say that a second pass darkens it. Counted every 60 units rubbed.
+let overAt = -1, over = false;
+function onceOver() {
+  const at = Math.floor(s.distance / 60);
+  if (at !== overAt) {
+    overAt = at; let main = 0, touched = 0;
+    for (let i = 0; i < s.isMain.length; i++) if (s.isMain[i]) { main++; if (s.pigment[i] > 0) touched++; }
+    over = touched > main * .9;
+  }
+  return over;
 }
 function plateNameText() { return t('plate.' + plate().id); }
 function setMode(next) {
@@ -612,7 +623,7 @@ el('choose-back').onclick = () => { setMode('play'); field.focus({ preventScroll
 el('shelf-open').hidden = false;
 el('shelf-open').onclick = () => { if (mode === 'play') openShelf(); };
 el('shelf-close').onclick = () => { setMode('play'); field.focus({ preventScroll: true }); };
-el('daily').onclick = () => { if (mode === 'play' && !daily) openDaily(); }; // Restart and Rub again make a fresh sheet
+el('daily').onclick = () => { if (mode === 'play' && !daily) { openDaily(); field.focus({ preventScroll: true }); } }; // Restart and Rub again make a fresh sheet
 el('daily').querySelector('span').textContent = String(Number(today.slice(8)));
 el('daily').setAttribute('aria-label', t('dailyLabel', { day: today }));
 
