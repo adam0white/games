@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { answerLab, withAgent, assertNotice, assertRun, assertOffSendsNothing, assertNoLeak, waitForRuns } from '../../kit/check/lab-record.mjs';
+import { keyPlay } from '../../kit/check/keys.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const notesButton = resolve(root, '../workers/feedback/public/notes/button.js');
 const mount = '/small/night-splitlight/';
@@ -275,6 +276,12 @@ async function solveByAnswer(page) {
   }
   await waitForScreen(page, 'result');
   return state(page);
+}
+async function solveByClick(page) {
+  const answer = await page.evaluate(() => window.splitlightAnswer());
+  for (let i = 0; i < answer.length; i++) { if (answer.length > 1) await page.click(`#parts .chip[data-control="${i}"]`);
+    const box = await page.locator('#angle').boundingBox(); await page.mouse.click(box.x + 13.5 + answer[i] * (box.width - 27), box.y + box.height / 2); await sleep(120); }
+  await waitForScreen(page, 'result');
 }
 async function extras({ name, engine, device }) {
   const browser = await engine.launch({ headless: true, timeout: 45000 });
@@ -729,6 +736,23 @@ try {
       console.error(profile.name, error);
     }
   }
+  // The last plate with plates still dark leads back to the first of them, and Today works from the result card (2026-12-15
+  // playtest: "Spectrum complete" showed over five dark plates and Today did nothing).
+  const chrome = profiles.find(p => p.name === 'chromium');
+  if (!process.argv[2] || process.argv[2] === 'chromium') try {
+    const init = () => { if (location.protocol !== 'http:' || localStorage.getItem('night-splitlight:plate')) return; localStorage.setItem('night-splitlight:plate', '18'); localStorage.setItem('night-splitlight:skipped', '[5,6]'); localStorage.setItem('night-splitlight:hint', '1'); };
+    await keyPlay(chrome.engine, withAgent(`${url}?labPlate=18`), async page => {
+      await waitForScreen(page, 'play'); assert.equal((await state(page)).level, 18, 'labPlate opens that plate');
+      await solveByClick(page);
+      assert.equal(await page.textContent('#result-title'), 'Plate exposed'); assert.equal(await page.textContent('#next'), 'Go to plate 5, still dark');
+      await page.click('#next'); await waitForScreen(page, 'play'); assert.equal((await state(page)).level, 5, 'the button opens the first dark plate');
+    }, { init });
+    await keyPlay(chrome.engine, withAgent(`${url}?labPlate=1`), async page => {
+      await waitForScreen(page, 'play'); await solveByClick(page); await page.click('#daily'); await waitForScreen(page, 'play');
+      assert.equal((await state(page)).mode, 'daily', 'Today opens from the result card');
+    }, { init });
+    console.log('ok   splitlight: last plate and Today');
+  } catch (error) { process.exitCode = 1; console.error('last plate', error); }
 } finally {
   await new Promise(resolve => server.close(resolve));
 }

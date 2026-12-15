@@ -792,8 +792,8 @@ The names were **uncertain recognition**, not confirmed identities. At **4.711 s
 
 I actually viewed two screenshots:
 
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/tessa/phone/a-001.png>), captured at **1.896 s**: a small stitched village illustration above the opening text. The recording notice covered the lower part of the phone screen.
-- [Laptop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/child-initial-inputs/tessa/desktop/b-001.png>), captured at **2.163 s**: the same illustration much larger, with the opening text beneath it and the recording notice near the bottom.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/tessa/phone/a-001.png>), captured at **1.896 s**: a small stitched village illustration above the opening text. The recording notice covered the lower part of the phone screen.
+- [Laptop opening](<~/code/.lab-scratch/playtest/light-1030/child-initial-inputs/tessa/desktop/b-001.png>), captured at **2.163 s**: the same illustration much larger, with the opening text beneath it and the recording notice near the bottom.
 
 I did not view a later gameplay screenshot or an automatic checkpoint, so I cannot assess later layouts visually. The driver’s named taps produced the gameplay results described above; these were automated inputs, not physical touch observations.
 
@@ -857,8 +857,8 @@ My recognition was prompted by visible cues:
 
 I actually viewed these screenshots:
 
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/tessa/phone/a-001.png>), captured at **1.825 s**: the stitched village above the opening text; the recording notice covered the lower part of the screen.
-- [Laptop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/tessa/desktop/b-001.png>), captured at **2.182 s**: the larger stitched village and centred text, with the recording notice near the bottom.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/tessa/phone/a-001.png>), captured at **1.825 s**: the stitched village above the opening text; the recording notice covered the lower part of the screen.
+- [Laptop opening](<~/code/.lab-scratch/playtest/light-1030/child-retest1-inputs/tessa/desktop/b-001.png>), captured at **2.182 s**: the larger stitched village and centred text, with the recording notice near the bottom.
 
 I did not view later gameplay or automatic checkpoint screenshots, so I cannot assess those layouts visually. Inputs were automated driver taps, not physical touch. A malformed shell command before the phone Feedback selection produced a shell error and sent no gameplay input; the corrected call worked.
 
@@ -929,10 +929,10 @@ Recognition came from visible cues:
 
 I viewed four screenshots:
 
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/phone/a-001.png>), **2.291 s**: cream title, three line-drawn mountains, red New game button and recording notice.
-- [Phone gameplay](</Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/phone/a-002.png>), **40.412 s**: the map and person controls fit on screen, but names overlapped near the hut; Wren was selected while the hint said everyone was selected.
-- [Laptop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/desktop/b-001.png>), **2.101 s**: the same title with wide margins.
-- [Laptop gameplay](</Users/abdul/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/desktop/b-002.png>), **25.510 s**: a large map beside the requests; labels and figures clustered around the hut, with Nell’s reply in a speech bubble.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/phone/a-001.png>), **2.291 s**: cream title, three line-drawn mountains, red New game button and recording notice.
+- [Phone gameplay](<~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/phone/a-002.png>), **40.412 s**: the map and person controls fit on screen, but names overlapped near the hut; Wren was selected while the hint said everyone was selected.
+- [Laptop opening](<~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/desktop/b-001.png>), **2.101 s**: the same title with wide margins.
+- [Laptop gameplay](<~/code/.lab-scratch/playtest/light-1030/rope-retest2-inputs/tessa/desktop/b-002.png>), **25.510 s**: a large map beside the requests; labels and figures clustered around the hut, with Nell’s reply in a speech bubble.
 
 These were automated driver inputs, not observations of physical touch. On the phone, a malformed shell command before Feedback sent no input; the corrected tap worked. I selected **“I'm stopping”**, which became pressed and filled the text box. On the laptop, I selected **“I'm confused”** when unsure about the meeting, then **“I'm stopping”** when leaving; each became pressed and filled the box. I used Back each time, typed no note and did not submit. I reached no blocking control.
 
@@ -987,9 +987,9 @@ On each device, **Feedback → “I'm stopping”** filled the feedback field wi
 
 I actually viewed these screenshots:
 
-- [Phone opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/tessa/phone/a-001.png>), **1.995 s**: the warning dialog over the dimmed game.
-- [Phone gameplay](</Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/tessa/phone/a-002.png>), **15.679 s**: the story above a room picture with the soup and door choices visible together. Their cost text was small.
-- [Desktop opening](</Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/tessa/desktop/b-001.png>), **2.468 s**: the warning centred over a larger room beside the story.
+- [Phone opening](<~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/tessa/phone/a-001.png>), **1.995 s**: the warning dialog over the dimmed game.
+- [Phone gameplay](<~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/tessa/phone/a-002.png>), **15.679 s**: the story above a room picture with the soup and door choices visible together. Their cost text was small.
+- [Desktop opening](<~/code/.lab-scratch/playtest/light-1030/days-retest1102-inputs/tessa/desktop/b-001.png>), **2.468 s**: the warning centred over a larger room beside the story.
 
 These were automated driver inputs, not physical touch observations. I did not view a later desktop gameplay screenshot or an automatic checkpoint.
 
@@ -1001,7 +1001,7 @@ The coordinator owns the drivers and browsers. I started no workers, servers, br
 
 ## Days second fixed retest — 2026-11-02
 
-Qualified final ordinary iteration; source: `/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/tessa/report.md`; SHA-256: `beaf559932c44fb76e3a52ed7fae24c1e7abdfdf288e1d218d76b64f4676d463`. See packet integration notes for protocol and evidence qualifications.
+Qualified final ordinary iteration; source: `~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/tessa/report.md`; SHA-256: `beaf559932c44fb76e3a52ed7fae24c1e7abdfdf288e1d218d76b64f4676d463`. See packet integration notes for protocol and evidence qualifications.
 
 ```text
 I would not return voluntarily tonight or leave Days running; I liked how it remembered the unfinished obligations and the harm of the disclosure, but I have had enough of these familiar choices.
@@ -1045,8 +1045,8 @@ On both devices, **Feedback → “I'm stopping”** filled the feedback field w
 
 I actually viewed two screenshots:
 
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/tessa/phone/a-001.png), **2.108 s**: the warning dialog fills most of the narrow screen, with the room dimmed behind it.
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/tessa/desktop/b-001.png), **2.392 s**: the warning is centred over the story and a larger illustrated room.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/tessa/phone/a-001.png), **2.108 s**: the warning dialog fills most of the narrow screen, with the room dimmed behind it.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/days-retest2-1102-inputs/tessa/desktop/b-001.png), **2.392 s**: the warning is centred over the story and a larger illustrated room.
 
 I did not view gameplay screenshots this visit, so I cannot assess their layout. Inputs were automated driver actions; they do not establish physical touch or keyboard usability.
 

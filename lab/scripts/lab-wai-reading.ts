@@ -6,9 +6,11 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from '@babel/parser';
+// The framework lives in adam0white/human-framework. These two come from the published package the site installs;
+// wordingIssue is not a public export yet, so it is read from the package's built file.
+import { NARRATION_TEMPLATES } from '../apps/site/node_modules/@adam0white/human-framework/dist/narrate/templates.js';
+import { wordingIssue } from '../apps/site/node_modules/@adam0white/human-framework/dist/narrate/variants.js';
 import { GAMES } from '../apps/site/src/games.ts';
-import { NARRATION_TEMPLATES } from '../packages/human/src/narrate/templates.ts';
-import { wordingIssue } from '../packages/human/src/narrate/variants.ts';
 import { collectLiveText } from './lab-wai-live-text.ts';
 
 export interface SourceRow {

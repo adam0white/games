@@ -147,6 +147,7 @@ export const GAMES: Game[] = [
   },
   {
     id: 'warren',
+    listed: false,
     rank: 11,
     status: 'active',
     name: 'The Warren',
@@ -212,7 +213,7 @@ export const GAMES: Game[] = [
   },
   {
     id: 'word',
-    labNote: 'Owner acceptance pending.',
+    listed: false,
     rank: 17,
     status: 'active',
     name: 'His Word',
@@ -245,7 +246,7 @@ export const GAMES: Game[] = [
   },
   {
     id: 'lefthand',
-    labNote: 'Owner acceptance pending.',
+    listed: false,
     rank: 20,
     status: 'active',
     name: 'The Left Hand',

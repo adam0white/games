@@ -746,6 +746,8 @@ const GAMES = {
 }
 // Body Defense and The Fox Ate the Moon (recipes2.mjs).
 Object.assign(GAMES, await (await import('./recipes2.mjs')).make({ sleep }));
+// The story games (recipes-story.mjs).
+Object.assign(GAMES, (await import('./recipes-story.mjs')).make({ sleep }));
 
 function size(file) { return statSync(file).size; }
 

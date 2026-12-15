@@ -119,17 +119,19 @@ test('Bird running earnings settle to the exact credited total',async()=>{
   for(const boosted of [false,true]){
     const p=await open('tour',h=>{
       h.roles[2].guidedShow=true;
-      if(boosted)h.roles[2].samples=[{score:70,seconds:290,banked:80,streak:5}];
+      h.roles[2].samples=[{score:70,seconds:290,banked:80,streak:5}];
+      if(boosted)h.company.jobs[1].showBest=h.roles[2].best.show=100;
     });
     p.press('playNext');through(p);
     const before=p.state().run.company.personal;
+    assert.equal(p.state().run.showOffer.usual,boosted?100:62);
     const max=assisted(p,(current,prior)=>assert.ok(current>=prior));
     const h=p.state().run;
     assert.ok(max>0 && !p.get('showSplit').hidden);
     const split=p.get('showSplit').textContent;
     const [work,last,bonus]=[...split.matchAll(/\+([\d,]+)/g)].map(m=>Number(m[1].replaceAll(',','')));
     assert.equal(work,max);
-    assert.ok(last>0 && bonus>(boosted?10000:0));
+    assert.ok(last>0 && bonus>0,[last,bonus]);
     assert.equal(work+last+bonus,h.change.liveEchoes);
     assert.ok(Math.abs(h.company.personal-before-h.change.liveEchoes)<1);
     assert.ok(p.get('payout').textContent.startsWith(W.paid(W.exact(work+last+bonus))));

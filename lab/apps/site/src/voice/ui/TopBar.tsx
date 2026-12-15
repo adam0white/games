@@ -1,5 +1,6 @@
 /** Top bar (voice.md §7.2) with the sky band (§4): the hour's light, prayer notches, the fast, and a "now" mark. */
 import { memo } from 'react';
+import { STORY_GAMES_URL } from '../../games.ts';
 import { Decoration } from '../../shared/Decoration.tsx';
 import type { Frame } from '../protocol.ts';
 import { storyDate } from './dates.ts';
@@ -95,7 +96,7 @@ export const TopBar = memo(function TopBar({
     );
   return (
     <header className="v-shell-top">
-      <div className="v-shell-when">{title ? <a href="/">All games</a> : label}</div>
+      <div className="v-shell-when">{title ? <a href={STORY_GAMES_URL}>All games</a> : label}</div>
       {frame && !title && frame.phase !== 'report' && (
         <div className="v-shell-state">
           <SkyBand sky={frame.sky} />

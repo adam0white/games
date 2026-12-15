@@ -144,7 +144,7 @@ No lab topics were exposed. Information, Halil detail and Today panels were not 
 - **Unnumbered clarity finding:** The first quick suggestion, “Go home and rest,” appeared while the visible status already said he was resting at home.
 - **DL-13:** Feedback was discoverable through Game menu → Feedback. It offered “I’d stop here,” not the exact labels “I’m stopping” or “I’m confused.” I selected the equivalent stopping option locally. Submit was never pressed.
 
-Transcript references are the elapsed times above and `wall-clock.jsonl`. Visual reference: [current-phone.png](/Users/abdul/code/.lab-scratch/playtest/hf3-voice-r1/diego-free/current-phone.png).
+Transcript references are the elapsed times above and `wall-clock.jsonl`. Visual reference: [current-phone.png](~/code/.lab-scratch/playtest/hf3-voice-r1/diego-free/current-phone.png).
 
 ## 6. English, dates, layout and hands on
 
@@ -933,7 +933,7 @@ Source: [complete own report](../reviews/light-2026-10-30/hearsay-retest1/diego/
 
 - Persona: Diego Silva, 28, Recife sound editor. Impatient, likes responsive controls and learnable risk, dislikes forms.
 - Exposure: RETEST (return visit). Round light-1031-hearsay-retest1, free-stop arm (floor 0, ceiling 20 min).
-- Own history: /Users/abdul/code/.lab-scratch/playtest/light-1030/hearsay-retest/diego/own-history.md. I read all of it (lines 1–983). No unread parts.
+- Own history: ~/code/.lab-scratch/playtest/light-1030/hearsay-retest/diego/own-history.md. I read all of it (lines 1–983). No unread parts.
 - URL: https://hearsay.adamwhite.work/?labRunSource=agent. Build ccd8592e90c06a689102ddae20f5376f8fc78cc7 / 4.12.0.
 - Session A: desktop 1280x800, light mode, port 22505. Real time 196.3 s.
 - Session B: phone 360x690, light mode, port 22504. Real time 74.1 s.
@@ -1482,7 +1482,7 @@ Source: [exact inert own report](../reviews/light-2026-10-30/word-retest1/diego/
 
 I’m Diego Silva, 28, a sound editor from Recife. This was a **retest**, round **light-1031-word-retest1**, free-stop arm with floor zero. I played https://word.adamwhite.work/?labRunSource=agent.
 
-I read all 1,586 lines of my supplied [own history](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/diego/own-history.md). The last line I read was “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Unread ranges: **none**. It included my earlier His Word report and selected records from other games.
+I read all 1,586 lines of my supplied [own history](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/diego/own-history.md). The last line I read was “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Unread ranges: **none**. It included my earlier His Word report and selected records from other games.
 
 The sessions were fresh, independent games:
 
@@ -1717,7 +1717,7 @@ These are the reactions I logged, in order. Times are driver elapsed seconds; en
 
 I revisited my earlier question about **movement feedback**: the phone gave a destination and walk estimate after selection, and the viewed stairwell showed the labelled YOU figure. I also saw the breathing warning again, but no individual time remaining. I could not revisit the earlier **Sevim tied-versus-tying conflict** because she was away in both nights. I reached no new blocking ask.
 
-I viewed [phone opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/phone/a-001.png), [phone stairwell]( /Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/phone/a-002.png), [desktop opening]( /Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/desktop/b-001.png), and [desktop stairwell]( /Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/desktop/b-002.png). The phone view fit the building, status row and action buttons on screen; the desktop view showed Derya upstairs and my figure at the street. A further phone screenshot was requested but I did not view it.
+I viewed [phone opening]( ~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/phone/a-001.png), [phone stairwell]( ~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/phone/a-002.png), [desktop opening]( ~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/desktop/b-001.png), and [desktop stairwell]( ~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/diego/desktop/b-002.png). The phone view fit the building, status row and action buttons on screen; the desktop view showed Derya upstairs and my figure at the street. A further phone screenshot was requested but I did not view it.
 
 At each ending, Feedback offered “I'm stopping.” I selected it, saw it marked pressed, and closed with **Not now**. I typed no note and pressed no Submit. I did not open Feedback during the phone selection confusion; that was a missed instruction. Recording, consent, owner profile and settings remained at their defaults, and I retained the agent query.
 

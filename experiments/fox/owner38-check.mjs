@@ -70,7 +70,7 @@ await test('Curtain reveals numbers, advice and time separately',async()=>{
     const p=await load('bow-ready',(h,s)=>{h.manual.encore=n;h.manual.tour=s.tours=tours;});
     p.click('encore');
     if(n<3)assert.equal(p.get('deal').textContent,'Bow');
-    assert.equal(p.get('rates').hidden,n<3);
+    assert.equal(p.get('rates').hidden,false);
     assert.equal(p.get('ruling').hidden,n<5);
     if(n>=5){
       const text=p.get('ruling').textContent+' '+p.get('threshold').textContent;

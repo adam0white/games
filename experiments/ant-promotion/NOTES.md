@@ -1147,3 +1147,29 @@ The hunters' ratio fell from 1.18 to 1.12. Ratios by block went from 1.07, 1.19,
 The four-seed quick run's every-trait ratio was 1.00 before. Removing the penalty entirely put it at 1.22. At a 2.5% penalty it is 0.96. The quick hunters ratio went from 1.04 to 1.22. The hunters gate uses the 30-seed sample.
 
 The cached December 8 retune report matched before and after the change. It covers 35 runs in 10 sessions and four fresh first sessions from four devices, below the threshold of ten from five. The cached records predate this change. Player difficulty after the retune is unmeasured.
+
+## 2026-12-15: the Garden look, the title scene and the HUD (from Hillfall)
+
+Owner, after playing the Hillfall test game: "fold good elements from this into 1-2 existing games of ours. UI and looks can improve our existing portfolio." `sim.js`, the skills and every number in the rules are unchanged.
+
+**From Hillfall** (copied, nothing is imported from it): the title staging, the honey drop, the faceted enamel and big-eyed faces, the plants, contact shadows and light, the skewed lettering, the gold Play button, the dark-green panels.
+
+**What is where.** `garden-animals.js` builds all 55 species as faceted solids from the same data `art.js` uses (about 1,200 triangles each). `garden-plants.js` is the plants. `garden3d.js` is the three.js view (r187 from `../kitchen/vendor/`): it offers the calls of `look3d.js`, so numbers, sight, rings, arrows, rocks and skill marks run the same page code in both 3D looks. The meadow is now an island: past the edge are a shore and a pond.
+
+**Chosen here**
+- Garden is look 5, at the end of `LOOKS`. New players start on it. Older saves keep their look and get one offer on the menu ("Try it" or "Keep my look"), remembered under its own key `ant-promotion:garden`. The first save now holds the look; before, it did not.
+- Everybody sees the new menu, cards and HUD, whatever their look. Settings, skins and the field guide are folded under "Settings and more".
+- Plants inside the meadow stay low so they do not read as the tall grass that hides you.
+- Without WebGL, or when the picture is lost, play goes on in Cartoon. Until three.js has loaded, play is Cartoon too. Loss in play does not change the saved look.
+- No quality setting. After about 90 slow frames the view drops the sun shadows, then sharpness. Reduced motion stops the sway, the drifting motes, the title's movement, the petals and (in this look) the shake.
+- Each life's lab record now has the look it started in.
+
+**Checked** in Chromium on a Mac only: the phone check with the Garden look added; new, old and look-less saves; WebGL missing; the picture lost in play; screenshots at 390x664 and 1280x720 in English and Turkish; 60 frames a second at level 15 at both sizes , also at a phone's 3x pixels and, with reduced motion, at 2x on the desktop size.
+
+**Nobody has checked:** a real phone (frame rate, heat, load time of three.js, about 0.8 MB before compression), Safari or WebKit, the quality drop on a slow device, and whether a person likes it or reads danger as fast as in Cartoon. `share.jpg` still shows the old look.
+
+**Open idea:** a contested honey drop that animals race for, as a separate mode that leaves the balance alone.
+
+### Slow devices (2026-12-15)
+
+The Garden look's quality control ignored frames over 200 ms, so the slowest devices never stepped down, and the title scene had no control. `pace()` in `garden3d.js` now counts time, not frames, in play and on the title. After about 1.5 s of slow frames it drops one step: sun shadows, then sharpness, then the lightest step (0.75 sharpness, no motes). A phone held at 30 frames a second loses only the shadows. In software rendering it reaches the lightest step within seconds. No low-end phone has been measured. `__ant.gardenTier` shows the step in agent runs.

@@ -1,4 +1,314 @@
-# The Fox Ate the Moon · 0.42.0
+# The Fox Ate the Moon · 0.43.1
+
+## Playtest replay · 2026-12-14 Central
+
+Adam judges the catch and the clarity of the controls. The acceptance cases come from the 01:36–01:47 UTC run on 0.40.1 and the 02:11–02:33 UTC assisted Night run on 0.42.0. GPT-6 Codex built this revision. Two read-only reviews checked pacing and the replay requirements. The coordinator owns Git, integration, browser tests and release. No person has played this revision here.
+
+### Decisions
+
+1. Keep the six existing agent checkpoints intact. Test the shipped files and generate a second set in memory through the real career. After School, advance the generator at most one rehearsal at a time. A jump at the old Tour price could skip whole classes as rehearsals lowered prices. The old fresh Street case reached Tour in 12.1 minutes. The new one takes 16.1.
+2. Keep a 600 ms physical hold. A single Space or Enter starts the same fill. Key release leaves it running. Escape, blur and cancellation stop it. Assisted taps commit on release in the isolated agent slot. The optional ordinary tap setting keeps its two taps. Use the same behavior for the two venues, Opening night in both locations, and Start fresh.
+3. Use one English plural function with the displayed count. Retain fixed lines such as “Last ring”. Test 0, 1 and 2 against a separate noun inventory. Keep previous label inventories as historical evidence.
+4. Pay guided shows. Estimate from the best completed unguided Show in that part. Without one, use score 62 and label it “at a fair telling”. The opening quote stays fixed during play.
+5. Keep the existing six-star price and first-Bow gate. Test the five-star refusal, six-star purchase and visible price at all checkpoints.
+6. Do not add a saving switch. The later Auto and Repeat rules below supersede the earlier conditional wording.
+7. Simulate recommended Bows and Tours within watch coverage, starting after the first Tour. Use the same priority, pay and recovery tests as the page and allow three simulated seconds from recommendation to acceptance. School and Opening night retain their on-page confirmation. Keep the existing outside-cap spending of already earned money. Count each award before another reset can clear it. Show counts and gross gains on return. A fast reload alone cannot accept a pending Bow.
+8. Show the actual reason for a waiting Repeat. For a small gain, compare pay with the same props restored to pay before the Bow. Round the percent down. Show progress toward +15% and mirror that sentence in Manager. Keep the existing progression exception, changeover interval, recovery and priority checks.
+9. Pause prop Auto while the recommended Bow repeat is enabled and receipts cover a Bow now or within 60 seconds at the current rate. Keep it paused while funded, even if the recommendation waits. Replace the ring with “waiting for the Bow”. Manual purchases remain available. A legacy custom threshold keeps its own rule.
+10. Always state the applause and total Tour receipts together while locked or short. Keep the first price even if several bookings are already funded. Adjust the ten-helper Tour base from 1.60M to 1.65M because the pause alone yielded a 14.5-minute cycle. At fifteen helpers use 18.5M in place of 34M. Apply the existing rehearsal discount there at one three-hundredth strength, capped at a 1.2 divisor. This keeps a short career above 15 minutes and a long-rehearsed company without purchases below 40. Keep the 0.42 Bow prices.
+11. Settle and restore before showing a saved run. Write resets immediately. Test the first scene and prop levels on a reload without pagehide or autosave. Compare the opening quote with the synchronous stored receipt because a prop purchase can land in the following frame.
+12. Give composite controls explicit names with separators. Reject a lowercase letter joined to an uppercase one, including a deliberately broken goal. Check visible buttons again in the coordinator’s browser run.
+13. Give the exact running total a subject and unit. On narrow screens allow the amount to use a second line within the existing status strip.
+14. Show a star reason separately from payment. First completed full show earns one. After a Tour, matching or beating that part’s best earns another. A miss preserves the chance. Guided shows pay echoes only. Keep early copy free of the Tour name until that choice appears.
+15. Explain gross Bow receipts once on the rung and permanently in the Book. Purchases do not reduce this count.
+16. Grant usable controls promptly. Queue story premieres, Book replays from other screens and unlock celebrations for an empty Stage. Keep starts at least 1,200 foreground ticks apart. Keep current pending moments across reload and suppress obsolete hints on older migrated saves. The first handoff remains an interactive lesson.
+17. On a successful Bite catch, show a gold ×2 for 42 ticks and play three ascending notes spaced 63 ms apart. Reduced motion keeps a still marker. Name the multiplier on the result as points. The existing score and bounded echo conversion stay intact.
+
+### Pace and replay evidence
+
+Score 75, one Show every two minutes. Time each full cycle from the kitchen or School. Moon, Bird and Bite share the opening cycle. Branch the idle check at each unlock with no purchases or orders. On a checkpoint with a prepaid action, honor that action and measure the next available Bow. The immediate idle column measures readiness from the saved position itself. Values are in minutes. See pace-calc.mjs and owner42-check.mjs.
+
+| Shipped save | Next active Bow | Idle from save | First full Tour cycle |
+| --- | ---: | ---: | ---: |
+| first-bow | 6.0 | 0 | 25.0 |
+| bird | 6.0 | 8.0 | 25.0 |
+| tour | 8.0 | 0 | 25.0 |
+| school | 5.9 | 0 | 30.4 |
+| street | 5.9 | 35.3 | 18.1 |
+| night | 7.9 | 42.8 | 17.9 |
+| night without purchases | 10.9 | 42.8 | 35.9 |
+
+The fresh Night checkpoint without purchases takes 11.9 minutes to Bow and 39.9 to Tour. The ordinary career spans 4.0–7.9 minutes for Bow and 15.8–25.9 for Tour. The slowest idle Bow there takes 41 minutes. Verify against unrounded values. The time bands apply to this middle hand. Faster hands can beat them.
+
+| Middle hand | Moon | Bird | Bite | Lamp | Call | Street | Answer | Towns | Night |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Disable only the Auto pause | 0 | 7.9 | 15.8 | 25.8 | 49.6 | 82 | 130 | 212 | 333.9 |
+| Enable the pause | 0 | 7.9 | 15.8 | 25.8 | 49.6 | 84 | 132 | 212 | 333.9 |
+
+The control run forced waitingForBow to return false in memory. Both runs used the same prices and manual shopping policy. First Bow, Tour, School and Opening stayed at 7.9, 15.8, 25.8 and 31.7.
+
+| 30 minutes with both repeats | Open echoes earned | Away echoes earned | Bows | Tours |
+| --- | ---: | ---: | ---: | ---: |
+| Street with Tour receipts ready | 227,465 | 227,748 | 4 | 1 |
+| Night with Tour receipts ready | 2,465,161 | 2,465,551 | 1 | 1 |
+| Night from the saved balances | 2,423,352 | 2,423,382 | 1 | 0 |
+
+The cash balance and the lifetime increase must each agree within 10%. Counts must agree exactly. The first two cases pre-fund the Tour but leave it waiting for applause. A separate eight-minute absence checks the Bow fires near minute four. Another checks the watch cap and a reload.
+
+| Bot | Expected on scored work | Result across all nine parts |
+| --- | --- | --- |
+| Careful | Completes | PASS |
+| Still | Fails | PASS |
+| One repeated gesture | Fails | PASS |
+| Press primary every second | Fails | PASS |
+
+### Files
+
+| File | Change |
+| --- | --- |
+| sim.js | Version, Auto pause, capped repeats, Tour thresholds and first price. |
+| main.js | Restore, save, stage queue, controls, quotes, receipts and return report. |
+| navigation.js | Shared key latch, assisted release and cancellation. |
+| frame.js | Rung meters, Manager, Bow hint and control names. |
+| paper.js | Separate each part of the handoff button name. |
+| balances.js | Inflect currencies and separate wallet amounts. |
+| receipt.js | Inflect counted receipt factors. |
+| text.js | English counts, estimates, wait states, catch and star reasons. |
+| labels.json | Record new label forms. |
+| index.html | Add the catch marker and result lines. |
+| style.css | Fit the status strip, wait label and motion-aware catch. |
+| sound.js | Synthesize the catch chord as three notes. |
+| fixtures.mjs | Reprice at rehearsal intervals after School. |
+| agent-saves.mjs | Expose the deterministic generator without writing on import. |
+| pace-calc.mjs | Keep the Auto reservation and test stage and career cycles. |
+| replay-check.mjs | Reproduce the two batches, including negative controls. |
+| check.mjs | Include the replay suite in the main command. |
+| bots.mjs | Report the current revision and model reset behavior. |
+| harness.mjs | Exercise the actual Opening night hold in the page driver. |
+| attention.mjs | Count the star reason and catch formula in their existing budgets. |
+| disclosure.mjs | Recognize the exact locked Tour condition in the early text checks. |
+| newcomer.mjs | Read the stored commit and separate star and payment text. |
+| keys-check.mjs | Exercise native Space, Escape and an assisted Bow in Chromium. |
+| shots.mjs | Inspect button names, confirmation copy and the labelled total. |
+| sound-check.mjs | Verify catch note timing and gain bounds. |
+| owner43-check.mjs | Check latched confirmation and Enter. |
+| owner42-check.mjs | Generate fresh checkpoints, check prices, totals, pace and queued stories. |
+| owner41-check.mjs | Match quoted work and labelled totals. |
+| owner39-check.mjs | Check saved moments and fair estimates. |
+| owner35-check.mjs | Verify paused buying and dismiss queued scenes in the driver. |
+| career-check.mjs | Account for 37 ticks around Opening night. |
+| opening-check.mjs | Account separately for shown star awards. |
+| verdict-check.mjs | Check show receipts and version. |
+| teaching-check.mjs | Initialize the stand-alone teaching check. |
+| audit-check.mjs | Require separated and recorded labels. |
+| cold-check.mjs | Check the new version on launch. |
+| fixes-check.mjs | Keep receipt and migration checks current. |
+| thread-check.mjs | Expect the saved screen on entry. |
+| host-check.mjs | Check the restored version. |
+| light-check.mjs | Check the title version during fallback tests. |
+| navigation-check.mjs | Exercise updated control behavior. |
+| NOTES.md | Record decisions, evidence and handoff. |
+
+### Verification boundary
+
+Node 26.12.0 ran the deterministic rules, harness, simulated walks and Web Audio graph checks. The load check measured 345,849 gzip bytes before first frame against a 350,000-byte ceiling. The original header matched byte for byte. The harness uses a local recorder transport. Visual layout, actual focus, touch capture, audible balance, recording delivery and live deployment remain unverified.
+
+The two full commands loaded the earlier receipt probe. Both stopped at the Critic’s Opening night. The probe sampled after the next frame and saw 231.67 against 234.67 at commit. The corrected probe reads the synchronous save. It passed for all four 45-minute hands, including the Critic. The house budget passed 36,121 closed frames and 243,982 week states. The resumed run reached Towns before I stopped the duplicate career test for the time limit. Career and verdict passed separately earlier. These are component results. Run both full commands in fresh processes on the final files.
+
+The final bots.mjs --week run passed, including both 365-day cases. The largest relative error between bulk progression and 86,505 steps was 2.189 × 10⁻¹³. Other Node evidence includes 17 replay tests, 24 stage and Show tests, 646 button names, 285 price contexts, the 79,219-frame label audit, both 120-minute walks and all nine parts with keyboard, touch and assisted controls. The contract and page drivers also passed separately at 414, 1222 and 390 px. The three-note check measures graph construction and peak gain only.
+
+### Coordinator checks
+
+Run the shared phone check on the baseline and the revision. Use the pinned Node and workspace tools from repository root. Run the local server in one terminal and the browser commands in a second terminal. Stop the server and remove task captures after review.
+
+```sh
+node experiments/kit/check/phone.mjs
+node experiments/fox/replay-check.mjs
+node experiments/fox/bots.mjs --week
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace-calc.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+npm run check:lane
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/keys-check.mjs http://127.0.0.1:4173/fox/
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox431-stage
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox431-pointers --pointers
+```
+
+Inspect 320×568, 390×844, 414×725, 1280×720 and 1222×883. Use a clean slot for each checkpoint. Inspect the first frame after Bow, the wait label and receipt wrapping. Listen to Bite and repeat it with reduced motion. Adam’s playtest question is “Could you tell the catch doubled your points before the result appeared?”
+
+---
+
+## The Fox Ate the Moon · 0.43.0
+
+## Keyboard and assisted play
+
+| Input | Action |
+| --- | --- |
+| Space or Enter | Press once to pick up. Press again to lift. A focused button does its own action. |
+| Arrows | Step. Hold for faster travel. Select a place before picking up or dropping. |
+| Shift + arrow | Take a quarter step on continuous paths. Call uses a half step. |
+| Call | Latch, tap the direction, then lift with Space or Enter. Two steps before lifting make a long flick. |
+| Escape or P | Pause or resume a telling. Escape dismisses the top sheet. Both exit the five-second practice clip. |
+| Tab or Shift + Tab | Move between the board and controls. Enter on Start, Next or Resume returns to the board. A result focuses its primary action. |
+| Bow, Tour, School or Start fresh | Press twice to confirm by keyboard. Moving focus away cancels. A normal pointer keeps its 0.6 second hold. |
+| Settings → Hand → Hold with a tap | Off by default. Tap to press, drag separately or use the four direction buttons, then tap to lift. Press and Lift share one button. Two taps can also confirm a reset. |
+
+Moon and Bird steer sideways. Bite and Lamp use both axes. Street starts with Run between the lamps. Answer sweeps down. Towns chooses left or right. Night uses left and right for groups and down for a split. The open hand starts at the first grip. A held hand moves only on input. Direction repeat starts at 12 ticks and repeats every 3 ticks at 60 Hz, reaching triple speed at 48 ticks. This avoids dependence on OS repeat. The kit owns board focus, the key line, arrows, ring, pause shortcuts, control detection and the Tab blur exception. A real background pause and a deliberate pause have different headings. Resume counts three beats of 30 ticks. A press during the count can establish a grip without advancing the telling.
+
+| URL parameter | Effect |
+| --- | --- |
+| `labRunSource=agent` | The kit marks the run as agent play. Fox exposes the current stage cue for test drivers. Alone it uses the ordinary save. |
+| `labStage=first-bow` | With the agent flag, start ready for the first Bow. |
+| `labStage=bird` | First Bow done. Bird lesson ready. |
+| `labStage=tour` | Tour funded. |
+| `labStage=school` | School funded. |
+| `labStage=street` | Street lesson ready. |
+| `labStage=night` | Night lesson ready. |
+| `labAssist=1` | With the agent flag, tap the board at each cue. The guide supplies the path and holds. The kit and small games have no common `assist=1` spelling. Fox ignores it. |
+| `labNoAutoPause=1` | Only with the agent flag, ignore page blur and visibility loss. Manual pause still works. A suspended browser may stop providing frames. Move this small gate in main.js into kit/pause.js when the kit supports it. |
+| `keys=1` | Kit keyboard focus after a click. This shows the ring and key line. It does not move the hand. |
+| `look=a`, `look=b`, `look=c` | Existing art comparison. C remains the default, with the existing fallback when lighting cannot load. |
+| `debug=1`, `perf=1` | User Timing marks and local frame samples respectively. Read the latter with `foxPerf.report()`. |
+| `labdebug=1`, `notice=a\|b\|c\|0\|quiet`, `src`, `via` | Existing kit diagnostics, notice variants and referral tags. Fox requests notice B. See ../kit/lab.js. |
+
+All six stages need `labRunSource=agent`. A named stage or labAssist selects a separate resumable agent slot, including a separate combination for each assisted stage. Reload resumes the slot. The ordinary key remains `fox:run:v1`. Agent runs with just keys or labNoAutoPause do not get an isolated run slot. Use a fresh test context. For example, `/fox/?labRunSource=agent&labStage=night&labAssist=1&labNoAutoPause=1` starts at Night with assisted taps. Fox records the version, settings and numeric take results through the kit. Staged and assisted runs carry the assisted marker.
+
+## Decisions from playtest batch 2a
+
+- Use the owner's 0.43 brief as acceptance. Adam judges the feel. GPT-6 built the page and rules. The independent read-only checks covered rates and progression. The coordinator owns Git, catalogue, the browser and release. The original shadow trial and header source are under ../../archive/experiments in this checkout. Keep the existing header byte for byte.
+- The kit keys check takes a callback, so keys-check.mjs calls it locally. Keep the built-in keyboard focus convention. A mouse launch leaves the board free of keyboard decoration. Move the house renderer to the existing play import so the cold title stays within the same byte ceiling.
+- Keep 0.42's Auto Bow gate. One star makes the row visible. Even nine stars cannot buy it until the first Bow. Six stars buy it and turn on the peak rule. Label locked Curtain rungs by name and show the missing part or currency with progress. List Moon first and mark the current part. Moon opens Stage.
+- Never recommend a Bow when the same props after rebuilding would earn less than today, even for a progression override. Show current, immediate and restored rates from the first Bow. The confirmation estimates recovery with the existing active-play forecast, rounded up to minutes. It warns even on a recommended temporary dip.
+- owner43-check.mjs reproduces 22.9 → 16.5 with the second Bow's temporary 0.72 audience factor. It recovers to about 25.2 in 54 simulated seconds. The same balances at Bow ages 5 and 100000 seconds yield different advice. Those two numbers alone cannot establish whether the tester followed advice. The actual playtest action remains unresolved.
+- The Call pointer bot used Enter as a momentary start. Use the same pointer throughout and release at the neutral height. The accessibility bots separately check the latch. The harness models native button activation and Tab order, queues all frame callbacks and gives media queries a boolean matches value. It cannot verify browser layout, focus painting, pointer capture or sound.
+
+## Understudy Night and Bow Review
+
+- Stage owns the optional Understudy Night button in its NEXT row. The ordinary goal remains available. The button opens the existing receipt, with a separate line for each helper. After School, allow the first offer after two foreground minutes. Rotate through the cast starting with Pip, at most once per twelve foreground minutes. An ignored offer can rotate on the next eligible visit. A reset withdraws the offer and imposes at least two more minutes without shortening the existing interval. Away income never advances this clock.
+- Use each helper's weakest section. Restore the lead-in with the existing careful performer, then transfer control at the preceding boundary. Call resolves earlier releases at their beats to avoid carrying half a flick. Only the selected row counts. No full-show credit, star, replay or rehearsal points come from the lead-in. Pay three times the whole-echo share of an equal-length section at the opening rates and actual score, without a streak bonus. A miss pays zero. A better retry can earn the difference once. The isolated Night lift shows whether it landed and its timing.
+- The first eligible manual Bow receipt from Bow three onward introduces Bow Review. Automatic Bows never ask. Offer once per Bow. The lowest mark wins, with ties in story order, then section order. A perfect company needs no review. Practice pays nothing. A worse attempt leaves the example unchanged. The player can dismiss either offer without a loss.
+- Keep chronological bests in each job's passages array. Missing sections in older saves begin at the helper's credited level. Freeze those estimates on first observation so practising one section cannot raise every missing mark. Reject malformed optional fields independently. Both offers and ordinary shows use these same marks. The third Bow combines prior marks. The Manager's mix switch stops automatic combination. A better example raises the rehearsal target. Rehearsal still determines current skill. Preserve the original motion recording and the separate Towns mix of score dimensions.
+- The Book explains both features at unlock. The first comparison let one improvement raise estimates of unseen sections. That moved Night by 14.1%. The frozen estimate fixed that error without changing the existing prices.
+
+### Middle player with optional sections
+
+Score 75, one show every two minutes. The pace calculator uses the existing manual management decisions, the average section duration for each part and the same helper and payment rules. The percentages are the largest absolute differences across all measured milestones against the unmodified route. These are simulations.
+
+| Choice | Understudy offers | Reviews | Night in minutes | Largest change |
+| --- | ---: | ---: | ---: | ---: |
+| Neither enabled | 0 | 0 | 333.9 | 0% |
+| Always decline | 18 | 11 | 333.9 | 0% |
+| Accept Understudy | 16 | 0 | 320.1 | 4.2% |
+| Accept Review | 0 | 12 | 320.2 | 4.1% |
+| Accept both | 16 | 10 | 318.4 | 4.6% |
+
+### Node bot results
+
+Each input completed each lesson. Lessons have no score. Practice, Show and Trick must each reach 60. The keyboard and Hold with a tap runs returned identical marks. Neither uses labAssist. They observe the page cue and the ring, with expensive scenery painting omitted. Assisted shows use taps only. The scored tasks still reject a stationary hand, repeated gesture and pressing the primary control every second.
+
+| Part | Keys and taps practice | Show | Trick | Assisted Show | Check |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Moon | 98 | 98 | 85 | 100 | PASS |
+| Bird | 100 | 96 | 99 | 96 | PASS |
+| Bite | 92 | 95 | 93 | 99 | PASS |
+| Lamp | 88 | 89 | 86 | 98 | PASS |
+| Call | 89 | 90 | 93 | 100 | PASS |
+| Street | 100 | 100 | 100 | 100 | PASS |
+| Answer | 100 | 100 | 100 | 100 | PASS |
+| Towns | 100 | 100 | 100 | 100 | PASS |
+| Night | 95 | 90 | 95 | 92 | PASS |
+
+### Files in 0.43
+
+| File | Change |
+| --- | --- |
+| index.html | Focusable stage, direction controls, latch and NEXT row. |
+| style.css | Focus, key line, tap controls and invitation layout. |
+| main.js | Input, pause, focus, offers, results, recording and resumption. |
+| controls.js | Repeated movement, fine steps and valid places. |
+| coach.js | Expose each lesson's first grip. |
+| drill.js | Latch, move and draw the kit ring in the five-second practice clip. |
+| navigation.js | Confirm protected actions with two presses. |
+| frame.js | Locked progress, three rates, Moon in the picker and Book entries. |
+| text.js | Player copy and Hand setting. |
+| labels.json | Expected new visible text in the first-run audit. |
+| sim.js | Version, rate guard, invitations, learning, payments and save migration. |
+| sets.js | One scored section with reconstructed lead-in. |
+| harness.mjs | Simulated focus, input, media query, ring and frame queue. |
+| access-bots.mjs | Keyboard, tap and assisted page drivers. |
+| page-bot.mjs | Pointer-only Call starts and updated picker. |
+| bots.mjs | Report the accessibility and optional pace rows. |
+| pace-calc.mjs | Model both offers and assert the 10% limit. |
+| check.mjs | Run new page and rules checks. |
+| keys-check.mjs | Local Chromium check using the kit's keyboard helpers. |
+| owner43-check.mjs | Reproduce all seven batch 2a findings. |
+| section-check.mjs | Check all 127 boundaries, both offers and save recovery. |
+| disclosure.mjs | Allow one exact label per visible locked rung and the active helper's offer. Keep the early control and speech checks. |
+| opening-check.mjs | Simulate pageshow before playing on after a saved pagehide. |
+| audit-check.mjs | Validate the warning and the common confirmation verb separately. |
+| career-check.mjs | Check the new build in legacy career recovery. |
+| cold-check.mjs | Check version on a cold launch. |
+| frame-check.mjs | Expect the full nine-part picker. |
+| host-check.mjs | Resume after real background pause. |
+| light-check.mjs | Check title version. |
+| load-check.mjs | Update the cold module list, keeping the byte limit. |
+| navigation-check.mjs | Check all nine picker rows. |
+| newcomer.mjs | Identify the current table by version. |
+| owner-check.mjs | Check the additional setting. |
+| owner35-check.mjs | Check the setting and picker. |
+| owner38-check.mjs | Expect the Bow rates immediately. |
+| owner39-check.mjs | Resolve picker prices by job identity. |
+| owner40-check.mjs | Check the explicit pause and restored opening. |
+| owner42-check.mjs | Wait for the local compressed recording and check its exact count. |
+| pointer-check.mjs | Select the same parts in the expanded picker. |
+| round-check.mjs | Expect the Bow rates immediately. |
+| sound-check.mjs | Assert silence until explicit resume. |
+| thread-check.mjs | Check migrated version. |
+| unlock-check.mjs | Check the additional setting. |
+| verdict-check.mjs | Exercise keyboard entry, stop, resume and exit of the optional clip. |
+| version-check.mjs | Check migrated version and picker. |
+| NOTES.md | Decisions, controls, reproduction, measured rows and coordinator handoff. |
+
+### Verification boundary
+
+Node 26.12.0 passed owner43-check.mjs, section-check.mjs, access-bots.mjs, bots.mjs --hands, pace-calc.mjs and both 120-minute disclosure runs. The section tests exercise accepting, declining, reloading before and after a performance, retrying, and both Book entries. The rate tests inject a loss after rebuilding as a negative control. Cold loading measured 343,140 gzip bytes before the first frame, below the unchanged 350,000 limit. The original header matched byte for byte.
+
+The combined checks ran while this build was changing. check.mjs reached the Call trick with the earlier pointer driver. career-check.mjs passed in a fresh process with the corrected release. bots.mjs stopped at the old early-disclosure check. The corrected test permits the exact locked captions and helper offer while continuing to reject injected early announcements. Both simulated walks passed on rerun. Fresh processes also passed the career, comfort, frame, play length, verdict, guided-hand and contract checks, page play at 414, 1222 and 390 px, and the two kit recording checks. Run both complete commands on the final revision. The harness uses a local recorder transport, simulated browser controls and CPU stand-ins for graphics. No person has judged this revision.
+
+### Coordinator checks
+
+Run the shared phone check on the baseline and the revision. Use the pinned Node and workspace tools from repository root. Run the local server in one terminal and the browser commands in a second terminal. Stop the server and remove task captures after review.
+
+```sh
+node experiments/kit/check/phone.mjs
+node experiments/fox/check.mjs
+node experiments/fox/bots.mjs
+node experiments/fox/pace-calc.mjs
+node experiments/fox/pace.mjs --check
+node experiments/fox/lesson-bots.mjs --matrix
+npm run check:lane
+python3 -m http.server 4173 --bind 127.0.0.1 --directory experiments
+```
+
+```sh
+export PLAYWRIGHT="$(node -p 'require.resolve("playwright/package.json")')"
+node experiments/fox/keys-check.mjs http://127.0.0.1:4173/fox/
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox430-stage
+node experiments/fox/shots.mjs http://127.0.0.1:4173/fox/ /tmp/fox430-pointers --pointers
+```
+
+Inspect 320×568, 390×844, 414×725, 1280×720 and 1222×883. Verify the focus ring, key line, pause reason, countdown, confirmation text, tap controls, NEXT, the two receipts and audio. No browser, audio output or live integration was available to this builder. The first human playtest should answer one question. Can a player tell when to lift for a short Call and when to add the second step for a long Call?
+
+---
+
+## The Fox Ate the Moon · 0.42.0
 
 ## 2026-12-14 · Final blind playtest batch
 
@@ -1869,6 +2179,8 @@ Node 26.12.0 passed check.mjs (26 rules plus contracts, page, sound and career r
 | attention.mjs | Count the result return decision as core text on either button. |
 | schedule.mjs | Measure the one visible prop effect and check all accessible quotes. |
 | labels.json | Register new visible and spoken forms. |
+| disclosure.mjs | Allow one exact label per visible locked rung and the active helper's offer. Keep the early control and speech checks. |
+| opening-check.mjs | Simulate pageshow before playing on after a saved pagehide. |
 | audit-check.mjs | Distinguish the practice and return actions. |
 | check.mjs | Check the new rules version. |
 | host-check.mjs | Check the migrated version. |
@@ -2102,6 +2414,8 @@ Node 26.12.0 passed check.mjs (26 rules plus integration, contract, simulated au
 | schedule.mjs | Account for new instruction and story labels in the reading schedule. |
 | attention.mjs | Account for active prompts and changes of focus. |
 | house-budget.mjs | Count theatre controls separately from the page buttons. |
+| disclosure.mjs | Allow one exact label per visible locked rung and the active helper's offer. Keep the early control and speech checks. |
+| opening-check.mjs | Simulate pageshow before playing on after a saved pagehide. |
 | audit-check.mjs | Audit the new labels and unique actions. |
 | career-check.mjs | Check teaching and reload across career changes. |
 | comfort-check.mjs | Check pause, return and cancelled gestures. |
@@ -3097,6 +3411,8 @@ PLAYWRIGHT="$PLAYWRIGHT" FOX_BROWSER=firefox node experiments/fox/shots.mjs "$BA
 | harness.mjs | Dispatched page, sheet, gesture and hold controls. |
 | attention.mjs | Counted frame words separately from instructions. |
 | audit.mjs | Read nested button labels. |
+| disclosure.mjs | Allow one exact label per visible locked rung and the active helper's offer. Keep the early control and speech checks. |
+| opening-check.mjs | Simulate pageshow before playing on after a saved pagehide. |
 | audit-check.mjs | Checked active verbs, wiring and rejected duplicate controls. |
 | labels.json | Recorded observed, normalized wording for the frame. |
 | house-budget.mjs | Checked income arithmetic, page density and slot invariants. |
@@ -3195,6 +3511,8 @@ Both runs gave Nell's solo Bow at 3,501 seconds and 335 upgrade comparisons. For
 | disclosure.mjs | Track when the player first sees each control |
 | house-budget.mjs | Count tile and navigation labels and verify closed theatre layouts |
 | labels.json | Extend the label inventory with observed templates |
+| disclosure.mjs | Allow one exact label per visible locked rung and the active helper's offer. Keep the early control and speech checks. |
+| opening-check.mjs | Simulate pageshow before playing on after a saved pagehide. |
 | audit-check.mjs | Check action labels, including the starter prop and its refund |
 | career-check.mjs | Follow the revised results through the career |
 | comfort-check.mjs | Exercise pause, replay and result escapes |
@@ -4001,6 +4319,8 @@ Use one stable price and next price group and two permanent effect positions. Th
 | schedule.mjs | Measure first appearances, reading load and meter roles. |
 | house-budget.mjs | Include the wallet's persistent children in closed-theatre measurements. |
 | newcomer.mjs | Read the matching controls, labels and receipts. |
+| disclosure.mjs | Allow one exact label per visible locked rung and the active helper's offer. Keep the early control and speech checks. |
+| opening-check.mjs | Simulate pageshow before playing on after a saved pagehide. |
 | audit-check.mjs | Keep the duplicate and control-name checks current. |
 | comfort-check.mjs | Settings navigation and manual timing gates before and after two Shows. |
 | opening-check.mjs | Read actual balance and current opening controls. |
@@ -4233,6 +4553,8 @@ On Node 26.12.0 the final check.mjs exited 0 with 26 rule checks and both 120-mi
 | text.js | Mode, payment, rate, audience and recovery labels |
 | style.css | Ten marks and the helper progress bar |
 | labels.json | Observed labels including the earlier Tour and Bite screens |
+| disclosure.mjs | Allow one exact label per visible locked rung and the active helper's offer. Keep the early control and speech checks. |
+| opening-check.mjs | Simulate pageshow before playing on after a saved pagehide. |
 | audit-check.mjs | Mode collisions and observed labels |
 | career-check.mjs | Migration and the stage-seven milestone |
 | check.mjs | Restored version |

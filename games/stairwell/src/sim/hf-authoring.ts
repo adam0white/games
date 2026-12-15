@@ -6,6 +6,8 @@ import { DEFAULT_NORMS, type Offer, type PersonAuthoring, type RunSpec } from '@
 import { canonicalCast } from '@adam0white/lab-client';
 import { FACTS, KAPICI, RESIDENTS, RIDS, type Rid } from './building-cast.ts';
 import { atMinute, HF_MINUTE } from './hf-run.ts';
+import { usesRoundTwoRules } from './hf-world.ts';
+import { portableLogOdds } from './portable-math.ts';
 export const OPENING = atMinute(420);
 const DAY = 1440 * HF_MINUTE;
 const ACTIONS = [
@@ -124,16 +126,16 @@ function belief(
   person: string,
   prop: string,
   credence: number,
-  value = true,
+  edition: string,
 ): PersonAuthoring['state']['beliefs'][number] {
   return {
     prop,
-    logOdds: Math.log(credence / (1 - credence)) * (value ? 1 : -1),
+    logOdds: usesRoundTwoRules(edition) ? portableLogOdds(credence) : Math.log(credence / (1 - credence)),
     updatedAt: OPENING,
-    sources: [{ id: person, value }],
+    sources: [{ id: person, value: true }],
   };
 }
-export function openingPerson(id: Rid | typeof KAPICI): PersonAuthoring {
+export function openingPerson(id: Rid | typeof KAPICI, edition = 'stairwell@14'): PersonAuthoring {
   const resident = id === KAPICI ? undefined : RESIDENTS[id as Rid];
   const canonical = resident ? canonicalCast(resident.castId) : undefined;
   const sex = id === 'burak' || id === 'tarik' || id === KAPICI ? 'male' : 'female';
@@ -257,9 +259,9 @@ export function openingPerson(id: Rid | typeof KAPICI): PersonAuthoring {
   };
   if (id === KAPICI) {
     person.state.beliefs = [
-      belief(id, 'hacer:nosy', 0.8),
-      belief(id, 'tarik:kind', 0.85),
-      belief(id, 'notice:water', 0.95),
+      belief(id, 'hacer:nosy', 0.8, edition),
+      belief(id, 'tarik:kind', 0.85, edition),
+      belief(id, 'notice:water', 0.95, edition),
     ];
     person.state.sourceTrust = RIDS.map((sourceId) => ({ sourceId, trust: 0.6 }));
   } else {
@@ -297,8 +299,12 @@ export function openingPerson(id: Rid | typeof KAPICI): PersonAuthoring {
       },
     ];
     if (id === 'burak')
-      person.state.beliefs = [belief(id, FACTS.dues, 0.97), belief(id, 'notice:water', 0.97)];
-    if (id !== 'tarik') person.state.beliefs = [...person.state.beliefs, belief(id, 'tarik:kind', 0.8)];
+      person.state.beliefs = [
+        belief(id, FACTS.dues, 0.97, edition),
+        belief(id, 'notice:water', 0.97, edition),
+      ];
+    if (id !== 'tarik')
+      person.state.beliefs = [...person.state.beliefs, belief(id, 'tarik:kind', 0.8, edition)];
   }
   return person;
 }

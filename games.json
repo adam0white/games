@@ -27,18 +27,6 @@
       "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc"
     },
     {
-      "slug": "smallworks",
-      "source": {
-        "repository": "https://github.com/adam0white/repair-game",
-        "commit": "7f0ac33eaffd4c5394f2604a255320d190a61716"
-      },
-      "saveSchema": "small-works@5",
-      "legacyOrigin": "https://repair.adamwhite.work",
-      "redirectEnabled": true,
-      "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc",
-      "redirectMode": "zone"
-    },
-    {
       "slug": "murmur",
       "source": {
         "repository": "https://github.com/adam0white/murmur",
@@ -72,70 +60,6 @@
       },
       "saveSchema": "pass-hf4/2",
       "legacyOrigin": "https://pass.adamwhite.work",
-      "redirectEnabled": false,
-      "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc"
-    },
-    {
-      "slug": "warren",
-      "source": {
-        "repository": "https://github.com/adam0white/warren",
-        "commit": "e6bec0f4fc86d1b465e08e7c076e80ab8cdb19bb"
-      },
-      "saveSchema": "warren-rest/2",
-      "ciBrowsers": [
-        "chromium",
-        "webkit"
-      ],
-      "legacyOrigin": "https://warren.adamwhite.work",
-      "redirectEnabled": false,
-      "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc"
-    },
-    {
-      "slug": "neighbours",
-      "source": {
-        "repository": "https://github.com/adam0white/concordia",
-        "commit": "ec3c015fda5afb0854c07f61d901107dad644ddb",
-        "history": {
-          "mode": "original-repository",
-          "importCommit": "e99d8771a8bc0a752b00e7f1499a23833f7f1a46",
-          "tree": "59e20f83c4ba6353431ad42d5eb0f1a5460994e4"
-        }
-      },
-      "saveSchema": "neighbours/concordia@2",
-      "ciBrowsers": [
-        "chromium"
-      ],
-      "legacyOrigin": "https://neighbours.adamwhite.work",
-      "redirectEnabled": false,
-      "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc"
-    },
-    {
-      "slug": "lefthand",
-      "source": {
-        "repository": "https://github.com/adam0white/lefthand",
-        "commit": "6b4e2c28edaa58579e4c4ff1544ee1c74f9c0db3"
-      },
-      "saveSchema": "left-hand-run@5",
-      "ciBrowsers": [
-        "chromium",
-        "webkit"
-      ],
-      "legacyOrigin": "https://lefthand.adamwhite.work",
-      "redirectEnabled": false,
-      "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc"
-    },
-    {
-      "slug": "word",
-      "source": {
-        "repository": "https://github.com/adam0white/word",
-        "commit": "06866be5b594313f2ca71864dc81b8f78234464d"
-      },
-      "saveSchema": "word-5",
-      "ciBrowsers": [
-        "chromium",
-        "webkit"
-      ],
-      "legacyOrigin": "https://word.adamwhite.work",
       "redirectEnabled": false,
       "verifiedRelease": "fd4e4ad80580939e3903213950bd5b3a3b2e63cc"
     },

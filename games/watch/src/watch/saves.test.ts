@@ -38,10 +38,29 @@ describe('Game 3 saves (G3-4)', () => {
     const text = JSON.stringify({ a: 'x'.repeat(5000), b: [1, 2, 3] });
     const packed = await pack(text);
     expect(typeof packed).not.toBe('string');
-    // WebKit's private tabs refuse a Blob in IndexedDB; pages kept as one before still open.
-    expect(packed).toBeInstanceOf(ArrayBuffer);
+    // Kept as a Blob, as every released version reads it; the bare bytes are for tabs that refuse a Blob.
+    expect(packed).toBeInstanceOf(Blob);
     expect(await unpack(packed)).toBe(text);
-    expect(await unpack(new Blob([packed]))).toBe(text);
+    expect(await unpack(await (packed as Blob).arrayBuffer())).toBe(text);
+  });
+
+  it('a browser that refuses a Blob still keeps the page, as bytes', async () => {
+    const put = IDBObjectStore.prototype.put;
+    const kept: unknown[] = [];
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if (value instanceof Blob) throw new DOMException('refused', 'DataCloneError');
+      if (value instanceof ArrayBuffer) kept.push(value);
+      return put.call(this, value, key);
+    };
+    try {
+      const run = new WatchRun(3);
+      run.input({ k: 'start' });
+      expect(await savePage(page('c8:auto', 'c8', 'auto', 7), run.snapshotText())).toBe(true);
+      expect(kept).toHaveLength(1);
+      expect((await loadPage('c8:auto'))?.state.minute).toBe(run.state.minute);
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
   });
 
   it('the shelf keeps closed volumes and two season backups, and drops the oldest chronicles whole', () => {

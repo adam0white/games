@@ -320,7 +320,7 @@ export function App() {
         <button type="button" className="w-secondary" onClick={() => setFeedback(true)}>
           Feedback
         </button>
-        <a href="https://human.adamwhite.work/games/">All games</a>
+        <a href="https://pocketpicnic.party/?who=story">All games</a>
         {feedback && <FeedbackScreen actions={actions} onBack={() => setFeedback(false)} />}
       </StoppedPage>
     );
@@ -481,7 +481,7 @@ export function App() {
         <header className="w-top">
           {showingTitle ? (
             <>
-              <a className="w-home" href="https://human.adamwhite.work/games/">
+              <a className="w-home" href="https://pocketpicnic.party/?who=story">
                 All games
               </a>
               <h1 className="w-game-title">The Night Watch</h1>
@@ -2147,10 +2147,7 @@ export function DawnPanel({
               </p>
             )}
             {!fileSession && frame.refugeReady && visitSave === 'saved' && (
-              <p role="status">
-                Their visit is saved.{' '}
-                <a href="https://play.adamwhite.work/warren/">Go to the Warren together</a>
-              </p>
+              <p role="status">Their visit is saved. The Warren has closed. They can stay here together.</p>
             )}
             <div className="w-choice-pair">
               {frame.refugeReady ? null : (

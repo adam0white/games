@@ -55,7 +55,7 @@ Survey 2026-10-20 (Sonnet agent, read-only). Nine game repos share one CI shape:
 | repair-game (Small Works) | 48 s                                   | 48 s                    | 0/20                   | frozen 2026-10-20                                                                       |
 | valley                    | 40 s                                   | 58 s                    | 4/10                   | 3 Playwright headless-shell missing on the runner                                       |
 | stairwell                 | 111 s                                  | 76 s                    | 2/13                   | scroll-geometry assertions differ on Linux                                              |
-| warren                    | 340 s                                  | 142 s (max 407 s)       | 1/16                   | a test writes to a hard-coded `/Users/abdul/...` path                                   |
+| warren                    | 340 s                                  | 142 s (max 407 s)       | 1/16                   | a test writes to a hard-coded `~/...` path                                   |
 | hearsay                   | 370 s, red                             | 171 s                   | 3/10                   | 2 headless-shell missing, 1 real UI assertion                                           |
 | goodhands                 | lint red (agent mid-edit)              | 127 s                   | 1/7                    | phone-fit check off by 0.09 px on Linux fonts                                           |
 | concordia/neighbours      | 52 s (no e2e)                          | **857 s (max 1,459 s)** | **9/20**               | 5 recorded-replay status mismatches, 4 e2e `toBeInViewport` timeouts; frozen 2026-10-20 |

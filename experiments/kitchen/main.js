@@ -170,6 +170,17 @@ const loadLabel = () => t('loadingN', { n: loadShown });
   if (n > loadShown) { loadShown = n; $('play').style.setProperty('--load', n + '%'); $('play').textContent = loadLabel(); }
   requestAnimationFrame(loadTick);
 })();
+// A load that cannot finish says so (a browser with no WebGL, model files that never arrive): what failed, and a way to try again.
+let loadBroke = false;
+function loadFail(text, kind) { $('loadFailText').textContent = text; $('loadFail').hidden = false; if (loadFail.kind !== kind) { loadFail.kind = kind; rec.event('loadFail', { kind, done: loading.done, total: loading.total }); } }
+$('loadRetry').addEventListener('click', () => location.reload());
+{ let seen = -1, since = performance.now();   /* no new piece for 12 s while Play still waits: say so; it clears itself if loading goes on */
+  const watch = setInterval(() => {
+    if (!$('play').classList.contains('loading')) { clearInterval(watch); if (!loadBroke) $('loadFail').hidden = true; return; }
+    if (loadBroke) return;
+    if (loading.done !== seen) { seen = loading.done; since = performance.now(); if (loadFail.kind === 'slow') $('loadFail').hidden = true; return; }
+    if (performance.now() - since > 12000) loadFail(t('loadSlow', { done: loading.done, total: loading.total }), 'slow');
+  }, 1000); }
 let day = null;        // { plan, i, served, earned, tips, stars[], seed }
 let g = null;          // the guest being served: { recipe, model, phase, catch, q[], wait, ... }
 let goldenNext = false, skipCatch = false, peopleIn = false, phase = 'idle', trayX = 0, trayTarget = 0, finger = null, keys = new Set(), touched = false, downs = new Set(), overlays = [];
@@ -250,7 +261,7 @@ ready = createView(canvas, lookId).then(v => {
   art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); $('play').style.removeProperty('--load'); $('play').textContent = save.tutorial ? t('cont', { n: save.day }) : t('play'); if (screen === 'menu' && (!document.activeElement || document.activeElement === document.body)) $('play').focus({ preventScroll: true }); });
   art.peopleReady.then(async () => { if (screen === 'menu' && !g) { const m = await art.guest(2); if (m) { m.g.position.set(1.6, 0, 1.7); m.play('idle'); m.face = 0.3; menuGuest = m; } } });
   return storyData.then(() => v);
-}).catch(e => { console.error(e); });
+}).catch(e => { console.error(e); loadBroke = true; let gl = null; try { const c = document.createElement('canvas'); gl = c.getContext('webgl2') || c.getContext('webgl'); } catch { /* no context */ } loadFail(gl ? t('loadBroke', { why: String(e?.message ?? e).slice(0, 80) }) : t('loadNoGl'), gl ? 'error' : 'nogl'); });
 let menuGuest = null;
 
 // ---------- a day

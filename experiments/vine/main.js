@@ -4,11 +4,12 @@ import { fairSeed, dailyBedSeed } from './gardener.js';
 import { sound } from '../kit/audio.js';
 import { hint } from '../kit/hint.js';
 import { home } from '../kit/home.js';
+import { sharedDay, lineZone } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { lab } from '../kit/lab.js';
 import { feedback } from '../kit/fx.js';
 import { follow, shake, cool } from '../kit/feel.js';
-import { isPauseKey, onLeave } from '../kit/pause.js';
+import { isPauseKey, onLeave, slowPace } from '../kit/pause.js';
 import { keyLine } from '../kit/keys.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { settings } from '../kit/settings.js';
@@ -58,7 +59,8 @@ function save() {
   storageAvailable = a && b;
 }
 let playDay = null; // the day the daily on the bed began (local), for its save and its share
-const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+// The daily's day: the phone's date until kit/daily.js SHARED_DAY_FROM, the UTC date from then on (one day for every daily).
+const today = () => sharedDay();
 // Music (kit/music.js, 2026-11-24): the flute preset, played by the gardener (song.js). Its own key, '0' when turned off.
 const musicKey = 'night-vine:music';
 let musicOn = read(musicKey) !== '0', song = null, songFor = null, heardFrom = null;
@@ -75,6 +77,7 @@ g = timing();
 // What the picture adds to the rules: the lamp glides to a tap, bits fall from a cut, a hard cut shakes the glass.
 let lampAt = { x: 150, y: 300 }, bits = [], trauma = 0, seen = null, lastPluck = 0;
 const rec = home(lab('vine', { lang }), { slug: 'vine', back: ['#pause .pause-actions', '#result .actions'], lang });
+slowPace(rec); // ?labPace, agent runs only
 // Share today (kit/daycard.js): tonight's stars, or X for a bed lost to dawn or choked; never the bed or the cuts.
 const dayButton = dayShare(el('shareDay'), () => {
   if (mode !== 'daily' || !s || s.status === 'growing') return '';
@@ -214,7 +217,7 @@ function result() {
   el('replay').setAttribute('aria-label', again);
   el('replay').hidden = !on;
   dayButton.show(mode === 'daily');
-  tomorrow('#result', { on: mode === 'daily', zone: 'local', day: playDay ?? '', lang });
+  tomorrow('#result', { on: mode === 'daily', zone: lineZone(), day: playDay ?? '', lang });
   show('result');
 }
 function pause() {
@@ -392,7 +395,11 @@ window.addEventListener('keydown', e => {
   if (keys[e.key]) {
     const [dx,dy] = keys[e.key]; place({x:p.x+dx,y:p.y+dy}); begun(); el('notice').classList.add('gone'); e.preventDefault();
   } else if (e.key.toLowerCase() === 'x') {
-    if (cut({x:p.x-23,y:p.y},{x:p.x+23,y:p.y})) afterCut(g, idle); begun(); el('notice').classList.add('gone'); e.preventDefault();
+    // Across the lamp first, then wider, then down through it, so a stem beside the lamp or running sideways is cut too; a
+    // miss still draws the slash (2026-12-15 playtest: X missed at 15 to 40 px from the stem with nothing shown).
+    const tries = [[23,0],[40,0],[0,30]].map(([dx,dy]) => [{x:p.x-dx,y:p.y-dy},{x:p.x+dx,y:p.y+dy}]);
+    if (tries.some(([a,b]) => cut(a,b))) afterCut(g, idle); else { const [a,b] = tries[1]; snip = { a,b, at:elapsed, missed:true }; rec.event('cut-missed', { x:Math.round(p.x), y:Math.round(p.y) }); }
+    begun(); el('notice').classList.add('gone'); e.preventDefault();
   }
 });
 const help = hint(field, {

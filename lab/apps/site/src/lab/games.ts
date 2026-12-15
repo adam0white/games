@@ -6,7 +6,7 @@ export const LAB_GAMES: Pick<Game, 'id' | 'name' | 'href' | 'rank' | 'status'>[]
 );
 
 /**
- * Experiments in adam0white/games (`experiments/<slug>/`, served at play.adamwhite.work/<slug>/) whose play
+ * Experiments in adam0white/games (`experiments/<slug>/`, served at pocketpicnic.party/<slug>/) whose play
  * records the lab accepts. They send through that repository's `experiments/kit/lab.js`. They are not HF games, so
  * they stay out of GAMES: no shelf entry, release receipt or dashboard card. Their events use the basic labels.
  */

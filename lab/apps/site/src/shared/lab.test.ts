@@ -71,7 +71,9 @@ it('keeps lab actions inside Game menu and synchronizes the event preference', a
   const menu = container.querySelector('.pt-menu-list');
   expect(menu?.querySelector('details')?.textContent).toContain('Download this run');
   expect(menu?.textContent).toContain('Feedback');
-  expect(menu?.querySelector('a[href="/games/"]')?.textContent).toBe('All games');
+  expect(menu?.querySelector('a[href="https://pocketpicnic.party/?who=story"]')?.textContent).toBe(
+    'All games',
+  );
   expect(container.querySelector('details')?.open).toBe(false);
   expect(container.querySelector('.lab-controls')).toBeNull();
   const checkbox = menu?.querySelector<HTMLInputElement>('input[type="checkbox"]');
@@ -283,7 +285,9 @@ it('uses real preserving SDK initialization and informational notice without cha
     expect(nativeLocal.getItem('hf-lab:once:telemetry-notice-v1')).toBe('1');
     const nativeAgain = await mount(createElement(NativeNotice));
     expect(nativeAgain.container.querySelector('.lk-telemetry-notice')).toBeNull();
-    expect(metadata.mock.calls.every(([url]) => url.startsWith('/release.json'))).toBe(true);
+    expect(
+      metadata.mock.calls.every(([url]) => url === '/lab/release.json' || url.startsWith('/release.json')),
+    ).toBe(true);
   } finally {
     for (const lab of labs) lab.dispose();
     vi.unstubAllGlobals();

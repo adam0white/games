@@ -13,8 +13,8 @@ import { home } from '../kit/home.js';
 import { tomorrow } from '../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
 import { dayCard, starMarks } from '../kit/daycard.js';
 import { dayShare } from '../kit/share.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
+import { keyLine, cardKeys } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -123,6 +123,7 @@ const { fx, bump, log: fxLog } = feedback({ canSound: () => true });
 // ---------- lab recording
 // Opened from the small games' home (?from=small), the menu and end cards get the way back, and a finished run is reported there.
 const rec = home(lab('harvest', { lang }), { slug: 'harvest', back: ['#menu .card', '#end .card'], lang });
+slowPace(rec); // ?labPace, agent runs only
 // Share today (kit/daycard.js): the stars and the wheat kept; never the field, the rain or the helpers.
 const dayButton = dayShare($('shareDay'), () => {
   const r = s?.result; if (!daily || !r) return '';
@@ -183,7 +184,9 @@ const hooked = timeQ !== null || query.has('date');
 const hookNote = () => { const h = { ...(timeQ !== null ? { time: timeQ } : {}), ...(daily && query.has('date') ? { date: today } : {}), ...(!daily && seedQ !== null ? { seed: seedQ } : {}) }; return Object.keys(h).length ? { hooks: h } : {}; };
 
 let optionsFrom = 'menu', marketFrom = 'menu';
+const card = cardKeys(() => screen !== 'end' ? null : [$('next'), $('again')].find(b => b.offsetParent !== null) ?? null);
 const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], name => {
+  if (name === 'end' && screen !== 'end') card.shown();
   screen = name;
   $('pause').style.display = name === 'play' ? 'grid' : 'none';
   if (name === 'menu') menu();

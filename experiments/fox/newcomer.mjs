@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
 import { page, trace, moonX, turn } from './harness.mjs';
+import {key as saveKey,library} from './storage.js';
 import { handFor, compare, prior } from './page-bot.mjs';
 import { roster } from './test-roster.mjs';
 import { follower } from './jobs/bird/players.js';
@@ -168,8 +169,10 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     const cost=item && view(state().run.company).shop[item].price;
     const before=onReset && ['reset','loft','open'].includes(id) && state().run.company;
     click(id);
+    // Compare the quote with the commit itself. A prop clock can tick
+    // between the end of a hold and the caller's next animation frame.
+    if(before)onReset(before,library().load(JSON.parse(p.store.get(saveKey))).run.company);
     if(get('returnChart').open)click('closeChart');
-    if(before) onReset(before,state().run.company);
     if (item && t<108000) {
       const c=state().run.company;
       assert.equal(c.gear[item],prior+1,'purchase did not land '+id);
@@ -295,8 +298,9 @@ export async function newcomer(verbose = false, seed = 12, profile = ordinary, g
     if (mode === 'production') {
       if(run.change.bill){
         const line=W.liveSum(run.receipt.bill);
-        assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes))+(run.change.stars?W.frame.dot+W.stars(run.change.stars):''));
-        const fields=line.match(/^(\d+) × (\d+) listeners(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)?(?: \+ (\d+) for score)? = (\d+) echoes$/);
+        assert.equal(get('payout').textContent,W.paid(W.exact(run.change.liveEchoes))+(!run.change.showStar&&run.change.stars?W.frame.dot+W.stars(run.change.stars):''));
+        if(run.change.showStar)assert.equal(get('showStar').textContent,W.starReason(run.change.showStar));
+        const fields=line.match(/^(\d+) × (\d+) listeners?(?: \+ (\d+) for play)?(?: \+ (\d+) from (\d+) prop levels?)?(?: \+ (\d+) streak)?(?: \+ (\d+) faster)?(?: \+ (\d+) for score)? = (\d+) echo(?:es)?$/);
         assert.ok(fields && !get('payout').hidden,line);
         const [,each,count,play,gear,levels,streak,hard,band,total]=fields.map(x=>Number(x??0));
         assert.equal(count,run.change.beforeAudience);
@@ -601,7 +605,7 @@ export async function report(verbose = false) {
     takes: '65 / 69 / 57',
     check: 'Historical miss',
   };
-  console.table({ '0.2.1 recorded': before, '0.42.0 · 45 min': row });
+  console.table({ '0.2.1 recorded': before, '0.43.1 · 45 min': row });
   console.log('Extra echoes from play at 45 min', (activeShare * 100).toFixed(1) + '% of gross');
   assert.ok(ok, 'newcomer pacing and production pay');
 }

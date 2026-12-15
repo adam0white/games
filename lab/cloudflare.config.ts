@@ -3,6 +3,9 @@ import { bindings, defineConfig, exports, triggers } from 'cf/config';
 const rateLimit = (namespace: string, limit: number) =>
   bindings.rateLimit({ namespace, simple: { limit, period: 60 } });
 
+const labRoute = (path: string) =>
+  triggers.fetch({ pattern: `human.adamwhite.work/${path}*`, zone: 'adamwhite.work' });
+
 export default defineConfig({
   accountId: 'a20259cba74e506296745f9c67c1f3bc',
   worker: {
@@ -28,9 +31,19 @@ export default defineConfig({
       notFoundHandling: 'none',
       runWorkerFirst: ['/lab/api/*', '/lab/data.json'],
     },
-    domains: ['human.adamwhite.work'],
-    // Every ten minutes: advance bounded aggregation/deletion and one private run-index page.
-    triggers: [triggers.scheduled({ schedule: '*/10 * * * *' })],
+    // No custom domain: the address human.adamwhite.work belongs to the framework's home page Worker (hf-home,
+    // adam0white/human-framework). Never add it back here: a deploy that lists it takes the address from that Worker.
+    triggers: [
+      // The lab's paths on the framework's address. A route runs ahead of the Worker that holds the custom domain.
+      labRoute('lab'),
+      labRoute('watch'),
+      labRoute('voice'),
+      labRoute('colony'),
+      labRoute('games'),
+      labRoute('well'),
+      // Every ten minutes: advance bounded aggregation/deletion and one private run-index page.
+      triggers.scheduled({ schedule: '*/10 * * * *' }),
+    ],
     // One SQLite Durable Object per UTC receipt day for linked records (apps/site/worker/ledger.ts): admission budget,
     // overflow tickets, the day index it writes to R2 and the day's event-batch counter. Deletes its data at 180 days.
     // Added 2026-12-01.
@@ -43,6 +56,8 @@ export default defineConfig({
       AI: bindings.ai({}),
       // Per client address, in memory at the edge only (never stored). Period must be 10 or 60 seconds.
       EVENTS_LIMIT: rateLimit('4101', 30),
+      // Linked records have their own, higher limit: testers and phones behind one address share it (2026-12-15, lab-oyg6).
+      LINKED_LIMIT: rateLimit('4105', 120),
       RUNS_LIMIT: rateLimit('4102', 3),
       // Shared keys mitigate ingress per location. A conditional R2 counter reserves daily run capacity.
       EVENTS_ALL: rateLimit('4103', 600),

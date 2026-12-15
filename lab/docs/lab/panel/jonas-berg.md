@@ -1102,11 +1102,11 @@ My first desktop tap on “Go to the bakery” returned the room state, and afte
 
 ## 6. Device use
 
-**Desktop:** I viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/desktop/a-001.png), the cream title page with the six-day premise, two unchecked four-week options and the red Begin button. I viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/desktop/a-002.png), the building beside the notebook. The notebook explanation was legible, but the top “next by 07:56” line was partly clipped at the upper edge; the paused-time message itself was readable.
+**Desktop:** I viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/desktop/a-001.png), the cream title page with the six-day premise, two unchecked four-week options and the red Begin button. I viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/desktop/a-002.png), the building beside the notebook. The notebook explanation was legible, but the top “next by 07:56” line was partly clipped at the upper edge; the paused-time message itself was readable.
 
 I used the order list, bakery and flat navigation, sits, both reply choices across two people, news, notebook, Tell, and Feedback. I did not reach the Sunday meeting.
 
-**Phone:** I viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/phone/b-001.png), the title in one column with the Begin button visible; the lower explanatory paragraph continued behind the fixed button area. [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/phone/b-002.png) showed the building, tabs, first order and large action buttons. [b-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/phone/b-003.png) showed Tarık’s conversation and readable action buttons; the message strip covered the top of the building drawing.
+**Phone:** I viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/phone/b-001.png), the title in one column with the Begin button visible; the lower explanatory paragraph continued behind the fixed button area. [b-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/phone/b-002.png) showed the building, tabs, first order and large action buttons. [b-003.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest-codex/jonas/phone/b-003.png) showed Tarık’s conversation and readable action buttons; the message strip covered the top of the building drawing.
 
 I used Begin, bakery and flat travel, “Anything new?”, and Feedback. I did not inspect the phone notebook or Tell panel, so I cannot assess their layout.
 
@@ -1188,10 +1188,10 @@ A changing status still caused one named selection to miss on each device: Hacer
 
 Screenshots I actually viewed:
 
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/desktop/a-001.png): readable title and instructions.
-- [Desktop stairwell](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/desktop/a-002.png): the player beside Derya, Hacer above, smoke, timer and actions.
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/phone/b-001.png): readable single-column instructions.
-- [Phone stairwell](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/phone/b-002.png): labelled neighbours and player, smoke, timer and small action controls.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/desktop/a-001.png): readable title and instructions.
+- [Desktop stairwell](~/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/desktop/a-002.png): the player beside Derya, Hacer above, smoke, timer and actions.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/phone/b-001.png): readable single-column instructions.
+- [Phone stairwell](~/code/.lab-scratch/playtest/light-1030/smoke-codex/jonas/phone/b-002.png): labelled neighbours and player, smoke, timer and small action controls.
 
 At each ending I opened Feedback, selected **“I'm stopping”**, saw it marked pressed, and closed with **“Not now.”** I typed no note or name and submitted nothing. One initial desktop attempt to select the label failed from shell quoting; the corrected attempt worked.
 
@@ -1256,7 +1256,7 @@ The travel estimates, delivery deadline, two-minute reply cost and paused conver
 
 The recognition I recorded was prompted by visible cues: at **10.304 s**, the five orders, Sunday vote and Hacer at flat 1 recalled my prior news encounter; at **43.993 s**, her closing sentence recalled the same sentence from that visit; at **50.008 s**, the notebook entry recalled the prior lemon-candy wording. I was confident in those remembered encounters. On the phone, the gate stamp did not prompt recognition of a prior encounter.
 
-I viewed [desktop a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/jonas/desktop/a-001.png): the readable title and premise, unchecked options, and Begin button. I viewed [phone b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/jonas/phone/b-001.png): a readable single-column opening, with the lower explanatory paragraph continuing behind the fixed button area. I also viewed [phone b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/jonas/phone/b-002.png): the building, tabs, first order and large action buttons fitted on screen. I did not view an active desktop screenshot or a phone notebook screenshot, so I cannot assess those layouts visually.
+I viewed [desktop a-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/jonas/desktop/a-001.png): the readable title and premise, unchecked options, and Begin button. I viewed [phone b-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/jonas/phone/b-001.png): a readable single-column opening, with the lower explanatory paragraph continuing behind the fixed button area. I also viewed [phone b-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/jonas/phone/b-002.png): the building, tabs, first order and large action buttons fitted on screen. I did not view an active desktop screenshot or a phone notebook screenshot, so I cannot assess those layouts visually.
 
 For the desktop confusion, I opened Feedback, selected **“I'm confused”**, saw it marked pressed and closed it. At each stop I reopened Feedback, selected **“I'm stopping”**, saw it marked pressed and used **Close feedback**. I typed no note and submitted nothing. No production receipt is claimed.
 
@@ -1293,8 +1293,8 @@ The instructions, walking destination and estimated travel time were clear in th
 
 The opening screenshots were actually viewed with the image tool:
 
-- [Desktop opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/jonas/desktop/a-001.png): a centered, readable instruction panel and entry button.
-- [Phone opening](/Users/abdul/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/jonas/phone/b-001.png): a readable single-column panel with the entry button and recording notice.
+- [Desktop opening](~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/jonas/desktop/a-001.png): a centered, readable instruction panel and entry button.
+- [Phone opening](~/code/.lab-scratch/playtest/light-1030/smoke-final1102-inputs/jonas/phone/b-001.png): a readable single-column panel with the entry button and recording notice.
 
 I did not view an active-play screenshot on either device, so I cannot assess the active layout visually.
 

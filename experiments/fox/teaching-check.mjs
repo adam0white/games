@@ -5,7 +5,7 @@ import {step} from './sim.js';
 import {words as W} from './text.js';
 import {theatre} from './scenes.js';
 import {oldSave} from './fixtures.mjs';
-import {page,Element,through,tree,trace} from './harness.mjs';
+import {environment,page,Element,through,tree,trace} from './harness.mjs';
 import {pathToFileURL} from 'node:url';
 import {aids,prepare} from './guide.js';
 
@@ -79,6 +79,7 @@ export function disclosureTest(){
   assert.deepEqual(h.company.auto,{});
 }
 export async function sceneTest(){
+  environment();
   const keys=['moon','encore','bird','tour','bite','school','lamp','open','call','street','answer','towns','night'];
   assert.deepEqual(Object.keys(W.chapters),keys);
   const elements={},get=id=>elements[id]??=new Element();

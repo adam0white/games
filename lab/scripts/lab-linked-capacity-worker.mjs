@@ -176,7 +176,7 @@ export default {
       ...bindings,
       LAB,
       LEDGER_FROM: '2000-01-01',
-      EVENTS_LIMIT: rateLimit(scenario.address ?? 64),
+      LINKED_LIMIT: rateLimit(scenario.address ?? 64),
       EVENTS_ALL: rateLimit(scenario.global ?? 64),
     };
     const day = new Date().toISOString().slice(0, 10);

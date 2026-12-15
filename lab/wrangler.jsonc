@@ -7,7 +7,15 @@
   // Owner-authorized default-off free-text prototype; lifetime $1 reservation in R2.
   "ai": { "binding": "AI" },
   "preview_urls": false,
-  "routes": [{ "pattern": "human.adamwhite.work", "custom_domain": true }],
+  // Path routes only. The address itself belongs to the framework's home page Worker (see cloudflare.config.ts).
+  "routes": [
+    { "pattern": "human.adamwhite.work/lab*", "zone_name": "adamwhite.work" },
+    { "pattern": "human.adamwhite.work/watch*", "zone_name": "adamwhite.work" },
+    { "pattern": "human.adamwhite.work/voice*", "zone_name": "adamwhite.work" },
+    { "pattern": "human.adamwhite.work/colony*", "zone_name": "adamwhite.work" },
+    { "pattern": "human.adamwhite.work/games*", "zone_name": "adamwhite.work" },
+    { "pattern": "human.adamwhite.work/well*", "zone_name": "adamwhite.work" }
+  ],
   // The lab Worker (owner, 2026-10-19: server infrastructure for lab telemetry only). It runs only for the
   // paths in run_worker_first; everything else is static assets. Privacy: apps/site/lab/privacy/index.html.
   "main": "./apps/site/worker/lab.ts",
@@ -27,6 +35,8 @@
   // Per client address, in memory at the edge only (never stored). Period must be 10 or 60 seconds.
   "ratelimits": [
     { "name": "EVENTS_LIMIT", "namespace_id": "4101", "simple": { "limit": 30, "period": 60 } },
+    // Linked records have their own, higher limit: testers and phones behind one address share it (2026-12-15, lab-oyg6).
+    { "name": "LINKED_LIMIT", "namespace_id": "4105", "simple": { "limit": 120, "period": 60 } },
     { "name": "RUNS_LIMIT", "namespace_id": "4102", "simple": { "limit": 3, "period": 60 } },
     // Shared keys mitigate ingress per location. A conditional R2 counter reserves daily run capacity.
     { "name": "EVENTS_ALL", "namespace_id": "4103", "simple": { "limit": 600, "period": 60 } },

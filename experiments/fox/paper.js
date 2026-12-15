@@ -143,6 +143,7 @@ export function sheet(get,id,motion) {
     get(k).textContent=v||'';
     get(k).hidden=!v;
   }
+  b.setAttribute('aria-label',['cause','prize','what','why','turn'].map(k=>get(k).textContent).filter(Boolean).join(W.frame.dot));
   b.hidden=false;
   b.focus?.({preventScroll:true});
 }

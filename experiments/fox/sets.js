@@ -218,3 +218,33 @@ export function heldResult(r,rows,lost){
     streak:Math.min(r.streak,longest),work:r.work*share,banked:r.banked*share,
     creditedSeconds:r.creditedSeconds==null?undefined:r.creditedSeconds*share};
 }
+
+// Reconstruct only the lead-in. The player takes over at the boundary,
+// and only the next judged row reaches scoring or payment.
+export function oneSection(job,raw,index,resuming=false){
+  const n=job.meta.number,show=runSet(n,raw);
+  const count=()=>show.view().sections?.length??0;
+  if(!resuming && index){
+    for(let t=0;count()<index && !show.done() && t<18000;t++){
+      if(n!==5){show.step(job.bots.careful(show));continue;}
+      // A pointer flick can straddle a bar line. Resolve earlier calls on
+      // their exact release frame so no half-flick enters the next bar.
+      const g=show.view(),cue=cueFor(n,g,false,show.aim);
+      show.step(cue.want.startsWith('flick-')?
+        {key:'Arrow'+cue.want[6].toUpperCase()+cue.want.slice(7),firm:g.next.force}:
+        {...cue,down:cue.want==='tap'});
+    }
+    show.pause();
+  }
+  if(count()!==index || show.done())throw Error('Invalid passage boundary');
+  const start=show.view().tickCount??0;
+  const done=()=>count()>index || show.done();
+  return {...show,done,get waiting(){return show.waiting;},
+    step(input){if(!done())show.step(input);},
+    result(){
+      const g=show.view(),row=g.sections?.[index];
+      const parts=Object.fromEntries(job.meta.parts.map(k=>[k,row?.parts?.[k]??0]));
+      return {mode:'production',...showScore({mode:'production',sections:row?[row]:[]},Object.keys(parts)),
+        parts,take:null,passed:!!row?.parts,banked:0,seconds:Math.max(0,(g.tickCount-start)/60)};
+    }};
+}

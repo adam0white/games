@@ -112,6 +112,13 @@ export function home(rec, { back = [], slug = slugHere(), lang: given = null } =
   // A run that starts counts as the game opened, however the player got here (a link, a bookmark, /today/): the homes
   // showed "New" for a game played without a finished run unless it was opened from them (playtest, 2026-12-15).
   let started = false; // once a page load: the key is read and written at most once
-  self.start = (...args) => { if (!started) { started = true; homeStarted(slug); } return base.start(...args); };
+  const once = () => { if (!started) { started = true; homeStarted(slug); } };
+  self.start = (...args) => { once(); return base.start(...args); };
+  // A first press or key in the game counts too: a game picked up mid-plate or mid-level begins no new run, and the
+  // homes still said "New" (Carbon Cabinet, Night Bells: playtest, 2026-12-15). Not on Lantern, frozen for its playtest.
+  if (slug !== 'lantern' && typeof addEventListener === 'function') {
+    const touched = e => { if (!e.isTrusted) return; removeEventListener('pointerdown', touched, true); removeEventListener('keydown', touched, true); once(); };
+    addEventListener('pointerdown', touched, true); addEventListener('keydown', touched, true);
+  }
   return self;
 }

@@ -1820,7 +1820,7 @@ Would I return voluntarily? Yes, one more evening, to see Tuesday and find out w
 
 - **Persona:** Maya Chen, 24, Vancouver library assistant.
 - **Exposure:** RETURN. Round light-1030, free-stop arm (floor 0, ceiling 25 min).
-- **Own history:** `/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell/maya/own-history.md`, read in full (696 lines). I new-started both sessions and claim no carried-over save.
+- **Own history:** `~/code/.lab-scratch/playtest/light-1030/stairwell/maya/own-history.md`, read in full (696 lines). I new-started both sessions and claim no carried-over save.
 - **URL:** https://stairwell.adamwhite.work/?labRunSource=agent
 - **Session A:** 360x690 touch phone, light mode, driver 21500. Open at 0.7 s, stop at 206.1 s (about 3.4 min). Game clock Monday 07:00 to 08:59.
 - **Session B:** 1280x800 keyboard and mouse, light mode, driver 21501. Open at 0.58 s, stop at 210.0 s (about 3.5 min). Game clock Monday 07:02 to 08:00.
@@ -2698,7 +2698,7 @@ I would not return voluntarily tonight; I might come back another evening if I c
 
 I am Maya Chen, 24, a Vancouver library assistant who likes small discoveries and people who remember choices. This was a **return** visit to *Twice at the Well*, round `light-1030`, free-stop arm, with a zero-minute floor and a 25-minute ceiling per session.
 
-I read all 1,843 lines of the supplied [own history](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/maya/own-history.md). The last line read was: “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Unread ranges: **none**. My earlier Well raw diary was not supplied; my comparison uses the selected Well excerpt.
+I read all 1,843 lines of the supplied [own history](~/code/.lab-scratch/playtest/light-1030/well-codex/maya/own-history.md). The last line read was: “End of supplied own history. This reading boundary is director metadata, not an event you experienced.” Unread ranges: **none**. My earlier Well raw diary was not supplied; my comparison uses the selected Well excerpt.
 
 - **URL:** https://human.adamwhite.work/colony/?labRunSource=agent
 - **Session A:** fresh 360×690 touch phone, light mode. Open at 0.462 s; stop at 96.127 s. Day 1 05:00 to 11:40.
@@ -2757,14 +2757,14 @@ The driver’s named targets included live activity text. On the phone, three su
 
 **Phone, 360×690:**
 
-- Viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/maya/phone/a-001.png) immediately after opening: a map behind the title, a single-column premise and opening-word choices, and a large begin button. The “Show Human village” button covered part of the title.
-- Viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/maya/phone/a-002.png): the map, people and place labels, cedar suggestion, and person cards. The “Show Human village” button covered part of the lower map and a label. I did not see a long speech bubble in this image.
+- Viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/maya/phone/a-001.png) immediately after opening: a map behind the title, a single-column premise and opening-word choices, and a large begin button. The “Show Human village” button covered part of the title.
+- Viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/well-codex/maya/phone/a-002.png): the map, people and place labels, cedar suggestion, and person cards. The “Show Human village” button covered part of the lower map and a label. I did not see a long speech bubble in this image.
 - Used Begin, person cards, About and Close, Back to people, Review and Discard proposal, Game menu, Feedback, “I’m stopping” and Back.
 
 **Desktop, 1280×800:**
 
-- Viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/maya/desktop/b-001.png) immediately after opening: both village maps side by side, with the introduction and opening choices on the right.
-- Viewed [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-codex/maya/desktop/b-002.png): both maps and Yusuf’s short speech bubble, with the order and construction panel on the right. Some lower order controls extended below the visible edge.
+- Viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/well-codex/maya/desktop/b-001.png) immediately after opening: both village maps side by side, with the introduction and opening choices on the right.
+- Viewed [b-002.png](~/code/.lab-scratch/playtest/light-1030/well-codex/maya/desktop/b-002.png): both maps and Yusuf’s short speech bubble, with the order and construction panel on the right. Some lower order controls extended below the visible edge.
 - Used mouse-like named taps, Slow, Resume, a forest order, Back to people, Game menu and Feedback. I used no keyboard keys, so keyboard play remains untested.
 
 I took two manual screenshots per device. I did not view a phone screenshot containing a long speech bubble or inspect every panel’s layout.
@@ -2856,8 +2856,8 @@ The **new blocking ask I reached** is the connection instruction: I need to know
 
 I viewed these screenshots:
 
-- **Phone:** [a-001]( /Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-001.png) showed the title and cutaway; [a-002](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-002.png) showed the small cellar and toolbar; [a-003](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-003.png) showed the zoomed cellar; [a-005](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-005.png) showed the field with the cellar out of view. A request for a-004 returned no output; I did not view it.
-- **Desktop:** [b-001](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-001.png) showed the wide title; [b-002](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-002.png) showed the hill beside the activity panel; [b-003](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-003.png) showed the two red marks; [b-004](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-004.png) showed a person by the marks; [b-005](/Users/abdul/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-005.png) showed the long plan reading extending below the visible panel.
+- **Phone:** [a-001]( ~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-001.png) showed the title and cutaway; [a-002](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-002.png) showed the small cellar and toolbar; [a-003](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-003.png) showed the zoomed cellar; [a-005](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/phone/a-005.png) showed the field with the cellar out of view. A request for a-004 returned no output; I did not view it.
+- **Desktop:** [b-001](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-001.png) showed the wide title; [b-002](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-002.png) showed the hill beside the activity panel; [b-003](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-003.png) showed the two red marks; [b-004](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-004.png) showed a person by the marks; [b-005](~/code/.lab-scratch/playtest/light-1030/warren-codex/maya/desktop/b-005.png) showed the long plan reading extending below the visible panel.
 
 I used named taps and map coordinates on desktop; I did not test keyboard controls. Some wait or screenshot calls returned no output. The first desktop “Show connections” call also returned no output; a retry produced the expanded reading. Those empty replies did not establish a game failure.
 
@@ -2944,14 +2944,14 @@ I did not feel confused enough during play to select “I’m confused.” The p
 
 **Phone, 360×690:**
 
-- Viewed [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/phone/a-001.png) immediately after opening. The recording page was a cream single column on a dark background, with readable text and the checked recording box.
-- Viewed [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/phone/a-002.png) on the agreement page. The instructions were readable, with the first agreement beginning below the visible edge. I did not view the full list in a screenshot.
+- Viewed [a-001.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/phone/a-001.png) immediately after opening. The recording page was a cream single column on a dark background, with readable text and the checked recording box.
+- Viewed [a-002.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/phone/a-002.png) on the agreement page. The instructions were readable, with the first agreement beginning below the visible edge. I did not view the full list in a screenshot.
 - I used named taps for the table, letter, conversations, private word, agreement and signatures, plus Menu and Feedback.
 
 **Desktop, 1280×800:**
 
-- Viewed [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/desktop/b-001.png) immediately after opening. The recording page sat in a wide centred cream card and was readable.
-- Viewed [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/desktop/b-002.png) at the ending. The agreement outcome and AGREED stamp were visible; lower content continued beyond the screen.
+- Viewed [b-001.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/desktop/b-001.png) immediately after opening. The recording page sat in a wide centred cream card and was readable.
+- Viewed [b-002.png](~/code/.lab-scratch/playtest/light-1030/word-retest-codex/maya/desktop/b-002.png) at the ending. The agreement outcome and AGREED stamp were visible; lower content continued beyond the screen.
 - I used mouse-like named taps. I used no keyboard keys, so keyboard operation remains untested.
 
 I took two manual screenshots per device. I did not view the phone ending or every agreement option’s layout.
@@ -3033,10 +3033,10 @@ Compared with my last Stairwell visit, the three concerns I brought back remain 
 
 **Screenshots actually viewed:**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/phone/a-001.png), immediately after open: a cream single-column title page. The fixed Begin area covered the end of the lower explanation in the image; the driver text supplied the full wording.
-- Phone [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/phone/a-002.png), at Hacer’s flat: the building, tabs and conversation controls were readable; her speech strip covered part of the upper drawing.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/desktop/b-001.png), immediately after open: a centred title column with the Begin button fixed near the bottom; lower text continued behind or below that area.
-- Desktop [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/desktop/b-002.png), during the ferry story: the building was on the left and the journal on the right. The story was readable, while the upper status area was partly clipped.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/phone/a-001.png), immediately after open: a cream single-column title page. The fixed Begin area covered the end of the lower explanation in the image; the driver text supplied the full wording.
+- Phone [a-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/phone/a-002.png), at Hacer’s flat: the building, tabs and conversation controls were readable; her speech strip covered part of the upper drawing.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/desktop/b-001.png), immediately after open: a centred title column with the Begin button fixed near the bottom; lower text continued behind or below that area.
+- Desktop [b-002.png](~/code/.lab-scratch/playtest/light-1030/stairwell-retest2-inputs/maya/desktop/b-002.png), during the ferry story: the building was on the left and the journal on the right. The story was readable, while the upper status area was partly clipped.
 
 I used touch-style named taps on the phone and mouse-like named taps on desktop. I did not use keyboard keys, so keyboard operation remains untested. I took two manual screenshots per device.
 
@@ -3096,10 +3096,10 @@ Compared with my supplied earlier Well report, I encountered the same generic Yu
 
 **Screenshots actually viewed:**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/phone/a-001.png), **2.287 s**: the map behind the title and opening choices. “Show Human village” covered part of the title.
-- Phone [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/phone/a-002.png), **28.736 s**: the map, person cards and suggestion. The village button covered part of Yusuf’s speech and the lower map.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/desktop/b-001.png), **2.040 s**: the two maps side by side and opening choices at right.
-- Desktop [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/desktop/b-002.png), **23.813 s**: Maryam’s speech over the Human map, Classic Maryam at the well, and the order panel at right. The lower Home label was clipped at the right edge.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/phone/a-001.png), **2.287 s**: the map behind the title and opening choices. “Show Human village” covered part of the title.
+- Phone [a-002.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/phone/a-002.png), **28.736 s**: the map, person cards and suggestion. The village button covered part of Yusuf’s speech and the lower map.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/desktop/b-001.png), **2.040 s**: the two maps side by side and opening choices at right.
+- Desktop [b-002.png](~/code/.lab-scratch/playtest/light-1030/well-retest2-inputs/maya/desktop/b-002.png), **23.813 s**: Maryam’s speech over the Human map, Classic Maryam at the well, and the order panel at right. The lower Home label was clipped at the right edge.
 
 I used named taps on both devices and no desktop keyboard keys, so keyboard operation remains untested. Changing activity text made one phone Yusuf target and two desktop Maryam targets stale before selection; the next current name worked. My first phone Feedback command also failed at shell parsing before it sent a request; the corrected command worked.
 
@@ -3174,11 +3174,11 @@ The ordinary visible lantern cue prompted my high-confidence recognition at **5.
 
 **Screenshots actually viewed**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/phone/a-001.png), **1.995 s**: a dark single-column title page with a lantern illustration, the short premise and Start repairing. The recording banner sat at the bottom. I saw no clipped title text. I did not view an in-play phone screenshot, so I cannot assess that layout.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-001.png), **2.268 s**: the same title centred on a wide dark page.
-- Desktop [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-002.png), **35.602 s**: the workboard’s columns. The music box card was below the fixed bottom area.
-- Desktop [b-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-003.png), **41.019 s**: after scrolling, the music box card and its Accept promise button were visible.
-- Desktop [b-004.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-004.png), **47.469 s**: the accepted box in the workshop column, with Open on bench visible.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/phone/a-001.png), **1.995 s**: a dark single-column title page with a lantern illustration, the short premise and Start repairing. The recording banner sat at the bottom. I saw no clipped title text. I did not view an in-play phone screenshot, so I cannot assess that layout.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-001.png), **2.268 s**: the same title centred on a wide dark page.
+- Desktop [b-002.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-002.png), **35.602 s**: the workboard’s columns. The music box card was below the fixed bottom area.
+- Desktop [b-003.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-003.png), **41.019 s**: after scrolling, the music box card and its Accept promise button were visible.
+- Desktop [b-004.png](~/code/.lab-scratch/playtest/light-1030/repair-light-initial-continuation-inputs/maya/desktop/b-004.png), **47.469 s**: the accepted box in the workshop column, with Open on bench visible.
 
 I used touch-style named taps on the phone and mouse-like named or screenshot-point taps on desktop. I used no keyboard keys, so keyboard operation remains untested. I took one manual phone screenshot and four desktop screenshots.
 
@@ -3252,12 +3252,12 @@ The visible lantern prompted recognition at **6.925 s on phone** and **4.810 s o
 
 **Screenshots actually viewed**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/phone/a-001.png), **2.426 s:** dark single-column title, lantern illustration, short premise and Start repairing. The title was readable.
-- Phone [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/phone/a-002.png), **30.451 s:** scrolled workboard, with the music box’s Accept promise visible near the top and the fixed controls at the bottom.
-- Phone [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/phone/a-003.png), **35.335 s:** the accepted music box in the workshop column, with Open on bench visible.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/desktop/b-001.png), **1.733 s:** the title centred on a wide dark page.
-- Desktop [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/desktop/b-002.png), **23.753 s:** the workboard columns; the music box card was below the fixed bottom area.
-- Desktop [b-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/desktop/b-003.png), **32.387 s:** after scrolling, the music box and accepted fan cards were visible.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/phone/a-001.png), **2.426 s:** dark single-column title, lantern illustration, short premise and Start repairing. The title was readable.
+- Phone [a-002.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/phone/a-002.png), **30.451 s:** scrolled workboard, with the music box’s Accept promise visible near the top and the fixed controls at the bottom.
+- Phone [a-003.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/phone/a-003.png), **35.335 s:** the accepted music box in the workshop column, with Open on bench visible.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/desktop/b-001.png), **1.733 s:** the title centred on a wide dark page.
+- Desktop [b-002.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/desktop/b-002.png), **23.753 s:** the workboard columns; the music box card was below the fixed bottom area.
+- Desktop [b-003.png](~/code/.lab-scratch/playtest/light-1030/repair-retest1-dispatch2-inputs/maya/desktop/b-003.png), **32.387 s:** after scrolling, the music box and accepted fan cards were visible.
 
 I used named and screenshot-point taps on both devices. I used no desktop keyboard keys, so keyboard operation remains untested. I did not view a phone screenshot of the repair panel or Nora’s answer.
 
@@ -3320,12 +3320,12 @@ Compared with my last Small Works visit, Rafi’s immediate reply still stopped 
 
 **Screenshots actually viewed:**
 
-- Phone [a-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/phone/a-001.png), **4.431 s**: dark single-column title, lantern illustration and readable Start repairing button.
-- Phone [a-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/phone/a-002.png), **30.336 s**: workboard with Rafi’s fan and its Accept promise button visible; the fixed status and day controls occupied the bottom.
-- Phone [a-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/phone/a-003.png), **36.984 s**: after scrolling, the accepted fan and its Open on bench button.
-- Desktop [b-001.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/desktop/b-001.png), **1.980 s**: the title centred on a wide dark page.
-- Desktop [b-002.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/desktop/b-002.png), **25.085 s**: the workboard columns, with the music box card below the fixed bottom area.
-- Desktop [b-003.png](/Users/abdul/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/desktop/b-003.png), **32.633 s**: after scrolling, the music box and accepted reading-light cards were visible.
+- Phone [a-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/phone/a-001.png), **4.431 s**: dark single-column title, lantern illustration and readable Start repairing button.
+- Phone [a-002.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/phone/a-002.png), **30.336 s**: workboard with Rafi’s fan and its Accept promise button visible; the fixed status and day controls occupied the bottom.
+- Phone [a-003.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/phone/a-003.png), **36.984 s**: after scrolling, the accepted fan and its Open on bench button.
+- Desktop [b-001.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/desktop/b-001.png), **1.980 s**: the title centred on a wide dark page.
+- Desktop [b-002.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/desktop/b-002.png), **25.085 s**: the workboard columns, with the music box card below the fixed bottom area.
+- Desktop [b-003.png](~/code/.lab-scratch/playtest/light-1030/repair-final-inputs/maya/desktop/b-003.png), **32.633 s**: after scrolling, the music box and accepted reading-light cards were visible.
 
 I used named and screenshot-point taps and scrolling. I used no desktop keyboard keys, so keyboard operation remains untested. I did not view an in-play repair-panel screenshot on either device.
 

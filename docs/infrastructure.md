@@ -1,6 +1,6 @@
 # Registry and release
 
-`games.json` contains `hfVersion` and `games`, initially empty. Each entry has a lowercase path-safe `slug`, `source` with original GitHub `repository` URL and full `commit` SHA, and a nonempty `saveSchema`. Import source without squashing; its source commit must remain an ancestor. The sole Neighbours exception records `source.history` with `mode: original-repository`, a signed `importCommit` and the imported `tree` object. Its original full history stays in adam0white/concordia; the import commit must be an ancestor and contain that exact game tree. Compare the imported subtree against the source tree during import. Each package at `games/<slug>` pins the registry HF version exactly and supplies `check:lane`, `test`, and `build` scripts. Keep the workspace lockfile current. Installed HF aliases and differing versions are forbidden, including transitive versions. Each game must install the lab client.
+`games.json` contains `hfVersion` and `games`, initially empty. Each entry has a lowercase path-safe `slug`, `source` with original GitHub `repository` URL and full `commit` SHA, and a nonempty `saveSchema`. Import source without squashing and keep its source commit as an ancestor. The signed Neighbours import is documented in [migration lineage](migration-lineage.md) and left the live registry when the game closed. Each package at `games/<slug>` pins the registry HF version exactly and supplies `check:lane`, `test`, and `build` scripts. Keep the workspace lockfile current. Installed HF aliases and differing versions are forbidden, including transitive versions. Each game must install the lab client.
 
 See the [development guide](development.md#commits-and-pull-requests) for CI selection and the [Worker checks](development.md#workers).
 
@@ -10,11 +10,13 @@ All game simulation engines resolve to HF 4.17.0 through one root override and e
 
 ## Old game subdomains (deleted 2026-11-25)
 
-The owner had the old per-game subdomains deleted on 2026-11-25. Seventeen hosts under `adamwhite.work` no longer resolve: rope, glance, murmur, stairwell, pass, warren, neighbours, lefthand, word (old addresses of games that are still live under `play.adamwhite.work/<slug>/`) and hearsay, goodhands, valley, commonstead, child, days, island, smoke (archived games). Old links to them fail; nothing redirects them. Traffic on them was not measured first.
+The owner had seventeen old per-game subdomains under `adamwhite.work` removed on 2026-11-25. The games still live at the time were rope, glance, murmur, stairwell, pass, warren, neighbours, lefthand and word. Hearsay, goodhands, valley, commonstead, child, days, island and smoke were already archived. Traffic on those hosts was not measured before removal.
 
-Sixteen were custom domains on each game's original Worker and were detached from it; `island` was a bare DNS record. `games-static` no longer routes any of them: `legacyRoutes` holds only the Small Works route, `archivedHosts` is empty, and the nine live games have `redirectEnabled: false` in `games.json` with `legacyOrigin` kept as a record of where they came from.
+Sixteen were custom domains on each game's original Worker and were detached from it. `island` was a bare DNS record. `games-static` no longer routes any of them.
 
-Kept: `repair.adamwhite.work`, because its original Worker still serves the Small Works experiments archive under `/experiments`. The sixteen original Workers were not deleted and still answer on their `workers.dev` addresses (item `lab-5fb` in the list).
+The sixteen original Workers were kept and still answer on their `workers.dev` addresses (item `lab-5fb` in the list).
+
+Small Works closed on 2026-12-15. The `games-static` archive route for `repair.adamwhite.work/*` sends the root and historical edition pages under `/experiments/` to `https://pocketpicnic.party/saves/smallworks/` and preserves the query. The two editions' [source commits and storage namespaces](../archive/games/smallworks/docs/research/archives-2026-10-16.md) stay with the archived project. Its `/sw.js` retires the previous service worker and sends open tabs to the export page. The existing zone redirect can still send the root through the former hub host. After deploying, update that rule to send every path except `/sw.js` to the export directly, preserving its query. Check the root, `/experiments/small-works/`, `/experiments/repair-campaign/` and `/sw.js` on the repair host.
 
 To restore a host for the original deployment, attach it as a custom domain on the game's original Worker. For a live game redirect, follow the [redirect gate](migration.md#redirect-gate). For a retired host that needs a host-wide redirect, see [Old hostnames](../archive/README.md#old-hostnames).
 

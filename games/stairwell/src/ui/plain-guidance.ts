@@ -3,7 +3,7 @@ import { RESIDENTS, type Rid } from '../sim/building-cast.ts';
 import type { Place, Said, Task } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
 import type { GameState } from '../sim/hf-view.ts';
-import { clockOf } from '../sim/hf-view.ts';
+import { clockOf, dayOf, dayStart, openTasks } from '../sim/hf-view.ts';
 import type { Tellable } from './native-reads.ts';
 
 /** The caretaker's own lines are stored under the internal id `kapici`. */
@@ -75,7 +75,7 @@ export function receivedClaim(who: string, text: string): string {
 
 /** What a resident's last line reads as in a conversation panel. Display only; the stored line is unchanged. */
 export function spokenLine(who: string, text: string): string {
-  return receivedClaim(who, replyWording(who, text));
+  return receivedClaim(who, plainText(replyWording(who, text)));
 }
 
 /** A trailing `(₺5)` on a resident's thanks is the tip they gave. The stored text is untouched. */
@@ -104,16 +104,15 @@ export const TELL_EXPLAINED =
   '“As I heard it” passes the news on as something you only heard. “For certain” says you know it is true. “Make something up” tells a story you invented. Residents compare what you told them, and a story that proves false can cost you their trust.';
 export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
-export const SKIP_ENDPOINT =
-  'Jumps ahead until the first new journal line, a change in your orders, someone arriving at or leaving the place you are in, or the end of the day. It never goes past 14 hours.';
+export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
 export const NOTEBOOK_EXPLAINED =
-  'The flats show only what you could tell from outside. This game does not show you what another person feels about you or how far they trust your word, so those lines say “You don’t know”. These are readings, not scores, and the game gives no promise about the Sunday vote. “What you have learned” counts facts that reached your notebook, such as news, stories and labels.';
+  'The flats show what you know from your work and conversations. The Sunday vote is each resident’s decision. “What you have learned” counts the news, stories and labels in your notebook.';
 export const ROLE_EXPLAINED =
-  'Kapıcı is the Turkish word for caretaker, which is your job here. ₺ is the Turkish lira. An amount in brackets after a thank-you, such as (₺5), is a tip the resident gave you.';
+  'You work as the building’s caretaker. ₺ means Turkish lira. An amount in brackets after a thank-you, such as (₺5), is a tip the resident gave you.';
 export const EDITION_EXPLAINED =
-  'Leave both boxes empty for the six-day week that ends with the Sunday vote on your tea money. Each box starts a four-week game instead. The second box also leaves out earlier shared character history.';
+  'The regular week ends with a vote on extra pay. A four-week game ends with a vote on whether you stay.';
 export const SAVE_EXPLAINED =
-  'Progress is saved in this browser as you play. If saving fails, the game says so. Return to this page and choose Check and continue.';
+  'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Check and continue here.';
 export const VOTE_EXPLAINED =
   'At each Sunday meeting the five flats vote separately. Four yes votes win it. Nobody’s vote is promised.';
 export const GATE_NOTE =
@@ -232,4 +231,80 @@ export function pendingParcelAtDoor(s: GameState, task: Task, to: Place): boolea
     s.k.at === task.place &&
     s.residents.some((resident) => resident.id === task.for && resident.where !== 'home')
   );
+}
+
+export function recipientAtDoor(s: GameState, who: Rid): string {
+  const name = nameOf(who);
+  return s.residents.find((resident) => resident.id === who)?.where === 'asleep'
+    ? `${name} is asleep.`
+    : `${name} is out.`;
+}
+
+export function totalTips(s: GameState): number {
+  return s.reports.reduce((total, day) => total + day.tips, 0);
+}
+
+export function nextOrderLabel(s: GameState, tasks: readonly Task[] = openTasks(s)): string {
+  const earliest = Math.min(...tasks.map((task) => task.by));
+  if (!Number.isFinite(earliest)) return '';
+  return `${earliest < s.minute ? 'Overdue since' : 'Next order due'} ${clockOf(earliest)}`;
+}
+
+/** The notice's current wording for display. Stored history retains the original claim. */
+export function currentNotice(text: string, minute: number): string {
+  const start = dayStart(3) + 10 * 60;
+  if (minute < start) return text;
+  return text.replace(
+    'The water will be off on Wednesday from 10:00 to 12:00.',
+    minute < start + 120
+      ? 'The water is off until 12:00.'
+      : 'The water was off on Wednesday from 10:00 to 12:00.',
+  );
+}
+
+export function dayJournalRows(s: GameState): JournalRow[] {
+  return journalRows(s.said, parcelNotices(s.tasks))
+    .filter(({ said }) => said.at > dayStart(dayOf(s.minute)) - 180 || said.kind === 'margin')
+    .slice(-40)
+    .map(({ key, said }) => ({ key, said: { ...said, text: currentNotice(said.text, s.minute) } }));
+}
+
+export function overlayVoice(s: GameState, fromLine: number): Said | undefined {
+  return s.said.findLast((line) => line.kind === 'voice' && (line.n ?? -1) >= fromLine);
+}
+
+export function orderOutcome(task: Task): 'open' | 'missed' | 'late' | 'done' {
+  if (task.done === undefined) return task.custodyMissed ? 'missed' : 'open';
+  if (task.hook === undefined && !task.wrongDoor) return 'missed';
+  return task.done > task.by ? 'late' : 'done';
+}
+
+export function jobsForDay(s: GameState, day: number): Task[] {
+  return s.tasks.filter((task) => dayOf(task.by) === day);
+}
+
+export function workCounts(s: GameState, day: number) {
+  const counts = { done: 0, late: 0, missed: 0, open: 0 };
+  for (const task of jobsForDay(s, day)) counts[orderOutcome(task)]++;
+  return counts;
+}
+
+/** Keep the setting and names, and translate terms that reach the page from old records. */
+export function plainText(text: string): string {
+  return text
+    .replace(/Kapıcı|kapıcı/g, 'the caretaker')
+    .replace(/börek/gi, 'filled pastry')
+    .replace('mat.. Thank you.', 'mat. Thank you.');
+}
+
+/** Say where a resident went, in agreement with the map, when they leave a conversation. */
+export function departureLine(s: GameState, who: Rid): string {
+  const { name, flat } = RESIDENTS[who];
+  const where = s.residents.find((resident) => resident.id === who)?.where;
+  const here = (where === 'home' && s.k.at === `door:${who}`) || (where === 'step' && s.k.at === 'step');
+  if (here) return `${name} is still here. Finish what you are doing first.`;
+  if (where === 'asleep') return `${name} has gone back to sleep.`;
+  if (where === 'home') return `${name} has gone home to flat ${flat}.`;
+  if (where === 'step') return `${name} has gone down to the step.`;
+  return `${name} has gone.`;
 }

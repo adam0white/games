@@ -14,6 +14,22 @@ export const blurFromTab = (now = performance.now()) => now - tabAt < TAB_BLUR_M
 let autoPause = true;
 try { autoPause = new URLSearchParams(location.search).get('labNoAutoPause') !== '1'; } catch { /* no location: a test */ }
 export const autoPauses = () => autoPause;
+// ?labPace=0.5&labRunSource=agent (docs/agent-play.md): the game's clock runs at that share of real time (0.1 to 1), for a
+// tester that needs 10 to 50 seconds a move (2026-12-15 playtests: timed games could not be judged at all). A game opts in
+// with slowPace(rec) after it makes its recorder; none with a shared score board does. It slows performance.now() and the
+// time a frame is given, and every run's start record says labPace. Sound, setTimeout and the wall clock keep real time.
+export function slowPace(rec) {
+  let pace = 1;
+  try { const q = new URLSearchParams(location.search); if (q.get('labRunSource') === 'agent') pace = Number(q.get('labPace')) || 1; } catch { /* no location: a test */ }
+  if (!(pace >= 0.1 && pace < 1)) return 1;
+  const now = performance.now.bind(performance), t0 = now(), at = t => t0 + (t - t0) * pace;
+  performance.now = () => at(now());
+  const raf = requestAnimationFrame.bind(globalThis);
+  globalThis.requestAnimationFrame = fn => raf(t => fn(at(t)));
+  const start = rec?.start;
+  if (start) rec.start = info => start.call(rec, { ...info, labPace: pace });
+  return pace;
+}
 export function onLeave(pause) {
   document.addEventListener('visibilitychange', () => { if (document.hidden && autoPause) pause(); });
   addEventListener('blur', () => { if (autoPause && !blurFromTab()) pause(); });

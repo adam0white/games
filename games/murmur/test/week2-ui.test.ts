@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anotherWeek, cloneState, replay, step } from '../src/sim/game.ts';
+import { anotherWeek, cloneState, GAME_VERSION, replay, step } from '../src/sim/game.ts';
 import { firstWeek, importRun, setupWeekTwoBrowser, weekTwoBrowser } from './week2-ui-shared.ts';
 
 setupWeekTwoBrowser();
@@ -9,7 +9,7 @@ describe('a played first week', () => {
     'plays and replays seed %i through the normal inputs',
     (seed) => {
       const s = firstWeek(seed);
-      expect(s.version).toBe('0.10.0');
+      expect(s.version).toBe(GAME_VERSION);
       expect(s.phase).toBe('end');
       expect(s.day).toBe(6);
       expect(s.inputs.some((i) => i.kind === 'say' && i.insist)).toBe(false);
@@ -38,10 +38,10 @@ it('offers the notebook tally only at the ending, closed until requested', async
   await page.locator('#menu').click();
   expect(await page.locator('#bp-tally').count()).toBe(0);
   await page.locator('#bp-close').click();
-  await page.getByText('See the tally', { exact: true }).click();
-  expect(await tally.innerText()).toContain('Total:');
+  await page.getByText('Your recorded choices', { exact: true }).click();
+  expect(await tally.innerText()).toContain('recorded choice');
   expect(await tally.isVisible()).toBe(true);
-  await page.getByText('See the tally', { exact: true }).click();
+  await page.getByText('Your recorded choices', { exact: true }).click();
   expect(await tally.isVisible()).toBe(false);
   expect(
     await page.evaluate(() => ({

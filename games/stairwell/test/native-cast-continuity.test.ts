@@ -9,7 +9,7 @@ import {
   type PersonaShelfState,
   preparePersonaLife,
 } from '@adam0white/lab-client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PORTABLE_READERS } from '../node_modules/@adam0white/lab-client/dist/portable-readers.js';
 
 // Exercise the historical ownership controls with a simulated future registry.
@@ -486,6 +486,100 @@ test('an empty shelf can start a native chapter while peers are uncertified', as
   const world = await f.controller.arrive(7);
   expect(world).toBeDefined();
   expect(f.requests.filter((request) => request.action === 'putBatch')).toHaveLength(1);
+});
+
+test('an empty shelf can start local play without submitting an admission', async () => {
+  const f = await fixture();
+  f.clear();
+  const onLocal = vi.fn();
+  const world = await f.controller.arrive(7, false, undefined, onLocal);
+  await f.controller.validateContinuity(world);
+  expect(onLocal).toHaveBeenCalledExactlyOnceWith('empty');
+  expect(f.requests.map((request) => request.action)).toEqual(['prepareBatch']);
+  expect(f.controller.castReceipts(world)).toMatchObject({ owned: {}, authored: true });
+});
+
+test('a fresh-cast @19 month reopens while shared character history is offline', async () => {
+  const f = await fixture();
+  const world = await f.controller.arrive(7, true, 'stairwell@19');
+  advanceBuildingMinute(world);
+  const packet = nativeNotebook(world, f.controller.castReceipts(world));
+  const restored = restoreNativeNotebook(JSON.parse(JSON.stringify(packet)));
+  const shelfAccess = vi.fn(() => {
+    throw Error('Shared character history is offline');
+  });
+  const reloaded = createNativeContinuity({
+    ...f.deps,
+    shelf: {
+      ...f.deps.shelf,
+      get ready() {
+        return shelfAccess();
+      },
+    },
+  });
+  expect(restored.castReceipts).toMatchObject({ owned: {}, authored: true });
+  reloaded.restoreCastReceipts(restored.world, restored.castReceipts);
+  await reloaded.validateContinuity(restored.world);
+  expect(shelfAccess).not.toHaveBeenCalled();
+  expect(restored.world).toMatchObject({ version: 'stairwell@19', minute: world.minute });
+});
+
+test.each(['failure', 'timeout', 'invalid response'] as const)(
+  'early history %s starts a local chapter that can reload without the shelf',
+  async (fault) => {
+    const f = await fixture();
+    let completeRead: (() => void) | undefined;
+    const request = vi.spyOn(f.deps.shelf, 'request').mockImplementation((input) => {
+      if (input.action === 'prepareBatch' && fault === 'timeout')
+        return new Promise((resolve) => {
+          completeRead = () =>
+            resolve({
+              expectedHeads: Object.fromEntries(ALLOCATION.map(({ castId }) => [castId, null])),
+              inputs: [],
+              blocked: [],
+            });
+        });
+      if (input.action === 'prepareBatch' && fault === 'invalid response')
+        return Promise.resolve({ expectedHeads: {}, inputs: [], blocked: [] }) as ReturnType<
+          typeof f.deps.shelf.request
+        >;
+      return Promise.reject(Error('Synthetic shelf connection failure'));
+    });
+    const onLocal = vi.fn();
+    const world = await f.controller.arrive(7, false, undefined, onLocal);
+    expect(onLocal).toHaveBeenCalledOnce();
+    expect(onLocal.mock.calls[0]?.[0]).toBe('unavailable');
+    const notebook = nativeNotebook(world, f.controller.castReceipts(world));
+    const restored = restoreNativeNotebook(JSON.parse(JSON.stringify(notebook)));
+    const fork = createNativeContinuity({
+      ...f.deps,
+      shelf: {
+        ...f.deps.shelf,
+        get ready(): never {
+          throw Error('Unexpected shelf access on reload');
+        },
+      },
+    });
+    fork.restoreCastReceipts(restored.world, restored.castReceipts);
+    await fork.validateContinuity(restored.world);
+    completeRead?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(request.mock.calls.map(([input]) => input.action)).toEqual(['prepareBatch']);
+    expect(f.records.size).toBe(0);
+  },
+  8000,
+);
+
+test('a lost reply after a history write keeps recovery instead of starting local play', async () => {
+  const f = await fixture();
+  f.loseReply();
+  const onLocal = vi.fn();
+  await expect(f.controller.arrive(7, false, undefined, onLocal)).rejects.toMatchObject({
+    submitted: true,
+    accepted: false,
+  });
+  expect(onLocal).not.toHaveBeenCalled();
+  expect(f.records.size).toBe(1);
 });
 
 test('the worker refuses a shared projection for an uncertified person', () => {

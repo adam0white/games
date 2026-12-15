@@ -102,6 +102,8 @@ export type Env = {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   LAB: R2Bucket;
   EVENTS_LIMIT: RateLimit;
+  /** linked records, per client address */
+  LINKED_LIMIT: RateLimit;
   RUNS_LIMIT: RateLimit;
   /** one shared key: a ceiling on all event batches together, whatever their source */
   EVENTS_ALL: RateLimit;
@@ -623,7 +625,7 @@ export function postFailed(route: string, err: unknown): void {
 
 async function postLinked(req: Request, env: Env, origin: string | null): Promise<Response> {
   const deadline = Date.now() + CAS_BUDGET_MS;
-  if (!(await env.EVENTS_LIMIT.limit({ key: limitKey(req, 'linked') })).success)
+  if (!(await env.LINKED_LIMIT.limit({ key: limitKey(req, 'linked') })).success)
     return reply(429, null, origin);
   const globalLimit = await env.EVENTS_ALL.limit({ key: 'linked' });
   if (Number(req.headers.get('Content-Length') ?? 0) > LINKED_LIMITS.compressed)
@@ -962,7 +964,7 @@ async function liveRelease(env: Env, href: string): Promise<Live> {
     const res = href.startsWith('http')
       ? await fetch(
           new URL(
-            ['play.adamwhite.work', 'pocketpicnic.party'].includes(new URL(href).hostname)
+            new URL(href).hostname === 'pocketpicnic.party'
               ? `/${new URL(href).pathname.split('/').filter(Boolean)[0]}/release.json`
               : '/release.json',
             href,

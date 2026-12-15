@@ -4,10 +4,11 @@ import { stroke, crossed } from './stroke.js';
 import { par as findPar, wetNetwork, PARS, cutsNeeded, thirstWatch } from './plan.js';
 import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
+import { sharedDay } from '../../kit/daily.js';
 import { withSrc } from '../../kit/friend.js';
 import { sound, musicSwitch } from '../../kit/audio.js';
 import { isPauseKey, onLeave, onControl } from '../../kit/pause.js';
-import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
+import { keyBoard, keyFocus, arrow, ring, keyAssist } from '../../kit/keys.js';
 import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
@@ -27,10 +28,8 @@ const look = query.get('look') === 'clay' ? 'clay' : 'moon';
 document.documentElement.dataset.look = look;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const number = n => String(n).padStart(2,'0');
-function today() {
-  const d = new Date();
-  return [d.getFullYear(), number(d.getMonth()+1), number(d.getDate())].join('-');
-}
+// The daily's day: the phone's date until kit/daily.js SHARED_DAY_FROM, the UTC date from then on (one day for every daily).
+const today = () => sharedDay();
 // `completed` meant "garden 10 flowered" before gardens 11-30 existed, so it opens garden 11.
 function load() {
   const raw = readJson(key, null);
@@ -212,11 +211,11 @@ function lift() {
   const id = pointer;
   pointer = null;
   previous = null;
-  line = null; keyPen = false;
+  line = null; if (keyPen) { keyPen = false; keyTip.update(); }
   if (id !== null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 // Play recording for the game lab: one run is one garden, from the first cut to bloom, replant or leaving it.
-const rec = home(lab('night-channels', { lang }), { back: ['#paused .card', '#selection .card'], lang });
+const rec = home(lab('night-channels', { lang, notice: 'b' }), { back: ['#paused .card', '#selection .card'], lang });
 mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
 let running = false;
 function recEnd(outcome) {
@@ -404,6 +403,8 @@ function trace(event) {
 }
 canvas.addEventListener('pointerdown', e => {
   if (screen !== 'play' || pointer !== null || e.button !== 0 || !inside(position(e))) return;
+  // With ?keys=1 the click that brings focus to the garden only does that: it used to dig a stray cut.
+  if (keyAssist() && document.activeElement !== canvas) return;
   e.preventDefault(); pointer = e.pointerId; audio.unlock();
   line = stroke(state, dig); lastCell = -1;
   try { canvas.setPointerCapture(pointer); } catch { /* An emulated pointer has no native capture. */ }
@@ -425,8 +426,10 @@ for (const type of ['pointercancel','lostpointercapture']) {
 // Keys: arrows move a ring over the garden; Space or Enter puts the spade down there, so moving digs as a drag does,
 // and again lifts it. Escape, pause or leaving the garden lifts it.
 let keyPen = false, keyCell = -1, keyFor = null;
-const keyTip = keyBoard(canvas, () => t('keys'));
-canvas.addEventListener('blur', () => { if (keyPen) lift(); });
+const keyTip = keyBoard(canvas, () => (keyPen ? t('spadeDown') + ' ' : '') + t('keys'));
+// The window losing focus also fires blur here, with the garden still the focused element: the spade stays down then (a
+// pause, where the page pauses, lifts it). It used to lift with no cue (2026-12-15 playtest).
+canvas.addEventListener('blur', () => { if (keyPen && document.activeElement !== canvas) lift(); });
 function keyDig(e) {
   if (onControl(e) || e.target !== canvas || screen !== 'play' || pointer !== null || e.altKey || e.ctrlKey || e.metaKey) return;
   if (keyFor !== state || !state.cells[keyCell]) { keyFor = state; keyCell = Math.max(0, state.cells.findIndex(c => c.kind === 'spring')); }
@@ -439,7 +442,7 @@ function keyDig(e) {
   } else if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault(); if (e.repeat) return;
     if (keyPen) { lift(); return; }
-    audio.unlock(); line = stroke(state, dig); lastCell = -1; keyPen = true;
+    audio.unlock(); line = stroke(state, dig); lastCell = -1; keyPen = true; keyTip.update();
     cut(keyCell % state.cols, Math.floor(keyCell / state.cols));
   }
 }
@@ -459,12 +462,13 @@ function paint() {
     const g = geometry(canvas,state), c = canvas.getContext('2d'), r = canvas.width / canvas.clientWidth;
     const x = g.x + (keyCell % state.cols + 0.5) * g.size, y = g.y + (Math.floor(keyCell / state.cols) + 0.5) * g.size;
     c.setTransform(r, 0, 0, r, 0, 0); ring(c, x, y, g.size * (keyPen ? 0.38 : 0.6));
+    if (keyPen) { c.beginPath(); c.arc(x, y, g.size * 0.16, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke(); } // spade down
   }
 }
 // The old pointer coordinates belong to the pre-resize board. End that
 // stroke before accepting a new one, including when the page is paused.
 new ResizeObserver(() => {
-  lift();
+  if (!keyPen) lift(); // a key stroke holds a cell, not coordinates, so a resize does not end it
   paint();
 }).observe(canvas);
 // Once every bed is joined to a spring and the finger has been off the soil for a moment, the water runs four times
@@ -510,5 +514,6 @@ words();
 requestAnimationFrame(frame);
 
 // The notice is under the garden from the first moment (this page has no start card); the switch is on the pause card.
-rec.notice(document.querySelector('footer'));
+// In the page, not pinned: the pinned chip covered Daily garden and Gardens on a phone.
+Object.assign(rec.notice(document.querySelector('footer'))?.style ?? {}, { position: 'static', transform: 'none', margin: '2px auto 6px' });
 rec.toggle(get('paused').firstElementChild);

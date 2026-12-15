@@ -70,7 +70,7 @@ export function CastStartGate({ game }: { game: string }) {
         Feedback
       </button>
       <a href="https://human.adamwhite.work/lab/people/">{PEOPLE_ACROSS_GAMES}</a>
-      <a href="https://human.adamwhite.work/games/">All games</a>
+      <a href="https://pocketpicnic.party/?who=story">All games</a>
       <DebugMenu>
         <p>{s.status}</p>
       </DebugMenu>

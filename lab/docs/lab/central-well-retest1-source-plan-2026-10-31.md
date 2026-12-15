@@ -61,7 +61,7 @@ are labelled fixtures. No task mechanic or numerical rule changed.
 Full focused layout file: 6 passed, exit 0. Order-status and existing retest clarity
 controls: 12 passed, exit 0. These do not replace the failed normal lane. Evidence,
 new versus inherited scope and the complete correction1 body manifest are in
-`/Users/abdul/code/.lab-scratch/games-deferred/restart-central-combined-lane-correction1.md`
+`~/code/.lab-scratch/games-deferred/restart-central-combined-lane-correction1.md`
 and `.json`. The old candidate's source CLEAR does not clear these new bytes.
 
 Next: SAME independent Code review on the frozen correction1 body, then a new

@@ -4,6 +4,7 @@ import { WORDS } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js';
@@ -19,6 +20,7 @@ import { dayShare } from '../kit/share.js';
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
 const { t, lang, setLang, apply } = words(WORDS);
+const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
 // ---- Saves. `sling-save` is written exactly as before the rebuild: v, stars, best, days, sound, look, level, runs.
 // Its `stars` and `level` belong to the fifteen lessons the game had then and are never changed again. The gardens
@@ -107,7 +109,7 @@ addEventListener('resize', layout); layout();
 // ---- Text
 function retext() {
   apply();
-  document.title = t('title');
+  document.title = t('title'); tip.update();
   $('name').placeholder = t('namePh');
   $('play').textContent = starSum() || prog.at ? t('playAt', { n: Math.min(LEVELS, prog.at + 1) }) : t('play');
   $('bestLine').textContent = starSum() ? t('stars', { n: starSum(), max: LEVELS * 3 }) + (save.best ? ' · ' + t('best', { n: save.best }) : '') : save.best ? t('best', { n: save.best }) : '';
