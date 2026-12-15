@@ -7,6 +7,7 @@ import { isPauseKey, onLeave, slowPace } from '../../kit/pause.js';
 import { keyLine } from '../../kit/keys.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
+import { settings as choices } from '../../kit/settings.js';
 import { playZoom } from '../../kit/zoom.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
@@ -114,6 +115,9 @@ function settings() {
   byId('look').textContent = look === 'blue' ? t('finishBlue') : t('finishOxide');
   byId('sound').textContent = audible ? t('soundOn') : t('soundOff');
   byId('sound').setAttribute('aria-pressed', String(audible));
+  const stays = set.get('salt') === 'stays';
+  byId('salt-stays').textContent = t(stays ? 'saltStays' : 'saltLeaves');
+  byId('salt-stays').hidden = !(state?.spec.shake && mode === 'plates');
   byId('lang').textContent = t('language');
   byId('lang').hidden = langs.length < 2;
   needsPaint = true;
@@ -183,6 +187,8 @@ function tools() {
 // Opened from the small games' home (?from=small): a way back on the pause card and under the result's buttons.
 const rec = home(lab('night-saltplate', { lang }), { back: ['#paused .card', '#result'], lang });
 slowPace(rec); // ?labPace, agent runs only
+// Two plates lose their salt while they ring, about 20 seconds in all. 'stays' takes that limit away (2026-12-15 playtest).
+const set = choices('night-saltplate', { salt: { values: ['leaves', 'stays'], def: 'leaves' } }, { rec });
 keyLine(() => t('keys')); // shown only with ?keys=1
 let runOpen = false;
 // The mode and shape the open run was started in: begin*() change them before start() ends the old run.
@@ -200,12 +206,13 @@ function runStart() {
   runMode = mode;
   runShape = freeShape;
   if (mode === 'free') rec.start({ mode, shape: freeShape, look });
-  else rec.start({ level: state.level, look, mode, ...(mode === 'daily' ? { day: today, figure: state.spec.shape + ':' + state.spec.mode } : {}) });
+  else rec.start({ level: state.level, look, mode, ...set.snapshot(), ...(mode === 'daily' ? { day: today, figure: state.spec.shape + ':' + state.spec.mode } : {}) });
 }
 
 function start(spec, seed) {
   if (state) runEnd('quit');
   state = createPlate(spec, seed);
+  state.saltStays = mode === 'plates' && set.get('salt') === 'stays';
   drive = 0;
   active = false;
   pictures = 0;
@@ -295,7 +302,7 @@ function shookOff() {
   active = false;
   rec.event('salt-shaken-off', { level: state.level });
   runEnd('lost');
-  byId('result-label').textContent = t('salt') + ' · ' + Math.round(state.salt * 100) + '%';
+  byId('result-label').textContent = t('saltLeft') + ' · ' + Math.round(state.salt * 100) + '%';
   byId('result-title').textContent = t('shookOff');
   byId('next').textContent = t('saltAgain');
   byId('replay').textContent = t('plates');
@@ -305,6 +312,7 @@ function shookOff() {
 }
 function pause() {
   if (screen !== 'play') return;
+  settings(); // the salt button is only for a plate that loses its salt
   show('paused');
   audio.hold();
 }
@@ -372,6 +380,10 @@ byId('pause').addEventListener('click', pause);
 byId('resume').addEventListener('click', resume);
 byId('restart').addEventListener('click', () => { restartCurrent(); audio.release(); });
 byId('look').addEventListener('click', () => { look = look === 'blue' ? 'oxide' : 'blue'; settings(); save(); });
+byId('salt-stays').addEventListener('click', () => {
+  set.set('salt', set.get('salt') === 'stays' ? 'leaves' : 'stays');
+  state.saltStays = mode === 'plates' && set.get('salt') === 'stays'; settings();
+});
 byId('sound').addEventListener('click', () => { audible = !audible; settings(); save(); });
 byId('lang').addEventListener('click', () => { setLang(lang() === 'tr' ? 'en' : 'tr'); texts(); });
 function restartCurrent() {
