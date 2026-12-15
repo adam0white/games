@@ -83,12 +83,38 @@ it('counts at the thaw who lived, who died, who left and who came', () => {
   const r = reckoning(s);
   expect(r.died.map((f) => f.who)).toEqual(['tamar']);
   expect(r.came).toEqual(['Kian']);
-  expect(r.lived).toHaveLength(here.length - 2);
   expect(r.lived.find((x) => x.who === 'Samira')?.text).toBe('“I gathered stones for the wall on one day.”');
-  // Whoever did nothing that was kept is not given words.
-  expect(
-    r.lived.filter((x) => x.who !== 'Samira').every((x) => / lived to see the thaw\.$/.test(x.text)),
-  ).toBe(true);
+  // Whoever did nothing that was kept is named, and not given words.
+  expect(r.lived.length + r.also.length).toBe(here.length - 2);
+  expect(r.also).not.toContain('Samira');
+});
+
+it('tells of the wall first, then of a loss, and counts the work of two people at most', () => {
+  const { s, lose } = village();
+  s.wintered = living(s).map((p) => p.id);
+  s.winterNight = 2;
+  s.notes = [
+    { minute: s.minute, who: 'kian', kind: 'together', other: 'tamar', section: 'east' },
+    { minute: s.minute, who: 'kian', kind: 'bitten', section: 'east' },
+  ];
+  keepDeeds(s);
+  keepWorks(
+    s,
+    ['gather stones', 'chores', 'play', 'mend'].flatMap((a) => living(s).map((p) => worked(p.id, a))),
+  );
+  lose('samira');
+  const r = reckoning(s);
+  const of = (who: string) => r.lived.find((x) => x.who === who)?.text;
+  expect(of('Kian')).toBe('“A wolf bit me at the east wall on the second night.”');
+  expect(of('Lena')).toBe('“I lost my mother, Samira, this winter.”');
+  // A page kept before kin were told has nothing to say of the loss.
+  for (const f of s.farewells) delete f.kin;
+  s.deeds = [];
+  const flat = reckoning(s);
+  expect(flat.lived.map((x) => x.text).join()).not.toContain('I lost');
+  expect(flat.lived).toHaveLength(2);
+  expect(flat.also).toHaveLength(living(s).length - 2);
+  expect(flat.also.length).toBeGreaterThan(0);
 });
 
 it('opens a page kept before the dead were remembered', () => {

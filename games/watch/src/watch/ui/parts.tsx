@@ -84,7 +84,7 @@ export function Granary({ have, need, lost = 0 }: { have: number; need: number; 
           Grain: {have} {have === 1 ? 'sack' : 'sacks'}
         </strong>
         <small>
-          <span>Food: {need} sacks</span> · <span>Food + seed: {seedNeed} sacks</span>
+          <span>Needed: {need} for food</span> · <span>{seedNeed} with seed</span>
         </small>
       </span>
     </span>
