@@ -119,8 +119,7 @@ function dialogShell(kind: 'menu' | 'feedback', title: string, requestClose?: ()
   const h2 = document.createElement('h2');
   h2.textContent = title;
   const closeDialog = requestClose ?? (() => dialog.close());
-  const close = button('×', closeDialog);
-  close.setAttribute('aria-label', `Close ${title.toLowerCase()}`);
+  const close = button('Back', closeDialog);
   heading.append(h2, close);
   dialog.append(heading);
   dialog.addEventListener('click', (event) => {
@@ -497,7 +496,10 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
         const summary = document.createElement('summary');
         summary.textContent = 'Debug';
         const diagnostic = document.createElement('p');
-        diagnostic.textContent = JSON.stringify(lab.build());
+        const build = lab.build();
+        diagnostic.textContent = Object.keys(build).length
+          ? JSON.stringify(build)
+          : 'No build information is available.';
         debug.append(summary, diagnostic);
         links.append(debug);
       }

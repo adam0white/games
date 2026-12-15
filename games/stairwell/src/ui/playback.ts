@@ -3,6 +3,7 @@ import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
 import { dayOf, faceToFace, type GameState, openTasks, travelMinutes } from '../sim/hf-view.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS } from '../sim/stories.ts';
+import { pendingParcelAtDoor } from './plain-guidance.ts';
 
 /** UI time only. The simulation still advances in whole game minutes. */
 export function playback(
@@ -47,9 +48,16 @@ function taskCutoffs(state: GameState): number[] {
   });
 }
 
-/** Advance normally up to the next decision; leave dialogue and deadlines available. */
-export function untilSomethingHappens(state: GameState): number {
+/** Wait at the parcel's door or advance normally up to the next decision. */
+export function untilSomethingHappens(state: GameState, parcel?: number): number {
   const start = state.minute;
+  if (parcel !== undefined) {
+    const task = state.tasks.find((task) => task.id === parcel);
+    if (task && !state.k.walk && state.k.busyTask === null && state.k.busyUntil <= start) {
+      while (state.phase === 'day' && pendingParcelAtDoor(state, task, state.k.at)) step(state);
+    }
+    return state.minute - start;
+  }
   const day = dayOf(start);
   const midnight = (day - 1) * 1440;
   const line = state.lineNo;

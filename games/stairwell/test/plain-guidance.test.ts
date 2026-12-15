@@ -516,9 +516,14 @@ test('actual tripActions shows the public pending parcel and preserves other rou
     _debug.choose(world, parcel.place, null, parcel.id);
     const checkpoint = buildingEngine(world).checkpoint();
     _debug.tripActions(world, action as unknown as HTMLElement);
-    expect(action.innerHTML).toContain('You are waiting here with the parcel.');
+    expect(action.innerHTML).toContain('data-wait-parcel');
+    expect(action.innerHTML).toContain('Skip to when Hacer is back');
+    expect(action.innerHTML).toContain('Choose the next job');
     expect(action.innerHTML).not.toContain('data-a="go"');
     expect(action.innerHTML).toContain('Take a ten-minute break');
+    _debug.clearSelection();
+    _debug.tripActions(world, action as unknown as HTMLElement);
+    expect(action.innerHTML).toContain('data-wait-parcel');
     expect(buildingEngine(world).checkpoint()).toEqual(checkpoint);
     // Another actual open order and an unrelated building destination retain their routes.
     const other = requiredOrderValue(
@@ -529,7 +534,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
     expect(other).toBeDefined();
     _debug.choose(world, other.pickup ?? other.place, null, other.id);
     _debug.tripActions(world, action as unknown as HTMLElement);
-    expect(action.innerHTML).not.toContain('You are waiting here with the parcel.');
+    expect(action.innerHTML).not.toContain('data-wait-parcel');
     expect(action.innerHTML).toContain('data-a="go"');
     _debug.choose(world, 'shop');
     _debug.tripActions(world, action as unknown as HTMLElement);
@@ -564,7 +569,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
       _debug.choose(view, t.place, null, t.id);
       const before = structuredClone(view);
       _debug.tripActions(view, action as unknown as HTMLElement);
-      expect(action.innerHTML, reason).not.toContain('You are waiting here with the parcel.');
+      expect(action.innerHTML, reason).not.toContain('data-wait-parcel');
       expect(view, reason).toEqual(before);
       if (
         reason === 'home' ||
@@ -579,7 +584,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
     _debug.choose(world, 'door:tarik');
     _debug.tripActions(world, action as unknown as HTMLElement);
     expect(action.innerHTML).toContain('Go to flat 7');
-    expect(action.innerHTML).not.toContain('You are waiting here with the parcel.');
+    expect(action.innerHTML).not.toContain('data-wait-parcel');
     for (const mode of ['walk', 'work'] as const) {
       const view = structuredClone(world);
       if (mode === 'walk')
@@ -588,7 +593,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
       _debug.tripActions(view, action as unknown as HTMLElement);
       expect(action.innerHTML).toContain('travel-status');
       expect(action.innerHTML).not.toContain('data-a="go"');
-      expect(action.innerHTML).not.toContain('You are waiting here with the parcel.');
+      expect(action.innerHTML).not.toContain('data-wait-parcel');
     }
   } finally {
     vi.unstubAllGlobals();

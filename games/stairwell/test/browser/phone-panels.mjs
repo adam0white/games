@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const url = process.env.STAIRWELL_TEST_URL ?? 'http://127.0.0.1:5179/stairwell/';
+const browser = await chromium.launch({ headless: true });
+
+async function fullyReachable(locator, label) {
+  await locator.waitFor();
+  const geometry = await locator.evaluate((element) => {
+    element.scrollIntoView({ block: 'nearest' });
+    const rect = element.getBoundingClientRect();
+    const bar = document.querySelector('#app .action-bar');
+    const notice = document.querySelector('#telemetry-footer');
+    const boundaries = [innerHeight];
+    if (bar?.clientHeight && !bar.contains(element)) boundaries.push(bar.getBoundingClientRect().top);
+    if (notice?.clientHeight) boundaries.push(notice.getBoundingClientRect().top);
+    const x = rect.left + rect.width / 2;
+    const reaches = (y) => element.contains(document.elementFromPoint(x, y));
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      footerTop: Math.min(...boundaries),
+      receivesTap: reaches(rect.top + 2) && reaches(rect.bottom - 2),
+      footerAtBottom:
+        !bar?.clientHeight ||
+        Math.abs(
+          bar.getBoundingClientRect().bottom - document.querySelector('#app').getBoundingClientRect().bottom,
+        ) <= 1,
+    };
+  });
+  assert.ok(
+    geometry.top >= -1 &&
+      geometry.bottom <= geometry.footerTop + 1 &&
+      geometry.receivesTap &&
+      geometry.footerAtBottom,
+    `${label} must be fully visible and tappable after scrolling: ${JSON.stringify(geometry)}`,
+  );
+}
+
+try {
+  for (const [width, height] of [
+    [390, 844],
+    [360, 640],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: 'block',
+    });
+    try {
+      await page.route('**/*', (route) =>
+        new URL(route.request().url()).origin === new URL(url).origin ? route.continue() : route.abort(),
+      );
+      await page.goto(url);
+      assert.ok(await page.evaluate(() => !!window.__st), 'Serve Stairwell with Vite dev for recap fixtures');
+      await page.getByRole('button', { name: 'Begin on Monday' }).tap();
+      await page.locator('[data-tab=orders]').tap();
+      await fullyReachable(page.locator('.sheet .task').first(), 'First order');
+      await fullyReachable(page.locator('.sheet .task').last(), 'Last order');
+      await page.locator('.sheet .task').last().tap();
+      assert.equal(await page.locator('.sheet .task').last().getAttribute('aria-pressed'), 'true');
+
+      await page.locator('[data-tab=residents]').tap();
+      await fullyReachable(page.locator('.sheet [data-resident]').first(), 'First resident');
+      await fullyReachable(page.locator('.sheet [data-resident]').last(), 'Last resident');
+      await page.locator('.sheet [data-resident]').last().tap();
+      assert.equal(await page.locator('.sheet [data-resident]').last().getAttribute('aria-pressed'), 'true');
+      await page.waitForFunction(() => {
+        const forecast = document.querySelector('.action-bar .trip-line .soft')?.textContent;
+        return forecast && !forecast.startsWith('Checking');
+      });
+
+      await page.locator('[data-tab=notebook]').tap();
+      await fullyReachable(page.locator('.nb > :last-child'), 'Notebook stamps');
+      await fullyReachable(page.getByText('How you feel', { exact: true }), 'Notebook heading');
+
+      // Use the dev display fixture for a conversation with a handoff. The UI uses the real game markup.
+      await page.evaluate(() => {
+        const game = window.__st;
+        game.clearSelection();
+        game.s.k.at = 'door:hacer';
+        game.s.residents.find((resident) => resident.id === 'hacer').where = 'home';
+        game.s.tasks.push({
+          id: 10000,
+          kind: 'parcel',
+          from: game.s.minute,
+          by: game.s.minute + 60,
+          label: 'a paper parcel',
+          carried: true,
+          for: 'burak',
+          place: 'door:burak',
+        });
+        game.setSheet('none');
+        game.render();
+      });
+      await fullyReachable(page.locator('.sheet [data-mis]'), 'Parcel handoff');
+      await fullyReachable(page.locator('.action-bar [data-a=word]'), 'Last conversation choice');
+      await page.getByRole('button', { name: 'Tell…' }).tap();
+      await fullyReachable(page.getByRole('button', { name: 'Make something up…' }), 'Tell footer');
+      await page.getByRole('button', { name: 'Make something up…' }).tap();
+      await page.getByRole('button', { name: 'Burak', exact: true }).tap();
+      await fullyReachable(page.locator('.sheet [data-trait]').last(), 'Last invented claim');
+
+      // Render the recap pages directly so this layout test does not play an entire week.
+      await page.evaluate(() => {
+        const game = window.__st;
+        const bread = game.s.tasks.find((task) => task.kind === 'bread' && task.for === 'hacer');
+        bread.done = bread.by - 1;
+        bread.hook = false;
+        game.s.phase = 'night';
+        game.s.minute = 1260;
+        game.render();
+      });
+      await page.getByText(/^You completed 1 job on time\./).waitFor();
+      await fullyReachable(page.locator('.night .page-body .flats > :last-child'), 'Last nightly trust line');
+      await fullyReachable(page.locator('.night .page-body > :last-child'), 'Night recap ending');
+      await page.evaluate(() => {
+        const game = window.__st;
+        const hacer = game.s.residents.find((resident) => resident.id === 'hacer');
+        hacer.word = 'yes';
+        hacer.vote = 'no';
+        game.s.phase = 'sunday';
+        game.s.minute = 6 * 1440 + 660;
+        game.render();
+      });
+      await fullyReachable(
+        page.getByText('On Monday you brought my bread on time.', { exact: false }),
+        'Reason for breaking a pledge',
+      );
+      await page.getByRole('button', { name: 'See the tally' }).tap();
+      await fullyReachable(page.getByRole('button', { name: 'Copy', exact: true }), 'Sunday share button');
+      await fullyReachable(page.locator('.sunday .page-body > :last-child'), 'Sunday recap ending');
+      console.log(`PASS: phone panels and recaps clear the footer at ${width}×${height}`);
+    } finally {
+      await page.close();
+    }
+  }
+} finally {
+  await browser.close();
+}

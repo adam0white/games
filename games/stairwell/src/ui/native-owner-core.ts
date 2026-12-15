@@ -33,7 +33,7 @@ export type OwnerOperation = (
   | { kind: 'file'; input: string }
   | { kind: 'act'; input: Parameters<typeof actBuilding>[1] }
   | { kind: 'step' }
-  | { kind: 'wait' }
+  | { kind: 'wait'; parcel?: number }
   | { kind: 'snapshot'; receipts?: unknown }
   | { kind: 'journal'; receipts?: unknown }
   | { kind: 'journal-commit'; token: number }
@@ -201,7 +201,7 @@ export function createNativeOwnerDispatcher(
       } else if (operation.kind === 'wait') {
         const minute = world.minute;
         try {
-          (options.wait ?? untilSomethingHappens)(world);
+          (options.wait ?? untilSomethingHappens)(world, operation.parcel);
           revision++;
         } catch (error) {
           if (world.minute !== minute) revision++;

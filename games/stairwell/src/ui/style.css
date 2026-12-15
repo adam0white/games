@@ -249,6 +249,9 @@ h3 {
 .game > .state-strip {
   grid-row: 2;
 }
+.day-content {
+  display: contents;
+}
 .scene {
   position: relative;
   min-width: 0;
@@ -578,7 +581,7 @@ h3 {
 }
 .game.decision .action-bar {
   min-height: 76px;
-  justify-content: center;
+  justify-content: safe center;
 }
 .tells {
   display: flex;
@@ -640,6 +643,9 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.page-body > * {
+  flex-shrink: 0;
 }
 .page .action-bar {
   min-height: 76px;
@@ -758,23 +764,23 @@ details summary {
     height: 56px;
   }
   .game > .state-strip {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 1;
     justify-self: end;
     align-self: center;
     width: max-content;
     max-width: calc(100% - 250px);
-    margin-right: 20px;
+    margin-right: 104px;
     border: 0;
     z-index: 1;
   }
-  .game > .scene {
+  .game .scene {
     grid-column: 1;
     grid-row: 2 / 4;
     border-right: 1px solid var(--ink-soft);
     border-bottom: 0;
   }
-  .game > .play-panel {
+  .game .play-panel {
     grid-column: 2;
     grid-row: 2;
   }
@@ -879,6 +885,15 @@ details summary {
   height: 44px;
   flex: 0 0 44px;
   display: flex;
+}
+.job-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.job-progress,
+.running-tips {
+  flex-shrink: 0;
 }
 .order-pips {
   display: flex;
@@ -1085,6 +1100,7 @@ h1 {
 body {
   display: flex;
   flex-direction: column;
+  height: 100dvh;
 }
 #app {
   flex: 1;
@@ -1221,8 +1237,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* Phones: the long clock-rate message wraps instead of ending in an ellipsis; the tutorial prompt takes its
-   own row instead of splitting the tabs; the sheet that holds the optional gate button keeps its height. */
+/* Phones: wrap the clock-rate message and keep the tutorial prompt on its own row. */
 @media (max-width: 899px) {
   .state-strip > .clock-rate {
     white-space: normal;
@@ -1232,13 +1247,6 @@ body {
   .sheet-tabs > .tutorial-prompt {
     order: 1;
     flex: 0 0 100%;
-  }
-  .game.tab-here:not(.has-conversation):not(.decision) .sheet {
-    flex: 0 0 auto;
-    max-height: none;
-  }
-  .game {
-    grid-template-rows: 44px auto minmax(120px, 1.7fr) minmax(192px, 1fr) minmax(0, auto);
   }
 }
 
@@ -1281,22 +1289,46 @@ dialog.other-ways {
 @media (max-width: 899px) {
   .game,
   .game.decision {
-    grid-template-rows: 44px minmax(44px, auto) 288px minmax(0, 1fr) minmax(0, auto);
+    grid-template-rows: 44px minmax(44px, auto) minmax(0, 1fr) auto;
+  }
+  /* Scroll the map and panel in the space above the action bar. Keep the map's touch targets at full size. */
+  .day-content {
+    display: grid;
+    grid-row: 3;
+    grid-template-rows: 288px minmax(192px, 1fr);
+    min-height: 0;
     overflow-y: auto;
   }
-  .game > .play-panel {
-    min-height: 148px;
+  .game.has-conversation > .day-content,
+  .game.decision > .day-content {
+    grid-template-rows: 288px minmax(260px, 1fr);
+  }
+  .day-content > .scene {
+    grid-row: 1;
+  }
+  .day-content > .play-panel {
+    grid-row: 2;
+  }
+  .game > .state-strip {
+    padding-block: 4px;
+  }
+  .game > .state-strip > .clock-rate {
+    flex: 1 0 135px;
+  }
+  .day-content .directory-items {
+    flex: none;
+    overflow: visible;
+  }
+  .day-content .sheet,
+  .day-content .journal {
+    overscroll-behavior: auto;
   }
   .game > .action-bar {
-    max-height: min(110px, 17dvh);
+    grid-row: 4;
+    max-height: min(156px, 24dvh);
   }
-  .game.has-conversation .sheet,
-  .game.decision .sheet {
-    min-height: 36px;
-  }
-  .game.has-conversation > .play-panel,
-  .game.decision > .play-panel {
-    min-height: 164px;
+  .game > .action-bar:has([data-wait-parcel]) {
+    max-height: min(190px, 30dvh);
   }
 }
 

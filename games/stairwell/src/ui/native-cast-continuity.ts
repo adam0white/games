@@ -47,6 +47,8 @@ import { requirePortableWrite } from './portable-write-guard.ts';
 import { fileMode } from './session-route.ts';
 
 type Shelf = ReturnType<typeof personaChannel>;
+type LocalStart = (reason: 'empty' | 'unavailable', error?: unknown) => void;
+const HISTORY_CHECK_TIMEOUT_MS = 3_000;
 type SourceProof = { checkpoint: BuildingCheckpoint<BuildingWorld> };
 export type CastReceipts = {
   authority?: 'stairwell-authority/1' | typeof NATIVE_CAST_AUTHORITY;
@@ -329,9 +331,14 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
     }
     if (value.rawOwned !== undefined) {
       if (!object(value.rawOwned)) throw new Error('The saved ownership record is invalid. Keep the file.');
+      const ownership = Object.entries(value.rawOwned);
+      if (ownership.length === 0) {
+        delete value.rawOwned;
+        return;
+      }
       const channel = await ready();
       const accepted: Record<string, PersonaEnvelope> = {};
-      for (const [id, raw] of Object.entries(value.rawOwned)) {
+      for (const [id, raw] of ownership) {
         const head = await validatePersona(raw);
         const role = roleFor(id);
         if (head.castId !== id) throw new Error('The saved ownership identity is invalid. Keep the file.');
@@ -405,89 +412,118 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
     seed: number,
     fresh = false,
     edition: BuildingEdition = 'stairwell@14',
+    onLocal?: LocalStart,
   ): Promise<BuildingWorld> {
     if (file) throw new Error('Saved-file play cannot start a shared character chapter.');
     const serial = generation,
       previous = options.current();
     options.recording('pending-cast-group', false);
-    if (isWorkEdition(edition)) {
-      if (!fresh) refuseWorkTransfer(edition);
+    if (isWorkEdition(edition) && !fresh) refuseWorkTransfer(edition);
+    const openLocal = async () => {
       const world = await game.open(seed, edition);
       runtime(world).authority = NATIVE_CAST_AUTHORITY;
       runtime(world).denials = [];
       return world;
-    }
-    if (fresh) {
-      const world = await game.open(seed, edition);
-      runtime(world).authority = NATIVE_CAST_AUTHORITY;
-      runtime(world).denials = [];
-      return world;
-    }
-    const channel = await ready();
-    requireCurrent(serial, previous);
-    const preparedBatch = structuredClone(
-      await channel.request<LifeBatchPreparation>({
+    };
+    if (fresh) return openLocal();
+    const checkHistory = async () => {
+      const channel = await ready();
+      requireCurrent(serial, previous);
+      const batch = await channel.request<LifeBatchPreparation>({
         action: 'prepareBatch',
         castIds: ALLOCATION.map((c) => c.castId),
-      }),
-    );
+      });
+      const preparedBatch = structuredClone(batch);
+      requireCurrent(serial, previous);
+      assertPlainBuildingData(preparedBatch);
+      // Validate transport structure and parent integrity before creating a worker.
+      // These errors must never become per-person semantic refusals.
+      if (
+        !preparedBatch ||
+        Object.keys(preparedBatch).sort().join(',') !== 'blocked,expectedHeads,inputs' ||
+        !object(preparedBatch.expectedHeads) ||
+        !Array.isArray(preparedBatch.inputs) ||
+        !Array.isArray(preparedBatch.blocked) ||
+        Object.keys(preparedBatch.expectedHeads).sort().join(',') !==
+          ALLOCATION.map((person) => person.castId)
+            .sort()
+            .join(',')
+      )
+        throw new Error('The prepared character histories are invalid. Keep the source chapter.');
+      const preparedIds = new Set<string>();
+      for (const input of preparedBatch.inputs) {
+        if (!object(input) || !object(input.parent))
+          throw new Error('A prepared character parent is missing. Keep the source chapter.');
+        const parent = await validatePersona(input.parent);
+        if (
+          !ALLOCATION.some((person) => person.castId === parent.castId) ||
+          preparedIds.has(parent.castId) ||
+          preparedBatch.expectedHeads[parent.castId] !== parent.revision
+        )
+          throw new Error('The prepared parents do not match the requested shelf heads.');
+        if (
+          typeof input.clockMs !== 'number' ||
+          !Number.isFinite(input.clockMs) ||
+          canonicalPersona(preparePersonaLife(parent, input.clockMs)) !== canonicalPersona(input)
+        )
+          throw Error('The prepared time away does not match its parent. Keep the source chapter.');
+        preparedIds.add(parent.castId);
+      }
+      for (const blocked of preparedBatch.blocked) {
+        if (
+          !object(blocked) ||
+          Object.keys(blocked).sort().join(',') !== 'castId,reason' ||
+          !ALLOCATION.some((person) => person.castId === blocked.castId) ||
+          typeof blocked.castId !== 'string' ||
+          preparedIds.has(blocked.castId) ||
+          typeof blocked.reason !== 'string' ||
+          !blocked.reason.trim() ||
+          blocked.reason.length > 1500 ||
+          preparedBatch.expectedHeads[blocked.castId] === null
+        )
+          throw new Error('A prepared character refusal is invalid. Keep the source chapter.');
+        preparedIds.add(blocked.castId);
+      }
+      for (const person of ALLOCATION) {
+        const revision = preparedBatch.expectedHeads[person.castId];
+        if (
+          revision !== null &&
+          (typeof revision !== 'string' ||
+            !/^[a-f0-9]{64}$/.test(revision) ||
+            !preparedIds.has(person.castId))
+        )
+          throw new Error('The prepared shelf revision is invalid. Keep the source chapter.');
+      }
+      return { channel, preparedBatch, preparedIds };
+    };
+    let checked: Awaited<ReturnType<typeof checkHistory>>;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      checked = onLocal
+        ? await Promise.race([
+            checkHistory(),
+            new Promise<never>((_, reject) => {
+              deadline = setTimeout(
+                () => reject(Error('The character history check timed out.')),
+                HISTORY_CHECK_TIMEOUT_MS,
+              );
+            }),
+          ])
+        : await checkHistory();
+    } catch (error) {
+      if (!onLocal) throw error;
+      requireCurrent(serial, previous);
+      onLocal('unavailable', error);
+      return openLocal();
+    } finally {
+      clearTimeout(deadline);
+    }
+    const { channel, preparedBatch, preparedIds } = checked;
     requireCurrent(serial, previous);
-    assertPlainBuildingData(preparedBatch);
-    // Validate transport structure and parent integrity before creating a worker.
-    // These errors must never become per-person semantic refusals.
-    if (
-      !preparedBatch ||
-      Object.keys(preparedBatch).sort().join(',') !== 'blocked,expectedHeads,inputs' ||
-      !object(preparedBatch.expectedHeads) ||
-      !Array.isArray(preparedBatch.inputs) ||
-      !Array.isArray(preparedBatch.blocked) ||
-      Object.keys(preparedBatch.expectedHeads).sort().join(',') !==
-        ALLOCATION.map((person) => person.castId)
-          .sort()
-          .join(',')
-    )
-      throw new Error('The prepared character histories are invalid. Keep the source chapter.');
-    const preparedIds = new Set<string>();
-    for (const input of preparedBatch.inputs) {
-      if (!object(input) || !object(input.parent))
-        throw new Error('A prepared character parent is missing. Keep the source chapter.');
-      const parent = await validatePersona(input.parent);
-      if (
-        !ALLOCATION.some((person) => person.castId === parent.castId) ||
-        preparedIds.has(parent.castId) ||
-        preparedBatch.expectedHeads[parent.castId] !== parent.revision
-      )
-        throw new Error('The prepared parents do not match the requested shelf heads.');
-      if (
-        typeof input.clockMs !== 'number' ||
-        !Number.isFinite(input.clockMs) ||
-        canonicalPersona(preparePersonaLife(parent, input.clockMs)) !== canonicalPersona(input)
-      )
-        throw Error('The prepared time away does not match its parent. Keep the source chapter.');
-      preparedIds.add(parent.castId);
-    }
-    for (const blocked of preparedBatch.blocked) {
-      if (
-        !object(blocked) ||
-        Object.keys(blocked).sort().join(',') !== 'castId,reason' ||
-        !ALLOCATION.some((person) => person.castId === blocked.castId) ||
-        typeof blocked.castId !== 'string' ||
-        preparedIds.has(blocked.castId) ||
-        typeof blocked.reason !== 'string' ||
-        !blocked.reason.trim() ||
-        blocked.reason.length > 1500 ||
-        preparedBatch.expectedHeads[blocked.castId] === null
-      )
-        throw new Error('A prepared character refusal is invalid. Keep the source chapter.');
-      preparedIds.add(blocked.castId);
-    }
-    for (const person of ALLOCATION) {
-      const revision = preparedBatch.expectedHeads[person.castId];
-      if (
-        revision !== null &&
-        (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision) || !preparedIds.has(person.castId))
-      )
-        throw new Error('The prepared shelf revision is invalid. Keep the source chapter.');
+    // An empty shelf has no history to claim or ownership to record.
+    if (onLocal && preparedIds.size === 0) {
+      onLocal('empty');
+      return openLocal();
     }
     const denials: NativeCastDenial[] = preparedBatch.blocked.map((blocked) => ({
       castId: blocked.castId,
@@ -1018,8 +1054,8 @@ export function installContinuity(
   };
   return uninstall;
 }
-export const arrive = (seed: number, fresh = false, edition?: BuildingEdition) =>
-  active().arrive(seed, fresh, edition);
+export const arrive = (seed: number, fresh = false, edition?: BuildingEdition, onLocal?: LocalStart) =>
+  active().arrive(seed, fresh, edition, onLocal);
 export const castReceipts = (world: BuildingWorld) => active().castReceipts(world);
 export const restoreCastReceipts = (world: BuildingWorld, value: unknown, file = false) =>
   active().restoreCastReceipts(world, value, file);

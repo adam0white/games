@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { actBuilding, openBuilding } from '../src/sim/hf-game.ts';
+import { actBuilding, advanceBuildingMinute, openBuilding } from '../src/sim/hf-game.ts';
 import { canWait, playback, untilSomethingHappens } from '../src/ui/playback.ts';
 
 test('Automatic gives orders extra time and keeps travel brisk', () => {
@@ -50,4 +50,24 @@ test('Skip stops as soon as the selected door becomes a conversation', () => {
   untilSomethingHappens(world);
   expect(world.minute).toBe(arrival);
   expect(world.k.at).toBe('door:hacer');
+});
+
+test('one jump at Burak’s door reaches his return and actually hands over the parcel', () => {
+  const world = openBuilding(8, 'stairwell@17');
+  const parcel = world.tasks.find((task) => task.kind === 'parcel' && task.for === 'burak')!;
+  while (world.minute < parcel.from) advanceBuildingMinute(world);
+  actBuilding(world, { kind: 'go', to: 'room' });
+  actBuilding(world, { kind: 'go', to: 'door:burak' });
+  while (world.k.walk || world.k.busyTask !== null) advanceBuildingMinute(world);
+  expect(parcel.carried).toBe(true);
+  expect(parcel.done).toBeUndefined();
+  expect(world.residents.find((resident) => resident.id === 'burak')?.where).toBe('work');
+  const before = world.minute;
+
+  untilSomethingHappens(world, parcel.id);
+
+  expect(world.minute - before).toBeGreaterThan(300);
+  expect(world.residents.find((resident) => resident.id === 'burak')?.where).toBe('home');
+  expect(parcel.done).toBe(world.minute);
+  expect(parcel.hook).toBe(false);
 });

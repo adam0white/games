@@ -87,12 +87,15 @@ import {
   UnreadableNativeSaveError,
 } from './native-storage.ts';
 import {
+  currentNotice,
   dayJournalRows,
   EDITION_EXPLAINED,
   GATE_NOTE,
   isWitnessLine,
   type JournalRow,
+  jobsForDay,
   NOTEBOOK_EXPLAINED,
+  nextOrderLabel,
   notebookClaimTitle,
   orderOutcome,
   overlayVoice,
@@ -101,6 +104,7 @@ import {
   plainText,
   REPLY_EXPLAINED,
   ROLE_EXPLAINED,
+  recipientAtDoor,
   replyWording,
   resumeNote,
   SAVE_EXPLAINED,
@@ -111,11 +115,13 @@ import {
   spokenLine,
   TELL_EXPLAINED,
   tellLabel,
+  totalTips,
   VOTE_EXPLAINED,
   WITNESS_NOTE,
   workCounts,
 } from './plain-guidance.ts';
 import { canWait, playback } from './playback.ts';
+import { nightlyConsequences, sundayVoteReason } from './recap.ts';
 
 const candidates = new Set<NativeOwner>();
 let activeOwner: NativeOwner | undefined;
@@ -788,6 +794,7 @@ async function send(inp: NewInput, beforeGo?: () => false | void) {
 
 let loadSerial = 0;
 let pendingLoads = 0;
+const localOpeningNotices = new WeakMap<GameState, string>();
 async function holdLoad<T>(run: () => Promise<T>): Promise<T> {
   pendingLoads++;
   try {
@@ -803,20 +810,29 @@ async function startFresh(authored = true, month = false, workStart = false) {
     reader.cancel();
     invalidateContinuity();
     let s: GameState;
+    let localNotice = authored && !workStart ? 'This game starts with local residents.' : '';
     try {
       s = await arrive(
         (Date.now() % 1_000_000) + 1,
         authored || workStart,
         workStart ? WORK_START_VERSION : month ? MONTH_VERSION : GAME_VERSION,
+        (reason, error) => {
+          if (reason === 'unavailable') console.error('The character history check could not finish.', error);
+          localNotice =
+            reason === 'empty'
+              ? 'There’s no earlier character history, so this game starts with local residents.'
+              : 'Shared history is unavailable, so this game starts with local residents.';
+        },
       );
     } catch (error) {
-      showLoadError(error, 'The new game could not start.');
+      if (serial === loadSerial) void showLoadError(error, 'The new game could not start.');
       return;
     }
     if (serial !== loadSerial) {
       discardCandidate(s);
       return;
     }
+    if (localNotice) localOpeningNotices.set(s, localNotice);
     await begin(s).catch((error) => showLoadError(error, 'The new game could not start.'));
   });
 }
@@ -1245,6 +1261,7 @@ async function titlePage() {
     ?.addEventListener('click', () => {
       const dialog = document.createElement('dialog');
       dialog.className = 'other-ways';
+      dialog.setAttribute('aria-label', 'Other ways to begin');
       dialog.innerHTML = `<div class="who"><b>Other ways to begin</b></div><div class="sheet-body">
         <button data-shared-week>Begin with earlier character history</button>
         <button data-month>Play four weeks with earlier character history</button>
@@ -1320,7 +1337,7 @@ function dayView(s: GameState, full: boolean) {
         : journalPosition(oldLog);
   let root = app().querySelector<HTMLElement>('.day');
   if (!root || full) {
-    app().innerHTML = `<div class="day game tab-here">${topbar('')}<div class="state-strip"><div class="order-pips"></div><span class="next-due"></span><span class="clock-rate"></span><div class="time-actions"></div></div><section class="scene" aria-label="Building view"><div class="scene-drawing"></div><div class="speech-overlay" aria-live="polite"></div></section><div class="play-panel"><nav class="sheet-tabs" aria-label="Views"><button data-tab="none">Here</button><button data-tab="orders">Orders</button><button data-tab="residents">Residents</button><button data-tab="notebook" aria-label="Read the residents’ notebook">Notebook</button></nav><section class="sheet" aria-label="Neighbour or orders"></section><section class="journal" aria-label="Journal"></section></div><div class="action-bar"></div></div>`;
+    app().innerHTML = `<div class="day game tab-here">${topbar('')}<div class="state-strip"><div class="job-progress"><span class="job-count"></span><div class="order-pips" aria-hidden="true"></div></div><span class="next-due"></span><span class="running-tips"></span><span class="clock-rate"></span><div class="time-actions"></div></div><div class="day-content"><section class="scene" aria-label="Building view"><div class="scene-drawing"></div><div class="speech-overlay" aria-live="polite"></div></section><div class="play-panel"><nav class="sheet-tabs" aria-label="Views"><button data-tab="none">Here</button><button data-tab="orders">Orders</button><button data-tab="residents">Residents</button><button data-tab="notebook" aria-label="Read the residents’ notebook">Notebook</button></nav><section class="sheet" aria-label="Neighbour or orders"></section><section class="journal" aria-label="Journal"></section></div></div><div class="action-bar"></div></div>`;
     root = requiredUiValue(app().querySelector<HTMLElement>('.day'), 'day root');
     stage?.destroy();
     stage = null;
@@ -1348,7 +1365,7 @@ function dayView(s: GameState, full: boolean) {
   const slowed = skipPaused
     ? skipAtDeadline
       ? 'Deadline ahead. Clock paused.'
-      : 'Clock paused after Skip.'
+      : 'Clock paused.'
     : (pauseNotice({
         ...ctx,
         holding,
@@ -1361,14 +1378,18 @@ function dayView(s: GameState, full: boolean) {
             ),
       }) ?? `${SPEEDS.find(([, rate]) => rate === selectedSpeed)?.[0]} · ${clockPlayback(s).rate} min/s`);
   requiredUiValue(root.querySelector('.clock-rate'), 'day clock rate').textContent = slowed;
-  const tasks = openTasks(s).sort((a, b) => a.by - b.by);
-  const openOrFinished = s.tasks.filter((task) => task.from <= s.minute && dayOf(task.by) === d);
+  const tasks = openTasks(s);
+  const openOrFinished = jobsForDay(s, d).filter((task) => task.from <= s.minute);
+  requiredUiValue(root.querySelector('.job-count'), 'day job count').textContent =
+    jobCountLabel(openOrFinished);
   requiredUiValue(root.querySelector('.order-pips'), 'day order pips').innerHTML = openOrFinished
     .map(orderPip)
     .join('');
-  requiredUiValue(root.querySelector('.next-due'), 'day next deadline').textContent = tasks.length
-    ? `${tasks[0]!.by < s.minute ? 'overdue since' : 'next due'} ${clockOf(tasks[0]!.by)}`
-    : '';
+  requiredUiValue(root.querySelector('.next-due'), 'day next deadline').textContent = nextOrderLabel(
+    s,
+    tasks,
+  );
+  requiredUiValue(root.querySelector('.running-tips'), 'running tips').textContent = `Tips ₺${totalTips(s)}`;
   for (const b of root.querySelectorAll<HTMLElement>('[data-tab]')) {
     const active =
       b.dataset.tab === ui.sheet ||
@@ -1393,7 +1414,7 @@ function dayView(s: GameState, full: boolean) {
   const voice = overlayVoice(s, voiceFrom);
   requiredUiValue(root.querySelector<HTMLElement>('.speech-overlay'), 'day speech overlay').textContent =
     voice && performance.now() < ui.readUntil
-      ? `${speakerLabel(voice.who)}: ${plainText(replyWording(voice.who, voice.text))}`
+      ? `${speakerLabel(voice.who)}: ${plainText(replyWording(voice.who, currentNotice(voice.text, s.minute)))}`
       : '';
   const panel = requiredUiValue(root.querySelector<HTMLElement>('.sheet'), 'day sheet');
   const action = requiredUiValue(root.querySelector<HTMLElement>('.action-bar'), 'day action bar');
@@ -1405,7 +1426,10 @@ function dayView(s: GameState, full: boolean) {
   }
 
   // Keep the journal node stable while lists and conversation content change.
-  const scroll = panel.scrollTop;
+  const view = `${ui.sheet}:${ui.sheetFor ?? faces[0] ?? ''}:${ui.inventAbout ?? ''}`;
+  const changedView = panel.dataset.view !== view;
+  const scroll = changedView ? 0 : panel.scrollTop;
+  panel.dataset.view = view;
   const detailsOpen = !!panel.querySelector('details[open]');
   ui.sheetKey = '';
   sheet(s, panel);
@@ -1422,7 +1446,8 @@ function dayView(s: GameState, full: boolean) {
       b.disabled = true;
   }
   const conversation = panel.classList.contains('conversation');
-  const enteringConversation = conversation && !root.classList.contains('has-conversation');
+  const wasConversation = root.classList.contains('has-conversation');
+  const enteringConversation = conversation && !wasConversation;
   root.classList.toggle('has-conversation', conversation);
   if (selection && !submenu && ui.sheet !== 'notebook') {
     tripActions(s, action);
@@ -1441,6 +1466,10 @@ function dayView(s: GameState, full: boolean) {
     enteringConversation ? { atEnd: true, n: undefined, offset: 0 } : position,
   );
   renderTutorial(s, root);
+  if (changedView || conversation !== wasConversation) {
+    const content = requiredUiValue(root.querySelector<HTMLElement>('.day-content'), 'day content');
+    content.scrollTop = conversation || ui.sheet !== 'none' ? content.scrollHeight : 0;
+  }
 }
 
 function renderTutorial(s: GameState, root: HTMLElement) {
@@ -1598,11 +1627,12 @@ function tripActions(s: GameState, el: HTMLElement) {
   const tasks = openTasks(s)
     .filter((t) => !t.wrongDoor && !t.custody)
     .sort((a, b) => Number(a.by < s.minute) - Number(b.by < s.minute) || a.by - b.by);
+  const waiting = tasks.find((t) => pendingParcelAtDoor(s, t, s.k.at));
   const task = selection
     ? selection.task !== null
       ? tasks.find((t) => t.id === selection?.task)
       : tasks.find((t) => t.place === selection?.to && (t.carried || !t.pickup))
-    : tasks[0];
+    : (waiting ?? tasks[0]);
   const to = selection?.to ?? (task ? (task.carried || !task.pickup ? task.place : task.pickup) : null);
   if (task && canStartWork(s, task)) {
     el.innerHTML = `<div class="trip-line"><b>${esc(task.label)}</b><span>${task.work} minutes of work here</span></div><button class="primary" data-start-work>Start work</button>`;
@@ -1613,8 +1643,19 @@ function tripActions(s: GameState, el: HTMLElement) {
     });
     return;
   }
-  if (to && task && pendingParcelAtDoor(s, task, to)) {
-    el.innerHTML = `<div class="trip-line"><b>${esc(RESIDENTS[task.for].name)} · ${esc(task.label)}</b><span>You are waiting here with the parcel. ${esc(RESIDENTS[task.for].name)} is out.</span></div><button data-rest-trip>Take a ten-minute break</button>`;
+  if (task && task === waiting) {
+    const name = RESIDENTS[task.for].name;
+    const until = rOf(s, task.for).where === 'asleep' ? `${name} wakes up` : `${name} is back`;
+    const nextJob = tasks.find((t) => !pendingParcelAtDoor(s, t, s.k.at));
+    el.innerHTML = `<div class="trip-line"><b>${esc(name)} · ${esc(task.label)}</b><span>${esc(recipientAtDoor(s, task.for))} Waiting here can make other jobs late.</span></div><button class="primary" data-wait-parcel ${waitingToSkip === s ? 'disabled' : ''}>Skip to when ${esc(until)}</button><div class="row">${nextJob ? '<button data-next-job>Choose the next job</button>' : ''}<button data-rest-trip>Take a ten-minute break</button></div>`;
+    el.querySelector<HTMLButtonElement>('[data-wait-parcel]')?.addEventListener('click', (event) => {
+      (event.currentTarget as HTMLButtonElement).disabled = true;
+      void skip(task.id);
+    });
+    if (nextJob)
+      el.querySelector('[data-next-job]')?.addEventListener('click', () =>
+        choose(s, nextJob.place, null, nextJob.id),
+      );
     el.querySelector('[data-rest-trip]')?.addEventListener('click', () => send({ kind: 'rest' }));
     return;
   }
@@ -1664,7 +1705,7 @@ function tripActions(s: GameState, el: HTMLElement) {
   }
 }
 
-async function skip() {
+async function skip(parcel?: number) {
   const world = ui.s;
   if (!world || waitingToSkip === world) return;
   waitingToSkip = world;
@@ -1684,12 +1725,12 @@ async function skip() {
     }
     const lines = world.lineNo;
     const before = world.minute;
-    if (!(await mutate(world, { kind: 'wait' })) || ui.s !== world) return;
+    if (!(await mutate(world, { kind: 'wait', parcel })) || ui.s !== world) return;
     ui.acc = 0;
     voiceFrom = lines;
     ui.readUntil = performance.now() + 6000;
     skipPaused = true;
-    skipAtDeadline = world.minute === before;
+    skipAtDeadline = parcel === undefined && world.minute === before;
     save();
     if (world.phase !== 'day') void checkpointContinuity();
   } catch (error) {
@@ -1932,17 +1973,19 @@ function journal(s: GameState, el: HTMLElement, position: ReturnType<typeof jour
     journalResizes.set(el, observer);
   }
   const lines = dayJournalRows(s);
+  const openingNotice = dayOf(s.minute) === 1 ? localOpeningNotices.get(s) : undefined;
   const refusals = continuityRefusals(s);
   const diagnostic =
     new URLSearchParams(globalThis.location?.search ?? '').get('lab') === '1'
       ? continuityRefusals(s, true)
       : [];
   const key =
-    JSON.stringify([refusals, diagnostic]) +
+    JSON.stringify([openingNotice, refusals, diagnostic]) +
     lines.map((x) => `${x.key}:${x.said.at}:${x.said.text}`).join('|');
   if (el.dataset.k !== key) {
     el.dataset.k = key;
     el.innerHTML =
+      (openingNotice ? `<p role="status">${esc(openingNotice)}</p>` : '') +
       refusals.map((reason) => `<p role="status" class="character-refusal">${esc(reason)}</p>`).join('') +
       (diagnostic.length
         ? `<details><summary>Debug</summary>${diagnostic.map((reason) => `<p>${esc(reason)}</p>`).join('')}</details>`
@@ -2193,7 +2236,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
       ? `<div class="faces">${faces.map((f) => `<button class="${f === who ? 'on' : ''}" data-face="${f}" aria-pressed="${f === who}">${RESIDENTS[f].name}</button>`).join('')}</div>`
       : '';
   const head = `${tabs}<div class="who"><b>${esc(info.call)}</b><span class="soft small">flat ${info.flat}</span><button class="x" data-a="close" aria-label="Close conversation">✕</button></div>
-    <div class="availability soft" aria-live="polite"></div>${lastLine ? `<div class="hand said">${esc(spokenLine(lastLine.who, lastLine.text))}</div>` : `<div class="soft small">${esc(info.blurb)}</div>`}`;
+    <div class="availability soft" aria-live="polite"></div>${lastLine ? `<div class="hand said">${esc(spokenLine(lastLine.who, currentNotice(lastLine.text, s.minute)))}</div>` : `<div class="soft small">${esc(info.blurb)}</div>`}`;
   const grudge = r.grudges.find((g) => !ui.grudgeSaid.has(`${who}:${g.at}`));
   if (ui.sheet === 'tell') {
     const items = tellables(s, who);
@@ -2233,7 +2276,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
   const fund = who === 'burak' && canAskFund(s);
   const asked = !fund && r.newsDay === dayOf(s.minute);
   const sat = r.sitDay === dayOf(s.minute);
-  const speech = lastLine ? spokenLine(lastLine.who, lastLine.text) : '';
+  const speech = lastLine ? spokenLine(lastLine.who, currentNotice(lastLine.text, s.minute)) : '';
   const longSpeech = speech.length > 240;
   const spoken = longSpeech
     ? `<details><summary>Read ${esc(info.name)}’s full answer</summary><div class="hand said">${esc(speech)}</div></details>`
@@ -2364,7 +2407,7 @@ function notebookHtml(s: GameState): string {
     const rd = readOf(s, id);
     return `<div class="flatline"><b>flat ${RESIDENTS[id].flat}</b> <span class="hand soft">${esc(rd.warmth)} ${esc(rd.word)}</span></div>`;
   }).join('');
-  return `<div class="who"><b>The notebook</b><button class="x" data-a="close">✕</button></div>
+  return `<div class="who"><b>The notebook</b><button class="x" data-a="close" aria-label="Close notebook">✕</button></div>
     <p class="soft small">${resumeNote('reading', false)}</p>
     <div class="nb">
     <p class="soft small">${NOTEBOOK_EXPLAINED}</p>
@@ -2416,14 +2459,12 @@ function nightPage(s: GameState) {
     (s.month && d % 7 === 6
       ? 'Tomorrow at eleven, the residents meet again. Everyone keeps their own vote.'
       : '');
-  app().innerHTML = `<div class="page night">${topbar(`${dayLabel(s)}, night`)}<div class="state-strip"><div class="order-pips">${s.tasks
-    .filter((t) => dayOf(t.by) === d)
-    .map(orderPip)
-    .join('')}</div><span>₺${s.k.money} in the tin</span></div><main class="page-body">
-    <p>${rep ? `You completed ${rep.done} ${rep.done === 1 ? 'job' : 'jobs'} on time.${rep.late ? ` You completed ${rep.late} ${rep.late === 1 ? 'job' : 'jobs'} late.` : ''}${rep.missed ? ` You did not complete ${rep.missed} ${rep.missed === 1 ? 'job' : 'jobs'}.` : ''}` : ''} You received <span class="money">₺${rep.tips ?? 0}</span> in tips. You have <span class="money">₺${s.k.money}</span> in your tin.</p>
+  const jobs = jobsForDay(s, d);
+  app().innerHTML = `<div class="page night">${topbar(`${dayLabel(s)}, night`)}<div class="state-strip"><div class="job-progress"><span class="job-count">${jobCountLabel(jobs)}</span><div class="order-pips" aria-hidden="true">${jobs.map(orderPip).join('')}</div></div><span class="running-tips">Tips ₺${totalTips(s)}</span></div><main class="page-body">
+    <p>You completed ${rep.done} ${rep.done === 1 ? 'job' : 'jobs'} on time.${rep.late ? ` You completed ${rep.late} ${rep.late === 1 ? 'job' : 'jobs'} late.` : ''}${rep.missed ? ` You did not complete ${rep.missed} ${rep.missed === 1 ? 'job' : 'jobs'}.` : ''}${rep.open ? ` ${rep.open} ${rep.open === 1 ? 'job is' : 'jobs are'} still open.` : ''} You received <span class="money">₺${rep.tips ?? 0}</span> in tips today. You have <span class="money">₺${s.k.money}</span> in your tin.</p>
     ${rep.treats?.length ? `<p>You received ${rep.treats.map(esc).join(', ')}.</p>` : ''}
     <p class="soft">The residents talked ${talks === 0 ? 'about nothing much' : talks < 6 ? 'a little' : talks < 14 ? 'a fair bit' : 'all day'} on the stairs and the step.</p>
-    ${heard.length ? `<div class="heardbox">${heard.map((x) => `<div class="heard">… ${esc(plainText(x.text))}</div>`).join('')}</div>` : ''}
+    ${heard.length ? `<div class="heardbox">${heard.map((x) => `<div class="heard">… ${esc(plainText(currentNotice(x.text, s.minute)))}</div>`).join('')}</div>` : ''}
     ${tonight
       .map((line) =>
         saidLine(
@@ -2443,6 +2484,9 @@ function nightPage(s: GameState) {
       const rd = readOf(s, id);
       return `<div class="flatline"><b>${esc(rd.warmth)}</b> <span class="hand soft">${esc(rd.word)}</span></div>`;
     }).join('')}</div>
+    ${nightlyConsequences(s)
+      .map(({ who, text }) => saidLine({ who, text, at: s.minute, kind: 'voice' }))
+      .join('')}
     ${margin ? `<div class="margin hand">${esc(margin)} <span class="soft">— R.</span></div>` : ''}
     ${open ? `<p class="open hand">${esc(open)}</p>` : ''}
     </main><div class="action-bar"><button class="primary" data-a="next">${d % 7 === 6 ? 'Sunday: the meeting' : `Turn the page: ${dayName(d + 1)}`}</button>
@@ -2482,6 +2526,14 @@ function nightMargin(s: GameState, d: number): string {
     return 'Derya treats the people in this building well. Remember that when people talk about her.';
   if (d === 5) return 'Mr Tarık is proud. Carry his shopping and never mention the stairs.';
   return 'Go to sleep. You need to collect bread at seven.';
+}
+
+function jobCountLabel(tasks: Parameters<typeof orderOutcome>[0][]): string {
+  const completed = tasks.filter((task) => {
+    const outcome = orderOutcome(task);
+    return outcome === 'done' || outcome === 'late';
+  }).length;
+  return `Jobs today ${completed}/${tasks.length}`;
 }
 
 function orderPip(task: Parameters<typeof orderOutcome>[0]): string {
@@ -2532,7 +2584,7 @@ function sundayPage(s: GameState) {
   labScreen('ending');
   const m = s.meeting;
   const lines = s.said.filter((x) => dayOf(x.at) === dayOf(s.minute));
-  const total = s.reports.reduce((a, x) => a + x.tips, 0);
+  const total = totalTips(s);
   const secrets = Object.keys(s.secrets).length;
   const caught = s.residents.reduce((a, r) => a + r.caught.length + r.grudges.length, 0);
   const votes = `${m?.yes ?? 0} ${m?.yes === 1 ? 'vote' : 'votes'}`;
@@ -2548,7 +2600,8 @@ function sundayPage(s: GameState) {
       const r = rOf(s, id);
       const kept = r.word === 'yes' && r.vote === 'yes';
       const broke = r.word === 'yes' && r.vote === 'no';
-      return `<div class="flatline"><b>${RESIDENTS[id].name}</b> <span class="hand ${r.vote === 'yes' ? 'moss' : 'soft'}">${r.vote === 'yes' ? (s.month?.stay !== null && s.month ? 'voted to renew your agreement' : 'voted for your raise') : r.vote === 'away' ? 'did not come' : s.month?.stay !== null && s.month ? 'voted against renewing your agreement' : 'voted against your raise'}</span>${kept ? ' <span class="soft small">as promised</span>' : broke ? ' <span class="rope small">despite a promise</span>' : ''}</div>`;
+      const reason = sundayVoteReason(s, id);
+      return `<div class="flatline"><b>${RESIDENTS[id].name}</b> <span class="hand ${r.vote === 'yes' ? 'moss' : 'soft'}">${r.vote === 'yes' ? (s.month?.stay !== null && s.month ? 'voted to renew your agreement' : 'voted for your raise') : r.vote === 'away' ? 'did not come' : s.month?.stay !== null && s.month ? 'voted against renewing your agreement' : 'voted against your raise'}</span>${kept ? ' <span class="soft small">as promised</span>' : broke ? ' <span class="rope small">despite a promise</span>' : ''}${reason ? `<p class="small">${esc(reason)}</p>` : ''}</div>`;
     }).join('')}</div>
     <p>You received <span class="money">₺${total}</span> in tips ${s.month ? 'so far this month' : 'over six days'}.${m?.raise ? ' Your tea money will increase.' : ''} You have <span class="money">₺${s.k.money}</span> in your tin.</p>
     <p>${s.ring.answer === 'yes' ? 'Burak showed his moving paper ferry. ' : s.ring.answer === 'not yet' ? 'Burak kept his paper project private. ' : 'Burak has his own unfinished work. '}${s.catHome ? 'Pamuk sleeps on the step.' : ''}</p>

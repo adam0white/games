@@ -1,6 +1,7 @@
 /** DOM fault controls only. No browser, storage service or shelf is launched. */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openBuilding } from '../src/sim/hf-game.ts';
+import { planDay } from '../src/sim/hf-world.ts';
 import { nativeNotebook } from '../src/ui/native-notebook.ts';
 
 const io = vi.hoisted(() => ({
@@ -567,7 +568,18 @@ test('day 28 share text reports the renewal vote', async () => {
   if (!world.month) throw Error('Missing month');
   world.month.stay = true;
   const report = { tips: 0, late: 0, missed: 0, treats: [], caught: [], talks: 0 };
-  world.reports.push({ ...report, day: 6, done: 5 }, { ...report, day: 27, done: 2 });
+  for (const [day, done] of [
+    [6, 5],
+    [27, 2],
+  ] as const) {
+    const before = world.tasks.length;
+    planDay(world, day);
+    for (const task of world.tasks.slice(before, before + done)) {
+      task.done = task.by;
+      task.hook = false;
+    }
+    world.reports.push({ ...report, day, done });
+  }
   await _debug.begin(world);
   expect(app.innerHTML).toContain('The residents renewed my agreement');
   expect(app.innerHTML).not.toContain('votes for a raise');

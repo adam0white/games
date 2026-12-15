@@ -3,7 +3,7 @@ import { RESIDENTS, type Rid } from '../sim/building-cast.ts';
 import type { Place, Said, Task } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
 import type { GameState } from '../sim/hf-view.ts';
-import { clockOf, dayOf, dayStart } from '../sim/hf-view.ts';
+import { clockOf, dayOf, dayStart, openTasks } from '../sim/hf-view.ts';
 import type { Tellable } from './native-reads.ts';
 
 /** The caretaker's own lines are stored under the internal id `kapici`. */
@@ -106,7 +106,7 @@ export const REPLY_EXPLAINED =
   'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
 export const NOTEBOOK_EXPLAINED =
-  'The flats show only what you could tell from outside. This game does not show you what another person feels about you or how far they trust your word, so those lines say “You don’t know”. These are readings, not scores, and the game gives no promise about the Sunday vote. “What you have learned” counts facts that reached your notebook, such as news, stories and labels.';
+  'The flats show what you know from your work and conversations. The Sunday vote is each resident’s decision. “What you have learned” counts the news, stories and labels in your notebook.';
 export const ROLE_EXPLAINED =
   'You work as the building’s caretaker. ₺ means Turkish lira. An amount in brackets after a thank-you, such as (₺5), is a tip the resident gave you.';
 export const EDITION_EXPLAINED =
@@ -233,10 +233,40 @@ export function pendingParcelAtDoor(s: GameState, task: Task, to: Place): boolea
   );
 }
 
+export function recipientAtDoor(s: GameState, who: Rid): string {
+  const name = nameOf(who);
+  return s.residents.find((resident) => resident.id === who)?.where === 'asleep'
+    ? `${name} is asleep.`
+    : `${name} is out.`;
+}
+
+export function totalTips(s: GameState): number {
+  return s.reports.reduce((total, day) => total + day.tips, 0);
+}
+
+export function nextOrderLabel(s: GameState, tasks: readonly Task[] = openTasks(s)): string {
+  const earliest = Math.min(...tasks.map((task) => task.by));
+  if (!Number.isFinite(earliest)) return '';
+  return `${earliest < s.minute ? 'Overdue since' : 'Next order due'} ${clockOf(earliest)}`;
+}
+
+/** The notice's current wording for display. Stored history retains the original claim. */
+export function currentNotice(text: string, minute: number): string {
+  const start = dayStart(3) + 10 * 60;
+  if (minute < start) return text;
+  return text.replace(
+    'The water will be off on Wednesday from 10:00 to 12:00.',
+    minute < start + 120
+      ? 'The water is off until 12:00.'
+      : 'The water was off on Wednesday from 10:00 to 12:00.',
+  );
+}
+
 export function dayJournalRows(s: GameState): JournalRow[] {
   return journalRows(s.said, parcelNotices(s.tasks))
     .filter(({ said }) => said.at > dayStart(dayOf(s.minute)) - 180 || said.kind === 'margin')
-    .slice(-40);
+    .slice(-40)
+    .map(({ key, said }) => ({ key, said: { ...said, text: currentNotice(said.text, s.minute) } }));
 }
 
 export function overlayVoice(s: GameState, fromLine: number): Said | undefined {
@@ -249,17 +279,20 @@ export function orderOutcome(task: Task): 'open' | 'missed' | 'late' | 'done' {
   return task.done > task.by ? 'late' : 'done';
 }
 
+export function jobsForDay(s: GameState, day: number): Task[] {
+  return s.tasks.filter((task) => dayOf(task.by) === day);
+}
+
 export function workCounts(s: GameState, day: number) {
-  const report = s.reports.find((entry) => entry.day === day);
-  const bins = s.tasks.filter((task) => task.kind === 'bins' && dayOf(task.by) === day);
-  return {
-    done: (report?.done ?? 0) + bins.filter((task) => orderOutcome(task) === 'done').length,
-    late: (report?.late ?? 0) + bins.filter((task) => orderOutcome(task) === 'late').length,
-    missed: report?.missed ?? 0,
-  };
+  const counts = { done: 0, late: 0, missed: 0, open: 0 };
+  for (const task of jobsForDay(s, day)) counts[orderOutcome(task)]++;
+  return counts;
 }
 
 /** Keep the setting and names, and translate terms that reach the page from old records. */
 export function plainText(text: string): string {
-  return text.replace(/Kapıcı|kapıcı/g, 'the caretaker').replace(/börek/gi, 'filled pastry');
+  return text
+    .replace(/Kapıcı|kapıcı/g, 'the caretaker')
+    .replace(/börek/gi, 'filled pastry')
+    .replace('mat.. Thank you.', 'mat. Thank you.');
 }
