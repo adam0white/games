@@ -105,7 +105,7 @@ function applyPalette() {
   for (const b of document.querySelectorAll('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === save.look));
 }
 // Play recording for the game lab: one run is one try at a night, the endless mode or the daily peal.
-const rec = home(lab('night-bells', { lang: WORDS.lang }), { back: ['#menu .card', '#end .card'], lang: WORDS.lang });
+const rec = home(lab('night-bells', { lang: WORDS.lang, notice: 'b' }), { back: ['#menu .card', '#end .card'], lang: WORDS.lang });
 slowPace(rec); // ?labPace, agent runs only
 keyLine(() => t('keys')); // shown only with ?keys=1
 let running = false;
@@ -593,7 +593,8 @@ if (query.get('test') === '1') window.bellsPicture = async () => { const p = pic
 if (query.get('test') === '1') window.bellsAdvance = seconds => { if (mode === 'play') { for (let i = 0; i < Math.ceil(Math.min(120, Math.max(0, seconds)) / DT) && mode === 'play'; i++) update(); } return window.bellsState(); };
 applyPalette(); menu(); requestAnimationFrame(frame);
 // The notice is on the menu card, seen before Play; the switch is on the pause card.
-rec.notice($('menu').firstElementChild); rec.toggle($('paused').firstElementChild);
+Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', margin: '4px auto 0' }); // pinned, it covered More games on a phone
+ rec.toggle($('paused').firstElementChild);
 // A daily link (Today, a shared day card) starts the daily at once only for a player who has played here. A first visit
 // stays on the menu with the daily chosen, the switch beside the notice, and the Daily button as its Start: the clock and
 // the recorder start on that tap (lab-7rr; before, the link started play behind the hidden menu and its notice).
