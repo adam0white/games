@@ -236,11 +236,87 @@ index 93af3fd14060d9e1edd8e0e780af99fadb172df9..a92557fb1821ad4950102301305ba36f
                      }, 0, undefined, undefined, 1e-12, budget ? () => budget.debit('fits') : undefined);
                      const worst = Math.max(...segments.map((s) => s.kind === 'quartic'
                          ? maximumCell(s.cell, s.from, s.to)
+diff --git a/dist/body/span.d.ts b/dist/body/span.d.ts
+index a57608b1ae29a81cc2cc5e0f1c60f96ab426b901..6cf1c5dbef1a7b7625e04facdecb2793d0d58f15 100644
+--- a/dist/body/span.d.ts
++++ b/dist/body/span.d.ts
+@@ -16,6 +16,13 @@ export declare function evaluateCell(c: DeepReadonly<ScalarCell>, at: number): n
+ export declare function scalarAt(p: DeepReadonly<ScalarTrajectory>, at: number): number;
+ export declare function monotoneCell(c: ScalarCell): boolean;
+ export type Derivative = (at: number, y: readonly number[]) => number[];
++/**
++ * The most error (scaled, as the tolerance is) that a cell at the 1 ms floor may keep. No integer-ms cell steps around a
++ * kink of the forcing inside one millisecond, so refusing that cell refuses every later time. The bound is what one
++ * span's fine cells may gather together anyway: 8192 evaluations are some 1170 cells of 1e-12. A kink of a rate stays
++ * under it up to a slope of about 160 per minute per minute. A steeper one, or a real jump of the rate, is refused.
++ */
++export declare const FLOOR_CELL_ERROR = 1e-9;
+ export declare function integrateCell(at: number, y: readonly number[], widthMs: number, f: Derivative, tolerance?: number, scales?: readonly number[], monotoneIndices?: readonly number[], gate?: ((values: readonly number[]) => number) | null): {
+     to: number;
+     cells: Readonly<{
 diff --git a/dist/body/span.js b/dist/body/span.js
-index 68ed2cdb47b3d1031f6f2f0e94d06a49895d3d08..3bd77be44d71f6fb74a1196b59740bc332151217 100644
+index 68ed2cdb47b3d1031f6f2f0e94d06a49895d3d08..e5fb62bc10b1659e4f840ee8cc5bfd8d54728c6f 100644
 --- a/dist/body/span.js
 +++ b/dist/body/span.js
-@@ -559,10 +559,11 @@ export function rebaseHazard(h, at, id, hash) {
+@@ -135,6 +135,27 @@ export function monotoneCell(c) {
+     }
+     return points.filter((x) => x >= 0 && x <= 1).every((x) => at(x) >= -1e-15);
+ }
++/**
++ * The most error (scaled, as the tolerance is) that a cell at the 1 ms floor may keep. No integer-ms cell steps around a
++ * kink of the forcing inside one millisecond, so refusing that cell refuses every later time. The bound is what one
++ * span's fine cells may gather together anyway: 8192 evaluations are some 1170 cells of 1e-12. A kink of a rate stays
++ * under it up to a slope of about 160 per minute per minute. A steeper one, or a real jump of the rate, is refused.
++ */
++export const FLOOR_CELL_ERROR = 1e-9;
++/**
++ * The error of a floor cell that ends at `values`, against 64 trapezoid steps within the same millisecond. The embedded
++ * estimate compares two smooth fits and can be hundreds of times too small at a kink.
++ */
++function floorError(at, y, f, values, scales) {
++    const h = 1 / 60000 / FLOOR_STEPS;
++    let fine = [...y];
++    for (let j = 0; j < FLOOR_STEPS; j++) {
++        const a = f(at + j / FLOOR_STEPS, fine), b = f(at + (j + 1) / FLOOR_STEPS, fine.map((v, i) => v + h * required(a[i])));
++        fine = fine.map((v, i) => v + (h / 2) * (required(a[i]) + required(b[i])));
++    }
++    return Math.max(...fine.map((v, i) => Math.abs(v - required(values[i])) / (scales[i] ?? 1)));
++}
++const FLOOR_STEPS = 64;
+ export function integrateCell(at, y, widthMs, f, tolerance = 1e-12, scales = y.map(() => 1), monotoneIndices = [], gate = null) {
+     let w = Math.max(1, Math.floor(widthMs));
+     if (!Number.isSafeInteger(at))
+@@ -143,7 +164,7 @@ export function integrateCell(at, y, widthMs, f, tolerance = 1e-12, scales = y.m
+         w = Number.MAX_SAFE_INTEGER - at;
+     if (w < 1)
+         throw new RangeError('no supported future numerical interval');
+-    let calls = 0;
++    let calls = 0, floor = false;
+     while (true) {
+         const h = w / 60000;
+         const k = [];
+@@ -167,7 +188,19 @@ export function integrateCell(at, y, widthMs, f, tolerance = 1e-12, scales = y.m
+         }
+         if (!Number.isFinite(err))
+             throw new RangeError('nonfinite numerical derivative');
+-        if (err <= tolerance) {
++        if (w === 1 && err > tolerance && err <= FLOOR_CELL_ERROR) {
++            const ends = y.map((v, i) => {
++                let sum = v;
++                for (let l = 0; l < 4; l++)
++                    for (let j = 0; j < P.length; j++)
++                        sum += h * (P[j]?.[l] ?? 0) * (k[j]?.[i] ?? 0);
++                return sum;
++            });
++            err = Math.max(err, floorError(at, y, f, ends, scales));
++            calls += 2 * FLOOR_STEPS;
++            floor = err <= FLOOR_CELL_ERROR;
++        }
++        if (err <= tolerance || floor) {
+             const cells = [];
+             for (let i = 0; i < y.length; i++) {
+                 const coefficients = [required(y[i]), 0, 0, 0, 0];
+@@ -559,10 +592,11 @@ export function rebaseHazard(h, at, id, hash) {
  export function ageYearsAt(birthAt, at) {
      if (!Number.isSafeInteger(birthAt) || !Number.isSafeInteger(at))
          throw new RangeError('safe authored age clocks required');
