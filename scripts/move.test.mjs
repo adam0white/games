@@ -44,6 +44,7 @@ test('keys group by game; tester links, feedback names and the move markers neve
   assert.equal(groupOf('kitchen-save'), 'kitchen');
   assert.equal(groupOf('ant-promotion:cover'), 'ant-promotion');
   for (const [key, slug] of [['his-word-save-v1', 'word'], ['alder-follow', 'neighbours'], ['alder-quay', 'neighbours'], ['named-town:a', 'neighbours'],
+    ['lefthand-run@5', 'lefthand'], ['warren', 'warren'], ['warren.guide.seen', 'warren'], ['small-works-saves-hf4', 'smallworks'],
     ['checkpoint-revision', 'neighbours'], ['hf.cast.x', 'neighbours'], ['games-rope-v1', 'rope'], ['haul:finished-casual', 'haul'],
     ['haul-practice', 'haul'], ['crumbwar:updated', 'crumbwar']]) assert.equal(groupOf(key), slug, key);
   assert.equal(travels('hub:acct', 'another-device'), false);
@@ -84,7 +85,7 @@ test('unsent lab records join the new queue once each', async () => {
 test('every page of the site is a game group', () => {
   const dirs = d => readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory() && existsSync(`${d}/${e.name}/index.html`)).map(e => e.name);
   const pages = [...dirs('experiments'), ...dirs('experiments/small'), ...readdirSync('games', { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)]
-    .filter(name => !['kit', 'all', 'about', 'experiments', 'you'].includes(name)); // you: the account page keeps no game keys
+    .filter(name => !['kit', 'all', 'about', 'experiments', 'you', 'saves'].includes(name));
   for (const name of pages) assert.ok(SLUGS.includes(name), `add ${name} to SLUGS in experiments/kit/move.js`);
   assert.ok(reservedPaths.includes('move'));
 });

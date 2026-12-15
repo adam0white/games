@@ -5,6 +5,7 @@
 // progress reader, tester list, README line): the parts and why are in docs/runbooks/small-games.md.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { secondHost } from '../worker-settings.mjs';
 
 // marks.js reads saves through kit/save.js, which uses localStorage; a plain stand-in is enough here.
 const store = new Map();
@@ -239,7 +240,7 @@ test('every small game is on the testers\' list, in the README, and on no other 
   for (const game of SMALL) {
     // games.json lists top-level folders; the games under /small/<slug>/ are reached through the home's own entry
     if (!game.href.startsWith('/small/')) assert.ok(testers.includes(game.slug), `${game.slug}: add it to experiments/kit/games.json`);
-    assert.ok(readme.includes(`](https://play.adamwhite.work${game.href})`), `${game.slug}: link it under "Small games" in README.md`);
+    assert.ok(readme.includes(`](https://${secondHost}${game.href})`), `${game.slug}: link it under "Small games" in README.md`);
     for (const [name, list] of Object.entries({ EXPERIMENTS, TRIALS, MAIN })) assert.ok(!list.some(([href]) => href === game.href), `${game.slug}: take ${game.href} off ${name} in experiments/experiments/catalog.js`);
   }
   assert.match(readme, new RegExp(`holds ${SMALL.length} short games`), 'README.md counts the small games');

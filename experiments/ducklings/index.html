@@ -262,6 +262,7 @@ import * as save from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { onLeave, isPauseKey } from '../kit/pause.js';
+import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult, homeStarted } from '../kit/home.js';
@@ -362,6 +363,7 @@ let padGain = null;
 let sawCar = false;
 let caller = null, peepUntil = 0;
 const rec = lab('ducklings', { lang });
+keyLine(() => t('keys')); // shown only with ?keys=1
 mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
 // the home here, with a win as 'won'; the lab keeps its own outcome words ('nest', 'lost-all', 'left').
