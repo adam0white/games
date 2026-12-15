@@ -197,6 +197,7 @@ import { LEVELS, CHAPTERS } from './levels.js';
 import { MAX_HOPS, walk, refuse, hint as hintRoute, stars as starsFor, same, daily, dailySeed, moreVillage, DAILY_TIERS, ONEWAY, isGate, gateOpen, lane, tierFor, fromKey, SHAPES, COLOURS } from './sim.js';
 import { token, villager, badge, bubble, backdrop, lanterns, barrier, look, emblem, sun, change, shape, tapHand, WIDE, BOARD_HALF, COLOUR, INK, CREAM, roundRect, setMarks } from './art.js';
 import { readJson, writeJson } from '../kit/save.js';
+import { sharedDate, lineZone, SHARED_DAY_FROM } from '../kit/daily.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
@@ -272,16 +273,23 @@ function moreTier(n) {
   return t;
 }
 const dateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const today = () => dateKey(new Date());
-const daysAgo = k => { const d = new Date(); d.setDate(d.getDate() - k); return dateKey(d); };
+// The daily's day: the phone's date until kit/daily.js SHARED_DAY_FROM, the UTC date from then on. sharedDate() is that
+// day as a Date, so the week and the streak step back from the same day the daily uses.
+const today = () => dateKey(sharedDate());
+const daysAgo = k => { const d = sharedDate(); d.setDate(d.getDate() - k); return dateKey(d); };
 const WEEK = 7; // the daily villages a player can still open: today and the six days before
 const inWeek = key => typeof key === 'string' && key >= daysAgo(WEEK - 1) && key <= today();
 const dayStars = key => Math.max(save.daily[key] || 0, save.dailyLate[key] || 0);
 // Days in a row with a solved daily village, ending today (or yesterday, while today is still open).
+// The day before the shared day began (kit/daily.js SHARED_DAY_FROM) was cut short west of UTC: an evening player there
+// never had it as "today". So that one day never breaks a run: it counts when solved, on the day or later, and is
+// stepped over when not.
+const SWITCH_EVE = (() => { const [y, m, d] = SHARED_DAY_FROM.split('-').map(Number); return dateKey(new Date(y, m - 1, d - 1, 12)); })();
 function streak() {
-  const d = new Date(); let n = 0;
-  if (!save.daily[dateKey(d)]) d.setDate(d.getDate() - 1);
-  while (save.daily[dateKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+  const d = sharedDate(); let n = 0;
+  const got = key => save.daily[key] || (key === SWITCH_EVE && save.dailyLate[key]);
+  if (!got(dateKey(d))) d.setDate(d.getDate() - 1);
+  for (;;) { const key = dateKey(d); if (got(key)) n++; else if (key !== SWITCH_EVE) break; d.setDate(d.getDate() - 1); }
   return n;
 }
 const urlLevel = Math.floor(Number(query.get('level')));
@@ -1409,7 +1417,7 @@ function resultWords() {
   }
   week();
   dayButton.show(mode === 'daily' && !practice());
-  tomorrow('#done .result-body > div', { on: mode === 'daily' && !practice(), zone: 'local', day: dailyKey ?? '', lang });
+  tomorrow('#done .result-body > div', { on: mode === 'daily' && !practice(), zone: lineZone(), day: dailyKey ?? '', lang });
   $('doneLine').replaceChildren(...lines);
   const pay = $('payoff');
   pay.hidden = !payoff;
