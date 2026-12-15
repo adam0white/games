@@ -428,8 +428,13 @@ it('stops at a fault, writes nothing more, and goes on from the last saved page'
       timeout: 30_000,
     });
     const before = replies.length;
+    const opened = replies.findLast((r) => r.type === 'frame')?.frame.minute ?? 0;
+    // The page was shown to read, so its clock waits until the player goes on.
     ticks(40);
-    expect(replies.slice(before).some((r) => r.type === 'frame')).toBe(true);
+    expect(replies.slice(before).some((r) => r.type === 'frame')).toBe(false);
+    send({ type: 'hold', on: false });
+    ticks(40);
+    expect(replies.slice(before).some((r) => r.type === 'frame' && r.frame.minute > opened)).toBe(true);
     expect(replies.slice(before).some((r) => r.type === 'error')).toBe(false);
   } finally {
     vi.restoreAllMocks();
