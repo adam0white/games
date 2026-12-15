@@ -38,7 +38,7 @@ import {
   WORK_START_VERSION,
   wordHint,
 } from '../sim/hf-view.ts';
-import { complaint, isWavering, sincePromise } from '../sim/hf-vote.ts';
+import { complaint, isWavering, mustEarnAgain, sincePromise } from '../sim/hf-vote.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS, PRIVATE_SECRETS, STORY_SECRETS } from '../sim/stories.ts';
 import { memoryWords, standWords, weekCounts } from '../sim/vote-words.ts';
@@ -2392,7 +2392,7 @@ ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefine
           : ''
       }
 ${s.month && who === 'tarik' && s.stories?.fund.agreed && s.month.duesBalance > 0 ? `<button data-repayment ${!present ? 'disabled' : ''}>Offer to arrange the private repayment<span class="h">Tarık needs the agreed money. Both residents must be free at home.</span></button>` : ''}
-      <button data-a="word" ${!present || r.word === 'yes' || askedToday(s, who) ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${!r.word ? wordHint(s, who) : r.word === 'yes' ? (isWavering(r) ? 'promised, but not sure any more' : 'promised') : askedToday(s, who) ? 'said no. Ask another day' : r.answered?.tookBack ? 'took the promise back. Ask again' : 'said no before. Ask again'}</span></button>
+      <button data-a="word" ${!present || r.word === 'yes' || askedToday(s, who) ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${!r.word ? wordHint(s, who) : r.word === 'yes' ? (isWavering(r) ? 'promised, but not sure any more' : 'promised') : mustEarnAgain(r) ? 'took the promise back. Settle something for them first' : askedToday(s, who) ? 'said no. Ask another day' : r.answered?.tookBack ? 'took the promise back. Ask again' : 'said no before. Ask again'}</span></button>
     </div>`;
 }
 

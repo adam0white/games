@@ -14,6 +14,7 @@ import { nameOf, openTasks, rOf } from '../src/sim/hf-view.ts';
 import {
   askForVote,
   castVotes,
+  ENOUGH,
   isWavering,
   meetingOptions,
   openVote,
@@ -98,6 +99,33 @@ test('a promise wavers, comes back, and ends only for something that came after 
   ask(world, 'sevim');
   note(world, 'sevim', 'false-story');
   expect(rOf(world, 'sevim')).toMatchObject({ word: 'no', answered: { why: { kind: 'false-story' } } });
+});
+
+test('a resident who took a promise back gives another only after a request is settled for them', () => {
+  const world = recorded({ tarik: [...good, ...good, ...good], sevim: [...good, ...good] });
+  ask(world, 'tarik');
+  ask(world, 'sevim');
+  note(world, 'tarik', 'missed');
+  note(world, 'tarik', 'missed');
+  note(world, 'sevim', 'false-story');
+  const taken = structuredClone(rOf(world, 'tarik').answered);
+  expect(taken?.tookBack).toBe(true);
+  // The next day, with a week that would win the promise of anybody else.
+  world.minute += 1440;
+  expect(weigh(rOf(world, 'tarik').memories ?? [])).toBeGreaterThanOrEqual(ENOUGH);
+  ask(world, 'tarik');
+  expect(rOf(world, 'tarik')).toMatchObject({ word: 'no', answered: taken });
+  expect(world.said.at(-1)?.text).toContain('Settle something for me first, or say sorry on Sunday.');
+  // A lie cannot be mended with a word on Sunday, so nobody offers that.
+  ask(world, 'sevim');
+  expect(world.said.at(-1)?.text).toMatch(/Settle something for me first\.$/);
+  // Orders on time are the job. They do not earn it.
+  note(world, 'tarik', 'on-time');
+  ask(world, 'tarik');
+  expect(rOf(world, 'tarik').word).toBe('no');
+  note(world, 'tarik', 'helped');
+  ask(world, 'tarik');
+  expect(rOf(world, 'tarik').word).toBe('yes');
 });
 
 test('at the meeting every standing promise is a yes, present or not, and each resident says why', () => {

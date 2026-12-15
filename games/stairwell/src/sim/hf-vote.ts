@@ -117,11 +117,27 @@ function decide(world: BuildingWorld, id: Rid, inFavour: boolean, reason: string
   return choice.chosenAffordanceId === 'for-caretaker';
 }
 
+/** A resident who took a promise back gives another only after the player has done something for them since. */
+export const mustEarnAgain = (resident: RState): boolean => {
+  const taken = resident.answered;
+  return !!taken?.tookBack && !(resident.memories ?? []).some((m) => m.kind === 'helped' && m.at > taken.at);
+};
+
 /** The player asks for a vote, from Thursday, face to face. The caller has checked both. */
 export function askForVote(world: BuildingWorld, id: Rid): void {
   const resident = person(world, id);
   if (resident.word === 'yes') {
     sayBuilding(world, id, 'I said I would. Don’t ask twice.', 'voice');
+    return;
+  }
+  if (mustEarnAgain(resident)) {
+    const why = resident.answered?.why;
+    sayBuilding(
+      world,
+      id,
+      `I promised you once, and I took it back. Asking again is not enough. Settle something for me first${why && isLie(why) ? '' : ', or say sorry on Sunday'}.`,
+      'voice',
+    );
     return;
   }
   if (resident.answered && Math.floor(resident.answered.at / 1440) + 1 === buildingDay(world)) {
