@@ -5,7 +5,6 @@ import { partyOf, STAMPS } from '../src/sim/campaign.ts';
 import { actedUnasked, doingWords, spokenAnswer, weekNote } from '../src/sim/cook-words.ts';
 import { hireTemplate } from '../src/sim/cooks.ts';
 import { narration } from '../src/sim/hf4-person.ts';
-import type { Person, SuggestionResolution } from '../src/sim/historical-display.ts';
 import {
   boardDefaults,
   hints,
@@ -17,6 +16,7 @@ import {
   type Verb,
 } from '../src/sim/kitchen.ts';
 import { lapseLine } from '../src/sim/lines.ts';
+import type { Person, SuggestionResolution } from '../src/sim/person-types.d.ts';
 import { liveReadingWords } from '../src/ui/live-readings.ts';
 import { agreementStatus } from '../src/ui/request-context.ts';
 import { journalWords, serviceStatus } from '../src/ui/status.ts';

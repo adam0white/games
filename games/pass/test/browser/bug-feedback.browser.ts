@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { boardDefaults, newGame, queueInput, step } from '../../src/sim/kitchen.ts';
+import { keepKitchen } from './kitchen-save.ts';
 
 async function load(page: Page, night: number, evening = false) {
   const s = newGame(42);
@@ -13,12 +14,8 @@ async function load(page: Page, night: number, evening = false) {
   }
   await page.route('**/lab/api/**', (route) => route.abort());
   await page.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { get: () => '1' }));
-  await page.addInitScript(
-    (save) => {
-      if (!localStorage.getItem('pass-save-v3')) localStorage.setItem('pass-save-v3', JSON.stringify(save));
-    },
-    { game: s.version, seed: s.seed, inputs: s.inputs, minute: s.minute, pages: [] },
-  );
+  await page.addInitScript(() => localStorage.setItem('hf-lab-recording-off', '1'));
+  await keepKitchen(page, s);
   await page.goto('/');
   await page.locator('#cont').click();
 }
@@ -31,23 +28,20 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await load(page, 3);
     const selim = page.locator('.board-row[data-board-cook="selim"]');
-    await selim.getByRole('button', { name: 'Change', exact: true }).click();
+    await selim.getByRole('button', { name: /^Change / }).click();
     await page.getByRole('button', { name: 'Dilek', exact: true }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await page.locator('#ask-board').click();
     await expect(selim.locator('.board-summary')).toContainText('not agreed');
-    const text = page.locator('.board-row .board-answer, .board-row .board-summary');
-    for (const block of await text.all()) {
-      await block.scrollIntoViewIfNeeded();
-      const size = await block.evaluate((el) => ({
-        h: el.clientHeight,
-        fullH: el.scrollHeight,
-        w: el.clientWidth,
-        fullW: el.scrollWidth,
-      }));
-      expect(size.fullH).toBeLessThanOrEqual(size.h + 1);
-      expect(size.fullW).toBeLessThanOrEqual(size.w + 1);
-    }
+    // Read in one step, because the board is drawn again as each answer arrives.
+    const cut = await page
+      .locator('.board-row .board-answer, .board-row .board-summary')
+      .evaluateAll((blocks) =>
+        blocks
+          .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent),
+      );
+    expect(cut).toEqual([]);
     if (process.env.PASS_SCREENSHOTS === '1')
       await page.screenshot({ path: test.info().outputPath(`board-${width}.png`) });
     await expect(page.locator('#open-service')).toBeInViewport({ ratio: 1 });

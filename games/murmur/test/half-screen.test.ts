@@ -44,9 +44,14 @@ it('keeps the status, the journal and the way onward apart on the last choice of
     m.fast = false;
     m.say(m.view()?.options[0]?.id ?? '');
   });
-  // Nothing is left to choose, so the button names where it goes.
-  expect(await page.locator('#hurry').innerText()).toBe('End the day');
-  await page.locator('#hurry').click();
+  // Nothing is left to choose, so the button names where it goes. The day also ends by itself, and on a slow machine
+  // it can end between two steps of a test, so the button is read and pressed in one.
+  const label = await page.evaluate(() => {
+    const button = document.getElementById('hurry');
+    button?.click();
+    return button?.textContent?.trim();
+  });
+  expect(label).toBe('End the day');
   await page.waitForFunction(
     () => document.getElementById('state-words')?.textContent === 'The day is done.',
   );

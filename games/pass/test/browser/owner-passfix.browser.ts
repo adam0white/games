@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { required } from '../../src/required.ts';
-import { newGame } from '../../src/sim/kitchen.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://human.adamwhite.work/**', (route) => route.fulfill({ status: 204, body: '' }));
@@ -8,39 +7,24 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
 });
 
-test('new log lines highlight temporarily while the situation stays visible', async ({ page }) => {
-  const legacy = newGame(42, 'pass@13');
-  await page.evaluate((save) => localStorage.setItem('pass-save-v3', JSON.stringify(save)), {
-    game: legacy.version,
-    plainNarration: true,
-    seed: legacy.seed,
-    inputs: legacy.inputs,
-    minute: legacy.minute,
-    pages: [],
-  });
-  await page.reload();
-  await page.locator('#cont').click();
+test('new log lines are highlighted for a short time', async ({ page }) => {
+  await page.locator('#new').click();
   await page.locator('#open-service').click();
-  const status = await page.locator('#caption').textContent();
+  const status = (await page.locator('#caption').textContent()) ?? '';
   await page.evaluate(() => {
     const app = Reflect.get(window, '__pass');
-    app.state.lastAnswer = {
-      at: app.state.minute,
-      who: 'selim',
-      verb: 'cold',
-      verdict: 'assented',
-      text: 'Yes, I will work there.',
-    };
     app.state.said.push({
       at: app.state.minute,
-      who: 'selim',
-      kind: 'answer',
-      text: 'Yes, I will work there.',
+      who: 'narrator',
+      kind: 'journal',
+      text: 'The delivery came early.',
     });
     app.draw();
   });
-  await expect(page.locator('#caption')).toHaveText(required(status));
-  await expect(page.locator('.journal .new-log-line').last()).toContainText('Yes, I will work there.');
+  await expect(page.locator('#caption')).toHaveText(status);
+  await expect(
+    page.locator('.journal .new-log-line').filter({ hasText: 'The delivery came early.' }),
+  ).toHaveCount(1);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(
     await page

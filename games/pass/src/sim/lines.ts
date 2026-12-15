@@ -6,8 +6,7 @@
  */
 
 import { spokenAnswer } from './cook-words.ts';
-import { isHF4 } from './hf4-person.ts';
-import type { Activity, Person, SuggestionResolution } from './historical-display.ts';
+import type { Person, SuggestionResolution } from './person-types.d.ts';
 import { hashUnit } from './rng.ts';
 
 export const VERB_WORD: Record<string, string> = {
@@ -310,29 +309,6 @@ export function aboutYou(input: {
   return choose(PLAIN) ?? '';
 }
 
-/** A Sunday line from HF's chronicle change, in the cook's own kitchen words. */
-export function changeLine(name: string, kind: string, subject: string): string | null {
-  const action = subject.startsWith('action:') ? subject.slice(7) : subject;
-  const doing: Record<string, string> = {
-    grill: 'goes to the grill',
-    cold: 'works at the cold side',
-    dish: 'washes the dishes',
-    oven: 'looks after the oven',
-  };
-  const began: Record<string, string> = {
-    grill: 'has started working at the grill',
-    cold: 'has started working at the cold side',
-    dish: 'has started washing the dishes',
-    oven: 'has started looking after the oven',
-  };
-  if (kind === 'unprompted' && doing[action]) return `${name} now ${doing[action]} without being told.`;
-  if (kind === 'started' && began[action]) return `${name} ${began[action]}.`;
-  if (kind === 'stopped' && doing[action]) return `${name} hardly ${doing[action]} any more.`;
-  if (kind === 'mood') return null;
-  if (kind === 'trust') return null;
-  return null;
-}
-
 /**
  * A lapse the cook names after close (HF muhasaba names it; the game says it in the cook's words). Only commitments
  * the cook would talk about are named; a lapse the chef caused (sent home, let go early) is released before it counts.
@@ -379,117 +355,13 @@ export function resolveSeen(name: string, key: string): string | null {
   return null;
 }
 
-/** pass@10: translate HF's deciding source once for captions, board replies and job buttons.
+/** Translate HF's deciding source once for captions, board replies and job buttons.
  * No score, source id or unrecognised commitment label is player-facing.
  */
 export function suggestionWords(
   p: Person,
   r: SuggestionResolution,
   verb: string,
-  activity: Activity | null = p.activity,
 ): { text: string; short: string } | null {
-  if (isHF4(p)) return spokenAnswer(p, r, verb);
-  if (r.verdict === 'refused' && r.reason === 'rule:my rule about the plates' && p.id === 'selim')
-    return {
-      text: 'I have worked on Nevin’s grill for twenty years. I don’t wash the dishes in the rush.',
-      short: 'no',
-    };
-  if (r.verdict !== 'deferred' && r.verdict !== 'modified') return null;
-  const neutral = { text: 'Not now, Chef.', short: 'not now' };
-  const why = r.decidedBy;
-  if (!why) return neutral;
-  if (why.kind === 'inertia') {
-    const job = VERB_WORD[verb] ?? 'that job';
-    switch (activity?.affordanceId) {
-      case 'eat':
-        return { text: `Stop eating for ${job}? Let me finish my meal first.`, short: 'let me eat first' };
-      case 'smoke':
-        return {
-          text: `Put out my cigarette for ${job}? Let me finish it first.`,
-          short: 'let me finish my cigarette',
-        };
-      case 'phone':
-        return { text: `End my call for ${job}? Give me one minute.`, short: 'let me finish my call' };
-      case 'break':
-        return {
-          text: `End my break for ${job}? Let me finish my ten-minute break.`,
-          short: 'let me finish my break',
-        };
-      case 'pray':
-        return { text: 'Let me finish my prayer, Chef.', short: 'after I pray' };
-      default:
-        return { text: 'Let me finish what I’m doing first, Chef.', short: 'let me finish this' };
-    }
-  }
-  const source = why.source;
-  if (source === 'forecast:body')
-    return {
-      text: 'That job would leave me too tired for the rest of the service, Chef.',
-      short: 'I’d be too tired later',
-    };
-  if (source === 'effort')
-    return { text: 'I’d rather take the lighter job, Chef.', short: 'I prefer the lighter job' };
-  if (source === 'material') {
-    if (!isHF4(p)) return { text: 'I’d rather keep doing paid work, Chef.', short: 'I prefer paid work' };
-    if (verb === 'eat') return { text: 'I’ll eat after this job, Chef.', short: 'after this job' };
-    if (verb === 'break')
-      return { text: 'Let me finish this job first, Chef.', short: 'let me finish this job' };
-    if (verb === 'home')
-      return { text: 'I’ll stay and finish the service, Chef.', short: 'I’ll stay for the service' };
-    return { text: 'I’d rather stay on this job, Chef.', short: 'let me stay on this job' };
-  }
-  if (source === 'habit')
-    return { text: 'I’d rather keep doing what I’m doing, Chef.', short: 'I prefer my current job' };
-  if (source?.startsWith('abstain:') || source?.startsWith('commitment:')) {
-    const id = source.slice(source.indexOf(':') + 1);
-    const label = p.agenda.commitments.find((c) => c.id === id)?.label;
-    const rules: Record<string, { text: string; short: string }> = {
-      'my rule about the plates': {
-        text: 'I said I wouldn’t wash the dishes in the rush, Chef.',
-        short: 'I won’t wash dishes now',
-      },
-      'my rule about smoking': {
-        text: 'I said I wouldn’t smoke in the rush, Chef.',
-        short: 'I said I wouldn’t smoke',
-      },
-      'my rule about the jar': {
-        text: 'I said I’d leave the tip jar alone, Chef.',
-        short: 'I’ll leave the tip jar alone',
-      },
-      'my shift': { text: 'I said I’d stay until the service is done, Chef.', short: 'I said I’d stay' },
-      'being home for my boys': {
-        text: 'I promised my boys I’d be home, Chef.',
-        short: 'my boys are waiting',
-      },
-      'going to my mother': { text: 'I have to get to my mother, Chef.', short: 'my mother needs me' },
-      'going at nine': { text: 'You said I could go at nine, Chef.', short: 'we agreed on nine' },
-      maghrib: { text: 'Let me pray first, Chef.', short: 'after I pray' },
-    };
-    return (label && rules[label]) || neutral;
-  }
-  // Selim's prayer stays a quiet part of his evening: one plain line, no more.
-  if (source === 'norm:salah') return { text: 'Let me pray first, Chef.', short: 'after I pray' };
-  if (source === 'norm:theft') return { text: 'I won’t take what isn’t mine, Chef.', short: 'it isn’t mine' };
-  const needs: Record<string, { text: string; short: string }> = {
-    'need:food': { text: 'I need to eat first, Chef.', short: 'I’m hungry' },
-    'need:water': { text: 'I need a drink first, Chef.', short: 'I need a drink' },
-    'need:rest': { text: 'I need to sit down first, Chef.', short: 'I need to sit down' },
-    'need:sleep': { text: 'I’m too tired for that now, Chef.', short: 'I’m tired' },
-    'need:leisure': { text: 'I need a little time to myself, Chef.', short: 'I need a minute to myself' },
-    'need:relief': { text: 'Let me catch my breath first, Chef.', short: 'let me catch my breath' },
-    'need:meaning': {
-      text: 'There’s work waiting here, Chef. I’d rather see to it.',
-      short: 'there’s work waiting here',
-    },
-    'need:competence': { text: 'I’d rather do the work I know well, Chef.', short: 'I prefer work I know' },
-    'need:esteem': {
-      text: 'I know my station, Chef. I’d rather stay with it.',
-      short: 'I prefer my own station',
-    },
-    'need:belonging': {
-      text: 'I’d rather stay here with the crew, Chef.',
-      short: 'I prefer to stay with the crew',
-    },
-  };
-  return (source && needs[source]) || neutral;
+  return spokenAnswer(p, r, verb);
 }

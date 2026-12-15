@@ -318,6 +318,20 @@ export const regularOf = (id: string): Regular | undefined => REGULARS.find((r) 
 /** What the chef decided about a tab on the third Sunday. */
 export type TabChoice = 'keep' | 'ask' | 'forgive';
 
+/**
+ * One guest, one evening: Murat, who looks for grill work on the hiring Sundays, when he never came to work here.
+ * The Two Voices tells what he does next. Nothing here needs that game.
+ */
+export const MURAT_EVENING = {
+  night: 15,
+  at: 20 * 60 + 50,
+  lines: [
+    'Murat used to work at a roast-meat stand in Bornova. Tonight he ate alone at the small table by the kitchen door, and he watched our grill the whole time.',
+    '“On Monday I start at a delivery depot,” he told me. “A friend recommended me, because I can calm drivers down on a bad morning.”',
+    'He added up his own bill on a napkin, in pen. His total was right.',
+  ],
+};
+
 // ---------- notebook stamps ----------
 
 export const STAMPS: Record<string, string> = {
@@ -338,7 +352,7 @@ export const STAMPS: Record<string, string> = {
   unprompted: 'Someone did it without being told',
 };
 
-// ---------- returning parties (pass@9) ----------
+// ---------- returning parties ----------
 
 export type FoodStationId = 'grill' | 'cold' | 'oven';
 
@@ -505,30 +519,3 @@ export const PARTIES: readonly Party[] = [
 ];
 
 export const partyOf = (id: string): Party | undefined => PARTIES.find((p) => p.id === id);
-
-/**
- * The signature station's cook on the Sunday card, by how much they trust the chef (warm above 0.55, cool below
- * 0.42). `{host}` and `{signature}` are filled in. A hire uses the hire pool.
- */
-export const PROMISE_WORDS: Record<string, Record<'warm' | 'even' | 'cool', string>> = {
-  selim: {
-    warm: 'Make the promise to {host}. I’ll keep the grill free for you.',
-    even: 'You want to promise {signature}? Then you’ll be the one looking after it, Chef.',
-    cool: 'It’s your promise, Chef. Not mine.',
-  },
-  dilek: {
-    warm: 'Go on, make the promise to {host}. I’ll keep the cold side out of your way.',
-    even: 'You want to promise {signature}? Fine. Just don’t promise away my break with it.',
-    cool: 'You promise things. I do them. We’ll see.',
-  },
-  rafi: {
-    warm: 'I’ll have clean plates ready for {host}. Make the promise.',
-    even: 'Is that a lot of plates? It sounds like a lot of plates.',
-    cool: 'Okay. I’ll go along with whatever you promise.',
-  },
-  hire: {
-    warm: 'I can keep my station ready for {host}. Make the promise.',
-    even: 'Your name is on that promise, Chef.',
-    cool: 'I didn’t promise anybody anything.',
-  },
-};

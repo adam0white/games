@@ -1,3 +1,336 @@
+diff --git a/dist/body/body.js b/dist/body/body.js
+index 93af3fd14060d9e1edd8e0e780af99fadb172df9..a92557fb1821ad4950102301305ba36f268308fc 100644
+--- a/dist/body/body.js
++++ b/dist/body/body.js
+@@ -322,6 +322,18 @@ const readoutNames = [
+     'sight',
+ ];
+ const cellPaths = new Memo(256);
++/** SCOPE: a probe integrates every cell up to its requested end, but only the span actually reached is kept, so the
++ * next probe of an undisturbed body needs the same later cells again. Each cell set follows from the one before it
++ * and never from the caller's endpoint. These tables remember, by the identity of a cell set, the one that follows
++ * and the paths read from it. Every other input is compared before reuse; anything else is integrated afresh.
++ * Cell records are replaced, never changed in place (see copyContinuation). This is a cache, not state. */
++const followingCells = new WeakMap();
++const firstCells = new WeakMap();
++const pathsOfCells = new WeakMap();
++const sameSource = (a, b) => a.premises === b.premises &&
++    a.end === b.end &&
++    a.nextTrialWidthMinutes === b.nextTrialWidthMinutes &&
++    a.integral === b.integral;
+ /**
+  * Components whose bound clamp the right-hand side decides at the cell anchor. Satiety
+  * and hydration fall at a state-independent rate; health moves at a rate that does not
+@@ -976,6 +988,21 @@ const advance = (state, ctx) => {
+             randomBoundary: null,
+             trajectory: constantBodyTrajectory(b, ctx.from, ctx.to, `${c.clock.conditionId}:${c.clock.conditionAnchorMs}`, ctx),
+         };
++    // Integrated fields are read from the cells and the anchor; a physical event, which changes others, ends the loop.
++    let premises;
++    const premisesOf = (keys) => {
++        premises ??= JSON.stringify([
++            materialize(b, keys, keys.map(() => 0)),
++            conditionId,
++            c.clock.conditionAnchorMs,
++            ctx.environment,
++            ctx.life.birthAt,
++            ctx.perception,
++            ctx.pregnancy ?? null,
++            keyOf(ctx.effective.builtins),
++        ]);
++        return premises;
++    };
+     while (at < ctx.to) {
+         const flat = flatten(c.anchor);
+         let cells = c.cells.map((x) => x.cell);
+@@ -983,43 +1010,104 @@ const advance = (state, ctx) => {
+         let start = cells[0]?.originMs ?? at;
+         let hazardCell = d.hazard.activeIntegralCell;
+         if (!cells.length || at >= end) {
+-            const baseAt = cells.length ? end : c.clock.conditionAnchorMs;
+-            const values = cells.length ? cells.map((x) => evaluateCell(x, end)) : flat.values;
+-            const base = exactState(materialize(b, flat.keys, values), c.anchor, start, baseAt, ctx);
+-            c = { ...c, anchor: bodyVector(base) };
+-            const f = flatten(c.anchor);
+-            const initial = d.hazard.acceptedIntegral;
+-            let trialWidth = numericalWidth(Math.min(Math.max(1, c.nextTrialWidthMinutes * 60000), dailyPolicy(ctx.fidelity) ? DAY : initialWidth(1440)), ctx.fidelity, !cells.length);
+-            let isolation = 0;
+-            while (possibleDoze(base, baseAt, baseAt + trialWidth, ctx) &&
+-                [0, 0.2, 0.3, 0.5, 0.8, 8 / 9, 1].every((q) => lambda(exactState(copy(base), c.anchor, baseAt, baseAt + q * trialWidth, ctx), baseAt + q * trialWidth) === 0)) {
+-                if (trialWidth <= 1 || ++isolation > 32)
+-                    throw new EngineLimitError('limit-exceeded: unresolved positive doze eligibility');
+-                trialWidth = Math.max(1, Math.floor(trialWidth / 2));
+-            }
+-            const result = integrateCell(baseAt, [...f.values, initial], trialWidth, rhs(base, f.keys, ctx, baseAt), numericalTolerance(ctx.fidelity), f.values
+-                .map((_, i) => f.keys[i]?.component === 'sleep-debt-hours'
+-                ? ctx.effective.builtins.BODY_DEFAULTS.maxSleepDebt
+-                : 1)
+-                .concat(1), [f.values.length], branchGate(f.keys, base, ctx.effective.builtins.BODY_DEFAULTS.minIllnessTrend));
+-            calls += result.calls;
+-            if (calls > 8192 || ++segments > 1024)
+-                throw new EngineLimitError('limit-exceeded: body span; use shorter span');
+-            cells = result.cells.slice(0, -1);
+-            hazardCell = result.cells.at(-1) ?? null;
+-            start = baseAt;
+-            end = result.to;
+-            c = {
+-                ...c,
+-                acceptedThroughMs: end,
+-                nextTrialWidthMinutes: result.nextWidth / 60000,
+-                errors: f.keys.map((field) => ({
+-                    field,
+-                    absoluteNormalizedErrorEstimate: (c.errors.find((x) => x.field.component === field.component && x.field.recordId === field.recordId)?.absoluteNormalizedErrorEstimate ?? 0) + result.error,
+-                })),
+-                cells: f.keys.map((field, i) => ({ field, cell: required(cells[i]) })),
++            const source = {
++                premises: premisesOf(flat.keys),
++                anchor: c.anchor,
++                end,
++                nextTrialWidthMinutes: c.nextTrialWidthMinutes,
++                errors: c.errors,
++                integral: d.hazard.acceptedIntegral,
+             };
+-            d = { ...d, hazard: { ...d.hazard, activeIntegralCell: hazardCell, acceptedThroughMs: end } };
++            const opening = cells.length === 0;
++            const followed = opening ? undefined : followingCells.get(c.cells);
++            const opened = opening ? firstCells.get(state) : undefined;
++            const anchorText = opening ? JSON.stringify(c.anchor) : '';
++            let known;
++            if (followed &&
++                followed.from.anchor === c.anchor &&
++                followed.from.errors === c.errors &&
++                sameSource(followed.from, source))
++                known = followed.step;
++            else if (opened &&
++                opened.at === c.clock.conditionAnchorMs &&
++                at === opened.at &&
++                opened.anchor === anchorText &&
++                c.errors.length === 0 &&
++                opened.from.errors.length === 0 &&
++                sameSource(opened.from, source))
++                known = opened.step;
++            const priorCells = c.cells;
++            if (known) {
++                calls += known.calls;
++                if (calls > 8192 || ++segments > 1024)
++                    throw new EngineLimitError('limit-exceeded: body span; use shorter span');
++                cells = known.cells.map((x) => x.cell);
++                hazardCell = known.hazardCell;
++                start = known.start;
++                end = known.end;
++                c = {
++                    ...c,
++                    anchor: known.anchor,
++                    acceptedThroughMs: end,
++                    nextTrialWidthMinutes: known.nextTrialWidthMinutes,
++                    errors: known.errors,
++                    cells: known.cells,
++                };
++                d = { ...d, hazard: { ...d.hazard, activeIntegralCell: hazardCell, acceptedThroughMs: end } };
++            }
++            else {
++                const baseAt = cells.length ? end : c.clock.conditionAnchorMs;
++                const values = cells.length ? cells.map((x) => evaluateCell(x, end)) : flat.values;
++                const base = exactState(materialize(b, flat.keys, values), c.anchor, start, baseAt, ctx);
++                c = { ...c, anchor: bodyVector(base) };
++                const f = flatten(c.anchor);
++                const initial = d.hazard.acceptedIntegral;
++                let trialWidth = numericalWidth(Math.min(Math.max(1, c.nextTrialWidthMinutes * 60000), dailyPolicy(ctx.fidelity) ? DAY : initialWidth(1440)), ctx.fidelity, !cells.length);
++                let isolation = 0;
++                while (possibleDoze(base, baseAt, baseAt + trialWidth, ctx) &&
++                    [0, 0.2, 0.3, 0.5, 0.8, 8 / 9, 1].every((q) => lambda(exactState(copy(base), c.anchor, baseAt, baseAt + q * trialWidth, ctx), baseAt + q * trialWidth) === 0)) {
++                    if (trialWidth <= 1 || ++isolation > 32)
++                        throw new EngineLimitError('limit-exceeded: unresolved positive doze eligibility');
++                    trialWidth = Math.max(1, Math.floor(trialWidth / 2));
++                }
++                const result = integrateCell(baseAt, [...f.values, initial], trialWidth, rhs(base, f.keys, ctx, baseAt), numericalTolerance(ctx.fidelity), f.values
++                    .map((_, i) => f.keys[i]?.component === 'sleep-debt-hours'
++                    ? ctx.effective.builtins.BODY_DEFAULTS.maxSleepDebt
++                    : 1)
++                    .concat(1), [f.values.length], branchGate(f.keys, base, ctx.effective.builtins.BODY_DEFAULTS.minIllnessTrend));
++                calls += result.calls;
++                if (calls > 8192 || ++segments > 1024)
++                    throw new EngineLimitError('limit-exceeded: body span; use shorter span');
++                cells = result.cells.slice(0, -1);
++                hazardCell = result.cells.at(-1) ?? null;
++                start = baseAt;
++                end = result.to;
++                c = {
++                    ...c,
++                    acceptedThroughMs: end,
++                    nextTrialWidthMinutes: result.nextWidth / 60000,
++                    errors: f.keys.map((field) => ({
++                        field,
++                        absoluteNormalizedErrorEstimate: (c.errors.find((x) => x.field.component === field.component && x.field.recordId === field.recordId)?.absoluteNormalizedErrorEstimate ?? 0) + result.error,
++                    })),
++                    cells: f.keys.map((field, i) => ({ field, cell: required(cells[i]) })),
++                };
++                d = { ...d, hazard: { ...d.hazard, activeIntegralCell: hazardCell, acceptedThroughMs: end } };
++                const step = {
++                    anchor: c.anchor,
++                    start,
++                    end,
++                    nextTrialWidthMinutes: c.nextTrialWidthMinutes,
++                    errors: c.errors,
++                    cells: c.cells,
++                    hazardCell,
++                    calls: result.calls,
++                };
++                if (opening)
++                    firstCells.set(state, { anchor: anchorText, at: c.clock.conditionAnchorMs, from: source, step });
++                else
++                    followingCells.set(priorCells, { from: source, step });
++            }
+         }
+         const keys = c.cells.map((x) => x.field);
+         const bodyAt = (t) => exactState(materialize(b, keys, cells.map((cell) => evaluateCell(cell, t))), c.anchor, start, t, ctx);
+@@ -1062,7 +1150,7 @@ const advance = (state, ctx) => {
+         // Cells cover the full canonical numerical dependency, not just the caller target.
+         // The sampled paths are a pure function of the cell and the body's non-integrated
+         // fields, so every probe of this cell reuses them (see core/memo.ts).
+-        const derived = cellPaths.get(JSON.stringify([
++        const readPaths = () => cellPaths.get(JSON.stringify([
+             materialize(b, keys, keys.map(() => 0)),
+             c.cells,
+             c.anchor,
+@@ -1097,6 +1185,12 @@ const advance = (state, ctx) => {
+                 }, ctx.fidelity)),
+             };
+         });
++        const seen = pathsOfCells.get(c.cells);
++        const derived = seen && seen.anchor === c.anchor && seen.end === end && seen.premises === premisesOf(keys)
++            ? seen.paths
++            : readPaths();
++        if (derived !== seen?.paths)
++            pathsOfCells.set(c.cells, { premises: premisesOf(keys), anchor: c.anchor, end, paths: derived });
+         for (let i = 0; i < keys.length; i++) {
+             const field = required(keys[i]);
+             const id = JSON.stringify(field);
+@@ -1597,14 +1691,27 @@ function forecast(state, spans, ctx, budget, endpoints) {
+                 const start = at;
+                 let stop = Math.min(end, r.to);
+                 const bodyAt = (t) => exactState(materialize(base, flat.keys, r.cells.slice(0, -1).map((c) => evaluateCell(c, t))), anchor, start, t, context);
+-                const physicalAt = firstPhysicalBoundary(start, stop, r.cells.slice(0, -1), flat.keys, bodyAt, context);
++                // As in `advance`, views that are only read share one body for each sample time: the boundary search and the
++                // four readings sample the same cells, mostly at the same times. The budget still counts every reading.
++                const views = new Map();
++                const viewAt = (t) => {
++                    let view = views.get(t);
++                    if (!view) {
++                        view = { body: bodyAt(t) };
++                        views.set(t, view);
++                    }
++                    return view;
++                };
++                const physicalAt = firstPhysicalBoundary(start, stop, r.cells.slice(0, -1), flat.keys, (t) => viewAt(t).body, context);
+                 const physical = physicalAt !== null;
+                 if (physicalAt !== null)
+                     stop = physicalAt;
+                 for (const key of ['fatigue', 'sleepiness', 'hunger', 'thirst']) {
+                     const segments = sampledPath(start, stop, (t) => {
+                         budget?.debit('reads');
+-                        return readBody(bodyAt(t), t, ctx.effective.builtins.BODY_DEFAULTS, ctx.perception).perceived[key];
++                        const view = viewAt(t);
++                        view.read ??= readBody(view.body, t, ctx.effective.builtins.BODY_DEFAULTS, ctx.perception);
++                        return view.read.perceived[key];
+                     }, 0, undefined, undefined, 1e-12, budget ? () => budget.debit('fits') : undefined);
+                     const worst = Math.max(...segments.map((s) => s.kind === 'quartic'
+                         ? maximumCell(s.cell, s.from, s.to)
+diff --git a/dist/body/span.d.ts b/dist/body/span.d.ts
+index a57608b1ae29a81cc2cc5e0f1c60f96ab426b901..6cf1c5dbef1a7b7625e04facdecb2793d0d58f15 100644
+--- a/dist/body/span.d.ts
++++ b/dist/body/span.d.ts
+@@ -16,6 +16,13 @@ export declare function evaluateCell(c: DeepReadonly<ScalarCell>, at: number): n
+ export declare function scalarAt(p: DeepReadonly<ScalarTrajectory>, at: number): number;
+ export declare function monotoneCell(c: ScalarCell): boolean;
+ export type Derivative = (at: number, y: readonly number[]) => number[];
++/**
++ * The most error (scaled, as the tolerance is) that a cell at the 1 ms floor may keep. No integer-ms cell steps around a
++ * kink of the forcing inside one millisecond, so refusing that cell refuses every later time. The bound is what one
++ * span's fine cells may gather together anyway: 8192 evaluations are some 1170 cells of 1e-12. A kink of a rate stays
++ * under it up to a slope of about 160 per minute per minute. A steeper one, or a real jump of the rate, is refused.
++ */
++export declare const FLOOR_CELL_ERROR = 1e-9;
+ export declare function integrateCell(at: number, y: readonly number[], widthMs: number, f: Derivative, tolerance?: number, scales?: readonly number[], monotoneIndices?: readonly number[], gate?: ((values: readonly number[]) => number) | null): {
+     to: number;
+     cells: Readonly<{
+diff --git a/dist/body/span.js b/dist/body/span.js
+index 68ed2cdb47b3d1031f6f2f0e94d06a49895d3d08..e5fb62bc10b1659e4f840ee8cc5bfd8d54728c6f 100644
+--- a/dist/body/span.js
++++ b/dist/body/span.js
+@@ -135,6 +135,27 @@ export function monotoneCell(c) {
+     }
+     return points.filter((x) => x >= 0 && x <= 1).every((x) => at(x) >= -1e-15);
+ }
++/**
++ * The most error (scaled, as the tolerance is) that a cell at the 1 ms floor may keep. No integer-ms cell steps around a
++ * kink of the forcing inside one millisecond, so refusing that cell refuses every later time. The bound is what one
++ * span's fine cells may gather together anyway: 8192 evaluations are some 1170 cells of 1e-12. A kink of a rate stays
++ * under it up to a slope of about 160 per minute per minute. A steeper one, or a real jump of the rate, is refused.
++ */
++export const FLOOR_CELL_ERROR = 1e-9;
++/**
++ * The error of a floor cell that ends at `values`, against 64 trapezoid steps within the same millisecond. The embedded
++ * estimate compares two smooth fits and can be hundreds of times too small at a kink.
++ */
++function floorError(at, y, f, values, scales) {
++    const h = 1 / 60000 / FLOOR_STEPS;
++    let fine = [...y];
++    for (let j = 0; j < FLOOR_STEPS; j++) {
++        const a = f(at + j / FLOOR_STEPS, fine), b = f(at + (j + 1) / FLOOR_STEPS, fine.map((v, i) => v + h * required(a[i])));
++        fine = fine.map((v, i) => v + (h / 2) * (required(a[i]) + required(b[i])));
++    }
++    return Math.max(...fine.map((v, i) => Math.abs(v - required(values[i])) / (scales[i] ?? 1)));
++}
++const FLOOR_STEPS = 64;
+ export function integrateCell(at, y, widthMs, f, tolerance = 1e-12, scales = y.map(() => 1), monotoneIndices = [], gate = null) {
+     let w = Math.max(1, Math.floor(widthMs));
+     if (!Number.isSafeInteger(at))
+@@ -143,7 +164,7 @@ export function integrateCell(at, y, widthMs, f, tolerance = 1e-12, scales = y.m
+         w = Number.MAX_SAFE_INTEGER - at;
+     if (w < 1)
+         throw new RangeError('no supported future numerical interval');
+-    let calls = 0;
++    let calls = 0, floor = false;
+     while (true) {
+         const h = w / 60000;
+         const k = [];
+@@ -167,7 +188,19 @@ export function integrateCell(at, y, widthMs, f, tolerance = 1e-12, scales = y.m
+         }
+         if (!Number.isFinite(err))
+             throw new RangeError('nonfinite numerical derivative');
+-        if (err <= tolerance) {
++        if (w === 1 && err > tolerance && err <= FLOOR_CELL_ERROR) {
++            const ends = y.map((v, i) => {
++                let sum = v;
++                for (let l = 0; l < 4; l++)
++                    for (let j = 0; j < P.length; j++)
++                        sum += h * (P[j]?.[l] ?? 0) * (k[j]?.[i] ?? 0);
++                return sum;
++            });
++            err = Math.max(err, floorError(at, y, f, ends, scales));
++            calls += 2 * FLOOR_STEPS;
++            floor = err <= FLOOR_CELL_ERROR;
++        }
++        if (err <= tolerance || floor) {
+             const cells = [];
+             for (let i = 0; i < y.length; i++) {
+                 const coefficients = [required(y[i]), 0, 0, 0, 0];
+@@ -559,10 +592,11 @@ export function rebaseHazard(h, at, id, hash) {
+ export function ageYearsAt(birthAt, at) {
+     if (!Number.isSafeInteger(birthAt) || !Number.isSafeInteger(at))
+         throw new RangeError('safe authored age clocks required');
+-    const delta = BigInt(at) - BigInt(birthAt);
+-    if (delta > BigInt(Number.MAX_SAFE_INTEGER) || delta < -BigInt(Number.MAX_SAFE_INTEGER))
++    // The difference of two safe integers is exact, or it rounds to a value outside the safe range.
++    const delta = at - birthAt;
++    if (!Number.isSafeInteger(delta))
+         throw new RangeError('unsupported age duration');
+-    return Number(delta) / YEAR;
++    return delta / YEAR;
+ }
+ export function addTime(at, durationMs) {
+     const end = BigInt(at) + BigInt(durationMs);
 diff --git a/dist/character/character.js b/dist/character/character.js
 index 99837bdd8fdd1b9543d300493117c67543ce3883..81bc08944433e4a8a3001cc84dfa3adc6828e814 100644
 --- a/dist/character/character.js
@@ -33,6 +366,221 @@ index db0a9e7e3ad41f4c8826cd5d3045da7d2f454786..40e73ba838be63bb7115dcdf05b3120e
  export { createPerson, createRun, exportRun, exportRunJournal, forkRun, inspect, preview, readRunHistory, replay, restoreRun, restoreRunJournal, step, } from './run.js';
 +export { exportRunCopy, hasFullHistory, restoreRunCopy, trimRun } from './run-copy.js';
  export { RUN_WIRE_VERSION, runWire } from './run-wire.js';
+diff --git a/dist/memory/memory.js b/dist/memory/memory.js
+index 96309360b8de935c337a22f88b1ae10844ddda2c..1367bc6b5af7d5c449aa18f46397c3aa8c95ff2d 100644
+--- a/dist/memory/memory.js
++++ b/dist/memory/memory.js
+@@ -110,6 +110,26 @@ const numericId = (id, prefix) => {
+     const n = Number(id.slice(1));
+     return Number.isSafeInteger(n) ? n : null;
+ };
++/** Every identity ever allocated stays below its counter. */
++function rewoundCounter(allocations, prefix, counter) {
++    const issues = [];
++    const kind = prefix === 'e' ? 'episode' : 'gist';
++    for (const ref of allocations)
++        if (ref.kind === kind) {
++            const ordinal = numericId(ref.id, prefix);
++            if (ordinal === null || ordinal >= counter)
++                issues.push({
++                    path: prefix === 'e' ? 'episodes' : 'gists',
++                    code: 'invalid-schema',
++                    message: 'Counter rewinds an allocated identity',
++                });
++        }
++    return issues;
++}
++const rewoundCounters = (state, allocations) => [
++    ...rewoundCounter(allocations, 'e', state.nextEpisode),
++    ...rewoundCounter(allocations, 'g', state.nextGist),
++];
+ const loss = (e) => e.action === 'death' || e.tags.some((t) => CUE_RECALL_DEFAULTS.lossTags.includes(t));
+ const sameStory = (a, b) => a.kind === b.kind && a.action === b.action && a.targetId === b.targetId && a.placeId === b.placeId;
+ const output = (state, at) => ({
+@@ -119,7 +139,41 @@ const output = (state, at) => ({
+     nextBoundary: null,
+     advancedThrough: at,
+ });
++/** SCOPE: states this module built itself from a state that passed the full check, changed only by the elapsed
++ * decay of salience (or checked again after a fold), and then froze through and through. Nobody can change them, so
++ * their content is not walked again. Admission, import, restored copies and replayed archives arrive as other
++ * objects, so they never match and are always checked in full. This is a cache, not state. */
++const settledStates = new WeakMap();
++function isSettled(state) {
++    const known = state && typeof state === 'object' ? settledStates.get(state.episodes) : undefined;
++    return (known !== undefined &&
++        known.gists === state.gists &&
++        known.expectations === state.expectations &&
++        known.nextEpisode === state.nextEpisode &&
++        known.nextGist === state.nextGist &&
++        Reflect.ownKeys(state).length === 5);
++}
++function settle(state) {
++    for (const list of [state.episodes, state.gists]) {
++        for (const e of list) {
++            Object.freeze(e.tags);
++            Object.freeze(e);
++        }
++        Object.freeze(list);
++    }
++    if (!Object.isFrozen(state.expectations)) {
++        for (const x of state.expectations) {
++            Object.freeze(x.needs);
++            Object.freeze(x);
++        }
++        Object.freeze(state.expectations);
++    }
++    settledStates.set(state.episodes, Object.freeze({ ...state }));
++    return state;
++}
+ export function validateMemory(state, allocations) {
++    if (isSettled(state))
++        return rewoundCounters(state, allocations);
+     const issues = validateNarrativeJson(state, 'memory');
+     issues.push(...validateNarrativeFields(state, ['episodes', 'gists', 'expectations', 'nextEpisode', 'nextGist'], ['episodes', 'gists', 'expectations', 'nextEpisode', 'nextGist'], 'memory'));
+     const bad = (path, message, code = 'invalid-schema') => issues.push({ path, code, message });
+@@ -186,13 +240,7 @@ export function validateMemory(state, allocations) {
+             if (e.recalledAt !== undefined && !Number.isSafeInteger(e.recalledAt))
+                 bad(`${path}.${e.id}.recalledAt`, 'Invalid recall clock');
+         }
+-        const kind = prefix === 'e' ? 'episode' : 'gist';
+-        for (const ref of allocations)
+-            if (ref.kind === kind) {
+-                const ordinal = numericId(ref.id, prefix);
+-                if (ordinal === null || ordinal >= counter)
+-                    bad(path, 'Counter rewinds an allocated identity');
+-            }
++        issues.push(...rewoundCounter(allocations, prefix, counter));
+     }
+     for (const g of state.gists)
+         if (!g ||
+@@ -236,10 +284,19 @@ export function validateMemory(state, allocations) {
+ // Elapsed decay/folding changes only episode/gist records and their containers.
+ // Tags are replaced when folded; expectations are read-only until a real receipt.
+ function elapsedMemory(state) {
++    // A settled state's tags are frozen, so its records can share them.
++    if (isSettled(state))
++        return {
++            ...copyContinuation(state),
++            episodes: state.episodes.map((episode) => ({ ...episode })),
++            gists: state.gists.map((gist) => ({ ...gist })),
++        };
+     return {
+         ...copyContinuation(state),
+         episodes: state.episodes.map((episode) => ({ ...episode, tags: [...episode.tags] })),
+         gists: state.gists.map((gist) => ({ ...gist, tags: [...gist.tags] })),
++        // Copied here because the result is frozen, and these records still belong to the source.
++        expectations: cloneData(state.expectations),
+     };
+ }
+ function checkMemory(state, allocations) {
+@@ -425,7 +482,11 @@ export const memoryOwner = {
+         const firstFold = out.episodes.reduce((next, e) => Math.min(next, e.at + horizon + 1), Infinity);
+         const through = Math.min(context.to, Math.max(context.from, firstFold));
+         // base.state passed above with the allocations, a stricter check than this one without them.
+-        const settled = folded ? checked(out) : copyContinuation(base.state);
++        const settled = folded
++            ? settle(checked(out))
++            : isSettled(base.state)
++                ? base.state
++                : settle(cloneData(base.state));
+         decay((through - anchor.at) / 60000);
+         // Fold on the first integer millisecond beyond the horizon, not an arbitrary caller endpoint.
+         const due = out.episodes.filter((e) => through - e.at > horizon);
+@@ -436,13 +497,11 @@ export const memoryOwner = {
+             const at = e.at + horizon + 1;
+             return n === null ? at : Math.min(n, at);
+         }, null);
+-        return {
+-            ...output(out, through),
+-            nextBoundary: next,
+-            continuation: due.length
+-                ? { anchor: { at: through, conditionId: `memory-fold:${through}` }, state: checked(out) }
+-                : { anchor, state: settled },
+-        };
++        const continuation = due.length
++            ? { anchor: { at: through, conditionId: `memory-fold:${through}` }, state: settle(checked(out)) }
++            : { anchor, state: settled };
++        // `out` is the checked state after decay alone, or it passed the check above after its folds.
++        return { ...output(settle(out), through), nextBoundary: next, continuation };
+     },
+     receiveMaternalBirth(state, input, context) {
+         if (input.mother !== context.person || input.at !== context.at)
+diff --git a/dist/needs/needs.js b/dist/needs/needs.js
+index 617adf9c9aa1231e5e7c52a2795105fb0278e7bf..e5aba30801f574855027faee66741d37563fe24f 100644
+--- a/dist/needs/needs.js
++++ b/dist/needs/needs.js
+@@ -328,23 +328,29 @@ export function projectNeedTrajectory(context) {
+     // Pure in the inputs below; frozen trajectory pieces (memo products) enter by identity.
+     // body.id names only the condition, so the readout segments themselves are keyed.
+     const d = context.effective.builtins;
+-    return needPaths.get(JSON.stringify([
++    const premises = JSON.stringify([
+         context.person,
+         keyOf(context.character),
+         keyOf(context.environment),
+         context.body.id,
+         numericalTolerance(context.fidelity),
+-        context.body.readout.map((r) => [r.field, r.path.segments.map((s) => keyOf(s))]),
+         context.continuation,
+         context.activity,
+         context.forcingPerMinute.command,
+         context.asleep,
+         keyOf(d.NEEDS_DEFAULTS),
+         keyOf(d.ENVIRONMENT_DEFAULTS),
+-    ]), () => buildNeedTrajectory(context));
++    ]);
++    const readout = context.body.readout.map((r) => [r.field, r.path.segments.map((s) => keyOf(s))]);
++    return needPaths.get(`${premises}${JSON.stringify(readout)}`, () => buildNeedTrajectory(context, premises));
+ }
+ const needPaths = new Memo(256);
+-function buildNeedTrajectory(context) {
++/** SCOPE: the fit of one interval between body breakpoints. It reads the premises and the body segments that touch
++ * the interval, ends included: a sample at a shared end reads the earlier segment. A later probe whose body path
++ * starts or stops elsewhere keeps the fits of the intervals both have. */
++const needFits = new Memo(1024);
++const needIds = new Memo(256);
++function buildNeedTrajectory(context, premises) {
+     // Body descriptors retain full canonical cells even when materialized inside one.
+     // Fit those cells, never a caller-clipped subinterval under the same identity.
+     const from = Math.max(context.continuation.anchor.at, context.character.continuation.state.character.agedTo, ...context.body.readout.map((r) => Math.min(...r.path.segments.map((s) => s.from)))), to = Math.min(...context.body.readout.map((r) => Math.max(...r.path.segments.map((s) => s.to))));
+@@ -400,12 +406,34 @@ function buildNeedTrajectory(context) {
+         ].sort((a, b) => a - b);
+         for (let i = 1; i < boundaries.length; i++) {
+             const a = boundaries[i - 1], b = boundaries[i];
+-            if (a !== undefined && b !== undefined)
++            if (a === undefined || b === undefined)
++                continue;
++            const read = context.body.readout.map((r) => [
++                r.field,
++                r.path.segments.filter((s) => s.from <= b && s.to >= a).map((s) => keyOf(s)),
++            ]);
++            let fitted = false;
++            const known = needFits.get(`${premises}${a},${b}${JSON.stringify(read)}`, () => {
++                fitted = true;
++                const first = segments.length, before = evaluations;
+                 fit(a, b);
++                return { segments: segments.slice(first), evaluations: evaluations - before };
++            });
++            if (fitted)
++                continue;
++            // The limits count a reused fit too; past one, fitting again refuses where it always did.
++            if (evaluations + known.evaluations > 8192 || segments.length + known.segments.length > 1024)
++                fit(a, b);
++            else {
++                evaluations += known.evaluations;
++                segments.push(...known.segments);
++            }
+         }
+     }
+     return {
+-        id: hashCanonical('need-path', context.person, context.continuation, context.character.id, context.environment.id, context.body.id, context.activity, context.forcingPerMinute.command, context.asleep, context.effective.builtins.NEEDS_DEFAULTS),
++        id: needIds.get(`${premises}${JSON.stringify([context.character.id, context.environment.id])}`, () => ({
++            id: hashCanonical('need-path', context.person, context.continuation, context.character.id, context.environment.id, context.body.id, context.activity, context.forcingPerMinute.command, context.asleep, context.effective.builtins.NEEDS_DEFAULTS),
++        })).id,
+         from,
+         to,
+         satisfaction: { from, to, segments },
 diff --git a/dist/run-archive.d.ts b/dist/run-archive.d.ts
 index 06e90a72e8870eb613b5176b7490b9e9eea83c80..fb7718d39ec8c02733ffb8429bd590b4e3d4927d 100644
 --- a/dist/run-archive.d.ts
@@ -72,12 +620,48 @@ index bb8e1cfde1d6051e72de1d1b0f21ae409d9ce7c5..c357616bec0854ba65ca3b366bd6fb00
      if (canonicalJson(archive.host) !== canonicalJson(archive.initial.spec.host))
          return error('$.host', 'host identity differs from initial specification');
      const spec = checkRunSpec(archive.initial.spec);
+diff --git a/dist/run-canonical.d.ts b/dist/run-canonical.d.ts
+index 86a6badbfa49c9176447a7bd2171fbf6b354428b..53d1b74891dfd2bae36af1b8d04a2892b3ff36b3 100644
+--- a/dist/run-canonical.d.ts
++++ b/dist/run-canonical.d.ts
+@@ -8,7 +8,12 @@ export declare function compareCodePoints(a: string, b: string): number;
+  * Semantic owner/size/reference admission limits are enforced by run validation.
+  */
+ export declare function canonicalJson(value: unknown): string;
++/** Canonical JSON of an unchanged value that `JSON.parse(canonicalJson(x))` made. Its keys are already in
++ * canonical order, and its content already passed, so the native writer gives the same text. */
++export declare function canonicalParsed(value: unknown): string;
+ /** UTF-8 bytes; the standard encoder replaces lone surrogates with U+FFFD. */
+ export declare function utf8(text: string): Uint8Array;
+ /** One wire contract: SHA256(UTF8(canonical JSON [domain,...parts])). */
+ export declare function hashCanonical(domain: string, ...parts: readonly unknown[]): string;
++/** `hashCanonical(domain, value)` for a value whose canonical text is already at hand. */
++export declare function hashCanonicalText(domain: string, text: string): string;
 diff --git a/dist/run-canonical.js b/dist/run-canonical.js
-index 579606cf33b579a742a8d4a9ccfe648b67bbf2eb..9e5097c18f2fb806fc5987e46490caebe9880cc8 100644
+index 579606cf33b579a742a8d4a9ccfe648b67bbf2eb..dba1119f63d16bc09a0eea40bc16b92c7cccf7c6 100644
 --- a/dist/run-canonical.js
 +++ b/dist/run-canonical.js
-@@ -142,7 +142,7 @@ export function canonicalJson(value) {
+@@ -140,9 +140,26 @@ export function canonicalJson(value) {
+     }
+     return output.join('');
  }
++/** Keys a JavaScript object lists first, in numeric order, whatever order it was built in. */
++const INDEX_KEY = /^(?:0|[1-9][0-9]*)$/;
++function listsIndexKeys(value) {
++    if (value === null || typeof value !== 'object')
++        return false;
++    if (Array.isArray(value))
++        return value.some(listsIndexKeys);
++    for (const key of Object.keys(value))
++        if (INDEX_KEY.test(key) || listsIndexKeys(value[key]))
++            return true;
++    return false;
++}
++/** Canonical JSON of an unchanged value that `JSON.parse(canonicalJson(x))` made. Its keys are already in
++ * canonical order, and its content already passed, so the native writer gives the same text. */
++export function canonicalParsed(value) {
++    return listsIndexKeys(value) ? canonicalJson(value) : JSON.stringify(value);
++}
  // FIPS 180-4 SHA-256 constants; integer bit operations have the same meaning in
  // browser and Node. The digest is consistency evidence, never authentication.
 -const K = new Uint32Array([
@@ -85,16 +669,17 @@ index 579606cf33b579a742a8d4a9ccfe648b67bbf2eb..9e5097c18f2fb806fc5987e46490caeb
      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
      0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
      0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
-@@ -153,7 +153,7 @@ const K = new Uint32Array([
+@@ -153,7 +170,8 @@ const K = new Uint32Array([
      0xc67178f2,
  ]);
  // One schedule buffer, reused: sha256 is synchronous and never re-entered.
 -const schedule = new Uint32Array(64);
++// Signed words on purpose: WebKit keeps these sums in fast integers, and the digest is the same.
 +const schedule = new Int32Array(64);
  const hex = (x) => (x >>> 0).toString(16).padStart(8, '0');
  function sha256(input) {
      const bytes = new Uint8Array(Math.ceil((input.length + 9) / 64) * 64);
-@@ -163,43 +163,43 @@ function sha256(input) {
+@@ -163,43 +181,43 @@ function sha256(input) {
      const bits = input.length * 8;
      view.setUint32(bytes.length - 8, Math.floor(bits / 0x100000000));
      view.setUint32(bytes.length - 4, bits >>> 0);
@@ -153,6 +738,16 @@ index 579606cf33b579a742a8d4a9ccfe648b67bbf2eb..9e5097c18f2fb806fc5987e46490caeb
      }
      return hex(h0) + hex(h1) + hex(h2) + hex(h3) + hex(h4) + hex(h5) + hex(h6) + hex(h7);
  }
+@@ -214,3 +232,9 @@ export function hashCanonical(domain, ...parts) {
+         throw new TypeError('empty hash domain');
+     return sha256(utf8(canonicalJson([domain, ...parts])));
+ }
++/** `hashCanonical(domain, value)` for a value whose canonical text is already at hand. */
++export function hashCanonicalText(domain, text) {
++    if (!domain)
++        throw new TypeError('empty hash domain');
++    return sha256(utf8(`[${JSON.stringify(domain)},${text}]`));
++}
 diff --git a/dist/run-copy-pack.d.ts b/dist/run-copy-pack.d.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c6bc1cd3685bcbb919488ee78c53d28310ea6a40
@@ -859,6 +1454,101 @@ index 0000000000000000000000000000000000000000..2495e2d4253fba6147e232023b683174
 +    }
 +    return record.arrivals ? find(record.arrivals) : undefined;
 +}
+diff --git a/dist/run-scheduler.d.ts b/dist/run-scheduler.d.ts
+index 4966a8f4cb43afaa72d2a0236bc0fe2550fdc4c3..96e37a1fe01e6e989391f868061f68df5cf4429a 100644
+--- a/dist/run-scheduler.d.ts
++++ b/dist/run-scheduler.d.ts
+@@ -2,5 +2,5 @@ import type * as T from './run-schema.ts';
+ export declare function compareScheduled(a: T.DeepReadonly<T.ScheduledEvent>, b: T.DeepReadonly<T.ScheduledEvent>): number;
+ export declare function frameEntries(queue: readonly T.DeepReadonly<T.ScheduledEvent>[], at: T.Time): readonly T.DeepReadonly<T.ScheduledEvent>[];
+ export declare function nextDailyAt(after: T.Time, anchor: T.Time): T.Result<T.Time>;
+-export declare function queuedInputs(runId: T.Id, inputs: readonly T.DeepReadonly<T.Input>[]): readonly T.ScheduledEvent[];
++export declare function queuedInputs(runId: T.Id, inputs: readonly T.DeepReadonly<T.Input>[], texts: ReadonlyMap<T.Id, string>): readonly T.ScheduledEvent[];
+ export declare function calendarSchedule(spec: T.DeepReadonly<T.RunSpec>): readonly T.ScheduledEvent[];
+diff --git a/dist/run-scheduler.js b/dist/run-scheduler.js
+index 53fcfaa6e99e0f80696315713939690d0a8e3fc8..420609e152426e466613489624f6e11bc25b08cf 100644
+--- a/dist/run-scheduler.js
++++ b/dist/run-scheduler.js
+@@ -50,7 +50,7 @@ export function nextDailyAt(after, anchor) {
+         };
+     return { ok: true, value: Number(next) };
+ }
+-export function queuedInputs(runId, inputs) {
++export function queuedInputs(runId, inputs, texts) {
+     return [...inputs].sort(compareInputs).map((input) => ({
+         id: hashCanonical('hf-run4/queued-input', runId, input.id),
+         at: input.at,
+@@ -58,7 +58,7 @@ export function queuedInputs(runId, inputs) {
+         causalId: input.id,
+         localOrdinal: 0,
+         // Only newly admitted input bytes are detached; prior queue/history is shared.
+-        data: { kind: 'input', input: JSON.parse(canonicalJson(input)) },
++        data: { kind: 'input', input: JSON.parse(texts.get(input.id) ?? canonicalJson(input)) },
+     }));
+ }
+ export function calendarSchedule(spec) {
+diff --git a/dist/run-step.js b/dist/run-step.js
+index 6e45f0875854e32ecbf16efec0fd5412276a3771..eea2d55c039f07810ede35328eaa27ff59ebdf4e 100644
+--- a/dist/run-step.js
++++ b/dist/run-step.js
+@@ -4,7 +4,7 @@ import { cloneData } from './core/clone.js';
+ import { EngineLimitError } from './core/limit.js';
+ import { checkBatchEnvelope } from './run-admission.js';
+ import { materializePhysiology, materializeRetained, physiologyContinuation, physiologyView, probePhysiology, probeRetained, } from './run-advance.js';
+-import { canonicalJson, compareCodePoints, hashCanonical } from './run-canonical.js';
++import { canonicalJson, canonicalParsed, compareCodePoints, hashCanonical, hashCanonicalText, } from './run-canonical.js';
+ import { Frame } from './run-dispatch.js';
+ import { validateActor } from './run-integrity.js';
+ import { commitTransaction, freezeData, RunLimitError, readKernel, stageTransaction } from './run-kernel.js';
+@@ -44,13 +44,17 @@ export function step(run, input) {
+     const fidelity = initial.pending.length ? initial.cursor.fidelity : (batch.fidelity ?? { mode: 'fine' });
+     stage.current.cursor = { ...initial.cursor, fidelity };
+     try {
++        const texts = new Map();
+         for (const entry of batch.inputs) {
+             const ordinal = stage.current.counters.nextInput++;
+             if (!Number.isSafeInteger(stage.current.counters.nextInput))
+                 throw new RunLimitError('Input counter exhausted');
+-            stage.receipts.inputs.push({ id: entry.id, ordinal, hash: hashCanonical('hf-run4/input', entry) });
++            // One text serves the receipt and the detached queue copy.
++            const text = canonicalParsed(entry);
++            texts.set(entry.id, text);
++            stage.receipts.inputs.push({ id: entry.id, ordinal, hash: hashCanonicalText('hf-run4/input', text) });
+         }
+-        stage.current.queue = [...stage.current.queue, ...queuedInputs(record.spec.id, batch.inputs)].sort(compareScheduled);
++        stage.current.queue = [...stage.current.queue, ...queuedInputs(record.spec.id, batch.inputs, texts)].sort(compareScheduled);
+         // Reuse only the absence of a reached hazard under identical physical inputs.
+         // Narrative reviews can replace an actor without changing those inputs. The
+         // same views feed the probe itself, keeping dependency selection in one place.
+@@ -224,20 +228,25 @@ export function step(run, input) {
+             }
+             const physics = (until) => probePhysiology(stage.current, until, fidelity, record.parameters.effective, record.parameters.hash, allocations, causes, OWNERS);
+             const retained = (until) => probeRetained(stage.current, until, fidelity, record.parameters.effective, record.parameters.hash, record.spec.definitions.norms, allocations, causes, OWNERS);
+-            let physical = physics(to), mental = retained(to);
++            let physical = physics(to);
+             const currentHazard = physical.boundaries.find((boundary) => boundary.kind === 'hazard' && boundary.at === stage.current.at);
+             if (currentHazard?.kind === 'hazard') {
+                 frame.hazard(currentHazard.person, currentHazard.boundary, physical.proposals.find((proposal) => proposal.person === currentHazard.person)?.affect?.trajectory);
+                 continue;
+             }
+-            const reached = Math.min(to, physical.through, mental.through);
++            // The retained owners' boundaries do not depend on how far a probe asks, so ask no further than
++            // physiology reaches. When they reach as far, this is already the proposal to commit.
++            const asked = Math.min(to, physical.through);
++            let mental = retained(asked);
++            const reached = Math.min(asked, mental.through);
+             // Keep the crossing from the original proposal: restaging to the crossing
+             // can fit the final readout cell differently at its endpoint.
+             const bodyReviews = physical.boundaries.filter((boundary) => boundary.kind === 'body-review' && boundary.at === reached);
+             if (reached !== to) {
+                 to = reached;
+                 physical = physics(to);
+-                mental = retained(to);
++                if (reached !== asked)
++                    mental = retained(to);
+             }
+             const boundary = physical.boundaries.find((boundary) => boundary.at === stage.current.at && boundary.kind === 'hazard');
+             if (boundary?.kind === 'hazard') {
 diff --git a/dist/run.d.ts b/dist/run.d.ts
 index 4f0c16238c54e637ac1fc3f1700b9ba446eb9ef2..554689da5be07651d7d6326c0b408df53b1c6551 100644
 --- a/dist/run.d.ts

@@ -304,13 +304,6 @@ body {
     12px / 1.3 system-ui,
     sans-serif;
 }
-/* Give a legacy priority decision room for both table choices on short screens. */
-.service:not(.people-service):has(.priority-card) .scene {
-  display: none;
-}
-.service:not(.people-service):has(.priority-card):not(:has(.active-portion)) .chef-work {
-  display: none;
-}
 
 /* The first disclosure stays in document flow across page replacements. */
 body {
@@ -377,31 +370,8 @@ body {
     max-width: 280px;
   }
 }
-
-/* The legacy guest label grows with its text without reserving an empty line. */
-.service.hands-on .active-party {
-  min-height: 0;
-}
 .start-approaches label + label {
   margin-top: 6px;
-}
-
-/* Legacy plans grow with their answers so the disclosure follows the whole page. */
-#app:has(.board-page:not(.people-board)) {
-  flex: none;
-}
-.board-page:not(.people-board) {
-  height: auto;
-  min-height: calc(100dvh - var(--notice-height, 0px));
-  flex: none;
-}
-@media (max-width: 600px) {
-  .board-page:not(.people-board) #board-form > .actions {
-    bottom: var(--notice-height, 0px);
-  }
-  .board-page:not(.people-board) :is([data-field], .board-answer) {
-    scroll-margin-bottom: calc(var(--board-actions-height, 100px) + 16px);
-  }
 }
 
 /* Leave room around the complete reply when it is brought into the reading pane. */

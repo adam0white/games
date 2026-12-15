@@ -40,8 +40,6 @@ export interface ServiceStatus {
 /** A visible reason for the current wait, without predicting a cook's decision. */
 export function serviceStatus(s: GameState): ServiceStatus {
   const status = (text: string, needsResponse = false): ServiceStatus => ({ text, needsResponse });
-  if (s.passDecision?.state === 'asking' && !s.help)
-    return status('Orders are piling up. Choose which table the cooks serve first.', true);
   const queued = s.inputs.slice(s.applied).filter((input) => input.at <= s.minute);
   const staffing = availableStaffing(s)[0];
   if (staffing) {
@@ -86,14 +84,9 @@ export function serviceStatus(s: GameState): ServiceStatus {
   if (s.plates.clean <= 0 && waitingForPlate) {
     if (staffed.has('dish') || !stationsTonight(s).includes('dish'))
       return status('Food is waiting for clean plates.');
-    if (['pass@16', 'pass@17', 'pass@18', 'pass@20'].includes(s.version) && !canCoverStation(s, 'dish'))
+    if (!canCoverStation(s, 'dish'))
       return status(`Food is waiting for clean plates. ${noCoverWords('the dishes')}`);
-    return status(
-      ['pass@5', 'pass@6', 'pass@7', 'pass@8', 'pass@9', 'pass@10', 'pass@11'].includes(s.version)
-        ? 'Nobody is washing dishes, so food is waiting for clean plates.'
-        : 'Food is waiting for clean plates. Choose a cook to wash the dishes.',
-      !['pass@5', 'pass@6', 'pass@7', 'pass@8', 'pass@9', 'pass@10', 'pass@11'].includes(s.version),
-    );
+    return status('Food is waiting for clean plates. Choose a cook to wash the dishes.', true);
   }
   const remaining = owed(s);
   const needed = (['grill', 'cold', 'oven'] as const).filter((st) => remaining[st] > 0);
@@ -102,23 +95,19 @@ export function serviceStatus(s: GameState): ServiceStatus {
   if (missing.length) {
     // The chef's own answer stays visible while the absence it answered continues. Every other
     // missing station keeps its own line and its own prompt.
-    const left = s.version === 'pass@20' ? leftEmpty(s, missing) : [];
+    const left = leftEmpty(s, missing);
     const others = missing.filter((st) => !left.includes(st));
     const leftText = left.length
       ? `You left ${stationList(left)} empty. You will not be asked about it again while ${left.length === 1 ? 'it stays' : 'they stay'} empty. You can ask a cook to work there now.`
       : '';
     if (left.length && !others.length) return status(leftText);
     const names = stationList(others);
-    const rest =
-      ['pass@16', 'pass@17', 'pass@18', 'pass@20'].includes(s.version) &&
-      others.every((station) => !canCoverStation(s, station))
-        ? status(noCoverWords(names))
-        : status(
-            ['pass@5', 'pass@6', 'pass@7', 'pass@8', 'pass@9', 'pass@10', 'pass@11'].includes(s.version)
-              ? `${names[0]?.toUpperCase()}${names.slice(1)} ${others.length === 1 ? 'has' : 'have'} nobody in tonight’s plan.`
-              : `${names[0]?.toUpperCase()}${names.slice(1)} ${others.length === 1 ? 'needs' : 'need'} a cook.`,
-            !['pass@5', 'pass@6', 'pass@7', 'pass@8', 'pass@9', 'pass@10', 'pass@11'].includes(s.version),
-          );
+    const rest = others.every((station) => !canCoverStation(s, station))
+      ? status(noCoverWords(names))
+      : status(
+          `${names[0]?.toUpperCase()}${names.slice(1)} ${others.length === 1 ? 'needs' : 'need'} a cook.`,
+          true,
+        );
     return left.length ? status(`${leftText} ${rest.text}`, rest.needsResponse) : rest;
   }
 

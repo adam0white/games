@@ -1,5 +1,5 @@
-/** Type-only historical display contract, derived from Human Framework 3.0.0 MIT declarations.
- * Copyright (c) 2026 Adam White. See public/THIRD-PARTY-NOTICES.txt. No engine execution. */
+/** The shape of a cook as the kitchen reads them, derived from Human Framework 3.0.0 MIT declarations.
+ * Copyright (c) 2026 Adam White. See public/THIRD-PARTY-NOTICES.txt. Types only. */
 export type Minute = number;
 export type PersonId = string;
 export type EntityId = string;
@@ -208,33 +208,6 @@ export interface Values {
 export type ValueId = keyof Values;
 /** The six trait keys in canonical order (the order every loop over traits uses, and the save's key order). */
 export type NormStanding = 'obligatory' | 'recommended' | 'permitted' | 'disliked' | 'forbidden';
-/** A norm as catalogued by the host, with provenance. The framework never invents rulings. */
-export interface NormDefinition {
-  id: string;
-  label: string;
-  /** Default standing for a person who holds the norm, before personal understanding. */
-  standing: NormStanding;
-  /** Provenance records: revealed text, transmission, interpretation, or engineering assumption. */
-  sources?: {
-    kind: 'revelation' | 'hadith' | 'interpretation' | 'empirical' | 'assumption';
-    ref: string;
-  }[];
-  /**
-   * Catalogued exemptions from an obligation (e.g. the fast for the ill and the traveller, Qur'an 2:184-185),
-   * each with its own provenance. Distinct from the forbidden-norm necessity exception (2:173). `makeUp` = the
-   * missed instance is owed later (qada).
-   */
-  exemptions?: NormExemption[];
-}
-/** One catalogued condition under which an obligation is not held for a day. */
-export interface NormExemption {
-  when: 'illness' | 'travel';
-  makeUp: boolean;
-  sources: {
-    kind: 'revelation' | 'hadith' | 'interpretation' | 'empirical' | 'assumption';
-    ref: string;
-  }[];
-}
 /** One person's held understanding of a norm. */
 export interface HeldNorm {
   normId: string;
@@ -785,7 +758,6 @@ export interface Command {
   /** Keep doing it after the commanded activity finishes (default false: control ends 'done' after one activity). */
   repeat?: boolean;
 }
-export type LifeStage = 'infant' | 'child' | 'adolescent' | 'adult' | 'elder';
 /** Slow trait and value change (1.8.0) — owned by `character/`. */
 export interface CharacterState {
   /** Traits and values when change was enabled; drift stays within `CHARACTER_DEFAULTS.maxDrift` of them. */
@@ -1054,13 +1026,6 @@ export interface RetainedConsequence extends ReceivedConsequence {
 export interface ProspectionState {
   entries: RetainedConsequence[];
   revisions: ConsequenceRevision[];
-}
-/** Bounded retained-claim search, owned by `prospection/`. */
-export interface PlanningSpec {
-  /** Total steps including the current offer: integer 2..5, default 4. */
-  depth?: number;
-  /** Quasi-hyperbolic beta in (0, 1]; absent means no present bias. */
-  presentBias?: Unit;
 }
 export interface PlanningState {
   depth: number;
@@ -1513,72 +1478,6 @@ export interface DecisionRecord {
    */
   suggestions?: SuggestionResolution[];
 }
-export interface PersonSpec {
-  id: PersonId;
-  name: string;
-  seed: number;
-  now?: Minute;
-  bornAt: Minute;
-  sex: 'female' | 'male';
-  traits?: Partial<Traits>;
-  values?: Partial<Values>;
-  norms?: HeldNorm[];
-  skills?: Record<string, Unit>;
-  /** Authored habits, copied in order. Invalid or over-bound setup throws RangeError. */
-  habits?: Habit[];
-  /** Authored expectations, copied in order. Invalid or over-bound setup throws RangeError. */
-  expectations?: ActionExpectation[];
-  body?: Partial<Omit<BodyState, 'injuries' | 'illnesses' | 'nextId'>>;
-  needs?: Partial<NeedReservoirs>;
-  relationships?: (Partial<Relationship> & {
-    otherId: PersonId;
-  })[];
-  /** Ids are optional (lane agenda+conscience): `createAgenda` assigns free ids to entries without one. */
-  commitments?: (Omit<Commitment, 'status' | 'id'> & {
-    id?: string;
-  })[];
-  goals?: Omit<Goal, 'status' | 'progress' | 'adoptedAt'>[];
-  voices?: {
-    voiceId: EntityId;
-    trust?: Unit;
-  }[];
-  /** Host phrase pack and names for narration; `createPerson` copies it to `Person.lexicon`. */
-  lexicon?: Lexicon;
-  /** Inherited aptitudes and attachment (1.8.0); `createPerson` copies it to `Person.family`. */
-  family?: Pick<FamilyState, 'aptitudes' | 'attachment'>;
-  /** Per-person bounds (2.0.0); `createPerson` applies them with `setRetention`. */
-  retention?: Retention;
-  /**
-   * Long-run faculties to turn on at creation (2.1): the same as calling `enableGists`, `enableYearbook`,
-   * `enableCharacterChange` and `enableSkillRetention` right after `createPerson`. Each is off when absent.
-   */
-  enable?: {
-    doze?: DozeContext;
-    bladder?: boolean;
-    /** Read-only suggestion score explanations, as with `enableSuggestionReasons(p)`. */
-    suggestionReasons?: boolean;
-    gists?: boolean;
-    yearbook?: boolean;
-    character?: boolean;
-    skillRetention?: boolean;
-    /** Accumulated exertion (2.6.0): the same as `enableFatigueStore(p)` after creation. */
-    fatigueStore?: boolean;
-    /** Fullness (2.8.0): the same as `enableFullness(p)` after creation. */
-    fullness?: boolean;
-    /** Promptings and turning away (2.4.0): the same as `enablePromptings(p, spec)` after creation. */
-    promptings?: PromptingsSpec;
-    /** Enable intrinsic exploration and play, using engineering defaults or bounded overrides. */
-    curiosity?: boolean | CuriositySpec;
-    /** Bounded planning: the same as `enablePlanning(p, spec)` after creation. */
-    planning?: PlanningSpec;
-    /** Evening self-review (2.7.0): the same as `enableReview(p, spec)` after creation. */
-    review?: ReviewSpec;
-    /** Self-set projects from what the person attends to. */
-    projects?: boolean | ProjectsSpec;
-    /** Keep started goal pursuits across decisions. */
-    persistence?: boolean | PersistenceSpec;
-  };
-}
 /** A known span of exertion after an act (see `Affordance.followedBy`). */
 export interface FollowOn {
   label?: string;
@@ -1675,45 +1574,6 @@ export interface ReviewState {
   last?: ReviewRecord;
   /** Commitment ids already reviewed (bounded). */
   seen?: string[];
-}
-/** What a host hands `enableReview`. */
-export interface ReviewSpec {
-  style?: ReviewStyle;
-  styleSource?: string;
-  at?: number;
-}
-/** What a host hands `enablePromptings`. */
-export interface PromptingsSpec {
-  reading?: PromptingReading;
-  readingSource?: string;
-  /** `cue` (2.9.0): what the response was learned for; see `PromptingResponse.cue`. */
-  responses?: {
-    id: string;
-    kind: PromptingResponseKind;
-    practice?: Unit;
-    cue?: string;
-  }[];
-  echoRate?: number;
-  /**
-   * Days over which disused practice halves (2.9.0), for hosts whose time runs short (a one-week game). Applies to
-   * every response of the person, including disuse since a response's last use. Absent = 60 days, as before.
-   * Read on every `enablePromptings` call: re-enabling without it returns the person to the default. Values outside
-   * (0, 36500] are ignored.
-   */
-  practiceHalfLifeDays?: number;
-}
-/** What the body is doing over an interval. */
-export interface LifeModifiers {
-  ageYears: number;
-  stage: LifeStage;
-  metabolism: number;
-  recovery: number;
-  learning: number;
-  /** Developmental maturity of planning/inhibition (child < 1, adult 1). Scales habit/impulse vs long-term terms. */
-  maturity: number;
-  maxFitness: Unit;
-  /** Annual mortality hazard from age alone (hosts may ignore). */
-  mortalityPerYear: number;
 }
 /** Input to OCC-lite appraisal. */
 export type SocialEventKind =

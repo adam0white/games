@@ -1,7 +1,6 @@
 /** F-2166 bookkeeping on real seed-7 nights: answers, expirations and a dropped choice stay truthful. */
 import { expect, it } from 'vitest';
 import { validateReplayFile } from '../src/sim/continuation.ts';
-import { isHF4 } from '../src/sim/hf4-person.ts';
 import {
   boardDefaults,
   cloneState,
@@ -10,7 +9,6 @@ import {
   newGame,
   onShift,
   queueInput,
-  replay,
   type StaffingDecision,
   staffingOptions,
   stationOf,
@@ -158,15 +156,6 @@ it('seed 42: an actual accepted takeover works the agreed station and ends at it
   const held = cookOf(s, taken?.cover ?? '').cover;
   expect(!held || held.until <= (taken?.until ?? 0) || held.station !== taken?.station).toBe(true);
 }, 120000);
-
-it('retired editions refuse while the current edition still builds and replays', () => {
-  for (const edition of ['pass@10', 'pass@13', 'pass@19']) {
-    expect(() => newGame(7, edition)).toThrow('Keep this file and start a new game');
-    expect(() => replay(7, [], undefined, edition)).toThrow('Keep this file and start a new game');
-  }
-  expect(isHF4(newGame(7, 'pass@20').chef)).toBe(true);
-  expect(isHF4(replay(7, [], undefined, 'pass@20').chef)).toBe(true);
-});
 
 it('replays the staffing night exactly and keeps later inputs equal', async () => {
   const { s } = night('leave', 1180);

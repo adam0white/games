@@ -43,6 +43,47 @@ function step(...args: StepArgs): ReturnType<typeof frameworkStep> {
 }
 export const MINUTE = 60_000;
 export const DAY = 86_400_000;
+export type Fidelity = NonNullable<StepArgs[1]['fidelity']>;
+/**
+ * The framework's solver can refuse a stretch of a body's time (`limit-exceeded`), and then refuses it on every try.
+ * A refused step changes nothing, so the same time is asked for in these other ways, in this order, until one is
+ * taken: its looser solver, which solves the same equations, and shorter spans. A run that is never refused takes
+ * the same steps as before, and a replay meets the same refusals.
+ */
+const WAYS: readonly (readonly [Fidelity['mode'], number])[] = [
+  ['daily', DAY],
+  ['daily', 10 * MINUTE],
+  ['fine', 10 * MINUTE],
+  ['daily', MINUTE],
+  ['fine', MINUTE],
+  ['daily', 1000],
+  ['fine', 1000],
+];
+type Taken = Extract<ReturnType<typeof frameworkStep>, { ok: true }>['value'];
+interface Crossing {
+  result: Taken;
+  /** Inputs that fall after the time reached. */
+  rest: Input[];
+  /** What the run was stepped with, when that was not the usual way. A paused run takes its answers the same way. */
+  fidelity?: Fidelity;
+}
+function cross(run: Run, from: number, until: number, all: Input[], paused?: Fidelity): Crossing {
+  const inputs: Input[] = JSON.parse(JSON.stringify(all));
+  const first = step(run, { until, inputs, ...(paused ? { fidelity: paused } : {}) });
+  if (first.ok || first.error.code !== 'limit-exceeded')
+    return { result: need(first), rest: [], ...(paused ? { fidelity: paused } : {}) };
+  let before = '';
+  for (const [mode, span] of WAYS) {
+    const to = Math.min(until, from + span);
+    if (`${mode}:${to}` === before) continue;
+    before = `${mode}:${to}`;
+    const fidelity: Fidelity =
+      mode === 'fine' ? { mode } : { mode, dayMs: DAY, anchor: Math.floor(from / DAY) * DAY };
+    const tried = step(run, { until: to, inputs: inputs.filter((i) => i.at <= to), fidelity });
+    if (tried.ok) return { result: need(tried), rest: inputs.filter((i) => i.at > to), fidelity };
+  }
+  return { result: need(first), rest: [] };
+}
 export type HostParts = Extract<PersonView, { kind: 'host' }>['parts'][number];
 export type Part<K extends HostParts['select']> = Extract<HostParts, { select: K }>['value'];
 export type Commitment = Part<'agenda'>['commitments'][number];
@@ -854,7 +895,15 @@ export function* stepPeople(
     inputs.push(...s.hfQueue.filter((input) => input.at <= target));
     s.hfQueue = s.hfQueue.filter((input) => input.at > target);
   }
-  let result = resumed ?? need(step(run, JSON.parse(JSON.stringify({ until: target, inputs }))));
+  const go = (inputs: Input[], paused?: Fidelity): Taken => {
+    const way = cross(run, runtime.at, target, inputs, paused);
+    // What could not go in yet waits with the rest of the queue.
+    s.hfQueue.push(...way.rest);
+    fidelity = way.fidelity;
+    return way.result;
+  };
+  let fidelity = s.hfPhase.fidelity;
+  let result = resumed ?? go(inputs);
   let alreadyRead = !!resumed;
   for (const input of inputs)
     if (input.kind === 'person.arrived')
@@ -875,6 +924,8 @@ export function* stepPeople(
         // HF results are detached and frozen; a snapshot serializes this one only when it is taken.
         result: result as unknown as StepResult,
       };
+      if (fidelity) s.hfPhase.fidelity = fidelity;
+      else delete s.hfPhase.fidelity;
       yield;
     } else alreadyRead = false;
     for (const e of result.events) {
@@ -888,9 +939,12 @@ export function* stepPeople(
       else if (e.person) events.push({ kind: e.data.kind, personId: e.person, at: e.at / MINUTE });
     }
     if (result.boundary.type === 'until') {
-      if (target === until) return events;
-      target = Math.min(until, target + sliceMinutes * MINUTE);
-      result = need(step(run, { until: target, inputs: [] }));
+      const short = result.at < target;
+      if (!short && target === until) return events;
+      if (!short) target = Math.min(until, target + sliceMinutes * MINUTE);
+      const due = short ? s.hfQueue.filter((i) => i.at <= target) : [];
+      if (due.length) s.hfQueue = s.hfQueue.filter((i) => i.at > target);
+      result = go(due);
       continue;
     }
     const { hfPhase, ...host } = s;
@@ -1080,7 +1134,10 @@ export function* stepPeople(
     }
     const due = candidate.hfQueue.filter((i) => i.at <= target);
     candidate.hfQueue = candidate.hfQueue.filter((i) => i.at > target);
-    result = need(step(run, JSON.parse(JSON.stringify({ until: target, inputs: [...receipts, ...due] }))));
+    const way = cross(run, runtime.at, target, [...receipts, ...due], fidelity);
+    candidate.hfQueue.push(...way.rest);
+    fidelity = way.fidelity;
+    result = way.result;
     for (const receipt of receipts) {
       if (receipt.kind !== 'action.resolved') continue;
       const settled = result.events.find(

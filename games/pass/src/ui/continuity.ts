@@ -26,9 +26,14 @@ import {
   validateKitchenChapter,
 } from '../sim/cast-chapter.ts';
 import { hf4KitchenTransfer, prepareHF4KitchenChapter } from '../sim/hf4-cast.ts';
-import { isHF4 } from '../sim/hf4-person.ts';
-import { type Export, exportRun, type GameState, newGameSlices, type Said } from '../sim/kitchen.ts';
-import { kitchenEdition } from '../sim/kitchen-edition.ts';
+import {
+  type Export,
+  exportRun,
+  GAME_VERSION,
+  type GameState,
+  newGameSlices,
+  type Said,
+} from '../sim/kitchen.ts';
 import { drain, type Slices } from '../sim/slices.ts';
 import { lab } from './lab.ts';
 import { labRecord } from './lab-record.ts';
@@ -96,7 +101,6 @@ export function continuity(
   let active = false;
   let skipped: SkippedCast[] = [];
   const assertActive = (state: GameState) => {
-    if (state.version !== 'pass@20') return;
     requireChapterAuthority(state.castChapter);
     if (
       !active ||
@@ -157,8 +161,8 @@ export function continuity(
   });
   const assembled = (make: (s: GameState) => Export): ContinuityExport | null => {
     const s = getState();
-    if (isWorking() || (s && s.version !== 'pass@20')) return null;
-    if (s?.version === 'pass@20') {
+    if (isWorking()) return null;
+    if (s) {
       try {
         assertActive(s);
       } catch {
@@ -178,13 +182,13 @@ export function continuity(
   const record = () => {
     const s = getState();
     if (!s || isWorking()) return null;
-    if (s.version === 'pass@20') {
-      try {
-        assertActive(s);
-      } catch {
-        return null;
-      }
+
+    try {
+      assertActive(s);
+    } catch {
+      return null;
     }
+
     return labRecord(s, '4.17.0', rows);
   };
   /** The lab's clock asks every minute. A kitchen that has not moved has nothing new to send. */
@@ -206,7 +210,7 @@ export function continuity(
   };
   const track = () => {
     const state = getState();
-    if (state?.version === 'pass@20') {
+    if (state) {
       try {
         assertActive(state);
       } catch {
@@ -240,7 +244,7 @@ export function continuity(
     stopTracking?.();
     active = false;
     const loadingState = incomingState ?? getState();
-    if (loadingState?.version === 'pass@20') {
+    if (loadingState) {
       requireChapterAuthority(loadingState.castChapter);
       if (
         value?.authority !== AUTHORITY ||
@@ -300,10 +304,8 @@ export function continuity(
             ? person.body.alive
             : !state.releasedCast?.includes(person.id) ||
               receipt?.checkpointDigest !==
-                (!isHF4(person)
-                  ? null
-                  : (await hf4KitchenTransfer(person, releaseProjection(state, person.id))).checkpoint
-                      .checkpointDigest))
+                (await hf4KitchenTransfer(person, releaseProjection(state, person.id))).checkpoint
+                  .checkpointDigest)
         )
           throw new Error('Saved receipt does not match the played kitchen checkpoint.');
       }
@@ -329,7 +331,7 @@ export function continuity(
       : (value?.recordingKey ?? `pass-group-${crypto.randomUUID()}`);
     rows = structuredClone(value?.oneCast ?? []);
     pending = null;
-    active = loadingState?.version === 'pass@20';
+    active = !!loadingState;
     await gate();
     report(skippedMessage());
   }
@@ -358,7 +360,7 @@ export function continuity(
       lab.allowPersonaRecording(false);
     };
     const freshLocal = async () => {
-      const next = await make(newGameSlices(seed, 'pass@20'));
+      const next = await make(newGameSlices(seed, GAME_VERSION));
       if (epoch !== generation) throw new Error('Notebook replaced during admission.');
       reset();
       localOnly = true;
@@ -400,7 +402,7 @@ export function continuity(
       chapter.initial.claims = structuredClone(chapter.claims);
       if (chapter.blocked.length) chapter.initial.skipped = chapter.blocked.map((item) => item.castId);
     }
-    const next = await make(newGameSlices(seed, 'pass@20', chapter?.initial));
+    const next = await make(newGameSlices(seed, GAME_VERSION, chapter?.initial));
     reset();
     if (!chapter) {
       await gate();
@@ -426,22 +428,14 @@ export function continuity(
     await ready;
     const s = getState(),
       epoch = generation;
-    if (
-      isWorking() ||
-      !s ||
-      (s.version !== 'pass@13' && !kitchenEdition(s)) ||
-      !shelf.enabled ||
-      fileOrigin ||
-      localOnly
-    )
+    if (isWorking() || !s || !shelf.enabled || fileOrigin || localOnly) return;
+
+    try {
+      assertActive(s);
+    } catch {
       return;
-    if (s.version === 'pass@20') {
-      try {
-        assertActive(s);
-      } catch {
-        return;
-      }
     }
+
     const minute = s.minute;
     const blockedWrites: string[] = [];
     const canWritePortable = (cast: (typeof CAST)[number]) => {
@@ -460,9 +454,9 @@ export function continuity(
         p = s.people.find((p) => p.id === id),
         parent = heads[cast.castId];
       if (!p) continue;
-      if (!p.body.alive && !(isHF4(p) && s.releasedCast?.includes(id))) {
+      if (!p.body.alive && !s.releasedCast?.includes(id)) {
         if (parent && !parent.terminal) {
-          if (isHF4(p) && portablePassport(parent) && !canWritePortable(cast)) continue;
+          if (portablePassport(parent) && !canWritePortable(cast)) continue;
           const terminal = await closePersonaBranch(parent, source(), p.now);
           if (epoch !== generation || getState() !== s) return;
           await shelf.request({ action: 'put', envelope: terminal });
@@ -475,7 +469,7 @@ export function continuity(
         }
         continue;
       }
-      if (!s.releasedCast?.includes(id) || !isHF4(p)) continue;
+      if (!s.releasedCast?.includes(id)) continue;
       try {
         if (!canWritePortable(cast)) continue;
         const transfer = await hf4KitchenTransfer(p, releaseProjection(s, id));
@@ -588,7 +582,7 @@ export function continuity(
             const candidate = pending,
               epoch = generation;
             const state = getState();
-            if (state?.version === 'pass@20') {
+            if (state) {
               try {
                 assertActive(state);
               } catch {

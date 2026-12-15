@@ -46,7 +46,8 @@ import type {
   NewInput,
   Page,
 } from '../sim/types.ts';
-import { openCall } from './call.ts';
+import { type CallOptions, openCall } from './call.ts';
+import { callAtAddress } from './call-address.ts';
 import { freshCanonicalWeek } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
@@ -545,7 +546,16 @@ export async function start() {
     runKey: () => s?.seed ?? 'title',
     getLogs: () => s?.log.slice(-40).map((line) => line.text) ?? [],
   });
-  if (new URLSearchParams(location.search).get('with') === 'halil') playHalil();
+  const call = callAtAddress();
+  if (call)
+    showCall({
+      ...call,
+      bothWays: true,
+      // A new page, because this one may have been opened without recording.
+      leave: () => location.replace(location.pathname),
+      screen: call.keep ? (name) => lab.screen(name) : () => {},
+    });
+  else if (new URLSearchParams(location.search).get('with') === 'halil') playHalil();
   else if (!s) title();
   finishStartup();
 }
@@ -584,19 +594,15 @@ function playCall(): boolean {
   const keep = siteStorage();
   const before = keep && (loadCall(keep)?.before ?? bothFinished(keep));
   if (!keep || !before) return false;
+  showCall({ keep, before, leave: title, screen: (name) => lab.screen(name) });
+  return true;
+}
+function showCall(options: Omit<CallOptions, 'look' | 'sound'>) {
   loadGeneration++;
   destroyScene();
   cancelAnimationFrame(raf);
   s = null;
-  openCall(app, {
-    keep,
-    before,
-    look: sceneLook(),
-    sound: readPref('murmur-warning-muted') !== '1',
-    leave: title,
-    screen: (name) => lab.screen(name),
-  });
-  return true;
+  openCall(app, { ...options, look: sceneLook(), sound: readPref('murmur-warning-muted') !== '1' });
 }
 
 /** A week whose copy this version refused to open. */

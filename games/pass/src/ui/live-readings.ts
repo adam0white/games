@@ -1,6 +1,6 @@
 /** Current self knowledge. Other people's hidden feelings and learning stay private. */
 import type { AffectReading } from '@adam0white/human-framework';
-import { communityRun, isHF4, type Person } from '../sim/hf4-person.ts';
+import { communityRun, type Person } from '../sim/hf4-person.ts';
 
 const feelingNames: Record<AffectReading['emotions'][number]['id'], string> = {
   joy: 'glad',
@@ -22,7 +22,6 @@ const feelingNames: Record<AffectReading['emotions'][number]['id'], string> = {
 };
 
 export function liveReadingWords(observer: Person, target: Person): string[] {
-  if (!isHF4(observer)) return [];
   const view = communityRun(observer).inspect({
     perspective: { kind: 'person', observer: observer.id },
     people: [target.id],

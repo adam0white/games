@@ -5,7 +5,7 @@ for (const checked of [false, true]) {
     await page.route('https://human.adamwhite.work/**', (route) => route.fulfill({ status: 204, body: '' }));
     await page.goto('/');
     await page.evaluate(async () => {
-      const { openFeedback } = await new Function('return import("/src/ui/feedback.ts")')();
+      const { openFeedback } = await new Function('return import("/pass/src/ui/feedback.ts")')();
       const target = window as unknown as { choices: boolean[]; notes: unknown[] };
       target.choices = [];
       target.notes = [];

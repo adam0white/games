@@ -7,10 +7,7 @@ import {
   boardDefaults,
   forkState,
   type GameState,
-  memberOf,
   nameOf,
-  onShift,
-  promisesOn,
   queueInputSlices,
 } from '../sim/kitchen.ts';
 import { drain, type Slices } from '../sim/slices.ts';
@@ -21,8 +18,7 @@ export function boardMoneyEstimate(s: BoardMoneyState) {
   const plan = planOf(s.night);
   const nights = weekOf(plan.week).weekdays.filter((day) => day >= plan.weekday).length;
   const wages = s.crew.filter((m) => !m.founder && !m.left).reduce((sum, m) => sum + m.wage, 0);
-  const bill =
-    weekOf(plan.week).bill + s.carry + s.wagesDue + (promisesOn(s) ? (s.seen ?? 0) : 0) + wages * nights;
+  const bill = weekOf(plan.week).bill + s.carry + s.wagesDue + (s.seen ?? 0) + wages * nights;
   const need = Math.max(0, bill - s.till);
   return { bill, nights, need, average: nights > 0 ? Math.ceil(need / nights / 10) * 10 : 0 };
 }
@@ -47,7 +43,7 @@ const EARLY_LEAVES = 18 * 60 + 24;
  * empty while the early table waits. It names the cook, the break and the station; it changes nothing.
  */
 export function earlyCoverageWarnings(s: GameState, rows: readonly BoardRow[]): string[] {
-  if (!['pass@18', 'pass@20'].includes(s.version) || s.night > 3) return [];
+  if (s.night > 3) return [];
   const agreed = s.board?.agreed ? s.board.rows : [];
   const place: Record<string, string> = { grill: 'grill', cold: 'cold side' };
   const out: string[] = [];
@@ -165,31 +161,12 @@ export function plannedBreakText(s: GameState, rows: readonly BoardRow[], row: B
 
 export function openingBoard(s: GameState): BoardRow[] {
   const rows = boardDefaults(s);
-  const ids = onShift(s);
-  // Panel edition never assigns relief without a player's choice. Previous choices survive.
-  if (['pass@17', 'pass@18', 'pass@20'].includes(s.version))
-    return rows.map((row) => ({
-      ...row,
-      cover: s.previousBoard?.some((old) => old.cook === row.cook) ? row.cover : null,
-    }));
-  // Preserve deliberate gaps for a returning crew. A new relief cook can fill old gaps.
-  const sameCrew =
-    s.previousBoard?.length === ids.length && ids.every((id) => s.previousBoard?.some((r) => r.cook === id));
-  if (sameCrew) return rows;
-  for (const row of rows) {
-    if (row.cover) continue;
-    row.cover =
-      ids.find(
-        (id) =>
-          id !== row.cook &&
-          memberOf(s, id).home === 'dish' &&
-          rows.every(
-            (other) =>
-              (other.cook !== id && other.cover !== id) || Math.abs(other.breakAt - row.breakAt) >= 20,
-          ),
-      ) ?? null;
-  }
-  return rows;
+
+  // The plan never assigns relief without a player's choice. Previous choices survive.
+  return rows.map((row) => ({
+    ...row,
+    cover: s.previousBoard?.some((old) => old.cook === row.cook) ? row.cover : null,
+  }));
 }
 
 export function sameBoard(a: BoardRow[], b: BoardRow[]): boolean {
