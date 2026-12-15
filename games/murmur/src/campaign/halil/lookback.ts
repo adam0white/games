@@ -57,6 +57,13 @@ export const heldBefore = (s: Story, card: Card): boolean =>
 export const heldElsewhere = (s: Story, card: Card): boolean =>
   CARDS.slice(0, CARDS.indexOf(card)).some((c) => s.did[c.id]?.outcome === 'insisted');
 
+/** He began this by himself, and the last time it came up you had left it to him. The day you did. */
+export function leftBefore(s: Story, card: Card): string | undefined {
+  if (s.did[card.id]?.outcome !== 'alone') return;
+  const before = CARDS.slice(0, CARDS.indexOf(card)).findLast((c) => c.thread === card.thread);
+  return before && s.did[before.id]?.left ? dayName(before.part) : undefined;
+}
+
 const daysOf = (cards: readonly Card[]) => {
   const days = [...new Set(cards.map((c) => c.part))].map((part) => dayName(part).replace('Ramadan ', ''));
   return `Ramadan ${days.length < 2 ? days.join('') : `${days.slice(0, -1).join(', ')} and ${days.at(-1)}`}`;
@@ -66,10 +73,12 @@ export function howItCame(s: Story, t: Thread): string {
   const on = (outcome: string) => CARDS.filter((c) => c.thread === t && s.did[c.id]?.outcome === outcome);
   const said = on('said');
   const alone = on('alone');
+  const left = CARDS.filter((c) => c.thread === t && s.did[c.id]?.left);
   const held = heldOn(s, t);
   const parts = [
     said.length && `You said it on ${daysOf(said)}.`,
     held.length && `You held it on ${daysOf(held)}.`,
+    left.length && `You left it to him on ${daysOf(left)}.`,
     alone.length
       ? `He began to do it himself on ${daysOf(alone.slice(0, 1))}.`
       : said.length || held.length
@@ -97,7 +106,13 @@ export function moments(s: Story): string[] {
     );
   const quietOn = CARDS.find(
     (c) =>
-      c.part < 4 && s.did[c.id]?.outcome === 'undone' && s.did[c.id]?.move === 'quiet' && wouldHaveDone(s, c),
+      c.part < 4 &&
+      s.did[c.id]?.outcome === 'undone' &&
+      s.did[c.id]?.move === 'quiet' &&
+      // Leaving it to him was a choice with something to show for it, and a card that passed asked you nothing.
+      !s.did[c.id]?.left &&
+      !s.did[c.id]?.auto &&
+      wouldHaveDone(s, c),
   );
   if (out.length < 2 && quietOn) {
     const cue = textOf(quietOn.id).waiting;
