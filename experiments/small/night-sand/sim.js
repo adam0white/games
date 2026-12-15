@@ -10,7 +10,7 @@ export const BEDS = [
   { kind: 'sieve', fineShare: 0.49, target: 100 },                 // 4 the mesh sorts
   { kind: 'lamp', x: 80, y: 114, peak: 30 },                        // 5 a deep hole must be wide
   { kind: 'glass', neckX: 45, throat: 2, bowlDx: 22, top: 113, lineY: 132, gateX: 21, aim: 49 }, // 6 bend the stream
-  { kind: 'pile', x: 60, base: 130, markY: 96 },                   // 7 pile it high
+  { kind: 'pile', x: 60, base: 122, markY: 106 },                  // 7 pile it high
   { kind: 'layers' },                                             // 8 order matters: ochre, then blue
   { kind: 'glass', neckX: 60, throat: 2, bowlDx: 0, top: 113, lineY: 134, rim: 44, byHand: true }, // 9 fill the hourglass by hand
   { kind: 'lamp', x: 60, y: 122, peak: 9, hopper: true },          // 10 shut the hopper, then dig
@@ -546,8 +546,9 @@ function measure(s) {
     for (let x = g.x - 1; x <= g.x + 1; x++) top = Math.min(top, columnTop(s, x));
     g.top = top;
     s.progress = clamp((g.base - top) / (g.base - g.y), 0, 1);
-    success = !s.hand.down && top <= g.y;
-    hold = 30;
+    // The pile must stand: a fresh column can pass the star and slump right after (2026-12-15).
+    success = !s.hand.down && !s.spill.length && top <= g.y;
+    hold = 60;
   } else if (s.kind === 'layers') {
     const { jar } = g;
     let ochre = 0, blue = 0, ochreY = 0, blueY = 0;

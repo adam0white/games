@@ -144,7 +144,7 @@ const show = screens(['menu', 'solo', 'options', 'friend', 'gone', 'paused', 'en
 
 // ---------------------------------------------------------------- lab recording
 // Opened from the small games' home (?from=small), the menu and end cards get the way back, and a won match is reported there.
-const rec = home(lab('duel', { lang }), { slug: 'duel', back: ['#menu .card', '#half0'], lang });
+const rec = home(lab('duel', { lang, notice: 'b' }), { slug: 'duel', back: ['#menu .card', '#half0'], lang });
 // Options (kit/settings.js): each has a recorded default, and snapshot() goes into every match's record.
 const set = settings('duel', OPTIONS, { rec });
 mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => tr(on ? 'musicOn' : 'musicOff') });
