@@ -594,7 +594,7 @@ if (query.get('test') === '1') window.bellsPicture = async () => { const p = pic
 if (query.get('test') === '1') window.bellsAdvance = seconds => { if (mode === 'play') { for (let i = 0; i < Math.ceil(Math.min(120, Math.max(0, seconds)) / DT) && mode === 'play'; i++) update(); } return window.bellsState(); };
 applyPalette(); menu(); requestAnimationFrame(frame);
 // The notice is on the menu card, seen before Play; the switch is on the pause card.
-Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', margin: '4px auto 0' }); // pinned, it covered More games on a phone
+Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', margin: '4px auto 0', maxWidth: '100%' }); // pinned, it covered More games on a phone
  rec.toggle($('paused').firstElementChild);
 // A daily link (Today, a shared day card) starts the daily at once only for a player who has played here. A first visit
 // stays on the menu with the daily chosen, the switch beside the notice, and the Daily button as its Start: the clock and

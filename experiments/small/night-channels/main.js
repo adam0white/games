@@ -517,5 +517,5 @@ requestAnimationFrame(frame);
 
 // The notice is under the garden from the first moment (this page has no start card); the switch is on the pause card.
 // In the page, not pinned: the pinned chip covered Daily garden and Gardens on a phone.
-Object.assign(rec.notice(document.querySelector('footer'))?.style ?? {}, { position: 'static', transform: 'none', margin: '2px auto 6px' });
+Object.assign(rec.notice(document.querySelector('footer'))?.style ?? {}, { position: 'static', transform: 'none', margin: '2px auto 6px', maxWidth: '100%' });
 rec.toggle(get('paused').firstElementChild);
