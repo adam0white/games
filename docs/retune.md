@@ -36,7 +36,13 @@ rule for when its numbers are enough, a list of what a pass may change, and a lo
    information and form the group "unknown". Touch phones that report pixel ratio 1 form the group "emulated": test
    browsers report 1, real phones report 2 or more. First sessions on a device listed in the private file
    `~/lab-mine/retune/known-devices.json` (`{"devices": ["<signature>", ...]}`, the owner's and testers' devices; never
-   commit it) are left out and counted apart.
+   commit it) are left out and counted apart. So are the first sessions of a **known visitor**: a browser that has signed
+   in to the private notes page (it then holds `notes.k`, the same flag that shows the notes button). Since 2026-12-15 the
+   kit recorder writes a bare `env.known: true` in each of its runs, never the tester's id, and one marked run marks all of
+   that browser's play, earlier runs included. An unmarked browser is not proven to be an outsider: the mark is per
+   browser and per host, so a tester must have opened the notes page on the host they play on.
+   The story games' recorder (`lab/packages/lab-client`) puts the same yes on each record's envelope (`known: true`). With
+   `--all` the report ends with a "Story games" table from the envelopes: sessions, browsers, and how many are known.
 
    The 10 matches the first stage of the stranger gate in `docs/publishing.md`. Below the rule, log the numbers, write
    "no change, sample too small" and what sample would be enough, and stop for that game.
@@ -153,14 +159,15 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
 - **Logs:** one JSON line per run with counts (`{"retune":"ok",...}`); never ids or report text. R2 trace spans hold
   object keys, which contain player ids, as the human-framework Worker's traces already do (kept seven days).
 - **Deploy:** `cd workers/retune && npx wrangler deploy` from a clean checkout of `main`. Roll back with
-  `npx wrangler rollback <version-id>`. A one-off real run: deploy with `--triggers "<minute> <hour> * * *"` a few
-  minutes ahead, wait for it, then deploy again without the flag. Locally against the real bucket: copy `wrangler.jsonc`,
+  `npx wrangler rollback <version-id>`. A one-off real run: deploy with
+  `--triggers "<minute> <hour> * * *" "23 9 */2 * *" "47 10 * * TUE"`, the time at least 20 minutes ahead (on 2026-12-15 a
+  time 4 minutes ahead did not fire), wait for it, then deploy again without the flag. Locally against the real bucket: copy `wrangler.jsonc`,
   add `"remote": true` to the R2 binding, run `npx wrangler dev -c <copy> --test-scheduled` and open
   `/__scheduled?cron=23+9+*/2+*+*`; delete the copy after.
 
-The Mac scheduled task stays until the cloud run has produced a report on its own schedule (first due 2026-12-09
-09:23 UTC; a one-off run on 2026-12-08 08:41 UTC matched the local report); after that, a pass can start from the
-cloud report instead of step 1.
+The Mac scheduled task starts each pass from the cloud report (the owner, 2026-12-15, bead lab-ulsb). It builds the report
+locally only when the cloud run failed or is missing. The scheduled 2026-12-09 cloud report matched a local rebuild from
+the same index rows, line for line.
 
 ## Aggregates
 
@@ -188,7 +195,7 @@ answered or skipped, and how each of these differs between builds and channels.
   ("endless wave 5"), or a stage and outcome ("night 3, dawn"); anything else, or id-shaped, becomes `(other)`. A setting
   value picked by fewer than k browsers becomes `(other)` too (one game has a boat-name setting). `validate()` is an
   allowlist of every field and the job writes nothing if one falls outside it; `scripts/agg.test.mjs` injects ids and
-  typed sentences into every record string. Owner and tester devices (`known-devices.json`), emulated phones and agent
+  typed sentences into every record string. Owner and tester devices (`known-devices.json`), browsers marked `env.known` (`ALGO` 3), emulated phones and agent
   runs are left out before anything is counted.
 - **Minimum group, k = 3:** a total or cell is written only when at least 3 distinct browsers and 3 distinct device
   signatures played in it. Browsers overcount people (ids churn), signatures undercount them, so both must reach it. The
@@ -205,8 +212,10 @@ answered or skipped, and how each of these differs between builds and channels.
   first run) and writes only periods that ended at least three days ago.
 - **Idempotent, never emptier:** `index.json` beside the objects records each period's source index rows, history start
   and the week it was observed to. A period is rewritten only from at least as many rows with the same history start: when
-  rows grew, when `ALGO` went up, or during its 35-day settle window (late records, "came back after 28 days"). After the
+  rows grew, when `ALGO` went up, when a browser in it has since been marked as a known visitor, or during its 35-day settle window (late records, "came back after 28 days"). After the
   raw history has moved (records expiring), the history start differs and old periods are never rewritten.
+  One exception to "never emptier": a stored period that known visitors, marked later, bring under k or to nothing is
+  deleted, under the same two conditions (same history start, no fewer rows). `agg-status.json` counts them as `removed`.
 - **Where, and the switch:** the Worker variable `AGG_LONG_TERM` (`wrangler.jsonc` `vars`). It shipped `"off"`: the job
   writes a dry run to `private/retune/agg-dry/v1/` (expires at 180 days like the rest of `private/`) and its status to
   `private/retune/agg-status.json`. `"on"` writes `stats/v1/` in `hf-lab`, a prefix with no lifecycle rule (not `agg/`,

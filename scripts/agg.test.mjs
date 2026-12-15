@@ -192,8 +192,13 @@ test('the Worker job: dry by default, each period written once, never overwritte
 });
 
 test('shouldWrite: more rows or a new algorithm rewrite; fewer rows or moved history never do', () => {
-  const doc = (rows, historyFrom = '2026-11-15', observedUntil = '2026-W50', to = '2026-12-06', algo = 1) => ({ algo, to, source: { rows, historyFrom, observedUntil } });
+  const doc = (rows, historyFrom = '2026-11-15', observedUntil = '2026-W50', to = '2026-12-06', algo = 1, browsers = 5) => ({ algo, to, source: { rows, historyFrom, observedUntil }, total: { browsers } });
   const old = { rows: 10, historyFrom: '2026-11-15', observedUntil: '2026-W49', algo: 1 };
+  // Long settled (2027-03): only a browser marked as a known visitor since then rewrites it.
+  const settled = { ...old, browsers: 5 };
+  assert.equal(shouldWrite(settled, doc(10), '2027-03-01'), null);
+  assert.equal(shouldWrite(settled, doc(10, undefined, undefined, undefined, 1, 4), '2027-03-01'), 'known visitors');
+  assert.equal(shouldWrite(settled, doc(10, '2026-12-01', undefined, undefined, 1, 4), '2027-03-01'), null);
   assert.equal(shouldWrite(null, doc(1), '2026-12-09'), 'new');
   assert.equal(shouldWrite(old, doc(9), '2026-12-09'), null);
   assert.equal(shouldWrite(old, doc(20, '2026-11-20'), '2026-12-09'), null);
@@ -239,4 +244,32 @@ test('subgroup details: fresh first sessions, settings and end-question answers 
   validate(week);
   const lower = aggregate({ records: recs, since: '2026-11-15', last: '2026-11-30', k: 2 }).docs.find(d => d.kind === 'week');
   assert.ok(lower.total.freshDetail && lower.total.settings.look.browsers === 3);
+});
+
+test('a browser marked as a known visitor is in no aggregate, earlier play included', () => {
+  const base = [1, 2, 3, 4].map(p => run(p, p, MON + p * 3600e3, 'lantern', { w: 380 + p }));
+  const later = run(4, 40, MON + 10 * 3600e3, 'lantern', { w: 384 }); later.data.env.known = true;
+  const total = records => aggregate({ records, since: '2026-11-15', last: '2026-12-06', k: 1 }).docs.find(d => d.kind === 'week').total;
+  assert.equal(total(base).browsers, 4);
+  assert.equal(total([...base, later]).browsers, 3); assert.equal(total([...base, later]).runs, 3);
+});
+
+test('a stored period that a known visitor brings under k is removed; one whose raw history has moved is kept', async () => {
+  const base = [1, 2, 3].map(p => run(p, p, MON + p * 3600e3, 'lantern', { w: 380 + p }));
+  const later = run(3, 40, NOW - DAYMS, 'lantern', { w: 383 }); later.data.env.known = true;
+  const week = `${AGG_PREFIX.on}lantern/week/`, weeks = b => [...b.store.keys()].filter(k => k.startsWith(week));
+  const before = fakeBucket(base);
+  await runAggregate({ bucket: before, now: NOW, mode: 'on', log: quiet, k: 3 });
+  assert.equal(weeks(before).length, 1);
+  const after = moved => {
+    const b = fakeBucket([...base, later]);
+    for (const [k, v] of before.store) if (k.startsWith(AGG_PREFIX.on)) b.store.set(k, v);
+    if (moved) { const k = `${AGG_PREFIX.on}index.json`, i = JSON.parse(b.store.get(k)); for (const w of Object.values(i.written)) w.historyFrom = '2026-11-01'; b.store.set(k, Buffer.from(JSON.stringify(i))); }
+    return b;
+  };
+  const b = after(false), s = await runAggregate({ bucket: b, now: NOW, mode: 'on', log: quiet, k: 3 });
+  assert.ok(s.removed >= 1); assert.equal(weeks(b).length, 0);
+  assert.ok(!Object.keys(JSON.parse(b.store.get(`${AGG_PREFIX.on}index.json`)).written).some(k => k.startsWith(week)), 'and from the index');
+  const m = after(true), t = await runAggregate({ bucket: m, now: NOW, mode: 'on', log: quiet, k: 3 });
+  assert.equal(t.removed, 0); assert.equal(weeks(m).length, 1);
 });

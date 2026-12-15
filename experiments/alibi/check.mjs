@@ -630,6 +630,9 @@ async function runDaily(page, profile) {
     const after = await state(page);
     assert.notEqual(after.frame, before.frame, 'Enter goes to the alibi\'s time');
     assert.equal(after.stars, before.stars, 'Enter before the alibi time is in view costs no star');
+    await page.keyboard.press('Enter'); await delay(200);
+    assert.equal((await state(page)).stars, before.stars, 'one Enter at the alibi time takes up the stamp and accuses nobody');
+    await page.keyboard.press('1'); await delay(120); // puts the stamp down
     assert.equal(after.screen, 'play', 'and accuses no one');
     assert.equal(after.selected, 0); }
   await accuse(page, expected.culprit);

@@ -31,7 +31,7 @@ import { fetchRecords } from './lab-mine.mjs';
 import { DAY, addDays, buildReport, dayOf, daysFrom } from './retune-core.mjs';
 
 // The numbers and the text live in retune-core.mjs (shared with the cloud Worker in workers/retune); re-exported here.
-export { RULE, sampleVerdict, signature, stageOf, bucket, rageTaps, model, windowStats, report, buildReport } from './retune-core.mjs';
+export { RULE, sampleVerdict, signature, stageOf, bucket, rageTaps, model, storyStats, windowStats, report, buildReport } from './retune-core.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 

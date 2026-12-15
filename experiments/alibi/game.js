@@ -18,7 +18,7 @@ import {
 } from './sim.js';
 import {
   W, H, INK, CREAM, GOLD, rect, text, star, clock, place, animal, costume, signature,
-  sky, roomLayout, roomPoint, house, trace, eventIcon, heldItem, stamp, hand, SIGN,
+  sky, roomLayout, roomPoint, house, trace, eventIcon, heldItem, stamp, hand as drawHand, SIGN,
 } from './art.js';
 const tip = keyLine(() => t('keys')); // with ?keys=1 (docs/agent-play.md)
 
@@ -26,6 +26,7 @@ const $ = id => document.getElementById(id);
 const canvas = $('c');
 const g = canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
+const hand = (...at) => { if (params.get('hint') !== '0') drawHand(...at); }; // ?hint=0: no pointing hand, as in kit/hint.js
 const KEY = 'alibi-save';
 // A new player's first Play opens the practice case (note #260). alibi-practice: '1' once practice has been opened.
 const PRACTICE_KEY = 'alibi-practice';
@@ -1059,6 +1060,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (!playing()) return;
+  const armed = stampArmed;
   stampArmed = false;
   if (e.key.toLowerCase() === 'n') {
     if (c.practice) return;
@@ -1079,7 +1081,9 @@ addEventListener('keydown', e => {
     // that time is in view (the same playtest: on case 1 Enter accused under "Tap the alibi to jump to 7:10" and cost
     // a star). Shift and a number still accuses from anywhere.
     if (teachingCue(board[beatNow()]) === 'jump') { scrub(jumpMark(cast[selected], beatNow()).beat, true); return; }
-    accuseId(selected);
+    // The first Enter takes up the stamp, as a tap on it does; the second accuses. One press cost stars when Enter was
+    // meant to go on (2026-12-15 playtests).
+    if (!armed || e.repeat) stampArmed = true; else accuseId(selected);
   }
 });
 
