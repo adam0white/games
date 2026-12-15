@@ -4,7 +4,7 @@
  * "I had an urge to skim"), so none of them may reach a player: `test/plain-words.test.ts` checks that.
  */
 import type { ClosedDay } from './hf4-run.ts';
-import type { Person, SuggestionResolution } from './historical-display.ts';
+import type { Person, SuggestionResolution } from './person-types.d.ts';
 
 export interface SpokenAnswer {
   text: string;

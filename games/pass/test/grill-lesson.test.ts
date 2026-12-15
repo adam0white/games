@@ -3,11 +3,10 @@
  * or felt/voice outcome. Compliance after ordinary insist is not voluntary assent.
  */
 import { beforeAll, expect, it } from 'vitest';
-import { replayExport, validateReplayFile } from '../src/sim/continuation.ts';
+import { replayExport } from '../src/sim/continuation.ts';
 import { communityRun, interrupt, verifyCommunity } from '../src/sim/hf4-person.ts';
 import {
   boardDefaults,
-  type cloneState,
   copyKitchen,
   exportRun,
   fingerprint,
@@ -18,14 +17,10 @@ import {
   personOf,
   queueInput,
   replay,
-  restoreState,
   stationOf,
   step,
 } from '../src/sim/kitchen.ts';
 import { attentionAvailable, grillLessonAvailable } from '../src/sim/kitchen-edition.ts';
-import historicalExport from './fixtures/grill-lesson-historical-public-export.json';
-import historicalMeta from './fixtures/grill-lesson-historical-public-export.meta.json';
-import native from './fixtures/grill-lesson-native-modified.json';
 import prefix from './fixtures/grill-lesson-prefix.json';
 
 const raw = (s: ReturnType<typeof newGame>) => JSON.parse(fingerprint(s));
@@ -129,42 +124,6 @@ it('does not credit food work when the learner modifies the ordinary request to 
     step(cold);
   }
   expect(raw(cold)).toEqual(raw(s));
-}, 300_000);
-
-/** The original historical native unit body is byte-exact and inert in
- * archive/evidence/2026-11-02-pass-ci-corrections/grill-lesson-historical-native-unit.ts.txt.
- * Its provenance is retained there and in native.meta; it is not executed current coverage.
- * The unaltered /1 fixture must refuse under current guest rules, preserving the original.
- */
-it('refuses the unaltered historical native archive and tells the player to keep it and start fresh', () => {
-  const original = JSON.stringify(native);
-  expect(native.meta.archiveVerified).toBe(true);
-  expect(native.checkpoint.hf4.schema).toBe('pass-hf4/1');
-  expect(() =>
-    restoreState(structuredClone(native.checkpoint) as unknown as ReturnType<typeof cloneState>),
-  ).toThrow('Keep this file. This kitchen needs a new game.');
-  expect(JSON.stringify(native)).toBe(original);
-}, 300_000);
-
-/** The file is a genuine R3 public export serialized before any mutation (generator and source hashes in the .meta sidecar), and the
- * generator proved it VALID under R3's own strict replay. Its three input counts agree, so a refusal here is not an artefact of a
- * malformed file. The refusal shows only that current strict replay does not accept an R3 export; it does not show R3 validity.
- */
-it('refuses the internally consistent historical R3 public export under current strict replay', async () => {
-  const ex = historicalExport as unknown as Parameters<typeof validateReplayFile>[0] & {
-    inputs: unknown[];
-    state: { inputs: unknown[]; applied: number; minute: number };
-  };
-  expect(ex.inputs).toHaveLength(historicalMeta.prefix.inputs);
-  expect(ex.state.inputs).toHaveLength(ex.inputs.length);
-  expect(ex.state.applied).toBe(ex.inputs.length);
-  expect(ex.state.minute).toBe(historicalMeta.prefix.minute);
-  expect(ex.state.inputs).toEqual(ex.inputs);
-  expect(historicalMeta.listsAgree).toBe(true);
-  expect(historicalMeta.validUnderR3Replay).toBe(true);
-  await expect(validateReplayFile(ex)).rejects.toThrow(
-    'Keep this file and start a new game. This kitchen uses different guest request rules.',
-  );
 }, 300_000);
 
 it('does not offer a second lesson to a learner already working at the grill', () => {

@@ -4,11 +4,7 @@ import { lira } from './words.ts';
 
 /** Private offers have one answer per notebook. Reading availability never changes the run. */
 export function offerUnavailable(s: GameState, who: string): string | null {
-  if (
-    s.version === 'pass@20' &&
-    (!!s.privateAccounts?.[who] ||
-      s.said.some((line) => line.who === who && line.text === PRIVATE_CLUES[who]))
-  )
+  if (s.privateAccounts?.[who] || s.said.some((line) => line.who === who && line.text === PRIVATE_CLUES[who]))
     return 'You already heard this account. You can ask about what they said during service.';
   if (s.inputs.some((i) => i.kind === 'cast-talk' && i.who === who && i.choice === 'listen'))
     return 'You already heard this account. You can ask about what they said during service.';
@@ -16,7 +12,6 @@ export function offerUnavailable(s: GameState, who: string): string | null {
   if (!cook.here || cook.gone) return 'They are away from the kitchen. Ask when they return.';
   if (personOf(s, who).activity)
     return 'They are busy with their current work or break. Ask when they are free.';
-  if (s.phase === 'return') return 'This kitchen chapter has ended.';
   return null;
 }
 

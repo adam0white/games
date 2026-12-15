@@ -60,16 +60,6 @@ export function acceptKitchenShift(p: Person, now: number) {
   });
 }
 
-export function makeCook(
-  _id: CookId,
-  _seed: number,
-  _now: number,
-  _edition = 'pass@9',
-  _plainNarration = true,
-): Person {
-  throw new Error('Keep this file and start a new game. This kitchen uses an older version.');
-}
-
 // ---------- hires ----------
 
 export interface HireTemplate {
@@ -134,17 +124,3 @@ export const HIRES: readonly HireTemplate[] = [
 ];
 
 export const hireTemplate = (id: string): HireTemplate | undefined => HIRES.find((h) => h.id === id);
-
-export function makeHire(
-  _t: HireTemplate,
-  _seed: number,
-  _now: number,
-  _edition = 'pass@9',
-  _plainNarration = true,
-): Person {
-  throw new Error('Keep this file and start a new game. This kitchen uses an older version.');
-}
-
-export function makeChef(_seed: number, _now: number, _plainNarration = true): Person {
-  throw new Error('Keep this file and start a new game. This kitchen uses an older version.');
-}

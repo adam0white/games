@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { replayExport, validateReplayFile } from '../src/sim/continuation.ts';
 import {
@@ -11,15 +10,6 @@ import {
   queueInput,
   step,
 } from '../src/sim/kitchen.ts';
-
-it('keeps the historical full notebook unchanged and refuses it', async () => {
-  const file = JSON.parse(
-    readFileSync(new URL('./fixtures/followup-pass@13-before.json', import.meta.url), 'utf8'),
-  );
-  const original = structuredClone(file);
-  await expect(validateReplayFile(file)).rejects.toThrow('Keep this file and start a new game');
-  expect(file).toEqual(original);
-});
 
 function currentRun() {
   const state = newGame(42, 'pass@20');

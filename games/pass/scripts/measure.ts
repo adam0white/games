@@ -1,24 +1,22 @@
 // Headless balance measure: policy bots x seeds -> nights, takings, bills, trust, quits.
-// Run: npm run measure -- edition=pass@9 seeds=10 p=flex,flex-chef [pace=nevin]
-// Match pass@8 nights with partyNights=7,8,... from the corresponding pass@9 output.
+// Run: npm run measure -- seeds=10 p=flex,push [pace=nevin]
 import { pathToFileURL } from 'node:url';
 import { planOf } from '../src/sim/campaign.ts';
 import { type Arm, advance, type Policy } from '../src/sim/host-policy.ts';
 
-export { type Arm, advance, bot, carefulChef, type Policy, sunday } from '../src/sim/host-policy.ts';
+export { type Arm, advance, bot, type Policy, sunday } from '../src/sim/host-policy.ts';
 
 import { activeCrew, type GameState, newGame, personOf, queueInput, trustOf } from '../src/sim/kitchen.ts';
 
 export interface RunOptions {
-  edition?: string;
   pace?: 'nevin';
   arm?: Arm;
-  /** Fixed scheduled nights from a matched pass@9 run, including nights after an early loss. */
+  /** Fixed scheduled nights to compare, including nights after an early loss. */
   partyNights?: ReadonlySet<number> | readonly number[];
 }
 
 export function simulate(seed: number, policy: Policy, options: RunOptions = {}) {
-  const s = newGame(seed, options.edition);
+  const s = newGame(seed);
   if (options.pace) queueInput(s, { kind: 'pace', value: options.pace });
   const nightResults: { night: number; served: number; walked: number; takings: number; till: number }[] = [];
   const bookings = new Map<string, NonNullable<GameState['bookings']>[number]>();
@@ -97,15 +95,8 @@ export function main(args = process.argv.slice(2)) {
   const option = (key: string) => args.find((a) => a.startsWith(`${key}=`))?.slice(key.length + 1);
   const seeds = Number(option('seeds') ?? 10);
   if (!Number.isSafeInteger(seeds) || seeds < 1) throw Error('seeds must be a positive integer');
-  const policies = (option('p')?.split(',') ?? [
-    'none',
-    'ask',
-    'insist',
-    'care',
-    'flex',
-    'flex-chef',
-  ]) as Policy[];
-  const validPolicies: Policy[] = ['none', 'ask', 'insist', 'care', 'flex', 'push', 'flex-chef'];
+  const policies = (option('p')?.split(',') ?? ['none', 'ask', 'insist', 'care', 'flex']) as Policy[];
+  const validPolicies: Policy[] = ['none', 'ask', 'insist', 'care', 'flex', 'push'];
   for (const policy of policies)
     if (!validPolicies.includes(policy)) throw Error(`Unknown policy: ${policy}`);
   const explicitArms = option('arms')?.split(',') as Arm[] | undefined;
@@ -119,13 +110,12 @@ export function main(args = process.argv.slice(2)) {
   for (const policy of policies) {
     const arms: Arm[] =
       explicitArms ??
-      (policy === 'flex-chef' ? ['promise-all', 'promise-none', 'promise-first'] : ['promise-none']);
+      (policy === 'flex' ? ['promise-all', 'promise-none', 'promise-first'] : ['promise-none']);
     for (const arm of arms)
       for (let i = 0; i < seeds; i++)
         console.log(
           JSON.stringify(
             run(1000 + i, policy, {
-              edition: option('edition'),
               pace,
               arm,
               partyNights: nights,

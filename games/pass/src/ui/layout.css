@@ -1,4 +1,4 @@
-/* The people-run presentation; historical hands-on controls keep their own layout. */
+/* The board and the service page. */
 #app {
   max-width: 1180px;
 }
@@ -401,12 +401,6 @@ button.chosen {
     height: calc(100dvh - 56px);
   }
 }
-.service:not(.people-service),
-.board-page:not(.people-board) {
-  width: 100%;
-  max-width: 480px;
-  margin-inline: auto;
-}
 /* Keep the reply and instruction fixed while a crowded job grid scrolls. */
 .people-service.inspecting .sheet {
   overflow: hidden;
@@ -505,7 +499,7 @@ button.chosen {
   }
 }
 
-/* pass@14 alone adds a public stock row. The crew panel scrolls during service. */
+/* The stock row. The crew panel scrolls during service. */
 .people-service.kitchen-service {
   grid-template-rows: 44px 36px auto auto 150px 48px minmax(0, 1fr);
   grid-template-areas: "top" "state" "stock" "rail" "scene" "caption" "sheet";

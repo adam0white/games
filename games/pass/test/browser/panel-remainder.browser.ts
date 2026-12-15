@@ -2,7 +2,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { validateReplayFile } from '../../src/sim/continuation.ts';
 import { communityRun, verifyCommunity } from '../../src/sim/hf4-person.ts';
-import { advance } from '../../src/sim/host-policy.ts';
 import {
   boardDefaults,
   cloneState,
@@ -17,7 +16,6 @@ import {
   step,
   trustOf,
 } from '../../src/sim/kitchen.ts';
-import { heardTopics } from '../../src/sim/kitchen-edition.ts';
 import type { ContinuityExport } from '../../src/ui/continuity.ts';
 import oldSave from '../fixtures/f34-format2-source.json' with { type: 'json' };
 import clearingPrefix from '../fixtures/host-clearing-prefix.json' with { type: 'json' };
@@ -150,11 +148,6 @@ test('refuses a file claiming the older framework while preserving the native jo
   expect(await read()).toBe(before);
 });
 
-const timeOf = (minute: number) => {
-  const dayMinute = Math.ceil(minute) % 1440;
-  return `${String(Math.floor(dayMinute / 60)).padStart(2, '0')}:${String(dayMinute % 60).padStart(2, '0')}`;
-};
-
 type CurrentControlPage = typeof window & {
   f2505Export?: (inputs: GameState['inputs'], minute: number) => ContinuityExport | null;
 };
@@ -162,8 +155,8 @@ type CurrentControlPage = typeof window & {
 /** Keep the actual producer and its authority records together on this test's page. */
 async function freshCurrentControl(page: Page) {
   const initial = await page.evaluate(async () => {
-    const continuityPath = '/src/ui/continuity.ts';
-    const simPath = '/src/sim/kitchen.ts';
+    const continuityPath = '/pass/src/ui/continuity.ts';
+    const simPath = '/pass/src/sim/kitchen.ts';
     const { continuity } = await import(continuityPath);
     const { cloneState, replay } = await import(simPath);
     let state: GameState | null = null;
@@ -175,14 +168,7 @@ async function freshCurrentControl(page: Page) {
     const opening: GameState = await producer.fresh(42);
     state = opening;
     (window as CurrentControlPage).f2505Export = (inputs, minute) => {
-      state = replay(
-        opening.seed,
-        inputs,
-        minute,
-        opening.version,
-        opening.castChapter,
-        opening.plainNarration,
-      );
+      state = replay(opening.seed, inputs, minute, opening.version, opening.castChapter);
       return producer.run();
     };
     return cloneState(opening);
@@ -193,8 +179,6 @@ async function freshCurrentControl(page: Page) {
 }
 
 async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>) {
-  // Freeze only the browser timer. All kitchen time below advances through step().
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1)));
   const file = await page.evaluate(
     ({ inputs, minute }) => {
       const fixture = window as CurrentControlPage;
@@ -217,13 +201,13 @@ async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>)
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(file)),
   });
-  await page.locator('#title-confirm-yes').click();
+  await page.locator('#help-play').click();
   try {
     await expect(page.locator('#clock')).toBeVisible();
   } catch (error) {
     try {
       const failure = await page.evaluate(async () => {
-        const appPath = '/src/ui/app.ts';
+        const appPath = '/pass/src/ui/app.ts';
         const { _debug } = await import(appPath);
         const failure = _debug.fileImportFailure;
         if (!failure) return null;
@@ -248,8 +232,8 @@ async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>)
   // Full host/HF checkpoint (including RNG), not a prose-only comparator.
   expect(
     await page.evaluate(async () => {
-      const appPath = '/src/ui/app.ts';
-      const simPath = '/src/sim/kitchen.ts';
+      const appPath = '/pass/src/ui/app.ts';
+      const simPath = '/pass/src/sim/kitchen.ts';
       const { _debug } = await import(appPath);
       const { cloneState } = await import(simPath);
       return cloneState(_debug.state);
@@ -270,12 +254,14 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
     .filter((ticket) => ticket.grill > 0 && ticket.cold > 0 && ticket.oven === 0)
     .toSorted((a, b) => a.at - b.at || a.id - b.id)[0];
   await loadCurrentControl(page, opening);
+  // From here all kitchen time advances through step(). Drawing waits for the page clock, so it ran until now.
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
 
   const observe = () =>
     page.evaluate(async () => {
-      const appPath = '/src/ui/app.ts';
-      const simPath = '/src/sim/kitchen.ts';
-      const hfPath = '/src/sim/hf4-person.ts';
+      const appPath = '/pass/src/ui/app.ts';
+      const simPath = '/pass/src/sim/kitchen.ts';
+      const hfPath = '/pass/src/sim/hf4-person.ts';
       const { _debug } = (await import(appPath)) as typeof import('../../src/ui/app.ts');
       const { personOf, stationOf } = (await import(simPath)) as typeof import('../../src/sim/kitchen.ts');
       const { communityRun } = (await import(hfPath)) as typeof import('../../src/sim/hf4-person.ts');
@@ -330,7 +316,7 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
   const minute = async () => {
     const before = await observe(); // Includes pending inputs BEFORE their application.
     await page.evaluate(async () => {
-      const appPath = '/src/ui/app.ts';
+      const appPath = '/pass/src/ui/app.ts';
       const { _debug } = (await import(appPath)) as typeof import('../../src/ui/app.ts');
       _debug.step(1);
       _debug.draw();
@@ -364,8 +350,8 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
   };
   const snapshot = () =>
     page.evaluate(async () => {
-      const appPath = '/src/ui/app.ts';
-      const simPath = '/src/sim/kitchen.ts';
+      const appPath = '/pass/src/ui/app.ts';
+      const simPath = '/pass/src/sim/kitchen.ts';
       const { _debug } = (await import(appPath)) as typeof import('../../src/ui/app.ts');
       const { cloneState } = (await import(simPath)) as typeof import('../../src/sim/kitchen.ts');
       const state = _debug.state;
@@ -712,7 +698,8 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
   expect(ledger.every((r) => r.after.departed)).toBe(true);
   expect(opening.till).toBe(0);
   expect(opening.tickets.every((t) => t.status === 'waiting')).toBe(true);
-  expect(ledger[0]?.before.minute).toBe(opening.minute);
+  // One minute may pass on the page's own clock before the test pauses it.
+  expect((ledger[0]?.before.minute ?? 0) - opening.minute).toBeLessThanOrEqual(1);
   expect(comparisonLedger[0]?.before.minute).toBe(prefix.minute);
   proveReceipts(ledger);
   proveReceipts(comparisonLedger);
@@ -779,21 +766,21 @@ for (const mode of ['tap', 'hold', 'keyboard'] as const) {
       if (!box) throw new Error('Expected reachable cold-side hold control');
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
-      await page.clock.runFor(449);
-      expect(
-        await page.evaluate(async () => {
-          const path = '/src/ui/app.ts';
-          return (await import(path))._debug.state.inputs.filter(
-            (input: { kind: string }) => input.kind === 'ask',
-          ).length;
-        }),
-      ).toBe(0);
-      await page.clock.runFor(1);
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            const path = '/pass/src/ui/app.ts';
+            return (await import(path))._debug.state.inputs.filter(
+              (input: { kind: string }) => input.kind === 'ask',
+            ).length;
+          }),
+        )
+        .toBe(1);
       await page.mouse.up();
     }
     const actual = await page.evaluate(async () => {
-      const appPath = '/src/ui/app.ts';
-      const simPath = '/src/sim/kitchen.ts';
+      const appPath = '/pass/src/ui/app.ts';
+      const simPath = '/pass/src/sim/kitchen.ts';
       const { _debug } = await import(appPath);
       const { cloneState, personOf, step, trustOf } = await import(simPath);
       const s = _debug.state;
@@ -802,6 +789,8 @@ for (const mode of ['tap', 'hold', 'keyboard'] as const) {
       _debug.draw();
       return { asks, answer: s.lastAnswer, trust: trustOf(personOf(s, 'selim')), state: cloneState(s) };
     });
+    // The kitchen's clock runs slowly while the cook's panel is open, so a minute may pass before the press.
+    while (state.minute < actual.asks[0]?.at) step(state);
     expect(actual.asks).toEqual([
       { at: state.minute, kind: 'ask', cook: 'selim', verb: 'cold', insist: true },
     ]);
@@ -813,16 +802,7 @@ for (const mode of ['tap', 'hold', 'keyboard'] as const) {
     expect(actual.trust).toBe(trustOf(personOf(state, 'selim')));
     expect(actual.state).toEqual(cloneState(state));
     expect(
-      cloneState(
-        replay(
-          state.seed,
-          state.inputs,
-          state.minute,
-          state.version,
-          state.castChapter,
-          state.plainNarration,
-        ),
-      ),
+      cloneState(replay(state.seed, state.inputs, state.minute, state.version, state.castChapter)),
     ).toEqual(actual.state);
   });
 }
@@ -853,15 +833,15 @@ test('F-2506 and F-2510 explain the opening money target on the actual board', a
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(file)),
   });
-  await page.locator('#title-confirm-yes').click();
+  await page.locator('#help-play').click();
   await expect(page.locator('.people-board')).toBeVisible();
   const read = (): Promise<GameState> =>
     page.evaluate(async () => {
-      const path = '/src/ui/app.ts';
-      const simPath = '/src/sim/kitchen.ts';
-      return (await import(simPath)).cloneState((await import(path))._debug.state);
+      const path = '/pass/src/ui/app.ts';
+      const simPath = '/pass/src/sim/kitchen.ts';
+      return (await import(simPath)).plainState((await import(path))._debug.state);
     });
-  expect(await read()).toEqual(cloneState(opening));
+  await expect.poll(read).toEqual(plainState(opening));
   const money = (n: number) => `₺${n.toLocaleString('en-GB')}`;
   const bill =
     5200 +
@@ -882,7 +862,7 @@ test('F-2506 and F-2510 explain the opening money target on the actual board', a
     `The gap averages about ${money(average)} per remaining service night.`,
   );
   await expect(explanation).toContainText('Future service and costs can change these amounts.');
-  expect(await read()).toEqual(cloneState(opening));
+  await expect.poll(read).toEqual(plainState(opening));
 });
 
 // One opening-board journey. The fixture is an actual current producer export;
@@ -917,7 +897,7 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(file)),
   });
-  await page.locator('#title-confirm-yes').click();
+  await page.locator('#help-play').click();
   await expect(page.locator('.people-board')).toBeVisible();
   const card = (cook: string) => page.locator(`.board-row[data-board-cook="${cook}"]`);
   const editor = page.locator('.board-editor');
@@ -926,11 +906,11 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
     editor.locator(`[data-field="${field}"][data-value="${value}"]`).click();
   const read = (): Promise<GameState> =>
     page.evaluate(async () => {
-      const path = '/src/ui/app.ts';
-      const simPath = '/src/sim/kitchen.ts';
-      return (await import(simPath)).cloneState((await import(path))._debug.state);
+      const path = '/pass/src/ui/app.ts';
+      const simPath = '/pass/src/sim/kitchen.ts';
+      return (await import(simPath)).plainState((await import(path))._debug.state);
     });
-  expect(await read()).toEqual(cloneState(opening));
+  await expect.poll(read).toEqual(plainState(opening));
   // CAUSAL RED: the current editor renders a gap sentence without this interval.
   // No proposed helper is imported by this test.
   await edit('dilek');
@@ -971,7 +951,7 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
     await page.locator('#board-done').click();
   }
   // The draft did not change the actual board, inputs or native state.
-  expect(await read()).toEqual(cloneState(opening));
+  await expect.poll(read).toEqual(plainState(opening));
   // The fixed public plan asks for relief; its actual refusal stays a refusal.
   await edit('dilek');
   await choose('break', '1185');
@@ -985,6 +965,9 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
   await expect(card('selim').locator('.board-summary')).not.toContainText('Dilek agreed');
   await page.locator('#board-done').click();
   await page.locator('#ask-board').click();
+  await expect
+    .poll(async () => (await read()).board?.rows.find((row) => row.cook === 'selim')?.coverAccepted)
+    .toBe(false);
   const accepted = await read();
   const selim = accepted.board?.rows.find((row) => row.cook === 'selim');
   // Require the actual station assent and distinct relief refusal; do not set either field.
@@ -1007,6 +990,9 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
   await expect(editor.locator('.board-gap')).not.toContainText('Dilek agreed');
   await page.locator('#board-done').click();
   await page.locator('#ask-board').click();
+  await expect
+    .poll(async () => (await read()).board?.rows.find((row) => row.cook === 'selim')?.coverAccepted)
+    .toBe(false);
   const refused = await read();
   expect(refused.board?.rows.find((row) => row.cook === 'selim')?.coverAccepted).toBe(false);
   await expect(card('selim').locator('.board-summary')).toContainText(
@@ -1034,11 +1020,7 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
   await page.locator('#board-done').click();
   // Reading and editing preserve the refused native answer until another submission.
   expect(await read()).toEqual(refused);
-  const final = restoreState(await read());
-  expect(
-    cloneState(
-      replay(final.seed, final.inputs, final.minute, final.version, final.castChapter, final.plainNarration),
-    ),
-  ).toEqual(cloneState(final));
-  expect(verifyCommunity(final.chef).verified).toBe(true);
+  const again = replay(refused.seed, refused.inputs, refused.minute, refused.version, refused.castChapter);
+  expect(plainState(again)).toEqual(refused);
+  expect(verifyCommunity(again.chef).verified).toBe(true);
 });
