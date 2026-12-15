@@ -36,6 +36,8 @@ function check(s: GameState) {
     const station = view.stations.find((st) => st.id === food);
     if (!station) continue;
     expect(station.waiting, at).toBe(left);
+    // Three portions or more make a cook hurry, and two do not.
+    for (const cook of view.cooks) if (cook.spot === food) expect(cook.rushed, at).toBe(left > 2);
     if (station.left) {
       expect(station.cooks, at).toEqual([]);
       expect(left, at).toBeGreaterThan(0);
