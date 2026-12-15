@@ -41,7 +41,6 @@ export const STORY = [
 // Each Other and Intern to CEO were added here later and moved the same way on 2026-12-02 ("All 3 experiments are nice
 // and should be graduated"). How to move one: docs/runbooks/small-games.md.
 export const EXPERIMENTS = [
-  ['/hillfall/', 'Hillfall', 'A quick 3D ant war: feed the hill, take the stumps, bring the rival hill down.', { players: ['solo'] }], // the big-leap proof build, 2026-12-15 (docs/big-leap.md)
 ];
 
 // Trial pages for a bigger game (notes in experiments/all/NOTES.md). Fourth item: the game it is for.
