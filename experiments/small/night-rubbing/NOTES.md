@@ -203,3 +203,7 @@ Owner, 2026-12-03: "not changing the daily selection and data when adding new ga
 ## 2026-12-14 — the daily button has a name before the script runs (lab-958l)
 
 Two blind playtests reported an unnamed header button on load. Every header control is named once `deep.js` has run (checked at 0, 300 and 1500 ms after the header appears), but the daily button had no name in the HTML itself, so a reading taken before the module ran saw an empty button. It now carries "Daily plate" in the HTML; the script still sets the dated name in the page's language. Unresolved: whether this is what the playtests saw.
+
+## 2026-12-14 — a warning before the paper tears (lab-wotx)
+
+A blind playtest tore plate 1 after 27 strokes across the centre with no warning, and read the tear as the end. Now: from 0.45 of the wear a tear takes, a spot warms toward orange (worn cells are thin ridge lines, so the colour is a small sign); at 0.78 the status line says "The paper is wearing thin where you keep crossing. Go lighter there, or it tears.", once a sheet; and the tear line says to keep rubbing. Trial (60 slow strokes over one band of plate 1): the warning came at stroke 7 and the tear at stroke 9. `check.mjs chromium` passes; its allow-list was missing `kit/took.js`, which made it fail on main (fixed here). Not done: a "Try again" button at the first tear (the sheet stays playable, and Start this plate again is on the pause card), the meter counting the whole sheet, the header growing when the cabinet button appears.

@@ -237,8 +237,14 @@ function openDaily() {
 let displayRed = red;
 
 // ---- Painting ----
-const stockColor = [238, 227, 197], gritColor = [214, 207, 188], hole = [24, 52, 44];
+const stockColor = [238, 227, 197], gritColor = [214, 207, 188], hole = [24, 52, 44], frayColor = [201, 122, 72];
+// Paper close to tearing shows it (2026-12-14 playtest: the first tear came with no warning). From THIN of the wear a
+// tear takes, the spot warms toward a rubbed-through orange, over the pigment too (worn cells are thin ridge lines, so
+// the colour is a small sign); at WARN the status line says so in words, once a sheet.
+const THIN = 0.45, WARN = 0.78;
+let thinWarned = false;
 function paint() {
+  let worst = 0;
   const { tooth, pigment, stone, wear, torn } = s;
   const ink = displayRed ? [148, 66, 39] : [42, 54, 57];
   const d = pixels.data;
@@ -250,10 +256,13 @@ function paint() {
     const light = (tooth[i] - 0.5) * 8 + shade[i] + Math.min(1, wear[i]) ** 2 * 26;
     const density = Math.min(1, pigment[i] * 1.27);
     const base = stone && stone[i] && V !== 'name' ? gritColor : stockColor;
-    for (let c = 0; c < 3; c++) d[at + c] = base[c] + edge * ((1 - density) * light + (ink[c] - base[c]) * density);
+    const thin = wear[i] > THIN ? Math.min(1, (wear[i] - THIN) / (1 - THIN)) * 0.85 : 0;
+    if (wear[i] > worst) worst = wear[i];
+    for (let c = 0; c < 3; c++) { const v = base[c] + edge * ((1 - density) * light + (ink[c] - base[c]) * density); d[at + c] = v + (frayColor[c] - v) * thin; }
     d[at + 3] = 255;
   }
   ctx.putImageData(pixels, 0, 0);
+  if (worst >= WARN && !thinWarned && !s.tears && mode === 'play') { thinWarned = true; el('status').textContent = t('deep.thin'); fx('thin', null, () => bump('#status')); }
 }
 function requestPaint() {
   if (frame) return;
@@ -321,7 +330,7 @@ function setMode(next) {
   el('smudge').hidden = !s.stone || V === 'name';
   if (s.stone) el('smudge').style.setProperty('--smudge', Math.min(1, s.smudge / 12));
   paper.classList.toggle('glaze', s.glaze);
-  paper.classList.remove('spoiled');
+  paper.classList.remove('spoiled'); thinWarned = false;
   paper.classList.toggle('unused', s.distance === 0 && next === 'play' && !lifted);
   tool.hidden = false;
   tool.querySelector('span').textContent = displayRed ? 'R' : '6B';
