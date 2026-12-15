@@ -16,10 +16,13 @@
   margin: 4px 0 0;
   font-size: 24px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 28px;
 }
 .person .actions {
   margin-top: 4px;
+}
+.person button {
+  scroll-margin: 8px;
 }
 .person .actions [hidden] {
   display: none;
@@ -27,6 +30,8 @@
 .person-picture {
   position: relative;
   aspect-ratio: 76 / 23;
+  /* Whole pixels, so the buttons below it never straddle the edge of the screen. */
+  height: round(up, calc((min(100vw, 700px) - 32px) * 23 / 76), 1px);
   overflow: hidden;
   border: 1.5px solid var(--ink);
   border-radius: 10px 12px 9px 11px;
@@ -44,5 +49,8 @@
     width: 100%;
     max-width: 920px;
     margin: 0 auto;
+  }
+  .person-picture {
+    height: auto;
   }
 }
