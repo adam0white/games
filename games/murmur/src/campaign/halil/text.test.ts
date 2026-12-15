@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, CAST, PHRASE } from './cards.ts';
+import { CARDS, CAST, type Card, dayName, PHRASE } from './cards.ts';
 import { EID_TEXT, eidVersion, lastLines } from './eid.ts';
 import { line, lines } from './lines.ts';
-import { lookBack, moments } from './lookback.ts';
+import { howItCame, lookBack, moments } from './lookback.ts';
 import { evening, opening } from './pages.ts';
 import { lastPicture } from './pictures.ts';
 import { type EidHow, THREADS, type Thread } from './rules.ts';
@@ -206,6 +206,69 @@ describe('the look back', () => {
         if (m.includes('You insisted')) expect(m).toContain(`he gave in, ${insists} times`);
       }
     });
+  });
+});
+
+/** Plays the month, choosing on each card by `choose`. Every other page goes on. */
+function month(choose: (s: Story, id: string) => Input): Story[] {
+  const pages = [begin()];
+  for (let s = begin(); s.step.kind !== 'last'; pages.push(s))
+    s = apply(
+      s,
+      s.step.kind === 'card' ? choose(s, s.step.card.id) : s.step.kind === 'eid-ask' ? 'quiet' : 'go',
+    );
+  return pages;
+}
+/** Says a line he would hear, holds one he would not, and otherwise waits. */
+const eager = (s: Story): Input => {
+  if (s.step.kind !== 'card') return 'go';
+  const id = s.step.card.id;
+  const would = (input: Input) => accepts(s).includes(input) && apply(s, input).did[id]?.outcome;
+  if (would('quiet') === 'alone') return 'quiet';
+  return would('say') === 'said' ? 'say' : would('insist') === 'insisted' ? 'insist' : 'quiet';
+};
+
+describe('what a choice leaves behind', () => {
+  it.each([
+    ['hl-1-plain', 2],
+    ['hl-2-door', 3],
+    ['hl-3-plain', 4],
+    ['hl-4-door', 5],
+  ])('opens a later day with what came of %s', (id, part) => {
+    const openingAfter = (input: Input) =>
+      month((s, card) => (card === id ? input : 'quiet'))
+        .filter((s) => s.step.kind === 'open' && s.step.part === part)
+        .map((s) => opening(s, part).join('\n'));
+    const said = openingAfter('insist');
+    expect(said).toHaveLength(1);
+    expect(said).not.toEqual(openingAfter('quiet'));
+  });
+
+  it('tells on the last page how each line came to stand where it does', () => {
+    const end = month(eager).at(-1) as Story;
+    expect(howItCame(end, 'table')).toBe('You said it on Ramadan 1. He began to do it himself on Ramadan 1.');
+    expect(howItCame(end, 'walk')).toBe(
+      'You held it on Ramadan 4, 15, 26 and 30. It did not become his own.',
+    );
+    expect(lookBack(end)).toContain('You held it on Ramadan 4, 15, 26 and 30.');
+    const silent = month(() => 'quiet').at(-1) as Story;
+    for (const t of THREADS) expect(howItCame(silent, t)).toBe('You left it unsaid, and it did not happen.');
+  });
+
+  it('never points at a quiet moment when no word would have helped', () => {
+    walk((s) => {
+      if (s.step.kind !== 'last') return;
+      for (const m of moments(s).filter((words) => words.includes('You stayed quiet too'))) {
+        const card = CARDS.find((c) => m.startsWith(`${dayName(c.part)}. ${textOf(c.id).waiting}`)) as Card;
+        const moves = Object.fromEntries(CARDS.map((c) => [c.id, s.did[c.id]?.move ?? 'quiet']));
+        const helped = (['say', 'insist'] as const).some((input) =>
+          month(
+            (at, id) => (id === card.id && accepts(at).includes(input) ? input : moves[id]) as Input,
+          ).some((at) => /^(?:said|insisted)$/u.test(at.did[card.id]?.outcome ?? '')),
+        );
+        expect(helped, m).toBe(true);
+      }
+    }, 120);
   });
 });
 

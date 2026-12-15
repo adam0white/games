@@ -2,7 +2,7 @@ import type { Browser, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decode, encode } from '../src/campaign/halil/save.ts';
-import type { Input } from '../src/campaign/halil/view.ts';
+import { accepts, apply, begin, type Input } from '../src/campaign/halil/view.ts';
 import { launchBrowser } from './browser.ts';
 
 /** The same game with the title page's switch set each way, whatever the source says today. */
@@ -97,6 +97,53 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     expect(await page.locator('#halil-go').innerText()).toContain('Ramadan 1');
     expect(await stored(page, 'murmur-week-v1')).toBe(DILAN);
     await page.close();
+  });
+
+  it('says what holding costs, remembers it on the next such card, and adds nothing to the clinic', async () => {
+    /** Every tap up to a card, holding on the cards named and staying quiet on the rest. */
+    const upTo = (card: string, held: string[]): Input[] => {
+      const inputs: Input[] = [];
+      let s = begin();
+      while (!(s.step.kind === 'card' && s.step.card.id === card)) {
+        const wants =
+          s.step.kind === 'card' && held.includes(s.step.card.id) && accepts(s).includes('insist');
+        const input: Input = s.step.kind !== 'card' ? 'go' : wants ? 'insist' : 'quiet';
+        inputs.push(input);
+        s = apply(s, input);
+      }
+      return inputs;
+    };
+    const at = async (inputs: Input[]) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await open(page, { 'murmur-halil-v1': encode(inputs) });
+      await page.locator('.hl-say').first().waitFor();
+      return page;
+    };
+    const hold = async (page: Page) => {
+      await page.waitForTimeout(380);
+      await page.locator('.hl-say').first().click({ delay: 750 });
+    };
+    const first = await at(upTo('hl-2-walk', []));
+    await hold(first);
+    expect(await first.locator('.hl-price').innerText()).toContain('it does not become a habit');
+    await first.close();
+
+    const again = await at(upTo('hl-4-walk', ['hl-2-walk']));
+    expect(await again.locator('#hl-note').innerText()).toBe(
+      'He did this before because you held. It has not become easier for him. You can hold again.',
+    );
+    await again.close();
+
+    const clinic = await at(upTo('hl-3-walk', ['hl-2-walk']));
+    expect(await clinic.locator('#hl-note').innerText()).toBe(
+      'A plain word won’t do it. Hold your line down to insist.',
+    );
+    await clinic.close();
+    const firstHeld = await at(upTo('hl-3-walk', []));
+    await hold(firstHeld);
+    expect(await firstHeld.locator('#hl-text').innerText()).toContain('The corridor has been painted.');
+    expect(await firstHeld.locator('.hl-price').count()).toBe(0);
+    await firstHeld.close();
   });
 
   it('ignores a tap that lands as the page turns', async () => {
