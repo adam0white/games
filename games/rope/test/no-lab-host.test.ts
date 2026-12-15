@@ -98,3 +98,19 @@ it('still refuses a real conflict about who holds a person', async () => {
   });
   await expect(continuity.fresh(8)).rejects.toThrow('has changed');
 });
+
+it.each(['ready', 'request'])(
+  'does not wait for a host whose %s never settles',
+  async (part) => {
+    const never = new Promise<never>(() => {});
+    const continuity = new Continuity(lab, {
+      enabled: true,
+      ready: part === 'ready' ? never : Promise.resolve(true),
+      setEnabled() {},
+      request: () => never,
+    } as never);
+    expect((await continuity.fresh(8)).climb.people).toHaveLength(5);
+    expect(continuity.localOnly).toBe(true);
+  },
+  30_000,
+);

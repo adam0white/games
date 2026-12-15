@@ -321,27 +321,33 @@ it('recovers a durably prepared but never forwarded cancelled opening with one e
   }
 });
 
-it('keeps a claim that got no answer, and links people again at the next start', async () => {
+it.each([
+  ['was answered', true, true],
+  ['arrived without an answer', false, true],
+  ['was lost', false, false],
+])('keeps its people when the claim %s, and the next start asks again', async (_name, answered, arrives) => {
   const { IDBFactory } = await import('fake-indexeddb');
+  const { acceptPersona, acceptPersonaBatch, preparePersonaLife } = await import('@adam0white/lab-client');
   vi.stubGlobal('indexedDB', new IDBFactory());
   const input = await incoming();
-  let silent = true;
-  const actions: string[] = [];
+  const castId = input.parent.castId;
+  let store = acceptPersona({ revisions: [], heads: {} }, input.parent);
+  const head = () => store.revisions.find((r) => r.revision === store.heads[castId])!;
+  let silent = !answered;
   const shelf = {
     enabled: true,
     ready: Promise.resolve(),
-    async request<T>(q: { action: string }): Promise<T> {
-      actions.push(q.action);
+    async request<T>(q: import('@adam0white/lab-client').PersonaRequest): Promise<T> {
       if (q.action === 'putBatch') {
+        if (!silent || arrives) store = acceptPersonaBatch(store, q.envelopes!, q.expectedHeads);
         if (silent) throw Error('Shelf unavailable. Use a local file.');
         return undefined as T;
       }
+      if (q.action !== 'prepareBatch') throw Error('Unexpected request');
       return {
-        inputs: [input],
+        inputs: [await preparePersonaLife(head(), 0)],
         blocked: [],
-        expectedHeads: Object.fromEntries(
-          ALLOCATION.map((c) => [c.castId, c.castId === input.parent.castId ? input.parent.revision : null]),
-        ),
+        expectedHeads: Object.fromEntries(ALLOCATION.map((c) => [c.castId, store.heads[c.castId] ?? null])),
       } as T;
     },
   };
@@ -349,19 +355,18 @@ it('keeps a claim that got no answer, and links people again at the next start',
   const c = new Continuity(lab, shelf as never);
   try {
     const state = await c.fresh(7);
-    // The person is in this watch, whether or not the claim arrived.
-    expect(state.chapter?.inputs).toEqual([input]);
-    expect(c.heads.map((head) => head.castId)).toEqual([input.parent.castId]);
-    expect((await c.preparations.list()).map((r) => r.phase)).toEqual(['unknown']);
+    // The person is in this watch, whether or not the claim arrived, and the shelf agrees if it did.
+    expect(c.heads.map((h) => h.castId)).toEqual([castId]);
+    expect(store.heads[castId]).toBe(arrives ? c.heads[0]!.revision : input.parent.revision);
     const saved = c.localSave(state);
     const reopened = new Continuity(lab, shelf as never);
     expect(reopened.localSave(await reopened.loadLocal(saved))).toBe(saved);
-    expect(await reopened.pendingPreparations()).toEqual([]);
     silent = false;
-    actions.length = 0;
     const next = await reopened.fresh(8);
-    expect(actions).toEqual(['prepareBatch', 'putBatch']);
-    expect(next.chapter?.inputs).toEqual([input]);
+    // An arrived claim holds the person for the first watch, answered or not. A lost one left them free.
+    expect(next.chapter?.inputs.length).toBe(arrives ? 0 : 1);
+    expect(next.chapter?.blocked?.map((b) => b.castId)).toEqual(arrives ? [castId] : []);
+    expect(reopened.heads.map((h) => h.revision)).toEqual(arrives ? [] : [store.heads[castId]]);
   } finally {
     vi.unstubAllGlobals();
   }

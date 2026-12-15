@@ -93,3 +93,19 @@ it('still refuses a real conflict about who holds a person', async () => {
   });
   await expect(c.fresh(7)).rejects.toThrow('has changed');
 }, 60_000);
+
+it.each(['ready', 'request'])(
+  'does not wait for a host whose %s never settles',
+  async (part) => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const never = new Promise<never>(() => {});
+    const c = new Continuity(lab, {
+      enabled: true,
+      ready: part === 'ready' ? never : Promise.resolve(),
+      setEnabled() {},
+      request: () => never,
+    } as never);
+    expect((await c.fresh(7)).people).toHaveLength(5);
+  },
+  30_000,
+);
