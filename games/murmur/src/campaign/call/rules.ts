@@ -15,6 +15,15 @@ export interface Before {
   door: boolean;
 }
 
+/** For reading the call without having finished both stories. */
+export const MIDDLING: Before = {
+  owned: true,
+  blamed: false,
+  calls: 3,
+  plain: true,
+  call: false,
+  door: true,
+};
 export const CALL_IDS = ['ring', 'plain', 'true', 'stay'] as const;
 export type CallId = (typeof CALL_IDS)[number];
 /** In whose head each moment is heard. */
@@ -41,6 +50,16 @@ export function ready(before: Before, id: CallId): boolean {
       return before.door && before.calls >= OFTEN;
   }
 }
+
+/** Everything the other way round. Ece is never left with the blame for a mistake Dilan has owned. */
+export const opposite = (b: Before): Before => ({
+  owned: !b.owned,
+  blamed: b.owned && !b.blamed,
+  calls: b.calls >= OFTEN ? 0 : OFTEN,
+  plain: !b.plain,
+  call: !b.call,
+  door: !b.door,
+});
 
 export const TAPS = ['go', 'say', 'quiet'] as const;
 export type Tap = (typeof TAPS)[number];
