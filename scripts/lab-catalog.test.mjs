@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MAIN, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
+import { MAIN, STORY, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
@@ -55,6 +55,9 @@ test('the main list links each Crumbwar Worker game at its own routed address', 
   }
 });
 
+// A story game is built from games/<slug>/.
+const storyPage = href => STORY.some(([address]) => address === href) && existsSync(new URL(`../games${href}index.html`, import.meta.url));
+
 test('every listed address is a folder here or a Worker route, and is listed once', () => {
   assert.equal(new Set(everywhere).size, everywhere.length, 'an address is listed twice');
   for (const href of smallTop) assert.ok(existsSync(new URL(`${href.slice(1)}index.html`, root)), `${href} (a small game) has a folder in experiments/`);
@@ -62,7 +65,7 @@ test('every listed address is a folder here or a Worker route, and is listed onc
     assert.match(href, /^\/[a-z0-9-]+\/$/, href);
     assert.ok(title && line, `${href} has a title and a line`);
     const slug = href.slice(1, -1);
-    assert.ok(existsSync(new URL(`${slug}/index.html`, root)) || reservedPaths.includes(slug) || workerPage(href), `${href} has no folder in experiments/ and is not a Worker route`);
+    assert.ok(existsSync(new URL(`${slug}/index.html`, root)) || reservedPaths.includes(slug) || workerPage(href) || storyPage(href), `${href} has no folder in experiments/ or games/ and is not a Worker route`);
   }
   for (const trial of TRIALS) assert.ok(MAIN.some(([, title]) => title === trial[3]), `${trial[0]}: its parent "${trial[3]}" is a main game`);
 });

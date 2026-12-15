@@ -426,7 +426,8 @@ export const pages = {
 const checkoutRoot = new URL('../../../', import.meta.url);
 export function linkTarget(href) {
   const path = new URL(href, 'http://x').pathname;
-  const file = path.startsWith('/crumbwar/') ? `workers/crumbwar/public${path}index.html` : `experiments${path}index.html`;
+  const story = STORY.some(([address]) => address === path); // a story game is built from games/<slug>/
+  const file = path.startsWith('/crumbwar/') ? `workers/crumbwar/public${path}index.html` : story ? `games${path}index.html` : `experiments${path}index.html`;
   return existsSync(new URL(file, checkoutRoot)) ? file : null;
 }
 const json = JSON.stringify;
@@ -457,7 +458,7 @@ export const pageRuns = {
     // the language, list and motion buttons hidden (empty without the script), and a preload of the first main game's picture.
     const raw = await (await page.request.get(`${base}/all/index.html`)).text();
     assert.deepEqual([...raw.match(/<ul class="plain">.*?<\/ul>/s)[0].matchAll(/href="([^"]+)"/g)].map(m => m[1]), MAIN.map(([href]) => href), 'without the script the page still links every main game, in the catalog order');
-    for (const href of ['/small/', ...STORY.map(([href]) => href)]) assert.ok(raw.includes(`href="${href}"`), `without the script the page still links ${href}`);
+    for (const href of ['/small/']) assert.ok(raw.includes(`href="${href}"`), `without the script the page still links ${href}`);
     assert.doesNotMatch(raw, /href="\/experiments\/"/, 'the fallback omits the retired experiments page');
     for (const id of ['lang', 'view', 'motion']) assert.match(raw, new RegExp(`<button [^>]*id="${id}"[^>]* hidden>`), `without the script #${id} is hidden, not an empty button`);
     assert.ok(raw.includes(`const p = '/all/previews${MAIN[0][0].replace(/\/$/, '')}'`), 'the preloaded picture is the first main game');
@@ -497,17 +498,17 @@ export const pageRuns = {
       return { sibling: v.parentElement === m.parentElement, row: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1, height: Math.abs(a.height - b.height) <= 1, cls: getComputedStyle(v).borderRadius === getComputedStyle(m).borderRadius, word: v.innerText.trim(), pressed: v.getAttribute('aria-pressed') }; });
     assert.deepEqual(pair, { sibling: true, row: true, height: true, cls: true, word: 'List', pressed: 'false' }, 'the List switch is beside Motion, in the same style, not pressed by default');
     await page.focus('#view'); await page.keyboard.press('Enter');
-    hub = await hubState(); assert.equal(hub.look, 'list', 'the List switch shows the list'); assert.equal(hub.cards, MAIN.length + STORY.length, 'List: one card for each main and story game');
+    hub = await hubState(); assert.equal(hub.look, 'list', 'the List switch shows the list'); assert.equal(hub.cards, MAIN.length, 'List: one card for each main and story game');
     assert.equal(await page.getAttribute('#view', 'aria-pressed'), 'true'); assert.equal(await page.evaluate(() => document.activeElement?.id), 'view', 'the switch keeps the keyboard focus');
     await page.reload(); await ready(); assert.equal((await hubState()).look, 'list', 'List is remembered');
     // In List every game shows: its picture, name, line and who plays.
     const lab = await page.$$eval('a.card:not([hidden])', cards => cards.map(a => a.getAttribute('href')));
-    for (const href of [...MAIN.map(([href]) => played(href)), ...STORY.map(([href]) => href), '/small/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
+    for (const href of [...MAIN.map(([href]) => played(href)), '/small/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
     assert.equal(lab.includes('/experiments/'), false, 'the retired experiments page has no card');
-    assert.deepEqual(await cardHrefs(), [...MAIN.map(([href]) => played(href)), ...STORY.map(([href]) => href)], 'All: the story games follow the main games, whose order stands (owner, 2026-12-15)');
+    assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => played(href)), 'All: every main game, the story games among them, in the order of the catalog (owner, 2026-12-15)');
     assert.match(await page.textContent('#smallLine'), new RegExp(`^${SMALL.length} `), 'the small games are counted from their catalog');
     const pics = await page.$$eval('#main a.card img:not(.loop)', imgs => imgs.map(i => [i.getAttribute('width'), i.getAttribute('height'), i.alt, new URL(i.src).pathname]));
-    assert.equal(pics.length, MAIN.length + STORY.length, 'each game has a picture');
+    assert.equal(pics.length, MAIN.length, 'each game has a picture');
     for (const [w, h, alt, src] of pics) { assert.ok(w && h, `${src} has its size set, so the page does not jump`); assert.equal(alt, '', `${src} is decoration; the name is beside it`); assert.equal(await page.evaluate(async src => (await fetch(src)).status, src), 200, `${src} answers`); }
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#main a.card')].every(a => a.querySelector('.name').textContent.trim() && a.querySelector('.line').textContent.trim() && a.querySelector('.meta .how').textContent.trim())), true, 'each card names the game, has a line and says how it is played');
     assert.equal(await page.isVisible('#main a.card[href="/exile/"] .fact.key'), true, 'List: Exile says it is best on a computer');
@@ -523,22 +524,21 @@ export const pageRuns = {
     const WHO = { all: () => true, solo: p => p.includes('solo'), friend: p => p.some(way => way === 'same-phone' || way === 'friend-link'), online: p => p.includes('online') };
     const offered = await page.$$eval('#who button', bs => bs.map(b => b.dataset.who));
     assert.deepEqual(offered, [...Object.keys(WHO).filter(w => MAIN.some(([, , , more]) => WHO[w](more?.players ?? []))), 'story'], 'Story follows the original filter buttons');
-    const ALL = MAIN.length + STORY.length; // the story games are in All and Solo
+    const ALL = MAIN.length;
     const counted = async () => page.evaluate(() => { const c = document.querySelector('#count'), r = c.getBoundingClientRect(); return { seen: r.height > 8 && r.width > 8 && getComputedStyle(c).visibility === 'visible' && r.bottom <= innerHeight, text: c.textContent }; });
     assert.deepEqual(await counted(), { seen: true, text: `All ${ALL} games` }, 'All: the count is on the screen');
-    assert.deepEqual(await stripSlugs(), [...MAIN, ...STORY].map(([href]) => href.replace(/\//g, '')), 'All: the strip holds every game');
+    assert.deepEqual(await stripSlugs(), MAIN.map(([href]) => href.replace(/\//g, '')), 'All: the strip holds every game');
     for (const who of [...offered.slice(1), 'all']) {
-      const want = (who === 'story' ? STORY : [...MAIN.filter(([, , , more]) => WHO[who](more?.players ?? [])), ...(who === 'all' || who === 'solo' ? STORY : [])]).map(([href]) => href);
+      const want = (who === 'story' ? STORY : MAIN.filter(([, , , more]) => WHO[who](more?.players ?? []))).map(([href]) => href);
       await page.focus(`#who [data-who="${who}"]`); await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.who), who, `filter ${who}: the pressed button keeps the keyboard focus`);
       assert.deepEqual(await stripSlugs(), want.map(href => href.replace(/\//g, '')), `filter ${who}: the strip holds only the matching games`);
       const c = await counted(); assert.equal(c.seen, true, `filter ${who}: the count is on the screen`);
-      const count = { all: `All ${ALL} games`, story: `${want.length} story games` }[who] ?? `${want.length} of ${ALL} games`;
+      const count = { all: `All ${ALL} games` }[who] ?? `${want.length} of ${ALL} games`;
       assert.equal(c.text, count, `filter ${who}: the count`);
       assert.equal(await page.getAttribute(`#who [data-who="${who}"]`, 'aria-pressed'), 'true');
       assert.equal(new URL(page.url()).searchParams.get('who'), who === 'all' ? null : who, `filter ${who}: the address carries it`);
       assert.equal(await page.isVisible('#also'), who === 'friend' && SMALL.length > 0, `filter ${who}: the small games' two-player line only under With a friend`);
-      assert.equal(await page.isVisible('#storyNote'), who === 'story', `filter ${who}: the simulated people line only under Story`);
       await page.click('#view'); assert.deepEqual(await cardHrefs(), want.map(played), `filter ${who}, List`); await page.click('#view');
     }
     // The filter survives a reload and a trip away and Back.
@@ -571,11 +571,11 @@ export const pageRuns = {
     for (const look of ['list', 'trailer']) {
       if ((await hubState()).look !== look) await page.click('#view');
       hub = await hubState(); assert.equal(hub.look, look);
-      assert.equal(hub.cards, look === 'trailer' ? 1 : MAIN.length + STORY.length, `${look}: cards`);
+      assert.equal(hub.cards, look === 'trailer' ? 1 : MAIN.length, `${look}: cards`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, `${look}: no sideways scroll`);
       assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang, .kit-lang-ask')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= (e.matches('.dot') ? 35 : 44) && r.height >= 44; })), true, `${look}: every control is at least 44 px (a pick in the strip shares the row: 35 px wide, 44 tall)`);
       if (look === 'trailer') {
-        assert.equal(await page.locator('.trailer .dot').count(), MAIN.length + STORY.length, 'a pick in the strip for every game');
+        assert.equal(await page.locator('.trailer .dot').count(), MAIN.length, 'a pick in the strip for every game');
         assert.equal(await page.getAttribute('.trailer', 'aria-roledescription'), 'carousel');
         assert.equal(await page.locator('.trailer .turn').count(), 2, 'a back and a next button');
         const before = (await hubState()).featured;
@@ -761,11 +761,11 @@ export const pageRuns = {
     await page.click('.kit-lang-dialog .close'); await page.unroute('**/lab-api/lang-request');
     await until(page, () => document.activeElement?.id === 'lang', 'closing the form returns the focus to the globe');
     await page.click('#view');
-    assert.deepEqual(await cardHrefs(), [...MAIN, ...STORY].map(([href]) => `${played(href)}?lang=tr`), 'the cards carry the language into the games');
+    assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => `${played(href)}?lang=tr`), 'the cards carry the language into the games');
     // Cinderhill keeps its label until the campaign translation (lab-5w7.79).
     for (const [href] of MAIN) {
       const how = await page.textContent(`#main a.card[href^="${played(href)}"] .how`);
-      if (['/exile/', '/cinderhill/', '/fox/'].includes(href)) assert.match(how, /Yalnızca İngilizce/, href);
+      if (['/exile/', '/cinderhill/', '/fox/', ...STORY.map(([address]) => address)].includes(href)) assert.match(how, /Yalnızca İngilizce/, href);
       else assert.doesNotMatch(how, /İngilizce/, href);
     }
     await page.click('#view');
@@ -851,7 +851,7 @@ export const pageRuns = {
   // pushed the small picture 3 px out of the row in Chromium. So: every phone width, with no game played and with all of
   // them, each game picked in turn; the strip is pushed both ways and must not move, and a played pick sits where an unplayed one does.
   async 'games strip'(page, { base }) {
-    const slugs = [...MAIN, ...STORY].map(([href]) => href.replace(/\//g, '')), spots = {};
+    const slugs = MAIN.map(([href]) => href.replace(/\//g, '')), spots = {};
     for (const played of [false, true]) {
       await page.goto(`${base}/notes/button.js`);
       await page.evaluate(([slugs, played]) => { localStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (played) localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); }, [slugs, played]);
@@ -873,6 +873,27 @@ export const pageRuns = {
         assert.equal(got.wide, 0, `${at}: the page is no wider than the phone`);
         if (!who) assert.equal(got.marks, played ? got.dots : 0, `${at}: the played marks`);
         if (played) assert.deepEqual(got.spots, spots[width + who], `${at}: a played game's picture sits where an unplayed one does`); else spots[width + who] = got.spots;
+      }
+    }
+  },
+  // A filter never moves the Today row on a phone (owner, 2026-12-15: the two-player line "is multi line and weird and pushes
+  // Today down"): every filter, both languages, with and without the Continue row; the small games' line is one line of 44 px links.
+  async 'today stays'(page, { base }) {
+    for (const played of [false, true]) {
+      await page.goto(`${base}/notes/button.js`);
+      await page.evaluate(([slugs, played]) => { localStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (played) localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); }, [MAIN.map(([href]) => href.replace(/\//g, '')), played]);
+      for (const [width, height] of [[360, 660], [375, 667], [390, 664], [412, 732], [430, 740], [390, 844]]) for (const lang of ['en', 'tr']) {
+        await page.setViewportSize({ width, height }); await page.goto(`${base}/?lang=${lang}`); await page.waitForSelector('.trailer .dot'); await page.waitForTimeout(700);
+        const tops = {}, at = `${width} by ${height}, ${lang}, ${played ? 'every game played' : 'nothing played'}`;
+        for (const who of ['all', 'solo', 'friend', 'online', 'story']) {
+          await page.click(`#who [data-who="${who}"]`); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+          const got = await page.evaluate(() => { const r = document.querySelector('#today').getBoundingClientRect(), also = document.querySelector('#also'), links = [...also.querySelectorAll('a')].map(a => a.getBoundingClientRect());
+            return { top: Math.round(r.top), bottom: r.bottom, also: also.hidden ? null : { high: also.offsetHeight, one: new Set(links.map(l => Math.round(l.top))).size, big: links.every(l => l.height >= 44 && l.width >= 44 && l.right <= innerWidth) }, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+          tops[who] = got.top; assert.equal(got.wide, 0, `${at}, ${who}: no sideways scroll`);
+          if (who === 'friend') assert.deepEqual(got.also, { high: 44, one: 1, big: true }, `${at}: the small games' line`);
+          if (height < 800) assert.ok(got.bottom <= height, `${at}, ${who}: the Today row ends at ${Math.round(got.bottom)}, on the first screen`);
+        }
+        assert.ok(Object.values(tops).every(t => Math.abs(t - tops.all) <= 1), `${at}: a filter does not move the Today row: ${JSON.stringify(tops)}`);
       }
     }
   },
@@ -1389,11 +1410,11 @@ export const pageRuns = {
     // The root page names its feed in the head and at its foot (third visitor review, 2026-12-01).
     assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
     assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Follow (feed)');
-    // On a phone the Today row is a scroll down, so the count's line carries "Today's dailies →" on the first screen, at
-    // no height of its own, in both languages, and with a filter on; from 700 px it is hidden (the row is in view there).
+    // On a phone the Today row is a scroll down, so one line over the games carries "Today's dailies →" on the first screen,
+    // in both languages, and with a filter on; from 700 px it is hidden (the row is in view there).
     { const size = page.viewportSize();
-      const top = () => page.evaluate(() => { const a = document.querySelector('#todayTop'), r = a.getBoundingClientRect(), row = document.querySelector('.count-row').getBoundingClientRect(), c = document.querySelector('#count').getBoundingClientRect();
-        return { seen: r.height > 8 && r.bottom <= innerHeight && getComputedStyle(a).display !== 'none', flat: Math.abs(row.height - c.height) < 1, wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth, href: a.getAttribute('href'), text: a.textContent }; });
+      const top = () => page.evaluate(() => { const a = document.querySelector('#todayTop'), r = a.getBoundingClientRect(), row = document.querySelector('.count-row').getBoundingClientRect();
+        return { seen: r.height > 8 && r.bottom <= innerHeight && getComputedStyle(a).display !== 'none', flat: row.height > 8 && row.height < 2 * r.height, wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth, href: a.getAttribute('href'), text: a.textContent }; });
       for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 844 });
         // This browser has today's river and Harvest's field done (seeded above): the link counts the row's three chips.

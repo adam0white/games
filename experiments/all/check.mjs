@@ -169,18 +169,14 @@ test('the original filters keep their exact game order and count text in both lo
 });
 
 test('the Story address shows only the six story games in both looks', async () => {
-  for (const [lang, label, count, note] of [
-    ['en', 'Story', '6 story games', 'The people in these games are simulated. They can say no.'],
-    ['tr', 'Hikâye', '6 hikâye oyunu', 'Bu oyunlardaki insanlar simüle edilir. Hayır diyebilirler.'],
-  ]) {
+  for (const [lang, label, count, tag] of [['en', 'Story', '6 of 15 games', 'People can say no'], ['tr', 'Hikâye', '15 oyundan 6 tanesi', 'İnsanlar hayır diyebilir']]) {
     const p = await page(lang === 'en' ? '?who=story' : '?who=story&lang=tr');
     const buttons = p.get('who').children;
     assert.deepEqual(buttons.map(b => b.dataset.who), ['all', 'solo', 'friend', 'online', 'story']);
     assert.equal(buttons.at(-1).firstChild.textContent, label);
     assert.equal(buttons.at(-1).getAttribute('aria-pressed'), 'true');
     assert.equal(p.get('count').textContent, count);
-    assert.equal(p.get('storyNote').hidden, false);
-    assert.equal(p.get('storyNote').textContent, note);
+    assert.deepEqual(p.get('main').querySelector('.slide').querySelectorAll('.fact').map(f => f.textContent), [label, tag], 'what a story game adds is said by tags, as for any main game');
     assert.equal(p.get('also').hidden, true);
     assert.equal(renderedSlugs(p, '.dot'), storyGames.map(([slug]) => slug).join(','));
     const first = p.get('main').querySelector('.slide');
@@ -203,22 +199,23 @@ test('the Story address shows only the six story games in both looks', async () 
       for (const [kind, part] of [['still', ''], ['loop', '-loop']]) assert.equal(statSync(new URL(`./previews/${slug}${part}.webp`, import.meta.url)).size, entry[kind], `${slug} ${kind} in sizes.json`);
     }
     p.fire(buttons[0], 'click');
-    assert.equal(p.get('storyNote').hidden, true);
     assert.equal(renderedSlugs(p, '.game'), existingFilters.all[0]);
   }
 });
 
-test('the heading over the games follows the filter and the language', async () => {
-  const p = await page(), head = () => p.get('h-main').textContent;
-  const press = who => p.fire(p.get('who').children.find(b => b.dataset.who === who), 'click');
-  const speak = lang => { p.fire(p.get('lang'), 'click'); p.fire(p.get('lang').nextElementSibling.children.find(b => b.dataset.lang === lang), 'click'); };
-  assert.equal(head(), 'Main games');
-  press('story'); assert.equal(head(), 'Story games');
-  speak('tr'); assert.equal(head(), 'Hikâye oyunları');
-  press('solo'); assert.equal(head(), 'Ana oyunlar');
-  speak('en'); assert.equal(head(), 'Main games');
-  for (const who of ['friend', 'online', 'all']) { press('story'); press(who); assert.equal(head(), 'Main games', who); }
-  assert.equal((await page('?who=story&lang=tr')).get('h-main').textContent, 'Hikâye oyunları');
+test('no heading stands over the games, and the story games have no layout of their own', async () => {
+  const html = read('./index.html');
+  assert.doesNotMatch(html, /Main games|id="(h-main|storyNote|stories|storyList)"/);
+  const p = await page('?stories=shelf');
+  assert.equal(renderedSlugs(p, '.dot'), existingFilters.all[0], 'an old address shows the one list');
+});
+
+test('With a friend offers three two-player small games as links, and no other filter does', async () => {
+  for (const [who, n] of [['friend', 3], ['all', 0], ['story', 0], ['online', 0]]) {
+    const p = await page(`?who=${who}`), links = p.get('also').querySelectorAll('a');
+    assert.equal(p.get('also').hidden, !n, who); assert.equal(links.length, n, who);
+    for (const a of links) assert.match(a.href, /^\/[a-z0-9/-]+\/$/);
+  }
 });
 
 test('pressing Story keeps the filter and featured game in the hub history entry', async () => {
@@ -235,33 +232,15 @@ test('pressing Story keeps the filter and featured game in the hub history entry
   assert.equal(returned.get('main').querySelector('.slide').href, '/rope/');
 });
 
-test('the shelf and card layouts leave the main list at nine and show the story games under it', async () => {
-  for (const as of ['shelf', 'card']) {
-    const p = await page(`?stories=${as}`), press = who => p.fire(p.get('who').children.find(b => b.dataset.who === who), 'click');
-    assert.equal(renderedSlugs(p, '.dot'), MAIN_ORDER, as);
-    assert.equal(p.get('count').textContent, '9 games + 6 story games');
-    const shown = () => p.get('storyList').querySelectorAll('.game').map(a => a.dataset.slug).join(',');
-    assert.equal(p.get('stories').hidden, false); assert.equal(shown(), as === 'shelf' ? STORY_ORDER : 'murmur');
-    for (const [who, hidden] of [['friend', true], ['solo', false], ['online', true], ['story', true], ['all', false]]) { press(who); assert.equal(p.get('stories').hidden, hidden, `${as}: ${who}`); }
-    if (as === 'card') { p.fire(p.get('storyList').querySelectorAll('.dot')[3], 'click'); assert.equal(shown(), 'pass'); }
-  }
-  assert.equal((await page()).get('stories').hidden, true, 'mixed: the games are in the main list, so there is no second list');
-});
-
-test('without the script the page links every story game', () => {
-  const list = read('./index.html').match(/<div id="storyList">.*?<\/div>/s)[0];
-  assert.equal([...list.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), STORY_ORDER);
-});
-
 test('a pressed story game comes back in the Continue row', async () => {
   const p = await page('?lang=en', { 'hub:opened': JSON.stringify({ stairwell: Date.now() - 1000 }) });
   assert.equal(p.get('contList').firstChild.href, '/stairwell/');
 });
 
-test('the root fallback keeps its nine main games and omits the retired experiments page', () => {
+test('the root fallback links every main game and omits the retired experiments page', () => {
   const html = read('./index.html');
   const plain = html.match(/<ul class="plain">.*?<\/ul>/s)[0];
-  assert.equal([...plain.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), MAIN_ORDER);
+  assert.equal([...plain.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), existingFilters.all[0]);
   assert.doesNotMatch(html, /href="\/experiments\/"/);
 });
 
