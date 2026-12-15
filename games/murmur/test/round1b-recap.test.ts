@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { newGame, queueInput, runToCard } from '../src/sim/game.ts';
+import { PLAYTEST_EDITION } from '../src/sim/edition.ts';
+import { newGame, nextCardAt, queueInput, runToCard } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/types.ts';
 import {
   conversationWords,
@@ -13,14 +14,21 @@ import { dayRecap, type RecapEvent, recapEvents, recapThreads } from '../src/ui/
 
 let week: GameState;
 let events: RecapEvent[];
+
+function reachNextCard(s: GameState) {
+  const at = nextCardAt(s);
+  if (at !== null) s.minute = Math.max(s.minute, at);
+  runToCard(s);
+}
+
 beforeAll(() => {
-  week = newGame(17);
+  week = newGame(17, PLAYTEST_EDITION);
   for (let turns = 0; week.phase !== 'end' && turns < 80; turns++) {
     if (week.phase === 'evening') {
       queueInput(week, { kind: 'next' });
       continue;
     }
-    runToCard(week);
+    reachNextCard(week);
     if (!week.card) continue;
 
     if (week.card.moment === 'alarm-5') queueInput(week, { kind: 'say', option: 'up', insist: true });
@@ -79,9 +87,9 @@ it('returns the exact scene and completed action behind both Saturday checks', (
 
 describe('completed action wording', () => {
   it('explains how the same tiredness outlasted water and a walk', () => {
-    const state = newGame(17);
+    const state = newGame(17, PLAYTEST_EDITION);
     for (let turn = 0; turn < 10; turn++) {
-      runToCard(state);
+      reachNextCard(state);
       if (state.card?.moment === 'slump-1') break;
       queueInput(state, { kind: 'quiet' });
     }
@@ -110,7 +118,7 @@ describe('completed action wording', () => {
   });
 
   it('does not present an unattended call as a promise, and keeps letter details on the reading event', () => {
-    const s = newGame(17);
+    const s = newGame(17, PLAYTEST_EDITION);
     const at = dayStart(1) + 60;
     expect(intentionWords(s, LABEL.mum)).toBe('I want to make time to talk to Mum.');
     s.chosen['note-1'] = 'reply';

@@ -1,5 +1,6 @@
-import { dayStart, WAKE } from '../sim/dilan-content.ts';
-import { ctxOf, newGame, openMoment, optionsOf, queueInput, step } from '../sim/game.ts';
+import { dayStart, WAKE, YOU } from '../sim/dilan-content.ts';
+import { callFacts } from '../sim/facts.ts';
+import { ctxOf, newGame, openMoment, optionsOf, queueInput, step, trustOf } from '../sim/game.ts';
 import type { Answer, GameState, LogLine } from '../sim/types.ts';
 
 /** A retained edition may leave its play clock behind the HF action as the page turns. */
@@ -34,9 +35,13 @@ export interface MomentRecord {
   chosenAction: string;
   chosenLabel?: string;
   insisted: boolean;
+  trustBefore?: number;
+  trustAfter?: number;
   quiet: 'explicit' | 'timeout' | null;
   done?: LogLine;
   completed: boolean;
+  /** What held just before she answered, so her reply needs no second replay of the week. */
+  before?: { tired: boolean; missedMum: number; calledToday: boolean };
 }
 
 /** A replay of the player's inputs that can resume where it stopped. Records keep their outcome line ungated. */
@@ -54,7 +59,9 @@ function replayer(s: GameState) {
     };
     // Materialize conditional text before action mutates c.flags or c.chosen.
     const words = new Map(options.map((o) => [o.id, ink(o.id)]));
+    const trustBefore = card ? trustOf(history, YOU) : undefined;
     const logLength = history.log.length;
+    const calledToday = callFacts(history).some((fact) => fact.day === history.day);
     action();
     const answer = history.answer;
     if (!card || history.card || !answer || answer.moment !== card.moment) return;
@@ -74,9 +81,12 @@ function replayer(s: GameState) {
       chosenAction: chosenOption?.action ?? '',
       chosenLabel: chosenOption?.label,
       insisted: answer.insisted === true,
+      trustBefore,
+      trustAfter: trustOf(history, YOU),
       quiet: answer.said ? null : quiet,
       done,
       completed: done !== undefined,
+      before: { tired: c.tired, missedMum: c.missedMum, calledToday },
     });
   };
   const minute = () => {

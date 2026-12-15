@@ -4,6 +4,8 @@
  * unchanged. Owner aim (2026-10-27): careless play loses well over half the time, and the loss names its cost.
  */
 import { LABEL } from './dilan-content.ts';
+import { hasWillingness } from './edition.ts';
+import { callFacts, completed } from './facts.ts';
 import { weekOf } from './game.ts';
 import type { GameState } from './types.ts';
 
@@ -17,6 +19,52 @@ export interface WeekStanding {
 
 /** A week slips when Dilan keeps no more than this share of her promises. */
 export const SLIPPED_SHARE = 0.55;
+/** From 0.11 the first week also asks how many of the four people Dilan came through for. */
+export const PEOPLE_REQUIRED = 2;
+
+const PEOPLE = ['Mum', 'Aylin', 'Ece', 'Murat'] as const;
+type Person = (typeof PEOPLE)[number];
+
+/** The four tests name first-week moments, so the second and third weeks keep the promise rule alone. */
+export const asksAboutPeople = (s: GameState) => hasWillingness(s.version) && weekOf(s.day) === 1;
+
+export function peopleKept(s: GameState): Person[] {
+  const facts = s.facts ?? [];
+  const latestLie = facts.findLast((fact) => fact.how === 'lie');
+  const madeItRight =
+    latestLie &&
+    facts.some(
+      (fact) =>
+        fact.minute > latestLie.minute && (fact.id === 'murat-2:own' || /^late-\d+:truth$/.test(fact.id)),
+    );
+  const held = {
+    Mum: completed(s, 'dinner-3:truth') || callFacts(s).length >= 2,
+    Aylin: completed(s, 'route-3:no') || completed(s, 'shelf-4:aylin'),
+    Ece: s.flags.ownedMistake || s.flags.helpedEce,
+    Murat: s.flags.lied === undefined || madeItRight,
+  };
+  return PEOPLE.filter((name) => held[name]);
+}
+
+const listOf = (names: readonly string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+/** What was left undone for one person, in facts the week recorded. */
+function leftUndone(s: GameState, person: Person): string {
+  switch (person) {
+    case 'Mum':
+      return callFacts(s).length === 0 ? 'She never called Mum.' : 'She called Mum only once.';
+    case 'Aylin':
+      return completed(s, 'route-3:route')
+        ? 'She took an extra route and was late for Aylin’s birthday.'
+        : 'She did not make time for Aylin.';
+    case 'Ece':
+      return 'She left Ece to manage alone at the depot.';
+    case 'Murat':
+      return 'She never told Murat the truth about being late.';
+  }
+}
+
 /** Missed promises of one kind that make it the week's named cost. */
 const NAMED_FROM = 3;
 
@@ -27,14 +75,35 @@ export function weekStanding(s: GameState): WeekStanding | null {
   const missed = pages.flatMap((pg) => pg.missed);
   const total = kept + missed.length;
   if (total === 0) return null;
-  if (kept / total > SLIPPED_SHARE)
+  const keptPlans = kept / total > SLIPPED_SHARE;
+  const count = (label: string) => missed.filter((x) => x === label).length;
+  const alarms = count(LABEL.alarm);
+  if (asksAboutPeople(s)) {
+    const people = peopleKept(s);
+    const costs = PEOPLE.filter((name) => !people.includes(name)).map((name) => leftUndone(s, name));
+    if (keptPlans && people.length >= PEOPLE_REQUIRED)
+      return {
+        kind: 'kept',
+        title: 'She held the week together',
+        line: `Dilan kept most of her plans. She came through for ${listOf(people)}.`,
+      };
+    const plans = keptPlans
+      ? 'Dilan kept most of her plans.'
+      : alarms >= NAMED_FROM
+        ? 'Dilan overslept on several mornings this week.'
+        : 'Dilan let several of her plans slip this week.';
+    return {
+      kind: 'slipped',
+      title: 'The week slipped away from her',
+      line: [plans, ...costs.slice(0, 2)].join(' '),
+    };
+  }
+  if (keptPlans)
     return {
       kind: 'kept',
       title: 'She held the week together',
       line: 'Dilan followed through on most of her plans this week.',
     };
-  const count = (label: string) => missed.filter((x) => x === label).length;
-  const alarms = count(LABEL.alarm);
   const calls = count(LABEL.mum);
   const line =
     alarms >= NAMED_FROM && alarms >= calls

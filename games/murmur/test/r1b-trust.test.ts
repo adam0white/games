@@ -1,4 +1,5 @@
 import { beforeAll, expect, it } from 'vitest';
+import { PLAYTEST_EDITION } from '../src/sim/edition.ts';
 import type { CardView } from '../src/sim/game.ts';
 import { cardView, insistCarries, newGame, queueInput, runToCard, trustOf } from '../src/sim/game.ts';
 import type { GameState } from '../src/sim/types.ts';
@@ -16,7 +17,7 @@ function scene(id: string) {
 
 beforeAll(() => {
   // Press through the Monday morning, then give advice she chooses to use on Monday and Tuesday.
-  state = newGame(3);
+  state = newGame(3, PLAYTEST_EDITION);
   const held = new Map([
     ['alarm-1', 'up'],
     ['note-1', 'reply'],
@@ -79,7 +80,7 @@ it('does not describe laughing at Ece or brushing off Aylin as similar to what w
 }, 60_000);
 
 it('varies complied holds by scene and repeated pressure within one day', () => {
-  const monday = newGame(3);
+  const monday = newGame(3, PLAYTEST_EDITION);
   const held = new Map([
     ['late-1', 'truth'],
     ['lunch-1', 'defend'],
