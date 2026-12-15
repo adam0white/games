@@ -10,6 +10,7 @@ import {
   portableWriteBlockers,
   validatePersona,
 } from '@adam0white/lab-client';
+import { shelfUnavailable, shelfWait } from '../../../../shared/shelf-wait.ts';
 import type { ClimbState } from '../sim/climb.ts';
 import { ENGINE_VERSION, runCheck } from '../sim/hf4.ts';
 import { CAST, castIdOf } from '../sim/party.ts';
@@ -82,27 +83,40 @@ export class Continuity {
     this.localOnly = false;
     this.sources = [];
   }
-  async fresh(seed: number, localOnly = false) {
+  /** A season always starts. When the page that keeps people across games does not answer, they start fresh. */
+  async fresh(seed: number, localOnly = false): Promise<State> {
+    const asked = this.generation + 1;
+    try {
+      return await this.prepare(seed, localOnly);
+    } catch (error) {
+      if (localOnly || asked !== this.generation || !shelfUnavailable(error)) throw error;
+      return await this.prepare(seed, true);
+    }
+  }
+  private async prepare(seed: number, localOnly: boolean): Promise<State> {
     const shelf = this.requireShelf();
     if (this.busy) throw new Error('A chapter is already being prepared.');
     this.busy = true;
     this.invalidate();
     const generation = this.generation;
+    const wait = shelfWait();
     try {
-      await shelf.ready;
+      if (!localOnly) await wait.until(shelf.ready);
       if (!localOnly && generation === this.generation && !shelf.enabled) {
         // Owner 2026-10-27: shared people continue automatically through the public channel.
         shelf.setEnabled(true);
-        await shelf.ready;
+        await wait.until(shelf.ready);
       }
       if (generation !== this.generation)
         throw new Error('The run changed before its people could be prepared.');
       const heads = localOnly
         ? []
-        : await Promise.all(
-            CAST.map(
-              async ({ castId }) =>
-                [castId, await shelf.request<PersonaEnvelope | null>({ action: 'get', castId })] as const,
+        : await wait.until(
+            Promise.all(
+              CAST.map(
+                async ({ castId }) =>
+                  [castId, await shelf.request<PersonaEnvelope | null>({ action: 'get', castId })] as const,
+              ),
             ),
           );
       if (generation !== this.generation)
@@ -193,11 +207,19 @@ export class Continuity {
       const state = createGame(seed, chapter);
       if (generation !== this.generation) throw new Error('The run changed before claiming its people.');
       if (claims.length)
-        await shelf.request({
-          action: 'putBatch',
-          envelopes: claims,
-          expectedHeads: Object.fromEntries(heads.map(([castId, head]) => [castId, head?.revision ?? null])),
-        });
+        await shelf
+          .request({
+            action: 'putBatch',
+            envelopes: claims,
+            expectedHeads: Object.fromEntries(
+              heads.map(([castId, head]) => [castId, head?.revision ?? null]),
+            ),
+          })
+          .catch((error) => {
+            // No answer does not say whether the claim arrived. This season keeps it: if it arrived, these are
+            // its people, and if it did not, the page refuses their later histories and keeps its own.
+            if (!shelfUnavailable(error)) throw error;
+          });
       if (generation !== this.generation) throw new Error('The run changed. No new chapter was started.');
       this.state = state;
       this.runId = runId;
@@ -217,6 +239,7 @@ export class Continuity {
       // Caller installs the prepared state before opening any recording hook.
       return state;
     } finally {
+      wait.end();
       this.busy = false;
     }
   }
@@ -466,7 +489,18 @@ export class Continuity {
       runId = this.runId;
     const current = () => generation === this.generation && state === this.state && runId === this.runId;
     let failed = false;
-    for (const c of CAST) {
+    // The next climb waits for this. One short read first: without an answer nothing is sent, so nothing is half saved.
+    const wait = shelfWait();
+    try {
+      await wait.until(this.shelf.ready);
+      if (this.shelf.enabled)
+        await wait.until(this.shelf.request({ action: 'get', castId: CAST[0]?.castId }));
+    } catch (error) {
+      failed = shelfUnavailable(error);
+    } finally {
+      wait.end();
+    }
+    for (const c of failed ? [] : CAST) {
       if (!current()) return;
       if (this.skipped.some((s) => s.castId === c.castId)) continue;
       try {

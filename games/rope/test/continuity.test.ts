@@ -403,7 +403,8 @@ it('batch checkpoints skip local-only and denied people, and report real failure
   await c.checkpointAll();
   expect(checkpoint).toHaveBeenCalledTimes(4);
   expect(checkpoint).not.toHaveBeenCalledWith('hf.cast.oskar.rope');
-  expect(requests).toEqual([]);
+  // One read shows that the page is there. Nothing is written.
+  expect(requests.map((r) => r.action)).toEqual(['get']);
   expect(c.status).toBe("Some people's histories could not be saved this time. Your season continues.");
 });
 it('attempts real eligible checkpoints without writing a denied identity', async () => {
