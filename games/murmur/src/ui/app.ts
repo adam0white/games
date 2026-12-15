@@ -722,6 +722,14 @@ async function title() {
   document.getElementById('cont')?.addEventListener('click', async () => {
     if (!saved) return;
     const attempt = ++loadGeneration;
+    // After Monday, checking the save replays enough of the week to stop the page for seconds. Say so first.
+    if (saved.day > 1) {
+      const resume = document.getElementById('cont') as HTMLButtonElement;
+      resume.disabled = true;
+      resume.textContent = 'Opening your week…';
+      await new Promise((done) => setTimeout(done, 50));
+      if (attempt !== loadGeneration) return;
+    }
     try {
       const loaded = await validateRun(save?.state ?? cloneState(saved as GameState));
       if (attempt !== loadGeneration) return;

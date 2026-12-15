@@ -56,7 +56,7 @@ function leftUndone(s: GameState, person: Person): string {
       return callFacts(s).length === 0 ? 'She never called Mum.' : 'She called Mum only once.';
     case 'Aylin':
       return completed(s, 'route-3:route')
-        ? 'She took an extra route on Aylin’s birthday.'
+        ? 'She took an extra route and was late for Aylin’s birthday.'
         : 'She did not make time for Aylin.';
     case 'Ece':
       return 'She left Ece to manage alone at the depot.';
