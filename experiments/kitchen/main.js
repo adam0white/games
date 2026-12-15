@@ -14,6 +14,7 @@ import { settings } from '../kit/settings.js';
 import { langLabel } from '../kit/lang.js';
 import * as story from './story.js';
 import * as sh from './shift.js';
+import * as rv from './rival.js';
 // Story beats and daily specials (data). A failed load just means a day without story.
 const storyData = Promise.all(['beats', 'specials', 'tr'].map(n => fetch(`./story/${n}.json`).then(r => r.json()).catch(() => null))).then(([beats, sp, tr]) => ({ beats: beats ?? [], specials: sp?.specials ?? [], tr: tr ?? { beats: {}, specials: {} } }));
 import { hint } from '../kit/hint.js';
@@ -131,7 +132,7 @@ const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrat
 const rec = lab('kitchen', { lang: W.lang, notice: 'b' });
 // "More games" to the all-games page, on the menu and the day's end (kit/home.js): a player who came straight here finds the other games.
 hubLink('#menu .card', { lang: W.lang }); hubLink('#dayEnd .card', { lang: W.lang });
-const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY }, strict: { values: ['on', 'off'], def: 'on', key: STRICT_KEY }, extra: { values: ['live', 'card'], def: 'live', key: EXTRA_KEY } }, { rec });
+const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY }, strict: { values: ['on', 'off'], def: 'on', key: STRICT_KEY }, extra: { values: ['live', 'card'], def: 'live', key: EXTRA_KEY }, rival: { values: ['on', 'off'], def: 'on', key: 'kitchen-rival-on' } }, { rec });
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
 // The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
@@ -200,6 +201,7 @@ function labels() {
   $('lag2').textContent = t('lag_' + opts.get('lag'));
   for (const id of ['strict1', 'strict2']) $(id).textContent = t('strict_' + opts.get('strict'));
   for (const id of ['extra1', 'extra2']) $(id).textContent = t('extra_' + opts.get('extra'));
+  $('rival1').textContent = t('rival_' + opts.get('rival'));
   for (const id of ['juggle1', 'juggle2']) $(id).textContent = t('juggle_' + opts.get('juggle'));
   for (const id of ['juggleNote1', 'juggleNote2']) $(id).textContent = t('juggleNote_' + opts.get('juggle'));
   $('chopBtnText').textContent = t('chop'); $('wheelBtnText').textContent = t('wheelBtn');
@@ -257,7 +259,8 @@ function beginDay() {
   if (save.tutorial) plan = sim.rareGuests(plan, seed, save.tier);   // a famous chef (4% a guest) or a robber (3% a guest, from the Diner); never on the first day
   if (criticNext && save.tutorial) { criticNext = false; const k = plan.findIndex((p, i) => i > 0 && !p.mood); if (k > 0) plan[k].critic = 1; }
   let robAt = plan.findIndex(p => p.robber); if (robberNext && save.tutorial) { robberNext = false; robAt = 1; }
-  day = { coins0: save.coins, plan, i: -1, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], robAt: robAt > 0 ? robAt : null, stolen: 0, criticTook: 0, line: sim.lineOn(save) ? [] : null, next: 0, arriveT: 0.3, lost: 0, pickT: 0 };
+  const rivalOn = save.tutorial && sim.lineOn(save) && opts.get('rival') === 'on' && rv.isRivalDay(save);   /* its own seed stream: marking guests moves no other draw */
+  day = { rival: rivalOn ? { torn: rv.markTorn(plan.map(p => ({ critic: p.critic, robber: p.robber })), seed), mine: 0, theirs: 0, bonus: 0, cur: null } : null,   /* by place in the day, so a guest the story swaps in later keeps the flag */ coins0: save.coins, plan, i: -1, served: 0, earned: 0, tips: 0, stars: [], seed, t0: clock, extras: 0, robbed: 0, rebels: [], robAt: robAt > 0 ? robAt : null, stolen: 0, criticTook: 0, line: sim.lineOn(save) ? [] : null, next: 0, arriveT: 0.3, lost: 0, pickT: 0 };
   // Staff come in for the shift. A guest who owes a shift may rebel at some point today.
   const rr = sim.rng(seed ^ 0xbad);
   staff.forEach(m => { m.model = null; if (m.kind === 'owed' && rr() < sim.REBEL_CHANCE) day.rebels.push({ at: 1 + Math.floor(rr() * Math.max(1, plan.length - 1)), who: m }); });
@@ -267,9 +270,11 @@ function beginDay() {
   paused = false; snd.release(); show('play'); hud();
   if (storyBook) { const d = story.due(save, storyBook.beats); storyQueue = d.cards.slice(); storyToasts = d.toasts.slice(); for (const b of d.toasts) story.see(save, b); store(); }
   nextStory(); missionChip();
+  if (day.rival) { banner(t('rivalDay'), t('rivalDaySub')); rivalChip(); }
   nextGuest();
 }
 async function nextGuest() {
+  if (day.rival?.cur) rivalPoint(false);   /* a flagged guest who left without a plate (robbed, hired, sent off) */
   day.i++;
   clearCatch(); g = null;
   if (!day.line && day.i >= day.plan.length) return endDay();
@@ -814,6 +819,7 @@ function openRegister() {
   floater(from, `+${b.total}`, 'gold pay');
   // The coins are the guest's: count them as served now, whatever happens next.
   save.served++; day.served++; day.earned += b.price; day.tips += b.tip; day.stars.push(b.stars);
+  if (day.rival?.cur) rivalPoint(true, b.price);
   tally({ type: 'serve', recipe: g.recipe, stars: b.stars, tip: b.tip, coins: b.total, quick: g.wait <= TUNE.patience, who: `${save.day}:${day.i}` });
   store();
   setTimeout(() => { pendingCoins -= b.total - given; given = b.total; hud(); }, 380 + n * 60 + 900);
@@ -855,16 +861,24 @@ function endDay() {
   // A beaten guest works the rest of today and all of tomorrow, then goes home.
   const freed = staff.filter(m => m.kind === 'owed' && !m.fresh); for (const m of freed) staff.splice(staff.indexOf(m), 1);
   for (const m of staff) delete m.fresh;
+  let rivalRow = '', rivalGot = 0;
+  if (day.rival) {
+    const r = day.rival, won = rv.result(r.mine, r.theirs) === 'won', prize = won ? rv.winPrize(save.tier) : 0, book = readJson('kitchen-rival', null) ?? {};
+    save.coins += prize; rivalGot = r.bonus + prize;
+    writeJson('kitchen-rival', { won: (book.won | 0) + (won ? 1 : 0), lost: (book.lost | 0) + (won ? 0 : 1), streak: won ? (book.streak | 0) + 1 : 0 });
+    rec.event('rivalDay', { mine: r.mine, theirs: r.theirs, won: won ? 1 : 0, prize, lost: day.lost });
+    rivalRow = `<tr><td>${esc(t('rivalRow', { a: r.mine, b: r.theirs }))}</td><td>+${rivalGot}</td></tr>`; r.line = t(won ? 'rivalWon' : 'rivalLost', { a: r.mine, b: r.theirs });
+  }
   storeStaff(); hud();
   store();
   const stars = day.stars.length ? Math.round(day.stars.reduce((a, b) => a + b, 0) / day.stars.length) : 0;
   rec.end('day', { day: save.day - 1, tier: save.tier, served: day.served, coins: day.earned + day.tips, stars });
   // The card adds up: every row between the first and "Today" sums to the change in the wallet. What no row names (mission rewards, specials, a won fight) is one row.
-  const paid = day.paid ?? 0, delta = save.coins - (day.coins0 ?? save.coins), other = delta - (day.earned + day.tips + day.robbed - day.stolen - day.criticTook - wages - paid);
+  const paid = day.paid ?? 0, delta = save.coins - (day.coins0 ?? save.coins), other = delta - (day.earned + day.tips + day.robbed - day.stolen - day.criticTook - wages - paid + rivalGot);
   $('dayTitle').textContent = t('dayDone', { n: save.day - 1 });
   $('dayStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-  $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${day.stolen ? `<tr><td>${t('stolen')}</td><td>−${day.stolen}</td></tr>` : ''}${day.criticTook ? `<tr><td>${t('criticTookRow')}</td><td>−${day.criticTook}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}${paid ? `<tr><td>${t('tossedRow')}</td><td>−${paid}</td></tr>` : ''}${other ? `<tr><td>${t(other > 0 ? 'rewardsRow' : 'otherRow')}</td><td>${other > 0 ? '+' : '−'}${Math.abs(other)}</td></tr>` : ''}<tr class="today"><td>${t('todayRow')}</td><td>${delta >= 0 ? '+' : '−'}${Math.abs(delta)}</td></tr><tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
-  $('dayLine').textContent = first ? t('t7') : '';
+  $('ledger').innerHTML = `<tr><td>${t('served')}</td><td>${day.served}</td></tr><tr><td>${t('earned')}</td><td>${day.earned}</td></tr><tr><td>${t('tips')}</td><td>${day.tips}</td></tr>${day.lost ? `<tr><td>${t('walkouts')}</td><td>${day.lost}</td></tr>` : ''}${day.robbed ? `<tr><td>${t('robbed')}</td><td>${day.robbed}</td></tr>` : ''}${day.stolen ? `<tr><td>${t('stolen')}</td><td>−${day.stolen}</td></tr>` : ''}${day.criticTook ? `<tr><td>${t('criticTookRow')}</td><td>−${day.criticTook}</td></tr>` : ''}${wages ? `<tr><td>${t('wages')}</td><td>−${wages}</td></tr>` : ''}${paid ? `<tr><td>${t('tossedRow')}</td><td>−${paid}</td></tr>` : ''}${rivalRow}${other ? `<tr><td>${t(other > 0 ? 'rewardsRow' : 'otherRow')}</td><td>${other > 0 ? '+' : '−'}${Math.abs(other)}</td></tr>` : ''}<tr class="today"><td>${t('todayRow')}</td><td>${delta >= 0 ? '+' : '−'}${Math.abs(delta)}</td></tr><tr class="total"><td><i class="coin"></i></td><td>${save.coins}</td></tr>`;
+  $('dayLine').textContent = first ? t('t7') : day.rival?.line ?? ''; $('rivalChip').style.display = 'none';
   $('dayMissions').innerHTML = fin.map(o => `<li class="won">✓ ${esc(doneText(o))} <b>+${o.reward}</b></li>`).join('') + (save.story?.open ?? []).slice(0, 3).map(o => `<li>${esc(storyMissionText(o))} <b>${story.progress(o)}</b></li>`).join('');
   coach(null); fingerOff(); gauge(null);
   SFX.star(); art.view('room');
@@ -1042,8 +1056,9 @@ async function arrive() {
   const idx = day.next++, p = day.plan[idx], me = day;
   const used = new Set(day.line.map(e => e.spot));
   const spot = [0, 1, 2, 3].find(i => !used.has(i)) ?? 0;
-  const e = { idx, p, spot, left: sim.patienceFor(save.tier, p.mood), full: sim.patienceFor(save.tier, p.mood), model: null };
+  const e = { idx, p, spot, left: sim.patienceFor(save.tier, p.mood), full: sim.patienceFor(save.tier, p.mood), model: null, flag: day.rival?.torn.includes(idx) && !p.critic ? rv.tornTime(save.tier) : null };
   day.line.push(e); renderLine();
+  if (e.flag != null && read('kitchen-rivalseen', '') !== '1') { write('kitchen-rivalseen', '1'); coach(t('rivalTeach'), 6); }
   rec.event('arrive', { recipe: p.recipe, mood: p.mood ?? null });
   const m = await art.guest(p.look);
   if (me !== day || !day.line.includes(e)) { if (m) m.gone = true; return; }
@@ -1055,11 +1070,13 @@ function callGuest(e) {
   if (phase !== 'pick' || !day.line.includes(e)) return;
   day.line.splice(day.line.indexOf(e), 1); e.called = true; showFocus(false); renderLine(); SFX.tap(); coach(null);
   rec.event('call', { recipe: e.p.recipe, left: Math.round(e.left), waiting: day.line.length });
+  if (day.rival) { day.rival.cur = e.flag != null ? { left: e.flag } : null; rivalChip(); }
   art.view('serve');
   startGuest(e.p, e.model);
 }
 function walkOut(e) {
   day.line.splice(day.line.indexOf(e), 1); day.lost++;
+  if (e.flag != null && day.rival) { e.flag = null; day.rival.theirs++; rec.event('rival', { won: 0, how: 'walkout' }); rivalChip(); }
   const m = e.model;
   if (m) { m.bubble.show(null, 'angry'); m.speed = 2.6; art.walkTo(m, 6.5, 1.6, () => { m.gone = true; }); }
   else e.called = true; // the model may still be loading: drop it when it lands
@@ -1073,6 +1090,7 @@ function stepLine(dt) {
     if (phase === 'pick' && !day.line.length) day.arriveT = Math.min(day.arriveT, 0.6);
     if ((day.arriveT -= dt) <= 0) { day.arriveT = day.next < sim.LINE_OPEN - 1 ? 1.2 : sim.arriveEvery(save.tier); arrive(); }
   }
+  if (day.rival) stepRival(dt);
   for (const e of sim.stepLine(day.line.filter(x => !x.p.critic), dt)) walkOut(e);   // a famous chef waits as long as it takes: they cannot be dodged
   if (phase === 'pick') {
     if (lineDue()) return endDay();
@@ -1096,14 +1114,34 @@ function renderLine() {
   const el = $('line');
   if (!day?.line || screen !== 'play') { el.style.display = 'none'; showFocus(false); return; }
   el.style.display = 'flex'; el.classList.toggle('mini', phase !== 'pick');
-  el.innerHTML = day.line.map((e, i) => `<button data-i="${i}" class="${e.p.mood ? 'mood' : ''}"><img alt="" src="${art.thumb(dishModel(e.p.recipe))}"><span class="nm">${esc(t('r_' + e.p.recipe))}</span><span class="pr"><i class="coin"></i>${sim.bill(save, e.p.recipe, 1, 0).price}${e.p.mood ? ' ' + MOOD_ICON[e.p.mood] : ''}${e.p.critic ? ' ⭐' : ''}</span><span class="pat"><i></i></span></button>`).join('');
+  el.innerHTML = day.line.map((e, i) => `<button data-i="${i}" class="${e.p.mood ? 'mood' : ''}"><img alt="" src="${art.thumb(dishModel(e.p.recipe))}"><span class="nm">${esc(t('r_' + e.p.recipe))}</span><span class="pr"><i class="coin"></i>${sim.bill(save, e.p.recipe, 1, 0).price}${e.p.mood ? ' ' + MOOD_ICON[e.p.mood] : ''}${e.p.critic ? ' ⭐' : ''}</span><span class="pat"><i></i></span>${e.flag != null ? '<span class="flag">🚩<span><i></i></span></span>' : ''}</button>`).join('');
   [...el.children].forEach((b, i) => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); callGuest(day.line[i]); }));
   lineBars();
+}
+// ---------- rival days (rival.js): the restaurant across the street takes the flagged guests you plate too late
+function rivalChip() {
+  const el = $('rivalChip'), r = day?.rival; if (!r || screen !== 'play') { el.style.display = 'none'; return; }
+  const left = r.cur ? Math.max(0, Math.ceil(r.cur.left)) : null;
+  el.style.display = 'flex'; el.setAttribute('aria-label', t('ariaRival', { a: r.mine, b: r.theirs }));
+  el.innerHTML = `🚩 <b>${r.mine}</b> : <b>${r.theirs}</b>${left != null ? `<span class="${left <= 15 ? 'low' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>` : ''}`; r.shown = left;
+}
+function rivalPoint(won, price = 0) {
+  const r = day?.rival; if (!r?.cur) return; r.cur = null;
+  const at = { x: innerWidth / 2, y: innerHeight * 0.3 };
+  if (won) { const n = rv.tornBonus(price); r.mine++; r.bonus += n; save.coins += n; store(); hud(); floater(at, t('rivalMine', { n }), 'gold'); SFX.happy(); }
+  else { r.theirs++; floater(at, t('rivalTheirs'), 'bad'); SFX.wrong(); }
+  rec.event('rival', { won: won ? 1 : 0, how: 'plate' }); rivalChip();
+}
+function stepRival(dt) {
+  const r = day.rival; let redraw = false;
+  for (const e of day.line) if (e.flag != null && (e.flag -= dt) <= 0) { e.flag = null; r.theirs++; redraw = true; floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, t('rivalTheirs'), 'bad'); rec.event('rival', { won: 0, how: 'line' }); }
+  if (redraw) { renderLine(); rivalChip(); }
+  if (r.cur) { r.cur.left -= dt; if (r.cur.left <= 0) rivalPoint(false); else if (Math.ceil(r.cur.left) !== r.shown) rivalChip(); }
 }
 function lineBars() {
   const el = $('line'); if (!day?.line) return;
   el.classList.toggle('mini', phase !== 'pick');
-  day.line.forEach((e, i) => { const bar = el.children[i]?.querySelector('.pat i'); if (!bar) return; const k = Math.max(0, e.left / e.full); bar.style.transform = `scaleX(${k})`; bar.style.background = k < 0.25 ? '#ff5a4a' : k < 0.5 ? '#ffb347' : '#6fd36f'; });
+  day.line.forEach((e, i) => { const bar = el.children[i]?.querySelector('.pat i'); if (!bar) return; const k = Math.max(0, e.left / e.full); { const f = el.children[i]?.querySelector('.flag i'); if (f && e.flag != null) f.style.transform = `scaleX(${Math.max(0, e.flag / rv.tornTime(save.tier))})`; } bar.style.transform = `scaleX(${k})`; bar.style.background = k < 0.25 ? '#ff5a4a' : k < 0.5 ? '#ffb347' : '#6fd36f'; });
 }
 
 // ---------- the Manners Wheel: "Feed everyone. Throw food? Spin first. THEN feed."
@@ -2063,6 +2101,7 @@ for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { s
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); settingChanged('music', !musicOn, musicOn); labels(); });
 $('pace2').addEventListener('click', () => { const v = ['calm', 'lively', 'wild'], i = v.indexOf(opts.get('pace')); opts.set('pace', v[(i + 1) % v.length]); SFX.tap(); labels(); });   // takes effect at the next catch
 for (const id of ['juggle1', 'juggle2']) $(id).addEventListener('click', () => { opts.set('juggle', opts.get('juggle') === 'one' ? 'juggle' : 'one'); SFX.tap(); labels(); });   // takes effect from the next Rush
+$('rival1').addEventListener('click', () => { opts.set('rival', opts.get('rival') === 'on' ? 'off' : 'on'); SFX.tap(); labels(); });   // applies from the next day
 for (const id of ['extra1', 'extra2']) $(id).addEventListener('click', () => { opts.set('extra', opts.get('extra') === 'live' ? 'card' : 'live'); SFX.tap(); labels(); });   // applies from the next catch
 for (const id of ['strict1', 'strict2']) $(id).addEventListener('click', () => { opts.set('strict', opts.get('strict') === 'on' ? 'off' : 'on'); SFX.tap(); labels(); });   // strict guests: a missed green comes back in your face at half pay
 $('lag2').addEventListener('click', () => { opts.set('lag', opts.get('lag') === 'heavy' ? 'light' : 'heavy'); SFX.tap(); labels(); });   // light: the tray follows as it does on day one, at any rank
@@ -2156,7 +2195,7 @@ window.kitchenState = () => art && peopleIn && ({
   extra: g?.catch?.extra?.id ?? null, stuck: g?.catch?.stuck?.id ?? null, live: !!g?.catch?.live, restarts: g?.restarts ?? 0, paidDay: day?.paid ?? 0, items: g?.catch ? g.catch.items.map(it => ({ id: it.id, x: it.x, y: it.y })) : [], half: g?.catch?.half ?? 0,
   grade: gradeNow(), rushX: rush ? rushMul : null, cook: cook ? { kind: cook.kind, over: !!cook.over, d: cook.d, p: cook.p, band: cook.band, rate: cook.rate, speed: cook.speed, slow: cook.slow, reach: cook.reach, fill: cook.fill, left: cook.pieces?.filter(p => !p.done).length, misses: cook.misses ?? 0, striking: !!cook.strike, cuts: cook.pieces?.reduce((n, p) => n + p.cuts, 0), xs: cook.pieces?.map(p => p.done ? null : [p.m.position.x, p.m.position.z]), aim } : null, q: g?.q,
   look: lookId, hint: !!document.querySelector('.kit-hint.on'),
-  line: day?.line ? day.line.map(e => ({ recipe: e.p.recipe, left: +e.left.toFixed(1) })) : null, lost: day?.lost ?? 0,
+  line: day?.line ? day.line.map(e => ({ recipe: e.p.recipe, left: +e.left.toFixed(1), flag: e.flag != null ? +e.flag.toFixed(1) : null })) : null, rival: day?.rival ? { torn: day.rival.torn, n: day.plan.length, mine: day.rival.mine, theirs: day.rival.theirs, cur: day.rival.cur ? +day.rival.cur.left.toFixed(1) : null } : null, lost: day?.lost ?? 0,
   mem: art.memory(), models: art.guests.length, trays: { ...trays, own: [...trays.own] },
   rush: rush ? { lanePx: [worldPx(0, LANE.y0 + LANE.h).y, worldPx(0, LANE.y0).y], rung: rush.rung, need: rush.need, mission: rush.mission, night: rush.night, spares: spareRings, people: [...people.values()].filter(p => p.m && p.state !== 'out').length, peopleAll: people.size, lift: +lift.toFixed(2), halos: [...people.values()].filter(p => p.halo && p.state === 'wait').map(p => { const h = art.toScreen(p.halo.getWorldPosition(new art.THREE.Vector3())); return { seat: p.seat, x: Math.round(h.x), y: Math.round(h.y) }; }), trayPx: Math.round(art.toScreen(new art.THREE.Vector3(0, LANE.y0 - 0.14, LANE.z)).y), mission: rush.mission, missionHolds: sh.missionHolds(rush), night: rush.night, secs: rush.secs, t: +rush.t.toFixed(2), coins: rush.coins, strikes: rush.strikes, buzz: rush.buzz, nerve: rush.nerve, acts: { ...rush.acts }, served: rush.served, turned: rush.turned, doors: rush.doors, over: rush.over, juggle: rush.juggle, away: rush.away, swap: swapState(), swapShown: $('swap').style.display === 'flex', swapCls: $('swap').className, holds: rush.holds, at: rush.at?.recipe ?? null, tray: rush.sky.tray.map(it => it.id), line: rush.line.map(e => ({ n: e.n, recipe: e.recipe, kind: e.kind, left: +e.left.toFixed(1), full: e.full, need: { ...e.need }, got: { ...e.got }, ready: e.ready, price: e.price, mood: e.mood ?? null, frozen: e.frozen > 0, self: !!e.self })), sheet: !!actsFor, hold: rush.hold, calm: rush.calm > 0, locked: rush.locked > 0, items: rush.sky.items.map(it => ({ id: it.id, x: it.x, y: it.y, owner: sh.ownerOf(rush, it.id)?.n ?? null })) } : null,
   mood: g?.mood ?? null, staff: staff.map(m => m.kind), wheel: $('wheel').style.display === 'block', fight: fight ? { taps: fight.taps, need: fight.need } : null,

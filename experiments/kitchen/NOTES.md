@@ -1445,3 +1445,31 @@ Checks. `bots.mjs` block "live extras" (mutation: letting the order finish while
 390x844 and 320x568 (Turkish): sticks, buttons clear the ticket and are 44 px, bin, Toss, tip, R, pause, the card setting. The walk has
 one known flake ("second wrong catch never came", about 1 run in 5: the falling stream gave no second wrong item in time).
 Under 360 px the two buttons show icons only.
+
+## 2026-12-14: lunch races (rival days), a Story day you can win or lose
+
+Why. A depth review said Story days hold no real decision: the day cannot be lost, and who to call next does not matter because the
+game calls the right guest by itself. The line and its walkouts were already there; nothing was at stake in the order of calls.
+
+Rule (`rival.js`, pure). Every third Story day from the Bistro, three guests arrive with a flag that runs down from the moment they
+join the line (64 s at ranks 2 and 3, 72 s above). Plate their dish before it runs out: a point and half the dish price as a bonus.
+Late, or they walk out, or they are robbed or hired away: the point goes to the Copper Pot across the street; a late guest still eats
+and pays. Most points wins the day: a prize of 20 + 10 per rank, and a win/loss/streak count in `kitchen-rival`. Losing costs nothing
+but the bonus. The game's own call (closest to walking out) ignores flags on purpose: the choice is the player's.
+Setting `rival` (menu cog): on (default) or off. Records: `rival {won, how}` per flagged guest, `rivalDay {mine, theirs, won, prize, lost}`.
+Flagged guests are chosen by place in the day from their own seed stream, so no other seeded draw moves.
+
+Pass lines, written before the browser trial (`node rival-measure.mjs 2000 --check`; service times as bots.mjs: new hand 42 s, good 29 s):
+- a new hand who calls flagged guests first wins 40 to 70% of rival days at every rank: met, 44 to 64%.
+- a new hand who never chooses wins under 10%: met, 0 to 2%. So the choice decides the day.
+- choosing costs something: flag-first loses more ordinary guests than the default at every rank (for example 1.36 against 1.08 at rank 4): met.
+A good hand who calls flags first wins 95 to 99%: the race is about choosing, and is easy for a fast cook. Not tuned further.
+
+Tried and dropped. One flag time of 72 s at every rank: at the Bistro (four or five guests, three flagged) a new hand won 81%.
+A first version of the marking loop stopped at two guests (it re-read a shrinking list); found in the browser trial when the score
+never passed 2, fixed, and every number above was measured after the fix.
+
+Checked in the page at 390x844 (English) and 320x568 (Turkish) from a rank-2 save: score chip, flag bars on the line cards, the day
+card row and line; the day card still sums to the wallet (76 + 30 + 62 + 110 = +278). The scripted follower cooks far faster than a
+person, so its 3 to 0 says nothing about balance. No person has played a lunch race.
+Not done: no flag over the guest figure in the room (only on the line cards and the chip); Rush has no rival.
