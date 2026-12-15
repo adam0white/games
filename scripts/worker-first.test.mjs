@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHandler } from '../src/worker.mjs';
 import { hostOf, pageOf, SOURCES, sourceOf, visit } from '../src/visit.mjs';
-import { archivedHosts, assets, labMoved, legacyRoutes, pageMoved, workerFirst } from '../worker-settings.mjs';
+import { archivedHosts, archivedSavePages, assets, labMoved, legacyRoutes, pageMoved, workerFirst } from '../worker-settings.mjs';
 
 import { first } from './worker-first-match.mjs';
 
@@ -16,8 +16,7 @@ const ASSET = 'plain asset';
 const env = { ASSETS: { fetch: () => new Response(ASSET) }, VISITS: { writeDataPoint() {} } };
 
 test('every path the Worker answers itself is on the worker-first list', async () => {
-  const paths = ['/', '/?x=1', '/all', '/all/', '/experiments', '/experiments/', '/experiments/index.html', '/r', '/proto', '/proto/', '/proto/lantern/', '/lab', '/lab/', '/lab/unknown/',
-    '/lefthand/engine/game-0123abcd.wasm'];
+  const paths = ['/', '/?x=1', '/all', '/all/', '/experiments', '/experiments/', '/experiments/index.html', '/r', '/proto', '/proto/', '/proto/lantern/', '/lab', '/lab/', '/lab/unknown/'];
   for (const name of Object.keys(labMoved)) paths.push(`/lab/${name}`, `/lab/${name}/`, `/lab/${name}/index.html`);
   for (const name of Object.keys(pageMoved)) paths.push(`/${name}`, `/${name}/`, `/${name}/index.html`);
   for (const path of paths) {
@@ -41,13 +40,16 @@ test('files are served by the assets alone; every page address runs the Worker (
   assert.ok(first('/kit/lab.js', ['/*']));
 });
 
-test('the list fits the platform and other hostnames cannot be shadowed by an asset', () => {
+test('the list fits the platform and archived save redirects and service workers reach the Worker', () => {
   assert.equal(assets.runWorkerFirst, workerFirst);
   // Cloudflare accepts at most 100 entries.
   assert.ok(workerFirst.length <= 100, `${workerFirst.length} worker-first patterns`);
   assert.equal(new Set(workerFirst).size, workerFirst.length);
-  // Asset matching ignores the hostname. An archived host answers every path, so it needs runWorkerFirst: true.
-  assert.deepEqual(archivedHosts, [], 'an archived host needs every request to run the Worker; set runWorkerFirst back to true');
+  for (const host of archivedHosts) {
+    assert.ok(Object.hasOwn(archivedSavePages, host), `${host}: add its own worker-first paths before using a generic archive redirect`);
+    // Asset matching is host-blind. Page addresses and the root service worker must reach the Worker's host check.
+    for (const path of ['/', '/experiments/', '/experiments/edition/index.html', '/sw.js']) assert.ok(first(path), `${host}${path}`);
+  }
   for (const route of legacyRoutes) assert.ok(first(route.slice(route.indexOf('/'))), `${route} is not in workerFirst`);
   // wrangler.jsonc (the rollback deploy) repeats the list.
   assert.deepEqual(JSON.parse(readFileSync('wrangler.jsonc', 'utf8')).assets.run_worker_first, workerFirst);

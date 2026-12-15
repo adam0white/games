@@ -70,8 +70,8 @@ export const never = key => !travels(key, 'same-browser');
 export const ID_KEYS = ['hf-lab-player', 'hf-lab-player-from', 'kit:src'];
 export const OFF = 'hf-lab-recording-off';
 
-// Every top-level page of the site, each a game group for its keys. scripts/move.test.mjs fails when a folder in
-// experiments/, experiments/small/ or games/ is missing here.
+// Every game group for saves, including archived games whose exports still use the original keys and databases.
+// scripts/move.test.mjs checks new game folders. The /saves/ pages read each game's own storage group.
 export const SLUGS = [
   'advisors', 'alibi', 'ant-promotion', 'borrowed', 'cinderhill', 'defence', 'ducklings', 'duel', 'exile', 'fixit',
   'flock', 'fox', 'grapevine', 'harvest', 'hillfall', 'kitchen', 'lantern', 'pair', 'sling', 'today', 'vine',
