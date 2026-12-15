@@ -1408,6 +1408,8 @@ export function refusedPosting(
     stood: boolean;
   },
 ): string {
+  if (e.reason === 'asleep')
+    return `${nameOf(s, id)} had fallen asleep and did not guard ${theSection(e.section)}.`;
   const noPlace = e.reason === 'unavailable';
   const act = e.stood
     ? 'left'

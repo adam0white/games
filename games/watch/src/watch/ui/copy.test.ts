@@ -46,6 +46,15 @@ it('gives the reason the simulation recorded, with the right pronoun, and makes 
       stood: true,
     }),
   ).toBe('Samira left the east wall and went down to the hall. She wanted to get to safety.');
+  expect(
+    refusedPosting(s, 'samira', {
+      verdict: 'refused',
+      section: 'west',
+      chosen: 'sleep',
+      reason: 'asleep',
+      stood: true,
+    }),
+  ).toBe('Samira had fallen asleep and did not guard the west wall.');
   // Someone who found the place taken did not refuse.
   expect(
     refusedPosting(s, 'samira', {
