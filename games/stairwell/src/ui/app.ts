@@ -124,6 +124,7 @@ import {
 } from './plain-guidance.ts';
 import { canWait, PLANNING, playback } from './playback.ts';
 import { nightlyConsequences, nightRecap, sundayVoteReason } from './recap.ts';
+import { savePoint } from './save-point.ts';
 import { drawBuilding } from './scene/scene.ts';
 import { sceneView } from './scene/view.ts';
 
@@ -1136,8 +1137,10 @@ async function loop(t: number) {
           .map((task) => task.id)
           .join(',');
         const faces = faceToFace(s).join(',');
+        const point = savePoint(s);
         if (!(await mutate(s, { kind: 'step' }))) break;
         n++;
+        if (savePoint(s) !== point) save();
         if (!canAdvance(s)) break;
         if (
           s.said.some((line) => (line.n ?? -1) >= lines && line.kind !== 'journal') ||
