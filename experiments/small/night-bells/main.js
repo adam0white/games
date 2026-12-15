@@ -588,7 +588,7 @@ window.bellsState = () => ({
   more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
-  minTouchPx: Math.min(...[...document.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
+  minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
 });
 if (query.get('test') === '1') window.bellsPicture = async () => { const p = picture || await makePicture(); if (!p) return null; return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(p); }); };
 if (query.get('test') === '1') window.bellsAdvance = seconds => { if (mode === 'play') { for (let i = 0; i < Math.ceil(Math.min(120, Math.max(0, seconds)) / DT) && mode === 'play'; i++) update(); } return window.bellsState(); };

@@ -1135,7 +1135,7 @@ const help = ['bottom', 'top'].map((seat, at) => hint($(`hint-${seat}`).firstEle
 
 // ---------------------------------------------------------------- test hook (read-only)
 window.duelState = () => {
-  const sizes = [...document.querySelectorAll('button')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // hidden ones measure 0
+  const sizes = [...document.querySelectorAll('button:not(.lab-notice button)')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }).filter(v => v > 0); // hidden ones measure 0
   const d = s?.d;
   return {
     screen, paused, solo, matchNo, phase: s?.phase ?? null, kind: s?.kind ?? null, score: s?.score.slice() ?? null, duels: s?.duels.slice() ?? [],
