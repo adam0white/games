@@ -143,16 +143,31 @@ export function labelBoxes(view: SceneView): Box[] {
     { x: 98, y: 244, w: 41, h: 11 },
     { x: 232, y: 244, w: 26, h: 11 },
     { x: 296, y: 244, w: 36, h: 11 },
+    ...[0, 1, 2, 3, 4].map((f) => ({ x: 172.5, y: floorY(f) - 41, w: 11, h: 9 })),
+    ...nameRows(view).map((row) => ({ x: row.x, y: row.y - 8, w: row.w, h: 10 })),
   ];
 }
 
-/** Names in the order the people stand. `right` is where a full row must end. */
-function nameRow(people: Rid[], x: number, right: number, y: number, backing = false): string {
-  if (!people.length) return '';
-  const words = people.map((id) => RESIDENTS[id].name).join(', ');
-  const wide = Math.min(words.length * 4.8, right - x);
-  const from = Math.min(x + 36, right - wide);
-  return `${backing ? plate({ x: from - 4, y: y - 10, w: wide + 8, h: 13 }) : ''}${text(from, y, words, `hand small${backing ? '' : ' ground'}`, wide)}`;
+interface NameRow {
+  x: number;
+  /** The line the letters stand on. */
+  y: number;
+  w: number;
+  words: string;
+}
+/** Names of the people outdoors, in the order they stand. A full row is set tighter so that it ends at `right`. */
+export function nameRows(view: SceneView): NameRow[] {
+  const row = (people: Rid[], x: number, right: number, y: number): NameRow[] => {
+    const words = people.map((id) => RESIDENTS[id].name).join(', ');
+    const w = Math.min(words.length * 4.8, right - x);
+    return words ? [{ x: Math.min(x + 36, right - w), y, w, words }] : [];
+  };
+  return [
+    ...row([...view.roof].reverse(), 38, 140, 12),
+    ...row(view.step, 100, 226, 286),
+    // Nobody but the caretaker goes to the bakery, so a full shop may use its pavement too.
+    ...row([...view.shop].reverse(), 233, 356, 286),
+  ];
 }
 
 export function targetsSvg(view: SceneView): string {
@@ -161,10 +176,9 @@ export function targetsSvg(view: SceneView): string {
     parts.push(`<rect class="hit" data-go="${place}" x="${x}" y="${y}" width="${w}" height="${h}"/>`);
   const sign = (b: Box, words: string) =>
     parts.push(plate(b), text(b.x + 3, b.y + 8.6, words, 'sign', b.w - 6));
-  const signs = labelBoxes(view).slice(RIDS.length) as [Box, Box, Box, Box, Box];
+  const signs = labelBoxes(view).slice(RIDS.length, RIDS.length + 5) as [Box, Box, Box, Box, Box];
   go('roof', 0, 0, 146, 62);
   sign(signs[0], 'roof');
-  parts.push(nameRow([...view.roof].reverse(), 38, 140, 12, true));
   for (let f = TOP_FLOOR; f >= 0; f--) {
     const y = floorY(f);
     go(`landing:${f}`, SHAFT.left - 1, y - 43, SHAFT.right - SHAFT.left + 2, 44);
@@ -178,12 +192,15 @@ export function targetsSvg(view: SceneView): string {
   sign(signs[1], 'your room');
   go('step', 96, 241, 133, 47);
   sign(signs[2], 'the step');
-  parts.push(nameRow(view.step, 100, 226, 286));
   go('shop', 230, 241, 63, 47);
   sign(signs[3], 'shop');
-  parts.push(nameRow([...view.shop].reverse(), 233, 291, 286));
   go('bakery', 294, 241, 64, 47);
   sign(signs[4], 'bakery');
+  for (const row of nameRows(view)) {
+    const up = row.y < 60;
+    if (up) parts.push(plate({ x: row.x - 4, y: row.y - 10, w: row.w + 8, h: 13 }));
+    parts.push(text(row.x, row.y, row.words, `hand small${up ? '' : ' ground'}`, row.w));
+  }
   for (const id of RIDS) {
     const info = RESIDENTS[id];
     const { wanted, who } = view.flats[id];

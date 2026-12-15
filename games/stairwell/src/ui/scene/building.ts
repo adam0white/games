@@ -206,7 +206,11 @@ export function buildingSvg(): string {
     floorY(3),
     'empty',
     '#c9c0ae',
-    path('M24,0l10,-26l10,26M28,-10h12', 'none', 1.2) + path('M62,0v-9h14V0z', '#b7a68a', 0.8),
+    // Not a flat: the building's store. The block has seven flats, and two of them are empty.
+    path('M18,0l8,-30l8,30M21,-10h10', 'none', 1.2) +
+      path('M50,0v-34M96,0v-34M50,-30h46M50,-16h46', 'none', 1.2) +
+      path('M55,-30v-5h9v5zM70,-30v-7h7v7zM58,-16v-8h14v8zM80,-16v-5h10v5zM54,0v-9h15V0z', '#b7a68a', 0.8) +
+      path('M78,0l2,-10h8l2,10zM79,-10q5,-6 10,0', '#8f9a8d', 0.8),
   );
   // The entrance hall: letter boxes, the notice board, a bicycle.
   out += cell(
@@ -228,10 +232,7 @@ export function buildingSvg(): string {
     `<rect class="door-leaf ${cls}" x="${x}" y="${floorY(f) - 29}" width="4" height="29" fill="${color}" stroke="${INK}" stroke-width=".8"/>`;
   for (const id of RIDS)
     out += door(SIDE[id] === 'left' ? SHAFT.left - 4 : SHAFT.right, RESIDENTS[id].floor, id);
-  out +=
-    door(SHAFT.right, 2, 'shut', '#7b6f60') +
-    door(SHAFT.left - 4, 3, 'shut', '#7b6f60') +
-    door(SHAFT.right, 3, 'shut', '#7b6f60');
+  out += door(SHAFT.right, 2, 'shut', '#7b6f60') + door(SHAFT.left - 4, 3, 'shut', '#7b6f60');
   // Below: the caretaker's room, the front step, the corner shop, the bakery.
   out += `<rect x="0" y="${STREET}" width="${W}" height="${H - STREET}" class="pavement"/>`;
   out += `<g class="cell mine"><rect x="4" y="243" width="90" height="33" fill="#e9dcc0"/>${path('M8,276v-9h32v9M8,267v-5', '#8a7a63')}${path('M11,267q0,-4 4,-4h25v4z', '#b5523f', 0.8)}${path('M48,276v-3M58,276v-3M46,273v-12h14v12zM49,264h8v5h-8zM53,261V243', '#6b655c', 1)}${path('M66,256h14M69,256v4M73,256v3M77,256v5', 'none', 1.1)}</g>`;

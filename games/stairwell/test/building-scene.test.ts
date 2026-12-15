@@ -35,9 +35,19 @@ const arranged = (wheres: Partial<Record<Rid, Where>>, at: Place = 'room'): Game
   return s;
 };
 
+const one = openBuilding(7, 'stairwell@20');
+/** The same building again and again, for the many cases where only the places matter. */
+const arrangedOnce = (wheres: Partial<Record<Rid, Where>>): GameState => {
+  for (const r of one.residents) r.where = wheres[r.id] ?? 'home';
+  return one;
+};
+
 test('the picture cannot show what the player has not learned', () => {
   const s = arranged({ sevim: 'step', tarik: 'work' });
   const before = JSON.stringify(sceneView(s, null));
+  // These must be real fields, or changing them would prove nothing.
+  for (const key of ['boilerBroken', 'catHome', 'catDays', 'gateUntil', 'money', 'derya', 'ring'])
+    expect(key in s || key in s.k, key).toBe(true);
   // Everything the game knows and the map has never shown.
   Object.assign(s.secrets, {
     'hacer:paper_rooms': 1,
@@ -85,6 +95,23 @@ test('nobody stands on a name, however full the building is', () => {
     for (const id of RIDS) {
       const lines = plateLines(view, id).join(' ');
       for (const guest of view.flats[id].guests) expect(lines).toContain(RESIDENTS[guest].name);
+    }
+  }
+});
+
+test('names never run into each other or out of the picture', () => {
+  const everyWhere: Where[] = ['home', 'asleep', 'step', 'roof', 'shop', 'visit:sevim'];
+  for (let n = 0; n < everyWhere.length ** RIDS.length; n++) {
+    const wheres = RIDS.map(
+      (id, i) => [id, everyWhere[Math.floor(n / everyWhere.length ** i) % everyWhere.length]] as const,
+    );
+    if (wheres.some(([id, where]) => where === `visit:${id}`)) continue;
+    const view = sceneView(arrangedOnce(Object.fromEntries(wheres)), null);
+    const labels = labelBoxes(view);
+    for (const [i, a] of labels.entries()) {
+      const inside = a.x >= 0 && a.y >= 0 && a.x + a.w <= 360 && a.y + a.h <= 288;
+      if (!inside || labels.some((b, j) => i < j && overlap(a, b)))
+        expect.fail(`${JSON.stringify(a)} with ${JSON.stringify(wheres)}`);
     }
   }
 });
