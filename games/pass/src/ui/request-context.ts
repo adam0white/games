@@ -12,8 +12,10 @@ export function publicPrayerPlan(s: GameState, who: string, breakAt?: number): s
   const meal =
     breakAt === undefined
       ? ''
-      : ` The meal break is ${time(breakAt)}–${time(breakAt + 20)}; it ${breakAt % 1440 < until && (breakAt % 1440) + 20 > from ? 'overlaps' : 'falls outside'} that window.`;
-  return `Selim’s scheduled sunset-prayer time is ${time(from)}–${time(until)}. Work requests can compete with that time.${meal}`;
+      : breakAt % 1440 < until && (breakAt % 1440) + 20 > from
+        ? ' The meal break is at the same time.'
+        : '';
+  return `Selim’s time for the sunset prayer is ${time(from)}–${time(until)}.${meal}`;
 }
 
 export function cookRequestWarning(s: GameState, who: string): string {
@@ -29,7 +31,7 @@ export function agreementStatus(s: GameState, row: BoardRow, revised: boolean): 
   if (revised) return `Waiting for a new answer from ${name}. The previous answer is below.`;
   const main = row.accepted
     ? `${name} agreed.`
-    : `${name} has not agreed to this plan. Choose another station for ${name}, or open with nobody there.`;
+    : `${name} has not agreed to this plan. You can change the plan, or open the doors and ask ${name} again later.`;
   return row.cover
     ? `${main} ${nameOf(s, row.cover)} ${row.coverAccepted ? 'agreed' : 'has not agreed'} to cover.`
     : main;

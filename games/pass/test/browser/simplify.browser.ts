@@ -51,7 +51,7 @@ test('ordinary local new game keeps meaningful people actions outside the menu',
   await page.goto('/');
   await page.locator('#new').click();
   await expect(page.locator('.people-board')).toBeVisible();
-  await expect(page.locator('.board-summary').first()).toContainText('The meal break is at');
+  await expect(page.locator('.board-summary').first()).toContainText('planned meal break is');
   await expect(page.locator('.board-answer').first()).toContainText('twenty-minute meal break');
   await expect(page.locator('.people-board')).not.toContainText('minutes for a plate');
   await page.locator('#people').click();

@@ -3,6 +3,7 @@ import { KAPICI, RIDS, type Rid } from './building-cast.ts';
 import type { Task } from './building-types.ts';
 import { nameOf } from './building-words.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingObservation } from './hf-game.ts';
+import { boilerFoundBuilding } from './hf-stories.ts';
 import { remember } from './hf-vote.ts';
 import { type BuildingWorld, buildingDay, reportBuilding, sayBuilding, stampBuilding } from './hf-world.ts';
 
@@ -36,6 +37,7 @@ function unfinished(task: Task): string {
 }
 export function waterOffBuilding(world: BuildingWorld): void {
   const events: BuildingEvent[] = [];
+  let untold = false;
   for (const resident of world.residents) {
     const evidenceId = `stairwell:water-off:${world.protocol.evidence++}`;
     events.push({
@@ -51,14 +53,16 @@ export function waterOffBuilding(world: BuildingWorld): void {
     if (
       !resident.told.some((told) => told.prop === 'notice:water' && told.value) &&
       resident.where === 'home'
-    )
+    ) {
+      untold = true;
       events.push(social(world, resident.id, 'harm', 0.08));
+    }
   }
   applyBuildingEvents(world, events);
   sayBuilding(
     world,
     'narrator',
-    'Ten o’clock: the water went off, as the notice said. Somebody upstairs shouted that nobody told them.',
+    `Ten o’clock: the water went off, as the notice said.${untold ? ' Somebody had not read it, and shouted down the stairs.' : ''}`,
     'event',
   );
 }
@@ -138,6 +142,8 @@ export function endBuildingDay(world: BuildingWorld): void {
     }
   }
   if (events.length) applyBuildingEvents(world, events);
+  // Somebody had to look in the end. The pump is broken whether or not you went.
+  if (day === 3 && !world.boilerBroken) boilerFoundBuilding(world);
   report.talks = world.talks.filter((talk) => Math.floor(talk.at / 1440) + 1 === day).length;
   report.caught = [
     ...new Set(
@@ -150,7 +156,7 @@ export function endBuildingDay(world: BuildingWorld): void {
     sayBuilding(
       world,
       'riza',
-      'Think about the vote before you sleep. You need four votes. Residents who promised will keep their word. You may say one thing at the meeting before they vote.',
+      'Think about the vote before you sleep. You need three votes of the five. Residents who promised will keep their word. You may say one thing at the meeting before they vote.',
       'margin',
     );
   world.phase = 'night';

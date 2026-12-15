@@ -53,7 +53,10 @@ describe('serviceStatus', () => {
     expect(shown.text).toContain('will not be asked about it again while it stays empty');
     // A guessed deadline does not end the answer; the absence does.
     s.minute = 1119;
-    expect(serviceStatus(s).text).toContain('You left the grill empty.');
+    expect(serviceStatus(s)).toEqual({
+      text: 'You left the grill empty. Nobody has gone back, and orders are waiting. Ask a cook to work there.',
+      needsResponse: false,
+    });
     // Once that absence is over the answer no longer applies.
     if (s.staffing[0]) s.staffing[0].open = false;
     expect(serviceStatus(s).text).not.toContain('You left');
