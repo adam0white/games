@@ -21,19 +21,26 @@ export function checkBuiltPage(outputs: Output[], words: string[]): void {
   for (const line of words) assert.ok(body.includes(line), `index.html does not say “${line}”`);
   assert.match(body, /<button[^>]*data-first-start="[^"]+"[^>]*disabled[^>]*>Loading…<\/button>/);
   assert.match(head, /<style>[^<]{5000}/, 'the stylesheet is not in the page');
+  assert.match(body, /<a data-first-late href="">/, 'nothing helps a player whose first script is lost');
   for (const [link] of head.matchAll(/<link[^>]*rel="stylesheet"[^>]*>/g))
     assert.match(link, /media="print"/, `the words wait for ${link}`);
 
   const first = /<script type="module"[^>]*src="[^"]*(assets\/[^"]+)"/.exec(html)?.[1] ?? '';
   const scripts = new Set([first]);
   let size = 0;
+  let code = '';
   for (const name of scripts) {
     const script = file(name);
     assert.ok(script?.code, `${name} is not in the build`);
     size += script.code.length;
+    code += script.code;
     for (const next of script.imports ?? []) scripts.add(next);
   }
   assert.ok(size < FIRST_SCRIPT, `the first script is ${size} characters`);
+  assert.ok(
+    code.includes('[data-first-late]'),
+    'the first script leaves the link for a lost one on the page',
+  );
   const early = /<link rel="modulepreload"[^>]*href="[^"]*(assets\/[^"]+)"/.exec(head)?.[1] ?? '';
   assert.ok(
     file(early),

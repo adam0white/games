@@ -67,6 +67,7 @@ it.each([
     await page.locator('#new').waitFor();
     expect(await places(page, '#new')).toEqual(before);
     expect(await page.locator('[data-first-title]').count()).toBe(0);
+    expect(await page.locator('[data-first-late]').count()).toBe(0);
     expect(await page.getByText('We record and link play').count()).toBe(1);
     await page.close();
   },
@@ -114,6 +115,29 @@ it('says so when the game cannot be fetched', async () => {
   expect(await page.locator('h1').textContent()).toBe('Two Voices');
   await page.close();
 }, 60_000);
+
+it.each(['no-preference', 'reduce'] as const)(
+  'offers to load the page again when the first script is lost, with %s for motion',
+  async (reducedMotion) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion });
+    let lost = true;
+    await page.route('**/assets/*.js', (route) => (lost ? route.abort() : route.continue()));
+    await page.goto(`${origin}?with=halil`, { waitUntil: 'commit' });
+    const link = page.locator('[data-first-late]');
+    await link.waitFor({ state: 'attached' });
+    expect(await link.isVisible()).toBe(false);
+    await link.waitFor({ state: 'visible', timeout: 30_000 });
+    expect(await page.locator('h1').isVisible()).toBe(true);
+    lost = false;
+    await link.click();
+    // The same address, so the same story.
+    await page.locator('.halil').waitFor();
+    expect(page.url()).toContain('?with=halil');
+    expect(await link.count()).toBe(0);
+    await page.close();
+  },
+  90_000,
+);
 
 it('plays Dilan’s week without the later stories, and says when one of them did not arrive', async () => {
   const page = await browser.newPage();
