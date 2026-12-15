@@ -464,7 +464,11 @@ export function completeBuildingTask(
     world.k.money += tip;
     report.tips += tip;
   }
-  const pool = late ? LATE_LINES[task.for] : task.kind === 'job' ? JOB_THANKS[task.for] : THANKS[task.for];
+  const lines = late ? LATE_LINES[task.for] : task.kind === 'job' ? JOB_THANKS[task.for] : THANKS[task.for];
+  // What she says about Rıza at home she says once.
+  const pool = lines.filter(
+    (text) => !text.includes('Rıza') || !world.said.some((entry) => entry.text.startsWith(text)),
+  );
   const line = pool[Math.floor(hashUnit(world.seed, DRAW.tip, at, task.id) * pool.length)] ?? '';
   const words =
     task.for === 'hacer' &&

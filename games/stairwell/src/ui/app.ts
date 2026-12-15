@@ -91,6 +91,7 @@ import {
   isWitnessLine,
   type JournalRow,
   jobsForDay,
+  makeSureAgain,
   NOTEBOOK_EXPLAINED,
   nextOrderLabel,
   notebookClaimTitle,
@@ -1640,7 +1641,7 @@ async function openSituation(s: GameState): Promise<void> {
   const dialog = document.createElement('dialog');
   dialog.className = 'other-ways situation';
   dialog.setAttribute('aria-labelledby', 'situation-title');
-  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}.${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice.label)}<small>${esc(choice.cost)}</small></button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
+  dialog.innerHTML = `<h2 id="situation-title">${esc(active.title)}</h2><p class="hand">${esc(active.prompt)}</p><p class="soft">Decide by ${clockOf(active.closesAt)}. Both of them will remember it when they vote on Sunday.${available ? '' : ' Finish your current action before choosing.'}</p><div class="actions">${active.choices.map((choice, i) => `<button data-settle="${i}" ${available ? '' : 'disabled'}>${esc(choice.label)}<small>${esc(choice.cost)}</small></button>`).join('')}</div><form method="dialog"><button>Back</button></form>`;
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   for (const option of dialog.querySelectorAll<HTMLButtonElement>('[data-settle]')) {
     option.addEventListener('click', async () => {
@@ -1895,8 +1896,20 @@ function tripActions(s: GameState, el: HTMLElement) {
     const waitingOn = openTasks(s).find((t) => t.wrongDoor !== undefined);
     el.innerHTML = waitingOn?.wrongDoor
       ? `<div class="trip-line">Waiting for ${esc(nameOf(waitingOn.wrongDoor))} to pass on the parcel.</div>`
-      : '';
+      : dayOver(s)
+        ? '<button class="primary" data-end-day>End the day</button>'
+        : '';
+    el.querySelector('[data-end-day]')?.addEventListener('click', resumeClock);
   }
+}
+/** The last minute of the day, with nothing left to carry. */
+const dayOver = (s: GameState) => s.minute % 1440 >= 1259;
+function resumeClock() {
+  waitingForFirstMove = false;
+  skipPaused = false;
+  clockResumed = true;
+  ui.readUntil = 0;
+  render(false);
 }
 
 async function skip(parcel?: number) {
@@ -1950,13 +1963,7 @@ function renderClockActions(s: GameState, root: HTMLElement) {
   if (!controls.firstChild) {
     controls.innerHTML = `<button data-a="wait" aria-label="Skip to the next decision" title="${SKIP_ENDPOINT}">Skip</button><button data-a="resume-clock" hidden>Resume clock</button>`;
     controls.querySelector('[data-a=wait]')?.addEventListener('click', () => void skip());
-    controls.querySelector('[data-a=resume-clock]')?.addEventListener('click', () => {
-      waitingForFirstMove = false;
-      skipPaused = false;
-      clockResumed = true;
-      ui.readUntil = 0;
-      render(false);
-    });
+    controls.querySelector('[data-a=resume-clock]')?.addEventListener('click', resumeClock);
   }
   const wait = requiredUiValue(controls.querySelector<HTMLButtonElement>('[data-a=wait]'), 'Skip');
   wait.disabled = !enabled || waitingForFirstMove || waitingToSkip === s || (skipPaused && skipAtDeadline);
@@ -1988,7 +1995,7 @@ function saidLine(x: Said): string {
 function saidRow({ said: x, key }: JournalRow): string {
   const id = `data-n="${key}"`;
   if (x.kind === 'margin')
-    return `<div ${id} class="margin hand">${esc(plainText(x.text))} <span class="soft">— R.</span></div>`;
+    return `<div ${id} class="margin hand">${esc(plainText(x.text))} <span class="soft">— Rıza</span></div>`;
   if (x.kind === 'voice') {
     const { text, tip } = splitTip(plainText(replyWording(x.who, x.text)));
     return `<div ${id}><span class="soft small">${esc(speakerLabel(x.who))}:</span> <span class="hand">${esc(text)}</span>${tip === undefined ? '' : ` <span class="soft small">(a ₺${tip} tip for you)</span>`}</div>`;
@@ -2089,7 +2096,7 @@ function sundayHtml(s: GameState, id: Rid): string {
   const doubt = unsure ? complaint(sincePromise(r)) : undefined;
   const mark = !r.word ? '' : r.word === 'no' ? 'against' : unsure ? 'unsure' : 'for';
   const words = doubt
-    ? `${answerWords(s, id)} Not sure any more: “${memoryWords(s, id, doubt)}”`
+    ? `${answerWords(s, id)} Not sure any more: “${memoryWords(s, id, doubt)}” ${makeSureAgain(RESIDENTS[id].name)}`
     : answerWords(s, id);
   return `<span class="sunday-answer ${mark}">${esc(words)}</span>${(r.memories ?? []).length ? `<span class="sunday-week">This week: ${esc(weekCounts(r.memories ?? []))}</span>` : ''}`;
 }
@@ -2213,6 +2220,13 @@ function sheet(s: GameState, el: HTMLElement) {
   const conversation = !!who && ui.sheet === 'none' && ui.dismissed !== `${at}:${who}`;
   if (!conversation) el.classList.remove('conversation');
   if (!who) {
+    el.innerHTML = placeHtml(s);
+    wirePlace(s, el);
+    return;
+  }
+  if (ui.dismissed === `${at}:${who}` && !faces.includes(who)) {
+    // They have left: nobody is here to talk to.
+    ui.sheetFor = null;
     el.innerHTML = placeHtml(s);
     wirePlace(s, el);
     return;
@@ -2374,7 +2388,7 @@ function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
       <button data-a="tell" ${!present ? 'disabled' : ''}>Tell…</button>
       ${canReplyBuilding(s, who) ? `<button data-reply="thank">Thank you for telling me</button><button data-reply="listen">I am listening</button><p class="soft small">${REPLY_EXPLAINED}</p>` : ''}
       <button data-a="sit" ${sat || !present ? 'disabled' : ''}>Sit together${sat ? '<span class="h">You sat together today. Return tomorrow.</span>' : ''}</button>
-      ${who === 'derya' && s.secrets[PRIVATE_FACTS.derya] === undefined ? `<button data-a="sit-boundaries" ${!present ? 'disabled' : ''}>Ask about her work and training<span class="h">Two minutes. You can still sit together today.</span></button>` : ''}
+      ${who === 'derya' && s.secrets[PRIVATE_FACTS.derya] === undefined ? `<button data-a="sit-boundaries" ${!present ? 'disabled' : ''}>Ask about her work and training<span class="h">${sat ? 'Two minutes.' : 'Two minutes. You can still sit together today.'}</span></button>` : ''}
 ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefined && !s.month.helped[who] ? `<button data-help-story ${!present || s.k.at !== `door:${who}` ? 'disabled' : ''}>Offer to ${esc(PRIVATE_WORK[who].label)}<span class="h">A private confidence and their agreement are needed. It takes time before seven.</span></button>` : ''}
       ${
         s.month
@@ -2387,7 +2401,7 @@ ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefine
           : ''
       }
 ${s.month && who === 'tarik' && s.stories?.fund.agreed && s.month.duesBalance > 0 ? `<button data-repayment ${!present ? 'disabled' : ''}>Offer to arrange the private repayment<span class="h">Tarık needs the agreed money. Both residents must be free at home.</span></button>` : ''}
-      <button data-a="word" ${!present || r.word === 'yes' || askedToday(s, who) ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${!r.word ? wordHint(s, who) : r.word === 'yes' ? (isWavering(r) ? 'promised, but not sure any more' : 'promised') : mustEarnAgain(r) ? 'took the promise back. Settle something for them first' : askedToday(s, who) ? 'said no. Ask another day' : r.answered?.tookBack ? 'took the promise back. Ask again' : 'said no before. Ask again'}</span></button>
+      <button data-a="word" ${!present || r.word === 'yes' || askedToday(s, who) ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${!r.word ? wordHint(s, who) : r.word === 'yes' ? (isWavering(r) ? `promised, but not sure any more. ${makeSureAgain(info.name)}` : 'promised') : mustEarnAgain(r) ? 'took the promise back. Settle something for them first' : askedToday(s, who) ? 'said no. Ask another day' : r.answered?.tookBack ? 'took the promise back. Ask again' : 'said no before. Ask again'}</span></button>
     </div>`;
 }
 

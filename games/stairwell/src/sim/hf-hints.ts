@@ -74,9 +74,11 @@ export function bodyForecastHint<W>(run: BuildingRun<W>, loads: readonly BodyFor
   const feeling = { fatigue: 'tired', sleepiness: 'sleepy', hunger: 'hungry', thirst: 'thirsty' }[
     worst.worstOf
   ];
+  // Food waits for the evening: say so, because nothing on the way offers a meal.
+  const meal = feeling === 'hungry' ? ' You eat when the day ends.' : '';
   return worst.worst >= 0.7
-    ? `If you do this work, you may feel very ${feeling}.`
+    ? `If you do this work, you may feel very ${feeling}.${meal}`
     : worst.worst >= 0.4
-      ? `If you do this work, you may feel ${feeling}.`
+      ? `If you do this work, you may feel ${feeling}.${meal}`
       : `If you do this work, you may feel a little ${feeling}.`;
 }

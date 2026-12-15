@@ -21,7 +21,7 @@ export const THANKS: Record<Rid, string[]> = {
 };
 export const JOB_THANKS: Record<Rid, string[]> = {
   hacer: [
-    'Look at that. It is like new. Rıza says he complained through every job here.',
+    'Look at that, done already. Rıza says he complained through every job here.',
     'Good. I do not have to worry about that job now.',
   ],
   sevim: ['You did it properly. Thank you.', 'That’s been bothering me for a week.'],
@@ -132,7 +132,7 @@ export const ECE = {
   until: 1440 + 11 * 60 + 30,
   arrives:
     'Ece, the courier, left a parcel for Mr Burak in your room. “I’m not lost,” she said. “I’m early for the next one.”',
-  sits: 'Ece asked you if anyone minds her sitting on the step for the length of a tea. You said nobody does. She is writing something down.',
+  sits: 'Ece called up to ask if anyone minds her sitting on the step for the length of a tea. You said nobody does. She is writing something down.',
 } as const;
 
 /** Wednesday morning, under the caretaker's door. */

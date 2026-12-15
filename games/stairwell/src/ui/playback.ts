@@ -1,6 +1,7 @@
 import { RESIDENTS, RIDS, type Rid } from '../sim/building-cast.ts';
 import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
 import { activeContestedSituation } from '../sim/hf-situations.ts';
+import { NOTHING_HEARD } from '../sim/hf-speech.ts';
 import {
   clockOf,
   dayOf,
@@ -170,6 +171,12 @@ const said = (due: Warning[]): string =>
 /** How far Skip went, and in plain words what it stopped for. */
 export type Skipped = { minutes: number; reason: string };
 
+/** Someone the caretaker still has business with: an order in hand, today's news, or the question about Sunday. */
+const wanted = (state: GameState, resident: GameState['residents'][number]): boolean =>
+  resident.newsDay !== dayOf(state.minute) ||
+  (!resident.word && dayOf(state.minute) >= 4) ||
+  openTasks(state).some((task) => task.for === resident.id && task.carried);
+
 /**
  * Wait at the parcel's door or advance normally up to the next decision. No due time passes without a stop
  * before it. `warned` says that the player has just read the warning for this minute and skips again.
@@ -194,6 +201,11 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
   const working = !!state.k.walk || state.k.busyUntil > start;
   const walking = !!state.k.walk && state.k.walk.from !== state.k.walk.to;
   const requests = activeContestedSituation(state)?.id;
+  // Talk the player has heard before is no reason to stop.
+  const heard = new Set<string>([
+    ...NOTHING_HEARD,
+    ...state.said.filter((entry) => entry.kind === 'heard').map((entry) => entry.text),
+  ]);
   while (
     state.phase === 'day' &&
     (task ? pendingParcelAtDoor(state, task, state.k.at) : state.minute < start + 840)
@@ -211,18 +223,26 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
     if (working && !state.k.walk && state.k.busyUntil <= state.minute)
       return stopped(walking ? 'You have arrived.' : 'You have finished.');
     const words = state.said.find(
-      (entry) => (entry.n ?? -1) >= line && entry.kind !== 'journal' && entry.kind !== 'margin',
+      (entry) =>
+        (entry.n ?? -1) >= line &&
+        entry.kind !== 'journal' &&
+        entry.kind !== 'margin' &&
+        !(entry.kind === 'heard' && heard.has(entry.text)),
     );
     if (words)
       return stopped(
-        words.who === 'narrator' || words.who === 'kapici'
-          ? 'Something happened in the building.'
-          : `${RESIDENTS[words.who as Rid].name} spoke.`,
+        words.kind === 'heard'
+          ? 'You overheard something new.'
+          : words.who === 'narrator' || words.who === 'kapici'
+            ? 'Something happened. Read it below.'
+            : `${RESIDENTS[words.who as Rid].name} spoke.`,
       );
     if (openTasks(state).some((task) => !tasks.has(task.id))) return stopped('A new order came in.');
     const face = faceToFace(state).find((face) => !faces.has(face));
     if (face) return stopped(`${RESIDENTS[face].name} is here.`);
-    const back = state.residents.find((resident) => resident.where === 'home' && !home.has(resident.id));
+    const back = state.residents.find(
+      (resident) => resident.where === 'home' && !home.has(resident.id) && wanted(state, resident),
+    );
     if (back) return stopped(`${RESIDENTS[back.id].name} is home.`);
   }
   if (state.phase !== 'day') return stopped('The day is over.');

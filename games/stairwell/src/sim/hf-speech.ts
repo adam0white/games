@@ -182,6 +182,12 @@ function nearTalk(world: BuildingWorld, where: string, a: Rid): boolean {
 }
 /** Called within the enclosing world transaction, after actual co-location.
  * A returned claim exists only after an emitted item was actually received. */
+/** Overheard talk that tells the caretaker nothing. */
+export const NOTHING_HEARD = [
+  'You have already heard these stories today.',
+  'They repeated the same stories.',
+  'You could not make out what they said.',
+] as const;
 export function talkResidentsBuilding(
   world: BuildingWorld,
   a: Rid,
@@ -400,9 +406,7 @@ export function talkResidentsBuilding(
       sayBuilding(
         world,
         'narrator',
-        heard.length
-          ? pick(world, ['You have already heard these stories today.', 'They repeated the same stories.'])
-          : 'You could not make out what they said.',
+        heard.length ? pick(world, [NOTHING_HEARD[0], NOTHING_HEARD[1]]) : NOTHING_HEARD[2],
         'heard',
       );
   } else if (where !== 'the stairs' || props.length)

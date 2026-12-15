@@ -116,9 +116,11 @@ export const SAVE_EXPLAINED =
   'Progress is saved in this browser as you play. If saving fails, the game says so. When there is a saved game, choose Continue here.';
 const VOTE = 'At each Sunday meeting the five flats vote separately. Four yes votes win it.';
 export const VOTE_EXPLAINED = `${VOTE} From Thursday you can ask each resident for a vote. A resident you never ask votes no, unless you settled a request for them and they have no complaint. They answer from your week with them: orders on time, requests settled for or against them, and stories that came back. A promise holds unless you let them down badly afterwards. The Residents list shows who has promised and who is no longer sure.`;
-export const GATE_NOTE =
-  'Stays open for about 90 minutes. Neighbours may see you, and something may follow later.';
-export const SWAP_NOTE = 'A prank: each gets the other’s crossword. Someone nearby may see you do it.';
+/** What brings a doubtful promise back: each of these counts in their week with you. */
+export const makeSureAgain = (name: string): string =>
+  `Orders on time, visits and a request settled for ${name} help.`;
+export const GATE_NOTE = 'A prank, for about 90 minutes. Someone may see you.';
+export const SWAP_NOTE = 'A prank: each gets the other’s crossword. Someone may see you.';
 
 export type PauseCause = {
   talking: boolean;
@@ -242,7 +244,7 @@ export function totalTips(s: GameState): number {
 export function nextOrderLabel(s: GameState, tasks: readonly Task[] = openTasks(s)): string {
   const earliest = Math.min(...tasks.map((task) => task.by));
   if (!Number.isFinite(earliest)) return '';
-  return `${earliest < s.minute ? 'Overdue since' : 'Next order due'} ${clockOf(earliest)}`;
+  return `${earliest < s.minute ? 'Overdue since' : 'Next due'} ${clockOf(earliest)}`;
 }
 
 /** The notice's current wording for display. Stored history retains the original claim. */

@@ -45,7 +45,7 @@ test('the Thursday pharmacy deadline beats a carried parcel due at 20:00', () =>
       by: thursday + 1140,
     },
   ];
-  expect(nextOrderLabel(world)).toBe('Next order due 19:00');
+  expect(nextOrderLabel(world)).toBe('Next due 19:00');
   expect(world.tasks.map((task) => task.id)).toEqual([1, 2]);
   world.minute += 61;
   expect(nextOrderLabel(world)).toBe('Overdue since 19:00');
