@@ -64,6 +64,7 @@ import { gateContinuity, installContinuity, invalidateContinuity } from './conti
 import { required } from './dom.ts';
 import { showFeedback } from './feedback.ts';
 import { openHalil } from './halil.ts';
+import { HALIL_ANNOUNCED } from './halil-announced.ts';
 import { doneLine, journalLines, journalMinute, liveRecords, type MomentRecord } from './journal.ts';
 import { lab } from './lab.ts';
 import { assertNotebookState, compactNotebook, expandNotebook, savedLocation } from './notebook.ts';
@@ -164,8 +165,6 @@ function writePref(key: string, value: string) {
 }
 const SCENE_LOOK = 'murmur-scene-look';
 const NO_TIMER = 'murmur-no-timer';
-/** Turn on when the title screen offers Halil. Until then the last page must not suggest him. */
-const HALIL_PLAYABLE: boolean = false;
 function sceneLook(): Look {
   const look = readPref(SCENE_LOOK);
   return look === 'lamp' || look === 'off' ? look : 'ink';
@@ -1692,7 +1691,7 @@ function ending() {
     s,
     events,
     records(),
-    !HALIL_PLAYABLE || readPref('murmur-halil-v1') !== null,
+    !HALIL_ANNOUNCED || readPref('murmur-halil-v1') !== null,
   );
   const standing = weekStanding(
     s.facts
