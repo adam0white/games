@@ -24,7 +24,8 @@ export const MAIN = [
   ['/fox/', 'The Fox Ate the Moon', 'Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands.', { players: ['solo'] }],
 ];
 
-// The Story filter has its own order and never adds to the main filters. Lines are shortened from
+// The story games, in their own order. The all-games page shows them after MAIN under All and Solo, and alone under Story
+// (hub.js; owner, 2026-12-15). Other pages that read MAIN do not list them. Lines are shortened from
 // games/<slug>/index.html.
 export const STORY = [
   ['/murmur/', 'The Two Voices', 'Spend six days as one of the voices in Dilan’s head.', 'Altı gün boyunca Dilan’ın zihnindeki seslerden biri ol.'],

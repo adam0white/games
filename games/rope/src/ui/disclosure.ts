@@ -61,14 +61,20 @@ export function nextNote(d: Disclosure, s: ClimbState): Note | null {
       !seen('intro-skip') &&
       leadUpInputs > 0 &&
       climbInputs === 0 &&
+      // Somebody wants to go down: that is the lesson now.
+      !s.members.some((x) => x.homeAt === null && x.asks) &&
       s.members.some((x) => x.homeAt === null && canHear(s, x.id))
-    )
+    ) {
+      const climbing = s.members.every((x) => x.homeAt !== null || x.move?.dir === 'up');
       return {
         id: 'ask',
         lit: 'climb',
-        text: 'Ask them to join you. You have selected everyone. Tap climb on, then ask.',
-        cue: 'Ask them to climb on.',
+        text: climbing
+          ? 'They have set off by themselves, and can stop by themselves. You have selected everyone. To ask them to keep climbing, tap climb on, then ask.'
+          : 'Ask them to join you. You have selected everyone. Tap climb on, then ask.',
+        cue: climbing ? 'Ask them to keep climbing.' : 'Ask them to climb on.',
       };
+    }
     const apart =
       leaderInputs > 0 &&
       s.members.some((x) => x.homeAt === null) &&
@@ -91,14 +97,14 @@ export function nextNote(d: Disclosure, s: ClimbState): Note | null {
       id: 'tell',
       unlock: 'tell',
       lit: 'tell',
-      text: 'Open **more actions**. Use **Scout** to inspect a path, or ask someone to **go ahead** and call down what they see. Use **tell** to share what you learned.',
+      text: `${fork && s.leader.pos.place === fork ? 'Two ways lead up from here.' : 'There are two ways up this mountain.'} Open **more moves**, then **scout**, to look at a path before you choose. Or pick someone, open **more requests** and ask for a **scout crossing**. **Tell** shares what you learned.`,
     };
   if (!has(d, 'promise') && mod >= 10 * 60 + 30)
     return {
       id: 'promise',
       unlock: 'promise',
       lit: 'promise',
-      text: 'The weather changes in the afternoon. Open **more actions** and **promise** a time to turn back. They expect you to keep your promise.',
+      text: 'The weather changes in the afternoon. Open **more moves**, then **promise** a time to turn back. They expect you to keep your promise.',
     };
   const exposed = s.members.some((x) => {
     const leg = x.pos.leg ? m.legs.find((l) => l.id === x.pos.leg) : null;
@@ -109,7 +115,7 @@ export function nextNote(d: Disclosure, s: ClimbState): Note | null {
       id: 'rope',
       unlock: 'rope',
       lit: 'rope',
-      text: 'The ground is steeper now. Pick someone, open **more actions**, then **Rope up**. A partner may stop a fall if you slip.',
+      text: 'The ground is steeper now. Two people tied together can hold each other if one slips. Pick one of them, open **more requests**, then **rope up**. You do not tie in yourself.',
     };
   const fixable = s.leader.pos.place ? m.legs.some((l) => l.from === s.leader.pos.place && l.fixable) : false;
   if (!has(d, 'fix') && fixable && has(d, 'rope'))
@@ -117,7 +123,7 @@ export function nextNote(d: Disclosure, s: ClimbState): Note | null {
       id: 'fix',
       unlock: 'fix',
       lit: 'fix',
-      text: 'You can secure a rope to the route above. Open **more actions** and choose **Fix rope**. Securing the rope takes time. It makes the route safer for everyone who follows.',
+      text: 'You can secure a rope to the route above. Open **more moves**, then **secure a rope**. Securing the rope takes time. It makes the route safer for everyone who follows.',
     };
   const available =
     s.members.find((x) => x.homeAt === null && x.rations === 0) ??
