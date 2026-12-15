@@ -3,7 +3,7 @@
 // it never changes a game. The procedure that reads the report is docs/retune.md.
 //
 // R2 keys it reads:  private/linked-index/<day>.json         (one per receipt day, written by the human-framework Worker)
-//                    linked/<player>/<id>.json.gz             (each record the index lists)
+//                    linked/<player>/<id>.json.gz             (each run the index lists without a runSource)
 //                    private/retune/known-devices.json        (private, uploaded by hand; never in the repository)
 //                    private/retune/days/<day>.json.gz        (its own digest of a finished day, below)
 // R2 keys it writes: private/retune/reports/<day>.md          (the report, counts only)
@@ -33,9 +33,13 @@ export const FIRST_DAY = '2026-11-15'; // the local script's default --since
 // only every second day; the run reads the last KEEP_DAYS days.
 export const KEEP_DAYS = 178;
 export const DIGEST_AFTER = 3;
-// Records downloaded one by one in a run: at about 17 a second this is about 12 minutes, inside the 15-minute limit.
-// Digests keep a normal run near three days of records; a first run, or one after digests were lost, may need more.
-export const FETCH_CAP = 12000;
+// Records downloaded one by one in a run. A Worker has six connections at a time, and the rate depends on where the cron
+// lands: about 17 a second on 2026-12-08, about 11 (Seoul, 0.5 s a read) on 2026-12-15. At 11 this is about 12 minutes,
+// inside the 15-minute limit. Digests keep a normal run near three days of runs; a first run, or one after digests were
+// lost, may need more.
+export const FETCH_CAP = 8000;
+// A slower run stops downloading here, so it can store digests and write its own failure before the platform ends it.
+export const FETCH_MS = 13 * 60e3;
 export const PREFIX = 'private/retune/';
 const CONCURRENCY = 6;
 const DIGEST_VERSION = 1;
@@ -63,8 +67,11 @@ export function slim(r) {
   return { id: r.id, game: r.game, kind: r.kind, player: r.player, session: r.session, runSource: r.runSource };
 }
 
-// bucket: an R2 binding (get, put, delete). frozenSource: async () => ({ frozen, from }), the `frozen` map of
-// docs/retune-frozen.json and where it was read.
+// What slim() would return for a record whose body the report never uses, taken from its index row: every record that is
+// not a run, and every run with a runSource (the model leaves those out). Null for a record that must be downloaded.
+export const fromIndex = row => (row.kind && (row.kind !== 'run' || row.runSource)
+  ? { id: row.id, game: row.game, kind: row.kind, player: row.player, session: row.session, runSource: row.runSource } : null);
+
 // The known-devices list (signatures of the owner's and testers' devices). Like everything under private/ it is deleted
 // 180 days after it was last uploaded; it is never kept longer. So the run warns (status and console.error, which
 // Cloudflare Issues picks up) from KNOWN_WARN_DAYS on, and fails with the re-upload command once it is gone.
@@ -91,7 +98,8 @@ export async function readKnown(bucket, status, log, now) {
 // Every record since `since` (the later of FIRST_DAY and KEEP_DAYS back), in receipt order: from digests for finished
 // days, else the day's index and records. Stores the digests of finished days it had to download. Throws on a partial
 // read or past the download cap (after storing the oldest digests it had time for).
-export async function loadRecords({ bucket, to, cap = FETCH_CAP }) {
+export async function loadRecords({ bucket, to, cap = FETCH_CAP, budgetMs = FETCH_MS }) {
+  const deadline = Date.now() + budgetMs;
   const oldest = addDays(to, -(KEEP_DAYS - 1)), since = oldest > FIRST_DAY ? oldest : FIRST_DAY;
   const finished = addDays(to, -DIGEST_AFTER); // days up to and including this one get a digest
   // Day by day, oldest first: a digest if there is one, else the index; a day without either had no records (the local
@@ -114,7 +122,8 @@ export async function loadRecords({ bucket, to, cap = FETCH_CAP }) {
     let list;
     try { list = JSON.parse(await text(obj)).records ?? []; } catch { throw new Error(`the index for ${day} is not JSON`); }
     rows += list.length;
-    plan.push({ day, rows: list.length, wanted: list.filter(r => HEX.test(r.id) && HEX.test(r.player)) });
+    const listed = list.filter(r => HEX.test(r.id) && HEX.test(r.player)), known = listed.map(fromIndex);
+    plan.push({ day, rows: list.length, known, wanted: listed.filter((_, i) => !known[i]) });
   }
   if (!rows) throw new Error(`no index rows read for ${since} to ${to}`);
   // More to download than one run has time for (a first run, or digests lost): download finished days, oldest first,
@@ -125,8 +134,9 @@ export async function loadRecords({ bucket, to, cap = FETCH_CAP }) {
     for (const p of plan) if (p.wanted) { if (p.day > finished || n + p.wanted.length > cap) p.skip = true; else n += p.wanted.length; }
   }
   const toFetch = plan.flatMap(p => (p.skip ? [] : p.wanted ?? []));
-  let failed = 0;
+  let failed = 0, late = 0;
   const got = await pool(toFetch, CONCURRENCY, async row => {
+    if (Date.now() >= deadline) { late++; return undefined; }
     try {
       const obj = await bucket.get(row.key ?? `linked/${row.player}/${row.id}.json.gz`);
       if (!obj) { failed++; return null; }
@@ -137,19 +147,23 @@ export async function loadRecords({ bucket, to, cap = FETCH_CAP }) {
   let at = 0, digestsWritten = 0;
   for (const p of plan) {
     if (!p.wanted || p.skip) continue;
-    p.records = got.slice(at, at + p.wanted.length); at += p.wanted.length;
+    const read = got.slice(at, at + p.wanted.length); at += p.wanted.length;
+    if (read.includes(undefined)) continue; // out of time: no digest of a partly read day
+    let i = 0;
+    p.records = p.known.map(k => k ?? read[i++]); // index order
     if (p.day <= finished) {
       await bucket.put(digestKey(p.day), await gzip(JSON.stringify({ v: DIGEST_VERSION, day: p.day, rows: p.rows, records: p.records })), { httpMetadata: { contentType: 'application/json' } });
       digestsWritten++;
     }
   }
+  if (late) throw new Error(`out of time after ${Math.round(budgetMs / 60e3)} minutes with ${late} of ${toFetch.length} record(s) left: ${digestsWritten} day digest(s) stored, no report (docs/retune.md, "Cloud run")`);
   if (need > cap) throw new Error(`${need} records to download, more than the ${cap} one run has time for: ${digestsWritten} day digest(s) stored, the next run continues (docs/retune.md, "Cloud run")`);
   return { records: plan.flatMap(p => p.records), rows, rowsByDay: new Map(plan.map(p => [p.day, p.rows])), since, finished, downloaded: toFetch.length, indexes, digestsRead, digestsWritten };
 }
 
 // bucket: an R2 binding (get, put, delete). frozenSource: async () => ({ frozen, from }), the `frozen` map of
 // docs/retune-frozen.json and where it was read.
-export async function runRetune({ bucket, now = Date.now(), days = 14, frozenSource, log = console, cap = FETCH_CAP }) {
+export async function runRetune({ bucket, now = Date.now(), days = 14, frozenSource, log = console, cap = FETCH_CAP, budgetMs = FETCH_MS }) {
   const t0 = Date.now(), to = dayOf(now);
   const oldest = addDays(to, -(KEEP_DAYS - 1)), since = oldest > FIRST_DAY ? oldest : FIRST_DAY;
   const status = { ok: false, state: 'running', to, since, days, startedAt: new Date(now).toISOString() };
@@ -163,7 +177,7 @@ export async function runRetune({ bucket, now = Date.now(), days = 14, frozenSou
     const frozen = fz.frozen ?? {};
     status.frozenFrom = fz.from;
 
-    const { records, rows, downloaded, indexes, digestsRead, digestsWritten } = await loadRecords({ bucket, to, cap });
+    const { records, rows, downloaded, indexes, digestsRead, digestsWritten } = await loadRecords({ bucket, to, cap, budgetMs });
     const built = buildReport({ records, to, days, since, rows, fetched: downloaded, known, frozen, all: true });
     const key = `${PREFIX}reports/${to}.md`;
     await bucket.put(key, built.text, { httpMetadata: { contentType: 'text/markdown; charset=utf-8' } });

@@ -7,8 +7,8 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
-import { FETCH_CAP, runRetune, slim } from '../workers/retune/src/run.mjs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { FETCH_CAP, FETCH_MS, fromIndex, runRetune, slim } from '../workers/retune/src/run.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./retune-report.mjs', import.meta.url));
 const FROZEN = JSON.parse(readFileSync(new URL('../docs/retune-frozen.json', import.meta.url), 'utf8'));
@@ -34,11 +34,16 @@ function fixture() {
   out.push({ id: hex(next++), player: hex(92), session: hex(1000 + 3), game: 'lantern', kind: 'events', at: NOW - DAYMS, data: {} }); // second id in session 3
   const b = run(4, 4, NOW - 4 * DAYMS, 'lantern', { outcome: 'between-runs', events: [{ type: 'setting', t: 0, data: { id: 'look', value: 'ink', def: 'paper' } }] });
   out.push(b);
+  // A recent day of mostly saves and agent runs, as on 2026-12-15. One save joins players 5 and 6 into one browser.
+  for (let i = 0; i < 40; i++) out.push({ id: hex(next++), player: hex(i % 2 ? 5 : 6), session: hex(1005), game: 'lantern', kind: 'save', at: NOW - DAYMS + i * 1000, data: { text: 'y'.repeat(500) } });
+  for (let i = 0; i < 10; i++) out.push(run(93, 93, NOW - DAYMS + i * 1000, 'lantern', { runSource: 'agent' }));
   return out.sort((a, c) => a.at - c.at);
 }
+// Only runs without a runSource are downloaded; the index row holds all the report needs from any other record.
+const downloads = list => list.filter(r => r.kind === 'run' && !r.runSource).length;
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 const byDay = records => { const m = new Map(); for (const r of records) { const d = dayOf(r.at); if (!m.has(d)) m.set(d, []); m.get(d).push(r); } return m; };
-const indexRow = r => ({ id: r.id, player: r.player, session: r.session, runId: r.runId, game: r.game, kind: r.kind, at: r.at, build: {}, key: `linked/${r.player}/${r.id}.json.gz` });
+const indexRow = r => ({ id: r.id, player: r.player, session: r.session, runId: r.runId, game: r.game, kind: r.kind, at: r.at, ...(r.runSource ? { runSource: r.runSource } : {}), build: {}, key: `linked/${r.player}/${r.id}.json.gz` });
 
 function fakeBucket(records, { known = { devices: ['phone|414x774|2.5'] }, drop = null } = {}) {
   const store = new Map();
@@ -81,7 +86,7 @@ test('the Worker and the local script print the same report from the same record
   // Bounded, and no list: 24 days since 2026-11-15; days up to 2026-12-05 are finished and get a digest.
   const days = 24, finishedDays = 21, withRecords = [...byDay(records).keys()];
   const digested = withRecords.filter(d => d <= '2026-12-05').length;
-  assert.equal(bucket.ops.get, 1 + finishedDays + days + records.length); // known devices, digest misses, indexes, records
+  assert.equal(bucket.ops.get, 1 + finishedDays + days + downloads(records)); // known devices, digest misses, indexes, unmarked runs
   assert.equal(bucket.ops.put, 1 + digested + 1 + 1); // status running, digests, report, status done
   assert.equal(bucket.ops.delete, 1);
 
@@ -90,7 +95,7 @@ test('the Worker and the local script print the same report from the same record
   const before = { ...bucket.ops };
   const again = await runRetune({ bucket, now: NOW, frozenSource, log: quiet });
   assert.equal(again.digestsRead, digested);
-  const recent = records.filter(r => dayOf(r.at) > '2026-12-05').length;
+  const recent = downloads(records.filter(r => dayOf(r.at) > '2026-12-05'));
   assert.equal(again.downloaded, recent);
   assert.equal(bucket.ops.get - before.get, 1 + finishedDays + (finishedDays - digested) + (days - finishedDays) + recent);
   assert.equal(body(bucket.store.get('private/retune/reports/2026-12-08.md').toString()), body(cloud));
@@ -120,7 +125,7 @@ test('digests are deleted before the records they copy reach 180 days, and never
 
 test('one unreadable record means no report: the numbers would be partial', async () => {
   const records = fixture();
-  const bucket = fakeBucket(records, { drop: records[7].id });
+  const bucket = fakeBucket(records, { drop: records.filter(r => r.kind === 'run' && !r.runSource)[7].id });
   await assert.rejects(runRetune({ bucket, now: NOW, frozenSource, log: quiet }), /1 of \d+ record\(s\) could not be read/);
   assert.equal([...bucket.store.keys()].some(k => k.startsWith('private/retune/reports/')), false);
   const status = JSON.parse(bucket.store.get('private/retune/status.json'));
@@ -146,5 +151,25 @@ test('over the download cap a run stores the oldest digests it had time for, fai
   for (let i = 0; i < 10 && !ok; i++) ok = await run().catch(() => null);
   assert.ok(ok, 'a later run finished');
   assert.equal(ok.rows, want.rows);
-  assert.ok(FETCH_CAP >= 10000);
+  assert.ok(FETCH_CAP / 11 + 60 < 15 * 60, 'the cap fits the 15-minute cron limit at the slowest rate seen, 11 reads a second');
+});
+
+test('a record taken from its index row is what slim makes of the whole record', () => {
+  const marked = fixture().filter(r => r.kind !== 'run' || r.runSource);
+  assert.ok(marked.length > 50);
+  for (const r of marked) {
+    const { id, game, kind, player, session, runSource } = r;
+    assert.deepEqual(fromIndex(indexRow(r)), { id, game, kind, player, session, runSource });
+    if (kind !== 'run') assert.deepEqual(fromIndex(indexRow(r)), slim(r));
+  }
+  assert.equal(fromIndex(indexRow(run(1, 1, NOW, 'lantern'))), null);
+});
+
+test('a run out of time says so, writes no report and leaves no partial digest', async () => {
+  const bucket = fakeBucket(fixture());
+  await assert.rejects(runRetune({ bucket, now: NOW, frozenSource, log: quiet, budgetMs: 0 }), /out of time after/);
+  assert.equal([...bucket.store.keys()].some(k => k.startsWith('private/retune/reports/')), false);
+  assert.deepEqual(bucket.states, ['running', 'failed']);
+  for (const [k, v] of bucket.store) if (k.startsWith('private/retune/days/')) assert.equal(JSON.parse(gunzipSync(v)).records.some(r => r == null), false);
+  assert.ok(FETCH_MS < 14 * 60e3);
 });
