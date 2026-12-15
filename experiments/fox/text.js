@@ -786,8 +786,7 @@ export const words = {
     retain:(n,total,name)=>'keeps '+n+' of '+total+' '+name+' '+plural(total,'levels'),
     booking:(n,r,school=true)=>counted(n,'bookings')+' · shows pay ×'+r.toFixed(2)+(school?' until School':''),
     road:(i,n)=>towns.towns.slice(0,8).map((_,j)=>j===i?'●':'○').join('')+'  '+towns.towns[(i+1)%8]+' · '+counted(n,'more echoes'),
-    none:'None',every:'All',sparkEach:'+28% sparks each',
-    payEach:p=>(p<0?'−':'+')+number(Number(Math.abs(p).toPrecision(2)))+'% pay each',
+    none:'None',every:'All',
     clearedProp:'Rebuild on Stage',lockedPosts:n=>'Buy a level on Stage to use '+n+'.',
     bestMove:(b,k,n,up)=>'Best next · '+b+' on '+k+' · '+(up?'+':'−')+n+' a second',
     helperRule:(item,pct,skill)=>(item?'One helper on '+item+' '+(pct<0?'cuts':'adds')+' '+number(Number(Math.abs(pct).toPrecision(2)))+'% '+(pct<0?'from':'to')+' pay. ':'')+

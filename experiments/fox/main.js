@@ -1369,7 +1369,7 @@ function measureSlip() {
     top: rect.top - above - (stage.getBoundingClientRect?.().top ?? 0) };
 }
 function visibleStage(){
-  return !document.hidden && !sheet.open && !chart.open && !drawer.open && !blocked() &&
+  return !document.hidden && !sheet.open && !drawer.open && !blocked() &&
     !drill && (title || $('card').hidden) && (!atHouse() || (!$('landing').hidden && $('rigs').hidden));
 }
 function draw() {
@@ -5428,8 +5428,8 @@ function frame(now) {
   serviceOrders(now);
   if(atHouse() && h.page==='stage' && !drawer.open && !sheet.open && buyerOn(s))drawTimer(s);
   scheduleSave();
-  if(!blurred && !sheet.open && !chart.open && !drawer.open && !browsing && !cinema.open){
-    if (!blocked() && !title && !houseMode && h.screen !== 'replay' && h.job === 1 && !bit && !h.waitForPress) {
+  if(!blurred && !sheet.open && !drawer.open && !browsing && !cinema.open){
+    if (!blocked() && !chart.open && !title && !houseMode && h.screen !== 'replay' && h.job === 1 && !bit && !h.waitForPress) {
       if (g.phase === 'hold' || g.phase === 'copy') audio.rhythm(g.set, g.t + debt / 1000);
       else if (g.phase === 'drop' && g.t < IMPACT)
         audio.rhythm(g.set, (g.copy || g.current).path.length - 1 + g.t + debt / 1000);
@@ -5438,7 +5438,7 @@ function frame(now) {
     perf?.paint();
     if(blocked())paper?.animate(now);
     else {
-      if(visibleStage())draw();
+      draw();
       if(!atHouse() || coin || saleUntil)demonstrate();
       if(performing() && (keyFocus(stage) || !$('nudges').hidden) && !blocked()){
         const finger=$('finger');
