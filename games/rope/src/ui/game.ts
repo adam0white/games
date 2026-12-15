@@ -1233,7 +1233,8 @@ export class Game {
               ? (this.stopReason() ??
                 (attentionNeeded(c)
                   ? `${attentionWords(c)} Time moves slowly while you read.`
-                  : 'Time moves slowly while you read. Skip returns after this reading time if nothing else needs your attention.'))
+                  : (nightWarning(c) ??
+                    'Time moves slowly while you read. Skip returns after this reading time if nothing else needs your attention.')))
               : attentionNeeded(c)
                 ? attentionWords(c)
                 : (nightWarning(c) ?? this.stopReason() ?? '');

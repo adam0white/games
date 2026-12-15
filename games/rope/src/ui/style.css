@@ -1268,6 +1268,9 @@ summary:focus-visible {
   flex-wrap: wrap;
   gap: 4px;
 }
+.menu-body > [data-help] {
+  padding: 4px 12px 12px;
+}
 .menu-pacing legend {
   font-size: 12px;
   padding: 0 4px;

@@ -200,3 +200,19 @@ it('takes a speech bubble off the page once its time is over', () => {
   d.placeBubbles(performance.now() + 9_000);
   expect(text('.bubbles')).toBe('');
 });
+
+it('puts the nightfall warning before the hint about slow time', () => {
+  const c: ClimbState = d.climb;
+  d.closePage();
+  for (const mem of c.members) mem.homeAt = c.minute;
+  const wren = memberState(c, 'wren');
+  wren.homeAt = null;
+  wren.pos = { place: 'meadow', leg: null, t: 0 };
+  wren.path = ['meadow'];
+  d.slowUntil = performance.now() + 60_000;
+  d.renderTop();
+  expect(d.paceEl.textContent).toContain('Time moves slowly');
+  c.minute = c.day * 1440 + 19 * 60 + 20;
+  d.renderTop();
+  expect(d.paceEl.textContent).toContain('It will be dark at 20:15. Wren is still on the mountain.');
+});
