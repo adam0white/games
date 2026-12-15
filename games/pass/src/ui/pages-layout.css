@@ -407,6 +407,7 @@ body {
   min-height: 56px;
   /* A long label makes its own button taller and leaves the others where they are. */
   align-items: flex-start;
+  padding-block: 6px;
 }
 .people-service .crew button {
   flex: 1 0 0;
