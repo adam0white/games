@@ -317,7 +317,7 @@ console.log('ranks reachable: ok');
     const all = sh.missionsFor(saveAt(4)), done = {}; for (let turn = 0; turn < all.length; turn++) { const id = sh.missionFor(saveAt(4), done, turn); assert.ok(id && !done[id], 'the next mission is one not yet done'); done[id] = 1; }
     assert.ok(all.includes(sh.missionFor(saveAt(4), done, 5)), 'with all done, they come round again');
     assert.equal(sh.missionFor(saveAt(4), { use_pan: 1 }, 0), 'use_slap'); assert.equal(sh.newShift({ save: saveAt(4), mission: 'bogus' }).mission, null);
-    const s4 = sh.newShift({ save: saveAt(4), seed: 3, mission: 'use_pan' }); assert.equal(sh.missionDone(s4), false); for (let i = 0; i < 120; i++) sh.stepShift(s4, sim.DT, 0); sh.act(s4, s4.line[0], 'pan'); assert.ok(sh.missionHolds(s4) && !sh.missionDone(s4), 'the action alone is not enough: it needs a star'); s4.coins = sh.targets(s4.save)[0]; assert.ok(sh.missionDone(s4) && sh.result(s4).missionDone);
+    const s4 = sh.newShift({ save: saveAt(4), seed: 3, mission: 'use_pan' }); assert.equal(sh.missionDone(s4), false); for (let i = 0; i < 120; i++) sh.stepShift(s4, sim.DT, 0); sh.act(s4, s4.line[0], 'pan'); assert.ok(sh.missionHolds(s4) && !sh.missionDone(s4), 'the action alone is not enough: it needs a star'); s4.coins = sh.targets(s4.save)[0]; s4.served = 1; assert.ok(sh.missionDone(s4) && sh.result(s4).missionDone);
     for (const seed of [1, 2, 3, 4, 5, 6]) { const m = sh.newShift({ save: saveAt(2), seed, mission: 'use_microwave' }); for (let i = 0; i < 60 * 40; i++) sh.stepShift(m, sim.DT, 0); assert.ok(m.moody >= 1, 'the Microwave mission always meets a moody guest'); }
     { const m = sh.newShift({ save: saveAt(4), seed: 3, mission: 'trio' }); for (let i = 0; i < 120; i++) sh.stepShift(m, sim.DT, 0); assert.equal(sh.missionLost(m), false); sh.act(m, m.line[0], 'pan'); m.calm = 0; sh.act(m, m.line[0], 'pan'); assert.ok(m.nerve === 1 && sh.missionLost(m), 'two turns on one action: three different ones cannot be reached'); }
     assert.equal(sh.newShift({ save: saveAt(4), mission: 'constructor' }).mission, null);
@@ -433,4 +433,44 @@ console.log('ranks reachable: ok');
   assert.ok(sim.strictMissed([['chop', 1], ['fry', 0.95]]) && !sim.strictMissed([['chop', 0.5], ['fry', 1]]) && sim.strictMissed([['blend', 0.9]]) && !sim.strictMissed([['micro', 1]]) && !sim.strictMissed([]));
   assert.equal(sim.halfOf(41), 20);
   console.log(`rare visitors: ok (famous chef ${(c * 100).toFixed(1)}% of guests without a mood, robber ${(r * 100).toFixed(1)}%)`);
+}
+
+// A code review's findings (2026-12-14): each check fails on the rule as it was.
+{
+  const sh = await import('./shift.js'), story = await import('./story.js'), { saveAt } = await import('./measure.mjs');
+  const beats = JSON.parse(readFileSync(new URL('./story/beats.json', import.meta.url)));
+  { // A shift that served nobody earns no star and no mission, however many coins the wheel brought in; the HUD counts the same.
+    const s = sh.newShift({ save: saveAt(5), seed: 3, mission: 'use_pan' }); for (let i = 0; i < 120; i++) sh.stepShift(s, sim.DT, 0);
+    sh.act(s, s.line[0], 'pan'); s.coins = 1e4;
+    assert.equal(sh.result(s).stars, 0, 'no dish served, no star'); assert.equal(sh.missionDone(s), false, 'no dish served, no mission'); assert.equal(sh.starsOf(s), 0, 'the HUD counts no star');
+    s.served = 1; assert.equal(sh.result(s).stars, 3); assert.ok(sh.missionDone(s)); assert.equal(sh.starsOf(s), 3);
+  }
+  { // A guest in a fist fight with the cook does not walk out during it: the won fight still pays.
+    const s = sh.newShift({ save: saveAt(4), seed: 5 }); for (let i = 0; i < 60 * 14; i++) sh.stepShift(s, sim.DT, 0);
+    const e = s.line[0]; e.fighting = true; e.left = 0.1; for (let i = 0; i < 60; i++) sh.stepShift(s, sim.DT, 0);
+    assert.ok(s.line.includes(e), 'a guest in a fight stays seated'); e.fighting = false;
+    const price = e.price; assert.ok(sh.act(s, e, 'fight', true)); assert.equal(e.price, price * sh.RUSH.fightPay);
+  }
+  { // An open mission saved under an older definition takes the current one, keeping its progress; a Wheel mission needs its mood.
+    const sv = { ...saveAt(4), story: { seen: ['r2d2_heckler', 'r4d4_vane_cooks'], open: [{ id: 'm_chill_out', text: 'old', goal: { type: 'wheel_use', action: 'fridge', n: 1 }, reward: 40, got: 0, needsMood: 'rude' }], done: [], choice: {} } };
+    story.reopen(sv, beats);
+    const chill = sv.story.open.find(o => o.id === 'm_chill_out'); assert.equal(chill.goal.then, 'serve', 'the saved goal takes the current definition');
+    const c0 = sv.coins; story.count(sv, { type: 'wheel', action: 'fridge', mood: null, who: 'a' }); assert.equal(sv.coins, c0, 'the Fridge on a calm guest pays nothing');
+    story.count(sv, { type: 'wheel', action: 'cook_self', mood: null, who: 'b' }); assert.ok(sv.story.open.some(o => o.id === 'm_vane_cooks'), 'Cook it! on a calm guest does not finish a picky-guest mission');
+    story.count(sv, { type: 'wheel', action: 'cook_self', mood: 'picky', who: 'c' }); assert.ok(!sv.story.open.some(o => o.id === 'm_vane_cooks'), 'on a picky guest it does');
+  }
+  { // An armed "then feed" mission does not outlive the run it was armed in: not through a reload, not into the next day.
+    const st = story.clean({ seen: [], open: [{ id: 'm_chill_out', text: 't', goal: { type: 'wheel_use', action: 'fridge', n: 1, then: 'serve' }, reward: 40, got: 0, needsMood: 'rude', armed: '3:0' }], done: [], choice: {} });
+    assert.equal(st.open[0].armed, undefined, 'loading drops the armed guest');
+    const sv = { ...saveAt(2), story: st }; story.count(sv, { type: 'wheel', action: 'fridge', mood: 'rude', who: '3:0' }); story.disarm(sv);
+    const c0 = sv.coins; story.count(sv, { type: 'serve', who: '3:0' }); assert.equal(sv.coins, c0, 'a new run starts disarmed');
+  }
+  { // A mission a card opens today is in today's plan: its mood and its dish.
+    const sv = { ...saveAt(2), dayAtTier: 1, story: { seen: beats.filter(b => b.rank < 2 || (b.rank === 2 && b.day < 2)).map(b => b.id), open: [], done: [], choice: {} } };
+    const cards = story.due(sv, beats).cards; assert.ok(cards.some(b => b.id === 'r2d2_heckler'));
+    assert.ok(story.wantedMoods(sv, cards).includes('rude'), 'the mood of a mission opened today is wanted today');
+    const dishCard = beats.find(b => b.mission?.goal.type === 'dish'); assert.ok(story.wantedDishes({ ...saveAt(0), story: { seen: [], open: [], done: [], choice: {} } }, [dishCard]).includes(dishCard.mission.goal.dish), 'and the dish');
+    assert.deepEqual(story.wantedMoods(sv, [beats.find(b => b.id === 'r2d2_heckler')].map(b => ({ ...b, mission: { ...b.mission, goal: { type: 'nope' } } }))), [], 'a mission the game cannot count is not wanted');
+  }
+  console.log('review fixes: ok');
 }

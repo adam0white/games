@@ -248,11 +248,11 @@ function beginDay() {
   let plan = save.tutorial ? sim.dayPlan(save, seed) : sim.TUTORIAL_DAY.slice();
   if (save.tutorial && Object.hasOwn(RECIPES, query.get('recipe') ?? '')) plan = plan.map(p => ({ ...p, recipe: query.get('recipe') })); // for checks and the owner's tries
   if (save.tutorial && storyBook) {
-    if (story.reopen(save, storyBook.beats).length) store();
-    const menuNow = sim.menuFor(save);
+    story.disarm(save); if (story.reopen(save, storyBook.beats).length) store();
+    const menuNow = sim.menuFor(save), cards = story.due(save, storyBook.beats).cards;   // the missions today's cards open are served today too
     story.pickSpecial(save, storyBook.specials, menuNow, seed);
-    plan = story.forceDishes(plan, story.wantedDishes(save), menuNow);
-    if (save.tier >= sim.MOOD_FROM) plan = sim.forceMoods(plan, story.wantedMoods(save));
+    plan = story.forceDishes(plan, story.wantedDishes(save, cards), menuNow);
+    if (save.tier >= sim.MOOD_FROM) plan = sim.forceMoods(plan, story.wantedMoods(save, cards));
   }
   if (save.tutorial) plan = sim.rareGuests(plan, seed, save.tier);   // a famous chef (4% a guest) or a robber (3% a guest, from the Diner); never on the first day
   if (criticNext && save.tutorial) { criticNext = false; const k = plan.findIndex((p, i) => i > 0 && !p.mood); if (k > 0) plan[k].critic = 1; }
@@ -1202,8 +1202,9 @@ function splat() {
   clearTimeout(splat.t); splat.t = setTimeout(() => { el.style.display = 'none'; }, 1900);
 }
 // A fist fight: tap faster than they can swing.
-function fightStart(done) {
-  fight = { t: 0, taps: 0, need: sim.fightTaps(save.tier), done, over: false };
+// now: run the moment the fight ends (what it wins or costs); done: 0.9 s later, once its banner has shown.
+function fightStart(done, now = null) {
+  fight = { t: 0, taps: 0, need: sim.fightTaps(save.tier), done, now, over: false };
   g?.model?.play('attack-melee-right'); art.view('serve');
   $('fightTitle').textContent = t('fight'); $('fightHint').textContent = t('fightHint', { n: fight.need });
   $('fight').style.display = 'flex'; fightBars();
@@ -1220,6 +1221,7 @@ function fightEnd(won) {
   $('fight').style.display = 'none'; banner(t(won ? 'fightWon' : 'fightLost'));
   if (won) { SFX.star(); g?.model?.play('die', true); } else { SFX.wrong(); }
   rec.event('fight', { won, taps: f.taps, need: f.need });
+  f.now?.(won);   // committed at once: a quit or a pause in the next 0.9 s cannot undo or delay it
   setTimeout(() => f.done(won), 900);
 }
 $('fightTap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fightTap(); });
@@ -1325,9 +1327,13 @@ function robChoice(id) {
   heartOn(false);
   fightStart(won => {
     if (!robber) return;
-    if (won) { const n = 10 + 6 * save.tier; save.coins += n; store(); hud(); banner(t('robWon', { n })); floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `+${n}`, 'gold'); rec.event('robber', { step: 'fightWon', reward: n }); robber.model?.play('die', true); }
-    else { banner(t('robLost', { n: robber.take })); robbed(robber.take, 'fightLost'); }
+    if (won) { const n = robber.won; banner(t('robWon', { n })); floater({ x: innerWidth / 2, y: innerHeight * 0.3 }, `+${n}`, 'gold'); robber.model?.play('die', true); }
+    else banner(t('robLost', { n: robber.take }));
     robberGone(won);
+  }, won => {   // the coins move the moment the fight ends
+    if (!robber) return;
+    if (won) { const n = robber.won = 10 + 6 * save.tier; save.coins += n; store(); hud(); rec.event('robber', { step: 'fightWon', reward: n }); }
+    else robbed(robber.take, 'fightLost');
   });
 }
 for (const id of ['fight', 'give', 'alarm']) $('rob_' + id).addEventListener('click', e => { e.stopPropagation(); robChoice(id); });
@@ -1581,7 +1587,7 @@ function closeActs() { $('acts').style.display = 'none'; actsFor = null; if (rus
 $('actsClose').addEventListener('click', e => { e.stopPropagation(); SFX.tap(); closeActs(); });
 function doAct(id) {
   const s = rush, e = actsFor; if (!s || !e || performance.now() - actsAt < 250) return;
-  if (id === 'fight') { $('acts').style.display = 'none'; actsFor = null; if (!sh.canAct(s, e, id)) { s.hold = false; return; } return fightStart(won => { if (rush !== s) return; s.hold = false; art.view('catch'); applyAct(e, id, won); }); }
+  if (id === 'fight') { $('acts').style.display = 'none'; actsFor = null; if (!sh.canAct(s, e, id)) { s.hold = false; return; } e.fighting = true; return fightStart(() => { if (rush !== s) return; s.hold = false; art.view('catch'); }, won => { if (rush !== s) return; e.fighting = false; applyAct(e, id, won); }); }   // e.fighting: they do not walk out mid-fight
   closeActs(); applyAct(e, id, false);
 }
 function applyAct(e, id, won) {
@@ -1615,7 +1621,7 @@ function railBars() {
   $('rushBuzz').textContent = s.buzz ? `🔥${s.buzz}` : '';
   $('rushNerve').textContent = `🎡${s.nerve}`; document.body.classList.toggle('nerve', s.nerve > 0);
   $('rushCoins').textContent = next ? `${s.coins}/${next}` : `${s.coins}`;
-  $('rushStars').textContent = '★'.repeat(tg.filter(x => s.coins >= x).length);
+  $('rushStars').textContent = '★'.repeat(sh.starsOf(s));
   $('rushTray').textContent = `${s.sky.tray.length}/${s.holds}`;
   $('rushTray').classList.toggle('full', s.sky.tray.length >= s.holds);
   rushChip(); stepPeople();
@@ -1625,7 +1631,7 @@ let chipWas = '', chipDone = false;
 function rushChip() {
   const s = rush, el = $('rushMission'), id = s?.mission;
   document.body.classList.toggle('mis', !!id);   // the banner sits a line lower while the chip is up
-  const have = s ? sh.targets(save, s.night).filter(x => s.coins >= x).length : 0;
+  const have = s ? sh.starsOf(s) : 0;
   const stars = s?.rung != null ? `${'★'.repeat(Math.min(have, s.need))}${'☆'.repeat(Math.max(0, s.need - have))}` : '';
   if (s && s.rung != null && (!id || s.waived || s.replay)) {   // a ladder shift with no mission (or one played again): the chip is the stars
     const key = 'need' + Math.min(have, s.need), done = have >= s.need;
@@ -1634,7 +1640,7 @@ function rushChip() {
     chipWas = key; el.className = done ? 'done' : 'todo'; el.style.display = 'block'; el.textContent = `${done ? '✓' : '🎯'} ${t(s.replay ? 'shiftStars' : 'shiftChip')} ${stars}`; return;
   }
   if (!id) { if (chipWas) { el.style.display = 'none'; chipWas = ''; chipDone = false; } return; }
-  const M = sh.MISSIONS[id], holds = sh.missionHolds(s), star = s.coins >= sh.targets(save, s.night)[0], lost = sh.missionLost(s) && !fight;
+  const M = sh.MISSIONS[id], holds = sh.missionHolds(s), star = sh.starsOf(s) >= 1, lost = sh.missionLost(s) && !fight;
   // On the ladder the chip is green only when the whole goal is met: the mission and the stars. The tick is the mission's own.
   const all = holds && (s.rung != null ? have >= s.need : true), state = all ? (M.keep ? 'keep' : 'done') : lost ? 'lost' : 'todo', key = id + state + holds + (holds && star) + (s.rung != null ? have : '');
   if (key === chipWas) return;
