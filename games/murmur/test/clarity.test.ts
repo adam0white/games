@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cloneState, newGame, queueInput, replay, runToCard, step } from '../src/sim/game.ts';
 import type { Input } from '../src/sim/types.ts';
 import { HALIL_ANNOUNCED } from '../src/ui/halil-announced.ts';
-import { weekFile } from '../src/ui/week-file.ts';
+import { openWeekFile, weekFile } from '../src/ui/week-file.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
 
 // A slow machine needs far more than the default five seconds for a page and a day of play.
@@ -417,10 +417,10 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       if (!stream) throw new Error('Run download has no stream');
       for await (const chunk of stream) chunks.push(Buffer.from(chunk));
       const run = JSON.parse(Buffer.concat(chunks).toString());
-      const { replay, fingerprint, restoreState } = await import('../src/sim/game.ts');
-      expect(fingerprint(replay(run.seed, run.inputs, run.state.minute, run.version))).toBe(
-        fingerprint(restoreState(run.state)),
-      );
+      expect(run).toMatchObject({ game: 'murmur', seed: 1, inputs: [] });
+      expect((await openWeekFile(run)).same).toBe(true);
+      // The archive of a run opened from its saved copy is incomplete, so no file may hold one.
+      expect(Object.keys(run)).not.toContain('state');
     } finally {
       await page.close();
     }
@@ -640,24 +640,18 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
         expect(await page.locator('.journal .record-yours').last().innerText()).toContain(
           'She turned that down and chose',
         );
-        const after = await page.evaluate(
-          () => (window as unknown as { __murmur: { state: unknown } }).__murmur.state,
-        );
         await page.getByRole('button', { name: 'Game menu', exact: true }).click();
+        const pending = page.waitForEvent('download');
+        await page.locator('#bp-export').click();
+        const file = await (await pending).path();
         await page.locator('#bp-title').click();
         await page.locator('#menu').click();
         await page.getByText('For developers', { exact: true }).click();
-        await page.locator('#file').setInputFiles({
-          name: 'reply.json',
-          mimeType: 'application/json',
-          buffer: Buffer.from(
-            JSON.stringify({
-              seed: (after as { seed: number }).seed,
-              inputs: (after as { inputs: Input[] }).inputs,
-              state: after,
-            }),
-          ),
-        });
+        await page.locator('#file').setInputFiles(file);
+        await page.locator('#load-confirm').click();
+        await page
+          .getByText('The saved run was replayed. It matches the file.')
+          .waitFor({ state: 'attached' });
         await page.locator('.journal .record-yours').last().waitFor();
         expect(await page.locator('.journal .record-yours').last().innerText()).toContain(ink);
         expect(await page.locator('.journal .record-yours').last().innerText()).toContain(

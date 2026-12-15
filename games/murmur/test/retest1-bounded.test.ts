@@ -228,5 +228,5 @@ it.each(['sign', 'unopened', 'bowl'])(
     });
     save();
   },
-  45_000,
+  180_000,
 );

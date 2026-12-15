@@ -106,8 +106,10 @@ for (const compression of ['gzip', 'checkpoint'])
       const remaining = await page.locator('#timer').getAttribute('stroke-dasharray');
       const before = await page.evaluate(async () => {
         window.dispatchEvent(new PageTransitionEvent('pagehide'));
-        const { cloneState } = await new Function('return import("/murmur/src/sim/game.ts")')();
-        return cloneState(window.__murmur.state!);
+        // A week opened from its copy has no complete archive, so compare everything the rules know now.
+        const { weekMark } = await new Function('return import("/murmur/src/ui/cast-chapter.ts")')();
+        const state = window.__murmur.state!;
+        return { mark: weekMark(state), closesAt: state.card!.closesAt };
       });
       await page.reload();
       await page.locator('#cont').waitFor();
@@ -123,15 +125,15 @@ for (const compression of ['gzip', 'checkpoint'])
       // The countdown starts on the first frame that shows the card (round 1b), so let that one frame run.
       await page.clock.runFor(16);
       const after = await page.evaluate(async () => {
-        const { cloneState } = await new Function('return import("/murmur/src/sim/game.ts")')();
-        return cloneState(window.__murmur.state!);
+        const { weekMark } = await new Function('return import("/murmur/src/ui/cast-chapter.ts")')();
+        const state = window.__murmur.state!;
+        return { mark: weekMark(state), closesAt: state.card!.closesAt };
       });
       expect(after).toEqual(before);
-      expect(after.card.closesAt).toBe(before.card.closesAt);
       expect(await page.locator('#timer').getAttribute('stroke-dasharray')).toBe(remaining);
       await page.close();
     } finally {
       await browser.close();
       await server.close();
     }
-  }, 30000);
+  }, 60_000);

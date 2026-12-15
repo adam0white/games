@@ -57,6 +57,7 @@ it('offers gameplay without a flag and keeps diagnostics collapsed beside privac
     await debug.locator('summary').click();
     const replayStarted = Date.now();
     await page.locator('#bp-replay').click();
+    await page.locator('#debug-status', { hasText: 'Replay' }).waitFor({ timeout: 240_000 });
     expect(await page.locator('#debug-status').innerText()).toContain('matches');
     console.info(JSON.stringify({ stage: 'debug-case-replay', ms: Date.now() - replayStarted }));
     await page.locator('#bp-close').click();
