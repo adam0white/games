@@ -424,7 +424,7 @@ test('the title starts the replay before any tap, and a tap joins that replay', 
   report?.(0.735);
   expect(proceed?.textContent).toBe('Opening Monday… 73%');
   report?.(null);
-  expect(proceed?.textContent).toBe('Opening Monday…');
+  expect(proceed?.textContent).toBe('Opening Monday… checking every step');
   report?.(1);
   expect(proceed?.textContent).toBe('Opening Monday… last checks');
   expect(io.save).not.toHaveBeenCalled();

@@ -1424,7 +1424,7 @@ async function titlePage() {
         ? `${openingLabel} last checks`
         : typeof done === 'number'
           ? `${openingLabel} ${Math.floor(done * 100)}%`
-          : openingLabel;
+          : `${openingLabel} checking every step`;
   };
   /** The replay of the save now shown. It starts before the player taps, and a
    * tap joins it. A replaced save or a cancelled replay starts again. */
