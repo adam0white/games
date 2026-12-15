@@ -16,6 +16,9 @@ const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(saf
 .kit-keys.on { display: block; }
 /* With ?keys=1 the line is on for long stretches: it sits at the top, smaller and see-through, clear of Next, Again and Menu. */
 .kit-keys.assist { bottom: auto; top: calc(4px + env(safe-area-inset-top)); font-size: 12px; padding: 3px 10px; background: #000a; }
+/* It covers readouts at the top (titles, counts, bars: 2026-12-15 playtest), so it goes after 15 seconds. The ? key brings it back. */
+.kit-keys.assist.on { animation: kit-keys-rest .6s 15s forwards; }
+@keyframes kit-keys-rest { to { opacity: 0; visibility: hidden; } }
 .kit-key-board:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: inset 0 0 0 6px #0a0806cc; }`;
 let styled = false;
 const boards = [];
@@ -26,6 +29,33 @@ const boards = [];
 let assist = false;
 try { assist = new URLSearchParams(location.search).get('keys') === '1'; } catch { /* no location: a test or a worker */ }
 export const keyAssist = () => assist;
+
+// With ?keys=1 the ? key shows every key line again for another 15 seconds (the line's rest animation starts over).
+if (assist && typeof addEventListener === 'function') addEventListener('keydown', e => {
+  if (e.key !== '?' || (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
+  for (const tip of document.querySelectorAll('.kit-keys.assist.on')) { tip.style.animation = 'none'; void tip.offsetWidth; tip.style.animation = ''; }
+});
+
+// With ?keys=1 a held arrow repeats by itself, about 16 times a second after a quarter second. A real keyboard repeats
+// through the system; a driven browser sends one keydown for a held key, so a held arrow moved one step and stopped
+// (2026-12-15 playtest: Night Flock, Night Vine, Carbon Cabinet). The system's own repeats are dropped, so nothing doubles.
+if (assist && typeof addEventListener === 'function') {
+  const held = new Map();
+  const stop = key => { const h = held.get(key); if (h) { clearTimeout(h.wait); clearInterval(h.tick); held.delete(key); } };
+  const typing = el => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+  addEventListener('keydown', e => {
+    if (!e.key.startsWith('Arrow') || typing(e.target)) return;
+    if (!e.isTrusted) return;
+    if (e.repeat) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    stop(e.key);
+    const { key, code, shiftKey, target } = e, h = {};
+    const again = () => { if (target.isConnected) target.dispatchEvent(new KeyboardEvent('keydown', { key, code, shiftKey, repeat: true, bubbles: true, cancelable: true })); else stop(key); };
+    h.wait = setTimeout(() => { h.tick = setInterval(again, 60); }, 250);
+    held.set(key, h);
+  }, true);
+  addEventListener('keyup', e => stop(e.key), true);
+  addEventListener('blur', () => { for (const key of [...held.keys()]) stop(key); });
+}
 
 export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));
 
