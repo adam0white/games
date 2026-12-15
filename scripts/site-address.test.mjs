@@ -1,0 +1,22 @@
+// The story games ask a hidden page on human.adamwhite.work for shared history before a new game. Both ends name the
+// site's address exactly. On 2026-12-15 neither shipped end did, and New game failed in four games.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const SITE = 'https://pocketpicnic.party';
+
+test('the shared-history page may be framed by the site, by exact address', () => {
+  const headers = read('lab/apps/site/public/_headers');
+  const rule = headers.slice(headers.indexOf('/lab/identity/*')).match(/frame-ancestors ([^;]*)/)[1].split(' ');
+  assert.ok(rule.includes(SITE));
+  assert.ok(rule.every((host) => host === SITE || /^https:\/\/(\*\.)?adamwhite\.work$/.test(host)), rule.join(' '));
+});
+
+test('every story game uses the one patched lab client, which knows the site', () => {
+  assert.match(read('pnpm-workspace.yaml'), /'@adam0white\/lab-client': patches\/@adam0white__lab-client\.patch/);
+  const added = read('patches/@adam0white__lab-client.patch').split('\n').filter((line) => /^\+[^+]/.test(line));
+  assert.equal(added.length, 3, 'identity, build label and shared history');
+  assert.ok(added.every((line) => line.includes('pocketpicnic.party')));
+});

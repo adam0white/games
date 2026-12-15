@@ -2,6 +2,7 @@ import { words } from '/kit/i18n.js';
 
 export const tables = {
   en: {
+    keys: 'Keys: arrows walk, 1 to 4 use a power, Enter opens the lineup. There, arrows choose and Enter names.',
     title: 'Borrowed Time',
     play: 'Play',
     newLife: 'New life',
@@ -130,6 +131,7 @@ export const tables = {
     role15: 'Florist',
   },
   tr: {
+    keys: 'Tuşlar: oklar yürütür, 1 ile 4 güç kullanır, Enter teşhis sırasını açar. Orada oklar seçer, Enter adlandırır.',
     title: 'Ödünç Zaman',
     play: 'Oyna',
     newLife: 'Yeni hayat',

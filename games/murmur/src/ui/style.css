@@ -463,7 +463,7 @@ button:focus-visible {
   padding: 8px 12px;
   background: transparent;
   border-color: var(--ink);
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -547,16 +547,6 @@ button:focus-visible {
   border-left: 1.5px solid var(--ink-soft);
   padding-left: 8px;
 }
-.gap-actions {
-  margin-top: auto;
-  display: flex;
-  justify-content: flex-end;
-}
-.gap-actions button {
-  min-height: 44px;
-  font-size: 15px;
-}
-
 /* ---------- evening and the end ---------- */
 .notebook {
   gap: 12px;
@@ -666,11 +656,39 @@ button:focus-visible {
 .sday .missed {
   color: var(--ink-soft);
 }
+@media (max-width: 699px) {
+  .sday {
+    font-size: 1.0625rem;
+  }
+}
 .sday .tick {
   width: 12px;
   height: 11px;
   vertical-align: -1px;
   margin-right: 2px;
+}
+.recap-check summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.recap-check summary .tick {
+  flex: none;
+}
+.recap-check summary::after {
+  content: "›";
+  margin-left: 0.35em;
+}
+.recap-check[open] summary::after {
+  transform: rotate(90deg);
+}
+.recap-check p {
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+.recap-check time {
+  font-weight: 700;
 }
 .handline .pencil-inline {
   margin: 0 0.3em 0 0.15em;
@@ -710,21 +728,7 @@ button:focus-visible {
   margin: 12px 0;
 }
 
-.ink-in {
-  animation: ink 0.6s ease-out;
-}
-@keyframes ink {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .ink-in {
-    animation: none;
-  }
   .opt.holding .fill {
     transition: none;
   }
@@ -1061,6 +1065,12 @@ summary {
 .title .title-spacer:empty {
   display: none;
 }
+.title .lk-telemetry-notice {
+  padding: 6px 16px;
+  background: var(--paper-2);
+  color: var(--ink);
+  border-block: 1px solid var(--ink-soft);
+}
 .other-ways-wrap {
   padding: 0 16px;
 }
@@ -1077,6 +1087,10 @@ summary {
 .other-ways button {
   width: 100%;
 }
+/* The panel has a height limit; its rows keep their own height and the panel scrolls instead. */
+.other-ways > * {
+  flex-shrink: 0;
+}
 .confirm-new {
   display: flex;
   flex-direction: column;
@@ -1090,18 +1104,30 @@ summary {
   overflow: hidden;
 }
 .state-strip {
-  flex: 0 0 36px;
-  height: 36px;
+  flex: 0 0 52px;
+  height: 52px;
   padding: 2px 16px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
   color: var(--ink-soft);
+}
+.state-time {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
 }
 .state-strip .timer {
   flex: 0 0 6px;
   margin-top: 2px;
+}
+#hurry {
+  min-height: 44px;
+  padding: 4px 10px;
+  font-size: inherit;
 }
 .state-strip.urgent {
   color: var(--ink);
@@ -1133,6 +1159,9 @@ summary {
   height: auto;
   max-height: none;
   padding: 0 8px calc(8px + var(--safe-b));
+}
+.sheet:empty {
+  display: none;
 }
 @media (max-width: 699px) {
   .day:not(.has-card) .sheet:has(.cast-skip-notice) {
@@ -1196,19 +1225,8 @@ summary {
   min-height: 44px;
   flex: 0 0 44px;
 }
-.gap-actions {
-  width: 100%;
-}
-.gap-actions button {
-  width: 100%;
-  height: 52px;
-  min-height: 52px;
-}
 .gap {
   font-size: 14px;
-}
-.gap-desktop {
-  display: none;
 }
 .toast {
   position: absolute;
@@ -1222,6 +1240,17 @@ summary {
   background: var(--paper-2);
   line-height: 19px;
   box-shadow: 0 2px 6px #0002;
+}
+.page .toast {
+  position: static;
+  max-height: none;
+}
+.day #save-warning {
+  max-height: none;
+}
+#admission-error {
+  flex-shrink: 0;
+  margin: 0 8px 8px;
 }
 .backpage-wrap,
 .info-wrap {
@@ -1237,7 +1266,7 @@ summary {
   max-height: 100%;
   max-width: 100%;
   padding: 8px 16px calc(12px + var(--safe-b));
-  overflow-y: auto;
+  overflow: hidden;
   gap: 0;
 }
 .menu-heading {
@@ -1259,6 +1288,12 @@ summary {
 }
 .backpage > * {
   flex-shrink: 0;
+}
+.backpage .menu-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .backpage .row {
   min-height: 52px;
@@ -1476,11 +1511,6 @@ button:disabled {
   .opt .gesture {
     flex-basis: 100%;
   }
-  .gap-desktop {
-    display: block;
-    color: var(--ink-soft);
-    margin-bottom: auto;
-  }
   .page-body,
   .page-actions {
     width: 100%;
@@ -1546,6 +1576,9 @@ button:disabled {
   max-height: 100%;
   overflow-y: auto;
 }
+.external-wrap {
+  z-index: 13;
+}
 .feedback-wrap {
   position: fixed;
   inset: 44px 0 0;
@@ -1594,30 +1627,25 @@ button:disabled {
 .state-strip:has(path.urgent) {
   color: var(--ink);
 }
-@media (min-width: 700px) {
-  .gap-actions {
-    flex: 1;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .gap-actions > p {
-    margin-bottom: auto;
-    padding-top: 16px;
-  }
-  .gap-actions button {
-    flex: 0 0 52px;
-  }
-}
 .menu-footer label {
   display: flex;
   align-items: center;
   font-size: 14px;
 }
-.menu-footer input[type="checkbox"],
 .feedback input[type="checkbox"] {
   width: 44px;
   height: 44px;
   flex: 0 0 44px;
+}
+#menu-recording label {
+  gap: 10px;
+  cursor: pointer;
+}
+#menu-recording input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--moss);
 }
 /* The form scrolls rather than shortening the four-line note as details open. */
 .feedback-body > * {
@@ -1661,16 +1689,27 @@ body {
     grid-column: 1 / -1;
     grid-row: 2;
     width: auto;
+    height: auto;
     padding-inline: 24px;
   }
   .day {
-    grid-template-rows: 56px 44px minmax(0, 1fr);
+    grid-template-rows: 56px 52px minmax(0, 1fr);
   }
   .day .journal,
   .day.has-card .journal,
   .day .sheet,
   .day .sheet.open {
     grid-row: 3;
+  }
+  .day:has(> #admission-error) {
+    grid-template-rows: 56px 52px auto minmax(0, 1fr);
+  }
+  .day > #admission-error {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .day:has(> #admission-error) > :is(.journal, .sheet) {
+    grid-row: 4;
   }
   .day .when {
     max-width: none;
@@ -1700,6 +1739,28 @@ body {
   max-height: calc(100% - 76px);
   overflow-y: auto;
 }
+.card-actions :disabled {
+  opacity: 1;
+}
+.card-text:focus-visible {
+  outline: 2px dashed var(--ink-soft);
+  outline-offset: -2px;
+}
+@media (max-width: 699px) {
+  .day.has-card .journal {
+    flex: 1 1 112px;
+  }
+  .sheet.open {
+    flex: 0 1 auto;
+  }
+  .card,
+  .card-text {
+    flex: 0 1 auto;
+  }
+  .card-text {
+    scrollbar-width: thin;
+  }
+}
 
 /* A failed start keeps its explanation and recovery actions in the reading area. */
 .start-error {
@@ -1720,7 +1781,7 @@ body {
 
 .menu-links {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 8px 16px;
 }
@@ -1734,6 +1795,13 @@ body {
   padding: 12px;
   background: var(--paper);
   border: 1px solid var(--rope);
+}
+.debug-content h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.debug-content button {
+  background: var(--paper-2);
 }
 .debug-content pre {
   white-space: pre-wrap;
@@ -1788,7 +1856,7 @@ body {
 }
 @media (max-width: 699px) {
   .day.has-card:not(:has(.journal-entry)) .journal {
-    flex-basis: 0;
+    flex: 0 0 0;
     height: 0;
     min-height: 0;
     padding: 0;
@@ -1818,5 +1886,88 @@ body {
   }
   .card:has(.tutorial-prompt) .opts {
     gap: 3px;
+  }
+}
+
+/* Phone copy stays readable while the scene, choices and journal can scroll. */
+@media (max-width: 699px) {
+  .page p,
+  .page li,
+  .week-pages .n,
+  .day p,
+  .day li,
+  .day .lean,
+  .day .jt,
+  .day .who,
+  #clock,
+  #state-words,
+  .backpage p,
+  .menu-footer label,
+  .menu-footer a,
+  .menu-links a,
+  .other-ways p,
+  .info-panel p,
+  .feedback p,
+  .feedback label,
+  .feedback label:has(input),
+  .feedback textarea {
+    font-size: max(17px, 1rem);
+  }
+  button,
+  .page a,
+  .backpage a,
+  .other-ways a,
+  .backpage summary,
+  .feedback summary,
+  .backpage label:has(input),
+  .feedback label:has(input),
+  .final-tally summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .page a,
+  .backpage a,
+  .other-ways a,
+  .feedback a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .backpage label:has(input),
+  .feedback label:has(input) {
+    align-items: center;
+  }
+  .backpage summary,
+  .feedback summary,
+  .final-tally summary {
+    padding-block: 10px;
+  }
+  .card .hush {
+    touch-action: pan-y;
+  }
+}
+
+/* Phone, card open: the choices keep their full height and the card's words scroll first, with or without
+   pictures. On short phones the card's spacing tightens so four long choices and Say nothing still fit. */
+@media (max-width: 699px) {
+  .day.has-card .sheet.open .card-actions {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 699px) and (max-height: 719px) {
+  .day.has-card .card,
+  .day.has-card .card-actions {
+    gap: 4px;
+  }
+  .day.has-card .card-text {
+    min-height: 56px;
+  }
+  .day.has-card .card-actions {
+    max-height: calc(100% - 64px);
+  }
+  /* The journal keeps the same 64px minimum it has with pictures on. */
+  .day.has-card:has(.journal-entry) > .journal {
+    flex: 0 0 64px;
+    height: 64px;
   }
 }

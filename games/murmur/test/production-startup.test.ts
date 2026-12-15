@@ -46,7 +46,7 @@ for (const engine of [chromium, webkit])
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();
         await page.locator('#hush').waitFor({ timeout: 30_000 });
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.0');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.6');
         expect(await overflow()).toBe(false);
         for (const selector of ['#menu', '#hush']) {
           const box = await page.locator(selector).boundingBox();
@@ -81,9 +81,9 @@ it('opens, plays and reports unsaved choices when the browser blocks site storag
     await expect(page.locator('body').innerText()).resolves.toContain('Two Voices');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await page.locator('#hush').waitFor({ timeout: 30_000 });
-    await page.locator('[data-tutorial-skip]').first().click();
-    await expect.poll(() => page.locator('[data-tutorial-skip]').count()).toBe(0);
+    expect(await page.locator('[data-tutorial-skip]').count()).toBe(0);
     await page.locator('#hush').click();
+    expect(await page.evaluate(() => window.__murmur.state?.inputs.at(-1)?.kind)).toBe('quiet');
     await expect
       .poll(() => page.locator('body').innerText(), { timeout: 10_000 })
       .toContain('could not be saved');
@@ -274,12 +274,12 @@ it('sends complete in-progress native notebooks through automatic recording and 
 }, 60_000);
 
 /** Public alternate starts only; no historical fixture or implied full-campaign/owner acceptance. */
-it('starts each current optional route through its public title checkbox', async () => {
+it('starts each current optional route through Other ways to begin', async () => {
   const browser = await chromium.launch();
   try {
     for (const [selector, edition] of [
-      ['#next-edition', '0.10.1'],
-      ['#outcomes-edition', '0.10.2'],
+      ['#next-edition', '0.10.7'],
+      ['#outcomes-edition', '0.10.8'],
     ]) {
       const context = await browser.newContext({
         viewport: { width: 360, height: 690 },
@@ -290,8 +290,8 @@ it('starts each current optional route through its public title checkbox', async
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(origin);
-      for (const checkbox of selector!.split(',')) await page.locator(checkbox).check();
-      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await page.locator('#other-ways').click();
+      await page.locator(selector!).click();
       await page.locator('#hush').waitFor({ timeout: 30_000 });
       expect(await page.evaluate(() => window.__murmur.state?.version)).toBe(edition);
       expect(errors).toEqual([]);
@@ -317,7 +317,7 @@ it('refuses an older saved notebook and file with a start-fresh message', async 
     expect(await page.locator('.title').textContent()).toContain('then start a new week');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('murmur-save-v1')!))).toEqual(raw);
     await page.locator('#menu').click();
-    await page.getByText('Debug', { exact: true }).click();
+    await page.getByText('For developers', { exact: true }).click();
     await page.locator('#file').setInputFiles({
       name: 'old-book.json',
       mimeType: 'application/json',

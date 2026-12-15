@@ -1,0 +1,950 @@
+/* The code-drawn scene. Two looks share the same shapes: `ink` outlines them on paper and shades with washes
+   and hatching; `lamp` fills them and lets blended planes of darkness and light do the rest. */
+.scn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  user-select: none;
+  contain: layout paint;
+  --sc-paper: var(--paper, #f3ecdd);
+  --sc-ink: var(--ink, #23201b);
+  --sc-soft: var(--ink-soft, #6e665a);
+  --sc-pencil: var(--pencil, #5f6b78);
+  --sc-rope: var(--rope, #c2412d);
+  --sc-moss: var(--moss, #4f6b3a);
+  --sc-sky: var(--sky, #3d5a73);
+}
+.scn--off {
+  display: none;
+}
+.scn--tiny {
+  visibility: hidden;
+}
+.scn-view {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.55s ease;
+}
+.scn-view.is-in {
+  opacity: 1;
+}
+.scn .pl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: hidden;
+}
+.scn [data-j],
+.scn .fan,
+.scn [class^="loop-"] {
+  transform-origin: 0 0;
+  transform-box: view-box;
+}
+
+/* ---------- ink ---------- */
+.scn--ink {
+  background: var(--sc-paper);
+}
+.scn--ink .wl,
+.scn--ink .fl {
+  fill: none;
+}
+.scn--ink .o1,
+.scn--ink .o2,
+.scn--ink .o3,
+.scn--ink .hl {
+  fill: var(--sc-paper);
+  stroke: var(--sc-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.scn--ink .o1 {
+  stroke: var(--sc-soft);
+  stroke-width: 1.1;
+}
+.scn--ink .o3 {
+  stroke-width: 1.9;
+}
+.scn--ink .dk {
+  fill: var(--sc-ink);
+  stroke: var(--sc-ink);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+.scn--ink .ln {
+  fill: none;
+  stroke: var(--sc-ink);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scn--ink .ln.thick {
+  stroke-width: 2.1;
+}
+.scn--ink .ln.faint,
+.scn--ink .ln.tile,
+.scn--ink .ln.fold,
+.scn--ink .ln.tape,
+.scn--ink .ln.cage,
+.scn--ink .ln.panel,
+.scn--ink .ln.beam,
+.scn--ink .ln.board {
+  stroke: var(--sc-soft);
+  stroke-width: 0.8;
+}
+.scn--ink .ln.skirting {
+  stroke-width: 1.6;
+}
+.scn--ink .ar,
+.scn--ink .am,
+.scn--ink .as,
+.scn--ink .ay,
+.scn--ink .ab,
+.scn--ink .tea,
+.scn--ink .gls,
+.scn--ink .gl {
+  stroke: var(--sc-ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.scn--ink .ar {
+  fill: color-mix(in srgb, var(--sc-rope) 62%, var(--sc-paper));
+}
+.scn--ink .am {
+  fill: color-mix(in srgb, var(--sc-moss) 48%, var(--sc-paper));
+}
+.scn--ink .as {
+  fill: color-mix(in srgb, var(--sc-sky) 42%, var(--sc-paper));
+}
+.scn--ink .ay {
+  fill: color-mix(in srgb, #d79a2b 55%, var(--sc-paper));
+}
+.scn--ink .ab {
+  fill: color-mix(in srgb, #a9743f 50%, var(--sc-paper));
+}
+.scn--ink .tea {
+  fill: color-mix(in srgb, #b4541a 70%, var(--sc-paper));
+}
+.scn--ink .gls {
+  fill: color-mix(in srgb, var(--sc-sky) 22%, var(--sc-paper));
+}
+.scn--ink .gl {
+  fill: #fff3bf;
+}
+.scn--ink .gl-phone,
+.scn--ink .gl-screen {
+  fill: #e6efff;
+}
+.scn--ink .rug {
+  stroke-width: 0.9;
+  opacity: 0.8;
+}
+.scn--ink .sky {
+  opacity: var(--sky-op);
+}
+.scn--ink .city {
+  fill: color-mix(in srgb, var(--sc-pencil) 30%, var(--sc-paper));
+  stroke: var(--sc-pencil);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+.scn--ink .orb {
+  fill: var(--orb);
+  stroke: var(--sc-ink);
+  stroke-width: 0.8;
+}
+.scn--ink .star {
+  fill: var(--sc-paper);
+}
+.scn--ink .winframe {
+  fill: none;
+  stroke: var(--sc-ink);
+  stroke-width: 2.2;
+}
+.scn--ink .hatch-line {
+  stroke: var(--sc-ink);
+  stroke-width: 0.7;
+  opacity: 0.5;
+}
+.scn--ink .wash {
+  mix-blend-mode: multiply;
+}
+.scn--ink .pl-dark,
+.scn--ink .pl-glow {
+  mix-blend-mode: multiply;
+}
+.scn--ink .fg {
+  fill: color-mix(in srgb, var(--sc-ink) 80%, var(--sc-moss));
+  opacity: 0.8;
+}
+.scn-view.scn--ink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.25 0 0 0 0 0.2 0 0 0 0 0.12 0 0 0 0.5 -0.12'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+}
+.scn--ink .fg-line {
+  fill: none;
+  stroke: var(--sc-paper);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.scn--ink .shd {
+  fill: var(--sc-ink);
+  opacity: 0.13;
+}
+.scn--ink .steam {
+  stroke: var(--sc-soft);
+}
+.scn--ink .ring {
+  stroke: var(--sc-ink);
+}
+.scn--ink .mote {
+  display: none;
+}
+.scn--ink .wood {
+  stroke: var(--sc-ink);
+}
+.scn--ink .wood-f {
+  fill: var(--sc-paper);
+  stroke: var(--sc-ink);
+  stroke-width: 1;
+}
+.scn--ink .halo-red {
+  display: none;
+}
+/* people in ink: black clothes, paper skin, one touch of colour each */
+.scn--ink .fl1,
+.scn--ink .fl4 {
+  fill: none;
+  stroke: var(--sc-ink);
+  stroke-linecap: round;
+}
+.scn--ink .fcase {
+  fill: none;
+  stroke: var(--sc-paper);
+  stroke-linecap: round;
+}
+.scn--ink .fb1 {
+  fill: var(--sc-ink);
+  stroke: var(--sc-paper);
+  stroke-width: 1;
+}
+.scn--ink .fb2,
+.scn--ink .fs {
+  fill: var(--sc-paper);
+  stroke: var(--sc-ink);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.scn--ink .fa {
+  fill: color-mix(in srgb, var(--c3) 72%, var(--sc-paper));
+  stroke: var(--sc-ink);
+  stroke-width: 1.1;
+}
+.scn--ink .fh,
+.scn--ink .fshoe {
+  fill: var(--sc-ink);
+}
+.scn--ink .fig-far {
+  opacity: 0.55;
+}
+
+.scn--ink .cr {
+  fill: color-mix(in srgb, var(--sc-pencil) 26%, var(--sc-paper));
+  stroke: var(--sc-soft);
+  stroke-width: 1;
+}
+.scn--ink .cr-hair {
+  fill: var(--sc-soft);
+  stroke: none;
+}
+.scn--ink .busbody {
+  fill: var(--sc-paper);
+  stroke: var(--sc-ink);
+  stroke-width: 1.6;
+}
+.scn--ink .neon-p {
+  fill: none;
+  stroke: color-mix(in srgb, #e0457f 75%, var(--sc-paper));
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scn--ink .neon-c {
+  fill: none;
+  stroke: color-mix(in srgb, #2f9fc4 75%, var(--sc-paper));
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scn--ink .rain {
+  stroke: var(--sc-pencil);
+}
+.scn--ink .sea {
+  fill: color-mix(in srgb, var(--sc-sky) 35%, var(--sc-paper));
+  stroke: var(--sc-pencil);
+  stroke-width: 0.8;
+}
+.scn--ink .gull {
+  stroke: var(--sc-ink);
+}
+
+/* ---------- lamp ---------- */
+.scn--lamp .cr {
+  fill: var(--o2);
+}
+.scn--lamp .cr-hair {
+  fill: var(--dk);
+}
+.scn--lamp .busbody {
+  fill-rule: evenodd;
+}
+.scn--lamp .neon-p {
+  fill: none;
+  stroke: #ff6fae;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scn--lamp .neon-c {
+  fill: none;
+  stroke: #73e0ff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scn--lamp .rain {
+  stroke: #cfe0f4;
+}
+.scn--lamp .sea {
+  fill: color-mix(in srgb, var(--city) 60%, #4f7fb0);
+}
+.scn--lamp .gull {
+  stroke: #f2efe6;
+}
+.scn--lamp {
+  background: #0a0c18;
+}
+.scn--lamp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 62%, transparent 42%, rgba(3, 4, 10, 0.62) 100%);
+}
+.scn--lamp .fl {
+  fill: var(--flr);
+}
+.scn--lamp .o1 {
+  fill: var(--o1);
+}
+.scn--lamp .o2 {
+  fill: var(--o2);
+}
+.scn--lamp .o3 {
+  fill: var(--o3);
+}
+.scn--lamp .dk {
+  fill: var(--dk);
+}
+.scn--lamp .hl {
+  fill: var(--hl);
+}
+.scn--lamp .ln {
+  fill: none;
+  stroke: var(--ln);
+  stroke-width: 1;
+  opacity: 0.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scn--lamp .ln.thick {
+  stroke: var(--dk);
+  stroke-width: 2.4;
+  opacity: 1;
+}
+.scn--lamp .ln.faint,
+.scn--lamp .ln.tile,
+.scn--lamp .ln.fold,
+.scn--lamp .ln.board,
+.scn--lamp .ln.beam {
+  opacity: 0.2;
+}
+.scn--lamp .ln.frame {
+  stroke: var(--dk);
+  stroke-width: 2;
+  opacity: 1;
+}
+.scn--lamp .ln.skirting {
+  stroke: var(--dk);
+  stroke-width: 3;
+  opacity: 0.6;
+}
+.scn--lamp .ar {
+  fill: #b9493a;
+}
+.scn--lamp .am {
+  fill: #64814c;
+}
+.scn--lamp .as {
+  fill: #54789c;
+}
+.scn--lamp .ay {
+  fill: #d4a148;
+}
+.scn--lamp .ab {
+  fill: #a47648;
+}
+.scn--lamp .tea {
+  fill: #cf6f24;
+}
+.scn--lamp .gl {
+  fill: #fff0c4;
+}
+.scn--lamp .gl-phone {
+  fill: #e4edff;
+}
+.scn--lamp .gl-screen {
+  fill: #bfdcff;
+}
+.scn--lamp .gl.blink {
+  fill: #ff5a48;
+}
+.scn--lamp .gls {
+  fill: #a9cbe4;
+  opacity: 0.4;
+}
+.scn--lamp .rug {
+  opacity: 0.7;
+}
+.scn--lamp .city {
+  fill: var(--city);
+}
+.scn--lamp .orb {
+  fill: var(--orb);
+}
+.scn--lamp .star {
+  fill: #fff;
+  opacity: 0.8;
+}
+.scn--lamp .winframe {
+  fill: none;
+  stroke: var(--dk);
+  stroke-width: 3.4;
+}
+.scn--lamp .fg {
+  fill: #05060d;
+  opacity: 0.86;
+}
+/* Out of focus, close to the lens: a soft dark shape, not a hard block. */
+.scn--lamp .pl-fg {
+  filter: blur(2.2px);
+}
+.scn--lamp .fg-line {
+  fill: none;
+  stroke: #1b2032;
+  stroke-width: 1.4;
+}
+.scn--lamp .pl-dark {
+  mix-blend-mode: multiply;
+}
+.scn--lamp .pl-glow {
+  mix-blend-mode: screen;
+}
+.scn--lamp .shd {
+  fill: #000;
+  opacity: 0.4;
+}
+.scn--lamp .steam {
+  stroke: #f4ead8;
+}
+.scn--lamp .ring {
+  stroke: #dfeaff;
+}
+.scn--lamp .mote {
+  fill: #ffe9c4;
+}
+.scn--lamp .wood {
+  stroke: #b98a55;
+}
+.scn--lamp .wood-f {
+  fill: #b98a55;
+}
+.scn--lamp .halo-red {
+  fill: #ff3d2e;
+  opacity: 0.25;
+}
+.scn--lamp .fl1 {
+  fill: none;
+  stroke: var(--c1);
+  stroke-linecap: round;
+}
+.scn--lamp .fl4 {
+  fill: none;
+  stroke: var(--c4);
+  stroke-linecap: round;
+}
+.scn--lamp .fl1.bk {
+  stroke: color-mix(in srgb, var(--c1) 68%, #000);
+}
+.scn--lamp .fl4.bk {
+  stroke: color-mix(in srgb, var(--c4) 68%, #000);
+}
+.scn--lamp .fcase {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.3);
+  stroke-linecap: round;
+}
+.scn--lamp .fb1 {
+  fill: var(--c1);
+}
+.scn--lamp .fb2 {
+  fill: var(--c2);
+}
+.scn--lamp .fa {
+  fill: var(--c3);
+}
+.scn--lamp .fs {
+  fill: var(--skin);
+}
+.scn--lamp .fh {
+  fill: var(--hair);
+}
+.scn--lamp .fshoe {
+  fill: #15121a;
+}
+.scn--lamp .fig-far {
+  opacity: 0.7;
+}
+.scn--lamp .pl-back {
+  --par: 5px;
+  animation: scn-drift 30s ease-in-out infinite alternate;
+}
+.scn--lamp .pl-fg {
+  --par: -12px;
+  animation: scn-drift 30s ease-in-out infinite alternate;
+}
+
+/* ---------- small living details ---------- */
+.scn .steam {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: scn-steam 4s ease-in-out infinite;
+}
+.scn .ring {
+  fill: none;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: scn-ring 1.3s ease-out infinite;
+}
+.scn .f-breath {
+  animation: scn-breath 3.4s ease-in-out infinite alternate;
+}
+.scn .loop-sip {
+  animation: scn-sip 6s ease-in-out infinite;
+}
+.scn .loop-stir {
+  animation: scn-stir 1.5s ease-in-out infinite alternate;
+}
+.scn .loop-scroll {
+  animation: scn-scroll 2.6s ease-in-out infinite;
+}
+.scn .loop-wave {
+  animation: scn-stir 0.7s ease-in-out infinite alternate;
+}
+.scn .loop-tap {
+  animation: scn-tap 0.34s ease-in-out infinite alternate;
+}
+.scn .fan {
+  animation: scn-fan 1.4s linear infinite;
+}
+.scn .blink {
+  animation: scn-blink 1.7s steps(1) infinite;
+}
+.scn .buzz {
+  animation: scn-buzz 1.3s linear infinite;
+}
+.scn .mote {
+  opacity: 0;
+  animation: scn-mote 9s ease-in-out infinite;
+}
+@keyframes scn-drift {
+  from {
+    transform: translateX(calc(var(--par) * -1)) scale(1.03);
+  }
+  to {
+    transform: translateX(var(--par)) scale(1.03);
+  }
+}
+@keyframes scn-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  35% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-13px);
+  }
+}
+@keyframes scn-ring {
+  0% {
+    opacity: 0.9;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+@keyframes scn-breath {
+  to {
+    transform: translateY(-1.1px);
+  }
+}
+@keyframes scn-sip {
+  0%,
+  58%,
+  100% {
+    transform: rotate(0deg);
+  }
+  70%,
+  84% {
+    transform: rotate(-44deg);
+  }
+}
+@keyframes scn-stir {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+@keyframes scn-scroll {
+  0%,
+  70%,
+  100% {
+    transform: rotate(0deg);
+  }
+  80% {
+    transform: rotate(-5deg);
+  }
+}
+@keyframes scn-tap {
+  to {
+    transform: rotate(-7deg);
+  }
+}
+@keyframes scn-fan {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.1);
+  }
+}
+@keyframes scn-blink {
+  0%,
+  68% {
+    opacity: 1;
+  }
+  69%,
+  100% {
+    opacity: 0.12;
+  }
+}
+@keyframes scn-buzz {
+  0%,
+  45%,
+  100% {
+    transform: translate(0, 0);
+  }
+  5%,
+  15%,
+  25%,
+  35% {
+    transform: translate(1.2px, -0.5px);
+  }
+  10%,
+  20%,
+  30%,
+  40% {
+    transform: translate(-1.2px, 0.4px);
+  }
+}
+@keyframes scn-mote {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  40% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(16px, -24px);
+  }
+}
+
+.scn .rain {
+  fill: none;
+  stroke-width: 1;
+  stroke-linecap: round;
+  opacity: 0.6;
+  animation: scn-rain 0.9s linear infinite;
+}
+.scn .gull {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.scn .gull-fly {
+  animation: scn-gull 26s linear infinite;
+}
+.scn .strap {
+  transform-origin: 0 0;
+  transform-box: view-box;
+  animation: scn-sway 2.2s ease-in-out infinite alternate;
+}
+.scn .scroll-far {
+  animation: scn-scroll-x 70s linear infinite;
+}
+.scn .scroll-near {
+  animation: scn-scroll-x 16s linear infinite;
+}
+.scn .curtain-sway {
+  transform-origin: 0 0;
+  transform-box: view-box;
+  animation: scn-sway 5s ease-in-out infinite alternate;
+}
+.scn .neon-flick {
+  animation: scn-flick 5s steps(1) infinite;
+}
+@keyframes scn-rain {
+  from {
+    transform: translate(0, -14px);
+  }
+  to {
+    transform: translate(-5px, 14px);
+  }
+}
+@keyframes scn-gull {
+  from {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(260px, -18px);
+  }
+  to {
+    transform: translate(520px, 6px);
+  }
+}
+@keyframes scn-sway {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+@keyframes scn-scroll-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-1600px);
+  }
+}
+@keyframes scn-flick {
+  0%,
+  91%,
+  94%,
+  100% {
+    opacity: 1;
+  }
+  92%,
+  96% {
+    opacity: 0.35;
+  }
+}
+
+/* ---------- the two voices ---------- */
+.scn .pencil-line {
+  fill: none;
+  stroke: var(--sc-pencil);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.scn--lamp .pencil-line {
+  stroke: #c9d8ea;
+  stroke-width: 1.7;
+}
+.scn .pencil-tip {
+  opacity: 0;
+}
+.scn--ink .pencil-tip path {
+  fill: var(--sc-pencil);
+  stroke: var(--sc-ink);
+  stroke-width: 0.8;
+}
+.scn--lamp .pencil-tip path {
+  fill: #dfe8f4;
+}
+.scn .you-mark {
+  opacity: 0;
+}
+.scn .you-blot,
+.scn .you-ring {
+  transform-origin: 0 0;
+  transform-box: view-box;
+}
+.scn .you-rays {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.scn--ink .you-rays {
+  stroke: var(--sc-ink);
+}
+.scn--lamp .you-rays {
+  stroke: #ffd9a0;
+}
+.scn--ink .you-blot {
+  fill: var(--sc-ink);
+}
+.scn--ink .you-ring {
+  fill: none;
+  stroke: var(--sc-ink);
+  stroke-width: 1.4;
+}
+.scn--lamp .you-blot {
+  fill: #ffd9a0;
+}
+.scn--lamp .you-ring {
+  fill: none;
+  stroke: #ffd9a0;
+  stroke-width: 1.4;
+}
+
+/* ---------- stillness ---------- */
+.scn--paused *,
+.scn--paused .pl {
+  animation-play-state: paused !important;
+}
+.scn--still *,
+.scn--still .pl {
+  animation: none !important;
+}
+.scn--still .steam {
+  opacity: 0.45;
+}
+.scn--still .ring {
+  opacity: 0.7;
+}
+.scn--still .mote {
+  opacity: 0.3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scn *,
+  .scn .pl {
+    animation: none !important;
+  }
+  .scn .steam {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- where the scene sits in the game's day screen ----------
+   One element, `.day-scene`, between the journal and the sheet. It stays while a card is open and after it
+   closes, so her answer can be watched. While a card is open it takes exactly the room the card does not need:
+   the card becomes as tall as its words and choices, and the scene gives way first on a short screen. */
+.day > .day-scene {
+  flex: 0 1 min(56vw, 30dvh);
+  min-height: 0;
+  margin: 0 8px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px 10px 13px 9px;
+  overflow: hidden;
+}
+.day > .day-scene[data-scene-state="tiny"] {
+  border-color: transparent;
+  margin-bottom: 0;
+}
+.day > .day-scene[data-scene-state="off"] {
+  display: none;
+}
+.day.day.has-card > .day-scene {
+  flex: 1 1 0;
+  max-height: min(70vw, 310px);
+}
+@media (max-width: 699px) {
+  /* Earlier lines keep their 64px minimum and the scene takes the remaining space. */
+  .day.day.has-card:has(.journal-entry):has(> .day-scene:not([data-scene-state="off"])) > .journal {
+    flex: 0 0 64px;
+    height: 64px;
+  }
+  /* When room runs out, the words scroll before the choices do. */
+  .day.day:has(> .day-scene:not([data-scene-state="off"])) > .sheet.open .card-actions {
+    flex-shrink: 0;
+  }
+}
+@media (min-width: 700px) {
+  /* Wide screens: the scene heads the left column, above the journal. The card keeps its full height. */
+  .day.day:has(> .day-scene:not([data-scene-state="off"])) {
+    grid-template-rows: 56px 52px auto minmax(0, 1fr);
+  }
+  .day.day > .day-scene,
+  .day.day.has-card > .day-scene {
+    grid-column: 1;
+    grid-row: 3;
+    width: auto;
+    height: auto;
+    aspect-ratio: 3 / 1;
+    max-height: 38vh;
+    margin: 0 12px 0 24px;
+  }
+  .day.day:has(> .day-scene:not([data-scene-state="off"])) > .journal {
+    grid-column: 1;
+    grid-row: 4;
+    flex: none;
+    height: auto;
+  }
+  .day.day:has(> .day-scene:not([data-scene-state="off"])) > .sheet {
+    grid-column: 2;
+    grid-row: 3 / 5;
+    width: auto;
+    justify-self: stretch;
+  }
+  .day.day:has(> #admission-error):has(> .day-scene:not([data-scene-state="off"])) {
+    grid-template-rows: 56px 52px auto auto minmax(0, 1fr);
+  }
+  .day.day:has(> #admission-error) > .day-scene:not([data-scene-state="off"]) {
+    grid-row: 4;
+  }
+  .day.day:has(> #admission-error):has(> .day-scene:not([data-scene-state="off"])) > .journal {
+    grid-row: 5;
+  }
+  .day.day:has(> #admission-error):has(> .day-scene:not([data-scene-state="off"])) > .sheet {
+    grid-row: 4 / 6;
+  }
+}

@@ -17,6 +17,7 @@ interface MenuOptions {
   replayTutorial?: () => void;
   title?: () => void;
   newGame?: () => void;
+  speeds?: readonly (readonly [string, number | null])[];
   speed?: () => number | null;
   setSpeed?: (speed: number | null) => void;
   mornings?: { label: string; action: () => void }[];
@@ -60,13 +61,29 @@ function button(label: string, action: () => void): HTMLButtonElement {
   el.addEventListener('click', action);
   return el;
 }
-function privacyLink(): HTMLAnchorElement {
-  const link = document.createElement('a');
-  link.href = PRIVACY_URL;
-  link.textContent = 'Lab privacy';
-  link.target = '_blank';
-  link.rel = 'noopener';
-  return link;
+function privacyLink(): HTMLButtonElement {
+  return button('Lab privacy', () => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'other-ways';
+    dialog.setAttribute('aria-label', 'Lab privacy');
+    const body = document.createElement('div');
+    body.className = 'sheet-body';
+    const words = document.createElement('p');
+    words.textContent = 'Use Recording in the game menu to choose whether to record your play.';
+    const policy = document.createElement('a');
+    policy.href = PRIVACY_URL;
+    policy.target = '_blank';
+    policy.rel = 'noopener';
+    policy.textContent = 'Read the lab privacy policy (new tab)';
+    body.append(words, policy);
+    dialog.append(
+      body,
+      button('Back to game', () => dialog.close()),
+    );
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 function recordingSwitch(changed: () => void = () => {}): HTMLLabelElement {
   const label = document.createElement('label');
@@ -102,8 +119,7 @@ function dialogShell(kind: 'menu' | 'feedback', title: string, requestClose?: ()
   const h2 = document.createElement('h2');
   h2.textContent = title;
   const closeDialog = requestClose ?? (() => dialog.close());
-  const close = button('×', closeDialog);
-  close.setAttribute('aria-label', `Close ${title.toLowerCase()}`);
+  const close = button('Back', closeDialog);
   heading.append(h2, close);
   dialog.append(heading);
   dialog.addEventListener('click', (event) => {
@@ -418,6 +434,23 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
       if (fileMode !== 'file' && options.hasRun)
         body.append(button('Download this run', () => requestRunDownload(options.getRun)));
       body.append(full);
+      if (options.speeds) {
+        const group = document.createElement('details');
+        group.className = 'clock-controls';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Clock speed';
+        group.append(summary);
+        for (const [label, speed] of options.speeds) {
+          const choice = button(speed === null ? label : `${label} · ${speed} min/s`, () => {
+            options.setSpeed?.(speed);
+            for (const sibling of group.querySelectorAll('button'))
+              sibling.setAttribute('aria-pressed', String(sibling === choice));
+          });
+          choice.setAttribute('aria-pressed', String(options.speed?.() === speed));
+          group.append(choice);
+        }
+        body.append(group);
+      }
       if (fileMode !== 'file' && options.newGame) {
         const confirm = document.createElement('div');
         confirm.hidden = true;
@@ -448,21 +481,28 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
           }),
         );
       const games = document.createElement('a');
-      games.href = 'https://human.adamwhite.work/games/';
-      games.textContent = 'All games';
+      games.href = 'https://pocketpicnic.party/?who=story';
+      games.textContent = 'All games (new tab)';
+      games.target = '_blank';
+      games.rel = 'noopener';
       body.append(games);
       const footer = document.createElement('footer');
       footer.className = 'sw-menu-footer';
-      const debug = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.textContent = 'Debug';
-      debug.append(summary);
-      const diagnostic = document.createElement('p');
-      diagnostic.textContent = JSON.stringify(lab.build());
-      debug.append(diagnostic);
       const links = document.createElement('div');
       links.className = 'sw-menu-links';
-      links.append(privacyLink(), debug);
+      links.append(privacyLink());
+      if (new URLSearchParams(location.search).get('lab') === '1') {
+        const debug = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Debug';
+        const diagnostic = document.createElement('p');
+        const build = lab.build();
+        diagnostic.textContent = Object.keys(build).length
+          ? JSON.stringify(build)
+          : 'No build information is available.';
+        debug.append(summary, diagnostic);
+        links.append(debug);
+      }
       footer.append(recordingSwitch(), links);
       body.append(footer);
       const actions = document.createElement('div');

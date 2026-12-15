@@ -261,8 +261,8 @@ import { t, lang, setLang, apply, langs, number } from './words.js';
 import * as save from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
-import { onLeave, isPauseKey } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
+import { keyLine, cardKeys } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult, homeStarted } from '../kit/home.js';
@@ -363,6 +363,7 @@ let padGain = null;
 let sawCar = false;
 let caller = null, peepUntil = 0;
 const rec = lab('ducklings', { lang });
+slowPace(rec); // ?labPace, agent runs only
 keyLine(() => t('keys')); // shown only with ?keys=1
 mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musicOn' : 'musicOff') });
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
@@ -382,7 +383,11 @@ const set = settings('ducklings', {
 let pace = Number(set.get('pace')) || 1;
 const cards = screens(['menu', 'paused', 'end', 'albumCard', 'settingsCard']);
 
+const card = cardKeys(() => screen !== 'end' ? null : ['next', 'endlessNext', 'again'].map($).find(b => b.offsetParent !== null) ?? null);
+let stale = false; // a resize clears the canvas, and only play draws: the result card then sat over a flat green field (2026-12-15 playtest)
+addEventListener('resize', () => { stale = screen === 'end'; });
 function show(name) {
+  if (name === 'end' && screen !== 'end') card.shown();
   screen = name; cards(name);
   const play = name === 'play';
   $('flockHud').hidden = $('heartState').hidden = !play;
@@ -1444,7 +1449,8 @@ function oneFrame(now) {
   let alpha = 1;
   if (screen !== 'play') {
     if (water) water.gain.value = 0;
-    return;
+    if (!stale || screen !== 'end') return;
+    stale = false; // draw the field once more at its new size
   }
   if (playing && !paused) {
     if (!waitTouch) { acc += dt * FAST * pace; while (acc >= DT && playing) { tick(); acc -= DT; } alpha = Math.min(1, acc / DT); }

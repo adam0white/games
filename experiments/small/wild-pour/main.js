@@ -2,7 +2,8 @@
 import { create, step, band, forecast, levelY, toWorld, jugAngle, jugSurface, pourShare, JUG, FLOOR, LEVELS, MAX_TILT, DT, SPOUT, R } from './sim.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
-import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
+import { onLeave, isPauseKey, onControl, slowPace } from '../../kit/pause.js';
+import { keyLine } from '../../kit/keys.js';
 import { playZoom } from '../../kit/zoom.js';
 import { screens } from '../../kit/screens.js';
 import { hint } from '../../kit/hint.js';
@@ -123,6 +124,8 @@ const COLORS = { juice: ['#ff8a3d', '#ffc078', '#e8692a'], honey: ['#e39a12', '#
 // Play recording for the game lab (kit/lab.js): one run for each pour, started by Play, Daily pour, Next or Again.
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec = home(lab('wild-pour', { lang }), { back: ['#menu .card', '#end .card'], lang });
+slowPace(rec); // ?labPace, agent runs only
+keyLine(() => t('keys')); // shown only with ?keys=1
 // Share today (kit/daycard.js): each glass on the line, in the band or out, and the stars; never the amounts or the target.
 const dayButton = dayShare($('shareDay'), () => {
   if (!daily || !s?.over) return '';

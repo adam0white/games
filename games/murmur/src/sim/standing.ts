@@ -31,16 +31,16 @@ export function weekStanding(s: GameState): WeekStanding | null {
     return {
       kind: 'kept',
       title: 'She held the week together',
-      line: 'Dilan kept most of what she promised this week.',
+      line: 'Dilan followed through on most of her plans this week.',
     };
   const count = (label: string) => missed.filter((x) => x === label).length;
   const alarms = count(LABEL.alarm);
   const calls = count(LABEL.mum);
   const line =
     alarms >= NAMED_FROM && alarms >= calls
-      ? 'Murat gave Dilan a written warning for oversleeping. One more late morning, and her route goes to someone else.'
+      ? 'Dilan overslept on several mornings this week.'
       : calls >= NAMED_FROM
-        ? 'Dilan missed most of her calls to Mum. Aylin rang on Saturday, angry. Mum had waited by the phone every evening.'
-        : 'Dilan let too many promises slip this week. Murat and Aylin both noticed.';
+        ? 'Dilan missed most of her planned evening calls to Mum.'
+        : 'Dilan let several of her plans slip this week.';
   return { kind: 'slipped', title: 'The week slipped away from her', line };
 }

@@ -3,6 +3,7 @@ import { words } from '../../kit/i18n.js';
 
 export const W = words({
   en: {
+    keys: 'Keys: 1, 2 and 3 ring the bells; Space rings a lone bell. P pauses.',
     title: 'Night Bells', eyebrow: 'A village after dark', canvas: 'Bells swinging above a village. Tap a bell or its circle when its ring glows.',
     play: 'Play level {n}', level: 'Level {n}', levelDone: 'Level {n}, completed', chooseLevel: 'Choose level', chapter: 'Nights {a}–{b}',
     endless: 'Endless ∞', daily: 'Daily peal', soundOn: 'Sound on', soundOff: 'Sound off', musicOn: 'Music on', musicOff: 'Music off',
@@ -49,6 +50,7 @@ export const W = words({
     daily_lead: 'Today’s peal, the same for everyone: ',
   },
   tr: {
+    keys: 'Tuşlar: 1, 2 ve 3 çanları çalar; tek çanı Boşluk çalar. P duraklatır.',
     title: 'Gece Çanları', eyebrow: 'Karanlıkta bir köy', canvas: 'Bir köyün üstünde sallanan çanlar. Halkası parlayınca çana ya da dairesine dokun.',
     play: '{n}. geceyi oyna', level: '{n}. gece', levelDone: '{n}. gece, tamamlandı', chooseLevel: 'Gece seç', chapter: 'Geceler {a}–{b}',
     endless: 'Sonsuz ∞', daily: 'Günün çanları', soundOn: 'Ses açık', soundOff: 'Ses kapalı', musicOn: 'Müzik açık', musicOff: 'Müzik kapalı',

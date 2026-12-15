@@ -1,4 +1,5 @@
 import {
+  type DeepReadonly,
   exportRun,
   type RunJournalChunk,
   type RunJournalHead,
@@ -10,16 +11,17 @@ import type { Input } from '../sim/building-types.ts';
 import { buildingEngine } from '../sim/hf-game.ts';
 import { replayBuilding } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint } from '../sim/hf-run.ts';
-import type { BuildingEdition, BuildingWorld } from '../sim/hf-world.ts';
+import { BUILDING_EDITIONS, type BuildingEdition, type BuildingWorld } from '../sim/hf-world.ts';
 import { validateNativeReceiptMetadata } from '../sim/native-cast-life.ts';
 
 export type NativeJournalSnapshot = {
   token: number;
   world: BuildingWorld;
   receipts?: unknown;
+  archive: BuildingCheckpoint<BuildingWorld>['archive'];
   journal: {
-    opening?: RunJournalOpening;
-    chunk: RunJournalChunk | null;
+    opening?: DeepReadonly<RunJournalOpening>;
+    chunk: DeepReadonly<RunJournalChunk> | null;
     head: RunJournalHead;
   };
 };
@@ -28,27 +30,15 @@ export function notebookFromJournal(
   world: BuildingWorld,
   receipts: unknown,
   journal: {
-    opening: RunJournalOpening;
-    chunks: RunJournalChunk[];
+    opening: DeepReadonly<RunJournalOpening>;
+    chunks: DeepReadonly<RunJournalChunk>[];
     head: RunJournalHead;
   },
 ): NativeNotebook {
   const restored = restoreRunJournal(journal);
   if (!restored.ok)
     throw new Error('The saved journal cannot be restored. Start fresh. Keep the original notebook.');
-  return readNativeNotebook({
-    format: 'stairwell-notebook/4',
-    game: world.version,
-    seed: world.seed,
-    minute: world.minute,
-    inputs: world.inputs,
-    engine: {
-      format: 'stairwell-engine/1',
-      world,
-      archive: exportRun(restored.value.run),
-    },
-    ...(receipts === undefined ? {} : { castReceipts: receipts }),
-  });
+  return readNativeNotebook(notebookEnvelope(world, receipts, exportRun(restored.value.run)));
 }
 
 export type NativeNotebook = {
@@ -65,6 +55,22 @@ export type NativeFileNotebook = {
   notebook: NativeNotebook;
   provenance: unknown;
 };
+
+export function notebookEnvelope(
+  world: BuildingWorld,
+  receipts: unknown,
+  archive: NativeJournalSnapshot['archive'],
+): NativeNotebook {
+  return {
+    format: 'stairwell-notebook/4',
+    game: world.version as BuildingEdition,
+    seed: world.seed,
+    minute: world.minute,
+    inputs: structuredClone(world.inputs),
+    engine: { format: 'stairwell-engine/1', world, archive },
+    ...(receipts === undefined ? {} : { castReceipts: receipts }),
+  };
+}
 
 const object = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -84,15 +90,7 @@ const invalid = (): never => {
 /** Complete detached checkpoint; receipts are provenance, never ownership. */
 export function nativeNotebook(world: BuildingWorld, castReceipts?: unknown): NativeNotebook {
   const engine = buildingEngine(world).checkpoint();
-  return structuredClone({
-    format: 'stairwell-notebook/4' as const,
-    game: world.version as BuildingEdition,
-    seed: world.seed,
-    minute: world.minute,
-    inputs: world.inputs,
-    engine,
-    ...(castReceipts === undefined ? {} : { castReceipts }),
-  });
+  return structuredClone(notebookEnvelope(engine.world, castReceipts, engine.archive));
 }
 
 /** Validate envelope and binding. The host decoder validates the full world on restore. */
@@ -111,7 +109,7 @@ export function readNativeNotebook(input: unknown): NativeNotebook {
     return invalid();
   if (
     input.format !== 'stairwell-notebook/4' ||
-    !['stairwell@14', 'stairwell@15', 'stairwell@16'].includes(input.game as string) ||
+    !BUILDING_EDITIONS.some((edition) => edition === input.game) ||
     typeof input.seed !== 'number' ||
     !Number.isFinite(input.seed) ||
     !Number.isSafeInteger(input.minute) ||

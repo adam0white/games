@@ -20,6 +20,7 @@ import { assertPlainBuildingData } from './building-decode.ts';
 import { OPENING, openingPerson } from './hf-authoring.ts';
 import { retainedOpening } from './hf-cast.ts';
 import type { BuildingEdition, BuildingWorld } from './hf-world.ts';
+import { isWorkEdition } from './hf-world.ts';
 
 // Only these roles can leave this authored chapter without outstanding local duties.
 // Other residents remain authored local cast; their shelf histories are untouched.
@@ -118,7 +119,7 @@ export function roleFor(castId: string): Rid {
   return role;
 }
 export function refuseWorkTransfer(edition: string): void {
-  if (edition === 'stairwell@16')
+  if (isWorkEdition(edition))
     throw new Error('Character transfer is unavailable in the Start work option. Keep the file.');
 }
 

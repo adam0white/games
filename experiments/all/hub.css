@@ -173,14 +173,15 @@ a.top-acct:hover { background: #ffffff14; }
 .trailer .line { font-size: 15px; color: var(--paper); }
 /* The strip under the Trailer has one picture per game in the filter. The game showing is outlined in amber and
    lifted. The others are dimmed. The strip is one row (owner, 2026-12-04: "Keep games one line there, so the daily is
-   also above the fold on mobile"). Every pick stays 44 px wide, so on a phone the row runs to the screen's edges and,
-   where nine picks are still wider than the screen (under 396 px), it scrolls sideways; hub.js keeps the game showing
-   in view. Swiping the picture turns the games too. */
+   also above the fold on mobile"). The picks share the width: 44 px each where there is room, narrower on a phone
+   (43 px at 390, 35 at 320, always 52 tall), so nine fit with none cut off and the row does not scroll. At 44 px fixed
+   it was 3 to 21 px too wide on most iPhones and slid under the finger (owner, 2026-12-15: "a weird scroll"). A longer
+   list than fits at 35 px scrolls sideways; hub.js keeps the game showing in view. Swiping the picture turns the games too. */
 .dots { display: flex; flex-wrap: nowrap; justify-content: safe center; gap: 0; margin-top: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .dots::-webkit-scrollbar { display: none; }
 @media (max-width: 699px) { .dots { margin-inline: -16px; } }
-.dot { position: relative; flex: 0 0 44px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-.thumb { position: absolute; left: 50%; top: 50%; width: 36px; height: 45px; margin: -22.5px -18px; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, transform .15s, border-color .15s; }
+.dot { position: relative; flex: 0 1 44px; min-width: 35px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.thumb { position: absolute; left: 50%; top: 50%; width: min(36px, calc(100% - 5px)); height: 45px; translate: -50% -50%; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, transform .15s, border-color .15s; }
 .dot:hover .thumb { opacity: .85; }
 .dot[aria-pressed="true"] .thumb { opacity: 1; border: 2px solid var(--amber); transform: scale(1.12); }
 .turn { display: none; position: absolute; top: calc(var(--h) / 2 - 24px); width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: #0b0d14b3; color: var(--paper); cursor: pointer; }
@@ -201,8 +202,8 @@ a.top-acct:hover { background: #ffffff14; }
   .trailer .line { font-size: 17px; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
-/* Story cards use the initial already drawn for a card without a picture. */
-#games[data-who="story"] :is(.shot.bare, .thumb) {
+/* A Story card whose picture does not arrive: the initial, in a frame. With its picture it looks like any other card. */
+#games[data-who="story"] .shot.bare {
   background: radial-gradient(ellipse at 50% 35%, #382b49, #1c1a2a 80%);
   color: var(--amber);
 }
@@ -221,8 +222,8 @@ a.top-acct:hover { background: #ffffff14; }
   font-size: clamp(64px, calc(var(--h) * .31), 118px);
 }
 @media (min-width: 700px) {
-  #games[data-who="story"] .trailer .shot { inset: 0 0 0 auto; width: var(--pic); border-left: 1px solid var(--line); }
-  #games[data-who="story"] .trailer .shot::before { content: none; }
+  #games[data-who="story"] .trailer .shot.bare { inset: 0 0 0 auto; width: var(--pic); border-left: 1px solid var(--line); }
+  #games[data-who="story"] .trailer .shot.bare::before { content: none; }
 }
 /* A phone on its side: little height, so the page's head is small and the slide's line is left out. */
 @media (max-height: 500px) and (min-width: 560px) {

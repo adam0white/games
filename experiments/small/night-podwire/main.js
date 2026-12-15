@@ -8,7 +8,7 @@ import { sound, musicSwitch } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { screens } from '../../kit/screens.js';
 import { onLeave, isPauseKey, onControl } from '../../kit/pause.js';
-import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
+import { keyBoard, keyFocus, arrow, ring, cardKeys } from '../../kit/keys.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -61,7 +61,9 @@ const burstInk = look === 'blueprint' ? '#f3d9a0' : '#b0612f';
 let lastPluck = -Infinity, trail = [], frameCount = 0, parJob = null, dayPar = null;
 const burstSeen = new WeakSet();
 let burstAt = [];
+const card = cardKeys(() => screen === 'won' ? $('next') : null);
 const show = screens(['paused', 'won'], name => {
+  if (name === 'won' && screen !== 'won') card.shown();
   screen = name;
   $('pause').disabled = name !== 'play';
   $('folio').inert = name === 'paused';

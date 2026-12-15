@@ -6,7 +6,7 @@ import { drag } from '../../kit/drag.js?v=2';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
 import { isPauseKey, onLeave } from '../../kit/pause.js';
-import { keyLine, keyAssist } from '../../kit/keys.js';
+import { keyLine, keyAssist, cardKeys } from '../../kit/keys.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -145,7 +145,10 @@ function readout() {
   if (!bed.level) setText('garden-best', t('gardenBest', { n: save.best }));
 }
 const sheets = screens(['paused','catalog','result']);
+// Space is the play key and the card focuses its button, so a press meant for the bed used to skip the next one.
+const card = cardKeys(() => screen === 'result' ? document.querySelector('.sheet.on button:not([hidden]):not(:disabled)') : null);
 function show(name) {
+  if (name === 'result' && screen !== 'result') card.shown();
   screen = name;
   document.body.dataset.screen = name;
   sheets(name === 'book' ? 'catalog' : name);
@@ -160,7 +163,7 @@ function draw() {
   const fresh = bed.progress < .1 || (bed.kind === 'layers' && bed.goal.ochre >= bed.goal.need && bed.goal.blue < bed.goal.need * .1);
   const idle = !bed.hand.down && fresh && elapsed - releasedAt > (bed.level === 1 ? 1 : 8);
   paint(bed, { look:save.look, intro:(!started || idle) && !keyboardFocus && bed.level > 0,
-    focused:keyboardFocus && document.activeElement === field, time:reduce.matches ? 0 : elapsed,
+    focused:(keyboardFocus && document.activeElement === field) || (keyAssist() && (document.activeElement === field || document.activeElement === document.body)), time:reduce.matches ? 0 : elapsed,
     glow: wonAt === null || reduce.matches ? 0 : Math.max(0, 1 - (elapsed - wonAt) / 1.1) });
   readout();
 }

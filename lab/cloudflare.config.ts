@@ -56,6 +56,8 @@ export default defineConfig({
       AI: bindings.ai({}),
       // Per client address, in memory at the edge only (never stored). Period must be 10 or 60 seconds.
       EVENTS_LIMIT: rateLimit('4101', 30),
+      // Linked records have their own, higher limit: testers and phones behind one address share it (2026-12-15, lab-oyg6).
+      LINKED_LIMIT: rateLimit('4105', 120),
       RUNS_LIMIT: rateLimit('4102', 3),
       // Shared keys mitigate ingress per location. A conditional R2 counter reserves daily run capacity.
       EVENTS_ALL: rateLimit('4103', 600),

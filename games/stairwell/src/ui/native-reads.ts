@@ -6,6 +6,7 @@ import { buildingEngine, buildingFloor, buildingTravelMinutes } from '../sim/hf-
 import { bodyForecastHint, residentHints, wordPrediction } from '../sim/hf-hints.ts';
 import { type BuildingRun, HF_MINUTE } from '../sim/hf-run.ts';
 import { type BuildingWorld, buildingDay } from '../sim/hf-world.ts';
+import { recapReading } from './recap.ts';
 
 export type NativeProjection = {
   reads: Record<Rid, { warmth: string; word: string }>;
@@ -37,7 +38,7 @@ export function projectedBins(world: BuildingWorld, to: Place): string {
 export function readOf(world: BuildingWorld, id: Rid): { warmth: string; word: string } {
   const projected = projections.get(world);
   if (projected) return projected.reads[id];
-  return residentHints(buildingEngine(world), id, nameOf(id));
+  return recapReading(world, id, residentHints(buildingEngine(world), id, nameOf(id)));
 }
 
 /** Current feelings and learned expectations, from the caretaker's own perspective. */

@@ -3,6 +3,12 @@
 // `at` is its merge time (gh pr view <n> --json mergedAt), `pr` its number. Write only what shipped, in a player's words.
 // Add an entry when a change players can see is merged; keep ids stable (a feed reader uses them to spot new entries).
 export const NEWS = [
+  { id: 'shared-day', at: '2026-12-15T04:40:50Z', pr: 924, href: '/today/',
+    title: { en: "One day for every daily", tr: "Bütün günlükler aynı anda" },
+    text: { en: "From December 18 every daily changes at midnight UTC, so everyone has the same puzzles. Earlier days keep theirs.", tr: "18 Aralık'tan itibaren bütün günlükler UTC gece yarısında değişir; herkes aynı bulmacayı oynar. Önceki günler aynı kalır." } },
+  { id: 'hub-settings', at: '2026-12-15T03:36:05Z', pr: 912, href: '/',
+    title: { en: "One Settings sheet, and your shelf", tr: "Tek bir Ayarlar sayfası ve rafın" },
+    text: { en: "The cog on the main page holds language, music, sounds and recording. Below the games: the ones you have opened, and a two-minute pick.", tr: "Ana sayfadaki dişli; dil, müzik, sesler ve kaydı bir araya getirir. Oyunların altında açtıkların ve iki dakikalık bir öneri var." } },
   { id: 'small-playtest-fixes', at: '2026-12-15T01:07:49Z', pr: 900, href: '/small/',
     title: { en: "Small games: keyboard and playtest fixes", tr: "Küçük oyunlar: klavye ve deneme düzeltmeleri" },
     text: { en: "Tab no longer pauses a game, Splitlight has wider plates and a hint, and several games gained keys.", tr: "Tab artık oyunu duraklatmıyor, Splitlight’ta daha geniş plakalar ve bir ipucu var, birkaç oyuna da tuşlar eklendi." } },

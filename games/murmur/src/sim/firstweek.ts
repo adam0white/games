@@ -2,8 +2,8 @@ import { cardView, GAME_VERSION, newGame, queueInput, runToCard, step } from './
 import type { GameState } from './types.ts';
 
 /** A played first week, built through the same inputs as a player and ready for another week. */
-export function playedFirstWeek(seed: number): GameState {
-  const state = newGame(seed, GAME_VERSION);
+export function playedFirstWeek(seed: number, version = GAME_VERSION): GameState {
+  const state = newGame(seed, version);
   while (state.phase !== 'end') {
     if (state.phase === 'evening') {
       queueInput(state, { kind: 'next' });

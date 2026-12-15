@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
 import { SITE_NAME } from '../../all/site.js';
+import { NEWS } from '../../today/news.js';
 import { fieldPoint, pointerDrag } from './lab-pages.mjs';
 import { checkDay } from './clock.mjs';
 
@@ -212,7 +213,7 @@ async function cinderhillOrders(page, { base, until }) {
     const d = await page.evaluate(() => window.painter.state().drawn);
     await until(page, d => window.painter.state().drawn > d + 3, 'frames are drawn again after the restore', 8000, d);
   }
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll');
 }
 
 export const pages = {
@@ -369,12 +370,20 @@ export const pages = {
       await page.click('#nestBtn'); await until(page, () => window.game.state().nest === true, 'the Nest opens on a tap');
       await page.click('#nestBtn'); await until(page, () => window.game.state().nest === false, 'the Nest closes on a tap');
     },
-    // The tutorial (2026-12-05): without `cinderhill:war:taught` the menu offers only the tutorial; it has no Skip and the rival waits.
+    // A new player (2026-12-15): Play starts the Skirmish, where both hills fight inside a minute and nothing in the campaign
+    // is written; the tutorial is the second button. It has no Skip and the rival waits (2026-12-05).
     async after(page, { until }) {
-      await page.evaluate(() => localStorage.removeItem('cinderhill:war:taught')); await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
-      assert.equal(await page.textContent('#play'), 'Start the tutorial', 'tutorial: the only start on the menu');
-      assert.equal(await page.isVisible('#path'), false, 'tutorial: the mission list waits');
-      await page.click('#play'); await until(page, () => window.game.state().screen === 'play', 'tutorial: play');
+      await page.evaluate(() => { for (const k of ['taught', 'campaign', 'guided', 'skirmished']) localStorage.removeItem(`cinderhill:war:${k}`); }); await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
+      assert.deepEqual([await page.textContent('#mKicker'), await page.textContent('#play'), await page.isVisible('#learn'), await page.isVisible('#path')], ['Skirmish', 'Play', true, false], 'new player: Play is a fight, the tutorial is offered, the missions are folded');
+      assert.equal(await page.isVisible('#menuLab input'), true, 'new player: the recording switch is on the menu');
+      await page.click('#play'); await until(page, () => window.game.state().screen === 'play', 'skirmish: play');
+      await until(page, () => window.game.trails() === 1, 'skirmish: the opening march', 15000);
+      const fell = await page.evaluate(() => { while (window.game.state().t < 1200) { window.game.run(20); const s = window.game.state(); if (s.died + s.kills > 0) return s.t; } return -1; });
+      assert.ok(fell > 0, 'skirmish: ants fall in the first minute (1200 ticks)');
+      await page.evaluate(() => { for (let i = 0; i < 24 && !window.game.state().result; i++) window.game.run(500); }); await until(page, () => window.game.state().screen === 'over', 'skirmish: dusk', 8000);
+      assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign')), null, 'skirmish: writes no campaign result');
+      await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
+      await page.click('#learn'); await until(page, () => window.game.state().screen === 'play', 'tutorial: play');
       assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival, t.skip]; }), [true, 0, false, false], 'tutorial: step 1, no Skip, the rival held');
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:taught')), null, 'tutorial: not kept before the sixth step');
       // Dusk before the sixth step (tester t1, note #315): the game does not count, and the card offers the tutorial again.
@@ -563,8 +572,8 @@ export const pageRuns = {
       if ((await hubState()).look !== look) await page.click('#view');
       hub = await hubState(); assert.equal(hub.look, look);
       assert.equal(hub.cards, look === 'trailer' ? 1 : MAIN.length, `${look}: cards`);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${look}: no sideways scroll`);
-      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang, .kit-lang-ask')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), true, `${look}: every control is at least 44 px`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, `${look}: no sideways scroll`);
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('a.card, #who button, #view, #motion, .turn, .dot, #lang, .kit-lang-ask')].filter(e => e.offsetParent).every(e => { const r = e.getBoundingClientRect(); return r.width >= (e.matches('.dot') ? 35 : 44) && r.height >= 44; })), true, `${look}: every control is at least 44 px (a pick in the strip shares the row: 35 px wide, 44 tall)`);
       if (look === 'trailer') {
         assert.equal(await page.locator('.trailer .dot').count(), MAIN.length, 'a pick in the strip for every main game');
         assert.equal(await page.getAttribute('.trailer', 'aria-roledescription'), 'carousel');
@@ -641,9 +650,12 @@ export const pageRuns = {
     // the card, the one-row strip and the Today row are all on the first screen, the row is still a 44 px link to
     // /today/, and the count is still there for a screen reader. At 390 by 600 the page is as before: the count shows.
     { const was = page.viewportSize(), frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      // The Three tonight chip arrives late (today/strip.js); its hidden words once let the whole page slide sideways here (2026-12-15).
+      await page.waitForSelector('#today .ts-three', { state: 'attached' });
+      // Page width is read from clientWidth in this file: Chromium's phone emulation widens innerWidth with an overflowing page.
       await page.setViewportSize({ width: 390, height: 664 }); await frames(); await page.waitForTimeout(150);
       const fold = await page.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(), t = box('#today'), d = box('.trailer .dots'), c = box('.trailer .slide'), count = document.querySelector('#count');
-        return { today: t.bottom <= innerHeight && t.height >= 44 && t.top >= d.bottom, strip: d.top >= c.bottom - 1, play: box('.trailer .slide .go').bottom <= innerHeight, count: count.textContent.trim().length > 0 && getComputedStyle(count).display !== 'none', wide: document.documentElement.scrollWidth > innerWidth, href: document.querySelector('#today').getAttribute('href') }; });
+        return { today: t.bottom <= innerHeight && t.height >= 44 && t.top >= d.bottom, strip: d.top >= c.bottom - 1, play: box('.trailer .slide .go').bottom <= innerHeight, count: count.textContent.trim().length > 0 && getComputedStyle(count).display !== 'none', wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, href: document.querySelector('#today').getAttribute('href') }; });
       assert.deepEqual(fold, { today: true, strip: true, play: true, count: true, wide: false, href: '/today/' }, '390 by 664: the card, the strip and the Today row share the first screen');
       await page.setViewportSize({ width: 390, height: 600 }); await frames();
       assert.equal(await page.evaluate(() => { const c = document.querySelector('#count').getBoundingClientRect(); return c.height > 8 && c.width > 8; }), true, '390 by 600: the count shows as before');
@@ -656,20 +668,19 @@ export const pageRuns = {
       await page.setViewportSize({ width, height: 568 }); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // the Trailer measures again a frame after a resize
       for (const lang of ['en', 'tr']) {
         const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), name = document.querySelector('.trailer .slide .name').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect(), h1 = document.querySelector('h1'), pair = ['#view', '#motion'].map(s => document.querySelector(s).getBoundingClientRect()), c = document.querySelector('#count').getBoundingClientRect();
-          return { wide: document.documentElement.scrollWidth > innerWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, pair: Math.abs(pair[0].top - pair[1].top) <= 1 && pair.every(r => r.left >= 0 && r.right <= innerWidth && r.height >= 44), count: c.height > 8 && c.bottom <= innerHeight, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
+          return { wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, pair: Math.abs(pair[0].top - pair[1].top) <= 1 && pair.every(r => r.left >= 0 && r.right <= innerWidth && r.height >= 44), count: c.height > 8 && c.bottom <= innerHeight, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
         assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, pair: true, count: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
-        // 2026-12-04 (owner: "Keep games one line there"): the strip is one row. Nine 44 px picks are wider than a narrow phone, so the
-        // strip scrolls sideways inside the screen. Held here: every pick is 44 px, the strip and the page do not run past the screen,
-        // the pick of the game showing is in view, and every pick can be brought fully into view.
-        assert.equal(await page.evaluate(() => { const strip = document.querySelector('.trailer .dots'), s = strip.getBoundingClientRect(), inside = e => { const r = e.getBoundingClientRect(); return r.left >= -.5 && r.right <= innerWidth + .5; }, dots = [...strip.querySelectorAll('.dot')], was = strip.scrollLeft;
-          const big = dots.every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }), shown = inside(strip.querySelector('.dot[aria-pressed="true"]'));
-          const reach = dots.every(e => { strip.scrollLeft = e.offsetLeft - strip.offsetLeft; return inside(e); }); strip.scrollLeft = was;
-          return big && shown && reach && s.left >= -.5 && s.right <= innerWidth + .5 && document.documentElement.scrollWidth <= innerWidth; }), true, `${width} px wide, ${lang}, Trailer: every pick in the strip at least 44 px and reachable in one row inside the screen (Play is part of the card link)`);
+        // 2026-12-04 (owner: "Keep games one line there"): the strip is one row. 2026-12-15 (owner: "a weird scroll"): nine
+        // picks fixed at 44 px were a few pixels wider than most phones, so the strip slid and cut the last one. Held here: the picks
+        // share the width (at least 35 px wide and 44 px tall), the strip does not scroll, and every pick is fully on the screen.
+        assert.equal(await page.evaluate(() => { const strip = document.querySelector('.trailer .dots'), s = strip.getBoundingClientRect(), inside = e => { const r = e.getBoundingClientRect(); return r.left >= -.5 && r.right <= innerWidth + .5; }, dots = [...strip.querySelectorAll('.dot')];
+          const big = dots.every(e => { const r = e.getBoundingClientRect(); return r.width >= 35 && r.height >= 44; });
+          return big && dots.every(inside) && strip.scrollWidth <= strip.clientWidth && s.left >= -.5 && s.right <= innerWidth + .5 && document.documentElement.scrollWidth <= document.documentElement.clientWidth; }), true, `${width} px wide, ${lang}, Trailer: every pick in the strip whole on the screen in one row that does not scroll (Play is part of the card link)`);
         const cover = await page.evaluate(() => { const s = document.querySelector('.trailer .slide .shot').getBoundingClientRect(), t = document.querySelector('.trailer .slide .text').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect();
           const w = Math.max(0, Math.min(s.right, t.right) - Math.max(s.left, t.left)), h = Math.max(0, Math.min(s.bottom, t.bottom) - Math.max(s.top, t.top)); return { share: w * h / (s.width * s.height), play: go.bottom <= innerHeight }; });
         assert.ok(cover.share <= 0.3 && cover.play, `${width} px wide, ${lang}, Trailer: the words cover ${Math.round(cover.share * 100)}% of the picture (at most 30%) and Play is on the first screen`);
         await page.click('#view');
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#main a.card .name').getBoundingClientRect().bottom <= innerHeight), true, `${width} px wide, ${lang}, List: the first game is named on the first screen`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.querySelector('#main a.card .name').getBoundingClientRect().bottom <= innerHeight), true, `${width} px wide, ${lang}, List: the first game is named on the first screen`);
         await page.click('#view');
         await pickLang(page);
       }
@@ -798,10 +809,10 @@ export const pageRuns = {
     assert.equal(await page.textContent('#create'), 'Create a passkey account');
     assert.match(await page.textContent('#guest'), /works without an account/);
     assert.match(await page.textContent('#guest'), /Haul's and Crumbwar's ladders are separate/);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the phone');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'nothing wider than the phone');
     await page.goto(`${base}/you/?lang=tr`); await until(page, () => window.youState?.().view === 'guest', 'the guest view in Turkish');
     assert.equal(await page.textContent('#signin'), 'Geçiş anahtarıyla gir');
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Turkish fits too');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Turkish fits too');
     // On /you/ the Account entry top right is this page: marked as the current page, not a link.
     assert.deepEqual(await page.$eval('#acct', e => [e.tagName, e.getAttribute('aria-current'), e.getAttribute('aria-label'), e.checkVisibility()]), ['SPAN', 'page', 'Hesap', true], 'on /you/ the entry is the current page');
     // The root page (2026-12-10, owner: "Move account to its usual place, top right"): one Account link, top right, for
@@ -847,7 +858,7 @@ export const pageRuns = {
       const box = s => { const e = document.querySelector(s); const r = e?.getBoundingClientRect(); return r && r.height ? Math.round(r.bottom) : null; };
       const links = [...document.querySelectorAll('#cont a')].map(a => a.getBoundingClientRect());
       return { h: innerHeight, cont: box('#cont'), play: box('.trailer .slide .go'), pic: Math.round(document.querySelector('.trailer .shot').getBoundingClientRect().height), today: box('#today'),
-        oneRow: new Set(links.map(r => Math.round(r.top))).size <= 1, tall: links.every(r => r.height >= 44), wide: document.documentElement.scrollWidth > innerWidth };
+        oneRow: new Set(links.map(r => Math.round(r.top))).size <= 1, tall: links.every(r => r.height >= 44), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
     });
     const report = [];
     await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
@@ -912,15 +923,17 @@ export const pageRuns = {
     await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('hub:results')); r.ring.at = Date.now() + 1000; localStorage.setItem('hub:results', JSON.stringify(r)); document.dispatchEvent(new Event('visibilitychange')); });
     assert.deepEqual((await hub()).cont, ['ring', 'pair', 'haul', 'lantern'], 'and so does the tab coming back into view');
 
-    // What is new: a last visit before two of the news entries (today/news.js) gives one line naming the newest, "+1 more".
-    await page.evaluate(() => localStorage.setItem('hub:seen', JSON.stringify({ at: Date.parse('2026-12-01T03:00:00Z') })));
+    // What is new: a last visit before the third newest entry (today/news.js, newest first) gives one line naming the newest and
+    // how many more. Read from the list, so a new entry does not break this.
+    const before = Math.min(Date.parse(NEWS[2].at) - 1000, Date.now() - 7 * 36e5), fresh = NEWS.filter(e => Date.parse(e.at) > before).length; // under six hours it is the same visit
+    await page.evaluate(at => localStorage.setItem('hub:seen', JSON.stringify({ at })), before);
     await page.reload(); await ready();
-    assert.deepEqual((await hub()).visit.prev, Date.parse('2026-12-01T03:00:00Z'), 'the old visit becomes prev');
-    assert.equal(await page.textContent('#news'), "New: Lantern: today's river · +1 more");
+    assert.deepEqual((await hub()).visit.prev, before, 'the old visit becomes prev');
+    assert.equal(await page.textContent('#news'), `New: ${NEWS[0].title.en} · +${fresh - 1} more`);
     await page.setViewportSize({ width: 320, height: 568 }); await frames();
-    assert.deepEqual(await page.evaluate(() => { const r = document.querySelector('#news').getBoundingClientRect(); return [r.height <= 48, r.right <= innerWidth, document.documentElement.scrollWidth <= innerWidth]; }), [true, true, true], '320 px: the line stays one line inside the screen');
+    assert.deepEqual(await page.evaluate(() => { const r = document.querySelector('#news').getBoundingClientRect(); return [r.height <= 48, r.right <= innerWidth, document.documentElement.scrollWidth <= document.documentElement.clientWidth]; }), [true, true, true], '320 px: the line stays one line inside the screen');
     await page.setViewportSize({ width: 390, height: 844 }); await frames();
-    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), ['/lantern/?daily=1', '/today/']);
+    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), [NEWS[0].href, '/today/']);
     await page.reload(); await ready();
     assert.equal(await page.isVisible('#news'), true, 'a reload within six hours keeps the line');
     assert.equal(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).sort().join()), 'at,prev', 'hub:seen holds two times and nothing else');
@@ -930,7 +943,7 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/small/ring/?lang=tr', SMALL.find(g => g.slug === 'ring').name.tr], ['/pair/?lang=tr', SMALL.find(g => g.slug === 'pair').name.tr], ['/haul/?lang=tr', 'Haul'], ['/lantern/?lang=tr', 'Fener']], 'Turkish names and links');
     assert.equal(await page.textContent('#cont .cont-h'), 'Devam et');
     assert.equal(await page.textContent('#todayTop'), 'Bugün: 2 oynandı →');
-    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), ['/lantern/?daily=1&lang=tr', '/today/?lang=tr']);
+    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), [NEWS[0].href + (NEWS[0].href.includes('?') ? '&' : '?') + 'lang=tr', '/today/?lang=tr']);
     await pickLang(page); await until(page, () => window.hubState().lang === 'en', 'English');
 
     // Corrupt saves read as a first visit, and nothing throws (a page error fails the check).
@@ -963,7 +976,7 @@ export const pageRuns = {
     const l = await page.evaluate(() => window.cinderhill.state().long);
     assert.ok(l.same, `the long run's total ${l.total} at tick ${l.tick} is not Node's`);
     assert.match(await page.textContent('#report'), /long SAME/);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll');
   },
   // The trail painter's touch rules (02-spec 6.4): a stroke is a local preview and becomes one order when the finger
   // lifts; a second finger, a pointercancel, a layer switch or a pause ends it with no order. Every gesture below that
@@ -1207,7 +1220,7 @@ export const pageRuns = {
     assert.ok(rooms.length >= 1 && rooms[0].queen, 'the nest view finds the queen\'s chamber');
     const labState = await page.evaluate(() => window.painter.lab());
     assert.equal(labState.open, true, 'the lab replay record is open'); assert.equal(labState.part, 1);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll');
   },
   // /today/ (experiments/today/) and the root page's Today row, with the pulse from kit/check/pulse.json (phone.mjs routes
   // it): each daily read from its game's save and linked to its own daily, Today's river featured, people listed and the
@@ -1274,7 +1287,7 @@ export const pageRuns = {
     assert.equal(await page.locator('#followMore form').count(), 0, 'no newsletter form while it is off');
     assert.deepEqual(await page.$$eval('#followMore .discord', a => a.map(x => [x.getAttribute('href'), x.textContent])), [['https://discord.gg/nrGeCnhXFH', 'Join the Discord']], 'one Discord button to the invite');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll');
     // Lantern's weekly co-op river (today/river.js, the answer from phone.mjs's stand-in): a line, ten lanterns, four lit; Turkish after the switch.
     await until(page, () => !document.querySelector('#river').hidden, 'the river card'); assert.equal(await page.textContent('#river h2'), 'Light the long river');
     assert.match(await page.textContent('#river .river-line'), /^ This week's river: 41 of 100\u00a0km · 7 players$/); assert.equal(await page.locator('#river .lamp.on').count(), 4);
@@ -1293,7 +1306,7 @@ export const pageRuns = {
     assert.deepEqual(await moving(), ['rs-flow', 'rs-flicker', 'rs-twinkle'], 'the water, the flames and the stars move');
     await page.emulateMedia({ reducedMotion: 'reduce' }); assert.deepEqual(await moving(), ['none', 'none', 'none'], 'and stop under reduced motion'); await page.emulateMedia({ reducedMotion: null });
     { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
-      const wider = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? '' : `${document.documentElement.scrollWidth} > ${innerWidth}: ` + [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).slice(0, 6).map(e => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}@${Math.round(e.getBoundingClientRect().right)}`).join(' '));
+      const wider = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth ? '' : `${document.documentElement.scrollWidth} > ${innerWidth}: ` + [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).slice(0, 6).map(e => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}@${Math.round(e.getBoundingClientRect().right)}`).join(' '));
       assert.equal(wider, '', '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
     await pickLang(page); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
     // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
@@ -1340,7 +1353,7 @@ export const pageRuns = {
     assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
     await until(page, () => [...document.querySelectorAll('#today .chip-art')].length === 3 && [...document.querySelectorAll('#today .chip-art')].every(f => f.dataset.filled && getComputedStyle(f).backgroundImage !== 'none'), 'each chip with its game drawn');
     { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'root, 320 px: no sideways scroll'); await page.setViewportSize(size); }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'root, 320 px: no sideways scroll'); await page.setViewportSize(size); }
     // The root page names its feed in the head and at its foot (third visitor review, 2026-12-01).
     assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
     assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Follow (feed)');
@@ -1348,7 +1361,7 @@ export const pageRuns = {
     // no height of its own, in both languages, and with a filter on; from 700 px it is hidden (the row is in view there).
     { const size = page.viewportSize();
       const top = () => page.evaluate(() => { const a = document.querySelector('#todayTop'), r = a.getBoundingClientRect(), row = document.querySelector('.count-row').getBoundingClientRect(), c = document.querySelector('#count').getBoundingClientRect();
-        return { seen: r.height > 8 && r.bottom <= innerHeight && getComputedStyle(a).display !== 'none', flat: Math.abs(row.height - c.height) < 1, wide: document.documentElement.scrollWidth <= innerWidth, href: a.getAttribute('href'), text: a.textContent }; });
+        return { seen: r.height > 8 && r.bottom <= innerHeight && getComputedStyle(a).display !== 'none', flat: Math.abs(row.height - c.height) < 1, wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth, href: a.getAttribute('href'), text: a.textContent }; });
       for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 844 });
         // This browser has today's river and Harvest's field done (seeded above): the link counts the row's three chips.
@@ -1405,7 +1418,7 @@ export const pageRuns = {
     assert.equal(await page.textContent('.club-ask .club-join'), 'Join');
     assert.equal(new URL(page.url()).searchParams.get('club'), 'RAVEN234', 'the address keeps ?club= until a tap');
     assert.deepEqual(clubSent.filter(x => x.body), [], 'opening a link joins nothing');
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with the question');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll with the question');
     await pickLang(page); assert.equal(await page.textContent('.club-ask .club-join'), 'Katıl'); await pickLang(page);
     await page.click('.club-ask .club-join');
     await until(page, () => window.todayState?.().clubs?.clubs[0]?.members === 3, 'Join joins the club');
@@ -1427,7 +1440,7 @@ export const pageRuns = {
     await page.click('.club[data-code="CREW2345"] .club-invite');
     await until(page, () => window.copied, 'Invite copies the link');
     assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll with clubs');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll with clubs');
     await pickLang(page); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await pickLang(page);
     // Leave asks for a second tap, in place: the first sends nothing.
     await page.click('.club[data-code="RAVEN234"] .club-leave');
@@ -1497,7 +1510,7 @@ export const pageRuns = {
     assert.equal(SMALL.find(game => game.slug === 'night-bells').of, 24);
     assert.equal(state.intro, false, 'no first-visit card for a player who has played a night');
     // Both languages.
-    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
     assert.equal(await noSideways(), true, 'no sideways scroll in English');
     const title = await page.textContent('h1');
     await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');

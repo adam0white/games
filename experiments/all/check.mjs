@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { createContext, SourceTextModule } from 'node:vm';
 import { encode } from '../fox/compact.js';
@@ -184,21 +184,40 @@ test('the Story address shows only the six story games in both looks', async () 
     assert.equal(renderedSlugs(p, '.dot'), storyGames.map(([slug]) => slug).join(','));
     const first = p.get('main').querySelector('.slide');
     assert.equal(first.dataset.slug, 'murmur');
-    assert.equal(first.querySelector('.initial').textContent, 'T');
-    assert.equal(first.querySelector('.shot').dataset.loop, undefined);
+    assert.equal(first.querySelector('.initial'), undefined);
+    assert.equal(first.querySelector('.shot').dataset.loop, '/all/previews/murmur-loop.webp');
+    assert.match(p.get('main').querySelector('.dot').querySelector('.thumb').style.backgroundImage, /murmur-s\.webp/);
     p.fire(p.get('view'), 'click');
     const cards = p.get('main').querySelectorAll('.game');
     assert.deepEqual(cards.map(card => [card.dataset.slug, card.querySelector('.name').textContent]), storyGames);
-    assert.equal(cards.map(card => card.querySelector('.initial').textContent).join(''), 'TSNPGR');
     for (const card of cards) {
       assert.equal(card.href, `/${card.dataset.slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
       assert.ok(card.querySelector('.line').textContent);
-      assert.equal(card.querySelector('.shot').dataset.loop, undefined);
+      const { slug } = card.dataset;
+      assert.equal(card.querySelector('.initial'), undefined);
+      assert.equal(card.querySelector('.shot').dataset.loop, `/all/previews/${slug}-loop.webp`);
+      assert.equal(card.querySelector('.shot').querySelector('img').src, `/all/previews/${slug}.webp`);
+      for (const part of ['', '-m', '-s', '-loop']) assert.ok(existsSync(new URL(`./previews/${slug}${part}.webp`, import.meta.url)), `${slug}${part}.webp`);
+      const entry = JSON.parse(read('./previews/sizes.json')).find(s => s.slug === slug);
+      for (const [kind, part] of [['still', ''], ['loop', '-loop']]) assert.equal(statSync(new URL(`./previews/${slug}${part}.webp`, import.meta.url)).size, entry[kind], `${slug} ${kind} in sizes.json`);
     }
     p.fire(buttons[0], 'click');
     assert.equal(p.get('storyNote').hidden, true);
     assert.equal(renderedSlugs(p, '.game'), existingFilters.all[0]);
   }
+});
+
+test('the heading over the games follows the filter and the language', async () => {
+  const p = await page(), head = () => p.get('h-main').textContent;
+  const press = who => p.fire(p.get('who').children.find(b => b.dataset.who === who), 'click');
+  const speak = lang => { p.fire(p.get('lang'), 'click'); p.fire(p.get('lang').nextElementSibling.children.find(b => b.dataset.lang === lang), 'click'); };
+  assert.equal(head(), 'Main games');
+  press('story'); assert.equal(head(), 'Story games');
+  speak('tr'); assert.equal(head(), 'Hikâye oyunları');
+  press('solo'); assert.equal(head(), 'Ana oyunlar');
+  speak('en'); assert.equal(head(), 'Main games');
+  for (const who of ['friend', 'online', 'all']) { press('story'); press(who); assert.equal(head(), 'Main games', who); }
+  assert.equal((await page('?who=story&lang=tr')).get('h-main').textContent, 'Hikâye oyunları');
 });
 
 test('pressing Story keeps the filter and featured game in the hub history entry', async () => {

@@ -26,7 +26,8 @@ import { siteName } from './site.js';
 import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, newsSince, OPENED, SEEN, STREAK } from './played.js';
 
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
-const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox']);
+const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox',
+  'murmur', 'stairwell', 'watch', 'pass', 'glance', 'rope']);
 // Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
 // offered to the large pictures only: the lead card and the Trailer slides.
 const LARGE = new Set(['lantern']);
@@ -117,7 +118,9 @@ const fine = matchMedia('(hover: hover) and (pointer: fine)');
 // How a game is played: the catalog's words (MAIN entries, fourth item, `players`).
 const WAYS = ['solo', 'same-phone', 'friend-link', 'online'];
 const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), name: more?.trTitle, ...(FACTS[slug] || {}) }; });
-const stories = STORY.map(([href, title, line, tr]) => ({ href, title, line, tr, slug: slugOf(href), initial: title.replace(/^The /, '').slice(0, 1) }));
+// The story games' pictures: how far down (in %) the part is that the phone's wide cut keeps (`focus` in FACTS).
+const STORY_FOCUS = { murmur: 58, stairwell: 42, watch: 40, pass: 34, glance: 25, rope: 26 };
+const stories = STORY.map(([href, title, line, tr]) => { const slug = slugOf(href); return { href, title, line, tr, slug, has: PREVIEWS.has(slug), focus: STORY_FOCUS[slug], initial: title.replace(/^The /, '').slice(0, 1) }; });
 // Keep each filter in the address so it survives Play and Back. Story has its own list.
 const WHO = {
   all: games,
@@ -340,7 +343,7 @@ const LOOKS = {
     const stage = el('div', 'slidebox'); stage.append(slide(list[at]));
     const said = el('p', 'said'); said.setAttribute('role', 'status');
     const dots = el('div', 'dots'); dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', t('others'));
-    // The strip scrolls sideways where it is wider than the screen: the pick of the game showing is kept inside it.
+    // The picks share the screen's width (hub.css .dots). Only a list too long for that scrolls sideways: the pick of the game showing is kept inside it.
     const reveal = () => { const d = dots.children[at]; if (!d || dots.scrollWidth <= dots.clientWidth) return; const left = d.offsetLeft - dots.offsetLeft; if (left < dots.scrollLeft) dots.scrollLeft = left; else if (left + d.offsetWidth > dots.scrollLeft + dots.clientWidth) dots.scrollLeft = left + d.offsetWidth - dots.clientWidth; };
     const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); reveal(); };
     const show = (i, manual) => {
@@ -419,9 +422,9 @@ const LOOKS = {
       const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
       const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + 4;
       // A phone with its browser bars showing (the band where the Today row is one line, today/strip.css) that also shows
-      // the Continue row: a lower floor, 200 px, so the Today row stays on the first screen too (at 375 by 667 the row
-      // needs 22 px of the picture's 232).
-      const floor = innerHeight < 500 ? 150 : band.matches && document.getElementById('since')?.hidden === false ? 200 : 232;
+      // the Continue row: a lower floor, 186 px, so the Today row stays on the first screen too (at 375 by 667 the row
+      // needs 43 px of the picture's 232, measured 2026-12-15).
+      const floor = innerHeight < 500 ? 150 : band.matches && document.getElementById('since')?.hidden === false ? 186 : 232;
       wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(floor, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
@@ -488,6 +491,8 @@ function draw() {
   const box = $('main'), look = val('look');
   play(null); seen.clear(); watch.disconnect(); hot = null; endTrailer?.(); endTrailer = null;
   $('games').dataset.who = who;
+  // The heading names what the filter shows. The key goes on the element too, so a change of language keeps it.
+  const head = $('h-main'); head.dataset.i18n = who === 'story' ? 'story' : 'main'; head.textContent = t(head.dataset.i18n);
   const note = $('storyNote');
   if (note) {
     note.hidden = who !== 'story';
@@ -598,7 +603,8 @@ $('quickGo').addEventListener('click', async () => {
   quickGame = x.quickPick(W.lang(), playedSlugs, quickLast); quickLast = quickGame?.slug ?? null; drawExtras();
 });
 // Settings: the gear top right, and any link to /#settings (the other site pages' footers).
-const GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.6 2.6 3-.6.9 2.9 2.9.9-.6 3 2.6 1.6-2.6 1.6.6 3-2.9.9-.9 2.9-3-.6L12 21.2l-1.6-2.6-3 .6-.9-2.9-2.9-.9.6-3L2.8 12l2.6-1.6-.6-3 2.9-.9.9-2.9 3 .6z"/></svg>';
+// A cog: eight square teeth round a hub.
+const GEAR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M10.2 4.7L10.6 1.9L13.4 1.9L13.8 4.7L15.9 5.6L18.1 3.9L20.1 5.9L18.4 8.1L19.3 10.2L22.1 10.6L22.1 13.4L19.3 13.8L18.4 15.9L20.1 18.1L18.1 20.1L15.9 18.4L13.8 19.3L13.4 22.1L10.6 22.1L10.2 19.3L8.1 18.4L5.9 20.1L3.9 18.1L5.6 15.9L4.7 13.8L1.9 13.4L1.9 10.6L4.7 10.2L5.6 8.1L3.9 5.9L5.9 3.9L8.1 5.6z"/></svg>';
 async function settingsSheet() {
   const x = await loadExtras();
   return x.openSettings({ lang: W.lang, t, pickLang: code => { W.setLang(code); address(); text(); document.dispatchEvent(new Event('top:lang')); },

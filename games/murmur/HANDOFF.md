@@ -1,3 +1,15 @@
+## Phone opening and story corrections — 2026-12-14
+
+Fresh games use rules 0.10.3 (two weeks), 0.10.4 (third-week story), or 0.10.5 (outcomes week). The original 0.10.0–0.10.2 rules and the existing save, replay and portable-person formats are retained. The original 0.10.0 replay hashes are checked under that edition. The new editions share the same Human Framework package.
+
+The opening check is one Start press and a recorded first choice within ten seconds. Phone body copy has a 17 px floor and controls have a 44 px target. The game keeps a visible return button in its tab when opening People across games, Lab privacy and other external pages.
+
+Saturday shows trust on Monday evening and Saturday, and lists the player's recorded inputs separately. Trust describes how Dilan hears each voice. The input count lists suggestions, holds and deliberate silence.
+
+The final focused run passed 25 tests, including the held-reply timeout after removing replay work for fixed labels. Nine snapshots from the original source matched the retained editions after the bedtime, restricted overtime and kitchen-call fixtures. The local preview served the HTML, script and stylesheet. WebKit could not start with the installed browser revision, and Chromium could not start inside the sandbox.
+
+On 2026-12-15, run the full browser checks and try the first minute at 320×568 and 360×690, plus the return from an actual backgrounded evening turn. Ask a fresh player what Dilan did after the first suggestion. The older delivery receipts below describe their original builds.
+
 ## Upkeep follow-up — 2026-11-05
 
 Remaining: integrate the open Clarity work, qualify HF 4.17 replay and the exact release, and obtain the owner's fiction acceptance. Recheck on 2026-11-12 because acceptance and current consumer proof are not recorded; this is a follow-up date, not an appointment. The dated delivery receipts below remain historical.
