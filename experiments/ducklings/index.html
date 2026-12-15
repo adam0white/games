@@ -1161,7 +1161,9 @@ function drawGuide(now) {
     g.strokeStyle = '#fff9df'; g.lineWidth = 2 * dpr; g.stroke();
   }
   if (touchRing) {
-    const k = (now - touchRing.t) / 400;
+    // The press is timed by performance.now() and the frame by its own timestamp, which can be the earlier of the two:
+    // never a negative radius (lab record 2026-12-14: arc() threw IndexSizeError here and the pond stopped for good).
+    const k = Math.max(0, (now - touchRing.t) / 400);
     if (k < 1) { g.strokeStyle = `rgba(255,255,255,${0.8 * (1 - k)})`; g.lineWidth = 3 * dpr; g.beginPath(); g.arc(touchRing.x * dpr, touchRing.y * dpr, (20 + 30 * k) * dpr, 0, 7); g.stroke(); }
   }
   const spec = s.endless ? null : LEVELS[s.stage];
@@ -1429,14 +1431,15 @@ function updateCamera(dt) {
   cam = camShown;
 }
 
-function frame(now) {
+// One throw in a frame must not stop the pond: the next frame is asked for whatever happens (lab record 2026-12-14).
+function frame(now) { try { oneFrame(now); } finally { requestAnimationFrame(frame); } }
+function oneFrame(now) {
   // A frame timestamp can precede an input callback from the same frame.
   const dt = Math.max(0, Math.min(.1, (now - last) / 1000));
   last = Math.max(last, now);
   let alpha = 1;
   if (screen !== 'play') {
     if (water) water.gain.value = 0;
-    requestAnimationFrame(frame);
     return;
   }
   if (playing && !paused) {
@@ -1489,7 +1492,6 @@ function frame(now) {
   if (set.get('look') === 'evening') drawEvening();
   if (flash > 0) { g.fillStyle = `rgba(255,90,80,${flash * 0.4})`; g.fillRect(0, 0, W, H); }
   if (screen === 'play') { drawGuide(now); drawHud(now); }
-  requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- the menu picture: a mother and her line in a curve
