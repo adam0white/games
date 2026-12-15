@@ -39,6 +39,8 @@ export interface Farewell {
   did: string[];
   /** What someone who is left shares with them. */
   memory: { who: string; text: string } | null;
+  /** Their husband or wife, children, parents and those they looked after when they died. Pages kept before this was told have none. */
+  kin?: { spouses: WatcherId[]; children: WatcherId[]; parents: WatcherId[]; wards: WatcherId[] };
 }
 
 /** What someone did, in the past tense. An activity not named here is left out. */
@@ -61,8 +63,8 @@ export const DID: Record<string, string> = {
 /** Everyone does these every day. They are told only of someone who did nothing else. */
 export const EVERY_DAY = new Set(['sleep', 'eat', 'rest', 'supper', 'pray']);
 
-/** Most telling first. */
-const KINDS: Deed['kind'][] = ['carrier', 'drove', 'carried', 'bitten', 'downed', 'together', 'home'];
+/** Most telling first: what happened on the wall, then whom they stood with. */
+const KINDS: Deed['kind'][] = ['carrier', 'drove', 'carried', 'bitten', 'downed', 'home', 'together'];
 const isDeed = (kind: string): kind is Deed['kind'] => (KINDS as string[]).includes(kind);
 
 /** Keeps what the night's notes say people did. Called once at each dawn. */
@@ -230,7 +232,10 @@ function sharedMemory(s: WatchState, p: Person): Farewell['memory'] {
 export function bidFarewell(s: WatchState, p: Person, text: string): void {
   const v = villager(s, p.id);
   const wed = spousesOf(p).filter((id) => s.cast[id]);
-  const children = childrenOf(s, p).map((q) => nameOf(s, q.id));
+  // Those they cared for are their children and their wards.
+  const cared = childrenOf(s, p).map((q) => q.id);
+  const own = cared.filter((id) => s.cast[id]?.parents?.includes(p.id));
+  const children = own.map((id) => nameOf(s, id));
   s.farewells.push({
     who: p.id,
     name: v.name,
@@ -245,13 +250,19 @@ export function bidFarewell(s: WatchState, p: Person, text: string): void {
     ],
     did: didWords(s, p.id),
     memory: sharedMemory(s, p),
+    kin: {
+      spouses: wed,
+      children: own,
+      parents: v.parents ?? [],
+      wards: cared.filter((id) => !own.includes(id)),
+    },
   });
 }
 
-/** How the winter ended for everyone: one true line from each person who is left, and who is not here any more. */
+/** How the winter ended for everyone: what those who are left have to tell, and who is not here any more. */
 export function reckoning(s: WatchState) {
   return {
-    lived: survivorLines(s),
+    ...survivors(s),
     died: s.farewells.filter((f) => f.minute >= s.remembered),
     /** Who came to live here as the snow went. */
     came: living(s)
@@ -263,22 +274,102 @@ export function reckoning(s: WatchState) {
   };
 }
 
+/** What someone lost or began this winter, in their own words: a death in the family, a wedding, a birth. */
+function turns(s: WatchState, p: Person): { kind: string; text: string }[] {
+  const woman = (id: string) => s.cast[id]?.sex === 'female';
+  const out: { kind: string; text: string }[] = [];
+  for (const f of s.farewells) {
+    if (f.minute < s.remembered || !f.kin) continue;
+    const she = woman(f.who);
+    const was = f.kin.spouses.includes(p.id)
+      ? she
+        ? 'wife'
+        : 'husband'
+      : f.kin.parents.includes(p.id)
+        ? she
+          ? 'daughter'
+          : 'son'
+        : f.kin.children.includes(p.id)
+          ? she
+            ? 'mother'
+            : 'father'
+          : null;
+    if (was) out.push({ kind: 'lost', text: `I lost my ${was}, ${f.name}, this winter` });
+    else if (f.kin.wards.includes(p.id))
+      out.push({ kind: 'lost', text: `I lost ${f.name}, who looked after me, this winter` });
+  }
+  const wed = spousesOf(p);
+  for (const l of s.chronicle) {
+    if (l.minute < s.remembered || !l.who) continue;
+    const other = l.who === p.id ? wed[0] : wed.find((id) => id === l.who);
+    if (l.kind === 'marriage' && other)
+      out.push({ kind: 'married', text: `I married ${nameOf(s, other)} this winter` });
+    if (l.kind === 'birth' && s.cast[l.who]?.parents?.includes(p.id))
+      out.push({
+        kind: 'born',
+        text: `My ${woman(l.who) ? 'daughter' : 'son'}, ${nameOf(s, l.who)}, was born this winter`,
+      });
+  }
+  return out;
+}
+
+/** At most this many people tell only how many days they worked: a list of counts says little. */
+const MOST_COUNTS = 2;
+/** The work worth a count, most telling first. Work not named here is not told at the thaw. */
+const COUNTED = [
+  'stand the wall',
+  'gather stones',
+  'mend',
+  'sling practice',
+  'mend and carry',
+  'work',
+  'chores',
+];
+
 /**
- * One true line from each person who lived through the winter. Where someone has more than one thing to tell, they tell
- * one that nobody before them has told. Someone too young to speak of it is told of.
+ * Everyone who lived through the winter. Each tells one true thing: something that happened on the wall, someone they
+ * stood with, something lost or begun, or, for at most two people, a count of work. They tell one of a kind that
+ * nobody before them has told, if they have one. Whoever has nothing to tell is only named, as are the very young.
  */
-function survivorLines(s: WatchState): { who: string; text: string }[] {
-  const used = new Set<string>();
-  return living(s)
+function survivors(s: WatchState): { lived: { who: string; text: string }[]; also: string[] } {
+  const here = living(s)
     .filter((p) => s.wintered.includes(p.id))
     .map((p) => {
-      const who = nameOf(s, p.id);
-      const all = ageOf(p, s.minute) >= 4 ? told(s, p.id, true) : [];
-      const line = all.find((x) => !used.has(x.kind)) ?? all[0];
-      if (!line) return { who, text: `${who} lived to see the thaw.` };
-      used.add(line.kind);
-      return { who, text: `“${line.text}.”` };
+      const speaks = ageOf(p, s.minute) >= 4;
+      const all = speaks ? told(s, p.id, true) : [];
+      return {
+        who: nameOf(s, p.id),
+        events: [...all.filter((x) => x.night), ...(speaks ? turns(s, p) : [])],
+        works: all.filter((x) => !x.night),
+      };
     });
+  const lines = new Map<string, string>();
+  const used = new Set<string>();
+  for (const { who, events } of here) {
+    const line = events.find((x) => !used.has(x.kind)) ?? events[0];
+    if (!line) continue;
+    used.add(line.kind);
+    lines.set(who, line.text);
+  }
+  // Two different kinds of work from two people.
+  let counts = 0;
+  for (const kind of COUNTED) {
+    if (counts === MOST_COUNTS) break;
+    for (const { who, works } of here) {
+      const line = lines.has(who) ? undefined : works.find((x) => x.kind === kind);
+      if (!line) continue;
+      lines.set(who, line.text);
+      counts += 1;
+      break;
+    }
+  }
+  return {
+    lived: here.flatMap(({ who }) => {
+      const text = lines.get(who);
+      return text ? [{ who, text: `“${text}.”` }] : [];
+    }),
+    also: here.filter(({ who }) => !lines.has(who)).map(({ who }) => who),
+  };
 }
 
 /** A new winter is remembered from its start. */

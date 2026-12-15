@@ -245,6 +245,8 @@ export interface Frame {
     hungry: boolean;
     /** One true line from each person who is left, and who is not here any more. */
     lived: { who: string; text: string }[];
+    /** Who lived too, and has nothing of their own to tell. */
+    also: string[];
     died: Farewell[];
     left: string[];
     came: string[];
