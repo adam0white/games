@@ -2094,9 +2094,13 @@ function journal(s: GameState, el: HTMLElement, position: ReturnType<typeof jour
   }
   // In a conversation the spoken line already stands above the choices.
   const spoken = el.parentElement?.querySelector('.door-context > .said')?.textContent;
-  const last = el.lastElementChild;
-  const words = last?.querySelector(':scope > .hand')?.textContent;
-  last?.classList.toggle('said-above', !!words && !!spoken?.startsWith(words));
+  let above: Element | undefined;
+  for (const row of el.children) {
+    row.classList.remove('said-above');
+    const words = row.querySelector(':scope > .hand')?.textContent;
+    if (words && spoken?.includes(words)) above = row;
+  }
+  above?.classList.add('said-above');
   restoreJournalPosition(el, position);
 }
 
