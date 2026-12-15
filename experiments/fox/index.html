@@ -141,13 +141,14 @@
               </div>
               <small id="propEffect"></small>
             </div>
-            <div id="goals"><button id="climb"></button><button id="cover" hidden></button></div>
+            <div id="goals"><button id="climb"></button><button id="debut" hidden></button><button id="cover" hidden></button></div>
             <small id="learnFirst" hidden></small>
             <div id="actions"><button id="moonTale"></button><button id="playNext" class="primary"></button></div>
             <div id="openingRow" tabindex="-1" hidden>
               <div id="openingPair"><strong id="openingName"></strong></div>
               <button id="open" data-hold="open"></button>
             </div>
+            <button id="openAll" data-hold="open" hidden></button>
             <section id="kept" hidden><h3 id="keptTitle"></h3>
               <div id="oldTellings"></div>
             </section>
@@ -163,13 +164,13 @@
           <section id="schoolPanel" hidden>
             <header><h2 id="schoolName"></h2><small id="budget"></small></header>
             <h3 id="spares"></h3>
-            <div id="bestMove" hidden></div><div id="lockedPosts" hidden></div>
+            <button id="bestMove" hidden></button><div id="lockedPosts" hidden></div>
             <div id="pupils"></div>
             <div id="people"></div>
             <div><h3 id="watchName"></h3><span id="watchText"></span></div>
           </section>
           <section id="managerPanel" hidden>
-            <h2 id="managerName"></h2><div id="rules"></div>
+            <h2 id="managerName"></h2><div id="rules"></div><div id="autoLog"></div>
           </section>
         </div>
       </section>
@@ -188,9 +189,9 @@
           <div id="plot"><canvas id="trace" role="img"></canvas><div id="scores"></div></div>
           <div id="headline"><strong id="kind"></strong><b id="verdict"></b></div>
           <div id="earnings"><span id="payout"></span><b id="high"></b><button id="starterProp" hidden></button></div>
+          <p id="showSplit" hidden></p>
           <p id="catchLine" hidden></p>
           <p id="showStar" hidden></p>
-          <p id="showSplit" hidden></p>
           <p id="echoLesson" hidden></p>
           <p id="advice"></p>
           <p id="verse" hidden></p>

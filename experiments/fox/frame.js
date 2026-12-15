@@ -1,6 +1,6 @@
 import {write,attr,data,css,flag} from './profile.js';
 export {write,attr,data,css,flag};
-import {encoreDue,nextStar,advice,autoSeconds,speedCosts,intervals,partShares,partEchoes,tellingQuote,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
+import {schoolPace,trickFee,trickMarks,prizes,sparkGain,seatPlan,openings,payback,keptLevels,encoreDue,nextStar,advice,autoSeconds,speedCosts,intervals,partShares,partEchoes,tellingQuote,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
 import {portrait} from './auditorium.js';
 import {coinImage} from './icons.js';
 import {words as W,plural} from './text.js';
@@ -188,14 +188,22 @@ export function rungState(s,v,key,job,decision=advice(s),h){
     F.finished(W.stageNames[previous-1]):F.gates[key]:F.threshold(left,keys[0]);
   const {numbers,tips,time}=h?disclosure(h,key):{numbers:true,tips:true,time:true};
   const {best}=decision,worth=tips && key===best;
-  const duration=!time?'':!q && f.ready && f.next.seconds!=null?F.readyIn(F.rungTime(f.next.seconds)):F.rungTime(f.next.seconds);
-  const target=key==='tour'&&!q?[F.tourGoal(number(f.requirement)),duration].filter(Boolean).join(F.dot):F.target(f.next.gain,left,duration);
-  const waiting=s.orders[key]?.when==='peak' && q && key!==best;
+  const pace=key==='school' && time && !q && v.perSecond?schoolPace(s,v):null;
+  const duration=!time?'':pace?F.readyIn(F.schoolPace(pace.minutes,pace.tours)):
+    !q && f.ready && f.next.seconds!=null?F.readyIn(F.rungTime(f.next.seconds)):F.rungTime(f.next.seconds);
+  const target=key==='school' && q && f.next.gain<=q.gain?'':key==='tour'&&!q?[F.tourGoal(number(f.requirement)),duration].filter(Boolean).join(F.dot):F.target(f.next.gain,left,duration);
+  const {automatic}=decision;
+  const waiting=s.orders[key]?.when==='peak' && q && key!==automatic;
   const pay=Math.floor(100*(q?.sameProps/(q?.before||1)-1)+1e-8);
-  const wait=!waiting?'':q.reason==='small'?F.repeatWait(pay):q.reason==='switch'?F.switchWait:
-    q.reason==='rebuild'?F.rebuildWait(q.rebuildSeconds):best?F.instead(F.rungs[best]):F.notYet;
+  const reasonToWait=!waiting?'':q.reason==='small'?F.repeatWait(pay,q.minimumPayGain):q.reason==='switch'?F.switchWait:
+    q.reason==='rebuild'?F.rebuildWait(q.rebuildSeconds):automatic?F.instead(F.rungs[automatic]):F.notYet;
+  const repeat=s.orders[key];
+  const trigger=repeat?.when==='gain'?repeat.value:f.now.gain||f.next.gain;
+  const sign=waiting && q.reason?F.pendingRepeat(key,f.now.gain):F.nextRepeat(key,trigger,f.now.gain);
+  const condition=q?.reason==='switch'?F.settleIn(Math.ceil((key==='encore' && !s.applause && !s.bookings?240:120)-s.encore.age)):reasonToWait;
+  const wait=!repeat?'':repeat.when==='fall'?F.when(key,repeat):[sign,!f.ready?F.requires(needs):condition].filter(Boolean).join(F.dot);
   const fill=q?.reason==='small'?pay/15:q?.reason==='switch'?s.encore.age/120:s[key].age/(q?.rebuildSeconds||1);
-  const next=tips && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
+  const next=tips && (!q||f.next.gain>q.gain) && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
   const reason=!q?F.requires(needs):!tips?'':worth?q.progress?F.advance[key]:F.worth:
     q.reason==='switch'?F.switchWait:q.reason==='small'?F.smallWait:
     q.reason==='rebuild'?F.rebuildWait(time?q.rebuildSeconds:null):
@@ -214,10 +222,27 @@ export function nextReset(ladder){
   if(to)return {to,line:ladder[to].q.progress?F.advance[to]:to==='encore'?F.bow(ladder[to].q.gain):F.worthNow[to]};
 }
 export const bookReady=h=>h.chapters.length>0 && h.unlocked.includes('copy');
+// A 75-point example earns 70% credit after idle learning. Use the
+// same projection on Stage, in the picker and beside the part itself.
+export function exampleGain(j,h){
+  if(!j.playable || j.job===1 || j.student?.best || (!j.take && !h?.roles?.[j.job]?.trained))return 0;
+  return Math.max(0,Math.floor(100*(2**(.75*.7)/(2**(j.student?.quality??0))-1)));
+}
 export function footer($,v,h,limit,active,ladder,go){
   const route=active?itinerary(v,limit):['stage'];
   const page=route.includes(h.page)?h.page:'stage';
   const marks=$('marks');
+  const missing=v.jobs.filter(j=>exampleGain(j,h)).length;
+  const open=v.jobs.filter(j=>j.rehearsal.forecast.canReset).length;
+  const pays=starAvailable(v,h);
+  const counts={school:v.unplaced,parts:open+missing,
+    stars:shopRows(v,h).filter(o=>!o.owned&&!o.gate&&o.cost<=v.stars).length};
+  const badge=(el,id)=>{
+    const n=counts[id]||0;
+    data(el,'count',n||'');
+    attr(el,'aria-label',F.countBadge(id,n,open,missing,pays));
+  };
+  badge($('stars'),'stars');
   if(!marks.children.length)for(const id of stops)marks.append(button('',()=>go(id),'page-'+id));
   write(marks,'hidden',route.length===1);
   stops.forEach((id,i)=>{
@@ -225,7 +250,7 @@ export function footer($,v,h,limit,active,ladder,go){
     icon(el,['cloth','props','helpers','grade'][i]);
     write(el,'hidden',!route.includes(id));
     attr(el,'aria-current',id===page?'page':'false');
-    text(el,route.includes(id)?F.names[id]:'');
+    text(el,route.includes(id)?F.names[id]:'');badge(el,id);
     data(el,'current',id===page?'yes':'');
   });
   const next=Object.values(ladder);
@@ -234,10 +259,11 @@ export function footer($,v,h,limit,active,ladder,go){
     write(b,'hidden',!show);
     if(show)text(b,F.names[id]);
   }
-  data($('stars'),'pays',starAvailable(v,h)?'yes':'');
+  data($('stars'),'pays',pays?'yes':'');
   const c=$('curtain');
   for(const id of Object.keys(F.rungs))data(c,id,ladder[id]?.q?'yes':'');
   data(c,'worth',page==='stage' && next.some(r=>r.worth)?'yes':'');
+  attr(c,'aria-label',F.countBadge('curtain',0,0,0,c.dataset.worth==='yes'));
   css(c,'--fill',100*Math.max(0,...next.map(r=>r.q?1:r.progress))+'%');
   for(const [id,k] of [['curtain','show'],['stars','stars'],['library','tellings']])icon($(id),k);
 }
@@ -268,6 +294,8 @@ export function propRow($,v,item,i,q,showTime=true){
   attr(b,'aria-label',[$('prop'+i).textContent,$('effect'+i).textContent,F.price(number(cost)),!o.max&&time?F.afford(time):''].join(' '));
   meter(b,Math.min(100,v.echoes/o.price*100)+'%');
   data(b,'ready',o.max?'yes':'');data(b,'cost',cost);data(b,'balance',n);
+  const seconds=payback(o.price,v.perSecond*o.gain);
+  data(b,'repay',showTime?F.repays(Number.isFinite(seconds)?Math.ceil(seconds/60):0):'');
   data(b,'rate',v.perSecond);data(b,'missing',Math.max(0,cost-n));
 }
 function namePart(b){
@@ -286,11 +314,12 @@ export function partRows(v,limit,rates,current,choose,h,open){
       n===4&&!v.schools ? v.completed<3?F.finish(W.stageNames[2]):!v.bookings?W.openingRule[3]:
       F.schoolLock(number(Math.max(0,Math.ceil(v.forecasts.school.requirement-v.forecasts.school.now.amount)))) :
       n===7 && v.job>=7 && v.invitations<8?W.needInvites:W.openingRule[n-1]??W.pupilsNeeded(j.school);
-    b.append(pair(name,locked?need:F.helper(n-1)));
+    const teach=exampleGain(j,h);
+    b.append(pair(name,locked?need:teach?F.teachGoal(name,teach):F.helper(n-1)));
     if(!locked){
-      const best=Math.max(0,...j.takes.filter(t=>!t.miss).map(t=>scriptQuality(n,t)));
+      const best=j.showBest?j.showBest/100:Math.max(0,...j.takes.filter(t=>!t.miss).map(t=>scriptQuality(n,t)));
       const gain=visitGain(j);
-      const state=!j.take?F.due:j.rehearsal.forecast.canReset?F.readyOpen:
+      const state=!j.take?j.showBest?F.practice:F.due:j.rehearsal.forecast.canReset?F.readyOpen:
         (!h || disclosure(h,'show').tips) && gain>(settled(j)?15:0)?F.visit(gain):settled(j)?F.settledHelp(F.helper(n-1)):F.teaching(F.helper(n-1));
       b.append(pair(showStar(v,j)||state,F.best(Math.round(best*100),number(rates[n-1]))));
     }
@@ -314,12 +343,13 @@ export function syncParts($,v,h){
     const f=j.rehearsal.forecast;
     const {ratio,fill}=opening(v,n);
     write(b,'disabled',!f.canReset);
-    text(b,f.canReset?F.publish(f.now.gain):W.stopName.open);
-    const price=F.openCost(number(partEchoes(v,n)),number(j.rehearsal.points));
+    data(r,'ready',f.canReset?'yes':'');
+    text(b,openingButton(v,n));
+    const price=F.openCost(number(partEchoes(v,n)),number(f.now.gain?j.rehearsal.points:f.requirement));
     attr(b,'aria-label',W.stageNames[n-1]+F.dot+b.textContent+F.dot+price);
     const detail=pick.children[2];
-    text(detail.children[0],showStar(v,j)||F.rate(number(rates[n-1])));
-    text(detail.children[1],f.canReset&&disclosure(h,'open').numbers?F.gainAt(number((ratio-1)*v.perSecond)):F.spark(number(j.rehearsal.points),number(Math.ceil(f.next.amount))));
+    text(detail.children[0],F.best(j.showBest??Math.round(j.best*100),number(rates[n-1])));
+    text(detail.children[1],f.canReset?F.incomeGain(ratio):f.now.gain?F.shortBy(number(Math.ceil(partEchoes(v,n)-v.echoes))):F.spark(number(j.rehearsal.points),number(Math.ceil(f.next.amount))));
     namePart(pick);
     meter(pick,fill);
   }
@@ -358,7 +388,7 @@ export function comparison($,j,book){
   }));
 }
 // Compare each prop to the same prop with its helpers back in the spare pool.
-// The contribution per helper is additive, including the loss of spare pay.
+// Quote the first helper including the loss of spare pay.
 function helperPay(s,k){
   const base={...s,places:{...s.places,[k]:0}};
   const before=rate(base);
@@ -399,7 +429,7 @@ export function school($,s,v,rates,change,last,tips,repeat){
     const canAdd=adding&&!missing&&!loss&&value>v.perSecond;
     const detail=details.children[1];
     text(details.children[0],F.place(n,name(i)));
-    text(detail,missing?F.clearedProp:i>=3?F.sparkEach:F.payEach(helperPay(s,k)));
+    text(detail,missing?F.clearedProp:F.nextSeat(value-v.perSecond,i>=3?100*sparkGain(n+1):0));
     flag(detail,'loss',loss);
     write(minus,'disabled',!n);write(none,'disabled',!n);
     write(plus,'disabled',!canAdd);write(all,'disabled',!canAdd);
@@ -408,11 +438,14 @@ export function school($,s,v,rates,change,last,tips,repeat){
       if(b===minus||b===plus)moves.push({button:b,i,gain:b.disabled?-Infinity:(b===plus?value:after(k,-1))-v.perSecond});
     }
   });
-  const best=moves.filter(m=>Number.isFinite(m.gain)).sort((a,b)=>b.gain-a.gain)[0];
-  const highlight=tips?best:moves.find(m=>!m.button.disabled&&m.button.textContent===(adding?F.add:F.remove));
+  const post=adding && seatPlan(s).best;
+  const best=adding?moves.find(m=>m.button.dataset.action==='add-'+post):
+    moves.filter(m=>Number.isFinite(m.gain)).sort((a,b)=>b.gain-a.gain)[0];
+  const highlight=best;
+  for(const [i,r] of [...$('pupils').children].entries())data(r,'best',adding&&best?.i===i?'yes':'');
   for(const m of moves)flag(m.button,'primary',m===highlight);
-  write($('bestMove'),'hidden',!tips||!best);
-  if(tips&&best)text($('bestMove'),F.bestMove(best.button.textContent,name(best.i),number(Math.abs(best.gain)),best.gain>=0));
+  write($('bestMove'),'hidden',!adding||!best);
+  if(adding&&best)text($('bestMove'),F.bestMove(best.button.textContent,name(best.i),number(Math.abs(best.gain)),best.gain>=0));
   write($('lockedPosts'),'hidden',!empty.length);
   if(empty.length)text($('lockedPosts'),F.lockedPosts(empty.join(', ')));
   if($('people').children.length!==v.completed){
@@ -426,16 +459,18 @@ export function school($,s,v,rates,change,last,tips,repeat){
   }
   text($('watchName'),F.watchName);text($('watchText'),F.away(Math.floor(awayLimit(s)/60),last));
 }
-export function managerWait($,r){
-  const hint=$('rules').children[0].children[0].children[1];
-  text(hint,r?.wait||F.rules.encore[1]);
+export function managerWait($,rungs){
+  for(const row of $('rules').children){
+    const key=row.children[1]?.dataset.action;
+    if(F.rungs[key])text(row.children[0].children[1],rungs[key]?.wait||F.rules[key][1]);
+  }
 }
 export function manager($,s,change){
   const two=Object.keys(F.rungs).filter(k=>s.auto[k]).length>=2;
   let primary=false;
-  const rows=Object.entries(F.rules).map(([k,[name,hint]])=>{
-    const locked=k==='encore'?'':k==='mix'?s.job<8?F.unlockMix:'':!two?F.unlockOrder:'';
-    const on=k==='encore'?!!s.orders.encore:k==='bowFirst'?!!s[k]:s[k]!==false;
+  const rows=Object.entries(F.rules).filter(([k])=>!F.rungs[k]||s.auto[k]).map(([k,[name,hint]])=>{
+    const locked=F.rungs[k]?'':k==='mix'?s.job<8?F.unlockMix:'':!two?F.unlockOrder:'';
+    const on=F.rungs[k]?!!s.orders[k]:k==='bowFirst'?!!s[k]:s[k]!==false;
     const b=button('',()=>change(k,!on),k);
     if(!locked&&!primary){b.classList.add('primary');primary=true;}
     toggle(b,on,on?F.on:F.off);attr(b,'aria-label',name);
@@ -470,28 +505,45 @@ export function mountLadder($,order){
     if(k==='encore'){
       const hint=part('small','bowCountHint');hint.hidden=true;mount.append(hint);
     }
-    mount.append(top,part('small','threshold'),wait,part('div','terms'),part('div','rates'),buttons);
+    const rates=component(part('small','rates'),'delta');
+    mount.append(top,part('small','threshold'),wait,part('small','estimate'));
+    if(k==='tour')mount.append(part('small','route'));
+    mount.append(rates,part('small','terms'),buttons);
   }
 }
-export function ladder($,s,v,rungs,selected){
+export function ladder($,s,v,rungs,selected,tourKnown=true,schoolKnown=true){
   for(const k of Object.keys(F.rungs)){
     const r=rungs[k],el=$(k),get=id=>$(id+suffix(k));
     const f=v.forecasts[k],q=r?.q,locked=!r||!f.ready;
     data(el,'locked',locked?'yes':'');data(el,'ready',q?'yes':'');
     data(el,'current',k===selected?'yes':'');
     const status=get('ruling'),wait=get('repeatWait');
-    write(wait,'hidden',!r?.wait);
-    if(r?.wait){text(wait,r.wait);meter(wait,100*r.fill+'%');}
+    // A funded card already has a verdict. Manager keeps the repeat details.
+    write(wait,'hidden',!!q||!r?.wait);
+    if(!q && r?.wait){text(wait,r.wait);meter(wait,100*r.fill+'%');}
     text(get('deal'),F.rungs[k]);
     text(status,locked?F.locked:!q?F.notYet:r.worth?F.good:F.waitChip);
-    write(status,'hidden',!!q&&!r.tips);
+    write(status,'hidden',!!q&&!r.tips&&q.after>=q.before);
+    const estimate=get('estimate');
+    let extra='';
+    if(k==='tour'){
+      const booked=q?.gain||1;
+      if(tourKnown)extra=(q?W.square:F.booking(booked,(1+4*(s.bookings+booked)/(s.bookings+booked+5))/v.multipliers.bookings,schoolKnown))+F.dot+F.venue.square;
+      const route=get('route');
+      text(route,F.road(s.tours%8,number(Math.ceil(f.next.amount-f.now.amount))));
+      meter(route,100*f.now.amount/f.next.amount+'%');
+    }else if(k==='school' && locked && r?.time){
+      extra=r.duration;
+    }
+    write(estimate,'hidden',!extra);
+    text(estimate,extra);
     data(status,'worth',r?.worth?'yes':'');
-    attr(status,'aria-label',r?.label||status.textContent);
+    attr(status,'aria-label',q?status.textContent:r?.label||status.textContent);
     const unit=F.units[k];
     text(get('gain'),q?F.gain(q.gain,unit,q.previous):'');
-    for(const id of ['terms','controls'])write(get(id),'hidden',locked);
-    const rates=k==='encore'||r?.numbers;
-    write(get('rates'),'hidden',!q||!rates);
+    for(const id of ['terms','controls'])write(get(id),'hidden',locked && (id==='terms'||!v.auto[k]));
+    write(get('rates'),'hidden',!q);
+    write(get('threshold'),'hidden',!locked && !r.target);
     if(locked){
       const caption=get('threshold');
       const parts=s.solo?1:k==='school'&&!s.pair?3:k==='encore'?1:2;
@@ -505,24 +557,23 @@ export function ladder($,s,v,rungs,selected){
       text(caption,r.target);
       meter(caption,100*r.progress+'%');
       const kept=items.filter(i=>v.lasting[i]).map(i=>F.propLevel(W[i],v.lasting[i]));
-      const guide=q && k==='encore'?F.dot+F.rateGuide:'';
-      text(get('terms'),F.trade(k,kept)+guide);
-      attr(get('terms'),'aria-label',F.tradeFull(k,kept)+guide);
-      if(q&&rates){
-        delta(get('rates'),[q.before,q.after,q.sameProps].map(number),' '+F.perSecond);
-        data(get('rates'),'recovery',r.time?q.rebuildSeconds??'':'');
+      text(get('terms'),F.trade(k,kept));
+      attr(get('terms'),'aria-label',F.tradeFull(k,kept));
+      if(q){
+        const preview=r.preview??q;
+        text(get('rates'),F.rateLine(number(q.before),number(preview.after),number(preview.sameProps),preview.minutes));
+        data(get('rates'),'recovery',preview.recovery??'');
       }
     }
     for(const [id,target] of Object.entries(resetButtons))if(target===k){
       const b=$(id);
       write(b,'disabled',!q);write(b,'hidden',locked||!q&&id==='square');
-      const warning=k==='encore' && r?.slower?F.slower(r.slower):'';
-      text(b,q?k==='tour'?F.holdVenue(W[id]):F.hold(F.rungs[k])+warning:F.requires(r?.needs??F.gates[k]));
-      attr(b,'aria-label',q&&k==='tour'?F.hold(W[id])+F.dot+F.venue[id]:b.textContent);
+      text(b,q?k==='tour'?F.holdVenue(W[id]):F.hold(F.rungs[k]):F.requires(r?.needs??F.gates[k]));
+      attr(b,'aria-label',q&&k==='tour'?b.textContent+F.dot+F.venue[id]:b.textContent);
       flag(b,'primary',!!q&&k===selected&&(k!=='tour'||id===(v.venue==='square'?'square':'loft')));
     }
     const repeat=get('planOrder');
-    write(repeat,'hidden',locked||!v.auto[k]&&!v.orders[k]);
+    write(repeat,'hidden',!v.auto[k]&&!v.orders[k]);
     toggle(repeat,!!v.orders[k],F.repeatShort);
     attr(repeat,'aria-label',F.when(k,v.orders[k]));
   }
@@ -563,11 +614,14 @@ export function starAvailable(v,h){
 export function syncStars($,v,h,force=false){
   const list=$('tricks');
   notice($('drawerNotice'),!v.encores || starAvailable(v,h)?'':F.nextStar(nextStar(v)));
-  if(!force&&list.dataset.tours===String(v.tours))return;
+  if(!force&&list.dataset.tours===String(v.tours)&&list.dataset.rate===String(v.perSecond))return;
+  data(list,'rate',v.perSecond);
   data(list,'tours',v.tours);
   for(const [i,r] of [...list.children].entries()){
     const offer=r.children[0].children[1].children[0],j=v.jobs[i];
     const earn=!v.encores?F.afterBow:showStar(v,j);
+    const band=v.bands[i];
+    text(r.children[0].children[2],F.trickPay(!v.tried,trickMarks[band],prizes[band+1]-prizes[band],number(trickFee(v,j.job))));
     text(offer,earn?F.dot+earn:'');write(offer,'hidden',!earn);
   }
 }
@@ -589,7 +643,7 @@ export function stars($,v,h,role,play,buy){
     const [name,detail]=r.children[0].children;
     name.append(nodes('span',F.medal(band),band===3?'gold':''));
     detail.append(nodes('span',null,'offer'));
-    r.children[0].append(nodes('small',F.trickPay(!v.tried),'medals'));
+    r.children[0].append(nodes('small','','medals'));
     r.append(b);
     return r;
   }));
@@ -607,7 +661,12 @@ export function stars($,v,h,role,play,buy){
     b.disabled=!!(owned||gate||cost>v.stars);
     attr(b,'aria-label',prop?F.lasting(name)+F.dot+F.keptLevels(v.lasting[item])+F.dot+F.cost(cost):
       [F.buy+' '+name,note,F.cost(cost),gate].filter(Boolean).join(F.dot));
-    if(prop)levels.append(b);
+    if(prop){
+      const effect=F.retain(keptLevels(v.gear[item],v.lasting[item]+1),v.gear[item],name);
+      attr(b,'aria-label',b.getAttribute('aria-label')+F.dot+effect);
+      data(b,'keeps',effect);
+      levels.append(b);
+    }
     else if(repeat)repeats.append(b);
     else if(future){
       flag(products[0],'speeds',true);
@@ -621,10 +680,14 @@ export function stars($,v,h,role,play,buy){
 }
 // Quote a real show and the incremental multiplier, including all other
 // records. Even below six sparks, quote the first available record.
+export function openingButton(v,n){
+  const r=v.jobs[n-1].rehearsal;
+  return F.openButton(number(partEchoes(v,n)),number(r.forecast.now.gain?r.points:r.forecast.requirement));
+}
 export function opening(v,n,work){
   const j=v.jobs[n-1],r=j.rehearsal,f=r.forecast;
   const gain=f.now.gain||f.next.gain;
-  const points=f.canReset?r.points:f.next.amount;
+  const points=f.now.gain?r.points:f.requirement;
   const jobs=v.jobs.slice();
   jobs[n-1]={...j,rehearsal:{...r,record:r.record+gain}};
   const ratio=rate({...v,jobs})/v.perSecond;
@@ -636,7 +699,7 @@ export function opening(v,n,work){
     F.openCost(number(partEchoes(v,n)),number(points))];
   const left=Math.ceil(f.requirement-r.points);
   const price=number(partEchoes(v,n));
-  const line=f.canReset?F.openingPrice(ratio,price):F.openingWait(left,quote.points>0?Math.ceil((f.requirement-r.points)/quote.points):0);
+  const line=f.canReset?F.openingPrice(ratio,price):f.now.gain?F.shortBy(number(Math.ceil(partEchoes(v,n)-v.echoes))):F.openingWait(left,quote.points>0?Math.ceil((f.requirement-r.points)/quote.points):0);
   return {lines,ratio,fill,line};
 }
 export function library($,v,h,story,entry,sample){

@@ -189,12 +189,12 @@ assert.ok(!performance.get('earlyReturn').dataset.credit);
 
 performance.click('tour');
 assert.match(performance.get('termstour').textContent,/Leave.*keep/);
-assert.ok(performance.get('ratestour').hidden);
+assert.ok(!performance.get('ratestour').hidden);
 assert.ok(visible(performance,'square') && visible(performance,'loft'));
 performance.hold('loft');
 for(let i=0;i<900 && !performance.get('returnChart').open;i++){performance.frame();performance.skipScene();}
 assert.equal(company(performance).tours,1);
-assert.equal(performance.get('cameBack').textContent,W.regained);
+assert.equal(performance.get('cameBack').textContent,W.frame.resultTitles.tour);
 assert.ok(performance.get('returnChart').open);
 unique(performance,'returnChart','watchman');
 assert.match(tree(performance.get,'returnChart')[0].label,/Booking|Tour/i);

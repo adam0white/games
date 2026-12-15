@@ -207,6 +207,14 @@ export function environment() {
   return get;
 }
 
+// Like a browser navigation, each test page evaluates its own URL flags.
+import {registerHooks} from 'node:module';
+registerHooks({resolve(name,context,next){
+  const found=next(name,context);
+  if(name==='../kit/pause.js' && context.parentURL?.includes('main.js?test='))
+    return {...found,url:found.url+new URL(context.parentURL).search};
+  return found;
+}});
 let serial = 0;
 export async function page(width, height, raw, search = '', hidden = false, autoSkip = true, cold = false, setup) {
   const get = environment(),
@@ -272,7 +280,11 @@ export async function page(width, height, raw, search = '', hidden = false, auto
     const e = new Event('pointer' + type);
     Object.defineProperty(e, 'timeStamp', { value: clock });
     // This DOM has no bubbling. Dispatch the window capture listener too.
-    if(type!=='move')window.fire('pointer'+type,{pointerId});
+    if(type!=='move'){
+      const capture=new Event('pointer'+type);
+      Object.defineProperties(capture,{target:{value:el},pointerId:{value:pointerId}});
+      window.dispatchEvent(capture);
+    }
     el.dispatchEvent(
       Object.assign(e, {
         pointerType,
@@ -378,7 +390,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
   if(!cold)idle();
   for(const fn of next.splice(0))fn(clock);skipScene();
   observer?.(get,labels,store.get(key),host.run,snapshot);
-  return { target:()=>rung, warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, reads, click, press, place, key };
+  return { elapse:ms=>{clock+=ms;}, target:()=>rung, warm:host.warm,leave,snapshot,goPage,hold,skipScene, idle, get, event, frame, frames, state, store, reads, click, press, place, key };
 }
 
 // Locate the cut paper moon by its unblurred sprite bounds. Read the
