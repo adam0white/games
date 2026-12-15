@@ -15,7 +15,7 @@ import { VERB_WORD } from '../sim/lines.ts';
 import { actionableStaffing, availableStaffing, canCoverStation } from './staffing.ts';
 
 export function noCoverWords(station: string): string {
-  return `Nobody can cover ${station} now. The cooks are unavailable or unwilling. Time runs at your chosen speed until someone can help.`;
+  return `Nobody can take over ${station} now.`;
 }
 
 /** A station the chef chose to leave empty, while that absence continues and nobody is working there. */
@@ -104,9 +104,9 @@ export function serviceStatus(s: GameState): ServiceStatus {
     const left = leftEmpty(s, missing);
     const others = missing.filter((st) => !left.includes(st));
     const leftText = left.some((st) => overdue(s, st))
-      ? `You left ${stationList(left)} empty. Nobody has gone back, and orders are waiting. Ask a cook to work there.`
+      ? `You left ${stationList(left)} empty, and orders are waiting.`
       : left.length
-        ? `You left ${stationList(left)} empty. You will not be asked about it again while ${left.length === 1 ? 'it stays' : 'they stay'} empty. You can ask a cook to work there now.`
+        ? `You left ${stationList(left)} empty.`
         : '';
     if (left.length && !others.length) return status(leftText);
     const names = stationList(others);
@@ -130,6 +130,12 @@ export function serviceStatus(s: GameState): ServiceStatus {
   if (needed.length) return status('Waiting for the cooks to finish the food.');
 
   return status('Food is ready for the pass.');
+}
+
+/** The last table that left without paying, for a few minutes: the player must not miss it. */
+export function tableLost(s: GameState): string {
+  const line = s.said.findLast((x) => x.who === 'narrator' && /^Table \d+ left after waiting/u.test(x.text));
+  return line && s.minute - line.at <= 4 ? line.text : '';
 }
 
 /** Only the nearest walkout is named; patience stays in the world's words. */

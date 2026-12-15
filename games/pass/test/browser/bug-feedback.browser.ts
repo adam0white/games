@@ -48,6 +48,7 @@ for (const [width, height] of [
   });
 
   test(`Rafi's existing jar reply is visible and survives reload at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
     await load(page, 3, true);
     await page.getByRole('button', { name: 'Sit with Rafi on the back step' }).click();

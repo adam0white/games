@@ -30,6 +30,12 @@ for (const [width, height] of [
     await keepKitchen(page, s);
     await page.goto('/');
     await page.locator('#cont').click();
+    await expect(page.locator(`#scene [data-slip="${booking.ticket}"]`).first()).toBeVisible();
+    await expect(page.locator('#scene svg')).toHaveAttribute(
+      'aria-label',
+      /which you promised to serve first/,
+    );
+    await page.locator('#more').click();
     const card = page.locator('.party-slip').filter({ hasText: episodeText(party.host) });
     await expect(card).toContainText('promised: their food first');
     await expect(card).toContainText('serve by');
@@ -43,6 +49,7 @@ for (const [width, height] of [
     await expect(
       page.locator('#chef-work, [data-cook-step], [data-cook-choice], [data-call-plate], [data-ticket]'),
     ).toHaveCount(0);
+    await page.locator('#more').click();
     await expect(page.locator('.crew button').first()).toBeVisible();
   });
 }
