@@ -37,7 +37,9 @@ if (commit !== pushed) throw new Error(`HEAD ${commit} is not origin/main ${push
 // The Lab workflow runs only for commits that touch lab/ or its workflow file. The newest such commit has the same
 // lab/ tree as HEAD, so its run is the evidence for HEAD; the build below still uses HEAD. --first-parent keeps the
 // answer on main: without it git can name a pull request's own commit, which has no run on main.
-const checked = git('log', '-1', '--first-parent', '--format=%H', commit, '--', '.', ':/.github/workflows/lab.yml') || commit;
+const checked =
+  git('log', '-1', '--first-parent', '--format=%H', commit, '--', '.', ':/.github/workflows/lab.yml') ||
+  commit;
 
 type WorkflowRun = {
   id: number;
