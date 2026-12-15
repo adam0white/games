@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
-import { archiveOf, FRAMEWORK_VERSION } from '../src/sim/hf4.ts';
+import { FRAMEWORK_VERSION } from '../src/sim/hf4.ts';
 import { CAST, castIdOf, createParty } from '../src/sim/party.ts';
 import { climberTransfer } from '../src/sim/passport.ts';
 import { newSeason } from '../src/sim/season.ts';
+import { archiveOf } from './archive.ts';
 
 it('authors every actual canonical profile and identity without editing live HF actors', () => {
   const people = createParty(42, 4620);
@@ -19,7 +20,7 @@ it('authors every actual canonical profile and identity without editing live HF 
 it('refuses active optional agendas without stripping goals or mutating the source run', async () => {
   const { climb } = newSeason(42);
   const before = archiveOf(climb);
-  await expect(climberTransfer(climb, 'oskar')).rejects.toThrow();
+  expect(() => climberTransfer(climb, 'oskar')).toThrow();
   expect(archiveOf(climb)).toEqual(before);
 });
 it('maps an explicitly authored current foreign biography as historical places and voices', async () => {

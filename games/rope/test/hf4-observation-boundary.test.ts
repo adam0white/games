@@ -1,8 +1,9 @@
 import { readRunHistory, replay as replayHF } from '@adam0white/human-framework';
 import { expect, it } from 'vitest';
 import { advanceFrame, drainAdvance, restore, snapshot } from '../src/sim/climb.ts';
-import { archiveOf, enqueue } from '../src/sim/hf4.ts';
+import { enqueue, packState } from '../src/sim/hf4.ts';
 import { newSeason } from '../src/sim/season.ts';
+import { archiveOf } from './archive.ts';
 
 it('admits a new host observation after a pending resolution and preserves cold continuation', () => {
   const { climb } = newSeason(7);
@@ -14,7 +15,7 @@ it('admits a new host observation after a pending resolution and preserves cold 
     evidenceId: 'boundary-observation',
     context: { kind: 'scarcity', value: 0.3 },
   });
-  const resumed = restore(snapshot(climb));
+  const resumed = restore(packState(climb));
   drainAdvance(climb);
   drainAdvance(resumed);
   expect(snapshot(resumed)).toBe(snapshot(climb));

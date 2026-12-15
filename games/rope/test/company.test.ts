@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { readRunHistory } from '@adam0white/human-framework';
 import { expect, it } from 'vitest';
 import { canHear, memberState, queueInput, replay, startClimb, step } from '../src/sim/climb.ts';
-import { archiveOf } from '../src/sim/hf4.ts';
+import { recordInputs } from './archive.ts';
 
 /** Authored host positions and paths, not a claim that anyone climbed to the col. */
 function atCol() {
@@ -52,16 +51,15 @@ it('an escort request produces a real HF answer and honest physical effects', ()
   expect(
     s.journal.some((j) => j.who === 'tamar' && j.text.includes('went down with Nell, roped together')),
   ).toBe(true);
+  const admitted = recordInputs();
   for (let i = 0; i < 90; i++) step(s);
-  const receipt = readRunHistory(archiveOf(s))
-    .flatMap((t) => t.inputs)
-    .find(
-      (i) =>
-        i.kind === 'action.resolved' &&
-        i.payload.person === 'tamar' &&
-        i.payload.outcome?.actionId === 'descend' &&
-        i.payload.outcome.status === 'completed',
-    );
+  const receipt = admitted.find(
+    (i) =>
+      i.kind === 'action.resolved' &&
+      i.payload.person === 'tamar' &&
+      i.payload.outcome?.actionId === 'descend' &&
+      i.payload.outcome.status === 'completed',
+  );
   expect(receipt).toBeDefined();
   if (receipt?.kind === 'action.resolved')
     expect(receipt.payload.outcome!.end - receipt.payload.outcome!.start).toBeGreaterThan(0);

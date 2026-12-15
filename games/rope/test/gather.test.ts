@@ -13,6 +13,7 @@ import {
   step,
 } from '../src/sim/climb.ts';
 import { inputPhrase } from '../src/sim/debrief.ts';
+import { packState } from '../src/sim/hf4.ts';
 import { expectArchiveReplay } from './hf-narration-proof.ts';
 
 function fixture() {
@@ -24,7 +25,7 @@ function fixture() {
 
 it('replays the full current HF archive after public pursuit inputs', () => {
   const s = startClimb(31, 3);
-  const start = snapshot(s);
+  const start = packState(s);
   queueInput(s, { t: 'lead', dir: 'up' });
   for (let i = 0; i < 10; i++) step(s);
   queueInput(s, { t: 'lead', dir: 'with', who: 'tamar' });
@@ -93,7 +94,7 @@ it('new close approach reaches pack distance without changing old pursuit', () =
 
 it('new inputs replay the complete saved state exactly', () => {
   const s = fixture();
-  const start = snapshot(s);
+  const start = packState(s);
   queueInput(s, { t: 'say', act: 'gather', to: 'tamar', with: 'nell', force: 'ask' });
   queueInput(s, { t: 'lead', dir: 'near', who: 'tamar' });
   for (let i = 0; i < 18; i++) step(s);

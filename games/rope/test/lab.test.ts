@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { queueInput, snapshot, startClimb, step } from '../src/sim/climb.ts';
-import { FRAMEWORK_VERSION } from '../src/sim/hf4.ts';
-import { exportClimb } from '../src/sim/season.ts';
+import { FRAMEWORK_VERSION, packState } from '../src/sim/hf4.ts';
+import { exportClimb, newSeason } from '../src/sim/season.ts';
 import { climbMilestones, climbScreen } from '../src/ui/labnames.ts';
 
 it('lab names are short, stable and carry no player text', () => {
@@ -44,8 +44,8 @@ it('the CSP lets the lab client reach the lab', () => {
 });
 
 it('the replay CLI reconstructs a downloaded in-progress run at its saved minute', () => {
-  const climb = startClimb(41, 3);
-  const start = snapshot(climb);
+  const { climb, season } = newSeason(41);
+  const start = season.start!;
   queueInput(climb, { t: 'promise', hour: 12 });
   step(climb);
   const dir = mkdtempSync(join(tmpdir(), 'rope-export-'));

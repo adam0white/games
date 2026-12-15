@@ -29,7 +29,7 @@ The input log records these rules. Existing tapes keep their recorded behavior. 
 
 ## Saves and replay
 
-The game saves automatically in this browser during play and when the page is hidden or left. **Resume** on the title page reconstructs an unfinished saved season. Browser storage must be available; clearing it removes the local save. Saves from an incompatible edition may not load.
+The game saves automatically in this browser during play and when the page is hidden or left. **Resume** on the title page opens an unfinished season where it was saved. Browser storage must be available; clearing it removes the local save. A season made in an earlier version cannot continue: the title page says so and offers a new season.
 
 **Menu → Playback speed** offers Auto, Slow, Normal and Fast. The menu offers a run download, the separate file-session importer and the title page. **Debug**, beside **Lab privacy**, starts collapsed and shows diagnostic version information. File sessions keep progress in memory and require a download before closing. They preserve the native saved season and acquire no browser-history ownership.
 

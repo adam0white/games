@@ -321,6 +321,9 @@ importers:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
+      fake-indexeddb:
+        specifier: 6.2.9
+        version: 6.2.9
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4

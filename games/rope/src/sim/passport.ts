@@ -13,7 +13,7 @@ import {
   preparePersonaLife,
 } from '@adam0white/lab-client';
 import type { ClimbState } from './climb.ts';
-import { ACTIONS, archiveOf, hfRunOf, need } from './hf4.ts';
+import { ACTIONS, hfRunOf, need, type RunCheck, runCheck, stateStamp } from './hf4.ts';
 import { CAST, castIdOf } from './party.ts';
 export const RULES = 'rope-hf4-1';
 export const DIALECT = 'rope-hf4-cast/1';
@@ -197,7 +197,18 @@ export function checkChapter(chapter: Chapter) {
       throw Error('The saved claim has no matching season ownership.');
   }
 }
-export async function climberTransfer(state: ClimbState, personId: string) {
+const checks = new WeakMap<ClimbState, { stamp: string; check: RunCheck }>();
+/** Five people leave from the same moment, so the Run is checked once. */
+function sourceCheck(state: ClimbState): RunCheck {
+  const stamp = stateStamp(state);
+  let known = checks.get(state);
+  if (known?.stamp !== stamp) {
+    known = { stamp, check: runCheck(state) };
+    checks.set(state, known);
+  }
+  return known.check;
+}
+export function climberTransfer(state: ClimbState, personId: string) {
   if (state.hfQueue.length || state.hfPhase)
     throw Error('This season has pending simulation work. Continue before saving shared history.');
   const id = castIdOf(personId),
@@ -217,22 +228,17 @@ export async function climberTransfer(state: ClimbState, personId: string) {
   if (portablePart?.select !== 'persona' || calendarPart?.select !== 'calendar')
     throw Error('The complete portable history is unavailable.');
   const portable = validatePortablePerson(portablePart.value),
-    raw = canonicalPersona(archiveOf(state));
-  const sha256 = Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))),
-    (b) => b.toString(16).padStart(2, '0'),
-  ).join('');
+    { sha256, atMs } = sourceCheck(state);
   return {
-    raw,
     transfer: {
       castPassport: `hf-portable-person/${portable.version}`,
       sourceRole: personId,
       portable,
       calendar: calendarPart.value,
-      checkpoint: { sha256, atMs: JSON.parse(raw).current.at },
+      checkpoint: { sha256, atMs },
     },
     limitations: [
-      'The complete original community Run remains in the local source archive. A new opening maps remembered identities and clocks; it does not record travel, healing or new qualifications.',
+      'The season this person left can be played again from its seed and inputs. A new opening maps remembered identities and clocks; it does not record travel, healing or new qualifications.',
     ],
   };
 }

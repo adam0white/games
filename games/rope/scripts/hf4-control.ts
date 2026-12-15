@@ -1,10 +1,8 @@
-import { readRunHistory } from '@adam0white/human-framework';
 /** Technical public-HF control. No browser, model calls or private actor mutation. */
 
 import { performance } from 'node:perf_hooks';
-import { replay as replayHF } from '@adam0white/human-framework';
 import { advanceFrame, queueInput, replay, snapshot, startClimb, step } from '../src/sim/climb.ts';
-import { archiveOf } from '../src/sim/hf4.ts';
+import { packState, runCheck } from '../src/sim/hf4.ts';
 import { SEASON } from '../src/sim/mountain.ts';
 import { dayOfClimb, newSeason, valley } from '../src/sim/season.ts';
 
@@ -27,7 +25,7 @@ while (climb.minute < startingMinute + 110 || climb.hfPhase) {
 const climbElapsedMs = performance.now() - started;
 const percentile = (values: number[], p: number) =>
   values.toSorted((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * p))];
-const initial = archiveOf(climb);
+const climbEnd = climb.minute;
 if (snapshot(replay(season.start!, climb.inputs, climb.minute)) !== snapshot(climb))
   throw Error('Game replay mismatch');
 console.log(
@@ -46,8 +44,7 @@ console.log(
       0.95,
     ),
     framesOver10ms: frames.filter((f) => f.wallMs > 10).length,
-    transactions: readRunHistory(initial).length,
-    bytes: Buffer.byteLength(snapshot(climb)),
+    bytes: Buffer.byteLength(packState(climb)),
     path: climb.members.find((m) => m.id === 'oskar')!.path,
   }),
 );
@@ -56,29 +53,20 @@ const target = dayOfClimb(2) * 1440 + SEASON[1]!.startMinuteOfDay;
 const valleyStarted = performance.now(),
   cpuStarted = process.cpuUsage();
 valley(climb, target);
-const continued = startClimb(7, dayOfClimb(2), undefined, SEASON[1]!.id, 2, archiveOf(climb), climb.hfActive);
-const continuedOpening = snapshot(continued);
+const continued = startClimb(7, dayOfClimb(2), undefined, SEASON[1]!.id, 2, climb);
+const continuedOpening = packState(continued);
 for (let i = 0; i < 3; i++) step(continued);
 if (snapshot(replay(continuedOpening, continued.inputs, continued.minute)) !== snapshot(continued))
   throw Error('Continued game replay mismatch');
-const full = archiveOf(continued),
-  serialized = snapshot(continued);
 const valleyCpuMs = Object.values(process.cpuUsage(cpuStarted)).reduce((a, b) => a + b, 0) / 1000;
-const replayStarted = performance.now(),
-  replayed = replayHF(full);
-if (!replayed.ok || replayed.value.fullHash !== full.hashes.full) throw Error(JSON.stringify(replayed));
 console.log(
   JSON.stringify({
     stage: 'valley-and-next-opening',
-    from: initial.current.at / 60000,
+    from: climbEnd,
     to: target,
-    elapsedMs: replayStarted - valleyStarted,
+    elapsedMs: performance.now() - valleyStarted,
     cpuMs: valleyCpuMs,
-    transactions: readRunHistory(full).length,
-    archiveBytes: Buffer.byteLength(JSON.stringify(full)),
-    stateBytes: Buffer.byteLength(serialized),
-    fullHash: full.hashes.full,
-    replayMs: performance.now() - replayStarted,
-    replayExact: replayed.ok,
+    stateBytes: Buffer.byteLength(packState(continued)),
+    runSha256: runCheck(continued).sha256,
   }),
 );

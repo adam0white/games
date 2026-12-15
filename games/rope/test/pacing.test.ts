@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type ClimbState, snapshot, step } from '../src/sim/climb.ts';
+import { forkState } from '../src/sim/hf4.ts';
 import { newSeason, type SeasonState } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 import { displayText } from '../src/ui/plain-english.ts';
@@ -122,7 +123,7 @@ it('stops a fast walk at its first delivered event, discards overshoot and prese
       (b) => b.getAttribute('aria-label') === 'Skip to the next event' && !b.hidden,
     ),
   ).toBe(true);
-  const expected: ClimbState = JSON.parse(snapshot(d.climb));
+  const expected = forkState(d.climb);
   const before = skipEventStamp(expected);
   let count = 0;
   do {
