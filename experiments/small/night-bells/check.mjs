@@ -95,7 +95,7 @@ async function touch(page, selector) {
 
 async function geometry(page, label) {
   const g = await page.evaluate(() => {
-    const visible = [...document.querySelectorAll('button')].filter(el => {
+    const visible = [...document.querySelectorAll('button:not(.lab-notice button)')].filter(el => { // the notice's two words in a line of text are links
       const r = el.getBoundingClientRect(), c = getComputedStyle(el);
       return r.width && r.height && c.visibility !== 'hidden' && c.display !== 'none';
     });

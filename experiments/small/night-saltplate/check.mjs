@@ -108,7 +108,7 @@ async function checkBounds(page, ids) {
     const control = page.locator(`#${id}`);
     assert.ok(await control.isVisible(), `${id} is visible`);
     const { x, y, width, height } = await control.boundingBox();
-    assert.ok(width >= 44 && height >= 44, `${id} has a 44 × 44 CSS-pixel target`);
+    assert.ok(width >= 44 && height >= 44, `${id} has a 44 × 44 CSS-pixel target, not ${width} × ${height}`);
     assert.ok(x >= 0 && y >= 0 && x + width <= viewport.width + 0.5 && y + height <= viewport.height + 0.5,
       `${id} fits in viewport: ${JSON.stringify({ x, y, width, height, viewport })}`);
   }
