@@ -10,6 +10,7 @@ import { type phoneStage, telemetryNotice } from '@adam0white/lab-kit';
 import { RESIDENTS, RIDS, type Rid } from '../sim/building-cast.ts';
 import { decodeBuildingWorld } from '../sim/building-decode.ts';
 import { canReplyBuilding } from '../sim/hf-player-actions.ts';
+import type { ReplayProgress } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint } from '../sim/hf-run.ts';
 import { activeContestedSituation, canResolveContestedSituation } from '../sim/hf-situations.ts';
 import { canAskFund } from '../sim/hf-stories.ts';
@@ -134,11 +135,17 @@ const reader = {
     candidates.clear();
   },
 };
-async function ownerCandidate(operation: OwnerOperation) {
+async function ownerCandidate(operation: OwnerOperation, onProgress?: ReplayProgress, signal?: AbortSignal) {
   const owner = createNativeOwner();
   candidates.add(owner);
+  signal?.addEventListener('abort', () => {
+    // The week on screen outlives the title that prepared it.
+    if (owner === activeOwner) return;
+    candidates.delete(owner);
+    owner.dispose();
+  });
   try {
-    const view = await owner.update(operation);
+    const view = await owner.update(operation, onProgress);
     if (owner.disposed) throw new DOMException('The game was discarded.', 'AbortError');
     bindNativeOwner(view.world, owner);
     return view;
@@ -589,7 +596,19 @@ async function restoreRecoveryNotebook(value: NativeNotebook): Promise<GameState
   });
 }
 async function restoreNotebook(value: unknown, file = false): Promise<GameState> {
-  const view = await readInBackground(() => ownerCandidate({ kind: 'notebook', input: value }));
+  return readInBackground(() => openNotebook(value, file));
+}
+async function openNotebook(
+  value: unknown,
+  file = false,
+  onProgress?: ReplayProgress,
+  signal?: AbortSignal,
+): Promise<GameState> {
+  const view = await ownerCandidate(
+    { kind: 'notebook', input: value, ...(file ? {} : { resume: true }) },
+    onProgress,
+    signal,
+  );
   try {
     if (view.legacyMathRecovered) legacyMathRecoveries.add(view.world);
     restoreCastReceipts(view.world, view.receipts, file);
@@ -599,6 +618,62 @@ async function restoreNotebook(value: unknown, file = false): Promise<GameState>
     discardCandidate(view.world);
     throw error;
   }
+}
+/** A saved week that a worker rebuilds while the title is on screen. */
+type PreparedNotebook = {
+  source: NativeNotebook;
+  done: number | null;
+  settled: boolean;
+  /** Its worker has stopped, so a later tap needs another replay. */
+  readonly stopped: boolean;
+  result: Promise<{ world: GameState } | { error: unknown }>;
+  discard(): void;
+};
+let titlePreparation: PreparedNotebook | undefined;
+function discardPreparation() {
+  titlePreparation?.discard();
+  titlePreparation = undefined;
+}
+function prepareNotebook(source: NativeNotebook, changed: () => void): PreparedNotebook {
+  const abort = new AbortController();
+  let cancelled = false;
+  let opened: GameState | undefined;
+  const prepared: PreparedNotebook = {
+    source,
+    done: 0,
+    settled: false,
+    get stopped() {
+      return cancelled || (!!opened && nativeOwner(opened).disposed);
+    },
+    result: openNotebook(
+      source,
+      false,
+      (done) => {
+        prepared.done = done;
+        changed();
+      },
+      abort.signal,
+    )
+      .then(
+        (world) => {
+          opened = world;
+          return { world };
+        },
+        (error: unknown) => {
+          cancelled = error instanceof Error && error.name === 'AbortError';
+          return { error };
+        },
+      )
+      .finally(() => {
+        prepared.settled = true;
+        changed();
+      }),
+    discard: () => {
+      cancelled = true;
+      abort.abort();
+    },
+  };
+  return prepared;
 }
 async function continueNotebook(
   value: unknown,
@@ -932,6 +1007,7 @@ async function begin(
             : revision,
       );
       promoteOwner(s);
+      discardPreparation();
       ui.s = s;
       tutorialTask = s.inputs.length === 0 ? (openTasks(s)[0]?.id ?? null) : null;
       tutorialActive = tutorialTask !== null;
@@ -1258,8 +1334,9 @@ async function titlePage() {
     fileChooser();
     return;
   }
-  const serial = ++loadSerial;
+  let serial = ++loadSerial;
   reader.cancel();
+  discardPreparation();
   pendingLoads++;
   let loaded: NativeNotebook | null;
   let loadedRevision = titleRevision;
@@ -1334,20 +1411,51 @@ async function titlePage() {
       if (unopened) downloadUnopened(unopened.value);
     });
   const continueButton = app().querySelector<HTMLButtonElement>('[data-a=continue]');
+  const openingLabel = savedState ? `Opening ${dayName(dayOf(savedState.minute))}…` : '';
+  let opening = false;
+  const showOpening = () => {
+    if (!continueButton) return;
+    continueButton.disabled = opening;
+    const done = titlePreparation?.done;
+    continueButton.textContent = !opening
+      ? 'Check and continue'
+      : !titlePreparation || titlePreparation.settled || done === 1
+        ? `${openingLabel} last checks`
+        : typeof done === 'number'
+          ? `${openingLabel} ${Math.floor(done * 100)}%`
+          : openingLabel;
+  };
+  /** The replay of the save now shown. It starts before the player taps, and a
+   * tap joins it. A replaced save or a cancelled replay starts again. */
+  const prepare = (): PreparedNotebook | undefined => {
+    if (!saved || !savedState) return;
+    if (titlePreparation?.source !== saved || titlePreparation.stopped) discardPreparation();
+    titlePreparation ??= prepareNotebook(saved, showOpening);
+    return titlePreparation;
+  };
   let verification: Promise<void> | undefined;
   const verify = () => {
-    if (!verifyCheckpoint || serial !== loadSerial) return;
+    if (!verifyCheckpoint) return;
     verification ??= verifyCheckpoint()
       .then((replacement) => {
-        if (!replacement || serial !== loadSerial) return;
+        if (!replacement) return;
+        // Storage already holds the repair, so another check would not return it.
+        saved = replacement;
+        if (serial !== loadSerial) return;
         const state = decodeBuildingWorld(replacement.engine.world);
-        saved = cachedSaved = replacement;
+        cachedSaved = replacement;
+        prepare();
         app().querySelector('.title-notebook')?.insertAdjacentHTML('afterend', titleNotebook(state));
         app().querySelector('.title-notebook')?.remove();
       })
       .catch((error) => {
-        if (serial !== loadSerial) return;
+        if (serial !== loadSerial) {
+          // Another action owns the page. Check again if the player returns here.
+          verification = undefined;
+          return;
+        }
         saved = null;
+        discardPreparation();
         if (error instanceof SaveRevisionError) {
           saveConflict = true;
           saveFailure = error.message;
@@ -1357,40 +1465,38 @@ async function titlePage() {
       });
     return verification;
   };
-  if (verifyCheckpoint) requestAnimationFrame(() => requestAnimationFrame(verify));
-  continueButton?.addEventListener('click', async () => {
-    if (!saved || !savedState) return;
-    continueButton.disabled = true;
-    continueButton.textContent = 'Checking notebook…';
-    const clicked = saved;
-    const checked = verify();
-    // Prepare the owner while storage checks the journal. A repaired checkpoint
-    // or a failed check makes this candidate ineligible to become active.
-    const prepared = restoreNotebook(clicked).then(
-      (world) => ({ world }),
-      (error: unknown) => ({ error }),
+  // Paint the title first. Then rebuild the week and check its journal at once,
+  // so both are usually finished, or well under way, when the player taps.
+  if (savedState)
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (serial !== loadSerial) return;
+        prepare();
+        verify();
+      }),
     );
-    const discardPrepared = () => {
-      void prepared.then((result) => {
-        if ('world' in result) discardCandidate(result.world);
-      });
-    };
+  continueButton?.addEventListener('click', async () => {
+    if (!saved || !savedState || opening) return;
+    // This title is on screen, so a cancelled or failed start no longer owns it.
+    serial = loadSerial;
+    opening = true;
+    prepare();
+    showOpening();
     try {
-      await checked;
-      if (serial !== loadSerial || !saved) discardPrepared();
-      else if (saved === clicked) {
-        await continueNotebook(saved, false, displayedRevision, async () => {
-          const result = await prepared;
-          if ('error' in result) throw result.error;
-          return result.world;
-        });
-      } else {
-        discardPrepared();
-        await continueNotebook(saved, false, displayedRevision);
-      }
+      await verify();
+      // A failed check leaves no save to open. A repaired one has replaced the replay.
+      const prepared = serial === loadSerial ? prepare() : undefined;
+      if (!saved || !prepared) return;
+      await continueNotebook(saved, false, displayedRevision, async () => {
+        const result = await prepared.result;
+        // An opened or failed world is used once. A later tap prepares another.
+        if (titlePreparation === prepared) titlePreparation = undefined;
+        if ('error' in result) throw result.error;
+        return result.world;
+      });
     } finally {
-      continueButton.disabled = false;
-      continueButton.textContent = 'Check and continue';
+      opening = false;
+      showOpening();
     }
   });
   const fresh = () => startFresh();
