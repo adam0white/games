@@ -529,8 +529,10 @@ const again = () => { noteVisit(); drawSince(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
 
 // ---------- the controls ----------
-// Two switches side by side above the games, in one style: List (pressed: the list; not pressed: the Trailer) and Motion
-// (pressed: the previews move). They are changed in place, so the keyboard keeps its place.
+// Two controls side by side above the games: List, a button that is pressed while the list shows (not pressed: the
+// Trailer), and Motion, an on/off switch (role switch, a knob in a track) for the moving previews. Until 2026-12-15 both
+// were pressed-state pills, which read as one two-way view switch with both sides pressed. They are changed in place, so
+// the keyboard keeps its place.
 function drawView() {
   const b = $('view'), on = val('look') === 'list';
   b.hidden = false; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('off', !on);
@@ -541,7 +543,7 @@ $('view').addEventListener('click', () => { pick('look', val('look') === 'list' 
 // tooltip says why; a press plays the loops all the same.
 function drawMotion() {
   const b = $('motion'), off = still(), why = off && !choice() && forced();
-  b.hidden = false; b.classList.toggle('off', off); b.setAttribute('aria-pressed', String(!off));
+  b.hidden = false; b.classList.toggle('off', off); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(!off));
   b.replaceChildren(el('span', 'ico'), el('span', '', t('motion')));
   if (why) b.title = t('motionLess'); else b.removeAttribute('title');
 }

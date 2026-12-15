@@ -12,6 +12,8 @@
 //   hub:opened   { <slug>: 'YYYY-MM-DD' | ms }: the small games' home writes the UTC day a game was opened from it
 //                (small/marks.js markOpened). The root page writes the time a game link on it is pressed (openedNext,
 //                below): ms for a main game, the small home's day form for a small game, so marks.js reads its own form.
+//                kit/home.js homeStarted writes the UTC day when a run starts in a game wrapped with home() and the
+//                game has no entry yet (2026-12-15), so a game reached by a direct link is not "New".
 //                It is the only evidence for Haul and Crumbwar (served from another origin for now) and for Exile (a Unity
 //                build that saves to IndexedDB, which this page cannot read without opening it).
 //   Each main game's own save. The Fox Ate the Moon keeps a timestamp, Lantern a day.

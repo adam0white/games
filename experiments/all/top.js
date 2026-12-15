@@ -4,7 +4,7 @@
 //   Account  a person icon linking to /you/ (on /you/ itself, marked as the current page). From 700 px it also says
 //            "Account". When the account has newer saves or a choice waits (the root page's pass, hub.js), a dot shows on
 //            the icon, the full words are its name and tooltip, and from 1024 px they replace "Account".
-//   Globe    an icon only. A press opens a small menu: English, Türkçe (the one in use checked) and "Request another
+//   Globe    an icon only. A press adds a small menu to the page (a close takes it out again): English, Türkçe (the one in use checked) and "Request another
 //            language…", which opens kit/lang.js's request form.
 // Markup each page writes (so the header has its size before any script runs; hub.css or small/style.css sizes it):
 //   <span class="top-tools"><a class="top-acct" id="acct" href="/you/">…</a><button id="lang" class="lang" hidden></button></span>
@@ -45,7 +45,7 @@ export function topBar({ lang, pick, doc = document } = {}) {
   let state = null;
   style();
   button.innerHTML = GLOBE; button.hidden = false;
-  button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', 'topLangMenu');
+  button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false');
   const menu = doc.createElement('div'); menu.className = 'top-menu'; menu.id = 'topLangMenu'; menu.setAttribute('role', 'menu'); menu.hidden = true;
   const item = (role, code) => {
     const b = doc.createElement('button'); b.type = 'button'; b.setAttribute('role', role); b.tabIndex = -1;
@@ -56,22 +56,23 @@ export function topBar({ lang, pick, doc = document } = {}) {
   const sep = doc.createElement('div'); sep.className = 'sep'; sep.setAttribute('role', 'separator');
   const ask = item('menuitem'); ask.className = 'ask';
   menu.append(...choices, sep, ask);
-  button.after(menu);
-  // kit/lang.js's own "+", made beside an anchor in the menu and never shown; the last row presses it.
-  const anchor = doc.createElement('span'); anchor.hidden = true; menu.after(anchor);
+  // The menu is in the page only while it is open (2026-12-15): a reader that ignores the hidden attribute listed the
+  // closed menu, its check mark and the "+" below after the globe on every page.
+  // kit/lang.js's own "+", made beside an anchor that is never in the page; the last row presses it.
+  const holder = doc.createElement('div'), anchor = doc.createElement('span'); holder.append(anchor);
   // lang.js styles it display: inline-flex, which beats the hidden attribute, so it is hidden inline too.
   const plus = langAsk(anchor, { lang }).button; plus.hidden = true; plus.style.display = 'none'; plus.tabIndex = -1;
   const rows = () => [...choices, ask];
 
   const isOpen = () => !menu.hidden;
   function open(focus = 'current') {
-    menu.hidden = false; button.setAttribute('aria-expanded', 'true');
+    button.after(menu); menu.hidden = false; button.setAttribute('aria-expanded', 'true'); button.setAttribute('aria-controls', 'topLangMenu');
     const cur = choices.find(b => b.getAttribute('aria-checked') === 'true') ?? choices[0];
     (focus === 'last' ? ask : cur).focus();
   }
   function close(back = true) {
     if (!isOpen()) return;
-    menu.hidden = true; button.setAttribute('aria-expanded', 'false');
+    menu.hidden = true; menu.remove(); button.setAttribute('aria-expanded', 'false'); button.removeAttribute('aria-controls');
     if (back) button.focus();
   }
   button.addEventListener('click', () => (isOpen() ? close() : open()));

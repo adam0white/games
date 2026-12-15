@@ -25,6 +25,8 @@ export const OLD = 'https://play.adamwhite.work';
 export const NEW = 'https://pocketpicnic.party';
 export const MOVE_PATH = '/move/';
 export const FORMAT = 'play-move/1';
+// Site keys that are maps by game slug; importSite joins them (see there).
+const BY_GAME = ['hub:opened', 'hub:results'];
 // Fragment parts: Chromium and WebKit drop a navigation whose URL passes about 2 MB (measured 2026-12-09: 1.9 MB
 // arrived, 4 MB did not). 400 000 characters leaves room for every browser and the rest of the URL.
 export const PART = 400_000;
@@ -240,9 +242,23 @@ export async function importSite(payload, storage = localStorage, { replace = []
     for (const key of local) storage.setItem(key, payload.localStorage[key]);
     report.brought.push(slug);
   }
-  // Site keys: only where this origin has none.
+  // Site keys: only where this origin has none. The homes' two maps by game (hub:opened, hub:results) are joined
+  // instead: a game page writes them (kit/home.js: a finished run, and since 2026-12-15 a started one), so one run played
+  // here before the move would otherwise leave every other game's entry behind. This origin's entry for a game wins.
   for (const [key, value] of Object.entries(payload.localStorage ?? {})) {
-    if (groupOf(key) !== 'site' || storage.getItem(key) !== null) continue;
+    if (groupOf(key) !== 'site') continue;
+    const here = storage.getItem(key);
+    if (here !== null && BY_GAME.includes(key)) {
+      try {
+        const mine = JSON.parse(here), theirs = JSON.parse(value), map = v => v && typeof v === 'object' && !Array.isArray(v);
+        if (map(theirs) && (map(mine) || mine === null)) {
+          const joined = { ...theirs, ...(mine ?? {}) };
+          if (Object.keys(joined).length !== Object.keys(mine ?? {}).length) { storage.setItem(key, JSON.stringify(joined)); report.site++; }
+        }
+      } catch { /* an unreadable map on either side: this origin's stays */ }
+      continue;
+    }
+    if (here !== null) continue;
     storage.setItem(key, value); report.site++;
   }
   // Unsent lab records: added to this origin's queue, once each. The old address deletes its copy only after this

@@ -129,10 +129,10 @@ test('hub:seen: a new visit after six hours moves at to prev; within six hours n
 
 test('what is new since the last visit: the newest entry, and how many more', () => {
   assert.equal(newsSince(NEWS, undefined), null, 'a first visit says nothing');
-  assert.equal(newsSince(NEWS, Date.parse('2026-12-05T00:00:00Z')), null, 'nothing newer, no line');
+  assert.equal(newsSince(NEWS, Date.parse(NEWS[0].at)), null, 'nothing newer, no line');
   const all = newsSince(NEWS, Date.parse('2026-11-01T00:00:00Z'));
   assert.equal(all.entry.id, NEWS[0].id); assert.equal(all.more, NEWS.length - 1);
-  const two = newsSince(NEWS, Date.parse('2026-12-01T03:00:00Z'));
+  const two = newsSince(NEWS.filter(n => n.at < '2026-12-01T05'), Date.parse('2026-12-01T03:00:00Z'));
   assert.deepEqual([two.entry.id, two.more], ['lantern-daily-start', 1]);
   assert.equal(newsSince([{ at: 'nope' }, null], 0), null);
 });
