@@ -83,9 +83,25 @@ export function installTravel(el,enabled,move,reduced){
 
 // Work against the monotonic clock. Releasing early, scrolling away,
 // losing capture, hiding or replacing a sheet must never spend anything.
-export function holdToCommit(button,commit){
-  let active,started;
-  const cancel=()=>{active=null;css(button,'--held','0turn');};
+export function holdToCommit(button,commit,tapHold,confirmLabel,assist=false){
+  let active,started,armed=false;
+  const cancel=()=>{
+    active=null;css(button,'--held','0turn');
+    if(armed){
+      armed=false;
+      delete button.dataset.confirm;
+      button.removeAttribute('aria-description');
+    }
+  };
+  // A second deliberate activation is equivalent to a completed hold.
+  // No timeout. Leaving the control cancels either kind of confirmation.
+  function confirm(){
+    if(button.disabled || button.hidden || document.hidden)return cancel();
+    if(armed){cancel();commit();return;}
+    armed=true;
+    button.dataset.confirm=confirmLabel;
+    button.setAttribute('aria-description',confirmLabel);
+  }
   const advance=()=>{
     if(active==null)return;
     if(document.hidden || button.disabled || button.hidden)return cancel();
@@ -95,6 +111,8 @@ export function holdToCommit(button,commit){
   };
   function begin(id){
     if(active!=null || button.disabled || button.hidden)return;
+    if(id==='key')button.focus?.({preventScroll:true});
+    if(!tapHold())cancel();
     started=performance.now();active=id;
     if(id!=='key')button.setPointerCapture(id);
     advance();
@@ -105,15 +123,25 @@ export function holdToCommit(button,commit){
     const r=button.getBoundingClientRect();
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)cancel();
   });
-  for(const name of ['lostpointercapture','pointercancel','blur'])button.addEventListener(name,cancel);
-  button.addEventListener('pointerup',e=>{if(active===e.pointerId){advance();cancel();}});
-  for(const name of ['blur','resize'])addEventListener(name,cancel);
-  document.addEventListener('visibilitychange',cancel);
+  button.addEventListener('blur',cancel);
+  for(const name of ['lostpointercapture','pointercancel'])
+    button.addEventListener(name,e=>{if(active===e.pointerId)cancel();});
+
+  button.addEventListener('pointerup',e=>{
+    if(active!==e.pointerId)return;
+    advance();
+    if(active===null)return;
+    active=null;css(button,'--held','0turn');
+    if(assist){cancel();commit();}
+    else if(tapHold())confirm();else cancel();
+  });
+  button.addEventListener('click',e=>{
+    if(e.detail!==0 || active!=null || button.disabled || button.hidden || document.hidden)return;
+    if(assist)commit();else begin('key');
+  });
   button.addEventListener('keydown',e=>{
     if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat)begin('key');}
   });
-  addEventListener('keyup',e=>{
-    if(active==='key' && [' ','Enter'].includes(e.key)){advance();cancel();}
-  });
-  return {cancel,advance,begin};
+  return {button,cancel,advance,begin,get busy(){return active!=null || armed;}};
+
 }

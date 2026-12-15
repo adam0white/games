@@ -43,6 +43,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Alibi | `/alibi/` | Left and Right step the time. Number keys pick a suspect. Enter goes to the alibi time, or accuses once one is picked. N opens the notebook. |
 | Borrowed Time | `/borrowed/` | The powers are buttons (Tab, then Enter). In the gallery, arrows move the ring and Enter or Space shows the role. |
 | Fix-It Stall | `/fixit/` | Hold Space to work on the item. |
+| The Fox Ate the Moon | `/fox/` | Space or Enter takes hold and stays held; press again to lift. Arrows slide (Shift: fine). Press Space twice to confirm a Bow, Tour or School. Escape or P pauses. For tap-only play and later stages: `?labRunSource=agent&labAssist=1&labStage=first-bow` (or `bird`, `tour`, `school`, `street`, `night`); every switch is in `experiments/fox/NOTES.md`, "Keyboard and assisted play". |
 | Two Advisors, Know Each Other | `/advisors/`, `/pair/` | Buttons only: Tab and Enter. |
 
 ## Not yet keyboard-playable or not checked

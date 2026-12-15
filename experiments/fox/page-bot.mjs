@@ -102,19 +102,16 @@ export function handFor(save, w, h, event, player) {
       }
     }
     const move = (player ?? job.bots.careful)(sim);
-    // Continue Call with a pointer when the bar changes.
-    const input = run.job===5 && move.key==='start' && sim.view().bank
+    // Start and continue Call with the same pointer used to flick.
+    // Enter is a latched hand, so mixing it into a pointer run loses the grip.
+    const input = run.job===5 && move.key==='start'
       ? {down:true,x:.5,y:.72} : move;
-    if (input.key === 'start') {
-      window.fire('keydown', { key: 'Enter' });
-      window.fire('keyup', { key: 'Enter' });
-    }
     if (held || input.down)
       event(
         !held ? 'down' : input.down ? 'move' : 'up',
         run.job === 5 ? w / 2 + ((input.x ?? 0.5) - 0.5) * Math.min(w, h) : (input.x ?? 0.5) * w,
         undefined,
-        w<=600 ? h*(run.job===8 && sim.view().phase==='ready'?.3*.65:fingerY(run.job,input.y??.5,w/h)) : run.job === 5 ? h * 0.72 + ((input.y ?? 0.72) - 0.72) * Math.min(w, h) : (input.y ?? 0.5) * h
+        w<=600 ? h*(run.job===8 && sim.view().phase==='ready'?.3*.65:fingerY(run.job,input.y??(run.job===5?.72:.5),w/h)) : run.job === 5 ? h * 0.72 + ((input.y ?? 0.72) - 0.72) * Math.min(w, h) : (input.y ?? 0.5) * h
       );
     held = !!input.down;
     sim.step(input);
@@ -199,7 +196,7 @@ export async function play(w, h, verbose) {
       const target=rungTarget();
       const suffix=target==='encore'?'':target;
       assert.ok(!get('terms'+suffix).hidden);
-      assert.equal(get('rates'+suffix).hidden,run.manual[target]<3);
+      assert.equal(get('rates'+suffix).hidden,target!=='encore' && run.manual[target]<3);
       if(target==='tour'){tap('loft');toured=true;}
       else {
         tap('reset');

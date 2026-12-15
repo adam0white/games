@@ -107,7 +107,7 @@ const F=W.frame;
     s.invited=true;s.jobs[0].rehearsal.points=0;
     const p=await load(raw);
     for(const n of [1,2,3,4,5,6,7]){
-      if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-2].children[0].click();}
+      if(n>1){p.goPage('parts');p.press('partTitle');p.get('rigs').children[n-1].children[0].click();}
       const el=p.get('climb');
       verb(el.textContent);
       if(n===1||n===7)assert.equal(el.textContent,'Learn Answer · lesson ›');
@@ -144,7 +144,7 @@ const F=W.frame;
   console.log('PASS School effects, first visit only, roster and Book');
 }
 {
-  for(const version of ['0.37.1','0.39.1',VERSION]){
+  for(const version of ['0.37.1','0.39.1','0.42.0','0.43.0',VERSION]){
     const raw=fresh('answer-unlocked'),h=raw.run,s=h.company;
     for(const k of ['bowHint','holdHint','heldReset','autoHint','helperHint','schoolHint','triedTrick','moves'])delete h[k];
     s.version=version;s.encores=29;s.encore.gross=2e7;
@@ -153,7 +153,7 @@ const F=W.frame;
     const p=await load(raw,360,640),loaded=p.state().run;
     assert.equal(loaded.company.encores,29);
     for(const k of ['bowHint','holdHint','autoHint','helperHint','schoolHint','triedTrick'])assert.equal(loaded[k],true,k);
-    assert.ok(!loaded.after.some(m=>m.kind==='moment'&&['auto','stars'].includes(m.id)));
+    assert.deepEqual(loaded.after.filter(m=>m.kind==='moment').map(m=>m.id),[VERSION,'0.43.0','0.42.0'].includes(version)?['auto','stars']:[]);
     p.press('curtain');assert.ok(!p.get('reset').disabled);
     assert.ok(p.get('drawerNotice').hidden);
     p.press('close');p.goPage('school');assert.ok(p.get('sale').hidden);
@@ -175,7 +175,7 @@ const F=W.frame;
     for(const n of [1,6]){
       if(n===6)p.click('street');
       assert.equal(p.get('playNext').dataset.job,String(n));
-      assert.match(p.get('playNext').dataset.detail,/^about [\d.]+[KMBTQ]? · score \d+$/);
+      assert.match(p.get('playNext').dataset.detail,/^about [\d.]+[KMBTQ]? at a fair telling$/);
       assert.equal(p.get('moonTale').dataset.detail,'');
       assert.equal(h.company.jobs[n-1].showBest,undefined);
     }
@@ -340,13 +340,13 @@ function inspect(p,...roots){
   assert.ok(rows.length>=6);
   for(let i=0;i<3;i++){
     const prior=rows.map(r=>r.children[1].getAttribute('aria-label'));
-    rows[i].children[1].click();
+    p.hold(rows[i].children[1]);
     // No frame, timer or idle callback between the tap and the reads.
     assert.ok(rows[i].children[1].disabled);
     const now=rows.map(r=>[r.children[1].getAttribute('aria-label'),r.children[0].children[2].children[1].textContent]);
     const company=p.state().run.company;
     for(let k=i+1;k<rows.length;k++){
-      const job=k+2,q=resetQuote(company,'open',job,false);
+      const job=Number(rows[k].children[0].dataset.action.slice('part-'.length)),q=resetQuote(company,'open',job,false);
       assert.notEqual(now[k][0],prior[k],W.stageNames[job-1]+' still quotes the old wallet');
       assert.ok(now[k][0].endsWith(F.openCost(number(partEchoes(company,job)),number(company.jobs[job-1].rehearsal.points))));
       assert.equal(now[k][1],F.gainAt(number(q.after-rate(company))));

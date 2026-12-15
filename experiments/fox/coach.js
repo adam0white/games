@@ -170,6 +170,7 @@ export function rehearsal(job,options){
   return {
     step,show,select(i){move=Math.min(i,cuts.length-1);show();},view:()=>scene.view(),get done(){return complete;},
     get stage(){return stage;},get index(){return move;},
+    get start(){return tape[press];},
     get stroke(){return at;},get help(){return misses;},
     get message(){return message();},
     get hand(){
