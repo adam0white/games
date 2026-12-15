@@ -357,7 +357,7 @@ test('B available Bow remains takeable',async()=>{
 });
 test('B Tour holds remain enabled beside Bow advice',async()=>{
   const raw=save('bird-tour-ready'),s=raw.run.company;
-  raw.run.manual.tour=5;s.encore.age=1200;s.encore.gross=1e6;delete s.rebuild;
+  raw.run.manual.tour=5;s.bowFirst=true;s.encore.age=1200;s.encore.gross=1e6;delete s.rebuild;
   const p=await load(raw);p.click('tour');
   assert.match(p.get('rulingtour').textContent,/Bow first|Wait/);
   for(const venue of ['loft','square'])assert.ok(!p.get(venue).hidden && !p.get(venue).disabled);
@@ -427,7 +427,7 @@ test('C Street NEXT before 6 sparks',async()=>{
   assert.ok(!p.get('sparks'));
   assert.ok(p.get('open').disabled && !p.get('open').hidden);
   p.press('library');
-  assert.match(tree(p.get,'archive')[0].label,/Street.*sparks.*show.*record.*×/i);
+  assert.match(tree(p.get,'archive')[0].label,/Street sparks · ~[\d.]+ a show (?:at a fair telling|at \d+\/100).*record.*\+[\d.]+% income/i);
 });
 test('D Run waits for a new lamp press beyond the former 2.45 second end',()=>{
   const sim=street.create({mode:'production',seed:22,set:street.sets(22,8,'loft')});

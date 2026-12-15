@@ -29,8 +29,8 @@ const gear = {
   seats: { base: 1080, ratio: 2.8, power: 1 },
 };
 const items = Object.keys(gear);
-export const sparkGain=n=>.28*.78**(n-1);
 const contribution=n=>(1-.78**n)/.22;
+export const sparkGain=n=>.28*.78**(n-1)/(1+.28*contribution(n-1));
 function seatScale(s){
   const balanced=Math.min(15,s.apprentices)/3;
   return balanced?balanced/contribution(balanced):1;
@@ -53,7 +53,7 @@ export function seatPlan(s){
       const increment=power*.78**(places[k]||0);
       if(increment>strongest){next=k;strongest=increment;}
     }
-    if(!next)break;
+    if(!next || strongest<=.02*postPower)break;
     best??=next;
     places[next]=(places[next]||0)+1;
   }
@@ -432,7 +432,7 @@ export function telling(s,quality) {
 // Infinite upgrades must keep moving the number after the first rows fill.
 // One spare earns 2% of the strongest available prop post. The base
 // Light level supplies a floor while the theatre rebuilds. Part posts
-// pay twice the spare rate as well as increasing rehearsal speed.
+// increase rehearsal speed and pay less than the strongest prop.
 function practicePower(s,spare=false){
   let free=s.apprentices, parts=0;
   for(const key in s.places){
@@ -613,8 +613,8 @@ export function invitations(s) {
 export const invitedOnTour=s=>firstSeason(s) && !s.tours && s.bands[1]>0;
 // Fresh classes, indexed from nine helpers. At fifteen the old
 // geometric fallback made a bare stage wait over 17 hours for its Bow.
-const classBows=[12000,19000,21000,245000,380000,1500000,1560000];
-const classTours=[1300000,2000000,3900000,7000000,35000000,55000000,20000000];
+const classBows=[12000,19000,21000,115000,380000,1500000,1560000];
+const classTours=[1300000,2000000,4300000,7000000,35000000,55000000,20000000];
 const tuition=[5,6,7,8,21,30,32,142,255,310,510];
 function base(s, target) {
   const i = layers.indexOf(target);
@@ -629,7 +629,9 @@ function base(s, target) {
     const n=Math.min(tuition.length-1,s.apprentices-5);
     const beats=Math.floor(s.school.age/BEAT);
     const relief=Math.min(150,1+(Math.max(0,beats-10)/6)**3);
-    return (s.school.firstTour??0)+tuition[n]*1e6/relief;
+    // After two hours, count the entire class's receipts. Booking a Tour
+    // just before a long gap must not forfeit that credit on return.
+    return (beats>=24?0:(s.school.firstTour??0))+tuition[n]*1e6/relief;
   }
   if(s.kitchen && s.apprentices===5 && target==='tour')
     return 50e6/Math.max(tuitionRelief(s),1+Math.min(7,rehearsed(s,4)**3));
@@ -641,7 +643,17 @@ function base(s, target) {
     // Keep the same rehearsal relief there, limited to a 1.2× divisor.
     const relief=tuitionRelief(s);
     const discount=s.apprentices<15?Math.min(s.apprentices<12?2:7,relief):1+(relief-1)/300;
-    return classTours[row]/Math.min(discount,row<3?1.35:2);
+    // A full Night tour starts at 50M. Each of its first three
+    // rehearsals takes 10M off. At half an hour, cut another 10%
+    // so a bare stage can book a Tour without buying a prop.
+    const beats=Math.floor(s.tour.age/BEAT);
+    const price=s.apprentices<15?classTours[row]:
+      classTours[row]*(beats>=6?.9:1)+1e7*Math.max(0,3-beats);
+    // Long gaps can leave a repeat waiting for several bookings with
+    // no affordable upgrades. Credit each half hour after two hours.
+    const rehearsals=Math.max(0,Math.floor(s.tour.age/BEAT)-24);
+    const catchUp=1+Math.min(row<3?11:1,rehearsals/6);
+    return price/(Math.min(discount,row<3?1.35:2)*catchUp);
   }
   if(s.kitchen && s.apprentices>=5 && s.apprentices<15) {
     const n=s.apprentices-5;
@@ -988,6 +1000,9 @@ function reserve(s){
   if(items.includes(s.propGoal))goal=Math.max(goal,priceOf(s,s.propGoal));
   return goal*.1;
 }
+function propRate(s,k){
+  return rate({...s,gear:{...s.gear,[k]:s.gear[k]+1}});
+}
 export function buyProps(s,onPurchase){
   if(waitingForBow(s))return false;
   let best, shortest=Infinity;
@@ -996,7 +1011,7 @@ export function buyProps(s,onPurchase){
     if(!activeBuyer(s,k))continue;
     const price=priceOf(s,k);
     if(price+reserved>budget(s.echoes))continue;
-    const to=rate({...s,gear:{...s.gear,[k]:s.gear[k]+1}});
+    const to=propRate(s,k);
     const seconds=payback(price,to-from);
     if(s.kitchen && (seconds>600 || waitingForBow(s,to) ||
       s.orders.tour?.when==='peak' && ready(s,'tour') && s.tour.gross+60*to>=base(s,'tour')))continue;
@@ -1016,6 +1031,14 @@ function nextBuy(s,speed,span){
   let price=Infinity;
   for(const k of items)if(activeBuyer(s,k))price=Math.min(price,priceOf(s,k));
   if(price>budget(s.echoes+span*speed))return Infinity;
+  // The rate cannot improve between economic boundaries. If nothing
+  // can repay yet, skip empty buyer ticks but test a coincident boundary
+  // tick after learning or rebuilding (the same order as a single step).
+  if(s.kitchen && span>=first+period && !items.some(k=>activeBuyer(s,k) &&
+    payback(priceOf(s,k),propRate(s,k)-speed)<=600)){
+    const last=first+period*Math.floor((span-first+1e-8)/period);
+    return last>=span-1e-8?last:Infinity;
+  }
   const due=price<=budget(s.echoes)?0:(price/(1+1e-10)-s.echoes)/speed;
   return first+period*Math.max(0,Math.ceil((due-first-1e-8)/period));
 }
@@ -1027,8 +1050,19 @@ function nextOrder(s,speed,span){
   const next=Math.floor(s.pulse)+1-s.pulse;
   if(span+1e-8<next)return Infinity;
   let due=Infinity;
-  for(const k of layers)if(s.orders[k]?.when==='peak' && ready(s,k))
-    due=Math.min(due,(threshold(k,base(s,k),1,s)-budget(s[k].gross))/speed);
+  for(const k of layers)if(s.orders[k]?.when==='peak' && ready(s,k)){
+    const cycle=s[k],b=base(s,k),n=level(k,b,cycle.gross,s);
+    let target=1;
+    // Within one stable span no prop, lesson, audience or rebuild can
+    // change. If equal props still lose, only a new award can help.
+    // Sample the first eligible second to retain the measured peak.
+    if(s.kitchen && span>2 && n && cycle.peak>=perMinute(award(s,k,n),cycle.age)){
+      const q=quote(s,k,Math.min(s.completed,s.focus),false);
+      if(q && q.sameProps<q.before*(isMilestone(s,k)?1:1.15))target=n+1;
+    }
+    due=Math.min(due,(threshold(k,b,target,s)-budget(cycle.gross))/speed);
+    if(s.kitchen && k!=='encore')due=Math.min(due,BEAT-cycle.age%BEAT);
+  }
   return due>span+1e-8 ? Infinity : next+Math.max(0,Math.ceil(due-next-1e-8));
 }
 function automate(s,onReset,defer,beat){
@@ -1040,9 +1074,13 @@ function automate(s,onReset,defer,beat){
   }
 }
 
-function receive(s, income, live = false) {
+function receive(s, income, live = false, debut) {
   if (live) s.personal = (s.personal ?? 0) + income;
-  if(s.kitchen && income){
+  // Before signing there is no share of passive income. Credit a
+  // debut to the part that earned it, exactly once.
+  if(s.kitchen && income && debut && !debut.take){
+    debut.earnedEchoes=(debut.earnedEchoes??0)+income;
+  }else if(s.kitchen && income){
     const shares=partShares(s);
     for(let i=0;i<s.completed;i++){
       const j=s.jobs[i];
@@ -1267,6 +1305,22 @@ export function liveUnit(s,mode='production') {
 // button estimate with no elapsed interval uses the current rate.
 // Only these inputs can change the value of the same performance.
 // The company itself keeps earning and learning during the take.
+// One middle-score show every two minutes. Project the actual tuition
+// schedule, including relief at each five-minute boundary.
+export function schoolPace(s,v){
+  const speed=v.perSecond+showQuote(s,showWork(Math.max(1,s.completed),75)).bonus/120;
+  const school={...s.school},future={...s,school};
+  let seconds=0;
+  for(let n=0;n<=45;n++){
+    school.age=s.school.age+seconds;
+    const due=(base(future,'school')-school.gross)/speed;
+    const next=(Math.floor(school.age/BEAT)+1)*BEAT-s.school.age;
+    if(due<=next || n===45){seconds=Math.max(seconds,due);break;}
+    seconds=next;
+  }
+  const tours=Math.ceil(Math.max(0,seconds*speed-s.tour.gross)/Math.max(1,base(s,'tour')));
+  return {minutes:Math.max(1,Math.ceil(seconds/60)),tours:Math.max(s.bookings?0:1,tours)};
+}
 export function trickFee(s,job){
   return Math.ceil(showQuote(s,showWork(job)).bonus/5);
 }
@@ -1398,7 +1452,7 @@ export function act(s, a) {
       const r = j.rehearsal;
       if (a.hard && (job !== 1 || !mastered(s))) return false;
       const {points,bonus}=showQuote(s,a);
-      receive(s,bonus,true);
+      receive(s,bonus,true,j);
       scoreShow(s,j,a);
       if(s.listeners && s.listeners<12 && bonus){
         // A full phrase brings a listener. Short banks can add up too.
@@ -1639,7 +1693,7 @@ export function restore(raw, seed = 1) {
       (c) => !isJob(c?.job) || c.job > raw.completed || !Number.isInteger(c.size) || c.size < 1
     ) ||
     raw.classes.reduce((n, c) => n + c.size, 0) !== raw.apprentices ||
-    raw.apprentices > 100 ||
+    raw.apprentices > (raw.kitchen ? 10000 : 100) ||
     !Number.isInteger(raw.apprentices) ||
     items.some((key) => raw.gear[key] > 100 || raw.lasting[key] > 100) ||
     raw.variations > 100 ||
@@ -1873,13 +1927,20 @@ function quote(s,target,job,estimateTime,venue) {
 
 // A single public recommendation for NEXT, Curtain and standing orders.
 // Only compare funded resets. Never let a menu selection change the verdict.
-export function advice(s,policy=1) {
+function isMilestone(s,k,policy=1){
+  const needed=!s.applause&&!s.bookings?'encore':!s.bookings?'tour':'school';
+  return s.kitchen && (s.schools || k==='school') && k===needed && s[k].gross>=base(s,k)*policy;
+}
+export function advice(s,policy=1,armed=false) {
   const quotes={};
-  let best;
+  let best, milestone;
   for(const k of s.bowFirst?layers:['school','tour','encore']){
+    if(armed && s.orders[k]?.when!=='peak')continue;
     if(!ready(s,k) || budget(s[k].gross)<threshold(k,base(s,k),1,s))continue;
-    const q=quote(s,k,Math.min(s.completed,s.focus),1+.15*policy);
+    const progress=isMilestone(s,k,policy);
+    const q=quote(s,k,Math.min(s.completed,s.focus),progress?1:1+.15*policy);
     if(!q)continue;
+    q.minimumPayGain=progress?0:15*policy;
     quotes[k]=q;
     if(k==='encore' && s.kitchen && !s.bookings && !s.applause && s.schools && s.encore.age<240){q.reason='switch';continue;}
     if(k==='encore' && q.sameProps<q.before){q.reason='small';continue;}
@@ -1889,29 +1950,30 @@ export function advice(s,policy=1) {
     if((k==='tour' || k==='encore' && afterTour) && s.encore.age<120*policy){
       q.reason='switch';continue;
     }
-    if(s.kitchen && (s.schools || k==='school')){
-      const needed=!s.applause&&!s.bookings?'encore':!s.bookings?'tour':'school';
-      if(k===needed && s[k].gross>=base(s,k)*policy &&
-          (k==='school'||k==='tour'||s.apprentices>=13||s.school.gross>=base(s,'school')||q.sameProps>=q.before)){
-        q.progress=true;best=k;continue;
+    // A player can accept a lasting loss to advance the story. Never
+    // authorize that trade on their behalf, even for a funded class.
+    if(progress){
+      milestone=k;
+      if(q.sameProps<q.before){q.reason='small';continue;}
+      if(q.after<q.before && (q.rebuildSeconds===null || q.rebuildSeconds*policy>=s[k].age)){
+        q.reason='rebuild';continue;
       }
+      q.progress=true;
+      best??=k;
+      continue;
     }
-    // The first School is already funded. A later Bow in this same
-    // comparison must not displace the new class.
-    if(quotes[best]?.progress)continue;
     if(q.sameProps<(1+.15*policy)*q.before){q.reason='small';continue;}
     if(q.rebuildSeconds===null || q.rebuildSeconds*policy>=s[k].age){q.reason='rebuild';continue;}
-    if(!best || !s.bowFirst && q.sameProps>quotes[best].sameProps)best=k;
+    best??=k;
   }
-  return {quotes,best};
+  // Quotes retain priority order. A manual recommendation can be off
+  // in Manager, so show only enabled repeats in the firing order.
+  const automatic=Object.keys(quotes).find(k=>!quotes[k].reason && s.orders[k]?.when==='peak');
+  return {quotes,best,milestone,automatic};
 }
 export function peakTarget(s){
-  // A funded class with bookings always wins the progress comparison.
-  // Don't price three hypothetical rebuilds every second while it waits.
-  if(s.kitchen && ready(s,'school') && s.school.gross>=base(s,'school'))
-    return s.orders.school?.when==='peak'?'school':undefined;
-  const {best}=advice(s);
-  return s.orders[best]?.when==='peak'?best:undefined;
+  // An unowned or paused order cannot hold up another enabled repeat.
+  return advice(s,1,true).best;
 }
 export function resetQuote(s,target,job=s.focus,estimateTime=true,venue) {
   const q=quote(s,target,job,estimateTime,venue);

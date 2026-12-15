@@ -18,6 +18,8 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   const earned=[0],bought=[],opening=[];
   let t=0,nextShow=0,spent=0;
   const extra={cover:0,review:0,paid:0,improved:0};
+  const compare=!cycles && !stage && skill===75 && activity===.5 && !hand;
+  let linearDifference=0;
   const minute=()=>t/60;
   let cycle;
   function freshClass(){
@@ -36,7 +38,15 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     if(cover && activity)game.playTicks(s,n*60);
     // Keep the order active so Auto honors the final minute. Accept
     // recommendations at the same visit boundaries as the player.
-    for(let i=0;i<n;i++){game.managedStep(s,1);t++;}
+    for(let i=0;i<n;i++){
+      if(compare && s.apprentices){
+        // The returning-house formula still has 0.43.1's linear posts.
+        // Restore the same late audience and keep every other input fixed.
+        const linear={...s,kitchen:false,converted:(s.converted??0)+3.5*Math.max(0,Math.min(4,s.apprentices-11))};
+        linearDifference+=game.rate(linear)-game.rate(s);
+      }
+      game.managedStep(s,1);t++;
+    }
   };
   // Management actions here are by hand. As for full shows above,
   // charge foreground seconds and keep the opening quote.
@@ -164,7 +174,9 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
     shop();buy();
     if(!cycles && job===9 && bought.length===10)break;
     if(stage && view(s).forecasts.encore.canReset)funded??=minute();
-    const {best}=advice(s,policy);
+    // Like the visit bot, take a funded story milestone by hand even
+    // when the reset costs income. Repeats only follow pay advice.
+    const decision=advice(s,policy),best=decision.milestone??decision.best;
     // Like the page driver, try the full show after the guide before
     // promoting. The no-show profile still uses the first funded reset.
     const debut=activity && !s.schools && !s.jobs[job-1].showBest;
@@ -208,7 +220,8 @@ export function calculate(skill=75,activity=.5,policy=1,{hand=false,trace=false,
   }
   const minutes=names.map((_,i)=>i<9?parts[i]:first[['encore','tour','school','open'][i-9]]);
   const ratios=parts.slice(2).map((n,i)=>n/parts[i+1]);
-  return {skill,activity,policy,funded,parts,first,minutes,ratios,stars,earned,bought,opening,extra};
+  return {skill,activity,policy,funded,parts,first,minutes,ratios,stars,earned,bought,opening,extra,
+    income:s.lifetime,linearIncome:s.lifetime+linearDifference};
 }
 export function optionalRows(mid=calculate()){
   const rows=[];
@@ -232,6 +245,8 @@ export function verify(rows){
     assert.ok(Math.abs(mid.minutes[i]/original-1)<=(original<=35?.10:.15),names[i]+' vs 0.41.0');
   assert.equal(new Set(rows.map(r=>[r.skill,r.activity].join('/'))).size,9);
   for(const r of rows)assert.ok(r.parts.length===9 && r.minutes.every(Number.isFinite),JSON.stringify(r));
+  assert.ok(Math.abs(mid.income/mid.linearIncome-1)<=.1,'matched income with linear vs falling returns');
+  assert.ok(Math.abs(mid.first.open/31.7-1)<=.15,'first Opening night');
   assert.equal(mid.opening.length,6);
   for(const receipt of mid.opening)assert.ok(receipt.levels>=1&&receipt.levels<=3,JSON.stringify(mid.opening));
   assert.ok(Math.abs(mid.first.encore/7.9-1)<=.10);
@@ -247,15 +262,15 @@ export function verify(rows){
     assert.equal(new Set(r.bought.map(b=>b.name)).size,10);
     for(const b of r.bought)assert.ok(b.balance>=b.cost);
   }
-  assert.ok(mid.bought.at(-1).part<=8);
+  assert.equal(mid.bought.at(-1).part,7);
   assert.equal(mid.stars.fourth,true);
   assert.ok(mid.stars.Bow>=view(create()).licenses.encore);
 }
 export const matrix=()=>[55,75,92].flatMap(q=>[0,.5,1.5].map(a=>calculate(q,a)));
 // The independent visit driver checks this record in newestWalk(). It
 // accumulates *active* minutes and leaves the theatre between visits.
-export const reference=[0,7.5,13.5,20,36,43,50.5,69.5,88.5,7.5,13.5,20,21.5];
-export const adjacent=[0,7.5,13.5,20,69.5,110,159,222.5,337.5,7.5,13.5,20,20.5];
+export const reference=[0,7.5,13.5,20,36,43,50.5,69.5,88.5,7.5,13.5,20,22];
+export const adjacent=[0,7.5,13.5,20,106,177,269,342.5,427.5,7.5,13.5,20,20.5];
 export const elapsed=[0,7.5,483.5,490,1446,1923,2400.5,2889.5,3848.5];
 const prior=[0,7.5,13.5,20,49,117,320,532.5,2755,7.5,13.5,20,22];
 const actual=[0,24,null,59,73,80,null,null,null,15,34,48,null];
@@ -331,6 +346,8 @@ export function verifyResets(cycles){
 if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
   const rows=matrix(),cycles=resetRows();
   console.log(report(rows));
+  console.log('Same middle hand and equipment, total echoes using linear seats and falling returns',
+    Math.round(rows[4].linearIncome),Math.round(rows[4].income));
   console.log(table(['Score 75',...names],[['0.41.0',...baseline],['Without Auto pause',...beforePause],['0.43.1',0,7.9,15.8,25.8,49.6,84,132,212,333.9,7.9,15.8,25.8,31.7],['0.44.0',...rows[4].minutes.map(round)]]));
   console.log('Minutes from the start or School. Moon, Bird and Bite share the first active cycle. Idle branches at each unlock before School.');
   console.log(table(['Part','Helpers','Start','Bow','Tour','School','Idle Bow','Idle from save','Next active Bow'],

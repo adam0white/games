@@ -761,10 +761,12 @@ export const words = {
     venuePay:r=>'Venue ×'+r.toFixed(2),
     autoHistory:(time,k,g)=>time+' · '+words.frame.rungs[k]+' · +'+counted(g,words.frame.units[k]),
     tourOn:'Tour repeat is on. Change it in Manager.',
+    pendingRepeat:(k,n)=>'Automatic '+words.frame.rungs[k]+' · now +'+counted(n,words.frame.units[k]),
+    settleIn:n=>'Next in '+counted(n,'seconds')+' if pay recovers',
     nextRepeat:(k,n,now)=>'Next automatic '+words.frame.rungs[k]+' at +'+counted(n,words.frame.units[k])+' · now +'+now,
     schoolPace:(min,tours)=>'about '+min+' min at this pace · about '+counted(tours,'Tours')+' away',
     retain:(n,total,name)=>'keeps '+n+' of '+total+' '+name+' '+plural(total,'levels'),
-    netPay:(k,a,b,m)=>words.frame.rungs[k]+' now · pay '+a+' → '+b+' a second'+(m?' · about '+m+' min to recover':''),
+    netPay:(k,a,b,m)=>words.frame.rungs[k]+' now · pay '+a+' → '+b+' a second'+(m>60?' · over 60 min to recover':m?' · about '+m+' min to recover':''),
     booking:(n,r)=>counted(n,'bookings')+' · shows pay ×'+r.toFixed(2)+' until School',
     road:(i,n)=>towns.towns.slice(0,8).map((_,j)=>j===i?'●':'○').join('')+'  '+towns.towns[(i+1)%8]+' · '+counted(n,'more echoes'),
     none:'None',every:'All',sparkEach:'+28% sparks each',
@@ -797,7 +799,7 @@ export const words = {
     rungTime:n=>n==null?'no income yet':'about '+(n<10?Number(n.toPrecision(2))+' s':
       n<120?Math.round(n)+' s':n<600?Math.round(n/6)/10+' min':n<=7200?Math.ceil(n/60)+' min':number(n/3600)+' h'),
     forecast:n=>n==null?'no income yet':about(n),
-    source:(name,n,score)=>counted(name,'sparks')+' · ~'+n+' a show at '+score+'/100',
+    source:(name,n,score)=>counted(name,'sparks')+' · ~'+n+' a show '+(score==null?'at a fair telling':'at '+score+'/100'),
     nextRecord:(a,b)=>counted(a,'sparks')+' · next at '+b,
     recordGain:(n,r)=>'+'+counted(n,'records')+' · '+words.frame.incomeGain(r),
     openingWait:(n,m)=>'Opening night: '+counted(n,'more sparks')+
@@ -860,7 +862,7 @@ export const words = {
     autoWaiting:'waiting for the Bow',
     bowCount:'A Bow counts every echo earned this run, even the ones you spent.',
     tourGoal:n=>'Tour: 1 applause and '+counted(n,'echoes')+' earned',
-    repeatWait:p=>'Repeat waits for +15% pay · now '+(p>=0?'+':'')+p+'%',
+    repeatWait:(p,goal)=>'Repeat waits for '+(goal?'+'+goal+'% pay':'no pay loss')+' · now '+(p>=0?'+':'')+p+'%',
     manager:'Stage manager', rules:{
       tour:['Tour when it peaks','Repeat a Tour for bookings.'],
       school:['Repeat School','Train another class.'],

@@ -2687,6 +2687,11 @@ body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-off
   #starShop .heading {display:none}
   #starShop #wares :is(.levels,.repeats) .pair {line-height:16px}
   #starShop .row {gap:0 3px;line-height:1.08}
+  #starShop #wares .levels button[data-keeps] {min-height:56px!important;line-height:1.05;letter-spacing:-.035em}
+  #starShop #wares .repeats button {line-height:1.08}
+  #starShop #wares .speeds .pair {line-height:1.08}
+  #starShop #wares .speeds>.pair small {line-height:1.08}
+  #starShop #tricks .medals {line-height:1.08}
   #tricks .pair {min-width:0}
   #tricks .medals {margin:0;line-height:1.05}
   #tricks .row button {width:48px;flex-shrink:0}

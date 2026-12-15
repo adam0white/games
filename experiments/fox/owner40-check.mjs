@@ -27,6 +27,8 @@ function opening(p,i,mode){
   const {get,frame}=p, stage=get('stage').dataset;
   const name=list[i]+' '+mode, line=get('actionCue').textContent;
   const moon=mode==='learn' && i===0;
+  if(!moon)assert.ok(!get('actionCue').hidden && line,name);
+  if(mode!=='learn')assert.ok(get('padKey').hidden,name+' doubled directions');
   assert.equal(stage.job,list[i]);
   assert.equal(stage.mode,mode);
   assert.ok(line && ![W.lifted,W.goOn].includes(line),name);
@@ -130,9 +132,10 @@ async function open(i,show,search){
 
 for(const show of [false,true])for(const [i,id] of list.entries()){
   const p=await open(i,show,assist);
-  if(id==='street' && p.state().scene.phase==='place'){
+  if(show && id==='street'){
+    assert.equal(p.state().scene.placed,false);
     p.event('down',1);p.event('up',1);p.frame();
-    assert.notEqual(p.state().scene.phase,'place');
+    assert.equal(p.state().scene.placed,true);
   }
   let taps=0;
   for(let k=0;k<1800 && p.get('card').hidden;k++){

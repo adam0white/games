@@ -24,7 +24,7 @@ export async function generateSaves(){
     const h=save.run, s=h.company;
     for(const [i,j] of s.jobs.entries()){
       const role=i?h.roles[i+1]:h;
-      if(role?.best.take || j.showBest)role.guidedShow=true;
+      if(role?.best?.take || j.showBest)role.guidedShow=true;
     }
     const done=['moon','bird','bite','lamp','call','street','answer','towns','night'].slice(0,s.completed);
     for(const k of ['encore','tour','school'])if(s[k+'s'])done.push(k);

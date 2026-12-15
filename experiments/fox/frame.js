@@ -1,6 +1,6 @@
 import {write,attr,data,css,flag} from './profile.js';
 export {write,attr,data,css,flag};
-import {trickFee,trickMarks,prizes,sparkGain,seatPlan,openings,payback,keptLevels,encoreDue,nextStar,advice,autoSeconds,speedCosts,intervals,partShares,partEchoes,tellingQuote,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
+import {schoolPace,trickFee,trickMarks,prizes,sparkGain,seatPlan,openings,payback,keptLevels,encoreDue,nextStar,advice,autoSeconds,speedCosts,intervals,partShares,partEchoes,tellingQuote,scriptQuality,resetQuote,rate,awayLimit,listeners,visitGain,settled,skillPercent,spareRate} from './sim.js';
 import {portrait} from './auditorium.js';
 import {coinImage} from './icons.js';
 import {words as W,plural} from './text.js';
@@ -188,16 +188,20 @@ export function rungState(s,v,key,job,decision=advice(s),h){
     F.finished(W.stageNames[previous-1]):F.gates[key]:F.threshold(left,keys[0]);
   const {numbers,tips,time}=h?disclosure(h,key):{numbers:true,tips:true,time:true};
   const {best}=decision,worth=tips && key===best;
-  const duration=!time?'':!q && f.ready && f.next.seconds!=null?F.readyIn(F.rungTime(f.next.seconds)):F.rungTime(f.next.seconds);
+  const pace=key==='school' && time && !q && v.perSecond?schoolPace(s,v):null;
+  const duration=!time?'':pace?F.readyIn(F.schoolPace(pace.minutes,pace.tours)):
+    !q && f.ready && f.next.seconds!=null?F.readyIn(F.rungTime(f.next.seconds)):F.rungTime(f.next.seconds);
   const target=key==='school' && q && f.next.gain<=q.gain?'':key==='tour'&&!q?[F.tourGoal(number(f.requirement)),duration].filter(Boolean).join(F.dot):F.target(f.next.gain,left,duration);
-  const waiting=s.orders[key]?.when==='peak' && q && key!==best;
+  const {automatic}=decision;
+  const waiting=s.orders[key]?.when==='peak' && q && key!==automatic;
   const pay=Math.floor(100*(q?.sameProps/(q?.before||1)-1)+1e-8);
-  const reasonToWait=!waiting?'':q.reason==='small'?F.repeatWait(pay):q.reason==='switch'?F.switchWait:
-    q.reason==='rebuild'?F.rebuildWait(q.rebuildSeconds):best?F.instead(F.rungs[best]):F.notYet;
-  const nextAmount=q?.reason==='small'?f.next.gain:f.now.gain||f.next.gain;
+  const reasonToWait=!waiting?'':q.reason==='small'?F.repeatWait(pay,q.minimumPayGain):q.reason==='switch'?F.switchWait:
+    q.reason==='rebuild'?F.rebuildWait(q.rebuildSeconds):automatic?F.instead(F.rungs[automatic]):F.notYet;
   const repeat=s.orders[key];
-  const trigger=repeat?.when==='gain'?repeat.value:nextAmount;
-  const wait=!repeat?'':[F.nextRepeat(key,trigger,f.now.gain),reasonToWait].filter(Boolean).join(F.dot);
+  const trigger=repeat?.when==='gain'?repeat.value:f.now.gain||f.next.gain;
+  const sign=waiting && q.reason?F.pendingRepeat(key,f.now.gain):F.nextRepeat(key,trigger,f.now.gain);
+  const condition=q?.reason==='switch'?F.settleIn(Math.ceil((key==='encore' && !s.applause && !s.bookings?240:120)-s.encore.age)):reasonToWait;
+  const wait=!repeat?'':repeat.when==='fall'?F.when(key,repeat):[sign,!f.ready?F.requires(needs):condition].filter(Boolean).join(F.dot);
   const fill=q?.reason==='small'?pay/15:q?.reason==='switch'?s.encore.age/120:s[key].age/(q?.rebuildSeconds||1);
   const next=tips && (!q||f.next.gain>q.gain) && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
   const reason=!q?F.requires(needs):!tips?'':worth?q.progress?F.advance[key]:F.worth:
@@ -330,7 +334,7 @@ export function syncParts($,v,h){
     write(b,'disabled',!f.canReset);
     data(r,'ready',f.canReset?'yes':'');
     text(b,openingButton(v,n));
-    const price=F.openCost(number(partEchoes(v,n)),number(j.rehearsal.points));
+    const price=F.openCost(number(partEchoes(v,n)),number(f.now.gain?j.rehearsal.points:f.requirement));
     attr(b,'aria-label',W.stageNames[n-1]+F.dot+b.textContent+F.dot+price);
     const detail=pick.children[2];
     text(detail.children[0],F.best(j.showBest??Math.round(j.best*100),number(rates[n-1])));
@@ -373,7 +377,7 @@ export function comparison($,j,book){
   }));
 }
 // Compare each prop to the same prop with its helpers back in the spare pool.
-// The contribution per helper is additive, including the loss of spare pay.
+// Quote the first helper including the loss of spare pay.
 function helperPay(s,k){
   const base={...s,places:{...s.places,[k]:0}};
   const before=rate(base);
@@ -423,7 +427,9 @@ export function school($,s,v,rates,change,last,tips,repeat){
       if(b===minus||b===plus)moves.push({button:b,i,gain:b.disabled?-Infinity:(b===plus?value:after(k,-1))-v.perSecond});
     }
   });
-  const best=moves.filter(m=>Number.isFinite(m.gain)).sort((a,b)=>b.gain-a.gain)[0];
+  const post=adding && seatPlan(s).best;
+  const best=adding?moves.find(m=>m.button.dataset.action==='add-'+post):
+    moves.filter(m=>Number.isFinite(m.gain)).sort((a,b)=>b.gain-a.gain)[0];
   const highlight=best;
   for(const [i,r] of [...$('pupils').children].entries())data(r,'best',adding&&best?.i===i?'yes':'');
   for(const m of moves)flag(m.button,'primary',m===highlight);
@@ -453,7 +459,7 @@ export function manager($,s,change){
   let primary=false;
   const rows=Object.entries(F.rules).filter(([k])=>!F.rungs[k]||s.auto[k]).map(([k,[name,hint]])=>{
     const locked=F.rungs[k]?'':k==='mix'?s.job<8?F.unlockMix:'':!two?F.unlockOrder:'';
-    const on=F.rungs[k]?!!s.orders.encore:k==='bowFirst'?!!s[k]:s[k]!==false;
+    const on=F.rungs[k]?!!s.orders[k]:k==='bowFirst'?!!s[k]:s[k]!==false;
     const b=button('',()=>change(k,!on),k);
     if(!locked&&!primary){b.classList.add('primary');primary=true;}
     toggle(b,on,on?F.on:F.off);attr(b,'aria-label',name);
@@ -507,8 +513,7 @@ export function ladder($,s,v,rungs,selected){
     const net=get('net');
     write(net,'hidden',!q);
     if(q){
-      const recovery=q.after<q.before?Math.max(1,Math.ceil((r.slower||q.rebuildSeconds||60)/60)):0;
-      text(net,F.netPay(k,number(q.before),number(q.after),recovery));
+      text(net,F.netPay(k,number(q.before),number(q.after),r.slower));
     }
     const estimate=get('estimate');
     let extra='';
@@ -518,12 +523,8 @@ export function ladder($,s,v,rungs,selected){
       const route=get('route');
       text(route,F.road(s.tours%8,number(Math.ceil(f.next.amount-f.now.amount))));
       meter(route,100*f.now.amount/f.next.amount+'%');
-    }else if(k==='school' && r?.time && !q && v.perSecond){
-      const amount=Math.max(0,f.next.amount-f.now.amount);
-      const sample=tellingQuote(s,{job:Math.max(1,s.completed),lesson:false}).bonus;
-      const seconds=amount/(v.perSecond+sample/120);
-      const tours=Math.ceil(amount/Math.max(1,v.forecasts.tour.requirement));
-      extra=F.schoolPace(Math.ceil(seconds/60),tours);
+    }else if(k==='school' && locked && r?.time){
+      extra=r.duration;
     }
     write(estimate,'hidden',!extra);
     text(estimate,extra);
@@ -560,8 +561,11 @@ export function ladder($,s,v,rungs,selected){
       write(b,'disabled',!q);write(b,'hidden',locked||!q&&id==='square');
       const warning=k==='encore' && r?.slower?F.slower(r.slower):'';
       text(b,q?k==='tour'?F.holdVenue(W[id]):F.hold(F.rungs[k])+warning:F.requires(r?.needs??F.gates[k]));
-      attr(b,'aria-label',(q&&k==='tour'?F.hold(W[id])+F.dot+F.venue[id]:b.textContent)+(q?F.dot+net.textContent:''));
-      data(b,'net',q?net.textContent:'');
+      const offer=r?.options?.[id];
+      const line=!q?'':offer?F.netPay(k,number(q.before),number(offer.after),offer.minutes):net.textContent;
+      attr(b,'aria-label',(q&&k==='tour'?F.hold(W[id])+F.dot+F.venue[id]:b.textContent)+(q?F.dot+line:''));
+      data(b,'net',line);
+      if(q && b.dataset.holding)text(net,line);
       flag(b,'primary',!!q&&k===selected&&(k!=='tour'||id===(v.venue==='square'?'square':'loft')));
     }
     const repeat=get('planOrder');

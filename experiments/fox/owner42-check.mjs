@@ -1,4 +1,5 @@
 // Final blind batch. Exercise the real page, including the kit recorder with a local transport.
+import {setTimeout as sleep} from 'node:timers/promises';
 import {setMaxListeners} from 'node:events';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,11 +54,12 @@ function recorded(posts){
 // even on a busy machine. The exact counts below still catch duplicates.
 async function drain(ready){
   for(let i=0;i<30;i++){
-    await new Promise(resolve=>setTimeout(resolve,120));
+    await sleep(50);
     if(!ready || ready())return;
   }
 }
-test('actual kit emits assisted and stage runs at 60s and on hide with no real save access',async()=>{
+test('actual kit emits assisted and stage runs at 60s and on hide with no real save access',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:1800000000000});
   const original=globalThis.fetch;
   void Response;
   try{
@@ -79,6 +81,14 @@ test('actual kit emits assisted and stage runs at 60s and on hide with no real s
       document.hidden=false;document.visibilityState='visible';document.fire('visibilitychange');window.fire('pageshow');
       p.goPage('stage');p.leave();await drain(()=>runs().length>=3);
       assert.equal(runs().length,3,query+' restored then pagehide alone');
+      const queued=()=>JSON.parse(p.store.get('hf-lab-kit-queue')??'[]');
+      for(let i=0;i<12 && queued().length;i++){
+        const n=queued().length;
+        t.mock.timers.tick(20000);
+        await drain(()=>queued().length<n);
+      }
+      assert.equal(queued().length,0);
+      assert.deepEqual(posts.filter(r=>r.kind==='run' && r.data.final).map(r=>r.id),runs().map(r=>r.id));
       for(const r of runs()){
         assert.equal(r.runSource,'agent');
         assert.equal(r.session,first.session);
@@ -114,7 +124,13 @@ test('lesson, practice, show and trick use requested job in normal and each name
   career=generated.career;
   verifyResets(resetRows(generated.data));
   for(const [name,save] of Object.entries(generated.data)){
-    const company=game.restore(unpack(structuredClone(save)).run.company);
+    const {run}=unpack(structuredClone(save));
+    const company=game.restore(run.company);
+    for(const [i,j] of company.jobs.entries()){
+      const role=i?run.roles[i+1]:run;
+      if(j.showBest || role?.best?.take)assert.ok(role.guidedShow,name+' '+list[i]);
+      if(j.take)assert.ok(run.chapters.includes(list[i]),name+' intro '+list[i]);
+    }
     assert.equal(game.view(company).licenses.encore,6,name);
     for(const stars of [5,6]){
       const purchased=game.act({...structuredClone(company),stars},{type:'license',item:'encore'});
@@ -206,6 +222,8 @@ for(const [i,id] of list.entries())test(id+' personal Show totals, guidance, Sta
   const {peak}=perform(p);
   const {run,result}=p.state(),total=run.change.liveEchoes;
   assert.ok(peak>0 && peak<=total,id+' HUD '+peak+' paid '+total);
+  assert.equal(run.company.jobs[i].showBest,Math.max(before.company.jobs[i].showBest||0,result.score),id);
+  assert.ok((i?run.roles[n]:run).guidedShow,id);
   assert.equal(run.change.bill.shown,peak,id+' last visible total');
   assert.equal(run.change.bill.total,total,id+' receipt');
   assert.equal(p.get('earned').textContent,W.showEarned(W.exact(total)),'final HUD');
@@ -218,7 +236,10 @@ for(const [i,id] of list.entries())test(id+' personal Show totals, guidance, Sta
   p.press('stars');
   const row=p.get('tricks').children[i];
   assert.ok(row && !row.children[1].disabled,id);
-  assert.match(tree(p.get,'tricks').find(r=>r.el===row).label,/60.*75.*90.*1.*2.*3/);
+  const offer=tree(p.get,'tricks').find(r=>r.el===row).label;
+  assert.match(offer,/60 · \+1 star · \+.* echoes · First try \+1/);
+  assert.deepEqual([59,60,74,75,89,90].map(game.trickBand),[0,1,1,2,2,3]);
+  assert.deepEqual(game.prizes,[0,1,3,6]);
   const start=run.company.stars;
   row.children[1].click();through(p);started(p,n,'trick');perform(p);
   const score=parseInt(p.get('verdict').textContent,10);
@@ -276,6 +297,8 @@ test('visible peak pauses in both a sheet and a scene and resumes with time left
   p.press('library');
   const replay=p.get('archive').children.find(b=>b.dataset.action?.startsWith('story-'));
   replay.click();p.frames(240);
+  assert.ok(!p.get('scene').open);
+  p.frames(240);
   assert.ok(p.get('scene').open && p.get('cancelOrder').hidden);
   assert.equal(p.state().run.company.encores,before);
   p.press('sceneSkip');p.frames(220);

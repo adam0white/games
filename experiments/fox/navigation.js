@@ -87,6 +87,7 @@ export function holdToCommit(button,commit,tapHold,confirmLabel,assist=false){
   let active,started,armed=false;
   const cancel=()=>{
     active=null;css(button,'--held','0turn');
+    delete button.dataset.holding;
     if(armed){
       armed=false;
       delete button.dataset.confirm;
@@ -114,6 +115,7 @@ export function holdToCommit(button,commit,tapHold,confirmLabel,assist=false){
     if(id==='key')button.focus?.({preventScroll:true});
     if(!tapHold())cancel();
     started=performance.now();active=id;
+    if(button.dataset.net)button.dataset.holding='yes';
     if(id!=='key')button.setPointerCapture(id);
     advance();
   }

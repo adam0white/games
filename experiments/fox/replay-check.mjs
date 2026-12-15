@@ -24,7 +24,7 @@ async function open(data,query=agent,seconds=0,setup){
 }
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 test('English counts, including the last move, section, echo and star',()=>{
-  const nouns='beats bookings bows bursts calls echoes gusts helpers knocks lessons levels lights listeners minutes moves openings pages pecks points purchases pushes records rehearsals rings Schools seconds sections settings shows sparks stars tellings times towns Tours voices widths'.split(' ');
+  const nouns='beats bookings bows bursts calls echoes gusts helpers knocks lessons levels lights listeners minutes moves openings pages pecks points purchases pushes records rehearsals rings Schools Seats seconds sections settings shows sparks stars tellings times towns Tours voices widths'.split(' ');
   // Independent list from the label inventory. A new template needs a test case.
   const forms=[...read('labels.json').matchAll(/#(?:[KMBT])? (?:more |new |prop |automatic )?([a-z]+s)\b/gi),
     ...read('text.js').matchAll(/counted\((?:\w+\([^)]*\)|[^,()\n]+),'(?:\w+ )?(\w+)'\)/g)];
@@ -274,13 +274,17 @@ test('a funded Tour without applause keeps its first price, and School priority 
   s.tour.gross=initial*10;
   assert.equal(game.view(s).forecasts.tour.requirement,initial);
   s.bookings=1;s.applause=1;s.encore.gross=1e7;s.school.gross=game.view(s).forecasts.school.requirement;
+  assert.ok(game.advice(s).quotes.school.sameProps<game.rate(s));
+  assert.notEqual(game.advice(s).best,'school');
+  s.ovation=.4;
+  assert.ok(game.advice(s).quotes.school.sameProps>game.rate(s));
   for(const first of [false,true])for(const armed of [false,true]){
     s.bowFirst=first;
     if(armed)s.orders.school={when:'peak'};
     else delete s.orders.school;
     const best=game.advice(s).best;
     assert.equal(best,'school');
-    assert.equal(game.peakTarget(s),s.orders[best]?.when==='peak'?best:undefined);
+    assert.equal(game.peakTarget(s),armed?'school':undefined);
   }
 });
 

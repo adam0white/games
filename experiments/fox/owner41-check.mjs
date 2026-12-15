@@ -76,6 +76,14 @@ test('Screen quotes a numeric effect even on a rounded tie',async()=>{
   assert.match(p.get('effect1').textContent,/\d.*(second|%|→)/);
   assert.doesNotMatch(p.get('effect1').textContent,/no change/i);
 });
+test('first guided Moon still has both sections and no scored record',async()=>{
+  const p=await open('first-bow');
+  const sections=new Set();
+  p.press('playNext');through(p);assisted(p,undefined,sections);
+  assert.deepEqual([...sections],['Section 1 of 2','Section 2 of 2']);
+  assert.ok(p.state().run.change.guided);
+  assert.equal(p.state().run.company.jobs[0].showBest,undefined);
+});
 test('assisted scored Moon on a stage with an existing best, real scoring, kept motion and reload of same disposable stage',async()=>{
   const query=assist+'&labStage=first-bow';
   const p=await page(390,844,new Map([[key,'untouched']]),query);

@@ -1,5 +1,6 @@
 // PLAYWRIGHT=/path/to/package.json node shots.mjs URL OUT_DIR [SAVE.json]
 import {createRequire} from 'node:module';
+import {schoolHint} from './frame.js';
 import {library} from './storage.js';
 import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -189,9 +190,10 @@ try{
           expected.hint && (!$('#drawerNotice').textContent.includes('0.6 s') ||
             rect($('#drawerNotice')).bottom>rect($('#ladder')).top+.5)))flags.push('hold hint visibility or overlap');
       }
-      if((expected.debut||expected.seven) && !seen($('#starShop')))flags.push('missing Stars');
+      if((expected.debut||expected.seven||expected.nine) && !seen($('#starShop')))flags.push('missing Stars');
       if(seen($('#starShop'))){
         const body=$('#contents'),tricks=visibleRows($('#tricks'));
+        if(expected.nine && tricks.length!==9)flags.push('missing unlocked Night trick');
         if(expected.seven && tricks.length!==7)flags.push('missing unlocked Answer trick');
         const fit=tricks.length<=9 && innerWidth>=360 && innerHeight>=640;
         if(fit && (body.scrollHeight>body.clientHeight || body.scrollTop || $('#drawer').scrollHeight>$('#drawer').clientHeight))
@@ -703,8 +705,17 @@ try{
       Object.assign(school.run.company,{auto:{},orders:{},gear:{wicks:2,cloth:2,seats:1},
         places:{wicks:0,cloth:0,seats:0}});
       await open({[key]:JSON.stringify({...school,at:Date.now()})});
-      await stationary('sale','One helper on Seats adds 2.4% to pay. Nell plays Moon at 70% of your best. Each part helper adds 28% more sparks.');
+      await stationary('sale',schoolHint(school.run.company));
       await capture(prefix+'school-after-hint');
+    }
+    if(height<=700){
+      const night=structuredClone(saves['night-unlocked'].save);
+      Object.assign(night.run,{after:[],page:'stage'});
+      Object.assign(night.run.company,{stars:24,orders:{},auto:{},gear:{wicks:28,cloth:22,seats:17}});
+      await open({[key]:JSON.stringify({...night,at:Date.now()})});
+      await tap('#stars');
+      await capture(prefix+'stars-night',false,{nine:true});
+      await tap('#close');
     }
     for(const owned of [false,true]){
       const data=structuredClone(saves['answer-unlocked'].save),h=data.run,s=h.company;

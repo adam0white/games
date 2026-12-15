@@ -48,7 +48,7 @@ console.log('PASS both background events, with and without both URL gates');
   key(p,'Enter');p.frame();
   for(const number of ['3','2','1']){
     assert.equal(p.get('countIn').textContent,number);
-    p.frames(30);
+    p.frames(number==='3'?29:30);
     assert.equal(p.state().scene.t,at);
   }
   p.frame();assert.equal(p.state().scene.t,at+1);
