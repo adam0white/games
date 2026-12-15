@@ -356,3 +356,13 @@ button.main.loading::after { content: ''; position: absolute; inset: 0; backgrou
 #robber p { margin: 0 0 6px; font-weight: 800; max-width: 320px; }
 #robber button { width: min(300px, 86vw); min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-shadow: none; }
 #robber button small { font-size: 13px; font-weight: 600; opacity: 0.85; }
+
+/* Live extras: the two answers to a wrong catch, bottom right, while food keeps falling. */
+#liveBar { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 10px; z-index: 6; }
+#liveBar button { min-width: 0; margin: 0; padding: 8px 14px; border-radius: 18px; border: 3px solid var(--ink); background: #ffcf4a; color: var(--ink); box-shadow: 0 5px 0 var(--shade); font: inherit; font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 8px; min-height: 52px; touch-action: none; }
+#liveBar button b { font-size: 24px; line-height: 1; }
+#liveBar button span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+#liveBar #liveTip { background: #fff8e6; }
+#liveBar button:disabled { filter: grayscale(0.8); opacity: 0.65; }
+#liveBar button:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--shade); }
+@media (max-width: 359px) { #liveBar button { padding: 6px 10px; font-size: 14px; min-height: 46px; } }

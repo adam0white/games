@@ -258,7 +258,14 @@ export function stepCatch(c, trayX, dt = DT) {
   const ev = [];
   if (c.done || c.extra) return ev;
   c.t += dt;
-  c.x = Math.max(-TUNE.lane + c.half * 0.6, Math.min(TUNE.lane - c.half * 0.6, trayX));
+  const lim = TUNE.lane - c.half * 0.6;
+  c.x = Math.max(-lim, Math.min(lim, trayX));
+  // Live extras (c.live): a wrong catch sticks to the tray and the sky keeps falling. Holding the tray against either
+  // edge for SHAKE seconds shakes it off for free; a second wrong catch while one is stuck tips the whole tray.
+  if (c.stuck) {
+    c.shake = Math.abs(c.x) >= lim - 0.02 ? (c.shake ?? 0) + dt : 0;
+    if (c.shake >= SHAKE) { const it = c.stuck; tossStuck(c); ev.push({ type: 'shaken', it }); if (left(c) === 0) { c.done = true; ev.push({ type: 'done' }); return ev; } }
+  }
   c.next -= dt;
   if (c.next <= 0) {
     c.next = c.every * (0.85 + c.r() * 0.3);
@@ -278,8 +285,10 @@ export function stepCatch(c, trayX, dt = DT) {
         const wanted = !isJunk(it.id) && (c.got[it.id] ?? 0) < (c.need[it.id] ?? 0);
         it.state = 'caught'; it.dx = it.x - c.x; c.caught++;
         if (wanted) { c.got[it.id] = (c.got[it.id] ?? 0) + 1; c.tray.push(it); ev.push({ type: 'caught', it }); }
-        else { c.extra = it; c.tray.push(it); ev.push({ type: 'extra', it }); return ev; }
-        if (left(c) === 0) { c.done = true; ev.push({ type: 'done' }); return ev; }
+        else if (!c.live) { c.extra = it; c.tray.push(it); ev.push({ type: 'extra', it }); return ev; }
+        else if (!c.stuck) { c.stuck = it; c.shake = 0; c.tray.push(it); ev.push({ type: 'stuck', it }); }
+        else { ev.push({ type: 'tipped', it }); restartCatch(c); return ev; }
+        if (left(c) === 0 && !c.stuck) { c.done = true; ev.push({ type: 'done' }); return ev; }
       }
     }
     if (it.y < -0.35 && it.state === 'fall') {
@@ -297,7 +306,16 @@ export function tossExtra(c) {
   c.items = c.items.filter(it => it.y > 0.35); // clear items right above the tray so the next frame is fair
 }
 export function restartCatch(c) {
-  c.got = {}; c.tray = []; c.items = []; c.extra = null; c.next = 0.8; c.done = false; c.restarts = (c.restarts ?? 0) + 1;
+  c.got = {}; c.tray = []; c.items = []; c.extra = null; c.stuck = null; c.shake = 0; c.next = 0.8; c.done = false; c.restarts = (c.restarts ?? 0) + 1;
+}
+// Live extras: how long the tray must stay against an edge to shake a stuck thing off, in seconds.
+export const SHAKE = 0.3;
+// Take the stuck thing off the tray (shaken off, or paid for). The sky is left as it is: play never stopped.
+// Returns true when that finished the order.
+export function tossStuck(c) {
+  if (!c.stuck) return false; c.tray = c.tray.filter(it => it !== c.stuck); c.stuck = null; c.shake = 0;
+  if (left(c) === 0 && !c.done) { c.done = true; return true; }
+  return false;
 }
 
 // ---------- cooking: each step gives a quality from 0 to 1

@@ -29,6 +29,7 @@ W.apply();
 
 // ---------- the save: one JSON blob; fields only ever grow. Keys never change once shipped.
 const STRICT_KEY = 'kitchen-strict';
+const EXTRA_KEY = 'kitchen-extra';   // what a wrong catch does: 'live' (it sticks, play goes on) or 'card' (the card that stops the catch)
 const KEY = 'kitchen-save', MUSIC_KEY = 'kitchen-music', LOOK_KEY = 'kitchen-look', PEOPLE_KEY = 'kitchen-people', PACE_KEY = 'kitchen-pace', LAG_KEY = 'kitchen-traylag', JUGGLE_KEY = 'kitchen-juggle';
 const hadSave = readJson(KEY, null) !== null;
 const save = sim.newSave();
@@ -130,7 +131,7 @@ const buzz = ms => { if (save.sound && navigator.vibrate) try { navigator.vibrat
 const rec = lab('kitchen', { lang: W.lang, notice: 'b' });
 // "More games" to the all-games page, on the menu and the day's end (kit/home.js): a player who came straight here finds the other games.
 hubLink('#menu .card', { lang: W.lang }); hubLink('#dayEnd .card', { lang: W.lang });
-const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY }, strict: { values: ['on', 'off'], def: 'on', key: STRICT_KEY } }, { rec });
+const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key: LOOK_KEY }, people: { values: ['on', 'off'], def: 'on', key: PEOPLE_KEY }, pace: { values: ['calm', 'lively', 'wild'], def: 'lively', key: PACE_KEY }, lag: { values: ['heavy', 'light'], def: 'heavy', key: LAG_KEY }, juggle: { values: ['one', 'juggle'], def: 'one', key: JUGGLE_KEY }, strict: { values: ['on', 'off'], def: 'on', key: STRICT_KEY }, extra: { values: ['live', 'card'], def: 'live', key: EXTRA_KEY } }, { rec });
 // How fast things fall. Calm is the speed before 2026-11-28. Lively grows with the story on an ordinary day and is half as fast again in a Rush.
 // Difficulty: one gradient (sim.js gradeOf). Rank and days move along it; the Pace setting and a Rush multiply rates.
 // The pace is fixed when a day or a Rush begins (paceId): changing it in the pause card applies from the next one.
@@ -198,6 +199,7 @@ function labels() {
   $('pace2').textContent = t('pace_' + opts.get('pace'));
   $('lag2').textContent = t('lag_' + opts.get('lag'));
   for (const id of ['strict1', 'strict2']) $(id).textContent = t('strict_' + opts.get('strict'));
+  for (const id of ['extra1', 'extra2']) $(id).textContent = t('extra_' + opts.get('extra'));
   for (const id of ['juggle1', 'juggle2']) $(id).textContent = t('juggle_' + opts.get('juggle'));
   for (const id of ['juggleNote1', 'juggleNote2']) $(id).textContent = t('juggleNote_' + opts.get('juggle'));
   $('chopBtnText').textContent = t('chop'); $('wheelBtnText').textContent = t('wheelBtn');
@@ -316,12 +318,14 @@ function startCatch() {
   phase = 'catch'; art.view('catch');
   const tutorial = g.tut === 0 ? 'first' : g.tut >= 1 ? true : false;
   g.catch = sim.newCatch({ need: g.need, hard: sim.hardness(save) + (g.golden ? 2.5 : 0) + (g.critic ? sim.CRITIC.hard : 0), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed: day.seed + day.i * 101 + g.restarts * 7, tutorial, speed: pace().day.catch, ease: pace().x });
+  g.catch.live = opts.get('extra') === 'live' && !g.critic;   // a famous chef keeps the card and its one Catch again
   g.catchT0 = clock;
   banner(g.critic ? t('criticIn') : g.golden ? t('golden') : t('catch'), g.critic ? t('criticRules') : g.golden ? t('goldenSub') : '');
-  if (g.tut === 0) coach(t('t2'), 4); else if (g.tut === 1) coach(t('t6'), 6); else coach(null);
+  if (g.tut === 0) coach(t('t2'), 4); else if (g.tut === 1) coach(t(g.catch.live ? 't6live' : 't6'), 6); else coach(null);
   ticket();
 }
 function clearCatch() {
+  liveBar(false);
   for (const m of meshes.values()) art?.world.remove(m);
   meshes.clear();
   art?.tray.load.clear();
@@ -349,22 +353,26 @@ function stepCatch(dt) {
       floater(worldPx(trayX, LANE.y0 + 0.35), '✗', 'bad');
       song?.hit();
       wait(0.5, () => { if (g?.catch === c && c.extra) extraCard(); });   // on the game clock: a pause must not swallow it
+    } else if (e.type === 'stuck') {
+      const m = meshes.get(e.it.n); meshes.delete(e.it.n);
+      if (m) { landOnTray(m, e.it); m.userData.stuck = true; }
+      g.extras++; day.extras++; SFX.wrong(); buzz([40, 60, 40]); art.shake(1); art.tray.bump();
+      $('ticket').classList.remove('shake'); void $('ticket').offsetWidth; $('ticket').classList.add('shake');
+      floater(worldPx(trayX, LANE.y0 + 0.35), '✗', 'bad'); song?.hit();
+      liveBar(true, e.it.id);
+    } else if (e.type === 'shaken') {
+      dropStuck(); liveBar(false); SFX.whoosh(); floater(worldPx(trayX, LANE.y0 + 0.35), t('shaken'));
+      rec.event('extra', { how: 'shake', id: e.it.id });
+    } else if (e.type === 'tipped') {
+      // A second wrong one while the first is still on the tray: everything slides off and the order starts over.
+      g.restarts++; rec.event('extra', { how: 'tipped', id: e.it.id });
+      for (const m of [...art.tray.load.children]) { art.tray.load.remove(m); flyAway(m, trayX + (Math.random() - 0.5) * 0.5, true); }
+      { const m = meshes.get(e.it.n); if (m) { meshes.delete(e.it.n); flyAway(m, trayX, true); } }
+      clearCatch(); SFX.wrong(); buzz([60, 40, 60, 40, 90]); art.shake(1.4); ticket(); banner(t('tipped'), t('tippedSub'));
     } else if (e.type === 'missed') {
       const m = meshes.get(e.it.n); meshes.delete(e.it.n); if (m) art.world.remove(m);
       if (!sim.isJunk(e.it.id) && g.need[e.it.id]) { SFX.miss(); song?.miss(); }
-    } else if (e.type === 'done') {
-      g.wait = clock - g.catchT0;
-      g.q.push(g.extras ? 0.85 : 1);
-      tally({ type: 'catch', clean: g.extras === 0 && g.restarts === 0 });
-      rec.event('catch', { recipe: g.recipe, t: +g.wait.toFixed(1), extras: g.extras, restarts: g.restarts, paid: g.paid });
-      // Whatever is still falling puffs away.
-      for (const m of meshes.values()) { art.burst(m.position, { n: 6, color: '#ffffff', speed: 0.8, up: 0.6, size: 0.04, life: 0.4, gravity: 0 }); art.world.remove(m); }
-      meshes.clear();
-      SFX.good(); banner(t(g.extras ? 'good' : 'perfect'));
-      coach(null);
-      wait(0.9, nextStep);
-      phase = 'caught';
-    }
+    } else if (e.type === 'done') catchDone();
   }
   // Falling items: make the new ones, move them all.
   if (!c.done) for (const it of c.items) {
@@ -373,6 +381,46 @@ function stepCatch(dt) {
     m.position.set(it.x * LANE.s, LANE.y0 + it.y * LANE.h - 0.12, LANE.z);
     m.rotation.z += m.userData.spin * dt; m.rotation.y += dt * 0.5;
   }
+}
+function catchDone() {
+  g.wait = clock - g.catchT0;
+  g.q.push(g.extras ? 0.85 : 1);
+  tally({ type: 'catch', clean: g.extras === 0 && g.restarts === 0 });
+  rec.event('catch', { recipe: g.recipe, t: +g.wait.toFixed(1), extras: g.extras, restarts: g.restarts, paid: g.paid });
+  // Whatever is still falling puffs away.
+  for (const m of meshes.values()) { art.burst(m.position, { n: 6, color: '#ffffff', speed: 0.8, up: 0.6, size: 0.04, life: 0.4, gravity: 0 }); art.world.remove(m); }
+  meshes.clear(); liveBar(false);
+  SFX.good(); banner(t(g.extras ? 'good' : 'perfect'));
+  coach(null);
+  wait(0.9, nextStep);
+  phase = 'caught';
+}
+// ---------- live extras: the wrong thing sticks to the tray, and the two old answers stay one tap away while food keeps falling
+const LIVE_SEEN = 'kitchen-liveseen';   // how many times this browser has been told how to shake one off
+function liveBar(on, id = null) {
+  const bar = $('liveBar'); if (!bar) return;
+  if (!on) { if (bar.style.display !== 'none') { bar.style.display = 'none'; coachIf('liveTip'); } return; }
+  const cost = sim.payCost(save), can = save.coins >= cost;
+  $('liveToss').innerHTML = `<b>🗑️</b><span>${t('liveToss')} <i class="coin"></i>${cost}</span>`; $('liveToss').disabled = !can; $('liveToss').setAttribute('aria-label', t(can ? 'pay' : 'payPoor', { n: cost }));
+  $('liveTip').innerHTML = `<b>↺</b><span>${t('liveOver')}</span>`;
+  bar.style.display = 'flex';
+  let n = 0; try { n = Number(localStorage.getItem(LIVE_SEEN)) || 0; } catch {}
+  if (n < 3) { try { localStorage.setItem(LIVE_SEEN, String(n + 1)); } catch {} coach(t('liveTip', { what: one(id) })); coach.key = 'liveTip'; }
+}
+function coachIf(key) { if (coach.key === key) { coach.key = null; coach(null); } }
+function dropStuck() { const bad = art.tray.load.children.find(m => m.userData.stuck); if (bad) { art.tray.load.remove(bad); flyAway(bad, trayX); } }
+function liveToss() {
+  const c = g?.catch; if (phase !== 'catch' || paused || !c?.stuck) return;
+  const cost = sim.payCost(save); if (save.coins < cost) { SFX.wrong(); return; }
+  const id = c.stuck.id; save.coins -= cost; g.paid += cost; day.paid = (day.paid ?? 0) + cost; store(); hud(); SFX.coin();
+  dropStuck(); liveBar(false); rec.event('extra', { how: 'pay', id, cost });
+  floater(worldPx(trayX, LANE.y0 + 0.35), '-' + cost, 'bad');
+  if (sim.tossStuck(c)) catchDone();
+}
+function liveOver() {
+  const c = g?.catch; if (phase !== 'catch' || paused || !c?.stuck) return;
+  SFX.tap(); g.restarts++; rec.event('extra', { how: 'over', id: c.stuck.id });
+  sim.restartCatch(c); clearCatch(); ticket(); banner(t('catch'));
 }
 function landOnTray(m, it) {
   art.world.remove(m);
@@ -399,21 +447,21 @@ function extraCard() {
 $('restart').addEventListener('click', () => {
   if (!g?.catch) return;
   if (g.critic && g.restarts >= sim.CRITIC.restarts) { show('play'); clearCatch(); return criticFail(); }   // one Catch again for a famous chef
-  SFX.tap(); g.restarts++;
+  SFX.tap(); g.restarts++; rec.event('extra', { how: 'cardOver', id: g.catch.extra?.id });
   sim.restartCatch(g.catch); clearCatch(); ticket();
   show('play'); banner(t('catch'));
 });
 $('payOn').addEventListener('click', () => {
   const c = g?.catch; if (!c?.extra) return;
   const cost = sim.payCost(save); if (save.coins < cost) return;
-  save.coins -= cost; g.paid += cost; store(); hud(); SFX.coin();
+  save.coins -= cost; g.paid += cost; day.paid = (day.paid ?? 0) + cost; store(); hud(); SFX.coin(); rec.event('extra', { how: 'cardPay', id: c.extra.id, cost });
   const bad = art.tray.load.children.at(-1);
   if (bad) { art.tray.load.remove(bad); const w = bad.getWorldPosition?.(new art.THREE.Vector3()); flyAway(bad, trayX); }
   sim.tossExtra(c);
   for (const [n, m] of meshes) if (!c.items.some(it => it.n === n)) { art.world.remove(m); meshes.delete(n); }
   show('play');
 });
-function flyAway(m, x) { m.position.set(x, LANE.y0 + 0.1, LANE.z); art.world.add(m); flying.push({ m, v: new art.THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * 2.4, 3.2, 0.6), t: 0 }); SFX.whoosh(); }
+function flyAway(m, x, quiet = false) { m.position.set(x, LANE.y0 + 0.1, LANE.z); art.world.add(m); flying.push({ m, v: new art.THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.6), 2.6 + Math.random() * 1.2, 0.6), t: 0 }); if (!quiet) SFX.whoosh(); }
 const flying = [];
 
 // ---------- the ticket, bottom left
@@ -1933,6 +1981,7 @@ addEventListener('keydown', e => {
   if (phase === 'pick' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { focusTo(focusI + (e.key === 'ArrowRight' ? 1 : -1)); return; }
   if (actsFor) { if (e.key === 'Escape') closeActs(); return; }   // the sheet's own buttons take Space and Enter
   if ((e.key === 'q' || e.key === 'Q') && swapState()) { swapTap(); return; }
+  if (phase === 'catch' && g?.catch?.stuck && 'tTrR'.includes(e.key)) { if (e.key.toLowerCase() === 't') liveToss(); else liveOver(); return; }   // T tosses the stuck thing for coins, R starts the order over
   if (phase === 'sky' && rush && !actsFor && '123'.includes(e.key)) { const el = rush.line.find(x => seatOf(x) === Number(e.key) - 1); if (el) openActs(el); return; }
   if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
@@ -1949,6 +1998,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys.delete(e.key); if ((e.key === ' ' || e.key === 'Enter') && phase === 'fry') letGo(); });
 
 $('swap').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); swapTap(); });   // its own tap only: it does not reach the stove, the dial or the knife
+for (const [id, fn] of [['liveToss', liveToss], ['liveTip', liveOver]]) { $(id).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); }); $(id).addEventListener('click', e => { if (e.detail === 0) fn(); }); }   // its own tap only: it never moves the tray; a keyboard press arrives as a click with no pointer
 $('chopBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (phase === 'chop' && cook?.kind === 'chop' && !cook.slide && !cook.strike) aimNearest(); strike(); });
 // While the pieces stand still the button cuts the uncut piece nearest the knife; once they slide, aiming is the player's job.
 function aimNearest() { const p = cook.pieces.filter(q => !q.done).sort((a, b) => Math.abs(a.m.position.x - aim) - Math.abs(b.m.position.x - aim))[0]; if (p) aim = p.m.position.x; }
@@ -1996,6 +2046,7 @@ for (const id of ['sound1', 'sound2']) $(id).addEventListener('click', () => { s
 for (const id of ['music1', 'music2']) $(id).addEventListener('click', () => { musicOn = !musicOn; write(MUSIC_KEY, musicOn ? '1' : '0'); settingChanged('music', !musicOn, musicOn); labels(); });
 $('pace2').addEventListener('click', () => { const v = ['calm', 'lively', 'wild'], i = v.indexOf(opts.get('pace')); opts.set('pace', v[(i + 1) % v.length]); SFX.tap(); labels(); });   // takes effect at the next catch
 for (const id of ['juggle1', 'juggle2']) $(id).addEventListener('click', () => { opts.set('juggle', opts.get('juggle') === 'one' ? 'juggle' : 'one'); SFX.tap(); labels(); });   // takes effect from the next Rush
+for (const id of ['extra1', 'extra2']) $(id).addEventListener('click', () => { opts.set('extra', opts.get('extra') === 'live' ? 'card' : 'live'); SFX.tap(); labels(); });   // applies from the next catch
 for (const id of ['strict1', 'strict2']) $(id).addEventListener('click', () => { opts.set('strict', opts.get('strict') === 'on' ? 'off' : 'on'); SFX.tap(); labels(); });   // strict guests: a missed green comes back in your face at half pay
 $('lag2').addEventListener('click', () => { opts.set('lag', opts.get('lag') === 'heavy' ? 'light' : 'heavy'); SFX.tap(); labels(); });   // light: the tray follows as it does on day one, at any rank
 $('people2').addEventListener('click', () => { opts.set('people', peopleOn() ? 'off' : 'on'); if (!peopleOn()) clearPeople(); else if (rush) syncPeople(); SFX.tap(); labels(); });
@@ -2053,6 +2104,7 @@ function frame(now) {
     if (g && phase === 'catch') { const w = (clock - g.catchT0) / TUNE.patience; $('patience').firstElementChild.style.transform = `scaleX(${Math.max(0, 1 - w)})`; $('patience').firstElementChild.style.background = w > 0.75 ? '#ff6b6b' : w > 0.5 ? '#ffb347' : ''; }
     for (const b of cook?.bits ?? []) { if (b.t > 0.6) continue; b.t += dt; b.v.y -= 6 * dt; b.m.position.addScaledVector(b.v, dt); if (b.m.position.y < b.y0) { b.m.position.y = b.y0; b.v.set(0, 0, 0); b.t = 1; settle(b.m); } b.m.rotation.z += dt * 6 * Math.sign(b.v.x); }
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt; f.v.y -= 9 * dt; f.m.position.addScaledVector(f.v, dt); f.m.rotation.z += dt * 10; if (f.t > 1.2) { art.world.remove(f.m); flying.splice(i, 1); } }
+    for (const m of art.tray.load.children) if (m.userData.stuck) { m.rotation.z = Math.sin(clock * 16) * 0.35; m.position.y = 0.1 + Math.abs(Math.sin(clock * 8)) * 0.05; }
     for (const m of art.tray.load.children) if (m.userData.drop > 0) { m.userData.drop = Math.max(0, m.userData.drop - dt); m.position.y += -m.userData.drop * dt * 2; }
     if (slide && dish) { slide.t = Math.min(1, slide.t + dt * 2.2); dish.position.lerpVectors(slide.from, slide.to, elasticOut(slide.t) * 0.3 + slide.t * 0.7); dish.position.y = TOP + Math.sin(slide.t * Math.PI) * 0.15; if (slide.t >= 1) slide = null; }
     if (phase !== 'chop') art.knife.rest();
@@ -2083,7 +2135,7 @@ window.kitchenState = () => art && peopleIn && ({
   screen, paused, t: +clock.toFixed(3), phase, coins: save.coins, tier: save.tier, day: save.day, tray: +trayX.toFixed(3), lean: +art.tray.lean.toFixed(4), sound: save.sound,
   built: { ...save.built }, tutorial: save.tutorial, served: save.served, strict: opts.get('strict'), touched, ready: !!art, recipe: g?.recipe ?? null,
   guest: day?.i ?? -1, guests: day?.plan.length ?? 0, need: g?.catch ? { ...g.catch.need } : null, got: g?.catch ? { ...g.catch.got } : null,
-  extra: g?.catch?.extra?.id ?? null, items: g?.catch ? g.catch.items.map(it => ({ id: it.id, x: it.x, y: it.y })) : [], half: g?.catch?.half ?? 0,
+  extra: g?.catch?.extra?.id ?? null, stuck: g?.catch?.stuck?.id ?? null, live: !!g?.catch?.live, restarts: g?.restarts ?? 0, paidDay: day?.paid ?? 0, items: g?.catch ? g.catch.items.map(it => ({ id: it.id, x: it.x, y: it.y })) : [], half: g?.catch?.half ?? 0,
   grade: gradeNow(), rushX: rush ? rushMul : null, cook: cook ? { kind: cook.kind, over: !!cook.over, d: cook.d, p: cook.p, band: cook.band, rate: cook.rate, speed: cook.speed, slow: cook.slow, reach: cook.reach, fill: cook.fill, left: cook.pieces?.filter(p => !p.done).length, misses: cook.misses ?? 0, striking: !!cook.strike, cuts: cook.pieces?.reduce((n, p) => n + p.cuts, 0), xs: cook.pieces?.map(p => p.done ? null : [p.m.position.x, p.m.position.z]), aim } : null, q: g?.q,
   look: lookId, hint: !!document.querySelector('.kit-hint.on'),
   line: day?.line ? day.line.map(e => ({ recipe: e.p.recipe, left: +e.left.toFixed(1) })) : null, lost: day?.lost ?? 0,
