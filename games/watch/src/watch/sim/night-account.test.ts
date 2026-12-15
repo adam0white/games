@@ -387,3 +387,25 @@ it('uses the time of day for accounts outside the night', async () => {
     'in the afternoon',
   ]);
 });
+
+it('takes a rest as soon as the newest scenario offers it, and replays and resumes from the middle of that night', () => {
+  const run = new WatchRun(7);
+  run.input({ k: 'start' });
+  run.input({ k: 'lantern', section: 'west' });
+  run.input({ k: 'begin' });
+  const rest = () => nightActs(run.state, 'samira').find((a) => a.input.k === 'down' && a.available);
+  while (run.state.phase === 'night' && !rest()) run.step();
+  // What is offered on the screen is taken when it is tapped.
+  expect(run.input(rest()!.input)).toBe(true);
+  for (let n = 0; n < 5; n++) run.step();
+  expect(run.state.phase).toBe('night');
+  expect(run.state.nightRecords).toContainEqual(
+    expect.objectContaining({ kind: 'down', who: 'samira', answer: 'begun' }),
+  );
+  const file = JSON.parse(JSON.stringify(run.export()));
+  expect(endState(replay(file)).fullHash).toBe(file.end.fullHash);
+  const cold = WatchRun.resume(JSON.parse(run.snapshotText()));
+  run.step();
+  cold.step();
+  expect(cold.snapshotText()).toBe(run.snapshotText());
+}, 300_000);
