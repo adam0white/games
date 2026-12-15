@@ -123,7 +123,13 @@ export async function listPages(): Promise<PageInfo[]> {
   }
 }
 
-async function readPage(id: string): Promise<Snapshot | null> {
+/** A saved page with the exact text it was kept as. */
+export interface SavedPage {
+  snap: Snapshot;
+  text: string;
+}
+
+async function readPage(id: string): Promise<SavedPage | null> {
   try {
     const db = await open();
     if (!db) return null;
@@ -132,7 +138,7 @@ async function readPage(id: string): Promise<Snapshot | null> {
     );
     if (data === null || data === undefined) return null;
     const text = await unpack(data);
-    return text === null ? null : (JSON.parse(text) as Snapshot);
+    return text === null ? null : { snap: JSON.parse(text) as Snapshot, text };
   } catch {
     return null;
   }
@@ -143,9 +149,14 @@ async function readPage(id: string): Promise<Snapshot | null> {
  * that cannot be read falls back to its newest season backup.
  */
 export async function loadPage(id: string): Promise<Snapshot | null> {
+  return (await loadSaved(id))?.snap ?? null;
+}
+
+/** `loadPage`, with the text the page was read from. */
+export async function loadSaved(id: string): Promise<SavedPage | null> {
   await queue.catch(() => {});
-  const snap = await readPage(id);
-  if (snap || !id.endsWith(':auto')) return snap;
+  const saved = await readPage(id);
+  if (saved || !id.endsWith(':auto')) return saved;
   const chronicle = id.slice(0, -':auto'.length);
   for (const p of await listPages()) {
     if (p.chronicle !== chronicle || p.kind !== 'season') continue;

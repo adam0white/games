@@ -952,6 +952,15 @@ function grainWarningOf(s: WatchState): string | null {
 
 const YEAR_LINES = 40;
 
+/**
+ * What a saved page shows, from its state alone: two runs in the same state give the same words. `buildFrame` keeps
+ * the villagers' impressions and the dusk's posting reads for a while, so a page in play may show them a little
+ * older. Here the impressions are read afresh. The reads are left out: they are advice for a choice, not the page.
+ */
+export function pageFrame(s: WatchState): Frame {
+  return { ...buildFrame(s, 0, false), postingReads: null, villagers: buildVillagers(s) };
+}
+
 let villagerCache: { key: string; list: FrameVillager[] } | null = null;
 
 /**

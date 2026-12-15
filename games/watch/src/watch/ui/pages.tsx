@@ -321,7 +321,10 @@ export function ClosedPage({
   frame,
   actions,
   onFeedback,
+  reading = false,
 }: {
+  /** Only read while the page is being opened: nobody can be taken to another game from it yet. */
+  reading?: boolean;
   frame: Frame;
   actions: WatchActions;
   onFeedback?: () => void;
@@ -343,8 +346,12 @@ export function ClosedPage({
           <Icon name="book-open" size={18} /> Open the next part
         </button>
       </PageActions>
-      <CastOffer game="watch" />
-      <RunSecondaries actions={actions} onFeedback={onFeedback} />
+      {reading ? null : (
+        <>
+          <CastOffer game="watch" />
+          <RunSecondaries actions={actions} onFeedback={onFeedback} />
+        </>
+      )}
     </div>
   );
 }
@@ -356,7 +363,9 @@ export function FallenPage({
   seed,
   tally: _tally,
   onFeedback,
+  reading = false,
 }: {
+  reading?: boolean;
   frame: Frame;
   actions: WatchActions;
   seed: number;
@@ -375,8 +384,12 @@ export function FallenPage({
       <Epilogue v={v} />
       <p>The villagers cannot stay here. This part of the chronicle ends.</p>
       <EndTally title="The chronicle’s tally" lines={watchTally(frame)} />
-      <CastOffer game="watch" />
-      <RunSecondaries actions={actions} onFeedback={onFeedback} />
+      {reading ? null : (
+        <>
+          <CastOffer game="watch" />
+          <RunSecondaries actions={actions} onFeedback={onFeedback} />
+        </>
+      )}
       <PageActions>
         <button type="button" className="w-primary" onClick={() => actions.restart(seed + 1)}>
           Begin a new village

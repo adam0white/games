@@ -24,13 +24,16 @@ import type { MainToWorker, WorkerToMain } from '../protocol.ts';
 import type { SimEvent } from '../sim/actor.ts';
 import { applyDuskRest } from '../sim/dusk-rest.ts';
 import { applyInput, newGame, stepMinute } from '../sim/night.ts';
-import { buildFrame } from '../sim/view.ts';
+import { buildFrame, type Frame } from '../sim/view.ts';
 import type { WatchActions } from './useWatch.ts';
 
 vi.mock('../../shared/lab.tsx', () => ({
   gameLabs: { watch: { telemetryOn: true, screen: vi.fn(), milestone: vi.fn() } },
 }));
-vi.mock('./useWatch.ts', () => ({ useWatch: vi.fn() }));
+vi.mock('./useWatch.ts', () => ({
+  useWatch: vi.fn(),
+  RUNNING: new Set(['dusk', 'night', 'spring', 'summer', 'autumn']),
+}));
 // Exercise App's map-hit route without a canvas, geometry or animation loop.
 vi.mock('./MapCanvas.tsx', () => ({
   MapCanvas: ({ frame, onHit }: Parameters<typeof import('./MapCanvas.tsx').MapCanvas>[0]) =>
@@ -1670,4 +1673,89 @@ it('tells the passing day from what people did, and says the page can be closed'
   const page = render(createElement(PassingPanel, { passing: view }));
   expect(page.textContent).toContain('11:00 Kian slept.');
   expect(page.textContent).toContain('You can close this page');
+});
+
+it('shows a saved page to read while it opens, with every control off, and says how far it is', async () => {
+  const { ReadingPage, passingHeader } = await import('./App.tsx');
+  const { pageFrame } = await import('../sim/view.ts');
+  const { WatchRun } = await import('../sim/run.ts');
+  const run = new WatchRun(7);
+  run.input({ k: 'start' });
+  const kept = JSON.parse(JSON.stringify(pageFrame(run.state))) as Frame;
+  for (const frame of [
+    kept,
+    { ...kept, phase: 'night' as const },
+    {
+      ...kept,
+      phase: 'thaw' as const,
+      thaw: { winter: 'A hard winter.', lines: ['Kian limps.'], hungry: true },
+    },
+  ]) {
+    const page = document.createElement('div');
+    const root = createRoot(page);
+    await act(async () =>
+      root.render(createElement(ReadingPage, { frame, progress: 0.426, picture: { look: 'off' } })),
+    );
+    expect(page.textContent).toContain('You can play on when it is ready: 42%.');
+    for (const control of page.querySelectorAll('.w-panel button'))
+      expect(control.closest('fieldset[disabled]')).not.toBeNull();
+    expect(page.querySelector('.w-grain-trigger, .w-chronicle')).toBeNull();
+    expect(page.textContent).toContain(frame.phase === 'thaw' ? 'Kian limps.' : 'Tamar of the Wall');
+    await act(async () => root.unmount());
+  }
+  const onPlay = vi.fn();
+  const open = document.createElement('div');
+  const root = createRoot(open);
+  await act(async () =>
+    root.render(
+      createElement(ReadingPage, {
+        frame: kept,
+        progress: 0,
+        picture: { look: 'off' },
+        ready: true,
+        onPlay,
+      }),
+    ),
+  );
+  const play = open.querySelector<HTMLButtonElement>('button.w-primary');
+  expect(play?.textContent).toBe('Play on');
+  await act(async () => play?.click());
+  expect(onPlay).toHaveBeenCalledOnce();
+  await act(async () => root.unmount());
+  // While time passes the header names what passes, not the page it left.
+  const passing = { when: '', progress: 0, lines: [], at: 0, frame: { ...kept, phase: 'dawn' as const } };
+  expect(passingHeader({ ...passing, kind: 'winter' })).toBe('The rest of the winter');
+  expect(passingHeader({ ...passing, kind: 'day' })).toBe('The day after night 1');
+});
+
+it('names the passing time in the top bar, not the dawn it left', async () => {
+  const { useWatch } = await import('./useWatch.ts');
+  const dawn: Frame = { ...dusk, phase: 'dawn', winter: { ...requireValue(dusk.winter), night: 6 } };
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const stable = { ...actions };
+  const bar = async (kind: 'winter' | 'day') => {
+    vi.mocked(useWatch).mockReturnValue({
+      frame: dawn,
+      runIdentity: 1,
+      inputPending: false,
+      speed: 'watch',
+      error: null,
+      seed: 7,
+      shelf: [],
+      saving: true,
+      current: 'village',
+      passing: { kind, when: 'Day 71 of winter', progress: 0.4, lines: [], at: 12, frame: dawn },
+      actions: stable,
+    });
+    await act(() => root.render(createElement(App)));
+    return container.querySelector('.w-where')?.textContent ?? '';
+  };
+  const winter = await bar('winter');
+  expect(winter).toContain('The rest of the winter');
+  expect(winter).not.toMatch(/Dawn|night 6/);
+  expect(await bar('day')).toContain('The day after night 6');
+  await act(async () => root.unmount());
+  container.remove();
 });

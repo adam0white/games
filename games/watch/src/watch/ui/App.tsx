@@ -4,7 +4,17 @@
  * hopes and feedback. Presentation pacing does not change simulation rules or replay inputs.
  */
 import { phoneStage } from '@adam0white/lab-kit';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { CastLifeNote, CastStartGate } from '../../shared/CastMenu.tsx';
 import { checkpointCast, fileSession, readGameFile, selectCast } from '../../shared/cast-runtime.ts';
 import { Decoration } from '../../shared/Decoration.tsx';
@@ -45,7 +55,7 @@ import type { AdapterOptions } from './scene/adapter.ts';
 import type { SceneHandle } from './scene/scene.ts';
 import type { SceneHit } from './scene/types.ts';
 import { WatchScene } from './scene/WatchScene.tsx';
-import { useWatch, type Watch, type WatchActions } from './useWatch.ts';
+import { RUNNING, useWatch, type Watch, type WatchActions } from './useWatch.ts';
 import {
   awayWords,
   controlledWatchesLeft,
@@ -66,8 +76,6 @@ function speedIds(season: boolean): Speed[] {
 
 const SEASON_PHASES = new Set<Frame['phase']>(['spring', 'summer', 'autumn']);
 const SCENE_PHASES = new Set<Frame['phase']>(['goal', 'dusk', 'night', 'dawn']);
-/** Phases where the clock runs and the speed control shows. */
-const RUNNING = new Set<Frame['phase']>(['dusk', 'night', 'spring', 'summer', 'autumn']);
 
 /** The top bar's line: the date, and the hour on winter nights. */
 export function headerLine(f: Frame): string {
@@ -76,6 +84,13 @@ export function headerLine(f: Frame): string {
     return `${f.phase === 'dusk' ? 'Dusk' : 'Dawn'} · night ${f.winter?.night ?? ''}`;
   if (f.phase === 'night') return `Night ${f.winter?.night ?? ''} · ${hourWords(f.clock, f.phase)}`;
   return f.date;
+}
+
+/** The top bar's line while a day, or the rest of the winter, passes. */
+export function passingHeader(p: Passing): string {
+  return p.kind === 'winter'
+    ? 'The rest of the winter'
+    : `The day after night ${p.frame.winter?.night ?? ''}`;
 }
 
 const PRESSES: Press[] = ['ask', 'urge', 'insist'];
@@ -115,6 +130,11 @@ export function App() {
     current,
     opening,
     passing,
+    reading = null,
+    readingReady = false,
+    playOn,
+    readingNote = null,
+    clearReadingNote,
     actions,
   } = useWatch();
   const light = useMemo(() => (passing ? passingLight(passing) : undefined), [passing]);
@@ -198,12 +218,22 @@ export function App() {
   }, [selected]);
 
   useEffect(() => {
-    actions.hold(menu || info || title || feedback || detail !== null);
-  }, [menu, info, title, feedback, detail, actions]);
+    actions.hold(menu || info || title || feedback || detail !== null || reading !== null);
+  }, [menu, info, title, feedback, detail, reading, actions]);
 
   const phase = frame?.phase;
   const previousPhase = useRef(phase);
-  const ready = frame !== null;
+  const ready = frame !== null && reading === null;
+  // The page in play opens where the reader had got to, if it is laid out as the one read.
+  const readTo = useRef(0);
+  const sameLayout = ready && !['dawn', 'dusk', 'night', 'goal'].includes(frame.phase);
+  useLayoutEffect(() => {
+    if (!ready || readTo.current === 0) return;
+    if (sameLayout)
+      for (const el of document.querySelectorAll('.w-panel, .w-panel .lk-sheet-body'))
+        el.scrollTop = readTo.current;
+    readTo.current = 0;
+  }, [ready, sameLayout]);
   useEffect(() => {
     if (!ready || !stage.current) return;
     const root = stage.current;
@@ -347,6 +377,23 @@ export function App() {
       </div>
     );
   }
+
+  if (reading)
+    return (
+      <ReadingPage
+        // Once the page is open its own words are shown, though its clock waits for the player.
+        frame={readingReady ? frame : reading}
+        corrected={readingReady && readingNote === 'corrected'}
+        scrolled={readTo}
+        progress={opening?.progress ?? 0}
+        picture={picture}
+        ready={readingReady}
+        onPlay={() => {
+          setTitle(false);
+          playOn?.();
+        }}
+      />
+    );
 
   const selectedWatcher = frame.watchers.find((w) => w.id === selected);
   const isCurrentPick = (pick: PressPick | null): pick is PressPick =>
@@ -505,7 +552,8 @@ export function App() {
           ) : (
             <p className="w-where">
               <span className="w-desktop-name">The Night Watch · </span>
-              {headerLine(frame)} · {(frame.souls.split(' in ')[0] ?? '').toLowerCase()}
+              {passes ? passingHeader(passes) : headerLine(frame)} ·{' '}
+              {(frame.souls.split(' in ')[0] ?? '').toLowerCase()}
             </p>
           )}
           <PhaseInfo frame={displayFrame} onToggle={setInfo} />
@@ -530,6 +578,14 @@ export function App() {
             This chronicle is not being saved. Keep this tab open and download the run before leaving.
           </p>
         )}
+        {readingNote === 'corrected' && !showingTitle ? (
+          <p role="status" className="w-soft-fail w-reading-note">
+            {CORRECTED}{' '}
+            <button type="button" className="w-secondary" onClick={clearReadingNote}>
+              Close this note
+            </button>
+          </p>
+        ) : null}
       </div>
 
       <main
@@ -645,6 +701,7 @@ export function App() {
                   shelf={shelf}
                   current={current}
                   progress={opening}
+                  refused={readingNote === 'refused'}
                   onContinue={title ? () => setTitle(false) : undefined}
                   onNew={() => {
                     setTitle(false);
@@ -1012,9 +1069,12 @@ export function GoalPage({
   shelf,
   current,
   progress = null,
+  refused = false,
   onContinue,
   onNew,
 }: {
+  /** The page just shown for reading did not pass its check. */
+  refused?: boolean;
   frame: Frame;
   actions: WatchActions;
   shelf: PageInfo[];
@@ -1052,6 +1112,15 @@ export function GoalPage({
   const begin = () => (onNew ? onNew() : actions.input({ k: 'start' }));
   return (
     <div className="w-page w-goal">
+      {/* First, because the rest of this page can be below the fold on a phone. */}
+      {refused ? (
+        <p role="alert" className="w-soft-fail">
+          The page you were reading did not match its save, so it was not opened. The save was not changed.
+          You can begin a new village.
+        </p>
+      ) : note ? (
+        <p className="w-soft-fail">{note}</p>
+      ) : null}
       <h2>Keep everyone alive and protect the grain until the snow melts in spring.</h2>
       <p>
         You are the Keeper. At dusk, ask watchers to guard posts. At night, carry the lantern, ring the bell
@@ -1070,7 +1139,6 @@ export function GoalPage({
           The shelf · {kept === 1 ? '1 chronicle' : `${kept} chronicles`} <Decoration kind="chevron" />
         </button>
       ) : null}
-      {note ? <p className="w-soft-fail">{note}</p> : null}
       <PageActions>
         {saved || onContinue ? (
           <>
@@ -2117,14 +2185,160 @@ export function PassingPanel({ passing }: { passing: Passing }) {
   );
 }
 
+const CORRECTED =
+  'The page you were reading was an old copy and some of it was wrong. This is the true page, rebuilt from your save.';
+
+const NO_ACTIONS = new Proxy({} as WatchActions, { get: () => () => undefined });
+
+/**
+ * A saved page as it was last seen, to read while the page itself is rebuilt. It is a picture: every control on it is
+ * off and the worker takes no input, so nothing done here could be lost. The page in play takes its place by itself.
+ */
+export function ReadingPage({
+  frame: kept,
+  progress,
+  picture,
+  ready = false,
+  corrected = false,
+  scrolled,
+  onPlay,
+}: {
+  frame: Frame;
+  progress: number;
+  /** What was read before was wrong; `frame` is the true page. */
+  corrected?: boolean;
+  /** How far down the reader is, for the page that takes this one's place. */
+  scrolled?: RefObject<number>;
+  /** The page is open and waits for the player, because its clock runs. */
+  ready?: boolean;
+  onPlay?: () => void;
+  picture: Pick<ReturnType<typeof usePictureSettings>, 'look'>;
+}) {
+  // Saving the visit for another game belongs to the page in play.
+  const frame = useMemo<Frame>(() => ({ ...kept, refugeReady: undefined }), [kept]);
+  // The page's own main button is drawn nowhere until the page is open.
+  const [aside] = useState(() => document.createElement('div'));
+  const { phase } = frame;
+  const scene = picture.look !== 'off' && SCENE_PHASES.has(phase);
+  const percent = Math.floor(progress * 100);
+  // The wall's own panels are for choosing. Dusk and night are read as a short page in the dawn's layout.
+  const layout = phase === 'dusk' || phase === 'night' ? 'dawn' : phase;
+  return (
+    <div className={`watch phase-${layout}${scene ? ' has-scene' : ''}`}>
+      <div className="lab-game-header">
+        <header className="w-top">
+          <p className="w-where">
+            <span className="w-desktop-name">The Night Watch · </span>
+            {headerLine(frame)} · {(frame.souls.split(' in ')[0] ?? '').toLowerCase()}
+          </p>
+        </header>
+      </div>
+      <main className="w-stage lk-stage" data-sheet="fit">
+        <div className="w-state-wrap">
+          <WatchStrip frame={frame} />
+        </div>
+        <div className="w-mapwrap lk-scene">
+          {scene ? (
+            <WatchScene frame={frame} look={picture.look} sound={false} selected={null} />
+          ) : (
+            <MapCanvas frame={frame} selected={null} onHit={() => {}} />
+          )}
+        </div>
+        <section
+          className="w-panel lk-sheet"
+          aria-label="The page you saved"
+          onScrollCapture={(e) => {
+            if (scrolled) scrolled.current = (e.target as HTMLElement).scrollTop;
+          }}
+        >
+          {corrected ? (
+            <p role="status" className="w-soft-fail w-reading-note">
+              {CORRECTED}
+            </p>
+          ) : null}
+          <fieldset disabled className="w-reading lk-sheet-body">
+            <legend className="sr-only">To read while the page opens</legend>
+            <PageCommitContext value={aside}>
+              {phase === 'dawn' ? <DawnPanel frame={frame} actions={NO_ACTIONS} reading /> : null}
+              {phase === 'thaw' ? <ThawPage frame={frame} actions={NO_ACTIONS} /> : null}
+              {phase === 'fair' ? <FairPage frame={frame} actions={NO_ACTIONS} /> : null}
+              {phase === 'closed' ? <ClosedPage frame={frame} actions={NO_ACTIONS} reading /> : null}
+              {phase === 'fallen' ? <FallenPage frame={frame} actions={NO_ACTIONS} seed={0} reading /> : null}
+              {SEASON_PHASES.has(phase) ? <SeasonPanel frame={frame} actions={NO_ACTIONS} /> : null}
+              {phase === 'dusk' || phase === 'night' ? <WallPage frame={frame} /> : null}
+            </PageCommitContext>
+          </fieldset>
+          <footer className="lk-commit w-page-commit w-reading-state">
+            {ready ? (
+              <button type="button" className="w-primary" onClick={onPlay}>
+                Play on
+              </button>
+            ) : (
+              <>
+                <progress max={1} value={progress} aria-label="Opening the page" />
+                <p>You can read this page now. You can play on when it is ready: {percent}%.</p>
+                <small>Every night you played is lived again to check the page.</small>
+              </>
+            )}
+          </footer>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+/** Dusk or the middle of a night, to read: what the Keeper knew and who was where. */
+function WallPage({ frame }: { frame: Frame }) {
+  const heard = frame.alerts.slice(-4);
+  return (
+    <div className="w-page">
+      <h2>{frame.phase === 'dusk' ? 'Before the watch' : 'On the wall'}</h2>
+      {frame.phase === 'dusk' ? <p>{frame.warning}</p> : null}
+      {frame.phase === 'night' ? heard.map((a) => <p key={`${a.minute}-${a.text}`}>{a.text}</p>) : null}
+      <ul className="w-wall-read">
+        {frame.watchers.map((w) => (
+          <li key={w.id}>
+            <strong>{settingWords(w.name)}</strong> {whereWords(w, frame.phase)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AccountLines({ dawn, frame }: { dawn: NonNullable<Frame['dawn']>; frame: Frame }) {
+  return (
+    <>
+      <ul className="w-dawnlines">
+        {dawn.lines.map((l) => (
+          <li key={l.section}>{watchWords(l.text)}</li>
+        ))}
+      </ul>
+      {dawn.voices.length > 0 ? (
+        <ul className="w-voices">
+          {dawn.voices.map((v) => (
+            <li key={`${v.who}-${v.text}`}>
+              <blockquote>{v.text}</blockquote>
+              <span className="w-voice-who">{nameIn(frame, v.who)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
 export function DawnPanel({
   frame,
   actions,
   inputPending = false,
+  reading = false,
 }: {
   frame: Frame;
   actions: WatchActions;
   inputPending?: boolean;
+  /** The page is only read: the night's account is laid out in full, and nothing is asked. */
+  reading?: boolean;
 }) {
   const [account, setAccount] = useState(false);
   const [visitSave, setVisitSave] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
@@ -2183,11 +2397,20 @@ export function DawnPanel({
           {v.text} <cite>{nameIn(frame, v.who)}</cite>
         </blockquote>
       ))}
-      <button type="button" className="w-secondary" onClick={() => setAccount(true)}>
-        The night's account — what happened on the wall
-      </button>
-      <Talks frame={frame} actions={actions} />
-      {visitOpen ? (
+      {reading ? (
+        <>
+          <h3>The night's account</h3>
+          <AccountLines dawn={d} frame={frame} />
+        </>
+      ) : (
+        <>
+          <button type="button" className="w-secondary" onClick={() => setAccount(true)}>
+            The night's account — what happened on the wall
+          </button>
+          <Talks frame={frame} actions={actions} />
+        </>
+      )}
+      {reading ? null : visitOpen ? (
         <section aria-label="Kian and Ada’s visit" className="w-open-choice">
           <p>
             Kian and his little sister Ada agreed to spend one day at the refuge, a safe place down the
@@ -2275,21 +2498,7 @@ export function DawnPanel({
               </button>
             </header>
             <div className="w-sheet-body">
-              <ul className="w-dawnlines">
-                {d.lines.map((l) => (
-                  <li key={l.section}>{watchWords(l.text)}</li>
-                ))}
-              </ul>
-              {d.voices.length > 0 ? (
-                <ul className="w-voices">
-                  {d.voices.map((v) => (
-                    <li key={`${v.who}-${v.text}`}>
-                      <blockquote>{v.text}</blockquote>
-                      <span className="w-voice-who">{nameIn(frame, v.who)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              <AccountLines dawn={d} frame={frame} />
               <Granary have={d.grainAfter} lost={d.grainBefore - d.grainAfter} need={frame.need} />
               {d.ropeSnapped ? (
                 <p className="w-note">
