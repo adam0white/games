@@ -399,6 +399,7 @@ export function startClimb(
         });
     }
   aims(s, m);
+  if (s.people.some((p) => p.id === 'bilal' && p.body.alive)) beat(s, 'evening');
   beat(s, 'start');
   return s;
 }

@@ -334,6 +334,16 @@ export const KESTREL: Mountain = {
   ],
   beats: [
     {
+      when: 'evening',
+      who: 'bilal',
+      text: 'In the hut the evening before, Bilal said: “After this I have six weeks of fittings at a reservoir. Flat ground. I’m told there is an inn.”',
+    },
+    {
+      when: 'lake',
+      who: 'wren',
+      text: 'Wren stopped where the lake runs out and wrote something in a notebook. Nobody asked what.',
+    },
+    {
       when: 'start',
       text: 'In the hut book, Ezra wrote two summers ago: “I turned back at the broad ledge because of the wind. I will try again next year. E.”',
     },
