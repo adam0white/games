@@ -1,6 +1,8 @@
 /** Whole first weeks, played by different kinds of player. What the pages say later must agree with what happened. */
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { choicesThatLedHere } from '../src/ui/choices.ts';
+import { momentRecords } from '../src/ui/journal.ts';
 import { type Player, playWeek, script } from './played-week.ts';
 import { contradictions } from './story-truth.ts';
 
@@ -87,6 +89,8 @@ describe('a week that agrees with itself', () => {
       if (to) writeFileSync(`${to}/${name.replaceAll(/\W+/gu, '-')}.txt`, script(week));
       expect(week.state.pages).toHaveLength(5);
       expect(contradictions(week)).toEqual([]);
+      const led = choicesThatLedHere(week.state, momentRecords(week.state));
+      expect(led.map((choice) => choice.person).sort()).toEqual(['Aylin', 'Ece', 'Mum', 'Murat']);
     },
     300_000,
   );

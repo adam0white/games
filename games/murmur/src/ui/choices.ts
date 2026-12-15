@@ -1,6 +1,7 @@
 /** Names the player's own choices where a page used to speak only of the week: at night, and on Saturday. */
 import { callFacts, completed, ringRoad } from '../sim/facts.ts';
 import { DAY_NAMES, weekOf } from '../sim/game.ts';
+import { momentById } from '../sim/moments.ts';
 import { asksAboutPeople, PEOPLE, type Person, peopleKept } from '../sim/standing.ts';
 import type { GameState, Page } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
@@ -74,8 +75,16 @@ const QUIET_AGAIN = [
   'You were quiet. I’m getting used to it.',
 ];
 
-/** What she thinks of you, with the advice she is thinking of. */
-export function aboutYouWords(page: Page, pages: readonly Page[], records: readonly MomentRecord[]): string {
+/**
+ * What she thinks of you, with the advice she is thinking of. Only advice the other voice did not give as well: she
+ * would not thank you for what it told her anyway.
+ */
+export function aboutYouWords(
+  page: Page,
+  pages: readonly Page[],
+  records: readonly MomentRecord[],
+  version?: string,
+): string {
   const before = pages.filter(
     (p) => p.day < page.day && weekOf(p.day) === weekOf(page.day) && p.aboutYou === page.aboutYou,
   ).length;
@@ -83,7 +92,10 @@ export function aboutYouWords(page: Page, pages: readonly Page[], records: reado
   if (page.aboutYou !== RIGHT && page.aboutYou !== EVERYTHING) return page.aboutYou;
   const followed = records.filter(
     (r) =>
-      Number(r.moment.split('-').at(-1)) === page.day && r.said && r.said.id === r.chosen.id && r.chosenLabel,
+      Number(r.moment.split('-').at(-1)) === page.day &&
+      r.said?.id === r.chosen.id &&
+      r.chosenLabel &&
+      momentById(r.moment, version).pull.to !== r.chosen.id,
   );
   const gain = (r: MomentRecord) => (r.trustAfter ?? 0) - (r.trustBefore ?? 0);
   const best = followed.reduce<MomentRecord | undefined>(

@@ -92,8 +92,11 @@ it.each([
       expect(yours.startsWith(tap ? 'You suggested' : 'You said nothing')).toBe(true);
     }
 
-    const nights = state.pages.map((page) => aboutYouWords(page, state.pages, records));
-    expect(new Set(nights).size, nights.join(' / ')).toBeGreaterThanOrEqual(4);
+    const nights = state.pages.map((page) => aboutYouWords(page, state.pages, records, state.version));
+    if (kind === 'kept' || !taps.length)
+      expect(new Set(nights).size, nights.join(' / ')).toBeGreaterThanOrEqual(4);
+    // She thanks nobody for the advice to laugh at Ece: the other voice gave it too.
+    if (player === along) expect(nights.join(' ')).not.toMatch(/You told me to|I remember/u);
   },
   300_000,
 );

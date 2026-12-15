@@ -1031,7 +1031,9 @@ function showResult() {
     tryAdvance((state) => {
       while (state.phase === 'day' && !state.card && state.minute < done.at) step(state);
     });
-  const words = [a && s.answer === a ? replyWords(s, a) : '', done?.text].join(' ').trim();
+  const words = [a ? replyWords(s, a) : '', done ? conversationWords(s, done.text, done.at) : '']
+    .join(' ')
+    .trim();
   holdSeconds = readHold(words.split(/\s+/u).length);
 }
 
@@ -1684,7 +1686,7 @@ function pageHtml(pg: Page, events: readonly RecapEvent[]): string {
     ${alone}
     ${kept || missed ? `<ul class="km">${kept}${missed}</ul>` : ''}
     ${resolves ? `<div class="block"><p class="label">Her intentions · more marks mean a stronger intention</p><ul class="resolves">${resolves}</ul></div>` : ''}
-    <div class="block"><p class="label">What she thinks of you</p><p class="notebook-text to-you">${esc(aboutYouWords(pg, s?.pages ?? [], records()))}</p></div>
+    <div class="block"><p class="label">What she thinks of you</p><p class="notebook-text to-you">${esc(aboutYouWords(pg, s?.pages ?? [], records(), s?.version))}</p></div>
     ${phrases ? `<div class="block margin-list"><p class="label">Words she is starting to use · larger words mean more practice</p><div class="phrases">${phrases}</div></div>` : ''}`;
 }
 
@@ -1811,7 +1813,7 @@ function finalHtml(
   return `<h2 class="notebook-text dayhead">Saturday</h2>
     ${rule(61)}
     ${standing ? `<div class="standing standing-${standing.kind}" role="status"><p class="standing-title">${esc(standing.title)}</p><p class="n">${esc(standing.line)}</p></div>` : ''}
-    ${led.length ? `<div class="block led-here"><p class="label">The choices that led here</p>${led.map((choice) => `<p class="n"><b>${esc(choice.day)}.</b> ${esc(choice.yours)} ${esc(choice.after)}</p>`).join('')}</div>` : ''}
+    ${led.length ? `<div class="block led-here"><p class="label">The choices that led here</p>${led.map((choice) => `<p class="n"><b>${esc(choice.person)}, ${esc(choice.day)}.</b> ${esc(choice.yours)} ${esc(choice.after)}</p>`).join('')}</div>` : ''}
     ${f.note && noteLabel ? `<div class="voicenote"><p class="label">${esc(noteLabel)}</p><p class="note">“${esc(f.note)}”</p></div>` : ''}
     ${finalInput ? `<p class="final-input notebook-text">${esc(finalInput)}</p>` : ''}
     ${saturday.map((event) => `<p class="n" data-day-event="${esc(event.moment)}">${esc(event.text)}</p>`).join('')}
