@@ -83,6 +83,8 @@ it('a night breaks into two homes at most: by then the village is awake', () => 
   playNight(s);
   expect(s.history.at(-1)?.result).toMatchObject({ crossed: 4 });
   expect(new Set(s.history.at(-1)?.result?.hurtAtHome).size).toBe(2);
+  // The reason is given once.
+  expect(s.dawn?.homes?.map((x) => x.startsWith('The granary was empty'))).toEqual([true, false]);
 });
 
 it('says at dusk what the raid could take, and who is counted but does not stand watch', () => {

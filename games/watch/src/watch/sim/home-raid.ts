@@ -85,8 +85,9 @@ export function raidHome(s: WatchState, t: Token): WatcherId | null {
 }
 
 /** "The granary was empty, so a wolf that crossed the mill wall got into a home behind the east wall and bit Lena." */
-export function homeRaidLine(s: WatchState, h: HomeRaid): string {
+export function homeRaidLine(s: WatchState, h: HomeRaid, why = true): string {
   const [came, hurt] = h.kind === 'wolf' ? ['a wolf that crossed', 'bit'] : ['a thief who crossed', 'struck'];
   const where = h.over === h.section ? 'the home behind it' : `a home behind ${theSection(h.section)}`;
-  return `The granary was empty, so ${came} ${theSection(h.over)} got into ${where} and ${hurt} ${nameOf(s, h.who)}.`;
+  const act = `${came} ${theSection(h.over)} got into ${where} and ${hurt} ${nameOf(s, h.who)}.`;
+  return why ? `The granary was empty, so ${act}` : `${act.charAt(0).toUpperCase()}${act.slice(1)}`;
 }

@@ -653,7 +653,7 @@ function enterDawn(s: WatchState): void {
     grainBefore: t.grainAtDusk,
     grainAfter: s.grain,
     ropeSnapped: s.rope.snapped,
-    ...(t.homes.length > 0 ? { homes: t.homes.map((h) => homeRaidLine(s, h)) } : {}),
+    ...(t.homes.length > 0 ? { homes: t.homes.map((h, i) => homeRaidLine(s, h, i === 0)) } : {}),
     crossed: SECTION_IDS.some((id) => (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0) > 0),
     // This list records crossings, not who was guarding when each crossing happened.
     breached: SECTION_IDS.filter((id) => (t.got[id].wolf ?? 0) + (t.got[id].thief ?? 0) > 0),
