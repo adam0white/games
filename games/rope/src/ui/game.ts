@@ -91,8 +91,13 @@ import * as nativeStore from './store.ts';
 const SAVE_KEY = 'games-rope.save.cast.v1';
 const SLOW_MS = PACE.slowMs;
 const BUBBLE_MS = 7500;
+/** As long as the fade in the stylesheet. */
+const BUBBLE_FADE_MS = 600;
 /** The results page settles before the game starts on the days after it. */
 const PREPARE_MS = 1500;
+const SPEEDS = ['auto', 'slow', 'normal', 'fast'] as const;
+type Speed = (typeof SPEEDS)[number];
+const PACE_KEY = 'games-rope.pace';
 
 interface Save {
   v: 3;
@@ -169,7 +174,7 @@ export class Game {
   private frameId = 0;
   private top = h('div', 'top');
   private whereEl = h('div', 'where');
-  private speed: 'auto' | 'slow' | 'normal' | 'fast' = 'auto';
+  private speed: Speed = 'auto';
   private dayStrip = h('div', 'day-strip');
   private dayBar = h('div', 'day-bar');
   private leaderBar = h('div', 'leader-bar');
@@ -674,7 +679,7 @@ export class Game {
     for (const b of this.bubbles.values()) b.el.remove();
     this.bubbles.clear();
     // A new climb starts with fresh presentation deadlines.
-    if (!resumed) this.speed = 'auto';
+    this.setSpeed(resumed ? this.keptSpeed() : 'auto');
     this.slowUntil = 0;
     this.stampUntil = 0;
     this.noteUntil = 0;
@@ -1029,6 +1034,24 @@ export class Game {
     }
   }
 
+  /** The pace outlasts a reload. A file plays in memory and keeps nothing here. */
+  private setSpeed(speed: Speed): void {
+    this.speed = speed;
+    if (this.entry !== 'native') return;
+    try {
+      localStorage.setItem(PACE_KEY, speed);
+    } catch {}
+  }
+
+  private keptSpeed(): Speed {
+    if (this.entry !== 'native') return this.speed;
+    try {
+      return SPEEDS.find((speed) => speed === localStorage.getItem(PACE_KEY)) ?? 'auto';
+    } catch {
+      return 'auto';
+    }
+  }
+
   private hideBubble(who: string): void {
     const b = this.bubbles.get(who);
     if (!b) return;
@@ -1076,7 +1099,13 @@ export class Game {
       fixed.find((q) => l < q.r + 4 && r > q.l - 4 && t < q.b + 3 && bt > q.t - 3);
     const live = [...this.bubbles].filter(([who, b]) => {
       // A bubble lasts a few seconds and at most 20 minutes of the day, so fast time never leaves words hanging.
-      const on = this.scene.at.has(who) && now <= b.until && this.climb.minute - b.minute <= 20;
+      // Then it leaves the page, or a screen reader would still read words from hours ago.
+      if (now > b.until + BUBBLE_FADE_MS || this.climb.minute - b.minute > 20) {
+        b.el.remove();
+        this.bubbles.delete(who);
+        return false;
+      }
+      const on = this.scene.at.has(who) && now <= b.until;
       if (!on) b.el.classList.remove('on');
       return on;
     });
@@ -2520,7 +2549,7 @@ export class Game {
     const menu = h(
       'div',
       'menu-backdrop',
-      `<section class="game-menu" role="dialog" aria-modal="true" aria-label="Game menu"><div class="menu-header"><h2>Game menu</h2><button class="close" data-menu-close aria-label="Close menu">×</button></div><p class="caption">Time stops while the menu is open.</p><div class="menu-body"><button class="btn" data-menu-send>Feedback</button><button class="btn" data-menu-fullscreen>Full screen</button><a class="menu-link" href="https://pocketpicnic.party/?who=story">All games</a><div data-recording></div><p role="status" data-continuity-status>${esc(this.continuity.skipped.map((s) => s.reason).join(' '))}</p><button class="btn" data-menu-new>New game</button><div data-menu-confirm hidden><p>Starting a new season replaces your saved season.</p><button class="btn" data-new-yes>Start new game</button><button class="btn" data-new-no>Keep this game</button></div><a class="menu-link" data-cast-shelf href="https://human.adamwhite.work/lab/people/">People across games</a><fieldset class="menu-pacing"><legend>Pace: Automatic</legend>${(['auto', 'slow', 'normal', 'fast'] as const).map((speed) => `<button class="btn" data-pace="${speed}" aria-pressed="${this.speed === speed}">${speed}</button>`).join('')}</fieldset><a class="menu-link" href="/rope/file/?tutorial=1" target="_blank" rel="noreferrer">Replay tutorial in practice</a><a class="menu-link" href="/rope/file/">Open a run file</a><button class="btn" data-menu-title>Title page</button><a class="menu-link" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><section class="menu-help" data-help><h3>Help and version</h3><p>If something goes wrong, download this run and send Feedback.</p><button class="btn" data-menu-export ${this.climb ? '' : 'disabled'}>Download this run</button><p class="caption">The Rope, built on Human Framework ${FRAMEWORK_VERSION}</p>${this.startupError && labView() ? `<pre>${esc(this.startupError)}</pre>` : ''}</section></div><button class="btn go menu-resume" data-menu-close>Resume</button></section>`,
+      `<section class="game-menu" role="dialog" aria-modal="true" aria-label="Game menu"><div class="menu-header"><h2>Game menu</h2><button class="close" data-menu-close aria-label="Close menu">×</button></div><p class="caption">Time stops while the menu is open.</p><div class="menu-body"><button class="btn" data-menu-send>Feedback</button><button class="btn" data-menu-fullscreen>Full screen</button><a class="menu-link" href="https://pocketpicnic.party/?who=story">All games</a><div data-recording></div><p role="status" data-continuity-status>${esc(this.continuity.skipped.map((s) => s.reason).join(' '))}</p><button class="btn" data-menu-new>New game</button><div data-menu-confirm hidden><p>Starting a new season replaces your saved season.</p><button class="btn" data-new-yes>Start new game</button><button class="btn" data-new-no>Keep this game</button></div><a class="menu-link" data-cast-shelf href="https://human.adamwhite.work/lab/people/">People across games</a><fieldset class="menu-pacing"><legend>Pace</legend>${SPEEDS.map((speed) => `<button class="btn" data-pace="${speed}" aria-pressed="${this.speed === speed}">${speed}</button>`).join('')}</fieldset><a class="menu-link" href="/rope/file/?tutorial=1" target="_blank" rel="noreferrer">Replay tutorial in practice</a><a class="menu-link" href="/rope/file/">Open a run file</a><button class="btn" data-menu-title>Title page</button><a class="menu-link" href="https://human.adamwhite.work/lab/privacy/">Lab privacy</a><section class="menu-help" data-help><h3>Help and version</h3><p>If something goes wrong, download this run and send Feedback.</p><button class="btn" data-menu-export ${this.climb ? '' : 'disabled'}>Download this run</button><p class="caption">The Rope, built on Human Framework ${FRAMEWORK_VERSION}</p>${this.startupError && labView() ? `<pre>${esc(this.startupError)}</pre>` : ''}</section></div><button class="btn go menu-resume" data-menu-close>Resume</button></section>`,
     );
     const previousFocus = document.activeElement as HTMLElement | null;
     const close = () => {
@@ -2571,7 +2600,7 @@ export class Game {
     });
     menu.querySelectorAll<HTMLElement>('[data-pace]').forEach((button) => {
       button.addEventListener('click', () => {
-        this.speed = button.dataset.pace as typeof this.speed;
+        this.setSpeed(button.dataset.pace as Speed);
         this.skipping = false;
         // Same as any other cancel of a Skip: the minute in progress is not compared with a Skip that is over.
         this.minuteBefore = null;

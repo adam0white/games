@@ -173,3 +173,30 @@ it('sends the lab what the player did, never the text of a chosen file or a save
   expect(JSON.stringify(d.recordingExport())).not.toContain(marker);
   expect(Object.keys(d.recordingExport()).sort()).toEqual(Object.keys(tapeOf(d.season, d.climb, 'x')).sort());
 });
+
+it('keeps the chosen pace over a reload, and starts a new climb on automatic', async () => {
+  const { season, climb } = newSeason(7);
+  d.begin(climb, season.start, true);
+  d.gameMenu();
+  document.querySelector<HTMLButtonElement>('[data-pace="fast"]')!.click();
+  expect(d.speed).toBe('fast');
+  d.destroy();
+  document.body.innerHTML = '<div id="app"></div>';
+  d = new Game(document.querySelector('#app')!);
+  await d.boot();
+  d.season = season;
+  d.disc = { unlocked: [], seen: [] };
+  d.begin(climb, season.start, true);
+  expect(d.speed).toBe('fast');
+  d.begin(climb, season.start);
+  expect(d.speed).toBe('auto');
+});
+
+it('takes a speech bubble off the page once its time is over', () => {
+  d.scene.at.set('oskar', { x: 100, y: 200 });
+  d.bubble('oskar', 'I need sleep first.', 'no');
+  d.placeBubbles(performance.now());
+  expect(text('.bubbles')).toContain('I need sleep first.');
+  d.placeBubbles(performance.now() + 9_000);
+  expect(text('.bubbles')).toBe('');
+});
