@@ -5,7 +5,9 @@
 // listed address has no folder, or when a game is listed twice (on two lists, or twice on one).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { MAIN, EXPERIMENTS, TRIALS, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { reservedPaths } from '../worker-settings.mjs';
@@ -61,4 +63,13 @@ test('every listed address is a folder here or a Worker route, and is listed onc
     assert.ok(existsSync(new URL(`${slug}/index.html`, root)) || reservedPaths.includes(slug) || workerPage(href), `${href} has no folder in experiments/ and is not a Worker route`);
   }
   for (const trial of TRIALS) assert.ok(MAIN.some(([, title]) => title === trial[3]), `${trial[0]}: its parent "${trial[3]}" is a main game`);
+});
+
+test('the hub renders the catalog filters and keeps their addresses', () => {
+  const check = fileURLToPath(new URL('../experiments/all/check.mjs', import.meta.url));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync(process.execPath, ['--experimental-vm-modules', '--test', check], { env, encoding: 'utf8' });
+  assert.ifError(run.error);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
 });
