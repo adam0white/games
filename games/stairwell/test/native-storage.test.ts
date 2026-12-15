@@ -104,6 +104,14 @@ test.each<[string, string, (save: any) => unknown]>([
     },
   ],
   [
+    'a building at another minute than its residents',
+    'DamagedSaveError',
+    (save) => {
+      save.state.world.minute++;
+      return save;
+    },
+  ],
+  [
     'a missing part of the building',
     'DamagedSaveError',
     (save) => {

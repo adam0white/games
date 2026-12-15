@@ -1,8 +1,8 @@
 import { restoreRunCopy } from '@adam0white/human-framework';
 import { canonicalPersona } from '@adam0white/lab-client';
-import { assertPlainBuildingData, decodeBuildingWorld } from '../sim/building-decode.ts';
+import { assertPlainBuildingData } from '../sim/building-decode.ts';
 import type { Input } from '../sim/building-types.ts';
-import { buildingEngine } from '../sim/hf-game.ts';
+import { buildingEngine, restoreBuilding } from '../sim/hf-game.ts';
 import { type ReplayProgress, replayBuilding } from '../sim/hf-replay.ts';
 import type { BuildingCheckpoint, BuildingState } from '../sim/hf-run.ts';
 import { BUILDING_EDITIONS, type BuildingEdition, type BuildingWorld } from '../sim/hf-world.ts';
@@ -135,7 +135,8 @@ export function readNativeSave(input: unknown): NativeSave {
       if (run.error.code === 'unsupported-archive') throw new EarlierSaveError();
       throw new Error(`${run.error.code} ${run.error.path}: ${run.error.message}`);
     }
-    decodeBuildingWorld(world);
+    // The same opening as Continue uses, so that Continue cannot refuse what this accepts.
+    restoreBuilding(state);
   } catch (cause) {
     throw cause instanceof EarlierSaveError ? cause : new DamagedSaveError(cause);
   }
