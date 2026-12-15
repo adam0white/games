@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../home/home.css';
 import './lab.css';
+import { STORY_GAMES_URL } from '../games.ts';
 import curatedFallback from './curated.json' with { type: 'json' };
 import { EXPERIMENTS } from './experiments.ts';
 import { LAB_GAMES } from './games.ts';
@@ -171,7 +172,7 @@ function Lab() {
         <a className="mark" href="/">
           <span aria-hidden="true">◇</span> human framework
         </a>
-        <a className="top-link" href="/games/">
+        <a className="top-link" href={STORY_GAMES_URL}>
           All games
         </a>
       </header>
@@ -338,7 +339,7 @@ function Lab() {
       </main>
       <footer className="foot">
         <a href="/lab/privacy/">how the lab handles data</a>
-        <a href="/games/">
+        <a href={STORY_GAMES_URL}>
           <span aria-hidden="true">◇</span> All games
         </a>
       </footer>

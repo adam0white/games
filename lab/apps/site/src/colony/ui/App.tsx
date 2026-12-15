@@ -1,5 +1,6 @@
 import { setTelemetryOff, telemetryOn } from '@adam0white/lab-kit';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { STORY_GAMES_URL } from '../../games.ts';
 import { CastLifeNote, CastMenu, CastStartGate } from '../../shared/CastMenu.tsx';
 import { fileSession, readGameFile } from '../../shared/cast-runtime.ts';
 import { DebugMenu } from '../../shared/DebugMenu.tsx';
@@ -753,7 +754,7 @@ export function App() {
       <header className="well-topbar">
         <div className="well-time">
           {shelf ? (
-            <a href="/games/">All games</a>
+            <a href={STORY_GAMES_URL}>All games</a>
           ) : (
             <>
               <span className="well-desktop-name">Twice at the Well · </span>
@@ -1268,7 +1269,7 @@ export function App() {
                   {newConfirm ? 'Replace this game and start again' : 'New game'}
                 </button>
               )}
-              <a href="/games/">All games</a>
+              <a href={STORY_GAMES_URL}>All games</a>
               <label className="well-menu-option">
                 <input
                   type="checkbox"

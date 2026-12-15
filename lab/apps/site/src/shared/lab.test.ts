@@ -71,7 +71,9 @@ it('keeps lab actions inside Game menu and synchronizes the event preference', a
   const menu = container.querySelector('.pt-menu-list');
   expect(menu?.querySelector('details')?.textContent).toContain('Download this run');
   expect(menu?.textContent).toContain('Feedback');
-  expect(menu?.querySelector('a[href="/games/"]')?.textContent).toBe('All games');
+  expect(menu?.querySelector('a[href="https://pocketpicnic.party/?who=story"]')?.textContent).toBe(
+    'All games',
+  );
   expect(container.querySelector('details')?.open).toBe(false);
   expect(container.querySelector('.lab-controls')).toBeNull();
   const checkbox = menu?.querySelector<HTMLInputElement>('input[type="checkbox"]');

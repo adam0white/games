@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { FACULTIES, PUBLIC_GAMES } from '../games.ts';
+import { FACULTIES, PUBLIC_GAMES, STORY_GAMES_URL } from '../games.ts';
 import { Decoration } from '../shared/Decoration.tsx';
 import { GameList } from '../shared/GameList.tsx';
 import './home.css';
@@ -58,7 +58,7 @@ function Home() {
             <a className="cta" href={TOP_GAME.href}>
               Play {TOP_GAME.name}
             </a>
-            <a href="/games/">All games</a>
+            <a href={STORY_GAMES_URL}>All games</a>
           </p>
         </section>
 
@@ -66,8 +66,8 @@ function Home() {
           <h2 id="play-title">See it in play</h2>
           <GameList games={ACTIVE_GAMES.slice(0, 3)} />
           <p className="note">
-            <a className="ranking-link" href="/games/">
-              All games, ranked
+            <a className="ranking-link" href={STORY_GAMES_URL}>
+              All games
             </a>
           </p>
         </section>

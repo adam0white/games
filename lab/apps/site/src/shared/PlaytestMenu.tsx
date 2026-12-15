@@ -4,6 +4,7 @@
  * a file says is rendered as React text.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { STORY_GAMES_URL } from '../games.ts';
 import { DebugMenu } from './DebugMenu.tsx';
 import { playerError } from './player-error.ts';
 import { pickJsonFile, type ReplayResult } from './playtest.ts';
@@ -94,7 +95,7 @@ export function PlaytestMenu({
       {open && (
         <div className="pt-menu-list" id={id}>
           {extra}
-          <a href="/games/" ref={first}>
+          <a href={STORY_GAMES_URL} ref={first}>
             All games
           </a>
           <DebugMenu>
