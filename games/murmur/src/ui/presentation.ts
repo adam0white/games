@@ -1,10 +1,48 @@
-import { dayStart, LABEL } from '../sim/dilan-content.ts';
-import { hasPlaytestCorrections, isCanonicalEdition, isOutcomesEdition } from '../sim/edition.ts';
+import { DAY0, dayStart, LABEL } from '../sim/dilan-content.ts';
+import { hasPlaytestCorrections, isCanonicalEdition, isOutcomesEdition, trustBand } from '../sim/edition.ts';
+import { callFacts } from '../sim/facts.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
-import { type CardView, DAY_NAMES } from '../sim/game.ts';
+import { type CardView, DAY_NAMES, type Lean } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, Final, GameState } from '../sim/types.ts';
 import type { MomentRecord } from './journal.ts';
+
+const TRUST_WORDS = {
+  wary: 'She is half listening.',
+  listening: 'She is listening.',
+  close: 'She trusts this voice.',
+};
+const TRUST_ORDER = Object.keys(TRUST_WORDS);
+
+export const yourVoiceWords = (trust: number): string => TRUST_WORDS[trustBand(trust)];
+
+export function trustShiftWords(before: number, after: number): string | undefined {
+  const from = trustBand(before);
+  const to = trustBand(after);
+  if (from === to) return;
+  return TRUST_ORDER.indexOf(to) > TRUST_ORDER.indexOf(from)
+    ? 'She leaned towards you.'
+    : 'She stepped back from you.';
+}
+
+export function willingnessWords(tap: Lean, hold: Lean, capped = false): string {
+  if (tap === 'yes' || tap === 'if pushed') return 'She is willing.';
+  if (!capped && (hold === 'yes' || hold === 'if pushed'))
+    return 'She could be talked round: hold to insist.';
+  return 'She is against it today.';
+}
+
+export const answerVoice = (who: 'dilan' | 'pull'): string => (who === 'pull' ? 'Other voice' : 'Dilan');
+
+export function scenePreview(text: string): { lead: string; rest: string } {
+  if (text.length <= 220) return { lead: text, rest: '' };
+  const first = text.slice(0, 220);
+  const sentence = first.search(/[.!?][”’]?\s+[^.!?]*$/u);
+  const word = first.search(/\s\S*$/u);
+  const end = sentence >= 130 ? sentence + (/[”’]/u.test(first[sentence + 1] ?? '') ? 2 : 1) : word;
+  const split = end > 0 ? end : 220;
+  return { lead: text.slice(0, split), rest: text.slice(split) };
+}
 
 /** Labels belong to recorded simulation state; only speech uses Dilan's first person. */
 export function spokenAction(label: string): string {
@@ -78,7 +116,15 @@ export function conversationWords(s: GameState, text: string, at?: number): stri
     );
   }
   if (text.endsWith('Today’s promised call was still unfinished.')) {
-    return text.replace('Today’s promised call was still unfinished.', 'They had barely started talking.');
+    const minute = at ?? s.minute;
+    const day = Math.floor((minute - DAY0) / 1440) + 1;
+    const connected = callFacts(s).some((fact) => fact.day === day && fact.minute <= minute);
+    return text
+      .replace(
+        'Today’s promised call was still unfinished.',
+        connected ? '' : 'They had barely started talking.',
+      )
+      .trimEnd();
   }
   if (
     text === 'She kept scrolling and missed her stop by two stops.' &&
@@ -103,9 +149,10 @@ export function conversationWords(s: GameState, text: string, at?: number): stri
 export function intentionWords(s: GameState, label: string): string {
   if (label === LABEL.alarm) return 'I want to get up when the alarm rings.';
   if (label === LABEL.mum) {
-    const yesterday = s.day > 1 ? s.chosen[`bus-${s.day - 1}`] : undefined;
-    if (s.day === 1 && s.chosen['note-1'] === 'reply') return 'I told Aylin I’d call Mum tonight.';
-    if (yesterday === 'text') return 'I texted Mum to say I’d call today.';
+    const did = (moment: string, option: string) =>
+      s.facts ? s.facts.some((fact) => fact.id === `${moment}:${option}`) : s.chosen[moment] === option;
+    if (s.day === 1 && did('note-1', 'reply')) return 'I told Aylin I’d call Mum tonight.';
+    if (s.day > 1 && did(`bus-${s.day - 1}`, 'text')) return 'I texted Mum to say I’d call today.';
     return 'I want to make time to talk to Mum.';
   }
   return label === LABEL.aylin ? 'I want to stay for dinner with Aylin.' : label;
@@ -251,16 +298,16 @@ export function sceneWords(s: GameState, text: string, at: number): string {
     )
     .replace('Mum is bringing everything.', 'Mum is bringing dinner.')
     .replace('Mum is cutting a cake nobody asked her to bring.', 'Mum is cutting the cake.');
-  if (
-    out.startsWith('Dilan has read the tenancy letter.') &&
-    s.log.some(
-      (line) =>
-        line.who === 'narrator' &&
-        line.at <= at &&
-        line.at >= dayStart(s.day) &&
-        line.text.includes('The renewal is for one year.'),
-    )
-  ) {
+  const letterWasRead = s.facts
+    ? s.facts.some((fact) => fact.how === 'read-letter' && fact.minute <= at)
+    : s.log.some(
+        (line) =>
+          line.who === 'narrator' &&
+          line.at <= at &&
+          line.at >= dayStart(s.day) &&
+          line.text.includes('The renewal is for one year.'),
+      );
+  if (out.startsWith('Dilan has read the tenancy letter.') && letterWasRead) {
     out = 'The tenancy letter is still unsigned. The envelope is open by her shoes.';
   }
   for (const [name, gloss] of FIRST_MENTION) {

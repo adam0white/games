@@ -1,8 +1,10 @@
 import { DAY0 } from '../sim/dilan-content.ts';
+import { hasWillingness } from '../sim/edition.ts';
+import { callFacts } from '../sim/facts.ts';
 import { cardView, ctxOf, HOLD_NOT_CARRIED, insistCarries, listens, optionsOf, replay } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
 import type { Answer, GameState } from '../sim/types.ts';
-import type { MomentRecord } from './journal.ts';
+import { liveRecords, type MomentRecord } from './journal.ts';
 import { quotedWords, spokenAction } from './presentation.ts';
 
 const willing = (lean: string) => lean === 'yes' || lean === 'if pushed';
@@ -119,13 +121,33 @@ function assentWords(s: GameState, a: Answer): string | undefined {
 const TIMES = ['no times', 'once', 'twice', 'three times', 'four times', 'five times', 'six times'];
 const dayOfMinute = (at: number) => Math.floor((at - DAY0) / 1440) + 1;
 
+const COMPLIED_WORDS = [
+  'All right. I heard you the first time.',
+  'You can let go now. I’m doing it.',
+  'I’ll do it. I wish you’d asked once.',
+  'Give me a second. I need to do it myself.',
+  'Fine. Let me finish it in my own time.',
+  'I’m going. Let me get there on my own.',
+];
+
+function compliedWords(s: GameState, a: Answer): string | undefined {
+  const earlier = liveRecords(s).filter(
+    (r) =>
+      r.answer.at < a.at &&
+      r.insisted &&
+      r.answer.verdict === 'complied' &&
+      r.answer.said === r.answer.chosen,
+  );
+  return COMPLIED_WORDS[earlier.length];
+}
+
 const inputIndex = (s: GameState, a: Answer) =>
   s.inputs.findLastIndex(
     (input) =>
       input.kind === 'say' &&
       input.at === a.at &&
       input.option === a.said &&
-      (input.insist === true) === (a.insisted === true),
+      (hasWillingness(s.version) || (input.insist === true) === (a.insisted === true)),
   );
 
 /** How often the player held to insist before this answer, counted from the recorded inputs. */
@@ -160,6 +182,7 @@ function pushedWords(s: GameState, a: Answer, index: number, doing: string): str
 /** She did what a hold asked. Separate freely choosing it from complying under pressure. */
 function heldAssentWords(s: GameState, a: Answer, label?: string): string | undefined {
   if (!listens(s)) return a.says;
+  if (hasWillingness(s.version) && a.verdict === 'complied') return compliedWords(s, a);
   if (a.says !== HOLD_NOT_CARRIED && (a.says || a.verdict !== 'complied')) return a.says;
   const index = inputIndex(s, a);
   const count = index < 0 ? undefined : holdsBefore(s, a, index).today + 1;
@@ -273,7 +296,9 @@ export function replyWords(s: GameState, a: Answer, chosenLabel?: string): strin
               : a.moment.startsWith('bus-')
                 ? chosen.action === 'call-mum'
                   ? 'Mum’s message is waiting.'
-                  : 'Mum’s call will have to wait.'
+                  : callFacts(before).some((fact) => fact.day === before.day)
+                    ? undefined
+                    : 'Mum’s call will have to wait.'
                 : a.moment.startsWith('slump-')
                   ? c.tired
                     ? 'I need to get through this afternoon.'

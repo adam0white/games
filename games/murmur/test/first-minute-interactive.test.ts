@@ -259,7 +259,7 @@ it('keeps every first-choice control inside the phone viewport', async () => {
   }
 }, 30_000);
 
-it('restarts a visible day during the evening transition', async () => {
+it('waits for Resume day during a paused evening transition', async () => {
   const page = await browser.newPage();
   try {
     await page.goto(origin);
@@ -282,6 +282,8 @@ it('restarts a visible day during the evening transition', async () => {
       hidden = false;
       document.dispatchEvent(new Event('visibilitychange'));
     });
+    expect(await page.locator('#state-words').textContent()).toBe('Paused');
+    await page.getByRole('button', { name: 'Resume day' }).click();
     await page.getByRole('button', { name: 'Continue to Tuesday' }).waitFor({ timeout: 6000 });
   } finally {
     await page.close();

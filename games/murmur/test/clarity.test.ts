@@ -410,7 +410,8 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
         await page.locator('.pull').evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
       ).toBeLessThanOrEqual(24);
       expect(await page.locator('.opt').count()).toBe(2);
-      expect(await page.locator('.opt .ink').first().getAttribute('style')).toContain('font-weight:');
+      expect(await page.locator('.opt .ink').first().getAttribute('data-trust')).toBe('listening');
+      expect(await page.locator('.voice-trust').textContent()).toBe('She is listening.');
     } finally {
       await page.close();
     }
@@ -470,7 +471,7 @@ describe('round 4 early insistence', { timeout: 30_000 }, () => {
       await page.evaluate(() => document.fonts.ready);
       await page.clock.runFor(1000);
       const up = page.locator('.opt[data-o="up"]');
-      expect(await up.locator('.lean').innerText()).toBe('She may agree if you insist.');
+      expect(await up.locator('.lean').innerText()).toBe('She could be talked round: hold to insist.');
       const box = await up.boundingBox();
       if (!box) throw new Error('No alarm suggestion');
       // WebKit has no CDP touch transport. These trusted mouse events exercise the shared pointer path.
@@ -670,7 +671,9 @@ describe('design round card safety and time', { timeout: 30_000 }, () => {
       await page.locator('#hush').waitFor();
       await page.clock.runFor(1350);
       await page.locator('[data-o="up"]').click();
-      expect(await page.locator('.journal .record-reply').count()).toBe(1);
+      expect(await page.locator('.journal .record-yours').textContent()).toContain(
+        'You suggested “Get up and put your feet on the floor.” ✓',
+      );
       expect(await page.locator('.gap').count()).toBe(0);
       expect(await page.locator('#hurry').count()).toBe(1);
       // Leave the reply open: normal playback must open the next moment without an acceleration click.
@@ -805,7 +808,9 @@ it('describes when the first suggestion needs insistence', async () => {
   const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
   try {
     await firstChoice(page, '0.10.0');
-    expect(await page.locator('[data-o="up"] .lean').innerText()).toContain('may agree if you insist');
+    expect(await page.locator('[data-o="up"] .lean').innerText()).toBe(
+      'She could be talked round: hold to insist.',
+    );
   } finally {
     await page.close();
   }

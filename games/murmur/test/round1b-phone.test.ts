@@ -17,8 +17,8 @@ afterAll(async () => {
   await server?.close();
 });
 
-async function phone(play: (page: Page) => Promise<void>) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+async function phone(play: (page: Page) => Promise<void>, viewport = { width: 390, height: 844 }) {
+  const page = await browser.newPage({ viewport, hasTouch: true });
   try {
     const start = new Date('2026-12-14T12:00:00Z');
     await page.clock.install({ time: start });
@@ -131,33 +131,38 @@ it('puts the voice and its choices together on the phone', async () => {
     const layout = await page.locator('.card').evaluate((card) => {
       const words = card.querySelector('.pull')?.getBoundingClientRect();
       const choice = card.querySelector('.your-label')?.getBoundingClientRect();
-      const last = card.querySelector('.card-text')?.lastElementChild?.getBoundingClientRect();
-      if (!words || !choice || !last) throw Error('Missing voice or choices');
-      return { voice: words.bottom, choice: choice.top, gap: choice.top - last.bottom };
+      const reading = card.querySelector('.card-reading')?.getBoundingClientRect();
+      if (!words || !choice || !reading) throw Error('Missing voice or choices');
+      return { voice: words.bottom, choice: choice.top, gap: choice.top - reading.bottom };
     });
     expect(layout.voice).toBeLessThan(layout.choice);
     expect(layout.gap).toBeLessThan(32);
+    expect(await page.locator('.voice-trust').textContent()).toBe('She is listening.');
   });
 }, 30_000);
 
+async function wednesdayDinner(page: Page) {
+  await page.evaluate(async () => {
+    const load = new Function('path', 'return import(path)') as (
+      path: string,
+    ) => Promise<typeof import('../src/sim/game.ts')>;
+    const { queueInput, runToCard } = await load('/murmur/src/sim/game.ts');
+    const state = window.__murmur.state;
+    if (!state) throw Error('Missing game');
+    for (let i = 0; i < 45; i++) {
+      if (state.phase === 'evening') queueInput(state, { kind: 'next' });
+      runToCard(state);
+      if (state.card?.moment === 'dinner-3') return;
+      if (state.card) queueInput(state, { kind: 'quiet' });
+    }
+    throw Error('Wednesday dinner did not open');
+  });
+  await page.clock.runFor(50);
+}
+
 it('keeps Wednesday dinner’s other voice clear of the choice area', async () => {
   await phone(async (page) => {
-    await page.evaluate(async () => {
-      const load = new Function('path', 'return import(path)') as (
-        path: string,
-      ) => Promise<typeof import('../src/sim/game.ts')>;
-      const { queueInput, runToCard } = await load('/murmur/src/sim/game.ts');
-      const state = window.__murmur.state;
-      if (!state) throw Error('Missing game');
-      for (let i = 0; i < 45; i++) {
-        if (state.phase === 'evening') queueInput(state, { kind: 'next' });
-        runToCard(state);
-        if (state.card?.moment === 'dinner-3') return;
-        if (state.card) queueInput(state, { kind: 'quiet' });
-      }
-      throw Error('Wednesday dinner did not open');
-    });
-    await page.clock.runFor(50);
+    await wednesdayDinner(page);
     expect(await page.locator('.scene').textContent()).toContain('Aylin’s kitchen');
     await page.locator('.pull').scrollIntoViewIfNeeded();
     expect(
@@ -170,6 +175,35 @@ it('keeps Wednesday dinner’s other voice clear of the choice area', async () =
       }),
     ).toBe(true);
   });
+}, 90_000);
+
+it('offers More for clipped scene text and keeps choices and a 72 px picture on a short phone', async () => {
+  await phone(
+    async (page) => {
+      await wednesdayDinner(page);
+      await page.clock.runFor(400);
+      const copy = page.locator('.card-text');
+      const more = page.getByRole('button', { name: 'More', exact: true });
+      expect(await more.isVisible()).toBe(true);
+      expect(await page.locator('.card-reading').evaluate((el) => el.classList.contains('has-more'))).toBe(
+        true,
+      );
+      expect((await page.locator('#day-scene').boundingBox())?.height).toBeGreaterThanOrEqual(72);
+      expect(await page.locator('#day-scene').getAttribute('data-scene-state')).toBe('on');
+      expect(
+        await page.locator('.opt, #hush').evaluateAll((choices) =>
+          choices.every((choice) => {
+            const box = choice.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom - 2);
+            return box.bottom <= innerHeight && box.height >= 44 && choice.contains(hit);
+          }),
+        ),
+      ).toBe(true);
+      await more.tap();
+      expect(await copy.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    },
+    { width: 320, height: 568 },
+  );
 }, 90_000);
 
 it('scrolls the last recap line and tally fully above the controls', async () => {
@@ -187,13 +221,24 @@ it('scrolls the last recap line and tally fully above the controls', async () =>
       game.skipToCard();
     });
     await page.locator('.final-tally summary').click();
-    const belowTally = page.getByText('Monday will come again.', { exact: true });
+    const belowTally = page.getByRole('heading', { name: 'Another week', exact: true });
     await belowTally.scrollIntoViewIfNeeded();
     expect(
       await belowTally.evaluate((el) => {
         const rect = el.getBoundingClientRect();
-        const foot = document.querySelector('.end-actions')?.getBoundingClientRect();
-        return !!foot && rect.top >= 0 && rect.bottom <= foot.top;
+        const foot = document.querySelector('.end-actions');
+        const grid = document.querySelector('.week-pages');
+        const tally = document.querySelector('.final-tally');
+        return (
+          !!foot &&
+          !!grid &&
+          !!tally &&
+          rect.top >= 0 &&
+          rect.bottom <= foot.getBoundingClientRect().top &&
+          tally.getBoundingClientRect().bottom <= rect.top &&
+          grid.getBoundingClientRect().bottom <= rect.top &&
+          getComputedStyle(foot).position !== 'sticky'
+        );
       }),
     ).toBe(true);
   });

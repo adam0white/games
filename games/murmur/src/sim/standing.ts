@@ -4,6 +4,7 @@
  * unchanged. Owner aim (2026-10-27): careless play loses well over half the time, and the loss names its cost.
  */
 import { LABEL } from './dilan-content.ts';
+import { callFacts, completed } from './facts.ts';
 import { weekOf } from './game.ts';
 import type { GameState } from './types.ts';
 
@@ -17,6 +18,27 @@ export interface WeekStanding {
 
 /** A week slips when Dilan keeps no more than this share of her promises. */
 export const SLIPPED_SHARE = 0.55;
+export const PEOPLE_REQUIRED = 2;
+
+const PEOPLE = ['Mum', 'Aylin', 'Ece', 'Murat'] as const;
+
+export function peopleKept(s: GameState): (typeof PEOPLE)[number][] {
+  const facts = s.facts ?? [];
+  const latestLie = facts.findLast((fact) => fact.how === 'lie');
+  const madeItRight =
+    latestLie &&
+    facts.some(
+      (fact) =>
+        fact.minute > latestLie.minute && (fact.id === 'murat-2:own' || /^late-\d+:truth$/.test(fact.id)),
+    );
+  const held = {
+    Mum: completed(s, 'dinner-3:truth') || callFacts(s).length >= 2,
+    Aylin: completed(s, 'route-3:no') || completed(s, 'shelf-4:aylin'),
+    Ece: s.flags.ownedMistake || s.flags.helpedEce,
+    Murat: s.flags.lied === undefined || madeItRight,
+  };
+  return PEOPLE.filter((name) => held[name]);
+}
 /** Missed promises of one kind that make it the week's named cost. */
 const NAMED_FROM = 3;
 

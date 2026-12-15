@@ -4,6 +4,7 @@ import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
 import {
   CORRECTED_EDITION,
   CORRECTED_OUTCOMES_EDITION,
+  PLAYTEST_EDITION,
   PLAYTEST_OUTCOMES_EDITION,
 } from '../src/sim/edition.ts';
 import { playedFirstWeek } from '../src/sim/firstweek.ts';
@@ -159,7 +160,7 @@ it('links the returned copy and the tea that happened to their completed choices
 });
 
 it('counts the two kept Mum calls from the second-week pages without assigning Mum a reaction', () => {
-  const state = newGame(17);
+  const state = newGame(17, PLAYTEST_EDITION);
   state.day = 13;
   state.pages = [8, 9, 10, 11, 12].map((day) => ({
     day,

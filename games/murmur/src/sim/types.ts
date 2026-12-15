@@ -80,6 +80,7 @@ export interface Ctx {
   version?: string;
   day: number;
   flags: Flags;
+  facts?: readonly ActionFact[];
   missedMum: number;
   /** A completed Ece handover encounter in the first Friday interval. */
   handoverTogether?: boolean;
@@ -159,6 +160,14 @@ export interface LogLine {
   text: string;
 }
 
+export interface ActionFact {
+  id: string;
+  day: number;
+  minute: number;
+  who: 'dilan';
+  how: string;
+}
+
 export interface DayStats {
   said: number;
   insisted: number;
@@ -173,6 +182,7 @@ export interface DayStats {
   /** Cards today where the pull could have borrowed your ink, and where it did. */
   /** Phrases you said again today (they keep); the rest fade overnight. */
   reinforced: string[];
+  whispered?: string[];
   borrowable: number;
   borrowed: number;
   learned: string[];
@@ -266,6 +276,8 @@ export interface GameState {
   card: Card | null;
   answer: Answer | null;
   log: LogLine[];
+  facts?: ActionFact[];
+  usedLines?: string[];
   flags: Flags;
   stats: DayStats;
   pages: Page[];

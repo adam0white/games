@@ -4,6 +4,8 @@
  */
 
 import { dayStart } from './dilan-content.ts';
+import { hasWillingness } from './edition.ts';
+import { completedChoices } from './facts.ts';
 import { requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
 import type { Ctx, GameState, Moment, Opt } from './types.ts';
@@ -37,6 +39,14 @@ const rest = opt(
   'She left on time. The remaining work stayed at the depot.',
   { gives: { rest: 0.25, autonomy: 0.2 } },
 );
+const ALARM_SCENE = 'The alarm rings. Her bag is by the door. Her feet are still under the duvet.';
+const ALARM_SCENES = [
+  ALARM_SCENE,
+  'The alarm rings. Dilan reaches past the glass of water for her phone.',
+  'The room is still dark when the alarm sounds. Dilan pulls the duvet up to her shoulders.',
+  'The alarm lights up the phone on the floor. Dilan turns towards the sound.',
+  'Dilan has not found the edge of the duvet yet. The alarm is ringing beside her bed.',
+];
 export const FRIDAY_HANDOVER: Moment = {
   id: 'handover-5',
   day: 5,
@@ -78,7 +88,7 @@ function routine(day: number, kind: 'alarm' | 'bus' | 'bed'): Moment {
       day,
       at: at(6, 40),
       place: 'bed',
-      scene: 'The alarm rings. Her bag is by the door. Her feet are still under the duvet.',
+      scene: (c) => (hasWillingness(c.version) ? (ALARM_SCENES[c.weekday - 1] ?? ALARM_SCENE) : ALARM_SCENE),
       pull: { to: 'snooze', line: 'Five more minutes. The bag is ready.' },
       options: [
         opt('up', 'Put your feet on the floor.', 'get-up', 15, 'She got up and took her bag.', {
@@ -419,7 +429,7 @@ const central: Moment[] = [
     after: (s, id) => {
       s.flags.sent = id;
       f(s).note =
-        thirdWeekNote({ chosen: s.chosen, flags: s.flags }) +
+        thirdWeekNote({ chosen: completedChoices(s), flags: s.flags }) +
         (id === 'revise' ? ' I changed the advice: check the loading floor as well as the board.' : '');
     },
   },

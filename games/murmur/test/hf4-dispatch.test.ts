@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { canonicalPersona } from '@adam0white/lab-client';
 import { expect, it } from 'vitest';
 import * as game from '../src/sim/game.ts';
+import type { Input } from '../src/sim/types.ts';
 
 it('refuses older saves and starts with a plain start-fresh message', () => {
   for (const version of ['0.9.0', '0.9.1', '0.9.2', '0.6.1']) {
@@ -13,7 +14,7 @@ it('refuses older saves and starts with a plain start-fresh message', () => {
 
 it('starts the new HF4 edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.10.6');
+  expect(state.version).toBe('0.11.0');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -51,7 +52,7 @@ it('previews the offered choice through HF without changing any full state value
 });
 
 it('previews low-trust insistence with the same suggestion that holding submits', () => {
-  const state = game.newGame(17);
+  const state = game.newGame(17, '0.10.6');
   for (let card = 0; card < 4; card++) {
     game.runToCard(state);
     const view = game.cardView(state)!;
@@ -103,6 +104,12 @@ it('pins the original HF4 complete replay hash and cold continuation', () => {
   expect(game.cloneState(rebuilt)).toEqual(game.cloneState(state));
 });
 
+// Seed 17, a tap on the alarm followed by silence through Monday's bedtime.
+const firstBedtime: readonly Input[] = [
+  { kind: 'say', option: 'up', at: 576401 },
+  ...[576436, 576506, 576641, 576761, 576921, 577091, 577291].map((at): Input => ({ kind: 'quiet', at })),
+];
+
 it.each([
   ['0.10.0', '8601ff5c6b9264c55591dd9788f229be4a666641fe5a74d0f1385fd7f5af4cc0'],
   ['0.10.1', 'bee73801d1bbd30de8f5704b29918f4b6c9f63030c91a3d819815aee27d37b3f'],
@@ -110,18 +117,13 @@ it.each([
   ['0.10.3', '902a8280087409c249a9d226be78b9989a824ebe285faf5d68fd500f66a57565'],
   ['0.10.4', 'fd4cf215d9bc0fab288f6de4bd36fe7d9e03fc7c2910f8031c6484b0aa2caaaf'],
   ['0.10.5', 'e4f6bc8be74dd5b03e7c2adbb71ebb94008fc9b6b580ed9b92a2472218722b49'],
+  ['0.10.6', '8974ffdb45fbbefeb4fc6af323753ea30858da1a78ae1b9aa1699144deb84985'],
+  ['0.10.7', '94b80cbf4aadf462c6eb0efffd748275e2fa2710d4ed738af86d8c67027286ff'],
+  ['0.10.8', 'a62affa8274534c210c8183ba47698dc19d56ec2a9a709f42bc7bc686c296f06'],
 ])(
-  'preserves edition %s through its first bedtime and a cold reopen',
+  'replays edition %s to its original first bedtime hash and resumes it from a cold notebook',
   (edition, hash) => {
-    const state = game.newGame(17, edition);
-    for (let turn = 0; turn < 9 && state.phase === 'day'; turn++) {
-      game.runToCard(state);
-      if (state.card)
-        game.queueInput(
-          state,
-          state.card.moment === 'alarm-1' ? { kind: 'say', option: 'up' } : { kind: 'quiet' },
-        );
-    }
+    const state = game.replay(17, firstBedtime, undefined, edition);
     expect(state.phase).toBe('evening');
     const raw = game.cloneState(state);
     expect(createHash('sha256').update(canonicalPersona(raw)).digest('hex')).toBe(hash);
@@ -129,6 +131,7 @@ it.each([
     expect(game.cloneState(cold)).toEqual(raw);
     game.queueInput(state, { kind: 'next' });
     game.queueInput(cold, { kind: 'next' });
+    expect(cold.version).toBe(edition);
     expect(game.cloneState(cold)).toEqual(game.cloneState(state));
   },
   60_000,
