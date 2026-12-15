@@ -65,8 +65,8 @@
     <p id="news" class="news" hidden></p>
     <nav id="cont" class="cont" aria-label="Games played on this device" data-i18n-aria="contAria" hidden><span class="cont-head"><span class="cont-h" data-i18n="cont">Continue</span><span id="contDay" class="cont-day" hidden></span></span><span id="contList" class="cont-list"></span></nav>
   </div>
-  <!-- Top right (all/top.js): Account, then the language menu. -->
-  <span class="langs top-tools"><a class="top-acct" id="acct" href="/you/" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></a><button type="button" id="lang" class="lang" hidden></button></span>
+  <!-- Top right (all/top.js): Account, Settings (hub.js, all/extras.js), then the language menu. -->
+  <span class="langs top-tools"><a class="top-acct" id="acct" href="/you/" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></a><button type="button" id="gear" class="lang gear" hidden></button><button type="button" id="lang" class="lang" hidden></button></span>
 </header>
 <main>
   <section id="games" aria-labelledby="h-main" tabindex="-1">
@@ -85,8 +85,15 @@
     <a id="also" class="also" href="/small/" hidden></a>
   </section>
   <a id="today" class="today-strip" href="/today/">Today: the dailies and today's tables →</a>
+  <!-- Every game this browser has played, with its progress (all/extras.js). Hidden, and no room taken, on a first visit. -->
+  <section id="shelf" aria-labelledby="h-shelf" hidden>
+    <div class="shelf-head"><h2 id="h-shelf" data-i18n="shelf">Your shelf</h2><p id="shelfLine" class="shelf-line"></p></div>
+    <div id="shelfList" class="shelf"></div>
+  </section>
   <section aria-labelledby="h-more">
     <h2 id="h-more" data-i18n="more">More to play</h2>
+    <!-- A pick from the small games that take two minutes or less (all/extras.js). The button is hidden until the script names it. -->
+    <div class="quick"><b id="quickQ" class="quick-q" data-i18n="quickQ">Have 2 minutes?</b><button type="button" id="quickGo" class="motion" hidden></button><div id="quickPick" class="quick-pick" role="status" hidden></div></div>
     <div class="more">
       <a class="card side small" id="small" href="/small/"><span class="mosaic" id="mosaic" aria-hidden="true"></span><span class="text"><b class="name" data-i18n="small">Small games</b><span class="line" id="smallLine">Short games, a few minutes each.</span></span></a>
       <a class="card side" id="story" href="/?who=story"><span class="text"><b class="name" data-i18n="story">Story games</b><span class="line" data-i18n="storyLine">Run a kitchen or lead a climb. The people you guide can say no.</span></span></a>

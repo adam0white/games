@@ -1,0 +1,95 @@
+name: Lab
+
+# The lab under lab/: the human.adamwhite.work site, its lab Worker, the lab client and kit, and the lab tools.
+# Moved here from adam0white/human-framework on 2026-12-15. lab/ is its own pnpm workspace with its own lockfile,
+# so these jobs run inside lab/ and the games matrix in ci.yml does not see it.
+# `lab-ci` at the end is the one stable check name; lab/scripts/deploy.ts deploys only a commit whose run on main
+# passed it. A commit on main that did not touch lab/ has no run: start one by hand (workflow_dispatch) before a deploy.
+on:
+  push:
+    branches: [main]
+    paths: ['lab/**', '.github/workflows/lab.yml']
+  pull_request:
+    paths: ['lab/**', '.github/workflows/lab.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: lab
+
+jobs:
+  static:
+    name: lab lint, typecheck, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+          run_install: false
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: lab/.node-version
+          cache: pnpm
+          cache-dependency-path: lab/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      # The deploy bundle: the lab Worker plus the built site as its assets, as `npm run deploy` builds it.
+      - name: Deploy bundle (Worker and site assets)
+        run: pnpm exec vite build
+
+  test:
+    name: lab test (shard ${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+          run_install: false
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: lab/.node-version
+          cache: pnpm
+          cache-dependency-path: lab/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: npx vitest run --maxWorkers=2 --shard=${{ matrix.shard }}/6
+
+  lab-ci:
+    name: lab-ci
+    if: always()
+    needs: [static, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: All jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needs: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
