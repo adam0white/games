@@ -2,7 +2,8 @@
  * only inspections and complete native bytes; it never reconstructs a Person. */
 
 import { admitFile, admitNative, admitPublic, type FileContext, safeFile } from './file-admission.ts';
-import { type GameState, newGame, planOf, queueInput, step } from './sim/dam.ts';
+import { copyRun, keepCopy, type LiveCopy, openCopy, readCopy } from './live-copy.ts';
+import { type GameState, newGame, planOf, queueInput, step, watchFrom } from './sim/dam.ts';
 import type { InspectionPacket } from './sim/display.ts';
 import { bodyForecast, predict, readPerson } from './sim/hf4.ts';
 import { validateChapter } from './sim/passport.ts';
@@ -13,6 +14,19 @@ export function watchOwner(emit: (value: unknown) => void) {
   let revision = 0;
   let file: FileContext | undefined;
   let native: Awaited<ReturnType<typeof admitNative>> | undefined;
+  let opening: LiveCopy | undefined;
+  /** After an accepted change: at each night's opening, at its end, and every half hour of the night. */
+  function keepLive() {
+    if (!state) return;
+    const opens = state.phase === 'watch' && state.minute === watchFrom(state.night);
+    if (!opens && state.phase === 'watch' && state.minute % 30 !== 0) return;
+    const copy = copyRun(state);
+    if (opens) opening = copy;
+    // A file session stays in memory.
+    if (file) return;
+    if (opens) void keepCopy('opening', copy);
+    void keepCopy('latest', copy);
+  }
   function packet(): InspectionPacket {
     if (!state) throw Error('No watch is held.');
     return {
@@ -32,8 +46,14 @@ export function watchOwner(emit: (value: unknown) => void) {
           state = admitted.state;
           file = admitted.context;
         } else if (kind === 'native') {
-          native = await admitNative(value);
+          const copies = [await readCopy('latest'), await readCopy('opening')].filter((c) => c !== undefined);
+          native = await admitNative(value, copies);
           state = native.state;
+          const { seed, night } = state;
+          opening = copies.find(
+            (c) =>
+              c.run.seed === seed && c.run.state.night === night && c.run.state.minute === watchFrom(night),
+          );
         } else {
           if (kind === 'create') await validateChapter(value.chapter);
           state =
@@ -72,7 +92,7 @@ export function watchOwner(emit: (value: unknown) => void) {
         return;
       }
       if (kind === 'practice') {
-        const branch = practiceNight(state, value.turns);
+        const branch = practiceNight(state, value.turns, opening && openCopy(opening));
         emit({ id, kind: 'practice', dawn: branch.dawns.at(-1), crew: planOf(branch).keepers.length > 1 });
         return;
       }
@@ -92,6 +112,7 @@ export function watchOwner(emit: (value: unknown) => void) {
         }
       revision++;
       emit({ id, kind: 'accepted', revision, packet: next });
+      if (value.minutes || value.input?.kind === 'next') keepLive();
     } catch (error) {
       emit({
         id,

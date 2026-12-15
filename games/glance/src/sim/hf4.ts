@@ -685,10 +685,19 @@ export function restoreWatch(a: WatchArchive) {
     a.run.engine.package !== `@adam0white/human-framework@${FRAMEWORK_VERSION}`
   )
     throw Error('This saved watch uses the older person engine. Keep the file; start a new watch.');
+  return reviveWatch(
+    need(restoreRun(a.run)),
+    a.run.current.at,
+    structuredClone(a.run.initial.people) as PersonAuthoring[],
+    a,
+  );
+}
+/** The people of a watch around a run that is already live again. */
+export function reviveWatch(run: Run, at: number, authors: PersonAuthoring[], a: WatchArchive) {
   const c = Object.create(Watch.prototype) as Watch;
-  c.run = need(restoreRun(a.run));
-  c.at = a.run.current.at;
-  c.authors = structuredClone(a.run.initial.people) as PersonAuthoring[];
+  c.run = run;
+  c.at = at;
+  c.authors = authors;
   c.sequence = a.sequence;
   c.revision = a.revision;
   c.offers = new Map(structuredClone(a.offers));

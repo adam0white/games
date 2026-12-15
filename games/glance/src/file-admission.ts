@@ -3,6 +3,7 @@
  * Person. Unsupported HF3, source families and ownership records are refused. */
 
 import { canonicalPersona } from '@adam0white/lab-client';
+import { type LiveCopy, resumeFrom } from './live-copy.ts';
 import { checkPreparation, type Reservation } from './preparation-store.ts';
 import type { GameState } from './sim/dam.ts';
 import { chapterSources, validateChapter } from './sim/passport.ts';
@@ -52,20 +53,22 @@ function provenance(raw: any) {
     sources,
   };
 }
-export async function admitPublic(raw: any) {
+export async function admitPublic(raw: any, copies: readonly LiveCopy[] = []) {
   if (raw.format !== undefined) throw Error('Unsupported file format.');
   const run = raw.run ?? raw;
   await validateChapter(run.state?.chapter);
-  const state = importCurrent(run);
+  let state: GameState | null = null;
+  for (const copy of copies) state ??= resumeFrom(copy, run);
+  state ??= importCurrent(run);
   const sources = raw.run ? raw.sources : (raw.castSources ?? []);
   if (canonicalPersona(sources) !== canonicalPersona(chapterSources(state.chapter)))
     throw Error('This watch has unsupported source ownership. No history was loaded.');
   if (raw.run) provenance(raw);
   return { state, sources: structuredClone(sources) as ReturnType<typeof chapterSources> };
 }
-export async function admitNative(text: string) {
+export async function admitNative(text: string, copies: readonly LiveCopy[] = []) {
   const raw = safeFile(text);
-  const { state } = await admitPublic(raw);
+  const { state } = await admitPublic(raw, copies);
   let preparation: Reservation | undefined;
   if (raw.preparation !== undefined) {
     preparation = raw.preparation;

@@ -2419,7 +2419,11 @@ export function replay(
       !Number.isInteger(until))
   )
     throw new Error('Invalid replay frontier.');
-  const s = newGame(seed, chapter, rules);
+  return carryOn(newGame(seed, chapter, rules), inputs, until, applied);
+}
+
+/** Goes on from a live run with the inputs that came after it. */
+export function carryOn(s: GameState, inputs: readonly Input[], until?: number, applied?: number): GameState {
   let previous = s.minute;
   for (const inp of inputs) {
     if (applied !== undefined && (!Number.isInteger(inp.at) || inp.at < previous || inp.at > until!))
