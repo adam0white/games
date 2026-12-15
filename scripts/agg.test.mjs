@@ -192,8 +192,13 @@ test('the Worker job: dry by default, each period written once, never overwritte
 });
 
 test('shouldWrite: more rows or a new algorithm rewrite; fewer rows or moved history never do', () => {
-  const doc = (rows, historyFrom = '2026-11-15', observedUntil = '2026-W50', to = '2026-12-06', algo = 1) => ({ algo, to, source: { rows, historyFrom, observedUntil } });
+  const doc = (rows, historyFrom = '2026-11-15', observedUntil = '2026-W50', to = '2026-12-06', algo = 1, browsers = 5) => ({ algo, to, source: { rows, historyFrom, observedUntil }, total: { browsers } });
   const old = { rows: 10, historyFrom: '2026-11-15', observedUntil: '2026-W49', algo: 1 };
+  // Long settled (2027-03): only a browser marked as a known visitor since then rewrites it.
+  const settled = { ...old, browsers: 5 };
+  assert.equal(shouldWrite(settled, doc(10), '2027-03-01'), null);
+  assert.equal(shouldWrite(settled, doc(10, undefined, undefined, undefined, 1, 4), '2027-03-01'), 'known visitors');
+  assert.equal(shouldWrite(settled, doc(10, '2026-12-01', undefined, undefined, 1, 4), '2027-03-01'), null);
   assert.equal(shouldWrite(null, doc(1), '2026-12-09'), 'new');
   assert.equal(shouldWrite(old, doc(9), '2026-12-09'), null);
   assert.equal(shouldWrite(old, doc(20, '2026-11-20'), '2026-12-09'), null);

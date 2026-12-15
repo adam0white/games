@@ -216,6 +216,8 @@ export function shouldWrite(old, doc, last) {
   if (doc.source.rows < old.rows) return null; // never with fewer rows
   if (doc.source.rows > old.rows) return 'more rows';
   if (doc.algo > (old.algo ?? 0)) return 'new algo';
+  // Same rows, fewer browsers: one of them has since been marked as a known visitor (env.known).
+  if (doc.total.browsers < (old.browsers ?? 0)) return 'known visitors';
   if (doc.to >= addDays(last, -SETTLE_DAYS) && doc.source.observedUntil > (old.observedUntil ?? '')) return 'settling';
   return null;
 }
@@ -237,7 +239,7 @@ export async function runAggregate({ bucket, now = Date.now(), mode = 'dry', log
       const key = keyOf(prefix, d), why = shouldWrite(index.written[key], d, finished);
       if (!why) { kept++; continue; }
       await bucket.put(key, JSON.stringify(d), { httpMetadata: { contentType: 'application/json' } });
-      index.written[key] = { rows: d.source.rows, historyFrom: d.source.historyFrom, observedUntil: d.source.observedUntil, algo: d.algo };
+      index.written[key] = { rows: d.source.rows, historyFrom: d.source.historyFrom, observedUntil: d.source.observedUntil, algo: d.algo, browsers: d.total.browsers };
       written++;
     }
     // A stored period that this run no longer builds: browsers in it turned out to be known visitors (env.known), so it is
