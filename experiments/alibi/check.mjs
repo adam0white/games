@@ -621,6 +621,17 @@ async function runDaily(page, profile) {
   await see(page, 'paused');
   assert.equal((await state(page)).stars, first.stars, 'Enter on Pause costs no star');
   await press(page, '#resume'); await see(page, 'play');
+  // 2026-12-14 playtest (lab-h8jp): a number pressed twice keeps its suspect; Enter goes to the alibi's time before it accuses.
+  { await page.keyboard.press('1'); await delay(120);
+    assert.equal((await state(page)).selected, 0, 'pressing the selected suspect\'s number again keeps the selection');
+    const before = await state(page);
+    assert.equal(await page.getAttribute('#playGuide', 'data-cue'), 'jump', 'the guide says to go to the alibi\'s time (this fixed day opens away from it)');
+    await page.keyboard.press('Enter'); await delay(500);
+    const after = await state(page);
+    assert.notEqual(after.frame, before.frame, 'Enter goes to the alibi\'s time');
+    assert.equal(after.stars, before.stars, 'Enter before the alibi time is in view costs no star');
+    assert.equal(after.screen, 'play', 'and accuses no one');
+    assert.equal(after.selected, 0); }
   await accuse(page, expected.culprit);
   await see(page, 'reveal');
   await press(page, '#skipReveal');

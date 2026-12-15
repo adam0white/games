@@ -340,6 +340,9 @@ const P = { width: 390, height: 844 };
     ok((await page.textContent('#prompt'))?.includes(s.card.line), `r3 dom: the prompt is the card's line`);
     const names = await page.$$eval('#choices button', bs => bs.map(b => ({ side: b.dataset.side, text: b.textContent })));
     ok(names.length >= 2 && names[0].side === 'left' && names[1].side === 'right' && names[0].text.includes(s.texts.left.text) && names[1].text.includes(s.texts.right.text), `r3 dom: the choices are named in screen order (${JSON.stringify(names)})`);
+    // 2026-12-14 playtest: a screen reader heard "icon_ch +1" and "later_leave_large" inside these buttons.
+    ok(names.every(n => !/[a-z]_[a-z]/.test(n.text)), `r3 dom: no raw word key in a choice (${JSON.stringify(names)})`);
+    ok(await page.$$eval('#choices [data-side=third]', bs => bs.length) === 0, 'r3 dom: the third course is one button (#third), not also a copy');
     await page.focus('#choices [data-side=right]'); await page.keyboard.press('Enter'); await sleep(1000);
     ok((await st(page)).acts === 1, 'r3 dom: Enter on a named choice chooses it');
     for (let k = 0; k < 10; k++) { s = await st(page); if (decide(s.card)) break; await page.evaluate(() => window.advisorsPlay(['n'])); await sleep(200); }

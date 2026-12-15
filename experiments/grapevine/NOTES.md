@@ -992,3 +992,7 @@ Left, with reasons:
 - **Cutover.** The tier rule starts with the December 12 local board, which first opens at 10:00 UTC on December 11. Earlier boards keep their tier rules. A seed override opened on December 11 still pins the official tier across later campaign progress.
 - **More villages.** The search measures random-router wins in 40 three-send trials with seed 7. It keeps the cap when widening the hop range and when checking the usual daily fallback. An over-cap fallback triggers a search for a replacement that also passes the one-step, decoy and filler checks. If all searches fail, tier-0 seed 24 provides an 11-hop village with 0/40 wins.
 - **Balance check.** Across villages 1–60, 500, 2000 and 100000 at each tier, 15 of 252 exceeded their cap before and zero did afterward. The other 237 boards stayed byte-identical. Tier 2 village 19 went from 28/40 to 1/40 wins in the search and from 118/200 to 9/200 with a separate seed. Across villages 1–60 at all four tiers, the separate 200-trial samples averaged 2.93% wins before and 2.29% afterward. In those independent samples, 31 boards exceeded the threshold before and 21 afterward.
+
+## 2026-12-14 — Tab no longer opens Pause (lab-ixha, lab-fjrv)
+
+The first Tab moved focus to the browser's own bar, the window fired blur, and the kit paused. `kit/pause.js` now ignores a blur that follows an unmodified Tab within 250 ms while the page is still in view. `check.mjs chromium` passes.

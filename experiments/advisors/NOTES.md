@@ -207,3 +207,12 @@ Year table (500 villages, 4 seasons): year gardens careful/watcher orchard 100%,
 3. The shortfall wording: "needs 3 · you have 1" (EN) and "3 gerek · 1 var" (TR), or the longer "sende 1 var".
 4. The garden reveal: dusk lifting with a camera glide (now), a quicker fade only, or none.
 
+
+## 2026-12-14 — blind playtest fixes (lab-qjfd, lab-0fwy)
+
+- A choice button read "icon_ch +1" to a screen reader: the hidden button text used a key that does not exist. It now reads the amount and the resource's name ("+1 cheer").
+- The Later line showed the raw key `later_leave_large` on days 7 and 15: a sized key that is missing now falls back to the plain one.
+- The third course on day 15 was read twice: the hidden mirror of it in `#choices` is gone, and the visible `#third` button is the only one.
+- "Late frost in 1 days" and "1 days left": the forecast has words for a count of one (`fc_ahead1`, `fc_now1`), and the forecast says "your coins could buy N more" and "needs N sacks".
+- `browser.mjs` asserts no raw key in a choice's text and no third course inside `#choices`. `check.mjs` 66 passed; `browser.mjs chromium` 347 passed.
+- Not done: "0 days left · needs 0", the third course's missing icons, Later line and result card, and everything in lab-rlye and lab-260d.

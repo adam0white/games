@@ -188,7 +188,8 @@ const show = screens(['menu', 'levels', 'market', 'options', 'paused', 'end'], n
   if (name === 'menu') menu();
   if (name === 'levels') levels();
   if (name === 'market') market();
-  for (const id of ['sound1', 'sound2']) $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff');
+  // The same pressed state and `off` class as the kit's music switch gives its buttons (2026-12-14 playtest).
+  for (const id of ['sound1', 'sound2']) { $(id).textContent = t(save.sound ? 'soundOn' : 'soundOff'); $(id).setAttribute('aria-pressed', String(!!save.sound)); $(id).classList.toggle('off', !save.sound); }
   for (const id of ['barn1', 'barn2']) { $(id).textContent = `${t('barn')} · ${save.bank}`; $(id).classList.toggle('can', canBuy()); }
   musicLabels();
 });

@@ -415,3 +415,7 @@ The route check records the tick when the mother passes each pad. It applies the
 | 6 ducklings | 4 → 3 | third → fourth |
 
 The old estimate charged the mother's third pad for time the flock spent at the next band. The six-duckling route reaches that pad on both sides of the band search limit (y = 10.13 and 15). In a stationary two-duckling simulation, a refill on tick 2022 extends play through tick 2188. A refill one tick after either deadline is too late. All 24 endless bot runs kept their durations and scores.
+
+## 2026-12-14 — the pond no longer stops on a page error (lab-wqmm)
+
+A blind playtest could not play stage 2: the mother never moved. Its lab record shows why: at the first press `drawGuide` threw `IndexSizeError`, and the frame loop asked for its next frame only at the end of a frame, so one throw stopped the pond for good. The throw came from the touch ring: the press is timed by `performance.now()` and the ring is drawn against the frame's timestamp, and when the frame's clock is well behind, the ring's radius went negative. Two changes: the ring's age is never negative, and `frame` asks for the next frame in a `finally`, so a throw costs one frame. `check.mjs chromium` passes except "tr map-garden fits the viewport", which fails the same on unchanged main (lab-lzwr). Not reproduced in a browser here: the frame clock lag that the playtest's browser had.

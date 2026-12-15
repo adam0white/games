@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 
 // { back: true } walks Shift+Tab: after Play the board sits before the hidden menu, and a Tab past the page's last control
-// leaves the page, which pauses most games.
+// leaves the page for the browser's own bar (since 2026-12-14 that no longer pauses: kit/pause.js).
 export async function tabTo(page, selector, { back = false, max = 60 } = {}) {
   for (let i = 0; i < max; i++) {
     if (await page.evaluate(s => !!document.activeElement?.matches(s), selector)) return;

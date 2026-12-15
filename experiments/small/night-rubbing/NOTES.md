@@ -199,3 +199,7 @@ The owner heard no music in the small games. Measured offline (kit/music.js alon
 ## Stable daily (2026-12-03)
 
 Owner, 2026-12-03: "not changing the daily selection and data when adding new games". The daily plate draws from `PLATES` and `DAILY_KINDS` as counted by `PLATE_STEPS` and `KIND_STEPS` in `plates.js` (12 and 3). `deep.js` now takes the survey's finds from the daily plate's own number, not from `PLATES.length`. Rule and steps: `kit/daily.js`, AGENTS.md "Consistency for players"; checked by `scripts/stable-picks.test.mjs`.
+
+## 2026-12-14 — the daily button has a name before the script runs (lab-958l)
+
+Two blind playtests reported an unnamed header button on load. Every header control is named once `deep.js` has run (checked at 0, 300 and 1500 ms after the header appears), but the daily button had no name in the HTML itself, so a reading taken before the module ran saw an empty button. It now carries "Daily plate" in the HTML; the script still sets the dated name in the page's language. Unresolved: whether this is what the playtests saw.

@@ -462,9 +462,10 @@ function modeList(spec) {
   const list = [];
   for (const mode of shape.modes) {
     // Without a bow the plate sounds the first shape of a pair; a bow lets the pair mix.
-    list.push({ d: mode.d, f: mode.f, id: mode.id, part: 0 });
+    const d = spec.tune ? tuned(mode.d, spec.tune) : mode.d;
+    list.push({ d, f: mode.f, id: mode.id, part: 0 });
     // A pair sounds together where a bow mixes it or a finger can silence one of the two.
-    if (mode.twin && (spec.handle || spec.free)) list.push({ d: mode.d, f: mode.twin, id: mode.id, part: 1 });
+    if (mode.twin && (spec.handle || spec.free)) list.push({ d, f: mode.twin, id: mode.id, part: 1 });
   }
   for (const mode of list) mode.table = table(mode.f);
   return list;
@@ -907,9 +908,33 @@ export const DAILY_POOL = [
   ['violin', 'v-cross'], ['violin', 'v-x'], ['violin', 'v-bars'], ['violin', 'v-ladder'], ['violin', 'v-arch'], ['violin', 'v-lace'],
 ];
 export const POOL_STEPS = [['', 28]];
+// Today's plate is tuned differently (2026-12-14 playtest: the daily was printed in 1.2 s from a pitch learned on
+// plate 7). The nearest figure to the tone is the one the salt draws, so a small slide is not enough: the pitch learned
+// in the plates has to fall to a different figure. A shape's figures fill the whole tuner, so the day turns them
+// round a ring a little longer than the tuner (TUNE_RING; a figure that lands past 1 is off the tuner that day).
+// The turn is chosen by the date from the turns that keep today's figure on the tuner and leave its place in the
+// plates at least TUNE_CLEAR nearer to another figure. Days before TUNE_FROM keep their pitch.
+// TUNE_FROM must be later than the day this reaches players, so no day changes pitch after it was played; move it if
+// the release slips. The turns come from SHAPES: a new figure in a shape would move that shape's days, so bots.mjs pins
+// ninety days of turns; change them only for days no one has played.
+export const TUNE_FROM = '2026-12-22', TUNE_RING = 1.06, TUNE_CLEAR = 0.05, TUNE_EDGE = 0.03;
+export const tuned = (place, turn) => (place + turn) % TUNE_RING;
+export function dailyTune(day, shape, mode) {
+  if (!(day >= TUNE_FROM)) return 0;
+  const places = SHAPES[shape].modes.map(item => item.d), place = SHAPES[shape].modes.find(item => item.id === mode).d;
+  const turns = [];
+  for (let k = 1; k < 212; k++) {
+    const turn = k * TUNE_RING / 212, now = tuned(place, turn);
+    if (now < TUNE_EDGE || now > 1 - TUNE_EDGE) continue;
+    const rival = Math.min(...places.filter(other => other !== place).map(other => Math.abs(place - tuned(other, turn))));
+    if (Math.abs(place - now) - rival >= TUNE_CLEAR) turns.push(turn);
+  }
+  return turns.length ? turns[fnv1a(day + ':tune') % turns.length] : 0;
+}
 export function dailySpec(day) {
   const hash = fnv1a(day), pool = onDay(DAILY_POOL, POOL_STEPS, day);
   const [shape, mode] = pool[hash % pool.length];
-  return { kind: 'modal', daily: day, shape, mode, target: SHAPES[shape].modes.find(item => item.id === mode).d,
+  const place = SHAPES[shape].modes.find(item => item.id === mode).d, tune = dailyTune(day, shape, mode);
+  return { kind: 'modal', daily: day, shape, mode, ...(tune ? { tune } : {}), target: tune ? tuned(place, tune) : place,
     threshold: 0.85, hold: 0.8, id: 'daily-' + day, level: 0, seed: hash };
 }

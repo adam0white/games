@@ -410,3 +410,7 @@ Each was shown failing on main first (Chromium at 390 x 844, or Node on the sim)
 - `check.mjs` runs the determinism fixtures to their verdict (level 5 ended on step 2401, after the old 2400 cap) and compares the reason too.
 
 Not changed: the forecast still counts a falling drop already below the rim twice. Removing that drops the forecast-watching naive bot on level 6 from 82.5% to 77% (under `naive.mjs`'s 80% floor), so it needs the honey lag term recalibrated first (bead). Tilt control still turns itself on at the first sensor reading (a taste call, bead).
+
+## 2026-12-14 — a tap on the lost card pours again (lab-i2fq)
+
+The lost card says "Tap to pour again", but only a tap on the dimmed screen around the card did that. A tap on the card itself now does too; its buttons, links and switches keep their jobs. `check.mjs chromium` passes; the new tap has no assertion of its own. Not done: the level 1 control hint, the result card entering the accessibility tree early, level 3's green line with a 1-star result, and the tuning items in lab-naip.

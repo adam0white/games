@@ -567,8 +567,9 @@ $('resume').addEventListener('click', resume);
 $('quit').addEventListener('click', () => { runEnd('quit'); paused = false; snd.release(); mode = 'menu'; s = null; levelsCard(); show('menu'); });
 $('next').addEventListener('click', () => start(Math.min(LEVELS, lvl + 1)));
 $('retry').addEventListener('click', again);
-// A tap on the dimmed screen around a lost pour's card pours again.
-$('end').addEventListener('click', e => { if (e.target === $('end') && s && !s.won) again(); });
+// A tap on a lost pour's card, or on the dimmed screen around it, pours again, as the card says (2026-12-14 playtest:
+// a tap on the card itself did nothing). The card's own buttons, links and switches keep their jobs.
+$('end').addEventListener('click', e => { if (!e.target.closest('button, a, input, label, select, summary') && s && !s.won) again(); });
 $('toMenu').addEventListener('click', () => { mode = 'menu'; s = null; levelsCard(); show('menu'); });
 // The recording notice is on the menu card, which the player sees before Play; its switch is on the pause card.
 rec.notice($('menu').firstElementChild);

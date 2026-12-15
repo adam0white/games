@@ -109,11 +109,15 @@ async function sling(page, shot, { hold = null, kind = true } = {}) {
   return st;
 }
 async function settle(page) { await until(page, () => { const s = window.slingState(); return s.screen === 'done' || (s.state.phase === 'aim' && !s.state.seed); }, 'the throw settles', 16000); }
-async function playRoute(page, shots) {
+// hold: a press is held through every flight (it hurries the flight, main.js HURRY), as a second pointer on the canvas.
+const press = (page, type) => page.evaluate(type => { const cv = document.querySelector('canvas'); cv.dispatchEvent(new PointerEvent(type, { pointerId: 77, clientX: innerWidth / 2, clientY: innerHeight / 2, bubbles: true })); }, type);
+async function playRoute(page, shots, { hold = false } = {}) {
   for (const shot of shots) {
     const before = await sling(page, shot);
     if (before.screen !== 'play') break;
+    if (hold) await press(page, 'pointerdown');
     await settle(page);
+    if (hold) await press(page, 'pointerup');
     const after = await state(page);
     assert.equal(after.state.seeds, before.state.seeds + 1, 'one pull spends one seed');
   }
@@ -251,7 +255,12 @@ async function run(test, phone) {
   for (let i = 0; i < 40 && !tickets().length; i++) await page.waitForTimeout(50);
   assert.equal(tickets().length, 1, 'one ticket when the run starts');
   assert.deepEqual(Object.keys(tickets()[0].body).sort(), ['r', 'start'], 'a ticket carries a random run id only'); assert.match(tickets()[0].body.r, /^[0-9a-f-]{36}$/i);
-  st = await playRoute(page, solve(daily(DATE)).shots);
+  // A press is held through every flight of this run. Today's garden does not hurry (the board's ticket must be as old
+  // as the replay takes), so the run takes at least its garden time, and the server takes the throws and the score.
+  const heldFrom = Date.now();
+  st = await playRoute(page, solve(daily(DATE)).shots, { hold: true });
+  assert.ok(Date.now() - heldFrom >= st.state.tick / 60 / 1.35 * 1000 - 50, 'a held press does not hurry today\'s garden');
+  console.log(`result ${phone}: today's garden with every flight held: ${st.state.tick} ticks (${(st.state.tick / 60).toFixed(1)} s of garden time) in ${((Date.now() - heldFrom) / 1000).toFixed(1)} s on the wall`);
   await until(page, () => document.querySelector('#rows').textContent.includes('Moss'), 'daily board rows, second run');
   await page.click('#share');
   await until(page, () => document.querySelector('#rows').textContent.includes('Fern'), 'the shared row');
@@ -514,7 +523,11 @@ async function sizes(browser) {
         assert.equal(st.state.flowers.length, 2, 'the keyboard slings and grows a flower');
         await page.keyboard.press('f');
         assert.equal((await state(page)).state.selected, (st.state.selected + 1) % 2, 'F changes the flower');
-        await page.keyboard.press('Tab');
+        // The first Tab may go to the browser's own bar (focus starts from the hidden Play button, the last control on
+        // the page). That is not leaving: the garden stays open (kit/pause.js, 2026-12-14) and the next Tab is on a button.
+        await page.keyboard.press('Tab'); await page.waitForTimeout(350);
+        assert.equal((await state(page)).screen, 'play', 'Tab does not open Pause');
+        if (await page.evaluate(() => document.activeElement.tagName) === 'BODY') await page.keyboard.press('Tab');
         assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', 'Tab leaves the board for the buttons (no keyboard trap)');
         await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
         assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY', 'Shift+Tab too');
