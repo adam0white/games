@@ -52,7 +52,7 @@ test('Skip stops on the opening and either choice costs time and changes both re
   if (!first) throw Error('Missing the Tuesday morning requests');
   advanceTo(world, first.opensAt - 1);
   expect(activeContestedSituation(world)).toBeUndefined();
-  expect(untilSomethingHappens(world)).toBe(1);
+  expect(untilSomethingHappens(world)).toEqual({ minutes: 1, reason: 'Two residents left requests.' });
   expect(world.said.at(-1)?.text).toContain('Two residents left requests');
   const opening = buildingEngine(world).state();
   for (const choice of [0, 1] as const) {

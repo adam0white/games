@@ -72,7 +72,7 @@ import {
   type NativeSave,
 } from './native-notebook.ts';
 import { bindNativeOwner, createNativeOwner, type NativeOwner, nativeOwner } from './native-owner.ts';
-import type { OwnerOperation } from './native-owner-core.ts';
+import type { OwnerOperation, OwnerView } from './native-owner-core.ts';
 import { hasNativeForecast, selfReading, projectedTravel as travelMinutes } from './native-reads.ts';
 import { createNativeSaveCoordinator } from './native-save-coordinator.ts';
 import {
@@ -190,17 +190,18 @@ let queuedGo: GameState | undefined;
 let waitingToSkip: GameState | undefined;
 let gameStopped = false;
 let saveConflict = false;
-async function mutate(world: GameState, operation: OwnerOperation, afterUpdate?: () => void) {
+async function mutate(world: GameState, operation: OwnerOperation, afterUpdate?: (view: OwnerView) => void) {
   if (gameBusy) return false;
   gameBusy = true;
   try {
-    runningMutation = nativeOwner(world).update({
+    const update = nativeOwner(world).update({
       ...operation,
       forecasts: operation.forecasts ?? (selection ? [selection.to] : []),
     });
-    await runningMutation;
+    runningMutation = update;
+    const view = await update;
     if (ui.s !== world) return false;
-    afterUpdate?.();
+    afterUpdate?.(view);
     return true;
   } finally {
     gameBusy = false;
@@ -255,6 +256,8 @@ let skipPaused = false;
 /** The player pressed Resume: Automatic runs until something happens or they act. */
 let clockResumed = false;
 let skipAtDeadline = false;
+/** What the last Skip stopped for, and the minute it stopped at. */
+let skipStopped: { reason: string; at: number } | undefined;
 let voiceFrom = Infinity;
 let dayReaction: { world: GameState; at: number; text: string } | undefined;
 let infoOpen = false;
@@ -1423,11 +1426,9 @@ function dayView(s: GameState, full: boolean) {
     performance.now() < ui.readUntil;
   readHoldShown = holding;
   const slowed = waitingForFirstMove
-    ? 'Clock paused. Make a move or press Go.'
+    ? 'Time waits for your first move, or press Go.'
     : skipPaused
-      ? skipAtDeadline
-        ? 'Deadline ahead. Clock paused.'
-        : 'Clock paused.'
+      ? `Skip stopped. ${skipStopped?.reason ?? 'Time waits for you.'}`
       : (pauseNotice({
           ...ctx,
           holding,
@@ -1836,7 +1837,7 @@ function tripActions(s: GameState, el: HTMLElement) {
     const name = RESIDENTS[task.for].name;
     const until = rOf(s, task.for).where === 'asleep' ? `${name} wakes up` : `${name} is back`;
     const nextJob = tasks.find((t) => !pendingParcelAtDoor(s, t, s.k.at));
-    el.innerHTML = `<div class="trip-line"><b>${esc(name)} · ${esc(task.label)}</b><span>${esc(recipientAtDoor(s, task.for))} Waiting here can make other jobs late.</span></div><button class="primary" data-wait-parcel ${waitingForFirstMove || waitingToSkip === s ? 'disabled' : ''}>Skip to when ${esc(until)}</button><div class="row">${nextJob ? '<button data-next-job>Choose the next job</button>' : ''}<button data-rest-trip>Take a ten-minute break</button></div>`;
+    el.innerHTML = `<div class="trip-line"><b>${esc(name)} · ${esc(task.label)}</b><span>${esc(recipientAtDoor(s, task.for))} Skip stops first if something is about to be due.</span></div><button class="primary" data-wait-parcel ${waitingForFirstMove || waitingToSkip === s ? 'disabled' : ''}>Skip to when ${esc(until)}</button><div class="row">${nextJob ? '<button data-next-job>Choose the next job</button>' : ''}<button data-rest-trip>Take a ten-minute break</button></div>`;
     el.querySelector<HTMLButtonElement>('[data-wait-parcel]')?.addEventListener('click', (event) => {
       (event.currentTarget as HTMLButtonElement).disabled = true;
       void skip(task.id);
@@ -1924,11 +1925,13 @@ async function skip(parcel?: number) {
     const lines = world.lineNo;
     const before = world.minute;
     // Apply the pause before releasing the mutation to a queued Go.
-    const applied = await mutate(world, { kind: 'wait', parcel }, () => {
+    const warned = parcel !== undefined && skipPaused && skipStopped?.at === before;
+    const applied = await mutate(world, { kind: 'wait', parcel, warned }, (view) => {
       ui.acc = 0;
       voiceFrom = lines;
       ui.readUntil = performance.now() + 6000;
       skipPaused = true;
+      skipStopped = view.stopped === undefined ? undefined : { reason: view.stopped, at: world.minute };
       clockResumed = false;
       skipAtDeadline = parcel === undefined && world.minute === before;
     });

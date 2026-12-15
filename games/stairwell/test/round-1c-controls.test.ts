@@ -5,7 +5,8 @@ import { GAME_VERSION, MONTH_VERSION } from '../src/sim/hf-world.ts';
 import type { OwnerOperation } from '../src/ui/native-owner-core.ts';
 
 const io = vi.hoisted(() => ({
-  update: vi.fn<(world: BuildingWorld, operation: OwnerOperation) => Promise<void>>(),
+  update:
+    vi.fn<(world: BuildingWorld, operation: OwnerOperation) => Promise<{ stopped: string } | undefined>>(),
   save: vi.fn(),
   checkpoint: vi.fn(),
 }));
@@ -35,16 +36,15 @@ vi.mock('../src/ui/lab.ts', () => ({
 }));
 vi.mock('../src/ui/native-storage.ts', async (original) => ({
   ...(await original<object>()),
-  saveNativeJournal: io.save,
+  saveNative: io.save,
 }));
 vi.mock('../src/ui/native-owner.ts', async (original) => ({
   ...(await original<object>()),
   nativeOwner: (world: BuildingWorld) => ({
-    journal: async () => ({ token: 1, world }),
-    commitJournal: async () => {},
+    save: async () => ({ format: 'stairwell-save/1', state: { world } }),
     update: async (operation: OwnerOperation) => {
-      await io.update(world, operation);
-      return { world };
+      const view = await io.update(world, operation);
+      return { world, ...view };
     },
     promote() {},
     dispose() {},
@@ -92,7 +92,8 @@ async function playing(seed = 7, edition: BuildingEdition = GAME_VERSION, contin
   const world = game.openBuilding(seed, edition);
   const apply = (state: BuildingWorld, operation: OwnerOperation) => {
     if (operation.kind === 'step') game.advanceBuildingMinute(state);
-    if (operation.kind === 'wait') untilSomethingHappens(state, operation.parcel);
+    if (operation.kind === 'wait')
+      return { stopped: untilSomethingHappens(state, operation.parcel, operation.warned).reason };
     if (operation.kind === 'act') game.actBuilding(state, operation.input);
   };
   io.update.mockImplementation(async (state, operation) => apply(state, operation));
@@ -125,6 +126,19 @@ test.each(['clock Go', 'trip Go'] as const)('Continue holds the clock until %s',
   await vi.waitFor(() => expect(clock.hidden).toBe(true));
   await frame(250);
   expect(world.minute).toBeGreaterThan(minute);
+});
+
+test('the strip says what Skip stopped for', async () => {
+  const { app, world } = await playing();
+  const strip = () => element('.clock-rate').textContent;
+  await app.skip();
+  const view = await io.update.mock.results.at(-1)?.value;
+  expect(view.stopped).toMatch(/\.$/);
+  expect(strip()).toBe(`Skip stopped. ${view.stopped}`);
+  // At a warning Skip is off, and the warning stays on screen.
+  for (let i = 0; i < 20 && !element<HTMLButtonElement>('[data-a=wait]').disabled; i++) await app.skip();
+  expect(strip()).toMatch(/due at|until/);
+  expect(world.tasks.every((task) => task.done !== undefined || task.by > world.minute)).toBe(true);
 });
 
 test('Resume reveals Turn the page after the in-flight 21:00 clock step', async () => {

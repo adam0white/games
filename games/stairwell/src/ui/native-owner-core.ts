@@ -35,7 +35,7 @@ export type OwnerOperation = (
   | { kind: 'file'; input: string }
   | { kind: 'act'; input: Parameters<typeof actBuilding>[1] }
   | { kind: 'step' }
-  | { kind: 'wait'; parcel?: number }
+  | { kind: 'wait'; parcel?: number; warned?: boolean }
   | { kind: 'snapshot'; receipts?: unknown }
   | { kind: 'save'; receipts?: unknown }
   | { kind: 'export'; provenance: unknown; receipts: unknown }
@@ -55,6 +55,8 @@ export type OwnerView = {
   revision: number;
   provenance?: unknown;
   receipts?: unknown;
+  /** What Skip stopped for. */
+  stopped?: string;
 };
 const places: Place[] = [
   'room',
@@ -93,7 +95,7 @@ export function createNativeOwnerDispatcher(
   const dispatch = (operation: OwnerOperation): unknown => {
     if (operation.expectedRevision !== undefined && operation.expectedRevision !== revision)
       throw Error('Stale game worker request.');
-    let provenance: unknown, receipts: unknown;
+    let provenance: unknown, receipts: unknown, stopped: string | undefined;
     if (operation.kind === 'open') {
       world = openBuilding(...operation.args);
       currentAuthority = true;
@@ -181,7 +183,7 @@ export function createNativeOwnerDispatcher(
       } else if (operation.kind === 'wait') {
         const minute = world.minute;
         try {
-          (options.wait ?? untilSomethingHappens)(world, operation.parcel);
+          stopped = (options.wait ?? untilSomethingHappens)(world, operation.parcel, operation.warned).reason;
           revision++;
         } catch (error) {
           if (world.minute !== minute) revision++;
@@ -196,6 +198,7 @@ export function createNativeOwnerDispatcher(
       revision,
       provenance,
       receipts,
+      ...(stopped === undefined ? {} : { stopped }),
     } satisfies OwnerView);
   };
   dispatch.revision = () => revision;
