@@ -123,7 +123,8 @@ export const tables = {
     rulesSayClassic: 'Classic rules',
     rulesNoteWild: 'Wild: a Strong animal\'s hide takes one bite every 25 seconds. Every 45 seconds a stronger animal nearby hunts you for 5 seconds, even with its back turned.',
     rulesNoteClassic: 'Classic: no thick hide and no timed hunt. Animals only chase what they see.',
-    menuLearn: 'Learn', menuYours: 'Your meadow', menuSettings: 'Settings',
+    menuMore: 'Settings and more', menuMoreSay: 'Look · Sound · Rules',
+    tryLook: 'New look: Garden', tryLookSay: 'Solid animals in a sunny garden. The rules are the same.', tryIt: 'Try it', notNow: 'Keep my look',
     colour: 'Colour {c}',
     noWeaker: 'No weaker animal was close enough',
     nothingClose: 'Nothing is close enough',
@@ -278,7 +279,8 @@ export const tables = {
     rulesSayClassic: 'Klasik kurallar',
     rulesNoteWild: 'Vahşi: Güçlü bir hayvanın derisi 25 saniyede bir ısırığa dayanır. Her 45 saniyede yakındaki daha güçlü bir hayvan, arkası dönük olsa bile, seni 5 saniye avlar.',
     rulesNoteClassic: 'Klasik: kalın deri yok, zamanlı av yok. Hayvanlar yalnızca gördüğünü kovalar.',
-    menuLearn: 'Öğren', menuYours: 'Çayırın', menuSettings: 'Ayarlar',
+    menuMore: 'Ayarlar ve diğerleri', menuMoreSay: 'Görünüm · Ses · Kurallar',
+    tryLook: 'Yeni görünüm: Bahçe', tryLookSay: 'Güneşli bir bahçede üç boyutlu hayvanlar. Kurallar aynı.', tryIt: 'Dene', notNow: 'Böyle kalsın',
     colour: 'Renk {c}',
     noWeaker: 'Yakında daha zayıf bir hayvan yoktu',
     nothingClose: 'Yakında hiçbir şey yok',
@@ -451,7 +453,7 @@ export const tables = {
     'trait.Strong, but slow': 'Güçlü ama yavaş', 'trait.Fast, but weaker': 'Hızlı ama daha zayıf', 'trait.Hard to notice': 'Zor fark edilir',
     // sightWords() pieces, joined by ', '
     'sight.almost all round': 'neredeyse her yan', 'sight.wide': 'geniş', 'sight.narrow': 'dar', 'sight.close': 'yakın', 'sight.far': 'uzak', 'sight.straight ahead': 'dümdüz ileri',
-    'look.Flat': 'Düz', 'look.Cartoon': 'Çizgi film', 'look.Soft': 'Yumuşak', 'look.3D': '3B', 'look.Living': 'Canlı',
+    'look.Flat': 'Düz', 'look.Cartoon': 'Çizgi film', 'look.Soft': 'Yumuşak', 'look.3D': '3B', 'look.Living': 'Canlı', 'look.Garden': 'Bahçe',
     'pattern.Plain': 'Düz', 'pattern.Stripes': 'Çizgili', 'pattern.Spots': 'Benekli', 'pattern.Crown': 'Taç',
     // The rival: "{epithet} the {animal}" becomes "{epithet} {animal}" ("Tek Göz Kurt").
     'epithet.Old Scar': 'Yaralı', 'epithet.Grim Pincers': 'Sert Kıskaç', 'epithet.Iron Jaw': 'Demir Çene', 'epithet.Snaggle': 'Eğri Diş',

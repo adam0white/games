@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { replay } from '@adam0white/human-framework';
 import { expect, test, vi } from 'vitest';
 import { RESIDENTS, RIDS, type Rid } from '../src/sim/building-cast.ts';
@@ -490,7 +491,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
   const { _debug } = await import('../src/ui/app.ts');
   const { action } = orderDom();
   try {
-    const world = openBuilding(1);
+    const world = openBuilding(1, 'stairwell@17');
     while (!world.tasks.some((t) => t.kind === 'parcel' && t.from <= world.minute))
       advanceBuildingMinute(world);
     const parcel = requiredOrderValue(world.tasks.find((t) => t.kind === 'parcel'));
@@ -516,9 +517,14 @@ test('actual tripActions shows the public pending parcel and preserves other rou
     _debug.choose(world, parcel.place, null, parcel.id);
     const checkpoint = buildingEngine(world).checkpoint();
     _debug.tripActions(world, action as unknown as HTMLElement);
-    expect(action.innerHTML).toContain('You are waiting here with the parcel.');
+    expect(action.innerHTML).toContain('data-wait-parcel');
+    expect(action.innerHTML).toContain('Skip to when Hacer is back');
+    expect(action.innerHTML).toContain('Choose the next job');
     expect(action.innerHTML).not.toContain('data-a="go"');
     expect(action.innerHTML).toContain('Take a ten-minute break');
+    _debug.clearSelection();
+    _debug.tripActions(world, action as unknown as HTMLElement);
+    expect(action.innerHTML).toContain('data-wait-parcel');
     expect(buildingEngine(world).checkpoint()).toEqual(checkpoint);
     // Another actual open order and an unrelated building destination retain their routes.
     const other = requiredOrderValue(
@@ -529,7 +535,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
     expect(other).toBeDefined();
     _debug.choose(world, other.pickup ?? other.place, null, other.id);
     _debug.tripActions(world, action as unknown as HTMLElement);
-    expect(action.innerHTML).not.toContain('You are waiting here with the parcel.');
+    expect(action.innerHTML).not.toContain('data-wait-parcel');
     expect(action.innerHTML).toContain('data-a="go"');
     _debug.choose(world, 'shop');
     _debug.tripActions(world, action as unknown as HTMLElement);
@@ -564,7 +570,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
       _debug.choose(view, t.place, null, t.id);
       const before = structuredClone(view);
       _debug.tripActions(view, action as unknown as HTMLElement);
-      expect(action.innerHTML, reason).not.toContain('You are waiting here with the parcel.');
+      expect(action.innerHTML, reason).not.toContain('data-wait-parcel');
       expect(view, reason).toEqual(before);
       if (
         reason === 'home' ||
@@ -579,7 +585,7 @@ test('actual tripActions shows the public pending parcel and preserves other rou
     _debug.choose(world, 'door:tarik');
     _debug.tripActions(world, action as unknown as HTMLElement);
     expect(action.innerHTML).toContain('Go to flat 7');
-    expect(action.innerHTML).not.toContain('You are waiting here with the parcel.');
+    expect(action.innerHTML).not.toContain('data-wait-parcel');
     for (const mode of ['walk', 'work'] as const) {
       const view = structuredClone(world);
       if (mode === 'walk')
@@ -588,9 +594,51 @@ test('actual tripActions shows the public pending parcel and preserves other rou
       _debug.tripActions(view, action as unknown as HTMLElement);
       expect(action.innerHTML).toContain('travel-status');
       expect(action.innerHTML).not.toContain('data-a="go"');
-      expect(action.innerHTML).not.toContain('You are waiting here with the parcel.');
+      expect(action.innerHTML).not.toContain('data-wait-parcel');
     }
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('390×844 bins preview at 19:30 reserves Go outside the scrollable forecast', async () => {
+  const { _debug } = await import('../src/ui/app.ts');
+  const { action } = orderDom();
+  try {
+    const world = openBuilding(8, 'stairwell@17');
+    while (world.minute < 19 * 60 + 30) advanceBuildingMinute(world);
+    expect(world.k.at).toBe('room');
+    const bins = requiredOrderValue(world.tasks.find((task) => task.kind === 'bins'));
+    const pickup = requiredOrderValue(bins.pickup);
+    installNativeProjection(world, nativeOwnerProjection(world, [pickup]));
+    _debug.choose(world, pickup, null, bins.id);
+    _debug.tripActions(world, action as unknown as HTMLElement);
+    expect(action.innerHTML).toMatch(
+      /<div class="trip-line"><b>Bins · Take the bins down.*then the front step.*<span class="soft">If you do this work, you may feel[^<]*<\/span><\/div><button[^>]*data-a="go"[^>]*>Go to the floor 4 landing<\/button>/,
+    );
+    // Check the layout contract for this markup without launching a rendering engine.
+    const styles = readFileSync(new URL('../src/ui/style.css', import.meta.url), 'utf8');
+    const phoneStyles = [...styles.matchAll(/@media \(max-width: (\d+)px\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)]
+      .filter(([, width]) => Number(width) >= 390)
+      .map(([, , declarations]) => declarations)
+      .join('\n');
+    expect(phoneStyles).toMatch(
+      /\.game > \.action-bar:has\(> \[data-a="go"\]\) > \.trip-line\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/,
+    );
+    expect(phoneStyles).toMatch(
+      /\.game > \.action-bar:has\(> \[data-a="go"\]\) > button\s*\{[^}]*flex-shrink:\s*0;/,
+    );
+    const cap = requiredOrderValue(
+      phoneStyles.match(
+        /\.game > \.action-bar:has\(> \[data-a="go"\]\)\s*\{[^}]*max-height:\s*min\(calc\((\d+)px \+ var\(--safe-b\)\), (\d+)dvh\);/,
+      ),
+    );
+    const safeBottom = 34;
+    const available = Math.min(Number(cap[1]) + safeBottom, (844 * Number(cap[2])) / 100);
+    // Allow the primary button, rest button, two gaps, bar padding and at least one line of forecast.
+    expect(available).toBeGreaterThanOrEqual(52 + 44 + 12 + 17 + safeBottom + 21);
+  } finally {
+    _debug.clearSelection();
     vi.unstubAllGlobals();
   }
 });
@@ -692,6 +740,33 @@ test('retained production map handler checks the current walking/busy state on c
     live.k.busyTask = null;
     scene.fire('keydown', { key: ' ', target: hit, preventDefault() {} });
     expect(_debug.selection).toEqual({ to: 'door:tarik', person: null, task: null });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a trip forecast counts the job time before claiming an on-time finish', async () => {
+  const { _debug } = await import('../src/ui/app.ts');
+  const { action } = orderDom();
+  try {
+    const world = openBuilding(7);
+    _debug.clearSelection();
+    world.tasks = [
+      {
+        id: 1,
+        kind: 'job',
+        for: 'hacer',
+        place: 'door:hacer',
+        label: 'Help with a table',
+        work: 12,
+        from: world.minute,
+        by: world.minute + 10,
+      },
+    ];
+    installNativeProjection(world, nativeOwnerProjection(world, ['door:hacer']));
+    _debug.tripActions(world, action as unknown as HTMLElement);
+    expect(action.innerHTML).toContain('includes 12 min of work');
+    expect(action.innerHTML).toMatch(/about \d+ min late/);
   } finally {
     vi.unstubAllGlobals();
   }

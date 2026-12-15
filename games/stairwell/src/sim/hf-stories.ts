@@ -2,7 +2,7 @@
 import { FACTS, KAPICI, RIDS, type Rid } from './building-cast.ts';
 import { applyBuildingEvents, type BuildingEvent, buildingEngine, buildingObservation } from './hf-game.ts';
 import { currentTies } from './hf-readings.ts';
-import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding } from './hf-world.ts';
+import { type BuildingWorld, buildingDay, sayBuilding, stampBuilding, usesRevisedRules } from './hf-world.ts';
 import { PRIVATE_FACTS, PRIVATE_LINES, STORY_FACTS, STORY_LINES } from './stories.ts';
 
 const dayStart = (day: number) => (day - 1) * 1440;
@@ -88,6 +88,18 @@ export function storyTellBuilding(
   );
   return true;
 }
+export function canAskFund(w: BuildingWorld): boolean {
+  const fund = w.stories?.fund;
+  const day = buildingDay(w);
+  return !!(
+    usesRevisedRules(w.version) &&
+    w.boilerBroken &&
+    fund?.bookRead &&
+    fund.consentPassed &&
+    !fund.agreed &&
+    (w.month || day < 6 || (day === 6 && w.minute % 1440 <= 18 * 60))
+  );
+}
 export function storyNewsBuilding(
   w: BuildingWorld,
   who: Rid,
@@ -156,6 +168,23 @@ export function storyEventsBuilding(w: BuildingWorld): void {
     w.boilerBroken = false;
     sayBuilding(w, 'narrator', STORY_LINES.repair, 'event');
     stampBuilding(w, 'warm_stairs');
+  }
+  const day = buildingDay(w);
+  if (
+    usesRevisedRules(w.version) &&
+    w.month &&
+    !w.stamps.some((stamp) => stamp.id === 'harbour_memory') &&
+    ['private_hacer', 'private_burak', 'private_tarik'].every((id) =>
+      w.stamps.some((stamp) => stamp.id === id && stamp.day < day),
+    )
+  ) {
+    sayBuilding(
+      w,
+      'narrator',
+      'You turn back through your notebook. The two high windows in Hacer’s paper room match the waiting room in Burak’s harbour. The stop named on Tarık’s bird tape is the same one. Each kept a different part of the old ferry landing.',
+      'event',
+    );
+    stampBuilding(w, 'harbour_memory');
   }
 }
 export function boilerFoundBuilding(w: BuildingWorld): void {

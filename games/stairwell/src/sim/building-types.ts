@@ -94,6 +94,25 @@ export interface DayReport {
   missed: number;
   caught: Rid[];
   talks: number;
+  consequences?: DayConsequence[];
+}
+
+export interface DayConsequence {
+  summary: string;
+  pleased?: Rid;
+  sore?: Rid;
+  alsoSore?: Rid;
+  owed?: string;
+  weight: number;
+}
+
+export const SITUATION_KINDS = ['favour', 'secret', 'blame', 'loan'] as const;
+export interface ContestedSituation {
+  kind: (typeof SITUATION_KINDS)[number];
+  people: [Rid, Rid];
+  opensAt: number;
+  variant: 0 | 1;
+  result?: 0 | 1 | 'expired';
 }
 
 export type Phase = 'day' | 'night' | 'sunday' | 'end';
@@ -109,6 +128,7 @@ export interface Kapici {
 }
 
 export interface WorldState {
+  situations?: ContestedSituation[];
   month?: MonthState;
   castPauses?: Partial<Record<Rid, 'requested' | 'paused'>>;
   lifeNotes?: Partial<Record<Rid, string>>;
@@ -176,6 +196,7 @@ export type Input =
   | { at: number; kind: 'seat'; who: Rid; beside: Rid }
   | { at: number; kind: 'knock'; who: Rid }
   | { at: number; kind: 'prank'; what: 'swap' | 'gate' }
+  | { at: number; kind: 'settle-situation'; situation: number; choice: 0 | 1 }
   | { at: number; kind: 'next' }
   | { at: number; kind: 'one-cast-depart' };
 

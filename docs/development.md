@@ -2,7 +2,7 @@
 
 This page covers how to work on this repository, run its full checks, deploy it and recover a deployment. The [README](../README.md) introduces the games and the quick local setup.
 
-Every game is served at `https://play.adamwhite.work/<slug>/`. The [Human Framework](https://github.com/adam0white/human-framework) repository holds the public list of story games, the player identity service and the play-recording client (`@adam0white/lab-client`, called the Lab client below).
+The public game hub is at `https://pocketpicnic.party/`. Registered games use `/<slug>/`. The [Human Framework](https://github.com/adam0white/human-framework) repository holds the story game records, the player identity service and the play-recording client (`@adam0white/lab-client`, called the Lab client below).
 
 ## Work from a cloud session
 
@@ -18,22 +18,15 @@ pnpm check:lane
 pnpm check
 ```
 
-`HF_SUITE_LOCK_DIR` makes full suites run one at a time. Every agent on a shared cloud machine must set it to the same directory. Do not disable the lock. When the variable is unset, the two lock helpers (`games/glance` and `games/smallworks`) use a directory under the home folder instead.
+`HF_SUITE_LOCK_DIR` makes full suites run one at a time. Every agent on a shared cloud machine must set it to the same directory. Do not disable the lock. When the variable is unset, the lock helper in `games/glance` uses a directory under the home folder instead.
 
 Before the full `pnpm check`, run `node scripts/prepare-game.mjs <slug>` for every slug in `games.json`. The preparation command installs each game's declared browsers and operating-system packages. On Linux it may need the session's package-manager privileges. `pnpm check` then runs the root tests and each registered game's existing native or CI checks, one game at a time, and stops at the first failure. A release also needs the separate CI browser matrices and a full build of the deployment bundle.
-
-Two games need extra tools:
-
-- Neighbours needs Python 3.12.13. Run `python -m pip install -r games/neighbours/neighbours/native-gm-requirements.txt` before its native checks.
-- Lefthand needs Python 3.11 or later and downloads Godot tools pinned by checksum. Its required CI matrix covers Linux Chromium and macOS WebKit.
-
-Keep these pinned versions when you choose a cloud image.
 
 ## The game registry
 
 `games.json` lists every live imported game. Retired games are in `archive/`. Each entry records the original source commit and the save schema. `legacyOrigin` records a dedicated old subdomain when there is one. Every game installs the registry's exact Human Framework (HF) version from npm. The Lab packages (`@adam0white/lab-client` and `@adam0white/lab-kit`) are either immutable published release files or checked-in vendor archives with their notices. The games and the Lab client resolve the same HF version, 4.17.0. Lab client 0.5.19 projects the retained coarse life clock through HF 4, and the installed dependency graph has no legacy engine alias.
 
-Games keep their original history as unsquashed subtree imports. Neighbours uses a signed import because Concordia and its subtree split contain unsigned commits. Its full history stays in the public, archived [Concordia repository](https://github.com/adam0white/concordia), and the registry records the exception. [Source lineage](migration-lineage.md) gives the commands to retrieve and verify each import.
+Live games keep their original history as unsquashed subtree imports. [Source lineage](migration-lineage.md) gives the commands to retrieve and verify each import, including the historical signed import for Neighbours.
 
 The registry also accepts `kind: "recorded-viewer"`, for a command-line experiment with a static recording viewer. No current game uses it. Such an entry still needs the exact npm HF engine for native replay, and it declares no direct Lab client dependency. The manifest check alone does not prove that no recording code is bundled; a source and build audit must show it. Its release reports `labVersion: null`. Interactive games still require their immutable Lab client release.
 

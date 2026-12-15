@@ -43,7 +43,9 @@ const PRECACHE = ['/', '/all/hub.css', '/all/hub.js', '/all/played.js', '/all/si
 // visit count, the move, redirects); /account-api/; and the registered games (games.json), which keep their own service
 // workers under their own paths (AGENTS.md). scripts/offline.test.mjs fails when a reserved path or a game is missing here.
 const PASS_PARTS = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r', 'move', 'account-api',
-  'rope', 'glance', 'smallworks', 'murmur', 'stairwell', 'pass', 'warren', 'neighbours', 'lefthand', 'word', 'watch'];
+  'rope', 'glance', 'murmur', 'stairwell', 'pass', 'watch',
+  // The Worker redirects these closed game addresses to their save pages.
+  'smallworks', 'neighbours', 'lefthand', 'warren', 'word'];
 // Server-backed games among them (worker-settings.mjs playOnlyPaths): a page there that cannot load gets the
 // "needs a connection" page instead of the browser's error. Never copied.
 const SERVER_PARTS = ['crumbwar', 'haul'];

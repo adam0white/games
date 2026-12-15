@@ -807,7 +807,8 @@ function tickModal(state, drive) {
   if (state.stirring > 0) state.stirring--;
 
   // A long loud ring throws the salt off the plate, a little at a time after a grace period.
-  if (spec.shake) {
+  // With state.saltStays (the player's setting) it never leaves, so the plate has no time limit.
+  if (spec.shake && !state.saltStays) {
     state.ringing += STEP;
     const { grace, span } = spec.shake;
     const leaving = Math.floor(state.order.length * Math.min(1, Math.max(0, (state.ringing - grace) / span)));

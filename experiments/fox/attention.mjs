@@ -51,8 +51,8 @@ export function readPage(get,labels,visitor) {
         extras.trade+=words(label); trade++;
       } else if(id==='resultGoal')extras.goal+=words(label);
       else if(id==='joined')extras.join+=words(label);
-      else if(id==='showSplit' || id==='payout' && label.includes(' × '))extras.formula+=words(label);
-      else if(id==='kind'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
+      else if(id==='showSplit' || id==='catchLine' || id==='payout' && label.includes(' × '))extras.formula+=words(label);
+      else if(id==='kind'||id==='showStar'||id==='change'||id==='slower'||id==='factor'||id==='bankGuide') extras.reason+=words(label);
       else if(id==='receipt' && label.includes('Already counted')) extras.teaching+=words(label);
       else if(id==='receipt' || id==='payout' && label.startsWith('◎')) extras.receipt+=words(label);
       // The ungraded card explains the guided lesson. Paid receipts and

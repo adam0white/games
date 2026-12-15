@@ -11,8 +11,10 @@ import {
   buildingEngine,
   buildingTravelMinutes,
   openBuilding,
+  usedLegacyMathRecovery,
 } from '../sim/hf-game.ts';
 import { currentBody } from '../sim/hf-readings.ts';
+import type { ReplayProgress } from '../sim/hf-replay.ts';
 import { binsWarning } from '../sim/hf-view.ts';
 import type { BuildingWorld } from '../sim/hf-world.ts';
 import {
@@ -22,18 +24,18 @@ import {
   validateNativeReceiptMetadata,
 } from '../sim/native-cast-life.ts';
 import { exportNativeFile, readNativeFileText } from './native-file.ts';
-import { nativeNotebook, restoreNativeNotebook } from './native-notebook.ts';
+import { nativeNotebook, restoreNativeNotebook, resumeNativeNotebook } from './native-notebook.ts';
 import { legsLine, type NativeProjection, readOf, selfReading, tellables, wordHint } from './native-reads.ts';
 import { untilSomethingHappens } from './playback.ts';
 import { requirePortableWrite } from './portable-write-guard.ts';
 
 export type OwnerOperation = (
   | { kind: 'open'; args: Parameters<typeof openBuilding> }
-  | { kind: 'notebook'; input: unknown }
+  | { kind: 'notebook'; input: unknown; resume?: boolean }
   | { kind: 'file'; input: string }
   | { kind: 'act'; input: Parameters<typeof actBuilding>[1] }
   | { kind: 'step' }
-  | { kind: 'wait' }
+  | { kind: 'wait'; parcel?: number }
   | { kind: 'snapshot'; receipts?: unknown }
   | { kind: 'journal'; receipts?: unknown }
   | { kind: 'journal-commit'; token: number }
@@ -54,6 +56,7 @@ export type OwnerView = {
   revision: number;
   provenance?: unknown;
   receipts?: unknown;
+  legacyMathRecovered?: true;
 };
 const places: Place[] = [
   'room',
@@ -78,7 +81,11 @@ export function nativeOwnerProjection(world: BuildingWorld, forecasts: Place[]):
   };
 }
 export function createNativeOwnerDispatcher(
-  options: { project?: typeof nativeOwnerProjection; wait?: typeof untilSomethingHappens } = {},
+  options: {
+    project?: typeof nativeOwnerProjection;
+    wait?: typeof untilSomethingHappens;
+    progress?: ReplayProgress;
+  } = {},
 ) {
   let world: BuildingWorld | undefined;
   let revision = 0;
@@ -89,6 +96,9 @@ export function createNativeOwnerDispatcher(
   let journalProposal: { token: number; cursor: RunJournalCursor } | undefined;
   let journalToken = 0;
   let committedJournalToken = 0;
+  let journalArchive:
+    | { digest: string; archive: ReturnType<typeof nativeNotebook>['engine']['archive'] }
+    | undefined;
   const dispatch = (operation: OwnerOperation): unknown => {
     if (operation.expectedRevision !== undefined && operation.expectedRevision !== revision)
       throw Error('Stale game worker request.');
@@ -102,7 +112,9 @@ export function createNativeOwnerDispatcher(
       revision++;
     } else if (operation.kind === 'notebook') {
       journalCursor = undefined;
-      const restored = restoreNativeNotebook(operation.input);
+      const restored = operation.resume
+        ? resumeNativeNotebook(operation.input, options.progress)
+        : restoreNativeNotebook(operation.input);
       const checked = validateNativeReceiptMetadata(restored.castReceipts);
       world = restored.world;
       receipts = restored.castReceipts;
@@ -134,22 +146,26 @@ export function createNativeOwnerDispatcher(
         return;
       }
       if (operation.kind === 'journal') {
-        let result: ReturnType<ReturnType<typeof buildingEngine>['exportJournal']>;
+        const engine = buildingEngine(world);
+        let result: ReturnType<typeof engine.exportJournal>;
         try {
-          result = buildingEngine(world).exportJournal(journalCursor);
+          result = engine.exportJournal(journalCursor);
         } catch (error) {
           if (!journalCursor) throw error;
-          result = buildingEngine(world).exportJournal();
+          result = engine.exportJournal();
         }
         const { cursor, ...journal } = result;
         const token = ++journalToken;
         journalProposal = { token, cursor };
-        return structuredClone({
+        if (journalArchive?.digest !== journal.head.digest)
+          journalArchive = { digest: journal.head.digest, archive: engine.exportArchive() };
+        return {
           token,
           journal,
-          world,
-          receipts: operation.receipts,
-        });
+          world: structuredClone(world),
+          receipts: structuredClone(operation.receipts),
+          archive: journalArchive.archive,
+        };
       }
       if (operation.kind === 'admit') return admitNativeCast(operation.input, operation.edition);
       if (operation.kind === 'chapter')
@@ -201,7 +217,7 @@ export function createNativeOwnerDispatcher(
       } else if (operation.kind === 'wait') {
         const minute = world.minute;
         try {
-          (options.wait ?? untilSomethingHappens)(world);
+          (options.wait ?? untilSomethingHappens)(world, operation.parcel);
           revision++;
         } catch (error) {
           if (world.minute !== minute) revision++;
@@ -216,6 +232,9 @@ export function createNativeOwnerDispatcher(
       revision,
       provenance,
       receipts,
+      ...((operation.kind === 'notebook' || operation.kind === 'file') && usedLegacyMathRecovery(world)
+        ? { legacyMathRecovered: true as const }
+        : {}),
     } satisfies OwnerView);
   };
   dispatch.revision = () => revision;

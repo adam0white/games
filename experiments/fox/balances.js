@@ -1,4 +1,4 @@
-import {words as W} from './text.js';
+import {words as W,plural} from './text.js';
 import {short,paintSign} from './auditorium.js';
 import {markCoin,symbol} from './icons.js';
 export {markCoin,coinFor,coinImage} from './icons.js';
@@ -16,17 +16,18 @@ export function balances(el,v,flow,motion,explain,read=[],omit,tick=0) {
     if(i===omit || i && !n && !b.dataset.seen){b.hidden=true;return;}
     if(!b.dataset.seen && n>0)explain(i,true);
     b.dataset.seen='yes'; b.hidden=false;
-    b.dataset.word=Array.isArray(read) && read.includes(i)?'':W.shortCoins[i];
     const value=short(n);
+    b.dataset.word=Array.isArray(read) && read.includes(i)?'':plural(value,W.shortCoins[i]);
     let rate='';
     if(!i){
       if(!b.children.length){
         const amount=document.createElement('span'), change=document.createElement('span');
         change.id='flowRate';
-        b.style.setProperty('--unit',JSON.stringify(' '+W.glossary.echoes.toLowerCase()));
+
         b.append(amount,change);
       }
       const [amount,change]=b.children;
+      b.style.setProperty('--unit',JSON.stringify(' '+plural(value,W.glossary.echoes.toLowerCase())));
       if(amount.textContent!==value)amount.textContent=value;
       if(!flow || change.hidden || !change.textContent || tick-Number(change.dataset.tick)>=60){
         rate=flow?W.cashRate(v.perSecond):'';

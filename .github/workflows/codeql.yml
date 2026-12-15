@@ -4,7 +4,6 @@ name: CodeQL
 # (code changes only) and weekly, and it is not a required check. Findings land in Security > Code scanning.
 # Advanced setup on purpose: do not also enable CodeQL "default setup" in the repository settings, because GitHub
 # rejects uploads from this workflow while default setup is on. Mirrors human-framework's codeql.yml.
-# Python (games/neighbours, a large research fork) is scanned only on the weekly run.
 on:
   push:
     branches: [main]
@@ -33,17 +32,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, actions, python]
-    env:
-      # matrix is not available in a job-level `if`, so the push-time Python skip is per step.
-      RUN: ${{ matrix.language != 'python' || github.event_name != 'push' }}
+        language: [javascript-typescript, actions]
     steps:
-      - if: env.RUN == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: env.RUN == 'true'
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
@@ -54,7 +48,6 @@ jobs:
               - '**/node_modules'
               - '**/*.min.js'
               - '**/vendor/**'
-      - if: env.RUN == 'true'
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}

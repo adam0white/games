@@ -553,7 +553,10 @@ function keyField(event) {
   } else if (key === 'h' || key === 'q' || key === 'e') {
     event.preventDefault();
     if (event.repeat || !game.started) return;
-    if (key === 'h') { if (!steerable(game)) return; target = null; whistle('hold'); } else whistle('outrun', key === 'q' ? -1 : 1);
+    if (key === 'h') { if (!steerable(game)) return; target = null; whistle('hold'); }
+    // The arrows' marker stays after they let go, and a marker cancels the circle in the next step: after any arrow, Q and E
+    // did nothing (2026-12-15 playtest).
+    else { target = null; whistle('outrun', key === 'q' ? -1 : 1); }
   }
 }
 function holdIfStill(dt) {

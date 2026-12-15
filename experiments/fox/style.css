@@ -73,13 +73,6 @@ canvas {
 #stage[data-hold='hold'] {
   cursor: grabbing;
 }
-body:not(:has(#stage[data-hold='ready'])) .kit-keys.on {
-  display: none;
-}
-body:has(#stage[data-hold='ready']) .kit-keys.on {
-  bottom: 13%;
-  width: max-content;
-}
 button {
   min-width: 44px;
   min-height: 44px;
@@ -2038,7 +2031,7 @@ main#theatre #stage[data-scene=play][data-guest=yes] canvas {
   top:calc(var(--top) + 84px);bottom:auto;
   height:min(var(--picture),calc(100dvh - var(--top) - 88px - min(150px,20.69dvh)));
 }
-body:has(#stage[data-scene=play]) .kit-keys {display:none}
+
 main#theatre #pauseTake,main#theatre #stage[data-scene=play] ~ :is(#skip,#showFlight) {
   position:absolute;z-index:7;top:var(--top);left:5px;bottom:auto;right:auto;
   width:44px;height:44px;padding:1px;transform:none;font:700 14px/1.05 Arial,sans-serif;
@@ -2167,7 +2160,7 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
 }
 @layer typography{
   body,body *,body *::before,body *::after{font-size:var(--detail)!important;font-variant-numeric:tabular-nums!important}
-  body :is(h1,h1 *,h2,#begin,#sceneName,.sheetHead button){font-size:var(--title)!important}
+  body :is(h1,h1 *,h2,#begin,#sceneName,#catchFlash,.sheetHead button){font-size:var(--title)!important}
   body :is(h3,.heading,.pair strong,.rung strong,.row b,#showTitle,#partTitle strong,#actions button,#wallet b,#actionCue){font-size:var(--label)!important}
   body :is(#bottom *,#wallet span span,#props button>span,#wares .levels button,#liveHelper,#oldTellings *,#notice *,#version,#saveFoot,#saveFoot *,#beatStory,.status,.guests span,.rung small,#auto *,#buyAll,#padKey,#starterProp,#payout,#scoreRule),
   body *::before,body *::after{font-size:var(--caption)!important}
@@ -2178,6 +2171,9 @@ main#theatre #card #earnings:has(#starterProp:not([hidden])) #high {white-space:
   body button:enabled:active{filter:brightness(1.18)!important}
   body button:disabled:not(#wallet):not(.notice){cursor:default!important;opacity:.4!important;color:var(--muted)!important}
   body :is(button,a,[tabindex]):focus-visible{outline:3px solid var(--mint)!important;outline-offset:-4px!important}
+  @media(max-width:540px){
+    body #playStatus span{font-size:var(--caption)!important;line-height:1.1}
+  }
   @media(max-width:379px){
     body :is(#wallet b,#pupils .pair strong,.rung .controls button,#partTitle strong){font-size:var(--detail)!important}
     body :is(.rung [id^=terms],#pupils button,#openingPair small,#tricks small,#tricks .offer){font-size:var(--caption)!important}
@@ -2603,3 +2599,47 @@ main#theatre #stage[data-scene=play][data-mode=production][data-job=moon] canvas
   body #wares .speeds>button{font-size:var(--caption)!important}
   body #wares button:disabled{opacity:1!important;color:var(--muted)!important;--base-col:transparent;--edge-col:var(--line)}
 }
+
+/* Leave the live controls clear of the ring and of the phone home indicator. */
+#theatre #nudges {
+  position:absolute;bottom:calc(3px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  display:flex;gap:4px;z-index:9;padding:3px;border-radius:14px;background:#291325ee
+}
+#theatre #nudges button {touch-action:none;padding:0;min-width:44px;height:46px;font-size:22px}
+#theatre #nudges #latch {width:82px}
+@layer typography {
+  #theatre #nudges button {font-size:22px!important}
+  #theatre #nudges #latch {font-size:15px!important;background:#ffdf96!important;color:#271224!important}
+  #theatre #nudges #latch[aria-pressed=true] {background:#91ffe2!important}
+}
+#theatre #nudges button:active {transform:translateY(2px)}
+body:has(#stage[data-scene=play]) .kit-keys.on {
+  top:auto; /* ?keys=1 pins the line to the top: without this it stretches over the stage */
+  width:max-content;max-width:94vw;bottom:calc(2px + env(safe-area-inset-bottom));
+  padding:4px 8px;font-size:clamp(12px,2.9vw,14px)
+}
+body:has(#nudges:not([hidden])) .kit-keys.on {top:auto;bottom:calc(58px + env(safe-area-inset-bottom))}
+body :is(button,a,[tabindex]):focus-visible {outline:3px solid white;outline-offset:-3px;box-shadow:inset 0 0 0 6px #251021}
+
+#goals {display:flex;gap:4px;align-items:stretch;flex:none}
+#goals #climb {flex:1 1 auto;min-width:0;white-space:normal}
+#goals #cover {flex:0 0 42%;white-space:normal;line-height:1.2;--base-col:#164441;--fg:#cdfff0}
+#summaryBody .invitation {display:flex;gap:8px;flex-wrap:wrap;margin-block:8px}
+#summaryBody .invitation button {flex:1 1 auto;min-height:44px;padding-inline:10px}
+.frame [data-hold][data-confirm]::after {
+  content:attr(data-confirm);display:block;color:inherit;font-size:14px;font-weight:700;
+}
+.frame .rung .controls [data-hold] {white-space:normal;line-height:1.2;min-width:44px}
+#theatre:has(#loop[data-drill=yes]) #nudges {z-index:14}
+#loop[data-drill=yes] #stopLoop {bottom:calc(58px + env(safe-area-inset-bottom))}
+
+#house #autoLabel{white-space:normal;line-height:1.05}
+#playStatus #earned{white-space:normal;text-align:center;text-wrap:balance}
+#catchLine,#showStar{margin:3px auto;font:600 14px/1.18 Arial,sans-serif;color:#472033}
+#catchLine{color:#822f15;letter-spacing:.04em}
+#catchFlash{position:absolute;z-index:4;top:26%;left:50%;translate:-50% 0;pointer-events:none;
+  color:#ffe58f;font:700 var(--title)/1 Georgia,serif;text-shadow:0 2px 5px #531825,0 0 22px #ff953d}
+#stage[data-movement=full] ~ #catchFlash{animation:foxCatch .68s ease-out both}
+#stage[data-movement=full] ~ #card #catchLine{animation:foxGold .55s ease-out}
+@keyframes foxCatch{from{scale:.65;opacity:0}25%{scale:1.45;opacity:1}70%{scale:1;opacity:1}to{translate:-50% -22px;opacity:0}}
+@keyframes foxGold{from{background:#ffce58;box-shadow:0 0 18px #ffbb35}to{background:transparent}}

@@ -1,6 +1,5 @@
 packages:
   - games/*
-  - games/neighbours/neighbours
   - workers/*
 linkWorkspacePackages: true
 hoist: false
@@ -24,3 +23,5 @@ overrides:
   "@cloudflare/config>zod": 4.6.7
 
   "@adam0white/human-framework": "4.17.0"
+patchedDependencies:
+  '@adam0white/lab-client': patches/@adam0white__lab-client.patch
