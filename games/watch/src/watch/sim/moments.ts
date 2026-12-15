@@ -21,10 +21,21 @@ import {
   type Suggestion,
   type SuggestionResolution,
 } from './actor.ts';
+import { answerReason } from './actor-world.ts';
 import { type PostId, postSection, type SectionId, theSection, type WatcherId } from './config.ts';
 import { alert, fearAt, litSection, PRESS_STRENGTH, presentIds, ringBell } from './night.ts';
 import { beginMomentRecord } from './night-records.ts';
-import { familyWords, isPost, KEEPER_ID, nameOf, personOf, them, villager, WatchWorld } from './people.ts';
+import {
+  familyWords,
+  isPost,
+  KEEPER_ID,
+  nameOf,
+  personOf,
+  their,
+  them,
+  villager,
+  WatchWorld,
+} from './people.ts';
 import { installActorViews, type Press, type WatchState } from './state.ts';
 
 /** Sim minutes a card stays open. */
@@ -74,7 +85,7 @@ function toRead(res: SuggestionResolution, confidence: number): Read {
   if (res.verdict === 'assented') return { word: 'likely', confidence };
   // Complied: does it, but would rather not (and it costs them some autonomy).
   if (res.verdict === 'complied' || res.verdict === 'commanded') return { word: 'grudging', confidence };
-  const why = res.reason || undefined;
+  const why = answerReason(res);
   if (res.verdict === 'deferred' || res.verdict === 'modified')
     return { word: 'unsure', confidence, ...(why ? { why } : {}) };
   return { word: "won't", confidence, ...(why ? { why } : {}) };
@@ -134,69 +145,134 @@ export function readBell(
   };
 }
 
-export function requestReason(code: string | undefined): string {
-  if (!code) return 'No reason was recorded.';
-  switch (code.split(':')[0]) {
-    case 'asleep':
-      return 'They are asleep.';
-    case 'downed':
-      return 'They cannot get up.';
-    case 'not-sleepy':
-      return 'They are not sleepy enough.';
-    case 'capacity':
-      return 'They cannot manage the action physically.';
-    case 'unavailable':
-      return 'That action is no longer available.';
-    case 'distrust':
-      return 'They did not trust the request.';
-    case 'busy':
-      return 'They are doing something else.';
-    case 'need':
-      return 'They put an immediate need first.';
-    case 'norm':
-    case 'rule':
-    case 'duty':
-    case 'commitment':
-      return 'They put another duty first.';
-    case 'curiosity':
-      return 'They had their mind on something else.';
-    case 'goal':
-      return 'They chose to pursue another goal.';
-    case 'fear':
-    case 'risk':
-      return 'They judged the action too dangerous.';
-    case 'command':
-    case 'commanded':
-      return 'They are following an order.';
-    case 'skill':
-      return 'They lack the skill for that action.';
-    case 'voice':
-      return 'They are following someone else’s request.';
-    case 'someone else stands there now':
-      return 'Someone else stands there now.';
+const NEED_REASONS: Record<string, [told: string, guessed: string]> = {
+  food: ['needed to eat first', 'needs to eat first'],
+  water: ['needed to drink first', 'needs to drink first'],
+  sleep: ['needed to sleep', 'needs to sleep'],
+  rest: ['needed to rest', 'needs to rest'],
+  safety: ['wanted to get to safety', 'wants to get to safety'],
+  belonging: ['wanted to be near the others', 'wants to be near the others'],
+  autonomy: ['wanted to decide alone', 'wants to decide alone'],
+  esteem: ['wanted to be respected for the choice', 'wants to be respected for the choice'],
+  competence: ['wanted to do what suits {their} skill', 'wants to do what suits {their} skill'],
+  leisure: ['wanted some time without work', 'wants some time without work'],
+  meaning: ['thought something else mattered more', 'thinks something else matters more'],
+};
+const CURIOSITY_REASONS: Record<string, [told: string, guessed: string]> = {
+  unknown: [
+    'wanted to try something {they} had done less often',
+    'wants to try something {they} has done less often',
+  ],
+  progress: ['was learning something and wanted to go on', 'is learning something and wants to go on'],
+  vary: [
+    'had done the same thing for a long time and wanted a change',
+    'has done the same thing for a long time and wants a change',
+  ],
+};
+const PLAIN_REASONS: Record<string, [told: string, guessed: string]> = {
+  asleep: ['was asleep', 'is asleep'],
+  downed: ['could not get up', 'cannot get up'],
+  break: ['was too upset to do anything', 'is too upset to do anything'],
+  'not-sleepy': ['was not sleepy enough', 'is not sleepy enough'],
+  capacity: ['was too badly hurt or tired for it', 'is too badly hurt or tired for it'],
+  distrust: ['did not trust you enough', 'does not trust you enough'],
+  busy: ['was busy with something else', 'is busy with something else'],
+  norm: ['thought it would be wrong', 'thinks it would be wrong'],
+  rule: ['thought it would be wrong', 'thinks it would be wrong'],
+  duty: ['had another duty', 'has another duty'],
+  commitment: ['had promised to do something else', 'has promised to do something else'],
+  goal: ['had something else to finish', 'has something else to finish'],
+  pursuit: ['had something else to finish', 'has something else to finish'],
+  inertia: ['was in the middle of something else', 'is in the middle of something else'],
+  effort: ['wanted to do something easier', 'wants to do something easier'],
+  memory: ['had bad memories of it', 'has bad memories of it'],
+  fear: ['thought it was too dangerous', 'thinks it is too dangerous'],
+  risk: ['thought it was too dangerous', 'thinks it is too dangerous'],
+  command: ['was following an order', 'is following an order'],
+  commanded: ['was following an order', 'is following an order'],
+  skill: ['did not know how to do it', 'does not know how to do it'],
+  voice: ['was doing what someone else had asked', 'is doing what someone else asked'],
+};
+
+/**
+ * The reason the simulation recorded for an answer, in words: `told` after it was given, else the Keeper's guess
+ * before he asks. When the simulation recorded none, it says so and makes none up.
+ */
+export function requestReason(s: WatchState, who: WatcherId, code: string | undefined, told = true): string {
+  const name = nameOf(s, who);
+  const They = s.cast[who]?.sex === 'female' ? 'She' : 'He';
+  const unknown = told ? `${They} gave no reason.` : `You cannot tell why.`;
+  if (!code) return unknown;
+  if (code === 'someone else stands there now') return 'Someone else stands there now.';
+  const [kind = '', detail = ''] = code.split(/:(.*)/);
+  if (kind === 'unavailable')
+    return told ? `${name} could not do that any more.` : `${name} cannot do that now.`;
+  if (kind === 'commitment') {
+    const label = personOf(s, who)?.agenda.commitments.find((c) => c.id === detail)?.label;
+    if (label) return `${They} ${told ? 'had' : 'has'} to ${label}.`;
+  }
+  if (kind === 'emotion')
+    return /^(fear|distress)/.test(detail)
+      ? `${They} ${told ? 'was' : 'is'} too afraid.`
+      : `${They} ${told ? 'was' : 'is'} too upset.`;
+  if (kind === 'norm' && detail === 'keep-watch')
+    return `${They} ${told ? 'wanted' : 'wants'} to keep the watch.`;
+  if (kind === 'norm' && detail === 'help-neighbor')
+    return `${They} ${told ? 'wanted' : 'wants'} to help someone who ${told ? 'was' : 'is'} hurt.`;
+  if (kind === 'social') {
+    const other = detail.replace(/^partner:/, '');
+    if (s.cast[other]) return `${They} ${told ? 'wanted' : 'wants'} to be with ${nameOf(s, other)}.`;
+    if (other === 'group') return `${They} ${told ? 'wanted' : 'wants'} company.`;
+  }
+  const said = (
+    kind === 'need'
+      ? (NEED_REASONS[detail] ?? ['needed something else first', 'needs something else first'])
+      : kind === 'curiosity'
+        ? (CURIOSITY_REASONS[detail] ?? CURIOSITY_REASONS.unknown)
+        : PLAIN_REASONS[kind]
+  )?.[told ? 0 : 1];
+  if (!said) return unknown;
+  return `${They} ${said
+    .replace('{they}', They.toLowerCase())
+    .replace('{them}', them(s, who))
+    .replace('{their}', their(s, who))}.`;
+}
+
+/** What someone did in place of the thing asked, after their name: "went down to the hall". */
+export function insteadWords(s: WatchState, who: WatcherId, chosen: string | undefined): string | null {
+  const [act = '', at = ''] = (chosen ?? '').split(/:(.*)/);
+  switch (act) {
+    case 'post':
+      return `went to ${theSection(postSection(at as PostId))}`;
+    case 'flee':
+      return 'went down to the hall';
+    case 'sleep':
+    case 'dusk-rest':
+      return 'went home to sleep';
+    case 'go-home':
+      return `went home to ${familyWords(s, who) ?? `${their(s, who)} house`}`;
+    case 'carry':
+      return `went to carry ${nameOf(s, at)} to the hall`;
     default:
-      return 'They chose a different action.';
+      return null;
   }
 }
 
-export function readWords(r: Read): string {
+/** The Keeper's reading of how someone would answer, with what he takes to be their reason. */
+export function readWords(s: WatchState, who: WatcherId, r: Read): string {
   if (r.why === 'someone else stands there now') return 'Someone else stands there now.';
-  const sure = r.confidence > 0.6 ? '' : r.confidence > 0.35 ? ', you think' : ', maybe';
-  // The reason, when the Keeper can picture one: their own words as he imagines them.
-  const why = !r.why
-    ? ''
-    : /^[“"]/.test(r.why)
-      ? ` (${r.why.replace(/^[“"]|[”"]$/g, '')})`
-      : ` ${requestReason(r.why)}`;
+  const name = nameOf(s, who);
+  const sure = r.confidence > 0.6 ? 2 : r.confidence > 0.35 ? 1 : 0;
+  const why = r.why ? ` ${requestReason(s, who, r.why, false)}` : '';
   switch (r.word) {
     case 'likely':
-      return `The watcher will probably agree${sure}.`;
+      return sure ? `${name} will probably agree.` : `${name} might agree.`;
     case 'grudging':
-      return `The watcher will agree unwillingly${sure}.`;
+      return `${name} ${['may', 'will probably', 'will'][sure]} agree unwillingly.`;
     case 'unsure':
-      return `The watcher might agree${sure}.${why}`;
+      return `${name} might agree.${why}`;
     case "won't":
-      return `The watcher will not agree${sure}.${why}`;
+      return `${name} ${['may', 'will probably', 'will'][sure]} not agree.${why}`;
     default:
       return 'You cannot tell.';
   }
@@ -287,7 +363,11 @@ export function checkMoments(s: WatchState): void {
       options.push({
         id: `carry:${id}`,
         label: `${nameOf(s, id)}, carry ${name}`,
-        read: readWords(resolution ? toRead(resolution, confidence) : { word: "can't tell", confidence: 0 }),
+        read: readWords(
+          s,
+          id,
+          resolution ? toRead(resolution, confidence) : { word: "can't tell", confidence: 0 },
+        ),
       });
     }
     options.push({ id: 'leave', label: `Leave ${name} for now` });
@@ -321,7 +401,7 @@ export function checkMoments(s: WatchState): void {
       options.push({
         id: `send:${sub}`,
         label: `Let ${them(s, who)} go; send ${nameOf(s, sub)}${s.place[sub] === 'village' ? ' from the village' : ''} to the post`,
-        read: readWords(r),
+        read: readWords(s, sub, r),
       });
     }
     if (!s.rope.snapped)
@@ -350,7 +430,7 @@ export function checkMoments(s: WatchState): void {
       {
         id: 'urge',
         label: `Urge ${name} to hold`,
-        ...(isPost(stand) ? { read: readWords(readPosting(s, who, stand, 'urge')) } : {}),
+        ...(isPost(stand) ? { read: readWords(s, who, readPosting(s, who, stand, 'urge')) } : {}),
       },
     ];
     if (!s.rope.snapped)
@@ -411,7 +491,7 @@ export function catchLeaving(s: WatchState, who: WatcherId, action: string, sect
       {
         id: 'urge',
         label: `Call ${them(s, who)} back to the wall`,
-        ...(post ? { read: readWords(readPosting(s, who, post, 'urge')) } : {}),
+        ...(post ? { read: readWords(s, who, readPosting(s, who, post, 'urge')) } : {}),
       },
     ],
     ...(post ? { post } : {}),

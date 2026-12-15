@@ -112,7 +112,14 @@ import { takeOffer } from './fair.ts';
 import { minuteMs } from './hf4.ts';
 import { chronicle, fillLeaf, maybeLimp, readDeaths } from './life.ts';
 import { applyLocalWarning, deliverLocalWarnings, type LocalWarningInput } from './local-warning.ts';
-import { answerMoment, catchLeaving, checkMoments, type Read, requestReason } from './moments.ts';
+import {
+  answerMoment,
+  catchLeaving,
+  checkMoments,
+  insteadWords,
+  type Read,
+  requestReason,
+} from './moments.ts';
 import { applyNightAct, type NightInput, resolveNightRequest } from './night-actions.ts';
 import {
   beginBellRecords,
@@ -1246,7 +1253,13 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
             section: sec,
             kind: 'person',
             who: id,
-            text: `${name} ${e.verdict === 'refused' ? 'refused the posting' : e.verdict === 'deferred' ? 'put off the posting' : 'chose a different action'}. ${requestReason(e.suggestion?.reason)}`,
+            text: refusedPosting(s, id, {
+              verdict: e.verdict,
+              section: sec,
+              chosen,
+              reason: e.suggestion?.reason,
+              stood: sectionOf(s, id, before) === sec,
+            }),
             slowed: true,
           });
         observeAct(s.keeper, id, {
@@ -1319,6 +1332,30 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
         alert(s, { section: where, kind: 'person', who: id, text: personLine(s, n), slowed: false });
     }
   }
+}
+
+/** "Samira left the east wall and went down to the hall. She wanted to get to safety." */
+export function refusedPosting(
+  s: WatchState,
+  id: WatcherId,
+  e: {
+    verdict: 'refused' | 'deferred' | 'modified';
+    section: SectionId;
+    chosen?: string;
+    reason?: string;
+    /** Whether they stood there when they chose. */
+    stood: boolean;
+  },
+): string {
+  const act = e.stood
+    ? 'left'
+    : e.verdict === 'refused'
+      ? 'refused to guard'
+      : e.verdict === 'deferred'
+        ? 'put off guarding'
+        : 'did not guard';
+  const instead = insteadWords(s, id, e.chosen);
+  return `${nameOf(s, id)} ${act} ${theSection(e.section)}${instead ? ` and ${instead}` : ''}. ${requestReason(s, id, e.reason)}`;
 }
 
 function completeCarry(s: WatchState, e: SimEvent, lit: SectionId | null): void {

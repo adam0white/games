@@ -1,29 +1,51 @@
 import { expect, it } from 'vitest';
-import { readWords } from '../sim/moments.ts';
-import { rosterMark, watchWords } from './words.ts';
+import { answerReason } from '../sim/actor-world.ts';
+import { readWords, requestReason } from '../sim/moments.ts';
+import { newGame, refusedPosting } from '../sim/night.ts';
+import { rosterMark } from './words.ts';
 
-it('keeps prediction uncertainty once and attributes imagined replies', () => {
-  expect(watchWords(readWords({ word: 'likely', confidence: 0.2 }))).toBe('The watcher might agree.');
-  expect(watchWords(readWords({ word: 'likely', confidence: 0.5 }))).toBe('The watcher will probably agree.');
-  expect(watchWords(readWords({ word: "won't", confidence: 0.5, why: '“I’m asleep.”' }))).toBe(
-    'The watcher will probably not agree. The watcher may be asleep.',
+const s = newGame(1);
+
+it('names the person in a reading and says once how sure the Keeper is', () => {
+  expect(readWords(s, 'samira', { word: 'likely', confidence: 0.2 })).toBe('Samira might agree.');
+  expect(readWords(s, 'samira', { word: 'likely', confidence: 0.5 })).toBe('Samira will probably agree.');
+  expect(readWords(s, 'samira', { word: "won't", confidence: 0.5, why: 'asleep' })).toBe(
+    'Samira will probably not agree. She is asleep.',
   );
-  expect(watchWords(readWords({ word: 'unsure', confidence: 0.2, why: '“I am tired.”' }))).toBe(
-    'The watcher might agree. The Keeper imagines the reply: “I am tired.”',
+  expect(readWords(s, 'kian', { word: 'unsure', confidence: 0.2, why: 'need:food' })).toBe(
+    'Kian might agree. He needs to eat first.',
   );
 });
 
 it('keeps an occupied post factual rather than inventing a reply', () => {
-  expect(watchWords(readWords({ word: 'unsure', confidence: 1, why: 'someone else stands there now' }))).toBe(
+  expect(readWords(s, 'kian', { word: 'unsure', confidence: 1, why: 'someone else stands there now' })).toBe(
     'Someone else stands there now.',
   );
 });
 
-it('never prints a bare reason code kept in an older chronicle', () => {
-  for (const code of ['curiosity:unknown', 'not-sleepy', 'need:safety', 'norm:keep-watch'])
-    expect(watchWords(`The watcher might agree, maybe. (${code})`)).toMatch(
-      /^The watcher might agree\. (?:They|That|Someone) [^:]+\.$/,
-    );
+it('gives the reason the simulation recorded, with the right pronoun, and makes none up', () => {
+  for (const code of [
+    'curiosity:unknown',
+    'not-sleepy',
+    'need:safety',
+    'norm:keep-watch',
+    'capacity:moving',
+  ]) {
+    expect(requestReason(s, 'samira', code)).toMatch(/^She [^:{}]+\.$/);
+    expect(requestReason(s, 'kian', code)).toMatch(/^He [^:{}]+\.$/);
+  }
+  expect(requestReason(s, 'samira', 'social:idris')).toBe('She wanted to be with Idris.');
+  expect(requestReason(s, 'samira', undefined)).toBe('She gave no reason.');
+  expect(requestReason(s, 'samira', 'a-code-from-later')).toBe('She gave no reason.');
+  expect(
+    refusedPosting(s, 'samira', {
+      verdict: 'modified',
+      section: 'east',
+      chosen: 'flee',
+      reason: 'need:safety',
+      stood: true,
+    }),
+  ).toBe('Samira left the east wall and went down to the hall. She wanted to get to safety.');
 });
 
 it('marks only what the Keeper can see of a watcher, and never calls an absent one posted', () => {
@@ -45,4 +67,20 @@ it('marks only what the Keeper can see of a watcher, and never calls an absent o
   });
   expect(rosterMark({ ...w, post: null, place: 'home' }).word).toBe('at home');
   expect(rosterMark({ ...w, post: null, place: 'hall' }).word).toBe('in the hall');
+});
+
+it('gives what set the choice above the thing asked, not the best thing about the choice', () => {
+  const said = {
+    voiceId: 'keeper',
+    verdict: 'deferred',
+    reason: 'curiosity:unknown',
+    decidedBy: { kind: 'term', source: 'need:sleep', margin: 0.1 },
+  } as const;
+  expect(answerReason(said)).toBe('need:sleep');
+  expect(answerReason({ ...said, decidedBy: { kind: 'inertia', margin: 0.1 } })).toBe('inertia');
+  // A choice that no score decided has no reason to give.
+  expect(
+    answerReason({ voiceId: 'keeper', verdict: 'modified', reason: 'curiosity:unknown' }),
+  ).toBeUndefined();
+  expect(answerReason({ voiceId: 'keeper', verdict: 'refused', reason: 'asleep' })).toBe('asleep');
 });

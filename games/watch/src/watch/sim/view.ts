@@ -451,9 +451,9 @@ function postingReads(s: WatchState): Frame['postingReads'] {
     // When the Keeper expects an ask to do, pressing harder only spends their goodwill: say so.
     const needless = ask.word === 'likely' ? ' Pressing may cost goodwill.' : '';
     reads[id] = {
-      ask: readWords(ask),
-      urge: readWords(readPosting(s, id, post, 'urge')) + needless,
-      insist: readWords(readPosting(s, id, post, 'insist')) + needless,
+      ask: readWords(s, id, ask),
+      urge: readWords(s, id, readPosting(s, id, post, 'urge')) + needless,
+      insist: readWords(s, id, readPosting(s, id, post, 'insist')) + needless,
     };
   }
   readCache = { key, reads };
@@ -678,7 +678,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
             duskRest: {
               active: activeRest(nightOff, s.minute),
               unavailable: duskRestUnavailable(s, w.id),
-              account: nightOff?.until === nightEnd(s) ? duskRestAccount(nightOff, s, w.id) : null,
+              account: nightOff?.until === nightEnd(s) ? duskRestAccount(s, w.id, nightOff) : null,
             },
           }
         : {}),

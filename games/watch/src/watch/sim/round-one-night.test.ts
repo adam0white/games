@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { DAY, NIGHT_LENGTH, ROPE_DAWN_MEND } from './config.ts';
 import { FIRST_DAY } from './life.ts';
 import { answerMoment, ask, readWords } from './moments.ts';
-import { applyInput, ringBell, stepMinute, stepPeople } from './night.ts';
+import { applyInput, newGame, ringBell, stepMinute, stepPeople } from './night.ts';
 import { nightActs } from './night-actions.ts';
 import { followNightRecords, wakeQuestion } from './night-records.ts';
 import { Pacer } from './pace.ts';
@@ -111,8 +111,12 @@ it('capitalizes Kian after a named call', () => {
 });
 
 it('uses player language for the reason in request previews', () => {
-  expect(readWords({ word: "won't", confidence: 0.9, why: 'not-sleepy' })).toContain('not sleepy enough');
-  expect(readWords({ word: "won't", confidence: 0.9, why: 'not-sleepy' })).not.toContain('not-sleepy');
+  expect(readWords(newGame(1), 'kian', { word: "won't", confidence: 0.9, why: 'not-sleepy' })).toContain(
+    'not sleepy enough',
+  );
+  expect(readWords(newGame(1), 'kian', { word: "won't", confidence: 0.9, why: 'not-sleepy' })).not.toContain(
+    'not-sleepy',
+  );
 });
 
 it('shows an observable development in the first twenty Steady seconds of night one', () => {
@@ -136,7 +140,7 @@ it('keeps a planned post occupied until its watcher explicitly leaves it', () =>
   const watcher = buildFrame(run.state, 0, false).watchers.find((w) => w.id === 'kian');
   expect(watcher).toHaveProperty(
     'postingStatus',
-    expect.stringMatching(/You urged them.*has not answered yet/),
+    expect.stringMatching(/You urged him.*has not answered yet/),
   );
 });
 

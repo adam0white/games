@@ -1389,14 +1389,16 @@ export function DuskPanel({
               </button>
             ))}
           </fieldset>
-          {reads ? <p className="w-posting-read">{watchWords(reads[press])}</p> : null}
+          {reads ? <p className="w-posting-read">{reads[press]}</p> : null}
           {sel.postingStatus ? (
             <p role="status" className="w-note">
               {sel.postingStatus}
             </p>
           ) : null}
           {press === 'insist' ? (
-            <p className="w-note">Insist gives a firm order. It earns no goodwill. They may still refuse.</p>
+            <p className="w-note">
+              Insist gives a firm order. It earns no goodwill. {settingWords(sel.name)} may still refuse.
+            </p>
           ) : null}
         </>
       ) : (
@@ -1579,7 +1581,7 @@ function MomentCard({
             onClick={() => actions.input({ k: 'answer', id: m.id, choice: o.id })}
           >
             <span>{o.label}</span>
-            {o.read ? <small>{watchWords(o.read)}</small> : null}
+            {o.read ? <small>{o.read}</small> : null}
           </button>
         ))}
       </div>
@@ -1902,7 +1904,8 @@ function NightAccount({
               {available.map((act) => (
                 <li key={key(act)}>
                   <p className="w-night-act-read">
-                    {helperName(act)}: {watchWords(act.read)}
+                    {act.read.startsWith(helperName(act)) ? '' : `${helperName(act)}: `}
+                    {act.read}
                   </p>
                   <button type="button" className="w-night-act" onClick={() => dispatch(act)}>
                     {act.label}
@@ -2307,7 +2310,7 @@ export function DawnPanel({
         .filter((w) => w.duskRest?.account)
         .map((w) => (
           <p key={w.id}>
-            {settingWords(w.name)}: {w.duskRest?.account}
+            {w.duskRest?.account}
           </p>
         ))}
       {(frame.talks?.said.length ? [] : d.voices.slice(-1)).map((v) => (
