@@ -1424,3 +1424,41 @@ Checks. `bots.mjs` block "live extras" (mutation: letting the order finish while
 390x844 and 320x568 (Turkish): sticks, buttons clear the ticket and are 44 px, bin, Toss, tip, R, pause, the card setting. The walk has
 one known flake ("second wrong catch never came", about 1 run in 5: the falling stream gave no second wrong item in time).
 Under 360 px the two buttons show icons only.
+
+## 2026-12-14: bug sweep from a code review
+
+A static review by another model listed fourteen findings and five number mismatches. Each was checked in the code first; all
+nineteen held. Rules in `shift.js` and `story.js` got a failing check in `bots.mjs` (block "review fixes") before the fix, and a
+mutation run reverted each new rule once to confirm its check fails. Browser fixes were checked with a scripted page probe that
+also failed on the old code (style change threw `b.clone is not a function`; the sound toggle wrote old coins back; a quit and a
+reload paid no wages).
+
+Fixed:
+- A Rush shift that served nobody earns no star and no mission; the HUD uses the same rule (`sh.starsOf`).
+- A guest in a Rush fist fight does not walk out during it (`e.fighting`), and the fight's result is applied the moment it ends.
+  The robber fight's coins also move at that moment, so a quit or pause in the next 0.9 s cannot undo or delay them.
+- Staff wages and owed shifts are settled once a day worked, also when the day is left by Menu or by a reload (new key
+  `kitchen-staffdue`, set while a day with staff runs).
+- Saved open story missions take their current goal and mood (`story.reopen`). A Wheel mission for a moody guest counts only on
+  one ("Too fussy?" paid for Cook it! on anyone). An armed then-feed mission is dropped on load and at the start of a day.
+- Missions today's cards open get their mood and dish in today's plan.
+- After a pause the Wheel button comes back if the order still offers it, and the waiting line shows again (also after the extra card).
+- The Rush action sheet updates its buttons as the shift moves.
+- Chopping boards (piece angle, so hit width, and slide phase) and the robber alarm draw from their own streams of the day seed;
+  pieces slide on station time. Existing streams are untouched.
+- The golden knife no longer breaks style changes (cloned `baseMats` were plain JSON).
+- A plate left by quitting during register cleanup is removed.
+- Under reduced motion, urgent rings and halos are steady.
+- A setting toggle (sound) writes only its own field, and a tab on the menu or in the shop takes in a save another tab wrote.
+- Words: a big spender "pays more than double" (the rule is 2.2x; changing the rule would move every measured Rush target).
+- The Rush clock rounds up. The pan gauge shows the heat it is judged at after Back. A step strict guests will send back is not
+  called "Perfect!" and a strict throw shows no "Triple pay" banner (the pay is unchanged). A cleared shift picked again shows
+  and records three stars, as it is played.
+
+Left:
+- Finding 1 in full: a tab in the middle of a day or a Rush still writes its whole save at the next payment, over what another tab
+  did meanwhile. Only the menu and shop take the other tab's save in. A real fix needs merged writes across tabs.
+- The rebel fight and the ordinary day's Wheel fight still settle 0.9 s after they end; neither costs coins, so a quit there only
+  skips a staff loss or a mood change.
+- With zero served and coins over a target, the Rush end card's "next star" line can disagree with the stars shown.
+- A tab that loads while another tab is mid-day with staff settles that day early; the other tab's later save overwrites it.
