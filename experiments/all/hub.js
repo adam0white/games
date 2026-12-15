@@ -66,7 +66,7 @@ const W = words({
     keysOk: 'Keyboard', played: 'Played', shelf: 'Your shelf', shelfLine: '{n} of {all} games played',
     quickQ: 'Have 2 minutes?', quickGo: 'Pick one for me', quickAgain: 'Another',
     settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on this page.',
-    setMusic: 'Music', setMusicNote: 'In every game that has music.', setSound: 'Small games home sounds', setSoundNote: 'Each game has its own Sound switch.',
+    setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Small games home sounds', setSoundNote: 'Each game has its own Sound switch.',
     setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.',
   },
   tr: {
@@ -87,7 +87,7 @@ const W = words({
     keysOk: 'Klavye', played: 'Oynandı', shelf: 'Rafın', shelfLine: '{all} oyundan {n} tanesi oynandı',
     quickQ: '2 dakikan var mı?', quickGo: 'Benim için seç', quickAgain: 'Başka biri',
     settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Bu sayfadaki kısa döngüler.',
-    setMusic: 'Müzik', setMusicNote: 'Müziği olan bütün oyunlarda.', setSound: 'Küçük oyunlar sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
+    setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Küçük oyunlar sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
     setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.',
   },
 });
@@ -559,7 +559,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) agai
 
 // ---------- the shelf, the two-minute pick and Settings (all/extras.js, after the first paint) ----------
 let extras = null, quickLast = null, quickGame = null;
-const loadExtras = () => (extras ??= import('/all/extras.js'));
+const loadExtras = () => (extras ??= import('/all/extras.js').catch(e => { extras = null; throw e; }));
 let extrasReady = null;
 function drawExtras() {
   if (!extrasReady) return; // not loaded yet: the load draws them

@@ -69,7 +69,7 @@ function draw() {
     c.append(el(document, 'span', null, t('d_' + d.slug)));
     chips.append(c);
   }
-  if (three) { try {
+  if (three && !three.stale()) { try {
     const now3 = three.threeNow(), c = el(document, 'span', 'ts-three' + (now3.done === 3 ? ' done' : ''));
     const marks = el(document, 'span', 'ts-mark', now3.marks); marks.setAttribute('aria-hidden', 'true');
     c.append(el(document, 'span', null, three.threeWord(lang(), 'tonight')), marks, el(document, 'span', 'sr', ` ${now3.done} / 3`)); chips.append(c);

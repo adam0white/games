@@ -62,9 +62,11 @@ export function drawQuick({ out, game, lang, langQuery, t }) {
 
 // ---------- Settings ----------
 const SOUND = 'hub:small:sound'; // the small games home's own switch (small/main.js): '0' is off
-let sheet = null;
+let sheet = null, opening = null, recorder = null;
 // opts: { lang(), pickLang(code), motion: { on(), toggle() }, t }
-export async function openSettings(opts) {
+// One sheet at a time: a second press while the first is still loading its parts gets the same sheet.
+export function openSettings(opts) { return opening ??= build(opts).finally(() => { opening = null; }); }
+async function build(opts) {
   sheet?.remove();
   const { t } = opts, d = sheet = el('dialog', 'sheet'); d.id = 'settings'; d.setAttribute('aria-labelledby', 'settingsTitle');
   const head = el('div', 'sheet-head'), h = el('h2', '', t('settings')); h.id = 'settingsTitle';
@@ -81,7 +83,7 @@ export async function openSettings(opts) {
   for (const [code, name] of [['en', 'English'], ['tr', 'Türkçe']]) {
     const b = el('button', '', name); b.type = 'button'; b.lang = code; b.dataset.lang = code; b.setAttribute('aria-pressed', String(two(opts.lang()) === code));
     // The sheet is drawn again in the new language, with the focus on the language just picked.
-    b.addEventListener('click', async () => { if (two(opts.lang()) === code) return; opts.pickLang(code); await openSettings(opts); sheet.querySelector(`[data-lang="${code}"]`)?.focus(); });
+    b.addEventListener('click', async () => { if (two(opts.lang()) === code) return; opts.pickLang(code); const next = await build(opts); next.querySelector(`[data-lang="${code}"]`)?.focus(); });
     langs.append(b);
   }
   const body = el('div', 'sheet-body');
@@ -93,14 +95,16 @@ export async function openSettings(opts) {
   body.append(row(t('setSound'), t('setSoundNote'), read(SOUND) !== '0', on => write(SOUND, on ? '1' : '0')));
   try {
     const off = await import('/kit/offline.js');
-    if (off.siteHost()) body.append(row(t('setOffline'), t('setOfflineNote'), off.allowed(), on => off.setOffline(on)));
+    // Offered where copies are on by default, or where this browser already chose them: the sheet is not a new way in for
+    // the browsers that stay opt-in (kit/offline.js byDefault, bead lab-wxtv).
+    if (off.siteHost() && (off.byDefault() || off.allowed())) body.append(row(t('setOffline'), t('setOfflineNote'), off.allowed(), on => off.setOffline(on)));
   } catch { /* no offline row */ }
   // The recording switch is the lab's own (kit/lab.js toggle): the same words and the same effect as in every game,
   // including deleting the stored player id when it is switched off. The root page itself records nothing.
   try {
     const { lab } = await import('/kit/lab.js');
     const rec = el('div', 'set-row set-rec'), link = el('a', '', t('privacy')); link.href = '/about/' + (two(opts.lang()) === 'tr' ? '#gizlilik' : '#privacy');
-    lab('all', { trace: false, lang: opts.lang }).toggle(rec); rec.append(link); body.append(rec);
+    (recorder ??= lab('small', { trace: false, lang: opts.lang })).toggle(rec); rec.append(link); body.append(rec);
   } catch { /* no recording row */ }
   d.append(head, body); document.body.append(d);
   d.addEventListener('close', () => { d.remove(); if (sheet === d) sheet = null; opts.closed?.(); });

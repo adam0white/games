@@ -2,13 +2,16 @@
 // under the dailies so every game of the day is on one page, and named in one chip on the root page's Today row
 // (strip.js). The small games' home stays their own page; a press here counts as a stop opened there (openStop), so
 // its marks agree. Read-only otherwise.
-import { today, tonightFor, keepTonight, openStop, status, SIGN, signs, KINDS } from '../small/marks.js';
+import { today, dayAsked, tonightFor, keepTonight, openStop, status, SIGN, signs, KINDS } from '../small/marks.js';
 import { WORDS } from '../small/words.js';
 import { artFrame, fillArt } from './art.js';
 
 const two = lang => (String(lang || '').slice(0, 2) === 'tr' ? 'tr' : 'en');
 export const threeWord = (lang, key) => WORDS[two(lang)][key] ?? WORDS.en[key];
 // { set, marks: '★○·', done: how many of the three were opened }
+// marks.js fixes its day when it loads. A page kept open past UTC midnight would show and record yesterday's three, so it
+// reloads instead (small/main.js does the same). ?day= pins the day for checks.
+export const stale = () => !dayAsked && new Date().toISOString().slice(0, 10) !== today;
 export function threeNow() { const set = tonightFor(today); return { set, marks: signs(set), done: set.filter(g => status(g.slug)).length }; }
 const STOP = { quick: 'warm', think: 'think', calm: 'calm' };
 
@@ -25,7 +28,7 @@ export function drawThree(box, lang = document.documentElement.lang) {
     const name = document.createElement('b'); name.textContent = (l === 'tr' && game.name?.tr) || game.name?.en || game.slug;
     const kind = document.createElement('small'); kind.textContent = threeWord(l, STOP[KINDS[i]]) + (st ? ' · ' + threeWord(l, st) : '');
     text.append(name, kind); a.append(artFrame(document, game.slug, 'three-art'), text, sign);
-    a.addEventListener('click', () => { try { keepTonight(today, set); openStop(game.slug); } catch { /* storage blocked: the game still opens */ } });
+    a.addEventListener('click', e => { if (stale()) { e.preventDefault(); location.reload(); return; } try { keepTonight(today, set); openStop(game.slug); } catch { /* storage blocked: the game still opens */ } });
     li.append(a); list.append(li);
   });
   const all = document.createElement('a'); all.className = 'three-all'; all.href = '/small/' + (l === 'tr' ? '?lang=tr' : ''); all.textContent = threeWord(l, 'title') + ' →';
@@ -34,7 +37,7 @@ export function drawThree(box, lang = document.documentElement.lang) {
 
 const box = typeof document === 'undefined' ? null : document.getElementById('three');
 if (box) {
-  const draw = () => drawThree(box);
+  const draw = () => { if (stale()) { location.reload(); return; } drawThree(box); };
   draw();
   new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   addEventListener('pageshow', e => { if (e.persisted) draw(); });
