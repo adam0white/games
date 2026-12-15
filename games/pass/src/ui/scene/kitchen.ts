@@ -256,7 +256,7 @@ export function passSvg(view: SceneView): string {
     ),
   );
   if (view.accounts)
-    out.push(box(276, PASS + 37, 19, 11, '#7a4a3a', 37, 1), path(`M280,${PASS + 41}h11`, 'none', 0.8, PAPER));
+    out.push(box(262, PASS + 37, 19, 11, '#7a4a3a', 37, 1), path(`M266,${PASS + 41}h11`, 'none', 0.8, PAPER));
   if (view.jar) {
     const [x, y] = view.jar.pass ? [300, PASS + 14] : [254, 127];
     out.push(path(`M${x - 6},${y}v-13h12v13z`, '#e4ecea', 1));

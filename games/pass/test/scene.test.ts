@@ -204,6 +204,11 @@ describe('the kitchen picture', () => {
     Object.assign(v.cooks[0] as object, { tired: 0.8, rushed: true });
     expect(inWords(v)).toContain('Zeynep is at the grill, looks tired and is hurrying.');
     expect(inWords(v)).toContain('Dilek is in the dining room.');
+    // The picture and the words change at the same tiredness.
+    Object.assign(v.cooks[0] as object, { tired: 0.5, rushed: false });
+    expect(inWords(v)).toContain('Zeynep is at the grill.');
+    Object.assign(v.cooks[0] as object, { tired: 0.6 });
+    expect(inWords(v)).toContain('Zeynep is at the grill and looks tired.');
   });
 
   it('starts with an empty pass before the first order', () => {

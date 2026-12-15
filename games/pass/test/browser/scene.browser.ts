@@ -114,8 +114,16 @@ test('before service the goal, the money, every plan and the doors fit on a phon
   for (const cook of ['selim', 'dilek', 'rafi'])
     await expect(page.locator(`[data-board-cook="${cook}"] .board-short`)).toBeInViewport({ ratio: 1 });
   await expect(page.locator('#open-service')).toBeInViewport({ ratio: 1 });
-  const body = await page.locator('.board-body').evaluate((el) => el.scrollHeight - el.clientHeight);
-  expect(body).toBeLessThanOrEqual(0);
+  // Three cooks, and then a fourth, who can join in the third week.
+  for (const cooks of [3, 4]) {
+    const over = await page.locator('.board-body').evaluate((el, count) => {
+      const rows = [...el.querySelectorAll('.board-row')];
+      if (rows.length < count) rows[0]?.after((rows[0] as Element).cloneNode(true));
+      return { rows: el.querySelectorAll('.board-row').length, by: el.scrollHeight - el.clientHeight };
+    }, cooks);
+    expect(over.rows).toBe(cooks);
+    expect(over.by, `${cooks} cooks`).toBeLessThanOrEqual(0);
+  }
 });
 
 test('a player who wants less motion sees a still kitchen that is still true', async ({ page }) => {
@@ -130,6 +138,8 @@ test('a player who wants less motion sees a still kitchen that is still true', a
     const path = '/pass/src/ui/app.ts';
     const { _debug } = await import(path);
     let most = 0;
+    let looks = '';
+    const untold: string[] = [];
     for (let i = 0; i < 30 && _debug.state.phase === 'service'; i++) {
       _debug.step(1);
       _debug.draw();
@@ -137,8 +147,17 @@ test('a player who wants less motion sees a still kitchen that is still true', a
         most,
         (document.querySelector('#scene') as HTMLElement).getAnimations({ subtree: true }).length,
       );
+      const picture = document.querySelector('#scene svg')?.getAttribute('aria-label') ?? '';
+      for (const button of document.querySelectorAll('[data-pick]')) {
+        const words = (button.getAttribute('aria-label') ?? '').split('. ').slice(1).join('. ');
+        if (!words || !picture.includes(`${words}.`)) untold.push(`${button.ariaLabel} / ${picture}`);
+        looks += words;
+      }
     }
-    return most;
+    return { most, looks, untold };
   });
-  expect(moving).toBe(0);
+  expect(moving.most).toBe(0);
+  // A cook's button says in words what the picture shows.
+  expect(moving.untold).toEqual([]);
+  expect(moving.looks).toContain('is hurrying');
 });
