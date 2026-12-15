@@ -39,7 +39,15 @@ import {
   WORK_START_VERSION,
   wordHint,
 } from '../sim/hf-view.ts';
-import { complaint, isWavering, mustEarnAgain, sincePromise, VOTES_NEEDED } from '../sim/hf-vote.ts';
+import {
+  complaint,
+  EARN_AGAIN,
+  isWavering,
+  mustEarnAgain,
+  sincePromise,
+  TOO_EARLY,
+  VOTES_NEEDED,
+} from '../sim/hf-vote.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS, PRIVATE_SECRETS, STORY_SECRETS } from '../sim/stories.ts';
 import { memoryWords, standWords, weekCounts } from '../sim/vote-words.ts';
@@ -1686,6 +1694,8 @@ function renderTutorial(s: GameState, root: HTMLElement) {
       task = first;
     }
   }
+  // The first order is behind them once the day has moved on.
+  if (tutorialActive && task?.done !== undefined && s.minute > task.done + 20) tutorialActive = false;
   if (!tutorialActive || (root.classList.contains('has-conversation') && task?.done === undefined)) {
     root.querySelector('.tutorial-prompt')?.remove();
     root.querySelector('.tutorial-target')?.classList.remove('tutorial-target');
@@ -2082,6 +2092,11 @@ function journal(s: GameState, el: HTMLElement, position: ReturnType<typeof jour
     observer?.disconnect();
     for (const row of el.children) observer?.observe(row);
   }
+  // In a conversation the spoken line already stands above the choices.
+  const spoken = el.parentElement?.querySelector('.door-context > .said')?.textContent;
+  const last = el.lastElementChild;
+  const words = last?.querySelector(':scope > .hand')?.textContent;
+  last?.classList.toggle('said-above', !!words && !!spoken?.startsWith(words));
   restoreJournalPosition(el, position);
 }
 
@@ -2328,7 +2343,13 @@ function placeHtml(s: GameState): string {
 
 const askedToday = (s: GameState, who: Rid) => {
   const { answered } = rOf(s, who);
-  return !!answered && dayOf(answered.at) === dayOf(s.minute);
+  const today = (at: number) => dayOf(at) === dayOf(s.minute);
+  // Before Thursday, and after a promise taken back, asking changes nothing. They say so once a day.
+  const idle = (text: string) => text === TOO_EARLY || text.startsWith(EARN_AGAIN);
+  return (
+    (!!answered && today(answered.at)) ||
+    s.said.some((line) => line.who === who && today(line.at) && idle(line.text))
+  );
 };
 
 function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
@@ -2708,9 +2729,9 @@ function sundayPage(s: GameState) {
           : standWords(s, stand);
       return `<div class="flatline"><b>${RESIDENTS[id].name}</b> <span class="hand ${r.vote === 'yes' ? 'moss' : 'soft'}">${r.vote === 'yes' ? (s.month?.stay !== null && s.month ? 'voted to renew your agreement' : 'voted for your raise') : r.vote === 'away' ? 'did not come' : s.month?.stay !== null && s.month ? 'voted against renewing your agreement' : 'voted against your raise'}</span>${kept ? ' <span class="soft small">as promised</span>' : broke ? ' <span class="rope small">despite a promise</span>' : ''}${reason ? `<p class="small">${esc(reason)}</p>` : ''}</div>`;
     }).join('')}</div>
-    <p>You received <span class="money">₺${total}</span> in tips ${s.month ? 'so far this month' : 'over six days'}.${m?.raise ? ' Your tea money will increase.' : ''} You have <span class="money">₺${s.k.money}</span> in your tin.</p>
+    <p>You received <span class="money">₺${total}</span> in tips ${s.month ? (final ? 'this month' : 'so far this month') : 'over six days'}.${m?.raise ? ' Your tea money will increase.' : ''} You have <span class="money">₺${s.k.money}</span> in your tin.</p>
     <p>${s.ring.answer === 'yes' ? 'Burak showed his moving paper ferry. ' : ''}${s.catHome ? 'Pamuk sleeps on the step.' : ''}</p>
-    <p class="story-outcomes">${s.stories?.feud.reconciled ? 'Hacer and Sevim rewrote the notice over tea. ' : ''}${s.stories?.fund.repaired ? 'The new pump is running. The repair is recorded in the fund book.' : s.boilerBroken ? 'The pump waits until next week.' : ''}</p>
+    <p class="story-outcomes">${s.stories?.feud.reconciled ? 'Hacer and Sevim rewrote the notice over tea. ' : ''}${s.stories?.fund.repaired ? 'The new pump is running. The repair is recorded in the fund book.' : s.boilerBroken ? (s.month && final ? 'The pump is still broken.' : 'The pump waits until next week.') : ''}</p>
     <details><summary>Read everything that was said</summary>${lines.map(saidLine).join('')}</details>
     <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— Rıza</span></div>
     <button data-a="see-tally" aria-controls="week-tally" aria-expanded="false">See the tally</button>${weekTallyHtml(s)}
@@ -2756,9 +2777,15 @@ function sundayPage(s: GameState) {
     ?.addEventListener('click', () => {
       void closeNotebook(s, true);
     });
-  app()
-    .querySelector('[data-a="next"]')
-    ?.addEventListener('click', () => send({ kind: 'next' }));
+  const next = app().querySelector<HTMLButtonElement>('[data-a="next"]');
+  next?.addEventListener('click', async () => {
+    next.disabled = true;
+    next.textContent = 'Getting next week ready…';
+    await send({ kind: 'next' });
+    if (!next.isConnected) return;
+    next.disabled = false;
+    next.textContent = 'Begin the next week';
+  });
 }
 
 export const _debug = {

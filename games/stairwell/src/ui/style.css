@@ -1225,10 +1225,14 @@ body {
 .tutorial-prompt button {
   flex: none;
 }
+/* Under the strip, so that it never covers Skip. */
+.state-strip:has(.tutorial-prompt) {
+  position: relative;
+}
 .state-strip .tutorial-prompt {
-  position: fixed;
+  position: absolute;
   z-index: 10;
-  top: 5.5rem;
+  top: 100%;
   left: 0.5rem;
   right: 0.5rem;
   max-width: calc(100vw - 1rem);
@@ -1500,6 +1504,11 @@ dialog.other-ways {
 @media (max-width: 899px) and (min-height: 800px) {
   .game.has-conversation > .action-bar {
     max-height: min(256px, 34dvh);
+  }
+}
+@media (max-width: 899px) {
+  .game.has-conversation .journal .said-above {
+    display: none;
   }
 }
 @media (max-width: 899px) and (max-height: 660px) {
