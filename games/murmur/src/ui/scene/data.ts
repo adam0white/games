@@ -31,6 +31,82 @@ export const PLACE_PROPS: Record<Place, Readonly<Record<string, PropValue>>> = {
   bus: { rain: false, standing: false, phoneLit: true, crowd: true },
   aylin: { setting: true, steam: true, cake: false, spoon: false },
   bowling: { pins: 10, neon: true },
+  // Halil's town. Every object is set by src/campaign/halil/pictures.ts; these are the bare rooms.
+  'hl-kitchen': {
+    /** Where he is: 0 at the counter, 1 behind his chair, 2 sitting, 3 at the window, 4 beside the table,
+     * 5 not in the room. */
+    spot: 0,
+    /** The ready cue for this card: a pose. */
+    ready: false,
+    /** 0 none, 1 at his ear, 2 held against his chest, 3 hanging in his hand. */
+    phone: 0,
+    /** 0 nothing, 1 a plate, 2 a cloth, 3 his jacket, 4 the clinic paper, 5 the newspaper. */
+    hold: 0,
+    /** His chair has been pulled out once and stays out. */
+    chairOut: false,
+    dark: false,
+    newspaper: false,
+    cloth: false,
+    /** Places laid, 0 to 3. */
+    places: 0,
+    /** 0 in the cupboard, 1 on the table. */
+    glass2: false,
+    water: false,
+    pide: 0,
+    /** 0 nowhere, 1 the box on the shelf, 2 one tablet beside his glass. */
+    tablet: 1,
+    notebook: false,
+    /** 0 behind the curtain, 1 on the sill where it can be seen, 2 gone to the door. */
+    jar: 0,
+    radio: false,
+    gullac: false,
+    oven: false,
+    dish: false,
+    curtain: false,
+    /** The sahur drummer is in the street: two beats, far off. */
+    drum: false,
+  },
+  'hl-landing': {
+    /** 0 shut, 1 a crack, 2 wide. */
+    open: 1,
+    ready: false,
+    /** What the neighbour carries: 0 nothing, 1 a plate, 2 the radio. */
+    carry: 0,
+    /** On his mat: 0 nothing, 1 the radio, 2 a plate, 3 visitors' shoes. */
+    mat: 0,
+    /** He is in the doorway. */
+    home: true,
+    hold: 0,
+  },
+  'hl-street': {
+    /** 0 at the bakery, 1 on the workshop step, 2 at the street door. */
+    spot: 0,
+    ready: false,
+    queue: false,
+    pide: 0,
+    bike: false,
+    /** He is sitting on the step. */
+    seated: false,
+    /** Osman is sitting on it. */
+    guest: false,
+    kettle: false,
+    nurse: false,
+    iron: false,
+    doorOpen: false,
+    envelope: false,
+    visitors: false,
+    jar: false,
+  },
+  'hl-gate': {
+    /** 0 in the courtyard mouth, 1 under the tree, 2 walking past it. */
+    spot: 0,
+    ready: false,
+    /** 0 nobody, 1 a few, 2 the street is full. */
+    crowd: 1,
+    bike: false,
+  },
+  'hl-clinic': { cuff: true, doorway: true },
+  'hl-grave': { ready: false, families: true, cloth: false, boy: false, atStone: false },
 };
 
 export const isPlace = (value: string): value is Place => (PLACES as readonly string[]).includes(value);
@@ -122,16 +198,19 @@ export function resolveSpec(spec: SceneSpec): {
   place: Place;
   minute: number;
   day: number;
+  lead: Person;
   people: Person[];
   mood: Mood;
   props: Props;
 } {
   const place = placeOf(spec.place);
+  const lead = spec.lead ?? (place.startsWith('hl-') ? 'halil' : 'dilan');
   return {
     place,
+    lead,
     minute: ((Math.round(spec.minuteOfDay) % 1440) + 1440) % 1440,
     day: spec.day,
-    people: [...new Set((spec.people ?? []).filter(isPerson))].filter((p) => p !== 'dilan'),
+    people: [...new Set((spec.people ?? []).filter(isPerson))].filter((p) => p !== lead),
     mood: { tired: clamp(spec.mood?.tired ?? 0, 0, 1), tense: clamp(spec.mood?.tense ?? 0, 0, 1) },
     props: resolveProps(place, spec.props),
   };
@@ -261,7 +340,8 @@ export function actForAnswer(a: AnswerLike): ActKind {
 export function soundsFor(
   place: Place,
   props: Props,
-): { cues: ('alarm' | 'scanner' | 'brakes' | 'clink')[]; ambience: 'bus' | null } {
+): { cues: ('alarm' | 'scanner' | 'brakes' | 'clink' | 'drum')[]; ambience: 'bus' | null } {
+  if (place === 'hl-kitchen' && props.drum) return { cues: ['drum'], ambience: null };
   if (place === 'bus') return { cues: ['brakes'], ambience: 'bus' };
   if (place === 'bed' && props.alarm) return { cues: ['alarm'], ambience: null };
   if (place === 'depot' && props.scanner) return { cues: ['scanner'], ambience: null };

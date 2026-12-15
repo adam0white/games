@@ -12,6 +12,7 @@ export interface Resolved {
   place: Place;
   minute: number;
   day: number;
+  lead: Person;
   people: Person[];
   mood: Mood;
   props: Props;

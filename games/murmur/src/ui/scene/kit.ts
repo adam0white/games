@@ -38,7 +38,24 @@ export interface FigureSpec {
   mood?: Mood;
   /** Changes to the resting pose for this place. */
   pose?: Partial<Pose>;
-  hold?: 'phone' | 'phone-lit' | 'scanner' | 'tea' | 'spoon' | 'sheet' | 'ball' | 'pen';
+  hold?:
+    | 'phone'
+    | 'phone-lit'
+    | 'phone-ear'
+    | 'scanner'
+    | 'tea'
+    | 'spoon'
+    | 'sheet'
+    | 'ball'
+    | 'pen'
+    | 'pide'
+    | 'plate'
+    | 'cloth'
+    | 'jacket'
+    | 'tray'
+    | 'radio'
+    | 'envelope'
+    | 'bag';
   /** A small repeating movement of the front forearm. */
   loop?: 'sip' | 'stir' | 'scroll' | 'wave';
   bag?: boolean;
@@ -201,7 +218,7 @@ export class Kit {
     y: number,
     w: number,
     h: number,
-    opts: { seed?: number; panes?: number; sill?: boolean } = {},
+    opts: { seed?: number; panes?: number; sill?: boolean; town?: boolean } = {},
   ): string {
     const clip = this.next('win');
     const panes = opts.panes ?? 2;
@@ -241,7 +258,7 @@ export class Kit {
     );
     return (
       `<clipPath id="${clip}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"/></clipPath>` +
-      `<g clip-path="url(#${clip})">${this.sky(x, y, w, h)}${this.skyline(x - 10, w + 20, base, opts.seed ?? 3, 0.62)}</g>` +
+      `<g clip-path="url(#${clip})">${this.sky(x, y, w, h)}${opts.town ? this.town(x - 10, w + 20, base, opts.seed ?? 3, 0.62) : this.skyline(x - 10, w + 20, base, opts.seed ?? 3, 0.62)}</g>` +
       this.rect(x, y, w, h, 'winframe', 1.5) +
       bars +
       (opts.sill === false ? '' : this.rect(x - 6, base, w + 12, 5, 'o2', 1))
@@ -284,6 +301,46 @@ export class Kit {
       d += `L${n(cx)},${n(base - bh)}L${n(cx + bw)},${n(base - bh)}`;
       cx += bw;
       sinceLandmark -= bw / s;
+    }
+    d += `L${n(cx)},${n(base)}z`;
+    return `<path class="${cls}" d="${d}"/>${extra ? `<path class="${cls}" d="${extra}"/>` : ''}`;
+  }
+
+  /** A small inland town on the horizon: low tiled roofs, chimneys, a poplar or two, one minaret. */
+  town(x: number, w: number, base: number, seed: number, s = 1, cls = 'city'): string {
+    let r = seed * 9301 + 49297;
+    const rnd = () => {
+      r = (r * 9301 + 49297) % 233280;
+      return r / 233280;
+    };
+    let d = `M${n(x)},${n(base)}`;
+    let extra = '';
+    let cx = x;
+    let toMinaret = 90 + rnd() * 120;
+    while (cx < x + w) {
+      const bw = (22 + rnd() * 26) * s;
+      const bh = (7 + rnd() * 11) * s;
+      const roof = (4 + rnd() * 5) * s;
+      // a pitched roof, sometimes with a chimney
+      d += `L${n(cx)},${n(base - bh)}L${n(cx + bw / 2)},${n(base - bh - roof)}L${n(cx + bw)},${n(base - bh)}`;
+      if (rnd() > 0.55)
+        extra += `M${n(cx + bw * 0.7)},${n(base - bh)}v${n(-roof - 3 * s)}h${n(3 * s)}v${n(roof + 3 * s)}z`;
+      if (rnd() > 0.72) {
+        const px = cx + bw + 5 * s;
+        extra += `M${n(px)},${n(base)}c${n(-5 * s)},${n(-12 * s)} ${n(-2 * s)},${n(-30 * s)} 0,${n(-36 * s)}c${n(2 * s)},${n(6 * s)} ${n(5 * s)},${n(24 * s)} 0,${n(36 * s)}z`;
+        d += `L${n(cx + bw)},${n(base)}L${n(cx + bw + 10 * s)},${n(base)}`;
+        cx += 10 * s;
+      }
+      cx += bw;
+      toMinaret -= bw / s;
+      if (toMinaret <= 0) {
+        const mx = cx + 6 * s;
+        extra += `M${n(mx - 1.5 * s)},${n(base)}v${n(-34 * s)}h${n(-1.2 * s)}v${n(-2.5 * s)}h${n(1.2 * s)}l${n(1.5 * s)},${n(-9 * s)}l${n(1.5 * s)},${n(9 * s)}h${n(1.2 * s)}v${n(2.5 * s)}h${n(-1.2 * s)}v${n(34 * s)}z`;
+        extra += `M${n(mx + 5 * s)},${n(base)}v${n(-9 * s)}a${n(10 * s)},${n(9 * s)} 0 0 1 ${n(20 * s)},0v${n(9 * s)}z`;
+        d += `L${n(cx)},${n(base)}L${n(cx + 32 * s)},${n(base)}`;
+        cx += 32 * s;
+        toMinaret = 260 + rnd() * 200;
+      }
     }
     d += `L${n(cx)},${n(base)}z`;
     return `<path class="${cls}" d="${d}"/>${extra ? `<path class="${cls}" d="${extra}"/>` : ''}`;

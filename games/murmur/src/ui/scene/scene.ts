@@ -133,7 +133,7 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
   }
 
   function dilan(): { el: Element; spec: FigureSpec } | null {
-    const index = figures.findIndex((f) => f.who === 'dilan');
+    const index = figures.findIndex((f) => f.who === (resolved?.lead ?? 'dilan'));
     const el = view?.querySelector(`[data-fig="${index}"]`);
     const f = figures[index];
     return el && f ? { el, spec: f } : null;

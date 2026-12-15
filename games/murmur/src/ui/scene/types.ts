@@ -13,10 +13,17 @@ export const PLACES = [
   'bus',
   'aylin',
   'bowling',
+  // Halil's town. These ids all begin `hl-`, and no rule written for Dilan's moments matches them.
+  'hl-kitchen',
+  'hl-landing',
+  'hl-street',
+  'hl-gate',
+  'hl-clinic',
+  'hl-grave',
 ] as const;
 export type Place = (typeof PLACES)[number];
 
-export const PEOPLE = ['dilan', 'aylin', 'ece', 'murat'] as const;
+export const PEOPLE = ['dilan', 'aylin', 'ece', 'murat', 'halil', 'selin', 'riza', 'hacer', 'osman'] as const;
 export type Person = (typeof PEOPLE)[number];
 
 /** What she does after a suggestion. `later` is the simulation's "deferred" verdict. */
@@ -39,7 +46,9 @@ export interface SceneSpec {
   place: Place | string;
   minuteOfDay: number;
   day: number;
-  /** Anyone besides Dilan. Unknown names are ignored. */
+  /** Whose head the voices are in: the figure that acts. Dilan, unless the place is one of Halil's. */
+  lead?: Person;
+  /** Anyone besides the lead. Unknown names are ignored. */
   people?: readonly string[];
   mood?: Partial<Mood>;
   props?: Props;

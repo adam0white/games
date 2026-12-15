@@ -133,7 +133,8 @@ describe('every place draws in both looks at every time of day', () => {
     const view = renderView(spec, look, 'test');
     expect(view.html).not.toMatch(/NaN|undefined|\[object/);
     expect(view.html.startsWith('<div class="scn-view')).toBe(true);
-    expect(view.figures.filter((f) => f.who === 'dilan')).toHaveLength(1);
+    const lead = place.startsWith('hl-') ? 'halil' : 'dilan';
+    expect(view.figures.filter((f) => f.who === lead)).toHaveLength(1);
     expect(view.focus).toBeGreaterThan(200);
     expect(view.focus).toBeLessThan(1400);
     expect(view.light).toEqual(lightAt(t));

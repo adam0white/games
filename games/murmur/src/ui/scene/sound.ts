@@ -1,7 +1,17 @@
 /** Sound made in code with Web Audio: no files. One master gain; nothing is created until a user gesture has
  * happened and sound is switched on. */
 
-export const CUES = ['alarm', 'scanner', 'brakes', 'clink', 'pencil', 'agree', 'refuse', 'tick'] as const;
+export const CUES = [
+  'alarm',
+  'scanner',
+  'brakes',
+  'clink',
+  'pencil',
+  'agree',
+  'refuse',
+  'tick',
+  'drum',
+] as const;
 export type Cue = (typeof CUES)[number];
 export type Ambience = 'bus' | null;
 
@@ -223,6 +233,23 @@ export function createSound(): SceneSound {
           note(c, master, 'triangle', 311.1, 300, t, 0.3, 0.12, 0.02);
           note(c, master, 'triangle', 233.1, 220, t + 0.16, 0.55, 0.12, 0.02);
           break;
+        case 'drum': {
+          // Two beats, a street away: the skin, then the room it is not in.
+          const far = c.createBiquadFilter();
+          far.type = 'lowpass';
+          far.frequency.value = 420;
+          far.connect(master);
+          for (const [d, l] of [
+            [0.1, 0.34],
+            [0.52, 0.24],
+            [1.9, 0.26],
+            [2.32, 0.18],
+          ] as const) {
+            note(c, far, 'sine', 118, 62, t + d, 0.34, l, 0.006);
+            hiss(c, far, 'lowpass', 600, 180, t + d, 0.12, l * 0.35);
+          }
+          break;
+        }
         case 'tick':
           hiss(c, master, 'highpass', 3000, 3000, t, 0.03, 0.14);
           note(c, master, 'sine', 1040, 980, t, 0.045, 0.07, 0.002);

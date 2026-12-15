@@ -8,6 +8,7 @@ describe('sound', () => {
       'alarm',
       'brakes',
       'clink',
+      'drum',
       'pencil',
       'refuse',
       'scanner',
