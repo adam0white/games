@@ -90,6 +90,11 @@ export function model(records) {
   // A browser's signature: the first one seen on any of its runs.
   const sigOf = new Map();
   for (const g of games.values()) for (const r of g.runs) if (r.sig && !sigOf.has(r.browser)) sigOf.set(r.browser, r.sig);
+  // Known visitors: a browser is known for all its play once any of its runs carries env.known (kit/lab.js: it has signed in
+  // to the private notes page). Marking started 2026-12-15; a browser last seen before that stays unmarked.
+  const knownBy = new Set();
+  for (const g of games.values()) for (const r of g.runs) if (r.data.env?.known === true) knownBy.add(r.browser);
+  for (const g of games.values()) for (const r of g.runs) r.known = knownBy.has(r.browser);
   for (const g of games.values()) {
     const sessions = new Map();
     for (const r of g.runs) { if (!sessions.has(r.session)) sessions.set(r.session, { browser: r.browser, runs: [] }); sessions.get(r.session).runs.push(r); }
@@ -97,7 +102,7 @@ export function model(records) {
     g.sessions = [...sessions.values()].sort((a, b) => a.runs[0].data.started - b.runs[0].data.started);
     const first = new Map();
     for (const s of g.sessions) if (!first.has(s.browser)) first.set(s.browser, s);
-    g.first = [...first.values()].map(s => ({ ...s, sig: sigOf.get(s.browser) ?? null,
+    g.first = [...first.values()].map(s => ({ ...s, sig: sigOf.get(s.browser) ?? null, known: knownBy.has(s.browser),
       switched: s.runs[0].data.env?.idFrom === 'switch', fresh: freshStart(s.runs[0].data.start) }));
   }
   return games;
@@ -111,10 +116,10 @@ export function windowStats(g, from, to, { known = new Set() } = {}) {
   const browsers = new Set(runs.map(r => r.browser)), ids = new Set(runs.map(r => r.player)), sigs = new Set(runs.map(r => r.sig));
   const byBrowser = count(runs.map(r => r.browser));
   // First sessions that begin in this window. Left out: ids made by switching recording back on (a browser seen before).
-  // Also left out of the sample: first sessions on a device listed as the owner's or a tester's in the private known-devices
-  // file (see main); they are counted apart.
+  // Also left out of the sample: first sessions of a known visitor's browser (env.known), or on a device listed as the
+  // owner's or a tester's in the private known-devices file (see main); they are counted apart.
   const first = g.first.filter(s => inWin(s.runs[0].data.started) && !s.switched), fresh0 = first.filter(s => s.fresh);
-  const fresh = fresh0.filter(s => !known.has(s.sig)), knownLeft = fresh0.length - fresh.length;
+  const fresh = fresh0.filter(s => !s.known && !known.has(s.sig)), knownLeft = fresh0.length - fresh.length;
   const freshSigs = count(fresh.map(s => s.sig ?? 'unknown'));
   const sample = sampleVerdict({ fresh: fresh.length, devices: freshSigs.length, topShare: fresh.length ? freshSigs[0][1] / fresh.length : 0 });
 
@@ -168,7 +173,7 @@ export function windowStats(g, from, to, { known = new Set() } = {}) {
   return {
     runs: runs.length, sessions: sessions.length, ids: ids.size, browsers: browsers.size, devices: sigs.size,
     topBrowserShare: runs.length ? byBrowser[0][1] / runs.length : null, browserShares: byBrowser.slice(0, 3).map(([, n]) => n / runs.length),
-    first: first.length, fresh: fresh.length, knownLeft, freshDevices: freshSigs.length, topFreshShare: fresh.length ? freshSigs[0][1] / fresh.length : null, sample,
+    first: first.length, fresh: fresh.length, knownLeft, knownRuns: runs.filter(r => r.known).length, knownBrowsers: new Set(runs.filter(r => r.known).map(r => r.browser)).size, freshDevices: freshSigs.length, topFreshShare: fresh.length ? freshSigs[0][1] / fresh.length : null, sample,
     freshOneRun: fresh.filter(s => s.runs.length === 1).length,
     outcomesReached: count(fresh.flatMap(s => [...new Set(s.runs.map(r => String(r.data.outcome ?? 'unfinished')))])),
     ends: { at: count(ends.map(e => e.at)), long: BUCKETS.map(([, name]) => [name, ends.filter(e => bucket(e.long) === name).length]).filter(([, n]) => n), tap: count(ends.map(e => e.tap)).slice(0, 5) },
@@ -188,8 +193,9 @@ export function report(game, cur, prev, { label, prevLabel, frozen }) {
   L.push(`Window ${label}; previous ${prevLabel}.`, '');
   L.push(cur.sample.enough ? '**Sample: enough to tune** (by the rule in docs/retune.md).' : `**Not enough data: ${cur.sample.why.join('; ')}.** Tune nothing from this window; the numbers below are for the log.`, '');
   L.push(`- Play: ${delta(cur.runs, prev.runs)} runs in ${delta(cur.sessions, prev.sessions)} sessions; ${delta(cur.ids, prev.ids)} player ids, ${delta(cur.browsers, prev.browsers)} browsers after merging ids that shared a tab, ${delta(cur.devices, prev.devices)} distinct device signatures.`);
-  L.push(`- Churn caveat: ids overcount people (one phone made 43% of all runs on 2026-12-01 under five ids). Browser A holds ${pct(cur.topBrowserShare)} of runs${cur.browserShares.length > 1 ? `, B ${pct(cur.browserShares[1])}` : ''}${cur.browserShares.length > 2 ? `, C ${pct(cur.browserShares[2])}` : ''}${prev.topBrowserShare !== null ? ` (previous window: A ${pct(prev.topBrowserShare)})` : ''}. Owner, testers and outsiders are not told apart.`);
-  L.push(`- First sessions starting in the window: ${delta(cur.first, prev.first)}; fresh (first run starts at the beginning, not a carried save): ${delta(cur.fresh, prev.fresh)} from ${delta(cur.freshDevices, prev.freshDevices)} device(s), one device holds ${pct(cur.topFreshShare)}${cur.knownLeft ? `; ${cur.knownLeft} more on known team devices left out` : ''}. Played one run and left: ${rate(cur.freshOneRun, cur.fresh)}.`);
+  L.push(`- Churn caveat: ids overcount people (one phone made 43% of all runs on 2026-12-01 under five ids). Browser A holds ${pct(cur.topBrowserShare)} of runs${cur.browserShares.length > 1 ? `, B ${pct(cur.browserShares[1])}` : ''}${cur.browserShares.length > 2 ? `, C ${pct(cur.browserShares[2])}` : ''}${prev.topBrowserShare !== null ? ` (previous window: A ${pct(prev.topBrowserShare)})` : ''}.`);
+  L.push(`- Known visitors (browsers that have signed in to the notes page): ${cur.knownRuns} of ${cur.runs} runs (${pct(cur.runs ? cur.knownRuns / cur.runs : null)}), ${cur.knownBrowsers} of ${cur.browsers} browsers. The rest is unmarked, not proven outside: marking began 2026-12-15, and a tester's browser that never opened the notes page carries no mark.`);
+  L.push(`- First sessions starting in the window: ${delta(cur.first, prev.first)}; fresh (first run starts at the beginning, not a carried save): ${delta(cur.fresh, prev.fresh)} from ${delta(cur.freshDevices, prev.freshDevices)} device(s), one device holds ${pct(cur.topFreshShare)}${cur.knownLeft ? `; ${cur.knownLeft} more by known visitors or on known team devices left out` : ''}. Played one run and left: ${rate(cur.freshOneRun, cur.fresh)}.`);
   L.push('', '### Where fresh first sessions end', '');
   L.push(table(['last run: stage, outcome', 'sessions'], cur.ends.at.slice(0, 8)));
   L.push('', `Session length: ${cur.ends.long.map(([k, n]) => `${k} ×${n}`).join(', ') || '-'}. Last button before leaving: ${cur.ends.tap.map(([k, n]) => `"${k}" ×${n}`).join(', ') || '-'}.`);

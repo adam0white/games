@@ -81,7 +81,7 @@ test('the Worker and the local script print the same report from the same record
   // The fixture reaches the parts that matter: two games, a known device left out, a FROZEN banner.
   assert.match(cloud, /## lantern/);
   assert.match(cloud, /## sling/);
-  assert.match(cloud, /1 more on known team devices left out/);
+  assert.match(cloud, /1 more by known visitors or on known team devices left out/);
   assert.match(cloud, /FROZEN since 2026-12-07/);
   // Bounded, and no list: 24 days since 2026-11-15; days up to 2026-12-05 are finished and get a digest.
   const days = 24, finishedDays = 21, withRecords = [...byDay(records).keys()];

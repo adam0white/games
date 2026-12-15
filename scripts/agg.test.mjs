@@ -240,3 +240,11 @@ test('subgroup details: fresh first sessions, settings and end-question answers 
   const lower = aggregate({ records: recs, since: '2026-11-15', last: '2026-11-30', k: 2 }).docs.find(d => d.kind === 'week');
   assert.ok(lower.total.freshDetail && lower.total.settings.look.browsers === 3);
 });
+
+test('a browser marked as a known visitor is in no aggregate, earlier play included', () => {
+  const base = [1, 2, 3, 4].map(p => run(p, p, MON + p * 3600e3, 'lantern', { w: 380 + p }));
+  const later = run(4, 40, MON + 10 * 3600e3, 'lantern', { w: 384 }); later.data.env.known = true;
+  const total = records => aggregate({ records, since: '2026-11-15', last: '2026-12-06', k: 1 }).docs.find(d => d.kind === 'week').total;
+  assert.equal(total(base).browsers, 4);
+  assert.equal(total([...base, later]).browsers, 3); assert.equal(total([...base, later]).runs, 3);
+});
