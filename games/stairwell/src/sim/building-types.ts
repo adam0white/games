@@ -60,9 +60,66 @@ export interface RState {
   /** Stories about them that came back to them, with who passed it on; said to the kapıcı at the next meeting. */
   grudges: { prop: string; from: Rid; at: number; lie: boolean; said?: boolean }[];
   vote?: 'yes' | 'no' | 'away';
+  /** From @23: what passed between this resident and the kapıcı this week, oldest first. */
+  memories?: Memory[];
+  /** From @23: when they last gave an answer about Sunday, and what it rested on. */
+  answered?: { at: number; why?: Memory; tookBack?: true };
   /** Times the kapıcı sat a minute with them, and the day he last did. */
   sits: number;
   sitDay: number;
+}
+
+export const MEMORY_KINDS = [
+  'on-time',
+  'late',
+  'missed',
+  'wrong-door',
+  'helped',
+  'let-down',
+  'unsettled',
+  'sat',
+  'made-up',
+  'compared',
+  'false-story',
+  'comment',
+  'gate',
+  'swap-seen',
+  'swap-found',
+] as const;
+/** One thing that happened. `of` is the order number or the minute a request opened; `from` is the other resident. */
+export interface Memory {
+  at: number;
+  kind: (typeof MEMORY_KINDS)[number];
+  of?: number;
+  from?: Rid;
+}
+/** Where one resident stands when the meeting opens, and the reason they give. */
+export interface Stand {
+  who: Rid;
+  vote: 'yes' | 'no' | 'away';
+  basis: 'promise' | 'took-back' | 'refused' | 'unasked';
+  /** When they gave or took back their word. */
+  since?: number;
+  why?: Memory;
+  /** They kept the promise in spite of `why`. */
+  wavered?: true;
+  /** They are not in the room. A promised vote arrives as a note. */
+  absent?: true;
+}
+export interface MeetingMove {
+  kind: 'ask' | 'apologise' | 'favour';
+  who: Rid;
+  friend?: Rid;
+  worked: boolean;
+}
+export interface Meeting {
+  /** From @23, false while the residents have spoken and not yet voted. */
+  done: boolean;
+  yes: number;
+  no: number;
+  raise: boolean;
+  stands?: Stand[];
+  move?: MeetingMove;
 }
 
 export interface Said {
@@ -169,7 +226,7 @@ export interface WorldState {
   ring: { asked: boolean; answer: 'yes' | 'not yet' | 'no roof' | null; spoiled: boolean };
   derya: { told: boolean; brotherSeen: boolean };
   tarik: { envelope: boolean };
-  meeting: { done: boolean; yes: number; no: number; raise: boolean } | null;
+  meeting: Meeting | null;
   inputs: Input[];
   applied: number;
   /** Lines said so far (never trimmed): varies stock lines and lets a reader find new ones. */
@@ -197,6 +254,7 @@ export type Input =
   | { at: number; kind: 'knock'; who: Rid }
   | { at: number; kind: 'prank'; what: 'swap' | 'gate' }
   | { at: number; kind: 'settle-situation'; situation: number; choice: 0 | 1 }
+  | { at: number; kind: 'speak'; move: 'ask' | 'apologise' | 'favour'; who: Rid }
   | { at: number; kind: 'next' }
   | { at: number; kind: 'one-cast-depart' };
 

@@ -19,7 +19,7 @@ import type { NewInput, Place, Task } from './building-types.ts';
 import { buildingOffer, buildingSpec, emptyPortableOpening, OPENING, openingPerson } from './hf-authoring.ts';
 import { checkBuildingPortable } from './hf-cast.ts';
 import { endBuildingDay, waterOffBuilding } from './hf-day.ts';
-import { meetingBuilding } from './hf-meeting.ts';
+import { meetingBuilding, voteBuilding } from './hf-meeting.ts';
 import {
   mischiefActionObservations,
   misdeliverBuilding,
@@ -67,6 +67,7 @@ import {
   storyEventsBuilding,
   tarikEnvelopeBuilding,
 } from './hf-stories.ts';
+import { forgetWeek, remember, speakAtMeeting } from './hf-vote.ts';
 import {
   type BuildingEdition,
   type BuildingWorld,
@@ -75,6 +76,7 @@ import {
   planDay,
   reportBuilding,
   sayBuilding,
+  usesPromiseRules,
   usesRevisedRules,
   usesRoundTwoRules,
 } from './hf-world.ts';
@@ -498,6 +500,7 @@ export function completeBuildingTask(
     );
     return;
   }
+  remember(world, task.for, { kind: late ? 'late' : 'on-time', of: task.id }, at);
   const events: BuildingEvent[] = [
     {
       kind: 'social.received',
@@ -1095,6 +1098,8 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
   const command = decodeBuildingInput({ ...requested, at: world.minute });
   if (command.kind === 'settle-situation' && !usesRoundTwoRules(world.version))
     throw Error('This notebook edition does not include contested requests.');
+  if (command.kind === 'speak' && !usesPromiseRules(world.version))
+    throw Error('This notebook edition does not include speaking at the meeting.');
   if (
     command.kind !== 'go' &&
     command.kind !== 'start-work' &&
@@ -1113,7 +1118,8 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
     command.kind !== 'entrust' &&
     command.kind !== 'repayment' &&
     command.kind !== 'help-story' &&
-    command.kind !== 'seat'
+    command.kind !== 'seat' &&
+    command.kind !== 'speak'
   )
     throw Error('This native command has not been ported yet. The current notebook has not changed.');
   buildingTransaction(world, (candidate) => {
@@ -1148,7 +1154,10 @@ export function actBuilding(world: BuildingWorld, requested: NewInput): void {
     else if (command.kind === 'tell')
       tellBuilding(candidate, command.who, command.prop, command.value, command.sure);
     else if (command.kind === 'invent') inventBuilding(candidate, command.who, command.about, command.trait);
-    else turnBuildingPage(candidate);
+    else if (command.kind === 'speak') {
+      speakAtMeeting(candidate, command.move, command.who);
+      turnBuildingPage(candidate); // One thing said, then the hands go up.
+    } else turnBuildingPage(candidate);
   });
 }
 
@@ -1169,12 +1178,114 @@ export function nightVisitorLine(world: BuildingWorld, day: number): string {
   return 'The man came to flat 5 again after eleven. You heard him laugh on the landing, and Derya say “shh”.';
 }
 
+/** Pass time while the building is closed: overnight and around the Sunday meeting. `day` is the day that ended. */
+function advanceClosedBuilding(world: BuildingWorld, day: number, until: number): void {
+  const engine = buildingEngine(world);
+  while (world.minute < until) {
+    // The public owner resolves its own intermediate boundaries. Stop only
+    // at authored host effects or activity ends; no private physics is skipped.
+    const boundaries = [
+      until,
+      ...engine.active.map((activity) =>
+        Math.ceil((activity.start + activity.offer.durationMs - world.protocol.phase) / HF_MINUTE),
+      ),
+      ...world.protocol.paperMixups.map((effect) => effect.at),
+      ...world.protocol.wrongParcels
+        .filter((record) => record.done === undefined)
+        .map((record) => record.forwardAt),
+    ];
+    if (day >= 2 && day <= 4) boundaries.push((day - 1) * 1440 + 1410);
+    if (
+      world.stories?.fund.repairAt !== null &&
+      world.stories?.fund.repairAt !== undefined &&
+      !world.stories.fund.repaired
+    )
+      boundaries.push(world.stories.fund.repairAt);
+    if (
+      world.month?.invoiceDueAt !== undefined &&
+      !world.month.supplierLate &&
+      world.month.supplierBalance > 0
+    )
+      boundaries.push(world.month.invoiceDueAt + 541);
+    if (
+      world.month?.repaymentAt !== undefined &&
+      world.month.missedPaymentAt !== world.month.repaymentAt &&
+      world.month.duesBalance > 0
+    )
+      boundaries.push(world.month.repaymentAt + 541);
+    const nextMinute = Math.min(...boundaries.filter((minute) => minute > world.minute));
+    if (!Number.isSafeInteger(nextMinute) || nextMinute > until)
+      throw Error('The closed building has no valid next authored boundary.');
+    engine.advance(mappedTime(world, nextMinute), resolver(engine));
+    world.minute = nextMinute;
+    sceneEffectsBuilding(world);
+    monthEvents(world);
+    settleMeetingSeatsBuilding(world);
+    storyEventsBuilding(world);
+    if (world.minute % 1440 === 1410 && day >= 2 && day <= 4) {
+      const waking = [KAPICI, 'hacer'].map((person) => ({
+        person,
+        sleep: engine.active.find(
+          (activity) => activity.person === person && activity.offer.actionId === 'sleep',
+        ),
+      }));
+      for (const { person, sleep } of waking)
+        if (sleep)
+          interruptBuildingPerson(
+            world,
+            person,
+            'The actual late doorbell wakes the window observer briefly.',
+          );
+      const awake = waking.filter(
+        ({ person }) => !currentBody(engine, person).state.asleep && currentBody(engine, person).state.alive,
+      );
+      const events = awake.map(({ person }) =>
+        buildingObservation(world, person, {
+          channel: 'saw',
+          kind: 'fact',
+          salience: 0.8,
+          summary: 'a man at Derya’s door',
+          claims: [{ prop: 'derya:visitor', value: true, confidence: 0.9 }],
+        }),
+      );
+      if (events.length) applyBuildingEvents(world, events);
+      if (awake.some(({ person }) => person === KAPICI)) {
+        world.secrets['derya:visitor'] ??= day;
+        sayBuilding(world, 'narrator', nightVisitorLine(world, day), 'event');
+      }
+      for (const { person, sleep } of waking)
+        if (sleep) {
+          const durationMs = sleep.start + sleep.offer.durationMs - (engine.now + 1);
+          if (durationMs > 0)
+            chooseBuilding(
+              world,
+              person,
+              [
+                buildingOffer(person, 'night-sleep', 'sleep', durationMs / HF_MINUTE, {
+                  label: 'Return to the interrupted night of sleep',
+                  durationMs,
+                  demands: { effort: 0.05, focus: 0, mode: 'sleep', requires: {} },
+                  expected: { needs: { sleep: 0.8, rest: 0.5 }, followedBy: [], provenance: [] },
+                }),
+              ],
+              'The observer returns to the remaining night of sleep.',
+            );
+        }
+    }
+  }
+}
+
 /** The old morning routine used retrospective clock changes. The native host
  * offers the same20minute meals and550minute sleep in chronological order:
  *21:00 meal,21:20 sleep,06:30 meal, then07:00 opening. Real outcomes stay in HF.
  * Derya's accepted overnight work remains active throughout this interval. */
 function turnBuildingPage(world: BuildingWorld): void {
   if (world.phase === 'sunday') {
+    if (world.meeting && !world.meeting.done) {
+      const day = Math.floor(world.minute / 1440);
+      voteBuilding(world, (until) => advanceClosedBuilding(world, day, until));
+      return;
+    }
     if (!world.month || Math.floor(world.minute / 1440) + 1 === 28) {
       world.phase = 'end';
       return;
@@ -1229,6 +1340,7 @@ function turnBuildingPage(world: BuildingWorld): void {
       resident.word = null;
       delete resident.vote;
     }
+    forgetWeek(world);
     world.month.seats = {};
     return;
   }
@@ -1270,101 +1382,7 @@ function turnBuildingPage(world: BuildingWorld): void {
         'The household has its ordinary meal.',
       );
   };
-  const advanceUntil = (until: number) => {
-    while (world.minute < until) {
-      // The public owner resolves its own intermediate boundaries. Stop only
-      // at authored host effects or activity ends; no private physics is skipped.
-      const boundaries = [
-        until,
-        ...engine.active.map((activity) =>
-          Math.ceil((activity.start + activity.offer.durationMs - world.protocol.phase) / HF_MINUTE),
-        ),
-        ...world.protocol.paperMixups.map((effect) => effect.at),
-        ...world.protocol.wrongParcels
-          .filter((record) => record.done === undefined)
-          .map((record) => record.forwardAt),
-      ];
-      if (day >= 2 && day <= 4) boundaries.push((day - 1) * 1440 + 1410);
-      if (
-        world.stories?.fund.repairAt !== null &&
-        world.stories?.fund.repairAt !== undefined &&
-        !world.stories.fund.repaired
-      )
-        boundaries.push(world.stories.fund.repairAt);
-      if (
-        world.month?.invoiceDueAt !== undefined &&
-        !world.month.supplierLate &&
-        world.month.supplierBalance > 0
-      )
-        boundaries.push(world.month.invoiceDueAt + 541);
-      if (
-        world.month?.repaymentAt !== undefined &&
-        world.month.missedPaymentAt !== world.month.repaymentAt &&
-        world.month.duesBalance > 0
-      )
-        boundaries.push(world.month.repaymentAt + 541);
-      const nextMinute = Math.min(...boundaries.filter((minute) => minute > world.minute));
-      if (!Number.isSafeInteger(nextMinute) || nextMinute > until)
-        throw Error('The closed building has no valid next authored boundary.');
-      engine.advance(mappedTime(world, nextMinute), resolver(engine));
-      world.minute = nextMinute;
-      sceneEffectsBuilding(world);
-      monthEvents(world);
-      settleMeetingSeatsBuilding(world);
-      storyEventsBuilding(world);
-      if (world.minute % 1440 === 1410 && day >= 2 && day <= 4) {
-        const waking = [KAPICI, 'hacer'].map((person) => ({
-          person,
-          sleep: engine.active.find(
-            (activity) => activity.person === person && activity.offer.actionId === 'sleep',
-          ),
-        }));
-        for (const { person, sleep } of waking)
-          if (sleep)
-            interruptBuildingPerson(
-              world,
-              person,
-              'The actual late doorbell wakes the window observer briefly.',
-            );
-        const awake = waking.filter(
-          ({ person }) =>
-            !currentBody(engine, person).state.asleep && currentBody(engine, person).state.alive,
-        );
-        const events = awake.map(({ person }) =>
-          buildingObservation(world, person, {
-            channel: 'saw',
-            kind: 'fact',
-            salience: 0.8,
-            summary: 'a man at Derya’s door',
-            claims: [{ prop: 'derya:visitor', value: true, confidence: 0.9 }],
-          }),
-        );
-        if (events.length) applyBuildingEvents(world, events);
-        if (awake.some(({ person }) => person === KAPICI)) {
-          world.secrets['derya:visitor'] ??= day;
-          sayBuilding(world, 'narrator', nightVisitorLine(world, day), 'event');
-        }
-        for (const { person, sleep } of waking)
-          if (sleep) {
-            const durationMs = sleep.start + sleep.offer.durationMs - (engine.now + 1);
-            if (durationMs > 0)
-              chooseBuilding(
-                world,
-                person,
-                [
-                  buildingOffer(person, 'night-sleep', 'sleep', durationMs / HF_MINUTE, {
-                    label: 'Return to the interrupted night of sleep',
-                    durationMs,
-                    demands: { effort: 0.05, focus: 0, mode: 'sleep', requires: {} },
-                    expected: { needs: { sleep: 0.8, rest: 0.5 }, followedBy: [], provenance: [] },
-                  }),
-                ],
-                'The observer returns to the remaining night of sleep.',
-              );
-          }
-      }
-    }
-  };
+  const advanceUntil = (until: number) => advanceClosedBuilding(world, day, until);
   meal('evening');
   advanceUntil(day * 1440 - 160);
   for (const person of offDuty) {

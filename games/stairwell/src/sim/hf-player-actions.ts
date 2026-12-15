@@ -15,11 +15,13 @@ import {
 import { currentBody, currentTies } from './hf-readings.ts';
 import { atMinute, HF_MINUTE } from './hf-run.ts';
 import { storySittingBuilding } from './hf-stories.ts';
+import { askForVote, remember } from './hf-vote.ts';
 import {
   type BuildingWorld,
   buildingDay,
   buildingPeopleTogether,
   sayBuilding,
+  usesPromiseRules,
   usesRoundTwoRules,
 } from './hf-world.ts';
 import { PRIVATE_LINES, STORY_LINES } from './stories.ts';
@@ -75,6 +77,7 @@ export function sitBuilding(world: BuildingWorld, who: Rid, topic?: 'boundaries'
   if (line) sayBuilding(world, who, line, 'voice');
   else sayBuilding(world, 'narrator', `You sit quietly with ${nameOf(who)}.`, 'journal');
   person.sits++;
+  remember(world, who, { kind: 'sat' });
   applyBuildingEvents(world, [
     {
       kind: 'social.received',
@@ -202,6 +205,10 @@ function weekWith(world: BuildingWorld, who: Rid): 'caught' | 'let-down' | 'good
 export function askWordBuilding(world: BuildingWorld, who: Rid): void {
   if (!canSpeakBuilding(world, who)) return;
   const person = resident(world, who);
+  if (usesPromiseRules(world.version) && (person.word || (buildingDay(world) - 1) % 7 >= 3)) {
+    askForVote(world, who);
+    return;
+  }
   if (person.word) {
     sayBuilding(
       world,

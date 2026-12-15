@@ -1,0 +1,266 @@
+/**
+ * The Sunday vote from @23. Residents weigh what passed between them and the caretaker this week.
+ * Each thing is recorded when it happens, so every reason they give points at a real event.
+ * HF still makes each choice over the offers authored here.
+ */
+import { KAPICI, RIDS, type Rid } from './building-cast.ts';
+import { raiseOpening } from './building-copy.ts';
+import type { Meeting, Memory, RState, Stand } from './building-types.ts';
+import { nameOf } from './building-words.ts';
+import { buildingOffer } from './hf-authoring.ts';
+import { chooseBuilding, interruptBuildingPerson } from './hf-game.ts';
+import { type BuildingWorld, buildingDay, sayBuilding, usesPromiseRules } from './hf-world.ts';
+import { goodWords, memoryWords, moveWords, pronounOf, shortWords, standWords } from './vote-words.ts';
+
+/** What each thing is worth to the resident it happened to. */
+export const WEIGHTS: Record<Memory['kind'], number> = {
+  'on-time': 1,
+  helped: 2,
+  sat: 1,
+  late: -1,
+  missed: -2,
+  'wrong-door': -2,
+  'let-down': -3,
+  unsettled: -3,
+  'made-up': -2,
+  comment: -2,
+  gate: -2,
+  'swap-seen': -2,
+  'swap-found': -2,
+  compared: -5,
+  'false-story': -5,
+};
+/** They promise, or agree at the meeting, from this total up. */
+export const ENOUGH = 3;
+/** A promise holds until what happened after it totals this, or a false story comes out. */
+export const TOO_MUCH = -4;
+/** At this total the promise wavers, and the Residents list says so. */
+export const UNSURE = -2;
+export const FAVOUR = 3;
+const isLie = (m: Memory) => m.kind === 'compared' || m.kind === 'false-story';
+
+const person = (world: BuildingWorld, id: Rid): RState => {
+  const found = world.residents.find((resident) => resident.id === id);
+  if (!found) throw Error('The vote has lost its resident.');
+  return found;
+};
+export const weigh = (memories: readonly Memory[]) => memories.reduce((sum, m) => sum + WEIGHTS[m.kind], 0);
+/** The heaviest complaint, and the latest of equals. */
+export const complaint = (memories: readonly Memory[]): Memory | undefined =>
+  memories.reduce<Memory | undefined>(
+    (worst, m) => (WEIGHTS[m.kind] < 0 && (!worst || WEIGHTS[m.kind] <= WEIGHTS[worst.kind]) ? m : worst),
+    undefined,
+  );
+const kindness = (memories: readonly Memory[]) => memories.findLast((m) => m.kind === 'helped');
+
+/** What happened after this resident gave their word. */
+export const sincePromise = (resident: RState): Memory[] => {
+  const given = resident.answered;
+  if (resident.word !== 'yes' || !given) return [];
+  const all = resident.memories ?? [];
+  return all.slice(all.findLastIndex((m) => m.at <= given.at) + 1);
+};
+/** The promise still stands, and one more bad day would end it. Good work brings it back. */
+export const isWavering = (resident: RState): boolean => weigh(sincePromise(resident)) <= UNSURE;
+
+/** Record one event for one resident. Older editions keep no such record. */
+export function remember(world: BuildingWorld, id: Rid, memory: Omit<Memory, 'at'>, at = world.minute): void {
+  if (!usesPromiseRules(world.version)) return;
+  const resident = person(world, id);
+  const unsure = isWavering(resident);
+  resident.memories ??= [];
+  resident.memories.push({ at, ...memory });
+  const since = sincePromise(resident);
+  if (!since.length) return;
+  const lie = since.findLast(isLie);
+  const why = lie ?? complaint(since);
+  if (why && (lie || weigh(since) <= TOO_MUCH)) {
+    resident.word = 'no';
+    resident.answered = { at: world.minute, why: { ...why }, tookBack: true };
+    sayBuilding(
+      world,
+      'narrator',
+      `${nameOf(id)} has taken back ${pronounOf(id)} promise for Sunday. “${memoryWords(world, id, why)}”`,
+      'event',
+    );
+  } else if (why && !unsure && isWavering(resident))
+    sayBuilding(
+      world,
+      'narrator',
+      `${nameOf(id)} is no longer sure about Sunday. “${memoryWords(world, id, why)}”`,
+      'event',
+    );
+  else if (unsure && !isWavering(resident))
+    sayBuilding(world, 'narrator', `${nameOf(id)} is sure about Sunday again.`, 'event');
+}
+
+const verdictOffers = (id: Rid, total: number, yes: string, no: string) => [
+  buildingOffer(id, 'for-caretaker', 'help', 2, {
+    label: yes,
+    target: KAPICI,
+    tags: ['help'],
+    expected: { needs: { belonging: 0.05 }, material: total, followedBy: [], provenance: [] },
+  }),
+  buildingOffer(id, 'against-caretaker', 'wait', 2, {
+    label: no,
+    expected: { needs: { safety: 0.04 }, material: 0 - total, followedBy: [], provenance: [] },
+  }),
+];
+/** HF chooses. The week's total decides how much each side is worth. */
+function decide(world: BuildingWorld, id: Rid, inFavour: boolean, reason: string): boolean {
+  interruptBuildingPerson(world, id, reason);
+  const choice = chooseBuilding(
+    world,
+    id,
+    verdictOffers(id, inFavour ? 2 : -2, 'support the caretaker on Sunday', 'make no promise'),
+    reason,
+  );
+  return choice.chosenAffordanceId === 'for-caretaker';
+}
+
+/** The player asks for a vote, from Thursday, face to face. The caller has checked both. */
+export function askForVote(world: BuildingWorld, id: Rid): void {
+  const resident = person(world, id);
+  if (resident.word === 'yes') {
+    sayBuilding(world, id, 'I said I would. Don’t ask twice.', 'voice');
+    return;
+  }
+  if (resident.answered && Math.floor(resident.answered.at / 1440) + 1 === buildingDay(world)) {
+    sayBuilding(world, id, 'I gave you my answer today. Ask me another day.', 'voice');
+    return;
+  }
+  resident.memories ??= [];
+  const yes = decide(
+    world,
+    id,
+    weigh(resident.memories) >= ENOUGH,
+    'The resident weighs the week and answers the caretaker.',
+  );
+  const why = yes ? kindness(resident.memories) : complaint(resident.memories);
+  resident.word = yes ? 'yes' : 'no';
+  resident.answered = { at: world.minute, ...(why ? { why: { ...why } } : {}) };
+  resident.until = world.minute + 2;
+  sayBuilding(
+    world,
+    id,
+    [raiseOpening(id, yes), yes ? goodWords(world, id, why) : shortWords(world, id, why)]
+      .filter(Boolean)
+      .join(' '),
+    'voice',
+  );
+}
+
+export function openVote(world: BuildingWorld, present: readonly Rid[]): void {
+  const stands = RIDS.map((who): Stand => {
+    const resident = person(world, who);
+    const memories = resident.memories ?? [];
+    const here = present.includes(who);
+    const answer = resident.answered;
+    const why = answer?.why ? { why: { ...answer.why } } : {};
+    if (resident.word === 'yes' && answer) {
+      const doubt = isWavering(resident) ? complaint(sincePromise(resident)) : undefined;
+      return {
+        who,
+        vote: 'yes',
+        basis: 'promise',
+        since: answer.at,
+        ...(doubt ? { why: { ...doubt }, wavered: true } : why),
+        ...(here ? {} : { absent: true }),
+      };
+    }
+    const basis = !answer ? 'unasked' : answer.tookBack ? 'took-back' : 'refused';
+    if (!here) return { who, vote: 'away', basis, absent: true };
+    if (answer) return { who, vote: 'no', basis, since: answer.at, ...why };
+    // Nobody asked. They support the caretaker only after a request settled for them and a week without a complaint.
+    const bad = complaint(memories);
+    const good = kindness(memories);
+    const yes = decide(world, who, !bad && !!good, 'The resident was not asked and weighs the week alone.');
+    const reason = yes ? good : bad;
+    return { who, vote: yes ? 'yes' : 'no', basis, ...(reason ? { why: { ...reason } } : {}) };
+  });
+  world.meeting = { done: false, yes: 0, no: 0, raise: false, stands };
+  for (const stand of stands) {
+    const words = standWords(world, stand);
+    if (stand.absent)
+      sayBuilding(
+        world,
+        'narrator',
+        stand.vote === 'yes'
+          ? `${nameOf(stand.who)} could not come and sent a note with Mr Burak: “${words}”`
+          : `${nameOf(stand.who)} did not come.`,
+        'event',
+      );
+    else sayBuilding(world, stand.who, words, 'voice');
+  }
+}
+
+export interface MeetingOption {
+  move: 'ask' | 'apologise' | 'favour';
+  who: Rid;
+  friend?: Rid;
+}
+/** What the player may say before the hands go up: one thing, to one resident who is against. */
+export function meetingOptions(world: BuildingWorld): MeetingOption[] {
+  const { meeting } = world;
+  if (world.phase !== 'sunday' || !meeting || meeting.done || !meeting.stands) return [];
+  const friend = meeting.stands.find(
+    (s) => s.vote === 'yes' && !s.absent && kindness(person(world, s.who).memories ?? []),
+  )?.who;
+  return meeting.stands.flatMap((s): MeetingOption[] => {
+    if (s.vote !== 'no') return [];
+    const options: MeetingOption[] = [];
+    if (s.basis === 'unasked') options.push({ move: 'ask', who: s.who });
+    else if (s.why && !isLie(s.why)) options.push({ move: 'apologise', who: s.who });
+    if (friend) options.push({ move: 'favour', who: s.who, friend });
+    return options;
+  });
+}
+
+export function speakAtMeeting(world: BuildingWorld, kind: MeetingOption['move'], who: Rid): void {
+  const option = meetingOptions(world).find((entry) => entry.move === kind && entry.who === who);
+  const stand = world.meeting?.stands?.find((entry) => entry.who === who);
+  if (!option || !stand || !world.meeting) throw Error('Nobody at this meeting is waiting for that.');
+  const total = weigh(person(world, who).memories ?? []);
+  const gain = kind === 'favour' ? FAVOUR : kind === 'apologise' && stand.why ? -WEIGHTS[stand.why.kind] : 0;
+  const worked = decide(
+    world,
+    who,
+    total + gain >= ENOUGH,
+    'The resident answers the caretaker at the meeting.',
+  );
+  const move = { kind, who, ...(option.friend ? { friend: option.friend } : {}), worked };
+  world.meeting.move = move;
+  const words = moveWords(world, move, stand);
+  if (kind === 'favour') sayBuilding(world, 'narrator', words.you, 'event');
+  else sayBuilding(world, KAPICI, words.you, 'voice');
+  sayBuilding(world, who, words.answer, 'voice');
+}
+
+/** Each resident's hand, exactly as they said. */
+export function castVotes(world: BuildingWorld): Pick<Meeting, 'yes' | 'no'> {
+  const meeting = world.meeting;
+  if (!meeting?.stands) throw Error('The residents have not spoken yet.');
+  const count = { yes: 0, no: 0 };
+  for (const stand of meeting.stands) {
+    const vote = meeting.move?.worked && meeting.move.who === stand.who ? 'yes' : stand.vote;
+    person(world, stand.who).vote = vote;
+    if (vote === 'away') continue;
+    count[vote]++;
+    if (stand.absent) continue;
+    interruptBuildingPerson(world, stand.who, 'The resident pauses free time for the actual meeting vote.');
+    const offer = verdictOffers(stand.who, 0, 'raise a hand for the caretaker', 'keep it as it is').slice(
+      vote === 'yes' ? 0 : 1,
+      vote === 'yes' ? 1 : 2,
+    );
+    chooseBuilding(world, stand.who, offer, 'The resident votes as they said they would.');
+  }
+  return count;
+}
+
+/** A new week starts with a clean page. */
+export function forgetWeek(world: BuildingWorld): void {
+  for (const resident of world.residents) {
+    delete resident.memories;
+    delete resident.answered;
+  }
+}

@@ -40,9 +40,11 @@ import {
   WORK_START_VERSION,
   wordHint,
 } from '../sim/hf-view.ts';
-import { usesRevisedRules, usesRoundTwoRules } from '../sim/hf-world.ts';
+import { complaint, isWavering, sincePromise } from '../sim/hf-vote.ts';
+import { usesPromiseRules, usesRevisedRules, usesRoundTwoRules } from '../sim/hf-world.ts';
 import { PRIVATE_WORK } from '../sim/month.ts';
 import { PRIVATE_FACTS, PRIVATE_SECRETS, STORY_SECRETS } from '../sim/stories.ts';
+import { memoryWords, standWords, weekCounts } from '../sim/vote-words.ts';
 import {
   downloadRawRun,
   downloadRun,
@@ -53,6 +55,7 @@ import {
   openFeedback,
   setRunDownload,
 } from './lab.ts';
+import { answerWords, drawMeeting, isMeetingOpen, meetingPage, meetingPlaying } from './meeting.ts';
 import type { NativeGameAccess } from './native-cast-continuity.ts';
 import {
   AdmissionFailure,
@@ -96,9 +99,9 @@ import {
   isWitnessLine,
   type JournalRow,
   jobsForDay,
-  NOTEBOOK_EXPLAINED,
   nextOrderLabel,
   notebookClaimTitle,
+  notebookExplained,
   orderOutcome,
   overlayVoice,
   pauseNotice,
@@ -118,7 +121,7 @@ import {
   TELL_EXPLAINED,
   tellLabel,
   totalTips,
-  VOTE_EXPLAINED,
+  voteExplained,
   WITNESS_NOTE,
   workCounts,
 } from './plain-guidance.ts';
@@ -1240,11 +1243,11 @@ function infoContent(s: GameState | null) {
         : who && ui.dismissed !== `${s.k.at}:${who}`
           ? [
               'Talking',
-              `Ask for news once a day. Choose Tell… to repeat what you heard. Say whether you are certain. If you make up a story, people may find out. You can sit together once a day. From Thursday you can ask residents to support your raise on Sunday. They may break a promise. ${VOTE_EXPLAINED} ${ROLE_EXPLAINED}`,
+              `Ask for news once a day. Choose Tell… to repeat what you heard. Say whether you are certain. If you make up a story, people may find out. You can sit together once a day. From Thursday you can ask residents to support your raise on Sunday. ${voteExplained(s.version)} ${ROLE_EXPLAINED}`,
             ]
           : [
               'Orders and the stairs',
-              `Tap an order, a name or a place on the building to see the trip. Choose Go to start walking. You cannot turn back during a walk. You pick up or deliver items automatically when you arrive. A dot over a door means you have something to deliver to that flat. Climbing tires you. The trip preview tells you how tiring it will be. Time slows while orders wait. When you are waiting at a door with a parcel, it follows your chosen speed. Time pauses while you talk or read a list in the week. ${VOTE_EXPLAINED} ${ROLE_EXPLAINED} Skip is offered when no orders are open.`,
+              `Tap an order, a name or a place on the building to see the trip. Choose Go to start walking. You cannot turn back during a walk. You pick up or deliver items automatically when you arrive. A dot over a door means you have something to deliver to that flat. Climbing tires you. The trip preview tells you how tiring it will be. Time slows while orders wait. When you are waiting at a door with a parcel, it follows your chosen speed. Time pauses while you talk or read a list in the week. ${voteExplained(s.version)} ${ROLE_EXPLAINED} Skip is offered when no orders are open.`,
             ];
   return `<h2>${heading}</h2><p>${text}</p>`;
 }
@@ -2330,6 +2333,18 @@ function restoreJournalPosition(el: HTMLElement, position: ReturnType<typeof jou
   });
 }
 
+/** The Residents list: their answer about Sunday, and your week with them in counts. */
+function sundayHtml(s: GameState, id: Rid): string {
+  const r = rOf(s, id);
+  const unsure = isWavering(r);
+  const doubt = unsure ? complaint(sincePromise(r)) : undefined;
+  const mark = !r.word ? '' : r.word === 'no' ? 'against' : unsure ? 'unsure' : 'for';
+  const words = doubt
+    ? `${answerWords(s, id)} Not sure any more: “${memoryWords(s, id, doubt)}”`
+    : answerWords(s, id);
+  return `<span class="sunday-answer ${mark}">${esc(words)}</span>${(r.memories ?? []).length ? `<span class="sunday-week">This week: ${esc(weekCounts(r.memories ?? []))}</span>` : ''}`;
+}
+
 // ---------- the sheet: whoever is in front of you ----------
 
 function sheet(s: GameState, el: HTMLElement) {
@@ -2406,7 +2421,7 @@ function sheet(s: GameState, el: HTMLElement) {
         }
         button.dataset.go = to;
         button.setAttribute('aria-pressed', String(selection?.person === id));
-        const html = `${esc(info.name)} <span class="soft">· flat ${info.flat} · ${esc(status)} · ${travelMinutes(s, s.k.at, to)} min</span>`;
+        const html = `${esc(info.name)} <span class="soft">· flat ${info.flat} · ${esc(status)} · ${travelMinutes(s, s.k.at, to)} min</span>${usesPromiseRules(s.version) ? sundayHtml(s, id) : ''}`;
         if (button.innerHTML !== html) button.innerHTML = html;
       }
     }
@@ -2537,6 +2552,11 @@ function placeHtml(s: GameState): string {
   return bits.join('');
 }
 
+const askedToday = (s: GameState, who: Rid) => {
+  const { answered } = rOf(s, who);
+  return !!answered && dayOf(answered.at) === dayOf(s.minute);
+};
+
 function doorHtml(s: GameState, who: Rid, faces: Rid[]): string {
   const info = RESIDENTS[who];
   const r = rOf(s, who);
@@ -2618,7 +2638,7 @@ ${s.month && dayOf(s.minute) >= 15 && s.secrets[PRIVATE_FACTS[who]] !== undefine
           : ''
       }
 ${s.month && who === 'tarik' && s.stories?.fund.agreed && s.month.duesBalance > 0 ? `<button data-repayment ${!present ? 'disabled' : ''}>Offer to arrange the private repayment<span class="h">Tarık needs the agreed money. Both residents must be free at home.</span></button>` : ''}
-      <button data-a="word" ${r.word || !present ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${r.word ? (r.word === 'yes' ? 'promised' : 'said no') : wordHint(s, who)}</span></button>
+      <button data-a="word" ${!present || (usesPromiseRules(s.version) ? r.word === 'yes' || askedToday(s, who) : r.word) ? 'disabled' : ''}>${s.month && dayOf(s.minute) >= 22 ? 'Will you support renewing my agreement on Sunday?' : 'Will you support my raise on Sunday?'}<span class="h">${!r.word ? wordHint(s, who) : r.word === 'yes' ? (isWavering(r) ? 'promised, but not sure any more' : 'promised') : !usesPromiseRules(s.version) ? 'said no' : askedToday(s, who) ? 'said no. Ask another day' : r.answered?.tookBack ? 'took the promise back. Ask again' : 'said no before. Ask again'}</span></button>
     </div>`;
 }
 
@@ -2717,12 +2737,12 @@ function notebookHtml(s: GameState): string {
   const found = props.filter((x) => s.secrets[x.prop] !== undefined);
   const flats = RIDS.map((id) => {
     const rd = readOf(s, id);
-    return `<div class="flatline"><b>flat ${RESIDENTS[id].flat}</b> <span class="hand soft">${esc(rd.warmth)} ${esc(rd.word)}</span></div>`;
+    return `<div class="flatline"><b>flat ${RESIDENTS[id].flat}</b> <span class="hand soft">${esc(rd.warmth)} ${esc(usesPromiseRules(s.version) && rOf(s, id).word ? answerWords(s, id) : rd.word)}</span></div>`;
   }).join('');
   return `<div class="who"><b>The notebook</b><button class="x" data-a="close" aria-label="Close notebook">✕</button></div>
     <p class="soft small">${resumeNote('reading', false)}</p>
     <div class="nb">
-    <p class="soft small">${NOTEBOOK_EXPLAINED}</p>
+    <p class="soft small">${notebookExplained(s.version)}</p>
     <h3>How you feel</h3>${selfReading(s)
       .map((line) => `<div>${esc(plainText(line))}</div>`)
       .join('')}
@@ -2827,10 +2847,25 @@ function weekTallyHtml(s: GameState): string {
   </section>`;
 }
 
+/** What the vote changes, and what there is to play after it. */
+function nextWeekWords(s: GameState): string {
+  const raise = s.meeting?.raise ? 'Mr Burak has put ₺300 in your tin. ' : '';
+  if (!s.month)
+    return `${raise}This notebook ends here. To play on for more weeks, start a four-week game from the title page.`;
+  if (s.month.stay !== null)
+    return s.month.stay ? 'You keep your room and your work.' : 'The building will look for a new caretaker.';
+  return `${raise}A new week starts tomorrow. They vote again next Sunday, and only next week will count. You can ask for votes again from Thursday.`;
+}
+
 const closingPending = new WeakSet<GameState>();
 const closingFailures = new WeakMap<GameState, string>();
-async function closeNotebook(s: GameState): Promise<void> {
+async function closeNotebook(s: GameState, retry = false): Promise<void> {
   if (closingPending.has(s)) return;
+  // The week is already saved. A problem with the other games never keeps the player on this page.
+  if (closingFailures.has(s) && !retry && s.phase === 'end') {
+    titlePage();
+    return;
+  }
   closingPending.add(s);
   closingFailures.delete(s);
   // Record the existing closing input once. A retry only repeats publication.
@@ -2851,6 +2886,16 @@ async function closeNotebook(s: GameState): Promise<void> {
 }
 
 function sundayPage(s: GameState) {
+  if (meetingPlaying(s)) {
+    meetingPage(s, {
+      app: app(),
+      topbar: topbar(`${dayLabel(s)} · the meeting`),
+      mountMenu: () => mountMenu(app().querySelector('.menu-slot'), s),
+      send: (input) => send(input),
+      finish: () => render(false),
+    });
+    return;
+  }
   labScreen('ending');
   const m = s.meeting;
   const lines = s.said.filter((x) => dayOf(x.at) === dayOf(s.minute));
@@ -2864,26 +2909,41 @@ function sundayPage(s: GameState) {
       ? `The residents ${renewal ? 'renewed my agreement' : 'ended my agreement'}, with ${votes} to renew.`
       : `My tea money ${m?.raise ? 'went up' : 'stayed the same'}, with ${votes} for a raise.`;
   const share = `In my ${s.month ? 'month' : 'first week'} in The Stairwell, I saved ₺${s.k.money} and found ${secrets} of ${secretProps(s).length} secrets. I was caught telling stories ${caught} ${caught === 1 ? 'time' : 'times'}. ${result}${s.ring.answer === 'yes' ? ' I helped with a paper ferry.' : ''}${s.catHome ? ' A cat lives on the step.' : ''}`;
+  const stands = m?.stands;
+  const final = renewal != null;
   app().innerHTML = `<div class="page sunday">${topbar(`${dayLabel(s)} · the meeting`)}<main class="page-body">
-    ${lines.map(saidLine).join('')}
+    ${
+      stands
+        ? `<div class="meeting-room"></div><h1 class="meeting-result" tabindex="-1">${esc(`${m.yes} for, ${m.no} against. ${final ? (renewal ? 'You stay.' : 'You do not stay.') : m.raise ? 'You get the raise.' : 'No raise this week.'}`)}</h1><p>${esc(nextWeekWords(s))}</p>`
+        : lines.map(saidLine).join('')
+    }
     <div class="votes">${RIDS.map((id) => {
       const r = rOf(s, id);
       const kept = r.word === 'yes' && r.vote === 'yes';
       const broke = r.word === 'yes' && r.vote === 'no';
-      const reason = sundayVoteReason(s, id);
+      const stand = stands?.find((entry) => entry.who === id);
+      const swayed = m?.move?.worked && m.move.who === id;
+      const reason = !stand
+        ? sundayVoteReason(s, id)
+        : swayed
+          ? `${RESIDENTS[id].name} was against you until ${m?.move?.friend ? `${nameOf(m.move.friend)} spoke for you` : m?.move?.kind === 'ask' ? 'you asked' : 'you apologised'}.`
+          : standWords(s, stand);
       return `<div class="flatline"><b>${RESIDENTS[id].name}</b> <span class="hand ${r.vote === 'yes' ? 'moss' : 'soft'}">${r.vote === 'yes' ? (s.month?.stay !== null && s.month ? 'voted to renew your agreement' : 'voted for your raise') : r.vote === 'away' ? 'did not come' : s.month?.stay !== null && s.month ? 'voted against renewing your agreement' : 'voted against your raise'}</span>${kept ? ' <span class="soft small">as promised</span>' : broke ? ' <span class="rope small">despite a promise</span>' : ''}${reason ? `<p class="small">${esc(reason)}</p>` : ''}</div>`;
     }).join('')}</div>
     <p>You received <span class="money">₺${total}</span> in tips ${s.month ? 'so far this month' : 'over six days'}.${m?.raise ? ' Your tea money will increase.' : ''} You have <span class="money">₺${s.k.money}</span> in your tin.</p>
     <p>${s.ring.answer === 'yes' ? 'Burak showed his moving paper ferry. ' : s.ring.answer === 'not yet' ? 'Burak kept his paper project private. ' : 'Burak has his own unfinished work. '}${s.catHome ? 'Pamuk sleeps on the step.' : ''}</p>
     <p class="story-outcomes">${s.stories?.feud.reconciled ? 'Hacer and Sevim rewrote the notice over tea. ' : ''}${s.stories?.fund.repaired ? 'The new pump is running. The repair is recorded in the fund book.' : ''}</p>
-    <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week. They will want more next week.' : 'Your first week is over. Next week they will know you better.'} <span class="soft">— R.</span></div>
+    ${stands ? `<details><summary>Read everything that was said</summary>${lines.map(saidLine).join('')}</details>` : ''}
+    <div class="margin hand">${s.month ? (s.month.stay === null ? 'There is another working week ahead. The building remembers this one.' : s.month.stay ? 'Your agreement is renewed. The building still needs its daily work.' : 'The agreement ends here. Your work and the people you met remain in this notebook.') : m?.raise ? 'You did well in your first week.' : 'Your first week is over. They know you better now than they did on Monday.'} <span class="soft">— R.</span></div>
     <button data-a="see-tally" aria-controls="week-tally" aria-expanded="false">See the tally</button>${weekTallyHtml(s)}
     <div class="share"><div class="soft small">To share:</div><div class="hand">${esc(share)}</div><button data-a="copy">Copy</button></div>
     <p class="soft small" data-save-status>${fileMode === 'file' ? 'Progress stays in this page. Download this run before closing.' : saveFailure ? esc(saveFailure) : savedWorld ? `Saved through ${dayLabel(savedWorld)} ${clockOf(savedWorld.minute)}.` : cachedSaved ? `Saved through ${dayLabel(cachedSaved.engine.world)} ${clockOf(cachedSaved.minute)}.` : 'The complete notebook has not been saved yet.'}</p>
-    ${closingFailures.has(s) ? `<section data-publication-failure><p role="status">Character progress could not be saved to ${PEOPLE_ACROSS_GAMES}. Your local notebook is saved. ${esc(closingFailures.get(s) ?? '')} Download this run to keep a copy. Use the recovery controls below if the local recovery archive is full, then retry Close the notebook.</p><button data-people>Check ${PEOPLE_ACROSS_GAMES}</button></section>` : ''}
+    ${closingFailures.has(s) ? `<section data-publication-failure><p role="status">${s.phase === 'end' ? `Your notebook is saved and complete. Hacer and Sevim could not be added to ${PEOPLE_ACROSS_GAMES}, so other games will not know about this week. You can close the notebook now, or try again.` : 'The last step of the week could not be saved. Your notebook is saved up to the meeting.'}</p><button data-a="retry-people">Try again</button><button data-people>Check ${PEOPLE_ACROSS_GAMES}</button><details><summary>What went wrong</summary><p>${esc(closingFailures.get(s) ?? '')}</p></details></section>` : ''}
     </main><div class="action-bar"><div class="row"><button data-a="feedback">Feedback</button><button data-a="download">Download this run</button></div>${s.month && s.month.stay === null ? '<button class="primary" data-a="next">Begin the next week</button>' : `<button class="primary" data-a="title" ${closingPending.has(s) ? 'disabled' : ''}>Close the notebook</button>`}</div>
   </div>`;
   mountMenu(app().querySelector('.menu-slot'), s);
+  const room = app().querySelector<HTMLElement>('.meeting-room');
+  if (room && stands) drawMeeting(room, s, stands.length);
   app().querySelector('[data-people]')?.addEventListener('click', peoplePage);
   if (closingFailures.has(s))
     void continuityPanel().then((panel) => {
@@ -2912,6 +2972,11 @@ function sundayPage(s: GameState) {
     .querySelector('[data-a="title"]')
     ?.addEventListener('click', () => {
       void closeNotebook(s);
+    });
+  app()
+    .querySelector('[data-a="retry-people"]')
+    ?.addEventListener('click', () => {
+      void closeNotebook(s, true);
     });
   app()
     .querySelector('[data-a="next"]')

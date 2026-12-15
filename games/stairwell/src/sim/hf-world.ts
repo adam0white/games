@@ -56,19 +56,34 @@ export const BUILDING_EDITIONS = [
   'stairwell@20',
   'stairwell@21',
   'stairwell@22',
+  'stairwell@23',
+  'stairwell@24',
+  'stairwell@25',
 ] as const;
 export type BuildingEdition = (typeof BUILDING_EDITIONS)[number];
+/** Residents keep a Sunday promise, give a reason from the week, and speak before they vote. */
+export const usesPromiseRules = (edition: string) =>
+  edition === 'stairwell@23' || edition === 'stairwell@24' || edition === 'stairwell@25';
 export const usesRoundTwoRules = (edition: string) =>
-  edition === 'stairwell@20' || edition === 'stairwell@21' || edition === 'stairwell@22';
+  edition === 'stairwell@20' ||
+  edition === 'stairwell@21' ||
+  edition === 'stairwell@22' ||
+  usesPromiseRules(edition);
 export const usesRevisedRules = (edition: string) =>
   edition === 'stairwell@17' ||
   edition === 'stairwell@18' ||
   edition === 'stairwell@19' ||
   usesRoundTwoRules(edition);
 export const isWorkEdition = (edition: string) =>
-  edition === 'stairwell@16' || edition === 'stairwell@19' || edition === 'stairwell@22';
+  edition === 'stairwell@16' ||
+  edition === 'stairwell@19' ||
+  edition === 'stairwell@22' ||
+  edition === 'stairwell@25';
 export const isWeekEdition = (edition: string) =>
-  edition === 'stairwell@14' || edition === 'stairwell@17' || edition === 'stairwell@20';
+  edition === 'stairwell@14' ||
+  edition === 'stairwell@17' ||
+  edition === 'stairwell@20' ||
+  edition === 'stairwell@23';
 export const buildingDay = (world: BuildingWorld): number => Math.floor(world.minute / 1440) + 1;
 export function sayBuilding(
   world: BuildingWorld,

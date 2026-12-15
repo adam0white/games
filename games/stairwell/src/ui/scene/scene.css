@@ -342,3 +342,53 @@
     padding: 2px 0;
   }
 }
+
+/* The Sunday meeting: one room, close up. */
+.meeting-room {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 152 / 62;
+  max-height: 42vh;
+  overflow: hidden;
+  background: #23201b;
+  border: 1px solid var(--ink);
+}
+.meeting-room svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.meeting-marks text {
+  font: 600 5.6px var(--text);
+  text-anchor: middle;
+  fill: #f7f1e3;
+  stroke: #23201b;
+  stroke-width: 2;
+  paint-order: stroke;
+}
+.meeting-marks .now {
+  fill: #f6c766;
+}
+.meeting-marks circle {
+  stroke: #f7f1e3;
+  stroke-width: 1;
+}
+.meeting-marks .for circle {
+  fill: #4f6b3a;
+}
+.meeting-marks .against circle {
+  fill: #b83d2b;
+}
+.meeting-marks g path {
+  fill: none;
+  stroke: #f7f1e3;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.meeting-marks .speaking {
+  fill: #f6c766;
+  stroke: #23201b;
+  stroke-width: 0.8;
+}

@@ -1514,3 +1514,87 @@ dialog.other-ways {
   display: block;
   color: var(--ink-soft);
 }
+
+/* The Sunday meeting */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.meeting-count {
+  font-weight: 600;
+}
+.meeting-said {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meeting-said .hand {
+  font-size: 23px;
+  line-height: 1.25;
+}
+.lean {
+  color: var(--ink-soft);
+}
+.lean.yes {
+  color: var(--moss);
+}
+.lean.no {
+  color: var(--rope);
+}
+.meeting-choice,
+.meeting-choice section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meeting-choice:empty {
+  display: none;
+}
+.meeting-choice section {
+  border-top: 1px solid var(--ink-soft);
+  padding-top: 10px;
+}
+.meeting-choice h2,
+.meeting-result {
+  font-size: 22px;
+  line-height: 1.25;
+}
+.meeting-choice button {
+  min-height: 48px;
+  text-align: left;
+}
+.sunday-answer,
+.sunday-week {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.sunday-week {
+  color: var(--ink-soft);
+}
+.sunday-answer.for {
+  color: var(--moss);
+}
+.sunday-answer.unsure,
+.sunday-answer.against {
+  color: var(--rope);
+}
+.meeting-choice button .h {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.meeting-choice h2:focus {
+  outline: none;
+}
+.meeting .action-bar:has(button + button) {
+  flex-direction: row;
+}
+.meeting .action-bar > button {
+  flex: 1;
+  min-height: 52px;
+}

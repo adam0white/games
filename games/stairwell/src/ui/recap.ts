@@ -4,6 +4,7 @@ import type { Task } from '../sim/building-types.ts';
 import { claimWords, nameOf } from '../sim/building-words.ts';
 import { dayName, dayOf, dayStart, type GameState, placeName, rOf } from '../sim/hf-view.ts';
 import { STORY_LINES } from '../sim/stories.ts';
+import { workWords } from '../sim/vote-words.ts';
 import { jobsForDay, orderOutcome, splitTip } from './plain-guidance.ts';
 
 type Prank = 'gate' | 'swap';
@@ -130,31 +131,11 @@ export function recapReading(
 
 function describeWork(task: Task): string {
   const outcome = orderOutcome(task);
-  const day = dayName(dayOf(outcome === 'missed' ? task.by : (task.done ?? task.by)));
-  if (task.kind === 'job') {
-    const request = task.label
-      .split('.')[0]
-      ?.replace(/^./, (c) => c.toLowerCase())
-      .replace(/\b(his|her)\b/g, 'my');
-    const result =
-      outcome === 'missed'
-        ? 'It went undone.'
-        : outcome === 'late'
-          ? 'You did it late.'
-          : 'You did it on time.';
-    return `On ${day} I asked you to ${request}. ${result}`;
-  }
-  const delivery =
-    task.kind === 'bread'
-      ? 'bread'
-      : task.kind === 'shopping'
-        ? 'shopping'
-        : task.kind === 'paper'
-          ? 'newspaper'
-          : 'parcel';
-  if (outcome === 'missed') return `On ${day} I had no ${delivery} from you.`;
-  if (task.wrongDoor) return `On ${day} ${nameOf(task.wrongDoor)} had to bring me my ${delivery}.`;
-  return `On ${day} you brought my ${delivery} ${outcome === 'late' ? 'late' : 'on time'}.`;
+  return workWords(
+    task,
+    outcome === 'missed' || outcome === 'late' ? outcome : 'done',
+    dayName(dayOf(outcome === 'missed' ? task.by : (task.done ?? task.by))),
+  );
 }
 
 /** A resident explains a no vote in terms of something that happened during this meeting’s week. */

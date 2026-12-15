@@ -30,6 +30,8 @@ export interface SceneView {
     bag: boolean;
   };
   selected: Place | null;
+  /** Sunday: the residents who came, and the hands that are already up or down. */
+  meeting?: { here: Rid[]; hands: Partial<Record<Rid, 'yes' | 'no'>> };
 }
 
 export function sceneView(s: GameState, selected: Place | null): SceneView {
@@ -86,5 +88,29 @@ export function beforeDawn(): SceneView {
     shop: [],
     me: { at: 'room', walk: null, working: false, bread: false, bag: false },
     selected: null,
+  };
+}
+
+/** The Sunday meeting in Burak's flat. `shown` is how many residents have voted so far. */
+export function meetingView(s: GameState, shown: number): SceneView {
+  const view = sceneView(s, null);
+  const stands = s.meeting?.stands ?? [];
+  const here = stands.filter((stand) => !stand.absent).map((stand) => stand.who);
+  for (const id of RIDS) {
+    const asleep = rOf(s, id).where === 'asleep' && !here.includes(id);
+    view.flats[id] = { who: id === 'burak' ? 'in' : asleep ? 'asleep' : 'out', guests: [], wanted: false };
+  }
+  const hands: Partial<Record<Rid, 'yes' | 'no'>> = {};
+  for (const { who } of stands.slice(0, shown)) {
+    const vote = rOf(s, who).vote;
+    if (vote === 'yes' || vote === 'no') hands[who] = vote;
+  }
+  return {
+    ...view,
+    step: [],
+    roof: [],
+    shop: [],
+    me: { at: 'door:burak', walk: null, working: false, bread: false, bag: false },
+    meeting: { here, hands },
   };
 }
