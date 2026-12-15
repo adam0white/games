@@ -844,6 +844,36 @@ export const pageRuns = {
     assert.deepEqual(requests, [], 'no request to the account server');
     assert.deepEqual(await page.context().cookies(), [], 'no cookie');
   },
+  // The games list never slides under a finger (owner, 2026-12-04, 2026-12-15 twice: "a weird scroll", "a tiny scroll again").
+  // Both faults came from a few pixels: nine 44 px picks on a 390 px phone, then the dot that marks a played game, whose rule
+  // pushed the small picture 3 px out of the row in Chromium. So: every phone width, with no game played and with all of
+  // them, each game picked in turn; the strip is pushed both ways and must not move, and a played pick sits where an unplayed one does.
+  async 'games strip'(page, { base }) {
+    const slugs = [...MAIN, ...STORY].map(([href]) => href.replace(/\//g, '')), spots = {};
+    for (const played of [false, true]) {
+      await page.goto(`${base}/notes/button.js`);
+      await page.evaluate(([slugs, played]) => { localStorage.clear(); if (played) localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); }, [slugs, played]);
+      for (const width of [320, 360, 375, 390, 393, 402, 412, 430]) for (const who of ['', '&who=story']) {
+        await page.setViewportSize({ width, height: 700 }); await page.goto(`${base}/?lang=en${who}`); await page.waitForSelector('.trailer .dot');
+        const at = `${width} px${who}, ${played ? 'every game played' : 'nothing played'}`;
+        const got = await page.evaluate(async () => {
+          const moved = [], spots = [], strip = document.querySelector('.trailer .dots');
+          for (const dot of strip.querySelectorAll('.dot')) {
+            dot.click(); await new Promise(r => setTimeout(r, 180)); // the pick's own 150 ms transition
+            strip.scrollTop = 20; if (strip.scrollTop) moved.push(`${dot.dataset.slug}: down ${strip.scrollTop}`); strip.scrollTop = 0;
+            const left = strip.scrollLeft; strip.scrollLeft = left + 20; if (strip.scrollLeft !== left) moved.push(`${dot.dataset.slug}: across`); strip.scrollLeft = left;
+            if (strip.scrollHeight > strip.clientHeight) moved.push(`${dot.dataset.slug}: ${strip.scrollHeight} px of content in ${strip.clientHeight}`);
+            const d = dot.getBoundingClientRect(), t = dot.querySelector('.thumb').getBoundingClientRect(); spots.push(Math.round((t.top + t.bottom - d.top - d.bottom) / 2));
+          }
+          return { moved, spots, marks: strip.querySelectorAll('.dot.was').length, dots: strip.children.length, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        assert.deepEqual(got.moved, [], `${at}: the strip does not slide`);
+        assert.equal(got.wide, 0, `${at}: the page is no wider than the phone`);
+        if (!who) assert.equal(got.marks, played ? got.dots : 0, `${at}: the played marks`);
+        if (played) assert.deepEqual(got.spots, spots[width + who], `${at}: a played game's picture sits where an unplayed one does`); else spots[width + who] = got.spots;
+      }
+    }
+  },
   // The root page remembers this browser, with no account (2026-12-09, lab-72tc; experiments/all/played.js). A first visit
   // is the page as before. A return shows the games played (most recent first, a pressed card first of all), the Today
   // link's count of dailies done, and one line for what is new since the last visit. Back from a game redraws it, in
