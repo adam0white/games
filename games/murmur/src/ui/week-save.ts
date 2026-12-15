@@ -6,10 +6,11 @@
 import { exportRunCopy, type RunCopy, restoreRunCopy } from '@adam0white/human-framework';
 import { assertCastMetadata } from '../sim/cast-authority.ts';
 import { isEdition } from '../sim/edition.ts';
-import { newGame, playOn } from '../sim/game.ts';
+import { playOn } from '../sim/game.ts';
 import type { MurmurHf4 } from '../sim/hf4-game.ts';
 import type { GameState, Input } from '../sim/types.ts';
 import { journalCopy, journalWatch, type MomentRecord, resumeJournal } from './journal.ts';
+import { playAgain } from './play-again.ts';
 
 export const WEEK_KEY = 'murmur-week-v1';
 /** Where the weeks of earlier versions were kept. Their content is never read. */
@@ -166,19 +167,9 @@ export async function keepOnlyCopy(id: string): Promise<void> {
 async function rebuildWeek(log: WeekLog, show: (day: number) => void): Promise<GameState | null> {
   if (log.guests) return null;
   try {
-    const s = newGame(log.seed, log.version);
-    if (log.file) s.castScope = 'file';
     const journal = journalWatch();
-    let since = performance.now();
-    for (const input of log.inputs) {
-      playOn(s, [input], undefined, journal.watch);
-      if (performance.now() - since < 50) continue;
-      show(s.day);
-      await new Promise((done) => setTimeout(done, 0));
-      since = performance.now();
-    }
-    playOn(s, [], log.minute, journal.watch);
-    if (log.phase !== 'day' && s.phase === 'day') playOn(s, [], log.minute + 1, journal.watch);
+    const s = await playAgain(log, { watch: journal.watch, show });
+    if (log.file) s.castScope = 'file';
     journal.keep(s);
     return s;
   } catch (error) {

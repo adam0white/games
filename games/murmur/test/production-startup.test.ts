@@ -96,7 +96,7 @@ it('opens, plays and reports unsaved choices when the browser blocks site storag
 
 /**
  * Synthetic linked receipts: what the production page really sends, piece by piece. Nothing reaches the lab service.
- * The saved copy of a week is several megabytes, so it must never be part of an upload.
+ * The saved copy of a week is hundreds of times larger than its inputs, so it must never be part of an upload.
  */
 it('sends the lab only inputs, a summary and the version, to the end of the week and in Feedback', async () => {
   const { gunzipSync } = await import('node:zlib');

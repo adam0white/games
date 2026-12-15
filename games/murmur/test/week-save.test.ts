@@ -163,7 +163,7 @@ it(
   async () => {
     const s = await reopened(monday.s);
     expect(() => cloneState(s)).toThrow('without its past');
-    const complete = wholeWeek(s);
+    const complete = await wholeWeek(s);
     expect(hasFullHistory(complete.hf.run)).toBe(true);
     expect(fingerprint(complete)).toBe(fingerprint(monday.s));
 
@@ -177,7 +177,7 @@ it(
     expect((await openWeekFile(file)).same).toBe(false);
     // A week that its inputs do not lead to is refused a complete archive.
     s.stats.insisted += 1;
-    expect(() => wholeWeek(s)).toThrow('a different week');
+    await expect(wholeWeek(s)).rejects.toThrow('a different week');
   },
   SLOW,
 );

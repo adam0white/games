@@ -36,6 +36,7 @@ import {
   shelf,
 } from './continuity.ts';
 import { journalWatch } from './journal.ts';
+import { playAgain } from './play-again.ts';
 
 declare const __MURMUR_BUILD__: string;
 const source = {
@@ -171,12 +172,14 @@ const whole = new WeakMap<Run, GameState>();
  * The same game with its complete past, for a file or a checkpoint that must hold all of it. A game opened from its
  * saved copy is played again from its inputs, and the result must be the game it came from.
  */
-export function wholeWeek(s: GameState): GameState {
-  if (hasFullHistory(s.hf.run)) return s;
-  const run = whole.get(s.hf.run) ?? rebuild(s).run;
+export async function wholeWeek(s: GameState): Promise<GameState> {
+  const opened = s.hf.run;
+  if (hasFullHistory(opened)) return s;
+  const mark = weekMark(s);
+  const run = whole.get(opened) ?? (await playAgain(s));
+  if (weekMark(run) !== mark) throw Error('Playing this week again gave a different week.');
+  whole.set(opened, run);
   copyOwnership(s, run);
-  if (weekMark(run) !== weekMark(s)) throw Error('Playing this week again gave a different week.');
-  whole.set(s.hf.run, run);
   return run;
 }
 type Rebuilt = ReturnType<typeof rebuild>;
@@ -318,7 +321,7 @@ async function saveCastPersonNow(
   const selectedScope = s.castHeadScopes?.[selected.castId] ?? s.castScope ?? 'local';
   if (options.fork || selectedScope === 'shared') requireSharedWrite(selected.castId);
   if (options.pause) queueInput(s, { kind: 'cast-pause', role });
-  const prefix = cloneState(wholeWeek(s)),
+  const prefix = cloneState(await wholeWeek(s)),
     cast = canonicalCast(`hf.cast.${role}.murmur`),
     parent = prefix.castHeads?.[cast.castId];
   const scope = prefix.castHeadScopes?.[cast.castId] ?? prefix.castScope ?? 'local';
@@ -401,7 +404,9 @@ export function automaticCastCheckpoint(s: GameState | null, save: () => void): 
         requireCastPublication(s);
         requireSharedWrite(c.castId);
         try {
-          await createCastSource(wholeWeek(s), role);
+          await createCastSource(await wholeWeek(s), role);
+          // She may have gone on into the next week in the meantime.
+          if (s.phase !== 'end') return;
         } catch {
           continue;
         }
@@ -444,7 +449,7 @@ export function canonicalPersonControls(s: GameState, save: () => void): HTMLEle
   );
   el.querySelector('#cast-history-download')?.addEventListener('click', () => {
     void (async () => {
-      const notebook = cloneState(wholeWeek(s));
+      const notebook = cloneState(await wholeWeek(s));
       const native = await createCastHistorySource(notebook);
       const cast = canonicalCast('hf.cast.aylin.murmur');
       const parent = notebook.castHeads?.[cast.castId];
