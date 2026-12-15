@@ -8,7 +8,8 @@ const lamp = (dy = 0, extra = {}) => ({ at: [13, 196 + dy], ...extra });
 const prism = (cut, extra = {}) => ({ kind: 'prism', cut, at: C, ...extra });
 const EQ = [0, 120, 240];
 
-export const LEVELS = [
+// CLASSIC: the plates as they were until 2026-12-14. Players can still choose them (the Plates setting on the pause card).
+export const CLASSIC = [
   { id: 1, key: 'p1', idea: 'dispersion', sources: [lamp()], parts: [prism(EQ, { turn: [27.48, 56.92] })], receivers: [[-1]], width: .20, answer: [.79], start: [.08] },
   { id: 2, key: 'p2', idea: 'chord', sources: [lamp(-9)], parts: [prism(EQ, { turn: [-57, 71] })], receivers: [[0], [5]], width: .09, answer: [.715], start: [.08] },
   { id: 3, key: 'p3', idea: 'tir', sources: [lamp(8)], parts: [prism([-5, 92, 224], { turn: [-57, 71] })], receivers: [[1], [5]], width: .085, answer: [.735], start: [.08] },
@@ -56,3 +57,25 @@ export const LEVELS = [
     { kind: 'grating', at: [190, 206], len: 80, pitch: 1800, orders: [-2, -1, 0, 1, 2], turn: [60, 140] },
   ], receivers: [[-1, { order: 0 }], [0, { order: 1 }], [5, { order: 2 }]], width: .07, answer: [.178, .231], start: [.66, .59] },
 ];
+
+// The plates since 2026-12-14 (blind playtest; beads lab-oh4z). Same glass, cut and lamp on every plate, so a saved
+// plate number still opens the same bench; only receivers, answers, starts and widths moved.
+//   2  a plain fan: both colours pass straight through (CLASSIC 2, 3 and 4 all sat on one critical-angle edge near .72)
+//   3  the bounce inside the glass, alone: one white receiver that only the reflected beam reaches
+//   4  the fan and the bounce together; green instead of blue, so the winning stretch is 36 ticks of the dial, not 19
+//   5  a calm stretch of the four-facet glass (one bounce for red, two for violet), 52 ticks instead of 28
+//   6, 10, 11, 16  the answer moved to the middle of the stretch the critical angle allows; wider receivers
+// bots.mjs pins the floor: on every plate each control has at least FLOOR dial ticks (of 1001) that win.
+export const FLOOR = 35;
+const CHANGES = {
+  2: { answer: [.78], width: .085 },
+  3: { receivers: [[-1]], answer: [.58], width: .16 },
+  4: { receivers: [[0], [3], [5]], answer: [.69], width: .09 },
+  5: { receivers: [[0], [5]], answer: [.10], width: .11 },
+  6: { answer: [.29], width: .11 },
+  10: { answer: [.68], width: .1 },
+  11: { answer: [.70, .434], width: .1 },
+  16: { answer: [.69], width: .1 },
+};
+export const LEVELS = CLASSIC.map(level => ({ ...level, ...CHANGES[level.id] }));
+export const LEVEL_SETS = { wide: LEVELS, classic: CLASSIC };

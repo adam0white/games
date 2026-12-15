@@ -4,7 +4,9 @@ import { words } from '../../kit/i18n.js';
 export const tables = {
   en: {
     title: 'Splitlight',
-    canvasAria: 'A light beam passes through glass. Turn the glass so each colour reaches its receiver.',
+    canvasAria: 'A light beam crosses the bench. {do}, so each colour reaches its receiver.',
+    hintAsk: 'Hint', hintOn: 'Hint shown', skip: 'Skip plate', withHint: 'with a hint',
+    setPlates: 'Plates', 'set-wide': 'Wide', 'set-classic': 'Classic', setLook: 'Finish', 'set-nocturne': 'Nocturne', 'set-oxide': 'Oxide',
     plate: 'Plate {n} / {of}',
     receivers: 'Receivers',
     turns: 'Turns {n} · par {par}',
@@ -49,7 +51,9 @@ export const tables = {
   },
   tr: {
     title: 'Splitlight',
-    canvasAria: 'Bir ışık demeti camdan geçer. Camı çevir, her renk kendi alıcısına ulaşsın.',
+    canvasAria: 'Bir ışık demeti tezgâhtan geçer. {do}; her renk kendi alıcısına ulaşsın.',
+    hintAsk: 'İpucu', hintOn: 'İpucu açık', skip: 'Levhayı geç', withHint: 'ipucuyla',
+    setPlates: 'Levhalar', 'set-wide': 'Geniş', 'set-classic': 'Klasik', setLook: 'Görünüm', 'set-nocturne': 'Gece', 'set-oxide': 'Bakır',
     plate: 'Levha {n} / {of}',
     receivers: 'Alıcılar',
     turns: 'Hamle {n} · hedef {par}',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { BANDS, CENTER, distanceAngle, expose, makePlate, optics, PLATES, RAIL, transmit, turn } from './sim.js';
 import * as bench from './bench.js';
-import { LEVELS } from './levels.js';
+import { CLASSIC, FLOOR, LEVELS } from './levels.js';
 import { par, playPar, search } from './solver.js';
 import { dailyLevel, valid } from './daily.js';
 
@@ -337,7 +337,7 @@ console.log('Blind sweep clears', swept.length, 'of', LEVELS.length, 'plates; re
 // Review fixes (2026-12-07).
 // A long frame is cut into 1/60 s steps: one 1.5 s or 2 s frame ends as 150 or 200 small frames do (plate 16's swing).
 for (const total of [1.5, 2]) {
-  const run = dts => { const s = bench.makeBench(LEVELS[15]); bench.setValue(s, 0, .715); const f = bench.trace(LEVELS[15], s.values);
+  const run = dts => { const s = bench.makeBench(LEVELS[15]); bench.setValue(s, 0, LEVELS[15].answer[0]); const f = bench.trace(LEVELS[15], s.values);
     for (const dt of dts) { bench.exposeFor(s, f, dt); if (s.won) break; } return [s.won, Math.round(s.charge * 1e6), Math.round(s.elapsed * 1e6)]; };
   const one = run([total]), sixtieths = run(Array.from({ length: Math.round(total * 60) }, () => 1 / 60)), hundredths = run(Array.from({ length: Math.round(total * 100) }, () => .01));
   assert.deepEqual(one, sixtieths, `one ${total} s frame plays as ${total * 60} frames of 1/60 s`);
@@ -356,4 +356,39 @@ for (const total of [1.5, 2]) {
   const fedTargets = s.targets.filter(t => bench.fed(t, rules.rays));
   assert.ok(fedTargets.length > 0);
   for (const t of fedTargets) assert.ok(drawn.rays.some(r => r.angle !== null && r.band === t.band && bench.distanceAngle(r.angle, t.angle) <= t.width), 'a drawn ray reaches a fed receiver'); }
+// Playtest fixes (2026-12-14, beads lab-oh4z, lab-f5ta).
+// The winning stretch: for each control, the run of dial ticks around the answer that feeds every receiver with the
+// other controls at the answer. Every plate has at least FLOOR ticks (12 px of a 336 px dial); the earlier plates did not.
+const stretch = (level, c) => {
+  const s = bench.makeBench(level), at = Math.round(level.answer[c] * 1000);
+  const ok = tick => { const v = level.answer.slice(); v[c] = tick / 1000; const rays = one(level, v); return s.targets.every(t => bench.fed(t, rays, t.swing ? t.period / 4 : 0)); };
+  assert.ok(ok(at), `plate ${level.id}: the answer wins`);
+  let lo = at, hi = at; while (lo > 0 && ok(lo - 1)) lo--; while (hi < 1000 && ok(hi + 1)) hi++;
+  return [lo, hi];
+};
+const narrowest = level => Math.min(...bench.controlsOf(level).map((_, c) => { const [lo, hi] = stretch(level, c); return hi - lo + 1; }));
+for (const level of LEVELS) assert.ok(narrowest(level) >= FLOOR, `plate ${level.id} has ${narrowest(level)} winning ticks, under the floor of ${FLOOR}`);
+assert.deepEqual(CLASSIC.filter(level => narrowest(level) < FLOOR).map(level => level.id), [2, 3, 4, 5, 6, 10, 11, 16], 'the earlier plates under the floor (the measure tells them apart)');
+// Plates 2, 3 and 4 are three different settings: no dial position wins two of them (the earlier 2 and 3 shared .719 to .729).
+const overlap = (a, b) => { const [x0, x1] = stretch(a, 0), [y0, y1] = stretch(b, 0); return Math.min(x1, y1) - Math.max(x0, y0) + 1; };
+for (const [i, j] of [[1, 2], [2, 3], [1, 3]]) assert.ok(overlap(LEVELS[i], LEVELS[j]) <= 0, `plates ${i + 1} and ${j + 1} do not share a winning position`);
+assert.ok(overlap(CLASSIC[1], CLASSIC[2]) > 0 && overlap(CLASSIC[1], CLASSIC[3]) > 0, 'the earlier plates 2, 3 and 4 did');
+// Plate 2 is the plain fan (every colour crosses two faces); plate 3 is the bounce alone (every colour meets three).
+assert.ok(one(LEVELS[1], LEVELS[1].answer).every(r => r.points.length - 2 === 2), 'plate 2: no colour reflects inside the glass');
+assert.ok(one(LEVELS[2], LEVELS[2].answer).every(r => r.points.length - 2 === 3), 'plate 3: every colour reflects once inside the glass');
+// The earlier plates stay playable as a setting: same count and glass, each solved in par.
+assert.equal(CLASSIC.length, LEVELS.length);
+CLASSIC.forEach((level, i) => {
+  assert.equal(level.id, LEVELS[i].id); assert.deepEqual(level.parts, LEVELS[i].parts); assert.deepEqual(level.sources, LEVELS[i].sources);
+  const s = bench.makeBench(level), p = par(level, s.targets, s.start);
+  assert.ok(p.values && p.par === bench.controlsOf(level).length, 'the earlier plate ' + level.id + ' is solved in par');
+});
+// kit/stuck.js: the hint is offered at 60 s of play on one level and the skip at 120 s; a restart of the level keeps
+// both and the hint already used, a new level starts over.
+{ const { stuckClock } = await import('../../kit/stuck.js'); const c = stuckClock({ hintAfter: 60, skipAfter: 120 });
+  c.level('plates:5'); c.tick(59.9); assert.equal(c.stage, 0); c.tick(.2); assert.equal(c.stage, 1); assert.ok(c.hint() && !c.hint() && c.hinted);
+  c.level('plates:5'); assert.ok(c.hinted && c.stage === 1, 'a restart keeps the help'); c.tick(60); assert.equal(c.stage, 2);
+  c.tick(NaN); c.tick(-5); assert.ok(Math.abs(c.seconds - 120.1) < 1e-9);
+  c.level('plates:6'); assert.ok(!c.hinted && c.stage === 0 && c.seconds === 0, 'a new level starts over'); }
+console.log('Winning ticks per plate:', LEVELS.map(narrowest).join(' '), '| earlier plates:', CLASSIC.map(narrowest).join(' '));
 console.log('Part 2 passed', fault ? '(fault ' + fault + ' did not break it)' : '');

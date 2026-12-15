@@ -225,6 +225,19 @@ function receivers(ctx, state, rules, time, p) {
       arc(ctx, R, at - half, at - half + 2 * half * (state.won ? 1 : Math.min(1, state.charge || 0)), colour(1), 5);
       ctx.restore();
     }
+    // A ring beside each receiver says where it stands in the chord (2026-12-14, lab-b38c): dim and empty while it has
+    // no light, bright and empty while it has its light and waits for the others, and filling while the plate
+    // charges. Every ring fills together, since the plate is exposed by all receivers at once.
+    {
+      const [x, y] = polar(R - 17, at);
+      const fill = state.won ? 1 : on ? Math.min(1, state.charge || 0) : 0;
+      circle(ctx, x, y, 7.5, 'rgba(5,9,14,.82)', colour(on ? 1 : .32), on ? 1.8 : 1);
+      if (on && fill <= 0) circle(ctx, x, y, 2, colour(.95));
+      if (fill > 0) {
+        ctx.beginPath(); ctx.arc(x, y, 4.6, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2);
+        ctx.strokeStyle = colour(1); ctx.lineWidth = 3.4; ctx.lineCap = 'butt'; ctx.stroke(); ctx.lineCap = 'round';
+      }
+    }
     if (target.band < 0) {
       for (let i = 0; i < 6; i++) {
         const diodeAngle = at - half * .82 + i * half * 1.64 / 5;
@@ -239,6 +252,27 @@ function receivers(ctx, state, rules, time, p) {
       if (on) circle(ctx, x, y, 1.2, '#ffffff');
     }
   }
+}
+
+// The hint: the last leg of each beam that feeds a receiver at the plate's answer, as a dashed line in the receiver's
+// colour from the point where it leaves the last part (a small circle) to the rail. The player sees where the light
+// has to leave from and land, and still has to bring it there. A white receiver shows its two outer colours.
+function target(ctx, state, ghost, time) {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 1.5;
+  ctx.setLineDash([2, 5]); ctx.lineDashOffset = -(time * 9) % 7;
+  for (const t of state.targets || []) {
+    const bands = t.band < 0 ? [0, 5] : [t.band];
+    for (const band of bands) {
+      const ray = ghost.rays.find(r => r.band === band && r.angle !== null && Math.abs(Math.atan2(Math.sin(r.angle - t.angle), Math.cos(r.angle - t.angle))) <= t.width + (t.swing || 0));
+      if (!ray) continue;
+      ctx.strokeStyle = bandColour(t.band < 0 ? -1 : band, .8);
+      const from = ray.points[ray.points.length - 2], to = ray.points[ray.points.length - 1];
+      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+      ctx.save(); ctx.setLineDash([]); circle(ctx, from.x, from.y, 3, null, ctx.strokeStyle, 1.2); ctx.restore();
+    }
+  }
+  ctx.restore();
 }
 
 // Where a receiver sits on the rail now (canvas units), for the page's sparks.
@@ -262,13 +296,15 @@ export function effects(ctx, fx) {
 }
 
 // state: the bench; rules: the six-band trace (what the rules see); dense: the drawing trace; time in seconds.
-export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1) {
+// ghost: the six-band trace at the plate's answer, drawn when the player asked for a hint (kit/stuck.js).
+export function draw(ctx, state, rules, dense, time, look = 'nocturne', selectedPart = -1, ghost = null) {
   const p = LOOKS[look] || LOOKS.nocturne;
   ctx.save();
   still(ctx, p, look);
   for (const src of dense.sources || []) lamp(ctx, src, p);
   const strength = state.won ? 1.25 : 1;
   light(ctx, dense, time, strength);
+  if (ghost && !state.won) target(ctx, state, ghost, time);
   dense.parts.forEach((q, i) => part(ctx, q, i === selectedPart, look, time));
   receivers(ctx, state, rules, time, p);
   ctx.restore();
