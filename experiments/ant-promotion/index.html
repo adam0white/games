@@ -400,7 +400,7 @@ function show(name) {
 function dressTitle() { const [first, ...rest] = t('title').split(' '); $('name').replaceChildren(first + ' ', Object.assign(document.createElement('span'), { textContent: rest.join(' ') })); }
 const ASK_KEY = 'ant-promotion:garden'; // { asked: true } once the player has answered the offer of the new look; the save is untouched
 const offerLook = () => !firstVisit && save.look !== 5 && G !== false && !readJson(ASK_KEY, null)?.asked;
-$('tryYes').onclick = () => { writeJson(ASK_KEY, { asked: true }); wearLook(5); rec.event('look', { to: 5, how: 'offer' }); }; $('tryNo').onclick = () => { writeJson(ASK_KEY, { asked: true }); rec.event('look', { to: save.look, how: 'kept' }); menu(); };
+$('tryYes').onclick = () => { writeJson(ASK_KEY, { asked: true }); wearLook(5); }; $('tryNo').onclick = () => { writeJson(ASK_KEY, { asked: true }); menu(); };
 function wearLook(n) { save.look = n; setLook(n); L4.clear(); store({ look: n }); menu(); }
 function menu() {
   $('tryLook').classList.toggle('on', offerLook());
@@ -518,7 +518,7 @@ function back(restart) {
 $('continue').onclick = () => { unlock(); start(false); }; $('fresh').onclick = () => { unlock(); start(true); };
 $('toSkins').onclick = () => { skins(); show('skins'); }; $('toHow').onclick = () => show('how'); $('toBook').onclick = () => { book(); show('book'); };
 $('rules').onclick = () => { save.wild = !save.wild; store({ wild: save.wild }); menu(); say(t(save.wild ? 'rulesSayWild' : 'rulesSayClassic')); };
-$('look').onclick = () => { wearLook((save.look + 1) % LOOKS.length); rec.event('look', { to: save.look, how: 'button' }); };
+$('look').onclick = () => { wearLook((save.look + 1) % LOOKS.length); };
 $('sound').onclick = () => { save.sound = !save.sound; store({ sound: save.sound }); menu(); blip(660); };
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
 for (const b of document.querySelectorAll('.toMenu')) b.onclick = () => { if (s?.dead) revive(s, false); riseNow = false; if (s) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } s = null; show('menu'); };
@@ -892,7 +892,7 @@ $('gl').addEventListener('webglcontextrestored', () => { R3 = null; });
 // The Garden look and the title scene share one three.js canvas. G: null while it loads (play is Cartoon until then), false when it cannot run.
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let G = null, titled = false, titleCast = null, biteAt = -999;
 const casting = () => { const F = FORMS[save.stack.at(-1)], find = (lv, role) => FORMS.find(f => f.level === lv && f.role === role); return [F, find(F.level + 1, 'brute') || FORMS[ANT], save.skin, find(F.name === 'Wasp' ? 8 : 3, 'runner')]; }; // you, the next one up, and a passer-by
-function noGarden(lost) { G = false; if (save.look === 5) { save.look = 1; setLook(1); if (!lost) store({ look: 1 }); say(t('no3d')); } if (mode === 'menu') menu(); } // a lost picture is Cartoon for this visit; a device without WebGL keeps Cartoon
+function noGarden(lost) { G = false; if (save.look === 5) { save.look = 1; setLook(1); if (!lost) ownLook = 1; say(t('no3d')); } if (mode === 'menu') menu(); } // Cartoon for this visit; a new player on a device without WebGL keeps Cartoon in the first save
 $('garden').addEventListener('webglcontextlost', e => { e.preventDefault(); noGarden(true); });
 (async () => {
   try { const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw 0; probe.getExtension('WEBGL_lose_context')?.loseContext(); const { createGarden } = await import('./garden3d.js'); if (G === null) G = createGarden($('garden'), WORLD, { calm }); }
