@@ -74,8 +74,8 @@ export function offerEach(s: WatchState, people: readonly Person[], offersOf: (p
 export const ration = (s: WatchState): number =>
   s.yearGrain.hungry && dayOfYear(s) < HARVEST_DAY ? 0.35 : 0.6;
 
-function serve(s: WatchState, p: Person, at: number, name: string, food: number, water: number): void {
-  const eaten = `watch:${name}:${p.id}:${Math.floor(at / DAY)}`;
+function serve(s: WatchState, p: Person, name: string, food: number, water: number, at?: number): void {
+  const eaten = `watch:${name}:${p.id}:${Math.floor((at ?? s.minute) / DAY)}`;
   actorInput(
     s,
     'body.received',
@@ -85,7 +85,8 @@ function serve(s: WatchState, p: Person, at: number, name: string, food: number,
       receipt: { type: 'consumed', actionReceipt: eaten, received: { food, water } },
     },
     undefined,
-    minuteMs(at),
+    // Without an hour it is now, which may be a moment after the minute that has just closed.
+    at === undefined ? undefined : minuteMs(at),
   );
 }
 
@@ -98,10 +99,10 @@ const NURSING = [10 * 60, MEAL, 18 * 60];
  */
 export function serveMeal(s: WatchState, people: readonly Person[], day: number): void {
   for (const p of people) {
-    serve(s, p, day * DAY + MEAL, 'meal', ration(s), 1);
+    serve(s, p, 'meal', ration(s), 1, day * DAY + MEAL);
     if (ageOf(p, s.minute) >= NURSED_YEARS) continue;
     for (const [i, at] of NURSING.entries())
-      if (day * DAY + at > s.minute) serve(s, p, day * DAY + at, `nursing-${i}`, 0.4, 0.5);
+      if (day * DAY + at > s.minute) serve(s, p, `nursing-${i}`, 0.4, 0.5, day * DAY + at);
   }
 }
 
@@ -110,7 +111,7 @@ export function serveMeal(s: WatchState, people: readonly Person[], day: number)
  * given it now, so that one bad hour does not also cost them their food.
  */
 export function serveMissed(s: WatchState, people: readonly Person[], name: 'breakfast' | 'supper'): void {
-  for (const p of people) serve(s, p, s.minute, name, ration(s), 0.5);
+  for (const p of people) serve(s, p, name, ration(s), 0.5);
 }
 
 export const nightSleep = (p: Person, day: number): Offer =>
