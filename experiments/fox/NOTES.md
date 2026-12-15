@@ -1,3 +1,29 @@
+# The Fox Ate the Moon · 0.44.4
+
+## Auto keeps buying, and the Bow starts on every tab · 2026-12-15
+
+Source: blind playtests of 0.42.0 to 0.44.2. Opus 5.5 built this. Prices, rewards, the pay test for a repeat, the save key and the save format are unchanged.
+
+- **Auto holds only for a Bow or Tour that would fire within a minute.** Before, a funded Bow that the pay test refused stopped every purchase, for hours. This replaces rule 9 of 0.44.0 (“Keep it paused while funded, even if the recommendation waits”).
+- **An automatic Bow or Tour starts on Stage, Parts, School and Manager.** It used to wait for the Stage. The three-second notice and its Cancel are the same. It still waits for an open sheet, a story, a telling or a held button. This replaces the 0.44.1 rule.
+
+Eight simulated hours with Auto on, the Bow repeat on and nobody touching anything, from each sample save, with the applause given in brackets. These are edited sample saves, not a player's.
+
+| Save | Earned before | Earned now | Auto held before | Auto held now |
+| --- | --- | --- | --- | --- |
+| first-bow (2) | 1.2M | 6.4M | 98% | 1% |
+| bird (2) | 665K | 1.3M | 94% | 1% |
+| tour (2) | 779K | 779K | 96% | 1% |
+| school (2) | 9.0M | 48.7M | 99% | 1% |
+| street (2) | 4.9M | 7.4M | 98% | 0% |
+| night (2) | 71.5M | 71.5M | 93% | 0% |
+
+The number of Bows is the same, apart from one more on first-bow. `pace-calc.mjs` gives the same minute for every part start, because that player accepts each Bow at once. `pace.mjs --check` passes. So play with Auto left running is faster than before, and play by hand is not.
+
+A day away on the school save takes up to about a second to work out in Node on a busy Mac, against a third of a second before. Most of it is the extra buying.
+
+---
+
 # The Fox Ate the Moon · 0.44.3
 
 ## Lines that were false or missing · 2026-12-15

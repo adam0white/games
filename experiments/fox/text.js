@@ -780,7 +780,7 @@ export const words = {
     autoHistory:(time,k,g)=>time+' · '+words.frame.rungs[k]+' · +'+counted(g,words.frame.units[k]),
     tourOn:'Tour repeat is on. Change it in Manager.',
     pendingRepeat:(k,n)=>'Automatic '+words.frame.rungs[k]+' · now +'+counted(n,words.frame.units[k]),
-    peakNeeds:'also needs +15% pay, unless it leads to School',onStage:'starts when you open Stage',
+    peakNeeds:'also needs +15% pay, unless it leads to School',onStage:'starts when no sheet is open',
     settleIn:n=>'Next in '+counted(n,'seconds')+' if pay recovers',
     nextRepeat:(k,n,now)=>'Next automatic '+words.frame.rungs[k]+' at +'+counted(n,words.frame.units[k])+' · now +'+now,
     schoolPace:(min,tours)=>'about '+min+' min at this pace · about '+counted(tours,'Tours')+' away',

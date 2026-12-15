@@ -77,7 +77,7 @@ test('Manager states the pay test before the Bow is funded, and where a due Bow 
   const read=async c=>{const p=await open(repeating(c));p.goPage('manager');p.frames(120);return label(p,'rules');};
   assert.match(await read({}),/Next automatic Bow at \+1 applause · now \+0 · also needs \+15% pay, unless it leads to School/);
   assert.match(await read({funded:true}),/Repeat waits for \+15% pay · now/);
-  assert.match(await read({worth:true}),/Next automatic Bow at .* · starts when you open Stage/);
+  assert.match(await read({worth:true}),/Next automatic Bow at .* · starts when no sheet is open/);
 });
 test('a trick row quotes every star still open and the first Tour price',async()=>{
   const rows=async change=>{
