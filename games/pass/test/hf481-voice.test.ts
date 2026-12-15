@@ -54,12 +54,12 @@ it('sharpens an observer preview after repeated looks and retains that learning 
   expect(communityRun(s.chef).verify().verified).toBe(true);
 }, 60000);
 
-it('uses the framework-rendered answer for current cooks', () => {
+it('writes its own answer for current cooks, never the framework’s', () => {
   const p = personOf(newGame(42, 'pass@20'), 'selim');
   const resolution = {
     verdict: 'modified',
     reason: 'busy',
     says: 'I will finish my meal first. I am busy with something else.',
   } as Parameters<typeof suggestionWords>[1];
-  expect(suggestionWords(p, resolution, 'grill')?.text).toBe(resolution.says);
+  expect(suggestionWords(p, resolution, 'grill')?.text).toBe('Not now, Chef.');
 }, 60000);

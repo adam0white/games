@@ -27,7 +27,9 @@ export function cookRequestWarning(s: GameState, who: string): string {
 export function agreementStatus(s: GameState, row: BoardRow, revised: boolean): string {
   const name = nameOf(s, row.cook);
   if (revised) return `Waiting for a new answer from ${name}. The previous answer is below.`;
-  const main = row.accepted ? `${name} agreed.` : `${name} refused or asked for a change.`;
+  const main = row.accepted
+    ? `${name} agreed.`
+    : `${name} has not agreed to this plan. Choose another station for ${name}, or open with nobody there.`;
   return row.cover
     ? `${main} ${nameOf(s, row.cover)} ${row.coverAccepted ? 'agreed' : 'has not agreed'} to cover.`
     : main;

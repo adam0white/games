@@ -17,3 +17,9 @@ export function gloss(text: string, currency = false): string {
       )
     : words;
 }
+
+/** A kitchen minute as the clock shows it. */
+export const clockWords = (minute: number): string => {
+  const day = ((Math.ceil(minute) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(day / 60)).padStart(2, '0')}:${String(day % 60).padStart(2, '0')}`;
+};

@@ -6,6 +6,7 @@
  */
 
 import { PRIVATE_CLUES } from './cast-scenes.ts';
+import { explainedWait, explainWait, guestDishes, guestRefusal, spokenAnswer } from './cook-words.ts';
 import {
   type Affordance,
   begin,
@@ -394,7 +395,7 @@ export function kitchenInterrupted(s: GameState, who: string, action: string, at
     words(
       s,
       'narrator',
-      `${nameOf(s, who)} stopped explaining the wait before finishing. The order is unchanged.`,
+      `${nameOf(s, who)} had to stop explaining the wait. The table’s order keeps its place.`,
       at,
     );
   }
@@ -473,10 +474,12 @@ export function kitchenCompleted(s: GameState, who: string, action: string, at: 
         s,
         who,
         table?.status === 'walked'
-          ? 'The table left before I finished explaining the wait.'
+          ? `Table ${table.table} left before I finished explaining the wait.`
           : table?.status === 'served'
-            ? 'Their food left the pass while I was explaining the wait.'
-            : 'I have told the table we will keep the order we agreed. They can wait or leave.',
+            ? `Table ${table.table} got their food while I was explaining the wait.`
+            : table
+              ? explainedWait(table.table)
+              : '',
         at,
       );
     }
@@ -589,23 +592,13 @@ export function kitchenMinute(s: GameState) {
           : 'unanswered',
     });
     if (current && !started) {
-      // Preserve HF's actual verdict without inventing a cook's refusal or next action.
-      if (rec.suggestion?.says) words(s, c.id, rec.suggestion.says);
-      words(
-        s,
-        'narrator',
-        `${p.name} did not start ${requested === 'dish' ? 'washing plates' : 'explaining the wait'} for table ${t.table}. The order and its wait are unchanged.`,
-      );
+      words(s, c.id, guestRefusal(t.table));
       continue;
     }
     words(
       s,
       c.id,
-      accepted
-        ? requested === 'dish'
-          ? 'I will wash the plates now. The other orders will wait while I do that.'
-          : 'I will explain the wait. I am leaving the other tables for three minutes. The cooks will keep the orders they already have.'
-        : `${rec.suggestion?.says ?? 'No.'} I am staying with my work. Your order and your wait have not changed.`,
+      accepted ? (requested === 'dish' ? guestDishes(t.table) : explainWait(t.table)) : guestRefusal(t.table),
     );
     if (accepted && !current) start(s, c.id, requestedOffer, rec, a);
   }
@@ -796,8 +789,10 @@ export function heardTopics(s: GameState, who: string): HeardTopic[] {
         : 'I agreed to work in the dining room. That does not mean a meal has reached a table yet. I cannot prepare food at my station while I work there.';
     } else if (
       line.at >= openAt(s.night) - 5 &&
-      line.text ===
-        'I will explain the wait. I am leaving the other tables for three minutes. The cooks will keep the orders they already have.'
+      s.kitchen?.guests.some((g) => {
+        const table = s.tickets.find((t) => t.id === g.ticket)?.table;
+        return g.who === who && g.at === line.at && table !== undefined && line.text === explainWait(table);
+      })
     ) {
       const visit = s.kitchen?.guests.find(
         (g) => g.who === who && g.at === line.at && g.action === 'explain-wait',
@@ -809,7 +804,7 @@ export function heardTopics(s: GameState, who: string): HeardTopic[] {
             : visit.outcome === 'left-before-reply'
               ? 'They left before I finished explaining. Speaking to them did not finish their order.'
               : visit.outcome === 'interrupted'
-                ? 'I stopped before I finished explaining. Their order is unchanged.'
+                ? 'I stopped before I finished explaining. Their order keeps its place.'
                 : 'I agreed to explain the wait. That does not finish their order or put it ahead of the others.';
     }
     if (reply) topics.push({ id: `said:${index}`, at: line.at, text: line.text, reply });
@@ -985,7 +980,11 @@ export function grillLesson(s: GameState, learner: string) {
   );
   if (!actual || !start(s, 'selim', actual, reply, old)) return;
   if (actual.id !== teach.id || !['assented', 'complied'].includes(lesson.teacherVerdict)) {
-    words(s, 'selim', reply.suggestion?.says || 'I have not agreed to teach now.');
+    words(
+      s,
+      'selim',
+      `${reply.suggestion ? spokenAnswer(teacher, reply.suggestion, teach.id).text : 'Not now, Chef.'} I have not agreed to teach now.`,
+    );
     reserveAttention(s, 'selim', lesson.teacherVerdict);
     return;
   }

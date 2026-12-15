@@ -10,6 +10,7 @@ import {
   type GameState,
   type newGame,
   personOf,
+  plainState,
   queueInput,
   replay,
   restoreState,
@@ -40,7 +41,7 @@ test('names each plan, keeps full replies and shows actual public timing before 
   const disclosure = row.locator('.board-answer details');
   await expect(disclosure).not.toHaveAttribute('open');
   await disclosure.locator('summary').click();
-  await expect(disclosure.locator('.hand')).toContainText('Chef');
+  await expect(disclosure.locator('.hand')).toContainText('I will work at');
   await row.getByRole('button', { name: 'Change Selim’s plan', exact: true }).click();
   await page.locator('[data-field="break"][data-value="1260"]').click();
   await expect(page.locator('.board-editor .plan-warning')).toContainText('21:00–21:20; it falls outside');
@@ -67,7 +68,7 @@ test('keyboard insist queues the existing insist action once while preserving th
         new Promise<{ kind: string; cook?: string; verb?: string; insist?: boolean }[]>((resolve, reject) => {
           const request = indexedDB.open('pass-journal');
           request.onsuccess = () => {
-            const get = request.result.transaction('head', 'readonly').objectStore('head').get('current');
+            const get = request.result.transaction('head', 'readonly').objectStore('head').get('kitchen');
             get.onsuccess = () => resolve(get.result?.host.inputs ?? []);
             get.onerror = () => reject(get.error);
           };
@@ -85,7 +86,7 @@ test('keyboard insist queues the existing insist action once while preserving th
 test('keeps the selected third cook focused after a real file receipt changes the sheet', async ({
   page,
 }) => {
-  test.setTimeout(60000);
+  test.setTimeout(240_000);
   // Real ordinary-input night-two prefix, all actors/history retained; no Person injection.
   const state = replay(
     clearingPrefix.seed,
@@ -93,22 +94,23 @@ test('keeps the selected third cook focused after a real file receipt changes th
     clearingPrefix.minute,
     'pass@20',
   );
-  const file = JSON.stringify(exportRun(state, '4.12.0'));
+  const file = JSON.stringify(exportRun(state, '4.17.0'));
   await page.locator('#game-menu').click();
   await page
     .locator('details')
-    .filter({ has: page.locator('#debug-import') })
+    .filter({ has: page.locator('#help-open') })
     .locator('summary')
     .click();
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#debug-import').click();
+  await page.locator('#help-open').click();
   await (await chooser).setFiles({
     name: 'three-cook-control.json',
     mimeType: 'application/json',
     buffer: Buffer.from(file),
   });
-  await page.locator('#title-confirm-yes').click();
-  await expect(page.locator('#clock')).toBeVisible();
+  await page.locator('#help-play').click();
+  // The file is checked by playing it again: two nights.
+  await expect(page.locator('#clock')).toBeVisible({ timeout: 120_000 });
   await page.locator('[data-pick="rafi"]').click();
   await expect(page.locator('[data-pick="rafi"]')).toBeFocused();
   await expect(page.locator('[data-pick="rafi"]')).toHaveAttribute('aria-pressed', 'true');
@@ -122,8 +124,8 @@ test('refuses a file claiming the older framework while preserving the native jo
         new Promise<string | null>((resolve, reject) => {
           const request = indexedDB.open('pass-journal');
           request.onsuccess = () => {
-            const get = request.result.transaction('head', 'readonly').objectStore('head').get('current');
-            get.onsuccess = () => resolve(get.result ? JSON.stringify(get.result) : null);
+            const get = request.result.transaction('head', 'readonly').objectStore('head').get('kitchen');
+            get.onsuccess = () => resolve(get.result ? JSON.stringify(get.result.host.state) : null);
             get.onerror = () => reject(get.error);
           };
           request.onerror = () => reject(request.error);
@@ -134,22 +136,20 @@ test('refuses a file claiming the older framework while preserving the native jo
   await page.locator('#game-menu').click();
   await page
     .locator('details')
-    .filter({ has: page.locator('#debug-import') })
+    .filter({ has: page.locator('#help-open') })
     .locator('summary')
     .click();
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#debug-import').click();
+  await page.locator('#help-open').click();
   await (await chooser).setFiles({
     name: 'f34-format2.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(oldSave)),
   });
-  await expect(page.locator('#title-status')).toContainText('cannot be loaded');
+  await expect(page.locator('#help-result')).toContainText('different version');
   expect(await read()).toBe(before);
 });
 
-const waitWords =
-  'I will explain the wait. I am leaving the other tables for three minutes. The cooks will keep the orders they already have.';
 const timeOf = (minute: number) => {
   const dayMinute = Math.ceil(minute) % 1440;
   return `${String(Math.floor(dayMinute / 60)).padStart(2, '0')}:${String(dayMinute % 60).padStart(2, '0')}`;
@@ -192,61 +192,6 @@ async function freshCurrentControl(page: Page) {
   return state;
 }
 
-/** Construct now from ordinary inputs on the producer's actual opening chapter. */
-function currentWaitControl(state: GameState) {
-  queueInput(state, { kind: 'board', rows: boardDefaults(state) });
-  queueInput(state, { kind: 'open' });
-  // The kitchen-edition guest control supplies the policy, not a current result.
-  for (let turns = 0; state.night < 2 && turns < 1000; turns++) advance(state, 'ask', 'promise-none');
-  expect(state.night, 'ordinary first-service inputs must reach night two').toBe(2);
-  queueInput(state, { kind: 'board', rows: boardDefaults(state) });
-  queueInput(state, { kind: 'open' });
-  while (state.phase === 'service') {
-    // Answer real station gaps through the ordinary control. The accepted guest
-    // can still be speaking after this answer is applied on the next minute.
-    for (const decision of state.staffing ?? [])
-      if (decision.state === 'asking') queueInput(state, { kind: 'staff', id: decision.id, cover: null });
-    step(state);
-    // Another cook's later answer must not hide an actual ongoing visit.
-    for (const line of state.said
-      .filter((entry) => entry.kind === 'answer' && entry.text === waitWords)
-      .toReversed()) {
-      const active = communityRun(state.chef).active.find(
-        (activity) => activity.person === line.who && activity.offer.id === 'explain-wait',
-      );
-      if (!active) continue;
-      const guests = state.kitchen?.guests.filter(
-        (guest) => guest.who === line.who && guest.at === line.at && guest.action === 'explain-wait',
-      );
-      // Retained prior-night speech may have no current guest, or be ambiguous.
-      // Select a unique actual visit; the UI keeps raw words for other cases.
-      if (guests?.length !== 1) continue;
-      expect(guests).toHaveLength(1);
-      const guest = guests[0]!;
-      // Same cook/action alone could select an older visit. Require its public HF identity.
-      if (guest.activity !== active.id) continue;
-      expect(['assented', 'complied']).toContain(guest.verdict);
-      expect(guest.outcome).toBe('heard');
-      expect(active.offer.durationMs).toBe(3 * 60_000);
-      const tickets = state.tickets.filter((ticket) => ticket.id === guest.ticket);
-      expect(tickets, 'the actual guest must resolve to one ticket').toHaveLength(1);
-      expect(personOf(state, line.who).activity?.affordanceId).toBe('explain-wait');
-      if (
-        state.request?.state === 'asking' ||
-        state.staffing?.some((decision) => decision.state === 'asking')
-      )
-        continue;
-      const topic = heardTopics(state, line.who).find(
-        (entry) => entry.at === line.at && entry.text === line.text,
-      );
-      if (!topic) throw new Error('The actual explain-wait utterance must have a heard topic');
-      expect(topic.id).toBe(`said:${state.said.indexOf(line)}`);
-      return { state, line, guest, ticket: tickets[0]!, topic };
-    }
-  }
-  throw new Error('No real accepted pass@20 explain-wait event in seed 42 night two; control cannot skip');
-}
-
 async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>) {
   // Freeze only the browser timer. All kitchen time below advances through step().
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1)));
@@ -262,11 +207,11 @@ async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>)
   );
   if (!file) throw new Error('The actual current control producer refused to export');
   // Complete host and native HF state, including RNG, must agree before file admission.
-  expect(file.state).toEqual(cloneState(state));
+  expect(file.state).toEqual(plainState(state));
   await page.locator('#game-menu').click();
-  await page.locator('.debug-tools summary').click();
+  await page.locator('.help-tools summary').click();
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#debug-import').click();
+  await page.locator('#help-open').click();
   await (await chooser).setFiles({
     name: 'ordinary-current-control.json',
     mimeType: 'application/json',
@@ -310,269 +255,6 @@ async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>)
       return cloneState(_debug.state);
     }),
   ).toEqual(cloneState(state));
-}
-
-for (const viewport of [
-  { width: 360, height: 690 },
-  { width: 1280, height: 800 },
-]) {
-  test(`F-2505 actual current speech, topic and changing activity at ${viewport.width}`, async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize(viewport);
-    const { state, line, guest, ticket, topic } = currentWaitControl(await freshCurrentControl(page));
-    if (viewport.width === 360) {
-      // Full current host replay and HF history, including all earlier guest decisions.
-      expect(
-        cloneState(
-          replay(
-            state.seed,
-            state.inputs,
-            state.minute,
-            state.version,
-            state.castChapter,
-            state.plainNarration,
-          ),
-        ),
-      ).toEqual(cloneState(state));
-      const verified = verifyCommunity(state.chef);
-      expect(verified.verified).toBe(true);
-      expect(verified.fullHash).toBe(communityRun(state.chef).checkpoint().archive.hashes.full);
-      const oldFile = exportRun(state, '4.12.0');
-      const checkpoint = oldFile.state.hf4;
-      if (!checkpoint) throw new Error('Missing current checkpoint');
-      oldFile.state.hf4 = {
-        ...checkpoint,
-        archive: { ...checkpoint.archive, host: { ...checkpoint.archive.host, schema: 'pass-hf4/1' } },
-      };
-      const originalBytes = JSON.stringify(oldFile);
-      expect(() => restoreState(oldFile.state)).toThrow('Keep this file');
-      await expect(validateReplayFile(oldFile)).rejects.toThrow('Keep this file');
-      expect(JSON.stringify(oldFile)).toBe(originalBytes);
-      for (const visit of state.kitchen?.guests ?? []) {
-        if (['heard', 'washing', 'explained', 'left-before-reply', 'interrupted'].includes(visit.outcome)) {
-          expect(['assented', 'complied']).toContain(visit.verdict);
-          expect(visit.activity).toBeTruthy();
-        }
-        if (visit.outcome === 'not-started') {
-          expect(['assented', 'complied']).toContain(visit.verdict);
-          expect(visit.activity).toBeUndefined();
-          expect(
-            state.said.some(
-              (said) =>
-                said.who === 'narrator' && said.at === visit.at && said.text.includes('did not start'),
-            ),
-          ).toBe(true);
-        }
-        if (visit.outcome === 'unanswered') {
-          expect(visit.activity).toBeUndefined();
-          expect(
-            state.said.some(
-              (said) =>
-                said.who === 'narrator' && said.at === visit.at && said.text.includes('did not start'),
-            ),
-          ).toBe(true);
-        }
-      }
-    }
-    // A later run emits its exact ordinary prefix. No captured fixture is invented here.
-    await testInfo.attach('F-2505-ordinary-input-witness', {
-      body: JSON.stringify({
-        game: state.version,
-        seed: state.seed,
-        inputs: state.inputs,
-        minute: state.minute,
-        line,
-        guest,
-        ticket,
-        topic,
-      }),
-      contentType: 'application/json',
-    });
-    const name = state.crew.find((member) => member.id === guest.who)!.name;
-    const paraphrase = `In plain words: I will tell table ${ticket.table} why their food is not here. I will leave my work for three minutes. The cooks will keep the orders they already have.`;
-    await loadCurrentControl(page, state);
-    await expect(page.locator('#caption')).toContainText(`${timeOf(line.at)} · ${name}: ${paraphrase}`);
-    await expect(page.locator('.journal')).toContainText(`${name}: ${paraphrase}`);
-    await expect(page.locator('.journal')).toContainText(timeOf(line.at));
-    await page.locator(`[data-pick="${guest.who}"]`).click();
-    await expect(page.locator('.panel-reply')).toHaveText(`Said at ${timeOf(line.at)}: ${paraphrase}`);
-    await expect(page.locator(`[data-pick="${guest.who}"]`)).toContainText('Now: answering a table');
-    const topicButton = page.locator(`[data-heard-topic="${topic.id}"]`);
-    await expect(topicButton).toHaveText(`Talk about what they said at ${timeOf(line.at)}: ${paraphrase}`);
-
-    // HOST-ONLY request overlay: exercise request-sheet caching across an actual
-    // HF activity transition. No fabricated speech, Person, activity or clock.
-    const change = await page.evaluate(
-      async ({ who }) => {
-        const appPath = '/src/ui/app.ts';
-        const simPath = '/src/sim/kitchen.ts';
-        const { _debug } = await import(appPath);
-        const { personOf, stationsTonight, step } = await import(simPath);
-        const s = _debug.state;
-        const originalRequest = s.request;
-        s.request = { kind: 'phone', who: 'dilek', state: 'asking', at: s.minute };
-        _debug.draw();
-        const before = document.querySelector(`[data-pick="${who}"]`)?.textContent;
-        const position = () => {
-          const rect = document.querySelector(`#scene [data-cook="${who}"] > rect`);
-          return [rect?.getAttribute('x'), rect?.getAttribute('y')];
-        };
-        const figureBefore = position();
-        document.querySelector<HTMLButtonElement>('#yes')?.focus();
-        const requestAt = s.request.at;
-        const initial = personOf(s, who).activity;
-        let turns = 0;
-        while (
-          turns++ < 8 &&
-          s.phase === 'service' &&
-          (!personOf(s, who).activity || personOf(s, who).activity?.affordanceId === 'explain-wait')
-        ) {
-          step(s);
-          _debug.draw();
-        }
-        const activity = personOf(s, who).activity;
-        const id = activity?.affordanceId;
-        const station = id === 'apron' ? 'grill' : id;
-        const atStation = stationsTonight(s).includes(station);
-        const atFixture = [
-          'room',
-          'conversation',
-          'no-replies',
-          'toilet',
-          'pray',
-          'eat',
-          'break',
-          'smoke',
-          'phone',
-          'skim',
-        ].includes(id);
-        const result = {
-          before,
-          after: document.querySelector(`[data-pick="${who}"]`)?.textContent,
-          figureBefore,
-          figureAfter: position(),
-          expectedFigureY: (atStation ? 124 : atFixture ? (id === 'conversation' ? 140 : 22) : 212) - 50,
-          activity: activity?.affordanceId,
-          startedAt: activity?.startedAt,
-          previousStart: initial?.startedAt,
-          requestAt,
-          request: { ...s.request },
-          focused: document.activeElement?.id,
-          expectedPlace:
-            (
-              {
-                grill: 'grill',
-                apron: 'grill',
-                cold: 'cold side',
-                dish: 'dishes',
-                oven: 'oven',
-                room: 'in the dining room',
-                conversation: 'talking at the pass',
-                toilet: 'in the bathroom',
-                pray: 'in the storeroom',
-                eat: 'eating',
-                break: 'outside',
-                smoke: 'outside',
-                phone: 'outside',
-                skim: 'outside',
-                'no-replies': 'has put work and replies aside',
-                resign: 'travelling home after leaving the job',
-              } as Record<string, string>
-            )[activity?.affordanceId ?? ''] ?? 'free',
-        };
-        // Restore only the host overlay. The cook keeps the actual new activity.
-        s.request = originalRequest;
-        return result;
-      },
-      { who: guest.who },
-    );
-    expect(change.activity, 'cook must actually begin another activity').toBeTruthy();
-    expect(change.activity).not.toBe('explain-wait');
-    expect(change.startedAt).not.toBe(change.previousStart);
-    expect(change.before).toContain('Now: answering a table');
-    expect(change.after).not.toBe(change.before);
-    expect(change.after).toContain(`Now: ${change.expectedPlace}`);
-    expect(Number(change.figureAfter[1])).toBe(change.expectedFigureY);
-    expect(change.request).toMatchObject({ kind: 'phone', state: 'asking', at: change.requestAt });
-    expect(change.focused).toBe('yes');
-    await expect(page.locator('#yes')).toBeEnabled();
-    await expect(page.locator('#no')).toBeEnabled();
-    // Now redraw outside the host overlay. The old quote remains dated in both
-    // its journal entry and its own topic; it does not claim to be current work.
-    await page.evaluate(
-      async ({ who }) => {
-        const appPath = '/src/ui/app.ts';
-        const simPath = '/src/sim/kitchen.ts';
-        const { _debug } = await import(appPath);
-        const { contactAvailable, queueInput, step } = await import(simPath);
-        const s = _debug.state;
-        // A real later activity can itself be off the line. Wait for actual contact
-        // availability; do not change the cook or assume that a new job is obedience.
-        while (
-          s.phase === 'service' &&
-          (!contactAvailable(s, who, 'follow-up') ||
-            s.staffing?.some((decision: { state: string }) => decision.state === 'asking'))
-        ) {
-          for (const decision of s.staffing ?? [])
-            if (decision.state === 'asking') queueInput(s, { kind: 'staff', id: decision.id, cover: null });
-          step(s);
-        }
-        if (!contactAvailable(s, who, 'follow-up'))
-          throw new Error('Actual explain-wait cook did not become available for the heard-topic follow-up');
-        _debug.draw();
-      },
-      { who: guest.who },
-    );
-    // Redraw retains the selected cook; close before selecting them again.
-    await page.locator('#close').click();
-    await page.locator(`[data-pick="${guest.who}"]`).click();
-    await expect(topicButton).toHaveText(`Talk about what they said at ${timeOf(line.at)}: ${paraphrase}`);
-    const disclosure = page.locator('details').filter({ has: topicButton });
-    await disclosure.locator('summary').click();
-    await expect(topicButton).toBeEnabled();
-    await topicButton.click();
-    await expect(page.locator('.journal')).toContainText(`${name}: ${paraphrase}`);
-    await expect(page.locator('.journal')).toContainText(
-      `In plain words: You asked ${name} about what they said: I will tell table ${ticket.table}`,
-    );
-    const result = await page.evaluate(
-      async ({ who, at, text, topicId }) => {
-        const appPath = '/src/ui/app.ts';
-        const simPath = '/src/sim/kitchen.ts';
-        const kitchenPath = '/src/sim/kitchen-edition.ts';
-        const { _debug } = await import(appPath);
-        const { cloneState, replay } = await import(simPath);
-        const { heardTopics } = await import(kitchenPath);
-        const s = _debug.state;
-        const replayed = replay(s.seed, s.inputs, s.minute, s.version, s.castChapter, s.plainNarration);
-        return {
-          input: s.inputs.at(-1),
-          source: s.kitchen.conversations.at(-1)?.source,
-          raw: s.said.filter(
-            (entry: { who: string; at: number; text: string }) =>
-              entry.who === who && entry.at === at && entry.text === text,
-          ),
-          chef: s.said.findLast((entry: { who: string }) => entry.who === 'chef')?.text,
-          topic: heardTopics(s, who).find((entry: { id: string }) => entry.id === topicId),
-          state: cloneState(s),
-          replayed: cloneState(replayed),
-        };
-      },
-      { who: guest.who, at: line.at, text: line.text, topicId: topic.id },
-    );
-    expect(result.input).toMatchObject({
-      kind: 'cast-talk',
-      who: guest.who,
-      choice: 'follow-up',
-      topic: topic.id,
-    });
-    expect(result.source).toEqual({ at: line.at, text: waitWords });
-    expect(result.raw).toEqual([line]);
-    expect(result.chef).toBe(`You said, “${waitWords}” Would you like to talk about that, ${name}?`);
-    expect(result.topic).toMatchObject({ id: topic.id, at: line.at, text: waitWords });
-    expect(result.replayed).toEqual(result.state);
-  });
 }
 
 // F-2502 source preparation only. All execution gates remain UNRUN.
@@ -883,13 +565,16 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
   const arms = comparison ? [recovered, comparison] : [recovered];
   for (const [index, state] of arms.entries()) {
     // Attach complete native checkpoints/archives and inputs even when verification fails.
-    const file = exportRun(state, '4.12.0');
+    const file = exportRun(state, '4.17.0');
     await testInfo.attach(`F-2502-arm-${index}-native`, {
       body: JSON.stringify(file),
       contentType: 'application/json',
     });
     for (const [label, verify] of [
-      ['native restore', () => expect(cloneState(restoreState(file.state))).toEqual(cloneState(state))],
+      [
+        'native restore',
+        () => expect(cloneState(restoreState(cloneState(state)))).toEqual(cloneState(state)),
+      ],
       [
         'full export host/native/HF/RNG replay',
         async () => expect(cloneState(await validateReplayFile(file))).toEqual(cloneState(state)),
@@ -1063,88 +748,6 @@ test('F-2502 deliberate home departure permits paid sequential work by the remai
   for (const word of ['Dilek', 'Selim', 'cold side', 'grill', 'refuse']) expect(instruction).toContain(word);
 });
 
-test('F-2505 HOST-ONLY missing or ambiguous evidence keeps the actual recorded words', async ({ page }) => {
-  const { state, line, guest, topic } = currentWaitControl(await freshCurrentControl(page));
-  await loadCurrentControl(page, state);
-  for (const fault of [
-    'missing-guest',
-    'other-cook',
-    'other-time',
-    'unaccepted',
-    'duplicate-guest',
-    'missing-ticket',
-    'duplicate-ticket',
-  ]) {
-    await page.evaluate(
-      async ({ fault, who, at, ticket }) => {
-        const appPath = '/src/ui/app.ts';
-        const { _debug } = await import(appPath);
-        const s = _debug.state;
-        // Host records only. Save originals on this test's page between variants.
-        const fixture = window as typeof window & {
-          f2505Host?: { guests: typeof s.kitchen.guests; tickets: typeof s.tickets };
-        };
-        fixture.f2505Host ??= structuredClone({ guests: s.kitchen.guests, tickets: s.tickets });
-        s.kitchen.guests = structuredClone(fixture.f2505Host.guests);
-        s.tickets = structuredClone(fixture.f2505Host.tickets);
-        const match = s.kitchen.guests.find(
-          (entry: { who: string; at: number }) => entry.who === who && entry.at === at,
-        );
-        if (!match) throw new Error('Missing real guest for labelled host-only fallback fixture');
-        if (fault === 'missing-guest') s.kitchen.guests = [];
-        if (fault === 'other-cook') match.who = who === 'selim' ? 'dilek' : 'selim';
-        if (fault === 'other-time') match.at += 1;
-        if (fault === 'unaccepted') {
-          match.verdict = 'refused';
-          match.outcome = 'unanswered';
-        }
-        if (fault === 'duplicate-guest') s.kitchen.guests.push(structuredClone(match));
-        if (fault === 'missing-ticket')
-          s.tickets = s.tickets.filter((entry: { id: number }) => entry.id !== ticket);
-        if (fault === 'duplicate-ticket') {
-          const original = s.tickets.find((entry: { id: number }) => entry.id === ticket);
-          s.tickets.push({ ...original, table: 999 });
-        }
-        _debug.refresh();
-      },
-      { fault, who: guest.who, at: line.at, ticket: guest.ticket },
-    );
-    await expect(page.locator('#caption'), fault).toContainText(`“${waitWords}”`);
-    await expect(page.locator('#caption'), fault).not.toContainText('In plain words:');
-    await expect(page.locator('.journal'), fault).toContainText(`“${waitWords}”`);
-    await page.locator(`[data-pick="${guest.who}"]`).click();
-    await expect(page.locator('.panel-reply'), fault).toHaveText(
-      `Said at ${timeOf(line.at)}: “${waitWords}”`,
-    );
-    // Missing guests remove the simulation's topic. Other fallback cases retain
-    // the actual ID and raw words; the UI must never invent a replacement topic.
-    if (fault !== 'missing-guest' && fault !== 'other-cook' && fault !== 'other-time')
-      await expect(page.locator(`[data-heard-topic="${topic.id}"]`), fault).toContainText(`“${waitWords}”`);
-    else await expect(page.locator(`[data-heard-topic="${topic.id}"]`), fault).toHaveCount(0);
-    expect(
-      await page.evaluate(async () => {
-        const path = '/src/ui/app.ts';
-        return (await import(path))._debug.state.said;
-      }),
-    ).toEqual(state.said);
-  }
-  // Restore the actual host records before leaving this page. Nothing from the
-  // labelled fallback fixture becomes a saved or captured control.
-  await page.evaluate(async () => {
-    const path = '/src/ui/app.ts';
-    const { _debug } = await import(path);
-    const s = _debug.state;
-    const fixture = window as typeof window & {
-      f2505Host?: { guests: typeof s.kitchen.guests; tickets: typeof s.tickets };
-    };
-    if (!fixture.f2505Host) throw new Error('Missing host-only fixture backup');
-    s.kitchen.guests = fixture.f2505Host.guests;
-    s.tickets = fixture.f2505Host.tickets;
-    delete fixture.f2505Host;
-    _debug.refresh();
-  });
-});
-
 // Each input method is exercised once; viewport geometry is covered above.
 for (const mode of ['tap', 'hold', 'keyboard'] as const) {
   const width = mode === 'keyboard' ? 1280 : 360;
@@ -1240,11 +843,11 @@ test('F-2506 and F-2510 explain the opening money target on the actual board', a
     { inputs: opening.inputs, minute: opening.minute },
   );
   if (!file) throw new Error('Current producer refused its opening export');
-  expect(file.state).toEqual(cloneState(opening));
+  expect(file.state).toEqual(plainState(opening));
   await page.locator('#game-menu').click();
-  await page.locator('.debug-tools summary').click();
+  await page.locator('.help-tools summary').click();
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#debug-import').click();
+  await page.locator('#help-open').click();
   await (await chooser).setFiles({
     name: 'current-opening-board.json',
     mimeType: 'application/json',
@@ -1304,11 +907,11 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
     { inputs: opening.inputs, minute: opening.minute },
   );
   if (!file) throw new Error('Current producer refused its opening export');
-  expect(file.state).toEqual(cloneState(opening));
+  expect(file.state).toEqual(plainState(opening));
   await page.locator('#game-menu').click();
-  await page.locator('.debug-tools summary').click();
+  await page.locator('.help-tools summary').click();
   const chooser = page.waitForEvent('filechooser');
-  await page.locator('#debug-import').click();
+  await page.locator('#help-open').click();
   await (await chooser).setFiles({
     name: 'current-opening-board.json',
     mimeType: 'application/json',

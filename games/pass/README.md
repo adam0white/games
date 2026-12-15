@@ -17,14 +17,18 @@ HF supplies the people: their decisions and predictions, perceptions, needs, tru
 
 ## Saves, Feedback and recording
 
-The game saves your notebook on this device. It replays the seed and your inputs with pinned chapter data. Resume continues it; New game asks before replacing it. The menu also offers Feedback, Full screen, All games and Recording. Opening the menu pauses play.
+The game saves your kitchen on this device. Resume opens it as it was and replays nothing; New game asks before replacing it. The menu also offers Feedback, Full screen, All games and Recording. Opening the menu pauses play.
 
 Ordinary Feedback includes **Keep a copy of this run**, which works with recording off. It also offers a note, an optional name and an optional verdict. The shipped verdicts are “I’d keep playing”, “Not sure” and “I’d stop here”. The current source also offers “I'm stopping” and “I'm confused”. Choosing one puts
 those words in the note and sends nothing. Changing or clearing the choice removes only
 its unchanged generated prefix; your edited text stays. **Submit** sends the current
 note with any optional verdict. See HANDOFF for live-delivery status.
 
-The Recording switch controls linked lab recording under the existing notice and [Lab privacy policy](https://human.adamwhite.work/lab/privacy/). Feedback shows what will be sent. With recording off, the optional sharing choice can enable it; without sharing, the note can be sent alone. Fictional continuity is automatic and separate from recording. Local replay or a downloaded file does not establish ownership of a continuing person. Imports and Sunday rewinds do not acquire native ownership. Alternate starts are public. Export, import, replay verification and seed are in the menu’s collapsed Debug item beside Lab privacy. Cast controls belong to the central shelf.
+The Recording switch controls linked lab recording under the existing notice and [Lab privacy policy](https://human.adamwhite.work/lab/privacy/). Feedback shows what will be sent. With recording off, the optional sharing choice can enable it; without sharing, the note can be sent alone. Fictional continuity is automatic and separate from recording. Local replay or a downloaded file does not establish ownership of a continuing person. Imports and Sunday rewinds do not acquire native ownership. Alternate starts are public. “Help and version” in the menu keeps a copy of the game, opens a copy and names the version. The replay check, the seed and the engine version appear there only when the address has `?lab=1`.
+
+A save holds the kitchen itself, so Resume replays nothing. It stays on the player’s device. The lab receives only the seed, the inputs, a short summary and the version (`src/ui/lab-record.ts`).
+
+ Cast controls belong to the central shelf.
 
 ## Development and status
 

@@ -10,14 +10,7 @@ import {
 } from '@adam0white/lab-client';
 import { AUTHORITY, CAST, digest, type KitchenChapter, keyOf } from './cast-chapter.ts';
 import { HF4_ACTIONS, HF4_OPENING } from './hf4-authoring.ts';
-import {
-  checkpoint,
-  communityRun,
-  freshCommunity,
-  isHF4,
-  type Person,
-  stageRetainedVisitor,
-} from './hf4-person.ts';
+import { communityRun, freshCommunity, isHF4, type Person, stageRetainedVisitor } from './hf4-person.ts';
 
 const same = (a: unknown, b: unknown) => canonicalPersona(a) === canonicalPersona(b);
 export async function prepareHF4KitchenChapter(
@@ -104,11 +97,11 @@ export function hf4ReleaseProjection(p: Person) {
   const cast = CAST.find((c) => c.castId.split('.')[2] === p.id);
   if (!cast) throw new Error('Unallocated kitchen person.');
   const run = communityRun(p),
-    saved = checkpoint(p);
+    unresolved = run.unresolved;
   if (
     run.active.some((a) => a.person === p.id) ||
-    (saved.pending?.boundary.type === 'world-required' &&
-      saved.pending.boundary.requests.some((r) =>
+    (unresolved?.boundary.type === 'world-required' &&
+      unresolved.boundary.requests.some((r) =>
         r.kind === 'action' ? r.person === p.id : r.speaker === p.id || r.recipients.includes(p.id),
       ))
   )

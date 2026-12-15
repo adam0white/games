@@ -10,7 +10,6 @@ import {
   stageRetainedVisitor,
   verifyCommunity,
 } from '../src/sim/hf4-person.ts';
-import { KitchenRun } from '../src/sim/hf4-run.ts';
 import { advance } from '../src/sim/host-policy.ts';
 import { cloneState, newGame, personOf, queueInput, replay, restoreState, step } from '../src/sim/kitchen.ts';
 
@@ -96,10 +95,10 @@ it('projects a current person and admits the retained passport before the new ru
   expect(chapter.portable?.hulya?.person).toEqual(transfer.portable);
 }, 120000);
 
-it('fingerprints the host state as well as the HF archive', async () => {
-  const { cloneState, fingerprint, newGame } = await import('../src/sim/kitchen.ts');
+it('fingerprints the kitchen and the living state of its run', async () => {
+  const { fingerprint, forkState, newGame } = await import('../src/sim/kitchen.ts');
   const state = newGame(42, 'pass@20');
-  const saved = JSON.parse(JSON.stringify(cloneState(state)));
+  const saved = forkState(state);
   expect(fingerprint(state)).toBe(fingerprint(saved));
   saved.till += 1;
   expect(fingerprint(state)).not.toBe(fingerprint(saved));
@@ -132,9 +131,6 @@ it('keeps a retained visitor duty at its mapped wall time when paid work is acce
   expect(duty?.from).toBe(1290);
   expect(duty?.until).toBe(1330);
   expect(game.visitorDecisions?.zeynep?.chosen).toBe('kitchen-job');
-  const stagedCheckpoint = game.visitorDecisions?.zeynep?.checkpoint;
-  if (!stagedCheckpoint) throw new Error('Missing staged decision receipt');
-  expect(KitchenRun.restore(stagedCheckpoint).verify().verified).toBe(true);
   expect(verifyCommunity(game.chef).verified).toBe(true);
   const saved = JSON.parse(JSON.stringify(cloneState(game)));
   expect(JSON.parse(JSON.stringify(cloneState(restoreState(saved))))).toEqual(saved);

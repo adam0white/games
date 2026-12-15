@@ -64,8 +64,7 @@ export async function whileWorking<T>(
   work: (pieces: <R>(slices: Slices<R>) => Promise<R>) => Promise<T>,
 ): Promise<T> {
   running += 1;
-  const app = document.getElementById('app');
-  const panel = document.createElement('div');
+  const panel = document.createElement('dialog');
   panel.className = 'working';
   const card = document.createElement('div');
   card.className = 'working-card';
@@ -79,9 +78,11 @@ export async function whileWorking<T>(
   mark.setAttribute('aria-hidden', 'true');
   card.append(mark, heading, detail);
   panel.append(card);
+  // A dialog covers everything, an open menu included, and nothing under it can be pressed.
+  panel.addEventListener('cancel', (event) => event.preventDefault());
   document.body.append(panel);
   heading.textContent = title;
-  app?.setAttribute('inert', '');
+  panel.showModal();
   try {
     await painted();
     return await work((slices) =>
@@ -92,7 +93,7 @@ export async function whileWorking<T>(
     );
   } finally {
     running -= 1;
+    panel.close();
     panel.remove();
-    if (!running) app?.removeAttribute('inert');
   }
 }

@@ -11,6 +11,7 @@ import {
   type Export,
   type GameState,
   personOf,
+  plainState,
   replay,
   replaySlices,
 } from './kitchen.ts';
@@ -140,7 +141,7 @@ export function* replayExportSlices(ex: ReplayFile): Slices<GameState> {
   if (ex.game === 'pass@20') {
     requireChapterAuthority(ex.castChapter ?? ex.state?.castChapter);
     const host = ex.state?.hf4?.archive.host;
-    // Files carry the full checkpoint. Native Sunday rewind carries its journal header.
+    // A file names the host rules it was played under. An earlier file named them in its archive.
     if (
       (host
         ? ex.state?.hf4?.schema !== HF4_HOST.schema ||
@@ -175,12 +176,15 @@ export async function validateReplayFile(
 ): Promise<GameState> {
   if (ex.game !== 'pass@20')
     throw new Error('Keep this file and start a new game. This notebook uses an older version.');
+  // An earlier file carries the framework's archive and the older sentences. Say so now, not after a long replay.
+  if (ex.state?.hf4?.schema === HF4_HOST.schema)
+    throw new Error('Keep this file and start a new game. This kitchen was made in an earlier version.');
   const chapter = ex.castChapter ?? ex.state?.castChapter;
   if (chapter) await validateKitchenChapter(chapter);
   if (ex.returnChapter || ex.state?.returnChapter)
     throw new Error('Keep this file and start a new game. This notebook uses an older chapter.');
   const state = await run(replayExportSlices(ex));
-  if (Object.hasOwn(ex, 'state') && canonicalJson(cloneState(state)) !== canonicalJson(ex.state))
+  if (Object.hasOwn(ex, 'state') && canonicalJson(plainState(state)) !== canonicalJson(ex.state))
     throw new Error('The full notebook does not match its replay.');
   return state;
 }
