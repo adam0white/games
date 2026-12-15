@@ -23,8 +23,9 @@ Three notes on reading this report:
   leaves those browsers out and adds the story games table, so its counts can fall with no change in play.
 - **Correction** to the 2026-12-11 and 2026-12-13 entries: they said that today's pass would be the first whose two
   windows both postdate the press event (recorder, about 2026-11-30). It is not. Today's previous window starts on
-  2026-11-18, and its "button presses with no click after" count is 0 in all 39 games. The first such pass is
-  2026-12-29, when the previous window starts on 2026-12-02.
+  2026-11-18, and its "button presses with no click after" count is 0 in all 39 games. So the
+  event is absent through 2026-12-01, and the first such pass is 2026-12-29, when the previous window starts on
+  2026-12-02.
 
 ### lantern: frozen, no change
 
@@ -50,8 +51,8 @@ Three notes on reading this report:
 ### fox: no change, sample too small
 
 - 98 runs in 12 sessions; 3 browsers (top 97%), 4 device signatures.
-- 2 fresh first sessions from 2 devices (top 50%). Both played one run and left, one by going back to the theatre and one
-  with no final record.
+- 2 fresh first sessions from 2 devices (top 50%). Both played one run and left; one ended with "leave" and one
+  had no final record.
 - Confusion: 238 piled-up taps and 390 presses with no click after; 6 of 12 sessions opened help. With 97% of runs in one
   browser, these describe one player.
 - Pacing: first play event after 30.3 s.
