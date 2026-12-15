@@ -460,7 +460,8 @@ export const winterEnd = (s: WatchState): number => yearStart(s) + SPRING_DAY * 
 /** `endWinter`, pausing after each hour of the first day and each day after it, and telling what people did. */
 export function* winterDays(s: WatchState): Generator<SimEvent[], void> {
   const midnight = (Math.floor(s.minute / DAY) + 1) * DAY;
-  if (quietWatchRules(s)) yield* quietDay(s, routineFor(s));
+  // A quiet day needs its meal still ahead; what is left of a later one is lived by the hour.
+  if (quietWatchRules(s) && s.minute % DAY < MEAL - 60) yield* quietDay(s, routineFor(s));
   else yield* routineHours(s, midnight);
   for (const id of presentIds(s)) s.place[id] = 'village';
   yield* routineDays(s, winterEnd(s));

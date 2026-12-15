@@ -8,7 +8,8 @@ import { buildFrame } from './view.ts';
 
 /** Current cast and actual public actions, not a reconstruction of Nessa's old Mara run. */
 it('retains a night Rest account through its actual sleep end, observed return and full cold replay', () => {
-  const run = new WatchRun(7);
+  // These minutes were found by playing scenario 27, which reads the wall every minute.
+  const run = new WatchRun(7, undefined, undefined, 27);
   run.input({ k: 'start' });
   run.input({ k: 'lantern', section: 'west' });
   run.input({ k: 'begin' });
@@ -82,7 +83,8 @@ it('retains a night Rest account through its actual sleep end, observed return a
 
 /** One natural seed proves this handover and its replay; it does not guarantee outgoing sleep or all handovers. */
 it('retains a natural relief start and interruption through native replay and cold continuation', () => {
-  const run = new WatchRun(7);
+  // These minutes were found by playing scenario 27, which reads the wall every minute.
+  const run = new WatchRun(7, undefined, undefined, 27);
   expect(run.input({ k: 'start' })).toBe(true);
   expect(run.input({ k: 'post', watcher: 'tamar', post: 'gate-1' })).toBe(true);
   expect(run.input({ k: 'post', watcher: 'kian', post: 'gate-2' })).toBe(true);
