@@ -6,7 +6,7 @@ import { sceneStateFrom } from '../ui/scene/adapter.ts';
 import { die } from './actor-life.ts';
 import { SECTION_IDS, type SectionId, theSection } from './config.ts';
 import { living, readDeaths } from './life.ts';
-import { catchLeaving } from './moments.ts';
+import { catchLeaving, looksAs } from './moments.ts';
 import { newGame } from './night.ts';
 import { WatchRun } from './run.ts';
 import type { WatchState } from './state.ts';
@@ -83,4 +83,14 @@ it('asks once a night whether a watcher may leave the wall', () => {
   };
   expect(card(null)).toContain('Kian is climbing down');
   expect(card('family')).toBeNull();
+});
+
+it('says what the light shows of someone who leaves the wall', () => {
+  const of = (signs: object) =>
+    looksAs({
+      life: { sex: 'female' },
+      condition: { outwardSigns: { pain: 0, fear: 0, fatigue: 0, ...signs } },
+    } as never);
+  expect(of({ fear: 0.6, fatigue: 0.7 })).toBe(' She looks afraid and tired.');
+  expect(of({})).toBe(' You cannot see why. You can ask at dawn.');
 });

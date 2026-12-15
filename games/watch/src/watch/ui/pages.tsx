@@ -17,6 +17,7 @@ import type { Frame, FrameVillager, FrameVolume } from '../sim/view.ts';
 import { Icon } from './icons.tsx';
 import { Impressions, Sacks } from './parts.tsx';
 import { PageActions } from './SheetActions.tsx';
+import { DayPace, daysGone, OPEN_DAYS } from './season-wait.ts';
 import type { WatchActions } from './useWatch.ts';
 import { epilogueText, metWords, ordinalWord, picksWords, rootsWords, watchWords } from './words.ts';
 
@@ -150,15 +151,52 @@ export function People({
 export function SeasonPanel({
   frame,
   actions,
+  resting = false,
+  reading = false,
+  onRest,
   onReadingChange,
 }: {
   frame: Frame;
   actions: WatchActions;
+  /** The player has stopped the days. */
+  resting?: boolean;
+  /** Another page holds the clock. */
+  reading?: boolean;
+  onRest?: (on: boolean) => void;
   onReadingChange?: (open: boolean) => void;
 }) {
+  const [pace] = useState(() => new DayPace());
+  const day = daysGone(frame.yearProgress);
+  pace.note(day, performance.now(), !resting && !reading && !frame.card);
+  const minutes = pace.minutesLeft(day);
   if (frame.card) return <SeasonCardView key={frame.card.id} card={frame.card} actions={actions} />;
   return (
     <div className="w-season">
+      <progress
+        className="w-season-bar"
+        max={OPEN_DAYS}
+        value={day}
+        aria-label="Days passed until the next winter"
+      />
+      <p className="w-season-left">
+        {day} of {OPEN_DAYS} days have passed.{' '}
+        {resting
+          ? 'The days are paused.'
+          : minutes === null
+            ? 'Counting how long the rest will take.'
+            : `About ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} until winter.`}
+      </p>
+      {onRest ? (
+        <button type="button" className="w-secondary" onClick={() => onRest(!resting)}>
+          {resting ? 'Let the days go on' : 'Pause the days'}
+        </button>
+      ) : null}
+      <p className="w-note">
+        The village lives by itself until winter. It asks for you when there is something to decide.{' '}
+        {fileSession
+          ? 'Days pass only while this page is open.'
+          : 'You can close this page: days pass only while it is open, and the village goes on from here when you come back.'}
+      </p>
       <VolumeLine v={frame.volume} />
       <p className="w-note w-question">{frame.volume.question}</p>
       <People frame={frame} onReadingChange={onReadingChange} />
@@ -342,8 +380,9 @@ function NextChoice({
         Go on to the {ordinalWord(year)} year
       </button>
       <small id="w-next-year-note">
-        It takes 20 minutes or more until the next winter, and longer on a phone. Time passes only while this
-        page is open. {fileSession ? '' : 'You can leave and continue later.'}
+        It takes about 5 to 15 minutes until the next winter, and longer on a phone. You can pause, and you
+        are asked when there is something to decide.{' '}
+        {fileSession ? '' : 'You can also leave and go on later.'}
       </small>
     </>
   );

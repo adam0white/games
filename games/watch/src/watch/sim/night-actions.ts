@@ -285,7 +285,7 @@ export function applyNightAct(s: WatchState, input: NightInput): boolean {
     section: postSection(pl),
     kind: 'person',
     who: id,
-    text: `${act.label}. Waiting for ${nameOf(s, id)} to answer.`,
+    text: `${act.label}. ${nameOf(s, id)} has not answered yet.`,
     slowed: false,
   });
   return true;
@@ -317,7 +317,7 @@ export function resolveNightRequest(s: WatchState, e: SimEvent, before = s.place
       section: r.section,
       kind: 'person',
       who: e.personId,
-      text: `Heard and accepted: ${nameOf(s, e.personId)} chose to follow your request.`,
+      text: `${nameOf(s, e.personId)} agrees to what you asked.`,
       slowed: false,
     });
   }

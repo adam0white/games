@@ -115,19 +115,18 @@ export function thawProgress(f: Pick<Frame, 'winter' | 'phase'>): string {
   if (!w) return '';
   const left = w.nights - w.night;
   if (f.phase === 'thaw')
-    return 'The watches you control are finished. The usual watches continued until the spring thaw.';
+    return 'Your nights on the wall are over. The village kept its own watch until the spring thaw.';
   const remaining = controlledWatchesLeft(f);
   const count =
     f.phase === 'dawn'
-      ? `You have ${remaining} ${remaining === 1 ? 'watch' : 'watches'} left. `
-      : `You have ${remaining} ${remaining === 1 ? 'watch' : 'watches'} to complete, including this one. `;
+      ? `You have ${remaining} ${remaining === 1 ? 'night' : 'nights'} left to guard. `
+      : `You have ${remaining} ${remaining === 1 ? 'night' : 'nights'} left to guard, counting this one. `;
   if (left <= 0)
     return f.phase === 'dawn'
-      ? 'The watches you control are finished. The usual watches continue until the spring thaw.'
-      : `${count}This is the last watch you control. Then the usual watches continue until the spring thaw.`;
-  if (left <= 2)
-    return `${count}You have a few watches left to control. Then the usual watches continue until the spring thaw.`;
-  return `${count}These are the early watches. The spring thaw is still far off.`;
+      ? 'Your nights on the wall are over. The village keeps its own watch until the spring thaw.'
+      : `${count}This is the last night you guard. Then the village keeps its own watch until the spring thaw.`;
+  if (left <= 2) return `${count}After that the village keeps its own watch until the spring thaw.`;
+  return `${count}The spring thaw is still far off.`;
 }
 
 /** The whole night's loss, independent of how many crossings caused it. */

@@ -51,6 +51,7 @@ import {
   dayOfYear,
   FIRST_DAY,
   fillLeaf,
+  HARVEST_DAY,
   householdCount,
   hungrySpring,
   leaving,
@@ -75,13 +76,16 @@ import { beginRemembering, keepWorks } from './remember.ts';
 import {
   attempt,
   CHOOSING,
+  LATE_TO_BED,
   LIE_DOWN,
+  lateSleep,
   lived,
   MEAL,
   nightSleep,
   offerEach,
   RISE,
   serveMeal,
+  serveMissed,
 } from './rough-day.ts';
 import { nextRandom, UNHURT_QUESTIONS, type WatchState, worldRng } from './state.ts';
 import { fearedSection } from './voices.ts';
@@ -90,7 +94,6 @@ import { closeVolume, openVolume, volumeResolved } from './volume.ts';
 export const SPRING_DAY = 90;
 export const SUMMER_DAY = 180;
 export const AUTUMN_DAY = 270;
-export const HARVEST_DAY = 285;
 export const FAIR_DAY = 300;
 /** The day a dry summer may burn a house. */
 export const FIRE_DAY = 220;
@@ -162,6 +165,7 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
     events = [...s.actorEvents];
   s.actorEvents = [];
   const people = () => actorPeople(s).filter((p) => p.body.alive);
+  const awake = () => people().filter((p) => !p.body.asleep);
   const live = (minute: number) => {
     events.push(
       ...flushActors(s, minute, false, { mode: 'daily' as const, dayMs: 86400000 as const, anchor: 0 }),
@@ -171,23 +175,44 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
   const offer = (offersOf: (p: Person) => Offer[]) => offerEach(s, people(), offersOf);
   for (const p of people())
     if (s.cast[p.id]?.prays || p.id === 'keeper') schedulePrayerDay(s, p.id, day, actorAt(s));
+  const ask = (asked: readonly Person[], reason: string) => {
+    for (const p of asked)
+      actorInput(s, 'decision.requested', {
+        person: p.id,
+        reason,
+        treatment: 'ordinary',
+        offerRevision: offeredRevision(s, p.id),
+      });
+  };
+  // A bad hour can keep a person from lying down when the others do (grief, hunger and lost sleep bring such hours),
+  // and families arrive at midnight. Without a second chance they would be up until the next night.
+  if (!afterNight)
+    for (const from of LATE_TO_BED) {
+      if (start + from > s.minute && awake().length) live(start + from);
+      const late = awake();
+      if (!late.length) break;
+      offerEach(s, late, (p) => [lateSleep(p, day, from)]);
+      ask(late, 'The village sleeps');
+      live(start + from + CHOOSING);
+      offerEach(s, late, () => []);
+    }
   // At a dawn the night's last words may still be on their way: they are heard before the day is offered.
   live(afterNight ? s.minute : start + RISE);
+  if (!afterNight) serveMissed(s, awake(), 'breakfast');
   offer((p) =>
     afterNight ? [morningSleep(p, day), ...dayOffers(s, p, day, routine)] : dayOffers(s, p, day, routine),
   );
-  for (const p of people())
-    actorInput(s, 'decision.requested', {
-      person: p.id,
-      reason: 'An ordinary village day',
-      treatment: 'ordinary',
-      offerRevision: offeredRevision(s, p.id),
-    });
+  ask(people(), 'An ordinary village day');
   live(Math.max(start + RISE, s.minute) + CHOOSING);
   yield [];
   offer(() => []);
   serveMeal(s, people(), day);
   live(start + LIE_DOWN - CHOOSING);
+  serveMissed(
+    s,
+    people().filter((p) => !p.activity),
+    'supper',
+  );
   yield [];
   offer((p) => [nightSleep(p, day)]);
   live(start + LIE_DOWN + CHOOSING);
