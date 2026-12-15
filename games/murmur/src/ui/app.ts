@@ -7,6 +7,7 @@ import { isOutcomesEdition, requireCurrentEdition, START_FRESH, trustBand } from
  */
 
 import { PEOPLE_ACROSS_GAMES, telemetryNotice, telemetryToggle } from '@adam0white/lab-kit';
+import { bothFinished, CALL_SAVE, keepFinished, loadCall } from '../campaign/call/save.ts';
 import { castIntroduction } from '../sim/canonical-cast.ts';
 import { PULL, YOU } from '../sim/dilan-content.ts';
 import { playedFirstWeek } from '../sim/firstweek.ts';
@@ -46,6 +47,7 @@ import type {
   NewInput,
   Page,
 } from '../sim/types.ts';
+import { openCall } from './call.ts';
 import { freshCanonicalWeek } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { gateContinuity, installContinuity, invalidateContinuity } from './continuity.ts';
@@ -577,10 +579,32 @@ function playHalil() {
   openHalil(app, { leave: title, screen: (name) => lab.screen(name) });
 }
 
+/** The call between the two of them opens by itself once, when both stories have been finished here. */
+function playCall(): boolean {
+  const keep = siteStorage();
+  const before = keep && (loadCall(keep)?.before ?? bothFinished(keep));
+  if (!keep || !before) return false;
+  loadGeneration++;
+  destroyScene();
+  cancelAnimationFrame(raf);
+  s = null;
+  openCall(app, {
+    keep,
+    before,
+    look: sceneLook(),
+    sound: readPref('murmur-warning-muted') !== '1',
+    leave: title,
+    screen: (name) => lab.screen(name),
+  });
+  return true;
+}
+
 /** A week whose copy this version refused to open. */
 let refusedWeek = '';
 
 function title() {
+  // Never in front of a message about a week that did not open.
+  if (!toast && !refusedWeek && readPref(CALL_SAVE) === null && playCall()) return;
   ++loadGeneration;
   destroyScene();
   feedbackOpen = false;
@@ -608,11 +632,13 @@ function title() {
         : `${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
       <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
       <div id="new-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>
+      ${readPref(CALL_SAVE) === null ? '' : '<button class="row" id="call">The phone call between Dilan and Halil</button>'}
       <button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>`,
       sceneLook(),
       siteStorage(),
     )}</div>`;
   bindPeople(app, playHalil, siteStorage());
+  document.getElementById('call')?.addEventListener('click', playCall);
   const picture = document.getElementById('title-scene');
   if (picture) {
     // Silent: the room's sounds belong to play.
@@ -1617,6 +1643,8 @@ function ending() {
   cancelAnimationFrame(raf);
   if (!s?.final) return;
   const f = s.final;
+  const keep = siteStorage();
+  if (keep) keepFinished(keep, s);
   const events = recapEvents(s, records());
   const suggestions = anotherWeekSuggestions(
     s,
