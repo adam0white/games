@@ -199,6 +199,15 @@ const KEEPER_SCARE = 0.1;
 export const TOKEN_LINGER = 10;
 /** Chance per minute that a wolf at the foot of the wall bites someone standing there. */
 const BITE_CHANCE = 0.035;
+/**
+ * How many come in each of a night's two waves, by night of the first winter. The raids grow: the first night is small
+ * and the last is the largest. Nights 2 to 5 are sized so that a careful watch still has grain at the last dusk in
+ * about four winters of five (HANDOFF.md has the counts); one raider more in half of their waves left it 5 of 9.
+ */
+const WAVE_SIZE: Record<ThreatKind, readonly number[]> = {
+  wolf: [2, 2, 2, 3, 3, 4],
+  thief: [1, 1, 1, 2, 2, 3],
+};
 /** With the granary empty, the homes raiders get into before the whole village is awake and has barred its doors. */
 const HOMES_A_NIGHT = 2;
 /** Chance that a thief who gets over knocks down someone standing there. */
@@ -363,12 +372,9 @@ export function planNight(s: WatchState): void {
       : `The scout saw strangers ${def.approach}.`;
   const spawns: WatchState['spawns'] = [];
   s.leadCame = [];
-  // The raids grow with the winter: the first night is small and the last is the largest.
   const last = n === s.winter.nights;
   const waveSize = (kind: ThreatKind): number =>
-    (kind === 'wolf' ? 2 + Math.floor((n - 1) / 2) : 1 + Math.floor((n - 1) / 3)) +
-    (n > 1 && nextRandom(r) < 0.5 ? 1 : 0) +
-    (last ? 1 : 0);
+    WAVE_SIZE[kind][Math.min(n, WAVE_SIZE[kind].length) - 1] ?? 1;
   const waves: [number, number][] = [
     [80, 220],
     [300, 540],
