@@ -1112,6 +1112,15 @@ export function GoalPage({
   const begin = () => (onNew ? onNew() : actions.input({ k: 'start' }));
   return (
     <div className="w-page w-goal">
+      {/* First, because the rest of this page can be below the fold on a phone. */}
+      {refused ? (
+        <p role="alert" className="w-soft-fail">
+          The page you were reading did not match its save, so it was not opened. The save was not changed.
+          You can begin a new village.
+        </p>
+      ) : note ? (
+        <p className="w-soft-fail">{note}</p>
+      ) : null}
       <h2>Keep everyone alive and protect the grain until the snow melts in spring.</h2>
       <p>
         You are the Keeper. At dusk, ask watchers to guard posts. At night, carry the lantern, ring the bell
@@ -1129,14 +1138,6 @@ export function GoalPage({
         <button type="button" className="w-menu-row" onClick={() => setSheet('shelf')}>
           The shelf · {kept === 1 ? '1 chronicle' : `${kept} chronicles`} <Decoration kind="chevron" />
         </button>
-      ) : null}
-      {refused ? (
-        <p role="alert" className="w-soft-fail">
-          The page you were reading did not match its save, so it was not opened. The save was not changed.
-          You can begin a new village.
-        </p>
-      ) : note ? (
-        <p className="w-soft-fail">{note}</p>
       ) : null}
       <PageActions>
         {saved || onContinue ? (
