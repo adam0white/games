@@ -17,26 +17,36 @@
 <meta property="og:image:alt" content="Ant Promotion: the promotion choice between Beetle, Fire Ant and Spider">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://play.adamwhite.work/ant-promotion/">
+<link rel="modulepreload" href="./garden3d.js"><link rel="modulepreload" href="../kitchen/vendor/r187/three.module.js"><link rel="modulepreload" href="../kitchen/vendor/r187/three.core.js">
 <link rel="icon" href="/all/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <style>
-  html, body { margin: 0; height: 100%; background: #24451f; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  body { font: 16px/1.4 ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif; color: #fff8e6; }
+  html, body { margin: 0; height: 100%; background: #102a29; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  :root { --ink: #fff6d7; --dim: #bbd4c8; --panel: #092526f0; --line: #ffffff24; --gold: #ffcd45; --hero: clamp(230px, 44dvh, 470px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+  body { font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ink); }
   canvas#c { display: block; width: 100vw; height: 100dvh; position: relative; }
-  canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: none; }
-  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; background: #14280fd9; overflow-y: auto; touch-action: manipulation; }
+  canvas#gl, canvas#garden { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: none; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; background: #071c1dc4; overflow-y: auto; touch-action: manipulation; }
   .screen.on { display: grid; }
   .screen > div { max-width: 24em; width: calc(100% - 1.6em); padding: .8em; box-sizing: border-box; }
-  h1 { font-size: 2.3em; margin: 0 0 .1em; color: #ffe08a; text-shadow: 0 3px 0 #5a3a0c; letter-spacing: .02em; }
-  h2 { font-size: 1.5em; margin: 0 0 .3em; color: #ffe08a; }
+  h1, h2 { font-style: italic; font-weight: 1000; text-transform: uppercase; line-height: 1; color: #fffbdd; paint-order: stroke fill; -webkit-text-stroke: .1em #102a29; text-shadow: 0 .07em #102a29, 0 .12em #102a29, 0 .16em .18em #0004; }
+  h1 { font-size: 2.3em; margin: 0; letter-spacing: -.05em; transform: rotate(-3deg); }
+  h1 span { color: var(--gold); display: block; margin-top: -.06em; }
+  h2 { font-size: 1.65em; margin: 0 0 .35em; letter-spacing: -.03em; overflow-wrap: anywhere; }
   p { margin: .4em 0; }
-  button { font: inherit; color: #fff8e6; background: #ffffff1c; border: 2px solid #ffe08a99; border-radius: 16px; padding: .55em 1.1em; margin: .3em; min-height: 48px; min-width: 9em; touch-action: manipulation; cursor: pointer; }
-  button.main { background: #ffb42a; color: #33200a; border-color: #ffb42a; font-size: 1.2em; font-weight: bold; }
-  button:active { transform: scale(.97); }
+  button { font: inherit; font-weight: 650; color: var(--ink); background: #ffffff14; border: 1px solid #ffffff30; border-radius: 13px; padding: .55em 1.1em; margin: .3em; min-height: 48px; min-width: 9em; touch-action: manipulation; cursor: pointer; }
+  button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  button.main { background: linear-gradient(#ffdf8a, #ffb938); color: #2a1a00; border: 0; border-radius: 16px; font-size: 1.25em; font-weight: 850; padding: .6em 1.1em; box-shadow: 0 5px 0 #b97a12, 0 10px 24px #0005; margin-bottom: .6em; }
+  button:active { transform: translateY(2px); } button.main:active { box-shadow: 0 2px 0 #b97a12; }
+  /* the cards over play: one dark panel, with the meadow still showing round it */
+  #evolve > div, #dead > div, #paused > div, #win > div { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 1.1em .9em; box-shadow: 0 16px 50px #0007; }
+  #dead button, #paused button:not(#langPause), #win button { width: calc(100% - .6em); }
+  #skins, #how, #book, #meadow, #practice { background: linear-gradient(165deg, #23554a, #0a2b2b 56%, #0a2123); }
   .opts { display: flex; gap: 8px; justify-content: center; }
-  .opt { flex: 1 1 0; min-width: 0; margin: 0; padding: .5em .2em; display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
-  .opt canvas { width: 84px; height: 84px; }
-  .opt b { font-size: 1.05em; color: #ffe08a; }
+  .opt { flex: 1 1 0; min-width: 0; margin: 0; border: 2px solid var(--edge, var(--line)); border-radius: 16px; background: linear-gradient(170deg, color-mix(in srgb, var(--edge, #456) 46%, #102a29), #102a29 58%); box-shadow: 0 5px 0 #04181a; padding: .5em .25em .7em; font-weight: 500; display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+  .opt canvas { width: 100%; max-width: 124px; aspect-ratio: 1; margin-bottom: 2px; }
+  .opt.brute { --edge: #f0644e; } .opt.runner { --edge: #ffc03d; } .opt.sneak { --edge: #9b83f0; }
+  .opt b { font-size: 1.05em; color: var(--gold); }
   #pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3em; }
   #pages div { background: #0003; border-radius: .6em; padding: .2em 0 .35em; font-size: .78em; line-height: 1.2; }
   #pages canvas { width: 72px; height: 72px; display: block; margin: auto; }
@@ -56,25 +66,25 @@
   .on2 { border-color: #fff; box-shadow: 0 0 0 3px #ffb42a; }
   #how li { text-align: left; margin: .35em 0; } #how ul { padding-left: 1.2em; margin: .4em 0; }
   .g { color: #8dff8a; font-weight: bold; } .r { color: #ff7a6a; font-weight: bold; } .y { color: #ffe23a; font-weight: bold; }
-  #hud { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: calc(64px + env(safe-area-inset-right)); display: none; pointer-events: none; text-shadow: 0 1px 4px #000; }
+  #hud { position: fixed; top: calc(8px + var(--st)); left: calc(8px + env(safe-area-inset-left)); right: calc(62px + env(safe-area-inset-right)); max-width: 430px; box-sizing: border-box; display: none; pointer-events: none; background: #092526d9; border: 1px solid var(--line); border-radius: 14px; padding: 7px 11px 6px; font-variant-numeric: tabular-nums; }
   #row { display: flex; align-items: center; gap: 8px; }
-  #pct { font-size: 15px; min-width: 2.6em; text-align: right; text-shadow: 0 1px 3px #000; }
-  #bar { flex: 1; height: 16px; border-radius: 9px; background: #00000066; border: 2px solid #fff8e6aa; overflow: hidden; }
-  #fill { height: 100%; width: 0; background: linear-gradient(#ffe23a, #ffb42a); transition: width .15s; }
-  #who { font-size: 17px; font-weight: bold; margin-top: 3px; }
-  #rival { font-size: 14px; font-weight: bold; margin-top: 2px; }
+  #pct { font-size: 14px; min-width: 2.6em; text-align: right; color: var(--gold); }
+  #bar { flex: 1; height: 11px; border-radius: 9px; background: #ffffff1f; overflow: hidden; }
+  #fill { height: 100%; width: 0; border-radius: 9px; background: linear-gradient(#ffe683, #ffae2c); transition: width .15s; }
+  #who { font-size: 15px; font-weight: 750; margin-top: 2px; line-height: 1.25; }
+  #rival { font-size: 13px; font-weight: 750; line-height: 1.25; }
   .quote { font-size: 1.1em; font-style: italic; margin: .5em 0; }
-  .rivalCard { border: 3px solid; border-radius: 14px; padding: .5em .7em; margin: .7em 0; background: #00000040; }
+  .rivalCard { border: 2px solid; border-radius: 14px; padding: .5em .7em; margin: .7em 0; background: #00000040; }
   .rivalCard b { font-size: 1.15em; }
   .small { font-size: .85em; opacity: .9; }
-  #pause { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 46px; height: 46px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; display: none; font-weight: bold; }
-  #power { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 92px; height: 92px; min-width: 0; min-height: 0; margin: 0; padding: 4px; border-radius: 50%; display: none; font-weight: bold; font-size: 14px; line-height: 1.1; border: 3px solid #fff8e6; color: #1d1a14; touch-action: none; }
-  #power.wait { color: #fff8e6; border-color: #ffffff66; }
+  #pause { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 46px; height: 46px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 14px; display: none; font-weight: 800; background: #092526d9; border-color: var(--line); }
+  #power { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 92px; height: 92px; min-width: 0; min-height: 0; margin: 0; padding: 4px; border-radius: 50%; display: none; font-weight: bold; font-size: 14px; line-height: 1.1; border: 3px solid #fff3c4; color: #2a1a00; touch-action: none; box-shadow: inset 0 -7px 0 #b97a1266, inset 0 5px 0 #fff6, 0 5px 0 #6f4a0c, 0 10px 22px #0006; }
+  #power.wait { color: #fff8e6; border-color: #ffffff66; text-shadow: 0 1px 3px #000, 0 0 2px #000; box-shadow: 0 4px 0 #04181a, 0 8px 18px #0005; }
   #power.now { animation: powerNow 0.5s ease-in-out infinite alternate; }
   @keyframes powerNow { to { transform: scale(1.12); box-shadow: 0 0 0 8px #ffd23a55; } }
   @media (prefers-reduced-motion: reduce) { #power.now { animation: none; box-shadow: 0 0 0 8px #ffd23a55; } }
   #power small { display: block; font-size: 11px; font-weight: normal; }
-  #say { position: fixed; left: 0; right: 0; top: 22%; text-align: center; font-size: 22px; font-weight: bold; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 2px 6px #000; padding: 0 1em; }
+  #say { position: fixed; left: 0; right: 0; top: 22%; text-align: center; font-size: 19px; line-height: 1.3; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 2px 0 #102a29, 0 0 5px #06191a, 0 0 12px #06191a; padding: 0 1em; }
   #say.on { opacity: 1; }
   /* the language switch: a globe and the code of the language a press switches to (kit/lang.js). On the menu it sits beside Rules,
      with the "+" that asks for another language, so the title keeps its width; on the pause card it is in the top right corner. */
@@ -94,27 +104,49 @@
   .mpics { display: flex; gap: 2px; flex: none; text-align: center; font-size: .7em; line-height: 1.1; opacity: .95; }
   .mpics canvas { width: 52px; height: 52px; display: block; }
   .mbars { flex: 1; min-width: 0; }
-  .mbars > b { color: #ffe08a; }
+  .mbars > b { color: var(--gold); }
   .mbar { display: flex; align-items: center; gap: .4em; font-size: .9em; }
   .mbar small { flex: 0 0 48%; font-size: .78em; line-height: 1.15; }
   .mtrack { position: relative; flex: 1; height: 10px; border-radius: 5px; background: #ffffff1f; }
   .mtrack::before { content: ''; position: absolute; left: var(--zero); top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #fff8e6; }
   .mtrack span { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
   #meadowReset { font-size: .85em; }
-  /* the menu in groups (owner, 2026-12-05: "organize the menu better"): play, then learn, your meadow, settings; it fits a phone without scrolling */
-  #menu h1 { margin: 0; } #menu h1 + p { margin: .1em 0; } #menu > div > p { margin: .3em 0; }
-  .group { margin: .45em 0 0; }
-  .group h3 { margin: 0 0 .15em; font-size: .7em; letter-spacing: .12em; text-transform: uppercase; opacity: .7; font-weight: bold; }
-  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .3em; }
-  .tiles.three { grid-template-columns: 1fr 1fr 1fr; }
-  .tiles button { margin: 0; min-width: 0; min-height: 44px; padding: .25em .4em; font-size: .88em; line-height: 1.15; }
-  .tiles.three button { font-size: .8em; }
-  .tiles .pair { display: flex; gap: .3em; min-width: 0; } .tiles .pair > :first-child { flex: 1; } /* the kit adds its small + (ask for a language) after the language button */
-  #rulesNote { margin: .35em 0 0; line-height: 1.25; }
+  /* The menu: a close-up of your animal and the next one up over a drop of honey (garden3d.js), Play under it, the rest below in order of
+     use, settings folded. Without WebGL the flat picture of your animal (#hero) takes the scene's place. */
+  #menu { background: linear-gradient(to bottom, #2f7a55 0, #102a29 var(--hero)); background-attachment: local; place-items: start center; }
+  #menu > div { max-width: 480px; width: 100%; padding: 0 16px calc(64px + var(--sb)); }
+  #menu header { position: relative; height: calc(var(--hero) * .93); padding-top: calc(12px + var(--st)); box-sizing: border-box; }
+  #menu h1 { font-size: clamp(38px, 13vw, 62px); margin-top: 26px; } html[lang=tr] #menu h1 { font-size: clamp(36px, 12vw, 58px); }
+  #hero { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 240px; height: 150px; }
+  body.scene #menu { background: linear-gradient(to bottom, transparent calc(var(--hero) * .74), #102a29 var(--hero), #102a29); background-attachment: local; } body.scene #hero { display: none; }
+  body.title #garden { display: block; height: var(--hero); }
+  #menu .tag { margin: 0 0 .5em; font-weight: 650; }
+  #menu #continue { width: 100%; margin: 0 0 14px; font-size: 1.5em; padding: .55em .6em; line-height: 1.15; }
+  #menu #fresh { width: 100%; margin: 0 0 8px; min-height: 44px; }
+  #menuRival, #trophies { margin-bottom: 6px; } #menuRival:empty, #trophies:empty { display: none; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .tiles.three { grid-template-columns: 1fr 1fr 1fr; }
+  .tiles button { margin: 0; min-width: 0; min-height: 48px; padding: .3em .4em; font-size: .92em; line-height: 1.2; } .tiles.three button { font-size: .86em; }
+  #menu .pair { position: absolute; z-index: 1; right: -6px; top: calc(8px + var(--st)); display: flex; align-items: center; } #menu .pair button { min-height: 44px; margin: 0; padding: 0 10px; font-size: .85em; background: #092526d9; } #menu .pair .kit-lang-ask { min-width: 44px; background: none; color: #102a29; font-size: 1.1em; } body:not(.scene) #menu .pair .kit-lang-ask { color: var(--ink); }
+  #more { margin: 8px 0 0; border: 1px solid var(--line); border-radius: 13px; background: #163533; text-align: left; }
+  #more summary { display: flex; align-items: center; gap: 8px; padding: 0 13px; min-height: 46px; cursor: pointer; font-weight: 700; list-style: none; } #more summary::-webkit-details-marker { display: none; }
+  #more summary::before { content: ''; border: 5px solid transparent; border-left: 8px solid var(--ink); margin-right: -3px; flex: none; } #more[open] summary::before { transform: rotate(90deg) translateX(2px); }
+  #more summary small { margin-left: auto; color: var(--dim); font-weight: 600; text-align: right; } #more > div { padding: 0 9px 10px; }
+  #rulesNote { margin: .5em .2em 0; line-height: 1.3; color: var(--dim); }
+  #tryLook { display: none; border: 1px solid #ffcd45a0; border-radius: 13px; background: #092322; padding: 9px 11px; margin: 0 0 10px; text-align: left; line-height: 1.3; } #tryLook.on { display: block; }
+  #tryLook b { color: var(--gold); } #tryLook > div { display: flex; gap: 8px; margin-top: 7px; } #tryLook button { margin: 0; min-width: 0; min-height: 44px; flex: 1; font-size: .92em; } #tryLook #tryYes { background: linear-gradient(#ffdf8a, #ffb938); color: #2a1a00; }
+  @media (min-width: 820px) and (orientation: landscape) {
+    :root { --rail: clamp(380px, 36vw, 500px); }
+    body.title #garden { left: calc(var(--rail) - 20px); width: calc(100vw - var(--rail) + 20px); height: 100dvh; }
+    #menu, body.scene #menu { right: auto; width: var(--rail); background: linear-gradient(165deg, #23554a, #0a2b2b 56%, #0a2123); box-shadow: 10px 0 44px #102a2990; place-items: center; }
+    #menu > div { padding: 18px 28px 56px; box-sizing: border-box; } body.scene #menu header { height: auto; padding: 0 0 26px; } #menu .pair .kit-lang-ask { color: var(--ink); }
+    #menu h1 { font-size: clamp(50px, 5.2vw, 72px); } html[lang=tr] #menu h1 { font-size: clamp(44px, 4.7vw, 64px); }
+  }
+  @media (max-height: 480px) { #menu header { height: auto; min-height: 130px; } }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<canvas id="garden"></canvas>
 <canvas id="c"></canvas>
 <div id="hud"><div id="row"><div id="bar"><div id="fill"></div></div><b id="pct"></b></div><div id="who"></div><div id="rival"></div></div>
 <button id="pause" aria-label="Pause" data-i18n-aria="pause">II</button>
@@ -122,23 +154,20 @@
 <div id="say"></div>
 
 <div id="menu" class="screen on"><div>
-  <h1 data-i18n="title">Ant Promotion</h1>
-  <p data-i18n="tagline">Eat. Grow. Get promoted.</p>
-  <canvas id="hero" width="240" height="150" style="width:112px;height:70px"></canvas>
+  <header><span class="pair"><button id="langMenu" class="language"></button></span><h1 id="name" data-i18n="title">Ant Promotion</h1><canvas id="hero" width="480" height="300"></canvas></header>
+  <p class="tag" data-i18n="tagline">Eat. Grow. Get promoted.</p>
+  <div id="tryLook"><b data-i18n="tryLook">New look: Garden</b><br><span data-i18n="tryLookSay"></span><div><button id="tryYes" data-i18n="tryIt">Try it</button><button id="tryNo" data-i18n="notNow">Keep my look</button></div></div>
+  <button id="continue" class="main"></button>
+  <button id="fresh"></button>
   <div id="menuRival" class="small"></div>
   <div id="trophies" class="small"></div>
   <div id="menuLearned" class="learned" style="display:none"></div>
-  <p><button id="continue" class="main"></button></p>
-  <p><button id="fresh"></button></p>
-  <div class="group"><h3 data-i18n="menuLearn">Learn</h3><div class="tiles">
-    <button id="toHow" data-i18n="howToPlay">How to play</button><button id="toPractice" data-i18n="practice.button">Practice meadow</button>
-  </div></div>
-  <div class="group"><h3 data-i18n="menuYours">Your meadow</h3><div class="tiles three">
-    <button id="toBook"></button><button id="toMeadow"></button><button id="toSkins" data-i18n="toSkins">Ant skins</button>
-  </div></div>
-  <div class="group"><h3 data-i18n="menuSettings">Settings</h3><div class="tiles">
-    <button id="look"></button><button id="sound"></button><button id="rules"></button><span class="pair"><button id="langMenu" class="language"></button></span>
-  </div><p id="rulesNote" class="small"></p></div>
+  <div class="tiles three">
+    <button id="toHow" data-i18n="howToPlay">How to play</button><button id="toPractice" data-i18n="practice.button">Practice meadow</button><button id="toBook"></button>
+  </div>
+  <details id="more"><summary><span data-i18n="menuMore">Settings and more</span><small data-i18n="menuMoreSay">Look · Sound · Rules</small></summary><div><div class="tiles">
+    <button id="look"></button><button id="sound"></button><button id="rules"></button><button id="toSkins" data-i18n="toSkins">Ant skins</button><button id="toMeadow" style="grid-column: 1 / -1"></button>
+  </div><p id="rulesNote" class="small"></p></div></details>
 </div></div>
 
 <div id="skins" class="screen"><div>
@@ -243,7 +272,7 @@ import { stick } from '../kit/stick.js';
 import { hint } from '../kit/hint.js';
 import { lab, agentRun } from '../kit/lab.js'; // lab recording: the rec lines below
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the end cards
-import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #gl' }); // the portraits on the cards zoom with the menu; menus and text zoom, the field does not (WCAG 1.4.4; note #74)
+import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #gl, #garden' }); // the portraits on the cards zoom with the menu; menus and text zoom, the field does not (WCAG 1.4.4; note #74)
 import { t, lang, setLang, apply, animal, skill, trait, line, title as titleOf, sight as sightText, tx, rivalName, tables, EPITHETS, TITLES, LINES, FEAR, KIN } from './words.js'; // English and Turkish
 import { practiceStack, practiceStage, practicePicker, practiceTick, PRACTICE_CD, PREY_SKILLS, HUNTER_WAIT } from './practice.js'; // the practice meadow: any animal, any skill, nothing saved
 import { meadowPage, formOf } from './meadow-page.js'; // the meadow evolves with how you play (meadow.js); its words are in meadow-words.js
@@ -257,13 +286,15 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 // wild: Wild rules are the default from 2026-11-23 (tester t1, note #88). A save that already holds wild: false keeps Classic.
 // nem: the living rival (null when there is none). trophies: rivals eaten. gens: how many rivals there have been. Saves from before the rival have none of the three.
 let save = { skin: { c: COLOURS[0], p: 'plain' }, stack: [ANT], xp: 0, sound: true, look: 1, seen: [], wild: true, nem: null, trophies: [], gens: 0, old: [] }; // old: the top animals of the last climb, still to be eaten (note #201); absent in older saves
-const blank = JSON.parse(JSON.stringify(save)), loadedSave = readJson(KEY, {});
-Object.assign(save, loadedSave);
+const blank = JSON.parse(JSON.stringify(save)), loadedSave = readJson(KEY, {}), firstVisit = readJson(KEY, null) === null;
+Object.assign(save, loadedSave); if (firstVisit) save.look = 5; // a new player starts in the Garden look; a save from before without a look stays Cartoon
 save.skin = {
   c: COLOURS.includes(save.skin?.c) ? save.skin.c : COLOURS[0],
   p: PATTERNS.some(([p]) => p === save.skin?.p) ? save.skin.p : 'plain',
 };
-if (query.has('look')) save.look = Number(query.get('look')); // ?look=0 flat, 1 cartoon, 2 soft, 3 3D, 4 living
+if (!LOOKS[save.look]) save.look = 1;
+let ownLook = save.look; // what the save should say, when ?look= or a lost picture shows another
+if (query.has('look')) save.look = Number(query.get('look')); // ?look=0 flat, 1 cartoon, 2 soft, 3 3D, 4 living, 5 garden
 if (!LOOKS[save.look]) save.look = 1;
 if (query.has('wild')) save.wild = query.get('wild') === '1'; // ?wild=1 wild rules, ?wild=0 classic
 setLook(save.look);
@@ -292,8 +323,8 @@ function refreshProgress() {
 function store(preference) {
   if (practice) return;
   const latest = readJson(KEY, {});
-  if (preference) { writeJson(KEY, { ...latest, ...preference }); return; }
-  const next = { ...latest };
+  if (preference) { if (preference.look !== undefined) ownLook = preference.look; writeJson(KEY, { look: ownLook, ...latest, ...preference }); return; }
+  const next = { look: ownLook, ...latest }; // the first save must hold the look, or the next visit would take this player for an older one
   for (const key of progressKeys) next[key] = save[key];
   if (writeJson(KEY, next)) savedProgress = progress(next);
 }
@@ -347,6 +378,10 @@ function burst(x, y, colours, n, speed, size) {
   }
 }
 
+function petals() { // a promotion throws petals and gold from the new animal
+  if (calm || !s) return; const p = s.player; burst(p.x, p.y, ['#ffc4d4', '#ffcd45', '#fff6d7', '#ff9fb8', '#b4da44'], 44, 330, 6);
+}
+
 // ---------- screens
 const cards = screens(['menu', 'skins', 'how', 'book', 'evolve', 'dead', 'paused', 'win', 'meadow', 'practice']);
 function show(name) {
@@ -361,7 +396,14 @@ function show(name) {
   if (name === 'menu') menu();
   pad.drop(); keys.clear(); last = 0;
 }
+// The title in two colours: the first word, then the rest.
+function dressTitle() { const [first, ...rest] = t('title').split(' '); $('name').replaceChildren(first + ' ', Object.assign(document.createElement('span'), { textContent: rest.join(' ') })); }
+const ASK_KEY = 'ant-promotion:garden'; // { asked: true } once the player has answered the offer of the new look; the save is untouched
+const offerLook = () => !firstVisit && save.look !== 5 && G !== false && !readJson(ASK_KEY, null)?.asked;
+$('tryYes').onclick = () => { writeJson(ASK_KEY, { asked: true }); wearLook(5); rec.event('look', { to: 5, how: 'offer' }); }; $('tryNo').onclick = () => { writeJson(ASK_KEY, { asked: true }); rec.event('look', { to: save.look, how: 'kept' }); menu(); };
+function wearLook(n) { save.look = n; setLook(n); L4.clear(); store({ look: n }); menu(); }
 function menu() {
+  $('tryLook').classList.toggle('on', offerLook());
   const F = FORMS[save.stack.at(-1)], going = save.stack.length > 1;
   $('continue').textContent = going ? t('continueAs', nameVars(F.name)) : t('play');
   $('fresh').style.display = going || save.nem ? '' : 'none'; $('fresh').textContent = t('newGame'); // an Ant with a rival can still start clean
@@ -374,9 +416,10 @@ function menu() {
   r.style.color = n ? n.persona.colour : '';
   const names = list => list.map(x => rivalName(x.name)).join(', ');
   $('trophies').textContent = won.length ? t('trophies', { list: won.length > 4 ? t('trophiesMany', { n: won.length, list: names(won.slice(-4)) }) : names(won) }) : '';
-  portrait($('hero'), F, 30);
+  portrait($('hero'), F, 62); titleCast = null;
 }
 function portrait(canvas, F, r, t = 0, skin = save.skin) {
+  if (save.look === 5 && G && canvas.id !== 'hero') { G.portrait(canvas, F, skin); if (F.ev) { const x = canvas.getContext('2d'); x.translate(canvas.width / 2, canvas.height / 2); mp.marks(x, F, r); } return; }
   const x = canvas.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, canvas.width, canvas.height);
   const wide = F.kind === 'bird' ? 2.3 : F.kind === 'snake' ? (F.f.long ? 3.2 : 2.2) : 2.2, fit = Math.min(r, canvas.height / 2 / wide * 1.9, canvas.width / 2 / wide);
   x.translate(canvas.width / 2 + (F.kind === 'snake' ? fit * 1.6 : F.kind === 'quad' ? fit * 0.4 : 0), canvas.height / 2); x.rotate(-0.25);
@@ -422,15 +465,15 @@ function offer() {
   $('evolveSay').textContent = t('evolveSay', nameVars(me(s).name));
   const box = $('opts'); box.textContent = '';
   s.choosing.forEach((F, i) => {
-    const b = document.createElement('button'); b.className = 'opt';
-    const pic = document.createElement('canvas'); pic.width = pic.height = 168; portrait(pic, F, 34);
+    const b = document.createElement('button'); b.className = 'opt ' + F.role;
+    const pic = document.createElement('canvas'); pic.width = pic.height = 248; portrait(pic, F, 50);
     const pace = t('pace.' + F.pace);
     b.append(pic, Object.assign(document.createElement('b'), { textContent: animal(F.name) }), Object.assign(document.createElement('small'), { textContent: t('powerPace', { p: F.power, pace }) }), Object.assign(document.createElement('small'), { textContent: trait(F.trait) }), Object.assign(document.createElement('small'), { textContent: skillFor(F) ? t('skillIs', { label: skill(skillFor(F).label) }) : '', style: 'color:#ffd23a' }));
     if (skillFor(F)) b.append(Object.assign(document.createElement('small'), { className: 'does', textContent: t('does.' + F.name) }));
     const k = s.player.stack.filter(id => FORMS[id].role === F.role).length; // earlier picks of this kind make this one better
     if (k && F.role === 'runner') b.append(Object.assign(document.createElement('small'), { textContent: t('fastAgain', { n: Math.round((fastBoost(k + 1) - 1) * 100) }), style: 'color:#8dff8a' }));
     if (k && F.role === 'sneak') b.append(Object.assign(document.createElement('small'), { textContent: t('sneakyAgain', { n: Math.round((1 - SAME_SNEAK ** k) * 100) }), style: 'color:#8dff8a' }));
-    b.onclick = () => { if (!s.choosing) return; choose(s, i); skillTip = skillFor(F) ? 3 : 0; save.stack = s.player.stack.slice(); save.xp = 0; keepNem(); const fresh = !save.seen.includes(F.id); saw(save.stack); store(); blip(520, 0.3, 'triangle', 0.14, 500); blip(660, 0.9, 'sine', 0.1, 1400); beam = 1; beamColour = bright(F.e) ? F.e : bright(F.c) ? F.c : '#ffe27a'; buzz([20, 30, 60]); hud(); show('play'); say(fresh ? t('newInBook', { name: animal(F.name) }) : t('youAreNow', nameVars(F.name))); };
+    b.onclick = () => { if (!s.choosing) return; choose(s, i); skillTip = skillFor(F) ? 3 : 0; save.stack = s.player.stack.slice(); save.xp = 0; keepNem(); const fresh = !save.seen.includes(F.id); saw(save.stack); store(); blip(520, 0.3, 'triangle', 0.14, 500); blip(660, 0.9, 'sine', 0.1, 1400); petals(); beam = 1; beamColour = bright(F.e) ? F.e : bright(F.c) ? F.c : '#ffe27a'; buzz([20, 30, 60]); hud(); show('play'); say(fresh ? t('newInBook', { name: animal(F.name) }) : t('youAreNow', nameVars(F.name))); };
     box.append(b);
   });
   show('evolve');
@@ -475,7 +518,7 @@ function back(restart) {
 $('continue').onclick = () => { unlock(); start(false); }; $('fresh').onclick = () => { unlock(); start(true); };
 $('toSkins').onclick = () => { skins(); show('skins'); }; $('toHow').onclick = () => show('how'); $('toBook').onclick = () => { book(); show('book'); };
 $('rules').onclick = () => { save.wild = !save.wild; store({ wild: save.wild }); menu(); say(t(save.wild ? 'rulesSayWild' : 'rulesSayClassic')); };
-$('look').onclick = () => { save.look = (save.look + 1) % LOOKS.length; setLook(save.look); L4.clear(); store({ look: save.look }); menu(); };
+$('look').onclick = () => { wearLook((save.look + 1) % LOOKS.length); rec.event('look', { to: save.look, how: 'button' }); };
 $('sound').onclick = () => { save.sound = !save.sound; store({ sound: save.sound }); menu(); blip(660); };
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
 for (const b of document.querySelectorAll('.toMenu')) b.onclick = () => { if (s?.dead) revive(s, false); riseNow = false; if (s) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } s = null; show('menu'); };
@@ -497,7 +540,7 @@ const rec = lab('ant-promotion', { notice: 'b' }), notice = rec.notice($('menu')
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 for (const id of ['menu', 'dead', 'win']) hubLink($(id).firstElementChild, { lang });
 const life = () => s ? { level: level(s), form: me(s).name, xp: s.player.xp } : null;
-for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winOn', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, ...life() }));
+for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winOn', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, look: save.look, ...life() }));
 document.addEventListener('click', e => { if (e.target.closest?.('.toMenu')) rec.end('menu', life()); }, true);
 $('opts').addEventListener('click', e => { if (e.target.closest('.opt')) rec.event('promote', life()); });
 $('skins').addEventListener('click', e => { if (e.target.closest('button:not(.back)')) rec.event('skin', save.skin); });
@@ -689,7 +732,7 @@ function skillMarks(p, F, now) {
 }
 function skillMarks3(R, p, F, now) {
   for (const z of s.zones) { R.ring(z.x, z.y, 0, z.r, R.rgb(ZONE[z.k]), 0.16 + 0.12 * Math.min(1, z.t)); R.ring(z.x, z.y, z.r - 3, z.r, R.rgb(ZONE[z.k]), 0.8); }
-  for (const it of s.items) { const c = it.k === 'wolf' || it.k === 'fox' ? R.rgb(FORMS[it.f].c) : R.rgb(THING[it.k]); R.ball(it.x, it.r, it.y, it.r, 0, 0, it.r, it.r, c); if (it.k === 'wolf' || it.k === 'fox') R.ring(it.x, it.y, it.r * 1.5, it.r * 1.5 + 2.5, [1, 0.82, 0.23], 0.9); }
+  for (const it of s.items) { if (R.garden && it.f !== undefined && it.k !== 'meal') { R.animal(FORMS[it.f], it.x, it.y, it.a ?? Math.atan2(it.vy || 0, it.vx || 1), { phase: now / 400 }); R.ring(it.x, it.y, it.r * 1.5, it.r * 1.5 + 2.5, [1, 0.82, 0.23], 0.9); continue; } const c = it.k === 'wolf' || it.k === 'fox' ? R.rgb(FORMS[it.f].c) : R.rgb(THING[it.k]); R.ball(it.x, it.r, it.y, it.r, 0, 0, it.r, it.r, c); if (it.k === 'wolf' || it.k === 'fox') R.ring(it.x, it.y, it.r * 1.5, it.r * 1.5 + 2.5, [1, 0.82, 0.23], 0.9); }
   for (const m of s.mobs) if (m.fx || m.mark || m.venom > 0) { const M = FORMS[m.f]; R.ring(m.x, m.y, M.r * 1.4, M.r * 1.4 + 3, R.rgb(m.mark ? '#ff8a1a' : m.venom > 0 || m.fx?.sap ? '#9ae05a' : m.fx?.go === 'away' ? '#ffffff' : '#c9a0ff'), 0.9, 8, now / 300); }
   if (p.fx && !s.dead) R.ring(p.x, p.y, F.r * 2.2, F.r * 2.2 + 4, [1, 0.82, 0.23], Math.max(0.25, p.fx.t / p.fx.t0));
 }
@@ -702,10 +745,12 @@ function edgeArrow(a, colour, z = 1) { // an arrow at the edge of the screen, po
 const OLD_COLOUR = '#b9a8ff'; let oldTaught = false; // the first skill of a visit is explained once
 function draw(now) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const three = !!s && use3d(); $('gl').style.display = three ? 'block' : 'none';
+  const three = !!s && use3d(), scene = !s && mode === 'menu' && !!G; $('gl').style.display = three && save.look === 3 ? 'block' : 'none';
+  $('garden').style.display = scene || three && save.look === 5 ? 'block' : 'none'; if (scene !== titled) { titled = scene; document.body.classList.toggle('title', scene); document.body.classList.toggle('scene', scene); }
+  if (scene) { g.clearRect(0, 0, W, H); const c = $('garden'); titleCast ??= casting(); G.title(now, c.clientWidth, c.clientHeight, ...titleCast); return; }
   hudBottom = $('hud').getBoundingClientRect().bottom;
   if (three) return draw3d(now);
-  if (!s) { g.fillStyle = '#3f6a34'; g.fillRect(0, 0, W, H); return; }
+  if (!s) { g.fillStyle = '#102a29'; g.fillRect(0, 0, W, H); return; }
   const p = s.player, F = me(s), N = s.nemesis, persona = P();
   zoom = Math.sqrt(W * H) / (480 + 14 * level(s)) / (s.player.fx?.view || 1);
   const sx = shake > 0 ? (Math.random() - 0.5) * shake * 14 : 0;
@@ -844,7 +889,17 @@ function lightBeam(me) {
 let R3 = null;
 $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); R3 = false; });
 $('gl').addEventListener('webglcontextrestored', () => { R3 = null; });
+// The Garden look and the title scene share one three.js canvas. G: null while it loads (play is Cartoon until then), false when it cannot run.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let G = null, titled = false, titleCast = null, biteAt = -999;
+const casting = () => { const F = FORMS[save.stack.at(-1)], find = (lv, role) => FORMS.find(f => f.level === lv && f.role === role); return [F, find(F.level + 1, 'brute') || FORMS[ANT], save.skin, find(F.name === 'Wasp' ? 8 : 3, 'runner')]; }; // you, the next one up, and a passer-by
+function noGarden(lost) { G = false; if (save.look === 5) { save.look = 1; setLook(1); if (!lost) store({ look: 1 }); say(t('no3d')); } if (mode === 'menu') menu(); } // a lost picture is Cartoon for this visit; a device without WebGL keeps Cartoon
+$('garden').addEventListener('webglcontextlost', e => { e.preventDefault(); noGarden(true); });
+(async () => {
+  try { const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw 0; probe.getExtension('WEBGL_lose_context')?.loseContext(); const { createGarden } = await import('./garden3d.js'); if (G === null) G = createGarden($('garden'), WORLD, { calm }); }
+  catch (e) { if (e) console.warn('Garden look unavailable', e); noGarden(false); }
+})();
 function use3d() {
+  if (save.look === 5) return !!G;
   if (save.look !== 3) return false;
   if (R3 === null) R3 = create3D($('gl'), WORLD) || false;
   if (!R3) { save.look = 1; setLook(1); store({ look: 1 }); say(t('no3d')); }
@@ -853,13 +908,13 @@ function use3d() {
 const pose = (M, ph) => M.kind === 'bird' ? { flat: M.r * (0.9 + Math.sin(ph * 2) * 0.08) } : { lift: Math.abs(Math.sin(ph * 3)) * M.r * 0.07, squash: M.kind === 'bug' ? 0.62 : M.kind === 'snake' ? 0.8 : 0.72 };
 const GREEN = [[0.2, 0.42, 0.14], [0.26, 0.5, 0.18]];
 function draw3d(now) {
-  const p = s.player, F = me(s), R = R3, rec = R.recorder;
+  const p = s.player, F = me(s), R = save.look === 5 ? G : R3, rec = R.recorder;
   zoom = Math.sqrt(W * H) / (480 + 14 * level(s)) / (s.player.fx?.view || 1);
   const jolt = shake > 0 ? (Math.random() - 0.5) * shake * 14 / zoom : 0;
-  R.begin(W, H, dpr, p.x + jolt, p.y, W / zoom);
+  R.begin(W, H, dpr, p.x + (calm ? 0 : jolt), p.y, W / zoom);
   const vw = W / zoom / 2 + 240, vh = H / zoom / 2 + 420, edge = [], cell = 90;
   // grass, stones and flowers, from the same pattern as the flat meadow
-  for (let gx = Math.max(0, Math.floor((p.x - vw) / cell)); gx <= Math.min(WORLD / cell - 1, Math.floor((p.x + vw) / cell)); gx++) for (let gy = Math.max(0, Math.floor((p.y - vh) / cell)); gy <= Math.min(WORLD / cell - 1, Math.floor((p.y + vh) / cell)); gy++) {
+  if (!R.garden) for (let gx = Math.max(0, Math.floor((p.x - vw) / cell)); gx <= Math.min(WORLD / cell - 1, Math.floor((p.x + vw) / cell)); gx++) for (let gy = Math.max(0, Math.floor((p.y - vh) / cell)); gy <= Math.min(WORLD / cell - 1, Math.floor((p.y + vh) / cell)); gy++) {
     const a = hash(gx, gy), b = hash(gy + 77, gx + 13), x = (gx + 0.15 + a * 0.7) * cell, y = (gy + 0.15 + b * 0.7) * cell, sway = Math.sin(now / 700 + gx * 1.7 + gy) * 1.6;
     if (a < 0.45) for (const k of [-5, 0, 5]) R.rod(x + k, 0, y, x + k * 1.7 + sway, 10 + b * 6 - Math.abs(k) * 0.4, y - 1, 1.1, GREEN[k ? 0 : 1]);
     else if (a < 0.6) R.ball(x, 2.5 + b * 2, y, 7 + b * 6, 0, 0, 5 + b * 4, 4 + b * 3, [0.56, 0.56, 0.5]);
@@ -883,7 +938,9 @@ function draw3d(now) {
       else R.ring(m.x, m.y, M.r * 2 - 2, M.r * 2 + 2, c, 0.35 + 0.6 * aim.k);
     }
     if (C && hiddenFromPlayer(C, m, M, p, F)) { eyes3d(R, m.x, m.y, m.a, M.r); continue; } // creeping in tall grass: only its eyes
-    rec.start(m.x, m.y, m.a, M.r, pose(M, m.ph)); drawForm(rec, M, M.r, m.ph, null, 0); mp.marks3d(R, m, M);
+    if (R.garden) R.animal(M, m.x, m.y, m.a, { phase: m.ph, squash: m.stun > 0 ? 0.7 : m.pounce ? 0.86 : 1, lift: m.pounce ? M.r * 0.5 : 0, size: m.nem ? 1.08 : 1 });
+    else { rec.start(m.x, m.y, m.a, M.r, pose(M, m.ph)); drawForm(rec, M, M.r, m.ph, null, 0); }
+    mp.marks3d(R, m, R.garden ? { ...M, r: R.top(M) / 1.05 } : M);
   }
   for (const m of s.mobs) if (m.chase && !m.chase.gone && Math.abs(m.x - p.x) < vw && Math.abs(m.y - p.y) < vh) { // who is chasing whom: a dotted red line on the ground
     const dx = m.chase.x - m.x, dy = m.chase.y - m.y, n = Math.floor(Math.hypot(dx, dy) / 14);
@@ -899,11 +956,13 @@ function draw3d(now) {
     if (p.safe > 0) R.ring(p.x, p.y, F.r * 1.8, F.r * 1.8 + 3, [0.6, 0.85, 1], 0.5 + 0.3 * Math.sin(now / 90));
     R.ring(p.x, p.y, F.r * 1.5, F.r * 1.5 + 2.6, save.skin.c === '#3a2a22' ? [1, 0.97, 0.9] : R.rgb(save.skin.c), 0.95, 12, now / 900);
     if (C && playerHidden(C, p)) eyes3d(R, p.x, p.y, p.a, F.r); // hidden in the grass: the blades cover you, your eyes show
-    rec.start(p.x, p.y, p.a, F.r, pose(F, p.ph)); drawForm(rec, F, F.r, p.ph, save.skin, 0);
+    const bite = Math.max(0, 1 - (now - biteAt) / 220); // a meal squashes the eater and lights it for a moment
+    if (R.garden) R.animal(F, p.x, p.y, p.a, { phase: p.ph, look: save.skin, glow: bite * 0.16, squash: 1 + (calm ? 0 : Math.sin(bite * Math.PI) * 0.2) });
+    else { rec.start(p.x, p.y, p.a, F.r, pose(F, p.ph)); drawForm(rec, F, F.r, p.ph, save.skin, 0); }
   }
-  R.end();
+  R.end(now);
   g.clearRect(0, 0, W, H);
-  const size = 15, high = M => M.r * (M.kind === 'bird' ? 2.6 : 1.7);
+  const size = 15, high = M => R.garden ? R.top(M) : M.r * (M.kind === 'bird' ? 2.6 : 1.7);
   for (const m of s.mobs) {
     const M = formOf(s, m); if (Math.abs(m.x - p.x) > vw || Math.abs(m.y - p.y) > vh) continue;
     const [x, y] = R.project(m.x, high(M), m.y), strong = powerOf(m) > F.power;
@@ -935,7 +994,7 @@ function frame(now) {
         if (e.t === 'coverTeach' && !practice) writeJson(COVER_KEY, { taught: true }); // shown once: later climbs meet rocks without the staged hunter
         if (e.t === 'eat') {
           const M = FORMS.find(f => f.name === e.name);
-          streak = now - streakAt < 4000 ? streak + 1 : 1; streakAt = now; buzz(12);
+          streak = now - streakAt < 4000 ? streak + 1 : 1; streakAt = biteAt = now; buzz(12);
           floats.push({ x: e.x, y: e.y, text: '+' + e.gain + (streak > 2 ? t('inARow', { n: streak }) : ''), age: 0, ...(e.nem ? { c: glowColour, big: 1.8 } : {}) }); burst(e.x, e.y, [M.c, M.d, M.e, '#ffffff'], 16, 110 + M.r * 6, Math.max(3.5, M.r * 0.32));
           bits.push({ ring: 1, x: e.x, y: e.y, r: Math.max(8, M.r), c: '#ffe23a', age: 0, life: 0.35 });
           crunch(0.1, 0.22, 1400 + Math.random() * 900); blip((300 + e.gain * 90) * 2 ** (Math.min(streak - 1, 12) / 12), 0.09, 'square', 0.06, 200); save.xp = s.player.xp; hud();
@@ -1033,7 +1092,7 @@ const noticeText = notice?.firstChild, noticeEn = noticeText?.data, toggleText =
 function translatePage() {
   const en = lang() === 'en';
   document.title = t('title');
-  apply();
+  apply(); dressTitle();
   howItems.forEach((li, i) => { li.innerHTML = en ? howEn[i] : tables[lang()]?.how?.[i] ?? howEn[i]; });
   if (noticeText && !notice.dataset.style) noticeText.data = en ? noticeEn : t('labNotice') + ' '; // a styled notice (?notice=) follows <html lang> itself
   const privacy = notice?.dataset.style ? null : notice?.querySelector('a'); if (privacy) privacy.textContent = t('privacy');
@@ -1068,7 +1127,7 @@ translatePage();
 
 addEventListener('storage', e => { if (e.key === KEY && mode === 'menu') { refreshProgress(); menu(); } });
 addEventListener('pagehide', () => { if (s && !s.dead) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } });
-if (agentRun()) window.__ant = { get s() { return s; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
+if (agentRun()) window.__ant = { get s() { return s; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get garden() { return save.look === 5 && G || null; }, get gardenState() { return G; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
 show('menu'); requestAnimationFrame(frame);
 </script>
 <script src="/notes/button.js" defer></script>

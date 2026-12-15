@@ -116,7 +116,8 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
   const colours = new Map(), rgb = hex => { let v = colours.get(hex); if (!v) { C.set(hex.slice(0, 7)); colours.set(hex, v = [C.r, C.g, C.b]); } return v; };
   const more = m => { if (m.count < m.instanceMatrix.count) return m; const n = new T.InstancedMesh(m.geometry, m.material, m.count * 2); n.instanceMatrix.array.set(m.instanceMatrix.array); n.setColorAt(0, C); n.instanceColor.array.set(m.instanceColor.array); n.count = m.count; n.frustumCulled = false; n.castShadow = m.castShadow; scene.remove(m); m.dispose(); scene.add(n); return n; };
   const api = {
-    garden: true, rgb, get tier() { return tier; }, set tier(n) { tier = n; sun.castShadow = tier === 0; },
+    garden: true, rgb, top: F => Math.min(2.7, animalGeometry(F).g.boundingBox.max.y) * F.r, // how high a number must sit to clear the body
+    get tier() { return tier; }, set tier(n) { tier = n; sun.castShadow = tier === 0; },
     begin(w, h, dpr, tx, ty, span) { // the same camera as look3d.js, so as much of the meadow is on the screen
       fit(w, h); for (const m of store.values()) m.count = 0; balls.count = rods.count = shade.count = decals.n = plates.n = 0;
       const D = span / (2 * Math.tan(FOV / 2) * w / h); cam.aspect = w / h; cam.near = D * 0.2; cam.far = D * 4; cam.updateProjectionMatrix(); cam.position.set(tx, D * Math.sin(PITCH), ty + D * Math.cos(PITCH)); cam.lookAt(tx, 0, ty); cam.updateMatrixWorld(); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
