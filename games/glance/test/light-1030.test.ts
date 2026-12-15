@@ -556,7 +556,7 @@ describe('F-2349 the existing optional talk, named without answering Morgan', ()
   it('the question fixture is the exact native current-engine replay', () => {
     const bytes = readFileSync('test/fixtures/dai-morgan-seed7-1511.json.gz');
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(
-      '0e69d7ff5a4fc41d7fd85b1b76f600d575e04c8dce2b84f65e86b06e4a9569e4',
+      '099555e8b8f2eeb22f640a546e79b4454190c26cef886621fde65d8a8d1858c9',
     );
     const state = replay(7, [], 1510);
     const asked = () =>
