@@ -1,5 +1,5 @@
 /**
- * Begin at the second week (pass@9): a steady hand runs week 1 with a fixed host policy whose decisions are
+ * Begin at the second week: a steady hand runs week 1 with a fixed host policy whose decisions are
  * ordinary inputs, so the notebook replays exactly. Returns the state on Sunday of week 1, phase 'sunday'.
  */
 import { advanceSlices } from './host-policy.ts';
@@ -48,7 +48,7 @@ export function* beginAtWeekTwoSlices(
       return s;
     }
     if (turns === 10000) throw new Error('The first-week host run exceeded 10000 turns.');
-    yield* advanceSlices(s, 'flex-chef', 'promise-none');
+    yield* advanceSlices(s, 'flex', 'promise-none');
     yield s.minute;
   }
   throw new Error('The first-week host run did not finish.');
@@ -59,7 +59,7 @@ export const beginAtWeekTwo = (...args: Parameters<typeof beginAtWeekTwoSlices>)
 /**
  * After the player's first Sunday choices, run the preceding nights with ordinary host inputs.
  * Stop at the earliest promised party's board (or the earliest party if none was promised).
- * The player owns that board; `runToSeating` then hands them the service shortly before the party sits.
+ * The player owns that board; `runToSeatingSlices` then hands them the service shortly before the party sits.
  */
 export function* firstPartyBoardSlices(s: GameState): Slices<Booking> {
   const parties = (s.bookings ?? []).filter((b) => b.week === 2);
@@ -70,7 +70,7 @@ export function* firstPartyBoardSlices(s: GameState): Slices<Booking> {
     if (s.phase === 'board' && s.night === target.night) return target;
     if (s.lost || s.phase === 'end' || s.night > target.night)
       throw new Error('The host did not reach the first party board.');
-    yield* advanceSlices(s, 'flex-chef', 'promise-none');
+    yield* advanceSlices(s, 'flex', 'promise-none');
     yield s.minute;
   }
   throw new Error('The first-party host run exceeded 10000 turns.');
@@ -90,10 +90,8 @@ export function* runToSeatingSlices(s: GameState, target: Pick<Booking, 'night' 
   const until = target.at - HANDOVER_LEAD;
   for (let turns = 0; turns < 10000; turns++) {
     if (s.phase !== 'service' || s.night !== target.night || s.minute >= until) return;
-    yield* advanceSlices(s, 'flex-chef', 'promise-none');
+    yield* advanceSlices(s, 'flex', 'promise-none');
     yield s.minute;
   }
   throw new Error('The first-party host run exceeded 10000 turns.');
 }
-export const runToSeating = (...args: Parameters<typeof runToSeatingSlices>): void =>
-  drain(runToSeatingSlices(...args));

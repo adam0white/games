@@ -25,8 +25,8 @@ for (const [width, height] of [
         }
         return originalFetch(input, init);
       };
-      const { openFeedback } = await new Function('return import("/src/ui/feedback.ts")')();
-      const { createLab } = await new Function('return import("/@id/@adam0white/lab-client")')();
+      const { openFeedback } = await new Function('return import("/pass/src/ui/feedback.ts")')();
+      const { createLab } = await new Function('return import("/pass/@id/@adam0white/lab-client")')();
       const lab = createLab({
         game: 'pass-feedback-control',
         endpoint: `${location.origin}/feedback-mock`,

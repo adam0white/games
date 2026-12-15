@@ -69,8 +69,7 @@ describe('board presentation choices', () => {
     expect(earlyCoverageWarnings(s, moved)).toEqual([]);
     const covered = rows.map((row) => ({ ...row, cover: row.cook === 'selim' ? 'dilek' : 'selim' }));
     expect(earlyCoverageWarnings(s, covered)).toEqual([]);
-    // Historical editions and Thursday onward keep their own words.
-    expect(earlyCoverageWarnings({ ...s, version: 'pass@17' }, rows)).toEqual([]);
+    // Thursday onward has no early table.
     expect(earlyCoverageWarnings({ ...s, night: 4 }, rows)).toEqual([]);
   });
   it('names the time the station really empties when a break starts after 18:12 (F-2168)', () => {

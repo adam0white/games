@@ -10,7 +10,7 @@ import {
 } from '@adam0white/lab-client';
 import { AUTHORITY, CAST, digest, type KitchenChapter, keyOf } from './cast-chapter.ts';
 import { HF4_ACTIONS, HF4_OPENING } from './hf4-authoring.ts';
-import { communityRun, freshCommunity, isHF4, type Person, stageRetainedVisitor } from './hf4-person.ts';
+import { communityRun, freshCommunity, type Person, stageRetainedVisitor } from './hf4-person.ts';
 
 const same = (a: unknown, b: unknown) => canonicalPersona(a) === canonicalPersona(b);
 export async function prepareHF4KitchenChapter(
@@ -93,7 +93,6 @@ export async function prepareHF4KitchenChapter(
   };
 }
 export function hf4ReleaseProjection(p: Person) {
-  if (!isHF4(p)) throw new Error('This person belongs to a historical chapter.');
   const cast = CAST.find((c) => c.castId.split('.')[2] === p.id);
   if (!cast) throw new Error('Unallocated kitchen person.');
   const run = communityRun(p),

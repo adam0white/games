@@ -39,15 +39,6 @@ function work(s: ReturnType<typeof setup>, id: string, station: Station) {
 }
 
 describe('serviceStatus', () => {
-  it('keeps pass@7 agreed station gaps informational', () => {
-    const s = setup();
-    s.version = 'pass@7';
-    s.tickets = [ticket()];
-    expect(serviceStatus(s)).toEqual({
-      text: 'The grill has nobody in tonight’s plan.',
-      needsResponse: false,
-    });
-  });
   it('keeps the chef\u2019s "leave it empty" answer visible while the absence continues (F-2166)', () => {
     const s = setup();
     s.version = 'pass@20';

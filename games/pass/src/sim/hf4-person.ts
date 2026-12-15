@@ -1,4 +1,4 @@
-/** Historical HF3 dispatch plus public HF4 views for the current kitchen. No HF kernels live here. */
+/** The kitchen's people, read and moved through the framework's public calls. */
 
 import type {
   DeepReadonly,
@@ -17,26 +17,29 @@ import {
   kitchenSpec,
 } from './hf4-authoring.ts';
 import { type KitchenCheckpoint, KitchenRun, type KitchenWorld, MINUTE_MS } from './hf4-run.ts';
-import type * as historical from './historical-api.ts';
 import type {
   Affordance,
+  BodyReadout,
+  Commitment,
   DecisionRecord,
+  Outcome,
+  Percept,
   Person,
+  SocialEvent,
   Suggestion,
   SuggestionResolution,
-} from './historical-display.ts';
+} from './person-types.d.ts';
 import { drain, type Slices } from './slices.ts';
 
 export type {
   Activity,
   Affordance,
   DecisionRecord,
-  Lexicon,
   Outcome,
   Person,
   Suggestion,
   SuggestionResolution,
-} from './historical-display.ts';
+} from './person-types.d.ts';
 
 type Community = {
   run: KitchenRun;
@@ -47,14 +50,8 @@ type Community = {
 };
 const communities = new WeakMap<Person, Community>();
 const unsupported = (): never => {
-  throw new Error('Keep this file and start a new game. This person uses an older version.');
+  throw new Error('Keep this file and start a new game. This person is not part of an open kitchen.');
 };
-export const adoptVoiceTrust: typeof historical.adoptVoiceTrust = unsupported;
-export const diffChronicle: typeof historical.diffChronicle = unsupported;
-export const enablePromptings: typeof historical.enablePromptings = unsupported;
-export const promptingLine: typeof historical.promptingLine = unsupported;
-export const restore: typeof historical.restore = unsupported;
-export const snapshot: typeof historical.snapshot = unsupported;
 export const isHF4 = (p: Person) => communities.has(p);
 const needCommunity = (p: Person) => {
   const c = communities.get(p);
@@ -62,7 +59,7 @@ const needCommunity = (p: Person) => {
   return c;
 };
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
-const legacyOffer = (o: Offer): Affordance =>
+const asAffordance = (o: Offer): Affordance =>
   ({
     id: o.id,
     action: o.actionId,
@@ -118,7 +115,7 @@ function refresh(c: Community) {
             endsAt: (activity.start + activity.offer.durationMs) / MINUTE_MS,
             reviewAt: (Math.floor(c.run.now / (5 * MINUTE_MS)) + 1) * 5,
             effort: activity.offer.demands.effort,
-            affordance: legacyOffer(activity.offer),
+            affordance: asAffordance(activity.offer),
             suggestion: c.last.get(p.id)?.suggestion,
             ...((p.activity as (NonNullable<Person['activity']> & { hf4ActivityId?: string }) | null)
               ?.hf4ActivityId === activity.id && p.activity?.protest
@@ -347,7 +344,7 @@ function decision(result: DeepReadonly<StepResult>, p: Person): DecisionRecord {
 export function decide(
   p: Person,
   offers: readonly Affordance[],
-  options: Parameters<typeof historical.decide>[2] & { settleForeground?: boolean } = {},
+  options: { now?: number; suggestion?: Suggestion; settleForeground?: boolean } = {},
 ): DecisionRecord {
   if (!isHF4(p)) return unsupported();
   const c = needCommunity(p),
@@ -395,7 +392,7 @@ export function interrupt(p: Person, at: number, reason: string) {
     a = c.run.active.find((a) => a.person === p.id);
   if (a) submit(p, 'activity.interrupted', { person: p.id, activityId: a.id, reason }, at);
 }
-export function finish(p: Person, out: Parameters<typeof historical.finish>[1]) {
+export function finish(p: Person, out: Outcome) {
   if (!isHF4(p)) return unsupported();
   // HF owns natural completion. Ending an earlier span is an actual host interruption.
   const c = needCommunity(p),
@@ -404,13 +401,9 @@ export function finish(p: Person, out: Parameters<typeof historical.finish>[1]) 
 }
 export function readPerson(p: Person) {
   if (!isHF4(p)) return unsupported();
-  return { body: (p as any).hf4Readout } as ReturnType<typeof historical.readPerson>;
+  return { body: (p as any).hf4Readout } as { body: BodyReadout };
 }
-export function reviewed(p: Person) {
-  if (isHF4(p)) throw new Error('HF4 reviews through its public decision input.');
-  return unsupported();
-}
-export function promise(p: Person, value: Parameters<typeof historical.promise>[1]) {
+export function promise(p: Person, value: Omit<Commitment, 'id' | 'status'>) {
   if (!isHF4(p)) return unsupported();
   const c = needCommunity(p),
     { recurEvery, ...rest } = value;
@@ -435,7 +428,7 @@ export function releaseCommitment(p: Person, id: string) {
     request: { type: 'release', commitmentId: id, authority: 'chef' },
   });
 }
-export function socialEvent(p: Person, e: Parameters<typeof historical.socialEvent>[1]) {
+export function socialEvent(p: Person, e: SocialEvent) {
   if (!isHF4(p)) return unsupported();
   submit(
     p,
@@ -552,13 +545,7 @@ function predicted(
     : 0;
   return { resolution, confidence };
 }
-export function predictAs(
-  observer: Person,
-  target: Person,
-  offers: Affordance[],
-  suggestion: Suggestion,
-  options?: Parameters<typeof historical.predictAs>[4],
-) {
+export function predictAs(observer: Person, target: Person, offers: Affordance[], suggestion: Suggestion) {
   if (!isHF4(observer)) return unsupported();
   return predicted(observer, target, offers, suggestion);
 }
@@ -566,11 +553,7 @@ export function predict(p: Person, offers: Affordance[], suggestion: Suggestion)
   if (!isHF4(p)) return unsupported();
   return predicted(p, p, offers, suggestion).resolution;
 }
-export function reviewLine(p: Person, options?: Parameters<typeof historical.reviewLine>[1]) {
-  if (!isHF4(p)) return unsupported();
-  return narration(p, 'review').at(-1) ?? '';
-}
-export function perceive(p: Person, percepts: Parameters<typeof historical.perceive>[1]) {
+export function perceive(p: Person, percepts: readonly Percept[]) {
   if (!isHF4(p)) return unsupported();
   submit(p, 'observation.received', {
     person: p.id,

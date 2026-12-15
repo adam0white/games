@@ -224,7 +224,7 @@ test('unfinished service practice remains dismissible at evening and the next bo
   await page.goto('/');
   for (const serviceStep of ['crew', 'waiting', 'result']) {
     await page.evaluate(async (phase) => {
-      const teachingPath = '/src/ui/teaching.ts';
+      const teachingPath = '/pass/src/ui/teaching.ts';
       const teaching = await import(teachingPath);
       document.body.innerHTML =
         '<main class="people-service"><button data-pick="selim" aria-pressed="true">Selim</button><div class="panel-reply"></div></main>';
@@ -238,7 +238,7 @@ test('unfinished service practice remains dismissible at evening and the next bo
     }, serviceStep);
     await expect(page.locator(`[data-tutorial-step="${serviceStep}"]`)).toBeVisible();
     await page.evaluate(async () => {
-      const teachingPath = '/src/ui/teaching.ts';
+      const teachingPath = '/pass/src/ui/teaching.ts';
       const teaching = await import(teachingPath);
       document.body.innerHTML = '<button id="open">Open on Friday</button>';
       teaching.mountTeaching();
@@ -246,7 +246,7 @@ test('unfinished service practice remains dismissible at evening and the next bo
     await expect(page.locator('[data-tutorial-step="continue"]')).toBeVisible();
     await expect(page.locator('[data-tutorial-skip]')).toBeVisible();
     await page.evaluate(async () => {
-      const teachingPath = '/src/ui/teaching.ts';
+      const teachingPath = '/pass/src/ui/teaching.ts';
       const teaching = await import(teachingPath);
       document.body.innerHTML = '<button class="board-change">Change Selim’s plan</button>';
       teaching.mountTeaching();

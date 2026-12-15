@@ -1,5 +1,5 @@
 /**
- * Scope: pass@14's finite restaurant tasks, heard table requests and dated supply event.
+ * Scope: the kitchen's finite restaurant tasks, heard table requests and dated supply event.
  * HF owns choices, effort, suggestion history and duty conflicts. This module owns only
  * physical opportunity, stocks, travel, payments and what was actually said or done.
  * No new people, group-duty model, voice-request framework or generated inner speech.
@@ -7,17 +7,7 @@
 
 import { PRIVATE_CLUES } from './cast-scenes.ts';
 import { explainedWait, explainWait, guestDishes, guestRefusal, spokenAnswer } from './cook-words.ts';
-import {
-  type Affordance,
-  begin,
-  communityRun,
-  decide,
-  finish,
-  interrupt,
-  isHF4,
-  type Person,
-  tick,
-} from './hf4-person.ts';
+import { type Affordance, begin, communityRun, decide, type Person, tick } from './hf4-person.ts';
 import {
   cookOf,
   type FoodStation,
@@ -32,14 +22,7 @@ import {
   stationOf,
 } from './kitchen.ts';
 import { suggestionWords } from './lines.ts';
-import { NARRATION_EDITION, observeNarration, PANEL_EDITION } from './narration-edition.ts';
 
-export const KITCHEN_EDITION = 'pass@14';
-export const FOLLOWUP_EDITION = 'pass@15';
-export const kitchenEdition = (s: Pick<GameState, 'version'>) =>
-  [KITCHEN_EDITION, FOLLOWUP_EDITION, NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(
-    s.version,
-  );
 export interface KitchenWorld {
   night: number;
   stock: Record<FoodStation, number>;
@@ -132,9 +115,7 @@ export function kitchenNight(s: GameState) {
     },
     guests: [],
     conversations: [],
-    ...([FOLLOWUP_EDITION, NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version)
-      ? { followup: { attention: {}, deliveries: [] } }
-      : {}),
+    followup: { attention: {}, deliveries: [] },
   };
   if (wedding)
     words(
@@ -144,7 +125,6 @@ export function kitchenNight(s: GameState) {
     );
 }
 export function takeIngredient(s: GameState, st: FoodStation): boolean {
-  if (!kitchenEdition(s)) return true;
   if (!s.kitchen || s.kitchen.stock[st] <= 0) return false;
   s.kitchen.stock[st]--;
   s.kitchen.used[st]++;
@@ -188,15 +168,11 @@ function start(
     c = cookOf(s, who);
   if (
     p.activity?.affordanceId === aff.id &&
-    (!isHF4(p) || (previous?.affordanceId === aff.id && previous.startedAt === p.activity.startedAt))
+    previous?.affordanceId === aff.id &&
+    previous.startedAt === p.activity.startedAt
   )
     return true;
-  if (p.activity && !isHF4(p)) {
-    const a = p.activity;
-    interrupt(p, s.minute, 'kitchen-conversation');
-    observeNarration(s, p, 'interrupted');
-    finish(p, { affordanceId: a.affordanceId, action: a.action, status: 'interrupted', at: s.minute });
-  }
+
   if (!begin(p, aff, rec)) return false;
   c.cover = null;
   c.pending = null;
@@ -231,7 +207,6 @@ export function kitchenTask(
   topic?: string,
 ) {
   if (
-    !kitchenEdition(s) ||
     !s.kitchen ||
     s.phase !== 'service' ||
     !s.people.some((p) => p.id === who) ||
@@ -270,7 +245,7 @@ export function kitchenTask(
   const rec = decide(p, offers, {
     now: s.minute,
     suggestion: { voiceId: 'chef', affordanceId: aff.id, strength: 0.5 },
-    settleForeground: s.version === 'pass@20',
+    settleForeground: true,
   });
   const verdict = rec.suggestion?.verdict ?? 'refused';
   if (kind !== 'room')
@@ -301,7 +276,7 @@ export function kitchenTask(
   );
   const chosen = offers.find((o) => o.id === rec.chosenAffordanceId);
   if (!chosen || !start(s, who, chosen, rec, previous)) return;
-  if (s.version === 'pass@20' && p.activity) {
+  if (p.activity) {
     s.kitchen.foregroundAt ??= {};
     s.kitchen.foregroundAt[who] = p.activity.startedAt;
   }
@@ -310,11 +285,11 @@ export function kitchenTask(
     words(
       s,
       who,
-      `${s.version === 'pass@20' && rec.suggestion ? (suggestionWords(p, rec.suggestion, aff.id, previous)?.text ?? 'Not now, Chef.') : (rec.suggestion?.says ?? 'Not now, Chef.')} ${[PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version) && kind !== 'room' ? personalReply(who, 'later') : 'I am not taking that request now.'}`,
+      `${rec.suggestion ? (suggestionWords(p, rec.suggestion, aff.id)?.text ?? 'Not now, Chef.') : 'Not now, Chef.'} ${kind !== 'room' ? personalReply(who, 'later') : 'I am not taking that request now.'}`,
     );
     return;
   }
-  if (s.version === 'pass@20' && kind !== 'room') {
+  if (kind !== 'room') {
     const entry = s.kitchen.conversations.at(-1);
     if (entry) entry.activity = communityRun(p).active.find((a) => a.person === who)?.id;
   }
@@ -377,7 +352,6 @@ const personalReply = (who: string, kind: 'later' | 'private') => {
 };
 /** An interrupted task keeps its original world fallback and reveals no private account. */
 export function kitchenInterrupted(s: GameState, who: string, action: string, at: number, activity: string) {
-  if (s.version !== 'pass@20') return;
   for (const lesson of s.grillLessons ?? []) {
     if (
       ['waiting', 'watching'].includes(lesson.state) &&
@@ -523,19 +497,8 @@ export function kitchenMinute(s: GameState) {
       a.affordanceId,
     );
     if (custom) tick(p, s.minute);
-    if (custom && isHF4(p) && p.activity?.startedAt !== a.startedAt) continue;
-    if (!isHF4(p) && custom && s.minute >= a.endsAt) {
-      observeNarration(s, p, 'completed');
-      finish(p, {
-        affordanceId: a.affordanceId,
-        action: a.action,
-        status: 'completed',
-        at: s.minute,
-        ...(a.affordanceId === 'room' ? { material: 3 } : {}),
-      });
-      kitchenCompleted(s, c.id, a.affordanceId, s.minute);
-      continue;
-    }
+    if (custom && p.activity?.startedAt !== a.startedAt) continue;
+
     if (
       !['room', 'grill', 'cold', 'dish', 'oven'].includes(a.affordanceId) ||
       (!inKitchen(s, c.id) && a.affordanceId !== 'room')
@@ -565,17 +528,14 @@ export function kitchenMinute(s: GameState) {
     const rec = decide(p, a.affordanceId === requested ? [a.affordance] : [a.affordance, requestedOffer], {
       now: s.minute,
       suggestion: { voiceId: `table:${t.id}`, affordanceId: requested, strength: 0.5 },
-      settleForeground: s.version === 'pass@20',
+      settleForeground: true,
     });
     const accepted =
       rec.chosenAffordanceId === requested &&
       ['assented', 'complied'].includes(rec.suggestion?.verdict ?? '');
     // HF4 begin confirms public activity; an answer alone does not start work.
-    // Historical editions retain their original start order and behavior.
-    const current = s.version === 'pass@20';
-    const started = accepted && (!current || start(s, c.id, requestedOffer, rec, a));
-    const activity =
-      current && started ? communityRun(p).active.find((entry) => entry.person === c.id)?.id : undefined;
+    const started = accepted && start(s, c.id, requestedOffer, rec, a);
+    const activity = started ? communityRun(p).active.find((entry) => entry.person === c.id)?.id : undefined;
     world.guests.push({
       ticket: t.id,
       who: c.id,
@@ -591,7 +551,7 @@ export function kitchenMinute(s: GameState) {
           ? 'not-started'
           : 'unanswered',
     });
-    if (current && !started) {
+    if (!started) {
       words(s, c.id, guestRefusal(t.table));
       continue;
     }
@@ -600,24 +560,20 @@ export function kitchenMinute(s: GameState) {
       c.id,
       accepted ? (requested === 'dish' ? guestDishes(t.table) : explainWait(t.table)) : guestRefusal(t.table),
     );
-    if (accepted && !current) start(s, c.id, requestedOffer, rec, a);
   }
 }
 
 /** A finite authored topic requires the exact speaker's actual retained utterance. */
 function retainedTopic(s: GameState, who: string) {
-  if (![FOLLOWUP_EDITION, NARRATION_EDITION, PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version))
-    return undefined;
-  if ([PANEL_EDITION, 'pass@18', 'pass@20'].includes(s.version)) {
-    const disclosure = s.said.findLast((line) => line.who === who && line.text === PRIVATE_CLUES[who]);
-    if (disclosure)
-      return {
-        at: disclosure.at,
-        night: undefined,
-        text: disclosure.text,
-        reply: personalReply(who, 'private'),
-      };
-  }
+  const disclosure = s.said.findLast((line) => line.who === who && line.text === PRIVATE_CLUES[who]);
+  if (disclosure)
+    return {
+      at: disclosure.at,
+      night: undefined,
+      text: disclosure.text,
+      reply: personalReply(who, 'private'),
+    };
+
   // Keep the requested prayer topic available even after an ordinary check-in.
   // Its newest played report wins deliberately; array category order is not chronology.
   const prayerReport =
@@ -715,7 +671,7 @@ export function roomDelivery(s: GameState, ticket: number, table: number): boole
 /** Successful discovery belongs to this notebook, not the capped presentation log. */
 export function recordPrivateAccount(s: GameState, who: string, at: number) {
   const text = PRIVATE_CLUES[who];
-  if (s.version !== 'pass@20' || !text || s.privateAccounts?.[who]) return;
+  if (!text || s.privateAccounts?.[who]) return;
   s.privateAccounts ??= {};
   s.privateAccounts[who] = { at, text };
 }
@@ -725,7 +681,6 @@ export function recordPrivateAccount(s: GameState, who: string, at: number) {
  */
 export function privateConversationAvailable(s: GameState, who: string): boolean {
   return (
-    s.version === 'pass@20' &&
     s.phase === 'service' &&
     !!PRIVATE_CLUES[who] &&
     s.people.some((p) => p.id === who) &&
@@ -742,7 +697,7 @@ export function privateConversationAvailable(s: GameState, who: string): boolean
 export function privateConversationNote(s: GameState, who: string): string {
   if (privateConversationAvailable(s, who)) return '';
   const name = nameOf(s, who);
-  if (s.version !== 'pass@20' || !PRIVATE_CLUES[who]) return `${name} has nothing private to say.`;
+  if (!PRIVATE_CLUES[who]) return `${name} has nothing private to say.`;
   if (s.privateAccounts?.[who] || s.said.some((line) => line.who === who && line.text === PRIVATE_CLUES[who]))
     return `${name} has already told you this.`;
   if (s.phase !== 'service') return 'You can invite someone only while the kitchen is open.';
@@ -758,7 +713,6 @@ export interface HeardTopic {
 }
 /** Finite actual utterances, not biography lookup or a generated response to arbitrary text. */
 export function heardTopics(s: GameState, who: string): HeardTopic[] {
-  if (s.version !== 'pass@20') return [];
   const topics: HeardTopic[] = [];
   const account = s.privateAccounts?.[who];
   if (account) topics.push({ ...account, id: `private:${who}`, reply: personalReply(who, 'private') });
@@ -812,11 +766,8 @@ export function heardTopics(s: GameState, who: string): HeardTopic[] {
   return topics;
 }
 export function heardTopic(s: GameState, who: string, topic?: string) {
-  if (s.version === 'pass@20') {
-    const topics = heardTopics(s, who);
-    return topic === undefined ? topics[0] : topics.find((t) => t.id === topic);
-  }
-  return retainedTopic(s, who);
+  const topics = heardTopics(s, who);
+  return topic === undefined ? topics[0] : topics.find((t) => t.id === topic);
 }
 const ordinaryFollowup = (who: string) =>
   ({
@@ -834,7 +785,6 @@ const ordinaryFollowup = (who: string) =>
  */
 export function clearingAvailable(s: GameState, ticket: number): boolean {
   return (
-    s.version === 'pass@20' &&
     s.phase === 'service' &&
     s.tickets.some((t) => t.id === ticket && t.status === 'walked' && t.platedAt !== undefined) &&
     s.plates.dirty.some((d) => d.abandonedTicket === ticket && d.at > s.minute + 3) &&
@@ -890,7 +840,7 @@ export function clearTable(s: GameState, who: string, ticket: number) {
       s,
       who,
       rec.suggestion
-        ? (suggestionWords(p, rec.suggestion, aff.id, previous)?.text ?? 'Not now, Chef.')
+        ? (suggestionWords(p, rec.suggestion, aff.id)?.text ?? 'Not now, Chef.')
         : 'Not now, Chef.',
     );
     return;
@@ -925,7 +875,6 @@ export interface GrillLesson {
 }
 export function grillLessonAvailable(s: GameState, learner: string): boolean {
   return (
-    s.version === 'pass@20' &&
     s.phase === 'service' &&
     !!s.privateAccounts?.selim &&
     learner !== 'selim' &&

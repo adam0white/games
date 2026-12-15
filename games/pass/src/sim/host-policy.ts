@@ -1,18 +1,13 @@
 // Deterministic host decisions shared by measurements and the first-week shortcut.
 import {
   boardDefaults,
-  cookingChoice,
-  cookingStep,
   cookOf,
   type GameState,
-  helpOptions,
   hints,
   memberOf,
   onShift,
   owed,
   personOf,
-  plateOptions,
-  priorityOptions,
   queueInput,
   queueInputSlices,
   staffingOptions,
@@ -22,12 +17,11 @@ import {
 } from './kitchen.ts';
 import { drain, type Slices } from './slices.ts';
 
-export type Policy = 'none' | 'ask' | 'insist' | 'care' | 'flex' | 'push' | 'flex-chef';
+export type Policy = 'none' | 'ask' | 'insist' | 'care' | 'flex' | 'push';
 
 const WORK = { grill: 5, cold: 3.5, oven: 6, dish: 1.4 } as const;
 
 export function bot(s: GameState, policy: Policy) {
-  if (policy === 'flex-chef') policy = 'flex';
   if (policy === 'none' || s.minute % 5 !== 0) return;
   const open = s.tickets.filter((t) => t.status === 'open');
   const asked: Record<string, string> = {};
@@ -68,12 +62,7 @@ export function bot(s: GameState, policy: Policy) {
         queueInput(s, { kind: 'ask', cook: id, verb: want });
       continue;
     }
-    if (
-      !st &&
-      open.length > 0 &&
-      (!['pass@10', 'pass@11', 'pass@12'].includes(s.version) ||
-        hints(s, id, policy === 'insist', want).find((h) => h.verb === want)?.verdict !== 'refused')
-    )
+    if (!st && open.length > 0)
       queueInput(s, { kind: 'ask', cook: id, verb: want, insist: policy === 'insist' });
   }
 }
@@ -94,22 +83,6 @@ export function sunday(s: GameState, arm: Arm = 'promise-none') {
         arm === 'promise-all' || (arm === 'promise-first' && id === p.parties?.[0]) ? 'promise' : 'plain',
     });
   if (p.sell) queueInput(s, { kind: 'choose', key: 'sell', value: 'keep' });
-}
-
-/** Careful food work once per kitchen minute, matching hands-on-b's careful arm. */
-export function carefulChef(s: GameState) {
-  const priority = priorityOptions(s)[0];
-  if (priority) queueInput(s, { kind: 'pass-priority', ticket: priority.ticket });
-  for (const call of plateOptions(s)) queueInput(s, { kind: 'call-plate', ticket: call.ticket });
-  const choice = cookingChoice(s);
-  const action = cookingStep(s);
-  if (choice) queueInput(s, { kind: 'cook-choice', ticket: choice.ticket, choice: 'careful' });
-  else if (action?.ready && !s.help?.instinct)
-    queueInput(s, { kind: 'cook-step', ticket: action.ticket, instinct: false });
-  if (!s.chefNext) {
-    const portion = helpOptions(s)[0];
-    if (portion) queueInput(s, { kind: 'help', ticket: portion.ticket, station: portion.station });
-  }
 }
 
 /** One deterministic host turn. Opening screens does not consume a kitchen minute. */
@@ -139,7 +112,6 @@ export function* advanceSlices(s: GameState, policy: Policy, arm: Arm = 'promise
   }
   if (s.request?.state === 'asking') queueInput(s, { kind: 'answer', choice: 'yes' });
   bot(s, policy);
-  if (policy === 'flex-chef') carefulChef(s);
   yield* stepSlices(s);
 }
 export const advance = (...args: Parameters<typeof advanceSlices>): void => drain(advanceSlices(...args));

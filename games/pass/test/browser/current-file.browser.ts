@@ -112,7 +112,7 @@ for (const [width, height] of [
 
 test('a lab recording opens as a file, though it holds only the inputs', async ({ page }) => {
   test.setTimeout(240_000);
-  const s = newGame(42, 'pass@20', undefined, true);
+  const s = newGame(42);
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   while (s.minute < 18 * 60) step(s);

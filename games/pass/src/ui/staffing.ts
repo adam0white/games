@@ -30,11 +30,7 @@ export function actionableStaffing(s: GameState): StaffingDecision[] {
 
 /** Playback scope: keep an unfillable gap visible without holding the clock at decision speed. */
 export function availableStaffing(s: GameState): StaffingDecision[] {
-  return actionableStaffing(s).filter(
-    (decision) =>
-      !['pass@16', 'pass@17', 'pass@18', 'pass@20'].includes(s.version) ||
-      staffingOptions(s, decision).length > 0,
-  );
+  return actionableStaffing(s).filter((decision) => staffingOptions(s, decision).length > 0);
 }
 
 export function canCoverStation(s: GameState, station: StaffingDecision['station']): boolean {

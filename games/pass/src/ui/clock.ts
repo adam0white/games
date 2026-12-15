@@ -1,5 +1,4 @@
-import { cookingChoice, cookingStep, type GameState, nameOf } from '../sim/kitchen.ts';
-import { portionEdition } from './editions.ts';
+import { type GameState, nameOf } from '../sim/kitchen.ts';
 import { availableStaffing } from './staffing.ts';
 import { serviceStatus } from './status.ts';
 
@@ -14,36 +13,14 @@ export function clockPlayback(s: GameState, speed: number) {
   let label: string = SPEED_NAMES[speed] ?? SPEED_NAMES[1];
   let reason = 'Your chosen speed.';
   const staffing = availableStaffing(s)[0];
-  if (
-    (s.passDecision?.state === 'asking' && !s.help) ||
-    staffing ||
-    s.request?.state === 'asking' ||
-    status.needsResponse
-  ) {
+  if (staffing || s.request?.state === 'asking' || status.needsResponse) {
     rate = 0.1;
     label = 'Slow';
-    reason =
-      s.passDecision?.state === 'asking' && !s.help
-        ? 'Choose which table the cooks serve first.'
-        : staffing
-          ? `${nameOf(s, staffing.who)} needs someone to take over.`
-          : s.request?.state === 'asking'
-            ? `${nameOf(s, s.request.who)} needs an answer.`
-            : 'A station needs a cook.';
-  } else if (portionEdition(s) && !s.help && s.chefGrace?.some((claim) => claim.until > s.minute)) {
-    if (speed !== 2) {
-      rate = 0.1;
-      label = 'Slow';
-    }
-    reason = 'A cook is saving a portion for you to cook. Time is slowed so you can answer.';
-  } else if (
-    (s.version === 'pass@7' || portionEdition(s)) &&
-    !s.help?.instinct &&
-    ((speed <= 1 && cookingStep(s)?.ready) || (portionEdition(s) && cookingChoice(s)))
-  ) {
-    rate = 0.1;
-    label = 'Slow';
-    reason = cookingStep(s)?.text ?? 'Your portion is ready.';
+    reason = staffing
+      ? `${nameOf(s, staffing.who)} needs someone to take over.`
+      : s.request?.state === 'asking'
+        ? `${nameOf(s, s.request.who)} needs an answer.`
+        : 'A station needs a cook.';
   } else if (
     !s.tickets.some((t) => t.status === 'open' || (t.status === 'waiting' && t.at <= s.minute + 10))
   ) {
@@ -65,7 +42,7 @@ export function inspectingCook(s: GameState, selected: string | null, fresh: boo
   return !!a && a.who === selected && s.minute - a.at <= 10;
 }
 
-/** Live automatic pacing. Legacy clockPlayback remains a pure reader for older playback policies. */
+/** The pace the game plays at now: the chosen speed, slowed while the player has something to read or answer. */
 export function automaticClockPlayback(
   s: GameState,
   view: { reading?: boolean; inspecting?: boolean } = {},
