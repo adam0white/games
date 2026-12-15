@@ -9,6 +9,7 @@ import {
 import { activeContestedSituation, canResolveContestedSituation } from '../src/sim/hf-situations.ts';
 import { dayOf, faceToFace, openTasks, rOf } from '../src/sim/hf-view.ts';
 import type { BuildingWorld } from '../src/sim/hf-world.ts';
+import { labRecord } from '../src/ui/lab-record.ts';
 
 /** One move of a caretaker who does the orders, settles requests and asks for votes. */
 function move(world: BuildingWorld): void {
@@ -44,9 +45,12 @@ test('a week closed and opened four times ends exactly as a week played straight
   const straight = openBuilding(453);
   let resumed = openBuilding(453);
   const left = [...CLOSES];
+  const uploads = new Map<number, number>();
   while (straight.phase !== 'end') {
     move(straight);
     move(resumed);
+    if (straight.phase === 'night')
+      uploads.set(dayOf(straight.minute), JSON.stringify(labRecord(straight)).length);
     if (left[0]?.[1](resumed)) {
       left.shift();
       resumed = restoreBuilding(JSON.parse(JSON.stringify(buildingEngine(resumed).state())));
@@ -54,6 +58,10 @@ test('a week closed and opened four times ends exactly as a week played straight
   }
   expect(left.map(([name]) => name)).toEqual([]);
   expect(resumed.meeting?.done).toBe(true);
+  // What the lab receives once a minute: 0.8 KB on Monday night and 4.9 KB on Saturday night.
+  expect([...uploads.keys()]).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(uploads.get(1)).toBeLessThan(2_000);
+  expect(uploads.get(6)).toBeLessThan(8_000);
   expect(buildingEngine(resumed).checkpoint()).toEqual(buildingEngine(straight).checkpoint());
 }, 300_000);
 

@@ -1,10 +1,7 @@
 /** Protocol controls for the new building boundary. These do not claim the old
  * live game.ts has been ported; the ordinary game-action proof follows wiring.
  */
-import {
-  exportRun,
-  restoreRunCopy,
-} from '@adam0white/human-framework';
+import { exportRun, restoreRunCopy } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
 import { buildingOffer, buildingSpec, OPENING, openingPerson } from '../src/sim/hf-authoring.ts';
 import {

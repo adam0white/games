@@ -355,6 +355,9 @@ test('an authored ending boundary publishes eligible idle people once and recove
     'hf.cast.hacer.voice',
     'hf.cast.sevim.stairwell',
   ]);
+  // A published person carries their own history, never the building or a copy of its run.
+  for (const { envelope } of published)
+    expect(JSON.stringify(envelope)).not.toMatch(/hf-run-copy|stairwell-(state|save|engine|notebook)/);
   expect(await f.controller.checkpointContinuity()).toEqual({ ok: true });
   expect(f.requests.filter((request) => request.action === 'put')).toHaveLength(2);
   const notebook = nativeNotebook(world, f.controller.castReceipts(world));

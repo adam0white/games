@@ -1,8 +1,8 @@
 /** DOM fault controls only. No browser, storage service or shelf is launched. */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
+import { actBuilding, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
 import { GAME_VERSION, MONTH_VERSION, planDay } from '../src/sim/hf-world.ts';
-import type { NativeSave, nativeNotebook } from '../src/ui/native-notebook.ts';
+import { type NativeSave, nativeNotebook } from '../src/ui/native-notebook.ts';
 
 const io = vi.hoisted(() => ({
   load: vi.fn(),
@@ -41,7 +41,7 @@ vi.mock('../src/ui/lab.ts', () => ({
   },
   labScreen: vi.fn(),
   downloadRun: vi.fn(),
-  gameMenu: vi.fn(),
+  gameMenu: vi.fn(() => new ElementStub('button')),
   openFeedback: vi.fn(),
   setRunDownload: vi.fn(),
 }));
@@ -90,6 +90,7 @@ vi.mock('../src/ui/native-cast-continuity.ts', () => ({
   gateContinuity: io.gate,
   acknowledgeContinuity: vi.fn(),
   checkpointContinuity: vi.fn(),
+  chooseContinuityRecording: vi.fn(),
   castReceipts: () => undefined,
   restoreCastReceipts: vi.fn(),
   acceptedCastRecoveries: io.recoveries,
@@ -140,6 +141,7 @@ class ElementStub {
     if (
       (selector === 'input' && this.innerHTML.includes('<input')) ||
       present ||
+      (selector === '.menu-slot' && this.innerHTML.includes('menu-slot')) ||
       (selector === '.new-confirm' && this.innerHTML.includes('class="new-confirm"'))
     ) {
       if (!this.selected.has(selector)) {
@@ -634,4 +636,63 @@ test('Skip tapped during a clock step is applied once after that step', async ()
   finish();
   await Promise.all([frame, skipped, duplicate]);
   expect(io.update.mock.calls.map(([operation]) => operation.kind)).toEqual(['step', 'wait']);
+});
+
+/** A save or a run copy has long strings inside. A list of inputs and a summary do not. */
+const longest = (value: unknown): number =>
+  typeof value === 'string'
+    ? value.length
+    : value && typeof value === 'object'
+      ? Math.max(0, ...Object.values(value).map(longest))
+      : 0;
+const isLabSized = (value: unknown) => {
+  const text = JSON.stringify(value);
+  return (
+    text.length < 16_384 && longest(value) < 200 && !/hf-run-copy|stairwell-(state|save|engine)/.test(text)
+  );
+};
+
+test('every road to the lab carries the inputs, a summary and the version, and never a save', async () => {
+  const { start, _debug } = await import('../src/ui/app.ts');
+  const { lab, gameMenu, openFeedback } = await import('../src/ui/lab.ts');
+  io.load.mockResolvedValue(null);
+  await start();
+  const world = openBuilding(7);
+  actBuilding(world, { kind: 'go', to: 'bakery' });
+  world.phase = 'end';
+  world.meeting = { done: true, yes: 4, no: 1, raise: true };
+  await _debug.begin(world);
+  app.querySelector('[data-a="feedback"]')?.click();
+  const roads = [
+    ...vi.mocked(lab.trackRun).mock.calls.map(([run]) => run),
+    ...vi.mocked(gameMenu).mock.calls.map(([options]) => options.getRun),
+    ...vi.mocked(openFeedback).mock.calls.map(([run]) => run),
+  ];
+  // The recorder, the game menu and the Feedback button on the last page.
+  expect(roads.length).toBeGreaterThanOrEqual(3);
+  for (const road of roads) {
+    const sent = await road();
+    expect(sent).toMatchObject({
+      format: 'stairwell-lab/1',
+      game: GAME_VERSION,
+      seed: 7,
+      inputs: [{ kind: 'go', to: 'bakery', at: 420 }],
+      summary: { phase: 'end', meeting: { yes: 4, no: 1, raise: true } },
+    });
+    expect(Object.keys(sent as object).sort()).toEqual([
+      'format',
+      'game',
+      'inputs',
+      'minute',
+      'seed',
+      'summary',
+    ]);
+    expect(isLabSized(sent)).toBe(true);
+  }
+  // Autosaves stay in the browser.
+  expect(io.save).toHaveBeenCalled();
+  expect(lab.captureSave).not.toHaveBeenCalled();
+  // The check does refuse what must not be sent.
+  expect(isLabSized(nativeSave(openBuilding(7)))).toBe(false);
+  expect(isLabSized(nativeNotebook(openBuilding(7)))).toBe(false);
 });
