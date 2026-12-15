@@ -22,11 +22,10 @@ test('names come from the three lists, in the page language where a game has its
 
 test('every game group move.js can make that is a page on this site has a name', () => {
   const names = gameNames(lists, 'en');
-  // Registered and archived story game groups fold into the other row.
-  const story = ['glance', 'murmur', 'pass', 'rope', 'stairwell', 'watch'];
+  // Archived games fold into the other row. The story games have names since they joined MAIN (2026-12-15).
   const archived = ['child', 'commonstead', 'days', 'goodhands', 'hearsay', 'island', 'lefthand', 'neighbours', 'smallworks', 'smoke', 'valley', 'warren', 'word'];
   const groups = new Set([...SLUGS.filter(s => !Object.keys(ALIASES).includes(s)), ...Object.values(ALIASES)]);
-  const missing = [...groups].filter(s => !names[s] && !story.includes(s) && !archived.includes(s) && s !== 'today');
+  const missing = [...groups].filter(s => !names[s] && !archived.includes(s) && s !== 'today');
   assert.deepEqual(missing, []);
 });
 
@@ -34,8 +33,8 @@ test('rows: named games one each, sorted by name; settings, misc, databases and 
   const names = gameNames(lists, 'en');
   const groups = { 'night-bells': { t: 5 }, pitch: { t: 9 }, lantern: { t: 2 }, site: { t: 7 }, 'misc-hf-c': { t: 1 }, 'misc-boat': { t: 11 }, 'db-x': { t: null }, glance: { t: 3 }, 'misc-ant-draft': { t: 4 }, word: { t: 10 } };
   const { rows, other } = rowsOf(groups, names, 'en');
-  assert.deepEqual(rows.map(r => [r.slug, r.name, r.t]), [['lantern', 'Lantern', 2], ['night-bells', 'Night Bells', 5], ['pitch', 'Paper Pitch', 9]]);
-  assert.deepEqual(other.slugs.sort(), ['db-x', 'glance', 'misc-ant-draft', 'misc-boat', 'misc-hf-c', 'site', 'word']);
+  assert.deepEqual(rows.map(r => [r.slug, r.name, r.t]), [['glance', 'Glance', 3], ['lantern', 'Lantern', 2], ['night-bells', 'Night Bells', 5], ['pitch', 'Paper Pitch', 9]]);
+  assert.deepEqual(other.slugs.sort(), ['db-x', 'misc-ant-draft', 'misc-boat', 'misc-hf-c', 'site', 'word']);
   assert.equal(other.t, 11);
   assert.equal(other.slug, OTHER);
   // Nothing to fold: no row.

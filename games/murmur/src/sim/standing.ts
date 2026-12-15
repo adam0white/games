@@ -21,8 +21,8 @@ export const SLIPPED_SHARE = 0.55;
 /** The first week also asks how many of the four people Dilan came through for. */
 export const PEOPLE_REQUIRED = 2;
 
-const PEOPLE = ['Mum', 'Aylin', 'Ece', 'Murat'] as const;
-type Person = (typeof PEOPLE)[number];
+export const PEOPLE = ['Mum', 'Aylin', 'Ece', 'Murat'] as const;
+export type Person = (typeof PEOPLE)[number];
 
 /** The four tests name first-week moments, so the second and third weeks keep the promise rule alone. */
 export const asksAboutPeople = (s: GameState) => weekOf(s.day) === 1;

@@ -21,6 +21,7 @@ import {
   sentenceWords,
 } from '../src/ui/presentation.ts';
 import { dayRecap, recapEvents, recapThreads } from '../src/ui/recap.ts';
+import { pullWords } from '../src/ui/remembered.ts';
 import { replyWords } from '../src/ui/reply.ts';
 
 export interface Shown {
@@ -92,7 +93,7 @@ export function playWeek(
     };
     for (const line of s.log.filter((line) => line.at === opened))
       if (line.who === 'scene') add('scene', moment, opened, sceneWords(s, line.text, opened));
-      else if (line.who === 'pull') add('pull', moment, opened, line.text);
+      else if (line.who === 'pull') add('pull', moment, opened, pullWords(s, line.text, opened));
     for (const option of options) add('option', moment, opened, ink(option.id));
     const say = player({
       id: moment,

@@ -42,7 +42,9 @@ test('names each plan, keeps full replies and shows actual public timing before 
   await expect(disclosure.locator('.hand')).toContainText('I will work at');
   await row.getByRole('button', { name: 'Change Selim’s plan', exact: true }).click();
   await page.locator('[data-field="break"][data-value="1260"]').click();
-  await expect(page.locator('.board-editor .plan-warning')).toContainText('21:00–21:20; it falls outside');
+  await expect(page.locator('.board-editor .plan-warning')).toHaveText(
+    'Selim’s time for the sunset prayer is 18:35–19:20.',
+  );
 });
 
 test('keyboard insist queues the existing insist action once while preserving the native notebook', async ({

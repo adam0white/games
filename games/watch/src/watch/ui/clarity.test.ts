@@ -86,7 +86,9 @@ const VERSIONS = { format: 1, scenario: WATCH_SCENARIO_VERSION, engine: 'x', gra
 it('shows the controlled-watch count as ordinary visible strip text', () => {
   if (!dusk.winter) throw new Error('Missing winter');
   const strip = render(createElement(WatchStrip, { frame: dusk }));
-  expect(strip.querySelector('.w-thaw-state > span')?.textContent).toBe(`${dusk.winter.nights} watches left`);
+  expect(strip.querySelector('.w-thaw-state > span')?.textContent).toBe(
+    `${dusk.winter.nights} nights to guard`,
+  );
 });
 it('labels grain, food and seed thresholds, rope life, and the timed decision in visible text', () => {
   const strip = render(createElement(WatchStrip, { frame: dusk }));
@@ -518,7 +520,7 @@ it('keeps lantern and bell in the night action bar and people in the sheet', () 
   expect(night.querySelector('.w-place')).toBeNull();
   // The roster leads the sheet (on a phone the rest is below the fold); its rule note follows it directly.
   expect(night.querySelector('.w-night-roster')?.nextElementSibling?.textContent).toContain(
-    'You cannot assign an empty post directly at night.',
+    'Tap a wall to carry the lantern there.',
   );
 });
 it('keeps restart and export out of the menu and puts Resume last', () => {
@@ -1765,7 +1767,7 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
     'Idris',
     'Meryem left the village.',
     'Go on to the second year',
-    'It takes 20 minutes or more',
+    'It takes about 5 to 15 minutes',
   ])
     expect(end).toContain(text);
   // The long way is the second button, below a new village.

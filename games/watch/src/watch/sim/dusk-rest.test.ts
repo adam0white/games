@@ -63,7 +63,7 @@ describe('explicit dusk night off through HF4', () => {
     }
     if (request.status === 'refused') {
       expect(request.begunAt).toBeUndefined();
-      expect(duskRestAccount(request)).toContain('declined');
+      expect(duskRestAccount(request)).toContain('said no');
     } else if (request.begunAt === undefined) {
       expect(duskRestAccount(request)).not.toContain('began resting');
     }
@@ -84,6 +84,6 @@ describe('explicit dusk night off through HF4', () => {
     expect(request.status).toBe('expired');
     expect(request.begunAt).toBeUndefined();
     expect(request.returnedAt).toBeUndefined();
-    expect(duskRestAccount(request)).toContain('without observed rest');
+    expect(duskRestAccount(request)).toContain('You did not see them rest');
   });
 });

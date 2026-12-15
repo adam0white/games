@@ -1162,7 +1162,8 @@ export function offersFor(s: GameState, id: CookId, requested?: Verb): Affordanc
       }),
     );
   const mm = s.minute - nightStart(s.night);
-  if (id === 'selim' && mm >= 18 * 60 + 35 && mm <= 19 * 60 + 15)
+  const praying = p.activity?.affordanceId === 'pray';
+  if (id === 'selim' && ((mm >= 18 * 60 + 35 && mm <= 19 * 60 + 15) || praying))
     list.push(
       offer('pray', {
         label: 'pray maghrib',
@@ -1567,7 +1568,10 @@ function apply(s: GameState, inp: Input) {
       }
       c.pending = { s: suggestion(inp.verb, inp.insist), verb: inp.verb, counter: inp.counter };
       c.deferred = null;
-      if (p.activity) interrupt(p, s.minute, 'voice:chef');
+      // A cook asked during a bathroom visit or a prayer answers and goes on with it. Interrupting it made it
+      // start again from the beginning, so asking twice could cost Selim his prayer time.
+      if (p.activity && !['toilet', 'pray'].includes(p.activity.affordanceId))
+        interrupt(p, s.minute, 'voice:chef');
       return;
     }
     case 'jar': {
@@ -1868,12 +1872,7 @@ function walk(s: GameState, t: Ticket) {
     say(s, 'narrator', r.cross, 'journal');
     return;
   }
-  say(
-    s,
-    'narrator',
-    `Table ${t.table} gave up and left${t.critic ? '. One of them had a notebook' : ''}.`,
-    'journal',
-  );
+  if (t.critic) say(s, 'narrator', `One of the people at table ${t.table} had a notebook.`, 'journal');
 }
 
 /** What Murat's one evening adds at this minute of the day. Nothing, when he works here or came from another game. */
@@ -3240,9 +3239,12 @@ function* agreeBoard(s: GameState, rows: BoardRow[]): Slices<void> {
 /** A deferred answer is deliberately a no, never an invisible queue. */
 export function pendingCoverLine(s: GameState, id: CookId): string | null {
   const a = s.lastAnswer;
-  return a?.who === id && ['deferred', 'modified'].includes(a.verdict)
-    ? 'Nobody has promised to work there. Ask another cook, or ask again later.'
-    : null;
+  if (a?.who !== id || !['deferred', 'modified'].includes(a.verdict)) return null;
+  const station = stationOf(s, id);
+  return `${nameOf(s, id)} ${station ? `is at ${VERB_WORD[station]} now, but` : ''} has not promised to stay at a station. Ask another cook, or ask again later.`.replace(
+    / {2}/g,
+    ' ',
+  );
 }
 
 export function staffingOptions(s: GameState, d: StaffingDecision): CookId[] {
@@ -3255,6 +3257,9 @@ export function staffingOptions(s: GameState, d: StaffingDecision): CookId[] {
     );
   });
 }
+
+/** Said when a cook walks away from the station they agreed to. The panel tells what they are doing instead. */
+export const LEFT_STATION = 'I have left my station, Chef.';
 
 function raiseStaffing(s: GameState, who: CookId, station: Station, until: number, reason: string) {
   s.staffing ??= [];
@@ -3274,7 +3279,8 @@ function raiseStaffing(s: GameState, who: CookId, station: Station, until: numbe
   say(
     s,
     who,
-    `${reason} Someone needs to work at ${VERB_WORD[station] ?? station} until ${publicClock(until)}.`,
+    // Without an activity the return time is the kitchen's own guess, so nobody says it.
+    `${reason} Someone needs to work at ${VERB_WORD[station] ?? station}${personOf(s, who).activity || cookOf(s, who).gone ? ` until ${publicClock(until)}` : ''}.`,
     'call',
   );
 }
@@ -3449,7 +3455,7 @@ function detectBoardGaps(s: GameState) {
       row.cook,
       row.station,
       Math.max(s.minute + 1, until),
-      c.gone ? 'I have to leave the kitchen.' : 'I’m not at my agreed station, Chef.',
+      c.gone ? 'I have to leave the kitchen.' : LEFT_STATION,
     );
   }
 }

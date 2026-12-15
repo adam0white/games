@@ -260,7 +260,6 @@ body {
   }
   .people-service .rail {
     height: auto;
-    min-height: 80px;
   }
   .people-service .slip,
   .people-service .slip :is(.t, .d, .st, .party-label) {
@@ -337,7 +336,7 @@ body {
 }
 @media (max-width: 767px) {
   .people-service.inspecting {
-    grid-template-rows: 44px 36px auto clamp(100px, 20dvh, 140px) 48px minmax(0, 1fr);
+    grid-template-rows: 44px 36px auto clamp(100px, 20dvh, 140px) var(--caption-height) minmax(0, 1fr);
   }
   .people-service.inspecting .scene {
     height: 100%;
@@ -406,6 +405,9 @@ body {
 .people-service .crew {
   height: auto;
   min-height: 56px;
+  /* A long label makes its own button taller and leaves the others where they are. */
+  align-items: flex-start;
+  padding-block: 6px;
 }
 .people-service .crew button {
   flex: 1 0 0;
@@ -459,10 +461,13 @@ body {
 }
 @media (max-width: 899px) {
   .people-service.kitchen-service.early-service {
-    grid-template-rows: 44px auto auto auto 120px auto 48px minmax(80px, 1fr);
+    grid-template-rows: 44px auto auto auto 120px auto var(--caption-height) minmax(80px, 1fr);
   }
   .people-service.kitchen-service.early-service.inspecting {
-    grid-template-rows: 44px auto auto auto clamp(100px, 20dvh, 140px) auto 48px minmax(80px, 1fr);
+    grid-template-rows: 44px auto auto auto clamp(100px, 20dvh, 140px) auto var(--caption-height) minmax(
+        80px,
+        1fr
+      );
   }
 }
 
@@ -473,20 +478,29 @@ body {
 }
 @media (max-width: 899px) {
   .people-service.kitchen-service:has(.teaching-cue) {
-    grid-template-rows: 44px auto minmax(0, 60px) auto 68px 48px minmax(0, 1fr);
+    grid-template-rows: 44px auto minmax(0, 60px) auto 68px var(--caption-height) minmax(0, 1fr);
   }
   .people-service.kitchen-service.early-service:has(.teaching-cue) {
-    grid-template-rows: 44px auto minmax(0, 60px) auto 68px 44px 48px minmax(0, 1fr);
+    grid-template-rows: 44px auto minmax(0, 60px) auto 68px 44px var(--caption-height) minmax(0, 1fr);
   }
   .people-service.kitchen-service:has(.teaching-cue) .scene {
     height: 68px;
   }
   .people-service:has(.teaching-cue) .rail {
+    min-height: 56px;
     max-height: 100px;
     overflow-y: auto;
   }
   .people-service:has([data-tutorial-step="ask"]) .verbs {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* The job the practice points at stands next to its words. */
+  .people-service:has([data-tutorial-step="ask"]) .verbs [data-now] {
+    order: -1;
+  }
+  /* The guesses arrive one by one and grow the buttons; the panel must not scroll to make up for it. */
+  .people-service:has(.teaching-cue) .sheet {
+    overflow-anchor: none;
   }
   .people-service.kitchen-service:has(.teaching-cue) #kitchen-stock {
     max-height: 60px;
@@ -494,6 +508,18 @@ body {
   .people-service.early-service:has(.teaching-cue) .service-board {
     max-height: 44px;
     overflow: auto;
+  }
+}
+/* A short phone has no room for the practice, the job it names and the stock at the same time. The stock waits. */
+@media (max-width: 899px) and (max-height: 760px) {
+  .people-service.kitchen-service:has([data-tutorial-step="ask"]) {
+    grid-template-rows: 44px auto 0 auto 68px var(--caption-height) minmax(0, 1fr);
+  }
+  .people-service.kitchen-service.early-service:has([data-tutorial-step="ask"]) {
+    grid-template-rows: 44px auto 0 auto 68px 44px var(--caption-height) minmax(0, 1fr);
+  }
+  .people-service.kitchen-service:has([data-tutorial-step="ask"]) #kitchen-stock {
+    visibility: hidden;
   }
 }
 

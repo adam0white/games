@@ -146,13 +146,13 @@ export function duskRestAccount(r: DuskRestRequest, s?: WatchState, who?: Watche
   if (r.status === 'returned') return 'Done: seen back on watch after resting.';
   if (r.status === 'resting') return 'Started: they began resting at home. They may return before dawn.';
   if (r.status === 'refused')
-    return `Heard and refused: they declined the night-off request. ${s && who ? duskRestReason(s, who, r) : ''}`.trim();
-  if (r.status === 'expired') return 'Expired: the night-off request ended without observed rest.';
+    return `They said no to a night off. ${s && who ? duskRestReason(s, who, r) : ''}`.trim();
+  if (r.status === 'expired') return 'The night is over. You did not see them rest.';
   if (r.status === 'ended')
     return r.endReason === 'reposted'
       ? 'Rest ended when you changed their post plan.'
       : 'Done: the period of rest has ended.';
-  if (r.status === 'deferred') return 'Heard: they chose something else first. The request lasts until dawn.';
-  if (r.decisionAt !== undefined) return 'Heard and accepted: waiting for them to start resting.';
-  return 'Asked to take tonight off, until dawn. Waiting for their answer.';
+  if (r.status === 'deferred') return 'They chose something else first. They may still rest before dawn.';
+  if (r.decisionAt !== undefined) return 'They agreed to rest tonight.';
+  return 'You asked them to take tonight off, until dawn. No answer yet.';
 }

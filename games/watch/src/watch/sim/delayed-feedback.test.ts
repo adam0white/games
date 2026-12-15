@@ -2,12 +2,12 @@ import { expect, it } from 'vitest';
 import { actorRuntime } from './actor.ts';
 import { DAY } from './config.ts';
 import { takeOffer } from './fair.ts';
-import { FIRST_DAY, settleLifeCard } from './life.ts';
+import { FIRST_DAY, HARVEST_DAY, settleLifeCard } from './life.ts';
 import { stepPeople } from './night.ts';
 import { applyNightAct } from './night-actions.ts';
 import { WatchWorld } from './people.ts';
 import { publicFixture } from './public-fixture.ts';
-import { endWinter, HARVEST_DAY, SPRING_DAY, stepSeason, YEAR_DAYS } from './season.ts';
+import { endWinter, SPRING_DAY, stepSeason, YEAR_DAYS } from './season.ts';
 
 it('follows actual fair and family choices with facts, separating played Gate work from routine nights', () => {
   // The opening contains a fair and a birth card, not a simulated birth or an invented new family.
