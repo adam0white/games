@@ -1416,6 +1416,7 @@ async function titlePage() {
   const showOpening = () => {
     if (!continueButton) return;
     continueButton.disabled = opening;
+    continueButton.setAttribute('aria-busy', String(opening));
     const done = titlePreparation?.done;
     continueButton.textContent = !opening
       ? 'Check and continue'

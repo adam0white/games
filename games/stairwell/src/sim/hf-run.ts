@@ -168,6 +168,7 @@ export class BuildingRun<W> {
   #journal: { until: number; inputs: Input[] }[] = [];
   #recoveryFailed = false;
   #steps = 0;
+  #exported: { run: Run; steps: number; archive: DeepReadonly<RunArchive> } | undefined;
   readonly #offers = new Map<string, DeepReadonly<readonly Offer[]>>();
   private constructor(
     run: Run,
@@ -328,7 +329,11 @@ export class BuildingRun<W> {
   }
   exportArchive(): DeepReadonly<RunArchive> {
     this.usable();
-    return exportRun(this.#run);
+    // Only an accepted step changes a run, and an export is deeply frozen. Opening
+    // a save asks for the same complete archive several times in a row.
+    if (this.#exported?.run !== this.#run || this.#exported.steps !== this.#steps)
+      this.#exported = { run: this.#run, steps: this.#steps, archive: exportRun(this.#run) };
+    return this.#exported.archive;
   }
   checkpoint(): BuildingCheckpoint<W> {
     const archive = this.exportArchive();

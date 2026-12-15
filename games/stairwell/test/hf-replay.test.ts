@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { buildingSpec, OPENING, openingPerson } from '../src/sim/hf-authoring.ts';
 import { currentDeparture, retainedOpening } from '../src/sim/hf-cast.ts';
 import { actBuilding, advanceBuildingMinute, buildingEngine, openBuilding } from '../src/sim/hf-game.ts';
-import { replayBuilding } from '../src/sim/hf-replay.ts';
+import { replayBuilding, resumeBuilding } from '../src/sim/hf-replay.ts';
 import { admitted, BuildingRun } from '../src/sim/hf-run.ts';
 
 test('complete outer replay reconstructs actual ordered routes and an active JSON continuation', () => {
@@ -87,4 +87,70 @@ test('an unsupported recorded command refuses without changing the source checkp
   const before = structuredClone(checkpoint);
   expect(() => replayBuilding(checkpoint)).toThrow(/Keep the file/);
   expect(checkpoint).toEqual(before);
+});
+
+const accepts = (open: (checkpoint: unknown) => unknown, checkpoint: unknown) => {
+  try {
+    open(structuredClone(checkpoint));
+    return true;
+  } catch (error) {
+    expect((error as Error).message).toMatch(/Keep the file/);
+    return false;
+  }
+};
+
+test('one replay opens the same save as the complete check and refuses the same damage', () => {
+  const world = openBuilding(7, 'stairwell@20');
+  actBuilding(world, { kind: 'go', to: 'bakery' });
+  while (world.minute < 460) advanceBuildingMinute(world);
+  actBuilding(world, { kind: 'go', to: 'room' });
+  while (world.minute < 480) advanceBuildingMinute(world);
+  const checkpoint = JSON.parse(JSON.stringify(buildingEngine(world).checkpoint()));
+
+  const progress: (number | null)[] = [];
+  const opened = resumeBuilding(structuredClone(checkpoint), (done) => progress.push(done));
+  expect(buildingEngine(opened).checkpoint()).toEqual(checkpoint);
+  // Null would mean that the single replay gave up and the complete check ran.
+  expect(progress).not.toContain(null);
+  expect(progress).toEqual([...progress].sort((a, b) => Number(a) - Number(b)));
+  expect(progress.at(-1)).toBe(1);
+
+  type Save = typeof checkpoint;
+  const damage: Record<string, (save: Save) => void> = {
+    'host money': (save) => save.world.k.money++,
+    'host minute': (save) => save.world.minute++,
+    'a dropped command': (save) => {
+      save.world.inputs.pop();
+      save.world.applied--;
+    },
+    'a changed command': (save) => {
+      save.world.inputs[0].to = 'roof';
+    },
+    'a changed seed': (save) => save.world.seed++,
+    'a person now': (save) => save.archive.current.people.hacer.life.bornAt--,
+    'a person at the opening': (save) => {
+      save.archive.initial.people[0].id = 'someone';
+    },
+    'the recorded history': (save) => {
+      const text = JSON.stringify(save.archive.history);
+      save.archive.history = JSON.parse(text.replace('receipt:', 'receipx:'));
+    },
+    'a hash': (save) => {
+      save.archive.hashes.full = '0'.repeat(64);
+    },
+    'the engine name': (save) => {
+      save.archive.engine.build = '0'.repeat(64);
+    },
+    'a missing archive': (save) => delete save.archive,
+    'an extra field': (save) => {
+      save.extra = true;
+    },
+  };
+  for (const [name, change] of Object.entries(damage)) {
+    const save = structuredClone(checkpoint);
+    change(save);
+    expect(save, name).not.toEqual(checkpoint);
+    expect(accepts(replayBuilding, save), `complete check: ${name}`).toBe(false);
+    expect(accepts(resumeBuilding, save), `one replay: ${name}`).toBe(false);
+  }
 });
