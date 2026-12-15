@@ -110,6 +110,14 @@ test('a fresh new address takes everything: saves, settings, hub keys, the same 
   assert.deepEqual(here.dump(), Object.fromEntries(Object.entries(OLD_LOCAL).sort()));
 });
 
+test('the homes\' maps by game are joined: a run played on the new address first does not drop the old entries', async () => {
+  const p = payload(); p.localStorage['hub:opened'] = JSON.stringify({ duel: '2026-12-01', haul: 1796000000000, pitch: '2026-12-02' }); p.localStorage['hub:results'] = JSON.stringify({ duel: { runs: 3 } });
+  const here = new Store({ 'hub:opened': JSON.stringify({ pitch: '2026-12-15' }), 'hub:results': '{' });
+  await importSite(p, here);
+  assert.deepEqual(JSON.parse(here.getItem('hub:opened')), { duel: '2026-12-01', haul: 1796000000000, pitch: '2026-12-15' }, 'every old game comes over; this address keeps its own entry');
+  assert.equal(here.getItem('hub:results'), '{', 'an unreadable map here stays as it is');
+});
+
 test('a save already on the new address is kept per game; first-visit keys do not count as a save', async () => {
   const here = new Store({ 'kitchen-save': '{"day":9}', 'lantern-start': '9', 'lantern:set:river': 'calm', 'kit:lang': 'en', 'hf-lab-player': ID2 });
   const report = await importSite(payload(), here);

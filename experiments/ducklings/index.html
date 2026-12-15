@@ -264,7 +264,7 @@ import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); 
 import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
-import { home, homeResult } from '../kit/home.js';
+import { home, homeResult, homeStarted } from '../kit/home.js';
 import { settings } from '../kit/settings.js';
 import { langLabel } from '../kit/lang.js';
 import { hint } from '../kit/hint.js';
@@ -366,6 +366,7 @@ mus = musicSwitch({ rec, buttons: ['music', 'music2'], words: on => t(on ? 'musi
 // Opened from the small games' home (?from=small), the menu and end cards get the way back. A finished run is told to
 // the home here, with a win as 'won'; the lab keeps its own outcome words ('nest', 'lost-all', 'left').
 home(rec, { back: ['#menu > div', '#end > div'], slug: 'ducklings', lang });
+let toldStart = false; // a started run marks the game opened for the homes (kit/home.js homeStarted), once a page load
 function endRun(outcome, summary) { rec.end(outcome, summary); homeResult('ducklings', outcome === 'nest' ? 'won' : outcome); }
 // Choices that could go either way, each with a default (kit/settings.js). Every run records the values in use.
 //   pace: how fast the pond runs against the clock on the wall; the game itself is the same tick for tick.
@@ -520,6 +521,7 @@ function begin(kind = 'stage') {
     cam = camShown = s.mom.y + .20 * (H - playTop) / u;
   }
   party = 0; wakeT = 0;
+  if (!toldStart) { toldStart = true; homeStarted('ducklings'); }
   rec.start({ stage: s.stage, mode, ...set.snapshot(), ...mus.snapshot() });
 }
 let dailyDay = null, party = 0, wakeT = 0;

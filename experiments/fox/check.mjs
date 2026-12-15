@@ -181,7 +181,7 @@ test('Singles and max agree across the fourth increase and an old save resumes',
     assert.equal(view(s).shop[item].max, 5);
     step(s, 1 / view(s).perSecond);
     const bulk = restore({ ...saved(s), version: '0.2.0' });
-    assert.equal(bulk.version, '0.40.1');
+    assert.equal(bulk.version, '0.42.0');
     assert.equal(view(bulk).shop[item].max, 6);
     doIt(bulk, { type: 'buy', item, count: 'max' });
     for (const price of prices) {
@@ -676,7 +676,7 @@ await import('./navigation-check.mjs');
 await import('./glossary-check.mjs');
 await import('./owner-check.mjs');
 // Each run mutates its own browser globals, including its input clock.
-for(const name of ['owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
+for(const name of ['owner42','owner41','owner40','pointer','sheets','legibility','opening','revision','audit','unlock','round','polish','thread']){
   execFileSync(process.execPath,[fileURLToPath(new URL('./'+name+'-check.mjs',import.meta.url))],{stdio:'inherit'});
 }
 await (await import('./newcomer.mjs')).tapBudget();

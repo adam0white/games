@@ -499,7 +499,7 @@ function run(options, copy = false) {
       work: g.work,
       streak: g.streak,
       banked: !copy && prod && done() && new Set(history.filter(c => c.hit).map(c => c.x)).size > 1 ? g.work : 0,
-      creditedSeconds: !copy && prod && done() ? seconds * (g.hits / g.i) : 0,
+      creditedSeconds: !copy && prod && g.i ? seconds * (g.hits / g.i) : 0,
       tip,
       reminders: g.reminders,
       band: trick && passed ? (quality(values) >= 0.96 ? 3 : quality(values) >= 0.85 ? 2 : 1) : 0,

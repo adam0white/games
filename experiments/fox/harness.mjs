@@ -191,7 +191,7 @@ export function environment() {
 }
 
 let serial = 0;
-export async function page(width, height, raw, search = '', hidden = false, autoSkip = true, cold = false) {
+export async function page(width, height, raw, search = '', hidden = false, autoSkip = true, cold = false, setup) {
   const get = environment(),
     stage = get('stage'),
     key = 'fox:run:v1';
@@ -221,6 +221,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       next = fn;
     },
   });
+  setup?.(get);
   // Synchronous test controls run without yielding between frames. Resolve
   // idle imports up front. load-check exercises a separate cold module graph.
   if(!cold){
@@ -334,7 +335,7 @@ export async function page(width, height, raw, search = '', hidden = false, auto
       if(id==='trick'||id==='propBuyer'){
         if(!get('drawer').open)press('stars');
         const row=id==='trick'?get('tricks').children[state().run.job-1]:get('wares').children[0];
-        const b=row.children.at(-1);assert.ok(!b.disabled && b.tag==='button',id);
+        const b=row.children[1];assert.ok(!b.disabled && b.tag==='button',id);
         b.click();idle();skipScene();
         if(id==='propBuyer')press('close');
         return;

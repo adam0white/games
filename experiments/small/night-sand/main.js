@@ -420,8 +420,19 @@ window.addEventListener('keydown', e => {
   }
 });
 
+// For a keyboard or screen-reader player: where the hand is and what it holds, as the bed's description (2026-12-15 playtest:
+// no held-sand state). Written at most four times a second, and only when it changes.
+let handSaid = '', handSaidAt = 0;
+function sayHand(now) {
+  if (now - handSaidAt < 250) return;
+  const h = bed.hand, load = h.down ? h.load || 0 : 0;
+  const text = t(h.down ? (load ? 'handHolds' : 'handEmpty') : 'handFree', { x: Math.round(h.x), y: Math.round(h.y), n: load, done: bed.level ? Math.round(100 * (bed.progress || 0)) : bed.score || 0 });
+  if (text === handSaid) return;
+  handSaid = text; handSaidAt = now; field.setAttribute('aria-description', text);
+}
 function frame(now) {
   if (screen === 'play') {
+    sayHand(now);
     const dt = previousTime === null ? 0 : Math.min((now - previousTime)/1000, .10);
     previousTime = now;
     elapsed += dt;

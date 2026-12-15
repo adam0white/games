@@ -529,7 +529,7 @@ function run(options, copy = false, count) {
       attempts: history.length,
       ...showScore(g, meta.parts, 10000),
       seconds: g.tickCount / 60,
-      creditedSeconds: prod && finished ? history.reduce((sum,r,i) => sum + (r.hit ? course.legs[i].span : 0), 0) / 60 : 0,
+      creditedSeconds: prod ? history.reduce((sum,r,i) => sum + (r.hit ? course.legs[i].span : 0), 0) / 60 : 0,
       work: g.work,
       banked: prod && finished ? g.work : 0,
       streak: g.streak,

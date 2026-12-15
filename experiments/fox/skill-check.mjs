@@ -64,7 +64,11 @@ for(const item of ['wicks','cloth','seats']){
   const q=purchaseQuote(again,item);
   assert.equal(q.rows[1].from,15);
   const bought=structuredClone(again);
+  bought.echoes=q.cost-1;
+  assert.equal(act(bought,{type:'buy',item}),false);
+  bought.echoes=q.cost;
   assert.ok(act(bought,{type:'buy',item}));
+  assert.equal(bought.echoes,0);
   assert.equal(q.rows[1].to,30);
   assert.equal(q.rows[1].to,telling(bought,.45).bonus);
 }

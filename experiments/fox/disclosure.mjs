@@ -207,6 +207,7 @@ export async function disclosure(minutes=120, fast=false) {
         if(slot.dataset.blank)assert.ok(slot.children.every(c=>!c.textContent));
         return !slot.dataset.blank;
       });
+      assert.ok(!revealed[0]||known.has('counter'));
       assert.ok(!revealed[2]||known.has('counter'));
       assert.ok(!revealed[3]||known.has('forecast'));
       assert.ok(!revealed[4]||known.has('tourChoice'));
@@ -217,7 +218,7 @@ export async function disclosure(minutes=120, fast=false) {
       assert.equal(marks.length,4);
       if(marks[1])assert.ok(known.has('bird'));
       if(marks[2])assert.ok(known.has('pupils'));
-      if(marks[3])assert.ok(marks[2] && run.company.choices>=3);
+      if(marks[3])assert.ok(run.company.auto.encore);
       if(!get('library').hidden)assert.ok(run?.chapters.length);
       if(!get('house').hidden)assert.equal(!get('stock').hidden,get('house').dataset.page==='stage'&&known.has('wick'));
     }
@@ -238,10 +239,10 @@ export async function disclosure(minutes=120, fast=false) {
     if(!get('card').hidden && !first) { first=true; seen.result=now; }
     if(first && get('card').hidden) solo=false;
     if(d.scene==='title') {
-      assert.deepEqual(page.buttons,['wallet','begin','settings']);
+      assert.deepEqual(page.buttons,['begin','settings']);
       assert.ok(get('marks').hidden && get('house').hidden && get('begin').classList.contains('primary'));
       assert.deepEqual([get('lead').textContent,get('last').textContent].join(' '),W.title);
-      assert.ok(get('place').textContent && get('settingsWord').textContent===W.settings && page.words-1<=15 && page.items-1<=6 && get('wallet').getAttribute('aria-label')==='0 echoes');
+      assert.ok(get('place').textContent && get('settingsWord').textContent===W.settings && page.words-1<=15 && page.items-1<=6 && !get('wallet').getAttribute('aria-label'));
     }
     // Count the mandatory three lesson lines separately. Measure the
     // controls and instruments against their original limits.
@@ -295,7 +296,7 @@ export async function disclosure(minutes=120, fast=false) {
       assert.ok(!gestures.has(k),'gratuitous gesture '+k);
       assert.equal(turns.filter(id=>id===k).length,1);
     }
-    for(const [a,b] of [['counter','wick'],['wick','copy'],['copy','forecast'],['forecast','stars'],['stars','bird'],['bird','pupils']])assert.ok(turns.indexOf(a)>=0 && turns.indexOf(a)<turns.indexOf(b),a+' before '+b);
+    for(const [a,b] of [['counter','wick'],['wick','copy'],['copy','forecast'],['counter','stars'],['stars','bird'],['bird','pupils']])assert.ok(turns.indexOf(a)>=0 && turns.indexOf(a)<turns.indexOf(b),a+' before '+b);
     assert.ok(known.has('opening') && result.times.lamp_take);
     assert.equal(resumes.size,0);
     console.log('PASS guests, links, specialty without forced gestures');

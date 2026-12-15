@@ -1,0 +1,47 @@
+# Driving the games by keyboard (for agents and keyboard players)
+
+Every game named here can be played without a pointer. This page lists the URL switches and each game's keys, read from
+the code on 2026-12-15. A game's own key line wins if it differs: keyboard boards carry it as `aria-description`.
+
+## URL switches (any page)
+
+| Switch | What it does |
+|---|---|
+| `?keys=1` | Keyboard assist (`kit/keys.js`). A board counts as keyboard-focused whenever it has focus, so its ring and key line show after a mouse click too, and the board on top takes focus at load and after any click. Applies to games that use `keyBoard` (Paper Pitch, Podwire, Face Shift, Grapevine, Borrowed Time, Thankful Garden, Ring, Channels, Flock, Fox). |
+| `?labNoAutoPause=1` | The game does not pause when the window loses focus or the tab is hidden (`kit/pause.js`), for playtests that share one browser. Leaving the page still pauses. The browser still slows a hidden tab's frames, so keep the page in front when timing matters. |
+| `?labRunSource=agent` | Marks the lab record as an agent run. A browser driven by automation is marked without it. |
+| `?hint=0` | No moving-hand lesson overlay. |
+| `?lang=en` or `?lang=tr` | Language. |
+
+## Rules that hold everywhere
+
+- Keys go to the board only while it has focus. Press Tab until the board is focused, or use `?keys=1`.
+- Tab moves focus and never pauses. Escape or P pauses. A window that loses focus pauses.
+- Enter or Space presses the focused button (Play, Again, Next). After a mouse click on a button, focus stays on it: Tab to the board, or use `?keys=1`.
+- Escape and P toggle Pause both ways, by design.
+
+## Keys by game
+
+| Game | Path | Keys |
+|---|---|---|
+| Night Sand | `/small/night-sand/` | Arrows move the hand 4 cells (Shift: 1). Space takes hold or lets go. A carry made of arrow taps keeps its sand for 0.7 s after each tap; a hand left to rest pours. The bed's `aria-description` gives the hand's cell (of 120 by 160), what it holds and the goal's percent. A hand that holds sand rests on top of the pile: it does not push down into it. |
+| Follow Me | `/ducklings/` | Hold arrows to swim. Space or Q quacks. |
+| Carbon Cabinet | `/small/night-rubbing/` | Arrows rub the paper, 10 units a press, while the paper or the page has focus. Many passes over one spot tear it; the status line warns first. |
+| Face Shift | `/small/wild2-face-shift/` | Arrows stretch the part in the ring. C changes the part (or H, B, E, M, N). 1 and 2 pick the twin. |
+| Harvest Morning | `/harvest/` | Hold arrows or WASD to walk. Space or E sharpens. 1 to 4 hire. |
+| Night Vine | `/vine/` | Arrows move the lamp. X cuts across at the lamp. |
+| Pour | `/small/wild-pour/` | HOLD Space or the Right arrow for about 2 s to tip the jug; let go to stop. A short tap pours nothing. |
+| Paper Pitch | `/small/pitch/` | An arrow moves the ring to the point that way from the ball; the same arrow again steps to the next. Enter or Space draws the line. |
+| Podwire | `/small/night-podwire/` | Left and Right move the ring. Enter or Space takes the wire. Down and Up pull it. Enter lets go. Escape puts it back. C clamps a peg. |
+| Saltplate | `/small/night-saltplate/` | Arrows tune the tone (Right and Up raise it). Shift and arrows move the bow or the finger on plates that have one. |
+| Seed Sling | `/sling/` | Arrows aim. Space slings. F picks a flower. 1 2 3 pick a seed. R restarts. |
+| Grapevine | `/grapevine/` | Arrows move the ring. Enter or Space adds that villager. Backspace takes one back. Enter on the listener sends. |
+| Alibi | `/alibi/` | Left and Right step the time. Number keys pick a suspect. Enter goes to the alibi time, or accuses once one is picked. N opens the notebook. |
+| Borrowed Time | `/borrowed/` | The powers are buttons (Tab, then Enter). In the gallery, arrows move the ring and Enter or Space shows the role. |
+| Fix-It Stall | `/fixit/` | Hold Space to work on the item. |
+| Two Advisors, Know Each Other | `/advisors/`, `/pair/` | Buttons only: Tab and Enter. |
+
+## Not yet keyboard-playable or not checked
+
+Splitlight's mirrors, Harvest Morning's carry limit display and the canvas controls of Alibi and Saltplate have no
+accessible names yet (lab-r7yc, lab-eg37). Ask in the tracker before relying on a game not listed here.

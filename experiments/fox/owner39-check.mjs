@@ -381,7 +381,7 @@ function inspect(p,...roots){
   assert.equal(autoSeconds(loaded.company),2);
   assert.equal(detail(legacy,0).textContent,' · Match 100 for a star');
   assert.equal(detail(legacy,1).textContent,' · Beat 86 for a star');
-  assert.equal(detail(legacy,2).textContent,' · first try pays 1 star');
+  assert.equal(detail(legacy,2).textContent,' · First show +1 star');
   assert.equal(detail(legacy,2).tag,'span');
   assert.ok(legacy.get('tricks').children.every(r=>r.children.length===2 && r.children[1].textContent==='Play'));
   const levels=legacy.get('wares').children.at(-1);
