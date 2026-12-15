@@ -69,6 +69,9 @@ for (const { slug, from } of experiments) {
   const authoring = /(?:^|\/)(?:NOTES\.md|HANDOFF\.md|(?:[^/]+-)?check\.mjs|[^/]+\.test\.m?js|test|walks|check)$/;
   cpSync(from, `dist/${slug}`, { recursive: true, filter: source => source !== own && !/[/\\]\.[^/\\]+$/.test(source) && !authoring.test(relative(from, source).replaceAll('\\', '/')) });
 }
+// Which build a page is (bead lab-g0cc: playtests could not tell). /kit/build.json names the commit and its date; both come
+// from git, so the same commit always builds the same file.
+if (existsSync('dist/kit')) writeFileSync('dist/kit/build.json', JSON.stringify({ commit: commit.slice(0, 8), committed: run('git', ['show', '-s', '--format=%cI', commit]) }) + '\n');
 // Every built file must be one the Worker serves (src/probe.mjs), checked as the Worker would see it.
 const topLevel = readdirSync('dist');
 for (const entry of readdirSync('dist', { recursive: true, withFileTypes: true })) {
