@@ -23,6 +23,10 @@ export const X_MIN = 0.07, X_MAX = 0.93;
 export const HEARTS = 3;
 export const LINE_MAX = 10;
 export const QUACK_TIME = 1.4, QUACK_COOL = 6, QUACK_SQUEEZE = 0.35;
+// A quack also calls the waiting ducklings inside this ring around her. They swim to her a little faster than she swims, and for at
+// most CALL_TIME. Something in the way sends a called one back to its spot: no scare, no loss, and no way through a busy row.
+export const QUACK_CALL = 0.2, CALL_SPEED = 0.42, CALL_TIME = 1.6;
+export const callable = s => s.home || s.line.length >= LINE_MAX ? [] : s.lost.filter(l => l.flee <= 0 && !l.call && Math.hypot(l.x - s.mom.x, l.y - s.mom.y) < QUACK_CALL);
 export const WARN_MIN = 0.7; // every hazard shows itself at least this long before it can hit
 const HIST = 900; // path ticks kept: 15 s
 const CATCH_UP = 0.9; // a duckling behind its place runs at 1.9 times the trail's own speed
@@ -466,7 +470,11 @@ export function step(s, target, quack = false) {
   if (s.endless) s.time -= (duskRate(t) - 1) * DT;
   // quack: the ducklings sprint along the trail to close up, for a moment
   s.quackCool = Math.max(0, s.quackCool - DT); s.quackT = Math.max(0, s.quackT - DT);
-  if (quack && s.quackCool <= 0 && !s.home && s.line.length) { s.quackT = QUACK_TIME; s.quackCool = QUACK_COOL; s.quacks++; s.events.push({ type: 'quack' }); }
+  const called = quack && s.quackCool <= 0 ? callable(s) : [];
+  if (quack && s.quackCool <= 0 && !s.home && (s.line.length || called.length)) {
+    s.quackT = QUACK_TIME; s.quackCool = QUACK_COOL; s.quacks++; s.events.push({ type: 'quack', called: called.length });
+    for (const l of called) l.call = { left: CALL_TIME, x: l.x, y: l.y };
+  }
   // the mother
   s.stun = Math.max(0, s.stun - DT); s.safe = Math.max(0, s.safe - DT);
   // In the nest she settles on it unless the finger points somewhere clearly outside it.
@@ -515,7 +523,15 @@ export function step(s, target, quack = false) {
     }
   }
   // waiting ducklings: the mother takes them when she touches them
-  for (const l of s.lost) if (l.roam) l.x = roamX(l.roam, t);
+  for (const l of s.lost) {
+    if (!l.call) { if (l.roam) l.x = roamX(l.roam, t); continue; }
+    const dx = m.x - l.x, dy = m.y - l.y, d = Math.hypot(dx, dy) || 1, go = Math.min(d, CALL_SPEED * DT);
+    l.x += dx / d * go; l.y += dy / d * go; l.call.left -= DT;
+    if (l.call.left > 0 && !s.home && s.line.length < LINE_MAX && !hitAny(s, t, l.x, l.y, R_DUCK, true)) continue;
+    const back = { x: l.roam ? roamX(l.roam, t + 0.8) : l.call.x, y: l.call.y };
+    s.events.push({ type: 'uncall', id: l.id, x: l.x, y: l.y, tx: back.x, ty: back.y });
+    l.x = back.x; l.y = back.y; l.flee = 0.8; l.call = null;
+  }
   for (let i = 0; i < s.lost.length; i++) {
     const l = s.lost[i]; l.flee = Math.max(0, l.flee - DT);
     if (l.flee > 0 || s.home || s.line.length >= LINE_MAX) continue;
