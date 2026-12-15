@@ -22,7 +22,7 @@
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <style>
   html, body { margin: 0; height: 100%; background: #102a29; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  :root { --ink: #fff6d7; --dim: #bbd4c8; --panel: #092526f0; --line: #ffffff24; --gold: #ffcd45; --hero: clamp(230px, 44dvh, 470px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+  :root { --ink: #fff6d7; --dim: #bbd4c8; --panel: #092526f0; --line: #ffffff24; --gold: #ffcd45; --hero: clamp(230px, 49dvh, 500px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
   body { font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ink); }
   canvas#c { display: block; width: 100vw; height: 100dvh; position: relative; }
   canvas#gl, canvas#garden { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: none; }
@@ -138,7 +138,7 @@
     :root { --rail: clamp(380px, 36vw, 500px); }
     body.title #garden { left: calc(var(--rail) - 20px); width: calc(100vw - var(--rail) + 20px); height: 100dvh; }
     #menu, body.scene #menu { right: auto; width: var(--rail); background: linear-gradient(165deg, #23554a, #0a2b2b 56%, #0a2123); box-shadow: 10px 0 44px #102a2990; place-items: center; }
-    #menu > div { padding: 18px 28px 56px; box-sizing: border-box; } body.scene #menu header { height: auto; padding: 0 0 26px; } #menu .pair .kit-lang-ask { color: var(--ink); }
+    #menu > div { padding: 18px 28px 56px; box-sizing: border-box; } #menu header { position: static; } body.scene #menu header { height: auto; padding: 0 0 26px; } #menu .pair { top: 10px; right: 8px; } #menu .pair .kit-lang-ask { color: var(--ink); }
     #menu h1 { font-size: clamp(50px, 5.2vw, 72px); } html[lang=tr] #menu h1 { font-size: clamp(44px, 4.7vw, 64px); }
   }
   @media (max-height: 480px) { #menu header { height: auto; min-height: 130px; } }
@@ -156,9 +156,9 @@
 <div id="menu" class="screen on"><div>
   <header><span class="pair"><button id="langMenu" class="language"></button></span><h1 id="name" data-i18n="title">Ant Promotion</h1><canvas id="hero" width="480" height="300"></canvas></header>
   <p class="tag" data-i18n="tagline">Eat. Grow. Get promoted.</p>
-  <div id="tryLook"><b data-i18n="tryLook">New look: Garden</b><br><span data-i18n="tryLookSay"></span><div><button id="tryYes" data-i18n="tryIt">Try it</button><button id="tryNo" data-i18n="notNow">Keep my look</button></div></div>
   <button id="continue" class="main"></button>
   <button id="fresh"></button>
+  <div id="tryLook"><b data-i18n="tryLook">New look: Garden</b><br><span data-i18n="tryLookSay"></span><div><button id="tryYes" data-i18n="tryIt">Try it</button><button id="tryNo" data-i18n="notNow">Keep my look</button></div></div>
   <div id="menuRival" class="small"></div>
   <div id="trophies" class="small"></div>
   <div id="menuLearned" class="learned" style="display:none"></div>
@@ -748,7 +748,7 @@ function draw(now) {
   const three = !!s && use3d(), scene = !s && mode === 'menu' && !!G; $('gl').style.display = three && save.look === 3 ? 'block' : 'none';
   $('garden').style.display = scene || three && save.look === 5 ? 'block' : 'none'; if (scene !== titled) { titled = scene; document.body.classList.toggle('title', scene); document.body.classList.toggle('scene', scene); }
   if (scene) { g.clearRect(0, 0, W, H); const c = $('garden'); titleCast ??= casting(); G.title(now, c.clientWidth, c.clientHeight, ...titleCast); return; }
-  hudBottom = $('hud').getBoundingClientRect().bottom;
+  hudBottom = $('hud').getBoundingClientRect().bottom + 13; // and the height of the digits
   if (three) return draw3d(now);
   if (!s) { g.fillStyle = '#102a29'; g.fillRect(0, 0, W, H); return; }
   const p = s.player, F = me(s), N = s.nemesis, persona = P();
@@ -925,7 +925,7 @@ function draw3d(now) {
   for (const m of s.mobs) {
     const M = formOf(s, m), pw = powerOf(m), strong = pw > F.power, [range, cone] = seen(m); if (Math.abs(m.x - p.x) > vw || Math.abs(m.y - p.y) > vh) continue;
     if (pw !== F.power) {
-      const c = m.alert ? (strong ? [1, 0.2, 0.15] : [1, 0.9, 0.2]) : [1, 1, 1], al = m.alert ? 0.26 : strong ? 0.17 : 0.07, cut = C && sightCut(C.rocks, m.x, m.y, m.a - cone, m.a + cone, range * F.stealth + F.r);
+      const c = m.alert ? (strong ? (R.garden ? [1, 0.07, 0.04] : [1, 0.2, 0.15]) : [1, 0.9, 0.2]) : [1, 1, 1], al = m.alert ? 0.26 : strong ? 0.17 : 0.07, cut = C && sightCut(C.rocks, m.x, m.y, m.a - cone, m.a + cone, range * F.stealth + F.r);
       if (cut) for (let i = 2; i < cut.length; i += 2) R.tri(1, m.x, 0.6, m.y, cut[i - 2], 0.6, cut[i - 1], cut[i], 0.6, cut[i + 1], c, al); // cut by rocks: a fan
       else R.wedge(m.x, m.y, range * F.stealth + F.r, m.a - cone, m.a + cone, c, al);
     }
@@ -944,7 +944,7 @@ function draw3d(now) {
   }
   for (const m of s.mobs) if (m.chase && !m.chase.gone && Math.abs(m.x - p.x) < vw && Math.abs(m.y - p.y) < vh) { // who is chasing whom: a dotted red line on the ground
     const dx = m.chase.x - m.x, dy = m.chase.y - m.y, n = Math.floor(Math.hypot(dx, dy) / 14);
-    for (let i = 1; i < n; i++) { const k = (i + (now / 300) % 1) / n; R.ball(m.x + dx * k, 1.5, m.y + dy * k, 2.2, 0, 0, 2.2, 1.2, [1, 0.23, 0.16]); }
+    for (let i = 1; i < n; i++) { const k = (i + (now / 300) % 1) / n; const d = R.garden ? 3.2 : 2.2; R.ball(m.x + dx * k, 1.5, m.y + dy * k, d, 0, 0, d, 1.2, R.garden ? [1, 0.03, 0.015] : [1, 0.23, 0.16]); }
   }
   for (const b of bits) {
     const k = b.age / b.life;

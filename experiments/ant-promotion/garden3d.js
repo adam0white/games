@@ -8,6 +8,7 @@ import { mergeGeometries } from '../kitchen/vendor/r187/BufferGeometryUtils.js';
 
 const rnd = (a, b = 0) => { let h = Math.imul(a + 11, 374761393) + Math.imul(b + 5, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const M4 = new T.Matrix4(), O = new T.Object3D(), C = new T.Color(), V = new T.Vector4();
+const BLADE = [[0.03, 0.2, 0.05], [0.05, 0.27, 0.05], [0.02, 0.16, 0.07]], TIP = [[0.2, 0.55, 0.07], [0.36, 0.66, 0.1], [0.12, 0.42, 0.1]];
 const ANIMALS = 70, FOV = 0.5, PITCH = 1.02;
 
 // Ground colour from the place in the world: two greens in soft patches with canopy shade, a sandy shore past the edge, then water.
@@ -18,7 +19,7 @@ float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 const GROUND = `#include <color_fragment>
  { vec2 p = vXZ; float n = ns(p / 120.0), n2 = ns(p / 34.0 + 40.0), shade = ns(vec2(p.x + p.y * 0.3, p.y * 1.5) / 250.0 + 9.0);
  vec3 c = mix(vec3(0.335, 0.560, 0.090), vec3(0.055, 0.290, 0.105), clamp(n * 1.35 - 0.2 + n2 * 0.35, 0.0, 1.0));
- c *= 0.66 + 0.5 * shade + 0.14 * n2; c *= 0.96 + 0.08 * h2(floor(p / 5.0));
+ c *= 0.50 + 0.46 * shade + 0.14 * n2; c *= 0.96 + 0.08 * h2(floor(p / 5.0));
  vec2 q = abs(p - uWorld * 0.5) - uWorld * 0.5; float out_ = max(q.x, q.y) + (n2 - 0.5) * 16.0;
  c = mix(c, vec3(0.50, 0.33, 0.13) * (0.8 + 0.4 * n2), smoothstep(-5.0, 6.0, out_));
  vec3 w = mix(vec3(0.03, 0.42, 0.40), vec3(0.01, 0.20, 0.27), smoothstep(90.0, 300.0, out_)); w += 0.10 * smoothstep(0.62, 0.9, ns(p / 26.0 + uT * 0.25) * ns(p / 17.0 - uT * 0.2) * 1.9);
@@ -66,28 +67,28 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
   const leafMat = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, flatShading: true, roughness: 0.85 });
   if (!calm) leafMat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.x += 0.07 * position.y * sin(uTime * 1.8 + dot(instanceMatrix[3].xz, vec2(0.02, 0.013)));'); };
   { // Plants stand still for the whole visit. Inside the meadow they stay low, so they never read as the tall grass that hides you or as a rock.
-    const tuft = inst(scene, foliage(true), leafMat, 900), leaf = inst(scene, clover(), leafMat, 420), bloom = inst(scene, flowerGeometry(), leafMat, 420, true), shrub = inst(scene, foliage(false), leafMat, 460, true), reed = inst(scene, rush(), leafMat, 260), pads = inst(scene, pad(), leafMat, 260), petals = inst(scene, new T.CircleGeometry(1, 5).rotateX(-Math.PI / 2), leafMat2(), 260);
+    const tuft = inst(scene, foliage(true), leafMat, 900), leaf = inst(scene, clover(), leafMat, 640), bloom = inst(scene, flowerGeometry(), leafMat, 640, true), shrub = inst(scene, foliage(false), leafMat, 460, true), reed = inst(scene, rush(), leafMat, 260), pads = inst(scene, pad(), leafMat, 260), petals = inst(scene, new T.CircleGeometry(1, 5).rotateX(-Math.PI / 2), leafMat2(), 260);
     const cell = 62, n = Math.floor(WORLD / cell), PETAL = ['#ffffff', '#ffffff', '#ffd9e6', '#ffc4d4', '#fff0a8'];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const a = rnd(i, j), b = rnd(j + 77, i + 13), x = (i + 0.15 + a * 0.7) * cell, z = (j + 0.15 + b * 0.7) * cell, yaw = a * 40;
       const patch = Math.sin(x * 0.011 + Math.sin(z * 0.016)) + Math.cos(z * 0.012 + Math.sin(x * 0.013)), k = rnd(i * 3 + 1, j * 5 + 2);
-      if (patch > 0.7 && k < 0.62) {
-        const kind = k < 0.34 ? bloom : leaf, size = 11 + b * 6;
-        for (let q = 0; q < 2; q++) if (kind.count < 418) put(kind, x + q * (10 + a * 9), 0, z + q * (b - 0.5) * 26, size * (1 - q * 0.25), size * (kind === bloom ? 0.78 : 0.7) * (1 - q * 0.25), size * (1 - q * 0.25), 0, yaw + q * 2, 0, kind === bloom ? PETAL[Math.floor(b * 5)] : '#ffffff');
+      if (patch > 0.35 && k < 0.7) {
+        const kind = k < 0.34 ? bloom : leaf, size = 15 + b * 8;
+        for (let q = 0; q < 2; q++) if (kind.count < 560) put(kind, x + q * (10 + a * 9), 0, z + q * (b - 0.5) * 26, size * (1 - q * 0.25), size * 0.62 * (1 - q * 0.25), size * (1 - q * 0.25), 0, yaw + q * 2, 0, kind === bloom ? PETAL[Math.floor(b * 5)] : '#ffffff');
         if (kind === bloom && petals.count < 250) put(petals, x - 14, 0.4, z + 9, 2.6, 1, 1.7, 0, yaw, 0, PETAL[Math.floor(b * 5)]);
-      } else if (k < 0.5 && tuft.count < 896) { const size = 9 + b * 6; put(tuft, x, 0, z, size, size * 0.8, size, 0, yaw, 0, '#ffffff'); if (a < 0.4) put(tuft, x + 8, 0, z + 5, size * 0.7, size * 0.6, size * 0.7, 0, yaw + 1, 0, '#d8edb0'); }
+      } else if (k < 0.5 && tuft.count < 896) { const size = 12 + b * 8; put(tuft, x, 0, z, size, size * 0.8, size, 0, yaw, 0, '#ffffff'); if (a < 0.4) put(tuft, x + 8, 0, z + 5, size * 0.7, size * 0.6, size * 0.7, 0, yaw + 1, 0, '#d8edb0'); }
     }
     for (let side = 0; side < 4; side++) for (let t = -60, i = 0; t < WORLD + 60; t += 17 + rnd(i, side) * 15, i++) { // the shore: tall plants at the far side and the flanks, low ones on the near side, where they would stand in front of you
       const a = rnd(i, side + 40), b = rnd(i + 9, side + 70), near = side === 1, off = 22 + a * 44, x = side < 2 ? t : side === 2 ? -off : WORLD + off, z = side === 0 ? -off : near ? WORLD + off : t, size = near ? 13 + b * 9 : 30 + b * 44;
-      if (b < 0.62 && shrub.count < 458) put(shrub, x, 0, z, size, size * 0.8, size, 0, a * 30, 0, b < 0.2 ? '#d6f0b4' : '#ffffff'); else if (b < 0.8 && bloom.count < 418) put(bloom, x, 0, z, size * 1.1, size, size * 1.1, near ? 0 : 0.3, a * 30, 0, PETAL[Math.floor(a * 5)]); else if (reed.count < 258) put(reed, x, 0, z, size * 0.9, size, size * 0.9, 0, a * 30, 0, '#ffffff');
-      if (a < 0.5 && pads.count < 258) { const o = 100 + b * 150, px = side < 2 ? t : side === 2 ? -o : WORLD + o, pz = side === 0 ? -o : near ? WORLD + o : t, s = 16 + a * 34; put(pads, px, 0.8, pz, s, s, s, 0, b * 30, 0, '#ffffff'); if (a < 0.16 && bloom.count < 418) put(bloom, px, 0, pz, 20, 7, 20, 0, a, 0, '#ffc5ea'); }
+      if (b < 0.62 && shrub.count < 458) put(shrub, x, 0, z, size, size * 0.8, size, 0, a * 30, 0, b < 0.2 ? '#d6f0b4' : '#ffffff'); else if (b < 0.8 && bloom.count < 638) put(bloom, x, 0, z, size * 1.1, size, size * 1.1, near ? 0 : 0.3, a * 30, 0, PETAL[Math.floor(a * 5)]); else if (reed.count < 258) put(reed, x, 0, z, size * 0.9, size, size * 0.9, 0, a * 30, 0, '#ffffff');
+      if (a < 0.5 && pads.count < 258) { const o = 100 + b * 150, px = side < 2 ? t : side === 2 ? -o : WORLD + o, pz = side === 0 ? -o : near ? WORLD + o : t, s = 16 + a * 34; put(pads, px, 0.8, pz, s, s, s, 0, b * 30, 0, '#ffffff'); if (a < 0.16 && bloom.count < 638) put(bloom, px, 0, pz, 20, 7, 20, 0, a, 0, '#ffc5ea'); }
     }
     for (const m of [tuft, leaf, bloom, shrub, reed, pads, petals]) { m.receiveShadow = m !== bloom; ready(m); m.computeBoundingSphere?.(); }
     function leafMat2() { return new T.MeshStandardMaterial({ roughness: 0.8 }); }
   }
   const gleam = inst(scene, glint(), new T.MeshBasicMaterial({ color: '#dbfbff', side: T.DoubleSide }), 40), motes = inst(scene, new T.OctahedronGeometry(1), new T.MeshBasicMaterial({ color: '#fff6a2', toneMapped: false }), 26);
   const solid = new T.MeshStandardMaterial({ flatShading: true, roughness: 0.55 });
-  let balls = inst(scene, new T.IcosahedronGeometry(1, 1), solid, 1600, true), rods = inst(scene, new T.CylinderGeometry(0.55, 1, 1, 4, 1, true).translate(0, 0.5, 0), new T.MeshStandardMaterial({ flatShading: true, roughness: 0.8, side: T.DoubleSide }), 4200, true);
+  let balls = inst(scene, new T.IcosahedronGeometry(1, 1), solid, 1600, true), rods = inst(scene, new T.CylinderGeometry(0.5, 1, 1, 4, 1, true).translate(0, 0.5, 0), new T.MeshStandardMaterial({ flatShading: true, roughness: 0.8, side: T.DoubleSide }), 4200, true);
   for (const m of [balls, rods]) { m.setColorAt(0, C.set('#fff')); m.receiveShadow = false; }
   const shade = blobs(scene, 140);
   const flat = (size, opts) => { const g = new T.BufferGeometry(), p = new T.BufferAttribute(new Float32Array(size * 3), 3), c = new T.BufferAttribute(new Float32Array(size * 4), 4); p.setUsage(T.DynamicDrawUsage); c.setUsage(T.DynamicDrawUsage); g.setAttribute('position', p); g.setAttribute('color', c); const m = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, toneMapped: false, ...opts })); m.frustumCulled = false; scene.add(m); return { m, p, c, n: 0, size }; };
@@ -130,8 +131,9 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
     project(x, h, y) { V.set(x, h, y, 1).applyMatrix4(vp); return [(V.x / V.w * 0.5 + 0.5) * vw, (0.5 - V.y / V.w * 0.5) * vh, V.w]; },
     ball(x, h, y, ux, uy, vx, vy, hz, c) { balls = more(balls); const i = balls.count++; M4.set(ux, 0, vx, x, 0, hz, 0, h, uy, 0, vy, y, 0, 0, 0, 1).toArray(balls.instanceMatrix.array, i * 16); balls.instanceColor.array.set(c, i * 3); },
     rod(x0, h0, y0, x1, h1, y1, rad, c) { rods = more(rods); const ax = x1 - x0, ay = h1 - h0, az = y1 - y0; let nx = -az, nz = ax, nl = Math.hypot(nx, nz); if (nl < 1e-4) { nx = 1; nz = 0; nl = 1; } nx *= rad / nl; nz *= rad / nl; let bx = ay * nz, by = az * nx - ax * nz, bz = -ay * nx; const bl = rad / (Math.hypot(bx, by, bz) || 1); const i = rods.count++; M4.set(nx, ax, bx * bl, x0, 0, ay, by * bl, h0, nz, az, bz * bl, y0, 0, 0, 0, 1).toArray(rods.instanceMatrix.array, i * 16); rods.instanceColor.array.set(c, i * 3); },
+    blade(x, y, tx, h, ty, w, k) { const mx = (x + tx) / 2, my = (y + ty) / 2; api.rod(x, 0, y, mx, h * 0.6, my, w, BLADE[k]); api.rod(mx, h * 0.55, my, tx, h, ty, w * 0.62, TIP[k]); }, // tall grass: dark at the foot, bright at the tip
     tri(buf, x0, h0, y0, x1, h1, y1, x2, h2, y2, c, a = 1) { push(buf ? decals : plates, x0, h0, y0, x1, h1, y1, x2, h2, y2, c, a); },
-    wedge(x, y, R, a0, a1, c, alpha) { const n = 18; for (let i = 0; i < n; i++) { const p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n; push(decals, x, 0.6, y, x + Math.cos(p) * R, 0.6, y + Math.sin(p) * R, x + Math.cos(q) * R, 0.6, y + Math.sin(q) * R, c, alpha); } },
+    wedge(x, y, R, a0, a1, c, alpha) { const n = 18; for (let i = 0; i < n; i++) { const p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n; push(decals, x, 0.6, y, x + Math.cos(p) * R, 0.6, y + Math.sin(p) * R, x + Math.cos(q) * R, 0.6, y + Math.sin(q) * R, c, alpha * 1.3); } },
     ring(x, y, r0, r1, c, alpha, dashes = 0, spin = 0) { const n = dashes ? dashes * 2 : 36; for (let i = 0; i < n; i++) { if (dashes && i % 2) continue; const p = spin + i / n * 6.2832, q = spin + (i + 1) / n * 6.2832, cp = Math.cos(p), sp = Math.sin(p), cq = Math.cos(q), sq = Math.sin(q); push(decals, x + cp * r0, 0.8, y + sp * r0, x + cp * r1, 0.8, y + sp * r1, x + cq * r1, 0.8, y + sq * r1, c, alpha); if (r0 > 0) push(decals, x + cp * r0, 0.8, y + sp * r0, x + cq * r1, 0.8, y + sq * r1, x + cq * r0, 0.8, y + sq * r0, c, alpha); } },
     animal(F, x, y, a, { phase = 0, look = null, glow = 0, squash = 1, lift = 0, size = 1 } = {}) { const r = F.r * size; stand(crowd(scene, store, F, look), x, lift, y, -a, r, squash, phase, glow, 1); if (shade.count < 138) put(shade, x, 0.45, y, r * (F.kind === 'snake' ? 1.9 : 1.5), 1, r * 1.15, 0, -a, 0); },
     end(now) {
@@ -142,17 +144,17 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
       if (dt > 0 && dt < 200) { slow = Math.max(0, slow + (dt > 22 ? 1 : -0.6)); if (slow > 90 && tier < 2) { api.tier = tier + 1; slow = 0; } }
     },
     title(now, w, h, hero, rival, look, extra) { // hero faces rival over the drop; extra flies behind them
-      fit(w, h); const t = calm ? 2 : now / 1000, aspect = w / h, far = Math.max(9.6, 12.6 / aspect); uTime.value = t;
-      eye.aspect = aspect; eye.updateProjectionMatrix(); eye.position.set(Math.sin(t * 0.3) * 0.68, 1.5 + far * 0.3, far); eye.lookAt(0, 1.75, 0); honey.rotation.y = t * 0.6; feet.count = pollen.count = 0; for (const m of cast.values()) m.count = 0;
-      const act = (F, x, z, yaw, size, i, skin = null) => { const k = F.kind === 'snake' ? 0.82 : F.kind === 'bird' ? 0.85 : F.f.neck ? 0.72 : F.kind === 'quad' ? 0.92 : 1.08, beat = t * 2.7 + i; stand(crowd(stage, cast, F, skin), x, (F.kind === 'bird' ? 0.25 + 0.12 * Math.sin(beat) : 0.08) + (i === 3 ? 2.5 + 0.2 * Math.sin(beat) : 0), z, yaw + 0.08 * Math.sin(beat * 0.4), size * k, 1 + 0.035 * Math.sin(beat), Math.sin(beat * 0.5) * 0.12, 0, i === 3 ? 4 : 0.7); if (i !== 3) put(feet, x, 0.14, z, size * 1.7, 1, size * 1.35, 0, yaw, 0); };
-      act(hero, -2.15, 0.55, -0.42, 1.12, 0, look); act(rival, 2.25, 0.1, Math.PI + 0.5, 1.34, 2); if (extra) act(extra, 1.9, -2.4, Math.PI + 0.35, 0.72, 3);
+      fit(w, h); const t = calm ? 2 : now / 1000, aspect = w / h, far = Math.max(9.8, 15.4 / aspect); uTime.value = t;
+      eye.aspect = aspect; eye.updateProjectionMatrix(); eye.position.set(Math.sin(t * 0.3) * 0.68, 1.5 + far * 0.3, far); eye.lookAt(0, 1.95, 0); honey.rotation.y = t * 0.6; feet.count = pollen.count = 0; for (const m of cast.values()) m.count = 0;
+      const act = (F, x, z, yaw, size, i, skin = null) => { const k = F.kind === 'snake' ? 0.82 : F.kind === 'bird' ? 0.85 : F.f.neck ? 0.72 : F.kind === 'quad' ? 0.92 : 1.08, beat = t * 2.7 + i; stand(crowd(stage, cast, F, skin), x, (F.kind === 'bird' ? 0.25 + 0.12 * Math.sin(beat) : 0.08) + (i === 3 ? 1.75 + 0.2 * Math.sin(beat) : 0), z, yaw + 0.08 * Math.sin(beat * 0.4), size * k, 1 + 0.035 * Math.sin(beat), Math.sin(beat * 0.5) * 0.12, 0, i === 3 ? 4 : 0.7); if (i !== 3) put(feet, x, 0.14, z, size * 1.7, 1, size * 1.35, 0, yaw, 0); };
+      act(hero, -2.15, 0.55, -0.42, 1.12, 0, look); act(rival, 2.25, 0.1, Math.PI + 0.5, 1.34, 2); if (extra) act(extra, 3.3, -1.6, Math.PI + 0.35, 0.62, 3);
       for (let i = 0; i < 56; i++) { const r = 0.022 + 0.02 * Math.sin(i + t * 2); put(pollen, Math.sin(i * 3.6 + t * 0.06) * 7, (i * 2.34 + t * 0.35) % 7, 2 - rnd(i) * 9, r, r, r, t, i, 0); }
       for (const m of cast.values()) ready(m); ready(feet); ready(pollen); gl.render(stage, eye);
     },
     portrait(out, F, look = null) {
       const g = out.getContext('2d'), ratio = gl.getPixelRatio(), el = gl.domElement, pw = Math.min(out.width, el.width), ph = Math.min(out.height, el.height); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, out.width, out.height); if (pw < 20 || ph < 20) return;
       for (const m of posed.values()) m.count = 0; const m = crowd(booth, posed, F, look), b = m.geometry.boundingBox; stand(m, 0, 0, 0, -0.75, 1, 1, 0.1, 0, 0); for (const q of posed.values()) ready(q);
-      const wide = Math.min(2.3, Math.max(b.max.x, -b.min.x * 0.8, b.max.z * 0.85)), mid = (b.max.y + b.min.y) / 2, d = Math.max(wide * 1.06, (b.max.y - b.min.y) * 0.62 + 0.35) / Math.tan(0.2094) / Math.min(1, pw / ph); lens.aspect = pw / ph; lens.updateProjectionMatrix(); lens.position.set(0.1 * d, mid + d * 0.42, d * 0.92); lens.lookAt(0, mid * 0.95, 0);
+      const wide = Math.min(2.3, Math.max(b.max.x, -b.min.x * 0.8, b.max.z * 0.85)), mid = (b.max.y + b.min.y) / 2, d = Math.max(wide * 0.94, (b.max.y - b.min.y) * 0.6 + 0.1) / Math.tan(0.2094) / Math.min(1, pw / ph); lens.aspect = pw / ph; lens.updateProjectionMatrix(); lens.position.set(0.1 * d, mid + d * 0.42, d * 0.92); lens.lookAt(0, mid * 0.95, 0);
       gl.setViewport(0, 0, pw / ratio, ph / ratio); gl.setScissor(0, 0, pw / ratio, ph / ratio); gl.setScissorTest(true); gl.setClearColor(0, 0); gl.render(booth, lens); g.drawImage(el, 0, el.height - ph, pw, ph, 0, 0, out.width, out.height);
       gl.setScissorTest(false); gl.setViewport(0, 0, el.width / ratio, el.height / ratio);
     },

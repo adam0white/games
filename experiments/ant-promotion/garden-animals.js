@@ -152,6 +152,7 @@ function bird(f, c, d, e, skin, C) { // in the air: the body is at height 1.1 an
   if (f.membrane && !f.crest) p.push(part(ball, f.horns ? C : light, { p: [hx + hr * 0.82, hy - hr * 0.22, 0], s: [hr * (f.horns ? 0.75 : 0.45), hr * 0.42, hr * 0.52] }));
   else p.push(rod([hx + hr * 0.65, hy - 0.04, 0], [hx + hr * (f.crest && f.membrane ? 2.9 : 1.8), hy - 0.16, 0], hr * 0.42, 0.02, gold));
   eyes(p, hx - hr * 0.02, hy, hr, 0.52, f.round ? 1.3 : 1.05);
+  for (const g of p) { const a = g.attributes.position, mv = g.attributes.aMove; for (let i = 0; i < a.count; i++) if (mv.getX(i) === 2) a.setY(i, a.getY(i) + Math.abs(a.getZ(i)) * 0.34); } // the wings rise to their tips, so they show from the side too
   return p;
 }
 
