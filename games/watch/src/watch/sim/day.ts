@@ -10,8 +10,10 @@
 import type { SimEvent } from './actor.ts';
 import { observeAct, skillLevel, tend } from './actor-effects.ts';
 import { DAY, DUSK_START, NIGHTFALL, ROPE_DAWN_MEND, ROPE_MEND_PER_HOUR, type WatcherId } from './config.ts';
+import { readDeaths } from './life.ts';
 import { presentIds, stepPeople } from './night.ts';
 import { arrive, isWatcher, nameOf, personOf, villager } from './people.ts';
+import { attempt, lived } from './rough-day.ts';
 import type { DaySummary, WatchState } from './state.ts';
 
 export function resetDawnWatch(s: WatchState): void {
@@ -44,40 +46,53 @@ export function* dayHours(s: WatchState): Generator<SimEvent[], void> {
   resetDawnWatch(s);
   for (const p of s.community.people) tend(p);
 
-  const slept: Partial<Record<WatcherId, number>> = {};
-  const mended: Partial<Record<WatcherId, number>> = {};
-  const worked: Partial<Record<WatcherId, number>> = {};
-  // Step in hours so the world's clock follows the day.
-  for (let t = Math.min(dusk, s.minute + 60); ; t = Math.min(dusk, t + 60)) {
-    s.minute = t;
-    const events = stepPeople(s, t);
-    for (const e of events) {
-      const id = e.personId as WatcherId;
-      if (e.kind === 'finish' && e.action === 'sleep' && e.status === 'completed')
-        slept[id] = (slept[id] ?? 0) + (e.duration ?? 0) / 60;
-      if (e.kind === 'finish' && e.action === 'work' && e.status === 'completed')
-        worked[id] = (worked[id] ?? 0) + (e.duration ?? 0) / 60;
-      if (e.kind === 'finish' && e.action === 'mend' && e.status === 'completed') {
-        const p = personOf(s, id);
-        const craft = p ? skillLevel(p, 'craft') : 0.3;
-        s.rope.wear = Math.max(0, s.rope.wear - ((ROPE_MEND_PER_HOUR * (e.duration ?? 0)) / 60) * craft);
-        mended[id] = (mended[id] ?? 0) + (e.duration ?? 0) / 60;
+  let slept: Partial<Record<WatcherId, number>> = {};
+  let mended: Partial<Record<WatcherId, number>> = {};
+  let worked: Partial<Record<WatcherId, number>> = {};
+  const rough = s.roughDays?.length ?? 0;
+  yield* lived(s, dusk, function* () {
+    // Step in hours so the world's clock follows the day.
+    for (let t = Math.min(dusk, s.minute + 60); ; t = Math.min(dusk, t + 60)) {
+      s.minute = t;
+      const events = stepPeople(s, t);
+      for (const e of events) {
+        const id = e.personId as WatcherId;
+        if (e.kind === 'finish' && e.action === 'sleep' && e.status === 'completed')
+          slept[id] = (slept[id] ?? 0) + (e.duration ?? 0) / 60;
+        if (e.kind === 'finish' && e.action === 'work' && e.status === 'completed')
+          worked[id] = (worked[id] ?? 0) + (e.duration ?? 0) / 60;
+        if (e.kind === 'finish' && e.action === 'mend' && e.status === 'completed') {
+          const p = personOf(s, id);
+          const craft = p ? skillLevel(p, 'craft') : 0.3;
+          s.rope.wear = Math.max(0, s.rope.wear - ((ROPE_MEND_PER_HOUR * (e.duration ?? 0)) / 60) * craft);
+          mended[id] = (mended[id] ?? 0) + (e.duration ?? 0) / 60;
+        }
       }
+      readDeaths(s, events);
+      if (t >= dusk) break;
+      yield events;
     }
-    if (t >= dusk) break;
-    yield events;
+  });
+  // Nothing is said of a day that was not lived as days are.
+  const plain = (s.roughDays?.length ?? 0) > rough;
+  if (plain) {
+    slept = {};
+    mended = {};
+    worked = {};
   }
   finishRopeRepairs(s);
 
   const lines: DaySummary['lines'] = [];
   for (const p of s.community.people) {
-    if (!isWatcher(s, p)) continue;
+    // Of a day that passed without the people, nothing is known.
+    if (!isWatcher(s, p) || (plain && s.roughDays?.at(-1)?.how === 'still')) continue;
     const id = p.id;
     const name = nameOf(s, id);
     const parts: string[] = [];
     if ((mended[id] ?? 0) > 0) parts.push('spent time mending the bell rope');
     else if ((worked[id] ?? 0) >= 4) parts.push('worked most of the day');
-    if ((slept[id] ?? 0) === 0) parts.push('did not finish sleeping');
+    if (plain) parts.push('stayed at home');
+    else if ((slept[id] ?? 0) === 0) parts.push('did not finish sleeping');
     lines.push({
       who: id,
       text: parts.length > 0 ? `${name} ${parts.join(' and ')}.` : `${name} slept.`,
@@ -89,6 +104,16 @@ export function* dayHours(s: WatchState): Generator<SimEvent[], void> {
   s.nightStart = day * DAY + NIGHTFALL;
   s.phase = 'dusk';
   s.day = { night: s.night, lines, ropeBefore, ropeAfter: s.rope.snapped ? 1 : s.rope.wear };
+  // If they cannot come in today, they come tomorrow.
+  if (!attempt(s, () => newcomers(s)))
+    for (const v of Object.values(s.cast))
+      if (v.status === 'coming' && v.comes.year === s.year && v.comes.night === s.winterNight)
+        v.comes.night += 1;
+}
+
+/** Those who come through the gate today, and how they are met. */
+function newcomers(s: WatchState): void {
+  const lines = s.day?.lines ?? [];
   const watchers = new Set(presentIds(s));
   for (const id of arrive(s)) {
     if (!presentIds(s).includes(id) || watchers.has(id)) continue;

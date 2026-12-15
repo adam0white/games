@@ -71,6 +71,17 @@ import {
 } from './life.ts';
 import { planNight, presentIds, stepPeople } from './night.ts';
 import { isWatcher, KEEPER_ID, nameOf, personOf } from './people.ts';
+import {
+  attempt,
+  CHOOSING,
+  LIE_DOWN,
+  lived,
+  MEAL,
+  nightSleep,
+  offerEach,
+  RISE,
+  serveMeal,
+} from './rough-day.ts';
 import { nextRandom, UNHURT_QUESTIONS, type WatchState, worldRng } from './state.ts';
 import { fearedSection } from './voices.ts';
 import { closeVolume, openVolume, volumeResolved } from './volume.ts';
@@ -122,21 +133,16 @@ export function liveDays(s: WatchState, until: number): void {
 /** `liveDays`, pausing within and after each day. What is left of a begun day is lived by the hour. */
 function* routineDays(s: WatchState, until: number): Generator<SimEvent[], void> {
   while (s.minute < until) {
-    if (s.minute % DAY === 0 && until - s.minute >= DAY) yield* quietDay(s, routineFor(s));
-    else {
-      const day = Math.floor(s.minute / DAY);
+    const day = Math.floor(s.minute / DAY),
+      end = Math.min(until, (day + 1) * DAY);
+    yield* lived(s, end, function* () {
+      if (s.minute % DAY === 0 && end - s.minute === DAY) return yield* quietDay(s, routineFor(s));
       schedulePrayerDay(s, KEEPER_ID, day, actorAt(s));
-      yield* routineHours(s, Math.min(until, (day + 1) * DAY));
-    }
+      yield* routineHours(s, end);
+    });
   }
 }
 
-/** A day nobody watches: people rise at six, eat at two in the afternoon and lie down at nine. */
-const RISE = 6 * 60;
-const MEAL = 14 * 60;
-const LIE_DOWN = 21 * 60;
-/** Minutes a choice stays open, so that everyone has finished the last thing and begun the next. */
-const CHOOSING = 5;
 /** Evening company and prayer are part of any day here, not a way to spend one. */
 const IN_PASSING = new Set(['supper', 'pray', 'an evening at the well', 'sleep']);
 
@@ -152,8 +158,7 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
     start = day * DAY,
     // The day after a watched night begins at its dawn, and whoever kept watch may sleep first.
     afterNight = s.minute > start,
-    events = [...s.actorEvents],
-    ration = s.yearGrain.hungry ? 0.35 : 0.6;
+    events = [...s.actorEvents];
   s.actorEvents = [];
   const people = () => actorPeople(s).filter((p) => p.body.alive);
   const live = (minute: number) => {
@@ -162,17 +167,7 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
     );
     s.minute = minute;
   };
-  const offer = (offersOf: (p: Person) => Offer[]) => {
-    const ledger = physicalLedger(s);
-    ledger.year = s.year;
-    ledger.ration = ration;
-    const inputs = actorRuntime(s).offerInputs(
-      actorAt(s),
-      people().map((p) => ({ person: p.id, offers: offersOf(p) })),
-      ledger as unknown as Json,
-    );
-    s.actors.queued.push(...inputs);
-  };
+  const offer = (offersOf: (p: Person) => Offer[]) => offerEach(s, people(), offersOf);
   for (const p of people())
     if (s.cast[p.id]?.prays || p.id === 'keeper') schedulePrayerDay(s, p.id, day, actorAt(s));
   // At a dawn the night's last words may still be on their way: they are heard before the day is offered.
@@ -190,33 +185,10 @@ function* quietDay(s: WatchState, routine: ReturnType<typeof routineFor>): Gener
   live(Math.max(start + RISE, s.minute) + CHOOSING);
   yield [];
   offer(() => []);
-  for (const p of people()) {
-    const eaten = `watch:meal:${p.id}:${day}`;
-    actorInput(
-      s,
-      'body.received',
-      {
-        person: p.id,
-        evidenceId: eaten,
-        receipt: { type: 'consumed', actionReceipt: eaten, received: { food: ration, water: 1 } },
-      },
-      undefined,
-      minuteMs(start + MEAL),
-    );
-  }
+  serveMeal(s, people(), day);
   live(start + LIE_DOWN - CHOOSING);
   yield [];
-  offer((p) => [
-    publicOffer(p.id, {
-      id: `quiet:${day}:sleep`,
-      action: 'sleep',
-      label: 'sleep at home',
-      duration: RISE + DAY - LIE_DOWN,
-      effort: 0,
-      mode: 'sleep',
-      advertises: { sleep: 0.9, rest: 0.5 },
-    }),
-  ]);
+  offer((p) => [nightSleep(p, day)]);
   live(start + LIE_DOWN + CHOOSING);
   offer(() => []);
   live(start + DAY);
@@ -284,16 +256,12 @@ function dayOffers(s: WatchState, p: Person, day: number, routine: ReturnType<ty
   ];
 }
 
-/** Lives minute by minute (in hourly steps) from now to `until`. */
-function liveHours(s: WatchState, until: number): void {
-  for (const _hour of routineHours(s, until));
-}
-
-/** `liveHours`, pausing after each hour. */
+/** Lives minute by minute, in hourly steps, from now to `until`. It pauses after each hour. */
 function* routineHours(s: WatchState, until: number): Generator<SimEvent[], void> {
   for (let t = Math.min(until, s.minute + 60); ; t = Math.min(until, t + 60)) {
     s.minute = t;
     const events = stepPeople(s, t);
+    readDeaths(s, events);
     if (t >= until) break;
     yield events;
   }
@@ -340,11 +308,16 @@ export const winterEnd = (s: WatchState): number => yearStart(s) + SPRING_DAY * 
 export function* winterDays(s: WatchState): Generator<SimEvent[], void> {
   const midnight = (Math.floor(s.minute / DAY) + 1) * DAY;
   // A quiet day needs its meal still ahead; what is left of a later one is lived by the hour.
-  if (s.minute % DAY < MEAL - 60) yield* quietDay(s, routineFor(s));
-  else yield* routineHours(s, midnight);
+  yield* lived(s, midnight, () =>
+    s.minute % DAY < MEAL - 60 ? quietDay(s, routineFor(s)) : routineHours(s, midnight),
+  );
   for (const id of presentIds(s)) s.place[id] = 'village';
   yield* routineDays(s, winterEnd(s));
-  thaw(s);
+  // The reckoning of the thaw must not end the chronicle either. Without it the page opens and the village goes on.
+  if (!attempt(s, () => thaw(s))) {
+    s.phase = 'thaw';
+    s.dawn = null;
+  }
 }
 
 function thaw(s: WatchState): void {
@@ -732,7 +705,8 @@ export function startWinter(s: WatchState): void {
   const day = Math.floor(s.minute / DAY);
   // Nobody is still standing last winter's wall: the year was lived by routine, away from the posts.
   for (const id of presentIds(s)) s.place[id] = 'village';
-  liveHours(s, day * DAY + DUSK_START);
+  const dusk = day * DAY + DUSK_START;
+  for (const _hour of lived(s, dusk, () => routineHours(s, dusk)));
   s.minute = day * DAY + DUSK_START;
   s.nightStart = day * DAY + NIGHTFALL;
   for (const p of s.community.people) tend(p);

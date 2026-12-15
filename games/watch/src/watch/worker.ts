@@ -31,6 +31,7 @@ import { canPass, clockRuns, nightEnd } from './sim/night.ts';
 import { Pacer } from './sim/pace.ts';
 import { PassingStory } from './sim/passing.ts';
 import { prepareWatchCast, watchTerminalReceipts } from './sim/people.ts';
+import { whyOf } from './sim/rough-day.ts';
 import { PageOpening, type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
@@ -234,6 +235,32 @@ function deaths(): void {
     host.post({ type: 'castReady', requestId: 0, terminal });
 }
 
+/** A fault in full, for the lab record: the page shows the player its own words. Enough to play to the same place. */
+function account(error: unknown, s: WatchState | undefined): string {
+  if (!s) return whyOf(error);
+  const gone = Object.values(s.cast).filter((v) => v.status === 'dead' || v.status === 'left');
+  return [
+    whyOf(error),
+    `scenario ${WATCH_SCENARIO_VERSION}, seed ${s.seed}, year ${s.year}, ${s.phase}, minute ${s.minute}`,
+    `inputs ${run?.log.length ?? 0}, grain ${s.grain}, gone: ${gone.map((v) => `${v.id} ${v.status}`).join(', ') || 'nobody'}`,
+  ].join(' | ');
+}
+
+/** Days of this run the lab has been told could not be lived as days are. */
+let roughTold = 0;
+function tellRough(): void {
+  const rough = run?.state.roughDays ?? [];
+  if (!run || rough.length <= roughTold) return;
+  const days = rough.slice(roughTold);
+  roughTold = rough.length;
+  const causes = [...new Set(days.map((d) => d.why))].slice(0, 3).join(' ; ');
+  const which = days
+    .map((d) => `${d.day} ${d.how}`)
+    .join(', ')
+    .slice(0, 600);
+  host.post({ type: 'recovered', message: account(`days got past: ${which} | ${causes}`, run.state) });
+}
+
 /** Posts the frame if something in it can have changed, or whatever happens when `force` is set. */
 function flush(force: boolean): void {
   if (!run) return;
@@ -249,6 +276,7 @@ function flush(force: boolean): void {
   if (!force && key === lastKey) return;
   lastKey = key;
   sinceFrame = 0;
+  tellRough();
   const frame = buildFrame(s, pacer.progress, pacer.slowed(run), isSeason(s) ? rate * DAY : rate);
   deaths();
   host.post({ type: 'frame', frame, speed: pacer.speed, inputAck });
@@ -257,6 +285,7 @@ function flush(force: boolean): void {
 function begin(r: WatchRun, id: string): void {
   dropAhead();
   run = r;
+  roughTold = r.state.roughDays?.length ?? 0;
   stopped = false;
   Object.assign(clock, {
     ticks: 0,
@@ -378,7 +407,7 @@ function finishLeaving(): void {
   inputAck = inputAsked;
   if (a.error) {
     stopped = true;
-    host.post({ type: 'error', message: a.error instanceof Error ? a.error.message : String(a.error) });
+    host.post({ type: 'error', message: account(a.error, a.branch.state) });
     return;
   }
   run = a.branch;
@@ -852,8 +881,10 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
   }
 });
 
-host.failed = (type) => {
-  if (type && ['tick', 'input', 'speed', 'hold'].includes(type)) stopped = true;
+host.failed = (type, error) => {
+  if (!type || !['tick', 'input', 'speed', 'hold'].includes(type)) return undefined;
+  stopped = true;
+  return account(error, run?.state);
 };
 
 function postShelf(): void {

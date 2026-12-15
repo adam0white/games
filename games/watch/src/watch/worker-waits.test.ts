@@ -72,31 +72,6 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => vi.unstubAllGlobals());
 
-it('sends the lab a small record of the run, and never the saved page', async () => {
-  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
-  // Generous for one night (it is about a tenth of this), and far below any saved page.
-  const most = 100_000;
-  send({ type: 'telemetry', requestId: 71 });
-  const record = of('telemetry').find((r) => r.requestId === 71);
-  expect(record?.run).toMatchObject({ seed: SEED, scenario: WATCH_SCENARIO_VERSION, inputs: dawnLog });
-  expect(bytes(record?.run)).toBeLessThan(most);
-  send({ type: 'export', requestId: 72 });
-  expect(bytes(of('exported').find((r) => r.requestId === 72)?.data)).toBeLessThan(most);
-  await until(() => expect(of('saved').length).toBeGreaterThan(0));
-  for (const { value } of of('saved')) expect(bytes(value)).toBeLessThan(500);
-  // The page itself would not pass.
-  await until(async () => {
-    const page = (await listPages()).find((p) => p.kind === 'auto');
-    expect(bytes(await loadPage(page?.id ?? ''))).toBeGreaterThan(most);
-  });
-}, 60_000);
-
-it('names the people brought from another chapter in a lab record, without what they bring', () => {
-  const castChapter = { input: { parent: { castId: 'hf.cast.tamar.watch' } }, initial: 'x'.repeat(1e6) };
-  const sent = labRecord({ seed: 1, inputs: [], castChapter });
-  expect(sent).toEqual({ seed: 1, inputs: [], cast: ['hf.cast.tamar.watch'] });
-});
-
 it('shows the day as it is lived, keeps the dawn page until it is over, and ends where the day taken at once does', async () => {
   replies.length = 0;
   send({ type: 'input', input: { k: 'toDusk' }, requestId: 10 });
@@ -121,6 +96,36 @@ it('shows the day as it is lived, keeps the dawn page until it is over, and ends
   expect(data?.inputs.at(-1)?.i).toEqual({ k: 'toDusk' });
   await until(async () => expect((await loadPage(pageId))?.state.phase).toBe('dusk'));
 }, 120_000);
+
+it('sends the lab a small record of the run, and never the saved page', async () => {
+  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+  // Generous for one night (it is about a tenth of this), and far below any saved page.
+  const most = 100_000;
+  send({ type: 'telemetry', requestId: 71 });
+  const record = of('telemetry').find((r) => r.requestId === 71);
+  expect(record?.run).toMatchObject({
+    seed: SEED,
+    scenario: WATCH_SCENARIO_VERSION,
+    inputs: [...dawnLog, { i: { k: 'toDusk' } }],
+    end: { phase: 'dusk' },
+  });
+  expect(bytes(record?.run)).toBeLessThan(most);
+  send({ type: 'export', requestId: 72 });
+  expect(bytes(of('exported').find((r) => r.requestId === 72)?.data)).toBeLessThan(most);
+  await until(() => expect(of('saved').length).toBeGreaterThan(0));
+  for (const { value } of of('saved')) expect(bytes(value)).toBeLessThan(500);
+  // The page itself would not pass.
+  await until(async () => {
+    const page = (await listPages()).find((p) => p.kind === 'auto');
+    expect(bytes(await loadPage(page?.id ?? ''))).toBeGreaterThan(most);
+  });
+}, 60_000);
+
+it('names the people brought from another chapter in a lab record, without what they bring', () => {
+  const castChapter = { input: { parent: { castId: 'hf.cast.tamar.watch' } }, initial: 'x'.repeat(1e6) };
+  const sent = labRecord({ seed: 1, inputs: [], castChapter });
+  expect(sent).toEqual({ seed: 1, inputs: [], cast: ['hf.cast.tamar.watch'] });
+});
 
 it('rebuilds the saved page from the title, joins the tap to it, and keeps the title still meanwhile', async () => {
   await startWorker();

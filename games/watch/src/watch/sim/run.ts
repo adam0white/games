@@ -16,6 +16,7 @@ import { ALL_POST_IDS, DAY, WINTER_RULES } from './config.ts';
 import { WATCH_OLD_SAVE, WatchActors } from './hf4.ts';
 import { ownsWarningCast, validateLocalWarningState, validLocalWarningInput } from './local-warning.ts';
 import { applyInput, canPass, clockRuns, type Input, newGame, passDay, stepMinute } from './night.ts';
+import { keep } from './rough-day.ts';
 import { WATCH_SCENARIO_VERSION } from './rules.ts';
 import type { WatchState } from './state.ts';
 import { installActorViews } from './state.ts';
@@ -225,6 +226,8 @@ export interface RunSummary {
   villagers: { id: string; status: string }[];
   people: PersonSummary[];
   ruleHash: string;
+  /** The days that could not be lived as days are, with the errors (`rough-day.ts`). */
+  roughDays?: WatchState['roughDays'];
 }
 
 export function runSummary(s: WatchState): RunSummary {
@@ -240,6 +243,7 @@ export function runSummary(s: WatchState): RunSummary {
     grain: s.grain,
     yearGrain: s.yearGrain,
     history: s.history,
+    ...(s.roughDays ? { roughDays: s.roughDays } : {}),
     villagers: Object.values(s.cast).map((v) => ({ id: v.id, status: v.status })),
     people,
     ruleHash: fnv(JSON.stringify(ruleState(s, people))),
@@ -596,19 +600,12 @@ export class WatchRun {
     if (this.passing || !canPass(this.state)) return false;
     // Daylight advances many actors and admits scheduled people. A failed transition
     // must not leave unlogged partial state for the next tick or autosave.
-    const { people, before } = this.apart();
+    const back = keep(this.state);
     this.passing = {
       m: this.state.minute,
       i: { k: 'toDusk' },
       parts: passDay(this.state),
-      back: () => {
-        for (const key of Object.keys(this.state)) Reflect.deleteProperty(this.state, key);
-        Object.assign(this.state, before, {
-          actors: { archive: people.snapshot(), ...before.actors },
-        });
-        adoptRuntime(this.state, people);
-        installActorViews(this.state);
-      },
+      back,
     };
     return true;
   }

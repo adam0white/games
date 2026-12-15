@@ -79,10 +79,12 @@ it.each([
     const midnight = (Math.floor(s.minute / 1440) + 1) * 1440;
     liveDays(s, midnight);
     refuse.when = (step) =>
-      step.from >= (midnight + 600) * MINUTE && step.from < (midnight + 800) * MINUTE && when(step);
+      step.until > (midnight + 600) * MINUTE && step.from < (midnight + 800) * MINUTE && when(step);
     liveDays(s, midnight + 1440);
     expect(refuse.refused.length).toBeGreaterThan(0);
     expect(s.minute).toBe(midnight + 1440);
+    // The framework's own other ways across were enough: the day was not given up for a plainer one.
+    expect(s.roughDays).toBeUndefined();
     expect(actorRuntime(s).time()).toBe(s.minute * MINUTE);
     // The day was lived: everyone chose a thing to do, and it and the night's sleep were finished.
     const done = run.state.actors.sequence;

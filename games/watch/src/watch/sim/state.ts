@@ -50,7 +50,17 @@ export type Phase =
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 
 /** A line of the permanent chronicle (game data; HF's own chronicle stays capped). */
+/** A day that could not be lived as days are (`rough-day.ts`): `day` counts from the chronicle's first midnight. */
+export interface RoughDay {
+  day: number;
+  how: 'plain' | 'still';
+  /** The error, for whoever reads the run. It is never shown in the game. */
+  why: string;
+}
+
 export interface ChronicleLine {
+  /** On the line that tells of days nobody kept account of: the first and the last, as days of the year. */
+  still?: { from: number; to: number };
   year: number;
   season: Season;
   minute: number;
@@ -331,6 +341,8 @@ export interface BellState {
 }
 
 export interface WatchState {
+  /** Absent until a day fails. */
+  roughDays?: RoughDay[];
   duskRest?: import('./dusk-rest.ts').DuskRestState;
   localWarning?: import('./local-warning.ts').LocalWarningState;
   /** Exact native Warren bounded record, plus one onward clock offset; not travel. */
