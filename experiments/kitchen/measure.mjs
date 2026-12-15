@@ -151,7 +151,51 @@ export function table(rows, runs) {
   });
 }
 
+// ---------- the wrong catch: the card that stops play against the live extra (2026-12-15)
+// One Story catch by a hand with a reaction time and an aim error. plan says what the hand does about a wrong catch:
+//   card-again  the card stops play; Catch again (CARD seconds to read and tap, the order starts over)
+//   card-pay    the card stops play; pay to toss (CARD seconds, coins)
+//   live-shake  it sticks; the hand carries it to the bin's edge and holds until it falls in (free, costs the trip)
+//   live-pay    it sticks; the hand taps Toss (TAP seconds with the tray standing still, coins)
+//   live-ignore it sticks; the hand keeps catching and only shakes it off once the order is otherwise complete
+// off: the live plans run with the live rule switched off, so they must read as the card does.
+export const CARD = 1.5, TAP = 0.45;   // seconds: the card's read-and-tap (the 36 recorded Catch again taps came 1 to 2 s after the wrong catch), and a tap on Toss
+export function playCatch({ save, need, seed, cook, plan, off = false }) {
+  const live = plan.startsWith('live') && !off;
+  const c = sim.newCatch({ need, hard: sim.hardness(save), trayLevel: save.built.tray, twist: sim.twistFor(save.tier), seed, speed: sim.paceOf(PACE).day?.catch ?? 1 });
+  c.live = live;
+  const seen = []; let x = 0, t = 0, paid = 0, wrong = 0, restarts = 0, frozen = 0, tips = 0; const cost = sim.payCost(save), lim = sim.TUNE.lane - c.half * 0.6;
+  for (let step = 0; step < 60 * 240 && !c.done; step++) {
+    t += sim.DT;
+    if (frozen > 0) { frozen -= sim.DT; if (live) sim.stepCatch(c, x); continue; }   // reading the card (nothing moves) or tapping Toss (the sky moves, the tray does not)
+    seen.push(c.items.map(it => ({ ...it }))); if (seen.length > 120) seen.shift();
+    const view = seen[Math.max(0, seen.length - 1 - Math.round(cook.react * 60))];
+    const wanted = it => !sim.isJunk(it.id) && (c.got[it.id] ?? 0) < (c.need[it.id] ?? 0);
+    const goals = view.filter(it => it.state === 'fall' && wanted(it)).sort((a, b) => a.y - b.y);
+    let target = goals.length ? goals[0].x : x;
+    if (c.stuck && (plan === 'live-shake' || (plan === 'live-ignore' && sim.left(c) === 0))) target = 2 * sim.BIN_SIDE;   // run for the bin
+    else for (const it of view) { if (it.state !== 'fall' || wanted(it) || it.y > 0.35) continue; if (Math.abs(it.x - target) < c.half + sim.TUNE.size * 0.6) target = it.x + Math.sign(target - it.x || 1) * (c.half + sim.TUNE.size + 0.05); }
+    target += Math.sin(step * 0.13 + seed) * (1 - cook.skill) * 0.25;
+    const move = sim.TUNE.traySpeed * sim.DT; x = Math.max(-lim - 0.05, Math.min(lim + 0.05, x + Math.max(-move, Math.min(move, target - x))));
+    for (const e of sim.stepCatch(c, x)) {
+      if (e.type === 'extra') { wrong++; frozen = CARD; if (plan === 'card-pay' || (plan.startsWith('live') && plan !== 'live-shake' && plan !== 'live-ignore')) { paid += cost; sim.tossExtra(c); } else { restarts++; sim.restartCatch(c); } }
+      else if (e.type === 'stuck') { wrong++; if (plan === 'live-pay') { paid += cost; frozen = TAP; sim.tossStuck(c); } }
+      else if (e.type === 'tipped') { wrong++; tips++; restarts++; }
+    }
+  }
+  return { done: c.done, t, paid, wrong, restarts, tips };
+}
+export function extraTable(seeds, tiers = [1, 2, 3, 4, 6, 8], off = false) {
+  const q = (a, p) => a.slice().sort((m, n) => m - n)[Math.min(a.length - 1, Math.floor(a.length * p))], rows = [];
+  for (const tier of tiers) for (const who of ['new', 'good']) for (const plan of ['card-again', 'card-pay', 'live-shake', 'live-pay', 'live-ignore']) {
+    const save = saveAt(tier); save.day = 4 + tier * 5; save.dayAtTier = 3; const menu = sim.menuFor(save), ts = []; let paid = 0, wrong = 0, restarts = 0, tips = 0, undone = 0;
+    for (let s = 0; s < seeds; s++) { const recipe = menu[s % menu.length], r = playCatch({ save, need: sim.RECIPES[recipe].need, seed: 9000 + s * 131 + tier, cook: COOKS[who], plan, off }); ts.push(r.t); paid += r.paid; wrong += r.wrong; restarts += r.restarts; tips += r.tips; if (!r.done) undone++; }
+    rows.push({ tier, who, plan, median: +q(ts, 0.5).toFixed(1), p90: +q(ts, 0.9).toFixed(1), wrong: +(wrong / seeds).toFixed(2), restarts: +(restarts / seeds).toFixed(2), tips: +(tips / seeds).toFixed(2), paid: +(paid / seeds).toFixed(1), undone });
+  }
+  return rows;
+}
 if (import.meta.url === `file://${process.argv[1]}`) {
+  if (question === 'extra') { console.log(`one Story catch, ${seeds} seeds a cell${off ? ', live rule OFF (live plans must match the card)' : ''}; seconds, wrong catches, restarts, tray tips and coins paid are per catch`); console.table(extraTable(seeds, TIER ? [TIER] : undefined, off)); process.exit(0); }
   const runs = Array.from({ length: seeds }, (_, i) => 101 + i * 37);
   const save = saveAt(TIER);
   if (!sh.nightsFor(save).includes(NIGHT)) { console.error(`${NIGHT} is not open at rank ${TIER}`); process.exit(1); }

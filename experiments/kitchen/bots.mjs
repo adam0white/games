@@ -32,6 +32,26 @@ function play({ need, hard, trayLevel, seed, react, skill, twist = null }) {
   return { done: c.done, t: c.t, extras };
 }
 
+// Live extras (2026-12-15): a wrong catch sticks, the bin's edge takes it for free, a second wrong one tips the tray.
+{
+  const mk = () => { const c = sim.newCatch({ need: { carrot: 2 }, hard: 0, trayLevel: 1, seed: 5 }); c.live = true; c.next = 999; return c; };
+  const drop = (c, id, x) => { c.items.push({ n: ++c.seq, id, x, x0: x, y: sim.TUNE.catchY + 0.01, vy: 1.2, drift: 0, phase: 0, spin: 0, state: 'fall' }); return sim.stepCatch(c, x, 0.02); };
+  let c = mk(), ev = drop(c, 'apple', 0);
+  assert.deepEqual(ev.map(e => e.type), ['stuck'], 'a wrong catch sticks'); assert.equal(c.extra, null, 'and does not stop the catch'); assert.equal(c.stuck.id, 'apple');
+  ev = drop(c, 'carrot', 0); assert.deepEqual(ev.map(e => e.type), ['caught'], 'wanted food is still caught while one is stuck'); assert.equal(c.got.carrot, 1);
+  ev = drop(c, 'carrot', 0); assert.equal(c.done, false, 'the order cannot finish with a wrong thing on the tray'); assert.equal(sim.left(c), 0);
+  const far = -sim.BIN_SIDE * 2; let types = []; for (let t = 0; t < 1; t += 0.02) types.push(...sim.stepCatch(c, far, 0.02).map(e => e.type));
+  assert.deepEqual(types, [], 'the edge away from the bin does nothing'); assert.ok(c.stuck);
+  types = []; let steps = 0; for (; steps < 200 && !c.done; steps++) types.push(...sim.stepCatch(c, sim.BIN_SIDE * 2, 0.02).map(e => e.type));
+  assert.deepEqual(types, ['shaken', 'done'], 'held at the bin it falls in, and a complete order then finishes'); assert.equal(c.stuck, null);
+  c = mk(); drop(c, 'carrot', 0); drop(c, 'apple', 0); ev = drop(c, 'banana', 0);
+  assert.deepEqual(ev.map(e => e.type), ['tipped'], 'a second wrong one tips the tray'); assert.deepEqual(c.got, {}); assert.equal(c.stuck, null); assert.equal(c.restarts, 1);
+  c = mk(); drop(c, 'carrot', 0); drop(c, 'apple', 0); assert.equal(sim.tossStuck(c), false, 'a paid toss with food still owed does not finish'); assert.equal(c.got.carrot, 1, 'and keeps what was caught');
+  drop(c, 'apple', 0); drop(c, 'carrot', 0); assert.equal(sim.tossStuck(c), true, 'a paid toss on a complete order finishes it'); assert.equal(c.done, true);
+  c = mk(); c.live = false; ev = drop(c, 'apple', 0); assert.deepEqual(ev.map(e => e.type), ['extra'], 'with the setting on the card, the old rule holds'); assert.ok(c.extra);
+  console.log('live extras: ok');
+}
+
 const rows = [];
 for (const [label, save] of [
   ['cart day 1', { tier: 0, dayAtTier: 0, built: { tray: 1 } }],

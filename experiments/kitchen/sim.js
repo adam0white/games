@@ -260,10 +260,11 @@ export function stepCatch(c, trayX, dt = DT) {
   c.t += dt;
   const lim = TUNE.lane - c.half * 0.6;
   c.x = Math.max(-lim, Math.min(lim, trayX));
-  // Live extras (c.live): a wrong catch sticks to the tray and the sky keeps falling. Holding the tray against either
-  // edge for SHAKE seconds shakes it off for free; a second wrong catch while one is stuck tips the whole tray.
+  // Live extras (c.live): a wrong catch sticks to the tray and the sky keeps falling. Holding the tray against the
+  // bin's edge (BIN_SIDE) for SHAKE seconds tips it into the bin for free; a second wrong catch while one is stuck
+  // tips the whole tray. One edge only, so the free way costs a trip and paying buys that time back.
   if (c.stuck) {
-    c.shake = Math.abs(c.x) >= lim - 0.02 ? (c.shake ?? 0) + dt : 0;
+    c.shake = c.x * BIN_SIDE >= lim - 0.02 ? (c.shake ?? 0) + dt : 0;
     if (c.shake >= SHAKE) { const it = c.stuck; tossStuck(c); ev.push({ type: 'shaken', it }); if (left(c) === 0) { c.done = true; ev.push({ type: 'done' }); return ev; } }
   }
   c.next -= dt;
@@ -309,7 +310,7 @@ export function restartCatch(c) {
   c.got = {}; c.tray = []; c.items = []; c.extra = null; c.stuck = null; c.shake = 0; c.next = 0.8; c.done = false; c.restarts = (c.restarts ?? 0) + 1;
 }
 // Live extras: how long the tray must stay against an edge to shake a stuck thing off, in seconds.
-export const SHAKE = 0.3;
+export const SHAKE = 0.5, BIN_SIDE = -1;   // the bin stands at the left edge
 // Take the stuck thing off the tray (shaken off, or paid for). The sky is left as it is: play never stopped.
 // Returns true when that finished the order.
 export function tossStuck(c) {
