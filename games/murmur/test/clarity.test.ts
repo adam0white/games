@@ -656,7 +656,9 @@ describe('round 4 suggestion history', { timeout: 30_000 }, () => {
         expect(await page.locator('.record-yours').innerText()).toContain(
           'She turned that down and chose “Sleep for five more minutes.”',
         );
-        await page.locator('#hurry').click();
+        // The import notice is still up for four seconds. It must not take the tap meant for Next choice.
+        expect(await page.locator('#toast').count()).toBe(1);
+        await page.locator('#hurry').click({ timeout: 3000 });
         await page.locator('#hush').waitFor();
         await page.waitForTimeout(350);
         const record = page.locator('.journal .record-yours').first();
