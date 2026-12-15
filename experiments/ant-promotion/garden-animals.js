@@ -81,7 +81,8 @@ function bug(f, c, d, e, skin, C) {
 }
 
 function quad(f, c, d, e, skin, C) {
-  const p = [], dark = vivid(d), light = vivid(e), belly = vivid(c, 0.12), low = f.liz || f.frog || f.shell, wz = f.wide ? 0.78 : f.liz ? 0.46 : 0.6, by = low ? 0.5 : 0.92, bx = f.liz ? 1.12 : 1;
+  const p = [], dark = vivid(d), light = vivid(e), belly = vivid(c, 0.12), up = f.liz && (f.bigHead || f.snout && f.tail === 'long'), low = !up && (f.liz || f.frog || f.shell), // up: T-Rex and Raptor stand on two legs
+     wz = f.wide ? 0.78 : f.liz ? 0.46 : 0.6, by = low ? 0.5 : up ? 1.1 : 0.92, bx = f.liz ? 1.12 : 1;
   // tail
   if (f.tail === 'thin' || f.tail === 'tuft') { p.push(rod([-0.85, by + 0.2, 0], [-1.45, by + 0.1, 0], 0.09, 0.07, dark, 3), rod([-1.45, by + 0.1, 0], [-1.9, by + 0.35, 0], 0.07, 0.04, dark, 3)); if (f.tail === 'tuft') p.push(part(bead, light, { p: [-1.95, by + 0.4, 0], s: 0.2, move: 3 })); }
   if (f.tail === 'long') p.push(rod([-0.8, by + 0.1, 0], [-1.6, by, 0], f.liz ? 0.26 : 0.14, 0.12, C, 3), rod([-1.6, by, 0], [-2.3, by + (f.liz ? -0.2 : 0.35), 0], 0.12, f.liz ? 0.02 : 0.09, f.liz ? C : dark, 3));
@@ -90,7 +91,8 @@ function quad(f, c, d, e, skin, C) {
   if (f.tail === 'thick') p.push(rod([-0.7, by, 0], [-1.6, by - 0.05, 0], 0.42, 0.24, C, 3), rod([-1.6, by - 0.05, 0], [-2.45, by - 0.25, 0], 0.24, 0.02, C, 3));
   // legs
   for (const [x, s, move] of [[0.55, -1, 1], [0.55, 1, -1], [-0.58, -1, -1], [-0.58, 1, 1]]) {
-    if (low) { const reach = f.frog && x < 0 ? 1 : 0.92, z = s * reach * (f.shell ? 0.88 : 0.9); if (f.frog && x < 0) p.push(part(ball, C, { p: [-0.5, 0.42, s * 0.62], s: [0.5, 0.34, 0.24] })); p.push(rod([x, by, s * 0.3], [x + 0.08, 0.34, z * 0.8], 0.17, 0.13, dark, move), rod([x + 0.08, 0.34, z * 0.8], [x + 0.14, 0.05, z], 0.13, 0.1, dark, move), part(bead, dark, { p: [x + 0.24, 0.07, z], s: [0.24, 0.08, 0.17], move })); }
+    if (up) { if (x > 0) p.push(rod([0.8, by, s * 0.34], [1.12, by - 0.28, s * 0.42], 0.1, 0.07, dark), rod([1.12, by - 0.28, s * 0.42], [1.34, by - 0.2, s * 0.38], 0.07, 0.015, CREAM)); else p.push(part(ball, C, { p: [-0.12, by - 0.22, s * 0.42], s: [0.42, 0.44, 0.24] }), rod([-0.2, by - 0.45, s * 0.46], [-0.02, 0.1, s * 0.5], 0.2, 0.13, dark, move), part(bead, dark, { p: [0.14, 0.09, s * 0.5], s: [0.36, 0.1, 0.2], move })); }
+    else if (low) { const reach = f.frog && x < 0 ? 1 : 0.92, z = s * reach * (f.shell ? 0.88 : 0.9); if (f.frog && x < 0) p.push(part(ball, C, { p: [-0.5, 0.42, s * 0.62], s: [0.5, 0.34, 0.24] })); p.push(rod([x, by, s * 0.3], [x + 0.08, 0.34, z * 0.8], 0.17, 0.13, dark, move), rod([x + 0.08, 0.34, z * 0.8], [x + 0.14, 0.05, z], 0.13, 0.1, dark, move), part(bead, dark, { p: [x + 0.24, 0.07, z], s: [0.24, 0.08, 0.17], move })); }
     else { const tall = f.neck ? 0.11 : f.wide ? 0.23 : 0.16; p.push(rod([x, by, s * wz * 0.6], [x, 0.1, s * wz * 0.72], tall * 1.25, tall, f.stripes && !f.tusks ? C : dark, move), part(bead, f.tusks || f.ears === 'long' ? C : INK, { p: [x + 0.06, 0.1, s * wz * 0.72], s: [tall * 1.45, 0.12, tall * 1.25], move })); }
   }
   if (f.arms) for (const s of SIDES) p.push(rod([0.5, by + 0.2, s * 0.6], [0.95, 0.3, s * 0.92], 0.28, 0.22, C, s), part(ball, f.snout ? light : dark, { p: [1.02, 0.2, s * 0.94], s: [0.3, 0.2, 0.25], move: s }));
@@ -102,7 +104,8 @@ function quad(f, c, d, e, skin, C) {
   if (f.shell) { p.push(part(big, dark, { p: [-0.06, 0.62, 0], s: [0.98, 0.72, 0.86], paint: (x, y, z) => Math.sin(x * 6.5) * Math.cos(z * 6) > 0.25 && y > 0.1 ? light : null }), part(ball, light, { p: [-0.06, 0.42, 0], s: [1.06, 0.16, 0.95] })); }
   if (f.spikes) for (let i = 0; i < 26; i++) { const a = i * 2.4, k = Math.sqrt((i + 0.5) / 26), x = -0.15 + Math.cos(a) * k * 0.8, z = Math.sin(a) * k * 0.55, up = by + 0.5 * Math.sqrt(1 - k * k * 0.8); p.push(rod([x, up, z], [x * 1.25 - 0.42, up + 0.55, z * 1.75], 0.1, 0.012, i % 3 ? light : dark)); }
   // head
-  const hr = (f.bigHead ? 0.6 : 0.48) * (f.liz ? 0.86 : 1), hx = f.neck ? 1.35 : f.liz ? 1.22 : f.frog ? 0.82 : 1.05, hy = f.neck ? 2.35 : low ? by + 0.2 : by + 0.42;
+  const hr = (f.bigHead ? 0.6 : 0.48) * (f.liz ? 0.86 : 1), hx = f.neck ? 1.35 : up ? 1.08 : f.liz ? 1.22 : f.frog ? 0.82 : 1.05, hy = f.neck ? 2.35 : low ? by + 0.2 : up ? by + 0.72 : by + 0.42;
+  if (up) p.push(rod([0.6, by + 0.05, 0], [hx - 0.06, hy, 0], 0.42, 0.3, C));
   if (f.neck) p.push(rod([0.65, by + 0.2, 0], [hx - 0.08, hy, 0], 0.3, 0.2, f.tail === 'bushy' ? light : C));
   if (f.mane === 2) for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283; p.push(part(bead, i % 2 ? vivid(e, 0.06) : light, { p: [hx - 0.22, hy + Math.sin(a) * hr * 1.1, Math.cos(a) * hr * 1.15], s: [0.34, 0.33, 0.33] })); }
   else if (f.mane) for (let i = 0; i < 5; i++) p.push(part(gem, dark, { p: [hx - 0.25 - i * 0.28, Math.max(top, hy + hr * 0.85 - i * 0.13), 0], s: [0.22, 0.24, 0.11] }));
