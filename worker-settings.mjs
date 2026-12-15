@@ -147,6 +147,8 @@ export const pageMoved = {
   'breath': '/',
   'matchmaker': '/',
   // The Fox replaced Intern and its five trials on 2026-12-13 (archive/README.md).
+  // Hillfall was a test build, live for a few hours on 2026-12-15 (archive/experiments/hillfall/).
+  'hillfall': '/cinderhill/',
   'intern': '/fox/',
   'intern-lamp': '/fox/',
   'intern-water': '/fox/',

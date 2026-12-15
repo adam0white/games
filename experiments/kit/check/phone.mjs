@@ -1539,29 +1539,6 @@ const GAMES = {
   },
   // The opening story cards come before the field: this check is about the field, so it starts with them off.
   defence: page => started(page, 'defence', 'defenceState', '#toMenu', '#c', { 'defence:set:story': 'off' }),
-  // Hillfall on a phone: the menu fits, the first tap is Play, an opener starts a war, the clock runs, and
-  // every control a thumb needs sits inside the screen.
-  async hillfall(page) {
-    await page.goto(`${base}/hillfall/?labRunSource=agent`);
-    await page.waitForSelector('#play', { state: 'visible' });
-    const inside = async id => {
-      const size = page.viewportSize(), box = await page.locator(id).boundingBox();
-      assert.ok(box && box.x >= -1 && box.y >= -1 && box.x + box.width <= size.width + 1 && box.y + box.height <= size.height + 1, `${id} sits inside the screen`);
-    };
-    await inside('#play');
-    await page.click('#play');
-    await page.waitForSelector('#openList button', { state: 'visible' });
-    await page.click('#openList button');
-    await page.waitForFunction(() => window.hillfallState().state === 'play' && window.hillfallState().tick > 40);
-    const now = await page.evaluate(() => window.hillfallState());
-    assert.ok(now.units > 0 && now.hill > 0, 'the war starts with ants and a standing hill');
-    for (const id of ['#pauseBtn', '#food', '#bar', '#armyBtn', '#mini']) await inside(id);
-    await page.click('#bar button');
-    await page.waitForFunction(food => window.hillfallState().food !== food || window.hillfallState().units > 0, now.food);
-    await page.click('#pauseBtn');
-    await page.waitForSelector('#resume', { state: 'visible' });
-    await inside('#resume'); await inside('#quit');
-  },
   async fox(page) {
     const old = JSON.stringify({ state: { stage: 3 }, at: 123, revision: 2 });
     await page.goto(`${base}/notes/button.js`);

@@ -1,9 +1,9 @@
 // Hillfall rules: the sim is repeatable, every map is whole, and doing nothing loses. The page is not covered here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Sim, HZ, C, TRAINABLE, OPENERS } from '../experiments/hillfall/sim.js';
-import { AI, PERSONA_IDS } from '../experiments/hillfall/ai.js';
-import { makeMap, MAP_IDS, CELL } from '../experiments/hillfall/maps.js';
+import { Sim, HZ, C, TRAINABLE, OPENERS } from './sim.js';
+import { AI, PERSONA_IDS } from './ai.js';
+import { makeMap, MAP_IDS, CELL } from './maps.js';
 
 const run = (seed, map, a, b, until = 16 * 60 * HZ) => {
   const sim = new Sim({ seed, map }), ais = [a && new AI(sim, 0, a), b && new AI(sim, 1, b)];
