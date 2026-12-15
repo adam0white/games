@@ -56,6 +56,12 @@ const stayInBed: Moment['pull'] = {
 /** The other voice pushes less when nobody is arguing with it. A short night still adds to it. */
 const UNOPPOSED = 0.5;
 
+/** She put the phone away in good time, with no coffee to keep her up. */
+const goodNight = (c: Ctx) =>
+  !c.tired && coffeeCount(c, c.day - 1) === 0 && /^(?:write|sleep)$/u.test(c.chosen[`bed-${c.day - 1}`] ?? '');
+/** After a good night it has hardly anything to say. Then her habit and the alarm are close, and either can win. */
+const AFTER_A_GOOD_NIGHT = 0.05;
+
 /** Tuesday to Thursday the alarm is hers: no card, and what she does follows from the night and from her habits. */
 function ownMorning(day: number): Moment {
   return {
@@ -65,7 +71,7 @@ function ownMorning(day: number): Moment {
     place: 'bed',
     alone: '',
     scene: '',
-    pull: { ...stayInBed, strength: UNOPPOSED },
+    pull: { ...stayInBed, strength: (c) => (goodNight(c) ? AFTER_A_GOOD_NIGHT : UNOPPOSED) },
     options: [getUp, snooze],
     after: (s, chosen) => {
       s.flags.late = chosen === 'snooze';
@@ -547,6 +553,61 @@ const tuesday: Moment[] = [
   },
   late(2),
   {
+    // The only Tuesday that starts before anybody is waiting for her.
+    id: 'early-2',
+    day: 2,
+    at: at(8, 0),
+    place: 'depot',
+    when: (c) => c.flags.late !== true && c.flags.lied !== 1,
+    scene: (c) =>
+      `It is 08:00 on Tuesday. ${
+        goodNight(c)
+          ? 'She went to bed in good time, and this morning she got up without you.'
+          : 'She went to bed late and got up anyway.'
+      } Nobody is at the depot yet except Murat. He is on the phone in the kitchen. “Yes, Mum. No, Mum. I am eating.”`,
+    hint: HOLD_HINT,
+    pull: { to: 'tell', line: 'Remember every word. Ece will love this.' },
+    options: [
+      {
+        id: 'wait',
+        ink: 'Wait outside until he has finished.',
+        label: 'wait outside',
+        action: 'quiet',
+        duration: 30,
+        advertises: { meaning: 0.1 },
+        gives: { meaning: 0.2, esteem: -0.1 },
+        norms: [{ normId: 'backbiting', relation: 'fulfills' }],
+        placeId: 'yard',
+        done: 'She stood with the vans until the kitchen went quiet. “Half past eight,” Murat said when she came in. “Cutting it fine, Dilan.” She let him say it.',
+      },
+      {
+        id: 'cough',
+        ink: 'Go in and put the kettle on.',
+        label: 'go in and make tea',
+        action: 'chat',
+        duration: 10,
+        effort: 0.05,
+        advertises: { belonging: 0.05 },
+        gives: { belonging: 0.15, esteem: 0.05 },
+        placeId: 'depot',
+        done: 'Murat turned to the wall and said goodbye three times. “My mother,” he told the kettle. “Mine too,” said Dilan.',
+      },
+      {
+        id: 'tell',
+        ink: 'Listen, and tell Ece about it later.',
+        label: 'tell Ece about the call',
+        action: 'gossip',
+        duration: 10,
+        advertises: { belonging: 0.2 },
+        gives: { belonging: 0.15, meaning: -0.1 },
+        tags: T,
+        norms: [{ normId: 'backbiting', relation: 'violates' }],
+        placeId: 'depot',
+        done: 'She had it all by heart when Ece came in. Ece made her do the voice twice.',
+      },
+    ],
+  },
+  {
     id: 'mistake-2',
     day: 2,
     at: at(11, 10),
@@ -944,7 +1005,13 @@ const thursday: Moment[] = [
       [
         c.flags.late &&
           `Murat wrote this morning’s time next to her name${c.chosen['alarm-3'] === 'snooze' ? ' again' : ''}, in pen.`,
-        'At lunch Ece did an impression of Murat on the phone to his mother. It was very good.',
+        completed(c, 'early-2:tell')
+          ? 'At lunch Ece did Murat on the phone to his mother, word for word as Dilan had told it to her.'
+          : `At lunch Ece did an impression of Murat on the phone to his mother. It was very good.${
+              completed(c, 'early-2:wait') || completed(c, 'early-2:cough')
+                ? ' Dilan had heard the real one on Tuesday.'
+                : ''
+            }`,
       ]
         .filter(Boolean)
         .join(' '),

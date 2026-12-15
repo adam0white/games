@@ -41,7 +41,7 @@ import {
   ringRoad,
 } from './facts.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
-import { changeReviewStyle, learnResponse, requestPromise, requestReview } from './hf4-agenda.ts';
+import { changeReviewStyle, learnResponse, requestPromise, requestReview, weighAdvice } from './hf4-agenda.ts';
 import { saturdayRoutineEndsAt } from './hf4-companions.ts';
 import { freshMurmurHf4, type MurmurHf4, playHf4Moment, playHf4Routine } from './hf4-game.ts';
 import { advanceHost } from './hf4-host.ts';
@@ -242,7 +242,7 @@ function pullFor(s: GameState, m: Moment, c: Ctx, card: NonNullable<GameState['c
     strength:
       Math.min(
         1,
-        (m.pull.strength ?? rules.pull) +
+        ((typeof m.pull.strength === 'function' ? m.pull.strength(c) : m.pull.strength) ?? rules.pull) +
           (c.tired ? rules.tiredPull : 0) +
           (c.week === 2 ? rules.weekTwoPull : 0),
       ) * rules.pullMultiplier,
@@ -781,6 +781,10 @@ function resolve(s: GameState, said: Suggestion | null) {
       'narrator',
       [text(m.alone ?? '', c), freshResult(s.usedLines, encounter ?? done)].filter(Boolean).join(' '),
     );
+    if (said && said.option === selected.id) {
+      const felt = weighed(selected, c, { freely: insisted !== true, bothSaidIt: m.pull.to === selected.id });
+      if (felt !== 0) s.stats.taken = [...(s.stats.taken ?? []), { action: selected.action, felt }];
+    }
     m.after?.(s, selected.id);
     s.flags.calls = callFacts(s).length;
     if (m.id.startsWith('bed-'))
@@ -794,6 +798,25 @@ function resolve(s: GameState, said: Suggestion | null) {
   s.card = null;
   s.queue.shift();
 }
+
+/**
+ * What one piece of advice you gave was worth to her by the evening. The moment itself moves trust only a little.
+ * Good advice counts when she took it freely and the other voice had said something else: she would not thank you for
+ * what it told her anyway, or for what you made her do. Bad advice counts however it was given.
+ */
+function weighed(option: Opt, c: Ctx, how: { freely: boolean; bothSaidIt: boolean }): number {
+  const gives = (typeof option.gives === 'function' ? option.gives(c) : option.gives) ?? {};
+  const gain = NEEDS_WEIGHED.reduce((sum, need) => sum + (gives[need] ?? 0), 0);
+  const against = (option.norms ?? []).filter((norm) => norm.relation === 'violates').length;
+  const harm = Math.min(0, gain) - WRONG * against;
+  if (harm < 0) return Math.max(-1, harm);
+  return how.freely && !how.bothSaidIt ? Math.min(1, gain * SECOND_THOUGHT) : 0;
+}
+const NEEDS_WEIGHED = ['safety', 'belonging', 'esteem', 'autonomy', 'competence', 'leisure', 'meaning', 'rest'] as const;
+/** How much of a good result is still worth something to her that evening. */
+const SECOND_THOUGHT = 0.35;
+/** What she holds against advice that made her do something she thinks is wrong. */
+const WRONG = 0.15;
 
 function recordFact(s: GameState, id: string, how: string, minute: number) {
   s.facts.push({ id, day: s.day, minute, who: 'dilan', how });
@@ -1014,6 +1037,7 @@ function endDay(s: GameState) {
   if (s.flags.bedAt === undefined) s.flags.bedAt = dayStart(s.day) + 23 * 60;
   s.minute = Math.max(s.minute, hfMinute(s));
   liveUntil(s, Math.max(hfMinute(s), dayStart(s.day) + REVIEW_AT + 5));
+  for (const { action, felt } of s.stats.taken ?? []) weighAdvice(s.hf, action, felt);
   requestReview(s.hf, 'evening page');
   s.pages.push(pageOf(s));
   changeReviewStyle(s.hf, (s.flags.wrote ?? 0) >= 2 ? 'accounting' : 'ruminating');

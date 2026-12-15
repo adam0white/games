@@ -65,7 +65,7 @@ export interface Moment {
     /** On Thursday and Friday, when she trusts you more than the pull, the pull says this in your ink. */
     borrow?: string;
     /** How hard the pull pushes here (default 0.6); tiredness adds to it. */
-    strength?: number;
+    strength?: number | ((c: Ctx) => number);
   };
   options: Opt[] | ((c: Ctx) => Opt[]);
   /** A one-line hint shown the first time (progressive disclosure). */
@@ -185,6 +185,8 @@ export interface DayStats {
   /** Cards today where the pull could have borrowed your ink, and where it did. */
   /** Phrases you said again today (they keep); the rest fade overnight. */
   reinforced: string[];
+  /** Your advice she took today, for her to weigh in the evening. */
+  taken?: { action: string; felt: number }[];
   whispered?: string[];
   borrowable: number;
   borrowed: number;

@@ -167,7 +167,7 @@ const RULES: Rule[] = [
   { match: /^late-/, place: 'depot', people: ['murat'] },
   { match: /^slump-/, place: 'depot', props: { boardRed: 0.6 } },
   { match: /^ece-1$/, place: 'depot', props: { van: false } },
-  { match: /^(murat|mistake|route|allocation)-/, place: 'depot', people: ['murat'] },
+  { match: /^(murat|early|mistake|route|allocation)-/, place: 'depot', people: ['murat'] },
   { match: /^handover-/, place: 'depot', people: ['ece'], props: { boardRed: 0.7, sheet: true } },
   { match: /^(error|complaint)-/, place: 'depot', people: ['ece', 'murat'], props: { boardRed: 0.4 } },
   { match: /^reading-/, place: 'depot', people: ['ece', 'murat'], props: { sheet: true } },

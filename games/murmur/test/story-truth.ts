@@ -113,6 +113,10 @@ export function contradictions({ state, shown }: PlayedWeek): string[] {
       fault(line, 'it is the first time this week');
     const sleptLate = facts.some((fact) => fact.day === day - 1 && fact.how === 'coffee');
     if (said(/still awake at midnight/u) && !sleptLate) fault(line, 'nothing kept her awake');
+    if (said(/got up without you|got up anyway/u) && day === 2 && did('alarm-2:snooze', at))
+      fault(line, 'she slept through the alarm');
+    if (said(/Dilan had heard the real one/u) && !did('early-2:wait') && !did('early-2:cough'))
+      fault(line, 'she was not there for that call');
     if (said(/to bed in good time/u) && sleptLate) fault(line, 'she was awake until midnight');
     if (said(/told Mum she would ring|said eight/u) && !did('door-3:mine'))
       fault(line, 'she promised no call');
