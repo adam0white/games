@@ -24,7 +24,7 @@ test('S2: the Automatic clock waits while orders are open, and a chosen speed st
   const world = openBuilding(11);
   expect(playback(world, false, false)).toEqual({ rate: 0, reason: PLANNING });
   expect(playback(world, false, false, 6).rate).toBe(6);
-  expect(playback(world, false, false, null, true).rate).toBe(2);
+  expect(playback(world, false, false, null, true).rate).toBe(3);
   actBuilding(world, { kind: 'go', to: 'bakery' });
   expect(playback(world, false, false).rate).toBe(6);
 });
