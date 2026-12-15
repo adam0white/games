@@ -157,3 +157,7 @@ Cold open to first move was already one tap (Play) and the first legal points pu
 
 Verified: phone.mjs `small/pitch` and its hint on both engines; `check.mjs chromium` all ok; a WebKit iPhone 13 screenshot of the first match shows the tinted goal, words and chevrons. Not verified: a chain of 2+ bounces was not seen on screen (the code path is shared with the single "again!"); vibration on a real Android phone; whether the chevrons read as "go this way" to a person.
 - Follow-up (same day): the bounce chain restarts on a new sheet or a new mover (before, a bounce, then Restart, made the next bounce read "again ×2!"); no goal tint at a friend table.
+
+## 2026-12-14 — arrows pick by direction (lab-u98t item 2)
+
+A blind playtest pressed Right and the ring went up-left: the arrows stepped round the legal points in angle order. Now an arrow picks the legal point that lies most that way on screen, and the same arrow again steps to the next point on that side, so diagonals are reachable. Enter and Space both draw the line (they already did; the playtest's "Enter does nothing" was not reproduced in code). `check.mjs chromium` now asserts that Right then Enter moves the ball right on screen; `bots.mjs` passes. Not shown: that the new assertion fails on the old stepping (by reading, it would: the first pick was the smallest angle, up-left). Open on the bead: the goal-mouth line by "score here".
