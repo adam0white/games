@@ -20,6 +20,7 @@ import {
   AUTHORITY,
   AUTHORITY_REFUSAL,
   CAST,
+  type KitchenChapter,
   keyOf,
   requireChapterAuthority,
   validateKitchenChapter,
@@ -318,28 +319,43 @@ export function continuity(
       lab.setPersonaRecording(null);
       lab.allowPersonaRecording(false);
     };
-    if (
-      !shelf.enabled ||
-      (typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname))
-    ) {
+    const freshLocal = async () => {
       const next = newGame(seed, 'pass@20');
       reset();
       localOnly = true;
       await gate();
       return next;
+    };
+    if (
+      !shelf.enabled ||
+      (typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname))
+    ) {
+      return freshLocal();
     }
-    const chapter = await claimCastChapterBatch(
-      shelf,
-      CAST.map((c) => c.castId),
-      source(),
-      (inputs) => prepareHF4KitchenChapter(inputs, seed),
-      {
-        isCurrent: () => epoch === generation,
-        admitPerson: async (input) => {
-          await prepareHF4KitchenChapter([input], seed);
+    let chapter: Awaited<ReturnType<typeof claimCastChapterBatch<KitchenChapter>>>;
+    try {
+      chapter = await claimCastChapterBatch(
+        shelf,
+        CAST.map((c) => c.castId),
+        source(),
+        (inputs) => prepareHF4KitchenChapter(inputs, seed),
+        {
+          isCurrent: () => epoch === generation,
+          admitPerson: async (input) => {
+            await prepareHF4KitchenChapter([input], seed);
+          },
         },
-      },
-    );
+      );
+    } catch (error) {
+      if (epoch !== generation || !String(error).includes('Shelf unavailable')) throw error;
+      // The other games' stories live on another page, which can be slow or blocked. After one slow load
+      // every request fails until a reload. The stories are an extra, so the game starts without them and
+      // never writes to them. A real conflict about who holds a story still refuses.
+      labDetails = String(error);
+      const next = await freshLocal();
+      report('The cooks start fresh here. This browser could not open their saved stories from other games.');
+      return next;
+    }
     if (epoch !== generation) throw new Error('Notebook replaced during admission.');
     if (chapter) {
       chapter.initial.claims = structuredClone(chapter.claims);

@@ -471,3 +471,20 @@ it('publishes the release projection even if the live person later dies', async 
   expect(c.data().ownedHeads?.['hf.cast.selim.pass']).toBeDefined();
   expect(c.data().ownedHeads?.['hf.cast.selim.pass']?.terminal).toBeFalsy();
 }, 120000);
+
+it('New game starts a kitchen of its own when the shared stories cannot be reached', async () => {
+  // The shared page refuses every request after one slow load, so a second press failed as well.
+  mocks.shelf.request.mockRejectedValue(new Error('Shelf unavailable. Use a local file.'));
+  const c = continuity(() => null, vi.fn(), vi.fn());
+  for (const seed of [42, 43]) {
+    const started = await c.fresh(seed);
+    expect(started).toMatchObject({ seed, phase: 'board', night: 1 });
+    expect(() => c.assertActive(started)).not.toThrow();
+    expect(c.data()).toMatchObject({ localOnly: true, ownedHeads: {}, skipped: [] });
+    expect(c.message).toContain('could not open their saved stories');
+    expect(c.message).not.toContain('Shelf');
+  }
+  mocks.shelf.request.mockClear();
+  await c.checkpoint();
+  expect(mocks.shelf.request).not.toHaveBeenCalled();
+}, 120_000);
