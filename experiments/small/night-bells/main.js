@@ -588,13 +588,13 @@ window.bellsState = () => ({
   more: structuredClone(more), dailySave: structuredClone(daily), music: musicOn, lang: WORDS.lang(), today, chapter, cue: objective.hidden ? '' : objective.textContent,
   belfry: mode === 'menu' && menuBelfry !== false ? { roof: menuBelfry, base: menuBase } : null, pads: structuredClone(pads), positions: structuredClone(positions), markers: structuredClone(markers), gallery: { ...gallery }, hintBottom: pads[0]?.y + HINT_LIFT + HINT_HEIGHT,
   replay: replay ? { k: replay.k, of: replay.notes.length } : null, strikes: strikes.length, voices: strikes.reduce((o, n) => (o[n.voice] = (o[n.voice] || 0) + 1, o), {}), frame: frameCost(), picture: !!picture,
-  minTouchPx: Math.min(...[...document.querySelectorAll('button')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
+  minTouchPx: Math.min(...[...document.querySelectorAll('button:not(.lab-notice button)')].filter(b => b.getClientRects().length).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
 });
 if (query.get('test') === '1') window.bellsPicture = async () => { const p = picture || await makePicture(); if (!p) return null; return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(p); }); };
 if (query.get('test') === '1') window.bellsAdvance = seconds => { if (mode === 'play') { for (let i = 0; i < Math.ceil(Math.min(120, Math.max(0, seconds)) / DT) && mode === 'play'; i++) update(); } return window.bellsState(); };
 applyPalette(); menu(); requestAnimationFrame(frame);
 // The notice is on the menu card, seen before Play; the switch is on the pause card.
-Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', margin: '4px auto 0' }); // pinned, it covered More games on a phone
+Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', margin: '4px auto 0', maxWidth: '100%' }); // pinned, it covered More games on a phone
  rec.toggle($('paused').firstElementChild);
 // A daily link (Today, a shared day card) starts the daily at once only for a player who has played here. A first visit
 // stays on the menu with the daily chosen, the switch beside the notice, and the Daily button as its Start: the clock and

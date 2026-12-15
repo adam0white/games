@@ -638,7 +638,7 @@ function drawField(alpha) {
   g.fillStyle = '#c8a46a'; rrect(g, sx(0) - 6, laneY + 3, cols * c + 12, LANE * c - 6, c * 0.4); g.fill();
   g.strokeStyle = '#a5834c'; g.lineWidth = 2; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(sx(0), laneY + LANE * c * 0.5); g.lineTo(sx(cols), laneY + LANE * c * 0.5); g.stroke(); g.setLineDash([]);
   const full = s.me.carryN >= sim.limit(s);
-  if (full) { const p = 0.5 + 0.5 * Math.sin(clock * 8); g.strokeStyle = `rgba(255,244,220,${0.5 + 0.5 * p})`; g.lineWidth = 4; ell(g, sx(s.cart.x), sy(s.cart.y), c * (1.25 + 0.15 * p), c * (0.9 + 0.1 * p)); g.stroke(); }
+  if (full) { const p = 0.5 + 0.5 * Math.sin(clock * 8); g.strokeStyle = `rgba(255,244,220,${0.5 + 0.5 * p})`; g.lineWidth = 4; ell(g, sx(s.cart.x), sy(s.cart.y), c * sim.CART_R, c * sim.CART_R); g.stroke(); }
   const cartX = prev?.cartX !== undefined ? lerp(prev.cartX, s.cart.x, alpha) : s.cart.x;
   if (s.mod.ox) oxen(g, sx(cartX) + c * 1.25, sy(s.cart.y) + c * 0.05, c * 0.55, clock);
   cart(g, sx(cartX), sy(s.cart.y), c, s.cart.grain / Math.max(1, s.value * 0.8), cartBounce);
@@ -665,12 +665,15 @@ function drawField(alpha) {
   else if (blunt) { const p = 0.5 + 0.5 * Math.sin(clock * 9); text('!', mx + c * 0.45, my - c * 0.95, 20 + p * 4, '#ffb3a3'); }
   // carry pips over the farmer
   const lim = sim.limit(s);
-  if (me.carryN) for (let k = 0; k < lim; k++) { g.fillStyle = k < me.carryN ? (me.wet && !s.mod.tarp && Math.sin(clock * 14) > 0 ? '#7fc4ee' : '#ffd34d') : '#00000040'; g.strokeStyle = C.ink; g.lineWidth = 1.5; ell(g, mx + (k - (lim - 1) / 2) * 9, my - c * 0.95 - 6, 3.6, 3.6); g.fill(); g.stroke(); }
+  const pips = () => { if (me.carryN) for (let k = 0; k < lim; k++) { g.fillStyle = k < me.carryN ? (me.wet && !s.mod.tarp && Math.sin(clock * 14) > 0 ? '#7fc4ee' : '#ffd34d') : '#00000040'; g.strokeStyle = C.ink; g.lineWidth = 1.5; ell(g, mx + (k - (lim - 1) / 2) * 9, my - c * 0.95 - 6, 3.6, 3.6); g.fill(); g.stroke(); } };
+  pips();
   // where the finger points
   if (finger) { const fx = finger.x, fy = finger.y - finger.lift; g.strokeStyle = '#fff4dccc'; g.lineWidth = 2.5; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(mx, my); g.lineTo(fx, fy); g.stroke(); g.setLineDash([]); ell(g, fx, fy, 9, 9); g.stroke(); }
   // crows
   for (const k of s.crows) { const x = sx(k.px !== undefined ? lerp(k.px, k.x, alpha) : k.x), y = sy(k.py !== undefined ? lerp(k.py, k.y, alpha) : k.y); crow(g, x, y - (k.eating ? 0 : c * 0.4), c * 0.32, clock * 14 + k.flap, k.eating); }
   drawStorm(F, rect);
+  // The cloud covered the farmer and the load (2026-12-15 playtest): both show through it.
+  if (F > 0) { g.save(); g.globalAlpha = 0.6; person(g, mx, my, c * 0.42, 'me', { face: me.face, scythe: true, swing, sheaves: Math.min(6, me.carryN), tint: null }); g.restore(); pips(); }
 }
 // The storm: a cloud bank waits on its side of the field from the first second and rolls in as the rain nears; then the
 // rain front crosses the field. The line the rain reaches next blinks pale blue, so the edge can be read without motion.
