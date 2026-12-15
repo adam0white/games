@@ -104,8 +104,8 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
 - **What it does:** the same as `node scripts/retune-report.mjs --all --days=14` with `--to` set to the run's UTC day.
   Both import `scripts/retune-core.mjs`; `scripts/retune-cloud.test.mjs` checks that they print the same report from the
   same records. It reads from the private bucket `hf-lab` through its R2 binding, from 2026-11-15 (or the last 178
-  days, once that is later), and lists nothing. It keeps the body only of kit-lab run records; other bodies (saves) are
-  dropped as they are read.
+  days, once that is later), and lists nothing. It downloads only runs without a `runSource`. The report uses no body
+  from any other record (saves, events, logs, agent runs), so those come from their index row.
 - **Day digests:** a receipt day more than three days old is finished. The first run that reads it stores what the
   report needs from that day (records in index order, saves without their bodies) as `private/retune/days/<day>.json.gz`.
   Later runs read that one object instead of the day's index and records, so a run downloads about three days of
@@ -137,8 +137,9 @@ It only writes the report. It changes no game, opens no PR and decides nothing; 
   redeploy. If GitHub cannot be read, the copy bundled at the last deploy is used and `status.json` says
   `"frozenFrom": "bundled at deploy"`.
 - **Failure:** no report is written when the known devices are missing, no index row is read, any listed record cannot
-  be read, or more than 12,000 records would be downloaded one by one (about 12 minutes; a first run, or one after
-  digests were lost, can hit it; that run still downloads the oldest finished days up to the cap and stores their
+  be read, downloading takes more than 13 minutes, or more than 8,000 records would be downloaded one by one (about 12
+  minutes at 11 a second, the slowest rate seen, from Seoul on 2026-12-15; a first run, or one after digests were lost,
+  can hit it; that run still downloads the oldest finished days up to the cap and stores their
   digests, so the next run gets further). The run then writes `status.json` with `"ok": false` and the cause,
   logs it with `console.error` (Cloudflare Issues picks it up), and the invocation ends as an exception. The previous
   report stays. As with exit 2 locally, a failed run is never "not enough data".
