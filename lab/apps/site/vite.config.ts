@@ -29,7 +29,6 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        main: resolve(root, 'index.html'),
         colony: resolve(root, 'colony/index.html'),
         voice: resolve(root, 'voice/index.html'),
         lab: resolve(root, 'lab/index.html'),

@@ -31,9 +31,8 @@ export default defineConfig({
       notFoundHandling: 'none',
       runWorkerFirst: ['/lab/api/*', '/lab/data.json'],
     },
-    // Transitional (2026-12-15): the custom domain stays here until the framework's home page Worker
-    // (adam0white/human-framework) takes it. After that this Worker is reached only through the routes below.
-    domains: ['human.adamwhite.work'],
+    // No custom domain: the address human.adamwhite.work belongs to the framework's home page Worker (hf-home,
+    // adam0white/human-framework). Never add it back here: a deploy that lists it takes the address from that Worker.
     triggers: [
       // The lab's paths on the framework's address. A route runs ahead of the Worker that holds the custom domain.
       labRoute('lab'),

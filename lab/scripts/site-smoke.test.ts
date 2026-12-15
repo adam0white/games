@@ -64,7 +64,7 @@ it('rejects an unbundled page', () => {
   expect(() => smokeSite(dist)).toThrow('missing bundled script');
 });
 it('rejects paths outside dist', () => {
-  writeFileSync(join(dist, 'index.html'), '<script src="/../external.js"></script>');
+  writeFileSync(join(dist, 'colony/index.html'), '<script src="/../external.js"></script>');
   expect(() => smokeSite(dist)).toThrow('escaping asset');
 });
 it.each(['lab/how-to-playtest', 'lab/identity', 'lab/people'])('rejects a build that lost %s', (page) => {
