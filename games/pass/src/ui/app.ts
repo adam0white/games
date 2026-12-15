@@ -289,7 +289,6 @@ function writeSave(when: 'soon' | 'now' | 'closing' = 'soon'): Promise<SaveResul
   return nextSave;
 }
 function takeSave(closing = false): Promise<SaveResult> {
-  let captured: Save | undefined;
   let page: number | undefined;
   return autosave
     .write(() => {
@@ -304,7 +303,7 @@ function takeSave(closing = false): Promise<SaveResult> {
         page = week;
         pages = [...pages, week];
       }
-      captured = {
+      const captured: Save = {
         format: SAVE_FORMAT,
         game: s.version,
         framework: FRAMEWORK_VERSION,
@@ -327,9 +326,8 @@ function takeSave(closing = false): Promise<SaveResult> {
       return { host: captured, people, run, copy, pages, ...(page === undefined ? {} : { page }) };
     }, closing)
     .then((result) => {
-      if (result === 'saved') {
-        if (captured) lab.captureSave(captured);
-      } else if (page !== undefined) pages = pages.filter((week) => week !== page);
+      // The save stays on this device. The lab gets `labRecord` from its own clock, never this copy.
+      if (result !== 'saved' && page !== undefined) pages = pages.filter((week) => week !== page);
       if (result === 'elsewhere') movedOnNotice();
       return result;
     });
@@ -548,7 +546,7 @@ function openGameMenu() {
     dialog.close();
     openFeedback({
       lab,
-      getRun: () => cast.run(),
+      getRun: () => cast.record(),
       chooseRecording: cast.chooseRecording,
       download,
       onBack: () => {
@@ -3322,7 +3320,7 @@ function sendRun() {
   menuOpen = true;
   openFeedback({
     lab,
-    getRun: () => cast.run(),
+    getRun: () => cast.record(),
     chooseRecording: cast.chooseRecording,
     download,
     onBack: () => {
