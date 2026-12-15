@@ -1811,7 +1811,7 @@ function finalHtml(
   return `<h2 class="notebook-text dayhead">Saturday</h2>
     ${rule(61)}
     ${standing ? `<div class="standing standing-${standing.kind}" role="status"><p class="standing-title">${esc(standing.title)}</p><p class="n">${esc(standing.line)}</p></div>` : ''}
-    ${led.length ? `<div class="block led-here"><p class="label">The choices that led here</p>${led.map((choice) => `<p class="n"><b>${esc(choice.day)}.</b> ${esc(choice.yours)} ${esc(choice.outcome)}</p>`).join('')}</div>` : ''}
+    ${led.length ? `<div class="block led-here"><p class="label">The choices that led here</p>${led.map((choice) => `<p class="n"><b>${esc(choice.day)}.</b> ${esc(choice.yours)} ${esc(choice.after)}</p>`).join('')}</div>` : ''}
     ${f.note && noteLabel ? `<div class="voicenote"><p class="label">${esc(noteLabel)}</p><p class="note">“${esc(f.note)}”</p></div>` : ''}
     ${finalInput ? `<p class="final-input notebook-text">${esc(finalInput)}</p>` : ''}
     ${saturday.map((event) => `<p class="n" data-day-event="${esc(event.moment)}">${esc(event.text)}</p>`).join('')}

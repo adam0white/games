@@ -25,8 +25,11 @@ export function checkBuiltPage(outputs: Output[], words: string[]): void {
   for (const [link] of head.matchAll(/<link[^>]*rel="stylesheet"[^>]*>/g))
     assert.match(link, /media="print"/, `the words wait for ${link}`);
 
-  const first = /<script type="module"[^>]*src="[^"]*(assets\/[^"]+)"/.exec(html)?.[1] ?? '';
-  const scripts = new Set([first]);
+  // Two pages in one build name their shared script in a tag of its own.
+  const scripts = new Set(
+    [...html.matchAll(/<script type="module"[^>]*src="[^"]*(assets\/[^"]+)"/g)].map((tag) => tag[1] ?? ''),
+  );
+  assert.ok(scripts.size, 'the page starts no script');
   let size = 0;
   let code = '';
   for (const name of scripts) {

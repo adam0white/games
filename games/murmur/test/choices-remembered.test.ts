@@ -75,6 +75,12 @@ it.each([
 
     const led = choicesThatLedHere(state, records);
     expect(led.map((choice) => choice.person).sort()).toEqual(['Aylin', 'Ece', 'Mum', 'Murat']);
+    // Her words are not printed twice when they are the ones she was given.
+    if (kind === 'kept')
+      expect(led.find((choice) => choice.person === 'Ece')).toMatchObject({
+        yours: 'You suggested “That was me.”',
+        after: 'Murat sighed, and they fixed it together in ten minutes.',
+      });
     for (const { day, yours, outcome } of led) {
       const record = records.find(
         (r) => r.done && shown.some((l) => l.text === outcome && l.at === r.done?.at),

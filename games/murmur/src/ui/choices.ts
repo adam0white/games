@@ -12,6 +12,8 @@ export interface LedHere {
   day: string;
   yours: string;
   outcome: string;
+  /** The outcome, without her words when they are the ones you gave her. */
+  after: string;
 }
 
 /** The choice that decided how things stand with one person: the last of these that happened. */
@@ -55,7 +57,9 @@ export function choicesThatLedHere(s: GameState, records: readonly MomentRecord[
       if (!record?.done) return [];
       const day = DAY_NAMES[s.facts.find((fact) => fact.id === id)?.day ?? 0] ?? '';
       const outcome = conversationWords(s, record.done.text, record.done.at);
-      return [{ person, day, yours: yourPart(record), outcome }];
+      const hers = record.said?.id === record.chosen.id ? quotedWords(record.chosen.ink) : '';
+      const after = hers && outcome.startsWith(hers) ? outcome.slice(hers.length).trim() : outcome;
+      return [{ person, day, yours: yourPart(record), outcome, after }];
     });
 }
 
