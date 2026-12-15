@@ -35,7 +35,7 @@ import { whyOf } from './sim/rough-day.ts';
 import { type PlaytestExport, replay, type Snapshot, WatchRun } from './sim/run.ts';
 import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
-import { buildFrame, ordinal } from './sim/view.ts';
+import { buildFrame, ordinal, villageNeed } from './sim/view.ts';
 import { roman } from './sim/volume.ts';
 import { hasOldChronicle, listPages, loadPage, PAGE_FORMAT, type PageInfo, savePage } from './store.ts';
 
@@ -159,6 +159,8 @@ function save(kind: PageInfo['kind']): void {
     seed: from.seed,
     year: s.year,
     when: from.passes ? 'winter, on the way to the thaw' : whenWords(s),
+    grain: s.grain,
+    need: villageNeed(s),
     savedAt: Date.now(),
     format: PAGE_FORMAT,
     scenario: WATCH_SCENARIO_VERSION,

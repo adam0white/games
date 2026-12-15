@@ -27,6 +27,8 @@ const page = (id: string, chronicle: string, kind: PageInfo['kind'], savedAt: nu
   format: PAGE_FORMAT,
   scenario: WATCH_SCENARIO_VERSION,
   engine: FRAMEWORK_PACKAGE_VERSION,
+  grain: 20,
+  need: 14,
 });
 
 describe('Game 3 saves (G3-4)', () => {

@@ -523,7 +523,7 @@ export function App() {
             <p className="w-where">
               <span className="w-desktop-name">The Night Watch · </span>
               {passes ? passingHeader(passes) : headerLine(frame)} ·{' '}
-              {(frame.souls.split(' in ')[0] ?? '').toLowerCase()}
+              {((passes?.frame ?? frame).souls.split(' in ')[0] ?? '').toLowerCase()}
             </p>
           )}
           <PhaseInfo frame={displayFrame} onToggle={setInfo} />
@@ -568,7 +568,7 @@ export function App() {
         {!showingTitle ? (
           <div className={`w-state-wrap${showSpeed ? ' has-speeds' : ''}`}>
             <WatchStrip
-              frame={frame}
+              frame={passes?.frame ?? frame}
               helper={helper}
               onGrain={showPicture ? () => setDetail('grain') : undefined}
             />
@@ -1050,6 +1050,7 @@ export function GoalPage({
   onNew?: () => void;
 }) {
   const saved = shelf.find((p) => p.kind === 'auto' && (onContinue || p.chronicle !== current));
+  const shown = onContinue ? frame : (saved ?? frame);
   const kept = new Set(shelf.map((p) => p.chronicle)).size;
   const [sheet, setSheet] = useState<'hopes' | 'shelf' | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -1075,7 +1076,8 @@ export function GoalPage({
         You are the Keeper. At dusk, ask watchers to guard posts. At night, carry the lantern, ring the bell
         and help the watchers.
       </p>
-      <Granary have={frame.grain} need={frame.need} />
+      {/* The village that "Continue" opens, not the new one that waits behind this page. */}
+      <Granary have={shown.grain} need={shown.need} />
       <button type="button" className="w-menu-row" onClick={() => setSheet('hopes')}>
         The village’s hopes: “
         {frame.winterSetting?.next === 'milder'
@@ -1206,6 +1208,7 @@ export function DuskPanel({
           x.id !== (tracksUnwatched ? frame.warned : null) &&
           !frame.watchers.some((w) => w.posted && postSection(w.posted) === x.id),
       );
+  const lamed = frame.villagers.filter((v) => v.limp && v.age !== 'child').map((v) => v.name);
   const roster = (
     <ul className="w-roster">
       {frame.watchers.map((w) => (
@@ -1221,6 +1224,12 @@ export function DuskPanel({
           </button>
         </li>
       ))}
+      {lamed.length > 0 ? (
+        <li className="w-note">
+          {settingWords(listWords(lamed))} {lamed.length === 1 ? 'was' : 'were'} lamed and can no longer guard
+          the wall.
+        </li>
+      ) : null}
     </ul>
   );
   const postingAdvice = (
@@ -2134,16 +2143,6 @@ export function PassingPanel({
           ) : null}
         </>
       ) : null}
-      <ol className="w-passing-lines">
-        {passing.lines
-          .slice(-6)
-          .reverse()
-          .map((line) => (
-            <li key={`${line.when}-${line.text}`}>
-              <time>{line.when}</time> {settingWords(line.text)}
-            </li>
-          ))}
-      </ol>
       {winter ? (
         <button
           type="button"
@@ -2157,6 +2156,16 @@ export function PassingPanel({
           {skipped ? 'The thaw opens as soon as it is reached' : 'Go straight to the thaw'}
         </button>
       ) : null}
+      <ol className="w-passing-lines">
+        {passing.lines
+          .slice(-6)
+          .reverse()
+          .map((line) => (
+            <li key={`${line.when}-${line.text}`}>
+              <time>{line.when}</time> {settingWords(line.text)}
+            </li>
+          ))}
+      </ol>
     </div>
   );
 }
@@ -2237,6 +2246,11 @@ export function DawnPanel({
   return (
     <div className="w-page w-dawn">
       <h2 className="w-dawn-outcome">{dawnOutcome(d)}</h2>
+      {frame.tonight.map((text) => (
+        <p key={text} className="w-grain-warning">
+          {settingWords(text)}
+        </p>
+      ))}
       {frame.watchers
         .filter((w) => w.duskRest?.account)
         .map((w) => (

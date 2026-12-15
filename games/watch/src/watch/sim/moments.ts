@@ -244,6 +244,10 @@ function open(s: WatchState, m: Omit<Moment, 'id' | 'opened' | 'until'>): void {
   s.slowUntil = Math.max(s.slowUntil, moment.until);
 }
 
+/** Whether the Keeper was already asked tonight about this watcher leaving the wall. It is asked once. */
+const askedToStay = (s: WatchState, who: WatcherId): boolean =>
+  carded(s, 'waver', who) || carded(s, 'family', who);
+
 /** Opens a card if one is due (called each night minute after the people have lived it). */
 export function checkMoments(s: WatchState): void {
   if (s.moment && s.minute >= s.moment.until) s.moment = null;
@@ -289,7 +293,7 @@ export function checkMoments(s: WatchState): void {
     const p = personOf(s, who);
     const family = familyWords(s, who);
     const name = nameOf(s, who);
-    if (!p || family === null || carded(s, 'family', who)) continue;
+    if (!p || family === null || askedToStay(s, who)) continue;
     const duty = p.agenda.commitments.some(
       (c) =>
         c.status === 'pending' && c.actions.includes('go-home') && c.until > Math.round(s.minute * 60_000),
@@ -330,7 +334,7 @@ export function checkMoments(s: WatchState): void {
   // Someone who leaves between two readings is still caught by `catchLeaving`.
   if ((s.minute - s.nightStart) % WAVER_LOOK !== 0) return;
   for (const who of here) {
-    const why = carded(s, 'waver', who) ? null : wavering(s, who);
+    const why = askedToStay(s, who) ? null : wavering(s, who);
     if (!why) continue;
     const name = nameOf(s, who);
     // Urging is a word, not the bell: read it like a posting pressed harder, so it shows a read as the bell does
@@ -363,10 +367,10 @@ export function checkMoments(s: WatchState): void {
 /**
  * A watcher on the lit stretch has just started to leave it (flee, go home, sleep, run): the Keeper sees them go
  * and gets one card to call them back. Their next decision may not come in time to see it coming, so this catches
- * the act itself. Counts against the night's cards and the person's one waver card.
+ * the act itself. Counts against the night's cards and the person's one card about leaving.
  */
 export function catchLeaving(s: WatchState, who: WatcherId, action: string, section: SectionId): void {
-  if (s.moment || s.momentLog.length >= MOMENTS_PER_NIGHT || carded(s, 'waver', who)) return;
+  if (s.moment || s.momentLog.length >= MOMENTS_PER_NIGHT || askedToStay(s, who)) return;
   const name = nameOf(s, who);
   const post = s.posts[who] ?? s.openPosts.find((p) => postSection(p) === section);
   // The act is under way when the card opens: say so, so the card does not read as a warning that came late.

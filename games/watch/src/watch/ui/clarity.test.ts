@@ -82,7 +82,7 @@ function render(node: Parameters<typeof renderToStaticMarkup>[0]) {
 const state = newGame(4242);
 applyInput(state, { k: 'start' });
 const dusk = buildFrame(state, 0, false);
-const VERSIONS = { format: 1, scenario: WATCH_SCENARIO_VERSION, engine: 'x' };
+const VERSIONS = { format: 1, scenario: WATCH_SCENARIO_VERSION, engine: 'x', grain: 0, need: 14 };
 it('shows the controlled-watch count as ordinary visible strip text', () => {
   if (!dusk.winter) throw new Error('Missing winter');
   const strip = render(createElement(WatchStrip, { frame: dusk }));
@@ -1615,6 +1615,26 @@ it('counts one chronicle as one on the title page', () => {
       { id: 'b:auto', chronicle: 'b' },
     ]),
   ).toContain('The shelf · 2 chronicles');
+});
+
+it('shows the grain of the village it offers to continue, not of a new one', () => {
+  const shelf = [
+    {
+      id: 'a:auto',
+      chronicle: 'a',
+      kind: 'auto' as const,
+      seed: 1,
+      year: 1,
+      when: 'winter',
+      savedAt: 1,
+      ...VERSIONS,
+    },
+  ];
+  const title = (pages: typeof shelf) =>
+    render(createElement(GoalPage, { frame: dusk, actions, shelf: pages, current: 'new' })).textContent;
+  expect(dusk.grain).toBeGreaterThan(0);
+  expect(title([])).toContain(`Grain: ${dusk.grain} sacks`);
+  expect(title(shelf)).toContain('Grain: 0 sacks');
 });
 
 it('tells the passing day from what people did, and says the page can be closed', async () => {

@@ -36,6 +36,9 @@ export interface PageInfo {
   year: number;
   /** The season or page the save was taken in, in words for the shelf. */
   when: string;
+  /** What its granary holds and what its people need until the harvest, in sacks. */
+  grain: number;
+  need: number;
   /** Wall-clock time of the save (for ordering only; never part of the run). */
   savedAt: number;
   /** The versions it was written by. Any other than this build's is an old page (`old`). */

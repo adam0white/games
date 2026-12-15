@@ -593,10 +593,12 @@ export function starve(s: WatchState, p: Person): void {
 
 /** Reads a liveCommunity result's deaths into the chronicle. */
 export function readDeaths(s: WatchState, events: { kind: string; personId?: string }[]): void {
-  for (const e of events) {
-    if (e.kind !== 'died' || !e.personId) continue;
-    const p = personOf(s, e.personId);
-    const v = s.cast[e.personId];
+  // Whoever is dead by their body is told too: the event of a death in a played night is not handed on.
+  const dead = new Set(events.flatMap((e) => (e.kind === 'died' && e.personId ? [e.personId] : [])));
+  for (const p of s.community.people) if (!p.body.alive) dead.add(p.id);
+  for (const id of dead) {
+    const p = personOf(s, id);
+    const v = s.cast[id];
     if (!p || !v || v.status !== 'here') continue;
     chronicle(s, 'death', deathLine(s, p), p.id);
     gone(s, p.id, 'dead');

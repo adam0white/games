@@ -108,7 +108,7 @@ import {
 } from './dusk-rest.ts';
 import { takeOffer } from './fair.ts';
 import { minuteMs } from './hf4.ts';
-import { chronicle, fillLeaf, maybeLimp } from './life.ts';
+import { chronicle, fillLeaf, maybeLimp, readDeaths } from './life.ts';
 import { applyLocalWarning, deliverLocalWarnings, type LocalWarningInput } from './local-warning.ts';
 import { answerMoment, catchLeaving, checkMoments, type Read, requestReason } from './moments.ts';
 import { applyNightAct, type NightInput, resolveNightRequest } from './night-actions.ts';
@@ -643,6 +643,7 @@ function enterDawn(s: WatchState): void {
       q.met = (t.got.gate.wolf ?? 0) + (t.got.gate.thief ?? 0) === 0;
   }
   for (const p of s.community.people) if (isWatcher(s, p)) maybeLimp(s, p);
+  readDeaths(s, []);
   // A discovery is told once a game (F-1595: Kian's map line came back every dawn).
   s.talks = {
     left: TALKS_PER_DAY,

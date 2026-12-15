@@ -337,6 +337,12 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
         ]);
     }
     let text = said.join(' ');
+    // The picture shows them where they stood at dawn. Words about another wall end with that place.
+    const named = SECTION_IDS.map((sec) => ({ sec, at: text.lastIndexOf(theSec(sec)) })).filter(
+      (x) => x.at >= 0,
+    );
+    const lastNamed = named.sort((a, b) => b.at - a.at)[0]?.sec;
+    if (stood && lastNamed && lastNamed !== stood) text += ` “At dawn I was at ${theSec(stood)}.”`;
     // Two people never say the very same words on one dawn: a second speaker adds a word of their own.
     if (out.some((o) => o.text === text))
       text += ` ${pickFresh(s, id, 'tail', ['“That’s all.”', '“It was cold, though.”', '“It was a long night.”', '“I’m tired.”', '“Ask the others.”'], used, last)}`;

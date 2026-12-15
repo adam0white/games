@@ -106,13 +106,11 @@ export class PassingStory {
   /** Over one day each thing a person does is told once. Over the weeks the same work is news again each day. */
   private readonly once: Set<string> | undefined;
 
-  private readonly alive: Set<string>;
   /** The winter so far, a few days at a time. The last stage is the thaw's eve. */
   readonly stages: Passing[] = [];
 
   /** `s` is the dawn page the stretch starts from, or a later midnight of one begun at minute `from`. */
   constructor(s: WatchState, from = s.minute) {
-    this.alive = new Set(living(s).map((p) => p.id));
     this.kind = s.winterNight >= s.winter.nights ? 'winter' : 'day';
     this.from = from;
     this.until = this.kind === 'winter' ? winterEnd(s) : Math.floor(s.minute / DAY) * DAY + DUSK_START;
@@ -154,7 +152,9 @@ export class PassingStory {
       at: this.kind === 'winter' ? this.day(s) : Math.floor((s.minute % DAY) / 60),
       frame: buildFrame(s, 0, false),
       living: living(s).length,
-      died: [...this.alive].filter((id) => !personOf(s, id)?.body.alive).map((id) => nameOf(s, id)),
+      died: Object.values(s.cast)
+        .filter((v) => v.status === 'dead' && (v.until ?? 0) >= this.from)
+        .map((v) => v.name),
       grain: s.grain,
     };
   }
