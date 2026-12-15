@@ -35,11 +35,11 @@ it.each(['4.8.1', '4.13.0'])('tells players to start fresh when a %s save is res
   expect(() => readSaved(JSON.stringify(file))).toThrow(/start a fresh season/i);
 });
 // Seed-7 three-minute control rebased on published HF 4.17.0; old engine hashes are not compared.
-// The save edition is in the hash: rope-hf4-3 changed only that name here.
+// The ids of the host's inputs are in the hash. They are counted since 2026-12-15 (nextId).
 it('retains current full-state replay hashes', () => {
   const { climb } = newSeason(7);
   for (let i = 0; i < 3; i++) step(climb);
   expect(proofHash(JSON.parse(snapshot(climb)))).toBe(
-    '258fa6a452e7043907e48aeb5a2168d2a7cd694c68ee99ddd86e763ad2108a61',
+    'e3584187420ad2df55bcce8ea27fb002ff805132fd28d7cc83297849193d09a2',
   );
 });
