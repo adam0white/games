@@ -914,13 +914,15 @@ export const pageRuns = {
         oneRow: new Set(links.map(r => Math.round(r.top))).size <= 1, tall: links.every(r => r.height >= 44), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
     });
     const report = [];
-    await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.goto(`${base}/notes/button.js`); // Still previews: this run leaves the page often, and WebKit reports a moving preview cut off by that as a page error.
+    // The moving previews have their own checks in the experiments run.
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('all:set:previews', 'still'); });
 
     // A first visit: #since hidden and taking no room (the games' section starts where main does), the Today link's
     // words as before, and only hub:seen (no prev) and hub:streak (day one, not shown) written.
     for (const [width, height] of [[390, 844], [375, 667]]) {
       await page.setViewportSize({ width, height }); await page.goto(`${base}/?lang=en`); await ready(); await frames();
-      const first = await page.evaluate(() => ({ none: getComputedStyle(document.querySelector('#since')).display === 'none', flush: Math.abs(document.querySelector('#games').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().top) < 0.5, top: document.querySelector('#todayTop').textContent, keys: Object.keys(localStorage).filter(k => k !== 'kit:lang').sort().join(), seen: Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).join() }));
+      const first = await page.evaluate(() => ({ none: getComputedStyle(document.querySelector('#since')).display === 'none', flush: Math.abs(document.querySelector('#games').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().top) < 0.5, top: document.querySelector('#todayTop').textContent, keys: Object.keys(localStorage).filter(k => k !== 'kit:lang' && k !== 'all:set:previews').sort().join(), seen: Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).join() }));
       assert.deepEqual(first, { none: true, flush: true, top: "Today's dailies →", keys: 'hub:seen,hub:streak', seen: 'at' }, `${width} by ${height}: a first visit is the page as before`);
       assert.deepEqual((await hub()).cont, [], 'no Continue row');
       report.push(`first ${width}x${height} ${JSON.stringify(await screen())}`);
