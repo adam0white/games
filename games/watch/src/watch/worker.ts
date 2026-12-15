@@ -823,16 +823,15 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
       void (async () => {
         const opened = await openPage(id);
         // The dusk before a night in play is the way back if that night fails.
-        const dusk =
-          opened?.next.state.phase === 'night'
-            ? await openPage(`${id.split(':')[0]}:night`).catch(() => null)
-            : null;
+        const night = opened?.next.state.phase === 'night' ? opened.next.state.nightStart : null;
+        const kept = night === null ? null : await openPage(`${id.split(':')[0]}:night`).catch(() => null);
         if (operation !== loadOperation) return;
         if (!opened) return refuse();
-        const before = dusk?.next.state.nightStart === opened.next.state.nightStart ? dusk : null;
+        const dusk = kept?.next.state.nightStart === night ? kept : null;
         // A night that the last worker did not live through is begun again from its dusk.
-        const { snap, next } = (msg.lost && before) || opened;
-        const passed = !!msg.lost && !!before && msg.lost > MOST_RETURNS && next.input({ k: 'unkept-night' });
+        const { snap, next } = (msg.lost?.night && dusk) || opened;
+        const again = !!msg.lost?.night && next.state.phase === 'dusk';
+        const passed = again && (msg.lost?.times ?? 0) > MOST_RETURNS && next.input({ k: 'unkept-night' });
         loading = false;
         host.gen = gen;
         // A closed volume taken up again is a new chronicle; a running page continues its own.
@@ -844,10 +843,10 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         castSkipped = snap.fileOrigin ? [] : structuredClone(snap.castSkipped ?? []);
         // Taken up again, or opened from a backup: this is the running page now, and the way back from a fault.
         save('auto');
-        if (before) duskPage = { night: before.next.state.nightStart, text: JSON.stringify(before.snap) };
+        if (dusk && night !== null) duskPage = { night, text: JSON.stringify(dusk.snap) };
         host.post({ type: 'loaded', ok: true, id, seed: next.seed });
         if (msg.lost)
-          host.post({ type: 'returned', text: passed ? NIGHT_PASSED : before ? NIGHT_AGAIN : PAGE_AGAIN });
+          host.post({ type: 'returned', text: passed ? NIGHT_PASSED : again ? NIGHT_AGAIN : PAGE_AGAIN });
         host.post({
           type: 'castReady',
           requestId: 0,

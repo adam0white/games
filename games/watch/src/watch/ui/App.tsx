@@ -2263,9 +2263,11 @@ export function DawnPanel({
           {v.text} <cite>{nameIn(frame, v.who)}</cite>
         </blockquote>
       ))}
-      <button type="button" className="w-secondary" onClick={() => setAccount(true)}>
-        The night's account — what happened on the wall
-      </button>
+      {d.unkept ? null : (
+        <button type="button" className="w-secondary" onClick={() => setAccount(true)}>
+          The night's account — what happened on the wall
+        </button>
+      )}
       <Talks frame={frame} actions={actions} />
       {visitOpen ? (
         <section aria-label="Kian and Ada’s visit" className="w-open-choice">

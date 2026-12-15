@@ -46,8 +46,8 @@ export type MainToWorker =
       type: 'load';
       id: string;
       gen: number;
-      /** The worker that had this page in play died or stopped answering, this many times in a row at this place. */
-      lost?: number;
+      /** The worker that had this page in play died or stopped answering, so many times in a row at this place. */
+      lost?: { times: number; night: boolean };
     };
 
 export type WorkerReply =

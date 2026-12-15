@@ -210,6 +210,7 @@ export function useWatch(): Watch {
               speed: phase === 'spring' || phase === 'summer' || phase === 'autumn' ? 'seasons' : 'watch',
             } satisfies MainToWorker);
           }
+          if (msg.frame.phase === 'night' && latest.current.frame?.phase === 'dusk') setReturned(null);
           latest.current = { speed: msg.speed, frame: msg.frame };
           setFrame(msg.frame);
           passed.current = '';
@@ -236,12 +237,16 @@ export function useWatch(): Watch {
     });
     // A worker that dies or stops answering throws nothing that it could get past by itself. Another takes its place and
     // opens the running page. One that never drew a page did not load at all, and only a reload can help.
+    const place = () => {
+      const { frame } = latest.current;
+      return frame ? `${frame.year} ${frame.phase} ${frame.winter?.night} ${passed.current}` : '';
+    };
+    const lostHere = () => (losses.current.where === place() ? losses.current.count : 0);
     const replace = (why: string) => {
       if (lost) return;
       lost = true;
       const { frame } = latest.current;
-      const where = frame ? `${frame.year} ${frame.phase} ${frame.winter?.night} ${passed.current}` : '';
-      losses.current = { where, count: losses.current.where === where ? losses.current.count + 1 : 1 };
+      losses.current = { where: place(), count: lostHere() + 1 };
       if (fileSession || !frame || losses.current.count > MOST_LOSSES)
         return setError(`The simulation failed to load: ${why}`);
       gameLabs.watch.log?.('warn', `worker replaced: ${why}`);
@@ -258,8 +263,7 @@ export function useWatch(): Watch {
       silent += PULSE_MS;
       w.postMessage({ type: 'ping' } satisfies MainToWorker);
       // One day of the winter can take long on a slow phone, so each new worker is given more time than the last.
-      if (silent > SILENT_MS * 2 ** losses.current.count)
-        replace(`no answer for ${Math.round(silent / 1000)} s`);
+      if (silent > SILENT_MS * 2 ** lostHere()) replace(`no answer for ${Math.round(silent / 1000)} s`);
     }, PULSE_MS);
     gen.current += 1;
     if (fileSession) w.postMessage({ type: 'fileSession' } satisfies MainToWorker);
@@ -273,7 +277,7 @@ export function useWatch(): Watch {
           if (!ok) setError('The simulation failed to load: the running page could not be opened');
         },
       });
-      const lost = losses.current.count;
+      const lost = { times: losses.current.count, night: latest.current.frame?.phase === 'night' };
       postCastMessage(w, 'watch', { type: 'load', id, gen: gen.current, lost } satisfies MainToWorker);
     } else
       postCastMessage(w, 'watch', {

@@ -126,11 +126,11 @@ it('names the people brought from another chapter in a lab record, without what 
   expect(sent).toEqual({ seed: 1, inputs: [], cast: ['hf.cast.tamar.watch'] });
 });
 
-async function open(id: string, lost?: number): Promise<void> {
+async function open(id: string, times?: number): Promise<void> {
   await startWorker();
   send({ type: 'init', gen: 1, seed: 8, scenarioVersion: WATCH_SCENARIO_VERSION });
   await settled();
-  send({ type: 'load', id, gen: 2, ...(lost ? { lost } : {}) });
+  send({ type: 'load', id, gen: 2, ...(times ? { lost: { times, night: true } } : {}) });
   await until(() => expect(of('loaded')).toHaveLength(1));
 }
 
@@ -218,7 +218,11 @@ it('goes back to dusk with the choices kept when a night fails, and passes over 
     }
   }
   expect(of('returned').at(-1)?.text).toContain('passed over');
-  expect(of('frame').at(-1)?.frame).toMatchObject({ phase: 'dawn', grain });
+  expect(of('frame').at(-1)?.frame).toMatchObject({
+    phase: 'dawn',
+    grain,
+    dawn: { unkept: true, voices: [] },
+  });
   // The day after it, and the night after that, are like any other.
   send({ type: 'input', input: { k: 'toDusk' }, requestId: 30 });
   await until(() => expect(phase()).toBe('dusk'));

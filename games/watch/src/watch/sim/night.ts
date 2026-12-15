@@ -675,8 +675,9 @@ function passUnkeptNight(s: WatchState): void {
   s.tokens = [];
   s.dawn = {
     night: s.night,
+    unkept: true,
     lines: [],
-    scout: 'No account was kept of this night. The granary holds what it held at dusk.',
+    scout: null,
     grainBefore: s.grain,
     grainAfter: s.grain,
     ropeSnapped: s.rope.snapped,

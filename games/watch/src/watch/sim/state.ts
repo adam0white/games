@@ -271,6 +271,8 @@ export interface DawnPage {
   ropeSnapped: boolean;
   /** Something got over the wall tonight (even if it found no grain to take). */
   crossed: boolean;
+  /** The night failed and was passed over (`passUnkeptNight`), so nothing is known of it. */
+  unkept?: true;
   /** Walls a threat got over while nobody was posted there and grain was lost (F-1594: what a post would have stopped). */
   breached?: SectionId[];
   /** What the watchers say at dawn, in their own words. */
