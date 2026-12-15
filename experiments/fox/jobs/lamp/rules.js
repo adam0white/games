@@ -435,7 +435,7 @@ function run(config, copy = false) {
       work: g.work,
       banked: done() && g.hits >= .6 * n ? stake : 0,
       seconds: g.tickCount / 60,
-      creditedSeconds: prod && done() ? Math.max(0, g.tickCount - rows.reduce((sum,r,i) => sum + (r.hit ? 0 : pictures[i].span),0)) / 60 : 0,
+      creditedSeconds: prod ? Math.max(0, g.tickCount - rows.reduce((sum,r,i) => sum + (r.hit ? 0 : pictures[i].span),0)) / 60 : 0,
       streak: best,
       crossings: g.crossings,
       band,

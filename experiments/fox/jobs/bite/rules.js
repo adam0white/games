@@ -242,7 +242,7 @@ function make(config, copy = false) {
       mode, passed, parts, seconds: (path.length - 1) / 60, hits, attempts: n,
       ...showScore(pose, meta.parts),
       ...(prod ? {creditedSeconds: rows.reduce((sum,r,i)=>sum+(r.ok ? drops[i].end : 0),0)/60} : {}),
-      work: banked, banked, streak: prod ? hits : 0, tip: advice(rows, parts),
+      work: banked || pot, banked, streak: prod ? hits : 0, tip: advice(rows, parts),
       band: trick && passed ? q >= 0.9 ? 3 : q >= 0.7 ? 2 : 1 : 0,
     };
     if (finished && mode === 'take' && !copy) {

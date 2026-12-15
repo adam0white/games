@@ -66,14 +66,14 @@ export function schedule(){
         assert.ok(!get('clearWarning')&&!get('income'),'no permanent warning or formula');
         if(!get('stock').hidden && !get('propEffect').hidden){
           const effect=get('propEffect').children.map(el=>el.textContent).join('');
-          assert.match(effect,/^Next (Light|Screen|Seats) · (?:.+ → .+|no change yet)$/);
+          assert.match(effect,/^Next (Light|Screen|Seats) · (?:.+ → .+|\+[\d.,]+% (?:a second|per show)|Teach a helper first)$/);
           assert.ok(count(effect)<=7);
           load.words-=count(effect);load.elements--;
           for(const [i,id] of ['wicks','cloth','seats'].entries()){
             if(get(id).hidden)continue;
             assert.ok(get('effect'+i).hidden);
             const preview=get('effect'+i).textContent;
-            assert.match(preview,/^(?:a show pays .+ → .+|no change yet)$/);
+            assert.match(preview,/^(?:a show pays .+ → .+|\+[\d.,]+% (?:a second|per show)|Teach a helper first)$/);
             assert.ok(get(id).getAttribute('aria-label').includes(preview));
           }
         }
@@ -142,7 +142,8 @@ export function schedule(){
     on(result && text('go')===W.frame.watch || d.scene==='replay','watch the copy','copy');
     on(house && page.buttons.includes('playNext'),'theatre','part');
     on(show && text('actionCue')===W.coachWords.startHold,'ring show');
-    on(result && d.mode==='production' && text('payout') && text('payout')!==W.guided,'live pay');
+    // A fixed fee for a guided telling introduces no scoring rule.
+    on(result && d.mode==='production' && !get('verdict').hidden && text('payout'),'live pay');
     on(show && labels.includes(W.gusts),'gust meter','gust');
     if(show)assert.ok(get('bank').hidden);
     // The warning completes the same two-ring lesson.

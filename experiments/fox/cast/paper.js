@@ -116,33 +116,36 @@ function tail(c) {
     star(c, 393, 107, 7, ink);
   });
 }
-function nell(c, lit) {
-  // Profile in the near wing. A loose curl, hair ribbon and coat collar.
-  cut(c, 'M-89 -56 Q-108 -88 -91 -127 L-99 -156 -56 -139 Q-26 -180 8 -144 L-46 -106 -17 -74 -70 -93Z', '#713125');
-  cut(c, 'M233 -149 Q101 -192 -20 -110 Q-81 -92 -96 -34 Q-141 -20 -114 11 Q-100 20 -93 2 Q-109 14 -108 1 Q-88 -12 -86 1 L-91 27 -116 55 -107 64 -94 65 -88 75 -94 80 -83 85 -83 97 Q-83 116 -35 112 L-32 141 Q-114 172 -122 321 L260 365Z', soot);
-  cut(c, 'M-88 -10 Q-43 11 -52 65 Q-51 21 -19 36 Q-52 -16 -36 -57L-96 -11Z', ink);
-  cut(c, 'M-33 133 L27 157 57 125 70 166 15 195 -57 146Z', '#512322');
-  pierce(c, () => {
-    cut(c, 'M-88 29 Q-79 17 -65 27 Q-76 42 -88 29 M-65 -31 Q-52 -82 -11 -75 Q-43 -74 -65 -31', ink);
-    star(c, -15, -57, 11, ink);
-  });
-  if (lit) {
-    // Light catches the cheek, the hairline, and the edge of the bow.
-    cut(c, 'M-89 -56 L-94 -129 -98 -154 -56 -137 -35 -149 -61 -111 -59 -90Z', '#cf4734', '#ffb042', 2);
-    cut(c, 'M-97 -33 Q-71 -95 23 -101 Q-45 -77 -31 -10 Q-19 21 2 27 Q-38 32 -28 73 Q-32 102 -1 110 Q-57 126 -82 104 L-84 87 -94 80 -88 75 -94 65 -108 65 -115 55 -92 26 -87 5Z', '#793434');
-    cut(c, 'M-88 1 L-91 28 -116 55 -108 64 -93 65 -87 75 -94 79 -84 84 -82 100 Q-78 116 -35 111', null, '#ffb556', 3.8);
-    cut(c, 'M-89 -2 Q-80 -75 16 -94 Q-26 -75 -18 -3 Q-46 -21 -47 -47 L-60 -24 -60 -48Z', '#181527');
-    cut(c, 'M-116 -15 Q-135 9 -112 15 Q-97 18 -93 3 M-32 141 Q-86 156 -106 237', null, '#e48045', 3);
-    cut(c, 'M-87 15 Q-71 6 -59 20', null, '#2b1321', 4);
-    oval(c, -61, 54, 16, 7, '#bf5335', -0.13);
-    star(c, -8, -55, 16, '#ed9845');
-    for (let i = 0; i < 3; i++) oval(c, -77 + i * 6, 49 - (i % 2) * 5, 1.8, 1.8, gold);
-    cut(c, 'M-31 135 L19 153 39 138 72 180 -13 171 -60 151Z', '#bb3f31');
+export function portrait(c,x,y,r,n,skill=0) {
+  const ink='#231321',warm='#ffedb1',red='#a23537';
+  c.save();
+  c.translate(x,y); c.scale(r/20,r/20);
+  oval(c,0,0,19,19,'#371d29');
+  c.lineWidth=2.6; c.strokeStyle='#754633';
+  c.beginPath(); c.arc(0,0,18,0,Math.PI*2); c.stroke();
+  c.strokeStyle='#9af0cd';
+  c.beginPath(); c.arc(0,0,18,-Math.PI/2,(skill*2-.5)*Math.PI); c.stroke();
+  oval(c,0,8,10,6,['#39948a',red,'#8a668d','#52789a'][n%4]);
+  const hair=[ink,'#632e21','#c1ac96','#602235'][n%4];
+  for(const k of [-1,1]) oval(c,9*k,-6,4,4+n%4,hair);
+  oval(c,0,-3,12,12,hair);
+  oval(c,0,-1,9,8,['#ffce8d','#d88d55','#ebad76'][n%3]);
+  cut(c,n%2?'M-10 -9L10 -11L11 -3L5 -8L-3 -4Z':'M-10 -6L-6 -2L-3 -7L2 -4L7 -8L10 -4L7 -11L-6 -11Z',hair);
+  for(const a of [-3,3]) oval(c,a,-1,1.1,1.8,ink);
+  for(const k of [-1,1]){
+    oval(c,6*k,2,1.9,1.1,'#e77556');
+    oval(c,3*k-.2,-1.5,.54,.54,warm);
+    line(c,2*k,-3.9,5*k,-4.7,ink,.9);
   }
-  oval(c, -78, 29, 11, 6, lit ? '#ffd896' : '#f69d5e');
-  oval(c, -82, 29, 4, 6, ink);
-  oval(c, -84, 26, 1.8, 1.8, '#fffadd');
-  line(c, -86, 26, -102, 20, soot, 2);
+  cut(c,'M-3 2.5Q0 3.6 3 2.5Q0 8 -3 2.5Z',red);
+  c.restore();
+}
+
+function nell(c) {
+  // Use the card portrait on the stage sprite, including cast shadows.
+  cut(c,'M-26 98 Q-119 160 -122 321 L260 365 Q218 130 108 98Z','#235f60');
+  cut(c,'M-61 128 L44 210 131 123 85 86 -10 86Z','#39948a');
+  portrait(c,14,-10,168,0);
 }
 function hand(c) {
   cut(c, 'M170 -25 L66 -20 Q47 -37 9 -30 L-21 -25 Q-33 -20 -25 -11 Q-36 -4 -28 3 Q-34 13 -23 17 Q-24 28 -9 28 L41 29 67 21 173 45Z', soot);

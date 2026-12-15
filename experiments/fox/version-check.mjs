@@ -107,7 +107,7 @@ for(const [id,{save}] of Object.entries(stages)){
   const p=await load(file);
   assert.equal(p.state().run.company.completed,save.run.company.completed,id);
   const slots=p.get('wallet').children;
-  assert.deepEqual(slots.filter(el=>!el.hidden).map(el=>el.dataset.slot),['echoes','rate','listeners','applause','bookings','stars']);
+  assert.deepEqual(slots.filter(el=>!el.hidden).map(el=>el.dataset.slot),['echoes','rate','listeners','applause','bookings','helpers','stars','records','sparks']);
   assert.match(slots[1].children[1].textContent,/a second/);
   assert.ok(!p.get('library').hidden);
   assert.equal(p.get('liveHelper').textContent.split('\n').length,1);

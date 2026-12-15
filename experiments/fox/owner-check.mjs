@@ -133,6 +133,7 @@ for(const k of Object.keys(W.introAids))assert.ok(expectedAction[k],k);
 for(const id of Object.keys(W.lessons))assert.ok(destinations[id],id);
 for(const to of routes){
   const data=structuredClone(to==='part'?saves['after-bow'].save:saves['night-unlocked'].save);
+  if(to==='manager')data.run.company.auto.encore=true;
   if(to==='trick' && !data.run.unlocked.includes('trick'))data.run.unlocked.push('trick');
   const p=await load(data);
   const notice=p.get('sale');

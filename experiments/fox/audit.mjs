@@ -12,6 +12,7 @@ export function checkCard(get) {
     seen.set(text,name);
   }
 }
+const statusIds=new Set(['line','learnFirst','actionCue','beatStory','advice','scoreRule','earnings','payout','showSplit','echoLesson','learned','lessonGain','starterProp','notice','drawerNotice','alert','sale','banner','flourish','sceneLine','discovery','earlyReturn','change','high','leftCount','earned','paceHint','helperPay','moveCue']);
 export async function collect(test) {
   let frames=0;
   function inspect(get,labels) {
@@ -23,9 +24,18 @@ export async function collect(test) {
       const name=normal(label);
       if(name)test({key:id+'|'+name,label:name,button,id,el,get,place,frames});
     };
+    const lines=new Map();
     readPage(get,labels,(el,tag,id)=>{
       const button=tag==='button',k=id||(el.dataset.stop?'mark'+el.dataset.stop:'')||el.dataset.stage||(get('wallet').children.includes(el)?'currency'+el.dataset.coin:el.dataset.ticket?'ticket'+el.dataset.ticket:tag)||'mark';
       const text=el.textContent||el.dataset.caption||'';
+      // Inspect both visible status lines and the secondary text on controls.
+      // caption announces the aria-hidden actionCue and is not printed.
+      for(const line of [statusIds.has(id)?text:'',button?el.dataset.detail:'']){
+        if(!line)continue;
+        const old=lines.get(line);
+        if(old && old!==el)throw Error('Duplicate status '+line+' on '+old.id+' and '+id);
+        lines.set(line,el);
+      }
       visit(k,text,button,el);
       for(const line of [el.getAttribute?.('aria-label'),el.title]) if(line && line!==text)visit(k+'@',line,false,el);
       if(button && !text){

@@ -88,13 +88,17 @@ export async function sceneTest(){
   for(const id of keys){
     show.start(id);
     for(let t=0;t<900;t++){
-      if(t===179)get('sceneSkip').click();
+      if(t && t%300===0)get('sceneContinue').click();
+      assert.equal(get('sceneContinue').textContent,W.continueScene);
+      assert.equal(get('sceneSkip').textContent,W.skip);
       assert.ok(get('scene').open);
-      assert.equal(get('sceneSkip').disabled,t<180);
-      assert.equal(get('sceneSkip').hidden,t<180);
+      assert.equal(get('sceneSkip').disabled,false);
+      assert.equal(get('sceneSkip').hidden,false);
       assert.equal(get('sceneLine').textContent,W.chapters[id][1+Math.floor(t/300)]);
       show.step();
     }
+    assert.ok(get('scene').open);
+    get('sceneSkip').click();
     assert.ok(!get('scene').open);
     assert.deepEqual(seen.at(-1),[id,false]);
     show.start(id,true);
@@ -163,10 +167,10 @@ export async function sceneTest(){
     assert.ok(s.get('planOrderschool').hidden);
     s.click('close');s.click('stars');
     const offer=s.get('wares').children.flatMap(row=>row.children).find(b=>b.dataset.action==='license-school');
-    assert.equal(!!offer,count===3);
-    if(offer)assert.ok(offer.disabled);
+    assert.ok(offer.disabled);
+    assert.equal(offer.textContent.includes(W.frame.afterSchool),count<3||h.company.schools<3);
     s.click('close');
-    assert.match(s.get('openingName').textContent,/8 sparks/);
+    assert.match(s.get('openingName').textContent,/8 more sparks/);
     assert.ok(!s.get('openingCost'));
     assert.ok(Math.abs(parseFloat(s.get('openingRow').style['--fill'])-100/3)<.01);
   }
@@ -177,7 +181,7 @@ export async function sceneTest(){
   const before=library.state().run.company;
   replay.click();
   assert.ok(library.get('scene').open);
-  library.skipScene();
+  library.frames(180);library.skipScene();
   assert.ok(library.get('drawer').open && !library.get('scene').open);
   const after=library.state().run.company;
   const elapsed=after.work-before.work;
@@ -188,7 +192,7 @@ export async function sceneTest(){
   assert.deepEqual(rounded(after),rounded(expected));
   assert.ok(tree(library.get,'archive').length);
   console.log('PASS Book replay, only passive progress, paid repeat gates, 4 of 12 Sparks');
-  console.log('PASS 13 chapters × 900 ticks, 179/180 skip boundary, replay, interrupted and completed reload');
+  console.log('PASS 13 chapters × 900 ticks, explicit Continue, replay, interrupted and completed reload');
 }
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href){
   disclosureTest();await sceneTest();

@@ -35,7 +35,7 @@ export function waiting(run,v,installed,simple) {
     ['wick',has('counter')],
     ['forecast',v.forecasts.encore.canReset || (!v.kitchen || has('bought')) && v.flags.forecast],
     ['trick',v.flags.tricks],
-    ['stars',v.flags.tricks],
+    ['stars',v.stars>0 || v.flags.tricks],
     ['pupils',v.apprentices>0],
     [grant,grant && (next!==4 || v.apprentices)],
     ['buyer',v.encores && v.bands.some(Boolean)],

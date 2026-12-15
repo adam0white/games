@@ -238,7 +238,7 @@ for(let i=0;i<5;i++)telling(idle,.73);
 act(idle,{job:1,parts:[.73,.73,.73],style:[0]});enrol(idle.jobs[0]);
 let wait=0;
 while(!view(idle).forecasts.encore.canReset && wait<86400){step(idle,1);wait++;}
-assert.ok(wait<86400);
+assert.ok(wait<=45*60,'Nell alone took '+wait+' seconds');
 const table=(headers,rows)=>[headers,headers.map(()=> '---'),...rows].map(r=>'| '+r.join(' | ')+' |').join('\n');
 const routeTable=table(['Policy','Old bow','Tour','School','End','Day','Bow','Tour','School','End','Day'],summary);
 if(!csv)console.log(routeTable);
