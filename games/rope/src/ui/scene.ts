@@ -52,6 +52,9 @@ export interface ScreenPoint {
   y: number;
 }
 
+/** Who is drawn. Someone back at the hut is indoors: drawn beside the leader's path, they looked as if they still climbed. */
+export const onTheMountain = (s: ClimbState) => s.members.filter((m) => m.homeAt === null);
+
 export class Scene {
   app = new Application();
   private lifetime = new AbortController();
@@ -402,7 +405,7 @@ export class Scene {
     const pos = new Map<string, ScreenPoint>();
     const lp = posXY(s, s.leader.pos);
     pos.set('leader', { x: this.sx(lp.x), y: this.sy(lp.alt) });
-    for (const mem of s.members) {
+    for (const mem of onTheMountain(s)) {
       const p = posXY(s, mem.pos);
       pos.set(mem.id, { x: this.sx(p.x), y: this.sy(p.alt) });
     }
@@ -417,13 +420,28 @@ export class Scene {
         groups.push([{ id, point }]);
       }
     }
+    // Moved aside, a person still stands on the path they walk.
+    const legs = (MOUNTAINS[s.mountain]?.legs ?? []).map((lg) => {
+      const mt = MOUNTAINS[s.mountain] as Mountain;
+      const [a, b] = [place(mt, lg.from), place(mt, lg.to)];
+      return { ax: this.sx(a.x), ay: this.sy(a.alt), bx: this.sx(b.x), by: this.sy(b.alt) };
+    });
     for (const group of groups) {
       if (group.length < 2) continue;
       const center = group.reduce((sum, p) => sum + p.point.x, 0) / group.length;
       const half = ((group.length - 1) * spacing) / 2;
       const cx = Math.max(24 + half, Math.min(this.w - 24 - half, center));
       group.forEach(({ point }, i) => {
+        const y = point.y;
         point.x = cx + (i - (group.length - 1) / 2) * spacing;
+        let off = Infinity;
+        for (const { ax, ay, bx, by } of legs) {
+          if (bx === ax || point.x < Math.min(ax, bx) || point.x > Math.max(ax, bx)) continue;
+          const on = ay + ((by - ay) * (point.x - ax)) / (bx - ax);
+          if (Math.abs(on - y) >= off) continue;
+          off = Math.abs(on - y);
+          point.y = on;
+        }
       });
     }
     for (const mem of s.members) {
@@ -436,12 +454,22 @@ export class Scene {
     }
     this.at.clear();
     this.blocks.clear();
-    const placedNames: { x: number; y: number; half: number }[] = [];
+    // A place keeps its name where it is; people's names go below it.
+    const placedNames: { x: number; y: number; half: number }[] = [...this.placeLabels.values()]
+      .filter((t) => t.visible)
+      .map((t) => ({ x: t.x, y: t.y - t.height, half: t.width / 2 }));
     for (const x of MEMBERS) {
       const mem = memberState(s, x.id);
       const p = personOf(s, x.id);
       const sp = pos.get(x.id);
-      if (!sp) continue;
+      const label = this.names.get(x.id);
+      if (label) label.visible = !!sp;
+      if (!sp) {
+        // Inside the hut: not drawn, and their words still come from there.
+        const at = posXY(s, mem.pos);
+        this.at.set(x.id, { x: this.sx(at.x), y: this.sy(at.alt) });
+        continue;
+      }
       this.at.set(x.id, sp);
       const look = lookOf(p);
       const moving = mem.move !== null;
@@ -453,7 +481,7 @@ export class Scene {
       const toLeader = lsp ? Math.sign(lsp.x - sp.x) || dir : dir;
       const cold = coldAt(s.seed, s.weather, s.minute, posXY(s, mem.pos).alt);
       this.figure(g, sp.x, sp.y, {
-        color: this.selected === x.id ? P.rope : P.ink,
+        color: P.ink,
         phase: ph,
         moving,
         dir,
@@ -462,6 +490,8 @@ export class Scene {
         pack: mem.pack,
         cold,
       });
+      // The one you speak to stands on a short line. Red is you, and the rope.
+      if (this.selected === x.id) g.ellipse(sp.x, sp.y + 1, 13, 3.5).stroke({ width: 1.8, color: P.ink });
       let t = this.names.get(x.id);
       if (!t) {
         t = new Text({ text: x.name, style: { fontFamily: 'Caveat', fontSize: 16, fill: P.ink } });
@@ -470,7 +500,8 @@ export class Scene {
         this.names.set(x.id, t);
       }
       t.style.fontSize = Math.max(16, Math.min(24, 12 + this.app.screen.width * 0.012));
-      t.style.fill = this.selected === x.id ? P.rope : mem.homeAt !== null ? P.soft : P.ink;
+      t.style.fontWeight = this.selected === x.id ? '700' : '400';
+      t.style.fill = mem.homeAt !== null ? P.soft : P.ink;
       // Out of earshot: the name fades and trails off, so who can hear you is visible on the hill.
       const far = mem.homeAt === null && !canHear(s, x.id);
       t.alpha = far ? 0.45 : 1;

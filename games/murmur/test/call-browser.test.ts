@@ -115,6 +115,87 @@ for (const [width, height] of [
     }
   }, 120_000);
 
+for (const [width, height] of [
+  [390, 844],
+  [1280, 800],
+] as const)
+  it(`can be read both ways at its own address, and then leaves no trace, at ${width}`, async () => {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const text = () => page.locator('#hl-text').innerText();
+    const shot = async (name: string) => {
+      await page.waitForTimeout(900);
+      if (process.env.MURMUR_SHOTS)
+        await page.screenshot({ path: `${process.env.MURMUR_SHOTS}/with-call-${name}-${width}.png` });
+    };
+    const silent = async (first: string) => {
+      await answer(page, '#hl-go');
+      await answer(page, '#hl-quiet');
+      expect(await text()).toContain(first);
+      for (const id of ['#hl-go', '#hl-quiet', '#hl-go', '#hl-quiet', '#hl-go', '#hl-quiet', '#hl-go'])
+        await answer(page, id);
+      await page.locator('#call-end').waitFor();
+    };
+    try {
+      // One story finished is not enough, and what is stored of it stays as it was.
+      await page.goto(url);
+      await page.locator('#new').waitFor();
+      await page.evaluate((week) => localStorage.setItem('murmur-finished-v1', week), WEEK);
+      await page.goto(`${url}?with=call`);
+      await page.getByRole('heading', { name: 'A phone call' }).waitFor();
+      const before = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+      await shot('open');
+      await silent('She has dialled before she has sat down.');
+      await shot('last');
+      await page.locator('#call-again').click();
+      await silent('She has dialled before she has sat down.');
+      await page.locator('#call-other').click();
+      await silent('She puts it in the cage');
+      await shot('last-other');
+      expect(await page.locator('.hl-warn').count()).toBe(0);
+      expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))).toBe(before);
+      expect(await stored(page, 'murmur-call-v1')).toBeNull();
+      await page.locator('#call-end').click();
+      await page.locator('#new').waitFor();
+      expect(new URL(page.url()).search).toBe('');
+      expect(await page.locator('#call').count()).toBe(0);
+      await page.reload();
+      await page.locator('#new').waitFor();
+      expect(await page.locator('.halil').count()).toBe(0);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }, 180_000);
+
+it('takes the facts of this device at its own address once both stories are finished', async () => {
+  const page = await browser.newPage();
+  try {
+    const week = JSON.stringify({ owned: false, blamed: true, calls: 0 });
+    await open(page, { 'murmur-finished-v1': week });
+    await page.evaluate((halil) => localStorage.setItem('murmur-halil-v1', halil), encode(month()));
+    await page.goto(`${url}?with=call`);
+    await answer(page, '#hl-go');
+    await page.locator('[data-cue="waiting"]').waitFor();
+    const kept = JSON.parse((await stored(page, 'murmur-call-v1')) ?? 'null');
+    expect(kept).toMatchObject({ before: { owned: false, blamed: true, calls: 0 }, taps: ['go'] });
+    for (let n = 0; n < 4; n++) {
+      await answer(page, '#hl-quiet');
+      await answer(page, '#hl-go');
+    }
+    const played = await stored(page, 'murmur-call-v1');
+    // The other way round is only for reading, so it never replaces the call that was played.
+    await page.locator('#call-other').click();
+    await answer(page, '#hl-go');
+    await page.locator('[data-cue="ready"]').waitFor();
+    expect(await stored(page, 'murmur-call-v1')).toBe(played);
+  } finally {
+    await page.close();
+  }
+}, 120_000);
+
 it('does not open while one of the stories is unfinished', async () => {
   const page = await browser.newPage();
   try {

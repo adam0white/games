@@ -56,8 +56,8 @@ export function phoneChecks(paths) {
     // Git may report the old path of an archived page as a deletion. Only its redirect remains.
     if (own && Object.hasOwn(pageMoved, own[1])) continue;
     // The root page lives in experiments/all/, and 'all' as an argument means every check (about 30 min, over the
-    // job's limit); its own check is 'experiments' (PR 516, 2026-11-29).
-    if (own) slugs.add(own[1] === 'all' ? 'experiments' : own[1]);
+    // job's limit); its own checks are 'experiments' (PR 516, 2026-11-29) and the two that open it as a returning player.
+    if (own) for (const slug of own[1] === 'all' ? ['experiments', 'games strip', 'root return'] : [own[1]]) slugs.add(slug);
     else if (!/^experiments\/(lab\/)?[^/]+$/.test(path)) for (const slug of PHONE_SMOKE) slugs.add(slug);
   }
   return [...slugs].sort().join(',');

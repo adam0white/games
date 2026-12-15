@@ -205,6 +205,49 @@ it('sends the lab only inputs, a summary and the version, to the end of the week
 }, 180_000);
 
 /** Public alternate starts only; no historical fixture or implied full-campaign/owner acceptance. */
+it('sends the lab nothing about a call that is only being read', async () => {
+  const { gunzipSync } = await import('node:zlib');
+  const browser = await chromium.launch();
+  try {
+    const sent: string[] = [];
+    const context = await browser.newContext();
+    await context.route('https://play.adamwhite.work/**', async (route) => {
+      const url = new URL(route.request().url());
+      const response = await route.fetch({ url: new URL(`${url.pathname}${url.search}`, origin).href });
+      await route.fulfill({ response });
+    });
+    await context.route('https://human.adamwhite.work/**', async (route) => {
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+      const body = route.request().postDataBuffer();
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (!body) return route.abort();
+      sent.push((body[0] === 0x1f ? gunzipSync(body) : body).toString());
+      return route.fulfill({ json: { ok: true, id: 'synthetic' }, headers });
+    });
+    const page = await context.newPage();
+    await page.clock.install();
+    const read = async () => {
+      for (let n = 0; n < 60 && !(await page.locator('#call-end').count()); n++) {
+        await page.clock.runFor(400);
+        await page.locator('#hl-go, #hl-quiet').first().click();
+      }
+      await page.locator('#call-end').waitFor();
+      await page.clock.runFor(150_000);
+    };
+    await page.goto('https://play.adamwhite.work/murmur/?with=call');
+    await page.getByRole('heading', { name: 'A phone call' }).waitFor();
+    await read();
+    await page.locator('#call-other').click();
+    await read();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    await page.clock.runFor(5_000);
+    console.info(`sent while reading the call: ${JSON.stringify(sent).slice(0, 600)}`);
+    expect(sent).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+}, 120_000);
+
 it('starts each current optional route through Other ways to begin', async () => {
   const browser = await chromium.launch();
   try {

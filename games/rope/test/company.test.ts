@@ -22,7 +22,9 @@ it('someone who decides alone to go down asks for company, and waits 45 minutes 
   wren.injuries.push({ at: s.minute, severity: 0.3, leg: 'snow', caught: false });
   for (let i = 0; i < 240 && wren.turnedAt === null; i++) step(s);
   const ask = s.lines.find((l) => l.who === 'wren' && l.reason === 'asks:company');
-  const alone = s.journal.find((j) => j.who === 'wren' && j.text.includes('went down alone'));
+  const alone = s.journal.find((j) => j.who === 'wren' && j.text.includes('set off alone'));
+  // The leader stood beside her all that time, so the journal does not say that nobody came.
+  expect(alone?.text).toBe('You did not go down with Wren, who set off alone.');
   expect(ask?.says).toBe('I am going down. Is anyone coming, or not?');
   expect(alone).toBeDefined();
   expect(alone!.at - ask!.at).toBeGreaterThanOrEqual(45);
@@ -91,4 +93,23 @@ it('refuses the legacy owner replay without changing its source file', () => {
   const e = JSON.parse(original);
   expect(() => replay(e.start, e.inputs, undefined, 3)).toThrow(/fresh|unsupported|older/i);
   expect(readFileSync(url, 'utf8')).toBe(original);
+});
+
+it('two people side by side who both want to go down set off together, and neither says that nobody came', () => {
+  const s = atCol();
+  const [tamar, bilal] = ['tamar', 'bilal'].map((id) => memberState(s, id));
+  if (!tamar || !bilal) throw Error('missing');
+  for (const x of s.members.filter((m) => m !== tamar && m !== bilal)) x.homeAt = s.minute;
+  // Both are hurt, so going down is each one's own choice. The leader is at the far end of the mountain.
+  for (const m of [tamar, bilal])
+    m.injuries.push({ at: s.minute, severity: 0.3, leg: 'snow', caught: false });
+  s.leader.pos = { place: 'summit', leg: null, t: 0 };
+  const turned = (id: string) => memberState(s, id).turnedAt;
+  for (let i = 0; i < 240 && (turned('tamar') === null || turned('bilal') === null); i++) step(s);
+  expect(turned('tamar')).not.toBeNull();
+  expect(turned('bilal')).not.toBeNull();
+  expect(Math.abs((turned('tamar') ?? 0) - (turned('bilal') ?? 0))).toBeLessThanOrEqual(5);
+  expect(s.members.filter((m) => m.asks)).toEqual([]);
+  expect(s.journal.filter((j) => /asked who would come/.test(j.text))).toHaveLength(1);
+  expect(s.journal.some((j) => /Nobody came/.test(j.text))).toBe(false);
 });

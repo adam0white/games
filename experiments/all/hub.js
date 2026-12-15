@@ -14,7 +14,7 @@
 // 700 ms; the List look on
 // a phone plays none. A visitor who asks for less motion or less data (prefers-reduced-motion, Save-Data, prefers-reduced-data)
 // gets stills by default and no loop is fetched, but Motion still works: a press plays the loops, and the choice is kept.
-import { MAIN, STORY, SMALL_HOME, STORY_HOME } from '/experiments/catalog.js';
+import { MAIN, STORY, SMALL_HOME } from '/experiments/catalog.js';
 import { SMALL } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
@@ -55,13 +55,13 @@ const W = words({
     title: 'Pick a game', sub: 'Browser games for a phone or a computer. Nothing to install: pick one and play.', skip: 'Skip to the games', main: 'Main games', more: 'More to play',
     list: 'List', motion: 'Motion', motionLess: 'Still because your device asks for less motion or less data. Press to play.',
     whoLabel: 'Show games by who plays', 'who.all': 'All', 'who.solo': 'Solo', 'who.friend': 'With a friend', 'who.online': 'Online', 'who.story': 'Story',
-    countAll: 'All {n} games', countSome: '{n} of {all} games', countStory: '{n} story games', storyNote: 'The people in these games are simulated. They can say no.',
+    countAll: 'All {n} games', countBoth: '{n} games + {s} story games', countSome: '{n} of {all} games', countStory: '{n} story games', storyNote: 'The people in these games are simulated. They can say no.',
     pSolo: 'Solo', pBot: 'vs bot', pPhone: '2 on one phone', pFriends: 'Friends by link', pOnline: 'Online',
     alsoSmall: 'Two-player small games too: {names}.', alsoSmallPlain: 'The small games have two-player games too.',
     trailerLabel: 'The main games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
     small: 'Small games', smallLine: '{n} short games, a few minutes each.', smallOne: 'One short game, a few minutes long.',
-    story: 'Story games', storyLine: 'Run a kitchen or lead a climb. The people you guide can say no.',
+    story: 'Story games',
     endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     about: 'About', privacy: 'Privacy', follow: 'Follow (feed)',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row', newSince: 'New:', newMore: '+{n} more',
@@ -75,13 +75,13 @@ const W = words({
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç', main: 'Ana oyunlar', more: 'Oynanacak başka şeyler',
     list: 'Liste', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
     whoLabel: 'Oyunları kimin oynadığına göre göster', 'who.all': 'Hepsi', 'who.solo': 'Tek', 'who.friend': 'Arkadaşla', 'who.online': 'Çevrim içi', 'who.story': 'Hikâye',
-    countAll: '{n} oyunun hepsi', countSome: '{all} oyundan {n} tanesi', countStory: '{n} hikâye oyunu', storyNote: 'Bu oyunlardaki insanlar simüle edilir. Hayır diyebilirler.',
+    countAll: '{n} oyunun hepsi', countBoth: '{n} oyun + {s} hikâye oyunu', countSome: '{all} oyundan {n} tanesi', countStory: '{n} hikâye oyunu', storyNote: 'Bu oyunlardaki insanlar simüle edilir. Hayır diyebilirler.',
     pSolo: 'Tek kişilik', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Davet bağlantısıyla', pOnline: 'Çevrim içi',
     alsoSmall: 'Küçük oyunlarda da iki kişilik oyunlar var: {names}.', alsoSmallPlain: 'Küçük oyunlarda da iki kişilik oyunlar var.',
     trailerLabel: 'Ana oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
     small: 'Küçük oyunlar', smallLine: '{n} kısa oyun, her biri birkaç dakika.', smallOne: 'Birkaç dakikalık bir kısa oyun.',
-    story: 'Hikâye oyunları', storyLine: 'Bir mutfak işlet ya da dağa tırmanan bir ekibi yönet. Yol gösterdiğin insanlar hayır diyebilir.',
+    story: 'Hikâye oyunları',
     endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)',
     // The Continue row and the line about what is new (2026-12-09): this Turkish has not been read by a native speaker.
@@ -120,11 +120,21 @@ const WAYS = ['solo', 'same-phone', 'friend-link', 'online'];
 const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), name: more?.trTitle, ...(FACTS[slug] || {}) }; });
 // The story games' pictures: how far down (in %) the part is that the phone's wide cut keeps (`focus` in FACTS).
 const STORY_FOCUS = { murmur: 58, stairwell: 42, watch: 40, pass: 34, glance: 25, rope: 26 };
-const stories = STORY.map(([href, title, line, tr]) => { const slug = slugOf(href); return { href, title, line, tr, slug, has: PREVIEWS.has(slug), focus: STORY_FOCUS[slug], initial: title.replace(/^The /, '').slice(0, 1) }; });
+const stories = STORY.map(([href, title, line, tr]) => { const slug = slugOf(href); return { href, title, line, tr, slug, has: PREVIEWS.has(slug), focus: STORY_FOCUS[slug], story: true, players: ['solo'], initial: title.replace(/^The /, '').slice(0, 1) }; });
+// Where the story games stand while All or Solo shows (owner, 2026-12-15: "I don't like that we're basically hiding the
+// story games from the main list"). Three layouts for the owner to pick from, chosen by the address (?stories=) and kept
+// nowhere; the two not picked are then deleted, with their rules in hub.css.
+//   shelf  a section of its own under the Today row: all six, each with its picture and name
+//   mixed  (the default) in the main list after the nine, with a Story tag; the Trailer's strip has a second row for them
+//   card   one story game large under the Today row, with a small picture of each to change it
+// None moves a main game, and MAIN is as it was: the other pages that read it see nine games.
+const STORIES = ['mixed', 'shelf', 'card'];
+const storiesAs = (v => STORIES.includes(v) ? v : STORIES[0])(new URLSearchParams(location.search).get('stories'));
+const mixed = storiesAs === 'mixed', withStories = list => mixed ? [...list, ...stories] : list;
 // Keep each filter in the address so it survives Play and Back. Story has its own list.
 const WHO = {
-  all: games,
-  solo: games.filter(g => g.players.includes('solo')),
+  all: withStories(games),
+  solo: withStories(games.filter(g => g.players.includes('solo'))),
   friend: games.filter(g => g.players.some(p => p === 'same-phone' || p === 'friend-link')),
   online: games.filter(g => g.players.includes('online')),
   story: stories,
@@ -193,6 +203,7 @@ const PEOPLE = '<svg viewBox="0 0 22 16" width="19" height="14" aria-hidden="tru
 const meta = game => {
   const p = el('span', 'meta');
   if (game.start) p.append(el('span', 'fact key', t('start')));
+  if (game.story) p.append(el('span', 'fact key', t('who.story')));
   (game.facts || []).forEach((fact, i) => p.append(el('span', game.key && i === 0 ? 'fact key' : 'fact', t(fact))));
   // Each piece stays whole when the line wraps.
   const how = el('span', 'how'), parts = playersOf(game), list = el('span', 'ways'); how.innerHTML = game.players.some(w => w !== 'solo') ? PEOPLE : PERSON;
@@ -203,7 +214,7 @@ const words3 = (game, { big = false, lead = false } = {}) => {
   const s = el('span', 'text');
   s.append(el('b', 'name', nameOf(game)));
   s.append(el('span', 'line', lineOf(game)));
-  if (game.players) s.append(meta(game));
+  if (!game.story || (mixed && who !== 'story')) s.append(meta(game)); // in a group of story games the tag says nothing new
   if (big) s.append(el('span', 'go', t('play')));
   return s;
 };
@@ -284,7 +295,7 @@ function choose() {
   if (!stills && !document.hidden && !(val('look') === 'list' && !roomy.matches)) {
     // The card under the pointer or with focus plays only while it is on screen (a focused card scrolled away does not).
     if (hot?.isConnected) { const s = hot.querySelector('.shot[data-loop]'); if (s && seen.has(s)) box = s; }
-    const on = [...seen].filter(s => s.isConnected);
+    const on = [...seen].filter(s => s.isConnected && s.closest('#main')); // a story card's loop plays only under the pointer or focus
     if (!box && on.length) {
       if (fine.matches) box = [...document.querySelectorAll('#main .shot[data-loop]')].find(s => seen.has(s));
       else { const mid = innerHeight / 2, far = s => { const r = s.getBoundingClientRect(); return Math.abs((r.top + r.bottom) / 2 - mid); }; box = on.sort((a, b) => far(a) - far(b))[0]; }
@@ -344,7 +355,7 @@ const LOOKS = {
     const said = el('p', 'said'); said.setAttribute('role', 'status');
     const dots = el('div', 'dots'); dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', t('others'));
     // The picks share the screen's width (hub.css .dots). Only a list too long for that scrolls sideways: the pick of the game showing is kept inside it.
-    const reveal = () => { const d = dots.children[at]; if (!d || dots.scrollWidth <= dots.clientWidth) return; const left = d.offsetLeft - dots.offsetLeft; if (left < dots.scrollLeft) dots.scrollLeft = left; else if (left + d.offsetWidth > dots.scrollLeft + dots.clientWidth) dots.scrollLeft = left + d.offsetWidth - dots.clientWidth; };
+    const reveal = () => { const d = dots.querySelectorAll('.dot')[at]; if (!d || dots.scrollWidth <= dots.clientWidth) return; const left = d.offsetLeft - dots.offsetLeft; if (left < dots.scrollLeft) dots.scrollLeft = left; else if (left + d.offsetWidth > dots.scrollLeft + dots.clientWidth) dots.scrollLeft = left + d.offsetWidth - dots.clientWidth; };
     const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); reveal(); };
     const show = (i, manual) => {
       i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { autoTurn = false; dropEarly(); }
@@ -359,7 +370,10 @@ const LOOKS = {
     };
     // The strip: a small picture of each game the filter shows (the game's initial where it has none), so a filter
     // changes what is on the screen even when the game showing is in it.
+    // Mixed: the story games have a row of their own in the strip, so no phone needs a sideways scroll for fifteen.
+    const two = mixed && who !== 'story' && list.some(g => g.story); if (two) dots.classList.add('two');
     list.forEach((g, i) => {
+      if (two && g.story && !list[i - 1]?.story) { const h = el('span', 'dots-h', t('who.story')); h.setAttribute('aria-hidden', 'true'); dots.append(h); }
       const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = g.slug; d.setAttribute('aria-label', t('show', { name: nameOf(g) }));
       const th = el('span', 'thumb'); th.setAttribute('aria-hidden', 'true');
       if (g.has) th.style.backgroundImage = `url(/all/previews/${g.slug}-s.webp)`; else th.textContent = initialOf(g);
@@ -424,7 +438,7 @@ const LOOKS = {
       // A phone with its browser bars showing (the band where the Today row is one line, today/strip.css) that also shows
       // the Continue row: a lower floor, 186 px, so the Today row stays on the first screen too (at 375 by 667 the row
       // needs 43 px of the picture's 232, measured 2026-12-15).
-      const floor = innerHeight < 500 ? 150 : band.matches && document.getElementById('since')?.hidden === false ? 186 : 232;
+      const floor = innerHeight < 500 ? 150 : mixed && who !== 'story' && innerHeight >= 650 ? (document.getElementById('since')?.hidden === false ? 150 : 196) : band.matches && document.getElementById('since')?.hidden === false ? 186 : 232;
       wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(floor, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.
@@ -462,8 +476,8 @@ function drawWho() {
 // the Trailer's first game does not change, so the count and the strip of games are what show the filter worked.
 function drawCount() {
   const n = shown().length;
-  const key = who === 'story' ? 'countStory' : who === 'all' ? 'countAll' : 'countSome';
-  $('count').textContent = t(key, { n, all: games.length });
+  const key = who === 'story' ? 'countStory' : who === 'all' ? (mixed ? 'countAll' : 'countBoth') : 'countSome';
+  $('count').textContent = t(key, { n, s: stories.length, all: WHO.all.length });
 }
 // A short fade of the count and the games after a filter press (none where the device asks for less motion: hub.css).
 function flash() { for (const e of [$('count'), $('main')]) { e.classList.remove('fresh'); void e.offsetWidth; e.classList.add('fresh'); } }
@@ -479,12 +493,31 @@ function drawAlso() {
 // picture in the Trailer's strip. Marks only: the cards keep their size and their order.
 let playedSlugs = new Set();
 function markPlayed() {
-  for (const a of document.querySelectorAll('#main a.card[data-slug]')) {
+  for (const a of document.querySelectorAll('#main a.card[data-slug], #stories a.card[data-slug]')) {
     const was = playedSlugs.has(a.dataset.slug), old = a.querySelector('.was');
     if (was && !old) { const b = el('span', 'was'); b.append(el('span', 'was-tick', '✓'), ' ' + t('played')); b.firstChild.setAttribute('aria-hidden', 'true'); a.querySelector('.shot')?.append(b); }
     else if (old) { if (was) old.lastChild.data = ' ' + t('played'); else old.remove(); }
   }
-  for (const d of document.querySelectorAll('#main .dot[data-slug]')) d.classList.toggle('was', playedSlugs.has(d.dataset.slug));
+  for (const d of document.querySelectorAll('#main .dot[data-slug], #stories .dot[data-slug]')) d.classList.toggle('was', playedSlugs.has(d.dataset.slug));
+}
+
+// The story games under the Today row (the shelf and card layouts), while the filter shows games for one player.
+const STORY_SIZES = '(min-width: 700px) 170px, 30vw';
+let storyShown = null; // the card layout: the story game on show, once the visitor has pressed one
+function drawStories() {
+  const section = $('stories'), box = $('storyList'); if (!section || !box) return;
+  section.hidden = mixed || (who !== 'all' && who !== 'solo'); box.replaceChildren(); box.dataset.as = storiesAs;
+  if (section.hidden) return;
+  if (storiesAs === 'shelf') { for (const g of stories) box.append(card(g, -1, STORY_SIZES)); return; }
+  const g = stories.find(s => s.slug === storyShown) || stories.find(s => !playedSlugs.has(s.slug)) || stories[0];
+  const picks = el('div', 'dots'); picks.setAttribute('role', 'group'); picks.setAttribute('aria-label', t('others'));
+  for (const s of stories) {
+    const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = s.slug; d.setAttribute('aria-label', t('show', { name: nameOf(s) })); d.setAttribute('aria-pressed', String(s === g));
+    const th = el('span', 'thumb'); th.setAttribute('aria-hidden', 'true'); th.style.backgroundImage = `url(/all/previews/${s.slug}-s.webp)`; d.append(th);
+    d.addEventListener('click', () => { storyShown = s.slug; drawStories(); markPlayed(); for (const x of box.querySelectorAll('.shot[data-loop]')) watch.observe(x); box.querySelector(`.dot[data-slug="${s.slug}"]`)?.focus(); });
+    picks.append(d);
+  }
+  box.append(card(g, -1, '(min-width: 700px) 300px, 94vw', { big: true }), picks);
 }
 
 function draw() {
@@ -498,15 +531,15 @@ function draw() {
     note.hidden = who !== 'story';
     note.textContent = t('storyNote');
   }
-  drawCount();
+  drawCount(); drawStories();
   box.dataset.look = look; document.body.dataset.look = look; box.replaceChildren(); LOOKS[look](box);
-  for (const s of box.querySelectorAll('.card .shot[data-loop]')) watch.observe(s);
+  for (const s of document.querySelectorAll('#main .card .shot[data-loop], #stories .card .shot[data-loop]')) watch.observe(s);
   drawAlso(); markPlayed();
 }
 
 // ---------- the other cards ----------
 function more() {
-  $('small').href = SMALL_HOME + langQuery(); $('story').href = langHref(STORY_HOME);
+  $('small').href = SMALL_HOME + langQuery();
   $('smallLine').textContent = SMALL.length === 1 ? t('smallOne') : t('smallLine', { n: SMALL.length });
 }
 // A strip of the small games' own drawings. The drawings are 36 KB of SVG, so they are fetched once the card is near
@@ -527,9 +560,9 @@ const mosaic = new IntersectionObserver(async entries => {
 // is blocked or unreadable, gets the page as it was: #since stays hidden and takes no room. No streak, no visit count
 // and no list of days (owner, 2026-11-30): the page keeps hub:seen { at, prev } and hub:opened, nothing more.
 const store = { text: k => read(k), json: k => readJson(k, null) };
-// Every game the page can name, main games first, then the small games, in catalog order.
+// Every game the page can name: main games, small games, then story games (known only by a press on this page), in catalog order.
 const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug)).map(s => s.slug));
-const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
+const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug })), ...stories.map(g => ({ slug: g.slug }))];
 const knownSlugs = known.map(g => g.slug);
 let visit = {}; // this visit's hub:seen record: { at, prev? }
 let everPlayed = []; // every game this browser has played, most recent first (played.js playedAll)
@@ -548,7 +581,7 @@ function drawSince() {
   playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed(); drawExtras();
   list.replaceChildren(); let art = false;
   for (const { slug } of picked) {
-    const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
+    const main = [...games, ...stories].find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
     if (!main && !small) continue;
     // The same address the game's card uses (Crumbwar's Feast), in the page's language.
     const a = el('a', 'cont-game'); a.dataset.slug = slug; a.href = (main ? main.play || main.href : small.href) + langQuery();
@@ -592,7 +625,7 @@ let extrasReady = null;
 function drawExtras() {
   if (!extrasReady) return; // not loaded yet: the load draws them
   const x = extrasReady;
-  try { x.drawShelf({ box: $('shelf'), list: $('shelfList'), line: $('shelfLine'), played: everPlayed, main: games, total: known.length, lang: W.lang(), langQuery: langQuery(), nameOf, t }); } catch { $('shelf').hidden = true; }
+  try { x.drawShelf({ box: $('shelf'), list: $('shelfList'), line: $('shelfLine'), played: everPlayed, main: [...games, ...stories], total: known.length, lang: W.lang(), langQuery: langQuery(), nameOf, t }); } catch { $('shelf').hidden = true; }
   const go = $('quickGo'); go.hidden = false; go.replaceChildren(el('span', '', t(quickGame ? 'quickAgain' : 'quickGo')));
   // A pick on show follows the language: the same game when it plays in it, else none.
   if (quickGame && !x.quickPool(W.lang()).includes(quickGame)) quickGame = null;
