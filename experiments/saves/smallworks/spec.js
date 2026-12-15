@@ -1,9 +1,8 @@
-// What this game keeps on a device, for the save export (experiments/kit/save-export.js). The game closes on
-// 2026-12-22 (owner, 2026-12-08); on that day this folder becomes the page at /smallworks/ so the export stays reachable.
+// What Small Works keeps on a device, for the save export at /saves/smallworks/.
 export const SPEC = {
   game: 'smallworks',
   title: 'Small Works',
-  closes: '2026-12-22',
+  closes: '2026-12-15',
   // The workshop, its outcomes and journal (src/workshop-storage.ts), intro skips; not the name typed for feedback.
   local: ['small-works-'],
   skip: ['small-works-hf-lab-feedback-name'],

@@ -1954,10 +1954,7 @@ export function DawnPanel({ frame, actions }: { frame: Frame; actions: WatchActi
               </p>
             )}
             {!fileSession && frame.refugeReady && visitSave === 'saved' && (
-              <p role="status">
-                Their visit is saved.{' '}
-                <a href="https://play.adamwhite.work/warren/">Go to the Warren together</a>
-              </p>
+              <p role="status">Their visit is saved. The Warren has closed. They can stay here together.</p>
             )}
             <div className="w-choice-pair">
               {frame.refugeReady ? null : (

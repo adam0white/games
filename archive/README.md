@@ -56,6 +56,11 @@ Code that is no longer built, deployed or checked. Nothing under `archive/` is s
 | `archive/experiments/intern-shadow/` | Shadow puppetry. Teach a flight and direct a show. | 2026-12-13 | The owner chose The Fox over this trial. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
 | `archive/experiments/fox-moon/` | The Fox Ate the Moon. First job trial. | 2026-12-13 | The full game includes the opening. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
 | `archive/experiments/fox-late/` | The Fox Ate the Moon. Last three jobs trial. | 2026-12-13 | The full game includes the later jobs. The owner said "let this fully replace the intern to CEO". Old links go to `/fox/`. |
+| `archive/games/smallworks/` | Small Works, a repair workshop. [Export a save](https://pocketpicnic.party/saves/smallworks/). | 2026-12-15 | Owner approved in `lab-e4th` and advanced the date on 2026-12-15. |
+| `archive/games/neighbours/` | Neighbours, reopening a flooded community hall. [Export a save](https://pocketpicnic.party/saves/neighbours/). | 2026-12-15 | Owner approved in `lab-e4th` and advanced the date on 2026-12-15. |
+| `archive/games/lefthand/` | The Left Hand, carrying aid through a snowy village. [Export a save](https://pocketpicnic.party/saves/lefthand/). | 2026-12-15 | Owner approved closure on 2026-12-15. |
+| `archive/games/warren/` | The Warren, digging a village refuge. [Export a save](https://pocketpicnic.party/saves/warren/). | 2026-12-15 | Owner approved closure on 2026-12-15. |
+| `archive/games/word/` | His Word, resolving a tailor's conflicting promises. [Export a save](https://pocketpicnic.party/saves/word/). | 2026-12-15 | Owner approved closure on 2026-12-15. |
 
 ## Restore an experiment
 
@@ -66,7 +71,7 @@ Code that is no longer built, deployed or checked. Nothing under `archive/` is s
 
 ## Archive or restore a registered game
 
-To archive a game, move `games/<slug>/` to `archive/games/<slug>/` and remove its `games.json` entry. If it has a legacy Worker route, remove it from `legacyRoutes` in `worker-settings.mjs` and from `wrangler.jsonc`. Retire any separate zone redirect for the game and preserve other paths on that host, such as the Small Works experiments archive. Leave `archivedHosts` empty for ordinary archives. Update the root lockfile with `pnpm install --lockfile-only` and set `listed: false` in the HF site's `apps/site/src/games.ts` if listed there. Keep the original GitHub repository and the original deployment pending an owner decision.
+To archive a game, move `games/<slug>/` to `archive/games/<slug>/` and remove its `games.json` entry. If it has a legacy Worker route, remove it from `legacyRoutes` in `worker-settings.mjs` and from `wrangler.jsonc`. Retire any separate zone redirect for the game. Add a route through `archivedHosts` only if its old host still serves a redirect, as the Small Works host does for the game and its historical editions. Update the root lockfile with `pnpm install --lockfile-only` and set `listed: false` in the HF site's `apps/site/src/games.ts` if listed there. Keep the original GitHub repository and the original deployment pending an owner decision.
 
 To restore a game, move it back to `games/<slug>/` and recover its registry entry from before the archive. Use the current exact dependency pins and update the workspace lockfile. Keep any old-host redirect disabled until the game passes the [redirect gate](../docs/migration.md#redirect-gate). Follow the [development guide](../docs/development.md) for game checks, the full build and release verification.
 

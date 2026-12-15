@@ -148,7 +148,6 @@ const storyGames = [
   ['watch', 'The Night Watch'],
   ['pass', 'The Pass'],
   ['glance', 'Glance'],
-  ['word', 'His Word'],
   ['rope', 'The Rope'],
 ];
 
@@ -165,10 +164,10 @@ test('the original filters keep their exact game order and count text in both lo
   }
 });
 
-test('the Story address shows only the seven story games in both looks', async () => {
+test('the Story address shows only the six story games in both looks', async () => {
   for (const [lang, label, count, note] of [
-    ['en', 'Story', '7 story games', 'The people in these games are simulated. They can say no.'],
-    ['tr', 'Hikâye', '7 hikâye oyunu', 'Bu oyunlardaki insanlar simüle edilir. Hayır diyebilirler.'],
+    ['en', 'Story', '6 story games', 'The people in these games are simulated. They can say no.'],
+    ['tr', 'Hikâye', '6 hikâye oyunu', 'Bu oyunlardaki insanlar simüle edilir. Hayır diyebilirler.'],
   ]) {
     const p = await page(lang === 'en' ? '?who=story' : '?who=story&lang=tr');
     const buttons = p.get('who').children;
@@ -187,7 +186,7 @@ test('the Story address shows only the seven story games in both looks', async (
     p.fire(p.get('view'), 'click');
     const cards = p.get('main').querySelectorAll('.game');
     assert.deepEqual(cards.map(card => [card.dataset.slug, card.querySelector('.name').textContent]), storyGames);
-    assert.equal(cards.map(card => card.querySelector('.initial').textContent).join(''), 'TSNPGHR');
+    assert.equal(cards.map(card => card.querySelector('.initial').textContent).join(''), 'TSNPGR');
     for (const card of cards) {
       assert.equal(card.href, `/${card.dataset.slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
       assert.ok(card.querySelector('.line').textContent);

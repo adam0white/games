@@ -20,7 +20,7 @@ test('scanner probes get a 404 from the Worker and never reach the assets', asyn
   for (const path of unknownTop) assert.deepEqual(await call(path, top), { status: 404, passed: false }, path);
 });
 test('real paths still reach the assets', async () => {
-  for (const path of ['/rope/', '/rope', '/rope/release.json', '/lantern/?x=1', '/', '/all/NOTES.md', '/small/night-sand/words.js', '/kit/save.js', '/lefthand/engine/game-abcd.js', '/rope/a%20b.png', '/rope/bad%zz.js', '/.well-known/security.txt']) assert.equal((await call(path, top)).passed, true, path);
+  for (const path of ['/rope/', '/rope', '/rope/release.json', '/lantern/?x=1', '/', '/all/NOTES.md', '/small/night-sand/words.js', '/kit/save.js', '/saves/lefthand/page.js', '/rope/a%20b.png', '/rope/bad%zz.js', '/.well-known/security.txt']) assert.equal((await call(path, top)).passed, true, path);
   // Without the list (Wrangler rollback) an unknown top-level path passes as before.
   assert.equal((await call('/protocol/', null)).passed, true);
   assert.equal((await call('/protocol/', top)).passed, false);
@@ -28,5 +28,6 @@ test('real paths still reach the assets', async () => {
 test('old redirects still win', async () => {
   assert.equal((await call('/proto/lantern/', top)).status, 301);
   assert.equal((await call('/lab/thankful/', top)).status, 302);
+  assert.deepEqual(await call('/lefthand/engine/game-abcd.js', top), { status: 302, passed: false });
   assert.equal(isProbe('/', top), false);
 });

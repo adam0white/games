@@ -5672,7 +5672,7 @@ WITH.small = ['small live', 'small tried', 'small music', 'music carries', ...Ob
 // case and exit green (small/night-sand, 2026-12-01).
 {
   // Pages with no check here, each named with why. A name on neither list fails.
-  const NONE = { about: 'a static text page', exile: 'a Unity build, checked in its own repository', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
+  const NONE = { about: 'a static text page', exile: 'a Unity build, checked in its own repository', saves: 'check/save-export.mjs checks all five pages at phone widths', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
   const named = onlyGame && onlyGame !== 'all' ? onlyGame.split(',') : [];
   for (const only of named.filter(only => Object.hasOwn(NONE, only))) console.log(`skip ${only}: no phone check (${NONE[only]})`);
   const unknown = named.filter(only => !Object.hasOwn(GAMES, only) && !Object.hasOwn(NONE, only));
