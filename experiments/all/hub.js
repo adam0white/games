@@ -419,9 +419,9 @@ const LOOKS = {
       const todayRoom = today ? today.offsetHeight + parseFloat(getComputedStyle(today).marginTop) + 4 : 0;
       const stripRoom = dots.offsetHeight + parseFloat(getComputedStyle(dots).marginTop) + 4;
       // A phone with its browser bars showing (the band where the Today row is one line, today/strip.css) that also shows
-      // the Continue row: a lower floor, 200 px, so the Today row stays on the first screen too (at 375 by 667 the row
-      // needs 22 px of the picture's 232).
-      const floor = innerHeight < 500 ? 150 : band.matches && document.getElementById('since')?.hidden === false ? 200 : 232;
+      // the Continue row: a lower floor, 186 px, so the Today row stays on the first screen too (at 375 by 667 the row
+      // needs 43 px of the picture's 232, measured 2026-12-15).
+      const floor = innerHeight < 500 ? 150 : band.matches && document.getElementById('since')?.hidden === false ? 186 : 232;
       wrap.style.setProperty('--h', `${Math.round(Math.min(640, Math.max(floor, innerHeight - top - stripRoom - below - todayRoom)))}px`); // a phone on its side: a lower floor, so Play stays on the first screen
     };
     // Measured again a frame after a resize too: a phone that turns, or a resized window, can report the new height late.

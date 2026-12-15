@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
 import { SITE_NAME } from '../../all/site.js';
+import { NEWS } from '../../today/news.js';
 import { fieldPoint, pointerDrag } from './lab-pages.mjs';
 import { checkDay } from './clock.mjs';
 
@@ -914,15 +915,17 @@ export const pageRuns = {
     await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('hub:results')); r.ring.at = Date.now() + 1000; localStorage.setItem('hub:results', JSON.stringify(r)); document.dispatchEvent(new Event('visibilitychange')); });
     assert.deepEqual((await hub()).cont, ['ring', 'pair', 'haul', 'lantern'], 'and so does the tab coming back into view');
 
-    // What is new: a last visit before two of the news entries (today/news.js) gives one line naming the newest, "+1 more".
-    await page.evaluate(() => localStorage.setItem('hub:seen', JSON.stringify({ at: Date.parse('2026-12-01T03:00:00Z') })));
+    // What is new: a last visit before the third newest entry (today/news.js, newest first) gives one line naming the newest and
+    // how many more. Read from the list, so a new entry does not break this.
+    const before = Math.min(Date.parse(NEWS[2].at) - 1000, Date.now() - 7 * 36e5), fresh = NEWS.filter(e => Date.parse(e.at) > before).length; // under six hours it is the same visit
+    await page.evaluate(at => localStorage.setItem('hub:seen', JSON.stringify({ at })), before);
     await page.reload(); await ready();
-    assert.deepEqual((await hub()).visit.prev, Date.parse('2026-12-01T03:00:00Z'), 'the old visit becomes prev');
-    assert.equal(await page.textContent('#news'), "New: Lantern: today's river · +1 more");
+    assert.deepEqual((await hub()).visit.prev, before, 'the old visit becomes prev');
+    assert.equal(await page.textContent('#news'), `New: ${NEWS[0].title.en} · +${fresh - 1} more`);
     await page.setViewportSize({ width: 320, height: 568 }); await frames();
     assert.deepEqual(await page.evaluate(() => { const r = document.querySelector('#news').getBoundingClientRect(); return [r.height <= 48, r.right <= innerWidth, document.documentElement.scrollWidth <= document.documentElement.clientWidth]; }), [true, true, true], '320 px: the line stays one line inside the screen');
     await page.setViewportSize({ width: 390, height: 844 }); await frames();
-    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), ['/lantern/?daily=1', '/today/']);
+    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), [NEWS[0].href, '/today/']);
     await page.reload(); await ready();
     assert.equal(await page.isVisible('#news'), true, 'a reload within six hours keeps the line');
     assert.equal(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).sort().join()), 'at,prev', 'hub:seen holds two times and nothing else');
@@ -932,7 +935,7 @@ export const pageRuns = {
     assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/small/ring/?lang=tr', SMALL.find(g => g.slug === 'ring').name.tr], ['/pair/?lang=tr', SMALL.find(g => g.slug === 'pair').name.tr], ['/haul/?lang=tr', 'Haul'], ['/lantern/?lang=tr', 'Fener']], 'Turkish names and links');
     assert.equal(await page.textContent('#cont .cont-h'), 'Devam et');
     assert.equal(await page.textContent('#todayTop'), 'Bugün: 2 oynandı →');
-    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), ['/lantern/?daily=1&lang=tr', '/today/?lang=tr']);
+    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), [NEWS[0].href + (NEWS[0].href.includes('?') ? '&' : '?') + 'lang=tr', '/today/?lang=tr']);
     await pickLang(page); await until(page, () => window.hubState().lang === 'en', 'English');
 
     // Corrupt saves read as a first visit, and nothing throws (a page error fails the check).
