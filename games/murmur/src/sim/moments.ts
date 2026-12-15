@@ -689,7 +689,7 @@ const tuesday: Moment[] = [
             : { belonging: 0.3, ...lunchFood },
         placeId: 'canteen',
         done: (c) =>
-          `Ece talked about her aunt’s football team. ${c.flags.late ? 'The afternoon deliveries went out forty minutes late.' : 'Dilan learned the offside rule, again.'}`,
+          `Ece said the new caretaker at Lale Apartmanı let her sit on the step, for the length of a tea.${c.flags.helpedEce ? ' She had found the street by herself.' : ''} Then she talked about her aunt’s football team. ${c.flags.late ? 'The afternoon deliveries went out forty minutes late.' : 'Dilan learned the offside rule, again.'}`,
       },
       {
         id: 'desk',

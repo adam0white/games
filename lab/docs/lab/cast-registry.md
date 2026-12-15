@@ -63,7 +63,7 @@ The values below are the stable machine-readable roster. The four existing wave-
 | `hf.cast.derya.stairwell`  | Derya             |  44 | Coast  |        2 | Stairwell; Hearsay; Good Hands; Neighbours; Smoke on the Stairs |
 | `hf.cast.selin.voice`      | Selin             |  32 | Coast  |        2 | Voice; Good Hands                                               |
 | `hf.cast.halil.voice`      | Halil             |  61 | Coast  |        1 | Voice; Small Works                                              |
-| `hf.cast.riza.voice`       | Rıza              |  63 | Coast  |        1 | Voice; Hearsay                                                  |
+| `hf.cast.riza.voice`       | Rıza              |  63 | Coast  |        1 | Voice; Hearsay; Stairwell (remembered)                          |
 | `hf.cast.hacer.voice`      | Hacer             |  58 | Coast  |        1 | Voice; Stairwell; Smoke on the Stairs                           |
 | `hf.cast.osman.voice`      | Osman             |  55 | Coast  |        1 | Voice; Hearsay                                                  |
 | `hf.cast.selim.pass`       | Selim             |  56 | Coast  |        1 | Pass                                                            |
@@ -73,7 +73,7 @@ The values below are the stable machine-readable roster. The four existing wave-
 | `hf.cast.nermin.goodhands` | Nermin            |  45 | Coast  |        1 | Good Hands; Hearsay                                             |
 | `hf.cast.hatice.hearsay`   | Hatice            |  48 | Coast  |        1 | Hearsay; Good Hands                                             |
 | `hf.cast.aylin.murmur`     | Aylin             |  36 | Coast  |        1 | Murmur; Hearsay; Good Hands                                     |
-| `hf.cast.ece.murmur`       | Ece               |  24 | Coast  |        1 | Murmur; Hearsay; Neighbours                                     |
+| `hf.cast.ece.murmur`       | Ece               |  24 | Coast  |        1 | Murmur; Hearsay; Neighbours; Stairwell (courier)                |
 | `hf.cast.murat.murmur`     | Murat             |  27 | Coast  |        1 | Pass; Murmur                                                    |
 | `hf.cast.burak.stairwell`  | Burak             |  31 | Coast  |        1 | Stairwell; Commonstead; Smoke on the Stairs                     |
 | `hf.cast.sevim.stairwell`  | Sevim             |  69 | Coast  |        1 | Stairwell; Commonstead; Smoke on the Stairs                     |
@@ -215,13 +215,13 @@ A player who accompanies him through one bounded repair can discover the order w
 
 ### 06. Rıza
 
-**Identity:** `hf.cast.riza.voice`, revision 1. Age 63. **Place:** Halil’s town and occasional Istanbul family visits. **Work:** retired worker; tea-house regular and part-time bread-delivery helper. **Family:** A grown daughter lives away; no canonical spouse is established.
+**Identity:** `hf.cast.riza.voice`, revision 1. Age 63. **Place:** Halil’s town, for good since the winter; forty years in Istanbul before that, home only in summer; occasional Istanbul family visits. **Work:** retired caretaker of Lale Apartmanı, where he kept the notebook for forty years; tea-house regular and part-time bread-delivery helper. **Family:** A grown daughter lives away; no canonical spouse is established.
 
 **HF profile:** extraversion .70; agreeableness .70; honesty .65; conscientiousness .45. These are authored opening priors, not measurements. Complete missing traits and values from the single canonical baseline below; never use a host lottery or rebuild continuing state from this summary.
 
 **Source anchor:** Voice town.ts; Hearsay baker role explicitly reauthored as delivery helper, not a merged inherited trade.
 
-**Games and roles:** Voice: Halil’s friend. Hearsay: bread-delivery visitor and garden regular.
+**Games and roles:** Voice and Two Voices (Halil’s month): Halil’s friend since they were boys. Stairwell: the old caretaker, met only in his notebook and in what residents remember. Hearsay: bread-delivery visitor and garden regular.
 
 **Carry policy:** Do not invent baking skill. Keep separate relationship histories with Halil and Hatice; his telling is not independent corroboration of a rumour.
 
@@ -435,13 +435,13 @@ A player can discover the class through a volunteered invitation, a pair of shoe
 
 ### 16. Ece
 
-**Identity:** `hf.cast.ece.murmur`, revision 1. Age 24. **Place:** Istanbul depot; temporary Alder Quay logistics exchange. **Work:** courier and part-time logistics student. **Family:** Lives with a background aunt; parents live elsewhere.
+**Identity:** `hf.cast.ece.murmur`, revision 1. Age 24. **Place:** Istanbul depot; temporary Alder Quay logistics exchange. **Work:** courier from Dilan’s depot, with Lale Apartmanı on her round; part-time logistics student. **Family:** Lives with a background aunt; parents live elsewhere.
 
 **HF profile:** honesty .65; conscientiousness .70; extraversion .65; agreeableness .55; emotionality .45; openness .75. These are authored opening priors, not measurements. Complete missing traits and values from the single canonical baseline below; never use a host lottery or rebuild continuing state from this summary.
 
 **Source anchor:** Murmur moments.ts/week2.ts colleague; Hearsay student role deliberately reconciled with part-time study.
 
-**Games and roles:** Murmur: delivery colleague. Hearsay: student and courier. Neighbours: supply runner.
+**Games and roles:** Murmur: delivery colleague. Hearsay: student and courier. Neighbours: supply runner. Stairwell: the courier who is due on Tuesday before noon.
 
 **Carry policy:** No background Arslan mother or household child merger. Study and route evidence stay specific. A package delivered is not proof of a clean whole shift.
 
@@ -1359,7 +1359,7 @@ Rows which mention old constructors describe source identities only. A replaceme
 | Stairwell                 | Elif (elif); Ms Elif                         | 27; flat 6; Illustrator. Moved in last month.                                                                                                                                                           | background; retire maintained arc; seeded episode actor or unnamed role                                    |
 | Stairwell                 | Tarık (tarik); Mr Tarık                      | 81; flat 7; Retired ferry captain. Top floor.                                                                                                                                                           | canonical → `hf.cast.tarik.stairwell`; reconcile against biography                                         |
 | Stairwell                 | The building’s caretaker (legacy id: kapici) | Player; new building caretaker, male 38                                                                                                                                                                 | background; retire maintained arc; seeded episode actor or unnamed role                                    |
-| Stairwell                 | Mr Rıza / Rıza (riza in narrator messages)   | Former caretaker; notebook/margin voice and resident recollections; not created as a Person                                                                                                             | remembered background; no live continuing branch; status only as sourced                                   |
+| Stairwell                 | Mr Rıza / Rıza (riza in narrator messages)   | Former caretaker; notebook/margin voice and resident recollections; not created as a Person                                                                                                             | canonical → `hf.cast.riza.voice`; he does not appear in person in Stairwell                                |
 | Stairwell                 | Volkan                                       | Derya’s brother; lost his job; late-night visitor, revealed in dialogue                                                                                                                                 | named family background; retain only stated kinship and immediate episode role; no maintained personal arc |
 | The Valley                | Osman (osman)                                | 52; Kavak, house head                                                                                                                                                                                   | background; retire maintained arc; seeded episode actor or unnamed role                                    |
 | The Valley                | Hatice (hatice)                              | 47; Kavak, house member                                                                                                                                                                                 | background; retire maintained arc; seeded episode actor or unnamed role                                    |
