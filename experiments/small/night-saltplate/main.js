@@ -3,7 +3,8 @@ import { drawPlate, picture } from './art.js';
 import { t, lang, setLang, apply, langs } from './words.js';
 import { sound } from '../../kit/audio.js';
 import { hint } from '../../kit/hint.js';
-import { isPauseKey, onLeave } from '../../kit/pause.js';
+import { isPauseKey, onLeave, slowPace } from '../../kit/pause.js';
+import { keyLine } from '../../kit/keys.js';
 import { readJson, writeJson } from '../../kit/save.js';
 import { screens } from '../../kit/screens.js';
 import { playZoom } from '../../kit/zoom.js';
@@ -181,6 +182,8 @@ function tools() {
 // one for the daily figure, one for each visit to the instrument.
 // Opened from the small games' home (?from=small): a way back on the pause card and under the result's buttons.
 const rec = home(lab('night-saltplate', { lang }), { back: ['#paused .card', '#result'], lang });
+slowPace(rec); // ?labPace, agent runs only
+keyLine(() => t('keys')); // shown only with ?keys=1
 let runOpen = false;
 // The mode and shape the open run was started in: begin*() change them before start() ends the old run.
 let runMode = 'plates';

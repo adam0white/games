@@ -422,6 +422,7 @@ function fakeEnv(limited = false) {
       },
     },
     EVENTS_LIMIT: { limit: async () => ({ success: !limited }) },
+    LINKED_LIMIT: { limit: async () => ({ success: !limited }) },
     RUNS_LIMIT: { limit: async () => ({ success: !limited }) },
     EVENTS_ALL: { limit: async () => ({ success: true }) },
     RUNS_ALL: { limit: async () => ({ success: true }) },

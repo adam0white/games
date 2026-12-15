@@ -169,6 +169,7 @@ function setup(delay = { get: 0, put: 0 }) {
       }),
     },
     EVENTS_LIMIT: { limit: async () => ({ success: true }) },
+    LINKED_LIMIT: { limit: async () => ({ success: true }) },
     EVENTS_ALL: { limit: async () => ({ success: true }) },
     RUNS_LIMIT: { limit: async () => ({ success: true }) },
     RUNS_ALL: { limit: async () => ({ success: true }) },
@@ -1084,9 +1085,15 @@ describe('linked records kept by the day ledger (Durable Object) from the cutove
     }
   });
 
+  it('keeps accepting linked records when the event-batch limit for the address is spent', async () => {
+    const { env, post } = withLedger();
+    env.EVENTS_LIMIT.limit = async () => ({ success: false });
+    expect((await post(envelope())).status).toBeLessThan(300);
+  });
+
   it('still refuses a hot address before attempting global overflow or writing to R2', async () => {
     const { env, post, store, objects } = withLedger();
-    env.EVENTS_LIMIT.limit = async () => ({ success: false });
+    env.LINKED_LIMIT.limit = async () => ({ success: false });
     const globalLimit = vi.spyOn(env.EVENTS_ALL, 'limit');
     const response = await post(envelope());
     expect(response.status).toBe(429);

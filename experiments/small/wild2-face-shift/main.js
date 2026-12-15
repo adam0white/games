@@ -3,7 +3,7 @@ import {createBooth, stepBooth, RUNGS, PARAMS, PART_PARAM, REACH, PHOTO_TIME, NE
 import {t, lang, setLang, apply} from './words.js';
 import {readJson, writeJson} from '../../kit/save.js';
 import {sound, musicSwitch} from '../../kit/audio.js';
-import {onLeave, isPauseKey, onControl} from '../../kit/pause.js';
+import {onLeave, isPauseKey, onControl, slowPace} from '../../kit/pause.js';
 import {keyBoard, keyFocus, ring} from '../../kit/keys.js';
 import {screens} from '../../kit/screens.js';
 import {stick} from '../../kit/stick.js';
@@ -60,11 +60,12 @@ const show=screens(['menu','paused','end'],name=>{mode=name;$('pause').style.dis
 const tone=(f=420,d=.09,v=.045,slide=0,type='triangle')=>snd.tone(f,d,v,type,slide);
 const tap=()=>{snd.unlock();tone();};
 function resetInput(){pad.drop();down=null;keys.clear();input={x:0,y:0,active:false};keyTravel={x:0,y:0};}
-let keyTravel={x:0,y:0};
+let keyTravel={x:0,y:0},keyHeld=0;
 // Play recording for the game lab (kit/lab.js). Classic: one run for each go through the four rounds (unchanged).
 // Booth and daily: one run from Play (or Daily face) to the photo strip; event 'rung-cleared' for each rung.
 // Opened from the small games' home (?from=small): a way back on the menu and end cards.
 const rec=home(lab('wild2-face-shift',{lang}),{back:['#menu .card','#end .card'],lang});let runOpen=false;
+slowPace(rec); // ?labPace, agent runs only
 const mus=musicSwitch({rec,buttons:['music'],words:on=>t(on?'musicOn':'musicOff')}),recStart=info=>rec.start({...mus.snapshot(),...info});
 // Share today (kit/daycard.js): each sitter photographed or missed, in order, and the points; never the faces.
 const dayButton=dayShare($('shareDay'),()=>{if(game!=='daily'||!b||b.phase!=='done')return '';const marks=b.shots.map(x=>x.missed?'miss':'hit');return dayCard({game:'wild2-face-shift',day:b.day,lang:lang(),marks,score:{n:marks.filter(m=>m==='hit').length,of:marks.length},parts:[{n:b.score,unit:'points'}]});},{lang});
@@ -106,7 +107,7 @@ onLeave(pause);
 canvas.addEventListener('pointerdown',()=>{if(mode==='play'){snd.unlock();tone(240,.12,.05,130);}});
 canvas.addEventListener('pointerup',()=>{if(mode==='play'){if(game==='classic')tone(280,.09,.035,-80);else boing();}});
 const help=hint(canvas,{kind:'stick',key:'wild2-face-shift:hint',when:()=>mode==='play'&&(game==='classic'?s?.phase==='play':b?.phase==='play'),played:save.runs>0||boothSave.runs>0,travel:true,delay:1600,bottom:()=>Math.max(95,H-(cy+150*unit)),reach:55,label:t('hint')});
-addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='play')pause();else if(mode==='paused')resume();return;}if(onControl(e)||keyPick(e))return;if(mode==='play'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(mode==='play'){keys.add(e.key);keyUsed=true;snd.unlock();help.done();}else if(e.key===' '&&mode==='menu')start();}});
+addEventListener('keydown',e=>{if(isPauseKey(e)){e.preventDefault();if(mode==='play')pause();else if(mode==='paused')resume();return;}if(onControl(e)||keyPick(e))return;if(mode==='play'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)){e.preventDefault();if(mode==='play'){if(!e.repeat)keys.add(e.key);keyUsed=true;snd.unlock();help.done();}else if(e.key===' '&&mode==='menu')start();}});
 addEventListener('keyup',e=>keys.delete(e.key));
 // Keys in the booth: C steps through the parts open on this rung (H, B, E, M and N go straight to head, brow, eyes, mouth
 // and nose), 1 and 2 pick the sitter on a twins rung, and the arrows stretch that part as a drag on it would. A ring marks it.
@@ -144,14 +145,17 @@ function tickBooth(){
  // A press is a new grab even when a release and a press fall between two ticks (review 2026-12-07 F8).
  if(pad.touch!==grabJoy){if(grabJoy&&b.grab)b={...b,grab:null};grabJoy=pad.touch;}
  if(pad.touch){if(!down||down.id!==pad.touch.id||down.joy!==pad.touch)down={id:pad.touch.id,joy:pad.touch,x:pad.touch.ox,y:pad.touch.oy};if(!down.grab)down.grab=grabAt(down.x,down.y);inp={active:true,part:down.grab.part,face:down.grab.face,dx:(pad.touch.x-down.x)/REACH,dy:(pad.touch.y-down.y)/REACH};}
- else if(keys.size){keyTravel.x+=((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*DT*.8;keyTravel.y+=((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*DT*.8;inp={active:true,part:keyOpen().includes(keyPart)?keyPart:'head',face:Math.min(keyFace,b.faces.length-1),dx:keyTravel.x,dy:keyTravel.y};}
- else{keyTravel={x:0,y:0};if(down&&!pad.touch)down=null;}
+ // A held arrow starts slow and is at full speed after half a second: a 0.4 s press used to overshoot (2026-12-15 playtest).
+ else if(keys.size){keyHeld+=DT;const v=DT*.8*(.3+.7*Math.min(1,keyHeld/.5));keyTravel.x+=((keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0))*v;keyTravel.y+=((keys.has('ArrowDown')?1:0)-(keys.has('ArrowUp')?1:0))*v;inp={active:true,part:keyOpen().includes(keyPart)?keyPart:'head',face:Math.min(keyFace,b.faces.length-1),dx:keyTravel.x,dy:keyTravel.y};}
+ else{keyHeld=0;keyTravel={x:0,y:0};if(down&&!pad.touch)down=null;}
  // Cold open: a bare tap is not a move. The first sitter waits for a press that travels COLD_MOVE px, or an arrow key.
  if(pending&&inp.active&&pad.touch&&Math.hypot(pad.touch.x-down.x,pad.touch.y-down.y)<COLD_MOVE)inp={active:false};
  if(pending&&inp.active){runOpen=true;recStart(pending);pending=false;}
  const before=b;b=stepBooth(b,inp,DT);
  // Twins to one face (or back): the held finger belonged to a face that is gone, so the gesture ends (review 2026-12-07 F1).
  if(b.faces.length!==before.faces.length){pad.drop();down=null;pull=null;b={...b,grab:null};}
+ // A new sitter starts neutral: an arrow still held from the last one lets go, and the next press starts over.
+ if(!pad.touch&&keys.size&&(b.index!==before.index||b.ri!==before.ri)){keys.clear();keyHeld=0;keyTravel={x:0,y:0};b={...b,grab:null};}
  // Keys: travel stops at the face's limits, so a reversal moves the face at once (F9).
  if(!pad.touch&&keys.size&&b.grab&&b.phase==='play')keyLimit(b);
  if(b.grab&&b.phase==='play'&&b.faces.length===before.faces.length){lastPart=b.grab.part;let moved=0;for(const k of PARAMS)moved+=Math.abs(b.faces[b.grab.face][k]-before.faces[b.grab.face][k]);

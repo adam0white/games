@@ -8,7 +8,7 @@ import { read, write } from '../kit/save.js';
 import { shareLink } from '../kit/room.js';
 import { withSrc } from '../kit/friend.js';
 import { sound, musicSwitch } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
 import { keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { hint as kitHint } from '../kit/hint.js';
@@ -906,6 +906,7 @@ for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e =
 
 // ---------- buttons, pause, keys
 const rec = home(lab('fixit', { lang }), { slug: 'fixit', back: ['#menu > .card', '#end > .card'], lang });
+slowPace(rec); // ?labPace, agent runs only
 mus = musicSwitch({ rec, buttons: ['music1', 'music2'], words: on => translate(on ? 'musicOn' : 'musicOff') });
 // Options (kit/settings.js), recorded with each run. motion: 'calm' stills shakes, bobbing and most confetti; its default
 // follows the system's reduced-motion choice. callHint: the tapping finger on a hurried customer who can be called.
@@ -1040,6 +1041,9 @@ addEventListener('keydown', e => {
   if (isPauseKey(e)) { if (paused) resume(); else pause(); return; }
   if (isSpace(e) && playing && !paused && card > 0) { e.preventDefault(); if (!e.repeat) startNow(); return; }
   if (isSpace(e) && playing && !paused && !e.target.closest?.('button')) { e.preventDefault(); if (!kb && !finger && !e.repeat) kb = { plan: [], i: 0, key: null, x: 50, y: 110, down: false }; return; }
+  // Space is the repair key, so on a lost card it does nothing: a press meant for the bench restarted the level before the
+  // card could be read (2026-12-15 playtest). Enter still goes on from any card.
+  if (isSpace(e) && screen === 'end' && mode === 'level' && !s.cleared) { if (!e.target.closest?.('button, a, input')) e.preventDefault(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !playing && screen !== 'play' && !e.target.closest?.('button, a, input')) { const b = screen === 'menu' ? $('play') : screen === 'end' ? ($('next').style.display !== 'none' ? $('next') : $('again')) : null; if (b) { e.preventDefault(); b.click(); } }
 });
 
