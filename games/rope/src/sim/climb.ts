@@ -1394,7 +1394,9 @@ function learn(s: ClimbState): void {
   const fork = forkOf(m);
   const L = s.leader.pos;
   const nearFork = fork !== null && distance(s, L, at(fork)) < 120;
-  if (nearFork) {
+  // These words are about Hollin's two ways, the ridge and the channel. Another fork has other ways, and telling people
+  // this there stopped the game.
+  if (nearFork && m.legs.some((lg) => lg.id === 'ridge')) {
     add('ridge-solid');
     const sun = sunAt(s.weather, s.minute);
     const f: FactId = sun > 0.45 ? 'gully-loose' : 'gully-quiet';
