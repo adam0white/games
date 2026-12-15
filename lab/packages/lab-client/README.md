@@ -23,7 +23,7 @@ Default-on, pseudonymous play recording for the HF game lab. The visible notice 
 ```ts
 const lab = createLab({ game: 'pass' });
 const stop = lab.trackRun(() => exportReplay(), { runKey: () => runGeneration });
-lab.captureSave(savedValue); // after a successful save
+lab.captureSave(savedValue); // after each successful save; sends the first, then only the newest, at most one a minute
 lab.log('game', 'The crossing opened.');
 await lab.sendFeedback('The crossing was unclear.'); // resolves only after the note is stored
 ```
