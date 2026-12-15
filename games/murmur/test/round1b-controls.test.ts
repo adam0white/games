@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { queueInput } from '../src/sim/game.ts';
+import { NEXT_VERSION, queueInput, runToCard } from '../src/sim/game.ts';
+import * as journal from '../src/ui/journal.ts';
 
-vi.mock('../src/ui/lab.ts', () => ({ lab: { screen: vi.fn(), setPersonaRecording: vi.fn() } }));
+vi.mock('../src/ui/lab.ts', () => ({
+  lab: { screen: vi.fn(), setPersonaRecording: vi.fn(), captureSave: vi.fn(), milestone: vi.fn() },
+}));
 vi.mock('../src/ui/continuity.ts', () => ({
-  gateContinuity: vi.fn(),
+  gateContinuity: vi.fn(async () => {}),
   installContinuity: vi.fn(),
   invalidateContinuity: vi.fn(),
+  shelf: { enabled: false },
 }));
 
 let game: typeof import('../src/ui/app.ts').tester;
@@ -16,6 +20,7 @@ let frame: FrameRequestCallback | undefined;
 beforeAll(async () => {
   document.body.innerHTML = '<main id="app"></main>';
   localStorage.setItem('murmur-warning-muted', '1');
+  localStorage.setItem('murmur-scene-look', 'off');
   vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
     frame = next;
     return 1;
@@ -24,6 +29,8 @@ beforeAll(async () => {
     frame = undefined;
   });
   vi.spyOn(performance, 'now').mockImplementation(() => now);
+  // These controls read the live host; replaying the entire journal adds work unrelated to input.
+  vi.spyOn(journal, 'momentRecords').mockReturnValue([]);
   ({ tester: game } = await import('../src/ui/app.ts'));
 });
 afterAll(() => {
@@ -45,6 +52,13 @@ function button(selector: string) {
 
 const pointer = (type: string) =>
   new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'touch' });
+
+function chooseSeed() {
+  const input = document.querySelector<HTMLInputElement>('#debug-seed');
+  if (!input) throw Error('Missing seed control');
+  input.value = '17';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
 
 it('starts the full timer on the first frame and guards input from the same point', () => {
   game.start(17);
@@ -89,6 +103,24 @@ it('places Next separately and ignores a release without a press on the incoming
   expect(game.state?.inputs).toHaveLength(1);
 });
 
+it('requires a fresh press on Say nothing after activating Next choice', () => {
+  game.start(17);
+  game.skipToCard();
+  tick(16);
+  tick(400);
+  button('.opt').click();
+  button('#hurry').click();
+  const silence = button('#hush');
+  expect(silence.disabled).toBe(true);
+  silence.dispatchEvent(pointer('pointerdown'));
+  tick(16);
+  tick(400);
+  silence.dispatchEvent(pointer('pointerup'));
+  silence.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+  expect(game.state?.inputs).toHaveLength(1);
+  expect(game.state?.answer?.said).not.toBeNull();
+});
+
 it('keeps the same card live when an atomic input retains that card', () => {
   game.start(17);
   game.skipToCard();
@@ -122,4 +154,191 @@ it('returns from the lab link panel to the menu and keeps diagnostics in its dis
   }
   button('#bp-close').click();
   expect(document.querySelector('.backpage')).toBeNull();
+});
+
+it('commits a hold at 600ms with one second left, even when released after the deadline', () => {
+  game.start(17);
+  game.skipToCard();
+  tick(16);
+  tick(63_000);
+  expect(document.getElementById('state-words')?.textContent).toBe('1 seconds to suggest');
+  const choice = button('.opt');
+  choice.dispatchEvent(pointer('pointerdown'));
+  tick(599);
+  expect(game.state?.inputs).toHaveLength(0);
+  tick(1);
+  expect(game.state?.inputs.at(-1)).toMatchObject({ kind: 'say', insist: true });
+  tick(500);
+  choice.dispatchEvent(pointer('pointerup'));
+  expect(game.state?.inputs).toHaveLength(1);
+});
+
+it('does not turn an incomplete late hold into a tap after the card expires', () => {
+  game.start(17);
+  game.skipToCard();
+  tick(16);
+  tick(63_650);
+  const choice = button('.opt');
+  choice.dispatchEvent(pointer('pointerdown'));
+  tick(700);
+  choice.dispatchEvent(pointer('pointerup'));
+  expect(game.state?.card).toBeNull();
+  expect(game.state?.inputs).toHaveLength(0);
+});
+
+it('restarts the guide after leaving its answer and beginning at the second week', async () => {
+  game.start(17);
+  game.skipToCard();
+  button('#menu').click();
+  button('#bp-tutorial').click();
+  tick(16);
+  tick(400);
+  button('.opt').click();
+  expect(document.querySelector('[data-tutorial-consequence]')?.textContent).toContain(
+    'Read Dilan’s answer above.',
+  );
+  button('#menu').click();
+  chooseSeed();
+  button('#bp-title').click();
+  await vi.waitFor(() => expect(document.querySelector('#other-ways')).not.toBeNull(), {
+    timeout: 15_000,
+  });
+  button('#other-ways').click();
+  button('#second').click();
+  button('#second-confirm-new').click();
+  await vi.waitFor(() => expect(document.querySelector('#dayroot')).not.toBeNull(), {
+    timeout: 30_000,
+  });
+  game.fast = true;
+  try {
+    tick(16);
+    expect(game.state?.day).toBe(8);
+    expect(game.state?.card?.moment).toMatch(/-8$/);
+    expect(document.querySelector('[data-tutorial-target]')).not.toBeNull();
+    button('[data-tutorial-skip]').click();
+  } finally {
+    game.fast = false;
+  }
+}, 60_000);
+
+it('starts week two with the selected third-week edition and leaves Tuesday’s Murat card unanswered after Next', async () => {
+  game.start(17);
+  button('#menu').click();
+  chooseSeed();
+  button('#bp-title').click();
+  await vi.waitFor(() => expect(document.querySelector('#other-ways')).not.toBeNull(), {
+    timeout: 30_000,
+  });
+  button('#other-ways').click();
+  button('#second-three-weeks').click();
+  button('#second').click();
+  button('#second-confirm-new').click();
+  await vi.waitFor(() => expect(document.querySelector('#dayroot')).not.toBeNull(), {
+    timeout: 30_000,
+  });
+  const s = game.state;
+  if (!s) throw Error('Expected a running notebook');
+  expect(s.version).toBe(NEXT_VERSION);
+  expect(s.day).toBe(8);
+  let reachedMurat = false;
+  for (let turns = 0; !reachedMurat && s.day <= 9 && turns < 30; turns++) {
+    if (s.phase === 'evening') queueInput(s, { kind: 'next' });
+    else {
+      runToCard(s);
+      if (s.card?.moment === 'alarm-9') {
+        game.say('snooze');
+        const count = s.inputs.length;
+        button('#hurry').click();
+        expect(game.view()).toMatchObject({ id: 'late-9', scene: expect.stringContaining('08:25') });
+        const silence = button('#hush');
+        silence.dispatchEvent(pointer('pointerdown'));
+        tick(16);
+        tick(400);
+        silence.dispatchEvent(pointer('pointerup'));
+        silence.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+        expect(s.inputs).toHaveLength(count);
+        reachedMurat = true;
+      } else if (s.card) queueInput(s, { kind: 'quiet' });
+    }
+  }
+  expect(reachedMurat).toBe(true);
+}, 120_000);
+
+it('reports a held Offer another session on the second Saturday', () => {
+  const s = game.start(17);
+  s.day = 13;
+  s.queue = ['ece-13'];
+  s.card = { moment: 'ece-13', openedAt: s.minute, closesAt: s.minute + 5, borrowed: false };
+  const view = game.view();
+  const said = view?.options.find((option) => option.id === 'offer');
+  queueInput(s, { kind: 'say', option: 'offer', insist: true });
+  const answer = s.answer;
+  const chosen = view?.options.find((option) => option.id === answer?.chosen);
+  if (!view || !said || !answer || !chosen) throw Error('Missing Saturday answer');
+
+  // Supply the record a full two-week journal would produce from this answer.
+  const records = vi.mocked(journal.momentRecords).mockReturnValue([
+    {
+      moment: 'ece-13',
+      sceneAt: answer.at,
+      scene: view.scene,
+      answer,
+      said,
+      chosen,
+      chosenAction: '',
+      insisted: answer.insisted === true,
+      quiet: null,
+      completed: false,
+    },
+  ]);
+  try {
+    s.phase = 'end';
+    s.final = {
+      note: '',
+      sent: '',
+      phrases: [],
+      unasked: [],
+      threads: [],
+      strip: [],
+      hands: { start: { you: 0.5, pull: 0.6 }, end: { you: 0.4, pull: 0.6 } },
+      line: '',
+    };
+    game.skipToCard();
+    expect(document.querySelector('.final-input')?.textContent).toMatch(
+      /You insisted on .*Offer another session/i,
+    );
+    expect(document.querySelector('.hands')?.textContent).toMatch(
+      /Since Monday, Dilan came to trust|trust in each voice stayed/,
+    );
+  } finally {
+    records.mockReturnValue([]);
+  }
+});
+
+it('exposes one and three intention marks as distinct text in the evening notebook', () => {
+  const s = game.start(17);
+  const label = 'I said I’d get up when the alarm rings.';
+  s.pages = [
+    {
+      day: 1,
+      style: '',
+      kept: [],
+      missed: [],
+      resolves: [
+        { label, marks: 1 },
+        { label, marks: 3 },
+      ],
+      aboutYou: '',
+      herLine: '',
+      phrases: [],
+      turnedAlone: [],
+      learned: [],
+      hands: { you: 0.5, pull: 0.5 },
+    },
+  ];
+  s.phase = 'evening';
+  game.skipToCard();
+  expect(
+    [...document.querySelectorAll('.resolves li .sr-only')].map((node) => node.textContent?.trim()),
+  ).toEqual(['1 intention mark.', '3 intention marks.']);
 });

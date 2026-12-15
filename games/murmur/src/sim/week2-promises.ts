@@ -1,6 +1,6 @@
 /** Edition0.6.1: dialling is not the whole promised call. A distraction tests whether she stays. */
 
-import { hasStoryCorrections } from './edition.ts';
+import { hasPlaytestCorrections, hasStoryCorrections } from './edition.ts';
 import type { Moment } from './types.ts';
 
 const interruptions = [
@@ -34,7 +34,7 @@ export const MUM_CALLS: Moment[] = [8, 9, 10, 11, 12].map((day) => ({
         ? 'Keep the line open. You can look at your phone while Mum talks.'
         : 'Keep the line open. You can listen and watch at the same time.',
   },
-  options: [
+  options: (c) => [
     {
       id: 'listen',
       ink: 'Put the screen away. Let Mum finish.',
@@ -46,7 +46,9 @@ export const MUM_CALLS: Moment[] = [8, 9, 10, 11, 12].map((day) => ({
       advertises: { belonging: 0.15, esteem: -0.15 },
       gives: { belonging: 0.45, meaning: 0.2 },
       norms: [{ normId: 'kindness-to-parents', relation: 'fulfills' }],
-      phrase: { id: 'ten', kind: 'redirect', text: 'It’s ten minutes' },
+      phrase: hasPlaytestCorrections(c.version)
+        ? { id: 'mum-time', kind: 'redirect', text: 'Make time to talk' }
+        : { id: 'ten', kind: 'redirect', text: 'It’s ten minutes' },
       done: (c) =>
         hasStoryCorrections(c.version)
           ? conversations[day - 8]!

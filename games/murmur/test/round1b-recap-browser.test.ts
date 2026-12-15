@@ -72,6 +72,13 @@ it('opens the Friday car-park call from its Saturday check at 390×844', async (
     expect(
       await page.locator('.week-pages').locator('[data-recap-event="dinner-3"] summary').textContent(),
     ).toBe('dinner with Aylin');
+    for (const selector of ['.sday .kept summary', '.sday .missed s']) {
+      const fontSizes = await page
+        .locator(selector)
+        .evaluateAll((nodes) => nodes.map((node) => Number.parseFloat(getComputedStyle(node).fontSize)));
+      expect(fontSizes.length, selector).toBeGreaterThan(0);
+      expect(Math.min(...fontSizes), selector).toBeGreaterThanOrEqual(17);
+    }
   } finally {
     await browser.close();
     await server.close();

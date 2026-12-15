@@ -106,6 +106,10 @@ describe('scene data for the real moments', () => {
     expect(sceneForMoment('something-new-99', 'nowhere').place).toBe('home');
     expect(sceneForMoment('alarm-1', 'depot').props.alarm).toBeUndefined();
   });
+
+  it.each(['bus-4', 'bus-11'])('does not add rain to %s', (id) => {
+    expect(sceneForMoment(id, 'bus').props.rain).toBe(false);
+  });
 });
 
 describe('objects', () => {

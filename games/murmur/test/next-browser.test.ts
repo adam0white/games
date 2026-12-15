@@ -1,6 +1,6 @@
 import { createServer } from 'vite';
 import { expect, it } from 'vitest';
-import { cloneState } from '../src/sim/game.ts';
+import { cloneState, NEXT_VERSION } from '../src/sim/game.ts';
 import { validateRun } from '../src/ui/one-cast.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
 
@@ -34,7 +34,7 @@ it('renders quiet choices without sending; ordinary Submit keeps recording-off p
     await page.locator('#other-ways').click();
     await page.locator('#next-edition').click();
     await page.locator('#hush').waitFor();
-    expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.4');
+    expect(await page.evaluate(() => window.__murmur.state?.version)).toBe(NEXT_VERSION);
     const raw = await page.evaluate(async () => {
       const { cloneState } = await new Function('return import("/murmur/src/sim/game.ts")')();
       return cloneState(window.__murmur.state!);

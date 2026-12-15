@@ -61,7 +61,7 @@ export function showFeedback(options: {
         <label for="feedback-name">Your name or tester ID</label><input type="text" id="feedback-name" maxlength="60" autocomplete="off" value="${esc(remembered)}" />
         <p class="soft small">This name labels past and future feedback and play history sent from this device. Leave it empty to stay unnamed.</p>
       </details>
-      <details class="feedback-preview"><summary>What is sent</summary><p>We send your note and any verdict or name you enter. With recording off, we send no saved game or linked play history.</p><a data-leave href="https://human.adamwhite.work/lab/privacy/" target="_blank" rel="noreferrer">Lab privacy</a></details>
+      <details class="feedback-preview"><summary>What is sent</summary><p>We send your note and any verdict or name you enter.</p><p id="feedback-play-preview"></p><a data-leave href="https://human.adamwhite.work/lab/privacy/" target="_blank" rel="noreferrer">Lab privacy</a></details>
       <p role="status" id="feedback-status"></p>
     </div>
     <div class="feedback-actions page-actions"><button class="primary" id="feedback-send">Submit</button></div>
@@ -71,6 +71,7 @@ export function showFeedback(options: {
   const name = required(wrap.querySelector<HTMLInputElement>('#feedback-name'));
   const send = required(wrap.querySelector<HTMLButtonElement>('#feedback-send'));
   const status = required(wrap.querySelector<HTMLElement>('#feedback-status'));
+  const playPreview = required(wrap.querySelector<HTMLElement>('#feedback-play-preview'));
   const feedbackRun = () => {
     try {
       return options.getRun();
@@ -109,6 +110,13 @@ export function showFeedback(options: {
   };
   const refresh = () => {
     send.disabled = !sent && sending;
+    const sharePlay = feedbackSharePlay(personaChoice);
+    const recording = lab.telemetryOn;
+    const turnOn = sharePlay && !recording ? 'Submitting with sharing checked turns on recording. ' : '';
+    playPreview.textContent =
+      sharePlay || recording
+        ? `${turnOn}If a notebook is loaded, we send the saved game, including your choices and game state. We link your feedback to play history from this device.`
+        : 'We send no saved game or linked play history.';
   };
   const syncPreference = refresh;
   wrap.addEventListener('input', refresh);

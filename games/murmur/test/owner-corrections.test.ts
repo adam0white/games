@@ -6,7 +6,7 @@ import { cardView, NEXT_VERSION, newGame, queueInput, runToCard } from '../src/s
 import { ctxOf } from '../src/sim/game-hf4.ts';
 import { momentById, momentsOf } from '../src/sim/moments.ts';
 import { weekStanding } from '../src/sim/standing.ts';
-import { type Ctx, type GameState, type Opt } from '../src/sim/types.ts';
+import type { Ctx, GameState, Opt } from '../src/sim/types.ts';
 import { journalLines, type MomentRecord } from '../src/ui/journal.ts';
 import { finalInputWords, finalNoteLabel } from '../src/ui/presentation.ts';
 import { notebookTally } from '../src/ui/tally.ts';
@@ -30,8 +30,10 @@ describe('completed native actions on an ordinary week', () => {
     queueInput(s, { kind: 'quiet' });
     runToCard(s);
     expect(s.phase).toBe('evening');
-    expect(s.log.some((l) => l.at > bedtime && l.who === 'narrator')).toBe(true);
-    expect(journalLines(s).some((l) => l.at > bedtime && l.who === 'narrator')).toBe(true);
+    const completed = s.log.find((l) => l.at > bedtime && l.who === 'narrator');
+    expect(completed).toBeDefined();
+    expect(s.minute).toBe(completed?.at);
+    expect(journalLines(s)).toContainEqual(completed);
   }, 120_000);
 
   it('counts Wednesday’s completed kitchen call in Saturday’s note', () => {

@@ -1,9 +1,9 @@
 import { canonicalPersona } from '@adam0white/lab-client';
 import { assertCastMetadata } from '../sim/cast-authority.ts';
 import {
-  CORRECTED_OUTCOMES_EDITION,
   isHf4Edition,
   isOutcomesEdition,
+  PLAYTEST_OUTCOMES_EDITION,
   requireCurrentEdition,
   requireCurrentNativePackage,
   START_FRESH,
@@ -25,6 +25,7 @@ import {
   cardView,
   clock,
   cloneState,
+  ctxOf,
   DAY_NAMES,
   fingerprint,
   GAME_VERSION,
@@ -83,9 +84,11 @@ import {
   quotedWords,
   sceneWords,
   sentenceWords,
+  trustChangeWords,
 } from './presentation.ts';
 import { dayRecap, type RecapEvent, recapEvents, recapLabel, recapThreads } from './recap.ts';
 import { otherChoiceWords, replyWords } from './reply.ts';
+import { actForAnswer, type Look, mountScene, type SceneHandle, sceneForMoment } from './scene/scene.ts';
 import { notebookTally } from './tally.ts';
 
 declare const __HUMAN_FRAMEWORK_VERSION__: string;
@@ -144,6 +147,11 @@ function writePref(key: string, value: string) {
     localStorage.setItem(key, value);
   } catch {}
 }
+const SCENE_LOOK = 'murmur-scene-look';
+function sceneLook(): Look {
+  const look = readPref(SCENE_LOOK);
+  return look === 'lamp' || look === 'off' ? look : 'ink';
+}
 let tutorial: 'choice' | 'result' | 'off' = 'off';
 let muted = readPref('murmur-warning-muted') === '1';
 let sound: AudioContext | null = null;
@@ -160,6 +168,7 @@ document.addEventListener('keydown', prepareSound);
 let renderedCard = '';
 let cardVisibleAt: number | null = null;
 let guardedChoices: HTMLButtonElement[] = [];
+let heldChoice: { at: number; finish: () => void; cancel: () => void } | null = null;
 let screen: 'title' | 'day' | 'evening' | 'end' = 'title';
 let feedbackOpen = false;
 // Presentation preference only; never saved or passed to the simulation.
@@ -169,6 +178,9 @@ let carry = 0;
 let answeredAt = -1e9;
 let turnAt = 0;
 let view: { key: string; v: CardView } | null = null;
+let scene: SceneHandle | null = null;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+reducedMotion.addEventListener('change', (event) => scene?.setReducedMotion(event.matches));
 let drawn = { log: '', sheet: '' };
 let menuPausedAt: number | null = null;
 let clockHolds = 0;
@@ -223,12 +235,9 @@ installContinuity(
 
 // ---------- save ----------
 
-let olderNotebook: string | null = null;
-async function readSave(): Promise<Save | null> {
-  olderNotebook = null;
+async function readSave(raw: string | null): Promise<Save | null> {
   try {
-    const raw = localStorage.getItem(SAVE);
-    const parsed = raw ? JSON.parse(raw) : null;
+    const parsed = raw === null ? null : JSON.parse(raw);
     if (parsed?.host?.version) requireCurrentEdition(parsed.host.version);
     if (parsed?.version) requireCurrentEdition(parsed.version);
     let sv: Save | null = parsed;
@@ -291,7 +300,6 @@ async function readSave(): Promise<Save | null> {
       throw Error('Unknown or malformed saved edition.');
     return sv;
   } catch (error) {
-    if (error instanceof Error && error.message === START_FRESH) olderNotebook = localStorage.getItem(SAVE);
     toast =
       error instanceof Error && error.message === START_FRESH
         ? START_FRESH
@@ -301,6 +309,43 @@ async function readSave(): Promise<Save | null> {
 }
 let saveGeneration = 0;
 let latestSave: Promise<void> = Promise.resolve();
+let saveAuthority: string | null = null;
+let compactedFrom: string | null = null;
+let saveWarning = '';
+
+function drawSaveWarning() {
+  const current = document.getElementById('save-warning');
+  if (!saveWarning) {
+    current?.remove();
+    return;
+  }
+  const page = app.querySelector('.day, .page');
+  if (!page || current) return;
+  const alert = document.createElement('div');
+  alert.className = 'toast';
+  alert.id = 'save-warning';
+  alert.setAttribute('role', 'alert');
+  alert.textContent = saveWarning;
+  page.prepend(alert);
+}
+
+/** Replace only the checkpoint this tab loaded, saved, or was given permission to replace. */
+function storeSave(value: unknown) {
+  if (localStorage.getItem(SAVE) !== saveAuthority)
+    throw new Error('The saved notebook changed in another tab.');
+  const raw = JSON.stringify(value);
+  localStorage.setItem(SAVE, raw);
+  saveAuthority = raw;
+  compactedFrom = null;
+}
+
+function adoptSaveAuthority(raw: string | null) {
+  // This tab can finish packing the same checkpoint while the title or confirmation is open.
+  if (raw !== null && raw === compactedFrom) return;
+  saveAuthority = raw;
+  compactedFrom = null;
+}
+
 function writeSave() {
   if (!s || failedAdmissions.has(s)) return;
   const generation = ++saveGeneration;
@@ -320,20 +365,19 @@ function writeSave() {
       // This explicit intermediate format reconstructs every HF value, including the archive hash.
       // It is written synchronously so a reload during compression cannot lose the last input.
       const { hf, ...host } = state;
-      localStorage.setItem(
-        SAVE,
-        JSON.stringify({
-          format: 'murmur-replay-save/1',
-          hfEngine: hf.run.engine,
-          host,
-          hfHash: hf.run.hashes.full,
-          clockFraction,
-        }),
-      );
+      storeSave({
+        format: 'murmur-replay-save/1',
+        hfEngine: hf.run.engine,
+        host,
+        hfHash: hf.run.hashes.full,
+        clockFraction,
+      });
       latestSave = compactNotebook(payload)
         .then((compact) => {
           if (generation === saveGeneration) {
-            localStorage.setItem(SAVE, JSON.stringify(compact));
+            const intermediate = saveAuthority;
+            storeSave(compact);
+            compactedFrom = intermediate;
             lab.captureSave(compact);
           }
         })
@@ -342,19 +386,15 @@ function writeSave() {
             diagnosticError = `Full archive compression: ${String(error)}. The exact input checkpoint remains saved.`;
         });
     } else {
-      localStorage.setItem(SAVE, JSON.stringify(payload));
+      storeSave(payload);
       lab.captureSave(payload);
     }
+    saveWarning = '';
   } catch (error) {
     diagnosticError = `Could not save this input: ${String(error)}`;
-    toast = 'This choice could not be saved. Download this run before closing the page.';
+    saveWarning = 'This choice could not be saved. Download this run before closing the page.';
   }
-}
-function clearSave() {
-  ++saveGeneration;
-  try {
-    localStorage.removeItem(SAVE);
-  } catch {}
+  drawSaveWarning();
 }
 
 // ---------- helpers ----------
@@ -392,7 +432,7 @@ function tally(marks: number, key: number): string {
     const x = 3 + i * 7;
     p += `<path d="${wob(x, 5, x, 17, key + i, 0.35)}"/>`;
   }
-  return `<svg class="tally" viewBox="0 0 ${w} 20" width="${w}" height="20" aria-hidden="true">${p}</svg>`;
+  return `<svg class="tally" viewBox="0 0 ${w} 20" width="${w}" height="20" aria-hidden="true">${p}</svg><span class="sr-only">${marks} intention ${marks === 1 ? 'mark' : 'marks'}. </span>`;
 }
 const tick = (key: number) =>
   `<svg class="tick" viewBox="0 0 18 16" width="18" height="16" aria-hidden="true"><path d="M2 9 L7 13 L16 2" transform="rotate(${(Math.sin(key) * 4).toFixed(1)} 9 8)"/></svg>`;
@@ -405,6 +445,7 @@ const credit = () =>
   `<p class="credit soft small">Dilan is a person from the <a data-leave target="_blank" rel="noopener noreferrer" href="https://human.adamwhite.work/">Human Framework ${__HUMAN_FRAMEWORK_VERSION__}</a>.</p>`;
 
 function holdClock() {
+  heldChoice?.cancel();
   clockHolds++;
   if (menuPausedAt === null) menuPausedAt = performance.now();
   drawStatus();
@@ -602,11 +643,18 @@ export async function start() {
 }
 
 function expireToast() {
-  const alert = app.querySelector('.toast');
+  const alert = app.querySelector('.toast:not(#save-warning)');
   if (alert) setTimeout(() => alert.remove(), 4000);
 }
 
+function destroyScene() {
+  scene?.destroy();
+  scene = null;
+}
+
 async function title() {
+  const titleGeneration = ++loadGeneration;
+  destroyScene();
   feedbackOpen = false;
   clockHolds = 0;
   menuPausedAt = null;
@@ -615,7 +663,9 @@ async function title() {
   releaseWake();
   screen = 'title';
   lab.screen('title');
-  const save = await readSave();
+  const savedRaw = readPref(SAVE);
+  const save = await readSave(savedRaw);
+  if (titleGeneration !== loadGeneration) return;
   let saved: GameState | GameStateSnapshot | null = null;
   try {
     saved =
@@ -634,14 +684,16 @@ async function title() {
     </div><div class="title-spacer" id="title-spacer"></div>
     <div class="page-actions actions">
       ${saved ? `<button class="primary" id="cont">Resume · ${esc(DAY_NAMES[saved.day]?.slice(0, 3) ?? '')} ${clock(saved.minute)}</button>` : ''}
-      <button class="${save ? '' : 'primary'}" id="new">${save ? 'New game' : 'Start'}</button>
-      <div id="new-confirm" hidden><p>Start a new game? This replaces your saved week.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>
+      <button class="${savedRaw === null ? 'primary' : ''}" id="new">${savedRaw === null ? 'Start' : 'New game'}</button>
+      <div id="new-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><div class="confirm-actions"><button id="confirm-new">Start new game</button><button id="cancel-new">Cancel</button></div></div>
+      ${savedRaw !== null && !saved ? '<button class="row" id="download-old">Download saved notebook</button>' : ''}
       <button class="row" id="other-ways">Other ways to begin <span aria-hidden="true">▸</span></button>
     </div></div>`;
   toast = '';
   const retry = failureRetry;
   failureRetry = null;
   bindHeader();
+  drawSaveWarning();
   document.getElementById('start-retry')?.addEventListener('click', (event) => {
     (event.currentTarget as HTMLButtonElement).disabled = true;
     retry?.();
@@ -653,26 +705,32 @@ async function title() {
     notice.dataset.shown = '1';
   }
   document.getElementById('cont')?.addEventListener('click', async () => {
+    if (!saved) return;
+    const attempt = ++loadGeneration;
     try {
-      if (!saved) return;
-      const attempt = ++loadGeneration;
       const loaded = await validateRun(save?.state ?? cloneState(saved as GameState));
       if (attempt !== loadGeneration) return;
       invalidateContinuity();
+      await gateContinuity(recordingState(loaded));
+      if (attempt !== loadGeneration) return;
       s = loaded;
-      await gateContinuity(recordingState(s));
+      adoptSaveAuthority(savedRaw);
+      saveWarning = '';
       enter();
       carry = save?.clockFraction ?? 0;
       drawStatus();
     } catch (error) {
+      if (attempt !== loadGeneration) return;
       recordFailure(error, 'We could not resume your saved week. Your saved week is still here.', () => {
         document.getElementById('cont')?.click();
       });
       title();
     }
   });
+  let approvedSave: string | null = null;
   document.getElementById('new')?.addEventListener('click', () => {
-    if (!save) newWeek(selectedSeed() ?? randomSeed());
+    approvedSave = readPref(SAVE);
+    if (approvedSave === null) void newWeek(selectedSeed() ?? randomSeed(), approvedSave);
     else {
       required(document.getElementById('new-confirm')).hidden = false;
       required(document.getElementById('new')).hidden = true;
@@ -680,10 +738,13 @@ async function title() {
   });
   document
     .getElementById('confirm-new')
-    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed()));
+    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed(), approvedSave));
   document.getElementById('cancel-new')?.addEventListener('click', () => {
     required(document.getElementById('new-confirm')).hidden = true;
     required(document.getElementById('new')).hidden = false;
+  });
+  document.getElementById('download-old')?.addEventListener('click', () => {
+    if (savedRaw !== null) downloadNotebook(savedRaw, 'two-voices-old-notebook.json');
   });
   document.getElementById('other-ways')?.addEventListener('click', () => {
     const { el, close } = overlay(
@@ -691,56 +752,60 @@ async function title() {
         <button data-close>Back to the game</button><h2>Other ways to begin</h2>
         <button id="second">Begin at the second week</button>
         <p>Her first week is played for you. You start on Monday of the second week.</p>
+        <label><input id="second-three-weeks" type="checkbox"> Play a third week</label>
         <button id="next-edition">Start the three-week story</button>
         <button id="outcomes-edition">Start the story with the outcomes week</button>
-        <div id="second-confirm" hidden><p>Start a new game? This replaces your saved week.</p><button id="second-confirm-new">Start new game</button><button id="second-cancel">Cancel</button></div>
+        <div id="second-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><button id="second-confirm-new">Start new game</button><button id="second-cancel">Cancel</button></div>
         ${saved ? `<p>${esc(save?.state ? savedLocation(saved) : 'This older save keeps your answers but gives no exact saved minute. Resume opens its next choice.')}</p>` : ''}
-        ${olderNotebook ? '<button id="download-old">Download old notebook</button>' : ''}
         <p>${esc(castIntroduction())}</p>
         <p>People from other games can bring their earlier choices here if they’re free to join.</p>
         ${credit()}
       </section>`,
       'backpage-wrap other-ways-overlay',
     );
-    const beginSecondWeek = () => {
+    const beginSecondWeek = async (approved: string | null) => {
+      const version = el.querySelector<HTMLInputElement>('#second-three-weeks')?.checked
+        ? NEXT_VERSION
+        : GAME_VERSION;
       close();
+      const attempt = ++loadGeneration;
       invalidateContinuity();
-      ++loadGeneration;
-      s = anotherWeek(playedFirstWeek(selectedSeed() ?? randomSeed()));
+      const next = anotherWeek(playedFirstWeek(selectedSeed() ?? randomSeed(), version));
+      await gateContinuity(recordingState(next));
+      if (attempt !== loadGeneration) return;
+      s = next;
+      adoptSaveAuthority(approved);
       carry = 0;
-      void gateContinuity(recordingState(s)).then(() => {
-        writeSave();
-        enter();
-      });
+      writeSave();
+      enter();
     };
-    let begin = beginSecondWeek;
-    const choose = (action: () => void) => {
+    let begin: (value: string | null) => void = beginSecondWeek;
+    let approved: string | null = null;
+    const choose = (action: (value: string | null) => void) => {
       begin = action;
-      if (save) required(el.querySelector<HTMLElement>('#second-confirm')).hidden = false;
-      else begin();
+      approved = readPref(SAVE);
+      if (approved !== null) required(el.querySelector<HTMLElement>('#second-confirm')).hidden = false;
+      else begin(approved);
     };
-    const beginCampaign = (version: string) => {
+    const beginCampaign = (version: string, approved: string | null) => {
       close();
-      void newWeek(selectedSeed() ?? randomSeed(), version);
+      void newWeek(selectedSeed() ?? randomSeed(), approved, version);
     };
     el.querySelector('#second')?.addEventListener('click', () => choose(beginSecondWeek));
     el.querySelector('#next-edition')?.addEventListener('click', () =>
-      choose(() => beginCampaign(NEXT_VERSION)),
+      choose((value) => beginCampaign(NEXT_VERSION, value)),
     );
     el.querySelector('#outcomes-edition')?.addEventListener('click', () =>
-      choose(() => beginCampaign(CORRECTED_OUTCOMES_EDITION)),
+      choose((value) => beginCampaign(PLAYTEST_OUTCOMES_EDITION, value)),
     );
-    el.querySelector('#second-confirm-new')?.addEventListener('click', () => begin());
+    el.querySelector('#second-confirm-new')?.addEventListener('click', () => begin(approved));
     el.querySelector('#second-cancel')?.addEventListener('click', () => {
       required(el.querySelector<HTMLElement>('#second-confirm')).hidden = true;
-    });
-    el.querySelector('#download-old')?.addEventListener('click', () => {
-      if (olderNotebook) downloadJSON(JSON.parse(olderNotebook), 'two-voices-old-notebook.json');
     });
   });
 }
 
-async function newWeek(seed: number, version = GAME_VERSION, useShelf = true) {
+async function newWeek(seed: number, approved: string | null, version = GAME_VERSION, useShelf = true) {
   const attempt = ++loadGeneration;
   invalidateContinuity();
   // Only creation may inspect the shelf. A loaded run never changes underneath play.
@@ -756,11 +821,11 @@ async function newWeek(seed: number, version = GAME_VERSION, useShelf = true) {
     if (attempt === loadGeneration) {
       recordFailure(
         error,
-        (await readSave())
+        readPref(SAVE) !== null
           ? 'We could not start a new game. Your saved week is still here.'
           : 'We could not start the game. You can try again or send Feedback.',
         () => {
-          void newWeek(seed, version, useShelf);
+          void newWeek(seed, approved, version, useShelf);
         },
       );
       title();
@@ -768,13 +833,13 @@ async function newWeek(seed: number, version = GAME_VERSION, useShelf = true) {
     return;
   }
   if (attempt !== loadGeneration) return;
-  clearSave();
+  if (!useShelf || localDevelopment) next.castScope = 'local';
+  await gateContinuity(recordingState(next));
+  if (attempt !== loadGeneration) return;
   s = next;
-  if (tutorial === 'result') tutorial = 'choice';
+  adoptSaveAuthority(approved);
   warnedCard = '';
   carry = 0;
-  if (!useShelf || localDevelopment) s.castScope = 'local';
-  await gateContinuity(recordingState(s));
   writeSave();
   enter();
 }
@@ -786,6 +851,7 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     if (!f) return;
+    file.value = '';
     const attempt = ++loadGeneration;
     try {
       const parsed = JSON.parse(await f.text());
@@ -822,19 +888,36 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
             ? 'The saved run was replayed. It matches the file.'
             : 'The saved run was replayed, but it differs from the file.';
       }
-      invalidateContinuity();
       if (attempt !== loadGeneration) return;
-      s = r;
-      carry = 0;
-      s.fileHistory = true;
-      if (s.cast) {
-        s.castScope = 'file';
-        s.castHeadScopes = {};
+      const approved = readPref(SAVE);
+      const load = async () => {
+        invalidateContinuity();
+        r.fileHistory = true;
+        if (r.cast) {
+          r.castScope = 'file';
+          r.castHeadScopes = {};
+        }
+        await gateContinuity(recordingState(r), Boolean(r.personaHead));
+        if (attempt !== loadGeneration) return;
+        s = r;
+        adoptSaveAuthority(approved);
+        carry = 0;
+        writeSave();
+        toast = note;
+        enter();
+      };
+      if (approved !== null || s) {
+        const { el, close } = overlay(
+          '<section class="other-ways" role="dialog" aria-modal="true" aria-label="Replace saved notebook"><p>Load this run? This replaces your current notebook.</p><button id="load-confirm">Load and replace notebook</button><button id="load-cancel" data-close>Cancel</button></section>',
+          'backpage-wrap',
+        );
+        el.querySelector('#load-confirm')?.addEventListener('click', async () => {
+          close();
+          if (attempt === loadGeneration) await load();
+        });
+      } else {
+        await load();
       }
-      await gateContinuity(recordingState(s), Boolean(r.personaHead));
-      writeSave();
-      toast = note;
-      enter();
     } catch (error) {
       toast =
         error instanceof Error && error.message === START_FRESH
@@ -849,6 +932,8 @@ function bindImport(btn: HTMLElement | null, input: HTMLElement | null) {
 function enter() {
   notice?.remove();
   if (!s) return;
+  if (tutorial === 'result') tutorial = 'choice';
+  heldChoice?.cancel();
   view = null;
   feedbackOpen = false;
   menuPausedAt = null;
@@ -858,6 +943,7 @@ function enter() {
   if (s.phase === 'day') day();
   else if (s.phase === 'evening') evening();
   else ending();
+  drawSaveWarning();
 }
 
 // ---------- the day ----------
@@ -870,6 +956,7 @@ function skippedPeopleNotice() {
 
 function day() {
   if (!s) return;
+  destroyScene();
   screen = 'day';
   lab.screen(`day ${s.day}`);
   requestWake();
@@ -881,8 +968,14 @@ function day() {
     ${toast ? `<div class="toast" id="toast">${esc(toast)}</div>` : ''}
     <div class="journal" id="journal"></div>
     <div class="sr-only" id="journal-live" aria-live="polite" aria-atomic="true"></div>
+    <div class="day-scene" id="day-scene"></div>
     <div class="sheet" id="sheet"></div>
   </div>`;
+  scene = mountScene(required(document.getElementById('day-scene')), {
+    look: sceneLook(),
+    reducedMotion: reducedMotion.matches,
+    sound: !muted,
+  });
   if (toast) {
     const t = toast;
     setTimeout(() => {
@@ -923,9 +1016,14 @@ function frame(t: number) {
   if (
     menuPausedAt !== null ||
     failedAdmissions.has(s) ||
-    (tutorial === 'result' && s.phase === 'day' && !s.card)
+    (tutorial === 'result' && s.phase === 'day' && s.answer && !s.card)
   ) {
     drawStatus();
+    raf = requestAnimationFrame(frame);
+    return;
+  }
+  if (heldChoice && t >= heldChoice.at) {
+    heldChoice.finish();
     raf = requestAnimationFrame(frame);
     return;
   }
@@ -950,6 +1048,7 @@ function frame(t: number) {
         const had = !!s.card;
         if (!tryAdvance(step)) break;
         if (had && !s.card) {
+          if (records().at(-1)?.quiet === 'timeout') scene?.act('timeout');
           if (tutorial === 'choice') tutorial = 'result';
           answeredAt = t;
           carry = 0;
@@ -1134,8 +1233,10 @@ function drawSheet() {
   const el = document.getElementById('sheet');
   const nextSlot = document.getElementById('next-choice-slot');
   if (!el || !nextSlot) return;
+  heldChoice?.cancel();
   const key = cardKey(s.card);
-  if (key !== renderedCard) {
+  const newMoment = key !== renderedCard;
+  if (newMoment) {
     renderedCard = key;
     cardVisibleAt = null;
   }
@@ -1145,6 +1246,17 @@ function drawSheet() {
     nextSlot.replaceChildren();
     el.className = 'sheet open';
     el.innerHTML = cardHtml(v);
+    if (newMoment && scene) {
+      const at = sceneForMoment(v.id, v.place);
+      scene.show({
+        ...at,
+        minuteOfDay: s.minute % 1440,
+        day: s.day,
+        mood: { tired: ctxOf(s).tired ? 0.8 : 0.15, tense: 0 },
+        props: { ...at.props, shelf: s.flags.shelf ?? at.props.shelf ?? 0 },
+      });
+      scene.voice('pencil');
+    }
     if (tutorial === 'choice') {
       const target = el.querySelector<HTMLButtonElement>('.opt');
       target?.classList.add('tutorial-target');
@@ -1171,7 +1283,7 @@ function drawSheet() {
   if (tutorial === 'result' && s.answer) {
     el.insertAdjacentHTML(
       'afterbegin',
-      '<p class="tutorial-prompt" data-tutorial-consequence>See what Dilan chose in the journal. <button data-tutorial-skip>Skip guide</button></p>',
+      '<p class="tutorial-prompt" data-tutorial-consequence>Read Dilan’s answer above. <button data-tutorial-skip>Skip guide</button></p>',
     );
     el.querySelector('[data-tutorial-skip]')?.addEventListener('click', finishTutorial);
     const next = document.getElementById('hurry');
@@ -1289,18 +1401,37 @@ function thoughtHtml(answer: Answer): string {
 function bindChoice(button: HTMLButtonElement, submit: (held: boolean) => void, canHold = false) {
   const state = s;
   const key = cardKey(s?.card);
-  let press: { id: number; x: number; y: number; at: number } | undefined;
+  let press: { id: number; x: number; y: number; until: number } | undefined;
   const current = () =>
-    button.isConnected && !button.disabled && s === state && cardKey(s?.card) === key && choiceAvailable();
+    button.isConnected &&
+    !button.disabled &&
+    s === state &&
+    cardKey(s?.card) === key &&
+    menuPausedAt === null &&
+    !document.hidden &&
+    choiceAvailable();
   const cancel = () => {
     press = undefined;
+    if (heldChoice?.cancel === cancel) heldChoice = null;
     button.classList.remove('holding');
+  };
+  const finish = () => {
+    const allowed = current();
+    cancel();
+    if (allowed) submit(true);
   };
   if (canHold) button.addEventListener('contextmenu', (event) => event.preventDefault());
   button.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !event.isPrimary || !current() || press) return;
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
-    if (canHold) button.classList.add('holding');
+    if (event.button !== 0 || !event.isPrimary || !current() || press || !s?.card) return;
+    const now = performance.now();
+    const until = fast ? Infinity : last + ((s.card.closesAt - s.minute + 1 - carry) / rate(now)) * 1000;
+    if (now >= until) return;
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, until };
+    if (canHold && now + HOLD_MS <= until) {
+      heldChoice?.cancel();
+      heldChoice = { at: now + HOLD_MS, finish, cancel };
+      button.classList.add('holding');
+    }
   });
   const moved = (event: PointerEvent) =>
     press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10;
@@ -1313,10 +1444,14 @@ function bindChoice(button: HTMLButtonElement, submit: (held: boolean) => void, 
     });
   button.addEventListener('pointerup', (event) => {
     if (!press || event.pointerId !== press.id) return;
-    const allowed = !moved(event) && current();
-    const held = canHold && performance.now() - press.at >= HOLD_MS;
+    const now = performance.now();
+    if (heldChoice?.finish === finish && now >= heldChoice.at && !moved(event)) {
+      finish();
+      return;
+    }
+    const allowed = !moved(event) && now < press.until && current();
     cancel();
-    if (allowed) submit(held);
+    if (allowed) submit(false);
   });
   button.addEventListener('click', (event) => {
     if (event.detail === 0 && current()) submit(canHold && event.shiftKey);
@@ -1330,12 +1465,14 @@ function hush(): Answer | null {
 
 function answerCard(input: NewInput): Answer | null {
   if (menuPausedAt !== null || s?.phase !== 'day' || !s.card) return null;
+  if (input.kind === 'say') scene?.voice('you');
   if (!tryAdvance((state) => queueInput(state, input))) return null;
   if (tutorial === 'choice') tutorial = 'result';
   carry = 0;
   writeSave();
   answeredAt = performance.now();
   const a = s.answer;
+  if (a) scene?.act(actForAnswer(input.kind === 'quiet' ? { quiet: 'explicit' } : a));
   if (fast) tryAdvance(runToCard);
   drawDay();
   return a;
@@ -1355,6 +1492,7 @@ function sayIt(option: string, insist: boolean): Answer | null {
 // ---------- evening ----------
 
 function evening() {
+  destroyScene();
   cancelAnimationFrame(raf);
   if (!s) return;
   const pg = s.pages.at(-1);
@@ -1419,6 +1557,7 @@ function nextDay() {
 // ---------- the end ----------
 
 function ending() {
+  destroyScene();
   cancelAnimationFrame(raf);
   if (!s?.final) return;
   const f = s.final;
@@ -1478,7 +1617,9 @@ function ending() {
     writeSave();
     enter();
   });
+  let approvedSave: string | null = null;
   document.getElementById('again')?.addEventListener('click', () => {
+    approvedSave = readPref(SAVE);
     required(document.getElementById('end-confirm')).hidden = false;
   });
   document.getElementById('end-cancel-new')?.addEventListener('click', () => {
@@ -1486,7 +1627,7 @@ function ending() {
   });
   document
     .getElementById('end-confirm-new')
-    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed()));
+    ?.addEventListener('click', () => newWeek(selectedSeed() ?? randomSeed(), approvedSave));
   document.getElementById('send')?.addEventListener('click', () => feedback());
 }
 
@@ -1526,7 +1667,7 @@ function finalHtml(
     )
     .join('');
   const unasked = f.unasked.map((x) => `<p class="notebook-text her">${esc(sentenceWords(x))}</p>`).join('');
-  const finalInput = s && week !== 2 && !outcomes ? finalInputWords(s, records()) : undefined;
+  const finalInput = s && !outcomes ? finalInputWords(s, records()) : undefined;
   const noteLabel = s ? finalNoteLabel(s, f) : '';
   const threads = week === 1 ? recapThreads(f.threads ?? [], events) : (f.threads ?? []);
   const saturday = s ? dayRecap(s.day, events).highlights : [];
@@ -1564,13 +1705,19 @@ function handsHtml(f: Final): string {
           : `she${still} trusted ${pencil} and ${you} about the same`;
     return `<p class="handline">${when}, ${rel}.</p>`;
   };
-  return line('On Monday evening', f.hands.start) + line('By Saturday', f.hands.end, f.hands.start);
+  const change = s ? trustChangeWords(s.version, f.hands) : undefined;
+  return (
+    line('On Monday evening', f.hands.start) +
+    line('By Saturday', f.hands.end, f.hands.start) +
+    (change ? `<p class="handline">${esc(change)}</p>` : '')
+  );
 }
 
 // ---------- the back page (menu) ----------
 
 function backPage() {
   lab.screen('back page');
+  const look = sceneLook();
   const { el, close } = overlay(
     `<section class="backpage" role="dialog" aria-modal="true" aria-label="Game menu">
     <div class="menu-heading"><h2>Game menu${s && screen !== 'title' ? ` · ${esc(DAY_NAMES[s.day]?.slice(0, 3) ?? '')} ${clock(s.card?.openedAt ?? journalMinute(s))}` : ''}</h2><button data-close aria-label="Close game menu">×</button></div>
@@ -1578,8 +1725,9 @@ function backPage() {
     ${skippedPeopleNotice()}
     ${screen === 'day' ? '<p class="soft small">Time is paused while this menu is open.</p>' : ''}
     ${`<fieldset class="menu-speed"><legend>Pace between moments</legend><p class="caption">Pace changes the time between choices. Steady keeps an even speed.</p>${(['automatic', 'slow', 'steady', 'fast'] as const).map((value) => `<button class="chip" data-speed="${value}" aria-pressed="${pacing === value}">${value.charAt(0).toUpperCase() + value.slice(1)}</button>`).join('')}</fieldset>`}
+    <fieldset class="menu-speed" aria-label="Pictures"><legend>Pictures</legend>${(['ink', 'lamp', 'off'] as const).map((value) => `<button class="chip" data-look="${value}" aria-pressed="${look === value}">${value.charAt(0).toUpperCase() + value.slice(1)}</button>`).join('')}</fieldset>
     ${screen === 'day' ? `<button class="row" id="bp-tutorial">${readPref('murmur-tutorial-done') ? 'Replay guide' : 'Show guide'}</button>` : ''}
-    <button class="row" id="bp-sound" aria-pressed="${muted}">Mute timer warning</button>
+    <button class="row" id="bp-sound" aria-pressed="${muted}">Mute game sounds</button>
     <button class="row" id="bp-send">Feedback <span aria-hidden="true">▸</span></button>
     <button class="row" id="bp-fullscreen">Full screen</button>
     <button class="row" id="bp-new">New game</button><div id="bp-confirm" hidden><p>Start a new game? This replaces your saved week.</p><button id="bp-confirm-new">Start new game</button><button id="bp-cancel-new">Cancel</button></div>
@@ -1624,7 +1772,9 @@ function backPage() {
       required(el.querySelector('#debug-status')).textContent = String(error);
     }
   });
+  let approvedSave: string | null = null;
   el.querySelector('#bp-new')?.addEventListener('click', () => {
+    approvedSave = readPref(SAVE);
     required(el.querySelector<HTMLElement>('#bp-confirm')).hidden = false;
   });
   el.querySelector('#bp-cancel-new')?.addEventListener('click', () => {
@@ -1632,7 +1782,7 @@ function backPage() {
   });
   el.querySelector('#bp-confirm-new')?.addEventListener('click', () => {
     close();
-    void newWeek(selectedSeed() ?? randomSeed());
+    void newWeek(selectedSeed() ?? randomSeed(), approvedSave);
   });
   el.querySelector('#bp-close')?.addEventListener('click', close);
   el.querySelector('#bp-tutorial')?.addEventListener('click', () => {
@@ -1644,6 +1794,7 @@ function backPage() {
   el.querySelector('#bp-sound')?.addEventListener('click', (event) => {
     muted = !muted;
     writePref('murmur-warning-muted', muted ? '1' : '0');
+    scene?.setSound(!muted);
     (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(muted));
   });
   el.querySelector('#bp-send')?.addEventListener('click', () => {
@@ -1665,6 +1816,14 @@ function backPage() {
       for (const item of el.querySelectorAll('[data-speed]'))
         item.setAttribute('aria-pressed', String(item === button));
     });
+  for (const button of el.querySelectorAll<HTMLButtonElement>('[data-look]'))
+    button.addEventListener('click', () => {
+      const next = button.dataset.look as Look;
+      writePref(SCENE_LOOK, next);
+      scene?.setLook(next);
+      for (const item of el.querySelectorAll('[data-look]'))
+        item.setAttribute('aria-pressed', String(item === button));
+    });
 }
 
 async function compactRun() {
@@ -1683,9 +1842,9 @@ function exportRun() {
   };
 }
 
-function downloadJSON(value: unknown, filename: string) {
+function downloadNotebook(value: string, filename: string) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(value)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([value], { type: 'application/json' }));
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -1720,6 +1879,7 @@ window.addEventListener('pagehide', writeSave);
 let hiddenAt: number | null = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    heldChoice?.cancel();
     if (screen === 'day') hiddenAt ??= performance.now();
     writeSave();
     // Away from the page, her day waits for you.
@@ -1768,7 +1928,7 @@ export const tester = {
     ++loadGeneration;
     // The documented tester start is an explicit fresh authored run, never an automatic arrival.
     invalidateContinuity();
-    clearSave();
+    adoptSaveAuthority(readPref(SAVE));
     s = newGame(seed ?? selectedSeed() ?? randomSeed(), version);
     carry = 0;
     void gateContinuity(recordingState(s));

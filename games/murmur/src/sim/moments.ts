@@ -1,11 +1,13 @@
 import { CAST_MOMENTS } from './cast-moments.ts';
 import {
+  hasPlaytestCorrections,
   hasStoryCorrections,
   isCanonicalEdition,
   isHf4Edition,
   isOutcomesEdition,
   isThreeWeekEdition,
   REMAINDER_EDITION,
+  usesWeekTwoPromises,
 } from './edition.ts';
 import { OUTCOME_MOMENTS } from './outcome-moments.ts';
 /**
@@ -1432,7 +1434,7 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
   ...(isHf4Edition(version) ? CAST_MOMENTS.filter((m) => m.day === day) : []),
   ...MOMENTS.filter((m) => m.day === day)
     .map((m) =>
-      isCanonicalEdition(version) && m.id === 'evening-11'
+      usesWeekTwoPromises(version) && m.id === 'evening-11'
         ? {
             ...m,
             options: (c: Ctx) =>
@@ -1440,21 +1442,27 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
                 o.action === 'call-mum' ? { ...o, action: 'listen-to-mum' } : o,
               ),
           }
-        : isCanonicalEdition(version) && day >= 8 && m.id.startsWith('bus-')
+        : usesWeekTwoPromises(version) && day >= 8 && m.id.startsWith('bus-')
           ? {
               ...m,
               scene: (c: Ctx) =>
                 `${typeof m.scene === 'function' ? m.scene(c) : m.scene}\nShe promised Mum twenty minutes of her attention each evening this week.`,
               options: (typeof m.options === 'function' ? [] : m.options).map((o) =>
                 o.id === 'call'
-                  ? { ...o, duration: 3, gives: {}, done: 'Mum picked up. Dilan said hello.' }
+                  ? {
+                      ...o,
+                      ...(hasPlaytestCorrections(version) ? { phrase: undefined } : {}),
+                      duration: 3,
+                      gives: {},
+                      done: 'Mum picked up. Dilan said hello.',
+                    }
                   : o,
               ),
               after: () => {},
             }
           : day >= 8 && m.id.startsWith('alarm-')
             ? { ...m, when: () => true }
-            : isCanonicalEdition(version) && day >= 8 && m.id.startsWith('bed-')
+            : usesWeekTwoPromises(version) && day >= 8 && m.id.startsWith('bed-')
               ? {
                   ...m,
                   at: 21 * 60 + 30,
@@ -1469,7 +1477,7 @@ export const momentsOf = (day: number, version = REMAINDER_EDITION): Moment[] =>
                 : m,
     )
     .flatMap((m) =>
-      isCanonicalEdition(version) && m.id.startsWith('bus-')
+      usesWeekTwoPromises(version) && m.id.startsWith('bus-')
         ? [m, ...MUM_CALLS.filter((call) => call.day === day)]
         : [m],
     ),

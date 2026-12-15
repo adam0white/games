@@ -1,5 +1,5 @@
 import { dayStart, LABEL } from '../sim/dilan-content.ts';
-import { isCanonicalEdition, isOutcomesEdition } from '../sim/edition.ts';
+import { hasPlaytestCorrections, isCanonicalEdition, isOutcomesEdition } from '../sim/edition.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
 import { type CardView, DAY_NAMES } from '../sim/game.ts';
 import { momentById } from '../sim/moments.ts';
@@ -213,6 +213,18 @@ export function finalNoteLabel(s: GameState, f: Final): string {
   if (f.sent === 'keep') return 'Voice note to Mum · kept';
   if (f.sent === 'call') return 'Voice note to Mum · she called instead';
   return s.flags.sent === 'delete' ? 'Voice note to Mum · deleted' : 'Voice note to Mum';
+}
+
+/** Describe movement even when the same voice stays ahead. */
+export function trustChangeWords(version: string, { start, end }: Final['hands']): string | undefined {
+  if (!hasPlaytestCorrections(version)) return undefined;
+  const movement = (change: number) => (change > 0.02 ? 'more' : change < -0.02 ? 'less' : null);
+  const you = movement(end.you - start.you);
+  const pull = movement(end.pull - start.pull);
+  if (you && pull) return `Since Monday, Dilan came to trust your advice ${you} and the other voice ${pull}.`;
+  if (you) return `Since Monday, Dilan came to trust your advice ${you}.`;
+  if (pull) return `Since Monday, Dilan came to trust the other voice ${pull}.`;
+  return 'Dilan’s trust in each voice stayed about the same since Monday.';
 }
 
 /** Who a name is, said once in plain words. The stored scene stays exact for replay. */

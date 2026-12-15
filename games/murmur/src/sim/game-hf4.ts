@@ -23,14 +23,15 @@ import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
 import {
-  CORRECTED_EDITION,
-  CORRECTED_THREE_WEEK_EDITION,
   hasStoryCorrections,
   isCanonicalEdition,
   isHf4Edition,
   isOutcomesEdition,
   isThreeWeekEdition,
+  PLAYTEST_EDITION,
+  PLAYTEST_THREE_WEEK_EDITION,
   requireCurrentEdition,
+  usesWeekTwoPromises,
 } from './edition.ts';
 import { MURMUR_ACTIONS } from './hf4-actions.ts';
 import { changeReviewStyle, learnResponse, requestPromise, requestReview } from './hf4-agenda.ts';
@@ -65,8 +66,8 @@ import type {
   Verdict,
 } from './types.ts';
 
-export const GAME_VERSION = CORRECTED_EDITION;
-export const NEXT_VERSION = CORRECTED_THREE_WEEK_EDITION;
+export const GAME_VERSION = PLAYTEST_EDITION;
+export const NEXT_VERSION = PLAYTEST_THREE_WEEK_EDITION;
 /** Public current HF tuning: one day of disuse retains0.8, without host practice mutation. */
 export const PRACTICE_HALF_LIFE_DAYS = 3.1062837195053903;
 export const LEGACY_VERSION = '0.2.1';
@@ -271,6 +272,7 @@ const leanOf = (v: Verdict): Lean =>
 export interface CardView {
   id: string;
   day: number;
+  place: Moment['place'];
   scene: string;
   pullLine: string;
   pullTo: string;
@@ -421,6 +423,7 @@ export function cardView(s: GameState): CardView | null {
   const view: CardView = {
     id: m.id,
     day: m.day,
+    place: m.place,
     // The late question is fixed when opened. Cold restore retains it; replay reconstructs its evidence.
     // During open()'s internal pull preview the scene is not stored yet and that preview scene is unused.
     scene:
@@ -1288,6 +1291,7 @@ function startWeekTwo(s: GameState) {
   }
   delete s.flags.bedAt;
   const recurUntil = dayStart(firstDay + 4) + 1439;
+  const fullCall = firstDay === 8 ? usesWeekTwoPromises(s.version) : isCanonicalEdition(s.version);
   requestPromise(s.hf, {
     kind: 'promise',
     toId: 'self',
@@ -1303,14 +1307,14 @@ function startWeekTwo(s: GameState) {
     kind: 'promise',
     toId: 'mum',
     label: LABEL.mum,
-    actions: [isCanonicalEdition(s.version) ? 'listen-to-mum' : 'call-mum'],
+    actions: [fullCall ? 'listen-to-mum' : 'call-mum'],
     from: dayStart(firstDay) + 17 * 60 + 30,
     until: dayStart(firstDay) + 21 * 60 + 30,
     importance: 0.55,
     recurEvery: 1440,
     recurUntil,
   });
-  if (isCanonicalEdition(s.version))
+  if (fullCall)
     requestPromise(s.hf, {
       kind: 'promise',
       toId: 'self',

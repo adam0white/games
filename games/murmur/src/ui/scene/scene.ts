@@ -18,6 +18,15 @@ const MIN_HEIGHT = 54;
 const MIN_VIEW = 500;
 let mounted = 0;
 
+function cancelAnimations(animations: Iterable<Animation>) {
+  for (const animation of animations) {
+    // Canceling an in-flight animation aborts its pending Web Animations promises.
+    void animation.ready.catch(() => {});
+    void animation.finished.catch(() => {});
+    animation.cancel();
+  }
+}
+
 export function mountScene(container: HTMLElement, opts: MountOptions): SceneHandle {
   const root = document.createElement('div');
   root.className = 'scn';
@@ -50,12 +59,14 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
   };
 
   function frame() {
+    const off = look === 'off' || !resolved;
+    if (!off && container.dataset.sceneState === 'off') container.dataset.sceneState = 'tiny';
     const w = root.clientWidth;
     const h = root.clientHeight;
     const tiny = h < MIN_HEIGHT || w < 120;
     root.classList.toggle('scn--tiny', tiny);
     // The only thing written outside our own element: the host can style itself by this (hide its border).
-    container.dataset.sceneState = look === 'off' || !resolved ? 'off' : tiny ? 'tiny' : 'on';
+    container.dataset.sceneState = off ? 'off' : tiny ? 'tiny' : 'on';
     if (!view || h < 1 || w < 1) return;
     const aspect = w / h;
     const vbW = clamp(WORLD_H * aspect, MIN_VIEW, WORLD_W);
@@ -70,11 +81,17 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
   const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(frame);
   resize?.observe(root);
 
+  function stopAnimations() {
+    cancelAnimations(new Set([...acting, ...(root.getAnimations?.({ subtree: true }) ?? [])]));
+    acting = [];
+  }
+
   function draw() {
     root.classList.toggle('scn--off', look === 'off');
     root.classList.toggle('scn--still', still);
     if (look === 'off' || !resolved) {
-      view?.remove();
+      stopAnimations();
+      root.replaceChildren();
       view = null;
       shownKey = '';
       frame();
@@ -98,7 +115,11 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
     // Cross-fade: the new view fades in over the old one, which then goes.
     void el.offsetWidth;
     el.classList.add('is-in');
-    if (old) later(() => old.remove(), 620);
+    if (old)
+      later(() => {
+        cancelAnimations(old.getAnimations?.({ subtree: true }) ?? []);
+        old.remove();
+      }, 620);
   }
 
   function arriveSounds() {
@@ -135,6 +156,7 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
   document.addEventListener('pointerdown', onGesture, { passive: true });
   document.addEventListener('keydown', onGesture);
   document.addEventListener('visibilitychange', onVisibility);
+  frame();
 
   const handle: SceneHandle = {
     show(next) {
@@ -147,7 +169,7 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
       else if (kind === 'refuse' || kind === 'later') sound.play('refuse');
       const who = dilan();
       if (!who) return;
-      for (const a of acting) a.cancel();
+      cancelAnimations(acting);
       acting = [];
       const stance = who.spec.stance ?? 'stand';
       const base = restingPose(who.spec);
@@ -176,12 +198,12 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
       }
     },
     voice(who: Voice) {
+      if (who === 'pencil') sound.play('pencil');
       if (!view) return;
       const line = view.querySelector<SVGPathElement>('.pencil-line');
       const tip = view.querySelector<SVGGElement>('.pencil-tip');
       const mark = view.querySelector<SVGGElement>('.you-mark');
       if (who === 'pencil' && line) {
-        sound.play('pencil');
         if (still || typeof line.animate !== 'function') {
           line.style.strokeDashoffset = '0';
           line.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
@@ -246,6 +268,7 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
     },
     setReducedMotion(on) {
       still = on;
+      if (on) stopAnimations();
       draw();
     },
     freezeAct(ms) {
@@ -257,7 +280,7 @@ export function mountScene(container: HTMLElement, opts: MountOptions): SceneHan
     destroy() {
       for (const id of timers) window.clearTimeout(id);
       timers.clear();
-      for (const a of acting) a.cancel();
+      stopAnimations();
       resize?.disconnect();
       document.removeEventListener('pointerdown', onGesture);
       document.removeEventListener('keydown', onGesture);

@@ -88,7 +88,6 @@ const RULES: Rule[] = [
   },
   { match: /^lunch-(1|3|5)$/, place: 'canteen', people: ['murat'] },
   { match: /^lunch-/, place: 'canteen', people: ['ece'] },
-  { match: /^bus-(4|11)$/, place: 'bus', props: { rain: true } },
   { match: /^bus-12$/, place: 'bus', props: { standing: true } },
   { match: /^dinner-/, place: 'aylin', people: ['aylin'], props: { cake: true } },
   { match: /^family-/, place: 'aylin', people: ['aylin'], props: { spoon: true } },

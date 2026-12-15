@@ -888,7 +888,6 @@
 }
 .day > .day-scene[data-scene-state="tiny"] {
   border-color: transparent;
-  margin-block: 0;
 }
 .day > .day-scene[data-scene-state="off"] {
   display: none;
@@ -897,26 +896,21 @@
   flex: 1 1 0;
   max-height: min(70vw, 310px);
 }
-/* Earlier lines keep their minimum (64px in the game) instead of 112px; the scene takes the difference. */
-.day.day.has-card:has(.journal-entry):has(> .day-scene:not([data-scene-state="off"])) > .journal {
-  flex: 0 0 64px;
-  height: 64px;
-}
-.day.day:has(> .day-scene:not([data-scene-state="off"])) > .sheet.open {
-  flex: 0 1 auto;
-}
-.day.day:has(> .day-scene:not([data-scene-state="off"])) > .sheet.open .card,
-.day.day:has(> .day-scene:not([data-scene-state="off"])) > .sheet.open .card-text {
-  flex: 0 1 auto;
-}
-/* When room runs out, the words scroll before the choices do, exactly as without a scene. */
-.day.day:has(> .day-scene:not([data-scene-state="off"])) > .sheet.open .card-actions {
-  flex-shrink: 0;
+@media (max-width: 699px) {
+  /* Earlier lines keep their 64px minimum and the scene takes the remaining space. */
+  .day.day.has-card:has(.journal-entry):has(> .day-scene:not([data-scene-state="off"])) > .journal {
+    flex: 0 0 64px;
+    height: 64px;
+  }
+  /* When room runs out, the words scroll before the choices do. */
+  .day.day:has(> .day-scene:not([data-scene-state="off"])) > .sheet.open .card-actions {
+    flex-shrink: 0;
+  }
 }
 @media (min-width: 700px) {
   /* Wide screens: the scene heads the left column, above the journal. The card keeps its full height. */
   .day.day:has(> .day-scene:not([data-scene-state="off"])) {
-    grid-template-rows: 56px 44px auto minmax(0, 1fr);
+    grid-template-rows: 56px 52px auto minmax(0, 1fr);
   }
   .day.day > .day-scene,
   .day.day.has-card > .day-scene {
@@ -939,5 +933,17 @@
     grid-row: 3 / 5;
     width: auto;
     justify-self: stretch;
+  }
+  .day.day:has(> #admission-error):has(> .day-scene:not([data-scene-state="off"])) {
+    grid-template-rows: 56px 52px auto auto minmax(0, 1fr);
+  }
+  .day.day:has(> #admission-error) > .day-scene:not([data-scene-state="off"]) {
+    grid-row: 4;
+  }
+  .day.day:has(> #admission-error):has(> .day-scene:not([data-scene-state="off"])) > .journal {
+    grid-row: 5;
+  }
+  .day.day:has(> #admission-error):has(> .day-scene:not([data-scene-state="off"])) > .sheet {
+    grid-row: 4 / 6;
   }
 }

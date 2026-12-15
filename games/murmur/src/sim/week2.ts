@@ -1,7 +1,7 @@
 /** Week two: what being depended on does to an ordinary week. Week one's last page is fact. */
 
 import { DAY0, LABEL } from './dilan-content.ts';
-import { isCanonicalEdition } from './edition.ts';
+import { hasPlaytestCorrections, isCanonicalEdition } from './edition.ts';
 import { releasePromise, requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
 import type { Ctx, GameState, Moment, Opt } from './types.ts';
@@ -101,6 +101,7 @@ function alarm(day: number): Moment {
 }
 
 function late(day: number): Moment {
+  const repeated = (c: Ctx) => (c.flags.lateDays ?? 0) >= (hasPlaytestCorrections(c.version) ? 1 : 2);
   return {
     id: `late-${day}`,
     day,
@@ -124,13 +125,12 @@ function late(day: number): Moment {
         action: 'own-up',
         duration: 3,
         advertises: { esteem: -0.05 },
-        gives: (c) =>
-          (c.flags.lateDays ?? 0) >= 2 ? { esteem: -0.2, competence: -0.1 } : { esteem: 0.1, safety: 0.1 },
+        gives: (c) => (repeated(c) ? { esteem: -0.2, competence: -0.1 } : { esteem: 0.1, safety: 0.1 }),
         norms: [{ normId: 'lying', relation: 'fulfills' }],
         placeId: 'depot',
         phrase: { id: 'plain', kind: 'leave', text: 'Just say it plainly' },
         done: (c) =>
-          (c.flags.lateDays ?? 0) >= 2
+          repeated(c)
             ? '“I overslept.” Murat wrote it down. He took longer to write it than she took to say it.'
             : '“I overslept. I’m sorry.” Murat handed her the tea he had moved. It wasn’t hers.',
       },
@@ -287,7 +287,9 @@ function bed(day: number): Moment {
         'It is 21:30. Dilan is in bed. She has a sentence in her head and no pen within reach.',
         'It is 21:30. Dilan is in bed. Aylin has sent a photograph of the leftovers.',
         'It is 21:30. Dilan is in bed. There is a dent in her finger where she has been gripping the pen.',
-        'It is 21:30. Dilan is in bed. The bag is on the chair.',
+        hasPlaytestCorrections(c.version) && c.flags.w2?.aylin === 'yes' && c.flags.w2?.earlyBus
+          ? 'It is 21:30. Dilan is home after tea at Aylin’s. She gets into bed and remembers leaving her scarf on Aylin’s kitchen chair.'
+          : 'It is 21:30. Dilan is in bed. The bag is on the chair.',
       ]),
     pull: {
       to: 'scroll',
@@ -386,19 +388,23 @@ function bed(day: number): Moment {
   };
 }
 
-// New fiction, 2026-10-31: two disclosed facts, not a complete contract or an enforced deadline.
+// Only completed reading discloses these two terms.
 const renewalSummary =
   'The renewal is for one year. The signed copy is due back Friday at 17:00. Other terms are not shown here. The consequences are unknown.';
 
 const signLetter: Opt = {
   id: 'sign',
-  ink: 'Sign it.',
+  ink: (c) =>
+    hasPlaytestCorrections(c.version) ? 'Sign it and return it to the building office.' : 'Sign it.',
   label: 'sign the letter',
   action: 'sign-letter',
   duration: 5,
   advertises: { autonomy: 0.15 },
   gives: { autonomy: 0.1 },
-  done: 'She signed it and put it back in the envelope.',
+  done: (c) =>
+    hasPlaytestCorrections(c.version)
+      ? 'She signed it and dropped the signed copy in the building office’s letter slot.'
+      : 'She signed it and put it back in the envelope.',
 };
 const putLetter: Opt = {
   id: 'bowl',
@@ -562,12 +568,14 @@ const monday: Moment[] = [
 const ADVICE: Record<string, string> = {
   plain: 'Just say it plainly. The parcel is late, and it’ll be there by four.',
   ten: 'It’s ten minutes. Ring him back before he rings you.',
+  'mum-time': 'Make time to talk. Ring him back before he rings you.',
   walk: 'Leave the phone. Do not answer the call.',
   feet: 'Put your feet on the floor and deliver it yourself.',
 };
 const OWN_ADVICE = 'Tell him when it will arrive.';
 /** Whether the advice suits Ece's problem (a customer who keeps ringing). */
-const fitsEce = (id: unknown) => id === 'plain' || id === 'ten' || id === 'own' || id === undefined;
+const fitsEce = (id: unknown) =>
+  id === 'plain' || id === 'ten' || id === 'mum-time' || id === 'own' || id === undefined;
 function advice(c: Ctx): { id: string; text: string } {
   const top = c.phrases[0];
   const says = top ? ADVICE[top.id] : undefined;
@@ -1139,7 +1147,10 @@ const friday: Moment[] = [
     day: 12,
     at: at(12, 40),
     place: 'yard',
-    scene: 'Dilan is eating lunch on the loading dock. Aylin texts: “Are we still all right for later?”',
+    scene: (c) =>
+      hasPlaytestCorrections(c.version)
+        ? 'Dilan is eating lunch on the loading dock. Aylin texts: “Are you still coming over for tea after work?”'
+        : 'Dilan is eating lunch on the loading dock. Aylin texts: “Are we still all right for later?”',
     pull: {
       to: 'yes',
       line: 'Say yes. Let one thing stay simple.',
@@ -1385,6 +1396,23 @@ export function weekTwoThreads(s: GameState): string[] {
     lines.push('The shelf is still standing in its place in the room.');
   else lines.push('The unfinished shelf parts are still taking up space on the floor.');
   const rang = s.pages.filter((pg) => pg.day >= 8 && pg.kept.includes(LABEL.mum)).length;
+  if (hasPlaytestCorrections(s.version)) {
+    const count = ['none', 'one', 'two', 'three', 'four', 'five'][rang] ?? String(rang);
+    lines.push(`Dilan kept ${count} of her promised calls to Mum this week.`);
+    lines.push(
+      f.letter === 'sign'
+        ? 'On Saturday the building office sent a receipt. It had received her signed copy on time.'
+        : 'On Saturday the building office texted that Friday’s deadline had passed without her signed copy. She would have to ring on Monday to ask for another copy.',
+    );
+    lines.push(
+      f.aylin === 'yes' && f.close === 'stay'
+        ? 'On Saturday Aylin replied to the apology Dilan sent after staying at the depot: “Tea tomorrow instead?”'
+        : f.aylin === 'yes' && f.earlyBus
+          ? 'On Saturday Aylin texted about Friday’s tea. Dilan had left her scarf on the kitchen chair.'
+          : 'They hadn’t met for tea on Friday. On Saturday Aylin texted to suggest another day.',
+    );
+    return lines;
+  }
   lines.push(
     rang >= 4
       ? 'Mum has stopped saying “no need to call”. She just says “there you are”.'

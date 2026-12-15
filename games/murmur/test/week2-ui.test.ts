@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anotherWeek, cloneState, replay, step } from '../src/sim/game.ts';
+import { anotherWeek, cloneState, GAME_VERSION, replay, step } from '../src/sim/game.ts';
 import { firstWeek, importRun, setupWeekTwoBrowser, weekTwoBrowser } from './week2-ui-shared.ts';
 
 setupWeekTwoBrowser();
@@ -9,7 +9,7 @@ describe('a played first week', () => {
     'plays and replays seed %i through the normal inputs',
     (seed) => {
       const s = firstWeek(seed);
-      expect(s.version).toBe('0.10.3');
+      expect(s.version).toBe(GAME_VERSION);
       expect(s.phase).toBe('end');
       expect(s.day).toBe(6);
       expect(s.inputs.some((i) => i.kind === 'say' && i.insist)).toBe(false);

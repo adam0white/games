@@ -656,6 +656,11 @@ button:focus-visible {
 .sday .missed {
   color: var(--ink-soft);
 }
+@media (max-width: 699px) {
+  .sday {
+    font-size: 1.0625rem;
+  }
+}
 .sday .tick {
   width: 12px;
   height: 11px;
@@ -1234,6 +1239,9 @@ summary {
 }
 .page .toast {
   position: static;
+  max-height: none;
+}
+.day #save-warning {
   max-height: none;
 }
 #admission-error {

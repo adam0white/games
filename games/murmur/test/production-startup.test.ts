@@ -46,7 +46,7 @@ for (const engine of [chromium, webkit])
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();
         await page.locator('#hush').waitFor({ timeout: 30_000 });
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.3');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.10.6');
         expect(await overflow()).toBe(false);
         for (const selector of ['#menu', '#hush']) {
           const box = await page.locator(selector).boundingBox();
@@ -81,9 +81,9 @@ it('opens, plays and reports unsaved choices when the browser blocks site storag
     await expect(page.locator('body').innerText()).resolves.toContain('Two Voices');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await page.locator('#hush').waitFor({ timeout: 30_000 });
-    await page.locator('[data-tutorial-skip]').first().click();
-    await expect.poll(() => page.locator('[data-tutorial-skip]').count()).toBe(0);
+    expect(await page.locator('[data-tutorial-skip]').count()).toBe(0);
     await page.locator('#hush').click();
+    expect(await page.evaluate(() => window.__murmur.state?.inputs.at(-1)?.kind)).toBe('quiet');
     await expect
       .poll(() => page.locator('body').innerText(), { timeout: 10_000 })
       .toContain('could not be saved');
@@ -278,8 +278,8 @@ it('starts each current optional route through Other ways to begin', async () =>
   const browser = await chromium.launch();
   try {
     for (const [selector, edition] of [
-      ['#next-edition', '0.10.4'],
-      ['#outcomes-edition', '0.10.5'],
+      ['#next-edition', '0.10.7'],
+      ['#outcomes-edition', '0.10.8'],
     ]) {
       const context = await browser.newContext({
         viewport: { width: 360, height: 690 },
