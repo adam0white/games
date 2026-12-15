@@ -18,7 +18,14 @@ const CSS = `.kit-keys { position: fixed; left: 50%; bottom: calc(10px + env(saf
 let styled = false;
 const boards = [];
 
-export const keyFocus = el => document.activeElement === el && el.matches(':focus-visible');
+// ?keys=1 on any page (docs/agent-play.md): for a player or an agent that drives the game by keys but focuses with a click.
+// The board counts as keyboard-focused whenever it has focus, so the ring and the key line show; and a board on top takes
+// focus when nothing else has it, after any click and at load. Off by default: touch and mouse play look as before.
+let assist = false;
+try { assist = new URLSearchParams(location.search).get('keys') === '1'; } catch { /* no location: a test or a worker */ }
+export const keyAssist = () => assist;
+
+export const keyFocus = el => document.activeElement === el && (assist || el.matches(':focus-visible'));
 
 // The board the player now sees: shown, and the top element at its centre (no menu or card over it).
 function onTop(el) {
@@ -28,7 +35,7 @@ function onTop(el) {
 }
 const lost = () => { const a = document.activeElement; return !a || a === document.body || a === document.documentElement || !a.isConnected || !(a.checkVisibility ? a.checkVisibility({ visibilityProperty: true }) : a.getClientRects().length); };
 function afterKeyPress(e) {
-  if (e.detail !== 0 || !e.target?.closest?.('button, [role=button], input[type=button], input[type=submit]')) return; // a tap or a click: detail 1
+  if (!assist && (e.detail !== 0 || !e.target?.closest?.('button, [role=button], input[type=button], input[type=submit]'))) return; // a tap or a click: detail 1
   let tries = 0;
   const look = () => {
     if (!lost() || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return;
@@ -49,6 +56,7 @@ export function keyBoard(el, text) {
   el.addEventListener('focus', () => requestAnimationFrame(show));
   el.addEventListener('blur', show);
   update();
+  if (assist) { let tries = 0; const first = () => { if (onTop(el) && lost()) el.focus({ preventScroll: true }); else if (++tries < 120) requestAnimationFrame(first); }; requestAnimationFrame(first); }
   return { update, el: tip };
 }
 
