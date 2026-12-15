@@ -72,3 +72,11 @@ One run each, seed 1000. Each cell gives suggestions landed, promises kept and t
 **People rule:** it applies to week one only. Its four tests name week-one moments. Weeks two and three keep the old rule, which looks at promises alone.
 
 **Still weak:** week three stays at 95%, above the 90% ceiling set for week one. Week two's Tuesday is 4/7 (57%). A silent third week is kept at 6/10. The old edition's silent third week was not measured. One seed cannot show how much these vary.
+
+## Older editions
+
+The same mixed run of taps, holds and silence (seed 1000) was played on the branch's starting commit and on this one. The final states were identical: one full week of 0.10.0, 0.10.3, 0.10.4, 0.10.6, 0.10.7 and 0.10.8, and three full weeks of 0.10.7. The pinned hashes in `test/hf4-dispatch.test.ts` cover Monday only.
+
+## Time to open a saved week
+
+Opening a finished week took about 20 seconds in a development build on a busy machine. The save check replays the week several times before it opens. That check was not changed. From Tuesday on, the Resume button now says "Opening your week…" while it runs.
