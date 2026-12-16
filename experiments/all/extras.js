@@ -53,8 +53,8 @@ async function build(opts) {
   // including deleting the stored player id when it is switched off. The root page itself records nothing.
   try {
     const { lab } = await part(import('/kit/lab.js'));
-    const rec = el('div', 'set-row set-rec'), link = el('a', '', t('privacy')); link.href = '/about/' + (two(opts.lang()) === 'tr' ? '#gizlilik' : '#privacy');
-    (recorder ??= lab('small', { trace: false, lang: opts.lang })).toggle(rec); rec.append(link); body.append(rec);
+    const rec = el('div', 'set-row set-rec');
+    (recorder ??= lab('small', { trace: false, lang: opts.lang })).toggle(rec); body.append(rec);
   } catch { /* no recording row */ }
   // About, Privacy and the feed: the rooms have no footer of their own.
   const foot = el('p', 'sheet-foot'), tr = two(opts.lang()) === 'tr';

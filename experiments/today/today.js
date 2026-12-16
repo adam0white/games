@@ -1,12 +1,12 @@
-// /today/, the Today room: the day, how long it lasts, how many dailies are done, Lantern's river large, the other dailies
-// as pictures and tonight's three small games (three.js), on one screen. Reads every game's save (dailies.js) and writes
+// /today/, the Daily room: the blanket, the dailies in order and tonight's three small games (three.js), on one screen.
+// Reads every game's save (dailies.js) and writes
 // nothing. "2 of 7 done" counts today only: no streak and no count of days (owner rule, 2026-11-30). The boards, clubs and
 // news are in the Party room (/party/, 2026-12-16).
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
 import { today as dailiesNow, dailyDateKey, utcDay, listDailies, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
-import { model, fetchPulse, parLine, el } from './pulse.js';
+import { model, fetchPulse, el } from './pulse.js';
 import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
 import { rooms } from '/all/rooms.js';
@@ -29,7 +29,6 @@ export function untilNext(now = Date.now()) {
 }
 // "22 h 4 min": a quiet countdown, to the minute (two reviews, 2026-12-16: running seconds read as a deadline).
 const leftText = () => { const { h, m } = untilNext(); return h ? t('hm', { h: num(h), m: num(m) }) : t('m', { m: num(Math.max(1, m)) }); };
-const PREVIEW = '/all/previews/lantern';
 
 function readDevice() {
   const now = new Date();
@@ -43,23 +42,7 @@ const statusOf = d => d.locked ? t('locked_' + d.slug, { n: num(GRAPEVINE_DAILY_
 const hrefOf = d => withLang(d.locked ? d.href.replace(/\?daily=1$/, '') : d.href, lang());
 
 
-// Lantern's Today's river, big with its art: the one daily the room leads with.
-function drawFeatured(d) {
-  const box = $('featured'); box.replaceChildren(); if (!d) return;
-  const a = el(document, 'a', 'feat' + (d.done ? ' done' : '')); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
-  const img = el(document, 'img');
-  for (const [k, v] of [['sizes', '(max-width: 899px) calc(100vw - 32px), 560px'], ['srcset', `${PREVIEW}-m.webp 320w, ${PREVIEW}.webp 640w, ${PREVIEW}-l.webp 960w`], ['src', PREVIEW + '-m.webp'], ['alt', ''], ['width', '640'], ['height', '800'], ['decoding', 'async']]) img.setAttribute(k, v);
-  const text = el(document, 'span', 'feat-text');
-  text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())), el(document, 'span', 'line', t('featLine')));
-  const river = pulse?.river;
-  if (river?.rows[0]) text.append(el(document, 'span', 'target', t('featBest', { s: num(river.rows[0].s) })));
-  else if (river?.par) text.append(parLine(document, river.par, { t, num }));
-  if (d.done) text.append(el(document, 'span', 'status', '✓ ' + (d.best ? t('best', { v: t(d.best[0], { n: num(d.best[1]) }) }) : t('done'))));
-  a.append(img, text, el(document, 'span', 'play', d.done ? t('playAgain') : t('play')));
-  box.append(a);
-}
-
-// The other dailies: a picture each, its name on it, and in the corner the food it brings to the picnic; once played, the food
+// The dailies: a picture each, its name on it, and in the corner the food it brings to the picnic; once played, the food
 // is on the blanket and a ✓ stands there.
 function dailyTile(d) {
   const li = el(document, 'li', 'daily' + (d.done ? ' done' : '') + (d.locked ? ' locked' : ''));
@@ -69,28 +52,31 @@ function dailyTile(d) {
   // On the picture: what was done, or when a locked one opens. "No result saved" needs no words on a picture to press.
   const said = d.locked ? statusOf(d) : d.done ? (d.best ? t(d.best[0], { n: num(d.best[1]) }) : t('done')) : '';
   if (said) text.append(el(document, 'span', 'status', said));
+  if (d.slug === 'lantern') text.append(el(document, 'span', 'river-stat'));
   a.append(artFrame(document, d.slug));
   if (d.done) { const mark = el(document, 'span', 'mark', '✓'); mark.setAttribute('aria-hidden', 'true'); a.append(mark); }
   else if (!d.locked) { const food = el(document, 'span', 'brings'); food.setAttribute('aria-hidden', 'true'); foodOn(food, d.slug); a.append(food); }
   a.append(text); a.setAttribute('aria-label', `${t('d_' + d.slug)}, ${gameName(d.slug, lang())}. ${statusOf(d)}`);
   li.append(a); return li;
 }
-// The boards' answer changes the river alone; the other dailies and the blanket stay as they are (a food may be mid-drop).
+// Keep the tiles and their focus when the boards answer. The river always holds room for its score.
 function drawRiver() {
-  const had = document.activeElement?.closest?.('#featured a');
-  drawFeatured(state[0]); if (had) document.querySelector('#featured a')?.focus();
+  const slot = document.querySelector('.river-stat'), river = pulse?.river;
+  if (!slot) return;
+  slot.textContent = river?.rows[0] ? t('riverBest', { s: num(river.rows[0].s) }) : river?.par ? t('riverPar', { s: num(river.par.s) }) : '';
+  const tile = slot.closest('a'), d = state[0];
+  tile.setAttribute('aria-label', [t('d_lantern') + ', ' + gameName(d.slug, lang()), statusOf(d), slot.textContent].filter(Boolean).join('. '));
 }
-const blanket = picnic({ t, lang, gameName, siteName, dateText: () => utcDate(lang(), { day: 'numeric', month: 'short' }) });
+const blanket = picnic({ t, lang, num, gameName, siteName, hrefOf, dateText: () => utcDate(lang(), { day: 'numeric', month: 'short' }) });
+$('featured').append(blanket.panel);
 function drawDailies() {
   // The links are drawn again on a return to the page: keep keyboard focus on the same daily (by its slug), not on <body>.
-  const had = document.activeElement?.closest?.('#featured a, #dailies a')?.dataset.slug;
-  const [first, ...rest] = state, open = state.filter(d => !d.locked), n = open.filter(d => d.done).length;
-  drawFeatured(first);
+  const had = document.activeElement?.closest?.('#dailies a')?.dataset.slug;
   blanket.draw(utcDay(), state);
-  $('dailies').replaceChildren(...rest.map(dailyTile), blanket.li); $('dailies').dataset.n = String(rest.length);
-  $('dayDone').hidden = !n; $('dayDone').textContent = t('dayDone', { n: num(n), of: num(open.length) });
-  fillArt($('dailies').parentNode);
-  if (had) document.querySelector(`#featured a[data-slug="${had}"], #dailies a[data-slug="${had}"]`)?.focus();
+  $('dailies').replaceChildren(...state.map(dailyTile));
+  drawRiver();
+  fillArt($('dailies'));
+  if (had) document.querySelector(`#dailies a[data-slug="${had}"]`)?.focus({ preventScroll: true });
 }
 // When the dailies change: at the UTC midnight. The dailies that still follow the phone's own midnight are named once
 // (until kit/daily.js SHARED_DAY_FROM, then nothing is left to say).

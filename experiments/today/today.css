@@ -10,27 +10,14 @@ ul.dailies, ul.feed, ul.news, ol.rows { list-style: none; margin: 0; padding: 0;
 .day-date, .day-next { margin: 0; color: var(--dim); font: 500 13.5px/1.3 var(--sans); }
 .day-date { grid-row: 2; } .day-next { display: grid; justify-items: end; gap: 3px; grid-row: 1 / 3; grid-column: 2; align-self: end; font-variant-numeric: tabular-nums; }
 .day-clock { white-space: nowrap; } .day-clock b { color: var(--amber); font: 700 16px/1.2 var(--sans); font-variant-numeric: tabular-nums; }
-.day-done { color: #9ad1c4; font-weight: 600; }
 .invite { display: none; }
 .day-local { display: none; font-size: 13px; }
 
-/* Today's dailies: the river large, the others as pictures with their names on them. The pictures take the room that is left. */
+/* The blanket and the grid of dailies keep their space while pictures and scores arrive. */
 .today-page .day-games { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.featured { flex: 3 1 130px; display: flex; min-height: 130px; }
-.feat { position: relative; flex: 1 1 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid #ffd9a055; border-radius: 20px; overflow: hidden; background: #0f1420; text-decoration: none; font-family: var(--sans); }
-.feat img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 68%; }
-.feat::before { content: ''; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, #0b0d14e0 0%, #0b0d1480 55%, #0b0d1400 100%), linear-gradient(#0b0d1400 30%, #0b0d14b0 100%); }
-.feat .feat-text, .feat .play { position: relative; z-index: 2; }
-.feat .feat-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--paper); }
-.feat .what { font: 400 25px/1.15 var(--serif); color: var(--amber); }
-.feat .game, .feat .line { color: var(--paper); font-size: 14px; }
-.feat .line { display: none; }
-.feat .target, .feat .par { color: var(--amber); font-size: 14px; margin: 0; }
-.feat .status { font: 600 13.5px/1.35 var(--sans); color: #9ad1c4; }
-.today-page .feat .play { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 99px; background: var(--amber); color: #1a1408; font: 600 16px/1 var(--sans); white-space: nowrap; }
-.today-page .feat.done .play { background: #0b0d14cc; color: var(--paper); border: 1px solid #ffffff40; }
-.dailies { flex: 2 1 160px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); gap: 8px; }
-.dailies[data-n="7"], .dailies[data-n="8"] { grid-auto-rows: minmax(62px, 1fr); flex-grow: 4; }
+.today-page .day-date { min-height: 1.3em; }
+.featured { flex: 3 1 184px; display: flex; min-height: 184px; }
+.dailies { flex: 4 1 184px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(56px, 1fr); gap: 8px; }
 .dailies .daily { display: flex; min-width: 0; }
 
 .today-page .dailies a.go { position: relative; flex: 1 1 auto; align-self: stretch; display: flex; align-items: flex-end; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #151823; color: var(--paper); text-decoration: none; }
@@ -39,12 +26,16 @@ ul.dailies, ul.feed, ul.news, ol.rows { list-style: none; margin: 0; padding: 0;
 .dailies .daily .text { position: relative; z-index: 1; display: grid; gap: 1px; min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 8px 7px; font: 12px/1.2 var(--sans); text-shadow: 0 1px 3px #000; }
 .dailies .daily .what { font: 600 13px/1.15 var(--sans); overflow-wrap: anywhere; }
 .dailies .daily .game { color: #d8d1c4; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dailies .daily .status { color: #9ad1c4; font: 600 11.5px/1.2 var(--sans); }
+.dailies .daily .status, .river-stat { color: #9ad1c4; font: 600 11.5px/1.2 var(--sans); }
+.river-stat { min-height: 1.2em; color: var(--amber); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 699px) {
+  .dailies [data-slug="lantern"] .game, .dailies .done .river-stat { display: none; }
+}
 .dailies .daily .mark { position: absolute; z-index: 2; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #9ad1c4; color: #0b0d14; font: 700 12px/1 var(--sans); }
 .dailies .daily .brings { position: absolute; z-index: 2; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%; background: center / 18px no-repeat #0b0d14a8; }
 .dailies .daily.done a.go { border-color: #9ad1c488; }
 .dailies .daily.locked .dthumb { opacity: .4; } .dailies .daily.locked .status { color: #d8d1c4; font-weight: 500; }
-.dailies a.go:hover, .feat:hover, .three-game:hover { border-color: #ffd9a0; }
+.dailies a.go:hover, .three-game:hover { border-color: #ffd9a0; }
 
 
 /* The boards. */
@@ -154,7 +145,9 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 @keyframes rs-flicker { from { opacity: .78; } to { opacity: 1; } }
 @keyframes rs-twinkle { from { opacity: .5; } to { opacity: .9; } }
 
-/* Tonight's three small games under the dailies (three.js): a picture, a name and the kind of stop each. */
+/* Tonight's three small games under the dailies. Hold the row while its module loads. */
+.today-page #three { min-height: 88px; }
+@media (min-width: 700px) { .today-page #three { min-height: 92px; } }
 .three-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
 .three-head h2 { margin: 0; font: 600 14px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--paper); }
 .three-all { position: relative; font: 500 13px/1.2 var(--sans); text-underline-offset: 3px; } .three-all::after { content: ''; position: absolute; inset: -14px -8px; }
@@ -172,46 +165,41 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 @media (min-width: 700px) {
   .day-head h1 { font-size: 34px; } .day-date, .day-next { font-size: 15px; } .invite, .day-local { display: block; } .invite { color: var(--paper); font: 15px/1.45 var(--sans); }
   .dailies .daily .text { padding: 8px 12px 10px; } .dailies .daily .what { font-size: 16px; } .dailies .daily .game, .dailies .daily .status { font-size: 13px; }
-  .feat { padding: 20px; } .feat .what { font-size: 34px; } .feat .line { display: block; } .feat .game, .feat .target, .feat .par, .feat .status { font-size: 15px; }
   .three-text { font-size: 15px; } .three-text small { font-size: 13px; } .three-art { width: 48px; height: 48px; } .three-head h2 { font-size: 16px; }
   .three-sign { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffd9a022; color: var(--amber); font: 600 14px/1 var(--sans); }
 }
-/* Room for the river beside the others. */
-@media (min-width: 900px) and (min-height: 560px) { .today-page .day-games { flex-direction: row; gap: 14px; max-height: 620px; } .featured { flex: 5 1 0; } .dailies { flex: 6 1 0; gap: 12px; } .feat { flex-wrap: wrap; } }
-/* On a phone a river already played says the player's own best, not the par as well. */
-@media (max-width: 699px) { .feat.done .par, .feat.done .target { display: none; } .feat { padding: 12px 14px; } }
-@media (max-width: 699px) and (max-height: 700px) { .dailies[data-n="7"], .dailies[data-n="8"] { grid-auto-rows: minmax(58px, 1fr); gap: 6px; } .today-page main { gap: 8px; padding-bottom: 8px; } .featured { min-height: 112px; flex-basis: 112px; } }
-/* A short phone: the river gives its room first. */
-@media (max-width: 699px) and (max-height: 620px) { .today-page main { gap: 7px; padding-bottom: 4px; } .featured { flex-basis: 104px; min-height: 104px; } .dailies { grid-auto-rows: minmax(66px, 1fr); flex-basis: 140px; } .day-head h1 { font-size: 24px; } .three-head { min-height: 24px; } }
-/* A phone on its side: the river on the left, the others beside it; tonight's three are a short scroll below. */
-@media (min-width: 560px) and (max-height: 559px) { .today-page .invite, .today-page .day-local { display: none; } .today-page .day-games { flex-direction: row; min-height: 210px; } .featured { flex: 5 1 0; } .dailies { flex: 6 1 0; } }
+/* Put the blanket beside the dailies on a wide screen. */
+@media (min-width: 900px) { .today-page .day-games { flex-direction: row; gap: 14px; max-height: 620px; } .featured { flex: 5 1 0; } .dailies { flex: 6 1 0; gap: 12px; } }
+@media (max-width: 899px) and (max-height: 740px) {
+  .dailies { gap: 6px; }
+  .today-page main { gap: 8px; padding-bottom: 8px; }
+  .today-page .invite, .today-page .day-local { display: none; }
+  .dailies .daily.done .game { display: none; }
+}
+@media (max-width: 699px) and (max-height: 620px) { .today-page main { gap: 7px; padding-bottom: 4px; } .day-head h1 { font-size: 24px; } .three-head { min-height: 24px; } }
+@media (min-width: 620px) and (max-width: 899px) and (max-height: 559px) { .today-page .day-games { flex-direction: row; min-height: 210px; } .featured { flex: 5 1 0; } .dailies { flex: 6 1 0; } }
 
-/* The picnic (picnic.js): a checked cloth that fills what is left of the grid's last row; foods land on it, a visitor stands at its edge. */
-.dailies .picnic { grid-column: span 3; display: flex; min-width: 0; }
-.dailies[data-n="4"] .picnic, .dailies[data-n="7"] .picnic { grid-column: span 2; } .dailies[data-n="5"] .picnic, .dailies[data-n="8"] .picnic { grid-column: span 1; }
-.cloth { position: relative; flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; align-items: center; gap: 0 4px; min-width: 0; padding: 5px 8px; border: 1px solid #ffffff55; border-radius: 14px; overflow: hidden; overflow: clip; color: #3a1d16; font-family: var(--sans);
-  background: repeating-linear-gradient(0deg, #d9534a3d 0 14px, #d9534a00 14px 28px), repeating-linear-gradient(90deg, #d9534a3d 0 14px, #d9534a00 14px 28px), #fbf1df; }
-.foods { display: flex; align-items: center; min-width: 0; } .foods:empty { display: none; }
-.food { flex: 0 1 34px; min-width: 0; aspect-ratio: 1; background: center / contain no-repeat; filter: drop-shadow(0 2px 1px #3a1d1650); }
-.picnic-line { grid-column: 1 / -1; justify-self: start; margin: 0; padding: 2px 6px; border-radius: 8px; background: #fbf1dfe8; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
-.foods:empty + .picnic-line { grid-row: 1 / 3; }
-.visitor { grid-row: 1; grid-column: 2; width: 44px; height: 44px; margin: -6px -4px -6px 0; padding: 5px; border: 0; background: center / 34px no-repeat; cursor: pointer; touch-action: manipulation; } .visitor[hidden], .picnic-share[hidden] { display: none; }
-/* The button is drawn low so the foods keep their room; its touch area is 44 px tall. */
-.picnic-share { position: relative; grid-row: 2; grid-column: 1 / -1; justify-self: start; min-height: 28px; padding: 0 12px; border: 0; border-radius: 99px; background: #3a1d16; color: #fbf1df; font: 600 13.5px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
-.picnic-share::after { content: ''; position: absolute; inset: -8px 0; }
-.whole:not(.says) .picnic-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .whole.says .picnic-share { visibility: hidden; } .whole.says .picnic-line { grid-row: 2; }
-.visitor:focus-visible, .picnic-share:focus-visible { outline: 3px solid #3a1d16; outline-offset: -3px; border-radius: 12px; }
-/* A blanket one tile wide (five or eight other dailies): its words cover the cloth for a moment when asked for, and Share is one short word. */
-.dailies[data-n="5"] .picnic.says .picnic-line, .dailies[data-n="8"] .picnic.says .picnic-line { grid-row: 1 / -1; position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; padding: 2px 6px; background: #fbf1dff7; text-align: center; font-size: 12px; }
-.dailies[data-n="5"] .foods, .dailies[data-n="8"] .foods { flex-wrap: wrap; align-content: center; } .dailies[data-n="5"] .food, .dailies[data-n="8"] .food { flex: 0 0 19px; }
-.dailies[data-n="5"] .share-ready, .dailies[data-n="8"] .share-ready { display: none; }
-@media (max-width: 699px) and (max-height: 700px) { .dailies[data-n="5"] .food, .dailies[data-n="8"] .food { flex-basis: 14px; } .dailies[data-n="5"] .visitor, .dailies[data-n="8"] .visitor { height: 30px; margin: 0 -4px 0 0; background-size: 24px; } .dailies[data-n="5"] .picnic-share, .dailies[data-n="8"] .picnic-share { min-height: 22px; font-size: 12px; } }
-.dailies[data-n="5"] .picnic:not(.says) .picnic-line, .dailies[data-n="8"] .picnic:not(.says) .picnic-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .dailies[data-n="5"] .visitor, .dailies[data-n="8"] .visitor { width: 30px; padding: 2px; }
+/* The featured blanket. Dishes fill the same cells before and after their daily is played. */
+.picnic { display: flex; flex: 1; min-width: 0; }
+.cloth { position: relative; flex: 1; display: grid; grid-template-rows: auto minmax(92px, 1fr) 44px; gap: 4px; min-width: 0; padding: 7px 9px; border: 1px solid #ffffff75; border-radius: 20px; overflow: hidden; overflow: clip; color: #3a1d16; font-family: var(--sans);
+  background: repeating-linear-gradient(0deg, #d9534a26 0 19px, #d9534a00 19px 38px), repeating-linear-gradient(90deg, #d9534a26 0 19px, #d9534a00 19px 38px), #fbf1df; }
+.picnic-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 6px; padding: 0 4px; }
+.picnic-head h3 { margin: 0; font: italic 700 20px/1.15 var(--serif); }
+#dayDone { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (min-width: 700px) { .day-clock b { font-size: 20px; } }
+.foods { display: grid; grid-template-columns: repeat(5, minmax(44px, 74px)); grid-template-rows: repeat(2, minmax(44px, 74px)); place-items: center; place-content: center; gap: 4px; min-width: 0; }
+.foods .food, .foods .dish { box-sizing: border-box; display: grid; place-items: center; height: 100%; max-width: 100%; min-width: 44px; min-height: 44px; padding: 0; aspect-ratio: 1; border: 0; border-radius: 50%; background: center / 86% no-repeat; cursor: pointer; touch-action: manipulation; }
+.foods .food { filter: drop-shadow(0 2px 1px #3a1d1650); }
+.foods .dish { border: 1.5px dashed #8c5c467a; background-color: #fff9ef66; }
+.dish-art { width: 85%; height: 85%; background: center / contain no-repeat; opacity: .32; filter: grayscale(1); }
+.picnic-footer { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.picnic-line { flex: 1; margin: 0; padding: 3px 6px; border-radius: 8px; background: #fbf1dfe8; font: 600 12.5px/1.25 var(--sans); }
+.visitor { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: center / 36px no-repeat; cursor: pointer; touch-action: manipulation; }
+.picnic-share { flex: none; min-width: 44px; min-height: 44px; padding: 0 11px; border: 0; border-radius: 99px; background: #3a1d16; color: #fbf1df; font: 600 13.5px/1 var(--sans); cursor: pointer; touch-action: manipulation; }
+.picnic :is(a, button):focus-visible { outline: 3px solid #3a1d16; outline-offset: -3px; }
+@media (min-width: 900px) { .cloth { padding: 13px 16px; gap: 8px; } .picnic-head h3 { font-size: 28px; } #dayDone, .picnic-line { font-size: 14px; } }
 .petal { position: absolute; z-index: 3; top: -10px; left: var(--x); width: 7px; height: 10px; border-radius: 60% 10%; background: var(--c); opacity: 0; pointer-events: none; }
 @keyframes food-drop { 0% { transform: translateY(-46px) rotate(-30deg); opacity: 0; } 60% { transform: translateY(3px) scale(1.12, .88); opacity: 1; } 80% { transform: translateY(-4px); } }
 @keyframes visitor-hop { 35% { transform: translateY(-9px) rotate(-6deg); } 70% { transform: translateY(1px) scaleY(.93); } }
 @keyframes petal-fall { 10% { opacity: 1; } 100% { transform: translate(14px, 130px) rotate(300deg); opacity: 0; } }
-@media (prefers-reduced-motion: no-preference) { .food.drop { animation: food-drop .7s ease-out .35s backwards; } .visitor.hop, .food.hop, .whole .food { animation: visitor-hop .45s ease-out; } .petal { animation: petal-fall 1.7s ease-in var(--d) forwards; } }
-@media (min-width: 700px) { .food { flex-basis: 46px; } .picnic-line { font-size: 14px; } .picnic-share { min-height: 36px; font-size: 14.5px; } .visitor { width: 56px; height: 56px; background-size: 46px; } .cloth { padding: 10px 14px; } .day-clock b { font-size: 20px; } }
-/* A short phone: a played daily says its result in place of the game's name, and the blanket keeps one low row. */
-@media (max-width: 699px) and (max-height: 700px) { .dailies .daily.done .game { display: none; } .cloth { padding: 3px 7px; } .visitor { width: 38px; height: 38px; } .picnic-line { font-size: 12px; padding: 1px 5px; } .picnic-share { min-height: 26px; } .food { flex-basis: 28px; } }
+@media (prefers-reduced-motion: no-preference) { .food.drop { animation: food-drop .7s ease-out .35s backwards; } .visitor.hop, .food.hop { animation: visitor-hop .45s ease-out; } .petal { animation: petal-fall 1.7s ease-in var(--d) forwards; } }

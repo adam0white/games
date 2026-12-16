@@ -5,7 +5,7 @@
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style><!-- the crossfade between rooms (all/rooms.css); here because the browser asks before a stylesheet has arrived -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d14">
-<meta name="description" content="What is new, this week's shared river, clubs for friends, today's tables and the games you have opened.">
+<meta name="description" content="What is new, this week's shared river, clubs for friends, today's tables and the stickers you've earned by playing.">
 <title>Party · Pocket Picnic Party</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pocket Picnic Party">
@@ -22,6 +22,9 @@
 <link rel="icon" href="/all/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="New at Pocket Picnic Party" href="/feed.xml">
+<link rel="modulepreload" href="/all/rooms.js">
+<link rel="modulepreload" href="/party/party.js">
+<link rel="modulepreload" href="/today/river.js">
 <link rel="stylesheet" href="/all/hub.css">
 <link rel="stylesheet" href="/all/rooms.css">
 <link rel="stylesheet" href="/today/today.css">
@@ -40,7 +43,7 @@
   <a href="/small/" data-room="small"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4.5h14V13a7 7 0 0 1-14 0z"/><path d="M5 8.6h14"/><path d="M12 12v3.4M10.3 13.7h3.4"/></svg><span class="rname">Pocket</span></a>
   <a href="/" data-room="games"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 10.5h17L18.8 19a1.4 1.4 0 0 1-1.4 1.1H6.6A1.4 1.4 0 0 1 5.2 19z"/><path d="M7 10.5a5 5 0 0 1 10 0"/><path d="M9 14v2.6M12 14v2.6M15 14v2.6"/></svg><span class="rname">Picnic</span></a>
   <a href="/today/" data-room="today"><span class="rday" aria-hidden="true"><span class="rmark" hidden></span></span><span class="rname">Daily</span><span class="rsr"></span></a>
-  <a href="/party/" data-room="party" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5c5 4.5 13 4.5 18 0"/><path d="M5.2 6.7l.9 4.6 3-3.1M10.4 8.3l1.6 4.4 1.6-4.4M14.9 8.2l3 3.1.9-4.6"/><path d="M6 20h12M8.5 20l1-4h5l1 4"/></svg><span class="rname">Party</span><span class="rmark" aria-hidden="true" hidden></span><span class="rsr"></span></a>
+  <a href="/party/" data-room="party" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 21 4-12 8 8-12 4ZM6 15l3 4m3-8 3-3m1 5 4-1M11 6l1-3m5 3 3-3m0 5h1"/></svg><span class="rname">Party</span><span class="rmark dot" aria-hidden="true" hidden></span><span class="rsr"></span></a>
 </nav>
 <main>
   <div class="day-head">
@@ -50,8 +53,10 @@
   <!-- Everything current, one screen (owner, 2026-12-16: "Change the News to be a better hub", "friend groups, news, and
        what else"): the river everyone shares, four tiles that say how things stand, and the news. A tile opens its part in
        a sheet (party.js; the dialogs below); With a friend opens that view of Pocket. -->
-  <!-- Lantern's weekly co-op river (today/river.js fills it; hidden until the server answers). -->
-  <section id="river" class="river" hidden></section>
+  <section id="river" class="river" aria-labelledby="h-river">
+    <h2 id="h-river">Light the long river</h2>
+    <div class="river-card"><a class="river-go" href="/lantern/">Play Lantern</a></div>
+  </section>
   <div class="tiles">
     <a class="tile" href="#clubs" id="t-clubs" aria-haspopup="dialog"><span class="tile-art" aria-hidden="true"></span><b data-i18n="clubsTitle">Your clubs</b><span class="tile-line" id="clubsLine"></span></a>
     <a class="tile" href="#tables" id="t-tables" aria-haspopup="dialog"><span class="tile-art" aria-hidden="true"></span><b data-i18n="boards">Today's scores</b><span class="tile-line" id="tablesLine"></span></a>

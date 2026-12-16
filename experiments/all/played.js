@@ -14,8 +14,7 @@
 //                below): ms for a main game, the small home's day form for a small game, so marks.js reads its own form.
 //                kit/home.js homeStarted writes the UTC day when a run starts in a game wrapped with home() and the
 //                game has no entry yet (2026-12-15), so a game reached by a direct link is not "New".
-//                It is the only evidence for Haul and Crumbwar (served from another origin for now) and for Exile (a Unity
-//                build that saves to IndexedDB, which this page cannot read without opening it).
+//                It can place a game in Continue, including games whose saves are on another origin.
 //   Each main game's own save. The Fox Ate the Moon keeps a timestamp, Lantern a day.
 //     lantern        the game's own newcomer test, negated (lantern/index.html 1828): lantern-tutorial (written when How to
 //                    play starts, 1837), lantern-bank (a number, written at the end of every run, 2088) or lantern-night
@@ -96,19 +95,24 @@ export function openedAt(v) {
 // save), at most n.
 export const RECENT = 14 * 864e5;
 export function playedGames(store, games, n = ROW, now = Date.now()) {
+  return recentGames(store, games, n, now);
+}
+function recentGames(store, games, n, now, earned = null) {
   const results = obj(json(store, RESULTS)) ?? {}, opened = obj(json(store, OPENED)) ?? {};
   const out = [];
   games.forEach((game, i) => {
     try {
       const slug = game.slug, times = [];
       const r = Object.hasOwn(results, slug) ? obj(results[slug]) : null;
+      const own = SAVES[slug]?.(store) ?? null, finished = num(r?.runs) > 0;
+      const saved = earned && (earned.has(slug) || stickerSave(store, slug));
+      if (earned && !(finished || own || saved)) return;
       if (r) times.push(ms(r.at));
       if (Object.hasOwn(opened, slug)) times.push(openedAt(opened[slug]));
-      const own = SAVES[slug]?.(store) ?? null;
       if (own) times.push(own.at);
       const known = times.filter(t => t !== null);
       if (known.length) out.push({ slug, at: Math.min(now, Math.max(...known)), i });
-      else if (own || (r && num(r.runs) > 0)) out.push({ slug, at: null, i });
+      else if (own || finished || saved) out.push({ slug, at: null, i });
     } catch { /* this game reads as not played */ }
   });
   const band = g => (g.at === null ? 1 : now - g.at <= RECENT ? 0 : 2);
@@ -116,8 +120,22 @@ export function playedGames(store, games, n = ROW, now = Date.now()) {
   return out.slice(0, n).map(({ slug, at }) => ({ slug, at }));
 }
 
-// Every game this browser has played, most recent first: playedGames without the row's limit (the root page's marks and shelf).
+// The root page's marks use the same evidence as Continue, without its row limit.
 export const playedAll = (store, games, now = Date.now()) => playedGames(store, games, games.length, now);
+
+// More save formats used only by the sticker book. Party also passes in Pocket's progress and the daily saves.
+const STORY_KEYS = {
+  glance: ['glance-cast-local-v3'],
+  murmur: ['murmur-week-v1', 'murmur-save-v1'],
+  pass: ['pass-save', 'pass-save-journal-v1', 'pass-save-v1', 'pass-save-v2', 'pass-save-v3'],
+  rope: ['games-rope.save.cast.v1'],
+  stairwell: ['stairwell:notebook'],
+};
+function stickerSave(store, slug) {
+  if (slug === 'haul') return num(text(store, 'haul:finished-casual')) > 0;
+  return STORY_KEYS[slug]?.some(key => obj(json(store, key))) ?? false;
+}
+export const earnedGames = (store, games, earned = new Set(), now = Date.now()) => recentGames(store, games, games.length, now, earned);
 
 // hub:opened after a press on the root page: the pressed game's time in ms, every other entry kept as it was. The small
 // home writes a UTC day for the games opened from it (small/marks.js markOpened) and reads only whether an entry exists
