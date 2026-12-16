@@ -139,27 +139,21 @@ payload, the old digest cannot distinguish the visit from progress and one more 
 | Account has newer saves | The account has a group missing here, or its version advanced while this device's copy stayed the same | Bring in the copy. Account sync records the received version and content. A database that needs to be opened first still waits. |
 | Account has a choice | Local and account copies diverged, a tab wrote pre-restore state, or joining club memberships would undo a choice | Pick a copy against the version the card showed. Visits to Party used to write a timestamp that looked like a divergent save. The timestamp now stays with its own browser. |
 
-The account planner has a separate legacy case. A server group containing only first-visit defaults can say it was
-brought in and appear again on reload. A mocked Lantern group containing only `lantern-start` produced waiting, taken,
-then waiting for the same version. The planner in `experiments/kit/account-sync.js` and the fetch and take paths in
-`experiments/kit/account.js` need to recognize a version already checked and found to have no progress.
+A server group that holds only first-visit defaults (an old Lantern group with nothing but `lantern-start`, say) is read
+once, noted at that version and never offered. A waiting copy that holds a real save is read once per version too.
 
 The dashboard's local reset clears only the selected games in this browser. An account copy can wait to be brought in
 and requires a separate choice. The account endpoint's unconditional group delete would race other devices, so local
 reset does not call it. Unity's shared `/idbfs` has no game owner in `groupOf` and stays outside these controls.
 
-After the old host is removed, remove `kit/moved.js`, `kit/move-page.js`, the Worker's two-host move, handoff and
+What to remove with the old host (read from the code on 2026-12-16, not yet tried): `kit/moved.js`, `kit/move-page.js`, the Worker's two-host move, handoff and
 notice branches and helpers, and their tests in `scripts/move.test.mjs` and `kit/check/move.mjs`. Remove the transport
 and import helpers and the move markers in `kit/move.js` (keep their existing key exclusions until legacy markers are
 gone), and then the move-only switches and exclusions in `worker-settings.mjs`. Keep the collector, key ownership
 and freshness rules, which accounts and local save management still use, and keep `kit/save-export.js` and the archive
 save pages. The separately retired game hosts still use their own save redirects.
 
-The remaining player-facing host references outside Lane C are in the shared recording notice (`experiments/kit/lab.js`),
-the story games' privacy and character-shelf links (Glance, Murmur, Rope, Stairwell and Watch), Watch's game links,
-Haul and Crumbwar's link-preview tags, and `experiments/today/feed.js` and `experiments/kit/daycard.js` for feeds and
-shared cards. Keep the feed's existing entry IDs when changing the displayed title and author. The recording endpoint
-and the host checks still serve their existing roles.
+The feed's entry ids keep the old name on purpose: a feed reader uses them to tell new entries from old ones.
 
 **Routing cost.** Asset matching ignores the hostname, so the notice and the handoff need every page address to run
 the Worker on both hosts (`workerFirst` is `/*` minus file types). Files are still served by the assets alone. That is
