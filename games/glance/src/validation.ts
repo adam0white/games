@@ -1,7 +1,7 @@
 import { admitFile, admitNative, admitPublic, type FileContext } from './file-admission.ts';
 /** SCOPE: one worker owns each candidate Run and, after selection, the live Run.
  * Inspections and forecast memoization never authorize native/source admission. */
-import { type GameState, newGame, type WatchRules } from './sim/dam.ts';
+import { type GameState, newGame } from './sim/dam.ts';
 import {
   type DisplayOwner,
   displayOwner,
@@ -150,7 +150,7 @@ export class CandidateValidation {
       }
       if (kind === 'load') return (await admitPublic(value)).state;
       await validateChapter((value as any).chapter);
-      return newGame((value as any).seed, (value as any).chapter, (value as any).rules);
+      return newGame((value as any).seed, (value as any).chapter);
     }
     const connection = new Connection(progress, this.changed);
     if (operation !== undefined) this.operations.set(connection, operation);
@@ -180,7 +180,7 @@ export class CandidateValidation {
   load(value: unknown, progress: (message: string) => void = () => {}, operation?: symbol) {
     return this.prepare('load', value, progress, operation);
   }
-  create(seed: number, chapter?: Chapter, rules?: WatchRules, operation?: symbol) {
-    return this.prepare('create', { seed, chapter, rules }, () => {}, operation);
+  create(seed: number, chapter?: Chapter, operation?: symbol) {
+    return this.prepare('create', { seed, chapter }, () => {}, operation);
   }
 }

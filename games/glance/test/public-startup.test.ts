@@ -43,9 +43,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-// Removing the public default, dropping the chosen dam on retry, or clearing before
-// preparation would fail this actual App control; no fake HF acceptance is supplied.
-it('starts public rules directly and retains the physical dam and old save through failed preparation', async () => {
+// Clearing the save before the new week is prepared would fail this actual App control; no fake HF acceptance is
+// supplied.
+it('starts a week directly and keeps the old save through failed preparation', async () => {
   vi.stubGlobal('Worker', BrowserWorker);
   vi.stubGlobal('indexedDB', new IDBFactory());
   browser = new Window({ url: 'http://localhost:3000/' });
@@ -81,17 +81,11 @@ it('starts public rules directly and retains the physical dam and old save throu
   dispose = (await import('../src/ui/lab.ts')).lab.dispose;
   const click = (id: string) => required(document.getElementById(id)).click();
   start();
-  expect(document.getElementById('extended-watch')).toBeNull();
-  expect(document.getElementById('goal')?.textContent).toContain('twelve nights');
-  expect(document.getElementById('about')?.textContent).toContain('second Friday');
+  expect(document.getElementById('goal')?.textContent).toContain('five nights');
+  expect(document.getElementById('about')?.textContent).toContain('Monday to Friday');
   click('new');
-  await vi.waitFor(() =>
-    expect(_debug.state?.rules).toEqual({
-      edition: 'extended-2',
-      dam: 'valley',
-      outcomes: 'private-scenes-1',
-    }),
-  );
+  await vi.waitFor(() => expect(document.querySelector('.watch')).not.toBeNull());
+  click('menu');
   expect(document.querySelector('.continuity-notice')?.textContent).toContain('Dai');
   expect(document.querySelector('.continuity-notice')?.textContent).toContain('Wren');
   expect(document.querySelector('.continuity-notice')?.textContent).toContain(
@@ -130,9 +124,9 @@ it('starts public rules directly and retains the physical dam and old save throu
   click('to-title');
   click('cont');
   await vi.waitFor(() => expect(document.querySelector('.watch')).not.toBeNull());
+  click('menu');
   expect(document.querySelector('.continuity-notice')?.textContent).toContain('Wren');
-  expect(_debug.state?.outcomes).toBeDefined();
-  expect(_debug.state?.privateScenes).toBeDefined();
+  click('dialog-back');
 
   const old = JSON.stringify({
     run: exportCurrent(newGame(7)),
@@ -141,7 +135,6 @@ it('starts public rules directly and retains the physical dam and old save throu
     heads: [],
     sources: [],
   });
-  // A new page retains an old unmarked run literally, without stamping new rules.
   localStorage.setItem(LOCAL_KEY, old);
   dispose();
   vi.resetModules();
@@ -152,31 +145,20 @@ it('starts public rules directly and retains the physical dam and old save throu
   expect(localStorage.getItem(LOCAL_KEY)).toBe(old);
   click('cancel-new');
   expect(localStorage.getItem(LOCAL_KEY)).toBe(old);
-  const dam = required(document.querySelector<HTMLSelectElement>('#dam-choice'));
-  dam.value = 'upper';
   wire.fail = true;
   click('new');
   click('confirm-new');
   await vi.waitFor(() => expect(document.getElementById('retry-start')).not.toBeNull());
   expect(localStorage.getItem(LOCAL_KEY)).toBe(old);
-  dam.value = 'valley';
   wire.fail = false;
   click('retry-start');
-  await vi.waitFor(() => expect(_debug.state?.rules?.dam).toBe('upper'));
+  await vi.waitFor(() => expect(_debug.state?.seed).toBeGreaterThan(7));
   const current = await import('../src/sim/run.ts');
   const run = current.exportCurrent(required(_debug.state));
-  expect(run.state.rules).toEqual({ edition: 'extended-2', dam: 'upper', outcomes: 'private-scenes-1' });
   expect(current.exportCurrent(current.importCurrent(run))).toEqual(run);
   expect(
     exportCurrent(
-      replay(
-        run.seed,
-        run.inputs,
-        run.state.minute,
-        run.state.chapter ?? undefined,
-        run.state.rules,
-        run.state.applied,
-      ),
+      replay(run.seed, run.inputs, run.state.minute, run.state.chapter ?? undefined, run.state.applied),
     ),
   ).toEqual(run);
 });

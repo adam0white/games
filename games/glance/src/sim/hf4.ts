@@ -76,25 +76,7 @@ const actions = [
   'walk',
   'watch',
   'talk',
-  'visit',
-  'write',
-  'listen',
-  'read',
-  'view',
-  'cover',
-  'handover',
-  'correction',
-  'shift',
-  'family',
-  'private',
-  'rota',
-  'telescope',
-  'post',
-  'relief',
   'work',
-  'sky-walk',
-  'sky-watch',
-  'sky-return',
 ];
 const need = <T>(r: Result<T>): T => {
   if (!r.ok) throw Error(`${r.error.code} ${r.error.path}: ${r.error.message}`);
@@ -212,11 +194,6 @@ export class Watch {
               'verdict.modified': ['I’ll {alternative} instead, sir.'],
               'verdict.commanded': ['I’ll follow the order, sir.'],
             },
-            bilal: {
-              'verdict.assented': ['I can do that.'],
-              'verdict.complied': ['I’ll do as you ask.'],
-              'verdict.cannot': ['I cannot do that yet.'],
-            },
           },
           actions: Object.fromEntries(
             Object.entries({
@@ -231,47 +208,13 @@ export class Watch {
               walk: ['walk', 'walked', 'walking'],
               wait: ['keep this time free', 'kept this time free', 'keeping this time free'],
               rest: ['rest', 'rested', 'resting'],
-              work: ['travel for the briefing', 'travelled for the briefing', 'travelling for the briefing'],
-              shift: ['attend the joint work', 'attended the joint work', 'attending the joint work'],
-              family: [
-                'attend to this family matter',
-                'attended to this family matter',
-                'attending to this family matter',
-              ],
-              private: [
-                'take part in this activity',
-                'took part in this activity',
-                'taking part in this activity',
-              ],
-              rota: ['follow the agreed rota', 'followed the agreed rota', 'following the agreed rota'],
-              read: ['read', 'read', 'reading'],
+              work: ['work', 'worked', 'working'],
               watch: [
                 'remain available for duty',
                 'remained available for duty',
                 'remaining available for duty',
               ],
-              view: ['watch the sky', 'watched the sky', 'watching the sky'],
-              'sky-walk': [
-                'carry the telescope to the back wall',
-                'carried the telescope to the back wall',
-                'carrying the telescope to the back wall',
-              ],
-              'sky-watch': [
-                'watch the sky at the back wall',
-                'watched the sky at the back wall',
-                'watching the sky at the back wall',
-              ],
-              'sky-return': [
-                'carry the telescope back to the inn',
-                'carried the telescope back to the inn',
-                'carrying the telescope back to the inn',
-              ],
               talk: ['talk', 'talked', 'talking'],
-              visit: ['attend the visit', 'attended the visit', 'attending the visit'],
-              write: ['write', 'wrote', 'writing'],
-              listen: ['listen', 'listened', 'listening'],
-              post: ['prepare the post', 'prepared the post', 'preparing the post'],
-              relief: ['cover the gauge rounds', 'covered the gauge rounds', 'covering the gauge rounds'],
               eat: ['eat', 'ate', 'eating'],
               drink: ['drink', 'drank', 'drinking'],
             }).map(([id, [base, past, gerund]]) => [id, { base, past, gerund }]),
@@ -532,9 +475,6 @@ export class Watch {
               actual: {
                 exposures: [],
                 observedProgress: [],
-                ...(status === 'completed' && a.offer.id === 'relief-briefing'
-                  ? { material: a.offer.expected.material ?? 0 }
-                  : {}),
                 ...(status === 'completed' && out.needs
                   ? { consumed: { food: out.needs.food ?? 0, water: out.needs.water ?? 0 } }
                   : {}),
@@ -742,17 +682,7 @@ function inputsFor(
 ): Input[] {
   const offers: Offer[] = aa.map((a) => ({
     id: a.id,
-    actionId: actions.includes(a.action)
-      ? a.action
-      : a.action.startsWith('rota-')
-        ? 'rota'
-        : a.action.startsWith('family-')
-          ? 'family'
-          : a.action.startsWith('shift-')
-            ? 'shift'
-            : a.action.startsWith('private-')
-              ? 'private'
-              : a.action,
+    actionId: a.action,
     label: a.label,
     person: p.id,
     durationMs: Math.round(a.duration * MINUTE),
@@ -938,15 +868,6 @@ export function begin(p: Person, a: Affordance, r: DecisionRecord) {
   if (r.chosenAffordanceId !== a.id || watch(p).decisions.get(p.id)?.chosenAffordanceId !== a.id) return null;
   beginTogether([p]);
   return p.activity?.affordanceId === a.id ? p.activity : null;
-}
-/** What a person can still choose once he has begun. HF weighs the open offers again after thirty minutes. */
-export function offerOnly(p: Person, aa: readonly Affordance[]) {
-  const c = watch(p);
-  const at = c.at + 1;
-  c.serve(
-    at,
-    inputsFor(c, p, aa, undefined, at).filter((i) => i.kind === 'offers.received'),
-  );
 }
 export function finish(p: Person, o: Outcome) {
   const c = watch(p);

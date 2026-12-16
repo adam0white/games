@@ -29,9 +29,6 @@ function scripted(seed: number): GameState {
     if (m === 1 || m === 12) queueInput(s, { kind: 'ask', keeper: 'dai', job: 'level' });
     if (m === 5) queueInput(s, { kind: 'ask', keeper: 'dai', job: 'gate', target: 3 });
     if (m === 16) queueInput(s, { kind: 'ask', keeper: 'dai', job: 'gate', target: 5, insist: true });
-    if (s.night === 2 && m === 90) queueInput(s, { kind: 'ring' });
-    if (s.night === 2 && m === 100) queueInput(s, { kind: 'ask', keeper: 'dai', job: 'weir' });
-    if (s.night === 2 && m === 300) queueInput(s, { kind: 'warn' });
     step(s);
   }
   return s;
@@ -40,7 +37,7 @@ function scripted(seed: number): GameState {
 describe('The Glance', () => {
   it('replays a run exactly from its seed and input log', () => {
     const a = scripted(7);
-    const b = replay(7, a.inputs, a.minute, undefined, a.rules, a.applied);
+    const b = replay(7, a.inputs, a.minute, undefined, a.applied);
     while (b.phase === 'watch' && b.minute < a.minute) step(b);
     expect(fingerprint(b)).toBe(fingerprint(a));
   });
@@ -109,10 +106,10 @@ describe('The Glance', () => {
     }
     unattended = s;
   }, 120_000);
-  it('plays the whole week to an ending without input', () => {
+  it('loses the dam when nobody at the desk does anything', () => {
     const s = unattended;
     expect(s.phase).toBe('end');
-    expect(s.dawns.length).toBeGreaterThan(0);
+    expect(s.dawns.at(-1)?.overtopped || s.dawns.at(-1)?.daytimeLoss !== undefined).toBe(true);
     expect(s.dawns.at(-1)?.lines.length).toBeGreaterThan(0);
   });
 });
@@ -137,45 +134,7 @@ it('retains exact historical HF3 bytes and refuses them as current HF4 state', (
   expect(JSON.stringify(run)).toBe(before);
 });
 
-// Replay frontiers are independent controls. Each keeps Vitest's ordinary deadline.
-describe('current pause and resume replay frontiers', () => {
-  const snapshots: ReturnType<typeof exportCurrent>[] = [];
-  let continued: ReturnType<typeof exportCurrent>;
-  beforeAll(() => {
-    const state = newGame(7);
-    const save = () => snapshots.push(structuredClone(exportCurrent(state)));
-    queueInput(state, { kind: 'pause' });
-    save();
-    step(state);
-    expect(state.minute).toBe(1320);
-    expect(state.chapterPaused).toBe(true);
-    save();
-    queueInput(state, { kind: 'resume' });
-    save();
-    queueInput(state, { kind: 'pause' });
-    save();
-    step(state);
-    save();
-    queueInput(state, { kind: 'resume' });
-    step(state);
-    save();
-    continued = exportCurrent(state);
-  }, 120_000);
-  it.each([0, 1, 2, 3, 4, 5])('replays the complete actual frontier %s', (index) => {
-    const raw = snapshots[index]!;
-    expect(exportCurrent(importCurrent(raw))).toEqual(raw);
-  });
-  it('continues the complete resumed state with the same next input', () => {
-    const state = importCurrent(continued);
-    const restored = importCurrent(continued);
-    queueInput(state, { kind: 'ring' });
-    queueInput(restored, { kind: 'ring' });
-    for (let i = 0; i < 20; i++) {
-      step(state);
-      step(restored);
-    }
-    expect(exportCurrent(restored)).toEqual(exportCurrent(state));
-  });
+describe('current replay frontiers', () => {
   it.each([1, -1, 0.5, 2, NaN])('refuses the unreachable applied frontier %s', (frontier) => {
     const ordinary = newGame(71);
     queueInput(ordinary, { kind: 'ring' });

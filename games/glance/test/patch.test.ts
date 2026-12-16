@@ -53,17 +53,15 @@ it('gives the same markup as writing it afresh', () => {
   }
 });
 
-it('leaves the player’s own choices and the tutorial mark alone', () => {
+it('leaves the player’s own choices and a held button alone', () => {
   el.innerHTML = '<button data-g="gate">Gate</button><details><summary>More</summary>a</details>';
   const details = el.querySelector('details') as HTMLDetailsElement;
   details.open = true;
   const gate = el.querySelector('button') as HTMLButtonElement;
-  gate.classList.add('tutorial-target');
-  gate.setAttribute('aria-describedby', 'tutorial-cue');
+  gate.classList.add('holding');
   patch(el, '<button data-g="gate">Gate 2</button><details><summary>More</summary>b</details>');
   expect(details.open).toBe(true);
-  expect(gate.classList.contains('tutorial-target')).toBe(true);
-  expect(gate.getAttribute('aria-describedby')).toBe('tutorial-cue');
+  expect(gate.classList.contains('holding')).toBe(true);
 });
 
 it('does not touch text that has not changed', () => {

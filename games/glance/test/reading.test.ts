@@ -124,10 +124,12 @@ describe('a physical skipped reading', () => {
       .flatMap((h) => h.inputs)
       .filter((i) => i.kind === 'quantity.observed').length;
   beforeAll(() => {
-    s = newGame(1);
+    s = newGame(3);
     while (s.phase === 'watch' && !s.keepers[0]!.job?.skip) {
-      if ((s.minute - 1320) % 15 === 0)
-        queueInput(s, { kind: 'ask', keeper: 'dai', job: 'level', insist: true });
+      const at = s.minute - 1320;
+      if (at === 1) queueInput(s, { kind: 'ask', keeper: 'dai', job: 'gate', target: 4, insist: true });
+      // Asked too soon after the last figure, he always walks.
+      if (at > 30 && at % 25 === 0) queueInput(s, { kind: 'ask', keeper: 'dai', job: 'level', insist: true });
       step(s);
     }
     if (!s.keepers[0]!.job?.skip) throw Error('The public watch did not reach a skipped walk');

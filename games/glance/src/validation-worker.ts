@@ -3,7 +3,7 @@
 
 import { admitFile, admitNative, admitPublic, type FileContext, safeFile } from './file-admission.ts';
 import { copyRun, keepCopy, type LiveCopy, openCopy, readCopy } from './live-copy.ts';
-import { type GameState, newGame, planOf, queueInput, step, watchFrom } from './sim/dam.ts';
+import { type GameState, newGame, queueInput, step, watchFrom } from './sim/dam.ts';
 import type { InspectionPacket } from './sim/display.ts';
 import { bodyForecast, predict, readPerson } from './sim/hf4.ts';
 import { validateChapter } from './sim/passport.ts';
@@ -47,7 +47,7 @@ export function watchOwner(emit: (value: unknown) => void) {
           file = admitted.context;
         } else if (kind === 'create') {
           await validateChapter(value.chapter);
-          state = newGame(value.seed, value.chapter, value.rules);
+          state = newGame(value.seed, value.chapter);
         } else {
           // Resume and the practice night open this browser's own run. A chosen file never comes this way.
           const copies = [() => readCopy('latest'), () => readCopy('opening')];
@@ -89,7 +89,7 @@ export function watchOwner(emit: (value: unknown) => void) {
       if (kind === 'practice') {
         if (!file) opening ??= await readCopy('opening');
         const branch = practiceNight(state, value.turns, opening && openCopy(opening));
-        emit({ id, kind: 'practice', dawn: branch.dawns.at(-1), crew: planOf(branch).keepers.length > 1 });
+        emit({ id, kind: 'practice', dawn: branch.dawns.at(-1) });
         return;
       }
       if (kind !== 'mutate') throw Error('Unknown watch action.');
