@@ -57,8 +57,8 @@ export function foldedPath(pathname, moved = pageMoved) {
   return match && Object.hasOwn(moved, match[1]) ? moved[match[1]] : null;
 }
 
-// The second-host guard (worker-settings.mjs notesPaths, playOnlyPaths): what the Worker answers on pocketpicnic.party
-// for a path that another Worker serves, behind host-keyed protection, on play.adamwhite.work. Null for any other path.
+// The second-host guard covers paths still waiting for a route or host-keyed protection on pocketpicnic.party.
+// Routes already on that host take precedence over this Worker's custom domain.
 export function secondHostGuard(request) {
   const url = new URL(request.url);
   const first = url.pathname.split('/')[1] ?? '';

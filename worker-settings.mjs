@@ -2,10 +2,8 @@
 // run before dependencies are installed.
 export const name = 'games-static';
 export const compatibilityDate = '2026-11-05';
-// The site's hosts. play.adamwhite.work is the first and canonical host; pocketpicnic.party serves the same site
-// alongside it since 2026-12-08 (games bead lab-j1iv). It is not a move: browser storage is per origin, so a redirect
-// from the first host would drop every save, setting and lab browser id. The redirect waits for save carry-over
-// (docs/infrastructure.md, "Second host"). Both are custom domains of this Worker.
+// Both are custom domains of this Worker. The first host hands saves to pocketpicnic.party before redirecting.
+// See docs/infrastructure.md, "Moving to the second host".
 export const playHost = 'play.adamwhite.work';
 export const secondHost = 'pocketpicnic.party';
 export const siteHosts = [playHost, secondHost];
@@ -16,18 +14,12 @@ export const zone = 'adamwhite.work';
 // for the Worker's answers, a host rule that scripts/build.mjs adds to dist/_headers for the static files) and its
 // robots.txt names no sitemap. Turn it off only after the owner's clearance answer (bead lab-f83 is the posting gate).
 export const secondHostNoindex = true;
-// The guard for the second host. These paths are other Workers' routes on play.adamwhite.work, protected there by
-// settings keyed to that host or its zone: /notes/ is behind Cloudflare Access ("Game notes", policy "Play testers"),
-// /haul/ uses a Turnstile widget whose hostname is play.adamwhite.work, and /crumbwar/ shares that Worker. Nothing on
-// the second host routes them to those Workers, so this Worker refuses them there: notesPaths get 404 (a page
-// navigation gets a 302 to the same address on the first host, where Access still asks); none since 2026-12-09, when
-// the notes Worker gained pocketpicnic.party/notes routes and Access covers them there; playOnlyPaths get a 302 to
-// the first host that keeps the query. scripts/second-host.test.mjs fails when another Worker gains a route on the
-// first host that is not listed here or in secondHostRoutes.
+// Paths on the first host awaiting routes or host-keyed protection on the second. Both guards are empty today.
+// notesPaths return 404 for files and redirect pages to the first host. playOnlyPaths redirect every request there.
 export const notesPaths = [];
-export const playOnlyPaths = ['crumbwar', 'haul'];
-// Other Workers' routes that exist on both hosts (workers/lab-ai/wrangler.jsonc routes pocketpicnic.party/lab-api/*).
-export const secondHostRoutes = ['lab-api', 'notes'];
+export const playOnlyPaths = [];
+// Other Workers with routes on both hosts. Haul and Crumbwar have only compatibility routes on the first host.
+export const secondHostRoutes = ['lab-api', 'notes', 'haul', 'crumbwar'];
 // The move from play.adamwhite.work to pocketpicnic.party (bead lab-ad73; docs/infrastructure.md "Moving to the second
 // host"). Three phases on the first host, by date (ISO, UTC); null means not yet:
 //   before handoffFrom: pages as today, plus a short notice that offers to carry the saves over (kit/moved.js), not on
