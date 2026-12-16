@@ -178,4 +178,14 @@ describe('staffing prompts after an accepted station change', () => {
     cookOf(s, 'selim').gone = true;
     expect(actionableStaffing(s)).toHaveLength(1);
   });
+
+  it('asks who washes only when the clean plates run low', () => {
+    const s = movedCook();
+    cookOf(s, 'selim').gone = true;
+    for (const decision of s.staffing ?? []) decision.station = 'dish';
+    s.plates.clean = 14;
+    expect(actionableStaffing(s)).toEqual([]);
+    s.plates.clean = 2;
+    expect(actionableStaffing(s)).toHaveLength(1);
+  });
 });

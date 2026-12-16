@@ -65,7 +65,10 @@ export function serviceStatus(s: GameState): ServiceStatus {
   if (queuedAsk?.kind === 'ask') return status(`Waiting for ${nameOf(s, queuedAsk.cook)}’s answer.`);
 
   const pending = s.cooks.find((c) => c.here && !c.gone && c.pending);
-  if (pending) return status(`Waiting for ${nameOf(s, pending.id)}’s answer.`);
+  // Their words are already on the page: what is left is only the walk.
+  const replied =
+    pending && s.said.some((l) => l.who === pending.id && l.kind === 'answer' && l.at >= s.minute - 1);
+  if (pending && !replied) return status(`Waiting for ${nameOf(s, pending.id)}’s answer.`);
 
   const open = s.tickets.filter((t) => t.status === 'open');
   if (!open.length)

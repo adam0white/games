@@ -356,5 +356,11 @@
   font-weight: 600;
 }
 .board-said {
+  grid-column: 1 / -1;
   margin: 2px 0 4px;
+}
+/* The day on the red button is as easy to read as the word before it. */
+#cont .soft,
+#cont small {
+  color: inherit;
 }

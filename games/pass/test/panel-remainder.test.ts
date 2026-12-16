@@ -11,7 +11,7 @@ it('warns from actual station coverage and the public authored prayer window wit
   queueInput(s, { kind: 'open' });
   const before = JSON.stringify(cloneState(s));
   expect(cookRequestWarning(s, 'selim')).toContain('only cook at the grill');
-  expect(cookRequestWarning(s, 'selim')).toContain('can leave the grill empty');
+  expect(cookRequestWarning(s, 'selim')).toContain('If they go, the grill is empty');
   expect(publicPrayerPlan(s, 'selim')).toContain('18:35–19:20');
   expect(publicPrayerPlan(s, 'dilek')).toBe('');
   expect(publicPrayerPlan(s, 'selim')).not.toMatch(/will pray|will miss|must/);

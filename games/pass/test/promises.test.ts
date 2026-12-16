@@ -8,6 +8,7 @@ import { advance } from '../src/sim/host-policy.ts';
 import {
   boardDefaults,
   cookOf,
+  coverLine,
   FEW_PLATES,
   type GameState,
   newGame,
@@ -87,4 +88,18 @@ it('sends nobody to wash beside a full stack of plates, unless the chef asks', {
     step(s);
   }
   expect(looked).toBeGreaterThan(100);
+});
+
+it('names the same hour before and after a cook is asked to stay at their own station', {
+  timeout: 30_000,
+}, () => {
+  const s = newGame(7);
+  queueInput(s, { kind: 'board', rows: boardDefaults(s).map((row) => ({ ...row, breakAt: 1260 })) });
+  queueInput(s, { kind: 'open' });
+  step(s);
+  step(s);
+  expect(coverLine(s, 'dilek')).toContain('until 22:00');
+  queueInput(s, { kind: 'ask', cook: 'dilek', verb: 'cold' });
+  step(s);
+  expect(coverLine(s, 'dilek')).toContain('until 22:00');
 });

@@ -3258,7 +3258,8 @@ export function stationRequestLine(s: GameState, _id: CookId): string | null {
 
 export function coverLine(s: GameState, id: CookId): string | null {
   const c = cookOf(s, id);
-  const held = c.cover ?? c.promise;
+  // Cover at the cook's own station ends at their meal break, and the promise goes on after it.
+  const held = c.cover && c.cover.station !== c.promise?.station ? c.cover : (c.promise ?? c.cover);
   if (!held || s.minute >= held.until) return null;
   const place = VERB_WORD[held.station] ?? held.station;
   return held.station === c.promise?.station || !c.promise

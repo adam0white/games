@@ -11,6 +11,8 @@ Remaining: a newcomer plays the new rules. The bills of weeks 3 and 4 were set f
 - Each firm request slows that cook by 15% for the night, up to four times (`PUSHED`). Letting Dilek go on Friday leaves one cook fewer that night, and she comes back rested with cold dishes made. Keeping her costs her pace on both nights.
 - `node scripts/players.ts seeds=20` plays week 1 as four players (hands off, reasonable, good, always firm) and prints who paid the bill. Run it after a change to the rules. `weeks=4` plays the month.
 - Every cook has their own sentences (`src/sim/voices.ts`); `test/voices.test.ts` fails when two cooks share one. `esc()` in `src/ui/app.ts` starts its text with a capital “The”, so pass it whole sentences and never a place or a name from the middle of one.
+- The red mark on the till bar gives each night a share by its tables (`shareTonight` in `src/ui/board.ts`). An equal share made a Monday on which every table ate look like a failure.
+- Nobody is asked to take over the washing while more than six clean plates are left (`actionableStaffing`). The practice on the first night steps aside while a question is open, so the job list stays in view.
 - One question is open at a time (`src/ui/questions.ts`): the cook's request, then who takes over, then the table. A cook's job list always opens, with the question as one line above it.
 - The button with the clock pauses the game. The clock is slow while a question is open, and the status line says so.
 

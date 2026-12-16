@@ -33,6 +33,7 @@ import { telemetryToggle } from '@adam0white/lab-kit';
 import {
   isLastOfWeek,
   LAST_NIGHT,
+  nightStart,
   partyOf,
   planOf,
   REGULARS,
@@ -102,6 +103,7 @@ import type { Pause, Slices } from '../sim/slices.ts';
 import { voiceOf } from '../sim/voices.ts';
 import { Autosave, indexedKitchenStorage, type SaveResult } from './autosave.ts';
 import {
+  answerLines,
   boardMoneyEstimate,
   boardReplies,
   boardRepliesReady,
@@ -110,6 +112,7 @@ import {
   earlyCoverageWarnings,
   plannedBreakText,
   sameBoard,
+  shareTonight,
 } from './board.ts';
 import { automaticClockPlayback, inspectingCook, SPEED_NAMES } from './clock.ts';
 import { type ContinuitySave, continuity, guardedContinuity } from './continuity.ts';
@@ -380,7 +383,7 @@ const INFO: Record<string, [string, string]> = {
   ],
   evening: [
     'The night',
-    'The pace line shows the money still needed, divided by the nights left this week. The till is the money taken at the restaurant. The bill is paid from the till at closing time on Saturday.',
+    'The red mark shows what the till should hold after tonight. Nights with more tables must bring in more. The till is the money taken at the restaurant. The bill is paid from the till at closing time on Saturday.',
   ],
   sunday: [
     'Sunday',
@@ -401,10 +404,8 @@ function topBar(label: string, phase: string): string {
 }
 function tillBar(st: GameState): string {
   const target = billNow(st);
-  const day = planOf(st.night).weekday;
-  const nights = weekOf(planOf(st.night).week).weekdays.filter((d) => d >= day).length;
   const tonight = openingTill(st).till;
-  const per = Math.ceil(Math.max(0, target - tonight) / Math.max(1, nights) / 10) * 10;
+  const per = shareTonight(st.night, target - tonight);
   const tick = Math.min(100, Math.max(0, ((tonight + per) / target) * 100));
   const progress = Math.min(100, Math.max(0, (st.till / target) * 100));
   return `<div class="till-bar"><span>${lira(st.till)}</span><span class="till-track" aria-label="Progress toward Saturday’s bill"><span style="width:${progress}%"></span><i style="left:${tick}%"></i></span><span class="till-label">${st.phase === 'service' && st.till >= target ? `${lira(target)} is safe` : `${lira(target)} due Saturday`}</span></div>`;
@@ -1184,7 +1185,23 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
       const name = esc(nameOf(st, row.cook));
       const refused = !!answer && !answer.accepted && !revised;
       const prayer = publicPrayerPlan(st, row.cook, row.breakAt);
-      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${name}</h2><p class="board-short">${esc(planned.short)}${refused ? ` <strong>${name} has not agreed.</strong>` : ''}</p>${asked && answer?.answer ? `<p class="hand board-said">“${esc(gloss(answer.answer))}”</p>` : ''}<details class="board-more"><summary>${refused ? `Read what ${name} said` : `More about ${name}’s plan`}</summary><p class="board-summary">${esc(gap)}</p>${rush}${prayer ? `<p class="plan-warning">${esc(prayer)}</p>` : ''}${answer?.answer ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p>${asked ? '' : `<p class="hand">“${esc(gloss(answer.answer))}”</p>`}</div>` : ''}</details><button class="board-change" type="button" aria-label="Change ${name}’s plan" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change</button></section>`;
+      return `<section class="board-row" data-board-cook="${esc(row.cook)}"><h2>${name}</h2><p class="board-short">${esc(planned.short)}${refused ? ` <strong>${name} has not agreed.</strong>` : ''}</p>${
+        asked && answer?.answer
+          ? answerLines(gloss(answer.answer))
+              .map((line) => `<p class="hand board-said">${esc(line)}</p>`)
+              .join('')
+          : ''
+      }<details class="board-more"><summary>${refused ? `Read what ${name} said` : `More about ${name}’s plan`}</summary><p class="board-summary">${esc(gap)}</p>${rush}${prayer ? `<p class="plan-warning">${esc(prayer)}</p>` : ''}${
+        answer?.answer
+          ? `<div class="board-answer"><p>${esc(agreementStatus(st, answer, revised))}</p>${
+              asked
+                ? ''
+                : answerLines(gloss(answer.answer))
+                    .map((line) => `<p class="hand">${esc(line)}</p>`)
+                    .join('')
+            }</div>`
+          : ''
+      }</details><button class="board-change" type="button" aria-label="Change ${name}’s plan" aria-expanded="${editing === row.cook}" aria-controls="board-fields-${esc(row.cook)}">Change</button></section>`;
     })
     .join(
       '',
@@ -1495,7 +1512,7 @@ function drawStatus() {
   const status = serviceStatus(s);
   // While something needs an answer the clock almost stands still, so the line says so.
   const text = paused
-    ? 'The kitchen is paused. Press “Go on” beside the clock.'
+    ? 'The kitchen is paused. Press “Go on” at the top.'
     : status.needsResponse
       ? `${status.text} The clock is slow until you answer.`
       : gloss(billReached(s) || tableLost(s)) || status.text;
@@ -1599,6 +1616,14 @@ function moneyIn(st: GameState) {
 
 /** The last answer at the pass, in full, with the counter-offer as a button. */
 let captionKey = '';
+/** What a cook promised tonight, in their own words. */
+const promiseWords = (st: GameState, id: CookId) => {
+  const words = coverLine(st, id);
+  const eats = st.board?.rows.find((row) => row.cook === id)?.breakAt ?? 0;
+  const later = nightStart(st.night) + eats > st.minute;
+  return words && `“${words}”${later ? ` ${nameOf(st, id)} eats at ${clock(eats)}.` : ''}`;
+};
+
 /** The newest reply. It stands in one place on the page, so nothing else repeats it meanwhile. */
 const captionSpeech = (st: GameState) =>
   st.said.findLast((line) => line.kind === 'answer' && line.who !== 'chef' && st.minute - line.at <= 10);
@@ -1837,7 +1862,7 @@ function drawQuestion(st: GameState, el: HTMLElement, asking: OpenQuestion) {
         })
         .join(
           '',
-        )}${choice('cover', '', 'Leave it empty', `The food there waits until ${until}.`)}</div></div>`,
+        )}${choice('cover', '', 'Leave it empty', asking.station === 'dish' ? `Nobody washes plates until ${until}.` : `The food there waits until ${until}.`)}</div></div>`,
     );
     bindCrew(el);
     for (const button of el.querySelectorAll<HTMLButtonElement>('[data-cover]'))
@@ -1938,7 +1963,7 @@ function drawSheetContents() {
     el,
     `${crewHeader()}
     <div class="asking-line">${asking ? `<button data-question>${esc(questionLine(st, asking))} <b>Answer</b></button>` : ''}</div>
-    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}. ` : ''}${coverLine(st, selected) ?? pendingCoverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
+    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}. ` : ''}${promiseWords(st, selected) ?? pendingCoverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
     <p class="request-warning">${esc(`${slowWords(st, selected)} ${cookRequestWarning(st, selected)}`.trim())}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
       .map(
         (v) =>
