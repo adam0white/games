@@ -32,7 +32,7 @@ import {
 export const MINUTE_MS = 60_000;
 // /2 settles guest requests before withdrawing their offers and confirms actual starts.
 // /1 worlds cannot continue under that changed deterministic host behavior.
-export const HF4_HOST = { id: 'pass', edition: 'pass@20', schema: 'pass-hf4/2' } as const;
+export const HF4_HOST = { id: 'pass', edition: 'pass@21', schema: 'pass-hf4/2' } as const;
 export function admitted<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(`${result.error.code} ${result.error.path}: ${result.error.message}`);
   return result.value;

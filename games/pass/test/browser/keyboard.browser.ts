@@ -1,6 +1,8 @@
 /** The focus stays where a keyboard player put it. */
+
 import { expect, type Page, test } from '@playwright/test';
-import { boardDefaults, type GameState, LEFT_STATION, newGame, queueInput } from '../../src/sim/kitchen.ts';
+import { advance } from '../../src/sim/host-policy.ts';
+import { type GameState, LEFT_STATION, newGame } from '../../src/sim/kitchen.ts';
 import { keepKitchen } from './kitchen-save.ts';
 
 test.use({ serviceWorkers: 'block' });
@@ -51,9 +53,9 @@ test('a menu pressed again at once opens again, and stays in charge of the clock
 });
 
 test('a button that stays keeps the focus when the one before it goes away', async ({ page }) => {
+  // Night 2 has a third cook, so one can go and somebody is still there to ask.
   const s: GameState = newGame(42);
-  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
-  queueInput(s, { kind: 'open' });
+  while (s.night < 2 || s.phase !== 'service') advance(s, 'ask');
   await page.clock.install();
   await keepKitchen(page, s);
   await page.goto('/');
@@ -78,5 +80,5 @@ test('a button that stays keeps the focus when the one before it goes away', asy
       kept: leave?.isConnected && document.activeElement === leave,
     };
   }, LEFT_STATION);
-  expect(before).toEqual({ offered: 2, now: 1, kept: true });
+  expect(before).toEqual({ offered: 3, now: 2, kept: true });
 });

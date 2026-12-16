@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { MURAT_EVENING, nightStart } from '../src/sim/campaign.ts';
 import type { CookId, Station } from '../src/sim/cooks.ts';
 import { advance } from '../src/sim/host-policy.ts';
-import { cookOf, type GameState, newGame, openAt, personOf } from '../src/sim/kitchen.ts';
-import { plateAt, slipsSvg, stationSvg } from '../src/ui/scene/kitchen.ts';
+import { cookOf, FEW_PLATES, type GameState, newGame, openAt, personOf } from '../src/sim/kitchen.ts';
+import { passSvg, plateAt, slipsSvg, stationSvg } from '../src/ui/scene/kitchen.ts';
 import { placeCooks, placeNames, slipAt, W } from '../src/ui/scene/layout.ts';
+import { figure } from '../src/ui/scene/people.ts';
 import { inWords, type SceneView, type Spot, sceneView } from '../src/ui/scene/view.ts';
 
 const STATIONS = ['grill', 'cold', 'oven', 'dish'];
@@ -186,6 +187,44 @@ describe('the kitchen picture', () => {
       }
       // One grill portion is missing on each slip: as an empty dot, or as a number.
       expect(svg.match(/class="owed"|class="owes"/g)).toHaveLength(n);
+    }
+  });
+
+  it('ticks a made portion and leaves an owed one empty', () => {
+    const slip = {
+      id: 1,
+      table: 1,
+      dishes: [{ food: 'grill' as const, done: 2, of: 3 }],
+      left: 0.5,
+      leaving: false,
+      promised: false,
+      trays: false,
+    };
+    const svg = slipsSvg([slip]);
+    expect(svg.match(/class="made"/g)).toHaveLength(2);
+    expect(svg.match(/class="made-tick"/g)).toHaveLength(2);
+    expect(svg.match(/class="owed"/g)).toHaveLength(1);
+  });
+
+  it('draws a call, a cigarette and a break in three different ways', () => {
+    const v = view(['yard', 'yard', 'yard']);
+    for (const [i, doing] of ['phone', 'smoke', 'break'].entries())
+      Object.assign(v.cooks[i] as object, { doing });
+    expect(placeCooks(v).map((p) => p.pose)).toEqual(['phone', 'smoke', 'rest']);
+    const drawn = (['phone', 'smoke', 'rest'] as const).map((pose) => figure('dilek', pose));
+    expect(new Set(drawn).size).toBe(3);
+    expect(drawn[0]).toContain('class="ringing"');
+    expect(drawn[1]).toContain('class="wisp big"');
+    for (const i of [0, 2]) expect(drawn[i]).not.toContain('wisp');
+  });
+
+  it('points from the sink to the plates only when few are clean and some can be washed', () => {
+    const at = (clean: number, pile: number) => ({ ...view([]), plates: { clean, pile } });
+    expect(passSvg(at(FEW_PLATES, 6))).toMatch(/class="to-wash"[\s\S]*wash plates/);
+    expect(inWords(at(FEW_PLATES, 6))).toContain('6 dirty plates wait at the dishes.');
+    for (const v of [at(FEW_PLATES + 1, 6), at(FEW_PLATES, 0)]) {
+      expect(passSvg(v)).not.toContain('to-wash');
+      expect(passSvg(v)).not.toContain('wash plates');
     }
   });
 

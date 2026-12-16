@@ -8,6 +8,7 @@ import { visibleFatigue } from '../../sim/hf4-person.ts';
 import {
   bookingOf,
   cookOf,
+  FEW_PLATES,
   type GameState,
   gasOut,
   guestLines,
@@ -215,6 +216,11 @@ const PLACE: Record<Spot, string> = {
   floor: 'between jobs',
   gone: 'gone for the night',
 };
+const YARD: Record<string, string> = {
+  phone: 'on the phone outside the back door',
+  smoke: 'smoking outside the back door',
+  break: 'resting outside the back door',
+};
 const STATION: Record<Station, string> = {
   grill: 'the grill',
   cold: 'the cold side',
@@ -235,7 +241,7 @@ export function cookWords(cook: SceneCook): string {
           ...(cook.rushed ? ['is hurrying'] : []),
           ...(cook.asks ? ['is waiting for your answer'] : []),
         ];
-  return list([PLACE[cook.spot], ...looks]);
+  return list([YARD[cook.spot === 'yard' ? (cook.doing ?? '') : ''] ?? PLACE[cook.spot], ...looks]);
 }
 
 /** The picture in words, for somebody who hears the page. */
@@ -259,6 +265,11 @@ export function inWords(view: SceneView): string {
     ...off,
     orders,
     `On the pass: ${many(ready, 'finished portion')} and ${many(view.plates.clean, 'clean plate')}.`,
+    ...(view.plates.clean <= FEW_PLATES && view.plates.pile
+      ? [
+          `${many(view.plates.pile, 'dirty plate')} ${view.plates.pile === 1 ? 'waits' : 'wait'} at the dishes.`,
+        ]
+      : []),
     ...(view.murat ? ['Murat is eating at the small table.'] : []),
   ].join(' ');
 }

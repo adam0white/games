@@ -68,7 +68,7 @@ const values = (s: GameState) => JSON.parse(fingerprint(s));
 it('keeps the kitchen whole, compressed or not, and a failed save leaves the last one', async () => {
   const { storage, fail, records } = device();
   const store = new Autosave(storage);
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   expect(await store.write(capture(s))).toBe('saved');
   expect(records.get('kitchen')?.body).not.toBeTypeOf('string');
   const before = values(s);
@@ -85,7 +85,7 @@ it('keeps the kitchen whole, compressed or not, and a failed save leaves the las
 
 it('a window that fell behind cannot overwrite the kitchen that moved on elsewhere', async () => {
   const { storage } = device();
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   await new Autosave(storage).write(capture(s));
   const first = new Autosave(storage);
   const second = new Autosave(storage);
@@ -108,7 +108,7 @@ it('a page that closes keeps the last choice and the Sunday it held, though no o
   const { window } = device();
   const page = { dead: false };
   const store = new Autosave(window(page));
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   await store.write(capture(s));
   const sunday = values(s);
   // This save is being compressed when the player makes a choice and closes the page.
@@ -131,7 +131,7 @@ it('a page that closes keeps the last choice and the Sunday it held, though no o
 it('a window that was only hidden goes on saving, and another window cannot replace what it left', async () => {
   const { window } = device();
   const hidden = new Autosave(window());
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   await hidden.write(capture(s));
   const idle = new Autosave(window());
   const older = await reopen(idle);
@@ -149,7 +149,7 @@ it('a window that was only hidden goes on saving, and another window cannot repl
 it('turning back right after a reload replaces the later save, and drops later Sundays', async () => {
   const { storage, records } = device();
   const first = new Autosave(storage);
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   await first.write(capture(s, [1], 1));
   const sunday = values(s);
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });

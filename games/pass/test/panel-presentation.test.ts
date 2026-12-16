@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { newGame } from '../src/sim/kitchen.ts';
+import { cookOf, newGame } from '../src/sim/kitchen.ts';
 import { closingChoices, offerUnavailable, serviceAccount } from '../src/ui/people-offers.ts';
 
 it('explains busy and already heard private offers, with an available control', () => {
@@ -83,8 +83,15 @@ it('names the actual plan and reduced wedding payment in the closing account', (
       servedAt: 1210,
     },
   ];
-  expect(closingChoices(s)).toContain('Selim agreed to the grill');
-  expect(closingChoices(s)).toContain('21:00');
+  // What happened, and not only what was planned.
+  expect(closingChoices(s)).toContain('Selim agreed to work at the grill, and had no meal tonight.');
+  expect(closingChoices(s)).not.toContain('21:00');
+  cookOf(s, 'selim').night.meal = { at: 1262 };
+  expect(closingChoices(s)).toContain(
+    'Selim agreed to work at the grill and ate at 21:02. Nobody took over the grill.',
+  );
+  cookOf(s, 'selim').night.meal = { at: 1262, cover: 'dilek' };
+  expect(closingChoices(s)).toContain('Dilek took over the grill.');
   expect(closingChoices(s)).toContain('you said yes');
   expect(closingChoices(s)).toContain('₺550 paid, ₺450 less than agreed');
 });

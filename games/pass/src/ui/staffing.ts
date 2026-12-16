@@ -1,5 +1,6 @@
 import {
   cookOf,
+  FEW_PLATES,
   type GameState,
   LEFT_STATION,
   type StaffingDecision,
@@ -13,6 +14,8 @@ export function actionableStaffing(s: GameState): StaffingDecision[] {
   if (!s.tickets.some((ticket) => ticket.status === 'open' || ticket.status === 'waiting')) return [];
   return (s.staffing ?? []).filter((decision) => {
     if (decision.state !== 'asking') return false;
+    // While the stack is high nobody needs to wash, so there is nothing to decide yet.
+    if (decision.station === 'dish' && s.plates.clean > 2 * FEW_PLATES) return false;
     if (decision.reason !== LEFT_STATION) return true;
     const cook = cookOf(s, decision.who);
     const cover = cook.cover;

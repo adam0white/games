@@ -1,5 +1,5 @@
-import { type GameState, nameOf } from '../sim/kitchen.ts';
-import { availableStaffing } from './staffing.ts';
+import type { GameState } from '../sim/kitchen.ts';
+import { openQuestion, questionLine } from './questions.ts';
 import { serviceStatus } from './status.ts';
 
 const SPEEDS = [0.5, 1.5, 3.5] as const;
@@ -12,15 +12,11 @@ export function clockPlayback(s: GameState, speed: number) {
   let rate: number = chosen;
   let label: string = SPEED_NAMES[speed] ?? SPEED_NAMES[1];
   let reason = 'Your chosen speed.';
-  const staffing = availableStaffing(s)[0];
-  if (staffing || s.request?.state === 'asking' || status.needsResponse) {
+  const asking = openQuestion(s);
+  if (asking || status.needsResponse) {
     rate = 0.1;
     label = 'Slow';
-    reason = staffing
-      ? `${nameOf(s, staffing.who)} needs someone to take over.`
-      : s.request?.state === 'asking'
-        ? `${nameOf(s, s.request.who)} needs an answer.`
-        : 'A station needs a cook.';
+    reason = asking ? questionLine(s, asking) : 'A station needs a cook.';
   } else if (
     !s.tickets.some((t) => t.status === 'open' || (t.status === 'waiting' && t.at <= s.minute + 10))
   ) {
@@ -37,7 +33,8 @@ export function clockPlayback(s: GameState, speed: number) {
 export function inspectingCook(s: GameState, selected: string | null, fresh: boolean) {
   if (!selected) return false;
   if (fresh) return true;
-  if (s.request?.state === 'asking' && s.request.who === selected) return true;
+  const asking = openQuestion(s);
+  if (asking && asking.who === selected) return true;
   const a = s.lastAnswer;
   return !!a && a.who === selected && s.minute - a.at <= 10;
 }

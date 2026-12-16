@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 
 it('drawing the plan page again asks the engine for nothing', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   ran.steps = 0;
   const first = boardReplies(s);
   expect(ran.restores).toBe(0);
@@ -61,7 +61,7 @@ it('drawing the plan page again asks the engine for nothing', () => {
 });
 
 it('a question about a new plan is answered without running the past again', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   boardReplies(s);
   ran.steps = 0;
   const pauses = [...queueInputSlices(s, { kind: 'board', rows: boardDefaults(s) })];
@@ -73,7 +73,7 @@ it('a question about a new plan is answered without running the past again', () 
 });
 
 it('a copy of the kitchen matches it and leaves it alone', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   const before = fingerprint(s);
   const copy = forkState(s);
   expect(fingerprint(copy)).toBe(before);
@@ -83,7 +83,7 @@ it('a copy of the kitchen matches it and leaves it alone', () => {
 });
 
 it('the till bar keeps the till the doors opened with, and the page never replays to find it', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   const till = s.till;
   expect(openingTill(s)).toEqual({ night: 1, till });
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
@@ -123,7 +123,7 @@ it('long work lets the page draw and listen between its pieces', async () => {
 });
 
 it('a saved kitchen opens as it was, plays nothing again, and goes on the same way', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   for (let minute = 0; minute < 30; minute += 1) step(s);
@@ -140,7 +140,7 @@ it('a saved kitchen opens as it was, plays nothing again, and goes on the same w
 });
 
 it('a damaged copy, or one from another engine, is refused', () => {
-  const saved = copyKitchen(newGame(42, 'pass@20'));
+  const saved = copyKitchen(newGame(42, 'pass@21'));
   expect(() => openKitchen({ ...saved, run: { ...saved.run, body: `${saved.run.body} ` } })).toThrow();
   const engine = { ...saved.run.engine, package: '@adam0white/human-framework@0.0.0' };
   expect(() => openKitchen({ ...saved, run: { ...saved.run, engine } })).toThrow();

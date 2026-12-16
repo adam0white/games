@@ -1,5 +1,6 @@
 /** The fixed drawing and the things that change on it: doors, stations, the pass, the slips. No people. */
 import type { Station } from '../../sim/cooks.ts';
+import { FEW_PLATES } from '../../sim/kitchen.ts';
 import { COUNTER, PASS, RAIL, slipAt, stationsAt, W, WALL } from './layout.ts';
 import { colorOf, INK } from './people.ts';
 import type { Food, SceneSlip, SceneView } from './view.ts';
@@ -245,14 +246,27 @@ export function passSvg(view: SceneView): string {
   }
   const clean = Math.min(12, view.plates.clean);
   for (let i = 0; i < clean; i++) out.push(oval(STACK, PASS + 24 - i * 2.6, 21, 6, '#fbf7ec', 1));
+  const short = view.plates.clean <= FEW_PLATES;
+  const sink = stationsAt(view.stations.map((one) => one.id)).get('dish');
+  // Few plates left, and dirty ones at the sink: an arrow from the sink to the stack.
+  if (short && view.plates.pile && sink) {
+    const from = Math.min(STACK - 26, sink.x - 6);
+    out.push(`<path class="to-wash" d="M${from},${PASS - 9}q2,17 ${STACK - 27 - from},21m-6,-5l6,5l-6,4"/>`);
+  }
   if (!view.plates.clean)
     out.push(`<ellipse class="none-left" cx="${STACK}" cy="${PASS + 22}" rx="21" ry="6"/>`);
   out.push(
     words(
       STACK - 3,
       PASS + 46,
-      view.plates.clean ? 'clean plates' : 'no plates',
-      `sign${view.plates.clean ? '' : ' alarm'}`,
+      short && view.plates.pile
+        ? 'wash plates'
+        : view.plates.clean
+          ? short
+            ? `${view.plates.clean} clean`
+            : 'clean plates'
+          : 'no plates',
+      `sign${short ? ' alarm' : ''}`,
     ),
   );
   if (view.accounts)
@@ -278,13 +292,13 @@ export function slipsSvg(slips: readonly SceneSlip[]): string {
       .map(({ food: kind, done, of }, row) => {
         const y = RAIL + 25 + row * 10;
         const all = done >= of;
-        // One dot for each portion, filled when it is done. Without room for dots: the number still to come.
+        // One box for each portion, ticked when it is made. Without room for boxes: the number still to come.
         const dots = of <= 4 && w >= 46;
         const count = dots
           ? Array.from(
               { length: of },
               (_, k) =>
-                `<circle class="${k < done ? 'made' : 'owed'}" cx="${left + 21 + k * 7}" cy="${y - 2}" r="2.600"/>`,
+                `<rect class="${k < done ? 'made' : 'owed'}" x="${left + 17.5 + k * 8}" y="${y - 5.5}" width="6.400" height="6.400" rx="1"/>${k < done ? `<path class="made-tick" d="M${left + 19 + k * 8},${y - 2.2}l1.400,1.500l2.300,-3"/>` : ''}`,
             ).join('')
           : all
             ? `<path class="tick" d="M${left + 17},${y - 3}l3,3l5,-6"/>`
