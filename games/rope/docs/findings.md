@@ -175,6 +175,21 @@ Lesson: API version, engine stamp, receiving dialect, raw source proof and brows
 
 Knip with ignoreExportsUsedInFile found three unused exports: minuteOfDayOf, a lifeAdmission re-export, and unused LOCAL_KEY. Dynamic producers and tests do not use them. Removed those exports and three write-only private fields with their assignments. Current Biome migration removed actionable source/test warnings. The remaining23CSS specificity diagnostics describe the existing responsive cascade; this increment preserves its order and verifies layouts instead of suppressing that rule.
 
+## After the story round (2026-12-15)
+
+The taught plan again, 12 seasons (seeds 1 to 12), after the rules changed: a yes to waiting holds, nobody steps aside, an injury heals at half the former rate. "Before" is the table below (24 seasons).
+
+| Mountain | Somebody on the summit, before | after | Everyone back at the hut, before | after | Badly hurt people, before | after | Back after dark, after |
+|---|---|---|---|---|---|---|---|
+| Hollin Crag | 21 of 24 (88%) | 12 of 12 | 24 of 24 | 12 of 12 | 1 | 0 | 0 of 60 |
+| The Tooth | 12 of 24 (50%) | 7 of 12 (58%) | 24 of 24 | 12 of 12 | 0 | 0 | 2 of 60 |
+| Kestrel Pike | 12 of 24 (50%) | 6 of 12 (50%) | 23 of 24 | 11 of 12 | 0 | 0 | 10 of 60 |
+
+- Twelve seasons cannot tell 58% from 50%. The rates are about where they were.
+- 6 of 12 climbs of The Tooth and 4 of 12 of Kestrel Pike began with somebody still hurt from the climb before.
+- The taught plan never asks anybody to wait, so it does not measure that rule.
+- Points, checked before they were removed (seed 41): walking to the meadow and back gave 10 of 15 by 08:33, and so did telling all five to stay at the hut. One person home gave 2 points and a summit 1.
+
 ## Can a good player win? (2026-12-15)
 
 Three scripted leaders (`test/plans.ts`) played whole seasons, one climb after the other. **Careful** turns at 12:00, asks, ties two pairs and secures ropes, and gives no food, rest or company on the way down. **Bold** turns at 15:00 and urges. **Taught** does what the game teaches: a promise to turn at 13:00, people tied in pairs, a rope on every stretch that takes one, food and rest at the stops, and somebody to go with whoever wants to go down. "Before" is commit `4d5757aa` with only the fix for telling people on The Tooth added.

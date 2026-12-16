@@ -128,19 +128,20 @@ it('says where the player is, what they carry, and whether they kept their hour'
     'You: standing still at the hut, 1 meal left, carrying the pack of Wren.',
   );
   c.over = true;
+  c.leader.high = 'meadow';
+  c.leader.turnedAt = c.day * 1440 + 13 * 60;
   for (const [status, words] of [
-    ['kept', 'and you did.'],
-    ['broken', 'and you did not.'],
+    ['kept', 'You kept your word. You had promised to turn at 13:00.'],
+    ['broken', 'You broke your word. You had promised to turn at 13:00'],
     ['open', 'The day ended before then.'],
   ] as const) {
     c.promise = { at: c.minute, hour: 13, hearers: [], status };
     d.debriefPage();
-    expect(text('[data-promise-result]')).toContain('You promised to turn back at 13:00');
     expect(text('[data-promise-result]')).toContain(words);
   }
   c.promise = null;
   d.debriefPage();
-  expect(document.querySelector('[data-promise-result]')).toBeNull();
+  expect(text('[data-promise-result]')).toBe('You promised no hour.');
 });
 
 it('keeps a request at the hut open until it is answered, and does not offer it to someone still out', async () => {

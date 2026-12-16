@@ -9,6 +9,7 @@ import { canonicalPersona, lifeAdmission } from '@adam0white/lab-client';
 import {
   type ClimbState,
   hurtLevel,
+  hurtNow,
   makeWorld,
   type NarrationVersion,
   readSaved,
@@ -19,6 +20,7 @@ import {
 } from './climb.ts';
 import { interruptActivity } from './commands.ts';
 import { atOrOn, type Branch, type Facts, factsOf } from './debrief.ts';
+import { type Memory, remembers, type YourDay, yourDay } from './evening.ts';
 import { type Affordance, forgetPast, type Person, packState, stepPeople } from './hf4.ts';
 import { SEASON } from './mountain.ts';
 import { createParty, MEMBERS } from './party.ts';
@@ -28,6 +30,11 @@ export interface ClimbSummary {
   climbNo: number;
   mountain: string;
   facts: Facts;
+  you: YourDay;
+  /** What each of the five will remember of it. */
+  remembered: Memory[];
+  /** Who went home still hurt. */
+  unhealed: string[];
   branch: Branch | null;
   /** Story and person lines kept for the season's notebook. */
   notes: string[];
@@ -38,6 +45,8 @@ export interface PastClimb {
   inputs: ClimbState['inputs'];
   until: number;
   branch: Branch | null;
+  /** The lines of the story the player saw on that climb. Without it the notebook keeps them all. */
+  told?: string[];
 }
 
 export interface SeasonState {
@@ -122,6 +131,17 @@ export function newSeason(seed: number, chapter?: Chapter): { season: SeasonStat
   return { season, climb };
 }
 
+/** The lines people have said on earlier evenings of this season. */
+export const saidBefore = (season: SeasonState): string[] =>
+  season.history.flatMap((day) => day.remembered.map((x) => x.text));
+
+/** The day's lines of the story, or those of them the player saw. */
+export function scenesOf(played: ClimbState, told?: string[]): string[] {
+  return played.journal
+    .filter((j) => j.scene && !j.before && (!told || told.includes(j.text)))
+    .map((j) => j.text);
+}
+
 /** Close a played climb into the season, then live the valley days and start the next climb (or end). */
 export function nextClimb(season: SeasonState, played: ClimbState, branch: Branch | null): ClimbState | null {
   const frames = nextClimbFrames(season, played, branch);
@@ -134,19 +154,24 @@ export function* nextClimbFrames(
   season: SeasonState,
   played: ClimbState,
   branch: Branch | null,
+  told?: string[],
 ): Generator<number | undefined, ClimbState | null, void> {
   season.past ??= [];
   season.past.push({
     inputs: structuredClone(played.inputs),
     until: played.minute,
     branch,
+    ...(told ? { told: [...told] } : {}),
   });
   season.history.push({
     climbNo: played.climbNo,
     mountain: played.mountain,
     facts: factsOf(played),
+    you: yourDay(played),
+    remembered: remembers(played, factsOf(played), saidBefore(season)),
+    unhealed: hurtNow(played),
     branch,
-    notes: played.journal.filter((j) => j.story && !j.before).map((j) => j.text),
+    notes: scenesOf(played, told),
   });
   const next = SEASON[played.climbNo];
   if (!next) {
@@ -171,10 +196,10 @@ export function* nextClimbFrames(
 export function aftermath(climb: ClimbState, facts: Facts): void {
   const at = climb.minute;
   const add = (text: string, who?: string) =>
-    climb.journal.splice(1, 0, { at, text, story: true, before: true, ...(who ? { who } : {}) });
+    climb.journal.splice(1, 0, { at, text, story: true, scene: true, before: true, ...(who ? { who } : {}) });
   const lines: [string, string | undefined][] = [];
   // Back after dark is back. Only someone who never came down spent the night out.
-  const out = MEMBERS.filter((m) => facts[m.id] && facts[m.id]?.homeAt === null);
+  const out = MEMBERS.filter((m) => facts[m.id] && !facts[m.id]?.stayed && facts[m.id]?.homeAt === null);
   if (out.length)
     lines.push([
       `After the last climb, ${out
@@ -186,13 +211,14 @@ export function aftermath(climb: ClimbState, facts: Facts): void {
         )} stayed on the mountain overnight. The hut warden's party brought ${out.length > 1 ? 'them' : out[0]?.they === 'she' ? 'her' : 'him'} down at first light.`,
       undefined,
     ]);
+  const unhealed = hurtNow(climb);
   for (const p of climb.people) {
     const m = MEMBERS.find((x) => x.id === p.id);
     if (!m) continue;
     const f = facts[m.id];
     if (f && (hurtLevel(f.hurt) === 'hurt' || hurtLevel(f.hurt) === 'badly'))
       lines.push([
-        `${m.name} was hurt on the last climb, ${f.hurtWhere ? atOrOn(climb, f.hurtWhere) : 'somewhere on the mountain'}.`,
+        `${m.name} was hurt on the last climb, ${f.hurtWhere ? atOrOn(climb, f.hurtWhere) : 'somewhere on the mountain'}.${unhealed.includes(m.id) ? ` The injury had not healed. ${m.they === 'she' ? 'She' : 'He'} would be slower today.` : ' The injury had healed.'}`,
         m.id,
       ]);
   }
@@ -376,7 +402,7 @@ export function* seasonFrames(
     const played = minute.value;
     if (!played.over || played.minute !== entry.until)
       throw new Error('An earlier climb does not replay to its saved outcome.');
-    const days = nextClimbFrames(season, played, entry.branch);
+    const days = nextClimbFrames(season, played, entry.branch, entry.told);
     let day = days.next();
     for (; !day.done; day = days.next()) yield { climbNo, valley: true, minute: day.value ?? played.minute };
     if (!day.value) throw new Error('The season has ended, so there is no next climb.');

@@ -50,11 +50,11 @@ The current game pins the published npm package `@adam0white/human-framework` to
 
 The host uses immutable lab-client **0.5.19** and lab-kit **0.5.36** release artifacts.
 
-HF supplies each person's traits, values, bodily needs, goals, relationships, memories, decisions and decision-based replies. Rope supplies the mountains, weather, movement, ropes, available actions and physical consequences. Rope presents offers to HF rather than writing a person's refusal itself. The simulation runs locally and deterministically from its starting state and input log. The deployed configuration has `CAMP_AI` off. The debrief uses the labelled deterministic journal fallback. Optional Workers AI conversation, when enabled, does not decide what happens in the climb.
+HF supplies each person's traits, values, bodily needs, goals, relationships, memories, decisions and decision-based replies. Rope supplies the mountains, weather, movement, ropes, available actions and physical consequences. Rope presents offers to HF rather than writing a person's refusal itself. The simulation runs locally and deterministically from its starting state and input log. The results page writes its lines from the record of the day (`src/sim/evening.ts`), and the page asks no language model for them.
 
 ## Installation and offline use
 
-Use your browser's install option where supported. Offline use requires an initial online load and cached assets. The production service worker caches the page and assets as they are fetched; it cannot supply assets that have never loaded or whose cache was cleared. Feedback delivery and online camp conversation require a connection. Camp conversation has a deterministic fallback.
+Use your browser's install option where supported. Offline use requires an initial online load and cached assets. The production service worker caches the page and assets as they are fetched; it cannot supply assets that have never loaded or whose cache was cleared. Feedback delivery requires a connection.
 
 ## Development
 

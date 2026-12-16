@@ -33,11 +33,14 @@ export function fieldNotice(s: ClimbState): string {
   if (!m) return '';
   const place = s.leader.pos.place;
   const crux = place ? CRUXES[s.mountain]?.[place] : '';
-  const costs = crux
-    ? legsUp(m, place ?? '')
-        .map((l) => `${routeName(l)}: about ${l.minutes} minutes up for fresh legs, longer when tired`)
-        .join('; ')
-    : '';
+  // Where the path splits, the choice of ways gives the time of each to the summit. One place says it.
+  const ways = crux ? legsUp(m, place ?? '') : [];
+  const costs =
+    ways.length === 1
+      ? ways
+          .map((l) => `${routeName(l)}: about ${l.minutes} minutes up for fresh legs, longer when tired.`)
+          .join('')
+      : '';
   let sky = '';
   if (s.known.includes('storm')) {
     const strong = windAt(s.seed, s.weather, s.minute) >= 0.45;

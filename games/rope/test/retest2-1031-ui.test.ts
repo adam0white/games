@@ -379,7 +379,7 @@ it('R5: Stay with them describes the real rule and names who cannot hear', async
     expect(text()).not.toContain(`: ${memberOf(m.id).name}`);
 });
 
-it('R3: reading slows time, Skip keeps its place, attention still stops Skip', async () => {
+it('R3: reading slows time, Skip keeps its place, also while somebody wants to go down', async () => {
   const d = await boot();
   const c = d.climb;
   led(c, 5);
@@ -407,7 +407,7 @@ it('R3: reading slows time, Skip keeps its place, attention still stops Skip', a
   const extendedDeadline = d.slowUntil;
   d.renderTop();
   expect(skip().disabled).toBe(false);
-  // Attention stops Skip, also after the hold, and names itself first while reading.
+  // Attention names itself first while reading.
   const mem = memberState(c, 'tamar');
   mem.asks = { at: c.minute };
   mem.homeAt = null;
@@ -418,9 +418,9 @@ it('R3: reading slows time, Skip keeps its place, attention still stops Skip', a
   expect(performance.now() < d.slowUntil).toBe(false);
   d.renderTop();
   expect(attentionNeeded(c)).toBe(true);
-  // There is nothing to skip to: the line beside the day says what waits, and the button is away until it is answered.
-  expect(skip().disabled).toBe(true);
-  expect(skip().hidden).toBe(true);
+  // Somebody's wish to go down is said beside the day. It does not take Skip away.
+  expect(skip().disabled).toBe(false);
+  expect(skip().hidden).toBe(false);
   mem.asks = null;
   expect(attentionNeeded(c)).toBe(false);
   expect(performance.now() < d.slowUntil).toBe(false);
