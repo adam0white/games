@@ -4,7 +4,7 @@ import {readPage} from './attention.mjs';
 import {watch} from './harness.mjs';
 import {number,income} from './frame.js';
 import {words as W} from './text.js';
-import {view,act,step,resetQuote,restore} from './sim.js';
+import {view,rate,step,resetQuote,restore} from './sim.js';
 import {list} from './test-roster.mjs';
 import {newcomer,ordinary,strong,critic} from './newcomer.mjs';
 
@@ -85,9 +85,7 @@ export function budget(){
   }
   return {page,week,report,reportWalk};
 }
-// Fork at the actual ticket. Measure passive recovery with no orders,
-// further resets or new performances. Buy the cheapest whole prop each
-// second after tour and school. The first bow needs no purchases.
+// Fork at the actual ticket. Keep the student's clock and Auto purchases.
 export function recoveries(){
   const record={};
   return {record,probe(before,after){
@@ -98,29 +96,17 @@ export function recoveries(){
       assert.deepEqual(resumed[k],after[k],layer+' reload '+k);
     assert.equal(view(resumed).perSecond,view(after).perSecond,layer+' rate on reload');
     const s=structuredClone(after);
-    s.orders={};s.auto={};
-    // The harness reads the last checkpoint. Advance it to the click.
-    if(after.work>before.work) step(before,after.work-before.work);
-    const from=view(before).perSecond, to=view(s).perSecond;
+    s.orders={};
+    if(after.work>before.work)step(before,after.work-before.work);
+    const from=view(before).perSecond,to=view(s).perSecond;
     let seconds=0;
-    while(view(s).perSecond<from && seconds<86400){
-      step(s,1);
-      seconds++;
-      if(layer!=='encores'){
-        const v=view(s);
-        const item=names.toSorted((a,b)=>v.shop[a].price-v.shop[b].price)[0];
-        if(v.shop[item].max)assert.ok(act(s,{type:'buy',item}));
-      }
-    }
+    while(rate(s)<=from && seconds<7200){step(s,1);seconds++;}
     const job=layer==='open'?after.jobs.find(j=>j.rehearsal.openings>before.jobs[j.job-1].rehearsal.openings).job:before.focus;
     const ticket=resetQuote(before,layer==='open'?layer:layer.slice(0,-1),job);
     assert.ok(Math.abs(ticket.after-to)<1e-7,JSON.stringify({ticket,to,layer}));
-    if(layer==='tours'||layer==='schools'){
-      assert.ok(ticket.play!=null && ticket.play<(layer==='tours'?240:600),JSON.stringify(ticket));
-      assert.ok(ticket.rebuilt>1.1*from,JSON.stringify(ticket));
-      if(layer==='tours')assert.ok(ticket.wait!=null && ticket.wait<1800,JSON.stringify(ticket));
-    }
-    record[layer]=[ticket.gain,ticket.play,ticket.wait,from.toFixed(2),to.toFixed(2),view(s).perSecond>=from?seconds:'>24h'];
+    if(layer==='tours'||layer==='schools')assert.ok(ticket.rebuilt>1.1*from,JSON.stringify(ticket));
+    assert.equal(ticket.rebuildSeconds,rate(s)>from?seconds:null,layer);
+    record[layer]=[ticket.gain,ticket.rebuildSeconds,from.toFixed(2),to.toFixed(2),seconds];
   }};
 }
 export async function houseBudget(run){

@@ -138,11 +138,8 @@ for(const kind of ['cover','review'])for(const action of ['accept','decline']){
   assert.equal(p.get('returnChart').open,false);
   if(kind==='cover'){
     assert.ok(!p.get('climb').hidden);
-    // A fresh class offers the debut beside the next paid placement.
-    // Once seated, the debut moves to NEXT and frees the invitation slot.
-    const free=game.view(p.state().run.company).unplaced;
-    for(let i=0;i<free;i++)press('climb');
-    assert.equal(game.view(p.state().run.company).unplaced,0);
+    // The new part takes priority over seating. Cover remains reachable.
+    assert.equal(p.get('climb').dataset.to,'show');
     assert.match(p.get('cover').getAttribute('aria-label'),/Pip.*triple/);
     press('cover');
   }else{

@@ -106,7 +106,7 @@ await test('Wait explains the rebuild or recommends the gain',()=>{
   const s=structuredClone(saves['night-unlocked'].save.run.company);
   Object.assign(s,{apprentices:15,encores:30,applause:2,bookings:0,ovation:1.8});
   delete s.rebuild;delete s.encore.minimum;
-  s.gear.wicks=12;s.encore.age=1;s.tour.gross=s.encore.gross=0;
+  s.gear={wicks:12,seats:12,cloth:12};s.auto={wicks:true,cloth:true,seats:true};s.encore.age=1;s.tour.gross=s.encore.gross=0;
   s.encore.gross=view(s).forecasts.encore.next.amount*169;
   const rung=()=>rungState(s,view(s),'encore',1,advice(s));
   const r=rung();

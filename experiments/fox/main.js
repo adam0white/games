@@ -17,7 +17,7 @@ import { playZoom } from '../kit/zoom.js';
 import {directions,nudge,places} from './controls.js';
 import { keyBoard, keyFocus, arrow, ring } from '../kit/keys.js';
 import {
-  seatPlan, openings, VERSION as version, encoreDue, skillPercent, showWork, applyOrder, peakTarget, advice, buyerOn, waitingForBow, rebuilding, autoSeconds, autoProgress, terms, atStart,
+  gains, cheapest, bestPlaces, seatPlan, openings, VERSION as version, encoreDue, skillPercent, showWork, applyOrder, peakTarget, advice, buyerOn, autoHold, rebuilding, autoSeconds, autoProgress, terms, atStart,
   create,
   view,
   restore,
@@ -625,7 +625,7 @@ function recover(raw) {
       book.best.take=Math.max(book.best.take,Number.isFinite(book.best.rings)?book.best.rings:0,
         ...state.jobs[n-1].takes.map(t=>Math.round(100*scriptQuality(n,t))));
       delete book.best.rings;
-      if(![version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0'].includes(a.company.version)&&Number.isInteger(book.best.show)&&book.best.show>0&&book.best.show<=100)
+      if(![version,'0.44.4','0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0'].includes(a.company.version)&&Number.isInteger(book.best.show)&&book.best.show>0&&book.best.show<=100)
         state.jobs[n-1].showBest??=book.best.show;
       for (const t of state.jobs[n - 1].takes) {
         const motion = book.library[t.id];
@@ -669,7 +669,7 @@ function recover(raw) {
       if (result.take && a.job === 1) moon.unpack(result.take);
     }
     // An old paid card keeps its original total. Never reprice a receipt.
-    if(![version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
+    if(![version,'0.44.4','0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0','0.36.1','0.36.0','0.35.0','0.34.0','0.33.0','0.32.0','0.31.0','0.30.0'].includes(a.company.version) && a.change?.lesson) a.change.legacy=true;
     migrate(a,state,raw.scene);
     restoreQueue(a,m=>m.kind==='story'?Object.hasOwn(W.chapters,m.id):
       m.kind==='moment'?Object.hasOwn(F.moments,m.id):
@@ -683,7 +683,7 @@ function recover(raw) {
     }
     // Close the interrupted set in the old economy before calculating
     // earnings since departure. Reloading the house can never pay it twice.
-    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
+    const resumeShow=a.screen==='play' && a.mode==='production' && [version,'0.44.4','0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0','0.41.0','0.40.1','0.40.0','0.39.2','0.39.1','0.39.0','0.38.0','0.37.1','0.37.0'].includes(a.company.version);
     if (resumeShow) {
       if(a.section && (!validSection(state,a.section) || a.section.job!==a.job))throw Error();
       sim=a.section?oneSection(job,sim,a.section.index,true):runSet(a.job,sim,firstShow(role(a.job,a)));
@@ -735,7 +735,7 @@ function recover(raw) {
     if(!Array.isArray(h.autoLog))delete h.autoLog;
     else h.autoLog=h.autoLog.filter(x=>['tour','encore'].includes(x?.type)&&Number.isFinite(x.at)&&Number.isSafeInteger(x.gain)).slice(0,5);
     const migrated=h.company.version!==version;
-    const legacy=![version,'0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0'].includes(h.company.version);
+    const legacy=![version,'0.44.4','0.44.3','0.44.2','0.44.1','0.44.0','0.43.1','0.43.0','0.42.0'].includes(h.company.version);
     s = h.company = configure(state);
     prepare(h);
     recoverHints(h,legacy);
@@ -1532,7 +1532,7 @@ function enterRig(n,mode) {
   h.chosenPart=h.job=n;
   delete h.previewPart;
   delete h.newPart;
-  play(n===1||role(n).trained||jobState(n).take?'take':'learn');
+  play(n===1||role(n).trained||jobState(n).take||jobState(n).showBest?'take':'learn');
 }
 function pointOut() {
   const id=h.fold.id;
@@ -1744,13 +1744,14 @@ const drawer=$('drawer');
 function atHouse(){return !title && h.screen==='house';}
 const onFloor=()=>atHouse()&&!blocked()&&!sheet.open&&!chart.open&&!drawer.open&&!drill&&!document.hidden;
 const viewing=()=>h.previewPart||h.job;
-let partCard=0,ovation,handUntil=0,ladder={},nextTask;
+let offers=[],partCard=0,ovation,handUntil=0,ladder={},nextTask;
 ui.mountLadder($,orderRung);
 const confirmHold=(button,action)=>holdToCommit(button,action,()=>options.tapHold==='on',F.confirmAgain,labAssist,F.keepHolding);
 const holds=Object.keys(ui.resetButtons).map(id=>confirmHold($(id),()=>commit(id)));
 const cancelTravel=installTravel($('middle'),()=>onFloor()&&$('rigs').hidden,move,()=>options.motion==='reduced');
-const allHold=confirmHold($('openAll'),()=>{
-  if(!onFloor() || h.page!=='parts' || !has('open'))return;
+const allHold=confirmHold($('openAll'),openReady);
+function openReady(){
+  if(!onFloor() || !has('open'))return;
   flushCompany();
   const batch=openings(s);
   if(!batch.jobs.length || !batch.affordable)return;
@@ -1759,7 +1760,7 @@ const allHold=confirmHold($('openAll'),()=>{
   reveal('opening');endRun('opening');displayHouse();
   confirmReset({target:'open',gain:batch.gain,previous,before,after:rate(s),sameProps:rate(s),stars:s.stars-stars,multiplier:batch.ratio});
   flushSave();
-});
+}
 const openingHold=confirmHold($('open'),()=>openNight());
 let pickerHolds=[];
 const cancelHolds=(except)=>{
@@ -1854,11 +1855,12 @@ function updateMeter(v){
       ladder[id]=ui.rungState(s,v,id,Math.min(v.completed,h.job),verdict,h);
     }
   }else ladder={};
+  offers=active || result?gains(s,v.encores || h.buys>=5,has('open')):[];
   if(result)recommendResult(v);
   ui.footer($,v,h,companySize(),!title && h.screen!=='replay',ladder,id=>{
     if(!$('card').hidden && s.completed)home();
     if(atHouse())setPage(id,0,'mark');
-  });
+  },offers);
   if(!title && h.screen==='replay'){
     for(const id of ['wallet','curtain','library','stars'])show(id,false);
     ui.data($('theatre'),'frame','replay');
@@ -1892,16 +1894,18 @@ function houseGoal(v,n,school=false){
     const gain=rate({...v,places})-v.perSecond;
     if(added && gain>0)return {to:'helper',places,line:F.seatClass(added,gain)};
   }
-  if(!v.jobs[n-1].take && !role(n).trained)return {line:F.lesson(W.stageNames[n-1]),to:'lesson',part:n};
+  const j=v.jobs[n-1],next=newest(v);
+  if(!j.take && !j.showBest && !role(n).trained)return {line:F.lesson(W.stageNames[n-1]),to:'lesson',part:n};
+  if(next>1 && (n===1 || n===next) && !v.jobs[next-1].showBest)return showTask(v,next);
+  const best=offers[0];
+  if(best && best.gain>=.05*v.perSecond)return {to:best.to,direct:true,line:F.gainGoal(best)};
   return routeTask(v,n);
 }
 function routeTask(v,n){
-  if(h.screen==='house'){
-    const teach=n===1?v.jobs.find(j=>ui.exampleGain(j,h)):v.jobs[n-1];
-    if(teach && ui.exampleGain(teach,h))return {to:'practice',part:teach.job,direct:true,
-      line:F.teachGoal(W.stageNames[teach.job-1],ui.exampleGain(teach,h))};
-  }
-  if(h.screen==='house' && n===1 && v.encores){
+  const teach=n===1?v.jobs.find(j=>ui.exampleGain(j,h)):v.jobs[n-1];
+  if(teach && ui.exampleGain(teach,h))return {to:'practice',part:teach.job,direct:true,
+    line:F.teachGoal(W.stageNames[teach.job-1],ui.exampleGain(teach,h))};
+  if(n===1 && v.encores){
     if(v.unplaced){
       const {best,free}=seatPlan(v);
       if(best){
@@ -1913,7 +1917,7 @@ function routeTask(v,n){
     const next=newest(v);
     if(next>1 && !v.jobs[next-1].showBest)return showTask(v,next);
     if(next>1 && !v.jobs[next-1].take){
-      const learn=!role(next).trained;
+      const learn=!v.jobs[next-1].showBest && !role(next).trained;
       const gain=estimate('take',next).bonus;
       return {to:learn?'lesson':'practice',part:next,direct:true,
         line:F.signGoal(W.stageNames[next-1],ui.number(gain),learn)};
@@ -1984,6 +1988,7 @@ function goalLine(v,n,task){
 }
 function goalProgress(v,n,{part=n,to}){
   const j=v.jobs[part-1],book=role(part);
+  if(offers.some(row=>row.to===to))return 1;
   if(ladder[to])return ladder[to].q?1:ladder[to].progress;
   if(to==='open')return j.rehearsal.points/j.rehearsal.forecast.requirement;
   if(to==='helper')return 1-v.unplaced/v.apprentices;
@@ -2007,9 +2012,12 @@ function nextTrick(){
 function recommendResult(v){
   let primary='go';
   if(!first() && h.mode!=='learn'){
-    const to=routeTask(v,h.job).to;
-    const repeat=h.mode==='take' ? to==='practice' || to==='lesson' :
-      h.mode==='production' ? to==='show' : to==='trick';
+    const n=h.page==='parts'?h.job:1;
+    const {to,part=n}=houseGoal(v,n,h.teaching);
+    // Retry repeats this part. A different part’s first show needs Home.
+    const missed=h.mode==='take' && !result?.passed && !v.jobs[h.job-1].take;
+    const repeat=missed || part===h.job && (h.mode==='take'?to==='practice' || to==='lesson':
+      h.mode==='production'?to==='show':to==='trick');
     primary=repeat?'retry':$('homeNow').hidden?'go':'homeNow';
   }
   if(nextTrick())primary='go';
@@ -2051,7 +2059,7 @@ function displayHouse(v=view(s,false),tickOnly=false){
   show('schoolPanel',page==='school');show('managerPanel',page==='manager');
   show('stock',stagePage&&has('wick'));
   show('props',stagePage);
-  show('undoBuy',stagePage && !!undo && !drawer.open);
+  show('undoBuy',!!undo && (stagePage || !!undo.places) && !drawer.open);
   show('kept',parts && !!j.takes.length);
   show('liveHelper',!!j.student);
   const {rates}=ui.income(v);
@@ -2068,7 +2076,7 @@ function displayHouse(v=view(s,false),tickOnly=false){
       ...props.map(k=>v.gear[k]),...v.jobs.map(j=>j.student?.quality)].join('/');
     if(tickOnly&&stamp===schoolStamp)return;
     schoolStamp=stamp;
-    ui.school($,s,v,rates,placeSpare,h.lastWatch,tips,repeatMove);
+    ui.school($,s,v,rates,placeSpare,h.lastWatch,tips,repeatMove,offers.find(o=>o.to==='placeBest'));
     return;
   }
   if(page==='manager'){
@@ -2085,7 +2093,7 @@ function displayHouse(v=view(s,false),tickOnly=false){
   // The first listener is named in the picture. The Book keeps the cast.
   plain('showTitle',stagePage && !v.encores && h.watchers>2?W.joined([W.guests[2]]):'');
   ui.helperLabel($('liveHelper'),n,j.student,rates[n-1]);
-  const lesson=!j.take && !role(n).trained;
+  const lesson=!j.take && !j.showBest && !role(n).trained;
   const quote=lesson?null:estimate('production',n);
   if(stagePage){
     if(onFloor() && !undo && stripIds.every(id=>$(id).hidden)){
@@ -2093,15 +2101,15 @@ function displayHouse(v=view(s,false),tickOnly=false){
       else if(j.student&&!h.helperHint)firstNotice('helperHint',F.firstHelper(F.helper(0),skillPercent(j.student)));
       else if(buyerOn(v)&&!h.paybackHint)firstNotice('paybackHint',has('open')?F.firstAuto:F.earlyAuto);
     }
-    const active=buyerOn(v),waiting=active && waitingForBow(s,v.perSecond);
+    const active=buyerOn(v),hold=active && autoHold(s),waiting=hold && F.saving(hold);
     const affordable=props.some(k=>v.shop[k].max);
     show('buyAll',v.encores || h.buys>=5);
     plain('buyAll',F.all);
 
     ui.write($('buyAll'),'disabled',!affordable);
     show('auto',props.some(k=>v.auto[k]));
-    ui.toggle($('auto'),active,waiting?F.autoWaiting:active&&rebuilding(v)?F.rebuilding:F.auto);
-    ui.attr($('auto'),'aria-label',waiting?F.auto+F.dot+F.autoWaiting:active&&rebuilding(v)?F.burst:F.autoNote(autoSeconds(v)));
+    ui.toggle($('auto'),active,waiting || (active&&rebuilding(v)?F.rebuilding:F.auto));
+    ui.attr($('auto'),'aria-label',waiting?F.auto+F.dot+F.saving(hold,true):active&&rebuilding(v)?F.burst:F.autoNote(autoSeconds(v)));
     show('autoRing',active&&!waiting);
     drawTimer(v);
     const buying=ui.disclosure(h,'buy');
@@ -2209,6 +2217,7 @@ function repeatHeld(){
 $('bestMove').addEventListener('click',()=>{
   const {best}=seatPlan(s);
   if(best)placeSpare(best,1);
+  else if(onFloor() && h.page==='school')placeBest();
 });
 function placeSpare(k,delta){
   if(!onFloor() || !['stage','school'].includes(h.page))return;
@@ -2219,8 +2228,18 @@ function placeSpare(k,delta){
   if(delta>0 && rate({...s,places})<=rate(s))return;
   assignHelpers(places);
 }
-function assignHelpers(places){
+function placeBest(){
+  const places=bestPlaces(s);
+  if(rate({...s,places})<=rate(s))return;
+  assignHelpers(places,{places:s.places,assignments:[...h.assignments]});
+}
+function assignHelpers(places,previous){
   if(!decision({type:'place',places}))return;
+  if(undo?.places)expireUndo();
+  if(previous){
+    undo={...previous,until:ticks+300};
+    hud('undoBuy',F.undoPlace);
+  }
   h.moves=(Number.isSafeInteger(h.moves)?h.moves:0)+1;
   syncPlaces();
   audio.paper();displayHouse();checkpoint();
@@ -2257,26 +2276,13 @@ function closeRoom(refresh=true){
   if(refresh && !$('card').hidden)updateMeter(view(s));
   checkpoint();
 }
-const recovery={};
 function drawLadder(v){
-  // Recover the current rate by playing shows. Replacing the entire rig
-  // can take much longer. Keep the expensive simulation out of Stage.
-  for(const [id,k] of Object.entries(ui.resetButtons)){
-    const r=ladder[k], q=r?.q;
-    if(!q)continue;
-    const job=Math.min(h.job,s.completed);
-    const venue=k==='tour'?id:undefined;
-    if(venue){
-      const held=$('square').dataset.holding?'square':$('loft').dataset.holding?'loft':null;
-      if(id!==(held??(v.venue==='square'?'square':'loft')))continue;
-    }
-    const stamp=[Math.floor(ticks/60),job,q.before,q.after,q.gain,...Object.values(s.gear)].join('/');
-    if(stamp!==recovery[id]?.stamp){
-      const preview=venue?resetQuote(s,k,job,false,venue):q;
-      const seconds=preview.after<preview.before?resetQuote(s,k,job,true,venue).play:0;
-      recovery[id]={stamp,after:preview.after,sameProps:preview.sameProps,recovery:seconds,minutes:seconds==null?61:Math.ceil(seconds/60)};
-    }
-    r.preview=recovery[id];
+  const tour=ladder.tour;
+  if(tour?.q){
+    const venue=$('square').dataset.holding?'square':$('loft').dataset.holding?'loft':v.venue;
+    if(venue!==v.venue && venue!=='kitchen')
+      tour.preview=resetQuote(s,'tour',Math.min(h.job,s.completed),true,venue);
+    else delete tour.preview;
   }
   if(!ladder[selected])selected=Object.keys(ladder)[0];
   if(!selected)return closeRoom(false);
@@ -2502,7 +2508,10 @@ function startScored(n){
 click('climb',()=>followGoal(nextTask));
 function followGoal({to,part,post,places,direct,lesson}){
   if(!onFloor())return;
-  if(places)return assignHelpers(places);
+  if(to==='buyAll'){flushCompany();return buyAll();}
+  if(to==='openAll')return openReady();
+  if(to==='placeBest'){flushCompany();return placeBest();}
+  if(places)return assignHelpers(places,{places:s.places,assignments:[...h.assignments]});
   if(post || direct && props.includes(to)){
     if(h.page!=='stage')setPage('stage');
     return post?placeSpare(post,1):purchase(to,to);
@@ -2528,24 +2537,18 @@ click('auto',()=>{
   for(const item of props)decision({type:'buyer',item,enabled:!active});
   displayHouse();checkpoint();
 });
-click('buyAll',()=>{
+click('buyAll',buyAll);
+function buyAll(){
   // One level at a time, cheapest first, until nothing affordable remains.
-  const paid=[];
-  for(;;){
-    const shop=view(s).shop;
-    const item=props.filter(k=>shop[k].max).sort((a,b)=>shop[a].price-shop[b].price)[0];
-    if(!item)break;
-    const {cost}=propQuote(item);
-    if(!decision({type:'buy',item,bulk:true}))break;
-    paid.push({item,cost});
-  }
-  if(paid.length){
+  const paid=new Set();
+  for(let item;(item=cheapest(s)) && decision({type:'buy',item,bulk:true});)paid.add(item);
+  if(paid.size){
     h.buys++;
     reveal('bought');
-    for(const {item} of paid)reveal(canonical[item]);
+    for(const item of paid)reveal(canonical[item]);
     displayHouse();checkpoint();
   }
-});
+}
 for(const item of props){
   for(const type of ['focus','pointerenter'])$(item).addEventListener(type,()=>previewPurchase(item));
   click(item,()=>{previewPurchase(item);purchase(item,item);});
@@ -2963,6 +2966,12 @@ click('starterProp',()=>undo?.early && undo.round===h.rounds?undoPurchase():purc
 click('undoBuy',undoPurchase);
 function undoPurchase(){
   if(!undo)return;
+  if(undo.places){
+    const {places,assignments}=undo;
+    h.assignments=assignments;
+    expireUndo();
+    return assignHelpers(places);
+  }
   const early=undo.early;
   const {item,level,count,cost,watch,until}=undo;
   if(ticks>=until || s.gear[item]!==level)return;

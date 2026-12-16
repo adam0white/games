@@ -51,6 +51,7 @@ const p=await page(414,725,undefined,'?look=c',false,false,true);
 assert.equal(p.get('stage').dataset.scene,'title');
 for(const file of loaded)visit(file);
 const [,gzip,br]=report('Before first frame',true);
+assert.ok(gzip<=346000,'Keep at least 4,000 gzip bytes free before the first frame');
 assert.ok(seen.size<60 && Math.max(gzip,br)<350000);
 for(const file of seen.keys())assert.doesNotMatch(file,/applause|scene-art|vendor|jobs\/(?!moon\/|index\.js)/);
 const {roster,ensureJob,companySize}=await import('./jobs/index.js');

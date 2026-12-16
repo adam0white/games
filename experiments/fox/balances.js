@@ -59,7 +59,7 @@ export function tradeBars(q) {
 }
 export function trade(canvas,id,q,motion,schoolOpen) {
   const c=canvas.getContext('2d'),w=320;
-  const stamp=[id,q?.before,q?.after,q?.sameProps,q?.prices?.flat().join(','),q?.wait??'-',q?.play,q?.purchases?.length,schoolOpen].join('/');
+  const stamp=[id,q?.before,q?.after,q?.sameProps,q?.prices?.flat().join(','),q?.rebuildSeconds,q?.purchases?.length,schoolOpen].join('/');
   if(canvas.dataset.stamp===stamp)return;
   canvas.dataset.stamp=stamp;
   const lost=id==='open'?['echoes','rehearsal']:['echoes','props',...(id==='encore'?[]:['applause']),...(id==='school'?['bookings']:[])];
