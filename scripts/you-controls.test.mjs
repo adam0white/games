@@ -85,7 +85,8 @@ function fakeIDB(databases) {
   return idb;
 }
 const until = async predicate => {
-  for (let i = 0; i < 300; i++) { if (predicate()) return; await tick(); }
+  // A deadline, not a count of turns: on a busy runner the unzip takes more turns than any fixed count.
+  for (const end = performance.now() + 10_000; performance.now() < end;) { if (predicate()) return; await tick(); }
   assert.fail('The page did not finish updating');
 };
 function setup(t, { data = {}, databases = {}, lookup = null, search = '' } = {}) {
