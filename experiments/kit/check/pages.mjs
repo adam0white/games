@@ -1376,14 +1376,14 @@ export const pageRuns = {
     assert.equal(await page.locator('#river .river-line').count(), 0, 'no line while the week is at 0');
     assert.equal(await page.textContent('.board:has(a[href^="/sling/"]) .par .score'), '5 seeds, 4s');
     await page.unroute('**/lab-api/pulse'); await page.unroute('**/lab-api/river');
-    // Left open past midnight UTC, Party asks for the new day's tables by itself (its 30 second look at the clock runs every 100 ms here).
-    const late = await page.context().newPage(), asked = [], eve = Date.parse(`${day}T23:59:50Z`);
-    await late.addInitScript(() => { const every = window.setInterval; window.setInterval = (f, ms, ...rest) => every(f, ms === 30e3 ? 100 : ms, ...rest); });
-    await late.clock.setFixedTime(eve);
-    await late.route('**/lab-api/pulse', route => { const of = asked.length ? new Date(eve + 20e3).toISOString().slice(0, 10) : day; asked.push(of); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day: of, boards: [], feed: [] }) }); });
+    // Left open past midnight UTC, Party asks for the new day's tables by itself. The page's clock jumps 31 seconds twice: to
+    // 23:59:31, the same day, and past midnight.
+    const late = await page.context().newPage(), asked = [], eve = Date.parse(`${day}T23:59:00Z`);
+    await late.clock.install({ time: eve });
+    await late.route('**/lab-api/pulse', route => { const of = asked.length ? new Date(eve + 62e3).toISOString().slice(0, 10) : day; asked.push(of); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day: of, boards: [], feed: [] }) }); });
     await late.goto(`${base}/party/?lang=en`); await until(late, () => window.partyState?.().pulse === 'on', 'the tables before midnight');
-    await late.waitForTimeout(400); assert.equal(asked.length, 1, 'the same day is asked for once');
-    await late.clock.setFixedTime(eve + 20e3); for (let i = 0; i < 40 && asked.length < 2; i++) await late.waitForTimeout(100);
+    await late.clock.fastForward(31e3); await late.waitForTimeout(400); assert.equal(asked.length, 1, 'the same day is asked for once');
+    await late.clock.fastForward(31e3); for (let i = 0; i < 40 && asked.length < 2; i++) await late.waitForTimeout(100);
     await late.waitForTimeout(400); assert.equal(asked.length, 2, 'past midnight the new day is asked for, once'); await late.close();
     // Friends' clubs: a stand-in server. Opening /today/?club=CODE shows the club's name and asks; only Join joins on this
     // device and drops the parameter (2026-12-01); Not now drops it and sends nothing; a club
