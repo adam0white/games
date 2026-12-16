@@ -141,7 +141,9 @@ it('says where the player is, what they carry, and whether they kept their hour'
   }
   c.promise = null;
   d.debriefPage();
-  expect(document.querySelector('[data-promise-result]')).toBeNull();
+  expect(text('[data-promise-result]')).toBe(
+    'You promised no hour. You turned at 13:00, about 5 minutes of walking below the summit.',
+  );
 });
 
 it('keeps a request at the hut open until it is answered, and does not offer it to someone still out', async () => {
