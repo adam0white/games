@@ -8,7 +8,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { MAIN, STORY } from '../experiments/experiments/catalog.js';
 import { siteHosts } from '../worker-settings.mjs';
 
-const SITE = 'https://play.adamwhite.work';
 const SITES = siteHosts.map(host => `https://${host}`);
 const repo = new URL('../', import.meta.url);
 // Pages and files under these addresses are served by the Crumbwar Worker, the rest by the static site from experiments/.
@@ -54,13 +53,14 @@ test('the site root and every main game have link-preview tags and a picture tha
 
 test('the preview check fails for a page with a tag removed, a relative picture or a missing picture', () => {
   const good = readFileSync(pageFor('/lantern/'), 'utf8');
+  const image = metaTags(good)['og:image'];
   assert.deepEqual(previewProblems(good), []);
   assert.deepEqual(previewProblems(good.replace(/<meta name="twitter:card"[^>]*>/, '')), ['no twitter:card']);
   assert.deepEqual(previewProblems(good.replace(/<meta property="og:title"[^>]*>/, '')), ['no og:title']);
-  assert.deepEqual(previewProblems(good.replace(`${SITE}/lantern/share.jpg`, '/lantern/share.jpg')), ['og:image is not an absolute address on the site: /lantern/share.jpg']);
-  assert.deepEqual(previewProblems(good, () => false), [`og:image file is missing: ${SITE}/lantern/share.jpg`]);
-  assert.deepEqual(previewProblems(good.replace(`${SITE}/lantern/share.jpg`, 'https://example.com/lantern/share.jpg')), ['og:image is not an absolute address on the site: https://example.com/lantern/share.jpg']);
-  assert.deepEqual(previewProblems(good.replace(`${SITE}/lantern/share.jpg`, 'https://pocketpicnic.party/lantern/share.jpg')), []);
+  assert.deepEqual(previewProblems(good.replace(image, '/lantern/share.jpg')), ['og:image is not an absolute address on the site: /lantern/share.jpg']);
+  assert.deepEqual(previewProblems(good, () => false), [`og:image file is missing: ${image}`]);
+  assert.deepEqual(previewProblems(good.replace(image, 'https://example.com/lantern/share.jpg')), ['og:image is not an absolute address on the site: https://example.com/lantern/share.jpg']);
+  for (const site of SITES) assert.deepEqual(previewProblems(good.replace(image, `${site}/lantern/share.jpg`)), []);
   // A tag after </head> does not count.
   assert.deepEqual(previewProblems(good.replace(/(<meta name="twitter:card"[^>]*>)([\s\S]*<\/head>)/, '$2$1')), ['no twitter:card']);
 });

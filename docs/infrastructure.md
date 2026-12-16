@@ -125,7 +125,41 @@ keys are written only where absent; the lab browser id and first channel tag com
 player stays one browser, unless either side opted out of recording, which wins; unsent lab records join the second
 host's queue once each, and the first host drops its copy only after the second host confirms. Never carried: `notes.k`,
 any `*feedback-name*` key, the move's own markers. Idempotent: the first host records the digest it sent
-(`kit:move:sent`) and the second host what it did (`kit:move:done`); a repeat brings nothing new.
+(`kit:move:sent`) and the second host what it did (`kit:move:done`). The receipt's digest ignores visit-only keys,
+`FRESH` keys and the lab queue. The full transfer digest still verifies the parts and gates deleting the old queue.
+An existing receipt with the original full digest still matches an identical payload. If a visit already changed that
+payload, the old digest cannot distinguish the visit from progress and one more move establishes the new receipt.
+
+| Prompt | When it shows | What ends it |
+| --- | --- | --- |
+| Banner on the old address | Notice phase, unless hidden or the current transfer content matches the last receipt | Hide, leave the page, or finish the move and acknowledge the snapshot |
+| Automatic transfer | Handoff phase, with data different from the last receipt | The new address replies with the accepted digest. A newer save on the old address still qualifies for another transfer. |
+| Bring saves on `/move/` | The transfer tool was opened directly | The button starts an explicit transfer and leaves the tool after it finishes. The tool remains available by address. |
+| Two copies on `/move/` | A transferred game also has different progress here, or the transfer tool is opened directly with an unresolved choice | Continue keeps the local copy. A later explicit visit can still choose the old copy. Repeated old-address visits consult the receipt. |
+| Account has newer saves | The account has a group missing here, or its version advanced while this device's copy stayed the same | Bring in the copy. Account sync records the received version and content. A database that needs to be opened first still waits. |
+| Account has a choice | Local and account copies diverged, a tab wrote pre-restore state, or joining club memberships would undo a choice | Pick a copy against the version the card showed. Visits to Party used to write a timestamp that looked like a divergent save. The timestamp now stays with its own browser. |
+
+The account planner has a separate legacy case. A server group containing only first-visit defaults can say it was
+brought in and appear again on reload. A mocked Lantern group containing only `lantern-start` produced waiting, taken,
+then waiting for the same version. The planner in `experiments/kit/account-sync.js` and the fetch and take paths in
+`experiments/kit/account.js` need to recognize a version already checked and found to have no progress.
+
+The dashboard's local reset clears only the selected games in this browser. An account copy can wait to be brought in
+and requires a separate choice. The account endpoint's unconditional group delete would race other devices, so local
+reset does not call it. Unity's shared `/idbfs` has no game owner in `groupOf` and stays outside these controls.
+
+After the old host is removed, remove `kit/moved.js`, `kit/move-page.js`, the Worker's two-host move, handoff and
+notice branches and helpers, and their tests in `scripts/move.test.mjs` and `kit/check/move.mjs`. Remove the transport
+and import helpers and the move markers in `kit/move.js` (keep their existing key exclusions until legacy markers are
+gone), and then the move-only switches and exclusions in `worker-settings.mjs`. Keep the collector, key ownership
+and freshness rules, which accounts and local save management still use, and keep `kit/save-export.js` and the archive
+save pages. The separately retired game hosts still use their own save redirects.
+
+The remaining player-facing host references outside Lane C are in the shared recording notice (`experiments/kit/lab.js`),
+the story games' privacy and character-shelf links (Glance, Murmur, Rope, Stairwell and Watch), Watch's game links,
+Haul and Crumbwar's link-preview tags, and `experiments/today/feed.js` and `experiments/kit/daycard.js` for feeds and
+shared cards. Keep the feed's existing entry IDs when changing the displayed title and author. The recording endpoint
+and the host checks still serve their existing roles.
 
 **Routing cost.** Asset matching ignores the hostname, so the notice and the handoff need every page address to run
 the Worker on both hosts (`workerFirst` is `/*` minus file types). Files are still served by the assets alone. That is

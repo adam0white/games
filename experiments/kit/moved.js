@@ -4,12 +4,27 @@
 // address and lands on the same page with the same query (kit/move-page.js), and Hide, which is remembered.
 // Not inside a run: it shows only while the page is fresh and leaves at the player's first press anywhere else on the
 // page, so a run never starts under it. No game code is touched.
-const OLD = 'https://play.adamwhite.work', HIDDEN = 'kit:moved-notice:hidden';
+import { alreadyMoved, collectSite, OLD, SENT } from './move.js';
+const HIDDEN = 'kit:moved-notice:hidden';
 
-export function showMovedNotice(doc = document) {
+export async function showMovedNotice(doc = document) {
   if (doc.defaultView?.location.origin !== OLD) return null;
   const store = (() => { try { return doc.defaultView.localStorage; } catch { return null; } })();
   if (store?.getItem(HIDDEN) === '1') return null;
+  if (store && store.getItem(SENT) !== null) {
+    // A visit after the move needs a notice only when there is something new to carry.
+    // Don't add it over a game the player started while IndexedDB was read.
+    const controller = new AbortController();
+    const acted = () => controller.abort();
+    const options = { capture: true, signal: controller.signal };
+    doc.addEventListener('pointerdown', acted, options);
+    doc.addEventListener('keydown', acted, options);
+    let moved = false;
+    try { moved = await alreadyMoved(await collectSite(store), store); } catch { /* the move page can try again */ }
+    const pressed = controller.signal.aborted;
+    controller.abort();
+    if (moved || pressed) return null;
+  }
   let tr = false; try { tr = (store?.getItem('kit:lang') ?? navigator.language ?? '').toLowerCase().startsWith('tr'); } catch { /* English */ }
   const T = tr
     ? { text: 'Site artık pocketpicnic.party adresinde.', go: 'Kayıtlarımla oraya git', hide: 'Gizle', label: 'Adres değişti' }

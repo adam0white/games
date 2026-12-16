@@ -9,6 +9,8 @@ import { SMALL } from '/small/catalog.js';
 import { MAIN } from '/experiments/catalog.js';
 import { gameNames, rowsOf, labelsOf, shortWhen, OTHER } from '/you/rows.js';
 import { topBar } from '/all/top.js';
+import { saveControls } from '/you/save-controls.js';
+import { SAVE_WORDS } from '/you/words.js';
 
 // The Turkish has not been read by a native speaker. The site's name stays as it is in both languages.
 const W = words({
@@ -59,6 +61,7 @@ const W = words({
     cancelled: 'Nothing was changed.', busy: 'Too many tries from this network. Wait a minute and try again.',
     unknown: 'This passkey does not open an account here.', already: 'This device or passkey manager already has a passkey for this account.', failed: 'That did not work. Nothing was changed. Try again.',
     someFailed: 'Some games did not sync: {names}. They will be tried again.',
+    ...SAVE_WORDS.en,
   },
   tr: {
     title: 'Hesabın', back: '← Bütün oyunlar', privacy: 'Gizlilik',
@@ -108,6 +111,7 @@ const W = words({
     cancelled: 'Hiçbir şey değişmedi.', busy: 'Bu ağdan çok fazla deneme yapıldı. Bir dakika bekleyip yeniden dene.',
     unknown: 'Bu geçiş anahtarı burada bir hesap açmıyor.', already: 'Bu cihazda ya da anahtar yöneticisinde bu hesap için zaten bir geçiş anahtarı var.', failed: 'Olmadı. Hiçbir şey değişmedi. Yeniden dene.',
     someFailed: 'Bazı oyunlar eşitlenmedi: {names}. Yeniden denenecekler.',
+    ...SAVE_WORDS.tr,
   },
 });
 const { t, lang, setLang, apply } = W;
@@ -120,6 +124,7 @@ const HOME = location.hostname === HOST || location.hostname === 'localhost' || 
 // A group with no name here (the site's settings, saves of retired pages, a database) is "Other saved data" (rows.js).
 let gamesJson = [];
 const names = () => gameNames({ games: gamesJson, small: SMALL, main: MAIN }, lang());
+const local = saveControls({ t, lang, names, signedIn });
 const nameOf = slug => names()[slug] ?? t('other');
 const namesOf = slugs => labelsOf(slugs, names(), t('other')).join(', ');
 const what = p => (p?.at ? t(p.at[0], { n: p.at[1] }) : t.count('items', p?.items ?? 0));
@@ -204,17 +209,24 @@ function render() {
 }
 
 async function run(work, ok) {
-  if (busy) return;
-  busy = true; for (const b of document.querySelectorAll('main button')) b.disabled = true;
+  if (busy || local.busy) return;
+  busy = true; $('local-saves').inert = true;
+  for (const b of document.querySelectorAll('main > section:not(#local-saves) button')) b.disabled = true;
   say(t('working'));
   try { const result = await work(); if (result && typeof result === 'object' && 'signedIn' in result) last = result; say(ok(result)); }
   catch (error) { sayError(error); }
-  finally { busy = false; for (const b of document.querySelectorAll('main button')) b.disabled = false; render(); }
+  finally {
+    busy = false; $('local-saves').inert = false;
+    for (const b of document.querySelectorAll('main > section:not(#local-saves) button')) b.disabled = false;
+    render(); local.refresh();
+  }
 }
 const afterSync = (result, fine) => {
   if (result?.ended) return t('ended');
   if (result?.failed?.length) return t('someFailed', { names: namesOf(result.failed) });
   if (result?.choices?.length) return t('choices', { names: namesOf(result.choices) });
+  if (result?.openFirst?.length) return t('openFirst', { names: namesOf(result.openFirst) });
+  if (result?.differs?.length) return t('differs', { names: namesOf(result.differs) });
   return fine;
 };
 // A pick settles that game over the version its card showed, then a pass that only sends. If the account changed on
@@ -244,12 +256,12 @@ $('confirmNo').addEventListener('click', () => { $('confirm').hidden = true; $('
 $('confirmYes').addEventListener('click', () => run(async () => { await deleteAccount(); last = null; $('confirm').hidden = true; }, () => t('deleted')));
 
 // Top right: Account (this page, so not a link) and the language menu (all/top.js).
-const header = topBar({ lang, pick: code => { setLang(code); apply(); header.draw(); render(); } });
+const header = topBar({ lang, pick: code => { setLang(code); apply(); header.draw(); render(); local.draw(); } });
 
 // For the page checks: which view is on and the last sync result.
 window.youState = () => ({ view, last, busy });
 
-apply(); header.draw();
+apply(); header.draw(); local.refresh();
 if (!HOME) {
   show('elsewhere');
 } else if (!passkeysWork()) {
@@ -258,4 +270,4 @@ if (!HOME) {
   render();
   if (signedIn()) look();
 }
-fetch('/kit/games.json').then(r => r.json()).then(j => { gamesJson = Array.isArray(j?.games) ? j.games : []; render(); }).catch(() => {});
+fetch('/kit/games.json').then(r => r.json()).then(j => { gamesJson = Array.isArray(j?.games) ? j.games : []; render(); local.draw(); }).catch(() => {});

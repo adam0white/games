@@ -906,6 +906,46 @@ export const pageRuns = {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'Turkish fits too');
     // On /you/ the Account entry top right is this page: marked as the current page, not a link.
     assert.deepEqual(await page.$eval('#acct', e => [e.tagName, e.getAttribute('aria-current'), e.getAttribute('aria-label'), e.checkVisibility()]), ['SPAN', 'page', 'Hesap', true], 'on /you/ the entry is the current page');
+    await page.evaluate(async () => {
+      localStorage.setItem('lantern-night', '6');
+      localStorage.setItem('kitchen-save', '{"day":3}');
+      localStorage.setItem('kit:music', '0');
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open('lantern-check', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('saves');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result, tx = db.transaction('saves', 'readwrite');
+          tx.objectStore('saves').put({ day: 3 }, 'slot');
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onabort = () => reject(tx.error);
+        };
+      });
+    });
+    await page.reload();
+    const lantern = page.locator('#local-games [data-slug="lantern"]');
+    await lantern.waitFor();
+    assert.equal(await lantern.locator('a').getAttribute('href'), '/lantern/?lang=tr');
+    assert.equal(await lantern.locator('a').innerText(), 'Fener');
+    await lantern.locator('.local-reset').click();
+    assert.match(await page.locator('#reset-saves[open]').innerText(), /Fener/);
+    const backup = page.waitForEvent('download');
+    await page.click('#backup-first');
+    const download = await backup;
+    assert.match(download.suggestedFilename(), /^lantern-save-/);
+    await page.click('#reset-confirm');
+    await lantern.waitFor({ state: 'detached' });
+    const savedHere = () => page.evaluate(() => ['lantern-night', 'kitchen-save', 'kit:music'].map(k => localStorage.getItem(k)));
+    assert.deepEqual(await savedHere(), [null, '{"day":3}', '0']);
+    const records = () => page.evaluate(async () => Object.values((await import('/kit/save-export.js').then(m => m.readDatabase('lantern-check'))).stores)[0].records);
+    assert.deepEqual(await records(), [], 'reset clears the game database');
+    await page.locator('#save-file').setInputFiles(await download.path());
+    await lantern.waitFor();
+    assert.deepEqual(await savedHere(), ['6', '{"day":3}', '0']);
+    assert.deepEqual(await records(), [['slot', { day: 3 }]]);
+    await page.click('#reset-all'); await page.click('#reset-confirm');
+    await page.waitForSelector('#no-local-saves:not([hidden])');
+    assert.deepEqual(await savedHere(), [null, null, '0']);
     // The root page (2026-12-10, owner: "Move account to its usual place, top right"): one Account link, top right, for
     // every visitor, and none in the footer. On a phone an icon with its name; from 700 px it also says Account. A stray
     // record on a host that is not the account host changes nothing (check/account.mjs shows the states there).
@@ -932,6 +972,25 @@ export const pageRuns = {
     assert.equal(await view(), 'nokeys');
     assert.deepEqual(requests, [], 'no request to the account server');
     assert.deepEqual(await page.context().cookies(), [], 'no cookie');
+  },
+  async 'lantern daily link'(page, { base, until }) {
+    await page.goto(`${base}/today/?lang=tr`);
+    await page.evaluate(() => {
+      for (const [key, value] of Object.entries({ 'lantern-night': '3', 'lantern-tutorial': '1', 'lantern-howto-seen': '1', 'lantern-share': '' })) localStorage.setItem(key, value);
+    });
+    await page.reload();
+    await page.locator('a[href="/lantern/?daily=1&lang=tr"]').first().click();
+    await until(page, () => window.lanternState?.().screen === 'dayStart', 'the daily opens from Daily');
+    assert.equal(await page.locator('#recordMenu .lab-notice a').getAttribute('href'), '/about/?lang=tr#gizlilik');
+    await page.click('#dayStartGo');
+    await until(page, () => window.lanternState?.().playing, 'the daily starts');
+    assert.equal(await page.evaluate(() => history.state?.lanternRun), 1, 'the run has its own history entry');
+    await page.evaluate(() => Object.assign(window.lanternSim(), { light: 0.0001, warm: 0, hearts: 0, safe: 0 }));
+    const link = page.locator('a.kit-tomorrow');
+    await link.waitFor();
+    assert.equal(await link.getAttribute('href'), '/today/?lang=tr');
+    await link.click();
+    await page.waitForURL(`${base}/today/?lang=tr`, { timeout: 5000 });
   },
   // The games list never slides under a finger (owner, 2026-12-04, 2026-12-15 twice: "a weird scroll", "a tiny scroll again").
   // Both faults came from a few pixels: nine 44 px picks on a 390 px phone, then the dot that marks a played game, whose rule

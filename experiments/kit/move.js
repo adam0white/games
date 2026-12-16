@@ -56,7 +56,7 @@ export const QUEUE = 'hf-lab-kit-queue'; // kit/lab.js: lab records not yet sent
  */
 export const DEVICE = [/^hf-lab-player$/, /^hf-lab-player-from$/, /^hf-lab-top-level-player$/, /^hf-lab-kit-queue$/, /^hf-lab-recording-off$/,
   /^hf-lab-events-off:/, /^hf-lab-privacy-override/, /^kit:src$/, /^hf-lab-notice-seen$/,
-  /^hub:acct$/]; // hub:acct: the account's local sync record for this browser (kit accounts, lab-72tc)
+  /^hub:acct$/, /^hub:party$/]; // this browser's account sync record and the time it last opened Party
 export const MODES = ['same-browser', 'another-device'];
 /** True when the key travels in this mode. */
 export function travels(key, mode = 'same-browser') {
@@ -138,11 +138,11 @@ const recordCount = db => Object.values(db?.stores ?? {}).reduce((n, store) => n
  * { format: FORMAT, mode, from: origin, localStorage: { key: text }, indexedDB: { name: { version, stores } } }
  * (databases as save-export.js readDatabase returns them; empty databases are left out).
  */
-export async function collectSite(storage = localStorage, { mode = 'same-browser' } = {}) {
+export async function collectSite(storage = localStorage, { mode = 'same-browser', filter = () => true } = {}) {
   const local = {};
-  for (let i = 0; i < storage.length; i++) { const key = storage.key(i); if (key !== null && travels(key, mode)) local[key] = storage.getItem(key); }
+  for (let i = 0; i < storage.length; i++) { const key = storage.key(i); if (key !== null && travels(key, mode) && filter(key)) local[key] = storage.getItem(key); }
   const dbs = {};
-  for (const name of await databaseNames()) { const db = await readDatabase(name); if (db && recordCount(db)) dbs[name] = db; }
+  for (const name of (await databaseNames()).filter(filter)) { const db = await readDatabase(name); if (db && recordCount(db)) dbs[name] = db; }
   return { format: FORMAT, mode, from: location.origin, localStorage: sorted(local), indexedDB: dbs };
 }
 export const isEmpty = payload => !Object.keys(payload.localStorage).length && !Object.keys(payload.indexedDB).length;
@@ -163,6 +163,21 @@ export async function unpack(text) {
 }
 export async function digest(text) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Send these keys in a move, but don't restart a completed move when a page view updates them.
+const VISIT_KEYS = /^(?:hub:(?:seen|opened|streak|party|acct(?::.*)?)|hub:small:three|hf-lab-kit-queue|hf-lab-notice-seen)$/;
+export async function moveDigest(payload) {
+  const local = Object.entries(payload.localStorage).filter(([key]) => !VISIT_KEYS.test(key) && !fresh(groupOf(key), key));
+  return digest(JSON.stringify([local, payload.indexedDB]));
+}
+
+export async function alreadyMoved(payload, storage = localStorage) {
+  let last;
+  try { last = JSON.parse(storage.getItem(SENT) ?? 'null')?.d; } catch { return false; }
+  if (typeof last !== 'string') return false;
+  // Match older acknowledgments too, when the original snapshot still matches.
+  return last === await moveDigest(payload) || last === (await encodeSite(payload)).digest;
 }
 
 /**

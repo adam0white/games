@@ -1,0 +1,28 @@
+export const SAVE_WORDS = {
+  en: {
+    localHead: 'Saves in this browser', localEmpty: 'No game saves here yet.',
+    localBackupAll: 'Back up all', localRestore: 'Restore from a file', localResetAll: 'Reset all',
+    localBackup: 'Back up', localReset: 'Reset', localCancel: 'Cancel',
+    localClose: 'Close open tabs of these games first.',
+    localAccount: 'Your account keeps its copy. You can choose to bring it back here later.',
+    localConfirm: 'Delete all saved data for {names} from this browser, including progress and game settings? Site settings stay.',
+    localBackupDone: 'Backup downloaded.', localResetDone: 'The selected saves were reset.',
+    localChanged: 'A save changed. Review the list and try again.',
+    localInvalid: 'This file is not a valid game backup.',
+    localFailed: 'The operation stopped. Check which saves are here before trying again.',
+    localRestored: 'Restored: {names}.', localKept: 'Existing saves kept: {names}.',
+  },
+  tr: {
+    localHead: 'Bu tarayıcıdaki kayıtlar', localEmpty: 'Henüz burada oyun kaydı yok.',
+    localBackupAll: 'Tümünü yedekle', localRestore: 'Dosyadan geri yükle', localResetAll: 'Tümünü sıfırla',
+    localBackup: 'Yedekle', localReset: 'Sıfırla', localCancel: 'İptal',
+    localClose: 'Önce bu oyunların açık sekmelerini kapat.',
+    localAccount: 'Hesabındaki kopya kalır. İstersen daha sonra bu tarayıcıya geri getirebilirsin.',
+    localConfirm: '{names} için ilerleme ve oyun ayarları dahil tüm kayıtlı veriler bu tarayıcıdan silinsin mi? Site ayarları kalır.',
+    localBackupDone: 'Yedek indirildi.', localResetDone: 'Seçilen kayıtlar sıfırlandı.',
+    localChanged: 'Bir kayıt değişti. Listeye bakıp yeniden dene.',
+    localInvalid: 'Bu dosya geçerli bir oyun yedeği değil.',
+    localFailed: 'İşlem durdu. Yeniden denemeden önce buradaki kayıtları kontrol et.',
+    localRestored: 'Geri yüklenenler: {names}.', localKept: 'Korunan mevcut kayıtlar: {names}.',
+  },
+};

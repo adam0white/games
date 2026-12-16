@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SLUGS, unpack, encodeSite, digest } from '../experiments/kit/move.js';
+import { alreadyMoved, collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SENT, SLUGS, unpack, encodeSite, digest, moveDigest } from '../experiments/kit/move.js';
 import { createHandler, isMovePath, MOVE_HEADERS, movePhase, NOTICE_TAG, wantsNotice } from '../src/worker.mjs';
 import { handoffFrom, redirectFrom, reservedPaths } from '../worker-settings.mjs';
 import { first } from './worker-first-match.mjs';
@@ -28,6 +28,27 @@ const OLD_LOCAL = {
 const payload = (local = OLD_LOCAL) => ({ format: FORMAT, from: OLD, localStorage: local, indexedDB: {} });
 const LOOKALIKES = ['https://pocketpicnic.party.evil.example', 'https://evilpocketpicnic.party', 'https://www.pocketpicnic.party', 'http://pocketpicnic.party',
   'https://pocketpicnic.party:8443', 'https://pocketpicnic.partyy', 'https://play.adamwhite.work.evil.example', 'https://play-adamwhite.work', 'https://PLAY.adamwhite.work', 'null'];
+
+test('an acknowledged move ignores visits and queued records but notices new progress', async () => {
+  const store = new Store(OLD_LOCAL);
+  const before = await collectSite(store);
+  store.setItem(SENT, JSON.stringify({ at: '2026-12-16', d: await moveDigest(before) }));
+  for (let visit = 1; visit <= 3; visit++) {
+    store.setItem('hub:seen', JSON.stringify({ at: visit, prev: visit - 1 }));
+    store.setItem('hub:opened', JSON.stringify({ lantern: visit }));
+    store.setItem('hub:party', visit);
+    store.setItem('hub:streak', JSON.stringify({ at: visit }));
+    store.setItem('hf-lab-kit-queue', JSON.stringify([{ visit }]));
+    store.setItem('lantern-howto-seen', '1');
+    const after = await collectSite(store);
+    assert.notEqual((await encodeSite(after)).digest, (await encodeSite(before)).digest, 'the old full-payload comparison asks again');
+    assert.equal(await alreadyMoved(after, store), true);
+  }
+  store.setItem('lantern-night', '8');
+  assert.equal(await alreadyMoved(await collectSite(store), store), false);
+  const withDatabase = { ...before, indexedDB: { warren: { version: 1, stores: {} } } };
+  assert.equal(await alreadyMoved(withDatabase, store), false, 'changed game database content counts too');
+});
 
 test('only the two exact origins count', () => {
   assert.ok(isOld('https://play.adamwhite.work') && isNew('https://pocketpicnic.party'));
