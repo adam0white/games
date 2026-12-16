@@ -509,7 +509,7 @@ async function swipeCards(page, pocket) {
       });
       samples.push({ active: pocket ? active.dataset.i : active.dataset.slug, left: scroller.scrollLeft,
         fixed: [scrollX, scrollY, picker.scrollLeft, card.width, card.height, ...around] });
-      if (samples.length < 120) requestAnimationFrame(sample);
+      if (samples.length < 400) requestAnimationFrame(sample);
     };
     sample();
   }, { pocket, track });
@@ -534,6 +534,8 @@ async function swipeCards(page, pocket) {
     }, { start, end });
   }
   await page.waitForTimeout(550);
+  // A slow machine glides for longer: until another card shows and the track has rested for ten frames, at most 4 s. The assertions below decide.
+  await page.waitForFunction(() => { const s = window.swipeSamples, end = s.slice(-10); return s.at(-1).active !== s[0].active && end.length === 10 && end.every(f => f.left === end[0].left); }, null, { timeout: 4000 }).catch(() => {});
   const samples = await page.evaluate(() => window.swipeSamples);
   const first = samples[0], last = samples.at(-1);
   assert.notEqual(last.active, first.active, `${track}: the gesture changes the card`);
