@@ -89,6 +89,52 @@ test('a network failure queues too; the queue stays bounded; switching off empti
   assert.deepEqual(warnings(body), []);
 });
 
+test('an inherited queue is capped before the first send, keeping the newest eligible records in order', async () => {
+  for (const [count, text, keep] of [[65, '', 60], [60, 'ç'.repeat(200000), 5]]) {
+    page();
+    const { lab, QUEUE_BYTES } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+    const key = 'hf-lab-kit-queue', player = 'b'.repeat(32);
+    const inherited = Array.from({ length: count }, (_, i) => ({
+      r: { id: i.toString(16).padStart(32, '0'), player, game: 'lantern', at: Date.now(), data: { text } }, n: 0,
+    }));
+    localStorage.setItem('hf-lab-player', player);
+    localStorage.setItem(key, JSON.stringify(inherited));
+    const sent = [];
+    const rec = lab('lantern', { fetch: async (_, init) => {
+      sent.push(JSON.parse(gunzipSync(init.body)).id);
+      return { status: 400, json: async () => ({ error: 'test' }) };
+    } });
+    rec.notice(document.createElement('div'));
+    const kept = localStorage.getItem(key);
+    assert.ok(kept.length <= QUEUE_BYTES);
+    assert.deepEqual(JSON.parse(kept).map(x => x.r.id), inherited.slice(-keep).map(x => x.r.id));
+    await settle(() => sent.length > 0);
+    assert.deepEqual(sent, [inherited.at(-keep).r.id]);
+  }
+});
+
+test('unrelated storage changes cost no reads and the lab switch still follows other tabs', async () => {
+  page();
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  const listeners = [];
+  globalThis.addEventListener = (type, fn) => { if (type === 'storage') listeners.push(fn); };
+  const rec = lab('lantern'), host = document.createElement('div');
+  rec.toggle(host);
+  const control = host.children[0].children[0];
+  const update = key => listeners.forEach(fn => fn({ key }));
+  let reads = 0;
+  const getItem = localStorage.getItem;
+  localStorage.getItem = k => { reads++; return getItem(k); };
+  for (let i = 0; i < 1200; i++) update(i % 2 ? 'hf-lab-kit-queue' : 'lantern-bank');
+  assert.equal(reads, 0);
+  localStorage.setItem('hf-lab-recording-off', '1');
+  update('hf-lab-recording-off');
+  assert.equal(control.checked, false);
+  localStorage.removeItem('hf-lab-recording-off');
+  update(null);
+  assert.equal(control.checked, true);
+});
+
 test('a record the lab drops for a privacy signal is not queued but is shown', async () => {
   const body = page();
   const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);

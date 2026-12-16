@@ -25,11 +25,13 @@ import { read, write } from './save.js';
 
 const KEY = 'kit:lang';
 const short = code => String(code || '').toLowerCase().split('-')[0];
+export const textOf = (tables, lang, key) => tables[lang]?.[key] ?? tables.en?.[key] ?? key;
 
 export function words(tables) {
   const langs = ['en', ...Object.keys(tables).filter(l => l !== 'en')];
   const has = l => Object.prototype.hasOwnProperty.call(tables, l);
   let current = 'en';
+  let pluralRules, dayFormat;
   const pick = () => {
     let asked = null, back = false;
     try { asked = short(new URLSearchParams(location.search).get('lang')); } catch { /* no address outside a page */ }
@@ -53,19 +55,22 @@ export function words(tables) {
   setDoc();
 
   function t(key, vars) {
-    const s = tables[current]?.[key] ?? tables.en?.[key] ?? key;
+    const s = textOf(tables, current, key);
     const out = vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
     return pseudo && typeof out === 'string' ? `[${out}${'·'.repeat(Math.ceil(out.length * 0.4))}]` : out;
   }
   t.plural = (n, one, other) => t(current === 'en' && n === 1 ? one : other, { n });
   t.count = (key, n, vars) => {
     let form = key;
-    try { form = `${key}.${new Intl.PluralRules(current).select(Number(n))}`; } catch { /* no plural rules: the plain key */ }
+    try { form = `${key}.${(pluralRules ??= new Intl.PluralRules(current)).select(Number(n))}`; } catch { /* no plural rules: the plain key */ }
     return t(Object.hasOwn(tables[current] || {}, form) ? form : key, { n, ...vars });
   };
 
   t.day = key => {
-    try { return new Intl.DateTimeFormat(current, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${key}T00:00:00Z`)); } catch { return String(key); }
+    try {
+      dayFormat ??= new Intl.DateTimeFormat(current, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      return dayFormat.format(new Date(`${key}T00:00:00Z`));
+    } catch { return String(key); }
   };
 
   function apply(root = document) {
@@ -75,7 +80,10 @@ export function words(tables) {
   }
   function setLang(l) {
     l = short(l);
-    if (has(l)) { current = l; write(KEY, l); setDoc(); }
+    if (has(l)) {
+      if (current !== l) { pluralRules = dayFormat = undefined; current = l; }
+      write(KEY, l); setDoc();
+    }
     return current;
   }
   return { t, lang: () => current, setLang, apply, langs };

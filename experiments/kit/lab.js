@@ -243,13 +243,26 @@ export function lab(game, options = {}) {
   }
 
   // The queue: records the lab did not store, oldest first, shared by every kit page on this origin.
-  // Expired or worn-out items are dropped on every read, so none is sent before it is removed.
+  // Keep the newest suffix that fits. Count JSON brackets and commas, and serialize each candidate only once.
+  function saveQueue(kept) {
+    const parts = [];
+    let size = 2;
+    for (let i = kept.length - 1; i >= 0 && parts.length < QUEUE_MAX; i--) {
+      const text = JSON.stringify(kept[i]), next = size + text.length + (parts.length ? 1 : 0);
+      if (next > QUEUE_BYTES) break;
+      parts.push(text); size = next;
+    }
+    set('localStorage', QUEUE, parts.length ? `[${parts.reverse().join(',')}]` : null);
+    return kept.slice(kept.length - parts.length);
+  }
+  // Reads also enforce the size and count limits: a queue imported from another origin can exceed both.
   const fresh = x => x && x.r && Number.isFinite(x.r.at) && Date.now() - x.r.at < QUEUE_DAYS * 86400000 && (x.n ?? 0) < QUEUE_TRIES;
   const readQueue = () => { try {
-    const q = JSON.parse(get('localStorage', QUEUE) ?? '[]');
+    const text = get('localStorage', QUEUE) ?? '[]';
+    const q = JSON.parse(text);
     if (!Array.isArray(q)) return [];
     const kept = q.filter(fresh);
-    if (kept.length !== q.length) set('localStorage', QUEUE, kept.length ? JSON.stringify(kept) : null);
+    if (kept.length !== q.length || kept.length > QUEUE_MAX || text.length > QUEUE_BYTES) return saveQueue(kept);
     return kept;
   } catch { return []; } };
   // A queued record may come from another game. It is sent only while recording is on for that game now:
@@ -257,11 +270,7 @@ export function lab(game, options = {}) {
   const allowedFor = g => !optedOutHere && typeof g === 'string' && /^[a-z0-9-]{1,40}$/.test(g) && get('localStorage', OFF) !== '1' &&
     get('localStorage', `hf-lab-events-off:${g}`) !== '1' && (!signal() || get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', `hf-lab-privacy-override:${g}`) === '1');
   const current = r => isHex(r.player) && r.player === get('localStorage', PLAYER) && allowedFor(r.game);
-  const writeQueue = q => {
-    const kept = q.filter(x => fresh(x) && allowedFor(x.r.game));
-    while (kept.length > QUEUE_MAX || (kept.length && JSON.stringify(kept).length > QUEUE_BYTES)) kept.shift();
-    set('localStorage', QUEUE, kept.length ? JSON.stringify(kept) : null);
-  };
+  const writeQueue = q => saveQueue(q.filter(x => fresh(x) && allowedFor(x.r.game)));
   const enqueue = r => { if (JSON.stringify(r).length > QUEUE_BYTES / 4) return; const q = readQueue(); if (!q.some(x => x.r?.id === r.id)) q.push({ r, n: 0 }); writeQueue(q); };
   let draining = false;
   async function drain() {
@@ -665,6 +674,7 @@ export function lab(game, options = {}) {
     run.outcome = String(outcome ?? 'end').slice(0, 40); run.summary = clean(summary); part(true);
   } catch {} };
   if (!options.storage) globalThis.addEventListener?.('storage', e => {
+    if (e.key !== null && ![PLAYER, OFF, OVERRIDE_ALL, eventsOff, overrideKey, 'kit:lang'].includes(e.key)) return;
     allowed(); resync();
   });
   Object.defineProperty(self, 'on', { get: on });
