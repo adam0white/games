@@ -9,6 +9,7 @@ import { model } from '../experiments/today/pulse.js';
 import { NEWS } from '../experiments/today/news.js';
 import { MAIN } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
+import { iconUrl } from '../experiments/all/icons.js';
 
 // rooms.js imports the site's absolute addresses, so its list is read, not imported.
 const ROOMS = Object.fromEntries([...readFileSync(new URL('../experiments/all/rooms.js', import.meta.url), 'utf8').match(/export const ROOMS = \{([^}]+)\}/)[1].matchAll(/(\w+): '([^']+)'/g)].map(m => [m[1], m[2]]));
@@ -56,8 +57,19 @@ test('the room language form invites discussion in English and Turkish', () => {
 });
 
 test('Party has a river card and Play link before the network answers', () => {
-  assert.match(page('party'), /<section id="river" class="river" aria-labelledby="h-river">\s*<h2 id="h-river">[^<]+<\/h2>\s*<div class="river-card"><a class="river-go" href="\/lantern\/">/);
+  assert.match(page('party'), /<section id="river" class="river" aria-labelledby="h-river">\s*<div class="river-card"><div class="river-copy"><h2 id="h-river">[^<]+<\/h2><\/div><a class="river-go" href="\/lantern\/">/);
   assert.doesNotMatch(source('today/river.js'), /box\.hidden\s*=/);
+});
+
+test('the header keeps the site’s full accessible name and puts the English ember before party', () => {
+  assert.match(bars(page('games')), /aria-label="Pocket Picnic Party"><span id="brand">Pocket Picnic<span class="brand-dot" aria-hidden="true"><\/span>Party/);
+  assert.deepEqual([...bars(page('games')).matchAll(/class="rname">([^<]+)/g)].map(m => m[1]), ['pocket', 'picnic', 'daily', 'party']);
+});
+
+test('each game on the strips and in the sticker book has a shared icon', () => {
+  for (const slug of [...MAIN.map(([href]) => href.split('/')[1]), ...SMALL.map(g => g.slug)]) {
+    assert.match(iconUrl(slug), /^data:image\/svg\+xml;base64,/, slug);
+  }
 });
 
 test('no room locks the page\'s scroll: a short phone, the List look and a page without a script still scroll', () => {

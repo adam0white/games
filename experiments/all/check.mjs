@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createContext, SourceTextModule } from 'node:vm';
 import { encode } from '../fox/compact.js';
 import { SMALL, playersOf } from '../small/catalog.js';
+import { iconUrl } from './icons.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 // Only the DOM operations needed to dispatch hub events and inspect their output.
@@ -47,7 +48,7 @@ async function page(search = '', saves = {}, state = null) {
   const history = { state, replaceState(next, _unused, href) { this.state = next; if (href) location.href = href; } };
   const root = new URL('../', import.meta.url);
   const context = createContext({
-    window, document, Event, AbortController, URL, URLSearchParams, TextEncoder, TextDecoder, atob, navigator: { connection, languages: ['en'] },
+    window, document, Event, AbortController, URL, URLSearchParams, TextEncoder, TextDecoder, atob, btoa, navigator: { connection, languages: ['en'] },
     localStorage: { getItem: k => saves[k] ?? null, setItem: (k, v) => { saves[k] = String(v); } },
     location, history,
     innerHeight: 800, scrollY: 0, getComputedStyle: () => ({ marginTop: '0' }), addEventListener() {}, removeEventListener() {}, cancelAnimationFrame() {},
@@ -195,7 +196,7 @@ test('the Story address shows only the six story games in both looks', async () 
     assert.equal(first.dataset.slug, 'murmur');
     assert.equal(first.querySelector('.initial'), undefined);
     assert.equal(first.querySelector('.shot').dataset.loop, '/all/previews/murmur-loop.webp');
-    assert.match(p.get('main').querySelector('.dot').querySelector('.thumb').style.backgroundImage, /murmur-s\.webp/);
+    assert.equal(p.get('main').querySelector('.dot').querySelector('.thumb').style.backgroundImage, `url(${iconUrl('murmur')})`);
     p.fire(p.get('view'), 'click');
     const cards = p.get('main').querySelectorAll('.game');
     assert.deepEqual(cards.map(card => [card.dataset.slug, card.querySelector('.name').textContent]), storyGames);
@@ -251,6 +252,24 @@ test('pressing Story keeps the filter and featured game in the hub history entry
 test('a pressed story game comes back in the Continue row', async () => {
   const p = await page('?lang=en', { 'hub:opened': JSON.stringify({ stairwell: Date.now() - 1000 }) });
   assert.equal(p.get('contList').firstChild.href, '/stairwell/');
+  const pic = p.get('contList').firstChild.querySelector('.cont-pic');
+  const thumb = p.get('main').querySelectorAll('.dot').find(el => el.dataset.slug === 'stairwell').querySelector('.thumb');
+  assert.match(pic.style.backgroundImage, /^url\(data:image\/svg\+xml;base64,/);
+  assert.equal(pic.style.backgroundImage, thumb.style.backgroundImage);
+});
+
+test('Continue shows the visit line in both languages from day two', async () => {
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  const last = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  for (const [lang, line] of [['en', '3 days in a row'], ['tr', '3 gün üst üste']]) {
+    const first = await page(`?lang=${lang}`);
+    assert.equal(first.get('contDay').hidden, true);
+    const saves = { 'hub:streak': JSON.stringify({ last, run: 2 }) };
+    const next = await page(`?lang=${lang}`, saves);
+    assert.equal(next.get('contDay').hidden, false);
+    assert.equal(next.get('contDay').textContent, line);
+    assert.equal(JSON.parse(saves['hub:streak']).run, 3);
+  }
 });
 
 test('the root fallback links every main game and omits the retired experiments page', () => {

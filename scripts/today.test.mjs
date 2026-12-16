@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import registry from '../games.json' with { type: 'json' };
 import { createHandler } from '../src/worker.mjs';
-import { DAILIES, today, myBests, dayBefore, utcDay, listDailies, utcDate, withLang } from '../experiments/today/dailies.js';
+import { DAILIES, today, myBests, dayBefore, utcDay, utcDate, withLang } from '../experiments/today/dailies.js';
 import { model, renderBoard, renderFeedItem, renderFeed, ago, BOARDS, botLabel, BOT_KEYS, parLine, scoreText } from '../experiments/today/pulse.js';
 import { renderFollow } from '../experiments/today/follow.js';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
@@ -260,15 +260,14 @@ test('the today pages never write markup from data', () => {
   assert.equal(utcDay(new Date('2026-11-30T23:59:59Z')), '2026-11-30');
 });
 
-test('the dailies /today/ lists: the same order every day, played or not; a first visit sees only dailies it can play', () => {
+test('daily state keeps every slug in the same order, including the two initially locked games', () => {
   const now = new Date('2026-12-01T02:00:00Z'), order = DAILIES.map(d => d.slug);
-  const fresh = listDailies(today({ json: () => null }, now));
-  assert.ok(!fresh.some(d => d.locked), 'no locked daily for a device that never opened its game');
-  assert.deepEqual(fresh.map(d => d.slug), ['lantern', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour']);
-  // A returning player keeps a locked daily (it says when it opens), and a daily played does not move.
+  const fresh = today({ json: () => null }, now);
+  assert.deepEqual(fresh.filter(d => d.locked).map(d => d.slug), ['grapevine', 'harvest']);
+  assert.deepEqual(fresh.map(d => d.slug), order);
   const saves = { 'grapevine-save': { v: 1, opened: 3 }, 'wild-pour:daily': { v: 1, day: '2026-11-29', off: 0, spilled: 2 }, 'harvest-save': { v: 1, daily: { '2026-12-01': 40 } } };
-  const back = listDailies(today({ json: k => saves[k] ?? null }, now));
-  assert.equal(back.find(d => d.slug === 'grapevine')?.locked, true, 'a locked daily stays for a device with a save');
+  const back = today({ json: k => saves[k] ?? null }, now);
+  assert.deepEqual(back.filter(d => d.locked).map(d => d.slug), ['grapevine'], 'a saved daily result unlocks Harvest');
   assert.deepEqual(back.map(d => d.slug), order);
 });
 

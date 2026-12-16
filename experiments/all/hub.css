@@ -52,14 +52,14 @@ main { padding-bottom: 56px; }
 .motion.off .ico { clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .motion.off { color: var(--dim); }
 .motion[aria-pressed="true"]:not(#motion) { background: var(--paper); border-color: var(--paper); color: #14151c; font-weight: 600; }
-/* List and Motion side by side. List's mark is three lines; pressed, it is filled like a pressed filter. */
+/* List and Motion side by side. The view button shows the layout it opens. */
 .tools { display: flex; gap: 6px; flex: none; }
 @media (min-width: 700px) {
   .head .count { min-width: max-content; }
   .tools { order: 1; }
 }
-.view .ico { clip-path: none; background: linear-gradient(currentColor 0 0) 0 1px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 6px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 11px / 100% 2.5px no-repeat; }
-.view.off .ico { clip-path: none; }
+.view .ico { width: 16px; height: 14px; clip-path: none; border: 1.5px solid currentColor; border-radius: 3px; background: linear-gradient(currentColor 0 0) 50% 75% / 70% 1.5px no-repeat; }
+.view.off .ico { clip-path: none; border: 0; background: linear-gradient(currentColor 0 0) 0 1px / 5px 5px no-repeat, linear-gradient(currentColor 0 0) 0 8px / 5px 5px no-repeat, linear-gradient(currentColor 0 0) 100% 3px / 8px 1.5px no-repeat, linear-gradient(currentColor 0 0) 100% 10px / 8px 1.5px no-repeat; }
 .view.off { color: var(--paper); }
 /* Motion: a knob in a track, right and amber while the previews move, left and grey while they are still. */
 #motion .ico, #motion.off .ico { width: 26px; height: 16px; clip-path: none; border-radius: 99px; background: radial-gradient(circle at 18px 8px, #14151c 0 5.5px, transparent 6px), var(--amber); }
@@ -152,7 +152,7 @@ a.top-acct:hover { background: #ffffff14; }
 /* Look: trailer. One game at a time. On a phone the picture fills the slide's width, only the name and Play lie over its
    bottom (on a short gradient), and the line and who plays are under it. From 700 px the 4:5 picture is whole on the
    right over a blurred copy of itself, and the words are on the left, off the picture. */
-.trailer { position: relative; max-width: 960px; margin: 0 auto; --h: clamp(232px, 100svh - 300px, 640px); }
+.trailer { position: relative; max-width: 960px; margin: 0 auto; --h: clamp(232px, 100svh - 300px, 640px); --over: 64px; }
 .trailer .slide { flex-direction: column; border-radius: 22px; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .trailer .slide:hover { background: var(--card); }
 .trailer .slide:active { transform: none; }
@@ -160,8 +160,8 @@ a.top-acct:hover { background: #ffffff14; }
 .trailer .shot { position: relative; width: 100%; height: var(--h); aspect-ratio: auto; }
 .trailer .shot img { object-position: 50% var(--focus, 50%); }
 .trailer .shot::after { content: ''; position: absolute; inset: auto 0 0; height: 80px; background: linear-gradient(#0b0d1400, #0b0d14d0); }
-/* OVER in hub.js is the first row's height: the name and Play sit over the bottom of the picture. */
-.trailer .text { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 64px; align-content: start; align-items: center; gap: 4px 12px; margin-top: -64px; padding: 0 14px 14px; min-height: var(--text, 0px); }
+/* The name and Play sit over the bottom of the picture. The fit measurement reads this margin. */
+.trailer .text { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 64px; align-content: start; align-items: center; gap: 4px 12px; margin-top: calc(-1 * var(--over)); padding: 0 14px 14px; min-height: var(--text, 0px); }
 .trailer .name { grid-area: 1 / 1; font-size: clamp(28px, 7vw, 46px); text-shadow: 0 1px 8px #000; }
 .trailer .go { grid-area: 1 / 2; align-self: center; display: grid; place-items: center; min-height: 44px; margin: 0; padding: 12px 22px; }
 .trailer .line, .trailer .meta { grid-column: 1 / -1; }
@@ -173,7 +173,7 @@ a.top-acct:hover { background: #ffffff14; }
 .dots::-webkit-scrollbar { display: none; }
 @media (max-width: 699px) { .dots { margin-inline: -16px; } }
 .dot { position: relative; flex: 0 0 44px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-.thumb { position: absolute; left: 50%; top: 50%; width: min(36px, calc(100% - 5px)); height: 45px; translate: -50% -50%; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, border-color .15s; }
+.thumb { position: absolute; left: 50%; top: 50%; width: min(36px, calc(100% - 5px)); aspect-ratio: 1; translate: -50% -50%; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .78; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, border-color .15s; }
 .dot:hover .thumb { opacity: .85; }
 .dot[aria-pressed="true"] .thumb { opacity: 1; border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
 .turn { display: none; position: absolute; top: calc(var(--h) / 2 - 24px); width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: #0b0d14b3; color: var(--paper); cursor: pointer; }
@@ -195,7 +195,7 @@ a.top-acct:hover { background: #ffffff14; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
 /* Ten or more games on a phone: two rows of at most eight, the second centred. Nothing scrolls. One row from 700 px. */
-@media (max-width: 699px) { .dots.two { flex-wrap: wrap; justify-content: center; } .dots.two .dot { height: 44px; } .dots.two .thumb { height: 38px; } }
+@media (max-width: 699px) { .dots.two { flex-wrap: wrap; justify-content: center; } .dots.two .dot { height: 44px; } }
 /* A phone on its side: little height, so the page's head is small and the slide's line is left out. */
 @media (max-height: 500px) and (min-width: 560px) {
   .top { padding-top: 10px; } .top h1 { font-size: 26px; } .title p { display: none; }
@@ -207,6 +207,8 @@ a.top-acct:hover { background: #ffffff14; }
    its small picture. A first visit has none, and it takes no room. */
 .cont { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0 0 8px; }
 .cont-h { flex: none; font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.cont-head { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.cont-day { font: 500 11px/1.2 var(--sans); color: var(--amber); opacity: .85; white-space: nowrap; }
 .cont-list { display: flex; flex: 1 1 auto; gap: 8px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .cont-list::-webkit-scrollbar { display: none; }
 .cont-game { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 6px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--paper); font: 500 14px/1 var(--sans); text-decoration: none; white-space: nowrap; touch-action: manipulation; }
@@ -257,7 +259,7 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
   .games-page .who { order: 0; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
   .games-page .tools { order: 1; }
   .games-page .count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* Moving previews have their switch in Settings; List is its three lines alone, named for a screen reader. */
+  /* Moving previews have their switch in Settings. The view button shows its icon and keeps its accessible name. */
   .games-page #motion, .games-page #motion[hidden] { display: none !important; }
   .games-page #view, .games-page #view[hidden] { width: 44px; padding: 0; justify-content: center; }
   .games-page #view span:not(.ico) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -271,7 +273,7 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
   .games-page:has(#main[data-look="list"]) .head { flex-wrap: wrap; justify-content: flex-end; } .games-page:has(#main[data-look="list"]) .tools { position: static; }
 }
 /* A short phone: the picture keeps its room and the facts under the line give theirs. On its side, the Continue row too. */
-@media (max-width: 699px) and (max-height: 620px) { .games-page .trailer .meta { display: none; } .games-page .trailer .text { gap: 2px 12px; grid-template-rows: 58px; margin-top: -58px; } }
+@media (max-width: 699px) and (max-height: 620px) { .games-page .trailer { --over: 40px; } .games-page .trailer .meta { display: none; } .games-page .trailer .text { gap: 2px 12px; grid-template-rows: 58px; } }
 @media (max-height: 500px) { .games-page .head { margin: 0 0 6px; } .games-page .cont { display: none; } }
 /* A wide, tall screen: the room sits in the middle of it rather than at the top. */
 @media (min-width: 900px) { .games-page #games { padding-top: 4px; } }

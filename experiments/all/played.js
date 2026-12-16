@@ -3,8 +3,8 @@
 // no id. Pure: the caller passes a store ({ text(key), json(key) }) and the time, so scripts/root-return.test.mjs runs
 // it in Node. A reader never throws, and a save in a format it does not know reads as not played.
 //
-// Owner rule (2026-11-30): no streaks, notifications or attention hooks. So nothing here counts visits or days in a row.
-// The page keeps two times (hub:seen) and the time each game was last pressed (hub:opened), and nothing else.
+// The page keeps two visit times (hub:seen), the time each game was last pressed (hub:opened), and the visit streak
+// approved on 2026-12-09 (hub:streak). It keeps no list of days.
 //
 // Evidence that a game was played, and where each format is written:
 //   hub:results  { <slug>: { runs, wins, last, at, wonAt } }: kit/home.js homeResult (line 86), at the end of every run in a

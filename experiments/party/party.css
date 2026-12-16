@@ -11,15 +11,16 @@
 .party-page .just-row:hover, .party-page .tile:hover { border-color: #ffd9a0; }
 
 /* The week's river, on one row: its drawing behind, the line and Play. */
-.party-page .river { position: relative; --river-height: 90px; }
-.party-page .river h2 { margin: 0; font: 600 15px/1.25 var(--sans); letter-spacing: 0; text-transform: none; color: var(--amber); position: absolute; z-index: 2; left: 14px; top: 11px; }
-.party-page .river-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; height: var(--river-height); box-sizing: border-box; padding: 34px 12px 10px 14px; border-radius: 16px; background: #121628; }
+.party-page .river h2 { margin: 0; font: 600 15px/1.25 var(--sans); letter-spacing: 0; text-transform: none; color: var(--amber); }
+.party-page .river-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 124px; padding: 10px 12px 10px 14px; border-radius: 16px; background: #121628; }
 .party-page .river-scene { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: .55; }
 .party-page .river-card::before { content: ''; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, #0b0d14d0, #0b0d1466 70%, #0b0d1400); }
-.party-page .river-line, .party-page .river-go { position: relative; z-index: 2; } .party-page .river-line { grid-row: 1; grid-column: 1; align-self: start; font-size: 14px; line-height: 1.35; }
+.river-copy, .party-page .river-go { position: relative; z-index: 2; }
+.river-copy { display: grid; gap: 4px; }
+.party-page .river-line { font-size: 13px; line-height: 1.25; }
 .party-page .river-card .quiet { display: none; }
-.party-page .river-how { position: relative; z-index: 2; grid-column: 1; grid-row: 2; margin: 3px 0 0; color: var(--dim); font: 12.5px/1.3 var(--sans); } @media (min-width: 700px), (max-height: 760px) { .party-page .river-how { display: none; } }
-.party-page .river-go { grid-column: 2; grid-row: 1 / -1; background: var(--amber); color: #1a1408 !important; }
+.party-page .river-how { margin: 0; color: var(--dim); font: 12.5px/1.25 var(--sans); }
+.party-page .river-go { padding-inline: 12px; background: var(--amber); color: #1a1408 !important; white-space: nowrap; }
 
 /* The four tiles: what it is, how it stands, a picture in the corner. */
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -28,18 +29,27 @@
 .tile-line { position: relative; z-index: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 2.6em; font-size: 12.5px; line-height: 1.3; text-shadow: 0 1px 3px #000; }
 .tile-art, .tile-pic { position: absolute; inset: 0; } .tile-pic { background: center / cover no-repeat; opacity: .5; }
 .tile-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#171a2600, #171a26e6 70%); }
-.party-foot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 18px; font: 500 13.5px/1 var(--sans); }
-.party-page .party-foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--dim); font: inherit; text-underline-offset: 3px; }
+.party-foot { display: flex; align-items: center; justify-content: center; gap: 0 14px; font: 500 13.5px/1 var(--sans); }
+.party-page .party-foot :is(a, button) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; color: var(--dim); font: inherit; text-underline-offset: 3px; white-space: nowrap; }
+.party-foot button { gap: 3px; padding: 0; border: 0; background: none; text-decoration: underline; cursor: pointer; }
+.party-foot button svg { width: 14px; height: 14px; fill: none; stroke: var(--amber); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 430px) { .party-foot { gap: 0 3px; font-size: 12px; } }
 .party-page .party-foot .discord { margin: 0; padding: 0; border: 0; background: none; color: var(--amber) !important; font-weight: 600; text-decoration: underline; }
 /* The last three stickers earned, on the book's tile: above its words, which are one line long. */
 #t-shelf .tile-line { min-height: 0; }
 .tile-stickers { position: absolute; z-index: 1; top: 7px; right: 8px; display: flex; } .tile-stickers .sticker-pic { width: 32px; height: 32px; margin-left: -9px; border-width: 2px; }
 .tile-stickers .sticker-pic:nth-child(2) { transform: rotate(8deg); } .tile-stickers .sticker-pic:nth-child(odd) { transform: rotate(-7deg); }
-@media (max-width: 899px) and (max-height: 700px) { .party-page .tile { min-height: 78px; padding-top: 8px; } .party-page main { gap: 8px; padding-bottom: 0; } .party-page .river { --river-height: 88px; } .tile-stickers { top: 5px; } .tile-stickers .sticker-pic { width: 22px; height: 22px; margin-left: -6px; border-width: 1.5px; } }
+@media (max-width: 899px) and (max-height: 700px) { .party-page .tile { min-height: 78px; padding-top: 8px; } .party-page main { gap: 8px; padding-bottom: 0; } .tile-stickers { top: 5px; } .tile-stickers .sticker-pic { width: 22px; height: 22px; margin-left: -6px; border-width: 1.5px; } }
 @media (min-width: 700px) {
   .party-page .tile { min-height: 150px; padding: 14px 16px; } .tile b { font-size: 18px; } .tile-line { font-size: 14px; } .tile-stickers { top: 14px; right: 14px; } .tile-stickers .sticker-pic { width: 54px; height: 54px; }
-  .party-page .river { --river-height: 134px; } .party-page .river-card .quiet { display: block; position: relative; z-index: 2; grid-column: 1; grid-row: 2; margin: 4px 0 0; } .party-page .river h2 { font-size: 17px; }
-  .just-head h2 { font-size: 17px; } .just-in li { height: 78px; } .just-pic { width: 66px; height: 66px; } .just-text b { font-size: 16px; } .just-line { font-size: 14px; } .just-text time { display: block; color: var(--dim); font-size: 12.5px; }
+  .party-page .river h2 { font-size: 17px; }
+  .just-head h2 { font-size: 17px; } .just-in li { height: 78px; } .just-pic { width: 64px; height: 64px; } .just-text b { font-size: 16px; } .just-line { font-size: 14px; } .just-text time { display: block; color: var(--dim); font-size: 12.5px; }
+}
+@media (min-width: 900px), (min-width: 700px) and (min-height: 821px) {
+  .party-page .river-card { min-height: 134px; }
+  .party-page .river-card .quiet { display: block; margin: 0; }
+  .party-page .river-how { display: none; }
+  .party-page .river-go { padding-inline: 18px; }
 }
 /* A computer: the river and the tiles on the left, the news beside them. */
 @media (min-width: 900px) {
@@ -60,7 +70,7 @@
 .party-page .sheet .sticker a { display: grid; justify-items: center; align-content: start; gap: 5px; min-height: 100%; color: var(--dim); font: 500 12px/1.2 var(--sans); text-align: center; text-decoration: none; touch-action: manipulation; }
 .sticker-pic { flex: none; box-sizing: border-box; width: 64px; height: 64px; border: 3px solid #fffaf0; border-radius: 50%; background: #171a26 center 40% / cover no-repeat; background-clip: padding-box !important; box-shadow: 0 2px 6px #0009; }
 .sticker .sticker-pic { transform: rotate(var(--turn)); transition: transform .15s; } .sticker a:hover .sticker-pic, .sticker a:focus-visible .sticker-pic { transform: rotate(0) scale(1.08); }
-.sticker:not(.got) .sticker-pic { border: 2px dashed #ffffff66; box-shadow: none; filter: grayscale(1); opacity: .38; }
+.sticker:not(.got) .sticker-pic { border: 2px dashed #ffffff80; box-shadow: none; filter: grayscale(1); opacity: .58; }
 .party-page .sheet .sticker.got a { color: var(--paper); font-weight: 600; } .sticker-how { color: #9ad1c4; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .sticker .sticker-pic { transition: none; } }
 @media (max-width: 699px) and (max-height: 620px) { .party-page .party-foot { display: none; } .party-page .tile { min-height: 68px; } }
@@ -71,8 +81,6 @@
 }
 @media (max-width: 699px) { .party-page .river-line .river-bar { display: none; } }
 
-@media (min-width: 700px) and (max-width: 899px) and (max-height: 760px) {
+@media (min-width: 700px) and (max-width: 899px) and (max-height: 820px) {
   .party-page .tile { min-height: 84px; }
-  .party-page .river { --river-height: 92px; }
-  .party-page .river-card .quiet { display: none; }
 }

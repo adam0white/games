@@ -16,12 +16,12 @@ import { NEWS } from '../today/news.js';
 import { newsSince, SEEN } from './played.js';
 
 const WORDS = {
-  en: { games: 'Picnic', small: 'Pocket', today: 'Daily', party: 'Party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
+  en: { games: 'picnic', small: 'pocket', today: 'daily', party: 'party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
     settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Picnic page.',
     setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Pocket page sounds', setSoundNote: 'Each game has its own Sound switch.',
     setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.', about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
   // The rooms' names and "Party" (2026-12-16): this Turkish has not been read by a native speaker.
-  tr: { games: 'Piknik', small: 'Cep', today: 'Günlük', party: 'Parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
+  tr: { games: 'piknik', small: 'cep', today: 'günlük', party: 'parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
     settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Piknik sayfasındaki kısa döngüler.',
     setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Cep sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
     setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.', about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
@@ -41,8 +41,14 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   const gear = $('gear');
   if (gear) { gear.innerHTML = GEAR; gear.hidden = false; gear.setAttribute('aria-haspopup', 'dialog'); }
   function draw() {
-    const name = $('brand'); if (name) name.textContent = siteName(two());
-    const q = two() === 'tr' ? '?lang=tr' : '', home = $('home'); if (home) home.setAttribute('href', '/' + q);
+    const language = two(), turkish = language === 'tr', name = $('brand'), home = $('home');
+    const full = siteName(language), last = full.lastIndexOf(' '), q = turkish ? '?lang=tr' : '';
+    if (name) {
+      const dot = document.createElement('span'); dot.className = turkish ? 'brand-dot leading' : 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
+      if (turkish) name.replaceChildren(dot, full);
+      else name.replaceChildren(full.slice(0, last), dot, full.slice(last + 1));
+    }
+    if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
     if (bar) {
       bar.setAttribute('aria-label', t('rooms'));
       for (const a of tabs) {

@@ -35,14 +35,14 @@
 <!-- The top bar and the tab bar every room shares (all/rooms.css, all/rooms.js): the site's name, Account, Settings and, from
      700 px, the language; then the four rooms. -->
 <header class="top rtop">
-  <a class="rbrand" id="home" href="/"><span id="brand">Pocket Picnic Party</span></a>
+  <a class="rbrand" id="home" href="/" aria-label="Pocket Picnic Party"><span id="brand">Pocket Picnic<span class="brand-dot" aria-hidden="true"></span>Party</span></a>
   <span class="top-tools"><a class="top-acct" id="acct" href="/you/" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></a><button type="button" id="gear" class="lang gear" hidden></button><button type="button" id="lang" class="lang" hidden></button></span>
 </header>
 <nav class="rooms" id="rooms" aria-label="Rooms">
-  <a href="/small/" data-room="small"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4.5h14V13a7 7 0 0 1-14 0z"/><path d="M5 8.6h14"/><path d="M12 12v3.4M10.3 13.7h3.4"/></svg><span class="rname">Pocket</span></a>
-  <a href="/" data-room="games"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 10.5h17L18.8 19a1.4 1.4 0 0 1-1.4 1.1H6.6A1.4 1.4 0 0 1 5.2 19z"/><path d="M7 10.5a5 5 0 0 1 10 0"/><path d="M9 14v2.6M12 14v2.6M15 14v2.6"/></svg><span class="rname">Picnic</span></a>
-  <a href="/today/" data-room="today" aria-current="page"><span class="rday" aria-hidden="true"><span class="rmark" hidden></span></span><span class="rname">Daily</span><span class="rsr"></span></a>
-  <a href="/party/" data-room="party"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 21 4-12 8 8-12 4ZM6 15l3 4m3-8 3-3m1 5 4-1M11 6l1-3m5 3 3-3m0 5h1"/></svg><span class="rname">Party</span><span class="rmark dot" aria-hidden="true" hidden></span><span class="rsr"></span></a>
+  <a href="/small/" data-room="small"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4.5h14V13a7 7 0 0 1-14 0z"/><path d="M5 8.6h14"/><path d="M12 12v3.4M10.3 13.7h3.4"/></svg><span class="rname">pocket</span></a>
+  <a href="/" data-room="games"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 10.5h17L18.8 19a1.4 1.4 0 0 1-1.4 1.1H6.6A1.4 1.4 0 0 1 5.2 19z"/><path d="M7 10.5a5 5 0 0 1 10 0"/><path d="M9 14v2.6M12 14v2.6M15 14v2.6"/></svg><span class="rname">picnic</span></a>
+  <a href="/today/" data-room="today" aria-current="page"><span class="rday" aria-hidden="true"><span class="rmark" hidden></span></span><span class="rname">daily</span><span class="rsr"></span></a>
+  <a href="/party/" data-room="party"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 21 4-12 8 8-12 4ZM6 15l3 4m3-8 3-3m1 5 4-1M11 6l1-3m5 3 3-3m0 5h1"/></svg><span class="rname">party</span><span class="rmark dot" aria-hidden="true" hidden></span><span class="rsr"></span></a>
 </nav>
 <main>
   <div class="day-head">

@@ -13,8 +13,8 @@ export const TABLES = {
     dayUtc: '{date} (UTC)', invite: 'Everyone gets the same daily games today. Play one, then see how others did.',
     newLocal: '{names} follows your phone’s midnight instead.', newLocalMany: '{names} follow your phone’s midnight instead.',
     done: 'Done today', notYet: 'No result saved today', best: 'Your best today: {v}',
-    locked_grapevine: 'Opens at village {n}', locked_harvest: 'Opens once day 1 has a star',
-    riverBest: 'Best today: {s}', riverPar: 'Bot par: {s}',
+    locked_grapevine: 'Clear village {n}', locked_harvest: 'Clear day 1 first',
+    riverBest: 'Top shared: {s}', riverPar: 'Bot par: {s}',
     // A table with no person on it yet: an open table, said plainly (no count of nobody).
     first: 'Open today: share a score to put your name here.', firstBoard: 'Open: share a score to put your name here.',
     // Seed Sling's board score encodes seeds and seconds (sling/sim.js score()); it is shown in the game's own words.
@@ -56,8 +56,8 @@ export const TABLES = {
     dayUtc: '{date} (UTC)', invite: 'Bugün herkese aynı günlük oyunlar. Birini oyna, sonra başkalarının nasıl yaptığına bak.',
     newLocal: '{names} ise telefonundaki gece yarısında değişir.', newLocalMany: '{names} ise telefonundaki gece yarısında değişir.',
     done: 'Bugün oynandı', notYet: 'Bugün sonuç kaydedilmedi', best: 'Bugünkü en iyin: {v}',
-    locked_grapevine: '{n}. köyde açılır', locked_harvest: '1. gün bir yıldız alınca açılır',
-    riverBest: 'Bugünün en iyisi: {s}', riverPar: 'Bot hedefi: {s}',
+    locked_grapevine: '{n}. köyü geç', locked_harvest: 'Önce 1. günü geç',
+    riverBest: 'Paylaşılan en iyi: {s}', riverPar: 'Bot hedefi: {s}',
     first: 'Bugün açık: adını buraya yazmak için bir skor paylaş.', firstBoard: 'Açık: adını buraya yazmak için bir skor paylaş.',
     seedsTime: '{s} tohum, {t} sn', seedsTimeOne: '1 tohum, {t} sn',
     mine: 'Seninki: {v}', mineToday: 'Bugün seninki: {v}',

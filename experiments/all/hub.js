@@ -21,14 +21,14 @@ import { words } from '/kit/i18n.js';
 import { rooms } from '/all/rooms.js';
 import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
-import { artFrame, fillArt } from '/today/art.js';
+import { iconUrl } from './icons.js';
 import { siteName } from './site.js';
 import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, OPENED, SEEN, STREAK } from './played.js';
 
 const W = words({
   en: {
     title: 'Pick a game', sub: 'Browser games for a phone or a computer. Nothing to install: pick one and play.', skip: 'Skip to the games',
-    list: 'List', motion: 'Motion', motionLess: 'Still because your device asks for less motion or less data. Press to play.',
+    list: 'List', cards: 'Cards', motion: 'Motion', motionLess: 'Still because your device asks for less motion or less data. Press to play.',
     whoLabel: 'Show games by who plays', 'who.all': 'All', 'who.solo': 'Solo', 'who.friend': 'With a friend', 'who.online': 'Online', 'who.story': 'Story', gamesLabel: 'Games',
     countAll: 'All {n} games', countSome: '{n} of {all} games',
     pSolo: 'Solo', pBot: 'vs bot', pPhone: '2 on one phone', pFriends: 'Friends by link', pOnline: 'Online',
@@ -36,12 +36,12 @@ const W = words({
     trailerLabel: 'The games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
     sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
-    cont: 'Continue', contAria: 'Games played on this device',
+    cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row',
     keysOk: 'Keyboard', played: 'Played',
   },
   tr: {
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç',
-    list: 'Liste', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
+    list: 'Liste', cards: 'Kartlar', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
     whoLabel: 'Oyunları kimin oynadığına göre göster', 'who.all': 'Hepsi', 'who.solo': 'Tek', 'who.friend': 'Arkadaşla', 'who.online': 'Çevrim içi', 'who.story': 'Hikâye', gamesLabel: 'Oyunlar',
     countAll: '{n} oyunun hepsi', countSome: '{all} oyundan {n} tanesi',
     pSolo: 'Tek kişilik', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Davet bağlantısıyla', pOnline: 'Çevrim içi',
@@ -50,7 +50,7 @@ const W = words({
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
     sayNo: 'İnsanlar hayır diyebilir', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     // The Continue row (2026-12-09): this Turkish has not been read by a native speaker.
-    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar',
+    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste',
     keysOk: 'Klavye', played: 'Oynandı',
   },
 });
@@ -59,8 +59,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 
 // The owner's pick (2026-11-29): "Delete Wall. Default to trailer." Trailer is the default and List the other look.
-// A stored 'stage' (the look before Trailer) or 'wall' (deleted) is read as 'trailer'. index.html does the same before
-// it preloads the first picture.
+// A stored 'stage' (the look before Trailer) or 'wall' (deleted) is read as 'trailer'. site.js preloads the Trailer still.
 try { if (['stage', 'wall'].includes(localStorage.getItem('all:set:look'))) localStorage.setItem('all:set:look', 'trailer'); } catch { /* storage blocked: the default holds */ }
 const set = settings('all', { look: { values: ['trailer', 'list'], def: 'trailer' }, previews: { values: ['moving', 'still'], def: 'moving' } });
 const val = id => set.get(id), pick = (id, v) => set.set(id, v); // the kit holds a choice for the visit where storage is blocked
@@ -129,7 +128,7 @@ const keepFeatured = () => { wanted = featured; try { history.replaceState({ ...
 // A still that holds its place before it loads (width and height set, a fixed box in the stylesheet). The loop is added
 // over it only while the card is the one playing. `sizes` lets a small picture take the small file.
 const srcsetOf = (slug, big) => `/all/previews/${slug}-s.webp 200w, /all/previews/${slug}-m.webp 320w, /all/previews/${slug}.webp 640w${big && LARGE.has(slug) ? `, /all/previews/${slug}-l.webp 960w` : ''}`;
-// The sizes of the first picture in each look: the same words as the preload script in index.html (the check compares them).
+// The sizes of the first picture in each look: the same words as the preload in site.js (the check compares them).
 const LIST_SIZES = '(min-width: 700px) 120px, 84px';
 function shot(game, { eager = false, sizes, big = false }) {
   const box = el('span', 'shot');
@@ -278,7 +277,6 @@ function card(game, i, sizes, opts) {
 // SLIDE: how long a game shows when its loop's length cannot be read. A loop under TWICE ms plays twice.
 const TRAILER_SIZES = '(min-width: 700px) 512px, 94vw', SLIDE = 5200, TWICE = 4500, AHEAD = 1400;
 const FLOOR = 140; // the Trailer picture's least height on a phone held upright
-const OVER = 64; // on a phone, the height of the Trailer's name and Play row over the bottom of the picture (hub.css)
 let endTrailer = null; // stops the Trailer look's timer and listeners when the page is drawn again
 let autoTurn = true;
 const LOOKS = {
@@ -327,7 +325,8 @@ const LOOKS = {
     list.forEach((g, i) => {
       const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = g.slug; d.setAttribute('aria-label', t('show', { name: nameOf(g) }));
       const th = el('span', 'thumb'); th.setAttribute('aria-hidden', 'true');
-      if (g.has) th.style.backgroundImage = `url(/all/previews/${g.slug}-s.webp)`; else th.textContent = initialOf(g);
+      const icon = iconUrl(g.slug);
+      if (icon) th.style.backgroundImage = `url(${icon})`; else th.textContent = initialOf(g);
       d.append(th); d.addEventListener('click', () => show(i, true)); dots.append(d);
     });
     mark();
@@ -375,15 +374,17 @@ const LOOKS = {
     stage.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
     // The picture is as tall as the screen has room for under the page's head, so Play is on the first screen. On a
     // phone the words under the picture get the room of the tallest game's words (measured once per drawing), so the
-    // dots do not move when the game turns, and the picture gets the rest, never less than 232 px (150 px on a phone held sideways).
+    // dots do not move when the game turns, and the picture gets the rest.
     const fit = () => {
       const top = wrap.getBoundingClientRect().top + scrollY; let below = 0;
       wrap.style.removeProperty('--text');
       if (!roomy.matches) {
         const probe = el('div', 'card slide probe'); probe.setAttribute('aria-hidden', 'true');
         for (const g of games) probe.append(words3(g, { big: true, lead: true }));
-        wrap.append(probe); const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight)); probe.remove();
-        wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
+        wrap.append(probe);
+        const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight));
+        below = tallest + parseFloat(getComputedStyle(probe.firstElementChild).marginTop);
+        probe.remove(); wrap.style.setProperty('--text', `${tallest}px`);
       }
       // The line of small games under With a friend stands under the strip; the tab bar (all/rooms.css) is the room's bottom.
       const also = $('also'), alsoRoom = also && !also.hidden ? also.offsetHeight + parseFloat(getComputedStyle(also).marginTop) : 0;
@@ -461,8 +462,7 @@ function draw() {
 
 // ---------- what this browser has played ----------
 // played.js reads the saves; nothing leaves the browser and there is no account. A fresh browser, and one whose storage
-// is blocked or unreadable, gets the page as it was: #cont stays hidden and takes no room. No streak, no visit count
-// and no list of days (owner, 2026-11-30): the page keeps hub:seen { at, prev } and hub:opened, nothing more.
+// is blocked or unreadable, gets the page as it was: #cont stays hidden and takes no room.
 const store = { text: k => read(k), json: k => readJson(k, null) };
 // Every game the page can name, main games first, then the small games, in catalog order.
 const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug)).map(s => s.slug));
@@ -470,9 +470,10 @@ const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => small
 const knownSlugs = known.map(g => g.slug);
 let visit = {}; // this visit's hub:seen record: { at, prev? }
 let everPlayed = []; // every game this browser has played, most recent first (played.js playedAll)
+let run = 0; // days in a row this browser opened the page (hub:streak), 0 when unknown
 function noteVisit() {
   try { const next = seenNext(readJson(SEEN, null), Date.now()); visit = next.record; if (next.write) writeJson(SEEN, next.record); } catch { visit = {}; }
-  try { const next = streakNext(readJson(STREAK, null), localDay()); if (next.write) writeJson(STREAK, next.record); } catch { /* keep the legacy record where storage works */ }
+  try { const next = streakNext(readJson(STREAK, null), localDay()); run = next.record.run; if (next.write) writeJson(STREAK, next.record); } catch { run = 0; }
 }
 function drawCont() {
   const list = $('contList'), row = $('cont');
@@ -480,20 +481,19 @@ function drawCont() {
   let picked = []; try { picked = playedGames(store, known); } catch { /* reads as a fresh browser */ }
   try { everPlayed = playedAll(store, known); } catch { everPlayed = []; }
   playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed();
-  list.replaceChildren(); let art = false;
+  list.replaceChildren();
   for (const { slug } of picked) {
     const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
     if (!main && !small) continue;
     // The same address the game's card uses (Crumbwar's Feast), in the page's language.
     const a = el('a', 'cont-game'); a.dataset.slug = slug; a.href = (main ? main.play || main.href : small.href) + langQuery();
-    let pic;
-    if (main?.has) { pic = el('span', 'cont-pic'); pic.setAttribute('aria-hidden', 'true'); pic.style.backgroundImage = `url(/all/previews/${slug}-s.webp)`; }
-    else { pic = artFrame(document, slug, 'cont-pic'); art = true; } // a small game's own drawing (small/art.js), after the first paint
+    const pic = el('span', 'cont-pic'); pic.setAttribute('aria-hidden', 'true');
+    const icon = iconUrl(slug); if (icon) pic.style.backgroundImage = `url(${icon})`;
     a.append(pic, el('span', 'cont-name', main ? nameOf(main) : (tr() && small.name?.tr) || small.name?.en || slug));
     list.append(a);
   }
   row.hidden = !list.children.length;
-  if (art) setTimeout(() => fillArt(list), 300);
+  const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
 }
 // A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only
 // evidence for the games served from another origin (Haul, Crumbwar) and for Exile. A swipe's cancelled click is not a press.
@@ -515,7 +515,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) agai
 function drawView() {
   const b = $('view'), on = val('look') === 'list';
   b.hidden = false; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('off', !on);
-  b.replaceChildren(el('span', 'ico'), el('span', '', t('list')));
+  b.setAttribute('aria-label', t('list'));
+  const picture = el('span', 'ico'); picture.setAttribute('aria-hidden', 'true');
+  b.replaceChildren(picture, el('span', '', t(on ? 'cards' : 'list')));
 }
 $('view').addEventListener('click', () => { pick('look', val('look') === 'list' ? 'trailer' : 'list'); drawView(); draw(); });
 // Where the device asks for less motion or less data and the visitor has not pressed Motion, the switch is off and its
