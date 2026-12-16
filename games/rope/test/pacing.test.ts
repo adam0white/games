@@ -41,7 +41,7 @@ interface Driver {
   season: SeasonState;
   slowUntil: number;
   noteUntil: number;
-  storyUntil: number;
+  tellUntil: number;
   stampUntil: number;
   endAt: number;
   skipping: boolean;
@@ -89,15 +89,16 @@ async function setup() {
 it('waits for choices, slows for reading and leaves response time for calls', () => {
   expect(playbackRate(true, false, false, true)).toBe(0);
   expect(playbackRate(true, true, false, true)).toBe(0);
-  // Reading is min(attention rate, selected base): never Skip's 1200 and never the fast 2.4.
-  expect(playbackRate(false, true, false, true)).toBe(0.25);
+  // Reading is min(attention rate, selected base), never the fast 2.4. Skip has its own rate: it has stopped already
+  // for what it should stop for, and neither an old bubble nor somebody's wish to go down takes it away.
+  expect(playbackRate(false, true, false, true)).toBe(1200);
   expect(playbackRate(false, true, true, false)).toBe(0.25);
   for (const speed of ['auto', 'normal', 'fast'] as const)
     expect(playbackRate(false, true, false, false, speed)).toBe(0.25);
   for (const attention of [false, true])
-    for (const skip of [false, true]) expect(playbackRate(false, true, attention, skip, 'slow')).toBe(0.15);
+    expect(playbackRate(false, true, attention, false, 'slow')).toBe(0.15);
   expect(playbackRate(false, false, false, true, 'slow')).toBe(1200);
-  expect(playbackRate(false, false, true, true)).toBeLessThan(1);
+  expect(playbackRate(false, false, true, true)).toBe(1200);
   expect(playbackRate(false, false, false, false)).toBe(0.8);
   expect(playbackRate(false, false, false, false, 'slow')).toBe(0.15);
   expect(playbackRate(false, false, false, false, 'fast')).toBe(2.4);
@@ -189,7 +190,7 @@ it('keeps the ending transition behind an open menu and resets transient deadlin
   d.season = next.season;
   d.begin(next.climb, next.season.start as string);
   expect(d.slowUntil - performance.now()).toBe(7500);
-  expect([d.noteUntil, d.storyUntil, d.stampUntil, d.endAt]).toEqual([0, 0, 0, 0]);
+  expect([d.noteUntil, d.tellUntil, d.stampUntil, d.endAt]).toEqual([0, 0, 0, 0]);
 });
 
 // Mocked offsets: source-unit evidence only. Fonts, clipping, pointer and scroll are not measured here.
@@ -199,6 +200,7 @@ it('places real reply bubbles in every clear gap below the note, hides the exces
     send(input: unknown): void;
     scene: { at: Map<string, { x: number; y: number }> };
     noteEl: HTMLElement;
+    tellEl: HTMLElement;
     sceneEl: HTMLElement;
     placeBubbles(now: number): void;
   };
@@ -242,6 +244,10 @@ it('places real reply bubbles in every clear gap below the note, hides the exces
   expect(shown.every((who) => lines.some((line) => line.who === who))).toBe(true);
   // 130 high leaves less than one bubble below the note: nothing is shown.
   expect(place(130)).toEqual([]);
+  // A line of the story over the scene takes its place in the same way, with or without a note.
+  dim(g.tellEl, { offsetWidth: 360, offsetHeight: 100, offsetLeft: 0, offsetTop: 0 });
+  dim(g.noteEl, { offsetHeight: 0 });
+  expect(place(200)).toHaveLength(2);
   // Hidden or not, every recorded answer is in the normal result and answers sheet, in order, for input 0.
   d.renderSheet();
   const result = document.querySelector<HTMLElement>('.request-result');

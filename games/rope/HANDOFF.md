@@ -1,5 +1,34 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+# The story on the climb, and a season told in words — 2026-12-15
+
+Cast edition `rope-hf4-5`: a season from `rope-hf4-4` gets the page for old saves. The counts are in `docs/findings.md` ("After the story round").
+
+The story:
+
+- A journal entry with `scene: true` is an authored line about one of the five, about Ezra or about your own climb. The page shows it large with its hour and place (`.telling`, `tell` and `nextTelling` in `game.ts`). Lines wait for each other, and a press of Skip goes to the next line first.
+- `story` without `scene` is something seen on the way (`Sight` in `mountain.ts`). Each is tied to a leg and a point on it, so no line describes ground you are not on. Skip does not stop for these.
+- `skipEventStamp` lists what stops a Skip. Someone who comes back into earshot, an old rope request, food, an arrival at the hut and answers to a request for everyone do not. `skipHeld`: only the promised hour takes Skip away. A wish to go down does not. **Lead on** after the hour is an answer too, and it breaks the promise at half past.
+- `disclosure.told` keeps the lines the page has shown. The results, the season page and `season.past[].told` use those and no others.
+- **Lead on** while you wait for people means you go on without them (`leader.ahead`).
+
+What a day is worth (`src/sim/evening.ts`):
+
+- There are no points. The page says who stood on the summit, who came home and when, and whether you kept your word, with the place and the walking time that was left. A turn within 75 minutes of the summit is named as giving it up.
+- Each person has one line they will remember, chosen by what the record says happened to them, the gravest first. A line is not used twice in a season.
+- People who never left the hut are `stayed`: not home from the mountain, and not out on it. If nobody has left by 12:00 the day ends and says so.
+- An injury heals at half the former rate (`healRatePerDay: 0.04`). The next morning says whether it has healed, and the season page names who goes home hurt.
+- The last page opens with Ezra (`ezraWords`): where he turned, who passed that place, who touched the rock, the tin, and what you wrote under his page. Nothing says what became of him.
+
+People:
+
+- A yes to waiting holds for 30 minutes (`waits`), or until you ask for something else or turn for home in earshot. Then the person says that they waited.
+- There is no offer to step aside. Every completed stop and stretch of path empties the bladder (`resolvePhysical`).
+- `whyDown` reads the reason for going down from the decision's own terms, against the best other choice. The question, the journal and the turn all carry it.
+- `voice.ts`: each person has their own ways to say yes, no and later, and `test/people-keep-their-word.test.ts` allows no line to two people.
+
+Left out: food (`lab-mmdw`) and the remaining page faults (`lab-8eo2`). The difficulty of Kestrel Pike stays as it is until people have played it.
+
 # A climb that can be won, and one clear screen — 2026-12-15
 
 Cast edition `rope-hf4-4`: a season from `rope-hf4-3` gets the page for old saves. The counts are in `docs/findings.md` ("Can a good player win?").

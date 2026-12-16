@@ -21,24 +21,14 @@ const context: Ctx = {
   note: '',
   phrases: [{ id: 'feet', text: 'Feet on the floor', practice: 1 }],
 };
-it('offers the default Friday obligation and lets every current learned morning reach an HF choice', () => {
-  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
-    expect(momentsOf(5, version).some((m) => m.id === 'handover-5')).toBe(true);
-    expect(momentsOf(5, version).some((m) => m.id === 'slump-5')).toBe(false);
-    expect(
-      momentsOf(8, version)
-        .find((m) => m.id === 'alarm-8')!
-        .when?.(context),
-    ).toBe(true);
-    expect(momentById('alarm-8', version).when?.(context)).toBe(true);
-    const dinner = momentsOf(3, version).find((m) => m.id === 'dinner-3')!;
-    const options = typeof dinner.options === 'function' ? dinner.options(context) : dinner.options;
-    for (const option of castOptions(newGame(17, version), dinner, options).filter(
-      (o) => o.action === 'dinner',
-    )) {
-      expect(option.alsoDoes).toBeUndefined();
-      expect(option.keeps).toContain('mum');
-    }
+it('offers the Friday obligation and one dinner that keeps both duties', () => {
+  expect(momentsOf(5).some((m) => m.id === 'handover-5')).toBe(true);
+  expect(momentsOf(5).some((m) => m.id === 'slump-5')).toBe(false);
+  const dinner = momentsOf(3).find((m) => m.id === 'dinner-3')!;
+  const options = typeof dinner.options === 'function' ? dinner.options(context) : dinner.options;
+  for (const option of castOptions(newGame(17), dinner, options).filter((o) => o.action === 'dinner')) {
+    expect(option.alsoDoes).toBeUndefined();
+    expect(option.keeps).toContain('mum');
   }
 });
 function reach(s: GameState, id: string) {
@@ -60,7 +50,7 @@ describe('actual dinner and Friday branches', () => {
   // One actually played four-day prefix, reused by both complete branch/replay controls.
   // Each original120s deadline remains; no history, assertion or actor is removed.
   beforeAll(() => {
-    const s = newGame(17, '0.13.1');
+    const s = newGame(17);
     reach(s, 'dinner-3');
     const at = readDilan(s.hf.run).at;
     queueInput(s, { kind: 'quiet' });
@@ -85,24 +75,11 @@ describe('actual dinner and Friday branches', () => {
       choices.add(branch.chosen['handover-5']!);
       expect(branch.chosen['handover-5']).toMatch(/handover|board|none/);
       if (branch.chosen['handover-5'] === 'handover') {
-        expect(branch.flags.w3?.handover).toBe('handover');
         const joint = branch.log.at(-1)?.text?.includes('Together they found');
         expect(joint).toBe(
           branch.cast!.encounters.some((e) => e.person === 'ece' && e.action === 'handover-ece'),
         );
       }
-      const scene = momentById('floor-15', branch.version).scene;
-      expect(typeof scene).toBe('function');
-      const later = typeof scene === 'function' ? scene(ctxOf(branch)) : scene;
-      const joint = branch.cast!.encounters.some((e) => e.person === 'ece' && e.action === 'handover-ece');
-      if (branch.flags.w3?.handover === 'handover') {
-        expect(later).toContain(
-          joint ? 'Ece taps the sheet they fixed together' : 'Dilan remembers the parcel she found',
-        );
-      } else {
-        expect(later).toContain('Ece still has last Friday’s unchecked sheet');
-      }
-      expect(later).not.toContain('Ece remembers taking the unchecked handover');
       const restored = restoreState(cloneState(branch));
       step(branch);
       step(restored);
@@ -119,8 +96,8 @@ describe('actual dinner and Friday branches', () => {
 });
 
 it('records Ece choosing her own time in the authored free-opening host fixture', () => {
-  const s = newGame(17, '0.13.1');
-  // Authored opening fixture, as in hf4-outcome-companions: skip the first routine slot.
+  const s = newGame(17);
+  // Authored opening fixture, skip the first routine slot.
   // This does not force Ece's choice and is not a natural Friday player trace.
   s.hf.nextCompanionEvent = 2;
   expect(playEncounter(s, 'ece', 'handover-ece', 20, 'depot')).toBe(false);

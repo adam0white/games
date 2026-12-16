@@ -19,6 +19,8 @@ it('accounts and outcome words agree across authored home, summit and injury sta
   });
   late.homeAt = dusk + 1;
   out.homeAt = null;
+  out.high = 'meadow';
+  out.pos = { place: 'meadow', leg: null, t: 0 };
   const account = dayAccount(s);
   const facts = factsOf(s);
   expect(account.out).toContain(out.id);

@@ -65,7 +65,7 @@ export interface Moment {
     /** On Thursday and Friday, when she trusts you more than the pull, the pull says this in your ink. */
     borrow?: string;
     /** How hard the pull pushes here (default 0.6); tiredness adds to it. */
-    strength?: number;
+    strength?: number | ((c: Ctx) => number);
   };
   options: Opt[] | ((c: Ctx) => Opt[]);
   /** A one-line hint shown the first time (progressive disclosure). */
@@ -122,8 +122,6 @@ export interface Flags {
   sent?: string;
   /** Week-two content state, owned by src/sim/week2.ts (keys are that file's to name). */
   w2?: Record<string, string | number | boolean>;
-  outcomes?: Record<string, string | number | boolean>;
-  w3?: Record<string, string | number | boolean>;
 }
 
 export type Verdict = 'assented' | 'complied' | 'deferred' | 'modified' | 'refused' | 'commanded';
@@ -185,6 +183,8 @@ export interface DayStats {
   /** Cards today where the pull could have borrowed your ink, and where it did. */
   /** Phrases you said again today (they keep); the rest fade overnight. */
   reinforced: string[];
+  /** Your advice she took today, for her to weigh in the evening. */
+  taken?: { action: string; felt: number }[];
   whispered?: string[];
   borrowable: number;
   borrowed: number;

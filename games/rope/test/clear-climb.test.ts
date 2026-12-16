@@ -117,34 +117,33 @@ it('follows the way you chose, and takes the other only when asked to', { timeou
 });
 
 it('reaches the summit before weighing a request put off until after it', { timeout: 180_000 }, () => {
-  // Inputs of one played climb. She answered "After I climb the summit step", and turned round less than a second below it.
-  const c = newSeason(373120122).climb;
-  const inputs = [
-    { t: 'promise', hour: 13, at: 4621 },
-    { t: 'lead', dir: 'up', at: 4622 },
-    { t: 'say', to: 'all', act: 'climb', force: 'ask', at: 4623 },
-    { t: 'fix', via: 'ridge', at: 4844 },
-    { t: 'lead', dir: 'up', via: 'ridge', at: 4872 },
-    { t: 'say', to: 'all', act: 'climb', force: 'ask', at: 4873 },
-    { t: 'fix', at: 4938 },
-    { t: 'lead', dir: 'up', at: 4943 },
-    { t: 'say', to: 'all', act: 'climb', force: 'ask', at: 4944 },
-    { t: 'say', to: 'tamar', act: 'escort-reach', force: 'ask', with: 'bilal', at: 4959 },
-    { t: 'say', to: 'bilal', act: 'wait', force: 'ask', at: 4992 },
-    { t: 'lead', dir: 'down', at: 5017 },
-    { t: 'say', to: 'all', act: 'descend', force: 'ask', at: 5018 },
-    { t: 'lead', dir: 'near', who: 'wren', at: 5059 },
-  ] as const;
-  const left = [...inputs];
-  while (c.minute < 5060) {
-    while (left[0]?.at === c.minute + 1) {
-      const { at: _, ...input } = left.shift()!;
-      queueInput(c, input);
-    }
+  // Somebody in the last minute of the summit leg is told to go down. The walk ends in the same minute.
+  const c = newSeason(7).climb;
+  queueInput(c, { t: 'lead', dir: 'up' });
+  queueInput(c, { t: 'say', to: 'all', act: 'climb', force: 'urge' });
+  const last = () =>
+    c.members.find(
+      (m) =>
+        m.move?.dir === 'up' &&
+        c.leader.pos &&
+        MOUNTAINS.hollin!.legs.find((l) => l.id === m.move?.leg)?.to === 'summit' &&
+        m.move.end - c.minute < 1,
+    );
+  while (!c.over && !last()) {
+    if (c.leader.pos.place && !c.leader.move) queueInput(c, { t: 'lead', dir: 'up' });
     step(c);
   }
-  const nell = memberState(c, 'nell');
-  expect(nell.move?.dir).toBe('down');
-  expect(nell.summitAt).not.toBeNull();
-  expect(factsOf(c).nell?.summit).toBe(true);
+  const who = last()!.id;
+  const mem = memberState(c, who);
+  mem.pending = {
+    s: { voiceId: 'leader', action: 'descend', strength: 1, insist: true, since: c.minute },
+    input: 0,
+  };
+  const asked = c.minute;
+  step(c);
+  step(c);
+  // They stand on the top first, and only then do they turn. Not a second walk up the last step.
+  expect(memberState(c, who).summitAt).not.toBeNull();
+  expect(memberState(c, who).summitAt! - asked).toBeLessThanOrEqual(1);
+  expect(factsOf(c)[who]?.summit).toBe(true);
 });

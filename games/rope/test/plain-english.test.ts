@@ -38,17 +38,6 @@ it('authors the plain ridge description and historical uncertainty at their sour
   );
 });
 
-it('camp fallback identifies the speaker without showing internal verdict and reason codes', async () => {
-  const { campFallback } = await import('../src/sim/camp.ts');
-  const [answer] = campFallback({
-    mountain: 'Hollin Crag',
-    people: [],
-    answers: ['05:00 Wren (deferred, goal:summit): "Let me climb the hut path first."'],
-    journal: [],
-  });
-  expect(answer).toBe('The journal records Wren’s answer: “Let me climb the hut path first.”');
-});
-
 it('uses clear route names without changing affordances or remembered HF labels', async () => {
   const { SEASON, routeName } = await import('../src/sim/mountain.ts');
   const { offersFor, personOf, startClimb } = await import('../src/sim/climb.ts');

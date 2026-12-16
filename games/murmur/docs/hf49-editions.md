@@ -1,6 +1,10 @@
 # Current Murmur rules
 
-Decision, 2026-12-15: the owner allowed every save to break. Dilan's week has one current edition: 0.13.0, with 0.13.1 for the third-week story and 0.13.2 for the outcomes week. (It was 0.12.0 to 0.12.2 until the weekdays of the first week were given different shapes the same day.) Editions 0.10.0 to 0.11.2 and their code are removed. 0.10.0 remains only as the name of the rules for people who travel between games. The entries below are history.
+Decision, 2026-12-15: the story is two weeks long, as edition 0.14.0. The third week and the outcomes week (0.13.1 and 0.13.2) are removed. They repeated the first week's route with new labels, asked about the alarm every day, and nothing in them needed the first two weeks to have happened. The second week was rebuilt around one question, whether Ece can close the depot on Friday without Dilan. This replaces the campaign decision of 2026-10-29 below. The removed weeks are in git, last at commit b0ec71ae.
+
+Trust, same edition: each evening she weighs the advice she took that day a second time (`weighed` in `src/sim/game-hf4.ts`). Good advice counts if she took it freely and the other voice had said something else. Bad advice counts however it was given. Someone who follows well is level with the other voice by the first Saturday.
+
+Decision, 2026-12-15: the owner allowed every save to break. Dilan's week had one current edition: 0.13.0, with 0.13.1 for the third-week story and 0.13.2 for the outcomes week. (It was 0.12.0 to 0.12.2 until the weekdays of the first week were given different shapes the same day.) Editions 0.10.0 to 0.11.2 and their code are removed. 0.10.0 remains only as the name of the rules for people who travel between games. The entries below are history.
 
 Decision, 2026-10-29: HF 4.x has one current rule set. The 0.10 handover, dinner, letter-reading and learned-morning rules apply to every fresh run. There is no rule opt-in. Older saves, imported notebooks and Murmur source chapters cannot continue. Keep their files and start a new week. The app does not replay HF3 saves.
 

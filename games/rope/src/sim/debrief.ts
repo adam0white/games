@@ -13,6 +13,7 @@ import {
   hurtLevel,
   type Input,
   MOUNTAINS,
+  neverLeft,
   replayFrames,
   restore,
 } from './climb.ts';
@@ -28,38 +29,11 @@ export interface PersonFacts {
   hurtWhere: string | null;
   turnedAt: number | null;
   turnedWhere: string | null;
-  /** Stayed at the hut all day, because the leader asked. */
+  /** Never left the hut that day. */
   stayed?: true;
 }
 
 export type Facts = Record<string, PersonFacts>;
-
-const COUNT = ['None', 'One', 'Two', 'Three', 'Four', 'Five'];
-/** What the season's last page says of one climb: who stood on the summit, who was hurt, who was back by dark. */
-export function climbWords(facts: Facts): string {
-  const list = (ids: string[]) => {
-    const all = ids.map((id) => memberOf(id).name);
-    return all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
-  };
-  const who = (test: (f: PersonFacts) => boolean) =>
-    Object.keys(facts).filter((id) => facts[id] && test(facts[id]));
-  const tops = who((f) => f.summit);
-  const badly = who((f) => f.hurt > 0 && hurtLevel(f.hurt) === 'badly');
-  const hurt = who((f) => f.hurt > 0 && hurtLevel(f.hurt) === 'hurt');
-  const down = who((f) => f.home).length;
-  const injured = (ids: string[], how: string) =>
-    ids.length ? `${list(ids)} ${ids.length > 1 ? 'were' : 'was'} ${how}.` : '';
-  return [
-    tops.length ? `${list(tops)} reached the summit.` : 'Nobody reached the summit.',
-    injured(badly, 'badly hurt'),
-    injured(hurt, 'hurt'),
-    down === 5
-      ? 'Everyone returned to the hut by dark.'
-      : `${COUNT[down]} of the five returned to the hut by dark.`,
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
 
 export function factsOf(s: ClimbState): Facts {
   const m = MOUNTAINS[s.mountain];
@@ -78,7 +52,7 @@ export function factsOf(s: ClimbState): Facts {
     );
     out[mem.id] = {
       high: mem.high,
-      ...(mem.stayed ? { stayed: true } : {}),
+      ...(neverLeft(s, mem) ? { stayed: true as const } : {}),
       summit: mem.summitAt !== null,
       home: mem.homeAt !== null && mem.homeAt <= dusk,
       homeAt: mem.homeAt,

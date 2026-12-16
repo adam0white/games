@@ -101,6 +101,21 @@ export function changeReviewStyle(game: MurmurHf4, style: 'accounting' | 'rumina
     payload: { person: 'dilan', style },
   }));
 }
+/** One piece of your advice, weighed again at the end of the day: `felt` is what it did, from -1 to 1. */
+export function weighAdvice(game: MurmurHf4, action: string, felt: number): void {
+  submit(game, (at, id) => ({
+    id,
+    at,
+    source: { type: 'host', id: 'murmur' },
+    kind: 'voice.evidence-received',
+    payload: {
+      person: 'dilan',
+      evidenceId: id,
+      voiceId: 'you',
+      evidence: { id, occurredAt: at, kind: 'act', action, felt },
+    },
+  }));
+}
 export function requestReview(game: MurmurHf4, reason: string): void {
   submit(game, (at, id) => ({
     id,

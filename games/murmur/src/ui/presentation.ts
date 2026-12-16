@@ -1,5 +1,5 @@
 import { DAY0, LABEL, WAKE } from '../sim/dilan-content.ts';
-import { isOutcomesEdition, trustBand } from '../sim/edition.ts';
+import { trustBand } from '../sim/edition.ts';
 import { callFacts, completed } from '../sim/facts.ts';
 /** Read-only projections of the recorded 0.3.0 story. Never change advice or replay state. */
 import { type CardView, DAY_NAMES, type Lean, weekOf } from '../sim/game.ts';
@@ -174,7 +174,7 @@ export function cardThought(s: GameState, view: CardView): string | undefined {
   const t = s.thoughts?.findLast((t) => recallOf(t) === view.recalled);
   if (!t || !s.card) return;
   return t.surfacedAt === s.card.openedAt
-    ? `On ${DAY_NAMES[momentById(t.moment, s.version).day]}, you said ${quotedWords(t.ink, true)}`
+    ? `On ${DAY_NAMES[momentById(t.moment).day]}, you said ${quotedWords(t.ink, true)}`
     : undefined;
 }
 
@@ -234,8 +234,7 @@ export function answerThoughts(s: GameState, a: Answer, records: MomentRecord[])
 
 /** The final card's own recorded input; earlier pressure never counts here. */
 export function finalInputWords(s: GameState, records: MomentRecord[]): string | undefined {
-  const ending =
-    s.day === 6 ? 'voice-6' : s.day === 13 ? 'ece-13' : isOutcomesEdition(s.version) ? '' : 'voice-20';
+  const ending = s.day === 6 ? 'voice-6' : 'ece-13';
   const r = records.findLast((r) => r.moment === ending);
   if (!r) return;
   if (!r.said)
@@ -252,8 +251,7 @@ export function finalInputWords(s: GameState, records: MomentRecord[]): string |
 
 /** The disposition recorded by the completed ending action. */
 export function finalNoteLabel(s: GameState, f: Final): string {
-  if (s.day === 13 || (s.day === 20 && isOutcomesEdition(s.version))) return '';
-  if (s.day === 20 && !s.flags.w3?.note) return 'Voice note to Mum';
+  if (s.day === 13) return '';
   if (f.sent === 'send') return 'Voice note to Mum · sent';
   if (f.sent === 'revise') return 'Voice note to Mum · revised and sent';
   if (f.sent === 'keep') return 'Voice note to Mum · kept';
@@ -280,7 +278,7 @@ export function followedWords(
   records: readonly MomentRecord[],
 ): string {
   const week = records.filter((r) => weekOf(Number(r.moment.split('-').at(-1))) === weekOf(s.day));
-  const pullsTo = (r: MomentRecord) => momentById(r.moment, s.version).pull.to === r.chosen.id;
+  const pullsTo = (r: MomentRecord) => momentById(r.moment).pull.to === r.chosen.id;
   const you = week.filter((r) => r.said?.id === r.chosen.id);
   const both = you.filter(pullsTo).length;
   const yours = you.length - both;

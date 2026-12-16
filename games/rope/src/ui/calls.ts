@@ -144,7 +144,8 @@ export function haltReason(s: ClimbState): string | null {
   const L = s.leader;
   if (!m || s.over) return null;
   const waiting = waitingFor(s);
-  if (waiting.length > 0) return `You are waiting for ${names(waiting)} to catch up.`;
+  if (waiting.length > 0)
+    return `You are waiting for ${names(waiting)} to catch up. Tap lead on to go without them.`;
   if (L.move || L.follow || L.fixing || L.scouting || !L.pos.place) return null;
   if (L.pos.place === m.hut && L.path.length === 0) return null;
   const last = [...s.inputs].reverse().find((i) => i.t === 'lead');
@@ -204,6 +205,8 @@ export function promiseDue(s: ClimbState): PromiseDue | null {
   const from = s.day * 1440 + pr.hour * 60;
   if (s.minute < from || s.minute > from + 60) return null;
   if (s.leader.turnedAt !== null && s.leader.turnedAt >= from) return null;
+  // To lead on after the hour is an answer too.
+  if (s.inputs.some((i) => i.t === 'lead' && i.dir === 'up' && i.at > from && i.at <= s.minute)) return null;
   const out = s.members.filter((x) => x.homeAt === null);
   return {
     hour: pr.hour,

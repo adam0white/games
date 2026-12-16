@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { campFacts, campFallback } from '../src/sim/camp.ts';
+import { campFacts } from '../src/sim/camp.ts';
 import { queueInput, startClimb, step } from '../src/sim/climb.ts';
 import worker from '../worker/index.ts';
 
@@ -20,7 +20,7 @@ const env = (
   CAMP_AI: on,
 });
 
-it('camp facts preserve an actual HF deferral and journal; the fallback is deterministic', () => {
+it('camp facts preserve an actual HF deferral and journal', () => {
   const s = startClimb(1, 3);
   // Authored host locations exercise the actual HF response; this is not a completed climb.
   for (const member of [...s.members, s.leader]) member.pos = { place: null, leg: 'meadow', t: 0.5 };
@@ -30,7 +30,7 @@ it('camp facts preserve an actual HF deferral and journal; the fallback is deter
   const f = campFacts(s, 'Hollin');
   expect(f.people).toHaveLength(5);
   expect(f.answers.some((answer) => answer.includes('Oskar') && answer.includes('deferred'))).toBe(true);
-  expect(campFallback(f)).toEqual(campFallback(campFacts(s, 'Hollin')));
+  expect(campFacts(s, 'Hollin')).toEqual(f);
 });
 
 it('the camp Worker: kill switch, model lines only, per-IP limit', async () => {

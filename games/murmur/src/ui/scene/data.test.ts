@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAST_MOMENTS } from '../../sim/cast-moments.ts';
 import { MOMENTS } from '../../sim/moments.ts';
-import { OUTCOME_MOMENTS } from '../../sim/outcome-moments.ts';
 import type { Ctx, Moment } from '../../sim/types.ts';
-import { FRIDAY_HANDOVER, WEEK_THREE } from '../../sim/week3.ts';
 import {
   actForAnswer,
   isPlace,
@@ -18,7 +16,7 @@ import {
 import { ACT_KINDS, PEOPLE, PLACES } from './types.ts';
 
 // Every moment the game can show, taken from the simulation's own lists (never a hand-kept list of ids).
-const ALL: Moment[] = [...MOMENTS, ...CAST_MOMENTS, FRIDAY_HANDOVER, ...WEEK_THREE, ...OUTCOME_MOMENTS];
+const ALL: Moment[] = [...MOMENTS, ...CAST_MOMENTS];
 const ctx = (m: Moment): Ctx => ({
   day: m.day,
   flags: {},
@@ -33,7 +31,7 @@ const ctx = (m: Moment): Ctx => ({
 
 describe('scene data for the real moments', () => {
   it('has moments to check', () => {
-    expect(ALL.length).toBeGreaterThan(100);
+    expect(ALL.length).toBeGreaterThan(50);
   });
 
   it('draws every place the simulation names', () => {
@@ -81,14 +79,17 @@ describe('scene data for the real moments', () => {
     expect(sceneForMoment('alarm-1', 'bed').props.alarm).toBe(true);
     expect(sceneForMoment('bed-1', 'bed').props).toMatchObject({ alarm: false, notebook: true });
     expect(sceneForMoment('late-1', 'depot').people).toEqual(['murat']);
-    expect(sceneForMoment('late-8', 'depot').props.tea).toBe(true);
+    expect(sceneForMoment('back-8', 'depot')).toMatchObject({
+      people: ['ece', 'murat'],
+      props: { tea: true },
+    });
+    expect(sceneForMoment('hands-12', 'depot').people).toEqual(['ece']);
     expect(sceneForMoment('handover-5', 'depot')).toMatchObject({ people: ['ece'], props: { sheet: true } });
     expect(sceneForMoment('reading-10', 'depot').people).toEqual(['ece', 'murat']);
     expect(sceneForMoment('ece-1', 'depot').people).toEqual([]);
     expect(sceneForMoment('ece-13', 'home').props.phoneLit).toBe(true);
     expect(sceneForMoment('shelf-visit-6', 'home')).toMatchObject({ people: ['aylin'], props: { shelf: 3 } });
     expect(sceneForMoment('shelf-5', 'home').props.shelf).toBe(2);
-    expect(sceneForMoment('bus-12', 'bus').props.standing).toBe(true);
     expect(sceneForMoment('dinner-3', 'aylin')).toMatchObject({
       people: ['aylin'],
       props: { cake: true, setting: true },

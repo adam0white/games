@@ -280,6 +280,7 @@ summary:focus-visible {
 .bubble {
   position: absolute;
   transform: translate(-50%, -100%);
+  width: max-content;
   max-width: 190px;
   padding: 3px 9px 4px;
   background: var(--paper);
@@ -1908,4 +1909,53 @@ body {
   flex-wrap: wrap;
   justify-content: flex-start;
   column-gap: 6px;
+}
+
+/* A line of the story takes the top of the mountain for itself: the hour and the place, then the words. */
+.telling {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  max-height: 60%;
+  overflow: auto;
+  padding: 8px 12px 10px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.telling:empty {
+  display: none;
+}
+.telling small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: var(--small-size);
+}
+.telling .hand {
+  font-family: var(--hand);
+  font-size: clamp(21px, 1vw + 16px, 28px);
+  line-height: 1.2;
+}
+.telling.scene-line {
+  border-bottom: 2px solid var(--ink);
+}
+.telling.scene-line .hand {
+  display: block;
+  font-size: clamp(27px, 1.4vw + 21px, 36px);
+  line-height: 1.12;
+}
+.scene:has(.telling:not(:empty)) .note {
+  display: none;
+}
+
+/* The evening: the day in words, then what each person will remember, then Ezra. */
+.page .day-words {
+  margin: 6px 0;
+}
+.page .memory .hand {
+  line-height: 1.15;
+}
+.page .ezra {
+  margin: 12px 0 28px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
 }

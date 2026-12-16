@@ -41,6 +41,6 @@ it('retains current full-state replay hashes', () => {
   const { climb } = newSeason(7);
   for (let i = 0; i < 3; i++) step(climb);
   expect(proofHash(JSON.parse(snapshot(climb)))).toBe(
-    '129868fea276e6d6551f6e0d3af8ec373bc28bf1ba07965cc484adf6a524a38d',
+    'ab07d99c5a640312a78fa6cee0db3e5ac2cd40122b0ba630c580709ab16d2b62',
   );
 });
