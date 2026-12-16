@@ -44,7 +44,7 @@ test('a page address the site does not have answers the "not here" page, 404, no
   assert.equal(tr.res.status, 404);
   assert.match(tr.body, /<html lang="tr">/);
   assert.match(tr.body, /<a href="\/">Bir oyun seç<\/a>/);
-  assert.match(tr.body, /Küçük oyunlar/);
+  assert.match(tr.body, /Lokmalar/);
   assert.match((await call('/yok/?lang=tr')).body, /lang="tr"/, '?lang=tr');
   assert.match((await call('/yok/?lang=de', { lang: 'de-DE,en;q=0.5' })).body, /lang="en"/, 'another language falls back to English');
   for (const [header, path] of [['tr;q=0, en', 'en'], ['de,en;q=0.1,tr;q=0.9', 'tr'], ['TR', 'tr'], ['', 'en']]) assert.match((await call('/yok/', { lang: header })).body, new RegExp(`<html lang="${path}">`), `Accept-Language: ${header}`);

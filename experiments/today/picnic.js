@@ -8,7 +8,8 @@ import { shareText } from '../kit/share.js';
 import { withSrc } from '../kit/friend.js';
 import { el } from './pulse.js';
 
-const svg = inner => `<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">${inner}</svg>`;
+// A drawing as a background picture (as today/art.js does): no markup is written into the page.
+const drawOn = (node, art) => { node.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">${art}</svg>`)}")`; };
 // One food for each daily, by its game's slug: the drawing, the emoji a shared line uses, and its name.
 export const FOODS = {
   lantern: { emoji: '🥧', en: 'a warm pie', tr: 'sıcak turta', art: '<path d="M4 18h24l-3 8H7z" fill="#b5713a"/><path d="M3 18c1-7 7-10 13-10s12 3 13 10z" fill="#f0b45f"/><path d="M12 11l2 4M18 10l1 5M8 14l2 3M23 13l-1 4" stroke="#a8622c" stroke-width="1.6" stroke-linecap="round"/><path d="M3 18h26" stroke="#8d4f22" stroke-width="2" stroke-linecap="round"/>' },
@@ -29,6 +30,7 @@ export const VISITORS = [
   { id: 'firefly', en: ['I brought the light.', 'Blink twice if you like pie.'], tr: ['Işığı ben getirdim.', 'Turtayı seviyorsan iki kez göz kırp.'], art: '<circle cx="10" cy="21" r="8" fill="#ffd45c" opacity=".450"/><ellipse cx="10" cy="21" rx="5" ry="4" fill="#ffe98f"/><ellipse cx="17" cy="17" rx="5" ry="4" fill="#4a3b52"/><circle cx="22.500" cy="14" r="3.400" fill="#362a3d"/><path d="M15 14c-3-6-1-9 1-9s3 4 1 9zM19 14c0-5 3-8 5-7s0 5-5 7z" fill="#e9e1ff" opacity=".850"/><circle cx="23.500" cy="13.500" r="1" fill="#fff"/>' },
   { id: 'magpie', en: ['Ooh, is that spoon shiny?', 'I am only looking.'], tr: ['Aa, o kaşık parlak mı?', 'Sadece bakıyorum.'], art: '<path d="M2 25l12-8 4 5z" fill="#22344a"/><path d="M10 19c1-7 6-11 12-10 3 1 5 3 5 6 0 6-5 10-11 10-4 0-6-2-6-6z" fill="#1c2430"/><path d="M14 22c2 3 8 3 10-2-2-2-8-2-10 2z" fill="#f5f1e6"/><path d="M27 13l5 1-5 2z" fill="#3d3d3d"/><circle cx="23.500" cy="12.500" r="1.200" fill="#fff"/><path d="M15 25v4M19 25v4" stroke="#3d3d3d" stroke-width="1.500" stroke-linecap="round"/>' },
 ];
+export const foodOn = (node, slug) => { if (FOODS[slug]) drawOn(node, FOODS[slug].art); };
 const two = lang => (String(lang || '').slice(0, 2) === 'tr' ? 'tr' : 'en');
 export const visitorFor = day => VISITORS[Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5) % VISITORS.length];
 // "🧺 Pocket Picnic Party · Dec 16 / 🥧🍞🧀 3/8 / link": the foods in the page's order, no scores.
@@ -42,7 +44,7 @@ const keep = (day, slugs) => { try { sessionStorage.setItem(KEY, JSON.stringify(
 
 // The blanket: one list item, last in the dailies' grid. `state` is the page's dailies (locked ones bring nothing yet).
 export function picnic({ t, lang, gameName, siteName, dateText }) {
-  const li = el(document, 'li', 'picnic'); let drawn = '', said = -1;
+  const li = el(document, 'li', 'picnic'); let drawn = '', said = -1, quiet = 0;
   const cloth = el(document, 'div', 'cloth'), foods = el(document, 'span', 'foods'), line = el(document, 'p', 'picnic-line');
   line.setAttribute('role', 'status');
   const guest = el(document, 'button', 'visitor'); guest.type = 'button';
@@ -51,6 +53,8 @@ export function picnic({ t, lang, gameName, siteName, dateText }) {
   let now = { day: '', done: [], of: 0 };
   const again = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
   guest.addEventListener('click', () => { const v = visitorFor(now.day), says = v[two(lang())]; said = (said + 1) % says.length; line.textContent = says[said]; again(guest, 'hop'); });
+  // A press on a food: it hops and says who brought it. Its game's tile says the same in words, so it is for fingers only.
+  foods.addEventListener('click', e => { const s = e.target.closest?.('.food')?.dataset.slug; if (!s) return; again(e.target, 'hop'); const food = FOODS[s][two(lang())], words = t('picnicFrom', { food, game: gameName(s, lang()) }); line.textContent = words[0].toLocaleUpperCase(lang()) + words.slice(1); li.classList.add('says'); clearTimeout(quiet); quiet = setTimeout(() => li.classList.remove('says'), 2600); });
   share.addEventListener('click', async () => {
     const link = withSrc(new URL('/today/', location.origin).href);
     const how = await shareText(picnicText({ site: siteName(lang()), date: dateText(), done: now.done, of: now.of, link }));
@@ -64,11 +68,11 @@ export function picnic({ t, lang, gameName, siteName, dateText }) {
     const before = recall(day), fresh = before ? done.filter(s => !before.includes(s)) : [], whole = done.length > 0 && done.length === open.length;
     keep(day, done); now = { day, done, of: open.length };
     foods.replaceChildren(...done.filter(s => FOODS[s]).map(s => {
-      const f = el(document, 'span', 'food' + (fresh.includes(s) ? ' drop' : '')); f.dataset.slug = s; f.innerHTML = svg(FOODS[s].art); f.title = FOODS[s][two(lang())]; return f;
+      const f = el(document, 'span', 'food' + (fresh.includes(s) ? ' drop' : '')); f.dataset.slug = s; drawOn(f, FOODS[s].art); f.title = FOODS[s][two(lang())]; return f;
     }));
     const last = fresh.at(-1);
     line.textContent = whole ? t('picnicReady') : last ? t('picnicBrought', { game: gameName(last, lang()), food: FOODS[last]?.[two(lang())] ?? '' }) : t(done.length ? 'picnicSome' : 'picnicNone');
-    const v = visitorFor(day); guest.hidden = !done.length; guest.innerHTML = svg(v.art); guest.dataset.who = v.id; guest.setAttribute('aria-label', t('visitor_' + v.id));
+    const v = visitorFor(day); guest.hidden = !done.length; drawOn(guest, v.art); guest.dataset.who = v.id; guest.setAttribute('aria-label', t('visitor_' + v.id));
     share.hidden = !whole; share.textContent = t('picnicShare');
     li.classList.toggle('whole', whole); li.dataset.foods = String(done.length);
     for (const old of cloth.querySelectorAll('.petal')) old.remove();

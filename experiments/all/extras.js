@@ -4,6 +4,7 @@
 import { read, write } from '../kit/save.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const two = lang => (String(lang || '').slice(0, 2) === 'tr' ? 'tr' : 'en');
 
 // ---------- Settings ----------
 const SOUND = 'hub:small:sound'; // the small games home's own switch (small/main.js): '0' is off

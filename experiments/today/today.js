@@ -11,7 +11,7 @@ import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
 import { rooms } from '/all/rooms.js';
 import { siteName } from '/all/site.js';
-import { picnic } from './picnic.js';
+import { picnic, foodOn } from './picnic.js';
 
 const { t, lang, setLang, apply } = words(TABLES);
 const $ = id => document.getElementById(id);
@@ -25,10 +25,10 @@ const dayDate = () => utcDate(lang(), { weekday: 'long', day: 'numeric', month: 
 // Time left to the next UTC midnight, when the UTC dailies change.
 export function untilNext(now = Date.now()) {
   const n = new Date(now), left = Math.max(0, Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1) - now);
-  return { h: Math.floor(left / 3600e3), m: Math.floor(left % 3600e3 / 60e3), s: Math.floor(left % 60e3 / 1e3) };
+  return { h: Math.floor(left / 3600e3), m: Math.floor(left % 3600e3 / 60e3) };
 }
-// A clock that counts down, "22:51:07".
-const leftText = () => { const { h, m, s } = untilNext(); return [h, m, s].map(v => String(v).padStart(2, '0')).join(':'); };
+// "22 h 4 min": a quiet countdown, to the minute (two reviews, 2026-12-16: running seconds read as a deadline).
+const leftText = () => { const { h, m } = untilNext(); return h ? t('hm', { h: num(h), m: num(m) }) : t('m', { m: num(Math.max(1, m)) }); };
 const PREVIEW = '/all/previews/lantern';
 
 function readDevice() {
@@ -59,7 +59,8 @@ function drawFeatured(d) {
   box.append(a);
 }
 
-// The other dailies: a picture each, its name on it, a ✓ when done today. No empty circles to fill.
+// The other dailies: a picture each, its name on it, and in the corner the food it brings to the picnic; once played, the food
+// is on the blanket and a ✓ stands there.
 function dailyTile(d) {
   const li = el(document, 'li', 'daily' + (d.done ? ' done' : '') + (d.locked ? ' locked' : ''));
   const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
@@ -70,6 +71,7 @@ function dailyTile(d) {
   if (said) text.append(el(document, 'span', 'status', said));
   a.append(artFrame(document, d.slug));
   if (d.done) { const mark = el(document, 'span', 'mark', '✓'); mark.setAttribute('aria-hidden', 'true'); a.append(mark); }
+  else if (!d.locked) { const food = el(document, 'span', 'brings'); food.setAttribute('aria-hidden', 'true'); foodOn(food, d.slug); a.append(food); }
   a.append(text); a.setAttribute('aria-label', `${t('d_' + d.slug)}, ${gameName(d.slug, lang())}. ${statusOf(d)}`);
   li.append(a); return li;
 }
@@ -92,10 +94,9 @@ function drawDailies() {
 }
 // When the dailies change: at the UTC midnight. The dailies that still follow the phone's own midnight are named once
 // (until kit/daily.js SHARED_DAY_FROM, then nothing is left to say).
-const tick = () => { $('newAt').textContent = leftText(); };
 const drawNewAt = () => {
   const local = state.filter(d => d.zone === 'local' && !d.locked).map(d => t('d_' + d.slug));
-  tick();
+  $('newAt').textContent = leftText();
   $('newLocal').hidden = !local.length;
   $('newLocal').textContent = local.length ? t(local.length > 1 ? 'newLocalMany' : 'newLocal', { names: new Intl.ListFormat(lang(), { type: 'conjunction' }).format(local) }) : '';
 };
@@ -122,7 +123,6 @@ function refresh() {
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (dailyDateKey() !== shownDay) refresh(); else drawNewAt(); }, 30e3);
-setInterval(() => { if (!document.hidden) tick(); }, 1000);
 
 readDevice(); draw();
 loadPulse();

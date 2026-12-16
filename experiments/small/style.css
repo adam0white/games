@@ -179,7 +179,7 @@ footer { box-sizing: border-box; min-height: 34px; max-width: var(--r-wide); mar
   .card b { font-size: 2em; } .card .line { font-size: 17px; } .card .body { padding: 16px 20px 18px; }
   .tried { overflow-y: auto; scrollbar-width: none; min-height: 0; padding: 0 4px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
-  .tile .pic { aspect-ratio: 4 / 3; } .tile .tname { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.2 -apple-system, system-ui, sans-serif; color: var(--dim); }
+  .tile { align-self: start; } .tile .pic { aspect-ratio: 4 / 3; } .tile .tname { margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 500 12px/1.2 -apple-system, system-ui, sans-serif; color: var(--dim); }
   .tile.on .tname { color: var(--gold); } .tile.on .pic { transform: none; }
   #tonight { max-width: none; }
   #tonight .stops { flex-direction: row; gap: 20px; margin-top: 16px; } #tonight .stops::before { display: none; }

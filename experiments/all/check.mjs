@@ -53,7 +53,7 @@ async function page(search = '', saves = {}, state = null) {
     performance: { now: () => 0, getEntriesByType: () => [] }, matchMedia: q => q.includes('700px') ? media : new EventTarget(),
     IntersectionObserver: class { observe() {} disconnect() {} unobserve() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
-    setTimeout: fn => { const id = Symbol(); timers.set(id, fn); return id; },
+    setTimeout: fn => { const id = Symbol(); timers.set(id, fn); return id; }, setInterval: () => 0,
     clearTimeout: id => timers.delete(id),
     fetch: (url, { signal }) => { requests.push({ url, signal }); return new Promise(() => {}); },
   });

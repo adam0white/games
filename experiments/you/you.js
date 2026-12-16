@@ -68,7 +68,7 @@ const W = words({
     guest2: 'Bir hesap bunların bir kopyasını tutar; böylece başka bir cihazda ya da bu tarayıcıyı temizledikten sonra aynı kayıtlar ve ayarlar oradadır. Geçiş anahtarıyla girersin: e-posta yok, şifre yok.',
     create: 'Geçiş anahtarıyla hesap oluştur', signin: 'Geçiş anahtarıyla gir',
     storedHead: 'Hesap neleri tutar',
-    stored1: 'Bu tarayıcıdaki her oyunun kayıtları ve ayarları, bir de sitenin kendi ayarları (dil ve müzik gibi). Hangi oyunları açtığın, küçük oyunlar sayfasındaki sonuç listen ve katıldığın arkadaş kulüpleri (kodları ve üye anahtarların) da buna dahil.',
+    stored1: 'Bu tarayıcıdaki her oyunun kayıtları ve ayarları, bir de sitenin kendi ayarları (dil ve müzik gibi). Hangi oyunları açtığın, Lokmalar sayfasındaki sonuç listen ve katıldığın arkadaş kulüpleri (kodları ve üye anahtarların) da buna dahil.',
     stored2: 'Geçiş anahtarının açık anahtarı. Geçiş anahtarının kendisi cihazında ya da anahtar yöneticinde kalır.',
     stored3: 'E-posta yok, ad yok; bir oyunun kaydı o oyunda yazdığın bir adı tutmuyorsa.',
     stored4: 'Laboratuvarın oyun kayıtları ve bu tarayıcının oyun kaydı kimliği değil: onlar bu cihazda kalır.',

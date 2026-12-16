@@ -176,5 +176,5 @@ sync();
 loadPulse();
 
 // For checks (experiments/kit/check/pages.mjs).
-window.partyState = () => ({ lang: lang(), pulse: pulseState, mine, news: NEWS.length, open: Object.keys(SHEETS).find(k => $(SHEETS[k]).open) ?? null, quick: quick?.slug ?? null,
-  shelf: [...document.querySelectorAll('#shelfList a')].map(a => a.dataset.slug), boards: pulse ? pulse.boards.map(b => b.game) : [], feed: pulse ? pulse.feed.length : 0, clubs: clubs ? clubs.state() : null });
+window.partyState = () => ({ lang: lang(), pulse: pulseState, mine, news: NEWS.length, open: Object.keys(SHEETS).find(k => $(SHEETS[k]).open) ?? null,
+  stickers: played.map(g => g.slug), boards: pulse ? pulse.boards.map(b => b.game) : [], feed: pulse ? pulse.feed.length : 0, clubs: clubs ? clubs.state() : null });
