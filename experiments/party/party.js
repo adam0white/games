@@ -7,18 +7,18 @@ import { words } from '/kit/i18n.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { TABLES } from '/today/words.js';
 import { PARTY, tablesWords } from './words.js';
-import { utcDay, myBests, withLang } from '/today/dailies.js';
+import { today, utcDay, myBests, withLang } from '/today/dailies.js';
 import { model, fetchPulse, renderBoard, renderFeed, el } from '/today/pulse.js';
 import { NEWS } from '/today/news.js';
 import { startClubs } from '/today/clubs.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { renderFollow } from '/today/follow.js';
-import { playedAll, openedNext, OPENED } from '/all/played.js';
-import { drawStickers, stickerPic } from './stickers.js';
+import { earnedGames, openedNext, OPENED } from '/all/played.js';
+import { drawStickers, stickerPic, stickerSaves } from './stickers.js';
 import { PREVIEWS, FACTS } from '/all/facts.js';
 import { MAIN } from '/experiments/catalog.js';
 import { SMALL, playersOf } from '/small/catalog.js';
-import { mark } from '/small/marks.js';
+import { batch, mark } from '/small/marks.js';
 import { rooms } from '/all/rooms.js';
 import { siteName } from '/all/site.js';
 
@@ -94,11 +94,17 @@ const known = [...main, ...smallOnly].map(g => ({ slug: g.slug }));
 // The book's pages, in the catalogs' order, so a sticker never moves: the main and story games, then Pocket's.
 const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), ...smallOnly.map(g => ({ slug: g.slug, title: g.name.en, tr: g.name.tr, play: g.href, has: false }))];
 const bookName = g => (lang() === 'tr' && g.tr) || g.title;
-let played = [];
+let played = [], storySaves = [];
 function drawBook() {
-  try { played = playedAll(store, known); } catch { played = []; }
-  // A small game Pocket counts as tried has its sticker too: its own save can say so when no visit was noted. Those come last.
-  for (const { slug } of smallOnly) if (!played.some(g => g.slug === slug) && mark(slug).cls !== 'new') played.push({ slug });
+  const earned = new Set(storySaves);
+  batch(() => {
+    for (const { slug } of smallOnly) {
+      const { cls } = mark(slug);
+      if (cls === 'played' || cls === 'finished') earned.add(slug);
+    }
+  });
+  for (const d of today(store)) if (d.days.length) earned.add(d.slug);
+  played = earnedGames(store, known, earned);
   const got = new Set(played.map(g => g.slug)), n = got.size, all = book.length;
   drawStickers({ list: $('stickers'), book, got, nameOf: bookName, href: link, lang: lang(), t });
   $('shelfLine').textContent = n === all ? t('stickersAll') : t('stickersLine', { n: num(n), all: num(all) });
@@ -107,7 +113,7 @@ function drawBook() {
   $('tileStickers').replaceChildren(...played.slice(0, 3).reverse().map(({ slug }) => stickerPic(book.find(g => g.slug === slug)))); fillArt($('tileStickers'));
 }
 
-// A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext), and earns its sticker.
+// A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext).
 document.addEventListener('click', e => {
   const a = e.target.closest?.('#stickers a'); if (!a) return;
   try { const next = openedNext(readJson(OPENED, null), a.dataset.slug, { now: Date.now(), slugs: known.map(g => g.slug) }); if (next) writeJson(OPENED, next); } catch { /* storage blocked: nothing kept */ }
@@ -159,7 +165,12 @@ const room = rooms({ room: 'party', lang, pick: code => {
   draw();
 } });
 const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawPulse(); tablesLine(); });
-const readDevice = () => { mine = myBests(store, utcDay()); };
+const readDevice = () => {
+  mine = myBests(store, utcDay());
+  stickerSaves().then(saves => {
+    if (saves.join() !== storySaves.join()) { storySaves = saves; drawBook(); }
+  });
+};
 // Back from a game, or the page shown again: the saves may have changed, and past midnight UTC the tables are a new day's.
 function refresh() {
   readDevice(); draw();
