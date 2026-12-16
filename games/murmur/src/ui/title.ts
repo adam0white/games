@@ -46,7 +46,7 @@ export function titleScene(saved: WeekLog | null): SceneSpec {
   const id = saved.card ?? today;
   const when = { minuteOfDay: saved.minute % 1440, day: saved.day, mood: { tired: 0.4 } };
   try {
-    const at = sceneForMoment(id ?? '', id ? momentById(id, saved.version).place : 'home');
+    const at = sceneForMoment(id ?? '', id ? momentById(id).place : 'home');
     // An alarm she has answered no longer rings.
     const props = saved.card ? at.props : { ...at.props, alarm: false };
     return { ...at, ...when, props: { ...props, shelf: saved.shelf || (at.props.shelf ?? 0) } };

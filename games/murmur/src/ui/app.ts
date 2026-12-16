@@ -1,5 +1,5 @@
 import { canonicalPersona } from '@adam0white/lab-client';
-import { isOutcomesEdition, requireCurrentEdition, START_FRESH, trustBand } from '../sim/edition.ts';
+import { requireCurrentEdition, START_FRESH, trustBand } from '../sim/edition.ts';
 /**
  * The Two Voices UI: plain DOM over the pure sim. The UI reads state and queues inputs; it never changes the sim
  * directly. Real time drives sim minutes, continuously: fast between cards (dead time skipped quickly), strongly
@@ -23,10 +23,8 @@ import {
   GAME_VERSION,
   insistCarries,
   isEdition,
-  NEXT_VERSION,
   newGame,
   nextCardAt,
-  OUTCOMES_VERSION,
   queueInput,
   replay,
   runToCard,
@@ -758,9 +756,6 @@ function title() {
         <button data-close>Back to the game</button><h2>Other ways to begin</h2>
         <button id="second">Begin at the second week</button>
         <p>Her first week is played for you. You start on Monday of the second week.</p>
-        <label><input id="second-three-weeks" type="checkbox"> Play a third week</label>
-        <button id="next-edition">Start the three-week story</button>
-        <button id="outcomes-edition">Start the story with the outcomes week</button>
         <div id="second-confirm" hidden><p>Start a new game? This replaces your saved notebook.</p><button id="second-confirm-new">Start new game</button><button id="second-cancel">Cancel</button></div>
         ${saved ? `<p>${esc(savedLocation(saved))}</p>` : ''}
         <p>${esc(castIntroduction())}</p>
@@ -770,13 +765,10 @@ function title() {
       'backpage-wrap other-ways-overlay',
     );
     const beginSecondWeek = async (approved: string | null) => {
-      const version = el.querySelector<HTMLInputElement>('#second-three-weeks')?.checked
-        ? NEXT_VERSION
-        : GAME_VERSION;
       close();
       const attempt = ++loadGeneration;
       invalidateContinuity();
-      const next = anotherWeek(playedFirstWeek(selectedSeed() ?? randomSeed(), version));
+      const next = anotherWeek(playedFirstWeek(selectedSeed() ?? randomSeed()));
       await gateContinuity(recordingState(next));
       if (attempt !== loadGeneration) return;
       s = next;
@@ -790,17 +782,7 @@ function title() {
       if (approved !== null) required(el.querySelector<HTMLElement>('#second-confirm')).hidden = false;
       else begin(approved);
     };
-    const beginCampaign = (version: string, approved: string | null) => {
-      close();
-      void newWeek(selectedSeed() ?? randomSeed(), approved, version);
-    };
     el.querySelector('#second')?.addEventListener('click', () => choose(beginSecondWeek));
-    el.querySelector('#next-edition')?.addEventListener('click', () =>
-      choose((value) => beginCampaign(NEXT_VERSION, value)),
-    );
-    el.querySelector('#outcomes-edition')?.addEventListener('click', () =>
-      choose((value) => beginCampaign(OUTCOMES_VERSION, value)),
-    );
     el.querySelector('#second-confirm-new')?.addEventListener('click', () => begin(approved));
     el.querySelector('#second-cancel')?.addEventListener('click', () => {
       required(el.querySelector<HTMLElement>('#second-confirm')).hidden = true;
@@ -1140,7 +1122,7 @@ function drawDay() {
   const week = document.getElementById('week-label');
   if (week) {
     week.hidden = weekOf(s.day) < 2;
-    week.textContent = ` · ${weekOf(s.day) === 3 ? 'third' : 'second'} week`;
+    week.textContent = ' · second week';
   }
   const shown = journalLines(s);
   const logKey = `${shown.length}:${s.card?.openedAt ?? ''}:${s.applied}:${doneLine(s) ? 1 : 0}`;
@@ -1793,9 +1775,8 @@ function finalHtml(
   led: readonly LedHere[],
 ): string {
   const week = s ? weekOf(s.day) : 1;
-  const outcomes = !!s && week === 3 && isOutcomesEdition(s.version);
   const drafts = s?.past ?? [];
-  const weekLabel = ['the first week', 'the second week', 'the third week'];
+  const weekLabel = ['the first week', 'the second week'];
   const phrases = f.phrases
     .map(
       (ph) =>
@@ -1803,7 +1784,7 @@ function finalHtml(
     )
     .join('');
   const unasked = f.unasked.map((x) => `<p class="notebook-text her">${esc(sentenceWords(x))}</p>`).join('');
-  const finalInput = s && !outcomes ? finalInputWords(s, records()) : undefined;
+  const finalInput = s ? finalInputWords(s, records()) : undefined;
   const noteLabel = s ? finalNoteLabel(s, f) : '';
   const told = new Set(led.map((choice) => choice.outcome));
   const threads =

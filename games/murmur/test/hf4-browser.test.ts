@@ -37,7 +37,7 @@ for (const viewport of [
       // No wait: the choice is in the log, and the copy may not hold it yet.
       await page.reload();
       await page.locator('#cont').click();
-      await page.waitForFunction(() => window.__murmur.state?.version === '0.13.0');
+      await page.waitForFunction(() => window.__murmur.state?.version === '0.14.0');
       expect(await page.evaluate((id) => window.__murmur.state?.chosen[id], first)).toBeTruthy();
       expect(errors).toEqual([]);
     } finally {

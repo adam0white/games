@@ -1,8 +1,7 @@
 import { exportRun, readRunHistory } from '@adam0white/human-framework';
 import { describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { OUTCOMES_VERSION } from '../src/sim/edition.ts';
-import { cardView, NEXT_VERSION, newGame, queueInput, runToCard } from '../src/sim/game.ts';
+import { cardView, newGame, queueInput, runToCard } from '../src/sim/game.ts';
 import { ctxOf } from '../src/sim/game-hf4.ts';
 import { momentById, momentsOf } from '../src/sim/moments.ts';
 import { weekStanding } from '../src/sim/standing.ts';
@@ -71,7 +70,7 @@ it('says “twice” only the second time she owns up, and asks no third time', 
   const s = newGame(17);
   const c = ctxOf(s);
   const truth = (moment: string) => {
-    const opts = momentById(moment, s.version).options;
+    const opts = momentById(moment).options;
     return (typeof opts === 'function' ? opts(c) : opts).find((o) => o.id === 'truth')!;
   };
   c.flags.lateDays = 1;
@@ -79,28 +78,26 @@ it('says “twice” only the second time she owns up, and asks no third time', 
   c.flags.lateDays = 0;
   expect(authoredText(truth('late-1'), c)).not.toContain('That’s twice');
   // From Wednesday he writes the time down without asking, so there is no third answer to get wrong.
-  expect(
-    [3, 4, 5].flatMap((day) => momentsOf(day, s.version)).filter((m) => m.id.startsWith('late-')),
-  ).toEqual([]);
+  expect([3, 4, 5].flatMap((day) => momentsOf(day)).filter((m) => m.id.startsWith('late-'))).toEqual([]);
 });
 
 it('gives each completed week-two call its own conversation', () => {
   const s = newGame(17);
   const c = { ...ctxOf(s), week: 2 };
-  const endings = [8, 9, 10, 11, 12].map((day) => {
-    const m = momentsOf(day, s.version).find((m) => m.id === `mum-attention-${day}`)!;
+  const endings = [8, 10].map((day) => {
+    const m = momentsOf(day).find((m) => m.id === `mum-attention-${day}`)!;
     const ctx = { ...c, day, weekday: day - 7 };
     const opts = typeof m.options === 'function' ? m.options(ctx) : m.options;
     return authoredText(opts.find((o) => o.id === 'listen')!, ctx);
   });
-  expect(new Set(endings).size).toBe(5);
+  expect(new Set(endings).size).toBe(2);
 });
 
-it.each([NEXT_VERSION, OUTCOMES_VERSION])('varies week-one bus calls in the %s campaign', (edition) => {
-  const c = ctxOf(newGame(17, edition));
+it('varies week-one bus calls', () => {
+  const c = ctxOf(newGame(17));
   const endings = [1, 2, 5].map((day) => {
     const ctx = { ...c, day, weekday: day };
-    const { options } = momentById(`bus-${day}`, edition);
+    const { options } = momentById(`bus-${day}`);
     const call = (typeof options === 'function' ? options(ctx) : options).find((o) => o.id === 'call');
     if (!call) throw Error('Missing call option');
     return authoredText(call, ctx);
@@ -108,34 +105,8 @@ it.each([NEXT_VERSION, OUTCOMES_VERSION])('varies week-one bus calls in the %s c
   expect(new Set(endings).size).toBe(3);
 });
 
-it('recalls advice on the actual third Saturday card', () => {
-  const s = newGame(17, NEXT_VERSION);
-  s.day = 20;
-  const record = (moment: string, id: string, ink: string): MomentRecord => {
-    const option = { id, ink };
-    return {
-      moment,
-      sceneAt: dayStart(20),
-      scene: '',
-      answer: { moment, at: dayStart(20), chosen: id, pullWon: false, borrowed: false, said: id },
-      said: option,
-      chosen: option,
-      chosenAction: '',
-      insisted: false,
-      quiet: null,
-      completed: true,
-    };
-  };
-  expect(
-    finalInputWords(s, [
-      record('voice-6', 'delete', 'Delete the first note.'),
-      record('voice-20', 'revise', 'Change the advice before sending.'),
-    ]),
-  ).toContain('Change the advice');
-});
-
-function finishedWeek(day: number, version?: string) {
-  const s = newGame(17, version);
+function finishedWeek(day: number) {
+  const s = newGame(17);
   s.day = day;
   s.phase = 'end';
   s.final = {} as NonNullable<GameState['final']>;
@@ -176,13 +147,4 @@ it('answers Saturday’s text without saying Dilan is at work', async () => {
   expect(replyWords(s, s.answer)).toBe(
     'I’ve read her message. It can wait. I’m going to leave the phone down.',
   );
-});
-
-it('labels a completed third Saturday note as kept or revised and sent', () => {
-  const s = newGame(17, NEXT_VERSION);
-  s.day = 20;
-  s.flags.w3 = { note: 'Mum, it’s me.' };
-  const page = { ...finishedWeek(20).final!, note: 'Mum, it’s me.' };
-  expect(finalNoteLabel(s, { ...page, sent: 'keep' })).toBe('Voice note to Mum · kept');
-  expect(finalNoteLabel(s, { ...page, sent: 'revise' })).toBe('Voice note to Mum · revised and sent');
 });

@@ -164,7 +164,7 @@ it('asks before a new game replaces the saved week', async () => {
   expect(document.querySelector<HTMLElement>('#new-confirm')?.hidden).toBe(false);
   button('#cancel-new').click();
   button('#other-ways').click();
-  button('#next-edition').click();
+  button('#second').click();
   expect(document.querySelector<HTMLElement>('#second-confirm')?.hidden).toBe(false);
   button('#second-cancel').click();
   expect(localStorage.getItem(saveKey)).toBe(log);

@@ -63,7 +63,8 @@ it('replays a week with a real whisper to the same state, journal and saved note
   expect(() => assertNotebookState(cloneState(s))).not.toThrow();
 }, 120_000);
 
-it('follows trust in the first week and uses one lower tap strength later', () => {
+it('follows trust in the first week and uses one lower tap strength in the second, below a hold', () => {
   expect([0.4, 0.5, 0.6].map((trust) => tapStrength(1, trust))).toEqual([0.8, 0.9, 1]);
-  expect([2, 3].map((week) => tapStrength(week, 0.6))).toEqual([0.7, 0.6]);
+  expect([0.4, 0.5, 0.6].map((trust) => tapStrength(2, trust))).toEqual([0.7, 0.7, 0.7]);
+  expect(tapStrength(2, 0.6)).toBeLessThan(STRENGTHS.hold);
 });

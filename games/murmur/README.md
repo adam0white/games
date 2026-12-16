@@ -2,7 +2,7 @@
 
 [Play Two Voices](https://play.adamwhite.work/murmur/). You suggest what Dilan should do during an ordinary week. She can agree, refuse or choose another action. Her other inner voice offers its own advice.
 
-Application 0.13.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. There is one current edition: rules 0.13.0 (two weeks), 0.13.1 (the third-week story) and 0.13.2 (the outcomes week). A week from an earlier version cannot continue; its page says so and offers a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
+Application 0.14.0 uses HF 4.17.0, client 0.5.19 and kit 0.5.36. There is one current edition: rules 0.14.0, two weeks long. A week from an earlier version cannot continue; its page says so and offers a new week. Eligible people carry between games automatically. People who cannot join stay at their source.
 
 ## How to play
 
@@ -34,7 +34,7 @@ clearing one sends nothing and leaves your edited note unchanged. **Submit** com
 the selected words, optional verdict and current note. This is source behavior; its
 CI repair and live-delivery status are recorded in HANDOFF.
 
-Gameplay is public. **People across games** links to the central page. Other ways to begin offers a week-two start and both three-week stories. The menu offers pace, New game and Download this run. Slow changes gaps between choices, not the 64-second choice window. Debug starts collapsed beside Lab privacy and contains seed, provenance, run loading and replay verification. Cross-game people carry over automatically through the central shelf; cast controls live there. Downloaded runs preserve pinned inputs. Loading validates exact replay and never claims the latest shared heads.
+Gameplay is public. **People across games** links to the central page. Other ways to begin offers a start at the second week. The menu offers pace, New game and Download this run. Slow changes gaps between choices, not the 64-second choice window. Debug starts collapsed beside Lab privacy and contains seed, provenance, run loading and replay verification. Cross-game people carry over automatically through the central shelf; cast controls live there. Downloaded runs preserve pinned inputs. Loading validates exact replay and never claims the latest shared heads.
 
 ## Supported continuation routes
 

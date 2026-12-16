@@ -1,8 +1,7 @@
 /** A choice comes back on a later day, and Saturday names the choices that led there. */
 import { describe, expect, it } from 'vitest';
 import { dayStart } from '../src/sim/dilan-content.ts';
-import { OUTCOMES_VERSION } from '../src/sim/edition.ts';
-import { DAY_NAMES, NEXT_VERSION, newGame, optionsOf, queueInput } from '../src/sim/game.ts';
+import { newGame, optionsOf } from '../src/sim/game.ts';
 import { momentById } from '../src/sim/moments.ts';
 import { weekStanding } from '../src/sim/standing.ts';
 import type { ActionFact, GameState } from '../src/sim/types.ts';
@@ -10,7 +9,7 @@ import { aboutYouWords, choicesThatLedHere } from '../src/ui/choices.ts';
 import { momentRecords } from '../src/ui/journal.ts';
 import { followedWords, trustStory } from '../src/ui/presentation.ts';
 import { morningAfter, pullWords } from '../src/ui/remembered.ts';
-import { type Player, playWeek, type Shown } from './played-week.ts';
+import { type Player, playWeek } from './played-week.ts';
 
 const MINUTE = { morning: 6 * 60 + 40, late: 8 * 60 + 25 };
 const fact = (id: string, how = ''): ActionFact => {
@@ -29,7 +28,7 @@ describe('the morning after', () => {
   ])('says something different for every choice at %s', (id, day) => {
     const s = newGame(17);
     s.flags.route = true;
-    const options = optionsOf(s, momentById(id, s.version)).map((option) => option.id);
+    const options = optionsOf(s, momentById(id)).map((option) => option.id);
     expect(options.length).toBeGreaterThan(1);
     const lines = options.map((option) => after(`${id}:${option}`, day));
     expect(lines).not.toContain(undefined);
@@ -52,32 +51,15 @@ it.each([
   ['word-9', 10],
   ['error-10', 11],
   ['board-11', 12],
-  ['ece-13', 15],
-  ['floor-15', 16],
-  ['photos-16', 17],
-  ['route-17', 18],
-  ['complaint-18', 19],
 ])('begins a later week’s day with what %s left behind', (id, day) => {
-  const s = newGame(17, NEXT_VERSION);
-  const options = optionsOf(s, momentById(id, s.version)).map((option) => option.id);
+  const s = newGame(17);
+  const options = optionsOf(s, momentById(id)).map((option) => option.id);
   const lines = options.map((option) => after(`${id}:${option}`, day));
   expect(lines).not.toContain(undefined);
   expect(new Set(lines).size).toBe(options.length);
 });
 
-it('says on an outcomes morning only what the two of them really did', () => {
-  const s = (outcomes: Record<string, unknown>, ...ids: string[]) =>
-    ({ facts: ids.map((id) => fact(id)), log: [], flags: { outcomes } }) as unknown as GameState;
-  const at = (day: number) => dayStart(day) + MINUTE.morning;
-  expect(morningAfter(s({ dance: 'attended' }, 'dance-outing-16:attend'), at(17))).toContain('“Ow.”');
-  expect(morningAfter(s({ map: 'checked' }, 'map-check-17:check'), at(18))).toContain('garden gate');
-  // Asking is not doing: Ece said no, so there is no photo of the garden.
-  expect(morningAfter(s({}, 'map-check-17:check'), at(18))).not.toContain('garden');
-  expect(morningAfter(s({}, 'dance-outing-16:attend'), at(17))).not.toContain('Ow');
-});
-
-// A few scenes of the outcomes week offer one way on, and then both voices ask for it.
-const against: Player = (card) => ({ option: card.options.find((id) => id !== card.pullTo) ?? card.pullTo });
+const against: Player = (card) => ({ option: card.options.find((id) => id !== card.pullTo)! });
 const along: Player = (card) => ({ option: card.pullTo });
 
 it.each([
@@ -124,7 +106,7 @@ it.each([
     const { followed, saturday, change } = trustStory(state.final!.hands, followedWords(state, records));
     if (kind === 'kept') {
       expect(followed).toMatch(/^She took your advice over the other voice’s \d+ times\./u);
-      expect(saturday).toBe('By Saturday, you had caught up.');
+      expect(saturday).toBe('By Saturday, she trusted you more than the other voice.');
       expect(change).toContain('trust your advice more');
     } else if (taps.length)
       expect(followed).toMatch(/^She never took your advice over the other voice’s\. You and/u);
@@ -138,49 +120,6 @@ it.each([
     if (player === along) expect(nights.join(' ')).not.toMatch(/You told me to|I remember/u);
   },
   300_000,
-);
-
-it.each([
-  ['second and third week', NEXT_VERSION],
-  ['outcomes week', OUTCOMES_VERSION],
-])(
-  'carries the morning lines and the list of choices into the %s',
-  (_, edition) => {
-    const state = newGame(17, edition);
-    const shown: Shown[] = [];
-    for (let week = 1; week <= 3; week++) {
-      if (week > 1) queueInput(state, { kind: 'next' });
-      shown.push(...playWeek(17, against, { from: state }).shown);
-      if (week === 1) continue;
-      const from = (week - 1) * 7 + 1;
-      const days = week === 2 ? [9, 10, 11, 12] : [16, 17, 18, 19];
-      const lines = days.map((day) => {
-        const first = shown.find((line) => line.kind === 'scene' && line.day === day)!;
-        const line = morningAfter(state, first.at);
-        expect(first.text, `day ${day}`).toContain(line ?? 'a morning line');
-        return line;
-      });
-      expect(new Set(lines).size).toBe(4);
-
-      const led = choicesThatLedHere(state, momentRecords(state));
-      expect(led.length).toBeGreaterThanOrEqual(3);
-      expect(led.map((choice) => choice.person)).toContain('Mum');
-      for (const choice of led) {
-        // Each one happened this week, on the day it is given, and its result was on a page.
-        expect(
-          shown.some(
-            (line) =>
-              line.text === choice.outcome &&
-              line.day >= from &&
-              DAY_NAMES[((line.day - 1) % 7) + 1] === choice.day,
-          ),
-          choice.outcome,
-        ).toBe(true);
-        expect(choice.yours).toMatch(/^You (?:suggested|said nothing)/u);
-      }
-    }
-  },
-  400_000,
 );
 
 it('says that a lead has shrunk when she followed you and still trusts the other voice more', () => {

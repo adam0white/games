@@ -24,7 +24,7 @@ export const PEOPLE_REQUIRED = 2;
 export const PEOPLE = ['Mum', 'Aylin', 'Ece', 'Murat'] as const;
 export type Person = (typeof PEOPLE)[number];
 
-/** The four tests name first-week moments, so the second and third weeks keep the promise rule alone. */
+/** The four tests name first-week moments, so the second week keeps the promise rule alone. */
 export const asksAboutPeople = (s: GameState) => weekOf(s.day) === 1;
 
 export function peopleKept(s: GameState): Person[] {
@@ -62,6 +62,8 @@ function leftUndone(s: GameState, person: Person): string {
 
 /** Missed promises of one kind that make it the week's named cost. */
 const NAMED_FROM = 3;
+/** The second week has two promised calls to Mum. */
+const PROMISED_CALLS = 2;
 
 export function weekStanding(s: GameState): WeekStanding | null {
   if (s.phase !== 'end' || !s.final) return null;
@@ -99,12 +101,11 @@ export function weekStanding(s: GameState): WeekStanding | null {
       title: 'She held the week together',
       line: 'Dilan followed through on most of her plans this week.',
     };
-  const calls = count(LABEL.mum);
   const line =
-    alarms >= NAMED_FROM && alarms >= calls
+    alarms >= NAMED_FROM
       ? 'Dilan overslept on several mornings this week.'
-      : calls >= NAMED_FROM
-        ? 'Dilan missed most of her planned evening calls to Mum.'
+      : count(LABEL.mum) >= PROMISED_CALLS
+        ? 'Dilan missed both of the calls she promised Mum.'
         : 'Dilan let several of her plans slip this week.';
   return { kind: 'slipped', title: 'The week slipped away from her', line };
 }

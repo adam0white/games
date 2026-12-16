@@ -47,7 +47,7 @@ for (const engine of [chromium, webkit])
         await page.locator('#bp-close').click();
         await page.getByRole('button', { name: 'Start', exact: true }).click();
         await page.locator('#hush').waitFor({ timeout: 30_000 });
-        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.13.0');
+        expect(await page.evaluate(() => window.__murmur.state?.version)).toBe('0.14.0');
         expect(await overflow()).toBe(false);
         for (const selector of ['#menu', '#hush']) {
           const box = await page.locator(selector).boundingBox();
@@ -248,34 +248,6 @@ it('sends the lab nothing about a call that is only being read', async () => {
     await browser.close();
   }
 }, 120_000);
-
-it('starts each current optional route through Other ways to begin', async () => {
-  const browser = await chromium.launch();
-  try {
-    for (const [selector, edition] of [
-      ['#next-edition', '0.13.1'],
-      ['#outcomes-edition', '0.13.2'],
-    ]) {
-      const context = await browser.newContext({
-        viewport: { width: 360, height: 690 },
-        extraHTTPHeaders: { DNT: '1' },
-      });
-      await context.route('https://human.adamwhite.work/**', (route) => route.abort());
-      const page = waitsForGame(await context.newPage());
-      const errors: string[] = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(origin);
-      await page.locator('#other-ways').click();
-      await page.locator(selector!).click();
-      await page.locator('#hush').waitFor({ timeout: 30_000 });
-      expect(await page.evaluate(() => window.__murmur.state?.version)).toBe(edition);
-      expect(errors).toEqual([]);
-      await context.close();
-    }
-  } finally {
-    await browser.close();
-  }
-}, 60_000);
 
 /** The plain page for a week from an earlier version, in the production bundle, and the same sentence for a file. */
 it('says once that an older week cannot continue, and starts a new one', async () => {
