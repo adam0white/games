@@ -343,7 +343,7 @@ Editions are `stairwell@32` (week), `@33` (four weeks) and `@34` (four weeks, fr
 
 - A request decided against a resident after their promise takes the promise back at once. `promiseAfter` is used both by the rule and by the cost line on the request page, so the two cannot disagree.
 - Friday's street door and Saturday's pump are requests with a vote resting on each. The four-week game has the door only. Tarık's offer, carried to Burak, settles the pump before Saturday and nobody loses.
-- To measure, run `node scripts/vote-rates.ts <seeds> stairwell@32 1000` under the shared suite lock. Eight seeds cannot tell three wins in four from five in eight.
+- To measure, run `node scripts/vote-rates.ts <seeds> stairwell@35 1000` under the shared suite lock. Eight seeds cannot tell three wins in four from five in eight.
 
 ## Round five: the story starts on Monday — 2026-12-15
 

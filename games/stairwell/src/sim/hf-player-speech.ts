@@ -110,9 +110,11 @@ export function askNewsBuilding(
     return;
   }
   const own = ownNews(w, who);
-  if (own) sayBuilding(w, who, own, 'voice');
   // Burak keeps the book. In his first week with the caretaker he names nobody from it.
-  if (own && who === 'burak') return;
+  if (own && who === 'burak') {
+    sayBuilding(w, who, own, 'voice');
+    return;
+  }
   const result = applyBuildingEvents(w, [
     {
       kind: 'conversation.requested',
@@ -146,10 +148,7 @@ export function askNewsBuilding(
   const fresh = claims
     .filter((claim) => !heard.has(claimWords(claim.prop, claim.value)))
     .slice(0, own ? 1 : undefined);
-  if (!fresh.length) {
-    if (!own) sayBuilding(w, who, 'I have no news for you today.', 'voice');
-    return;
-  }
+  if (!fresh.length && !own) sayBuilding(w, who, 'I have no news for you today.', 'voice');
   for (const claim of fresh) {
     sayBuilding(w, who, claimWords(claim.prop, claim.value), 'voice');
     if (
@@ -161,6 +160,8 @@ export function askNewsBuilding(
       sayBuilding(w, 'narrator', 'You learned a secret and wrote it in the notebook.', 'event');
     }
   }
+  // Their own words come last, because the page shows the last line above the choices.
+  if (own) sayBuilding(w, who, own, 'voice');
 }
 export function tellBuilding(w: BuildingWorld, who: Rid, prop: string, value: boolean, sure: boolean): void {
   if (!canTalk(w, who)) return;
