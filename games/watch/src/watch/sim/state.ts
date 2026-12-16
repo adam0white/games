@@ -222,7 +222,12 @@ export interface Alert {
   slowed: boolean;
   /** The watcher it is about, if any. */
   who?: WatcherId;
+  /** How much it matters, when its kind does not say so (`toneOf` in night.ts). */
+  tone?: AlertTone;
 }
+
+/** `loss`: grain gone or someone hurt. `danger`: raiders near. `good`: one turned back. `plain`: the rest. */
+export type AlertTone = 'loss' | 'danger' | 'good' | 'plain';
 
 export interface NightTally {
   /** Per section: driven off and got in, by kind. */
@@ -290,6 +295,8 @@ export interface NightNote {
   other?: WatcherId;
   /** They did not refuse: someone stood in the place they were asked to take (`other`, if still there). */
   noPlace?: boolean;
+  /** Going home: what was near the house, when the village knew of something there. */
+  beast?: ThreatKind;
 }
 
 export interface DawnPage {
@@ -300,6 +307,8 @@ export interface DawnPage {
   grainBefore: number;
   grainAfter: number;
   ropeSnapped: boolean;
+  /** Whose words matter most this dawn. */
+  lead?: WatcherId;
   /** Who was hurt at home because the granary was empty, in words. */
   homes?: string[];
   /** Something got over the wall tonight (even if it found no grain to take). */
@@ -444,8 +453,8 @@ export interface WatchState {
   /** Last proposal by unordered pair; absent on legacy pages (legacy proposal rules). */
   proposalHolds?: Record<string, number>;
   pairings: { who: WatcherId; with: WatcherId; until: number; from?: number; told?: true }[];
-  /** Each watcher's words at the last dawn, so the next dawn says it differently (G3-4 review). */
-  lastVoices: Record<WatcherId, string>;
+  /** Who said which line this winter, oldest first (`own-words.ts`): nobody uses another's line. */
+  spoken?: { who: WatcherId; line: string }[];
   /** Children on the way: the news is told at once, the birth comes on `due` (G3-4 review). */
   expecting: { mother: WatcherId; father: WatcherId; due: number; childId?: string }[];
   /** Births not yet brought to the Keeper as a card (born in winter, or while another card was open). */
@@ -561,6 +570,8 @@ export interface WatchState {
   /** Per section, whether motion was already called this night (each lane raises one first-motion alert). */
   called: Record<SectionId, boolean>;
   alerts: Alert[];
+  /** Everything the Keeper was told this night, oldest first. Nothing is dropped until the next nightfall. */
+  nightLog?: Alert[];
   slowUntil: number;
   /** Who threw this minute and whether it hit, for drawing. */
   throws: { watcher: WatcherId; token: number; hit: boolean }[];
@@ -687,7 +698,6 @@ export function createState(seed: number): WatchState {
     nextCardId: 1,
     pairings: [],
     proposalHolds: {},
-    lastVoices: {},
     expecting: [],
     newborns: [],
     fair: null,

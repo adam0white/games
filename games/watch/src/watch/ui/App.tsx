@@ -26,7 +26,7 @@ import { downloadJson } from '../../shared/playtest.ts';
 import { settingWords } from '../../shared/setting-words.ts';
 import type { PageInfo } from '../protocol.ts';
 import { type PostId, postSection, SECTIONS, type SectionId, type WatcherId } from '../sim/config.ts';
-import { sackWords } from '../sim/grain.ts';
+import { grainCount, sackWords } from '../sim/grain.ts';
 import { WATCH_OLD_SAVE } from '../sim/hf4.ts';
 import type { Moment } from '../sim/moments.ts';
 import type { Speed } from '../sim/pace.ts';
@@ -61,6 +61,7 @@ import { daysGone, OPEN_DAYS } from './season-wait.ts';
 import { RUNNING, useWatch, type Watch, type WatchActions } from './useWatch.ts';
 import {
   awayWords,
+  clockWords,
   controlledWatchesLeft,
   dawnOutcome,
   daylightWords,
@@ -69,6 +70,7 @@ import {
   pageWhen,
   ropeWords,
   rosterMark,
+  tickerLines,
   watchWords,
 } from './words.ts';
 
@@ -76,7 +78,16 @@ const SPEEDS = ['Slow', 'Steady', 'Fast'] as const;
 const SPEED_IDS: Speed[] = ['tactical', 'watch', 'days'];
 
 const SEASON_PHASES = new Set<Frame['phase']>(['spring', 'summer', 'autumn']);
-const SCENE_PHASES = new Set<Frame['phase']>(['goal', 'dusk', 'night', 'dawn']);
+const SCENE_PHASES = new Set<Frame['phase']>([
+  'goal',
+  'dusk',
+  'night',
+  'dawn',
+  'thaw',
+  'spring',
+  'summer',
+  'autumn',
+]);
 
 /** The top bar's line: the date, and the hour on winter nights. */
 export function headerLine(f: Frame): string {
@@ -790,7 +801,9 @@ export function WatchStrip({
     ? 'Choosing a helper'
     : frame.slowed
       ? frame.moment
-        ? `${nameIn(frame, frame.moment.who)} is deciding`
+        ? frame.moment.kind === 'downed'
+          ? `${nameIn(frame, frame.moment.who)} is down`
+          : `${nameIn(frame, frame.moment.who)} is deciding`
         : 'News from the village'
       : null;
   return (
@@ -971,14 +984,11 @@ function Ticker({ frame }: { frame: Frame }) {
   if (frame.phase === 'dusk') return null;
   if (frame.phase !== 'night') return null;
   const now = frame.nightProgress;
-  const recent = frame.alerts.slice(-2).reverse();
+  const recent = tickerLines(frame.alerts);
   return (
     <ol className="w-ticker" aria-label="What the Keeper hears">
       {recent.map((a) => (
-        <li
-          key={`${a.minute}-${a.text}`}
-          className={`w-alert w-alert-${a.kind}${a.slowed ? ' is-moment' : ''}`}
-        >
+        <li key={`${a.minute}-${a.text}`} className={`w-alert is-${a.tone ?? 'plain'}`}>
           {a.text}
         </li>
       ))}
@@ -1627,7 +1637,11 @@ export function NightPanel({
   onHelper?: (open: boolean) => void;
   onRequest?: WatchActions['input'];
 }) {
-  const who = frame.watchers.find((w) => w.id === selected);
+  const [dismissedMoment, setDismissedMoment] = useState<number | null>(null);
+  // The one who is deciding is met with the decision, not with their panel.
+  const deciding =
+    frame.moment && frame.moment.id !== dismissedMoment && frame.moment.who === selected ? selected : null;
+  const who = frame.watchers.find((w) => w.id === selected && w.id !== deciding);
   const [release, setRelease] = useState<{ id: number; who: WatcherId } | null>(null);
   const released =
     release && frame.moment?.id !== release.id
@@ -1646,7 +1660,6 @@ export function NightPanel({
   useEffect(() => {
     if ((momentId !== undefined || selected) && body.current) body.current.scrollTop = 0;
   }, [momentId, selected]);
-  const [dismissedMoment, setDismissedMoment] = useState<number | null>(null);
   const walking = frame.lit === null;
   // The walls where something moves in the dark, in wall order.
   const dark = SECTIONS.map((x) => x.id).filter((id) => frame.motion.some((x) => x.section === id));
@@ -1786,21 +1799,41 @@ function RosterMark({ w }: { w: FrameWatcher }) {
   );
 }
 
-function NightMessages({ frame }: { frame: Frame }) {
+/** The night so far, newest first: every loss, raider, bell and person, with its hour and its wall. */
+export function NightMessages({
+  frame,
+  title = 'The night so far',
+}: {
+  frame: Pick<Frame, 'nightLog' | 'grain' | 'grainAtDusk' | 'phase'>;
+  title?: string;
+}) {
+  const losses = frame.nightLog.filter((a) => a.kind === 'in' && !a.who).length;
+  const taken = frame.phase === 'night' ? grainCount(frame.grainAtDusk - frame.grain) : 0;
   return (
     <details className="w-night-messages">
-      <summary>Recent night messages</summary>
-      {frame.alerts.length ? (
+      <summary>
+        {title}
+        {losses > 0 ? (
+          <strong className="w-night-losses">
+            {losses === 1 ? '1 got over' : `${losses} got over`}
+            {taken > 0 ? `, ${sackWords(taken)} gone` : ''}
+          </strong>
+        ) : null}
+      </summary>
+      {frame.nightLog.length ? (
         <ol>
-          {frame.alerts
-            .slice()
+          {frame.nightLog
+            .map((a, at) => ({ ...a, at }))
             .reverse()
             .map((a) => (
-              <li key={`${a.minute}-${a.text}`}>{a.text}</li>
+              <li key={a.at} className={`is-${a.tone ?? 'plain'}`}>
+                <time>{clockWords(a.minute)}</time>{' '}
+                <span className="w-night-wall">{sectionName(a.section)}</span> {a.text}
+              </li>
             ))}
         </ol>
       ) : (
-        <p>You have heard nothing recently.</p>
+        <p>You have heard nothing yet.</p>
       )}
     </details>
   );
@@ -1935,7 +1968,8 @@ function NightAccount({
           <section className="w-account" aria-label={settingWords(`${settingWords(who.name)} on watch`)}>
             {frame.moment ? (
               <button type="button" className="w-decision-banner" onClick={onClose}>
-                {nameIn(frame, frame.moment.who)} is deciding <Decoration kind="chevron" />
+                {nameIn(frame, frame.moment.who)} {frame.moment.kind === 'downed' ? 'is down' : 'is deciding'}{' '}
+                <Decoration kind="chevron" />
               </button>
             ) : null}
             {who.handover ? <p role="status">{who.handover}</p> : null}
@@ -1952,7 +1986,11 @@ function NightAccount({
             {who.duskRest?.account ? <p role="status">{who.duskRest.account}</p> : null}
             <NightMessages frame={frame} />
             {frame.bellRead ? <p className="w-note">{frame.bellRead}</p> : null}
-            {who.account?.spoken ? <blockquote>{who.account.text}</blockquote> : <p>{who.account?.text}</p>}
+            {who.account?.spoken && !who.account.told ? (
+              <blockquote>{who.account.text}</blockquote>
+            ) : (
+              <p>{who.account?.text}</p>
+            )}
             {recentDoze ? (
               <p className="w-note w-account-doze">
                 Last heard: “{recentDoze.text}”{who.account?.spoken ? ' A reply is possible now.' : ''}
@@ -2194,7 +2232,7 @@ export function PassingPanel({
       <progress max={1} value={passing.progress} aria-label={winter ? 'Until the thaw' : 'Until dusk'} />
       <p className="w-note">
         {winter
-          ? 'The village keeps its own watch now, without you. You can close this page and come back: the winter goes on from the last day it kept.'
+          ? `You kept the lantern for ${passing.frame.winter?.nights ?? 'the first'} nights. The village keeps the other nights of the winter without you. You can close this page and come back: the winter goes on from the last day it kept.`
           : 'You can close this page: your chronicle is kept at this dawn.'}
       </p>
       {winter ? (
@@ -2321,11 +2359,14 @@ export function DawnPanel({
         </p>
       ))}
       {frame.watchers
-        .filter((w) => w.duskRest?.account)
+        .filter((w) => w.duskRest?.account && !w.duskRest.refused)
         .map((w) => (
           <p key={w.id}>{w.duskRest?.account}</p>
         ))}
-      {(frame.talks?.said.length ? [] : d.voices.slice(-1)).map((v) => (
+      {(frame.talks?.said.length
+        ? []
+        : d.voices.filter((v, i) => (d.lead ? v.who === d.lead : i === d.voices.length - 1))
+      ).map((v) => (
         <blockquote className="w-dawn-heard" key={`${v.who}-${v.text}`}>
           {v.text} <cite>{nameIn(frame, v.who)}</cite>
         </blockquote>
@@ -2425,6 +2466,7 @@ export function DawnPanel({
             </header>
             <div className="w-sheet-body">
               <AccountLines dawn={d} frame={frame} />
+              {frame.nightLog.length ? <NightMessages frame={frame} title="The night, hour by hour" /> : null}
               <Granary have={d.grainAfter} lost={d.grainBefore - d.grainAfter} need={frame.need} />
               {d.ropeSnapped ? (
                 <p className="w-note">

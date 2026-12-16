@@ -859,9 +859,9 @@ it('keeps bell and lantern beside accounts and exposes handovers and recent mess
           }
         : w,
     ),
-    alerts: [
+    nightLog: [
       {
-        minute: f.minute,
+        minute: 23 * 60 + 5,
         text: 'Kian declined: too tired.',
         kind: 'person' as const,
         who: 'kian',
@@ -874,7 +874,9 @@ it('keeps bell and lantern beside accounts and exposes handovers and recent mess
   expect(page.querySelector('.w-lantern-track')).not.toBeNull();
   expect(page.querySelector('.w-bellbtn')).not.toBeNull();
   expect(page.querySelector('[role=status]')?.textContent).toContain('waiting for an answer');
-  expect(page.querySelector('.w-night-messages li')?.textContent).toBe('Kian declined: too tired.');
+  expect(page.querySelector('.w-night-messages li')?.textContent).toMatch(
+    /^23:05 .*Gate.* Kian declined: too tired\.$/,
+  );
 });
 
 it('requires an explicit season recovery choice and loads that existing local page', async () => {
@@ -1703,7 +1705,7 @@ it('names the passing time in the top bar, not the dawn it left', async () => {
       current: 'village',
       passing: {
         kind,
-        when: 'Day 71 of winter',
+        when: '19 days to the thaw',
         progress: 0.4,
         lines: [],
         at: 12,
@@ -1757,6 +1759,7 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
     died: [of],
     left: ['Meryem'],
     came: [],
+    ahead: { granary: ['That empties the granary.'], reason: 'Idris’s place is empty.' },
   };
   const frame = { ...dusk, phase: 'thaw' as const, thaw };
   const end = render(createElement(ThawPage, { frame, actions })).textContent;
@@ -1770,11 +1773,16 @@ it('gives a death a page of its own, and the thaw one that says who lived and wh
     'It takes about 5 to 15 minutes',
   ])
     expect(end).toContain(text);
-  // The long way is the second button, below a new village.
+  // The next year with the same people is the main button, above a new village.
   const buttons = [...render(createElement(ThawPage, { frame, actions })).querySelectorAll('button')];
   expect(buttons.filter((b) => b.className.includes('w-primary')).map((b) => b.textContent)).toEqual([
-    'Begin a new village',
+    'Go on to the second year',
   ]);
+  expect(buttons.filter((b) => b.className.includes('w-secondary')).at(-1)?.textContent).toBe(
+    'Begin a new village',
+  );
+  expect(end).toContain('That empties the granary.');
+  expect(end).toContain('Idris’s place is empty.');
   const none = { ...frame, thaw: { ...thaw, died: [] } };
   expect(render(createElement(ThawPage, { frame: none, actions })).textContent).toContain(
     'Nobody died this winter.',

@@ -8,6 +8,19 @@ The play host sends browser visits through the site's move page to Pocket Picnic
 
 This paragraph records the migration. Opening a page now lives it once instead of twice; see "Waits" in the README. The cold-restore test reached its 30-second timeout in the builder sandbox on both the original and migrated source. Full qualification, the real-browser smoke and clean bundle assembly need the coordinator run.
 
+## Own words, the night record and the way into the second year, 2026-12-15
+
+No rule changed, and the scenario is still 31. Three whole first winters (seeds 3, 7 and 11, posted to match the threat, lantern used) gave exactly the same grain, places, notes, wounds and tallies on every night before and after.
+
+- `sim/own-words.ts` holds what each founder says, at dawn, when asked, and at night. Later arrivals share one pool, and a line belongs to the first person who says it that winter (`state.spoken`, emptied when a winter starts). Someone with no line left says nothing. `shared-lines.test.ts` fails when two people share a sentence, with names, walls and raiders taken out. To add a line, put it under one person and run that test.
+- The answer about the night takes the weightiest thing that happened, not the latest. A person who ran home says what was near the house (`NightNote.beast`).
+- `state.nightLog` keeps every message of the night, and every pull of the bell. `state.alerts` is still the short list that the picture reads. `toneOf` gives the colour: grain gone or someone hurt is strong, going home to bed is plain.
+- `sim/ahead.ts` writes the thaw page's words on the granary and gives one reason to go on. Its numbers come from the constants in `season.ts` and `life.ts`.
+- The picture stays through the thaw and the open seasons. `SceneState.bare` says how much snow is gone, and `unsnow` in `ui/scene/color.ts` changes the colours. The fair and the last page of a part still have no picture.
+- The rest of the winter counts down the days to the thaw. The first winter opens on day 60 of the year, so "Day 75 of winter" meant nothing to a player.
+
+Left for later: lab-p698 (kindness remembered), lab-unzt (night buttons), lab-4dj1 (night 3 and empty stretches), lab-irul (pause at night), lab-mnh2 (small faults).
+
 ## The first winter and the second year, 2026-12-15
 
 Decisions by the coordinator: the second year stays a true one, lived day by day. Skipping it with numbers made the village drift, and a "time passes" input is a framework project of its own (bead lab-x301). Old saves may break in this game. Scenario 30 refuses every earlier one.

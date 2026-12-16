@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { applyInput, nightEnd, stepMinute } from './night.ts';
+import { fill, OWN_LINES } from './own-words.ts';
 import { familyWords } from './people.ts';
 import { publicFixture } from './public-fixture.ts';
 import { buildFrame } from './view.ts';
@@ -82,7 +83,9 @@ it('describes witnessed fear at the actual post without inventing an attacker', 
   s.place.kian = 'east-1';
   s.notes.push({ minute: s.minute - 10, who: 'kian', kind: 'shaken', section: 'east' });
   const quote = dawnVoices(s).voices.find((v) => v.who === 'kian')?.text;
-  expect(quote).toMatch(/(?:frightened|afraid).*the east wall/);
+  expect((OWN_LINES.kian?.shaken ?? []).map((line) => `“${fill(line, { at: 'the east wall' })}”`)).toContain(
+    quote,
+  );
   expect(quote).not.toMatch(/Gate|Nothing happened|breathing under/);
 });
 

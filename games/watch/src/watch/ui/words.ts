@@ -188,3 +188,17 @@ export function rosterMark(w: Pick<FrameWatcher, 'post' | 'place' | 'lit' | 'pos
   if (w.limp || w.signs?.hurt) return { word: null, dot: '✚', label: 'at the post, hurt' };
   return { word: null, dot: '●', label: 'at the post' };
 }
+
+/** "23:05". */
+export function clockWords(minute: number): string {
+  const m = ((minute % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** The newest message, and above it the newest loss while that is still news, so that no later word hides a loss. */
+export function tickerLines(alerts: Frame['alerts']): Frame['alerts'] {
+  const loss = alerts.findLast((a) => a.tone === 'loss');
+  const newest = alerts.findLast((a) => a !== loss);
+  if (!loss) return newest ? [newest] : [];
+  return newest && newest.minute >= loss.minute ? [loss, newest] : [loss];
+}

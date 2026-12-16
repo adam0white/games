@@ -3,7 +3,7 @@
  * lantern, the windows, the hall door and the store lamp are added on top as pools of warm light, and only what
  * stands in a pool is drawn clearly. The far layers drift a little against the near ones.
  */
-import { blend, css, type Keyed, mix, type RGB } from './color.ts';
+import { blend, css, type Keyed, mix, type RGB, unsnow } from './color.ts';
 import { fieldPoint, type Ribbon, slotX, wallSpan } from './layout.ts';
 import {
   breathes,
@@ -140,7 +140,7 @@ const COLD: RGB = [150, 200, 255];
 export function paintEmber(ctx: Ctx, m: Model, dpr: number): void {
   void dpr;
   const { l, s } = m;
-  const P = blend(PAL, m.tone);
+  const P = unsnow(blend(PAL, m.tone), m.s.bare);
   const O = overlays(m);
   const all = sprites(m);
   const dark = m.tone.night + m.tone.dusk * 0.5 + m.tone.dawn * 0.12;

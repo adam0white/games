@@ -20,7 +20,8 @@ it('uses the recorded incident and post when asked about the night', () => {
   s.posts.tamar = 'gate-1';
   s.notes.push({ minute: s.minute - 25, who: 'tamar', kind: 'downed', section: 'mill' });
   expect(talk(s, 'tamar', 'night')).toBe(true);
-  expect(s.talks.said.at(-1)?.text).toContain('went down at the mill wall');
+  expect(s.talks.said.at(-1)?.text).toMatch(/looking at the stars/);
+  expect(s.talks.said.at(-1)?.text).toContain('the mill wall');
   expect(s.talks.said.at(-1)?.text).not.toMatch(/quiet|Gate/);
 });
 

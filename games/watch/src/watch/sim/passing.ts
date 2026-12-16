@@ -9,7 +9,7 @@ import { DAY, DUSK_START } from './config.ts';
 import { dayOfYear, living } from './life.ts';
 import { nameOf, personOf } from './people.ts';
 import { DID, EVERY_DAY, listNames } from './remember.ts';
-import { winterEnd } from './season.ts';
+import { SPRING_DAY, winterEnd } from './season.ts';
 import type { WatchState } from './state.ts';
 import { buildFrame, type Frame } from './view.ts';
 
@@ -116,7 +116,10 @@ export class PassingStory {
   }
 
   private when(s: WatchState): string {
-    if (this.kind === 'winter') return `Day ${this.day(s)} of winter`;
+    if (this.kind === 'winter') {
+      const left = Math.max(0, SPRING_DAY - this.day(s));
+      return left === 0 ? 'The thaw' : left === 1 ? '1 day to the thaw' : `${left} days to the thaw`;
+    }
     const clock = s.minute % DAY;
     return `${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')}`;
   }

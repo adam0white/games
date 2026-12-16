@@ -143,6 +143,8 @@ export interface SceneState {
   /** 0 new moon, 0.5 full, 1 new again. */
   moon: number;
   weather: Weather;
+  /** How much of the ground is free of snow: 0 in winter, 1 in the open seasons. */
+  bare: number;
   walls: SceneWall[];
   people: ScenePerson[];
   /** `x` is a wall index along the wall (0 west .. 3 east, fractions while walking); `lit` is the wall it lights. */
@@ -225,6 +227,7 @@ export function emptyScene(): SceneState {
     progress: 0,
     moon: 0.5,
     weather: 'clear',
+    bare: 0,
     walls: WALL_IDS.map((id) => ({
       id,
       name: { west: 'West wall', gate: 'Gate', mill: 'Mill wall', east: 'East wall' }[id],

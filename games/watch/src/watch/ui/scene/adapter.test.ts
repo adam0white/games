@@ -82,6 +82,14 @@ describe('sceneStateFrom, against a real run', () => {
     expect(s.people.some((p) => p.condition === 'unseen')).toBe(false);
   });
 
+  it('keeps the snow on a winter day, and takes it away only with the thaw', () => {
+    expect(sceneStateFrom(source({ phase: 'dawn' }), { passing: { light: 'day' } }).bare).toBe(0);
+    expect(sceneStateFrom(source({ phase: 'dawn' }), { passing: { light: 'day', day: 70 } }).bare).toBe(0);
+    expect(sceneStateFrom(source({ phase: 'night' })).bare).toBe(0);
+    expect(sceneStateFrom(source({ phase: 'thaw' })).bare).toBe(0.5);
+    expect(sceneStateFrom(source({ phase: 'spring' })).bare).toBe(1);
+  });
+
   it('at night shows posture only in the lantern’s light, and keeps the post when the watcher has gone home', () => {
     const run = new WatchRun(4242);
     run.input({ k: 'start' });

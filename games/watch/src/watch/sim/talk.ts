@@ -23,15 +23,19 @@ import {
   actorEvidence,
   actorInput,
   actorSigns as outwardSigns,
+  type WatchPerson as Person,
   reportActor,
   actorReport as selfReport,
 } from './actor.ts';
 import { decide } from './actor-life.ts';
 import { SECTION_IDS, type SectionId, theSection } from './config.ts';
 import { ageOf, childrenOf } from './life.ts';
-import { familyWords, isHere, isWatcher, KEEPER_ID, personOf } from './people.ts';
+import { ownWords, type Situation, type Slots } from './own-words.ts';
+import { isHere, isWatcher, KEEPER_ID, nameOf, personOf } from './people.ts';
 import { keeperImpressions } from './reads.ts';
+import { listNames } from './remember.ts';
 import type { NightNote, WatchState } from './state.ts';
+import { homeNight, kidsOf } from './voices.ts';
 
 export type Topic = 'night' | 'body' | 'home' | 'gate';
 export const TOPICS: readonly Topic[] = ['night', 'body', 'home', 'gate'];
@@ -87,38 +91,38 @@ export function topicsFor(s: WatchState, who: string): Topic[] {
   ).sort((a, b) => score[b] - score[a] || TOPICS.indexOf(a) - TOPICS.indexOf(b));
 }
 
-/**
- * Each watcher's own wording of a shared answer (F-1595: different people gave the very same sentence). The
- * phrasing is fixed by the run's seed and the speaker's place in the village, so two people in one game differ
- * while there are enough phrasings, and one already spoken this dawn is skipped. No RNG is drawn.
- */
-function own(s: WatchState, who: string, key: string, lines: string[]): string {
-  let h = 0x811c9dc5;
-  for (const c of `${s.seed}|${key}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
-  const start =
-    (h >>> 0) +
-    Math.max(
-      0,
-      s.community.people.findIndex((p) => p.id === who),
-    );
-  for (let k = 0; k < lines.length; k++) {
-    const line = lines[(start + k) % lines.length] ?? '';
-    if (!s.talks.said.some((x) => x.text.startsWith(line))) return line;
-  }
-  return lines[start % lines.length] ?? lines[0] ?? '';
-}
+/** Which part of their night is worth asking about, weightiest first. Nodding off never hides a trip home. */
+const ASKED: readonly [NightNote['kind'], Situation][] = [
+  ['downed', 'ask-down'],
+  ['bitten', 'ask-hurt'],
+  ['carrier', 'ask-carrier'],
+  ['fled', 'ask-left'],
+  ['ran', 'ask-left'],
+  ['froze', 'ask-froze'],
+  ['shaken', 'ask-shaken'],
+  ['slept', 'ask-slept'],
+  ['home', 'ask-home'],
+  ['dozed', 'ask-doze'],
+];
 
-const nightIncident: Partial<Record<NightNote['kind'], (post: string) => string>> = {
-  bitten: (post) => `A wolf bit me at ${post}.`,
-  downed: (post) => `I went down at ${post}.`,
-  froze: (post) => `I couldn’t move at ${post}.`,
-  slept: (post) => `I left ${post} to go to bed.`,
-  fled: (post) => `I fled from ${post}.`,
-  ran: (post) => `I ran down from ${post}.`,
-  home: (post) => `I left ${post} to go home.`,
-  dozed: (post) => `I fell asleep briefly at ${post}.`,
-  shaken: (post) => `I was frightened at ${post}.`,
-};
+/** The situation that answers "tell me about last night", and what fills its line. */
+function nightAnswer(s: WatchState, p: Person, feared: SectionId | undefined): [Situation, Slots] {
+  const mine = s.notes.filter((n) => n.who === p.id);
+  const home = mine.find((n) => n.kind === 'home' && n.beast);
+  if (home) {
+    const night = homeNight(s, p, home);
+    return [night.situation === 'home-hurt' ? 'ask-home-hurt' : 'ask-home', night.slots];
+  }
+  const repelled = SECTION_IDS.find((section) => s.tally.heroes[section].includes(p.id));
+  for (const [kind, situation] of ASKED) {
+    if (kind === 'slept' && repelled) return ['ask-drove', { at: theSection(repelled) }];
+    const n = mine.find((x) => x.kind === kind);
+    if (!n) continue;
+    const other = n.other ? { x: nameOf(s, n.other), female: s.cast[n.other]?.sex === 'female' } : {};
+    return [situation, { ...(n.section ? { at: theSection(n.section) } : {}), ...other }];
+  }
+  return feared ? ['ask-fear', { at: theSection(feared) }] : ['ask-quiet', {}];
+}
 
 /** Holds a talk. Returns false when it cannot be held. */
 export function talk(s: WatchState, who: string, topic: Topic): boolean {
@@ -136,96 +140,26 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
       .sort((a, b) => b[1] - a[1]);
     for (const [k, v] of fears) reportActor(s, KEEPER_ID, who, `fear@${k}`, v, TALK_WEIGHT);
     reportActor(s, KEEPER_ID, who, 'fear', said.fear, TALK_WEIGHT);
-    const incident = s.notes.findLast((n) => n.who === who && n.section && nightIncident[n.kind]);
-    const worst = s.notes.filter((n) => n.who === who).at(-1);
-    const left = s.notes.find(
-      (n) => n.who === who && (n.kind === 'fled' || n.kind === 'ran' || n.kind === 'slept'),
-    );
-    const top = fears[0];
-    if (incident?.section) {
-      text = `“${nightIncident[incident.kind]?.(theSection(incident.section))}”`;
-    } else if (left?.section) {
-      const at = theSection(left.section);
-      text =
-        left.kind === 'slept'
-          ? own(s, who, 'left-slept', [
-              `“I went home to sleep. I’m sorry. I couldn’t stand up straight at ${at}.”`,
-              `“My legs gave out at ${at}, so I went home to sleep. I’m sorry.”`,
-              `“I couldn’t keep my eyes open at ${at}. I went to my bed.”`,
-              `“I left ${at} to sleep. It was wrong of me.”`,
-            ])
-          : said.fear > 0.3
-            ? own(s, who, 'left-afraid', [
-                `“I left ${at}. I couldn’t stand it up there.”`,
-                `“I came down from ${at}. I was too frightened to stay.”`,
-                `“${capitalised(at)} was too much for me. I left it.”`,
-                `“I ran from ${at}. I am ashamed of it.”`,
-              ])
-            : own(s, who, 'left-cold', [
-                `“I left ${at}. I was very cold. It won’t happen again.”`,
-                `“The cold drove me off ${at}. Next time I’ll bring another coat.”`,
-                `“I couldn’t feel my hands, so I came down from ${at}.”`,
-                `“I left ${at} to get warm. I should have stayed.”`,
-              ]);
-    } else {
-      const repelled = SECTION_IDS.find((section) => s.tally.heroes[section].includes(who));
-      text = repelled
-        ? `“I drove one back at ${theSection(repelled)}.”`
-        : worst?.kind === 'carrier'
-          ? '“I got someone down off the wall.”'
-          : top
-            ? `“I’m uneasy about ${theSection(top[0] as SectionId)}.”`
-            : own(s, who, 'no-incident', [
-                '“I’m tired. I can talk about the watch later.”',
-                '“I haven’t much to tell you.”',
-              ]);
-    }
+    text = quoted(ownWords(s, who, ...nightAnswer(s, p, fears[0]?.[0] as SectionId | undefined)));
   } else if (topic === 'body') {
     reportActor(s, KEEPER_ID, who, 'pain', said.pain, TALK_WEIGHT);
     reportActor(s, KEEPER_ID, who, 'fatigue', said.fatigue, TALK_WEIGHT);
-    if (said.pain > 0.45)
-      text = own(s, who, 'pain', [
-        '“It’s bad. I won’t lie to you.”',
-        '“It hurts a lot. I will not pretend it doesn’t.”',
-        '“It is bad. I can barely use it.”',
-      ]);
-    else if (said.pain > 0.15)
-      text = own(s, who, 'ache', [
-        '“It aches, but I can still use it.”',
-        '“It is sore. I can manage.”',
-        '“It hurts when I move, but it works.”',
-      ]);
-    else if (said.fatigue > 0.5)
-      text = own(s, who, 'tired', [
-        '“I am very tired, that is all.”',
-        '“Only tired. Very tired.”',
-        '“I need sleep more than anything.”',
-      ]);
     // Pain they won't own to still shows in how they stand: the one "fine" worth noticing.
-    else if (outwardSigns(p).pain > 0.15)
-      text = '“I am fine. I really am.” (The watcher avoids putting weight on one leg.)';
-    else
-      text =
-        p.traits.conscientiousness > 0.65
-          ? own(s, who, 'fit', [
-              '“I am fit enough to stand watch tonight.”',
-              '“I can stand watch tonight. Put me where you need me.”',
-              '“I’m well. I will be on the wall tonight.”',
-              '“Ready for tonight. Nothing is wrong.”',
-            ])
-          : p.traits.emotionality > 0.6
-            ? own(s, who, 'well-enough', [
-                '“I feel well enough, but I could use more sleep.”',
-                '“Well enough. A little more sleep would help.”',
-                '“I’m all right, only short of sleep.”',
-              ])
-            : own(s, who, 'fine', [
-                '“There is nothing wrong with me.”',
-                '“I’m fine.”',
-                '“Nothing to report. I’m well.”',
-              ]);
+    const hides = said.pain <= 0.15 && said.fatigue <= 0.5 && outwardSigns(p).pain > 0.15;
+    const state: Situation =
+      said.pain > 0.45
+        ? 'pain'
+        : said.pain > 0.15
+          ? 'ache'
+          : said.fatigue > 0.5
+            ? 'tired'
+            : hides
+              ? 'hides'
+              : 'fit';
+    text = quoted(ownWords(s, who, state));
+    if (hides) text += ` (${nameOf(s, who)} avoids putting weight on one leg.)`;
   } else if (topic === 'home') {
-    text = homeWords(s, who);
+    text = homeWords(s, p);
     const spouse = spouseOf(s, who);
     if (spouse) reportActor(s, KEEPER_ID, who, `tie:${spouse.q.id}`, spouse.affection, TALK_WEIGHT);
     const homeEvidence = actorEvidence(s, who, 'home-talk');
@@ -266,77 +200,70 @@ export function talk(s: WatchState, who: string, topic: Topic): boolean {
     const willing = answer.chosenAction === 'accept-gate-role';
     const declined = answer.chosenAction === 'decline-gate-role';
     if (willing || declined) s.gateWilling[who] = willing;
-    text =
-      !willing && !declined
-        ? own(s, who, 'gate-wait', [
-            '“I need time to think.”',
-            '“Ask me another day.”',
-            '“I cannot say yet.”',
-          ])
-        : willing
-          ? c > 0.7
-            ? own(s, who, 'gate-sure', [
-                '“If you asked me, I would do the job well.”',
-                '“Choose me and I will keep it well.”',
-              ])
-            : own(s, who, 'gate-try', [
-                '“I would try if you chose me. Someone has to.”',
-                '“If nobody better comes forward, I will.”',
-              ])
-          : c < 0.3
-            ? '“I am not sure I can manage the Gate.”'
-            : '“Do not choose me. Ask someone steadier.”';
+    text = quoted(ownWords(s, who, willing ? 'gate-yes' : declined ? 'gate-no' : 'gate-wait'));
     // F-1597: say what the answer settled, outside the quotes.
     const name = s.cast[who]?.name ?? who;
-    const their = s.cast[who]?.sex === 'female' ? 'her' : 'his';
+    const others = Object.entries(s.gateWilling)
+      .filter(([id, yes]) => yes && id !== who && s.cast[id]?.status === 'here')
+      .map(([id]) => nameOf(s, id));
     text += willing
-      ? ` ${name} said yes. When you choose who keeps the Gate next, at an autumn fair, ${their} name comes first.`
+      ? others.length > 0
+        ? ` ${name} said yes, and so did ${listNames(others)}. You choose one of them at an autumn fair.`
+        : ` ${name} said yes. You choose who keeps the Gate next at an autumn fair.`
       : declined
-        ? ` ${name} said no. When you choose who keeps the Gate next, at an autumn fair, ${their} name comes last.`
+        ? ` ${name} said no. You can still choose someone else at an autumn fair.`
         : ` ${name} has not answered yet.`;
   }
-  if (
-    topic === 'home' &&
-    !text.includes('don’t want to talk') &&
-    !s.talks.discovered?.includes(who) &&
-    WATCH_DISCOVERIES[who]
-  ) {
-    text += `\nAbout life away from the wall, ${s.cast[who]?.name ?? who} adds: ${WATCH_DISCOVERIES[who]}`;
+  if (topic === 'home' && !s.talks.discovered?.includes(who) && WATCH_DISCOVERIES[who]) {
+    text += `\n${WATCH_DISCOVERIES[who]}`;
     s.talks.discovered ??= [];
     s.talks.discovered.push(who);
   }
   const chapter = personChapter(s.castChapter, SITE_CAST.watch?.[who]);
-  if (topic === 'night' && !text.includes('don’t want to talk') && chapter)
-    text += ` ${lifeAdmission(chapter.input, 'watch').line}`;
+  if (topic === 'night' && chapter) text += ` ${lifeAdmission(chapter.input, 'watch').line}`;
   s.talks.left -= 1;
   s.talks.said.push({ who, topic, text });
   if (!s.talks.asked.includes(`${who}:${topic}`)) s.talks.asked.push(`${who}:${topic}`);
   return true;
 }
 
-const capitalised = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+/** Someone with no line left that is their own says nothing, and the page says so. */
+const quoted = (line: string | null): string => (line ? `“${line}”` : 'No answer comes, only a shrug.');
 
 /** Their household, in their words. */
-function homeWords(s: WatchState, who: string): string {
-  const p = personOf(s, who);
-  if (!p) return '“Everything is well at home.”';
+function homeWords(s: WatchState, p: Person): string {
+  const who = p.id;
   const spouse = spouseOf(s, who);
   const kids = childrenOf(s, p).filter((c) => isHere(s, c) && c.body.alive);
   const baby = kids.find((c) => ageOf(c, s.minute) < 1);
-  const small = kids.filter((c) => ageOf(c, s.minute) < 6).length;
-  const name = (id: string) => s.cast[id]?.name ?? id;
-  if (baby) return `“${name(baby.id)} won’t sleep. Neither will I, these nights.”`;
-  if (spouse && spouse.affection < 0)
-    return `“${name(spouse.q.id)} and I are not getting along just now. Ask me another day.”`;
-  if (small >= 2) return '“The children are loud and hungry. They ask where I go at night.”';
-  if (small === 1)
-    return `“${name(kids.find((c) => ageOf(c, s.minute) < 6)?.id ?? '')} asks every evening if I’m going up the wall.”`;
-  if (spouse && spouse.affection > 0.5)
-    return `“${name(spouse.q.id)} keeps the fire burning until I’m home.”`;
-  if (spouse) return `“It is quiet at home. ${name(spouse.q.id)} worries, I think.”`;
-  const youngFamily = familyWords(s, who, 18);
-  if (youngFamily)
-    return `“I look after ${youngFamily.replace(/^(his|her|their) /, 'my ')}. I try to be home by dawn.”`;
-  if (kids.length > 0) return '“The children are grown. The house is too big now.”';
-  return '“Nobody waits up for me. It’s easier that way.”';
+  const x = spouse ? { x: nameOf(s, spouse.q.id) } : {};
+  const words = kidsOf(s, p).words;
+  const own = kids.some((c) =>
+    c.social.relationships.some((r) => r.otherId === who && r.roles.includes('parent')),
+  );
+  const situation: Situation = baby
+    ? 'baby'
+    : spouse && spouse.affection < 0
+      ? 'cross'
+      : words && !own
+        ? 'ward'
+        : words && s.talks.asked.length % 2 === 0
+          ? 'small'
+          : spouse
+            ? spouse.affection > 0.5
+              ? 'spouse'
+              : 'cool'
+            : words
+              ? 'small'
+              : kids.length > 0
+                ? 'grown'
+                : 'alone';
+  return quoted(
+    ownWords(
+      s,
+      who,
+      situation,
+      baby ? { x: nameOf(s, baby.id) } : { ...x, ...(words ? { kids: words } : {}) },
+    ),
+  );
 }

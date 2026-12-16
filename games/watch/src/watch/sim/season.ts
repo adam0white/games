@@ -708,6 +708,8 @@ function wallFor(s: WatchState): PostId[] {
 export function startWinter(s: WatchState): void {
   s.year += 1;
   beginRemembering(s);
+  // A line said last winter may be said again, by anyone who has it.
+  s.spoken = [];
   s.winterNight = 1;
   s.night += 1;
   s.openPosts = wallFor(s);

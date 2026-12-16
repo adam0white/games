@@ -40,3 +40,27 @@ export function blend<K extends string>(keyed: Keyed<K>, tone: Tone): Record<K, 
   }
   return out;
 }
+
+/** Each colour that is snow in winter, and what lies under it. */
+const UNDER_SNOW: Record<string, RGB> = {
+  hill: [112, 142, 128],
+  field0: [142, 166, 118],
+  field1: [156, 180, 120],
+  field2: [170, 190, 126],
+  ground0: [168, 170, 118],
+  ground1: [188, 178, 136],
+  ground: [188, 178, 136],
+  ground2: [168, 170, 118],
+  roof: [142, 104, 78],
+};
+
+/** The same palette with the snow gone, or part gone. Snow in shade keeps its shade: only its share is replaced. */
+export function unsnow<K extends string>(p: Record<K, RGB>, bare: number): Record<K, RGB> {
+  if (bare <= 0) return p;
+  const out = { ...p };
+  for (const key of Object.keys(p) as K[]) {
+    const under = UNDER_SNOW[key];
+    if (under) out[key] = mix(p[key], under, Math.min(1, bare));
+  }
+  return out;
+}

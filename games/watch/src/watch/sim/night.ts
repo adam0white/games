@@ -152,6 +152,7 @@ import { closeCard, isSeason, leaveClosed, leaveThaw, stepSeason, winterDays } f
 import { nightResult } from './stakes.ts';
 import {
   type Alert,
+  type AlertTone,
   createState,
   type DawnPage,
   emptyBell,
@@ -444,9 +445,24 @@ function delayWinterPacks(s: WatchState): void {
   for (const spawn of s.spawns) spawn.at += delay;
 }
 
+/** Going home to bed is not a loss, and a bite is: the colour follows what happened, not how much it slowed play. */
+export function toneOf(a: Pick<Alert, 'kind' | 'tone'>): AlertTone {
+  if (a.tone) return a.tone;
+  if (a.kind === 'in') return 'loss';
+  if (a.kind === 'driven') return 'good';
+  return a.kind === 'motion' || a.kind === 'sighted' || a.kind === 'foot' ? 'danger' : 'plain';
+}
+
 export function alert(s: WatchState, a: Omit<Alert, 'minute'>): void {
-  if (!a.slowed && s.alerts.some((x) => x.text === a.text && s.minute - x.minute < 20)) return;
-  s.alerts.push({ ...a, minute: s.minute });
+  const told: Alert = { ...a, tone: toneOf(a), minute: s.minute };
+  const again = !a.slowed && s.alerts.some((x) => x.text === a.text && s.minute - x.minute < 20);
+  // Every pull of the bell is kept in the record, also when its words are the same.
+  if (s.phase === 'night' && (!again || a.kind === 'bell')) {
+    s.nightLog ??= [];
+    s.nightLog.push(told);
+  }
+  if (again) return;
+  s.alerts.push(told);
   if (s.alerts.length > ALERT_KEEP) s.alerts.splice(0, s.alerts.length - ALERT_KEEP);
   if (a.slowed) s.slowUntil = Math.max(s.slowUntil, s.minute + SLOW_WINDOW);
 }
@@ -473,6 +489,7 @@ function reachFor(lit: boolean, sight: number, kind: ThreatKind): number {
 
 function enterNight(s: WatchState): void {
   s.phase = 'night';
+  s.nightLog = [];
   s.minute = s.nightStart;
   s.tally = emptyTally(s.grain);
   s.tally.sent = SECTION_IDS.filter((id) => Object.values(s.posts).some((p) => p && postSection(p) === id));
@@ -605,7 +622,12 @@ function enterDawn(s: WatchState): void {
     const drivenKinds = (['wolf', 'thief'] as const).filter((k) => (driven[k] ?? 0) > 0);
     const parts: string[] = [];
     // The current post shows who is there at dawn, not who guarded earlier in the night.
-    if (gotKinds.length > 0 && posted.length === 0) parts.push(`Nobody was at ${the} at dawn.`);
+    if (gotKinds.length > 0 && posted.length === 0)
+      parts.push(
+        litSection(s) === id
+          ? `At dawn you stood at ${the} alone with the lantern.`
+          : `Nobody was at ${the} at dawn.`,
+      );
     for (const kind of gotKinds) {
       const g = got[kind] ?? 0;
       const breaches = s.tokens.filter(
@@ -663,8 +685,9 @@ function enterDawn(s: WatchState): void {
     voices: [],
   };
   rememberTheNight(s);
-  const { voices, tells } = dawnVoices(s);
+  const { voices, tells, lead } = dawnVoices(s);
   s.dawn.voices = voices;
+  if (lead) s.dawn.lead = lead;
   // The Keeper hears what they say: testimony moves his impressions (HF `hear`), weaker than seeing.
   for (const t of tells) hear(s.keeper, t.who, t.key, t.value, s.minute, 0.5);
   s.history.push({
@@ -1357,7 +1380,12 @@ function readEvents(s: WatchState, events: SimEvent[], before: WatchState['place
       if (seen && s.asks[id]?.sug.affordanceId !== action) catchLeaving(s, id, action, where);
       const kind: NightNote['kind'] =
         action === 'flee' ? 'fled' : action === 'run-off' ? 'ran' : action === 'sleep' ? 'slept' : 'home';
-      if (note(s, { who: id, kind, section: where }) && !seen) neighbourCall(s, id, kind, where);
+      const beast =
+        kind === 'home'
+          ? s.tokens.findLast((t) => t.section === villager(s, id).home && t.state !== 'fled')?.kind
+          : undefined;
+      if (note(s, { who: id, kind, section: where, ...(beast ? { beast } : {}) }) && !seen)
+        neighbourCall(s, id, kind, where);
       // Walking home, to family or to bed, is not fear of the place (HF reads avoided 0 as an even 0.5, so it is
       // left out); only running from it is.
       const ran = action === 'flee' || action === 'run-off';
@@ -2007,6 +2035,7 @@ function bite(s: WatchState, id: WatcherId, t: Token): void {
       kind: 'person',
       who: id,
       text: `A wolf has ${nameOf(s, id)} by the leg.`,
+      tone: 'loss',
       slowed: true,
     });
     glimpsePerson(s.keeper, p, s.minute, 0.9);
@@ -2044,6 +2073,7 @@ function downed(s: WatchState, id: WatcherId, section: SectionId): void {
       litSection(s) === section
         ? `${nameOf(s, id)} is down at ${theSection(section)}.`
         : `A cry from ${theSection(section)}: someone is down.`,
+    tone: 'loss',
     slowed: true,
   });
   for (const other of presentIds(s)) {

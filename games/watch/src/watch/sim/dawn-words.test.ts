@@ -8,6 +8,7 @@ import { SECTION_IDS, type SectionId, theSection } from './config.ts';
 import { living, readDeaths } from './life.ts';
 import { catchLeaving, looksAs } from './moments.ts';
 import { newGame } from './night.ts';
+import { ANY_LINES, fill, OWN_LINES } from './own-words.ts';
 import { WatchRun } from './run.ts';
 import type { WatchState } from './state.ts';
 import { buildFrame, type Frame } from './view.ts';
@@ -45,7 +46,9 @@ it('draws each watcher at the wall their words end with, and counts the people t
       voices += frame.dawn?.voices.length ?? 0;
       // Without the place their words end with, someone who moved in the night would be drawn at another wall.
       if (frame.dawn)
-        for (const v of frame.dawn.voices) v.text = v.text.replace(/ (“)?At dawn I was at [^.]+\.”$/, '');
+        for (const v of frame.dawn.voices)
+          for (const line of [...(OWN_LINES[v.who]?.['at-dawn'] ?? []), ...(ANY_LINES['at-dawn'] ?? [])])
+            for (const id of SECTION_IDS) v.text = v.text.replace(fill(line, { at: theSection(id) }), '');
       moved += mismatches(frame).length;
       const people = s.community.people.filter((p) => p.body.alive && s.cast[p.id]?.status === 'here');
       expect(living(s)).toHaveLength(people.length);
@@ -92,5 +95,5 @@ it('says what the light shows of someone who leaves the wall', () => {
       condition: { outwardSigns: { pain: 0, fear: 0, fatigue: 0, ...signs } },
     } as never);
   expect(of({ fear: 0.6, fatigue: 0.7 })).toBe(' She looks afraid and tired.');
-  expect(of({})).toBe(' You cannot see why. You can ask at dawn.');
+  expect(of({})).toBe(' Nothing in her face says why. You can ask at dawn.');
 });
