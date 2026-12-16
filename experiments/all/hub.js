@@ -15,7 +15,7 @@
 // a phone plays none. A visitor who asks for less motion or less data (prefers-reduced-motion, Save-Data, prefers-reduced-data)
 // gets stills by default and no loop is fetched, but Motion still works: a press plays the loops, and the choice is kept.
 import { MAIN } from '/experiments/catalog.js';
-import { SMALL } from '/small/catalog.js';
+import { SMALL, playersOf as pocketPlayers } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
 import { rooms } from '/all/rooms.js';
@@ -36,7 +36,7 @@ const W = words({
     trailerLabel: 'The games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
     sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
-    cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row',
+    cont: 'Continue', contAria: 'Games played on this device',
     keysOk: 'Keyboard', played: 'Played',
   },
   tr: {
@@ -50,7 +50,7 @@ const W = words({
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
     sayNo: 'İnsanlar hayır diyebilir', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     // The Continue row (2026-12-09): this Turkish has not been read by a native speaker.
-    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste',
+    cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar',
     keysOk: 'Klavye', played: 'Oynandı',
   },
 });
@@ -78,11 +78,12 @@ const fine = matchMedia('(hover: hover) and (pointer: fine)');
 // How a game is played: the catalog's words (MAIN entries, fourth item, `players`).
 const WAYS = ['solo', 'same-phone', 'friend-link', 'online'];
 const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), story: !!more?.story, name: more?.trTitle, ...(FACTS[slug] || {}) }; });
+const withFriend = ways => ways.some(way => way === 'same-phone' || way === 'friend-link');
 // Keep each filter in the address so it survives Play and Back.
 const WHO = {
   all: games,
   solo: games.filter(g => g.players.includes('solo')),
-  friend: games.filter(g => g.players.some(p => p === 'same-phone' || p === 'friend-link')),
+  friend: games.filter(g => withFriend(g.players)),
   online: games.filter(g => g.players.includes('online')),
   story: games.filter(g => g.story),
 };
@@ -296,6 +297,7 @@ const LOOKS = {
   trailer(box) {
     const list = shown(); if (!list.length) return;
     let at = Math.max(0, list.findIndex(g => g.slug === wanted)), timer = 0, held = false;
+    let down = null, swiped = false;
     featured = list[at].slug; // a filter without the wanted game starts at its first, and remembers the wanted one
     const wrap = el('div', 'trailer'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-roledescription', 'carousel'); wrap.setAttribute('aria-label', t('trailerLabel'));
     const slide = g => { const a = card(g, 0, TRAILER_SIZES, { big: true, lead: true }); a.classList.add('slide'); a.draggable = false; return a; };
@@ -312,14 +314,16 @@ const LOOKS = {
       at = i; featured = list[at].slug; keepFeatured(); const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
       if (old === live) play(null); watch.unobserve(old); seen.delete(old); stage.firstChild.replaceWith(next);
       const s = next.querySelector('.shot[data-loop]'); if (s) watch.observe(s);
-      mark(); markPlayed(); if (inCard) next.focus(); else if (inDots) dots.querySelector('[tabindex="0"]').focus();
+      mark(); markPlayed();
+      if (inCard) next.focus({ preventScroll: true });
+      else if (inDots) dots.querySelector('[tabindex="0"]').focus({ preventScroll: true });
       if (manual) said.textContent = t('showing', { name: nameOf(list[at]) });
       choose();
     };
     // The strip: a small picture of each game the filter shows (the game's initial where it has none), so a filter
     // changes what is on the screen even when the game showing is in it.
     // More games than fit in one row of a phone: two rows there (hub.css .two), one from 700 px.
-    if (list.length > 9) dots.classList.add('two');
+    if (list.length > 8) dots.classList.add('two');
     list.forEach((g, i) => {
       const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = g.slug; d.setAttribute('aria-label', t('show', { name: nameOf(g) }));
       const th = el('span', 'thumb'); th.setAttribute('aria-hidden', 'true');
@@ -331,9 +335,9 @@ const LOOKS = {
     // The loop has loaded: let it play to its end (twice when it is short), fetch the next game's loop AHEAD ms before,
     // then turn. After a hold the turn waits for the next end of the loop, so the game never changes mid-loop.
     const turn = () => {
-      clearTimeout(timer); if (!autoTurn || held || list.length < 2 || still()) return;
+      clearTimeout(timer); if (!autoTurn || held || down || list.length < 2 || still()) return;
       // The loop element itself marks this playing: a loop stopped and started again is a new element, so an old timer lapses.
-      const loopNow = stage.querySelector('img.loop'), nextGame = list[(at + 1) % list.length], playing = () => autoTurn && !held && !still() && loopNow?.isConnected;
+      const loopNow = stage.querySelector('img.loop'), nextGame = list[(at + 1) % list.length], playing = () => autoTurn && !held && !down && !still() && loopNow?.isConnected;
       if (!loopNow) return;
       const ms = Number(loopNow.dataset.ms) || SLIDE, ran = performance.now() - Number(loopNow.dataset.from || performance.now());
       const end = Math.max(ms < TWICE ? 2 * ms : ms, Math.ceil(ran / ms) * ms), due = performance.now() + end - ran; // the next end of the loop
@@ -354,17 +358,20 @@ const LOOKS = {
       e.preventDefault(); show(to, true);
     });
     // A sideways swipe on a touch screen turns the game; the tap that would follow it does not open the game.
-    let down = null, swiped = false;
     stage.addEventListener('pointerdown', e => {
-      down = e.pointerType !== 'mouse' && e.isPrimary && !down ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+      if (e.pointerType === 'mouse') return;
+      if (!e.isPrimary) { down = null; turn(); return; } // leave a pinch to the browser
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      clearTimeout(timer); dropEarly();
       swiped = false;
     });
     stage.addEventListener('pointerup', e => {
       if (!down || e.pointerId !== down.id) return;
       const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; setTimeout(() => { swiped = false; }, 500); show(at + (dx < 0 ? 1 : -1), true); } // only the click that follows the swipe is cancelled
+      else turn();
     });
-    stage.addEventListener('pointercancel', () => { down = null; });
+    stage.addEventListener('pointercancel', () => { down = null; turn(); });
     stage.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
     // The picture is as tall as the screen has room for under the page's head, so Play is on the first screen. On a
     // phone the words under the picture get the room of the tallest game's words (measured once per drawing), so the
@@ -420,11 +427,10 @@ function drawCount() {
 }
 // A short fade of the count and the games after a filter press (none where the device asks for less motion: hub.css).
 function flash() { for (const e of [$('count'), $('main')]) { e.classList.remove('fresh'); void e.offsetWidth; e.classList.add('fresh'); } }
-// Under "With a friend": three two-player small games, each a link to the game, in one line that takes the room of the
-// strip's second row (owner, 2026-12-15: the sentence that was here wrapped and pushed Today down).
+// Under "With a friend": each Pocket game that supports a shared phone or an invite link.
 function drawAlso() {
   const row = $('also'); row.replaceChildren();
-  const two = who === 'friend' ? SMALL.filter(g => [].concat(g.players ?? []).some(p => p === 'same-phone' || p === 'friend-link')).slice(0, 3) : [];
+  const two = who === 'friend' ? SMALL.filter(game => withFriend(pocketPlayers(game))) : [];
   row.hidden = !two.length; if (row.hidden) return;
   row.setAttribute('aria-label', t('alsoSmallLabel')); row.append(el('span', 'also-h', t('alsoSmall')));
   for (const g of two) { const a = el('a', 'also-game', (tr() && g.name?.tr) || g.name?.en || g.slug); a.dataset.slug = g.slug; a.href = g.href + langQuery(); row.append(a); }
@@ -464,10 +470,9 @@ const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => small
 const knownSlugs = known.map(g => g.slug);
 let visit = {}; // this visit's hub:seen record: { at, prev? }
 let everPlayed = []; // every game this browser has played, most recent first (played.js playedAll)
-let run = 0; // days in a row this browser opened the page (hub:streak), 0 when unknown
 function noteVisit() {
   try { const next = seenNext(readJson(SEEN, null), Date.now()); visit = next.record; if (next.write) writeJson(SEEN, next.record); } catch { visit = {}; }
-  try { const next = streakNext(readJson(STREAK, null), localDay()); run = next.record.run; if (next.write) writeJson(STREAK, next.record); } catch { run = 0; }
+  try { const next = streakNext(readJson(STREAK, null), localDay()); if (next.write) writeJson(STREAK, next.record); } catch { /* keep the legacy record where storage works */ }
 }
 function drawCont() {
   const list = $('contList'), row = $('cont');
@@ -488,8 +493,6 @@ function drawCont() {
     list.append(a);
   }
   row.hidden = !list.children.length;
-  // Under the row's label, from the second day in a row. Words only: no count-down and no warning that it may end.
-  const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
   if (art) setTimeout(() => fillArt(list), 300);
 }
 // A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only

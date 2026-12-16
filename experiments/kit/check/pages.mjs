@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { SMALL } from '../../small/catalog.js';
 import { SITE_NAME } from '../../all/site.js';
+import { FACTS } from '../../all/facts.js';
 import { NEWS } from '../../today/news.js';
 import { fieldPoint, pointerDrag } from './lab-pages.mjs';
 import { checkDay } from './clock.mjs';
@@ -461,7 +462,86 @@ const smallState = page => page.evaluate(() => window.smallState());
 async function smallGo(page, until, base, query = `?lang=en&day=${DAY}`) { await page.goto(`${base}/small/${query}`); await until(page, () => window.smallState, 'home script'); }
 // The root page's title (experiments/all/hub.js W.title), chosen by the process in experiments/all/NOTES.md.
 const TITLE = { en: 'Pick a game', tr: 'Bir oyun seç' };
-// The site's name, one constant (experiments/all/site.js); the heading stays "Pick a game".
+
+async function cardCopy(page, selector, lines) {
+  const sizes = await page.$eval(selector, async (line, lines) => {
+    await document.fonts.ready;
+    const sample = line.textContent, css = getComputedStyle(line);
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    return lines.map(([slug, text]) => {
+      line.textContent = text;
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const rows = new Set([...range.getClientRects()].map(rect => rect.top)).size;
+      const fits = line.scrollHeight <= line.clientHeight;
+      line.textContent = sample;
+      return { slug, rows, fits, width: context.measureText(text).width };
+    });
+  }, lines);
+  const widths = sizes.map(sample => sample.width).sort((a, b) => a - b);
+  const median = (widths[Math.floor((widths.length - 1) / 2)] + widths[Math.floor(widths.length / 2)]) / 2;
+  for (const { slug, rows, fits, width } of sizes) {
+    assert.equal(rows, 2, `${slug}: description uses two lines at 390 px`);
+    assert.equal(fits, true, `${slug}: neither line is clipped`);
+    assert.ok(Math.abs(width / median - 1) <= .12, `${slug}: ${width.toFixed(1)} px in a list with median ${median.toFixed(1)} px`);
+  }
+}
+
+async function swipeCards(page, pocket) {
+  const track = pocket ? '#deck' : '.slidebox';
+  const { x, y, width } = await page.locator(track).boundingBox();
+  const start = { x: x + width * .88, y: y + 48 }, end = x + width * .12;
+  await page.evaluate(({ pocket, track }) => {
+    const strip = pocket ? '#tiles' : '.trailer .dots';
+    const picks = pocket ? '#tiles .pic' : '.trailer .thumb';
+    const fixed = [...document.querySelectorAll(`.rtop, #rooms, #foot, .pickers, .head, ${track}, ${strip}, ${picks}`)].filter(el => el.getClientRects().length);
+    const scroller = document.querySelector(track), picker = document.querySelector(strip);
+    const samples = [];
+    window.swipeSamples = samples;
+    const sample = () => {
+      const active = document.querySelector(pocket ? '#deck .card:not(.away)' : '.slidebox .card');
+      const card = active.getBoundingClientRect();
+      const around = fixed.flatMap(el => {
+        const rect = el.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height];
+      });
+      samples.push({ active: pocket ? active.dataset.i : active.dataset.slug, left: scroller.scrollLeft,
+        fixed: [scrollX, scrollY, picker.scrollLeft, card.width, card.height, ...around] });
+      if (samples.length < 120) requestAnimationFrame(sample);
+    };
+    sample();
+  }, { pocket, track });
+  if (page.context().browser().browserType().name() === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    try {
+      await touch('touchStart', [start]);
+      for (let i = 1; i <= 8; i++) {
+        await touch('touchMove', [{ ...start, x: start.x + (end - start.x) * i / 8 }]);
+      }
+      await touch('touchEnd', []);
+    } finally { await cdp.detach(); }
+  } else if (pocket) {
+    // Playwright WebKit has no swipe API. Exercise the native snap and scroll listeners with a horizontal glide.
+    await page.$eval(track, deck => deck.scrollTo({ left: deck.children[1].offsetLeft - deck.children[0].offsetLeft, behavior: 'smooth' }));
+  } else {
+    await page.$eval(track, (stage, { start, end }) => {
+      for (const [type, x] of [['pointerdown', start.x], ['pointermove', end], ['pointerup', end]]) {
+        stage.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: x, clientY: start.y }));
+      }
+    }, { start, end });
+  }
+  await page.waitForTimeout(550);
+  const samples = await page.evaluate(() => window.swipeSamples);
+  const first = samples[0], last = samples.at(-1);
+  assert.notEqual(last.active, first.active, `${track}: the gesture changes the card`);
+  if (pocket) assert.ok(last.left > first.left, 'the Pocket track moves horizontally');
+  for (const [i, frame] of samples.entries()) {
+    assert.ok(frame.fixed.every((value, j) => Math.abs(value - first.fixed[j]) < .5),
+      `${track}: card size, picks, surrounding positions and document scroll stay fixed in frame ${i}`);
+  }
+}
 export const pageRuns = {
   // The all-games page: cards, filters, layout, motion, language and the redirect from the retired experiments page.
   async experiments(page, { base, until }) {
@@ -680,12 +760,10 @@ export const pageRuns = {
         const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), name = document.querySelector('.trailer .slide .name').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect(), h1 = document.querySelector('h1'), list = document.querySelector('#view').getBoundingClientRect();
           return { wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, list: list.left >= 0 && list.right <= innerWidth && list.height >= 44, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
         assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, list: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
-        // 2026-12-04 (owner: "Keep games one line there"): the strip is one row. 2026-12-15 (owner: "a weird scroll"): nine
-        // picks fixed at 44 px were a few pixels wider than most phones, so the strip slid and cut the last one. Held here: the picks
-        // share the width (at least 35 px wide and 44 px tall), the strip does not scroll, and every pick is fully on the screen.
+        // The picks have 44 px targets. Two rows hold all games, with no sideways scroll or clipped pick.
         assert.equal(await page.evaluate(() => { const strip = document.querySelector('.trailer .dots'), s = strip.getBoundingClientRect(), inside = e => { const r = e.getBoundingClientRect(); return r.left >= -.5 && r.right <= innerWidth + .5; }, dots = [...strip.querySelectorAll('.dot')];
-          const big = dots.every(e => { const r = e.getBoundingClientRect(); return r.width >= 35 && r.height >= 44; });
-          return big && dots.every(inside) && strip.scrollWidth <= strip.clientWidth && s.left >= -.5 && s.right <= innerWidth + .5 && document.documentElement.scrollWidth <= document.documentElement.clientWidth; }), true, `${width} px wide, ${lang}, Trailer: every pick in the strip whole on the screen in one row that does not scroll (Play is part of the card link)`);
+          const big = dots.every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; });
+          return big && dots.every(inside) && strip.scrollWidth <= strip.clientWidth && s.left >= -.5 && s.right <= innerWidth + .5 && document.documentElement.scrollWidth <= document.documentElement.clientWidth; }), true, `${width} px wide, ${lang}, Trailer: every pick in the strip whole on the screen without a scroll (Play is part of the card link)`);
         const cover = await page.evaluate(() => { const s = document.querySelector('.trailer .slide .shot').getBoundingClientRect(), t = document.querySelector('.trailer .slide .text').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect();
           const w = Math.max(0, Math.min(s.right, t.right) - Math.max(s.left, t.left)), h = Math.max(0, Math.min(s.bottom, t.bottom) - Math.max(s.top, t.top)); return { share: w * h / (s.width * s.height), play: go.bottom <= innerHeight }; });
         assert.ok(cover.share <= 0.3 && cover.play, `${width} px wide, ${lang}, Trailer: the words cover ${Math.round(cover.share * 100)}% of the picture (at most 30%) and Play is on the first screen`);
@@ -884,6 +962,25 @@ export const pageRuns = {
         if (played) assert.deepEqual(got.spots, spots[width + who], `${at}: a played game's picture sits where an unplayed one does`); else spots[width + who] = got.spots;
       }
     }
+    for (const lang of ['en', 'tr']) {
+      await page.setViewportSize({ width: 390, height: 660 });
+      await page.goto(`${base}/?lang=${lang}`);
+      await page.waitForSelector('.trailer .slide');
+      await cardCopy(page, '.trailer .slide .line', MAIN.map(([href, , en]) => [href, lang === 'en' ? en : FACTS[href.slice(1, -1)].tr]));
+      await swipeCards(page, false);
+      await page.setViewportSize({ width: 360, height: 660 });
+      await page.goto(`${base}/?who=friend&lang=${lang}`);
+      await page.waitForSelector('#also a');
+      const row = await page.$eval('#also', el => {
+        const links = [...el.querySelectorAll('a')].map(a => a.getBoundingClientRect());
+        const tab = document.querySelector('#rooms').getBoundingClientRect();
+        el.scrollLeft = el.scrollWidth;
+        return { height: el.offsetHeight, oneRow: links.every(r => r.top === links[0].top && r.height >= 44 && r.width >= 44),
+          lastReachable: el.lastElementChild.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1,
+          slides: el.scrollLeft > 0, fits: el.getBoundingClientRect().bottom <= tab.top && document.documentElement.scrollHeight <= innerHeight };
+      });
+      assert.deepEqual(row, { height: 44, oneRow: true, lastReachable: true, slides: true, fits: true }, `With a friend at 360 by 660, ${lang}`);
+    }
   },
   // The four rooms (owner, 2026-12-16): one bar at the top, one along the bottom, and each room on one screen that does not
   // scroll (his words on 2026-12-15: "The games list has a tiny scroll again on the home page, and I don't like that"). Every
@@ -970,14 +1067,13 @@ export const pageRuns = {
     }, [day, H]);
     await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`${base}/?lang=en`); await ready();
     assert.deepEqual((await hub()).cont, ['ring', 'lantern', 'kitchen'], 'the timed run first, then saves without a time in catalog order');
-    // The visit streak (owner, 2026-12-09): nothing on day one; with yesterday's record of two days, "3 days in a row"
-    // under the row's label, inside the row's height.
-    assert.equal(await page.isHidden('#contDay'), true, 'day one says nothing');
+    // A returning visitor's legacy record keeps its format, and Continue shows no streak.
+    assert.doesNotMatch(await page.textContent('#cont'), /days? in a row|gün üst üste/);
     { const rowBottom = (await screen()).cont;
       await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; localStorage.setItem('hub:streak', JSON.stringify({ last: day, run: 2 })); });
       await page.reload(); await ready();
-      assert.equal(await page.textContent('#contDay'), '3 days in a row');
-      assert.equal((await screen()).cont, rowBottom, 'the days in a row add no height');
+      assert.doesNotMatch(await page.textContent('#cont'), /days? in a row|gün üst üste/);
+      assert.equal((await screen()).cont, rowBottom, 'the legacy record adds no height');
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hub:streak')).run), 3); }
     await page.route('**/haul/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Haul</title><p>Haul</p>' }));
     await page.evaluate(() => { window.backFromCache = false; addEventListener('pageshow', e => { if (e.persisted) window.backFromCache = true; }); });
@@ -1712,6 +1808,46 @@ export const pageRuns = {
     await page.waitForURL(url => url.pathname === '/small/'); await until(page, () => window.smallState, 'back on the home by the link');
     assert.equal(new URL(page.url()).searchParams.get('day'), DAY, 'the link went back in history (the home keeps its address and place)');
     assert.equal(await page.getAttribute('#stops li:nth-child(1)', 'class'), 'opened', 'the home shows the stop opened');
+    await page.evaluate(() => sessionStorage.clear());
+    for (const lang of ['en', 'tr']) {
+      await page.setViewportSize({ width: 360, height: 660 });
+      await smallGo(page, until, base, `?lang=${lang}&day=${DAY}&notice=b`);
+      const toggle = page.locator('#foot .lab-notice-more');
+      const room = () => page.evaluate(() => [scrollX, scrollY, document.documentElement.scrollHeight,
+        ...['.rtop', '#rooms', 'main', '#deck', '#tiles', '#foot'].map(selector => document.querySelector(selector).getBoundingClientRect().toJSON())]);
+      const beforeNotice = await room();
+      assert.ok(await page.$$eval('#tiles button', buttons => buttons.every(button => {
+        const { width, height } = button.getBoundingClientRect();
+        return width >= 44 && height >= 44;
+      })), `${lang}: all Pocket picks have 44 px targets`);
+      await toggle.tap();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+      assert.deepEqual(await room(), beforeNotice, `${lang}: opening the recording notice does not move the room`);
+      const panel = await page.$eval('#foot .lab-notice', el => {
+        const rect = el.getBoundingClientRect(), tabs = document.querySelector('#rooms').getBoundingClientRect();
+        const controls = [...el.querySelectorAll('a, button')].map(child => child.getBoundingClientRect());
+        const copy = el.querySelector('span');
+        return { fits: rect.x >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= tabs.top && el.scrollHeight <= el.clientHeight,
+          readable: !copy.hidden && copy.offsetHeight > 0 && copy.textContent.includes('180'),
+          targets: controls.every(r => r.width >= 44 && r.height >= 44), scrolls: document.documentElement.scrollHeight > innerHeight };
+      });
+      assert.deepEqual(panel, { fits: true, readable: true, targets: true, scrolls: false }, `${lang}: the notice fits above the tabs`);
+      await toggle.tap();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert.deepEqual(await room(), beforeNotice, `${lang}: closing the recording notice does not move the room`);
+      await page.setViewportSize({ width: 390, height: 660 });
+      await cardCopy(page, '#deck .card .line', SMALL.map(game => [game.slug, game.line[lang]]));
+      await swipeCards(page, true);
+      await page.evaluate(() => sessionStorage.removeItem('hub:small:at'));
+    }
+    const deal = n => page.evaluate(n => Array.from({ length: n }, () => {
+      document.getElementById('surprise').click();
+      const { order, at } = window.smallState();
+      return order[at];
+    }), n);
+    const half = Math.floor(SMALL.length / 2), firstHalf = await deal(half);
+    await page.reload(); await until(page, () => window.smallState, 'Pocket reloads halfway through the shuffle bag');
+    assert.deepEqual(new Set([...firstHalf, ...await deal(SMALL.length - half)]), new Set(SMALL.map(game => game.slug)), 'Surprise me reaches every Pocket game once, including across a reload');
   },
 };
 // A game's address comes from the catalogue: most are /small/<slug>/, the ten of 2026-11-29 are /<slug>/.

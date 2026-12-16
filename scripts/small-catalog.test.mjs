@@ -150,6 +150,32 @@ test('every small game has a page at its address, and the ten arrivals kept thei
   for (const game of SMALL) assert.ok(['quick', 'think', 'calm'].includes(game.kind) && game.name.en && game.line.en && game.line.tr, `${game.slug}: kind, name and both lines`);
 });
 
+test('Surprise me deals the whole Pocket catalog once per round, even across reloads', async () => {
+  const { surpriseDraw } = await import('../experiments/small/shuffle.js');
+  const slugs = SMALL.map(game => game.slug);
+  let current = slugs[0], saved;
+  for (let round = 0; round < 2; round++) {
+    const dealt = new Set();
+    for (const _ of slugs) {
+      const { slug, remaining } = surpriseDraw(slugs, saved, current, () => .42);
+      assert.notEqual(slug, current);
+      assert.ok(!dealt.has(slug), `${slug} was already dealt this round`);
+      dealt.add(slug);
+      saved = JSON.parse(JSON.stringify(remaining));
+      current = slug;
+    }
+    assert.deepEqual(dealt, new Set(slugs));
+    assert.deepEqual(saved, []);
+  }
+  const [a, b, c] = slugs;
+  const held = [a, b, c];
+  assert.deepEqual(surpriseDraw(slugs, held, a), { slug: b, remaining: [a, c] }, 'skip the card reached by hand');
+  assert.deepEqual(held, [a, b, c], 'the input bag is untouched');
+  assert.notEqual(surpriseDraw(slugs, [a], a, () => .42).slug, a, 'the only remaining card is already showing');
+  assert.equal(surpriseDraw([a], [], a).slug, null, 'a one-card view has no other card to show');
+  assert.deepEqual(surpriseDraw(slugs, ['retired-game', a, a, b], c), { slug: a, remaining: [b] }, 'discard unknown and duplicate entries');
+});
+
 test('every small game says how it is played, in the shared words', () => {
   for (const game of SMALL) {
     assert.ok(game.players !== undefined, `${game.slug}: add players (${PLAYERS.join(', ')}) to its catalog.js entry`);

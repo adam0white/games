@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { createContext, SourceTextModule } from 'node:vm';
 import { encode } from '../fox/compact.js';
+import { SMALL, playersOf } from '../small/catalog.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 // Only the DOM operations needed to dispatch hub events and inspect their output.
@@ -94,6 +95,17 @@ function loop(page) {
   page.fire(trailer, 'looping');
 }
 
+test('the trailer pauses automatic turns while a finger is on the card', async () => {
+  const p = await page();
+  const stage = p.get('main').querySelector('.slidebox');
+  loop(p);
+  assert.equal(p.timers.size, 1);
+  p.fire(stage, 'pointerdown', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 180, clientY: 30 });
+  assert.equal(p.timers.size, 0, 'a pending turn is cancelled when the drag starts');
+  p.fire(stage, 'pointercancel');
+  assert.equal(p.timers.size, 1, 'automatic turns resume after a cancelled drag');
+});
+
 test('a manual turn stays stopped after language, filter, and view redraws', async () => {
   const p = await page();
   p.fire(p.get('main').querySelector('.next'), 'click');
@@ -117,7 +129,7 @@ test('the Fox card and a saved game both lead to the same theatre', async () => 
   assert.equal(card.href, '/fox/');
   assert.equal(resume.href, card.href);
   assert.equal(card.querySelector('.name').textContent, 'The Fox Ate the Moon');
-  assert.equal(card.querySelector('.line').textContent, 'Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands.');
+  assert.equal(card.querySelector('.line').textContent, 'Tell a tale with a paper moon and use the applause to grow a theatre.');
   assert.equal(card.querySelector('.shot').dataset.loop, '/all/previews/fox-loop.webp');
   p.fire(p.get('lang'), 'click');
   p.fire(p.get('lang').nextElementSibling.children.find(b => b.dataset.lang === 'tr'), 'click');
@@ -210,12 +222,16 @@ test('no heading stands over the games, and the story games have no layout of th
   assert.equal(renderedSlugs(p, '.dot'), existingFilters.all[0], 'an old address shows the one list');
 });
 
-test('With a friend offers three two-player small games as links, and no other filter does', async () => {
-  for (const [who, n] of [['friend', 3], ['all', 0], ['story', 0], ['online', 0]]) {
+test('With a friend links every eligible Pocket game in catalog order', async () => {
+  const pairs = SMALL.filter(game => playersOf(game).some(way => way === 'same-phone' || way === 'friend-link'));
+  assert.ok(pairs.some(game => game.slug === 'pair'));
+  for (const who of ['friend', 'all', 'story', 'online']) {
     const p = await page(`?who=${who}`), links = p.get('also').querySelectorAll('a');
-    assert.equal(p.get('also').hidden, !n, who); assert.equal(links.length, n, who);
-    for (const a of links) assert.match(a.href, /^\/[a-z0-9/-]+\/$/);
+    assert.equal(p.get('also').hidden, who !== 'friend', who);
+    assert.deepEqual(links.map(a => [a.dataset.slug, a.href]), who === 'friend' ? pairs.map(game => [game.slug, game.href]) : [], who);
   }
+  const tr = await page('?who=friend&lang=tr');
+  assert.deepEqual(tr.get('also').querySelectorAll('a').map(a => [a.textContent, a.href]), pairs.map(game => [game.name.tr ?? game.name.en, game.href + '?lang=tr']));
 });
 
 test('pressing Story keeps the filter and featured game in the hub history entry', async () => {

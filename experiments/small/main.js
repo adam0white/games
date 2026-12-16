@@ -9,6 +9,7 @@ import { lab } from '../kit/lab.js';
 import { sound, musicSwitch, musicOn } from '../kit/audio.js';
 import { read, write } from '../kit/save.js';
 import { SMALL, playersOf } from './catalog.js';
+import { surpriseDraw } from './shuffle.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
 import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, night, batch } from './marks.js';
@@ -235,9 +236,10 @@ function settle() {
 function show(i, smooth = true) {
   if (view === 'tonight') return; // the deck is out of sight and has no size
   at = Math.max(0, Math.min(list.length - 1, i));
-  const card = cards()[at];
-  if (card) deck.scrollTo({ left: leftOf(card), behavior: smooth && !reduced() ? 'smooth' : 'auto' });
-  target = card && smooth ? at : null; if (target !== null) settle();
+  const card = cards()[at], glide = smooth && !reduced();
+  if (card) deck.scrollTo({ left: leftOf(card), behavior: glide ? 'smooth' : 'auto' });
+  target = card && glide ? at : null;
+  if (target !== null) settle();
   sync();
 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -275,15 +277,20 @@ deck.addEventListener('keydown', e => {
   e.preventDefault(); show(at + (e.key === 'ArrowRight' ? 1 : -1));
   cards()[at]?.querySelector('a.play')?.focus({ preventScroll: true }); // focus follows the card in view: the old link is now hidden and inert
 });
-// Surprise me: a game not played yet if there is one, never the card on screen.
+// Each deck keeps its own bag in this tab, including across reloads and trips into a game.
+const SHUFFLE = 'pocket:shuffle';
+let bags = {};
+try { bags = JSON.parse(sessionStorage.getItem(SHUFFLE)) || {}; } catch {}
 $('surprise').onclick = () => {
   if (view === 'tonight') setView('all');
-  const others = list.map((game, i) => ({ game, i })).filter(({ i }) => i !== at);
-  const fresh = others.filter(({ game }) => ['new', 'opened'].includes(mark(game.slug).cls));
-  const { game, i } = (fresh.length ? fresh : others)[Math.floor(Math.random() * (fresh.length || others.length))];
+  const { slug, remaining } = surpriseDraw(list.map(game => game.slug), bags[view], list[at]?.slug);
+  if (!slug) return;
+  bags = { ...bags, [view]: remaining };
+  try { sessionStorage.setItem(SHUFFLE, JSON.stringify(bags)); } catch {}
+  const i = list.findIndex(game => game.slug === slug);
   // The deck is shuffled (style.css .riffle) and settles on the pick; the pick itself is there at once, so a second press is not waited for.
   show(i, false); for (const [node, cls] of [[deck, 'riffle'], [$('surprise'), 'roll']]) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
-  rec.event('surprise', { slug: game.slug }); sfx.surprise();
+  rec.event('surprise', { slug }); sfx.surprise();
   const card = cards()[i]; card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
 };
 $('shareAll').onclick = async () => { rec.event('share', { what: 'all' }); if (await shareLink(homeUrl(), t('shareAllText')) === 'copied') toast('copied'); };
@@ -333,7 +340,7 @@ function startLive() { if (looping || reduced() || typeof requestAnimationFrame 
 // the deck mid-glide fires no click in phone browsers.
 let down = null;
 addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, left: deck.scrollLeft }; }, { passive: true, capture: true });
-deck.addEventListener('touchstart', () => { target = null; }, { passive: true }); // a finger on the deck takes over from the page's glide
+deck.addEventListener('touchstart', () => { target = null; clearTimeout(rest); }, { passive: true }); // the finger takes over from the scripted glide
 // A side card is brought in on the finger's release, not on click: WebKit sent no click for a tap on the sliver of
 // the next card in the phone check. The click that may follow is then swallowed, so it cannot open the game.
 let broughtIn = 0;
