@@ -197,7 +197,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
     }
   });
 
-  it('shows the deciding and answering states, pauses under the menu, and resumes the reply beat', async () => {
+  it('counts down only while she waits for you, and pauses the reply beat under the menu', async () => {
     const page = await browser.newPage({ viewport: { width: 360, height: 690 }, hasTouch: true });
     try {
       // Install before rendering so card timestamps use the same clock on slow CI.
@@ -217,22 +217,22 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       expect(await page.getByRole('dialog', { name: 'Game menu' }).isVisible()).toBe(true);
       await page.locator('#bp-close').click();
       await page.locator('.opt').first().click();
-      expect(await page.locator('#state-words').innerText()).toBe('She is answering.');
+      // What came of the choice is on the page at once, so nothing may say that she is still answering.
+      expect(await page.locator('#journal').innerText()).toContain('She was up before the second alarm.');
+      expect(await page.locator('#state-words').innerText()).toBe('');
       await page.getByRole('button', { name: 'Game menu', exact: true }).click();
       const answered = await page.locator('#clock').innerText();
       await page.clock.runFor(8000);
       expect(await page.locator('#clock').innerText()).toBe(answered);
       await page.locator('#bp-close').click();
       await page.clock.runFor(1000);
-      expect(await page.locator('#state-words').innerText()).toBe('She is answering.');
+      expect(await page.locator('#hush').count()).toBe(0);
       await page.clock.runFor(2100);
       expect(await page.locator('#state-words').innerText()).toBe('');
       await page.locator('#hurry').click();
       await page.clock.runFor(3000);
       expect(await page.locator('#state-words').innerText()).toMatch(/^\d+ seconds to suggest$/);
       await page.locator('#hush').click();
-      expect(await page.locator('#state-words').innerText()).toBe('She is answering.');
-      await page.clock.runFor(3100);
       expect(await page.locator('#state-words').innerText()).toBe('');
       expect(await page.locator('#state-words').count()).toBe(1);
     } finally {
@@ -941,7 +941,7 @@ it('opens a fully opaque menu immediately with motion enabled and labels the run
     expect(paint.animation).toBe('none');
     expect(await menu.locator('.menu-links details').getAttribute('open')).toBeNull();
     await menu.getByText('For developers', { exact: true }).click();
-    expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.12.0');
+    expect(await menu.locator('.provenance').innerText()).toContain('Week 1 · run 1 · edition 0.13.0');
   } finally {
     await page.close();
   }

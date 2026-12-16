@@ -4,7 +4,7 @@ import { type Input, isInput, replay, type Story } from './view.ts';
 export const HALIL_SAVE = 'murmur-halil-v1';
 export const FORMAT = 'murmur-halil/1';
 /** The rules these taps were made under. A save with other rules cannot be played by this code. */
-export const RULES = 'h1';
+export const RULES = 'h2';
 
 export interface HalilSave {
   format: typeof FORMAT;

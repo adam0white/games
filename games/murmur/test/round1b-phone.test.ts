@@ -141,8 +141,8 @@ it('puts the voice and its choices together on the phone', async () => {
   });
 }, 30_000);
 
-async function wednesdayDinner(page: Page) {
-  await page.evaluate(async () => {
+async function wednesday(page: Page, card: 'table-3' | 'dinner-3') {
+  await page.evaluate(async (card) => {
     const load = new Function('path', 'return import(path)') as (
       path: string,
     ) => Promise<typeof import('../src/sim/game.ts')>;
@@ -152,18 +152,18 @@ async function wednesdayDinner(page: Page) {
     for (let i = 0; i < 45; i++) {
       if (state.phase === 'evening') queueInput(state, { kind: 'next' });
       runToCard(state);
-      if (state.card?.moment === 'dinner-3') return;
+      if (state.card?.moment === card) return;
       if (state.card) queueInput(state, { kind: 'quiet' });
     }
-    throw Error('Wednesday dinner did not open');
-  });
+    throw Error(`Wednesday’s ${card} did not open`);
+  }, card);
   await page.clock.runFor(50);
 }
 
 it('keeps Wednesday dinner’s other voice clear of the choice area', async () => {
   await phone(async (page) => {
-    await wednesdayDinner(page);
-    expect(await page.locator('.scene').textContent()).toContain('Aylin’s kitchen');
+    await wednesday(page, 'dinner-3');
+    expect(await page.locator('.scene').textContent()).toContain('Mum is cutting the cake');
     await page.locator('.pull').scrollIntoViewIfNeeded();
     expect(
       await page.locator('.pull').evaluate((el) => {
@@ -180,7 +180,8 @@ it('keeps Wednesday dinner’s other voice clear of the choice area', async () =
 it('offers More for clipped scene text and keeps choices and a 72 px picture on a short phone', async () => {
   await phone(
     async (page) => {
-      await wednesdayDinner(page);
+      // Aylin's kitchen has the evening's longest words.
+      await wednesday(page, 'table-3');
       await page.clock.runFor(400);
       const copy = page.locator('.card-text');
       const more = page.getByRole('button', { name: 'More', exact: true });

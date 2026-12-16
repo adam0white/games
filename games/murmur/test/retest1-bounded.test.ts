@@ -73,8 +73,7 @@ beforeAll(() => {
     reach(s, 'late-1');
     queueInput(s, { kind: 'say', option: choice, insist: true });
     snapshots[`monday-${choice}`] = cloneState(s);
-    reach(s, 'alarm-2');
-    queueInput(s, { kind: 'say', option: 'snooze' });
+    // Tuesday's alarm has no card: she sleeps through it, and the day begins at the depot.
     reach(s, 'late-2');
     if (choice === 'truth') truth = s;
     else lie = s;
@@ -100,7 +99,7 @@ it('discloses only the new bounded renewal facts after real reading and at the u
     true,
   );
   expect(cardView(letter)?.options.map((o) => o.id)).toEqual(['sign', 'bowl']);
-  for (const version of ['0.12.0', '0.12.1', '0.12.2']) {
+  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
     const m = momentsOf(8, version).find((m) => m.id === 'letter-8');
     if (!m) throw Error(`Missing current letter in ${version}`);
     const opts = typeof m.options === 'function' ? m.options(ctxOf(letter)) : m.options;

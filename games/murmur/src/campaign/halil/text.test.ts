@@ -1,11 +1,12 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { CARDS, CAST, type Card, dayName, PHRASE } from './cards.ts';
 import { EID_TEXT, eidVersion, lastLines } from './eid.ts';
 import { line, lines } from './lines.ts';
-import { howItCame, lookBack, moments } from './lookback.ts';
+import { howItCame, leftBefore, lookBack, moments } from './lookback.ts';
 import { evening, opening } from './pages.ts';
 import { lastPicture } from './pictures.ts';
-import { type EidHow, THREADS, type Thread } from './rules.ts';
+import { canLearn, type EidHow, THREADS, type Thread } from './rules.ts';
 import { textOf, WRITTEN } from './text.ts';
 import { accepts, apply, begin, type Input, type Story } from './view.ts';
 
@@ -171,7 +172,7 @@ describe('the holiday', () => {
     }, 300);
   });
 
-  it('ends on five scenes of his own for a player who reads him', () => {
+  it('ends on five scenes of his own for a player who reads him and then leaves it to him', () => {
     let s = begin();
     const words: number[] = [];
     while (s.step.kind !== 'last') {
@@ -180,13 +181,97 @@ describe('the holiday', () => {
         const c = s.step.card;
         const own = apply(s, 'quiet').did[c.id]?.outcome === 'alone';
         const heard = accepts(s).includes('say') && apply(s, 'say').did[c.id]?.outcome === 'said';
-        input = own || !heard ? 'quiet' : 'say';
+        input = own || !heard || canLearn(s.head, c) ? 'quiet' : 'say';
         if (input === 'say') words[c.part - 1] = (words[c.part - 1] ?? 0) + 1;
       } else if (s.step.kind === 'eid-ask') input = 'quiet';
       s = apply(s, input);
     }
     expect(words).toEqual([2, 2, 1]);
     expect(Object.values(s.eid)).toEqual(['own', 'own', 'own', 'own', 'own']);
+  });
+});
+
+describe('from Ramadan 15', () => {
+  it('leaves every word of the clinic as it was, after any earlier morning and walk', () => {
+    const t = textOf('hl-3-walk');
+    const before = [undefined, 'said', 'insisted', 'alone', 'refused', 'undone'] as const;
+    const words: unknown[] = [t.yours, t.ready, t.waiting, t.look];
+    for (const walk of before)
+      for (const table of before) {
+        const s = begin();
+        for (const [id, outcome] of [
+          ['hl-2-walk', walk],
+          ['hl-3-table', table],
+        ] as const)
+          if (outcome) s.did[id] = { outcome, wording: 0, move: 'quiet', ready: false };
+        words.push(t.scene(s), t.pencil(s));
+        for (const how of ['said', 'alone', 'insisted', 'refused', 'undone'] as const)
+          words.push(t[how]?.(s, 0));
+      }
+    // Two readers are still to see these words. If this changes, they have not seen what is on the page.
+    expect(createHash('sha256').update(JSON.stringify(words)).digest('hex')).toBe(
+      'f2f9381da05fe6ef9d4bfda604ce3d0de9745169b74295dc7cdc44a0c2d4f529',
+    );
+    expect(t.brief).toBeUndefined();
+  });
+
+  it('asks only what he has not begun, always asks at the clinic, and joins the rest in order', () => {
+    let joined = 0;
+    walk((s) => {
+      if (s.step.kind === 'card' && s.step.card.part >= 3 && s.step.card.id !== 'hl-3-walk')
+        expect(accepts(s)).toContain('say');
+      if (s.step.kind === 'own') {
+        const { cards } = s.step;
+        if (cards.length > 1) joined++;
+        for (const c of cards) {
+          expect(c.id).not.toBe('hl-3-walk');
+          expect(s.did[c.id]).toMatchObject({ auto: true, move: 'quiet' });
+          const { brief } = textOf(c.id);
+          // Two or more on a page are short images. One that has no short form has the page to itself.
+          if (cards.length > 1) expect(brief, c.id).toBeDefined();
+          if (brief) {
+            const alone = s.did[c.id]?.outcome === 'alone';
+            const said = text((alone ? brief.alone : brief.undone)(s));
+            expect(said.length).toBeLessThanOrEqual(4);
+            expect(said.join(' ').split(' ').length).toBeLessThanOrEqual(60);
+          }
+        }
+      }
+      if (s.step.kind !== 'evening') return;
+      const { part } = s.step;
+      for (const c of CARDS.filter((x) => x.part === part)) expect(s.did[c.id], c.id).toBeDefined();
+    });
+    expect(joined).toBeGreaterThan(100);
+  });
+
+  it('keeps the doctor’s words about food and water whole on a short page', () => {
+    for (const id of ['hl-4-table-a', 'hl-5-table']) {
+      const t = textOf(id);
+      const water = /[^.]*two (?:glasses of water|glasses)[^.]*\./u
+        .exec(text(t.scene(begin())).join(' '))![0]
+        .trim();
+      for (const how of ['alone', 'undone'] as const)
+        expect(text(t.brief![how](begin())).join(' ')).toContain(water);
+    }
+  });
+
+  it('shows what leaving it to him came to', () => {
+    const pages = month((s, id) => {
+      const card = CARDS.find((c) => c.id === id) as Card;
+      return canLearn(s.head, card) ? 'quiet' : eager(s);
+    });
+    const end = pages.at(-1) as Story;
+    const left = CARDS.filter((c) => end.did[c.id]?.left);
+    expect(left.length).toBeGreaterThan(0);
+    for (const c of left) expect(end.did[c.id]?.outcome).toBe('undone');
+    const came = CARDS.filter((c) => leftBefore(end, c));
+    expect(came.length).toBeGreaterThan(0);
+    for (const c of came) expect(end.did[c.id]).toMatchObject({ outcome: 'alone', auto: true });
+    expect(lookBack(end)).toMatch(
+      /You left it to him on Ramadan 15\. He began to do it himself on Ramadan /u,
+    );
+    // It was a choice that worked, so the last page does not offer it as something to do differently.
+    expect(moments(end).join(' ')).not.toMatch(/Ramadan (?:15|26|30)\..*You stayed quiet too/u);
   });
 });
 
@@ -262,9 +347,11 @@ describe('what a choice leaves behind', () => {
         const card = CARDS.find((c) => m.startsWith(`${dayName(c.part)}. ${textOf(c.id).waiting}`)) as Card;
         const moves = Object.fromEntries(CARDS.map((c) => [c.id, s.did[c.id]?.move ?? 'quiet']));
         const helped = (['say', 'insist'] as const).some((input) =>
-          month(
-            (at, id) => (id === card.id && accepts(at).includes(input) ? input : moves[id]) as Input,
-          ).some((at) => /^(?:said|insisted)$/u.test(at.did[card.id]?.outcome ?? '')),
+          month((at, id) => {
+            // Another word here changes which later cards are asked at all.
+            const wanted = (id === card.id ? input : moves[id]) as Input;
+            return accepts(at).includes(wanted) ? wanted : 'quiet';
+          }).some((at) => /^(?:said|insisted)$/u.test(at.did[card.id]?.outcome ?? '')),
         );
         expect(helped, m).toBe(true);
       }

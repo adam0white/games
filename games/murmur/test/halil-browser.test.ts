@@ -1,6 +1,7 @@
 import type { Browser, Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { canLearn, readyAlone, wouldHear } from '../src/campaign/halil/rules.ts';
 import { decode, encode } from '../src/campaign/halil/save.ts';
 import { accepts, apply, begin, type Input } from '../src/campaign/halil/view.ts';
 import { launchBrowser } from './browser.ts';
@@ -144,6 +145,103 @@ describe('Halil in the browser', { timeout: 120_000 }, () => {
     expect(await firstHeld.locator('#hl-text').innerText()).toContain('The corridor has been painted.');
     expect(await firstHeld.locator('.hl-price').count()).toBe(0);
     await firstHeld.close();
+  });
+
+  it('offers to leave a thing to him, and later shows that he does it without a question', async () => {
+    const inputs: Input[] = [];
+    let s = begin();
+    const play = (stop: () => boolean) => {
+      while (!stop()) {
+        const { step, head } = s;
+        const input: Input =
+          step.kind !== 'card'
+            ? 'go'
+            : !readyAlone(head, step.card) && !canLearn(head, step.card) && wouldHear(head, step.card)
+              ? 'say'
+              : 'quiet';
+        inputs.push(input);
+        s = apply(s, input);
+      }
+    };
+    play(() => s.step.kind === 'card' && s.step.card.id === 'hl-3-door');
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await open(page, { 'murmur-halil-v1': encode(inputs) });
+    await page.locator('#hl-quiet').waitFor();
+    expect(await page.locator('#hl-quiet').innerText()).toBe('Leave it to him');
+    expect(await page.locator('#hl-note').innerText()).toContain('today he misses it');
+    await tap(page, '#hl-quiet');
+    const missed = await page.locator('#hl-text').innerText();
+    expect(missed).toContain('You leave it to him.');
+    expect(missed).toContain('Next time he may not wait for you.');
+    await page.close();
+
+    play(() => s.step.kind === 'own' && s.step.part === 4 && s.step.cards.length > 1);
+    const own = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await open(own, { 'murmur-halil-v1': encode(inputs) });
+    await own.locator('#hl-go').waitFor();
+    expect(await step(own)).toBe('own');
+    expect(await own.locator('.hl-own-part').count()).toBeGreaterThan(1);
+    expect(await own.locator('#hl-text').innerText()).toContain(
+      'You left this to him on Ramadan 15. Today he began by himself.',
+    );
+    expect(await own.locator('.hl-act').innerText()).toContain('He did not need you for this.');
+    expect(await own.locator('.hl-say, #hl-quiet').count()).toBe(0);
+    await tap(own, '#hl-go');
+    const after = decode(await stored(own, 'murmur-halil-v1'));
+    expect(after.kind === 'ok' && after.inputs.length).toBe(inputs.length + 1);
+    await own.close();
+  });
+
+  it('explains the choice to leave it to him once, and adds no remark under her notebook', async () => {
+    const reach = (stop: (s: ReturnType<typeof begin>) => boolean) => {
+      const inputs: Input[] = [];
+      let s = begin();
+      while (!stop(s)) {
+        if (inputs.length > 200) throw Error('That page did not come');
+        const { step, head } = s;
+        const input: Input =
+          step.kind !== 'card'
+            ? 'go'
+            : !readyAlone(head, step.card) && !canLearn(head, step.card) && wouldHear(head, step.card)
+              ? 'say'
+              : 'quiet';
+        inputs.push(input);
+        s = apply(s, input);
+      }
+      return encode(inputs);
+    };
+    const note = async (save: string) => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await open(page, { 'murmur-halil-v1': save });
+      await page.locator('#hl-quiet').waitFor();
+      const text = await page.locator('#hl-note').innerText();
+      await page.close();
+      return text;
+    };
+    const offers: string[] = [];
+    reach((s) => {
+      const { step, head } = s;
+      if (step.kind === 'card' && canLearn(head, step.card) && wouldHear(head, step.card))
+        if (!offers.includes(step.card.id)) offers.push(step.card.id);
+      return s.step.kind === 'last' || offers.length > 1;
+    });
+    expect(offers.length).toBe(2);
+    const at = (id: string) => reach((s) => s.step.kind === 'card' && s.step.card.id === id);
+    expect(await note(at(offers[0]!))).toContain('But next time he may begin by himself.');
+    expect(await note(at(offers[1]!))).toMatch(
+      /^Say it, and it happens today\. Leave it to him, and (?:next time|tomorrow) may be his\.$/u,
+    );
+
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await open(page, {
+      'murmur-halil-v1': reach(
+        (s) => s.step.kind === 'own' && s.step.cards.some((card) => card.id === 'hl-4-table-b'),
+      ),
+    });
+    await page.locator('#hl-go').waitFor();
+    expect(await step(page)).toBe('own');
+    expect(await page.locator('.hl-act .hl-own').count()).toBe(0);
+    await page.close();
   });
 
   it('ignores a tap that lands as the page turns', async () => {

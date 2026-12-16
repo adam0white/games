@@ -9,7 +9,8 @@ import { conversationWords, quotedWords, spokenAction } from './presentation.ts'
 import { otherChoiceWords } from './reply.ts';
 
 export interface LedHere {
-  person: Person;
+  /** One of the four people, or the thing the choice was about. */
+  person: string;
   day: string;
   yours: string;
   outcome: string;
@@ -23,7 +24,7 @@ function decided(s: GameState, person: Person, kept: boolean): string | undefine
   const last = (words: RegExp) => facts.findLast((id) => words.test(id));
   switch (person) {
     case 'Mum':
-      if (!kept) return last(/^(?:bus-\d:(?!call)|bowl-5:stay)/u);
+      if (!kept) return last(/^(?:bus-\d:(?!call)|mum-4:(?!call)|bowl-5:stay)/u);
       return completed(s, 'dinner-3:truth') ? 'dinner-3:truth' : callFacts(s).at(-1)?.id;
     case 'Aylin':
       return kept && completed(s, 'route-3:route')
@@ -31,12 +32,12 @@ function decided(s: GameState, person: Person, kept: boolean): string | undefine
         : last(/^route-3:/u);
     case 'Ece':
       return kept
-        ? (last(/^(?:mistake-2:own|lunch-3:defend|ece-4:tell)$/u) ?? last(/^(?:ece-1:talk|shadow-4:stay)$/u))
+        ? (last(/^(?:mistake-2:own|ece-4:tell)$/u) ?? last(/^(?:ece-1:talk|shadow-4:stay)$/u))
         : (last(/^ece-4:let$/u) ?? last(/^(?:mistake-2:(?:system|quiet)|ece-1:pin|shadow-4:go)$/u));
     case 'Murat':
       return ringRoad(s).told || !kept
         ? last(/^(?:late-\d:(?:lie|truth)|murat-2:(?:own|again))$/u)
-        : (last(/^late-\d:truth$/u) ?? last(/^alarm-\d:up$/u));
+        : (last(/^late-\d:truth$/u) ?? last(/^alarm-[15]:up$/u));
   }
 }
 
@@ -46,22 +47,64 @@ function yourPart(record: MomentRecord): string {
   return record.said.id === record.chosen.id ? yours : `${yours}${otherChoiceWords(record)}`;
 }
 
-/** The first week's Saturday: one choice for each person, the ones that went badly first. */
+/**
+ * The choices the later Saturdays turn on. Those weeks have no list of people kept, so each entry is simply the last
+ * thing she did about one person. The tenancy letter stands for itself.
+ */
+const LATER: Readonly<Record<2 | 3, readonly (readonly [about: string, words: RegExp])[]>> = {
+  2: [
+    ['The letter', /^letter(?:-decision)?-8:/u],
+    ['Ece', /^close-12:/u],
+    ['Aylin', /^lunch-12:/u],
+    ['Murat', /^late-(?:8|9|1[0-2]):/u],
+  ],
+  3: [
+    ['Ece', /^(?:close-19|map-(?:check-17|permission-18|place-18)):/u],
+    ['Aylin', /^(?:route-17|dance-outing-16):/u],
+    ['Murat', /^allocation-(?:open|correct)-19:/u],
+    ['The depot', /^complaint-18:/u],
+  ],
+};
+/** Whether she gave Mum her time: a kept call, or the last evening she did not call. */
+function aboutMum(s: GameState, week: 2 | 3): string | undefined {
+  const from = week === 2 ? 8 : 15;
+  const here = s.facts.filter((fact) => fact.day >= from && fact.day <= from + 4);
+  if (week === 3) {
+    const photos = here.find((fact) => fact.id.startsWith('photos-16:'));
+    if (photos) return photos.id;
+  }
+  const called = callFacts({ facts: here }).at(-1);
+  return (called ?? here.findLast((fact) => /^(?:bus-\d+|mum-attention-\d+):/u.test(fact.id)))?.id;
+}
+
+/** Saturday's list: one choice for each person. In the first week the ones that went badly come first. */
 export function choicesThatLedHere(s: GameState, records: readonly MomentRecord[]): LedHere[] {
-  if (s.phase !== 'end' || !asksAboutPeople(s)) return [];
+  if (s.phase !== 'end') return [];
+  const week = weekOf(s.day);
   const kept = peopleKept(s);
-  return [...PEOPLE]
-    .sort((a, b) => Number(kept.includes(a)) - Number(kept.includes(b)))
-    .flatMap((person) => {
-      const id = decided(s, person, kept.includes(person));
-      const record = records.findLast((r) => `${r.moment}:${r.chosen.id}` === id && r.done);
-      if (!record?.done) return [];
-      const day = DAY_NAMES[s.facts.find((fact) => fact.id === id)?.day ?? 0] ?? '';
-      const outcome = conversationWords(s, record.done.text, record.done.at);
-      const hers = record.said?.id === record.chosen.id ? quotedWords(record.chosen.ink) : '';
-      const after = hers && outcome.startsWith(hers) ? outcome.slice(hers.length).trim() : outcome;
-      return [{ person, day, yours: yourPart(record), outcome, after }];
-    });
+  const turns: (readonly [about: string, id: string | undefined])[] = asksAboutPeople(s)
+    ? [...PEOPLE]
+        .sort((a, b) => Number(kept.includes(a)) - Number(kept.includes(b)))
+        .map((person) => [person, decided(s, person, kept.includes(person))])
+    : week === 2 || week === 3
+      ? [
+          ...LATER[week].map(
+            ([about, words]) => [about, s.facts.findLast((fact) => words.test(fact.id))?.id] as const,
+          ),
+          ['Mum', aboutMum(s, week)] as const,
+        ]
+      : [];
+  const when = (id: string | undefined) => s.facts.find((fact) => fact.id === id)?.minute ?? 0;
+  if (week > 1) turns.sort((a, b) => when(a[1]) - when(b[1]));
+  return turns.flatMap(([person, id]) => {
+    const record = records.findLast((r) => `${r.moment}:${r.chosen.id}` === id && r.done);
+    if (!record?.done) return [];
+    const day = DAY_NAMES[s.facts.find((fact) => fact.id === id)?.day ?? 0] ?? '';
+    const outcome = conversationWords(s, record.done.text, record.done.at);
+    const hers = record.said?.id === record.chosen.id ? quotedWords(record.chosen.ink) : '';
+    const after = hers && outcome.startsWith(hers) ? outcome.slice(hers.length).trim() : outcome;
+    return [{ person, day, yours: yourPart(record), outcome, after }];
+  });
 }
 
 const RIGHT = 'You were right more than you were wrong.';

@@ -32,8 +32,9 @@ describe('the pictures', () => {
       if (s.step.card.thread === 'table') expect(p.spot).toBe(ready ? 1 : 0);
       seen.add(`${s.step.card.id}:${ready}`);
     }
-    // Enough months were walked to reach both poses wherever the rules allow both.
-    expect(seen.size).toBeGreaterThanOrEqual(40);
+    // Enough months were walked to reach both poses wherever the rules allow both. From Ramadan 15 a card is asked
+    // only while he waits, so each of those fourteen has one pose, and the clinic keeps its own.
+    expect(seen.size).toBeGreaterThanOrEqual(28);
   });
 
   it('ask only for places and objects the scene knows', () => {
@@ -46,11 +47,13 @@ describe('the pictures', () => {
             ? afterPicture(s, step.card).spec
             : step.kind === 'open'
               ? openingPicture(s, step.part)
-              : step.kind === 'evening'
-                ? eveningPicture(s, step.part)
-                : step.kind === 'eid'
-                  ? eidPicture(s, step.thread, s.eid[step.thread] ?? 'not')
-                  : null;
+              : step.kind === 'own'
+                ? afterPicture(s, step.cards.at(-1)!).spec
+                : step.kind === 'evening'
+                  ? eveningPicture(s, step.part)
+                  : step.kind === 'eid'
+                    ? eidPicture(s, step.thread, s.eid[step.thread] ?? 'not')
+                    : null;
       if (!spec) continue;
       const r = resolveSpec(spec);
       expect(r.place).toBe(spec.place);

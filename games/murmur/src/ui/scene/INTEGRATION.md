@@ -171,8 +171,6 @@ the current `style.css` and needs no edit there.
 
 - A sixth act, `later`, for the `deferred` verdict (a raised palm and a half step back). The brief listed
   five.
-- Rain on the bus for `bus-4` and `bus-11`. The text does not mention weather. Remove the two rules in
-  `data.ts` (`RULES`) if that is too much invention.
 - Mum is never drawn, also at `dinner-3` where the text has her at the table. Photos are never drawn.
 - The scene sits between the journal and the sheet, not inside the card, so it stays up while she answers.
 - On short phones the card's words and choices leave little room. Measured in the lab with three-choice

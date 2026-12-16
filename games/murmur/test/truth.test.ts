@@ -26,41 +26,41 @@ const anyButton = (seed: number): Player => {
   return (card) =>
     next(6) === 0 ? null : { option: card.options[next(card.options.length)]!, insist: next(4) === 0 };
 };
-const sleepsIn = Object.fromEntries([1, 2, 3, 4, 5].map((day) => [`alarm-${day}`, 'snooze']));
+const sleepsIn = { 'alarm-1': 'snooze', 'alarm-5': 'snooze' };
 
 const PLAYERS: Record<string, { seed: number; player: Player }> = {
   'says nothing': { seed: 17, player: () => null },
   'always argues with the other voice': { seed: 17, player: asks({}) },
   'calls Mum on Wednesday morning and never again': { seed: 17, player: asks({ 'note-3': 'call' }, 'pull') },
-  'calls Mum on Monday only, and owns up at the kettle': {
+  'calls Mum on Monday only, lies, and owns up on Tuesday': {
     seed: 29,
     player: asks({
       'alarm-1': 'snooze',
       'late-1': 'lie',
-      'alarm-2': 'up',
-      'murat-2': 'own',
-      'alarm-3': 'snooze',
+      'late-2': 'truth',
       'bus-2': 'scroll',
       'mistake-2': 'quiet',
       'ece-4': 'tell',
       'lunch-1': 'defend',
-      'bus-4': 'scroll',
+      'table-3': 'tell',
+      'door-3': 'mine',
+      'mum-4': 'text',
       'lunch-5': 'busy',
       'bus-5': 'scroll',
     }),
   },
-  'lies on Monday, then tells Murat every day': {
+  'lies on Monday, then tells Murat the truth': {
     seed: 17,
     player: asks({
       ...sleepsIn,
       'late-1': 'lie',
       'slump-1': 'coffee',
       'lunch-1': 'laugh',
-      'lunch-3': 'outside',
       'ece-1': 'pin',
       'route-3': 'route',
       'dinner-3': 'home',
-      'lunch-4': 'defend',
+      'door-3': 'hers',
+      'mum-4': 'scroll',
       'lunch-5': 'bowl',
       'bowl-5': 'stay',
     }),
