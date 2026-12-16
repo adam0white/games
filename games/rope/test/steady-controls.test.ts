@@ -408,3 +408,21 @@ it('lets you ask the others again once the one who fell is walking down', () => 
   d.renderSheet();
   expect(document.querySelector('.sheet')?.textContent?.match(/hear you/g)).toHaveLength(1);
 });
+
+it('starts when the page that serves the fonts never answers', { timeout: 30_000 }, async () => {
+  d.destroy();
+  localStorage.clear();
+  document.body.innerHTML = '<div id="app"></div>';
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: new Promise(() => {}) } });
+  try {
+    d = new Game(document.querySelector('#app')!);
+    const started = await Promise.race([
+      d.boot().then(() => true),
+      new Promise((done) => setTimeout(() => done(false), 15_000)),
+    ]);
+    expect(started).toBe(true);
+    expect(text('.page-title')).toContain('Five people will climb three mountains');
+  } finally {
+    Reflect.deleteProperty(document, 'fonts');
+  }
+});

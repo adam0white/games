@@ -291,7 +291,8 @@ export class Game {
     Game.owners.set(this.root, this);
     this.booted = true;
     if (this.entry === 'native') this.savedText = await nativeStore.load();
-    await document.fonts?.ready;
+    // The page that serves the fonts can be silent. The game starts without them, in the fonts of the device.
+    await Promise.race([document.fonts?.ready, new Promise((done) => setTimeout(done, 2000))]);
     if (!this.current()) return;
     const info = h('button', 'top-info', 'i');
     info.setAttribute('aria-label', 'About this part of the climb');
