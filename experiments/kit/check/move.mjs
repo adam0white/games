@@ -37,6 +37,7 @@ const env = { ASSETS, VISITS: { writeDataPoint() {} } };
 async function serve(context, phase) {
   const handler = createHandler([], [], null, DATES), clock = typeof phase === 'object' ? phase : { phase };
   handler.now = () => Date.parse(clock.phase === 'handoff' ? '2026-12-13T00:00:00Z' : '2026-12-10T00:00:00Z');
+  await context.route('https://human.adamwhite.work/**', route => route.abort());
   for (const origin of [OLD, NEW, EVIL]) await context.route(`${origin}/**`, async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.pathname.startsWith('/lab-api/') || url.pathname === '/r' || url.pathname.startsWith('/notes/')) return route.fulfill({ status: 404, body: '' });
@@ -68,7 +69,8 @@ async function seedOld(page, extra = {}) {
       'hf-lab-player': '0123456789abcdef0123456789abcdef', 'kit:src': 't1', 'kit:music': '0', 'hub:opened': '2026-12-01', 'hub:seen': '["lantern","vine"]',
       'lantern-night': '6', 'lantern-bank': '240', 'lantern-owned': '["red"]', 'lantern-start': '1', 'lantern:set:river': 'classic',
       'night-vine:save': '{"day":"2026-12-08","garden":[1,2,3]}', 'kitchen-save': '{"day":3}',
-      'hf-lab-kit-queue': '[{"game":"vine","t":1}]', 'notes.k': 'tester-link', 'hf-lab-feedback-name:glance': 'A Name', ...extra,
+      'hf-lab-kit-queue': JSON.stringify([{ r: { id: 'f'.repeat(32), player: '0123456789abcdef0123456789abcdef', game: 'vine', at: Date.now() }, n: 0 }]),
+      'notes.k': 'tester-link', 'hf-lab-feedback-name:glance': 'A Name', ...extra,
     };
     for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
     await new Promise((res, rej) => { const o = indexedDB.open('small-works-saves-hf4', 1); o.onupgradeneeded = () => o.result.createObjectStore('saves').createIndex('turn', 'turn'); o.onsuccess = () => { const tx = o.result.transaction('saves', 'readwrite'); tx.objectStore('saves').put({ cast: 'x', turn: 12 }, 'slot-1'); tx.oncomplete = () => { o.result.close(); res(); }; tx.onerror = rej; }; });
@@ -128,6 +130,7 @@ async function run(name, browserType) {
     }
     // 2. A second carry-over changes nothing, even when it runs in full (the sent marker removed first). Read on a
     //    plain file, where no game script writes keys of its own.
+    await at(page, `${OLD}/kit/move.js`);
     await page.evaluate(() => localStorage.removeItem('kit:move:sent'));
     await at(page, `${NEW}/kit/move.js`);
     const before2 = await storage(page);
@@ -239,8 +242,8 @@ async function firstVisit(name, browserType) {
     await serve(ctx, 'notice');
     const page = await ctx.newPage();
     try { await page.goto(`${NEW}${path}?labRunSource=agent`, { waitUntil: 'load', timeout: 20000 }); await page.waitForTimeout(2500); } catch { /* read what was written */ }
-    const keys = await page.evaluate(() => Object.keys(localStorage)).catch(() => []);
-    for (const key of keys) { const g = groupOf(key); if (g && g !== 'site' && g !== 'lab' && !fresh(g, key) && !(FIRST_VISIT_SAVES[g] ?? []).includes(key)) unknown.push(`${path} ${key}`); }
+    const entries = await page.evaluate(() => Object.entries(localStorage)).catch(() => []);
+    for (const [key, value] of entries) { const g = groupOf(key); if (g && g !== 'site' && g !== 'lab' && !fresh(g, key, value) && !(FIRST_VISIT_SAVES[g] ?? []).includes(key)) unknown.push(`${path} ${key}`); }
     await ctx.close();
   }
   await browser.close();

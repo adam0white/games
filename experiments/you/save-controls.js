@@ -3,7 +3,7 @@ import { MAIN } from '/experiments/catalog.js';
 import { SMALL } from '/small/catalog.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { downloadSave } from '/kit/save-export.js';
-import { ALL, backupFile, readBackup, resetGames, restoreGames, savedGames } from './local-saves.js';
+import { ALL, backupFile, readBackup, resetGames, restoreGames, savedGames, UnsupportedDatabase } from './local-saves.js';
 
 const archived = ['smallworks', 'neighbours', 'lefthand', 'warren', 'word'];
 const links = new Map([
@@ -20,6 +20,9 @@ export function saveControls({ t, lang, names, signedIn }) {
   const name = slug => names()[slug] ?? slug;
   const labels = slugs => [...slugs].map(name).join(', ');
   const say = message => { $(dialog.open ? 'reset-saves-status' : 'local-status').textContent = message; };
+  const unsupported = () => lang() === 'tr'
+    ? 'Bu kayıt veritabanları burada güvenle değiştirilemiyor. İstersen bir yedek indirebilirsin.'
+    : 'These save databases cannot be changed safely here. You can still download a backup.';
   const one = slug => new Map([[slug, groups.get(slug)]]);
   const button = (key, handler) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t(key) });
@@ -78,7 +81,7 @@ export function saveControls({ t, lang, names, signedIn }) {
     busy = true;
     $('local-saves').inert = true;
     try { await action(); }
-    catch { say(t('localFailed')); }
+    catch (error) { say(error instanceof UnsupportedDatabase ? unsupported() : t('localFailed')); }
     finally {
       await refresh();
       $('local-saves').inert = false;
@@ -102,7 +105,7 @@ export function saveControls({ t, lang, names, signedIn }) {
     work(async () => {
       let incoming;
       try { incoming = readBackup(await chosen.text()); }
-      catch { say(t('localInvalid')); return; }
+      catch (error) { say(error instanceof UnsupportedDatabase ? unsupported() : t('localInvalid')); return; }
       const { restored, kept } = await restoreGames(incoming);
       say([
         restored.length && t('localRestored', { names: labels(restored) }),

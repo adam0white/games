@@ -239,6 +239,25 @@ test('reset in a signed-in browser leaves later account progress intact and requ
   assert.ok(!srv.log.some(call => /^(DELETE|PUT) /.test(call)));
 });
 
+test('starting over after a local reset requires a choice before replacing the account save', async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '19' });
+  await sync(device, srv);
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem('lantern-night', '1');
+  const pass = await syncAccount({ storage: device, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual(pass.choices, ['lantern']);
+  assert.equal(device.getItem('lantern-night'), '1');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '19');
+  device.setItem('lantern-night', '2');
+  const options = choice => ({ storage: device, fetch: srv.fetch, version: choice.v, choice });
+  await assert.rejects(resolveConflict('lantern', 'keep', options(pass.conflicts[0])), { status: 409 });
+  const [updated] = (await sync(device, srv)).conflicts;
+  await resolveConflict('lantern', 'keep', options(updated));
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '2');
+  device.setItem('lantern-night', '3');
+  assert.deepEqual((await sync(device, srv)).sent, ['lantern']);
+});
+
 test('two devices used in turn: A plays one game, B another, both sync: nothing conflicts and both end the same', async () => {
   const srv = server();
   const a = signedIn({ 'lantern-night': '4', 'lantern-start': '1', 'kit:lang': 'tr', 'hf-lab-player': 'aaaa', 'hub:opened': '{"lantern":1}' });

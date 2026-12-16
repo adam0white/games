@@ -70,6 +70,50 @@ export function localKeys(storage, { local = [], skip = [] }) {
 
 const done = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 const settled = tx => new Promise((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onabort = tx.onerror = () => reject(tx.error ?? new Error('The save database transaction stopped.')); });
+const storeShape = os => ({
+  keyPath: os.keyPath, autoIncrement: os.autoIncrement,
+  indexes: [...os.indexNames].map(name => {
+    const ix = os.index(name);
+    return { name, keyPath: ix.keyPath, unique: ix.unique, multiEntry: ix.multiEntry };
+  }),
+});
+export function sameSchema(a, b) {
+  if (a.version !== b.version) return false;
+  const shape = db => Object.entries(db.stores).sort(([a], [b]) => a.localeCompare(b)).map(([name, store]) =>
+    [name, store.keyPath, store.autoIncrement, [...(store.indexes ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+      .map(ix => [ix.name, ix.keyPath, ix.unique, ix.multiEntry])]);
+  return JSON.stringify(shape(a)) === JSON.stringify(shape(b));
+}
+
+/** Change local keys in one task. Undo only writes that still hold the value written by this copy. */
+export function writeLocalCopy(storage, before, copy, { replace = false } = {}) {
+  const old = new Map(before), next = new Map(copy), written = new Map();
+  const restore = () => {
+    for (const [key, value] of written) {
+      if (!old.has(key) && storage.getItem(key) === value) storage.removeItem(key);
+    }
+    for (const [key, value] of written) {
+      if (old.has(key) && storage.getItem(key) === value) storage.setItem(key, old.get(key));
+    }
+  };
+  try {
+    for (const key of new Set([...old.keys(), ...next.keys()])) {
+      if (storage.getItem(key) !== (old.get(key) ?? null)) throw new Error('The local save changed.');
+    }
+    for (const [key, value] of next) {
+      storage.setItem(key, value);
+      written.set(key, value);
+    }
+    if (replace) for (const key of old.keys()) if (!next.has(key)) {
+      storage.removeItem(key);
+      written.set(key, null);
+    }
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return restore;
+}
 
 // Opens a database only if it exists: indexedDB.open() on a missing name would create an empty one.
 async function openExisting(name) {
@@ -171,10 +215,11 @@ export async function importSave(text, spec) {
  * every record. Records already there under the same key are replaced, so callers check for a save first (hasSave,
  * kit/move.js). A device whose database is at a newer version than the file keeps its version.
  */
-export async function writeDatabase(name, db, { addOnly = false } = {}) {
+export async function writeDatabase(name, db, { addOnly = false, emptyOnly = false } = {}) {
   const existing = await openExisting(name), at = existing?.version ?? 0; existing?.close();
-  const open = indexedDB.open(name, Math.max(db.version, at) || 1);
-  open.onupgradeneeded = () => {
+  const open = indexedDB.open(name, emptyOnly && at ? at : Math.max(db.version, at) || 1);
+  open.onupgradeneeded = event => {
+    if (emptyOnly && event.oldVersion) { open.transaction.abort(); return; }
     for (const [store, shape] of Object.entries(db.stores)) {
       const os = open.result.objectStoreNames.contains(store) ? open.transaction.objectStore(store) : open.result.createObjectStore(store, { keyPath: shape.keyPath ?? undefined, autoIncrement: shape.autoIncrement });
       for (const ix of shape.indexes ?? []) if (!os.indexNames.contains(ix.name)) os.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
@@ -185,16 +230,25 @@ export async function writeDatabase(name, db, { addOnly = false } = {}) {
     open.onerror = () => reject(open.error);
     open.onblocked = () => {
       open.onupgradeneeded = () => open.transaction.abort();
+      open.onsuccess = () => open.result.close();
       reject(new Error(`The save database ${name} is open in another tab.`));
     };
   });
   try {
     const expected = Object.keys(db.stores), stores = expected.filter(store => handle.objectStoreNames.contains(store));
-    if (addOnly && stores.length !== expected.length) throw new Error('The save database has different stores.');
+    if ((addOnly || emptyOnly) && stores.length !== expected.length) throw new Error('The save database has different stores.');
     if (stores.length) {
       const tx = handle.transaction(stores, 'readwrite');
-      const finished = settled(tx), method = addOnly ? 'add' : 'put';
+      const finished = settled(tx), method = addOnly || emptyOnly ? 'add' : 'put';
       try {
+        if (emptyOnly) {
+          const actual = [...handle.objectStoreNames];
+          if (actual.length !== stores.length || !sameSchema(db, { version: handle.version, stores: Object.fromEntries(actual.map(store => [store, storeShape(tx.objectStore(store))])) })) {
+            throw new Error('The save database has a different schema.');
+          }
+          const counts = await Promise.all(stores.map(store => done(tx.objectStore(store).count())));
+          if (counts.some(Boolean)) throw new Error('The save database already holds progress.');
+        }
         for (const store of stores) {
           const os = tx.objectStore(store);
           const shape = db.stores[store];
@@ -213,16 +267,36 @@ export async function writeDatabase(name, db, { addOnly = false } = {}) {
   } finally { handle.close(); }
 }
 
-/** Clear a game's records in one transaction, retaining the schema so an open tab cannot block a queued deletion. */
-export async function emptyDatabase(name) {
+/** Clear only the confirmed records, comparing inside the transaction that performs the clear. */
+export async function emptyDatabase(name, expected, still = () => true) {
   const handle = await openExisting(name);
-  if (!handle) return;
+  if (!handle) return false;
   try {
     const stores = [...handle.objectStoreNames];
-    if (!stores.length) return;
+    if (!stores.length || handle.version !== expected.version || stores.length !== Object.keys(expected.stores).length) return false;
     const tx = handle.transaction(stores, 'readwrite'), finished = settled(tx);
-    for (const store of stores) tx.objectStore(store).clear();
-    await finished;
+    const actual = Object.fromEntries(stores.map(store => [store, storeShape(tx.objectStore(store))]));
+    if (!sameSchema(expected, { version: handle.version, stores: actual })) { await finished; return false; }
+    const snapshots = Promise.all(stores.map(async store => {
+      const os = tx.objectStore(store);
+      const [keys, values] = await Promise.all([done(os.getAllKeys()), done(os.getAll())]);
+      return Promise.all(keys.map(async (key, i) => [await encode(key), await encode(values[i])]));
+    }));
+    // Encoding a Blob can finish in another task. Keep one request pending until the comparison is ready.
+    let matches;
+    snapshots.then(records => {
+      matches = records.every((list, i) => JSON.stringify(list) === JSON.stringify(expected.stores[stores[i]].records));
+    }, () => { matches = false; });
+    const check = () => {
+      tx.objectStore(stores[0]).count().onsuccess = () => {
+        if (matches === undefined) check();
+        else if (matches && still()) for (const store of stores) tx.objectStore(store).clear();
+        else { matches = false; tx.abort(); }
+      };
+    };
+    check();
+    try { await finished; } catch (error) { if (matches === false) return false; throw error; }
+    return true;
   } finally { handle.close(); }
 }
 

@@ -234,7 +234,7 @@ const afterSync = (result, fine) => {
 // "Use my account's" for a game whose database this browser lacks, or has in another shape, writes nothing: the page
 // says to open the game here first (or that it differs).
 const settle = (c, pick) => run(async () => {
-  try { return await settleConflict(c.slug, pick, c.v); } catch (error) {
+  try { return await settleConflict(c.slug, pick, c.v, { choice: c }); } catch (error) {
     if (error?.status === 409) { note = t('redrawn'); return passOnLoad(); }
     if (error?.reason) { note = t(error.reason === 'missing' ? 'openFirst' : 'differs', { names: nameOf(c.slug) }); return passOnLoad(); }
     throw error;

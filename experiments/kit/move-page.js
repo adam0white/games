@@ -17,6 +17,7 @@ const T = tr ? {
   kept: list => `Burada zaten kaydı olan oyunlar korundu: ${list}.`,
   brought: n => `${n} oyunun kaydı taşındı.`,
   left: 'Bazı büyük kayıtlar otomatik taşınamadı; eski adreste kalıyorlar.',
+  refused: list => `Şu oyunların kayıtları güvenle değiştirilemedi. İki adresteki kopyalar da duruyor: ${list}.`,
   go: 'Devam et',
   failed: 'Kayıtlar taşınamadı. Eski adresteki kayıtların silinmedi.',
   pull: 'Eski adresteki kayıtlarımı getir',
@@ -30,6 +31,7 @@ const T = tr ? {
   kept: list => `Kept the saves already here for: ${list}.`,
   brought: n => `Brought saves for ${n} ${n === 1 ? 'game' : 'games'}.`,
   left: 'Some large saves could not move on their own; they stay at the old address.',
+  refused: list => `These saves could not be safely replaced. Both addresses keep their copies: ${list}.`,
   go: 'Continue',
   failed: 'Your saves could not be moved. Nothing at the old address was deleted.',
   pull: 'Bring my saves from the old address',
@@ -91,9 +93,9 @@ async function onOld() {
 }
 
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-const startPull = (to, replace = []) => {
+const startPull = (to, replace = [], expected = {}) => {
   const n = nonce();
-  sessionStorage.setItem(PULL, JSON.stringify({ nonce: n, to, parts: [], replace }));
+  sessionStorage.setItem(PULL, JSON.stringify({ nonce: n, to, parts: [], replace, expected }));
   go(`${OLD}${MOVE_PATH}#pull=${n}&i=0&to=${enc(to)}`);
 };
 
@@ -117,7 +119,7 @@ async function onNew() {
     try {
       if (n > 0) {
         if (await digest(text) !== h.get('d')) throw new Error('move digest differs');
-        report = { ...(await importSite(await unpack(text), localStorage, { replace: state.replace ?? [] })), left };
+        report = await importSite(await unpack(text), localStorage, { replace: state.replace ?? [], expected: state.expected, left });
       }
       localStorage.setItem(DONE, JSON.stringify({ at: new Date().toISOString(), from: OLD, ...report }));
     } catch (error) { console.error(error); say(T.failed); return land(NEW + state.to, 2500); }
@@ -125,10 +127,14 @@ async function onNew() {
     const lines = [], onward = `${OLD}${MOVE_PATH}#ack=${state.nonce}&d=${h.get('d')}&s=${stable}&to=${enc(state.to)}`;
     if (report.brought.length) lines.push(T.brought(report.brought.length));
     if (report.left.length) lines.push(T.left);
-    if (!report.keptDetail?.length && !report.left.length) return go(onward);
+    if (report.refused?.length) {
+      const named = await names();
+      lines.push(T.refused([...new Set(report.refused)].map(slug => named[slug] ?? slug).join(', ')));
+    }
+    if (!report.keptDetail?.length && !report.left.length && !report.refused?.length) return go(onward);
     say(lines.join(' '));
     // A save was kept here: the player may take the old one instead (no timer; the same choice stays on /move/).
-    if (report.keptDetail?.length) await choices(report.keptDetail);
+    if (report.keptDetail?.length) await choices(report.keptDetail, report.choiceHashes);
     return land(onward, report.keptDetail?.length ? 0 : 6000);
   }
   return manual();
@@ -147,7 +153,7 @@ async function names() {
   try { return Object.fromEntries((await (await fetch('/kit/games.json', { credentials: 'omit' })).json()).games.map(g => [g.slug, g.name])); } catch { return {}; }
 }
 // One line and one button per game whose save here was kept. A press pulls again and swaps that game's save.
-async function choices(kept) {
+async function choices(kept, hashes = {}) {
   const named = await names(), list = document.createElement('div');
   list.className = 'move-choices';
   list.append(Object.assign(document.createElement('p'), { textContent: T.choose }));
@@ -156,7 +162,10 @@ async function choices(kept) {
     list.append(Object.assign(document.createElement('p'), { textContent: T.pair(name, T.progress(here), T.progress(old)) }));
     const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.useOld(name) });
     button.dataset.slug = slug;
-    button.addEventListener('click', () => { say(T.moving); startPull(MOVE_PATH, [slug]); });
+    button.addEventListener('click', () => {
+      if (!hashes[slug]) { say(T.refused(name)); return; }
+      say(T.moving); startPull(MOVE_PATH, [slug], { [slug]: hashes[slug] });
+    });
     list.append(button);
   }
   document.body.append(list);
@@ -166,7 +175,7 @@ async function choices(kept) {
 async function manual() {
   say(T.intro);
   let done = null; try { done = JSON.parse(localStorage.getItem(DONE) ?? 'null'); } catch { /* none */ }
-  if (done?.keptDetail?.length) await choices(done.keptDetail);
+  if (done?.keptDetail?.length) await choices(done.keptDetail, done.choiceHashes);
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.pull });
   button.addEventListener('click', () => startPull('/'));
   status.after(button);
