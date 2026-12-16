@@ -851,7 +851,7 @@ export const pageRuns = {
     await page.click('#lang');
     assert.deepEqual((await menu()).rows.map(r => r[1]), ['English', 'Türkçe', 'Başka bir dil iste…'], 'the request row is named in the page\'s language');
     await page.click('#topLangMenu .ask');
-    assert.deepEqual(await page.$eval('.kit-lang-dialog .discord a', a => [a.href, a.textContent, a.offsetHeight > 0]), ['https://discord.gg/nrGeCnhXFH', 'Dilini mi istiyorsun? Discord\'da sor', true], 'the form also points to the Discord channel for language requests');
+    assert.deepEqual(await page.$eval('.kit-lang-dialog .discord a', a => [a.href, a.textContent, a.offsetHeight > 0]), ['https://discord.gg/nrGeCnhXFH', 'Discord\'da bu dil hakkında daha çok şey anlat', true], 'the form also points to the Discord channel for language requests');
     await page.fill('#kit-lang-name', 'İspanyolca'); await page.click('.kit-lang-dialog [type=submit]');
     await until(page, () => /Teşekkürler/.test(document.querySelector('.kit-lang-dialog [role=status]')?.textContent || ''), 'the request is thanked');
     assert.deepEqual(asked, { lang: 'İspanyolca', page: '', cur: 'tr' }, 'only the name, the page and the language in use are sent');

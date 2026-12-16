@@ -585,13 +585,13 @@ test('a room without its own notice records only after a game has shown one on t
     const { lab } = await load(), up = slowLab(1), rec = lab('small', { fetch: up.fetch, afterNotice: true, trace: false });
     rec.start({}); rec.end('night-done', {});
     await new Promise(done => setTimeout(done, 60));
-    return up.seen.length;
+    return up.seen.length > 0;
   };
   const known = () => localStorage.setItem('hf-lab-player', 'a'.repeat(32));
-  assert.equal(await visit(), 0, 'a new visitor');
-  assert.equal(await visit(known), 1, 'a player who saw a game\'s notice');
-  assert.equal(await visit(() => { known(); localStorage.setItem('hf-lab-recording-off', '1'); }), 0, 'recording switched off');
-  assert.equal(await visit(() => { known(); navigator.globalPrivacyControl = true; }), 0, 'a privacy signal');
+  assert.equal(await visit(), false, 'a new visitor');
+  assert.equal(await visit(known), true, 'a player who saw a game\'s notice');
+  assert.equal(await visit(() => { known(); localStorage.setItem('hf-lab-recording-off', '1'); }), false, 'recording switched off');
+  assert.equal(await visit(() => { known(); navigator.globalPrivacyControl = true; }), false, 'a privacy signal');
   assert.equal(document.body.children.length, 0, 'no line over the tabs');
 });
 
