@@ -1,4 +1,4 @@
-// The Settings sheet every room opens (all/rooms.js), loaded on the press: language, the moving previews, music, the Snacks
+// The Settings sheet every room opens (all/rooms.js), loaded on the press: language, the moving previews, music, the Pocket
 // page's sounds, copies for play without a connection, and the recording switch. It sends nothing; its switches write the
 // same keys the pages' own switches do.
 import { read, write } from '../kit/save.js';

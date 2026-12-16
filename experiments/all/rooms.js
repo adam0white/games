@@ -1,5 +1,6 @@
 // The four rooms (owner, 2026-12-16: "Top bar should say our brand, and then it still has a place for account and setting
-// cog"): Games (/), Snacks (/small/), Daily (/today/) and Party (/party/). Each page writes the top bar and the tab
+// cog"). The tabs read as the site's name (owner, 2026-12-16: "Pocket Picnic (dot) Party [...] pocket being the small games and
+// picnic the default tab"): Pocket (/small/), Picnic (/), the dot, which is Daily (/today/) and holds its number, and Party (/party/). Each page writes the top bar and the tab
 // bar in its own HTML, so they hold their size and work without a script; this names them in the page's language, keeps
 // ?lang= on the tabs, opens the Settings sheet from the cog or from #settings, and puts two quiet marks on the tabs: how
 // many of today's dailies are left (or, with none left, how long until the new ones), and a dot on Party when something is new since this browser last looked there.
@@ -12,17 +13,17 @@ import { siteName } from './site.js';
 import { read, readJson, write } from '../kit/save.js';
 
 const WORDS = {
-  en: { games: 'Games', small: 'Snacks', today: 'Daily', party: 'Party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
-    settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Games page.',
-    setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Snacks page sounds', setSoundNote: 'Each game has its own Sound switch.',
+  en: { games: 'Picnic', small: 'Pocket', today: 'Daily', party: 'Party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
+    settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Picnic page.',
+    setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Pocket page sounds', setSoundNote: 'Each game has its own Sound switch.',
     setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.', about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
   // The rooms' names and "Party" (2026-12-16): this Turkish has not been read by a native speaker.
-  tr: { games: 'Oyunlar', small: 'Lokmalar', today: 'Günlük', party: 'Parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
-    settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Oyunlar sayfasındaki kısa döngüler.',
-    setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Lokmalar sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
+  tr: { games: 'Piknik', small: 'Cep', today: 'Günlük', party: 'Parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
+    settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Piknik sayfasındaki kısa döngüler.',
+    setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Cep sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
     setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.', about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
 };
-export const ROOMS = { games: '/', small: '/small/', today: '/today/', party: '/party/' };
+export const ROOMS = { small: '/small/', games: '/', today: '/today/', party: '/party/' };
 // When this browser last opened Party: a time in ms. Nothing else about the visit is kept.
 export const PARTY_SEEN = 'hub:party';
 // A cog: eight square teeth round a hub.

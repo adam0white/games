@@ -1,7 +1,7 @@
 // Every word on the home, in English and Turkish (kit/i18n.js). Same keys, same {variables} in both tables.
 export const WORDS = {
   en: {
-    title: 'Snacks', views: 'Show', viewAll: 'All {n}', viewTogether: 'With a friend', viewTonight: 'Three tonight',
+    title: 'Pocket', views: 'Show', viewAll: 'All {n}', viewTogether: 'With a friend', viewTonight: 'Three tonight',
     tonight: 'Three tonight', lead: 'Three short games, one after another. The same three for everyone, new every night.',
     warm: 'Warm up', think: 'Think', calm: 'Wind down', stop: 'Stop {n}', play: 'Play', again: 'Again',
     legend: '★ won · ✦ moved forward · ○ opened',
@@ -29,7 +29,7 @@ export const WORDS = {
     keys: 'Keyboard', 'players:solo': 'Solo', 'players:same-phone': '2 on one phone', 'players:friend-link': 'Friends by link', 'players:online': 'Online',
   },
   tr: {
-    title: 'Lokmalar', views: 'Göster', viewAll: 'Hepsi {n}', viewTogether: 'Arkadaşla', viewTonight: 'Bu gece üç',
+    title: 'Cep', views: 'Göster', viewAll: 'Hepsi {n}', viewTogether: 'Arkadaşla', viewTonight: 'Bu gece üç',
     tonight: 'Bu gece üç', lead: 'Art arda üç kısa oyun. Herkes için aynı üçlü, her gece yenisi.',
     warm: 'Isınma', think: 'Düşün', calm: 'Dinlen', stop: '{n}. durak', play: 'Oyna', again: 'Yeniden',
     legend: '★ kazandın · ✦ ilerledin · ○ açtın',

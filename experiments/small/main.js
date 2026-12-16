@@ -1,4 +1,4 @@
-// The Snacks room (/small/; "Small games" until 2026-12-16): the swipe deck of every small game with a pick for each under it, on one screen. Three
+// The Pocket room (/small/; "Small games" until 2026-12-16): the swipe deck of every small game with a pick for each under it, on one screen. Three
 // views: all of them, the ones to play with someone, and tonight's three. The bars are the site's (all/rooms.js).
 // What it saves is in marks.js; what it shows is in catalog.js, art.js and words.js.
 import { words } from '../kit/i18n.js';

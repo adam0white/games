@@ -90,7 +90,7 @@ function clubsLine() {
 // ---------- the sticker book and the games for two ----------
 const smallOnly = SMALL.filter(g => !main.some(m => m.slug === g.slug));
 const known = [...main, ...smallOnly].map(g => ({ slug: g.slug }));
-// The book's pages, in the catalogs' order, so a sticker never moves: the main and story games, then Snacks.
+// The book's pages, in the catalogs' order, so a sticker never moves: the main and story games, then Pocket's.
 const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), ...smallOnly.map(g => ({ slug: g.slug, title: g.name.en, tr: g.name.tr, play: g.href, has: false }))];
 const bookName = g => (lang() === 'tr' && g.tr) || g.title;
 let played = [];

@@ -918,7 +918,7 @@ export const pageRuns = {
     await page.evaluate(([keys, day]) => { for (const k of keys) localStorage.removeItem(k); localStorage.setItem('lantern-daily', JSON.stringify({ d: day, s: 812 })); localStorage.setItem('harvest-save', JSON.stringify({ v: 1, stars: [3], daily: { [day]: 75 } })); }, [Object.keys(everyDaily(DAYS)), DAYS]); const left = 6;
     await page.evaluate(at => localStorage.setItem('hub:seen', JSON.stringify({ at: Date.now() - 1000, prev: at })), Date.parse(NEWS[2].at) - 1000);
     await page.goto(`${base}/?lang=tr`); await until(page, () => !document.querySelector('#rooms [data-room="today"] .rmark').hidden, 'the count on the Daily tab');
-    assert.deepEqual(await page.$$eval('#rooms a', as => as.map(a => [a.getAttribute('href'), a.querySelector('.rname').textContent, a.getAttribute('aria-current')])), [['/?lang=tr', 'Oyunlar', 'page'], ['/small/?lang=tr', 'Lokmalar', null], ['/today/?lang=tr', 'Günlük', null], ['/party/?lang=tr', 'Parti', null]]);
+    assert.deepEqual(await page.$$eval('#rooms a', as => as.map(a => [a.getAttribute('href'), a.querySelector('.rname').textContent, a.getAttribute('aria-current')])), [['/small/?lang=tr', 'Cep', null], ['/?lang=tr', 'Piknik', 'page'], ['/today/?lang=tr', 'Günlük', null], ['/party/?lang=tr', 'Parti', null]]);
     assert.equal(await page.textContent('#rooms [data-room="today"] .rmark'), String(left), 'the dailies left to play'); assert.match(await page.textContent('#rooms [data-room="today"] .rsr'), /oyun kaldı$/, 'in words for a screen reader'); assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), true, 'something new since the last visit');
     await page.click('#rooms [data-room="party"]'); await until(page, () => window.partyState, 'the Party room'); await page.waitForTimeout(600);
     assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), false, 'no dot on the room you are in');
@@ -1321,7 +1321,7 @@ export const pageRuns = {
     const whole = () => page.evaluate(() => { const box = document.querySelector('#justIn').getBoundingClientRect(), rows = [...document.querySelectorAll('#justIn li')].map(l => l.getBoundingClientRect()).filter(r => r.height && r.left < box.right - 1 && r.left >= box.left - 1); return [rows.length >= 1, rows.every(r => r.bottom <= box.bottom + 1)]; });
     for (const [width, height] of [[360, 660], [390, 664], [390, 844], [1280, 720]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(120); assert.deepEqual(await whole(), [true, true], `news rows are whole at ${width} by ${height}`); }
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await page.getAttribute('#t-together', 'href'), '/small/#together', 'games for two are in Snacks');
+    assert.equal(await page.getAttribute('#t-together', 'href'), '/small/#together', 'games for two are in Pocket');
     assert.doesNotMatch(await page.textContent('main'), /Mira|Careful|onerror/, 'no player is named on the room itself');
     assert.match(await page.textContent('#t-news'), new RegExp(`${NEWS.length}`));
     // Every sheet: the press opens it and puts its address in the bar; Close, Escape, a press on the page behind and Back each close
@@ -1508,10 +1508,10 @@ export const pageRuns = {
     assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
     await until(page, () => [...document.querySelectorAll('.dailies .art-frame')].every(f => f.dataset.filled && /data:image\/svg\+xml|\.webp/.test(getComputedStyle(f).backgroundImage)), 'every daily has its picture');
     assert.equal(await page.$$eval('.art-frame', f => f.every(x => x.getAttribute('aria-hidden') === 'true' && x.textContent === '')), true, 'the pictures are hidden from screen readers and add no words');
-    // Tonight's three: the same three as the Snacks room, and a way to it.
+    // Tonight's three: the same three as the Pocket room, and a way to it.
     await page.waitForSelector('#three .three-game'); assert.equal(await page.locator('#three .three-game').count(), 3);
     const three = await page.$$eval('#three .three-game', as => as.map(a => a.dataset.slug ?? a.getAttribute('href')));
-    await page.click('#three a[href*="#tonight"]'); await until(page, () => window.smallState?.(), 'the Snacks room');
+    await page.click('#three a[href*="#tonight"]'); await until(page, () => window.smallState?.(), 'the Pocket room');
     assert.equal(await page.isVisible('#tonight'), true, 'opens on Three tonight'); assert.equal((await page.evaluate(() => window.smallState())).three.length, three.length);
     await page.goBack(); await until(page, () => window.todayState?.().pulse === 'on', 'back on Today');
     // Turkish: Lantern is Fener, and every link keeps ?lang=tr.

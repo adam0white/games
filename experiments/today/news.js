@@ -4,9 +4,12 @@
 // `pic` (optional) is the game whose picture leads the Party room while the entry is the newest; without it the game it links to.
 // Add an entry when a change players can see is merged; keep ids stable (a feed reader uses them to spot new entries).
 export const NEWS = [
+  { id: 'daily-picnic', at: '2026-12-16T02:08:18Z', pr: 1021, href: '/today/', pic: 'harvest',
+    title: { en: "The dailies lay a feast", tr: "Günlük oyunlar sofra kuruyor" },
+    text: { en: "Each daily you play brings a food to the blanket. Small games now live in Pocket, main games in Picnic, and Party has a sticker for every game.", tr: "Oynadığın her günlük oyun örtüye bir yiyecek getirir. Küçük oyunlar artık Cep'te, ana oyunlar Piknik'te; Parti'de her oyunun bir çıkartması var." } },
   { id: 'four-rooms', at: '2026-12-16T01:11:19Z', pr: 1017, href: '/party/', pic: 'lantern',
     title: { en: "Four rooms, one screen each", tr: "Dört oda, her biri tek ekran" },
-    text: { en: "Games, Snacks, Daily and Party are a press apart. Party holds the news, clubs, tables and this week's river.", tr: "Oyunlar, Lokmalar, Günlük ve Parti birer dokunuş uzakta. Haberler, kulüpler, masalar ve haftanın nehri Parti'de." } },
+    text: { en: "Pocket, Picnic, Daily and Party are a press apart. Party holds the news, clubs, tables and this week's river.", tr: "Cep, Piknik, Günlük ve Parti birer dokunuş uzakta. Haberler, kulüpler, masalar ve haftanın nehri Parti'de." } },
   { id: 'story-in-list', at: '2026-12-15T19:28:40Z', pr: 1001, href: '/', pic: 'murmur',
     title: { en: "Story games join the main list", tr: "Hikâye oyunları ana listeye katıldı" },
     text: { en: "Six games about people who can say no now stand beside the main games. The ones you open show under Continue.", tr: "Hayır diyebilen insanlar hakkında altı oyun artık ana oyunların yanında. Açtıkların Devam et satırında görünür." } },

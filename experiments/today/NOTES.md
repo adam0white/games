@@ -1,4 +1,6 @@
-# Today
+# Daily (`/today/`)
+
+Called Today until 2026-12-16. The feast, the number left and the countdown: [root notes, round two](../all/NOTES.md).
 
 ## One screen, 2026-12-16
 
