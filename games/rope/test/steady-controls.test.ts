@@ -333,7 +333,7 @@ it('says on the last page who reached a summit, who was hurt and who was late', 
   d.season.over = true;
   d.climb.promise = { hour: 13, status: 'kept' };
   d.seasonPage();
-  const words = [...document.querySelectorAll('.page h2 + p')].slice(0, 3).map((p) => p.textContent);
+  const words = [...document.querySelectorAll('.page h2 + p')].slice(1, 4).map((p) => p.textContent);
   expect(words).toEqual([
     'Nobody stood on the summit. Everyone came back before dark.',
     'Nobody stood on the summit. Oskar was badly hurt. Wren was hurt. Oskar came back after dark.',

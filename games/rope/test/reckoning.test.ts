@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type ClimbState, clock, memberState, snapshot, step } from '../src/sim/climb.ts';
+import { type ClimbState, clock, MOUNTAINS, memberState, snapshot, step } from '../src/sim/climb.ts';
+import { factsOf } from '../src/sim/debrief.ts';
+import { remembers } from '../src/sim/evening.ts';
 import { newSeason, type SeasonState } from '../src/sim/season.ts';
 import { Game } from '../src/ui/game.ts';
 import { ValleyWorker } from './valley-worker.ts';
@@ -92,7 +94,7 @@ it('says the day in words and counts nothing', async () => {
   Object.assign(c.leader, {
     high: 'col',
     turnedAt: c.day * 1440 + 13 * 60,
-    turnedWhere: { name: 'the ridge', left: 12 },
+    turnedWhere: { name: 'on the ridge', left: 12 },
   });
   c.promise = { at: c.minute, hour: 13, hearers: c.members.map((m) => m.id), status: 'kept' };
   const before = snapshot(c);
@@ -104,9 +106,16 @@ it('says the day in words and counts nothing', async () => {
   );
   // The promised turn is seen and named, with its place and its price.
   expect(page.querySelector('[data-promise-result]')?.textContent).toBe(
-    'You kept your word. You had promised to turn at 13:00. You turned at 13:00, at the ridge. The summit was about 10 minutes of walking away, and you gave it up.',
+    'You kept your word. You had promised to turn at 13:00. You turned at 13:00, on the ridge. The summit was about 10 minutes of walking away, and you gave it up.',
   );
   expect(page.querySelectorAll('[data-memory]')).toHaveLength(5);
+  // A line Tamar says on the way is not the talk you asked her for, and nobody is cheerful while one is still out.
+  c.journal.push({ at: c.minute, who: 'tamar', text: 'Tamar said, “I am not sure.”', scene: true });
+  const told = (over: object = {}) =>
+    remembers(c, { ...factsOf(c), ...over }).find((x) => x.who === 'tamar')!.text;
+  expect(told()).toContain('You turned when you had said you would');
+  expect(told({ nell: { ...factsOf(c).nell!, homeAt: null } })).toContain('Not everyone was back');
+  c.journal.pop();
   expect(snapshot(c)).toBe(before);
 });
 it('does not call a day at the hut a climb', async () => {
@@ -181,6 +190,10 @@ it('ends the season with Ezra: his place, who passed it, and what you wrote unde
   expect(went).toContain('Tamar Vale touched the rock where he had turned.');
   expect(went).toContain('Bilal’s tin is empty now.');
   expect(document.querySelector('[data-unhealed]')?.textContent).toContain('Nell went home with an injury');
+  const ridge = MOUNTAINS.kestrel!.legs.find((l) => l.from === 'shoulder')!.name;
+  expect(end({ nell: { ...top, summit: false, high: 'shoulder', turnedWhere: ridge } }, {})).toContain(
+    'Nell went on past that place.',
+  );
   const turned = end({}, { word: { hour: 13, status: 'kept' } });
   expect(turned).toContain('This summer nobody came as far as he did.');
   expect(turned).toContain('We turned at 13:00, because I had said we would.');

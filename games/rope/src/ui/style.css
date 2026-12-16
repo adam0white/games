@@ -1955,7 +1955,7 @@ body {
   line-height: 1.15;
 }
 .page .ezra {
-  margin-top: 28px;
-  padding-top: 8px;
-  border-top: 2px solid var(--ink);
+  margin: 12px 0 28px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
 }

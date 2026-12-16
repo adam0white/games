@@ -151,7 +151,7 @@ export interface LeaderState {
   /** Route chosen at the fork: the leg id up from the fork. */
   route: string | null;
   turnedAt: number | null;
-  /** Where the leader turned for home: the map's words, and the minutes of walking that were left to the summit. */
+  /** Where the leader turned for home, as "at the low pass" or "on the ridge", and the minutes of walking that were left to the summit. */
   turnedWhere?: { name: string; left: number };
   /** Highest place reached, and the summit, if the leader stood on it. */
   high?: string;
@@ -1741,7 +1741,7 @@ function leaderGo(s: ClimbState, m: Mountain, dir: 'up' | 'down' | 'stop', via?:
     if (L.turnedAt === null && L.path.length > 0) {
       L.turnedAt = s.minute;
       L.turnedWhere = {
-        name: routeName(pos.place ? placeOf(m, pos.place) : lg),
+        name: pos.place ? `at ${routeName(placeOf(m, pos.place))}` : `on ${routeName(lg)}`,
         left: minutesToSummit(m, pos, L.route),
       };
     }

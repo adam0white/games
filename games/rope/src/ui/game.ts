@@ -1281,6 +1281,8 @@ export class Game {
   private placeOf(j: ClimbState['journal'][number]): string {
     const c = this.climb;
     const m = MOUNTAINS[c.mountain];
+    // The day's first lines are told at the hut, also when somebody has set off by the time you read them.
+    if (j.at <= c.startMinute) return 'the hut';
     const pos = j.who ? memberState(c, j.who).pos : c.leader.pos;
     const here = m?.places.find((x) => x.id === pos.place) ?? m?.legs.find((x) => x.id === pos.leg);
     return here ? routeName(here) : '';
@@ -3752,7 +3754,7 @@ export class Game {
           }
           ${this.memoryRows(x.remembered, false)}
           ${x.branch ? `<p class="branch">${esc(displayText(x.branch.sentence))}</p>` : ''}
-          ${x.notes.map((n) => `<p class="hand">${esc(displayText(n))}</p>`).join('')}`;
+          ${x.notes.length ? `<details><summary>What you saw</summary>${x.notes.map((n) => `<p class="hand">${esc(displayText(n))}</p>`).join('')}</details>` : ''}`;
       })
       .join('');
     const last = this.season.history.at(-1);
@@ -3764,13 +3766,13 @@ export class Game {
     this.openPage(
       `<div class="page-body"><h1>The season</h1>
       ${this.peaksSvg(this.season.history)}
-      ${hist}
-      ${hurt ? `<p data-unhealed>${esc(hurt)}</p>` : ''}
       ${
         ezra
           ? `<section class="ezra" data-ezra><h2>Ezra</h2>${ezra.told.map((t) => `<p>${esc(t)}</p>`).join('')}<p class="caption">You wrote in the hut book, under his page:</p><p class="hand">${esc(ezra.book)}</p></section>`
           : ''
       }
+      ${hist}
+      ${hurt ? `<p data-unhealed>${esc(hurt)}</p>` : ''}
       ${this.entry === 'file' ? '<p>Progress stays in memory. Download before closing.</p>' : '<div data-season-confirm hidden><p>A new game replaces this season’s saved notebook.</p><button class="btn" data-season-yes>Start new game</button><button class="btn" data-season-no>Keep this game</button></div>'}
       </div><div class="page-actions"><div class="end-secondaries"><button class="btn" data-a="send">Feedback</button><a class="menu-link" href="https://human.adamwhite.work/lab/people/">People across games</a></div>${this.entry === 'file' ? '<button class="btn" data-file-export>Download this file session</button><button class="btn go" data-file-choose>Choose another file</button>' : '<button class="btn go" data-a="new">New game</button>'}</div>`,
       (el) => {

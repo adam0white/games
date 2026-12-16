@@ -5,6 +5,7 @@
  */
 import { type ClimbState, clock, hurtLevel, MOUNTAINS, personOf } from './climb.ts';
 import type { Facts, PersonFacts } from './debrief.ts';
+import { DISCOVERIES } from './discoveries.ts';
 import { type Mountain, place } from './mountain.ts';
 import { MEMBERS, memberOf } from './party.ts';
 
@@ -111,7 +112,7 @@ export function wordWords(you: YourDay, m: Mountain): string {
   if (word.status === 'kept') {
     const when = turnedAt !== null ? ` You turned at ${clock(turnedAt)}` : '';
     if (below)
-      return `You kept your word. You had promised to turn at ${hour}.${when}, at ${turnedWhere.name}. The summit was ${walk(turnedWhere.left)} of walking away${turnedWhere.left <= NEAR ? ', and you gave it up' : ''}.`;
+      return `You kept your word. You had promised to turn at ${hour}.${when}, ${turnedWhere.name}. The summit was ${walk(turnedWhere.left)} of walking away${turnedWhere.left <= NEAR ? ', and you gave it up' : ''}.`;
     return `You kept your word. You had promised to turn at ${hour}.${when}${you.summitAt !== null ? ', with the summit behind you' : ''}.`;
   }
   if (word.status === 'broken')
@@ -122,6 +123,7 @@ export function wordWords(you: YourDay, m: Mountain): string {
 type Event =
   | 'night'
   | 'hurt'
+  | 'missing'
   | 'gaveUp'
   | 'kept'
   | 'broken'
@@ -133,6 +135,10 @@ type Event =
 const LINES: Record<string, Record<Event, string[]>> = {
   tamar: {
     night: ['I teach people not to spend a night like that. Now I can tell them why.'],
+    missing: [
+      'I put a lamp in the window and left it there. Not everyone was back.',
+      'I counted us at the table. The number was wrong, and I kept counting.',
+    ],
     hurt: ['I knew the step was bad, and I took it. I will think about that one.'],
     gaveUp: [
       'You turned when you had said you would, with the summit in reach. I have not always managed that.',
@@ -150,6 +156,10 @@ const LINES: Record<string, Record<Event, string[]>> = {
   },
   oskar: {
     night: ['It gets very quiet up there at night. I talked to my camera.'],
+    missing: [
+      'I kept making jokes tonight. Nobody laughed. There was an empty place at the table.',
+      'I wanted to go back out and look. I had my boots on.',
+    ],
     hurt: ['It looked worse than it was. No, that’s not true. It hurt a lot.'],
     gaveUp: ['We could see it! And you turned round. I was so angry. I am a bit less angry now.'],
     kept: ['One thing about you: when you say an hour, you mean the hour.'],
@@ -165,6 +175,10 @@ const LINES: Record<string, Record<Event, string[]>> = {
   },
   nell: {
     night: ['I told Mum I would call. I kept thinking of her phone not ringing.'],
+    missing: [
+      'I couldn’t sleep. I listened for the door.',
+      'I left the hut book open, so there would be something to write when they came in.',
+    ],
     hurt: ['I fell, and I thought: so this is what it’s like. Then it was over, and it hurt.'],
     gaveUp: [
       'You said we would turn, and we turned, even that close. I was so glad, and I didn’t dare say it.',
@@ -182,6 +196,10 @@ const LINES: Record<string, Record<Event, string[]>> = {
   },
   bilal: {
     night: ['The stove was up there with me, and the tea was down here. Think about that, friends.'],
+    missing: [
+      'I made tea for six, and some of it went cold.',
+      'I kept a plate warm all night. I would do it again.',
+    ],
     hurt: ['My bones will tell this story for a while, I think.'],
     gaveUp: ['To turn back so near, because you had said so. Ezra did that once. I thought of him.'],
     kept: ['You said an hour and you kept it. The tea tastes better for it.'],
@@ -199,6 +217,10 @@ const LINES: Record<string, Record<Event, string[]>> = {
   },
   wren: {
     night: ['It was cold. That’s all I’m saying about it.'],
+    missing: [
+      'Not everyone came back. I don’t want to talk about it.',
+      'I stood outside with a torch for a long time. It was stupid. I’d do it again.',
+    ],
     hurt: ['I’m fine. Stop looking at it.'],
     gaveUp: ['You turned. That close. I wouldn’t have. I’m still thinking about it.'],
     kept: ['You said when, and you did it. Fine. Good.'],
@@ -227,12 +249,15 @@ export function remembers(s: ClimbState, facts: Facts, said: string[] = []): Mem
       const asked = s.inputs[l.input];
       return l.who === id && l.verdict === 'complied' && asked?.t === 'say' && asked.force === 'insist';
     });
-    const talked = s.journal.some((j) => j.who === id && j.scene && j.text.includes(' said, “'));
+    const talked = s.journal.some(
+      (j) => j.who === id && !!DISCOVERIES[id] && j.text.includes(DISCOVERIES[id].clue),
+    );
     const level = hurtLevel(f.hurt);
     const happened: [Event, boolean][] = [
       ['stayed', !!f.stayed],
       ['night', f.homeAt === null],
       ['hurt', level === 'badly' || level === 'hurt'],
+      ['missing', f.homeAt !== null && Object.values(facts).some((x) => !x.stayed && x.homeAt === null)],
       ['gaveUp', heard && you.word?.status === 'kept' && near && !f.summit],
       ['broken', heard && you.word?.status === 'broken'],
       ['summit', f.summit],
@@ -257,8 +282,13 @@ export function ezraWords(facts: Facts, you: YourDay): { told: string[]; book: s
   const ledge = place(m, EZRA).alt;
   const high = (id: string) => place(m, id).alt;
   const ids = Object.keys(facts).filter((id) => !facts[id]?.stayed);
-  const passed = ids.filter((id) => facts[id]?.summit);
-  const reached = ids.filter((id) => !facts[id]?.summit && high(facts[id]?.high ?? m.hut) >= ledge);
+  // Somebody who turned, or fell, on the ridge above the ledge had gone on past it.
+  const above = m.legs.filter((l) => l.from === EZRA).map((l) => l.name);
+  const passed = ids.filter((id) => {
+    const f = facts[id];
+    return f && (f.summit || above.includes(f.turnedWhere ?? '') || above.includes(f.hurtWhere ?? ''));
+  });
+  const reached = ids.filter((id) => !passed.includes(id) && high(facts[id]?.high ?? m.hut) >= ledge);
   const youReached = !you.pastEzra && high(you.high) >= ledge;
   const told = [
     'Two summers ago Ezra turned back at the broad ledge on Kestrel Pike, because of the wind. “I will try again next year,” he wrote in the hut book.',
@@ -276,7 +306,10 @@ export function ezraWords(facts: Facts, you: YourDay): { told: string[]; book: s
   if (bilal?.summit)
     told.push('Bilal’s tin is empty now. Ezra’s tea was drunk on the summit, from his own mug.');
   else if (bilal) told.push('Bilal’s tin is still closed. The tea in it is for the summit.');
-  const tops = [...passed.map(nameOf), ...(you.summitAt !== null ? ['I'] : [])];
+  const tops = [
+    ...ids.filter((id) => facts[id]?.summit).map(nameOf),
+    ...(you.summitAt !== null ? ['I'] : []),
+  ];
   const out = ids.filter((id) => facts[id]?.homeAt === null);
   const book = out.length
     ? `${list(out.map(nameOf))} spent the night on the mountain. In the morning we were all at the table. Ezra, I understand the wind better now.`
