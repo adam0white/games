@@ -3,7 +3,6 @@ import { expect, it } from 'vitest';
 import { kitchenOffer } from '../src/sim/hf4-authoring.ts';
 import {
   checkpoint,
-  communityRun,
   decide,
   freshCommunity,
   interrupt,

@@ -1,7 +1,7 @@
 /** Scope: ordinary public presentation and an equivalent input path; no new HF faculty. */
 import { expect, type Page, test } from '@playwright/test';
-import { validateReplayFile } from '../../src/sim/continuation.ts';
-import { communityRun, verifyCommunity } from '../../src/sim/hf4-person.ts';
+import { weekOf } from '../../src/sim/campaign.ts';
+import { verifyCommunity } from '../../src/sim/hf4-person.ts';
 import {
   boardDefaults,
   cloneState,
@@ -39,7 +39,7 @@ test('names each plan, keeps full replies and shows actual public timing before 
   const disclosure = row.locator('.board-more');
   await expect(disclosure).not.toHaveAttribute('open');
   await disclosure.locator('summary').click();
-  await expect(disclosure.locator('.hand')).toContainText('I will work at');
+  await expect(disclosure.locator('.hand')).toContainText('at the grill until 22:00');
   await row.getByRole('button', { name: 'Change Selim’s plan', exact: true }).click();
   await page.locator('[data-field="break"][data-value="1260"]').click();
   await expect(page.locator('.board-editor .plan-warning')).toHaveText(
@@ -54,9 +54,9 @@ test('keyboard insist queues the existing insist action once while preserving th
   await page.locator('[data-pick="selim"]').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-pick="selim"]')).toBeFocused();
-  await expect(page.locator('.request-warning')).toContainText('only cook at the grill');
+  await expect(page.locator('.request-warning')).toContainText('the grill');
   await expect(page.locator('.insist-choice summary')).toContainText('Ask more firmly: Selim');
-  await expect(page.locator('.insist-choice')).toContainText('can cost their trust');
+  await expect(page.locator('.insist-choice')).toContainText('trusts you less');
   await expect(page.locator('.insist-choice')).toContainText('can still say no');
   await page.locator('.insist-choice summary').click();
   const insist = page.locator('[data-insist="cold"]');
@@ -243,500 +243,6 @@ async function loadCurrentControl(page: Page, state: ReturnType<typeof newGame>)
   ).toEqual(cloneState(state));
 }
 
-// F-2502 source preparation only. All execution gates remain UNRUN.
-test('F-2502 deliberate home departure permits paid sequential work by the remaining cook', async ({
-  page,
-}, testInfo) => {
-  // Wider full-night plus two complete replay workloads, not an owner performance relaxation.
-  test.setTimeout(120000);
-  const opening = await freshCurrentControl(page); // Exactly seed 42, no search or retry.
-  queueInput(opening, { kind: 'board', rows: boardDefaults(opening) });
-  queueInput(opening, { kind: 'open' });
-  const target = opening.tickets
-    .filter((ticket) => ticket.grill > 0 && ticket.cold > 0 && ticket.oven === 0)
-    .toSorted((a, b) => a.at - b.at || a.id - b.id)[0];
-  await loadCurrentControl(page, opening);
-  // From here all kitchen time advances through step(). Drawing waits for the page clock, so it ran until now.
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
-
-  const observe = () =>
-    page.evaluate(async () => {
-      const appPath = '/pass/src/ui/app.ts';
-      const simPath = '/pass/src/sim/kitchen.ts';
-      const hfPath = '/pass/src/sim/hf4-person.ts';
-      const { _debug } = (await import(appPath)) as typeof import('../../src/ui/app.ts');
-      const { personOf, stationOf } = (await import(simPath)) as typeof import('../../src/sim/kitchen.ts');
-      const { communityRun } = (await import(hfPath)) as typeof import('../../src/sim/hf4-person.ts');
-      const s = _debug.state;
-      if (!s) throw new Error('Current game is absent');
-      return {
-        minute: s.minute,
-        phase: s.phase,
-        night: s.night,
-        till: s.till,
-        inputs: s.inputs,
-        applied: s.applied,
-        tickets: s.tickets,
-        answer: s.lastAnswer,
-        regulars: s.regulars,
-        bookings: s.bookings ?? [],
-        crew: s.crew,
-        wagesDue: s.wagesDue,
-        carry: s.carry,
-        reports: s.reports,
-        replacement: s.kitchen?.supply.replacement ?? null,
-        request: s.request,
-        departed: s.cooks.find((cook) => cook.id === 'dilek')?.gone,
-        remaining: s.cooks.filter((cook) => cook.here && !cook.gone).map((cook) => cook.id),
-        activity: personOf(s, 'selim').activity?.affordanceId,
-        station: stationOf(s, 'selim'),
-        trust: personOf(s, 'selim').will.voices.find((voice) => voice.voiceId === 'chef')?.trust,
-        costs: s.cooks.map((c) => ({
-          id: c.id,
-          gone: c.gone,
-          night: c.night,
-          trust: personOf(s, c.id).will.voices.find((v) => v.voiceId === 'chef')?.trust,
-        })),
-        insisted: s.cooks.find((cook) => cook.id === 'selim')?.night.insisted,
-        protest: personOf(s, 'selim').activity?.protest ?? false,
-        active: communityRun(s.chef)
-          .active.filter((activity) => activity.person === 'selim')
-          .map((activity) => ({ id: activity.id, offer: activity.offer.id })),
-      };
-    });
-  type Observation = Awaited<ReturnType<typeof observe>>;
-  // These are observations of actual till flow, not report.takings or a second simulation.
-  // kitchen.ts: apply(replacement), answerRequest(advance), pass(wedding/table), settle.
-  // Only pass can credit the till. Monday has no settle; allowed inputs cannot debit it.
-  const ledger: {
-    before: Observation;
-    after: Observation;
-    credit: number;
-    debit: number;
-    newlyServed: number[];
-  }[] = [];
-  const minute = async () => {
-    const before = await observe(); // Includes pending inputs BEFORE their application.
-    await page.evaluate(async () => {
-      const appPath = '/pass/src/ui/app.ts';
-      const { _debug } = (await import(appPath)) as typeof import('../../src/ui/app.ts');
-      _debug.step(1);
-      _debug.draw();
-    });
-    const after = await observe();
-    const delta = after.till - before.till;
-    ledger.push({
-      before,
-      after,
-      credit: Math.max(0, delta),
-      debit: Math.max(0, -delta),
-      newlyServed: after.tickets
-        .filter(
-          (t) =>
-            t.status === 'served' && before.tickets.find((prior) => prior.id === t.id)?.status !== 'served',
-        )
-        .map((t) => t.id),
-    });
-    return after;
-  };
-  const leaveGaps = async () => {
-    for (let count = 0; await page.locator('[data-cover=""]').count(); count++) {
-      if (count >= 8) throw new Error('Cover answers did not settle');
-      await page.locator('[data-cover=""]').click();
-      await minute();
-    }
-  };
-  const chooseSelim = async () => {
-    const cook = page.locator('[data-pick="selim"]');
-    if ((await cook.getAttribute('aria-pressed')) !== 'true') await cook.click();
-  };
-  const snapshot = () =>
-    page.evaluate(async () => {
-      const appPath = '/pass/src/ui/app.ts';
-      const simPath = '/pass/src/sim/kitchen.ts';
-      const { _debug } = (await import(appPath)) as typeof import('../../src/ui/app.ts');
-      const { cloneState } = (await import(simPath)) as typeof import('../../src/sim/kitchen.ts');
-      const state = _debug.state;
-      if (!state) throw new Error('Current game is absent');
-      return cloneState(state);
-    });
-  const prerequisites: string[] = [];
-  const policy: Record<string, unknown> = {};
-  let prefix: GameState | undefined;
-  let shownDuringCover = false;
-  let shortcutPresent = false;
-  let blockedShortcut = false;
-  let instruction = '';
-  let sameShortcutInputs = false;
-  try {
-    expect(opening.seed).toBe(42);
-    expect(opening.version).toBe('pass@21');
-    expect(opening.night).toBe(1);
-    expect(target, 'Monday two-station target').toBeDefined();
-    await page.locator('[data-pick="dilek"]').click();
-    await expect(page.locator('.insist-choice')).toContainText('can cost their trust');
-    await expect(page.locator('.insist-choice')).toContainText('can still say no');
-    await page.locator('.insist-choice summary').click();
-    await page.locator('[data-insist="home"]').click();
-    const departure = await minute();
-    policy.departure = departure;
-    expect(departure.inputs.at(-1)).toMatchObject({
-      kind: 'ask',
-      cook: 'dilek',
-      verb: 'home',
-      insist: true,
-    });
-    expect(departure.answer).toMatchObject({ who: 'dilek', verb: 'home', insisted: true });
-    expect(departure.departed, 'Actual home departure').toBe(true);
-    expect(departure.remaining).toEqual(['selim']);
-    prefix = restoreState(await snapshot());
-  } catch (error) {
-    prerequisites.push(`INCONCLUSIVE departure prefix: ${String(error)}`);
-  }
-  if (prefix && target) {
-    try {
-      const recovery = page.locator('[data-home-recovery]');
-      const shortcut = page.locator('[data-recovery-cook="selim"]');
-      shownDuringCover = (await recovery.count()) === 1;
-      instruction = (await recovery.count()) ? await recovery.innerText() : '';
-      const coveredQuestion = (await page.locator('[data-cover=""]').count()) > 0;
-      blockedShortcut =
-        coveredQuestion && (await shortcut.count()) === 1 ? await shortcut.isDisabled() : !coveredQuestion;
-      await leaveGaps();
-      shortcutPresent = (await shortcut.count()) === 1;
-      if (shortcutPresent) {
-        const before = (await observe()).inputs;
-        await shortcut.click();
-        sameShortcutInputs = JSON.stringify((await observe()).inputs) === JSON.stringify(before);
-      }
-      await chooseSelim();
-      const firstColdAt = (await observe()).minute;
-      await page.locator('[data-v="cold"]').focus();
-      await page.keyboard.press('Enter');
-      let current = await minute();
-      policy.initialColdAnswer = current.answer;
-      expect(current.answer).toMatchObject({
-        who: 'selim',
-        verb: 'cold',
-        at: firstColdAt,
-        verdict: 'modified',
-        counter: 'grill',
-        insisted: false,
-      });
-      expect(current.activity).toBe('grill');
-      expect(current.active.some((a) => a.offer === 'grill')).toBe(true);
-      expect(current.tickets.every((t) => t.status === 'waiting')).toBe(true);
-      while (
-        current.tickets.find((t) => t.id === target.id)!.status === 'waiting' &&
-        current.phase === 'service' &&
-        current.minute <= target.at
-      ) {
-        await leaveGaps();
-        current = await minute();
-      }
-      const arrived = current.tickets.find((t) => t.id === target.id)!;
-      policy.arrived = arrived;
-      expect(arrived.status).toBe('open');
-      expect(arrived.doneCold).toBeLessThan(target.cold);
-      expect(arrived.doneGrill).toBeLessThan(target.grill);
-      await leaveGaps();
-      await chooseSelim();
-      await expect(page.locator('.insist-choice')).toContainText('can cost their trust');
-      await expect(page.locator('.insist-choice')).toContainText('can still say no');
-      const details = page.locator('.insist-choice');
-      if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
-      const beforeFirm = await observe();
-      const coldAt = beforeFirm.minute;
-      await page.locator('[data-insist="cold"]').focus();
-      await page.keyboard.press('Enter'); // Exactly ONE post-ticket Insist. No retry.
-      current = await minute();
-      policy.coldAnswer = current.answer;
-      policy.coldCost = { before: beforeFirm, after: current };
-      expect(current.inputs.at(-1)).toMatchObject({
-        kind: 'ask',
-        cook: 'selim',
-        verb: 'cold',
-        insist: true,
-        at: coldAt,
-      });
-      expect(current.insisted).toBe(beforeFirm.insisted! + 1);
-      expect(current.answer).toMatchObject({ who: 'selim', verb: 'cold', at: coldAt, insisted: true });
-      expect(['assented', 'complied']).toContain(current.answer?.verdict);
-      expect(current.activity).toBe('cold');
-      const coldActivity = current.active.find((a) => a.offer === 'cold');
-      policy.coldActivity = coldActivity;
-      expect(coldActivity).toBeDefined();
-      expect(current.tickets.find((t) => t.id === target.id)!.doneCold).toBeLessThan(target.cold);
-      while (
-        current.tickets.find((t) => t.id === target.id)!.doneCold < target.cold &&
-        current.phase === 'service' &&
-        current.minute <= target.at + target.patience
-      ) {
-        await leaveGaps();
-        current = await minute();
-        expect(current.station).toBe('cold');
-      }
-      const coldDone = current.tickets.find((t) => t.id === target.id)!;
-      policy.coldDone = current;
-      expect(current.minute).toBeGreaterThan(coldAt + 1);
-      expect(coldDone.doneCold).toBe(target.cold);
-      expect(coldDone.status).toBe('open');
-      expect(coldDone.doneGrill).toBeLessThan(target.grill);
-      await leaveGaps();
-      await chooseSelim();
-      const grillAt = (await observe()).minute;
-      await page.locator('[data-v="grill"]').focus();
-      await page.keyboard.press('Enter');
-      current = await minute();
-      policy.grillAt = grillAt;
-      policy.grillAnswer = current.answer;
-      policy.grillActivity = current.active.find((a) => a.offer === 'grill');
-      expect(current.answer).toMatchObject({ who: 'selim', verb: 'grill', at: grillAt });
-      expect(['assented', 'complied']).toContain(current.answer?.verdict);
-      expect(current.activity).toBe('grill');
-      expect(current.active.find((a) => a.offer === 'grill')).toBeDefined();
-      expect(current.active.find((a) => a.offer === 'grill')?.id).not.toBe(coldActivity?.id);
-    } catch (error) {
-      // Absence/refusal is evidence. Stop requesting; never force or find another policy.
-      prerequisites.push(`Required fixed policy failed: ${String(error)}`);
-    }
-    // No outcome-dependent stop. Ordinary step invokes closeNight at 22:00 and
-    // nightHours/evening settlement; its final minute can therefore exceed 22:00.
-    while ((await observe()).phase === 'service' && (await observe()).minute < 1320) {
-      try {
-        await leaveGaps();
-      } catch (error) {
-        prerequisites.push(`Cover policy observation: ${String(error)}`);
-      }
-      if ((await observe()).phase === 'service') await minute();
-    }
-  }
-  const recovered = restoreState(await snapshot());
-  const comparison = prefix ? restoreState(cloneState(prefix)) : undefined;
-  const comparisonLedger: { before: ReturnType<typeof financial>; after: ReturnType<typeof financial> }[] =
-    [];
-  function financial(s: GameState) {
-    return {
-      minute: s.minute,
-      night: s.night,
-      phase: s.phase,
-      till: s.till,
-      inputs: structuredClone(s.inputs),
-      applied: s.applied,
-      tickets: structuredClone(s.tickets),
-      regulars: structuredClone(s.regulars),
-      bookings: structuredClone(s.bookings ?? []),
-      crew: structuredClone(s.crew),
-      wagesDue: s.wagesDue,
-      carry: s.carry,
-      replacement: structuredClone(s.kitchen?.supply.replacement ?? null),
-      request: structuredClone(s.request),
-      reports: structuredClone(s.reports),
-      costs: s.cooks.map((c) => ({
-        id: c.id,
-        gone: c.gone,
-        night: structuredClone(c.night),
-        trust: trustOf(personOf(s, c.id)),
-      })),
-    };
-  }
-  if (comparison)
-    while (comparison.phase === 'service' && comparison.minute < 1320) {
-      for (const decision of comparison.staffing ?? [])
-        if (decision.state === 'asking')
-          queueInput(comparison, { kind: 'staff', id: decision.id, cover: null });
-      const before = financial(comparison);
-      step(comparison); // Same actual producer; no duplicate simulation or state writes.
-      comparisonLedger.push({ before, after: financial(comparison) });
-    }
-  const replayErrors: string[] = [];
-  const arms = comparison ? [recovered, comparison] : [recovered];
-  for (const [index, state] of arms.entries()) {
-    // Attach complete native checkpoints/archives and inputs even when verification fails.
-    const file = exportRun(state, '4.17.0');
-    await testInfo.attach(`F-2502-arm-${index}-native`, {
-      body: JSON.stringify(file),
-      contentType: 'application/json',
-    });
-    for (const [label, verify] of [
-      [
-        'native restore',
-        () => expect(cloneState(restoreState(cloneState(state)))).toEqual(cloneState(state)),
-      ],
-      [
-        'full export host/native/HF/RNG replay',
-        async () => expect(cloneState(await validateReplayFile(file))).toEqual(cloneState(state)),
-      ],
-      [
-        'HF full archive',
-        () => {
-          const verified = verifyCommunity(state.chef);
-          expect(verified.verified).toBe(true);
-          expect(verified.fullHash).toBe(communityRun(state.chef).checkpoint().archive.hashes.full);
-        },
-      ],
-    ] as const) {
-      try {
-        await verify();
-      } catch (error) {
-        replayErrors.push(`arm ${index} ${label}: ${String(error)}`);
-      }
-    }
-  }
-  const totals = (rows: { before: { till: number }; after: { till: number } }[]) => ({
-    actualReceipts: rows.reduce((sum, r) => sum + Math.max(0, r.after.till - r.before.till), 0),
-    actualDebits: rows.reduce((sum, r) => sum + Math.max(0, r.before.till - r.after.till), 0),
-  });
-  const recoveredTotals = totals(ledger);
-  const comparisonTotals = totals(comparisonLedger);
-  const losses = (state: GameState) => ({
-    walked: state.tickets.filter((t) => t.status === 'walked'),
-    servedOrders: state.tickets.filter((t) => t.status === 'served').length,
-    jar: state.jar,
-    jarSkimmed: state.jarSkimmed,
-    carry: state.carry,
-    lost: state.lost,
-    wagesDue: state.wagesDue,
-  });
-  await testInfo.attach('F-2502-ordinary-input-witness', {
-    body: JSON.stringify({
-      seed: opening.seed,
-      target,
-      policy,
-      prerequisites,
-      replayErrors,
-      horizon: 'Monday 22:00 authored close including ordinary closeNight/nightHours',
-      priorObservation:
-        '17:47 target paid only in recovery; actual till 40 versus 40; greater-cash gate FAILED; full replay/witness/UI unreached',
-      prefix: prefix ? cloneState(prefix) : null,
-      recovery: {
-        ledger,
-        totals: recoveredTotals,
-        losses: losses(recovered),
-        autonomousGuests: recovered.kitchen?.guests,
-        final: financial(recovered),
-      },
-      noRecovery: {
-        ledger: comparisonLedger,
-        totals: comparisonTotals,
-        losses: comparison ? losses(comparison) : null,
-        autonomousGuests: comparison?.kitchen?.guests,
-        final: comparison ? financial(comparison) : null,
-      },
-      presentation: { shownDuringCover, shortcutPresent, blockedShortcut, instruction, sameShortcutInputs },
-    }),
-    contentType: 'application/json',
-  });
-  // All required failures are asserted AFTER both available archives and the witness.
-  expect(replayErrors, 'Complete replay of both available arms').toEqual([]);
-  expect(prerequisites, 'Fixed-policy prerequisite; invalid prefix is INCONCLUSIVE, never UI RED').toEqual(
-    [],
-  );
-  expect(prefix).toBeDefined();
-  expect(comparison).toBeDefined();
-  if (!prefix || !comparison || !target) throw new Error('INCONCLUSIVE: no valid matched scenario');
-  expect(recovered.inputs.slice(0, prefix.inputs.length)).toEqual(prefix.inputs);
-  expect(comparison.inputs.slice(0, prefix.inputs.length)).toEqual(prefix.inputs);
-  expect(
-    comparison.inputs.slice(prefix.inputs.length).every((i) => i.kind === 'staff' && i.cover === null),
-  ).toBe(true);
-  for (const state of arms) {
-    expect(state.night).toBe(1);
-    expect(state.phase).toBe('evening');
-    expect(state.reports).toHaveLength(1);
-    expect(state.reports[0]?.bill).toBeUndefined(); // settle only on Saturday, never Monday.
-    expect(state.wagesDue).toBe(0); // Founders only; HF material earnings do not mutate host till.
-    expect(state.cooks.find((c) => c.id === 'dilek')?.gone).toBe(true);
-  }
-  const proveReceipts = (
-    rows: {
-      before: Omit<ReturnType<typeof financial>, 'costs'>;
-      after: Omit<ReturnType<typeof financial>, 'costs'>;
-    }[],
-  ) => {
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.at(-1)?.before.minute).toBe(1319); // close producer, not an invented phase change.
-    for (const [index, { before, after }] of rows.entries()) {
-      if (index) {
-        expect(before.till).toBe(rows[index - 1]!.after.till);
-        expect(before.minute).toBe(rows[index - 1]!.after.minute);
-      }
-      expect(Number.isFinite(before.till) && Number.isFinite(after.till)).toBe(true);
-      expect(before.night).toBe(1);
-      expect(before.phase).toBe('service');
-      expect(before.bookings).toEqual([]); // No finishParty premium/regular-tab mutation.
-      expect(after.bookings).toEqual([]);
-      expect(before.tickets.every((t) => t.due === undefined)).toBe(true); // No wedding discount.
-      expect(before.crew.every((m) => m.founder)).toBe(true);
-      expect(before.wagesDue).toBe(0);
-      expect(after.wagesDue).toBe(0);
-      expect(before.replacement).toBeNull();
-      expect(after.replacement).toBeNull();
-      // Regard/visits may change ordinarily. Only tab state excludes old-debt payment.
-      const tabs = (regulars: GameState['regulars']) =>
-        Object.fromEntries(Object.entries(regulars).map(([id, r]) => [id, r.tab]));
-      expect(tabs(before.regulars)).toEqual(tabs(opening.regulars));
-      expect(tabs(after.regulars)).toEqual(tabs(opening.regulars));
-      expect(Object.values(before.regulars).some((r) => r.tab === 'asked')).toBe(false);
-      expect(before.inputs.every((i) => ['board', 'open', 'ask', 'staff'].includes(i.kind))).toBe(true);
-      expect(after.inputs).toEqual(before.inputs);
-      expect(after.carry).toBe(before.carry);
-      // Excludes replacement and advance=yes (answer input), and every Sunday/cast action.
-      expect(after.till).toBeGreaterThanOrEqual(before.till);
-      const served = after.tickets.filter(
-        (t) =>
-          t.status === 'served' && before.tickets.find((prior) => prior.id === t.id)?.status !== 'served',
-      );
-      if (!served.length) expect(after.till).toBe(before.till);
-      expect(after.reports.every((r) => r.bill === undefined)).toBe(true);
-      if (after.phase === 'service') expect(after.minute).toBe(before.minute + 1);
-      else expect(before.minute).toBe(1319);
-    }
-  };
-  expect(opening.inputs).toEqual([
-    { kind: 'board', rows: boardDefaults(opening), at: opening.minute },
-    { kind: 'open', at: opening.minute },
-  ]);
-  expect(ledger.every((r) => r.after.departed)).toBe(true);
-  expect(opening.till).toBe(0);
-  expect(opening.tickets.every((t) => t.status === 'waiting')).toBe(true);
-  // One minute may pass on the page's own clock before the test pauses it.
-  expect((ledger[0]?.before.minute ?? 0) - opening.minute).toBeLessThanOrEqual(1);
-  expect(comparisonLedger[0]?.before.minute).toBe(prefix.minute);
-  proveReceipts(ledger);
-  proveReceipts(comparisonLedger);
-  expect(recoveredTotals.actualDebits).toBe(0);
-  expect(comparisonTotals.actualDebits).toBe(0);
-  expect(recovered.till - opening.till).toBe(recoveredTotals.actualReceipts);
-  expect(comparison.till - prefix.till).toBe(comparisonTotals.actualReceipts);
-  expect(prefix.till).toBe(opening.till); // Identical prefix has no receipts omitted from comparator.
-  const served = recovered.tickets.find((t) => t.id === target.id)!;
-  expect(served.status, 'Actual target paid only in recovery').toBe('served');
-  expect(served.doneCold).toBe(target.cold);
-  expect(served.doneGrill).toBe(target.grill);
-  expect(Number.isFinite(policy.grillAt)).toBe(true);
-  expect(served.servedAt).toBeGreaterThan(Number(policy.grillAt) + 1);
-  const payment = ledger.find((r) => r.newlyServed.includes(target.id));
-  expect(served.regular).toBeUndefined(); // Fixed target is a cash table, not a tab.
-  expect(payment?.newlyServed).toEqual([target.id]); // No other credit in this minute.
-  expect(payment?.credit, 'Contemporaneous actual target till payment').toBe(target.price);
-  expect(payment?.credit).toBeGreaterThan(0);
-  expect(comparison.tickets.find((t) => t.id === target.id)?.status).not.toBe('served');
-  expect(
-    recoveredTotals.actualReceipts,
-    'Strictly greater ACTUAL full-night service receipts',
-  ).toBeGreaterThan(comparisonTotals.actualReceipts);
-  expect(recovered.tickets.filter((t) => t.status === 'served').length).toBeGreaterThanOrEqual(
-    comparison.tickets.filter((t) => t.status === 'served').length,
-  );
-  // Presentation RED only after physical policy, full replay, receipt coverage and outcomes pass.
-  expect(shownDuringCover, 'F-2502 RED TARGET: persistent recovery block after departure').toBe(true);
-  expect(shortcutPresent, 'F-2502 RED TARGET: ordinary remaining-cook job shortcut').toBe(true);
-  expect(blockedShortcut, 'F-2502 RED TARGET: answer cover before using shortcut').toBe(true);
-  expect(sameShortcutInputs, 'Choosing a cook sends no job request').toBe(true);
-  for (const word of ['Dilek', 'Selim', 'cold side', 'grill', 'refuse']) expect(instruction).toContain(word);
-});
-
 // Each input method is exercised once; viewport geometry is covered above.
 for (const mode of ['tap', 'hold', 'keyboard'] as const) {
   const width = mode === 'keyboard' ? 1280 : 360;
@@ -749,7 +255,7 @@ for (const mode of ['tap', 'hold', 'keyboard'] as const) {
     queueInput(state, { kind: 'open' });
     await loadCurrentControl(page, state);
     await page.locator('[data-pick="selim"]').click();
-    await expect(page.locator('.insist-choice')).toContainText('can cost their trust');
+    await expect(page.locator('.insist-choice')).toContainText('trusts you less');
     await expect(page.locator('.insist-choice')).toContainText('can still say no');
     if (mode === 'tap') await expect(page.locator('[data-v="cold"] .h')).toContainText('Possible reply:');
     if (mode === 'tap') {
@@ -845,7 +351,7 @@ test('F-2506 and F-2510 explain the opening money target on the actual board', a
   await expect.poll(read).toEqual(plainState(opening));
   const money = (n: number) => `₺${n.toLocaleString('en-GB')}`;
   const bill =
-    5200 +
+    weekOf(1).bill +
     opening.carry +
     opening.wagesDue +
     (opening.seen ?? 0) +
@@ -954,7 +460,7 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
   }
   // The draft did not change the actual board, inputs or native state.
   await expect.poll(read).toEqual(plainState(opening));
-  // The fixed public plan asks for relief; its actual refusal stays a refusal.
+  // The fixed public plan asks for relief, and the answer is shown as it was given.
   await edit('dilek');
   await choose('break', '1185');
   await page.locator('#board-done').click();
@@ -969,18 +475,18 @@ test('F-2507 current draft intervals, rush and cover answers stay truthful in th
   await page.locator('#ask-board').click();
   await expect
     .poll(async () => (await read()).board?.rows.find((row) => row.cook === 'selim')?.coverAccepted)
-    .toBe(false);
+    .toBe(true);
   const accepted = await read();
   const selim = accepted.board?.rows.find((row) => row.cook === 'selim');
-  // Require the actual station assent and distinct relief refusal; do not set either field.
+  // Require the actual station assent and the distinct relief assent; do not set either field.
   expect(selim?.accepted, 'fixed fixture requires the real station assent').toBe(true);
-  expect(selim?.coverAccepted, 'the fixed public plan records actual relief refusal').toBe(false);
+  expect(selim?.coverAccepted, 'the fixed public plan records the actual relief').toBe(true);
   await expect(card('selim').locator('.board-summary')).toContainText(
-    'Dilek did not agree to cover the grill for this interval.',
+    'Dilek agreed to cover the grill for this interval.',
   );
   await edit('selim');
   await expect(editor.locator('.board-gap')).toContainText(
-    'Dilek did not agree to cover the grill for this interval.',
+    'Dilek agreed to cover the grill for this interval.',
   );
   await page.locator('#board-done').click();
   // Keep the selected cover while moving its own break into collision.

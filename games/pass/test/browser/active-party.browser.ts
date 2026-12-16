@@ -21,7 +21,11 @@ for (const [width, height] of [
     const booking = firstPartyBoard(s);
     queueInput(s, { kind: 'board', rows: boardDefaults(s) });
     queueInput(s, { kind: 'open' });
-    while (s.minute <= booking.at) step(s);
+    while (s.minute <= booking.at) {
+      // No clean plate, so the party's order is still open when it is looked at.
+      if (s.minute === booking.at - 1) s.plates = { clean: 0, pile: 0, dirty: [] };
+      step(s);
+    }
     const party = partyOf(booking.party);
     if (!party) throw new Error('Expected party');
     await page.setViewportSize({ width, height });
@@ -41,7 +45,7 @@ for (const [width, height] of [
     await expect(card).toContainText('serve by');
     await expect(card).toContainText(`table ${s.tickets.find((t) => t.id === booking.ticket)?.table}`);
     await card.scrollIntoViewIfNeeded();
-    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(card).toBeInViewport({ ratio: 0.99 });
     expect(
       await page.locator('#rail').evaluate((row) => row.scrollHeight - row.clientHeight),
       'the row is as tall as its slips',

@@ -123,15 +123,7 @@ import { type OpenQuestion, openQuestion, questionLine, tableChoices } from './q
 import { readyFirstSunday } from './ready-starts.ts';
 import { agreementStatus, cookRequestWarning, publicPrayerPlan } from './request-context.ts';
 import { unseenSpeech } from './speech.ts';
-import { actionableStaffing, availableStaffing } from './staffing.ts';
-import {
-  billReached,
-  journalWords,
-  noCoverWords,
-  serviceStatus,
-  tableAboutToLeave,
-  tableLost,
-} from './status.ts';
+import { billReached, journalWords, serviceStatus, tableAboutToLeave, tableLost } from './status.ts';
 import { type OpeningTill, openingTill, rememberOpeningTill } from './till.ts';
 import { gloss, lira } from './words.ts';
 import { isWorking, momentWords, painted, whileWorking } from './working.ts';
@@ -1117,7 +1109,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
   const earlyBooking =
     st.night > 3
       ? ''
-      : `<p class="early-booking${early.length ? ' early-gap' : ''}">A table comes at 18:12 and leaves at 18:24 if their food is late. ${early.length ? `${early.map(esc).join(' ')} Move that meal, or choose who takes over.` : 'The grill and the cold side are both covered then.'}</p>`;
+      : `<p class="early-booking${early.length ? ' early-gap' : ''}">A table comes at 18:12 and leaves at 18:24 if their food is late. ${early.length ? early.map(esc).join(' ') : 'The grill and the cold side are both covered then.'}</p>`;
   const parties = partiesTonight(st)
     .map((booking) => {
       const party = partyOf(booking.party);
@@ -1158,7 +1150,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
   const boardScroll = app.querySelector('.board-body')?.scrollTop ?? 0;
   const editorScroll = app.querySelector('.board-editor-body')?.scrollTop ?? 0;
   let editor = '';
-  app.innerHTML = `<div class="board-page people-board">${topBar(`${planOf(st.night).title}, week ${planOf(st.night).week} · Doors open at ${clock(openAt(st.night))}`, 'board')}<p class="board-goal">Earn enough by Saturday to pay the bill. The red mark shows how full the till should be after tonight.</p>${tillBar(st)}<form id="board-form"><div class="board-body">${answered ? `<p class="board-answered" role="status">${esc(answered)}</p>` : ''}${bareNote}${earlyBooking}<div class="board-rows">${rows
+  app.innerHTML = `<div class="board-page people-board">${topBar(`${planOf(st.night).title}, week ${planOf(st.night).week} · Doors open at ${clock(openAt(st.night))}`, 'board')}<p class="board-goal">Earn enough by Saturday to pay the bill.${planOf(st.night).week === 1 ? ' Tonight the till should reach the red mark.' : ''}</p>${tillBar(st)}<form id="board-form"><div class="board-body">${answered ? `<p class="board-answered" role="status">${esc(answered)}</p>` : ''}${bareNote}${earlyBooking}<div class="board-rows">${rows
     .map((row) => {
       const answer = agreed.find((r) => r.cook === row.cook);
       const revised = changed;
@@ -1946,15 +1938,15 @@ function drawSheetContents() {
     el,
     `${crewHeader()}
     <div class="asking-line">${asking ? `<button data-question>${esc(questionLine(st, asking))} <b>Answer</b></button>` : ''}</div>
-    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}. ` : ''}${pendingCoverLine(st, selected) ?? coverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
-    <p class="request-warning">${esc(slowWords(st, selected))} ${esc(cookRequestWarning(st, selected))}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
+    <div class="station-duration">${esc(absent ? (m.left ? `${m.name} has ended their kitchen employment.` : `${m.name} has left. You can ask again at the next service.`) : `${!stationOf(st, selected) ? `Now: ${doing}. ` : ''}${coverLine(st, selected) ?? pendingCoverLine(st, selected) ?? stationRequestLine(st, selected) ?? ''}`)}</div>
+    <p class="request-warning">${esc(`${slowWords(st, selected)} ${cookRequestWarning(st, selected)}`.trim())}</p><div class="verbs" role="group" aria-label="Ask for a job">${h.list
       .map(
         (v) =>
           `<button data-v="${v.verb}" ${v.verb === stationOf(st, selected as CookId) ? 'data-now' : ''} ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>${queued && st.inputs.slice(st.applied).some((i) => i.kind === 'ask' && i.cook === selected && i.verb === v.verb) ? 'asked…' : VERB_LABEL[v.verb]}${v.verb === stationOf(st, selected as CookId) ? ' (now)' : ''}<span class="h ${v.hint?.verdict === 'refused' ? 'no' : ''} ${v.hint?.guess ? 'guess' : ''}">${absent ? 'left the kitchen' : !v.hint ? 'Guessing the reply…' : (`Possible reply: “${esc(gloss(v.hint.short))}”${v.hint.guess ? '?' : ''}`)}</span><span class="fill"></span></button>`,
       )
       .join('')}</div>
     <div class="panel-reply" role="status">${answer && answer.text !== captionSpeech(st)?.text ? `Said at ${speechTime(st, answer.at)}: ${esc(gloss(speechWords(answer)))}` : ''}</div>
-    <details class="insist-choice"><summary>Ask more firmly: ${esc(m.name)}</summary><p>${esc(m.name)} says yes more often, but works more slowly for the rest of the night and trusts you less.</p><div class="insist-jobs">${h.list.map((v) => `<button data-insist="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>Ask ${esc(m.name)} more firmly: ${VERB_LABEL[v.verb].toLowerCase()}</button>`).join('')}</div></details>
+    <details class="insist-choice"><summary>Ask more firmly: ${esc(m.name)}</summary><p>${esc(m.name)} says yes more often, but can still say no. ${esc(m.name)} then works more slowly for the rest of the night and trusts you less.</p><div class="insist-jobs">${h.list.map((v) => `<button data-insist="${v.verb}" ${waiting || absent || !attentionAvailable(st, selected as CookId) ? 'disabled' : ''}>Ask ${esc(m.name)} more firmly: ${VERB_LABEL[v.verb].toLowerCase()}</button>`).join('')}</div></details>
     ${absent ? '' : `<details class="more-asks"><summary>Talk with ${esc(m.name)}, or ask for something else</summary>`}
     ${(!absent) && inKitchen(st, selected) ? `<div class="row crew-contact"><button data-contact="check-in">Ask how they are doing (three minutes away from work)</button>${heardTopic(st, selected) ? `<button data-contact="follow-up">${heardTopic(st, selected)?.text.includes('sunset prayer') ? 'About the missed sunset prayer' : 'About what you said'}</button>` : ''}</div>` : ''}
     ${

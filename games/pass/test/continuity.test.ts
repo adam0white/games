@@ -8,15 +8,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { required } from '../src/required.ts';
 import { hf4KitchenTransfer, hf4ReleaseProjection } from '../src/sim/hf4-cast.ts';
 import { freshCommunity, tick } from '../src/sim/hf4-person.ts';
-import {
-  boardDefaults,
-  cloneState,
-  newGame,
-  queueInput,
-  replay,
-  restoreState,
-  step,
-} from '../src/sim/kitchen.ts';
+import { boardDefaults, cloneState, newGame, queueInput, restoreState, step } from '../src/sim/kitchen.ts';
 
 const mocks = vi.hoisted(() => ({
   shelf: { ready: Promise.resolve(true), enabled: true, request: vi.fn(), setEnabled: vi.fn() },

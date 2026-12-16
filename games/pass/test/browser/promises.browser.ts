@@ -99,6 +99,8 @@ async function savedParty(page: Page, phase: 'board' | 'service' | 'evening') {
     queueInput(s, { kind: 'open' });
     while (s.phase === 'service' && (phase === 'evening' || s.minute <= booking.at)) {
       if (s.request?.state === 'asking') queueInput(s, { kind: 'answer', choice: 'yes' });
+      // No clean plate, so the party's order is still open when it is looked at.
+      if (phase === 'service' && s.minute === booking.at - 1) s.plates = { clean: 0, pile: 0, dirty: [] };
       step(s);
     }
   }

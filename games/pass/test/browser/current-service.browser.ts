@@ -58,7 +58,7 @@ test('the journal leaves out a line from an earlier night', async ({ page }) => 
     kind: 'journal',
   });
   await resume(page, s);
-  await expect(page.locator('.journal')).toContainText('cold side until 18:35');
+  await expect(page.locator('.journal')).toContainText('cold side until 22:00');
   await expect(page.locator('.journal')).not.toContainText('Yesterday Selim');
 });
 

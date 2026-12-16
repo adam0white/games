@@ -216,3 +216,26 @@ it('a quick meal pays more, and a slow one does not', { timeout: 60_000 }, () =>
   expect(s.till).toBe(served.reduce((sum, t) => sum + t.price, 0) + quick.length * QUICK_PAY);
   expect(s.reports[0]).toMatchObject({ takings: s.till, quick: quick.length });
 });
+
+it('one cook alone can make a whole meal, one station after the other, when asked', {
+  timeout: 60_000,
+}, () => {
+  const s = newGame(42);
+  open(s);
+  queueInput(s, { kind: 'ask', cook: 'dilek', verb: 'home', insist: true });
+  step(s);
+  expect(onShift(s)).toEqual(['selim']);
+  const both = () =>
+    s.tickets.find((t) => t.status === 'open' && t.grill > t.doneGrill && t.cold > t.doneCold);
+  while (!both()) step(s);
+  const table = both()?.id;
+  for (let i = 0; i < 40 && s.tickets.find((t) => t.id === table)?.status === 'open'; i++) {
+    const ticket = s.tickets.find((t) => t.id === table);
+    const want = ticket && ticket.cold > ticket.doneCold ? 'cold' : 'grill';
+    if (i % 4 === 0 && stationOf(s, 'selim') !== want)
+      queueInput(s, { kind: 'ask', cook: 'selim', verb: want });
+    step(s);
+  }
+  expect(s.tickets.find((t) => t.id === table)?.status).toBe('served');
+  expect(s.till).toBeGreaterThan(0);
+});

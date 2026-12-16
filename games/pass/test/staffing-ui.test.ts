@@ -95,6 +95,8 @@ describe('staffing prompts after an accepted station change', () => {
     }
     expect(s.lastAnswer?.verdict).toBe('assented');
     expect(stationOf(s, 'selim')).toBe('cold');
+    // Nothing waits at the grill, so only the old question could ask for a cook there.
+    for (const ticket of s.tickets) ticket.doneGrill = ticket.grill;
     // A question about his old place that was still open when he moved.
     s.staffing = [
       {

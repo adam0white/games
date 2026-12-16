@@ -68,7 +68,7 @@ test('the closing page of Saturday starts with the bill', async ({ page }) => {
   s.phase = 'evening';
   s.sunday = null;
   await resume(page, s);
-  const first = page.locator('.evening-page h2 + *');
+  const first = page.locator('.evening-page .page-body > h2 + *');
   await expect(first).toHaveClass(/bill-result/);
   await expect(first).toContainText('The bank was paid.');
 });

@@ -4,7 +4,7 @@
  */
 import { beforeAll, expect, it } from 'vitest';
 import { replayExport } from '../src/sim/continuation.ts';
-import { communityRun, interrupt, verifyCommunity } from '../src/sim/hf4-person.ts';
+import { interrupt, verifyCommunity } from '../src/sim/hf4-person.ts';
 import {
   boardDefaults,
   copyKitchen,

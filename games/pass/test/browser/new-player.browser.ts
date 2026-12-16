@@ -25,20 +25,16 @@ test('the first plan starts at its beginning and says each thing once', async ({
   expect(card.match(/nobody is at the cold side/g)).toHaveLength(1);
 });
 
-test('a cook who did not agree says so, and their answer is one tap away', async ({ page }) => {
+test('a cook who did not agree says so, and their answer stands on the page', async ({ page }) => {
   test.setTimeout(120_000);
-  let refused: GameState | undefined;
-  for (const seed of [42, 7, 99, 1, 2, 3, 4, 5]) {
-    const s = newGame(seed);
-    while (s.night < 4 && !refused) {
-      if (s.phase === 'board' && s.board?.rows.some((row) => row.answer && !row.accepted)) refused = s;
-      else if (s.phase === 'board' && !s.board?.agreed)
-        queueInput(s, { kind: 'board', rows: boardDefaults(s) });
-      else advance(s, 'ask');
-    }
-    if (refused) break;
-  }
-  if (!refused) throw new Error('Nobody refused a plan in eight stories');
+  // Selim does not wash dishes in the rush, so a whole night of it is a plan that he turns down.
+  const refused = newGame(42);
+  while (refused.night < 2) advance(refused, 'ask');
+  const asked = boardDefaults(refused).map((row) =>
+    row.cook === 'selim' ? { ...row, station: 'dish' as const } : row,
+  );
+  queueInput(refused, { kind: 'board', rows: asked });
+  expect(refused.board?.rows.find((row) => row.cook === 'selim')).toMatchObject({ accepted: false });
   await resume(page, refused);
   const rows = refused.board?.rows ?? [];
   for (const row of rows) {
@@ -48,8 +44,7 @@ test('a cook who did not agree says so, and their answer is one tap away', async
     await expect(page.locator(`[data-board-cook="${row.cook}"] .board-short`)).toContainText(
       'has not agreed',
     );
-    await answer.locator('summary').click();
-    await expect(answer.locator('.hand')).toBeVisible();
+    await expect(page.locator(`[data-board-cook="${row.cook}"] .board-said`)).toBeVisible();
   }
 });
 
@@ -95,15 +90,15 @@ test('the card about an empty station says where the cook is and what a move cos
   const card = page.locator('.staffing-card');
   await show('use the bathroom', false);
   await expect(card).toContainText('Dilek is in the bathroom.');
-  await expect(card).toContainText('This can last about 20 minutes');
+  await expect(card).toContainText('Nobody is at the cold side until');
   await expect(card.locator('[data-cover="selim"]')).toContainText('Then nobody works at the grill.');
   await show('use the bathroom', true);
   await expect(card.locator('[data-cover="selim"]')).toContainText('Another cook stays at the grill.');
   await show(null, false);
   await expect(card).toContainText('Dilek has stopped work for a moment.');
-  await expect(card).not.toContainText('This can last');
+  await expect(card).toContainText('Nobody is at the cold side until');
   await card.locator('[data-cover=""]').click();
-  await expect(card).not.toContainText('You are waiting for their answer.');
+  await expect(card).toHaveCount(0);
 });
 
 test('the cooks’ buttons stay where they are when an order comes or goes', async ({ page }) => {
