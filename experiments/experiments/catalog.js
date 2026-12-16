@@ -24,7 +24,7 @@ export const MAIN = [
   ['/fox/', 'The Fox Ate the Moon', 'Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands.', { players: ['solo'] }],
   // The story games (owner, 2026-12-15: "just like how Exile is a main game, these are too, just with extra capabilities").
   // Built from games/<slug>/, not experiments/<slug>/. Lines are shortened from games/<slug>/index.html.
-  ['/murmur/', 'The Two Voices', 'Spend six days as one of the voices in Dilan’s head.', { players: ['solo'], story: true }],
+  ['/murmur/', 'The Two Voices', 'Be one of the two voices in Dilan’s or Halil’s head.', { players: ['solo'], story: true }],
   ['/stairwell/', 'The Stairwell', 'Look after seven flats and listen to what the residents tell you.', { players: ['solo'], story: true }],
   ['/watch/', 'The Night Watch', 'Assign watchers at dusk, then carry the lantern through a walled village.', { players: ['solo'], story: true }],
   ['/pass/', 'The Pass', 'Run six dinner services in your late aunt’s restaurant.', { players: ['solo'], story: true }],
