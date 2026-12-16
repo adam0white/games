@@ -279,9 +279,8 @@ export function readWords(s: WatchState, who: WatcherId, r: Read): string {
 }
 
 export function bellWords(b: ReturnType<typeof readBell>): string {
-  if (b.evidence === 'held') return `${b.name} held the wall when asked before. You think they may stay.`;
-  if (b.evidence === 'declined')
-    return `${b.name} declined when asked to hold before. You are unsure they would stay.`;
+  if (b.evidence === 'held') return `${b.name} held the wall when asked before, and may stay again.`;
+  if (b.evidence === 'declined') return `${b.name} declined when asked to hold before, and may not stay.`;
   return `You cannot tell whether ${b.name} would stay.`;
 }
 

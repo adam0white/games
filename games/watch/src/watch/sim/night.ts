@@ -1428,7 +1428,10 @@ export function refusedPosting(
           : 'did not guard';
   const instead = insteadWords(s, id, e.chosen);
   const why = !noPlace
-    ? requestReason(s, id, e.reason)
+    ? requestReason(s, id, e.reason).replace(
+        'it was too dangerous',
+        `${theSection(e.section)} was too dangerous`,
+      )
     : e.holder
       ? `${nameOf(s, e.holder)} was already standing in ${s.cast[id]?.sex === 'female' ? 'her' : 'his'} place.`
       : `Someone else was standing in ${s.cast[id]?.sex === 'female' ? 'her' : 'his'} place.`;
