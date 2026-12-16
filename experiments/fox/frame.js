@@ -206,7 +206,7 @@ export function rungState(s,v,key,job,decision=advice(s),h){
   const next=tips && (!q||f.next.gain>q.gain) && (!q || worth)?F.nextGain(f.next.gain,F.units[key],left,duration):'';
   const reason=!q?F.requires(needs):!tips?'':worth?q.progress?F.advance[key]:F.worth:
     q.reason==='switch'?F.switchWait:q.reason==='small'?F.smallWait:
-    q.reason==='rebuild'?F.rebuildWait(time?q.rebuildSeconds:null):
+    q.reason==='rebuild'?F.rebuildWait(time?q.rebuildSeconds:undefined):
     best?F.instead(F.rungs[best]):F.notYet;
   return {q,wait,fill:Math.max(0,Math.min(1,fill)),worth,numbers,tips,time,needs,duration,target,next,label:[reason,next].filter(Boolean).join(F.dot),progress:Math.min(1,f.now.amount/f.next.amount)};
 }
@@ -228,7 +228,7 @@ export function exampleGain(j,h){
   if(!j.playable || j.job===1 || j.student?.best || (!j.take && !h?.roles?.[j.job]?.trained))return 0;
   return Math.max(0,Math.floor(100*(2**(.75*.7)/(2**(j.student?.quality??0))-1)));
 }
-export function footer($,v,h,limit,active,ladder,go){
+export function footer($,v,h,limit,active,ladder,go,offers=[]){
   const route=active?itinerary(v,limit):['stage'];
   const page=route.includes(h.page)?h.page:'stage';
   const marks=$('marks');
@@ -251,6 +251,9 @@ export function footer($,v,h,limit,active,ladder,go){
     write(el,'hidden',!route.includes(id));
     attr(el,'aria-current',id===page?'page':'false');
     text(el,route.includes(id)?F.names[id]:'');badge(el,id);
+    const gain=offers.find(row=>row.page===id && row.gain>=.05*v.perSecond);
+    data(el,'pays',gain?'yes':'');
+    if(gain)attr(el,'aria-label',el.getAttribute('aria-label')+F.dot+F.gainGoal(gain));
     data(el,'current',id===page?'yes':'');
   });
   const next=Object.values(ladder);
@@ -398,7 +401,7 @@ export function schoolHint(s){
   const k=items.findLast(k=>s.gear[k]||s.lasting[k]);
   return F.helperRule(k?W[k]:'',k?helperPay(s,k):0,skillPercent(s.jobs[0].student));
 }
-export function school($,s,v,rates,change,last,tips,repeat){
+export function school($,s,v,rates,change,last,tips,repeat,plan){
   text($('schoolName'),F.names.school);
   text($('spares'),v.unplaced ? F.alone(v.unplaced,number(spareRate(s))) : F.placed);
   text($('budget'),F.budget(v.completed,v.apprentices));
@@ -444,7 +447,8 @@ export function school($,s,v,rates,change,last,tips,repeat){
   const highlight=best;
   for(const [i,r] of [...$('pupils').children].entries())data(r,'best',adding&&best?.i===i?'yes':'');
   for(const m of moves)flag(m.button,'primary',m===highlight);
-  write($('bestMove'),'hidden',!adding||!best);
+  write($('bestMove'),'hidden',adding?!best:!plan);
+  if(!adding&&plan)text($('bestMove'),F.gainGoal(plan));
   if(adding&&best)text($('bestMove'),F.bestMove(best.button.textContent,name(best.i),number(Math.abs(best.gain)),best.gain>=0));
   write($('lockedPosts'),'hidden',!empty.length);
   if(empty.length)text($('lockedPosts'),F.lockedPosts(empty.join(', ')));
@@ -561,8 +565,8 @@ export function ladder($,s,v,rungs,selected,tourKnown=true,schoolKnown=true){
       attr(get('terms'),'aria-label',F.tradeFull(k,kept));
       if(q){
         const preview=r.preview??q;
-        text(get('rates'),F.rateLine(number(q.before),number(preview.after),number(preview.sameProps),preview.minutes));
-        data(get('rates'),'recovery',preview.recovery??'');
+        text(get('rates'),F.rateLine(number(q.before),number(preview.after),number(preview.sameProps),preview.rebuildSeconds));
+        data(get('rates'),'recovery',preview.rebuildSeconds??'');
       }
     }
     for(const [id,target] of Object.entries(resetButtons))if(target===k){

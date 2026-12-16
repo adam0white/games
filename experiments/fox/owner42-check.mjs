@@ -366,8 +366,11 @@ test('Stage offers the debut, Parts and Curtain show the same ready estimate',as
   const data=sample('tour'),h=data.run,s=h.company;
   s.tours=2;s.auto.wicks=true;s.applause=1;s.job=2;s.jobs[1].take.quality=1;s.encore.gross=s.tour.gross=s.school.gross=0;
   h.manual={encore:5,tour:5,school:5,open:5};
-  const p=await open(data);
   for(const n of [1,2]){
+    // A debut outranks pay goals on both tabs. Compare the old
+    // Parts and Curtain estimates once the show has earned its star.
+    if(n===2){s.jobs[1].showBest=85;s.echoes=0;}
+    const p=await open(data);
     pick(p,n);
     const b=p.get('climb');
     assert.ok(b.classList.contains('meter') && b.style['--fill']?.endsWith('%'));

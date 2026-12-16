@@ -47,7 +47,7 @@ test('Curtain has one pay line before one trade and the controls, even after a s
   p.press('curtain');
   for(const [card,suffix,expected] of [
     ['encore','','now 28.3 · after 14.7 · rebuilt 42.4 a second, old pay back in about 1 min'],
-    ['school','school','now 28.3 · after 23.1 · rebuilt 41.4 a second, old pay back in about 1 min'],
+    ['school','school','now 28.3 · after 23.1 · rebuilt 41.4 a second, old pay back in about 3 min'],
   ]){
     const body=label(p,card);
     assert.equal(p.get('rates'+suffix).textContent,expected);
@@ -79,12 +79,8 @@ test('all six stage slots and the third School offer useful goals on every signe
     };
     check();
     if(stage==='school'){
-      assert.match(label(p,'climb'),/^Buy Screen · \+1\.7 a second/);
-      const before=p.state().run.company;
-      p.press('climb');
-      const after=p.state().run.company;
-      assert.equal(after.gear.cloth,before.gear.cloth+1);
-      assert.equal(W.number(g.rate(after)-g.rate(before)),'1.7');
+      assert.match(label(p,'climb'),/^Show Bite · /);
+      assert.equal(mark(p,'stage').dataset.pays,'yes');
     }
     p.goPage('stage');check();
     const end=p.state().run.company.completed;
@@ -112,7 +108,8 @@ test('the final button on each receipt executes the named action once',async()=>
     let p;
     if(id==='open'){
       const d=sample(stage);
-      d.run.partsJob=4;d.run.company.jobs[3].rehearsal.points=100;d.run.company.echoes=1e8;
+      d.run.partsJob=4;d.run.company.jobs[3].rehearsal.points=100;d.run.company.echoes=g.partEchoes(d.run.company,4);
+      d.run.company.places=g.bestPlaces(d.run.company);
       p=await open(d);
     }else{p=await stagePage(stage);p.press('curtain');}
     p.hold(id);
@@ -158,36 +155,33 @@ test('only a return larger than the founding class earns the extra pair',()=>{
   s.school.gross=forecast().next.amount*1.01;
   assert.equal(forecast().now.gain,8);
 });
-test('Stage alone makes ten successive paid moves in ten minutes after School',async()=>{
-  const p=await open(thirdSchool());
-  const start=p.state().run.company.work;
-  assert.match(label(p,'debut'),/Answer.*1 star.*min/);
-  for(let i=0;i<10;i++){
-    const s=p.state().run.company;
-    assert.ok(Math.abs(s.work-start-60*i)<.1);
-    assert.equal(s.schools,3);
-    const line=label(p,'climb');
-    p.press('climb');
-    const after=p.state().run;
-    assert.ok(g.rate(after.company)>g.rate(s),i+' '+line);
-    assert.notEqual(label(p,'climb'),line);
-    assert.equal(after.page,'stage');
-    p.frame(3600);
+test('Stage seats all twelve helpers after School and undo restores the class',async()=>{
+  const d=thirdSchool();d.run.company.jobs[6].showBest=85;
+  const p=await open(d);
+  const s=p.state().run.company,before=structuredClone(s.places);
+  for(let i=0;i<12;i++){
+    const k=g.seatPlan(s).best;
+    assert.ok(g.act(s,{type:'place',places:{...s.places,[k]:(s.places[k]??0)+1}}));
   }
+  assert.match(label(p,'climb'),/Place helpers for best/);
+  p.press('climb');
+  assert.deepEqual(p.state().run.company.places,s.places);
+  assert.equal(p.state().run.page,'stage');
+  p.press('undoBuy');assert.deepEqual(p.state().run.company.places,before);
 });
 test('the offered Answer show really settles the fee and star and clears its goal',async()=>{
   const d=thirdSchool(),search='?labRunSource=agent&labAssist=1';
   const store=new Map([[playtest(search).slot,JSON.stringify({...d,at:Date.now()})]]);
   const p=await page(390,844,store,search,false,false);through(p);
   const s=p.state().run.company;
-  p.press('debut');through(p);p.frame();
+  assert.match(label(p,'climb'),/Answer.*1 star.*min/);p.press('climb');through(p);p.frame();
   const offer=p.state().run.showOffer;
   assert.equal(perform(p,7,'assist'),100);
   const h=p.state().run;
   assert.equal(h.company.stars,s.stars+1);
   assert.ok(h.change.burst>=offer.amount && offer.amount>=600*g.rate(s));
   p.press('go');through(p);p.goPage('stage');
-  assert.ok(p.get('debut').hidden);
+  assert.notEqual(p.get('climb').dataset.to,'show');
 });
 test('one press starts the named, scored debut on the unlocked part',async()=>{
   const d=thirdSchool();d.run.company.places.seats=12;
@@ -278,8 +272,8 @@ test('badges name purchases, free helpers, openings and parts needing an example
   const pick=p.get('rigs').children[2].children[0];
   assert.match(pick.getAttribute('aria-label'),/Practice.*\+\d+%/);
   pick.click();
-  assert.match(label(p,'climb'),/Practice.*Bite.*\+\d+%/);
-  p.press('climb');assert.equal(p.state().run.mode,'take');
+  assert.match(label(p,'climb'),/Buy all|Open all ready|Place helpers for best/);
+  p.press('moonTale');assert.equal(p.state().run.mode,'take');
 });
 test('Tour and School disclose three rates and time on first use',async()=>{
   for(const [stage,k] of [['tour','tour'],['school','school']]){
@@ -291,7 +285,7 @@ test('Tour and School disclose three rates and time on first use',async()=>{
     assert.ok(q && !el.hidden,k);
     const shown=label(p,'rates'+k);
     for(const value of [q.before,q.after,q.sameProps])assert.ok(shown.includes(W.number(value)),shown);
-    assert.match(shown,/^now .+ · after .+ · rebuilt .+ a second, old pay back (in about \d+ min|in over 60 min|right away)$/);
+    assert.match(shown,/^now .+ · after .+ · rebuilt .+ a second, old pay back (in about \d+ min|in over 2 hours|right away)$/);
   }
 });
 test('a lasting level survives Tour, the retained fraction only survives Bow',async()=>{
@@ -305,12 +299,12 @@ test('a lasting level survives Tour, the retained fraction only survives Bow',as
   const p=await open(d);p.press('stars');
   assert.match(label(p,'wares'),/Bow.*Tour/);
 });
-for(const version of ['0.44.0','0.44.1','0.44.2'])test(version+' restores disabled Tour, class and balance without migration twice',()=>{
+for(const version of ['0.44.4','0.44.3','0.44.2','0.44.1','0.44.0'])test(version+' restores disabled Tour, class and balance without migration twice',()=>{
   const s=thirdSchool().run.company;
   s.version=version;delete s.orders.tour;
   const c=g.restore(s);assert.ok(!c.orders.tour);
   assert.equal(c.stars,s.stars);assert.equal(c.apprentices,s.apprentices);
-  assert.equal(c.version,'0.44.4');
+  assert.equal(c.version,'0.45.0');
 });
 
 function walk(mode,centre=false,short=false){
@@ -439,8 +433,8 @@ test('a held Tour previews all three rates for that venue, then restores them',a
     const {job,company}=p.state().run;
     const q=g.resetQuote(company,'tour',job,true,venue),shown=label(p,'ratestour');
     for(const amount of [q.before,q.after,q.sameProps])assert.ok(shown.includes(W.number(amount)),venue+' '+shown);
-    const seconds=q.after<q.before?q.play:0;
-    assert.ok(shown.endsWith(seconds==null?'over 60 min':seconds?'about '+Math.ceil(seconds/60)+' min':'right away'));
+    const seconds=q.rebuildSeconds;
+    assert.ok(shown.endsWith(W.recovery(seconds)));
     assert.equal(+p.get('ratestour').dataset.recovery,seconds);
   };
   preview('loft');

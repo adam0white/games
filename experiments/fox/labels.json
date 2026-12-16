@@ -1,4 +1,19 @@
 {
+  "0.45.0 goals and Auto": {
+    "climb": ["Buy all · +# a second ›"],
+    "climb@": ["Goal · Buy all · +# a second"],
+    "button@": ["Stage · Buy all · +# a second"],
+    "sale": ["Auto buys props. It saves #% for a goal.", "Auto buys props. It saves #% for a goal or Opening night."],
+    "auto@": [
+      "Auto · Saving for the Bow",
+      "Auto · Saving for Tour",
+      "Auto · Saving for the Bow in about # min",
+      "For # s after a reset, Auto buys every level that pays back in time.",
+      "Auto · Saving for goal"
+    ],
+    "auto": ["Saving for Bow", "Saving for Bow ~# min", "Saving for Tour", "Saving for goal"],
+    "autoLabel": ["Saving for Bow", "Saving for Bow ~# min", "Saving for Tour", "Saving for goal"]
+  },
   "0.44.3 playtest lines": {
     "rates": [
       "now # · after # · rebuilt # a second, old pay back right away",
