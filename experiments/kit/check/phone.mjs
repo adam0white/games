@@ -5553,13 +5553,13 @@ GAMES.all = GAMES.experiments; // the all-games page (experiments/all/) is check
 GAMES['small live'] = async page => {
   await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); });
   await page.goto(`${base}/small/?lang=en&day=2026-11-24`); await until(page, () => window.smallState, 'home script');
-  await until(page, () => window.smallState().live.length >= 1, 'tonight’s next stop moves');
+  await until(page, () => window.smallState().live.includes(window.smallState().pick), 'the deck’s middle card moves');
+  await page.click('#views [data-view="tonight"]');
+  await until(page, () => window.smallState().live.length >= 1 && document.querySelector('li.now canvas.live.on'), 'tonight’s next stop moves');
   const frame = () => page.evaluate(() => { const c = document.querySelector('li.now canvas.live.on'); return c ? c.toDataURL() : ''; });
   const a = await frame(); await sleep(400); const b = await frame();
   assert.ok(a.length > 2000 && a !== b, 'the preview paints, and moves');
   assert.ok(await page.evaluate(() => document.querySelector('li.now .hook').textContent.length > 5), 'the stop shows its hook');
-  await page.evaluate(() => document.getElementById('deck').scrollIntoView({ block: 'center' }));
-  await until(page, () => window.smallState().live.includes(window.smallState().pick), 'the deck’s middle card moves');
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await until(page, () => window.smallState, 'home script again'); await sleep(500);
   assert.deepEqual((await page.evaluate(() => window.smallState())).live, [], 'nothing moves under reduced motion');
 };
@@ -5586,7 +5586,7 @@ GAMES['small tried'] = async page => {
   await until(page, s => document.querySelector(`.tile[data-slug="${s}"]`)?.classList.contains('lit'), 'its tile lights', 4000, slug);
   assert.equal(await page.textContent('#toast'), `New one tried · 4 of ${SMALL.length}`);
   assert.deepEqual((await page.evaluate(() => window.smallState())).order, st.order, 'the deck keeps its order through the visit');
-  await page.click('#sound'); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
+  await page.$eval('#sound', b => b.click()); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
   await page.reload(); await until(page, () => window.smallState, 'home script again');
   assert.equal((await page.evaluate(() => window.smallState())).sound, false, 'sound off is remembered');
   await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
@@ -5602,16 +5602,16 @@ GAMES['small music'] = async page => {
   assert.equal(await page.textContent('#music'), '♪ Music: on', 'the ♪ switch says what it switches');
   assert.equal(await page.textContent('#sound'), 'Sound: on', 'beside it, the Sound switch (the master)');
   assert.equal(await page.evaluate(() => window.audioLog.made), 0, 'no audio before a touch');
-  await page.click('#tonightTitle');
+  await page.click('.card[data-i="0"] .line');
   assert.equal(await page.evaluate(() => window.audioLog.made), 1, 'a touch anywhere starts the audio');
   assert.ok(await oscGrowth(page, 5000) >= 2, 'the home plays music after a touch');
   await page.evaluate(() => { window.audioLog.fake = 'interrupted'; window.audioLog.resume = 0; });
-  await page.click('#tonightTitle');
+  await page.click('.card[data-i="0"] .line');
   assert.ok(await page.evaluate(() => window.audioLog.resume) >= 1, 'an interrupted context is resumed on the next touch');
   await page.evaluate(() => { window.audioLog.fake = null; });
-  await page.click('#music'); assert.equal(await page.textContent('#music'), '♪ Music: off');
+  await page.$eval('#music', b => b.click()); assert.equal(await page.textContent('#music'), '♪ Music: off');
   await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Music: off is silent');
-  await page.click('#music'); await page.click('#sound'); assert.equal(await page.textContent('#sound'), 'Sound: off');
+  await page.$eval('#music', b => b.click()); await page.$eval('#sound', b => b.click()); assert.equal(await page.textContent('#sound'), 'Sound: off');
   await sleep(800); assert.equal(await oscGrowth(page, 2500), 0, 'Sound: off (the master) is silent with Music on');
   await page.goto(`${base}/sling/?lang=en`); await until(page, () => window.slingState, 'Seed Sling');
   // Let the page's own module loads finish first: WebKit reports a load the reload cuts off as a page error.

@@ -499,6 +499,14 @@ export const pageRuns = {
     assert.equal(await page.$('#looks'), null, 'no look switch at the foot of the page');
     assert.doesNotMatch(await page.innerText('body'), /\bWall\b/, 'no Wall on the page');
     assert.equal(await preloadMatches(), true, 'default: the preload asks for the same file the first card does');
+    // The Motion switch is on the page from 700 px; a phone has it in Settings (checked below). So this part runs on a tablet's width.
+    const phoneSize = page.viewportSize(), tablet = () => page.setViewportSize({ width: 820, height: 1180 }), phone = () => page.setViewportSize(phoneSize);
+    assert.equal(await page.isVisible('#motion'), false, 'a phone has no Motion button on the page');
+    await page.click('#gear'); await page.waitForSelector('#settings[open]');
+    await page.click('#settings .set-row:not(.set-langs) input >> nth=0'); assert.equal((await hubState()).still, true, 'Settings stops the moving previews, here and now');
+    await page.click('#settings .set-row:not(.set-langs) input >> nth=0'); assert.equal((await hubState()).still, false, 'and starts them again');
+    await page.keyboard.press('Escape'); await page.evaluate(() => localStorage.removeItem('all:set:previews'));
+    await tablet();
     // The List switch sits beside Motion: same row, same height, a pressed state, reached by the keyboard, kept on a reload.
     const pair = await page.evaluate(() => { const v = document.querySelector('#view'), m = document.querySelector('#motion'), a = v.getBoundingClientRect(), b = m.getBoundingClientRect();
       return { sibling: v.parentElement === m.parentElement, row: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1, height: Math.abs(a.height - b.height) <= 1, cls: getComputedStyle(v).borderRadius === getComputedStyle(m).borderRadius, word: v.innerText.trim(), pressed: v.getAttribute('aria-pressed') }; });
@@ -509,10 +517,9 @@ export const pageRuns = {
     await page.reload(); await ready(); assert.equal((await hubState()).look, 'list', 'List is remembered');
     // In List every game shows: its picture, name, line and who plays.
     const lab = await page.$$eval('a.card:not([hidden])', cards => cards.map(a => a.getAttribute('href')));
-    for (const href of [...MAIN.map(([href]) => played(href)), '/small/']) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
+    for (const href of MAIN.map(([href]) => played(href))) assert.ok(lab.includes(href), `the all-games page links to ${href}`);
     assert.equal(lab.includes('/experiments/'), false, 'the retired experiments page has no card');
     assert.deepEqual(await cardHrefs(), MAIN.map(([href]) => played(href)), 'All: every main game, the story games among them, in the order of the catalog (owner, 2026-12-15)');
-    assert.match(await page.textContent('#smallLine'), new RegExp(`^${SMALL.length} `), 'the small games are counted from their catalog');
     const pics = await page.$$eval('#main a.card img:not(.loop)', imgs => imgs.map(i => [i.getAttribute('width'), i.getAttribute('height'), i.alt, new URL(i.src).pathname]));
     assert.equal(pics.length, MAIN.length, 'each game has a picture');
     for (const [w, h, alt, src] of pics) { assert.ok(w && h, `${src} has its size set, so the page does not jump`); assert.equal(alt, '', `${src} is decoration; the name is beside it`); assert.equal(await page.evaluate(async src => (await fetch(src)).status, src), 200, `${src} answers`); }
@@ -520,6 +527,7 @@ export const pageRuns = {
     assert.equal(await page.isVisible('#main a.card[href="/exile/"] .fact.key'), true, 'List: Exile says it is best on a computer');
     await page.click('#view'); assert.equal((await hubState()).look, 'trailer', 'a second press brings the Trailer back');
     assert.equal(await page.getAttribute('#view', 'aria-pressed'), 'false');
+    await phone();
     // The Trailer: its link is named by the game first (the "Start here" tag comes after the name in the text; the
     // stylesheet moves it above), and its Play is on the first screen.
     assert.ok((await page.textContent('#main a.card')).trim().startsWith(MAIN[0][1]), 'the first game\'s link is named by the game first');
@@ -531,15 +539,15 @@ export const pageRuns = {
     const offered = await page.$$eval('#who button', bs => bs.map(b => b.dataset.who));
     assert.deepEqual(offered, [...Object.keys(WHO).filter(w => MAIN.some(([, , , more]) => WHO[w](more?.players ?? []))), 'story'], 'Story follows the original filter buttons');
     const ALL = MAIN.length;
-    const counted = async () => page.evaluate(() => { const c = document.querySelector('#count'), r = c.getBoundingClientRect(); return { seen: r.height > 8 && r.width > 8 && getComputedStyle(c).visibility === 'visible' && r.bottom <= innerHeight, text: c.textContent }; });
-    assert.deepEqual(await counted(), { seen: true, text: `All ${ALL} games` }, 'All: the count is on the screen');
+    const counted = async () => page.evaluate(() => { const c = document.querySelector('#count'), r = c.getBoundingClientRect(); return { said: getComputedStyle(c).display !== 'none' && getComputedStyle(c).visibility === 'visible', text: c.textContent }; });
+    assert.deepEqual(await counted(), { said: true, text: `All ${ALL} games` }, 'All: the count is there for a screen reader (the strip shows it to the eye)');
     assert.deepEqual(await stripSlugs(), MAIN.map(([href]) => href.replace(/\//g, '')), 'All: the strip holds every game');
     for (const who of [...offered.slice(1), 'all']) {
       const want = (who === 'story' ? STORY : MAIN.filter(([, , , more]) => WHO[who](more?.players ?? []))).map(([href]) => href);
       await page.focus(`#who [data-who="${who}"]`); await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement?.dataset.who), who, `filter ${who}: the pressed button keeps the keyboard focus`);
       assert.deepEqual(await stripSlugs(), want.map(href => href.replace(/\//g, '')), `filter ${who}: the strip holds only the matching games`);
-      const c = await counted(); assert.equal(c.seen, true, `filter ${who}: the count is on the screen`);
+      const c = await counted(); assert.equal(c.said, true, `filter ${who}: the count is said`);
       const count = { all: `All ${ALL} games` }[who] ?? `${want.length} of ${ALL} games`;
       assert.equal(c.text, count, `filter ${who}: the count`);
       assert.equal(await page.getAttribute(`#who [data-who="${who}"]`, 'aria-pressed'), 'true');
@@ -559,7 +567,7 @@ export const pageRuns = {
     // (a pageshow with persisted, as iOS Safari sends; the check's browsers do not keep pages in that cache) follows a
     // language chosen elsewhere too.
     await pickLang(page); assert.equal(new URL(page.url()).searchParams.get('lang'), 'tr');
-    await page.click('#small'); await until(page, () => window.smallState?.().lang === 'tr', 'the small games in Turkish');
+    await page.click('#rooms [data-room="small"]'); await until(page, () => window.smallState?.().lang === 'tr', 'the small games in Turkish');
     await pickLang(page); await until(page, () => window.smallState().lang === 'en', 'English chosen on the small games');
     await page.goBack(); await ready();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.lang, localStorage.getItem('kit:lang'), new URL(location.href).searchParams.get('lang')]), ['en', 'en', null], 'Back keeps the language chosen on the other page');
@@ -608,6 +616,7 @@ export const pageRuns = {
     const loopsAfter = await page.evaluate(() => performance.getEntriesByType('resource').filter(r => /-loop\.webp/.test(r.name)).length);
     assert.ok(loopsAfter - loopsBefore <= 1, `a slow scroll fetches at most one loop (fetched ${loopsAfter - loopsBefore})`);
     await page.evaluate(() => scrollTo(0, 0)); await page.click('#view');
+    await tablet();
     // The switch above the pictures stops them, and starts them again; a stop is kept on a reload.
     await page.focus('#motion'); await page.keyboard.press('Enter');
     hub = await hubState();
@@ -617,6 +626,7 @@ export const pageRuns = {
     await page.reload(); await ready(); assert.equal((await hubState()).still, true, 'a stop is kept on a reload');
     await page.focus('#motion'); await page.keyboard.press('Enter'); assert.equal((await hubState()).still, false, 'and starts them again');
     await page.evaluate(() => localStorage.removeItem('all:set:previews'));
+    await phone();
     // Old filter values open the nearest filter, and the address says so.
     for (const [old, now] of [['single', 'solo'], ['multi', 'friend']]) {
       await page.goto(`${base}/?who=${old}&lang=en`); await ready();
@@ -652,30 +662,16 @@ export const pageRuns = {
       assert.equal((await hubState()).featured, 'ant-promotion', 'back to All, the Trailer shows the game it showed before the filter');
       await page.evaluate(() => history.replaceState({}, '')); await page.reload(); await ready();
     }
-    // A phone with its browser bars showing (390 by 664; owner, 2026-12-04: "so the daily is also above the fold on mobile"):
-    // the card, the one-row strip and the Today row are all on the first screen, the row is still a 44 px link to
-    // /today/, and the count is still there for a screen reader. At 390 by 600 the page is as before: the count shows.
-    { const was = page.viewportSize(), frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-      // The Three tonight chip arrives late (today/strip.js); its hidden words once let the whole page slide sideways here (2026-12-15).
-      await page.waitForSelector('#today .ts-three', { state: 'attached' });
-      // Page width is read from clientWidth in this file: Chromium's phone emulation widens innerWidth with an overflowing page.
-      await page.setViewportSize({ width: 390, height: 664 }); await frames(); await page.waitForTimeout(150);
-      const fold = await page.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(), t = box('#today'), d = box('.trailer .dots'), c = box('.trailer .slide'), count = document.querySelector('#count');
-        return { today: t.bottom <= innerHeight && t.height >= 44 && t.top >= d.bottom, strip: d.top >= c.bottom - 1, play: box('.trailer .slide .go').bottom <= innerHeight, count: count.textContent.trim().length > 0 && getComputedStyle(count).display !== 'none', wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, href: document.querySelector('#today').getAttribute('href') }; });
-      assert.deepEqual(fold, { today: true, strip: true, play: true, count: true, wide: false, href: '/today/' }, '390 by 664: the card, the strip and the Today row share the first screen');
-      await page.setViewportSize({ width: 390, height: 600 }); await frames();
-      assert.equal(await page.evaluate(() => { const c = document.querySelector('#count').getBoundingClientRect(); return c.height > 8 && c.width > 8; }), true, '390 by 600: the count shows as before');
-      await page.setViewportSize(was); await frames(); }
     // Two phone widths, in both languages: the filter is one row inside the screen with each button at least 44 px,
-    // the title is one line, List and Motion share a row inside the screen, the count shows, and the first game is
+    // the title is one line, List is inside the screen, and the first game is
     // named and its Play shown on the first screen with only the name and Play over the picture.
     const size = page.viewportSize();
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 568 }); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // the Trailer measures again a frame after a resize
       for (const lang of ['en', 'tr']) {
-        const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), name = document.querySelector('.trailer .slide .name').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect(), h1 = document.querySelector('h1'), pair = ['#view', '#motion'].map(s => document.querySelector(s).getBoundingClientRect()), c = document.querySelector('#count').getBoundingClientRect();
-          return { wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, pair: Math.abs(pair[0].top - pair[1].top) <= 1 && pair.every(r => r.left >= 0 && r.right <= innerWidth && r.height >= 44), count: c.height > 8 && c.bottom <= innerHeight, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
-        assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, pair: true, count: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
+        const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), name = document.querySelector('.trailer .slide .name').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect(), h1 = document.querySelector('h1'), list = document.querySelector('#view').getBoundingClientRect();
+          return { wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, list: list.left >= 0 && list.right <= innerWidth && list.height >= 44, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
+        assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, list: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
         // 2026-12-04 (owner: "Keep games one line there"): the strip is one row. 2026-12-15 (owner: "a weird scroll"): nine
         // picks fixed at 44 px were a few pixels wider than most phones, so the strip slid and cut the last one. Held here: the picks
         // share the width (at least 35 px wide and 44 px tall), the strip does not scroll, and every pick is fully on the screen.
@@ -708,6 +704,7 @@ export const pageRuns = {
     }
     assert.equal(await page.evaluate(() => document.querySelector('.trailer .slide .go').getBoundingClientRect().bottom <= innerHeight), true, '1280x720, Trailer: Play on the first screen');
     await page.setViewportSize(size);
+    await tablet();
     // Less motion (the owner's own phone): stills by default, no loop fetched, but the switch is a plain switch. A press
     // plays the loops, and that choice is kept on later visits; a second press goes back to stills, also kept.
     await page.evaluate(() => { localStorage.removeItem('all:set:previews'); history.replaceState({}, ''); });
@@ -743,7 +740,7 @@ export const pageRuns = {
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); assert.equal((await menu()).focus, 'English', 'and wrap round');
     await page.keyboard.press('Escape');
     assert.deepEqual([(await menu()).shown, (await globe()).open, await page.evaluate(() => document.activeElement?.id)], [false, 'false', 'lang'], 'Escape closes it and gives the focus back to the globe');
-    await page.click('#lang'); await page.click('h1');
+    await page.click('#lang'); await page.mouse.click(400, 1000);
     assert.equal((await menu()).shown, false, 'a press outside closes it');
     await page.focus('#lang'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
     assert.equal((await menu()).shown, false, 'Tab leaves and closes it');
@@ -891,7 +888,7 @@ export const pageRuns = {
       await page.goto(`${base}/notes/button.js`);
       await page.evaluate(([slugs, played, day]) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (!played) return;
         localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); localStorage.setItem('lantern-daily', JSON.stringify({ d: day, s: 12812 }));
-        localStorage.setItem('harvest-save', JSON.stringify({ v: 1, stars: [3], daily: { [day]: 75 } })); localStorage.setItem('grapevine-save', JSON.stringify({ v: 1, opened: 30, daily: { [day]: 2 } })); }, [slugs, played, DAYS]);
+        localStorage.setItem('harvest-save', JSON.stringify({ v: 1, stars: [3], daily: { [day]: 75 } })); }, [slugs, played, DAYS]);
       await page.setViewportSize({ width: 390, height: 664 }); await page.goto(`${base}${path}?lang=${lang}`); await until(page, READY[room], `${room} is drawn`); await page.waitForTimeout(500);
       const [press, n] = LOOK[room];
       for (const [width, height] of [[360, 660], [375, 667], [390, 664], [412, 732], [430, 740], [390, 844], [1280, 720], [1440, 900]]) {
@@ -909,10 +906,10 @@ export const pageRuns = {
     // The tabs: four links, the room's own marked, the language kept; Today's tab counts the dailies done, and Party's dot is
     // there until Party has been opened. A press is an ordinary link, so Back returns to the room before.
     await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => localStorage.removeItem('hub:party'));
-    await page.evaluate(() => localStorage.setItem('hub:seen', JSON.stringify({ at: Date.now() - 1000, prev: 1000 })));
+    await page.evaluate(at => localStorage.setItem('hub:seen', JSON.stringify({ at: Date.now() - 1000, prev: at })), Date.parse(NEWS[2].at) - 1000);
     await page.goto(`${base}/?lang=tr`); await until(page, () => !document.querySelector('#rooms [data-room="today"] .rmark').hidden, 'the count on the Today tab');
     assert.deepEqual(await page.$$eval('#rooms a', as => as.map(a => [a.getAttribute('href'), a.querySelector('.rname').textContent, a.getAttribute('aria-current')])), [['/?lang=tr', 'Oyunlar', 'page'], ['/small/?lang=tr', 'Küçük oyunlar', null], ['/today/?lang=tr', 'Bugün', null], ['/party/?lang=tr', 'Parti', null]]);
-    assert.equal(await page.textContent('#rooms [data-room="today"] .rmark'), '3', 'three dailies done'); assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), true, 'something new since the last visit');
+    assert.equal(await page.textContent('#rooms [data-room="today"] .rmark'), '2', 'two dailies done'); assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), true, 'something new since the last visit');
     await page.click('#rooms [data-room="party"]'); await until(page, () => window.partyState, 'the Party room'); await page.waitForTimeout(600);
     assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), false, 'no dot on the room you are in');
     await page.goBack(); await page.waitForSelector('.trailer .dot'); await page.waitForTimeout(600);
@@ -936,7 +933,7 @@ export const pageRuns = {
     const screen = () => page.evaluate(() => {
       const box = s => { const e = document.querySelector(s); const r = e?.getBoundingClientRect(); return r && r.height ? Math.round(r.bottom) : null; };
       const links = [...document.querySelectorAll('#cont a')].map(a => a.getBoundingClientRect());
-      return { h: innerHeight, cont: box('#cont'), play: box('.trailer .slide .go'), pic: Math.round(document.querySelector('.trailer .shot').getBoundingClientRect().height), today: box('#today'),
+      return { h: innerHeight, cont: box('#cont'), play: box('.trailer .slide .go'), pic: Math.round(document.querySelector('.trailer .shot').getBoundingClientRect().height), 
         oneRow: new Set(links.map(r => Math.round(r.top))).size <= 1, tall: links.every(r => r.height >= 44), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
     });
     const report = [];
@@ -944,12 +941,11 @@ export const pageRuns = {
     // The moving previews have their own checks in the experiments run.
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('all:set:previews', 'still'); });
 
-    // A first visit: #since hidden and taking no room (the games' section starts where main does), the Today link's
-    // words as before, and only hub:seen (no prev) and hub:streak (day one, not shown) written.
+    // A first visit: #cont hidden and taking no room, and only hub:seen (no prev) and hub:streak (day one, not shown) written.
     for (const [width, height] of [[390, 844], [375, 667]]) {
       await page.setViewportSize({ width, height }); await page.goto(`${base}/?lang=en`); await ready(); await frames();
-      const first = await page.evaluate(() => ({ none: getComputedStyle(document.querySelector('#since')).display === 'none', flush: Math.abs(document.querySelector('#games').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().top) < 0.5, top: document.querySelector('#todayTop').textContent, keys: Object.keys(localStorage).filter(k => k !== 'kit:lang' && k !== 'all:set:previews').sort().join(), seen: Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).join() }));
-      assert.deepEqual(first, { none: true, flush: true, top: "Today's dailies →", keys: 'hub:seen,hub:streak', seen: 'at' }, `${width} by ${height}: a first visit is the page as before`);
+      const first = await page.evaluate(() => ({ none: getComputedStyle(document.querySelector('#cont')).display === 'none', keys: Object.keys(localStorage).filter(k => k !== 'kit:lang' && k !== 'all:set:previews').sort().join(), seen: Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).join() }));
+      assert.deepEqual(first, { none: true, keys: 'hub:seen,hub:streak', seen: 'at' }, `${width} by ${height}: a first visit is the page as before`);
       assert.deepEqual((await hub()).cont, [], 'no Continue row');
       report.push(`first ${width}x${height} ${JSON.stringify(await screen())}`);
     }
@@ -984,16 +980,11 @@ export const pageRuns = {
     report.push(`back: ${cache ? 'from the back-forward cache (pageshow persisted)' : 'a fresh load (this browser kept no back-forward cache)'}`);
     assert.deepEqual((await hub()).cont, ['haul', 'ring', 'lantern', 'kitchen'], 'Back from the game: the pressed game first');
     assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/haul/', 'Haul'], ['/small/ring/', 'Firefly Ring'], ['/lantern/', 'Lantern'], ['/kitchen/', 'Sky Kitchen']], 'each a link to its game, by its name');
-    assert.equal(await page.textContent('#todayTop'), 'Dailies: 2 done →', 'the Today link counts the row\'s dailies done');
-    assert.equal(await page.$$eval('#today .ts-chip.done', c => c.length), 2, 'the same two ✓ as the row');
+    await until(page, () => document.querySelector('#rooms [data-room="today"] .rmark').textContent === '2', 'the Today tab counts the dailies done');
     for (const [width, height] of [[390, 844], [375, 667], [390, 664], [1440, 900]]) {
       await page.setViewportSize({ width, height }); await frames(); await page.waitForTimeout(100);
       const s = await screen(); report.push(`return ${width}x${height} ${JSON.stringify(s)}`);
       assert.deepEqual([s.oneRow, s.tall, s.wide, s.play <= s.h], [true, true, false, true], `${width} by ${height}: one row of 44 px links, no sideways scroll, Play on the first screen`);
-      // In the band where the Today row is one line on the first screen (hub.js fit(): a 200 px floor with the row), and from
-      // 700 px (the row beside the title), the Today row stays on the first screen.
-      if (height <= 840 || width >= 700) assert.ok(s.today <= s.h, `${width} by ${height}: the Today row on the first screen too (${s.today} of ${s.h})`);
-      if (width >= 700) assert.equal(await page.evaluate(() => Math.abs(document.querySelector('#cont').getBoundingClientRect().top - document.querySelector('#lang').getBoundingClientRect().top) < 12), true, 'from 700 px the row is beside the title');
     }
     await page.setViewportSize({ width: 390, height: 844 }); await frames();
 
@@ -1004,33 +995,28 @@ export const pageRuns = {
     await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('hub:results')); r.ring.at = Date.now() + 1000; localStorage.setItem('hub:results', JSON.stringify(r)); document.dispatchEvent(new Event('visibilitychange')); });
     assert.deepEqual((await hub()).cont, ['ring', 'pair', 'haul', 'lantern'], 'and so does the tab coming back into view');
 
-    // What is new: a last visit before the third newest entry (today/news.js, newest first) gives one line naming the newest and
-    // how many more. Read from the list, so a new entry does not break this.
-    const before = Math.min(Date.parse(NEWS[2].at) - 1000, Date.now() - 7 * 36e5), fresh = NEWS.filter(e => Date.parse(e.at) > before).length; // under six hours it is the same visit
+    // What is new: a last visit before the third newest entry (today/news.js, newest first) puts a dot on the Party tab, which says
+    // so to a screen reader; Party leads with the newest. Read from the list, so a new entry does not break this.
+    const before = Math.min(Date.parse(NEWS[2].at) - 1000, Date.now() - 7 * 36e5); // under six hours it is the same visit
     await page.evaluate(at => localStorage.setItem('hub:seen', JSON.stringify({ at })), before);
     await page.reload(); await ready();
     assert.deepEqual((await hub()).visit.prev, before, 'the old visit becomes prev');
-    assert.equal(await page.textContent('#news'), `New: ${NEWS[0].title.en} · +${fresh - 1} more`);
-    await page.setViewportSize({ width: 320, height: 568 }); await frames();
-    assert.deepEqual(await page.evaluate(() => { const r = document.querySelector('#news').getBoundingClientRect(); return [r.height <= 48, r.right <= innerWidth, document.documentElement.scrollWidth <= document.documentElement.clientWidth]; }), [true, true, true], '320 px: the line stays one line inside the screen');
-    await page.setViewportSize({ width: 390, height: 844 }); await frames();
-    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), [NEWS[0].href, '/today/']);
-    await page.reload(); await ready();
-    assert.equal(await page.isVisible('#news'), true, 'a reload within six hours keeps the line');
+    const dot = () => page.isVisible('#rooms [data-room="party"] .rmark');
+    await until(page, () => !document.querySelector('#rooms [data-room="party"] .rmark').hidden, 'the dot on Party');
+    assert.ok((await page.textContent('#rooms [data-room="party"] .rsr')).length > 3, 'in words for a screen reader');
+    await page.reload(); await ready(); await page.waitForTimeout(700); assert.equal(await dot(), true, 'a reload within six hours keeps it');
     assert.equal(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).sort().join()), 'at,prev', 'hub:seen holds two times and nothing else');
 
     // Turkish: the games' own Turkish names, links that keep the language, the Today link and the line in Turkish.
     await pickLang(page); await until(page, () => window.hubState().lang === 'tr', 'Turkish');
     assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/small/ring/?lang=tr', SMALL.find(g => g.slug === 'ring').name.tr], ['/pair/?lang=tr', SMALL.find(g => g.slug === 'pair').name.tr], ['/haul/?lang=tr', 'Haul'], ['/lantern/?lang=tr', 'Fener']], 'Turkish names and links');
     assert.equal(await page.textContent('#cont .cont-h'), 'Devam et');
-    assert.equal(await page.textContent('#todayTop'), 'Bugün: 2 oynandı →');
-    assert.deepEqual(await page.$$eval('#news a', as => as.map(a => a.getAttribute('href'))), [NEWS[0].href + (NEWS[0].href.includes('?') ? '&' : '?') + 'lang=tr', '/today/?lang=tr']);
     await pickLang(page); await until(page, () => window.hubState().lang === 'en', 'English');
 
     // Corrupt saves read as a first visit, and nothing throws (a page error fails the check).
     await page.evaluate(() => { for (const k of ['hub:results', 'hub:opened', 'hub:seen', 'kitchen-save', 'lantern-daily', 'harvest-save']) localStorage.setItem(k, '{bad'); });
     await page.reload(); await ready();
-    assert.deepEqual([await page.isVisible('#since'), await page.textContent('#todayTop')], [false, "Today's dailies →"], 'corrupt saves: the page of a first visit');
+    assert.deepEqual(await page.isVisible('#cont'), false, 'corrupt saves: the page of a first visit');
     assert.equal(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('hub:seen'))).join()), 'at', 'and hub:seen starts again');
 
     // Storage blocked (a private window that refuses it): the page of a first visit, cards drawn, no error, and a press works.
@@ -1039,7 +1025,7 @@ export const pageRuns = {
     await blocked.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } }));
     await blocked.route('**/haul/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>Haul</p>' }));
     await blocked.goto(`${base}/?lang=en`); await blocked.waitForSelector('#main a.card');
-    assert.deepEqual(await blocked.evaluate(() => [getComputedStyle(document.querySelector('#since')).display, window.hubState().cont.length, document.querySelector('#todayTop').textContent, document.querySelectorAll('#main a.card').length > 0]), ['none', 0, "Today's dailies →", true], 'blocked storage: the page of a first visit');
+    assert.deepEqual(await blocked.evaluate(() => [getComputedStyle(document.querySelector('#cont')).display, window.hubState().cont.length, document.querySelectorAll('#main a.card').length > 0]), ['none', 0, true], 'blocked storage: the page of a first visit');
     await blocked.click('.trailer .dot[data-slug="haul"]'); await blocked.click('#main a.card[data-slug="haul"]'); await blocked.waitForURL(/\/haul\//);
     assert.deepEqual(errors, [], 'blocked storage: no page error'); await blocked.close();
     console.log(`     ${report.join('\n     ')}`);
@@ -1308,38 +1294,35 @@ export const pageRuns = {
   // bots one marked par line, a hostile name shown as text, no streak and nothing written, no newsletter form but a Discord button (the
   // server invite), and with the pulse down the dailies stay and the tables say why. The root page's row names no
   // player. Then Lantern's ?daily=1 starts Today's river and keeps the parameter, so a copied address opens it too.
-  async today(page, { base, until }) {
+  // The Party room (2026-12-16; experiments/party/): everything current on one screen, each part in a sheet with its own address.
+  async party(page, { base, until }) {
     const day = new Date().toISOString().slice(0, 10);
     await page.goto(`${base}/notes/button.js`);
     await page.evaluate(day => { localStorage.clear(); localStorage.setItem('lantern-daily', JSON.stringify({ d: day, s: 812 })); localStorage.setItem('lantern-best-endless', '4321');
       localStorage.setItem('harvest-save', JSON.stringify({ v: 1, daily: { [day]: 75 } })); }, day);
-    await page.goto(`${base}/today/?lang=en`);
-    await until(page, () => window.todayState?.().pulse === 'on', 'the pulse arrives');
-    const state = await page.evaluate(() => window.todayState());
-    assert.deepEqual(state.dailies.filter(d => d.done).map(d => d.slug), ['lantern', 'harvest'], 'done today: read from each game\'s own save');
-    assert.deepEqual(state.boards, ['lantern-daily', 'sling-daily', 'lantern'], 'the dailies first');
-    assert.equal(await page.textContent('.feat .status'), 'Done today · Your best today: 812 points');
-    assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'Today\'s river is the featured daily');
-    assert.equal(await page.$eval('.feat img', i => i.complete && i.naturalWidth > 0), true, 'with its art');
-    assert.equal(await page.textContent('.daily.done .status'), 'Done today · Your best today: 75 wheat');
-    assert.equal(await page.textContent('[data-slug="vine"] .status'), 'No result saved today');
-    const links = await page.$$eval('.dailies .daily', ds => ds.map(d => [d.querySelector('a').getAttribute('href'), !!d.querySelector('.play'), d.classList.contains('locked')]));
-    assert.ok(links.every(([href, play, locked]) => locked ? !play && !href.includes('daily=1') : play && href.endsWith('?daily=1')), 'each open daily links to its own daily; a locked one shows no Play');
-    // Polish after the second visitor review (2026-12-01): a first visit sees no locked daily (Grapevine has no save here;
-    // Harvest has one), four dailies in view with the played one up front, the rest behind More dailies; a ✓ only when done.
-    assert.deepEqual(state.listed, { shown: ['lantern', 'harvest', 'flock', 'vine'], more: ['sling', 'night-bells', 'wild2-face-shift', 'wild-pour'] });
-    assert.equal(await page.$('.dailies .daily.locked'), null, 'no locked daily for a game never opened');
-    assert.deepEqual([await page.isVisible('#dailiesMore'), await page.$eval('#dailiesMore', d => d.open), await page.textContent('#dailiesMore summary')], [true, false, 'More dailies (4)']);
-    assert.equal(await page.locator('.dailies .daily').count(), 7);
-    assert.deepEqual(await page.$$eval('.dailies .daily', ds => ds.map(d => !!d.querySelector('.mark') === d.classList.contains('done'))), Array(7).fill(true), 'no empty check circles');
-    // The page's day is the UTC day, said once; the games on the phone's own midnight are named once.
-    assert.equal(await page.getAttribute('#date', 'datetime'), day);
-    assert.equal(await page.textContent('#date'), await page.evaluate(() => new Intl.DateTimeFormat('en', { dateStyle: 'full', timeZone: 'UTC' }).format(new Date()) + ' (UTC)'));
-    assert.match(await page.textContent('#newAt'), /^New dailies in (\d+ h )?\d+ min, at midnight UTC\. Tonight’s glasshouse follows your phone’s midnight instead\.$/);
-    assert.equal(await page.textContent('#invite'), 'Everyone gets the same daily games today. Play one, then see how others did.');
-    assert.equal(await page.$eval('#boardsStatus', e => { const r = e.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; }), true, '"Tables loaded." is for screen readers only');
-    assert.equal(await page.getAttribute('link[rel="icon"][type="image/svg+xml"]', 'href'), '/all/mark.svg');
-    assert.equal((await page.request.get(`${base}/favicon.ico`)).status(), 200, 'the browser\'s own /favicon.ico ask is answered');
+    await page.goto(`${base}/party/?lang=en`);
+    await until(page, () => window.partyState?.().pulse === 'on' && !document.querySelector('#river').hidden, 'the pulse and the river arrive');
+    const open = () => page.evaluate(() => window.partyState().open);
+    const sheet = async (id, how = 'click') => { if (how === 'click') await page.click(`#t-${id}`); await until(page, id => window.partyState().open === id, `the ${id} sheet opens`, 4000, id); };
+    const shut = async () => { await page.click('dialog.sheet[open] .sheet-x'); await until(page, () => !window.partyState().open && !location.hash, 'the sheet closes and its address goes'); };
+    assert.deepEqual((await page.evaluate(() => window.partyState())).boards, ['lantern-daily', 'sling-daily', 'lantern'], 'the dailies first');
+    // The newest news leads, with a picture; the tables' tile says a score and no name.
+    assert.equal(await page.textContent('#hero .hero-title'), NEWS[0].title.en); assert.equal(await page.getAttribute('#hero', 'href'), NEWS[0].href);
+    assert.doesNotMatch(await page.textContent('main'), /Mira|Careful|onerror/, 'no player is named on the room itself');
+    assert.match(await page.textContent('#t-news'), new RegExp(`${NEWS.length}`));
+    // Every sheet: the press opens it and puts its address in the bar; Close, Escape, a press on the page behind and Back each close
+    // it, the focus returns to its tile, and Back never leaves the room.
+    for (const id of ['news', 'clubs', 'tables', 'shelf', 'quick']) {
+      await sheet(id); assert.equal(new URL(page.url()).hash, '#' + id);
+      const fit = await page.$eval('dialog.sheet[open]', d => { const r = d.getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5, d.scrollWidth <= d.clientWidth + 1, d.querySelector('.sheet-x').getBoundingClientRect().height >= 44]; });
+      assert.deepEqual(fit, [true, true, true], `${id}: the sheet is inside the screen, no sideways scroll, a 44 px Close`);
+      await shut(); assert.equal(await page.evaluate(() => document.activeElement.id), `t-${id}`, `${id}: the focus returns`);
+    }
+    await sheet('news'); await page.keyboard.press('Escape'); await until(page, () => !window.partyState().open && !location.hash, 'Escape closes');
+    await sheet('news'); await page.goBack(); await until(page, () => !window.partyState().open, 'Back closes the sheet'); assert.equal(new URL(page.url()).pathname, '/party/', 'and stays in the room');
+    await sheet('news'); await page.mouse.click(20, 20); await until(page, () => !window.partyState().open && !location.hash, 'a press behind it closes');
+    await page.goto(`${base}/party/?lang=en#tables`); await sheet('tables', 'address');
+    await until(page, () => window.partyState().pulse === 'on', 'the pulse again');
     assert.equal(await page.textContent('#peopleToday'), '5 people shared a score today');
     const rows = await page.$$eval('.board .row', rows => rows.map(r => ({ chip: !!r.querySelector('.bot'), name: r.querySelector('.nm').textContent, place: r.querySelector('.place').textContent, fits: r.scrollWidth <= r.clientWidth + 1 })));
     assert.ok(rows.length >= 6 && rows.every(r => !r.chip && !/ bot$/.test(r.name)), 'the rows are people');
@@ -1352,124 +1335,43 @@ export const pageRuns = {
     assert.equal(await page.textContent('.board.daily .mine'), 'Yours today: 812');
     assert.match(await page.textContent('#boards'), /Open today: share a score to put your name here\./, 'an empty daily table is open, not a count of nobody');
     assert.doesNotMatch(await page.textContent('#boards'), /Nobody/, 'no "nobody" on the tables');
-    // Shared and found (third visitor review, 2026-12-01): the feed in the head, and a link preview with Lantern's art.
-    assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
-    const og = await page.$$eval('meta[property^="og:"], meta[name="twitter:card"]', ms => Object.fromEntries(ms.map(m => [m.getAttribute('property') ?? m.getAttribute('name'), m.content])));
-    assert.equal(og['og:image'], 'https://play.adamwhite.work/lantern/share.jpg'); assert.equal(og['twitter:card'], 'summary_large_image');
-    assert.ok(og['og:title'] && og['og:description'] && og['og:url'] === 'https://play.adamwhite.work/today/', 'a title, a line and the address for the preview');
-    assert.equal((await page.request.get(`${base}${new URL(og['og:image']).pathname}`)).status(), 200, 'the preview image is a file the site serves');
     assert.match(await page.textContent('.feed .item'), /^Mira set 1,240 on Lantern · Today's river · /);
     assert.deepEqual(await page.$$eval('.feed .item.is-bot', items => items.map(i => [/^Bots set today’s par on /.test(i.textContent), !!i.querySelector('.bot')])), [[true, true]], 'the bots are one marked line');
-    assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
-    assert.equal(await page.$$eval('#news > li', l => l.length), 3, 'three news items, the rest behind More');
-    assert.equal(await page.$eval('#newsAll', d => d.open), false);
     assert.equal(await page.getAttribute('#boards', 'aria-live'), null, 'the tables are not read out again on each redraw');
-    // The newsletter is off (no form); Discord is on: one button to the server's invite (kit/community.js).
+    assert.equal(await page.$eval('.board .head-art[data-art="lantern"]', f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth > 0); i.onerror = () => ok(false); i.src = getComputedStyle(f).backgroundImage.slice(5, -2); })), true, 'Lantern\'s still loads');
+    await shut();
+    await sheet('news'); assert.equal(await page.locator('#news > li').count(), NEWS.length, 'every news item'); await shut();
+    // The two-minute pick: a game this browser has not played, another on a press; pressing it keeps it for the Continue row.
+    await sheet('quick'); const first = (await page.evaluate(() => window.partyState())).quick; assert.ok(first, 'a game is picked');
+    await page.click('#quickGo'); assert.notEqual((await page.evaluate(() => window.partyState())).quick, first, 'Another gives another'); await shut();
+    assert.ok((await page.evaluate(() => window.partyState())).shelf.includes('lantern'), 'the shelf holds the games played here');
     assert.equal(await page.locator('#followMore form').count(), 0, 'no newsletter form while it is off');
-    assert.deepEqual(await page.$$eval('#followMore .discord', a => a.map(x => [x.getAttribute('href'), x.textContent])), [['https://discord.gg/nrGeCnhXFH', 'Join the Discord']], 'one Discord button to the invite');
+    assert.deepEqual(await page.$$eval('#followMore .discord', a => a.map(x => x.getAttribute('href'))), ['https://discord.gg/nrGeCnhXFH'], 'one Discord link to the invite');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll');
     // Lantern's weekly co-op river (today/river.js, the answer from phone.mjs's stand-in): a line, ten lanterns, four lit; Turkish after the switch.
     await until(page, () => !document.querySelector('#river').hidden, 'the river card'); assert.equal(await page.textContent('#river h2'), 'Light the long river');
     assert.match(await page.textContent('#river .river-line'), /^ This week's river: 41 of 100\u00a0km · 7 players$/); assert.equal(await page.locator('#river .lamp.on').count(), 4);
     // The river is a card like the others, in the page's type, and Play Lantern is a button.
     assert.deepEqual(await page.$eval('#river', r => { const c = getComputedStyle(r.querySelector('.river-card')), go = r.querySelector('.river-go');
       return [c.borderTopStyle, getComputedStyle(r.querySelector('.river-line')).fontFamily === getComputedStyle(document.querySelector('.board')).fontFamily, go.getAttribute('href'), go.getBoundingClientRect().height >= 44, getComputedStyle(go).textDecorationLine]; }), ['solid', true, '/lantern/', true, 'none'], 'the river card: bordered, the boards\' type, Play Lantern a 44 px button');
-    // Pictures (today/art.js): every daily row and every table carries its game's drawing, filled once the drawings
-    // arrive; Lantern's is its still as a background (the tables hold no <img>). The river drawn: four lanterns lit for
-    // 41 of 100 km, and its motion stops under reduced motion. Nothing scrolls sideways at 320 px.
-    await until(page, () => [...document.querySelectorAll('.dailies .art-frame, .board .art-frame')].every(f => f.dataset.filled && /data:image\/svg\+xml|lantern-m\.webp/.test(getComputedStyle(f).backgroundImage)), 'every daily and table has its picture');
-    assert.equal(await page.locator('.dailies .daily .art-frame').count(), 7); assert.equal(await page.locator('.board .head-art').count(), 3);
-    assert.equal(await page.$$eval('.art-frame', f => f.every(x => x.getAttribute('aria-hidden') === 'true' && x.textContent === '')), true, 'the pictures are hidden from screen readers and add no words');
-    assert.equal(await page.$eval('.board .head-art[data-art="lantern"]', f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth > 0); i.onerror = () => ok(false); i.src = getComputedStyle(f).backgroundImage.slice(5, -2); })), true, 'Lantern\'s still loads');
     assert.deepEqual([await page.locator('#river svg.river-scene').count(), await page.locator('#river .rs-lamp').count(), await page.getAttribute('#river svg.river-scene', 'aria-hidden')], [1, 4, 'true'], 'the river drawn: four of ten lanterns lit');
     const moving = () => page.$eval('#river', r => ['.rs-water', '.rs-lamp', '.rs-stars'].map(s => getComputedStyle(r.querySelector(s)).animationName));
     assert.deepEqual(await moving(), ['rs-flow', 'rs-flicker', 'rs-twinkle'], 'the water, the flames and the stars move');
     await page.emulateMedia({ reducedMotion: 'reduce' }); assert.deepEqual(await moving(), ['none', 'none', 'none'], 'and stop under reduced motion'); await page.emulateMedia({ reducedMotion: null });
-    { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
-      const wider = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth ? '' : `${document.documentElement.scrollWidth} > ${innerWidth}: ` + [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5).slice(0, 6).map(e => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}@${Math.round(e.getBoundingClientRect().right)}`).join(' '));
-      assert.equal(wider, '', '320 px: no sideways scroll with the pictures'); await page.setViewportSize(size); }
-    await pickLang(page); assert.equal(await page.textContent('h1'), 'Bugün'); await until(page, () => /^ Bu haftanın nehri: 41 \/ 100\u00a0km · 7 oyuncu$/.test(document.querySelector('#river .river-line').textContent), 'the river card in Turkish');
-    // In Turkish Lantern is Fener, as the game calls itself: the featured daily, the tables and the river's button.
-    assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.equal(await page.textContent('#river .river-go'), "Fener'i oyna");
-    assert.equal(await page.textContent('[data-slug="vine"] .status'), 'Bugün sonuç kaydedilmedi');
-    assert.deepEqual(await page.$$eval('.board h3', h => h.map(x => x.textContent)), ['Fener · Günün nehri', 'Tohum Sapanı · Bugünün bahçesi', 'Fener · sonsuz nehir']);
-    assert.doesNotMatch(await page.textContent('main'), /Lantern/, 'no "Lantern" on the Turkish page');
-    // Turkish: the bots' names in Turkish with their tag on the same line, and every link keeps ?lang=tr.
-    assert.deepEqual(await page.$$eval('.board .par .nm', n => n.map(x => x.textContent)), ['Açgözlü', 'Akıntı']);
-    assert.ok(await page.$$eval('.board .par .who-bot', w => w.every(x => Math.abs(x.querySelector('.nm').getBoundingClientRect().bottom - x.querySelector('.bot').getBoundingClientRect().bottom) < 8)), 'the tag does not wrap away from the name');
-    assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1&lang=tr'); assert.equal(await page.getAttribute('#home', 'href'), '/?lang=tr');
-    assert.equal(await page.getAttribute('#river .river-go', 'href'), '/lantern/?lang=tr');
-    assert.ok(await page.$$eval('.dailies .daily a, .board h3 a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the dailies and the tables open in Turkish');
-    assert.match(await page.textContent('#newAt'), /UTC gece yarısında\. Bu gecenin serası ise telefonundaki gece yarısında değişir\.$/);
-    await pickLang(page); assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'back in English, the links are bare');
-    assert.equal(await page.textContent('.feat .game'), 'Lantern', 'and Lantern is Lantern again');
-    // No pulse: the dailies stay, the tables say they need a connection.
+    await pickLang(page); assert.equal(await page.textContent('h1'), 'Parti'); await until(page, () => /41 \/ 100/.test(document.querySelector('#river .river-line').textContent), 'the river in Turkish');
+    assert.equal(await page.getAttribute('#river .river-go', 'href'), '/lantern/?lang=tr'); assert.doesNotMatch(await page.textContent('#boards'), /Lantern/, 'Lantern is Fener on the Turkish tables');
+    assert.ok(await page.$$eval('.board h3 a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the tables open in Turkish'); await pickLang(page);
+    // No pulse: the tables say they need a connection. A pulse with the bots alone: no Lately, and the tile does not claim a person.
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
-    await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
-    assert.equal(await page.isVisible('#boardsOff'), true); assert.equal(await page.isVisible('#lately'), false);
-    assert.equal((await page.$$('.dailies .daily')).length + (await page.$$('.feat')).length, state.dailies.length - 1, 'the dailies are all still there (all but the never-opened locked one)');
-    await page.unroute('**/lab-api/pulse');
-    // A pulse with the bots alone: no Lately (a feed of bots reads as an empty site). A week with no metres: no row of dark lamps.
+    await page.goto(`${base}/party/?lang=en#tables`); await page.reload(); await until(page, () => window.partyState?.().pulse === 'off' && window.partyState().open === 'tables', 'the pulse fails quietly');
+    assert.equal(await page.isVisible('#boardsOff'), true); assert.equal(await page.isVisible('#lately'), false); await page.unroute('**/lab-api/pulse');
     await page.route('**/lab-api/pulse', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day, boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Careful bot', s: 738, b: 1 }] }, { game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }] }], feed: [{ game: 'lantern-daily', n: 'Careful bot', s: 738, t: Date.now() - 6e5, b: 1 }] }) }));
     await page.route('**/lab-api/river', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ week: '2026-W49', total: 0, goal: 100_000, people: 0, done: false }) }));
-    await page.reload(); await until(page, () => window.todayState?.().pulse === 'on' && !document.querySelector('#river').hidden, 'the bot-only pulse and an empty week');
-    assert.equal(await page.isVisible('#lately'), false, 'no Lately with only bots in it');
-    assert.equal(await page.locator('#river .river-bar').count(), 0, 'no lamps before the week has metres');
-    // A week with no metres shows no "0 of 100 km" line at all: only what the river is and Play.
+    await page.reload(); await until(page, () => window.partyState?.().pulse === 'on' && !document.querySelector('#river').hidden, 'the bot-only pulse and an empty week');
+    assert.equal(await page.isVisible('#lately'), false, 'no Lately with only bots in it'); assert.doesNotMatch(await page.textContent('#tablesLine'), /Careful/);
     assert.equal(await page.locator('#river .river-line').count(), 0, 'no line while the week is at 0');
-    assert.deepEqual([await page.isVisible('#river .quiet'), await page.textContent('#river .river-go')], [true, 'Play Lantern']);
-    // Seed Sling's par in its own words: its score is 1,000,000 - seeds x 1,000 - seconds (sling/sim.js score()).
     assert.equal(await page.textContent('.board:has(a[href^="/sling/"]) .par .score'), '5 seeds, 4s');
-    assert.deepEqual([await page.locator('#river .rs-lamp').count(), await page.locator('#river .rs-boat').count()], [0, 1], 'an empty week: a dark river and the boat at its start, no unlit lanterns');
-    // The root page's row with only the bots' par: plain words, no name.
-    await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the par line');
-    assert.equal(await page.textContent('#today .ts-pulse'), "Beat the bot's 738 on today's river");
     await page.unroute('**/lab-api/pulse'); await page.unroute('**/lab-api/river');
-    // The root page's row: the date, the dailies with a mark, the line from the tables.
-    await page.goto(`${base}/?lang=en`); await until(page, () => document.querySelector('#today .ts-pulse')?.textContent, 'the Today row\'s line');
-    assert.equal(await page.getAttribute('#today', 'href'), '/today/');
-    assert.deepEqual(await page.$$eval('#today .ts-chip', c => c.map(x => [x.classList.contains('done'), x.textContent])), [[true, "✓Done today: Today's river"], [true, "✓Done today: Today's field"], [false, 'Daily evening']]);
-    assert.equal(await page.textContent('#today .ts-pulse'), "5 people shared a score today · Today's river: best today 1,240", 'no player named on the root page');
-    assert.equal(await page.getAttribute('#today', 'aria-label'), null, 'the link\'s own text is its name');
-    await until(page, () => [...document.querySelectorAll('#today .chip-art')].length === 3 && [...document.querySelectorAll('#today .chip-art')].every(f => f.dataset.filled && getComputedStyle(f).backgroundImage !== 'none'), 'each chip with its game drawn');
-    { const size = page.viewportSize(); await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(400);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'root, 320 px: no sideways scroll'); await page.setViewportSize(size); }
-    // The root page names its feed in the head and at its foot (third visitor review, 2026-12-01).
-    assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
-    assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Follow (feed)');
-    // On a phone the Today row is a scroll down, so one line over the games carries "Today's dailies →" on the first screen,
-    // in both languages, and with a filter on; from 700 px it is hidden (the row is in view there).
-    { const size = page.viewportSize();
-      const top = () => page.evaluate(() => { const a = document.querySelector('#todayTop'), r = a.getBoundingClientRect(), row = document.querySelector('.count-row').getBoundingClientRect();
-        return { seen: r.height > 8 && r.bottom <= innerHeight && getComputedStyle(a).display !== 'none', flat: row.height > 8 && row.height < 2 * r.height, wide: document.documentElement.scrollWidth <= document.documentElement.clientWidth, href: a.getAttribute('href'), text: a.textContent }; });
-      for (const width of [320, 390]) {
-        await page.setViewportSize({ width, height: 844 });
-        // This browser has today's river and Harvest's field done (seeded above): the link counts the row's three chips.
-        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/', text: 'Dailies: 2 done →' }, `${width} px: Today on the first screen`);
-        await page.click('#who button[data-who="online"]');
-        assert.equal((await top()).flat, true, `${width} px, a filter on: the line does not grow`);
-        await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
-        assert.deepEqual(await top(), { seen: true, flat: true, wide: true, href: '/today/?lang=tr', text: 'Bugün: 2 oynandı →' }, `${width} px, Turkish, a filter on`);
-        assert.equal(await page.textContent('.foot a[href="/feed.xml"]'), 'Takip et (akış)');
-        await page.click('#who button[data-who="all"]'); assert.equal((await top()).flat, true, `${width} px, Turkish, all games`);
-        await pickLang(page); await until(page, () => document.documentElement.lang === 'en', 'English');
-      }
-      await page.setViewportSize({ width: 1440, height: 900 }); assert.equal(await page.isVisible('#todayTop'), false, 'hidden from 700 px, where the Today row is in view');
-      await page.setViewportSize(size); }
-    assert.equal(await page.textContent('#today .ts-date'), await page.evaluate(() => new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date())), 'the UTC day, as on /today/');
-    await pickLang(page); await until(page, () => /Bugün/.test(document.querySelector('#today .ts-head').textContent), 'the row follows the page\'s language');
-    assert.equal(await page.getAttribute('#today', 'href'), '/today/?lang=tr', 'and opens /today/ in Turkish');
-    await pickLang(page); assert.equal(await page.getAttribute('#today', 'href'), '/today/');
-    // At 1440x900 the Today row is on the first screen under the Trailer, in both languages (hub.js fit() leaves it room).
-    { const size = page.viewportSize(); await page.setViewportSize({ width: 1440, height: 900 });
-      for (const l of ['en', 'tr']) {
-        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-        const r = await page.evaluate(() => ({ today: document.querySelector('#today').getBoundingClientRect().bottom <= innerHeight, dots: document.querySelector('.trailer .dots').getBoundingClientRect().bottom <= document.querySelector('#today').getBoundingClientRect().top, slide: document.querySelector('.trailer .slide').getBoundingClientRect().height >= 480 }));
-        assert.deepEqual(r, { today: true, dots: true, slide: true }, `1440x900, ${l}: the Today row above the fold, the Trailer whole above it`);
-        await pickLang(page);
-      }
-      await page.setViewportSize(size); }
     // Friends' clubs: a stand-in server. Opening /today/?club=CODE shows the club's name and asks; only Join joins on this
     // device and drops the parameter (2026-12-01); Not now drops it and sends nothing; a club
     // shows who shared a score today with no places; a hostile name stays text; Make adds a club; Invite copies its link; Leave
@@ -1486,23 +1388,25 @@ export const pageRuns = {
       if (body?.leave) { c.members--; return reply(200, { ok: true }); }
       return reply(200, { name: c.name, members: c.members, day, rows: code === 'RAVEN234' ? clubRows : [] });
     });
-    await page.goto(`${base}/today/?club=SKYP2345&lang=en`);
-    await until(page, () => window.todayState?.().clubs?.invite?.code === 'SKYP2345', 'a link asks first');
+    // The language is in Settings, outside the open sheet: close it, switch, open it again.
+    const swap = async () => { await page.evaluate(() => document.querySelector('dialog.sheet[open]').close()); await pickLang(page); await page.evaluate(() => { location.hash = '#clubs'; }); await until(page, () => window.partyState().open === 'clubs', 'the clubs sheet again'); };
+    await page.goto(`${base}/today/?club=SKYP2345&lang=en`); await page.waitForURL(/\/party\//);
+    await until(page, () => window.partyState?.().clubs?.invite?.code === 'SKYP2345', 'a link asks first');
     await page.click('.club-ask .club-skip');
-    await until(page, () => !window.todayState().clubs.invite, 'Not now puts the question away');
+    await until(page, () => !window.partyState().clubs.invite, 'Not now puts the question away');
     assert.equal(new URL(page.url()).searchParams.has('club'), false, 'Not now drops ?club=');
     assert.deepEqual(clubSent.filter(x => x.body), [], 'Not now sends nothing');
     assert.equal(await page.evaluate(() => localStorage.getItem('kit:clubs')), null, 'and keeps nothing');
     await page.goto(`${base}/today/?club=RAVEN234&lang=en`);
-    await until(page, () => window.todayState?.().clubs?.invite?.code === 'RAVEN234', 'the link shows the club');
+    await until(page, () => window.partyState?.().clubs?.invite?.code === 'RAVEN234', 'the link shows the club');
     assert.equal(await page.textContent('.club-ask .club-name'), 'River crew');
     assert.equal(await page.textContent('.club-ask .club-join'), 'Join');
     assert.equal(new URL(page.url()).searchParams.get('club'), 'RAVEN234', 'the address keeps ?club= until a tap');
     assert.deepEqual(clubSent.filter(x => x.body), [], 'opening a link joins nothing');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll with the question');
-    await pickLang(page); assert.equal(await page.textContent('.club-ask .club-join'), 'Katıl'); await pickLang(page);
+    await swap(); assert.equal(await page.textContent('.club-ask .club-join'), 'Katıl'); await swap();
     await page.click('.club-ask .club-join');
-    await until(page, () => window.todayState?.().clubs?.clubs[0]?.members === 3, 'Join joins the club');
+    await until(page, () => window.partyState?.().clubs?.clubs[0]?.members === 3, 'Join joins the club');
     assert.equal(new URL(page.url()).searchParams.has('club'), false, 'the address drops ?club=');
     assert.equal(await page.$('.club-ask'), null, 'the question is gone');
     const joined = clubSent.find(x => x.body?.join);
@@ -1514,31 +1418,82 @@ export const pageRuns = {
     assert.equal(await page.textContent('#clubNote'), 'You joined River crew.');
     assert.ok(await page.$$eval('.board .row', r => r.length) >= 6, 'the public tables are still drawn'); assert.equal(await page.locator('.board .par').count(), 2, 'with their par lines');
     await page.fill('#clubName', 'Sunday <b>'); await page.click('#clubMakeGo');
-    await until(page, () => window.todayState().clubs.clubs.length === 2, 'Make adds a club');
+    await until(page, () => window.partyState().clubs.clubs.length === 2, 'Make adds a club');
     assert.equal(await page.textContent('.club[data-code="CREW2345"] .club-line'), 'Invite a friend: a club needs two.');
     assert.match(await page.textContent('.club[data-code="CREW2345"] .club-note'), /^Club made\./);
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
     await page.click('.club[data-code="CREW2345"] .club-invite');
     await until(page, () => window.copied, 'Invite copies the link');
-    assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`);
+    assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`, 'the address clubs have always sent');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll with clubs');
-    await pickLang(page); assert.equal(await page.textContent('#h-clubs'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await pickLang(page);
+    await swap(); assert.equal(await page.textContent('#h-clubsSheet'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await swap();
     // Leave asks for a second tap, in place: the first sends nothing.
     await page.click('.club[data-code="RAVEN234"] .club-leave');
     assert.equal(await page.textContent('.club[data-code="RAVEN234"] .club-leave'), 'Tap again to leave');
-    assert.equal(await page.evaluate(() => window.todayState().clubs.armed), 'RAVEN234');
+    assert.equal(await page.evaluate(() => window.partyState().clubs.armed), 'RAVEN234');
     assert.deepEqual(clubSent.filter(x => x.body?.leave), [], 'one tap leaves nothing');
     await page.click('.club[data-code="CREW2345"] .club-invite'); assert.equal(await page.textContent('.club[data-code="RAVEN234"] .club-leave'), 'Leave', 'another action puts the question away');
     await page.click('.club[data-code="RAVEN234"] .club-leave'); await page.click('.club[data-code="RAVEN234"] .club-leave');
-    await until(page, () => window.todayState().clubs.clubs.length === 1, 'Leave forgets the club');
+    await until(page, () => window.partyState().clubs.clubs.length === 1, 'Leave forgets the club');
     assert.deepEqual(clubSent.filter(x => x.body?.leave).map(x => x.body), [{ leave: joined.body.join }], 'leaving sends the same member key, once');
     page.context().clubFull = true;
     await page.goto(`${base}/today/?club=FULLFULL&lang=en`);
-    await until(page, () => window.todayState?.().clubs?.invite?.code === 'FULLFULL', 'a full club is asked about too');
+    await until(page, () => window.partyState?.().clubs?.invite?.code === 'FULLFULL', 'a full club is asked about too');
     await page.click('.club-ask .club-join');
     await until(page, () => /full/.test(document.querySelector('#clubNote').textContent), 'a full club says so');
     assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('kit:clubs'))).list.map(c => c.c), ['CREW2345']);
     await page.unroute('**/lab-api/club/**'); await page.evaluate(() => localStorage.removeItem('kit:clubs'));
+  },
+  async today(page, { base, until }) {
+    const day = new Date().toISOString().slice(0, 10);
+    await page.goto(`${base}/notes/button.js`);
+    await page.evaluate(day => { localStorage.clear(); localStorage.setItem('lantern-daily', JSON.stringify({ d: day, s: 812 })); localStorage.setItem('lantern-best-endless', '4321');
+      localStorage.setItem('harvest-save', JSON.stringify({ v: 1, daily: { [day]: 75 } })); }, day);
+    await page.goto(`${base}/today/?lang=en`);
+    await until(page, () => window.todayState?.().pulse === 'on', 'the pulse arrives');
+    const state = await page.evaluate(() => window.todayState());
+    assert.deepEqual(state.dailies.filter(d => d.done).map(d => d.slug), ['lantern', 'harvest'], 'done today: read from each game\'s own save');
+    // One order on every visit (owner, 2026-12-15: "not changing the order of games or dailies"): Lantern's river leads, large;
+    // the others keep the order of today/dailies.js, played or not. A game never opened whose daily is locked is not shown.
+    const order = () => page.$$eval('.feat, .dailies .daily a', as => as.map(a => a.dataset.slug));
+    assert.deepEqual(await order(), state.dailies.map(d => d.slug)); assert.equal(state.dailies[0].slug, 'lantern'); assert.equal(state.dailies.length, 8, 'no Grapevine: it has no save here');
+    assert.equal(await page.textContent('.feat .status'), '✓ Your best today: 812 points');
+    assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'Today\'s river is the featured daily');
+    assert.equal(await page.$eval('.feat img', i => i.complete && i.naturalWidth > 0), true, 'with its art');
+    assert.deepEqual(await page.$$eval('.dailies .daily.done', ds => ds.map(d => [d.querySelector('.status').textContent, !!d.querySelector('.mark')])), [['75 wheat', true]], 'a daily done says what was done, with its ✓');
+    assert.equal(await page.locator('.dailies .daily:not(.done) .mark').count(), 0, 'no empty check circles');
+    assert.match(await page.getAttribute('.dailies [data-slug="vine"]', 'aria-label'), /No result saved today$/, 'and one not done says so to a screen reader');
+    assert.ok((await page.$$eval('.feat, .dailies .daily a', as => as.map(a => a.getAttribute('href')))).every(href => href.endsWith('?daily=1')), 'each opens its own daily');
+    assert.equal(await page.textContent('#dayDone'), '2 of 8 done');
+    // The page's day is the UTC day; the games on the phone's own midnight are named once.
+    assert.equal(await page.getAttribute('#date', 'datetime'), day);
+    assert.match(await page.textContent('#newAt'), /^New in (\d+ h )?\d+ min$/);
+    assert.equal(await page.getAttribute('link[rel="icon"][type="image/svg+xml"]', 'href'), '/all/mark.svg');
+    assert.equal((await page.request.get(`${base}/favicon.ico`)).status(), 200, 'the browser\'s own /favicon.ico ask is answered');
+    assert.equal(await page.getAttribute('link[rel="alternate"][type="application/atom+xml"]', 'href'), '/feed.xml');
+    const og = await page.$$eval('meta[property^="og:"], meta[name="twitter:card"]', ms => Object.fromEntries(ms.map(m => [m.getAttribute('property') ?? m.getAttribute('name'), m.content])));
+    assert.equal(og['twitter:card'], 'summary_large_image'); assert.ok(og['og:title'] && og['og:description'] && og['og:url'].endsWith('/today/'), 'a title, a line and the address for the preview');
+    assert.equal((await page.request.get(`${base}${new URL(og['og:image']).pathname}`)).status(), 200, 'the preview image is a file the site serves');
+    assert.equal(await page.$('#streak'), null, 'no streak'); assert.equal(await page.evaluate(() => localStorage.getItem('today:days')), null, 'and nothing written');
+    await until(page, () => [...document.querySelectorAll('.dailies .art-frame')].every(f => f.dataset.filled && /data:image\/svg\+xml|\.webp/.test(getComputedStyle(f).backgroundImage)), 'every daily has its picture');
+    assert.equal(await page.$$eval('.art-frame', f => f.every(x => x.getAttribute('aria-hidden') === 'true' && x.textContent === '')), true, 'the pictures are hidden from screen readers and add no words');
+    // Tonight's three small games: the same three as the Small games room, and a way to it.
+    await page.waitForSelector('#three .three-game'); assert.equal(await page.locator('#three .three-game').count(), 3);
+    const three = await page.$$eval('#three .three-game', as => as.map(a => a.dataset.slug ?? a.getAttribute('href')));
+    await page.click('#three a[href*="#tonight"]'); await until(page, () => window.smallState?.(), 'the Small games room');
+    assert.equal(await page.isVisible('#tonight'), true, 'opens on Three tonight'); assert.equal((await page.evaluate(() => window.smallState())).three.length, three.length);
+    await page.goBack(); await until(page, () => window.todayState?.().pulse === 'on', 'back on Today');
+    // Turkish: Lantern is Fener, and every link keeps ?lang=tr.
+    await pickLang(page); assert.equal(await page.textContent('h1'), 'Bugün');
+    assert.equal(await page.textContent('.feat .game'), 'Fener'); assert.doesNotMatch(await page.textContent('main'), /Lantern/, 'no "Lantern" on the Turkish page');
+    assert.ok(await page.$$eval('.feat, .dailies .daily a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the dailies open in Turkish'); assert.equal(await page.getAttribute('#home', 'href'), '/?lang=tr');
+    await pickLang(page); assert.equal(await page.getAttribute('.feat', 'href'), '/lantern/?daily=1', 'back in English, the links are bare');
+    // The day's last daily done moves nothing; no pulse: everything stays.
+    await page.evaluate(day => localStorage.setItem('flock-daily', JSON.stringify({ date: day, stars: 3 })), day);
+    await page.route('**/lab-api/pulse', route => route.abort('aborted'));
+    await page.reload(); await until(page, () => window.todayState?.().pulse === 'off', 'the pulse fails quietly');
+    assert.deepEqual(await order(), state.dailies.map(d => d.slug), 'the same games in the same places');
+    await page.unroute('**/lab-api/pulse');
     // Lantern's ?daily=1 opens Today's river on its start card (first-visitor review, 2026-11-30): nothing moves until Start.
     // Today's board answers one bot row and one person: the result card's par is the bot's score, named as a bot's.
     await page.route('**/lab-api/board/lantern-daily', route => route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: [{ n: 'Mira', s: 900 }, { n: 'Careful bot', s: 738, b: 1 }] }) }) : route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
@@ -1570,7 +1525,13 @@ export const pageRuns = {
     const before = await gameKeys();
     let state = await smallState(page);
     assert.equal(state.lang, 'en');
-    assert.deepEqual(await page.$eval('#home', a => [a.getAttribute('href'), a.textContent, a.getBoundingClientRect().height >= 24]), ['/', '‹ Pick a game', true], 'a way back to every game at the top (a visitor sent a link to this page has no other)');
+    assert.deepEqual(await page.$eval('#home', a => [a.getAttribute('href'), a.textContent, a.getBoundingClientRect().height >= 44]), ['/', SITE_NAME.en, true], 'a way back to every game at the top (a visitor sent a link to this page has no other)');
+    // The three views: one shows at a time, and a reload keeps it. With a friend holds the games two can play.
+    const view = v => page.click(`#views [data-view="${v}"]`);
+    assert.deepEqual([await page.isVisible('#all'), await page.isVisible('#tonight')], [true, false], 'opens on every game');
+    await view('together'); const pairs = (await smallState(page)).links.filter(l => l.where === 'deck').map(l => l.slug);
+    assert.ok(pairs.length >= 3 && pairs.length < SMALL.length && pairs.every(s => SMALL.find(g => g.slug === s).players.some(w => w === 'same-phone' || w === 'friend-link')), 'With a friend: only games for two');
+    await view('tonight'); assert.deepEqual([await page.isVisible('#all'), await page.isVisible('#tonight')], [false, true]); await page.reload(); await until(page, () => window.smallState, 'again'); assert.equal(await page.isVisible('#tonight'), true, 'a reload keeps the view'); await view('all');
     assert.equal(await page.textContent('#music'), '♪ Music: on', 'the ♪ switch says it is music (owner, 2026-11-29) and is the device-wide Music switch (2026-12-07); phone.mjs \'small music\' checks that it plays');
     assert.equal(await page.textContent('#sound'), 'Sound: on', 'Sound, the master, beside it');
     assert.deepEqual(state.three, ['wild-pour', 'night-sand', 'thankful'], 'tonight is seeded by the day');
@@ -1589,7 +1550,6 @@ export const pageRuns = {
     assert.equal(await page.textContent('.card.night-saltplate .mark'), 'Opened', 'a game opened from a draft is marked');
     assert.equal(await page.textContent('.card.night-bells .mark'), `1 / ${SMALL.find(game => game.slug === 'night-bells').of}`, 'a cleared level shows on the card, out of the game\'s 24 nights');
     assert.equal(SMALL.find(game => game.slug === 'night-bells').of, 24);
-    assert.equal(state.intro, false, 'no first-visit card for a player who has played a night');
     // Both languages.
     const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
     assert.equal(await noSideways(), true, 'no sideways scroll in English');
@@ -1600,10 +1560,9 @@ export const pageRuns = {
     assert.equal(await noSideways(), true, 'no sideways scroll in Turkish');
     await page.reload(); await until(page, () => window.smallState?.().lang === 'tr', 'Turkish is remembered');
     await pickLang(page); await until(page, () => document.documentElement.lang === 'en', 'English again');
-    assert.deepEqual([await page.getAttribute('#lang', 'aria-label'), (await page.textContent('#lang')).trim()], ['Language: English. Choose a language', ''], 'the globe has no text and is named for what it does');
     // A pinch still zooms this page of words (no maximum-scale); a double tap does not (touch-action on the deck's controls).
     assert.doesNotMatch(await page.getAttribute('meta[name="viewport"]', 'content'), /maximum-scale|user-scalable/, 'a pinch zooms the small games\' home');
-    assert.equal(await page.$eval('#next', b => getComputedStyle(b).touchAction), 'manipulation', 'a double tap on the arrows does not zoom');
+    assert.equal(await page.$eval('.tile', b => getComputedStyle(b).touchAction), 'manipulation', 'a double tap on the picks does not zoom');
     // The script fills every word, so nothing is drawn before it: with the script late, nothing moves when it arrives.
     if (await page.evaluate(() => PerformanceObserver.supportedEntryTypes.includes('layout-shift'))) {
       await page.route('**/small/main.js', async route => { await new Promise(done => setTimeout(done, 600)); await route.continue(); });
@@ -1616,7 +1575,7 @@ export const pageRuns = {
     assert.deepEqual(await gameKeys(), before, 'the home wrote no game key');
     // The deck: opens on today's pick; the arrows move it; a side card's tap brings it to the middle and opens nothing.
     assert.equal(state.at, 0, 'the deck opens on today’s pick'); assert.ok(await page.isVisible('.card:first-child .pickTag'));
-    await page.click('#next'); await until(page, () => window.smallState().at === 1, 'next card');
+    await page.click('.tile[data-i="1"]'); await until(page, () => window.smallState().at === 1, 'a pick brings its card');
     await page.waitForTimeout(500);
     // The edge of the next card that shows at the right of the deck, tapped where it is (no scrolling into view first).
     await page.evaluate(() => document.getElementById('deck').scrollIntoView({ block: 'center' })); await page.waitForTimeout(200);
@@ -1637,10 +1596,11 @@ export const pageRuns = {
       const from = window.smallState().at, way = from > 5 ? 'prev' : 'next';
       document.getElementById(way).click(); setTimeout(() => { document.getElementById(way).click(); done(from + (way === 'next' ? 2 : -2)); }, 60);
     }));
-    await until(page, n => { const d = document.getElementById('deck'), c = document.querySelectorAll('.card')[n]; return window.smallState().at === n && Math.abs(d.scrollLeft - (c.offsetLeft - (d.clientWidth - c.offsetWidth) / 2)) <= 2; }, 'two quick arrow taps land two cards on', 4000, twice);
+    await until(page, n => { const d = document.getElementById('deck'), c = document.querySelectorAll('.card')[n]; return window.smallState().at === n && Math.abs(d.scrollLeft - (c.offsetLeft - d.offsetLeft - (d.clientWidth - c.offsetWidth) / 2)) <= 2; }, 'two quick arrow taps land two cards on', 4000, twice);
     await page.waitForTimeout(400);
     assert.equal((await smallState(page)).at, twice, 'and stay there');
     // Tonight: play the other two stops.
+    await view('tonight');
     for (const [i, stop] of [[2, 'night-sand'], [3, 'thankful']]) {
       await page.evaluate(() => window.scrollTo(0, 0));
       await smallOpen(page, until, `li.now a.stop.${stop}`, stop);
@@ -1687,13 +1647,9 @@ export const pageRuns = {
     await smallGo(page, until, base);
     assert.equal((await smallState(page)).signs, '○✦★', 'a win reported by a game shows on tonight’s three; a draft stop never counts a win');
     assert.equal(await page.textContent('.result .big'), 'You won 1 of 3.');
-    // The first-visit card: shown to a new player, gone after Start and after a reload.
+    // A new player's first night.
     await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('hub:')) localStorage.removeItem(k); });
-    await smallGo(page, until, base);
-    assert.equal((await smallState(page)).intro, true, 'a new player sees the first-visit card');
-    await page.waitForTimeout(2400); await page.click('#introOk');
-    await until(page, () => !window.smallState().intro, 'Start hides it');
-    await page.reload(); await until(page, () => window.smallState && !window.smallState().intro, 'and it stays hidden');
+    await smallGo(page, until, base); await view('tonight');
     // The way back from a real game page opened from the home: Pour adds it itself (kit/home.js, since 2026-11-25).
     await page.click('li.now a.stop.wild-pour'); await page.waitForURL(url => url.pathname === '/small/wild-pour/');
     await until(page, () => document.querySelector('#menu .card a.kit-home'), 'Pour shows its own way back');

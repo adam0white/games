@@ -84,7 +84,7 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 #all { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 8px; }
 #all[hidden], #tonight[hidden] { display: none; }
 .show { position: relative; flex: 1 1 auto; min-height: 220px; display: flex; }
-.deck { flex: 1 1 auto; min-width: 0; display: flex; gap: 12px; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; padding: 0 max(28px, calc(50% - 230px)); scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.deck { flex: 1 1 auto; min-width: 0; display: flex; gap: 12px; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; padding: 0 max(32px, calc(50% - 230px)); scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .deck::-webkit-scrollbar { display: none; }
 .card { flex: 0 0 min(100%, 460px); scroll-snap-align: center; display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; background: #151823; border: 1px solid var(--line); transition: transform .25s, opacity .25s; }
 .card.away { transform: scale(.96); opacity: .5; cursor: pointer; }
@@ -152,8 +152,10 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .pickers .snd.off { opacity: .55; }
 .pickers svg { flex: none; }
 @media (max-width: 899px) { .extra .snd { display: none !important; } } /* Music and Sound are in Settings there */
+@media (max-width: 699px) { .card.away { transform: none; } } /* the next card's edge is a place to press */
 @media (max-width: 699px) { #surprise { padding: 0; } #surprise span { display: none; } }
 @media (max-width: 379px) { .views { gap: 4px; } .views button { padding: 0 9px; font-size: 13.5px; } }
+@media (max-width: 350px) { .views button { padding: 0 7px; font-size: 12px; } footer { font-size: 11px; white-space: nowrap; } }
 footer { box-sizing: border-box; min-height: 34px; max-width: var(--r-wide); margin: 0 auto; padding: 2px 16px; color: var(--dim); font: 12.5px/1.3 -apple-system, system-ui, sans-serif; text-align: center; }
 @media (min-width: 700px) {
   .bar { display: flex; position: absolute; inset: 0; align-items: center; justify-content: space-between; padding: 0 4px; pointer-events: none; }

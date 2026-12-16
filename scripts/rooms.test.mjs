@@ -34,7 +34,8 @@ test('no room locks the page\'s scroll: a short phone, the List look and a page 
 });
 
 test('a club link already sent still opens its Join card: /today/?club= goes on to the Party room', () => {
-  const script = page('today').match(/<script>(\{[^<]+\})<\/script>/)[1];
+  assert.match(page('today'), /<head>[^]*<script src="\/today\/club\.js"><\/script>[^]*<link rel="stylesheet"/, 'before the page is drawn; a file, because the page\'s security policy allows no inline script');
+  const script = readFileSync(new URL('../experiments/today/club.js', import.meta.url), 'utf8');
   const go = search => { let to = null; new Function('location', script)({ search, replace: url => { to = url; } }); return to; };
   assert.equal(go('?club=ABCDEFGH&src=friend'), '/party/?club=ABCDEFGH&src=friend#clubs');
   assert.equal(go('?src=friend'), null); assert.equal(go(''), null);

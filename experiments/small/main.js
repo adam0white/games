@@ -223,7 +223,7 @@ function drawDeck() {
 // not change `at`: the cards the glide passes are not the current one. When the deck comes to rest it must be on that
 // card; if it is not (WebKit can drop a smooth scroll asked for while another is still running), it jumps there.
 let target = null, rest = 0;
-const leftOf = card => card.offsetLeft - (deck.clientWidth - card.offsetWidth) / 2;
+const leftOf = card => card.offsetLeft - deck.offsetLeft - (deck.clientWidth - card.offsetWidth) / 2; // both are measured from .show
 function settle() {
   clearTimeout(rest);
   rest = setTimeout(() => {
@@ -258,7 +258,7 @@ deck.addEventListener('scroll', () => {
   if (frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0; if (target !== null) return;
-    const mid = deck.scrollLeft + deck.clientWidth / 2;
+    const mid = deck.offsetLeft + deck.scrollLeft + deck.clientWidth / 2;
     let best = at, gap = Infinity;
     cards().forEach((c, i) => { const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (d < gap) { gap = d; best = i; } });
     if (best !== at) { at = best; sync(); }
