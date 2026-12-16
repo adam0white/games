@@ -7,6 +7,8 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const two = lang => (String(lang || '').slice(0, 2) === 'tr' ? 'tr' : 'en');
 
 // ---------- Settings ----------
+// A part the sheet can do without: one that has not come in two seconds is left out, so a stalled file never keeps Settings shut.
+const part = load => Promise.race([load, new Promise((_, no) => setTimeout(() => no(new Error('late')), 2000))]);
 const SOUND = 'hub:small:sound'; // the small games home's own switch (small/main.js): '0' is off
 let sheet = null, opening = null, recorder = null;
 // opts: { lang(), pickLang(code), motion: { on(), toggle() }, t }
@@ -37,12 +39,12 @@ async function build(opts) {
   const body = el('div', 'sheet-body');
   body.append(langs, row(t('setMotion'), t('setMotionNote'), opts.motion.on(), () => opts.motion.toggle()));
   try {
-    const { musicOn, setMusic } = await import('/kit/audio.js');
+    const { musicOn, setMusic } = await part(import('/kit/audio.js'));
     body.append(row(t('setMusic'), t('setMusicNote'), musicOn(), on => setMusic(on)));
   } catch { /* no music row */ }
   body.append(row(t('setSound'), t('setSoundNote'), read(SOUND) !== '0', on => write(SOUND, on ? '1' : '0')));
   try {
-    const off = await import('/kit/offline.js');
+    const off = await part(import('/kit/offline.js'));
     // Offered where copies are on by default, or where this browser already chose them: the sheet is not a new way in for
     // the browsers that stay opt-in (kit/offline.js byDefault, bead lab-wxtv).
     if (off.siteHost() && (off.byDefault() || off.allowed())) body.append(row(t('setOffline'), t('setOfflineNote'), off.allowed(), on => off.setOffline(on)));
@@ -50,7 +52,7 @@ async function build(opts) {
   // The recording switch is the lab's own (kit/lab.js toggle): the same words and the same effect as in every game,
   // including deleting the stored player id when it is switched off. The root page itself records nothing.
   try {
-    const { lab } = await import('/kit/lab.js');
+    const { lab } = await part(import('/kit/lab.js'));
     const rec = el('div', 'set-row set-rec'), link = el('a', '', t('privacy')); link.href = '/about/' + (two(opts.lang()) === 'tr' ? '#gizlilik' : '#privacy');
     (recorder ??= lab('small', { trace: false, lang: opts.lang })).toggle(rec); rec.append(link); body.append(rec);
   } catch { /* no recording row */ }

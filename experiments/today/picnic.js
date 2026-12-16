@@ -52,9 +52,11 @@ export function picnic({ t, lang, gameName, siteName, dateText }) {
   cloth.append(foods, line, guest, share); li.append(cloth);
   let now = { day: '', done: [], of: 0 };
   const again = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
-  guest.addEventListener('click', () => { const v = visitorFor(now.day), says = v[two(lang())]; said = (said + 1) % says.length; line.textContent = says[said]; again(guest, 'hop'); });
+  // Words for a press. On a full blanket they stand in for Share for a moment (today.css `.says`).
+  const say = words => { line.textContent = words; li.classList.add('says'); clearTimeout(quiet); quiet = setTimeout(() => li.classList.remove('says'), 2600); };
+  guest.addEventListener('click', () => { const v = visitorFor(now.day), says = v[two(lang())]; said = (said + 1) % says.length; say(says[said]); again(guest, 'hop'); });
   // A press on a food: it hops and says who brought it. Its game's tile says the same in words, so it is for fingers only.
-  foods.addEventListener('click', e => { const s = e.target.closest?.('.food')?.dataset.slug; if (!s) return; again(e.target, 'hop'); const food = FOODS[s][two(lang())], words = t('picnicFrom', { food, game: gameName(s, lang()) }); line.textContent = words[0].toLocaleUpperCase(lang()) + words.slice(1); li.classList.add('says'); clearTimeout(quiet); quiet = setTimeout(() => li.classList.remove('says'), 2600); });
+  foods.addEventListener('click', e => { const s = e.target.closest?.('.food')?.dataset.slug; if (!s) return; again(e.target, 'hop'); const food = FOODS[s][two(lang())], words = t('picnicFrom', { food, game: gameName(s, lang()) }); say(words[0].toLocaleUpperCase(lang()) + words.slice(1)); });
   share.addEventListener('click', async () => {
     const link = withSrc(new URL('/today/', location.origin).href);
     const how = await shareText(picnicText({ site: siteName(lang()), date: dateText(), done: now.done, of: now.of, link }));

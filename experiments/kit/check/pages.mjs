@@ -1379,6 +1379,9 @@ export const pageRuns = {
     await pickLang(page); assert.equal(await page.textContent('h1'), 'Parti'); await until(page, () => /41 \/ 100/.test(document.querySelector('#river .river-line').textContent), 'the river in Turkish');
     assert.equal(await page.getAttribute('#river .river-go', 'href'), '/lantern/?lang=tr'); assert.doesNotMatch(await page.textContent('#boards'), /Lantern/, 'Lantern is Fener on the Turkish tables');
     assert.ok(await page.$$eval('.board h3 a', a => a.every(x => x.getAttribute('href').endsWith('lang=tr'))), 'the tables open in Turkish'); await pickLang(page);
+    // A part of Settings that never arrives leaves its row out; the sheet still opens.
+    await page.route('**/kit/audio.js', () => {}); await page.reload(); await page.click('#gear'); await page.waitForSelector('#settings[open] .set-langs', { timeout: 8000 });
+    await page.click('#settings .sheet-x'); await page.unroute('**/kit/audio.js'); await page.reload(); await until(page, () => window.partyState?.().pulse === 'on', 'Party again');
     // No pulse: the tables say they need a connection. A pulse with the bots alone: no Lately, and the tile does not claim a person.
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.goto(`${base}/party/?lang=en#tables`); await page.reload(); await until(page, () => window.partyState?.().pulse === 'off' && window.partyState().open === 'tables', 'the pulse fails quietly');
@@ -1527,6 +1530,9 @@ export const pageRuns = {
     assert.deepEqual(await order(), state.dailies.map(d => d.slug), 'the same games in the same places');
     assert.equal(await page.textContent('#dayDone'), '8 of 8 done'); assert.deepEqual(await page.$$eval('.picnic .food.drop', fs => fs.map(f => f.dataset.slug)), ['wild-pour'], 'one food drops in'); assert.equal(await page.locator('.picnic .food').count(), 8);
     await until(page, () => /^\d+[hm]$/.test(document.querySelector('#rooms [data-room="today"] .rmark').textContent), 'nothing left: the tab says how long until the new games');
+    // On the full blanket the visitor still answers where it can be read, and Share comes back after.
+    await page.click('.picnic .visitor'); assert.equal(await page.$eval('.picnic-line', l => { const r = l.getBoundingClientRect(); return r.width > 40 && r.height > 10 && l.textContent.length > 3; }), true, 'the answer is on the blanket');
+    await until(page, () => getComputedStyle(document.querySelector('.picnic-share')).visibility === 'visible', 'Share is back', 5000);
     await page.evaluate(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { window.shared = d.text; } }); }); await page.click('.picnic-share'); await until(page, () => window.shared, 'the picnic is shared');
     assert.match(await page.evaluate(() => window.shared), /^🧺 Pocket Picnic Party · .+\n🥧🍞🧀🍅🍓🍐🍪🧃 8\/8\nhttps?:\/\/\S+\/today\/\?src=friend\S*$/, 'foods and a link, no score');
     await page.reload(); await until(page, () => document.querySelectorAll('.picnic .food').length === 8, 'the picnic again'); assert.equal(await page.locator('.picnic .food.drop, .picnic .petal').count(), 0, 'nothing drops twice');
