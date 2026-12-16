@@ -186,6 +186,7 @@ function refresh() {
   if (pulse?.day && pulse.day !== utcDay()) { pulse = null; pulseState = 'waiting'; drawPulse(); tablesLine(); loadPulse(); }
 }
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+document.addEventListener('hub:played', () => refresh());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 // Left open past midnight UTC, the page moves to the new day by itself, as Today does.
 let shownDay = utcDay();

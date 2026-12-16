@@ -102,8 +102,18 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     if (!Object.values(ROOMS).includes(to)) v.skipTransition();
   });
   setTimeout(asked, 350);
+  // Haul and Crumbwar are on another address and cannot write their own play here, so coming back from one of them at
+  // least a minute after the press is read as play (kit/home.js homeReturned). Only a real return counts: Back, or a link there.
+  const returned = () => {
+    const opened = readJson('hub:opened');
+    for (const slug of ['haul', 'crumbwar']) if (Number.isFinite(opened?.[slug]))
+      import('../kit/home.js').then(m => { if (m.homeReturned(slug)) document.dispatchEvent(new Event('hub:played')); }).catch(() => {});
+  };
+  let from = ''; try { from = new URL(document.referrer).hostname; } catch {} // another address sends its name only, never the path
+  if (performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward' || from === 'play.adamwhite.work') returned();
   addEventListener('pageshow', e => {
     if (!e.persisted) return;
+    returned();
     const saved = read('kit:lang');
     if ((saved === 'en' || saved === 'tr') && saved !== two()) {
       pick(saved);

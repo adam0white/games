@@ -104,7 +104,7 @@ function recentGames(store, games, n, now, earned = null) {
     try {
       const slug = game.slug, times = [];
       const r = Object.hasOwn(results, slug) ? obj(results[slug]) : null;
-      const own = SAVES[slug]?.(store) ?? null, finished = num(r?.runs) > 0;
+      const own = SAVES[slug]?.(store) ?? null, finished = num(r?.runs) > 0 || r?.last === 'started';
       const saved = earned && (earned.has(slug) || stickerSave(store, slug));
       if (earned && !(finished || own || saved)) return;
       if (r) times.push(ms(r.at));
