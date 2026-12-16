@@ -107,28 +107,19 @@ test('mode routing, protocol guards, metrics isolation and same-round recovery',
   assert.equal(ghostRoom.world, null, 'a paused room releases the prior round');
 });
 
-test('NEW hosts both games and OLD routes only the carry and compatibility paths', () => {
+test('NEW routes only the two game paths and OLD routes only Arena, carry and health', () => {
   const configText = fs.readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
   const config = JSON.parse(configText.replace(/^\s*\/\/.*$/gm, ''));
   const routes = config.routes.map(route => route.pattern);
-  for (const suffix of ['/haul', '/haul/*', '/crumbwar', '/crumbwar/*']) {
-    assert.ok(routes.includes('pocketpicnic.party' + suffix), suffix);
-    assert.ok(!routes.includes('play.adamwhite.work' + suffix), suffix);
-  }
-  // Match the path and query as Cloudflare does. Page aliases which also served a shell are checked below.
-  const matches = (host, path) => routes.some(pattern => pattern.endsWith('*') ?
-    (host + path).startsWith(pattern.slice(0, -1)) : host + path === pattern);
-  for (const path of ['/haul', '/haul/?src=friend', '/haul/index.html', '/crumbwar', '/crumbwar/?mode=rush',
-    '/crumbwar/feast/', '/crumbwar/rush/']) assert.equal(matches('play.adamwhite.work', path), false, path);
-  for (const path of ['/haul?src=friend', '/crumbwar?mode=rush']) assert.equal(matches('pocketpicnic.party', path), true, path);
-  for (const path of ['/haul/api/arena/status', '/crumbwar/api/arena/haul/play?match=x&v=7', '/haul/socket?mode=haul',
-    '/crumbwar/play?mode=rush', '/haul/play/?queued=1', '/haul/play/haul.js', '/crumbwar/haul/haul.js',
-    '/crumbwar/duels/haul/lobby.js', '/crumbwar/duels/ratings.js', '/haul/lobby.js', '/haul/human-check.js',
-    '/crumbwar/shared/version.js', '/crumbwar/api/health', '/haul/carry/', '/haul/carry/page.js', '/haul/carry.js',
-    '/haul/carry-protocol.js']) assert.equal(matches('play.adamwhite.work', path), true, path);
+  assert.deepEqual(routes.sort(), [
+    'pocketpicnic.party/haul', 'pocketpicnic.party/haul/*', 'pocketpicnic.party/crumbwar', 'pocketpicnic.party/crumbwar/*',
+    'play.adamwhite.work/haul/api/arena/*', 'play.adamwhite.work/crumbwar/api/arena/*',
+    'play.adamwhite.work/haul/carry*', 'play.adamwhite.work/crumbwar/api/health*',
+  ].sort());
   for (const path of ['/haul', '/haul/socket', '/haul/api/*', '/crumbwar/play', '/crumbwar/api/*']) {
     assert.ok(config.assets.run_worker_first.includes(path), path);
   }
+  assert.ok(!config.assets.run_worker_first.some(path => path.startsWith('/haul/play')));
   const headers = fs.readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
   const blocks = Object.fromEntries(headers.trim().split(/\n\s*\n/).map(rule => {
     const [path, ...lines] = rule.split('\n');
@@ -154,32 +145,27 @@ test('NEW hosts both games and OLD routes only the carry and compatibility paths
   }
 });
 
-test('OLD navigation reaches games-static while the old ranked fetch and iframe still get game HTML', async t => {
+test('the carry probe allows only NEW and requests outside the game paths never fetch games-static', async t => {
   const url = new URL('../src/index.mjs', import.meta.url);
   const source = fs.readFileSync(url, 'utf8').replace(/export \{ (Room|Directory|Arena|ArenaMatch) \} from '[^']+';\n/g, '')
     .replace(/from '([^']+)';/g, (_, spec) => `from '${new URL(spec, url).href}';`);
   const worker = (await import('data:text/javascript,' + encodeURIComponent(source))).default;
   const old = 'https://play.adamwhite.work', next = 'https://pocketpicnic.party';
-  const custom = t.mock.method(globalThis, 'fetch', async request => new Response('games-static', { headers: { 'X-Path': new URL(request.url).pathname } }));
-  const env = { ASSETS: { fetch: request => new Response(request.method === 'HEAD' ? null : 'game HTML') } };
-  const get = (path, dest, origin = old) => worker.fetch(new Request(origin + path, { headers: { 'Sec-Fetch-Dest': dest } }), env);
-  for (const path of ['/haul/play/', '/crumbwar/haul/', '/crumbwar/duels/haul/index.html']) {
-    assert.equal(await (await get(path + '?src=friend', 'document')).text(), 'games-static');
-  }
-  for (const [path, dest] of [['/haul/play/', 'empty'], ['/haul/play/?queued=1', 'iframe']]) {
-    const response = await get(path, dest);
-    assert.equal(await response.text(), 'game HTML');
-    assert.match(response.headers.get('Vary'), /Sec-Fetch-Dest/);
-  }
-  const alias = await get('/crumbwar/haul/?queued=1', 'iframe');
-  assert.equal(alias.headers.get('Location'), old + '/haul/play/?queued=1');
+  const custom = t.mock.method(globalThis, 'fetch', async () => new Response('games-static'));
+  const env = { ASSETS: { fetch: () => new Response(null, { headers: { 'Cache-Control': 'no-store' } }) } };
+  const get = (path, origin = next) => worker.fetch(new Request(origin + path, { headers: { 'Sec-Fetch-Dest': 'document' } }), env);
   for (const base of ['/haul', '/crumbwar']) {
-    assert.equal((await get(base + '?src=friend', 'document', next)).headers.get('Location'), next + base + '/?src=friend');
+    assert.equal((await get(base + '?src=friend')).headers.get('Location'), next + base + '/?src=friend');
   }
-  assert.equal(await (await get('/hauler/?src=friend', 'document', next)).text(), 'games-static');
-  assert.equal(custom.mock.callCount(), 4);
+  assert.equal((await get('/haul/play/?src=friend', old)).status, 404);
+  assert.equal((await get('/crumbwar/haul/?src=friend', old)).status, 404);
+  assert.equal((await get('/hauler/?src=friend')).status, 404);
+  assert.equal(custom.mock.callCount(), 0);
   for (const origin of [next, 'https://other.test']) {
     const head = await worker.fetch(new Request(old + '/haul/carry/', { method: 'HEAD', headers: { Origin: origin } }), env);
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('Cache-Control'), 'no-store');
+    assert.equal(head.headers.get('Vary'), null);
     assert.equal(head.headers.get('Access-Control-Allow-Origin'), origin === next ? next : null);
   }
 });

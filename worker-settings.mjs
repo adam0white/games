@@ -18,7 +18,7 @@ export const secondHostNoindex = true;
 // notesPaths return 404 for files and redirect pages to the first host. playOnlyPaths redirect every request there.
 export const notesPaths = [];
 export const playOnlyPaths = [];
-// Other Workers with routes on both hosts. Haul and Crumbwar have only compatibility routes on the first host.
+// Other Workers with routes on both hosts. Haul and Crumbwar retain Arena, carry and health routes on the first host.
 export const secondHostRoutes = ['lab-api', 'notes', 'haul', 'crumbwar'];
 // The move from play.adamwhite.work to pocketpicnic.party (bead lab-ad73; docs/infrastructure.md "Moving to the second
 // host"). Three phases on the first host, by date (ISO, UTC); null means not yet:

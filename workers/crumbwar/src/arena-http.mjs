@@ -61,7 +61,7 @@ async function carry(request, env, url, issue, legacy) {
     count(outcome);
     return new Response(null, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
   };
-  if (url.origin !== (issue ? OLD_ORIGIN : NEW_ORIGIN)) return done('route', 404);
+  if (url.origin !== (issue ? OLD_ORIGIN : NEW_ORIGIN) || (!issue && legacy)) return done('route', 404);
   if (request.method !== 'POST') return done('method', 405, { Allow: 'POST' });
   if (request.headers.get('Origin') !== url.origin) return done('origin', 403);
   if (!env.ARENA_SECRET) return done('unavailable', 503);
@@ -79,8 +79,6 @@ async function carry(request, env, url, issue, legacy) {
     const id = await readCarry(env.ARENA_SECRET, body.token, body.nonce);
     if (!id) return done('invalid-token', 401);
     if (guest.id) return done('kept', 204);
-    // The legacy check can preserve a guest but never sets a cookie. The main path checks its own cookie again.
-    if (legacy) return done('check-main-path', 409);
     const moved = await newGuest(env.ARENA_SECRET, Date.now(), id);
     return done('carried', 204, { 'Set-Cookie': guestCookie(moved) });
   } catch {

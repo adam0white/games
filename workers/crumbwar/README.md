@@ -55,9 +55,9 @@ Lab recording: the page loads the shared kit recorder (`/kit/lab.js`) the same w
 
 ## Host move
 
-Deploy `games-crumbwar` before the games-static guard and watch changes. The routes on the new host take precedence over the games-static custom domain. Old game page requests reach the games-static handoff. Old tabs keep their same-origin sockets, arena routes, and the assets they still request. The old Crumbwar health endpoint keeps the existing watch job working during this stage.
+Deploy `games-crumbwar` before the games-static guard and watch changes. Its new-host routes are `/haul`, `/haul/*`, `/crumbwar` and `/crumbwar/*`. Old game pages reach the games-static handoff. On the old host, the Worker keeps the two Arena API route families, the carry page and its modules, and Crumbwar health for the previous watch job. Open old tabs can lose their connection or fail to load match assets. Reload to go through the site handoff.
 
-Both games make one automatic attempt per browser. `/haul/carry/` exchanges a Haul guest cookie for a short-lived token tied to the new tab. The normal cookie on the new host authenticates the same guest to the existing ladder. When old game settings changed, the bridge uses the site's `/move/` flow. See [DECISIONS.md](DECISIONS.md#hauls-guest-cookie-across-hosts) for the security boundaries and retirement steps.
+Both games make one automatic attempt per browser. `/haul/carry/` exchanges a Haul guest cookie for a short-lived token tied to the new tab and copies explicit recording opt-outs. It returns directly to the game. Saves and ordinary settings go through the site handoff when arriving from the old host. See [DECISIONS.md](DECISIONS.md#hauls-guest-cookie-across-hosts) for the carry and retirement steps.
 
 ## Roll back
 

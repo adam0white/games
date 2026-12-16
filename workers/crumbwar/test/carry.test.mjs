@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { ARENA_API, LEGACY_ARENA_API, POOL } from '../src/arena-config.mjs';
 import { arenaFetch } from '../src/arena-http.mjs';
 import { newGuest, readGuest, signCarry } from '../src/arena-identity.mjs';
 import { carryArena, continueCarry } from '../public/haul/carry.js';
 import { CARRY_PATH, NEW_ORIGIN, OLD_ORIGIN } from '../public/haul/carry-protocol.js';
-import { collectSite, encodeSite, importSite, SENT } from '../../../experiments/kit/move.js';
 
 const secret = 'test-secret', nonce = '89abcdef'.repeat(4), otherNonce = '01234567'.repeat(4);
 const issue = ARENA_API + 'carry-issue', legacyIssue = LEGACY_ARENA_API + 'carry-issue';
 const redeem = ARENA_API + 'carry-redeem', legacyRedeem = LEGACY_ARENA_API + 'carry-redeem';
+const off = 'hf-lab-recording-off', eventsOff = 'hf-lab-events-off:crumbwar';
+const globalCleanup = ['hf-lab-player', 'hf-lab-player-from', 'hf-lab-privacy-override',
+  'hf-lab-privacy-override:crumbwar', 'hf-lab-kit-queue'];
 const pair = res => res.headers.get('Set-Cookie')?.split(';')[0];
 const send = (base, path, body, cookie, env = { ARENA_SECRET: secret }, origin = base) => arenaFetch(new Request(base + path, {
   method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) }, body: JSON.stringify(body),
@@ -69,12 +70,11 @@ test('carry keeps an existing NEW guest and cannot mint without an OLD cookie or
   assert.equal((await send(OLD_ORIGIN, issue, { nonce }, current.pair + 'x')).status, 401);
   assert.equal((await send(NEW_ORIGIN, issue, { nonce }, old.pair)).status, 404);
   assert.equal((await send(OLD_ORIGIN, redeem, { nonce, token })).status, 404);
-  const keptLegacy = await send(NEW_ORIGIN, legacyRedeem, { nonce, token }, current.pair);
-  assert.equal(keptLegacy.status, 204);
-  assert.equal(keptLegacy.headers.get('Set-Cookie'), null);
-  const tryPrimary = await send(NEW_ORIGIN, legacyRedeem, { nonce, token });
-  assert.equal(tryPrimary.status, 409);
-  assert.equal(tryPrimary.headers.get('Set-Cookie'), null);
+  for (const cookie of [current.pair, null]) {
+    const refused = await send(NEW_ORIGIN, legacyRedeem, { nonce, token }, cookie);
+    assert.equal(refused.status, 404);
+    assert.equal(refused.headers.get('Set-Cookie'), null);
+  }
   assert.equal((await send(OLD_ORIGIN, issue, { nonce }, old.pair, undefined, NEW_ORIGIN)).status, 403);
   assert.equal((await send(NEW_ORIGIN, redeem, { nonce, token }, null, undefined, OLD_ORIGIN)).status, 403);
   assert.equal((await arenaFetch(new Request(OLD_ORIGIN + issue), { ARENA_SECRET: secret })).status, 405);
@@ -89,8 +89,7 @@ test('carry keeps an existing NEW guest and cannot mint without an OLD cookie or
 
 function storage() {
   const entries = new Map();
-  return { get length() { return entries.size; }, key: index => [...entries.keys()][index] ?? null,
-    getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: key => entries.delete(key) };
+  return { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: key => entries.delete(key) };
 }
 
 function browser(t, initial) {
@@ -115,13 +114,11 @@ function browser(t, initial) {
   return { nav, cleaned, land, newStore, win };
 }
 
-test('browser carries once before game startup, redeems first, and delegates changed storage with the whole target', async t => {
+test('browser carries the guest and opt-outs once before game startup and goes directly to the whole target', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const kitFile = new URL('../../../experiments/kit/move.js', import.meta.url).href;
-  const hook = registerHooks({ resolve: (spec, context, next) => next(spec === '/kit/move.js' ? kitFile : spec, context) });
-  t.after(() => hook.deregister());
   const to = '/crumbwar/rush/?lang=tr&src=friend#invite=a%2Bb&mode=rush';
   const { nav, land, cleaned, newStore } = browser(t, NEW_ORIGIN + to);
+  for (const key of globalCleanup) newStore.setItem(key, 'existing');
   const guest = await newGuest(secret), calls = [];
   let carried;
   t.mock.method(globalThis, 'fetch', async (path, init) => {
@@ -137,32 +134,27 @@ test('browser carries once before game startup, redeems first, and delegates cha
   assert.equal(started, false, 'the old identity has priority over lobby initialization');
   assert.equal(new URL(nav[0]).origin, OLD_ORIGIN);
   land(nav[0]);
-  localStorage.setItem('haul:finished-casual', '1');
-  localStorage.setItem(SENT, JSON.stringify({ d: (await encodeSite(await collectSite())).digest }));
   localStorage.setItem('haul:finished-casual', '2');
-  localStorage.setItem('crumbwar:hint', '1');
-  localStorage.setItem('hf-lab-recording-off', '1');
+  localStorage.setItem(off, '1');
+  localStorage.setItem(eventsOff, '1');
   localStorage.setItem('kit:lang', 'tr');
-  const oldSave = await collectSite();
   await continueCarry({});
   const answer = new URL(nav[1]);
   assert.equal(answer.origin, NEW_ORIGIN);
   assert.equal(answer.search, '');
   assert.match(answer.hash, /&token=[a-f0-9.-]+&/);
+  assert.deepEqual([...new URLSearchParams(answer.hash.slice(1)).keys()].sort(), ['eventsOff', 'nonce', 'off', 'to', 'token']);
   land(answer);
   await continueCarry({});
   assert.equal((await readGuest(carried, secret)).id, guest.id);
-  const move = new URL(nav[2]);
-  assert.equal(move.origin + move.pathname, NEW_ORIGIN + '/move/');
-  assert.equal(new URLSearchParams(move.hash.slice(1)).get('to'), to);
-  const report = await importSite(oldSave, newStore);
-  assert.deepEqual(report.brought, ['crumbwar', 'haul']);
-  assert.equal(newStore.getItem('haul:finished-casual'), '2');
-  assert.equal(newStore.getItem('crumbwar:hint'), '1');
-  assert.equal(newStore.getItem('kit:lang'), 'tr');
-  assert.equal(newStore.getItem('hf-lab-recording-off'), '1');
+  assert.equal(nav[2], NEW_ORIGIN + to);
+  assert.equal(newStore.getItem('haul:finished-casual'), null);
+  assert.equal(newStore.getItem('kit:lang'), null);
+  assert.equal(newStore.getItem(off), '1');
+  assert.equal(newStore.getItem(eventsOff), '1');
+  for (const key of globalCleanup) assert.equal(newStore.getItem(key), null, key);
   assert.deepEqual(cleaned, [CARRY_PATH, CARRY_PATH]);
-  assert.deepEqual(calls.map(call => call.path), [OLD_ORIGIN + CARRY_PATH, issue, legacyIssue, legacyRedeem, redeem]);
+  assert.deepEqual(calls.map(call => call.path), [OLD_ORIGIN + CARRY_PATH, issue, legacyIssue, redeem]);
   assert.equal(calls[0].credentials, 'omit');
   assert.equal(calls[1].credentials, 'same-origin');
   land(NEW_ORIGIN + to);
@@ -183,11 +175,13 @@ test('an unavailable old address leaves the game playable and a crafted answer c
   assert.equal(location.href, original);
   assert.equal(newStore.getItem('kit:move:haul-attempted'), '1');
   for (const to of ['//other.test/haul/', '/\\other.test/haul/', '/haul/../move/', '/haul/carry/']) {
-    land(`${NEW_ORIGIN}${CARRY_PATH}#${new URLSearchParams({ nonce, token: 'stolen', to })}`);
+    land(`${NEW_ORIGIN}${CARRY_PATH}#${new URLSearchParams({ nonce, token: 'stolen', off: '1', eventsOff: '1', to })}`);
     await continueCarry({});
     assert.equal(nav.at(-1), NEW_ORIGIN + '/haul/');
   }
   assert.equal(fetch.mock.callCount(), 1, 'a crafted return never sends a redeem request');
+  assert.equal(newStore.getItem(off), null);
+  assert.equal(newStore.getItem(eventsOff), null);
 });
 
 test('a slow provisional navigation times out and an embedded practice page never starts the carry', async t => {
@@ -211,9 +205,12 @@ test('a slow provisional navigation times out and an embedded practice page neve
   assert.equal(nav.length, 1);
 });
 
-test('an empty OLD browser goes straight back without a storage move or a guest write', async t => {
+test('OLD sends only explicit opt-outs, and NEW accepts them only for the pending nonce', async t => {
   const to = '/haul/?lang=tr#invite=abc';
-  const { nav } = browser(t, OLD_ORIGIN + CARRY_PATH + '#' + new URLSearchParams({ nonce, to }));
+  const { nav, land, newStore } = browser(t, OLD_ORIGIN + CARRY_PATH + '#' + new URLSearchParams({ nonce, to }));
+  newStore.setItem('hf-lab-player', 'existing');
+  localStorage.setItem(off, '0');
+  localStorage.setItem(eventsOff, '1');
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
   await continueCarry({});
   assert.equal(fetch.mock.callCount(), 2, 'both cookie paths were checked');
@@ -222,5 +219,32 @@ test('an empty OLD browser goes straight back without a storage move or a guest 
   assert.equal(answer.origin, NEW_ORIGIN);
   assert.equal(params.get('to'), to);
   assert.equal(params.get('token'), '');
-  assert.equal(params.get('move'), '0');
+  assert.equal(params.has('off'), false);
+  assert.equal(params.get('eventsOff'), '1');
+  assert.equal(params.has('move'), false);
+
+  land(answer);
+  sessionStorage.setItem('kit:move:haul-pending', JSON.stringify({ nonce: otherNonce, to }));
+  await continueCarry({});
+  assert.equal(newStore.getItem(eventsOff), null);
+  assert.equal(nav.at(-1), NEW_ORIGIN + to);
+
+  params.set('move', '1');
+  land(NEW_ORIGIN + CARRY_PATH + '#' + params);
+  sessionStorage.setItem('kit:move:haul-pending', JSON.stringify({ nonce, to }));
+  await continueCarry({});
+  assert.equal(newStore.getItem(off), null);
+  assert.equal(newStore.getItem(eventsOff), '1');
+  assert.equal(newStore.getItem('hf-lab-player'), 'existing');
+  assert.equal(nav.at(-1), NEW_ORIGIN + to);
+  assert.equal(fetch.mock.callCount(), 2, 'no guest redemption without a token');
+
+  newStore.setItem(off, '1');
+  params.set('off', '0');
+  params.set('eventsOff', '0');
+  land(NEW_ORIGIN + CARRY_PATH + '#' + params);
+  sessionStorage.setItem('kit:move:haul-pending', JSON.stringify({ nonce, to }));
+  await continueCarry({});
+  assert.equal(newStore.getItem(off), '1');
+  assert.equal(newStore.getItem(eventsOff), '1');
 });

@@ -144,6 +144,10 @@ export function createHandler(games, archived = archivedHosts, topLevel = null, 
       if (url.origin === SECOND) {
         if (isMovePath(url.pathname)) return movePage(url);
         const guarded = secondHostGuard(request);
+        // An exact game route can miss a slashless URL with a query. Add the slash on the custom domain too.
+        if (!guarded && (url.pathname === '/haul' || url.pathname === '/crumbwar')) {
+          return marked(Response.redirect(SECOND + url.pathname + '/' + url.search, 301));
+        }
         return marked(guarded ?? await site(request, env, url));
       }
       if (url.origin === PLAY) {

@@ -1,6 +1,7 @@
 import { CARRY_PATH, NEW_ORIGIN, NONCE, OLD_ORIGIN } from './carry-protocol.js';
 const MARK = 'kit:move:haul-attempted', PENDING = 'kit:move:haul-pending';
 const WAIT = 1500;
+const OPT_OUTS = { off: 'hf-lab-recording-off', eventsOff: 'hf-lab-events-off:crumbwar' };
 
 function target(value) {
   if (typeof value !== 'string' || !value.startsWith('/')) return null;
@@ -50,17 +51,6 @@ async function issue(nonce) {
   return '';
 }
 
-async function hasChanges() {
-  // These games store their progress and settings in localStorage. Avoid loading the storage kit for a clean browser.
-  const relevant = /^(haul[:.-]|crumbwar[:.-]|kit:lang$|hf-lab-(recording-off$|events-off:crumbwar$|privacy-override(?::crumbwar)?$))/;
-  let found = false;
-  for (let i = 0; i < localStorage.length && !found; i++) found = relevant.test(localStorage.key(i));
-  if (!found) return false;
-  const { collectSite, encodeSite, SENT } = await import('/kit/move.js');
-  const sent = JSON.parse(localStorage.getItem(SENT) ?? 'null');
-  return !sent || sent.d !== (await encodeSite(await collectSite())).digest;
-}
-
 export async function continueCarry(link) {
   const h = new URLSearchParams(location.hash.slice(1));
   const nonce = h.get('nonce') ?? '';
@@ -70,11 +60,14 @@ export async function continueCarry(link) {
     const to = target(h.get('to')) ?? '/haul/';
     link.href = NEW_ORIGIN + to;
     if (!NONCE.test(nonce)) return location.replace(link.href);
-    let timer;
-    const move = Promise.race([hasChanges().catch(() => false),
-      new Promise(resolve => { timer = setTimeout(resolve, WAIT, true); })]).finally(() => clearTimeout(timer));
-    const [token, storage] = await Promise.all([issue(nonce).catch(() => ''), move]);
-    return location.replace(bridge(NEW_ORIGIN, { nonce, token, move: storage ? '1' : '0', to }));
+    const token = await issue(nonce).catch(() => '');
+    const params = { nonce, token, to };
+    try {
+      for (const [flag, key] of Object.entries(OPT_OUTS)) {
+        if (localStorage.getItem(key) === '1') params[flag] = '1';
+      }
+    } catch { /* Storage is unavailable. */ }
+    return location.replace(bridge(NEW_ORIGIN, params));
   }
   if (location.origin !== NEW_ORIGIN) return;
   let pending;
@@ -83,15 +76,21 @@ export async function continueCarry(link) {
   link.href = NEW_ORIGIN + to;
   if (!NONCE.test(nonce) || nonce !== pending?.nonce) return location.replace(link.href);
   sessionStorage.removeItem(PENDING);
+  try {
+    for (const [flag, key] of Object.entries(OPT_OUTS)) {
+      if (h.get(flag) === '1') localStorage.setItem(key, '1');
+    }
+    // Match the global off switch in kit/lab.js. The Crumbwar-only flag leaves the shared lab state available to other games.
+    if (h.get('off') === '1') {
+      for (const key of ['hf-lab-player', 'hf-lab-player-from', 'hf-lab-privacy-override',
+        'hf-lab-privacy-override:crumbwar', 'hf-lab-kit-queue']) localStorage.removeItem(key);
+    }
+  } catch { /* Storage is unavailable. */ }
   const token = h.get('token');
   if (token) {
-    const redeem = async () => {
-      const legacy = await post('/crumbwar/api/arena/haul/carry-redeem', { nonce, token });
-      if (legacy.status === 409) await post('/haul/api/arena/carry-redeem', { nonce, token });
-    };
+    const redeem = () => post('/haul/api/arena/carry-redeem', { nonce, token });
     // Share the lobby's lock so another tab cannot create a guest while this request sets the cookie.
     await (navigator.locks?.request('haul:guest', { signal: AbortSignal.timeout(WAIT) }, redeem) ?? redeem()).catch(() => {});
   }
-  return location.replace(h.get('move') === '1'
-    ? `${NEW_ORIGIN}/move/#start=1&to=${encodeURIComponent(to)}` : link.href);
+  return location.replace(link.href);
 }

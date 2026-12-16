@@ -11,30 +11,9 @@
     { "pattern": "pocketpicnic.party/crumbwar/*", "zone_name": "pocketpicnic.party" },
     { "pattern": "pocketpicnic.party/haul", "zone_name": "pocketpicnic.party" },
     { "pattern": "pocketpicnic.party/haul/*", "zone_name": "pocketpicnic.party" },
-    // Cloudflare matches the query too. The Worker passes neighboring prefixes to the custom domain.
-    { "pattern": "pocketpicnic.party/haul*", "zone_name": "pocketpicnic.party" },
-    { "pattern": "pocketpicnic.party/crumbwar*", "zone_name": "pocketpicnic.party" },
-    // Reach the same room and queue from tabs that were loaded before the move.
+    // Keep Arena available on both cookie paths for guest carry.
     { "pattern": "play.adamwhite.work/haul/api/arena/*", "zone_name": "adamwhite.work" },
     { "pattern": "play.adamwhite.work/crumbwar/api/arena/*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/socket*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/play*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/play*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/ratings.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/legacy-entry.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/ranked-transport.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/lobby.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/lobby-words.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/bot-anchors.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/human-check.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/duels.css*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/client.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/words.js*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/style.css*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/shared/*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/haul*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/duels/haul*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/duels/ratings.js*", "zone_name": "adamwhite.work" },
     // The old watch job still runs until the site changes deploy. Carry pages never serve a game.
     { "pattern": "play.adamwhite.work/crumbwar/api/health*", "zone_name": "adamwhite.work" },
     { "pattern": "play.adamwhite.work/haul/carry*", "zone_name": "adamwhite.work" }
@@ -47,8 +26,7 @@
       "/crumbwar", "/crumbwar/play", "/crumbwar/api/*",
       "/crumbwar/haul", "/crumbwar/haul/*",
       "/crumbwar/duels/haul", "/crumbwar/duels/haul/*", "/crumbwar/duels/ratings.js",
-      "/haul", "/haul/socket", "/haul/api/*", "/haul/carry/",
-      "/haul/play", "/haul/play/", "/haul/play/index.html"
+      "/haul", "/haul/socket", "/haul/api/*", "/haul/carry/"
     ],
     "not_found_handling": "none"
   },

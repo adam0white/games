@@ -57,7 +57,7 @@ test('the notes page is no longer guarded on the second host: the notes Worker\'
   assert.notEqual(nav.status, 302, 'no redirect to the first host');
 });
 
-test('Haul and Crumbwar routes supersede the games-static guard and old page links reach the handoff', async () => {
+test('Haul and Crumbwar page links reach the first-host handoff and the second-host game routes', async () => {
   const routes = workerRoutes().filter(([worker]) => worker === 'crumbwar').map(([, route]) => route);
   const handoff = createHandler([]);
   handoff.now = () => Date.parse('2026-12-16T12:00:00Z');
@@ -69,7 +69,14 @@ test('Haul and Crumbwar routes supersede the games-static guard and old page lin
       assert.ok(!routes.includes(`play.adamwhite.work/${game}${suffix}`));
     }
   }
-  for (const path of ['/haul', '/haul/?src=friend', '/crumbwar/?mode=rush&src=hn', '/crumbwar/feast/', '/haul/api/arena/status']) {
+  // A slashless URL with a query can miss an exact Cloudflare route. The custom domain adds the slash.
+  for (const [path, to] of [['/haul?src=friend', '/haul/?src=friend'], ['/crumbwar?mode=rush&src=hn', '/crumbwar/?mode=rush&src=hn']]) {
+    const response = await get(`${SECOND}${path}`, page);
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get('Location'), SECOND + to);
+    assert.equal(response.headers.get('X-Robots-Tag'), 'noindex');
+  }
+  for (const path of ['/haul/?src=friend', '/crumbwar/?mode=rush&src=hn', '/crumbwar/feast/', '/haul/api/arena/status']) {
     const response = await get(`${SECOND}${path}`, page);
     assert.equal(response.headers.get('Location'), null, path);
     assert.equal(response.headers.get('X-Asked'), path, path);

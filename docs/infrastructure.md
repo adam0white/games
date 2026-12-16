@@ -42,7 +42,8 @@ What the Worker does on the second host (`src/worker.mjs`, tests in `scripts/sec
 - **`/notes` and `/notes/*`.** `games-feedback` runs on both hosts. Access app "Game notes" covers both hosts with the
   same policies and audience. "Game notes button (public)" bypasses `/notes/button.js` on both.
 - **`/haul` and `/crumbwar` with their subpaths.** `games-crumbwar` serves the games on the second host. On the first host
-  page navigations go through the games-static handoff. The Worker keeps routes for open games and the guest-cookie carry.
+  page navigations go through the games-static handoff. The first-host Worker routes cover the two Arena API families,
+  the guest carry page and its modules, and Crumbwar health.
   Haul's Turnstile check accepts the two configured hostnames.
 - **`/lab-api/*`.** `games-lab-ai` has routes on both hosts and accepts both origins exactly.
 - **`/account-api/*`** is a Worker route on the second host only (`workers/account`, optional passkey accounts, bead
@@ -89,19 +90,15 @@ Phases on the first host (the second host is the same in all of them):
 
 `/move/` is served on both hosts in every phase, until the first host is removed. Players can also open
 `pocketpicnic.party/move/` and choose "Bring my saves from the old address". Other Workers retain first-host routes
-for `/notes`, `/lab-api` and open Haul and Crumbwar tabs.
+for `/notes`, `/lab-api` and the Haul and Crumbwar endpoints below.
 
-**Haul and Crumbwar.** Deploy `games-crumbwar` first. Its new routes run before the games-static custom domain and cover
-the old guard while it is still deployed. Open old tabs can reconnect, poll, post arena actions and fetch their match
-shell and modules. Top-level navigations to the retained old shell or alias paths fall through to games-static. The
-next deployment removes the guard and changes the watch job to `pocketpicnic.party/crumbwar/api/health`. The old health
-route covers the interval between deploys. Both games use `/haul/carry/` once on the new host to transfer the guest
-cookie and check for old settings changed since the last move. The settings go through `/move/`. See the
-[Worker runbook](../workers/crumbwar/README.md#host-move) for the carry and retirement steps.
-
-The shared move currently keeps existing new-host settings and stops for a choice when game saves differ. The shared
-move branch needs an automatic landing for game visits and a merge rule for old settings updated after December 12.
-The move report can retain the choice for other games, and an opt-out on either host must still win.
+**Haul and Crumbwar.** Deploy `games-crumbwar` first. The new routes take precedence over the games-static custom
+domain. The games-static deployment handles slashless game links with queries that reach the custom domain, and the
+watch job switches to `pocketpicnic.party/crumbwar/api/health`. The old health route covers the interval between
+deployments. Open old tabs can lose a socket or fail to load match assets. Reloading takes them through the site
+handoff. Both games use `/haul/carry/` once on the new host to transfer the guest and explicit recording opt-outs,
+then land directly on the game. The site handoff handles saves and ordinary settings when arriving from an old page.
+See the [Worker runbook](../workers/crumbwar/README.md#host-move) for carry and retirement steps.
 
 **Turning it on.** The handoff is one line in `worker-settings.mjs`, then the normal deploy:
 `export const handoffFrom = '2026-12-12T00:00:00Z';` (a date in the future turns it on by itself at that time). The
