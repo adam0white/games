@@ -1173,3 +1173,9 @@ Owner, after playing the Hillfall test game: "fold good elements from this into 
 ### Slow devices (2026-12-15)
 
 The Garden look's quality control ignored frames over 200 ms, so the slowest devices never stepped down, and the title scene had no control. `pace()` in `garden3d.js` now counts time, not frames, in play and on the title. After about 1.5 s of slow frames it drops one step: sun shadows, then sharpness, then the lightest step (0.75 sharpness, no motes). A phone held at 30 frames a second loses only the shadows. In software rendering it reaches the lightest step within seconds. No low-end phone has been measured. `__ant.gardenTier` shows the step in agent runs.
+
+## 2026-12-16 — Blind playtest controls and pace
+
+- A mouse press previously started the same floating stick as a finger. Hold the left mouse button on the field to steer toward the pointer. Releasing the button stops steering and moving over the field with no button held leaves the animal still. A new movement key or a held pointer move takes over. Touch keeps its floating stick and first-finger ownership.
+- `?labRunSource=agent&labPace=0.5` halves the game clock and marks each life record with `labPace`. Promotions, animal book entries, rivals, trophies, the meadow and tutorial marks from slowed play do not persist. Ant Promotion has no best, daily result or board.
+- `node --test experiments/ant-promotion/playtest.test.mjs` checks the clock, life record, progress writes and input events. Pointer feel and the start hint still need a browser check.

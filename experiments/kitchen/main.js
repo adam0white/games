@@ -1,7 +1,8 @@
 // Sky Kitchen: the page. Cards, input, sound, save, the order of a guest's visit. The rules are in sim.js, the 3D in art.js.
 import * as sim from './sim.js';
 import { ING, JUNK, RECIPES, TIERS, BUILDINGS, BUILDING_IDS, STATION, TUNE } from './sim.js';
-import { createView, LANE, TOP, PAN, LOOK_IDS, elasticOut, loading } from './art.js';
+import { createRenderer, createView, LANE, TOP, PAN, LOOK_IDS, elasticOut, loading } from './art.js';
+import { openGraphics, reserveRecordingNotice } from './graphics.js';
 import { W, t, many, one } from './words.js';
 import { read, write, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -152,7 +153,7 @@ const opts = settings('kitchen', { look: { values: LOOK_ORDER, def: 'diner', key
 const mitts = band => (rush?.G.mitts ? sim.widen(band, sh.RELIEF.mitts) : band);   // oven mitts: wider fry and dial windows in a Rush
 let paceId = null, rushMul = null;   // rushMul: this Rush's multipliers, fixed when the shift starts
 const paceNow = () => paceId ?? opts.get('pace'), pace = () => sim.paceOf(paceNow()), paceIn = () => (rush && rushMul) || pace().day, gradeNow = (extra = 0) => sim.gradeOf(save, paceNow(), extra + (g?.critic && !rush ? sim.CRITIC.hard : 0));   // a famous chef's visit is harder
-rec.notice($('menu').firstElementChild);
+reserveRecordingNotice($('menu'), rec.notice($('menu').firstElementChild));
 rec.toggle($('paused').firstElementChild);
 rec.toggle($('menuSetIn'));   // the switch the notice names is also one tap away on the menu, behind the cog
 
@@ -170,7 +171,7 @@ const loadLabel = () => t('loadingN', { n: loadShown });
   if (n > loadShown) { loadShown = n; $('play').style.setProperty('--load', n + '%'); $('play').textContent = loadLabel(); }
   requestAnimationFrame(loadTick);
 })();
-// A load that cannot finish says so (a browser with no WebGL, model files that never arrive): what failed, and a way to try again.
+// If models stall, say what is still loading and offer a retry.
 let loadBroke = false;
 function loadFail(text, kind) { $('loadFailText').textContent = text; $('loadFail').hidden = false; if (loadFail.kind !== kind) { loadFail.kind = kind; rec.event('loadFail', { kind, done: loading.done, total: loading.total }); } }
 $('loadRetry').addEventListener('click', () => location.reload());
@@ -253,19 +254,25 @@ function menu() {
 
 // ---------- the 3D view
 const canvas = $('c');
+const graphics = openGraphics(canvas, createRenderer, {
+  words: W, pause, verify: () => art?.frame(0),
+  retext: () => { W.apply(); labels(); menu(); rec.retext?.(); },
+});
 const lookAtLoad = lookId;
-ready = createView(canvas, lookId).then(v => {
+if (graphics.renderer) ready = createView(canvas, lookId, graphics.renderer).then(v => {
   art = v; if (calm) art.shake = () => {}; if (lookId !== lookAtLoad) art.setLook(lookId); KNIFE.y = boardTop() - 0.01;   // the blade's rest follows the board's real top   // the style changed while the view loaded
   art.setRestaurant(save); art.view('menu', true); art.knife.setSkin(tools.use); earnTrays(); art.tray.setSkin(trays.use);   // earnTrays: stamps from before trays existed count at once
   // A guest at the counter on the menu: the restaurant is open.
   art.peopleReady.then(() => { peopleIn = true; $('play').disabled = false; $('play').classList.remove('loading'); $('play').style.removeProperty('--load'); $('play').textContent = save.tutorial ? t('cont', { n: save.day }) : t('play'); if (screen === 'menu' && (!document.activeElement || document.activeElement === document.body)) $('play').focus({ preventScroll: true }); });
   art.peopleReady.then(async () => { if (screen === 'menu' && !g) { const m = await art.guest(2); if (m) { m.g.position.set(1.6, 0, 1.7); m.play('idle'); m.face = 0.3; menuGuest = m; } } });
   return storyData.then(() => v);
-}).catch(e => { console.error(e); loadBroke = true; let gl = null; try { const c = document.createElement('canvas'); gl = c.getContext('webgl2') || c.getContext('webgl'); } catch { /* no context */ } loadFail(gl ? t('loadBroke', { why: String(e?.message ?? e).slice(0, 80) }) : t('loadNoGl'), gl ? 'error' : 'nogl'); });
+}).catch(e => { console.error(e); loadBroke = true; loadFail(t('loadBroke', { why: String(e?.message ?? e).slice(0, 80) }), 'error'); });
+else $('play').classList.remove('loading');
 let menuGuest = null;
 
 // ---------- a day
 function beginDay() {
+  if (graphics.blocked()) return;
   pickRung = null;   // a picked shift lasts for one visit to the menu
   paceId = opts.get('pace'); rush = null; clearRush(); $('nextDay').textContent = t('nextDay'); endMain(false);
   art.register.reset?.();
@@ -1485,6 +1492,7 @@ function clearRush() {
   $('rail').style.display = 'none'; $('rushHud').style.display = 'none'; $('rail').innerHTML = ''; $('acts').style.display = 'none'; actsFor = null; document.body.classList.remove('sky'); if (fight) { fight.over = true; fight = null; $('fight').style.display = 'none'; }
 }
 function beginRush() {
+  if (graphics.blocked()) return;
   paceId = opts.get('pace'); art.register.reset?.();
   if (menuGuest) { menuGuest.gone = true; menuGuest = null; }
   for (const m of art.guests) m.gone = true;
@@ -2061,6 +2069,7 @@ const up = e => {
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.screen, #story')) e.preventDefault(); }, true);
 addEventListener('keydown', e => {
+  if (graphics.blocked()) return;
   if (actsFor && e.key === 'Escape') { closeActs(); return; }   // Escape shuts the sheet before it pauses
   if (isPauseKey(e)) { if (e.repeat) { e.preventDefault(); return; } if (screen === 'paused') resume(); else if (screen === 'play') pause(); return; }   // a held key pauses once
   if (onControl(e)) { if (e.repeat) e.preventDefault(); return; } // Enter on a guest serves that guest (below), not the one nearest to walking out; a held key does not press again
@@ -2111,7 +2120,7 @@ function pause() {
   show('paused');
 }
 function resume() {
-  if (!paused) return;
+  if (!paused || graphics.blocked()) return;
   paused = false; last = performance.now(); snd.release(); show(before === 'extra' ? 'extra' : 'play');
   for (const [id, d] of overlays) if (id !== 'fight' || (fight && !fight.over)) $(id).style.display = d; overlays = [];
   if (phase === 'wheel') $('wheelMid').focus({ preventScroll: true });
@@ -2167,14 +2176,14 @@ $('menu').addEventListener('click', ev => { if (setOpen() && !ev.target.closest(
 let pointing = false;   // a tap focuses before it clicks: the click decides, not the focus
 $('menu').addEventListener('pointerdown', () => { pointing = true; setTimeout(() => { pointing = false; }, 700); }, true);
 $('menu').addEventListener('focusin', ev => { if (!pointing && setOpen() && !ev.target.closest('#menuSet, #cog')) $('cog').click(); });
-addEventListener('keydown', ev => { if (ev.key === 'Escape' && setOpen()) { ev.stopImmediatePropagation(); $('cog').click(); $('cog').focus(); } }, true);
+addEventListener('keydown', ev => { if (!graphics.blocked() && ev.key === 'Escape' && setOpen()) { ev.stopImmediatePropagation(); $('cog').click(); $('cog').focus(); } }, true);
 $('lang').addEventListener('click', () => { const from = W.lang(); W.setLang(from === 'en' ? 'tr' : 'en'); settingChanged('lang', from, W.lang()); W.apply(); labels(); menu(); SFX.tap(); });
 
 // ---------- the frame
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-  if (!art) return;
+  if (!art || graphics.blocked()) return;
   const live = screen === 'play' && !paused;
   if (!live) art.tray.setLean(0);   // no lean is left over on a card, a result or the menu
   if (live) {
@@ -2216,9 +2225,12 @@ function frame(now) {
   song?.set({ on: musicOn && live, progress: rush ? Math.min(1, rush.t / rush.secs) : day ? Math.min(1, (day.i + 0.5) / day.plan.length) : 0, danger: rush ? Math.min(0.8, rush.strikes * 0.3) : phase === 'catch' && g?.catch ? Math.min(1, (clock - g.catchT0) / TUNE.patience) * 0.6 : 0, light: 1 });
   art.frame(paused ? 0 : dt);
 }
-requestAnimationFrame(frame);
 labels(); hud(); menu();
-document.documentElement.classList.add('ready');   // the menu card is filled: show it (style.css keeps it unseen until now)
+if (graphics.renderer) {
+  $('menu').classList.add('on');
+  document.documentElement.classList.add('ready');
+  requestAnimationFrame(frame);
+}
 
 // First-time help (kit/hint.js): a see-through finger slides side to side under the tray.
 hint(canvas, {

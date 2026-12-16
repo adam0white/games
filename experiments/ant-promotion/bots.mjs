@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stick } from '../kit/stick.js';
 import { isPauseKey } from '../kit/pause.js';
+import { LOOKS } from './art.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { SKILLS, skillFor } from './skills.js';
@@ -690,7 +691,7 @@ test('an idle tab keeps another tab\'s promotion and book when it changes a pref
     section("$('sound').onclick", "for (const b of document") + '({ sound: button.onclick, store, save, refreshProgress })';
   let stored = { stack: [ANT], seen: [], xp: 0 };
   const tab = (button = {}) => runInNewContext(source, {
-    KEY: 'save', ANT, FORMS, button, $: () => button, menu() {}, blip() {},
+    KEY: 'save', ANT, FORMS, LOOKS, button, $: () => button, menu() {}, blip() {}, labPace: 1,
     readJson: () => structuredClone(stored), writeJson: (_, value) => { stored = structuredClone(value); return true; },
   });
   const a = tab(), b = tab();
@@ -705,23 +706,25 @@ test('an idle tab keeps another tab\'s promotion and book when it changes a pref
 });
 test('a tap and Tab leave the steering lesson open while real steering retires it', () => {
   const listeners = {}, key = {};
-  const cv = { addEventListener(type, fn) { listeners[type] = fn; } };
+  const cv = { addEventListener(type, fn) { (listeners[type] ??= []).push(fn); } };
+  const send = (type, event) => listeners[type].forEach(fn => fn(event));
   let completed = false;
   const drive = runInNewContext(section('const pad = stick', "addEventListener('keyup'") + section('function input()', '// ---------- drawing') + 'input', {
     cv, stick, mode: 'play', keys: new Set(), isPauseKey, show() {}, save: { stack: [ANT] }, readJson: () => null, KEY: '', t: x => x,
+    labPace: 1, matchMedia: () => ({ matches: false }),
     addEventListener: (type, handler) => { key[type] = handler; },
     hint: (_, { manual }) => {
-      if (!manual) { const down = listeners.pointerdown; listeners.pointerdown = e => { down(e); completed = true; }; }
+      if (!manual) cv.addEventListener('pointerdown', () => { completed = true; });
       return { done: () => { completed = true; } };
     },
   });
-  const touch = { pointerId: 1, clientX: 100, clientY: 100 };
-  listeners.pointerdown(touch); drive(); listeners.pointerup(touch);
+  const touch = { pointerType: 'touch', pointerId: 1, clientX: 100, clientY: 100 };
+  send('pointerdown', touch); drive(); send('pointerup', touch);
   assert.equal(completed, false, 'bare tap');
   key.keydown({ key: 'Tab' }); drive(); assert.equal(completed, false, 'Tab');
-  listeners.pointerdown(touch); listeners.pointermove({ ...touch, clientX: 120 }); drive();
+  send('pointerdown', touch); send('pointermove', { ...touch, clientX: 120 }); drive();
   assert.equal(completed, true, 'stick deflection');
-  completed = false; listeners.pointerup(touch); key.keydown({ key: 'w' }); drive();
+  completed = false; send('pointerup', touch); key.keydown({ key: 'w' }); drive();
   assert.equal(completed, true, 'movement key');
 });
 test('a held pause key toggles only on the first keydown', () => {
@@ -733,7 +736,7 @@ test('a held pause key toggles only on the first keydown', () => {
 });
 test('old and malformed skin values preserve valid campaign data', () => {
   for (const [skin, want] of [[null, ['#3a2a22', 'plain']], [{ p: 'spots' }, ['#3a2a22', 'spots']], [{ c: '#c0271f', p: 'bad' }, ['#c0271f', 'plain']]]) {
-    const save = runInNewContext(section('const COLOURS', "if (query.has('look'))") + 'save', { ANT, readJson: () => ({ stack: [ANT, 4], xp: 3, skin }), KEY: '' });
+    const save = runInNewContext(section('const COLOURS', "if (query.has('look'))") + 'save', { ANT, LOOKS, readJson: () => ({ stack: [ANT, 4], xp: 3, skin }), KEY: '' });
     assert.deepEqual([save.skin?.c, save.skin?.p], want);
     assert.deepEqual([save.stack.at(-1), save.xp], [4, 3]);
   }
@@ -749,6 +752,7 @@ test('WebGL restoration permits renderer reinitialization', () => {
   const save = { look: 3 };
   const use3d = runInNewContext(section('let R3 = null;', 'const pose =') + 'use3d', {
     save, $: () => handlers, WORLD, create3D: () => ({ n: ++setups }), setLook() {}, store() {}, say() {}, t: x => x,
+    matchMedia: () => ({ matches: false }), document: { createElement: () => ({ getContext: () => null }) }, mode: 'play',
   });
   assert.equal(use3d(), true);
   const lost = new Event('webglcontextlost', { cancelable: true });

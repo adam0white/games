@@ -288,7 +288,17 @@ export class Renderer {
     this.canvas = canvas; this.gl = gl; this.hooks = hooks; this.look = look | 0; this.lost = false; this.restored = 0; this.losses = 0;
     this.layers = [null, null]; this.antCount = 0;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.losses++; hooks.lost?.(); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.restored++; this.init(); hooks.restored?.(); });
+    canvas.addEventListener('webglcontextrestored', () => {
+      try {
+        this.init();
+        this.lost = false;
+        this.restored++;
+        hooks.restored?.();
+      } catch (error) {
+        this.lost = true;
+        hooks.failed?.(error);
+      }
+    });
     this.init();
   }
   init() {

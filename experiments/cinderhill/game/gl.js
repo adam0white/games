@@ -395,7 +395,16 @@ export class GameRenderer {
   constructor(canvas, gl, hooks) {
     this.canvas = canvas; this.gl = gl; this.lost = false; this.losses = 0;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.losses++; hooks.lost?.(); });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.init(); hooks.restored?.(); });
+    canvas.addEventListener('webglcontextrestored', () => {
+      try {
+        this.init();
+        this.lost = false;
+        hooks.restored?.();
+      } catch (error) {
+        this.lost = true;
+        hooks.failed?.(error);
+      }
+    });
     this.init();
   }
   init() {

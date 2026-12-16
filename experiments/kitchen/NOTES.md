@@ -1531,3 +1531,13 @@ Closing blind playtest of the merged build (one model, Bistro save, 173 steps: t
 
 ## 2026-12-15: a load that cannot finish says so
 A cloud test browser sat at "Loading 0%" for two minutes, three times. Reproduced on the live site two ways: WebGL off (the renderer throws, the error was only logged) and model requests that never answer (no timeout). Now: a line under Play says what failed with a Try again button (reload); no new piece for 12 s shows "Still loading: N of M pieces" and clears itself if loading goes on; each model request is dropped after 25 s; record `loadFail {kind: nogl|error|slow, done, total}` so the next report says which case it was. Checked in headless Chromium against this build: WebGL off shows the WebGL line, hanging models show the count line at 12 s, a normal load shows nothing. Not built: a game without WebGL (it is a 3D game). Which case the cloud browser hit is not known; the record will say.
+
+## 2026-12-16 blind playtest
+
+Sky Kitchen now tries WebGL2 on the actual game canvas before the start card appears. A browser with only WebGL1 gets the English/Turkish graphics help and a link to Games. A failed 3D start gets its own wording. Losing the context pauses play, keeps the run in memory, and leaves saved progress in place. The graphics notice stays up until the player acknowledges recovery.
+
+The recording pill in the shared kit is fixed to the viewport. The Kitchen card had 18 px below it in the default layout, which crosses the pill's space. The menu now ends above the pill, using its measured height plus 16 px and the bottom safe area. It remeasures when the pill expands or wraps.
+
+The home-page capability test is `canDraw3D`, described in Cinderhill's notes. Check `getContext('webgl2')` on a fresh canvas and require a non-lost context. A throw is a failed check.
+
+Browser check for the lead. At 360 × 640, load `/kitchen/?lang=en` and `?lang=tr` with an init script that returns null from `HTMLCanvasElement.prototype.getContext` for `webgl2` only. Run with `WebGL2RenderingContext` hidden and present. Check the help, language button, Tab order, Games link and absence of the menu throughout load. Restore normal graphics and reload. Check the short and expanded recording notice in both languages on a fresh and returning save. Compare the bottom of `#menu .card` with the top of `.lab-notice-b` while the card is fully visible. Scroll a tall menu and check its final controls clear the pill. Start Story, get `WEBGL_lose_context` from the context of `#c`, and call `loseContext()`. Check the notice and stopped play, then call `restoreContext()` after the loss event. Check Continue and Keep cooking return to the same shift. Compare the saved progress before loss, after recovery and after reload.

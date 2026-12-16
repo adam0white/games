@@ -15,6 +15,7 @@ import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
 import { lab } from '../../kit/lab.js';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
+import { openGraphics } from '../graphics.js';
 
 playZoom(); // menus and text zoom, the hill does not (WCAG 1.4.4)
 const $ = id => document.getElementById(id);
@@ -67,9 +68,13 @@ document.addEventListener('visibilitychange', () => labrec.visible(document.visi
 const glCanvas = $('gl'), ui = $('c'), ctx = ui.getContext('2d'), nestCanvas = $('nest'), nctx = nestCanvas.getContext('2d');
 let dprCap = 2, slow = { sum: 0, n: 0 };   // a phone that cannot hold the frame rate draws fewer pixels, not fewer frames
 let W = innerWidth, H = innerHeight, dpr = Math.min(dprCap, devicePixelRatio || 1), NW = 1, NH = 1;
-let renderer = null, glFailed = '';
-try { renderer = GameRenderer.create(glCanvas, { restored: () => { uploadAll(); trailSig = '?'; }, lost: () => { pauseGame(); toast('The picture was lost. It comes back by itself.', 4000); } }); } catch (e) { glFailed = String(e.message || e).slice(0, 300); renderer = null; }
-if (!renderer) $('nogl').classList.add('on');
+let glFailed = '';
+const graphics = openGraphics($('nogl'), hooks => GameRenderer.create(glCanvas, hooks), {
+  pause: pauseGame,
+  restore: () => { uploadAll(); trailSig = '?'; },
+  error: e => { glFailed = String(e.message || e).slice(0, 200); },
+});
+const { renderer } = graphics;
 const L0 = host.sim.L;
 const cam = { x: L0.sw / 2 + 0.5, y: L0.sh / 2 + 0.5, z: 8 };
 const nestCam = { x: L0.nw / 2 + 0.5, y: 0, z: 10 };
@@ -190,7 +195,7 @@ let songOn = false;
 function startSong() { if (songOn || set.sound === 'off') return; snd.unlock(); try { song?.start?.(SEED); songOn = !!song; } catch { /* optional */ } }
 /** The opening: from close on the door, the view pulls back until the first food is in it. */
 function opening() { const e = entrance(); cam.x = e.x; cam.y = e.y; cam.z = 26; clampCam(); camGoal = { x: e.x, y: e.y, z: startZoom(), rate: 0.9 }; }
-function play() {
+function play() { if (!renderer || graphics.blocked()) return;
   snd.unlock(); startSong();
   if (saved0 === null && readJson(SAVE) === null) persist();
   if (!running) { startRecord(); running = true; opening(); }
@@ -198,7 +203,7 @@ function play() {
 }
 function dropTouches() { run(Gs.reset('pause')); nestDrag = null; digMarks = null; strokeW = []; }
 function pauseGame() { if (screen !== 'play') return; dropTouches(); setScreen('paused'); snd.hold(); }
-function resume() { if (renderer?.lost) return; setScreen('play'); host.last = null; snd.release(); startSong(); }
+function resume() { if (graphics.blocked() || renderer?.lost) return; setScreen('play'); host.last = null; snd.release(); startSong(); }
 function restart() {
   dropTouches();
   host = newHost(); stats = host.stats(); crewSeq = -1; seen = null; floats = []; pulses = []; flyers = []; pending = []; beacon = null; endFollow(false); routeAfterLoad = false; proteinTold = false; alarmAt = null; parts.length = 0; setSpeed(1);
@@ -656,7 +661,10 @@ function frame(now) {
   if (fpsOn && now - lastFps > 1000) { lastFps = now; const f = summary(frames.dt), w = summary(frames.work); $('fps').textContent = `frame ${f.mean.toFixed(1)} ms (p95 ${f.p95.toFixed(1)})\nwork ${w.mean.toFixed(1)} ms\nants ${host.ants}, drawn ${drawnAnts}, dots ${parts.length}\n${renderer?.gpu ?? 'no WebGL2'}`; }
 }
 function summary(a) { if (!a.length) return { n: 0, mean: 0, p95: 0, max: 0 }; const s = a.slice().sort((p, q) => p - q); return { n: s.length, mean: s.reduce((p, q) => p + q, 0) / s.length, p95: s[Math.floor(s.length * 0.95)], max: s[s.length - 1] }; }
-requestAnimationFrame(frame);
+if (renderer) {
+  $('menu').classList.add('on');
+  requestAnimationFrame(frame);
+}
 
 // ---- hooks for checks ----
 window.game = {

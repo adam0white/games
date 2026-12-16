@@ -1,7 +1,7 @@
 // The evolving meadow on the page (meadow.js has the rules): it watches each run, closes it, keeps the meadow on this device, says what
 // the meadow learned, draws the field guide and the marks over evolved animals, and starts the meadow over when asked.
 // index.html calls it at a few points only, so the game's own code changes little:
-//   const mp = meadowPage({ show, say, portrait, rec, mode })
+//   const mp = meadowPage({ show, say, portrait, rec, mode, persist })
 //   mp.world()          the meadow for a new world (create(..., { meadow: mp.world() })); it also starts a run
 //   mp.tick(s)          after every sim step: watches the run, closes it on a death, the win or a long life, and puts the
 //                       new meadow on the world when the next life starts
@@ -21,9 +21,9 @@ const HUNT = [0, 1, 2], PREY = [4, 5, 3]; // the field guide's two groups; shake
 const roleOf = v => (HUNT.some(i => Math.abs(v[i]) >= 0.05) ? 'hunt' : 'prey'); // the role a species has changed most in, for its picture
 const lineOf = c => t(`meadow.${c.up ? 'up' : 'down'}.${traitKey(c.trait, c.sign)}`, { name: animal(c.name) });
 
-export function meadowPage({ show, say, portrait, rec, mode }) {
+export function meadowPage({ show, say, portrait, rec, mode, persist = true }) {
   let M = MW.cleanMeadow(readJson(MW.MEADOW_KEY, null)), T = MW.newTally(), live = null, fresh = [], hidden = 0, startsNow = false, revive = false, sure = 0;
-  const store = () => writeJson(MW.MEADOW_KEY, M);
+  const store = () => { if (persist) writeJson(MW.MEADOW_KEY, M); };
   // a run ends: count it, keep the meadow, record the numbers, and keep what changed for the card
   function end(why) {
     const r = MW.advance(M, T); T = MW.newTally(); if (!r.counted) return false;

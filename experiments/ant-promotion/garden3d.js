@@ -4,12 +4,13 @@
 // staging and the honey drop come from the Hillfall experiment.
 import { THREE as T, animalGeometry, enamel, part, bead, gem } from './garden-animals.js';
 import { flowerGeometry, foliage, clover, rush, pad, glint } from './garden-plants.js';
+import { CAMERA_PITCH } from './look3d.js';
 import { mergeGeometries } from '../kitchen/vendor/r187/BufferGeometryUtils.js';
 
 const rnd = (a, b = 0) => { let h = Math.imul(a + 11, 374761393) + Math.imul(b + 5, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const M4 = new T.Matrix4(), O = new T.Object3D(), C = new T.Color(), V = new T.Vector4();
 const BLADE = [[0.03, 0.2, 0.05], [0.05, 0.27, 0.05], [0.02, 0.16, 0.07]], TIP = [[0.2, 0.55, 0.07], [0.36, 0.66, 0.1], [0.12, 0.42, 0.1]];
-const ANIMALS = 70, FOV = 0.5, PITCH = 1.02;
+const ANIMALS = 70, FOV = 0.5;
 
 // Ground colour from the place in the world: two greens in soft patches with canopy shade, a sandy shore past the edge, then water.
 const NOISE = `varying vec2 vXZ; uniform float uWorld; uniform float uT;
@@ -129,7 +130,7 @@ export function createGarden(canvas, WORLD, { calm = false } = {}) {
     get tier() { return tier; }, set tier(n) { tier = n; sun.castShadow = tier === 0; },
     begin(w, h, dpr, tx, ty, span) { // the same camera as look3d.js, so as much of the meadow is on the screen
       fit(w, h); for (const m of store.values()) m.count = 0; balls.count = rods.count = shade.count = decals.n = plates.n = 0;
-      const D = span / (2 * Math.tan(FOV / 2) * w / h); cam.aspect = w / h; cam.near = D * 0.2; cam.far = D * 4; cam.updateProjectionMatrix(); cam.position.set(tx, D * Math.sin(PITCH), ty + D * Math.cos(PITCH)); cam.lookAt(tx, 0, ty); cam.updateMatrixWorld(); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      const D = span / (2 * Math.tan(FOV / 2) * w / h); cam.aspect = w / h; cam.near = D * 0.2; cam.far = D * 4; cam.updateProjectionMatrix(); cam.position.set(tx, D * Math.sin(CAMERA_PITCH), ty + D * Math.cos(CAMERA_PITCH)); cam.lookAt(tx, 0, ty); cam.updateMatrixWorld(); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       const grid = 24, gx = Math.round(tx / grid) * grid, gy = Math.round(ty / grid) * grid, far = Math.max(span, span * h / w) * 0.72, sc = sun.shadow.camera; // the light moves in steps, so shadow edges do not crawl
       sun.target.position.set(gx, 0, gy); sun.position.set(gx - 340, 700, gy + 300); rim.target.position.set(gx, 0, gy); rim.position.set(gx + 200, 150, gy - 430); if (Math.abs(sc.right - far) > 30) { sc.left = sc.bottom = -far; sc.right = sc.top = far; sc.near = 50; sc.far = 1900; sc.updateProjectionMatrix(); }
       motes.count = gleam.count = 0; const t = uTime.value;

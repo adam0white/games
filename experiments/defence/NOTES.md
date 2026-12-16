@@ -1886,3 +1886,9 @@ Not verified:
 - `bots.mjs 40` after the last round: no band failed, 33 OPEN as before. The filler's first try on the gut (100%) and airway (85%) is unchanged from 0.4.0; the knee is 60% (was 50%). The two cold-play losses before the fifth place are not a measured regression.
 - Two cold plays (an AI player, real touch, 390x844). The first held three places and lost the gum twice; the second held the gut and lost the airway. Neither reached the Eye. The first used Guard four times and never saw it save tissue; the second never unlocked it (it needs every pool fully grown). Idle on the gut was about 70 s and about 220 s. These are OPEN and are the first items for 0.5.1: Guard's unlock rule as variants, and an idle measure for a player who leaves a spot empty.
 - No person has played 0.5.0. Turkish is unread by a native speaker. Not seen in a browser by anyone: a Guard block at the moment it happens, the Eye's diversion, a challenge win and its diamond, the ending card.
+
+## 2026-12-16 — Training pool previews
+
+With Placing a pool set to “Show first, tap again”, the first tap previews the selected cell kind and its reach. Training hid the normal preview card and only gave a second-tap prompt for its suggested kind. The training note now names and highlights the selected kind, asks for a second tap, and shows the missing protein if the pool costs more than the player has. The second tap spends protein and opens the pool. The “One tap” setting still opens a pool on the first tap.
+
+`node --test experiments/defence/training-tray.test.mjs` checks all four kinds, switching previews, the protein shortfall and direct purchase. The note and tray still need a phone layout check in English and Turkish.
