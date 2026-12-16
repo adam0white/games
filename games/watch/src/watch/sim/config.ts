@@ -134,7 +134,7 @@ const WATCHER_OPENINGS: readonly WatcherDef[] = [
     age: 54,
     arrives: 1,
     usual: 'gate-1',
-    note: 'Has kept the Gate for years.',
+    note: 'Lives alone.',
     home: 'gate',
     family: null,
     traits: {
