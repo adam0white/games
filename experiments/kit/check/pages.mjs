@@ -2255,8 +2255,14 @@ export const pageRuns = {
       assert.equal(await page.locator('.lab-notice, .lab-warning').count(), 0, `${lang}: the room shows no recording notice`);
       await page.setViewportSize({ width: 1440, height: 900 });
       assert.deepEqual(await pickRows(), [6, 6, 6, 6], `${lang}: four full rows beside the deck`);
-      await page.setViewportSize({ width: 390, height: 660 });
+      // The page places its card again on this resize, so the swipe waits for the event itself.
+      await page.evaluate(() => { window.narrowed = new Promise(done => addEventListener('resize', () => { if (innerWidth === 390) done(); })); });
+      await page.setViewportSize({ width: 390, height: 660 }); await page.evaluate(() => window.narrowed);
       await cardCopy(page, '#deck .card .line', SMALL.map(game => [game.slug, game.line[lang]]));
+      // The room remembers its card, so the swipe to the second one starts from the first.
+      await page.evaluate(() => { const deck = document.querySelector('#deck'); deck.scrollTo({ left: 0, behavior: 'auto' }); }); await until(page, () => window.smallState().at === 0 && document.querySelector('#deck').scrollLeft === 0, 'the first card');
+      // A resize that moves no card (a phone's address bar) arrives during the swipe and must not pull it back.
+      await page.evaluate(() => { setTimeout(() => dispatchEvent(new Event('resize')), 60); });
       await swipeCards(page, true);
       await page.evaluate(() => ['hub:small:at', 'hub:small:game:all'].forEach(k => sessionStorage.removeItem(k)));
     }
@@ -2271,6 +2277,9 @@ export const pageRuns = {
 
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await smallGo(page, until, base, `?lang=en&day=${DAY}&g=ring`);
+    // The first resize after loading, with no card moved, during a swipe.
+    await page.evaluate(() => { const deck = document.querySelector('#deck'); deck.scrollTo({ left: deck.children[3].offsetLeft - deck.children[0].offsetLeft, behavior: 'auto' }); dispatchEvent(new Event('resize')); });
+    await until(page, () => window.smallState().at === 3, 'a resize that moves no card leaves the swiped card'); await page.evaluate(() => document.querySelector('#tiles [data-slug="ring"]').click()); await page.waitForTimeout(700);
     const ring = '#tiles [data-slug="ring"]';
     await smallOpen(page, until, '.card.ring a.play', 'ring');
     assert.equal(await page.textContent('.card.ring .mark'), 'Opened');
