@@ -86,6 +86,9 @@ function textHash(text: string): number {
   return h >>> 0;
 }
 
+/** The phases with no snow. A winter's day has daylight and snow. */
+const OPEN_SEASONS = new Set<Frame['phase']>(['spring', 'summer', 'fair', 'autumn']);
+
 export function scenePhase(phase: Frame['phase'], clock: number): ScenePhase {
   if (phase === 'goal' || phase === 'dusk') return 'dusk';
   if (phase === 'dawn' || phase === 'fallen') return 'dawn';
@@ -296,7 +299,7 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
         : phase === 'day'
           ? 'clear'
           : weatherFor(f.year, nightNo),
-    bare: f.phase === 'thaw' || f.phase === 'closed' ? 0.5 : phase === 'day' ? 1 : 0,
+    bare: f.phase === 'thaw' ? 0.5 : OPEN_SEASONS.has(f.phase) ? 1 : 0,
     walls: f.sections.map((sec) => ({
       id: sec.id,
       name: sec.name,

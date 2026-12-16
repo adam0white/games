@@ -1,7 +1,7 @@
 /** Nobody in the village says a sentence that another has said in the same winter. */
 import { expect, it } from 'vitest';
 import { SECTION_IDS, WATCHERS } from './config.ts';
-import { ANY_LINES, NIGHT_WORDS, OWN_LINES, ownWords } from './own-words.ts';
+import { ANY_LINES, fill, NIGHT_WORDS, OWN_LINES, ownWords } from './own-words.ts';
 import { publicFixture } from './public-fixture.ts';
 import { emptyTally, type NightNote, type WatchState } from './state.ts';
 import { TOPICS, talk } from './talk.ts';
@@ -135,4 +135,28 @@ it('gives a shared line to the first who says it, and silence to whoever comes a
   expect(said.at(-1)).toBeNull();
   // The first speaker still has a line, and it is the same person's again.
   expect(ownWords(s, 'one', 'long')).toBe(said[0]);
+});
+
+it('says that they were sent when the Keeper sent them to bed, and not that they left', () => {
+  const s = publicFixture();
+  const note: NightNote = { minute: s.minute - 60, who: 'samira', kind: 'slept', section: 'west' };
+  s.notes = [note];
+  s.nightRecords = [
+    {
+      nightStart: s.nightStart,
+      by: 'samira',
+      who: 'samira',
+      kind: 'down',
+      answer: 'begun',
+    } as NonNullable<WatchState['nightRecords']>[number],
+  ];
+  const own = (situation: 'sent' | 'slept') =>
+    (OWN_LINES.samira?.[situation] ?? []).map((line) => fill(line, { at: 'the west wall' }));
+  const heard = () => dawnVoices(s).voices.find((v) => v.who === 'samira')?.text ?? '';
+  expect(own('sent').some((line) => heard().includes(line))).toBe(true);
+  s.nightRecords = [];
+  s.spoken = [];
+  const unsent = heard();
+  expect(own('sent').some((line) => unsent.includes(line))).toBe(false);
+  expect(own('slept').some((line) => unsent.includes(line))).toBe(true);
 });

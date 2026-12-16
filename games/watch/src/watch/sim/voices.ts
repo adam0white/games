@@ -71,7 +71,11 @@ export function homeNight(
   };
   if (s.tally.homes.some((h) => kids.ids.has(h.who))) return { situation: 'home-hurt', slots };
   if (!note.beast) return { situation: 'home', slots };
-  return { situation: s.tally.got[house][note.beast] ? 'home-crossed' : 'home-kept', slots };
+  // Only one that got over while they were at the house: an earlier one was not at their door.
+  const over = s.tokens.some(
+    (t) => t.kind === note.beast && t.state === 'in' && t.section === house && t.since >= note.minute,
+  );
+  return { situation: over ? 'home-crossed' : 'home-kept', slots };
 }
 
 /** The Keeper sent them to rest tonight, and they went. */
