@@ -830,6 +830,18 @@ test('the unproven cases, from the games\' own code: Rope and Small Works move a
   assert.equal(await afterTake('murmur', {}, m(3), m(1), 'in', false), 'ask');
 });
 
+test('Two Voices: Halil\'s month, the finished marks and the call travel with Dilan\'s week as one group', async () => {
+  const keys = ['murmur-week-v1', 'murmur-halil-v1', 'murmur-finished-v1', 'murmur-call-v1'];
+  for (const key of keys) { assert.equal(groupOf(key), 'murmur', key); assert.equal(travels(key, 'another-device'), true, key); }
+  const week = d => `{"format":"murmur-week/1","day":${d}}`;
+  const month = n => JSON.stringify({ format: 'murmur-halil/1', rules: 'h2', inputs: Array(n).fill('go'), at: '' });
+  const both = (d, n) => ({ 'murmur-week-v1': week(d), 'murmur-halil-v1': month(n) });
+  assert.equal(realSave('murmur', { localStorage: { 'murmur-halil-v1': month(1) }, indexedDB: {} }), true, 'a month alone is a save');
+  assert.equal(await afterTake('murmur', both(1, 1), both(3, 9), both(3, 10), 'in'), 'send', 'his month played on');
+  assert.equal(await afterTake('murmur', both(1, 1), both(3, 9), both(3, 1), 'in'), 'ask', 'an open tab wrote the old month back');
+  assert.equal(await afterTake('murmur', both(1, 1), both(3, 9), { 'murmur-week-v1': week(3) }, 'in'), 'ask', 'his month is gone');
+});
+
 test('H1: the take records whether the game was here before, and leaves a marker the account never keeps', async () => {
   const srv = server(), clock = { t: Date.parse('2026-12-10T12:00:00Z') }, p = pages(srv, clock);
   const a = signedIn({ 'grapevine-save': '{"v":1,"opened":6}' }); await p.bring(a);

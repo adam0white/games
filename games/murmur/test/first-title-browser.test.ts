@@ -45,7 +45,7 @@ async function open(page: Page, address = ''): Promise<() => void> {
 const places = (page: Page, button: string) =>
   page.evaluate(
     (selector) =>
-      ['h1', '.page-body p', '.title-scene', '.lk-telemetry-notice', selector].map((name) => {
+      ['h1', '.page-body p', '.title-scene', '.person p', '.lk-telemetry-notice', selector].map((name) => {
         const { x, y, width, height } =
           document.querySelector(name)?.getBoundingClientRect() ?? new DOMRect();
         return [name === selector ? 'button' : name, x, y, width, height];

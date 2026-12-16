@@ -192,7 +192,7 @@ export function drawFlat(k: Kit, s: Resolved): PlaceOut {
   let pencil = '';
   let focus = 800;
   if (inBed) {
-    focus = p.asleep ? 530 : 470;
+    focus = 470;
     figures.push({
       who: 'dilan',
       x: 396,
