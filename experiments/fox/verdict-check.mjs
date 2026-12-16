@@ -265,8 +265,12 @@ export async function verdictCheck(onCard=()=>{},log=console.log){
       }
       goHome(t);
       assert.equal(t.get('stage').dataset.job,part);
-      const next=t.get('climb').dataset.to;
-      assert.equal(goldRetry,next===({take:'practice',production:'show',trick:'trick'})[mode],part+' '+mode+' → '+next);
+      const next=t.get('climb').dataset.to,line=text(t,'climb');
+      // Read the named part from the visible goal. Retry replays this
+      // part, even if another part is waiting for its first show.
+      const named=W.stageNames.findIndex(name=>line.includes(name));
+      const same=named<0 || named===i;
+      assert.equal(goldRetry,same && next===({take:'practice',production:'show',trick:'trick'})[mode],part+' '+mode+' → '+line);
     }
   }
   assert.equal([...seen].filter(k=>!k.endsWith('learn') && !k.endsWith('miss')).length,27);

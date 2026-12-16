@@ -2,7 +2,7 @@
 // Collect independent failures so the old page demonstrates each regression.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {act,step,offline,view,rate,advice,autoSeconds,autoProgress,resetQuote,trickBand,buyProps,restore,invitations} from './sim.js';
+import {bestPlaces,resetHorizon,managedStep,act,step,offline,view,rate,advice,autoSeconds,autoProgress,resetQuote,trickBand,buyProps,restore,invitations} from './sim.js';
 import {rungState,items,nextReset} from './frame.js';
 import {page,through,tree,environment} from './harness.mjs';
 import {reviewSaves} from './fixtures.mjs';
@@ -113,7 +113,7 @@ test('A1 reprices after each level, gross stays spendable',()=>{
       assert.ok(act(next,{type:'buy',item}));
       return {item,cost:(s.echoes-next.echoes)/(rate(next)-rate(s))};
     }).sort((a,b)=>a.cost-b.cost);
-    if(choices[0].cost>600)break;
+    if(choices[0].cost>resetHorizon(s).limit)break;
     path.push(choices[0].item);
     assert.ok(act(s,{type:'buy',item:path.at(-1)}));
   }
@@ -221,7 +221,7 @@ test('2,000 companies × three recommendations, actual one-second order dispatch
       s[k].gross=initial.forecasts[k].next.amount*(i%5===0?.5:1+random()*12);
     // Compare the real scheduler to the *text* each surface emits on a
     // parallel clock. No direct calls to the recommendation in this oracle.
-    const dry=structuredClone(s);dry.orders={};step(dry,1);
+    const dry=structuredClone(s);managedStep(dry,1);
     const requests=[];step(s,1,null,null,k=>{requests.push(k);return true;});
     const v=view(dry),rows=Object.fromEntries(keys.map(k=>[k,rungState(dry,v,k,dry.focus)]));
     const next=nextReset(rows);
@@ -384,7 +384,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
   for(const [key,n,to,target,edit] of [
     ['after-bow',1,'show',2],['after-bow',1,'show',2,s=>s.stars=0],
     ['bow-ready',1,'encore'],['bird-tour-ready',2,'tour',0,s=>s.tour.gross=s.encore.gross=0],
-    ['school-ready',3,'school'],['bird-tour-ready',2,'seats',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
+    ['school-ready',3,'school'],['bird-tour-ready',2,'buyAll',0,s=>{s.tour.age=s.encore.age=0;s.encore.gross=0;}],
     ['watchman',2,'part',3],['after-bow',2,'lesson'],
     ['opening-night-ready',2,'open',4,s=>s.encore.gross=0],['opening-night-ready',4,'open',4,s=>s.encore.gross=0],
     ['opening-night-ready',1,'open',1,s=>{auto(s);s.encore.gross=0;s.jobs[0].rehearsal.points=6;}],
@@ -395,8 +395,17 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
   ]){
     const raw=save(key);edit?.(raw.run.company);
     const s=raw.run.company;
-    if(to==='open'){s.echoes=s.lifetime;s.places={wicks:s.apprentices,cloth:0,seats:0};for(const j of s.jobs)if(j.job!==target)j.rehearsal.points=0;}
-    if(to==='seats')raw.run.roles[n].guidedShow=true;
+    if(to==='open'){
+      s.echoes=s.lifetime;s.places=bestPlaces(s);
+      for(const j of s.jobs){
+        if(j.job!==target)j.rehearsal.points=0;
+        j.rehearsal.record=100;
+      }
+      s.echoes=Math.ceil(s.jobs[target-1].earnedEchoes*.005);
+    }else if(to==='buyAll')raw.run.roles[n].guidedShow=true;
+    else s.echoes=0;
+    if(n>1 && to!=='lesson')s.jobs[n-1].showBest=85;
+    if(to==='helper')s.jobs[s.job-1].showBest=85;
     raw.run.manual={encore:5,tour:5,school:5,open:5};raw.run.shows=raw.run.buys=5;
     const p=await load(raw);
     if(n===1)p.goPage('stage');
@@ -410,15 +419,16 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
       assert.ok(p.state().run.company.jobs[0].rehearsal.record>before);
       continue;
     }
-    assert.equal(p.get('climb').dataset.to,to,key+' '+n+' '+p.get('climb').textContent);
+    if(to==='helper')assert.equal(p.get('climb').dataset.to,'placeBest');
+    else assert.equal(p.get('climb').dataset.to,to,key+' '+n+' '+p.get('climb').textContent);
     p.press('climb');
     const h=p.state().run;
     if(to==='show'){
       assert.equal(h.job,target);assert.equal(h.mode,'production');assert.ok(h.showOffer.amount>0);
       continue;
     }
-    if(to==='seats'){
-      assert.equal(h.company.gear.seats,s.gear.seats+1);
+    if(to==='buyAll'){
+      assert.ok(h.company.gear.seats>s.gear.seats);
       assert.ok(rate(h.company)>rate(s));
     }
     if(to!=='lesson' && to!=='part')assert.ok(h.screen!=='play',to);
@@ -449,7 +459,7 @@ test('C NEXT destinations, including ready and unfunded rungs',async()=>{
 });
 test('C Street NEXT before 6 sparks',async()=>{
   const raw=invitationBoundary(),s=raw.run.company;
-  raw.run.manual.open=5;raw.run.shows=5;s.places={wicks:4,cloth:4,seats:4};
+  raw.run.manual.open=5;raw.run.shows=5;s.places=bestPlaces(s);s.echoes=0;s.jobs[5].showBest=85;
   for(const j of s.jobs)j.rehearsal.points=0;
   for(const key of ['encore','tour','school'])s[key].gross=0;
   const p=await load(raw,320,568);p.click('street');
