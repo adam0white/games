@@ -11,7 +11,7 @@ import { MODES } from '../public/crumbwar/shared/modes.js';
 import { tables } from '../public/crumbwar/words.js';
 import { ROOM_FULL_CODE, UPDATE_CODE } from '../public/crumbwar/shared/version.js';
 
-async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false, sharing = {} } = {}) {
+async function page(t, mode = 'classic', recorder, { search = '', coarse = true, join = true, saved = {}, session = new Map(), storageBlocked = false, settingsPending = false, sharing = {}, height = 568, reducedMotion = false } = {}) {
   const win = new EventTarget(), doc = new EventTarget(), elements = [];
   const path = mode === 'classic' ? '' : mode + '/';
   const url = new URL('http://local/crumbwar/' + path + search);
@@ -88,9 +88,9 @@ async function page(t, mode = 'classic', recorder, { search = '', coarse = true,
     history: { replaceState(_state, _title, newUrl) { url.href = newUrl.href; } },
     localStorage: storageBlocked ? null : { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) },
     sessionStorage: storageBlocked ? null : { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, String(value)), removeItem: key => session.delete(key) },
-    matchMedia: query => ({ matches: query.includes('coarse') ? coarse : !coarse }),
+    matchMedia: query => ({ matches: query.includes('reduced-motion') ? reducedMotion : query.includes('coarse') ? coarse : !coarse }),
     crumbwarHintProbe: (_canvas, options) => { win.hint = options; },
-    innerWidth: 320, innerHeight: 568, devicePixelRatio: 1,
+    innerWidth: 320, innerHeight: height, devicePixelRatio: 1,
     addEventListener: win.addEventListener.bind(win), WebSocket: Socket,
     requestAnimationFrame: cb => { frame = cb; },
     setTimeout: (cb, delay) => timers.set(delay, cb),
@@ -539,6 +539,82 @@ test('score gains stay beside the player score and clear on a new seat', async t
   assert.ok(!painted.some(mark => mark.value === '+1'));
   welcome();
   assert.equal(doc.getElementById('gain').textContent, '');
+});
+
+test('a scoreless recruit gets a first objective and sees a placement after scoring', async t => {
+  const { doc, w, ant, sockets: [ws] } = await page(t, 'classic', null, { search: '?lang=tr' });
+  const others = Array.from({ length: 31 }, (_, i) => addAnt(w, 1, true, i, 1));
+  const rank = doc.getElementById('rank'), view = net.newView();
+  ws.receive(net.snapshot(w, ant, view, 0));
+  ws.receive(net.scores(w, [...others, ant], ant, 1));
+  assert.equal(rank.textContent, 'İlk puanın için yuvana bir kırıntı taşı.');
+  doc.getElementById('language').dispatchEvent(new Event('click'));
+  assert.equal(rank.textContent, 'Bring a crumb home for your first point.');
+  ant.score = 1;
+  ws.receive(net.snapshot(w, ant, view, 0));
+  ws.receive(net.scores(w, [ant, ...others], ant, 1));
+  assert.match(rank.textContent, /#1 of 32.*1 pts/);
+  ant.score = 0;
+  ws.receive(net.snapshot(w, ant, view, 0));
+  assert.equal(rank.textContent, 'Bring a crumb home for your first point.');
+});
+
+test('Feast shows starting size before including the standings', async t => {
+  const { doc, w, ant, sockets: [ws] } = await page(t, 'feast');
+  const rank = doc.getElementById('rank'), view = net.newView();
+  ws.receive(net.snapshot(w, ant, view, 0));
+  ws.receive(net.scores(w, [ant], ant, 1));
+  assert.equal(rank.textContent, 'Egg · size 10');
+  ant.mass = ant.score = 11;
+  ws.receive(net.snapshot(w, ant, view, 0));
+  assert.equal(rank.textContent, '#1 of 1 · Egg · 11');
+});
+
+test('the phone shows a steady mark toward a nearby biter behind you only while it can threaten', async t => {
+  const { w, ant, sockets: [ws], frame, painted } = await page(t, 'classic', null, { reducedMotion: true });
+  const rival = addAnt(w, 1, true, 5, 2), view = net.newView();
+  Object.assign(ant, { x: 1600, y: 1150, heading: 0, protectUntil: 0 });
+  Object.assign(rival, { x: 1500, y: 1150, heading: 0, protectUntil: 0, carry: 1 });
+  function draw() {
+    painted.length = 0;
+    frame(performance.now());
+    return painted.find(mark => mark.value === '!');
+  }
+  function snapshot() {
+    step(w);
+    ws.receive(net.snapshot(w, ant, view, 0));
+  }
+  snapshot();
+  assert.equal(draw(), undefined);
+  rival.carry = 0;
+  snapshot();
+  const cue = draw();
+  assert.ok(cue && cue.x < 160 && cue.x > 0);
+  assert.deepEqual(draw(), cue);
+  rival.protectUntil = w.tick + 10;
+  snapshot();
+  assert.equal(draw(), undefined);
+  rival.protectUntil = 0; rival.x = 500;
+  snapshot();
+  assert.equal(draw(), undefined, 'a removed ant cannot leave a marker');
+});
+
+test('a biter in front gets a warning only once it is outside the phone view', async t => {
+  const { w, ant, sockets: [ws], frame, painted } = await page(t, 'classic', null, { height: 1100 });
+  const rival = addAnt(w, 1, true, 5, 2);
+  Object.assign(ant, { x: 1600, y: 1150, heading: 0, protectUntil: 0 });
+  Object.assign(rival, { x: 1750, y: 1150, heading: Math.PI, protectUntil: 0 });
+  step(w);
+  ws.receive(net.snapshot(w, ant, net.newView(), 0));
+  frame(performance.now());
+  assert.ok(!painted.some(mark => mark.value === '!'));
+  rival.x = 1770;
+  step(w);
+  // Use a fresh seat to draw the new snapshot without interpolation delay.
+  ws.receive(net.welcome(ant, w.tick, 0, 2, 'enam-0'));
+  ws.receive(net.snapshot(w, ant, net.newView(), 0));
+  frame(performance.now());
+  assert.ok(painted.some(mark => mark.value === '!' && mark.x > 160 && mark.x < 320));
 });
 
 test('edge ants keep their bodies without printing clipped name labels', async t => {
