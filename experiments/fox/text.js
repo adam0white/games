@@ -617,7 +617,11 @@ const ordinal = n => ['','first','second','third','fourth','fifth','sixth','seve
 const estimateTime=(n,prefix='about ')=>
   n==null || n>7200?'over 2 hours':prefix+(n<120?Math.ceil(n)+' s':Math.ceil(n/60)+' min');
 const about=n=>estimateTime(n);
-const recovery=s=>s===0?'right away':s==null?'in over 2 hours':'in about '+Math.ceil(s/60)+' min';
+const recovery=s=>{
+  if(!s)return s===0?'right away':'in over 2 hours';
+  const m=Math.round(s/60);
+  return 'in about '+(Math.abs(60*m-s)>s/4?s+' s':m+' min');
+};
 const sampleLabel=work=>work.fair?'at a fair telling':work.usual!=null?'at your best '+work.usual:
   'a live show';
 const units=['','K','M','B','T','Q'];

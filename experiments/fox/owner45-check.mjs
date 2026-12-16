@@ -113,6 +113,184 @@ function night(){
   for(const k of layers)Object.assign(s[k],{age:15000,gross:673e6});
   return d;
 }
+for(const input of ['pointer','Space'])test('held '+input+' on Show cannot turn into Buy all',async()=>{
+  const d=sample('tour'),s=d.run.company;
+  s.jobs[1].showBest=85;
+  s.echoes=g.view(s).shop.seats.price-5;
+  const p=await load(d);
+  p.goPage('stage');
+  const button=p.get('climb');
+  assert.equal(button.dataset.to,'show');
+  if(input==='pointer')p.event('down',100,button);
+  else {button.focus();button.fire('keydown',{key:' '});}
+  p.frames(40);
+  assert.ok(g.view(company(p)).shop.seats.max);
+  if(input==='pointer')p.event('up',100,button);
+  else button.fire('keyup',{key:' '});
+  p.press('climb');
+  assert.deepEqual(company(p).gear,s.gear);
+  assert.ok(company(p).echoes>=s.echoes);
+  // A new press on the displayed purchase still works.
+  p.frames(16);
+  assert.equal(button.dataset.to,'buyAll');
+  p.event('down',100,button);p.event('up',100,button);p.press('climb');
+  assert.equal(company(p).gear.seats,1);
+});
+for(const receipt of [false,true])test('holding Enter cannot issue new clicks on '+(receipt?'a receipt':'a goal'),async()=>{
+  const p=await load(night());
+  if(receipt)p.press('climb');
+  const button=receipt?p.get('summaryBody').children.at(-1):p.get('climb');
+  button.focus();
+  const repeat=Object.assign(new Event('keydown',{cancelable:true}),{key:'Enter',repeat:true});
+  button.dispatchEvent(repeat);
+  assert.ok(repeat.defaultPrevented);
+});
+test('Buy all retires Undo when it buys the same prop again',async()=>{
+  const d=sample('tour');
+  d.run.company.jobs[1].showBest=85;
+  const p=await load(d);
+  p.goPage('stage');p.press('wicks');
+  const level=company(p).gear.wicks;
+  assert.ok(!p.get('undoBuy').hidden);
+  assert.equal(p.get('climb').dataset.to,'buyAll');
+  p.press('climb');
+  assert.ok(company(p).gear.wicks>level);
+  assert.ok(p.get('undoBuy').hidden);
+});
+test('a receipt cannot buy a different basket after Auto spends',async()=>{
+  const d=night();
+  d.run.company.auto={wicks:true,cloth:true,seats:true};
+  const p=await load(d);
+  p.press('climb');
+  const next=p.get('summaryBody').children.at(-1);
+  assert.match(next.textContent,/Buy all/);
+  p.frames(600);
+  const before=company(p);
+  assert.equal(g.gains(before,true,true)[0].to,'placeBest');
+  next.click();
+  assert.deepEqual(company(p).gear,before.gear);
+  assert.deepEqual(company(p).places,before.places);
+  assert.equal(p.get('climb').dataset.to,'placeBest');
+});
+function dueBow(){
+  const d=sample(),s=d.run.company;
+  d.run.page='stage';
+  s.auto.encore=true;
+  s.orders.encore={when:'peak',value:1};
+  s.encore.age=500;s.encore.gross=1e8;
+  return d;
+}
+test('Cancel still works when held through the last second',async()=>{
+  const d=dueBow(),p=await load(d);
+  p.frames(290);
+  const button=p.get('cancelOrder');
+  assert.ok(!button.hidden);
+  p.event('down',100,button);p.frames(60);
+  assert.equal(company(p).encores,d.run.company.encores);
+  p.event('up',100,button);p.press('cancelOrder');p.frames(240);
+  assert.ok(!company(p).orders.encore);
+  assert.equal(company(p).encores,d.run.company.encores);
+});
+test('a pending Bow leaves five seconds to undo helper placement',async()=>{
+  const d=dueBow(),s=d.run.company;
+  s.jobs[8].showBest=85;
+  s.gear={wicks:2,cloth:2,seats:2};
+  const p=await load(d);
+  p.frames(290);
+  assert.ok(!p.get('cancelOrder').hidden);
+  assert.equal(p.get('climb').dataset.to,'placeBest');
+  const before=company(p);
+  p.press('climb');p.frames(280);
+  assert.equal(company(p).encores,before.encores);
+  p.press('undoBuy');
+  assert.deepEqual(company(p).places,before.places);
+  assert.deepEqual(p.state().run.assignments,d.run.assignments);
+  assert.ok(company(p).echoes>=before.echoes);
+  p.frames(240);
+  assert.equal(company(p).encores,before.encores+1);
+});
+for(const reload of [false,true])test('interrupted Show defers Bow on '+(reload?'reload':'return'),async()=>{
+  const p=await load(dueBow());
+  p.press('playNext');through(p);p.frame();
+  const before=company(p);
+  let q=p;
+  if(reload)q=await page(390,844,JSON.stringify({...p.state(),at:Date.now()-12000}),'',false,false);
+  else{
+    document.hidden=true;document.fire('visibilitychange');p.elapse(12000);
+    document.hidden=false;document.fire('visibilitychange');p.frame();
+  }
+  assert.equal(q.state().run.screen,'play');
+  assert.ok(company(q).lifetime>before.lifetime);
+  assert.equal(company(q).encores,before.encores);
+});
+test('a paused 24-hour watch earns without polling a deferred Bow each second',()=>{
+  const s=dueBow().run.company;
+  s.auto={...s.auto,wicks:true,cloth:true,seats:true,tour:true};
+  s.autoTier=3;s.echoes=26e6;s.watchLights=10;
+  assert.ok(g.act(s,{type:'order',target:'tour',when:'peak'}));
+  const before=structuredClone(s),start=performance.now();
+  g.offline(s,86400,null,null,null,86400,{paused:true});
+  const ms=performance.now()-start;
+  assert.equal(s.encores,before.encores);
+  assert.equal(s.tours,before.tours);
+  assert.ok(s.lifetime>before.lifetime);
+  console.log('Paused watch',ms,'ms');
+  assert.ok(ms<200);
+});
+test('short recovery on Curtain stays within 25% of the timed Tour',async()=>{
+  const d=sample('tour');
+  d.run.company.auto={wicks:true,seats:true,cloth:true};
+  const p=await load(d);
+  p.press('curtain');
+  const s=company(p),before=g.rate(s);
+  const [,n,unit]=p.get('ratestour').textContent.match(/about ([\d.]+) (s|min)$/);
+  assert.ok(g.act(s,{type:'tour',venue:'loft'}));
+  let t=0;
+  while(t<7200 && g.rate(s)<=before){g.step(s,1);t++;}
+  assert.ok(Math.abs(n*(unit==='s'?1:60)-t)<=t*.25,n+' '+unit+' vs '+t+' s');
+});
+test('a delayed forecast reads helper skill at quote time',()=>{
+  const s=sample().run.company;
+  s.gear.seats=3;s.places.seats=15;s.encore.gross=1560000;
+  for(const {student:a} of s.jobs)if(a){
+    a.quality=.25*a.best;
+    a.target=a.practiceTo=.7*a.best;
+  }
+  const q=g.resetQuote(s,'encore'),live=structuredClone(s);
+  assert.ok(g.act(live,{type:'encore'}));
+  let t=0;
+  while(t<600 && g.rate(live)<=q.before){g.step(live,1);t++;}
+  assert.ok(t>0 && t<600);
+  g.managedStep(s,600);
+  assert.equal(q.rebuildSeconds,t);
+});
+for(const change of ['buyer','lasting'])test('a delayed forecast survives a later '+change+' change',()=>{
+  const s=sample('tour').run.company;
+  s.stars=50;
+  s.auto={wicks:true,seats:true,cloth:true};
+  const q=g.resetQuote(s,'tour'),live=structuredClone(s);
+  assert.ok(g.act(live,{type:'tour'}));
+  let t=0;
+  while(t<600 && g.rate(live)<=q.before){g.step(live,1);t++;}
+  for(const item of props)assert.ok(g.act(s,{type:change,item,enabled:false}));
+  assert.equal(q.rebuildSeconds,t);
+});
+test('Auto uses the earlier viable award when a larger Bow recovers sooner',()=>{
+  const s=sample().run.company;
+  s.gear.seats=3;s.places.seats=15;s.auto.seats=true;
+  // The opening reserve slows a +1 rebuild. A +2 needs no purchases.
+  s.jobs[0].earnedEchoes=g.rate(s)*2e6;
+  s.lifetime+=s.jobs[0].earnedEchoes;
+  g.managedStep(s,300);
+  s.echoes=0;
+  s.encore={age:240,peak:0,gross:180*g.rate(s),minimum:180*g.rate(s)};
+  assert.equal(g.advice(s).quotes.encore.reason,'rebuild');
+  const horizon=g.resetHorizon(s);
+  g.managedStep(s,542);
+  assert.equal(g.advice(s).best,'encore');
+  assert.equal(g.advice(s).quotes.encore.gain,2);
+  assert.equal(horizon.limit,600);
+});
 test('Night passes 120K in five minutes following only the goal',async()=>{
   const p=await load(night()),start=company(p),actions=[];
   assert.equal(W.number(g.rate(start)),'49.2K');

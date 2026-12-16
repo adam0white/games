@@ -820,18 +820,21 @@ export function openings(s){
 // School marginal rule from an empty plan so occupied posts can compete.
 export function gains(s,canBuy,canOpen){
   const before=rate(s),rows=[];
-  const add=(to,page,after,n)=>{
-    if(after>before*1.000000001)rows.push({to,page,gain:after-before,n});
+  const add=(to,page,after,plan,n)=>{
+    if(after>before*1.000000001)rows.push({to,page,gain:after-before,n,key:JSON.stringify(plan)});
   };
   if(canOpen && s.apprentices){
     const batch=openings(s);
-    if(batch.affordable)add('openAll','parts',before*batch.ratio,batch.jobs.length);
+    if(batch.affordable)add('openAll','parts',before*batch.ratio,batch.jobs,batch.jobs.length);
   }
-  if(s.apprentices)add('placeBest','school',rate({...s,places:bestPlaces(s)}));
+  if(s.apprentices){
+    const places=bestPlaces(s);
+    add('placeBest','school',rate({...s,places}),places);
+  }
   if(canBuy){
     const c={...s,gear:{...s.gear},purchases:{...s.purchases??s.gear}};
     for(let k;(k=cheapest(c)) && buy(c,k,1);){}
-    add('buyAll','stage',rate(c));
+    add('buyAll','stage',rate(c),[s.gear,c.gear]);
   }
   return rows.sort((a,b)=>b.gain-a.gain);
 }
@@ -1079,14 +1082,18 @@ export function resetHorizon(s,speed=rate(s),projecting=false){
       }
       return t;
     };
+    // More applause can eliminate a slow rebuild. Compare the time to
+    // fund a larger award even when the current one eventually qualifies.
+    const funded=i=>Math.max(delay,(threshold(k,cost,i,s)-cycle.gross)/speed);
     let t=test(n);
-    if(!Number.isFinite(t) && n<end && Number.isFinite(test(end))){
+    if(n<end && t>funded(n+1) && Number.isFinite(test(end))){
       let hi=end;
       while(hi-n>1){
-        const mid=Math.floor((hi+n)/2);
-        if(Number.isFinite(test(mid)))hi=mid;else n=mid;
+        const mid=Math.floor((hi+n)/2),at=test(mid);
+        t=Math.min(t,at);
+        if(at<=funded(mid))hi=mid;else n=mid;
       }
-      t=test(hi);
+      t=Math.min(t,test(hi));
     }
     if(t<seconds && t<=7200){seconds=t;target=k;}
   }
@@ -1349,7 +1356,7 @@ export function offline(s, seconds, onPurchase, onReset, defer, coverage=awayLim
     clock.pending=undefined;
     return false;
   }
-  try{advance(s,paid,onPurchase,onReset,wait);}
+  try{advance(s,paid,onPurchase,onReset,wait,clock.paused);}
   finally{s.orders=saved;}
   // Outside watch coverage income stops, but the buyer can still spend
   // money already earned. Never award another tick merely for reloading.
@@ -2070,13 +2077,14 @@ function quote(s,target,job,estimateTime,venue) {
     const count=s.gear[item]-copy.gear[item];
     return count?[{item,count,cost:priceOf(copy,item,count)}]:[];
   });
+  const snapshot=estimateTime && {...projection(copy),paused:{...copy.paused},lasting:{...copy.lasting}};
   let seconds;
   const prices=items.map(item=>[priceOf(s,item),priceOf(copy,item)].map(Math.ceil));
   const previous=target==='open'?s.jobs[job-1].rehearsal.record:
     target==='tour'?s.bookings:target==='school'?s.apprentices:s.applause;
   return {target,job,previous,rebuildTarget:copy.rebuild?.target??0,multiplier,before,after,sameProps,purchases,prices,
     get rebuildSeconds(){
-      if(seconds===undefined)seconds=estimateTime?recoverySeconds(copy,before):null;
+      if(seconds===undefined)seconds=snapshot?recoverySeconds(snapshot,before):null;
       return seconds;
     },
     rebuilt:rate({...copy,rebuild:undefined}),

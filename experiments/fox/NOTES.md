@@ -1,5 +1,17 @@
 # The Fox Ate the Moon · 0.45.0
 
+## Independent repair · 2026-12-16
+
+GPT-6 reviewed `fdee4766` against `fox/briefs/fix55-host.md`. Three read-only reviewers traced input, goals and forecasts. I reproduced the failures in [owner45-check.mjs](owner45-check.mjs) and made the repairs. Keep 0.45.0, prices, layout and saves unchanged. The coordinator owns browser checks and release. Adam judges play.
+
+- A press on Show Bird bought Seats for 177 echoes when the goal changed. Remember the action at pointer or key down. Ignore repeated Enter. Discard a changed action on release. On the goal or a receipt, recheck the winning offer and its prop levels, jobs or helper posts. If Auto changed that offer, show the current goal and spend nothing.
+- Buy all left a dead Undo when it bought another level of the same prop. Retire that Undo, as Auto does. Pause repeat countdowns during a press or Undo. This keeps Cancel usable in the last second and gives helper moves all five seconds to restore posts and assignments.
+- A Bow ran during a suspended show on tab return and reload. Defer orders while play is covered. Keep income and authorized buyers active. Skip repeat polling during a paused watch. The 24-hour regression fell from 2,088 ms to 6 ms locally.
+- A delayed quote used later helper skill and said a four-second recovery was immediate. Pausing Auto or buying lasting levels changed a 39-second quote to 160 or 11 seconds. Capture the skill, buyer switches and lasting levels at quote time. A 39-second Tour displayed one minute. Use the nearest minute when accurate within 25%, otherwise show seconds. This supersedes rounding up below.
+- Auto allowed 981 seconds for payback because it considered only the first viable Bow. Compare the time to earn larger awards with the rebuild delay. The second award paid immediately around 540 seconds, so the existing 600-second minimum applies.
+
+All 16 new checks failed against the three original modules at `fdee4766`. The full Fox Node batch below passed before the last receipt key and buyer and lasting snapshot fixes. On the final code, owner45, owner441, replay and owner443 passed 103 checks together. Load measured 345,605 gzip bytes. The four hands passed all nine parts. The last watch ran in 12 ms paused and 112 ms active. To check old saves I loaded each version’s `reviewSaves()` and HTML from Git in memory (`64d55d24`, `02c7b814`). All 13 checkpoints per version loaded twice with gear, take IDs, placements and progress intact and no echo loss. The harness simulates the page. Only the coordinator can verify real input, layout and audio here.
+
 ## Recovery, goals and Auto · 2026-12-16
 
 GPT-6 ported the unshipped parts of fix54 by hand onto 0.44.4. A second reader checked the job scripts. The coordinator owns browser checks, git and deployment. Adam judges the play. The local sources are the 0.45.0 brief, `fox/briefs/fix54-host.md` and `fox/fix54/` beside this checkout.

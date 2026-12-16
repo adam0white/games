@@ -769,9 +769,8 @@ function recover(raw) {
     syncPlaces();
     saved = true;
     watchSeconds=awayLimit(s);
-    // A restored result still covers the stage. Keep the signed orders
-    // but never let the watch accept one behind that card.
-    awayClock={paused:h.screen==='result'};
+    // Leave a restored show or result intact until the player returns.
+    awayClock={paused:protectedTime()};
     if(document.hidden)hiddenAt=raw.at;
     else returnFrom(raw.at, loadedAt);
   } catch {
@@ -896,7 +895,7 @@ function serviceOrders(now){
   }
   // Charge only time the player could actually use. A suspended tab,
   // long frame or open sheet cannot consume the last second unseen.
-  const paused=blocked() || !!topSheet() || blurred;
+  const paused=blocked() || !!topSheet() || blurred || pressing.size || undo;
   if(!paused && observedAt!=null)remainingMs-=Math.max(0,now-observedAt);
   observedAt=paused?undefined:now;
   if(remainingMs>1e-6 || paused){
@@ -1083,6 +1082,7 @@ function reportResets() {
     if(!task.places)followGoal(task);
   },'summaryNext');
   summaryNext.id='summaryNext';
+  summaryNext.addEventListener('keydown',goalKey);
   ui.flag($('closeChart'),'primary',false);
   ui.flag(summaryNext,'primary',true);
   body.append(summaryNext);
@@ -1898,7 +1898,7 @@ function houseGoal(v,n,school=false){
   if(!j.take && !j.showBest && !role(n).trained)return {line:F.lesson(W.stageNames[n-1]),to:'lesson',part:n};
   if(next>1 && (n===1 || n===next) && !v.jobs[next-1].showBest)return showTask(v,next);
   const best=offers[0];
-  if(best && best.gain>=.05*v.perSecond)return {to:best.to,direct:true,line:F.gainGoal(best)};
+  if(best && best.gain>=.05*v.perSecond)return {to:best.to,direct:true,line:F.gainGoal(best),offer:best.key};
   return routeTask(v,n);
 }
 function routeTask(v,n){
@@ -2505,12 +2505,32 @@ function startScored(n){
   role(n).guidedShow=true;
   enterRig(n,'production');
 }
-click('climb',()=>followGoal(nextTask));
-function followGoal({to,part,post,places,direct,lesson}){
+// The same button can change from a Show to spending echoes in one tick.
+let pressedGoal;
+const climb=$('climb');
+climb.addEventListener('pointerdown',()=>{pressedGoal=nextTask;});
+climb.addEventListener('pointercancel',()=>{pressedGoal=null;});
+climb.addEventListener('keydown',goalKey);
+function goalKey(e){
+  if(!action(e))return;
+  if(e.repeat)e.preventDefault();
+  else if(e.currentTarget===climb)pressedGoal=nextTask;
+}
+click('climb',()=>{
+  const held=pressedGoal;
+  pressedGoal=null;
+  if(!held || held.to===nextTask.to && held.part===nextTask.part && held.post===nextTask.post)followGoal(held??nextTask);
+});
+function followGoal({to,part,post,places,direct,lesson,offer}){
   if(!onFloor())return;
-  if(to==='buyAll'){flushCompany();return buyAll();}
+  if(offer){
+    flushCompany();
+    const [best]=gains(s,true,has('open'));
+    if(best?.to!==to || best.key!==offer)return displayHouse();
+  }
+  if(to==='buyAll')return buyAll();
   if(to==='openAll')return openReady();
-  if(to==='placeBest'){flushCompany();return placeBest();}
+  if(to==='placeBest')return placeBest();
   if(places)return assignHelpers(places,{places:s.places,assignments:[...h.assignments]});
   if(post || direct && props.includes(to)){
     if(h.page!=='stage')setPage('stage');
@@ -2543,6 +2563,7 @@ function buyAll(){
   const paid=new Set();
   for(let item;(item=cheapest(s)) && decision({type:'buy',item,bulk:true});)paid.add(item);
   if(paid.size){
+    if(paid.has(undo?.item))expireUndo();
     h.buys++;
     reveal('bought');
     for(const item of paid)reveal(canonical[item]);
@@ -4714,7 +4735,7 @@ onLeave(() => {
   if (title) return;
   if(document.hidden && hiddenAt===null){
     hiddenAt=Date.now();hiddenClock=performance.now();
-    awayClock={paused:blocked() || !!topSheet() || !$('card').hidden || !$('rigs').hidden};
+    awayClock={paused:protectedTime() || blocked() || !!topSheet() || !$('card').hidden || !$('rigs').hidden};
     watchSeconds=awayLimit(s)||1800;
     awayRepeats={};
     awayLevels=awayGross=awayNet=awaySpent=awayTells=gapPaid=absence=0;
