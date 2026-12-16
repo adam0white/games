@@ -787,6 +787,7 @@ export const pageRuns = {
     }
     // In Turkish a game is called by the name it shows in Turkish (Lantern is Fener), on the card and the button that shows it.
     const names = () => page.evaluate(() => [[...document.querySelectorAll('#main .name')].map(n => n.textContent).join(', '), [...document.querySelectorAll('.trailer .dot')].map(d => d.getAttribute('aria-label')).join(', ')]);
+    await page.evaluate(() => sessionStorage.removeItem('hub:picnic:game')); await page.goto(`${base}/?lang=en`); await ready(); // the first game: the room remembers the last one shown
     await pickLang(page); let [shown, dots] = await names();
     assert.ok(/Fener/.test(shown) && !/Lantern/.test(shown) && /Fener/.test(dots) && /Karınca Terfisi/.test(dots) && !/Lantern|Ant Promotion/.test(dots), `Turkish names: ${shown} · ${dots}`);
     await pickLang(page); [shown, dots] = await names();
@@ -2255,7 +2256,7 @@ export const pageRuns = {
       await page.setViewportSize({ width: 390, height: 660 });
       await cardCopy(page, '#deck .card .line', SMALL.map(game => [game.slug, game.line[lang]]));
       await swipeCards(page, true);
-      await page.evaluate(() => sessionStorage.removeItem('hub:small:at'));
+      await page.evaluate(() => ['hub:small:at', 'hub:small:game:all'].forEach(k => sessionStorage.removeItem(k)));
     }
     const deal = n => page.evaluate(n => Array.from({ length: n }, () => {
       document.getElementById('surprise').click();

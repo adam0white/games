@@ -370,7 +370,7 @@ addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, left
 deck.addEventListener('touchstart', () => { target = null; clearTimeout(rest); }, { passive: true }); // the finger takes over from the scripted glide
 // A side card is brought in on the finger's release, not on click: WebKit sent no click for a tap on the sliver of
 // the next card in the phone check. The click that may follow is then swallowed, so it cannot open the game.
-let broughtIn = 0;
+let broughtIn = -Infinity; // none yet: 0 would swallow every tap in the first half second after the page loads
 deck.addEventListener('pointerup', e => {
   const card = e.target.closest('.card'), i = Number(card?.dataset.i);
   if (!card || i === at || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || Math.abs(deck.scrollLeft - down.left) > 4) return;
