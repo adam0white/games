@@ -3,7 +3,9 @@
 export const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 export const TOKEN_HEADER = 'X-Turnstile-Token';
 export const ACTION = 'haul-guest';
-const SITE_HOST = 'play.adamwhite.work';
+import { NEW_ORIGIN, OLD_ORIGIN } from '../public/haul/carry-protocol.js';
+
+const SITE_HOSTS = new Set([new URL(OLD_ORIGIN).hostname, new URL(NEW_ORIGIN).hostname]);
 // Cloudflare's test secrets answer for any hostname ("example.com") with no action. Accept that only on a local host.
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const MAX_TOKEN = 2048;
@@ -43,7 +45,7 @@ export async function checkNewGuest(request, env, fetcher = fetch) {
       { 'Retry-After': '5' });
   }
   const testing = result.metadata?.result_with_testing_key === true && LOCAL_HOSTS.has(url.hostname);
-  const hostOk = testing || result.hostname === url.hostname || result.hostname === SITE_HOST;
+  const hostOk = testing || SITE_HOSTS.has(result.hostname);
   const actionOk = testing || result.action === ACTION;
   if (result.success !== true || !hostOk || !actionOk) {
     const codes = Array.isArray(result['error-codes']) ? result['error-codes'].slice(0, 4).map(String) : [];

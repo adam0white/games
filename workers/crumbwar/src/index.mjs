@@ -13,6 +13,7 @@ import { HAUL_ADDRESS_LIMIT_CODE, HAUL_VERSION, PRACTICE_MODE, isHaulMode } from
 import { PROTO } from '../public/crumbwar/shared/config.js';
 import { pageVerdict, UPDATE_CODE, ROOM_FULL_CODE, STALE_ROOM_STATUS } from '../public/crumbwar/shared/version.js';
 import { summarize, HOUR, KEEP_HOURS, hourOf } from './metrics.mjs';
+import { CARRY_PATH, NEW_ORIGIN, OLD_ORIGIN } from '../public/haul/carry-protocol.js';
 
 const HINTS = { NA: 'enam', SA: 'sam', EU: 'weur', AF: 'afr', AS: 'apac', OC: 'oc' };
 // A room is named <region>-<n>. A load test room (lt-<name>) has no region in its name; an unknown hint is an error on Cloudflare.
@@ -92,9 +93,17 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), q = url.searchParams, trusted = same(q.get('lt'), env.LOADTEST_KEY);
     const path = url.pathname;
+    if (path === CARRY_PATH) {
+      const asset = await env.ASSETS.fetch(request);
+      if (url.origin !== OLD_ORIGIN || request.method !== 'HEAD' || request.headers.get('Origin') !== NEW_ORIGIN) return asset;
+      // The new game checks the old bridge without cookies before replacing its current page.
+      const headers = new Headers(asset.headers);
+      headers.set('Access-Control-Allow-Origin', NEW_ORIGIN);
+      return new Response(null, { status: asset.status, headers });
+    }
     if (path === '/haul' || path === '/crumbwar') return moved(url, path + '/');
     if (path.startsWith(ARENA_API) || path.startsWith(LEGACY_ARENA_API)) return arenaFetch(request, env);
-    if (path.startsWith('/crumbwar/')) {
+    if (url.origin !== OLD_ORIGIN && path.startsWith('/crumbwar/')) {
       const redirect = oldHaulPage(request, url);
       if (redirect) return redirect;
     }

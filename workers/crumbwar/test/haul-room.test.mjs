@@ -5,6 +5,7 @@ import { HAUL_VERSION, unpackFrame } from '../public/haul/play/wire.js';
 import { SUGAR_BATCH, SPENDS } from '../public/haul/play/rules.js';
 import { HZ, ROUND_TICKS, createHaul, stepHaul, botOrders } from '../public/haul/play/sim.js';
 import { practiceOrders } from '../public/haul/play/practice.js';
+import { connectPractice } from '../public/haul/play/practice-transport.js';
 
 function table(t) {
   const host = mockRoom(t);
@@ -19,6 +20,66 @@ async function enter(host, extra) {
   assert.equal((await request(host, extra)).status, 101);
   return [...host.haul.clients.values()].at(-1);
 }
+
+test('local practice matches the room frames and cloth replay for the same seed and orders', async t => {
+  const host = table(t);
+  t.mock.method(crypto, 'getRandomValues', values => { values[0] = 7; return values; });
+  assert.equal((await host.fetch(new Request(
+    'https://room/?name=enam-0&mode=haul-practice&v=' + HAUL_VERSION))).status, 101);
+  const room = host.haul, [client] = room.clients.values();
+  const doc = { hidden: false };
+  globalThis.document = doc;
+  t.after(() => { delete globalThis.document; });
+  let tick;
+  t.mock.method(globalThis, 'setInterval', (fn, delay) => {
+    assert.equal(delay, 1000 / HZ);
+    tick = fn;
+    return 1;
+  });
+  t.mock.method(globalThis, 'clearInterval', () => { tick = null; });
+  const frames = [], statuses = [];
+  let events = [];
+  const local = connectPractice({
+    onStatus: status => statuses.push(status),
+    onEvent: event => events.push(event),
+    onState(state, seat, humans, reassigned) {
+      assert.equal(seat, client.seat);
+      assert.equal(reassigned, false);
+      frames.push({ state, humans, events });
+      events = [];
+    },
+  });
+  t.after(() => local.close());
+  await Promise.resolve();
+  assert.deepEqual(statuses, ['connected']);
+  doc.hidden = true;
+  for (let i = 0; i < HZ * 15; i++) tick();
+  assert.equal(frames.length, 1, 'a hidden page retains the opening frame');
+  doc.hidden = false;
+  const order = (op, value) => host.webSocketMessage(client.ws, JSON.stringify([room.round, op, value]));
+  function finish() {
+    for (let i = 0; !room.state.result && i < 2000; i++) {
+      room.tick();
+      tick();
+    }
+    assert.ok(room.state.result);
+    assert.equal(tick, null, 'the local clock stops at the horn');
+    assert.deepEqual(frames, client.ws.sent.filter(message => message.startsWith('['))
+      .map(message => unpackFrame(JSON.parse(message))));
+  }
+  finish();
+  assert.equal(local.again(true), true);
+  assert.equal(local.again(true), false);
+  order('again', 1);
+  await Promise.resolve();
+  assert.equal(local.allocate(20), true);
+  order('pull', 20);
+  assert.equal(local.spend('rush'), false);
+  order('spend', 'rush');
+  finish();
+  assert.ok(frames.at(-1).state.series);
+  assert.ok(frames.at(-1).state.cracker.owner !== null);
+});
 
 test('two clients see the same grips, banks, result and consensual rematch', async t => {
   const host = table(t);
