@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { canonicalCast, createLab, createPersona, type Lab } from '@adam0white/lab-client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type NewInput, queueInput, snapshot, step } from '../src/sim/climb.ts';
+import { canHear, type NewInput, queueInput, snapshot, step } from '../src/sim/climb.ts';
 import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
 import { castIdOf } from '../src/sim/party.ts';
 import { climberTransfer } from '../src/sim/passport.ts';
@@ -701,3 +701,35 @@ it.each(['another engine', 'replay mismatch', 'transient failure'] as const)(
     expect(localStorage.getItem('games-rope.save.cast.v1')).toBe(saved);
   },
 );
+
+it('refuses a file whose promised hour is not an hour, also when nobody heard the promise', async () => {
+  const unheard = (hour: unknown) => {
+    const { season, climb } = opening();
+    for (let i = 0; i < 600 && climb.members.some((m) => canHear(climb, m.id)); i++) step(climb);
+    expect(climb.members.some((m) => canHear(climb, m.id))).toBe(false);
+    queueInput(climb, { t: 'promise', hour } as NewInput);
+    step(climb);
+    return {
+      ...native(),
+      season,
+      inputs: climb.inputs,
+      minute: climb.minute,
+      over: climb.over,
+      state: snapshot(climb),
+    };
+  };
+  const { root, active } = await open();
+  await choose(root, JSON.stringify(unheard('<img src=x onerror=alert(1)>')));
+  expect(root.querySelector('[data-file-error]')?.textContent).toMatch(/promise hour/i);
+  expect(active.originalFile).toBeNull();
+  const past = native();
+  const inputs = [{ t: 'promise', at: 0, hour: '<img src=x>' }] as unknown as typeof past.inputs;
+  past.season.past = [{ inputs, until: 1, branch: null }];
+  await choose(root, JSON.stringify(past));
+  expect(root.querySelector('[data-file-error]')?.textContent).toMatch(/promise hour/i);
+  expect(root.querySelector('img')).toBeNull();
+  await choose(root, JSON.stringify(unheard(14)));
+  expect(root.querySelector('.request-result')?.textContent).toContain(
+    'You promised to turn back at 14:00.Nobody heard the promise.',
+  );
+}, 60_000);
