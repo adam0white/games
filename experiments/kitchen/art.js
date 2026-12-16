@@ -75,8 +75,12 @@ export function fit(obj, size, axis = 'max') {
   g.add(obj); return g;
 }
 
-export async function createView(canvas, lookId) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+export function createRenderer(canvas) {
+  const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' });
+  return context ? new THREE.WebGLRenderer({ canvas, context }) : null;
+}
+
+export async function createView(canvas, lookId, renderer) {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

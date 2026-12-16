@@ -1608,3 +1608,20 @@ Not checked by anyone: a person playing it; a real phone; Safari; a room between
 Open idea: the Hillfall honey drop, a late prize that lands mid-map for both hills to fight over.
 
 Checks on 2026-12-15 (a desktop Mac under load, so rates are not a phone's): `experiments/cinderhill/test/` 238 pass, 7 skipped; the Cinderhill phone check on Chromium passes with the new-player steps added. `cinderhill orders` (the painter) failed once in the full run with "browser has been closed" and passed alone, uncapped; the cause is not known. 60 frames a second in Chromium on the GPU at 390 by 664, pixel ratio 3, with 193 ants, load average 34. A lost and restored WebGL context draws again.
+
+## 2026-12-16 blind playtest
+
+The live war page had an English WebGL2 error over its title, and the painter claimed the colony kept running. The three Cinderhill play pages now open the same English/Turkish help screen before exposing Play when 3D is unavailable or the renderer cannot start. A loss pauses solo play and keeps the current run in memory. After graphics return, dismiss the notice and resume. An online match keeps its existing room clock. The graphics path does not replace campaign or settings keys.
+
+For a future home-page capability check, name the test `canDraw3D`. Inside `try/catch`, call `getContext('webgl2')` on one fresh canvas and check that the result is non-null and `!gl.isContextLost()`. A throw is a failed check. Check once per page and reuse the result for titles marked as requiring WebGL2.
+
+The opening uses the play lens immediately and fits the hill, nearest seeds and nearest meat above the controls. The first seeds are ringed on the first frame, including with reduced motion. The first instruction asks for one tap on that pile. It uses the existing trail order. The rival, simulation clock, and tutorial completion conditions are the same.
+
+At the default Tilted view and True size, the door and the centre of the old settled view had the same depth. The old scale was `max(7, min(13, min(W,H)/44))`. The new cap is `min(20, W/24, H/32)`, reduced if the landmarks would leave the view. As the door is 1.5 cells behind the new centre on The Crossing, its local scale is `f / (f/z + 1.5 × sin(0.72))`, where `f = 1.7H`. For a worker facing across the screen and clear of the door's shrink zone, the garden shader's 0.98-cell half-quad gives a nominal body length of `(0.80 + 0.70) × 0.98 × scale`. This uses the abdomen and head extents and omits the outline and antennae. Device pixel ratio cancels at these scales.
+
+| Viewport | Old → new camera z | Worker body near HOME, CSS px | Shader quad, CSS px |
+| --- | --- | --- | --- |
+| 390 × 844 | 8.86 → 16.25 | 1.47 × 8.86 → 1.47 × 16.07 = 13.0 → 23.6 | 1.96 × 8.86 → 1.96 × 16.07 = 17.4 → 31.5 |
+| 1280 × 800 | 13.00 → 20.00 | 1.47 × 13.00 → 1.47 × 19.71 = 19.1 → 29.0 | 1.96 × 13.00 → 1.96 × 19.71 = 25.5 → 38.6 |
+
+Browser check for the lead. At 360 × 640, load `/cinderhill/?lang=en` and `?lang=tr` with an init script that returns null from `HTMLCanvasElement.prototype.getContext` for `webgl2` only. Run once with `WebGL2RenderingContext` hidden and once with it present. Check the help, language button, Tab order and Games link, and confirm the title never appears. Repeat the unavailable case at `/cinderhill/painter.html` and `/cinderhill/game/`. With WebGL2 enabled, open `/cinderhill/?tutorial=1&seed=1` at each measured size. Press Play, check HOME and the ringed seeds immediately, tap the pile and watch workers leave and return. During play, get `WEBGL_lose_context` from the WebGL2 context of `#gl`. Call `loseContext()`, confirm the notice and stopped solo tick, then call `restoreContext()` after the loss event. Confirm Continue, Resume, same run, and preserved campaign save across reload.

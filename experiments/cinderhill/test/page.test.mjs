@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { CG, CMD, KIND, REASON, TRAILS } from '../war/sim.js';
 import { decodeOrder, roomSim } from '../war/wire.js';
+import { GameRenderer } from '../game/gl.js';
+import { Renderer } from '../render.js';
 
 const LONG = process.env.CINDERHILL_LONG === '1' ? false : 'over 15 s: runs nightly (CINDERHILL_LONG=1)';
 
@@ -42,36 +44,141 @@ const url = new URL('../war/main.js', import.meta.url), source = readFileSync(ur
 const imports = [...source.matchAll(/^import \{ (.+) \} from '(.+)';$/gm)];
 const modules = await Promise.all(imports.map(([, , path]) => import(new URL(path, url))));
 const noop = () => {};
-function fixture(search = '', rival = 'timid') {
-  const elements = new Map(), values = new Map();
-  const canvas = new Proxy({}, { get: (_, key) => key === 'createImageData' ? (w, h) => ({ data: new Uint8Array(w * h * 4) }) : noop });
-  const element = () => ({
-    children: [], dataset: {}, style: {}, parentElement: { classList: { toggle: noop } },
-    firstElementChild: { style: {} }, classList: { add: noop, remove: noop, toggle: noop },
-    setAttribute: noop, append(...items) { this.children.push(...items); },
-    addEventListener(type, callback) { this[type] = callback; },
-    querySelector: element, querySelectorAll: () => [], getContext: () => canvas,
-    getBoundingClientRect: () => ({ width: 1024, height: 768 }),
-  });
+function fixture(search = '', rival = 'timid', { width = 1024, height = 768, gl = true, saved = [] } = {}) {
+  const elements = new Map(), values = new Map(saved);
+  const arcs = [];
+  const canvas = new Proxy({ arc: (...args) => arcs.push(args), createImageData: (w, h) => ({ data: new Uint8Array(w * h * 4) }) }, { get: (target, key) => target[key] ?? noop });
+  const element = () => {
+    const attrs = new Set(), classes = new Set(), children = new Map();
+    return {
+      children: [], dataset: {}, style: {}, parentElement: { classList: { toggle: noop } },
+      firstElementChild: { style: {} }, classList: {
+        add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name),
+        toggle: (name, on = !classes.has(name)) => on ? classes.add(name) : classes.delete(name),
+      },
+      setAttribute: name => attrs.add(name), hasAttribute: name => attrs.has(name), focus: noop,
+      showModal() { attrs.add('open'); }, close() { attrs.delete('open'); }, replaceChildren: noop,
+      append(...items) { this.children.push(...items); },
+      addEventListener(type, callback) { this[type] = callback; },
+      querySelector(key) { if (!children.has(key)) children.set(key, element()); return children.get(key); },
+      querySelectorAll: () => [], getContext: () => canvas,
+      getBoundingClientRect: () => ({ width, height }),
+    };
+  };
   const get = id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); };
-  const document = { body: element(), createElement: element, getElementById: get, querySelector: get, querySelectorAll: () => [] };
+  const document = { body: element(), documentElement: { lang: 'en' }, createElement: element, getElementById: get, querySelector: get, querySelectorAll: () => [] };
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   const location = new URL('https://fixture.invalid/cinderhill/' + search);
-  let shared; const sent = [];
+  let shared, graphicsHooks; const sent = [];
   const actual = Object.fromEntries(imports.flatMap(([, names], i) => names.split(', ').map(name => [name, modules[i][name]])));
   const runtime = {
-    ...actual, document, location, window: {}, URLSearchParams, URL, localStorage: storage, innerWidth: 1024,
-    innerHeight: 768, devicePixelRatio: 1, performance: { now: () => 1000 },
+    ...actual, document, location, window: {}, URLSearchParams, URL, localStorage: storage, innerWidth: width,
+    innerHeight: height, devicePixelRatio: 1, performance: { now: () => 1000 },
     addEventListener: noop, requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop, onLeave: noop, playZoom: noop, hubLink: noop, keyBoard: () => ({ update: noop }), keyFocus: () => false,
-    sound: () => ({ hold: noop, release: noop, tone: noop }),
-    lab: () => ({ notice: noop, toggle: noop, event: noop, end: noop }),
-    settings: (_, defs) => ({ ids: Object.keys(defs), panel: () => noop, get: id => id === 'rival' ? rival : defs[id].def }),
+    sound: () => ({ hold: noop, release: noop, tone: noop, unlock: noop }),
+    lab: () => ({ notice: noop, toggle: noop, event: noop, start: noop, end: noop }),
+    settings: (_, defs) => ({ ids: Object.keys(defs), panel: () => noop, snapshot: () => ({}), get: id => id === 'rival' ? rival : defs[id].def }),
     roomLink: ({ host }) => { host().send = text => sent.push(decodeOrder(JSON.parse(text).cmd.ints)); return {}; }, shareLink: href => { shared = href; return 'copied'; },
-    GameRenderer: { create: () => null },
+    GameRenderer: { create: (_, hooks) => {
+      graphicsHooks = hooks;
+      if (gl === 'throws') throw Error('test context creation failure');
+      return gl ? { resize: noop, setTerrain: noop, setScent: noop, setAnts: noop, setTrails: noop } : null;
+    } },
   };
-  const page = runInNewContext(source.replace(/^import .*$/gm, '') + '\n({ sim, pickTrailAt, trailMesh, trailMid, toScreen, finish, needLine, select: () => sel })', runtime);
-  return { ...page, get, values, sent, shared: () => new URL(shared) };
+  const savedDocument = globalThis.document;
+  globalThis.document = document;
+  let page;
+  try {
+    page = runInNewContext(source.replace(/^import .*$/gm, '') + '\n({ sim, pickTrailAt, trailMesh, trailMid, toScreen, finish, needLine, drawGhost, select: () => sel })', runtime);
+  } finally {
+    globalThis.document = savedDocument;
+  }
+  return { ...page, get, values, sent, arcs, runtime, graphicsHooks, shared: () => new URL(shared) };
 }
+
+test('missing or failed 3D opens the help screen before the title', () => {
+  for (const [gl, message] of [[false, /off or unavailable/], ['throws', /could not start/]]) {
+    const page = fixture('', 'timid', { gl });
+    const dialog = page.get('nogl');
+    assert.ok(dialog.hasAttribute('open'));
+    assert.match(dialog.querySelector('h1').textContent, message);
+    assert.match(dialog.querySelector('p').textContent, /hardware acceleration.*another browser/);
+    assert.equal(page.get('menu').classList.contains('on'), false);
+    page.get('play').click();
+    assert.equal(page.runtime.window.game.state().t, 0);
+  }
+  for (const path of ['../index.html', '../painter.html', '../game/index.html']) {
+    const html = readFileSync(new URL(path, import.meta.url), 'utf8');
+    assert.doesNotMatch(html, /id="menu" class="[^"]*\bon\b/);
+    assert.match(html, /<dialog id="nogl"[\s\S]+?<a href="\/"/);
+  }
+});
+
+test('a lost picture pauses solo play and keeps the campaign and current run', () => {
+  const key = 'cinderhill:war:campaign', campaign = JSON.stringify({ v: 1, done: { crossing: { won: true, best: 40 } }, caste: 'warden', forks: {} });
+  const page = fixture('?tutorial=1&seed=1', 'timid', { saved: [[key, campaign]] });
+  const game = page.runtime.window.game;
+  page.get('play').click();
+  game.run(25);
+  const tick = game.state().t, hash = game.hash();
+  assert.ok(tick > 0);
+  const doc = globalThis.document;
+  globalThis.document = page.runtime.document;
+  try {
+    page.graphicsHooks.lost();
+    const dialog = page.get('nogl');
+    assert.ok(dialog.hasAttribute('open'));
+    assert.match(dialog.querySelector('h1').textContent, /lost the 3D graphics/);
+    dialog.querySelector('[data-lang]').click();
+    assert.match(dialog.querySelector('h1').textContent, /3B grafikleri kaybetti/);
+    dialog.querySelector('[data-lang]').click();
+    page.get('resume').click();
+    assert.equal(game.state().screen, 'paused');
+    page.graphicsHooks.restored();
+    assert.match(dialog.querySelector('h1').textContent, /graphics are back/);
+    dialog.querySelector('[data-resume]').click();
+    page.get('resume').click();
+    assert.equal(game.state().screen, 'play');
+    assert.equal(game.state().t, tick);
+    assert.equal(game.hash(), hash);
+    assert.equal(page.values.get(key), campaign);
+  } finally {
+    globalThis.document = doc;
+  }
+});
+
+test('both renderers keep the loss state and report a failed rebuild', () => {
+  for (const Base of [GameRenderer, Renderer]) {
+    const events = new Map(), failures = [];
+    const canvas = { addEventListener: (type, fn) => events.set(type, fn) };
+    class BrokenOnRestore extends Base {
+      init() { if (this.lost) throw Error('test rebuild failure'); }
+    }
+    const renderer = new BrokenOnRestore(canvas, {}, { failed: error => failures.push(error.message) });
+    events.get('webglcontextlost')({ preventDefault() {} });
+    events.get('webglcontextrestored')();
+    assert.equal(renderer.lost, true);
+    assert.deepEqual(failures, ['test rebuild failure']);
+  }
+});
+
+test('the opening frames the door and food with a readable worker and an immediate target', () => {
+  for (const [width, height, minimum] of [[390, 844, 30], [1280, 800, 38]]) {
+    const page = fixture('?tutorial=1&seed=1', 'timid', { width, height });
+    page.get('play').click();
+    const door = page.toScreen(36.5, 56.5), seeds = page.toScreen(27.5, 49.5), meat = page.toScreen(45.5, 66.5);
+    for (const point of [door, seeds, meat]) {
+      assert.ok(point.x > 24 && point.x < width - 24);
+      assert.ok(point.y > 200 && point.y < height - 90);
+    }
+    assert.ok(2 * 0.98 * door.s >= minimum, 'worker quad width in CSS px');
+    assert.match(page.get('guideText').innerHTML, /Tap the ringed seeds/);
+    page.drawGhost(1000);
+    assert.ok(page.arcs.some(([x, y, r]) => x === seeds.x && y === seeds.y && r === 19), 'seed ring on the first frame');
+    page.pickTrailAt(seeds.x, seeds.y);
+    assert.equal(page.runtime.window.game.state().orders, 1, 'the ring is over a tappable pile');
+  }
+});
 
 test('trail badges select only the player’s colony-local slot', () => {
   for (const side of [1, 0]) {

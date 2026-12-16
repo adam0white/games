@@ -18,6 +18,7 @@ import { LabRecord } from './labrec.js';
 import { findRooms, drawNest } from './nestview.js';
 import { crewLines } from './hud.js';
 import { readJson, writeJson } from '../kit/save.js';
+import { openGraphics } from './graphics.js';
 
 playZoom({ surface: '#c, #crewCtl' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 const { t, lang, setLang, apply } = WORDS;
@@ -62,9 +63,14 @@ let running = false; // a lab run is open
 const glCanvas = $('gl'), ui = $('c'), ctx = ui.getContext('2d');
 const DPR_CAP = 2;
 let W = innerWidth, H = innerHeight, dpr = Math.min(DPR_CAP, devicePixelRatio || 1);
-let renderer = null, glFailed = '';
-try { renderer = Renderer.create(glCanvas, { lost: () => {}, restored: () => { uploadAll(); } }, LOOK.id); } catch (e) { glFailed = String(e.message || e).slice(0, 200); renderer = null; }
-if (!renderer) $('nogl').classList.add('on');
+let glFailed = '';
+const graphics = openGraphics($('nogl'), hooks => Renderer.create(glCanvas, hooks, LOOK.id), {
+  pause: pauseGame,
+  restore: () => { uploadAll(); },
+  error: e => { glFailed = String(e.message || e).slice(0, 200); },
+  languageChanged: l => { setLang(l); rec.retext?.(); retext(); },
+});
+const { renderer } = graphics;
 const dims = l => (l === SURFACE ? { w: host.sim.L.sw, h: host.sim.L.sh, base: 0 } : { w: host.sim.L.nw, h: host.sim.L.nh, base: host.sim.L.nestBase });
 const cams = [null, null];
 function fitCams() {
@@ -149,7 +155,7 @@ function setScreen(s) {
   $('day').classList.toggle('on', s === 'day');
   document.body.classList.toggle('playing', s !== 'menu');
 }
-function play() {
+function play() { if (!renderer || graphics.blocked()) return;
   snd.unlock();
   if (saved0 === null && readJson(SAVE) === null) persist();
   if (!running) { startRecord(); running = true; }
@@ -209,7 +215,7 @@ function pauseGame() {
   run(G.reset('pause'));
   setScreen('paused'); snd.hold();
 }
-function resume() { setScreen('play'); host.last = null; snd.release(); }
+function resume() { if (graphics.blocked()) return; setScreen('play'); host.last = null; snd.release(); }
 function toMenu() {
   if (running) { labrec.end('left'); running = false; }
   setScreen('menu'); snd.hold();
@@ -592,7 +598,10 @@ function summary(a) {
   const s = a.slice().sort((p, q) => p - q);
   return { n: s.length, mean: s.reduce((p, q) => p + q, 0) / s.length, p95: s[Math.floor(s.length * 0.95)], max: s[s.length - 1] };
 }
-requestAnimationFrame(frame);
+if (renderer) {
+  $('menu').classList.add('on');
+  requestAnimationFrame(frame);
+}
 
 // ---- hooks for the phone check and the S3 script ----
 window.painter = {
