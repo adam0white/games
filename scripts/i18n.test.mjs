@@ -39,6 +39,14 @@ const wordFiles = all.filter(p => p.endsWith('/words.js'));
 const wordDirs = new Set(wordFiles.map(p => dirname(p)));
 const kitText = readdirSync(kitDir).filter(n => n.endsWith('.js')).map(n => readFileSync(join(kitDir, n), 'utf8')).join('\n');
 
+test('the game language dialog and the top bar use the same Discord wording', () => {
+  const top = readFileSync(join(root, 'experiments/all/top.js'), 'utf8');
+  const dialog = readFileSync(join(kitDir, 'lang.js'), 'utf8');
+  const lines = [...top.matchAll(/\bdiscuss: (['"])(.*?)\1/g)].map(match => match[2]);
+  assert.equal(lines.length, 2);
+  assert.deepEqual([...dialog.matchAll(/\bdiscord: (['"])(.*?)\1(?=\s*})/g)].map(match => match[2]), lines);
+});
+
 const PLURAL = /\.(zero|one|two|few|many)$/;
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Every key a source asks for: the quoted literals, and one pattern for the keys it builds.
@@ -136,4 +144,25 @@ test('t.count picks the plural form by each language\'s own rule; t.day writes a
   w.setLang('ar');
   assert.deepEqual([1, 2, 3, 11].map(n => w.t.count('left', n)), ['one', 'two 2', 'few 3', 'other 11']);
   assert.deepEqual(gaps({ en: { left: 'x', 'left.one': 'y' }, tr: { left: 'z' } }, asked("t.count('left', n)")), { missing: [], unused: [] });
+});
+
+test('repeated draws reuse the current locale formatters', async t => {
+  const { words } = await import(pathToFileURL(join(kitDir, 'i18n.js')).href);
+  const made = [];
+  for (const key of ['PluralRules', 'DateTimeFormat']) {
+    const Native = Intl[key];
+    t.mock.method(Intl, key, function (...args) {
+      made.push([key, args[0]]);
+      return new Native(...args);
+    });
+  }
+  const w = words({ en: { n: '{n} lights', 'n.one': '{n} light' }, tr: { n: '{n} ışık' } });
+  for (const [lang, count, date] of [['en', '1 light', 'Dec 1'], ['tr', '1 ışık', '1 Ara']]) {
+    for (let i = 0; i < 60; i++) {
+      w.setLang(lang);
+      assert.equal(w.t.count('n', 1), count);
+      assert.equal(w.t.day('2026-12-01'), date);
+    }
+  }
+  assert.equal(made.length, 4, 'one constructor per formatter and locale across 120 draws');
 });

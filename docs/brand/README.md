@@ -9,7 +9,7 @@ Four candidate marks for Pocket Picnic Party in the night-picnic look the owner 
 | `mark-c.svg` | A lowercase italic "p" whose bowl holds the ember, with the teal rule |
 | `mark-d.svg` | A basket under a teal handle, lit by the ember |
 
-A was shipped because it repeats the wordmark beside it on the root page, and at 16 px it is still a bright dot on a line; B's blanket checks and D's basket weave blur below 32 px. The owner may pick another: copy that file to `experiments/all/mark.svg` and make the two bitmaps from it.
+A shipped because it repeated the original wordmark and kept the dot and rule legible at 16 px. In the room headers the English ember sits on the baseline between “picnic” and “party,” with equal gaps. “Cep Pikniği” keeps its leading ember. The tabs use lowercase italic serif labels, with the Daily disc between Picnic and Party. To pick another app icon, copy that file to `experiments/all/mark.svg` and make the two bitmaps from it.
 
 1. Render the SVG in Chromium (Playwright: an `<img>` of the SVG, `omitBackground: true`) to `icon-16.png`, `icon-32.png` and `icon-48.png` as drawn, and to `icon-180.png` with the ground's `rx="14"` set to `0` (iOS rounds the corners itself). ImageMagick's own SVG reader draws the gradients poorly, so do not use it here.
 2. `magick icon-16.png icon-32.png icon-48.png experiments/all/favicon.ico`

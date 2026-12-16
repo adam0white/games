@@ -173,7 +173,7 @@ async function labChecks() {
   const rec = lab('kit-selftest', { fetch: fake, version: 'kit-1' });
   rec.start({ n: 1 }); rec.event('buy', { x: 1 }); rec.end('won', { s: 1 }); await flushed();
   check('lab: nothing is recorded or sent before the notice is on the page', () => sent.length === 0 && localStorage.getItem('hf-lab-player') === null);
-  check('lab: the notice says what the lab records and links to the privacy page', () => { const p = rec.notice(document.getElementById('labbox')); return /keeps it for 180 days/.test(p.textContent) && p.querySelector('a').href.endsWith('/lab/privacy/'); });
+  check('lab: the notice says what the lab records and links to the privacy page', () => { const p = rec.notice(document.getElementById('labbox')); return /keeps it for 180 days/.test(p.textContent) && p.querySelector('a').href.endsWith('/about/#privacy'); });
   // The notice names the switch, so the switch is on this page too (nothing changes unless it is unticked).
   check('lab: the notice names the switch, and the switch says the same words', () => { const l = rec.toggle(document.getElementById('labbox')); return rec.notice && document.querySelector('#labbox .lab-notice').textContent.includes(`“${l.textContent.trim()}”`); });
   {
@@ -182,7 +182,7 @@ async function labChecks() {
     const r = lab('kit-selftest', { fetch: fake, lang: () => now }), p = r.notice(box), l = r.toggle(box);
     check('lab: with lang() = tr the notice, its link and the switch are in Turkish', () => p.textContent.startsWith('Oyun laboratuvarı') && p.querySelector('a').textContent === 'Gizlilik' && p.querySelector('a').getAttribute('href') === '/about/#gizlilik' && l.textContent.trim() === 'Bu oyunu oyun laboratuvarı için kaydet' && p.textContent.includes(`“${l.textContent.trim()}”`));
     now = 'en'; document.documentElement.lang = 'en-x-check'; await flushed(); document.documentElement.lang = was;
-    check('lab: after the page switches language, they follow', () => p.textContent.startsWith('The game lab records play') && p.querySelector('a').textContent === 'Privacy' && p.querySelector('a').href.endsWith('/lab/privacy/') && l.textContent.trim() === 'Record this play for the game lab');
+    check('lab: after the page switches language, they follow', () => p.textContent.startsWith('The game lab records play') && p.querySelector('a').textContent === 'Privacy' && p.querySelector('a').href.endsWith('/about/#privacy') && l.textContent.trim() === 'Record this play for the game lab');
     check('lab: without a language they are in English', () => { const q = lab('kit-selftest', { fetch: fake }).notice(document.createElement('div')); return q.textContent.startsWith('The game lab records play'); });
   }
   {

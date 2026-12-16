@@ -9,12 +9,15 @@ import { model } from '../experiments/today/pulse.js';
 import { NEWS } from '../experiments/today/news.js';
 import { MAIN } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
+import { iconUrl } from '../experiments/all/icons.js';
+import { picnicSelection, privacyHref } from '../experiments/all/site.js';
 
 // rooms.js imports the site's absolute addresses, so its list is read, not imported.
 const ROOMS = Object.fromEntries([...readFileSync(new URL('../experiments/all/rooms.js', import.meta.url), 'utf8').match(/export const ROOMS = \{([^}]+)\}/)[1].matchAll(/(\w+): '([^']+)'/g)].map(m => [m[1], m[2]]));
 const FILE = { games: 'all', small: 'small', today: 'today', party: 'party' };
 const page = room => readFileSync(new URL(`../experiments/${FILE[room]}/index.html`, import.meta.url), 'utf8');
 const bars = html => html.slice(html.indexOf('<header class="top rtop">'), html.indexOf('</nav>') + 6);
+const source = path => readFileSync(new URL('../experiments/' + path, import.meta.url), 'utf8');
 
 test('every room has the same top bar and tab bar, with its own tab marked', () => {
   const want = bars(page('games')).replace(' aria-current="page"', '');
@@ -25,6 +28,59 @@ test('every room has the same top bar and tab bar, with its own tab marked', () 
     assert.deepEqual([...mine.matchAll(/<a href="([^"]+)" data-room="(\w+)"/g)].map(m => [m[2], m[1]]), Object.entries(ROOMS), room);
     assert.match(html, /href="\/all\/rooms\.css"/, room); assert.match(html, /<body class="room [\w-]+">/, room);
     assert.equal([...html.matchAll(/<h1[ >]/g)].length, 1, `${room}: one h1`);
+  }
+});
+
+test('room scripts are external and the same Party popper is present before script runs', () => {
+  for (const room of Object.keys(ROOMS)) {
+    const html = page(room);
+    assert.ok([...html.matchAll(/<script\b([^>]*)>/g)].every(([, attrs]) => /\bsrc="/.test(attrs)), room);
+    const icon = bars(html).match(/data-room="party"[^>]*>(<svg.*?<\/svg>)/)?.[1];
+    assert.match(icon, /viewBox="0 0 24 24"[^>]*aria-hidden="true".*m3 21 4-12 8 8/);
+  }
+  assert.match(page('games'), /<script type="module" src="\/all\/site\.js" data-preload-game>/);
+  assert.match(source('all/site.js'), /const p = '\/all\/previews\/lantern'/);
+  assert.doesNotMatch(source('all/rooms.css'), /\.rbrand::after\s*\{/);
+  assert.match(source('all/mark.svg'), /#9ad1c4/i, 'the app mark keeps its teal rule');
+});
+
+test('Settings keeps the privacy link available in its footer even if the recording controls fail', () => {
+  const settings = source('all/extras.js');
+  assert.doesNotMatch(settings, /rec\.append\(link\)|t\('privacy'\)/);
+  assert.match(settings, /\['privacy', '\/about\/' \+ \(tr \? '#gizlilik' : '#privacy'\)\]/);
+});
+
+test('the room language form invites discussion in English and Turkish', () => {
+  const top = source('all/top.js');
+  assert.match(top, /discuss: 'Tell us more about the language on Discord'/);
+  assert.match(top, /discuss: "Discord'da bu dil hakkında daha çok şey anlat"/);
+  assert.match(top, /discord\.textContent = say\(\)\.discuss/);
+});
+
+test('Party has a river card and Play link before the network answers', () => {
+  assert.match(page('party'), /<section id="river" class="river" aria-labelledby="h-river">\s*<div class="river-card"><div class="river-copy"><h2 id="h-river">[^<]+<\/h2><\/div><a class="river-go" href="\/lantern\/">/);
+  assert.doesNotMatch(source('today/river.js'), /box\.hidden\s*=/);
+  assert.doesNotMatch(page('party'), /What is on right now/);
+  assert.equal(privacyHref('tr'), '/about/#gizlilik');
+  assert.equal(privacyHref('en'), '/about/#privacy');
+});
+
+test('Picnic reads tab state and lets the explicit URL override it', () => {
+  const state = { 'hub:picnic:who': 'online', 'hub:picnic:game': 'haul', 'hub:picnic:look': 'list' };
+  const read = key => state[key];
+  assert.deepEqual(picnicSelection('', null, read), { who: 'online', slug: 'haul', look: 'list', explicitGame: false, explicitWho: false });
+  assert.equal(picnicSelection('', 'kitchen', read).who, 'all', 'an entry of the whole list is not opened in a later filter');
+  assert.deepEqual(picnicSelection('?who=all&g=kitchen', 'exile', read), { who: 'all', slug: 'kitchen', look: 'list', explicitGame: true, explicitWho: true });
+});
+
+test('the header keeps the site’s full accessible name and puts the English ember before party', () => {
+  assert.match(bars(page('games')), /aria-label="Pocket Picnic Party"><span id="brand">Pocket Picnic <span class="brand-dot" aria-hidden="true"><\/span>Party/);
+  assert.deepEqual([...bars(page('games')).matchAll(/class="rname">([^<]+)/g)].map(m => m[1]), ['pocket', 'picnic', 'daily', 'party']);
+});
+
+test('each game on the strips and in the sticker book has a shared icon', () => {
+  for (const slug of [...MAIN.map(([href]) => href.split('/')[1]), ...SMALL.map(g => g.slug)]) {
+    assert.match(iconUrl(slug), /^data:image\/svg\+xml;base64,/, slug);
   }
 });
 

@@ -81,12 +81,59 @@ test('a network failure queues too; the queue stays bounded; switching off empti
   for (let i = 0; i < QUEUE_MAX + 10; i++) rec.event('buy', { i });
   await settle(() => lab1.seen.length === QUEUE_MAX + 10);
   assert.deepEqual(warnings(body), ['Lab not recording: network']);
+  assert.equal(body.children.find(el => el.className === 'lab-warning').style.bottom, 'calc(6px + var(--r-bar, 0px))');
   assert.equal(JSON.parse(localStorage.getItem('hf-lab-kit-queue')).length, QUEUE_MAX);
 
   const input = pause.children[0].children[0];
   input.checked = false; input.listeners.change();
   assert.equal(localStorage.getItem('hf-lab-kit-queue'), null);
   assert.deepEqual(warnings(body), []);
+});
+
+test('an inherited queue is capped before the first send, keeping the newest eligible records in order', async () => {
+  for (const [count, text, keep] of [[65, '', 60], [60, 'ç'.repeat(200000), 5]]) {
+    page();
+    const { lab, QUEUE_BYTES } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+    const key = 'hf-lab-kit-queue', player = 'b'.repeat(32);
+    const inherited = Array.from({ length: count }, (_, i) => ({
+      r: { id: i.toString(16).padStart(32, '0'), player, game: 'lantern', at: Date.now(), data: { text } }, n: 0,
+    }));
+    localStorage.setItem('hf-lab-player', player);
+    localStorage.setItem(key, JSON.stringify(inherited));
+    const sent = [];
+    const rec = lab('lantern', { fetch: async (_, init) => {
+      sent.push(JSON.parse(gunzipSync(init.body)).id);
+      return { status: 400, json: async () => ({ error: 'test' }) };
+    } });
+    rec.notice(document.createElement('div'));
+    const kept = localStorage.getItem(key);
+    assert.ok(kept.length <= QUEUE_BYTES);
+    assert.deepEqual(JSON.parse(kept).map(x => x.r.id), inherited.slice(-keep).map(x => x.r.id));
+    await settle(() => sent.length > 0);
+    assert.deepEqual(sent, [inherited.at(-keep).r.id]);
+  }
+});
+
+test('unrelated storage changes cost no reads and the lab switch still follows other tabs', async () => {
+  page();
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  const listeners = [];
+  globalThis.addEventListener = (type, fn) => { if (type === 'storage') listeners.push(fn); };
+  const rec = lab('lantern'), host = document.createElement('div');
+  rec.toggle(host);
+  const control = host.children[0].children[0];
+  const update = key => listeners.forEach(fn => fn({ key }));
+  let reads = 0;
+  const getItem = localStorage.getItem;
+  localStorage.getItem = k => { reads++; return getItem(k); };
+  for (let i = 0; i < 1200; i++) update(i % 2 ? 'hf-lab-kit-queue' : 'lantern-bank');
+  assert.equal(reads, 0);
+  localStorage.setItem('hf-lab-recording-off', '1');
+  update('hf-lab-recording-off');
+  assert.equal(control.checked, false);
+  localStorage.removeItem('hf-lab-recording-off');
+  update(null);
+  assert.equal(control.checked, true);
 });
 
 test('a record the lab drops for a privacy signal is not queued but is shown', async () => {
@@ -493,8 +540,125 @@ test('for a player without the debug flag a send failure is quiet and still queu
     navigator.globalPrivacyControl = true;
     const { lab: lab2 } = await import(`../experiments/kit/lab.js?${Math.random()}`);
     lab2('lantern', { fetch: lab1.fetch }).notice(document.createElement('div'));
-    assert.deepEqual(warnings(body2), ['Lab not recording: privacy-signal (tick the switch once to record in every lab game on this device)']);
+    assert.deepEqual(warnings(body2), ['Your browser asks sites not to track, so play is not recorded here.']);
   } finally { console.warn = warnBefore; }
+});
+
+test('the recording notice links to this site’s privacy section and the browser warning follows language', async () => {
+  const body = page();
+  location.search = '';
+  document.documentElement.lang = 'tr';
+  navigator.doNotTrack = '1';
+  const { lab, ENDPOINT } = await import('../experiments/kit/lab.js');
+  const rec = lab('lantern', { lang: () => document.documentElement.lang });
+  const notice = rec.notice(document.createElement('div'));
+  assert.equal(notice.children[1].href, '/about/#gizlilik');
+  assert.deepEqual(warnings(body), ['Tarayıcın sitelerden seni takip etmemelerini istiyor, bu yüzden burada oyun kaydedilmiyor.']);
+  document.documentElement.lang = 'en';
+  rec.retext();
+  assert.deepEqual(warnings(body), ['Your browser asks sites not to track, so play is not recorded here.']);
+  assert.equal(rec.notice(document.createElement('div')).children[1].href, '/about/#privacy');
+  assert.equal(ENDPOINT, 'https://human.adamwhite.work/lab/api/linked');
+});
+
+test('story game menus and feedback previews link to this site’s privacy section', () => {
+  for (const path of ['glance/src/ui/app.ts', 'murmur/src/ui/app.ts', 'murmur/src/ui/feedback.ts',
+    'pass/src/ui/app.ts', 'pass/src/ui/feedback.ts', 'rope/src/ui/game.ts', 'stairwell/src/ui/lab.ts', 'watch/src/watch/ui/exporting.tsx']) {
+    const page = readFileSync(new URL(`../games/${path}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(page, /human\.adamwhite\.work\/lab\/privacy|\bPRIVACY_URL\b/, path);
+    assert.ok(page.includes('/about/#privacy'), path);
+  }
+});
+
+test('the story game offer points to Pocket Picnic Party and its warning has no old-domain link', () => {
+  const shelf = readFileSync(new URL('../games/watch/src/games.ts', import.meta.url), 'utf8');
+  for (const slug of ['glance', 'murmur', 'pass', 'rope', 'stairwell', 'watch']) {
+    assert.ok(shelf.includes(`href: 'https://pocketpicnic.party/${slug}/'`), slug);
+  }
+  const gate = readFileSync(new URL('../games/watch/src/shared/CastMenu.tsx', import.meta.url), 'utf8').split('function CastStartGate')[1];
+  assert.doesNotMatch(gate, /human\.adamwhite\.work|play\.adamwhite\.work/);
+});
+
+test('a room without its own notice records only after a game has shown one on this device, never when off', async () => {
+  const visit = async prepare => {
+    page(); prepare?.();
+    const { lab } = await load(), up = slowLab(1), rec = lab('small', { fetch: up.fetch, afterNotice: true, trace: false });
+    rec.start({}); rec.end('night-done', {});
+    await new Promise(done => setTimeout(done, 60));
+    return up.seen.map(record => record.kind).sort();
+  };
+  const known = () => localStorage.setItem('hf-lab-player', 'a'.repeat(32));
+  assert.deepEqual(await visit(), [], 'a new visitor');
+  assert.deepEqual(await visit(known), ['events', 'run'], 'a player who saw a game\'s notice');
+  assert.deepEqual(await visit(() => { known(); localStorage.setItem('hf-lab-recording-off', '1'); }), [], 'recording switched off');
+  assert.deepEqual(await visit(() => { known(); navigator.globalPrivacyControl = true; }), [], 'a privacy signal');
+  assert.equal(document.body.children.length, 0, 'no line over the tabs');
+});
+
+test('switching off during compression prevents both a direct POST and a queued retry', async t => {
+  const Gzip = CompressionStream;
+  for (const retry of [false, true]) {
+    page();
+    const { lab } = await load(), up = await server(() => [200]);
+    const started = Promise.withResolvers(), release = Promise.withResolvers();
+    t.mock.method(globalThis, 'CompressionStream', function (format) {
+      const gzip = new Gzip(format);
+      return { writable: gzip.writable, readable: gzip.readable.pipeThrough(new TransformStream({
+        async transform(chunk, controller) { started.resolve(); await release.promise; controller.enqueue(chunk); },
+      })) };
+    });
+    if (retry) {
+      const player = 'a'.repeat(32);
+      localStorage.setItem('hf-lab-player', player);
+      localStorage.setItem('hf-lab-kit-queue', JSON.stringify([{ r: { id: 'queued', player, game: 'lantern', at: Date.now() }, n: 0 }]));
+    }
+    const rec = lab('lantern', { fetch: up.fetch });
+    rec.notice(document.createElement('div'));
+    const toggle = rec.toggle(document.createElement('div')).children[0];
+    if (!retry) rec.event('buy', { n: 1 });
+    await started.promise;
+    toggle.checked = false;
+    toggle.listeners.change();
+    release.resolve();
+    await settle();
+    assert.equal(up.seen.length, 0, retry ? 'queued retry' : 'direct send');
+    assert.equal(localStorage.getItem('hf-lab-kit-queue'), null);
+    t.mock.restoreAll();
+  }
+});
+
+test('Pocket keeps the open marker for the UI and records it only under the click-time recording identity', async () => {
+  page();
+  const code = readFileSync(new URL('../experiments/small/main.js', import.meta.url), 'utf8');
+  const remember = code.split('// Recorded when the player comes back:')[1].split('\n}, true);')[0].split('\n').slice(1).join('\n');
+  const consume = code.split('  let back = null;')[1].split('  // Back from a game')[0];
+  const click = new Function('rec', 'slug', 'where', 'at', 'fresh', 'set', remember);
+  const draw = new Function('rec', 'let back = null;' + consume + 'return back;');
+  const up = await server(() => [200]);
+  const { lab } = await load();
+  const pocket = () => lab('small', { fetch: up.fetch, afterNotice: true, trace: false });
+  const player = 'a'.repeat(32), enable = id => {
+    localStorage.removeItem('hf-lab-recording-off');
+    localStorage.setItem('hf-lab-player', id);
+  };
+  const open = () => click(pocket(), 'vine', 'deck', 1, true, []);
+  localStorage.setItem('hf-lab-recording-off', '1');
+  open();
+  enable(player);
+  assert.equal(draw(pocket()).slug, 'vine', 'the UI gets the return even while the click is ineligible');
+  open();
+  enable('b'.repeat(32));
+  draw(pocket());
+  open();
+  assert.equal(draw(pocket()).slug, 'vine');
+  assert.equal(draw(pocket()), null, 'consumed once');
+  await settle(() => up.seen.length >= 1);
+  assert.deepEqual(up.seen.map(r => r.data.events[0]), [
+    { t: 0, type: 'open', data: { slug: 'vine', where: 'deck', i: 1, fresh: true } },
+  ]);
+  const about = readFileSync(new URL('../experiments/about/index.html', import.meta.url), 'utf8');
+  assert.match(about, /game openings, shuffles, shares and completions/);
+  assert.match(about, /oyun açma, karıştırma, paylaşma ve Bu Gecenin Üçlüsü’nü tamamlama/);
 });
 
 test('records between runs past BETWEEN_MAX are counted, and the count goes out once when it grows (2026-12-04)', async () => {

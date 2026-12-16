@@ -176,6 +176,18 @@ async function passkeyRun(name, engine, kind, results) {
     step('B keeps its own lab id and gets no lab queue', bs['hf-lab-player'] === 'b'.repeat(32) && bs['hf-lab-kit-queue'] === undefined);
     step('B keeps its own game', bs['night-vine:save'] === '{"day":2}');
 
+    // Visit both devices in turn, without playing. Party used to manufacture a save on every visit.
+    for (let visit = 0; visit < 3; visit++) {
+      for (const player of [A, B]) {
+        await player.page.goto(`${SITE}/party/`);
+        await player.page.waitForFunction(() => !!localStorage.getItem('hub:party'));
+        const state = await openYou(player.page);
+        // A still has B's original Vine copy waiting. No visit-only group may join it or create a conflict.
+        step('Party visits and account reloads leave no new choice or save waiting', state.last.choices.length === 0
+          && state.last.waiting.every(slug => player === A && slug === 'vine'));
+      }
+    }
+
     // 3. Each plays a different game, then both sync (the root page's quiet sync on A, /you/ on B): no conflict.
     await A.page.evaluate(() => localStorage.setItem('kitchen-save', '{"day":4}'));
     await B.page.evaluate(() => localStorage.setItem('night-vine:save', '{"day":3}'));
@@ -189,7 +201,13 @@ async function passkeyRun(name, engine, kind, results) {
     const aCalls = A.context.accountCalls.length;
     await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
     await A.page.waitForFunction(() => /newer saves waiting/.test(document.querySelector('#acct').getAttribute('aria-label')) && document.querySelector('#acct .top-dot').checkVisibility(), null, { timeout: 15000 });
-    step('the root page says the account has newer saves, and writes none of them', (await storage(A.page))['night-vine:save'] !== '{"day":3}' && !A.context.accountCalls.slice(aCalls).some(c => c.startsWith('GET /account-api/group/') && !c.startsWith('GET /account-api/group/misc-')));
+    step('the root page says the account has newer saves, and writes none of them', (await storage(A.page))['night-vine:save'] !== '{"day":3}');
+    // The waiting copy is read once, to tell a save from a first visit's defaults; the same version is not read again.
+    const reads = from => A.context.accountCalls.slice(from).filter(c => c.startsWith('GET /account-api/group/') && !c.startsWith('GET /account-api/group/misc-'));
+    const firstReads = reads(aCalls), again = A.context.accountCalls.length;
+    await A.page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await A.page.waitForFunction(() => /newer saves waiting/.test(document.querySelector('#acct').getAttribute('aria-label')), null, { timeout: 15000 });
+    step('a waiting copy is read once per version', firstReads.length <= 1 && firstReads.every(c => c.endsWith('/vine')) && reads(again).length === 0);
     await openYou(B.page);
     step('a setting changed on A reaches B when /you/ loads, with no Bring', (await storage(B.page))['kit:music'] === '1');
     const b2 = await bringIn(B.page);

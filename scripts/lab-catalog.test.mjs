@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MAIN, STORY, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
+import { FACTS } from '../experiments/all/facts.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
 const root = new URL('../experiments/', import.meta.url);
@@ -24,6 +25,27 @@ const placesOf = (href, lists = { MAIN, EXPERIMENTS, TRIALS, UNLISTED, SMALL: SM
   Object.entries(lists).flatMap(([name, list]) => list.filter(([address]) => address === href).map(() => name));
 // Site pages and shared assets, including the catalogue directory at the retired experiments address.
 const OWN = ['kit', 'all', 'about', 'today', 'party', SMALL_HOME.replaceAll('/', ''), 'experiments', 'you'];
+
+test('Picnic and Pocket card descriptions stay within 12% of their language median', () => {
+  for (const lang of ['en', 'tr']) {
+    const picnic = MAIN.map(([href, , en]) => [href, lang === 'en' ? en : FACTS[href.slice(1, -1)]?.tr]);
+    const pocket = SMALL.map(game => [game.slug, game.line[lang]]);
+    for (const [room, lines] of [['Picnic', picnic], ['Pocket', pocket]]) {
+      const sizes = lines.map(([slug, line]) => {
+        assert.ok(line?.trim(), `${room} ${lang} ${slug}: description`);
+        assert.doesNotMatch(line, /—/, `${room} ${lang} ${slug}`);
+        return [...line].length;
+      }).sort((a, b) => a - b);
+      const median = (sizes[Math.floor((sizes.length - 1) / 2)] + sizes[Math.floor(sizes.length / 2)]) / 2;
+      for (const [slug, line] of lines) assert.ok(Math.abs([...line].length / median - 1) <= .12, `${room} ${lang} ${slug}: ${[...line].length} characters, median ${median}`);
+    }
+  }
+});
+
+test('Pocket describes identifying the memories and cutting the weeds', () => {
+  assert.match(SMALL.find(g => g.slug === 'borrowed').line.en, /^Find out whose memories .* before the candle goes out\.$/);
+  assert.match(SMALL.find(g => g.slug === 'vine').line.tr, /fenerle .* yabani otları kes\.$/);
+});
 
 test('every experiment folder is on exactly one catalog list', () => {
   const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));

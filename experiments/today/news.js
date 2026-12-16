@@ -4,6 +4,9 @@
 // `pic` (optional) is the game whose picture leads the Party room while the entry is the newest; without it the game it links to.
 // Add an entry when a change players can see is merged; keep ids stable (a feed reader uses them to spot new entries).
 export const NEWS = [
+  { id: 'rooms-tidy', at: '2026-12-16T07:30:00Z', pr: 1031, href: '/party/', pic: 'kitchen',
+    title: { en: "New icons, and stickers you earn", tr: "Yeni simgeler ve hak edilen çıkartmalar" },
+    text: { en: "Every game has its own icon, and a sticker now comes from playing, not from a quick look. Your account page can back up, restore or reset each game.", tr: "Her oyunun kendi simgesi var. Çıkartmalar artık kısa bir bakışla değil, oynayarak kazanılıyor. Hesap sayfası her oyunu yedekler, geri yükler ya da sıfırlar." } },
   { id: 'daily-picnic', at: '2026-12-16T02:08:18Z', pr: 1021, href: '/today/', pic: 'harvest',
     title: { en: "The dailies lay a feast", tr: "Günlük oyunlar sofra kuruyor" },
     text: { en: "Each daily you play brings a food to the blanket. Small games now live in Pocket, main games in Picnic, and Party has a sticker for every game.", tr: "Oynadığın her günlük oyun örtüye bir yiyecek getirir. Küçük oyunlar artık Cep'te, ana oyunlar Piknik'te; Parti'de her oyunun bir çıkartması var." } },

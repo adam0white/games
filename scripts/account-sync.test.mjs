@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
 import { syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
+import { savedGames, resetGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -158,6 +159,132 @@ function server() {
 }
 const signedIn = (entries = {}) => new Store({ ...entries, [RECORD]: '{"groups":{}}' });
 const sync = (store, srv) => syncAccount({ storage: store, fetch: srv.fetch });
+
+test('accept a save once, browse on both devices, then get a prompt only for real new progress', async () => {
+  const srv = server(), a = signedIn({ 'lantern-night': '4', 'hub:party': '100' }), b = signedIn();
+  const look = store => syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, settings: true, cards: true });
+  await look(a);
+  assert.deepEqual((await look(b)).waiting, ['lantern']);
+  assert.deepEqual((await sync(b, srv)).taken, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), '4');
+  for (let i = 1; i <= 3; i++) {
+    a.setItem('hub:party', 100 + i);
+    b.setItem('hub:party', 200 + i);
+    b.setItem('hub:seen', JSON.stringify({ at: 200 + i }));
+    b.setItem('lantern-howto-seen', '1');
+    for (const browser of [a, b]) {
+      const result = await look(browser);
+      assert.deepEqual([result.waiting, result.choices], [[], []]);
+    }
+  }
+  assert.equal(b.getItem('hub:party'), '203', 'each browser has its own last Party visit');
+  a.setItem('lantern-night', '5');
+  await look(a);
+  assert.deepEqual((await look(b)).waiting, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), '4', 'browsing does not overwrite the local save');
+});
+
+test('a legacy copy with only first-visit keys stays quiet on reload and on a second browser', async () => {
+  const srv = server(), a = signedIn();
+  const look = storage => syncAccount({ storage, fetch: srv.fetch, sendOnly: true, settings: true, cards: true });
+  const put = async (version, localStorage) => {
+    srv.groups.set('lantern', { version, body: await encodeBody({ localStorage, indexedDB: {} }), at: version });
+  };
+  await put(1, { 'lantern-start': '1' });
+  // The player may already have pressed Bring in on the old client.
+  await sync(a, srv);
+  assert.equal(a.getItem(TOOK), null, 'a defaults-only copy is never announced as a take');
+  srv.log.length = 0;
+  for (const visit of [{}, { 'hub:seen': '{"at":100}' }, { 'kit:lang': 'tr' }, { 'lantern-intro': '1' },
+    { 'hub:party': '100' }, { 'lantern-howto-seen': '1' }]) {
+    for (const [key, value] of Object.entries(visit)) a.setItem(key, value);
+    const result = await look(a);
+    assert.deepEqual([result.waiting, result.choices, result.taken], [[], [], []]);
+  }
+  assert.ok(!srv.log.includes('GET group/lantern'), 'a checked version stays checked across reloads');
+  const b = signedIn({ 'lantern-start': '2' });
+  const first = await look(b);
+  assert.deepEqual([first.waiting, first.choices, first.taken.filter(slug => slug !== 'site')], [[], [], []]);
+  assert.equal(b.getItem('lantern-start'), '2', 'an account default does not overwrite a local default');
+  assert.equal(b.getItem(TOOK), null);
+  await put(2, { 'lantern-start': '1', 'lantern-night': '7' });
+  assert.deepEqual((await look(b)).waiting, ['lantern']);
+  assert.deepEqual((await sync(b, srv)).taken, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), '7');
+  assert.deepEqual((await look(b)).waiting, []);
+});
+
+test('a stale keep choice cannot replace a real account save with first-visit defaults', async () => {
+  const srv = server(), a = signedIn({ 'lantern-night': '7' }), b = signedIn({ 'lantern-night': '4' });
+  await sync(a, srv);
+  const [card] = (await sync(b, srv)).conflicts;
+  b.removeItem('lantern-night');
+  b.setItem('lantern-start', '1');
+  await assert.rejects(resolveConflict('lantern', 'keep', { storage: b, fetch: srv.fetch, version: card.v }), { status: 409 });
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '7');
+});
+
+test('reset in a signed-in browser leaves later account progress intact and requires an explicit take', async () => {
+  const srv = server(), a = signedIn({ 'lantern-night': '4' }), b = signedIn();
+  await sync(a, srv);
+  await sync(b, srv);
+  a.setItem('lantern-night', '7');
+  await sync(a, srv);
+  assert.equal(await resetGames(await savedGames(b), b), true);
+  srv.log.length = 0;
+  const result = await syncAccount({ storage: b, fetch: srv.fetch, sendOnly: true, settings: true, cards: true });
+  assert.deepEqual(result.waiting, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), null);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '7');
+  assert.ok(!srv.log.some(call => /^(DELETE|PUT) /.test(call)));
+});
+
+test('starting over after a local reset requires a choice before replacing the account save', async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '19' });
+  await sync(device, srv);
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem('lantern-night', '1');
+  const pass = await syncAccount({ storage: device, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual(pass.choices, ['lantern']);
+  assert.equal(device.getItem('lantern-night'), '1');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '19');
+  device.setItem('lantern-night', '2');
+  const options = choice => ({ storage: device, fetch: srv.fetch, version: choice.v, choice });
+  await assert.rejects(resolveConflict('lantern', 'keep', options(pass.conflicts[0])), { status: 409 });
+  const [updated] = (await sync(device, srv)).conflicts;
+  await resolveConflict('lantern', 'keep', options(updated));
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '2');
+  device.setItem('lantern-night', '3');
+  assert.deepEqual((await sync(device, srv)).sent, ['lantern']);
+});
+
+test('a reset made while a first pass is sending is kept, and the old save is not uploaded', async () => {
+  const srv = server(), device = signedIn({ 'harvest-save': '{"stars":[3]}', 'lantern-night': '19' });
+  let reset = false;
+  const fetch = async (url, options = {}) => {
+    const answer = await srv.fetch(url, options);
+    // Another tab starts Lantern over after this pass read the saves and before it sends Lantern's.
+    if (options.method === 'PUT' && !reset) {
+      reset = true; assert.ok(!String(url).includes('lantern'), 'another group goes first');
+      assert.equal(await resetGames(new Map([...await savedGames(device)].filter(([slug]) => slug === 'lantern')), device), true);
+    }
+    return answer;
+  };
+  const pass = await syncAccount({ storage: device, fetch });
+  assert.ok(reset && !pass.sent.includes('lantern'));
+  assert.equal(srv.groups.has('lantern'), false, 'night 19 was not sent');
+  assert.ok(device.getItem('hub:acct:reset:lantern'), 'the reset mark stays');
+});
+
+test('a game reset before the account ever had it is sent like any new save, and its reset mark ends', async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '19' });
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem('lantern-night', '2');
+  const pass = await sync(device, srv);
+  assert.deepEqual([pass.sent, pass.failed, pass.choices], [['lantern'], [], []]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '2');
+  assert.equal(device.getItem('hub:acct:reset:lantern'), null);
+});
 
 test('two devices used in turn: A plays one game, B another, both sync: nothing conflicts and both end the same', async () => {
   const srv = server();
@@ -1077,4 +1204,77 @@ test('a delete that fails does not fail the pass, and is tried again on the next
 test('readRecord keeps the versions of groups checked for ownership, and drops a malformed list', () => {
   assert.deepEqual(readRecord(JSON.stringify({ groups: {}, checked: { 'misc-a': 2, 'BAD SLUG': 1, 'misc-b': 'x' } })).checked, { 'misc-a': 2 });
   assert.equal(readRecord(JSON.stringify({ groups: {}, checked: [] })).checked, undefined);
+});
+
+test('1: tutorial progress waits for a choice and a take preserves chosen Lantern settings', async () => {
+  const srv = server(), original = signedIn({ 'lantern-tutorial': '1', 'lantern-tutor-at': '3', 'lantern:set:sound': '1' });
+  const other = signedIn({ 'lantern-start': '1', 'lantern-tutor-at': '0', 'lantern:set:sound': '0' });
+  assert.deepEqual((await sync(original, srv)).sent, ['lantern']);
+  const look = () => syncAccount({ storage: other, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual((await look()).waiting, ['lantern']);
+  assert.deepEqual((await sync(other, srv)).taken, ['lantern']);
+  assert.equal(other.getItem('lantern-tutor-at'), '3');
+  assert.equal(other.getItem('lantern:set:sound'), '0');
+  const onlySettings = signedIn({});
+  srv.groups.set('lantern', { version: 2, at: 2, body: await encodeBody({ localStorage: { 'lantern:set:lamp': 'band' }, indexedDB: {} }) });
+  assert.deepEqual((await syncAccount({ storage: onlySettings, fetch: srv.fetch, sendOnly: true })).waiting, []);
+});
+
+test('2: an already dispatched upload cannot change the account after reset', { todo: 'Needs server-side ordering with reset' }, async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '3' });
+  await sync(device, srv);
+  device.setItem('lantern-night', '4');
+  const fetch = async (url, init) => {
+    if (init.method === 'PUT') assert.equal(await resetGames(await savedGames(device), device), true);
+    return srv.fetch(url, init);
+  };
+  await syncAccount({ storage: device, fetch, sendOnly: true });
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '3');
+});
+
+test('4: resetting Night Watch protects the existing scene settings group', async () => {
+  const srv = server(), key = 'hf-watch-scene-look', device = signedIn({ [key]: 'ink' });
+  assert.deepEqual((await sync(device, srv)).sent, ['misc-hf-watch']);
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem(key, 'ember');
+  const report = await syncAccount({ storage: device, fetch: srv.fetch, sendOnly: true, cards: true });
+  assert.deepEqual(report.choices, ['misc-hf-watch']);
+  assert.equal((await srv.body('misc-hf-watch')).localStorage[key], 'ink');
+});
+
+test('12: a reset copy is available again without fetching the same version again', async () => {
+  const srv = server(), device = signedIn({ 'lantern-night': '4' });
+  await sync(device, srv);
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  const look = () => syncAccount({ storage: device, fetch: srv.fetch, sendOnly: true });
+  assert.deepEqual((await look()).waiting, ['lantern']);
+  const next = await look();
+  assert.equal(srv.log.filter(s => s === 'GET group/lantern').length, 1);
+  assert.deepEqual(next.restorable, ['lantern']);
+  assert.deepEqual((await sync(device, srv)).taken, ['lantern']);
+});
+
+const carbonDefaults = { 'night-rubbing:save': '{"level":1,"unlocked":1,"sound":true,"ink":"black"}' };
+async function carbonAccount(srv) {
+  srv.groups.set('night-rubbing', { version: 1, at: 1, body: await encodeBody({ localStorage: carbonDefaults, indexedDB: {} }) });
+}
+test('13: a checked empty account copy never gets a sync date', async () => {
+  const srv = server(), device = signedIn();
+  await carbonAccount(srv);
+  await sync(device, srv);
+  const report = await sync(device, srv);
+  assert.equal(readRecord(device.getItem(RECORD)).groups['night-rubbing'].t, undefined);
+  assert.ok(!('night-rubbing' in report.groups));
+});
+
+test('14: an empty account reset conflict allows keeping the device save', async () => {
+  const srv = server(), device = signedIn({ 'night-rubbing:save': '{"level":2,"unlocked":2}' });
+  await carbonAccount(srv);
+  assert.equal(await resetGames(await savedGames(device), device), true);
+  device.setItem('night-rubbing:save', '{"level":3,"unlocked":3}');
+  const [card] = (await syncAccount({ storage: device, fetch: srv.fetch, sendOnly: true, cards: true })).conflicts;
+  assert.equal(card.accountEmpty, true);
+  const result = await settleConflict(card.slug, 'keep', card.v, { storage: device, fetch: srv.fetch, choice: card });
+  assert.deepEqual(result.conflicts, []);
+  assert.equal((await srv.body(card.slug)).localStorage['night-rubbing:save'], '{"level":3,"unlocked":3}');
 });

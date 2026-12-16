@@ -107,5 +107,5 @@ test('shared quiet choices preserve edited notes, send nothing until Submit, and
   expect(envelopes).toHaveLength(2);
   expect(envelopes[1]?.run).toEqual({ feedbackOnly: true });
   expect(envelopes[1]?.player).toBeUndefined();
-  expect(document.querySelector('a[href="https://human.adamwhite.work/lab/privacy/"]')).toBeTruthy();
+  expect(document.querySelector('a[href="https://pocketpicnic.party/about/#privacy"]')).toBeTruthy();
 });

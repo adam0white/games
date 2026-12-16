@@ -18,8 +18,8 @@
 import { langAsk, NAMES } from '/kit/lang.js';
 
 const WORDS = {
-  en: { account: 'Account', waiting: 'Account: newer saves waiting', choice: 'Account: a choice is waiting', change: 'Language: English. Choose a language', menu: 'Language', ask: 'Request another language…' },
-  tr: { account: 'Hesap', waiting: 'Hesap: yeni kayıtlar bekliyor', choice: 'Hesap: bir seçim bekliyor', change: 'Dil: Türkçe. Bir dil seç', menu: 'Dil', ask: 'Başka bir dil iste…' },
+  en: { account: 'Account', waiting: 'Account: newer saves waiting', choice: 'Account: a choice is waiting', change: 'Language: English. Choose a language', menu: 'Language', ask: 'Request another language…', discuss: 'Tell us more about the language on Discord' },
+  tr: { account: 'Hesap', waiting: 'Hesap: yeni kayıtlar bekliyor', choice: 'Hesap: bir seçim bekliyor', change: 'Dil: Türkçe. Bir dil seç', menu: 'Dil', ask: 'Başka bir dil iste…', discuss: "Discord'da bu dil hakkında daha çok şey anlat" },
 };
 export const GLOBE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>';
 const LANGS = ['en', 'tr'];
@@ -101,6 +101,8 @@ export function topBar({ lang, pick, doc = document } = {}) {
     plus.click();
     // The form gives the focus back to its "+" when it closes; the caller's button is what the visitor pressed.
     const dialog = doc.querySelector('dialog.kit-lang-dialog');
+    const discord = dialog?.querySelector('.discord a[href]');
+    if (discord) discord.textContent = say().discuss;
     if (dialog) dialog.addEventListener('close', () => setTimeout(() => back.focus()), { once: true });
   };
   ask.addEventListener('click', () => request());

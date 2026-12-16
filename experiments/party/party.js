@@ -13,14 +13,15 @@ import { NEWS } from '/today/news.js';
 import { startClubs } from '/today/clubs.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { renderFollow } from '/today/follow.js';
-import { playedAll, openedNext, OPENED } from '/all/played.js';
-import { drawStickers, stickerPic } from './stickers.js';
-import { PREVIEWS, FACTS } from '/all/facts.js';
+import { stickerGames, openedNext, OPENED } from '/all/played.js';
+import { drawStickers, pressSticker, shownStickers, stickerPic, stickerSaves } from './stickers.js';
+import { FACTS } from '/all/facts.js';
+import { iconUrl } from '/all/icons.js';
 import { MAIN } from '/experiments/catalog.js';
 import { SMALL, playersOf } from '/small/catalog.js';
-import { mark } from '/small/marks.js';
+import { pocketProgress } from '/small/marks.js';
 import { rooms } from '/all/rooms.js';
-import { siteName } from '/all/site.js';
+import { privacyHref, siteName } from '/all/site.js';
 
 const { t, lang, setLang, apply } = words({ en: { ...TABLES.en, ...PARTY.en }, tr: { ...TABLES.tr, ...PARTY.tr } });
 const $ = id => document.getElementById(id);
@@ -33,9 +34,8 @@ let pulse = null, pulseState = 'waiting', mine = {}, clubs = null;
 // ---------- what is new ----------
 const said = words => words[lang()] ?? words.en;
 // The picture an entry leads with: its own `pic`, else the game it links to, else Lantern's.
-const main = MAIN.map(([href, title, , more = {}]) => { const slug = href.split('/')[1]; return { slug, href, title, name: more.trTitle, play: FACTS[slug]?.play, has: PREVIEWS.has(slug) }; });
-const slugs = new Set([...main.filter(g => g.has).map(g => g.slug), ...SMALL.map(g => g.slug)]);
-const picOf = n => [n.pic, n.href.split('/').filter(Boolean).at(-1)].find(s => slugs.has(s)) ?? 'lantern';
+const main = MAIN.map(([href, title, , more = {}]) => { const slug = href.split('/')[1]; return { slug, href, title, name: more.trTitle, play: FACTS[slug]?.play }; });
+const picOf = n => iconUrl(n.pic) ?? iconUrl(n.href.split('/').filter(Boolean).at(-1)) ?? iconUrl('lantern');
 const picture = (slug, cls) => {
   if (!main.some(g => g.slug === slug)) return artFrame(document, slug, cls);
   const box = el(document, 'span', cls); box.setAttribute('aria-hidden', 'true'); box.style.backgroundImage = `url(/all/previews/${slug}.webp)`; box.style.backgroundPosition = `50% ${FACTS[slug]?.focus ?? 50}%`; return box;
@@ -45,11 +45,12 @@ const rowOf = n => {
   const li = el(document, 'li'), a = el(document, 'a', 'just-row'), text = el(document, 'span', 'just-text'); a.setAttribute('href', link(n.href));
   const when = el(document, 'time', null, dateOf(n)); when.setAttribute('datetime', n.at);
   text.append(el(document, 'b', null, said(n.title)), el(document, 'span', 'just-line', said(n.text)), when);
-  a.append(picture(picOf(n), 'just-pic'), text); li.append(a); return li;
+  const pic = el(document, 'span', 'just-pic'); pic.setAttribute('aria-hidden', 'true'); pic.style.backgroundImage = `url(${picOf(n)})`;
+  a.append(pic, text); li.append(a); return li;
 };
 // On the page: the newest entries, as many as the screen has room for (party.css). Every one is in the sheet.
 function drawNews() {
-  $('justIn').replaceChildren(...NEWS.slice(0, 6).map(rowOf)); fillArt($('justIn'));
+  $('justIn').replaceChildren(...NEWS.slice(0, 6).map(rowOf));
   $('t-news').textContent = t('newsAll', { n: num(NEWS.length) });
   $('newsList').replaceChildren(...NEWS.map(n => {
     const li = el(document, 'li'), a = el(document, 'a', null, said(n.title)); a.setAttribute('href', link(n.href));
@@ -92,22 +93,21 @@ function clubsLine() {
 const smallOnly = SMALL.filter(g => !main.some(m => m.slug === g.slug));
 const known = [...main, ...smallOnly].map(g => ({ slug: g.slug }));
 // The book's pages, in the catalogs' order, so a sticker never moves: the main and story games, then Pocket's.
-const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), ...smallOnly.map(g => ({ slug: g.slug, title: g.name.en, tr: g.name.tr, play: g.href, has: false }))];
+const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), ...smallOnly.map(g => ({ slug: g.slug, title: g.name.en, tr: g.name.tr, play: g.href }))];
 const bookName = g => (lang() === 'tr' && g.tr) || g.title;
-let played = [];
+let played = [], storySaves = [];
 function drawBook() {
-  try { played = playedAll(store, known); } catch { played = []; }
-  // A small game Pocket counts as tried has its sticker too: its own save can say so when no visit was noted. Those come last.
-  for (const { slug } of smallOnly) if (!played.some(g => g.slug === slug) && mark(slug).cls !== 'new') played.push({ slug });
+  played = stickerGames(store, known, [...shownStickers(), ...storySaves, ...pocketProgress()]);
   const got = new Set(played.map(g => g.slug)), n = got.size, all = book.length;
   drawStickers({ list: $('stickers'), book, got, nameOf: bookName, href: link, lang: lang(), t });
   $('shelfLine').textContent = n === all ? t('stickersAll') : t('stickersLine', { n: num(n), all: num(all) });
   $('shelfTileLine').textContent = n ? t('stickersCount', { n: num(n), all: num(all) }) : t('stickersNone');
   // The tile wears the last three stickers earned.
-  $('tileStickers').replaceChildren(...played.slice(0, 3).reverse().map(({ slug }) => stickerPic(book.find(g => g.slug === slug)))); fillArt($('tileStickers'));
+  $('tileStickers').replaceChildren(...played.slice(0, 3).reverse().map(({ slug }) => stickerPic(slug)));
+  if ($('shelfSheet').open) pressSticker($('stickers'), played);
 }
 
-// A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext), and earns its sticker.
+// A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext).
 document.addEventListener('click', e => {
   const a = e.target.closest?.('#stickers a'); if (!a) return;
   try { const next = openedNext(readJson(OPENED, null), a.dataset.slug, { now: Date.now(), slugs: known.map(g => g.slug) }); if (next) writeJson(OPENED, next); } catch { /* storage blocked: nothing kept */ }
@@ -131,7 +131,14 @@ function sync() {
   const id = location.hash.slice(1);
   for (const [key, sheet] of Object.entries(SHEETS)) {
     const d = $(sheet);
-    if (key === id && !d.open) { d.showModal(); toTop(d); requestAnimationFrame(() => toTop(d)); }
+    if (key === id && !d.open) {
+      d.showModal(); toTop(d);
+      requestAnimationFrame(() => {
+        if (!d.open) return;
+        toTop(d);
+        if (key === 'shelf') pressSticker($('stickers'), played);
+      });
+    }
     else if (key !== id && d.open) d.close();
   }
 }
@@ -140,6 +147,7 @@ for (const [key, id] of Object.entries(SHEETS)) {
   d.querySelector('.sheet-x').addEventListener('click', () => d.close());
   d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) d.close(); } });
   d.addEventListener('close', () => {
+    if (key === 'shelf') d.querySelector('.press-sticker')?.classList.remove('press-sticker');
     if (location.hash !== '#' + key) { pushed = false; return; }
     if (pushed) { pushed = false; history.back(); } else history.replaceState(history.state, '', location.pathname + location.search);
     $('t-' + key).focus({ preventScroll: true });
@@ -149,9 +157,18 @@ addEventListener('hashchange', sync);
 
 function draw() {
   document.title = `${t('party')} · ${siteName(lang())}`;
-  apply(); room.draw(); drawNews(); drawPulse(); tablesLine(); drawBook(); drawTiles();
-  $('followMore').replaceChildren(...renderFollow(document, t)); clubs?.draw(); clubsLine();
+  apply(); $('privacy').href = privacyHref(lang());
+  room.draw(); drawNews(); drawPulse(); tablesLine(); drawBook(); drawTiles();
+  $('followMore').replaceChildren(...renderFollow(document, t));
+  const discord = $('followMore').querySelector('.discord');
+  if (discord) { discord.setAttribute('aria-label', discord.textContent); discord.textContent = t('discordShort'); }
+  clubs?.draw(); clubsLine();
 }
+const jar = $('fireflyJar');
+jar.addEventListener('click', async () => {
+  try { const { fireflies } = await import('/kit/fireflies.js'); fireflies(lang(), document, jar); }
+  catch (err) { console.error(err); }
+});
 // The top bar, the tabs and Settings (all/rooms.js).
 const room = rooms({ room: 'party', lang, pick: code => {
   setLang(code);
@@ -159,13 +176,19 @@ const room = rooms({ room: 'party', lang, pick: code => {
   draw();
 } });
 const loadPulse = () => fetchPulse().then(p => { pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off'; drawPulse(); tablesLine(); });
-const readDevice = () => { mine = myBests(store, utcDay()); };
+const readDevice = () => {
+  mine = myBests(store, utcDay());
+  stickerSaves().then(saves => {
+    if (saves.join() !== storySaves.join()) { storySaves = saves; drawBook(); }
+  });
+};
 // Back from a game, or the page shown again: the saves may have changed, and past midnight UTC the tables are a new day's.
 function refresh() {
   readDevice(); draw();
   if (pulse?.day && pulse.day !== utcDay()) { pulse = null; pulseState = 'waiting'; drawPulse(); tablesLine(); loadPulse(); }
 }
 addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+document.addEventListener('hub:played', () => refresh());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 // Left open past midnight UTC, the page moves to the new day by itself, as Today does.
 let shownDay = utcDay();

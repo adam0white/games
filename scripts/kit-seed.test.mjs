@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mulberry32, fnv1a, seeded, askedDay } from '../experiments/kit/seed.js';
+import * as score from '../experiments/kit/music.js';
 
 const three = r => [r(), r(), r()];
 
@@ -12,6 +13,16 @@ test('mulberry32 keeps the old sequences, seed 0 included', () => {
   assert.deepEqual(three(mulberry32(1)), [0.6270739405881613, 0.002735721180215478, 0.5274470399599522]);
   assert.deepEqual(three(mulberry32(0xffffffff)), [0.8964226141106337, 0.189478256739676, 0.7156526781618595]);
   assert.deepEqual(three(mulberry32(-1)), three(mulberry32(0xffffffff)), 'a seed is taken as an unsigned 32-bit number');
+});
+
+test('the score keeps its tunes and exposes no second random generator', () => {
+  assert.deepEqual([0, 1, -1, 0x2545f491].map(score.tune), [
+    [4, 5, 6, 4, 5, 6, 6, 5, 4, 5, 6, 4, 3, 4, 3, 4],
+    [2, 3, 5, 6, 6, 4, 5, 1, 2, 3, 5, 6, 5, 6, 5, 4],
+    [2, 2, 0, 1, 3, 3, 2, 1, 2, 2, 0, 1, 0, 0, 1, 0],
+    [4, 6, 6, 6, 6, 4, 6, 1, 4, 6, 6, 6, 5, 4, 3, 4],
+  ]);
+  assert.equal(Object.hasOwn(score, 'rng'), false);
 });
 
 test('fnv1a keeps the old day seeds, read by code point', () => {

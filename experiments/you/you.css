@@ -30,8 +30,14 @@
    time; two columns from 700 px. */
 #games li { min-width: 0; padding: 8px 12px; }
 #games .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#games a.name { min-height: 44px; line-height: 44px; }
 #games .when { flex: none; white-space: nowrap; }
 @media (min-width: 700px) { #games { grid-template-columns: 1fr 1fr; } #games li.other { grid-column: 1 / -1; } }
 .more { margin: 10px 0 0; color: var(--dim); font-size: 14px; }
 .more summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; }
 .more p { margin: 0 0 6px; }
+.local-game { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.local-game img, .local-art { flex: 0 0 32px; width: 32px; height: 32px; object-fit: cover; background-position: center; background-size: cover; border-radius: 6px; }
+.local-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+#reset-saves { box-sizing: border-box; max-width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #1d1a24; color: var(--paper); }
+#reset-saves::backdrop { background: #0009; }

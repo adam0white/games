@@ -47,12 +47,11 @@ export function noteArrival(href = globalThis.location?.href, store = globalThis
 // The notice names the switch itself rather than where it is: pages put the switch on a pause card, a settings card
 // or beside the notice, so "in the pause menu" was not true on every page. Every page that shows the notice also
 // calls rec.toggle(). The Turkish has not been read by a native speaker.
-export const PRIVACY = 'https://human.adamwhite.work/lab/privacy/';
-// The full notice is English only; Turkish players get the Turkish summary on /about/, which links the full notice.
+export const PRIVACY = '/about/#privacy';
 export const PRIVACY_TR = '/about/#gizlilik';
 export const WORDS = {
-  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab' },
-  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet' },
+  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab', noTracking: 'Your browser asks sites not to track, so play is not recorded here.' },
+  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet', noTracking: 'Tarayıcın sitelerden seni takip etmemelerini istiyor, bu yüzden burada oyun kaydedilmiyor.' },
 };
 // Notice styles for an owner pick before the public launch (2026-11-30; draft, not chosen). '' is the notice above,
 // unchanged and the default. A page opts in with lab(slug, { notice: 'a' }); `?notice=a|b|c` on any page overrides it
@@ -117,6 +116,26 @@ const hex = () => { const b = new Uint8Array(16); crypto.getRandomValues(b); ret
 const isHex = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
 const local = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.hostname.endsWith('.localhost');
 const signal = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
+export const freshQueuedRecord = (item, now = Date.now()) => item?.r && Number.isFinite(item.r.at) &&
+  now - item.r.at < QUEUE_DAYS * 86400000 && (item.n ?? 0) < QUEUE_TRIES;
+
+// Keep the newest suffix within both queue limits. Used by the recorder and the origin move.
+export function trimQueue(records) {
+  const parts = [];
+  let size = 2;
+  for (let i = records.length - 1; i >= 0 && parts.length < QUEUE_MAX; i--) {
+    const text = JSON.stringify(records[i]), next = size + text.length + (parts.length ? 1 : 0);
+    if (next > QUEUE_BYTES) break;
+    parts.push(text); size = next;
+  }
+  return { text: parts.length ? `[${parts.reverse().join(',')}]` : null, kept: records.slice(records.length - parts.length) };
+}
+
+export function recordingAllowed(get, game, privacySignal) {
+  return typeof game === 'string' && /^[a-z0-9-]{1,40}$/.test(game) && get(OFF) !== '1' &&
+    get(`hf-lab-events-off:${game}`) !== '1' &&
+    (!privacySignal || get(OVERRIDE_ALL) === '1' || get(`hf-lab-privacy-override:${game}`) === '1');
+}
 
 // At most SENDS posts at once per page, shared by every lab() on it, drain included (2026-11-29: one phone sent ~13
 // records within 3 s; the lab's counters commit about one write per round trip, so four got 503). A send waits for a
@@ -180,7 +199,7 @@ export function lab(game, options = {}) {
   const self = { sent: 0 };
   // Words: the page's language when it passed one (only 'en' and 'tr' have tables), English otherwise.
   // A styled notice (below) without options.lang follows the page's <html lang>, so a page that translates itself still gets its words.
-  const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet) l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
+  const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet || key === 'noTracking') l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
   const made = { notices: [], toggles: [], styled: [] };
   // The notice has been shown: one of this page's notices was laid out and not hidden (display: none on it or a card
   // around it, visibility: hidden) at some moment since notice(). On the page is not enough (lab-7rr, 2026-12-02: a daily
@@ -188,6 +207,10 @@ export function lab(game, options = {}) {
   // in sight). Once true it stays true for the page load, so a menu hidden for play keeps recording on. Layout is read
   // only until then. A notice that was laid out and hidden again in the same task (never painted) still counts: a page
   // that starts play from a link for a returning player does that (Sling, Flock), and its first visit stops on the menu.
+  // A room of the site (Pocket) passes { afterNotice: true } and shows no notice of its own (Adam, 2026-12-16): it records only
+  // in a browser that already holds a player id, which a game writes after showing its notice. A new visitor's room visit,
+  // and one with recording off (the id is removed), is not recorded.
+  if (options.afterNotice === true && isHex(get('localStorage', PLAYER))) noticed = shown = true;
   const visible = p => { try {
     if (!p?.isConnected) return false;
     if (typeof p.checkVisibility === 'function') return p.checkVisibility({ visibilityProperty: true });
@@ -224,13 +247,14 @@ export function lab(game, options = {}) {
   const viewport = () => { const w = innerWidth; return w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop'; };
 
   // Answers: 'ok' (stored), 'skip' (never retried: too large, or the lab dropped it for a privacy signal), or a reason code.
-  async function post(record) {
+  async function post(record, still) {
     if (typeof CompressionStream !== 'function') return 'skip';
     // Bytes go straight into the compressor. A Blob's stream is read through a blob address, and WebKit raises
     // a page error ("Cannot load blob ... due to access control checks") when the page leaves mid-read.
     const gz = new CompressionStream('gzip'), w = gz.writable.getWriter();
     w.write(new TextEncoder().encode(JSON.stringify(record))).catch(() => {}); w.close().catch(() => {});
     const body = await new Response(gz.readable).arrayBuffer();
+    if (!still()) return GONE;
     if (body.byteLength > 250 * 1024) return 'skip';
     let res;
     try { res = await send(endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/gzip' }, credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors', keepalive: body.byteLength < 60000 }); }
@@ -243,25 +267,27 @@ export function lab(game, options = {}) {
   }
 
   // The queue: records the lab did not store, oldest first, shared by every kit page on this origin.
-  // Expired or worn-out items are dropped on every read, so none is sent before it is removed.
-  const fresh = x => x && x.r && Number.isFinite(x.r.at) && Date.now() - x.r.at < QUEUE_DAYS * 86400000 && (x.n ?? 0) < QUEUE_TRIES;
+  // Keep the newest suffix that fits. Count JSON brackets and commas, and serialize each candidate only once.
+  function saveQueue(kept) {
+    const trimmed = trimQueue(kept);
+    set('localStorage', QUEUE, trimmed.text);
+    return trimmed.kept;
+  }
+  // Reads also enforce the size and count limits: a queue imported from another origin can exceed both.
+  const fresh = x => freshQueuedRecord(x);
   const readQueue = () => { try {
-    const q = JSON.parse(get('localStorage', QUEUE) ?? '[]');
+    const text = get('localStorage', QUEUE) ?? '[]';
+    const q = JSON.parse(text);
     if (!Array.isArray(q)) return [];
     const kept = q.filter(fresh);
-    if (kept.length !== q.length) set('localStorage', QUEUE, kept.length ? JSON.stringify(kept) : null);
+    if (kept.length !== q.length || kept.length > QUEUE_MAX || text.length > QUEUE_BYTES) return saveQueue(kept);
     return kept;
   } catch { return []; } };
   // A queued record may come from another game. It is sent only while recording is on for that game now:
   // not switched off, its events not switched off, and under a privacy signal only with the device's tick (or that game's own older one).
-  const allowedFor = g => !optedOutHere && typeof g === 'string' && /^[a-z0-9-]{1,40}$/.test(g) && get('localStorage', OFF) !== '1' &&
-    get('localStorage', `hf-lab-events-off:${g}`) !== '1' && (!signal() || get('localStorage', OVERRIDE_ALL) === '1' || get('localStorage', `hf-lab-privacy-override:${g}`) === '1');
+  const allowedFor = g => !optedOutHere && recordingAllowed(key => get('localStorage', key), g, signal());
   const current = r => isHex(r.player) && r.player === get('localStorage', PLAYER) && allowedFor(r.game);
-  const writeQueue = q => {
-    const kept = q.filter(x => fresh(x) && allowedFor(x.r.game));
-    while (kept.length > QUEUE_MAX || (kept.length && JSON.stringify(kept).length > QUEUE_BYTES)) kept.shift();
-    set('localStorage', QUEUE, kept.length ? JSON.stringify(kept) : null);
-  };
+  const writeQueue = q => saveQueue(q.filter(x => fresh(x) && allowedFor(x.r.game)));
   const enqueue = r => { if (JSON.stringify(r).length > QUEUE_BYTES / 4) return; const q = readQueue(); if (!q.some(x => x.r?.id === r.id)) q.push({ r, n: 0 }); writeQueue(q); };
   let draining = false;
   async function drain() {
@@ -277,7 +303,7 @@ export function lab(game, options = {}) {
         const still = () => on() && current(item.r) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
         // The privacy flag says what holds when it is sent, not what held when the record was made.
         const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
-        const answer = await limited(() => post(out()), still, { wait: true });
+        const answer = await limited(() => post(out(), still), still, { wait: true });
         if (answer === GONE || !settle(id, answer)) continue;
         if (answer !== 'ok' && answer !== 'skip') { warn(answer); break; }
       }
@@ -311,7 +337,7 @@ export function lab(game, options = {}) {
       // leaves noticed false, and the final record, accepted while the notice showed, still goes (before the cap it was
       // posted in the same tick).
       const still = () => offs === was && current(r);
-      try { answer = await limited(() => post(r), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
+      try { answer = await limited(() => post(r, still), still, { late: a => { if (a === 'ok' || a === 'skip') dequeue(r.id); } }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
       if (answer === GONE) return;
       if (answer === 'ok' || answer === 'skip') dequeue(r.id);
       if (!still()) return;
@@ -333,16 +359,19 @@ export function lab(game, options = {}) {
   // only to someone checking: ?labdebug=1, localStorage hf-lab-debug = '1', an agent run (labRunSource=agent) or a local
   // copy; for everyone else it goes to the console (launch-scale, 2026-11-30: a busy lab during a traffic spike answers
   // 503, and the line read as a broken game to new players). The record is queued either way.
-  let line = null;
+  let line = null, plainWarning = false;
   const debug = () => { try { return agent || local() || get('localStorage', 'hf-lab-debug') === '1' || /[?&]labdebug=1(&|$)/.test(location.search); } catch { return false; } };
   function warn(code, notice = false) { try {
     if (!notice && !debug()) { console.warn(`Lab not recording: ${code}`); return; }
     if (!line) {
       line = document.createElement('div'); line.className = 'lab-warning'; line.setAttribute('role', 'status');
-      Object.assign(line.style, { position: 'fixed', left: '6px', bottom: '6px', zIndex: '2147483647', font: '11px/1.3 system-ui, sans-serif', padding: '2px 6px', borderRadius: '4px', background: 'rgba(0,0,0,.55)', color: '#fff', opacity: '.75', pointerEvents: 'none', maxWidth: '70vw' });
+      Object.assign(line.style, { position: 'fixed', left: '6px', bottom: 'calc(6px + var(--r-bar, 0px))', zIndex: '2147483647', font: '11px/1.3 system-ui, sans-serif', padding: '2px 6px', borderRadius: '4px', background: 'rgba(0,0,0,.55)', color: '#fff', opacity: '.75', pointerEvents: 'none', maxWidth: '70vw' });
       document.body.append(line);
     }
-    line.textContent = `Lab not recording: ${code}`;
+    plainWarning = notice && code.startsWith('privacy-signal') && !debug();
+    line.textContent = plainWarning ? say('noTracking') : `Lab not recording: ${code}`;
+    // Long enough to read, then out of the way of a game's own buttons (Sky Kitchen's start card, Exile's bottom row).
+    if (plainWarning) { const shown = line; setTimeout(() => { if (line === shown && plainWarning) clearWarn(); }, 8000)?.unref?.(); }
   } catch {} }
   function clearWarn() { try { line?.remove(); line = null; } catch {} }
   function record(kind, runId, data) {
@@ -620,6 +649,7 @@ export function lab(game, options = {}) {
   // (Vine, Borrowed) keeps them: only text still equal to one of the kit's own is replaced.
   const kit = key => Object.values(WORDS).map(w => w[key]);
   self.retext = () => { try {
+    if (line && plainWarning) line.textContent = say('noTracking');
     for (const p of made.styled) drawStyled(p);
     for (const p of made.notices) {
       if (made.styled.includes(p)) continue;
@@ -631,11 +661,12 @@ export function lab(game, options = {}) {
   } catch {} };
   let watching = false;
   function watch() { try {
-    if (watching || (typeof options.lang !== 'function' && !style) || typeof MutationObserver !== 'function') return; watching = true;
+    if (watching || typeof MutationObserver !== 'function') return; watching = true;
     new MutationObserver(() => self.retext()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   } catch {} }
   self.start = (info) => { try {
     dropNote(); between = 0;
+    if (plainWarning) clearWarn(); // the do-not-track line is for the menu; during play it would cover the game (playtest 2026-12-16)
     if (open()) { run.outcome = 'left'; part(true); }
     // A run that starts while the player has recording off (or under a privacy signal with no tick) stays dark: nothing of
     // it is kept or sent, even if recording comes back on before it ends. Switching off marks the open run dark too. The
@@ -665,8 +696,10 @@ export function lab(game, options = {}) {
     run.outcome = String(outcome ?? 'end').slice(0, 40); run.summary = clean(summary); part(true);
   } catch {} };
   if (!options.storage) globalThis.addEventListener?.('storage', e => {
+    if (e.key !== null && ![PLAYER, OFF, OVERRIDE_ALL, eventsOff, overrideKey, 'kit:lang'].includes(e.key)) return;
     allowed(); resync();
   });
   Object.defineProperty(self, 'on', { get: on });
+  Object.defineProperty(self, 'recordingId', { get: () => on() && isHex(seenPlayer) ? seenPlayer : null });
   return self;
 }

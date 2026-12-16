@@ -13,23 +13,23 @@
 // or 'friend-link') and Online ('online'). trTitle: the game's own Turkish title, only where the game itself shows one
 // (its words.js), so the all-games page and /today/ call it what the game calls it. story: a story game (the Story filter).
 export const MAIN = [
-  ['/lantern/', 'Lantern', 'Steer a little boat down a dark river and keep its flame lit until dawn.', { players: ['solo', 'same-phone', 'friend-link', 'online'], trTitle: 'Fener' }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
-  ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat weaker animals, and pick what you become next.', { players: ['solo'], trTitle: 'Karınca Terfisi' }],
-  ['/kitchen/', 'Sky Kitchen', 'Catch falling food on a tray and cook it to fill guests’ orders.', { players: ['solo'] }],
-  ['/haul/', 'Haul', 'Split 20 ants between pulling a cracker home and gathering sugar.', { players: ['solo', 'friend-link', 'online'] }], // Practice against a bot, Invite a friend, Find a rival and Ranked
-  ['/cinderhill/', 'Cinderhill', 'Dig a nest, draw scent trails to food, and outlast a rival ant colony.', { players: ['solo', 'friend-link'] }],
-  ['/exile/', 'Exile', 'Build a forest camp, fend off a raid, then march on your brother’s keep.', { players: ['solo'] }],
-  ['/crumbwar/', 'Crumbwar', 'Lead a colony in a busy room: carry food home, bite rivals, grow.', { players: ['online'] }], // bots fill an empty room
-  ['/defence/', 'Body Defense', 'Hold five places in one small body with immune cells you open, grow and signal.', { players: ['solo'], trTitle: 'Vücut Savunması' }],
-  ['/fox/', 'The Fox Ate the Moon', 'Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands.', { players: ['solo'] }],
+  ['/lantern/', 'Lantern', 'Steer a boat down a dark river and keep its flame lit until dawn.', { players: ['solo', 'same-phone', 'friend-link', 'online'], trTitle: 'Fener' }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
+  ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat weaker animals and choose what you become next.', { players: ['solo'], trTitle: 'Karınca Terfisi' }],
+  ['/kitchen/', 'Sky Kitchen', 'Catch falling food on a tray and cook it to fill your guests’ orders.', { players: ['solo'] }],
+  ['/haul/', 'Haul', 'Split your ants between gathering sugar and pulling the cracker home.', { players: ['solo', 'friend-link', 'online'] }], // Practice against a bot, Invite a friend, Find a rival and Ranked
+  ['/cinderhill/', 'Cinderhill', 'Dig a nest and lay trails to food to help your colony outlast a rival.', { players: ['solo', 'friend-link'] }],
+  ['/exile/', 'Exile', 'Build a forest camp, fend off a raid and march on your brother’s keep.', { players: ['solo'] }],
+  ['/crumbwar/', 'Crumbwar', 'Eat food to grow, then hunt smaller ants and dodge the bigger ones.', { players: ['online'] }], // bots fill an empty room
+  ['/defence/', 'Body Defense', 'Grow immune cells and signal them to defend five sites in the body.', { players: ['solo'], trTitle: 'Vücut Savunması' }],
+  ['/fox/', 'The Fox Ate the Moon', 'Tell a tale with a paper moon and use the applause to grow a theatre.', { players: ['solo'] }],
   // The story games (owner, 2026-12-15: "just like how Exile is a main game, these are too, just with extra capabilities").
   // Built from games/<slug>/, not experiments/<slug>/. Lines are shortened from games/<slug>/index.html.
-  ['/murmur/', 'The Two Voices', 'Be one of the two voices in Dilan’s or Halil’s head.', { players: ['solo'], story: true }],
-  ['/stairwell/', 'The Stairwell', 'Look after seven flats and listen to what the residents tell you.', { players: ['solo'], story: true }],
-  ['/watch/', 'The Night Watch', 'Assign watchers at dusk, then carry the lantern through a walled village.', { players: ['solo'], story: true }],
-  ['/pass/', 'The Pass', 'Run six dinner services in your late aunt’s restaurant.', { players: ['solo'], story: true }],
-  ['/glance/', 'Glance', 'Work the night desk through a stormy week and read what the keepers saw.', { players: ['solo'], story: true }],
-  ['/rope/', 'The Rope', 'Lead five people up a mountain and back.', { players: ['solo'], story: true }],
+  ['/murmur/', 'The Two Voices', 'Be a voice in Dilan’s or Halil’s head. You suggest and they decide.', { players: ['solo'], story: true }],
+  ['/stairwell/', 'The Stairwell', 'Make deliveries and earn the residents’ votes for a caretaker’s bonus.', { players: ['solo'], story: true }],
+  ['/watch/', 'The Night Watch', 'Post watchers at dusk and carry the lantern to guard a walled village.', { players: ['solo'], story: true }],
+  ['/pass/', 'The Pass', 'Assign jobs in your aunt’s kitchen and earn enough to pay the bank.', { players: ['solo'], story: true }],
+  ['/glance/', 'Glance', 'Read the keepers’ reports and decide how much water to let downstream.', { players: ['solo'], story: true }],
+  ['/rope/', 'The Rope', 'Lead five people up a mountain and decide when to turn back together.', { players: ['solo'], story: true }],
 ];
 
 // The story games: the main games marked `story`. The people in them are simulated and can say no.

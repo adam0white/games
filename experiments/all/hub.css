@@ -52,14 +52,14 @@ main { padding-bottom: 56px; }
 .motion.off .ico { clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .motion.off { color: var(--dim); }
 .motion[aria-pressed="true"]:not(#motion) { background: var(--paper); border-color: var(--paper); color: #14151c; font-weight: 600; }
-/* List and Motion side by side. List's mark is three lines; pressed, it is filled like a pressed filter. */
+/* List and Motion side by side. The view button shows the layout it opens. */
 .tools { display: flex; gap: 6px; flex: none; }
 @media (min-width: 700px) {
   .head .count { min-width: max-content; }
   .tools { order: 1; }
 }
-.view .ico { clip-path: none; background: linear-gradient(currentColor 0 0) 0 1px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 6px / 100% 2.5px no-repeat, linear-gradient(currentColor 0 0) 0 11px / 100% 2.5px no-repeat; }
-.view.off .ico { clip-path: none; }
+.view .ico { width: 16px; height: 14px; clip-path: none; border: 1.5px solid currentColor; border-radius: 3px; background: linear-gradient(currentColor 0 0) 50% 75% / 70% 1.5px no-repeat; }
+.view.off .ico { clip-path: none; border: 0; background: linear-gradient(currentColor 0 0) 0 1px / 5px 5px no-repeat, linear-gradient(currentColor 0 0) 0 8px / 5px 5px no-repeat, linear-gradient(currentColor 0 0) 100% 3px / 8px 1.5px no-repeat, linear-gradient(currentColor 0 0) 100% 10px / 8px 1.5px no-repeat; }
 .view.off { color: var(--paper); }
 /* Motion: a knob in a track, right and amber while the previews move, left and grey while they are still. */
 #motion .ico, #motion.off .ico { width: 26px; height: 16px; clip-path: none; border-radius: 99px; background: radial-gradient(circle at 18px 8px, #14151c 0 5.5px, transparent 6px), var(--amber); }
@@ -119,6 +119,18 @@ a.top-acct:hover { background: #ffffff14; }
 .go { align-self: flex-start; margin-top: 10px; padding: 13px 26px; border-radius: 99px; background: var(--amber); color: #1a1408; font: 600 16px/1 var(--sans); }
 .card:hover .go { background: #ffe6bf; }
 
+/* List uses its bottom padding. Trailer gives the warning a line above the preview inside the same card height. */
+.needs-3d { color: var(--amber); font: 500 12px/24px var(--sans); text-align: center; white-space: nowrap; }
+#main[data-look="list"] .needs-3d { position: absolute; inset: auto 6px 0; font-size: 11px; line-height: 14px; }
+.trailer .needs-3d { flex: none; }
+@media (max-width: 699px) {
+  .trailer .slide:has(> .needs-3d) .shot { height: calc(var(--h) - 24px); }
+}
+@media (min-width: 700px) {
+  .trailer .needs-3d { position: absolute; inset: 0 0 auto; }
+  .trailer .slide:has(> .needs-3d) .shot { top: 24px; }
+}
+
 @media (max-width: 699px) {
   .head { margin-top: 16px; }
   .who { order: 3; flex-basis: 100%; }
@@ -152,34 +164,30 @@ a.top-acct:hover { background: #ffffff14; }
 /* Look: trailer. One game at a time. On a phone the picture fills the slide's width, only the name and Play lie over its
    bottom (on a short gradient), and the line and who plays are under it. From 700 px the 4:5 picture is whole on the
    right over a blurred copy of itself, and the words are on the left, off the picture. */
-.trailer { position: relative; max-width: 960px; margin: 0 auto; --h: clamp(232px, 100svh - 300px, 640px); }
+.trailer { position: relative; max-width: 960px; margin: 0 auto; --h: clamp(232px, 100svh - 300px, 640px); --over: 64px; }
 .trailer .slide { flex-direction: column; border-radius: 22px; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .trailer .slide:hover { background: var(--card); }
+.trailer .slide:active { transform: none; }
 .trailer .probe { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
 .trailer .shot { position: relative; width: 100%; height: var(--h); aspect-ratio: auto; }
 .trailer .shot img { object-position: 50% var(--focus, 50%); }
 .trailer .shot::after { content: ''; position: absolute; inset: auto 0 0; height: 80px; background: linear-gradient(#0b0d1400, #0b0d14d0); }
-/* OVER in hub.js is the first row's height: the name and Play sit over the bottom of the picture. */
-.trailer .text { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 64px; align-content: start; align-items: center; gap: 4px 12px; margin-top: -64px; padding: 0 14px 14px; min-height: var(--text, 0px); }
+/* The name and Play sit over the bottom of the picture. The fit measurement reads this margin. */
+.trailer .text { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 64px; align-content: start; align-items: center; gap: 4px 12px; margin-top: calc(-1 * var(--over)); padding: 0 14px 14px; min-height: var(--text, 0px); }
 .trailer .name { grid-area: 1 / 1; font-size: clamp(28px, 7vw, 46px); text-shadow: 0 1px 8px #000; }
-.trailer .go { grid-area: 1 / 2; align-self: center; margin: 0; padding: 12px 22px; }
+.trailer .go { grid-area: 1 / 2; align-self: center; display: grid; place-items: center; min-height: 44px; margin: 0; padding: 12px 22px; }
 .trailer .line, .trailer .meta { grid-column: 1 / -1; }
 .trailer .line { grid-row: 2; margin-top: 6px; } .trailer .meta { grid-row: 3; margin-top: 0; padding-top: 2px; }
 .meta .how { flex-basis: 100%; } /* who plays on its own row, so one way and four ways take the same room */
 .trailer .line { font-size: 15px; color: var(--paper); }
-/* The strip under the Trailer has one picture per game in the filter. The game showing is outlined in amber and
-   lifted. The others are dimmed. The strip is one row (owner, 2026-12-04: "Keep games one line there, so the daily is
-   also above the fold on mobile"). The picks share the width: 44 px each where there is room, narrower on a phone
-   (43 px at 390, 35 at 320, always 52 tall), so nine fit with none cut off and the row does not scroll. At 44 px fixed
-   it was 3 to 21 px too wide on most iPhones and slid under the finger (owner, 2026-12-15: "a weird scroll"). A longer
-   list than fits at 35 px scrolls sideways; hub.js keeps the game showing in view. Swiping the picture turns the games too. */
+/* The game showing is outlined in amber. Picks wrap into a second row when needed on phones. */
 .dots { display: flex; flex-wrap: nowrap; justify-content: safe center; gap: 0; margin-top: 6px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
 .dots::-webkit-scrollbar { display: none; }
 @media (max-width: 699px) { .dots { margin-inline: -16px; } }
-.dot { position: relative; flex: 0 1 44px; min-width: 35px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
-.thumb { position: absolute; left: 50%; top: 50%; width: min(36px, calc(100% - 5px)); height: 45px; translate: -50% -50%; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .55; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, transform .15s, border-color .15s; }
+.dot { position: relative; flex: 0 0 44px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.thumb { position: absolute; left: 50%; top: 50%; width: min(36px, calc(100% - 5px)); aspect-ratio: 1; translate: -50% -50%; border-radius: 7px; border: 1px solid var(--line); background: #171a26 center / cover no-repeat; opacity: .78; display: grid; place-items: center; font-size: 18px; color: #ffd9a088; transition: opacity .15s, border-color .15s; }
 .dot:hover .thumb { opacity: .85; }
-.dot[aria-pressed="true"] .thumb { opacity: 1; border: 2px solid var(--amber); transform: scale(1.12); }
+.dot[aria-pressed="true"] .thumb { opacity: 1; border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
 .turn { display: none; position: absolute; top: calc(var(--h) / 2 - 24px); width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: #0b0d14b3; color: var(--paper); cursor: pointer; }
 .turn::before { content: ''; position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: translate(-30%, -50%) rotate(45deg); }
 .turn.next::before { transform: translate(-70%, -50%) rotate(-135deg); }
@@ -199,7 +207,7 @@ a.top-acct:hover { background: #ffffff14; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
 /* Ten or more games on a phone: two rows of at most eight, the second centred. Nothing scrolls. One row from 700 px. */
-@media (max-width: 699px) { .dots.two { flex-wrap: wrap; justify-content: center; } .dots.two .dot { flex: 0 0 min(44px, 12.5%); height: 44px; } .dots.two .thumb { height: 38px; } }
+@media (max-width: 699px) { .dots.two { flex-wrap: wrap; justify-content: center; } .dots.two .dot { height: 44px; } }
 /* A phone on its side: little height, so the page's head is small and the slide's line is left out. */
 @media (max-height: 500px) and (min-width: 560px) {
   .top { padding-top: 10px; } .top h1 { font-size: 26px; } .title p { display: none; }
@@ -211,7 +219,6 @@ a.top-acct:hover { background: #ffffff14; }
    its small picture. A first visit has none, and it takes no room. */
 .cont { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0 0 8px; }
 .cont-h { flex: none; font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
-/* The label, and under it the days in a row from the second day on: inside the row's 44 px, so it adds no height. */
 .cont-head { flex: none; display: flex; flex-direction: column; gap: 4px; }
 .cont-day { font: 500 11px/1.2 var(--sans); color: var(--amber); opacity: .85; white-space: nowrap; }
 .cont-list { display: flex; flex: 1 1 auto; gap: 8px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -222,17 +229,20 @@ a.top-acct:hover { background: #ffffff14; }
 @media (max-width: 699px) { .cont-list { margin-right: calc(-1 * max(16px, env(safe-area-inset-right))); padding-right: max(16px, env(safe-area-inset-right)); } }
 
 /* Under "With a friend": three two-player small games in one line. The names give way (an ellipsis) before the line wraps. */
-.also { display: flex; align-items: center; gap: 6px; height: 44px; margin: 0; overflow: hidden; font: 500 13px/1 var(--sans); }
+.also { display: flex; align-items: center; gap: 6px; height: 44px; margin: 0; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; font: 500 13px/1 var(--sans); }
+.also::-webkit-scrollbar { display: none; }
 .also-h { flex: none; color: var(--dim); }
-.also-game { flex: 0 1 auto; min-width: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: 99px; background: #0000002e; color: var(--amber); line-height: 42px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.also-game { flex: none; min-width: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: 99px; background: #0000002e; color: var(--amber); line-height: 42px; text-decoration: none; white-space: nowrap; }
 .also-game:hover { background: #ffffff14; }
+.also-game:focus-visible { outline-offset: -3px; }
 @media (max-width: 359px) { .also { gap: 4px; } .also-game { padding: 0 7px; } }
-@media (min-width: 700px) { .also { justify-content: center; } }
+@media (min-width: 700px) { .also { justify-content: safe center; } }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } .card:hover, .card:active { transform: none; } }
 
 /* Before the script draws the cards (or when it never arrives): a plain list of the games, in a box as tall as the screen so nothing jumps. */
 #main:not([data-look]) { min-height: 100vh; }
+#main:not([data-look]) .plain { visibility: hidden; animation: late 0s 4s both; }
 /* What follows the games stays out of sight until the cards are drawn (their height is not known before), so it does
    not jump into view. Should the script never arrive, it shows after four seconds. */
 section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
@@ -262,7 +272,7 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
   .games-page .who { order: 0; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
   .games-page .tools { order: 1; }
   .games-page .count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* Moving previews have their switch in Settings; List is its three lines alone, named for a screen reader. */
+  /* Moving previews have their switch in Settings. The view button shows its icon and keeps its accessible name. */
   .games-page #motion, .games-page #motion[hidden] { display: none !important; }
   .games-page #view, .games-page #view[hidden] { width: 44px; padding: 0; justify-content: center; }
   .games-page #view span:not(.ico) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -276,7 +286,7 @@ section:has(#main:not([data-look])) ~ * { animation: late 0s 4s both; }
   .games-page:has(#main[data-look="list"]) .head { flex-wrap: wrap; justify-content: flex-end; } .games-page:has(#main[data-look="list"]) .tools { position: static; }
 }
 /* A short phone: the picture keeps its room and the facts under the line give theirs. On its side, the Continue row too. */
-@media (max-width: 699px) and (max-height: 620px) { .games-page .trailer .meta { display: none; } .games-page .trailer .text { gap: 2px 12px; grid-template-rows: 58px; margin-top: -58px; } }
+@media (max-width: 699px) and (max-height: 620px) { .games-page .trailer { --over: 40px; } .games-page .trailer .meta { display: none; } .games-page .trailer .text { gap: 2px 12px; grid-template-rows: 58px; } }
 @media (max-height: 500px) { .games-page .head { margin: 0 0 6px; } .games-page .cont { display: none; } }
 /* A wide, tall screen: the room sits in the middle of it rather than at the top. */
 @media (min-width: 900px) { .games-page #games { padding-top: 4px; } }

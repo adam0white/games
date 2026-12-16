@@ -9,7 +9,7 @@
 //   new page  -> OLD/move/#ack=N&d=D&to=T        (after importSite; the report shows first if a save was kept)
 //   old page  -> NEW + T                         (the old address drops the lab records it handed over and notes
 //                                                 what it sent, so a later visit carries only what changed)
-import { DONE, QUEUE, encodeSite, collectSite, digest, importSite, isEmpty, isNew, isOld, MOVE_PATH, NEW, OLD, PULL, safeTarget, SENT, unpack } from './move.js';
+import { alreadyMoved, DONE, QUEUE, encodeSite, collectSite, digest, importSite, isEmpty, isNew, isOld, moveDigest, MOVE_PATH, NEW, OLD, PULL, resetKey, safeTarget, SENT, unpack } from './move.js';
 
 const tr = (() => { try { return (localStorage.getItem('kit:lang') ?? navigator.language ?? '').toLowerCase().startsWith('tr'); } catch { return false; } })();
 const T = tr ? {
@@ -17,25 +17,31 @@ const T = tr ? {
   kept: list => `Burada zaten kaydı olan oyunlar korundu: ${list}.`,
   brought: n => `${n} oyunun kaydı taşındı.`,
   left: 'Bazı büyük kayıtlar otomatik taşınamadı; eski adreste kalıyorlar.',
+  changed: 'Kayıt değişti. Yeniden bakıp seç.',
+  refused: list => `Şu oyunların kayıtları güvenle değiştirilemedi. İki adresteki kopyalar da duruyor: ${list}.`,
   go: 'Devam et',
   failed: 'Kayıtlar taşınamadı. Eski adresteki kayıtların silinmedi.',
   pull: 'Eski adresteki kayıtlarımı getir',
-  intro: 'Daha önce play.adamwhite.work adresinde oynadıysan kayıtlarını buraya getirebilirsin.',
-  choose: 'Bu oyunların kaydı iki adreste de var. Buradaki korundu; istersen eskisini seç:',
+  intro: 'Eski adreste oynadıysan kayıtlarını buraya getirebilirsin.',
+  choose: 'Bu oyunlar için eski adresteki kaydı seçebilirsin.',
   pair: (name, here, old) => `${name}: burada ${here}, eski adreste ${old}.`,
+  afterReset: (name, old) => `${name}: bu tarayıcıda sıfırlandı. Eski adreste ${old}.`,
   useOld: name => `${name}: eski adresteki kaydı kullan`,
-  progress: p => (p.at ? `${{ night: 'gece', day: 'gün', level: 'seviye', turn: 'tur', round: 'tur', floor: 'kat' }[p.at[0]]} ${p.at[1]}` : `${p.items} kayıt`),
+  progress: p => (p.at ? `${{ night: 'gece', day: 'gün', level: 'seviye', turn: 'tur', round: 'tur', floor: 'kat', lesson: 'ders' }[p.at[0]]} ${p.at[1]}` : `${p.items} kayıt`),
 } : {
   moving: 'Moving your saves to pocketpicnic.party…',
   kept: list => `Kept the saves already here for: ${list}.`,
-  brought: n => `Brought saves for ${n} ${n === 1 ? 'game' : 'games'}.`,
+  brought: n => `Brought saved data for ${n} ${n === 1 ? 'game' : 'games'}.`,
   left: 'Some large saves could not move on their own; they stay at the old address.',
+  changed: 'A save changed. Review it and choose again.',
+  refused: list => `These saves could not be safely replaced. Both addresses keep their copies: ${list}.`,
   go: 'Continue',
   failed: 'Your saves could not be moved. Nothing at the old address was deleted.',
   pull: 'Bring my saves from the old address',
-  intro: 'If you played at play.adamwhite.work before, you can bring your saves here.',
-  choose: 'These games have a save at both addresses. The one here was kept; you can take the old one instead:',
+  intro: 'If you played at the old address, you can bring your saves here.',
+  choose: 'You can choose a save from the old address for these games.',
   pair: (name, here, old) => `${name}: ${here} here, ${old} at the old address.`,
+  afterReset: (name, old) => `${name}: reset in this browser. The old address has ${old}.`,
   useOld: name => `${name}: use the old address's save`,
   progress: p => (p.at ? `${p.at[0]} ${p.at[1]}` : `${p.items} saved ${p.items === 1 ? 'item' : 'items'}`),
 };
@@ -62,10 +68,10 @@ async function onOld() {
     if (!/^[a-f0-9]{32}$/.test(pull)) return go(NEW + '/');
     const to = safeTarget(h.get('to')), i = Number(h.get('i'));
     say(T.moving);
-    const site = await encodeSite(await collectSite());
+    const payload = await collectSite(), stable = await moveDigest(payload), site = await encodeSite(payload);
     if (!Number.isInteger(i) || i < 0 || i >= Math.max(1, site.parts.length)) return go(NEW + to);
     const part = site.parts[i] ?? '';
-    return go(`${NEW}${MOVE_PATH}#nonce=${pull}&i=${i}&n=${site.parts.length}&d=${site.digest}&left=${enc(site.left.join(','))}&to=${enc(to)}&c=${part}`);
+    return go(`${NEW}${MOVE_PATH}#nonce=${pull}&i=${i}&n=${site.parts.length}&d=${site.digest}&s=${stable}&left=${enc(site.left.join(','))}&to=${enc(to)}&c=${part}`);
   }
   const ack = h.get('ack');
   if (ack !== null) {
@@ -74,10 +80,15 @@ async function onOld() {
     // here too and may be sent from both addresses; the next visit carries what changed.
     const to = safeTarget(h.get('to'));
     try {
-      if (/^[a-f0-9]{32}$/.test(ack) && (await encodeSite(await collectSite())).digest === h.get('d')) {
-        localStorage.removeItem(QUEUE);
-        const now = await encodeSite(await collectSite());
-        localStorage.setItem(SENT, JSON.stringify({ at: new Date().toISOString(), d: now.digest }));
+      if (/^[a-f0-9]{32}$/.test(ack)) {
+        const snapshot = await collectSite(), stable = await moveDigest(snapshot);
+        const wire = await encodeSite({ ...snapshot, indexedDB: { ...snapshot.indexedDB } });
+        const matched = wire.digest === h.get('d');
+        if (matched && localStorage.getItem(QUEUE) === (snapshot.localStorage[QUEUE] ?? null)) {
+          localStorage.removeItem(QUEUE);
+          delete snapshot.localStorage[QUEUE];
+        }
+        if (stable === h.get('s') || matched) localStorage.setItem(SENT, JSON.stringify({ at: new Date().toISOString(), d: await moveDigest(snapshot) }));
       }
     } catch (error) { console.error(error); }
     return go(NEW + to);
@@ -85,17 +96,15 @@ async function onOld() {
   // A page (or /move/#to=T from the notice): send the player on, carrying saves only if there is something new.
   const to = location.pathname === MOVE_PATH ? safeTarget(h.get('to') ?? '/') : safeTarget(location.pathname + location.search + location.hash);
   say(T.moving);
-  let site = null;
-  try { const payload = await collectSite(); if (!isEmpty(payload)) site = await encodeSite(payload); } catch (error) { console.error(error); }
-  let sent = null; try { sent = JSON.parse(localStorage.getItem(SENT) ?? 'null'); } catch { /* none */ }
-  if (!site || sent?.d === site.digest) return go(NEW + to);
+  const payload = await collectSite();
+  if (isEmpty(payload) || await alreadyMoved(payload)) return go(NEW + to);
   return go(`${NEW}${MOVE_PATH}#start=1&to=${enc(to)}`);
 }
 
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-const startPull = (to, replace = []) => {
+const startPull = (to, replace = [], expected = {}) => {
   const n = nonce();
-  sessionStorage.setItem(PULL, JSON.stringify({ nonce: n, to, parts: [], replace }));
+  sessionStorage.setItem(PULL, JSON.stringify({ nonce: n, to, parts: [], replace, expected }));
   go(`${OLD}${MOVE_PATH}#pull=${n}&i=0&to=${enc(to)}`);
 };
 
@@ -119,17 +128,25 @@ async function onNew() {
     try {
       if (n > 0) {
         if (await digest(text) !== h.get('d')) throw new Error('move digest differs');
-        report = { ...(await importSite(await unpack(text), localStorage, { replace: state.replace ?? [] })), left };
+        report = await importSite(await unpack(text), localStorage, { replace: state.replace ?? [], expected: state.expected, left });
       }
       localStorage.setItem(DONE, JSON.stringify({ at: new Date().toISOString(), from: OLD, ...report }));
     } catch (error) { console.error(error); say(T.failed); return land(NEW + state.to, 2500); }
-    const lines = [], onward = `${OLD}${MOVE_PATH}#ack=${state.nonce}&d=${h.get('d')}&to=${enc(state.to)}`;
+    const stable = /^[a-f0-9]{64}$/.test(h.get('s') ?? '') ? h.get('s') : '';
+    const lines = [], onward = `${OLD}${MOVE_PATH}#ack=${state.nonce}&d=${h.get('d')}&s=${stable}&to=${enc(state.to)}`;
     if (report.brought.length) lines.push(T.brought(report.brought.length));
     if (report.left.length) lines.push(T.left);
-    if (!report.keptDetail?.length && !report.left.length) return go(onward);
+    const refused = [...new Set(report.refused ?? [])];
+    if (refused.some(slug => report.choiceHashes[slug])) lines.push(T.changed);
+    const unavailable = refused.filter(slug => !report.choiceHashes[slug]);
+    if (unavailable.length) {
+      const named = await names();
+      lines.push(T.refused(unavailable.map(slug => named[slug] ?? slug).join(', ')));
+    }
+    if (!report.keptDetail?.length && !report.left.length && !report.refused?.length) return go(onward);
     say(lines.join(' '));
     // A save was kept here: the player may take the old one instead (no timer; the same choice stays on /move/).
-    if (report.keptDetail?.length) await choices(report.keptDetail);
+    if (report.keptDetail?.length) await choices(report.keptDetail, report.choiceHashes);
     return land(onward, report.keptDetail?.length ? 0 : 6000);
   }
   return manual();
@@ -148,16 +165,21 @@ async function names() {
   try { return Object.fromEntries((await (await fetch('/kit/games.json', { credentials: 'omit' })).json()).games.map(g => [g.slug, g.name])); } catch { return {}; }
 }
 // One line and one button per game whose save here was kept. A press pulls again and swaps that game's save.
-async function choices(kept) {
+async function choices(kept, hashes = {}) {
   const named = await names(), list = document.createElement('div');
   list.className = 'move-choices';
   list.append(Object.assign(document.createElement('p'), { textContent: T.choose }));
   for (const { slug, here, old } of kept) {
     const name = named[slug] ?? slug;
-    list.append(Object.assign(document.createElement('p'), { textContent: T.pair(name, T.progress(here), T.progress(old)) }));
+    const afterReset = here.items === 0 && localStorage.getItem(resetKey(slug)) !== null;
+    const line = afterReset ? T.afterReset(name, T.progress(old)) : T.pair(name, T.progress(here), T.progress(old));
+    list.append(Object.assign(document.createElement('p'), { textContent: line }));
     const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.useOld(name) });
     button.dataset.slug = slug;
-    button.addEventListener('click', () => { say(T.moving); startPull(MOVE_PATH, [slug]); });
+    button.addEventListener('click', () => {
+      if (!hashes[slug]) { say(T.refused(name)); return; }
+      say(T.moving); startPull(MOVE_PATH, [slug], { [slug]: hashes[slug] });
+    });
     list.append(button);
   }
   document.body.append(list);
@@ -167,7 +189,7 @@ async function choices(kept) {
 async function manual() {
   say(T.intro);
   let done = null; try { done = JSON.parse(localStorage.getItem(DONE) ?? 'null'); } catch { /* none */ }
-  if (done?.keptDetail?.length) await choices(done.keptDetail);
+  if (done?.keptDetail?.length) await choices(done.keptDetail, done.choiceHashes);
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: T.pull });
   button.addEventListener('click', () => startPull('/'));
   status.after(button);

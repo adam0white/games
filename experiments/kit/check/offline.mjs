@@ -281,6 +281,25 @@ await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record on
   await context.close();
 });
 
+await ok('a first offline visit to Daily and You starts their controls from the precache', async () => {
+  const { context, page } = await phone();
+  try {
+    await page.goto(`${NEW}/`);
+    await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
+    await context.setOffline(true);
+    await page.goto(`${NEW}/today/?lang=tr`);
+    await page.waitForFunction(() => document.documentElement.lang === 'tr' && !!document.querySelector('#rooms [data-room="today"][aria-current="page"]'));
+    await page.goto(`${NEW}/you/?lang=tr`);
+    await page.waitForFunction(() => window.youState?.().view === 'guest' || window.youState?.().view === 'nokeys');
+    await page.locator('#save-file').setInputFiles({ name: 'lantern.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      format: 'play-save-export/1', game: 'lantern', localStorage: { 'lantern-night': '6' }, indexedDB: {},
+    })) });
+    await page.locator('#local-games [data-slug="lantern"]').waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('lantern-night')), '6');
+    assert.deepEqual(page.errors, []);
+  } finally { await context.close(); }
+});
+
 await ok('(4) a deploy online: every file from the network on the next load, as without the worker', async () => {
   const { context, page } = await phone();
   await page.goto(`${NEW}/`); await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true)); await settle(page);

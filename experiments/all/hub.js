@@ -15,39 +15,41 @@
 // a phone plays none. A visitor who asks for less motion or less data (prefers-reduced-motion, Save-Data, prefers-reduced-data)
 // gets stills by default and no loop is fetched, but Motion still works: a press plays the loops, and the choice is kept.
 import { MAIN } from '/experiments/catalog.js';
-import { SMALL } from '/small/catalog.js';
+import { SMALL, playersOf as pocketPlayers } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
 import { rooms } from '/all/rooms.js';
 import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
-import { artFrame, fillArt } from '/today/art.js';
-import { siteName } from './site.js';
+import { iconUrl } from './icons.js';
+import { picnicSelection, siteName, visitWrite } from './site.js';
 import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, OPENED, SEEN, STREAK } from './played.js';
 
 const W = words({
   en: {
     title: 'Pick a game', sub: 'Browser games for a phone or a computer. Nothing to install: pick one and play.', skip: 'Skip to the games',
-    list: 'List', motion: 'Motion', motionLess: 'Still because your device asks for less motion or less data. Press to play.',
+    list: 'List', cards: 'Cards', motion: 'Motion', motionLess: 'Still because your device asks for less motion or less data. Press to play.',
     whoLabel: 'Show games by who plays', 'who.all': 'All', 'who.solo': 'Solo', 'who.friend': 'With a friend', 'who.online': 'Online', 'who.story': 'Story', gamesLabel: 'Games',
     countAll: 'All {n} games', countSome: '{n} of {all} games',
     pSolo: 'Solo', pBot: 'vs bot', pPhone: '2 on one phone', pFriends: 'Friends by link', pOnline: 'Online',
     alsoSmall: 'Pocket games:', alsoSmallLabel: 'Two-player pocket games',
     trailerLabel: 'The games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
+    needs3d: 'Needs 3D graphics, which are off in this browser',
     sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', enOnly: 'English only',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row',
     keysOk: 'Keyboard', played: 'Played',
   },
   tr: {
     title: 'Bir oyun seç', sub: 'Telefonda ya da bilgisayarda oynanan tarayıcı oyunları. Kurulum yok: birini seç ve oyna.', skip: 'Oyunlara geç',
-    list: 'Liste', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
+    list: 'Liste', cards: 'Kartlar', motion: 'Hareket', motionLess: 'Cihazın daha az hareket ya da daha az veri istediği için sabit. Oynatmak için bas.',
     whoLabel: 'Oyunları kimin oynadığına göre göster', 'who.all': 'Hepsi', 'who.solo': 'Tek', 'who.friend': 'Arkadaşla', 'who.online': 'Çevrim içi', 'who.story': 'Hikâye', gamesLabel: 'Oyunlar',
     countAll: '{n} oyunun hepsi', countSome: '{all} oyundan {n} tanesi',
     pSolo: 'Tek kişilik', pBot: 'Bota karşı', pPhone: 'Tek telefonda 2 kişi', pFriends: 'Davet bağlantısıyla', pOnline: 'Çevrim içi',
     alsoSmall: 'Cep oyunları:', alsoSmallLabel: 'İki kişilik cep oyunları',
     trailerLabel: 'Oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
+    needs3d: '3B grafik gerekiyor, bu tarayıcıda kapalı',
     sayNo: 'İnsanlar hayır diyebilir', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', enOnly: 'Yalnızca İngilizce',
     // The Continue row (2026-12-09): this Turkish has not been read by a native speaker.
     cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste',
@@ -59,11 +61,16 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 
 // The owner's pick (2026-11-29): "Delete Wall. Default to trailer." Trailer is the default and List the other look.
-// A stored 'stage' (the look before Trailer) or 'wall' (deleted) is read as 'trailer'. index.html does the same before
-// it preloads the first picture.
+// A stored 'stage' (the look before Trailer) or 'wall' (deleted) is read as 'trailer'. site.js preloads the Trailer still.
 try { if (['stage', 'wall'].includes(localStorage.getItem('all:set:look'))) localStorage.setItem('all:set:look', 'trailer'); } catch { /* storage blocked: the default holds */ }
 const set = settings('all', { look: { values: ['trailer', 'list'], def: 'trailer' }, previews: { values: ['moving', 'still'], def: 'moving' } });
-const val = id => set.get(id), pick = (id, v) => set.set(id, v); // the kit holds a choice for the visit where storage is blocked
+const selection = picnicSelection(location.search, history.state);
+let visitLook = selection.explicitGame ? 'trailer' : (history.state?.picnicLook && selection.look) || set.get('look');
+const val = id => id === 'look' ? visitLook : set.get(id);
+const pick = (id, v) => {
+  if (id === 'look') { visitLook = v; visitWrite('hub:picnic:look', v); }
+  set.set(id, v);
+};
 const less = [matchMedia('(prefers-reduced-motion: reduce)'), matchMedia('(prefers-reduced-data: reduce)')];
 const forced = () => less.some(q => q.matches) || navigator.connection?.saveData === true; // the device asks for stills
 // Motion: the visitor's own press wins, on this visit and later ones. Without one, the loops play unless the device asks
@@ -78,18 +85,22 @@ const fine = matchMedia('(hover: hover) and (pointer: fine)');
 // How a game is played: the catalog's words (MAIN entries, fourth item, `players`).
 const WAYS = ['solo', 'same-phone', 'friend-link', 'online'];
 const games = MAIN.map(([href, title, line, more]) => { const slug = slugOf(href); return { href, title, line, slug, has: PREVIEWS.has(slug), players: WAYS.filter(w => (more?.players || []).includes(w)), story: !!more?.story, name: more?.trTitle, ...(FACTS[slug] || {}) }; });
+const withFriend = ways => ways.some(way => way === 'same-phone' || way === 'friend-link');
 // Keep each filter in the address so it survives Play and Back.
 const WHO = {
   all: games,
   solo: games.filter(g => g.players.includes('solo')),
-  friend: games.filter(g => g.players.some(p => p === 'same-phone' || p === 'friend-link')),
+  friend: games.filter(g => withFriend(g.players)),
   online: games.filter(g => g.players.includes('online')),
   story: games.filter(g => g.story),
 };
 // The filter's values before round 2 (Single player, Multiplayer) still open the nearest filter; the address is rewritten below.
 const OLD_WHO = { single: 'solo', multi: 'friend' };
-const asked = new URLSearchParams(location.search).get('who') || 'all';
-let who = (w => Object.hasOwn(WHO, w) ? w : 'all')(OLD_WHO[asked] || asked);
+const asked = selection.who;
+const allows = (filter, slug) => WHO[filter].some(g => g.slug === slug);
+const explicitGame = selection.explicitGame && games.some(g => g.slug === selection.slug);
+let who = Object.hasOwn(WHO, OLD_WHO[asked] ?? asked) ? OLD_WHO[asked] ?? asked : 'all';
+if (!WHO[who].length || (explicitGame && !allows(who, selection.slug))) who = 'all';
 const shown = () => WHO[who];
 const tr = () => W.lang() === 'tr';
 // A game reads the language from its address, so a Turkish visitor gets Turkish there even where storage is blocked.
@@ -98,9 +109,7 @@ const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
 function address() {
   try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
 }
-// ?who=single opens Solo, and the address says so. An address that names a language is written in this page's form
-// (none for English): Back to a ?lang=tr address after English was chosen on another page shows English (kit/i18n.js).
-if (Object.hasOwn(OLD_WHO, asked) || new URLSearchParams(location.search).has('lang')) address();
+if (who !== asked || (who !== 'all' && !selection.explicitWho) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
 // The name the game itself shows in this language (Lantern is Fener in Turkish), so the card and the game agree.
 const nameOf = game => (tr() && game.name) || game.title;
@@ -119,16 +128,24 @@ const playersOf = game => {
 };
 // The game showing in the Trailer look. It is kept in the history entry, so a reload or Back returns to the same game.
 // `wanted` is the game the visitor last saw turn up; a filter without it shows its own first game but keeps `wanted`.
-const savedFeatured = history.state?.featured;
-let featured = games.some(g => g.slug === savedFeatured) ? savedFeatured : shown()[0]?.slug;
-let wanted = featured;
-const keepFeatured = () => { wanted = featured; try { history.replaceState({ ...history.state, featured }, ''); } catch { /* the game still shows for this visit */ } };
+const savedFeatured = selection.slug;
+let wanted = games.some(g => g.slug === savedFeatured) ? savedFeatured : shown()[0]?.slug;
+let featured = wanted;
+const keepView = () => {
+  visitWrite('hub:picnic:who', who); visitWrite('hub:picnic:game', featured);
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.has('g')) url.searchParams.set('g', featured);
+    history.replaceState({ ...history.state, featured, picnicWho: who, picnicLook: val('look') }, '', url);
+  } catch { /* the game still shows for this visit */ }
+};
+const keepFeatured = () => { wanted = featured; keepView(); };
 
 // ---------- the pictures ----------
 // A still that holds its place before it loads (width and height set, a fixed box in the stylesheet). The loop is added
 // over it only while the card is the one playing. `sizes` lets a small picture take the small file.
 const srcsetOf = (slug, big) => `/all/previews/${slug}-s.webp 200w, /all/previews/${slug}-m.webp 320w, /all/previews/${slug}.webp 640w${big && LARGE.has(slug) ? `, /all/previews/${slug}-l.webp 960w` : ''}`;
-// The sizes of the first picture in each look: the same words as the preload script in index.html (the check compares them).
+// The sizes of the first picture in each look: the same words as the preload in site.js (the check compares them).
 const LIST_SIZES = '(min-width: 700px) 120px, 84px';
 function shot(game, { eager = false, sizes, big = false }) {
   const box = el('span', 'shot');
@@ -267,19 +284,34 @@ function heat(card) {
 }
 
 // ---------- the two looks ----------
+const NEEDS_3D = new Set(['kitchen', 'cinderhill']);
+let graphics3D;
+function canDraw3D() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    try { return !gl.isContextLost(); }
+    finally { gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  } catch { return false; }
+}
 function card(game, i, sizes, opts) {
   const a = el('a', 'card game'); a.href = (game.play || game.href) + langQuery(); a.dataset.slug = game.slug;
   const pic = shot(game, { eager: i === 0, sizes, big: !!opts?.lead });
   if (game.focus != null) pic.style.setProperty('--focus', `${game.focus}%`);
-  a.append(pic, words3(game, opts)); heat(a); return a;
+  a.append(pic, words3(game, opts));
+  if (NEEDS_3D.has(game.slug) && typeof requestAnimationFrame === 'function') {
+    // The first frame can paint the card before creating a graphics context.
+    graphics3D ??= new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(canDraw3D()))));
+    graphics3D.then(ok => { if (!ok && a.isConnected) a.prepend(el('span', 'needs-3d', t('needs3d'))); });
+  }
+  heat(a); return a;
 }
 // TRAILER_SIZES: also in index.html. From 700 px the picture is whole beside the words, at most 512 px wide.
 // SLIDE: how long a game shows when its loop's length cannot be read. A loop under TWICE ms plays twice.
 const TRAILER_SIZES = '(min-width: 700px) 512px, 94vw', SLIDE = 5200, TWICE = 4500, AHEAD = 1400;
 const FLOOR = 140; // the Trailer picture's least height on a phone held upright
-const OVER = 64; // on a phone, the height of the Trailer's name and Play row over the bottom of the picture (hub.css)
 let endTrailer = null; // stops the Trailer look's timer and listeners when the page is drawn again
-let autoTurn = true;
+let autoTurn = !selection.explicitGame;
 const LOOKS = {
   // A quiet list with a small picture beside each game and the full line.
   list(box) {
@@ -296,7 +328,7 @@ const LOOKS = {
   trailer(box) {
     const list = shown(); if (!list.length) return;
     let at = Math.max(0, list.findIndex(g => g.slug === wanted)), timer = 0, held = false;
-    featured = list[at].slug; // a filter without the wanted game starts at its first, and remembers the wanted one
+    let down = null, swiped = false;
     const wrap = el('div', 'trailer'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-roledescription', 'carousel'); wrap.setAttribute('aria-label', t('trailerLabel'));
     const slide = g => { const a = card(g, 0, TRAILER_SIZES, { big: true, lead: true }); a.classList.add('slide'); a.draggable = false; return a; };
     const stage = el('div', 'slidebox'); stage.append(slide(list[at]));
@@ -307,23 +339,26 @@ const LOOKS = {
     const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); reveal(); };
     const show = (i, manual) => {
       i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { autoTurn = false; dropEarly(); }
-      if (i === at) return;
+      if (i === at) { if (manual) keepFeatured(); return; }
       const inCard = stage.contains(document.activeElement), inDots = dots.contains(document.activeElement);
       at = i; featured = list[at].slug; keepFeatured(); const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
       if (old === live) play(null); watch.unobserve(old); seen.delete(old); stage.firstChild.replaceWith(next);
       const s = next.querySelector('.shot[data-loop]'); if (s) watch.observe(s);
-      mark(); markPlayed(); if (inCard) next.focus(); else if (inDots) dots.querySelector('[tabindex="0"]').focus();
+      mark(); markPlayed();
+      if (inCard) next.focus({ preventScroll: true });
+      else if (inDots) dots.querySelector('[tabindex="0"]').focus({ preventScroll: true });
       if (manual) said.textContent = t('showing', { name: nameOf(list[at]) });
       choose();
     };
     // The strip: a small picture of each game the filter shows (the game's initial where it has none), so a filter
     // changes what is on the screen even when the game showing is in it.
     // More games than fit in one row of a phone: two rows there (hub.css .two), one from 700 px.
-    if (list.length > 9) dots.classList.add('two');
+    if (list.length > 8) dots.classList.add('two');
     list.forEach((g, i) => {
       const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = g.slug; d.setAttribute('aria-label', t('show', { name: nameOf(g) }));
       const th = el('span', 'thumb'); th.setAttribute('aria-hidden', 'true');
-      if (g.has) th.style.backgroundImage = `url(/all/previews/${g.slug}-s.webp)`; else th.textContent = initialOf(g);
+      const icon = iconUrl(g.slug);
+      if (icon) th.style.backgroundImage = `url(${icon})`; else th.textContent = initialOf(g);
       d.append(th); d.addEventListener('click', () => show(i, true)); dots.append(d);
     });
     mark();
@@ -331,9 +366,9 @@ const LOOKS = {
     // The loop has loaded: let it play to its end (twice when it is short), fetch the next game's loop AHEAD ms before,
     // then turn. After a hold the turn waits for the next end of the loop, so the game never changes mid-loop.
     const turn = () => {
-      clearTimeout(timer); if (!autoTurn || held || list.length < 2 || still()) return;
+      clearTimeout(timer); if (!autoTurn || held || down || list.length < 2 || still()) return;
       // The loop element itself marks this playing: a loop stopped and started again is a new element, so an old timer lapses.
-      const loopNow = stage.querySelector('img.loop'), nextGame = list[(at + 1) % list.length], playing = () => autoTurn && !held && !still() && loopNow?.isConnected;
+      const loopNow = stage.querySelector('img.loop'), nextGame = list[(at + 1) % list.length], playing = () => autoTurn && !held && !down && !still() && loopNow?.isConnected;
       if (!loopNow) return;
       const ms = Number(loopNow.dataset.ms) || SLIDE, ran = performance.now() - Number(loopNow.dataset.from || performance.now());
       const end = Math.max(ms < TWICE ? 2 * ms : ms, Math.ceil(ran / ms) * ms), due = performance.now() + end - ran; // the next end of the loop
@@ -354,29 +389,34 @@ const LOOKS = {
       e.preventDefault(); show(to, true);
     });
     // A sideways swipe on a touch screen turns the game; the tap that would follow it does not open the game.
-    let down = null, swiped = false;
     stage.addEventListener('pointerdown', e => {
-      down = e.pointerType !== 'mouse' && e.isPrimary && !down ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+      if (e.pointerType === 'mouse') return;
+      if (!e.isPrimary) { down = null; turn(); return; } // leave a pinch to the browser
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      clearTimeout(timer); dropEarly();
       swiped = false;
     });
     stage.addEventListener('pointerup', e => {
       if (!down || e.pointerId !== down.id) return;
       const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; setTimeout(() => { swiped = false; }, 500); show(at + (dx < 0 ? 1 : -1), true); } // only the click that follows the swipe is cancelled
+      else turn();
     });
-    stage.addEventListener('pointercancel', () => { down = null; });
+    stage.addEventListener('pointercancel', () => { down = null; turn(); });
     stage.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
     // The picture is as tall as the screen has room for under the page's head, so Play is on the first screen. On a
     // phone the words under the picture get the room of the tallest game's words (measured once per drawing), so the
-    // dots do not move when the game turns, and the picture gets the rest, never less than 232 px (150 px on a phone held sideways).
+    // dots do not move when the game turns, and the picture gets the rest.
     const fit = () => {
       const top = wrap.getBoundingClientRect().top + scrollY; let below = 0;
       wrap.style.removeProperty('--text');
       if (!roomy.matches) {
         const probe = el('div', 'card slide probe'); probe.setAttribute('aria-hidden', 'true');
         for (const g of games) probe.append(words3(g, { big: true, lead: true }));
-        wrap.append(probe); const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight)); probe.remove();
-        wrap.style.setProperty('--text', `${tallest}px`); below = tallest - OVER;
+        wrap.append(probe);
+        const tallest = Math.max(...[...probe.children].map(t => t.offsetHeight));
+        below = tallest + parseFloat(getComputedStyle(probe.firstElementChild).marginTop);
+        probe.remove(); wrap.style.setProperty('--text', `${tallest}px`);
       }
       // The line of small games under With a friend stands under the strip; the tab bar (all/rooms.css) is the room's bottom.
       const also = $('also'), alsoRoom = also && !also.hidden ? also.offsetHeight + parseFloat(getComputedStyle(also).marginTop) : 0;
@@ -405,8 +445,9 @@ function drawWho() {
     const b = el('button'); b.type = 'button'; b.dataset.who = w; b.setAttribute('aria-pressed', String(w === who));
     b.append(el('span', '', t(`who.${w}`)), el('span', 'n', String(n)));
     b.addEventListener('click', () => {
+      // A tap on a filter is newer than the game in the address: draw() picks a card the filter has and writes it there.
       if (who === w) return; who = w; address();
-      for (const o of box.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
+      for (const o of box.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o.dataset.who === who));
       draw(); flash();
     });
     box.append(b);
@@ -420,11 +461,10 @@ function drawCount() {
 }
 // A short fade of the count and the games after a filter press (none where the device asks for less motion: hub.css).
 function flash() { for (const e of [$('count'), $('main')]) { e.classList.remove('fresh'); void e.offsetWidth; e.classList.add('fresh'); } }
-// Under "With a friend": three two-player small games, each a link to the game, in one line that takes the room of the
-// strip's second row (owner, 2026-12-15: the sentence that was here wrapped and pushed Today down).
+// Under "With a friend": each Pocket game that supports a shared phone or an invite link.
 function drawAlso() {
   const row = $('also'); row.replaceChildren();
-  const two = who === 'friend' ? SMALL.filter(g => [].concat(g.players ?? []).some(p => p === 'same-phone' || p === 'friend-link')).slice(0, 3) : [];
+  const two = who === 'friend' ? SMALL.filter(game => withFriend(pocketPlayers(game))) : [];
   row.hidden = !two.length; if (row.hidden) return;
   row.setAttribute('aria-label', t('alsoSmallLabel')); row.append(el('span', 'also-h', t('alsoSmall')));
   for (const g of two) { const a = el('a', 'also-game', (tr() && g.name?.tr) || g.name?.en || g.slug); a.dataset.slug = g.slug; a.href = g.href + langQuery(); row.append(a); }
@@ -444,6 +484,8 @@ function markPlayed() {
 
 function draw() {
   const box = $('main'), look = val('look');
+  featured = allows(who, wanted) ? wanted : shown()[0].slug;
+  keepView();
   play(null); seen.clear(); watch.disconnect(); hot = null; endTrailer?.(); endTrailer = null;
   $('games').dataset.who = who;
   drawCount(); drawAlso(); // before the Trailer measures the room it has
@@ -455,8 +497,7 @@ function draw() {
 
 // ---------- what this browser has played ----------
 // played.js reads the saves; nothing leaves the browser and there is no account. A fresh browser, and one whose storage
-// is blocked or unreadable, gets the page as it was: #cont stays hidden and takes no room. No streak, no visit count
-// and no list of days (owner, 2026-11-30): the page keeps hub:seen { at, prev } and hub:opened, nothing more.
+// is blocked or unreadable, gets the page as it was: #cont stays hidden and takes no room.
 const store = { text: k => read(k), json: k => readJson(k, null) };
 // Every game the page can name, main games first, then the small games, in catalog order.
 const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug)).map(s => s.slug));
@@ -475,22 +516,19 @@ function drawCont() {
   let picked = []; try { picked = playedGames(store, known); } catch { /* reads as a fresh browser */ }
   try { everPlayed = playedAll(store, known); } catch { everPlayed = []; }
   playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed();
-  list.replaceChildren(); let art = false;
+  list.replaceChildren();
   for (const { slug } of picked) {
     const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
     if (!main && !small) continue;
     // The same address the game's card uses (Crumbwar's Feast), in the page's language.
     const a = el('a', 'cont-game'); a.dataset.slug = slug; a.href = (main ? main.play || main.href : small.href) + langQuery();
-    let pic;
-    if (main?.has) { pic = el('span', 'cont-pic'); pic.setAttribute('aria-hidden', 'true'); pic.style.backgroundImage = `url(/all/previews/${slug}-s.webp)`; }
-    else { pic = artFrame(document, slug, 'cont-pic'); art = true; } // a small game's own drawing (small/art.js), after the first paint
+    const pic = el('span', 'cont-pic'); pic.setAttribute('aria-hidden', 'true');
+    const icon = iconUrl(slug); if (icon) pic.style.backgroundImage = `url(${icon})`;
     a.append(pic, el('span', 'cont-name', main ? nameOf(main) : (tr() && small.name?.tr) || small.name?.en || slug));
     list.append(a);
   }
   row.hidden = !list.children.length;
-  // Under the row's label, from the second day in a row. Words only: no count-down and no warning that it may end.
   const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
-  if (art) setTimeout(() => fillArt(list), 300);
 }
 // A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only
 // evidence for the games served from another origin (Haul, Crumbwar) and for Exile. A swipe's cancelled click is not a press.
@@ -512,9 +550,18 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) agai
 function drawView() {
   const b = $('view'), on = val('look') === 'list';
   b.hidden = false; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('off', !on);
-  b.replaceChildren(el('span', 'ico'), el('span', '', t('list')));
+  b.setAttribute('aria-label', t('list'));
+  const picture = el('span', 'ico'); picture.setAttribute('aria-hidden', 'true');
+  b.replaceChildren(picture, el('span', '', t(on ? 'cards' : 'list')));
 }
-$('view').addEventListener('click', () => { pick('look', val('look') === 'list' ? 'trailer' : 'list'); drawView(); draw(); });
+$('view').addEventListener('click', () => {
+  const look = val('look') === 'list' ? 'trailer' : 'list';
+  if (look === 'list') {
+    const url = new URL(location.href);
+    if (url.searchParams.has('g')) { url.searchParams.delete('g'); history.replaceState({ ...history.state, featured: wanted }, '', url); }
+  }
+  pick('look', look); drawView(); draw();
+});
 // Where the device asks for less motion or less data and the visitor has not pressed Motion, the switch is off and its
 // tooltip says why; a press plays the loops all the same.
 function drawMotion() {
@@ -541,6 +588,7 @@ noteVisit(); text();
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
 addEventListener('pageshow', e => {
   if (!e.persisted) return;
+  keepView();
   again();
   let saved = null; try { saved = localStorage.getItem('kit:lang'); } catch { /* storage blocked: the language holds */ }
   if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }

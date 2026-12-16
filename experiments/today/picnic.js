@@ -42,40 +42,63 @@ const KEY = 'daily:picnic';
 const recall = day => { try { const o = JSON.parse(sessionStorage.getItem(KEY)); return o?.day === day && Array.isArray(o.slugs) ? o.slugs : null; } catch { return null; } };
 const keep = (day, slugs) => { try { sessionStorage.setItem(KEY, JSON.stringify({ day, slugs })); } catch { /* the foods are still drawn, without the drop */ } };
 
-// The blanket: one list item, last in the dailies' grid. `state` is the page's dailies (locked ones bring nothing yet).
-export function picnic({ t, lang, gameName, siteName, dateText }) {
-  const li = el(document, 'li', 'picnic'); let drawn = '', said = -1, quiet = 0;
-  const cloth = el(document, 'div', 'cloth'), foods = el(document, 'span', 'foods'), line = el(document, 'p', 'picnic-line');
+// The featured blanket. A dish keeps its place as it goes from a link to the daily to a food brought back from it.
+export function picnic({ t, lang, num, gameName, siteName, hrefOf, highlightDaily, dateText }) {
+  const panel = el(document, 'div', 'picnic'); let drawn = '', said = -1, quiet = 0, caption = '';
+  const cloth = el(document, 'div', 'cloth'), foods = el(document, 'div', 'foods'), line = el(document, 'p', 'picnic-line');
+  const head = el(document, 'div', 'picnic-head'), title = el(document, 'h3'), count = el(document, 'span');
+  count.id = 'dayDone';
+  head.append(title, count);
   line.setAttribute('role', 'status');
   const guest = el(document, 'button', 'visitor'); guest.type = 'button';
   const share = el(document, 'button', 'picnic-share'); share.type = 'button';
-  cloth.append(foods, line, guest, share); li.append(cloth);
+  const footer = el(document, 'div', 'picnic-footer');
+  footer.append(guest, line, share); cloth.append(head, foods, footer); panel.append(cloth);
   let now = { day: '', done: [], of: 0 };
   const again = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
-  // Words for a press. On a full blanket they stand in for Share for a moment (today.css `.says`).
-  const say = words => { line.textContent = words; li.classList.add('says'); clearTimeout(quiet); quiet = setTimeout(() => li.classList.remove('says'), 2600); };
+  const say = words => {
+    line.textContent = words; clearTimeout(quiet);
+    quiet = setTimeout(() => { line.textContent = caption; }, 2600);
+  };
   guest.addEventListener('click', () => { const v = visitorFor(now.day), says = v[two(lang())]; said = (said + 1) % says.length; say(says[said]); again(guest, 'hop'); });
-  // A press on a food: it hops and says who brought it. Its game's tile says the same in words, so it is for fingers only.
-  foods.addEventListener('click', e => { const s = e.target.closest?.('.food')?.dataset.slug; if (!s) return; again(e.target, 'hop'); const food = FOODS[s][two(lang())], words = t('picnicFrom', { food, game: gameName(s, lang()) }); say(words[0].toLocaleUpperCase(lang()) + words.slice(1)); });
+  // The earned food points to its daily and says which game brought it.
+  const from = slug => { const said = t('picnicFrom', { food: FOODS[slug][two(lang())], game: gameName(slug, lang()) }); return said[0].toLocaleUpperCase(lang()) + said.slice(1); };
+  foods.addEventListener('click', e => {
+    const food = e.target.closest?.('button.food');
+    if (!food) return;
+    highlightDaily(food.dataset.slug); again(food, 'hop'); say(from(food.dataset.slug));
+  });
   share.addEventListener('click', async () => {
     const link = withSrc(new URL('/today/', location.origin).href);
     const how = await shareText(picnicText({ site: siteName(lang()), date: dateText(), done: now.done, of: now.of, link }));
     if (how !== 'copied' && how !== 'failed') return;
     say(t(how === 'copied' ? 'picnicCopied' : 'picnicFailed'));
   });
-  return { li, draw(day, state) {
-    const open = state.filter(d => !d.locked), done = open.filter(d => d.done).map(d => d.slug), key = [day, lang(), done, open.length].join();
+  return { panel, draw(day, state) {
+    const open = state.filter(d => !d.locked), done = open.filter(d => d.done).map(d => d.slug), key = [day, lang(), done, open.map(d => d.slug)].join('|');
     if (key === drawn) return; drawn = key; said = -1;
     const before = recall(day), fresh = before ? done.filter(s => !before.includes(s)) : [], whole = done.length > 0 && done.length === open.length;
     keep(day, done); now = { day, done, of: open.length };
-    foods.replaceChildren(...done.filter(s => FOODS[s]).map(s => {
-      const f = el(document, 'span', 'food' + (fresh.includes(s) ? ' drop' : '')); f.dataset.slug = s; drawOn(f, FOODS[s].art); f.title = FOODS[s][two(lang())]; return f;
+    const focused = foods.contains(document.activeElement) && document.activeElement.dataset.slug;
+    foods.replaceChildren(...open.filter(d => FOODS[d.slug]).map(d => {
+      const { slug } = d, f = el(document, d.done ? 'button' : 'a', d.done ? 'food' : 'dish');
+      f.dataset.slug = slug;
+      if (d.done) {
+        f.type = 'button'; foodOn(f, slug); f.setAttribute('aria-label', from(slug));
+        f.classList.toggle('drop', fresh.includes(slug));
+      } else {
+        f.href = hrefOf(d); f.setAttribute('aria-label', t('picnicVisit', { daily: t('d_' + slug) }));
+        const ghost = el(document, 'span', 'dish-art'); ghost.setAttribute('aria-hidden', 'true'); foodOn(ghost, slug); f.append(ghost);
+      }
+      return f;
     }));
+    if (focused) foods.querySelector(`[data-slug="${focused}"]`)?.focus({ preventScroll: true });
     const last = fresh.at(-1);
-    line.textContent = whole ? t('picnicReady') : last ? t('picnicBrought', { game: gameName(last, lang()), food: FOODS[last]?.[two(lang())] ?? '' }) : t(done.length ? 'picnicSome' : 'picnicNone');
+    title.textContent = t('picnicTitle'); count.textContent = t('dayDone', { n: num(done.length), of: num(open.length) });
+    caption = whole ? t('picnicReady') : last ? t('picnicBrought', { game: gameName(last, lang()), food: FOODS[last]?.[two(lang())] ?? '' }) : t(done.length ? 'picnicSome' : 'picnicNone');
+    clearTimeout(quiet); line.textContent = caption;
     const v = visitorFor(day); guest.hidden = !done.length; drawOn(guest, v.art); guest.dataset.who = v.id; guest.setAttribute('aria-label', t('visitor_' + v.id));
-    share.hidden = !whole; share.replaceChildren(el(document, 'span', 'share-ready', t('picnicReady') + ' '), t('picnicShare')); // the words before "Share" leave a narrow blanket (today.css)
-    li.classList.toggle('whole', whole); li.dataset.foods = String(done.length);
+    share.hidden = !whole; share.textContent = t('picnicShare');
     for (const old of cloth.querySelectorAll('.petal')) old.remove();
     // Every daily played, seen for the first time in this tab: petals fall once.
     if (whole && fresh.length) for (let i = 0; i < 16; i++) { const p = el(document, 'i', 'petal'); p.setAttribute('aria-hidden', 'true'); p.style.cssText = `--x:${(i * 61) % 100}%;--d:${(i % 5) * 90}ms;--c:${['#ffd45c', '#e2383f', '#9ad1c4', '#ffb347'][i % 4]}`; cloth.append(p); }

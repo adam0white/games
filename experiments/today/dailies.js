@@ -36,8 +36,7 @@ export const GRAPEVINE_DAILY_AT = 25;
 // slug: the game's folder (its name comes from the catalogs); href: where Play goes, ?daily=1 opening the game's daily
 // itself (each game handles it, 2026-11-30); zone: 'utc' or 'local'.
 // read(store, day) gives { done, best: [wordKey, n] | null, days: [past days with a result], locked?, seen? }. A locked daily
-// (the game opens it later) links to the game itself, and the page shows when it opens instead of Play. seen: this device
-// has a save for the game at all; a locked daily is shown only then (a first visit sees only dailies it can play).
+// (the game opens it later) keeps its place and links to the game itself. seen: this device has a save for the game at all.
 export const DAILIES = [
   { slug: 'lantern', href: '/lantern/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('lantern-daily')); if (!r || !DAY.test(r.d)) return { done: false, best: null, days: [] };
@@ -94,10 +93,6 @@ export function today(store, now = new Date()) {
     return { slug: d.slug, href: d.href, zone: zoneOf(d), done: false, best: null, days: [], locked: false, seen: false, ...(r ?? {}) };
   });
 }
-
-// The dailies /today/ lists: in DAILIES order, always (2026-12-16: a daily keeps its place, played or not, so the screen
-// reads the same every day). A locked daily is left out for a device that never opened its game.
-export const listDailies = state => state.filter(d => !d.locked || d.seen);
 
 // The page's day is the UTC day (the boards and most dailies change at 00:00 UTC), written in the reader's language.
 export const utcDate = (lang, opts, now = new Date()) => new Intl.DateTimeFormat(lang, { ...opts, timeZone: 'UTC' }).format(now);

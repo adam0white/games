@@ -41,10 +41,10 @@ test('routing table', () => {
     [ask(`https://${playHost}/kit/save.js`), 'pass'], [nav(`https://${playHost}/`), 'pass'],
     [ask('/kit/save.js', { range: true }), 'pass'], [ask('/kit/save.js', { cache: 'no-store' }), 'pass'],
     // The move, the accounts and the other Workers' routes.
-    [nav('/move'), 'pass'], [nav('/move/'), 'pass'], [nav('/move/?x=1'), 'pass'], [ask('/kit/move.js'), 'pass'], [ask('/kit/move-page.js'), 'pass'], [ask('/kit/moved.js'), 'pass'],
+    [nav('/move'), 'pass'], [nav('/move/'), 'pass'], [nav('/move/?x=1'), 'pass'], [ask('/kit/move.js'), 'file'], [ask('/kit/move-page.js'), 'pass'], [ask('/kit/moved.js'), 'pass'],
     [ask('/account-api/me'), 'pass'], [ask('/account-api/me', { method: 'POST' }), 'pass'], [ask('/kit/account.js'), 'file'], [ask('/kit/account-sync.js'), 'file'], [nav('/you/'), 'page'],
     [ask('/lab-api/board/lantern'), 'pass'], [ask('/r'), 'pass'], [nav('/notes/'), 'pass'], [ask('/cdn-cgi/rum'), 'pass'], [nav('/proto/vine/'), 'pass'], [nav('/lab/ring/'), 'pass'],
-    [ask('/sw.js'), 'pass'], [ask('/kit/sw.js'), 'pass'], [ask('/kit/offline.js'), 'pass'], [nav('/feed.xml'), 'pass'],
+    [ask('/sw.js'), 'pass'], [ask('/kit/sw.js'), 'pass'], [ask('/kit/offline.js'), 'file'], [nav('/feed.xml'), 'pass'],
     // Server-backed games: a page gets the network or the "needs a connection" page, never a copy; their files pass.
     [nav('/crumbwar/'), 'server'], [nav('/haul/?x=1'), 'server'], [ask('/crumbwar/client.js'), 'pass'], [ask('/haul/app.js'), 'pass'],
     // Registered games keep their own service workers under their own paths.
@@ -52,7 +52,7 @@ test('routing table', () => {
     // The closed game addresses always use the network redirect, and the save page is an ordinary page.
     ...['smallworks', 'neighbours', 'lefthand', 'warren', 'word'].flatMap(slug => [[nav(`/${slug}/`), 'pass'], [nav(`/saves/${slug}/`), 'page']]),
     // A file asked for by a page under a passed path (a Lantern page, a registered game, the move page) passes too.
-    [ask('/kit/save.js', { client: `${SITE}/lantern/` }), 'pass'], [ask('/kit/save.js', { client: `${SITE}/move/` }), 'pass'], [ask('/kit/save.js', { client: `${SITE}/rope/` }), 'pass'],
+    [ask('/kit/save.js', { client: `${SITE}/lantern/` }), 'pass'], [ask('/kit/move.js', { client: `${SITE}/move/` }), 'pass'], [ask('/kit/save.js', { client: `${SITE}/rope/` }), 'pass'],
     [ask('/kit/save.js', { client: `${SITE}/vine/` }), 'file'], [ask('/kit/save.js', { client: 'https://evil.example/lantern/' }), 'file'],
   ];
   for (const [i, [got, want]] of rows.entries()) assert.equal(got, want, `row ${i}`);
@@ -88,6 +88,27 @@ test('the precache list names files that exist', () => {
     assert.ok(existsSync(file), `${path}: ${file}`);
     assert.equal(ask(path, { mode: path.endsWith('/') ? 'navigate' : 'no-cors' }), path.endsWith('/') ? 'page' : 'file', path);
   }
+});
+
+test('the offline startup graphs cover every room and the local save controls', () => {
+  const roots = ['/', '/small/', '/today/', '/party/', '/you/'], graph = new Set();
+  function visit(path) {
+    if (graph.has(path)) return;
+    graph.add(path);
+    const url = new URL(path, SITE), name = url.pathname;
+    const file = name === '/' ? '/all/index.html' : name.endsWith('/') ? name + 'index.html' : name;
+    const text = readFileSync(join('experiments', file), 'utf8');
+    const imports = /(?:\b(?:import|export)\s+(?:[^;'"]*?\sfrom\s*)?|\bimport\s*\(\s*)['"]([^'"]+)['"]/g;
+    const tags = /<(?:script\b[^>]*\bsrc|link\b[^>]*\brel="stylesheet"[^>]*\bhref)="([^"]+)"/g;
+    const references = name.endsWith('/') ? tags : name.endsWith('.js') ? imports : /@import\s+['"]([^'"]+)['"]/g;
+    for (const [, specifier] of text.matchAll(references)) {
+      const dependency = new URL(specifier, url);
+      if (dependency.origin === SITE) visit(dependency.pathname + dependency.search);
+    }
+  }
+  roots.forEach(visit);
+  assert.deepEqual([...graph].filter(path => !sw.PRECACHE.includes(path) ||
+    ask(path, { mode: roots.includes(path) ? 'navigate' : 'no-cors' }) === 'pass').sort(), []);
 });
 
 test('the "needs a connection" page: English or Turkish, no script, the address escaped', async () => {

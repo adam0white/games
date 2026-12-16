@@ -7,16 +7,16 @@
 <title>Lantern</title>
 <meta name="description" content="Carry a small flame down a dark river to dawn. One thumb, no install, no account. Dare a friend by link.">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="play.adamwhite.work">
+<meta property="og:site_name" content="Pocket Picnic Party">
 <meta property="og:title" content="Lantern">
 <meta property="og:description" content="Carry a small flame down a dark river to dawn. One thumb, no install, no account.">
-<meta property="og:url" content="https://play.adamwhite.work/lantern/">
-<meta property="og:image" content="https://play.adamwhite.work/lantern/share.jpg">
+<meta property="og:url" content="https://pocketpicnic.party/lantern/">
+<meta property="og:image" content="https://pocketpicnic.party/lantern/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Lantern: a small boat with a flame on a dark river">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://play.adamwhite.work/lantern/">
+<link rel="canonical" href="https://pocketpicnic.party/lantern/">
 <link rel="icon" href="/all/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/lantern/apple-touch-icon.png">
 <link rel="manifest" href="/lantern/manifest.webmanifest">
@@ -860,7 +860,7 @@
 </div></div>
 <div id="credits" class="screen veil"><div>
   <h2 data-i18n="credits">Credits</h2>
-  <p data-i18n="creditsFrom">Lantern comes from the game lab at play.adamwhite.work.</p>
+  <p data-i18n="creditsFrom">Lantern comes from the game lab at pocketpicnic.party.</p>
   <p data-i18n="creditsCode">Every picture and every sound is made in code.</p>
   <p data-i18n="creditsThanks">Thank you to our first play-tester, whose notes shaped this version: the menu, the shop, the hearts and the endless river.</p>
   <p><button class="back" data-i18n="back">Back</button></p>
@@ -957,7 +957,7 @@ let landingMore = false;
 // A portal copy (scripts/portal-zip.mjs sets window.PORTAL before this script): the page runs inside another site's frame, so it
 // asks this site for nothing: no shared board, no lab recording (kit/lab.js), no tester notes, no Race rooms. 'itch' may link out,
 // so a dare link points at HOME; 'strict' is for portals that allow no links out, and has no dare.
-const PORTAL = typeof window.PORTAL === 'string' ? window.PORTAL : '', HOME = 'https://play.adamwhite.work/lantern/';
+const PORTAL = typeof window.PORTAL === 'string' ? window.PORTAL : '', HOME = 'https://pocketpicnic.party/lantern/';
 // The flame is your light (owner, 2026-12-01: "feel free to add that"; NOTES "Owner calls (2026-12-01)"): the flame bar is the light's reach
 // up the river, so a full flame shows farther ahead. A setting (Settings: "Light", default on) turns it off for story nights. Endless,
 // today's river and every dare use the default for everyone (FIXED below). It never shows less than the old light at the same flame
@@ -2986,11 +2986,15 @@ $('skipCrash').addEventListener('click', () => {
 // The same recording switch is reachable before play and on the pause card.
 const rec = lab('lantern', { version: 'pt1.3' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
-// A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
-hubLink('#menuTools', { lang });
+// A run can leave a Lantern entry behind the menu or result. Use the link's address in either case.
+hubLink('#menuTools', { lang, back: false });
+// A run adds its own history entry. Follow the Daily href instead of the shared link's history.back().
+$('resultActions').addEventListener('click', event => {
+  if (event.target.closest('a.kit-tomorrow')) event.stopPropagation();
+}, { capture: true });
 // The site's mark at the foot of the result card, under "More games" (owner's pick of the "night picnic" look, 2026-12-08). Plain text, not a
 // second link to the same page. The name is experiments/all/site.js SITE_NAME; it is written again in redraw() when the language changes.
-if (hubLink('#resultActions', { lang })) $('resultActions').append(Object.assign(document.createElement('p'), { id: 'siteMark', textContent: lang() === 'tr' ? 'Cep Pikniği' : 'Pocket Picnic' }));
+if (hubLink('#resultActions', { lang, back: false })) $('resultActions').append(Object.assign(document.createElement('p'), { id: 'siteMark', textContent: lang() === 'tr' ? 'Cep Pikniği' : 'Pocket Picnic' }));
 homeAsk = homeOffer('lantern', { rec, lang, name: () => t('title') });
 // Settings (kit/settings.js; owner, 2026-11-27: more options, each with a default, and count who changes them). river: 'gentle' is the
 // default for a player with no save, 'classic' for one who has played before, decided once.
@@ -3586,7 +3590,8 @@ window.lanternSet = () => ({ ...opts.snapshot(), changed: opts.changed(), defaul
 // Round thirteen (a code review: ?notice=b and ?notice=quiet, the kit's styled notices, have no link until opened, and this line threw
 // before the river's first frame): Lantern's own words go only on the kit's plain notice; a styled one keeps the kit's.
 const plainNotice = notice && !notice.dataset.style ? notice : null;
-if (plainNotice) { const link = plainNotice.querySelector('a'), copy = document.createElement('span'); copy.dataset.i18n = 'notice'; link.dataset.i18n = 'privacy'; plainNotice.replaceChildren(copy, ' ', link); }
+const privacy = plainNotice?.querySelector('a');
+if (privacy) { const copy = document.createElement('span'); copy.dataset.i18n = 'notice'; privacy.dataset.i18n = 'privacy'; plainNotice.replaceChildren(copy, ' ', privacy); }
 // A returning player (blind players, 2026-12-01: the notice covered a third of the menu every time) sees one line, Details, Privacy
 // and the switch; Details shows the whole notice, which never leaves the page. A first visit shows it all. Lantern only: the kit is unchanged.
 if (plainNotice) {
@@ -4629,6 +4634,7 @@ function redraw() {
   shown = ''; timersShown = ''; if (playing) { hud(); powerTimers(); }
   if (paused) pauseText(); if (screen === 'mode') mod?.card($('modePanel'));
   const mark = document.getElementById('siteMark'); if (mark) mark.textContent = lang() === 'tr' ? 'Cep Pikniği' : 'Pocket Picnic';
+  if (privacy) privacy.href = lang() === 'tr' ? '/about/?lang=tr#gizlilik' : '/about/#privacy';
 }
 for (const id of ['menuLanguage', 'pauseLanguage']) $(id).addEventListener('click', () => {
   setLang(langTarget());

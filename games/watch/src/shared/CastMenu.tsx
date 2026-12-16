@@ -68,7 +68,6 @@ export function CastStartGate({ game }: { game: string }) {
       <button type="button" onClick={() => openCastFeedback(game)}>
         Feedback
       </button>
-      <a href="https://human.adamwhite.work/lab/people/">{PEOPLE_ACROSS_GAMES}</a>
       <a href="https://pocketpicnic.party/?who=story">All games</a>
     </section>
   );

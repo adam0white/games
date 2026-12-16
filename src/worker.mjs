@@ -101,7 +101,7 @@ export const MOVE_HEADERS = {
 export function movePage(url) {
   // Without scripts the page still leads on, carrying nothing: to the same address on the second host (from /move/ itself, to its root).
   const onward = escapeHtml(`${SECOND}${isMovePath(url.pathname) ? '/' : url.pathname + url.search}`);
-  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pocket Picnic Party</title></head>
+  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pocket Picnic Party</title><style>button{min-height:44px;font:inherit}</style></head>
 <body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:12px;padding:24px;box-sizing:border-box;background:#1d1b19;color:#f6f1e7;font:17px/1.45 system-ui,sans-serif;text-align:center">
 <p id="move-status">Moving to pocketpicnic.party…</p><noscript><p><a style="color:inherit" href="${onward}">Continue to pocketpicnic.party</a></p></noscript>
 <script type="module" src="/kit/move-page.js"></script></body></html>`;

@@ -10,7 +10,8 @@
 //   - neither changed: nothing.
 //   - this device changed, the server did not: send.
 //   - the server changed, this device did not: take the server's.
-//   - this device has no real save (nothing, or only keys a first visit writes, move.js FRESH): take the server's.
+//   - this device has no real save (nothing, or only keys a first visit writes, move.js FRESH): check the server's.
+//     A version already checked and found empty has nothing to take.
 //   - the server has none: send (if this device has a real save).
 //   - both changed, or no record yet and both have a save: 'compare'. The driver reads the server's body: the same
 //     content is adopted; content still equal to what this device last synced means only this device changed (send);
@@ -35,7 +36,7 @@
 //     Once /you/ has drawn the card for a group, it stays asked about until the player picks; the root page draws no
 //     card, so what it holds is decided again on every pass.
 //   - a body over MAX_BODY is not sent ('big') and the account page names the game.
-import { fresh, groupOf, travels, progressOf } from './move.js';
+import { fresh, groupOf, travels, progressOf, realSave, WATCH_SCENE_GROUP, WATCH_SCENE_KEYS } from './move.js';
 import { CLUB_KEY, CLUB_MAX, cleanClubCode } from './club.js';
 
 /** This device's sync record. It must not travel itself; splitBundle drops it (move.js has no rule for it yet). */
@@ -108,8 +109,13 @@ export function readRecord(text) {
   const checked = {};
   if (raw?.checked && typeof raw.checked === 'object' && !Array.isArray(raw.checked))
     for (const [slug, v] of Object.entries(raw.checked)) if (SLUG.test(slug) && Number.isInteger(v) && v >= 0) checked[slug] = v;
+  // real: { slug: version } of waiting copies already read and found to hold a real save, so a page that only sends does
+  // not read them again.
+  const real = {};
+  if (raw?.real && typeof raw.real === 'object' && !Array.isArray(raw.real))
+    for (const [slug, v] of Object.entries(raw.real)) if (SLUG.test(slug) && Number.isInteger(v) && v >= 0) real[slug] = v;
   return { ...(typeof raw?.account === 'string' && /^[a-f0-9]{8,64}$/.test(raw.account) ? { account: raw.account } : {}), groups,
-    ...(Object.keys(checked).length ? { checked } : {}) };
+    ...(Object.keys(checked).length ? { checked } : {}), ...(Object.keys(real).length ? { real } : {}) };
 }
 
 /**
@@ -128,6 +134,7 @@ export function disowned(slug, group) {
 /** Which group a key belongs to for the account, or null when it never goes there. */
 export function accountGroup(key) {
   if (ACCOUNT_NEVER.some(r => r.test(key)) || !travels(key, 'another-device')) return null;
+  if (WATCH_SCENE_KEYS.includes(key)) return WATCH_SCENE_GROUP;
   const g = groupOf(key);
   if (g !== SITE) return g === 'lab' ? null : g;
   return SETTINGS.some(r => r.test(key)) ? SITE : miscGroup(key);
@@ -171,11 +178,7 @@ export function splitBundle(bundle) {
 }
 
 const records = db => Object.values(db?.stores ?? {}).reduce((n, s) => n + (s.records?.length ?? 0), 0);
-/** True when the group holds a save: a key a first visit does not write, or a database record (move.js hasSaveHere). */
-export function realSave(slug, group) {
-  if (Object.keys(group?.localStorage ?? {}).some(key => !fresh(slug, key))) return true;
-  return Object.values(group?.indexedDB ?? {}).some(db => records(db) > 0);
-}
+export { realSave };
 
 // JSON with object keys sorted at every level, so the same content always gives the same text.
 const canonical = value => (Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
@@ -187,7 +190,7 @@ const norm = (key, value) => { if (!(key in BY_GAME)) return value; try { const 
 
 /** SHA-256 of the group's content without its FRESH keys (opening a game is not a change), as hex. */
 export async function hashGroup(slug, group) {
-  const local = Object.fromEntries(Object.entries(group?.localStorage ?? {}).filter(([key]) => !fresh(slug, key)).map(([k, v]) => [k, norm(k, v)]));
+  const local = Object.fromEntries(Object.entries(group?.localStorage ?? {}).filter(([key, value]) => !fresh(slug, key, value)).map(([k, v]) => [k, norm(k, v)]));
   const text = canonical({ localStorage: local, indexedDB: group?.indexedDB ?? {} });
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -210,6 +213,7 @@ const NOT_PROGRESS = [/:set:/, /^cinderhill:war:/, /^ant-promotion:/];
 export function keyProgress(slug, key, value) {
   if (NOT_PROGRESS.some(r => r.test(key))) return null;
   const text = String(value ?? '');
+  if (key === 'lantern-tutor-at' && /^\d+$/.test(text)) return Number(text);
   if (slug === 'pitch') { const m = /"played"\s*:\s*(\d{1,9})\b/.exec(text); if (m) return Number(m[1]); }
   let best = NAMED.test(key) && /^\d{1,6}$/.test(text) ? Number(text) : null;
   for (const m of text.matchAll(FIELD)) best = Math.max(best ?? 0, Number(m[1]));
@@ -223,12 +227,12 @@ export function keyProgress(slug, key, value) {
  */
 export async function describeGroup(slug, group) {
   const kh = {}, kp = {};
-  for (const [k, v] of Object.entries(group?.localStorage ?? {})) if (!fresh(slug, k)) {
+  for (const [k, v] of Object.entries(group?.localStorage ?? {})) if (!fresh(slug, k, v)) {
     kh[k] = fnv(norm(k, String(v)));
     const n = keyProgress(slug, k, v); if (n !== null) kp[k] = n;
   }
   for (const [name, db] of Object.entries(group?.indexedDB ?? {})) kh[`db:${name}`] = fnv(canonical(db));
-  const p = progressOf(Object.entries(group?.localStorage ?? {}).filter(([k]) => !fresh(slug, k)).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const p = progressOf(Object.entries(group?.localStorage ?? {}).filter(([k, v]) => !fresh(slug, k, v)).sort(([a], [b]) => (a < b ? -1 : 1)));
   const any = Object.keys(group?.localStorage ?? {}).length > 0 || Object.keys(group?.indexedDB ?? {}).length > 0;
   return { h: await hashGroup(slug, group), real: realSave(slug, group), kh, kp, any, ...(p.at ? { pg: p.at } : {}) };
 }
@@ -262,15 +266,15 @@ function looksStale(R, L, now) {
 /**
  * The action for every group: { slug: 'none' | 'send' | 'take' | 'compare' | 'ask' | 'merge' | 'big' }.
  * record: readRecord() of this device; local: { slug: { h, real, big, kh?, pg? } } (describeGroup); server:
- * { slug: { v } }; now: ms.
+ * { slug: { v } }; emptyHash: the hash of a group checked and found empty; now: ms.
  */
-export function plan({ record, local, server, now = Date.now() }) {
+export function plan({ record, local, server, emptyHash, now = Date.now() }) {
   const out = {};
   for (const slug of new Set([...Object.keys(local ?? {}), ...Object.keys(server ?? {})])) {
     const L = local?.[slug], S = server?.[slug], R = record?.groups?.[slug]?.bad ? undefined : record?.groups?.[slug];
     if (L?.big) out[slug] = 'big';
     else if (!S) out[slug] = L?.real ? 'send' : 'none';
-    else if (!L?.real) out[slug] = 'take';
+    else if (!L?.real) out[slug] = R && R.v === S.v && R.h === emptyHash ? 'none' : 'take';
     else if (!R) out[slug] = slug === SITE ? 'merge' : 'compare';
     else {
       const mine = L.h !== R.h, theirs = S.v !== R.v;

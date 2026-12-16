@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SLUGS, unpack, encodeSite, digest } from '../experiments/kit/move.js';
+import { alreadyMoved, collectSite, progressOf, travels, FORMAT, groupOf, importSite, isNew, isOld, never, NEW, OLD, pack, PART, safeTarget, SENT, SLUGS, unpack, encodeSite, digest, moveDigest, QUEUE as QUEUE_KEY } from '../experiments/kit/move.js';
 import { createHandler, isMovePath, MOVE_HEADERS, movePhase, NOTICE_TAG, wantsNotice } from '../src/worker.mjs';
 import { handoffFrom, redirectFrom, reservedPaths } from '../worker-settings.mjs';
 import { first } from './worker-first-match.mjs';
@@ -26,8 +26,30 @@ const OLD_LOCAL = {
   'kitchen-save': '{"day":4}', 'sling-save': '{"g":2}',
 };
 const payload = (local = OLD_LOCAL) => ({ format: FORMAT, from: OLD, localStorage: local, indexedDB: {} });
+const queued = (id, at) => ({ r: { id: String(id), at, game: 'vine', player: ID }, n: 0 });
 const LOOKALIKES = ['https://pocketpicnic.party.evil.example', 'https://evilpocketpicnic.party', 'https://www.pocketpicnic.party', 'http://pocketpicnic.party',
   'https://pocketpicnic.party:8443', 'https://pocketpicnic.partyy', 'https://play.adamwhite.work.evil.example', 'https://play-adamwhite.work', 'https://PLAY.adamwhite.work', 'null'];
+
+test('an acknowledged move ignores visits and queued records but notices new progress', async () => {
+  const store = new Store(OLD_LOCAL);
+  const before = await collectSite(store);
+  store.setItem(SENT, JSON.stringify({ at: '2026-12-16', d: await moveDigest(before) }));
+  for (let visit = 1; visit <= 3; visit++) {
+    store.setItem('hub:seen', JSON.stringify({ at: visit, prev: visit - 1 }));
+    store.setItem('hub:opened', JSON.stringify({ lantern: visit }));
+    store.setItem('hub:party', visit);
+    store.setItem('hub:streak', JSON.stringify({ at: visit }));
+    store.setItem('hf-lab-kit-queue', JSON.stringify([{ visit }]));
+    store.setItem('lantern-howto-seen', '1');
+    const after = await collectSite(store);
+    assert.notEqual((await encodeSite(after)).digest, (await encodeSite(before)).digest, 'the old full-payload comparison asks again');
+    assert.equal(await alreadyMoved(after, store), true);
+  }
+  store.setItem('lantern-night', '8');
+  assert.equal(await alreadyMoved(await collectSite(store), store), false);
+  const withDatabase = { ...before, indexedDB: { warren: { version: 1, stores: {} } } };
+  assert.equal(await alreadyMoved(withDatabase, store), false, 'changed game database content counts too');
+});
 
 test('only the two exact origins count', () => {
   assert.ok(isOld('https://play.adamwhite.work') && isNew('https://pocketpicnic.party'));
@@ -74,12 +96,31 @@ test('two modes: the same browser moving takes its lab id, queue, switch and cha
 });
 
 test('unsent lab records join the new queue once each', async () => {
-  const here = new Store({ 'hf-lab-kit-queue': '[{"r":0}]' });
-  const report = await importSite(payload({ ...OLD_LOCAL, 'hf-lab-kit-queue': '[{"r":0},{"r":1},{"r":2}]' }), here);
+  const now = Date.now(), records = [queued(0, now - 2), queued(1, now - 1), queued(2, now)];
+  const here = new Store({ 'hf-lab-player': ID, 'hf-lab-kit-queue': JSON.stringify(records.slice(0, 1)) });
+  const move = payload({ ...OLD_LOCAL, 'hf-lab-kit-queue': JSON.stringify(records) });
+  const report = await importSite(move, here);
   assert.equal(report.queued, 2);
-  assert.deepEqual(JSON.parse(here.getItem('hf-lab-kit-queue')), [{ r: 0 }, { r: 1 }, { r: 2 }]);
-  const again = await importSite(payload({ ...OLD_LOCAL, 'hf-lab-kit-queue': '[{"r":0},{"r":1},{"r":2}]' }), here);
+  assert.deepEqual(JSON.parse(here.getItem('hf-lab-kit-queue')), records);
+  const again = await importSite(move, here);
   assert.equal(again.queued, 0, 'never twice');
+});
+
+test('a move retains the newest eligible pending records, and an opt-out on either address drops the queue', async () => {
+  const time = Date.now(), newest = queued('newest', time);
+  const old = Array.from({ length: 60 }, (_, i) => queued(i, time - 60 + i));
+  const queue = 'hf-lab-kit-queue', off = 'hf-lab-recording-off';
+  const history = { 'hf-lab-player': ID, [queue]: JSON.stringify(old) };
+  const fresh = { 'hf-lab-player': ID, [queue]: JSON.stringify([newest]) };
+  const here = new Store(fresh);
+  const report = await importSite(payload(history), here);
+  assert.equal(report.queued, 59);
+  assert.deepEqual(JSON.parse(here.getItem(queue)), [...old.slice(1), newest]);
+  for (const [source, target] of [[history, { ...fresh, [off]: '1' }], [{ ...history, [off]: '1' }, fresh]]) {
+    const optedOut = new Store(target);
+    assert.equal((await importSite(payload(source), optedOut)).queued, 0);
+    assert.equal(optedOut.getItem(queue), null);
+  }
 });
 
 test('every page of the site is a game group', () => {
@@ -149,6 +190,19 @@ test('a kept save is offered as a choice with a progress note, and choosing the 
   // The same save on both sides is no choice.
   assert.deepEqual((await importSite(payload(), new Store(OLD_LOCAL))).keptDetail, []);
   assert.deepEqual(progressOf([['x-save', '{"a":1}'], ['x:hint', '1']]), { items: 2 });
+});
+
+test('old first-visit defaults cannot offer or execute a move replacement', async () => {
+  const here = new Store({ 'lantern-night': '19' }), defaults = payload({ 'lantern-tutorial': '1' });
+  const before = here.dump();
+  assert.deepEqual((await importSite(defaults, here)).keptDetail, []);
+  assert.deepEqual((await importSite(defaults, here, { replace: ['lantern'] })).replaced, []);
+  assert.deepEqual(here.dump(), before);
+  const old = payload({ 'lantern-night': '3' });
+  const offer = await importSite(old, here);
+  here.setItem('lantern-night', '20');
+  assert.deepEqual((await importSite(old, here, { replace: ['lantern'], expected: offer.choiceHashes })).refused, ['lantern']);
+  assert.equal(here.getItem('lantern-night'), '20');
 });
 
 test('a second carry-over changes nothing', async () => {
@@ -281,4 +335,84 @@ test('the routing sends every page address to the Worker on both hosts, so the s
   for (const path of ['/', '/lantern/', '/small/ring/', '/rope/', '/move/', '/move']) assert.ok(first(path), path);
   // Files are not pages: the handoff does not need them, and the redirect phase leaves them to the assets.
   assert.ok(!first('/kit/move-page.js') && !first('/kit/moved.js'));
+});
+
+test('15: a move brings tutorial progress and only counts changed games', async () => {
+  const here = new Store({ 'lantern-tutor-at': '0', 'lantern:set:sound': '1' });
+  assert.deepEqual((await importSite(payload({ 'lantern:set:sound': '0' }), here)).brought, []);
+  const old = payload({ 'lantern-tutorial': '1', 'lantern-tutor-at': '3' });
+  assert.deepEqual((await importSite(old, here)).brought, ['lantern']);
+  assert.equal(here.getItem('lantern-tutor-at'), '3');
+  assert.deepEqual((await importSite(old, here)).brought, []);
+  const other = new Store({ 'lantern-tutor-at': '4' });
+  assert.equal((await importSite(old, other)).keptDetail[0].slug, 'lantern');
+  assert.equal(other.getItem('lantern-tutor-at'), '4');
+});
+
+test('16: a chosen setting or a fresh pending record restarts an acknowledged move', async () => {
+  const store = new Store({ 'hf-lab-player': ID, 'lantern:set:knob_hull~def': '1', 'lantern-night': '7' });
+  const here = new Store();
+  const before = await collectSite(store);
+  await importSite(before, here);
+  store.setItem(SENT, JSON.stringify({ d: await moveDigest(before) }));
+  store.setItem('lantern:set:sound', '0');
+  const changed = await collectSite(store);
+  assert.equal(await alreadyMoved(changed, store), false, 'a chosen setting counts');
+  assert.deepEqual((await importSite(changed, here)).keptDetail, [], 'a setting alone does not ask');
+  assert.equal(here.getItem('lantern:set:sound'), '0', 'the setting reaches a game already moved');
+  store.removeItem('lantern:set:sound');
+  store.setItem(QUEUE_KEY, JSON.stringify([queued('fresh', Date.now())]));
+  assert.equal(await alreadyMoved(await collectSite(store), store), false, 'a fresh record counts');
+});
+
+test('16: acknowledging a move clears its delivered queue without restarting the handoff', async t => {
+  const store = new Store({ 'hf-lab-player': ID, [QUEUE_KEY]: JSON.stringify([queued('fresh', Date.now())]) });
+  const snapshot = await collectSite(store), wire = await encodeSite(snapshot);
+  const previous = location;
+  const oldStorage = globalThis.localStorage, oldDocument = globalThis.document;
+  t.after(() => {
+    globalThis.location = previous;
+    globalThis.localStorage = oldStorage;
+    globalThis.document = oldDocument;
+  });
+  globalThis.localStorage = store;
+  globalThis.document = { getElementById: () => ({}) };
+  let land;
+  const landed = new Promise(resolve => { land = resolve; });
+  globalThis.location = {
+    origin: OLD, pathname: '/move/', hash: `#ack=${ID}&d=${wire.digest}&s=${await moveDigest(snapshot)}&to=/`,
+    replace: land,
+  };
+  await import('../experiments/kit/move-page.js?test=queue-ack');
+  assert.equal(await landed, NEW + '/');
+  assert.equal(store.getItem(QUEUE_KEY), null);
+  assert.equal(await alreadyMoved(await collectSite(store), store), true);
+});
+
+test('17: a stale move choice is replaced by a choice for the current copies', async () => {
+  const here = new Store({ 'lantern-night': '5' });
+  const old = payload({ 'lantern-night': '7' });
+  const first = await importSite(old, here);
+  here.setItem('lantern:set:sound', '0');
+  const second = await importSite(old, here, { replace: ['lantern'], expected: first.choiceHashes });
+  assert.deepEqual(second.keptDetail, first.keptDetail);
+  assert.ok(second.choiceHashes.lantern);
+  assert.notEqual(second.choiceHashes.lantern, first.choiceHashes.lantern);
+  assert.equal(here.getItem('lantern-night'), '5');
+  await importSite(old, here, { replace: ['lantern'], expected: second.choiceHashes });
+  assert.equal(here.getItem('lantern-night'), '7');
+});
+
+test('18: a handoff after reset leaves progress blank until the player chooses', async () => {
+  const here = new Store({ 'hub:acct:reset:lantern': 'reset' });
+  const old = payload({ 'lantern-night': '7' });
+  const first = await importSite(old, here);
+  assert.equal(here.getItem('lantern-night'), null);
+  assert.ok(first.choiceHashes.lantern);
+  here.setItem('hub:acct:reset:lantern', 'reset again');
+  const stale = await importSite(old, here, { replace: ['lantern'], expected: first.choiceHashes });
+  assert.equal(here.getItem('lantern-night'), null);
+  assert.ok(stale.choiceHashes.lantern);
+  await importSite(old, here, { replace: ['lantern'], expected: stale.choiceHashes });
+  assert.equal(here.getItem('lantern-night'), '7');
 });

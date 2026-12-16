@@ -56,6 +56,8 @@ async function run() {
     return;
   }
   if (!allowed()) return;
+  // A cached page still runs this module. Let the installed worker serve it without starting a registration offline.
+  if (navigator.onLine === false) return;
   await sw.register(SCRIPT, { scope: '/' });
   const reg = await sw.ready;
   const urls = [location.href, ...performance.getEntriesByType('resource').map(entry => entry.name)]

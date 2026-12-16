@@ -11,14 +11,18 @@
 import { topBar } from './top.js';
 import { siteName } from './site.js';
 import { read, readJson, write } from '../kit/save.js';
+import { homeDeparted, homeDeparture, homeReturned } from '../kit/home.js';
+import { today } from '../today/dailies.js';
+import { NEWS } from '../today/news.js';
+import { newsSince, SEEN } from './played.js';
 
 const WORDS = {
-  en: { games: 'Picnic', small: 'Pocket', today: 'Daily', party: 'Party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
+  en: { games: 'picnic', small: 'pocket', today: 'daily', party: 'party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
     settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Picnic page.',
     setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Pocket page sounds', setSoundNote: 'Each game has its own Sound switch.',
     setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.', about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
   // The rooms' names and "Party" (2026-12-16): this Turkish has not been read by a native speaker.
-  tr: { games: 'Piknik', small: 'Cep', today: 'Günlük', party: 'Parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
+  tr: { games: 'piknik', small: 'cep', today: 'günlük', party: 'parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
     settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Piknik sayfasındaki kısa döngüler.',
     setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Cep sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
     setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.', about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
@@ -33,39 +37,50 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   const $ = id => document.getElementById(id), two = () => (String(lang() || '').slice(0, 2) === 'tr' ? 'tr' : 'en');
   const t = (key, vars = {}) => (WORDS[two()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   const top = topBar({ lang, pick });
-  const marks = { today: '', party: '' }; // the words a mark adds to its tab's name
+  const bar = $('rooms'), tabs = [...(bar?.querySelectorAll('a') ?? [])];
+  const badges = Object.fromEntries(tabs.filter(a => a.querySelector('.rmark')).map(a => [a.dataset.room, a]));
+  const gear = $('gear');
+  if (gear) { gear.innerHTML = GEAR; gear.hidden = false; gear.setAttribute('aria-haspopup', 'dialog'); }
   function draw() {
-    const name = $('brand'); if (name) name.textContent = siteName(two());
-    const q = two() === 'tr' ? '?lang=tr' : '', home = $('home'); if (home) home.setAttribute('href', '/' + q);
-    const bar = $('rooms'); if (bar) {
+    const language = two(), turkish = language === 'tr', name = $('brand'), home = $('home');
+    const full = siteName(language), last = full.lastIndexOf(' '), q = turkish ? '?lang=tr' : '';
+    if (name) {
+      const dot = document.createElement('span'); dot.className = turkish ? 'brand-dot leading' : 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
+      if (turkish) name.replaceChildren(dot, full);
+      else name.replaceChildren(full.slice(0, last + 1), dot, full.slice(last + 1));
+    }
+    if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
+    if (bar) {
       bar.setAttribute('aria-label', t('rooms'));
-      for (const a of bar.querySelectorAll('a')) {
+      for (const a of tabs) {
         const key = a.dataset.room; a.setAttribute('href', ROOMS[key] + q); a.querySelector('.rname').textContent = t(key);
-        const said = a.querySelector('.rsr'); if (said) said.textContent = marks[key] ? ', ' + marks[key] : '';
       }
     }
-    const g = $('gear'); if (g) { g.hidden = false; g.innerHTML = GEAR; g.setAttribute('aria-label', t('settings')); g.title = t('settings'); g.setAttribute('aria-haspopup', 'dialog'); }
+    if (gear) { gear.setAttribute('aria-label', t('settings')); gear.title = t('settings'); }
     top.draw();
+    drawMarks();
   }
   function mark(key, text, words) {
-    marks[key] = words; const a = $('rooms')?.querySelector(`[data-room="${key}"]`); if (!a) return;
-    const m = a.querySelector('.rmark'); if (m) { m.hidden = !words; m.textContent = text; m.classList.toggle('dot', !text); }
-    draw();
+    const a = badges[key]; if (!a) return;
+    const m = a.querySelector('.rmark'); m.hidden = !words;
+    if (m.textContent !== text) m.textContent = text;
+    const said = a.querySelector('.rsr'), label = words && ', ' + words;
+    if (said.textContent !== label) said.textContent = label;
   }
-  // The marks, after the first paint and on every return to the page. Read from the games' own saves and the news list.
-  let parts = null;
-  async function drawMarks() {
-    try {
-      const [{ today }, { NEWS }, { newsSince, SEEN }] = await (parts ??= Promise.all([import('/today/dailies.js'), import('/today/news.js'), import('/all/played.js')]));
-      const left = today({ json: k => readJson(k, null) }, new Date()).filter(d => !d.locked && !d.done).length;
-      if (left) mark('today', String(left), t('left', { n: left }));
-      else { const min = Math.ceil((864e5 - Date.now() % 864e5) / 6e4), wait = min >= 60 ? t('inH', { n: Math.floor(min / 60) }) : t('inM', { n: min }); mark('today', wait, t('allDone', { in: wait })); }
-      const badge = $('rooms')?.querySelector('[data-room="today"] .rmark'); badge?.classList.toggle('rest', !left);
-      // Fewer left than when this tab last looked: the number hops once.
-      try { const was = Number(sessionStorage.getItem('rooms:left') ?? NaN); if (left < was) { badge?.classList.remove('hop'); void badge?.offsetWidth; badge?.classList.add('hop'); } sessionStorage.setItem('rooms:left', String(left)); } catch { /* no hop */ }
-      const seen = Number(read(PARTY_SEEN)) || readJson(SEEN, null)?.prev; // a browser that never opened Party: since its last visit
-      mark('party', '', room !== 'party' && newsSince(NEWS, seen) ? t('fresh') : '');
-    } catch { parts = null; /* the tabs read fine without marks */ }
+  // Read both marks with the labels, and refresh them on return and at UTC midnight.
+  function drawMarks() {
+    const now = new Date(), left = today({ json: k => readJson(k, null) }, now).filter(d => !d.locked && !d.done).length;
+    if (left) mark('today', String(left), t('left', { n: left }));
+    else {
+      const min = Math.ceil((864e5 - now.getTime() % 864e5) / 6e4);
+      const wait = min >= 60 ? t('inH', { n: Math.floor(min / 60) }) : t('inM', { n: min });
+      mark('today', wait, t('allDone', { in: wait }));
+    }
+    const badge = badges.today?.querySelector('.rmark'); badge?.classList.toggle('rest', !left);
+    // Fewer left than when this tab last looked: the number hops once.
+    try { const was = Number(sessionStorage.getItem('rooms:left') ?? NaN); if (left < was) { badge?.classList.remove('hop'); void badge?.offsetWidth; badge?.classList.add('hop'); } sessionStorage.setItem('rooms:left', String(left)); } catch { /* no hop */ }
+    const seen = Number(read(PARTY_SEEN)) || readJson(SEEN, null)?.prev; // a browser that never opened Party: since its last visit
+    mark('party', '', room !== 'party' && newsSince(NEWS, seen) ? t('fresh') : '');
   }
   // The moving previews' switch, for the pages that have no Motion button of their own (the key is the Games page's).
   const stored = () => read('all:set:previews'), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,7 +91,7 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
       closed: () => { if (location.hash === '#settings') { try { history.replaceState(history.state, '', location.pathname + location.search); } catch {} } closed(); } });
   }
   const asked = () => { if (location.hash === '#settings') openSettings().catch(() => {}); };
-  $('gear')?.addEventListener('click', () => { openSettings().catch(() => {}); });
+  gear?.addEventListener('click', () => { openSettings().catch(() => {}); });
   addEventListener('hashchange', asked);
   if (room === 'party') write(PARTY_SEEN, String(Date.now()));
   const again = () => { if (!document.hidden) drawMarks(); };
@@ -87,8 +102,26 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     let to = ''; try { to = new URL(e.activation.entry.url).pathname; } catch {}
     if (!Object.values(ROOMS).includes(to)) v.skipTransition();
   });
-  setTimeout(() => { asked(); again(); }, 350);
-  addEventListener('pageshow', e => { if (e.persisted) again(); });
+  setTimeout(asked, 350);
+  let outgoing = null;
+  addEventListener('click', event => { outgoing = homeDeparture(event); });
+  addEventListener('pagehide', () => { homeDeparted(outgoing); outgoing = null; });
+  const returned = back => {
+    let fromOld = false;
+    try { fromOld = new URL(document.referrer).origin === 'https://play.adamwhite.work'; } catch {}
+    if (homeReturned({ back, fromOld })) document.dispatchEvent(new Event('hub:played'));
+  };
+  // Wait for the room's own setup to finish before announcing a return on a new document.
+  Promise.resolve().then(() => returned(globalThis.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward'));
+  addEventListener('pageshow', e => {
+    if (!e.persisted) return;
+    returned(true);
+    const saved = read('kit:lang');
+    if ((saved === 'en' || saved === 'tr') && saved !== two()) {
+      pick(saved);
+      document.dispatchEvent(new Event('top:lang'));
+    } else again();
+  });
   document.addEventListener('visibilitychange', again);
   setInterval(again, 60e3); // the time left, and a new day at midnight UTC
   return { draw, account: top.account, openSettings, menu: top };

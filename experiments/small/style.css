@@ -64,15 +64,15 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .result button { margin-top: .7em; min-height: 46px; padding: 0 1.4em; border-radius: 23px; border: 0; background: var(--gold); color: var(--bg); cursor: pointer; font-size: 1em; }
 
 /* the picks: a small picture of every game in the deck, with a ✓ once tried; the one on show is lit */
-.tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
-.tile { position: relative; display: block; min-width: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
-.tile .pic { position: relative; display: block; aspect-ratio: 1 / 1; border-radius: 9px; overflow: hidden; border: 1px solid var(--line); background: #151823; opacity: .62; transition: opacity .15s, transform .15s; }
+.tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px 5px; }
+.tile { position: relative; display: block; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.tile .pic { position: relative; display: block; width: min(calc(100% - 4px), 64px); margin-inline: auto; aspect-ratio: 1; border-radius: 9px; overflow: hidden; border: 1px solid var(--line); background: #151823; opacity: .78; transition: opacity .15s; }
 .tile .tname { display: none; }
-.tile .art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tile .art * { animation: none !important; }
+.tile .pic img { display: block; width: 100%; height: 100%; }
+.tile.lit .pic { opacity: .94; }
 .tile.lit .pic::after { content: '✓'; position: absolute; right: 2px; bottom: 2px; font: 700 9px/1 -apple-system, system-ui, sans-serif; color: var(--bg); background: var(--gold); border-radius: 6px; padding: 2px 3px; }
 .tile:hover .pic { opacity: .9; }
-.tile.on .pic { opacity: 1; border: 2px solid var(--gold); transform: scale(1.08); }
+.tile.on .pic { opacity: 1; outline: 2px solid var(--gold); outline-offset: -2px; }
 .tile:focus-visible { outline: none; } .tile:focus-visible .pic { outline: 2px solid #fff; outline-offset: 1px; opacity: 1; }
 .tile.pop { animation: pop .7s ease-out; }
 @keyframes pop { 0% { transform: scale(1); } 35% { transform: scale(1.35); } 100% { transform: scale(1); } }
@@ -86,8 +86,8 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .show { position: relative; flex: 1 1 auto; min-height: 220px; display: flex; }
 .deck { flex: 1 1 auto; min-width: 0; display: flex; gap: 12px; margin: 0 -16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; padding: 0 max(32px, calc(50% - 230px)); scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .deck::-webkit-scrollbar { display: none; }
-.card { flex: 0 0 min(100%, 460px); scroll-snap-align: center; display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; background: #151823; border: 1px solid var(--line); transition: transform .25s, opacity .25s; }
-.card.away { transform: scale(.96); opacity: .5; cursor: pointer; }
+.card { flex: 0 0 min(100%, 460px); scroll-snap-align: center; display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; background: #151823; border: 1px solid var(--line); transition: opacity .25s; }
+.card.away { opacity: .5; cursor: pointer; }
 .card.away .play { pointer-events: none; }
 .card.flash { animation: pulse .9s ease-out 2; }
 .card .pic { position: relative; flex: 1; min-height: 0; }
@@ -118,8 +118,8 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .dots .count { font: 600 14px/1 -apple-system, system-ui, sans-serif; color: var(--gold); min-width: 9em; text-align: center; white-space: nowrap; }
 
 /* ---------- the room: one screen between the site's bars (all/rooms.css) ---------- */
-.small-page { background: radial-gradient(120% 60vh at 50% -10vh, #3a2450 0%, #171428 48%, #0b0d14 100%) no-repeat #0b0d14; }
-.small-page main { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(100%, var(--r-wide)); margin: 0 auto; padding: 2px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); height: calc(100vh - var(--r-top) - var(--r-bar) - 34px); height: calc(100dvh - var(--r-top) - var(--r-bar) - 34px); min-height: 400px; }
+.small-page { --foot-gap: 10px; background: radial-gradient(120% 60vh at 50% -10vh, #3a2450 0%, #171428 48%, #0b0d14 100%) no-repeat #0b0d14; }
+.small-page main { display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; width: min(100%, var(--r-wide)); margin: 0 auto; padding: 2px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); height: calc(100vh - var(--r-top) - var(--r-bar) - var(--foot-gap)); height: calc(100dvh - var(--r-top) - var(--r-bar) - var(--foot-gap)); min-height: 400px; }
 /* Three tonight: the one to play now takes the room that is left; the other two are short rows (three cards side by side on a
    computer). The same one screen as the deck. */
 #tonight { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 40em; margin: 0 auto; }
@@ -152,11 +152,11 @@ li.opened .stop .pic, li.moved .stop .pic, li.won .stop .pic { opacity: .75; }
 .pickers .snd.off { opacity: .55; }
 .pickers svg { flex: none; }
 @media (max-width: 899px) { .extra .snd { display: none !important; } } /* Music and Sound are in Settings there */
-@media (max-width: 699px) { .card.away { transform: none; } } /* the next card's edge is a place to press */
+@media (max-width: 419px) { .tiles { gap: 2px 0; margin-inline: -12px; } }
+@media (min-width: 360px) and (min-height: 660px) and (max-width: 899px) { .show { min-height: 0; } }
 @media (max-width: 699px) { #surprise { padding: 0; } #surprise span { display: none; } }
 @media (max-width: 379px) { .views { gap: 4px; } .views button { padding: 0 9px; font-size: 13.5px; } }
-@media (max-width: 350px) { .views button { padding: 0 7px; font-size: 12px; } footer { font-size: 11px; white-space: nowrap; } }
-footer { box-sizing: border-box; min-height: 34px; max-width: var(--r-wide); margin: 0 auto; padding: 2px 16px; color: var(--dim); font: 12.5px/1.3 -apple-system, system-ui, sans-serif; text-align: center; }
+@media (max-width: 350px) { .views button { padding: 0 7px; font-size: 12px; } }
 @media (min-width: 700px) {
   .bar { display: flex; position: absolute; inset: 0; align-items: center; justify-content: space-between; padding: 0 4px; pointer-events: none; }
   .bar .arrow { pointer-events: auto; } .bar .dots { display: none; }
@@ -178,9 +178,8 @@ footer { box-sizing: border-box; min-height: 34px; max-width: var(--r-wide); mar
   .bar { position: static; flex: none; justify-content: center; gap: 14px; padding: 10px 0 0; } .bar .dots { display: flex; }
   .card b { font-size: 2em; } .card .line { font-size: 17px; } .card .body { padding: 16px 20px 18px; }
   .tried { overflow-y: auto; scrollbar-width: none; min-height: 0; padding: 0 4px; }
-  .tiles { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
-  .tile { align-self: start; } .tile .pic { aspect-ratio: 4 / 3; } .tile .tname { margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 500 12px/1.2 -apple-system, system-ui, sans-serif; color: var(--dim); }
-  .tile.on .tname { color: var(--gold); } .tile.on .pic { transform: none; }
+  .tile { align-self: start; } .tile .tname { margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 500 12px/1.2 -apple-system, system-ui, sans-serif; color: var(--dim); }
+  .tile.on .tname { color: var(--gold); }
   #tonight { max-width: none; }
   #tonight .stops { flex-direction: row; gap: 20px; margin-top: 16px; } #tonight .stops::before { display: none; }
   #tonight .stops > li, #tonight .stops > li.now { flex: 1 1 0; min-width: 0; padding: 0; display: flex; }
@@ -189,9 +188,10 @@ footer { box-sizing: border-box; min-height: 34px; max-width: var(--r-wide); mar
   #tonight .legend { margin-left: 0; }
   #tonight .result { display: flex; align-items: center; justify-content: center; gap: 20px; } #tonight .result > * { margin: 0; }
 }
+@media (min-width: 900px) and (min-height: 720px) { .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--r-bar) + 44px); transform: translateX(-50%); background: var(--gold); color: var(--bg); padding: .5em 1em; border-radius: 99px; font-size: .9em; opacity: 0; transition: opacity .3s; pointer-events: none; }
 .toast.on { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .result, .tile.pop { animation: none; opacity: 1; } .card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .result, .tile.pop { animation: none; opacity: 1; } .card.flash { animation: none; } .card, .tile .pic { transition: none; } }
 
 /* the live previews: a canvas over the drawing, shown once its first frame is painted; the hook along the bottom */
 .pic canvas.live { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .35s; pointer-events: none; }
@@ -240,9 +240,6 @@ li.now .stop .pic .hook { font-size: 13px; padding-bottom: 8px; }
 .art g, .art path, .art rect { transform-box: view-box; }
 @media (prefers-reduced-motion: reduce) { .art * { animation: none !important; } }
 
-/* The recording notice (kit/lab.js, style b) is a chip over the page's bottom edge, which here is the tab bar: it has its
-   own line above the bar instead, in view with the rest of the room. */
-footer .lab-notice-b { position: static !important; transform: none !important; display: inline-block; max-width: 100% !important; background: none !important; box-shadow: none !important; color: var(--dim) !important; padding: 4px 0 !important; }
 /* Surprise me: the cards are riffled like a deck and the pick comes to rest; the die rolls. */
 @keyframes riffle { 0% { transform: none; } 15% { transform: translateX(-26px) rotate(-5deg) scale(.95); } 32% { transform: translateX(30px) rotate(6deg) scale(.93); } 50% { transform: translateX(-20px) rotate(-4deg) scale(.95); } 68% { transform: translateX(14px) rotate(3deg) scale(.97); } 85% { transform: translateY(-8px) scale(1.02); } 100% { transform: none; } }
 @keyframes roll { 50% { transform: rotate(220deg) scale(1.25); } 100% { transform: rotate(360deg); } }

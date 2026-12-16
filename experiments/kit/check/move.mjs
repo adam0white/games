@@ -37,6 +37,7 @@ const env = { ASSETS, VISITS: { writeDataPoint() {} } };
 async function serve(context, phase) {
   const handler = createHandler([], [], null, DATES), clock = typeof phase === 'object' ? phase : { phase };
   handler.now = () => Date.parse(clock.phase === 'handoff' ? '2026-12-13T00:00:00Z' : '2026-12-10T00:00:00Z');
+  await context.route('https://human.adamwhite.work/**', route => route.abort());
   for (const origin of [OLD, NEW, EVIL]) await context.route(`${origin}/**`, async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.pathname.startsWith('/lab-api/') || url.pathname === '/r' || url.pathname.startsWith('/notes/')) return route.fulfill({ status: 404, body: '' });
@@ -68,7 +69,8 @@ async function seedOld(page, extra = {}) {
       'hf-lab-player': '0123456789abcdef0123456789abcdef', 'kit:src': 't1', 'kit:music': '0', 'hub:opened': '2026-12-01', 'hub:seen': '["lantern","vine"]',
       'lantern-night': '6', 'lantern-bank': '240', 'lantern-owned': '["red"]', 'lantern-start': '1', 'lantern:set:river': 'classic',
       'night-vine:save': '{"day":"2026-12-08","garden":[1,2,3]}', 'kitchen-save': '{"day":3}',
-      'hf-lab-kit-queue': '[{"game":"vine","t":1}]', 'notes.k': 'tester-link', 'hf-lab-feedback-name:glance': 'A Name', ...extra,
+      'hf-lab-kit-queue': JSON.stringify([{ r: { id: 'f'.repeat(32), player: '0123456789abcdef0123456789abcdef', game: 'vine', at: Date.now() }, n: 0 }]),
+      'notes.k': 'tester-link', 'hf-lab-feedback-name:glance': 'A Name', ...extra,
     };
     for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
     await new Promise((res, rej) => { const o = indexedDB.open('small-works-saves-hf4', 1); o.onupgradeneeded = () => o.result.createObjectStore('saves').createIndex('turn', 'turn'); o.onsuccess = () => { const tx = o.result.transaction('saves', 'readwrite'); tx.objectStore('saves').put({ cast: 'x', turn: 12 }, 'slot-1'); tx.oncomplete = () => { o.result.close(); res(); }; tx.onerror = rej; }; });
@@ -111,7 +113,9 @@ async function run(name, browserType) {
     step('the lab browser id and channel tag are the same', after.ls['hf-lab-player'] === '0123456789abcdef0123456789abcdef' && after.ls['kit:src'] === 't1');
     step('the IndexedDB save arrived', after.dbs['small-works-saves-hf4']?.saves?.[0]?.turn === 12);
     step('with its index', await page.evaluate(() => new Promise(res => { const o = indexedDB.open('small-works-saves-hf4'); o.onsuccess = () => { const ok = [...o.result.transaction('saves').objectStore('saves').indexNames].includes('turn'); o.result.close(); res(ok); }; })));
-    step('the unsent lab record moved once', JSON.parse(after.ls['hf-lab-kit-queue']).length === 1);
+    // The old page's own record of the tap may travel too (it was lost before 2026-12-16): the seeded one once, nothing twice.
+    const movedIds = JSON.parse(after.ls['hf-lab-kit-queue']).map(item => item.r.id);
+    step('the unsent lab record moved once', movedIds.filter(id => id === 'f'.repeat(32)).length === 1 && new Set(movedIds).size === movedIds.length);
     step('the tester link and the typed feedback name stayed behind', !('notes.k' in after.ls) && !('hf-lab-feedback-name:glance' in after.ls));
     const done = JSON.parse(after.ls['kit:move:done']);
     step('the move marked itself done and named what it kept', done.kept.includes('kitchen') && done.brought.includes('lantern'));
@@ -119,8 +123,16 @@ async function run(name, browserType) {
     await at(page, `${OLD}/kit/move.js`);
     const oldAfter = await storage(page);
     step('the old address dropped the records it handed over and noted what it sent', !('hf-lab-kit-queue' in oldAfter.ls) && 'kit:move:sent' in oldAfter.ls && oldAfter.ls['lantern-night'] === '6');
+    for (let visit = 1; visit <= 3; visit++) {
+      await at(page, `${OLD}/kit/move.js`);
+      await page.evaluate(visit => localStorage.setItem('hub:seen', JSON.stringify({ at: visit })), visit);
+      await at(page, `${OLD}/move/#to=${encodeURIComponent('/kit/move.js')}`);
+      await waitFor(page, NEW, '/kit/move.js', 5000);
+      step('a visit without play skips the move and the choice', (await page.locator('.move-choices').count()) === 0);
+    }
     // 2. A second carry-over changes nothing, even when it runs in full (the sent marker removed first). Read on a
     //    plain file, where no game script writes keys of its own.
+    await at(page, `${OLD}/kit/move.js`);
     await page.evaluate(() => localStorage.removeItem('kit:move:sent'));
     await at(page, `${NEW}/kit/move.js`);
     const before2 = await storage(page);
@@ -141,6 +153,11 @@ async function run(name, browserType) {
     await page.getByRole('button', { name: 'Bring my saves from the old address' }).waitFor({ timeout: 10000 });
     const swapped = await storage(page);
     step('a later visit to /move/ takes the old Kitchen save on request; the choice is then gone', swapped.ls['kitchen-save'] === '{"day":3}' && swapped.ls['lantern-night'] === '6' && (await page.locator('.move-choices').count()) === 0);
+    await at(page, `${OLD}/kit/move.js`);
+    await page.evaluate(() => localStorage.setItem('kitchen-save', '{"day":10}'));
+    await at(page, `${OLD}/move/`);
+    await page.locator('.move-choices button[data-slug="kitchen"]').waitFor();
+    step('actual new progress at the old address brings back the choice and keeps the local copy', (await storage(page)).ls['kitchen-save'] === '{"day":3}');
     // 3. A lookalike origin and a crafted answer are refused.
     // A well-formed answer with a correct digest: only the nonce is wrong.
     const [crafted, craftedDigest] = await page.evaluate(async () => { const m = await import('/kit/move.js'); const t = await m.pack({ format: 'play-move/1', from: 'https://play.adamwhite.work', localStorage: { 'sling-save': '{"planted":1}' }, indexedDB: {} }); return [t, await m.digest(t)]; });
@@ -227,8 +244,8 @@ async function firstVisit(name, browserType) {
     await serve(ctx, 'notice');
     const page = await ctx.newPage();
     try { await page.goto(`${NEW}${path}?labRunSource=agent`, { waitUntil: 'load', timeout: 20000 }); await page.waitForTimeout(2500); } catch { /* read what was written */ }
-    const keys = await page.evaluate(() => Object.keys(localStorage)).catch(() => []);
-    for (const key of keys) { const g = groupOf(key); if (g && g !== 'site' && g !== 'lab' && !fresh(g, key) && !(FIRST_VISIT_SAVES[g] ?? []).includes(key)) unknown.push(`${path} ${key}`); }
+    const entries = await page.evaluate(() => Object.entries(localStorage)).catch(() => []);
+    for (const [key, value] of entries) { const g = groupOf(key); if (g && g !== 'site' && g !== 'lab' && !fresh(g, key, value) && !(FIRST_VISIT_SAVES[g] ?? []).includes(key)) unknown.push(`${path} ${key}`); }
     await ctx.close();
   }
   await browser.close();

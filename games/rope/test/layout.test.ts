@@ -180,7 +180,7 @@ it('offers public pacing, help and version in plain view, without cast controls'
     'https://pocketpicnic.party/?who=story',
   );
   expect(links.find((a) => a.textContent === 'Lab privacy')?.href).toBe(
-    'https://human.adamwhite.work/lab/privacy/',
+    'https://pocketpicnic.party/about/#privacy',
   );
   expect(document.querySelector('[data-menu-people], [data-continuity], [data-fork]')).toBeNull();
   expect(query('[data-cast-shelf]').getAttribute('href')).toBe('https://human.adamwhite.work/lab/people/');

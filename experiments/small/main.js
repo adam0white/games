@@ -7,13 +7,16 @@ import { shareText } from '../kit/share.js';
 import { withSrc } from '../kit/friend.js';
 import { lab } from '../kit/lab.js';
 import { sound, musicSwitch, musicOn } from '../kit/audio.js';
-import { read, write } from '../kit/save.js';
+import { read, readJson, write } from '../kit/save.js';
 import { SMALL, playersOf } from './catalog.js';
+import { surpriseDraw } from './shuffle.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
-import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, night, batch } from './marks.js';
+import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, night, batch, pocketProgress } from './marks.js';
 import { rooms } from '/all/rooms.js';
-import { siteName } from '/all/site.js';
+import { stickerGames } from '/all/played.js';
+import { siteName, visitRead, visitWrite } from '/all/site.js';
+import { iconUrl } from '/all/icons.js';
 
 const W = words(WORDS), t = W.t;
 const $ = id => document.getElementById(id);
@@ -36,18 +39,28 @@ const livePic = game => `${artOf(game.slug)}<canvas class="live" data-live="${ga
 const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; if (W.lang() !== 'en') u.searchParams.set('lang', W.lang()); return u.href; };
 function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { el.classList.remove('on'); el.textContent = ''; }, 1600); }
 
-const rec = lab('small', { lang: W.lang, notice: 'b' });
+const rec = lab('small', { lang: W.lang, afterNotice: true, trace: false });
 let mus = null;
 const set = tonightFor(today);
 const pick = pickFor(today);
 // The deck starts on today's pick, then the games this player has not tried yet, then the rest, each in catalogue order
 // from the pick. Kept for the session (hub:small:order), so the deck does not reshuffle when a game is tried mid-visit.
 const ring = SMALL.map((_, i) => SMALL[(SMALL.indexOf(pick) + i) % SMALL.length]);
-const tried = game => mark(game.slug).cls !== 'new';
+const knownToDeck = game => mark(game.slug).cls !== 'new';
+const store = { text: read, json: readJson };
+let stickers = new Set();
+const tried = game => stickers.has(game.slug);
+const VIEW = 'hub:small:view', VIEWS = ['all', 'together', 'tonight'];
+const gameKey = view => `hub:small:game:${view}`;
 let orderKept = false; // the deck is the one this tab already had today, so its saved position still names the same card
 function deckOrder() {
   try {
     const o = JSON.parse(sessionStorage.getItem('hub:small:order'));
+    // A new order starts a new day of card positions for every view.
+    if (o?.day !== today) {
+      for (const v of VIEWS) sessionStorage.removeItem(gameKey(v));
+      sessionStorage.removeItem('hub:small:at');
+    }
     // The games still in the catalogue keep their places; a game added since goes at the end, so a card the player
     // was on does not move.
     const kept = o?.day === today && Array.isArray(o.slugs) ? o.slugs.map(slug => SMALL.find(game => game.slug === slug)).filter(Boolean) : [];
@@ -60,7 +73,7 @@ function deckOrder() {
   return keepOrder(built());
 }
 function built() {
-  const fresh = ring.slice(1).filter(game => !tried(game));
+  const fresh = ring.slice(1).filter(game => !knownToDeck(game));
   return [pick, ...fresh, ...ring.slice(1).filter(game => !fresh.includes(game))];
 }
 function keepOrder(games) {
@@ -182,31 +195,58 @@ async function shareTonight(text) {
 // ---------- the deck ----------
 const deck = $('deck');
 let at = 0, lastAt = null;
-// The view: 'all', 'together' (the games to play with someone) or 'tonight'. Kept for the session, so Back from a game
-// opens the view it was started from; /small/#tonight opens tonight's three.
-const VIEW = 'hub:small:view', VIEWS = ['all', 'together', 'tonight'];
 const askedView = () => VIEWS.find(v => v !== 'all' && location.hash === '#' + v);
-let view = askedView() ?? (() => { try { const v = sessionStorage.getItem(VIEW); return VIEWS.includes(v) ? v : 'all'; } catch { return 'all'; } })();
-let list = order, atAll = 0; // the games in the deck, and where the whole deck was before another view
+const viewOf = () => {
+  const saved = history.state?.pocket?.view ?? visitRead(VIEW);
+  return askedView() ?? (VIEWS.includes(saved) ? saved : 'all');
+};
+const askedGame = () => new URLSearchParams(location.search).get('g');
 const listOf = v => (v === 'together' ? order.filter(together) : order);
+function initialView() {
+  const v = viewOf(), slug = askedGame();
+  return !askedView() && order.some(g => g.slug === slug) && (v === 'tonight' || !listOf(v).some(g => g.slug === slug)) ? 'all' : v;
+}
+let view = initialView();
+let list = listOf(view);
+function restoreCard(games, view, asked = null, entry = null) {
+  const stored = entry?.view === view ? (entry.day === today ? entry.slug : null) : visitRead(gameKey(view));
+  const i = games.findIndex(g => g.slug === (asked ?? stored));
+  if (i >= 0) return i;
+  if (asked && stored) return Math.max(0, games.findIndex(g => g.slug === stored));
+  const old = Number(visitRead('hub:small:at'));
+  return !entry && !stored && orderKept && view === 'all' && Number.isInteger(old) && old >= 0 && old < games.length ? old : 0;
+}
+function keepView() {
+  visitWrite(VIEW, view);
+  const slug = view === 'tonight' ? null : list[at].slug;
+  if (slug) visitWrite(gameKey(view), slug);
+  if (view === 'all') visitWrite('hub:small:at', String(at));
+  const url = new URL(location.href);
+  if (slug && url.searchParams.has('g')) url.searchParams.set('g', slug);
+  const old = history.state?.pocket;
+  if (old?.day === today && old.view === view && old.slug === slug && url.href === location.href) return;
+  try { history.replaceState({ ...history.state, pocket: { day: today, view, slug } }, '', url); } catch { /* the view still shows */ }
+}
 function drawViews() {
   for (const b of $('views').children) { const v = b.dataset.view; b.setAttribute('aria-pressed', String(v === view)); b.textContent = t({ all: 'viewAll', together: 'viewTogether', tonight: 'viewTonight' }[v], { n: order.length }); }
   $('all').hidden = view === 'tonight'; $('tonight').hidden = view !== 'tonight'; document.body.dataset.view = view;
 }
-function setView(v) {
-  if (v === view) return;
-  if (view === 'all') atAll = at;
-  view = v; try { sessionStorage.setItem(VIEW, v); } catch {}
-  list = listOf(v); at = v === 'all' ? atAll : 0; lastAt = null; target = null;
-  if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
-  drawViews(); if (v === 'tonight') scrollTo(0, 0); else drawDeck();
+function setView(v, restore = false) {
+  if (v === view && !restore) return;
+  view = v;
+  list = listOf(v); at = restoreCard(list, v, restore ? askedGame() : null, restore ? history.state?.pocket : null); lastAt = null; target = null;
+  if (!restore) {
+    const url = new URL(location.href); url.searchParams.delete('g'); url.hash = '';
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+  drawViews(); if (v === 'tonight') { keepView(); scrollTo(0, 0); } else drawDeck();
 }
 $('views').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
-addEventListener('hashchange', () => { const v = askedView(); if (v) setView(v); });
+addEventListener('hashchange', () => setView(initialView(), true));
 const cards = () => [...deck.children];
 function drawDeck() {
   deck.innerHTML = list.map((game, i) => {
-    const m = mark(game.slug);
+    const m = mark(game.slug, tried(game));
     return `<article class="card ${game.slug}" data-i="${i}" aria-label="${esc(t('nOf', { n: i + 1, of: list.length }))}">
       <div class="pic">${livePic(game)}<div class="badge">${game === pick ? `<span class="pickTag">${esc(t('pick'))}</span>` : ''}<span class="mark ${m.cls}">${esc(t(m.key, m))}</span></div></div>
       <div class="body"><b>${esc(nameOf(game))}</b><a class="play" href="${hrefOf(game)}" data-slug="${game.slug}" data-where="deck">${esc(t('play'))} ›</a><span class="line">${esc(lineOf(game))}</span><small class="who${together(game) ? ' with' : ''}">${esc(timeOf(game))} · ${esc(playersText(game))}${esc(keysText(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small></div></article>`;
@@ -216,7 +256,10 @@ function drawDeck() {
   // The picks: a small picture of every game in the deck, in its order, with a ✓ once tried. A press brings its card to the middle.
   const n = list.filter(tried).length, of = list.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
-  $('tiles').innerHTML = list.map((game, i) => `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" title="${esc(nameOf(game))}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}"><span class="pic">${artOf(game.slug)}</span><span class="tname" aria-hidden="true">${esc(nameOf(game))}</span></button>`).join('');
+  $('tiles').innerHTML = list.map((game, i) => {
+    const icon = iconUrl(game.slug), name = esc(nameOf(game)), lit = tried(game);
+    return `<button type="button" class="tile${lit ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" title="${name}" aria-label="${name} · ${esc(t(mark(game.slug, lit).cls))}"><span class="pic" aria-hidden="true">${icon ? `<img alt="" src="${icon}">` : ''}</span><span class="tname" aria-hidden="true">${name}</span></button>`;
+  }).join('');
   show(at, false);
 }
 // A card the page is scrolling to (arrows, Surprise me, a side card's tap). While it is set, the deck's position does
@@ -232,12 +275,16 @@ function settle() {
     if (card && Math.abs(deck.scrollLeft - leftOf(card)) > 2) deck.scrollTo({ left: leftOf(card), behavior: 'auto' });
   }, 160);
 }
+const places = () => { const last = cards().at(-1); return last ? `${deck.clientWidth} ${leftOf(last)}` : ''; };
+let placed = ''; // where the cards lay when one was last placed
 function show(i, smooth = true) {
   if (view === 'tonight') return; // the deck is out of sight and has no size
+  placed = places();
   at = Math.max(0, Math.min(list.length - 1, i));
-  const card = cards()[at];
-  if (card) deck.scrollTo({ left: leftOf(card), behavior: smooth && !reduced() ? 'smooth' : 'auto' });
-  target = card && smooth ? at : null; if (target !== null) settle();
+  const card = cards()[at], glide = smooth && !reduced();
+  if (card) deck.scrollTo({ left: leftOf(card), behavior: glide ? 'smooth' : 'auto' });
+  target = card && glide ? at : null;
+  if (target !== null) settle();
   sync();
 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -249,7 +296,7 @@ function sync() {
   if (lastAt !== null && lastAt !== at) sfx.card(at);
   lastAt = at;
   $('prev').disabled = at === 0; $('next').disabled = at === list.length - 1;
-  if (view === 'all') { try { sessionStorage.setItem('hub:small:at', String(at)); } catch {} }
+  keepView();
 }
 // Follow the thumb: the card nearest the middle is the current one, checked once a frame while the deck moves.
 let frame = 0;
@@ -275,15 +322,20 @@ deck.addEventListener('keydown', e => {
   e.preventDefault(); show(at + (e.key === 'ArrowRight' ? 1 : -1));
   cards()[at]?.querySelector('a.play')?.focus({ preventScroll: true }); // focus follows the card in view: the old link is now hidden and inert
 });
-// Surprise me: a game not played yet if there is one, never the card on screen.
+// Each deck keeps its own bag in this tab, including across reloads and trips into a game.
+const SHUFFLE = 'pocket:shuffle';
+let bags = {};
+try { bags = JSON.parse(sessionStorage.getItem(SHUFFLE)) || {}; } catch {}
 $('surprise').onclick = () => {
   if (view === 'tonight') setView('all');
-  const others = list.map((game, i) => ({ game, i })).filter(({ i }) => i !== at);
-  const fresh = others.filter(({ game }) => ['new', 'opened'].includes(mark(game.slug).cls));
-  const { game, i } = (fresh.length ? fresh : others)[Math.floor(Math.random() * (fresh.length || others.length))];
+  const { slug, remaining } = surpriseDraw(list.map(game => game.slug), bags[view], list[at]?.slug);
+  if (!slug) return;
+  bags = { ...bags, [view]: remaining };
+  try { sessionStorage.setItem(SHUFFLE, JSON.stringify(bags)); } catch {}
+  const i = list.findIndex(game => game.slug === slug);
   // The deck is shuffled (style.css .riffle) and settles on the pick; the pick itself is there at once, so a second press is not waited for.
   show(i, false); for (const [node, cls] of [[deck, 'riffle'], [$('surprise'), 'roll']]) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
-  rec.event('surprise', { slug: game.slug }); sfx.surprise();
+  rec.event('surprise', { slug }); sfx.surprise();
   const card = cards()[i]; card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
 };
 $('shareAll').onclick = async () => { rec.event('share', { what: 'all' }); if (await shareLink(homeUrl(), t('shareAllText')) === 'copied') toast('copied'); };
@@ -333,10 +385,10 @@ function startLive() { if (looping || reduced() || typeof requestAnimationFrame 
 // the deck mid-glide fires no click in phone browsers.
 let down = null;
 addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, left: deck.scrollLeft }; }, { passive: true, capture: true });
-deck.addEventListener('touchstart', () => { target = null; }, { passive: true }); // a finger on the deck takes over from the page's glide
+deck.addEventListener('touchstart', () => { target = null; clearTimeout(rest); }, { passive: true }); // the finger takes over from the scripted glide
 // A side card is brought in on the finger's release, not on click: WebKit sent no click for a tap on the sliver of
 // the next card in the phone check. The click that may follow is then swallowed, so it cannot open the game.
-let broughtIn = 0;
+let broughtIn = -Infinity; // none yet: 0 would swallow every tap in the first half second after the page loads
 deck.addEventListener('pointerup', e => {
   const card = e.target.closest('.card'), i = Number(card?.dataset.i);
   if (!card || i === at || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || Math.abs(deck.scrollLeft - down.left) > 4) return;
@@ -349,11 +401,15 @@ document.addEventListener('click', e => {
   if (stale()) { e.preventDefault(); location.reload(); return; }
   const pointer = e.detail > 0 && down;
   if (pointer && (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || (card && Math.abs(deck.scrollLeft - down.left) > 4))) { e.preventDefault(); return; }
-  const slug = a.dataset.slug, where = a.dataset.where, fresh = !tried(SMALL.find(game => game.slug === slug));
+  const slug = a.dataset.slug, where = a.dataset.where, fresh = !stickers.has(slug);
   sfx.play();
   if (where === 'tonight') { keepTonight(today, set); openStop(slug); } else markOpened(slug);
   // Recorded when the player comes back: a send started now would be cut off by the page leaving.
-  try { sessionStorage.setItem('hub:small:open', JSON.stringify({ slug, where, i: where === 'deck' ? at : set.findIndex(game => game.slug === slug), fresh })); } catch {}
+  try {
+    sessionStorage.removeItem('hub:small:open-recording');
+    sessionStorage.setItem('hub:small:open', JSON.stringify({ slug, where, i: where === 'deck' ? at : set.findIndex(game => game.slug === slug), fresh }));
+    if (rec.recordingId) sessionStorage.setItem('hub:small:open-recording', rec.recordingId);
+  } catch {}
 }, true);
 
 // ---------- the page ----------
@@ -364,13 +420,26 @@ function langAddress() { try { const u = new URL(location.href); if (u.searchPar
 function draw() {
   W.apply(); document.title = `${t('title')} · ${siteName(W.lang())}`;
   room.draw(); drawViews();
-  soundSaved(); batch(() => { drawTonight(); drawDeck(); }); drawSound(); startLive();
+  if (view === 'tonight') keepView();
+  soundSaved(); batch(() => {
+    stickers = new Set(stickerGames(store, SMALL, pocketProgress()).map(({ slug }) => slug));
+    drawTonight(); drawDeck();
+  }); drawSound(); startLive();
   let back = null;
-  try { const o = JSON.parse(sessionStorage.getItem('hub:small:open')); sessionStorage.removeItem('hub:small:open'); if (o?.slug) { rec.event('open', o); back = o; } } catch {}
+  try {
+    const raw = sessionStorage.getItem('hub:small:open'), recordingId = sessionStorage.getItem('hub:small:open-recording');
+    sessionStorage.removeItem('hub:small:open-recording');
+    sessionStorage.removeItem('hub:small:open');
+    const open = JSON.parse(raw);
+    if (open?.slug) {
+      if (recordingId && recordingId === rec.recordingId) rec.event('open', open);
+      back = open;
+    }
+  } catch {}
   // Back from a game tried for the first time: its tile lights up, with a note.
   if (back?.fresh) {
     const tile = $('tiles').querySelector(`.tile[data-slug="${back.slug}"]`);
-    if (tile?.classList.contains('lit')) { tile.classList.add('pop'); toast('triedOne', { n: order.filter(tried).length, of: order.length }); sfx.tried(); }
+    if (stickers.has(back.slug)) { tile?.classList.add('pop'); toast('triedOne', { n: stickers.size, of: order.length }); sfx.tried(); }
   }
 }
 // Coming back from a game with the back button can restore this page from the back-forward cache, and a game left
@@ -382,14 +451,9 @@ const stale = () => !dayAsked && new Date().toISOString().slice(0, 10) !== today
 const reloadIfStale = () => { if (!stale()) return false; location.reload(); return true; };
 addEventListener('pageshow', e => { if (!e.persisted || reloadIfStale()) return; const saved = read('kit:lang'); if (saved && saved !== W.lang()) { W.setLang(saved); langAddress(); } draw(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !reloadIfStale()) draw(); });
-addEventListener('resize', () => show(at, false));
-// Only on the deck this tab already had today: a position saved on another day's deck names a different card.
-try { const s = Number(sessionStorage.getItem('hub:small:at')); if (orderKept && Number.isInteger(s) && s >= 0 && s < order.length) atAll = s; } catch {}
-list = listOf(view); at = view === 'all' ? atAll : 0;
-// The notice (one line; it holds its own Turn off, and Settings has the switch) goes on the page first: lab.js records nothing before it is shown.
-// Ready before draw(), in the same task (nothing is painted between): a finished night's run starts in draw(), and the
-// notice in the footer must be shown by then, not hidden by the not-ready style (lab-7rr).
-rec.notice($('foot'));
+// Only when the cards themselves moved: a phone's address bar sliding away is a resize too, and it pulled a swipe back (2026-12-16).
+addEventListener('resize', () => { if (places() !== placed) show(at, false); });
+at = restoreCard(list, view, askedGame(), history.state?.pocket);
 document.body.dataset.ready = ''; langAddress(); draw();
 
 // For the page checks: the state on screen, and tonight's share picture as a data address.

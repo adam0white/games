@@ -984,7 +984,8 @@ const GAMES = {
       await sleep(400); const p1 = await boats(); await touch('pointerup', vw * 0.25 + 36, vh * 0.85, 11);
       assert.ok(p1[0] > p0[0] + 0.02 && Math.abs(p1[1] - p0[1]) < 0.01, `the resuming thumb steers the left boat (${p0.map(v => v.toFixed(3))} to ${p1.map(v => v.toFixed(3))})`);
       // Keys: A and D steer the left boat, the arrows the right one. 'Only' is: the other boat moves under a quarter as far.
-      const hold = async (key, ms) => { await page.keyboard.down(key); await sleep(ms); await page.keyboard.up(key); await sleep(300); };
+      // The key stays down for at least two drawn frames: on a slow machine 30 ms can fall between two, and the game then never sees it (CI WebKit, 2026-12-16).
+      const hold = async (key, ms) => { await page.keyboard.down(key); await Promise.all([sleep(ms), page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))]); await page.keyboard.up(key); await sleep(300); };
       const spread = () => page.evaluate(async () => { const { centre } = await import('/lantern/modes/duet-sim.js?v=9'), s = window.lanternSim(), m = centre(s, s.y); s.left = m - 0.09; s.right = m + 0.09; window.lanternDuetAim(m - 0.09, m + 0.09); }).then(() => sleep(300)); // clear of both banks
       // A held key aims a boat 0.08 past where it is and the boat runs 0.95 a second, so a 30 ms hold moves it about 0.1: toward the other boat, the rope stays slack.
       await spread(); const k0 = await boats(); await hold('d', 30); const k1 = await boats();
@@ -5563,34 +5564,53 @@ GAMES['small live'] = async page => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await page.reload(); await until(page, () => window.smallState, 'home script again'); await sleep(500);
   assert.deepEqual((await page.evaluate(() => window.smallState())).live, [], 'nothing moves under reduced motion');
 };
-// The collection: the deck puts untried games right after the pick and keeps that order through a visit; a game tried
-// for the first time lights its tile with a note when the player comes back; the sound switch is remembered.
+// An opening is a quiet mark. Earned progress lights its tile, and the deck keeps its order through both visits.
 GAMES['small tried'] = async page => {
   await page.goto(`${base}/notes/button.js`);
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hub:small:intro', '1');
     localStorage.setItem('hub:opened', JSON.stringify({ 'night-saltplate': '2026-11-20', 'wild-pour': '2026-11-24' }));
     localStorage.setItem('night-bells:save', JSON.stringify({ v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 1, look: 'amber' })); });
   await page.goto(`${base}/small/?lang=en&day=2026-11-24`); await until(page, () => window.smallState, 'home script');
-  let st = await page.evaluate(() => window.smallState());
+  const st = await page.evaluate(() => window.smallState());
   assert.equal(st.order[0], st.pick, 'the deck starts on the pick');
-  assert.deepEqual(st.tried.sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'played and opened games count as tried');
-  assert.deepEqual(st.order.slice(-3).sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'tried games come last');
-  assert.equal(await page.textContent('#triedText'), `You have tried 3 of ${SMALL.length}`);
-  assert.equal(await page.locator('.tile.lit').count(), 3);
-  // A tile brings its card to the middle; that card's game, new until now, is opened and the player comes back.
+  assert.deepEqual(st.tried, ['night-bells'], 'saved progress earns a sticker and old openings do not');
+  assert.deepEqual(st.order.slice(-3).sort(), ['night-bells', 'night-saltplate', 'wild-pour'], 'games with existing marks start at the end');
+  assert.equal(await page.textContent('#triedText'), `You have tried 1 of ${SMALL.length}`);
+  assert.deepEqual(await page.$$eval('.tile.lit', tiles => tiles.map(t => t.dataset.slug)), ['night-bells']);
+  for (const slug of ['night-saltplate', 'wild-pour']) assert.equal(await page.textContent(`.card.${slug} .mark.opened`), 'Opened');
+
   await page.click('.tile[data-i="1"]'); await until(page, () => window.smallState().at === 1, 'a tile brings its card');
   await page.waitForTimeout(600);
   const slug = st.order[1];
-  await page.click(`.card.${slug} a.play`); await page.waitForURL(url => url.pathname === smallPath(slug)); await page.waitForLoadState("networkidle"); // WebKit counts module requests cut off by an early goBack as failed requests
-  await page.goBack(); await until(page, () => window.smallState, 'back on the home');
-  await until(page, s => document.querySelector(`.tile[data-slug="${s}"]`)?.classList.contains('lit'), 'its tile lights', 4000, slug);
-  assert.equal(await page.textContent('#toast'), `New one tried · 4 of ${SMALL.length}`);
-  assert.deepEqual((await page.evaluate(() => window.smallState())).order, st.order, 'the deck keeps its order through the visit');
+  const tile = `.tile[data-slug="${slug}"]`, play = `.card.${slug} a.play`;
+  const open = async () => {
+    await page.click(play); await page.waitForURL(url => url.pathname === smallPath(slug));
+    await page.waitForLoadState('networkidle'); // WebKit reports unfinished module requests on an early Back.
+  };
+  const back = async () => {
+    await page.goBack(); await until(page, () => window.smallState, 'back in Pocket');
+    const { at, order } = await page.evaluate(() => window.smallState());
+    assert.equal(at, 1, 'Back keeps the same card');
+    assert.deepEqual(order, st.order, 'the deck keeps its order through the visit');
+    assert.deepEqual(await page.$$eval('#tiles .tile', tiles => tiles.map(t => t.dataset.slug)), st.order, 'the visible tiles keep that order');
+  };
+  await open(); await back();
+  assert.equal(await page.textContent(`.card.${slug} .mark.opened`), 'Opened', 'opening leaves a quiet mark');
+  assert.equal(await page.locator(`${tile}.lit, ${tile}.pop`).count(), 0, 'opening does not light or animate its tile');
+  assert.equal(await page.textContent('#toast'), '', 'opening does not say New sticker!');
+  assert.equal(await page.textContent('#triedText'), `You have tried 1 of ${SMALL.length}`);
+
+  await open();
+  assert.equal(await page.evaluate(async s => (await import('/kit/home.js')).homeResult(s, 'won'), slug), true, 'the game records a finished run');
+  await back();
+  assert.equal(await page.locator(`${tile}.lit.pop`).count(), 1, 'the finished run lights its tile');
+  assert.equal(await page.textContent('#toast'), `New sticker! 2 of ${SMALL.length} tried`);
+  assert.equal(await page.locator('.tile.lit').count(), 2);
   await page.$eval('#sound', b => b.click()); assert.equal(await page.evaluate(() => localStorage.getItem('hub:small:sound')), '0');
   await page.reload(); await until(page, () => window.smallState, 'home script again');
   assert.equal((await page.evaluate(() => window.smallState())).sound, false, 'sound off is remembered');
   await pickLang(page); await until(page, () => document.documentElement.lang === 'tr', 'Turkish');
-  assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 4 tanesini denedin`);
+  assert.equal(await page.textContent('#triedText'), `${SMALL.length} oyunun 2 tanesini denedin`);
 };
 // Music (2026-11-29, owner: the home's ♪ "made me think there's something there I can't hear"): the switch says it is
 // music, the first touch anywhere starts a bed under the home, the switch silences it, and a context iOS reports as
@@ -5748,9 +5768,11 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // Cinderhill's ground shader on CI's software WebGL is another slow one, and 'lantern controls' plays six runs in 3D.
     // Ant Promotion's Garden look (PR 939) took its check from 30 s to 97 s alone on CI chromium, and past 150 s beside ten
     // other games (PR 941, 2026-12-15).
+    // 'rooms' (four pages at many sizes) took 140 s on CI WebKit on 2026-12-16 and passed 150 s in the next run.
+    // 'lantern' took 231 s on CI chromium in the nightly run of 2026-12-16, and passed 240 s on the PR after it.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    try { await within(run(page), game === 'lantern controls' ? 400000 : ['lantern', 'cinderhill', 'ant-promotion'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
+    try { await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check'); assert.deepEqual(errors.filter(e => !(context.labDown && /human\.adamwhite\.work|Load failed|Failed to fetch|ERR_CONNECTION_REFUSED/.test(e))).filter(e => !(context.boardBad && /\/lab-api\/board\/|status of 401/.test(e))).filter(e => !(context.clubFull && /\/lab-api\/club\/|status of 409/.test(e))).filter(e => !(context.badFrame && /lab check: one bad frame/.test(e))).filter(e => !(context.viewBad && /view3d\.js|ripples(-gl)?\.js|net::ERR_FAILED|Failed to load resource|Importing a module/.test(e))), [], 'page errors'); console.log(`ok   ${game} on ${phone}`); }
     catch (e) { failed++; console.log(`FAIL ${game} on ${phone}: ${e.message}`); if (process.env.CHECK_STACK) console.log(e.stack); if (errors.length) console.log('     ' + errors.join('\n     ')); await shot(page, 'failure').catch(() => {}); }
     try { await within(context.close(), 15000, 'closing the page'); }
     catch (e) { console.log(`     ${e.message}; starting the browser again`); browser.close().catch(() => {}); browser = await engine.launch(); }

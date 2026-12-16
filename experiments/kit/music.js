@@ -17,7 +17,7 @@
 // drops pad, bass, walk and harmony for two bars (16 eighths); the pickups' tune, the pulse and the high note stay.
 // Minor chords until progress passes `turn`, then major: the ending is heard before it is seen.
 const midi = n => 440 * 2 ** ((n - 69) / 12);
-export function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function rng(seed) { let a = seed >>> 0 || 1; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 // Chords as MIDI numbers, four voices each, one chord every 16 eighths. Lantern's: D minor at night, D major at dawn.
 export const NIGHT = [[50, 53, 57, 60], [46, 50, 53, 58], [53, 57, 60, 64], [48, 52, 55, 62]];   // Dm7, Bb, F maj7, C add9
