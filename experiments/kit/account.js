@@ -238,7 +238,9 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   if (record.account && record.account !== st.data.account) { record.groups = {}; delete record.checked; delete record.real; }
   record.account = st.data.account;
   const server = Object.fromEntries(st.data.groups.map(g => [g.slug, { v: g.version, at: g.updatedAt }]));
-  const resets = Object.fromEntries(Object.keys(server).map(slug => [slug, storage.getItem(resetKey(slug))]));
+  // The reset marks before this pass reads the saves. A mark that is not here was made after, so what was read is old.
+  const resets = {}, marks = resetKey('');
+  for (let i = 0; i < storage.length; i++) { const key = storage.key(i); if (key?.startsWith(marks)) resets[key.slice(marks.length)] = storage.getItem(key); }
   const { info: local, unity } = await localGroups(storage);
   const now = clock();
   // Groups of the account this browser holds nothing of, under 'misc-' (where keys the client stopped sending were
@@ -283,7 +285,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   const send = async (slug, group, base, h) => {
     const body = await encodeBody(group);
     const reset = storage.getItem(resetKey(slug));
-    if (base && reset !== null) return;
+    if (reset !== (resets[slug] ?? null) || (base && reset !== null)) return;
     const r = await api(`group/${slug}`, { ...opts, method: 'PUT', body: { base, body } });
     if (r.ok) {
       if (reset && storage.getItem(resetKey(slug)) === reset) storage.removeItem(resetKey(slug));
@@ -334,8 +336,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
           continue;
         }
         if (justSend) { (record.real ??= {})[slug] = v; out.waiting.push(slug); continue; }
-        if (!(await unchanged(slug, L)) || storage.getItem(resetKey(slug)) !== resets[slug]) continue;
-        try { await applyGroup(slug, group, storage, { reset: resets[slug] }); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
+        if (!(await unchanged(slug, L)) || storage.getItem(resetKey(slug)) !== (resets[slug] ?? null)) continue;
+        try { await applyGroup(slug, group, storage, { reset: resets[slug] ?? null }); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
         keep(slug, v, await hashGroup(slug, group), group, { mark: takeMark(L ?? await describeGroup(slug, EMPTY), await describeGroup(slug, group), now, await hadHere(slug, L)) }); out.taken.push(slug);
         if (slug !== SITE) {
           if (resets[slug] && storage.getItem(resetKey(slug)) === resets[slug]) storage.removeItem(resetKey(slug));

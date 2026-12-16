@@ -258,6 +258,24 @@ test('starting over after a local reset requires a choice before replacing the a
   assert.deepEqual((await sync(device, srv)).sent, ['lantern']);
 });
 
+test('a reset made while a first pass is sending is kept, and the old save is not uploaded', async () => {
+  const srv = server(), device = signedIn({ 'harvest-save': '{"stars":[3]}', 'lantern-night': '19' });
+  let reset = false;
+  const fetch = async (url, options = {}) => {
+    const answer = await srv.fetch(url, options);
+    // Another tab starts Lantern over after this pass read the saves and before it sends Lantern's.
+    if (options.method === 'PUT' && !reset) {
+      reset = true; assert.ok(!String(url).includes('lantern'), 'another group goes first');
+      assert.equal(await resetGames(new Map([...await savedGames(device)].filter(([slug]) => slug === 'lantern')), device), true);
+    }
+    return answer;
+  };
+  const pass = await syncAccount({ storage: device, fetch });
+  assert.ok(reset && !pass.sent.includes('lantern'));
+  assert.equal(srv.groups.has('lantern'), false, 'night 19 was not sent');
+  assert.ok(device.getItem('hub:acct:reset:lantern'), 'the reset mark stays');
+});
+
 test('two devices used in turn: A plays one game, B another, both sync: nothing conflicts and both end the same', async () => {
   const srv = server();
   const a = signedIn({ 'lantern-night': '4', 'lantern-start': '1', 'kit:lang': 'tr', 'hf-lab-player': 'aaaa', 'hub:opened': '{"lantern":1}' });
