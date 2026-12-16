@@ -1,6 +1,6 @@
 ## One edition, smaller saves, shared people — 2026-12-15
 
-Dilan's week has one edition (0.14.0, two weeks). `test/truth.test.ts` plays whole weeks with several kinds of player and checks later text against what happened. A week is saved as a small log and a compressed copy; see README. The lab gets the choices and a summary only, and `test/production-startup.test.ts` measures what is sent.
+Dilan's week has one edition (0.15.0, three weeks). The owner brought the third week back on 2026-12-16 and will improve it later; its cut is reversed in docs/hf49-editions.md. `test/truth.test.ts` plays whole weeks with several kinds of player and checks later text against what happened. A week is saved as a small log and a compressed copy; see README. The lab gets the choices and a summary only, and `test/production-startup.test.ts` measures what is sent.
 
 Halil's month is on the title page beside Dilan's since 2026-12-16, by the owner's decision (`HALIL_ANNOUNCED` is true). Rıza in it is the old caretaker of The Stairwell. Ece delivers to that building on Tuesday before noon. When both stories have been finished on one device, the phone call in `src/campaign/call` opens once by itself. `/murmur/?with=call` opens it at once; until both stories are finished on the device it stores and records nothing.
 

@@ -6,9 +6,9 @@ type RecordOfActions = { facts?: readonly ActionFact[] };
 export function callFacts(record: RecordOfActions): ActionFact[] {
   return (record.facts ?? []).filter(({ id, day, how }) => {
     if (how === 'listen-to-mum') return true;
-    if (how !== 'call-mum') return false;
+    if (how !== 'call-mum' || id === 'photos-16:photos') return false;
     // Week two opens with a hello. The follow-up choice records the completed conversation.
-    return !(day >= 8 && id === `bus-${day}:call`);
+    return !(day >= 8 && day <= 12 && id === `bus-${day}:call`);
   });
 }
 

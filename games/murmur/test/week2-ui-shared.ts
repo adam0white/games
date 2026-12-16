@@ -198,7 +198,7 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
         await importRun(page, state);
         expect(await page.locator('.voicenote').count()).toBe(0);
         expect(await page.locator('.final-input').textContent()).toContain('You left it to her.');
-        expect(await page.getByRole('button', { name: 'Another week', exact: true }).count()).toBe(0);
+        expect(await page.getByRole('button', { name: 'Another week', exact: true }).count()).toBe(1);
         expect(await page.getByRole('button', { name: 'New game', exact: true }).count()).toBe(1);
         expect(await page.locator('.first-week').innerText()).toContain(state.past?.[0]?.line);
         expect(await page.locator('.current-week .sday > .notebook-text').allTextContents()).toEqual([

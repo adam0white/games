@@ -8,6 +8,7 @@ import { callFacts, coffeeCount, coffeeWords, completed, ringRoad } from './fact
 import { getUp, goodNight, ownMorning, snooze, stayInBed } from './mornings.ts';
 import type { Ctx, Moment, Opt } from './types.ts';
 import { WEEK_TWO } from './week2.ts';
+import { WEEK_THREE } from './week3.ts';
 
 const T = ['temptation'];
 /** The same moment on another day reads differently. */
@@ -1518,10 +1519,12 @@ export const MOMENTS: Moment[] = [
   ...friday,
   ...saturday,
   ...WEEK_TWO,
+  ...WEEK_THREE,
 ];
 /** The last day of week one. Week two (edition 0.4.0) runs days 8-13; day 7 is an offstage Sunday. */
 export const LAST_DAY = 6;
 export const WEEK_TWO_LAST_DAY = 13;
+export const STORY_LAST_DAY = 20;
 
 export const momentById = (id: string): Moment => {
   const m = [...MOMENTS, ...CAST_MOMENTS].find((x) => x.id === id);
