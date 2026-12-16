@@ -2,59 +2,69 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style><!-- the crossfade between rooms (all/rooms.css); here because the browser asks before a stylesheet has arrived -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d14">
 <meta name="description" content="Small games to play on a phone. Three new ones every night.">
-<title>Small games</title>
+<title>Small games · Pocket Picnic Party</title>
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="play.adamwhite.work">
+<meta property="og:site_name" content="Pocket Picnic Party">
 <meta property="og:title" content="Small games">
 <meta property="og:description" content="Small games to play on a phone. Three new ones every night.">
-<meta property="og:url" content="https://play.adamwhite.work/small/">
-<meta property="og:image" content="https://play.adamwhite.work/small/share.jpg">
+<meta property="og:url" content="https://pocketpicnic.party/small/">
+<meta property="og:image" content="https://pocketpicnic.party/small/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Drawings of twelve of the small games">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://play.adamwhite.work/small/">
+<link rel="canonical" href="https://pocketpicnic.party/small/">
 <link rel="icon" href="/all/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
+<link rel="stylesheet" href="/all/rooms.css">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="/kit/offline.js"></script>
 </head>
-<body>
-<header class="top">
-  <span class="where"><a class="home" id="home" href="/" data-i18n="home">‹ Pick a game</a><span class="brand" data-i18n="title"></span></span>
-  <span class="tools top-tools"><button class="lang snd" id="music" type="button" aria-pressed="true">♪</button><button class="lang snd" id="sound" type="button" aria-pressed="true"></button><a class="top-acct" id="acct" href="/you/" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></a><button class="lang" id="lang" type="button"></button></span>
+<body class="room small-page">
+<!-- The top bar and the tab bar every room shares (all/rooms.css, all/rooms.js): the site's name, Account, Settings and, from
+     700 px, the language; then the four rooms. -->
+<header class="top rtop">
+  <a class="rbrand" id="home" href="/"><span id="brand">Pocket Picnic Party</span></a>
+  <span class="top-tools"><a class="top-acct" id="acct" href="/you/" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></a><button type="button" id="gear" class="lang gear" hidden></button><button type="button" id="lang" class="lang" hidden></button></span>
 </header>
+<nav class="rooms" id="rooms" aria-label="Rooms">
+  <a href="/" data-room="games"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M10 8.8v6.4l5-3.2z"/></svg><span class="rname">Games</span></a>
+  <a href="/small/" data-room="small" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.8"/></svg><span class="rname">Small games</span></a>
+  <a href="/today/" data-room="today"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/></svg><span class="rname">Today</span><span class="rmark" aria-hidden="true" hidden></span><span class="rsr"></span></a>
+  <a href="/party/" data-room="party"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5c5 4.5 13 4.5 18 0"/><path d="M5.2 6.7l.9 4.6 3-3.1M10.4 8.3l1.6 4.4 1.6-4.4M14.9 8.2l3 3.1.9-4.6"/><path d="M6 20h12M8.5 20l1-4h5l1 4"/></svg><span class="rname">Party</span><span class="rmark" aria-hidden="true" hidden></span><span class="rsr"></span></a>
+</nav>
 <main>
-  <section id="tonight" class="wrap" aria-labelledby="tonightTitle">
-    <div class="head"><h1 id="tonightTitle" data-i18n="tonight"></h1><span class="date" id="date"></span></div>
-    <p class="lead" data-i18n="lead"></p>
-    <div id="intro" class="intro" hidden>
-      <ol><li><i>1</i><span data-i18n="introA"></span></li><li><i>2</i><span data-i18n="introB"></span></li><li><i>3</i><span data-i18n="introC"></span></li></ol>
-      <p><span data-i18n="introNew"></span><button type="button" id="introOk" data-i18n="introOk"></button></p>
+  <h1 class="rsr" data-i18n="title"></h1>
+  <!-- What the room shows: every small game, the ones to play with someone, or tonight's three. Surprise me moves the deck. -->
+  <div class="pickers">
+    <div class="views" id="views" role="group" data-i18n-aria="views"><button type="button" data-view="all"></button><button type="button" data-view="together"></button><button type="button" data-view="tonight"></button></div>
+    <div class="extra"><button class="snd" id="music" type="button" aria-pressed="true">♪</button><button class="snd" id="sound" type="button" aria-pressed="true"></button><button type="button" id="surprise" data-i18n-aria="surprise"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.7"/><g fill="currentColor"><circle cx="8.6" cy="8.6" r="1.5"/><circle cx="15.4" cy="8.6" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="8.6" cy="15.4" r="1.5"/><circle cx="15.4" cy="15.4" r="1.5"/></g></svg><span data-i18n="surprise"></span></button></div>
+  </div>
+  <section id="all" data-i18n-aria="allGames">
+    <div class="show">
+      <div class="deck" id="deck" aria-roledescription="carousel"></div>
+      <div class="bar">
+        <button class="arrow" id="prev" type="button" data-i18n-aria="prev">‹</button>
+        <div class="dots" id="dots"></div>
+        <button class="arrow" id="next" type="button" data-i18n-aria="next">›</button>
+      </div>
     </div>
+    <div class="tried"><div class="tried-head"><p id="triedText"></p><button type="button" id="shareAll" data-i18n="shareAll"></button></div><div class="tiles" id="tiles"></div></div>
+  </section>
+  <section id="tonight" aria-labelledby="tonightTitle" hidden>
+    <div class="head"><h2 id="tonightTitle" data-i18n="tonight"></h2><span class="date" id="date"></span></div>
+    <p class="lead" data-i18n="lead"></p>
     <ol class="stops" id="stops"></ol>
     <p class="legend" data-i18n="legend"></p>
     <div id="result"></div>
   </section>
-  <section id="all" aria-labelledby="allTitle">
-    <div class="wrap"><h2 id="allTitle" data-i18n="allGames"></h2><p class="lead" data-i18n="allLead"></p>
-      <div class="tried"><p id="triedText"></p><div class="kinds" id="tiles"></div></div></div>
-    <div class="deck" id="deck" aria-roledescription="carousel"></div>
-    <div class="bar">
-      <button class="arrow" id="prev" type="button" data-i18n-aria="prev">‹</button>
-      <div class="dots" id="dots" aria-hidden="true"></div>
-      <button class="arrow" id="next" type="button" data-i18n-aria="next">›</button>
-    </div>
-    <div class="more">
-      <button type="button" id="surprise" data-i18n="surprise"></button>
-      <button type="button" id="shareAll" class="quiet" data-i18n="shareAll"></button>
-    </div>
-  </section>
 </main>
-<footer id="foot"><a class="foot-set" href="/#settings" data-i18n="settings">Settings</a></footer>
+<!-- The recording notice, one line (kit/lab.js style b). -->
+<footer id="foot"></footer>
 <!-- Empty until something is said: words here on load were announced on every visit ("Copied"). -->
 <div class="toast" id="toast" role="status"></div>
 <script type="module" src="main.js"></script>

@@ -95,17 +95,9 @@ export function today(store, now = new Date()) {
   });
 }
 
-// The dailies /today/ lists, in order: Lantern's river first, then the ones this device has played (done today or on
-// another day), then the rest in DAILIES order, locked ones last. A locked daily is left out for a device that never
-// opened its game.
-// shown: the first `n` (the featured river counts as one); more: the rest, behind "More dailies".
-export function listDailies(state, n = 4) {
-  const open = state.filter(d => !d.locked || d.seen);
-  const first = open.filter(d => d.slug === 'lantern'), played = open.filter(d => d.slug !== 'lantern' && (d.done || d.days.length));
-  const rest = open.filter(d => !first.includes(d) && !played.includes(d));
-  const list = [...first, ...played, ...rest.filter(d => !d.locked), ...rest.filter(d => d.locked)];
-  return { shown: list.slice(0, n), more: list.slice(n) };
-}
+// The dailies /today/ lists: in DAILIES order, always (2026-12-16: a daily keeps its place, played or not, so the screen
+// reads the same every day). A locked daily is left out for a device that never opened its game.
+export const listDailies = state => state.filter(d => !d.locked || d.seen);
 
 // The page's day is the UTC day (the boards and most dailies change at 00:00 UTC), written in the reader's language.
 export const utcDate = (lang, opts, now = new Date()) => new Intl.DateTimeFormat(lang, { ...opts, timeZone: 'UTC' }).format(now);

@@ -1,4 +1,4 @@
-// The /today/ page and the root page's Today row (experiments/today/): reading the dailies (no streak, no day count), the live
+// The /today/ page and the boards, clubs and news of /party/ (experiments/today/): reading the dailies (no streak, no day count), the live
 // pulse (bots marked, names as text only), the community switches, and the Atom feed at /feed.xml.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,12 +8,15 @@ import { createHandler } from '../src/worker.mjs';
 import { DAILIES, today, myBests, dayBefore, utcDay, listDailies, utcDate, withLang } from '../experiments/today/dailies.js';
 import { model, renderBoard, renderFeedItem, renderFeed, ago, BOARDS, botLabel, BOT_KEYS, parLine, scoreText } from '../experiments/today/pulse.js';
 import { renderFollow } from '../experiments/today/follow.js';
-import { pickChips, stripLine } from '../experiments/today/strip.js';
 import { atom, FEED_TYPE } from '../experiments/today/feed.js';
 import { NEWS } from '../experiments/today/news.js';
-import { TABLES } from '../experiments/today/words.js';
+import { TABLES as TODAY } from '../experiments/today/words.js';
+import { PARTY } from '../experiments/party/words.js';
 import { COMMUNITY } from '../experiments/kit/community.js';
 import { gameName } from '../experiments/today/names.js';
+
+// The Party room draws its boards and feed with both tables (party/party.js).
+const TABLES = { en: { ...TODAY.en, ...PARTY.en }, tr: { ...TODAY.tr, ...PARTY.tr } };
 
 // ---------- a stand-in document: enough for the render functions, and innerHTML throws ----------
 class Text { constructor(s) { this.nodeType = 3; this.textContent = String(s); } }
@@ -194,27 +197,6 @@ test('a daily board links to the same place as its daily card', () => {
   for (const [game, href] of Object.entries(BOARDS)) if (game.endsWith('-daily')) assert.equal(href, card[game.slice(0, -'-daily'.length)], game);
 });
 
-test('the root page row: Lantern first, then played dailies, never a locked one; a line only with a pulse', () => {
-  const st = [{ slug: 'lantern', days: [], locked: false }, { slug: 'grapevine', days: [], locked: true }, { slug: 'harvest', days: [], locked: false }, { slug: 'sling', days: ['2026-11-20'], locked: false }, { slug: 'flock', days: [], locked: false }];
-  assert.deepEqual(pickChips(st).map(d => d.slug), ['lantern', 'sling', 'harvest']);
-  assert.equal(stripLine(null, t, num), '');
-  assert.equal(stripLine(model(PULSE), t, num), "5 people shared a score today · Today's river: best today 1,240");
-  const parOnly = model({ boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Greedy bot', s: 738, b: 1 }] }] });
-  assert.equal(stripLine(parOnly, t, num), "Beat the bot's 738 on today's river", 'no person yet: the bots’ par, in plain words (2026-12-01)');
-  assert.equal(stripLine(parOnly, tTr, num), 'Günün nehrinde botun 738 puanını geç');
-  assert.equal(stripLine(model({ boards: [{ game: 'lantern', rows: [{ n: 'Rio', s: 5 }] }] }), t, num), '', 'the endless board is never quoted as Today’s river');
-  // The root page is public: the line names no player, from either fixture, in either language (owner, 2026-11-30).
-  const check = JSON.parse(readFileSync(new URL('../experiments/kit/check/pulse.json', import.meta.url), 'utf8'));
-  for (const p of [PULSE, check]) {
-    const names = [...p.boards.flatMap(b => (b && Array.isArray(b.rows) ? b.rows : [])), ...p.feed].map(r => r?.n).filter(n => typeof n === 'string' && n);
-    for (const tr of [t, (key, vars) => { const s = TABLES.tr[key] ?? key; return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s; }]) {
-      const line = stripLine(model(p), tr, num);
-      assert.ok(line, 'the fixture gives a line');
-      for (const n of names) assert.ok(!line.includes(n), `"${line}" names ${n}`);
-    }
-  }
-});
-
 test('the newsletter form stays off; the Discord button links the server invite', () => {
   assert.equal(COMMUNITY.newsletter, false, 'newsletter off until the owner picks a provider');
   assert.match(COMMUNITY.discord, /^https:\/\/discord\.gg\/\w+$/, 'Discord is a never-expiring invite');
@@ -278,20 +260,16 @@ test('the today pages never write markup from data', () => {
   assert.equal(utcDay(new Date('2026-11-30T23:59:59Z')), '2026-11-30');
 });
 
-test('the dailies /today/ lists: a first visit sees only dailies it can play, four in view, played ones first', () => {
-  const now = new Date('2026-12-01T02:00:00Z');
+test('the dailies /today/ lists: the same order every day, played or not; a first visit sees only dailies it can play', () => {
+  const now = new Date('2026-12-01T02:00:00Z'), order = DAILIES.map(d => d.slug);
   const fresh = listDailies(today({ json: () => null }, now));
-  assert.ok(![...fresh.shown, ...fresh.more].some(d => d.locked), 'no locked daily for a device that never opened its game');
-  assert.deepEqual(fresh.shown.map(d => d.slug), ['lantern', 'flock', 'vine', 'sling'], 'four in view, the river first');
-  assert.deepEqual(fresh.more.map(d => d.slug), ['night-bells', 'wild2-face-shift', 'wild-pour'], 'the rest behind More dailies');
-  // A returning player keeps a locked daily (it says when it opens), and a daily played on any day comes up front.
+  assert.ok(!fresh.some(d => d.locked), 'no locked daily for a device that never opened its game');
+  assert.deepEqual(fresh.map(d => d.slug), ['lantern', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour']);
+  // A returning player keeps a locked daily (it says when it opens), and a daily played does not move.
   const saves = { 'grapevine-save': { v: 1, opened: 3 }, 'wild-pour:daily': { v: 1, day: '2026-11-29', off: 0, spilled: 2 }, 'harvest-save': { v: 1, daily: { '2026-12-01': 40 } } };
   const back = listDailies(today({ json: k => saves[k] ?? null }, now));
-  const all = [...back.shown, ...back.more];
-  assert.equal(all.find(d => d.slug === 'grapevine')?.locked, true, 'a locked daily stays for a device with a save');
-  assert.deepEqual(back.shown.map(d => d.slug), ['lantern', 'harvest', 'wild-pour', 'flock'], 'played first: done today, then played before');
-  assert.equal(all.length, DAILIES.length);
-  assert.equal(back.more.at(-1).slug, 'grapevine', 'a locked daily comes last');
+  assert.equal(back.find(d => d.slug === 'grapevine')?.locked, true, 'a locked daily stays for a device with a save');
+  assert.deepEqual(back.map(d => d.slug), order);
 });
 
 test('the page’s day is the UTC day, whatever the phone’s zone', () => {
@@ -361,7 +339,7 @@ test('a Seed Sling score reads as seeds and seconds; other games keep the number
 // Owner, 2026-12-02 (lab-1ewu): the counts say what they count (people who shared a score), and Seed Sling's share
 // notice says the throws are sent, replayed to check the score, and then discarded (workers/lab-ai/src/board.mjs).
 test('the share wording says what is sent and what is counted', () => {
-  for (const lang of ['en', 'tr']) for (const key of ['people', 'stripPeople']) assert.doesNotMatch(TABLES[lang][key], /played|oynadı/, `${lang}.${key} counts shares, not plays`);
+  for (const lang of ['en', 'tr']) for (const key of ['people', 'clubsToday']) assert.doesNotMatch(PARTY[lang][key], /played|oynadı/, `${lang}.${key} counts shares, not plays`);
   const sling = readFileSync(new URL('../experiments/sling/words.js', import.meta.url), 'utf8');
   const notes = [...sling.matchAll(/boardNote: '((?:[^'\\]|\\.)*)'/g)].map(m => m[1]);
   assert.equal(notes.length, 2, 'one notice per language');

@@ -86,6 +86,8 @@ async function build(opts) {
     b.addEventListener('click', async () => { if (two(opts.lang()) === code) return; opts.pickLang(code); const next = await build(opts); next.querySelector(`[data-lang="${code}"]`)?.focus(); });
     langs.append(b);
   }
+  // "Request another language…" (all/top.js): the globe has it too, but a phone shows no globe.
+  if (opts.ask) { const b = el('button', 'set-ask', opts.askWord()); b.type = 'button'; b.addEventListener('click', () => { d.close(); opts.ask(document.getElementById('gear') ?? undefined); }); langs.append(b); }
   const body = el('div', 'sheet-body');
   body.append(langs, row(t('setMotion'), t('setMotionNote'), opts.motion.on(), () => opts.motion.toggle()));
   try {
@@ -106,6 +108,10 @@ async function build(opts) {
     const rec = el('div', 'set-row set-rec'), link = el('a', '', t('privacy')); link.href = '/about/' + (two(opts.lang()) === 'tr' ? '#gizlilik' : '#privacy');
     (recorder ??= lab('small', { trace: false, lang: opts.lang })).toggle(rec); rec.append(link); body.append(rec);
   } catch { /* no recording row */ }
+  // About, Privacy and the feed: the rooms have no footer of their own.
+  const foot = el('p', 'sheet-foot'), tr = two(opts.lang()) === 'tr';
+  for (const [key, href] of [['about', '/about/'], ['privacy', '/about/' + (tr ? '#gizlilik' : '#privacy')], ['follow', '/feed.xml']]) { const a = el('a', '', t(key)); a.href = href; foot.append(a); }
+  body.append(foot);
   d.append(head, body); document.body.append(d);
   d.addEventListener('close', () => { d.remove(); if (sheet === d) sheet = null; opts.closed?.(); });
   // A press on the dimmed page behind the sheet closes it.
