@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  asks,
   CARD_RULES,
   type CardRule,
+  canLearn,
   EID_THREADS,
   type Head,
   isDone,
@@ -37,7 +39,8 @@ function month(policy: Policy, rnd: () => number = () => 0) {
     if (part > 1) h = newDay(h, part);
     const cards = CARD_RULES.filter((c) => c.part === part);
     cards.forEach((c, i) => {
-      const move = policy(h, c, cards.length - i, rnd);
+      // A card that asks nothing passes by itself, as it does on the page.
+      const move = asks(h, c) ? policy(h, c, cards.length - i, rnd) : 'quiet';
       const r = play(h, c, move);
       if (move !== 'quiet') {
         made[part - 1] = (made[part - 1] as number) + 1;
@@ -53,12 +56,16 @@ const quiet: Policy = () => 'quiet';
 const tap: Policy = (h) => (h.words > 0 ? 'say' : 'quiet');
 const evening: Policy = (h, _c, left) => (h.words >= left ? 'say' : 'quiet');
 const reads: Policy = (h, c) => (readyAlone(h, c) ? 'quiet' : wouldHear(h, c) ? 'say' : 'quiet');
+/** Reads him, and from Ramadan 15 leaves to him what he has already done when told. */
+const leaves: Policy = (h, c) => (canLearn(h, c) ? 'quiet' : reads(h, c, 0, () => 0));
 const coin: Policy = (h, _c, _l, rnd) => (h.words > 0 && rnd() < 0.5 ? 'say' : 'quiet');
 /** One card in four the player does not read him and guesses instead. */
 const careless: Policy = (h, c, left, rnd) => (rnd() < 0.25 ? coin(h, c, left, rnd) : reads(h, c, left, rnd));
 
 const pairs = (r: { landed: number[]; made: number[] }) => r.landed.map((n, i) => `${n}/${r.made[i]}`);
 
+// Measured again for rules h2. From Ramadan 15 a thing he has begun passes by itself, so it can no longer be spoken
+// over, and leaving a thing to him teaches it. Speaking every time keeps him at three of the five.
 describe('the numbers in the design', () => {
   it('always quiet: nothing is his own', () => {
     const r = month(quiet);
@@ -67,7 +74,7 @@ describe('the numbers in the design', () => {
   });
   it('tap until out of words', () => {
     const r = month(tap);
-    expect(r.own).toBe(2);
+    expect(r.own).toBe(3);
     expect(pairs(r)).toEqual(['3/5', '3/4', '3/3', '2/2', '1/1']);
   });
   it('insist once a day (on the first card), tap the rest', () => {
@@ -76,18 +83,41 @@ describe('the numbers in the design', () => {
       return left === cards.length ? 'insist' : tap(h, c, left, rnd);
     };
     const r = month(first);
-    expect(r.own).toBe(2);
-    expect(pairs(r)).toEqual(['3/5', '3/4', '2/3', '1/2', '1/1']);
+    expect(r.own).toBe(3);
+    expect(pairs(r)).toEqual(['3/5', '3/4', '1/3', '0/2', '0/1']);
   });
   it('save words for the evening cards', () => {
     const r = month(evening);
-    expect(r.own).toBe(3);
-    expect(pairs(r)).toEqual(['3/5', '3/4', '3/3', '2/2', '1/1']);
+    expect(r.own).toBe(5);
+    expect(pairs(r)).toEqual(['3/5', '3/4', '2/2', '1/1', '0/0']);
   });
-  it('reads every cue: all five are his own, with 5 of the 15 words', () => {
+  it('says it whenever he would hear: every day goes well, and three of the five are his own', () => {
     const r = month(reads);
+    expect(r.own).toBe(3);
+    expect(pairs(r)).toEqual(['2/2', '2/2', '3/3', '2/2', '1/1']);
+  });
+  it('leaves the late ones to him: some days are missed, and all five are his own', () => {
+    const r = month(leaves);
     expect(r.own).toBe(5);
     expect(pairs(r)).toEqual(['2/2', '2/2', '1/1', '0/0', '0/0']);
+  });
+  it('asks something on both sides on each late day for someone who speaks, and never asks what he has answered', () => {
+    for (const policy of [reads, leaves, tap, coin]) {
+      const seen: string[] = [];
+      month((h, c, left, rnd) => {
+        if (c.part >= 3 && c.id !== 'hl-3-walk') {
+          expect(readyAlone(h, c), c.id).toBe(false);
+          expect(h.words).toBeGreaterThan(0);
+          seen.push(c.id);
+        }
+        return policy(h, c, left, rnd);
+      }, rng(3));
+      for (const part of policy === reads ? [3, 4, 5] : [3])
+        expect(
+          seen.some((id) => id.startsWith(`hl-${part}`)),
+          `part ${part}`,
+        ).toBe(true);
+    }
   });
 
   const RUNS = 20_000;
@@ -122,16 +152,16 @@ describe('the numbers in the design', () => {
 
   it('coin flip, within 0.1', () => {
     const r = average(coin, 7);
-    expect(Math.abs(r.own - 1.3)).toBeLessThanOrEqual(0.1);
-    near(r.dist.slice(0, 5), [0.28, 0.31, 0.26, 0.12, 0.03]);
-    near(r.landed, [1.5, 1.7, 2.1, 1.8, 1.0]);
-    near(r.made, [2.5, 2.5, 2.3, 1.8, 1.0]);
+    expect(Math.abs(r.own - 3.2)).toBeLessThanOrEqual(0.1);
+    near(r.dist.slice(0, 5), [0.03, 0.08, 0.16, 0.28, 0.29]);
+    near(r.landed, [1.5, 1.7, 1.6, 1.1, 0.7]);
+    near(r.made, [2.5, 2.5, 1.8, 1.1, 0.7]);
   });
   it('reads the cues with one mistake in four cards, within 0.1', () => {
     const r = average(careless, 11);
-    expect(Math.abs(r.own - 4.1)).toBeLessThanOrEqual(0.1);
-    near(r.landed, [2.0, 2.0, 1.6, 0.9, 0.8]);
-    near(r.made, [2.2, 2.1, 1.6, 0.9, 0.8]);
+    expect(Math.abs(r.own - 3.4)).toBeLessThanOrEqual(0.1);
+    near(r.landed, [2.0, 2.0, 2.7, 1.7, 0.9]);
+    near(r.made, [2.2, 2.1, 2.7, 1.7, 0.9]);
   });
 });
 

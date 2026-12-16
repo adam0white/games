@@ -54,6 +54,16 @@ export const LATE: Record<string, CardText> = {
       'HALIL: Rain.',
       'He says it to the tap.',
     ],
+    brief: {
+      alone: () => [
+        'Twenty-five to five. Bread, cheese, two olives. He drinks two glasses of water first, on the doctor’s orders.',
+        'He takes Thursday’s newspaper to the table and sits down with it. It says rain. It is Saturday. It did rain.',
+      ],
+      undone: () => [
+        'Twenty-five to five. Bread, cheese, two olives. He drinks two glasses of water first, on the doctor’s orders.',
+        'He reads Thursday’s newspaper standing, with the plate on top of it.',
+      ],
+    },
     look: {
       name: 'the crossword',
       text: 'The crossword is empty. Nuran did it in pen. Where she didn’t know the word she put in one she liked better.',
@@ -100,6 +110,19 @@ export const LATE: Record<string, CardText> = {
       'HALIL: And a coat. It’s cold in the mornings.',
       'The table is bare wood under his hand. It is easy to wipe. He has got used to wiping it.',
     ],
+    brief: {
+      alone: () => [
+        'One o’clock. Selin asks what she should bring for the holiday.',
+        'HALIL: The blue tablecloth. You took it.',
+        'SELIN: I haven’t washed it.',
+        'HALIL: No. Don’t.',
+      ],
+      undone: () => [
+        'One o’clock. Selin asks what she should bring for the holiday.',
+        'HALIL: Nothing. Just come.',
+        'The table is bare wood under his hand. He has got used to wiping it.',
+      ],
+    },
     look: {
       name: 'the table',
       text: 'There is a burn in the wood, the shape of an iron. Nuran put the blue cloth over it the same day. She told him a year later, in a good mood.',
@@ -139,6 +162,16 @@ export const LATE: Record<string, CardText> = {
       'He makes it alone. One sheet tears, then the next. He puts the torn ones at the bottom.',
       'He leaves the plate on her mat, covered. Her radio is on. He is back inside before the song ends.',
     ],
+    brief: {
+      alone: () => [
+        'Twenty past five. Hacer’s plate is on the counter, washed. It can’t go back empty.',
+        'He makes the güllaç with the door open behind him. Hacer comes in, reads him the packet, goes home and comes back with walnuts.',
+      ],
+      undone: () => [
+        'Twenty past five. Hacer’s plate is on the counter, washed. It can’t go back empty.',
+        'He makes the güllaç alone. Two sheets tear. He puts them at the bottom, and leaves the plate on her mat, covered.',
+      ],
+    },
     look: {
       name: 'the packet',
       text: 'There is a date on the packet, in pen. Nuran bought next year’s the day after the holiday, when the shop let it go for half.',
@@ -202,6 +235,17 @@ export const LATE: Record<string, CardText> = {
       ...window(),
       'When they start to come out he steps back from the window. Then he steps forward again.',
     ],
+    brief: {
+      alone: () => [
+        'Twenty to ten. It is Kadir Gecesi, and nobody in the street has gone to bed, not even the babies.',
+        'He puts his jacket on going down the stairs, and stands under the plane tree until everyone has come out.',
+        'Rıza stands in the way with him.',
+      ],
+      undone: () => [
+        'Twenty to ten. It is Kadir Gecesi, and nobody in the street has gone to bed, not even the babies.',
+        'He opens the window instead. Somebody down there has lost a left shoe.',
+      ],
+    },
     look: {
       name: 'the tree',
       text: 'There is a nail in the trunk, at the height of Nuran’s shoulder. She hung her bag on it while he looked for his keys.',
@@ -237,6 +281,18 @@ export const LATE: Record<string, CardText> = {
       'He eats half a slice on the way back to bed.',
       'Later, the drummer rings. He rings twice. Halil lies there and listens to him being polite about it on the step.',
     ],
+    brief: {
+      alone: (s) => [
+        'Half past four. The last one. Bread, cheese, two glasses of water.',
+        'He sits. Nobody has to tell the chair anything.',
+        ...briefJar(s),
+      ],
+      undone: () => [
+        'Half past four. The last one. Bread, cheese, two glasses of water.',
+        'He eats half a slice on the way back to bed.',
+        'Later the drummer rings for his money. He rings twice. Halil lies there and listens.',
+      ],
+    },
     look: {
       name: 'the label',
       text: 'There is an older label under QUINCE. Nuran never soaked one off. It says BUTTONS, from the year Selin swallowed one.',
@@ -265,6 +321,19 @@ export const LATE: Record<string, CardText> = {
     ],
     refused: () => [...weather(), '*There. I said he would.*'],
     undone: () => weather(),
+    brief: {
+      alone: () => [
+        'Eleven. Osman says that he was only passing.',
+        'HALIL: Wait. Here. One month. The other after the holiday.',
+        'Osman doesn’t open the envelope. He will count it at home.',
+      ],
+      undone: () => [
+        'Eleven. Osman says that he was only passing.',
+        'They agree that it is cold.',
+        'OSMAN: Usta. The rent.',
+        'The envelope comes out then. It has taken the shape of Halil’s leg.',
+      ],
+    },
     look: {
       name: 'the envelope',
       text: 'The envelope has been used before. Nuran slit them, turned them inside out and glued them again. There is a drawer of them, sorted by size.',
@@ -291,6 +360,17 @@ export const LATE: Record<string, CardText> = {
     ],
     refused: () => [...dusk(), '*That’s better. Nobody.*'],
     undone: () => dusk(),
+    brief: {
+      alone: () => [
+        'Half past two. The cemetery. Everyone has brought water.',
+        'He pours his over the stone from the top. It goes dark all the way down.',
+        'The woman at the next grave has two cloths. She lends him one.',
+      ],
+      undone: () => [
+        'Half past two. The cemetery. Everyone has brought water.',
+        'He turns round at the gate. He will come back in the last light, when the gate is nearly shut.',
+      ],
+    },
     look: {
       name: 'the water can',
       text: 'For twenty years they came here for her mother. Nuran did the stone and he carried the can. He thought that was half the work.',
@@ -324,6 +404,19 @@ export const LATE: Record<string, CardText> = {
       'HACER: No.',
       'She does the last corner. Then she shuts the door, quietly, so that it isn’t an answer.',
     ],
+    brief: {
+      alone: () => [
+        'A quarter to six. Hacer asks if the street door will be open tomorrow.',
+        'He opens it as far as it goes, and stands an old flat iron against it.',
+        'HACER: That’s never going to move again.',
+        'HALIL: No.',
+      ],
+      undone: () => [
+        'A quarter to six. Hacer asks if the street door will be open tomorrow.',
+        'HALIL: I don’t know.',
+        'She shuts the door, quietly, so that it isn’t an answer.',
+      ],
+    },
     look: {
       name: 'the iron',
       text: 'A customer left the iron to be mended and never came back. Nuran did one shirt with it, for a photograph, and said: so that’s why they never came back.',
@@ -441,6 +534,14 @@ function jar(s: Story): string[] {
         'HALIL: You’d already paid him.',
         'He stands it inside the street door, where he can’t forget it.',
       ];
+}
+function briefJar(s: Story): string[] {
+  return [
+    knowsJar(s)
+      ? 'He takes Nuran’s jar of coins down and stands it inside the street door, for the drummer.'
+      : 'There is a jam jar of coins behind the curtain, with QUINCE on it in Nuran’s capitals. He stands it inside the street door, for the drummer.',
+    'HALIL: You’d already paid him.',
+  ];
 }
 function envelope(): string[] {
   return [

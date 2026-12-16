@@ -40,6 +40,8 @@ export interface CardText {
   alone?(s: Story): Raw;
   refused?(s: Story, wording: 0 | 1): Raw;
   undone(s: Story): Raw;
+  /** The same moment in two to four lines, for a page where nothing is asked of you. Cards read whole have none. */
+  brief?: { alone(s: Story): Raw; undone(s: Story): Raw };
   /** One thing in the picture that can be looked at when he did it himself, and what it says about Nuran. */
   look?: { name: string; text: string };
 }

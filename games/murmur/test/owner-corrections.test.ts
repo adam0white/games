@@ -67,7 +67,7 @@ function authoredText(o: Opt, c: Ctx) {
   return typeof o.done === 'function' ? o.done(c) : o.done;
 }
 
-it('records the second oversleep and describes the third without saying twice', () => {
+it('says “twice” only the second time she owns up, and asks no third time', () => {
   const s = newGame(17);
   const c = ctxOf(s);
   const truth = (moment: string) => {
@@ -76,8 +76,12 @@ it('records the second oversleep and describes the third without saying twice', 
   };
   c.flags.lateDays = 1;
   expect(authoredText(truth('late-2'), c)).toContain('That’s twice');
-  c.flags.lateDays = 2;
-  expect(authoredText(truth('late-3'), c)).not.toContain('That’s twice');
+  c.flags.lateDays = 0;
+  expect(authoredText(truth('late-1'), c)).not.toContain('That’s twice');
+  // From Wednesday he writes the time down without asking, so there is no third answer to get wrong.
+  expect(
+    [3, 4, 5].flatMap((day) => momentsOf(day, s.version)).filter((m) => m.id.startsWith('late-')),
+  ).toEqual([]);
 });
 
 it('gives each completed week-two call its own conversation', () => {
@@ -94,14 +98,14 @@ it('gives each completed week-two call its own conversation', () => {
 
 it.each([NEXT_VERSION, OUTCOMES_VERSION])('varies week-one bus calls in the %s campaign', (edition) => {
   const c = ctxOf(newGame(17, edition));
-  const endings = [1, 2, 4, 5].map((day) => {
+  const endings = [1, 2, 5].map((day) => {
     const ctx = { ...c, day, weekday: day };
     const { options } = momentById(`bus-${day}`, edition);
     const call = (typeof options === 'function' ? options(ctx) : options).find((o) => o.id === 'call');
     if (!call) throw Error('Missing call option');
     return authoredText(call, ctx);
   });
-  expect(new Set(endings).size).toBe(4);
+  expect(new Set(endings).size).toBe(3);
 });
 
 it('recalls advice on the actual third Saturday card', () => {

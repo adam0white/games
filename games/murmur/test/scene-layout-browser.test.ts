@@ -102,7 +102,7 @@ for (const viewport of [
       // Monday once (seconds in WebKit). Play itself resumes the records instead (test/journal-resume.test.ts).
       await expect
         .poll(() => page.locator('.card-text .scene').textContent(), { timeout: 15_000 })
-        .toContain('Aylin’s kitchen');
+        .toContain('Mum is cutting the cake');
       expect(await page.locator('.opt').count()).toBeGreaterThanOrEqual(3);
       expect(await page.locator('#journal .journal-entry').count()).toBeGreaterThan(0);
       expect(await scene.getAttribute('data-scene-state')).toMatch(/^(on|tiny)$/);

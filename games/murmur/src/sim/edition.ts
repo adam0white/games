@@ -1,9 +1,9 @@
 /** The one current edition of Dilan's week. Its three routes differ only in what follows the second week. */
-export const GAME_VERSION = '0.12.0';
+export const GAME_VERSION = '0.13.0';
 /** Goes on into a third week. */
-export const NEXT_VERSION = '0.12.1';
+export const NEXT_VERSION = '0.13.1';
 /** Goes on into the outcomes week. */
-export const OUTCOMES_VERSION = '0.12.2';
+export const OUTCOMES_VERSION = '0.13.2';
 /** Rules stamped on a person who travels between games. Other games match this string; it is not an edition. */
 export const CAST_RULES = '0.10.0';
 export const NATIVE_PACKAGE = '@adam0white/human-framework@4.17.0';

@@ -67,7 +67,7 @@ export function contradictions({ state, shown }: PlayedWeek): string[] {
       fault(line, 'she told him');
 
     // ---------- who is blamed for the wrong depot ----------
-    const owned = ['mistake-2:own', 'lunch-3:defend', 'ece-4:tell'].some((id) => did(id, at - 1));
+    const owned = ['mistake-2:own', 'ece-4:tell'].some((id) => did(id, at - 1));
     if (
       (kind === 'scene' || kind === 'pull') &&
       said(/Ece’s scanner sent|her scanner sent|apologising/u) &&
@@ -87,15 +87,11 @@ export function contradictions({ state, shown }: PlayedWeek): string[] {
     if (
       (day === 3 || day === 4) &&
       did('dinner-3:home', at) &&
-      said(/full of cake|cake crumbs|is cake for|have cake for|about the cake/u)
+      said(/full of cake|cake crumbs|is cake for|have cake for|about the cake|half the cake/u)
     )
       fault(line, 'she left before the cake');
     if (line.moment === 'bus-5' && said(/bowling/u)) fault(line, 'she is not going bowling');
-    if (
-      said(/dock again|know her now|brought a friend/u) &&
-      !did('lunch-1:outside', at - 60) &&
-      !(day > 3 && did('lunch-3:outside', at - 60))
-    )
+    if (said(/dock again|know her now|brought a friend/u) && !did('lunch-1:outside', at - 60))
       fault(line, 'she has not eaten there before');
     if (
       said(/I finished the shelf/u) &&
@@ -105,8 +101,29 @@ export function contradictions({ state, shown }: PlayedWeek): string[] {
       fault(line, 'the shelf is unfinished');
     if (said(/did your deliveries for you on Monday/u)) fault(line, 'nothing on Monday showed that');
 
+    // ---------- mornings and nights with no card ----------
+    const lateNow = did(`alarm-${day}:snooze`, at);
+    if (
+      (kind === 'scene' || kind === 'result') &&
+      said(/still in bed|slept through|this morning’s time/u) &&
+      !lateNow
+    )
+      fault(line, 'she got up in time');
+    if (said(/next to her name again/u) && !did('alarm-3:snooze'))
+      fault(line, 'it is the first time this week');
+    const sleptLate = facts.some((fact) => fact.day === day - 1 && fact.how === 'coffee');
+    if (said(/still awake at midnight/u) && !sleptLate) fault(line, 'nothing kept her awake');
+    if (said(/to bed in good time/u) && sleptLate) fault(line, 'she was awake until midnight');
+    if (said(/told Mum she would ring|said eight/u) && !did('door-3:mine'))
+      fault(line, 'she promised no call');
+    if (said(/The phone rings. It is Mum/u) && !did('door-3:hers')) fault(line, 'Mum had no reason to ring');
+    if (said(/you spoke first/u) && !did('alarm-1:up')) fault(line, 'nobody got her up on Monday');
+    if (said(/she stayed in bed, and she has not/u) && !did('alarm-1:snooze'))
+      fault(line, 'she got up on Monday');
+    if (said(/Does she know yet/u) && (owned || !did('table-3:tell'))) fault(line, 'Aylin has not been told');
+
     // ---------- the clock ----------
-    const stated = /^It is (\d\d:\d\d)/u.exec(text)?.[1];
+    const stated = /^It is (\d\d:\d\d)/mu.exec(text)?.[1];
     if (kind === 'scene' && stated && stated !== clock(at)) fault(line, 'the clock says something else');
     if (kind === 'result')
       for (const [, hour, minute] of text.matchAll(/ed at (\d\d):(\d\d)/gu))

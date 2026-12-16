@@ -107,8 +107,8 @@ describe('scene data for the real moments', () => {
     expect(sceneForMoment('alarm-1', 'depot').props.alarm).toBeUndefined();
   });
 
-  it.each(['bus-4', 'bus-11'])('does not add rain to %s', (id) => {
-    expect(sceneForMoment(id, 'bus').props.rain).toBe(false);
+  it('does not add rain to the bus', () => {
+    expect(sceneForMoment('bus-11', 'bus').props.rain).toBe(false);
   });
 });
 
@@ -223,7 +223,9 @@ describe('what an answer looks like', () => {
 
 describe('sounds on arriving', () => {
   it('rings the alarm only when it is ringing', () => {
-    expect(soundsFor('bed', sceneForMoment('alarm-2', 'bed').props).cues).toEqual(['alarm']);
+    expect(soundsFor('bed', sceneForMoment('alarm-1', 'bed').props).cues).toEqual(['alarm']);
+    // On Friday the other voice has switched it off.
+    expect(soundsFor('bed', sceneForMoment('alarm-5', 'bed').props).cues).toEqual([]);
     expect(soundsFor('bed', sceneForMoment('bed-2', 'bed').props).cues).toEqual([]);
   });
   it('hums only on the bus', () => {

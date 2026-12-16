@@ -154,7 +154,7 @@ export function recapThreads(threads: readonly string[], events: readonly RecapE
     [/^Ece (has her own columns|never asked)/u, /^shadow-4$/u],
     [/^Ece still thinks it was her scanner/u, /^ece-4$/u],
     [/^Ece knows the new housing estate/u, /^ece-1$/u],
-    [/^Murat (stopped asking|wrote)/u, /^late-[1-5]$/u],
+    [/^Murat (stopped asking|wrote)/u, /^late-[12]$/u],
     [/^(Dilan (and Aylin finished|left the shelf)|Aylin came to help)/u, /^shelf-visit-6$/u],
     [/^She put the gym bag by the door/u, /^gymgo-5$/u],
   ];
