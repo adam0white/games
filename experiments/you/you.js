@@ -20,7 +20,7 @@ const W = words({
     guest2: 'An account keeps a copy of them, so the same saves and settings are there on another device or after you clear this browser. You sign in with a passkey: no email, no password.',
     create: 'Create a passkey account', signin: 'Sign in with a passkey',
     storedHead: 'What an account keeps',
-    stored1: 'Each game\'s saves and settings from this browser, and the site\'s own settings (such as language and music). That includes which games you opened, your results list on the small games\' home, and the friends\' clubs you joined (their codes and your member keys).',
+    stored1: 'Each game\'s saves and settings from this browser, and the site\'s own settings (such as language and music). That includes which games you opened, your results list on the Snacks page, and the friends\' clubs you joined (their codes and your member keys).',
     stored2: 'Your passkey\'s public key. The passkey itself stays on your device or in your passkey manager.',
     stored3: 'No email and no name, unless a game\'s save holds a name you typed in that game.',
     stored4: 'Not the lab\'s play records or this browser\'s play-record id: those stay with this device.',

@@ -1,7 +1,7 @@
 // /party/, the Party room: what is current on the site, on one screen (owner, 2026-12-16: "Change the News to be a better
-// hub or something to host current things we have"). The newest change with its picture, the week's shared river, and four
-// tiles that say how things stand: friends' clubs, today's tables, this browser's shelf and a two-minute pick. A tile
-// opens its part in a sheet with an address (/party/#clubs), so Back closes it and a link can open it.
+// hub or something to host current things we have", "friend groups, news, and what else"). The week's shared river, four
+// tiles that say how things stand (friends' clubs, today's tables, the sticker book, games for two) and the newest news. A
+// tile opens its part in a sheet with an address (/party/#clubs), so Back closes it and a link can open it.
 // The parts are the ones /today/ had (today/clubs.js, pulse.js, river.js, news.js) and the root page had (all/extras.js).
 import { words } from '/kit/i18n.js';
 import { read, readJson, writeJson } from '/kit/save.js';
@@ -14,10 +14,10 @@ import { startClubs } from '/today/clubs.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { renderFollow } from '/today/follow.js';
 import { playedAll, openedNext, OPENED } from '/all/played.js';
-import { drawShelf, drawQuick, quickPick, quickPool } from '/all/extras.js';
+import { drawStickers, stickerPic } from './stickers.js';
 import { PREVIEWS, FACTS } from '/all/facts.js';
 import { MAIN } from '/experiments/catalog.js';
-import { SMALL } from '/small/catalog.js';
+import { SMALL, playersOf } from '/small/catalog.js';
 import { rooms } from '/all/rooms.js';
 import { siteName } from '/all/site.js';
 
@@ -25,7 +25,7 @@ const { t, lang, setLang, apply } = words({ en: { ...TABLES.en, ...PARTY.en }, t
 const $ = id => document.getElementById(id);
 const store = { json: k => readJson(k, null), text: k => read(k) };
 const num = n => new Intl.NumberFormat(lang()).format(n);
-const link = href => withLang(href, lang()), langQuery = () => (lang() === 'tr' ? '?lang=tr' : '');
+const link = href => withLang(href, lang());
 const boardName = game => t('b_' + game);
 let pulse = null, pulseState = 'waiting', mine = {}, clubs = null;
 
@@ -40,11 +40,15 @@ const picture = (slug, cls) => {
   const box = el(document, 'span', cls); box.setAttribute('aria-hidden', 'true'); box.style.backgroundImage = `url(/all/previews/${slug}.webp)`; box.style.backgroundPosition = `50% ${FACTS[slug]?.focus ?? 50}%`; return box;
 };
 const dateOf = n => new Intl.DateTimeFormat(lang(), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(n.at));
+const rowOf = n => {
+  const li = el(document, 'li'), a = el(document, 'a', 'just-row'), text = el(document, 'span', 'just-text'); a.setAttribute('href', link(n.href));
+  const when = el(document, 'time', null, dateOf(n)); when.setAttribute('datetime', n.at);
+  text.append(el(document, 'b', null, said(n.title)), el(document, 'span', 'just-line', said(n.text)), when);
+  a.append(picture(picOf(n), 'just-pic'), text); li.append(a); return li;
+};
+// On the page: the newest entries, as many as the screen has room for (party.css). Every one is in the sheet.
 function drawNews() {
-  const n = NEWS[0], hero = $('hero'); hero.setAttribute('href', link(n.href));
-  const text = el(document, 'span', 'hero-text');
-  text.append(el(document, 'span', 'hero-tag', t('just') + ' · ' + dateOf(n)), el(document, 'b', 'hero-title', said(n.title)), el(document, 'span', 'hero-line', said(n.text)));
-  hero.replaceChildren(picture(picOf(n), 'hero-pic'), text); fillArt(hero);
+  $('justIn').replaceChildren(...NEWS.slice(0, 6).map(rowOf)); fillArt($('justIn'));
   $('t-news').textContent = t('newsAll', { n: num(NEWS.length) });
   $('newsList').replaceChildren(...NEWS.map(n => {
     const li = el(document, 'li'), a = el(document, 'a', null, said(n.title)); a.setAttribute('href', link(n.href));
@@ -83,38 +87,39 @@ function clubsLine() {
   $('clubsLine').textContent = !n ? t('clubsNone') : (n > 1 ? t('clubsMany', { n: num(n) }) : list[0].name) + (played ? ' · ' + t('clubsToday', { n: num(played) }) : '');
 }
 
-// ---------- the shelf and the two-minute pick ----------
+// ---------- the sticker book and the games for two ----------
 const smallOnly = SMALL.filter(g => !main.some(m => m.slug === g.slug));
 const known = [...main, ...smallOnly].map(g => ({ slug: g.slug }));
-let played = [], quick = null;
-function drawShelfAndQuick() {
+// The book's pages, in the catalogs' order, so a sticker never moves: the main and story games, then Snacks.
+const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), ...smallOnly.map(g => ({ slug: g.slug, title: g.name.en, tr: g.name.tr, play: g.href, has: false }))];
+const bookName = g => (lang() === 'tr' && g.tr) || g.title;
+let played = [];
+function drawBook() {
   try { played = playedAll(store, known); } catch { played = []; }
-  const ctx = { lang: lang(), langQuery: langQuery(), t };
-  drawShelf({ box: $('shelfList'), list: $('shelfList'), line: $('shelfLine'), played, main, total: known.length, nameOf: g => (lang() === 'tr' && g.name) || g.title, ...ctx });
-  $('shelfNone').hidden = !!played.length; $('shelfLine').hidden = !played.length;
-  $('shelfTileLine').textContent = played.length ? t('shelfLine', { n: num(played.length), all: num(known.length) }) : t('shelfNone');
-  if (quick && !quickPool(lang()).includes(quick)) quick = null; // a pick that does not play in this language
-  drawQuick({ out: $('quickPick'), game: quick, ...ctx });
-  $('quickLine').textContent = t('quickTile');
+  const got = new Set(played.map(g => g.slug)), n = got.size, all = book.length;
+  drawStickers({ list: $('stickers'), book, got, nameOf: bookName, href: link, lang: lang(), t });
+  $('shelfLine').textContent = n === all ? t('stickersAll') : t('stickersLine', { n: num(n), all: num(all) });
+  $('shelfTileLine').textContent = n ? t('stickersCount', { n: num(n), all: num(all) }) : t('stickersNone');
+  // The tile wears the last three stickers earned.
+  $('tileStickers').replaceChildren(...played.slice(0, 3).reverse().map(({ slug }) => stickerPic(book.find(g => g.slug === slug)))); fillArt($('tileStickers'));
 }
-const another = () => { quick = quickPick(lang(), new Set(played.map(g => g.slug)), quick?.slug ?? null); drawShelfAndQuick(); };
-$('quickGo').addEventListener('click', another);
 
-// A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext).
+// A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext), and earns its sticker.
 document.addEventListener('click', e => {
-  const a = e.target.closest?.('#shelfList a, #quickPick a'); if (!a) return;
+  const a = e.target.closest?.('#stickers a'); if (!a) return;
   try { const next = openedNext(readJson(OPENED, null), a.dataset.slug, { now: Date.now(), slugs: known.map(g => g.slug) }); if (next) writeJson(OPENED, next); } catch { /* storage blocked: nothing kept */ }
 });
 
-// A small picture in each tile's corner: what the tile is about.
+// A small picture behind each tile: what the tile is about.
 function drawTiles() {
-  const art = { clubs: 'duel', tables: 'sling', shelf: played.find(g => g.slug !== picOf(NEWS[0]))?.slug ?? 'kitchen', quick: 'night-sand' };
-  for (const [id, slug] of Object.entries(art)) document.querySelector(`#t-${id} .tile-art`).replaceChildren(picture(slug, 'tile-pic'));
+  for (const [id, slug] of Object.entries({ clubs: 'pair', tables: 'lantern', shelf: 'night-sand', together: 'duel' })) document.querySelector(`#t-${id} .tile-art`).replaceChildren(picture(slug, 'tile-pic'));
   fillArt(document.querySelector('.tiles'));
+  $('togetherLine').textContent = t('togetherLine', { n: num(SMALL.filter(g => playersOf(g).some(p => p !== 'solo')).length) });
+  $('t-together').setAttribute('href', '/small/' + (lang() === 'tr' ? '?lang=tr' : '') + '#together');
 }
 
 // ---------- the sheets ----------
-const SHEETS = { news: 'newsSheet', clubs: 'clubsSheet', tables: 'tablesSheet', shelf: 'shelfSheet', quick: 'quickSheet' };
+const SHEETS = { news: 'newsSheet', clubs: 'clubsSheet', tables: 'tablesSheet', shelf: 'shelfSheet' };
 let pushed = false; // the open sheet's address was added by a press here, so closing it goes back
 for (const id of Object.keys(SHEETS)) $('t-' + id).addEventListener('click', () => { pushed = true; });
 // The address #clubs also names the list inside that sheet, and a browser scrolls to it: a sheet opens at its top.
@@ -123,7 +128,7 @@ function sync() {
   const id = location.hash.slice(1);
   for (const [key, sheet] of Object.entries(SHEETS)) {
     const d = $(sheet);
-    if (key === id && !d.open) { if (key === 'quick' && !quick) another(); d.showModal(); toTop(d); requestAnimationFrame(() => toTop(d)); }
+    if (key === id && !d.open) { d.showModal(); toTop(d); requestAnimationFrame(() => toTop(d)); }
     else if (key !== id && d.open) d.close();
   }
 }
@@ -141,7 +146,7 @@ addEventListener('hashchange', sync);
 
 function draw() {
   document.title = `${t('party')} · ${siteName(lang())}`;
-  apply(); room.draw(); drawNews(); drawPulse(); tablesLine(); drawShelfAndQuick(); drawTiles();
+  apply(); room.draw(); drawNews(); drawPulse(); tablesLine(); drawBook(); drawTiles();
   $('followMore').replaceChildren(...renderFollow(document, t)); clubs?.draw(); clubsLine();
 }
 // The top bar, the tabs and Settings (all/rooms.js).

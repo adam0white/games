@@ -23,7 +23,7 @@ import { readJson } from './save.js';
 
 const HOME = '/small/', HUB = '/', FROM = 'small', RESULTS = 'hub:results', OPENED = 'hub:opened', TAB = 'kit-home:from';
 // The Turkish has not been read by a native speaker.
-const WORDS = { small: { en: '‹ Small games', tr: '‹ Küçük oyunlar' }, hub: { en: 'More games', tr: 'Diğer oyunlar' } };
+const WORDS = { small: { en: '‹ Snacks', tr: '‹ Lokmalar' }, hub: { en: 'More games', tr: 'Diğer oyunlar' } };
 const WINS = new Set(['won', 'win']);
 
 let pageLang = null, watching = false;

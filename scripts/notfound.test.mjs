@@ -34,7 +34,7 @@ test('a page address the site does not have answers the "not here" page, 404, no
     assert.match(body, /<meta name="robots" content="noindex">/);
     assert.match(body, /<link rel="stylesheet" href="\/all\/hub.css">/, 'the root page\'s look');
     assert.match(body, /<a href="\/">Pick a game<\/a>/);
-    assert.match(body, /<a href="\/small\/">Small games<\/a>/);
+    assert.match(body, /<a href="\/small\/">Snacks<\/a>/);
     assert.match(body, /This page isn’t here\./);
     assert.ok(body.includes(SITE_NAME.en), 'the site name');
     for (const bit of ['no-such', 'gone', 'old.html']) assert.ok(!body.includes(bit), `${path}: the address asked for is not echoed`);
