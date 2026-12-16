@@ -1,5 +1,4 @@
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
-import { DebugMenu } from './DebugMenu.tsx';
 import { playerError } from './player-error.ts';
 import { settingWords } from './setting-words.ts';
 import './cast-life.css';
@@ -71,9 +70,6 @@ export function CastStartGate({ game }: { game: string }) {
       </button>
       <a href="https://human.adamwhite.work/lab/people/">{PEOPLE_ACROSS_GAMES}</a>
       <a href="https://pocketpicnic.party/?who=story">All games</a>
-      <DebugMenu>
-        <p>{s.status}</p>
-      </DebugMenu>
     </section>
   );
 }

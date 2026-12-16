@@ -3,7 +3,6 @@
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
 import { useEffect, useState } from 'react';
 import { CastMenu } from '../../shared/CastMenu.tsx';
-import { DebugMenu } from '../../shared/DebugMenu.tsx';
 import { Decoration } from '../../shared/Decoration.tsx';
 import { FullscreenButton } from '../../shared/fullscreen.tsx';
 import { GameVersion } from '../../shared/GameVersion.tsx';
@@ -361,22 +360,20 @@ export function Chronicle({
         <a className="w-menu-row" href="https://pocketpicnic.party/?who=story">
           All games
         </a>
-        <RecordingPreference privacy={false} />
+        <RecordingPreference />
         <aside className="game-release">
           <GameVersion id="watch" />
         </aside>
         <button type="button" className="w-menu-row" onClick={() => setPage('people')}>
           {PEOPLE_ACROSS_GAMES} <Decoration kind="chevron" />
         </button>
+        <DownloadRun actions={actions} label="Keep a copy of this run" />
       </div>
       <div className="w-sheet-actions">
         <button type="button" className="w-primary" onClick={onClose}>
           Resume
         </button>
       </div>
-      <DebugMenu>
-        <DownloadRun actions={actions} label="Keep a copy of this run" />
-      </DebugMenu>
     </div>
   );
 }

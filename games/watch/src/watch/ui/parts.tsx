@@ -1,6 +1,7 @@
 /** Small drawn pieces shared by the pages: the granary's sacks, the bell rope's strands, the Keeper's impressions. */
 import { settingWords } from '../../shared/setting-words.ts';
 import { BELL_WEAR_BASE, BELL_WEAR_SPREAD } from '../sim/config.ts';
+import { sackWords } from '../sim/grain.ts';
 import type { Impression } from '../sim/reads.ts';
 import { SOW_SEED } from '../sim/season.ts';
 import type { Frame } from '../sim/view.ts';
@@ -80,9 +81,7 @@ export function Granary({ have, need, lost = 0 }: { have: number; need: number; 
         label="Granary sacks and reserve marks"
       />
       <span>
-        <strong>
-          Grain: {have} {have === 1 ? 'sack' : 'sacks'}
-        </strong>
+        <strong>Grain: {sackWords(have)}</strong>
         <small>
           <span>Needed: {need} for food</span> · <span>{seedNeed} with seed</span>
         </small>
