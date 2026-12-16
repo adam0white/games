@@ -5,7 +5,7 @@
  */
 import { KAPICI, RIDS, type Rid } from './building-cast.ts';
 import { raiseOpening } from './building-copy.ts';
-import type { Meeting, Memory, RState, Stand } from './building-types.ts';
+import { type Meeting, type Memory, type RState, STORY_KINDS, type Stand } from './building-types.ts';
 import { nameOf } from './building-words.ts';
 import { buildingOffer } from './hf-authoring.ts';
 import { chooseBuilding, interruptBuildingPerson } from './hf-game.ts';
@@ -30,6 +30,8 @@ export const WEIGHTS: Record<Memory['kind'], number> = {
   'swap-found': -2,
   compared: -5,
   'false-story': -5,
+  'fund-settled': 2,
+  explained: 3,
 };
 /** Votes the caretaker needs, out of five. */
 export const VOTES_NEEDED = 3;
@@ -60,7 +62,17 @@ export const complaint = (memories: readonly Memory[]): Memory | undefined =>
     (worst, m) => (WEIGHTS[m.kind] < 0 && (!worst || WEIGHTS[m.kind] <= WEIGHTS[worst.kind]) ? m : worst),
     undefined,
   );
-const kindness = (memories: readonly Memory[]) => memories.findLast((m) => m.kind === 'helped');
+/** Something the caretaker chose to do for them. */
+const isFavour = (m: Pick<Memory, 'kind'>) =>
+  m.kind === 'helped' || m.kind === 'fund-settled' || m.kind === 'explained';
+/** The choice they speak of: what their vote rested on first, then the latest. */
+const kindness = (world: BuildingWorld, memories: readonly Memory[]) => {
+  const story = (m: Memory) =>
+    m.kind !== 'helped' ||
+    STORY_KINDS.some((kind) => kind === world.situations?.find((entry) => entry.opensAt === m.of)?.kind);
+  return memories.findLast((m) => isFavour(m) && story(m)) ?? memories.findLast(isFavour);
+};
+const settledFor = (memories: readonly Memory[]) => memories.findLast((m) => m.kind === 'helped');
 
 /** What happened after this resident gave their word. */
 export const sincePromise = (resident: RState): Memory[] => {
@@ -86,7 +98,7 @@ export function promiseAfter(
 /** The last thing of this sort, when nothing has been settled for them since. */
 const unforgiven = (resident: RState, sort: (m: Memory) => boolean): Memory | undefined => {
   const all = resident.memories ?? [];
-  return all.slice(all.findLastIndex((m) => m.kind === 'helped') + 1).findLast(sort);
+  return all.slice(all.findLastIndex(isFavour) + 1).findLast(sort);
 };
 /** A lie they found out, and nothing you have settled for them since. */
 export const unforgivenLie = (resident: RState): Memory | undefined => unforgiven(resident, isLie);
@@ -164,7 +176,7 @@ function decide(world: BuildingWorld, id: Rid, inFavour: boolean, reason: string
 /** A resident who took a promise back gives another only after the player has done something for them since. */
 export const mustEarnAgain = (resident: RState): boolean => {
   const taken = resident.answered;
-  return !!taken?.tookBack && !(resident.memories ?? []).some((m) => m.kind === 'helped' && m.at > taken.at);
+  return !!taken?.tookBack && !(resident.memories ?? []).some((m) => isFavour(m) && m.at > taken.at);
 };
 
 export const TOO_EARLY = 'Ask me from Thursday. We’ll see then.';
@@ -199,7 +211,7 @@ export function askForVote(world: BuildingWorld, id: Rid): void {
     !refusal && weigh(resident.memories) >= ENOUGH,
     'The resident weighs the week and answers the caretaker.',
   );
-  const why = yes ? kindness(resident.memories) : (refusal ?? complaint(resident.memories));
+  const why = yes ? kindness(world, resident.memories) : (refusal ?? complaint(resident.memories));
   resident.word = yes ? 'yes' : 'no';
   resident.answered = {
     at: world.minute,
@@ -208,7 +220,7 @@ export function askForVote(world: BuildingWorld, id: Rid): void {
   };
   resident.until = world.minute + 2;
   // They say so when you have settled something for them since, and it does not cover the week.
-  const helpedSince = !yes && !!why && resident.memories.some((m) => m.kind === 'helped' && m.at > why.at);
+  const helpedSince = !yes && !!why && resident.memories.some((m) => isFavour(m) && m.at > why.at);
   sayBuilding(
     world,
     id,
@@ -225,8 +237,12 @@ export function askForVote(world: BuildingWorld, id: Rid): void {
   );
 }
 
+/** Those who are sure speak first. Whoever still makes up their mind speaks last. */
+const speaksAt = (stand: Stand) =>
+  stand.basis === 'unasked' ? 3 : stand.wavered ? 2 : stand.basis === 'promise' ? 0 : 1;
+
 export function openVote(world: BuildingWorld, present: readonly Rid[]): void {
-  const stands = RIDS.map((who): Stand => {
+  const all = RIDS.map((who): Stand => {
     const resident = person(world, who);
     const memories = resident.memories ?? [];
     const here = present.includes(who);
@@ -234,12 +250,14 @@ export function openVote(world: BuildingWorld, present: readonly Rid[]): void {
     const why = answer?.why ? { why: { ...answer.why } } : {};
     if (resident.word === 'yes' && answer) {
       const doubt = isWavering(resident) ? complaint(sincePromise(resident)) : undefined;
+      // What they speak of on Sunday is the week as it ended, not as it stood when they promised.
+      const good = kindness(world, memories);
       return {
         who,
         vote: 'yes',
         basis: 'promise',
         since: answer.at,
-        ...(doubt ? { why: { ...doubt }, wavered: true } : why),
+        ...(doubt ? { why: { ...doubt }, wavered: true } : good ? { why: { ...good } } : {}),
         ...(here ? {} : { absent: true }),
       };
     }
@@ -248,11 +266,12 @@ export function openVote(world: BuildingWorld, present: readonly Rid[]): void {
     if (answer) return { who, vote: 'no', basis, since: answer.at, ...why };
     // Nobody asked. They support the caretaker only after a request settled for them and a week without a complaint.
     const bad = complaint(memories);
-    const good = kindness(memories);
+    const good = kindness(world, memories);
     const yes = decide(world, who, !bad && !!good, 'The resident was not asked and weighs the week alone.');
     const reason = yes ? good : bad;
     return { who, vote: yes ? 'yes' : 'no', basis, ...(reason ? { why: { ...reason } } : {}) };
   });
+  const stands = all.sort((a, b) => speaksAt(a) - speaksAt(b));
   world.meeting = { done: false, yes: 0, no: 0, raise: false, stands };
   for (const stand of stands) {
     const words = standWords(world, stand);
@@ -279,7 +298,7 @@ export function meetingOptions(world: BuildingWorld): MeetingOption[] {
   const { meeting } = world;
   if (world.phase !== 'sunday' || !meeting || meeting.done || !meeting.stands) return [];
   const friend = meeting.stands.find(
-    (s) => s.vote === 'yes' && !s.absent && kindness(person(world, s.who).memories ?? []),
+    (s) => s.vote === 'yes' && !s.absent && settledFor(person(world, s.who).memories ?? []),
   )?.who;
   return meeting.stands.flatMap((s): MeetingOption[] => {
     if (s.vote !== 'no') return [];

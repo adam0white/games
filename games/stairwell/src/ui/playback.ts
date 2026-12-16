@@ -1,5 +1,5 @@
 import { RESIDENTS, RIDS, type Rid } from '../sim/building-cast.ts';
-import { advanceBuildingMinute as step } from '../sim/hf-game.ts';
+import { actBuilding, advanceBuildingMinute as step } from '../sim/hf-game.ts';
 import { activeContestedSituation } from '../sim/hf-situations.ts';
 import {
   clockOf,
@@ -38,10 +38,9 @@ export function playback(
   if (state.k.walk || state.k.busyUntil > state.minute)
     return { rate: selectedSpeed ?? 6, reason: 'You are travelling or working.' };
   const orders = openTasks(state);
-  // Reading must never cost a deadline. Automatic waits while there is something to decide;
+  // Reading must never cost a deadline, and nobody has to watch an empty clock. Automatic waits for the player;
   // a trip, work, a break, Skip or Resume moves time on. A chosen speed keeps the clock running.
-  if (selectedSpeed === null && !resumed && (orders.length > 0 || activeContestedSituation(state)))
-    return { rate: 0, reason: PLANNING };
+  if (selectedSpeed === null && !resumed) return { rate: 0, reason: PLANNING };
   if (
     orders.some(
       (task) =>
@@ -79,6 +78,9 @@ const privateHelpLeft = (state: GameState, who: Rid): boolean =>
   !state.month.helped[who] &&
   (state.minute % 1440) + PRIVATE_WORK[who].minutes <= 1140;
 
+/** Skip stops this long before the last minute at which a job can still be done in time. */
+const SLACK = 10;
+
 type Warning = { key: string; at: number; text: string };
 
 /** Everything that must not pass in silence, with the last minute at which the player can still act on it. */
@@ -88,6 +90,8 @@ function warnings(state: GameState): Warning[] {
   const month = state.month;
   const busy = !!state.k.walk || state.k.busyUntil > state.minute;
   const orders = openTasks(state).flatMap((task): Warning[] => {
+    // They came in time once. The closed door is not their fault, and there is nothing to warn about.
+    if (task.tried !== undefined && task.tried <= task.by) return [];
     const due = { key: `due:${task.id}`, at: task.by - 1 };
     if (pendingParcelAtDoor(state, task, state.k.at))
       return [
@@ -111,8 +115,8 @@ function warnings(state: GameState): Warning[] {
         ? [
             {
               key: `leave:${task.id}`,
-              at: task.by - needed,
-              text: `${trip ? 'Leave' : 'Start'} now for ${orderName(task)}, due at ${clockOf(task.by)}.`,
+              at: task.by - needed - SLACK,
+              text: `${trip ? 'Leave' : 'Start'} by ${clockOf(task.by - needed)} for ${orderName(task)}, due at ${clockOf(task.by)}.`,
             },
           ]
         : []),
@@ -132,22 +136,12 @@ function warnings(state: GameState): Warning[] {
         ]
       : []),
     { key: 'day', at: midnight + 1259, text: 'The day ends at 21:00.' },
-    ...(day === 3 ? [{ key: 'water', at: midnight + 599, text: 'The water goes off at 10:00.' }] : []),
     ...(day === 6 && !state.stories?.fund.agreed
       ? [
           {
             key: 'evening',
             at: midnight + 1079,
-            text: 'It is almost 18:00, the last evening before the meeting. Be with the people you want to see, or resume the clock.',
-          },
-        ]
-      : []),
-    ...(day === 6 && state.ring.answer === null
-      ? [
-          {
-            key: 'late-evening',
-            at: midnight + 1109,
-            text: 'It is almost 18:30, the last evening before the meeting. Be with the people you want to see, or resume the clock.',
+            text: 'It is the last evening before the meeting. Go to the people you still want to see.',
           },
         ]
       : []),
@@ -227,9 +221,9 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
     const open = activeContestedSituation(state)?.id;
     if (open !== requests)
       return stopped(
-        open === undefined ? 'The two requests ran out of time.' : 'Two residents left requests.',
+        open === undefined ? 'The two requests ran out of time.' : 'Two residents want something from you.',
       );
-    if (task) continue;
+    if (task && !pendingParcelAtDoor(state, task, state.k.at)) break;
     if (working && !state.k.walk && state.k.busyUntil <= state.minute)
       return stopped(walking ? 'You have arrived.' : 'You have finished.');
     // Talk the player has heard before is no reason to stop.
@@ -243,6 +237,7 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
             : `${RESIDENTS[words.who as Rid].name} spoke.`,
       );
     if (openTasks(state).some((task) => !tasks.has(task.id))) return stopped('A new order came in.');
+    if (task) continue;
     const face = faceToFace(state).find((face) => !faces.has(face));
     if (face) return stopped(`${RESIDENTS[face].name} is here.`);
     const back = state.residents.find(
@@ -252,4 +247,79 @@ export function untilSomethingHappens(state: GameState, parcel?: number, warned 
   }
   if (state.phase !== 'day') return stopped('The day is over.');
   return stopped(task ? `${RESIDENTS[task.for].name} is back.` : 'Nothing new happened.');
+}
+
+/** The job that has to start now or within the slack, if Skip stopped for one. */
+export function dueJob(state: GameState): Task | undefined {
+  const due = warnings(state)
+    .filter((warning) => warning.key.startsWith('leave:') && warning.at <= state.minute)
+    .sort((a, b) => a.at - b.at)
+    .map((warning) => state.tasks.find((task) => `leave:${task.id}` === warning.key));
+  return due.find((task) => task !== undefined && task.by >= state.minute);
+}
+
+/**
+ * Nothing is left today but the bins: no order, request or scene still to come, and nobody at home whose vote is
+ * open. The page then offers to finish the day.
+ */
+export function onlyBinsLeft(state: GameState): boolean {
+  if (state.phase !== 'day' || state.k.walk || state.k.busyTask !== null || activeContestedSituation(state))
+    return false;
+  const day = dayOf(state.minute);
+  const weekday = ((day - 1) % 7) + 1;
+  const time = state.minute % 1440;
+  // The last evening before a meeting has scenes of its own until 18:30, and Derya leaves for work at 19:30.
+  if (time < (weekday === 6 ? 1111 : 900)) return false;
+  return (
+    !state.situations?.some((entry) => dayOf(entry.opensAt) === day && entry.opensAt > state.minute) &&
+    !state.tasks.some(
+      (task) => task.done === undefined && task.kind !== 'bins' && dayOf(task.from) <= day && !task.wrongDoor,
+    ) &&
+    !(
+      weekday >= 4 &&
+      state.residents.some((resident) => !resident.word && resident.where !== 'work' && time < 1170)
+    )
+  );
+}
+
+/** Take the bins out if they are still in, and let the evening pass. Every step is an ordinary move. */
+export function finishDay(state: GameState): Skipped {
+  const start = state.minute;
+  const day = dayOf(start);
+  while (state.phase === 'day' && dayOf(state.minute) === day && onlyBinsLeftOrBusy(state)) {
+    const bins = openTasks(state).find((task) => task.kind === 'bins');
+    if (bins && !state.k.walk && state.k.busyUntil <= state.minute) {
+      const to = bins.carried || !bins.pickup ? bins.place : bins.pickup;
+      if (to !== state.k.at) actBuilding(state, { kind: 'go', to });
+    }
+    step(state);
+  }
+  return {
+    minutes: state.minute - start,
+    reason: state.phase === 'day' ? 'Something needs you. Read it below.' : 'The day is over.',
+  };
+}
+const onlyBinsLeftOrBusy = (state: GameState) =>
+  !!state.k.walk || state.k.busyTask !== null || onlyBinsLeft(state);
+
+/** When somebody who sleeps or works can be met again. */
+export function backAt(state: GameState, who: Rid): number | undefined {
+  const resident = state.residents.find((entry) => entry.id === who);
+  const midnight = (dayOf(state.minute) - 1) * 1440;
+  if (resident?.where === 'asleep') return resident.until;
+  if (resident?.where !== 'work') return undefined;
+  const { work } = RESIDENTS[who];
+  // After a night shift she comes home to sleep, so the time that helps the caretaker is when she wakes.
+  if (work) return midnight + work[1];
+  return midnight + (state.minute % 1440 < 720 ? 0 : 1440) + 930;
+}
+export function absenceWords(state: GameState, who: Rid): string {
+  const at = backAt(state, who);
+  const where = state.residents.find((entry) => entry.id === who)?.where;
+  if (at === undefined) return 'out';
+  if (where === 'asleep') return `asleep until about ${clockOf(at)}`;
+  if (RESIDENTS[who].work) return `at work until about ${clockOf(at)}`;
+  return dayOf(at) > dayOf(state.minute)
+    ? 'at work until the morning'
+    : `at work, and then asleep until about ${clockOf(at)}`;
 }

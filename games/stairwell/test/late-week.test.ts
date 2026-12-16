@@ -3,8 +3,20 @@ import { expect, test } from 'vitest';
 import { RIDS, type Rid } from '../src/sim/building-cast.ts';
 import { PUMP_NOTE, SIT_LINES, WISHES } from '../src/sim/building-copy.ts';
 import { decodeBuildingWorld } from '../src/sim/building-decode.ts';
-import { type ContestedSituation, SITUATION_KINDS, STORY_KINDS } from '../src/sim/building-types.ts';
-import { actBuilding, advanceBuildingMinute, buildingTransaction, openBuilding } from '../src/sim/hf-game.ts';
+import {
+  type ContestedSituation,
+  FIRST_KINDS,
+  SITUATION_KINDS,
+  STORY_KINDS,
+} from '../src/sim/building-types.ts';
+import {
+  actBuilding,
+  advanceBuildingMinute,
+  buildingEngine,
+  buildingTransaction,
+  openBuilding,
+  restoreBuilding,
+} from '../src/sim/hf-game.ts';
 import { activeContestedSituation, planContestedSituations } from '../src/sim/hf-situations.ts';
 import { boilerFoundBuilding, DOOR_WORDS, storyEventsBuilding } from '../src/sim/hf-stories.ts';
 import { nameOf, rOf } from '../src/sim/hf-view.ts';
@@ -41,11 +53,12 @@ const peopleOf = (kind: ContestedSituation['kind']): [Rid, Rid] =>
 test('no request comes twice in a week, and the two story requests come on Friday and Saturday', () => {
   for (let seed = 1; seed <= 60; seed++) {
     const world = openBuilding(seed);
+    // Monday’s own request is planned when the game opens.
     for (let day = 2; day <= 6; day++) planContestedSituations(world, day);
     const all = world.situations ?? [];
     const kinds = all.map(({ kind }) => kind);
     expect(new Set(kinds).size).toBe(kinds.length);
-    expect(new Set(kinds)).toEqual(new Set([...SITUATION_KINDS, ...STORY_KINDS]));
+    expect(new Set(kinds)).toEqual(new Set([...FIRST_KINDS, ...SITUATION_KINDS, ...STORY_KINDS]));
     const dayOfKind = (kind: string) =>
       Math.floor((all.find((entry) => entry.kind === kind)?.opensAt ?? 0) / 1440) + 1;
     expect([dayOfKind('door'), dayOfKind('pump')]).toEqual([5, 6]);
@@ -63,7 +76,7 @@ test('the four-week game has the street door, and settles the pump through its p
 });
 
 test('what a request says it will cost is what it costs', () => {
-  for (const kind of [...SITUATION_KINDS, ...STORY_KINDS])
+  for (const kind of [...FIRST_KINDS, ...SITUATION_KINDS, ...STORY_KINDS])
     for (const choice of [0, 1] as const)
       for (const promised of [true, false]) {
         const people = peopleOf(kind);
@@ -128,7 +141,7 @@ test('a resident who still refuses says so when you have settled something for t
 });
 
 test('no request or note tells the player about a talk they never had', () => {
-  for (const kind of [...SITUATION_KINDS, ...STORY_KINDS])
+  for (const kind of [...FIRST_KINDS, ...SITUATION_KINDS, ...STORY_KINDS])
     for (const variant of [0, 1] as const) {
       const world = withRequest(kind, peopleOf(kind));
       const request = world.situations?.[0];
@@ -221,19 +234,30 @@ test('naming the flat mends the pump the same evening, and keeping quiet does no
 });
 
 test('on Saturday the man at flat 5 has a name, and what he says follows from the door', () => {
-  for (const [result, words] of [
-    [0, DOOR_WORDS.bolted],
-    [1, DOOR_WORDS.latch],
-    ['expired', DOOR_WORDS.bolted],
-  ] as const) {
-    const world = withRequest('door', ['hacer', 'derya']);
-    if (world.situations?.[0]) world.situations[0].result = result;
-    world.minute = 5 * 1440 + 540;
-    buildingTransaction(world, storyEventsBuilding);
-    expect(world.said.at(-1)?.text).toBe(words);
-    expect(world.secrets['derya:brother']).toBe(6);
-  }
-});
+  const week = openBuilding(7);
+  while (week.minute < 5 * 1440 + 425)
+    if (week.phase === 'day') advanceBuildingMinute(week);
+    else actBuilding(week, { kind: 'next' });
+  const saturday = buildingEngine(week).state();
+  const lines = (result: 0 | 1 | 'expired', at: 'step' | 'roof', until: number) => {
+    const world = restoreBuilding(saturday);
+    const door = world.situations?.find(({ kind }) => kind === 'door');
+    if (!door) throw Error('The door request is missing.');
+    door.result = result;
+    world.k.at = at;
+    while (world.minute < 5 * 1440 + until) advanceBuildingMinute(world);
+    const said = world.said.map(({ text }) => text);
+    const heard = Object.values(DOOR_WORDS).filter((words) => said.includes(words));
+    expect(world.secrets['derya:brother']).toBe(heard.length ? 6 : undefined);
+    return heard;
+  };
+  // At the street door the caretaker meets him in the morning. Elsewhere they hear of him at noon.
+  expect(lines(0, 'step', 426)).toEqual([DOOR_WORDS.bolted]);
+  expect(lines(1, 'step', 426)).toEqual([DOOR_WORDS.latch]);
+  expect(lines('expired', 'step', 426)).toEqual([DOOR_WORDS.bolted]);
+  expect(lines(1, 'roof', 719)).toEqual([]);
+  expect(lines(1, 'roof', 721)).toEqual([DOOR_WORDS.found]);
+}, 300_000);
 
 test('the night page counts every vote once and gives a reason for everybody who is sore', () => {
   const world = withRequest('favour', ['hacer', 'sevim']);
@@ -301,7 +325,7 @@ test('three candies are one line', () => {
 });
 
 test('the note about the pump names nobody', () => {
-  expect(GAME_VERSION).toBe('stairwell@32');
+  expect(GAME_VERSION).toBe('stairwell@35');
   expect(PUMP_NOTE).not.toMatch(/Tarık|flat 7/);
 });
 

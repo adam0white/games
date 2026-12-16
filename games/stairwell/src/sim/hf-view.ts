@@ -87,9 +87,7 @@ export function binsWarning(world: BuildingWorld, to: Place): string {
     : 'The truck leaves at 20:45. Take the bins to the street before then.';
 }
 export const SECRET_PROPS: { prop: string; value: boolean; title: string }[] = [
-  { prop: 'hacer:nosy', value: true, title: 'Ms Hacer sees everyone who passes the door.' },
-  { prop: 'tarik:kind', value: true, title: 'Mr Tarık would give you his last lemon candy.' },
-  { prop: FACTS.ring, value: true, title: 'A parcel of paper-making supplies came for Burak.' },
+  { prop: FACTS.ring, value: true, title: 'A parcel of paper and small hinges came for Burak.' },
   { prop: FACTS.fund, value: true, title: 'The boiler fund has too little money.' },
   { prop: FACTS.dues, value: true, title: 'Mr Tarık is late with his building payments.' },
   { prop: FACTS.visitor, value: true, title: 'A man comes to Derya’s door late at night.' },

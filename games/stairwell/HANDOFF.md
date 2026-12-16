@@ -344,3 +344,15 @@ Editions are `stairwell@32` (week), `@33` (four weeks) and `@34` (four weeks, fr
 - A request decided against a resident after their promise takes the promise back at once. `promiseAfter` is used both by the rule and by the cost line on the request page, so the two cannot disagree.
 - Friday's street door and Saturday's pump are requests with a vote resting on each. The four-week game has the door only. Tarık's offer, carried to Burak, settles the pump before Saturday and nobody loses.
 - To measure, run `node scripts/vote-rates.ts <seeds> stairwell@32 1000` under the shared suite lock. Eight seeds cannot tell three wins in four from five in eight.
+
+## Round five: the story starts on Monday — 2026-12-15
+
+Editions are `stairwell@35` (week), `@36` (four weeks) and `@37` (four weeks, fresh cast). Round four's saves and files get the plain page.
+
+- Monday has its own request, `notice` in `FIRST_KINDS`, planned when the building opens. Burak's note about the vote comes at 08:40 and brings the news of the water. The first night ring is on Monday night.
+- `src/sim/news.ts` holds what each resident says on each day of the first week. What the Human Framework passes on follows only if the player has not heard it from anybody.
+- `node scripts/truth.ts [seeds] [first seed]` plays weeks and fails when a line claims something the player did not do, or when somebody speaks who is asleep or elsewhere. `SHOW=1` prints each line. A new line about the player's own acts needs a rule in `RULES`. `test/truth.test.ts` runs one week and shows that a false line fails.
+- A parcel carried to a closed door in time (`tried`) is not late or missed. It moves to the next day.
+- Two reply buttons after a sitting are gone: the answer was always the same refusal.
+- Every small job comes up once before any comes up again. Burak never names the flat that is behind: his belief stands just below what people pass on.
+- The meeting gives no count before the hands, and no reason names a number of jobs. `weekCounts` is only for the Residents list.

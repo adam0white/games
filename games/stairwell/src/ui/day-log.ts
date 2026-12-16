@@ -1,14 +1,12 @@
 /** Which stored lines the day's log shows. Display only: the stored journal keeps every line. */
 import type { Said } from '../sim/building-types.ts';
-import { NOTHING_HEARD } from '../sim/hf-speech.ts';
 import { dayOf, dayStart } from '../sim/hf-view.ts';
 
 const MEETING = /^(\S+) and (\S+) (?:(?:talked|were talking) |did not exchange an audible message\.)/;
 /** Said on every morning without news of its own. Once is enough. */
 const PLAIN_MORNING = 'The bakery opens at seven. The building still needs its daily work.';
 /** Answers to “Anything new?” with no news in them. The conversation shows them; the log does not keep them. */
-const NO_NEWS = new Set(['Nothing new since we last spoke.', 'I have no news for you today.']);
-const nothing = new Set<string>(NOTHING_HEARD);
+const NO_NEWS = new Set(['I have no news for you today.']);
 /** Two residents who stopped to talk. What was heard of it follows in lines of its own. */
 const meeting = (line: Said) =>
   line.who === 'narrator' && line.kind === 'journal' ? MEETING.exec(line.text) : null;
@@ -26,7 +24,7 @@ export function shownLines(said: readonly Said[]): Said[] {
       continue;
     }
     if (line.kind === 'heard') {
-      if (nothing.has(line.text) || known.has(claim(line.text))) continue;
+      if (known.has(claim(line.text))) continue;
       known.add(claim(line.text));
       // A reply to the caretaker is stored as heard too. It does not belong to a talk of another minute.
       if (opener?.at === line.at) shown.push(opener);

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { KAPICI, RIDS } from '../src/sim/building-cast.ts';
-import { SITUATION_KINDS, STORY_KINDS } from '../src/sim/building-types.ts';
+import { FIRST_KINDS, SITUATION_KINDS, STORY_KINDS } from '../src/sim/building-types.ts';
+import { nameOf } from '../src/sim/building-words.ts';
 import {
   actBuilding,
   advanceBuildingMinute,
@@ -22,9 +23,11 @@ function advanceTo(world: BuildingWorld, minute: number) {
   }
 }
 
-test('a seeded workweek has eight conflicts after Monday, each of its own kind', () => {
+test('a seeded workweek has one conflict on Monday morning and eight after it, each of its own kind', () => {
   const world = openBuilding(453);
-  expect(world.situations).toBeUndefined();
+  expect(world.situations).toMatchObject([{ kind: 'notice', people: ['hacer', 'sevim'] }]);
+  expect(world.situations?.[0]?.opensAt).toBeGreaterThanOrEqual(9 * 60);
+  expect(world.situations?.[0]?.opensAt).toBeLessThan(10 * 60);
   for (let day = 2; day <= 6; day++) {
     planContestedSituations(world, day);
     const todays = world.situations?.filter((situation) => Math.floor(situation.opensAt / 1440) === day - 1);
@@ -36,7 +39,7 @@ test('a seeded workweek has eight conflicts after Monday, each of its own kind',
     );
   }
   expect(new Set(world.situations?.map((situation) => situation.kind))).toEqual(
-    new Set([...SITUATION_KINDS, ...STORY_KINDS]),
+    new Set([...FIRST_KINDS, ...SITUATION_KINDS, ...STORY_KINDS]),
   );
   const same = openBuilding(453);
   const different = openBuilding(723, WORK_START_VERSION);
@@ -54,12 +57,15 @@ test('Skip stops on the opening and either choice costs time and changes both re
   const world = openBuilding(453);
   advanceTo(world, 1260);
   actBuilding(world, { kind: 'next' });
-  const first = world.situations?.[0];
+  const first = world.situations?.[1];
   if (!first) throw Error('Missing the Tuesday morning requests');
   advanceTo(world, first.opensAt - 1);
   expect(activeContestedSituation(world)).toBeUndefined();
-  expect(untilSomethingHappens(world)).toEqual({ minutes: 1, reason: 'Two residents left requests.' });
-  expect(world.said.at(-1)?.text).toContain('Two residents left requests');
+  expect(untilSomethingHappens(world)).toEqual({
+    minutes: 1,
+    reason: 'Two residents want something from you.',
+  });
+  expect(world.said.at(-1)?.text).toContain('have each sent you a request');
   const opening = buildingEngine(world).state();
   for (const choice of [0, 1] as const) {
     const fork = restoreBuilding(opening);
@@ -83,7 +89,14 @@ test('Skip stops on the opening and either choice costs time and changes both re
       expect(
         current?.people[person]?.memory.episodes.some((episode) => episode.summary === effect?.summary),
       ).toBe(true);
-      expect(fork.said.some((line) => line.at === fork.minute && line.who === person)).toBe(true);
+      // Somebody who sleeps or works answers with a note.
+      expect(
+        fork.said.some(
+          (line) =>
+            line.at === fork.minute &&
+            (line.who === person || line.text.startsWith(`${nameOf(person)} sent you a note: `)),
+        ),
+      ).toBe(true);
     }
     if (effect?.owed)
       expect(
@@ -96,7 +109,7 @@ test('Skip stops on the opening and either choice costs time and changes both re
   }
   advanceTo(world, first.opensAt + 60);
   expect(activeContestedSituation(world)).toBeUndefined();
-  expect(world.situations?.[0]?.result).toBe('expired');
+  expect(world.situations?.[1]?.result).toBe('expired');
   expect(world.reports.find(({ day }) => day === 2)?.consequences?.[0]).toMatchObject({
     sore: first.people[0],
     alsoSore: first.people[1],
@@ -119,7 +132,7 @@ test('fabrication and either prank give dated reactions', () => {
   expect(consequences.map((item) => item.summary)).toEqual([
     expect.stringContaining('asked you for a source'),
     expect.stringContaining('Please keep the courtyard gate shut'),
-    expect.stringContaining('asked you to put them back'),
+    expect.stringContaining('made you put them back'),
   ]);
   for (const item of consequences)
     expect(

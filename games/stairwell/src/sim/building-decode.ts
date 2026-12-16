@@ -1,5 +1,11 @@
 import { KAPICI, RIDS } from './building-cast.ts';
-import { type Input as BuildingInput, MEMORY_KINDS, SITUATION_KINDS, STORY_KINDS } from './building-types.ts';
+import {
+  type Input as BuildingInput,
+  FIRST_KINDS,
+  MEMORY_KINDS,
+  SITUATION_KINDS,
+  STORY_KINDS,
+} from './building-types.ts';
 import { BUILDING_EDITIONS, type BuildingWorld, isWeekEdition } from './hf-world.ts';
 import { validateNativeLifeInputs } from './native-cast-life.ts';
 
@@ -109,6 +115,7 @@ const task = obj(
     storyFor: rid,
     label2: obj({ prop: str, text: str }),
     hook: bool,
+    tried: nat,
   },
 );
 const memory = obj({ at: nat, kind: one(...MEMORY_KINDS) }, { of: nat, from: rid });
@@ -191,7 +198,6 @@ const input: Check = (v) => {
     go: [{ to: place }],
     'start-work': [{ task: nat }],
     rest: [{}],
-    reply: [{ who: rid, reply: one('thank', 'listen') }],
     news: [{ who: rid }],
     tell: [{ who: rid, prop: str, value: bool, sure: bool }],
     invent: [{ who: rid, about: rid, trait: str }],
@@ -259,16 +265,6 @@ const world = obj(
     tasks: array(task),
     nextTask: nat,
     pendingWork: array(obj({ who: rid, task: nat, label: str, found: bool })),
-    pendingReply: nullable(
-      obj({
-        who: rid,
-        accepted: bool,
-        caretakerId: str,
-        residentId: str,
-        caretakerStatus: nullable(one('completed', 'interrupted')),
-        residentStatus: nullable(one('completed', 'interrupted')),
-      }),
-    ),
     said: array(
       obj(
         { at: nat, who: str, text: str, kind: one('journal', 'voice', 'heard', 'margin', 'event') },
@@ -306,7 +302,7 @@ const world = obj(
     lunchDay: integer,
     boilerBroken: bool,
     ring: obj({ asked: bool, answer: nullable(one('yes', 'not yet', 'no roof')), spoiled: bool }),
-    derya: obj({ told: bool, brotherSeen: bool }),
+    derya: obj({ told: bool, brotherSeen: bool }, { met: nat }),
     tarik: obj({ envelope: bool }),
     meeting: nullable(
       obj(
@@ -337,7 +333,7 @@ const world = obj(
     situations: array(
       obj(
         {
-          kind: one(...SITUATION_KINDS, ...STORY_KINDS),
+          kind: one(...SITUATION_KINDS, ...STORY_KINDS, ...FIRST_KINDS),
           people: (value) => {
             array(rid)(value);
             if ((value as unknown[]).length !== 2 || new Set(value as unknown[]).size !== 2) fail();
@@ -401,7 +397,7 @@ export function decodeBuildingWorld(inputValue: unknown): BuildingWorld {
     world(inputValue);
     const w = inputValue as BuildingWorld;
     if (!w.stories || (isWeekEdition(w.version) ? w.month !== undefined : w.month === undefined)) fail();
-    if (w.situations?.some((situation, i) => situation.opensAt <= (w.situations?.[i - 1]?.opensAt ?? 1440)))
+    if (w.situations?.some((situation, i) => situation.opensAt <= (w.situations?.[i - 1]?.opensAt ?? 420)))
       fail();
     if (w.residents.length !== RIDS.length || new Set(w.residents.map((r) => r.id)).size !== RIDS.length)
       fail();

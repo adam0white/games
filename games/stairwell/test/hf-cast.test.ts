@@ -35,16 +35,20 @@ const resolver: BuildingResolver<{ deliveries: number }> = {
 };
 
 test('actual current public communication continues in a mapped retained opening and reprojection', async () => {
-  const source = BuildingRun.open(buildingSpec(7), [openingPerson('kapici'), openingPerson('hacer')], {
-    deliveries: 0,
-  });
+  const source = BuildingRun.open(
+    buildingSpec(7),
+    [openingPerson('kapici'), openingPerson('hacer'), openingPerson('burak')],
+    {
+      deliveries: 0,
+    },
+  );
   const input = {
     id: 'door-news',
     at: OPENING,
     source: { type: 'host' as const, id: 'stairwell' },
     kind: 'conversation.requested' as const,
     payload: {
-      speaker: 'kapici',
+      speaker: 'burak',
       listener: 'hacer',
       topicIds: ['notice:water'],
       maxClaims: 1,

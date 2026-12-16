@@ -1,5 +1,6 @@
 /** Player dialogue inside an enclosing building transaction. HF owns its social state. */
 import { FACTS, INVENTABLE, KAPICI, RESIDENTS, type Rid } from './building-cast.ts';
+import { BROTHER_HEARD, WATER_THANKS } from './building-copy.ts';
 import { claimWords, nameOf } from './building-words.ts';
 import { applyBuildingEvents, buildingEngine, buildingObservation } from './hf-game.ts';
 import {
@@ -22,6 +23,7 @@ import {
   stampBuilding,
 } from './hf-world.ts';
 import { RELAY_POLICY } from './month.ts';
+import { ownNews } from './news.ts';
 import { hashUnit } from './rng.ts';
 
 const resident = (w: BuildingWorld, who: Rid) => {
@@ -68,38 +70,16 @@ export function askNewsBuilding(
     sayBuilding(w, who, 'You asked me already. Nothing has happened since.', 'voice');
     return;
   }
+  const asked = r.newsDay > 0;
   r.newsDay = buildingDay(w);
   if (storyNewsBuilding(w, who, promiseDues)) return;
   if (w.lifeNotes?.[who]) sayBuilding(w, who, w.lifeNotes[who]!, 'voice');
   const aff = affection(w, who, KAPICI);
-  if (aff < -0.2) {
-    sayBuilding(w, who, 'I have no news for you today.', 'voice');
+  // Nobody turns the caretaker away the first time.
+  if (aff < -0.2 && asked) {
+    sayBuilding(w, who, 'I do not feel like talking today.', 'voice');
     return;
   }
-  const result = applyBuildingEvents(w, [
-    {
-      kind: 'conversation.requested',
-      payload: {
-        speaker: who,
-        listener: KAPICI,
-        topicIds: [],
-        maxClaims: aff > 0.25 ? 3 : 2,
-        temptations: [],
-        loyalWarning: !!w.month,
-        ...(w.month ? { confidentMin: RELAY_POLICY[who] } : {}),
-      },
-    },
-  ]);
-  const claims = result.events
-    .flatMap((e) =>
-      e.data.kind === 'claim-told' && e.data.speaker === who && e.data.listener === KAPICI
-        ? [e.data.claim]
-        : [],
-    )
-    .filter(
-      // Once the water is off, the notice is no longer news.
-      (claim) => claim.prop !== 'notice:water' || w.minute < 2 * 1440 + 600,
-    );
   if (
     who === 'derya' &&
     !w.derya.told &&
@@ -129,23 +109,51 @@ export function askNewsBuilding(
     stampBuilding(w, 'confided');
     return;
   }
-  if (!claims.length) {
-    sayBuilding(w, who, 'I have no news for you today.', 'voice');
-    return;
-  }
-  // The same person does not tell the same news twice.
-  const told = new Set(
-    w.said.filter((line) => line.who === who && line.kind === 'voice').map((line) => line.text),
+  const own = ownNews(w, who);
+  if (own) sayBuilding(w, who, own, 'voice');
+  // Burak keeps the book. In his first week with the caretaker he names nobody from it.
+  if (own && who === 'burak') return;
+  const result = applyBuildingEvents(w, [
+    {
+      kind: 'conversation.requested',
+      payload: {
+        speaker: who,
+        listener: KAPICI,
+        topicIds: [],
+        maxClaims: aff > 0.25 ? 3 : 2,
+        temptations: [],
+        loyalWarning: !!w.month,
+        ...(w.month ? { confidentMin: RELAY_POLICY[who] } : {}),
+      },
+    },
+  ]);
+  const claims = result.events
+    .flatMap((e) =>
+      e.data.kind === 'claim-told' && e.data.speaker === who && e.data.listener === KAPICI
+        ? [e.data.claim]
+        : [],
+    )
+    .filter(
+      // The caretaker has the note about the water, and needs no news about the caretaker.
+      (claim) => claim.prop !== 'notice:water' && !claim.prop.startsWith(`${KAPICI}:`),
+    );
+  // Nobody passes on what the caretaker has already heard from a neighbour.
+  const heard = new Set(
+    w.said
+      .filter((line) => line.kind === 'voice' || line.kind === 'heard')
+      .map((line) => line.text.replace(/^\S+: /, '')),
   );
-  const fresh = claims.filter((claim) => !told.has(claimWords(claim.prop, claim.value)));
+  const fresh = claims
+    .filter((claim) => !heard.has(claimWords(claim.prop, claim.value)))
+    .slice(0, own ? 1 : undefined);
   if (!fresh.length) {
-    sayBuilding(w, who, 'Nothing new since we last spoke.', 'voice');
+    if (!own) sayBuilding(w, who, 'I have no news for you today.', 'voice');
     return;
   }
   for (const claim of fresh) {
     sayBuilding(w, who, claimWords(claim.prop, claim.value), 'voice');
     if (
-      [...Object.values(FACTS), 'hacer:nosy', 'tarik:kind', 'derya:brother'].includes(claim.prop) &&
+      [...Object.values(FACTS), 'derya:brother'].includes(claim.prop) &&
       claim.value &&
       w.secrets[claim.prop] === undefined
     ) {
@@ -193,6 +201,14 @@ const treats: Record<Rid, string> = {
   derya: 'a bag of oranges from Derya',
   tarik: 'a lemon candy from Mr Tarık',
 };
+/** Hacer hears whose feet they were. After the door was left open for him, that makes up for something. */
+function explained(w: BuildingWorld): string {
+  const door = w.situations?.find((entry) => entry.kind === 'door')?.result;
+  if (door === undefined) return BROTHER_HEARD.before;
+  if (door !== 1) return BROTHER_HEARD.bolted;
+  remember(w, 'hacer', { kind: 'explained' });
+  return BROTHER_HEARD.after;
+}
 const bad = new Set(['stingy', 'nosy', 'cruel', 'lazy', 'dishonest', 'unreliable', 'owes']);
 const good = new Set(['generous', 'kind', 'hardworking', 'honest', 'reliable']);
 export function deliverBuildingClaim(
@@ -248,7 +264,9 @@ export function deliverBuildingClaim(
       sore: who,
       weight: 2,
     });
-  } else if (already)
+  } else if (prop === 'notice:water') line = WATER_THANKS[who];
+  else if (prop === 'derya:brother' && value && who === 'hacer') line = explained(w);
+  else if (already)
     line = pick(w, ['Everybody knows that.', 'That is old news, my child.', 'I know that already.']);
   else if (unfav && person && holds) {
     line = pick(w, [

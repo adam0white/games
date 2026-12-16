@@ -13,39 +13,6 @@ export function speakerLabel(who: string): string {
   return who === 'kapici' ? 'You (the caretaker)' : nameOf(who);
 }
 
-/**
- * The host stores one line for each outcome of a completed reply. Which outcome it was is HF's choice and does
- * not depend on the caretaker's words. These are the stored lines, exactly as `hf-game.ts` writes them.
- */
-export const REPLY_STORED = {
-  accepted: 'I am glad you listened.',
-  declined: 'I would rather leave it there.',
-} as const;
-
-/**
- * Each resident's own plain wording of the same two outcomes. Same event, same meaning, nothing added:
- * no thanks, reason, memory or promise beyond what the stored line already says. Chosen by resident and
- * outcome only, so it is deterministic and draws nothing. Display only; the stored text is not changed.
- */
-const REPLY_WORDING: Record<Rid, { accepted: string; declined: string }> = {
-  hacer: { accepted: 'I am glad you listened.', declined: 'I would rather leave it there.' },
-  sevim: { accepted: 'I am glad you were listening.', declined: 'I would rather we left it there.' },
-  burak: { accepted: 'I’m glad you listened.', declined: 'I would rather leave it at that.' },
-  derya: { accepted: 'I am glad that you listened.', declined: 'I’d rather leave it there.' },
-  tarik: { accepted: 'Glad you listened.', declined: 'I would sooner leave it there.' },
-};
-
-/** The resident's wording for a stored reply outcome; any other line is returned as stored. */
-export function replyWording(who: string, text: string): string {
-  const wording = RESIDENTS[who as Rid] ? REPLY_WORDING[who as Rid] : undefined;
-  if (!wording) return text;
-  return text === REPLY_STORED.accepted
-    ? wording.accepted
-    : text === REPLY_STORED.declined
-      ? wording.declined
-      : text;
-}
-
 const CLAIM_TRAITS = [
   'stingy',
   'generous',
@@ -77,18 +44,13 @@ export function receivedClaim(who: string, text: string): string {
 
 /** What a resident's last line reads as in a conversation panel. Display only; the stored line is unchanged. */
 export function spokenLine(who: string, text: string): string {
-  return receivedClaim(who, plainText(replyWording(who, text)));
+  return receivedClaim(who, plainText(text));
 }
 
 /** A trailing `(₺5)` on a resident's thanks is the tip they gave. The stored text is untouched. */
 export function splitTip(text: string): { text: string; tip?: number } {
   const match = /^(.*?)\s*\(₺(\d+)\)$/s.exec(text);
   return match ? { text: match[1] ?? text, tip: Number(match[2]) } : { text };
-}
-
-/** Display a learned claim without adding details that were not spoken. */
-export function notebookClaimTitle(prop: string, title: string): string {
-  return prop === 'tarik:kind' ? 'Tarık is said to be kind.' : title;
 }
 
 /** Witness lines record that someone noticed. The game shows no reading of what they made of it. */
@@ -106,8 +68,6 @@ export const INVENT_EXPLAINED =
   'If nobody told you this, they will ask who saw it. You cannot say, and that costs you their vote. Settling a request for them later can win it back.';
 export const TELL_EXPLAINED =
   '“As I heard it” says you only heard it. “For certain” says it is true. News about a neighbour can reach that neighbour. If somebody finds out that a story was false, you lose their vote.';
-export const REPLY_EXPLAINED =
-  'Both replies are only your words. Each takes two minutes, and the resident chooses whether to go on. Which words you pick does not change that choice.';
 export const SKIP_ENDPOINT = 'Stops for arrivals, conversations, orders and deadlines.';
 export const NOTEBOOK_EXPLAINED = `The flats show what you know from your work and conversations. The Residents list counts your week with each of them. “Secrets of the building” counts what you found out.`;
 export const SECRETS_EXPLAINED =
@@ -287,7 +247,8 @@ export function overlayVoice(s: GameState, fromLine: number): Said | undefined {
 export function orderOutcome(task: Task): 'open' | 'missed' | 'late' | 'done' {
   if (task.done === undefined) return task.custodyMissed ? 'missed' : 'open';
   if (task.hook === undefined && !task.wrongDoor) return 'missed';
-  return task.done > task.by ? 'late' : 'done';
+  // Brought in time to a closed door counts as in time.
+  return task.done > task.by && !(task.tried !== undefined && task.tried <= task.by) ? 'late' : 'done';
 }
 
 export function jobsForDay(s: GameState, day: number): Task[] {
@@ -332,7 +293,14 @@ export function tellMay(world: GameState, to: Rid, prop: string): string {
   if ((to === 'sevim' && prop === STORY_FACTS.hacer) || (to === 'hacer' && prop === STORY_FACTS.sevim))
     return 'This may help to end the quarrel about the notice. Each of them has to hear what the other meant.';
   if (prop === 'notice:water') return 'They can fill a bucket before the water goes off.';
-  if (prop === 'derya:brother') return 'Derya asked you not to repeat this. She may hear that you did.';
+  if (prop === 'derya:brother') {
+    const hacer = to === 'hacer' ? 'This may calm Hacer, who does not know whose feet she hears.' : '';
+    const asked =
+      world.derya.told && world.derya.met === undefined
+        ? 'Derya asked you not to repeat this. She may hear that you did.'
+        : '';
+    return [hacer, asked].filter(Boolean).join(' ');
+  }
   if (prop === FACTS.dues) return 'Tarık would rather keep this private. He may hear that you told.';
   return '';
 }

@@ -119,8 +119,8 @@ try {
   });
 
   for (const [bridge, choice] of [
-    ['blocked', 'Begin with earlier character history'],
-    ['silent', 'Play four weeks with earlier character history'],
+    ['blocked', 'One week, with people you know'],
+    ['silent', 'Four weeks, with people you know'],
   ]) {
     await withFreshPhone(bridge, async (page) => {
       await page.getByRole('button', { name: /Other ways to begin/ }).tap();

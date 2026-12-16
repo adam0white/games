@@ -1261,6 +1261,11 @@ body {
     order: 1;
     flex: 0 0 100%;
   }
+  .state-strip > .tutorial-prompt {
+    position: static;
+    flex: 0 0 100%;
+    margin: 0;
+  }
 }
 
 .time-actions {
@@ -1492,6 +1497,11 @@ dialog.other-ways {
   font-weight: 600;
 }
 .night-recap dd,
+/* The lead is a whole sentence, sometimes two, so it is set larger than the text and not like a headline. */
+.night-lead {
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
 .night-recap ul {
   margin: 0;
 }
@@ -1507,7 +1517,8 @@ dialog.other-ways {
   }
 }
 @media (max-width: 899px) {
-  .game.has-conversation .journal .said-above {
+  .game.has-conversation .journal .said-above,
+  .game.decision .journal .said-above {
     display: none;
   }
 }
@@ -1616,7 +1627,7 @@ dialog.other-ways {
 
 /* Phones: one row of actions, so that the newest words in the journal stay in sight. */
 @media (max-width: 899px) {
-  .day > .action-bar:has(> [data-rest-trip]) {
+  .day > .action-bar:has(> [data-rest-trip], > [data-next-thing], > [data-finish-day]) {
     flex-flow: row wrap;
   }
   .day > .action-bar > .trip-line {

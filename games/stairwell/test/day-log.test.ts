@@ -20,7 +20,7 @@ const day = () => {
   n = 0;
   return [
     line(450, 'Tarık is kind.', 'voice', 'hacer'),
-    line(451, 'Nothing new since we last spoke.', 'voice', 'hacer'),
+    line(451, 'I have no news for you today.', 'voice', 'hacer'),
     line(600, 'Sevim and Hacer talked on the step for a while.'),
     line(620, 'Tarık and Sevim were talking in flat 2. You could hear them.'),
     line(620, 'Sevim: Tarık is kind.', 'heard'),
@@ -28,7 +28,7 @@ const day = () => {
     line(640, 'Hacer: Tarık is kind.', 'heard'),
     line(640, 'Hacer: A man comes to Derya’s door late at night.', 'heard'),
     line(660, 'Burak and Sevim were talking on the stairs. You could hear them.'),
-    line(660, 'They repeated the same stories.', 'heard'),
+    line(660, 'Sevim: Tarık is kind.', 'heard'),
     line(661, 'Sevim repeated your comments about Derya to her.', 'event'),
     line(661, 'Derya and Burak talked on the step for a while.'),
     line(661, 'Thank you. I could not have carried that order upstairs.', 'heard'),
