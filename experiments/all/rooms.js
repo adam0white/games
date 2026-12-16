@@ -1,8 +1,9 @@
 // The four rooms (owner, 2026-12-16: "Top bar should say our brand, and then it still has a place for account and setting
-// cog"): Games (/), Small games (/small/), Today (/today/) and Party (/party/). Each page writes the top bar and the tab
+// cog"). The tabs read as the site's name (owner, 2026-12-16: "Pocket Picnic (dot) Party [...] pocket being the small games and
+// picnic the default tab"): Pocket (/small/), Picnic (/), the dot, which is Daily (/today/) and holds its number, and Party (/party/). Each page writes the top bar and the tab
 // bar in its own HTML, so they hold their size and work without a script; this names them in the page's language, keeps
 // ?lang= on the tabs, opens the Settings sheet from the cog or from #settings, and puts two quiet marks on the tabs: how
-// many of today's dailies are done, and a dot on Party when something is new since this browser last looked there.
+// many of today's dailies are left (or, with none left, how long until the new ones), and a dot on Party when something is new since this browser last looked there.
 //   const room = rooms({ room: 'today', lang, pick: code => { setLang(code); redraw(); }, closed: () => redraw() });
 //   room.draw()             after the page's language changes
 //   room.account(state)     the Account entry's dot (all/top.js)
@@ -12,17 +13,17 @@ import { siteName } from './site.js';
 import { read, readJson, write } from '../kit/save.js';
 
 const WORDS = {
-  en: { games: 'Games', small: 'Small games', today: 'Today', party: 'Party', rooms: 'Rooms', done: '{n} done', fresh: 'something new',
-    settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Games page.',
-    setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Small games page sounds', setSoundNote: 'Each game has its own Sound switch.',
+  en: { games: 'Picnic', small: 'Pocket', today: 'Daily', party: 'Party', rooms: 'Rooms', left: '{n} left to play', allDone: 'all played, new games in {in}', inH: '{n}h', inM: '{n}m', fresh: 'something new',
+    settings: 'Settings', close: 'Close', setLang: 'Language', setMotion: 'Moving previews', setMotionNote: 'The short loops on the Picnic page.',
+    setMusic: 'Music', setMusicNote: 'In most games with music. Lantern keeps its own switch.', setSound: 'Pocket page sounds', setSoundNote: 'Each game has its own Sound switch.',
     setOffline: 'Keep copies for offline play', setOfflineNote: 'Pages and games you have opened open again without a connection.', about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
   // The rooms' names and "Party" (2026-12-16): this Turkish has not been read by a native speaker.
-  tr: { games: 'Oyunlar', small: 'Küçük oyunlar', today: 'Bugün', party: 'Parti', rooms: 'Odalar', done: '{n} oynandı', fresh: 'yeni bir şey var',
-    settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Oyunlar sayfasındaki kısa döngüler.',
-    setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Küçük oyunlar sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
+  tr: { games: 'Piknik', small: 'Cep', today: 'Günlük', party: 'Parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
+    settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Piknik sayfasındaki kısa döngüler.',
+    setMusic: 'Müzik', setMusicNote: 'Müziği olan çoğu oyunda. Fener kendi anahtarını kullanır.', setSound: 'Cep sayfasının sesleri', setSoundNote: 'Her oyunun kendi Ses anahtarı vardır.',
     setOffline: 'Çevrimdışı oynamak için kopya tut', setOfflineNote: 'Açtığın sayfalar ve oyunlar bağlantı olmadan yeniden açılır.', about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
 };
-export const ROOMS = { games: '/', small: '/small/', today: '/today/', party: '/party/' };
+export const ROOMS = { small: '/small/', games: '/', today: '/today/', party: '/party/' };
 // When this browser last opened Party: a time in ms. Nothing else about the visit is kept.
 export const PARTY_SEEN = 'hub:party';
 // A cog: eight square teeth round a hub.
@@ -56,8 +57,12 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   async function drawMarks() {
     try {
       const [{ today }, { NEWS }, { newsSince, SEEN }] = await (parts ??= Promise.all([import('/today/dailies.js'), import('/today/news.js'), import('/all/played.js')]));
-      const n = today({ json: k => readJson(k, null) }, new Date()).filter(d => !d.locked && d.done).length;
-      mark('today', n ? String(n) : '', n ? t('done', { n }) : '');
+      const left = today({ json: k => readJson(k, null) }, new Date()).filter(d => !d.locked && !d.done).length;
+      if (left) mark('today', String(left), t('left', { n: left }));
+      else { const min = Math.ceil((864e5 - Date.now() % 864e5) / 6e4), wait = min >= 60 ? t('inH', { n: Math.floor(min / 60) }) : t('inM', { n: min }); mark('today', wait, t('allDone', { in: wait })); }
+      const badge = $('rooms')?.querySelector('[data-room="today"] .rmark'); badge?.classList.toggle('rest', !left);
+      // Fewer left than when this tab last looked: the number hops once.
+      try { const was = Number(sessionStorage.getItem('rooms:left') ?? NaN); if (left < was) { badge?.classList.remove('hop'); void badge?.offsetWidth; badge?.classList.add('hop'); } sessionStorage.setItem('rooms:left', String(left)); } catch { /* no hop */ }
       const seen = Number(read(PARTY_SEEN)) || readJson(SEEN, null)?.prev; // a browser that never opened Party: since its last visit
       mark('party', '', room !== 'party' && newsSince(NEWS, seen) ? t('fresh') : '');
     } catch { parts = null; /* the tabs read fine without marks */ }
@@ -85,5 +90,6 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   setTimeout(() => { asked(); again(); }, 350);
   addEventListener('pageshow', e => { if (e.persisted) again(); });
   document.addEventListener('visibilitychange', again);
+  setInterval(again, 60e3); // the time left, and a new day at midnight UTC
   return { draw, account: top.account, openSettings, menu: top };
 }
