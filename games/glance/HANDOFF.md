@@ -1,20 +1,29 @@
-# Playtest fixes — 2026-12-15 (read first)
+# One week — 2026-12-16 (read first)
+
+- The game is five nights, Monday to Friday (`src/sim/week.ts`). `docs/design.md` starts with why, what each night adds, and the measured table.
+- `GAME_VERSION` is `glance@week-1`. Saves from earlier versions are refused with one page and one button. There are no saved editions and no rule switches in the code.
+- `src/sim/orders.ts` holds what a keeper says to an order. Every order must end in work or in a spoken answer. `test/week.test.ts` checks it.
+- `src/sim/ending.ts` writes the last page from facts in the run. Each line needs the fact it names.
+- `s.distrust` counts false alarms that Mill Lane has not forgiven. A false alarm is a warning on a night when the river stayed below the fourth step. The next night Nerys’s phone is off the hook. A warning then takes 25, 60 or no minutes to work, by distrust. Morgan forgives one on Friday.
+- The desk is `src/ui/desk.ts` (tiles, people, radio) and the sheets in `src/ui/app.ts`. The radio keeps the most room. At most three tiles.
+- Anyone who is not a keeper must have no open activity when a night closes. An inn walk cut short by the morning once stayed open, so Nerys missed every meal and the engine let her die on Friday. `closeNight` ends it, and a test holds it.
+- `npm run measure` plays whole weeks with four players and an oracle. Hold the suite lock for twenty seeds. Run it after any change to a storm, the water or a keeper.
+
+# Playtest fixes — 2026-12-15
 
 - Saves from earlier versions are refused. The owner allowed this on 2026-12-15. `GAME_VERSION` in `src/sim/dam.ts` is the one switch: change it when the rules, the words kept in a run or the saved form change. An old or damaged save shows one page with one button. The engine edition `glance-hf414-1` is separate and did not change.
 - A save leaves out the engine's history (`savedState`); the seed and inputs rebuild it.
 - The worker keeps two copies of the live run in IndexedDB (`src/live-copy.ts`): the last half hour of the night, and the night's opening. Resume goes on from a copy and must reach exactly the saved state. Without a copy that fits, it replays the whole run once, which can take more than a minute late in the watch. A saved file always replays. The practice night uses the opening copy.
-- A copy holds only what the run needs to go on (`exportRunCopy` with `recent`): 1.1 million characters on night 12 instead of 9.4 million. It cannot be exported for replay, so saves and files never come from it.
-- Bilal and Wren have three small lines: his lamp (`private-scenes.ts`), his tin of tea (`teaMinute`) and Wren with her notebook at the inn (a Wednesday beat, left out when she is busy or gone). No line reads another game's save or needs another game to make sense. Keep it so.
-- The engine weighs a person's open offers again after thirty minutes. Until 2026-12-15 Bilal agreed to cover, then turned back every time, because his free evening was still on offer. `offerOnly` takes it away once he agrees. A longer activity with a second offer needs the same.
+- A copy holds only what the run needs to go on (`exportRunCopy` with `recent`): about a ninth of the whole. It cannot be exported for replay, so saves and files never come from it.
+- No line reads another game's save or needs another game to make sense. Keep it so.
 - `keeperMinute` tells the engine a keeper's posture only when it changes. It used to run one engine step for each keeper each minute.
 - `aboutYou` chooses the morning line from `NightFacts`. Each line needs the fact it names, and the gravest event comes first.
 - `src/ui/patch.ts` changes the page in place, so a button keeps focus and a press while minutes pass. Do not write `innerHTML` over live controls.
-- A new player meets the desk in steps (`deskStage` in `src/ui/app.ts`, hidden parts in `style.css`). On the first night Dai gives no level in his greeting, so the level is the first thing to ask for. Keep the first screen to the picture, the tiles, his words and one request.
-- The tutorial note is a row of the desk at every width, never a floating box. After a change to the desk's layout, run `npm run test:tutorial-note` against a dev server: it walks the tutorial at five window sizes and fails when the note overlaps anything.
+- On the first night Dai gives no level in his greeting, so the level is the first thing to ask for. Keep the first screen to the picture, the tiles, his words and one request.
 - `src/ui/pace.ts` holds the tester's slowed clock (`labPace`) and the player's kept pace.
 - Technical error text shows only with `?lab=1`.
 
-Where older text below says that old editions and saves load, this section replaces it.
+Everything below this line is history. Where it speaks of twelve nights, editions, the upper dam, private scenes, home rest or relief rounds, that code is gone.
 
 # Upkeep candidate — 2026-11-05
 

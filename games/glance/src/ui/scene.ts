@@ -317,12 +317,6 @@ export function drawScene(
     if (!kp.on) continue;
     figure(ctx, s, id, ink, soft, rope);
   }
-  // Static on the radio.
-  if (s.radioOut) {
-    ctx.fillStyle = soft;
-    ctx.font = 'italic 13px Literata, serif';
-    ctx.fillText('radio: static', 250, 50);
-  }
   // White-out.
   const since = now - fx.flashAt;
   if (since < 260) {
@@ -388,7 +382,7 @@ function figure(
   }
   // In the hut two names would lie on top of each other, and the list below the picture says who is there.
   const k = keeperOf(s, id);
-  if (k.place === 'hut' && (!k.job || k.job.to === 'hut')) return;
+  if (k.job ? k.job.to === 'hut' : k.place === 'hut') return;
   ctx.fillStyle = ink;
   ctx.font = '600 13px Caveat, cursive';
   ctx.fillText(NAMES[id], id === 'callum' ? x - 4 : x - 10, y + 12);

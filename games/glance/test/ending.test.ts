@@ -62,6 +62,25 @@ describe('the ending', () => {
   it('does not speak of Callum’s nights at the dam when the week ended before he came', () => {
     expect(PATHS['lost on Monday'].people[2]?.text).toContain('never worked a night');
   });
+  it('does not keep Morgan’s house dry when the lane had water in it', () => {
+    for (const [name, end] of Object.entries(PATHS)) {
+      const wet = /Water came into|water took|Nobody in the lane/.test(end.people[0]?.text ?? '');
+      expect(/house is dry/.test(end.people[1]?.text ?? ''), name).toBe(!wet);
+    }
+  });
+  it('says what the desk did with a wrong figure, and not what it thought', () => {
+    const miss = {
+      at: 7000,
+      who: 'callum',
+      gauge: 'level',
+      said: 5.9,
+      truth: 4.7,
+      cause: 'tired',
+      caught: false,
+    };
+    const end = week({ 5: { misses: [miss as Dawn['misses'][number]] } });
+    expect(end.choices.join(' ')).toContain('I did not have it read again');
+  });
   it('remembers a torn shoulder and the insisting', () => {
     const end = week({}, 5, (s) => {
       for (const k of s.keepers) {

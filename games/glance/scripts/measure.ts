@@ -90,7 +90,11 @@ function follow(s: GameState, memo: Memo, tally: Tally) {
   if (!o) return;
   const k = keeperOf(s, o.who);
   const spoken = s.said.filter((x) => x.who === o.who && x.kind === 'answer' && x.at >= o.at);
-  if (k.job?.job === o.job && k.job.startedAt >= o.at) tally.done++;
+  if (
+    (k.job?.job === o.job && k.job.startedAt >= o.at) ||
+    spoken.some((x) => x.text.includes('doing it now'))
+  )
+    tally.done++;
   else if (spoken.some((x) => /\b(no|not|won’t|can’t|cannot|first|instead|later)\b/i.test(x.text)))
     tally.refused++;
   else if (s.minute - o.at >= 40 || s.phase !== 'watch') tally.lost++;
@@ -144,7 +148,7 @@ function minute(s: GameState, player: Player, memo: Memo, tally: Tally) {
     want = level >= 5.4 ? 6 : level >= 5 ? 5 : level >= 4.6 ? 4 : level >= 4.2 ? 3 : level >= 3.6 ? 2 : 1;
   else want = level >= 3.2 ? 6 : 4;
   if (want !== gate && s.minute - memo.asked >= 20) return ask(who, 'gate', want);
-  if (careful && plan.keepers.length > 1 && m >= 120 && m <= 125) ask('dai', 'nap');
+  if (careful && plan.keepers.length > 1 && m === 120) ask('dai', 'nap');
 }
 
 export function playWeek(seed: number, player: Player, nights = Number.POSITIVE_INFINITY) {

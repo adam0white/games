@@ -869,15 +869,6 @@ export function begin(p: Person, a: Affordance, r: DecisionRecord) {
   beginTogether([p]);
   return p.activity?.affordanceId === a.id ? p.activity : null;
 }
-/** What a person can still choose once he has begun. HF weighs the open offers again after thirty minutes. */
-export function offerOnly(p: Person, aa: readonly Affordance[]) {
-  const c = watch(p);
-  const at = c.at + 1;
-  c.serve(
-    at,
-    inputsFor(c, p, aa, undefined, at).filter((i) => i.kind === 'offers.received'),
-  );
-}
 export function finish(p: Person, o: Outcome) {
   const c = watch(p);
   const done = c.delivered.get(p.id);

@@ -31,7 +31,6 @@ import {
   injure,
   interrupt,
   type Outcome,
-  offerOnly,
   openWatch,
   type Person,
   perceive,
@@ -147,6 +146,8 @@ export interface Order {
   put?: true;
   /** The job he drops for this one. */
   left?: Job;
+  /** The minute when the desk found him asleep and began to call him. */
+  calledAt?: number;
 }
 
 export interface KeeperState {
@@ -869,10 +870,8 @@ function apply(s: GameState, inp: Input) {
         if (p.activity?.dozedAt !== undefined) endActivity(p, 'interrupted', p.activity.dozedAt);
         k.job = null;
       }
-      if (dozing && readDoze(p)?.asleep)
-        say(s, 'radio', `${NAMES[k.id]} does not answer. I keep calling him.`, 'radio');
-      else if (dozing || napping)
-        say(s, k.id, k.id === 'dai' ? 'Yes. Yes, I’m here.' : 'I’m sorry, sir! I’m here.', 'answer');
+      if (dozing && readDoze(p)?.asleep) say(s, 'radio', noAnswer(k.id), 'radio');
+      else if (dozing || napping) say(s, k.id, awakeWords(k.id), 'answer');
       k.night.asked += 1;
       if (inp.insist) k.night.insisted += 1;
       k.pending = { s: suggestion(inp.job, inp.insist), job: inp.job };
@@ -1084,6 +1083,19 @@ function weatherAt(s: GameState): number {
   return Math.min(1, r / 14 + (planOf(s).radio ? 0.2 : 0));
 }
 
+/** He fell asleep before he could answer. The desk says so once, and calls every five minutes until he wakes. */
+function callAgain(s: GameState, k: KeeperState, p: Person, order: Order) {
+  if (order.calledAt === undefined && s.said.at(-1)?.text !== noAnswer(k.id))
+    say(s, 'radio', noAnswer(k.id), 'radio');
+  order.calledAt ??= s.minute;
+  const called = s.minute - order.calledAt;
+  if (called === 0 || called % 5 !== 0) return;
+  wake(p, 'radio-alarm', 'The desk calls urgently on the radio.');
+  if (!readDoze(p)?.asleep) say(s, k.id, awakeWords(k.id), 'answer');
+}
+const noAnswer = (id: KeeperId) => `${NAMES[id]} does not answer. I keep calling him.`;
+const awakeWords = (id: KeeperId) => (id === 'dai' ? 'Yes. Yes, I’m here.' : 'I’m sorry, sir! I’m here.');
+
 function keeperMinute(s: GameState, k: KeeperState) {
   const p = personOf(s, k.id);
   const sitting = k.place === 'hut' && k.job?.job === 'stove' && s.minute >= k.job.startedAt + k.job.walk;
@@ -1108,6 +1120,7 @@ function keeperMinute(s: GameState, k: KeeperState) {
     const from = Math.max(watchFrom(s.night), since);
     if (k.dozes.at(-1)?.from !== from) k.dozes.push({ from, to: s.minute });
     (k.dozes.at(-1) as { to: number }).to = s.minute;
+    if (k.pending && !s.radioOut) callAgain(s, k, p, k.pending);
     return;
   }
   let a = p.activity;
@@ -1594,8 +1607,14 @@ export function aboutYou(f: NightFacts): string {
       : 'We opened early, sir, and the water still reached the spillway.';
   if (f.openedEarly)
     return dai
-      ? 'You had the gate open before the worst of the rain. That’s the job. Morgan did that.'
-      : 'Mr Pugh said opening early was right, sir. He said it to me, not to you.';
+      ? turn([
+          'You opened early, and the river had time to carry it away. Good.',
+          'You had the gate open before the worst of the rain. That’s the job. Morgan did that.',
+        ])
+      : turn([
+          'The gate was open before the rain came, sir. I think I see why now.',
+          'Mr Pugh said opening early was right, sir. He said it to me, not to you.',
+        ]);
   if (f.dozed)
     return dai
       ? turn([

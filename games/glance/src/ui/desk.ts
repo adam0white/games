@@ -74,7 +74,8 @@ export function doing(s: GameState, id: KeeperId): string {
   if (settle === undefined) return BUSY[j.job];
   // What the desk expects. It cannot know that he only copies a figure from the book.
   const there = walkMinutes(j.from, j.job === 'weir' ? 'weir' : 'staff');
-  return `${BUSY[j.job]}, back ${clock(j.startedAt + there + settle)}`;
+  const back = j.startedAt + there + settle;
+  return back > s.minute ? `${BUSY[j.job]}, back ${clock(back)}` : BUSY[j.job];
 }
 
 export function innDoing(s: GameState): string {

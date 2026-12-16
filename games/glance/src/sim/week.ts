@@ -180,7 +180,7 @@ export const WEEK: NightPlan[] = [
   {
     title: 'Friday',
     keepers: ['dai', 'callum'],
-    storm: { peakAt: 270, peak: 12, width: 80, base: 2.5 },
+    storm: { peakAt: 270, peak: 11, width: 80, base: 2.5 },
     intro: [
       'This is the wettest night of the week, and the ground is already full. A painted mark high on the dam wall reads “’79”, meaning 1979.',
     ],

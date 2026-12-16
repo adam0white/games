@@ -1,3 +1,34 @@
+# The Glance: one week (2026-12-16, current)
+
+The game is five nights, Monday to Friday, in one valley with one dam. This section replaces every older statement below about length, rules, scenes and editions.
+
+## Why five nights
+
+Each night has to teach a new way to be fooled, or bring an earlier choice back. Five do that. A sixth and seventh would have repeated one of them.
+
+| Night | What is new | What comes back |
+| --- | --- | --- |
+| Monday | One tired man reads low. | |
+| Tuesday | A figure copied from the book. The river answers the gate forty minutes late. The first warning can be sent. | The water left on Monday. |
+| Wednesday | A frightened man reads high, and the two men disagree. | After a false alarm on Tuesday, Nerys has taken her phone off the hook. Mill Lane needs an hour to move. |
+| Thursday | The radio goes. A tree on the screen makes a true gate figure worth less. | The water, the men’s tiredness, the lane’s trust. |
+| Friday | The heaviest rain with everything at once. Morgan calls at one o’clock and answers Dai’s question from Monday. | Everything. Morgan goes round with the warden, so one false alarm is forgiven. |
+
+Moved from the old second week: the phone off the hook, and Morgan. Deleted: the upper dam, the relief rounds, home rest, the sky invitation, the proposals and their replies, the weather outlook, the pause for a departing person, and the tutorial layer.
+
+## Rules that changed
+
+- **The level carries over.** By day the keeper lets out what comes in, up to three turns. The night starts where the player left it.
+- **The dam can be lost** on any night. Above 5.0 the water also runs over the spillway lip, which the gate cannot stop, so a full dam floods the lane too.
+- **An order is done or refused aloud.** “Later” is said and then kept. A new order replaces the last one, and he says what he leaves.
+- **A false alarm** is a warning on a night when the river stayed below the fourth step. At the fourth step it was a close call, and nobody minds. After one false alarm a warning needs sixty minutes, not twenty-five; after two, nobody gets up.
+- **A standing order** only opens the gate further, once, on a reading he took himself.
+- **The ending** is about Mill Lane, Morgan, Callum, Dai and Nerys, and at most three choices that led there.
+
+## Measured
+
+TABLE
+
 > **Current checkpoint (2026-10-31).** Retest 2 of the Glance panel ended the fix/retest loop after two iterations, CONDITIONAL only on integrating the dated record in Deferred (section "Retest 2 — dated remaining asks, 2026-10-31"). The normal lane, reviewed source, signed commits, exact source and main CI, merge and cleanup remain required for this documentation delivery, separate from that loop condition. Fifteen asks (F-2556 to F-2570) and the F-2555 chart lead are open, due 2026-11-03 or 2026-11-10. Nothing is fixed or accepted. Earlier "remaining", "awaits review" and release statements below are historical context, not current status. Docs-only: no runtime, deployment or release change; live remains `c112497284e78d4c99aa62895262368214f37d9f` (HF 4.14.0).
 
 # Current HF4 local bridge
@@ -53,63 +84,6 @@ The dam overtopping ends the week (the dawn page still comes). Achievement is th
 - **Water.** Rain falls through a catchment (a linear store, about an hour's lag, wetter ground runs off more) into the reservoir; the gate releases by its opening and the head; above the crest the dam overtops. The bridge rises with the release (about forty minutes' lag) and with the town's own runoff.
 - **Readings.** The keeper's read is the truth plus an error whose size grows as his true clarity falls and whose bias is his character (Dai low, Callum high, more so when afraid). His spoken confidence is computed the same way from his perceived state. Skipped walks and copied figures are host rolls from true sleepiness, keyed by the minute.
 - **Noticing.** At the dam the keeper perceives what is there (the rain, the gate, a tree on the screen) through HF `perceive`, whose limited attention narrows with fatigue and fear. He mentions only what got through.
-
-## Current public watch and saved editions
-
-Every ordinary new game now pins the existing `extended-2` / `private-scenes-1` rules and runs twelve nights through the second Friday, unless water overtops first. Valley is the default physical map; the title offers harder Upper dam. Water flows between nights. There is no duration or scene feature switch. Loaded original five-night watches and all saved longer-watch editions retain their literal rules. Saved `extended-1` watches retain their original catch rule, dialogue and empty later-night beat lists. No recorded history is rewritten. Unmarked runs keep their original decisions, RNG and replay. Both full imports and compact replay rebuild the pinned edition. The finite person-transfer projection stays `glance-4`: no new source dialect, skill recognition or body/calendar admission is added.
-
-- The longer watch runs through Saturday and Sunday to the second Friday. The same five HF people retain actual fatigue, sleep, strain and histories. Weather remains keyed by seed and absolute night.
-- Day cover sets the gate to one turn. Water flows through every intervening minute instead of assigning a new level. A daytime overtop ends the watch at its recorded time.
-- Upper dam is labelled harder: it has a wider basin, slower routing to town and longer walks. Staff marks remain at the same heights. These are authored host maps, not an HF water planner.
-- A standing request waits for a new local level reading, including during radio silence. A copied figure cannot trigger it. The keeper weighs the gate work through HF and can refuse or defer. It is a request, not an assurance of safety.
-- Bilal can be invited for gauge rounds during his existing five-day visit. HF weighs the invitation; travel and briefing occupy about fifty minutes of his actual activity. He can read gauges after arriving. He never operates the wheel or clears the debris screen. There is no sixth maintained person or new engineering qualification. Cover must be arranged again each night. His travel starts at the actual invitation minute. The authored travel/briefing pay becomes a material outcome only on successful completion. The two visitors’ local scenes end after their five-day visits; their saved identities and histories remain.
-- The weather bulletin gives a broad uncertain outlook. It does not expose keyed future peaks.
-- The phone stage retains its useful dam scene above the order sheet. The sheet scrolls within the remaining space instead of forcing the whole desk to scroll.
-- The live board retains each keeper’s latest actually received figure and written time. Radio-held reports stay hidden. A newer figure from one keeper does not erase another keeper’s disagreement.
-- Doubt marks in the longer watch are compared at dawn with actual known outcomes, including accurate figures that the player doubted. In `extended-2`, a reread request or a wall flash within twenty minutes also credits a wrong reading, as in the original watch; doubt marks add another way to catch it. Saved `extended-1` watches keep doubt-only credit, and their help says so. The original watch retains its original catch rule. Neither mark reveals correctness during play.
-- Nights 6–12 each add a desk observation from received reports or revealed morning pages: Callum’s Friday record, Saturday’s town outcome, the two keepers’ latest figures, the missing or received screen report, a report aging during radio silence, gate position versus screen clearance, and the need for a current town report. These lines do not inspect hidden water, held reports or private HF state. Storms, staffing, walking times and difficulty remain unchanged.
-- Historical short-watch panel evidence does not establish twelve-night playtest coverage. This startup correction runs no panel or retest. Loaded short watches remain playable.
-- A separate dawn practice branch replays the same pinned opening and prior history, then submits an alternative opening gate request through HF. It does not change the actual logbook, local save, recording or browser shelf. Refusal remains possible.
-- The current HF4 watch uses public involuntary doze and salient audible waking. The host resolves stopped work at the actual doze boundary. It uses `estimateQuantity` only for real observations. Spoken reading bias derives continuously from HF temperament and current impairment; skipped walks use public HF sleepiness and traits. Written-time slips remain host presentation. See `hf48-bridge.md` for the current contract.
-- Dawn retains the actual HF review of the watch before the later morning review replaces it. A requested nap that actually began can supply the ordered cause to `reviewLine`. Narration does not erase the recorded lapse. Dawn omits an unqualified kept-watch claim when actual doze spans overlap the watch; the raw HF review remains unchanged.
-
-Technical delivery and independent review receipts belong in the external games-deferred report. This source description is not owner acceptance or a playtest result.
-
-## Public controls — 2026-10-27 source
-
-Pace choices are public in native and file menus. Every new game includes the implemented joint handover, correction, covered hut rest and private scenes through `extended-2` / `private-scenes-1`. Starting from the menu uses twelve nights at Valley; returning to the title offers the physical dam choice. Availability does not award completion: actions remain separately chosen, cost actual time, respect duties and allow HF refusal or interruption. Existing saved rules remain exact for current-version replay.
-
-New native chapters carry matching people automatically through the public shelf contract. Loaded chapters keep their pinned people. Cast controls live on the central shelf, linked from the ending. File play stays memory-only and does not acquire people. Its dedicated chooser/download path preserves the local saved week; Debug does not offer the former in-place native-save importer. Debug starts collapsed beside Lab privacy.
-
-This startup correction awaits independent review and delivery. Source, live behavior and owner acceptance remain distinct.
-
-## Chosen keeper family scenes — 2026-10-27
-
-Public keeper inspections offer new recorded actions; no background reply or old history changes. Two keepers may spend twenty minutes drafting Dai’s cover/retirement proposal or Callum’s rota/home-rest proposal. Dai’s plan costs forty minutes of Callum’s own rest for a short visit; retirement date, pay and longer cover remain unknown. Callum requests removal of two future shift hours, with two paid hours potentially lost, and a separate two-hour home-rest discussion. Agency and partner replies remain unsupplied. These are proposals, not approved arrangements or completed home rest.
-
-Dai can choose five minutes to play the retained voicemail. A separate public choice supplies an explicitly fictional invitation for tonight; no outside person is consulted. A willing Dai can then leave work for ten minutes of travel, twenty minutes of actual attendance and ten minutes back. Callum must choose and maintain cover through an actual HF activity. Ordinary dam duty, loss of cover/participation, radio loss, pause or stop interrupts the visit. An interrupted Dai remains away until a separately chosen ten-minute return completes; a duty call cannot queue dam work for him while absent. Only attendance plus return completes the visit. No reconciliation, future family agreement, retirement, competence or safety result follows. The daughter remains incidental, without an HF Person.
-
-The delivered joint transfer, separate test, signed correction and covered hut rest retain their existing behavior. New scene fields are absent until a new action is chosen. Existing full exports and saved editions continue exactly; full and compact replay preserve complete new fields after chosen actions. GDI975/976 remain partial until their unanswered proposal outcomes are actually supplied. GDI978 has the chosen fictional improvement described below; GDI979 habitat finding still needs retained source input. Owner acceptance remains 2026-11-03 and is separate from this engineering candidate.
-
-## Chosen fictional readings — 2026-10-27
-
-The public “Choose the fictional stepchild reply” action asks Bilal to spend five actual minutes reading an authored improvement to his completed, fictionally posted drawing. A boat gains a suggested flag; a rabbit gains a suggested bent ear. The original drawing stays unchanged. The reply record pins fictional-reply-1, the posted drawing/time and actual attended reading times. No new input means no reply. Visit expiry, relief work, refusal or interrupted attendance prevents a completed reading. No outside message, family consent or reconciliation follows.
-
-Separate public fictional-response choices ask both free keepers to read supplied fictional refusals for five minutes. The agency refuses Dai’s longer leave/retirement without a replacement. Callum’s agency refuses a shift change without cover; his partner declines the proposed two-hour slot because baby care is not arranged. The fictional-response-1 records reference the original completed proposals. Those proposals remain unchanged and actual arrangements remain unresolved. No actual agency/partner was contacted. Duty, cover, travel, work/pay and rest costs remain with the real keepers; no leave, residency, changed rota, shared care, completed home rest, paid relief or clinical result is awarded. No extra Person or simulated institution is added.
-
-GDI978’s supplied fictional improvement and GDI975/976’s supplied negative-response clauses are this finite batch only. Actual retirement/rota/home-rest clauses remain open. GDI979’s actual retained field-page text, identifier, observation detail, species, date, location and measurement are absent from the named original registry/source maps/private-scene report links. Unknown detail is not a software defect. No habitat finding is invented. Games-deferred/canonical cast source author owns obtaining the original input or its exact link; follow-up2026-10-28. Precautionary access, original appendix and all archive/file capacities remain unchanged.
-
-## Callum home rest
-
-Author/design assumptions, authored-home-window-1: a new public request after Callum’s completed proposal offers a different prospective fictional home-care window tonight, until dawn. It does not revise the original future-shift proposal or its negative fictional agency/partner reply. The window is authored game content; it is not sourced partner assent, outside contact or a claim about private family facts. The five foreground people remain unchanged.
-
-The request requires both free keepers and enough watch time before03:30. Each independently decides through released HF. A willing Callum walks home for ten actual minutes and separately chooses120minutes of HF sleep/rest. A willing Dai reserves up to150minutes for dam duty, including ten minutes to choose the return. Dai loses his own rest and work flexibility. Pay and any lost pay remain unknown. Cover must remain a real available HF activity throughout; the host never clears sleep to retain it. HF owns body updates. No medical, trust, fatigue, competence or safety benefit is assigned by the host.
-
-A separate public return needs another HF choice and ten actual travel minutes. Rest alone cannot complete the interval. The source/request/input index, proposal link, actual event times, individual HF decisions, elapsed home rest and actual uninterrupted cover are recorded. Pending/refused/accepted/departed/arrived/interrupted/completed/returned remain distinct. Duty, nap, work, radio loss, changed activity, sleep/lost cover, pause, stop, cover expiry or watch end interrupts. Earned minutes and absence persist; no queued gate/gauge job can teleport Callum. A later real return preserves an interrupted interval as incomplete. World water, dam difficulty, goals and old scenes remain unchanged.
-
-New records and HF calls occur only after actual new public input; there is no gameplay switch or alternate variant. Current ordinary new games remain twelve nights. All old unmarked/extended-1/extended-2/handover-1/private-scenes-1 saved rules remain literal. Raw full exports and1440minute continuations are frozen before edits; no normalization is permitted. Full state replay binds event/source/time/index receipts to actual execution. Editing matching exported copies cannot manufacture an interval. Local native/file archives retain all Persons, RNG, water, history, provenance and initial sources.
-
-The published glance-4/glance-calendar/1 passport lacks home-absence semantics. A durable guard refuses every person’s publication for any recorded home request/return, before envelope, source archive, shelf or head writes. Completion, interruption, reload, compact replay or ending does not remove that guard. Local full exports remain supported; no new transfer label or actual cross-host journey is claimed. GDI976 receives this bounded implementation candidate; source delivery, independent review and Adam’s acceptance are separate. GDI975 retirement/longer leave and all other Deferred/source/player clauses remain individual. This author runs no panel/retest or real contact.
 
 ## Deferred — owner and player input
 

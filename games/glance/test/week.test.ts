@@ -4,6 +4,7 @@ import {
   type GameState,
   INN_CALLS,
   type Job,
+  keeperAsleep,
   keeperOf,
   newGame,
   queueInput,
@@ -165,4 +166,20 @@ it('answers Dai’s question: Morgan lives in the last house in Mill Lane, and r
   expect(MORGAN_RINGS).toBe(180);
   expect(INN_CALLS).toBeGreaterThanOrEqual(5);
   expect(NAMES.callum).toBe('Callum');
+});
+
+it('calls a keeper who fell asleep before he could answer, and says so', () => {
+  const s = newGame(7);
+  while (s.phase === 'watch' && !keeperAsleep(s, 'dai')) step(s);
+  expect(s.phase).toBe('watch');
+  // He had agreed to nothing yet when he fell asleep.
+  const from = s.minute;
+  keeperOf(s, 'dai').pending = {
+    s: { voiceId: 'engineer', affordanceId: 'level', strength: 0.6, insist: false },
+    job: 'level',
+  } as NonNullable<ReturnType<typeof keeperOf>['pending']>;
+  for (let i = 0; i < 25 && s.phase === 'watch'; i++) step(s);
+  const heard = s.said.filter((x) => x.at >= from).map((x) => x.text);
+  expect(heard.filter((x) => x === 'Dai does not answer. I keep calling him.')).toHaveLength(1);
+  expect(heard).toContain('Yes. Yes, I’m here.');
 });

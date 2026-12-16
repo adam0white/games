@@ -1173,7 +1173,7 @@ function innSheet(st: GameState): string {
   const ringing = st.nerys.ringing !== null;
   return `${sheetHead('The Bridge Inn', 'Nerys looks at the river from the stone steps behind the inn. Water over the top step is in Mill Lane. After that it reaches the square.')}
     <div class="verbs one">
-      <button id="ring" ${ringing ? 'disabled' : ''}><span>Call Nerys</span><span class="h">${ringing ? 'She has gone to look.' : 'Ask how high the river is.'}</span></button>
+      <button id="ring" ${ringing ? 'disabled' : ''}><span>Call Nerys</span><span class="h">${ringing ? 'She has gone to look.' : st.nerys.phoneOff && st.nerys.calls > 0 ? 'The line was engaged. Her phone is off the hook.' : 'Ask how high the river is.'}</span></button>
       <button id="warn" ${warned ? 'disabled' : ''}><span class="fill"></span><span>Warn Mill Lane</span><span class="h">${warned ? `The warden was sent at ${clock(st.warnedAt ?? 0)}.` : `Hold to send the warden. ${warningWords(st)}`}</span></button>
     </div>${lastReadings(st, 'bridge')}${doubtButton(st, st.board.bridge)}`;
 }
@@ -1243,7 +1243,7 @@ function standingForm(st: GameState, who: KeeperId): string {
       ? `He carried out the last one at ${clock(now.used)}.`
       : `He has one: at ${now.threshold.toFixed(1)} or more, he opens the gate to ${turnsIn(now.target)}.`;
   return `<section class="standing" aria-label="Standing order"><h3>Standing order for ${NAMES[who]}</h3><p>${state} He can follow it while the radio is out. It only ever opens the gate further.</p>
-    <p class="standing-row"><label>If he reads <select id="standing-threshold">${options([4, 4.5, 5, 5.5], (v) => v.toFixed(1), now?.threshold ?? 5)}</select></label> <label>open to <select id="standing-target">${options([1, 2, 3, 4, 5, 6], (v) => turnsIn(v), now?.target ?? 3)}</select></label></p>
+    <p class="standing-row"><label>If he reads <select id="standing-threshold">${options([4, 4.5, 5, 5.5], (v) => v.toFixed(1), now?.threshold ?? 5)}</select></label> <label>open to <select id="standing-target">${options([1, 2, 3, 4, 5, 6], (v) => turnsIn(v), now?.target ?? Math.min(6, (st.board.gate?.value ?? 2) + 1))}</select></label></p>
     <div class="standing-row"><button data-stand="${who}" ${st.radioOut ? 'disabled' : ''}>Give this order</button>${now && now.used === undefined ? `<button data-unstand="${who}" ${st.radioOut ? 'disabled' : ''}>Take it back</button>` : ''}</div></section>`;
 }
 
@@ -1610,6 +1610,9 @@ if (!fileMode)
     if (s?.phase === 'end') void continuity.checkpointAll().catch(() => {});
   });
 window.addEventListener('pagehide', () => writeSave());
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && sheet && !held()) openSheet(null);
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     writeSave();

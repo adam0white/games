@@ -2,7 +2,7 @@
  * How the week ended, for five people, and the choices that led there. Every sentence follows from what the
  * morning pages recorded; nothing here scores anybody or adds different things together.
  */
-import { clock, type Dawn, type GameState, keeperOf, nightTitle } from './dam.ts';
+import { clock, type Dawn, type GameState, keeperOf, nightTitle, watchFrom } from './dam.ts';
 import { spoken } from './reading.ts';
 
 export type EndingPerson = 'lane' | 'morgan' | 'callum' | 'dai' | 'nerys';
@@ -70,6 +70,8 @@ function morgan(f: Facts): string {
       : 'Morgan was awake, because he always was at one in the morning. He got his neighbours up the stairs himself. He lost his house, and he has not rung the desk since.';
   if (f.unwarned.length)
     return `Morgan had water in his kitchen on ${list(f.unwarned.map(day))} night. On Saturday he walked up to the desk with wet boots and read the log from the first page. He said the figures were no worse than the ones he used to get. He said the difference was ringing.`;
+  if (f.warned.length)
+    return 'Morgan had water over his floor and dry chairs upstairs. On Saturday he came up to the desk in wet boots, sat in his old chair and asked for the level. He wrote it in pencil in the margin of the log.';
   if (f.falseAlarms.length > 1)
     return 'Morgan’s house is dry. He says he rang the warden too often in his own first year, and that it took him two more to be believed again.';
   return 'Morgan’s house is dry. On Saturday he came up to the desk, sat in his old chair and asked for the level. He wrote it in pencil in the margin of the log.';
@@ -182,12 +184,27 @@ function choices(s: GameState, f: Facts): string[] {
     add(
       f.last,
       f.lost ? 8 : 3,
-      `At ${clock(believed.at)} on ${day(f.last)} night ${believed.who === 'dai' ? 'Dai' : 'Callum'} said ${spoken(believed.said)}, and I believed it. It was ${spoken(believed.truth)}.`,
+      `At ${clock(believed.at)} on ${day(f.last)} night ${believed.who === 'dai' ? 'Dai' : 'Callum'} said ${spoken(believed.said)}, and I did not have it read again. It was ${spoken(believed.truth)}.`,
     );
   const opened = f.last.series.find((x) => x.gate >= 3);
   if (!opened)
     add(f.last, f.lost ? 9 : 4, `On ${day(f.last)} night I never had the gate open by more than two turns.`);
-  else add(f.last, 2, `On ${day(f.last)} night I had the gate open by three turns at ${clock(opened.m)}.`);
+  else if (opened.m <= watchFrom(f.last.night) + 120) {
+    const turns = Math.round(
+      f.last.series.find((x) => x.m >= watchFrom(f.last.night) + 120)?.gate ?? opened.gate,
+    );
+    if (turns >= 3)
+      add(
+        f.last,
+        2,
+        `On ${day(f.last)} I had the gate open by ${spoken(turns).split(' point ')[0]} turns at midnight, before the worst of the rain.`,
+      );
+  } else
+    add(
+      f.last,
+      4,
+      `On ${day(f.last)} night it was ${clock(opened.m)} before I had the gate open by three turns.`,
+    );
   if (friday && s.falseAlarms === 1 && f.last.warnedAt !== null && f.last.heed === 'at once')
     add(f.last, 5, 'On Friday Morgan went round the lane with the warden, and people got up for him.');
   const top = found.sort((a, b) => b.weight - a.weight || a.night - b.night).slice(0, 3);
