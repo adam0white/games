@@ -6,7 +6,29 @@ and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes the 
 file) and frames a second. A loop and its stills use the same source frames, so a card does not jump when its loop
 fades in.
 
-## 2026-12-16: Cinderhill and Ant Promotion capture recipes
+## 2026-12-16: Picnic capture recipes, round two
+
+Use `OUT` with `SHEET=1` to review the new candidates before replacing the card files. The former default recipe for
+each game below is `<slug>:previous`. Cinderhill and Ant Promotion's November winners also run as `<slug>:round2`.
+The new loops try 480, 400 and 360 px widths at the 400 kB cap. Built story games open their live game pages.
+
+| Game | Moment | What `verify` requires |
+|---|---|---|
+| Cinderhill | Garden hill at one side, ants bite the Hunt beetle at the other. The Hunt map puts the beetle closer for capture, the game camera uses 20 px/cell, and the raid badge is omitted. | In-frame hill and beetle, ants projected at 24 px or more on a 400 px card, moving trails and early beetle damage. |
+| Ant Promotion | Dragon turns, cooks the Yeti and moves in to eat. Camera is 1.8× closer than the first Dragon clip. The capture draws fire particles along the successful cast to the cooked prey. | Turn, movement, a visible Yeti meal and its consumption. |
+| Fox | The second bird flight crosses the stage and lands in the ring. The first flight runs before capture. | Travel across the stage, a scored seat, and a hold after landing. |
+| Haul | Two practice colonies converge on the cracker and start pulling. | Both approaches before contact, both grips and cracker displacement. |
+| Watch | Ring the bell during the watch. The rings spread from the gate. | The bell responds and the scene draws rings beyond one third of its width in radius. |
+| Murmur | Suggest getting up. The bedroom scene shows the answer. | The suggestion is accepted and a figure animates. |
+| Glance | Ask for two turns and see water released below the gate. | The desk reports two turns and the scene draws both water strokes. |
+| Rope | Choose “lead on” and start walking up from the hut. | The status changes from standing to walking on the route. |
+
+The three choice clips use text from the games at 38 px in the 480 px crop.
+`node experiments/all/capture.mjs --check` exercises Hunt, Dragon, Coach and Fox against the game rules and checks
+the story verifiers with successful and rejected evidence. The sandbox blocked Chromium at launch, so the actual
+phone framing, live builds and encoded sizes still need review.
+
+## 2026-12-16: first Cinderhill and Ant Promotion capture recipes
 
 - **Cinderhill.** The final `piles()` hook returns coordinate pairs. The old recipe expected objects with a food kind.
   The new recipe opens The Hunt in Garden, sends two forage orders and a raid through the game's order queue, and

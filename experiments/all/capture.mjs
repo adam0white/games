@@ -5,7 +5,7 @@
 //
 //   PLAYWRIGHT=~/code/human-framework/node_modules node experiments/all/capture.mjs            every game
 //   PLAYWRIGHT=... node experiments/all/capture.mjs lantern kitchen                            only these
-//   node experiments/all/capture.mjs --check                                                  simulate the two combat recipes offline
+//   node experiments/all/capture.mjs --check                                                 check the recipes offline
 //   KEEP=1 ...                                                                                  keep the raw frames (path is printed)
 //   SITE=http://localhost:8788 ...                                                             another host
 //
@@ -44,6 +44,17 @@ const zoomOn = (page, sel, k, x, y) => page.evaluate(([sel, k, x, y]) => { const
 const hideCaptureUi = (page, selectors) => page.addStyleTag({
   content: `${selectors}, .kit-hint, .lab-notice, .lab-warning, #labNotice, [data-lab-notice], #notes-button { visibility: hidden !important; }`,
 });
+
+// Capture-only changes to the game's own response. Require every source anchor before using the edit.
+async function routeCapture(context, pattern, edit, patched) {
+  await context.route(pattern, async route => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const body = edit(source);
+    await route.fulfill({ response, body: body ?? source });
+    if (response.ok() && body != null) patched();
+  });
+}
 
 function antScene({ view, clip, magnify }, a = window.__ant) {
   const { s } = a;
@@ -836,6 +847,7 @@ const GAMES = {
   }
 }
 // The combat clips of 2026-12-16 replace the two round-two winners.
+for (const slug of ['ant-promotion', 'cinderhill']) GAMES[slug + ':round2'] = GAMES[slug];
 Object.assign(GAMES, {
   'ant-promotion': {
     view: { width: 480, height: 800 }, scale: 2, touch: false,
@@ -860,7 +872,7 @@ Object.assign(GAMES, {
       });
       await hideCaptureUi(page, '#hud, #pause, #say, #power');
       for (const sel of ['#c', '#gl']) {
-        if (await page.locator(sel).isVisible()) await zoomOn(page, sel, this.zoom, 240, 400);
+        if (this.zoom !== 1 && await page.locator(sel).isVisible()) await zoomOn(page, sel, this.zoom, 240, 400);
       }
     },
     probe(page) {
@@ -927,13 +939,13 @@ Object.assign(GAMES, {
         for (const order of orders) window.game.order(order);
       }, orders);
       await page.waitForFunction(() => window.game.trails() >= 3, null, { timeout: 4000 });
-      await page.evaluate(({ beast, door, width }) => {
+      await page.evaluate(({ beast, door, width, zoom }) => {
         const g = window.game;
         // The 3D layer holds the hill, trails and ants. Keep only the fight's part of the overlay,
         // which draws the live beetle. This crops out the trail badges, hill label and pointer.
-        g.setCamera({ x: (door.x + beast.x) / 2, y: (door.y + beast.y) / 2, z: Math.min(12, (width - 100) / Math.abs(beast.x - door.x)) });
-        g.setSpeed(4);
-      }, { beast, door, width: this.clip.width });
+        g.setCamera({ x: (door.x + beast.x) / 2, y: (door.y + beast.y) / 2, z: zoom ?? Math.min(12, (width - 100) / Math.abs(beast.x - door.x)) });
+        g.setSpeed(zoom ? 1 : 4);
+      }, { beast, door, width: this.clip.width, zoom: this.closeZoom });
       await hideCaptureUi(page, '#toast, #guide, #route, #mini, #top, #versus, #bar, #diet, #nestWrap');
     },
     probe(page) { return page.evaluate(cinderScene, this.clip); },
@@ -966,6 +978,11 @@ Object.assign(GAMES, {
 Object.assign(GAMES, await (await import('./recipes2.mjs')).make({ sleep }));
 // The story games (recipes-story.mjs).
 Object.assign(GAMES, (await import('./recipes-story.mjs')).make({ sleep }));
+const roundTwo = await import('./recipes-round-two.mjs');
+for (const [key, recipe] of Object.entries(roundTwo.make({ GAMES, stick, routeCapture, hideCaptureUi }))) {
+  GAMES[key + ':previous'] = GAMES[key];
+  GAMES[key] = { ...recipe, loopWidths: [480, 400, 360] };
+}
 
 function size(file) { return statSync(file).size; }
 
@@ -1007,13 +1024,15 @@ async function captureOnce(key) {
     const my = {};
     if (game.route) await game.route(context, my);
     const page = await context.newPage();
-    await page.goto(`${SITE}/${slug}/?labRunSource=agent&lang=en`, { waitUntil: 'load' });
+    const url = new URL(`/${slug}/`, SITE);
+    url.search = new URLSearchParams({ labRunSource: 'agent', lang: 'en', ...game.query });
+    await page.goto(url.href, { waitUntil: 'load' });
     // The navigation follows Haul and Crumbwar's host redirects. Crumbwar's context route also matches the new host.
-    if (key !== 'cinderhill' && key !== 'ant-promotion') await sleep(2500);
-    if (game.route && my.patch !== 'done') throw new Error(`the capture change to the page was not made (${my.patch || 'file not loaded'})`);
+    if (game.loadWait ?? !['cinderhill', 'ant-promotion'].includes(key)) await sleep(2500);
     // The recording notice is true (this play is recorded as an agent run); it is hidden only so it is not in the picture.
     await page.addStyleTag({ content: '.lab-notice, #labNotice, [data-lab-notice] { visibility: hidden !important; }' }).catch(() => {});
-    await game.start(page);
+    await game.start(page, my);
+    if (game.route && my.patch !== 'done') throw new Error('The capture changes did not match the live game files');
     const tick = async () => { const t0 = Date.now(); await game.step(page, my); await sleep(Math.max(0, 1000 / fps - (Date.now() - t0))); };
     for (let i = 0; i < game.warm * fps; i++) await tick();
     // Some games are only worth showing from a certain moment: play on until it comes (a minute at most, unless the game says).
@@ -1028,7 +1047,7 @@ async function captureOnce(key) {
     // The still is taken as the loop starts, so a card's picture does not jump when its loop fades in.
     const still0 = join(dir, 'still.png'); await page.screenshot({ path: still0, clip: game.clip });
     // A loop is never drawn larger than the frames the browser gives (one per CSS pixel), in a size both codecs like.
-    const loopW = Math.floor(Math.min(LOOP[0], game.clip.width) / 8) * 8;
+    const loopWidths = new Set((game.loopWidths ?? [LOOP[0]]).map(w => Math.floor(Math.min(w, game.clip.width) / 8) * 8));
     const before = game.probe ? await game.probe(page) : null;
     my.rec = true; my.menu = false;
     const cdp = await context.newCDPSession(page), cast = [];
@@ -1057,17 +1076,20 @@ async function captureOnce(key) {
     await page.mouse.up().catch(() => {});
     await context.close();
     // Loop: frames at the loop's size, quality lowered until the file fits.
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'f%03d.jpg'), '-vf', `crop=iw*${game.clip.width / game.view.width}:ih*${game.clip.height / game.view.height}:iw*${game.clip.x / game.view.width}:ih*${game.clip.y / game.view.height},scale=${loopW}:${loopW * 5 / 4}:flags=lanczos`, '-start_number', '0', join(dir, 's%03d.png')]);
     const loop = join(out, `${slug}-loop.webp`), tmpLoop = join(dir, 'loop.webp');
     let loopQ;
     // How long each frame shows, in ms. Their sum is the loop's length (`ms` in sizes.json); the Trailer reads the same
     // number from the file itself and turns when the loop ends.
     const shows = times.map((t, i) => Math.round(clamp(i + 1 < frames ? times[i + 1] - t : iv, iv * 0.6, 300)));
-    for (const q of game.quality || [62, 54, 46, 38, 30, 22]) {
-      const args = ['-loop', '0', '-lossy', '-q', String(q), '-m', String(game.method || 4), '-min_size', '-kmax', '0'];
-      for (let i = 0; i < frames; i++) args.push('-d', String(shows[i]), name('s', i));
-      execFileSync('img2webp', [...args, '-o', tmpLoop], { stdio: 'ignore' });
-      loopQ = q;
+    for (const width of loopWidths) {
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'f%03d.jpg'), '-vf', `crop=iw*${game.clip.width / game.view.width}:ih*${game.clip.height / game.view.height}:iw*${game.clip.x / game.view.width}:ih*${game.clip.y / game.view.height},scale=${width}:${width * 5 / 4}:flags=lanczos`, '-start_number', '0', join(dir, 's%03d.png')]);
+      for (const q of game.quality || [62, 54, 46, 38, 30, 22]) {
+        const args = ['-loop', '0', '-lossy', '-q', String(q), '-m', String(game.method || 4), '-min_size', '-kmax', '0'];
+        for (let i = 0; i < frames; i++) args.push('-d', String(shows[i]), name('s', i));
+        execFileSync('img2webp', [...args, '-o', tmpLoop], { stdio: 'ignore' });
+        loopQ = q;
+        if (size(tmpLoop) <= (game.max || LOOP_MAX)) break;
+      }
       if (size(tmpLoop) <= (game.max || LOOP_MAX)) break;
     }
     if (size(tmpLoop) > (game.max || LOOP_MAX)) throw new Error(`loop is ${size(tmpLoop)} bytes at the lowest quality, over ${game.max || LOOP_MAX}`);
@@ -1120,7 +1142,7 @@ async function checkCombatPreviews() {
   const rules = await import('../cinderhill/war/sim.js');
   const { Host } = await import('../cinderhill/war/host.js');
   const h = new Host({ seed: 7, mission: 'hunt', ai: { 1: 1 }, antsBy: [30, 30], traits: [[], []], tiers: true });
-  const cinder = GAMES.cinderhill, { sim } = h, { orders, beast, door } = await cinderOrders(sim, rules);
+  const cinder = GAMES['cinderhill:previous'], { sim } = h, { orders, beast, door } = await cinderOrders(sim, rules);
   for (const o of orders) h.order({ ...o, team: 0 });
   // The tilted camera's projection, without the renderer.
   const { width, height } = cinder.view, f = height * 1.7, d = f / ((cinder.clip.width - 100) / Math.abs(beast.x - door.x));
@@ -1149,7 +1171,7 @@ async function checkCombatPreviews() {
 
   const ant = await import('../ant-promotion/sim.js');
   const { practiceStack, practiceStage, practiceTick } = await import('../ant-promotion/practice.js');
-  const dragon = ant.FORMS.find(f => f.name === 'Dragon'), recipe = GAMES['ant-promotion'];
+  const dragon = ant.FORMS.find(f => f.name === 'Dragon'), recipe = GAMES['ant-promotion:previous'];
   for (const look of [0, 3]) {
     for (const power of [true, false]) {
       const s = ant.create(837, practiceStack(dragon), 0, ant.SPAWN_WEIGHTS, false, null, [], { cover: false });
@@ -1186,7 +1208,8 @@ async function checkCombatPreviews() {
     },
   }, crumb);
   assert.equal(crumb.patch, 'done');
-  console.log('Preview simulations passed. Both recipes rejected their dull cases.');
+  await roundTwo.check(GAMES, { cinderOrders, cinderScene, trackCinderMotion });
+  console.log('Preview recipe checks passed. The verifiers rejected their dull cases.');
 }
 
 if (process.argv[2] === '--check') {
