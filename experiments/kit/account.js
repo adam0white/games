@@ -235,7 +235,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   if (st.status === 401) { storage.removeItem(RECORD); return { signedIn: false, ended: true }; }
   if (!st.ok) throw new ApiError(st.status, st.data);
   // Versions from another account mean nothing here.
-  if (record.account && record.account !== st.data.account) { record.groups = {}; delete record.checked; }
+  if (record.account && record.account !== st.data.account) { record.groups = {}; delete record.checked; delete record.real; }
   record.account = st.data.account;
   const server = Object.fromEntries(st.data.groups.map(g => [g.slug, { v: g.version, at: g.updatedAt }]));
   const resets = Object.fromEntries(Object.keys(server).map(slug => [slug, storage.getItem(resetKey(slug))]));
@@ -324,6 +324,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
       else if (action === 'big') out.big.push(slug);
       else if (action === 'send') await send(slug, L.group, server[slug]?.v ?? 0, L.h);
       else if (action === 'take') {
+        // Already read and found to be a real save: it waits, with no second read of the same version.
+        if (justSend && record.real?.[slug] === server[slug].v) { out.waiting.push(slug); continue; }
         const { v, group } = await fetchBody(slug);
         if (!realSave(slug, group)) {
           // A previously synced save vanished on the account: keep the local save and leave the existing choice.
@@ -331,7 +333,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
           else if (slug !== SITE) record.groups[slug] = { v, h: emptyHash };
           continue;
         }
-        if (justSend) { out.waiting.push(slug); continue; }
+        if (justSend) { (record.real ??= {})[slug] = v; out.waiting.push(slug); continue; }
         if (!(await unchanged(slug, L)) || storage.getItem(resetKey(slug)) !== resets[slug]) continue;
         try { await applyGroup(slug, group, storage, { reset: resets[slug] }); } catch (error) { if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
         keep(slug, v, await hashGroup(slug, group), group, { mark: takeMark(L ?? await describeGroup(slug, EMPTY), await describeGroup(slug, group), now, await hadHere(slug, L)) }); out.taken.push(slug);
@@ -363,6 +365,7 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   }
   // Groups the server no longer has and this device has no save for are forgotten.
   for (const slug of Object.keys(record.groups)) if (!server[slug] && !out.sent.includes(slug) && !local[slug]?.real) delete record.groups[slug];
+  for (const slug of Object.keys(record.real ?? {})) if (record.real[slug] !== server[slug]?.v || record.groups[slug]?.v === server[slug].v) delete record.real[slug];
   record.at = now;
   storage.setItem(RECORD, JSON.stringify(record));
   out.groups = Object.fromEntries(Object.entries(record.groups).filter(([, g]) => g.h !== emptyHash).map(([slug, g]) => [slug, { v: g.v, t: g.t ?? null }]));

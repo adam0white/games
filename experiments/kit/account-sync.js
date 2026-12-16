@@ -109,8 +109,13 @@ export function readRecord(text) {
   const checked = {};
   if (raw?.checked && typeof raw.checked === 'object' && !Array.isArray(raw.checked))
     for (const [slug, v] of Object.entries(raw.checked)) if (SLUG.test(slug) && Number.isInteger(v) && v >= 0) checked[slug] = v;
+  // real: { slug: version } of waiting copies already read and found to hold a real save, so a page that only sends does
+  // not read them again.
+  const real = {};
+  if (raw?.real && typeof raw.real === 'object' && !Array.isArray(raw.real))
+    for (const [slug, v] of Object.entries(raw.real)) if (SLUG.test(slug) && Number.isInteger(v) && v >= 0) real[slug] = v;
   return { ...(typeof raw?.account === 'string' && /^[a-f0-9]{8,64}$/.test(raw.account) ? { account: raw.account } : {}), groups,
-    ...(Object.keys(checked).length ? { checked } : {}) };
+    ...(Object.keys(checked).length ? { checked } : {}), ...(Object.keys(real).length ? { real } : {}) };
 }
 
 /**
