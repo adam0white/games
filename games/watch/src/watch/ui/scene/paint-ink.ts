@@ -3,7 +3,7 @@
  * shadow on the sheet behind; ink-black figures; the lantern's reach is a pale wedge of paper laid on the snow.
  * Nothing glows. What is lit is simply lighter paper.
  */
-import { blend, css, type Keyed, mix, type RGB } from './color.ts';
+import { blend, css, type Keyed, mix, type RGB, unsnow } from './color.ts';
 import { fieldPoint, type Ribbon, slotX, wallSpan } from './layout.ts';
 import {
   breathes,
@@ -203,7 +203,7 @@ function paperGrain(): HTMLCanvasElement {
 
 export function paintInk(ctx: Ctx, m: Model, dpr: number): void {
   const { l, s } = m;
-  const P = blend(PAL, m.tone);
+  const P = unsnow(blend(PAL, m.tone), m.s.bare);
   const O = overlays(m);
   const all = sprites(m);
   const dark = m.tone.night;

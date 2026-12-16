@@ -19,6 +19,7 @@ import {
   type WatchPerson as Person,
   actorReport as selfReport,
 } from './actor.ts';
+import { type Ahead, aheadOf } from './ahead.ts';
 import {
   DAY,
   POSTS,
@@ -261,6 +262,7 @@ export interface Frame {
     died: Farewell[];
     left: string[];
     came: string[];
+    ahead: Ahead;
   } | null;
   /** At dawn: talks left, what was said and who can still be asked. */
   talks: {
@@ -1132,6 +1134,7 @@ function yearFrame(s: WatchState) {
             winter: winterWords(s),
             hungry: s.yearGrain.hungry,
             ...reckoning(s),
+            ahead: aheadOf(s),
           }
         : null,
     talks:

@@ -349,7 +349,7 @@ export function FarewellPage({ of, onClose }: { of: Frame['farewells'][number]; 
   );
 }
 
-/** A village is over in one winter. Its next year is there for who wants it, with its length said first. */
+/** The same people go on into the next year. A new village is there for who wants one. */
 function NextChoice({
   year,
   actions,
@@ -361,19 +361,9 @@ function NextChoice({
 }) {
   return (
     <>
-      {/* A file holds one village. */}
-      {fileSession ? null : (
-        <button
-          type="button"
-          className="w-primary"
-          onClick={() => actions.restart(Math.floor(Math.random() * 1e9), true)}
-        >
-          Begin a new village
-        </button>
-      )}
       <button
         type="button"
-        className="w-secondary w-next-year"
+        className="w-primary w-next-year"
         aria-describedby="w-next-year-note"
         onClick={onYear}
       >
@@ -384,6 +374,16 @@ function NextChoice({
         are asked when there is something to decide.{' '}
         {fileSession ? '' : 'You can also leave and go on later.'}
       </small>
+      {/* A file holds one village. */}
+      {fileSession ? null : (
+        <button
+          type="button"
+          className="w-secondary"
+          onClick={() => actions.restart(Math.floor(Math.random() * 1e9), true)}
+        >
+          Begin a new village
+        </button>
+      )}
     </>
   );
 }
@@ -401,6 +401,13 @@ export function ThawPage({ frame, actions }: { frame: Frame; actions: WatchActio
       <h2>The thaw</h2>
       <p className={thaw.hungry ? 'w-thaw-winter is-hungry' : 'w-thaw-winter'}>{thaw.winter}</p>
       <Sacks have={frame.grain} lost={0} label="What the granary holds into spring" />
+      {thaw.ahead.granary.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <section className="w-question-box" aria-label="The year ahead">
+        <span className="w-kicker">The year ahead</span>
+        <p>{watchWords(thaw.ahead.reason)}</p>
+      </section>
       {q ? (
         <div className={`w-question-box is-${q.met === true ? 'met' : q.met === false ? 'unmet' : 'open'}`}>
           <span className="w-kicker">This winter’s question</span>

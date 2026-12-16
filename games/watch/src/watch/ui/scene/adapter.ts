@@ -296,6 +296,7 @@ export function sceneStateFrom(f: SceneSource, options: AdapterOptions = {}): Sc
         : phase === 'day'
           ? 'clear'
           : weatherFor(f.year, nightNo),
+    bare: f.phase === 'thaw' || f.phase === 'closed' ? 0.5 : phase === 'day' ? 1 : 0,
     walls: f.sections.map((sec) => ({
       id: sec.id,
       name: sec.name,

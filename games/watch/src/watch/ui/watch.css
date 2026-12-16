@@ -3237,3 +3237,16 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* The thaw keeps the winter's village in view, with the snow going. Its page needs more room than a night's. */
+.has-scene.phase-thaw .w-mapwrap {
+  display: block;
+}
+.has-scene.phase-thaw .w-panel {
+  grid-row: auto;
+}
+@media (max-width: 899px) {
+  .has-scene.phase-thaw {
+    --w-picture-height: 27dvh;
+  }
+}

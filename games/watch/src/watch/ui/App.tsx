@@ -78,7 +78,16 @@ const SPEEDS = ['Slow', 'Steady', 'Fast'] as const;
 const SPEED_IDS: Speed[] = ['tactical', 'watch', 'days'];
 
 const SEASON_PHASES = new Set<Frame['phase']>(['spring', 'summer', 'autumn']);
-const SCENE_PHASES = new Set<Frame['phase']>(['goal', 'dusk', 'night', 'dawn']);
+const SCENE_PHASES = new Set<Frame['phase']>([
+  'goal',
+  'dusk',
+  'night',
+  'dawn',
+  'thaw',
+  'spring',
+  'summer',
+  'autumn',
+]);
 
 /** The top bar's line: the date, and the hour on winter nights. */
 export function headerLine(f: Frame): string {
@@ -2223,7 +2232,7 @@ export function PassingPanel({
       <progress max={1} value={passing.progress} aria-label={winter ? 'Until the thaw' : 'Until dusk'} />
       <p className="w-note">
         {winter
-          ? 'The village keeps its own watch now, without you. You can close this page and come back: the winter goes on from the last day it kept.'
+          ? `You kept the lantern for ${passing.frame.winter?.nights ?? 'the first'} nights. The village keeps the other nights of the winter without you. You can close this page and come back: the winter goes on from the last day it kept.`
           : 'You can close this page: your chronicle is kept at this dawn.'}
       </p>
       {winter ? (
