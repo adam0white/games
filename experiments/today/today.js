@@ -5,7 +5,7 @@
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
-import { today as dailiesNow, dailyDateKey, utcDay, listDailies, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
+import { today as dailiesNow, dailyDateKey, utcDay, utcDate, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
 import { model, fetchPulse, el } from './pulse.js';
 import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
@@ -33,7 +33,7 @@ const leftText = () => { const { h, m } = untilNext(); return h ? t('hm', { h: n
 function readDevice() {
   const now = new Date();
   shownDay = dailyDateKey(now);
-  state = listDailies(dailiesNow(store, now));
+  state = dailiesNow(store, now);
 }
 
 const statusOf = d => d.locked ? t('locked_' + d.slug, { n: num(GRAPEVINE_DAILY_AT) })
@@ -52,7 +52,7 @@ function dailyTile(d) {
   // On the picture: what was done, or when a locked one opens. "No result saved" needs no words on a picture to press.
   const said = d.locked ? statusOf(d) : d.done ? (d.best ? t(d.best[0], { n: num(d.best[1]) }) : t('done')) : '';
   if (said) text.append(el(document, 'span', 'status', said));
-  if (d.slug === 'lantern') text.append(el(document, 'span', 'river-stat'));
+  if (d.slug === 'lantern' && !d.done) text.append(el(document, 'span', 'river-stat'));
   a.append(artFrame(document, d.slug));
   if (d.done) { const mark = el(document, 'span', 'mark', '✓'); mark.setAttribute('aria-hidden', 'true'); a.append(mark); }
   else if (!d.locked) { const food = el(document, 'span', 'brings'); food.setAttribute('aria-hidden', 'true'); foodOn(food, d.slug); a.append(food); }

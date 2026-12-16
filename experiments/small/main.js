@@ -15,6 +15,7 @@ import { artOf, svgOf, liveOf, groundOf } from './art.js';
 import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, night, batch } from './marks.js';
 import { rooms } from '/all/rooms.js';
 import { siteName } from '/all/site.js';
+import { iconUrl } from '/all/icons.js';
 
 const W = words(WORDS), t = W.t;
 const $ = id => document.getElementById(id);
@@ -217,7 +218,10 @@ function drawDeck() {
   // The picks: a small picture of every game in the deck, in its order, with a ✓ once tried. A press brings its card to the middle.
   const n = list.filter(tried).length, of = list.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
-  $('tiles').innerHTML = list.map((game, i) => `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" title="${esc(nameOf(game))}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}"><span class="pic">${artOf(game.slug)}</span><span class="tname" aria-hidden="true">${esc(nameOf(game))}</span></button>`).join('');
+  $('tiles').innerHTML = list.map((game, i) => {
+    const icon = iconUrl(game.slug), name = esc(nameOf(game)), lit = tried(game);
+    return `<button type="button" class="tile${lit ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" title="${name}" aria-label="${name}${lit ? '' : ' · ' + esc(t('new'))}"><span class="pic" aria-hidden="true">${icon ? `<img alt="" src="${icon}">` : ''}</span><span class="tname" aria-hidden="true">${name}</span></button>`;
+  }).join('');
   show(at, false);
 }
 // A card the page is scrolling to (arrows, Surprise me, a side card's tap). While it is set, the deck's position does

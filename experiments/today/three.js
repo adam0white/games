@@ -5,6 +5,7 @@ import { today, dayAsked, tonightFor, keepTonight, openStop, status, SIGN, signs
 import { WORDS } from '../small/words.js';
 import { TABLES } from './words.js';
 import { artFrame, fillArt } from './art.js';
+import { iconUrl } from '../all/icons.js';
 
 const two = lang => (String(lang || '').slice(0, 2) === 'tr' ? 'tr' : 'en');
 export const threeWord = (lang, key) => WORDS[two(lang)][key] ?? WORDS.en[key];
@@ -18,6 +19,7 @@ const STOP = { quick: 'warm', think: 'think', calm: 'calm' };
 export function drawThree(box, lang = document.documentElement.lang) {
   if (!box) return;
   const l = two(lang), { set } = threeNow(), q = l === 'tr' ? '&lang=tr' : '';
+  const wide = matchMedia('(min-width: 700px)').matches;
   const h = document.createElement('h2'); h.id = 'h-three'; h.textContent = threeWord(l, 'tonight');
   const list = document.createElement('ol'); list.className = 'three';
   set.forEach((game, i) => {
@@ -26,7 +28,10 @@ export function drawThree(box, lang = document.documentElement.lang) {
     const text = document.createElement('span'); text.className = 'three-text';
     const name = document.createElement('b'); name.textContent = (l === 'tr' && game.name?.tr) || game.name?.en || game.slug;
     const kind = document.createElement('small'); kind.textContent = threeWord(l, STOP[KINDS[i]]) + (st ? ' · ' + threeWord(l, st) : '');
-    text.append(name, kind); a.append(artFrame(document, game.slug, 'three-art'), text, sign);
+    const url = wide && iconUrl(game.slug);
+    const art = url ? document.createElement('span') : artFrame(document, game.slug, 'three-art');
+    if (url) { art.className = 'three-art'; art.style.backgroundImage = `url(${url})`; art.setAttribute('aria-hidden', 'true'); }
+    text.append(name, kind); a.append(art, text, sign);
     a.addEventListener('click', e => { if (stale()) { e.preventDefault(); location.reload(); return; } try { keepTonight(today, set); openStop(game.slug); } catch { /* storage blocked: the game still opens */ } });
     li.append(a); list.append(li);
   });
@@ -39,6 +44,7 @@ const box = typeof document === 'undefined' ? null : document.getElementById('th
 if (box) {
   const draw = () => { if (stale()) { location.reload(); return; } drawThree(box); };
   draw();
+  matchMedia('(min-width: 700px)').addEventListener('change', draw);
   new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   addEventListener('pageshow', e => { if (e.persisted) draw(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); });

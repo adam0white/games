@@ -11,7 +11,8 @@
 /* The top bar: the site's name, then Account and Settings. */
 body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; width: 100%; max-width: none; height: var(--r-top); margin: 0; padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right), calc((100vw - var(--r-wide)) / 2)) 0 max(16px, env(safe-area-inset-left), calc((100vw - var(--r-wide)) / 2 + 16px)); background: linear-gradient(#1b1630f2, #1b1630cc 70%, #1b163000); }
 .rbrand { display: inline-flex; flex: 0 1 220px; align-items: center; min-height: 44px; min-width: 0; color: #ffb347; font: italic 400 22px/1 var(--r-serif); letter-spacing: .01em; text-transform: lowercase; text-decoration: none; white-space: nowrap; }
-.rbrand::before { content: ''; flex: none; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 10px #ffb347aa; }
+.rbrand .brand-dot { display: inline-block; width: .29em; height: .29em; margin-inline: .13em; vertical-align: baseline; border-radius: 50%; background: radial-gradient(circle, #fff6d8 0 30%, #ffb347 60%, #ffb34700 100%); box-shadow: 0 0 10px #ffb347aa; }
+.rbrand .brand-dot.leading { width: 9px; height: 9px; margin-inline: 0 8px; vertical-align: .12em; }
 .rbrand:focus-visible, .rooms a:focus-visible { outline: 3px solid var(--r-amber); outline-offset: 2px; border-radius: 10px; }
 @media (min-width: 900px) { .rbrand { flex-basis: 232px; font-size: 26px; } }
 @media (max-width: 359px) { .rbrand { font-size: 19px; } }
@@ -30,11 +31,13 @@ body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: no
 
 /* The tab bar: along the bottom of a phone, under the thumb; in the top bar from 900 px. */
 .rooms { position: fixed; z-index: 31; inset: auto 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); box-sizing: border-box; height: var(--r-bar); padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left)); border-top: 1px solid var(--r-line); background: #12101df7; }
-.rooms a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; color: var(--r-dim); font: 600 11.5px/1.15 var(--r-sans); text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.rooms a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; color: var(--r-dim); font: italic 600 14px/1.15 var(--r-serif); text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .rooms svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .rooms a > .rname { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms a:hover { color: var(--r-paper); }
 .rooms a[aria-current] { color: var(--r-amber); }
+.rooms [data-room="today"] .rname { color: var(--r-dim); font-size: .83em; }
+.rooms [data-room="today"]:is(:hover, :focus-visible) .rname { color: var(--r-paper); }
 .rooms a[aria-current]::before { content: ''; position: absolute; top: -1px; left: 50%; width: 44px; height: 2px; margin-left: -22px; border-radius: 0 0 2px 2px; background: var(--r-amber); }
 /* What a room has to say: how many dailies are left to play (with none left, the time to the new ones), or a dot for something new. */
 .rooms .rmark { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 99px; background: #ffb347; color: #1a1408; font: 700 10.5px/16px var(--r-sans); text-align: center; }
@@ -49,7 +52,7 @@ body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: no
 @media (max-height: 500px) and (max-width: 899px) { .rooms a { flex-direction: row; gap: 6px; min-height: 44px; } .rooms svg { width: 20px; height: 20px; } }
 @media (min-width: 900px) {
   .rooms { inset: 0 auto auto 50%; transform: translateX(-50%); grid-template-columns: repeat(4, 98px); gap: 4px; height: 72px; padding: 0; border: 0; background: none; }
-  .rooms a { flex-direction: row; gap: 4px; padding: 0 4px; font-size: 15px; }
+  .rooms a { flex-direction: row; gap: 4px; padding: 0 4px; font-size: 17px; }
   .rooms svg { flex: none; width: 22px; height: 22px; }
   .rooms .rname { overflow: visible; }
   .rooms a[aria-current]::before { top: auto; bottom: 14px; left: 16px; right: 16px; width: auto; margin: 0; border-radius: 2px; }

@@ -19,9 +19,9 @@ test('Firefly Jar opens on demand in both languages and closes without keeping a
   });
   const body = element('body'), opener = { focus() { this.focused = true; }, isConnected: true };
   const doc = { body, activeElement: opener, createElement: element };
-  for (const [lang, title, release, reveal, again, close] of [
-    ['en', 'Firefly Jar', 'Let one go', 'A teapot in the sky', 'Another jar', 'Close'],
-    ['tr', 'Ateş Böceği Kavanozu', 'Birini sal', 'Gökyüzünde bir çaydanlık', 'Yeni kavanoz', 'Kapat'],
+  for (const [lang, title, hint, release, first, reveal, again, close] of [
+    ['en', 'Firefly jar', 'Release fireflies one at a time and see what they draw.', 'Release a firefly', 'Fireflies in the sky: 1', 'A teapot in the sky', 'Refill the jar', 'Close'],
+    ['tr', 'Ateş böceği kavanozu', 'Ateş böceklerini tek tek sal ve ne çizdiklerine bak.', 'Bir ateş böceği sal', 'Gökyüzündeki ateş böcekleri: 1', 'Gökyüzünde bir çaydanlık', 'Kavanozu doldur', 'Kapat'],
   ]) {
     fireflies(lang, doc);
     const host = body.children.at(-1), dialog = host.shadow.children.at(-1);
@@ -33,13 +33,16 @@ test('Firefly Jar opens on demand in both languages and closes without keeping a
     assert.equal(light.textContent, release);
     assert.equal(done.textContent, close);
     assert.equal(scene.children.length, 0);
-    for (let i = 0; i < 10; i++) light.events.click();
+    assert.equal(caption.textContent, hint);
+    light.events.click();
+    assert.equal(caption.textContent, first);
+    for (let i = 1; i < 10; i++) light.events.click();
     assert.equal(scene.children.length, 10);
     assert.equal(caption.textContent, reveal);
     assert.equal(light.textContent, again);
     light.events.click();
     assert.equal(scene.children.length, 0);
-    assert.equal(caption.textContent, '');
+    assert.equal(caption.textContent, hint);
     done.events.click();
     assert.equal(dialog.open, false);
     assert.equal(host.removed, true);

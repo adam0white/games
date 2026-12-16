@@ -30,6 +30,14 @@ Two outside design reviews before building and two after. What was decided:
 - **Party**: the shared river first, then Your clubs, Today's scores, Sticker book, With a friend, then the news. The sticker book (`party/stickers.js`) replaces the shelf, same address `#shelf`: one sticker for every game, earned by opening it, read from the same evidence as Continue (`all/played.js`, and for small games Pocket's `mark()`). The two-minute pick is gone; Surprise me in Pocket does it, with a shuffle.
 - Not taken from the reviews: moving the next unplayed daily into the large place (the owner: do not change the order of dailies), clearing the badge when all are played (the owner asked for a countdown), pages or tabs inside the sticker book (the sheet scrolls; the rooms do not), translating game names that are names.
 
+### Round three: room fit, wordmark and icons
+
+- The owner moved the English ember before “party” and kept the Turkish ember first. Tabs use lowercase italic serif, with the Daily label quieter than its disc. Picnic’s view button pictures the view it opens. Continue restores the visit line approved on 2026-12-09.
+- Daily keeps all nine tiles in catalogue order. A locked tile opens its game and names the unlock. The badge, dishes and feast count only unlocked dailies. The river shows the shared best until the device has a result. Desktop dishes use three rows across the cloth.
+- Pocket fits 24 icons in three rows on phones and four where the side panel has room. The game strip, Continue, Pocket picks, news, stickers and wide Three tonight use the shared game icons. Unearned stickers are dim with dashed borders.
+- Party’s river text wraps in one column. Its footer includes the Firefly jar, loaded on press. The jar explains the first press, describes what appears and can be refilled. The short Discord label leaves room for the jar.
+- The short-phone Trailer uses a smaller picture overlap. The preload check reads the external head module and still compares the browser’s image request attributes in both views.
+
 ## 2026-12-08 — Experiments index retired (lab-y99)
 
 The old `/experiments/` page and its two aliases send a 302 to `/` with the query intact. The catalogue stays at `/experiments/catalog.js`. The root and feedback menu drop their links to the retired page. A static fallback sends visitors to the root when the site runs without the redirect handler.

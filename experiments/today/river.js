@@ -1,4 +1,4 @@
-// /today/: the "Light the long river" card (Lantern's weekly co-op total, kit/river.js). Self-contained: it fills
+// /party/: the "Light the long river" card (Lantern's weekly co-op total, kit/river.js). Self-contained: it fills
 // <section id="river"> and leaves the rest of the page alone. The card and Play link are available without the weekly total.
 import { read } from '../kit/save.js';
 import { fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT, RIVER_WORDS, LANTERNS } from '../kit/river.js';
@@ -17,7 +17,7 @@ const lang = () => { const asked = new URLSearchParams(location.search).get('lan
 // its "km" never break apart.
 function draw() {
   if (!box) return;
-  const l = lang(), h = box.querySelector('h2'), card = box.querySelector('.river-card'), go = card.querySelector('.river-go');
+  const l = lang(), h = box.querySelector('h2'), copy = h.parentElement, card = copy.parentElement, go = card.querySelector('.river-go');
   const line = document.createElement('p'), what = document.createElement('p'), how = document.createElement('p');
   h.textContent = m?.theme === 'solstice' ? `${riverT(l, 'title')}: ${riverT(l, 'solstice')}` : riverT(l, 'title');
   line.className = 'river-line';
@@ -25,13 +25,14 @@ function draw() {
   what.className = 'quiet'; what.textContent = riverT(l, m?.theme === 'solstice' ? 'solsticeWhat' : 'what');
   how.className = 'river-how'; how.textContent = HOW[l] ?? HOW.en;
   go.href = withLang('/lantern/', l); go.textContent = riverT(l, 'play');
+  copy.replaceChildren(h, ...(m?.total > 0 ? [line] : []), what, how);
   // The week drawn above the words: a lantern for each tenth lit, the boat as far as the river has come (today/art.js).
   // Drawn to the card's shape: its width over the drawing's height (today.css), in the drawing's 96 units.
   const across = box.clientWidth || 360;
   const scene = riverScene(document, { lit: Math.floor((m?.frac ?? 0) * LANTERNS + 1e-9), of: LANTERNS, frac: m?.frac, done: m?.done, w: across * 96 / (box.clientHeight || 96) });
   shapedFor = across;
-  for (const child of [...card.children]) if (child !== go) child.remove();
-  go.before(scene, ...(m?.total > 0 ? [line] : []), what, how);
+  const oldScene = card.querySelector('.river-scene');
+  if (oldScene) oldScene.replaceWith(scene); else card.prepend(scene);
   box.classList.toggle('lit', !!m?.done);
 }
 

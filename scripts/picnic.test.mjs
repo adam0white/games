@@ -54,4 +54,9 @@ test('playing a daily fills its own dish and adds the visitor, leaving other lin
   assert.deepEqual(slots.children.filter(node => node.tag === 'button').map(node => [node.dataset.slug, node.classes.has('drop')]), [['flock', true]]);
   assert.equal(head.children[1].textContent, '1 of 9 done');
   assert.equal(visitor.hidden, false); assert.equal(share.hidden, true);
+  const unlocked = dailies.map(d => ({ ...d, locked: ['grapevine', 'harvest'].includes(d.slug), done: true }));
+  blanket.draw(day, unlocked);
+  assert.deepEqual(slots.children.map(node => node.dataset.slug), unlocked.filter(d => !d.locked).map(d => d.slug));
+  assert.equal(head.children[1].textContent, '7 of 7 done');
+  assert.equal(share.hidden, false, 'the seven available dailies complete the feast');
 });

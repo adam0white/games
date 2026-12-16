@@ -1,8 +1,8 @@
 import { textOf } from './i18n.js';
 
 const WORDS = {
-  en: { title: 'Firefly Jar', release: 'Let one go', reveal: 'A teapot in the sky', again: 'Another jar', close: 'Close' },
-  tr: { title: 'Ateş Böceği Kavanozu', release: 'Birini sal', reveal: 'Gökyüzünde bir çaydanlık', again: 'Yeni kavanoz', close: 'Kapat' },
+  en: { title: 'Firefly jar', hint: 'Release fireflies one at a time and see what they draw.', release: 'Release a firefly', sky: 'Fireflies in the sky: {n}', reveal: 'A teapot in the sky', again: 'Refill the jar', close: 'Close' },
+  tr: { title: 'Ateş böceği kavanozu', hint: 'Ateş böceklerini tek tek sal ve ne çizdiklerine bak.', release: 'Bir ateş böceği sal', sky: 'Gökyüzündeki ateş böcekleri: {n}', reveal: 'Gökyüzünde bir çaydanlık', again: 'Kavanozu doldur', close: 'Kapat' },
 };
 
 const POINTS = [[17, 32], [25, 51], [35, 63], [41, 76], [64, 76], [76, 67], [84, 50], [74, 40], [61, 35], [48, 26]];
@@ -75,12 +75,12 @@ button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 
 let active = null;
 
-// Open from a button in the room's Settings sheet. Each jar is made for this visit and removed on close.
-export function fireflies(lang, doc = document) {
+// Open from Party. Each jar is made for this visit and removed on close.
+export function fireflies(lang, doc = document, opener = doc.activeElement) {
   if (active) return;
   const t = key => textOf(WORDS, lang, key);
   const el = tag => doc.createElement(tag);
-  const opener = doc.activeElement, host = el('div'), root = host.attachShadow({ mode: 'open' });
+  const host = el('div'), root = host.attachShadow({ mode: 'open' });
   try {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CSS);
@@ -92,6 +92,7 @@ export function fireflies(lang, doc = document) {
   const release = el('button'), close = el('button');
   title.textContent = t('title'); dialog.setAttribute('aria-label', title.textContent);
   scene.className = 'scene'; scene.setAttribute('aria-hidden', 'true');
+  caption.id = 'firefly-caption'; dialog.setAttribute('aria-describedby', caption.id);
   caption.setAttribute('role', 'status');
   actions.className = 'actions';
   release.type = close.type = 'button'; release.autofocus = true;
@@ -99,7 +100,7 @@ export function fireflies(lang, doc = document) {
   let next = 0;
   const empty = () => {
     next = 0; scene.replaceChildren(); scene.className = 'scene';
-    caption.textContent = ''; release.textContent = t('release');
+    caption.textContent = t('hint'); release.textContent = t('release');
   };
   empty();
   release.addEventListener('click', () => {
@@ -109,7 +110,7 @@ export function fireflies(lang, doc = document) {
     scene.append(fly);
     if (next === POINTS.length) {
       scene.className = 'scene signed'; caption.textContent = t('reveal'); release.textContent = t('again');
-    }
+    } else caption.textContent = t('sky').replace('{n}', next);
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
