@@ -1780,7 +1780,7 @@ export const pageRuns = {
     await sheet('shelf');
     await until(page, () => JSON.parse(sessionStorage.getItem('hub:party:stickers'))?.includes('night-bells'), 'the book records the new sticker as seen');
     assert.equal(await page.$eval('#stickers [data-slug="night-bells"] .sticker-pic', e => getComputedStyle(e).animationName), 'none');
-    await shut(); await page.emulateMedia({ reducedMotion: null });
+    await shut(); await page.emulateMedia({ reducedMotion: 'no-preference' }); // null left CI's WebKit on reduce (2026-12-16)
     assert.equal(await page.locator('#followMore form').count(), 0, 'no newsletter form while it is off');
     assert.deepEqual(await page.$$eval('#followMore .discord', a => a.map(x => x.getAttribute('href'))), ['https://discord.gg/nrGeCnhXFH'], 'one Discord link to the invite');
     assert.equal(await page.getAttribute('.feedlink', 'href'), '/feed.xml');

@@ -237,6 +237,7 @@ test('the feed is well-formed Atom with every news entry', () => {
   assert.equal(new Set(NEWS.map(n => n.id)).size, NEWS.length, 'ids are unique');
   for (const n of NEWS) {
     assert.match(n.at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/); assert.ok(n.at >= '2026-11-20', n.id);
+    assert.ok(Date.parse(n.at) <= Date.now(), `${n.id} is dated ahead: its "new" dot could not clear`);
     assert.match(n.href, /^\/[a-z0-9/?=&-]*$/); assert.ok(n.title.en && n.title.tr && n.text.en && n.text.tr, n.id);
   }
   assert.deepEqual(NEWS.map(n => n.at), [...NEWS.map(n => n.at)].sort().reverse(), 'news.js is newest first');

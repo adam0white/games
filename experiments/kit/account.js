@@ -309,7 +309,8 @@ export async function syncAccount({ storage = localStorage, fetch, keepalive = f
   };
   for (const [slug, planned] of Object.entries(actions).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const L = local[slug], R = record.groups[slug];
-    const action = resets[slug] && L?.real && planned !== 'big' ? 'ask' : planned;
+    // A reset asks before this browser's new save replaces the account's. With no copy there, it is a first upload.
+    const action = resets[slug] && server[slug] && L?.real && planned !== 'big' ? 'ask' : planned;
     const justSend = sendOnly && !(settings && slug === SITE);
     if (action === 'take' && justSend) {
       if (keepalive || slug === SITE) continue;
