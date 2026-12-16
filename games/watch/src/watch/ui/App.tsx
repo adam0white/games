@@ -1823,10 +1823,10 @@ export function NightMessages({
       {frame.nightLog.length ? (
         <ol>
           {frame.nightLog
-            .slice()
+            .map((a, at) => ({ ...a, at }))
             .reverse()
-            .map((a, i) => (
-              <li key={`${a.minute}-${frame.nightLog.length - i}`} className={`is-${a.tone ?? 'plain'}`}>
+            .map((a) => (
+              <li key={a.at} className={`is-${a.tone ?? 'plain'}`}>
                 <time>{clockWords(a.minute)}</time>{' '}
                 <span className="w-night-wall">{sectionName(a.section)}</span> {a.text}
               </li>

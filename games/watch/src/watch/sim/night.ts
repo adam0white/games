@@ -457,7 +457,10 @@ export function alert(s: WatchState, a: Omit<Alert, 'minute'>): void {
   const told: Alert = { ...a, tone: toneOf(a), minute: s.minute };
   const again = !a.slowed && s.alerts.some((x) => x.text === a.text && s.minute - x.minute < 20);
   // Every pull of the bell is kept in the record, also when its words are the same.
-  if (s.phase === 'night' && (!again || a.kind === 'bell')) (s.nightLog ??= []).push(told);
+  if (s.phase === 'night' && (!again || a.kind === 'bell')) {
+    s.nightLog ??= [];
+    s.nightLog.push(told);
+  }
   if (again) return;
   s.alerts.push(told);
   if (s.alerts.length > ALERT_KEEP) s.alerts.splice(0, s.alerts.length - ALERT_KEEP);
