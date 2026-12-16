@@ -35,15 +35,18 @@ test('a changed break keeps the chosen cover and the other cooks’ plans', asyn
   await expect(rows.nth(1)).toContainText('Dilek’s planned meal break is 18:35–18:55 at the cold side.');
 });
 
-test('the payment for an order stays on the page while a cook is selected', async ({ page }) => {
+test('a payment is in the till and in the earlier conversations, and not a line of its own', async ({
+  page,
+}) => {
   const s = opened();
   while (!s.tickets.some((ticket) => ticket.status === 'served')) step(s);
   const receipt = s.said.findLast((line) => line.text.endsWith('added to the till.'));
   if (!receipt) throw new Error('Expected a paid order');
   await resume(page, s);
-  await expect(page.locator('#caption')).toContainText(receipt.text);
-  await page.locator('[data-pick="selim"]').click();
-  await expect(page.locator('#caption')).toContainText(receipt.text);
+  await expect(page.locator('.till-bar')).toContainText(`₺${s.till}`);
+  await expect(page.getByText(receipt.text)).toBeHidden();
+  await page.locator('.earlier > summary').click();
+  await expect(page.locator('.earlier').getByText(receipt.text)).toBeVisible();
 });
 
 test('the journal leaves out a line from an earlier night', async ({ page }) => {

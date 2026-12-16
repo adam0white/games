@@ -1,0 +1,267 @@
+/* The drawn kitchen. Cut paper and ink, the same in a light and a dark page. */
+.kitchen-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  background: #f3ecdd;
+  --ink-fixed: #23201b;
+}
+.kitchen-art .limb {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kitchen-art .edge path {
+  fill: #f7f1e3;
+  stroke: #f7f1e3;
+  stroke-linejoin: round;
+}
+.kitchen-art .edge .limb {
+  fill: none;
+}
+.kitchen-art .sky {
+  fill: var(--sky);
+}
+.kitchen-art text {
+  font-family: var(--text);
+  fill: var(--ink-fixed);
+}
+.kitchen-art .sign {
+  font-size: 11px;
+  text-anchor: middle;
+}
+.kitchen-art .alarm {
+  fill: #a82f1d;
+  font-weight: 600;
+}
+.kitchen-art .raw {
+  opacity: 0.6;
+}
+.kitchen-art .flame {
+  fill: #f0913a;
+  stroke: #a8401f;
+  stroke-width: 0.7;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: flicker 0.5s steps(3) infinite alternate;
+}
+.kitchen-art .flame.f1 {
+  animation-delay: -0.2s;
+}
+.kitchen-art .flame.f2 {
+  animation-delay: -0.35s;
+}
+.kitchen-art .nobody {
+  fill: none;
+  stroke: #8d8069;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+}
+.kitchen-art .nobody.wanted {
+  stroke: #a82f1d;
+  stroke-width: 1.7;
+}
+.kitchen-art .wisp {
+  fill: none;
+  stroke: #7d766c;
+  stroke-width: 2;
+  stroke-linecap: round;
+  animation: rise 2.4s steps(8) infinite;
+}
+.kitchen-art .wisp.w1 {
+  animation-delay: -0.8s;
+}
+.kitchen-art .wisp.w2 {
+  animation-delay: -1.6s;
+}
+.kitchen-art .cook .wisp {
+  stroke-width: 0.9;
+}
+.kitchen-art .sweat {
+  fill: #7ea7b8;
+  stroke: var(--ink-fixed);
+  stroke-width: 0.5;
+}
+.kitchen-art .none-left {
+  fill: none;
+  stroke: #a82f1d;
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+}
+
+/* Slips. */
+.kitchen-art .slip-drawn .table {
+  font-size: 17px;
+  font-weight: 600;
+}
+.kitchen-art .made {
+  fill: #3f6a36;
+  stroke: #3f6a36;
+}
+.kitchen-art .owed {
+  fill: #fffaf0;
+  stroke: var(--ink-fixed);
+}
+.kitchen-art .owes,
+.kitchen-art .count {
+  font-size: 12px;
+  font-weight: 700;
+}
+.kitchen-art .done {
+  opacity: 0.55;
+}
+.kitchen-art .tick {
+  fill: none;
+  stroke: #2f5a2a;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kitchen-art .wait-all,
+.kitchen-art .wait-left {
+  fill: none;
+  stroke: #d8ccb3;
+  stroke-width: 4;
+}
+.kitchen-art .wait-left {
+  stroke: #5f8148;
+}
+.kitchen-art .low .wait-left {
+  stroke: #c2412d;
+}
+.kitchen-art .leaving {
+  transform-box: fill-box;
+  transform-origin: top;
+  animation: shake 0.5s steps(4) infinite alternate;
+}
+
+.kitchen-art .served-plate {
+  fill: #fbf7ec;
+  stroke: var(--ink-fixed);
+  stroke-width: 1.2;
+}
+
+/* People. */
+.kitchen-art .cook,
+.kitchen-art .name {
+  cursor: pointer;
+}
+.kitchen-art .hit {
+  fill: transparent;
+}
+.kitchen-art .cook.hidden > g {
+  visibility: hidden;
+}
+.kitchen-art .name rect {
+  fill: #fffaf0;
+  stroke: var(--mine);
+  stroke-width: 1.8;
+}
+.kitchen-art .name text {
+  font: 600 12px var(--text);
+  text-anchor: middle;
+}
+.kitchen-art .name.selected rect {
+  fill: var(--mine);
+}
+.kitchen-art .name.selected text {
+  fill: #fffaf0;
+}
+.kitchen-art .mark path {
+  fill: #fffaf0;
+  stroke: var(--ink-fixed);
+  stroke-width: 1.1;
+}
+.kitchen-art .mark .dots {
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.kitchen-art .mark.asks path {
+  fill: #c2412d;
+}
+.kitchen-art .mark.asks text {
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: #fffaf0;
+}
+.kitchen-art .work:not(.walking) .hand-near {
+  transform-origin: 0 -9px;
+  animation: work 0.55s steps(3) infinite alternate;
+}
+.kitchen-art .work.rushed:not(.walking) .hand-near {
+  animation-duration: 0.24s;
+}
+.kitchen-art .walking .leg-f,
+.kitchen-art .walking .leg-b {
+  transform-origin: 0 -15px;
+  animation: stride 0.3s steps(3) infinite alternate;
+}
+.kitchen-art .walking .leg-b {
+  animation-direction: alternate-reverse;
+}
+.kitchen-art .walking.turned > g {
+  scale: -1 1;
+}
+@keyframes flicker {
+  from {
+    transform: scaleY(0.75);
+  }
+  to {
+    transform: scaleY(1.15);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0.85;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes work {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(13deg);
+  }
+}
+@keyframes stride {
+  from {
+    transform: rotate(-24deg);
+  }
+  to {
+    transform: rotate(24deg);
+  }
+}
+@keyframes shake {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2deg);
+  }
+}
+.kitchen-art.rest * {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kitchen-art * {
+    animation: none !important;
+  }
+}
+.kitchen-art.rest .wisp {
+  opacity: 0.7;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .kitchen-art {
+    opacity: 0.86;
+  }
+}
+:root[data-theme="dark"] .kitchen-art {
+  opacity: 0.86;
+}

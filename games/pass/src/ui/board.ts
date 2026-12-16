@@ -153,7 +153,20 @@ export function plannedBreakText(s: GameState, rows: readonly BoardRow[], row: B
     borrowed && borrowed.station !== row.station
       ? `If ${cover} takes over, they leave the ${place[borrowed.station]}; that station may need cover too.`
       : '';
+  const then = others.length
+    ? `${others.map((other) => nameOf(s, other.cook)).join(' and ')} ${others.length === 1 ? 'stays' : 'stay'} at the ${station}.`
+    : !cover
+      ? row.station === 'dish'
+        ? 'Then the dishes wait.'
+        : `Then nobody is at the ${station}.`
+      : answer?.accepted && answer.coverAccepted === true
+        ? `${cover} takes over.`
+        : answer?.coverAccepted === false
+          ? `${cover} did not agree to take over.`
+          : `You will ask ${cover} to take over.`;
   return {
+    /** The whole plan of one cook on the page before service. The rest is in `gap`. */
+    short: `Works at the ${station}. Eats ${interval}. ${then}`,
     gap: [prefix, relief, staffing, tradeoff].filter(Boolean).join(' '),
     rush: overlaps(row.breakAt, 20, RUSH_FROM, RUSH_TO)
       ? `${name}’s planned meal break (${interval}) overlaps the rush (${hhmm(RUSH_FROM)}–${hhmm(RUSH_TO)}) at the ${station}.`

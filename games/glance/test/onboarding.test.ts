@@ -713,3 +713,56 @@ it('offers all implemented scenes in every ordinary new game without feature swi
   expect(state(debug).outcomes).toBeDefined();
   expect(state(debug).privateScenes).toBeDefined();
 });
+
+it('says at once that a new game is being prepared, and takes no second press', async () => {
+  const { Continuity } = await import('../src/continuity.ts');
+  let refuse!: (error: Error) => void;
+  const fresh = vi.spyOn(Continuity.prototype, 'fresh').mockImplementation(
+    () =>
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+  );
+  await boot();
+  const button = required(document.getElementById('new')) as HTMLButtonElement;
+  button.click();
+  expect(button.textContent).toBe('Preparing the first night…');
+  expect(button.disabled).toBe(true);
+  button.click();
+  expect(fresh).toHaveBeenCalledTimes(1);
+  refuse(new Error('The game changed.'));
+  await vi.waitFor(() => expect(document.querySelector('#start-error')).not.toBeNull(), { timeout: 20_000 });
+  await vi.waitFor(() => expect(button.disabled).toBe(false), { timeout: 20_000 });
+  expect(button.textContent).toBe('Start game');
+});
+
+it.each([0, 1])(
+  'offers saved preparations on the failure page only when there are some: %s',
+  async (count) => {
+    const { Continuity } = await import('../src/continuity.ts');
+    vi.spyOn(Continuity.prototype, 'fresh').mockRejectedValue(new Error('The game changed.'));
+    const pending = vi
+      .spyOn(Continuity.prototype, 'pendingPreparations')
+      .mockResolvedValue(Array.from({ length: count }, () => ({ id: 'one' })) as never);
+    await boot();
+    await click('new');
+    await vi.waitFor(() => expect(document.querySelector('#start-error')).not.toBeNull(), {
+      timeout: 20_000,
+    });
+    await Promise.all(pending.mock.results.map((r) => r.value));
+    await Promise.resolve();
+    expect((document.querySelector('#start-error')?.textContent ?? '').includes('Review saved')).toBe(
+      count > 0,
+    );
+  },
+);
+
+it('names nobody on the title page, and says how to ask and insist on the first night', async () => {
+  await boot();
+  expect(document.body.textContent).not.toMatch(/Life during|Dai|Bilal|Nerys|Wren/);
+  await click('new');
+  await vi.waitFor(
+    () => expect(document.querySelector('.first-call')?.textContent).toContain('Hold it to insist.'),
+    { timeout: 20_000 },
+  );
+});
