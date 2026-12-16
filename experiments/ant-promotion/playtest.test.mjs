@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { createContext, runInContext } from 'node:vm';
+import { stick } from '../kit/stick.js';
+import * as MW from './meadow.js';
+import { ANT } from './sim.js';
+
+const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
+const page = read('./index.html');
+function section(source, from, to) {
+  const start = source.indexOf(from), end = source.indexOf(to, start + 1);
+  assert.ok(start >= 0 && end > start, `missing section ${from}`);
+  return source.slice(start, end);
+}
+
+function harness(search = '', webdriver = false) {
+  const window = new EventTarget(), cv = new EventTarget(), elements = new Map(), writes = new Map(), starts = [];
+  const $ = id => {
+    if (!elements.has(id)) elements.set(id, Object.assign(new EventTarget(), { style: {} }));
+    return elements.get(id);
+  };
+  const send = (target, type, fields) => target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), fields));
+  let real = 100, callbacks = [], steps = 0;
+  const noop = () => {};
+  const sandbox = createContext({
+    $, cv, stick, MW, location: { search }, navigator: { webdriver }, URLSearchParams,
+    performance: { now: () => real }, requestAnimationFrame: fn => callbacks.push(fn),
+    readJson: (key, fallback = null) => writes.has(key) ? JSON.parse(writes.get(key)) : fallback,
+    writeJson: (key, data) => writes.set(key, JSON.stringify(data)),
+    lab: () => ({ start: info => starts.push({ ...info }), event: noop, notice: noop, toggle: noop }),
+    document: { addEventListener: noop, getElementById: $ }, addEventListener: window.addEventListener.bind(window),
+    hubLink: noop, hint: () => ({ done: () => writes.set('hint', '1'), dispose: noop }), t: key => key, lang: () => 'en',
+    matchMedia: () => ({ matches: true }), W: 1200, H: 800,
+    KEY: 'save', COVER_KEY: 'cover', save: { look: 1, xp: 1, seen: ['Ant'] }, ownLook: 1, loadedSave: {},
+    mode: 'play', s: { player: { xp: 1, stack: [ANT] }, mobs: [], events: [] }, level: () => 1, me: () => ({ name: 'Ant' }),
+    show: name => { sandbox.mode = name; }, say: noop, portrait: noop, draw: noop, isLiving: () => false,
+    step: s => { s.tick = ++steps; s.events = [{ t: 'coverTeach' }]; }, powerButton: noop,
+    practice: null, dying: 0, last: 0, acc: 0, floats: [], bits: [], flash: 0, glow: 0, beam: 0, shake: 0,
+    pendingOffer: false, sayTimer: 0, bubble: null, work: [], hideWas: false, keys: new Set(), wantPower: false,
+  });
+  const run = code => runInContext(code, sandbox);
+  run(read('../kit/pause.js').replaceAll('export ', ''));
+  const meadow = read('./meadow-page.js').replace(/^(?:import |export \{).*\n/gm, '').replace('export function', 'function');
+  run(`{
+    ${meadow}
+    globalThis.meadowPage = meadowPage;
+  }`);
+  run(section(page, 'const rec = lab(', '\nfunction skins()'));
+  run(section(page, 'const progressKeys =', '\nlet arrowTo'));
+  run(section(page, '// ---------- input:', '// The power button'));
+  run(section(page, 'function input() {', '// ---------- drawing'));
+  run(section(page, 'function frame(now)', '// ---------- language:'));
+  return {
+    run, starts, writes, get steps() { return steps; },
+    tick(ms) { real += ms; const frame = callbacks.shift(); frame(real); },
+    start() { send($('continue'), 'click'); run('requestAnimationFrame(frame)'); },
+    point(type, x, y, fields = {}) { send(cv, type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, ...fields }); },
+    key(type, key, repeat = false) { send(window, type, { key, repeat }); },
+    input: () => ({ ...run('input()') }),
+  };
+}
+
+test('Ant Promotion scales both game time sources and marks the life record only with both switches', () => {
+  for (const [query, pace, driven] of [
+    ['?labRunSource=agent&labPace=0.5', 0.5],
+    ['?labPace=0.5', 1], ['?labPace=0.5', 1, true], ['?labRunSource=agent', 1],
+    ['?labRunSource=agent&labPace=0.01', 1], ['', 1],
+  ]) {
+    const h = harness(query, driven);
+    const before = h.run('performance.now()');
+    h.start(); h.tick(20);
+    for (let i = 0; i < 10; i++) h.tick(20);
+    assert.equal(h.run('performance.now()') - before, 220 * pace, query);
+    assert.equal(h.starts[0].labPace, pace < 1 ? pace : undefined, query);
+    assert.equal(h.steps, pace === 0.5 ? 6 : 12, query);
+  }
+});
+
+test('a slowed life cannot persist a promotion, cover lesson, steering hint or meadow run', () => {
+  for (const slowed of [true, false]) {
+    const h = harness(slowed ? '?labRunSource=agent&labPace=0.5' : '?labPace=0.5');
+    h.start(); h.key('keydown', 'ArrowRight'); h.tick(50); h.tick(50);
+    h.run(`save.stack = [0, 1]; save.seen.push(1); store(); mp.tally.time = MW.MIN_RUN; mp.end('leave');`);
+    assert.deepEqual([...h.writes.keys()].sort(), slowed ? [] : ['cover', 'hint', MW.MEADOW_KEY, 'save'].sort());
+  }
+});
+
+test('saving a preference from a slowed page keeps the stored animal and book', () => {
+  const h = harness('?labRunSource=agent&labPace=0.5');
+  const original = { stack: [ANT], seen: [ANT], xp: 9 };
+  h.writes.set('save', JSON.stringify(original));
+  h.run('save.stack = [3, 4]; save.seen = [3, 4]; save.xp = 0; store({ sound: false }); store();');
+  assert.deepEqual(JSON.parse(h.writes.get('save')), { look: 1, ...original, sound: false });
+});
+
+test('a desktop press steers immediately, movement reclaims steering, and release stops it', () => {
+  const h = harness();
+  h.point('pointermove', 850, 400);
+  assert.deepEqual(h.input(), { x: 0, y: 0 });
+  h.point('pointerdown', 850, 400);
+  assert.deepEqual(h.input(), { x: 1, y: 0 });
+  h.key('keydown', 'ArrowLeft');
+  assert.deepEqual(h.input(), { x: -1, y: 0 });
+  h.point('pointermove', 600, 150);
+  h.key('keydown', 'ArrowLeft', true);
+  assert.deepEqual(h.input(), { x: 0, y: -1 });
+  h.point('pointerup', 600, 150);
+  assert.deepEqual(h.input(), { x: 0, y: 0 });
+  h.key('keyup', 'ArrowLeft'); h.key('keydown', 'd');
+  assert.deepEqual(h.input(), { x: 1, y: 0 });
+  h.key('keyup', 'd');
+  h.point('pointerdown', 850, 400, { button: 2 });
+  assert.deepEqual(h.input(), { x: 0, y: 0 });
+  h.point('pointerdown', 850, 400); h.point('lostpointercapture', 850, 400);
+  assert.deepEqual(h.input(), { x: 0, y: 0 });
+  h.run("mode = 'menu'"); h.point('pointerdown', 850, 400);
+  assert.deepEqual(h.input(), { x: 0, y: 0 });
+});
+
+test('touch still uses the floating stick, keeps its first finger, and drops on cancellation', () => {
+  const h = harness(), finger = { pointerType: 'touch' };
+  h.point('pointerdown', 200, 300, finger);
+  assert.deepEqual(h.input(), { x: 0, y: 0 });
+  h.point('pointerdown', 800, 300, { ...finger, pointerId: 2 });
+  h.point('pointermove', 255, 300, finger);
+  assert.deepEqual(h.input(), { x: 1, y: 0 });
+  h.point('pointercancel', 255, 300, finger);
+  assert.deepEqual(h.input(), { x: 0, y: 0 });
+});

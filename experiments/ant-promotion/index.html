@@ -203,7 +203,7 @@
 <div id="how" class="screen"><div>
   <h2 data-i18n="howToPlay">How to play</h2>
   <ul>
-    <li>Drag anywhere to walk. On a keyboard use the arrow keys or WASD.</li>
+    <li>Hold the left mouse button on the field to walk toward the pointer. On a touchscreen, drag to walk. On a keyboard, use the arrow keys or WASD.</li>
     <li>Every animal has a power number over its head. So do you.</li>
     <li><span class="g">Green number</span>: weaker than you. Touch it to eat it.</li>
     <li><span class="r">Red number</span>: stronger than you. Touch it and you die.</li>
@@ -261,11 +261,11 @@ import { FORMS, ANT, WORLD, TOP, sightOf, sightWords, create, step, choose, revi
 import { sightCut } from './cover.js';
 import { rocks2d, grassUnder, grassOver, eyes2d, hiddenFromPlayer, playerHidden, rocks3d, grass3d, eyes3d } from './cover-draw.js'; // rocks and tall grass, from level 4
 import { drawForm, setLook, LOOKS } from './art.js';
-import { create3D } from './look3d.js';
+import { create3D, CAMERA_PITCH } from './look3d.js';
 import { living, portraitLiving } from './living.js'; // look 4: animals on rigs
 import { readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
-import { onLeave, isPauseKey } from '../kit/pause.js';
+import { onLeave, isPauseKey, slowPace } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { langLabel, langAsk } from '../kit/lang.js';
 import { stick } from '../kit/stick.js';
@@ -321,7 +321,7 @@ function refreshProgress() {
   savedProgress = snapshot;
 }
 function store(preference) {
-  if (practice) return;
+  if (practice || (labPace < 1 && !preference)) return;
   const latest = readJson(KEY, {});
   if (preference) { if (preference.look !== undefined) ownLook = preference.look; writeJson(KEY, { look: ownLook, ...latest, ...preference }); return; }
   const next = { look: ownLook, ...latest }; // the first save must hold the look, or the next visit would take this player for an older one
@@ -447,7 +447,9 @@ function start(fresh) {
   s = create(Number(query.get('seed')) || (Math.random() * 1e9 | 0), save.stack, save.xp, SPAWN_WEIGHTS, !!save.wild, save.nem?.sim, save.old, { cover: query.get('cover') !== '0', teach: !readJson(COVER_KEY, null)?.taught, meadow: mp.world() });
   if (save.nem && !s.nemesis) { save.nem = null; store(); }
   L4.clear(); floats.length = 0; bits.length = 0; flash = 0; glow = 0; beam = 0; bubble = null; noticeAt = -99; riseNow = false; pendingOffer = false; offerAt = 0; hud(); show('play');
-  say(retired ? t('oldStart') : level(s) === 1 ? t('firstSay') : t('youAre', nameVars(me(s).name)));
+  const mouseIntro = level(s) === 1 && mouseDevice.matches;
+  const message = retired ? t('oldStart') : level(s) === 1 ? t('firstSay') : t('youAre', nameVars(me(s).name));
+  say(mouseIntro ? `${t('mouseHint')} ${message}` : message, mouseIntro ? 4 : 2.6);
   if (save.nem) speakLine(save.nem.persona.lines.notice, 'notice', 3000); // it remembers you
 }
 function hud() {
@@ -536,7 +538,9 @@ const practicePick = () => { practicePicker($('practiceList'), portrait, F => { 
 $('toPractice').onclick = practicePick; $('practiceOther').onclick = practicePick;
 $('winOn').onclick = () => show('play'); $('winNew').onclick = () => { save.stack = s.player.stack.slice(); start(true); };
 // Lab recording (experiments/kit/lab.js): the notice on the menu, the switch on the pause card, each life, promotions and skins.
-const rec = lab('ant-promotion', { notice: 'b' }), notice = rec.notice($('menu').firstElementChild), recToggle = rec.toggle($('paused').firstElementChild);
+const rec = lab('ant-promotion', { notice: 'b' });
+const labPace = slowPace(rec);
+const notice = rec.notice($('menu').firstElementChild), recToggle = rec.toggle($('paused').firstElementChild);
 // A player who came straight here from a shared link finds the other games (kit/home.js); from the all-games page it goes back.
 for (const id of ['menu', 'dead', 'win']) hubLink($(id).firstElementChild, { lang });
 const life = () => s ? { level: level(s), form: me(s).name, xp: s.player.xp } : null;
@@ -544,7 +548,7 @@ for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winOn', 'winNew']) $(
 document.addEventListener('click', e => { if (e.target.closest?.('.toMenu')) rec.end('menu', life()); }, true);
 $('opts').addEventListener('click', e => { if (e.target.closest('.opt')) rec.event('promote', life()); });
 $('skins').addEventListener('click', e => { if (e.target.closest('button:not(.back)')) rec.event('skin', save.skin); });
-const mp = meadowPage({ show, say, portrait, rec, mode: () => mode }); // the evolving meadow: its runs, card, field guide and marks
+const mp = meadowPage({ show, say, portrait, rec, mode: () => mode, persist: labPace === 1 });
 
 function skins() {
   const cs = $('colours'), ps = $('patterns'); cs.textContent = ps.textContent = '';
@@ -553,19 +557,32 @@ function skins() {
   portrait($('skinView'), FORMS[ANT], 40);
 }
 
-// ---------- input: drag from where the finger lands; the distance dragged sets the speed
+// ---------- input: touch drags a floating stick; a held mouse steers from the centre of the field
 const pad = stick(cv, { when: () => mode === 'play', reach: 55, leash: 70, dead: 0.15 }); // experiments/kit/stick.js
-const steerHint = hint(cv, { kind: 'stick', key: 'ant-promotion:hint', when: () => mode === 'play', played: readJson(KEY) !== null, label: t('hint'), manual: true });
+const mouseDevice = matchMedia('(hover: hover) and (pointer: fine)'), touchDevice = matchMedia('(any-pointer: coarse)');
+const steerHint = hint(cv, { kind: 'stick', key: 'ant-promotion:hint', when: () => mode === 'play' && (!mouseDevice.matches || touchDevice.matches), played: readJson(KEY) !== null, label: t('hint'), manual: true });
+const movementKeys = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's']);
+let pointerSteers = false, pointerIsMouse = false, pointerYScale = 1;
+cv.addEventListener('pointerdown', e => {
+  if (pad.touch?.id !== e.pointerId) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) { pad.drop(); return; }
+  pointerIsMouse = e.pointerType === 'mouse';
+  pointerSteers = true;
+});
+cv.addEventListener('pointermove', e => { if (pad.touch?.id === e.pointerId) pointerSteers = true; });
 addEventListener('keydown', e => {
   if (isPauseKey(e)) {
     if (e.repeat) return;
     if (mode === 'play') show('paused'); else if (mode === 'paused') show('play');
     return;
   }
-  keys.add(e.key.toLowerCase()); if (e.key.startsWith('Arrow')) e.preventDefault();
+  const key = e.key.toLowerCase();
+  if (!movementKeys.has(key)) return;
+  if (!keys.has(key) && !e.repeat) pointerSteers = false;
+  keys.add(key); if (e.key.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+addEventListener('blur', () => { keys.clear(); if (pointerIsMouse) pad.drop(); });
 onLeave(() => { if (mode === 'play') show('paused'); }); // another app, a call, a locked phone, another window
 addEventListener('contextmenu', e => e.preventDefault());
 // The power button (and Space): asks the sim to use the animal's power on the next step.
@@ -604,10 +621,19 @@ function fitPower(b) {
   }
 }
 function input() {
-  let { x, y } = pad.vector();
-  if (keys.has('arrowleft') || keys.has('a')) x -= 1; if (keys.has('arrowright') || keys.has('d')) x += 1;
-  if (keys.has('arrowup') || keys.has('w')) y -= 1; if (keys.has('arrowdown') || keys.has('s')) y += 1;
-  if (mode === 'play' && (x || y)) steerHint.done();
+  let x = 0, y = 0;
+  if (pointerSteers) {
+    if (!pointerIsMouse) ({ x, y } = pad.vector());
+    else if (pad.touch) {
+      x = pad.touch.x - W / 2; y = pad.touch.y - H / 2;
+      if (Math.hypot(x, y) < 8) x = y = 0;
+      else { y *= pointerYScale; const reach = Math.max(55, Math.hypot(x, y)); x /= reach; y /= reach; }
+    }
+  } else {
+    if (keys.has('arrowleft') || keys.has('a')) x -= 1; if (keys.has('arrowright') || keys.has('d')) x += 1;
+    if (keys.has('arrowup') || keys.has('w')) y -= 1; if (keys.has('arrowdown') || keys.has('s')) y += 1;
+  }
+  if (mode === 'play' && (x || y)) { if (labPace < 1) steerHint.dispose(); else steerHint.done(); }
   return { x, y };
 }
 
@@ -746,6 +772,7 @@ const OLD_COLOUR = '#b9a8ff'; let oldTaught = false; // the first skill of a vis
 function draw(now) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const three = !!s && use3d(), scene = !s && mode === 'menu' && !!G; $('gl').style.display = three && save.look === 3 ? 'block' : 'none';
+  pointerYScale = three ? 1 / Math.sin(CAMERA_PITCH) : 1; // undo the camera's ground-plane foreshortening
   $('garden').style.display = scene || three && save.look === 5 ? 'block' : 'none'; if (scene !== titled) { titled = scene; document.body.classList.toggle('title', scene); document.body.classList.toggle('scene', scene); }
   if (scene) { g.clearRect(0, 0, W, H); const c = $('garden'); titleCast ??= casting(); G.title(now, c.clientWidth, c.clientHeight, ...titleCast); return; }
   hudBottom = $('hud').getBoundingClientRect().bottom + 13; // and the height of the digits
@@ -857,7 +884,7 @@ function overlay(edge, p, view) {
   if (beam > 0) lightBeam(view.me);
   if (flash > 0) { g.fillStyle = `rgba(200,20,10,${0.45 * flash})`; g.fillRect(0, 0, W, H); }
   if (glow > 0 && glowColour) { g.globalAlpha = 0.35 * glow; g.fillStyle = glowColour; g.fillRect(0, 0, W, H); g.globalAlpha = 1; } // the rival was eaten
-  const joy = pad.touch; if (joy && mode === 'play') {
+  const joy = pad.touch; if (joy && !pointerIsMouse && mode === 'play') {
     g.globalAlpha = 0.35; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(joy.ox, joy.oy, 55, 0, 7); g.stroke();
     g.fillStyle = '#fff'; g.beginPath(); g.arc(joy.x, joy.y, 22, 0, 7); g.fill(); g.globalAlpha = 1;
   }
@@ -991,7 +1018,7 @@ function frame(now) {
       if (isLiving()) { for (const e of s.events) L4.event(e, s); L4.step(s, W / zoom / 2 + 300, H / zoom / 2 + 300); } // the rigs walk at the sim's own step
       if (!practice) mp.tick(s); // the meadow watches the run; a death or a long life ends it. Practice is not a run.
       for (const e of s.events) {
-        if (e.t === 'coverTeach' && !practice) writeJson(COVER_KEY, { taught: true }); // shown once: later climbs meet rocks without the staged hunter
+        if (e.t === 'coverTeach' && !practice && labPace === 1) writeJson(COVER_KEY, { taught: true }); // shown once: later climbs meet rocks without the staged hunter
         if (e.t === 'eat') {
           const M = FORMS.find(f => f.name === e.name);
           streak = now - streakAt < 4000 ? streak + 1 : 1; streakAt = biteAt = now; buzz(12);

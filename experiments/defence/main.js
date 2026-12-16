@@ -309,14 +309,19 @@ let trainingLogged = false, trainingFinished = false;
 function trainingLabels() {
   const a = lesson?.action;
   if (a?.t !== 'preview') previewRead = false;
-  const kind = a?.kind ? t('open_' + a.kind) : '';
-  let target = null, point = null, key = lesson?.key;
-  if (a?.t === 'open' || a?.t === 'grow' || a?.t === 'signal' || a?.t === 'swap') {
+  let kind = a?.kind ? t('open_' + a.kind) : '';
+  let target = null, point = null, key = lesson?.key, cost = lesson?.cost;
+  if (lesson && pending?.t === 'open' && sel !== null && !s.pools[sel]) {
+    kind = t('open_' + pending.kind);
+    target = 'p_' + pending.kind;
+    cost = COST[pending.kind] - s.prot;
+    key = cost > 0 ? 'open_short' : 'open_again';
+  } else if (a?.t === 'open' || a?.t === 'grow' || a?.t === 'signal' || a?.t === 'swap') {
     if (sel !== a.n) {
       point = site().niches[a.n];
       key = a.t === 'open' ? 'spot' : `select_${a.t}`;
     } else if (a.t === 'open') {
-      target = 'p_' + a.kind; key = pending?.kind === a.kind ? 'open_again' : 'open';
+      target = 'p_' + a.kind; key = twoTap() ? 'open_preview' : 'open';
     } else if (a.t === 'grow') {
       target = changing() ? 'p_swap' : a.br === 'b' ? 'p_growb' : 'p_grow';
       key = changing() ? 'close_change' : pending?.t === 'grow' && pending.br === (a.br ?? 'a') ? 'grow_again' : key;
@@ -350,7 +355,7 @@ function trainingLabels() {
   const list = previewRead && a?.t === 'preview' ? Object.entries(explain.ahead(s, 1).reduce((kinds, foe) => {
     kinds[foe.k] = (kinds[foe.k] ?? 0) + foe.n; return kinds;
   }, {})).map(([k, n]) => `${n} ${t('k_' + k)}`).join(' · ') : '';
-  const text = key ? t('training_' + key, { kind, list, n: GUARD.secs, bonus: callBonus(s), cost: lesson.cost, growth: a?.t === 'grow' ? facts(explain.growth(s.pools[a.n].kind, s.pools[a.n].lv, a.br ?? 'a')) : '' }) : '';
+  const text = key ? t('training_' + key, { kind, list, n: GUARD.secs, bonus: callBonus(s), cost, growth: a?.t === 'grow' ? facts(explain.growth(s.pools[a.n].kind, s.pools[a.n].lv, a.br ?? 'a')) : '' }) : '';
   if (text !== trainingText) { trainingText = text; $('trainingText').textContent = text; }
   trainingPoint = point;
 }
