@@ -97,11 +97,14 @@ test('Exile gives local evidence only when Unity confirms play started', async t
   assert.deepEqual(stickerGames(storeOf(Object.fromEntries(data)), GAMES, []).map(g => g.slug), ['exile'], 'a finished run does');
 });
 
-test('the rooms leave server game start evidence to the games', () => {
+test('the rooms leave server game start evidence to the games', t => {
   const rooms = readFileSync(new URL('../experiments/all/rooms.js', import.meta.url), 'utf8');
   assert.doesNotMatch(rooms, /hub:opened/);
   assert.doesNotMatch(rooms, /homeDepart(?:ure|ed)|homeReturned/);
-  for (const name of ['homeDeparture', 'homeDeparted', 'homeReturned']) assert.ok(!(name in home), name);
+  // An old rooms.js in the offline cache still imports the three by name: they must exist and record nothing.
+  const data = resultStore(t);
+  for (const name of ['homeDeparture', 'homeDeparted', 'homeReturned']) assert.ok(!home[name]({ slug: 'haul', back: true, fromOld: true }), name);
+  assert.equal(data.get('hub:results'), undefined);
 });
 
 test("Lantern's menu and result links follow Picnic's address even with a run entry in history", t => {

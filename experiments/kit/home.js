@@ -100,6 +100,11 @@ export function homeResult(slug, outcome) { return writeResult(slug, String(outc
 // A game confirmed that play started. Keep the finished-run and win counts.
 export function homePlay(slug, now) { return writeResult(slug, 'started', { started: true, now }); }
 
+// A rooms.js kept offline by the service worker may still import these three by name. Remove them after 2027-02-01.
+export const homeDeparture = () => null;
+export const homeDeparted = () => {};
+export const homeReturned = () => false;
+
 // A run started on this page is kept in the home's key `hub:opened` ({ <slug>: 'YYYY-MM-DD' | ms }, the form
 // small/marks.js markOpened writes: the UTC day). An entry already there is left as it is.
 export function homeStarted(slug, now = Date.now()) {

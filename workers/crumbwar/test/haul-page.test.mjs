@@ -17,7 +17,7 @@ function storage(initial = {}) {
     removeItem: (k) => map.delete(k),
   };
 }
-async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, changedHome = false, noSettings = false, beaten = [], earlyTimer = 0, offline = false, scriptedPractice = false } = {}) {
+async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, changedHome = false, noSettings = false, beaten = [], earlyTimer = 0, offline = false, scriptedPractice = false, homeModule } = {}) {
   let releaseKit, animationFrame;
   const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
   const rings = [], loads = [], nests = [];
@@ -265,6 +265,7 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
   }
   const hooks = registerHooks({
     resolve(spec, context, next) {
+      if (homeModule && ["/kit/home.js", "../../kit/home.js"].includes(spec)) return homeModule();
       if (spec === "./practice-transport.js" && scriptedPractice) {
         // These renderer cases need exact seats, rope events or round numbers.
         const path = new URL("../public/haul/play/transport.js", import.meta.url).href;
@@ -506,12 +507,15 @@ test("Haul practice writes on the first frame and refreshes on a round after rel
     ws.receive({ kind: "welcome", room: "table", token: "token", seat: 0 });
     assert.equal(p.local.getItem(key), null, "waiting for the first live frame");
     frame(ws, createHaul(1), 1);
+    await Promise.resolve();
     saved = p.local.getItem(key);
     assert.deepEqual(JSON.parse(saved), { haul: { runs: 0, wins: 0, last: "started", at: first, wonAt: 0 } });
     now += 1000;
     frame(ws, createHaul(1), 1);
+    await Promise.resolve();
     assert.equal(p.local.getItem(key), saved, "another frame in the same round does not write");
     frame(ws, createHaul(2, { round: 2 }), 2);
+    await Promise.resolve();
     assert.equal(JSON.parse(p.local.getItem(key)).haul.at, now, "a rematch writes on its first frame");
     saved = p.local.getItem(key);
   });
@@ -523,6 +527,42 @@ test("Haul practice writes on the first frame and refreshes on a round after rel
   });
 });
 
+test("Haul starts with home.js missing or older", async t => {
+  for (const label of ["missing file", "missing export"]) await t.test(label, async t => {
+    let imports = 0;
+    const homeModule = () => {
+      imports++;
+      if (label === "missing file") throw new Error("home.js unavailable");
+      return { shortCircuit: true, url: "data:text/javascript,export const home = () => {}" };
+    };
+    const p = await page(t, { search: "?mode=practice", homeModule });
+    await p.waitForPracticeFrame();
+    assert.equal(p.doc.getElementById("allocation").disabled, false);
+    assert.equal(p.local.getItem("hub:results"), null);
+    assert.equal(imports, 1);
+  });
+});
+
+test("Haul starts before home.js loads and saves the original start time", async t => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
+  Object.defineProperty(globalThis, "haulHomeGate", { value: gate, configurable: true });
+  t.after(() => { release(); delete globalThis.haulHomeGate; });
+  const path = new URL("../../../experiments/kit/home.js", import.meta.url).href;
+  const url = "data:text/javascript," + encodeURIComponent(`await globalThis.haulHomeGate; export { homePlay } from ${JSON.stringify(path)};`);
+  const p = await page(t, { search: "?mode=practice", homeModule: () => ({ shortCircuit: true, url }) });
+  await p.waitForPracticeFrame();
+  assert.equal(p.doc.getElementById("allocation").disabled, false);
+  assert.equal(p.local.getItem("hub:results"), null);
+  now = 2000;
+  release();
+  await import(url);
+  await Promise.resolve();
+  assert.equal(JSON.parse(p.local.getItem("hub:results")).haul.at, 1000);
+});
+
 test("a failed home result write leaves Haul practice playable", async t => {
   const p = await page(t, { search: "?lang=en", scriptedPractice: true });
   const set = p.local.setItem;
@@ -532,6 +572,7 @@ test("a failed home result write leaves Haul practice playable", async t => {
   });
   p.click("practice");
   enter(p, p.sockets[0]);
+  await Promise.resolve();
   assert.ok(write.mock.calls.some(call => call.arguments[0] === "hub:results"));
   assert.equal(p.doc.getElementById("allocation").disabled, false);
 });
@@ -1202,6 +1243,7 @@ test("a settled Arena round records ranked eligibility without its match or lobb
   ws.receive({ kind: "waiting" });
   assert.equal(p.local.getItem("hub:results"), null, "an assigned ranked seat is still waiting");
   frame(ws, state, 1);
+  await Promise.resolve();
   assert.equal(JSON.parse(p.local.getItem("hub:results")).haul.last, "started");
   ws.receive({ kind: "result", reason: "forfeit", winner: 0 });
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
@@ -1347,6 +1389,7 @@ test("a reserved bot has its own scoreboard name and opening habit before the fi
   ws.receive({ kind: "welcome", seat: 0, mode: "practice" });
   assert.equal(p.local.getItem("hub:results"), null);
   ws.receive(packFrame(createHaul(1), 1, [true, false], []));
+  await Promise.resolve();
   assert.equal(JSON.parse(p.local.getItem("hub:results")).haul.last, "started");
 });
 
