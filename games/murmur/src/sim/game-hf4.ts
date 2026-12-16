@@ -47,8 +47,9 @@ import { previewChoice } from './hf4-preview.ts';
 import { readDilan } from './hf4-read.ts';
 import { checkpointMurmur, restoreMurmur } from './hf4-session.ts';
 import { settleMurmur } from './hf4-world.ts';
-import { LAST_DAY, momentById, momentsOf, WEEK_TWO_LAST_DAY } from './moments.ts';
+import { LAST_DAY, momentById, momentsOf, STORY_LAST_DAY, WEEK_TWO_LAST_DAY } from './moments.ts';
 import * as weekTwo from './week2.ts';
+import { thirdWeekNote, thirdWeekThreads } from './week3.ts';
 
 export { GAME_VERSION, isEdition } from './edition.ts';
 
@@ -534,8 +535,8 @@ function apply(s: GameState, inp: Input) {
     return;
   }
   if (inp.kind === 'next') {
-    if (s.phase === 'end' && s.day === LAST_DAY) {
-      startWeekTwo(s);
+    if (canAnotherWeek(s)) {
+      startNextWeek(s);
       return;
     }
     if (s.phase === 'evening') nextDay(s);
@@ -909,9 +910,31 @@ function routine(s: GameState): Block[] {
   blocks.push({ from: leave, to: leave + 22, aff: offer('commute', { placeId: 'bus' }) });
   blocks.push(work(leave + 22, t(12, 40)));
   // A lunch without a card is an ordinary meal.
-  if (s.day === 3 || (s.day >= 8 && s.day !== 12)) blocks.push(meal(t(12, 40), t(13, 5)));
+  if (s.day === 3 || (s.day >= 8 && s.day !== 12 && s.day !== 17)) blocks.push(meal(t(12, 40), t(13, 5)));
   // Friday of week two: leaving at the close card (17:10) catches the 17:15 bus, home by 17:40.
   const earlyBus = s.day === 12 && s.flags.w2?.earlyBus === true;
+  // Week three ends depot work only after a completed closing choice. The commute still takes 25 minutes.
+  const closeAt = s.day === 19 ? s.flags.w3?.closeAt : undefined;
+  if (typeof closeAt === 'number') {
+    const busAt = Math.max(t(17, 20), closeAt);
+    blocks.push(work(t(13, 5), t(17, 10)));
+    blocks.push({ from: busAt, to: busAt + 25, aff: offer('commute', { placeId: 'bus' }) });
+    if (busAt + 25 < t(18, 40))
+      blocks.push({
+        from: busAt + 25,
+        to: t(18, 40),
+        aff: offer('home', { advertises: { rest: 0.2, leisure: 0.1 }, placeId: 'home' }),
+        needs: { water: 0.3 },
+      });
+    blocks.push(meal(Math.max(t(18, 40), busAt + 25), Math.max(t(19, 10), busAt + 25 + 30)));
+    blocks.push({
+      from: Math.max(t(19, 10), busAt + 25 + 30),
+      to: t(21, 30),
+      aff: offer('home', { advertises: { rest: 0.2, leisure: 0.1 }, placeId: 'home' }),
+      needs: { water: 0.3 },
+    });
+    return blocks;
+  }
   blocks.push(work(t(13, 5), s.day === 3 ? t(16, 50) : earlyBus ? t(17, 10) : t(17, 40)));
   if (s.day !== 3 && !(s.day === 5 && s.flags.bowling)) {
     blocks.push({
@@ -1011,7 +1034,7 @@ function hostAct(
 
 function endDay(s: GameState) {
   s.card = null;
-  if (s.day === LAST_DAY || s.day === WEEK_TWO_LAST_DAY) {
+  if (s.day === LAST_DAY || s.day === WEEK_TWO_LAST_DAY || s.day === STORY_LAST_DAY) {
     const closingAt = saturdayRoutineEndsAt(readDilan(s.hf.run).at);
     forward(s, closingAt);
     s.minute = Math.max(s.minute, Math.ceil(closingAt / 60_000));
@@ -1213,25 +1236,40 @@ function finalPage(s: GameState): Final {
         ? 'They talked until the kettle went cold.'
         : 'She deleted it. On Sunday she rang anyway.';
   return {
-    note: weekOf(s.day) === 2 ? '' : voiceNote(s),
-    threads: weekOf(s.day) === 2 ? weekTwo.weekTwoThreads(s) : threadsOf(s),
+    note:
+      weekOf(s.day) === 3
+        ? String(s.flags.w3?.note ?? thirdWeekNote(ctxOf(s)))
+        : weekOf(s.day) === 2
+          ? ''
+          : voiceNote(s),
+    threads:
+      weekOf(s.day) === 3
+        ? thirdWeekThreads(s)
+        : weekOf(s.day) === 2
+          ? weekTwo.weekTwoThreads(s)
+          : threadsOf(s),
     sent,
     phrases: phrasesOf(s),
     unasked,
     strip: pages.map((pg) => ({ day: pg.day, kept: pg.kept, missed: pg.missed })),
     hands: { start: first, end: { you: trustOf(s, YOU), pull: trustOf(s, PULL) } },
-    line: weekOf(s.day) === 2 ? weekTwo.weekTwoLine(s) : line,
+    line:
+      weekOf(s.day) === 3
+        ? 'Three weeks. Some advice I kept. Some I changed.'
+        : weekOf(s.day) === 2
+          ? weekTwo.weekTwoLine(s)
+          : line,
   };
 }
 
 // ---------- another week ----------
 
-/** Whether this finished listening-edition run can go on to a second week. */
+/** Whether this finished listening-edition run can go on to another week. */
 export function canAnotherWeek(s: GameState): boolean {
-  return s.phase === 'end' && s.day === LAST_DAY;
+  return s.phase === 'end' && (s.day === LAST_DAY || s.day === WEEK_TWO_LAST_DAY);
 }
 
-/** The same run, going on into week two. Returns the state to continue with (a new object for a 0.3.0 run). */
+/** The same run, going on into its next week. Returns the state to continue with (a new object for a 0.3.0 run). */
 export function anotherWeek(s: GameState): GameState {
   if (!canAnotherWeek(s)) throw new Error('This run cannot continue into another week.');
   queueInput(s, { kind: 'next' });
@@ -1240,8 +1278,8 @@ export function anotherWeek(s: GameState): GameState {
 }
 
 /** Saturday afternoon and Sunday pass without choices or evening pages. */
-function startWeekTwo(s: GameState) {
-  if (!s.final) throw new Error('The first week has no last page.');
+function startNextWeek(s: GameState) {
+  if (!s.final) throw new Error('The finished week has no last page.');
   s.past ??= [];
   s.past.push(s.final);
   s.final = null;
@@ -1264,7 +1302,21 @@ function startWeekTwo(s: GameState) {
     recurEvery: 1440,
     recurUntil: dayStart(firstDay + 4) + 1439,
   });
-  // Only the evenings that ask about them carry these promises: Mum on Monday and Wednesday, bed on Tuesday and Thursday.
+  if (firstDay > 8) {
+    requestPromise(s.hf, {
+      kind: 'promise',
+      toId: 'mum',
+      label: LABEL.mum,
+      actions: ['call-mum'],
+      from: dayStart(firstDay) + 17 * 60 + 30,
+      until: dayStart(firstDay) + 21 * 60 + 30,
+      importance: 0.55,
+      recurEvery: 1440,
+      recurUntil: dayStart(firstDay + 4) + 1439,
+    });
+    return;
+  }
+  // In week two only the evenings that ask about them carry these promises: Mum on Monday and Wednesday, bed on Tuesday and Thursday.
   requestPromise(s.hf, {
     kind: 'promise',
     toId: 'mum',

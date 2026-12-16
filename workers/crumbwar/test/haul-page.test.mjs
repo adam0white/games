@@ -17,7 +17,7 @@ function storage(initial = {}) {
     removeItem: (k) => map.delete(k),
   };
 }
-async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, changedHome = false, noSettings = false, beaten = [], earlyTimer = 0 } = {}) {
+async function page(t, { off = false, late = false, search = "", saved = {}, lobbyClick, changedTips = false, changedHome = false, noSettings = false, beaten = [], earlyTimer = 0, offline = false, scriptedPractice = false } = {}) {
   let releaseKit, animationFrame;
   const fills = [], faces = [], labels = [], labelPositions = [], ants = [];
   const rings = [], loads = [], nests = [];
@@ -222,7 +222,7 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
     }
   }
   const originals = new Map();
-  const timers = new Set(), schedule = globalThis.setTimeout;
+  const timers = new Set(), intervals = new Map(), schedule = globalThis.setTimeout;
   const globals = {
     setTimeout(fn, delay, ...args) {
       // earlyTimer: the page's 801 ms rematch timer fires that many ms early, as a timer sometimes does by a millisecond.
@@ -245,9 +245,10 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
     addEventListener: win.addEventListener.bind(win),
     matchMedia: () => ({ matches: false }),
     requestAnimationFrame: callback => { if (callback.name === "draw") animationFrame = callback; return 1; },
-    setInterval: () => 1,
-    clearInterval: () => {},
+    setInterval(fn, delay) { const id = Symbol(); intervals.set(id, { fn, delay }); return id; },
+    clearInterval: id => intervals.delete(id),
     fetch: async (url, opts) => {
+      if (offline) throw Error("offline");
       if (url === '/haul/api/arena/status') return { ok: true,
         json: async () => ({ bots: beaten.map(id => ({ id, beaten: true })) }) };
       received.push(JSON.parse(gunzipSync(Buffer.from(opts.body)).toString()));
@@ -264,6 +265,11 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
   }
   const hooks = registerHooks({
     resolve(spec, context, next) {
+      if (spec === "./practice-transport.js" && scriptedPractice) {
+        // These renderer cases need exact seats, rope events or round numbers.
+        const path = new URL("../public/haul/play/transport.js", import.meta.url).href;
+        return next("data:text/javascript," + encodeURIComponent(`export { connectHaul as connectPractice } from ${JSON.stringify(path)}`), context);
+      }
       if (noSettings && spec === "./options.js") throw new Error("settings unavailable");
       if (spec === "/kit/lab.js" && late) {
         const path = new URL("../../../experiments/kit/lab.js", import.meta.url)
@@ -320,6 +326,18 @@ async function page(t, { off = false, late = false, search = "", saved = {}, lob
     paintedLabels: labels,
     paintedAnts: ants,
     paintedLabelPositions: labelPositions,
+    async waitForPracticeFrame() {
+      for (let i = 0; i < 100 && doc.body.dataset.round === undefined; i++)
+        await new Promise(resolve => schedule(resolve, 5));
+      assert.equal(doc.body.dataset.round, "1", "the first practice frame arrived");
+    },
+    advancePractice(ticks) {
+      for (let i = 0; i < ticks; i++) {
+        const tick = [...intervals.values()].find(timer => timer.delay === 50);
+        if (!tick) break;
+        tick.fn();
+      }
+    },
     paint(time) {
       rings.length = loads.length = nests.length = 0;
       fills.length = faces.length = labels.length = labelPositions.length = ants.length = 0;
@@ -415,7 +433,7 @@ function moveSlider(p, value, type = "input") {
 }
 
 test("Practice keeps its mode through a rematch and returns to the unified lobby for Rival", async t => {
-  const p = await page(t);
+  const p = await page(t, { scriptedPractice: true });
   const el = id => p.doc.getElementById(id);
   p.click("language");
   assert.equal(el("practice").textContent, "Antrenör ile öğren · derecesiz");
@@ -458,14 +476,29 @@ test("Practice keeps its mode through a rematch and returns to the unified lobby
   assert.deepEqual(p.visits, ["https://play.example/haul/?lang=tr"]);
 });
 
-test("a lost Practice session offers retry in the chosen mode", async t => {
-  const p = await page(t, { search: "?mode=practice&labRunSource=agent" });
-  p.sockets[0].onclose({ code: 4003 });
-  assert.equal(p.doc.getElementById("play").hidden, true);
-  assert.equal(p.doc.getElementById("practice").textContent, "Retry practice");
+test("a direct Coach round starts with the network unavailable", async t => {
+  const p = await page(t, { search: "?mode=practice&labRunSource=agent", offline: true });
+  assert.equal(p.sockets.length, 0);
+  assert.equal(p.doc.getElementById("status").textContent, "PRACTICE");
+  assert.equal(p.doc.getElementById("allocation").disabled, false);
   assert.equal(p.doc.getElementById("back").href, "https://play.example/haul/?labRunSource=agent&lang=en");
-  p.click("practice");
-  assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+  moveSlider(p, 12, "change");
+  p.advancePractice(10);
+  assert.equal(p.doc.body.dataset.accepted, "1");
+  p.advancePractice(2000);
+  assert.equal(p.doc.getElementById("end").hidden, false);
+  assert.ok(p.doc.body.dataset.result);
+  assert.equal(p.sockets.length, 0);
+});
+
+test("a lost Rival session offers retry in the chosen mode", async t => {
+  const p = await page(t, { search: "?mode=rival&labRunSource=agent" });
+  p.sockets[0].onclose({ code: 4003 });
+  assert.equal(p.doc.getElementById("practice").hidden, true);
+  assert.match(p.doc.getElementById("play").innerHTML, /Retry/);
+  assert.equal(p.doc.getElementById("back").href, "https://play.example/haul/?labRunSource=agent&lang=en");
+  p.click("play");
+  assert.equal(p.sockets[1].url.searchParams.get("mode"), "haul");
 });
 
 for (const [lang, message] of [
@@ -473,12 +506,12 @@ for (const [lang, message] of [
   ["tr", "Bu bağlantıdan çok fazla oyun açık. Birini kapatıp tekrar dene."],
 ]) {
   test("a refused seat explains the address limit in " + lang + " and offers a retry", async t => {
-    const p = await page(t, { search: "?mode=practice&lang=" + lang });
+    const p = await page(t, { search: "?mode=rival&lang=" + lang });
     p.sockets[0].onclose({ code: 4029 });
     assert.equal(p.doc.getElementById("welcome").hidden, false);
     assert.equal(p.doc.getElementById("welcome-copy").textContent, message);
-    p.click("practice");
-    assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+    p.click("play");
+    assert.equal(p.sockets[1].url.searchParams.get("mode"), "haul");
   });
 }
 
@@ -1146,13 +1179,8 @@ for (const [lang, again] of [["en", "Practice again"], ["tr", "Tekrar alıştır
     const p = await page(t, { search: "?queued=1&lang=" + lang, lobbyClick: "practice",
       saved: { "crumbwar-haul:set:cloth": "on" } });
     const el = id => p.doc.getElementById(id);
-    assert.equal(p.sockets.length, 1);
-    const [ws] = p.sockets;
-    assert.equal(ws.url.pathname, "/haul/socket");
-    assert.equal(ws.url.searchParams.get("mode"), PRACTICE_MODE);
-    const s = enter(p, ws);
-    s.mode = "practice";
-    horn(ws, s);
+    assert.equal(p.sockets.length, 0);
+    p.advancePractice(2000);
     assert.equal(el("end").hidden, false);
     assert.equal(el("welcome").hidden, true);
     assert.equal(el("back").hidden, true);
@@ -1172,11 +1200,10 @@ for (const [lang, again] of [["en", "Practice again"], ["tr", "Tekrar alıştır
     p.click("change-rival");
     p.click("cloth-vote");
     p.click("rematch");
-    assert.deepEqual(ws.sent, ['[1,"again"]']);
-    ws.onclose({ code: 4003 });
-    assert.equal(el("play").hidden, true);
-    p.click("practice");
-    assert.equal(p.sockets[1].url.searchParams.get("mode"), PRACTICE_MODE);
+    await Promise.resolve();
+    assert.equal(el("end").hidden, true);
+    assert.equal(p.doc.body.dataset.round, "2");
+    assert.equal(p.sockets.length, 0);
   });
 }
 
@@ -1185,11 +1212,12 @@ for (const [mode, click, recorded] of [["practice", null, false], ["rival", "pra
     const p = await page(t, { search: "?mode=" + mode, lobbyClick: click,
       saved: { "crumbwar-haul:set:grooves": "off", "haul:set:grooves": "on" } });
     const [ws] = p.sockets;
-    assert.equal(ws.url.searchParams.get("mode"), mode === "rival" ? "haul" : PRACTICE_MODE);
+    if (mode === "rival") assert.equal(ws.url.searchParams.get("mode"), "haul");
+    else assert.equal(p.sockets.length, 0);
     assert.equal(sessionStorage.getItem("haul:play-notice"), null);
     assert.equal(localStorage.getItem("haul:set:grooves"), "on", "existing Haul setting takes precedence");
-    const s = enter(p, ws);
-    horn(ws, s);
+    if (ws) horn(ws, enter(p, ws));
+    else p.advancePractice(2000);
     const runs = await flush(p.received, 1);
     assert.equal(runs.length, Number(recorded));
   });
@@ -1213,8 +1241,7 @@ test("the play page offers an unrated rival and waits for the player to choose",
 test("the first admitted run records the home choice and its pending switch", async t => {
   const p = await page(t, { search: "?mode=practice", lobbyClick: "practice", changedHome: true,
     saved: { "haul:set:home": "doors" } });
-  const ws = p.sockets[0], sim = enter(p, ws);
-  horn(ws, sim);
+  p.advancePractice(2000);
   const [{ data }] = await flush(p.received, 1);
   assert.equal(data.start.home, "doors");
   assert.deepEqual(data.events.filter(event => event.type === "setting").map(event => event.data),
@@ -1223,9 +1250,9 @@ test("the first admitted run records the home choice and its pending switch", as
 
 test("unavailable settings never block a one-tap game", async t => {
   const p = await page(t, { search: "?mode=practice", noSettings: true });
-  assert.equal(p.sockets.length, 1);
-  const s = enter(p, p.sockets[0]);
-  horn(p.sockets[0], s);
+  await p.waitForPracticeFrame();
+  assert.equal(p.sockets.length, 0);
+  p.advancePractice(2000);
   assert.equal(p.doc.getElementById("end").hidden, false);
   assert.equal(p.doc.getElementById("cloth-vote").hidden, true);
 });
@@ -1267,7 +1294,7 @@ test("a reserved bot has its own scoreboard name and opening habit before the fi
 });
 
 test("first Coach loss shows the cue, both rope peaks and the first pull after unlock", async t => {
-  const p = await page(t, { search: "?mode=practice" });
+  const p = await page(t, { search: "?mode=practice", scriptedPractice: true });
   const [ws] = p.sockets;
   ws.receive({ kind: "welcome", seat: 1 });
   const s = createHaul(1);
@@ -1334,7 +1361,7 @@ test("slider callout uses grip counts, movement direction and the open rope for 
 });
 
 test("a late arrival reports the rope counts seen since joining", async t => {
-  const p = await page(t, { search: "?mode=practice" });
+  const p = await page(t, { search: "?mode=practice", scriptedPractice: true });
   const [ws] = p.sockets;
   ws.receive({ kind: "welcome", seat: 0 });
   const s = createHaul(1);
@@ -1421,7 +1448,7 @@ for (const tapped of [null, "back", "more-games"]) test(`a socket close ${tapped
 
 for (const [lang, limit, leave] of [['en', /20 rematches/i, /leave/i], ['tr', /20 rövanş/i, /ayrıl/i]]) {
   test('the last practice end card offers only leaving in ' + lang, async t => {
-    const p = await page(t, { search: '?queued=1&lang=' + lang });
+    const p = await page(t, { search: '?queued=1&lang=' + lang, scriptedPractice: true });
     const [ws] = p.sockets, s = enter(p, ws);
     s.mode = 'practice';
     s.result = { winner: null };

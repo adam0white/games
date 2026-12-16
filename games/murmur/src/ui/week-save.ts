@@ -5,7 +5,7 @@
  */
 import { exportRunCopy, type RunCopy, restoreRunCopy } from '@adam0white/human-framework';
 import { assertCastMetadata } from '../sim/cast-authority.ts';
-import { isEdition } from '../sim/edition.ts';
+import { GAME_VERSION, isEdition, TWO_WEEK_VERSION } from '../sim/edition.ts';
 import { playOn } from '../sim/game.ts';
 import type { MurmurHf4 } from '../sim/hf4-game.ts';
 import type { GameState, Input } from '../sim/types.ts';
@@ -75,7 +75,8 @@ export function readLog(raw: string | null): WeekLog | null {
     const log = JSON.parse(raw) as WeekLog | null;
     const whole =
       log?.format === FORMAT &&
-      isEdition(log.version) &&
+      // People from other games are only in the copy, and a two-week copy does not know the third week's actions.
+      (isEdition(log.version) || (log.version === TWO_WEEK_VERSION && !log.guests)) &&
       typeof log.id === 'string' &&
       Array.isArray(log.inputs) &&
       [log.seed, log.day, log.minute].every(Number.isSafeInteger) &&
@@ -179,6 +180,7 @@ async function rebuildWeek(log: WeekLog, show: (day: number) => void): Promise<G
 }
 
 export async function openWeek(log: WeekLog, show: (day: number) => void): Promise<GameState | null> {
+  if (log.version === TWO_WEEK_VERSION) return rebuildWeek({ ...log, version: GAME_VERSION }, show);
   const packed = await inStore<Uint8Array<ArrayBuffer> | undefined>('readonly', (store) =>
     store.get(log.id),
   ).catch(() => undefined);

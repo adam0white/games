@@ -1,6 +1,8 @@
 # Current Murmur rules
 
-Decision, 2026-12-15: the story is two weeks long, as edition 0.14.0. The third week and the outcomes week (0.13.1 and 0.13.2) are removed. They repeated the first week's route with new labels, asked about the alarm every day, and nothing in them needed the first two weeks to have happened. The second week was rebuilt around one question, whether Ece can close the depot on Friday without Dilan. This replaces the campaign decision of 2026-10-29 below. The removed weeks are in git, last at commit b0ec71ae.
+Decision, 2026-12-16: the owner reversed the cut below: "Keep Dilan's third week, we'll improve quality later." Edition 0.15.0 is three weeks long. The third week follows the new second week in the one story, with a tap strength of 0.6. Only lines that contradicted the second week were changed. The outcomes week stays out: it was a separate story for the same six days. A 0.14.0 week is played again from its inputs and goes on, because its two weeks play the same here.
+
+Reversed on 2026-12-16. Decision, 2026-12-15: the story is two weeks long, as edition 0.14.0. The third week and the outcomes week (0.13.1 and 0.13.2) are removed. They repeated the first week's route with new labels, asked about the alarm every day, and nothing in them needed the first two weeks to have happened. The second week was rebuilt around one question, whether Ece can close the depot on Friday without Dilan. This replaces the campaign decision of 2026-10-29 below. The removed weeks are in git, last at commit b0ec71ae.
 
 Trust, same edition: each evening she weighs the advice she took that day a second time (`weighed` in `src/sim/game-hf4.ts`). Good advice counts if she took it freely and the other voice had said something else. Bad advice counts however it was given. Someone who follows well is level with the other voice by the first Saturday.
 

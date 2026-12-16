@@ -734,9 +734,14 @@ test('a restored Arena queue waits for the player to accept its offer', async t 
   assert.equal(p.calls.some(([, action]) => action === 'fallback'), false);
 });
 
-test('online Coach uses an unrated ladder match', async t => {
+test('the solo Coach link starts practice, and the Coach ladder button still reserves its match', async t => {
   const p = await page(t, 'tr');
   await p.press('solo');
+  assert.equal(new URL(p.get('solo').href).pathname, '/haul/play/');
+  assert.equal(new URL(p.get('solo').href).searchParams.get('mode'), 'practice');
+  assert.deepEqual(p.bodies, []);
+  const coach = p.botRows().find(row => row.dataset.bot === 'practice');
+  await coach.querySelector('button').onclick();
   assert.deepEqual(p.bodies.at(-1), ['challenge', {
     id: 'practice', version: BOT_ANCHORS.version, elo: p.snap.bots[0].elo, rated: false, k: 0, day: 20785,
   }]);
@@ -802,19 +807,20 @@ test('the ladder and result history reveal exactly the defeated bot', async t =>
 
 for (const lang of ['en', 'tr']) {
   test(lang + ' a brand-new guest sees one button that starts the Coach match; skip or one game shows the home', async t => {
-    const p = await page(t, lang, { first: '' });
+    const saved = {};
+    const p = await page(t, lang, { first: '', saved });
     assert.ok(p.get('first-play').visible);
     assert.equal(p.get('first-play').textContent, tables[lang].firstPlay);
     assert.ok(p.get('first-goal').visible);
     assert.ok(p.get('first-skip').visible);
     for (const id of ['next-bot', 'ranked', 'pick-bot', 'solo']) assert.equal(p.get(id).visible, false, id);
-    p.network.guest = true;
     await p.press('first-play');
-    const [action, terms] = p.bodies.at(-1);
-    assert.deepEqual([action, terms.id, terms.rated], ['challenge', 'practice', false]);
-    p.snap.match = null;
-    p.snap.profile.finishedGames = 1;
-    p.snap.recent = [{ kind: 'bot', botId: 'practice', result: 'win', reason: 'horn', rated: false }];
+    assert.equal(location.pathname, '/haul/play/');
+    assert.equal(location.searchParams.get('mode'), 'practice');
+    assert.equal(location.searchParams.get('lang'), lang);
+    assert.deepEqual(p.bodies, []);
+    location.pathname = '/haul/';
+    saved['haul:finished-casual'] = '1';
     await p.press('reload');
     assert.equal(p.get('first-play').visible, false);
     assert.ok(p.get('next-bot').visible);

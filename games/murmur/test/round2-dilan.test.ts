@@ -10,7 +10,17 @@ import { weekTwoThreads } from '../src/sim/week2.ts';
 
 it('knows one edition, and no earlier one', () => {
   expect(isEdition(GAME_VERSION)).toBe(true);
-  for (const version of ['0.9.2', '0.10.0', '0.12.0', '0.13.0', '0.13.1', '0.13.2', 'toString', undefined]) {
+  for (const version of [
+    '0.9.2',
+    '0.10.0',
+    '0.12.0',
+    '0.13.0',
+    '0.13.1',
+    '0.13.2',
+    '0.14.0',
+    'toString',
+    undefined,
+  ]) {
     expect(isEdition(version)).toBe(false);
     expect(() => requireCurrentEdition(version)).toThrow(START_FRESH);
     if (version) expect(() => newGame(17, version)).toThrow();

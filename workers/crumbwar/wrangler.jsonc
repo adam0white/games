@@ -7,10 +7,16 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
-    { "pattern": "play.adamwhite.work/crumbwar", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/crumbwar/*", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul", "zone_name": "adamwhite.work" },
-    { "pattern": "play.adamwhite.work/haul/*", "zone_name": "adamwhite.work" }
+    { "pattern": "pocketpicnic.party/crumbwar", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/crumbwar/*", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/haul", "zone_name": "pocketpicnic.party" },
+    { "pattern": "pocketpicnic.party/haul/*", "zone_name": "pocketpicnic.party" },
+    // Keep Arena available on both cookie paths for guest carry.
+    { "pattern": "play.adamwhite.work/haul/api/arena/*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/crumbwar/api/arena/*", "zone_name": "adamwhite.work" },
+    // The old watch job still runs until the site changes deploy. Carry pages never serve a game.
+    { "pattern": "play.adamwhite.work/crumbwar/api/health*", "zone_name": "adamwhite.work" },
+    { "pattern": "play.adamwhite.work/haul/carry*", "zone_name": "adamwhite.work" }
   ],
   // The pages and modules are static. The Worker handles APIs, sockets and legacy links.
   "assets": {
@@ -20,7 +26,7 @@
       "/crumbwar", "/crumbwar/play", "/crumbwar/api/*",
       "/crumbwar/haul", "/crumbwar/haul/*",
       "/crumbwar/duels/haul", "/crumbwar/duels/haul/*", "/crumbwar/duels/ratings.js",
-      "/haul", "/haul/socket", "/haul/api/*"
+      "/haul", "/haul/socket", "/haul/api/*", "/haul/carry/"
     ],
     "not_found_handling": "none"
   },
@@ -44,7 +50,7 @@
   "analytics_engine_datasets": [{ "binding": "METRICS", "dataset": "crumbwar" }],
   // The id of the deployed code. A room uses it to tell a deploy from a reset.
   "version_metadata": { "binding": "VERSION" },
-  // Secrets: LOADTEST_KEY for legacy load tests, ARENA_SECRET for guest-cookie authentication, TURNSTILE_SECRET for
+  // Secrets: LOADTEST_KEY for legacy load tests, ARENA_SECRET for guest cookies and transfer tokens, TURNSTILE_SECRET for
   // the human check at guest creation (without it the check is skipped and logged as turnstile: unconfigured).
   // Logs hold no player data: there are no accounts, names are generated, and addresses are not logged.
   // Logs, traces and Issues: see workers/OBSERVABILITY.md. scripts/observability.test.mjs requires this block.

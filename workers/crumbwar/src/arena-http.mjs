@@ -1,6 +1,7 @@
 import { ARENA_API, LEGACY_ARENA_API, POOL } from './arena-config.mjs';
 import { addrKey } from './addr-key.mjs';
-import { guestCookie, LEGACY_COOKIE_PATH, needsRenewal, newGuest, readGuest, UUID, validAdminKey } from './arena-identity.mjs';
+import { guestCookie, LEGACY_COOKIE_PATH, needsRenewal, newGuest, readCarry, readGuest, signCarry, UUID, validAdminKey } from './arena-identity.mjs';
+import { NEW_ORIGIN, NONCE, OLD_ORIGIN } from '../public/haul/carry-protocol.js';
 import { BOT_ANCHORS } from '../public/haul/bot-anchors.js';
 import { botListing, DAY_MS } from '../public/haul/ratings.js';
 import { HAUL_VERSION } from '../public/haul/play/wire.js';
@@ -52,10 +53,44 @@ async function readBody(request) {
   } catch { return null; }
 }
 
+async function carry(request, env, url, issue, legacy) {
+  const count = outcome => {
+    try { env.METRICS?.writeDataPoint({ indexes: ['arena-carry'], blobs: [issue ? 'issue' : 'redeem', outcome], doubles: [1] }); } catch {}
+  };
+  const done = (outcome, status, headers = {}) => {
+    count(outcome);
+    return new Response(null, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
+  };
+  if (url.origin !== (issue ? OLD_ORIGIN : NEW_ORIGIN) || (!issue && legacy)) return done('route', 404);
+  if (request.method !== 'POST') return done('method', 405, { Allow: 'POST' });
+  if (request.headers.get('Origin') !== url.origin) return done('origin', 403);
+  if (!env.ARENA_SECRET) return done('unavailable', 503);
+  try {
+    if (await overLimit(env, request, 'arena-carry-' + (issue ? 'issue' : 'redeem'))) return done('limited', 429, { 'Retry-After': '60' });
+    const body = await readBody(request);
+    if (typeof body?.nonce !== 'string' || !NONCE.test(body.nonce)) return done('bad-nonce', 400);
+    const guest = await readGuest(request.headers.get('Cookie'), env.ARENA_SECRET);
+    if (issue) {
+      if (!guest.id) return done(guest.invalid ? 'invalid-cookie' : 'no-guest', guest.invalid ? 401 : 204);
+      const token = await signCarry(env.ARENA_SECRET, guest.id, body.nonce);
+      count('issued');
+      return json({ token });
+    }
+    const id = await readCarry(env.ARENA_SECRET, body.token, body.nonce);
+    if (!id) return done('invalid-token', 401);
+    if (guest.id) return done('kept', 204);
+    const moved = await newGuest(env.ARENA_SECRET, Date.now(), id);
+    return done('carried', 204, { 'Set-Cookie': guestCookie(moved) });
+  } catch {
+    return done('unavailable', 503);
+  }
+}
+
 export async function arenaFetch(request, env, fetcher = fetch) {
   const url = new URL(request.url);
   const legacy = url.pathname.startsWith(LEGACY_ARENA_API);
   const action = url.pathname.slice((legacy ? LEGACY_ARENA_API : ARENA_API).length);
+  if (action === 'carry-issue' || action === 'carry-redeem') return carry(request, env, url, action === 'carry-issue', legacy);
   if (action === 'admin/unpublish') {
     if (!await validAdminKey(request.headers.get('Authorization'), env.LOADTEST_KEY)) return fail(404, 'Unknown Arena route.');
     if (request.method !== 'POST') return fail(405, 'Method not allowed.', { Allow: 'POST' });

@@ -19,6 +19,7 @@ import {
   step,
 } from '../src/sim/game.ts';
 import { verifySessionReplay } from '../src/sim/hf4-session.ts';
+import { STORY_LAST_DAY } from '../src/sim/moments.ts';
 import type { GameState } from '../src/sim/types.ts';
 import { compactNotebook, expandNotebook } from '../src/ui/notebook.ts';
 
@@ -79,7 +80,7 @@ export function playCurrent(s: GameState, lastDay: number) {
   return cards;
 }
 const edition = process.argv[2] ?? GAME_VERSION;
-const lastDay = Number(process.argv[3]) || 13;
+const lastDay = Number(process.argv[3]) || STORY_LAST_DAY;
 const s = newGame(17, edition);
 const cards = playCurrent(s, lastDay);
 console.error(
