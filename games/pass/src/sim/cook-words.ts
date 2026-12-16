@@ -73,8 +73,6 @@ const RULE: Record<string, string> = {
   'rule:my rule about the jar': 'I said I would leave the tip jar alone.',
 };
 
-/** The kitchen adds where and until when, so a yes to a station is only the yes. */
-const isStation = (verb: string) => ['grill', 'cold', 'dish', 'oven'].includes(verb);
 /** The same cook does not give the same yes all night. The minute chooses, so a replay says the same words. */
 const pick = <T>(pool: readonly T[], p: Person, verb: string): T =>
   pool[(Math.floor(p.now / 5) + verb.length + p.id.length) % pool.length] as T;
@@ -84,8 +82,8 @@ export function spokenAnswer(p: Person, r: SuggestionResolution, verb: string): 
   const reason = WHY[r.reason];
   const why = RULE[r.reason] ?? (reason ? voice.why[reason] : '');
   if (r.verdict === 'assented') {
-    const yes = pick(voice.yes, p, verb);
-    return { text: isStation(verb) ? yes : `${yes} I will ${job(verb)}.`, short: 'yes' };
+    if (verb === 'break' || verb === 'eat' || verb === 'home') return { text: voice.off[verb], short: 'yes' };
+    return { text: pick(voice.yes, p, verb), short: 'yes' };
   }
   if (r.verdict === 'complied') return { text: pick(voice.pressed, p, verb), short: 'if you insist' };
   if (r.verdict === 'refused') {

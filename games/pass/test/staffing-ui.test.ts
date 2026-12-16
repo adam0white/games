@@ -102,7 +102,7 @@ describe('staffing prompts after an accepted station change', () => {
         who: 'selim',
         station: 'grill',
         until: s.minute + 20,
-        reason: 'I need help.',
+        reason: LEFT_STATION,
         state: 'asking',
       },
     ];

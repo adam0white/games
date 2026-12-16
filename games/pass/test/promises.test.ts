@@ -4,11 +4,14 @@
  */
 import { expect, it } from 'vitest';
 import { nightStart } from '../src/sim/campaign.ts';
+import { advance } from '../src/sim/host-policy.ts';
 import {
   boardDefaults,
   cookOf,
+  FEW_PLATES,
   type GameState,
   newGame,
+  offersFor,
   personOf,
   queueInput,
   step,
@@ -63,4 +66,25 @@ it('holds every promise of the first night, on six kitchens', { timeout: 240_000
   }
   // Most cooks agree to the plan, so there is something to hold.
   expect(promises).toBeGreaterThan(8);
+});
+
+it('sends nobody to wash beside a full stack of plates, unless the chef asks', { timeout: 120_000 }, () => {
+  const s = newGame(42);
+  while (s.night < 2) advance(s, 'none');
+  queueInput(s, { kind: 'board', rows: boardDefaults(s) });
+  queueInput(s, { kind: 'open' });
+  let looked = 0;
+  while (s.phase === 'service') {
+    for (const id of ['selim', 'dilek']) {
+      const washing = personOf(s, id).activity?.affordanceId === 'dish';
+      if (cookOf(s, id).gone || cookOf(s, id).promise?.station === 'dish' || washing) continue;
+      const offered = offersFor(s, id).some((offer) => offer.id === 'dish');
+      if (s.plates.clean > FEW_PLATES) {
+        looked += 1;
+        expect(offered, `${id} at ${s.minute % 1440}, ${s.plates.clean} clean`).toBe(false);
+      }
+    }
+    step(s);
+  }
+  expect(looked).toBeGreaterThan(100);
 });

@@ -1,10 +1,24 @@
 > Historical game handoff: source and CI links below refer to original repositories and may be private or archived. Current game source is in this monorepo.
 
+## Promises, and a player who matters — 2026-12-15
+
+Remaining: a newcomer plays the new rules. The bills of weeks 3 and 4 were set from two measured months, not from twenty.
+
+- A cook who says a time keeps it (`promiseMinute` in `src/sim/kitchen.ts`). They leave for the planned meal, for a need that they announced five minutes before, for prayer, and for what the player asked or allowed, and they come back alone. Help at another station ends after 25 minutes (`HELP`). `test/promises.test.ts` reads this from what cooks say and where they are, on six kitchens.
+- A table that asks why it waits is a question to the player (`TableAsk` in `src/sim/kitchen-edition.ts`), at most twice a night. Going costs three minutes of work and buys twelve minutes of waiting.
+- Nobody is called out of the bathroom or a prayer. They answer, finish, and then do what was asked.
+- A table that eats within 8 minutes pays ₺20 more (`QUICK_WAIT`, `QUICK_PAY`). This is what separates good play from reasonable play, because both serve nearly every table.
+- Each firm request slows that cook by 15% for the night, up to four times (`PUSHED`). Letting Dilek go on Friday leaves one cook fewer that night, and she comes back rested with cold dishes made. Keeping her costs her pace on both nights.
+- `node scripts/players.ts seeds=20` plays week 1 as four players (hands off, reasonable, good, always firm) and prints who paid the bill. Run it after a change to the rules. `weeks=4` plays the month.
+- Every cook has their own sentences (`src/sim/voices.ts`); `test/voices.test.ts` fails when two cooks share one. `esc()` in `src/ui/app.ts` starts its text with a capital “The”, so pass it whole sentences and never a place or a name from the middle of one.
+- One question is open at a time (`src/ui/questions.ts`): the cook's request, then who takes over, then the table. A cook's job list always opens, with the question as one line above it.
+- The button with the clock pauses the game. The clock is slow while a question is open, and the status line says so.
+
 ## Freeze, saves and player text — 2026-12-15
 
 Remaining: the browser tests in `test/browser/` run by hand (`pnpm run test:ui`) and are in no check.
 
-- There is one set of rules, `pass@20`. On 2026-12-15 the code, tests and fixtures that served only older rules were deleted, because the owner decided that old saves may break. An older file is refused with a plain message, and an older save gets one plain page with New game. The kitchen played the same before and after the removal: the first week of all ten prepared stories, and one story compared every night from 7 to 18, apart from Murat's lines. 64 screenshots at four sizes looked the same.
+- There is one set of rules, `pass@21`. On 2026-12-15 the code, tests and fixtures that served only older rules were deleted, because the owner decided that old saves may break. An older file is refused with a plain message, and an older save gets one plain page with New game. The kitchen played the same before and after the removal: the first week of all ten prepared stories, and one story compared every night from 7 to 18, apart from Murat's lines. 64 screenshots at four sizes looked the same.
 - Murat, who looks for work here on the hiring Sundays, eats in the restaurant on night 15 if he never joined the crew and did not come from another game, and says he starts at a delivery depot on Monday (`MURAT_EVENING` in `src/sim/campaign.ts`). The Two Voices tells what he does there. Nothing in this game needs that one.
 - A browser test that needs a kitchen in the middle of the story puts one on the device with `keepKitchen` (`test/browser/kitchen-save.ts`). `firstSunday()` in the same file opens a prepared one, so no test plays a week.
 - Ids for the engine's events are made from the time of its last input, which every input moves on. Two events of one kind in one paused minute therefore never share an id (`test/same-moment.test.ts`).

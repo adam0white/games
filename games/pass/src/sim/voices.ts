@@ -34,6 +34,14 @@ export interface Voice {
   /** Agreed at the plan: taking over during somebody's meal. */
   relief: (place: string, at: string) => string;
   cannotCover: string;
+  /** Yes to a rest, to a meal and to going home. */
+  off: Record<'break' | 'eat' | 'home', string>;
+  /** Cannot leave: somebody else is out already, or nobody else is here. */
+  out: (names: string) => string;
+  mustStay: string;
+  /** Asked to work during a meal, a cigarette, a call or a break: first this, or yes after all. */
+  finish: (thing: string) => string;
+  cut: (thing: string) => string;
   no: (job: string) => string;
   cannot: string;
   notNow: string;
@@ -74,6 +82,15 @@ const FOUNDERS: Record<'selim' | 'dilek' | 'rafi', Voice> = {
     cover: (place, until) => `I will look after ${place} until ${until}.`,
     relief: (place, at) => `At ${at} I will stand at ${place} while they eat.`,
     cannotCover: 'No, Chef. I cannot leave what I am doing to somebody else.',
+    off: {
+      break: 'Ten minutes in the air will do me good, Chef.',
+      eat: 'Then I will sit down and eat, Chef.',
+      home: 'Then I will say goodnight, Chef.',
+    },
+    out: (names) => `No, Chef. ${names} went out already, and a kitchen needs hands.`,
+    mustStay: 'If I go, nobody is left to cook, Chef.',
+    finish: (thing) => `Let me finish my ${thing}, Chef. Then I will come.`,
+    cut: (thing) => `My ${thing} can wait, then.`,
     no: (job) => `No, Chef. I will not ${job} now.`,
     cannot: 'That cannot be done now, Chef.',
     notNow: 'Not at this moment, Chef.',
@@ -120,6 +137,15 @@ const FOUNDERS: Record<'selim' | 'dilek' | 'rafi', Voice> = {
     cover: (place, until) => `I’ll hold ${place} until ${until}, not a minute more.`,
     relief: (place, at) => `I’ll be at ${place} at ${at}, for twenty minutes.`,
     cannotCover: 'I have two hands, Chef. Both are busy.',
+    off: {
+      break: 'A break? You don’t have to ask twice.',
+      eat: 'Finally. I’m going to eat.',
+      home: 'Good night, then. Don’t burn anything.',
+    },
+    out: (names) => `And who cooks? ${names} went out before me.`,
+    mustStay: 'Then the kitchen is empty. I’m not doing that.',
+    finish: (thing) => `After my ${thing}. Not before.`,
+    cut: (thing) => `There goes my ${thing}.`,
     no: (job) => `No. Find somebody else to ${job}.`,
     cannot: 'I can’t do that right now. Sorry.',
     notNow: 'Not now.',
@@ -167,6 +193,15 @@ const FOUNDERS: Record<'selim' | 'dilek' | 'rafi', Voice> = {
     cover: (place, until) => `I’ll try ${place} until ${until}. Watch me, okay?`,
     relief: (place, at) => `I’ll go to ${place} at ${at}. Twenty minutes, right?`,
     cannotCover: 'Sorry, Chef, I’d ruin it. I have my own work, too.',
+    off: {
+      break: 'Really? Ten minutes? Thanks, Chef!',
+      eat: 'Oh good, I’m so hungry. Thanks, Chef!',
+      home: 'I can go home? Okay! Good night, Chef!',
+    },
+    out: (names) => `I can’t, Chef. ${names} isn’t back yet.`,
+    mustStay: 'But then there’s nobody here, Chef!',
+    finish: (thing) => `Can I just finish my ${thing}, Chef? Please?`,
+    cut: (thing) => `Okay, I’ll stop my ${thing}. Sorry.`,
     no: (job) => `Sorry, Chef. Please don’t make me ${job}.`,
     cannot: 'I don’t think I can, Chef. Not now.',
     notNow: 'Can it wait, Chef? Sorry.',
@@ -216,6 +251,15 @@ const HIRED: Record<string, Voice> = {
     cover: (place, until) => `I can mind ${place} until ${until}.`,
     relief: (place, at) => `I will step in at ${place} at ${at}.`,
     cannotCover: 'I am sorry. One person cannot serve two counters.',
+    off: {
+      break: 'Thank you. Ten minutes will help.',
+      eat: 'How thoughtful. I will have my supper.',
+      home: 'Thank you, Chef. My boys will be glad.',
+    },
+    out: (names) => `I should wait for ${names} to return, Chef.`,
+    mustStay: 'I cannot leave the stove alone, Chef.',
+    finish: (thing) => `I would like to finish my ${thing}, please.`,
+    cut: (thing) => `Very well. I will put my ${thing} aside.`,
     no: (job) => `I am afraid not. I would rather not ${job}.`,
     cannot: 'I am afraid that is not possible now.',
     notNow: 'In a little while, Chef.',
@@ -261,6 +305,15 @@ const HIRED: Record<string, Voice> = {
     cover: (place, until) => `I’ll run ${place} until ${until}. My way.`,
     relief: (place, at) => `I’ll take ${place} at ${at}. Twenty minutes.`,
     cannotCover: 'No. If I leave this, it burns.',
+    off: {
+      break: 'Good. I need ten minutes away from the fire.',
+      eat: 'Right. I eat, then I work better.',
+      home: 'Fine. My shoes are already by the door.',
+    },
+    out: (names) => `No. ${names} is out, so I stay in.`,
+    mustStay: 'Walk out on an empty kitchen? Never.',
+    finish: (thing) => `I finish my ${thing} first. That’s the rule.`,
+    cut: (thing) => `I’ll drop my ${thing}. You owe me one.`,
     no: (job) => `No. In Antalya we had people to ${job}.`,
     cannot: 'Impossible right now.',
     notNow: 'Bad moment, Chef.',
@@ -306,6 +359,15 @@ const HIRED: Record<string, Voice> = {
     cover: (place, until) => `I’ve got ${place} until ${until}. Relax.`,
     relief: (place, at) => `${at}? Sure, ${place} is mine for twenty minutes.`,
     cannotCover: 'I’m fast, Chef, but I’m not two people.',
+    off: {
+      break: 'Ten minutes! See you soon, Chef.',
+      eat: 'Food! You read my mind, Chef.',
+      home: 'I’m out! See you tomorrow, Chef.',
+    },
+    out: (names) => `Can’t, Chef. ${names} got out before me.`,
+    mustStay: 'Nobody else is here, Chef. I’m the whole team.',
+    finish: (thing) => `Nearly done with my ${thing}, Chef. Hold on.`,
+    cut: (thing) => `Okay, forget my ${thing}. Coming!`,
     no: (job) => `Nah, Chef. Somebody else can ${job}.`,
     cannot: 'Can’t, Chef. Not this second.',
     notNow: 'One minute, Chef, one minute.',
@@ -352,6 +414,15 @@ const HIRED: Record<string, Voice> = {
     cover: (place, until) => `I can try to keep ${place} going until ${until}.`,
     relief: (place, at) => `I’ll be at ${place} from ${at} for twenty minutes.`,
     cannotCover: 'I haven’t learned that well enough to do both.',
+    off: {
+      break: 'Ten minutes. I’ll set a timer.',
+      eat: 'Good idea. I think better after food.',
+      home: 'I’ll go, then. Thank you for today.',
+    },
+    out: (names) => `I think I should wait until ${names} comes back.`,
+    mustStay: 'Who would cook? I don’t see anyone else.',
+    finish: (thing) => `I’d like to finish my ${thing} before I start.`,
+    cut: (thing) => `I’ll leave my ${thing} for later, then.`,
     no: (job) => `I’d rather not ${job}, Chef. I’d do it badly.`,
     cannot: 'I can’t do that at the moment.',
     notNow: 'Could you ask me again soon?',
@@ -397,6 +468,15 @@ const HIRED: Record<string, Voice> = {
     cover: (place, until) => `Me, at ${place}? Until ${until}? Okay!`,
     relief: (place, at) => `Me at ${place}, at ${at}! For twenty whole minutes!`,
     cannotCover: 'I can’t do two things at once, Chef!',
+    off: {
+      break: 'A break? For me? Thank you, Chef!',
+      eat: 'I can eat now? Thank you, Chef!',
+      home: 'Home already? Good night, Chef!',
+    },
+    out: (names) => `But ${names} is still outside, Chef!`,
+    mustStay: 'I can’t leave you alone here, Chef!',
+    finish: (thing) => `One more minute for my ${thing}, Chef?`,
+    cut: (thing) => `I’ll stop my ${thing} right now, Chef!`,
     no: (job) => `Please, Chef, anything else. Not that. I can’t ${job}.`,
     cannot: 'I want to, Chef, but I can’t now.',
     notNow: 'In a moment, Chef? Please?',

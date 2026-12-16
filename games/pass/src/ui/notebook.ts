@@ -2,7 +2,7 @@
 import type { GameState } from '../sim/kitchen.ts';
 
 export const START_APPROACHES = {
-  pace: 'Selim: “Keep the customers as patient as they were in the first week, all month long. I want time to get the lamb right.” Choose this to keep Nevin’s pace.',
+  pace: 'Selim: “Let the customers wait longer before they leave, all month long. I want time to get the lamb right.” Choose this to keep Nevin’s pace.',
   normal:
     'Dilek: “Leave it as it is. I want to learn the busy hours while the regular customers watch.” Leave this unchosen to keep the usual waiting times.',
 };

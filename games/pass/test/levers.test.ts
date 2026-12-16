@@ -1,17 +1,20 @@
 /** Each thing the player can do in a night changes something that they can see in the same night. */
 import { beforeAll, expect, it } from 'vitest';
-import { nightStart } from '../src/sim/campaign.ts';
+import { nightStart, weekOf } from '../src/sim/campaign.ts';
 import { advance } from '../src/sim/host-policy.ts';
 import {
   boardDefaults,
   cloneState,
   cookOf,
   type GameState,
+  hints,
   newGame,
   onShift,
   pacesTonight,
   personOf,
   pushedPace,
+  QUICK_PAY,
+  QUICK_WAIT,
   queueInput,
   restoreState,
   staffingOptions,
@@ -19,6 +22,7 @@ import {
   step,
 } from '../src/sim/kitchen.ts';
 import { EXPLAIN_MINUTES, TABLE_WAITS } from '../src/sim/kitchen-edition.ts';
+import { billReached } from '../src/ui/status.ts';
 
 const copy = (s: GameState) => restoreState(JSON.parse(JSON.stringify(cloneState(s)))) as GameState;
 const at = (s: GameState, clock: number) => nightStart(s.night) + clock;
@@ -170,6 +174,9 @@ it('Dilek’s mother: both answers cost something, and letting her go earns some
   expect(pacesTonight(stay, 'dilek')[0]?.times).toBeLessThan(1);
   play(stay, at(stay, 21 * 60 - 2));
   expect(cookOf(stay, 'dilek').gone).toBe(false);
+  play(stay, at(stay, 21 * 60));
+  // In that last minute the job list still opens: an offer of no minutes is an error in the framework.
+  expect(() => hints(stay, 'dilek', true)).not.toThrow();
   play(stay, at(stay, 21 * 60 + 8));
   expect(cookOf(stay, 'dilek').gone).toBe(true);
 
@@ -186,4 +193,26 @@ it('Dilek’s mother: both answers cost something, and letting her go earns some
     expect(
       s.said.some((x) => x.who === 'dilek' && x.at >= nightStart(6) && /mother|mum/iu.test(x.text)),
     ).toBe(true);
+
+  // Saturday: the minute in which the till passes the bill is said then, once.
+  const bill = weekOf(1).bill;
+  go.till = bill - 10;
+  expect(billReached(go)).toBe('');
+  while (go.phase === 'service' && go.till < bill) step(go);
+  expect(go.phase).toBe('service');
+  expect(billReached(go)).toContain(`The till now holds the ₺${bill} for the bank.`);
+  for (let i = 0; i < 20 && go.phase === 'service'; i++) step(go);
+  expect(go.said.filter((x) => x.text.startsWith('The till now holds the'))).toHaveLength(1);
+});
+
+it('a quick meal pays more, and a slow one does not', { timeout: 60_000 }, () => {
+  const s = newGame(1000);
+  open(s);
+  while (s.phase === 'service') step(s);
+  const served = s.tickets.filter((t) => t.status === 'served');
+  const quick = served.filter((t) => (t.servedAt ?? 0) - t.at <= QUICK_WAIT);
+  expect(quick.length).toBeGreaterThan(0);
+  expect(quick.length).toBeLessThan(served.length);
+  expect(s.till).toBe(served.reduce((sum, t) => sum + t.price, 0) + quick.length * QUICK_PAY);
+  expect(s.reports[0]).toMatchObject({ takings: s.till, quick: quick.length });
 });

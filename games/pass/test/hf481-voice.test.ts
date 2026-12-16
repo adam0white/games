@@ -62,5 +62,6 @@ it('writes its own answer for current cooks, never the framework’s', () => {
     reason: 'busy',
     says: 'I will finish my meal first. I am busy with something else.',
   } as Parameters<typeof suggestionWords>[1];
-  expect(suggestionWords(p, resolution, 'grill')?.text).toBe(voiceOf('selim').notNow);
+  const { notNow, why } = voiceOf('selim');
+  expect(suggestionWords(p, resolution, 'grill')?.text).toBe(`${notNow} ${why.later}`);
 }, 60000);

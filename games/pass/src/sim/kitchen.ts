@@ -2285,10 +2285,7 @@ function answered(
     const out = onShift(s)
       .filter((x) => x !== c.id && !inKitchen(s, x))
       .map((x) => nameOf(s, x));
-    text =
-      out.length > 0
-        ? `I can’t go yet. ${listOf(out)} already stepped out of the kitchen.`
-        : 'Somebody has to stay and cook.';
+    text = out.length > 0 ? voiceOf(c.id).out(listOf(out)) : voiceOf(c.id).mustStay;
   }
   // A break turns down one station but not another: say what is different about this one.
   if (
@@ -2297,17 +2294,8 @@ function answered(
     rec.chosenAffordanceId === onBreak.affordanceId &&
     (STATIONS as readonly string[]).includes(verb)
   ) {
-    const job = VERB_WORD[verb] ?? verb;
-    const why =
-      onBreak.affordanceId === 'eat'
-        ? `Stop eating to work at ${job}? Let me eat first.`
-        : onBreak.affordanceId === 'smoke'
-          ? `Put out my cigarette to work at ${job}? Let me finish it.`
-          : onBreak.affordanceId === 'phone'
-            ? `End my call to work at ${job}? Give me one minute.`
-            : `Cut my ten-minute break short to work at ${job}? Let me have my break.`;
-    text =
-      reason?.text ?? `${why}${would[0] ? ` I would work at ${VERB_WORD[would[0]] ?? ''}, though.` : ''}`;
+    const why = voiceOf(c.id).finish(REST_WORD[onBreak.affordanceId] ?? 'break');
+    text = reason?.text ?? `${why}${would[0] ? ` ${voiceOf(c.id).rather(VERB_WORD[would[0]] ?? '')}` : ''}`;
     c.breakDeferred = {
       verb,
       endsAt: onBreak.endsAt,
@@ -2322,7 +2310,7 @@ function answered(
     c.breakDeferred?.verb === verb &&
     s.minute < c.breakDeferred.endsAt
   ) {
-    text = c.breakDeferred.reason ?? reason?.text ?? 'Not now, Chef.';
+    text = c.breakDeferred.reason ?? reason?.text ?? voiceOf(c.id).notNow;
   } else if (
     onBreak &&
     (r.verdict === 'assented' || r.verdict === 'complied') &&
@@ -2330,17 +2318,9 @@ function answered(
     (STATIONS as readonly string[]).includes(verb)
   ) {
     // Off a break for the job: a person says what they are giving up.
-    const cut: Record<string, string> = {
-      eat: 'I’ll leave my food, then.',
-      smoke: 'I’ll put out the cigarette.',
-      phone: 'I’ll call back later.',
-      break: 'There goes my ten-minute break.',
-    };
-    text = `${cut[onBreak.affordanceId] ?? cut.break} ${text}`;
+    text = `${voiceOf(c.id).cut(REST_WORD[onBreak.affordanceId] ?? 'break')} ${text}`;
     if (c.breakDeferred?.verb === verb) c.breakDeferred = null;
   } else if (r.verdict === 'assented' && c.breakDeferred?.verb === verb) {
-    if (s.minute < c.breakDeferred.endsAt && !onBreak)
-      text = `I’m up now anyway. Fine, I’ll work at ${VERB_WORD[verb] ?? verb}.`;
     c.breakDeferred = null;
   }
   if (
@@ -3260,7 +3240,8 @@ export const HELP = 25;
 export function askedUntil(s: GameState, id: CookId, station: Station): number {
   const held = cookOf(s, id).promise;
   if (held && s.minute < held.until && held.station !== station) return Math.min(held.until, s.minute + HELP);
-  return cookOf(s, id).leavesAt ?? coverUntil(s);
+  // In the minute when they go home there is no time left, and an offer of no minutes is an error.
+  return Math.max(s.minute + 1, cookOf(s, id).leavesAt ?? coverUntil(s));
 }
 
 function stationPromise(s: GameState, id: CookId, station: Station): string {

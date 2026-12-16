@@ -2551,7 +2551,7 @@ function sunday() {
     <p class="soft">The restaurant is closed. I sit at the staff table with the notebook.${pg.week < 4 ? ' We open again on Wednesday. Monday and Tuesday are days off.' : ''}</p>
     ${parts.join('')}
     ${stamps ? `<p class="soft">This week in the notebook:</p>${stamps}` : ''}
-    ${nextWeek ? `<p>Next week we must pay ${lira(nextWeek.bill)} to ${esc(nextWeek.owed)}${st.carry ? `, plus ${lira(st.carry)} left over from this week` : ''}${st.seen ? `, plus ${lira(st.seen)} more, because ${esc(SEEN_WHO[pg.week] ?? 'they')} saw the queue of customers on Saturday` : ''}.</p>` : ''}
+    ${nextWeek ? `<p>${esc(`Next week we must pay ${lira(nextWeek.bill)} to ${nextWeek.owed}${st.carry ? `, plus ${lira(st.carry)} left over from this week` : ''}${st.seen ? `, plus ${lira(st.seen)} more, because ${SEEN_WHO[pg.week] ?? 'they'} saw the queue of customers on Saturday` : ''}.`)}</p>` : ''}
     </div>
     <div class="actions">
       <button class="primary" id="open">${esc(sundayOpenLabel(st, firstPartyStart))}</button>
