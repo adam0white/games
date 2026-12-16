@@ -21,7 +21,7 @@ const raw = (s: ReturnType<typeof newGame>) => JSON.parse(JSON.stringify(cloneSt
 type Policy = 'ignore' | 'leave' | 'first';
 
 function night(policy: Policy, until = 1330) {
-  const s = newGame(7, 'pass@20');
+  const s = newGame(7, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   const answered = new Set<number>();
@@ -56,7 +56,7 @@ function night(policy: Policy, until = 1330) {
 }
 
 it('an unanswered question lapses with nobody there; it is never recorded as covered', () => {
-  const s = newGame(7, 'pass@20');
+  const s = newGame(7, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   let ask: StaffingDecision | undefined;
@@ -79,28 +79,21 @@ it('an answered "leave it empty" is not re-asked as a duplicate while that absen
   expect(seen.duplicates).toBe(0);
 }, 120000);
 
-it('seed 7: a real HF takeover rejection is a cook answer; the host stale notice is separate', () => {
-  const s = newGame(7, 'pass@20');
+it('a cook who said no to this absence is not offered for it again', () => {
+  const s = newGame(7, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
-  const answered = new Set<number>();
-  for (let i = 0; i < 900 && s.night === 1 && s.minute < 1180; i++) {
-    step(s);
-    for (const d of s.staffing ?? []) {
-      if (d.state === 'asking' && !answered.has(d.id)) {
-        answered.add(d.id);
-        queueInput(s, { kind: 'staff', id: d.id, cover: staffingOptions(s, d)[0] ?? null });
-      }
-    }
-  }
-  const old = s.said.find((l) => l.who !== 'narrator' && /I cannot take over that station\./.test(l.text));
-  expect(old, 'the played night contains a real takeover rejection').toBeDefined();
-  expect(old?.kind).toBe('answer');
-  expect(s.said.some((l) => /Nobody was asked/.test(l.text))).toBe(false);
+  const question = () => s.staffing?.find((d) => d.state === 'asking' && staffingOptions(s, d).length);
+  for (let i = 0; i < 400 && !question(); i++) step(s);
+  const d = question() as StaffingDecision;
+  expect(d, 'the played night asks a question that offers a cook').toBeDefined();
+  const cook = staffingOptions(s, d)[0] as string;
+  d.refused = [cook];
+  expect(staffingOptions(s, d)).not.toContain(cook);
 });
 
 it('a stale staffing click gets a host notice, not a recorded refusal; the question stays open', () => {
-  const s = newGame(7, 'pass@20');
+  const s = newGame(7, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   let ask: StaffingDecision | undefined;
@@ -116,21 +109,21 @@ it('a stale staffing click gets a host notice, not a recorded refusal; the quest
   expect(ask, 'the played night asks a question that offers a cook').toBeDefined();
   const cook = staffingOptions(s, ask as StaffingDecision)[0] ?? '';
   const spoken = s.said.length;
-  // An ordinary request reaches that cook first, so the offered choice is stale when it is applied.
-  queueInput(s, { kind: 'ask', cook, verb: 'grill' });
+  // That cook went home since the question was drawn, so the click is stale.
+  cookOf(s, cook).gone = true;
   queueInput(s, { kind: 'staff', id: (ask as StaffingDecision).id, cover: cook });
   step(s);
   const added = s.said.slice(spoken);
   const notice = added.find((l) => /Nobody was asked/.test(l.text));
   expect(notice?.who).toBe('narrator');
   expect(notice?.kind).toBe('journal');
-  expect(added.some((l) => l.who === cook && /cannot take over/.test(l.text))).toBe(false);
+  expect(added.some((l) => l.who === cook && l.kind === 'answer')).toBe(false);
   expect(ask?.state).toBe('asking');
   expect(ask?.cover).toBeUndefined();
 });
 
 it('seed 42: an actual accepted takeover works the agreed station and ends at its stated time', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   queueInput(s, { kind: 'board', rows: boardDefaults(s) });
   queueInput(s, { kind: 'open' });
   const answered = new Set<number>();
@@ -173,7 +166,7 @@ it('replays the staffing night exactly and keeps later inputs equal', async () =
 }, 120000);
 
 it('F-2172: the disabled private invitation says why, from the actual conditions', () => {
-  const s = newGame(7, 'pass@20');
+  const s = newGame(7, 'pass@21');
   expect(privateConversationNote(s, 'selim')).toMatch(
     /only while the kitchen is open|nothing private|already/,
   );

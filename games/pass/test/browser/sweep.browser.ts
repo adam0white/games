@@ -18,12 +18,12 @@ test('quiet service exposes agreements and dates its journal without opening the
   page,
 }) => {
   await expect(page.locator('.earlier')).not.toHaveAttribute('open', '');
-  const line = page.locator('.earlier .journal > .hand').filter({ hasText: 'cold side until 18:35' });
+  const line = page.locator('.earlier .journal > .hand').filter({ hasText: 'cold side until 22:00' });
   await expect(line.locator('time')).toHaveText('17:25');
   await page.locator('.earlier > summary').click();
   await page.clock.runFor(1000);
   await expect(page.locator('.earlier')).toHaveAttribute('open', '');
-  await expect(page.locator('.journal')).toContainText('grill until 18:10');
+  await expect(page.locator('.journal')).toContainText('grill until 22:00');
 });
 
 test('counter-offer names its cook and a non-station activity explains their whereabouts', async ({
@@ -64,7 +64,7 @@ test('counter-offer names its cook and a non-station activity explains their whe
   expect(await page.locator('[data-pick="dilek"]').boundingBox()).toEqual(otherCook);
   await expect(page.locator('[data-counter]')).toContainText('Selim');
   await page.locator('[data-pick="selim"]').click();
-  await expect(page.locator('.station-duration')).toContainText('saying the sunset prayer, in the storeroom');
+  await expect(page.locator('.station-duration')).toContainText('saying the sunset prayer');
   await expect(page.locator('.panel-reply')).toContainText('Let me pray first');
   await page.evaluate(async () => {
     const path = '/pass/src/ui/app.ts';

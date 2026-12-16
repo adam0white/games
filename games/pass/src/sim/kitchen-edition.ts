@@ -6,7 +6,7 @@
  */
 
 import { PRIVATE_CLUES } from './cast-scenes.ts';
-import { explainedWait, explainWait, guestDishes, guestRefusal, spokenAnswer } from './cook-words.ts';
+import { spokenAnswer } from './cook-words.ts';
 import { type Affordance, begin, communityRun, decide, type Person, tick } from './hf4-person.ts';
 import {
   cookOf,
@@ -20,8 +20,10 @@ import {
   personOf,
   plan,
   stationOf,
+  waitingAt,
 } from './kitchen.ts';
 import { suggestionWords } from './lines.ts';
+import { voiceOf } from './voices.ts';
 
 export interface KitchenWorld {
   night: number;
@@ -443,6 +445,7 @@ export function kitchenCompleted(s: GameState, who: string, action: string, at: 
     );
     if (entry) {
       const table = s.tickets.find((t) => t.id === entry.ticket);
+      if (table?.status === 'open') table.patience += TABLE_WAITS;
       entry.outcome = table?.status === 'walked' ? 'left-before-reply' : 'explained';
       words(
         s,
@@ -452,7 +455,7 @@ export function kitchenCompleted(s: GameState, who: string, action: string, at: 
           : table?.status === 'served'
             ? `Table ${table.table} got their food while I was explaining the wait.`
             : table
-              ? explainedWait(table.table)
+              ? voiceOf(who).tableTold(table.table)
               : '',
         at,
       );
@@ -490,77 +493,122 @@ export function kitchenMinute(s: GameState) {
   }
   for (const c of s.cooks) {
     if (!c.here || c.gone) continue;
-    const p = personOf(s, c.id),
-      a = p.activity;
-    if (!a) continue;
-    const custom = ['room', 'conversation', 'explain-wait', 'no-replies', 'clear-table'].includes(
-      a.affordanceId,
-    );
-    if (custom) tick(p, s.minute);
-    if (custom && p.activity?.startedAt !== a.startedAt) continue;
-
+    const p = personOf(s, c.id);
     if (
-      !['room', 'grill', 'cold', 'dish', 'oven'].includes(a.affordanceId) ||
-      (!inKitchen(s, c.id) && a.affordanceId !== 'room')
+      ['room', 'conversation', 'explain-wait', 'no-replies', 'clear-table'].includes(
+        p.activity?.affordanceId ?? '',
+      )
     )
-      continue;
-    const t = s.tickets.find(
-      (t) => t.status === 'open' && s.minute - t.at >= 8 && !world.guests.some((g) => g.ticket === t.id),
-    );
-    if (!t) continue;
-    const requested = plan(s).dish && t.id % 2 === 1 ? 'dish' : 'explain-wait';
-    const requestWords =
-      requested === 'dish'
-        ? 'Wash our plates now. Leave the other orders.'
-        : 'Leave the other tables. Come and explain why our food is not here.';
-    words(s, 'narrator', `Table ${t.table} says at the kitchen door to ${p.name}, “${requestWords}”`);
-    const requestedOffer =
-      requested === 'dish'
-        ? offersFor(s, c.id).find((o) => o.id === 'dish')
-        : task(
-            'explain-wait',
-            `explain the wait to table ${t.table}`,
-            3,
-            { belonging: 0.1, esteem: 0.1 },
-            { placeId: 'dining-room', material: 6 },
-          );
-    if (!requestedOffer) continue;
-    const rec = decide(p, a.affordanceId === requested ? [a.affordance] : [a.affordance, requestedOffer], {
-      now: s.minute,
-      suggestion: { voiceId: `table:${t.id}`, affordanceId: requested, strength: 0.5 },
-      settleForeground: true,
-    });
-    const accepted =
-      rec.chosenAffordanceId === requested &&
-      ['assented', 'complied'].includes(rec.suggestion?.verdict ?? '');
-    // HF4 begin confirms public activity; an answer alone does not start work.
-    const started = accepted && start(s, c.id, requestedOffer, rec, a);
-    const activity = started ? communityRun(p).active.find((entry) => entry.person === c.id)?.id : undefined;
-    world.guests.push({
-      ticket: t.id,
-      who: c.id,
-      at: s.minute,
-      action: requested,
-      verdict: rec.suggestion?.verdict ?? 'refused',
-      ...(activity ? { activity } : {}),
-      outcome: started
-        ? requested === 'dish'
-          ? 'washing'
-          : 'heard'
-        : accepted
-          ? 'not-started'
-          : 'unanswered',
-    });
-    if (!started) {
-      words(s, c.id, guestRefusal(t.table));
-      continue;
-    }
-    words(
-      s,
-      c.id,
-      accepted ? (requested === 'dish' ? guestDishes(t.table) : explainWait(t.table)) : guestRefusal(t.table),
-    );
+      tick(p, s.minute);
   }
+  tableMinute(s);
+}
+
+/** A table that has waited this long may ask a cook why, at most twice a night. */
+const TABLE_ASKS_AFTER = 14;
+const ASKS_A_NIGHT = 2;
+/** How much longer a table waits when a cook has spoken to them. */
+export const TABLE_WAITS = 12;
+/** How long the cook stands there for an answer. After that they go on cooking. */
+const TABLE_ANSWER = 6;
+export const EXPLAIN_MINUTES = 3;
+
+/** A cook asks whether to go and speak to a table whose food is late. The chef decides. */
+export interface TableAsk {
+  who: string;
+  ticket: number;
+  table: number;
+  at: number;
+  /** When the table leaves if nobody speaks to them. */
+  leavesAt: number;
+  state: 'asking' | 'go' | 'stay';
+  /** Which one of the night this is. */
+  count: number;
+}
+
+function tableMinute(s: GameState) {
+  const ask = s.tableAsk;
+  if (ask?.state === 'asking') {
+    const open = s.tickets.some((t) => t.id === ask.ticket && t.status === 'open');
+    if (!open || !inKitchen(s, ask.who) || s.minute - ask.at >= TABLE_ANSWER) ask.state = 'stay';
+    return;
+  }
+  if ((ask?.count ?? 0) >= ASKS_A_NIGHT || s.request?.state === 'asking') return;
+  if (ask && s.minute - ask.at < 30) return;
+  const late = s.tickets.find(
+    (t) =>
+      t.status === 'open' &&
+      t.due === undefined &&
+      !t.party &&
+      t.platedAt === undefined &&
+      s.minute - t.at >= TABLE_ASKS_AFTER &&
+      !s.kitchen?.guests.some((g) => g.ticket === t.id),
+  );
+  if (!late) return;
+  // The cook with the least waiting work hears the table, so one cook stays where the food is.
+  const who = s.cooks
+    .filter(
+      (c) =>
+        c.here && !c.gone && !c.pending && !c.detour?.started && inKitchen(s, c.id) && stationOf(s, c.id),
+    )
+    .map((c) => ({ id: c.id, waiting: waitingAt(s, stationOf(s, c.id) as string) }))
+    .sort((a, b) => a.waiting - b.waiting)[0]?.id;
+  if (!who) return;
+  s.tableAsk = {
+    who,
+    ticket: late.id,
+    table: late.table,
+    at: s.minute,
+    leavesAt: late.at + late.patience + (s.apron ? 12 : 0) + 1,
+    state: 'asking',
+    count: (ask?.count ?? 0) + 1,
+  };
+  s.said.push({ at: s.minute, who, kind: 'call', text: voiceOf(who).tableAsks(late.table) });
+}
+
+/** The chef's answer. A cook who goes is away for three minutes, and the table then waits longer. */
+export function answerTable(s: GameState, choice: 'go' | 'stay') {
+  const ask = s.tableAsk;
+  if (ask?.state !== 'asking' || !s.kitchen) return;
+  ask.state = choice;
+  if (choice === 'stay') {
+    words(s, ask.who, voiceOf(ask.who).tableStay);
+    return;
+  }
+  const p = personOf(s, ask.who),
+    previous = p.activity;
+  const going = task(
+    'explain-wait',
+    `explain the wait to table ${ask.table}`,
+    EXPLAIN_MINUTES,
+    { belonging: 0.1, esteem: 0.1 },
+    { placeId: 'dining-room', material: 6 },
+  );
+  // The cook offered to go, so nothing else is weighed against it now.
+  const rec = decide(p, [going], {
+    now: s.minute,
+    suggestion: { voiceId: 'chef', affordanceId: going.id, strength: 0.5 },
+    settleForeground: true,
+  });
+  if (!start(s, ask.who, going, rec, previous)) {
+    // They could not leave their work after all, so the table gets the other answer.
+    ask.state = 'stay';
+    words(s, ask.who, voiceOf(ask.who).tableStay);
+    return;
+  }
+  s.kitchen.guests.push({
+    ticket: ask.ticket,
+    who: ask.who,
+    at: s.minute,
+    action: 'explain-wait',
+    verdict: rec.suggestion?.verdict ?? 'assented',
+    ...(() => {
+      const activity = communityRun(p).active.find((entry) => entry.person === ask.who)?.id;
+      return activity ? { activity } : {};
+    })(),
+    outcome: 'heard',
+  });
+  words(s, ask.who, voiceOf(ask.who).tableGo(ask.table));
 }
 
 /** A finite authored topic requires the exact speaker's actual retained utterance. */
@@ -633,7 +681,7 @@ export function reserveAttention(s: GameState, who: string, verdict: string) {
     a = personOf(s, who).activity;
   if (!world || verdict !== 'refused' || !a || a.reviewAt <= s.minute) return;
   world.attention[who] = { until: Math.min(a.reviewAt, a.endsAt), activity: a.affordanceId };
-  words(s, who, 'I have answered. Let me finish this part of my work before you ask again.');
+  words(s, who, voiceOf(who).enough);
 }
 /** Ordinary tables retain existing payment/plates logic; only the actual carry waits. */
 export function roomDelivery(s: GameState, ticket: number, table: number): boolean {
@@ -745,7 +793,12 @@ export function heardTopics(s: GameState, who: string): HeardTopic[] {
       line.at >= openAt(s.night) - 5 &&
       s.kitchen?.guests.some((g) => {
         const table = s.tickets.find((t) => t.id === g.ticket)?.table;
-        return g.who === who && g.at === line.at && table !== undefined && line.text === explainWait(table);
+        return (
+          g.who === who &&
+          g.at === line.at &&
+          table !== undefined &&
+          line.text === voiceOf(who).tableGo(table)
+        );
       })
     ) {
       const visit = s.kitchen?.guests.find(

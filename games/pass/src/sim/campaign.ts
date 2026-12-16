@@ -29,9 +29,9 @@ export const WEEKS: readonly Week[] = [
     week: 1,
     title: 'The money we owe',
     owed: 'the bank',
-    bill: 5200,
+    bill: 7500,
     weekdays: [0, 1, 2, 3, 4, 5],
-    patience: 38,
+    patience: 22,
     intro: [
       'Nevin left me her small restaurant, its debts, and two cooks who still call it hers.',
       'The bank wants the money we owe by closing time on Saturday.',
@@ -43,7 +43,7 @@ export const WEEKS: readonly Week[] = [
     owed: 'Ahmet the butcher',
     bill: 3000,
     weekdays: [2, 3, 4, 5],
-    patience: 36,
+    patience: 24,
     intro: [
       'Ahmet the butcher came by on Monday with a bill in Nevin’s name. He wants the money by Saturday.',
       'Selim had lit the oven before I arrived. Flatbread is back on the menu. Somebody has to keep the oven hot, or the flatbread has to wait.',
@@ -53,9 +53,9 @@ export const WEEKS: readonly Week[] = [
     week: 3,
     title: 'The ledger',
     owed: 'the landlord',
-    bill: 4200,
+    bill: 4700,
     weekdays: [2, 3, 4, 5],
-    patience: 32,
+    patience: 24,
     intro: [
       'The landlord sent a letter. The rent goes up this month, and he would like last month’s rent too.',
     ],
@@ -64,9 +64,9 @@ export const WEEKS: readonly Week[] = [
     week: 4,
     title: 'Nevin’s name',
     owed: 'the bank',
-    bill: 6200,
+    bill: 6900,
     weekdays: [2, 3, 4, 5],
-    patience: 30,
+    patience: 24,
     intro: [
       'Nevin died a year ago this Thursday. The bank wrote again. It wants the last of the money we owe by Saturday.',
     ],
@@ -110,7 +110,7 @@ export interface RequestPlan {
   kind: 'advance' | 'phone' | 'leave-early' | 'eat-first' | 'my-way';
 }
 
-const W1_TABLES = [15, 20, 23, 31, 27, 33];
+const W1_TABLES = [15, 20, 25, 34, 30, 37];
 
 /** All nights of the campaign, in order. */
 export const NIGHT_PLANS: readonly NightPlan[] = buildNights();

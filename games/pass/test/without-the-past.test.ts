@@ -56,7 +56,7 @@ function play(s: Kitchen, until: (s: Kitchen) => boolean) {
 }
 
 it('plays on from a save and releases a cook without reading the run’s past', () => {
-  const s = newGame(42, 'pass@20');
+  const s = newGame(42, 'pass@21');
   play(s, (k) => k.night === 2 && k.phase === 'board');
   const saved = reopened(s);
   const days = communityRun(s.chef).closedDays('selim').length;

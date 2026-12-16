@@ -1,6 +1,6 @@
 /** Board suggestions are player inputs, not new simulation rules. */
 
-import { planOf, weekOf } from '../sim/campaign.ts';
+import { LAST_NIGHT, planOf, weekOf } from '../sim/campaign.ts';
 import { RUSH_FROM, RUSH_TO } from '../sim/cooks.ts';
 import {
   type BoardRow,
@@ -225,3 +225,20 @@ export function* boardReplySlices(s: GameState): Slices<BoardRow[]> {
   return rows;
 }
 export const boardReplies = (s: GameState): BoardRow[] => drain(boardReplySlices(s));
+
+/**
+ * How much of the money still needed tonight should bring in. The nights of a week get busier, so each night's share
+ * follows its tables: a Monday on which every table ate must not look like a failure.
+ */
+export function shareTonight(night: number, needed: number): number {
+  const { week } = planOf(night);
+  let left = 0;
+  for (let n = night; n <= LAST_NIGHT && planOf(n).week === week; n++) left += planOf(n).tables;
+  return left > 0 ? Math.ceil((Math.max(0, needed) * planOf(night).tables) / left / 10) * 10 : 0;
+}
+
+/** A cook's answer to the plan, and under it what the cook who takes over said. Each has their own quotation marks. */
+export function answerLines(answer: string): string[] {
+  const cover = / (\p{Lu}\p{L}+: “[^”]*”)$/u.exec(answer);
+  return cover ? [`“${answer.slice(0, cover.index)}”`, cover[1] as string] : [`“${answer}”`];
+}

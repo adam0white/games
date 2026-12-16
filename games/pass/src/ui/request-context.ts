@@ -22,7 +22,7 @@ export function cookRequestWarning(s: GameState, who: string): string {
   const station = stationOf(s, who);
   const others = onShift(s).filter((id) => id !== who && stationOf(s, id) === station);
   return station && others.length === 0
-    ? `${nameOf(s, who)} is the only cook at ${VERB_WORD[station]}. A request to move or step away can leave ${VERB_WORD[station]} empty.`
+    ? `${nameOf(s, who)} is the only cook at ${VERB_WORD[station]}. If they go, ${VERB_WORD[station]} is empty.`
     : '';
 }
 
