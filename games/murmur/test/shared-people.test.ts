@@ -1,5 +1,5 @@
 /** People this game shares with other story games: what each side says must stay true of the same person. */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CARDS, CAST } from '../src/campaign/halil/cards.ts';
 import { EID_TEXT, eidVersion } from '../src/campaign/halil/eid.ts';
@@ -79,9 +79,18 @@ describe('Ece, the courier of The Stairwell', () => {
   });
   it('lives with an aunt and has no child', () => {
     expect(tuesday(false)).toContain('her aunt’s football team');
-    for (const file of ['moments', 'week2', 'week3', 'result-lines', 'dilan-content'])
-      expect(readFileSync(new URL(`../src/sim/${file}.ts`, import.meta.url), 'utf8'), file).not.toMatch(
-        /her son’s|Ece’s son/,
-      );
+    // Every file of Dilan's weeks that names her, so a new one is guarded too.
+    const hers = ['sim', 'ui'].flatMap((folder) => {
+      const at = new URL(`../src/${folder}/`, import.meta.url);
+      return readdirSync(at)
+        .filter((file) => file.endsWith('.ts'))
+        .map((file) => ({ file, text: readFileSync(new URL(file, at), 'utf8') }))
+        .filter(({ text }) => /\bEce\b/u.test(text));
+    });
+    expect(hers.map(({ file }) => file)).toEqual(
+      expect.arrayContaining(['moments.ts', 'week2.ts', 'dilan-content.ts', 'remembered.ts', 'choices.ts']),
+    );
+    for (const { file, text } of hers)
+      expect(text, file).not.toMatch(/her son’s|Ece’s (?:son|daughter|child)/);
   });
 });

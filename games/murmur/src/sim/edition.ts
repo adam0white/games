@@ -32,10 +32,11 @@ export const STRENGTHS = {
   whisperBonus: 0.1,
 };
 const TAP: Record<TrustBand, number> = { wary: 0.8, listening: 0.9, close: 1 };
-const LATER_TAP: Readonly<Record<number, number>> = { 2: 0.7 };
+const WEEK_TWO_TAP = 0.7;
 
 /**
  * A tap's strength on this card. In the first week it follows her trust. By the second week trust is high enough that
- * the first-week strengths left almost no refusals (97% and 100% heard), so later weeks use one lower strength.
+ * the first-week strengths left almost no refusals (97% and 100% heard), so the second week uses one lower strength, and holding is worth something there.
  */
-export const tapStrength = (week: number, trust: number): number => LATER_TAP[week] ?? TAP[trustBand(trust)];
+export const tapStrength = (week: number, trust: number): number =>
+  week === 1 ? TAP[trustBand(trust)] : WEEK_TWO_TAP;

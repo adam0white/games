@@ -60,6 +60,17 @@ describe('two whole weeks', () => {
     expect(blamed.text).toContain('I don’t trust my scanner');
   });
 
+  it('repeats the words that got her up on one quiet morning only', () => {
+    const { state, shown } = played.against!.second;
+    const before = shown.filter((l) => l.kind === 'reply' && l.day !== 11).map((l) => l.text);
+    expect(before.filter((line) => line === 'Put your feet on the floor.')).toHaveLength(1);
+    // She did use them more often than that, and the evening pages still count it.
+    const used = state.pages.filter(
+      (p) => p.day >= 8 && p.turnedAlone.includes('Put your feet on the floor'),
+    );
+    expect(used.length).toBeGreaterThan(1);
+  });
+
   it.each(['against', 'along'])('says nothing untrue to someone who goes %s the other voice', (name) => {
     const { first, second } = played[name]!;
     expect(contradictions({ ...second, shown: [...first.shown, ...second.shown] })).toEqual([]);

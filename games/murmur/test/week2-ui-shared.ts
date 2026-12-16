@@ -15,6 +15,7 @@ import {
 import type { GameState } from '../src/sim/types.ts';
 import type { tester } from '../src/ui/app.ts';
 import { compactNotebook } from '../src/ui/notebook.ts';
+import { trustChangeWords } from '../src/ui/presentation.ts';
 import { chooseSeed, launchBrowser } from './browser.ts';
 
 declare global {
@@ -210,7 +211,10 @@ export function registerWeekTwoViewport(viewport: { width: number; height: numbe
         const hands = await page.locator('.hands').textContent();
         expect(hands).toContain('On Monday evening');
         expect(hands).toContain('By Saturday');
-        expect(hands).toMatch(/Since Monday, Dilan came to trust|trust in each voice stayed/);
+        // A silent week can leave trust where it was. Then the page says nothing about a change.
+        const change = trustChangeWords(state.final!.hands);
+        if (change) expect(hands).toContain(change);
+        else expect(hands).not.toContain('Since Monday');
         const first = await page.locator('.first-week').boundingBox();
         const current = await page.locator('.current-week').boundingBox();
         expect(first?.y).toBe(current?.y);

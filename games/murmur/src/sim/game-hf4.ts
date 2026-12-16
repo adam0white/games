@@ -786,7 +786,12 @@ function resolve(s: GameState, said: Suggestion | null) {
         (selected.id === 'write' ? 10 : selected.id === 'scroll' ? 20 : 0) +
         (coffeeCount(s, s.day) > 0 ? 50 : 0);
   } else say(s, 'narrator', selected ? 'She could not finish that action.' : 'She stayed where she was.');
-  if (answer.turnedAlone) say(s, 'dilan', `${answer.turnedAlone}.`);
+  // On the second week's own mornings the words she used are news once. After that the morning says what she did.
+  const told =
+    weekOf(s.day) === 2 &&
+    m.alone !== undefined &&
+    s.pages.some((page) => weekOf(page.day) === 2 && page.turnedAlone.includes(answer.turnedAlone ?? ''));
+  if (answer.turnedAlone && !told) say(s, 'dilan', `${answer.turnedAlone}.`);
   if (m.hint && !s.hinted.includes(m.hint)) s.hinted.push(m.hint);
   s.card = null;
   s.queue.shift();
