@@ -2,30 +2,29 @@
 
 [Play The Glance](https://pocketpicnic.party/glance/).
 
-You work at the river authority’s night desk. Keep water below the top of the dam. Keep the town dry, or warn people before it floods. Every new game runs twelve nights, through the weekend and a second week. The watch ends at the second Friday’s first light, or when water comes over the dam.
+You work at the river authority’s night desk for one week: five nights, Monday to Friday. Keep the water below the top of the dam. Keep the town dry, or warn people before it floods. The week ends at Friday’s dawn, or when water comes over the dam.
 
-New games use the implemented `extended-2` / `private-scenes-1` rules without a gameplay switch. Choose Valley dam (the default) or Upper dam for a new game. Upper is harder, with longer walks and slower water routing to town. Water keeps flowing between nights. A watch saved by an earlier version of the game cannot continue; the page says so and offers a new game. Starting again from the game menu uses the public twelve-night rules at Valley dam; return to the title to choose Upper.
+The water you leave behind the dam at dawn is there the next night. By day the keeper lets out only what comes in. A watch saved by an earlier version of the game cannot continue; the page says so and offers a new game.
 
 Every reading on the board is a keeper’s report. It can be wrong. “Read” is the time he wrote down, including any mistake. “Reported” is when his report reached you.
 
 ## How to play
 
-- Tap a gauge to inspect it and choose a job. Tap the job button to ask the keeper. Hold it to insist.
-- Ask for readings, change the gate opening and let the keeper rest between jobs. Opening the gate lowers the reservoir, but raises the river through town later.
-- When available, call Nerys at the Bridge Inn for another observation. Hold Warn Mill Lane to send the warden to knock on doors.
-- Compare observations. You can mark a received reading for another check. This is your note; it does not tell the keeper or establish that the reading is wrong.
-- Time runs automatically. In new games, inspections slow time. Information and the menu stop time. Current inspections slow time; information and menus hold time. Skip ⏩ advances toward a pending event; it is unavailable during radio silence.
-- At dawn, compare the actual water curve with the reported readings. Earlier morning pages remain available at the desk. The tally is optional at the end.
+- Tap Level, Gate or River to see what you know and to choose a job. Tap a job to ask. Hold it to insist.
+- An order is done or refused aloud. A new order takes the place of the last one, and the keeper says so.
+- Opening the gate lowers the water behind the dam. It raises the river in the town about forty minutes later.
+- From Tuesday, call Nerys at the Bridge Inn and ask how high the river is. Hold Warn Mill Lane to send the warden. People need about half an hour. If the river stays low, they were got up for nothing, and next time they are slower.
+- A standing order tells a keeper to open the gate further when he reads a certain level, also while the radio is out.
+- Time runs by itself and stops while a sheet, the information or the menu is open. Skip ⏩ goes on to the next event.
+- At dawn, compare the real water with what you were told. “This week’s mornings” in the game menu keeps the earlier pages.
 
-In a new game, a standing request waits for a new local level reading; the keeper can refuse or defer the gate work. Bilal may accept paid relief gauge rounds after travel and briefing. He has no gate or engineering authority. Compare the keepers’ received figures and mark doubts for the dawn review of known outcomes. Readings and written times remain uncertain. Dawn practice runs a separate branch without changing the actual save, history or recording. Sleeping keepers give no forecast.
+A wrong reading counts as caught when you ask for the same gauge again within twenty minutes, when lightning shows the wall within twenty minutes, or when you marked it as doubted. Dawn practice runs a separate branch and changes nothing in the week.
 
-For catch credit at dawn, ask for the same gauge again within twenty minutes of the wrong reading. A lightning flash within twenty minutes also counts for a wrong level reading. In a new game, marking that report as doubted also counts. Older watch editions are historical HF3 evidence and cannot load in this version. These rules do not make a report certain.
-
-The information button explains the current screen. The menu offers Automatic / Slow / Steady / Fast pace, Resume, Feedback, Full screen, All games, one recording switch and New game with confirmation. “Help and version” holds the download of the run, the saved-file page and the version. The chosen pace stays in this browser.
+The menu offers Automatic / Slow / Steady / Fast pace, Resume, Feedback, Full screen, All games, one recording switch and New game with confirmation. “Help and version” holds the download of the run, the saved-file page and the version. The chosen pace stays in this browser.
 
 ## Saves, recording and replay
 
-The game saves progress in this browser. If saving fails, keep the page open while it retries. New game replaces the saved week only after the new week is ready. A save holds the seed, the player's inputs and the game's state. It leaves out the person engine's history, which the seed and inputs rebuild; with that history a save passed the browser's storage limit by night 11.
+The game saves progress in this browser. If saving fails, keep the page open while it retries. New game replaces the saved week only after the new week is ready. A save holds the seed, the player's inputs and the game's state. It leaves out the person engine's history, which the seed and inputs rebuild, because that history would fill the browser's storage.
 
 Recording links recorded play across games on this device. Use “Record play for the lab” in the menu to switch it off. Feedback sends a note; it is separate from saving progress. Feedback includes “I’m stopping” and “I’m confused”. Selecting either sends nothing; use Submit to send it with your optional verdict and note. A note receipt does not prove that optional run chunks arrived.
 

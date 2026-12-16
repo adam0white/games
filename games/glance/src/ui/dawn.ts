@@ -31,7 +31,12 @@ export function drawDawn(canvas: HTMLCanvasElement, d: Dawn, explained = false) 
   const t0 = d.series[0]?.m ?? 0;
   const span = 480;
   const x = (m: number) => 30 + ((m - t0) / span) * (W - 40);
-  const lo = 3.4;
+  // Low water is drawn where it was, not along the foot of the chart.
+  const lowest = Math.min(
+    ...d.series.map((p) => p.level),
+    ...d.reports.filter((r) => r.gauge === 'level').map((r) => r.value),
+  );
+  const lo = Math.min(3.4, lowest - 0.15);
   const hi = 6.3;
   const y = (v: number) => 20 + ((hi - Math.min(hi, Math.max(lo, v))) / (hi - lo)) * 150;
   // Grid: the lip and the crest.
@@ -134,7 +139,7 @@ export function drawDawn(canvas: HTMLCanvasElement, d: Dawn, explained = false) 
     else ctx.lineTo(x(p.m), by(p.bridge));
   });
   ctx.stroke();
-  ctx.fillText('bridge', 0, 280);
+  ctx.fillText('river', 0, 280);
   if (d.warnedAt !== null) {
     ctx.fillStyle = rope;
     ctx.fillText('▲ warned', x(d.warnedAt) - 4, 298);

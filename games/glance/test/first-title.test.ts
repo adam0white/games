@@ -13,6 +13,6 @@ it('shows its words before any script or font, and fetches the game second', asy
 }, 180_000);
 
 it('says what the game says', () => {
-  const goal = `Keep the water below the top of the dam. Keep the town dry, or warn people before it floods. ${durationWords(true)}`;
+  const goal = `Keep the water below the top of the dam. Keep the town dry, or warn people before it floods. ${durationWords()}`;
   expect(() => checkSameWords('index.html', 'src', [goal])).not.toThrow();
 });

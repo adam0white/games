@@ -19,9 +19,7 @@
     "measure": "node scripts/measure.ts",
     "check": "npm run lint && npm run typecheck && npm test",
     "deploy": "cd ../.. && pnpm run deploy",
-    "check:lane": "npm run check",
-    "test:first-minute": "node test/browser/first-minute.mjs",
-    "test:tutorial-note": "node test/browser/tutorial-note.mjs"
+    "check:lane": "npm run check"
   },
   "dependencies": {
     "@adam0white/human-framework": "4.17.0",

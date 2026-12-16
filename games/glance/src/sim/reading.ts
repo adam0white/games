@@ -28,7 +28,6 @@ export function spokenFine(x: number): string {
 /** The words around a figure, by confidence. Deterministic pick by `k`. */
 export function hedge(id: KeeperId, conf: number, fig: string, k: number): string {
   const pick = (xs: string[]) => xs[Math.abs(k) % xs.length] as string;
-  if (id === 'bilal') return conf > 0.55 ? `I read ${fig}.` : `I make it about ${fig}. I am not sure.`;
   if (id === 'dai') {
     if (conf > 0.62)
       return pick([

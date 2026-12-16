@@ -1,4 +1,4 @@
-/** The same logbook page serves the sample and each completed watch. */
+/** The morning page: what the water did, what the desk was told, and what the night leaves behind. */
 import { clock, type Dawn, nightTitle } from '../sim/dam.ts';
 import { NAMES } from '../sim/keepers.ts';
 import { spoken } from '../sim/reading.ts';
@@ -6,20 +6,22 @@ import { catchWords } from './watch-copy.ts';
 
 const esc = (x: string) =>
   x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
+type Miss = Dawn['misses'][number];
 
 const CAUSE: Record<string, string> = {
-  fresh: 'He misread the gauge',
-  sleepy: 'He had less sleep than he needed and was more tired than he felt',
-  trough: 'It was the early morning, when people are least alert',
-  spent: 'Turning the wheel had exhausted him',
-  weather: 'Rain was in his face and his flashlight was dim',
-  afraid: 'He was frightened',
-  skipped: 'He never walked there. He gave you the last reading',
-  gossip: '',
+  fresh: 'awake, and still wrong',
+  sleepy: 'more tired than he felt',
+  trough: 'reading in the small hours, when eyes are at their worst',
+  spent: 'worn out from turning the wheel',
+  weather: 'with rain in his face and a dim flashlight',
+  afraid: 'frightened, and reading high to be safe',
+  skipped: 'copying the last figure from the book, without walking down',
+  unattributed: 'looking at the steps in the dark',
 };
 
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const count = (n: number) => WORDS[n] ?? String(n);
+const name = (who: Miss['who']) => (who === 'nerys' ? 'Nerys' : NAMES[who]);
 
 function houseRow(n: number, fate: Dawn['mill']): string {
   return Array.from(
@@ -29,63 +31,101 @@ function houseRow(n: number, fate: Dawn['mill']): string {
   ).join('');
 }
 
-function fateWords(d: Dawn): string {
+export function fateWords(d: Dawn): string {
   if (d.daytimeLoss)
-    return `During the following day, the day keeper reported water over the top of the dam at ${clock(d.daytimeLoss.at)}. The chart below covers the preceding night. There was no next watch.`;
+    return `The day keeper saw the water go over the top of the dam at ${clock(d.daytimeLoss.at)}. The chart below shows the night before it.`;
   if (d.overtopped) {
     const at = d.series.at(-1)?.m;
-    return `Water came over the top of the dam${at === undefined ? '' : ` at ${clock(at)}`}. The record stops there.`;
+    return `The water went over the top of the dam${at === undefined ? '' : ` at ${clock(at)}`}. The record stops there.`;
   }
   const parts: string[] = [];
+  const warned = d.warnedAt === null ? '' : clock(d.warnedAt);
   parts.push(
     d.mill === 'dry'
       ? 'Mill Lane stayed dry.'
       : d.mill === 'saved'
-        ? 'Mill Lane flooded, but people had moved their things upstairs.'
+        ? 'Water came into Mill Lane. People had been warned, and their things were upstairs.'
         : d.warnedAt === null
-          ? 'Mill Lane flooded. Nobody had been warned.'
-          : 'Mill Lane flooded. The warning came too late to help.',
+          ? 'Water came into Mill Lane. Nobody had been warned.'
+          : d.heed === 'at once'
+            ? `Water came into Mill Lane. I sent the warden at ${warned}, and that was too late to move anything.`
+            : d.heed === 'slowly'
+              ? `Water came into Mill Lane. The warden knocked at ${warned}. They had been got up for nothing once this week, and they were slow.`
+              : `Water came into Mill Lane. The warden knocked at ${warned}, and nobody got out of bed. They had been got up for nothing twice this week.`,
   );
-  if (d.square !== 'dry')
-    parts.push(d.square === 'saved' ? 'The square flooded, but people were ready.' : 'The square flooded.');
-  if (d.falseAlarm) parts.push('The warning was a false alarm. People on the lane will remember.');
-  if (d.spilled && !d.overtopped)
-    parts.push('Water rose above the spillway lip and flowed into the spillway.');
+  if (d.square !== 'dry') parts.push('It reached the square as well.');
+  if (d.falseAlarm)
+    parts.push(
+      `I got Mill Lane out of bed at ${warned}, and the river never came near the top step. It was a false alarm. Nerys was got up too.`,
+    );
+  if (d.closeCall)
+    parts.push(
+      `I sent the warden at ${warned}. The river stopped one step below the lane. Nobody holds that warning against me.`,
+    );
+  if (d.spilled && !d.overtopped) parts.push('The water rose over the spillway lip.');
   return parts.join(' ');
 }
 
-/** Why he was off, in the desk's words; Callum errs high, so his tiredness reads differently. */
-function causeWords(m: Dawn['misses'][number]): string {
-  if (m.who === 'callum' && m.said > m.truth)
-    return m.cause === 'afraid' || m.cause === 'sleepy' || m.cause === 'trough'
-      ? 'He was tired and frightened, and guessed high to be safe'
-      : (CAUSE[m.cause] ?? '');
-  return CAUSE[m.cause] ?? '';
+function missLine(m: Miss): string {
+  const say = (v: number) =>
+    m.gauge === 'level'
+      ? spoken(v)
+      : m.gauge === 'weir'
+        ? v.toFixed(2)
+        : v >= 6
+          ? 'water in the square'
+          : v === 5
+            ? 'water in the lane'
+            : `step ${v}`;
+  return `<li><span class="t">${clock(m.at)}</span> ${m.gauge === 'weir' ? 'at the weir, ' : ''}said <b>${say(m.said)}</b>. It was ${say(m.truth)}.${m.caught ? ' <span class="caught">You caught it.</span>' : ''}</li>`;
 }
 
-function missLine(m: Dawn['misses'][number]): string {
-  const who = NAMES[m.who];
-  const f = m.gauge === 'level' ? spoken(m.said) : m.said.toFixed(2);
-  const t = m.gauge === 'level' ? spoken(m.truth) : m.truth.toFixed(2);
-  return `<li><span class="t">Reading at ${clock(m.at)}</span> ${who} said <b>${f}</b> at the ${m.gauge === 'level' ? 'level gauge' : 'weir'}. It was ${t}. <span class="soft">${esc(causeWords(m))}.</span>${m.caught ? ' <span class="caught">You caught it.</span>' : ''}</li>`;
+/** Every wrong figure, gathered under who said it and why, so a reason is given once and none is left out. */
+export function missGroups(misses: readonly Miss[]): { heading: string; misses: Miss[] }[] {
+  const groups = new Map<string, Miss[]>();
+  for (const m of misses) {
+    // Callum is frightened, and tiredness makes him read high.
+    const cause =
+      m.who === 'callum' && m.said > m.truth && ['sleepy', 'trough', 'afraid'].includes(m.cause)
+        ? 'afraid'
+        : // The body's worst hours can begin before midnight for a tired man. The page speaks of the small hours only then.
+          m.cause === 'trough' && (m.at % 1440 < 60 || m.at % 1440 > 420)
+          ? 'sleepy'
+          : m.cause;
+    const key = `${name(m.who)}, ${CAUSE[cause] ?? 'reading the gauge'}`;
+    const group = groups.get(key);
+    if (group) group.push(m);
+    else groups.set(key, [m]);
+  }
+  return [...groups].map(([heading, misses]) => ({ heading, misses }));
 }
 
-export function reportBody(d: Dawn, _crew: boolean, sample = false): string {
+export function reportBody(d: Dawn, sample = false): string {
   const caught = d.misses.filter((m) => m.caught).length;
+  const groundless = d.doubts.filter((r) => !r.wrong).length;
+  const left = d.series.at(-1)?.level;
+  const said = d.misses.length
+    ? `<h3>What I was told, and what it was</h3>${missGroups(d.misses)
+        .map(
+          (g) =>
+            `<p class="cause">${esc(g.heading)}:</p><ul class="misses">${g.misses.map(missLine).join('')}</ul>`,
+        )
+        .join(
+          '',
+        )}<p class="soft">${caught ? `You caught ${count(caught)} of ${count(d.misses.length)}.` : `You caught none of the ${count(d.misses.length)}.`} ${catchWords()}</p>`
+    : sample
+      ? ''
+      : '<p>Every figure I was given tonight was close to the truth.</p>';
   return `    <h2>${sample ? 'A sample morning' : `${nightTitle(d.night)}, first light`}</h2>
     <p>${esc(fateWords(d))}</p>
-    <canvas id="chart" class="chart" aria-label="${sample ? 'In this sample night, opening the gate lowered the water behind the dam. The river rose later. The water stayed below the top of the dam and the town stayed dry.' : 'The true water level and the reported readings'}"></canvas>
-    <p class="soft legend"><span class="key red"></span> The red line shows the true water level. <span class="key dot"></span> The dots show reported readings, at the actual reading time.</p>
+    <canvas id="chart" class="chart" aria-label="${sample ? 'In this sample night, opening the gate lowered the water behind the dam. The river rose later. The water stayed below the top of the dam and the town stayed dry.' : 'The true water level, the reported readings, the gate and the river'}"></canvas>
+    <p class="soft legend"><span class="key red"></span> The true level. <span class="key dot"></span> What was reported. Below them: how far the gate was open, and the river at the inn.</p>
     <div class="houses"><span class="soft">Mill Lane</span>${houseRow(4, d.overtopped ? 'flooded' : d.mill)}<span class="soft">square</span>${houseRow(6, d.overtopped ? 'flooded' : d.square)}</div>
-    ${d.doubts ? `<h3>Readings you doubted</h3>${d.doubts.length ? `<ul>${d.doubts.map((r) => `<li>${esc(NAMES[r.who as keyof typeof NAMES] ?? 'Nerys')}, Reading at ${clock(r.at)}, ${r.gauge} gauge: reported ${r.value.toFixed(2)}${r.gauge === 'gate' ? ' turns' : ''}; ${r.gauge === 'gate' ? 'the gate setting was' : 'the known value was'} ${r.truth.toFixed(2)}${r.gauge === 'gate' ? ' turns' : ''}. ${r.wrong ? 'The reading was off.' : 'The reading was close to the known value.'}</li>`).join('')}</ul>` : '<p>You left no doubt marks tonight.</p>'}` : ''}
-    ${d.misses.length ? `<h3>Where the board was wrong</h3><ul class="misses">${d.misses.slice(0, 6).map(missLine).join('')}</ul><p class="soft">${catchWords('extended-2')} ${caught ? `You caught ${count(caught)} of ${count(d.misses.length)}.` : 'You caught none of them.'}</p>` : '<p>Every reading tonight was close enough to the true value.</p>'}
-    ${d.dozes.map((z) => `<p class="soft">${NAMES[z.who]} fell asleep on watch, ${clock(z.from)} to ${clock(z.to)}.</p>`).join('')}
-    ${d.strain.map((id) => `<p class="soft">${NAMES[id]} hurt his shoulder while turning the wheel. He did not tell you.</p>`).join('')}
-    ${d.lines
-      .map(
-        (l) =>
-          `<div class="keeperline"><b>${NAMES[l.id]}</b>${l.line ? `<p class="hand">${esc(l.line)}</p>` : ''}<p class="hand">${esc(l.aboutYou)}</p></div>`,
-      )
-      .join('')}
+    ${said}
+    ${groundless ? `<p class="soft">You doubted ${count(groundless)} ${groundless === 1 ? 'figure that was' : 'figures that were'} right.</p>` : ''}
+    ${d.dozes.map((z) => `<p class="soft">${NAMES[z.who]} fell asleep on watch, from ${clock(z.from)} to ${clock(z.to)}.</p>`).join('')}
+    ${d.strain.map((id) => `<p class="soft">${NAMES[id]} hurt his shoulder turning the wheel tonight. He did not tell me.</p>`).join('')}
+    ${d.lines.map((l) => `<div class="keeperline"><b>${NAMES[l.id]}</b><p class="hand">${esc(l.aboutYou)}</p></div>`).join('')}
+    ${!sample && d.night < 5 && left !== undefined && !d.overtopped && !d.daytimeLoss ? `<p class="left-behind">The water stands at <b>${left.toFixed(1)}</b>. By day the keeper lets out only what comes in, so tonight starts from there.</p>` : ''}
 `;
 }

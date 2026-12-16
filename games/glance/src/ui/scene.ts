@@ -6,7 +6,6 @@
 
 import { clock, type GameState, keeperOf, type Place, personOf, planOf } from '../sim/dam.ts';
 import { readPerson } from '../sim/hf4.ts';
-import { keeperAway } from '../sim/keeper-scenes.ts';
 import { type KeeperId, NAMES, WATCH_FROM } from '../sim/keepers.ts';
 import { rainAt } from '../sim/water.ts';
 import { readingTime } from './time.ts';
@@ -106,11 +105,6 @@ export function drawScene(
   const plan = planOf(s);
   const m = s.minute - (Math.floor(s.minute / 1440) * 1440 + WATCH_FROM);
 
-  if (s.rules) {
-    ctx.fillStyle = soft;
-    ctx.font = '11px Literata, serif';
-    ctx.fillText(s.rules.dam === 'upper' ? 'Upper dam · wider basin · longer paths' : 'Valley dam', 12, 12);
-  }
   // Hills.
   ctx.strokeStyle = soft;
   ctx.lineWidth = 1.2;
@@ -308,11 +302,6 @@ export function drawScene(
     ctx.fillRect(331, 200, 5, 5);
     ctx.fillStyle = soft;
     ctx.fillText('inn', 326, 230);
-    if (s.viewing?.away) {
-      ctx.fillText(s.viewing.stage === 'watching' ? 'watching sky' : 'Nerys away', 284, 180);
-      const known = s.viewing.known.at(-1);
-      if (known && s.minute - known.at <= 2) line(ctx, 306, 168, 328, 157, 47, 0);
-    }
   }
   // Tree on the screen: drawn only once he has said so.
   if (s.treeKnown && s.water.blocked) {
@@ -328,12 +317,6 @@ export function drawScene(
     if (!kp.on) continue;
     figure(ctx, s, id, ink, soft, rope);
   }
-  // Static on the radio.
-  if (s.radioOut) {
-    ctx.fillStyle = soft;
-    ctx.font = 'italic 13px Literata, serif';
-    ctx.fillText('radio: static', 250, 50);
-  }
   // White-out.
   const since = now - fx.flashAt;
   if (since < 260) {
@@ -347,7 +330,7 @@ export function drawScene(
 export function keeperPoint(s: GameState, id: KeeperId): Pt {
   const kp = keeperOf(s, id);
   const j = kp.job;
-  const off = id === 'bilal' ? 40 : id === 'callum' ? 20 : 0;
+  const off = id === 'callum' ? 20 : 0;
   if (!j) return { x: PLACES[kp.place].x + off, y: PLACES[kp.place].y };
   const t = j.walk === 0 ? 1 : Math.min(1, (s.minute - j.startedAt) / j.walk);
   const a = PLACES[j.from];
@@ -363,7 +346,6 @@ function figure(
   soft: string,
   rope: string,
 ) {
-  if (keeperAway(s, id)) return;
   const p = personOf(s, id);
   const pt = keeperPoint(s, id);
   const act = p.activity?.affordanceId;
@@ -398,6 +380,9 @@ function figure(
       ctx.fill();
     }
   }
+  // In the hut two names would lie on top of each other, and the list below the picture says who is there.
+  const k = keeperOf(s, id);
+  if (k.job ? k.job.to === 'hut' : k.place === 'hut') return;
   ctx.fillStyle = ink;
   ctx.font = '600 13px Caveat, cursive';
   ctx.fillText(NAMES[id], id === 'callum' ? x - 4 : x - 10, y + 12);
@@ -415,7 +400,7 @@ export function sceneHit(
   const sy = y / k;
   if (sx < 0 || sx > W || sy < 0 || sy > SCENE_H) return null;
   for (const { id } of s.keepers) {
-    if (!keeperOf(s, id).on || keeperAway(s, id)) continue;
+    if (!keeperOf(s, id).on) continue;
     const pt = keeperPoint(s, id);
     if (Math.hypot(sx - pt.x, sy - (pt.y - 8)) < 22) return id;
   }

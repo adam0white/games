@@ -27,7 +27,7 @@ import {
   type Reservation,
 } from './preparation-store.ts';
 import { ALLOCATION as CAST } from './sim/cast.ts';
-import type { GameState as State, WatchRules } from './sim/dam.ts';
+import type { GameState as State } from './sim/dam.ts';
 import { FRAMEWORK_VERSION, restoreWatch, type WatchArchive, watchOpenings } from './sim/hf4.ts';
 import {
   admitResident,
@@ -144,16 +144,16 @@ export class Continuity {
     );
   }
   /** A watch always starts. When the page that keeps people across games does not answer, they start fresh. */
-  async fresh(seed: number, localOnly = false, rules?: WatchRules): Promise<State> {
+  async fresh(seed: number, localOnly = false): Promise<State> {
     const asked = this.generation + 1;
     try {
-      return await this.prepare(seed, localOnly, rules);
+      return await this.prepare(seed, localOnly);
     } catch (error) {
       if (localOnly || asked !== this.generation || !shelfUnavailable(error)) throw error;
-      return await this.prepare(seed, true, rules);
+      return await this.prepare(seed, true);
     }
   }
-  private async prepare(seed: number, localOnly: boolean, rules?: WatchRules): Promise<State> {
+  private async prepare(seed: number, localOnly: boolean): Promise<State> {
     this.nativeOnly();
     if (this.busy) throw new Error('A chapter is already being prepared.');
     this.busy = true;
@@ -244,7 +244,6 @@ export class Continuity {
               await this.validation.create(
                 seed,
                 { version: DIALECT, inputs: [input], claims: [claim], initial: { [initial.id]: initial } },
-                rules,
                 operation,
               );
               if (!current()) throw Error('The game changed during actor validation.');
@@ -268,7 +267,7 @@ export class Continuity {
           )
             throw Error('SDK claim differs from planned public claim.');
         }
-        candidate = await this.validation.create(seed, chapter, rules, operation);
+        candidate = await this.validation.create(seed, chapter, operation);
         if (!current()) throw Error('The game changed during preparation.');
         if (chapter?.inputs.length) {
           const native = JSON.stringify({
@@ -317,7 +316,7 @@ export class Continuity {
       }
       if (!current())
         throw Error('The game changed. The prepared opening remains saved; the current watch is unchanged.');
-      const state = candidate ?? (await this.validation.create(seed, undefined, rules, operation));
+      const state = candidate ?? (await this.validation.create(seed, undefined, operation));
       const canInstall = await this.basisGuard(basis, () => this.currentNative());
       if (!current() || !canInstall()) throw Error('The current watch changed before the new watch started.');
       this.validation.keep(state);

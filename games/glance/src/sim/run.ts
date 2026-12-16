@@ -13,14 +13,7 @@ export function importCurrent(value: unknown): GameState {
     throw new Error(
       'This saved watch uses an older or unsupported version. Keep the file. Start a new game to use the current version.',
     );
-  const s = replay(
-    ex.seed,
-    ex.inputs,
-    ex.state.minute,
-    ex.state.chapter ?? undefined,
-    ex.state.rules,
-    ex.state.applied,
-  );
+  const s = replay(ex.seed, ex.inputs, ex.state.minute, ex.state.chapter ?? undefined, ex.state.applied);
   if (canonicalPersona(exportCurrent(s).state) !== canonicalPersona(ex.state))
     throw new Error(
       'This file does not replay the same way in this version of The Glance. It may come from an older version. The file was not loaded. Start a new game.',

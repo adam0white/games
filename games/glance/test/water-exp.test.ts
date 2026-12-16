@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import { newGame } from '../src/sim/dam.ts';
 import { dexp } from '../src/sim/exp.ts';
 import { exportCurrent, importCurrent } from '../src/sim/run.ts';
-import { dayWater, newWater } from '../src/sim/water.ts';
 
 it('pins deterministic exp at the divergent operand and bounds error against high precision references', () => {
   // Decimal.exp at 100 decimal digits, rounded to binary64. These are accuracy references,
@@ -24,10 +23,6 @@ it('pins deterministic exp at the divergent operand and bounds error against hig
       Math.max(Number.MIN_VALUE, Number.EPSILON * reference),
     );
   }
-  const water = newWater();
-  water.store = 100;
-  dayWater(water, 14);
-  expect(water.store).toBe(100 * 6.14421235332821e-6);
 });
 
 it('refuses the previous game boundary and exact current-state tampering without changing the file', () => {

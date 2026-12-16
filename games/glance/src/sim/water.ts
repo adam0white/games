@@ -27,22 +27,14 @@ const CATCH = 2.6;
 const TAU = 70;
 const K = 0.00085;
 const GATE_C = 2.3;
-const SPILL_C = 14;
+const SPILL_C = 10;
 const COMP = 0.4;
 const BRIDGE_T = 35;
 const TOWN_T = 25;
-
-/** Host-authored dam maps. Both staffs use the same lip/crest marks; basin area,
- * downstream routing and actual footpath length differ. This is no general water planner.
- */
-export const DAM_MAPS = {
-  valley: { name: 'Valley dam', storageFactor: 1, bridgeMinutes: BRIDGE_T, pathExtra: 0, weirExtra: 0 },
-  upper: { name: 'Upper dam', storageFactor: 0.8, bridgeMinutes: 48, pathExtra: 3, weirExtra: 8 },
-} as const;
+/** How much of the rain on the town itself runs straight into the river. */
+const TOWN = 0.07;
 
 export interface Water {
-  /** Authored basin geometry; absent preserves the original water edition. */
-  basin?: 'valley' | 'upper';
   /** Reservoir level on the staff gauge (m). */
   level: number;
   /** Catchment store (cumec-minutes, scaled). */
@@ -110,24 +102,18 @@ export function stepWater(w: Water, rain: number): void {
   w.wet = Math.min(1, w.wet + rain * 0.00012);
   const qin = inflowOf(w);
   const qout = releaseOf(w);
-  w.level += (qin - qout) * K * DAM_MAPS[w.basin ?? 'valley'].storageFactor;
+  w.level += (qin - qout) * K;
   if (w.level < SILL) w.level = SILL;
   if (w.level >= CREST) w.overtopped = true;
-  w.routed += (qout - w.routed) / DAM_MAPS[w.basin ?? 'valley'].bridgeMinutes;
-  w.town += (rain * 0.035 - w.town) / TOWN_T;
+  w.routed += (qout - w.routed) / BRIDGE_T;
+  w.town += (rain * TOWN - w.town) / TOWN_T;
 }
 
 /**
- * The day between nights, handed over by the day keeper: the ground drains a little, the catchment empties toward
- * base flow, the river settles, and he leaves the reservoir as high as the wet ground let him (fuller each night
- * of a wet week) with the gate on one turn.
+ * The day keeper's gate: he lets out what comes in, up to three turns, so the water stays where the night left it.
+ * Nothing is drained away by day. He works in parts of a turn, which a night order cannot.
  */
-export function dayWater(w: Water, dryHours: number): void {
-  w.wet = Math.max(0.15, w.wet - 0.012 * dryHours);
-  w.store *= dexp((-dryHours * 60) / TAU);
-  w.level = Math.max(SILL, Math.min(w.level, 3.9 + 0.7 * w.wet));
-  w.gate = 1;
-  w.blocked = false;
-  w.routed = releaseOf(w);
-  w.town = 0;
+export function dayGate(w: Water): number {
+  const head = Math.max(0.01, w.level - SILL);
+  return Math.min(3, Math.max(0, (inflowOf(w) - COMP) / (GATE_C * Math.sqrt(head))));
 }
