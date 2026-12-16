@@ -116,6 +116,7 @@ test('only a consumed departure can give a server game play evidence after 60 se
   depart('exile');
   assert.equal(home.homeReturned(back, NOW + 60_000), false, 'Exile reports its own start');
   assert.deepEqual(JSON.parse(data.get('hub:results')), { haul: won });
+  data.set('haul:finished-casual', '1');
   depart('haul');
   assert.equal(home.homeReturned(back, NOW + 60_000), true);
   assert.equal(home.homeReturned(back, NOW + 70_000), false);
@@ -277,4 +278,90 @@ test('no notification or visit count in the new code', () => {
   for (const [, key] of hub.matchAll(/writeJson\((\w+)/g)) assert.ok(['SEEN', 'OPENED', 'STREAK'].includes(key), key);
   const played = readFileSync(new URL('../experiments/all/played.js', import.meta.url), 'utf8');
   for (const [, key] of played.matchAll(/(?:RESULTS|OPENED|SEEN|STREAK) = '([^']+)'/g)) assert.match(key, /^hub:/);
+});
+
+test('a damaged run count leaves the valid Continue timestamp intact', () => {
+  const store = storeOf({
+    'hub:opened': J({ lantern: NOW }),
+    'hub:results': J({ lantern: { runs: { toString: null, valueOf: null } } }),
+  });
+  assert.deepEqual(playedGames(store, GAMES, 4, NOW), [{ slug: 'lantern', at: NOW }]);
+});
+
+test('a minute in Haul’s lobby from Party news leaves no Played result', t => {
+  const data = resultStore(t), tab = new Map(), from = new URL('https://pocketpicnic.party/party/');
+  mockGlobal(t, 'sessionStorage', { getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value), removeItem: key => tab.delete(key) });
+  const href = NEWS.find(entry => entry.id === 'haul').href;
+  const click = { target: { closest: () => ({ href, hasAttribute: () => false }) } };
+  home.homeDeparted(home.homeDeparture(click, from, NOW), NOW);
+  const returned = home.homeReturned({ back: true, fromOld: false, path: from.pathname }, NOW + 60_000);
+  assert.equal(returned, false);
+  assert.equal(data.has('hub:results'), false);
+  data.set('hub:results', J({ haul: { runs: 0, last: 'started', at: NOW } }));
+  assert.deepEqual(playedGames(storeOf(Object.fromEntries(data)), GAMES), [], 'an old lobby timer does not keep the mark');
+});
+
+test('Halil’s finished month earns the sticker without a Dilan save', async () => {
+  const { accepts, apply, begin } = await import('../games/murmur/src/campaign/halil/view.ts');
+  const { encode, decode } = await import('../games/murmur/src/campaign/halil/save.ts');
+  let story = begin();
+  const inputs = [];
+  while (story.step.kind !== 'last') {
+    const input = accepts(story)[0];
+    inputs.push(input);
+    story = apply(story, input);
+    assert.ok(inputs.length < 100);
+  }
+  const completed = encode(inputs, new Date(NOW));
+  assert.equal(decode(completed).story?.step.kind, 'last');
+  assert.deepEqual(earnedGames(storeOf({ 'murmur-halil-v1': completed }), GAMES), [{ slug: 'murmur', at: NOW }]);
+  assert.deepEqual(earnedGames(storeOf({ 'murmur-halil-v1': encode(['go']) }), GAMES), []);
+});
+
+test('legacy Sling play earns a sticker and a starting count does not', t => {
+  const data = resultStore(t);
+  data.set('hub:opened', J({ sling: NOW }));
+  data.set('sling-save', J({ v: 1, level: 0, runs: 1, best: 0, stars: Array(15).fill(0), days: {} }));
+  assert.deepEqual(pocketProgress(), []);
+  data.set('sling-save', J({ v: 1, level: 1, runs: 1, best: 12, stars: [2], days: {} }));
+  assert.deepEqual(slugs(stickerGames(storeOf(Object.fromEntries(data)), SMALL, pocketProgress())), ['sling']);
+  assert.equal(mark('sling').key, 'played', 'old lessons do not count as new gardens');
+});
+
+test('Glance opening autosave earns nothing until a decision or a finished watch', () => {
+  const key = 'glance-cast-local-v3';
+  const save = { runId: 'test', run: { game: 'glance@week-1', inputs: [], state: { phase: 'watch', dawns: [] } } };
+  assert.deepEqual(earnedGames(storeOf({ [key]: J(save) }), GAMES), []);
+  save.run.state.phase = 'dawn';
+  assert.deepEqual(slugs(earnedGames(storeOf({ [key]: J(save) }), GAMES)), ['glance']);
+  save.run.state.phase = 'watch';
+  save.run.inputs.push({ kind: 'ask', keeper: 'dai', job: 'gate', target: 4 });
+  assert.deepEqual(slugs(earnedGames(storeOf({ [key]: J(save) }), GAMES)), ['glance']);
+});
+
+test('reopening Ring leaves Pair first for the new sticker animation', () => {
+  const store = storeOf({
+    'hub:results': J({ ring: { runs: 1, at: NOW - 2_000 }, pair: { runs: 1, at: NOW - 1_000 } }),
+    'hub:opened': J({ ring: NOW }),
+  });
+  assert.deepEqual(slugs(stickerGames(store, GAMES, [])), ['pair', 'ring']);
+  assert.deepEqual(slugs(playedGames(store, GAMES, 4, NOW)), ['ring', 'pair'], 'Continue still follows the latest visit');
+});
+
+test('abandoning an opening run does not earn a sticker', t => {
+  const data = resultStore(t), outcomes = [];
+  const rec = home.home({ start() {}, end(outcome) { outcomes.push(outcome); } }, { slug: 'sling' });
+  for (const outcome of ['left', 'restart', 'quit']) { rec.start(); rec.end(outcome); }
+  assert.deepEqual(outcomes, ['left', 'restart', 'quit']);
+  assert.deepEqual(earnedGames(storeOf(Object.fromEntries(data)), GAMES), []);
+  rec.end('won');
+  assert.deepEqual(slugs(earnedGames(storeOf(Object.fromEntries(data)), GAMES)), ['sling']);
+});
+
+test('opening the Lantern tutorial and Ant’s initial save leave the stickers grey', () => {
+  const data = { 'lantern-tutorial': '1', 'lantern-tutor-at': '0', 'ant-promotion:v1': J({ stack: [0], xp: 0 }) };
+  assert.deepEqual(earnedGames(storeOf(data), GAMES), []);
+  data['lantern-tutor-at'] = '2';
+  data['ant-promotion:v1'] = J({ stack: [0], xp: 1 });
+  assert.deepEqual(slugs(earnedGames(storeOf(data), GAMES)), ['lantern', 'ant-promotion']);
 });

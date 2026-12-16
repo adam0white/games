@@ -19,7 +19,7 @@ test('stickers need a finished run or saved play, even when Continue has a recen
     'lantern-best-endless': '47',
     'lantern-start': '1',
     'haul:finished-casual': '1',
-    'glance-cast-local-v3': { version: 3, inputs: [] },
+    'glance-cast-local-v3': { runId: 'run', run: { inputs: [{ kind: 'ask', keeper: 'dai', job: 'gate', target: 4 }], state: { phase: 'watch' } } },
     'ant-promotion:v1': { sound: false },
   };
   const store = { text: k => values[k], json: k => values[k] };
