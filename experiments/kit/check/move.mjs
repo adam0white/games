@@ -113,7 +113,9 @@ async function run(name, browserType) {
     step('the lab browser id and channel tag are the same', after.ls['hf-lab-player'] === '0123456789abcdef0123456789abcdef' && after.ls['kit:src'] === 't1');
     step('the IndexedDB save arrived', after.dbs['small-works-saves-hf4']?.saves?.[0]?.turn === 12);
     step('with its index', await page.evaluate(() => new Promise(res => { const o = indexedDB.open('small-works-saves-hf4'); o.onsuccess = () => { const ok = [...o.result.transaction('saves').objectStore('saves').indexNames].includes('turn'); o.result.close(); res(ok); }; })));
-    step('the unsent lab record moved once', JSON.parse(after.ls['hf-lab-kit-queue']).length === 1);
+    // The old page's own record of the tap may travel too (it was lost before 2026-12-16): the seeded one once, nothing twice.
+    const movedIds = JSON.parse(after.ls['hf-lab-kit-queue']).map(item => item.r.id);
+    step('the unsent lab record moved once', movedIds.filter(id => id === 'f'.repeat(32)).length === 1 && new Set(movedIds).size === movedIds.length);
     step('the tester link and the typed feedback name stayed behind', !('notes.k' in after.ls) && !('hf-lab-feedback-name:glance' in after.ls));
     const done = JSON.parse(after.ls['kit:move:done']);
     step('the move marked itself done and named what it kept', done.kept.includes('kitchen') && done.brought.includes('lantern'));
