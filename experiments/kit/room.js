@@ -43,6 +43,12 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
   const say = s => { if (s !== status) { status = s; onStatus(s); } };
   const post = q => { try { if (socket && socket.readyState === 1) { socket.send(JSON.stringify(q)); return true; } } catch {} return false; };
   function close() { epoch++; timers.clearTimeout(timer); const old = socket; socket = null; if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch {} } }
+  function stop(status) {
+    wanted = false;
+    globalThis.document?.removeEventListener?.('visibilitychange', wake);
+    globalThis.removeEventListener?.('online', wake);
+    close(); say(status);
+  }
   function retry() {
     if (!wanted) return;
     close(); say('waiting');
@@ -53,7 +59,7 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
   function connect() {
     if (!wanted) return;
     close(); const mine = epoch;
-    if (!Socket) { say('off'); return; }
+    if (!Socket) { stop('off'); return; }
     if (tries === 0) say('connecting');
     try { socket = new Socket(`${where.protocol === 'https:' ? 'wss' : 'ws'}://${where.host}/lab-api/table/${game}/${code}`); } catch { retry(); return; }
     socket.onopen = () => { if (mine === epoch) post({ t: 'hi', n: String(name() ?? '').slice(0, 24), k: key, v: version }); };
@@ -62,8 +68,10 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
     socket.onclose = event => {
       if (mine !== epoch) return;
       // 4001 full, 4002 a different version of the game, 4003 this seat opened somewhere else, 4004 the table was cleared away.
-      if (event?.code === 4001) { wanted = false; close(); say('full'); } else if (event?.code === 4002) { wanted = false; close(); say('version'); }
-      else if (event?.code === 4003 || event?.code === 4004) { wanted = false; close(); say('closed'); } else retry();
+      if (event?.code === 4001) stop('full');
+      else if (event?.code === 4002) stop('version');
+      else if (event?.code === 4003 || event?.code === 4004) stop('closed');
+      else retry();
     };
   }
   function receive(q) {
@@ -87,13 +95,18 @@ export function table({ game, version = 1, name = () => '', onState = () => {}, 
   }
   // A phone that comes back to the page reconnects at once instead of waiting out the timer.
   const wake = () => { if (wanted && globalThis.document?.visibilityState !== 'hidden' && (!socket || socket.readyState > 1)) { tries = 0; connect(); } };
-  try { globalThis.document?.addEventListener('visibilitychange', wake); globalThis.addEventListener?.('online', wake); } catch {}
   return {
-    open(c) { code = cleanCode(c); if (!code) return false; key = seatKey(game, code, store); wanted = true; tries = 0; count = 0; pending = null; seat = null; connect(); return true; },
+    open(c) {
+      const next = cleanCode(c); if (!next) return false;
+      code = next; key = seatKey(game, code, store); wanted = true; tries = 0; count = 0; pending = null; seat = null;
+      globalThis.document?.addEventListener?.('visibilitychange', wake);
+      globalThis.addEventListener?.('online', wake);
+      connect(); return true;
+    },
     // One move at a time: a second move before the first has come back is refused (false), so nothing can be sent out of order.
     move(ints) { if (!wanted || pending || !Array.isArray(ints)) return false; pending = { i: count, m: ints.slice() }; post({ t: 'm', i: pending.i, m: pending.m }); return true; },
     again() { return post({ t: 'again' }); },
-    leave() { wanted = false; pending = null; close(); say('off'); },
+    leave() { pending = null; stop('off'); },
     get code() { return code; }, get seat() { return seat; }, get status() { return status; }, get waiting() { return !!pending; },
   };
 }
