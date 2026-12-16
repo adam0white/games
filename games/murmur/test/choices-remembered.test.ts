@@ -106,9 +106,7 @@ it.each([
     const { followed, saturday, change } = trustStory(state.final!.hands, followedWords(state, records));
     if (kind === 'kept') {
       expect(followed).toMatch(/^She took your advice over the other voice’s \d+ times\./u);
-      expect(saturday).toMatch(
-        /^By Saturday, (?:you had caught up|she trusted you more than the other voice)\.$/u,
-      );
+      expect(saturday).toBe('By Saturday, she trusted you more than the other voice.');
       expect(change).toContain('trust your advice more');
     } else if (taps.length)
       expect(followed).toMatch(/^She never took your advice over the other voice’s\. You and/u);

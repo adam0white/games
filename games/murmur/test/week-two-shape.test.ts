@@ -150,6 +150,13 @@ it('does not tell her to go home when she is there, or offer “Say nothing” t
   expect(inks('hands-12', context([])).join(' ')).not.toContain('Say nothing');
 });
 
+it('remembers how far the shelf got', () => {
+  const scene = (shelf?: number) => text(momentById('evening-11').scene, context([], shelf ? { shelf } : {}));
+  expect(scene()).toContain('in pieces');
+  expect(scene(1)).not.toContain('in pieces');
+  expect(scene(1)).toContain('two sides and a back');
+});
+
 it('stops Ece asking when she was corrected in front of everyone', () => {
   const shamed = context(['reading-10:public', 'error-10:room']);
   const once = context(['error-10:room']);

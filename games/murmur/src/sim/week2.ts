@@ -219,15 +219,15 @@ const back: Moment = {
   at: (c) => (c.flags.late ? at(8, 25) : at(8, 5)),
   place: 'depot',
   scene: (c) =>
-    // All of it fits before “More”: this is where the week says what it is about.
+    // The week’s question comes first, where a phone shows it without “More”.
     [
       c.flags.late ? 'It is 08:25. Ece was here at seven.' : 'It is 08:05.',
+      'Murat puts his keys in front of Ece. “Friday, you close the depot. Alone.”',
       blamed(c)
-        ? 'Ece has copied out four pages of parcel numbers. “I don’t trust my scanner. Not after last Tuesday.”'
+        ? 'She has copied out four pages of parcel numbers. “I don’t trust my scanner. Not after last Tuesday.”'
         : completed(c, 'mistake-2:own') || completed(c, 'ece-4:tell')
           ? 'There is a note on the board: “Wrong bay. That was me. Ece.” “It’s what you did,” she tells Dilan.'
-          : 'Ece has washed two cups, and one of them is Dilan’s.',
-      'Murat puts his keys in front of her. “Friday, you close the depot. Alone.”',
+          : 'She has washed two cups, and one of them is Dilan’s.',
     ].join(' '),
   pull: {
     to: 'luck',
@@ -898,7 +898,9 @@ const thursday: Moment[] = [
     place: 'home',
     scene: (c) => {
       const own = !shelfStands(c)
-        ? 'The shelf is still in pieces at home.'
+        ? c.flags.shelf
+          ? 'At home the shelf has two sides and a back, and nothing to stand a book on.'
+          : 'The shelf is still in pieces at home.'
         : c.flags.gym
           ? 'The gym bag is by the door at home.'
           : 'Mum has asked Dilan to call when she gets home.';
@@ -925,7 +927,7 @@ const thursday: Moment[] = [
               gives: { competence: 0.25, rest: -0.2 },
               norms: [{ normId: 'keep-promise' as const, relation: 'fulfills' as const }],
               done: !shelfStands(c)
-                ? 'They practised until Ece stopped asking which key. At home the shelf stayed in pieces.'
+                ? 'They practised until Ece stopped asking which key. The shelf stayed as it was.'
                 : c.flags.gym
                   ? 'They practised until Ece stopped asking which key. The gym bag never left the hall.'
                   : 'They practised until Ece stopped asking which key. Mum had gone to bed when Dilan rang.',
