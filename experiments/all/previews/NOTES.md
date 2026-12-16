@@ -6,6 +6,57 @@ and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes the 
 file) and frames a second. A loop and its stills use the same source frames, so a card does not jump when its loop
 fades in.
 
+## 2026-12-16: Picnic capture recipes, round two
+
+Use `OUT` with `SHEET=1` to review the new candidates before replacing the card files. The former default recipe for
+each game below is `<slug>:previous`. Cinderhill and Ant Promotion's November winners also run as `<slug>:round2`.
+The new loops try 480, 400 and 360 px widths at the 400 kB cap. Built story games open their live game pages.
+
+| Game | Moment | What `verify` requires |
+|---|---|---|
+| Cinderhill | Garden hill at one side, ants bite the Hunt beetle at the other. The Hunt map puts the beetle closer for capture, the game camera uses 20 px/cell, and the raid badge is omitted. | In-frame hill and beetle, ants projected at 24 px or more on a 400 px card, moving trails and early beetle damage. |
+| Ant Promotion | Dragon turns, cooks the Yeti and moves in to eat. Camera is 1.8× closer than the first Dragon clip. The fire is the game's own; the dragon's number and the edge arrows are hidden. | Turn, movement, a visible Yeti meal and its consumption. |
+| Fox | The second bird flight crosses the stage and lands in the ring. The first flight runs before capture. | Travel across the stage, a scored seat, and a hold after landing. |
+| Haul | Two practice colonies converge on the cracker and start pulling. | Both approaches before contact, both grips and cracker displacement. |
+| Watch | Ring the bell during the watch. The rings spread from the gate. | The bell responds and the scene draws rings beyond one third of its width in radius. |
+| Murmur | Suggest getting up. The bedroom scene shows the answer. | The suggestion is accepted and a figure animates. |
+| Glance | Ask for two turns and see water released below the gate. | The desk reports two turns and the scene draws both water strokes. |
+| Rope | Choose “lead on” and start walking up from the hut. | The status changes from standing to walking on the route. |
+
+The three choice clips use text from the games at 38 px in the 480 px crop.
+`node experiments/all/capture.mjs --check` exercises Hunt, Dragon, Coach and Fox against the game rules and checks
+the story verifiers with successful and rejected evidence.
+
+**Result.** All eight were recorded from the live games. Three were plainly weaker than the card in use and were left
+out: Watch (the village small and pale), Murmur (an empty first frame) and Glance (a text panel over the dam). The other
+five were judged blind against the cards in use (four frames of each, sides shuffled, no names):
+
+| Game | Winner | Confidence | Now on the card |
+|---|---|---|---|
+| Cinderhill | new | high | new |
+| Ant Promotion | new | high | new |
+| Fox | new | medium | new |
+| Haul | new | medium | new |
+| Rope | in use | high | unchanged |
+
+For Watch, Murmur, Glance and Rope the card in use comes from `<slug>:previous`: run that one to make it again.
+
+## 2026-12-16: first Cinderhill and Ant Promotion capture recipes
+
+- **Cinderhill.** The final `piles()` hook returns coordinate pairs. The old recipe expected objects with a food kind.
+  The new recipe opens The Hunt in Garden, sends two forage orders and a raid through the game's order queue, and
+  frames the hill and beetle together. Garden's red ladybirds are meat piles. The live opponent is The Hunt's great
+  beetle. The overlay is cropped to its body. The loop must show damage to the beetle and ants moving on two trails.
+- **Ant Promotion.** The November default starts as an Ant and waits for an early promotion. The new recipe opens
+  seed 837 in Dragon practice and uses Fire breath on the staged Yeti, with two other large animals in frame.
+  It asks for the 3D look and switches to Flat if the game reports WebGL failure. A power count alone cannot pass.
+  The target must disappear and leave a meal where it stood.
+- The default capture host is `https://pocketpicnic.party`. Haul and Crumbwar follow their redirects with the query
+  intact. The Crumbwar client route matches on either host.
+- `node experiments/all/capture.mjs --check` runs the real game simulations and rejects stationary or fight-free
+  Cinderhill footage and a Dragon that skipped its skill or lacked nearby animals. It also checks the redirect
+  and Crumbwar's name removal from local code. Browser footage and the 400 px crop are pending a capture run.
+
 ## 2026-12-15: the six story games
 
 The Story filter showed a card with one letter for each game. Each now has a still set and a loop. **None of the six is a
