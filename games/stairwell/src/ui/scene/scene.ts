@@ -45,7 +45,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 
 function mount(container: Element, still: boolean): Scene {
   // A still picture keeps its shape. In a low box it loses the roof first, never the caretaker's room.
-  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${still ? 'xMidYMax slice' : 'none'}" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['me', 'ece', ...RIDS].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg>${still ? '' : `<svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`}`;
+  container.innerHTML = `<svg class="cutaway" viewBox="0 0 ${W} ${H}" preserveAspectRatio="${still ? 'xMidYMax slice' : 'none'}" aria-hidden="true" focusable="false">${buildingSvg()}${hallShades()}<g class="people">${['ece', ...RIDS, 'me'].map((id) => `<g class="person" data-who="${id}"></g>`).join('')}</g>${roomShades()}</svg>${still ? '' : `<svg class="targets" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="group" aria-label="The building"></svg>`}`;
   const [art, targets] = container.children as unknown as [SVGSVGElement, SVGSVGElement | undefined];
   const people = new Map(
     [...art.querySelectorAll<SVGGElement>('.person')].map((g) => [g.getAttribute('data-who') as string, g]),
