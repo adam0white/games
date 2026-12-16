@@ -19,7 +19,7 @@
 //     player stays one browser; an opt-out on either side wins and no id is written.
 //   - every other key (site settings, hub, kit) is written only where the new address does not have it.
 // Storage keys are never renamed.
-import { readDatabase, writeDatabase, writeLocalCopy } from './save-export.js';
+import { emptyDatabase, readDatabase, writeDatabase, writeLocalCopy } from './save-export.js';
 import { freshQueuedRecord, recordingAllowed, trimQueue } from './lab.js';
 
 export const OLD = 'https://play.adamwhite.work';
@@ -37,6 +37,8 @@ export const MAX_ENCODED = 3_500_000;
 // Markers: on the old address, what was last sent (its digest), so a later visit sends nothing new; on the new
 // address, that a move happened and what it did.
 export const SENT = 'kit:move:sent', DONE = 'kit:move:done', PULL = 'kit:move:pull';
+export const WATCH_SCENE_KEYS = ['hf-watch-scene-look', 'hf-watch-scene-sound'];
+export const WATCH_SCENE_GROUP = 'misc-hf-watch';
 export const resetKey = slug => `hub:acct:reset:${slug}`;
 
 export const isOld = origin => origin === OLD;
@@ -104,6 +106,7 @@ const BY_LENGTH = [...SLUGS].sort((a, b) => b.length - a.length);
 export function groupOf(key) {
   if (never(key)) return null;
   if (ID_KEYS.includes(key) || key === OFF || key === QUEUE) return 'lab';
+  if (WATCH_SCENE_KEYS.includes(key)) return 'watch';
   if (key.startsWith('hf-') || key.startsWith('kit:') || key.startsWith('hub:') || key.startsWith('all:')) return 'site';
   // Archived saves stay with the site. Without this exception, "fox-" groups these two trials with a real Fox save.
   if (key.startsWith('fox-late:') || key.startsWith('fox-moon:')) return 'site';
@@ -130,6 +133,8 @@ const RUBBING_DEFAULTS = {
   'night-rubbing:more': { v: 1, level: 1, unlocked: 1 },
 };
 export function fresh(slug, key, value) {
+  if (slug === 'lantern' && key === 'lantern-tutor-at') return !/^\d+$/.test(value ?? '') || Number(value) === 0;
+  if (lanternSetting(key)) return false;
   if (slug === 'night-rubbing' && Object.hasOwn(RUBBING_DEFAULTS, key)) {
     try {
       const defaults = RUBBING_DEFAULTS[key], saved = JSON.parse(value);
@@ -140,6 +145,13 @@ export function fresh(slug, key, value) {
   return (FRESH[slug] ?? []).some(p => (p.endsWith('*') ? key.startsWith(p.slice(0, -1)) : key === p));
 }
 
+export function lanternSetting(key) {
+  return !key.endsWith('~def') && /^lantern(?::set:|-(?:view|music|steer)$)/.test(key);
+}
+export const chosenSetting = key => lanternSetting(key) || WATCH_SCENE_KEYS.includes(key);
+const progressEntries = (slug, entries) => entries.filter(([key, value]) =>
+  !fresh(slug, key, value) && (slug === WATCH_SCENE_GROUP || !chosenSetting(key)));
+
 const sorted = object => Object.fromEntries(Object.entries(object).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 
 async function databaseNames() {
@@ -148,7 +160,7 @@ async function databaseNames() {
 }
 const recordCount = db => Object.values(db?.stores ?? {}).reduce((n, store) => n + (store.records?.length ?? 0), 0);
 export function realSave(slug, group) {
-  return Object.entries(group?.localStorage ?? {}).some(([key, value]) => !fresh(slug, key, value)) ||
+  return progressEntries(slug, Object.entries(group?.localStorage ?? {})).length > 0 ||
     Object.values(group?.indexedDB ?? {}).some(db => recordCount(db) > 0);
 }
 
@@ -186,8 +198,15 @@ export async function digest(text) {
 
 // Send these keys in a move, but don't restart a completed move when a page view updates them.
 const VISIT_KEYS = /^(?:hub:(?:seen|opened|streak|party|acct(?::.*)?)|hub:small:three|hf-lab-kit-queue|hf-lab-notice-seen)$/;
+const queue = text => { try { const parsed = JSON.parse(text ?? '[]'); return Array.isArray(parsed) ? parsed : []; } catch { return []; } };
+const privacySignal = () => globalThis.navigator?.globalPrivacyControl === true || globalThis.navigator?.doNotTrack === '1';
+const eligibleRecord = (item, player, get) => freshQueuedRecord(item) && /^[a-f0-9]{32}$/.test(player ?? '') &&
+  item.r.player === player && typeof item.r.id === 'string' && recordingAllowed(get, item.r.game, privacySignal());
 export async function moveDigest(payload) {
-  const local = Object.entries(payload.localStorage).filter(([key, value]) => !VISIT_KEYS.test(key) && !fresh(groupOf(key), key, value));
+  const data = payload.localStorage;
+  const local = Object.entries(data).filter(([key, value]) => !VISIT_KEYS.test(key) && !fresh(groupOf(key), key, value));
+  const pending = queue(data[QUEUE]).filter(item => eligibleRecord(item, data['hf-lab-player'], key => data[key]));
+  if (pending.length) local.push([QUEUE, JSON.stringify(pending)]);
   return digest(JSON.stringify([local, payload.indexedDB]));
 }
 
@@ -231,15 +250,15 @@ export function progressOf(entries) {
     const m = /"(night|day|level|turn|round|floor)"\s*:\s*(\d{1,6})\b/.exec(value ?? '');
     if (m) return { at: [m[1], Number(m[2])] };
   }
-  return { items: entries.length };
+  const lesson = entries.find(([key, value]) => key === 'lantern-tutor-at' && !fresh('lantern', key, value));
+  return lesson ? { at: ['lesson', Number(lesson[1])] } : { items: entries.length };
 }
 const keysOf = (storage, slug) => { const out = []; for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k !== null && groupOf(k) === slug) out.push([k, storage.getItem(k)]); } return out.sort(); };
 
 /**
  * Writes a payload from the old address into this origin under the rules at the top. Returns the report:
  * { brought: [slug], kept: [slug], keptDetail: [{ slug, here, old }], site: n, id: 'moved' | 'same' | 'off' | 'none',
- *   queued: n, left: [db] }. `replace` names games whose localStorage save the player chose to swap for the old
- * address's. Replacement of a game with an IndexedDB database is refused.
+ *   queued: n, left: [db] }. `replace` names games the player chose to restore from the old address.
  */
 export async function importSite(payload, storage = localStorage, { replace = [], expected = {}, left = [] } = {}) {
   if (payload?.format !== FORMAT || !isOld(payload.from) || (payload.mode ?? 'same-browser') !== 'same-browser') throw new Error('not a move payload');
@@ -254,41 +273,61 @@ export async function importSite(payload, storage = localStorage, { replace = []
     const anonymous = slug.startsWith('db:');
     const localNames = names.filter(name => anonymous ? name === slug.slice(3) : groupOf(name) === slug);
     const hereDBs = Object.fromEntries(await Promise.all(localNames.map(async name => [name, await readDatabase(name)])));
-    const mine = keysOf(storage, slug), theirs = local.map(key => [key, old[key]]).sort();
+    let mine = keysOf(storage, slug);
+    const theirs = local.map(key => [key, old[key]]).sort();
     const saved = realSave(slug, { localStorage: Object.fromEntries(mine), indexedDB: hereDBs });
     const incoming = realSave(slug, { localStorage: Object.fromEntries(theirs), indexedDB: Object.fromEntries(dbs.map(name => [name, payload.indexedDB[name]])) });
-    // Replacing progress split across storage systems cannot be atomic. Keep both copies in that case.
-    const canReplace = !anonymous && incoming && !dbs.length && !localNames.length && !left.some(name => groupOf(name) === slug);
-    const choiceHash = canReplace && (saved || replace.includes(slug)) ? await digest(JSON.stringify([mine, theirs])) : null;
-    if (replace.includes(slug) && (!canReplace || (expected[slug] && expected[slug] !== choiceHash))) {
-      if (saved) report.kept.push(slug);
-      continue;
+    const reset = storage.getItem(resetKey(slug)), choosing = replace.includes(slug);
+    if (saved && !reset && !choosing) {
+      const have = new Map(mine);
+      const missing = theirs.filter(([key]) => chosenSetting(key) && !have.has(key));
+      if (missing.length) {
+        writeLocalCopy(storage, mine, missing);
+        mine = [...mine, ...missing].sort();
+        report.brought.push(slug);
+      }
     }
-    if (saved && !replace.includes(slug)) {
-      report.kept.push(slug);
-      const progress = entries => entries.filter(([key, value]) => !fresh(slug, key, value));
-      if (canReplace && JSON.stringify(progress(mine)) !== JSON.stringify(progress(theirs))) {
-        report.keptDetail.push({ slug, here: progressOf(progress(mine)), old: progressOf(progress(theirs)) });
+    // Existing progress across storage systems cannot be swapped atomically.
+    const canReplace = !anonymous && incoming &&
+      (!dbs.length && !localNames.length || (reset && !saved)) && !left.some(name => groupOf(name) === slug);
+    const choiceHash = canReplace && (saved || reset || choosing) ? await digest(JSON.stringify(
+      reset ? [mine, theirs, reset, ...dbs.map(name => [name, payload.indexedDB[name]])] : [mine, theirs],
+    )) : null;
+    if ((saved || reset || choosing) && (!choosing || !canReplace || (expected[slug] ? expected[slug] !== choiceHash : reset))) {
+      if (saved) report.kept.push(slug);
+      const here = progressEntries(slug, mine), incomingProgress = progressEntries(slug, theirs);
+      if (canReplace && (reset || choosing || JSON.stringify(here) !== JSON.stringify(incomingProgress))) {
+        const fromOld = progressOf(incomingProgress);
+        if (fromOld.items !== undefined) fromOld.items += dbs.length;
+        report.keptDetail.push({ slug, here: progressOf(here), old: fromOld });
         report.choiceHashes[slug] = choiceHash;
       } else if (!canReplace && incoming && !anonymous) {
         const other = Object.fromEntries(dbs.map(name => [name, payload.indexedDB[name]]));
-        if (JSON.stringify(hereDBs) !== JSON.stringify(other) || JSON.stringify(progress(mine)) !== JSON.stringify(progress(theirs))) report.refused.push(slug);
+        if (JSON.stringify(hereDBs) !== JSON.stringify(other) || JSON.stringify(here) !== JSON.stringify(incomingProgress)) report.refused.push(slug);
       }
       continue;
     }
-    if (JSON.stringify(keysOf(storage, slug)) !== JSON.stringify(mine)) throw new Error('The local save changed.');
-    const undo = writeLocalCopy(storage, mine, incoming ? theirs : theirs.filter(([key]) => storage.getItem(key) === null), { replace: saved });
+    if (storage.getItem(resetKey(slug)) !== reset || JSON.stringify(keysOf(storage, slug)) !== JSON.stringify(mine)) throw new Error('The local save changed.');
+    const here = new Map(mine);
+    const changed = theirs.filter(([key, value]) => (incoming || choosing || !here.has(key)) && (saved || here.get(key) !== value));
+    const undo = writeLocalCopy(storage, mine, changed, { replace: saved });
+    const written = [];
     try {
-      for (const name of dbs) await writeDatabase(name, payload.indexedDB[name], { emptyOnly: true });
+      for (const name of dbs) {
+        await writeDatabase(name, payload.indexedDB[name], { emptyOnly: true });
+        written.push(name);
+      }
     } catch (error) {
       undo();
+      await Promise.allSettled(written.map(name => emptyDatabase(name, payload.indexedDB[name])));
       throw error;
     }
-    if (replace.includes(slug)) {
+    if (choosing) {
       report.refused = report.refused.filter(game => game !== slug);
       if (saved) report.replaced.push(slug);
     }
-    report.brought.push(slug);
+    const removed = saved && mine.some(([key]) => !local.includes(key));
+    if (dbs.length || removed || changed.some(([key, value]) => here.get(key) !== value && !fresh(slug, key, value))) report.brought.push(slug);
   }
   // Site keys: only where this origin has none. The homes' two maps by game (hub:opened, hub:results) are joined
   // instead: a game page writes them (kit/home.js: a finished run, and since 2026-12-15 a started one), so one run played
@@ -323,11 +362,8 @@ export async function importSite(payload, storage = localStorage, { replace = []
   }
   // Resolve recording and identity first, then retain the newest eligible records from either address.
   if (report.id !== 'off' && old[QUEUE]) {
-    const queue = text => { try { const parsed = JSON.parse(text ?? '[]'); return Array.isArray(parsed) ? parsed : []; } catch { return []; } };
     const current = storage.getItem('hf-lab-player');
-    const privacy = globalThis.navigator?.globalPrivacyControl === true || globalThis.navigator?.doNotTrack === '1';
-    const eligible = item => freshQueuedRecord(item) && /^[a-f0-9]{32}$/.test(current ?? '') &&
-      item.r.player === current && typeof item.r.id === 'string' && recordingAllowed(key => storage.getItem(key), item.r.game, privacy);
+    const eligible = item => eligibleRecord(item, current, key => storage.getItem(key));
     const mine = queue(storage.getItem(QUEUE)).filter(eligible);
     const seen = new Set(mine.map(item => item.r.id));
     const theirs = queue(old[QUEUE]).filter(item => {

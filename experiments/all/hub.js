@@ -64,8 +64,8 @@ const slugOf = href => href.replace(/^\/|\/$/g, '');
 // A stored 'stage' (the look before Trailer) or 'wall' (deleted) is read as 'trailer'. site.js preloads the Trailer still.
 try { if (['stage', 'wall'].includes(localStorage.getItem('all:set:look'))) localStorage.setItem('all:set:look', 'trailer'); } catch { /* storage blocked: the default holds */ }
 const set = settings('all', { look: { values: ['trailer', 'list'], def: 'trailer' }, previews: { values: ['moving', 'still'], def: 'moving' } });
-const selection = picnicSelection(location.search, history.state?.featured);
-let visitLook = selection.explicitGame ? 'trailer' : selection.look ?? set.get('look');
+const selection = picnicSelection(location.search, history.state);
+let visitLook = selection.explicitGame ? 'trailer' : (history.state?.picnicLook && selection.look) || set.get('look');
 const val = id => id === 'look' ? visitLook : set.get(id);
 const pick = (id, v) => {
   if (id === 'look') { visitLook = v; visitWrite('hub:picnic:look', v); }
@@ -97,9 +97,10 @@ const WHO = {
 // The filter's values before round 2 (Single player, Multiplayer) still open the nearest filter; the address is rewritten below.
 const OLD_WHO = { single: 'solo', multi: 'friend' };
 const asked = selection.who;
-let who = (w => Object.hasOwn(WHO, w) && WHO[w].length ? w : 'all')(OLD_WHO[asked] || asked);
-if (selection.explicitGame && !selection.explicitWho && !WHO[who].some(g => g.slug === selection.slug)
-    && games.some(g => g.slug === selection.slug)) who = 'all';
+const allows = (filter, slug) => WHO[filter].some(g => g.slug === slug);
+const explicitGame = selection.explicitGame && games.some(g => g.slug === selection.slug);
+let who = Object.hasOwn(WHO, OLD_WHO[asked] ?? asked) ? OLD_WHO[asked] ?? asked : 'all';
+if (!WHO[who].length || (explicitGame && !allows(who, selection.slug))) who = 'all';
 const shown = () => WHO[who];
 const tr = () => W.lang() === 'tr';
 // A game reads the language from its address, so a Turkish visitor gets Turkish there even where storage is blocked.
@@ -108,9 +109,7 @@ const langQuery = () => W.lang() === 'en' ? '' : `?lang=${W.lang()}`;
 function address() {
   try { const u = new URL(location.href); if (W.lang() === 'en') u.searchParams.delete('lang'); else u.searchParams.set('lang', W.lang()); if (who === 'all') u.searchParams.delete('who'); else u.searchParams.set('who', who); history.replaceState(history.state, '', u); } catch { /* the choice still holds for this visit */ }
 }
-// ?who=single opens Solo, and the address says so. An address that names a language is written in this page's form
-// (none for English): Back to a ?lang=tr address after English was chosen on another page shows English (kit/i18n.js).
-if (Object.hasOwn(OLD_WHO, asked) || (who !== 'all' && !selection.explicitWho) || new URLSearchParams(location.search).has('lang')) address();
+if (who !== asked || (who !== 'all' && !selection.explicitWho) || new URLSearchParams(location.search).has('lang')) address();
 const lineOf = game => (tr() && game.tr) || game.line;
 // The name the game itself shows in this language (Lantern is Fener in Turkish), so the card and the game agree.
 const nameOf = game => (tr() && game.name) || game.title;
@@ -130,16 +129,17 @@ const playersOf = game => {
 // The game showing in the Trailer look. It is kept in the history entry, so a reload or Back returns to the same game.
 // `wanted` is the game the visitor last saw turn up; a filter without it shows its own first game but keeps `wanted`.
 const savedFeatured = selection.slug;
-let featured = games.some(g => g.slug === savedFeatured) ? savedFeatured : shown()[0]?.slug;
-let wanted = featured;
-const keepFeatured = () => {
-  wanted = featured; visitWrite('hub:picnic:game', featured);
+let wanted = games.some(g => g.slug === savedFeatured) ? savedFeatured : shown()[0]?.slug;
+let featured = wanted;
+const keepView = () => {
+  visitWrite('hub:picnic:who', who); visitWrite('hub:picnic:game', featured);
   try {
     const url = new URL(location.href);
     if (url.searchParams.has('g')) url.searchParams.set('g', featured);
-    history.replaceState({ ...history.state, featured }, '', url);
+    history.replaceState({ ...history.state, featured, picnicWho: who, picnicLook: val('look') }, '', url);
   } catch { /* the game still shows for this visit */ }
 };
+const keepFeatured = () => { wanted = featured; keepView(); };
 
 // ---------- the pictures ----------
 // A still that holds its place before it loads (width and height set, a fixed box in the stylesheet). The loop is added
@@ -329,7 +329,6 @@ const LOOKS = {
     const list = shown(); if (!list.length) return;
     let at = Math.max(0, list.findIndex(g => g.slug === wanted)), timer = 0, held = false;
     let down = null, swiped = false;
-    featured = list[at].slug; // a filter without the wanted game starts at its first, and remembers the wanted one
     const wrap = el('div', 'trailer'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-roledescription', 'carousel'); wrap.setAttribute('aria-label', t('trailerLabel'));
     const slide = g => { const a = card(g, 0, TRAILER_SIZES, { big: true, lead: true }); a.classList.add('slide'); a.draggable = false; return a; };
     const stage = el('div', 'slidebox'); stage.append(slide(list[at]));
@@ -446,8 +445,9 @@ function drawWho() {
     const b = el('button'); b.type = 'button'; b.dataset.who = w; b.setAttribute('aria-pressed', String(w === who));
     b.append(el('span', '', t(`who.${w}`)), el('span', 'n', String(n)));
     b.addEventListener('click', () => {
+      // A tap on a filter is newer than the game in the address: draw() picks a card the filter has and writes it there.
       if (who === w) return; who = w; address();
-      for (const o of box.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o === b));
+      for (const o of box.querySelectorAll('button')) o.setAttribute('aria-pressed', String(o.dataset.who === who));
       draw(); flash();
     });
     box.append(b);
@@ -484,7 +484,8 @@ function markPlayed() {
 
 function draw() {
   const box = $('main'), look = val('look');
-  visitWrite('hub:picnic:who', who);
+  featured = allows(who, wanted) ? wanted : shown()[0].slug;
+  keepView();
   play(null); seen.clear(); watch.disconnect(); hot = null; endTrailer?.(); endTrailer = null;
   $('games').dataset.who = who;
   drawCount(); drawAlso(); // before the Trailer measures the room it has
@@ -582,13 +583,12 @@ function text() {
   drawView(); drawMotion(); drawWho(); drawCont(); draw();
 }
 const room = rooms({ room: 'games', lang: W.lang, pick: code => { W.setLang(code); address(); text(); }, motion: { on: () => !still(), toggle: () => $('motion').click() } });
-visitWrite('hub:picnic:look', visitLook);
-if (selection.explicitGame && games.some(g => g.slug === wanted)) visitWrite('hub:picnic:game', wanted);
 noteVisit(); text();
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.
 addEventListener('pageshow', e => {
   if (!e.persisted) return;
+  keepView();
   again();
   let saved = null; try { saved = localStorage.getItem('kit:lang'); } catch { /* storage blocked: the language holds */ }
   if (saved && saved !== W.lang() && W.setLang(saved) === saved) { address(); text(); }

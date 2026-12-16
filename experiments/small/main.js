@@ -50,10 +50,17 @@ const knownToDeck = game => mark(game.slug).cls !== 'new';
 const store = { text: read, json: readJson };
 let stickers = new Set();
 const tried = game => stickers.has(game.slug);
+const VIEW = 'hub:small:view', VIEWS = ['all', 'together', 'tonight'];
+const gameKey = view => `hub:small:game:${view}`;
 let orderKept = false; // the deck is the one this tab already had today, so its saved position still names the same card
 function deckOrder() {
   try {
     const o = JSON.parse(sessionStorage.getItem('hub:small:order'));
+    // A new order starts a new day of card positions for every view.
+    if (o?.day !== today) {
+      for (const v of VIEWS) sessionStorage.removeItem(gameKey(v));
+      sessionStorage.removeItem('hub:small:at');
+    }
     // The games still in the catalogue keep their places; a game added since goes at the end, so a card the player
     // was on does not move.
     const kept = o?.day === today && Array.isArray(o.slugs) ? o.slugs.map(slug => SMALL.find(game => game.slug === slug)).filter(Boolean) : [];
@@ -188,40 +195,54 @@ async function shareTonight(text) {
 // ---------- the deck ----------
 const deck = $('deck');
 let at = 0, lastAt = null;
-// The view: 'all', 'together' (the games to play with someone) or 'tonight'. Kept for the session, so Back from a game
-// opens the view it was started from; /small/#tonight opens tonight's three.
-const VIEW = 'hub:small:view', VIEWS = ['all', 'together', 'tonight'];
 const askedView = () => VIEWS.find(v => v !== 'all' && location.hash === '#' + v);
-const savedView = visitRead(VIEW), askedGame = new URLSearchParams(location.search).get('g');
-let view = askedView() ?? (VIEWS.includes(savedView) ? savedView : 'all');
+const viewOf = () => {
+  const saved = history.state?.pocket?.view ?? visitRead(VIEW);
+  return askedView() ?? (VIEWS.includes(saved) ? saved : 'all');
+};
+const askedGame = () => new URLSearchParams(location.search).get('g');
 const listOf = v => (v === 'together' ? order.filter(together) : order);
-if (!askedView() && order.some(g => g.slug === askedGame)
-    && (view === 'tonight' || !listOf(view).some(g => g.slug === askedGame))) view = 'all';
+function initialView() {
+  const v = viewOf(), slug = askedGame();
+  return !askedView() && order.some(g => g.slug === slug) && (v === 'tonight' || !listOf(v).some(g => g.slug === slug)) ? 'all' : v;
+}
+let view = initialView();
 let list = listOf(view);
-const gameKey = view => `hub:small:game:${view}`;
-function restoreCard(games, view, asked = null) {
-  const stored = visitRead(gameKey(view)), i = games.findIndex(g => g.slug === (asked ?? stored));
+function restoreCard(games, view, asked = null, entry = null) {
+  const stored = entry?.view === view ? (entry.day === today ? entry.slug : null) : visitRead(gameKey(view));
+  const i = games.findIndex(g => g.slug === (asked ?? stored));
   if (i >= 0) return i;
   if (asked && stored) return Math.max(0, games.findIndex(g => g.slug === stored));
   const old = Number(visitRead('hub:small:at'));
-  return !stored && orderKept && view === 'all' && Number.isInteger(old) && old >= 0 && old < games.length ? old : 0;
+  return !entry && !stored && orderKept && view === 'all' && Number.isInteger(old) && old >= 0 && old < games.length ? old : 0;
+}
+function keepView() {
+  visitWrite(VIEW, view);
+  const slug = view === 'tonight' ? null : list[at].slug;
+  if (slug) visitWrite(gameKey(view), slug);
+  if (view === 'all') visitWrite('hub:small:at', String(at));
+  const url = new URL(location.href);
+  if (slug && url.searchParams.has('g')) url.searchParams.set('g', slug);
+  const old = history.state?.pocket;
+  if (old?.day === today && old.view === view && old.slug === slug && url.href === location.href) return;
+  try { history.replaceState({ ...history.state, pocket: { day: today, view, slug } }, '', url); } catch { /* the view still shows */ }
 }
 function drawViews() {
   for (const b of $('views').children) { const v = b.dataset.view; b.setAttribute('aria-pressed', String(v === view)); b.textContent = t({ all: 'viewAll', together: 'viewTogether', tonight: 'viewTonight' }[v], { n: order.length }); }
   $('all').hidden = view === 'tonight'; $('tonight').hidden = view !== 'tonight'; document.body.dataset.view = view;
 }
-function setView(v, asked = null) {
-  if (v === view) return;
-  view = v; visitWrite(VIEW, v);
-  list = listOf(v); at = restoreCard(list, v, asked); lastAt = null; target = null;
-  const url = new URL(location.href);
-  if (!asked) url.searchParams.delete('g');
-  url.hash = '';
-  if (url.href !== location.href) history.replaceState(history.state, '', url);
-  drawViews(); if (v === 'tonight') scrollTo(0, 0); else drawDeck();
+function setView(v, restore = false) {
+  if (v === view && !restore) return;
+  view = v;
+  list = listOf(v); at = restoreCard(list, v, restore ? askedGame() : null, restore ? history.state?.pocket : null); lastAt = null; target = null;
+  if (!restore) {
+    const url = new URL(location.href); url.searchParams.delete('g'); url.hash = '';
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+  drawViews(); if (v === 'tonight') { keepView(); scrollTo(0, 0); } else drawDeck();
 }
 $('views').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
-addEventListener('hashchange', () => { const v = askedView(); if (v) setView(v, new URLSearchParams(location.search).get('g')); });
+addEventListener('hashchange', () => setView(initialView(), true));
 const cards = () => [...deck.children];
 function drawDeck() {
   deck.innerHTML = list.map((game, i) => {
@@ -275,13 +296,7 @@ function sync() {
   if (lastAt !== null && lastAt !== at) sfx.card(at);
   lastAt = at;
   $('prev').disabled = at === 0; $('next').disabled = at === list.length - 1;
-  visitWrite(gameKey(view), list[at].slug);
-  if (view === 'all') visitWrite('hub:small:at', String(at));
-  const url = new URL(location.href);
-  if (url.searchParams.has('g') && url.searchParams.get('g') !== list[at].slug) {
-    url.searchParams.set('g', list[at].slug);
-    history.replaceState(history.state, '', url);
-  }
+  keepView();
 }
 // Follow the thumb: the card nearest the middle is the current one, checked once a frame while the deck moves.
 let frame = 0;
@@ -405,6 +420,7 @@ function langAddress() { try { const u = new URL(location.href); if (u.searchPar
 function draw() {
   W.apply(); document.title = `${t('title')} · ${siteName(W.lang())}`;
   room.draw(); drawViews();
+  if (view === 'tonight') keepView();
   soundSaved(); batch(() => {
     stickers = new Set(stickerGames(store, SMALL, pocketProgress()).map(({ slug }) => slug));
     drawTonight(); drawDeck();
@@ -437,8 +453,7 @@ addEventListener('pageshow', e => { if (!e.persisted || reloadIfStale()) return;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !reloadIfStale()) draw(); });
 // Only when the cards themselves moved: a phone's address bar sliding away is a resize too, and it pulled a swipe back (2026-12-16).
 addEventListener('resize', () => { if (places() !== placed) show(at, false); });
-visitWrite(VIEW, view);
-at = restoreCard(list, view, askedGame);
+at = restoreCard(list, view, askedGame(), history.state?.pocket);
 document.body.dataset.ready = ''; langAddress(); draw();
 
 // For the page checks: the state on screen, and tonight's share picture as a data address.

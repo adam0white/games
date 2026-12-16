@@ -19,12 +19,13 @@
 //   when the page switches language. Without it the link uses ?lang=, then the player's saved choice, then the browser,
 //   so an English-only page passes { lang: () => 'en' }.
 // Never throws; a page without storage still plays. The game's own keys are never read or written.
-import { readJson } from './save.js';
+import { read, readJson } from './save.js';
 
 const HOME = '/small/', HUB = '/', FROM = 'small', RESULTS = 'hub:results', OPENED = 'hub:opened', TAB = 'kit-home:from';
 // The Turkish has not been read by a native speaker.
 const WORDS = { small: { en: '‹ Pocket', tr: '‹ Cep' }, hub: { en: 'More games', tr: 'Diğer oyunlar' } };
 const WINS = new Set(['won', 'win']);
+const ABANDONED = new Set(['left', 'restart', 'quit']);
 
 let pageLang = null, watching = false;
 // The page's own language function, and a watch on <html lang> so every link follows a language switch.
@@ -119,7 +120,10 @@ export function home(rec, { back = [], slug = slugHere(), lang: given = null } =
   for (const where of back) backLink(where);
   const base = rec && typeof rec === 'object' ? rec : { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, on: false, sent: 0 };
   const self = Object.create(base);
-  self.end = (outcome, summary) => { homeResult(slug, outcome); return base.end(outcome, summary); };
+  self.end = (outcome, summary) => {
+    if (!ABANDONED.has(outcome)) homeResult(slug, outcome);
+    return base.end(outcome, summary);
+  };
   // A run that starts counts as the game opened, however the player got here (a link, a bookmark, /today/): the homes
   // showed "New" for a game played without a finished run unless it was opened from them (playtest, 2026-12-15).
   let started = false; // once a page load: the key is read and written at most once

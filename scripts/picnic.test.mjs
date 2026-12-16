@@ -47,7 +47,7 @@ test('playing a daily fills its own dish and adds the visitor, leaving other lin
   blanket.draw(day, dailies);
   const cloth = blanket.panel.children[0], [head, slots, footer] = cloth.children, [visitor, prompt, share] = footer.children;
   assert.deepEqual(slots.children.map(node => [node.tag, node.href]), dailies.map(d => ['a', d.href]));
-  assert.equal(head.children[1].textContent, '0 of 9 open dailies');
+  assert.equal(head.children[1].textContent, '0 of 9 done');
   assert.equal(prompt.textContent, 'Tap an empty plate to play.');
   assert.ok(visitor.hidden && share.hidden);
   dailies[3].done = true;
@@ -56,15 +56,21 @@ test('playing a daily fills its own dish and adds the visitor, leaving other lin
   assert.deepEqual(slots.children.filter(node => node.tag === 'button').map(node => [node.dataset.slug, node.classes.has('drop')]), [['flock', true]]);
   slots.events.click({ target: { closest: selector => selector === 'button.food' ? slots.children[3] : null } });
   assert.deepEqual(highlighted, ['flock']);
-  assert.equal(head.children[1].textContent, '1 of 9 open dailies');
+  assert.equal(head.children[1].textContent, '1 of 9 done');
   assert.equal(visitor.hidden, false); assert.equal(share.hidden, true);
   const unlocked = dailies.map(d => ({ ...d, locked: ['grapevine', 'harvest'].includes(d.slug), done: true }));
   blanket.draw(day, unlocked);
   assert.deepEqual(slots.children.map(node => node.dataset.slug), unlocked.filter(d => !d.locked).map(d => d.slug));
-  assert.equal(head.children[1].textContent, '7 of 7 open dailies');
+  assert.equal(head.children[1].textContent, '7 of 7 done');
   assert.equal(share.hidden, false, 'the seven available dailies complete the feast');
 });
 
 test('the Turkish Pour daily is named for its glass', () => {
   assert.equal(TABLES.tr['d_wild-pour'], 'Günün bardağı');
+});
+
+test('Daily reports zero and one completion in English and Turkish', () => {
+  const count = (language, n) => TABLES[language].dayDone.replace('{n}', n).replace('{of}', 7);
+  assert.deepEqual([count('en', 0), count('en', 1)], ['0 of 7 done', '1 of 7 done']);
+  assert.deepEqual([count('tr', 0), count('tr', 1)], ['0/7 tamamlandı', '1/7 tamamlandı']);
 });

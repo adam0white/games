@@ -9,12 +9,13 @@ export const visitRead = key => { try { return sessionStorage.getItem(key); } ca
 export const visitWrite = (key, value) => { try { sessionStorage.setItem(key, value); } catch { /* the page still works */ } };
 
 // The head and the room read the same selection, before either draws a card.
-export function picnicSelection(search, featured, read = visitRead) {
+export function picnicSelection(search, state, read = visitRead) {
   const query = new URLSearchParams(search);
-  const savedLook = read('hub:picnic:look');
+  const featured = typeof state === 'string' ? state : state?.featured;
+  const savedLook = state?.picnicLook ?? read('hub:picnic:look');
   return {
-    // A history entry that holds a game and no filter was the whole list: Back or a reload returns to that, not to a filter picked later.
-    who: query.get('who') ?? (featured ? 'all' : read('hub:picnic:who')) ?? 'all',
+    // Earlier entries held only the card and kept any filter in the address.
+    who: query.get('who') ?? state?.picnicWho ?? (featured ? 'all' : read('hub:picnic:who')) ?? 'all',
     slug: query.get('g') ?? featured ?? read('hub:picnic:game'),
     look: ['list', 'trailer'].includes(savedLook) ? savedLook : null,
     explicitGame: query.has('g'),
@@ -26,8 +27,8 @@ export function picnicSelection(search, featured, read = visitRead) {
 if (globalThis.document?.querySelector?.('script[data-preload-game]')) {
   let list = false;
   try { list = localStorage.getItem('all:set:look') === 'list'; } catch {}
-  const { who, slug, look, explicitGame } = picnicSelection(location.search, history.state?.featured);
-  if (explicitGame || look) list = !explicitGame && look === 'list';
+  const { who, slug, look, explicitGame } = picnicSelection(location.search, history.state);
+  if (explicitGame || history.state?.picnicLook) list = !explicitGame && look === 'list';
   if (who === 'all' && (list || !slug || slug === 'lantern')) {
     const p = '/all/previews/lantern', link = document.createElement('link');
     link.rel = 'preload'; link.as = 'image'; link.fetchPriority = 'high'; link.href = p + '.webp';
