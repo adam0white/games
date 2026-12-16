@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { textOf } from '../kit/i18n.js';
 import { act, ALL_KINDS, COST, GUARD, newRun } from './sim.js';
 import { createTraining } from './training.js';
 import { tables } from './words.js';
@@ -24,7 +23,7 @@ function setup(lang, kind, confirming = true) {
     }
     return elements.get(id);
   }
-  const t = (key, vars = {}) => textOf(tables, lang, key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+  const t = (key, vars = {}) => (tables[lang]?.[key] ?? tables.en[key]).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
   const noop = () => {};
   const trainingLabels = runInNewContext(`${labels}\n${tray}\ntrainingLabels`, {
     $, lesson, s, sel: lesson.action.n, pending: null, trainingTarget: null, trainingText: '', previewRead: false,
