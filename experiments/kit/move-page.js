@@ -9,7 +9,7 @@
 //   new page  -> OLD/move/#ack=N&d=D&to=T        (after importSite; the report shows first if a save was kept)
 //   old page  -> NEW + T                         (the old address drops the lab records it handed over and notes
 //                                                 what it sent, so a later visit carries only what changed)
-import { DONE, QUEUE, encodeSite, collectSite, digest, importSite, isEmpty, isNew, isOld, MOVE_PATH, NEW, OLD, PULL, safeTarget, SENT, unpack } from './move.js';
+import { alreadyMoved, DONE, QUEUE, encodeSite, collectSite, digest, importSite, isEmpty, isNew, isOld, moveDigest, MOVE_PATH, NEW, OLD, PULL, safeTarget, SENT, unpack } from './move.js';
 
 const tr = (() => { try { return (localStorage.getItem('kit:lang') ?? navigator.language ?? '').toLowerCase().startsWith('tr'); } catch { return false; } })();
 const T = tr ? {
@@ -20,7 +20,7 @@ const T = tr ? {
   go: 'Devam et',
   failed: 'Kayıtlar taşınamadı. Eski adresteki kayıtların silinmedi.',
   pull: 'Eski adresteki kayıtlarımı getir',
-  intro: 'Daha önce play.adamwhite.work adresinde oynadıysan kayıtlarını buraya getirebilirsin.',
+  intro: 'Eski adreste oynadıysan kayıtlarını buraya getirebilirsin.',
   choose: 'Bu oyunların kaydı iki adreste de var. Buradaki korundu; istersen eskisini seç:',
   pair: (name, here, old) => `${name}: burada ${here}, eski adreste ${old}.`,
   useOld: name => `${name}: eski adresteki kaydı kullan`,
@@ -33,7 +33,7 @@ const T = tr ? {
   go: 'Continue',
   failed: 'Your saves could not be moved. Nothing at the old address was deleted.',
   pull: 'Bring my saves from the old address',
-  intro: 'If you played at play.adamwhite.work before, you can bring your saves here.',
+  intro: 'If you played at the old address, you can bring your saves here.',
   choose: 'These games have a save at both addresses. The one here was kept; you can take the old one instead:',
   pair: (name, here, old) => `${name}: ${here} here, ${old} at the old address.`,
   useOld: name => `${name}: use the old address's save`,
@@ -62,10 +62,10 @@ async function onOld() {
     if (!/^[a-f0-9]{32}$/.test(pull)) return go(NEW + '/');
     const to = safeTarget(h.get('to')), i = Number(h.get('i'));
     say(T.moving);
-    const site = await encodeSite(await collectSite());
+    const payload = await collectSite(), stable = await moveDigest(payload), site = await encodeSite(payload);
     if (!Number.isInteger(i) || i < 0 || i >= Math.max(1, site.parts.length)) return go(NEW + to);
     const part = site.parts[i] ?? '';
-    return go(`${NEW}${MOVE_PATH}#nonce=${pull}&i=${i}&n=${site.parts.length}&d=${site.digest}&left=${enc(site.left.join(','))}&to=${enc(to)}&c=${part}`);
+    return go(`${NEW}${MOVE_PATH}#nonce=${pull}&i=${i}&n=${site.parts.length}&d=${site.digest}&s=${stable}&left=${enc(site.left.join(','))}&to=${enc(to)}&c=${part}`);
   }
   const ack = h.get('ack');
   if (ack !== null) {
@@ -74,10 +74,10 @@ async function onOld() {
     // here too and may be sent from both addresses; the next visit carries what changed.
     const to = safeTarget(h.get('to'));
     try {
-      if (/^[a-f0-9]{32}$/.test(ack) && (await encodeSite(await collectSite())).digest === h.get('d')) {
-        localStorage.removeItem(QUEUE);
-        const now = await encodeSite(await collectSite());
-        localStorage.setItem(SENT, JSON.stringify({ at: new Date().toISOString(), d: now.digest }));
+      if (/^[a-f0-9]{32}$/.test(ack)) {
+        const snapshot = await collectSite(), stable = await moveDigest(snapshot), wire = await encodeSite(snapshot);
+        if (wire.digest === h.get('d') && localStorage.getItem(QUEUE) === (snapshot.localStorage[QUEUE] ?? null)) localStorage.removeItem(QUEUE);
+        if (stable === h.get('s') || wire.digest === h.get('d')) localStorage.setItem(SENT, JSON.stringify({ at: new Date().toISOString(), d: stable }));
       }
     } catch (error) { console.error(error); }
     return go(NEW + to);
@@ -85,10 +85,8 @@ async function onOld() {
   // A page (or /move/#to=T from the notice): send the player on, carrying saves only if there is something new.
   const to = location.pathname === MOVE_PATH ? safeTarget(h.get('to') ?? '/') : safeTarget(location.pathname + location.search + location.hash);
   say(T.moving);
-  let site = null;
-  try { const payload = await collectSite(); if (!isEmpty(payload)) site = await encodeSite(payload); } catch (error) { console.error(error); }
-  let sent = null; try { sent = JSON.parse(localStorage.getItem(SENT) ?? 'null'); } catch { /* none */ }
-  if (!site || sent?.d === site.digest) return go(NEW + to);
+  const payload = await collectSite();
+  if (isEmpty(payload) || await alreadyMoved(payload)) return go(NEW + to);
   return go(`${NEW}${MOVE_PATH}#start=1&to=${enc(to)}`);
 }
 
@@ -123,7 +121,8 @@ async function onNew() {
       }
       localStorage.setItem(DONE, JSON.stringify({ at: new Date().toISOString(), from: OLD, ...report }));
     } catch (error) { console.error(error); say(T.failed); return land(NEW + state.to, 2500); }
-    const lines = [], onward = `${OLD}${MOVE_PATH}#ack=${state.nonce}&d=${h.get('d')}&to=${enc(state.to)}`;
+    const stable = /^[a-f0-9]{64}$/.test(h.get('s') ?? '') ? h.get('s') : '';
+    const lines = [], onward = `${OLD}${MOVE_PATH}#ack=${state.nonce}&d=${h.get('d')}&s=${stable}&to=${enc(state.to)}`;
     if (report.brought.length) lines.push(T.brought(report.brought.length));
     if (report.left.length) lines.push(T.left);
     if (!report.keptDetail?.length && !report.left.length) return go(onward);

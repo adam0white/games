@@ -176,6 +176,18 @@ async function passkeyRun(name, engine, kind, results) {
     step('B keeps its own lab id and gets no lab queue', bs['hf-lab-player'] === 'b'.repeat(32) && bs['hf-lab-kit-queue'] === undefined);
     step('B keeps its own game', bs['night-vine:save'] === '{"day":2}');
 
+    // Visit both devices in turn, without playing. Party used to manufacture a save on every visit.
+    for (let visit = 0; visit < 3; visit++) {
+      for (const player of [A, B]) {
+        await player.page.goto(`${SITE}/party/`);
+        await player.page.waitForFunction(() => !!localStorage.getItem('hub:party'));
+        const state = await openYou(player.page);
+        // A still has B's original Vine copy waiting. No visit-only group may join it or create a conflict.
+        step('Party visits and account reloads leave no new choice or save waiting', state.last.choices.length === 0
+          && state.last.waiting.every(slug => player === A && slug === 'vine'));
+      }
+    }
+
     // 3. Each plays a different game, then both sync (the root page's quiet sync on A, /you/ on B): no conflict.
     await A.page.evaluate(() => localStorage.setItem('kitchen-save', '{"day":4}'));
     await B.page.evaluate(() => localStorage.setItem('night-vine:save', '{"day":3}'));

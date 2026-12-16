@@ -119,6 +119,13 @@ async function run(name, browserType) {
     await at(page, `${OLD}/kit/move.js`);
     const oldAfter = await storage(page);
     step('the old address dropped the records it handed over and noted what it sent', !('hf-lab-kit-queue' in oldAfter.ls) && 'kit:move:sent' in oldAfter.ls && oldAfter.ls['lantern-night'] === '6');
+    for (let visit = 1; visit <= 3; visit++) {
+      await at(page, `${OLD}/kit/move.js`);
+      await page.evaluate(visit => localStorage.setItem('hub:seen', JSON.stringify({ at: visit })), visit);
+      await at(page, `${OLD}/move/#to=${encodeURIComponent('/kit/move.js')}`);
+      await waitFor(page, NEW, '/kit/move.js', 5000);
+      step('a visit without play skips the move and the choice', (await page.locator('.move-choices').count()) === 0);
+    }
     // 2. A second carry-over changes nothing, even when it runs in full (the sent marker removed first). Read on a
     //    plain file, where no game script writes keys of its own.
     await page.evaluate(() => localStorage.removeItem('kit:move:sent'));
@@ -141,6 +148,11 @@ async function run(name, browserType) {
     await page.getByRole('button', { name: 'Bring my saves from the old address' }).waitFor({ timeout: 10000 });
     const swapped = await storage(page);
     step('a later visit to /move/ takes the old Kitchen save on request; the choice is then gone', swapped.ls['kitchen-save'] === '{"day":3}' && swapped.ls['lantern-night'] === '6' && (await page.locator('.move-choices').count()) === 0);
+    await at(page, `${OLD}/kit/move.js`);
+    await page.evaluate(() => localStorage.setItem('kitchen-save', '{"day":10}'));
+    await at(page, `${OLD}/move/`);
+    await page.locator('.move-choices button[data-slug="kitchen"]').waitFor();
+    step('actual new progress at the old address brings back the choice and keeps the local copy', (await storage(page)).ls['kitchen-save'] === '{"day":3}');
     // 3. A lookalike origin and a crafted answer are refused.
     // A well-formed answer with a correct digest: only the nonce is wrong.
     const [crafted, craftedDigest] = await page.evaluate(async () => { const m = await import('/kit/move.js'); const t = await m.pack({ format: 'play-move/1', from: 'https://play.adamwhite.work', localStorage: { 'sling-save': '{"planted":1}' }, indexedDB: {} }); return [t, await m.digest(t)]; });

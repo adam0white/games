@@ -46,7 +46,7 @@ export function decode(value) {
   if (tag === 'date') return new Date(v);
   if (tag === 'bytes') return fromBase64(v).buffer;
   if (tag === 'view') {
-    const bytes = fromBase64(v), View = VIEWS[value.type];
+    const bytes = fromBase64(v), View = Object.hasOwn(VIEWS, value.type) && VIEWS[value.type];
     if (!View) throw new Error(`Unknown byte view ${value.type}`);
     return View === DataView ? new DataView(bytes.buffer) : new View(bytes.buffer, 0, bytes.byteLength / View.BYTES_PER_ELEMENT);
   }
@@ -128,7 +128,11 @@ export const fileName = (game, now = new Date()) => `${game}-save-${now.toISOStr
 
 /** Builds the file and hands it to the browser as a download. */
 export async function exportSave(spec, now = new Date()) {
-  const envelope = await collect(spec, now), text = JSON.stringify(envelope), name = fileName(spec.game, now);
+  return downloadSave(await collect(spec, now), now);
+}
+
+export function downloadSave(envelope, now = new Date()) {
+  const text = JSON.stringify(envelope), name = fileName(envelope.game, now);
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(a); a.click(); a.remove();
@@ -167,7 +171,7 @@ export async function importSave(text, spec) {
  * every record. Records already there under the same key are replaced, so callers check for a save first (hasSave,
  * kit/move.js). A device whose database is at a newer version than the file keeps its version.
  */
-export async function writeDatabase(name, db) {
+export async function writeDatabase(name, db, { addOnly = false } = {}) {
   const existing = await openExisting(name), at = existing?.version ?? 0; existing?.close();
   const open = indexedDB.open(name, Math.max(db.version, at) || 1);
   open.onupgradeneeded = () => {
@@ -176,17 +180,49 @@ export async function writeDatabase(name, db) {
       for (const ix of shape.indexes ?? []) if (!os.indexNames.contains(ix.name)) os.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
     }
   };
-  const handle = await done(open);
+  const handle = await new Promise((resolve, reject) => {
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+    open.onblocked = () => {
+      open.onupgradeneeded = () => open.transaction.abort();
+      reject(new Error(`The save database ${name} is open in another tab.`));
+    };
+  });
   try {
-    const stores = Object.keys(db.stores).filter(store => handle.objectStoreNames.contains(store));
+    const expected = Object.keys(db.stores), stores = expected.filter(store => handle.objectStoreNames.contains(store));
+    if (addOnly && stores.length !== expected.length) throw new Error('The save database has different stores.');
     if (stores.length) {
       const tx = handle.transaction(stores, 'readwrite');
-      for (const store of stores) {
-        const os = tx.objectStore(store);
-        for (const [key, value] of db.stores[store].records) os.keyPath === null ? os.put(decode(value), decode(key)) : os.put(decode(value));
+      const finished = settled(tx), method = addOnly ? 'add' : 'put';
+      try {
+        for (const store of stores) {
+          const os = tx.objectStore(store);
+          const shape = db.stores[store];
+          if (addOnly && (JSON.stringify(os.keyPath) !== JSON.stringify(shape.keyPath) || os.autoIncrement !== shape.autoIncrement)) {
+            throw new Error('The save database has a different key path.');
+          }
+          for (const [key, value] of shape.records) os.keyPath === null ? os[method](decode(value), decode(key)) : os[method](decode(value));
+        }
+      } catch (error) {
+        tx.abort();
+        await finished.catch(() => {});
+        throw error;
       }
-      await settled(tx);
+      await finished;
     }
+  } finally { handle.close(); }
+}
+
+/** Clear a game's records in one transaction, retaining the schema so an open tab cannot block a queued deletion. */
+export async function emptyDatabase(name) {
+  const handle = await openExisting(name);
+  if (!handle) return;
+  try {
+    const stores = [...handle.objectStoreNames];
+    if (!stores.length) return;
+    const tx = handle.transaction(stores, 'readwrite'), finished = settled(tx);
+    for (const store of stores) tx.objectStore(store).clear();
+    await finished;
   } finally { handle.close(); }
 }
 

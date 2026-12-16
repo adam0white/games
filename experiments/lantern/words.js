@@ -598,7 +598,7 @@ export const tables = {
     taken_shield: 'Force field: for 4 seconds, rocks are pushed out of your way',
     taken_hurt: 'The heart took the hit. Without it, the run would be over',
     // credits
-    creditsFrom: 'Lantern comes from the game lab at play.adamwhite.work.',
+    creditsFrom: 'Lantern comes from the game lab at pocketpicnic.party.',
     creditsCode: 'Every picture and every sound is made in code.',
     creditsThanks: 'Thank you to our first play-tester, whose notes shaped this version: the menu, the shop, the hearts and the endless river.',
     // the leaderboard and sharing
@@ -1427,7 +1427,7 @@ export const tables = {
     taken_heart: 'Kalp: bir can daha. Şimdi kayaya dikkat',
     taken_shield: 'Kalkan: 4 saniye boyunca kayalar yolundan itilir',
     taken_hurt: 'Darbeyi kalp aldı. O olmasa tur biterdi',
-    creditsFrom: 'Fener, play.adamwhite.work adresindeki oyun laboratuvarında yapıldı.',
+    creditsFrom: 'Fener, pocketpicnic.party adresindeki oyun laboratuvarında yapıldı.',
     creditsCode: 'Tüm görseller ve sesler kodla yapıldı.',
     creditsThanks: 'İlk test oyuncumuza teşekkürler; bu sürümün menüsü, mağazası, canları ve sonsuz nehri onun notlarıyla şekillendi.',
     yourName: 'Adın',

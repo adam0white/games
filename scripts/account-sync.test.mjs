@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
 import { syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
+import { savedGames, resetGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -158,6 +159,45 @@ function server() {
 }
 const signedIn = (entries = {}) => new Store({ ...entries, [RECORD]: '{"groups":{}}' });
 const sync = (store, srv) => syncAccount({ storage: store, fetch: srv.fetch });
+
+test('accept a save once, browse on both devices, then get a prompt only for real new progress', async () => {
+  const srv = server(), a = signedIn({ 'lantern-night': '4', 'hub:party': '100' }), b = signedIn();
+  const look = store => syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, settings: true, cards: true });
+  await look(a);
+  assert.deepEqual((await look(b)).waiting, ['lantern']);
+  assert.deepEqual((await sync(b, srv)).taken, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), '4');
+  for (let i = 1; i <= 3; i++) {
+    a.setItem('hub:party', 100 + i);
+    b.setItem('hub:party', 200 + i);
+    b.setItem('hub:seen', JSON.stringify({ at: 200 + i }));
+    b.setItem('lantern-howto-seen', '1');
+    for (const browser of [a, b]) {
+      const result = await look(browser);
+      assert.deepEqual([result.waiting, result.choices], [[], []]);
+    }
+  }
+  assert.equal(b.getItem('hub:party'), '203', 'each browser has its own last Party visit');
+  a.setItem('lantern-night', '5');
+  await look(a);
+  assert.deepEqual((await look(b)).waiting, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), '4', 'browsing does not overwrite the local save');
+});
+
+test('reset in a signed-in browser leaves later account progress intact and requires an explicit take', async () => {
+  const srv = server(), a = signedIn({ 'lantern-night': '4' }), b = signedIn();
+  await sync(a, srv);
+  await sync(b, srv);
+  a.setItem('lantern-night', '7');
+  await sync(a, srv);
+  assert.equal(await resetGames(await savedGames(b), b), true);
+  srv.log.length = 0;
+  const result = await syncAccount({ storage: b, fetch: srv.fetch, sendOnly: true, settings: true, cards: true });
+  assert.deepEqual(result.waiting, ['lantern']);
+  assert.equal(b.getItem('lantern-night'), null);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '7');
+  assert.ok(!srv.log.some(call => /^(DELETE|PUT) /.test(call)));
+});
 
 test('two devices used in turn: A plays one game, B another, both sync: nothing conflicts and both end the same', async () => {
   const srv = server();
