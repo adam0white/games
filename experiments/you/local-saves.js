@@ -1,73 +1,17 @@
+import { accountGroup, SITE } from '../kit/account-sync.js';
 import { collectSite, groupOf, realSave, resetKey } from '../kit/move.js';
 import { decode, emptyDatabase, FORMAT, sameSchema, writeDatabase, writeLocalCopy } from '../kit/save-export.js';
 
 export const ALL = 'pocket-picnic';
 
-// Local keys named by the games, with patterns only for declared settings or keyed collections.
-const LOCAL = new Set(`
-  advisors:hint advisors:season:v1 advisors:season:v2 advisors:season:v3
-  alibi-practice alibi-save alibi-shift ant-promotion:cover ant-promotion:garden ant-promotion:hint ant-promotion:meadow ant-promotion:v1
-  borrowed-save borrowed:hint cinderhill:game cinderhill:game:hint cinderhill:hint cinderhill:save
-  cinderhill:war:campaign cinderhill:war:caste cinderhill:war:day cinderhill:war:doors cinderhill:war:falls
-  cinderhill:war:finger cinderhill:war:forks cinderhill:war:growth cinderhill:war:guide cinderhill:war:guided
-  cinderhill:war:hills cinderhill:war:home cinderhill:war:idle cinderhill:war:light cinderhill:war:lineage
-  cinderhill:war:manners cinderhill:war:nest cinderhill:war:plants cinderhill:war:rival cinderhill:war:size
-  cinderhill:war:skirmished cinderhill:war:sound cinderhill:war:style cinderhill:war:taught cinderhill:war:view cinderhill:war:visitor
-  defence:campaign:v1 defence:hint defence:prefs defence:run:v1 defence:run:v2 defence:story:opening:v1
-  ducklings-save ducklings:hint duel-ladder duel-save duel:hint fixit-save fixit:hint fixit:reload
-  fox:run:v1 fox:welcome glance-cast-local-v3 glance-pace-v1 grapevine-more grapevine-save grapevine:hint
-  harvest-barn harvest-music harvest-save harvest:hint
-  kitchen-extra kitchen-gear kitchen-juggle kitchen-look kitchen-music kitchen-pace kitchen-people kitchen-rival
-  kitchen-rival-on kitchen-rivalseen kitchen-rush kitchen-save kitchen-staff kitchen-story kitchen-strict kitchen-tools
-  kitchen-tray kitchen-traylag kitchen:hint
-  lantern-bank lantern-best-beyond lantern-best-endless lantern-best-level lantern-best-tower lantern-beyond
-  lantern-board lantern-board-gone lantern-board-id lantern-crash lantern-daily lantern-daily-best lantern-daily-start
-  lantern-dare-asked lantern-dare-done lantern-duet:v1 lantern-hint lantern-howto-seen lantern-intro lantern-knobs
-  lantern-mode-duet:hint lantern-mode-duet:save lantern-mode-flame:name lantern-mode-flame:played lantern-mode-flame:hint
-  lantern-mode-flame:carried lantern-mode-race:save lantern-mode-spark:save lantern-mode-spark:spark lantern-mode-spark:tips
-  lantern-mode-tide:save lantern-mods-shut lantern-music lantern-name lantern-night lantern-off lantern-open-before lantern-owned
-  lantern-presets lantern-pulsed lantern-race-best lantern-race-name lantern-race-played lantern-rebirths lantern-roll
-  lantern-rolls lantern-share lantern-side3d lantern-spark:save lantern-spark:spark lantern-start lantern-stats
-  lantern-stats-free lantern-steer lantern-steer-independent lantern-tide:night lantern-tower-at lantern-tower-floor
-  lantern-tutor-at lantern-tutor-hint lantern-tutorial lantern-view lantern-win lantern-worn
-  lefthand-guide-done lefthand-notice-v1 lefthand-run@5
-  murmur-call-v1 murmur-halil-hints murmur-halil-v1 murmur-save-v1 murmur-week-v1
-  alder-follow checkpoint-revision neighbours-guide-baseline neighbours-guide-skipped
-  night-bells:daily night-bells:hint night-bells:more night-bells:music night-bells:save
-  night-channels:gardens night-channels:hint night-channels:save
-  night-flock-2:daily night-flock-2:music night-flock-2:save night-flock-2:stars
-  night-podwire:book night-podwire:daily night-podwire:next-hint night-podwire:progress
-  night-rubbing:daily night-rubbing:deep night-rubbing:hint night-rubbing:more night-rubbing:save night-rubbing:stars
-  night-saltplate:daily night-saltplate:free night-saltplate:hint night-saltplate:hint-handle night-saltplate:save
-  night-sand:hint night-sand:save
-  night-vine:garden night-vine:hint night-vine:music night-vine:save
-  pair:extra:v1 pair:filled:v1 pair:hide:v1 pair:hint pair:keys:v1 pair:local:v1 pair:me:v1 pair:notes:v1
-  pair:pairs:v1 pair:past:v1 pair:prefs pair:ui:v1 pair:who:v1
-  pass-save pass-save-journal-v1 pass-save-v1 pass-save-v2 pass-save-v3 pass-teaching-done
-  pitch:hint pitch:v1 ring:hint ring:nights ring:v1 games-rope.pace games-rope.save.cast.v1 games-rope.save.v3
-  sling-board-id sling-gardens sling-name sling-save sling:hint
-  small-works-cast-local-v2 small-works-cast-outcomes-v1 small-works-source-journal-v2
-  stairwell:notebook thankful:hint thankful:v1 warren.guide.seen hf-watch-scene-look hf-watch-scene-sound
-  wild-pour:daily wild-pour:forecast-seen wild-pour:hint wild-pour:save
-  wild2-face-shift:booth wild2-face-shift:daily wild2-face-shift:hint wild2-face-shift:save
-  his-word-guide-v1 his-word-notice-v1 his-word-save-v1
-`.trim().split(/\s+/));
-const LOCAL_PATTERNS = [
-  /^(advisors|alibi|borrowed|cinderhill|defence|ducklings|duel|fixit|flock|fox|grapevine|harvest|kitchen|night-saltplate|night-splitlight|pair|sling|vine):set:[a-z0-9_-]+(?:~def)?$/i,
-  // Lantern's settings come from index.html, extras.js, mods/index.js and modes/flame.js.
-  /^lantern:set:(?:river|outline|haptics|gain|hit|ice|lamp|sound|modLayout|howto)(?:~def)?$/,
-  /^lantern:set:(?:mod|knob)_(?:tide|spark|duet|gale|moonless|drought|oneheart|restless|ice|skittish|pace|flame|bare|field|reach|hull|boulders)(?:~def)?$/,
-  /^lantern:set:look_(?:trail|palette|chime|shape|duck|flies|echo|ember|tint|voice|confetti|whale|more|stretch|fine|cap|floor|random|wild|colour|wire|pixel|flip|giant|tiles|menuflip|font|boatname|stars|polite|title|theme)(?:~def)?$/,
-  /^lantern-mode-flame:set:flame(?:View|Look|Pace|Difficulty|Milestone|Drop|Retry|Brighter)(?:~def)?$/,
-  /^defence:campaign:award:v1:[a-z0-9-]+:[a-z]+$/,
-  /^defence:challenge:v1:[a-z0-9-]+:\d+$/,
-  /^night-rubbing:(?:proof:[1-9]\d*|print:[1-9]\d*(?::(?:survey|name|craft))?)$/,
-  /^night-splitlight:(?:plate|sound|parts|daily|best|skipped|hint|done)$/,
-  /^night-flock-2:hint-(?:drag|hold|outrun)$/,
-  /^small-works-canonical-intro--?\d+$/,
-  /^fox:(?:answer|bird|bite|call|night|street|towns):demo:(?:v1|look|motion|pace|sound)(?:~def)?$/,
-  /^murmur-cast-source:[a-z0-9:_-]+$/i,
-];
+// A local key belongs to the game whose name it starts with, the rule account sync uses (kit/account-sync.js). A written
+// list of keys missed about fifteen of them on its first day, so a reset left progress behind (2026-12-16).
+const WATCH_KEYS = ['hf-watch-scene-look', 'hf-watch-scene-sound'];
+const localOwner = key => {
+  if (WATCH_KEYS.includes(key)) return 'watch';
+  const slug = accountGroup(key);
+  return slug === null || slug === SITE || slug.startsWith('misc-') ? null : slug;
+};
 // Each entry is the version-1 schema opened by the game. Keep legacy Watch databases in backups.
 // Their writers are retired, so there is no current schema to create from a file.
 const DATABASES = {
@@ -91,8 +35,7 @@ const DATABASES = {
 };
 const owner = (key, kind) => {
   if (kind === 'indexedDB') return Object.hasOwn(DATABASES, key) ? groupOf(key) : null;
-  if (key === 'hf-watch-scene-look' || key === 'hf-watch-scene-sound') return 'watch';
-  return LOCAL.has(key) || LOCAL_PATTERNS.some(rule => rule.test(key)) ? groupOf(key) : null;
+  return localOwner(key);
 };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export class UnsupportedDatabase extends Error {}

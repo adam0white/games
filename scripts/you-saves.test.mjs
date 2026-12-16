@@ -76,25 +76,38 @@ test('reset is local and scoped, declines a changed save, and its backup restore
   assert.deepEqual(Object.fromEntries(local.values), { 'kit:lang': 'tr', 'hub:acct': '{"groups":{}}' });
 });
 
-test('restore and reset use declared keys and databases, and Watch backups must match its version-1 schema', async () => {
+test('restore and reset take only the game\'s own keys and declared databases, and Watch backups must match its version-1 schema', async () => {
   const store = (keyPath, records = []) => ({ keyPath, autoIncrement: false, records });
   const watch = { version: 1, stores: { data: store(null), info: store('id', [['slot', { id: 'slot' }]]) } };
   const backup = (game, localStorage, indexedDB = {}) => JSON.stringify({ format: FORMAT, game, localStorage, indexedDB });
-  assert.throws(() => readBackup(backup('lantern', { 'lantern-made-up': '1' })));
-  assert.throws(() => readBackup(backup('lantern', { 'lantern:set:made-up': '1' })));
+  for (const key of ['pitch:v1', 'kit:lang', 'hub:acct', 'hf-lab-player', 'unknown-key', 'lantern:agent']) {
+    assert.throws(() => readBackup(backup('lantern', { [key]: '1' })), key);
+  }
   assert.ok(readBackup(backup('lantern', { 'lantern:set:knob_hull~def': '1', 'lantern:set:look_boatname': '1' })).has('lantern'));
   assert.throws(() => readBackup(backup('lantern', {}, { 'lantern-made-up': watch })));
   assert.throws(() => readBackup(backup('watch', {}, { 'night-watch-pages': { ...watch, version: 2 } })));
   assert.throws(() => readBackup(backup('watch', {}, { 'night-watch-pages': { ...watch, stores: { ...watch.stores, data: store('id') } } })));
   const settings = { 'hf-watch-scene-look': 'ember', 'hf-watch-scene-sound': '1' };
   assert.ok(readBackup(backup('watch', settings, { 'night-watch-pages': watch })).has('watch'));
-  const local = new Storage({ ...settings, 'lantern-made-up': 'keep' });
+  const local = new Storage({ ...settings, 'kit:lang': 'tr', 'unknown-key': 'keep' });
   const confirmed = await savedGames(local);
   assert.deepEqual([...confirmed.keys()], ['watch']);
   assert.equal(await resetGames(confirmed, local), true);
   assert.match(local.getItem(resetKey('watch')), /^[a-f\d-]{36}$/);
   local.removeItem(resetKey('watch'));
-  assert.deepEqual(Object.fromEntries(local.values), { 'lantern-made-up': 'keep' });
+  assert.deepEqual(Object.fromEntries(local.values), { 'kit:lang': 'tr', 'unknown-key': 'keep' });
+});
+
+test('a backup holds all of a game\'s progress, and comes back whole after a reset', async () => {
+  const saves = { 'pitch:v1': '{"level":4}', 'pitch:more': '{"rung":3,"solved":[1,2]}', 'advisors:prefs': '{}', 'defence:training:run:v1': '{"day":2}',
+    'kitchen-save': '{"day":6}', 'kitchen-staffdue': '2', 'pair:me:v1': '{"n":1}', 'pair:pastwho:v1': '["a"]', 'murmur-finished-v1': '1', 'haul:finished-casual': '3' };
+  const local = new Storage({ ...saves, 'kit:lang': 'tr' }), before = await savedGames(local), text = JSON.stringify(backupFile(before));
+  for (const key of Object.keys(saves)) assert.ok(text.includes(`"${key}"`), `${key} is in the backup`);
+  assert.equal(await resetGames(before, local), true);
+  assert.deepEqual([...local.values.keys()].filter(key => !key.startsWith('hub:acct:reset:')), ['kit:lang'], 'nothing of a game is left');
+  const back = await restoreGames(readBackup(text), local);
+  assert.deepEqual(back.kept, []);
+  for (const [key, value] of Object.entries(saves)) assert.equal(local.getItem(key), value);
 });
 
 test('reset refuses a write queued after confirmation but before the IndexedDB clear transaction', async t => {
