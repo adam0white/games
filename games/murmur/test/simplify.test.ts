@@ -27,14 +27,12 @@ it('offers gameplay without a flag and keeps diagnostics collapsed beside privac
     await page.locator('#new').waitFor();
     expect(await page.locator('#other-ways').innerText()).toContain('Other ways to begin');
     expect(await page.locator('.title').innerText()).not.toContain('Dilan, 33');
-    expect(await page.locator('#next-edition').isVisible()).toBe(false);
-    expect(await page.locator('#outcomes-edition').isVisible()).toBe(false);
+    expect(await page.locator('#second').isVisible()).toBe(false);
     await page.locator('#other-ways').click();
     expect(await page.getByRole('dialog', { name: 'Other ways to begin' }).textContent()).toContain(
       'Dilan, 33',
     );
-    expect(await page.locator('#next-edition').isVisible()).toBe(true);
-    expect(await page.locator('#outcomes-edition').isVisible()).toBe(true);
+    expect(await page.locator('#second').isVisible()).toBe(true);
     const generationStarted = Date.now();
     await page.locator('#second').click();
     await page.locator('#hush').waitFor();

@@ -1,15 +1,18 @@
-/** Week two: what being depended on does to an ordinary week. Week one's last page is fact. */
+/**
+ * Week two asks one thing: can Ece close the depot on Friday without Dilan? Dilan is now what you are to her, a voice
+ * somebody else listens to. Nothing here repeats a card of week one, and week one's last page is fact.
+ */
 
 import { DAY0 } from './dilan-content.ts';
-import { callFacts, completedChoices } from './facts.ts';
+import { callFacts, completed, completedChoices } from './facts.ts';
 import { releasePromise, requestPromise } from './hf4-agenda.ts';
 import { readDilan } from './hf4-read.ts';
+import { getUp, ownMorning, snooze } from './mornings.ts';
 import type { Ctx, GameState, Moment, Opt } from './types.ts';
+import { mumCall } from './week2-promises.ts';
 
 const at = (h: number, m = 0) => h * 60 + m;
 const absolute = (day: number, minute: number) => DAY0 + (day - 1) * 1440 + minute;
-const dayLine = (c: Ctx, lines: string[]) => lines[c.weekday - 1] ?? lines[0] ?? '';
-const routine = (nights: string[]) => (c: Ctx) => dayLine(c, nights);
 const w2 = (s: GameState) => (s.flags.w2 ??= {});
 const had = (c: Ctx, line: string) => c.weekOne?.threads.includes(line) ?? false;
 const ownColumns = (c: Ctx) =>
@@ -23,9 +26,6 @@ const changedScreen = (c: Ctx) =>
   had(c, 'She changed the lock screen. The beach photo can stay in the album.') ||
   c.weekOne?.sent === 'send' ||
   c.weekOne?.sent === 'call';
-const feetStrong = (c: Ctx) => (c.phrases.find((p) => p.id === 'feet')?.practice ?? 0) >= FEET_ALONE_FROM;
-
-export const FEET_ALONE_FROM = 0.45;
 
 function mumOpening(c: Ctx): string {
   const sent = c.weekOne?.sent ?? c.flags.sent;
@@ -34,283 +34,118 @@ function mumOpening(c: Ctx): string {
   return 'She rang Mum on Sunday. Mum had been saving things up.';
 }
 
-const getUp: Opt = {
-  id: 'up',
-  ink: 'Get up and put your feet on the floor.',
-  label: 'get up',
-  action: 'get-up',
-  duration: 15,
-  effort: 0.15,
-  advertises: { competence: 0.1 },
-  gives: { competence: 0.15, autonomy: 0.1 },
-  norms: [{ normId: 'punctuality', relation: 'fulfills' }],
-  placeId: 'bed',
-  phrase: { id: 'feet', kind: 'redirect', text: 'Put your feet on the floor' },
-  done: 'She was up before the second alarm.',
-};
-const snooze: Opt = {
-  id: 'snooze',
-  ink: 'Sleep for five more minutes.',
-  label: 'sleep five more minutes',
-  action: 'snooze',
-  duration: 30,
-  advertises: { sleep: 0.3, rest: 0.25 },
-  tags: ['temptation'],
-  norms: [{ normId: 'punctuality', relation: 'violates' }],
-  placeId: 'bed',
-  done: 'She slept through the second alarm, and the third.',
-};
+/** Ece is still carrying the wrong depot for Dilan. */
+const blamed = (c: Ctx) =>
+  !completed(c, 'back-8:tell') &&
+  (c.flags.eceBlamed === true || had(c, 'Ece still thinks it was her scanner.'));
 
-function alarm(day: number): Moment {
-  return {
-    id: `alarm-${day}`,
-    day,
-    at: at(6, 40),
-    place: 'bed',
-    when: (c) => !feetStrong(c),
-    scene: (c) =>
-      dayLine(c, [
-        `${mumOpening(c)}\nIt is 06:40. Now her alarm is ringing too.`,
-        'It is 06:40 on Tuesday. She has one foot out of bed but is still deciding whether to get up.',
-        'It is 06:40 on Wednesday. The light through the curtains looks cold.',
-        'It is 06:40 on Thursday. A van reverses outside. The van’s warning beeps sound like another alarm.',
-        'It is 06:40 on Friday. Her bag is already by the door.',
-      ]),
-    pull: {
-      to: 'snooze',
-      line: (c) =>
-        c.tired
-          ? 'Sleep for five more minutes. You still feel tired from last night.'
-          : 'Sleep for five more minutes. You know exactly how late you can get up.',
-      borrow: 'You said to listen to yourself. You want to sleep.',
+type Known = Pick<Ctx, 'facts' | 'flags'>;
+/** What Ece can do by Friday without being told. Every entry is something that happened between the two of them. */
+const learned = (c: Known) =>
+  [
+    completed(c, 'back-8:list') || completed(c, 'back-8:ask'),
+    completed(c, 'returns-8:let'),
+    c.flags.w2?.practised === true,
+    completed(c, 'alarm-11:ask'),
+    completed(c, 'board-11:leave') || completed(c, 'board-11:together'),
+  ].filter(Boolean).length;
+export const eceIsReady = (c: Known) => learned(c) >= 3;
+/** Corrected in front of everyone often enough, she stops asking. */
+export const eceKeepsQuiet = (c: Known) =>
+  [completed(c, 'reading-10:public'), completed(c, 'error-10:room'), completed(c, 'board-11:restore')].filter(
+    Boolean,
+  ).length >= 2;
+
+function bus(
+  day: number,
+  words: {
+    scene: Moment['scene'];
+    pull: Moment['pull']['line'];
+    call: string;
+    scroll: [string, string];
+    text: [string, string];
+  },
+): Moment[] {
+  return [
+    {
+      id: `bus-${day}`,
+      day,
+      at: at(18, 10),
+      place: 'bus',
+      scene: words.scene,
+      pull: { to: 'scroll', line: words.pull, borrow: 'You said you can say no, even to Mum.' },
+      options: [
+        {
+          id: 'call',
+          ink: words.call,
+          label: 'call Mum',
+          action: 'call-mum',
+          // Only the hello. What she does with the call is the next card.
+          duration: 3,
+          effort: 0.2,
+          focus: 0.5,
+          advertises: { belonging: 0.15, esteem: -0.15 },
+          gives: {},
+          norms: [{ normId: 'kindness-to-parents', relation: 'fulfills' }],
+          placeId: 'phone',
+          done: 'Mum picked up. Dilan said hello.',
+        },
+        {
+          id: 'scroll',
+          ink: words.scroll[0],
+          label: 'scroll for a bit',
+          action: 'scroll',
+          duration: 30,
+          advertises: { leisure: 0.3 },
+          gives: { leisure: 0.05, meaning: -0.1 },
+          tags: ['temptation'],
+          norms: [{ normId: 'keep-promise', relation: 'violates' }],
+          placeId: 'phone',
+          done: words.scroll[1],
+        },
+        {
+          id: 'text',
+          ink: words.text[0],
+          label: 'text Mum instead',
+          action: 'text-mum',
+          duration: 3,
+          advertises: { belonging: 0.05 },
+          gives: { belonging: 0.1 },
+          placeId: 'phone',
+          done: words.text[1],
+        },
+      ],
     },
-    options: [getUp, snooze],
-    after: (s, chosen) => {
-      s.flags.late = chosen === 'snooze';
-    },
-  };
+    mumCall(day),
+  ];
 }
 
-function late(day: number): Moment {
-  const repeated = (c: Ctx) => (c.flags.lateDays ?? 0) >= 1;
-  return {
-    id: `late-${day}`,
-    day,
-    at: at(8, 25),
-    place: 'depot',
-    when: (c) => c.flags.late === true,
-    scene: (c) =>
-      dayLine(c, [
-        'It is 08:25. Murat sets his tea on the filing cabinet. “What held you up?”',
-        'It is 08:25. Murat checks the van keys. He asks what time she left home.',
-        'It is 08:25. Murat moves his tea off her desk. “You made it in, eventually.”',
-        'It is 08:25. Murat draws a line under her name. He waits for her to explain.',
-        'It is 08:25. Murat holds out the delivery sheet. “What happened this time?”',
-      ]),
-    pull: {
-      to: 'lie',
-      line: 'Say the ring road delayed you. He has a whole shift to think about.',
-      strength: 1,
-    },
-    options: [
-      {
-        id: 'truth',
-        ink: 'Say you overslept.',
-        label: 'own up',
-        action: 'own-up',
-        duration: 3,
-        advertises: { esteem: -0.05 },
-        gives: (c) => (repeated(c) ? { esteem: -0.2, competence: -0.1 } : { esteem: 0.1, safety: 0.1 }),
-        norms: [{ normId: 'lying', relation: 'fulfills' }],
-        placeId: 'depot',
-        phrase: { id: 'plain', kind: 'leave', text: 'Just say it plainly' },
-        done: (c) =>
-          repeated(c)
-            ? '“I overslept.” Murat wrote it down. He took longer to write it than she took to say it.'
-            : '“I overslept. I’m sorry.” Murat handed her the tea he had moved. It wasn’t hers.',
-      },
-      {
-        id: 'lie',
-        ink: 'Say the ring road delayed you.',
-        label: 'blame the ring road',
-        action: 'lie',
-        duration: 2,
-        advertises: { esteem: 0.15, safety: 0.1 },
-        gives: (c) =>
-          c.flags.lied === undefined ? { esteem: 0.15, safety: 0.15 } : { esteem: -0.2, safety: -0.1 },
-        tags: ['temptation'],
-        norms: [{ normId: 'lying', relation: 'violates' }],
-        placeId: 'depot',
-        done: (c) =>
-          c.flags.lied === undefined
-            ? '“The ring road delayed me.” He nodded and turned to the delivery board. The excuse worked.'
-            : '“The ring road delayed me.” Murat capped his pen. “I see.”',
-      },
-    ],
-    after: (s, chosen) => {
-      s.flags.lateDays = (s.flags.lateDays ?? 0) + 1;
-      if (chosen === 'lie') s.flags.lied = s.day;
-    },
-  };
-}
-
-function bus(day: number): Moment {
-  return {
-    id: `bus-${day}`,
-    day,
-    at: (c) => (c.weekday === 5 && c.flags.w2?.earlyBus ? at(17, 25) : at(18, 10)),
-    place: 'bus',
-    scene: (c) =>
-      dayLine(c, [
-        'Dilan is on the bus home. Mum has sent a photograph taken too close to see what it shows.',
-        'Dilan is on the bus home. She has a missed call from Mum, followed by “It’s nothing urgent”.',
-        'Dilan is on the bus home. Mum’s number is above Aylin’s. Her family appears in alphabetical order.',
-        'Dilan is on the bus home. Mum has typed “Are you on the bus” without a question mark.',
-        c.flags.w2?.earlyBus
-          ? 'Dilan is on the early bus. She has a whole seat to herself. Mum’s number is on her phone.'
-          : 'Dilan is standing on the later bus. Her thumb is over Mum’s number on her phone.',
-      ]),
-    pull: {
-      to: 'scroll',
-      line: (c) =>
-        dayLine(c, [
-          callFacts(c).some((fact) => fact.day === 6 || fact.day === 7)
-            ? 'You spoke to her as recently as the weekend. You can wait before talking again.'
-            : 'You can look at the photograph when you get home.',
-          'It’s nothing urgent. She said so herself.',
-          'You have a family evening ahead. Save some energy for that.',
-          'You’ll be home soon. Call when you’ve sat down.',
-          'Keep this bit of Friday for yourself.',
-        ]),
-      borrow: 'You said you can say no, even to Mum.',
-    },
-    options: [
-      {
-        id: 'call',
-        ink: routine([
-          'Ring her. Ask what the photograph is.',
-          'Call her back. Even if it’s nothing urgent, she has something to say.',
-          'Call Mum before going to Aylin’s.',
-          'Call her and tell her you’re on the bus.',
-          'Call her. Work can stay at work.',
-        ]),
-        label: 'call Mum',
-        action: 'call-mum',
-        duration: 20,
-        effort: 0.2,
-        focus: 0.5,
-        advertises: { belonging: 0.15, esteem: -0.15 },
-        gives: { belonging: 0.45, meaning: 0.2 },
-        norms: [{ normId: 'kindness-to-parents', relation: 'fulfills' }],
-        placeId: 'phone',
-        phrase: { id: 'ten', kind: 'redirect', text: 'It’s ten minutes' },
-        done: (c) =>
-          dayLine(c, [
-            'It was a tomato. Mum held it further from the lens while they talked.',
-            'Their talk about nothing urgent took most of the journey. Dilan stayed on the line.',
-            'Mum wanted to know what Aylin was making. Dilan said she would report back.',
-            '“Yes, I’m on the bus.” Mum said she could hear that. They talked anyway.',
-            'Mum asked about work. “I’ve finished,” Dilan said. For once Mum left it there.',
-          ]),
-      },
-      {
-        id: 'scroll',
-        ink: routine([
-          'Look at something that isn’t Mum’s photograph.',
-          'Leave the missed call unanswered. Watch something.',
-          'Watch videos of other people’s dinners for a bit.',
-          'Spend the journey looking at your phone.',
-          'Keep Friday to yourself. Scroll.',
-        ]),
-        label: 'scroll for a bit',
-        action: 'scroll',
-        duration: 30,
-        advertises: { leisure: 0.3 },
-        gives: { leisure: 0.05, meaning: -0.1 },
-        tags: ['temptation'],
-        norms: [{ normId: 'keep-promise', relation: 'violates' }],
-        placeId: 'phone',
-        done: (c) =>
-          dayLine(c, [
-            'She watched somebody clean a cooker that had never been dirty.',
-            'She scrolled. “Nothing urgent” stayed above the videos.',
-            'She watched videos of other people’s dinners all the way home.',
-            'She scrolled past a bus very like the one she was sitting on.',
-            'She watched the screen until the window went dark.',
-          ]),
-      },
-      {
-        id: 'text',
-        ink: routine([
-          'Text Mum to say you cannot see what the photo shows and will call tomorrow.',
-          'Text Mum to say you saw her call and promise to call tomorrow.',
-          'Text Mum to say you are going to Aylin’s and will call tomorrow.',
-          'Text Mum to say you are on the bus and will call tomorrow.',
-          'Text Mum to promise a proper call on Saturday.',
-        ]),
-        label: 'text Mum instead',
-        action: 'text-mum',
-        duration: 3,
-        advertises: { belonging: 0.05 },
-        gives: { belonging: 0.1 },
-        placeId: 'phone',
-        done: (c) =>
-          dayLine(c, [
-            '“I’ll call tomorrow, I promise.” Mum sent a sharper photograph of the tomato.',
-            '“I’ll call tomorrow, I promise.” “There’s no rush,” Mum wrote immediately.',
-            '“I’ll call tomorrow, I promise.” Mum asked her to take a container to Aylin’s.',
-            '“I’ll call tomorrow, I promise.” Mum sent just one thumbs-up.',
-            '“I’ll call tomorrow, I promise.” Mum wrote “Saturday” as if checking her diary.',
-          ]),
-      },
-    ],
-    after: (s, chosen) => {
-      if (chosen === 'call') s.flags.calls = (s.flags.calls ?? 0) + 1;
-    },
-  };
-}
-
-function bed(day: number): Moment {
+function bed(
+  day: number,
+  words: {
+    scene: string;
+    pull: string;
+    write: [string, string];
+    scroll: [string, string];
+    sleep: [string, string];
+  },
+): Moment {
   return {
     id: `bed-${day}`,
     day,
     at: at(21, 30),
     place: 'bed',
-    scene: (c) =>
-      dayLine(c, [
-        changedScreen(c)
-          ? 'It is 21:30. Dilan is in bed. The light from her new lock screen falls on the notebook.'
-          : 'It is 21:30. Dilan is in bed. The beach photo is still on her lock screen. The notebook is under her phone.',
-        'It is 21:30. Dilan is in bed. She has a sentence in her head and no pen within reach.',
-        'It is 21:30. Dilan is in bed. Aylin has sent a photograph of the leftovers.',
-        'It is 21:30. Dilan is in bed. There is a dent in her finger where she has been gripping the pen.',
-        c.flags.w2?.aylin === 'yes' && c.flags.w2?.earlyBus
-          ? 'It is 21:30. Dilan is home after tea at Aylin’s. She gets into bed and remembers leaving her scarf on Aylin’s kitchen chair.'
-          : 'It is 21:30. Dilan is in bed. The bag is on the chair.',
-      ]),
+    scene: `${words.scene}\nShe promised herself the phone would be away by 21:55. Writing or going straight to sleep both leave it aside.`,
     pull: {
       to: 'scroll',
-      line: (c) =>
-        dayLine(c, [
-          'You’ve had a long Monday. Watch other people’s lives for a bit.',
-          'You’ve done enough talking. Watch something.',
-          'You’ve spent a whole evening with family. You don’t need to spend another writing about it.',
-          'Leave the notebook. You know what happened.',
-          'It’s Friday. Let the day end without writing about it.',
-        ]),
+      line: words.pull,
       borrow: 'You said to leave it with someone else. Leave this for tomorrow.',
       strength: 0.45,
     },
     options: [
       {
         id: 'write',
-        ink: routine([
-          'Open the notebook. Start with Monday.',
-          'Write down what you told Ece.',
-          'Write half a page about dinner. It counts.',
-          'Write about the delivery board. Leave those thoughts on the page.',
-          'Write a little before the week ends.',
-        ]),
+        ink: words.write[0],
         label: 'write the day down',
         action: 'write',
         duration: 15,
@@ -319,61 +154,29 @@ function bed(day: number): Moment {
         advertises: { meaning: 0.1 },
         gives: { meaning: 0.25 },
         placeId: 'bed',
-        done: (c) =>
-          dayLine(c, [
-            'She wrote “Monday” and had to check the date.',
-            'She wrote down what she had told Ece. It looked different on paper.',
-            'She wrote half a page. Aylin’s container left a grease mark on it.',
-            'She drew the delivery board in the margin. Then she crossed it out.',
-            'She wrote until her hand stopped pressing so hard.',
-          ]),
+        done: words.write[1],
       },
       {
         id: 'scroll',
-        ink: routine([
-          'Watch somebody else tidy for a bit.',
-          'Watch one short video. You have talked enough.',
-          'See what somebody else made for dinner.',
-          'Watch something. The pen can wait.',
-          'It’s Friday. Watch one more video before sleep.',
-        ]),
+        ink: words.scroll[0],
         label: 'watch one more video',
         action: 'scroll',
-        duration: 75,
+        duration: 150,
         advertises: { leisure: 0.25, rest: 0.1 },
         gives: { leisure: 0.05 },
         placeId: 'phone',
-        done: (c) =>
-          dayLine(c, [
-            'A woman organised a drawer. Dilan watched her organise another.',
-            'A dog refused to come indoors. She understood the dog.',
-            'She watched someone make the dinner she had just eaten, worse.',
-            'She watched a video about getting to bed earlier. Then she watched its second part.',
-            'She watched until the phone slipped out of her hand.',
-          ]),
+        done: words.scroll[1],
       },
       {
         id: 'sleep',
-        ink: routine([
-          'Put the phone down. Monday is enough.',
-          'Leave the sentence unwritten and go to sleep.',
-          'Save the photo of the leftovers and put the phone down.',
-          'Unclench your hand. Turn out the light.',
-          'Leave the bag till morning and go to sleep.',
-        ]),
+        ink: words.sleep[0],
         label: 'put the phone away',
         action: 'lights-out',
         duration: 5,
         advertises: { rest: 0.1 },
         gives: (c) => (c.tired ? { rest: 0.2, autonomy: 0.15 } : { rest: 0.1 }),
         placeId: 'bed',
-        done: routine([
-          'She put the phone face down on the floor. Monday could stay unwritten.',
-          'The sentence went round once more. By morning she had lost it.',
-          'She saved Aylin’s photograph and put the phone down. There was lunch for tomorrow.',
-          'She set the pen down. The dent in her finger faded before she slept.',
-          'The bag stayed on the chair. She turned away from its outline and slept.',
-        ]),
+        done: words.sleep[1],
       },
     ],
     after: (s, chosen) => {
@@ -409,61 +212,96 @@ const putLetter: Opt = {
   gives: { autonomy: 0.05 },
   done: 'She put the letter under the fruit bowl. One corner still showed.',
 };
+/** Ece comes back changed by what Dilan did about the wrong depot, and Murat gives her Friday. */
+const back: Moment = {
+  id: 'back-8',
+  day: 8,
+  at: (c) => (c.flags.late ? at(8, 25) : at(8, 5)),
+  place: 'depot',
+  scene: (c) =>
+    // All of it fits before “More”: this is where the week says what it is about.
+    [
+      c.flags.late ? 'It is 08:25. Ece was here at seven.' : 'It is 08:05.',
+      blamed(c)
+        ? 'Ece has copied out four pages of parcel numbers. “I don’t trust my scanner. Not after last Tuesday.”'
+        : completed(c, 'mistake-2:own') || completed(c, 'ece-4:tell')
+          ? 'There is a note on the board: “Wrong bay. That was me. Ece.” “It’s what you did,” she tells Dilan.'
+          : 'Ece has washed two cups, and one of them is Dilan’s.',
+      'Murat puts his keys in front of her. “Friday, you close the depot. Alone.”',
+    ].join(' '),
+  pull: {
+    to: 'luck',
+    line: (c) =>
+      blamed(c)
+        ? 'She is being careful. That never hurt anybody. Wish her luck.'
+        : 'Wish her luck. You have a board of your own.',
+  },
+  options: (c) => [
+    ...(blamed(c)
+      ? [
+          {
+            id: 'tell',
+            ink: 'Tell her the scanner was never wrong. You were.',
+            label: 'tell Ece about the wrong depot',
+            action: 'own-up',
+            duration: 8,
+            advertises: { esteem: -0.1 },
+            gives: { belonging: 0.3, esteem: 0.15 },
+            norms: [{ normId: 'lying' as const, relation: 'fulfills' as const }],
+            done: '“It was me. I sent them to the wrong depot.” Ece looked at her four pages. “I got up at five for this,” she said. Then she put them in the bin, one at a time.',
+          },
+        ]
+      : []),
+    {
+      id: 'list',
+      ink: 'Write her a list of what you do on a Friday.',
+      label: 'write Ece a list',
+      action: 'share-board',
+      duration: 20,
+      effort: 0.15,
+      advertises: { competence: 0.15 },
+      gives: { competence: 0.2, belonging: 0.1 },
+      done: 'There were nineteen things on it. Dilan had thought there were six. Ece folded it into the back of her phone.',
+    },
+    {
+      id: 'ask',
+      ink: 'Ask her which part worries her.',
+      label: 'ask Ece what worries her',
+      action: 'ask-ece',
+      duration: 8,
+      advertises: { meaning: 0.1 },
+      gives: { meaning: 0.2, belonging: 0.1 },
+      done: '“The quiet,” said Ece. “When you’ve all gone, and it’s only me deciding.” Dilan had expected her to say the returns.',
+    },
+    {
+      id: 'luck',
+      ink: 'Wish her luck.',
+      label: 'wish Ece luck',
+      action: 'quiet',
+      duration: 2,
+      advertises: { rest: 0.15 },
+      gives: { rest: 0.1 },
+      ...(blamed(c)
+        ? { tags: ['temptation'], norms: [{ normId: 'lying' as const, relation: 'violates' as const }] }
+        : {}),
+      done: (x) =>
+        blamed(x)
+          ? '“Good luck.” Ece said thank you, and went back to copying out numbers.'
+          : '“Good luck.” Ece said thank you. She looked at the keys for a while before she picked them up.',
+    },
+  ],
+  after: (s, chosen) => {
+    w2(s).begun = chosen;
+    if (chosen === 'tell') {
+      s.flags.eceBlamed = false;
+      s.flags.ownedMistake = true;
+    }
+  },
+};
+
 const monday: Moment[] = [
-  alarm(8),
-  {
-    id: 'letter-8',
-    day: 8,
-    at: at(7, 12),
-    place: 'home',
-    scene: (c) =>
-      `${feetStrong(c) ? `${mumOpening(c)}\n` : ''}A letter about renewing her tenancy is by the door. Her name shows through the envelope’s window.`,
-    pull: { to: 'bowl', line: 'Put it under the fruit bowl. That’s where you keep important things.' },
-    options: [
-      {
-        id: 'read',
-        ink: 'Read it before deciding.',
-        label: 'read the tenancy letter',
-        action: 'read-letter',
-        duration: 10,
-        effort: 0.1,
-        advertises: { competence: 0.15, autonomy: 0.1 },
-        gives: { competence: 0.1, autonomy: 0.05 },
-        done: `She read the tenancy letter and left it unsigned by her shoes. ${renewalSummary}`,
-      },
-      signLetter,
-      {
-        id: 'unopened',
-        ink: 'Leave it unopened.',
-        label: 'leave the letter unopened',
-        action: 'leave-letter',
-        duration: 2,
-        advertises: { rest: 0.1 },
-        gives: { rest: 0.1 },
-        done: 'She stepped over it to find her shoes.',
-      },
-      putLetter,
-    ],
-    after: (s, chosen) => {
-      w2(s).letter = chosen;
-      if (chosen === 'read') w2(s).letterRead = true;
-    },
-  },
-  {
-    // Only actual completed reading opens this unsigned decision and its bounded summary.
-    id: 'letter-decision-8',
-    day: 8,
-    at: at(7, 25),
-    place: 'home',
-    when: (c) => c.flags.w2?.letter === 'read',
-    scene: `Dilan has read the tenancy letter. It is still unsigned. The envelope is open by her shoes. ${renewalSummary}`,
-    pull: { to: 'bowl', line: 'You can still leave it for later.' },
-    options: [signLetter, putLetter],
-    after: (s, chosen) => {
-      w2(s).letter = chosen;
-    },
-  },
-  late(8),
+  ownMorning(8),
+  back,
   {
     id: 'returns-8',
     day: 8,
@@ -472,7 +310,7 @@ const monday: Moment[] = [
     scene: (c) => {
       if (ownColumns(c))
         return 'Ece’s morning photo of her delivery board is on Dilan’s phone. “I can deal with your returned parcels too.”';
-      if (c.flags.eceBlamed || had(c, 'Ece still thinks it was her scanner.'))
+      if (blamed(c))
         return 'Ece checks the scanner before offering. “I can deal with the returned parcels, if you trust this scanner.”';
       if (
         c.chosen['shadow-4'] === 'go' ||
@@ -513,48 +351,75 @@ const monday: Moment[] = [
       w2(s).returns = chosen;
     },
   },
-  bus(8),
+  ...bus(8, {
+    scene: (c) =>
+      `Dilan is on the bus home. ${mumOpening(c)} Today she has sent a photograph taken too close to see what it shows.\nDilan promised her twenty minutes today and twenty on Wednesday.`,
+    pull: (c) =>
+      callFacts(c).some((fact) => fact.day === 6 || fact.day === 7)
+        ? 'You spoke to her as recently as the weekend. You can wait before talking again.'
+        : 'You can look at the photograph when you get home.',
+    call: 'Ring her. Ask what the photograph is.',
+    scroll: [
+      'Look at something that isn’t Mum’s photograph.',
+      'She watched somebody clean a cooker that had never been dirty.',
+    ],
+    text: [
+      'Text Mum to say you cannot see what the photo shows and will call tomorrow.',
+      '“I’ll call tomorrow, I promise.” Mum sent a sharper photograph of the tomato.',
+    ],
+  }),
   {
-    id: 'room-8',
+    id: 'letter-8',
     day: 8,
     at: at(19, 20),
     place: 'home',
-    scene: (c) =>
-      shelfStands(c)
-        ? 'Dilan is home. The shelf stands in the corner. The books are still in a pile beside it.'
-        : 'Dilan is home. Dust has gathered around the unfinished shelf parts, leaving a clean outline.',
-    pull: { to: 'rest', line: 'Have tea first. There is no hurry to finish the shelf.' },
-    options: (c) => [
+    scene:
+      'Dilan is home. A letter about renewing her tenancy is by the door. Her name shows through the envelope’s window.',
+    pull: { to: 'bowl', line: 'Put it under the fruit bowl. That’s where you keep important things.' },
+    options: [
       {
-        id: 'shelf',
-        ink: shelfStands(c) ? 'Put the books on it.' : 'Finish the shelf.',
-        label: shelfStands(c) ? 'put the books away' : 'finish the shelf',
-        action: 'shelf',
-        duration: 45,
-        effort: 0.3,
-        advertises: { competence: 0.2 },
-        gives: { competence: 0.3, meaning: 0.15 },
-        done: shelfStands(c)
-          ? 'She put the books on the shelf. There was more floor than she remembered.'
-          : 'She finished the shelf. She pressed down on it before trusting it with a book.',
+        id: 'read',
+        ink: 'Read it before deciding.',
+        label: 'read the tenancy letter',
+        action: 'read-letter',
+        duration: 10,
+        effort: 0.1,
+        advertises: { competence: 0.15, autonomy: 0.1 },
+        gives: { competence: 0.1, autonomy: 0.05 },
+        done: `She read the tenancy letter and left it open on the table, unsigned. ${renewalSummary}`,
       },
+      signLetter,
       {
-        id: 'rest',
-        ink: 'Have your tea.',
-        label: 'sit with my tea',
-        action: 'rest',
-        duration: 30,
-        advertises: { rest: 0.25 },
-        gives: { rest: 0.25 },
-        done: 'She sat with her tea. It stayed hot almost to the bottom.',
+        id: 'unopened',
+        ink: 'Leave it unopened.',
+        label: 'leave the letter unopened',
+        action: 'leave-letter',
+        duration: 2,
+        advertises: { rest: 0.1 },
+        gives: { rest: 0.1 },
+        done: 'She stepped over it and put the kettle on.',
       },
+      putLetter,
     ],
     after: (s, chosen) => {
-      w2(s).room = chosen;
-      if (chosen === 'shelf') s.flags.shelf = Math.max(2, s.flags.shelf ?? 0);
+      w2(s).letter = chosen;
+      if (chosen === 'read') w2(s).letterRead = true;
     },
   },
-  bed(8),
+  {
+    // Only actual completed reading opens this unsigned decision and its bounded summary.
+    id: 'letter-decision-8',
+    day: 8,
+    at: at(19, 40),
+    place: 'home',
+    when: (c) => c.flags.w2?.letter === 'read',
+    scene: `Dilan has read the tenancy letter. It is still unsigned. The envelope is open on the table. ${renewalSummary}`,
+    pull: { to: 'bowl', line: 'You can still leave it for later.' },
+    options: [signLetter, putLetter],
+    after: (s, chosen) => {
+      w2(s).letter = chosen;
+    },
+  },
 ];
 
 /** What her strongest phrase becomes when she hands it to Ece. Some of your words do not travel. */
@@ -576,8 +441,7 @@ function advice(c: Ctx): { id: string; text: string } {
 }
 
 const tuesday: Moment[] = [
-  alarm(9),
-  late(9),
+  ownMorning(9),
   {
     id: 'words-9',
     day: 9,
@@ -648,8 +512,10 @@ const tuesday: Moment[] = [
     day: 9,
     at: at(15, 10),
     place: 'depot',
-    scene:
-      'Ece wants to practise using the delivery board. She also wants Dilan beside her when she closes the depot on Friday.\n“Can we practise tomorrow or Thursday evening?”',
+    scene: (c) =>
+      `“It’s Friday, everybody has gone home, and a van comes back full. What do I do first?” Ece asks. ${
+        c.flags.w2?.begun === 'list' ? 'It is not on the list.' : 'Dilan has never had to say it aloud.'
+      } She wants twenty minutes at the board before then, and Dilan there on the day.`,
     pull: { to: 'tomorrow', line: 'Promise twenty minutes tomorrow. Get it out of the way.' },
     options: [
       {
@@ -708,44 +574,22 @@ const tuesday: Moment[] = [
       });
     },
   },
-  bus(9),
-  {
-    id: 'photo-9',
-    day: 9,
-    at: at(19, 30),
-    place: 'home',
-    scene: (c) =>
-      changedScreen(c)
-        ? 'She opens the album to find a photo for Mum. The beach is there, below the tomatoes.'
-        : 'She wakes the phone to find a photo for Mum. The beach photo is still on her lock screen.',
-    pull: { to: 'leave', line: 'You came here for a different picture.' },
-    options: [
-      {
-        id: 'leave',
-        ink: 'Find the other picture.',
-        label: 'find the picture for Mum',
-        action: 'find-photo',
-        duration: 5,
-        advertises: { autonomy: 0.1 },
-        gives: { autonomy: 0.15 },
-        done: 'She found the picture she wanted. The beach stayed where it was.',
-      },
-      {
-        id: 'look',
-        ink: 'Look at it.',
-        label: 'look at the beach photo',
-        action: 'look-photo',
-        duration: 10,
-        advertises: { meaning: 0.1 },
-        gives: { meaning: 0.05, rest: -0.1 },
-        done: 'She looked until the screen went dark. Then she went to put the kettle on.',
-      },
+  bed(9, {
+    scene: 'It is 21:30. Dilan is in bed. All day she has heard her own sentences come out of somebody else.',
+    pull: 'You’ve done enough talking. Watch something.',
+    write: [
+      'Write down what you told Ece.',
+      'She wrote down what she had told Ece. It looked different on paper.',
     ],
-    after: (s, chosen) => {
-      w2(s).photo = chosen;
-    },
-  },
-  bed(9),
+    scroll: [
+      'Watch one short video. You have talked enough.',
+      'A dog refused to come indoors. She understood the dog.',
+    ],
+    sleep: [
+      'Put the phone on the floor and go to sleep.',
+      'She thought of one more thing to tell Ece. By morning she had lost it.',
+    ],
+  }),
 ];
 
 function bentWords(c: Ctx): string {
@@ -757,8 +601,7 @@ function bentWords(c: Ctx): string {
 }
 
 const wednesday: Moment[] = [
-  alarm(10),
-  late(10),
+  ownMorning(10),
   {
     id: 'reading-10',
     day: 10,
@@ -766,7 +609,7 @@ const wednesday: Moment[] = [
     place: 'depot',
     scene: (c) =>
       c.flags.w2?.practice === 'tomorrow'
-        ? 'Ece has set aside twenty minutes to practise with Dilan. “Can we go over late deliveries?” The room is full.'
+        ? 'Ece has set aside twenty minutes to practise with Dilan. “Can we go over this late slip?” The room is full.'
         : 'Ece brings a slip for a late delivery to the delivery board. Murat is close enough to hear them.',
     pull: { to: 'public', line: bentWords },
     options: [
@@ -845,7 +688,20 @@ const wednesday: Moment[] = [
       w2(s).error = chosen;
     },
   },
-  bus(10),
+  ...bus(10, {
+    scene:
+      'Dilan is on the bus to Aylin’s. Mum’s number is above Aylin’s. Her family appears in alphabetical order.\nThis is the second evening she promised Mum twenty minutes.',
+    pull: 'You have a family evening ahead. Save some energy for that.',
+    call: 'Call Mum before going to Aylin’s.',
+    scroll: [
+      'Watch videos of other people’s dinners for a bit.',
+      'She watched videos of other people’s dinners all the way there.',
+    ],
+    text: [
+      'Text Mum to say you are going to Aylin’s and will call tomorrow.',
+      '“I’ll call tomorrow, I promise.” Mum asked her to take a container to Aylin’s.',
+    ],
+  }),
   {
     id: 'family-10',
     day: 10,
@@ -889,7 +745,6 @@ const wednesday: Moment[] = [
       w2(s).family = chosen;
     },
   },
-  bed(10),
 ];
 
 function adviceResult(c: Ctx): string {
@@ -904,9 +759,49 @@ function adviceResult(c: Ctx): string {
   return 'Ece did not answer the call. He rang Murat instead. “I used your words,” she says, not pleased.';
 }
 
+/** The one morning of the week with a question in it, and it is not the alarm asking. */
+const ring: Moment = {
+  id: 'alarm-11',
+  day: 11,
+  at: at(6, 40),
+  place: 'bed',
+  scene:
+    'It is 06:40 on Thursday. The phone is ringing, and it is not the alarm. It is Ece. Murat has sent her to open the depot by herself, for practice.',
+  pull: {
+    to: 'snooze',
+    line: 'Let it ring. She has the keys.',
+    borrow: 'You said to let her do things her own way. Let it ring.',
+  },
+  options: [
+    {
+      ...getUp,
+      ink: 'Get up, and tell her what to do.',
+      label: 'get up and tell Ece what to do',
+      done: '“The board is black,” said Ece. “Switch behind the filing cabinet,” said Dilan, with one sock on. The board came on. Ece had hung up before Dilan found the other sock.',
+    },
+    {
+      ...getUp,
+      id: 'ask',
+      ink: 'Get up, and ask her what she can see.',
+      label: 'get up and ask Ece what she can see',
+      duration: 20,
+      gives: { competence: 0.15, meaning: 0.15 },
+      done: '“The board is black,” said Ece. “What else is off?” said Dilan, with one sock on. A long breath. “The kettle. It’s the whole wall.” She found the switch by herself.',
+    },
+    {
+      ...snooze,
+      ink: 'Let it ring.',
+      label: 'let the phone ring',
+      done: 'It rang out. At ten past seven there was a photo of the delivery board, lit up, and no words with it.',
+    },
+  ],
+  after: (s, chosen) => {
+    s.flags.late = chosen === 'snooze';
+  },
+};
+
 const thursday: Moment[] = [
-  alarm(11),
-  late(11),
+  ring,
   {
     id: 'board-11',
     day: 11,
@@ -996,7 +891,6 @@ const thursday: Moment[] = [
       w2(s).answer = chosen;
     },
   },
-  bus(11),
   {
     id: 'evening-11',
     day: 11,
@@ -1031,22 +925,24 @@ const thursday: Moment[] = [
               gives: { competence: 0.25, rest: -0.2 },
               norms: [{ normId: 'keep-promise' as const, relation: 'fulfills' as const }],
               done: !shelfStands(c)
-                ? 'They practised until Ece could close the depot alone. At home the shelf stayed in pieces.'
+                ? 'They practised until Ece stopped asking which key. At home the shelf stayed in pieces.'
                 : c.flags.gym
-                  ? 'They practised until Ece could close the depot alone. The gym bag never left the hall.'
-                  : 'They practised until Ece could close the depot alone. Mum had gone to bed when Dilan rang.',
+                  ? 'They practised until Ece stopped asking which key. The gym bag never left the hall.'
+                  : 'They practised until Ece stopped asking which key. Mum had gone to bed when Dilan rang.',
             },
           ]
         : []),
       {
         id: 'own',
         ink: !shelfStands(c)
-          ? 'Go home. Finish the shelf.'
+          ? c.flags.w2?.practice === 'thursday'
+            ? 'Go home. Finish the shelf.'
+            : 'Finish the shelf.'
           : c.flags.gym
             ? 'Take the bag to the gym.'
             : 'Go home. Call Mum.',
         label: !shelfStands(c) ? 'finish the shelf' : c.flags.gym ? 'go to the gym' : 'call Mum',
-        action: !shelfStands(c) ? 'shelf' : c.flags.gym ? 'gym' : 'call-mum',
+        action: !shelfStands(c) ? 'shelf' : c.flags.gym ? 'gym' : 'listen-to-mum',
         duration: 40,
         effort: 0.2,
         advertises: { autonomy: 0.3 },
@@ -1096,45 +992,176 @@ const thursday: Moment[] = [
       }
     },
   },
-  bed(11),
+  bed(11, {
+    scene:
+      'It is 21:30. Dilan is in bed. Tomorrow Ece closes the depot. Dilan has gone round it twice in her head.',
+    pull: 'Leave the notebook. Going over it again won’t close the depot for her.',
+    write: [
+      'Write about the delivery board. Leave those thoughts on the page.',
+      'She drew the delivery board in the margin. Then she crossed it out.',
+    ],
+    scroll: [
+      'Watch something. The pen can wait.',
+      'She watched a video about getting to bed earlier. Then she watched its second part.',
+    ],
+    sleep: [
+      'Turn out the light. It is Ece’s Friday.',
+      'She turned out the light. She was asleep before the vans were washed.',
+    ],
+  }),
 ];
 
+/** Ece rings from the empty depot, or does not. */
+const call: Moment = {
+  id: 'call-12',
+  day: 12,
+  at: at(17, 30),
+  place: 'bus',
+  when: (c) => c.flags.w2?.earlyBus === true,
+  scene: (c) =>
+    eceKeepsQuiet(c)
+      ? 'Dilan is on the early bus. A message from Ece appears on her phone. Then it is gone: “This message was deleted.” Nothing comes after it.'
+      : 'Dilan is on the early bus. Her phone rings. It is Ece. “A van’s come back full, and the driver wants to go home.” After that there is only the noise of the depot, waiting.',
+  pull: {
+    to: 'leave',
+    line: (c) =>
+      eceKeepsQuiet(c) ? 'She deleted it. So it was nothing.' : 'You’re on a bus. Let it cut out.',
+  },
+  options: (c) => [
+    ...(eceKeepsQuiet(c)
+      ? [
+          {
+            id: 'ring',
+            ink: 'Ring her. Ask what it said.',
+            label: 'ring Ece back',
+            action: 'ask-ece',
+            duration: 8,
+            advertises: { belonging: 0.1 },
+            gives: { belonging: 0.25, meaning: 0.15 },
+            done: '“Nothing,” said Ece. Then: “There’s a van back, full. I didn’t want to ask in front of the driver.” They did it together, very quietly.',
+          },
+        ]
+      : [
+          {
+            id: 'ask',
+            ink: '“What would you do if I hadn’t picked up?”',
+            label: 'ask Ece what she would do',
+            action: 'ask-next-time',
+            duration: 8,
+            advertises: { meaning: 0.1 },
+            gives: (x: Ctx) =>
+              eceIsReady(x) ? { meaning: 0.25, competence: 0.2 } : { meaning: 0.1, competence: -0.15 },
+            done: (x: Ctx) =>
+              eceIsReady(x)
+                ? '“Lock it in bay two and let him go,” said Ece. A pause. “I’ve just done it, actually.” She hung up first.'
+                : '“I don’t know,” said Ece. “That’s why I rang.” The driver went home with the van still full. Ece stayed until eight, finding out.',
+          },
+          {
+            id: 'tell',
+            ink: 'Tell her: lock it in bay two and let him go home.',
+            label: 'tell Ece what to do',
+            action: 'advise-ece',
+            duration: 4,
+            advertises: { competence: 0.2 },
+            gives: { competence: 0.15 },
+            done: '“Bay two. Lock it. Let him go.” “Bay two,” said Ece. It was the right answer. She asked two more questions before the bus reached the bridge, and Dilan had the right answer to those as well.',
+          },
+        ]),
+    {
+      id: 'leave',
+      ink: eceKeepsQuiet(c) ? 'Leave it.' : 'Let it cut out.',
+      label: eceKeepsQuiet(c) ? 'leave the deleted message' : 'let the call cut out',
+      action: 'phone-down',
+      duration: 2,
+      advertises: { rest: 0.2 },
+      gives: (x) => (eceIsReady(x) && !eceKeepsQuiet(x) ? { rest: 0.2 } : { rest: 0.05, belonging: -0.2 }),
+      done: (x) =>
+        eceKeepsQuiet(x)
+          ? 'She looked at where the message had been until her stop. Nobody rang.'
+          : eceIsReady(x)
+            ? 'The bus went under the bridge and the line went. When it came back there was one message: “Never mind. Bay two.”'
+            : 'The bus went under the bridge and the line went. When it came back there were three missed calls, and the last one was from Murat.',
+    },
+  ],
+  after: (s, chosen) => {
+    w2(s).call = chosen;
+  },
+};
+
+/** If she stayed, the hard part is not helping. */
+const hands: Moment = {
+  id: 'hands-12',
+  day: 12,
+  at: at(17, 30),
+  place: 'depot',
+  when: (c) => c.flags.w2?.close === 'stay',
+  scene:
+    'Everybody else has gone home. Ece sends the last van to bay six. It should be bay two. She has not noticed. The mouse is on the desk between them.',
+  pull: { to: 'mouse', line: 'Take the mouse. It will take you two seconds.' },
+  options: [
+    {
+      id: 'wait',
+      ink: 'Let her find it. Count to ten.',
+      label: 'say nothing to Ece',
+      action: 'leave-board',
+      duration: 30,
+      advertises: { meaning: 0.1 },
+      gives: (c) => (eceIsReady(c) ? { meaning: 0.3, competence: 0.1 } : { meaning: 0.1, competence: -0.15 }),
+      done: (c) =>
+        eceIsReady(c)
+          ? 'At seven Ece said “No,” and changed it. “Don’t help,” she said. Dilan had both hands under her legs.'
+          : 'Dilan reached ten. The van went to bay six and came back eleven minutes later, hooting. Ece wrote it down, and signed it.',
+    },
+    {
+      id: 'ask',
+      ink: '“Read me that line again.”',
+      label: 'ask Ece to read the line again',
+      action: 'ask-ece',
+      duration: 30,
+      advertises: { competence: 0.1 },
+      gives: { competence: 0.2, belonging: 0.1 },
+      done: 'Ece read it again, slower. “Oh.” She changed it, and did not look round to see if that was right.',
+    },
+    {
+      id: 'mouse',
+      ink: 'Take the mouse and fix it.',
+      label: 'fix the board for Ece',
+      action: 'restore-board',
+      duration: 30,
+      advertises: { competence: 0.3, rest: 0.1 },
+      gives: { competence: 0.1, belonging: -0.2 },
+      done: 'Bay two, in two seconds. “You’re faster,” said Ece, and moved her chair back to give her room. Dilan closed the rest of it.',
+    },
+  ],
+  after: (s, chosen) => {
+    w2(s).call = chosen;
+  },
+};
+
 const friday: Moment[] = [
-  alarm(12),
+  ownMorning(12),
   {
-    id: 'bag-12',
+    // Only reading the letter told her there was a Friday in it.
+    id: 'letter-12',
     day: 12,
     at: at(7, 12),
     place: 'home',
-    scene: 'She checks inside her bag, then fastens it. The early bus time is on her phone.',
-    pull: { to: 'ready', line: 'Take it. You can decide later.' },
+    when: (c) => c.flags.w2?.letterRead === true && c.flags.w2?.letter !== 'sign',
+    scene:
+      'It is Friday, and the tenancy letter is still under the fruit bowl. The signed copy is due back at 17:00 today.',
+    pull: { to: 'bowl', line: 'They always give you a few more days.' },
     options: [
+      signLetter,
       {
-        id: 'ready',
-        ink: 'Take the bag.',
-        label: 'take my bag',
-        action: 'take-bag',
-        duration: 2,
-        advertises: { autonomy: 0.2 },
-        gives: { autonomy: 0.2 },
-        done: 'She put the bag over her shoulder and checked the fastening again.',
-      },
-      {
-        id: 'home',
-        ink: 'Leave it by the door.',
-        label: 'leave my bag at home',
-        action: 'leave-bag',
-        duration: 2,
-        advertises: { safety: 0.15 },
-        gives: { safety: 0.1 },
-        done: 'She left the bag by the door and took her keys.',
+        ...putLetter,
+        ink: 'Leave it under the fruit bowl.',
+        done: 'She took an apple and left the letter. One corner still showed.',
       },
     ],
     after: (s, chosen) => {
-      w2(s).bag = chosen;
+      w2(s).letter = chosen;
     },
   },
-  late(12),
   {
     id: 'lunch-12',
     day: 12,
@@ -1179,7 +1206,9 @@ const friday: Moment[] = [
     at: at(17, 10),
     place: 'depot',
     scene: (c) =>
-      `Ece asks her to stay to help close the depot. ${!c.flags.w2?.closePromise ? '“I know you didn’t promise.”' : '“You said Friday.”'}\n${c.flags.w2?.bag === 'home' ? 'Her bag is at home. She can still catch the early bus.' : 'Her bag is under the desk. She can still catch the early bus.'}`,
+      `Murat has gone to the eye doctor with his mother. The keys are on Ece’s desk, next to ${
+        completed(c, 'back-8:list') ? 'Dilan’s list, folded very small' : 'a tea she has not touched'
+      }. ${c.flags.w2?.closePromise ? '“You said you’d be here,” she says.' : '“You can stay if you want,” she says. “You don’t have to.”'}\nDilan can still catch the early bus.`,
     pull: {
       to: 'slip',
       line: 'She can do it. You don’t need a conversation about leaving.',
@@ -1188,29 +1217,29 @@ const friday: Moment[] = [
     options: (c) => [
       {
         id: 'stay',
-        ink: 'Stay to help close the depot.',
+        ink: 'Stay, and sit beside her.',
         label: 'close the board with Ece',
         action: 'close-with-ece',
-        duration: 45,
+        duration: 15,
         effort: 0.25,
         advertises: { belonging: 0.2, competence: 0.15 },
-        gives: { competence: 0.3, autonomy: -0.25 },
+        gives: { belonging: 0.2, autonomy: -0.15 },
         norms: [{ normId: 'keep-promise', relation: 'fulfills' }],
         done: (x) =>
-          `Ece closed the depot with Dilan beside her. ${x.flags.w2?.aylin === 'yes' ? 'Dilan texted Aylin “I’m sorry”.' : 'Dilan let the early bus go.'} She didn’t open the bag that night.`,
+          `Dilan took her coat off again. ${x.flags.w2?.aylin === 'yes' ? 'She texted Aylin “I’m sorry”.' : 'She let the early bus go.'} Ece moved her tea to make room.`,
       },
       {
         id: 'open',
-        ink: 'Tell her you can’t stay.',
-        label: 'tell Ece she cannot stay',
+        ink: 'Tell her she doesn’t need you, and go.',
+        label: 'tell Ece she is going',
         action: 'withdraw-ece',
         duration: 3,
         advertises: { autonomy: 0.25 },
-        gives: { autonomy: 0.25, belonging: -0.1 },
+        gives: (x) => (x.flags.w2?.closePromise ? { autonomy: 0.2, belonging: -0.1 } : { autonomy: 0.25 }),
         done: (x) =>
           x.flags.w2?.closePromise
-            ? '“I can’t stay. I know what I said.” Ece looked at the clock. “All right, you can go.”'
-            : '“I can’t stay tonight.” Ece looked at the clock. “All right, you can go.”',
+            ? '“I’m going. I know what I said. You don’t need me for this.” Ece looked at the clock. “All right,” she said. “Go, then.”'
+            : '“You don’t need me for this.” Ece looked at the clock. “All right,” she said. “Go, then.”',
       },
       {
         id: 'slip',
@@ -1219,26 +1248,20 @@ const friday: Moment[] = [
         action: 'slip-out',
         duration: 3,
         advertises: { autonomy: 0.3, rest: 0.2 },
-        gives: (x) =>
-          x.flags.w2?.board === 'restore' && !x.flags.w2?.practised
-            ? { autonomy: 0.2, belonging: -0.25 }
-            : { autonomy: 0.3, rest: 0.15 },
+        gives: { autonomy: 0.2, belonging: -0.15 },
         ...(c.flags.w2?.closePromise
           ? {
               tags: ['temptation'],
               norms: [{ normId: 'keep-promise' as const, relation: 'violates' as const }],
             }
           : {}),
-        done: (x) =>
-          x.flags.w2?.board === 'restore' && !x.flags.w2?.practised
-            ? 'She left while Ece was on the phone. The next call came to Dilan on the bus. She let it ring.'
-            : 'She left while Ece was on the phone. The depot closed on time. Nobody rang her.',
+        done: 'She left while Ece was on the phone. Through the window she saw her put it down and say something to the empty chair.',
       },
     ],
     after: (s, chosen) => {
       const f = w2(s);
       f.close = chosen;
-      f.earlyBus = chosen !== 'stay';
+      f.earlyBus = chosen === 'open' || chosen === 'slip';
       if (chosen === 'open')
         for (const key of ['practicePromise', 'closePromise']) {
           const id = f[key];
@@ -1246,20 +1269,36 @@ const friday: Moment[] = [
         }
     },
   },
-  bus(12),
-  bed(12),
+  hands,
+  call,
 ];
 
+/** She deleted her message on Friday, and nobody asked about it. */
+const saidNothing = (c: Ctx) =>
+  c.flags.w2?.earlyBus === true && eceKeepsQuiet(c) && c.flags.w2?.call !== 'ring';
+
+/** How Ece’s Friday ended, as she tells it on Saturday. */
 function eceMessage(c: Ctx): string {
-  if (c.flags.w2?.close === 'slip' && c.flags.w2?.board === 'restore' && !c.flags.w2?.practised)
-    return 'It is Saturday morning. Ece texts: “Next time tell me you’ve gone. I kept asking your empty chair.”';
-  if (c.flags.w2?.close === 'slip')
-    return 'It is Saturday morning. Ece texts: “I closed the depot fine. You left your tea.”';
-  if (c.flags.w2?.close === 'open')
-    return 'It is Saturday morning. Ece texts: “I got the depot closed. Can you show me the shortcut for returned parcels next week?”';
-  if (c.flags.w2?.board === 'restore')
-    return 'It is Saturday morning. Ece texts: “Thanks for staying. I’m using my own columns on Monday.”';
-  return 'It is Saturday morning. Ece sends a photo of the completed delivery board. “You left it with me. See?”';
+  const f = c.flags.w2 ?? {};
+  const said = () => {
+    if (f.close === 'stay') {
+      if (f.call === 'mouse') return 'Ece texts: “Next Friday I want the mouse.”';
+      return 'Ece sends a photo of the depot keys on her own kitchen table. “I forgot to give them back.”';
+    }
+    if (eceKeepsQuiet(c))
+      return f.call === 'ring'
+        ? 'Ece texts: “Thanks for ringing. I wasn’t going to.”'
+        : 'Ece has not sent anything. Murat has: “Depot was closed properly. The alarm says nine o’clock.”';
+    if (f.call === 'tell') return 'Ece texts: “It all worked. What do I do when you’re on holiday?”';
+    if (f.call === 'ask')
+      return eceIsReady(c)
+        ? 'Ece texts: “Sorry I hung up on you. I knew it by then.”'
+        : 'Ece texts: “I left at eight. I know what to do with a full van now. I’m not saying thank you yet.”';
+    return eceIsReady(c)
+      ? 'Ece sends a photo of the closed depot with the lights off. “I said good night to it.”'
+      : 'Ece texts: “I rang three times. Murat had to come back.”';
+  };
+  return `It is Saturday morning. ${said()}`;
 }
 
 const saturday: Moment[] = [
@@ -1269,11 +1308,17 @@ const saturday: Moment[] = [
     at: at(10),
     place: 'home',
     scene: eceMessage,
-    pull: { to: 'down', line: 'It’s Saturday. She’s sent it. You’ve read it. That can be enough.' },
+    pull: {
+      to: 'down',
+      line: (c) =>
+        saidNothing(c)
+          ? 'It’s Saturday. It closed. If she wanted you, she’d say.'
+          : 'It’s Saturday. She’s sent it. You’ve read it. That can be enough.',
+    },
     options: [
       {
         id: 'answer',
-        ink: 'Answer her.',
+        ink: (c) => (saidNothing(c) ? 'Write to her first.' : 'Answer her.'),
         label: 'answer Ece',
         action: 'answer-ece',
         duration: 5,
@@ -1281,7 +1326,7 @@ const saturday: Moment[] = [
         gives: { belonging: 0.2 },
         done: (c) =>
           c.flags.w2?.close === 'slip'
-            ? '“I should have told you.” She sent it without adding a reason.'
+            ? '“I should have told you I was going.” She sent it without adding a reason.'
             : '“I’ll see you Monday.” She moved the phone away from her cup.',
       },
       {
@@ -1316,21 +1361,25 @@ export const WEEK_TWO: Moment[] = [...monday, ...tuesday, ...wednesday, ...thurs
 export function weekTwoThreads(s: GameState): string[] {
   const f = s.flags.w2 ?? {};
   const lines = [
+    f.close === 'stay'
+      ? f.call === 'mouse'
+        ? 'Ece has still not closed the depot by herself. Dilan did it, sitting beside her.'
+        : 'Ece closed the depot. Dilan was in the room and touched nothing.'
+      : f.call === 'tell' || f.call === 'ring'
+        ? 'Ece closed the depot with Dilan’s voice in her ear.'
+        : eceIsReady(s) && !eceKeepsQuiet(s)
+          ? 'Ece closed the depot on her own.'
+          : eceKeepsQuiet(s)
+            ? 'Ece closed the depot alone. She told nobody it had been hard.'
+            : f.call === 'ask'
+              ? 'Ece closed the depot alone, at eight, the long way round.'
+              : 'Murat left the eye doctor early and closed the depot with Ece.',
     f.board === 'restore'
       ? 'Ece kept her own sheet. The shared delivery board is arranged Dilan’s way again.'
       : f.board === 'together'
         ? 'Their delivery board has departure times and route names. Both of them can read it.'
         : 'Ece’s columns stayed on the shared delivery board. Dilan knows where to look now.',
   ];
-  lines.push(
-    f.close === 'stay'
-      ? 'They closed the depot together. Dilan’s bag stayed fastened.'
-      : f.close === 'open'
-        ? 'Ece knew Dilan was leaving. She closed the depot without her.'
-        : f.board === 'restore' && !f.practised
-          ? 'Ece stopped asking the empty chair. She rang Dilan instead.'
-          : 'The depot closed without Dilan. Her tea went cold on the desk.',
-  );
   if (f.advice === 'soften') lines.push('Ece crossed out “might” on her slip.');
   else if (f.advice === 'ask') lines.push('Ece kept her own answer for the next customer.');
   else if (!fitsEce(f.adviceId)) lines.push('Ece did not use that sentence on the next customer.');
@@ -1344,11 +1393,16 @@ export function weekTwoThreads(s: GameState): string[] {
   else lines.push('The unfinished shelf parts are still taking up space on the floor.');
   const rang = new Set(
     callFacts(s)
-      .filter((fact) => fact.day >= 8 && fact.day <= 12)
+      .filter((fact) => fact.day === 8 || fact.day === 10)
       .map((fact) => fact.day),
   ).size;
-  const count = ['none', 'one', 'two', 'three', 'four', 'five'][rang] ?? String(rang);
-  lines.push(`Dilan kept ${count} of her promised calls to Mum this week.`);
+  lines.push(
+    rang === 2
+      ? 'Dilan kept both of the calls she promised Mum this week.'
+      : rang === 1
+        ? 'Dilan kept one of the two calls she promised Mum this week.'
+        : 'Dilan kept neither of the calls she promised Mum this week.',
+  );
   lines.push(
     f.letter === 'sign'
       ? 'On Saturday the building office sent a receipt. It had received her signed copy on time.'

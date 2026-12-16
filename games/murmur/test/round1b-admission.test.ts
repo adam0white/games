@@ -19,25 +19,25 @@ function reach(s: GameState, moment: string, choose: (id: string) => string | un
   throw new Error(`Did not reach ${moment}`);
 }
 
-it('admits the held 19:21 shelf choice on the second Monday after Aylin was asked to help', async () => {
+it('admits a held evening choice in the second week, and knows Aylin helped with the shelf', async () => {
   const state = newGame(17);
-  reach(state, 'room-8', (id) => (id === 'shelf-4' ? 'aylin' : undefined));
+  reach(state, 'evening-11', (id) => (id === 'shelf-4' ? 'aylin' : undefined));
   expect(state.chosen['shelf-4']).toBe('aylin');
   expect(clock(state.minute)).toBe('19:21');
-  expect(cardView(state)?.options.map((o) => o.ink)).toEqual(['Put the books on it.', 'Have your tea.']);
-  queueInput(state, { kind: 'say', option: 'shelf', insist: true });
+  expect(cardView(state)?.options.map((o) => o.ink)).not.toContain('Finish the shelf.');
+  queueInput(state, { kind: 'say', option: 'own', insist: true });
   expect(state.card).toBeNull();
-  expect(state.answer?.said).toBe('shelf');
+  expect(state.answer?.said).toBe('own');
 }, 120_000);
 
 it('keeps the last good notebook usable when HF refuses the follow-up to a completed action', async () => {
   const state = newGame(17);
   runToCard(state);
   const before = cloneState(state);
-  const authored = catalog.momentById('alarm-1', state.version);
+  const authored = catalog.momentById('alarm-1');
   const original = catalog.momentById;
-  vi.spyOn(catalog, 'momentById').mockImplementation((id, edition) => {
-    if (id !== authored.id) return original(id, edition);
+  vi.spyOn(catalog, 'momentById').mockImplementation((id) => {
+    if (id !== authored.id) return original(id);
     const options = authored.options;
     if (typeof options === 'function') throw new Error('Expected static alarm choices');
     return {

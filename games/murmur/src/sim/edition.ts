@@ -1,20 +1,12 @@
-/** The one current edition of Dilan's week. Its three routes differ only in what follows the second week. */
-export const GAME_VERSION = '0.13.0';
-/** Goes on into a third week. */
-export const NEXT_VERSION = '0.13.1';
-/** Goes on into the outcomes week. */
-export const OUTCOMES_VERSION = '0.13.2';
+/** The one current edition of Dilan's two weeks. */
+export const GAME_VERSION = '0.14.0';
 /** Rules stamped on a person who travels between games. Other games match this string; it is not an edition. */
 export const CAST_RULES = '0.10.0';
 export const NATIVE_PACKAGE = '@adam0white/human-framework@4.17.0';
 
 export const START_FRESH = 'This week was made in an earlier version and can’t continue.';
 
-export const isEdition = (v: string | undefined) =>
-  v === GAME_VERSION || v === NEXT_VERSION || v === OUTCOMES_VERSION;
-export const isThreeWeekEdition = (v: string) => v === NEXT_VERSION;
-export const isOutcomesEdition = (v: string) => v === OUTCOMES_VERSION;
-export const hasThirdWeek = (v: string) => isThreeWeekEdition(v) || isOutcomesEdition(v);
+export const isEdition = (v: string | undefined) => v === GAME_VERSION;
 
 /** Refuse an older native package before any host replay or activation. */
 export function requireCurrentNativePackage(archive: unknown): void {
@@ -40,7 +32,7 @@ export const STRENGTHS = {
   whisperBonus: 0.1,
 };
 const TAP: Record<TrustBand, number> = { wary: 0.8, listening: 0.9, close: 1 };
-const LATER_TAP: Readonly<Record<number, number>> = { 2: 0.7, 3: 0.6 };
+const LATER_TAP: Readonly<Record<number, number>> = { 2: 0.7 };
 
 /**
  * A tap's strength on this card. In the first week it follows her trust. By the second week trust is high enough that

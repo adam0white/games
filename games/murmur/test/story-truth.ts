@@ -4,7 +4,7 @@ import type { PlayedWeek, Shown } from './played-week.ts';
 
 const NOTE_ON_BUS = /voice note (?:is still|at the top)|sees Mum’s voice note|mentioned the voice note/u;
 const isCall = (how: string, id: string) =>
-  how === 'listen-to-mum' || (how === 'call-mum' && !/^(?:photos-16|bus-(?:8|9|10|11|12)):/u.test(id));
+  how === 'listen-to-mum' || (how === 'call-mum' && !/^bus-(?:8|10):/u.test(id));
 
 export function contradictions({ state, shown }: PlayedWeek): string[] {
   const facts = state.facts ?? [];
@@ -25,7 +25,7 @@ export function contradictions({ state, shown }: PlayedWeek): string[] {
     // ---------- Mum ----------
     const calledBefore = calls.some((call) => week(call.day) === week(day) && call.minute < at);
     const noteSent = shown.some(
-      (past) => past.kind === 'scene' && /^Mum sends a voice note/u.test(past.text),
+      (past) => past.kind === 'scene' && /(?:^|\n)(?:.* )?Mum sends a voice note/u.test(past.text),
     );
     if (live && (said(NOTE_ON_BUS) || said(/She said you don’t need to call/u))) {
       if (!noteSent) fault(line, 'Mum left no voice note');

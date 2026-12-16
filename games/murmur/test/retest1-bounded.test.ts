@@ -99,17 +99,15 @@ it('discloses only the new bounded renewal facts after real reading and at the u
     true,
   );
   expect(cardView(letter)?.options.map((o) => o.id)).toEqual(['sign', 'bowl']);
-  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
-    const m = momentsOf(8, version).find((m) => m.id === 'letter-8');
-    if (!m) throw Error(`Missing current letter in ${version}`);
-    const opts = typeof m.options === 'function' ? m.options(ctxOf(letter)) : m.options;
-    expect(opts.map((o) => [o.id, o.duration])).toEqual([
-      ['read', 10],
-      ['sign', 5],
-      ['unopened', 2],
-      ['bowl', 2],
-    ]);
-  }
+  const m = momentsOf(8).find((m) => m.id === 'letter-8');
+  if (!m) throw Error(`Missing current letter`);
+  const opts = typeof m.options === 'function' ? m.options(ctxOf(letter)) : m.options;
+  expect(opts.map((o) => [o.id, o.duration])).toEqual([
+    ['read', 10],
+    ['sign', 5],
+    ['unopened', 2],
+    ['bowl', 2],
+  ]);
 });
 
 it('answers a hold she gave in to with words of protest, and leaves the week unchanged', () => {

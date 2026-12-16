@@ -1,26 +1,16 @@
 import { exportRun, forkRun, readRunHistory } from '@adam0white/human-framework';
 import { describe, expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import {
-  isEdition,
-  isOutcomesEdition,
-  isThreeWeekEdition,
-  requireCurrentEdition,
-  START_FRESH,
-} from '../src/sim/edition.ts';
+import { GAME_VERSION, isEdition, requireCurrentEdition, START_FRESH } from '../src/sim/edition.ts';
 import { callFacts } from '../src/sim/facts.ts';
 import { cardView, ctxOf, newGame, queueInput, runToCard, trustOf } from '../src/sim/game.ts';
 import { momentById } from '../src/sim/moments.ts';
 import type { GameState } from '../src/sim/types.ts';
 import { weekTwoThreads } from '../src/sim/week2.ts';
 
-it('knows one edition with three routes, and no earlier one', () => {
-  for (const version of ['0.13.0', '0.13.1', '0.13.2']) {
-    expect(isEdition(version)).toBe(true);
-    expect(isThreeWeekEdition(version)).toBe(version === '0.13.1');
-    expect(isOutcomesEdition(version)).toBe(version === '0.13.2');
-  }
-  for (const version of ['0.9.2', '0.10.0', '0.11.2', '0.12.0', '0.13.3', 'toString', undefined]) {
+it('knows one edition, and no earlier one', () => {
+  expect(isEdition(GAME_VERSION)).toBe(true);
+  for (const version of ['0.9.2', '0.10.0', '0.12.0', '0.13.0', '0.13.1', '0.13.2', 'toString', undefined]) {
     expect(isEdition(version)).toBe(false);
     expect(() => requireCurrentEdition(version)).toThrow(START_FRESH);
     if (version) expect(() => newGame(17, version)).toThrow();
@@ -126,7 +116,8 @@ it('uses completed calls rather than promise ticks for the week-two ending', () 
     { id: 'mum-attention-8:listen', day: 8, minute: dayStart(8) + 1160, who: 'dilan', how: 'listen-to-mum' },
     { id: 'evening-11:own', day: 11, minute: dayStart(11) + 1160, who: 'dilan', how: 'call-mum' },
   ];
-  expect(weekTwoThreads(s)).toContain('Dilan kept two of her promised calls to Mum this week.');
+  // Thursday's call was a good thing to do. It was not one of the two she promised.
+  expect(weekTwoThreads(s)).toContain('Dilan kept one of the two calls she promised Mum this week.');
 });
 
 it('varies Murat’s late scenes and uses Ece’s aunt in the completed lunch', () => {
@@ -134,11 +125,11 @@ it('varies Murat’s late scenes and uses Ece’s aunt in the completed lunch', 
   const c = ctxOf(s);
   // Only Monday and Tuesday can have him waiting. From Wednesday he writes the time down.
   const scenes = [1, 2].map((day) => {
-    const m = momentById(`late-${day}`, s.version);
+    const m = momentById(`late-${day}`);
     return typeof m.scene === 'function' ? m.scene({ ...c, day }) : m.scene;
   });
   expect(new Set(scenes).size).toBe(2);
-  const { options } = momentById('lunch-2', s.version);
+  const { options } = momentById('lunch-2');
   const sit = (typeof options === 'function' ? options(c) : options).find((o) => o.id === 'sit');
   expect(typeof sit?.done === 'function' && sit.done({ ...c, day: 2 })).toContain('her aunt’s football team');
 });

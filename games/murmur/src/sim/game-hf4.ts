@@ -8,7 +8,7 @@ import { canonicalPersona } from '@adam0white/lab-client';
  * per moment with two voices (`you` and `pull`, each with its own trust), her answer in HF's words, prompts and turning away (HF promptings), the evening review (HF
  * review: `ruminating` by default, `accounting` on nights she writes the day down), the hours between moments lived
  * through HF (commute, work, meals, sleep). Learned mornings use ordinary HF choices.
- * The authored third-week and outcomes catalogs use the same current rules. Does not cover money or spatial movement.
+ * Does not cover money or spatial movement.
  */
 import {
   advanceCast,
@@ -22,15 +22,7 @@ import { assertCastMetadata } from './cast-authority.ts';
 import type { CastChapter } from './cast-chapter.ts';
 import { releaseCastSource } from './cast-source.ts';
 import { DAY0, dayStart, LABEL, PULL, promiseReview, REVIEW_AT, WAKE, YOU } from './dilan-content.ts';
-import {
-  CAST_RULES,
-  GAME_VERSION,
-  hasThirdWeek,
-  isOutcomesEdition,
-  requireCurrentEdition,
-  STRENGTHS,
-  tapStrength,
-} from './edition.ts';
+import { CAST_RULES, GAME_VERSION, requireCurrentEdition, STRENGTHS, tapStrength } from './edition.ts';
 import {
   callFacts,
   coffeeCount,
@@ -56,11 +48,9 @@ import { readDilan } from './hf4-read.ts';
 import { checkpointMurmur, restoreMurmur } from './hf4-session.ts';
 import { settleMurmur } from './hf4-world.ts';
 import { LAST_DAY, momentById, momentsOf, WEEK_TWO_LAST_DAY } from './moments.ts';
-import { finishOutcome, outcomeThreads } from './outcomes.ts';
 import * as weekTwo from './week2.ts';
-import { thirdWeekNote, thirdWeekThreads } from './week3.ts';
 
-export { GAME_VERSION, isEdition, NEXT_VERSION, OUTCOMES_VERSION } from './edition.ts';
+export { GAME_VERSION, isEdition } from './edition.ts';
 
 import { freshResult } from './result-lines.ts';
 import type {
@@ -162,7 +152,7 @@ export function newGame(
     minute: dayStart(1) + WAKE - 1,
     inputs: [],
     applied: 0,
-    queue: momentsOf(1, version).map((m) => m.id),
+    queue: momentsOf(1).map((m) => m.id),
     card: null,
     answer: null,
     log: [],
@@ -216,7 +206,7 @@ export function ctxOf(s: GameState): Ctx {
 
 /** The card's moment, if one is open. */
 export const openMoment = (s: GameState): Moment | null =>
-  s.card ? castMoment(s, momentById(s.card.moment, s.version)) : null;
+  s.card ? castMoment(s, momentById(s.card.moment)) : null;
 
 export function optionsOf(s: GameState, m: Moment): Opt[] {
   const c = ctxOf(s);
@@ -532,7 +522,7 @@ function apply(s: GameState, inp: Input) {
   }
   if (inp.kind === 'say') {
     if (s.phase !== 'day' || !s.card) return;
-    const m = castMoment(s, momentById(s.card.moment, s.version));
+    const m = castMoment(s, momentById(s.card.moment));
     const option = optionsOf(s, m).find((o) => o.id === inp.option);
     if (!option) return;
     const whisper = inp.whisper === true && canWhisper(s, option);
@@ -544,10 +534,7 @@ function apply(s: GameState, inp: Input) {
     return;
   }
   if (inp.kind === 'next') {
-    if (
-      s.phase === 'end' &&
-      (s.day === LAST_DAY || (s.day === WEEK_TWO_LAST_DAY && hasThirdWeek(s.version)))
-    ) {
+    if (s.phase === 'end' && s.day === LAST_DAY) {
       startWeekTwo(s);
       return;
     }
@@ -568,7 +555,7 @@ export function step(s: GameState): void {
   } else {
     const c = ctxOf(s);
     while (s.queue.length > 0) {
-      const m = castMoment(s, momentById(s.queue[0] as string, s.version));
+      const m = castMoment(s, momentById(s.queue[0] as string));
       if (m.when && !m.when(ctxOf(s))) {
         s.queue.shift();
         continue;
@@ -585,7 +572,7 @@ export function step(s: GameState): void {
       admit(s, endDay);
       return;
     }
-    const m = castMoment(s, momentById(id, s.version));
+    const m = castMoment(s, momentById(id));
     const at = dayStart(s.day) + (typeof m.at === 'function' ? m.at(c) : m.at);
     if (s.minute >= at && s.minute >= hfMinute(s))
       admit(s, (draft) => (m.alone === undefined ? open(draft, m) : settleAlone(draft, m)));
@@ -644,7 +631,7 @@ function reasonOf(c: Ctx, v: Verdict, pullWay: boolean): string {
 function resolve(s: GameState, said: Suggestion | null) {
   const card = s.card;
   if (!card) return;
-  const authored = momentById(card.moment, s.version);
+  const authored = momentById(card.moment);
   const m = openMoment(s) ?? authored;
   const c = ctxOf(s),
     opts = optionsOf(s, m),
@@ -763,7 +750,7 @@ function resolve(s: GameState, said: Suggestion | null) {
     const done = text(selected.done, c);
     recordFact(s, `${m.id}:${selected.id}`, selected.action, hfMinute(s));
     if (selected.id === 'write' && m.id.startsWith('bed-')) changeReviewStyle(s.hf, 'accounting');
-    const encounter = finishOutcome(s, m, selected) ?? finishCastEncounter(s, m, selected);
+    const encounter = finishCastEncounter(s, m, selected);
     if (selected.alsoDoes) {
       const start = readDilan(s.hf.run).at + 1;
       const extra = playHf4Routine(s.hf, {
@@ -916,32 +903,10 @@ function routine(s: GameState): Block[] {
   if (!s.flags.late) blocks.push(meal(t(7, 20), t(7, 32)));
   blocks.push({ from: leave, to: leave + 22, aff: offer('commute', { placeId: 'bus' }) });
   blocks.push(work(leave + 22, t(12, 40)));
-  // Wednesday's lunch has no card, so it is an ordinary meal.
-  if (s.day === 3) blocks.push(meal(t(12, 40), t(13, 5)));
+  // A lunch without a card is an ordinary meal.
+  if (s.day === 3 || (s.day >= 8 && s.day !== 12)) blocks.push(meal(t(12, 40), t(13, 5)));
   // Friday of week two: leaving at the close card (17:10) catches the 17:15 bus, home by 17:40.
   const earlyBus = s.day === 12 && s.flags.w2?.earlyBus === true;
-  // Week three ends depot work only after a completed closing choice. The commute still takes 25 minutes.
-  const closeAt = hasThirdWeek(s.version) && s.day === 19 ? s.flags.w3?.closeAt : undefined;
-  if (typeof closeAt === 'number') {
-    const busAt = Math.max(t(17, 20), closeAt);
-    blocks.push(work(t(13, 5), t(17, 10)));
-    blocks.push({ from: busAt, to: busAt + 25, aff: offer('commute', { placeId: 'bus' }) });
-    if (busAt + 25 < t(18, 40))
-      blocks.push({
-        from: busAt + 25,
-        to: t(18, 40),
-        aff: offer('home', { advertises: { rest: 0.2, leisure: 0.1 }, placeId: 'home' }),
-        needs: { water: 0.3 },
-      });
-    blocks.push(meal(Math.max(t(18, 40), busAt + 25), Math.max(t(19, 10), busAt + 25 + 30)));
-    blocks.push({
-      from: Math.max(t(19, 10), busAt + 25 + 30),
-      to: t(21, 30),
-      aff: offer('home', { advertises: { rest: 0.2, leisure: 0.1 }, placeId: 'home' }),
-      needs: { water: 0.3 },
-    });
-    return blocks;
-  }
   blocks.push(work(t(13, 5), s.day === 3 ? t(16, 50) : earlyBus ? t(17, 10) : t(17, 40)));
   if (s.day !== 3 && !(s.day === 5 && s.flags.bowling)) {
     blocks.push({
@@ -1041,7 +1006,7 @@ function hostAct(
 
 function endDay(s: GameState) {
   s.card = null;
-  if (s.day === LAST_DAY || s.day === WEEK_TWO_LAST_DAY || (hasThirdWeek(s.version) && s.day === 20)) {
+  if (s.day === LAST_DAY || s.day === WEEK_TWO_LAST_DAY) {
     const closingAt = saturdayRoutineEndsAt(readDilan(s.hf.run).at);
     forward(s, closingAt);
     s.minute = Math.max(s.minute, Math.ceil(closingAt / 60_000));
@@ -1079,7 +1044,7 @@ function nextDay(s: GameState) {
   s.day++;
   s.phase = 'day';
   s.minute = Math.max(wake, hfMinute(s));
-  s.queue = momentsOf(s.day, s.version).map((m) => m.id);
+  s.queue = momentsOf(s.day).map((m) => m.id);
   s.flags.late = false;
   s.flags.wroteTonight = false;
   s.stats = blankStats(s.hf);
@@ -1235,7 +1200,7 @@ function finalPage(s: GameState): Final {
   const pages = s.pages.filter((pg) => weekOf(pg.day) === weekOf(s.day));
   const first = pages[0]?.hands ?? { you: 0.45, pull: 0.62 };
   const unasked = [...new Set(pages.flatMap((pg) => pg.turnedAlone))];
-  const sent = isOutcomesEdition(s.version) && weekOf(s.day) === 3 ? 'kept' : (s.flags.sent ?? 'delete');
+  const sent = s.flags.sent ?? 'delete';
   const line =
     sent === 'send'
       ? 'Mum replied with a voice note eleven minutes long.'
@@ -1243,33 +1208,14 @@ function finalPage(s: GameState): Final {
         ? 'They talked until the kettle went cold.'
         : 'She deleted it. On Sunday she rang anyway.';
   return {
-    note:
-      weekOf(s.day) === 3
-        ? isOutcomesEdition(s.version)
-          ? outcomeThreads(s).join(' ')
-          : String(s.flags.w3?.note ?? thirdWeekNote(ctxOf(s)))
-        : weekOf(s.day) === 2
-          ? String(s.flags.w2?.note ?? '')
-          : voiceNote(s),
-    threads:
-      weekOf(s.day) === 3
-        ? isOutcomesEdition(s.version)
-          ? outcomeThreads(s)
-          : thirdWeekThreads(s)
-        : weekOf(s.day) === 2
-          ? weekTwo.weekTwoThreads(s)
-          : threadsOf(s),
+    note: weekOf(s.day) === 2 ? '' : voiceNote(s),
+    threads: weekOf(s.day) === 2 ? weekTwo.weekTwoThreads(s) : threadsOf(s),
     sent,
     phrases: phrasesOf(s),
     unasked,
     strip: pages.map((pg) => ({ day: pg.day, kept: pg.kept, missed: pg.missed })),
     hands: { start: first, end: { you: trustOf(s, YOU), pull: trustOf(s, PULL) } },
-    line:
-      weekOf(s.day) === 3
-        ? 'Three weeks. Some advice I kept. Some I changed.'
-        : weekOf(s.day) === 2
-          ? weekTwo.weekTwoLine(s)
-          : line,
+    line: weekOf(s.day) === 2 ? weekTwo.weekTwoLine(s) : line,
   };
 }
 
@@ -1277,9 +1223,7 @@ function finalPage(s: GameState): Final {
 
 /** Whether this finished listening-edition run can go on to a second week. */
 export function canAnotherWeek(s: GameState): boolean {
-  return (
-    s.phase === 'end' && (s.day === LAST_DAY || (hasThirdWeek(s.version) && s.day === WEEK_TWO_LAST_DAY))
-  );
+  return s.phase === 'end' && s.day === LAST_DAY;
 }
 
 /** The same run, going on into week two. Returns the state to continue with (a new object for a 0.3.0 run). */
@@ -1304,8 +1248,6 @@ function startWeekTwo(s: GameState) {
     nextDay(s);
   }
   delete s.flags.bedAt;
-  const recurUntil = dayStart(firstDay + 4) + 1439;
-  const fullCall = firstDay === 8;
   requestPromise(s.hf, {
     kind: 'promise',
     toId: 'self',
@@ -1315,31 +1257,31 @@ function startWeekTwo(s: GameState) {
     until: dayStart(firstDay) + WAKE + 20,
     importance: 0.5,
     recurEvery: 1440,
-    recurUntil,
+    recurUntil: dayStart(firstDay + 4) + 1439,
   });
+  // Only the evenings that ask about them carry these promises: Mum on Monday and Wednesday, bed on Tuesday and Thursday.
   requestPromise(s.hf, {
     kind: 'promise',
     toId: 'mum',
     label: LABEL.mum,
-    actions: [fullCall ? 'listen-to-mum' : 'call-mum'],
+    actions: ['listen-to-mum'],
     from: dayStart(firstDay) + 17 * 60 + 30,
     until: dayStart(firstDay) + 21 * 60 + 30,
     importance: 0.55,
-    recurEvery: 1440,
-    recurUntil,
+    recurEvery: 2 * 1440,
+    recurUntil: dayStart(firstDay + 2) + 1439,
   });
-  if (fullCall)
-    requestPromise(s.hf, {
-      kind: 'promise',
-      toId: 'self',
-      label: LABEL.bedtime,
-      actions: ['write', 'lights-out'],
-      from: dayStart(firstDay) + 21 * 60 + 30,
-      until: dayStart(firstDay) + 21 * 60 + 55,
-      importance: 0.15,
-      recurEvery: 1440,
-      recurUntil,
-    });
+  requestPromise(s.hf, {
+    kind: 'promise',
+    toId: 'self',
+    label: LABEL.bedtime,
+    actions: ['write', 'lights-out'],
+    from: dayStart(firstDay + 1) + 21 * 60 + 30,
+    until: dayStart(firstDay + 1) + 21 * 60 + 55,
+    importance: 0.15,
+    recurEvery: 2 * 1440,
+    recurUntil: dayStart(firstDay + 3) + 1439,
+  });
 }
 
 // ---------- saves and replays ----------
@@ -1413,7 +1355,7 @@ export function nextCardAt(s: GameState): number | null {
   if (s.phase !== 'day' || s.card) return null;
   const c = ctxOf(s);
   for (const id of s.queue) {
-    const m = castMoment(s, momentById(id, s.version));
+    const m = castMoment(s, momentById(id));
     if (m.alone !== undefined || (m.when && !m.when(c))) continue;
     const at = dayStart(s.day) + (typeof m.at === 'function' ? m.at(c) : m.at);
     return Math.max(at, hfMinute(s));

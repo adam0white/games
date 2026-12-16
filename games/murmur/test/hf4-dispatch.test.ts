@@ -14,7 +14,7 @@ it('refuses older saves and starts with a plain start-fresh message', () => {
 
 it('starts the current edition', () => {
   const state = game.newGame(17);
-  expect(state.version).toBe('0.13.0');
+  expect(state.version).toBe('0.14.0');
   expect(state.hf.run).toBeDefined();
 });
 
@@ -92,23 +92,17 @@ const firstBedtime: readonly Input[] = [
 ];
 
 // A changed hash means changed rules. Saves hold their own copy, so a change here breaks none of them.
-it.each([
-  ['0.13.0', '4e55a84e8a7f348bdf5edaf566c56366c8ef504c1be79ec7cc9003edec412c53'],
-  ['0.13.1', '67900df1fbeb7661c9b7bb2595b02e152485e3354942301e0150941ac8e3dd99'],
-  ['0.13.2', '33e7687491b1238322702f829c221424a2d2e1a64bd088d773c75cbfd546db0d'],
-])(
-  'replays edition %s to its first bedtime hash and resumes it from a cold notebook',
-  (edition, hash) => {
-    const state = game.replay(17, firstBedtime, undefined, edition);
-    expect(state.phase).toBe('evening');
-    const raw = game.cloneState(state);
-    expect(createHash('sha256').update(canonicalPersona(raw)).digest('hex')).toBe(hash);
-    const cold = game.restoreState(raw);
-    expect(game.cloneState(cold)).toEqual(raw);
-    game.queueInput(state, { kind: 'next' });
-    game.queueInput(cold, { kind: 'next' });
-    expect(cold.version).toBe(edition);
-    expect(game.cloneState(cold)).toEqual(game.cloneState(state));
-  },
-  60_000,
-);
+it('replays the edition to its first bedtime hash and resumes it from a cold notebook', () => {
+  const state = game.replay(17, firstBedtime);
+  expect(state.phase).toBe('evening');
+  const raw = game.cloneState(state);
+  expect(createHash('sha256').update(canonicalPersona(raw)).digest('hex')).toBe(
+    '812dcac6a84896b06711e6c2f6e8b418189e1165f1a118f2fdee1200fd201bdf',
+  );
+  const cold = game.restoreState(raw);
+  expect(game.cloneState(cold)).toEqual(raw);
+  game.queueInput(state, { kind: 'next' });
+  game.queueInput(cold, { kind: 'next' });
+  expect(cold.version).toBe(game.GAME_VERSION);
+  expect(game.cloneState(cold)).toEqual(game.cloneState(state));
+}, 60_000);

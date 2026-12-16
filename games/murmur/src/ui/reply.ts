@@ -127,7 +127,7 @@ function decisionOf(s: GameState, a: Answer, index: number) {
       ? { chosen: { action: record.chosenAction, label: record.chosenLabel }, before: record.before }
       : null;
   const before = replay(s.seed, s.inputs.slice(0, index), a.at, s.version, s.castChapter, s.plainEnglish);
-  const chosen = optionsOf(before, momentById(a.moment, s.version)).find((o) => o.id === a.chosen);
+  const chosen = optionsOf(before, momentById(a.moment)).find((o) => o.id === a.chosen);
   if (!chosen) return null;
   const c = ctxOf(before);
   return {

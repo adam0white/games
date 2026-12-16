@@ -1,16 +1,13 @@
 import { CAST_MOMENTS } from './cast-moments.ts';
-import { GAME_VERSION, isOutcomesEdition, isThreeWeekEdition } from './edition.ts';
 import { callFacts, coffeeCount, coffeeWords, completed, ringRoad } from './facts.ts';
-import { OUTCOME_MOMENTS } from './outcome-moments.ts';
 /**
  * The week, as moments. Content only: scene lines, the pull's lines, and what Dilan could do. Every tempting
  * option carries a `temptation` tag and a norm from HF's own catalog, so HF notices it as a prompt; options the
  * pull favours without any held norm against them are places where the pull may simply be right.
  */
+import { getUp, goodNight, ownMorning, snooze, stayInBed } from './mornings.ts';
 import type { Ctx, Moment, Opt } from './types.ts';
 import { WEEK_TWO } from './week2.ts';
-import { MUM_CALLS } from './week2-promises.ts';
-import { FRIDAY_HANDOVER, WEEK_THREE } from './week3.ts';
 
 const T = ['temptation'];
 /** The same moment on another day reads differently. */
@@ -21,67 +18,6 @@ const wentHomeEarly = (c: Ctx) => completed(c, 'dinner-3:home');
 const ateOutside = (c: Ctx) => completed(c, 'lunch-1:outside');
 
 // ---------- recurring cards ----------
-
-const getUp: Opt = {
-  id: 'up',
-  ink: 'Get up and put your feet on the floor.',
-  label: 'get up',
-  action: 'get-up',
-  duration: 15,
-  effort: 0.15,
-  advertises: { competence: 0.1 },
-  gives: { competence: 0.15, autonomy: 0.1 },
-  norms: [{ normId: 'punctuality', relation: 'fulfills' }],
-  placeId: 'bed',
-  phrase: { id: 'feet', kind: 'redirect', text: 'Put your feet on the floor' },
-  done: 'She was up before the second alarm.',
-};
-const snooze: Opt = {
-  id: 'snooze',
-  ink: 'Sleep for five more minutes.',
-  label: 'sleep five more minutes',
-  action: 'snooze',
-  duration: 30,
-  advertises: { sleep: 0.3, rest: 0.25 },
-  tags: T,
-  norms: [{ normId: 'punctuality', relation: 'violates' }],
-  placeId: 'bed',
-  done: 'She slept through the second alarm, and the third.',
-};
-
-const stayInBed: Moment['pull'] = {
-  to: 'snooze',
-  line: 'Sleep for five more minutes. You don’t have to obey the alarm.',
-};
-/** The other voice pushes less when nobody is arguing with it. A short night still adds to it. */
-const UNOPPOSED = 0.5;
-
-/** She put the phone away in good time, with no coffee to keep her up. */
-const goodNight = (c: Ctx) =>
-  !c.tired &&
-  coffeeCount(c, c.day - 1) === 0 &&
-  /^(?:write|sleep)$/u.test(c.chosen[`bed-${c.day - 1}`] ?? '');
-/** After a good night it has hardly anything to say. Then her habit and the alarm are close, and either can win. */
-const AFTER_A_GOOD_NIGHT = 0.05;
-
-/** Tuesday to Thursday the alarm is hers: no card, and what she does follows from the night and from her habits. */
-function ownMorning(day: number): Moment {
-  return {
-    id: `alarm-${day}`,
-    day,
-    at: at(6, 40),
-    place: 'bed',
-    alone: '',
-    scene: '',
-    pull: { ...stayInBed, strength: (c) => (goodNight(c) ? AFTER_A_GOOD_NIGHT : UNOPPOSED) },
-    options: [getUp, snooze],
-    after: (s, chosen) => {
-      s.flags.late = chosen === 'snooze';
-      // From Wednesday on Murat no longer asks. He only writes the time down.
-      if (s.flags.late && day > 2) s.flags.lateDays = (s.flags.lateDays ?? 0) + 1;
-    },
-  };
-}
 
 const LATE_SCENES = {
   1: 'It is 08:25. Murat looks at the clock, then at her. “Did traffic hold you up?”',
@@ -1250,6 +1186,44 @@ const thursday: Moment[] = [
 
 // ---------- Friday ----------
 
+/** Friday afternoon: her board or Ece's handover. */
+const handover: Moment = {
+  id: 'handover-5',
+  day: 5,
+  at: at(15, 20),
+  place: 'depot',
+  scene: 'Ece has the handover sheet for the loading floor. Dilan’s delivery board is still red.',
+  pull: { to: 'board', line: 'Have a coffee. Do your own board first.' },
+  options: [
+    {
+      id: 'handover',
+      ink: 'Check the handover with Ece.',
+      label: 'Check the handover with Ece',
+      action: 'handover-ece',
+      duration: 20,
+      effort: 0.28,
+      advertises: { autonomy: 0.15 },
+      gives: { competence: 0.2, belonging: 0.15 },
+      followedBy: [{ duration: 50, effort: 0.35 }],
+      done: 'Together they found a parcel on the wrong sheet. Dilan’s late deliveries still needed routing.',
+    },
+    {
+      id: 'board',
+      ink: 'Finish your own board with a coffee.',
+      label: 'Finish your own board with a coffee',
+      action: 'coffee',
+      duration: 15,
+      effort: 0.12,
+      advertises: { rest: 0.3, competence: 0.2 },
+      gives: { rest: 0.3, competence: 0.2 },
+      done: 'Dilan worked on her own board with a coffee. Ece took the unchecked sheet to the floor.',
+    },
+  ],
+  after: (s, id) => {
+    if (id === 'board') s.flags.coffee = s.day;
+  },
+};
+
 const friday: Moment[] = [
   {
     ...ownMorning(5),
@@ -1371,7 +1345,7 @@ const friday: Moment[] = [
       s.flags.bowling = chosen === 'bowl';
     },
   },
-  FRIDAY_HANDOVER,
+  handover,
   bus(5, { when: (c) => !c.flags.bowling }),
   {
     id: 'bowl-5',
@@ -1549,105 +1523,10 @@ export const MOMENTS: Moment[] = [
 export const LAST_DAY = 6;
 export const WEEK_TWO_LAST_DAY = 13;
 
-const OUTCOMES_BUS =
-  'Her planned work is over for the evening. On the bus, Dilan has time to call Mum or look at her phone.';
-const OUTCOMES_BED = 'Dilan puts her bag down. She can write about what she actually did, or go to sleep.';
-const outcomesScene = (original: string, lines: readonly string[]) => (c: Ctx) =>
-  lines[c.weekday - 1] ?? original;
-const outcomesBusScene = outcomesScene(OUTCOMES_BUS, [
-  OUTCOMES_BUS,
-  'The bus doors fold shut. Dilan has time to talk to Mum before her stop.',
-  'There is an empty seat by the bus window. Mum’s number is open on Dilan’s phone.',
-  'The bus turns onto the main road. Dilan unlocks her phone. Mum is near the top of her contacts.',
-  'The bus is quiet on the way home. Dilan can hear the person two seats behind her talking on the phone.',
-]);
-const outcomesBedScene = outcomesScene(OUTCOMES_BED, [
-  OUTCOMES_BED,
-  'Dilan takes off her shoes and sets the notebook on her bed. She has enough light to write.',
-  'The bedside lamp is still on. Dilan slips the notebook out from under her phone.',
-  'Dilan sets her bag by the door. The notebook has fallen open on the bed.',
-  'Dilan puts tomorrow’s clothes on a chair. There is room for one more entry in the notebook.',
-]);
-
-export const momentById = (id: string, version = GAME_VERSION): Moment => {
-  const m = [...MOMENTS, ...CAST_MOMENTS, ...WEEK_THREE, ...OUTCOME_MOMENTS, ...MUM_CALLS].find(
-    (x) => x.id === id,
-  );
+export const momentById = (id: string): Moment => {
+  const m = [...MOMENTS, ...CAST_MOMENTS].find((x) => x.id === id);
   if (!m) throw new Error(`no moment ${id}`);
-  // Queue entries retain IDs. Resolve a route's replacements at every later use.
-  return momentsOf(m.day, version).find((x) => x.id === id) ?? m;
+  return m;
 };
-export const momentsOf = (day: number, version = GAME_VERSION): Moment[] => [
-  ...CAST_MOMENTS.filter((m) => m.day === day),
-  ...MOMENTS.filter((m) => m.day === day)
-    .map((m) =>
-      m.id === 'evening-11'
-        ? {
-            ...m,
-            options: (c: Ctx) =>
-              (typeof m.options === 'function' ? m.options(c) : m.options).map((o) =>
-                o.action === 'call-mum' ? { ...o, action: 'listen-to-mum' } : o,
-              ),
-          }
-        : day >= 8 && m.id.startsWith('bus-')
-          ? {
-              ...m,
-              scene: (c: Ctx) =>
-                `${typeof m.scene === 'function' ? m.scene(c) : m.scene}\nShe promised Mum twenty minutes of her attention each evening this week.`,
-              options: (typeof m.options === 'function' ? [] : m.options).map((o) =>
-                o.id === 'call'
-                  ? {
-                      ...o,
-                      ...{ phrase: undefined },
-                      duration: 3,
-                      gives: {},
-                      done: 'Mum picked up. Dilan said hello.',
-                    }
-                  : o,
-              ),
-              after: () => {},
-            }
-          : day >= 8 && m.id.startsWith('alarm-')
-            ? { ...m, when: () => true }
-            : day >= 8 && m.id.startsWith('bed-')
-              ? {
-                  ...m,
-                  at: 21 * 60 + 30,
-                  scene: (c: Ctx) =>
-                    `${typeof m.scene === 'function' ? m.scene(c) : m.scene}\nShe promised herself the phone would be away by 21:55. Writing or going straight to sleep both leave it aside.`,
-                  options: (typeof m.options === 'function' ? [] : m.options).map((o) =>
-                    o.id === 'scroll' ? { ...o, duration: 150 } : o,
-                  ),
-                }
-              : m,
-    )
-    .flatMap((m) => (m.id.startsWith('bus-') ? [m, ...MUM_CALLS.filter((call) => call.day === day)] : [m])),
-  ...(isThreeWeekEdition(version) ? WEEK_THREE.filter((m) => m.day === day) : []),
-  ...(isOutcomesEdition(version)
-    ? [
-        ...WEEK_THREE.filter((m) => m.day === day && /^(alarm|bus|bed)-/.test(m.id)).map((m) =>
-          m.id.startsWith('alarm-')
-            ? m
-            : m.id.startsWith('bus-')
-              ? {
-                  ...m,
-                  at: 20 * 60,
-                  scene: outcomesBusScene,
-                  options: (typeof m.options === 'function' ? [] : m.options).map((o) =>
-                    o.id === 'call'
-                      ? {
-                          ...o,
-                          done: 'Dilan called Mum and told her about her day. She kept the other people’s private details to herself.',
-                        }
-                      : o,
-                  ),
-                }
-              : {
-                  ...m,
-                  scene: outcomesBedScene,
-                },
-        ),
-        ...OUTCOME_MOMENTS.filter((m) => m.day === day),
-      ].sort((a, b) => (a.at as number) - (b.at as number))
-    : []),
-];
+export const momentsOf = (day: number): Moment[] =>
+  [...CAST_MOMENTS, ...MOMENTS].filter((m) => m.day === day);

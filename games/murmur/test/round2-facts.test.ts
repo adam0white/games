@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import { dayStart, LABEL } from '../src/sim/dilan-content.ts';
-import { NEXT_VERSION, OUTCOMES_VERSION } from '../src/sim/edition.ts';
 import { callFacts, completedChoices, promisesForDay } from '../src/sim/facts.ts';
 import { ctxOf, newGame } from '../src/sim/game.ts';
 import { momentsOf } from '../src/sim/moments.ts';
@@ -18,8 +17,7 @@ const fact = (id: string, day: number, how: string, at = 18 * 60): ActionFact =>
 it('keeps the Wednesday morning call on Wednesday and waits for the full week-two conversation', () => {
   const morning = fact('note-3:call', 3, 'call-mum', 7 * 60 + 35);
   const dial = fact('bus-8:call', 8, 'call-mum');
-  const photographs = fact('photos-16:photos', 16, 'call-mum');
-  const record = { facts: [morning, dial, photographs] };
+  const record = { facts: [morning, dial] };
   const missed = [LABEL.alarm, LABEL.mum];
   expect(callFacts(record)).toEqual([morning]);
   expect(promisesForDay(record, 3, [], missed)).toEqual({ kept: [LABEL.mum], missed: [LABEL.alarm] });
@@ -72,33 +70,4 @@ it('shows in-person time that kept the promise without reporting it as a call', 
     { label: LABEL.mum, event: dinner },
   ]);
   expect(recapLabel(LABEL.mum, false, recap.factBased, dinner)).toBe('time with Mum');
-});
-
-it('gives each repeated third-week routine its own scene', () => {
-  for (const [version, routines] of [
-    [NEXT_VERSION, ['alarm']],
-    [OUTCOMES_VERSION, ['alarm', 'bus', 'bed']],
-  ] as const) {
-    for (const routine of routines) {
-      const scenes = [15, 16, 17, 18, 19].map((day) => {
-        const scene = momentsOf(day, version).find((m) => m.id === `${routine}-${day}`)?.scene;
-        return typeof scene === 'function'
-          ? scene({
-              day,
-              version,
-              flags: {},
-              missedMum: 0,
-              tired: false,
-              chosen: {},
-              note: '',
-              week: 3,
-              weekday: day - 14,
-              phrases: [],
-            })
-          : scene;
-      });
-      expect(scenes.every(Boolean)).toBe(true);
-      expect(new Set(scenes).size).toBe(5);
-    }
-  }
 });

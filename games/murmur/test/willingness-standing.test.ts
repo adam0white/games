@@ -22,7 +22,7 @@ it('counts completed conversations and visits, never merely selected options', (
   const s = saturday(12, 8);
   s.chosen = { 'route-3': 'no', 'dinner-3': 'truth' };
   const route = fact('route-3:route', 'drive-route', 0);
-  s.facts = [route, fact('bus-1:call', 'listen-to-mum', 1), fact('photos-16:photos', 'call-mum', 2)];
+  s.facts = [route, fact('bus-1:call', 'listen-to-mum', 1), { ...fact('bus-8:call', 'call-mum', 8), day: 8 }];
   expect(peopleKept(s)).toEqual(['Murat']);
   s.facts.push(fact('note-3:call', 'call-mum', 3), fact('shelf-4:aylin', 'reply', 4));
   s.flags.helpedEce = true;

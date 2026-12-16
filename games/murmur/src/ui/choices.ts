@@ -48,31 +48,17 @@ function yourPart(record: MomentRecord): string {
 }
 
 /**
- * The choices the later Saturdays turn on. Those weeks have no list of people kept, so each entry is simply the last
+ * The choices the second Saturday turns on. That week has no list of people kept, so each entry is simply the last
  * thing she did about one person. The tenancy letter stands for itself.
  */
-const LATER: Readonly<Record<2 | 3, readonly (readonly [about: string, words: RegExp])[]>> = {
-  2: [
-    ['The letter', /^letter(?:-decision)?-8:/u],
-    ['Ece', /^close-12:/u],
-    ['Aylin', /^lunch-12:/u],
-    ['Murat', /^late-(?:8|9|1[0-2]):/u],
-  ],
-  3: [
-    ['Ece', /^(?:close-19|map-(?:check-17|permission-18|place-18)):/u],
-    ['Aylin', /^(?:route-17|dance-outing-16):/u],
-    ['Murat', /^allocation-(?:open|correct)-19:/u],
-    ['The depot', /^complaint-18:/u],
-  ],
-};
+const LATER: readonly (readonly [about: string, words: RegExp])[] = [
+  ['The letter', /^letter(?:-decision)?-(?:8|12):/u],
+  ['Ece', /^(?:hands|call)-12:/u],
+  ['Aylin', /^lunch-12:/u],
+];
 /** Whether she gave Mum her time: a kept call, or the last evening she did not call. */
-function aboutMum(s: GameState, week: 2 | 3): string | undefined {
-  const from = week === 2 ? 8 : 15;
-  const here = s.facts.filter((fact) => fact.day >= from && fact.day <= from + 4);
-  if (week === 3) {
-    const photos = here.find((fact) => fact.id.startsWith('photos-16:'));
-    if (photos) return photos.id;
-  }
+function aboutMum(s: GameState): string | undefined {
+  const here = s.facts.filter((fact) => fact.day >= 8 && fact.day <= 12);
   const called = callFacts({ facts: here }).at(-1);
   return (called ?? here.findLast((fact) => /^(?:bus-\d+|mum-attention-\d+):/u.test(fact.id)))?.id;
 }
@@ -86,12 +72,12 @@ export function choicesThatLedHere(s: GameState, records: readonly MomentRecord[
     ? [...PEOPLE]
         .sort((a, b) => Number(kept.includes(a)) - Number(kept.includes(b)))
         .map((person) => [person, decided(s, person, kept.includes(person))])
-    : week === 2 || week === 3
+    : week === 2
       ? [
-          ...LATER[week].map(
+          ...LATER.map(
             ([about, words]) => [about, s.facts.findLast((fact) => words.test(fact.id))?.id] as const,
           ),
-          ['Mum', aboutMum(s, week)] as const,
+          ['Mum', aboutMum(s)] as const,
         ]
       : [];
   const when = (id: string | undefined) => s.facts.find((fact) => fact.id === id)?.minute ?? 0;
@@ -138,7 +124,7 @@ export function aboutYouWords(
       Number(r.moment.split('-').at(-1)) === page.day &&
       r.said?.id === r.chosen.id &&
       r.chosenLabel &&
-      momentById(r.moment, version).pull.to !== r.chosen.id,
+      momentById(r.moment).pull.to !== r.chosen.id,
   );
   const gain = (r: MomentRecord) => (r.trustAfter ?? 0) - (r.trustBefore ?? 0);
   const best = followed.reduce<MomentRecord | undefined>(

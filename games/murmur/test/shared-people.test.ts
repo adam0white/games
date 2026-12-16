@@ -67,7 +67,7 @@ describe('Ece, the courier of The Stairwell', () => {
     const s = newGame(17);
     s.day = 2;
     s.flags.helpedEce = helped;
-    const sit = optionsOf(s, momentById('lunch-2', s.version)).find((option) => option.id === 'sit');
+    const sit = optionsOf(s, momentById('lunch-2')).find((option) => option.id === 'sit');
     return typeof sit?.done === 'function' ? sit.done(ctxOf(s)) : sit?.done;
   };
   it('has been to Lale Apartmanı by Tuesday lunch', () => {

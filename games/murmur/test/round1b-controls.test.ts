@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { NEXT_VERSION, queueInput, runToCard } from '../src/sim/game.ts';
+import { GAME_VERSION, queueInput, runToCard } from '../src/sim/game.ts';
 import * as journal from '../src/ui/journal.ts';
 
 vi.mock('../src/ui/lab.ts', () => ({
@@ -337,7 +337,7 @@ it('restarts the guide after leaving its answer and beginning at the second week
   }
 }, 60_000);
 
-it('starts week two with the selected third-week edition and leaves Tuesday’s Murat card unanswered after Next', async () => {
+it('starts week two and leaves the next card unanswered after Next', async () => {
   game.start(17);
   button('#menu').click();
   chooseSeed();
@@ -346,7 +346,6 @@ it('starts week two with the selected third-week edition and leaves Tuesday’s 
     timeout: 30_000,
   });
   button('#other-ways').click();
-  button('#second-three-weeks').click();
   button('#second').click();
   button('#second-confirm-new').click();
   await vi.waitFor(() => expect(document.querySelector('#dayroot')).not.toBeNull(), {
@@ -354,18 +353,18 @@ it('starts week two with the selected third-week edition and leaves Tuesday’s 
   });
   const s = game.state;
   if (!s) throw Error('Expected a running notebook');
-  expect(s.version).toBe(NEXT_VERSION);
+  expect(s.version).toBe(GAME_VERSION);
   expect(s.day).toBe(8);
-  let reachedMurat = false;
-  for (let turns = 0; !reachedMurat && s.day <= 9 && turns < 30; turns++) {
+  let reachedBus = false;
+  for (let turns = 0; !reachedBus && s.day === 8 && turns < 30; turns++) {
     if (s.phase === 'evening') queueInput(s, { kind: 'next' });
     else {
       runToCard(s);
-      if (s.card?.moment === 'alarm-9') {
-        game.say('snooze');
+      if (s.card?.moment === 'returns-8') {
+        game.say('let');
         const count = s.inputs.length;
         button('#hurry').click();
-        expect(game.view()).toMatchObject({ id: 'late-9', scene: expect.stringContaining('08:25') });
+        expect(game.view()).toMatchObject({ id: 'bus-8', scene: expect.stringContaining('on the bus') });
         const silence = button('#hush');
         silence.dispatchEvent(pointer('pointerdown'));
         tick(16);
@@ -373,11 +372,11 @@ it('starts week two with the selected third-week edition and leaves Tuesday’s 
         silence.dispatchEvent(pointer('pointerup'));
         silence.dispatchEvent(new MouseEvent('click', { detail: 1 }));
         expect(s.inputs).toHaveLength(count);
-        reachedMurat = true;
+        reachedBus = true;
       } else if (s.card) queueInput(s, { kind: 'quiet' });
     }
   }
-  expect(reachedMurat).toBe(true);
+  expect(reachedBus).toBe(true);
 }, 120_000);
 
 it('reports a held Offer another session on the second Saturday', () => {
