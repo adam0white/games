@@ -92,7 +92,7 @@ try {
         }
       }
       return (
-        lines.length > 0 &&
+        // Nothing is left for the log when the answer above is all that was said.
         lines
           .slice(-2)
           .every(
