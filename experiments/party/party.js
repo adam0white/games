@@ -7,21 +7,21 @@ import { words } from '/kit/i18n.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { TABLES } from '/today/words.js';
 import { PARTY, tablesWords } from './words.js';
-import { today, utcDay, myBests, withLang } from '/today/dailies.js';
+import { utcDay, myBests, withLang } from '/today/dailies.js';
 import { model, fetchPulse, renderBoard, renderFeed, el } from '/today/pulse.js';
 import { NEWS } from '/today/news.js';
 import { startClubs } from '/today/clubs.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { renderFollow } from '/today/follow.js';
-import { earnedGames, openedNext, OPENED } from '/all/played.js';
-import { drawStickers, stickerPic, stickerSaves } from './stickers.js';
+import { stickerGames, openedNext, OPENED } from '/all/played.js';
+import { drawStickers, pressSticker, stickerPic, stickerSaves } from './stickers.js';
 import { FACTS } from '/all/facts.js';
 import { iconUrl } from '/all/icons.js';
 import { MAIN } from '/experiments/catalog.js';
 import { SMALL, playersOf } from '/small/catalog.js';
-import { batch, mark } from '/small/marks.js';
+import { pocketProgress } from '/small/marks.js';
 import { rooms } from '/all/rooms.js';
-import { siteName } from '/all/site.js';
+import { privacyHref, siteName } from '/all/site.js';
 
 const { t, lang, setLang, apply } = words({ en: { ...TABLES.en, ...PARTY.en }, tr: { ...TABLES.tr, ...PARTY.tr } });
 const $ = id => document.getElementById(id);
@@ -97,21 +97,14 @@ const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), 
 const bookName = g => (lang() === 'tr' && g.tr) || g.title;
 let played = [], storySaves = [];
 function drawBook() {
-  const earned = new Set(storySaves);
-  batch(() => {
-    for (const { slug } of smallOnly) {
-      const { cls } = mark(slug);
-      if (cls === 'played' || cls === 'finished') earned.add(slug);
-    }
-  });
-  for (const d of today(store)) if (d.days.length) earned.add(d.slug);
-  played = earnedGames(store, known, earned);
+  played = stickerGames(store, known, [...storySaves, ...pocketProgress()]);
   const got = new Set(played.map(g => g.slug)), n = got.size, all = book.length;
   drawStickers({ list: $('stickers'), book, got, nameOf: bookName, href: link, lang: lang(), t });
   $('shelfLine').textContent = n === all ? t('stickersAll') : t('stickersLine', { n: num(n), all: num(all) });
   $('shelfTileLine').textContent = n ? t('stickersCount', { n: num(n), all: num(all) }) : t('stickersNone');
   // The tile wears the last three stickers earned.
   $('tileStickers').replaceChildren(...played.slice(0, 3).reverse().map(({ slug }) => stickerPic(slug)));
+  if ($('shelfSheet').open) pressSticker($('stickers'), played);
 }
 
 // A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext).
@@ -138,7 +131,14 @@ function sync() {
   const id = location.hash.slice(1);
   for (const [key, sheet] of Object.entries(SHEETS)) {
     const d = $(sheet);
-    if (key === id && !d.open) { d.showModal(); toTop(d); requestAnimationFrame(() => toTop(d)); }
+    if (key === id && !d.open) {
+      d.showModal(); toTop(d);
+      requestAnimationFrame(() => {
+        if (!d.open) return;
+        toTop(d);
+        if (key === 'shelf') pressSticker($('stickers'), played);
+      });
+    }
     else if (key !== id && d.open) d.close();
   }
 }
@@ -147,6 +147,7 @@ for (const [key, id] of Object.entries(SHEETS)) {
   d.querySelector('.sheet-x').addEventListener('click', () => d.close());
   d.addEventListener('click', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) d.close(); } });
   d.addEventListener('close', () => {
+    if (key === 'shelf') d.querySelector('.press-sticker')?.classList.remove('press-sticker');
     if (location.hash !== '#' + key) { pushed = false; return; }
     if (pushed) { pushed = false; history.back(); } else history.replaceState(history.state, '', location.pathname + location.search);
     $('t-' + key).focus({ preventScroll: true });
@@ -156,7 +157,8 @@ addEventListener('hashchange', sync);
 
 function draw() {
   document.title = `${t('party')} · ${siteName(lang())}`;
-  apply(); room.draw(); drawNews(); drawPulse(); tablesLine(); drawBook(); drawTiles();
+  apply(); $('privacy').href = privacyHref(lang());
+  room.draw(); drawNews(); drawPulse(); tablesLine(); drawBook(); drawTiles();
   $('followMore').replaceChildren(...renderFollow(document, t));
   const discord = $('followMore').querySelector('.discord');
   if (discord) { discord.setAttribute('aria-label', discord.textContent); discord.textContent = t('discordShort'); }

@@ -1,6 +1,5 @@
 // /today/, the Daily room: the blanket, the dailies in order and tonight's three small games (three.js), on one screen.
-// Reads every game's save (dailies.js) and writes
-// nothing. "2 of 7 done" counts today only: no streak and no count of days (owner rule, 2026-11-30). The boards, clubs and
+// Reads every game's save (dailies.js). The blanket counts today's open dailies only. The boards, clubs and
 // news are in the Party room (/party/, 2026-12-16).
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
@@ -42,8 +41,7 @@ const statusOf = d => d.locked ? t('locked_' + d.slug, { n: num(GRAPEVINE_DAILY_
 const hrefOf = d => withLang(d.locked ? d.href.replace(/\?daily=1$/, '') : d.href, lang());
 
 
-// The dailies: a picture each, its name on it, and in the corner the food it brings to the picnic; once played, the food
-// is on the blanket and a ✓ stands there.
+// The corner shows a lock, a check for a finished daily, or the food the daily brings.
 function dailyTile(d) {
   const li = el(document, 'li', 'daily' + (d.done ? ' done' : '') + (d.locked ? ' locked' : ''));
   const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
@@ -54,8 +52,13 @@ function dailyTile(d) {
   if (said) text.append(el(document, 'span', 'status', said));
   if (d.slug === 'lantern' && !d.done) text.append(el(document, 'span', 'river-stat'));
   a.append(artFrame(document, d.slug));
-  if (d.done) { const mark = el(document, 'span', 'mark', '✓'); mark.setAttribute('aria-hidden', 'true'); a.append(mark); }
-  else if (!d.locked) { const food = el(document, 'span', 'brings'); food.setAttribute('aria-hidden', 'true'); foodOn(food, d.slug); a.append(food); }
+  const badge = el(document, 'span', d.locked ? 'lock' : d.done ? 'mark' : 'brings');
+  badge.setAttribute('aria-hidden', 'true');
+  if (!d.locked) {
+    if (d.done) badge.textContent = '✓';
+    else foodOn(badge, d.slug);
+  }
+  a.append(badge);
   a.append(text); a.setAttribute('aria-label', `${t('d_' + d.slug)}, ${gameName(d.slug, lang())}. ${statusOf(d)}`);
   li.append(a); return li;
 }
@@ -67,13 +70,18 @@ function drawRiver() {
   const tile = slot.closest('a'), d = state[0];
   tile.setAttribute('aria-label', [t('d_lantern') + ', ' + gameName(d.slug, lang()), statusOf(d), slot.textContent].filter(Boolean).join('. '));
 }
-const blanket = picnic({ t, lang, num, gameName, siteName, hrefOf, dateText: () => utcDate(lang(), { day: 'numeric', month: 'short' }) });
+function highlightDaily(slug) {
+  for (const link of $('dailies').querySelectorAll('a')) link.classList.toggle('dish-source', link.dataset.slug === slug);
+}
+const blanket = picnic({ t, lang, num, gameName, siteName, hrefOf, highlightDaily, dateText: () => utcDate(lang(), { day: 'numeric', month: 'short' }) });
 $('featured').append(blanket.panel);
 function drawDailies() {
   // The links are drawn again on a return to the page: keep keyboard focus on the same daily (by its slug), not on <body>.
   const had = document.activeElement?.closest?.('#dailies a')?.dataset.slug;
+  const highlighted = $('dailies').querySelector('.dish-source')?.dataset.slug;
   blanket.draw(utcDay(), state);
   $('dailies').replaceChildren(...state.map(dailyTile));
+  if (state.some(d => d.slug === highlighted && d.done)) highlightDaily(highlighted);
   drawRiver();
   fillArt($('dailies'));
   if (had) document.querySelector(`#dailies a[data-slug="${had}"]`)?.focus({ preventScroll: true });

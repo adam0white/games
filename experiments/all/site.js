@@ -3,13 +3,31 @@
 // experiments/all/NOTES.md ("Site name"); to rename the site, change these two strings and the root page's <title>.
 export const SITE_NAME = Object.freeze({ en: 'Pocket Picnic Party', tr: 'Cep Pikniği' });
 export const siteName = lang => SITE_NAME[lang] ?? SITE_NAME.en;
+export const privacyHref = lang => lang === 'tr' ? '/about/#gizlilik' : '/about/#privacy';
+
+export const visitRead = key => { try { return sessionStorage.getItem(key); } catch { return null; } };
+export const visitWrite = (key, value) => { try { sessionStorage.setItem(key, value); } catch { /* the page still works */ } };
+
+// The head and the room read the same selection, before either draws a card.
+export function picnicSelection(search, featured, read = visitRead) {
+  const query = new URLSearchParams(search);
+  const savedLook = read('hub:picnic:look');
+  return {
+    who: query.get('who') ?? read('hub:picnic:who') ?? 'all',
+    slug: query.get('g') ?? featured ?? read('hub:picnic:game'),
+    look: ['list', 'trailer'].includes(savedLook) ? savedLook : null,
+    explicitGame: query.has('g'),
+    explicitWho: query.has('who'),
+  };
+}
 
 // The Picnic head asks for the first card's picture in the stored look. A filtered or restored deck can start elsewhere.
 if (globalThis.document?.querySelector?.('script[data-preload-game]')) {
   let list = false;
   try { list = localStorage.getItem('all:set:look') === 'list'; } catch {}
-  const filter = new URLSearchParams(location.search).get('who'), featured = history.state?.featured;
-  if ((!filter || filter === 'all') && (list || !featured || featured === 'lantern')) {
+  const { who, slug, look, explicitGame } = picnicSelection(location.search, history.state?.featured);
+  if (explicitGame || look) list = !explicitGame && look === 'list';
+  if (who === 'all' && (list || !slug || slug === 'lantern')) {
     const p = '/all/previews/lantern', link = document.createElement('link');
     link.rel = 'preload'; link.as = 'image'; link.fetchPriority = 'high'; link.href = p + '.webp';
     link.imageSrcset = `${p}-s.webp 200w, ${p}-m.webp 320w, ${p}.webp 640w` + (list ? '' : `, ${p}-l.webp 960w`);

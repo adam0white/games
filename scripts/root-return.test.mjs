@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { playedGames, openedNext, openedAt, seenNext, streakNext, localDay, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
+import { earnedGames, playedGames, stickerGames, openedNext, openedAt, seenNext, streakNext, localDay, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
 import { MAIN } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { oldSave } from '../experiments/fox/fixtures.mjs';
@@ -12,7 +12,7 @@ import { compact } from '../experiments/fox/traces.js';
 import { key as foxKey } from '../experiments/fox/storage.js';
 import { NEWS } from '../experiments/today/news.js';
 import * as home from '../experiments/kit/home.js';
-import { mark, status } from '../experiments/small/marks.js';
+import { mark, pocketProgress, status } from '../experiments/small/marks.js';
 
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 const GAMES = [...MAIN.map(([href]) => ({ slug: slugOf(href) })), ...SMALL.map(g => ({ slug: g.slug }))];
@@ -44,6 +44,24 @@ function resultStore(t) {
   mockGlobal(t, 'localStorage', { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) });
   return data;
 }
+
+test('stickers require evidence beyond an opening, a start or a skipped guide', t => {
+  const data = resultStore(t);
+  data.set('hub:opened', J({ ring: '2026-12-09' }));
+  data.set('hub:results', J({ crumbwar: { runs: 0, last: 'started', at: NOW }, vine: { runs: 1, at: NOW } }));
+  data.set('cinderhill:war:guided', '1');
+  const store = () => storeOf(Object.fromEntries(data));
+  assert.equal(mark('ring').cls, 'opened');
+  assert.deepEqual(slugs(earnedGames(store(), GAMES)), ['vine']);
+  data.set('cinderhill:war:taught', '1');
+  data.set('night-bells:save', J({ stars: [1] }));
+  data.set('wild-pour:daily', J({ v: 1, day: '2026-12-09', off: 0, spilled: 0 }));
+  const progress = pocketProgress();
+  const pocket = stickerGames(store(), SMALL, progress).map(g => g.slug).sort();
+  const party = new Set(stickerGames(store(), GAMES, progress).map(g => g.slug));
+  assert.deepEqual(pocket, ['night-bells', 'vine', 'wild-pour']);
+  assert.ok(pocket.every(slug => party.has(slug)) && party.has('cinderhill'));
+});
 
 test('Exile gives local evidence only when Unity confirms play started', async t => {
   const data = resultStore(t);

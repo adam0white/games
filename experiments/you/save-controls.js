@@ -14,6 +14,11 @@ const links = new Map([
 const small = new Set(SMALL.map(g => g.slug));
 const $ = id => document.getElementById(id);
 
+export function saveGameHref(slug, lang) {
+  const path = links.get(slug);
+  return path ? path + (lang === 'tr' ? '?lang=tr' : '') : null;
+}
+
 export function saveControls({ t, lang, names, signedIn }) {
   const list = $('local-games'), dialog = $('reset-saves'), file = $('save-file');
   let groups = new Map(), selected = null, busy = false, refreshId = 0;
@@ -30,11 +35,11 @@ export function saveControls({ t, lang, names, signedIn }) {
   function draw() {
     list.replaceChildren();
     for (const slug of [...new Set([...links.keys(), ...groups.keys()])].filter(slug => groups.has(slug))) {
-      const li = document.createElement('li'), path = links.get(slug);
+      const li = document.createElement('li'), path = saveGameHref(slug, lang());
       li.dataset.slug = slug;
       const game = document.createElement(path ? 'a' : 'span');
       game.className = 'local-game';
-      if (path) game.href = path + (lang() === 'tr' ? '?lang=tr' : '');
+      if (path) game.href = path;
       if (PREVIEWS.has(slug)) {
         game.append(Object.assign(document.createElement('img'), { src: `/all/previews/${slug}-s.webp`, loading: 'lazy', alt: '' }));
       } else if (small.has(slug)) game.append(artFrame(document, slug, 'local-art'));

@@ -24,12 +24,9 @@ export const ICONS = {
     <path fill="#9ad1c4" d="M12 13l8 1-1-6 7 5 7-4-1 6 6 1-8 5-6-3-7 2z"/>
     <path d="M16 24l1.5 2M25 24l-.5 2.5M21 31l1.5 2M32 27l-1 2" stroke="#ffe0b1" stroke-width="2.8" stroke-linecap="round"/>`),
   haul: tile('#293357', `
-    <g transform="rotate(-18 24 24)">
-      <rect x="9" y="11" width="30" height="27" rx="6" fill="#c58446"/>
-      <rect x="9" y="9" width="30" height="25" rx="6" fill="#ffcf84"/>
-      <path d="M15 16h18" stroke="#ffe7ba" stroke-width="3" stroke-linecap="round"/>
-      <path d="M17 21h.1m7 0h.1m7 0h.1m-14.3 7h.1m7 0h.1m7 0h.1" stroke="#a25e40" stroke-width="3.5" stroke-linecap="round"/>
-    </g>`),
+    <path d="M9 14q0-5 5-5h13q-1 5 4 7 0 6 8 6v11q0 5-5 5H14q-5 0-5-5z" fill="#c58446"/>
+    <path d="M9 14q0-5 5-5h13q-1 5 4 7 0 6 8 6v7q0 5-5 5H14q-5 0-5-5z" fill="#ffcf84"/>
+    <path d="M16 17h.1m7-.1h.1M16 26h.1m7 0h.1m7 0h.1" stroke="#a25e40" stroke-width="3.5" stroke-linecap="round"/>`),
   cinderhill: tile('#303d2c', `
     <path fill="#bd8e5c" d="M5 23c10-3 11-9 19-9s11 8 19 9c-3 9-8 15-19 15S8 32 5 23z"/>
     <path fill="#edc492" d="M5 23c10-3 11-9 19-9s11 8 19 9q-19 6-38 0z"/>
@@ -128,11 +125,13 @@ export const ICONS = {
     <path fill="#eff0dd" d="M12 12h7V7h10v5h7v20H12z"/>
     <path d="M19 31l9-7-8-5 5-5" fill="none" stroke="#4269a1" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="25" cy="13" r="3.3" fill="#26365a"/>`),
-  'night-saltplate': tile('#51352b', `
-    <rect x="9" y="10" width="30" height="29" rx="5" fill="#d29f68"/>
-    <rect x="9" y="10" width="30" height="25" rx="5" fill="#f5ca8d"/>
-    <rect x="13" y="14" width="22" height="17" rx="3" fill="#604451"/>
-    <path fill="none" stroke="#ffe0a3" stroke-width="3" stroke-linecap="round" d="M17.5 18v.1m0 8.9v.1m4-6v.1m5 3v.1m0-3v.1m-5 3v.1m9-6v.1m0 8.9v.1"/>`),
+  'night-saltplate': tile('#6b687e', `
+    <circle cx="24" cy="24" r="17" fill="#211e2e" stroke="#423e54" stroke-width="3"/>
+    <g fill="#fff2d8">
+      <circle cx="24" cy="13" r="2"/><circle cx="20" cy="18.5" r="2"/><circle cx="28" cy="18.5" r="2"/>
+      <circle cx="16" cy="24" r="2"/><circle cx="32" cy="24" r="2"/>
+      <circle cx="20" cy="29.5" r="2"/><circle cx="28" cy="29.5" r="2"/><circle cx="24" cy="35" r="2"/>
+    </g>`),
   'night-rubbing': tile('#38423d', `
     <path fill="#e2dbbf" d="M8 22c-5-8 8-15 16-15s21 7 16 15L30 35l-2 5h-8l-2-5z"/>
     <path fill="#aba68d" d="M8 22q13 12 32 0L30 35l-2 5h-8l-2-5z"/>

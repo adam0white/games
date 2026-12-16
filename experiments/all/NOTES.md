@@ -35,6 +35,8 @@ Two outside design reviews before building and two after. What was decided:
 - The owner moved the English ember before “party” and kept the Turkish ember first. Tabs use lowercase italic serif, with the Daily label quieter than its disc. Picnic’s view button pictures the view it opens. Continue restores the visit line approved on 2026-12-09.
 - Daily keeps all nine tiles in catalogue order. A locked tile opens its game and names the unlock. The badge, dishes and feast count only unlocked dailies. The river shows the shared best until the device has a result. Desktop dishes use three rows across the cloth.
 - Pocket fits 24 icons in three rows on phones and four where the side panel has room. The game strip, Continue, Pocket picks, news, stickers and wide Three tonight use the shared game icons. Unearned stickers are dim with dashed borders.
+- After player review, Pocket and Party award stickers from finished runs, daily results or game progress. An opening can still show the quiet “Opened” mark. The book presses the newest unseen sticker once per tab session when opened.
+- Picnic and Pocket read their tab session's view and game slug before drawing. Links can choose a filter, view or game explicitly. Existing saved deck positions are read for older sessions.
 - Party’s river text wraps in one column. Its footer includes the Firefly jar, loaded on press. The jar explains the first press, describes what appears and can be refilled. The short Discord label leaves room for the jar.
 - The short-phone Trailer uses a smaller picture overlap. The preload check reads the external head module and still compares the browser’s image request attributes in both views.
 

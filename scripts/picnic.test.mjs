@@ -22,12 +22,12 @@ test('the shared picnic says foods and a count, never a score, a name or a past 
 test('playing a daily fills its own dish and adds the visitor, leaving other links in place', t => {
   class Node {
     constructor(tag) {
-      this.tag = tag; this.children = []; this.dataset = {}; this.style = {}; this.attrs = {}; this.classes = new Set();
-      this.classList = { add: cls => this.classes.add(cls), toggle: (cls, show) => show && this.classes.add(cls) };
+      this.tag = tag; this.children = []; this.dataset = {}; this.style = {}; this.attrs = {}; this.classes = new Set(); this.events = {};
+      this.classList = { add: cls => this.classes.add(cls), remove: cls => this.classes.delete(cls), toggle: (cls, show) => show && this.classes.add(cls) };
     }
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren(...nodes) { this.children = nodes; }
-    addEventListener() {}
+    addEventListener(event, handler) { this.events[event] = handler; }
     contains() { return false; }
     querySelectorAll() { return []; }
     setAttribute(name, value) { this.attrs[name] = value; }
@@ -41,22 +41,30 @@ test('playing a daily fills its own dish and adds the visitor, leaving other lin
     if (session) Object.defineProperty(globalThis, 'sessionStorage', session); else delete globalThis.sessionStorage;
   });
   const lang = () => 'en', word = (key, vars = {}) => TABLES.en[key].replace(/\{(\w+)\}/g, (_, name) => vars[name]);
-  const blanket = picnic({ t: word, lang, num: String, gameName: slug => slug, hrefOf: d => d.href });
+  const highlighted = [];
+  const blanket = picnic({ t: word, lang, num: String, gameName: slug => slug, hrefOf: d => d.href, highlightDaily: slug => highlighted.push(slug) });
   const dailies = DAILIES.map(d => ({ ...d, done: false })), day = '2026-12-16';
   blanket.draw(day, dailies);
-  const cloth = blanket.panel.children[0], [head, slots, footer] = cloth.children, [visitor, , share] = footer.children;
+  const cloth = blanket.panel.children[0], [head, slots, footer] = cloth.children, [visitor, prompt, share] = footer.children;
   assert.deepEqual(slots.children.map(node => [node.tag, node.href]), dailies.map(d => ['a', d.href]));
-  assert.equal(head.children[1].textContent, '0 of 9 done');
+  assert.equal(head.children[1].textContent, '0 of 9 open dailies');
+  assert.equal(prompt.textContent, 'Tap an empty plate to play.');
   assert.ok(visitor.hidden && share.hidden);
   dailies[3].done = true;
   blanket.draw(day, dailies);
   assert.deepEqual(slots.children.map(node => node.dataset.slug), DAILIES.map(d => d.slug));
   assert.deepEqual(slots.children.filter(node => node.tag === 'button').map(node => [node.dataset.slug, node.classes.has('drop')]), [['flock', true]]);
-  assert.equal(head.children[1].textContent, '1 of 9 done');
+  slots.events.click({ target: { closest: selector => selector === 'button.food' ? slots.children[3] : null } });
+  assert.deepEqual(highlighted, ['flock']);
+  assert.equal(head.children[1].textContent, '1 of 9 open dailies');
   assert.equal(visitor.hidden, false); assert.equal(share.hidden, true);
   const unlocked = dailies.map(d => ({ ...d, locked: ['grapevine', 'harvest'].includes(d.slug), done: true }));
   blanket.draw(day, unlocked);
   assert.deepEqual(slots.children.map(node => node.dataset.slug), unlocked.filter(d => !d.locked).map(d => d.slug));
-  assert.equal(head.children[1].textContent, '7 of 7 done');
+  assert.equal(head.children[1].textContent, '7 of 7 open dailies');
   assert.equal(share.hidden, false, 'the seven available dailies complete the feast');
+});
+
+test('the Turkish Pour daily asks the player to fill the glass', () => {
+  assert.equal(TABLES.tr['d_wild-pour'], 'Günün bardağını doldur');
 });

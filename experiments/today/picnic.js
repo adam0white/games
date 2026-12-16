@@ -43,7 +43,7 @@ const recall = day => { try { const o = JSON.parse(sessionStorage.getItem(KEY));
 const keep = (day, slugs) => { try { sessionStorage.setItem(KEY, JSON.stringify({ day, slugs })); } catch { /* the foods are still drawn, without the drop */ } };
 
 // The featured blanket. A dish keeps its place as it goes from a link to the daily to a food brought back from it.
-export function picnic({ t, lang, num, gameName, siteName, hrefOf, dateText }) {
+export function picnic({ t, lang, num, gameName, siteName, hrefOf, highlightDaily, dateText }) {
   const panel = el(document, 'div', 'picnic'); let drawn = '', said = -1, quiet = 0, caption = '';
   const cloth = el(document, 'div', 'cloth'), foods = el(document, 'div', 'foods'), line = el(document, 'p', 'picnic-line');
   const head = el(document, 'div', 'picnic-head'), title = el(document, 'h3'), count = el(document, 'span');
@@ -61,9 +61,13 @@ export function picnic({ t, lang, num, gameName, siteName, hrefOf, dateText }) {
     quiet = setTimeout(() => { line.textContent = caption; }, 2600);
   };
   guest.addEventListener('click', () => { const v = visitorFor(now.day), says = v[two(lang())]; said = (said + 1) % says.length; say(says[said]); again(guest, 'hop'); });
-  // The earned food hops and says which game brought it.
+  // The earned food points to its daily and says which game brought it.
   const from = slug => { const said = t('picnicFrom', { food: FOODS[slug][two(lang())], game: gameName(slug, lang()) }); return said[0].toLocaleUpperCase(lang()) + said.slice(1); };
-  foods.addEventListener('click', e => { const food = e.target.closest?.('button.food'); if (food) { again(food, 'hop'); say(from(food.dataset.slug)); } });
+  foods.addEventListener('click', e => {
+    const food = e.target.closest?.('button.food');
+    if (!food) return;
+    highlightDaily(food.dataset.slug); again(food, 'hop'); say(from(food.dataset.slug));
+  });
   share.addEventListener('click', async () => {
     const link = withSrc(new URL('/today/', location.origin).href);
     const how = await shareText(picnicText({ site: siteName(lang()), date: dateText(), done: now.done, of: now.of, link }));

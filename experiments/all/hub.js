@@ -22,7 +22,7 @@ import { rooms } from '/all/rooms.js';
 import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { iconUrl } from './icons.js';
-import { siteName } from './site.js';
+import { picnicSelection, siteName, visitWrite } from './site.js';
 import { playedGames, playedAll, openedNext, seenNext, streakNext, localDay, OPENED, SEEN, STREAK } from './played.js';
 
 const W = words({
@@ -62,7 +62,13 @@ const slugOf = href => href.replace(/^\/|\/$/g, '');
 // A stored 'stage' (the look before Trailer) or 'wall' (deleted) is read as 'trailer'. site.js preloads the Trailer still.
 try { if (['stage', 'wall'].includes(localStorage.getItem('all:set:look'))) localStorage.setItem('all:set:look', 'trailer'); } catch { /* storage blocked: the default holds */ }
 const set = settings('all', { look: { values: ['trailer', 'list'], def: 'trailer' }, previews: { values: ['moving', 'still'], def: 'moving' } });
-const val = id => set.get(id), pick = (id, v) => set.set(id, v); // the kit holds a choice for the visit where storage is blocked
+const selection = picnicSelection(location.search, history.state?.featured);
+let visitLook = selection.explicitGame ? 'trailer' : selection.look ?? set.get('look');
+const val = id => id === 'look' ? visitLook : set.get(id);
+const pick = (id, v) => {
+  if (id === 'look') { visitLook = v; visitWrite('hub:picnic:look', v); }
+  set.set(id, v);
+};
 const less = [matchMedia('(prefers-reduced-motion: reduce)'), matchMedia('(prefers-reduced-data: reduce)')];
 const forced = () => less.some(q => q.matches) || navigator.connection?.saveData === true; // the device asks for stills
 // Motion: the visitor's own press wins, on this visit and later ones. Without one, the loops play unless the device asks
@@ -88,8 +94,10 @@ const WHO = {
 };
 // The filter's values before round 2 (Single player, Multiplayer) still open the nearest filter; the address is rewritten below.
 const OLD_WHO = { single: 'solo', multi: 'friend' };
-const asked = new URLSearchParams(location.search).get('who') || 'all';
-let who = (w => Object.hasOwn(WHO, w) ? w : 'all')(OLD_WHO[asked] || asked);
+const asked = selection.who;
+let who = (w => Object.hasOwn(WHO, w) && WHO[w].length ? w : 'all')(OLD_WHO[asked] || asked);
+if (selection.explicitGame && !selection.explicitWho && !WHO[who].some(g => g.slug === selection.slug)
+    && games.some(g => g.slug === selection.slug)) who = 'all';
 const shown = () => WHO[who];
 const tr = () => W.lang() === 'tr';
 // A game reads the language from its address, so a Turkish visitor gets Turkish there even where storage is blocked.
@@ -119,10 +127,17 @@ const playersOf = game => {
 };
 // The game showing in the Trailer look. It is kept in the history entry, so a reload or Back returns to the same game.
 // `wanted` is the game the visitor last saw turn up; a filter without it shows its own first game but keeps `wanted`.
-const savedFeatured = history.state?.featured;
+const savedFeatured = selection.slug;
 let featured = games.some(g => g.slug === savedFeatured) ? savedFeatured : shown()[0]?.slug;
 let wanted = featured;
-const keepFeatured = () => { wanted = featured; try { history.replaceState({ ...history.state, featured }, ''); } catch { /* the game still shows for this visit */ } };
+const keepFeatured = () => {
+  wanted = featured; visitWrite('hub:picnic:game', featured);
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.has('g')) url.searchParams.set('g', featured);
+    history.replaceState({ ...history.state, featured }, '', url);
+  } catch { /* the game still shows for this visit */ }
+};
 
 // ---------- the pictures ----------
 // A still that holds its place before it loads (width and height set, a fixed box in the stylesheet). The loop is added
@@ -278,7 +293,7 @@ function card(game, i, sizes, opts) {
 const TRAILER_SIZES = '(min-width: 700px) 512px, 94vw', SLIDE = 5200, TWICE = 4500, AHEAD = 1400;
 const FLOOR = 140; // the Trailer picture's least height on a phone held upright
 let endTrailer = null; // stops the Trailer look's timer and listeners when the page is drawn again
-let autoTurn = true;
+let autoTurn = !selection.explicitGame;
 const LOOKS = {
   // A quiet list with a small picture beside each game and the full line.
   list(box) {
@@ -307,7 +322,7 @@ const LOOKS = {
     const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); reveal(); };
     const show = (i, manual) => {
       i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { autoTurn = false; dropEarly(); }
-      if (i === at) return;
+      if (i === at) { if (manual) keepFeatured(); return; }
       const inCard = stage.contains(document.activeElement), inDots = dots.contains(document.activeElement);
       at = i; featured = list[at].slug; keepFeatured(); const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
       if (old === live) play(null); watch.unobserve(old); seen.delete(old); stage.firstChild.replaceWith(next);
@@ -451,6 +466,7 @@ function markPlayed() {
 
 function draw() {
   const box = $('main'), look = val('look');
+  visitWrite('hub:picnic:who', who);
   play(null); seen.clear(); watch.disconnect(); hot = null; endTrailer?.(); endTrailer = null;
   $('games').dataset.who = who;
   drawCount(); drawAlso(); // before the Trailer measures the room it has
@@ -519,7 +535,14 @@ function drawView() {
   const picture = el('span', 'ico'); picture.setAttribute('aria-hidden', 'true');
   b.replaceChildren(picture, el('span', '', t(on ? 'cards' : 'list')));
 }
-$('view').addEventListener('click', () => { pick('look', val('look') === 'list' ? 'trailer' : 'list'); drawView(); draw(); });
+$('view').addEventListener('click', () => {
+  const look = val('look') === 'list' ? 'trailer' : 'list';
+  if (look === 'list') {
+    const url = new URL(location.href);
+    if (url.searchParams.has('g')) { url.searchParams.delete('g'); history.replaceState({ ...history.state, featured: wanted }, '', url); }
+  }
+  pick('look', look); drawView(); draw();
+});
 // Where the device asks for less motion or less data and the visitor has not pressed Motion, the switch is off and its
 // tooltip says why; a press plays the loops all the same.
 function drawMotion() {
@@ -541,6 +564,8 @@ function text() {
   drawView(); drawMotion(); drawWho(); drawCont(); draw();
 }
 const room = rooms({ room: 'games', lang: W.lang, pick: code => { W.setLang(code); address(); text(); }, motion: { on: () => !still(), toggle: () => $('motion').click() } });
+visitWrite('hub:picnic:look', visitLook);
+if (selection.explicitGame && games.some(g => g.slug === wanted)) visitWrite('hub:picnic:game', wanted);
 noteVisit(); text();
 // Back from a game can bring this page out of the browser's back-forward cache without running the script again. A
 // language chosen meanwhile on another page (kit:lang) is shown, as a fresh load would show it.

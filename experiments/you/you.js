@@ -9,7 +9,8 @@ import { SMALL } from '/small/catalog.js';
 import { MAIN } from '/experiments/catalog.js';
 import { gameNames, rowsOf, labelsOf, shortWhen, OTHER } from '/you/rows.js';
 import { topBar } from '/all/top.js';
-import { saveControls } from '/you/save-controls.js';
+import { privacyHref } from '/all/site.js';
+import { saveControls, saveGameHref } from '/you/save-controls.js';
 import { SAVE_WORDS } from '/you/words.js';
 
 // The Turkish has not been read by a native speaker. The site's name stays as it is in both languages.
@@ -164,7 +165,9 @@ function render() {
   const { rows, other } = rowsOf(record.groups, names(), lang());
   const row = (slug, name, t0) => {
     const li = el('li'); li.dataset.slug = slug;
-    const n = el('span', 'name', name); n.title = name;
+    const href = saveGameHref(slug, lang());
+    const n = el(href ? 'a' : 'span', 'name', name); n.title = name;
+    if (href) n.href = href;
     const w = el('span', 'when', t0 ? shortWhen(t0, lang()) : t('notYet')); if (t0) w.title = t('synced', { when: when(t0) });
     li.append(n, w); list.append(li);
   };
@@ -256,12 +259,17 @@ $('confirmNo').addEventListener('click', () => { $('confirm').hidden = true; $('
 $('confirmYes').addEventListener('click', () => run(async () => { await deleteAccount(); last = null; $('confirm').hidden = true; }, () => t('deleted')));
 
 // Top right: Account (this page, so not a link) and the language menu (all/top.js).
-const header = topBar({ lang, pick: code => { setLang(code); apply(); header.draw(); render(); local.draw(); } });
+function drawWords() {
+  apply();
+  $('privacy').href = privacyHref(lang());
+  header.draw();
+}
+const header = topBar({ lang, pick: code => { setLang(code); drawWords(); render(); local.draw(); } });
 
 // For the page checks: which view is on and the last sync result.
 window.youState = () => ({ view, last, busy });
 
-apply(); header.draw(); local.refresh();
+drawWords(); local.refresh();
 if (!HOME) {
   show('elsewhere');
 } else if (!passkeysWork()) {

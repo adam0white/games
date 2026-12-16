@@ -46,7 +46,7 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
     if (name) {
       const dot = document.createElement('span'); dot.className = turkish ? 'brand-dot leading' : 'brand-dot'; dot.setAttribute('aria-hidden', 'true');
       if (turkish) name.replaceChildren(dot, full);
-      else name.replaceChildren(full.slice(0, last), dot, full.slice(last + 1));
+      else name.replaceChildren(full.slice(0, last + 1), dot, full.slice(last + 1));
     }
     if (home) { home.setAttribute('href', '/' + q); home.setAttribute('aria-label', full); }
     if (bar) {

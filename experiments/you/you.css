@@ -30,6 +30,7 @@
    time; two columns from 700 px. */
 #games li { min-width: 0; padding: 8px 12px; }
 #games .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#games a.name { min-height: 44px; line-height: 44px; }
 #games .when { flex: none; white-space: nowrap; }
 @media (min-width: 700px) { #games { grid-template-columns: 1fr 1fr; } #games li.other { grid-column: 1 / -1; } }
 .more { margin: 10px 0 0; color: var(--dim); font-size: 14px; }

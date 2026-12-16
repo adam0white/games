@@ -163,14 +163,19 @@ export const results = () => { const r = J('hub:results'); return r && typeof r 
 export const openedOn = slug => (J('hub:opened') || {})[slug] || null;
 
 // A card's mark: { cls: new | opened | played | finished, key, n?, of? } (key is a word in words.js)
-export function mark(slug) {
+export function mark(slug, earned = false) {
   const p = progress(slug), r = results()[slug];
   if (p.today) return { cls: 'finished', key: 'todayDone' };
   if (p.finished) return { cls: 'finished', key: 'finished' };
   if (p.score > 0 && p.of) return { cls: 'played', key: 'of', n: p.score, of: p.of };
-  if (p.score > 0 || p.played || r?.runs > 0) return { cls: 'played', key: 'played' };
+  if (p.score > 0 || p.played || r?.runs > 0 || earned) return { cls: 'played', key: 'played' };
   if (openedOn(slug)) return { cls: 'opened', key: 'opened' };
   return { cls: 'new', key: 'new' };
+}
+
+// Save evidence from Pocket games. Party adds its story saves to the same evidence.
+export function pocketProgress() {
+  return batch(() => SMALL.filter(({ slug }) => ['played', 'finished'].includes(mark(slug).cls)).map(({ slug }) => slug));
 }
 
 // ---------- tonight ----------
