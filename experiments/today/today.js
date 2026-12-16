@@ -21,7 +21,7 @@ let shownDay;
 
 const num = n => new Intl.NumberFormat(lang()).format(n);
 // The page's day is the UTC day, as the boards and the dailies roll at 00:00 UTC.
-const dayDate = () => utcDate(lang(), { weekday: 'long', day: 'numeric', month: 'long' });
+const dayDate = () => utcDate(lang(), { weekday: 'long', day: 'numeric', month: 'short' });
 // Time left to the next UTC midnight, when the UTC dailies change.
 export function untilNext(now = Date.now()) {
   const n = new Date(now), left = Math.max(0, Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1) - now);
