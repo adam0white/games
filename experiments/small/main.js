@@ -254,8 +254,11 @@ function settle() {
     if (card && Math.abs(deck.scrollLeft - leftOf(card)) > 2) deck.scrollTo({ left: leftOf(card), behavior: 'auto' });
   }, 160);
 }
+const places = () => { const last = cards().at(-1); return last ? `${deck.clientWidth} ${leftOf(last)}` : ''; };
+let placed = ''; // where the cards lay when one was last placed
 function show(i, smooth = true) {
   if (view === 'tonight') return; // the deck is out of sight and has no size
+  placed = places();
   at = Math.max(0, Math.min(list.length - 1, i));
   const card = cards()[at], glide = smooth && !reduced();
   if (card) deck.scrollTo({ left: leftOf(card), behavior: glide ? 'smooth' : 'auto' });
@@ -432,7 +435,8 @@ const stale = () => !dayAsked && new Date().toISOString().slice(0, 10) !== today
 const reloadIfStale = () => { if (!stale()) return false; location.reload(); return true; };
 addEventListener('pageshow', e => { if (!e.persisted || reloadIfStale()) return; const saved = read('kit:lang'); if (saved && saved !== W.lang()) { W.setLang(saved); langAddress(); } draw(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !reloadIfStale()) draw(); });
-addEventListener('resize', () => show(at, false));
+// Only when the cards themselves moved: a phone's address bar sliding away is a resize too, and it pulled a swipe back (2026-12-16).
+addEventListener('resize', () => { if (places() !== placed) show(at, false); });
 visitWrite(VIEW, view);
 at = restoreCard(list, view, askedGame);
 document.body.dataset.ready = ''; langAddress(); draw();
