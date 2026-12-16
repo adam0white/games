@@ -1025,6 +1025,77 @@ export const pageRuns = {
     await link.click();
     await page.waitForURL(`${base}/today/?lang=tr`, { timeout: 5000 });
   },
+  async 'picnic 3d'(page, { base, until }) {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      const mode = new URLSearchParams(location.search).get('gl');
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      const asked = window.graphicsProbe = { calls: [], released: 0 };
+      let frames = 0;
+      function frame() {
+        if (document.querySelector('#main .card:is([data-slug="kitchen"], [data-slug="cinderhill"])')) frames++;
+        if (frames < 2) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        if (!/^webgl/.test(type)) return getContext.call(this, type, ...args);
+        asked.calls.push({ type, frames, attached: this.isConnected });
+        if (mode === 'throws') throw new Error('WebGL is blocked');
+        if (mode === 'missing') return null;
+        return {
+          isContextLost: () => mode === 'lost',
+          getExtension: name => name === 'WEBGL_lose_context' ? { loseContext: () => asked.released++ } : null,
+        };
+      };
+    });
+    const probe = () => page.evaluate(() => window.graphicsProbe);
+    const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const note = '.needs-3d', sizes = [[360, 660], [699, 660], [700, 660], [900, 660], [1440, 900]];
+    for (const lang of ['en', 'tr']) {
+      await page.setViewportSize({ width: 360, height: 660 });
+      await page.goto(`${base}/?who=all&g=lantern&lang=${lang}&gl=missing`);
+      await page.waitForSelector('.slide[data-slug="lantern"]'); await frames();
+      assert.deepEqual(await probe(), { calls: [], released: 0 }, 'other games can draw without asking for WebGL');
+      const copy = lang === 'en' ? 'Needs 3D graphics, which are off in this browser' : '3B grafik gerekiyor, bu tarayıcıda kapalı';
+      for (const slug of ['kitchen', 'cinderhill']) {
+        await page.click(`.dot[data-slug="${slug}"]`);
+        assert.equal(await page.textContent(`.slide[data-slug="${slug}"] ${note}`), copy);
+        assert.equal(await page.getAttribute('.slide', 'href'), `/${slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
+        assert.equal(await page.textContent('.slide .go'), lang === 'en' ? 'Play' : 'Oyna');
+      }
+      assert.deepEqual(await probe(), { calls: [{ type: 'webgl2', frames: 2, attached: false }], released: 0 }, 'one fresh canvas after a frame with an eligible card');
+      for (const look of ['trailer', 'list']) {
+        if (look === 'list') await page.click('#view');
+        assert.deepEqual(await page.$$eval(`#main ${note}`, notes => notes.map(n => n.closest('.card').dataset.slug)),
+          look === 'list' ? ['kitchen', 'cinderhill'] : ['cinderhill'], 'only the named games carry the warning');
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({ width, height }); await frames();
+          const fit = await page.$$eval(`#main ${note}`, notes => notes.every(n => {
+            const card = n.closest('.card'), bounds = card.getBoundingClientRect(), box = n.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(n);
+            const text = range.getBoundingClientRect(), oneLine = range.getClientRects().length === 1;
+            const sharesSpace = [...card.querySelectorAll('.shot, .name, .line, .meta, .go')].some(el => {
+              const r = el.getBoundingClientRect();
+              return r.width && r.height && box.left < r.right - .5 && r.left < box.right - .5 && box.top < r.bottom - .5 && r.top < box.bottom - .5;
+            });
+            n.remove(); const unmarkedHeight = card.getBoundingClientRect().height; card.prepend(n);
+            return Math.abs(bounds.height - unmarkedHeight) < .5 && !sharesSpace && text.left >= box.left && text.right <= box.right
+              && oneLine;
+          }));
+          assert.ok(fit, `${look} ${lang} ${width}×${height}: one line without overlap or a change in card height`);
+          if (look === 'trailer') assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), 'Trailer fits the screen with a warning');
+        }
+      }
+      assert.equal((await probe()).calls.length, 1, 'changing looks keeps the result');
+    }
+    for (const [mode, released, warned] of [['throws', 0, true], ['lost', 1, true], ['works', 1, false]]) {
+      await page.goto(`${base}/?g=kitchen&who=all&lang=en&gl=${mode}`);
+      await until(page, () => window.graphicsProbe.calls.length === 1, `the WebGL probe in ${mode}`);
+      await frames();
+      assert.deepEqual(await probe(), { calls: [{ type: 'webgl2', frames: 2, attached: false }], released });
+      assert.equal(await page.locator(note).count(), Number(warned), `${mode}: only unusable WebGL shows the warning`);
+    }
+  },
   // The games list never slides under a finger (owner, 2026-12-04, 2026-12-15 twice: "a weird scroll", "a tiny scroll again").
   // Both faults came from a few pixels: nine 44 px picks on a 390 px phone, then the dot that marks a played game, whose rule
   // pushed the small picture 3 px out of the row in Chromium. So: every phone width, with no game played and with all of
