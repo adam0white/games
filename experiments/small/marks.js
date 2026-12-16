@@ -6,7 +6,7 @@
 //   hub:c:night    { day, stops: { <slug>: { before, at } } } tonight's stops opened, the game's progress then, and when
 //   hub:c:streak   { last, run, best }                      nights with all three opened
 //   hub:results    written by kit/home.js when a wired game ends a run
-//   hub:small:intro '1' once the first-visit explanation is dismissed
+//   hub:small:intro '1' on devices that dismissed the first-visit card (gone 2026-12-16; nothing reads it)
 //   hub:small:three { day, three: [slug, slug, slug] }       tonight's three as drawn when the first stop was opened
 import { read, readJson, readNumber, write, writeJson } from '../kit/save.js';
 import { SMALL } from './catalog.js';
@@ -220,5 +220,3 @@ export function tonightFor(day) {
   return kept.three.map((slug, i) => SMALL.find(game => game.slug === slug && game.kind === KINDS[i]) ?? drawn[i]);
 }
 export function keepTonight(day, set) { const kept = readJson(THREE, null); if (kept?.day !== day && !(typeof kept?.day === 'string' && kept.day > day)) writeJson(THREE, { day, three: set.map(game => game.slug) }); }
-export const introSeen = () => read('hub:small:intro') === '1';
-export const seeIntro = () => write('hub:small:intro', '1');

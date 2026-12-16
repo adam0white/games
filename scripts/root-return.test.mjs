@@ -1,6 +1,6 @@
 // The root page remembers this browser, with no account (bead lab-72tc): the Continue row's reading of the saves
 // (experiments/all/played.js), the visit rule behind "New since your last visit" (hub:seen), the press that keeps
-// hub:opened, and the Today link's count of dailies done (experiments/today/strip.js topLine). The visit streak (hub:streak) since 2026-12-09.
+// hub:opened. The visit streak (hub:streak) since 2026-12-09.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,9 +11,6 @@ import { oldSave } from '../experiments/fox/fixtures.mjs';
 import { compact } from '../experiments/fox/traces.js';
 import { key as foxKey } from '../experiments/fox/storage.js';
 import { NEWS } from '../experiments/today/news.js';
-import { topLine, pickChips, TOP } from '../experiments/today/strip.js';
-import { today as dailiesNow } from '../experiments/today/dailies.js';
-import { TABLES } from '../experiments/today/words.js';
 
 const slugOf = href => href.replace(/^\/|\/$/g, '');
 const GAMES = [...MAIN.map(([href]) => ({ slug: slugOf(href) })), ...SMALL.map(g => ({ slug: g.slug }))];
@@ -135,26 +132,6 @@ test('what is new since the last visit: the newest entry, and how many more', ()
   const two = newsSince(NEWS.filter(n => n.at < '2026-12-01T05'), Date.parse('2026-12-01T03:00:00Z'));
   assert.deepEqual([two.entry.id, two.more], ['lantern-daily-start', 1]);
   assert.equal(newsSince([{ at: 'nope' }, null], 0), null);
-});
-
-// The Today link: the same chips the row shows, counted.
-const tOf = lang => (key, vars) => { const s = TOP[lang][key] ?? TABLES[lang][key] ?? TABLES.en[key] ?? key; return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s; };
-test('the Today link counts the dailies done today, only for a browser that has played one', () => {
-  const day = new Date(NOW).toISOString().slice(0, 10), now = new Date(NOW);
-  const line = (data, lang = 'en') => { const state = dailiesNow(storeOf(data), now); return topLine(state, pickChips(state), tOf(lang)); };
-  assert.equal(line({}), "Today's dailies →", 'never played: the words as before');
-  assert.equal(line({}, 'tr'), 'Bugünün oyunları →');
-  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }) }), "Today's dailies →", 'played on another day only: the words as before');
-  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }), 'Dailies: 2 done →');
-  assert.equal(line({ 'lantern-daily': J({ d: day, s: 812 }), 'harvest-save': J({ v: 1, daily: { [day]: 75 } }) }, 'tr'), 'Bugün: 2 oynandı →');
-  const allDone = { 'lantern-daily': J({ d: day, s: 1 }), 'harvest-save': J({ v: 1, daily: { [day]: 7 } }), 'night-flock-2:daily': J({ date: day, stars: 1 }) };
-  assert.equal(line(allDone), 'Dailies: 3 done →');
-  // A daily outside the row's three chips still counts: Night Bells done today after three others on earlier days.
-  assert.equal(line({ 'lantern-daily': J({ d: '2026-12-01', s: 5 }), 'harvest-save': J({ v: 1, stars: [1], daily: { '2026-12-01': 7 } }), 'night-flock-2:daily': J({ date: '2026-12-01', stars: 1 }), 'night-bells:daily': J({ v: 1, day, plays: 1, best: 9 }) }), 'Dailies: 1 done →');
-  // The row's chips, for comparison.
-  const state = dailiesNow(storeOf(allDone), now), chips = pickChips(state);
-  assert.deepEqual(chips.map(d => [d.slug, d.done]), [['lantern', true], ['harvest', true], ['flock', true]]);
-  assert.equal(line({ 'lantern-daily': '{bad', 'harvest-save': 'null' }), "Today's dailies →", 'corrupt saves: as never played');
 });
 
 test('the visit streak: the next day adds one, the same day changes nothing, anything else starts again', () => {

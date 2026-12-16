@@ -1,6 +1,6 @@
 // The site's service worker (bead lab-wece, owner 2026-12-09: "prepare for offline play, too, that'll benefit our
 // performance and other footprints"). src/worker.mjs serves this file at /sw.js on pocketpicnic.party only, with
-// Cache-Control: no-cache; kit/offline.js registers it from the root page, /today/ and /small/. Never on
+// Cache-Control: no-cache; kit/offline.js registers it from the root page, /today/, /small/ and /party/. Never on
 // play.adamwhite.work: that host's move page unregisters every service worker there (kit/move-page.js).
 //
 // What it does (network first, decided per page load; the coordinator's review of 2026-12-09 chose correctness over speed):
@@ -35,7 +35,7 @@ const OLD_HOST = 'play.adamwhite.work';
 // the oldest-stored go first. A file over MAX_FILE is never copied (Exile's two Unity files are 6.2 and 7.5 MB).
 const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 1024;
 // Copied when the worker installs, each only if it has no copy yet: the root page and what it needs, and /today/.
-const PRECACHE = ['/', '/all/hub.css', '/all/hub.js', '/all/played.js', '/all/site.js', '/all/top.js', '/all/mark.svg', '/today/', '/today/strip.css',
+const PRECACHE = ['/', '/all/hub.css', '/all/hub.js', '/all/played.js', '/all/site.js', '/all/top.js', '/all/mark.svg', '/all/rooms.css', '/all/rooms.js', '/all/facts.js', '/today/',
   '/kit/settings.js', '/kit/i18n.js', '/kit/save.js', '/kit/lang.js', '/kit/community.js', '/kit/daily.js', '/kit/seed.js', '/kit/visit.js',
   '/experiments/catalog.js', '/small/catalog.js', '/fox/compact.js'];
 

@@ -1,30 +1,50 @@
-/* /today/: on top of the root page's stylesheet (/all/hub.css: colours, type, header, language button). */
-.today-page main { max-width: 760px; }
-.today-page .top { max-width: 760px; }
-.today-page .title p { font-family: var(--sans); font-size: 15px; }
-/* The page's own sections only: a board, a club and the river card are sections too, and keep their own spacing. */
-.today-page main > section { margin-top: 28px; }
-.today-page h2 { margin-bottom: 10px; }
-.back { margin: 8px 0 0; font: 500 15px/1 var(--sans); }
-.back a, .today-page a { color: var(--amber); }
-.back a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+/* /today/ and /party/: on top of the root page's stylesheet (/all/hub.css: colours, type) and the shared bars (/all/rooms.css). */
+.today-page main, .party-page main { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: var(--r-wide); min-height: calc(100vh - var(--r-top) - var(--r-bar)); min-height: calc(100dvh - var(--r-top) - var(--r-bar)); margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); gap: 10px; }
+.today-page main > *, .party-page main > * { flex: none; margin: 0; }
+.today-page main a, .party-page main a { color: var(--amber); }
 .quiet { margin: 6px 0; color: var(--dim); font: 14px/1.45 var(--sans); }
 ul.dailies, ul.feed, ul.news, ol.rows { list-style: none; margin: 0; padding: 0; }
+/* The room's name, the date and what is left of the day. */
+.day-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; padding-top: 2px; }
+.day-head h1 { margin: 0; font-size: 28px; line-height: 1.1; }
+.day-date, .day-next { margin: 0; color: var(--dim); font: 500 13.5px/1.3 var(--sans); }
+.day-date { grid-row: 2; } .day-next { display: grid; justify-items: end; gap: 3px; grid-row: 1 / 3; grid-column: 2; align-self: end; font-variant-numeric: tabular-nums; }
+.day-done { color: #9ad1c4; font-weight: 600; }
+.invite { display: none; }
+.day-local { display: none; font-size: 13px; }
 
-/* The dailies: one tappable row each. */
-.dailies { display: grid; gap: 8px; }
-.dailies a.go { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px; min-height: 60px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--paper); text-decoration: none; }
-.dailies a.go:hover { background: #ffffff14; }
-.daily .mark { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font: 700 15px/1 var(--sans); color: #14151c; }
-.daily.done .mark { background: var(--amber); border-color: var(--amber); }
-.daily .text { display: flex; flex-direction: column; min-width: 0; }
-.daily .what { font: 600 16px/1.25 var(--sans); }
-.daily .game { color: var(--dim); font: 13px/1.3 var(--sans); }
-.daily .status { font: 13.5px/1.35 var(--sans); color: var(--dim); margin-top: 2px; }
-.daily.done .status { color: var(--amber); }
-.daily.locked { opacity: .6; }
-.daily .play { padding: 8px 12px; border-radius: 99px; background: #0000002e; border: 1px solid var(--line); font: 600 14px/1 var(--sans); white-space: nowrap; }
-.daily:not(.done):not(.locked) .play { background: var(--paper); color: #14151c; border-color: var(--paper); }
+/* Today's dailies: the river large, the others as pictures with their names on them. The pictures take the room that is left. */
+.today-page .day-games { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.featured { flex: 3 1 130px; display: flex; min-height: 130px; }
+.feat { position: relative; flex: 1 1 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid #ffd9a055; border-radius: 20px; overflow: hidden; background: #0f1420; text-decoration: none; font-family: var(--sans); }
+.feat img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 68%; }
+.feat::before { content: ''; position: absolute; z-index: 1; inset: 0; background: linear-gradient(90deg, #0b0d14e0 0%, #0b0d1480 55%, #0b0d1400 100%), linear-gradient(#0b0d1400 30%, #0b0d14b0 100%); }
+.feat .feat-text, .feat .play { position: relative; z-index: 2; }
+.feat .feat-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--paper); }
+.feat .what { font: 400 25px/1.15 var(--serif); color: var(--amber); }
+.feat .game, .feat .line { color: var(--paper); font-size: 14px; }
+.feat .line { display: none; }
+.feat .target, .feat .par { color: var(--amber); font-size: 14px; margin: 0; }
+.feat .status { font: 600 13.5px/1.35 var(--sans); color: #9ad1c4; }
+.today-page .feat .play { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 99px; background: var(--amber); color: #1a1408; font: 600 16px/1 var(--sans); white-space: nowrap; }
+.today-page .feat.done .play { background: #0b0d14cc; color: var(--paper); border: 1px solid #ffffff40; }
+.dailies { flex: 2 1 160px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(74px, 1fr); gap: 8px; }
+.dailies[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dailies[data-n="7"], .dailies[data-n="8"] { grid-auto-rows: minmax(62px, 1fr); flex-grow: 4; }
+.daily { display: flex; min-width: 0; }
+.dailies[data-n="8"] .daily:last-child { grid-column: span 2; } .dailies[data-n="7"] .daily:last-child { grid-column: span 3; }
+.today-page .dailies a.go { position: relative; flex: 1 1 auto; align-self: stretch; display: flex; align-items: flex-end; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #151823; color: var(--paper); text-decoration: none; }
+.dailies a.go .dthumb { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dailies a.go::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0b0d1400 20%, #0b0d14d0 72%, #0b0d14f0 100%); }
+.daily .text { position: relative; z-index: 1; display: grid; gap: 1px; min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 8px 7px; font: 12px/1.2 var(--sans); text-shadow: 0 1px 3px #000; }
+.daily .what { font: 600 13px/1.15 var(--sans); overflow-wrap: anywhere; }
+.daily .game { color: #d8d1c4; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daily .status { color: #9ad1c4; font: 600 11.5px/1.2 var(--sans); }
+.daily .mark { position: absolute; z-index: 2; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #9ad1c4; color: #0b0d14; font: 700 12px/1 var(--sans); }
+.daily.done a.go { border-color: #9ad1c488; }
+.daily.locked .dthumb { opacity: .4; } .daily.locked .status { color: #d8d1c4; font-weight: 500; }
+.dailies a.go:hover, .feat:hover, .three-game:hover { border-color: #ffd9a0; }
+
 
 /* The boards. */
 .boards { display: grid; gap: 12px; min-height: 60px; }
@@ -95,51 +115,11 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 .club-make { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 12px; font: 15px/1.4 var(--sans); }
 .club-make-row { display: flex; gap: 8px; min-width: 0; }
 .club-make input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: #0000002e; color: var(--paper); font: 16px var(--sans); }
-/* Today's river, featured: its art across the top, the words and Play below. */
-.featured { margin: 0 0 10px; }
-.feat { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px 12px; padding: 0 0 14px; border: 1px solid #ffd9a055; border-radius: 16px; overflow: hidden; background: var(--card); color: var(--paper); text-decoration: none; font-family: var(--sans); }
-.feat img { grid-column: 1 / -1; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 45%; display: block; }
-.feat .feat-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: 14px; }
-.feat .what { font: 600 21px/1.2 var(--sans); }
-.feat .game, .feat .line { color: var(--dim); font-size: 14px; }
-.feat .target, .feat .par { color: var(--amber); font-size: 14.5px; margin: 2px 0 0; }
-.feat .status { font-size: 13.5px; color: var(--dim); }
-.feat.done .status { color: var(--amber); }
-.feat .play { margin-right: 14px; padding: 12px 18px; border-radius: 99px; background: var(--paper); color: #14151c; font: 600 16px/1 var(--sans); white-space: nowrap; }
-.feat.done .play { background: #0000002e; color: var(--paper); border: 1px solid var(--line); }
-.feat:hover { background: #ffffff14; }
-/* The other dailies: compact rows. */
-.dailies a.go { min-height: 52px; padding: 8px 12px; }
-.daily .what { font-size: 15px; }
 .par { margin: 0 0 6px; color: var(--dim); font-size: 13.5px; }
 .par .score { color: var(--paper); white-space: nowrap; }
 .people-today { margin: 0 0 10px; color: var(--amber); font: 600 15px/1.4 var(--sans); }
 .people-today:empty { display: none; }
-.news-all summary { min-height: 44px; display: flex; align-items: center; color: var(--amber); font: 600 15px var(--sans); cursor: pointer; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* Compact: the name and its game on one line, the status under them. */
-.dailies { gap: 6px; }
-.dailies a.go { grid-template-columns: 22px 1fr auto; min-height: 48px; padding: 6px 10px; gap: 8px; }
-.daily .mark { width: 20px; height: 20px; font-size: 12px; }
-.daily .text { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
-.daily .status { flex-basis: 100%; margin-top: 0; font-size: 13px; }
-.daily .play { padding: 7px 11px; font-size: 13.5px; }
-.dailies a.go { margin: 0; align-self: stretch; }
-/* hub.css pads .text for its game cards; a daily row has its own spacing. */
-.daily .text { padding: 0; gap: 1px 6px; flex: 1 1 auto; }
-.foot { margin: 28px 0 8px; opacity: .75; font-size: 14px; }
-.foot a { display: inline-block; min-height: 44px; line-height: 44px; color: inherit; }
-
-/* The opening line under the date. */
-.today-page .title .invite { margin: 4px 0 0; color: var(--paper); font: 15px/1.45 var(--sans); max-width: 34em; }
-/* A daily row is a flex row: a ✓ only when done (no empty circles), the words, then Play. */
-.dailies a.go { display: flex; align-items: center; }
-.daily .mark { flex: none; }
-.daily .play { flex: none; margin-left: auto; }
-/* More dailies: a disclosure under the four in view. */
-.dailies-more { margin-top: 6px; }
-.dailies-more summary { min-height: 44px; display: flex; align-items: center; color: var(--amber); font: 600 15px var(--sans); cursor: pointer; }
-.dailies-more[open] summary { margin-bottom: 4px; }
 /* A bot's name and its tag (and in Lately the tag and the time) never wrap apart. */
 .who-bot { white-space: nowrap; }
 .rows-head { margin: 4px 0 2px; color: var(--dim); font: 600 11.5px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
@@ -155,13 +135,6 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 
 /* ---------- Pictures (today/art.js): each daily's and each table's game drawn small, and the river drawn. ---------- */
 .art-frame { position: relative; display: block; flex: none; overflow: hidden; background: #ffffff10 center / cover no-repeat; }
-/* A daily row: the drawing on the left, the ✓ on its corner. */
-.dailies a.go .dthumb { width: 72px; height: 54px; margin: -2px 0 -2px -4px; border-radius: 9px; }
-.dailies a.go { position: relative; }
-/* The ✓ on the drawing's top right corner, wherever the row's words put the drawing. */
-.dailies .daily.done .mark { position: absolute; left: 58px; top: calc(50% - 33px); width: 20px; height: 20px; border: 2px solid var(--ink); box-sizing: content-box; }
-@media (max-width: 359px) { .dailies a.go .dthumb { width: 56px; height: 42px; } .dailies .daily.done .mark { left: 42px; top: calc(50% - 27px); } }
-@media (min-width: 640px) { .dailies a.go .dthumb { width: 92px; height: 60px; } .dailies .daily.done .mark { left: 78px; top: calc(50% - 36px); } }
 /* A table: its game across the top, faded into the card. */
 .board { position: relative; overflow: hidden; }
 .board .head-art { height: 64px; margin: -12px -14px 10px; }
@@ -180,13 +153,34 @@ ul.club-rows { list-style: none; margin: 0; padding: 0; }
 @keyframes rs-flicker { from { opacity: .78; } to { opacity: 1; } }
 @keyframes rs-twinkle { from { opacity: .5; } to { opacity: .9; } }
 
-/* Tonight's three small games under the dailies (three.js): three rows, each a link with the game's drawing. */
-.three { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
-@media (min-width: 700px) { .three { grid-template-columns: repeat(3, 1fr); } }
-.three-game { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px 8px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--paper); text-decoration: none; }
-.three-game:hover { border-color: #ffd9a099; background: #ffffff12; }
-.three-art { width: 48px; height: 48px; border-radius: 10px; }
-.three-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; font: 15px/1.3 var(--sans); }
-.three-text small { color: var(--dim); font-size: 13px; }
-.three-sign { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #ffd9a022; color: var(--amber); font: 600 14px/1 var(--sans); }
-.three-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--amber); font: 600 14px/1.4 var(--sans); text-underline-offset: 3px; }
+/* Tonight's three small games under the dailies (three.js): a picture, a name and the kind of stop each. */
+.three-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.three-head h2 { margin: 0; font: 600 14px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--paper); }
+.three-all { position: relative; font: 500 13px/1.2 var(--sans); text-underline-offset: 3px; } .three-all::after { content: ''; position: absolute; inset: -14px -8px; }
+.three { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.today-page .three-game { position: relative; display: flex; align-items: center; gap: 8px; min-height: 52px; height: 100%; box-sizing: border-box; padding: 6px 8px 6px 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--paper); text-decoration: none; }
+.three-art { width: 38px; height: 38px; border-radius: 9px; }
+.three-text { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; font: 13px/1.2 var(--sans); }
+.three-text b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; } .three-text small { color: var(--dim); font-size: 11.5px; }
+.three-sign { display: none; }
+@media (max-width: 699px) {
+  .today-page .three-game { align-items: flex-end; min-height: 58px; padding: 0 8px 6px; overflow: hidden; } .three-art { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+  .three-game::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0b0d1400 10%, #0b0d14e0 75%); } .three-text { z-index: 1; text-shadow: 0 1px 3px #000; } .three-text small { display: none; }
+  .three-sign.on { position: absolute; z-index: 1; top: 5px; right: 5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #0b0d14cc; color: var(--amber); font: 600 11px/1 var(--sans); }
+}
+@media (min-width: 700px) {
+  .day-head h1 { font-size: 34px; } .day-date, .day-next { font-size: 15px; } .invite, .day-local { display: block; } .invite { color: var(--paper); font: 15px/1.45 var(--sans); }
+  .daily .text { padding: 8px 12px 10px; } .daily .what { font-size: 16px; } .daily .game, .daily .status { font-size: 13px; }
+  .feat { padding: 20px; } .feat .what { font-size: 34px; } .feat .line { display: block; } .feat .game, .feat .target, .feat .par, .feat .status { font-size: 15px; }
+  .three-text { font-size: 15px; } .three-text small { font-size: 13px; } .three-art { width: 48px; height: 48px; } .three-head h2 { font-size: 16px; }
+  .three-sign { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffd9a022; color: var(--amber); font: 600 14px/1 var(--sans); }
+}
+/* Room for the river beside the others. */
+@media (min-width: 900px) and (min-height: 560px) { .today-page .day-games { flex-direction: row; gap: 14px; max-height: 620px; } .featured { flex: 5 1 0; } .dailies { flex: 6 1 0; gap: 12px; } .feat { flex-wrap: wrap; } }
+/* On a phone a river already played says the player's own best, not the par as well. */
+@media (max-width: 699px) { .feat.done .par, .feat.done .target { display: none; } .feat { padding: 12px 14px; } }
+@media (max-width: 699px) and (max-height: 700px) { .dailies[data-n="7"], .dailies[data-n="8"] { grid-auto-rows: minmax(58px, 1fr); gap: 6px; } .today-page main { gap: 8px; padding-bottom: 8px; } .featured { min-height: 112px; flex-basis: 112px; } }
+/* A short phone: the river gives its room first. */
+@media (max-width: 699px) and (max-height: 620px) { .today-page main { gap: 7px; padding-bottom: 4px; } .featured { flex-basis: 104px; min-height: 104px; } .dailies { grid-auto-rows: minmax(66px, 1fr); flex-basis: 140px; } .day-head h1 { font-size: 24px; } .three-head { min-height: 24px; } }
+/* A phone on its side: the river on the left, the others beside it; tonight's three are a short scroll below. */
+@media (min-width: 560px) and (max-height: 559px) { .today-page .invite, .today-page .day-local { display: none; } .today-page .day-games { flex-direction: row; min-height: 210px; } .featured { flex: 5 1 0; } .dailies { flex: 6 1 0; } }

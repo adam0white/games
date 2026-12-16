@@ -1,5 +1,5 @@
 // Registers the site's service worker (kit/sw.js, served at /sw.js; bead lab-wece) so pages and games played once
-// open again without a connection, and links the web app manifest. Loaded by the root page, /today/ and /small/ only,
+// open again without a connection, and links the web app manifest. Loaded by the root page, /today/, /small/ and /party/ only,
 // never by a game: Lantern is frozen (docs/playtest/lantern-freeze.md), and one registration covers the whole site.
 //
 // Only on pocketpicnic.party. Never on play.adamwhite.work, whose move page unregisters service workers there

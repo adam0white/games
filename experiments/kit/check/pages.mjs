@@ -9,6 +9,12 @@ import { checkDay } from './clock.mjs';
 
 // The site pages' language menu (all/top.js, 2026-12-10): the globe opens it; this picks the language not in use.
 export async function pickLang(page) {
+  // On a phone the rooms keep the language in Settings, behind the cog (all/rooms.css); the globe is there from 700 px.
+  if (!await page.isVisible('#lang')) {
+    await page.click('#gear'); await page.waitForSelector('#settings[open]');
+    await page.click('#settings .set-langs button[aria-pressed=false]'); await page.waitForTimeout(50);
+    if (await page.isVisible('#settings .sheet-x')) await page.click('#settings .sheet-x'); await page.waitForSelector('#settings[open]', { state: 'detached' }).catch(() => {}); return;
+  }
   await page.click('#lang');
   await page.waitForSelector('#topLangMenu:not([hidden])');
   await page.click('#topLangMenu [role=menuitemradio][aria-checked=false]');
@@ -820,23 +826,21 @@ export const pageRuns = {
     // The root page (2026-12-10, owner: "Move account to its usual place, top right"): one Account link, top right, for
     // every visitor, and none in the footer. On a phone an icon with its name; from 700 px it also says Account. A stray
     // record on a host that is not the account host changes nothing (check/account.mjs shows the states there).
-    const acctLinks = () => page.$$eval('a[href="/you/"]', a => a.map(e => { const r = e.getBoundingClientRect(), g = document.querySelector('#lang').getBoundingClientRect();
+    const acctLinks = () => page.$$eval('a[href="/you/"]', a => a.map(e => { const r = e.getBoundingClientRect(), g = document.querySelector('#gear').getBoundingClientRect();
       return { foot: e.closest('.foot') !== null, top: e.closest('header.top') !== null, shown: e.checkVisibility(), name: e.getAttribute('aria-label'), word: e.querySelector('.top-word').checkVisibility() ? e.querySelector('.top-word').textContent : '',
-        right: r.right <= g.left + .5 && Math.abs((r.top + r.bottom) / 2 - (g.top + g.bottom) / 2) < 2 && g.right >= innerWidth - 40, big: r.width >= 44 && r.height >= 44, dot: e.querySelector('.top-dot').checkVisibility() }; }));
+        right: r.right <= g.left + .5 && Math.abs((r.top + r.bottom) / 2 - (g.top + g.bottom) / 2) < 2 && g.right >= innerWidth - 100, big: r.width >= 44 && r.height >= 44, dot: e.querySelector('.top-dot').checkVisibility() }; }));
     await page.goto(`${base}/?lang=en`); await page.waitForSelector('#main a.card');
-    const phoneWide = (await page.viewportSize()).width < 700;
-    assert.deepEqual(await acctLinks(), [{ foot: false, top: true, shown: true, name: 'Account', word: phoneWide ? '' : 'Account', right: true, big: true, dot: false }], 'a guest sees one Account link, top right just before the globe, and none in the footer');
-    assert.equal(await page.$$eval('.foot a', a => a.some(e => /account|hesap/i.test(e.textContent))), false, 'the footer has no Account link');
+    assert.deepEqual(await acctLinks(), [{ foot: false, top: true, shown: true, name: 'Account', word: (await page.viewportSize()).width < 1100 ? '' : 'Account', right: true, big: true, dot: false }], 'a guest sees one Account link, top right just before the cog, and no other');
     await page.evaluate(() => localStorage.setItem('hub:acct', '{"groups":{}}'));
     await page.goto(`${base}/?lang=tr`); await page.waitForSelector('#main a.card');
     assert.deepEqual((await acctLinks()).map(l => [l.name, l.shown]), [['Hesap', true]], 'the Account link in Turkish');
     await page.evaluate(() => localStorage.removeItem('hub:acct'));
-    // The same pair on /today/ and /small/: Account, then the globe; the globe opens the same menu.
-    for (const path of ['/today/?lang=en', `/small/?lang=en&day=${DAY}`]) {
-      await page.goto(base + path); await page.waitForSelector('#lang:not([hidden])');
-      assert.deepEqual(await page.evaluate(() => { const a = document.querySelector('#acct'), g = document.querySelector('#lang'); return [a.getAttribute('href'), a.checkVisibility(), a.compareDocumentPosition(g) === Node.DOCUMENT_POSITION_FOLLOWING, g.textContent.trim(), [...document.querySelectorAll('.kit-lang-ask')].some(b => b.checkVisibility())]; }),
-        ['/you/', true, true, '', false], `${path}: Account then a globe with no text, and no "+"`);
-      await page.click('#lang'); assert.equal(await page.isVisible('#topLangMenu'), true, `${path}: the globe opens the menu`); await page.keyboard.press('Escape');
+    // Every room has the same corner: Account, then the cog; on a phone the language is inside Settings.
+    for (const path of ['/today/?lang=en', '/party/?lang=en', `/small/?lang=en&day=${DAY}`]) {
+      await page.goto(base + path); await page.waitForSelector('#gear:not([hidden])');
+      assert.deepEqual(await page.evaluate(() => { const a = document.querySelector('#acct'), g = document.querySelector('#gear'); return [a.getAttribute('href'), a.checkVisibility(), a.compareDocumentPosition(g) === Node.DOCUMENT_POSITION_FOLLOWING, g.getAttribute('aria-label'), [...document.querySelectorAll('.kit-lang-ask')].some(b => b.checkVisibility())]; }),
+        ['/you/', true, true, 'Settings', false], `${path}: Account then Settings, and no "+"`);
+      await page.click('#gear'); await page.waitForSelector('#settings[open]'); assert.equal(await page.locator('#settings .set-langs button[aria-pressed]').count(), 2, `${path}: the cog opens Settings with the languages`); await page.keyboard.press('Escape');
     }
     // No passkeys in this browser: the page says so and shows nothing else.
     await page.addInitScript(() => { delete window.PublicKeyCredential; });
@@ -876,26 +880,48 @@ export const pageRuns = {
       }
     }
   },
-  // A filter never moves the Today row on a phone (owner, 2026-12-15: the two-player line "is multi line and weird and pushes
-  // Today down"): every filter, both languages, with and without the Continue row; the small games' line is one line of 44 px links.
-  async 'today stays'(page, { base }) {
-    for (const played of [false, true]) {
+  // The four rooms (owner, 2026-12-16): one bar at the top, one along the bottom, and each room on one screen that does not
+  // scroll (his words on 2026-12-15: "The games list has a tiny scroll again on the home page, and I don't like that"). Every
+  // phone size of 360 by 660 and up, both languages, a fresh browser and one that has played everything, and every filter and view.
+  async rooms(page, { base, until }) {
+    const DAYS = new Date().toISOString().slice(0, 10), LOOK = { games: ['#who button', 5], small: ['#views button', 3], today: [], party: [] }, AT = { games: '/', small: '/small/', today: '/today/', party: '/party/' };
+    const READY = { games: () => document.querySelector('.trailer .dot'), small: () => window.smallState, today: () => window.todayState?.().pulse !== 'waiting' && document.querySelector('#three .three-game'), party: () => window.partyState?.().pulse !== 'waiting' && !document.querySelector('#river').hidden };
+    const slugs = [...MAIN.map(([href]) => href.replace(/\//g, '')), ...SMALL.map(g => g.slug)];
+    for (const played of [false, true]) for (const [room, path] of Object.entries(AT)) for (const lang of ['en', 'tr']) {
       await page.goto(`${base}/notes/button.js`);
-      await page.evaluate(([slugs, played]) => { localStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (played) localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); }, [MAIN.map(([href]) => href.replace(/\//g, '')), played]);
-      for (const [width, height] of [[360, 660], [375, 667], [390, 664], [412, 732], [430, 740], [390, 844]]) for (const lang of ['en', 'tr']) {
-        await page.setViewportSize({ width, height }); await page.goto(`${base}/?lang=${lang}`); await page.waitForSelector('.trailer .dot'); await page.waitForTimeout(700);
-        const tops = {}, at = `${width} by ${height}, ${lang}, ${played ? 'every game played' : 'nothing played'}`;
-        for (const who of ['all', 'solo', 'friend', 'online', 'story']) {
-          await page.click(`#who [data-who="${who}"]`); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-          const got = await page.evaluate(() => { const r = document.querySelector('#today').getBoundingClientRect(), also = document.querySelector('#also'), links = [...also.querySelectorAll('a')].map(a => a.getBoundingClientRect());
-            return { top: Math.round(r.top), bottom: r.bottom, also: also.hidden ? null : { high: also.offsetHeight, one: new Set(links.map(l => Math.round(l.top))).size, big: links.every(l => l.height >= 44 && l.width >= 44 && l.right <= innerWidth) }, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
-          tops[who] = got.top; assert.equal(got.wide, 0, `${at}, ${who}: no sideways scroll`);
-          if (who === 'friend') assert.deepEqual(got.also, { high: 44, one: 1, big: true }, `${at}: the small games' line`);
-          if (height < 800) assert.ok(got.bottom <= height, `${at}, ${who}: the Today row ends at ${Math.round(got.bottom)}, on the first screen`);
+      await page.evaluate(([slugs, played, day]) => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('all:set:previews', 'still'); if (!played) return;
+        localStorage.setItem('hub:opened', JSON.stringify(Object.fromEntries(slugs.map(s => [s, Date.now() - 9e6])))); localStorage.setItem('lantern-daily', JSON.stringify({ d: day, s: 12812 }));
+        localStorage.setItem('harvest-save', JSON.stringify({ v: 1, stars: [3], daily: { [day]: 75 } })); localStorage.setItem('grapevine-save', JSON.stringify({ v: 1, opened: 30, daily: { [day]: 2 } })); }, [slugs, played, DAYS]);
+      await page.setViewportSize({ width: 390, height: 664 }); await page.goto(`${base}${path}?lang=${lang}`); await until(page, READY[room], `${room} is drawn`); await page.waitForTimeout(500);
+      const [press, n] = LOOK[room];
+      for (const [width, height] of [[360, 660], [375, 667], [390, 664], [412, 732], [430, 740], [390, 844], [1280, 720], [1440, 900]]) {
+        await page.setViewportSize({ width, height }); await page.waitForTimeout(120);
+        for (let i = 0; i < (press ? n : 1); i++) {
+          if (press) { await page.locator(press).nth(i).click(); await page.waitForTimeout(60); }
+          const got = await page.evaluate(() => { const bar = document.querySelector('#rooms').getBoundingClientRect(), brand = document.querySelector('#home').getBoundingClientRect(), low = innerWidth < 900;
+            const main = [...document.querySelectorAll('main a, main button')].filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect()).filter(r => r.left < innerWidth && r.right > 0);
+            return { down: document.documentElement.scrollHeight - innerHeight, across: document.documentElement.scrollWidth - document.documentElement.clientWidth, bar: low ? Math.abs(bar.bottom - innerHeight) < 1 : bar.top < 1, under: low ? main.filter(r => r.bottom > bar.top + 1).length : 0, brand: brand.top >= 0 && brand.height >= 44,
+              tabs: [...document.querySelectorAll('#rooms a')].map(a => a.getBoundingClientRect()).every(r => r.height >= 44 && r.width >= 44) }; });
+          assert.deepEqual({ ...got, down: Math.max(0, got.down) }, { down: 0, across: 0, bar: true, under: 0, brand: true, tabs: true }, `${room}, ${lang}, ${width} by ${height}, ${played ? 'everything played' : 'a fresh browser'}${press ? ', view ' + (i + 1) : ''}`);
         }
-        assert.ok(Object.values(tops).every(t => Math.abs(t - tops.all) <= 1), `${at}: a filter does not move the Today row: ${JSON.stringify(tops)}`);
       }
     }
+    // The tabs: four links, the room's own marked, the language kept; Today's tab counts the dailies done, and Party's dot is
+    // there until Party has been opened. A press is an ordinary link, so Back returns to the room before.
+    await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => localStorage.removeItem('hub:party'));
+    await page.evaluate(() => localStorage.setItem('hub:seen', JSON.stringify({ at: Date.now() - 1000, prev: 1000 })));
+    await page.goto(`${base}/?lang=tr`); await until(page, () => !document.querySelector('#rooms [data-room="today"] .rmark').hidden, 'the count on the Today tab');
+    assert.deepEqual(await page.$$eval('#rooms a', as => as.map(a => [a.getAttribute('href'), a.querySelector('.rname').textContent, a.getAttribute('aria-current')])), [['/?lang=tr', 'Oyunlar', 'page'], ['/small/?lang=tr', 'Küçük oyunlar', null], ['/today/?lang=tr', 'Bugün', null], ['/party/?lang=tr', 'Parti', null]]);
+    assert.equal(await page.textContent('#rooms [data-room="today"] .rmark'), '3', 'three dailies done'); assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), true, 'something new since the last visit');
+    await page.click('#rooms [data-room="party"]'); await until(page, () => window.partyState, 'the Party room'); await page.waitForTimeout(600);
+    assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), false, 'no dot on the room you are in');
+    await page.goBack(); await page.waitForSelector('.trailer .dot'); await page.waitForTimeout(600);
+    assert.equal(new URL(page.url()).pathname, '/'); assert.equal(await page.isVisible('#rooms [data-room="party"] .rmark'), false, 'and none once Party has been opened');
+    // The brand: the site's name in the page's language, a link home from every room.
+    for (const path of ['/today/', '/party/', '/small/']) { await page.goto(`${base}${path}?lang=en`); await until(page, () => document.querySelector('#brand').textContent === 'Pocket Picnic Party', 'the name'); assert.equal(await page.getAttribute('#home', 'href'), '/'); }
+    // /#settings (the other pages' footers) still opens the sheet. Without a script each room still has its bars and links.
+    await page.goto(`${base}/?lang=en#settings`); await page.waitForSelector('#settings[open]'); await page.keyboard.press('Escape');
+    for (const path of Object.values(AT)) { const raw = await (await page.request.get(`${base}${path === '/' ? '/all/' : path}index.html`)).text(); for (const to of Object.values(AT)) assert.ok(raw.includes(`<a href="${to}" data-room=`), `${path} links ${to} without a script`); }
   },
   // The root page remembers this browser, with no account (2026-12-09, lab-72tc; experiments/all/played.js). A first visit
   // is the page as before. A return shows the games played (most recent first, a pressed card first of all), the Today

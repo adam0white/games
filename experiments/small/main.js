@@ -1,4 +1,5 @@
-// The home for the small games: tonight's three on top, the swipe deck of every small game below.
+// The Small games room (/small/): the swipe deck of every small game with a pick for each under it, on one screen. Three
+// views: all of them, the ones to play with someone, and tonight's three. The bars are the site's (all/rooms.js).
 // What it saves is in marks.js; what it shows is in catalog.js, art.js and words.js.
 import { words } from '../kit/i18n.js';
 import { shareLink } from '../kit/room.js';
@@ -10,8 +11,9 @@ import { read, write } from '../kit/save.js';
 import { SMALL, playersOf } from './catalog.js';
 import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
-import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, introSeen, seeIntro, night, batch } from './marks.js';
-import { topBar } from '/all/top.js';
+import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, night, batch } from './marks.js';
+import { rooms } from '/all/rooms.js';
+import { siteName } from '/all/site.js';
 
 const W = words(WORDS), t = W.t;
 const $ = id => document.getElementById(id);
@@ -34,7 +36,7 @@ const livePic = game => `${artOf(game.slug)}<canvas class="live" data-live="${ga
 const homeUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; if (W.lang() !== 'en') u.searchParams.set('lang', W.lang()); return u.href; };
 function toast(key, vars) { const el = $('toast'); el.textContent = t(key, vars); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { el.classList.remove('on'); el.textContent = ''; }, 1600); }
 
-const rec = lab('small', { lang: W.lang });
+const rec = lab('small', { lang: W.lang, notice: 'b' });
 let mus = null;
 const set = tonightFor(today);
 const pick = pickFor(today);
@@ -105,17 +107,15 @@ function drawTonight() {
   { const legend = document.querySelector('#tonight .legend'); if (legend) legend.hidden = !st.some(Boolean); }
   const now = st.findIndex(s => !s), done = now === -1, s = streak(set);
   if (s.completed) { rec.start({ day: today, ...mus.snapshot() }); rec.end('night-done', { signs: signs(set), run: s.run }); }
-  const fresh = !introSeen() && !Object.keys(night().stops).length && !s.best;
-  $('intro').hidden = !fresh;
   $('stops').innerHTML = set.map((game, i) => {
     const cls = st[i] || (i === now ? 'now' : '');
     const state = st[i] ? ` · <em>${esc(t(st[i]))}</em>` : '';
     return `<li class="${cls}"><span class="lamp" aria-hidden="true">${st[i] ? SIGN[st[i]] : i + 1}</span>
       <a class="stop ${game.slug}" href="${hrefOf(game)}" data-slug="${game.slug}" data-where="tonight">
       <div class="pic">${i === now ? livePic(game) : artOf(game.slug)}</div>
-      <div class="txt"><span class="kind">${esc(t('stop', { n: i + 1 }))} · ${esc(t(LABEL[game.kind]))}</span><b>${esc(nameOf(game))}</b>
+      <div class="txt"><span class="kind">${esc(t('stop', { n: i + 1 }))} · ${esc(t(LABEL[game.kind]))}${state}</span><b>${esc(nameOf(game))}</b>
       ${i === now ? `<span class="line">${esc(lineOf(game))}</span>` : ''}
-      <small>${esc(timeOf(game))} · ${esc(playersText(game))}${esc(keysText(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}${state}</small>
+      <small>${esc(timeOf(game))} · ${esc(playersText(game))}${esc(keysText(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small>
       ${i === now ? `<span class="go">${esc(t('play'))} ›</span>` : ''}</div></a></li>`;
   }).join('');
   if (!done) { $('result').innerHTML = ''; return; }
@@ -170,10 +170,10 @@ async function shareTonight(text) {
   rec.event('share', { what: 'tonight', picture: !!picture?.file });
   const file = picture?.file;
   try {
-    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${withSrc(homeUrl())}` }); return; }
+    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: `${text}\n${withSrc(homeUrl())}#tonight` }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
   // Text with the link inside it, so a copy keeps the date and the marks (shareLink copied the bare address).
-  const card = `${text}\n${withSrc(homeUrl())}`, how = await shareText(card);
+  const card = `${text}\n${withSrc(homeUrl())}#tonight`, how = await shareText(card);
   if (how === 'copied') toast('copied');
   // No share sheet and no clipboard: the same text on the card, selectable, so it can still be copied by hand.
   else if (how === 'failed') { const box = $('result').querySelector('.result'); if (box && !box.querySelector('.copyText')) box.insertAdjacentHTML('beforeend', `<p class="copyText">${esc(card)}</p>`); }
@@ -182,26 +182,41 @@ async function shareTonight(text) {
 // ---------- the deck ----------
 const deck = $('deck');
 let at = 0, lastAt = null;
+// The view: 'all', 'together' (the games to play with someone) or 'tonight'. Kept for the session, so Back from a game
+// opens the view it was started from; /small/#tonight opens tonight's three.
+const VIEW = 'hub:small:view', VIEWS = ['all', 'together', 'tonight'];
+const askedView = () => VIEWS.find(v => v !== 'all' && location.hash === '#' + v);
+let view = askedView() ?? (() => { try { const v = sessionStorage.getItem(VIEW); return VIEWS.includes(v) ? v : 'all'; } catch { return 'all'; } })();
+let list = order, atAll = 0; // the games in the deck, and where the whole deck was before another view
+const listOf = v => (v === 'together' ? order.filter(together) : order);
+function drawViews() {
+  for (const b of $('views').children) { const v = b.dataset.view; b.setAttribute('aria-pressed', String(v === view)); b.textContent = t({ all: 'viewAll', together: 'viewTogether', tonight: 'viewTonight' }[v], { n: order.length }); }
+  $('all').hidden = view === 'tonight'; $('tonight').hidden = view !== 'tonight'; document.body.dataset.view = view;
+}
+function setView(v) {
+  if (v === view) return;
+  if (view === 'all') atAll = at;
+  view = v; try { sessionStorage.setItem(VIEW, v); } catch {}
+  list = listOf(v); at = v === 'all' ? atAll : 0; lastAt = null; target = null;
+  if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  drawViews(); if (v === 'tonight') scrollTo(0, 0); else drawDeck();
+}
+$('views').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
+addEventListener('hashchange', () => { const v = askedView(); if (v) setView(v); });
 const cards = () => [...deck.children];
 function drawDeck() {
-  deck.innerHTML = order.map((game, i) => {
+  deck.innerHTML = list.map((game, i) => {
     const m = mark(game.slug);
-    return `<article class="card ${game.slug}" data-i="${i}" aria-label="${esc(t('nOf', { n: i + 1, of: order.length }))}">
+    return `<article class="card ${game.slug}" data-i="${i}" aria-label="${esc(t('nOf', { n: i + 1, of: list.length }))}">
       <div class="pic">${livePic(game)}<div class="badge">${game === pick ? `<span class="pickTag">${esc(t('pick'))}</span>` : ''}<span class="mark ${m.cls}">${esc(t(m.key, m))}</span></div></div>
-      <div class="body"><b>${esc(nameOf(game))}</b><span class="line">${esc(lineOf(game))}</span><small>${esc(timeOf(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small><small class="who${together(game) ? ' with' : ''}">${esc(playersText(game))}${esc(keysText(game))}</small>
-      <a class="play" href="${hrefOf(game)}" data-slug="${game.slug}" data-where="deck">${esc(t('play'))} ›</a></div></article>`;
+      <div class="body"><b>${esc(nameOf(game))}</b><a class="play" href="${hrefOf(game)}" data-slug="${game.slug}" data-where="deck">${esc(t('play'))} ›</a><span class="line">${esc(lineOf(game))}</span><small class="who${together(game) ? ' with' : ''}">${esc(timeOf(game))} · ${esc(playersText(game))}${esc(keysText(game))}${englishOnly(game) ? ' · ' + esc(t('english')) : ''}</small></div></article>`;
   }).join('');
   // Up to twelve cards a dot each; more than that do not fit a 320 px phone beside the arrows, so a count says where the deck is.
-  $('dots').innerHTML = order.length > DOTS ? '<span class="count"></span>' : order.map(game => `<i class="${game === pick ? 'pk' : ''}"></i>`).join('');
-  // The collection: every game as a small tile, in colour once tried. A tile brings its card to the middle.
-  const n = order.filter(tried).length, of = order.length;
+  $('dots').innerHTML = list.length > DOTS ? '<span class="count"></span>' : list.map(game => `<i class="${game === pick ? 'pk' : ''}"></i>`).join('');
+  // The picks: a small picture of every game in the deck, in its order, with a ✓ once tried. A press brings its card to the middle.
+  const n = list.filter(tried).length, of = list.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
-  // In three rows by kind (quick, think, calm), each in deck order, so a game is found by what it is like.
-  const tile = game => { const i = order.indexOf(game); return `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}"><span class="pic">${artOf(game.slug)}</span><span class="tname" aria-hidden="true">${esc(nameOf(game))}</span></button>`; };
-  // A fourth row, the games to play with someone else (two on one phone, a friend by link, online); they also stay in their kind's row.
-  const row = (cls, label, games) => `<div class="kindRow ${cls}"><div class="kindName">${esc(label)} <span>${esc(t('rowTried', { n: games.filter(tried).length, of: games.length }))}</span></div><div class="tiles">${games.map(tile).join('')}</div></div>`;
-  const withOthers = order.filter(together);
-  $('tiles').innerHTML = KINDS.map(kind => row(kind, t(LABEL[kind]), order.filter(game => game.kind === kind))).join('') + (withOthers.length ? row('together', t('together'), withOthers) : '');
+  $('tiles').innerHTML = list.map((game, i) => `<button type="button" class="tile${tried(game) ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" title="${esc(nameOf(game))}" aria-label="${esc(nameOf(game))}${tried(game) ? '' : ' · ' + esc(t('new'))}"><span class="pic">${artOf(game.slug)}</span><span class="tname" aria-hidden="true">${esc(nameOf(game))}</span></button>`).join('');
   show(at, false);
 }
 // A card the page is scrolling to (arrows, Surprise me, a side card's tap). While it is set, the deck's position does
@@ -218,7 +233,8 @@ function settle() {
   }, 160);
 }
 function show(i, smooth = true) {
-  at = Math.max(0, Math.min(order.length - 1, i));
+  if (view === 'tonight') return; // the deck is out of sight and has no size
+  at = Math.max(0, Math.min(list.length - 1, i));
   const card = cards()[at];
   if (card) deck.scrollTo({ left: leftOf(card), behavior: smooth && !reduced() ? 'smooth' : 'auto' });
   target = card && smooth ? at : null; if (target !== null) settle();
@@ -228,12 +244,12 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function sync() {
   cards().forEach((c, i) => { c.classList.toggle('away', i !== at); c.setAttribute('aria-hidden', String(i !== at)); c.querySelector('.play').tabIndex = i === at ? 0 : -1; });
   [...$('dots').querySelectorAll('i')].forEach((d, i) => d.classList.toggle('on', i === at));
-  const count = $('dots').querySelector('.count'); if (count) count.textContent = `${t('of', { n: at + 1, of: order.length })} · ${t(LABEL[order[at].kind])}`;
+  const count = $('dots').querySelector('.count'); if (count) count.textContent = `${t('of', { n: at + 1, of: list.length })} · ${t(LABEL[list[at].kind])}`;
   $('tiles').querySelectorAll('.tile').forEach(d => d.classList.toggle('on', Number(d.dataset.i) === at));
   if (lastAt !== null && lastAt !== at) sfx.card(at);
   lastAt = at;
-  $('prev').disabled = at === 0; $('next').disabled = at === order.length - 1;
-  try { sessionStorage.setItem('hub:small:at', String(at)); } catch {}
+  $('prev').disabled = at === 0; $('next').disabled = at === list.length - 1;
+  if (view === 'all') { try { sessionStorage.setItem('hub:small:at', String(at)); } catch {} }
 }
 // Follow the thumb: the card nearest the middle is the current one, checked once a frame while the deck moves.
 let frame = 0;
@@ -252,7 +268,6 @@ $('prev').onclick = () => show(at - 1);
 $('next').onclick = () => show(at + 1);
 $('tiles').addEventListener('click', e => {
   const b = e.target.closest('.tile'); if (!b) return; show(Number(b.dataset.i));
-  deck.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
   cards()[Number(b.dataset.i)]?.querySelector('a.play')?.focus({ preventScroll: true }); // keyboard focus follows the chosen card
 });
 deck.addEventListener('keydown', e => {
@@ -262,7 +277,8 @@ deck.addEventListener('keydown', e => {
 });
 // Surprise me: a game not played yet if there is one, never the card on screen.
 $('surprise').onclick = () => {
-  const others = order.map((game, i) => ({ game, i })).filter(({ i }) => i !== at);
+  if (view === 'tonight') setView('all');
+  const others = list.map((game, i) => ({ game, i })).filter(({ i }) => i !== at);
   const fresh = others.filter(({ game }) => ['new', 'opened'].includes(mark(game.slug).cls));
   const { game, i } = (fresh.length ? fresh : others)[Math.floor(Math.random() * (fresh.length || others.length))];
   show(i); rec.event('surprise', { slug: game.slug }); sfx.surprise();
@@ -333,25 +349,19 @@ document.addEventListener('click', e => {
   if (pointer && (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12 || (card && Math.abs(deck.scrollLeft - down.left) > 4))) { e.preventDefault(); return; }
   const slug = a.dataset.slug, where = a.dataset.where, fresh = !tried(SMALL.find(game => game.slug === slug));
   sfx.play();
-  if (where === 'tonight') { keepTonight(today, set); openStop(slug); seeIntro(); } else markOpened(slug);
+  if (where === 'tonight') { keepTonight(today, set); openStop(slug); } else markOpened(slug);
   // Recorded when the player comes back: a send started now would be cut off by the page leaving.
   try { sessionStorage.setItem('hub:small:open', JSON.stringify({ slug, where, i: where === 'deck' ? at : set.findIndex(game => game.slug === slug), fresh })); } catch {}
 }, true);
 
 // ---------- the page ----------
-$('introOk').onclick = () => {
-  seeIntro(); $('intro').hidden = true;
-  const li = $('stops').querySelector('li.now'); if (!li) return;
-  li.classList.remove('pulse'); void li.offsetWidth; li.classList.add('pulse');
-  li.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
-};
-// Top right: Account and the language menu (all/top.js).
-const header = topBar({ lang: W.lang, pick: code => { W.setLang(code); langAddress(); draw(); } });
+// The top bar, the tabs and Settings (all/rooms.js). A switch in Settings can change this page's sounds and music.
+const room = rooms({ room: 'small', lang: W.lang, pick: code => { W.setLang(code); langAddress(); draw(); }, closed: () => { soundSaved(); drawSound(); } });
 // An address that names a language names the one on screen (after a switch, or Back to an address from before one).
 function langAddress() { try { const u = new URL(location.href); if (u.searchParams.has('lang') && u.searchParams.get('lang') !== W.lang()) { u.searchParams.set('lang', W.lang()); history.replaceState(history.state, '', u); } } catch { /* the language still holds for this visit */ } }
 function draw() {
-  W.apply(); document.title = t('docTitle');
-  header.draw();
+  W.apply(); document.title = `${t('title')} · ${siteName(W.lang())}`;
+  room.draw(); drawViews();
   soundSaved(); batch(() => { drawTonight(); drawDeck(); }); drawSound(); startLive();
   let back = null;
   try { const o = JSON.parse(sessionStorage.getItem('hub:small:open')); sessionStorage.removeItem('hub:small:open'); if (o?.slug) { rec.event('open', o); back = o; } } catch {}
@@ -372,18 +382,19 @@ addEventListener('pageshow', e => { if (!e.persisted || reloadIfStale()) return;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !reloadIfStale()) draw(); });
 addEventListener('resize', () => show(at, false));
 // Only on the deck this tab already had today: a position saved on another day's deck names a different card.
-try { const s = Number(sessionStorage.getItem('hub:small:at')); if (orderKept && Number.isInteger(s) && s >= 0 && s < order.length) at = s; } catch {}
-// The notice goes on the page first: lab.js records nothing before it is shown.
+try { const s = Number(sessionStorage.getItem('hub:small:at')); if (orderKept && Number.isInteger(s) && s >= 0 && s < order.length) atAll = s; } catch {}
+list = listOf(view); at = view === 'all' ? atAll : 0;
+// The notice (one line; it holds its own Turn off, and Settings has the switch) goes on the page first: lab.js records nothing before it is shown.
 // Ready before draw(), in the same task (nothing is painted between): a finished night's run starts in draw(), and the
 // notice in the footer must be shown by then, not hidden by the not-ready style (lab-7rr).
-rec.notice($('foot')); rec.toggle($('foot'));
+rec.notice($('foot'));
 document.body.dataset.ready = ''; langAddress(); draw();
 
 // For the page checks: the state on screen, and tonight's share picture as a data address.
 window.smallPicture = () => new Promise(ok => { const f = picture?.file; if (!f) return ok(null); const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(null); r.readAsDataURL(f); });
 window.smallState = () => ({
-  lang: W.lang(), today, pick: pick.slug, three: set.map(game => game.slug), kinds: KINDS, signs: signs(set), at,
+  lang: W.lang(), view, today, pick: pick.slug, three: set.map(game => game.slug), kinds: KINDS, signs: signs(set), at,
   order: order.map(game => game.slug), tried: order.filter(tried).map(game => game.slug), sound: soundOn(), music: musicOn(),
-  intro: !$('intro').hidden, live: [...document.querySelectorAll('canvas.live.on')].map(c => c.dataset.live), result: !!$('result').firstElementChild, picture: !!picture?.file,
+  live: [...document.querySelectorAll('canvas.live.on')].map(c => c.dataset.live), result: !!$('result').firstElementChild, picture: !!picture?.file,
   links: [...document.querySelectorAll('a[data-slug]')].map(a => ({ slug: a.dataset.slug, where: a.dataset.where, href: a.getAttribute('href') })),
 });

@@ -93,7 +93,7 @@ export const NOINDEX = Object.freeze(['/cinderhill/', '/exile/', '/crumbwar/']);
 
 // Every page the site lists, root first. Small games are all listed: an archived game leaves the catalog (archive/).
 export function listedPaths() {
-  const paths = [ALL_HOME, SMALL_HOME, '/today/', '/about/', ...MAIN.map(([href]) => href), ...EXPERIMENTS.map(([href]) => href), ...SMALL.map(game => game.href)];
+  const paths = [ALL_HOME, SMALL_HOME, '/today/', '/party/', '/about/', ...MAIN.map(([href]) => href), ...EXPERIMENTS.map(([href]) => href), ...SMALL.map(game => game.href)];
   return [...new Set(paths.filter(path => /^\/(?:[a-z0-9-]+\/)*$/.test(path)))];
 }
 export function sitemapPaths() {
