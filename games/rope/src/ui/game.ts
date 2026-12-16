@@ -1340,7 +1340,7 @@ export class Game {
             .join(' ');
     const minute = c.minute - c.day * 1440;
     this.dayBar.style.setProperty('--dusk', `${(((m?.duskMinuteOfDay ?? 1170) - 240) / 1140) * 100}%`);
-    this.dayBar.innerHTML = `<span class="day-dawn">04</span><span class="day-dusk"></span><span class="day-now" style="left:${Math.max(0, Math.min(100, ((minute - 240) / 1140) * 100))}%"></span>${c.promise ? `<span class="day-promise" aria-label="Turn at ${c.promise.hour}:00" style="left:${((c.promise.hour * 60 - 240) / 1140) * 100}%"></span>` : ''}`;
+    this.dayBar.innerHTML = `<span class="day-dawn">04</span><span class="day-dusk"></span><span class="day-now" style="left:${Math.max(0, Math.min(100, ((minute - 240) / 1140) * 100))}%"></span>${c.promise ? `<span class="day-promise" aria-label="Turn at ${esc(String(c.promise.hour))}:00" style="left:${((c.promise.hour * 60 - 240) / 1140) * 100}%"></span>` : ''}`;
     this.dayBar.setAttribute(
       'aria-label',
       `Daylight, ${clock(c.minute)}${c.promise ? `, promised time to turn back, ${c.promise.hour}:00` : ''}`,
@@ -1562,7 +1562,7 @@ export class Game {
       const bar = h(
         'div',
         'ask-bar hurt',
-        `<span>It is <b>${due.hour}:00</b>, the time you promised to turn back.</span><div class="call-names"><span>In earshot</span>${due.near.map((id) => `<span class="chip">${esc(memberOf(id).name)}</span>`).join('') || '<span>Nobody</span>'}</div><div class="call-names"><span>Too far to hear</span>${due.far.map((id) => `<span class="chip far">${esc(memberOf(id).name)}</span>`).join('') || '<span>Nobody</span>'}</div>`,
+        `<span>It is <b>${esc(String(due.hour))}:00</b>, the time you promised to turn back.</span><div class="call-names"><span>In earshot</span>${due.near.map((id) => `<span class="chip">${esc(memberOf(id).name)}</span>`).join('') || '<span>Nobody</span>'}</div><div class="call-names"><span>Too far to hear</span>${due.far.map((id) => `<span class="chip far">${esc(memberOf(id).name)}</span>`).join('') || '<span>Nobody</span>'}</div>`,
       );
       const all = h('button', 'force', 'we all turn');
       all.onclick = () =>
@@ -2197,7 +2197,9 @@ export class Game {
       return slot;
     }
     if (input.t === 'promise') {
-      box.append(h('p', 'request-acknowledgement', `You promised to turn back at ${input.hour}:00.`));
+      box.append(
+        h('p', 'request-acknowledgement', `You promised to turn back at ${esc(String(input.hour))}:00.`),
+      );
       const more = this.answersButton(answers.length, index);
       if (answers.length) box.append(more);
       else
@@ -3905,7 +3907,7 @@ function otherEdition(starts: unknown[]): boolean {
   });
 }
 /** The inputs are in order and end with the saved minute. The rebuild checks that minute against the climb's start. */
-function checkReplayBudget(inputs: ClimbState['inputs'], minute: number): void {
+function checkReplayBudget(inputs: ClimbState['inputs'], minute: number, past: unknown): void {
   if (!Number.isSafeInteger(minute) || minute < 0 || !Array.isArray(inputs) || inputs.length > 10000)
     throw new Error('Unsupported replay boundary.');
   let previous = 0;
@@ -3920,6 +3922,11 @@ function checkReplayBudget(inputs: ClimbState['inputs'], minute: number): void {
       throw new Error('Unsupported input boundary.');
     previous = input.at;
   }
+  // A promise nobody hears changes nothing in the climb, so the replay alone would accept any text as its hour.
+  const earlier = Array.isArray(past) ? past.flatMap((climb) => climb?.inputs ?? []) : [];
+  for (const input of [...inputs, ...earlier])
+    if (input?.t === 'promise' && !(Number.isFinite(input.hour) && input.hour >= 0 && input.hour <= 24))
+      throw new Error('Unsupported promise hour.');
 }
 type Rebuild = <P, T>(frames: Generator<P, T, void>) => Promise<T>;
 /** A public export, lived again from its seed. The rebuilt state must equal the exported one exactly. */
@@ -3933,7 +3940,7 @@ async function checkPublicReplay(
   if (!raw || raw.game !== 'rope' || raw.v !== 3 || raw.engine !== FRAMEWORK_VERSION)
     throw new Error(OTHER_EDITION_FILE);
   if (otherEdition([raw.start, raw.state])) throw new Error(OTHER_EDITION_FILE);
-  checkReplayBudget(raw.inputs, finiteJSON(raw.state).minute);
+  checkReplayBudget(raw.inputs, finiteJSON(raw.state).minute, raw.past);
   const { season, climb } = await rebuild(
     rebuildFrames(raw.seed, raw.chapter, raw.past ?? [], raw.start, raw.inputs, raw.state),
   );
@@ -3975,7 +3982,7 @@ async function nativeFileSave(
   const save = structuredClone(raw);
   const start = save.start || save.season.start || '';
   if (otherEdition([start, save.state])) throw new Error(OTHER_EDITION_FILE);
-  checkReplayBudget(save.inputs, save.minute);
+  checkReplayBudget(save.inputs, save.minute, save.season.past);
   finiteJSON(save.state);
   if (
     !Array.isArray(save.disclosure.unlocked) ||
