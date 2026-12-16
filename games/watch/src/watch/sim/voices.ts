@@ -6,13 +6,19 @@
  * say, not what is true. Faith stays out of it.
  */
 import { type WatchPerson as Person, actorReport as selfReport } from './actor.ts';
-import { DAY, postSection, SECTION_IDS, type SectionId, type WatcherId } from './config.ts';
-import { familyWords, isPost, isWatcher, nameOf, villager } from './people.ts';
+import {
+  DAY,
+  HOME_CHILD_AGE,
+  postSection,
+  SECTION_IDS,
+  type SectionId,
+  theSection,
+  type WatcherId,
+} from './config.ts';
+import { childrenOf } from './life.ts';
+import { ownWords, type Situation, type Slots } from './own-words.ts';
+import { ageAt, familyWords, isHere, isPost, isWatcher, nameOf, villager } from './people.ts';
 import type { NightNote, WatchState } from './state.ts';
-
-function theSec(id: SectionId): string {
-  return id === 'gate' ? 'the Gate' : `the ${id} wall`;
-}
 
 /** The stretch of wall a person fears most, with how strongly (fear aimed at it, or a learned bad expectation). */
 export function fearedSection(p: Person): { section: SectionId; level: number } | null {
@@ -27,40 +33,6 @@ export function fearedSection(p: Person): { section: SectionId; level: number } 
   return best;
 }
 
-/** A deterministic choice among phrasings, varying by run, night and speaker (no RNG drawn). */
-function pick(s: WatchState, id: WatcherId, salt: string, lines: string[]): string {
-  let h = 0x811c9dc5;
-  for (const c of `${s.seed}|${s.night}|${id}|${salt}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
-  h ^= h >>> 13;
-  return lines[(h >>> 0) % lines.length] ?? lines[0] ?? '';
-}
-
-/**
- * Like `pick`, but avoids a line already spoken this dawn (`used`) and the speaker's own line from the last dawn
- * (`last`) when another phrasing is free (G3-4 review: lines repeated across speakers and nights).
- */
-function pickFresh(
-  s: WatchState,
-  id: WatcherId,
-  salt: string,
-  lines: string[],
-  used: Set<string>,
-  last: string,
-): string {
-  const first = pick(s, id, salt, lines);
-  const start = Math.max(0, lines.indexOf(first));
-  for (let k = 0; k < lines.length; k++) {
-    const l = lines[(start + k) % lines.length] ?? first;
-    if (!used.has(l) && !last.includes(l)) return l;
-  }
-  for (let k = 0; k < lines.length; k++) {
-    const l = lines[(start + k) % lines.length] ?? first;
-    if (!used.has(l)) return l;
-  }
-  return first;
-}
-
 function noteOf(notes: NightNote[], who: WatcherId, kinds: NightNote['kind'][]): NightNote | undefined {
   return notes.find((n) => n.who === who && kinds.includes(n.kind));
 }
@@ -72,31 +44,109 @@ export interface Tell {
   value: number;
 }
 
+/** The children at home someone looks after, for the words and for whether a raider reached them. */
+export function kidsOf(s: WatchState, p: Person): { ids: Set<string>; words?: string; many: boolean } {
+  const ids = childrenOf(s, p)
+    .filter((c) => isHere(s, c) && ageAt(c, s.minute) < HOME_CHILD_AGE)
+    .map((c) => c.id);
+  const words = familyWords(s, p.id)
+    ?.replace(/\b(his|her)\b/, 'my')
+    .replace(/^(my [^,]+), /, '$1 ');
+  return { ids: new Set(ids), many: ids.length > 1, ...(words ? { words } : {}) };
+}
+
+/** What was near the house when they ran home, and how it ended, as far as the night shows it. */
+export function homeNight(
+  s: WatchState,
+  p: Person,
+  note: NightNote,
+): { situation: 'home' | 'home-kept' | 'home-crossed' | 'home-hurt'; slots: Slots } {
+  const kids = kidsOf(s, p);
+  const house = villager(s, p.id).home;
+  const slots: Slots = {
+    home: theSection(house),
+    many: kids.many,
+    ...(kids.words ? { kids: kids.words } : {}),
+    ...(note.beast ? { beast: note.beast === 'wolf' ? 'a wolf' : 'a thief' } : {}),
+  };
+  if (s.tally.homes.some((h) => kids.ids.has(h.who))) return { situation: 'home-hurt', slots };
+  if (!note.beast) return { situation: 'home', slots };
+  return { situation: s.tally.got[house][note.beast] ? 'home-crossed' : 'home-kept', slots };
+}
+
+/** The Keeper sent them to rest tonight, and they went. */
+export function sentToBed(s: WatchState, id: WatcherId): boolean {
+  return !!s.nightRecords?.some(
+    (r) => r.nightStart === s.nightStart && r.by === id && r.kind === 'down' && r.answer === 'begun',
+  );
+}
+
+/** Somebody got over this wall within the hour after they nodded off there. */
+function crossedWhileDozing(s: WatchState, dozed: NightNote[]): SectionId | null {
+  for (const n of dozed)
+    if (
+      n.section &&
+      s.tokens.some(
+        (t) => t.state === 'in' && t.section === n.section && t.since >= n.minute && t.since - n.minute <= 60,
+      )
+    )
+      return n.section;
+  return null;
+}
+
+/** How much a thing said at dawn matters, for the one voice the page opens with. */
+const WEIGHT: Partial<Record<Situation, number>> = {
+  door: 10,
+  'home-hurt': 10,
+  down: 9,
+  bitten: 8,
+  carried: 8,
+  'home-crossed': 7,
+  'home-kept': 7,
+  carrier: 6,
+  scratch: 5,
+  'doze-lost': 5,
+  drove: 5,
+  sent: 5,
+  home: 4,
+  froze: 4,
+  'left-afraid': 4,
+  lost: 4,
+  with: 3,
+  shaken: 3,
+};
+
 /**
- * One or two lines per watcher present, and what those words tell the Keeper (`tells`: a spoken fear of a stretch,
- * a spoken bond). Nodding off is told by at most one watcher a night, and not by one who already speaks of a fear
- * or a bond. A watcher the bell held says how it felt, more bitterly the more they value their own say.
+ * What each watcher says about the night, in lines of their own (`own-words.ts`), and what those words tell the
+ * Keeper (`tells`: a spoken fear of a stretch, a spoken bond). Someone with nothing of their own to say is silent.
+ * `lead` is the voice that matters most this dawn.
  */
-export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: string }[]; tells: Tell[] } {
+export function dawnVoices(s: WatchState): {
+  voices: { who: WatcherId; text: string }[];
+  tells: Tell[];
+  lead: WatcherId | null;
+} {
   const out: { who: WatcherId; text: string }[] = [];
   const tells: Tell[] = [];
+  let lead: WatcherId | null = null;
+  let heaviest = -1;
   let dozeTold = false;
   let cryTold = false;
-  const used = new Set<string>();
-  // Only this dawn's speakers keep a last line: a lamed, retired or absent watcher's old words do not linger.
-  const lastVoices = s.lastVoices;
-  s.lastVoices = {};
   for (const p of s.community.people) {
     if (!isWatcher(s, p)) continue;
     const id = p.id;
-    const v = villager(s, id);
     const said: string[] = [];
-    const last = lastVoices[id] ?? '';
-    const say = (salt: string, lines: string[]) => {
-      const l = pickFresh(s, id, salt, lines, used, last);
-      used.add(l);
-      said.push(l);
+    let weight = 0;
+    const say = (situation: Situation, slots: Slots = {}) => {
+      const line = ownWords(s, id, situation, slots);
+      if (!line) return;
+      said.push(`“${line}”`);
+      weight = Math.max(weight, WEIGHT[situation] ?? 1);
     };
+    const person = (other: WatcherId): Slots => ({
+      x: nameOf(s, other),
+      female: villager(s, other).sex === 'female',
+    });
     const post = s.posts[id];
     const atDawn = s.place[id];
     const stood = isPost(atDawn) ? postSection(atDawn) : null;
@@ -117,197 +167,96 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
     const drove = SECTION_IDS.find((sec) => s.tally.heroes[sec].includes(id)) ?? null;
     const slept = noteOf(s.notes, id, ['slept']);
     const woken = noteOf(s.notes, id, ['woken']);
+    const sent = sentToBed(s, id);
 
+    if (s.tally.homes.some((h) => h.who === id)) say('door');
     if (bitten?.section) {
-      said.push(
-        told.pain < 0.2
-          ? `“The wolf at ${theSec(bitten.section)} only scratched me.”`
-          : `“That wolf at ${theSec(bitten.section)} had my leg. I can still feel its teeth.”`,
-      );
+      say(told.pain < 0.2 ? 'scratch' : 'bitten', { at: theSection(bitten.section) });
       if (told.pain >= 0.2) tell(`fear@${bitten.section}`, 0.6);
     } else if (down?.section) {
-      say('down', [
-        `“They knocked me flat at ${theSec(down.section)}. I don’t remember falling.”`,
-        `“I went down at ${theSec(down.section)}. When I became aware again, dawn had come.”`,
-        `“Something hit me at ${theSec(down.section)}. I can still hear ringing in my head.”`,
-      ]);
+      say('down', { at: theSection(down.section) });
       tell(`fear@${down.section}`, 0.5);
     } else if (left?.section) {
-      const at = theSec(left.section);
       // The cause in their words: what they will own to (selfReport), so pride may still call it the cold.
       const why =
         told.fear >= told.fatigue && told.fear > 0.3
-          ? ' I could not stay with them that close.'
+          ? 'left-afraid'
           : told.fatigue > 0.4
-            ? ' I could barely stay awake.'
+            ? 'left-tired'
             : told.pain > 0.3
-              ? ' My leg could not support my weight.'
-              : ' I was very cold.';
-      if (left.kind === 'froze')
-        say('froze', [
-          `“I couldn’t move at ${at}.”`,
-          `“I stood still at ${at}. I could not move my legs.”`,
-          `“At ${at} I just… stopped. I’m sorry.”`,
-        ]);
-      else
-        say('left', [
-          `“I couldn’t stay at ${at}. They were too close.”`,
-          `“I got down off ${at}.${why}”`,
-          `“They were right under ${at}. I ran. Say what you like.”`,
-          `“I left ${at}.${why}”`,
-        ]);
+              ? 'left-pain'
+              : 'left-cold';
+      say(left.kind === 'froze' ? 'froze' : why, { at: theSection(left.section) });
       tell(`fear@${left.section}`, 0.75);
+    } else if (sent) {
+      say('sent');
     } else if (slept?.section) {
-      say('slept', [
-        `“I left ${theSec(slept.section)} to go to bed.”`,
-        `“I couldn’t keep my eyes open at ${theSec(slept.section)}. I went home to sleep.”`,
-      ]);
+      say('slept', { at: theSection(slept.section) });
     } else if (shaken?.section) {
-      say('shaken', [
-        `“I was frightened at ${theSec(shaken.section)}.”`,
-        `“I felt afraid while I stood at ${theSec(shaken.section)}.”`,
-      ]);
+      say('shaken', { at: theSection(shaken.section) });
       tell(`fear@${shaken.section}`, 0.55);
     } else if (drove) {
-      say('drove', [
-        `“I drove one back at ${theSec(drove)}.”`,
-        `“My sling drove one off at ${theSec(drove)}.”`,
-      ]);
+      say('drove', { at: theSection(drove) });
     } else if (fear && fear.level > 0.15) {
       // Said from where they stood: a fear of another stretch is told as looking over at it.
-      say('fear', [
-        `“I am uneasy about ${theSec(fear.section)}.”`,
-        `“I dread standing at ${theSec(fear.section)}.”`,
-      ]);
+      say('fear', { at: theSection(fear.section) });
       tell(`fear@${fear.section}`, Math.min(0.8, 0.3 + fear.level));
     }
 
     if (carried?.other) {
-      said.push(
-        `“${nameOf(s, carried.other)} got me off the wall. I owe ${villager(s, carried.other).sex === 'female' ? 'her' : 'him'}.”`,
-      );
+      say('carried', person(carried.other));
       tell(`tie:${carried.other}`, 0.7);
     } else if (carrier?.other) {
-      said.push(`“Somebody had to get ${nameOf(s, carrier.other)} down.”`);
+      say('carrier', person(carrier.other));
     } else if (home) {
-      const family = familyWords(s, id);
-      said.push(`“I went to ${family ? family.replace(/^(his|her) /, 'my ') : 'the house'}. I’d go again.”`);
+      const night = homeNight(s, p, home);
+      say(night.situation, night.slots);
     } else if (together.length > 0 && !left && !slept && !refused) {
       const t = together.map((n) => ({ n, tie: p.social.relationships.find((r) => r.otherId === n.other) }));
       t.sort((a, b) => Math.abs(b.tie?.affection ?? 0) - Math.abs(a.tie?.affection ?? 0));
       const best = t[0];
-      const other = best?.n.other ? nameOf(s, best.n.other) : 'someone';
-      if (best?.n.other) tell(`tie:${best.n.other}`, (best.tie?.affection ?? 0) > 0 ? 0.6 : -0.5);
-      said.push(
-        (best?.tie?.affection ?? 0) > 0
-          ? pick(s, id, 'with', [
-              `“${other} was beside me when they came. That helped.”`,
-              `“Having ${other} next to me made the watch easier.”`,
-              `“I stayed because ${other} stayed.”`,
-            ])
-          : pick(s, id, 'against', [
-              `“${other} stood my stretch. I kept watching ${other} all night.”`,
-              `“I do not trust ${other} enough to look away when we are on the wall together.”`,
-            ]),
-      );
-    } else if (refused?.section) {
-      said.push(
-        refused.other
-          ? `“${nameOf(s, refused.other)} was already in my place at ${theSec(refused.section)}.”`
-          : refused.noPlace
-            ? `“Someone else was in my place at ${theSec(refused.section)}.”`
-            : `“I was not going to guard ${theSec(refused.section)}.”`,
-      );
+      if (best?.n.other) {
+        tell(`tie:${best.n.other}`, (best.tie?.affection ?? 0) > 0 ? 0.6 : -0.5);
+        say((best.tie?.affection ?? 0) > 0 ? 'with' : 'against', person(best.n.other));
+      }
+    } else if (refused?.section && said.length === 0) {
+      if (refused.other) say('taken', { ...person(refused.other), at: theSection(refused.section) });
+      else if (!refused.noPlace) say('refused', { at: theSection(refused.section) });
     }
 
     if (commanded && (left || home || slept || stood !== (post ? postSection(post) : null))) {
-      say('bell-heard', ['“I heard my name over the bell.”', '“You rang the bell and called my name.”']);
+      if (said.length < 2) say('bell-away');
     } else if (commanded) {
-      // The bell's cost, in their words: bitter in proportion to how much they value their own say.
-      const autonomy = p.needs.autonomy ?? 0.5;
-      if (autonomy < 0.45)
-        say('bell-bitter', [
-          '“You called me down like a dog.”',
-          '“Shout my name over the bell like that again and see.”',
-          '“I’m not a cow to be called with a bell.”',
-        ]);
-      else if (autonomy < 0.6)
-        say('bell-grudge', [
-          '“I heard my name over the bell. I stayed at my post. I didn’t like it.”',
-          '“I stayed at my post when you called me. Do not keep doing it.”',
-          '“Your call kept me there. My own judgment would not have kept me there.”',
-        ]);
-      else
-        say('bell', [
-          '“I heard you call. I stayed at my post.”',
-          '“You called my name; I stayed.”',
-          '“I stayed at my post when you called.”',
-        ]);
+      // The bell's cost, in their words: bitter when they value their own say.
+      say((p.needs.autonomy ?? 0.5) < 0.6 ? 'bell-bitter' : 'bell');
     }
 
+    const lostAt = crossedWhileDozing(s, dozed);
+    if (said.length === 0 && lostAt) say('doze-lost', { at: theSection(lostAt) });
     // Nodding off: told by one watcher a night at most, only when it happened more than once, not by someone who
     // has already spoken of a fear or a bond, and a reserved person keeps it to themselves.
     const sec = dozed[0]?.section;
     if (!dozeTold && dozed.length >= 2 && sec && said.length === 0 && told.fatigue > 0.35) {
-      say('doze', [
-        `“I kept falling asleep briefly at ${theSec(sec)}.”`,
-        `“My head kept dropping at ${theSec(sec)}. I pinched myself awake.”`,
-        `“I admit I fell asleep briefly at ${theSec(sec)}, more than once.”`,
-      ]);
+      say('doze', { at: theSection(sec) });
       dozeTold = true;
     }
-
     // Pulls with nothing out there: one voice a dawn says so.
     if (said.length === 0 && !cryTold && s.bell.cry >= 1 && s.tally.bellRung > 0) {
-      say('cry', [
-        '“You rang the bell when there was nothing there.”',
-        '“If you ring at nothing, we stop listening.”',
-        '“The bell rang and there was nothing out there.”',
-        '“Ring it for nothing again and nobody will run next time.”',
-      ]);
+      say('cry');
       cryTold = true;
     }
-    // Broken sleep: the bell pulled them out of a doze or out of bed (more than once, it was a long night).
-    if (said.length === 0 && woken)
-      say(
-        'woken',
-        s.place[id] === 'home' || slept
-          ? [
-              '“The bell woke me and made me get out of bed.”',
-              '“I was asleep when the bell went. My heart is still beating fast.”',
-            ]
-          : woken.section
-            ? [
-                `“The bell jolted me awake at ${theSec(woken.section)}.”`,
-                '“I had fallen asleep briefly. The bell woke me.”',
-              ]
-            : ['“The bell woke me.”'],
-      );
-
-    if (said.length === 0 && slept?.section)
-      say('slept', [
-        `“I went home to sleep. I’d have fallen off ${theSec(slept.section)} otherwise.”`,
-        `“I couldn’t keep my eyes open. I went to my bed.”`,
-      ]);
-    if (said.length === 0) {
-      if (told.fatigue > 0.5)
-        say('long', [
-          '“It was a long night.”',
-          '“My eyes ache.”',
-          '“I’d sleep standing if you let me.”',
-          '“I could sleep a week.”',
-          '“The last hour was the longest.”',
-        ]);
-      // "They watch me more than the dark" is a first winter's line (owner's year-4 export: Meryem, in his fourth
-      // winter, still said it). Someone who came between winters (night 0) has their first winter the next year.
-      else
-        say(
-          'guard',
-          stood
-            ? [`“I finished the watch at ${theSec(stood)}.”`, `“At dawn I was at ${theSec(stood)}.”`]
-            : ['“I haven’t much to say about the watch.”', '“I need a moment to sit down.”'],
-        );
+    // Broken sleep: the bell pulled them out of a doze or out of bed.
+    if (said.length === 0 && woken) say('woken');
+    if (said.length === 0 && stood) {
+      const at = { at: theSection(stood) };
+      const got = s.tally.got[stood];
+      const driven = s.tally.driven[stood];
+      if ((got.wolf ?? 0) + (got.thief ?? 0) > 0) say('lost', at);
+      else if ((driven.wolf ?? 0) + (driven.thief ?? 0) > 0) say('held', at);
+      else if (told.fatigue > 0.5) say('long');
+      else say('quiet', at);
     }
+    if (said.length === 0) say(told.fatigue > 0.5 ? 'long' : 'off');
     // A posting pressed for tonight (urge or insist) is answered at dawn: whether they held it (2026-10-19
     // level-up, delayed feedback on pressing). Said after every other line, so it changes none of them.
     const press = s.press[id];
@@ -321,39 +270,27 @@ export function dawnVoices(s: WatchState): { voices: { who: WatcherId; text: str
       s.minute - set < DAY &&
       (left || home || refused || slept || atDawn === post)
     ) {
-      const at = theSec(postSection(post));
-      if (left || home || refused || slept)
-        say('pressed-left', [
-          press === 'urge' ? '“I heard you urge me to take the post.”' : '“I heard you insist on that post.”',
-        ]);
-      else if (press === 'urge')
-        say('pressed-held', [
-          `“You urged me to watch ${at}. I stayed there.”`,
-          `“I guarded ${at} because you asked me twice.”`,
-        ]);
-      else if ((p.needs.autonomy ?? 0.5) < 0.45)
-        say('insisted-bitter', [
-          `“You insisted on ${at}. I guarded it, and I will not forget your order.”`,
-          `“I guarded ${at} because you gave me no choice.”`,
-        ]);
-      else
-        say('insisted-held', [
-          `“You insisted. I guarded ${at}.”`,
-          `“I watched ${at}, as you insisted. I stayed at my post there.”`,
-        ]);
+      if (left || home || refused || slept) say('pressed-left');
+      else say(press === 'urge' ? 'urged' : 'insisted', { at: theSection(postSection(post)) });
     }
     let text = said.join(' ');
     // The picture shows them where they stood at dawn. Words about another wall end with that place.
-    const named = SECTION_IDS.map((sec) => ({ sec, at: text.lastIndexOf(theSec(sec)) })).filter(
-      (x) => x.at >= 0,
-    );
-    const lastNamed = named.sort((a, b) => b.at - a.at)[0]?.sec;
-    if (stood && lastNamed && lastNamed !== stood) text += ` “At dawn I was at ${theSec(stood)}.”`;
-    // Two people never say the very same words on one dawn: a second speaker adds a word of their own.
-    if (out.some((o) => o.text === text))
-      text += ` ${pickFresh(s, id, 'tail', ['“That’s all.”', '“It was cold, though.”', '“It was a long night.”', '“I’m tired.”', '“Ask the others.”'], used, last)}`;
+    const named = SECTION_IDS.map((x) => ({
+      x,
+      at: text.toLowerCase().lastIndexOf(theSection(x).toLowerCase()),
+    }))
+      .filter((x) => x.at >= 0)
+      .sort((a, b) => b.at - a.at)[0]?.x;
+    if (stood && named && named !== stood) {
+      say('at-dawn', { at: theSection(stood) });
+      text = said.join(' ');
+    }
+    if (!text) continue;
     out.push({ who: id, text });
+    if (weight > heaviest) {
+      heaviest = weight;
+      lead = id;
+    }
   }
-  for (const o of out) s.lastVoices[o.who] = o.text;
-  return { voices: out, tells };
+  return { voices: out, tells, lead };
 }

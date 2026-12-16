@@ -26,3 +26,13 @@ it('shows stored grain to one decimal place in every text', () => {
   for (const text of Object.values(texts)) expect(text).not.toMatch(long);
   expect(buildFrame(s, 0, false).grain).toBe(14.9);
 });
+
+it('shows the warning at dawn to one decimal place', () => {
+  const s = new WatchRun(1).state;
+  s.phase = 'dawn';
+  s.hardship = true;
+  s.grain = 2.8999999999999995;
+  const { grainWarning } = buildFrame(s, 0, false);
+  expect(grainWarning).toBeTruthy();
+  expect(grainWarning).not.toMatch(long);
+});

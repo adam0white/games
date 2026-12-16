@@ -859,9 +859,9 @@ it('keeps bell and lantern beside accounts and exposes handovers and recent mess
           }
         : w,
     ),
-    alerts: [
+    nightLog: [
       {
-        minute: f.minute,
+        minute: 23 * 60 + 5,
         text: 'Kian declined: too tired.',
         kind: 'person' as const,
         who: 'kian',
@@ -874,7 +874,9 @@ it('keeps bell and lantern beside accounts and exposes handovers and recent mess
   expect(page.querySelector('.w-lantern-track')).not.toBeNull();
   expect(page.querySelector('.w-bellbtn')).not.toBeNull();
   expect(page.querySelector('[role=status]')?.textContent).toContain('waiting for an answer');
-  expect(page.querySelector('.w-night-messages li')?.textContent).toBe('Kian declined: too tired.');
+  expect(page.querySelector('.w-night-messages li')?.textContent).toMatch(
+    /^23:05 .*Gate.* Kian declined: too tired\.$/,
+  );
 });
 
 it('requires an explicit season recovery choice and loads that existing local page', async () => {

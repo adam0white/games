@@ -460,7 +460,7 @@ export function looksAs(p: Person | undefined): string {
   const they = p.life.sex === 'female' ? 'She' : 'He';
   return seen.length > 0
     ? ` ${they} looks ${seen.join(' and ')}.`
-    : ' You cannot see why. You can ask at dawn.';
+    : ` Nothing in ${p.life.sex === 'female' ? 'her' : 'his'} face says why. You can ask at dawn.`;
 }
 
 /**

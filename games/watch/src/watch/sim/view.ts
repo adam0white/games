@@ -56,6 +56,7 @@ import {
   pickerUnavailable,
 } from './night-actions.ts';
 import { nightHistory, postingStatus, wakeAccount, wakeQuestion, wakeReading } from './night-records.ts';
+import { NIGHT_WORDS, type NightWords } from './own-words.ts';
 import {
   familyWords,
   isHere,
@@ -193,6 +194,8 @@ export interface Frame {
   roused: boolean;
   slowed: boolean;
   alerts: Alert[];
+  /** Everything told this night, oldest first (`WatchState.nightLog`). */
+  nightLog: Alert[];
   requestReplies: RequestReply[];
   refugeVisit?: import('./refuge-visit.ts').RefugeVisit;
   refugeChecklist?: RefugeChecklist;
@@ -311,7 +314,12 @@ export type Posture = 'stand' | 'sit' | 'doze' | 'eat' | 'pray' | 'down' | 'froz
 export interface FrameWatcher {
   localWarning?: { unavailable: string | null; account: string | null };
   /** Public request status from activeRest; no inferred assent or new person state. */
-  duskRest?: { readonly active: boolean; unavailable: string | null; account: string | null };
+  duskRest?: {
+    readonly active: boolean;
+    unavailable: string | null;
+    account: string | null;
+    refused?: boolean;
+  };
   id: WatcherId;
   name: string;
   /** Which figure the map draws. */
@@ -345,8 +353,8 @@ export interface FrameWatcher {
   /** Only in the lit section: whether they threw this minute and whether it struck. */
   throwing: 'hit' | 'miss' | null;
   target: number | null;
-  /** A read-only night account. Only `spoken` accounts are the watcher's own words within voice reach. */
-  account: { text: string; spoken: boolean } | null;
+  /** A read-only night account. Only `spoken` accounts answer within voice reach; with `told`, in the Keeper's words. */
+  account: { text: string; spoken: boolean; told?: true } | null;
   acts: NightAct[];
   /** Why no night request is offered, using only the Keeper’s current access and observations. */
   actsUnavailable: string | null;
@@ -369,16 +377,37 @@ const POSTURE: Record<string, Posture> = {
   carry: 'carry',
 };
 
-const ACCOUNT_ACTION: Record<string, string> = {
-  'hold-post': 'I’m keeping watch.',
-  sit: 'I’m sitting a while, still watching.',
-  eat: 'I’m eating a little.',
-  pray: 'I’m praying quietly.',
-  freeze: 'I can’t make myself move.',
-  carry: 'I’m carrying someone to the hall.',
-  'run-off': 'I’ve come off the wall.',
-  flee: 'I’ve come off the wall.',
-  rest: 'I’m resting a while.',
+const ACCOUNT_ACTION: Record<string, keyof NightWords> = {
+  'hold-post': 'hold',
+  sit: 'sit',
+  eat: 'eat',
+  pray: 'pray',
+  freeze: 'freeze',
+  carry: 'carry',
+  'run-off': 'off',
+  flee: 'off',
+  rest: 'rest',
+};
+
+/** For those without words of their own, what the Keeper makes out. `{n}` is the name. */
+const NIGHT_TOLD: NightWords = {
+  hold: '{n} is on watch.',
+  sit: '{n} is sitting, still watching.',
+  eat: '{n} is eating.',
+  pray: '{n} is praying quietly.',
+  freeze: '{n} does not move.',
+  carry: '{n} is carrying someone to the hall.',
+  off: '{n} has come off the wall.',
+  rest: '{n} is resting.',
+  scratch: '{n} has a scratch and makes nothing of it.',
+  bite: 'A wolf has {n} by the leg.',
+  bitten: '{n} was bitten in the leg.',
+  leg: '{n} has a painful leg.',
+  hurt: '{n} is hurt.',
+  tired: '{n} is tired.',
+  close: '{n} points: something is close.',
+  warned: '{n} watches where the scout pointed, and shakes a head: nothing yet.',
+  clear: '{n} shakes a head: nothing is close.',
 };
 
 /**
@@ -406,43 +435,37 @@ function nightAccount(
   const told = selfReport(p);
   const bitten = s.notes.some((n) => n.who === p.id && n.kind === 'bitten');
   const known = nightBodyCondition(s, p.id);
-  const condition = bitten
+  const own = NIGHT_WORDS[p.id];
+  const words = own ?? NIGHT_TOLD;
+  const danger = section === null ? 0 : sectionDanger(s, section).chance;
+  const wolfHere =
+    section !== null &&
+    s.tokens.some((t) => t.kind === 'wolf' && t.state === 'foot' && t.section === section);
+  const body: keyof NightWords | null = bitten
     ? told.pain < 0.2
-      ? 'I’m hurt, but it’s a scratch.'
-      : section !== null &&
-          s.tokens.some((t) => t.kind === 'wolf' && t.state === 'foot' && t.section === section)
-        ? 'It’s got my leg! I’m hurt.'
-        : 'It bit my leg. I’m hurt.'
+      ? 'scratch'
+      : wolfHere
+        ? 'bite'
+        : 'bitten'
     : told.pain > 0.2
-      ? 'My leg hurts.'
+      ? 'leg'
       : known.hurt
-        ? 'I’m hurt.'
-        : '';
-  const tired = known.tired ? 'I’m tired.' : '';
-  const doing = [
-    condition,
-    tired,
-    condition || tired ? '' : (ACCOUNT_ACTION[p.activity?.action ?? ''] ?? 'I’m here.'),
-  ]
-    .filter(Boolean)
-    .join(' ');
-  if (section === null) return { text: doing, spoken: true };
-  const fatigue = keeperFatigue(s, p.id);
-  const concise = condition || tired || (fatigue.confidence >= 0.12 && fatigue.value > 0.35);
-  const danger = sectionDanger(s, section);
-  const seeing =
-    danger.chance > 0.08
-      ? concise
-        ? 'Something is close.'
-        : 'Something is close on this stretch.'
-      : danger.chance > 0
-        ? concise
-          ? 'The scout warned of this stretch.'
-          : 'The scout warned us about this stretch. I can’t make anything out yet.'
-        : concise
-          ? 'Nothing is close.'
-          : 'Nothing is close that I can make out.';
-  return { text: `${doing} ${seeing}`, spoken: true };
+        ? 'hurt'
+        : known.tired
+          ? 'tired'
+          : null;
+  const doing = ACCOUNT_ACTION[p.activity?.action ?? ''] ?? 'hold';
+  const parts: (keyof NightWords)[] = [];
+  if (body) parts.push(body);
+  // With something close, nobody talks about their supper.
+  else if (section === null || danger <= 0.08 || doing === 'freeze' || doing === 'carry') parts.push(doing);
+  if (section !== null) parts.push(danger > 0.08 ? 'close' : danger > 0 ? 'warned' : 'clear');
+  const name = nameOf(s, p.id);
+  return {
+    text: parts.map((k) => words[k].replaceAll('{n}', name)).join(' '),
+    spoken: true,
+    ...(own ? {} : { told: true as const }),
+  };
 }
 
 let readCache: { key: string; reads: Frame['postingReads'] } | null = null;
@@ -687,6 +710,7 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
               active: activeRest(nightOff, s.minute),
               unavailable: duskRestUnavailable(s, w.id),
               account: nightOff?.until === nightEnd(s) ? duskRestAccount(s, w.id, nightOff) : null,
+              ...(nightOff?.status === 'refused' ? { refused: true } : {}),
             },
           }
         : {}),
@@ -727,11 +751,12 @@ export function buildFrame(s: WatchState, sub: number, slowed: boolean, rate = 0
     slowed,
     // Only what is still news: alerts from the last hour of the night.
     alerts: recentAlerts(s),
+    nightLog: s.phase === 'night' || s.phase === 'dawn' ? (s.nightLog ?? []) : [],
     requestReplies: requestReplies(s),
     ...(s.refugeVisit ? { refugeVisit: structuredClone(s.refugeVisit) } : {}),
     refugeChecklist: refugeChecklist(s),
     ...(s.refugeDeparture ? { refugeReady: true } : {}),
-    // Keep authored phrases in state: lastVoices uses them to avoid repeats next dawn.
+    // Keep authored phrases in state: each is one quoted line.
     dawn: s.dawn
       ? { ...s.dawn, voices: s.dawn.voices.map((v) => ({ ...v, text: dawnSpeech(v.text) })) }
       : null,

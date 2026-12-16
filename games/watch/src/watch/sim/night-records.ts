@@ -249,6 +249,14 @@ export function followNightRecords(
             : 'not-started';
         r.answeredAt = e.at;
         if (e.suggestion?.reason) accountReasons.set(r, requestReason(s, r.by, e.suggestion.reason));
+        if (r.moment)
+          alert(s, {
+            kind: 'person',
+            section: r.section,
+            who: r.by,
+            slowed: false,
+            text: `You asked, but ${requestStatus(s, r)}`,
+          });
       } else if (e.kind === 'begin' && e.affordanceId === r.affordance) {
         r.answer = 'begun';
         r.answeredAt = e.at;

@@ -195,13 +195,41 @@
   color: var(--w-muted);
 }
 
-.w-alert:last-child {
+.w-alert {
   color: var(--w-text);
 }
 
-.w-alert.is-moment:last-child {
+.w-alert.is-loss {
+  background: #a8322a;
+  color: #fff6ec;
+  font-weight: 600;
+}
+
+.w-alert.is-danger {
   background: rgba(224, 163, 95, 0.92);
   color: #1b1408;
+}
+
+.w-night-messages .is-loss,
+.w-night-losses {
+  color: #ff9d8c;
+  font-weight: 600;
+}
+
+.w-night-losses {
+  margin-left: auto;
+}
+
+.w-night-messages time,
+.w-night-wall {
+  color: var(--w-muted);
+  font-weight: 400;
+  font-size: 0.85em;
+}
+
+.w-night-wall {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .w-panel {
@@ -1602,11 +1630,6 @@
 }
 
 /* At dusk the filled accent belongs to the decision to begin. */
-.phase-dusk .w-alert.is-moment:last-child {
-  background: rgba(13, 16, 34, 0.92);
-  color: var(--w-text);
-  border: 1px solid var(--w-line);
-}
 .phase-dusk .w-warning,
 .phase-dusk .w-tracks,
 .phase-dusk .w-slowed {
@@ -2983,9 +3006,6 @@
   .phase-summer .w-stage,
   .phase-autumn .w-stage {
     grid-template-rows: 44px clamp(95px, 22dvh, 208px) minmax(0, 1fr);
-  }
-  .w-ticker li:nth-child(n + 2) {
-    display: none;
   }
 }
 @media (max-width: 480px) {
