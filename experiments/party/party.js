@@ -46,7 +46,7 @@ function drawNews() {
   text.append(el(document, 'span', 'hero-tag', t('just') + ' · ' + dateOf(n)), el(document, 'b', 'hero-title', said(n.title)), el(document, 'span', 'hero-line', said(n.text)));
   hero.replaceChildren(picture(picOf(n), 'hero-pic'), text); fillArt(hero);
   $('t-news').textContent = t('newsAll', { n: num(NEWS.length) });
-  $('news').replaceChildren(...NEWS.map(n => {
+  $('newsList').replaceChildren(...NEWS.map(n => {
     const li = el(document, 'li'), a = el(document, 'a', null, said(n.title)); a.setAttribute('href', link(n.href));
     const when = el(document, 'time', null, dateOf(n)); when.setAttribute('datetime', n.at);
     li.append(a, el(document, 'span', 'line', said(n.text)), when); return li;
@@ -117,11 +117,13 @@ function drawTiles() {
 const SHEETS = { news: 'newsSheet', clubs: 'clubsSheet', tables: 'tablesSheet', shelf: 'shelfSheet', quick: 'quickSheet' };
 let pushed = false; // the open sheet's address was added by a press here, so closing it goes back
 for (const id of Object.keys(SHEETS)) $('t-' + id).addEventListener('click', () => { pushed = true; });
+// The address #clubs also names the list inside that sheet, and a browser scrolls to it: a sheet opens at its top.
+const toTop = d => { d.scrollTop = 0; const body = d.querySelector('.sheet-body'); if (body) body.scrollTop = 0; };
 function sync() {
   const id = location.hash.slice(1);
   for (const [key, sheet] of Object.entries(SHEETS)) {
     const d = $(sheet);
-    if (key === id && !d.open) { if (key === 'quick' && !quick) another(); d.showModal(); d.scrollTop = 0; }
+    if (key === id && !d.open) { if (key === 'quick' && !quick) another(); d.showModal(); toTop(d); requestAnimationFrame(() => toTop(d)); }
     else if (key !== id && d.open) d.close();
   }
 }

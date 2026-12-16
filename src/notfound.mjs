@@ -1,7 +1,7 @@
 // What the site answers for an address it does not have, and the two files search engines ask for. Built by the
 // Worker (src/worker.mjs), not files in dist/: dist/ has nothing at its top level but folders.
 //   notFound(request)  the "not here" page: the root page's look (/all/hub.css), English or Turkish, status 404, noindex
-//   sitemap()          /sitemap.xml: the root, the homes, /today/, /about/, every main game, experiment and small game,
+//   sitemap()          /sitemap.xml: the root, the homes, /today/, /party/, /about/, every main game, experiment and small game,
 //                      read from the catalogs so a new or removed game changes it with no edit here; noindex pages left out
 //   robots(site)       /robots.txt: everything may be crawled; names the sitemap (none on the unannounced second host)
 import { SITE_NAME } from '../experiments/all/site.js';

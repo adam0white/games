@@ -222,7 +222,7 @@ async function passkeyRun(name, engine, kind, results) {
     const bc = B.context.accountCalls.length;
     await B.page.goto(`${SITE}/`, { waitUntil: 'load' });
     await B.page.waitForFunction(() => JSON.parse(localStorage.getItem('hub:acct') || '{}').groups?.lantern?.v >= 2, null, { timeout: 15000 });
-    step(`journey: B's play just after its take is sent from the root page (${B.context.accountCalls.slice(bc).join(', ')})`, B.context.accountCalls.slice(bc).includes('PUT /account-api/group/lantern') && !/choice/.test(await B.page.textContent('.foot')));
+    step(`journey: B's play just after its take is sent from the root page (${B.context.accountCalls.slice(bc).join(', ')})`, B.context.accountCalls.slice(bc).includes('PUT /account-api/group/lantern') && !/choice/.test(await B.page.getAttribute('#acct', 'aria-label')));
     const aj = await bringIn(A.page);
     step(`journey: A brings B's night 7 in (taken ${aj.last.taken})`, aj.last.taken.includes('lantern') && (await storage(A.page))['lantern-night'] === '7');
 

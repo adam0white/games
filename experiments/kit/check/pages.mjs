@@ -1324,6 +1324,8 @@ export const pageRuns = {
     await page.goto(`${base}/party/?lang=en#tables`); await sheet('tables', 'address');
     await until(page, () => window.partyState().pulse === 'on', 'the pulse again');
     assert.equal(await page.textContent('#peopleToday'), '5 people shared a score today');
+    // Each part of a table is on its own line (the daily tables once took the Today tiles' flex row: three squeezed columns, the name cut off).
+    assert.deepEqual(await page.$$eval('.board', bs => bs.map(b => { const kids = [...b.children].map(k => k.getBoundingClientRect()).filter(r => r.height), w = b.getBoundingClientRect(); return kids.every((r, i) => (!i || r.top >= kids[i - 1].bottom - 1) && r.left >= w.left - 1 && r.right <= w.right + 1); })), [true, true, true], 'the tables read from top to bottom');
     const rows = await page.$$eval('.board .row', rows => rows.map(r => ({ chip: !!r.querySelector('.bot'), name: r.querySelector('.nm').textContent, place: r.querySelector('.place').textContent, fits: r.scrollWidth <= r.clientWidth + 1 })));
     assert.ok(rows.length >= 6 && rows.every(r => !r.chip && !/ bot$/.test(r.name)), 'the rows are people');
     const pars = await page.$$eval('.board .par', ps => ps.map(p => [p.querySelector('.nm').textContent, !!p.querySelector('.bot')]));
@@ -1340,7 +1342,7 @@ export const pageRuns = {
     assert.equal(await page.getAttribute('#boards', 'aria-live'), null, 'the tables are not read out again on each redraw');
     assert.equal(await page.$eval('.board .head-art[data-art="lantern"]', f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth > 0); i.onerror = () => ok(false); i.src = getComputedStyle(f).backgroundImage.slice(5, -2); })), true, 'Lantern\'s still loads');
     await shut();
-    await sheet('news'); assert.equal(await page.locator('#news > li').count(), NEWS.length, 'every news item'); await shut();
+    await sheet('news'); assert.equal(await page.locator('#newsList > li').count(), NEWS.length, 'every news item'); await shut();
     // The two-minute pick: a game this browser has not played, another on a press; pressing it keeps it for the Continue row.
     await sheet('quick'); const first = (await page.evaluate(() => window.partyState())).quick; assert.ok(first, 'a game is picked');
     await page.click('#quickGo'); assert.notEqual((await page.evaluate(() => window.partyState())).quick, first, 'Another gives another'); await shut();

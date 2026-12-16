@@ -1,5 +1,21 @@
 # The root page (all games)
 
+## 2026-12-16: Four rooms
+
+The owner picked "Four rooms" from nine proposals: "1 is good enough to start from. Top bar should say our brand, and then it still has a place for account and setting cog. Change the News to be a better hub or something to host current things we have. Improve the today view. Polish."
+
+Four pages share one top bar and one tab bar (`all/rooms.css`, `all/rooms.js`): Games `/`, Small games `/small/`, Today `/today/`, Party `/party/`. They are real pages, not views of one page: each keeps its address, its own small script and its own security policy, and the browser's Back works with no code. The crossfade between them comes from `@view-transition` in each page's head (from the stylesheet, Chromium refused it on 15 of 36 presses; from the head, on none).
+
+Rules:
+- **One screen.** From 360 by 660 up, a room does not scroll, in either language, with any filter or view. `pages.mjs` `rooms` measures it at eight sizes. A phone on its side and the 320 px phones may scroll; List scrolls.
+- **Top bar:** the site's name, Account, the Settings cog; the language globe from 700 px. On a phone the language is in Settings, and so are Motion, Music and Sound.
+- **Tabs:** along the bottom under 900 px, in the top bar from 900 px. Today shows how many dailies are done. Party shows a dot when there is news since it was last opened (`hub:party`, a time) or, before that, since the last visit.
+- **Games** holds the filters, List, the Continue row, the picture and the picks. The small-games card, the shelf, the two-minute pick, the news line, the Today row and the footer left this page; Party and Settings hold them. `today/strip.js` is deleted.
+- **Party** (`experiments/party/`) is what News became: the newest entry with a picture, the week's shared river, and four tiles (clubs, today's tables, your shelf, a two-minute pick) that open as sheets with an address (`/party/#tables`). The room itself names no player.
+- `/today/?club=CODE`, the address every club link has carried, goes on to `/party/` with its query.
+
+Decided without a variant round, so the owner may want to change them: the name Party, the globe inside Settings on phones, and no names under the small games' picks on phones. A native speaker has not read the new Turkish words.
+
 ## 2026-12-08 — Experiments index retired (lab-y99)
 
 The old `/experiments/` page and its two aliases send a 302 to `/` with the query intact. The catalogue stays at `/experiments/catalog.js`. The root and feedback menu drop their links to the retired page. A static fallback sends visitors to the root when the site runs without the redirect handler.

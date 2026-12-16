@@ -195,7 +195,7 @@ let live = null, hot = null, hotBy = null; const seen = new Set();
 // past the cards, with the finger or with a mouse wheel under a still pointer, fetches nothing.
 const KEYS = 200, MOUSE = 200, DWELL = 400, REST = 300;
 const roomy = matchMedia('(min-width: 700px)');
-const band = matchMedia('(max-width: 699px) and (min-height: 650px) and (max-height: 840px)'); // as in hub.css and today/strip.css
+const band = matchMedia('(max-width: 699px) and (min-height: 650px) and (max-height: 840px)'); // as in hub.css
 let ask = null; // the loop being fetched: { box, abort }
 function play(box) {
   if (box === live) return;

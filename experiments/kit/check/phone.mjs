@@ -5713,7 +5713,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       const record = JSON.parse(gunzipSync(req.postDataBuffer()).toString()); context.labSent.push(record);
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, id: record.id }) });
     });
-    // The live pulse of the shared boards (/today/ and the root page's Today row) comes from a fixture, in times relative
+    // The live pulse of the shared boards (/today/ and /party/) comes from a fixture, in times relative
     // to now; a check that wants it down or bad routes the page itself, which wins over this.
     await context.route('**/lab-api/pulse', route => {
       const pulse = JSON.parse(readFileSync(join(root, 'experiments/kit/check/pulse.json'), 'utf8'));

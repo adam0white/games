@@ -1,4 +1,4 @@
-// Pictures for /today/ and the root page's Today row: each daily's and each table's game drawn small, and the drawing
+// Pictures for /today/ and /party/: each daily's and each table's game drawn small, and the drawing
 // for "Light the long river". Pictures only: every one is aria-hidden and none adds words to a link.
 // The drawings are /small/art.js's (one per game, in its own colours, about 25 KB gzipped, shared with /small/ and the
 // root's mosaic), imported when the page first asks for one, so the first paint never waits for them. Lantern has no
